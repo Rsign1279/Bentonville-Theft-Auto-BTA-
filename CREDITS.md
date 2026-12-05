@@ -1,0 +1,7 @@
+# Credits and data
+
+The Square street centre lines use [OpenStreetMap](https://www.openstreetmap.org/copyright) data, © OpenStreetMap contributors. The original extract in `data/osm/square.json` and the derivation in `src/world/osmGraft.ts` are distributed under the [Open Data Commons Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The [original extraction notes](https://github.com/Rsign1279/bentonville-racer/blob/6fbcc968d61af79f8b14ab9dd319e929d3747535/docs/ACCURACY.md) describe the public-source projection; `node tools/osm-graft.mjs --write` regenerates the graft locally. No third-party basemap tiles are used.
+
+The Square-area street data is registered to Ozark's original intersections, not a survey. Traffic follows the registered geometry on matched blocks without changing the mission graph or simulated street directions. The east frontage uses a fictional motor street next to the modeled pedestrian promenade because removing the authored connection would change existing drives. Unmatched streets retain their original layout. Do not use this game for navigation.
+
+Three.js ([MIT](public/licenses/three.txt)) and Rapier ([Apache-2.0](public/licenses/rapier.txt)) are runtime dependencies. Vite, TypeScript, and Playwright are development tools. The game art, UI, procedural assets, audio and fiction are original to the game. Private reference photos aren't distributed.

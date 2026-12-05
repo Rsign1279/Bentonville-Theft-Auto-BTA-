@@ -1,0 +1,14 @@
+.git
+.vercel
+.env*
+artifacts
+bentonville-racer
+dist
+dist-*
+node_modules
+tmp
+tools/lab
+tools/pad-recapture.mjs
+bench.html
+mini.html
+remaster-lab.html
