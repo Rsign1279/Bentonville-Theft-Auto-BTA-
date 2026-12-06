@@ -165,7 +165,7 @@ export class Storefronts {
   private previousProjection = 0
   private readonly backMat: T.MeshBasicMaterial | T.MeshLambertMaterial
   private readonly glassMat: T.MeshPhongMaterial
-  private readonly reflectMat: T.MeshBasicMaterial
+  private readonly glassReflection = {value: .07}
   private readonly glowMat: T.MeshLambertMaterial
   private readonly spillMat: T.MeshBasicMaterial
 
@@ -182,8 +182,20 @@ export class Storefronts {
         ${software ? '' : 'vEmissiveMapUv = vMapUv;'}`)
     }
     this.backMat.customProgramCacheKey = () => software ? 'storefront-lightweight-back' : 'storefront-back'
-    this.glassMat = new T.MeshPhongMaterial({color: 0xa9bcb8, specular: 0xdfeeea, shininess: 120, transparent: true, opacity: .20, depthWrite: false})
-    this.reflectMat = new T.MeshBasicMaterial({map: software ? null : reflectionMap(), transparent: true, opacity: .10, depthWrite: false, blending: T.AdditiveBlending, color: 0xc2d9da})
+    this.glassMat = new T.MeshPhongMaterial({map: software ? null : reflectionMap(), color: 0xa9bcb8, specular: 0xdfeeea, shininess: 120, transparent: true, opacity: .20, depthWrite: false})
+    if (!software) {
+      this.glassMat.onBeforeCompile = shader => {
+        shader.uniforms.storefrontReflection = this.glassReflection
+        shader.fragmentShader = `uniform float storefrontReflection;\n${shader.fragmentShader}`
+          .replace('#include <map_fragment>', 'vec4 paneReflection = texture2D(map, vMapUv);')
+          .replace('#include <emissivemap_fragment>', `
+            float angle = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
+            float reflectance = storefrontReflection * (0.58 + 0.92 * angle * angle);
+            totalEmissiveRadiance += paneReflection.rgb * paneReflection.a * reflectance / opacity;
+          `)
+      }
+      this.glassMat.customProgramCacheKey = () => 'storefront-glass-reflection'
+    }
     this.glowMat = new T.MeshLambertMaterial({emissive: 0xffffff, emissiveIntensity: .1})
     this.glowMat.onBeforeCompile = s => {
       s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance *= diffuseColor.rgb;')
@@ -198,7 +210,6 @@ export class Storefronts {
     const paint = batch(boxGeo, new T.MeshLambertMaterial())
     const back = batch(planeGeo, this.backMat, true)
     const glass = batch(planeGeo, this.glassMat)
-    const reflect = batch(planeGeo, this.reflectMat)
     const glow = batch(bulbGeo, this.glowMat)
     const strip = batch(boxGeo, this.glowMat)
     const spill = batch(tileGeo, this.spillMat)
@@ -206,6 +217,9 @@ export class Storefronts {
     let count = 0
     for (const b of buildings) {
       if (!retail.has(b.style) || isHistoricChurch(b) || options.include && !options.include(b)) continue
+      const depth = showroomDepth(b)
+      // Shallow historic storefronts use the city facade atlas at street level.
+      if (!depth && b.style !== 'retail') continue
       const yaw = yawOf(b.face)
       const c = Math.cos(yaw), s = Math.sin(yaw)
       const W = Math.abs(c) > .5 ? b.w : b.d, D = Math.abs(c) > .5 ? b.d : b.w
@@ -216,7 +230,7 @@ export class Storefronts {
       this.frontages.push({x: frontX, z: frontZ, sin: s, cos: c,
         bound: new T.Sphere(new T.Vector3(frontX, 1.4, frontZ), W / 2 + 7), items, lod: 0})
       const put = (batch: number, x: number, y: number, z: number, w: number, h: number, d: number, rotation: number, color: number, cell = -1, detail = false) => {
-        if (software && (detail || batch === glass || batch === reflect || batch === glow || batch === strip || batch === spill)) return
+        if (software && (detail || batch === glass || batch === glow || batch === strip || batch === spill)) return
         dummy.position.set(x, y, z); dummy.rotation.set(0, rotation, 0, 'YXZ'); dummy.scale.set(w, h, d); dummy.updateMatrix()
         items[batch].push({m: new Float32Array(dummy.matrix.elements), color: new T.Color(color), cell, detail})
       }
@@ -234,7 +248,7 @@ export class Storefronts {
       const inner = bay - .30
       const frameDepth = .46
       const glassDepth = front + .36
-      const depth=showroomDepth(b),backdrop=front+.19-depth,roomMid=front+.265-depth/2
+      const backdrop=front+.19-depth,roomMid=front+.265-depth/2
 
       for (let i = 0; i <= bayCount; i++) {
         const [x, z] = point(origin + i * bay, front + frameDepth / 2)
@@ -261,8 +275,6 @@ export class Storefronts {
           put(paint, mx, 1.445, mz, .055, 1.72, .045, yaw, iron)
           const [rx, rz] = point(u, front + .405)
           put(paint, rx, 2.32, rz, inner, .06, .05, yaw, frame)
-          const [vx, vz] = point(u, front + .375)
-          put(reflect, vx, 1.445, vz, inner - .02, 1.72, 1, yaw, 0xffffff, -1, true)
           const [px, pz] = point(u, software ? front+.195 : backdrop)
           put(back, px, 1.50, pz, inner - .02, 2.32, 1, yaw, 0xffffff, Math.floor(r() * 16))
           if (software) continue
@@ -344,7 +356,8 @@ export class Storefronts {
       let lod: Frontage['lod'] = 0
       // The base city retains masonry and shop silhouettes outside the shop-detail radius.
       if (distance <= (this.software ? 72 : 128) && depth >= -6 && this.frustum.intersectsSphere(front.bound)) {
-        lod = !this.software && distance < (front.lod === 2 ? 48 : 44) ? 2 : 1
+        // Past this range the baked window view carries the small interior props.
+        lod = !this.software && distance < (front.lod === 2 ? 36 : 32) ? 2 : 1
         this.selected.push({front, detail: lod === 2})
       }
       changed ||= front.lod !== lod
@@ -408,7 +421,7 @@ export class Storefronts {
     this.glowMat.emissiveIntensity = .30 + 2.6 * n
     this.glassMat.opacity = .23 - .09 * n
     this.glassMat.specular.setRGB(.78 + .12 * w, .85 + .08 * w, .84 + .08 * w)
-    this.reflectMat.opacity = .07 + .05 * n + .16 * w
+    this.glassReflection.value = .07 + .05 * n + .16 * w
     this.spillMat.opacity = .025 + .34 * n + .12 * w
   }
 
@@ -424,7 +437,7 @@ export class Storefronts {
     for (const batch of this.batches) if (batch.mesh) this.disposeMesh(batch)
     for (const material of new Set(this.batches.map(batch => batch.material))) material.dispose()
     this.backMat.map?.dispose()
-    this.reflectMat.map?.dispose()
+    this.glassMat.map?.dispose()
     this.spillMat.map?.dispose()
   }
 }

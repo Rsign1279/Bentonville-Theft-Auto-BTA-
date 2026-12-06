@@ -8,12 +8,14 @@ const { outputFiles: [module] } = await build({
     contents: `
       export { AdaptiveResolution } from './src/core/graphics';
       export { RenderTiming } from './src/core/renderTiming';
+      export { REFLECTION_EXCLUDED_LAYER, WetPuddles } from './src/core/remasterRendering';
+      export { PerspectiveCamera, Scene } from 'three';
     `,
     resolveDir: fileURLToPath(new URL('..', import.meta.url)),
   },
   bundle: true, format: 'esm', write: false,
 });
-const { AdaptiveResolution, RenderTiming } =
+const { AdaptiveResolution, RenderTiming, PerspectiveCamera, Scene, REFLECTION_EXCLUDED_LAYER, WetPuddles } =
   await import('data:text/javascript;base64,' + Buffer.from(module.contents).toString('base64'));
 
 function frames(adaptive, scale, elapsed, count) {
@@ -84,4 +86,79 @@ test('timing never reads a pending GPU result and makes software-only metrics ex
   hardware.render(() => {}, false);
   assert.equal(hardware.stats.gpuSamples, 6);
   assert.equal(hardware.stats.gpuMs, 9.5);
+});
+
+test('wet reflections cull sites and reuse the capture until its next scheduled pass', () => {
+  const scene = new Scene();
+  const camera = new PerspectiveCamera(59, 16 / 9, .07, 100);
+  const puddles = new WetPuddles(scene, [{ x: 0, z: 3, w: 4, d: 2 }, { x: 0, z: -8, w: 4, d: 2 }]);
+  camera.layers.enable(REFLECTION_EXCLUDED_LAYER);
+  const mainCounters = { calls: 2, triangles: 9, lines: 3, points: 0 };
+  const mainTarget = {};
+  let target = mainTarget;
+  const renderer = {
+    xr: { enabled: true },
+    shadowMap: { autoUpdate: true, needsUpdate: true },
+    state: { buffers: { depth: { setMask: () => {} } } },
+    autoClear: true,
+    info: { autoReset: true, render: { ...mainCounters, frame: 1 } },
+    getRenderTarget: () => target,
+    setRenderTarget(value) { target = value; },
+    render(_, reflectedCamera) {
+      assert.equal(this.info.autoReset, false);
+      assert.deepEqual(this.shadowMap, { autoUpdate: false, needsUpdate: false });
+      assert.equal(puddles.mesh.visible, false);
+      assert.equal(reflectedCamera.layers.isEnabled(REFLECTION_EXCLUDED_LAYER), false);
+      this.info.render.frame++;
+      this.info.render.calls += 7;
+      this.info.render.triangles += 42;
+      this.info.render.lines += 5;
+    },
+  };
+  const aim = (x, z) => {
+    camera.lookAt(x, .068, z);
+    camera.updateMatrixWorld();
+  };
+  const frame = (now, cut = false) => {
+    assert.ok(puddles.update(1, camera, true, cut, now));
+    puddles.mesh.updateMatrixWorld();
+    puddles.mesh.onBeforeRender(renderer, scene, camera, puddles.mesh.geometry, puddles.mesh.material, null);
+    const { frame: _, ...counts } = renderer.info.render;
+    assert.deepEqual(counts, mainCounters);
+    assert.equal(renderer.info.autoReset, true);
+    assert.deepEqual(renderer.shadowMap, { autoUpdate: true, needsUpdate: true });
+    assert.equal(target, mainTarget);
+    assert.ok(renderer.xr.enabled);
+  };
+
+  camera.position.set(0, 3, 0);
+  aim(0, -8);
+  assert.equal(puddles.update(.1, camera, true), false);
+  assert.equal(puddles.update(1, camera, false), false);
+  frame(0);
+  assert.equal(puddles.mesh.position.z, -8, 'chooses the visible site over a closer site behind the camera');
+  const projection = puddles.mesh.material.uniforms.textureMatrix.value;
+  const initialProjection = projection.clone();
+  camera.position.x = .9;
+  aim(0, -8);
+  frame(17);
+  assert.ok(projection.equals(initialProjection));
+  assert.equal(puddles.stats.passes, 1);
+  frame(84);
+  assert.ok(!projection.equals(initialProjection));
+  assert.equal(puddles.stats.passes, 2);
+  frame(87, true);
+  assert.equal(puddles.stats.passes, 3);
+
+  aim(0, 3);
+  frame(90);
+  assert.equal(puddles.mesh.position.z, 3);
+  assert.equal(puddles.stats.passes, 4);
+  aim(15, 0);
+  assert.equal(puddles.update(1, camera, true, false, 95), false);
+  assert.equal(puddles.mesh.visible, false);
+  aim(0, 3);
+  frame(100);
+  assert.deepEqual(puddles.stats, { passes: 5, calls: 35, triangles: 210, width: 320, height: 160 });
+  puddles.dispose();
 });

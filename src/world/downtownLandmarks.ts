@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { downtownLandmarks, rand, type Footprint } from './mapData'
 import { Fabric, lamp } from './props'
 
@@ -41,6 +42,12 @@ function towerLivery() {
     g.fillRect(0, 180, 1024, 5)
     g.fillStyle = '#234775'
     g.fillRect(0, 96, 1024, 79)
+    const random = rand(8174)
+    for (let x = 0; x < 1024; x += 32) {
+      g.fillStyle = `rgba(94,83,68,${.06 + random() * .12})`
+      g.fillRect(x, 1, 1, 38 + random() * 28)
+      g.fillRect(x, 192, 1, 32 + random() * 31)
+    }
     g.fillStyle = '#fbf6e9'
     g.textAlign = 'center'
     g.textBaseline = 'middle'
@@ -57,6 +64,23 @@ function towerLivery() {
       g.fill()
     }
   })
+}
+
+const tankProfile = [[0, 0], [1.3, .09], [2.75, .44], [4.12, 1.14], [5.21, 2.04], [5.91, 3.05],
+  [6.26, 3.88], [6.26, 6.45], [5.93, 7.45], [5.02, 8.27], [3.61, 8.92], [1.70, 9.33], [0, 9.45]]
+const catwalkProfile = [[5.84, 3.27], [6.54, 3.27], [6.54, 3.39], [5.84, 3.39]]
+
+function tankGeometry(segments: number) {
+  const lathe = (profile: number[][]) => new T.LatheGeometry(profile.map(([r,y]) => new T.Vector2(r,y)), segments)
+  const tank = lathe(tankProfile), catwalk = lathe(catwalkProfile)
+  const tankUV = tank.attributes.uv, tankPosition = tank.attributes.position
+  for (let i = 0; i < tankUV.count; i++) tankUV.setY(i, tankPosition.getY(i) / 9.45)
+  const catwalkUV = catwalk.attributes.uv
+  for (let i = 0; i < catwalkUV.count; i++) catwalkUV.setXY(i, .14, .24)
+  const geometry = mergeGeometries([tank, catwalk])
+  tank.dispose()
+  catwalk.dispose()
+  return geometry
 }
 
 function waterTower(f: Fabric, software: boolean) {
@@ -81,36 +105,35 @@ function waterTower(f: Fabric, software: boolean) {
     }
   }
   const deckY = 29.88
-  for (let i = 0; i < 30; i++) {
-    const a = i * tau / 30, b = (i + 1) * tau / 30
-    const px = x + Math.cos(a) * 6.2, pz = z + Math.sin(a) * 6.2
-    const qx = x + Math.cos(b) * 6.2, qz = z + Math.sin(b) * 6.2
-    f.box((px + qx) / 2, deckY, (pz + qz) / 2, .59, .13, Math.hypot(qx - px, qz - pz) + .04,
-      paint, 'paint', Math.atan2(qx - px, qz - pz))
-    f.bar(px, deckY + .70, pz, qx, deckY + .70, qz, .08, paint)
+  const rails = software ? 18 : 24
+  for (let i = 0; i < rails; i++) {
+    const a = i * tau / rails, b = (i + 1) * tau / rails
+    const px = x + Math.cos(a) * 6.52, pz = z + Math.sin(a) * 6.52
+    const qx = x + Math.cos(b) * 6.52, qz = z + Math.sin(b) * 6.52
+    f.bar(px, deckY + .70, pz, qx, deckY + .70, qz, .095, paint)
+    f.tier = 'detail'
     f.bar(px, deckY, pz, px, deckY + .70, pz, .075, paint)
-    f.bar(px, deckY, pz, qx, deckY + .70, qz, .045, steel)
+    f.bar(px, deckY + .29, pz, qx, deckY + .29, qz, .044, steel)
+    f.tier = 'items'
   }
   const ladderX = x + 5.72, ladderZ = z - 1.25
+  f.tier = 'detail'
   for (const offset of [-.29, .29]) f.bar(ladderX, .6, ladderZ + offset, ladderX, 31.6, ladderZ + offset, .064, paint)
-  for (let y = .8; y < 31.5; y += .42) f.bar(ladderX, y, ladderZ - .3, ladderX, y, ladderZ + .3, .048, steel)
+  for (let y = .8; y < 31.5; y += software ? .56 : .42) f.bar(ladderX, y, ladderZ - .3, ladderX, y, ladderZ + .3, .048, steel)
+  f.tier = 'items'
   f.post(x, 36.46, z, .18, 1.05, steel)
   f.shape('ball', x, 37.02, z, .22, .24, .22, 0xb76742, 'lamp')
 
-  const profile = [[0, 0], [1.3, .09], [2.75, .44], [4.12, 1.14], [5.21, 2.04], [5.91, 3.05],
-    [6.26, 3.88], [6.26, 6.45], [5.93, 7.45], [5.02, 8.27], [3.61, 8.92], [1.70, 9.33], [0, 9.45]]
-  const geometry = new T.LatheGeometry(profile.map(([r, y]) => new T.Vector2(r, y)), 56)
-  const uv = geometry.attributes.uv, p = geometry.attributes.position
-  for (let i = 0; i < uv.count; i++) uv.setY(i, p.getY(i) / 9.45)
+  const close = tankGeometry(software ? 24 : 48), distant = tankGeometry(software ? 12 : 20)
   const map = towerLivery()
   const material = software ? new T.MeshLambertMaterial({map}) : new T.MeshPhongMaterial({map, shininess:36, specular:0x3c4346})
-  const tank = new T.Mesh(geometry, material)
+  const tank = new T.Mesh(close, material)
   tank.name = 'Bentonville water tower tank'
   tank.position.set(x, 26.5, z)
   tank.rotation.y = Math.PI / 2
   tank.castShadow = tank.receiveShadow = true
   f.scene.add(tank)
-  return tank
+  return {mesh:tank, close, distant}
 }
 
 export function isHistoricChurch(b: Footprint) {
@@ -126,7 +149,6 @@ function historicChurch(f: Fabric, b: Footprint) {
   const towerX = x - w * .34, towerZ = front + 3
   f.box(x, .34, z, w, .68, d, mortar, 'stone')
   f.box(x, (eaves + .65) / 2, z, w, eaves - .65, d, churchBrick, 'brick')
-  f.shape('roof', x, (ridge + eaves) / 2 - .07, z, w + .14, ridge - eaves + .16, d + .18, slate)
   for (const south of [false, true]) {
     const faceZ = south ? z + d / 2 : front
     const dir = south ? 1 : -1
@@ -149,28 +171,45 @@ function historicChurch(f: Fabric, b: Footprint) {
     new T.Vector2(4.22, 0), new T.Vector2(2.78, 1.1), new T.Vector2(1.34, 3.77),
     new T.Vector2(.21, 6.58), new T.Vector2(0, 6.72),
   ], 4)
+  hip.rotateY(Math.PI / 4)
+  hip.translate(towerX - x, 11.42, towerZ - z)
   const shingles = canvasTexture(256, 256, g => {
     const random = rand(54112)
     for (let row = 0; row < 32; row++) for (let col = -1; col < 32; col++) {
-      const color = Math.round(44 + random() * 24)
+      const color = Math.round(52 + random() * 26)
       g.fillStyle = `rgb(${color},${color + 1},${color + 5})`
       g.fillRect(col * 8 + row % 2 * 4, row * 8, 8, 8)
       g.fillStyle = '#2e2e35'
       g.fillRect(col * 8 + row % 2 * 4, row * 8 + 7, 8, 1)
+      g.fillStyle = 'rgba(200,190,180,.12)'
+      g.fillRect(col * 8 + row % 2 * 4, row * 8 + 6, 8, 1)
     }
   })
-  const steeple = new T.Mesh(hip, new T.MeshLambertMaterial({ map: shingles, flatShading: true }))
-  steeple.name = 'First Christian Church shingled steeple'
-  steeple.position.set(towerX, 11.42, towerZ)
-  steeple.rotation.y = Math.PI / 4
-  steeple.castShadow = steeple.receiveShadow = true
-  f.scene.add(steeple)
+  shingles.wrapS = shingles.wrapT = T.RepeatWrapping
+  const nave = new T.BufferGeometry()
+  const sx = w / 2 + .14, sz = d / 2 + .18
+  nave.setAttribute('position',new T.Float32BufferAttribute([
+    -sx,eaves,sz, -sx,eaves,-sz, 0,ridge,-sz, 0,ridge,sz,
+    0,ridge,sz, 0,ridge,-sz, sx,eaves,-sz, sx,eaves,sz,
+  ],3))
+  const across = Math.hypot(sx,ridge-eaves)/5.4, along = d/6.4
+  nave.setAttribute('uv',new T.Float32BufferAttribute([0,0, along,0, along,across, 0,across, 0,across, along,across, along,0, 0,0],2))
+  nave.setIndex([0,2,1,0,3,2,4,6,5,4,7,6])
+  nave.computeVertexNormals()
+  const roof = new T.Mesh(mergeGeometries([hip,nave]),new T.MeshLambertMaterial({map:shingles,flatShading:true}))
+  hip.dispose()
+  nave.dispose()
+  roof.name = 'First Christian Church shingled roof and steeple'
+  roof.position.set(x,0,z)
+  roof.castShadow = roof.receiveShadow = true
+  f.scene.add(roof)
   f.post(towerX, 18.28, towerZ, .20, .43, 0x8e785f)
+  f.bar(towerX - .27,18.31,towerZ,towerX + .27,18.31,towerZ,.085,0x8e785f)
 
   const window = (wx: number, wz: number, base: number, width: number, height: number, yaw: number) => {
     const dx = Math.sin(yaw) * .046, dz = Math.cos(yaw) * .046
-    f.gothic(wx, base + height / 2, wz, width + .29, height + .24, yaw, mortar, 'stone')
-    f.gothic(wx + dx, base + height / 2, wz + dz, width, height, yaw, 0xd1ad6d, 'churchWindow')
+    f.gothic(wx, base + height / 2, wz, width + .29, height + .24, yaw, 0x855649, 'stone')
+    f.gothic(wx + dx, base + height / 2, wz + dz, width, height, yaw, 0xc0bbad, 'churchWindow')
     f.box(wx, base - .06, wz, width + .40, .20, .24, mortar, 'stone', yaw)
     if (height > 2.7) {
       const frameX = wx + dx * 1.45, frameZ = wz + dz * 1.45
@@ -198,8 +237,12 @@ function historicChurch(f: Fabric, b: Footprint) {
     f.box(buttressX, 5.35, z + dz, .31, .90, .44, churchBrick, 'brick')
     f.box(buttressX, 5.85, z + dz, .34, .10, .49, mortar, 'stone')
   }
-  f.box(towerX, 1.52, towerZ - 2.64, 2.22, 2.91, .23, 0x4d3b31)
-  f.box(towerX, .23, towerZ - 2.82, 2.7, .19, .64, mortar, 'stone')
+  f.gothic(towerX,1.74,towerZ-.04-2.6,2.46,3.16,Math.PI,0x936655,'stone')
+  f.box(towerX,1.45,towerZ - 2.666,1.92,2.65,.12,0x44332c)
+  f.box(towerX,.23,towerZ - 2.82,2.7,.19,.64,mortar,'stone')
+  f.box(towerX,.108,towerZ - 3.04,2.94,.19,.68,mortar,'stone')
+  f.box(towerX,1.45,towerZ - 2.755,.042,2.60,.052,0x554136)
+  for (const off of [-.39,.39]) f.box(towerX + off,1.26,towerZ - 2.748,.13,.065,.075,0xba956b)
   f.plaque(x + 3, 1.21, front - .087, 4.96, .55, Math.PI,
     'THE PREACHER’S SON', '#462e27', '#ead7af')
   f.plaque(towerX, 3.04, towerZ - 2.686, .84, .29, Math.PI, '201', '#5b3d30', '#f4e7ce', false)
@@ -213,13 +256,14 @@ function historicChurch(f: Fabric, b: Footprint) {
   }
   f.tier = 'items'
   lamp(f, x + w / 2 - 1.2, front - 1.22, 3.35)
-  return steeple
+  return roof
 }
 
 /** Original public art, painted against the brick grain of the north wall. */
-function mural(scene: T.Scene) {
-  const palette = ['#f1c457', '#b94c3a', '#db7848', '#225b85', '#458d96', '#304357', '#e9d7b1']
-  const art = canvasTexture(768, 256, g => {
+function mural(scene: T.Scene, lot: Footprint) {
+  const palette = ['#ffd665', '#b94237', '#e0814b', '#286ca2', '#4b979c', '#233a56', '#efddaf']
+  const art = canvasTexture(1024, 384, g => {
+    g.scale(4/3,1.5)
     const random = rand(7814)
     g.fillStyle = palette[5]
     g.fillRect(0, 0, 768, 256)
@@ -241,6 +285,17 @@ function mural(scene: T.Scene) {
     g.beginPath()
     g.arc(529, 85, 56, 0, tau)
     g.fill()
+    for (let i = 0; i < 15; i++) {
+      const angle = i / 15 * tau
+      const x = 529 + Math.cos(angle) * 67, y = 85 + Math.sin(angle) * 67
+      if (y < 22 || y > 120) continue
+      g.strokeStyle = i%2 ? '#f6d883' : '#e9a04a'
+      g.lineWidth = 2 + random()*2
+      g.beginPath()
+      g.moveTo(x,y)
+      g.lineTo(x+Math.cos(angle)*12,y+Math.sin(angle)*12)
+      g.stroke()
+    }
     g.strokeStyle = '#edd6ac'
     g.lineWidth = 3
     for (const [cx, cy, radius] of [[234, 160, 52], [371, 153, 53]]) {
@@ -285,9 +340,10 @@ function mural(scene: T.Scene) {
       for (let x = i % 2 * 7; x < 768; x += 14) g.fillRect(x, i * 5, 1, 5)
     }
   })
-  const paint = new T.Mesh(new T.PlaneGeometry(25.8, 8.60), new T.MeshLambertMaterial({ map: art }))
+  const height = lot.h-.95
+  const paint = new T.Mesh(new T.PlaneGeometry(lot.w-.95,height),new T.MeshLambertMaterial({map:art}))
   paint.name = 'Ozark switchback mural'
-  paint.position.set(-59.7, 5.62, -26.043)
+  paint.position.set(lot.x,height/2+.49,lot.z-lot.d/2-.043)
   paint.rotation.y = Math.PI
   paint.receiveShadow = true
   scene.add(paint)
@@ -350,13 +406,15 @@ function recordMural(scene: T.Scene, lot: Footprint) {
 
 export class DowntownLandmarks {
   readonly towerSupports = towerSupports
-  private readonly tower: T.Mesh
+  private readonly tower: ReturnType<typeof waterTower>
   private readonly murals: T.Mesh[]
   private readonly steeple?: T.Mesh
 
   constructor(f: Fabric, footprints: Footprint[], software = false) {
     this.tower = waterTower(f,software)
-    this.murals = [mural(f.scene)]
+    this.murals = []
+    const dryGoods = footprints.find(b => b.label === 'DRY GOODS')
+    if (dryGoods) this.murals.push(mural(f.scene,dryGoods))
     const recordShop = footprints.find(b => b.label === 'VINYL ROOM')
     if (recordShop) this.murals.push(recordMural(f.scene, recordShop))
     const church = footprints.find(isHistoricChurch)
@@ -364,7 +422,13 @@ export class DowntownLandmarks {
   }
 
   update(x: number, z: number, reach: number) {
-    this.tower.visible = reach > 3 && Math.hypot(x - this.tower.position.x, z - this.tower.position.z) < reach + 35
+    const {mesh,close,distant} = this.tower
+    const distance = Math.hypot(x - mesh.position.x,z - mesh.position.z)
+    mesh.visible = reach > 3 && distance < reach + 35
+    if (mesh.visible) {
+      const threshold = mesh.geometry === close ? 116 : 104
+      mesh.geometry = distance < threshold ? close : distant
+    }
     for (const mural of this.murals) mural.visible = reach > 3 && Math.hypot(x - mural.position.x, z - mural.position.z) < Math.min(reach,125)
     if (this.steeple) this.steeple.visible = reach > 3 && Math.hypot(x - this.steeple.position.x, z - this.steeple.position.z) < reach + 15
   }

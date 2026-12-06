@@ -282,21 +282,28 @@ const rows=[];
 {
   const car = new Vehicle(0).place('Courier', 0, 0, 0);
   car.occupied = true;
-  Object.assign(car.wheelMotion[0], {
+  const motion = {
     lastTravel: -.04, travel: .02, lastAngle: .10, angle: .22, lastSpin: Math.PI * 2 - .08, spin: .12,
-  });
-  let sample;
+  };
+  Object.assign(car.wheelMotion[0], motion);
+  Object.assign(car.wheelMotion[1], motion);
+  const samples = new Map();
   const model = {
     at() {},
     segment() {},
     part(type, x, y, z, width, _height, _depth, _color, spin, angle) {
-      if (type === 'wheel' && x < 0 && z > 0 && width === .248) sample = {y, spin, angle};
+      if (type === 'roadWheel' && z > 0 && width === .248) samples.set(Math.sign(x), {y, spin, angle});
     },
   };
   car.draw(model, 0, false, {x: 0, z: 0, yaw: 0, bodyHeight: 0, pitch: 0, roll: 0, alpha: .5});
-  assert.ok(sample && Math.abs(sample.y - .36) < 1e-6 && Math.abs(sample.angle - .16) < 1e-6,
-    'the wheel uses half-step suspension travel and steer');
-  assert.ok(Math.abs(Math.sin(sample.spin) - Math.sin(.02)) < 1e-6, 'interpolated spin takes the short path around the wrap');
+  for (const side of [-1, 1]) {
+    const sample = samples.get(side);
+    const outward = side < 0 ? Math.PI : 0;
+    assert.ok(sample && Math.abs(sample.y - .36) < 1e-6 && Math.abs(sample.angle - outward - .16) < 1e-6,
+      'each outward-facing wheel uses half-step suspension travel and steer');
+    assert.ok(Math.abs(side * Math.sin(sample.spin) - Math.sin(.02)) < 1e-6,
+      'interpolated spin takes the short path around the wrap on both sides');
+  }
   rows.push({gate: 'wheel interpolation', result: 'half-step steering, spring travel and wrapped wheel rotation'});
 }
 

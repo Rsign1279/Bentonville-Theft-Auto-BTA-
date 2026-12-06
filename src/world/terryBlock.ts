@@ -263,9 +263,9 @@ function washMap() {
 
 function spillMap() {
   const [c, g] = canvas2d(128, 128)
-  const grad = g.createRadialGradient(64, 82, 2, 64, 82, 80)
-  grad.addColorStop(0, 'rgba(255,222,168,.70)')
-  grad.addColorStop(.45, 'rgba(255,204,142,.26)')
+  const grad = g.createRadialGradient(64,64,2,64,64,64)
+  grad.addColorStop(0, 'rgba(255,208,143,.90)')
+  grad.addColorStop(.45, 'rgba(255,190,116,.38)')
   grad.addColorStop(1, 'rgba(255,196,128,0)')
   g.fillStyle = grad; g.fillRect(0, 0, 128, 128)
   const t = new T.CanvasTexture(c)
@@ -396,6 +396,7 @@ class Streetscape {
   private readonly glow: Batch
   private readonly spill: Batch
   private readonly wash: Batch
+  private readonly lightOverlays: T.Mesh<T.BufferGeometry,T.MeshBasicMaterial>[] = []
   private readonly roomMat: T.MeshLambertMaterial
   private readonly roomBatch: Batch
 
@@ -428,7 +429,7 @@ class Streetscape {
     const glassMat = software ? new T.MeshLambertMaterial(glass) : new T.MeshPhongMaterial({...glass, specular: 0xdfeeea, shininess: 120})
     const glowMat = new T.MeshLambertMaterial({color: 0x6b5b45, emissive: 0xffd9a6, emissiveIntensity: .3})
     const spillMat = new T.MeshBasicMaterial({map: spillTexture, transparent: true, opacity: .05, depthWrite: false, blending: T.AdditiveBlending})
-    const washMat = new T.MeshBasicMaterial({map: washTexture, transparent: true, opacity: .12, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide})
+    const washMat = new T.MeshBasicMaterial({map: washTexture, transparent: true, opacity: .12, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide, forceSinglePass: true})
     const roomMat = new T.MeshLambertMaterial({vertexColors: true, emissive: 0xffb877, emissiveIntensity: .1})
     this.mats.push(copperMat, stuccoMat, fabricMat, sashMat, glassMat, glowMat, spillMat, washMat, roomMat, brickMat, stoneMat)
 
@@ -544,10 +545,26 @@ class Streetscape {
   }
 
   private roof(block: Block, y: number) {
+    const front = this.at(block, FACE_OUT)
+    const back = this.at(block, -block.depth + .06)
     this.paint.quadDir(
-      [this.at(block, FACE_OUT), y, block.z1], [this.at(block, -block.depth + .06), y, block.z1],
-      [this.at(block, -block.depth + .06), y, block.z0], [this.at(block, FACE_OUT), y, block.z0], 0x44443e, [0, 1, 0],
+      [front, y, block.z1], [back, y, block.z1], [back, y, block.z0], [front, y, block.z0], 0xaca9a0, [0, 1, 0],
     )
+    for (let z = block.z0 + 1; z < block.z1 - .5; z += 2.2) {
+      this.paint.quadDir([front-.2,y+.008,z],[back+.2,y+.008,z],[back+.2,y+.008,z+.04],[front-.2,y+.008,z+.04],0x8f8e85,[0,1,0])
+    }
+    for (const z of [block.z0 + .08,block.z1 - .08]) {
+      this.copper.box(back,front - .26,y+.05,y+.29,z-.13,z+.13,CREAM,PY | PX | NX | PZ | NZ)
+    }
+    this.copper.box(back-.10,back+.18,y+.05,y+.36,block.z0,block.z1,CREAM,PY | PX | NX)
+    for (const [offset,depth,width] of [[.25,4.6,1.75],[.73,9.2,1.42]]) {
+      const z = T.MathUtils.lerp(block.z0,block.z1,offset), x = back + depth
+      this.paint.box(x-1.08,x+1.08,y+.05,y+.24,z-1.12,z+1.12,0x746b5e,PX | NX | PZ | NZ)
+      this.stone.box(x-.97,x+.97,y+.23,y+.98,z-width/2,z+width/2,0xa19d8e,PX | NX | PZ | NZ | PY)
+      for (let h = y+.35; h < y+.82; h += .11) {
+        this.paint.quadDir([x+.976,h,z+.52],[x+.976,h,z-.52],[x+.976,h+.034,z-.52],[x+.976,h+.034,z+.52],0x535852,[1,0,0])
+      }
+    }
   }
 
   /** A real 3.3 m deep shop room behind the glazing: floor, ceiling, back wall, stock. */
@@ -627,9 +644,21 @@ class Streetscape {
     this.paint.box(xGlass - .045, xGlass - .035, glassTop - .11, glassTop + .02, zc - .006, zc + .006, IRON)
     // warm spill onto the walk
     this.spill.quadDir(
-      [xFace + .04, .055, zb + .2], [xFace + 2.5, .055, zb + .2], [xFace + 2.5, .055, za - .2], [xFace + .04, .055, za - .2], 0xffffff, [0, 1, 0],
+      [xFace + .04, .075, zb + .2], [xFace + 2.5, .075, zb + .2], [xFace + 2.5, .075, za - .2], [xFace + .04, .075, za - .2], 0xffffff, [0, 1, 0],
       [[0, 0], [1, 0], [1, 1], [0, 1]],
     )
+  }
+
+  private frontLamp(block:Block,z:number,y:number,radius:number) {
+    const front = this.at(block,FACE_OUT)
+    const wall = front+.042
+    const from = Math.max(block.z0+.025,z-radius), to = Math.min(block.z1-.025,z+radius)
+    this.paint.box(front,front+.19,y+.18,y+.26,z-.14,z+.14,IRON,PX | PZ | NZ | PY | NY)
+    this.glow.box(front+.10,front+.167,y-.12,y+.18,z-.09,z+.09,0xffffff,PX | PZ | NZ)
+    this.paint.box(front+.08,front+.18,y-.18,y-.12,z-.11,z+.11,BRASS,PX | PZ | NZ | PY | NY)
+    const u = (at:number) => (z+radius-at)/(2*radius)
+    this.spill.quadDir([wall,y-1.48,to],[wall,y-1.48,from],[wall,y+.75,from],[wall,y+.75,to],0xffffff,[1,0,0],
+      [[u(to),0],[u(from),0],[u(from),1],[u(to),1]])
   }
 
   private doorway(block: Block, zc: number, width: number, top: number, plaque: string) {
@@ -663,7 +692,7 @@ class Streetscape {
     this.signText(xFace + .065, zb + .26, zb + 1.18, 1.94, 2.22, plaque, 0x3a3128)
   }
 
-  private signText(x: number, za: number, zb: number, ya: number, yb: number, text: string, ink: number, sub = '') {
+  private signUV(text: string, ink: number, sub = ''): [number,number][] {
     const key = `${text}/${ink}/${sub}`
     let cell = this.signCells.get(key)
     if (cell === undefined) {
@@ -677,8 +706,11 @@ class Streetscape {
     }
     const u = (cell % SIGN_COLUMNS) / SIGN_COLUMNS
     const v = 1 - (Math.floor(cell / SIGN_COLUMNS) + 1) / SIGN_ROWS
-    this.signs.quadDir([x, ya, zb], [x, ya, za], [x, yb, za], [x, yb, zb], 0xffffff, [1, 0, 0],
-      [[u, v], [u + 1 / SIGN_COLUMNS, v], [u + 1 / SIGN_COLUMNS, v + 1 / SIGN_ROWS], [u, v + 1 / SIGN_ROWS]])
+    return [[u,v],[u+1/SIGN_COLUMNS,v],[u+1/SIGN_COLUMNS,v+1/SIGN_ROWS],[u,v+1/SIGN_ROWS]]
+  }
+
+  private signText(x: number, za: number, zb: number, ya: number, yb: number, text: string, ink: number, sub = '') {
+    this.signs.quadDir([x, ya, zb], [x, ya, za], [x, yb, za], [x, yb, zb], 0xffffff, [1, 0, 0], this.signUV(text,ink,sub))
   }
 
   /** Shop lighting: a warm wash down the fascia and across the soffit under the awning. */
@@ -769,8 +801,8 @@ class Streetscape {
           [this.gridUv(cell, 4, 0, 0), this.gridUv(cell, 4, 1, 0), this.gridUv(cell, 4, 1, 1), this.gridUv(cell, 4, 0, 1)])
         this.stone.box(a - .17, b + .17, sill - .14, sill, z, z + .20, MARBLE)
         this.stone.box(a - .14, b + .14, y, y + .16, z, z + .12, MARBLE)
-        for (const xx of [a, x, b]) this.paint.box(xx - .035, xx + .035, sill, y, panel, z + .08, CREAM, PZ | PX | NX)
-        this.paint.box(a, b, sill + height * .53, sill + height * .53 + .058, panel, z + .085, CREAM, PZ | PY | NY)
+        for (const xx of [a, x, b]) this.paint.box(xx - .038,xx + .038,sill,y,panel,z+.045,CREAM,PZ)
+        this.paint.box(a,b,sill+height*.53,sill+height*.53+.064,panel,z+.048,CREAM,PZ)
       }
     }
     for (let x = back + .42; x < xFace - .3; x += .64) {
@@ -779,12 +811,66 @@ class Streetscape {
     this.copper.box(back, xFace + .40, 12.93, 13.22, z, z + .38, COPPER)
   }
 
+  private serviceAlley(block:Block,terrace:boolean) {
+    const back = this.at(block,-block.depth+.045)
+    const width = block.z1 - block.z0
+    const panel = terrace ? 0xbeb49f : 0x807966
+    this.stone.box(back-.12,back,.07,.48,block.z0+.04,block.z1-.04,panel,NX | PY)
+    for (const floor of terrace ? [5.68,9.42] : [5.09]) {
+      for (let cell = 0; cell < (terrace ? 3 : 4); cell++) {
+        const z = block.z0 + (cell+1)*width/(terrace ? 4 : 5), a = z-.55, b = z+.55
+        const head = floor + (terrace ? 1.91 : 1.36), glass = back-.032
+        this.stone.box(back-.14,back,floor-.11,floor,a-.13,b+.13,panel,NX | PY)
+        this.stone.box(back-.12,back,head,head+.11,a-.12,b+.12,panel,NX | NY)
+        this.sash.quadDir([glass,floor,a],[glass,floor,b],[glass,head,b],[glass,head,a],0xcac1b0,[-1,0,0],
+          [this.gridUv(cell+3,4,0,0),this.gridUv(cell+3,4,1,0),this.gridUv(cell+3,4,1,1),this.gridUv(cell+3,4,0,1)])
+        this.paint.box(glass-.006,glass,floor,head,z-.04,z+.04,panel,NX)
+      }
+    }
+    const door = block.z0 + width*.66
+    this.paint.box(back-.06,back,.13,2.51,door-.91,door+.91,0x554d43,NX)
+    this.paint.box(back-.068,back,.21,2.36,door-.79,door+.79,0x736451,NX)
+    this.copper.box(back-.13,back,2.50,2.68,door-1.07,door+1.07,panel,NX | NY)
+    this.paint.box(back-.07,back,.12,2.35,door-.04,door+.04,0x494234,NX)
+    const pipe = block.z1-.92
+    this.paint.box(back-.15,back,.27,terrace ? 12.65 : 7.96,pipe-.05,pipe+.05,0x70685a,NX | PZ | NZ)
+  }
+
+  private museumBlade(block:Block) {
+    const front = this.at(block,FACE_OUT), z = block.z1-.50
+    const blade = {low:6.26,high:10.70,back:front+.22,tip:front+1.13}
+    const {low,high,back,tip} = blade
+    this.paint.box(front,back,low+.39,low+.52,z-.11,z+.11,IRON)
+    this.paint.box(front,back,high-.52,high-.39,z-.11,z+.11,IRON)
+    this.paint.box(back,tip,low,high,z-.126,z+.126,0x144e61)
+    const uv = this.signUV('SPARK CAFÉ',0xf5d284)
+    for (const dir of [-1,1]) {
+      const face = z+dir*.136, faces = dir>0 ? PZ : NZ
+      this.paint.box(back+.08,back+.12,low+.14,high-.14,face-.004,face+.004,0x8ddbd6,faces)
+      this.paint.box(tip-.12,tip-.08,low+.14,high-.14,face-.004,face+.004,0x8ddbd6,faces)
+      const edge = face+dir*.006
+      const a:[number,number,number] = [back+.20,high-.44,edge], b:[number,number,number] = [back+.20,low+.39,edge]
+      const c:[number,number,number] = [tip-.20,low+.39,edge], d:[number,number,number] = [tip-.20,high-.44,edge]
+      this.signs.quadDir(a,b,c,d,0xffffff,[0,0,dir],dir>0 ? uv : [uv[2],uv[3],uv[0],uv[1]])
+    }
+    const cx = (back+tip)/2, cy = high+.24
+    for (const dir of [-1,1]) for (let i = 0; i < 8; i++) {
+      const a = i*Math.PI/4,b = (i+1)*Math.PI/4, face = z+dir*.131
+      const point = (angle:number,r:number):V3 => [cx+Math.cos(angle)*r,cy+Math.sin(angle)*r,face]
+      this.glow.quadDir(point(a,.47),point(b,.47),point(b,.19),point(a,.19),0xffffff,[0,0,dir])
+    }
+    this.paint.box(cx-.15,cx+.15,cy-.155,cy+.155,z-.129,z+.129,0x23546a,PZ | NZ)
+    const x = front+.12
+    this.spill.quadDir([x,low-.75,block.z1-.015],[x,low-.75,z-1.40],[x,high+.95,z-1.40],[x,high+.95,block.z1-.015],0xffffff,[1,0,0],
+      [[.32,0],[1,0],[1,1],[.32,1]])
+  }
+
   private terry(block: Block) {
     const width = block.z1 - block.z0
     const middle = (block.z0 + block.z1) / 2
     const bays = [middle - width / 3, middle, middle + width / 3]
     const w2 = {sill: 5.52, head: 8.07}, w3 = {sill: 9.48, head: 11.68}
-    const brick = 0xaa5137
+    const brick = 0xb05b42
     this.wall(block, 4.48, w2.sill, brick)
     this.wall(block, w2.sill, w2.head, shade(brick, .97), bays.map(z => ({z, w: 1.58})))
     this.wall(block, w2.head, w3.sill, brick)
@@ -793,6 +879,8 @@ class Streetscape {
     this.shell(block, 13.61, shade(brick, .94))
     this.roof(block, 13.52)
     this.museumReturn(block)
+    this.serviceAlley(block,true)
+    this.museumBlade(block)
 
     this.groundWall(block, [{z:bays[0],w:3.38}, {z:bays[1],w:2.22}, {z:bays[2],w:3.38}], .11, 3.54, 0xc8b194)
     this.storefront(block, bays[0], 3.38, .43, 3.54, 3.09, 0)
@@ -815,6 +903,8 @@ class Streetscape {
     this.stone.box(front - .23, front + .14, 13.10, 13.67, middle - 1.98, middle + 1.98, MARBLE)
     this.signText(front + .146, middle - 1.92, middle + 1.92, 13.12, 13.62, 'TERRY BLOCK', 0x534139)
     this.shopLight(block, 4.50, 3.55, 3.25, 1.38)
+    this.frontLamp(block,block.z1-.65,3.33,.88)
+    this.frontLamp(block,middle-1.56,3.34,.76)
     this.count++
   }
 
@@ -830,6 +920,7 @@ class Streetscape {
     this.wall(block, w2.head, 8.55, white, [], this.stucco)
     this.shell(block, 8.55, shade(white, .93), this.stucco)
     this.roof(block, 8.44)
+    this.serviceAlley(block,false)
     const front = this.at(block, FACE_OUT)
     // The plain white parapet and stepped crown distinguish the dime-store
     // facade from the brick museum next door.
@@ -852,6 +943,8 @@ class Streetscape {
     for (const z of upper) this.sashWindow(block, z, w2.sill, .96, w2.head - w2.sill, 2, CREAM)
     this.awning(block, 3.48, 1.72, 0xba262e, true)
     this.shopLight(block, 4.46, 3.55, 2.45, 1.72)
+    this.frontLamp(block,middle-1.41,2.58,.73)
+    this.frontLamp(block,middle+1.41,2.58,.73)
     this.count++
   }
 
@@ -883,6 +976,8 @@ class Streetscape {
         mesh.castShadow = false
         mesh.receiveShadow = false
       }
+      if (name === 'Terry Block lettering') mesh.castShadow = false
+      if (mesh.material instanceof T.MeshBasicMaterial) this.lightOverlays.push(mesh as T.Mesh<T.BufferGeometry,T.MeshBasicMaterial>)
       this.group.add(mesh)
     }
     this.group.name = 'Terry Block streetscape'
@@ -899,9 +994,10 @@ class Streetscape {
     glass.opacity = .24 - .10 * n
     if (glass instanceof T.MeshPhongMaterial) glass.specular.setRGB(.76 + .14 * w, .84 + .08 * w, .83 + .08 * w)
     const spill = this.spill.material as T.MeshBasicMaterial
-    spill.opacity = .02 + .30 * n + .10 * w
+    spill.opacity = .30 * n + .10 * w
     const wash = this.wash.material as T.MeshBasicMaterial
-    wash.opacity = .02 + .28 * n + .04 * w
+    wash.opacity = .28 * n + .04 * w
+    for (const mesh of this.lightOverlays) mesh.visible = mesh.material.opacity >= .012
     this.roomMat.emissiveIntensity = .05 + .42 * n
   }
 

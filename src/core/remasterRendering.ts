@@ -5,7 +5,7 @@
  * ladder intact. Four pieces, each independent:
  *
  *   1. Generated surface maps (`surfaceMaps`) — world-scaled asphalt, brick,
- *      stone and paving albedo / normal / occlusion-roughness, baked to
+ *      stone and paving albedo plus packed surface detail, baked to
  *      canvas at load. No downloads, no artwork, deterministic.
  *   2. `surfaceMaterial(kind, mode)` — drops those maps onto the material the
  *      world already uses (`'lit'` Lambert, `'wet'` Phong, `'flat'` Basic for
@@ -35,8 +35,7 @@ export interface SurfaceOptions {
 
 interface Maps {
   albedo: THREE.CanvasTexture;
-  normal: THREE.CanvasTexture;
-  orm: THREE.CanvasTexture;
+  detail: THREE.DataTexture;
   resolution: number;
   bakeMs: number;
 }
@@ -135,15 +134,15 @@ function canvasMap(resolution: number, colorSpace: THREE.ColorSpace, anisotropy:
   return { context, image, texture };
 }
 
-/** Bakes one surface: albedo is a neutral multiplier, ORM packs AO.R / roughness.G. */
+/** Albedo is a neutral multiplier. Detail packs normal.xy, roughness and occlusion. */
 function bake(kind: SurfaceKind, resolution: number, anisotropy: number, seed: number): Maps {
   const started = performance.now();
   const profile = PROFILES[kind];
   const mask = resolution - 1;
   const albedo = canvasMap(resolution, THREE.SRGBColorSpace, anisotropy);
-  const normals = canvasMap(resolution, THREE.NoColorSpace, anisotropy);
-  const orm = canvasMap(resolution, THREE.NoColorSpace, anisotropy);
-  const rgb = albedo.image.data, nrm = normals.image.data, packed = orm.image.data;
+  const rgb = albedo.image.data;
+  // Typed pixels keep the occlusion channel independent of RGB premultiplication.
+  const packed = new Uint8Array(resolution * resolution * 4);
   const height = new Float32Array(resolution * resolution);
   const broad = noise(resolution, 8, 113 + seed);
   const fine = noise(resolution, 96, 57 + seed);
@@ -176,37 +175,42 @@ function bake(kind: SurfaceKind, resolution: number, anisotropy: number, seed: n
       rgb[k + 1] = lit * 255;
       rgb[k + 2] = lit * 255;
       rgb[k + 3] = 255;
-      packed[k] = 255 * (1 - profile.aoStrength * ((1 - face) * .8 + (1 - large) * .2));
-      packed[k + 1] = 255 * Math.min(1, profile.roughness + profile.roughnessShift * (.4 * large + .6 * (1 - face) - .35 * grain));
-      packed[k + 2] = 128;
-      packed[k + 3] = 255;
+      // Canvas albedo uploads with its Y axis flipped. Match it in the typed data.
+      const pixel = ((mask - y) * resolution + x) * 4;
+      packed[pixel + 2] = Math.round(255 * Math.min(1, profile.roughness + profile.roughnessShift * (.4 * large + .6 * (1 - face) - .35 * grain)));
+      packed[pixel + 3] = Math.round(255 * (1 - profile.aoStrength * ((1 - face) * .8 + (1 - large) * .2)));
       height[i] = relief + profile.grain * grain * mix(.45, 1, face);
     }
   }
 
   const du = resolution / (2 * width), dv = resolution / (2 * depth);
-  for (let y = 0, i = 0; y < resolution; y++) {
+  for (let y = 0; y < resolution; y++) {
     const row = y * resolution, above = ((y - 1) & mask) * resolution, below = ((y + 1) & mask) * resolution;
-    for (let x = 0; x < resolution; x++, i++) {
+    const dest = (mask - y) * resolution;
+    for (let x = 0; x < resolution; x++) {
       const dx = (height[row + ((x - 1) & mask)] - height[row + ((x + 1) & mask)]) * du;
       const dy = (height[below + x] - height[above + x]) * dv;
       const scale = 127.5 / Math.sqrt(1 + dx * dx + dy * dy);
-      const k = i * 4;
-      nrm[k] = 127.5 + dx * scale;
-      nrm[k + 1] = 127.5 + dy * scale;
-      nrm[k + 2] = 127.5 + scale;
-      nrm[k + 3] = 255;
+      const pixel = (dest + x) * 4;
+      packed[pixel] = Math.round(127.5 + dx * scale);
+      packed[pixel + 1] = Math.round(127.5 + dy * scale);
     }
   }
 
-  for (const pass of [albedo, normals, orm]) pass.context.putImageData(pass.image, 0, 0);
+  albedo.context.putImageData(albedo.image, 0, 0);
+  const detail = new THREE.DataTexture(packed, resolution, resolution);
+  detail.wrapS = detail.wrapT = THREE.RepeatWrapping;
+  detail.magFilter = THREE.LinearFilter;
+  detail.minFilter = THREE.LinearMipmapLinearFilter;
+  detail.generateMipmaps = true;
+  detail.anisotropy = anisotropy;
+  detail.needsUpdate = true;
   const result: Maps = {
-    albedo: albedo.texture, normal: normals.texture, orm: orm.texture,
+    albedo: albedo.texture, detail,
     resolution, bakeMs: performance.now() - started,
   };
   result.albedo.name = `remaster:${kind}:albedo`;
-  result.normal.name = `remaster:${kind}:normal`;
-  result.orm.name = `remaster:${kind}:orm`;
+  result.detail.name = `remaster:${kind}:detail`;
   return result;
 }
 
@@ -253,9 +257,8 @@ const VERT_PROJECT_BASIC = vertexProjection('normal');
 
 const FRAG_PARS = `#include <common>
 uniform sampler2D rmAlbedoMap;
-uniform sampler2D rmNormalMap;
-uniform sampler2D rmOrmMap;
-uniform float rmScale;
+uniform sampler2D rmDetailMap;
+uniform vec2 rmScale;
 uniform float rmNormalScale;
 uniform float rmAOStrength;
 uniform float rmWetDarken;
@@ -281,15 +284,16 @@ const FRAG_SURFACE = `#include <map_fragment>
   }
   rmUv /= rmScale;
   float rmWetness = rmWet;
-  vec4 rmPacked = texture2D( rmOrmMap, rmUv );
-  float rmCavity = mix( 1.0, rmPacked.r, rmAOStrength );
-  rmGloss = 1.0 - mix( rmPacked.g, rmPacked.g * rmWetRoughness, rmWetness );
+  vec4 rmPacked = texture2D( rmDetailMap, rmUv );
+  float rmCavity = mix( 1.0, rmPacked.a, rmAOStrength );
+  rmGloss = 1.0 - mix( rmPacked.b, rmPacked.b * rmWetRoughness, rmWetness );
   diffuseColor.rgb *= texture2D( rmAlbedoMap, rmUv ).rgb * rmCavity * mix( 1.0, rmWetDarken, rmWetness );`;
 
 const FRAG_NORMAL = `#include <normal_fragment_maps>
-  vec3 rmTexel = texture2D( rmNormalMap, rmUv ).xyz * 2.0 - 1.0;
-  rmTexel.xy *= rmNormalScale;
-  rmWorldNormal = normalize( rmT * rmTexel.x + rmB * rmTexel.y + normalize( vRmNormal ) * max( rmTexel.z, 0.08 ) );
+  vec2 rmSlope = rmPacked.rg * 2.0 - 1.0;
+  float rmNormalZ = sqrt( max( 1.0 - dot( rmSlope, rmSlope ), 0.0064 ) );
+  rmSlope *= rmNormalScale;
+  rmWorldNormal = normalize( rmT * rmSlope.x + rmB * rmSlope.y + normalize( vRmNormal ) * rmNormalZ );
   normal = normalize( ( viewMatrix * vec4( rmWorldNormal, 0.0 ) ).xyz );`;
 
 const FRAG_SHEEN = `#include <lights_fragment_end>
@@ -302,7 +306,7 @@ const FRAG_SHEEN = `#include <lights_fragment_end>
 
 const FRAG_FLAT = `#include <common>
 uniform sampler2D rmAlbedoMap;
-uniform float rmScale;
+uniform vec2 rmScale;
 uniform float rmWet;
 varying vec3 vRmWorld;
 varying vec3 vRmNormal;`;
@@ -350,7 +354,7 @@ export function surfaceMaterial(
     shader.uniforms.rmAlbedoMap = { value: maps.albedo };
     shader.uniforms.rmWet = lighting.wet;
     shader.uniforms.rmSky = lighting.sky;
-    shader.uniforms.rmScale = { value: profile.size[0] };
+    shader.uniforms.rmScale = { value: new THREE.Vector2(...profile.size) };
     shader.vertexShader = shader.vertexShader
       .replace(VERT_A, VERT_B)
       .replace('#include <project_vertex>', mode === 'flat' ? VERT_PROJECT_BASIC : VERT_PROJECT);
@@ -360,8 +364,7 @@ export function surfaceMaterial(
         .replace('#include <map_fragment>', FRAG_FLAT_SURFACE);
       return;
     }
-    shader.uniforms.rmNormalMap = { value: maps.normal };
-    shader.uniforms.rmOrmMap = { value: maps.orm };
+    shader.uniforms.rmDetailMap = { value: maps.detail };
     shader.uniforms.rmNormalScale = { value: profile.normalStrength };
     shader.uniforms.rmAOStrength = { value: profile.aoStrength };
     shader.uniforms.rmWetDarken = { value: 1 - profile.wetDarken };
@@ -480,6 +483,9 @@ export function applyExposure(renderer: THREE.WebGLRenderer, hour: number, wet =
 
 /* ----------------------------------------------------------------- puddles */
 
+/** Objects on this layer are visible to the gameplay camera only. */
+export const REFLECTION_EXCLUDED_LAYER = 1;
+
 export interface PuddleSite {
   x: number;
   z: number;
@@ -500,24 +506,47 @@ export interface PuddleOptions {
   radius?: number;
 }
 
+interface BoundedPuddle extends PuddleSite {
+  y: number;
+  bounds: THREE.Box3;
+}
+
 /**
- * One planar reflection patch that hops to the nearest wet site as the player
- * moves. Visual only: no collision, no obstacle, no shadow casting, and nothing
- * renders at all unless wet > threshold and a site is within radius.
+ * One cached planar reflection at the nearest visible wet site. Reuse the
+ * capture's projection between passes so reflected buildings stay in place.
  */
 export class WetPuddles {
   readonly mesh: THREE.Mesh;
-  private readonly sites: PuddleSite[];
-  private readonly options: Required<PuddleOptions>;
+  readonly stats = { passes: 0, calls: 0, triangles: 0, width: 0, height: 0 };
+  private readonly sites: BoundedPuddle[];
+  private readonly radius: number;
   private readonly surface: Reflector;
+  private readonly viewProjection = new THREE.Matrix4();
+  private readonly frustum = new THREE.Frustum();
   private current = -1;
+  private now = 0;
+  private nextCapture = -Infinity;
 
   constructor(scene: THREE.Scene, sites: PuddleSite[], options: PuddleOptions = {}) {
-    this.sites = sites;
-    this.options = { resolution: options.resolution ?? 512, height: options.height ?? .068, radius: options.radius ?? 95 };
+    this.radius = options.radius ?? 58;
+    this.sites = sites.map(site => {
+      const y = site.y ?? options.height ?? .068;
+      const yaw = site.yaw ?? 0;
+      const cosine = Math.abs(Math.cos(yaw)), sine = Math.abs(Math.sin(yaw));
+      const xExtent = (site.w * cosine + site.d * sine) / 2;
+      const zExtent = (site.w * sine + site.d * cosine) / 2;
+      const bounds = new THREE.Box3(
+        new THREE.Vector3(site.x - xExtent, y - .01, site.z - zExtent),
+        new THREE.Vector3(site.x + xExtent, y + .01, site.z + zExtent),
+      );
+      return { ...site, y, bounds };
+    });
+    const width = options.resolution ?? 320, height = Math.max(64, width >> 1);
+    this.stats.width = width;
+    this.stats.height = height;
     this.surface = new Reflector(new THREE.PlaneGeometry(1, 1), {
-      textureWidth: this.options.resolution,
-      textureHeight: Math.max(128, this.options.resolution >> 1),
+      textureWidth: width,
+      textureHeight: height,
       multisample: 0,
       clipBias: .002,
       shader: {
@@ -532,14 +561,19 @@ void main(){vShape=uv;vProjection=textureMatrix*vec4(position,1.);vWorld=(modelM
 void main(){
   vec2 p=vShape*2.-1.;
   float rag=.18*sin(p.x*23.)+.07*sin(p.x*61.);
-  float edge=1.-smoothstep(.35,.98,p.x*p.x+pow((p.y+rag)*1.05,2.));
-  if(edge<=0.)discard;
+  float side=(p.y+rag)*1.05;
+  float edge=1.-smoothstep(.35,.98,p.x*p.x+side*side);
+  if(edge<=0.||vProjection.w<=0.)discard;
   vec2 uv=vProjection.xy/vProjection.w;
   uv.x+=sin(p.x*29.)*sin(p.y*17.)*.0026;
+  vec2 border=min(uv,1.-uv);
+  edge*=smoothstep(0.,.035,min(border.x,border.y));
+  if(edge<=0.)discard;
   vec3 rgb=texture2D(tDiffuse,uv).rgb*tint;
   vec3 toEye=normalize(cameraPosition-vWorld);
   float grazing=1.-abs(toEye.y);
-  float fresnel=.05+.95*pow(grazing,5.);
+  float grazing2=grazing*grazing;
+  float fresnel=.05+.95*grazing2*grazing2*grazing;
   gl_FragColor=vec4(rgb,edge*strength*fresnel);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -553,28 +587,61 @@ void main(){
     this.surface.renderOrder = 4;
     this.surface.visible = false;
     this.surface.receiveShadow = false;
-    this.surface.frustumCulled = false;
     this.surface.name = 'wet puddles';
+    const reflect = this.surface.onBeforeRender;
+    this.surface.onBeforeRender = (renderer, renderedScene, camera, geometry, drawMaterial, group) => {
+      if (this.now < this.nextCapture) return;
+      const info = renderer.info, counters = info.render;
+      const autoReset = info.autoReset, updateShadows = renderer.shadowMap.needsUpdate;
+      const { calls, triangles, lines, points, frame } = counters;
+      // Keep the main draw counters intact and reuse its existing shadow map.
+      info.autoReset = false;
+      renderer.shadowMap.needsUpdate = false;
+      try {
+        reflect.call(this.surface, renderer, renderedScene, camera, geometry, drawMaterial, group);
+        if (counters.frame !== frame) {
+          this.nextCapture = this.now + 1000 / 12;
+          this.stats.passes++;
+          this.stats.calls += counters.calls - calls;
+          this.stats.triangles += counters.triangles - triangles;
+        }
+      } finally {
+        info.autoReset = autoReset;
+        renderer.shadowMap.needsUpdate = updateShadows;
+        counters.calls = calls;
+        counters.triangles = triangles;
+        counters.lines = lines;
+        counters.points = points;
+      }
+    };
     scene.add(this.surface);
     this.mesh = this.surface as unknown as THREE.Mesh;
   }
 
   /**
    * @param wet       0..1 from the weather system.
-   * @param position  camera position, used to pick the nearest site.
-   * @param enabled   false removes every cost (no render, no draw call).
+   * @param camera    updated gameplay camera, used to pick the nearest visible site.
+   * @param enabled   whether this preset draws planar puddles.
+   * @param cameraCut refresh the cached image immediately after a camera snap.
    */
-  update(wet: number, position: THREE.Vector3, enabled = true) {
+  update(wet: number, camera: THREE.PerspectiveCamera, enabled = true, cameraCut = false, now = performance.now()) {
     const strength = Math.min(1, Math.max(0, (wet - .18) / .82));
     if (!enabled || strength <= 0) {
       this.surface.visible = false;
       return false;
     }
-    let best = -1, bestDistance = this.options.radius * this.options.radius;
+    const position = camera.position, rangeSq = this.radius * this.radius;
+    this.frustum.setFromProjectionMatrix(this.viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    let best = -1, bestDistance = rangeSq, bestRank = Infinity;
     for (let i = 0; i < this.sites.length; i++) {
       const site = this.sites[i];
       const dx = site.x - position.x, dz = site.z - position.z, distance = dx * dx + dz * dz;
-      if (distance < bestDistance) { bestDistance = distance; best = i; }
+      const rank = distance * (i === this.current ? .8 : 1);
+      if (rank < bestRank && distance < rangeSq && position.y > site.y && this.frustum.intersectsBox(site.bounds)) {
+        bestDistance = distance;
+        bestRank = rank;
+        best = i;
+      }
     }
     if (best < 0) {
       this.surface.visible = false;
@@ -582,13 +649,17 @@ void main(){
     }
     if (best !== this.current) {
       const site = this.sites[best];
-      this.surface.position.set(site.x, site.y ?? this.options.height, site.z);
+      this.surface.position.set(site.x, site.y, site.z);
       this.surface.rotation.set(-Math.PI / 2, 0, site.yaw ?? 0);
       this.surface.scale.set(site.w, site.d, 1);
+      this.nextCapture = -Infinity;
       this.current = best;
     }
+    if (!this.surface.visible || cameraCut) this.nextCapture = -Infinity;
+    this.now = now;
     this.surface.visible = true;
-    (this.surface.material as THREE.ShaderMaterial).uniforms.strength.value = strength;
+    const fade = 1 - THREE.MathUtils.smoothstep(Math.sqrt(bestDistance), this.radius * .72, this.radius);
+    (this.surface.material as THREE.ShaderMaterial).uniforms.strength.value = strength * fade;
     return true;
   }
 
@@ -603,8 +674,7 @@ void main(){
 export function disposeSurfaces() {
   for (const maps of cache.values()) {
     maps.albedo.dispose();
-    maps.normal.dispose();
-    maps.orm.dispose();
+    maps.detail.dispose();
   }
   cache.clear();
 }

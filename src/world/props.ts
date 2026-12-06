@@ -1,9 +1,10 @@
 import * as T from 'three'
 import {surfaceMaterial,setLighting} from '../core/remasterRendering'
+import {blockFacadeMaterial} from './blockFacades'
 
-type Surface='paint'|'brick'|'stone'|'paving'|'road'|'turf'|'water'|'glass'|'window'|'churchWindow'|'lamp'|'letter'|'sash'|'sashLit'|'greenNS'|'greenEW'|'redNS'|'redEW'
+type Surface='paint'|'brick'|'stone'|'paving'|'road'|'turf'|'water'|'glass'|'window'|'churchWindow'|'lamp'|'letter'|'sash'|'sashLit'|'facade'|'greenNS'|'greenEW'|'redNS'|'redEW'
 type Shape='box'|'post'|'taper'|'crown'|'stone'|'ball'|'cone'|'circle'|'face'|'gothic'|'roof'|'tile'|'bulb'|'hill'
-type Bucket={shape:Shape;surface:Surface; pool?:T.InstancedMesh; count:number; cap:number}
+type Bucket={shape:Shape;surface:Surface;pool?:T.InstancedMesh;items:Item[];next:Item[];cap:number}
 type Item={b:Bucket;m:Float32Array;c:T.Color;cell:number;radius:number}
 type Tier='items'|'detail'|'mid'|'proxy'
 type Chunk={x:number;z:number;items:Item[];detail:Item[];mid:Item[];proxy:Item[];bounds:T.Box3}
@@ -114,8 +115,6 @@ export class Fabric {
   private prevDir=new T.Vector3()
   private lastProjection=0
   private active:Item[][]=[]
-  private picked:Item[]=[]
-  private candidates:Item[]=[]
   private readonly wetRoad?: T.MeshPhongMaterial
   private readonly flatRoad: T.MeshBasicMaterial
   private readonly flatPaving: T.MeshBasicMaterial
@@ -141,7 +140,7 @@ export class Fabric {
       vMapUv = vec2((mod(plaqueCell,4.) + .003 + .994*uv.x)/4., (31.-floor(plaqueCell/4.)+.015+.97*uv.y)/32.);`)
       if(m===sashLit)s.fragmentShader=s.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n totalEmissiveRadiance *= diffuseColor.rgb;')
     }
-    this.mat={paint:new T.MeshLambertMaterial(),brick:software?this.simpleSurfaces.brick:surfaceMaterial('brick'),stone:software?this.simpleSurfaces.stone:surfaceMaterial('stone'),road:software?this.flatRoad:surfaceMaterial('asphalt'),paving:software?this.simpleSurfaces.paving:surfaceMaterial('paving'),turf:software?new T.MeshLambertMaterial():turfMaterial(),water:new T.MeshPhongMaterial({color:0xffffff,specular:0x829b9b,shininess:40}),glass:new T.MeshPhongMaterial({shininess:24,specular:0x9cb8b6}),window:glow(),churchWindow:churchGlass(),lamp:glow(),letter,sash,sashLit,greenNS:basic(),greenEW:basic(),redNS:basic(),redEW:basic()}
+    this.mat={paint:new T.MeshLambertMaterial(),brick:software?this.simpleSurfaces.brick:surfaceMaterial('brick'),stone:software?this.simpleSurfaces.stone:surfaceMaterial('stone'),road:software?this.flatRoad:surfaceMaterial('asphalt'),paving:software?this.simpleSurfaces.paving:surfaceMaterial('paving'),turf:software?new T.MeshLambertMaterial():turfMaterial(),water:new T.MeshPhongMaterial({color:0xffffff,specular:0x829b9b,shininess:40}),glass:new T.MeshPhongMaterial({shininess:24,specular:0x9cb8b6}),window:glow(),churchWindow:churchGlass(),lamp:glow(),letter,sash,sashLit,facade:blockFacadeMaterial(software),greenNS:basic(),greenEW:basic(),redNS:basic(),redEW:basic()}
     for(const k of ['window','lamp'] as const)this.mat[k].onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n totalEmissiveRadiance *= diffuseColor.rgb;')}
   }
   shape(shape:Shape,x:number,y:number,z:number,w:number,h:number,d:number,color:number,surface:Surface='paint',yaw=0,roll=0,pitch=0,cell=-1){
@@ -157,7 +156,7 @@ export class Fabric {
     }
     const key=shape+'/'+surface
     let b=this.buckets.get(key)
-    if(!b){b={shape,surface,count:0,cap:0};this.buckets.set(key,b)}
+    if(!b){b={shape,surface,items:[],next:[],cap:0};this.buckets.set(key,b)}
     const ix=Math.floor(x/32),iz=Math.floor(z/32),id=`${ix}:${iz}`
     let c=this.chunks.get(id);if(!c){c={x:ix,z:iz,items:[],detail:[],mid:[],proxy:[],bounds:new T.Box3()};this.chunks.set(id,c)}
     const m=dummy.matrix.elements
@@ -177,6 +176,9 @@ export class Fabric {
   }
   sash(x:number,y:number,z:number,w:number,h:number,yaw:number,lit:boolean,store=false){
     this.shape('face',x,y,z,w,h,1,0xffffff,lit?'sashLit':'sash',yaw,0,0,this.press.window(lit,store))
+  }
+  facade(x:number,y:number,z:number,w:number,h:number,yaw:number,cell:number,tint:number,pitch=0){
+    this.shape('face',x,y,z,w,h,1,tint,'facade',yaw,0,pitch,cell)
   }
   gothic(x:number,y:number,z:number,w:number,h:number,yaw:number,color:number,surface:'stone'|'churchWindow'){
     this.shape('gothic',x,y,z,w,h,1,color,surface,yaw)
@@ -202,8 +204,7 @@ export class Fabric {
       if(dist<detailRadius*detailRadius)selected.push(c.detail);else selected.push(c.proxy)
       if(dist<midRadius*midRadius)selected.push(c.mid)
     }
-    const picked=this.candidates;picked.length=0
-    for(const b of this.buckets.values())b.count=0
+    for(const b of this.buckets.values())b.next.length=0
     for(const arr of selected)for(const i of arr){
       const m=i.m,dist=Math.abs(m[12]-x)+Math.abs(m[14]-z)
       // Keep near field detail crisp and discard decorations smaller than a
@@ -211,22 +212,31 @@ export class Fabric {
       const detailThreshold=this.software?.0034+Math.min(.0042,Math.max(0,(dist-24)*.000075)):compact?.0034+Math.min(.0016,Math.max(0,(dist-36)*.00004)):.0034
       if(i.radius<dist*detailThreshold)continue
       if(camera){
+        if(i.b.surface==='facade'){
+          const facing=(camera.position.x-m[12])*m[8]+(camera.position.y-m[13])*m[9]+(camera.position.z-m[14])*m[10]
+          if(facing < -7)continue
+        }
         v.set(m[12],m[13],m[14])
         const radius=i.radius+dist*.036
         let outside=false
         for(let j=0;j<6;j++)if(this.frustum.planes[j].distanceToPoint(v)<-radius){outside=true;break}
         if(outside)continue
       }
-      picked.push(i);i.b.count++
+      i.b.next.push(i)
     }
-    // Small camera moves often select identical instances. Keep those buffers resident.
-    if(picked.length===this.picked.length&&picked.every((item,index)=>item===this.picked[index]))return
-    this.candidates=this.picked
-    this.picked=picked
     for(const b of this.buckets.values()){
-      if(b.count>b.cap){
+      const items=b.next,previous=b.items,count=items.length,previousCount=previous.length
+      // A moving view selects new instances independently in each batch.
+      // Leave the remaining buffers resident without repacking or uploading.
+      let first=0,last=count
+      while(first<Math.min(count,previousCount)&&items[first]===previous[first])first++
+      if(first===count&&count===previousCount)continue
+      if(count===previousCount)while(last>first&&items[last-1]===previous[last-1])last--
+      b.next=previous
+      b.items=items
+      if(count>b.cap){
         if(b.pool){this.scene.remove(b.pool);b.pool.dispose();if(b.shape==='face')b.pool.geometry.dispose()}
-        b.cap=Math.max(24,2**Math.ceil(Math.log2(b.count*1.08)))
+        b.cap=Math.max(24,2**Math.ceil(Math.log2(count*1.08)))
         const g=b.shape==='face'?this.geo[b.shape].clone():this.geo[b.shape]
         if(b.shape==='face')g.setAttribute('plaqueCell',new T.InstancedBufferAttribute(new Float32Array(b.cap),1).setUsage(T.DynamicDrawUsage))
         b.pool=new T.InstancedMesh(g,this.material(b),b.cap)
@@ -236,24 +246,26 @@ export class Fabric {
         b.pool.castShadow=['paint','brick','glass'].includes(b.surface)&&!['circle','face'].includes(b.shape)
         b.pool.receiveShadow=!['letter','lamp','window'].includes(b.surface)
         b.pool.frustumCulled=false;this.scene.add(b.pool)
+        first=0
       }
-      if(b.pool){b.pool.count=b.count;b.pool.visible=b.count>0}b.count=0
-    }
-    for(const i of picked){
-      const b=i.b,p=b.pool!,idx=b.count++
-      ;(p.instanceMatrix.array as Float32Array).set(i.m,idx*16)
-      p.setColorAt(idx,i.c)
-      if(i.cell>=0)(p.geometry.attributes.plaqueCell as T.InstancedBufferAttribute).setX(idx,i.cell)
-    }
-    for(const b of this.buckets.values())if(b.pool&&b.count){
+      const pool=b.pool!
+      pool.count=count;pool.visible=count>0
+      if(first===last)continue
+      const matrices=pool.instanceMatrix.array as Float32Array
+      const cells=pool.geometry.attributes.plaqueCell as T.InstancedBufferAttribute|undefined
+      for(let idx=first;idx<last;idx++){
+        const item=items[idx]
+        matrices.set(item.m,idx*16)
+        pool.setColorAt(idx,item.c)
+        cells?.setX(idx,item.cell)
+      }
       const upload=(attribute:T.BufferAttribute)=>{
-        attribute.clearUpdateRanges()
-        attribute.addUpdateRange(0,b.count*attribute.itemSize)
+        attribute.addUpdateRange(first*attribute.itemSize,(last-first)*attribute.itemSize)
         attribute.needsUpdate=true
       }
-      upload(b.pool.instanceMatrix)
-      upload(b.pool.instanceColor!)
-      if(b.shape==='face')upload(b.pool.geometry.attributes.plaqueCell as T.InstancedBufferAttribute)
+      upload(pool.instanceMatrix)
+      upload(pool.instanceColor!)
+      if(cells)upload(cells)
     }
   }
   private material(b:Bucket){

@@ -8,6 +8,8 @@ import {isTerryBlockFacade} from './terryBlock'
 import {DowntownLandmarks, isHistoricChurch} from './downtownLandmarks'
 import {WalkableSurface} from './walkableSurface'
 import {SquareFountainWater} from './squareFountainWater'
+import {facadeCell} from './blockFacades'
+import {SquareDetails} from './squareDetails'
 
 const tau=Math.PI*2, stone=0xc4b89d, trim=0xe0d4bb, iron=0x3c4746, dark=0x394942
 const leaves=[0x67814c,0x7d9055,0x526e4b,0x89975d,0x829653,0x577b54,0x9b985a]
@@ -16,6 +18,7 @@ const storefront=[0x365954,0x793f3a,0x455455,0x555b41,0x38545f,0x8d6550]
 const shopNames=['CLAY & KILN','GROVE PROVISIONS','OAK STREET','NORTHWEST GOODS','SPRING PRESS','OZARK OUTFITTERS','MOSS & FERN','THE CORNER','BENTON BICYCLES','LOCAL COLOR','TRADING POST','WEST END']
 const residential=[0xb4afa0,0xaaa68b,0xc3b9a1,0xacc1b1,0xb2b9ba,0xbba18e,0x8a9d95]
 const roofs=[0x585c56,0x686b62,0x635951,0x5c6565]
+const blockMasonry=[0x9f5647,0xb06550,0xab7855,0x4b7380,0xc1ab83,0x777e62,0x8a4d41,0xbcb092]
 const historicBrick:Record<string,number>={
   'DRY GOODS':0x96513a,'SQUARE BOOKS':0xa85545,'FIELD SUPPLY':0x9e574c,'OZARK COFFEE':0xb59b76,
   'VINYL ROOM':0x3c7483,'HARDWARE':0xa05040,'LANTERN STUDIO':0x6e8060,
@@ -31,6 +34,7 @@ export class City{
   private f:Fabric
   private landmarks:DowntownLandmarks
   private fountain:SquareFountainWater
+  private squareDetails:SquareDetails
   private random=rand(80303)
   private terrainColor=new T.Color(0x91a06c)
   private flatTerrain=new T.MeshBasicMaterial({color:this.terrainColor})
@@ -47,6 +51,7 @@ export class City{
     }
     this.landmarks=new DowntownLandmarks(this.f,buildings,software)
     this.obstacles.push(...this.landmarks.towerSupports)
+    this.squareDetails=new SquareDetails(scene,software)
     this.square();this.museum();this.districts();this.landscape()
     this.fountain=new SquareFountainWater(scene,software)
   }
@@ -57,6 +62,7 @@ export class City{
     if(groundLight)this.flatTerrain.color.copy(this.terrainColor).multiply(groundLight)
     this.landmarks.update(x,z,reach)
     this.fountain.update(x,z,reach,night,time)
+    this.squareDetails.update(x,z,reach)
     this.f.stream(x,z,reach,camera);this.f.updateLight(night,wet,time,groundLight)
   }
   private roads(){
@@ -151,8 +157,17 @@ export class City{
     const front=D/2
     const bank=choose(storefront,r),wall=choose(bricks,r),roof=choose(roofs,r)
     if(style==='house'){
-      f.box(x,h/2,z,w,h,d,choose(residential,r));const along=w>d?Math.PI/2:0
+      const siding=choose(residential,r),along=w>d?Math.PI/2:0
+      f.box(x,h/2,z,w,h,d,siding)
       f.shape('roof',x,h+.99,z,Math.min(w,d)+1.1,2.7,Math.max(w,d)+1.0,roof,'paint',along)
+      if(Math.abs(x)<385&&Math.abs(z)<380){
+        f.tier='mid'
+        for(const side of [-1,1])for(const n of [-D*.24,D*.24]){
+          const [X,Z]=point(side*(W/2+.024),n)
+          f.facade(X,h*.5,Z,D*.50,h-.08,yaw+side*Math.PI/2,facadeCell.house,siding)
+        }
+        f.tier='items'
+      }
       f.detail=true
       box(-W*.29,h*.55,front+.04,W*.16,1.45,.11,0x5b7271,'glass')
       box(W*.31,h*.56,front+.04,W*.15,1.36,.11,0xdac297,'window')
@@ -318,20 +333,32 @@ export class City{
         f.post(x+13,8,z+4,6.4,16,0xb2ac98);f.post(x-23,16,z-1,2.15,32,0x956d55)
         f.plaque(x+23,20.3,z+8.31,6,1.6,0,'MOMENTARY','#b8b5a1','#535a53',false)
       }
+      if(style!=='gas'){
+        f.tier='mid'
+        const count=Math.max(2,Math.round(D/(glass?7:6))),span=D/count
+        for(const side of [-1,1])for(let i=0;i<count;i++){
+          const n=(i+.5)*span-D/2
+          const [X,Z]=point(side*(W/2+.028),n)
+          const kind=glass?facadeCell.office:style==='garage'?facadeCell.workshop:
+            i===Math.floor(count/2)?facadeCell.warehouse:facadeCell.alley
+          f.facade(X,h*.52,Z,span-.025,h*(glass?.86:.71),yaw+side*Math.PI/2,kind,body)
+        }
+        f.facade(x,h+.31,z,w-.52,d-.52,0,facadeCell.roof,0x9f9d90,-Math.PI/2)
+        f.tier='items'
+      }
       if(style==='campus'||style==='market')box(0,3.8,front+1.55,W+.55,.24,3.95,industrial?0x7c8581:0x636f69)
       if(style==='gas'){box(0,3.55,front+4,W*.83,.52,6,0xbd7e55);for(const a of [-W*.27,W*.27]){box(a,1.5,front+4,.29,3,.29,trim);box(a,.65,front+4.3,.85,1.3,.56,0x787e71)}}
       return
     }
     const hero=Math.abs(x)<83&&Math.abs(z)<83
     const colored=(b.label&&historicBrick[b.label])||(style==='dime'?0xc7b396:style==='hotel'?0xab785b:wall),depth=showroomDepth(b)
-    if(depth){
-      box(0,(h+2.79)/2,0,W,h-2.79,D,colored,'brick')
-      box(0,1.395,-depth/2,W,2.79,D-depth,colored,'brick')
-      for(const side of [-1,1])box(side*(W/2-.16),1.395,front-depth/2,.32,2.79,depth,colored,'brick')
-    }else f.box(x,h/2,z,w,h,d,colored,'brick')
+    if(!depth){this.outerStorefront(b,yaw,W,D,choose(blockMasonry,r),bank,roof,r);return}
+    box(0,(h+2.79)/2,0,W,h-2.79,D,colored,'brick')
+    box(0,1.395,-depth/2,W,2.79,D-depth,colored,'brick')
+    for(const side of [-1,1])box(side*(W/2-.16),1.395,front-depth/2,.32,2.79,depth,colored,'brick')
     f.box(x,h+.09,z,w+.43,.33,d+.45,stone)
     f.tier='proxy'
-    for(const height of depth?[h*.68]:[1.60,h*.68])box(0,height,front+.025,W-.95,1.55,.07,0x607877,'glass')
+    box(0,h*.68,front+.025,W-.95,1.55,.07,0x607877,'glass')
     f.tier='detail'
     f.box(x,h+.45,z,w+.72,.26,d+.71,trim)
     f.box(x,h+.59,z,w-.25,.1,d-.3,0x77776c)
@@ -339,16 +366,7 @@ export class City{
     box(0,3.13,front+.10,W-.38,.68,.35,style==='dime'?0xb73e32:bank)
     const splits=Math.max(3,Math.floor(W/4))
     const doorIndex=Math.floor(splits/2)
-    for(let i=0;i<splits;i++){
-      const u=W*((i+.5)/splits-.5),span=W/splits
-      const entry=i===doorIndex
-      if(entry)box(u,1.35,front+.045,1.53,2.65,.17,bank)
-      if(!depth){
-        const [X,Z]=point(u,front+.15)
-        f.sash(X,entry?1.58:1.56,Z,entry?1.2:span*.84,entry?1.77:2.07,yaw,i%4===1,true)
-        box(u-span*.48,1.58,front+.12,.21,3.06,.34,trim)
-      }
-    }
+    box(W*((doorIndex+.5)/splits-.5),1.35,front+.045,1.53,2.65,.17,bank)
     const rows=Math.max(1,Math.floor((h-3.05)/2.8)),cols=Math.max(3,Math.floor(W/3.65))
     for(let row=0;row<rows;row++)for(let i=0;i<cols;i++){
       const u=W*((i+.5)/cols-.5),y=4.13+(h-4.22)*(row+.5)/rows,ww=Math.min(1.65,W/cols*.53),hh=Math.min(1.82,(h-3.7)/rows*.64)
@@ -416,8 +434,78 @@ export class City{
     }
     f.box(x+w*.23,h+.94,z-d*.21,2.15,.79,1.55,0x8e9489);f.tier='items'
   }
+  private outerStorefront(b:Footprint,yaw:number,width:number,depth:number,masonry:number,wood:number,roof:number,r:()=>number){
+    const {x,z,w,d,h,style}=b,f=this.f
+    const frontHeight=3.25,upper=h-frontHeight-.26
+    const stories=Math.max(1,Math.round(upper/2.9)),story=upper/stories
+    const surround=r()<.78?0xddd2bc:0xbcb198
+    const headingCos=Math.cos(yaw),headingSin=Math.sin(yaw)
+    const mainWindow=style==='cafe'?facadeCell.cafe:style==='mercantile'?facadeCell.goods:facadeCell.display
+    const upperWindow=choose([facadeCell.arch,facadeCell.lintel,facadeCell.pediment,facadeCell.paired],r)
+    const roofLine=choose([.42,.52,.62,.76],r)
+    const roofDeck=h+.04
+    f.box(x,h/2,z,w,h,d,masonry,'brick')
+    // A shallow perimeter cap leaves the membrane and mechanical equipment visible from above.
+    f.box(x,roofDeck,z,w+.20,.14,d+.20,surround)
+    f.facade(x,roofDeck+.082,z,w-.28,d-.28,0,facadeCell.roof,new T.Color(roof).lerp(new T.Color(0xd3d2cc),.79).getHex(),-Math.PI/2)
+
+    const elevation=(angle:number,span:number,offset:number,isFront:boolean,isBack:boolean)=>{
+      const c=Math.cos(angle),s=Math.sin(angle)
+      const count=Math.max(2,Math.round(span/(isFront?4.6:5.0))),bay=span/count
+      const location=(u:number,reach=offset)=>[x+u*c+reach*s,z-u*s+reach*c]
+      const wallBays=(edge:number)=>[-edge,0,edge].some(u=>{
+        const [X,Z]=location(u,offset+1.5)
+        return !buildingNear(X,Z,.6,.6)
+      })
+      if(!isFront&&!wallBays(span*.32))return
+      f.tier=isFront?'items':'mid'
+      const muntin=isFront?upperWindow:facadeCell.lintel
+      for(let i=0;i<count;i++){
+        const [X,Z]=location((i+.5)*bay-span*.5,offset+.031)
+        const ground=isFront?(i===Math.floor(count/2)?facadeCell.entry:mainWindow):
+          i===Math.floor(count/2)&&isBack?facadeCell.service:i%3===1?facadeCell.alley:facadeCell.brick
+        f.facade(X,frontHeight/2+.035,Z,bay-.014,frontHeight-.07,angle,ground,masonry)
+        for(let storyIndex=0;storyIndex<stories;storyIndex++){
+          const style=isBack&&i%2===0?facadeCell.brick:muntin
+          f.facade(X,frontHeight+(storyIndex+.5)*story,Z,bay-.014,story-.012,angle,style,masonry)
+        }
+      }
+      const [X,Z]=location(0,offset-.14)
+      f.box(X,h+roofLine*.34,Z,span,roofLine,.32,masonry,'brick',angle)
+      f.box(X,h+roofLine*.86,Z,span+.20,.18,.52,surround,'paint',angle)
+    }
+    elevation(yaw,width,depth/2,true,false)
+    elevation(yaw+Math.PI/2,depth,width/2,false,false)
+    elevation(yaw-Math.PI/2,depth,width/2,false,false)
+    elevation(yaw+Math.PI,width,depth/2,false,true)
+
+    const front=(u:number,n:number)=>[x+u*headingCos+n*headingSin,z-u*headingSin+n*headingCos]
+    const ledge=depth/2
+    f.tier='detail'
+    const [X,Z]=front(0,ledge+.115)
+    f.box(X,3.45,Z,width-.11,.26,.34,surround,'paint',yaw)
+    const [SX,SZ]=front(0,ledge+.24)
+    const label=b.label??choose(shopNames,r)
+    const nameWidth=Math.min(width-.73,Math.max(7.7,label.length*.58))
+    f.box(SX,3.51,SZ,nameWidth+.15,.74,.23,wood,'paint',yaw)
+    const [PX,PZ]=front(0,ledge+.367)
+    f.plaque(PX,3.51,PZ,nameWidth,.62,yaw,label,style==='cafe'?'#39534a':'#524438','#f3e0b7')
+    // Shallow awnings on select storefronts keep the varied street silhouette.
+    if(style==='cafe'||r()<.38){
+      const [AX,AZ]=front(0,ledge+.69)
+      f.shape('box',AX,2.91,AZ,width-.66,.10,1.35,wood,'paint',yaw,0,.17)
+      const [VX,VZ]=front(0,ledge+1.33)
+      f.box(VX,2.77,VZ,width-.66,.21,.09,wood,'paint',yaw)
+    }
+    for(const [u,n] of [[-.19,-.14],[.26,-.20]]){
+      const [RX,RZ]=front(u*width,n*depth)
+      f.box(RX,h+.46,RZ,2.46,.60,1.74,0x92988f,'paint',yaw)
+      f.box(RX,h+.79,RZ,2.54,.11,1.80,0xb6b8aa,'paint',yaw)
+    }
+    f.tier='items'
+  }
   private square(){
-    const f=this.f,r=rand(53107)
+    const f=this.f,details=this.squareDetails
     const stoneCurb=0xc6bba2,redPaver=0xb16d57
     const tulipColours=[0xc9352c,0xd4442f,0xb92b27,0xdf9f34,0xd06a7a,0xece1c9]
     const bed=(x:number,z:number,w:number,d:number,seed:number,tone:'red'|'gold'|'mixed')=>{
@@ -427,23 +515,16 @@ export class City{
       f.box(x-w/2+rim/2,.19,z,rim,.38,d,0xc9bda3,'stone')
       f.box(x+w/2-rim/2,.19,z,rim,.38,d,0xc9bda3,'stone')
       f.box(x,.30,z,w-.44,.10,d-.44,0x5b4b38)
-      const iw=w-.66,id=d-.62,nx=Math.max(2,Math.round(iw/.52)),nz=Math.max(1,Math.round(id/.52))
+      const iw=w-.66,id=d-.62,nx=Math.max(2,Math.round(iw/.43)),nz=Math.max(1,Math.round(id/.50))
       for(let i=0;i<nx;i++)for(let k=0;k<nz;k++){
-        const px=x-iw/2+(i+.5)*iw/nx+(rr()-.5)*.12,pz=z-id/2+(k+.5)*id/nz+(rr()-.5)*.12,pick=rr()
+        const px=x-iw/2+(i+.5)*iw/nx+(rr()-.5)*.23,pz=z-id/2+(k+.5)*id/nz+(rr()-.5)*.24,pick=rr()
         const c=tone==='gold'?(pick<.55?0xe6a834:pick<.82?0xefe6cc:0xd23a2c):tone==='red'?(pick<.74?tulipColours[Math.floor(rr()*3)]:pick<.88?0xe6a834:0xd06a7a):tulipColours[Math.floor(rr()*tulipColours.length)]
-        f.box(px,.44,pz,.042,.40,.042,0x4b6632)
-        f.shape('crown',px,.38,pz,.34,.12,.34,0x57773c)
-        f.shape('bulb',px,.68,pz,.18,.26,.18,c)
-        f.shape('bulb',px+.075,.65,pz+.045,.16,.24,.16,c===0xe6a834?0xefe6cc:c)
+        details.flower(px,.345,pz,c,.65+rr()*.55)
       }
       const ends=w>3?[[x-w/2+.40,z],[x+w/2-.40,z]]:[[x,z-d/2+.40],[x,z+d/2-.40]]
       for(const [ex,ez] of ends){
         f.shape('crown',ex,.50,ez,.66,.52,.66,0x415c33)
         f.shape('crown',ex,.78,ez,.44,.30,.44,0x4d6b3a)
-      }
-      for(let g=0;g<4;g++){
-        const gx=x+(rr()-.5)*(w-.9),gz=z+(rr()-.5)*(d-.7)
-        for(let t=0;t<4;t++)f.shape('taper',gx+(rr()-.5)*.18,.50,gz+(rr()-.5)*.18,.07,.58,.07,0x7c8a4f)
       }
     }
     const seat=(x:number,z:number,yaw:number)=>{
@@ -467,6 +548,11 @@ export class City{
       seat(x+side*1.38,z,side>0?-Math.PI/2:Math.PI/2)
       if(side>0)seat(x-side*1.38,z,Math.PI/2)
     }
+    // Painted diagonal spaces on the north frontage apron. These share the
+    // existing street batches and leave the roadway and walkable curb intact.
+    const bayZ=-42.73,stallAngle=Math.PI*.19
+    f.shape('tile',.2,.061,bayZ,41.4,1,3.24,0x70706f,'road')
+    for(let i=-5;i<=5;i++)f.shape('tile',i*3.72+.2,.068,bayZ,.096,1,3.42,0xd0c8b4,'paint',stallAngle)
     for(const sx of [-1,1])for(const sz of [-1,1]){
       const x=sx*16,z=sz*15.1
       f.box(x,.143,z,25.6,.09,23.65,0x687b42,'turf')
@@ -495,31 +581,19 @@ export class City{
     }
     f.shape('circle',0,.30,2,15.6,.12,15.6,0xc2b49b,'paving')
     this.walkable.add(0,2,15.6,15.6,.36,0,true)
-    f.shape('circle',0,.358,2,15.02,.02,15.02,0xb46c53,'brick')
     this.walkable.add(0,2,15.02,15.02,.368,0,true)
-    f.shape('circle',0,.362,2,11.20,.010,11.20,stoneCurb,'paving')
-    f.shape('circle',0,.370,2,10.92,.010,10.92,0xb46c53,'paving')
     this.walkable.add(0,2,10.92,10.92,.375,0,true)
-    f.shape('circle',0,.372,2,7.62,.010,7.62,stoneCurb,'paving')
-    f.shape('circle',0,.380,2,7.36,.010,7.36,0xb46c53,'paving')
     for(let i=0;i<4;i++){
       const a=Math.PI/4+i*Math.PI/2,bx=Math.cos(a)*5.85,bz=2+Math.sin(a)*5.85
       f.shape('circle',bx,.392,bz,2.35,.10,2.35,0xc9bda3,'stone')
       f.shape('circle',bx,.406,bz,2.02,.06,2.02,0x5b4b38,'paving')
       for(let k=0;k<14;k++){
         const t=tau*k/14+i*.41,rr=Math.sqrt((k+.5)/14)*.78,px=bx+Math.cos(t)*rr,pz=bz+Math.sin(t)*rr
-        f.box(px,.47,pz,.04,.36,.04,0x4b6632)
-        f.shape('crown',px,.41,pz,.28,.10,.28,0x57773c)
-        f.shape('bulb',px,.65,pz,.15,.22,.15,[0xc9352c,0xd4442f,0xdf9f34,0xd06a7a][k%4])
+        details.flower(px,.435,pz,tulipColours[k%tulipColours.length],.73+k%3*.15)
       }
       f.shape('crown',bx,.64,bz,.78,.58,.78,0x415c33)
     }
     f.shape('circle',0,.26,2,7.90,.52,7.90,0xb3a894,'stone')
-    for(let i=0;i<24;i++){
-      const a=tau*i/24
-      const color=i%3===0?0xcfc5ad:0xd5cbb8
-      f.box(Math.cos(a)*3.79,.586,2+Math.sin(a)*3.79,.39,.145,tau*3.79/24+.026,color,'stone',-a)
-    }
     f.shape('circle',0,.681,2,2.78,.21,2.78,0xd2c6ad,'stone')
     f.shape('circle',0,.794,2,2.50,.031,2.50,0x6b5844)
     for(let i=0;i<18;i++){
@@ -553,7 +627,9 @@ export class City{
         f.shape('ball',first+u*27.5,y(u)-.1,z,.15,.19,.15,0xffdeb0,'lamp')
       }
     }
-    f.box(8.5,.95,19,8.1,1.5,.7,0x968c78);f.plaque(8.5,1.00,19.36,7.7,1.02,0,'BENTONVILLE SQUARE','#4f6251','#f3e5bd')
+    f.box(8.5,.51,19,5.5,.63,.47,0xa8a08c,'stone')
+    f.box(8.5,.83,19,5.68,.16,.58,0xc6bba3,'stone')
+    f.plaque(8.5,.56,19.24,5.02,.45,0,'BENTONVILLE CITY SQUARE','#465b4d','#f3e5bd')
     for(const [x,z,yaw] of [[-44,12,Math.PI/2],[14,45.1,Math.PI],[-7.5,45.1,Math.PI],[-42.4,-19,Math.PI/2],[45,15,-Math.PI/2]])seat(x,z,yaw)
     for(const [x,z] of [[-24,44.8],[.1,45.3],[25.9,45.1],[-44,24.6],[-44,-8.4],[44.2,-23]]){
       f.box(x,.48,z,1.25,.84,1.25,0x8a8577);tree(f,x,z,4.25,1.55,0x748852,.68,0,false)
@@ -573,6 +649,7 @@ export class City{
       }
     }
     f.tier='items'
+    details.finish()
   }
   private museum(){
     const f=this.f,r=rand(9237)

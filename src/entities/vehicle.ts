@@ -216,9 +216,7 @@ export class Vehicle {
         const spin = this.occupied ? blendSpin(motion.lastSpin, motion.spin, alpha) : (pose.odometer ?? this.odometer) / .36;
         const wheelX = x * .975, wheelY = .37 + blend(motion.lastTravel, motion.travel, alpha), wheelZ = axle * length * .306;
         const tireX = Math.cos(angle) * s, tireZ = -Math.sin(angle) * s;
-        m.part('wheel', wheelX, wheelY, wheelZ, .248, .36, .36, rubber, spin, angle);
-        m.part('wheel', wheelX + tireX * .127, wheelY, wheelZ + tireZ * .127, .026, .243, .243, alloy, spin, angle);
-        m.part('wheel', wheelX + tireX * .145, wheelY, wheelZ + tireZ * .145, .014, .201, .201, trim, spin, angle);
+        m.part('roadWheel', wheelX, wheelY, wheelZ, .248, .36, .36, 0xffffff, spin * s, angle + (s < 0 ? Math.PI : 0));
         if (this.occupied) {
           for (let spoke = 0; spoke < 3; spoke++) {
             m.part('box', wheelX + tireX * .154, wheelY, wheelZ + tireZ * .154, .015, .407, .036, alloy, spin + spoke * Math.PI / 3, angle);

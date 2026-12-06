@@ -6,7 +6,7 @@ import {RenderMotion} from './core/renderMotion';
 import {ContactShadows} from './core/contactShadows';
 import {AdaptiveResolution,graphicsDefaults,presets,type Quality} from './core/graphics';
 import {RenderTiming} from './core/renderTiming';
-import {applyExposure,WetPuddles} from './core/remasterRendering';
+import {applyExposure,REFLECTION_EXCLUDED_LAYER,WetPuddles} from './core/remasterRendering';
 import {angleDelta,clamp,STEP} from './core/time';
 import {circleBox,SpatialHash} from './core/spatial';
 import type {ScreenMode} from './core/events';
@@ -39,6 +39,7 @@ import {UI,type HudState} from './ui';
 
 const canvas=document.querySelector<HTMLCanvasElement>('#world')!;
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(59,1,.07,2400);
+camera.layers.enable(REFLECTION_EXCLUDED_LAYER);
 const renderer=new T.WebGLRenderer({canvas,antialias:false,alpha:false,powerPreference:'high-performance'});
 const graphics=graphicsDefaults(renderer.getContext());
 const parameters=new URLSearchParams(location.search);
@@ -50,7 +51,7 @@ renderer.shadowMap.type=T.PCFShadowMap;
 renderer.shadowMap.enabled=!!graphics.shadows;
 renderer.shadowMap.autoUpdate=false;
 renderer.shadowMap.needsUpdate=!!graphics.shadows;
-const weather=new Weather(scene);
+const weather=new Weather(scene,REFLECTION_EXCLUDED_LAYER);
 const city=new City(scene,graphics.software),grid=new SpatialHash(city.obstacles),graph=new RoadGraph(),traffic=new Traffic(graph),peds=new Peds(graph),wanted=new Wanted(traffic.cars,grid);
 const physicsReady=RemasterVehiclePhysics.boot({
   obstacles:city.obstacles,traffic:traffic.cars,raisedSurfaces:squareVehicleSurfaces,
@@ -199,7 +200,7 @@ phone.subscribe(event=>{
 const input=new Input(canvas,key,()=>screen==='playing');
 const raceCar=new Vehicle(traffic.cars.length);
 traffic.cars.push(raceCar);
-const contactShadows=new ContactShadows(scene,traffic.cars.length+peds.list.length+wanted.units.length+contactsAt.length+1);
+const contactShadows=new ContactShadows(scene,traffic.cars.length+peds.list.length+wanted.units.length+contactsAt.length+1,REFLECTION_EXCLUDED_LAYER);
 const gearBounds=new T.Sphere(new T.Vector3(gearSite.x,1.5,gearSite.z),12);
 const gearDrawRange=graphics.software?58:86;
 let raceReturn:{fromTown:boolean;x:number;y:number;z:number;yaw:number;viewYaw:number;pitch:number;cockpit:boolean;health:number;hour:number;car:Vehicle|null;vx:number;vz:number;speed:number;active:Vehicle[]}|null=null;
@@ -512,14 +513,16 @@ function draw(dt:number,interpolation:number){
     const alpha=cameraCut||screen!=='playing'?1:interpolation;
     const renderTime=Math.max(0,t-STEP*(1-alpha));
     cameraFrame(dt,alpha);camera.updateMatrixWorld();
-    const outdoor=!activities.interior||screen==='main';city.update(camera.position.x,camera.position.z,outdoor?distance:1,weather.night,weather.wet,renderTime,camera,weather.groundLight);
+    const outdoor=!activities.interior||screen==='main';
+    weather.prepareFrame(camera,quality,graphics.software,outdoor,STEP*(1-alpha));
+    city.update(camera.position.x,camera.position.z,outdoor?distance:1,weather.night,weather.wet,renderTime,camera,weather.groundLight);
     storefronts.update(weather.night,weather.wet,camera);
     storefronts.group.visible=outdoor;
     terryBlock.update(weather.night,weather.wet);terryBlock.group.visible=outdoor;
     foliage(dt,quality);
     winter.update(dt,outdoor&&winterEnabled?weather.night:0,graphics.software?'performance':quality,camera);
     applyExposure(renderer,weather.hour,weather.wet);
-    puddles.update(weather.wet,camera.position,outdoor&&!graphics.software&&quality==='cinematic');
+    puddles.update(weather.wet,camera,outdoor&&!graphics.software&&quality==='cinematic',cameraCut);
     frustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     gear.root.visible=outdoor&&screen!=='main'&&!raceReturn&&
       gearBounds.center.distanceToSquared(camera.position)<gearDrawRange*gearDrawRange&&frustum.intersectsSphere(gearBounds);
@@ -563,8 +566,11 @@ function draw(dt:number,interpolation:number){
     }
     contactShadows.finish();models.finish();
     const shadows=renderer.shadowMap;
-    if(shadows.enabled&&(cameraCut||t-lastShadowTime>=(quality==='cinematic'?1/30:1/20)||
-      Math.abs(player.x-lastShadowX)+Math.abs(player.z-lastShadowZ)>2.5||Math.abs(angleDelta(lastShadowYaw,viewYaw))>.32)){
+    // Overcast lighting still uses the previous shadow map between captures.
+    const shadowInterval=(quality==='cinematic'?1/30:1/20)+weather.wet*.065;
+    const shadowTravel=2.5+weather.wet*2;
+    if(shadows.enabled&&(cameraCut||t-lastShadowTime>=shadowInterval||
+      Math.abs(player.x-lastShadowX)+Math.abs(player.z-lastShadowZ)>shadowTravel||Math.abs(angleDelta(lastShadowYaw,viewYaw))>.32)){
       shadows.needsUpdate=true;
       lastShadowTime=t;lastShadowX=player.x;lastShadowZ=player.z;lastShadowYaw=viewYaw;
     }
@@ -617,7 +623,7 @@ function fieldFixture(kind:'capture'|'health'){
     unit.foot=true;unit.ped.active=true;unit.ped.x=player.x+(i?1.6:-1.6);unit.ped.z=player.z;
   }
 }
-Object.assign(window,{__game:{debug:()=>({...debug(),quality,softwareRenderer:graphics.software,adapter:graphics.adapter,drawDistance:distance,renderTiming:renderTiming?.stats}),trafficAround,...(inspect?{vantage,stress,clock:()=>t,auditTraffic:()=>auditTraffic(graph),auditOsm:verifyGraft,travel:foot,doors,save:store,reset:()=>start(false,false),setHour:(h:number)=>{weather.hour=h},race:()=>races.hud,suspension:()=>({vehicle:physics.kind,grounded:physics.grounded}),fieldFixture,phone:()=>phone.state,gear:()=>gear.snapshot(),lights:()=>({...winter.stats,visible:winter.group.visible})}: {})}});
+Object.assign(window,{__game:{debug:()=>({...debug(),quality,softwareRenderer:graphics.software,adapter:graphics.adapter,drawDistance:distance,renderTiming:renderTiming?.stats,...(renderTiming?{rainSegments:weather.rainSegments,puddles:puddles.stats}:{})}),trafficAround,...(inspect?{vantage,stress,clock:()=>t,auditTraffic:()=>auditTraffic(graph),auditOsm:verifyGraft,travel:foot,doors,save:store,reset:()=>start(false,false),setHour:(h:number)=>{weather.hour=h},race:()=>races.hud,suspension:()=>({vehicle:physics.kind,grounded:physics.grounded}),fieldFixture,phone:()=>phone.state,gear:()=>gear.snapshot(),lights:()=>({...winter.stats,visible:winter.group.visible})}: {})}});
 if(parameters.has('padverify'))Object.assign(window,{__padProof:()=>({
   product:'bta-6ix',screen,vehicle:car?.kind??'',x:player.x,z:player.z,yaw:player.yaw,speed:car?.speed??0,
   input:{...input.driving,scheme:input.pad.scheme,profile:input.pad.name,lookX:input.pad.lookX,lookY:input.pad.lookY},

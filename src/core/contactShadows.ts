@@ -7,7 +7,7 @@ export class ContactShadows {
   private readonly mesh: InstancedMesh;
   private count = 0;
 
-  constructor(scene: Scene, capacity: number) {
+  constructor(scene: Scene, capacity: number, cameraLayer: number) {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 32;
     const context = canvas.getContext('2d')!;
@@ -24,6 +24,7 @@ export class ContactShadows {
     });
     this.mesh = new InstancedMesh(new PlaneGeometry().rotateX(-Math.PI / 2), material, capacity);
     this.mesh.name = 'Character and vehicle contact shadows';
+    this.mesh.layers.set(cameraLayer);
     this.mesh.count = 0;
     this.mesh.frustumCulled = false;
     this.mesh.instanceMatrix.setUsage(DynamicDrawUsage);
