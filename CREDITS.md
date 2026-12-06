@@ -21,7 +21,7 @@ Three.js ([MIT](public/licenses/three.txt)) and Rapier ([Apache-2.0](public/lice
 | 104.7 Blue Hour | Windows Down | HoliznaCC0 | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [Bandcamp](https://holiznacc0.bandcamp.com/track/windows-down) |
 | 104.7 Blue Hour | laundry On The Wire | HoliznaCC0 | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [Bandcamp](https://holiznacc0.bandcamp.com/track/laundry-on-the-wire) |
 | 104.7 Blue Hour | Midnight Cruiser | Zane Little Music | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [OpenGameArt](https://opengameart.org/content/midnight-cruiser) |
-| 104.7 Blue Hour | Drunken Saloon | iamoneabe | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [OpenGameArt](https://opengameart.org/content/drunken-saloon) |
+| 104.7 Blue Hour | Chill Lofi Inspired | isaiah658 | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [OpenGameArt](https://opengameart.org/content/chill-lofi-inspired) |
 
 The recordings were loudness-normalized and re-encoded as MP3 for the game. “Americana” uses a 120-second excerpt with a fade-out from [the credited redistribution](https://github.com/Geigle/TheBattery/blob/d43c4c73e032ac77e9e89fd92b4d889ae0943bc2/ATTRIBUTION.md). Tanner Helland publishes his tracks under CC BY 4.0 in [his music archive](https://github.com/tannerhelland/free-music/tree/f6bfe16f49feab2181075ab86b13b24740592aa6). HoliznaCC0 dedicates both tracks to the public domain on the [Public Domain Lo-Fi album page](https://holiznacc0.bandcamp.com/album/public-domain-lo-fi).
 

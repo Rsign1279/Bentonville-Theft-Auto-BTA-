@@ -71,3 +71,7 @@ The owner approved renaming the product to avoid echoing another franchise's nam
 ## Owner decision: close-range tackle
 
 The owner approved keeping the tackle as designed: it only works on NPCs who are already hostile (challenged twice), they sit down dazed, recover and walk away, and nobody is hurt. No whistle or non-contact swap.
+
+## Radio swap: Drunken Saloon removed
+
+The owner approved replacing *Drunken Saloon* (iamoneabe, CC0) on 104.7 Blue Hour because its title references alcohol. It is replaced by *Chill Lofi Inspired* by isaiah658 (CC0 1.0, OpenGameArt), re-encoded to the radio standard (44.1 kHz stereo, 96 kbps MP3, title/artist tags, loudness normalized to about -16 LUFS to match the other tracks). *Miniature Saloon* is kept by owner decision. The radio still carries 12 licensed/CC recordings with credits.
