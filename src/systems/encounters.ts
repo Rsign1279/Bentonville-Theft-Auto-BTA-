@@ -81,6 +81,7 @@ export class Encounters {
     peds.forEach((p, i) => { const d = dist(actor, p); if (p.active && !p.cop && d <= bestD) { best = i; bestD = d } })
     if (best < 0) return {kind: 'none', text: 'Nobody close enough.'}
     const s = this.state(best)
+    if (s.mood === 'dazed' || s.mood === 'surrender') return {kind: 'none', id: best, text: 'They are already sitting this one out.'}
     if (s.mood !== 'provoked' && s.mood !== 'hostile') {
       s.mood = 'stepping-back'; s.timer = 2
       return {kind: 'calm', id: best, text: 'They look confused. No need to tackle someone calm.'}
@@ -152,6 +153,9 @@ export class Encounters {
     })
     return {kind: count ? 'surrender' : 'calm', text: count ? `Flash! ${count} upset ${count === 1 ? 'person blinks and jogs' : 'people blink and jog'} away.` : 'Flash! Everyone blinks, then shrugs.'}
   }
+
+  /** Forget every bystander mood (new game, load or respawn of the crowd). */
+  resetMoods() { this.states.clear() }
 
   moodOf(id: number): EncounterMood { return this.states.get(id)?.mood ?? 'calm' }
 
