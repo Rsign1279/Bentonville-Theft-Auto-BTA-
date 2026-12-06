@@ -341,7 +341,7 @@ function boardBus(){
   }
   return true;
 }
-function openRecreation(venue:RecreationVenue){modalOpen('recreation');recUI.open(venue)}
+function openRecreation(venue:RecreationVenue,title?:string){modalOpen('recreation');recUI.open(venue,title)}
 function visitVenue(venue:RegionalVenue){
   if(venue==='home'){
     const spent=regionalStory.bond('hangout',8);
@@ -351,7 +351,10 @@ function visitVenue(venue:RegionalVenue){
     const {reputationName}=regionalStory.view(storyActor());
     ui.toast(`Patrol desk · ${reputationName}. Keep crossings clear and let people pass.`);
   }else if(venue==='outfitter'){openPhone();phoneUI.openApp('outfitter');ui.toast(`${outfitter.name} · ${regionalVenues.outfitter.service}`)}
-  else openRecreation(venue);
+  else{
+    const v:{name:string;menu?:RecreationVenue;notice?:string}=regionalVenues[venue];
+    if(v.notice)ui.toast(v.notice);else openRecreation(v.menu??venue as RecreationVenue,v.name);
+  }
 }
 function storyActor(){
   return {x:player.x,z:player.z,cash,stars:wanted.stars,onFoot:!car&&!activities.interior};

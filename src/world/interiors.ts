@@ -51,6 +51,27 @@ function regionalFurniture(room: RegionalVenue, parts: Part[]) {
     parts.push([-3.5,.51,.55,1.9,1.02,1.52,0xb28167],[-3.65,.65,.95,1.67,.33,1.4,0xcf9d7a],
       [3.4,.6,-2.6,1.1,1.2,2.49,0x857262],[3.4,1.27,-2.6,1.2,.14,2.55,0xcfb292],
       [0,.055,2.2,4.35,.08,3.5,0xa48069])
+  } else if (room === 'roadhouse') {
+    // Counter stools plus window booths along both long walls.
+    for (let i=0;i<6;i++) parts.push([-2.6+i*1.04,.38,service-.25,.1,.76,.1,0x9aa3a5],[-2.6+i*1.04,.78,service-.25,.46,.1,.46,0xc8453a])
+    for (const x of [-6.2,6.2]) for (const z of [-1,3,6.6]) {
+      parts.push([x,.76,z,1.25,.08,1.3,0xe9e2cf],[x,.36,z,.2,.72,.2,0x666e70],
+        [x,.5,z+1.05,1.5,1,.5,0xb8352f],[x,.5,z-1.05,1.5,1,.5,0xb8352f])
+    }
+    parts.push([0,2.1,service-2.15,5.4,.9,.3,0x37474c],[0,.012,2,10,.02,9,0xf2ede0])
+    for (let i=0;i<10;i++) parts.push([-4.5+i,.024,2,.5,.02,9,0x2c3236])
+  } else if (room === 'lobby') {
+    // Admissions desk, benches, a pond-style floor inlay and a glass wall.
+    parts.push([0,.012,2.2,8,.02,5.6,0x6d8f93],[0,.02,2.2,7.2,.02,4.8,0x9cc1c2])
+    for (const x of [-7,7]) parts.push([x,.42,1.5,1.1,.12,4.2,0xb58b62],[x,.2,1.5,.9,.4,3.6,0x51463d])
+    for (let i=0;i<5;i++) parts.push([-9.85,2.4,-6+i*3,.12,4.6,.1,0x8a9a98])
+    parts.push([-9.9,2.4,0,.05,4.6,17,0xa8c8cc],[9.85,1.4,-5,.2,2.8,2.4,0x674c3a],[9.83,1.6,-5,.06,2.2,2,0xd9b77c])
+  } else if (room === 'precinct') {
+    // Front desk with partition, waiting chairs, notice board and flags.
+    parts.push([0,1.75,service-1.25,5.8,.9,.06,0xbfd5dc])
+    for (let i=0;i<5;i++) parts.push([-4.4+i*1.1,.45,3.6,.9,.1,.9,0x3a5170],[-4.4+i*1.1,.85,4.05,.9,.8,.1,0x3a5170])
+    parts.push([6.4,1.7,1,.08,1.6,3,0x8c6a4b],[6.36,1.7,1,.04,1.4,2.8,0xe8dcc4],
+      [-6.6,1.3,-6,.06,2.6,.06,0x9a9a90],[-6.4,2.2,-6,.6,.4,.02,0x2a4f8f])
   } else {
     for (let i=0;i<4;i++) parts.push([-4+i*2.7,.53,2.55,1.15,1.06,.51,0x738b93])
     parts.push([-5.4,1.45,-3.5,1.35,2.8,1.2,0x889baa],[5.4,1.45,-3.5,1.35,2.8,1.2,0x889baa])

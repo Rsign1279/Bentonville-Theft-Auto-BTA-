@@ -20,6 +20,7 @@ export class RegionalRecreationPanel {
   private readonly notice = document.createElement('p')
   private readonly stats = document.createElement('p')
   private venue: RecreationVenue | null = null
+  private heading: string | undefined
   private raf = 0
   private lastFrame = 0
   private angle = 0
@@ -67,9 +68,10 @@ export class RegionalRecreationPanel {
     this.dialog.addEventListener('keyup', event => event.stopPropagation())
   }
 
-  open(venue: RecreationVenue) {
+  open(venue: RecreationVenue, title?: string) {
     if (this.dialog.open) return false
     this.venue = venue
+    this.heading = title
     this.recreation.leave()
     this.render()
     this.dialog.showModal()
@@ -133,7 +135,7 @@ export class RegionalRecreationPanel {
 
   private render() {
     if (!this.venue) return
-    this.title.textContent = titles[this.venue]
+    this.title.textContent = this.heading ?? titles[this.venue]
     switch (this.venue) {
       case 'diner':
         this.body.innerHTML = `<p>Order a snack or drink to restore health.</p>${this.foodMenu()}`
