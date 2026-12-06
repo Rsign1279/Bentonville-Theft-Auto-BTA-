@@ -57,6 +57,7 @@ import {transitStops} from './world/regionalPlaces';
 import {RegionalCrowds} from './world/regionalCrowds';
 import {readSave,saveGame} from './systems/save';
 import {UI,type HudState} from './ui';
+import {CoopHeist} from './systems/coop';
 
 const canvas=document.querySelector<HTMLCanvasElement>('#world')!;
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(59,1,.07,2400);
@@ -91,7 +92,7 @@ player.setGroundSampler((x,z)=>city.walkableHeight(x,z));
 const phone=new Phone();
 const regionalStory=new RegionalStory();
 const regionalLife=new RegionalLife(scene);
-const planning=new RegionalPlanning(),reactions=new RegionalReactions();
+const coopHeist=new CoopHeist({enabled:new URLSearchParams(location.search).has('coop')}),planning=new RegionalPlanning(),reactions=new RegionalReactions();
 const trainingView=new RegionalTrainingView(scene,(x,z)=>city.walkableHeight(x,z));
 const patrol=new RegionalPatrol(),patrolView=new RegionalPatrolView(scene,(x,z)=>city.walkableHeight(x,z));
 const water=new RegionalWater(),waterView=new RegionalWaterView(scene);
@@ -838,6 +839,7 @@ function tick(dt:number){
   activities.update(dt);if(savedInterior!==activities.interior){snap=true;savedInterior=activities.interior}
   const relayNotice=regionalStory.update(dt);if(relayNotice)ui.toast(relayNotice);
   planningResult(planning.update(dt));training.update(dt,trainingActor());
+  if(coopHeist.enabled){const a=planningActor(),p=planning.view(a);planningResult(coopHeist.update(dt,p.assist?p.board:null,planning,a))}
   recreation.observeActivity(dt,car?0:player.speed*dt);
   fleet.update(dt,car);
   sharedDrive=car&&car.kind!=='Bike'&&Math.abs(car.speed)>4&&!wanted.stars&&!activities.active?sharedDrive+dt:0;
