@@ -1,1 +1,1 @@
-export const GAME_TITLE = 'BTA 6ix: Bentonville Theft Auto 6ix';
+export const GAME_TITLE = 'Bentonville Getaway 6ix';

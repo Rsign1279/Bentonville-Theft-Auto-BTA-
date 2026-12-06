@@ -1,5 +1,5 @@
 /**
- * OSM-derived street graft for BTA 6ix.
+ * OSM-derived street graft for Bentonville Getaway 6ix.
  *
  * Data: © OpenStreetMap contributors, ODbL 1.0
  *   https://www.openstreetmap.org/copyright · https://opendatacommons.org/licenses/odbl/1-0/

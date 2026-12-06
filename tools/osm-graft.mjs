@@ -343,7 +343,7 @@ if (!process.argv.includes('--write')) {
 
 const addedEdges = ways.reduce((s, w, i) => s + (fits[i].fit === 'overlay' ? 0 : Math.max(0, w.nodeIds.length - 1)), 0) + connectors.length
 const doc = `/**
- * OSM-derived street graft for BTA 6ix.
+ * OSM-derived street graft for Bentonville Getaway 6ix.
  *
  * Data: © OpenStreetMap contributors, ODbL 1.0
  *   https://www.openstreetmap.org/copyright · https://opendatacommons.org/licenses/odbl/1-0/

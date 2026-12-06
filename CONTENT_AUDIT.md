@@ -62,3 +62,8 @@ Reviewed and kept: the Lantern Relay uses casing, an alarm and “marked play ca
 Flagged for the owner, not changed: the product title “Bentonville Theft Auto 6ix” (`src/core/branding.ts`, `src/ui/index.ts`, manifest) echoes the *Grand Theft Auto* trademark pattern and names theft. It is the existing original name, so it stays, but a trademark review of the title is recommended before release.
 
 `tools/verify-regional-live.mjs` plays the lead switch, the Lantern Relay, Coler Trail Skills and the lake and air outings in the browser.
+
+
+## Title rename
+
+The owner approved renaming the product to avoid echoing another franchise's naming pattern. The visible title is now **Bentonville Getaway 6ix** (page title, menu wordmark, manifest, controller check page, README). Internal ids (`bta-6ix` package name, debug product id, download filename) and the repository/Vercel project names are unchanged so saves, tests and the deployment keep working.
