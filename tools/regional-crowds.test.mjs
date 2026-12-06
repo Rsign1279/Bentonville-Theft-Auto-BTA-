@@ -1,0 +1,97 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {build} from 'esbuild';
+import {PerspectiveCamera,Scene} from 'three';
+
+const {outputFiles:[bundle]}=await build({
+  stdin:{contents:`export * from './src/world/regionalCrowds';
+    export {Models} from './src/entities/models';
+    export {buildingNear,roadDistance,views} from './src/world/mapData';`,
+    resolveDir:new URL('..',import.meta.url).pathname},
+  bundle:true,write:false,format:'esm',platform:'node',
+});
+const {RegionalCrowds,crowdLocations,Models,buildingNear,roadDistance,views}=await import(
+  'data:text/javascript;base64,'+Buffer.from(bundle.contents).toString('base64'));
+
+function camera(eye,aim){
+  const cam=new PerspectiveCamera(59,16/9,.07,2400);
+  cam.position.set(...eye);
+  cam.lookAt(...aim);
+  cam.updateMatrixWorld(true);
+  return cam;
+}
+
+function sample(crowd,cam,time,hour=14,wet=0,outdoor=true){
+  const roots=[];
+  const body=[];
+  const models={
+    at(...part){roots.push(part);},
+    part(...part){body.push(part);},
+    segment(...part){body.push(part);},
+  };
+  crowd.draw(models,cam,time,hour,wet,outdoor);
+  return {roots,body,stats:{...crowd.stats}};
+}
+
+test('crowds avoid downtown, museum, active pursuit and indoor reference frames',()=>{
+  const crowd=new RegionalCrowds(()=>0);
+  const far=Object.values(views).concat([
+    {eye:[-113,4.3,-156.5],look:[-147,9.5,-142]},
+    {eye:[-148,3.5,39],look:[-172,4.65,30]},
+    {eye:[14,3,33],look:[0,1,33]},
+    {eye:[6380,2.25,6199],look:[6380,2.6,6184.1]},
+  ]);
+  for(const {eye,look} of far){
+    assert.deepEqual(sample(crowd,camera(eye,look),14),{roots:[],body:[],stats:{visible:0,detailed:0}});
+  }
+  assert.equal(sample(crowd,camera([103,5,-294],[103,1,-315]),8,14,0,false).stats.visible,0);
+});
+
+test('regional groups are scheduled, frustum-culled and deterministic after a camera cut',()=>{
+  const crowd=new RegionalCrowds(()=>0);
+  const [camp]=crowdLocations;
+  const forward=camera([camp.x,6,camp.z-43],[camp.x,1,camp.z]);
+  const away=camera([camp.x,6,camp.z-43],[camp.x,4,camp.z-130]);
+  const first=sample(crowd,forward,18,14,.77);
+  assert.ok(first.stats.visible>2);
+  assert.equal(sample(crowd,away,18).stats.visible,0);
+  assert.equal(sample(crowd,forward,18,3).stats.visible,0);
+  assert.deepEqual(sample(crowd,forward,18,14,.77),first);
+  assert.notDeepEqual(sample(crowd,forward,19,14,.77).body,first.body);
+});
+
+test('visitors remain outside building footprints and motor traffic across whole routes',()=>{
+  const crowd=new RegionalCrowds(()=>0);
+  for(const spot of crowdLocations){
+    let sampleCount=0;
+    for (const approach of [-1,1]){
+      const cam=camera([spot.x,8,spot.z+approach*37],[spot.x,1,spot.z]);
+      for(let time=0;time<220;time+=1.25){
+        const {roots}=sample(crowd,cam,time);
+        for(const [x,,z] of roots){
+          sampleCount++;
+          assert.equal(buildingNear(x,z,.42),false,`${spot.name} visitor inside a building at ${x}, ${z}`);
+          if(spot.name!=='Coler trailhead')assert.ok(roadDistance(x,z)>.12,`${spot.name} visitor in a lane`);
+        }
+      }
+    }
+    assert.ok(sampleCount>1000);
+  }
+});
+
+test('existing instancing handles regional crowds within two actor batches',()=>{
+  const scene=new Scene();
+  const models=new Models(scene,true);
+  const crowd=new RegionalCrowds(()=>0);
+  const count=scene.children.length;
+  const cam=camera([434,2.5,544],[437,1.2,532]);
+  models.begin(cam.position);
+  crowd.draw(models,cam,17,15,0,true);
+  models.finish();
+  const active=scene.children.filter(mesh=>mesh.visible);
+  assert.ok(crowd.stats.visible>=3&&crowd.stats.detailed>=3);
+  assert.equal(scene.children.length,count);
+  assert.equal(active.length,2);
+  assert.ok(active.reduce((n,mesh)=>n+mesh.geometry.instanceCount,0)<=100);
+  assert.ok(active.every(mesh=>!mesh.castShadow));
+});

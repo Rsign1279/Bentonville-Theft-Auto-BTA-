@@ -1,0 +1,46 @@
+# Family-content audit
+
+Baseline `6f7d551` and the first regional source wave. The review covered tracked asset types, visible source copy, procedural character and animation branches, and the radio recording manifest. An isolated production browser run exercised the baseline world with the revised recovery screens.
+
+## Baseline inventory
+
+| Area | Evidence | Finding |
+| --- | --- | --- |
+| Bundled media | `git ls-files public`, `public/radio/` | The tracked media consists of 12 music recordings and nine original station breaks. Visual assets, icons, signage, and animation are generated in the game. |
+| World and scenery | `src/world/city.ts`, `src/world/downtownLandmarks.ts`, `src/world/interiors.ts`, `src/world/mapData.ts`, storefront, prop and façade modules under `src/world/` | The art depicts streets, municipal landmarks, storefronts, trails, and shop, garage and gallery interiors. Downtown photographs serve as visual reference. The original gallery artwork and murals are procedural. The OpenStreetMap street data and local civic names have separate attribution. |
+| Outfits and poses | `src/entities/player.ts`, `src/entities/playerGait.ts`, `src/entities/ped.ts`, `src/entities/cop.ts`, `src/systems/peds.ts`, `src/world/interiors.ts` | Leads, pedestrians, patrol and gallery staff use ordinary clothing or uniforms. The rigs handle standing, walking, running, jumping, crouching, vehicle poses and a brief stumble/stun on contact. |
+| Gameplay reactions | `src/game.ts`, `src/systems/wanted.ts`, `src/systems/wantedPressure.ts`, `src/systems/arcadeGear.ts` | Pedestrian contact temporarily stuns and uses a plain fall pose. Officer contact leads to a patrol stop. The clinic restores the player without a graphic injury scene. The paint marker and radio pulse use named practice boards, and the other items are first aid and repair kits. |
+| Visible copy | `index.html`, `public/manifest.webmanifest`, `public/pad-check.*`, `src/core/branding.ts`, `src/ui/`, `src/systems/phoneContent.ts`, `src/systems/missions.ts`, `src/systems/remasterRaces.ts` | The title, menus, controls, contracts, venue labels, and fictional crew dialogue were reviewed for adult or sexual material, substances, graphic descriptions, slurs, and profanity. The earlier paired recovery headings were replaced with **Stopped by Patrol** and **Clinic Check-In**. The underlying recovery routes, fines, and save identifiers use their existing values. |
+| Synthesized effects | `src/systems/audio.ts`, `src/systems/arcadeGear.ts` | The runtime synthesizes engine, collision, horn, weather, radio static, siren and notification effects. Spoken breaks come from the original recording set below. |
+
+## Radio
+
+All 12 music recordings matched the saved final encoding receipts byte for byte, and MP3 metadata matched the title and artist catalog. Every track has its source and license in the game and in the credits. The HoliznaCC0 album confirms its CC0 dedication, and the public source pages for Fupi and Alex McCulloch confirm the CC0 listings for *Slampe* and *Synth Wave*. *Miniature Saloon* and *Drunken Saloon* are exact artist-supplied track titles and appear as music attribution. [Catalog and licenses](CREDITS.md) · [HoliznaCC0 album](https://holiznacc0.bandcamp.com/album/public-domain-lo-fi) · [Fupi source](https://opengameart.org/content/slampe-synthwave-house) · [Alex McCulloch source](https://opengameart.org/content/synth-wave)
+
+The nine station-break MP3s matched the saved synthesis outputs byte for byte. The original lyrics-free jingle scripts and voice scripts were reviewed as follows.
+
+| Station | ID | First ad | Second ad |
+| --- | --- | --- | --- |
+| 91.3 Hollow FM | “From the square to the holler. This is Hollow F M.” | Motor Works fixes a squeak. | Ozark Patch and Stitch repairs favorite jeans. |
+| 98.6 Glasshouse | “Ninety eight point six. Glasshouse. Keep your eyes on the road.” | Fresh Paint Arcade remembers a high score. | Switchback Cycle Shop repairs a noisy bicycle. |
+| 104.7 Blue Hour | “Blue Hour, one oh four point seven. Take the long way home.” | Porchlight Coffee suggests another cup. | Courtyard Books introduces a new chapter. |
+
+The bundled music files have no embedded lyric text. Source pages and metadata cannot establish the content of every audible sample. A by-ear review of the 12 full music recordings remains open. The stations, recordings, and credits are unchanged by this audit.
+
+## First regional wave, source review
+
+| Area | Evidence | Finding |
+| --- | --- | --- |
+| Crew and communications | `src/systems/regionalStory.ts`, `src/entities/leadAppearance.ts`, `src/ui/phone.ts` | Rowan Bell and Drew Pike use caps, jackets, trousers and packs. The original relay story uses demonstration props, a cash reserve, a time-limited crew handoff, friendship, and neighborhood-news jokes. Reputation runs from Rookie through Good Neighbor and Local Favorite to Local Legend. |
+| Interiors and recreation | `src/world/regionalVenues.ts`, `src/world/interiors.ts`, `src/systems/regionalRecreation.ts`, `src/systems/regionalPool.ts`, `src/ui/regionalRecreation.ts` | New spaces are a café, gym, hotel game room, loft and neighborhood patrol desk. Health items are a smoothie, a soda and an oat snack. Workouts use timed or guided reps, the shop job uses snack sorting, and the pool game cues and moves table balls. |
+| Transit and wildlife | `src/world/regionalLife.ts`, `src/world/regionalPlaces.ts` | The shuttle and the birds, deer, squirrels and fish are procedural. Wildlife only displays ambient movement. The wildlife update has no interaction for targeting or harming animals. |
+| Weather | `src/systems/regionalWeather.ts`, `src/systems/weather.ts` | The new weather uses storm motion, local rain, surface moisture and wind. |
+| Fleet | `src/systems/regionalFleet.ts` | The booking and trade-desk copy concerns crew vehicles. Trunk storage accepts the existing practice props and first-aid and repair supplies. |
+
+The regional source review covers the modules listed here. Integrated play, later features and any new assets or copy need a separate review for their release wave.
+
+## Verification
+
+`npm run build` and all 15 checks in `tools/bta-features.mjs` passed on an isolated build based on `6f7d551`. The browser suite covers the original fictional phone story, save reload, practice props, the Walton’s entrance, mobile phone layout, and the revised recovery flows. The winter-light assertion selects the renderer's effective lighting budget so SwiftShader checks the Performance path and hardware checks Cinematic. A separate 390 × 844 touch check confirmed that both recovery headings fit and that either event can be dismissed.
+
+For later waves, review each newly imported image, voice line, recording and character clip with its in-game use. Check that new pursuit and gear interactions use stylized training props, harmless surrender or disengagement, and wildlife observation. Review new swim outfits, friendship dialogue, venue menus, and scripted reactions in their live scenes.

@@ -32,3 +32,7 @@
 .oz-radio-credits li+li{margin-top:6px}
 .oz-radio-credits li span{display:block;font-size:12px;margin-top:2px}
 .oz-radio-credits a,.oz-page .oz-desc a{color:var(--paper);text-underline-offset:3px}
+.oz-evidence{display:flex;justify-content:flex-end;gap:4px;margin-top:3px}
+.oz-evidence span{display:grid;place-items:center;inline-size:18px;block-size:18px;border:1px solid #bccbc169;border-radius:3px;color:#dde2d3a8;background:#182724;font:14px/1 system-ui}
+.oz-evidence .matched{color:#ffcf8b;border-color:#ffcf8b9f}
+.oz-phone-shortcut.oz-shop-shortcut{transform:translateY(-43px)}

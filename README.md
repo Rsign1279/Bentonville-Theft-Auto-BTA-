@@ -32,7 +32,7 @@ Node.js 22 is supported. The build serves its scripts, generated scenery, and li
 
 The teal Courier is parked near the spawn on Central Avenue. Start **Market Express** from the dispatch marker at the square, **Greenway Sprint** from the trailhead, or **After the Closing Bell** from the museum approach. The field map's Contract Index marks each start. For Greenway Sprint, follow the trail markings around the courthouse to the first gate. Enter the Five & Dime or Motor Works with **F**. The garage sells four cars, and purchased models can be recalled at the counter.
 
-When officers close in while you're stopped or moving slowly, the arrest meter fills. Break contact to drain it; losing sight of them clears wanted stars over time. A full meter is **Busted**; zero health is **Wasted**. Each screen names the nearest local landmark and tells you where you recover.
+When officers close in while you're stopped or moving slowly, the arrest meter fills. Break contact to drain it. Losing officers clears wanted stars over time. A full meter opens **Stopped by Patrol**. Zero health opens **Clinic Check-In**. Each screen names the nearest local landmark and tells you where you recover.
 
 The field phone has contacts, incoming calls, messages, and a story journal. Use the tabs or swipe to switch screens. Talking to a contact in town opens their contact card. Miss a call and the conversation becomes a message thread. The vehicle radio tunes in when you enter a motor vehicle. Press **R** for Hollow FM, Glasshouse, and Blue Hour, or mute the music in Settings while keeping sirens audible. Music credits are available from the title and pause menus.
 

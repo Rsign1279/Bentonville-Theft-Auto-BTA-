@@ -10,6 +10,7 @@ import {WalkableSurface} from './walkableSurface'
 import {SquareFountainWater} from './squareFountainWater'
 import {facadeCell} from './blockFacades'
 import {SquareDetails} from './squareDetails'
+import {lakeTerrainGeometry, northLakeVisible} from './regionalWaterView'
 
 const tau=Math.PI*2, stone=0xc4b89d, trim=0xe0d4bb, iron=0x3c4746, dark=0x394942
 const leaves=[0x67814c,0x7d9055,0x526e4b,0x89975d,0x829653,0x577b54,0x9b985a]
@@ -39,7 +40,9 @@ export class City{
   private terrainColor=new T.Color(0x91a06c)
   private flatTerrain=new T.MeshBasicMaterial({color:this.terrainColor})
   private litTerrain=new T.MeshLambertMaterial({color:this.terrainColor})
-  private terrain=new T.Mesh<T.PlaneGeometry,T.Material>(new T.PlaneGeometry(9400,9400),this.flatTerrain)
+  private readonly flatGround=new T.PlaneGeometry(9400,9400)
+  private readonly lakeGround=lakeTerrainGeometry()
+  private terrain=new T.Mesh<T.BufferGeometry,T.Material>(this.flatGround,this.flatTerrain)
   constructor(scene:T.Scene,software=false){
     this.f=new Fabric(scene,software)
     const terrain=this.terrain
@@ -64,6 +67,7 @@ export class City{
   shadows(enabled:boolean){this.terrain.material=enabled?this.litTerrain:this.flatTerrain;this.f.shadows(enabled)}
   update(x:number,z:number,reach:number,night:number,wet:number,time:number,camera?:T.Camera,groundLight?:T.Color){
     this.terrain.visible=reach>1
+    this.terrain.geometry=reach>1&&northLakeVisible(x,z)?this.lakeGround:this.flatGround
     if(groundLight)this.flatTerrain.color.copy(this.terrainColor).multiply(groundLight)
     this.landmarks.update(x,z,reach)
     this.fountain.update(x,z,reach,night,time)
@@ -779,11 +783,7 @@ export class City{
       f.box(x,2.16,z,4.5,1.45,.20,dark)
       f.plaque(x,2.19,z+.11,4.3,.92,0,x< -900?'COLER PRESERVE':x<0?'HOME OFFICE':x<300?'GREENWAY':'MARKET DISTRICT')
     }
-    f.shape('circle',-416,.03,-1490,405,.14,357,0xb5a58c);f.shape('circle',-416,.13,-1490,397,.13,350,0x77a49b,'water')
-    for(let j=0;j<30;j++){
-      const a=r()*tau,t=.9*Math.sqrt(r())
-      f.box(-416+197*t*Math.cos(a),.207,-1490+174*t*Math.sin(a),2+r()*7,.018,.17,0x9dbab0)
-    }
+    for(let j=0;j<4;j++)this.walkable.add(-416,-1315.85-j*3.9,2.57,3.9,.287+j*.035)
   }
   private landscape(){
     const f=this.f,r=rand(20189)

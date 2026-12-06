@@ -1,6 +1,7 @@
 import {angleDelta,clamp} from '../core/time';
 import type {Models} from './models';
 import {skins} from './ped';
+import type {LeadAppearance} from './leadAppearance';
 
 type Root = {x:number;y:number;z:number;yaw:number};
 type Motion = {
@@ -325,7 +326,7 @@ export class PlayerGait {
     out.headBob=LERP(this.previous.headBob,this.current.headBob,alpha);
   }
 
-  draw(m:Models,root:Root&{ground:number},alpha:number) {
+  draw(m:Models,root:Root&{ground:number},alpha:number,appearance:LeadAppearance) {
     const a=this.previous,b=this.current;
     const crouch=LERP(a.crouch,b.crouch,alpha);
     const hipRoll=LERP(a.hipRoll,b.hipRoll,alpha);
@@ -338,8 +339,8 @@ export class PlayerGait {
     const twist=LERP(a.counterYaw,b.counterYaw,alpha);
     const elbowFlex=LERP(a.elbow,b.elbow,alpha);
     const cs=Math.cos(root.yaw),sn=Math.sin(root.yaw);
-    const pants=0x333f42,shirt=0xc57236,skin=skins[1],bag=0x31494b,cap=0x31565a;
-    const jacketShade=0xa95a34,lining=0xdeb88c,shoe=0x393b37;
+    const {trousers:pants,jacket:shirt,pack:bag,cap,trim:jacketShade}=appearance;
+    const skin=skins[appearance.variant%skins.length],lining=0xdeb88c,shoe=0x393b37;
 
     const hip=LERP(a.hips,b.hips,alpha);
 

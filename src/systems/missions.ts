@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { doors, greenwayPoints } from '../world/mapData'
-import { Interiors, placard, spaces, type Room, type Point } from '../world/interiors'
+import { Interiors, isRoom, placard, roomIds, spaces, type Room, type Point } from '../world/interiors'
+import { isRegionalVenue, regionalVenues, type RegionalVenue } from '../world/regionalVenues'
 import { Economy } from './economy'
 
 export interface ActivityAPI {
@@ -14,13 +15,13 @@ export interface ActivityAPI {
   result(title: string, body: string, success: boolean): void
   garage(): void
   autosave(): void
+  venue?(room: RegionalVenue): void
   contractEvent?(kind:Job,outcome:'start'|'complete'|'fail',reason?:string):void
 }
 
 type Job = 'delivery' | 'race' | 'heist'
 type Phase = 'mount' | 'route' | 'enter' | 'collect' | 'leave' | 'escape'
 const jobs: Job[] = ['delivery', 'race', 'heist']
-const rooms: Room[] = ['shop', 'garage', 'museum']
 const color = { delivery: '#ffbc6d', race: '#80e3ac', heist: '#d89de2' }
 const names = { delivery: 'Market Express', race: 'Greenway Sprint', heist: 'After the Closing Bell' }
 const starts: Record<Job, Point> = {
@@ -29,12 +30,14 @@ const starts: Record<Job, Point> = {
   heist: { x: doors.museum.x - 8, z: doors.museum.z + 7 },
 }
 export const missionPins = jobs.map(k => ({ name: names[k], ...starts[k], color: color[k] }))
-const anchors: Record<Room, Point> = {
+const anchors = {
   shop: { x: doors.shop.x + 1.5, z: doors.shop.z },
   garage: { x: doors.garage.x, z: doors.garage.z - 1.5 },
   museum: { x: doors.museum.x, z: doors.museum.z + 1.5 },
 }
 const roomName = { shop: 'Five & Dime', garage: 'Motor Works', museum: 'Crystal Bridges' }
+const labelFor = (room: Room) => isRegionalVenue(room) ? regionalVenues[room].name : roomName[room]
+const doorFor = (room: Room) => isRegionalVenue(room) ? regionalVenues[room].door : doors[room]
 const board = { x: -3, z: 26 }
 const carPark = { x: 12, z: 32.8 }, bikePark = { x: greenwayPoints[6].x, z: greenwayPoints[6].z - 2 }
 const market = { x: 447, z: 555.5 }, receiver = { x: 147, z: 169 }
@@ -49,7 +52,7 @@ const gates = greenwayPoints.slice(7, 11)
 const total = { delivery: 180, race: 100, heist: 300 }
 const reward = { delivery: 360, race: 460, heist: 920 }
 const exits = {} as Record<Room, Point>, counters = {} as Record<Room, Point>
-for (const k of rooms) {
+for (const k of roomIds) {
   const r = spaces[k]
   exits[k] = { x: r.x, z: r.z + r.d / 2 - .6 }
   counters[k] = { x: r.x + r.counter.x, z: r.z + (k === 'museum' ? -14.5 : r.counter.z) }
@@ -139,15 +142,16 @@ export class Activities {
     this.api.teleport(spaces[k].x, exits[k].z - 2.9, Math.PI)
     if (this.job === 'heist' && k === 'museum' && this.phase === 'enter') {
       this.phase = 'collect'; this.api.toast('Stay outside amber sightlines. Hold Ctrl to sneak.')
-    } else this.api.toast(roomName[k])
+    } else this.api.toast(labelFor(k))
     this.displayTick = -1
   }
   private goOut() {
     const k = this.interior
     if (!k) return
     this.setInterior('')
-    const p = anchors[k]
-    this.api.teleport(p.x, p.z, k === 'shop' ? Math.PI / 2 : k === 'garage' ? Math.PI : 0)
+    const p = isRegionalVenue(k) ? regionalVenues[k].door : anchors[k]
+    const yaw = isRegionalVenue(k) ? regionalVenues[k].yaw : k === 'shop' ? Math.PI / 2 : k === 'garage' ? Math.PI : 0
+    this.api.teleport(p.x, p.z, yaw)
     if (k === 'museum' && this.job === 'heist') {
       if (this.phase === 'collect') this.phase = 'enter'
       else if (this.phase === 'leave') {
@@ -210,7 +214,11 @@ export class Activities {
     } else if (a === 'exhibit') this.api.toast('Pond at Dusk • No. 02, Ozark Studies. A screen print of the North Forest.')
     else if (a === 'board') {
       this.tracked = (this.tracked + 1) % jobs.length; this.api.toast(`Route marked: ${names[jobs[this.tracked]]}`)
-    } else if (a === 'shop' || a === 'garage' || a === 'museum') this.goIn(a)
+    } else if (a === 'venue-counter' && isRegionalVenue(this.interior)) this.api.venue?.(this.interior)
+    else if (isRoom(a)) {
+      if (isRegionalVenue(a) && this.api.stars) this.api.toast('Return after patrol has cleared.')
+      else this.goIn(a)
+    }
     else if (validJob(a)) {
       if (this.api.stars > 0) this.api.toast('Lose your wanted level before taking a contract.')
       else this.begin(a, false)
@@ -224,6 +232,7 @@ export class Activities {
     if (k) {
       if (this.in(exits[k], 2.15)) { this.action = 'exit'; this.prompt = 'Return to the street' }
       else if (this.in(counters[k], k === 'museum' ? 3 : 2.8)) {
+        if (isRegionalVenue(k)) { this.action = 'venue-counter'; this.prompt = regionalVenues[k].service }
         if (k === 'shop') { this.action = 'policy'; this.prompt = this.economy.insured ? 'Contract cover active' : 'Buy contract cover · $40' }
         if (k === 'garage') { this.action = 'garage-desk'; this.prompt = 'Browse the motor pool' }
         if (k === 'museum' && !this.taken) {
@@ -233,7 +242,7 @@ export class Activities {
       }
       return
     }
-    for (const r of rooms) if (this.in(doors[r], 3.25)) { this.action = r; this.prompt = `Enter ${roomName[r]}`; return }
+    for (const r of roomIds) if (this.in(doorFor(r), 3.25)) { this.action = r; this.prompt = `Enter ${labelFor(r)}`; return }
     if (!this.job) {
       for (const id of jobs) if (this.in(starts[id], 3.25)) { this.action = id; this.prompt = `Start ${names[id]}`; return }
       if (this.in(board, 3.25)) { this.action = 'board'; this.prompt = `Mark ${names[jobs[(this.tracked + 1) % jobs.length]]}` }
@@ -246,7 +255,10 @@ export class Activities {
     if (this.pending) text = ''
     else if (!k) {
       if (this.interior) {
-        target = counters[this.interior]; text = this.interior === 'shop' ? 'Trail Supply · Ask about contract cover' : this.interior === 'garage' ? 'Motor Works · Visit the sales desk' : 'Gallery 02 · View the Ozark Studies'
+        const room = this.interior
+        target = counters[room]
+        text = isRegionalVenue(room) ? `${regionalVenues[room].name} · ${regionalVenues[room].service}` :
+          room === 'shop' ? 'Trail Supply · Ask about contract cover' : room === 'garage' ? 'Motor Works · Visit the sales desk' : 'Gallery 02 · View the Ozark Studies'
       } else { target = starts[jobs[this.tracked]]; text = `${names[jobs[this.tracked]]} · Visit the dispatch marker` }
     } else {
       if (k === 'delivery') {
@@ -340,7 +352,7 @@ export class Activities {
     const d = v as Record<string, unknown>, k = d.job
     this.economy.load(d.economy); this.tracked = Math.floor(finite(d.tracked, 0, 0, jobs.length - 1))
     this.time = finite(d.time, 0, 0, 1e9)
-    if (d.interior === 'shop' || d.interior === 'garage' || d.interior === 'museum') this.setInterior(d.interior)
+    if (isRoom(d.interior)) this.setInterior(d.interior)
     if (validJob(k)) {
       this.previous = this.job = k
       this.phase = k === 'heist' ? (d.phase === 'escape' || d.phase === 'collect' || d.phase === 'leave' ? d.phase : 'enter') : d.phase === 'route' ? 'route' : 'mount'

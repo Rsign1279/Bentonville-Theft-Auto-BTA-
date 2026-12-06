@@ -1,13 +1,20 @@
 import * as THREE from 'three'
+import {isRegionalVenue, regionalVenues, type RegionalVenue} from './regionalVenues'
 
-export type Room = 'shop' | 'garage' | 'museum'
+export type Room = 'shop' | 'garage' | 'museum' | RegionalVenue
 export type Point = { x: number; z: number }
 
 export const spaces = {
   shop: { x: 6200, z: 6200, w: 14, d: 16, counter: { x: 0, z: -4 } },
   garage: { x: 6280, z: 6200, w: 20, d: 20, counter: { x: -4, z: -5 } },
   museum: { x: 6380, z: 6200, w: 24, d: 32, counter: { x: 0, z: -12 } },
+  ...regionalVenues,
 } as const
+
+export const roomIds = Object.keys(spaces) as Room[]
+export function isRoom(value: unknown): value is Room {
+  return typeof value === 'string' && Object.hasOwn(spaces, value)
+}
 
 const box = new THREE.BoxGeometry(1, 1, 1)
 const standard = new THREE.MeshLambertMaterial({ emissive: 0x272526 })
@@ -20,6 +27,35 @@ const mat = (color: number) => {
   return m
 }
 type Part = [number, number, number, number, number, number, number]
+function regionalFurniture(room: RegionalVenue, parts: Part[]) {
+  const service = regionalVenues[room].counter.z
+  parts.push([0,.53,service-1.25,5.6,1.06,1.05,0x4c645f],
+    [0,1.09,service-1.25,5.8,.12,1.25,0xddc5a0])
+  if (room === 'diner') {
+    for (const x of [-4.3,4.3]) for (const z of [-1.5,2.8]) {
+      parts.push([x,.76,z,1.6,.12,1.03,0xcfaa7b],[x,.36,z,.24,.72,.24,0x56635b],
+        [x,.57,z+1,.95,1.14,.44,0x9e564a],[x,.57,z-1,.95,1.14,.44,0x9e564a])
+    }
+    for (let i=0;i<5;i++) parts.push([-2+i*.85,1.3,service-1.33,.21,.31,.21,[0x7f9c74,0xd99a56,0x9f7795][i%3]])
+  } else if (room === 'gym') {
+    for (const x of [-5.4,5.4]) for (const z of [-2,1.5,5]) {
+      parts.push([x,.06,z,2,.12,2.65,0x506b67],[x,.46,z,1.15,.67,.23,0x677779],
+        [x,.83,z,.48,.12,1.75,0x4b535b],[x,.61,z+.93,.12,1.16,.12,0x879b9d])
+    }
+  } else if (room === 'pool') {
+    for (const x of [-3.3,3.3]) {
+      parts.push([x,.65,1.4,2.6,1.3,1.35,0x614c3d],[x,1.35,1.4,2.36,.1,1.13,0x347054])
+      for (let i=0;i<4;i++) parts.push([x-.27+i*.16,1.45,1.42,.095,.1,.1,[0xf1cc70,0x9a604b,0x8196aa,0xeaddc5][i]])
+    }
+  } else if (room === 'home') {
+    parts.push([-3.5,.51,.55,1.9,1.02,1.52,0xb28167],[-3.65,.65,.95,1.67,.33,1.4,0xcf9d7a],
+      [3.4,.6,-2.6,1.1,1.2,2.49,0x857262],[3.4,1.27,-2.6,1.2,.14,2.55,0xcfb292],
+      [0,.055,2.2,4.35,.08,3.5,0xa48069])
+  } else {
+    for (let i=0;i<4;i++) parts.push([-4+i*2.7,.53,2.55,1.15,1.06,.51,0x738b93])
+    parts.push([-5.4,1.45,-3.5,1.35,2.8,1.2,0x889baa],[5.4,1.45,-3.5,1.35,2.8,1.2,0x889baa])
+  }
+}
 function batch(parent: THREE.Group, parts: Part[]) {
   const m = new THREE.InstancedMesh(box, standard, parts.length)
   const transform = new THREE.Object3D(), color = new THREE.Color()
@@ -150,12 +186,13 @@ export class Interiors {
   private current: Room | '' = ''
   private bounded: Point = { x: 0, z: 0 }
   constructor(scene: THREE.Scene) {
-    for (const k of Object.keys(spaces) as Room[]) {
+    for (const k of roomIds) {
       const r = spaces[k], g = new THREE.Group()
+      const regional = isRegionalVenue(k) ? regionalVenues[k] : null
       this.groups[k] = g; scene.add(g); g.position.set(r.x, 0, r.z); g.visible = false
       const h = k === 'museum' ? 6 : 4.8
       const parts: Part[] = [[0, -.13, 0, r.w + 1, .25, r.d + 1, k === 'museum' ? 0xc7baa2 : k === 'shop' ? 0xbc8d6e : 0x81898a]]
-      const wall = k === 'museum' ? 0xece5d4 : k === 'shop' ? 0xa6b6a0 : 0x81999a
+      const wall = k === 'museum' ? 0xece5d4 : k === 'shop' ? 0xa6b6a0 : regional ? 0xd1c3aa : 0x81999a
       g.add(roomPanels([
         [0,h/2,-r.d/2,r.w,h,0,wall],
         [0,h/2,r.d/2,r.w,h,Math.PI,wall],
@@ -172,8 +209,9 @@ export class Interiors {
       }
       const exit = placard('STREET ACCESS', 'EXIT   →', '#92d7a5', 1.8, .6)
       exit.position.set(0, 2.7, r.d / 2 - .02); exit.rotation.y = Math.PI; g.add(exit)
-      const title = k === 'shop' ? ['SQUARE   /   MERCANTILE', 'Trail Supply'] : k === 'garage' ? ['BAY  02   /   MOTOR POOL', 'Motor Works'] : ['CRYSTAL BRIDGES    /    GALLERY 02', 'The Waterline']
-      const sign = placard(title[0], title[1], '#f5bf70', k === 'museum' ? 5 : 4, k === 'museum' ? 1.4 : 1.15)
+      const title = regional ? ['BENTONVILLE   /   NEIGHBORHOOD', regional.name] : k === 'shop' ? ['SQUARE   /   MERCANTILE', 'Trail Supply'] :
+        k === 'garage' ? ['BAY  02   /   MOTOR POOL', 'Motor Works'] : ['CRYSTAL BRIDGES    /    GALLERY 02', 'The Waterline']
+      const sign = placard(title[0], title[1], regional?.ink ?? '#f5bf70', k === 'museum' ? 5 : 4, k === 'museum' ? 1.4 : 1.15)
       sign.position.set(k === 'museum' ? -6.9 : 0, h - 1.1, -r.d / 2 + .07); g.add(sign)
       if (k === 'shop') {
         parts.push([0, .57, -5.5, 5.1, 1.1, 1.45, 0x446b62], [0, 1.15, -5.5, 5.5, .15, 1.6, 0xe3b583],
@@ -192,7 +230,7 @@ export class Interiors {
           parts.push([xx, .68, zz, .36, .76, .8, 0x263239])
         for (let i = 0; i < 14; i++) parts.push([1.75, .014, -5.4 + i * .72, .3, .024, .38, 0xf0c063])
         for (let i = 0; i < 4; i++) parts.push([-7.9, .38 + i * .46, -5.9, 1.25, .42, 1.8, 0x313c40])
-      } else {
+      } else if (k === 'museum') {
         const artwork: GalleryPanel[] = []
         for (let i = -3; i <= 3; i++) {
           parts.push([i * 3.3, .008, 0, .015, .012, r.d, 0x978f7f])
@@ -216,6 +254,8 @@ export class Interiors {
         this.gallery = galleryPanels(artwork)
         g.add(this.gallery)
         this.guards = [guard(g), guard(g)]
+      } else {
+        regionalFurniture(k, parts)
       }
       batch(g, parts)
     }
@@ -257,8 +297,14 @@ export class Interiors {
       avoid(p, -3.2, 3.2, -6.7, -4.25)
     } else if (this.current === 'garage') {
       avoid(p, -6.95, -1.65, -7.8, -5.25); avoid(p, 2.1, 7.3, -5.2, 3.6)
-    } else {
+    } else if (this.current === 'museum') {
       avoid(p, -9.9, -5.7, .4, 2.6); avoid(p, 5.7, 9.9, .4, 2.6)
+    } else if (isRegionalVenue(this.current)) {
+      const service = regionalVenues[this.current].counter.z
+      avoid(p, -3.1, 3.1, service-1.95, service-.55)
+      if(this.current==='pool'){
+        avoid(p,-4.85,-1.75,.47,2.33); avoid(p,1.75,4.85,.47,2.33)
+      }
     }
     p.x += r.x; p.z += r.z; return p
   }

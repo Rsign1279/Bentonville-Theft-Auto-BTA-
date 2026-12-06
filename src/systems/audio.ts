@@ -237,6 +237,33 @@ export class AudioSystem {
     return true;
   }
 
+  patrolBark() {
+    const ctx = this.ctx;
+    if (!ctx || this.stopped || ctx.state !== 'running') return false;
+    const voice = ctx.createOscillator(), noise = ctx.createBufferSource();
+    const tone = ctx.createBiquadFilter(), output = this.bus(this.master, 0);
+    const now = ctx.currentTime;
+    tone.type = 'bandpass';
+    tone.frequency.setValueAtTime(690, now);
+    tone.frequency.exponentialRampToValueAtTime(350, now + .17);
+    tone.Q.value = .72;
+    voice.type = 'sawtooth';
+    voice.frequency.setValueAtTime(225, now);
+    voice.frequency.exponentialRampToValueAtTime(96, now + .17);
+    noise.buffer = this.noise;
+    output.gain.setValueAtTime(.001, now);
+    output.gain.exponentialRampToValueAtTime(.18, now + .026);
+    output.gain.exponentialRampToValueAtTime(.001, now + .21);
+    voice.connect(tone);
+    noise.connect(tone);
+    tone.connect(output);
+    voice.onended = () => { voice.disconnect(); noise.disconnect(); tone.disconnect(); output.disconnect() };
+    noise.start(now, .22, .23);
+    voice.start(now);
+    voice.stop(now + .23);
+    return true;
+  }
+
   private chime(time: number, note: number, level: number) {
     const ctx = this.ctx!;
     const amp = ctx.createGain(), body = ctx.createOscillator(), bell = ctx.createOscillator(), partial = ctx.createGain();

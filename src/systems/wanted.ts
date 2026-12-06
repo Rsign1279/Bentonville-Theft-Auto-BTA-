@@ -7,14 +7,20 @@ import {ARREST_LIMIT, HOLD_SPEED, arrestPhase, patrolSpeed, sirenLevel, stepArre
 export class Wanted {
   stars=0;clearTime=0;arrest=0;grace=0;units:Cop[]=[];
   surrounded=0;escaping=false;freeTime=0;siren=0;
+  private regional=false;
   constructor(cars:Vehicle[],private grid:SpatialHash){for(let i=20;i<23;i++)this.units.push(new Cop(cars[i]))}
   get captureProgress(){return Math.min(1,this.arrest/ARREST_LIMIT)}
   get nearestSiren(){return this.siren}
+  get hasRegionalPressure(){return this.regional}
   get phase():ArrestPhase{return arrestPhase(this.arrest,this.surrounded,this.stars)}
-  set(n:number){this.stars=Math.min(3,Math.max(0,n));this.clearTime=0;this.arrest=0;this.freeTime=0;this.surrounded=0;this.escaping=false;this.siren=0;if(!n)for(const c of this.units)c.clear()}
-  crime(){if(this.grace<=0){this.set(this.stars+1);this.grace=4.5}}
-  update(dt:number,x:number,z:number,yaw:number,speed:number,riding:boolean,interior:boolean){
-    this.grace=Math.max(0,this.grace-dt);if(!this.stars)return this.calm();let seen=false,held=0,near=Infinity;
+  set(n:number){this.regional=false;this.applyLevel(n)}
+  setRegionalPressure(n:number){this.regional=Number.isFinite(n)&&n>0;this.applyLevel(this.regional?Math.trunc(n):0)}
+  private applyLevel(n:number){this.stars=Math.min(this.regional?6:3,Math.max(0,n));this.clearTime=0;this.arrest=0;this.freeTime=0;this.surrounded=0;this.escaping=false;this.siren=0;if(!n){this.regional=false;for(const c of this.units)c.clear()}}
+  crime(){if(this.grace<=0){this.applyLevel(this.stars+1);this.grace=4.5}}
+  update(dt:number,x:number,z:number,yaw:number,speed:number,riding:boolean,interior:boolean,support?:{illuminated:boolean;pinned:boolean}){
+    this.grace=Math.max(0,this.grace-dt);if(!this.stars)return this.calm();
+    const activeSupport=this.regional&&this.stars>=4&&!interior?support:undefined;
+    let seen=!!activeSupport?.illuminated,held=activeSupport?.pinned&&!riding?1:0,near=Infinity;
     for(let i=0;i<this.units.length;i++){
       const u=this.units[i],c=u.car,p=u.ped;if(i>=this.stars){if(c.police)u.clear();continue}
       if(!c.active&&!p.active&&!interior){
@@ -39,7 +45,7 @@ export class Wanted {
     const step=stepArrest({arrest:this.arrest,free:this.freeTime},held,speed,dt);
     this.arrest=step.arrest;this.freeTime=step.free;this.escaping=step.escaping;
     this.clearTime=seen?0:this.clearTime+dt;
-    if(this.clearTime>10&&!held)this.set(this.stars-1);
+    if(this.clearTime>10&&!held)this.applyLevel(this.stars-1);
     return step.captured;
   }
   private calm(){this.arrest=0;this.freeTime=0;this.surrounded=0;this.escaping=false;this.siren=0;return false}

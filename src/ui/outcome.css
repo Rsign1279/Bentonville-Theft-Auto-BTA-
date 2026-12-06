@@ -5,7 +5,7 @@
 .oz-arrest progress::-webkit-progress-value{background:#ff9b65}
 .oz-arrest progress::-moz-progress-bar{background:#ff9b65}
 .oz-outcome{text-align:center}
-.oz-outcome h2{font-family:Impact,'Arial Black',sans-serif;text-transform:uppercase;font-size:clamp(3rem,10vw,6.5rem);letter-spacing:.01em;line-height:1}
+.oz-outcome h2{font-family:Impact,'Arial Black',sans-serif;text-transform:uppercase;font-size:clamp(1.75rem,8vw,3.25rem);letter-spacing:.01em;line-height:1;text-wrap:balance;overflow-wrap:anywhere}
 .oz-outcome[data-outcome=wasted] h2{color:#ff7769}
 .oz-outcome[data-outcome=busted] h2{color:#a5caff}
 .oz-outcome [data-incident-location]{color:#fcf2d2;font-weight:700}

@@ -394,6 +394,7 @@ export class ArcadeGear {
   private api: ArcadeGearOptions
   private storage: Pick<Storage, 'getItem' | 'setItem'> | null
   private counts: GearCounts = { ...EMPTY_COUNTS }
+  private stowed: GearCounts = { ...EMPTY_COUNTS }
   private cleared = false
   private best = 0
   private selected: ToolKind = 'tagger'
@@ -439,6 +440,20 @@ export class ArcadeGear {
 
   get countsView(): GearCounts { return { ...this.counts } }
 
+  setStowedSupplies(counts: GearCounts) {
+    this.stowed = { ...counts }
+    this.syncPickups()
+  }
+
+  movePocket(kind: GearKind, amount: -1 | 1) {
+    const next = this.counts[kind] + amount
+    if (next < 0 || next > gearCatalog[kind].max) return false
+    this.counts[kind] = next
+    this.save()
+    this.syncPickups()
+    return true
+  }
+
   private load() {
     if (!this.storage) return
     try {
@@ -458,7 +473,7 @@ export class ArcadeGear {
   }
 
   private syncPickups() {
-    for (const [kind, visual] of this.pickups) visual.group.visible = this.counts[kind] <= 0
+    for (const [kind, visual] of this.pickups) visual.group.visible = this.counts[kind] + this.stowed[kind] <= 0
   }
 
   private paintBoards() {
@@ -473,7 +488,7 @@ export class ArcadeGear {
   }
 
   private nearestPickup(radius: number): GearKind | null {
-    const available = KINDS.filter(kind => this.counts[kind] <= 0)
+    const available = KINDS.filter(kind => this.counts[kind] + this.stowed[kind] <= 0)
     if (!available.length) return null
     const scored = available.map(kind => ({ kind, d: (this.actor.x - gearStations[kind].x) ** 2 + (this.actor.z - gearStations[kind].z) ** 2 }))
     const found = pick(scored, v => v.d)

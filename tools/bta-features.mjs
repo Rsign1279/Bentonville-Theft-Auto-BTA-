@@ -14,6 +14,7 @@ const byAction=id=>page.locator(`[data-action="${id}"]:visible`);
 const byPhone=id=>page.locator(`[data-phone="${id}"]:visible`).first();
 const shot=label=>page.screenshot({path:resolve(out,`${label}.png`)});
 const travel=(x,z,yaw=0)=>page.evaluate(([x,z,yaw])=>window.__game.travel(x,z,yaw),[x,z,yaw]);
+const titleFits=title=>title.evaluate(heading=>heading.scrollWidth<=heading.clientWidth);
 try {
   await page.goto(`${url}/?verify&quality=cinematic`,{waitUntil:'networkidle'});
   await byAction('new').click();
@@ -62,9 +63,14 @@ try {
   await shot('square-courthouse');
   await travel(-32,18,-1.8);await page.waitForTimeout(200);await shot('terry-block');
   await travel(-8,9,1.63);
-  await page.evaluate(()=>window.__game.setHour(22));await page.waitForTimeout(350);
+  await page.evaluate(()=>window.__game.setHour(22));
+  await page.waitForFunction(()=>window.__game.lights().visible);
   const lights=await page.evaluate(()=>window.__game.lights());
-  check(lights.visible&&lights.points>2000&&lights.lights<=4,'Cinematic winter mode shows budgeted tree, garland and lamp lighting');
+  const software=(await state(page)).softwareRenderer;
+  check(software
+    ? lights.quality==='performance'&&lights.points>=500&&lights.lights===0
+    : lights.quality==='cinematic'&&lights.points>2000&&lights.lights<=4,
+  'Winter trees, garlands, and lamps use the selected renderer’s lighting budget');
   await shot('square-winter-lights');
   await page.keyboard.press('p');
   await page.getByRole('button',{name:'Settings',exact:true}).click();
@@ -76,15 +82,17 @@ try {
   check(await page.evaluate(()=>localStorage.getItem('ozark-after-hours.winter-lights')==='off'&&JSON.parse(localStorage.getItem('ozark-after-hours.audio')).muted),'Holiday lighting and radio settings apply independently and persist');
   await page.evaluate(()=>window.__game.fieldFixture('capture'));
   await page.locator('[data-ui=arrestMeter]:visible').waitFor();
-  await page.getByRole('heading',{name:'Busted'}).waitFor();
+  const patrolTitle=page.getByRole('heading',{name:'Stopped by Patrol'});
+  await patrolTitle.waitFor();
   const busted=await state(page);
-  check(busted.stars===0&&busted.health===100&&await page.getByText('Near Bentonville Square',{exact:true}).isVisible(),'Officers capture a stationary player and show Busted with the actual landmark');
+  check(busted.stars===0&&busted.health===100&&await titleFits(patrolTitle)&&await page.getByText('Near Bentonville Square',{exact:true}).isVisible(),'Officers stop a stationary player and show the actual landmark');
   await shot('busted');
   await byAction('continueOutcome').click();
   await page.evaluate(()=>window.__game.fieldFixture('health'));
-  await page.getByRole('heading',{name:'Wasted'}).waitFor();
+  const clinicTitle=page.getByRole('heading',{name:'Clinic Check-In'});
+  await clinicTitle.waitFor();
   const wasted=await state(page);
-  check(wasted.health===100&&wasted.cash<busted.cash&&await page.getByText('Near Bentonville Square',{exact:true}).isVisible(),'Depleted health shows Wasted, not Busted, with a separate recovery fee');
+  check(wasted.health===100&&wasted.cash<busted.cash&&await titleFits(clinicTitle)&&await page.getByText('Near Bentonville Square',{exact:true}).isVisible(),'Depleted health shows a clinic check-in with a separate recovery fee');
   await shot('wasted');
   await byAction('continueOutcome').click();await page.reload({waitUntil:'networkidle'});
   await byAction('continue').click();

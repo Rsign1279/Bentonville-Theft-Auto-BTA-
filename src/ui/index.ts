@@ -5,13 +5,16 @@ import { GAME_TITLE } from '../core/branding'
 import { missionPins } from '../systems/missions'
 import { raceModes } from '../systems/remasterRaces'
 import { radioStations } from '../systems/radio'
+import type { EvidenceBadge, EvidenceKind } from '../systems/regionalReactions'
 
 type Point = { x: number; z: number }
 export interface HudState extends Point {
   yaw: number; district: string; cash: number; health: number; stars: number; speed: number; capture:number; captureLabel:string
   vehicle: string; hour: number; objective: string; prompt: string; station: string; track: string; target: Point | null
   missions?: (Point & { name?: string })[]
+  evidence?: readonly EvidenceBadge[]
 }
+const evidenceIcons:Record<EvidenceKind,string>={outfit:'◇',vehicle:'▰',gear:'✚',crew:'⋈',camera:'▣'}
 type Mode = 'main' | 'pause' | 'playing'
 const mountain = `<svg viewBox="0 0 46 36" fill="none" aria-hidden="true"><path d="M2 29 17 5l8 13 5-8 14 22H2z" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><path d="m8 30 9-15 5 8 3-5m-8 9 3-5m5 5 5-8 7 12" stroke="currentColor" stroke-width="1.9"/><circle cx="36" cy="5" r="3" fill="currentColor"/></svg>`
 const arrow = `<svg viewBox="0 0 22 14" fill="none" aria-hidden="true"><path d="M1 7h18m-6-6 6 6-6 6" stroke="currentColor" stroke-width="1.8"/></svg>`
@@ -57,10 +60,11 @@ export class UI {
       </section>
       <section class="oz-hud" data-ui="hud" aria-label="Field information" hidden>
         <div class="oz-task" data-ui="task"><small>FIELD OBJECTIVE</small><b data-ui="objective"></b></div>
-        <div class="oz-status"><div class="oz-time" data-ui="time"></div><div class="oz-cash" data-ui="cash"></div><div class="oz-stars" data-ui="stars"></div><div class="oz-arrest" data-ui="arrest" hidden><span data-ui="arrestLabel"></span><progress aria-label="Arrest risk" data-ui="arrestMeter" max="1" value="0"></progress></div></div>
+        <div class="oz-status"><div class="oz-time" data-ui="time"></div><div class="oz-cash" data-ui="cash"></div><div class="oz-stars" data-ui="stars"></div><div class="oz-evidence" data-ui="evidence" hidden></div><div class="oz-arrest" data-ui="arrest" hidden><span data-ui="arrestLabel"></span><progress aria-label="Arrest risk" data-ui="arrestMeter" max="1" value="0"></progress></div></div>
         <div class="oz-navigation"><div class="oz-map-frame"><canvas class="oz-mini" data-ui="mini" aria-label="Local map"></canvas></div><div class="oz-locator"><b data-ui="district"></b><kbd class="oz-key">M</kbd></div><div class="oz-hp" role="meter" aria-label="Health" aria-valuemin="0" aria-valuemax="100" data-ui="meter"><i data-ui="health"></i></div></div>
         <div class="oz-readout" data-ui="readout"><div class="oz-speed"><strong data-ui="speed"></strong> <span>MPH</span></div><small data-ui="vehicle"></small><small data-ui="station"></small><span class="oz-radio-track" data-ui="track" aria-live="polite" hidden></span></div>
         <button type="button" class="oz-phone-shortcut" data-ui="phone" data-action="phone" aria-label="Open phone" hidden><span aria-hidden="true">▯</span> Phone <kbd class="oz-key">U</kbd><small data-ui="phoneBadge"></small></button>
+        <button type="button" class="oz-phone-shortcut oz-shop-shortcut" data-ui="shopRecreation" data-action="shopRecreation" hidden>Store counter <kbd class="oz-key">H</kbd></button>
         <div class="oz-gear-shortcut" data-ui="inventory" hidden><span data-ui="inventoryCue"></span><div><button type="button" data-ui="firstAid" data-action="firstAid"><kbd>1</kbd> First aid</button><button type="button" data-ui="repairGear" data-action="repairGear"><kbd>2</kbd> Repair</button><button type="button" data-ui="pulseGear" data-action="pulseGear"><kbd>G</kbd> Pulse</button></div></div>
         <div class="oz-prompt" data-ui="prompt" hidden></div>
       </section>
@@ -161,7 +165,11 @@ export class UI {
     this.text('time', `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')} CT`)
     this.text('cash', money(s.cash)); this.text('district', s.district); this.text('objective', s.objective)
     this.nodes.task.hidden = !s.objective
-    this.text('stars', '★'.repeat(Math.max(0, Math.min(3, Math.round(s.stars))))); this.nodes.stars.hidden = !s.stars
+    this.text('stars', '★'.repeat(Math.max(0, Math.min(6, Math.round(s.stars))))); this.nodes.stars.hidden = !s.stars
+    const evidence=s.evidence??[]
+    this.nodes.evidence.hidden=evidence.length===0
+    const icons=evidence.map(badge=>`<span class="${badge.active?'matched':''}" title="${badge.label} · ${badge.seconds}s" aria-label="${badge.label} ${badge.active?'matched':'changed'}">${evidenceIcons[badge.kind]}</span>`).join('')
+    if(this.nodes.evidence.innerHTML!==icons)this.nodes.evidence.innerHTML=icons
     this.nodes.arrest.hidden=s.capture<=0;
     this.text('arrestLabel',s.captureLabel);
     (this.nodes.arrestMeter as HTMLProgressElement).value=s.capture;
@@ -184,6 +192,9 @@ export class UI {
     this.text('phoneBadge',ringing?'Incoming':unread?String(unread):'');
     this.nodes.phoneBadge.hidden=!ringing&&!unread;
   }
+  shopRecreationAvailable(available:boolean) {
+    this.nodes.shopRecreation.hidden=!available
+  }
   inventory(show:boolean,cue:string,aid=false,repair=false,pulse=false) {
     this.nodes.inventory.hidden=!show;
     this.text('inventoryCue',cue);
@@ -197,7 +208,8 @@ export class UI {
     this.focus(this.nodes.card)
   }
   outcome(reason:'Busted'|'Wasted',location:string,recovery:string,fee:number) {
-    this.dialog(`<div class="oz-outcome" data-outcome="${reason.toLowerCase()}"><div class="oz-eyebrow">Bentonville incident report</div><h2 id="oz-dialog-title">${reason}</h2><p data-incident-location></p><p data-incident-recovery></p>${primary('continueOutcome','Continue')}</div>`)
+    const title = reason === 'Busted' ? 'Stopped by Patrol' : 'Clinic Check-In'
+    this.dialog(`<div class="oz-outcome" data-outcome="${reason.toLowerCase()}"><div class="oz-eyebrow">Bentonville incident report</div><h2 id="oz-dialog-title">${title}</h2><p data-incident-location></p><p data-incident-recovery></p>${primary('continueOutcome','Continue')}</div>`)
     this.nodes.card.querySelector('[data-incident-location]')!.textContent=`Near ${location}`;
     this.nodes.card.querySelector('[data-incident-recovery]')!.textContent=`${recovery}${fee?` · −${money(fee)}`:''}`;
   }
