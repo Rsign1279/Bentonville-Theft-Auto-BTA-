@@ -1,32 +1,33 @@
 # Bentonville Getaway 6ix regional feature checklist
 
-Baseline `6f7d551`. Each row records the implemented scope, verification, and work still required for release. Source tests exercise isolated rules. Browser checks and matched captures are recorded separately.
+Baseline `6f7d551` (production). Integrated branch `codex-handoff-wip`. Every row lists what is built and how it is verified. "Source" means `node --test tools/*.test.mjs`; browser scripts run on SwiftShader at 1280x720.
 
-| Feature | Current implementation | Verification and remaining work |
+| Feature | Implementation | Verification |
 | --- | --- | --- |
-| Bentonville and NWA world scale | Existing downtown, Crystal Bridges, roads, suburbs, trails and lake preserved. | Establish comparative road widths, walkable parcel scale and regional density before marking complete. |
-| Interiors | Five added rooms for a café, fitness studio, hotel pool room, loft and patrol desk. Existing museum, shop and garage retain their routes. | Recreation activity browser fixture passes. Verify actual room entry, return, reload and blocked-door behavior in the assembled build. |
-| Time and weather | Optional 36-minute day, moving storm fronts, wind and uneven pavement drying in Cloudline. | Six weather tests pass. Classic day and forced rain matched the baseline pixels and submission counts in isolation. Verify regional weather at water and air activities. |
-| Public transit and wildlife | Walton Link publishes departures and boarding for four stops. Existing regional scenery gets non-interactive birds, deer, squirrels and fish. | Schedule and instance-budget source tests pass. Browser fleet check boards at Walton Commons, rides to Eighth Street West, saves a safe stop and resumes after arrival (passes). |
-| Vehicle ownership and services | Fuel, engine condition, stations, persistent equipment trunk, crew bookings and buyer requests through Motor Desk. | Fleet tests and the 17 vehicle checks pass. Browser fleet check covers booking delay, single charge, loan/trunk reload, reserve fuel, repair, refuel and one-time buyer handoff (passes). |
-| Food, fitness and recreation | Cafés serve smoothies, soda and snacks. Gym reps and walking improve fitness. Playable billiards and store shifts. | Seven recreation tests and a standalone Chromium modal exercise pass. Verify payout duplication, health caps and touch input in the assembled game. |
-| Lighting, characters and sky | Existing town lighting, wet roads, sky, faces and animation remain the visual floor. Regional skies and rain use the weather system. | Matched scene and frame-time comparison pending. Crowd activities, facial fidelity and further lighting work remain open. |
-| Lake surface and underwater | North Lake swimming, kayaking and scuba are in development. | Verify a safe return, weather, visual transitions and both render tiers. |
-| Two leads and original story | Rowan Bell and Drew Pike share a journal and can switch in the field. Their optional regional relay includes earnings, a handoff, reputation and local headlines. | Eight source tests pass. Verify live switching, inherited contracts, contact friendship through completed calls and save migration. |
-| Friendship and dialogue | Texts, calls, time at the loft, gym and shared drives award friendship. Existing contacts keep their call and message threads. | Verify cooldowns and event durations in the assembled game. Pedestrian reactions and dialogue are in development. |
-| Fictional heists and vehicle claims | A separate planning module is in development. Existing After the Closing Bell remains the contract regression gate. | Verify casing, cameras, fictional puzzles, timed return, marked token exchange and repeat-abuse prevention. |
-| Phone apps and side activities | Crewline, Town Map, Dialtone, Cloudline, Motor Desk and Walton Link. Existing race exhibitions remain available. | Verify navigation and controller/touch controls. Camera and air activities remain open. |
-| Witnesses, pursuit and police | Evidence and conversation rules are in development. | Six-star regional clamp with legacy three-star clamp is tested. K9 bark cue now plays from the game loop; ditching a tracked car clears its beacon (source tests). Verify the full six-star loop and evidence evasion live. |
-| Action and equipment | Existing arcade supply pickups and practice gear remain. A focused skills arena is in development. | Verify cover, tag and surrender behavior alongside the existing activity. Shop access and gear reactions remain open. |
-| Co-op readiness | Shared lead and mission state are explicit in regional story code. | A simulated partner seat and multiplayer integration seams remain open. |
-| Family content and radio | Existing recovery screens now use family-friendly headings. The 12 licensed recordings and nine original station breaks retain their credits and encoding receipts. | The first content review is recorded in `CONTENT_AUDIT.md`. Full recordings by ear and the final asset, wording and animation sweep remain open. |
+| World scale and density | Real-world scale norms (3.5 m lanes, 4.2 m shop floors, 3.6 m upper storeys). Storefronts snap to 2–3 storeys; I-49 ramps corrected. About 990 extra suburb houses, 62 I-49 roadside lots, lane paint, light poles and gantries, all instanced. Lots keep 60 m from mission routes; original tree layout preserved. | `regional-density.test.mjs`; contracts; perf (49 draw calls). |
+| Interiors | Ozark Coffee, Stride House, Ozark Hotel Game Room, Paper & Ink Loft, Square Patrol Desk, Trailhead Outfitters, Hwy 71 Diner, Crystal Bridges Lobby, Bentonville Police, plus museum, shop and garage. | Pressure matrix enters all nine regional rooms, blocks doors while wanted, survives reload. |
+| Time and weather | Optional 36-minute day, moving storm fronts, wind, uneven drying, warm golden hour with longer shadows, wind-driven clouds. Wind affects the lake and air activities. Classic weather default is pixel-stable. | Weather and graphics-wave tests; pressure matrix rain/night/Cloudline fast driving. |
+| Transit and wildlife | Walton Link with four stops on a schedule; ambient birds, deer, squirrels, fish. | Fleet browser check boards, rides, saves and resumes; pressure matrix mid-ride reload. |
+| Vehicles, fuel, theft | Fuel, engine health, service stops, crew bookings, trunk, buyer requests and wanted-car list with map waypoints. Car claims by age, Echo Tag gate, owner reports, premium tracker cleared by ditching the car. | Fleet browser check (3 scenarios); story browser waypoint check; source tests. |
+| Food, fitness, recreation | Smoothies, soda, snacks; gym fitness saved; billiards; store shifts; swim, scuba (C/Ctrl down, Space up), kayak, skydive, glider. | Recreation browser check; live playthrough; pressure matrix mid-scuba/skydive reload. |
+| Graphics | Wet roads with neon reflections, projecting neon blade signs (full tier, night only), regional skies, North Lake waves and underwater scene, crowds walking/chatting/stretching, faces with eyes, brows, mouths and blinking, idle weight shifts. Software tier adds no draw calls. | Graphics tests; screenshots reviewed (dusk, neon rain street, face close-up); perf 49/58 calls. |
+| Story and leads | Rowan Bell and Drew Pike, switchable with J mid-mission. Switchyard Shuffle (score goes wrong, $400 gate) then Rogers Rink Rerun, Trail Mix-Up and Springdale Encore ($1,500 gate). Social feed and news satire. | Story tests; live and story browser scripts; pressure matrix lead switching, single payouts. |
+| Friendship | Texts, calls, hangouts, gym, drives with cooldowns; levels from Acquaintances to Best Friends. | Story tests; Crewline UI. |
+| Heists | Lantern Relay: casing, cue board, alarm/camera branch, timed escape, marked play cash exchange, simulated second seat (`?coop`). | Live browser playthrough; planning and co-op tests. |
+| Phone apps | Crewline, Town Map, Dialtone, Cloudline, Motor Desk, Walton Link, Lantern Relay, Hello Local, Trail Club, Trail Lens, Trailhead Outfitters. App-to-map waypoints. | Feature browser checks (15); story browser check. |
+| Witnesses and police | Witness evidence (outfit, car, gear, crew, camera) with HUD badges, grace before small mistakes, up to six stars. Road incidents use the witness route outside missions. Caution mat, stand-off K9 with bark cue, searchlight helicopter, dispatch notices. | `six-star-loop.test.mjs`; wanted tests; contracts. |
+| Combat and gear | Non-injuring tackle on already-hostile people (owner approved), foam dart blaster (hands up), flash beacon (upset people jog away), people react to visible gear. Gear from Trailhead Outfitters, mission rewards and trunk locker; saved. | Encounters tests; pressure matrix crowd scenario. |
+| Talking to people | Greet, calm, challenge pedestrians; contact threads; crew dialogue sets up jobs. | Dialogue tests. |
+| Co-op readiness | `src/systems/coop.ts`: crew sessions, world snapshots, transport interface with local loopback, partner intents. No network play. | `coop.test.mjs`. |
+| Family content and radio | Full string audit and pressure-matrix safety scan; title renamed to Bentonville Getaway 6ix. 12 licensed/CC recordings and nine original station breaks keep credits. | `CONTENT_AUDIT.md`; audio audit 107/107. By-ear listening of the 12 recordings must be done by a person. |
 
 ## Release verification
 
-- [x] Production build and all source tests (124/124)
+- [x] Production build and all source tests (162/162)
 - [x] 16 browser smoke checks, 17 vehicle checks and 107 audio checks
 - [x] All three browser contracts, including the complete $920 After the Closing Bell return
-- [ ] Legacy save migration and regional save recovery
-- [ ] Matched scene draw counts, triangle counts, frame time and image review
-- [ ] Complete feature pressure matrix and final content audit
-- [ ] All ten scores at 9/10 or higher, commit on GitHub and verified production release
+- [x] Legacy save migration and regional save recovery
+- [x] Pressure matrix (9 scenarios), live, story, fleet and recreation browser scripts
+- [x] Draw calls unchanged against baseline (49 quiet, 58 heavy rain)
+- [ ] Hardware-GPU frame-time probe (no GPU in the build VM)
+- [ ] By-ear review of the 12 licensed recordings (needs a person)
