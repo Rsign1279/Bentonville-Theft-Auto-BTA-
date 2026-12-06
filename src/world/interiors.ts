@@ -12,6 +12,7 @@ export const spaces = {
 const box = new THREE.BoxGeometry(1, 1, 1)
 const standard = new THREE.MeshLambertMaterial({ emissive: 0x272526 })
 const quad = new THREE.PlaneGeometry(1, 1)
+const panelMaterial = new THREE.MeshLambertMaterial({ emissive: 0x232022 })
 const mats = new Map<number, THREE.MeshLambertMaterial>()
 const mat = (color: number) => {
   let m = mats.get(color)
@@ -30,10 +31,18 @@ function batch(parent: THREE.Group, parts: Part[]) {
   m.receiveShadow = true
   parent.add(m)
 }
-function surface(parent: THREE.Group, color: number, x: number, y: number, z: number, w: number, h: number, theta = 0) {
-  const p = new THREE.Mesh(quad, mat(color))
-  p.position.set(x, y, z); p.scale.set(w, h, 1); p.rotation.y = theta
-  parent.add(p)
+type Panel = [x: number, y: number, z: number, w: number, h: number, yaw: number, color: number, pitch?: number]
+function roomPanels(panels: readonly Panel[]) {
+  const mesh = new THREE.InstancedMesh(quad, panelMaterial, panels.length)
+  const transform = new THREE.Object3D(), color = new THREE.Color()
+  for (let i = 0; i < panels.length; i++) {
+    const [x,y,z,w,h,yaw,tint,pitch = 0] = panels[i]
+    transform.position.set(x,y,z); transform.scale.set(w,h,1); transform.rotation.set(pitch,yaw,0)
+    transform.updateMatrix()
+    mesh.setMatrixAt(i,transform.matrix); mesh.setColorAt(i,color.setHex(tint))
+  }
+  mesh.name = 'Interior / walls, ceiling and door'
+  return mesh
 }
 function graphic(w: number, h: number, paint: (g: CanvasRenderingContext2D) => void) {
   const c = document.createElement('canvas')
@@ -54,26 +63,64 @@ export function placard(overline: string, title: string, color: string, width: n
   p.scale.set(width, height, 1)
   return p
 }
-function poster(title: string, index: number) {
-  return new THREE.Mesh(quad, graphic(384, 480, g => {
-    const colors = [
-      ['#f0dfbd', '#f6a55e', '#aa594d', '#4b7773', '#263e45'],
-      ['#d3dcd0', '#fbd17b', '#73a5a3', '#427984', '#204555'],
-      ['#f4dfc4', '#ffbb76', '#cb825e', '#7d756b', '#445f65'],
-    ][index % 3]
-    g.fillStyle = colors[0]; g.fillRect(0, 0, 384, 480)
-    g.save(); g.beginPath(); g.rect(22, 20, 340, 365); g.clip()
-    g.fillStyle = colors[1]; g.beginPath(); g.arc(105 + index * 40, 103, 54, 0, Math.PI * 2); g.fill()
-    for (let j = 0; j < 3; j++) {
-      g.fillStyle = colors[2 + j]; g.beginPath(); g.moveTo(10, 220 + j * 45)
-      g.bezierCurveTo(155, 60 + j * 95, 240, 270 - j * 2, 380, 105 + j * 67)
-      g.lineTo(380, 410); g.lineTo(10, 410); g.fill()
-    }
-    g.fillStyle = colors[0]
-    for (let j = 0; j < 6; j++) g.fillRect(72 + (j % 3) * 37, 294 + j * 12, 140 - j * 14, 2)
-    g.restore(); g.fillStyle = colors[4]; g.font = 'bold 26px Georgia'; g.fillText(title, 23, 426, 335)
-    g.font = '14px monospace'; g.fillText(`OZARK STUDIES  /  NO. 0${index + 1}`, 24, 456)
-  }))
+const posterWidth = 384, posterHeight = 480
+function poster(g: CanvasRenderingContext2D, title: string, index: number) {
+  const colors = [
+    ['#f0dfbd', '#f6a55e', '#aa594d', '#4b7773', '#263e45'],
+    ['#d3dcd0', '#fbd17b', '#73a5a3', '#427984', '#204555'],
+    ['#f4dfc4', '#ffbb76', '#cb825e', '#7d756b', '#445f65'],
+  ][index % 3]
+  g.fillStyle = colors[0]; g.fillRect(0, 0, 384, 480)
+  g.save(); g.beginPath(); g.rect(22, 20, 340, 365); g.clip()
+  g.fillStyle = colors[1]; g.beginPath(); g.arc(105 + index * 40, 103, 54, 0, Math.PI * 2); g.fill()
+  for (let j = 0; j < 3; j++) {
+    g.fillStyle = colors[2 + j]; g.beginPath(); g.moveTo(10, 220 + j * 45)
+    g.bezierCurveTo(155, 60 + j * 95, 240, 270 - j * 2, 380, 105 + j * 67)
+    g.lineTo(380, 410); g.lineTo(10, 410); g.fill()
+  }
+  g.fillStyle = colors[0]
+  for (let j = 0; j < 6; j++) g.fillRect(72 + (j % 3) * 37, 294 + j * 12, 140 - j * 14, 2)
+  g.restore(); g.fillStyle = colors[4]; g.font = 'bold 26px Georgia'; g.fillText(title, 23, 426, 335)
+  g.font = '14px monospace'; g.fillText(`OZARK STUDIES  /  NO. 0${index + 1}`, 24, 456)
+}
+
+type GalleryPanel = {x: number; y: number; z: number; w: number; h: number; yaw: number; art: number; title: string}
+function galleryPanels(panels: readonly GalleryPanel[]) {
+  // Each image stays an independent mip chain in the texture array.
+  const canvas = document.createElement('canvas')
+  canvas.width = posterWidth; canvas.height = posterHeight
+  const context = canvas.getContext('2d', {willReadFrequently: true})!
+  const layerSize = posterWidth * posterHeight * 4
+  const pixels = new Uint8Array(layerSize * panels.length)
+  for (let i = 0; i < panels.length; i++) {
+    poster(context, panels[i].title, panels[i].art)
+    pixels.set(context.getImageData(0,0,posterWidth,posterHeight).data,i*layerSize)
+  }
+  const atlas = new THREE.DataArrayTexture(pixels,posterWidth,posterHeight,panels.length)
+  atlas.colorSpace = THREE.SRGBColorSpace
+  atlas.minFilter = THREE.LinearMipmapLinearFilter
+  atlas.magFilter = THREE.LinearFilter
+  atlas.generateMipmaps = true
+  atlas.needsUpdate = true
+  const material = new THREE.MeshBasicMaterial({toneMapped: false})
+  material.onBeforeCompile = shader => {
+    shader.uniforms.galleryAtlas = {value: atlas}
+    shader.vertexShader = 'varying vec2 galleryUv;\nflat varying float galleryLayer;\n' +
+      shader.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n galleryUv=vec2(uv.x,1.0-uv.y); galleryLayer=float(gl_InstanceID);')
+    shader.fragmentShader = 'uniform highp sampler2DArray galleryAtlas;\nvarying vec2 galleryUv;\nflat varying float galleryLayer;\n' +
+      shader.fragmentShader.replace('#include <map_fragment>', 'diffuseColor *= texture(galleryAtlas,vec3(galleryUv,galleryLayer));')
+  }
+  material.customProgramCacheKey = () => 'museum-gallery-array'
+  const mesh = new THREE.InstancedMesh(quad,material,panels.length)
+  const transform = new THREE.Object3D()
+  for (let i = 0; i < panels.length; i++) {
+    const {x,y,z,w,h,yaw} = panels[i]
+    transform.position.set(x,y,z); transform.scale.set(w,h,1); transform.rotation.y = yaw
+    transform.updateMatrix(); mesh.setMatrixAt(i,transform.matrix)
+  }
+  mesh.computeBoundingSphere()
+  mesh.name = 'Museum / gallery prints'
+  return mesh
 }
 
 type Guard = { rig: THREE.Group; cone: THREE.Mesh; legs: THREE.Mesh[]; x: number; z: number; yaw: number }
@@ -99,7 +146,7 @@ function guard(parent: THREE.Group): Guard {
 export class Interiors {
   private groups = {} as Record<Room, THREE.Group>
   private guards: Guard[] = []
-  private art!: THREE.Mesh
+  private gallery!: THREE.InstancedMesh
   private current: Room | '' = ''
   private bounded: Point = { x: 0, z: 0 }
   constructor(scene: THREE.Scene) {
@@ -109,13 +156,14 @@ export class Interiors {
       const h = k === 'museum' ? 6 : 4.8
       const parts: Part[] = [[0, -.13, 0, r.w + 1, .25, r.d + 1, k === 'museum' ? 0xc7baa2 : k === 'shop' ? 0xbc8d6e : 0x81898a]]
       const wall = k === 'museum' ? 0xece5d4 : k === 'shop' ? 0xa6b6a0 : 0x81999a
-      surface(g, wall, 0, h / 2, -r.d / 2, r.w, h)
-      surface(g, wall, 0, h / 2, r.d / 2, r.w, h, Math.PI)
-      surface(g, wall, -r.w / 2, h / 2, 0, r.d, h, Math.PI / 2)
-      surface(g, wall, r.w / 2, h / 2, 0, r.d, h, -Math.PI / 2)
-      const ceiling = new THREE.Mesh(quad, mat(k === 'museum' ? 0xe0d8c5 : 0xadd0c6))
-      ceiling.rotation.x = Math.PI / 2; ceiling.position.y = h; ceiling.scale.set(r.w, r.d, 1)
-      g.add(ceiling, new THREE.HemisphereLight(0xffefd3, 0x8c9c98, .9))
+      g.add(roomPanels([
+        [0,h/2,-r.d/2,r.w,h,0,wall],
+        [0,h/2,r.d/2,r.w,h,Math.PI,wall],
+        [-r.w/2,h/2,0,r.d,h,Math.PI/2,wall],
+        [r.w/2,h/2,0,r.d,h,-Math.PI/2,wall],
+        [0,h,0,r.w,r.d,0,k === 'museum' ? 0xe0d8c5 : 0xadd0c6,Math.PI/2],
+        [0,1.25,r.d/2-.01,2,2.5,Math.PI,0x455f5d],
+      ]), new THREE.HemisphereLight(0xffefd3, 0x8c9c98, .9))
       for (let z = -r.d / 2 + 2.8; z < r.d / 2; z += k === 'museum' ? 4.6 : 4) {
         parts.push([0, h - .13, z, r.w - .05, .24, .25, k === 'museum' ? 0x8b684e : 0x4e6765])
       }
@@ -124,7 +172,6 @@ export class Interiors {
       }
       const exit = placard('STREET ACCESS', 'EXIT   →', '#92d7a5', 1.8, .6)
       exit.position.set(0, 2.7, r.d / 2 - .02); exit.rotation.y = Math.PI; g.add(exit)
-      surface(g, 0x455f5d, 0, 1.25, r.d / 2 - .01, 2, 2.5, Math.PI)
       const title = k === 'shop' ? ['SQUARE   /   MERCANTILE', 'Trail Supply'] : k === 'garage' ? ['BAY  02   /   MOTOR POOL', 'Motor Works'] : ['CRYSTAL BRIDGES    /    GALLERY 02', 'The Waterline']
       const sign = placard(title[0], title[1], '#f5bf70', k === 'museum' ? 5 : 4, k === 'museum' ? 1.4 : 1.15)
       sign.position.set(k === 'museum' ? -6.9 : 0, h - 1.1, -r.d / 2 + .07); g.add(sign)
@@ -146,27 +193,28 @@ export class Interiors {
         for (let i = 0; i < 14; i++) parts.push([1.75, .014, -5.4 + i * .72, .3, .024, .38, 0xf0c063])
         for (let i = 0; i < 4; i++) parts.push([-7.9, .38 + i * .46, -5.9, 1.25, .42, 1.8, 0x313c40])
       } else {
+        const artwork: GalleryPanel[] = []
         for (let i = -3; i <= 3; i++) {
           parts.push([i * 3.3, .008, 0, .015, .012, r.d, 0x978f7f])
           parts.push([0, .009, i * 4, r.w, .012, .015, 0x978f7f])
         }
         for (let i = -1; i <= 1; i++) {
-          const p = poster(['High Water', 'Pond at Dusk', 'Autumn Ridge'][i + 1], i + 1)
-          p.position.set(i * 7.1, 2.5, -15.79); p.scale.set(2.55, 3.1, 1); g.add(p)
+          if (i) artwork.push({x:i*7.1,y:2.5,z:-15.79,w:2.55,h:3.1,yaw:0,art:i+1,title:i<0?'High Water':'Autumn Ridge'})
           parts.push([i * 7.1, 2.5, -15.91, 2.7, 3.25, .13, 0x674c3a])
-          if (!i) this.art = p
         }
         for (const side of [-1, 1]) {
           parts.push([side * 7.8, .35, 1.5, 2.8, .65, 1.15, 0x7b5f47], [side * 7.8, .74, 1.5, 3.3, .15, 1.3, 0xbe9165])
           for (let i = 0; i < 7; i++)
             parts.push([side * 11.85, 2.7, -11 + i * 3.8, .19, 5.4, .17, 0xa37a55])
           for (let i = 0; i < 3; i++) {
-            const p = poster(['Still River', 'Night Orchard', 'West Ridge'][i], (i + 1 + side) % 3)
-            p.position.set(side * 11.83, 2.65, -9.1 + i * 7.6); p.scale.set(2.4, 2.95, 1)
-            p.rotation.y = -side * Math.PI / 2; g.add(p)
+            artwork.push({x:side*11.83,y:2.65,z:-9.1+i*7.6,w:2.4,h:2.95,yaw:-side*Math.PI/2,art:(i+1+side)%3,title:['Still River','Night Orchard','West Ridge'][i]})
             parts.push([side * 11.92, 2.65, -9.1 + i * 7.6, .12, 3.07, 2.52, 0x674c3a])
           }
         }
+        // The contract print is last so the gallery can hide it without an upload.
+        artwork.push({x:0,y:2.5,z:-15.79,w:2.55,h:3.1,yaw:0,art:1,title:'Pond at Dusk'})
+        this.gallery = galleryPanels(artwork)
+        g.add(this.gallery)
         this.guards = [guard(g), guard(g)]
       }
       batch(g, parts)
@@ -179,7 +227,7 @@ export class Interiors {
   }
   update(t: number, sneaking: boolean, taken: boolean) {
     if (this.current !== 'museum') return
-    this.art.visible = !taken
+    this.gallery.count = this.gallery.instanceMatrix.count - Number(taken)
     for (let i = 0; i < 2; i++) {
       const p = this.guards[i], a = t * (i ? .26 : .32) + i * 2.4
       p.x = Math.sin(a) * (i ? 6.5 : 7.5)

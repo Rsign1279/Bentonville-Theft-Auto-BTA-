@@ -387,6 +387,71 @@ class Batch {
   }
 }
 
+function cullWallBackfaces(mesh: T.Mesh<T.BufferGeometry, T.Material>) {
+  const geometry = mesh.geometry
+  const index = geometry.getIndex()!
+  const position = geometry.getAttribute('position')
+  const normal = geometry.getAttribute('normal')
+  const all = Array.from(index.array)
+  const withoutWest: number[] = [], withoutEast: number[] = []
+  let westmostWestFace = Infinity, eastmostWestFace = -Infinity
+  let westmostEastFace = Infinity, eastmostEastFace = -Infinity
+  for (let i = 0; i < index.count; i += 3) {
+    const a = all[i], b = all[i + 1], c = all[i + 2]
+    const x = position.getX(a)
+    const alongWallPlane = position.getX(b) === x && position.getX(c) === x
+    const sign = alongWallPlane ? normal.getX(a) : 0
+    if (sign === -1) {
+      westmostWestFace = Math.min(westmostWestFace, x)
+      eastmostWestFace = Math.max(eastmostWestFace, x)
+    } else withoutWest.push(a, b, c)
+    if (sign === 1) {
+      westmostEastFace = Math.min(westmostEastFace, x)
+      eastmostEastFace = Math.max(eastmostEastFace, x)
+    } else withoutEast.push(a, b, c)
+  }
+
+  const fullCount = all.length, eastCount = withoutWest.length, westCount = withoutEast.length
+  if (eastCount === fullCount && westCount === fullCount) return
+  // Preserve the original index order in both shorter, resident variants.
+  const eastStart = eastCount < fullCount ? all.length : 0
+  if (eastStart) all.push(...withoutWest)
+  const westStart = westCount < fullCount ? all.length : 0
+  if (westStart) all.push(...withoutEast)
+  geometry.setIndex(all)
+  geometry.setDrawRange(0, fullCount)
+  const inverse = new T.Matrix4()
+  const view = new T.Vector3()
+  const select = (camera: T.Camera, side: T.Side) => {
+    let rangeStart = 0, count = fullCount
+    if (side !== T.DoubleSide) {
+      inverse.copy(mesh.matrixWorld).invert()
+      let cullWest = false, cullEast = false
+      if (camera instanceof T.OrthographicCamera) {
+        // The shadow depth material can face the opposite way from the color material.
+        const x = view.setFromMatrixColumn(camera.matrixWorld, 2).transformDirection(inverse).x
+        const facing = side === T.BackSide ? -x : x
+        cullWest = facing > 1e-4
+        cullEast = facing < -1e-4
+      } else {
+        const x = view.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(inverse).x
+        cullWest = side === T.BackSide ? x < westmostWestFace - .01 : x > eastmostWestFace + .01
+        cullEast = side === T.BackSide ? x > eastmostEastFace + .01 : x < westmostEastFace - .01
+      }
+      if (cullWest && eastStart) {
+        rangeStart = eastStart
+        count = eastCount
+      } else if (cullEast && westStart) {
+        rangeStart = westStart
+        count = westCount
+      }
+    }
+    geometry.setDrawRange(rangeStart, count)
+  }
+  mesh.onBeforeRender = (_renderer, _scene, camera, _geometry, material) => select(camera, material.side)
+  mesh.onBeforeShadow = (_renderer, _scene, _camera, shadowCamera, _geometry, depthMaterial) => select(shadowCamera, depthMaterial.side)
+}
+
 function staticMesh(name: string, geometry: T.BufferGeometry, material: T.Material) {
   geometry.computeBoundingSphere()
   const mesh = new T.Mesh(geometry, material)
@@ -394,6 +459,7 @@ function staticMesh(name: string, geometry: T.BufferGeometry, material: T.Materi
   mesh.castShadow = true
   mesh.receiveShadow = true
   mesh.matrixAutoUpdate = false
+  if (material.side === T.FrontSide) cullWallBackfaces(mesh)
   return mesh
 }
 

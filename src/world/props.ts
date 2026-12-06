@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {surfaceMaterial,setLighting} from '../core/remasterRendering'
 import {blockFacadeMaterial} from './blockFacades'
+import type {VisitStaticShadowPool} from '../core/staticShadowBatches'
 
 const signalCells={greenNS:0,redNS:1,greenEW:2,redEW:3} as const
 type Signal=keyof typeof signalCells
@@ -283,6 +284,9 @@ export class Fabric {
       upload(pool.instanceColor!)
       if(cells)upload(cells)
     }
+  }
+  forShadowPool(visit:VisitStaticShadowPool){
+    for(const {pool,items} of this.buckets.values())if(pool?.visible&&pool.castShadow)visit(pool,items)
   }
   private material(b:Bucket){
     if(b.surface==='road')return this.shadowsOn?(this.isWet&&this.wetRoad?this.wetRoad:this.mat.road):this.flatRoad

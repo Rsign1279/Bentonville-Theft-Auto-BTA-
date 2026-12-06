@@ -48,6 +48,39 @@ test('an off or daytime update hides the whole installation, including point lig
   winter.dispose();
 });
 
+test('cropped cameras use a smaller bulb batch without mutating the previous pass', () => {
+  const scene = new Scene();
+  const camera = new PerspectiveCamera(60, 16 / 9, .07, 2400);
+  camera.position.set(0, 22, 103);
+  camera.lookAt(0, 2, 6);
+  camera.updateMatrixWorld();
+  const winter = installSquareWinterLights(scene, { quality: 'cinematic' });
+  winter.update(.016, 1, 'cinematic', camera);
+  scene.updateMatrixWorld();
+  const batch = winter.group.children.find(child => child.isLOD);
+  const bulbs = batch.children[0];
+  batch.update(camera);
+  const full = bulbs.geometry, total = full.instanceCount;
+  assert.equal(total, winter.stats.points + winter.stats.halos);
+
+  const cropped = new PerspectiveCamera(8, 1, .07, 160);
+  cropped.position.set(24, 5, 60);
+  cropped.lookAt(24, 4, 6);
+  cropped.updateMatrixWorld();
+  batch.update(cropped);
+  assert.ok(bulbs.visible && bulbs.geometry.instanceCount < total);
+  assert.equal(full.instanceCount, total);
+
+  cropped.lookAt(24, 5, 120);
+  cropped.updateMatrixWorld();
+  batch.update(cropped);
+  assert.equal(bulbs.visible, false);
+  batch.update(camera);
+  assert.ok(bulbs.visible);
+  assert.equal(bulbs.geometry, full);
+  winter.dispose();
+});
+
 test('plan is deterministic for a fixed seed', () => {
   const a = planWinterLights({ seed: 7 });
   const b = planWinterLights({ seed: 7 });

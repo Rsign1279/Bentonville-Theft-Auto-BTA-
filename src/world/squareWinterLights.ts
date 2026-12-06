@@ -582,40 +582,70 @@ function quad(): T.BufferGeometry {
   return geometry;
 }
 
-function pointGeometry(source: readonly WinterLightPoint[]): T.InstancedBufferGeometry {
-  const n = Math.max(1, source.length);
-  const position = new Float32Array(n * 3);
-  const color = new Float32Array(n * 3);
-  const size = new Float32Array(n);
-  const twinkle = new Float32Array(n);
-  const strand = new Float32Array(n);
-  const gain = new Float32Array(n);
-  for (let i = 0; i < source.length; i++) {
-    const p = source[i];
-    position[i * 3] = p.x;
-    position[i * 3 + 1] = p.y;
-    position[i * 3 + 2] = p.z;
-    color[i * 3] = p.r;
-    color[i * 3 + 1] = p.g;
-    color[i * 3 + 2] = p.b;
-    size[i] = p.size;
-    twinkle[i] = p.phase;
-    strand[i] = p.strand;
-    gain[i] = p.gain;
+const POINT_MIN_ANGLE = 0.00115;
+
+function pointBatches(source: readonly WinterLightPoint[], tier: number, base: T.BufferGeometry) {
+  const envelope = new T.Box3(), center = new T.Vector3();
+  for (const p of source) envelope.expandByPoint(center.set(p.x, p.y, p.z));
+  envelope.getCenter(center);
+  const { x, z } = center;
+  const sectors: WinterLightPoint[][] = [[], [], [], []];
+  for (const p of source) sectors[p.z < z ? (p.x < x ? 0 : 1) : (p.x < x ? 3 : 2)].push(p);
+
+  // Include the whole view-facing quad at its largest nonzero size. The
+  // resulting bounds are valid for the cropped reflection camera too.
+  const bounds = sectors.map(sector => {
+    const box = new T.Box3();
+    for (const p of sector) {
+      const radius = Math.SQRT1_2 * Math.max(p.size * (tier === 0 ? 1.25 : 1), FADE_END[tier] * POINT_MIN_ANGLE) + .002;
+      box.expandByPoint(center.set(p.x - radius, p.y - radius, p.z - radius));
+      box.expandByPoint(center.set(p.x + radius, p.y + radius, p.z + radius));
+    }
+    return box;
+  });
+
+  const stride = 10;
+  const starts = [0];
+  const floats = new Float32Array((source.length + sectors[0].length + sectors[1].length) * stride);
+  for (const sector of [...sectors, sectors[0], sectors[1]]) {
+    let offset = starts[starts.length - 1];
+    for (const p of sector) {
+      floats.set([p.x, p.y, p.z, p.r, p.g, p.b, p.size, p.phase, p.strand, p.gain], offset * stride);
+      offset++;
+    }
+    starts.push(offset);
   }
-  const base = quad();
-  const geometry = new T.InstancedBufferGeometry();
-  geometry.index = base.index;
-  geometry.setAttribute('position', base.getAttribute('position'));
-  geometry.setAttribute('aPos', new T.InstancedBufferAttribute(position, 3));
-  geometry.setAttribute('aColor', new T.InstancedBufferAttribute(color, 3));
-  geometry.setAttribute('aSize', new T.InstancedBufferAttribute(size, 1));
-  geometry.setAttribute('aTwinkle', new T.InstancedBufferAttribute(twinkle, 1));
-  geometry.setAttribute('aStrand', new T.InstancedBufferAttribute(strand, 1));
-  geometry.setAttribute('aGain', new T.InstancedBufferAttribute(gain, 1));
-  geometry.instanceCount = source.length;
-  geometry.boundingSphere = new T.Sphere(new T.Vector3(0, 5, 6), 78);
-  return geometry;
+  const instances = new T.InstancedInterleavedBuffer(floats, stride);
+  const geometries = new Map<number, T.InstancedBufferGeometry>();
+  const geometry = (mask: number) => {
+    const cached = geometries.get(mask);
+    if (cached) return cached;
+    let start = 0, count = source.length;
+    // The two repeated sectors let a span cross the wrap without another draw.
+    for (let i = 0; i < 4; i++) {
+      if (!(mask & (1 << i))) continue;
+      let end = i + 1;
+      for (let j = i + 1; j < i + 4; j++) if (mask & (1 << (j % 4))) end = j + 1;
+      if (end > 6) continue;
+      const length = starts[end] - starts[i];
+      if (length < count) { start = starts[i]; count = length; }
+    }
+    const result = new T.InstancedBufferGeometry();
+    result.index = base.index;
+    result.setAttribute('position', base.getAttribute('position'));
+    const offset = start * stride;
+    result.setAttribute('aPos', new T.InterleavedBufferAttribute(instances, 3, offset));
+    result.setAttribute('aColor', new T.InterleavedBufferAttribute(instances, 3, offset + 3));
+    result.setAttribute('aSize', new T.InterleavedBufferAttribute(instances, 1, offset + 6));
+    result.setAttribute('aTwinkle', new T.InterleavedBufferAttribute(instances, 1, offset + 7));
+    result.setAttribute('aStrand', new T.InterleavedBufferAttribute(instances, 1, offset + 8));
+    result.setAttribute('aGain', new T.InterleavedBufferAttribute(instances, 1, offset + 9));
+    result.instanceCount = count;
+    result.boundingSphere = new T.Sphere(new T.Vector3(0, 5, 6), 78);
+    geometries.set(mask, result);
+    return result;
+  };
+  return { bounds, geometry, dispose: () => { for (const view of geometries.values()) view.dispose(); } };
 }
 
 function poolGeometry(source: readonly WinterLightPool[]): T.InstancedBufferGeometry {
@@ -681,7 +711,7 @@ export function installSquareWinterLights(scene: T.Scene, options: InstallOption
     uTime: { value: 0 },
     uNight: { value: 0 },
     uSizeMul: { value: 1 },
-    uMinAngle: { value: 0.00115 },
+    uMinAngle: { value: POINT_MIN_ANGLE },
     uFadeStart: { value: 40 },
     uFadeEnd: { value: 140 },
     uTwinkle: { value: 1 },
@@ -715,18 +745,23 @@ export function installSquareWinterLights(scene: T.Scene, options: InstallOption
     polygonOffsetUnits: -2,
   });
 
-  // Bulbs and halos share the same additive shader. Preserve the quality prefix
-  // while letting both draw together in either the main or reflected view.
-  const pointsGeometry = pointGeometry([...plan.points, ...plan.halos].sort((a, b) => a.tier - b.tier));
+  const sources = [...plan.points, ...plan.halos].sort((a, b) => a.tier - b.tier);
+  const pointQuad = quad();
+  const pointTiers: (ReturnType<typeof pointBatches> | undefined)[] = [];
+  const pointLOD = new T.LOD();
+  pointLOD.matrixAutoUpdate = false;
+  const viewMatrix = new T.Matrix4(), projection = new T.Matrix4(), view = new T.Frustum();
   const poolsGeometry = poolGeometry(plan.pools);
-  const pointsMesh = new T.Mesh(pointsGeometry, pointMaterial);
+  const pointsMesh = new T.Mesh<T.BufferGeometry, T.ShaderMaterial>(pointQuad, pointMaterial);
+  pointsMesh.name = group.name;
   const poolMesh = new T.Mesh(poolsGeometry, poolMaterial);
   for (const mesh of [pointsMesh, poolMesh]) {
     mesh.frustumCulled = true;
     mesh.renderOrder = 3;
     mesh.matrixAutoUpdate = false;
-    group.add(mesh);
   }
+  pointLOD.add(pointsMesh);
+  group.add(pointLOD, poolMesh);
 
   let quality: WinterLightsQuality = options.quality ?? 'balanced';
   let lights: T.PointLight[] = [];
@@ -759,9 +794,28 @@ export function installSquareWinterLights(scene: T.Scene, options: InstallOption
   };
 
   let lit = false;
+  pointLOD.update = camera => {
+    const tier = QUALITY_TIER[quality];
+    const batches = pointTiers[tier] ??= pointBatches(sources.filter(p => p.tier <= tier), tier, pointQuad);
+    viewMatrix.multiplyMatrices(camera.matrixWorldInverse, pointsMesh.matrixWorld);
+    projection.multiplyMatrices(camera.projectionMatrix, viewMatrix);
+    view.setFromProjectionMatrix(projection, T.WebGLCoordinateSystem, camera.reversedDepth);
+    const m = viewMatrix.elements;
+    let mask = 0;
+    for (let i = 0; i < batches.bounds.length; i++) {
+      const box = batches.bounds[i];
+      if (box.isEmpty() || !view.intersectsBox(box)) continue;
+      // Farther sectors would exit the bulb shader before shading any pixels.
+      const nearZ = m[2] * (m[2] >= 0 ? box.max.x : box.min.x) +
+        m[6] * (m[6] >= 0 ? box.max.y : box.min.y) +
+        m[10] * (m[10] >= 0 ? box.max.z : box.min.z) + m[14];
+      if (nearZ > -FADE_END[tier]) mask |= 1 << i;
+    }
+    pointsMesh.visible = mask !== 0;
+    if (mask) pointsMesh.geometry = batches.geometry(mask);
+  };
   const applyVisibility = () => {
     group.visible = lit;
-    pointsMesh.visible = lit && pointsGeometry.instanceCount > 0;
     poolMesh.visible = lit && poolsGeometry.instanceCount > 0;
   };
 
@@ -769,7 +823,6 @@ export function installSquareWinterLights(scene: T.Scene, options: InstallOption
     quality = next;
     const tier = QUALITY_TIER[next];
     const c = plan.counts[tier];
-    pointsGeometry.instanceCount = c.points + c.halos;
     poolsGeometry.instanceCount = c.pools;
     applyVisibility();
     uniforms.uFadeEnd.value = FADE_END[tier];
@@ -783,7 +836,7 @@ export function installSquareWinterLights(scene: T.Scene, options: InstallOption
     stats.halos = c.halos;
     stats.pools = c.pools;
     stats.lights = lights.length;
-    stats.drawCalls = (pointsGeometry.instanceCount > 0 ? 1 : 0) + (c.pools > 0 ? 1 : 0);
+    stats.drawCalls = (c.points + c.halos > 0 ? 1 : 0) + (c.pools > 0 ? 1 : 0);
     stats.triangles = c.points * 2 + c.halos * 2 + c.pools * 2;
     stats.wrappedTrees =
       tier === 0 ? plan.wrappedTrees.filter((t) => t.tier === 0).length : tier === 1 ? plan.wrappedTrees.filter((t) => t.tier <= 1).length : plan.wrappedTrees.length;
@@ -844,7 +897,8 @@ export function installSquareWinterLights(scene: T.Scene, options: InstallOption
     setQuality: applyQuality,
     dispose() {
       scene.remove(group);
-      pointsGeometry.dispose();
+      for (const batches of pointTiers) batches?.dispose();
+      pointQuad.dispose();
       poolsGeometry.dispose();
       pointMaterial.dispose();
       poolMaterial.dispose();

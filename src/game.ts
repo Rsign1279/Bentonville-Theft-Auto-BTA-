@@ -7,6 +7,7 @@ import {ContactShadows} from './core/contactShadows';
 import {AdaptiveResolution,graphicsDefaults,presets,type Quality} from './core/graphics';
 import {RenderTiming} from './core/renderTiming';
 import {ShadowRefresh} from './core/shadowRefresh';
+import {attachStaticShadowBatches} from './core/staticShadowBatches';
 import {applyExposure,REFLECTION_EXCLUDED_LAYER,WetPuddles} from './core/remasterRendering';
 import {angleDelta,clamp,STEP} from './core/time';
 import {circleBox,SpatialHash} from './core/spatial';
@@ -54,6 +55,7 @@ renderer.shadowMap.autoUpdate=false;
 renderer.shadowMap.needsUpdate=!!graphics.shadows;
 const weather=new Weather(scene,REFLECTION_EXCLUDED_LAYER);
 const city=new City(scene,graphics.software),grid=new SpatialHash(city.obstacles),graph=new RoadGraph(),traffic=new Traffic(graph),peds=new Peds(graph),wanted=new Wanted(traffic.cars,grid);
+if(!graphics.software)attachStaticShadowBatches(renderer,scene,camera,visit=>city.forShadowPool(visit));
 const physicsReady=RemasterVehiclePhysics.boot({
   obstacles:city.obstacles,traffic:traffic.cars,raisedSurfaces:squareVehicleSurfaces,
   surfaceGrip:(x,z)=>1-.24*clamp((roadDistance(x,z)-.35)/2,0,1),
@@ -526,11 +528,11 @@ function draw(dt:number,interpolation:number){
     foliage(dt,quality);
     winter.update(dt,outdoor&&winterEnabled?weather.night:0,graphics.software?'performance':quality,camera);
     applyExposure(renderer,weather.hour,weather.wet);
-    puddles.update(weather.wet,camera,outdoor&&!graphics.software&&quality==='cinematic',cameraCut);
+    const reflectActors=puddles.update(weather.wet,camera,outdoor&&!graphics.software&&quality==='cinematic',cameraCut);
     frustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     gear.root.visible=outdoor&&screen!=='main'&&!raceReturn&&
       gearBounds.center.distanceToSquared(camera.position)<gearDrawRange*gearDrawRange&&frustum.intersectsSphere(gearBounds);
-    models.begin();contactShadows.begin();
+    models.begin(reflectActors?undefined:camera.position);contactShadows.begin();
     if(outdoor){
       const detailRange=graphics.software?36:92;
       const view=camera.matrixWorldInverse.elements;

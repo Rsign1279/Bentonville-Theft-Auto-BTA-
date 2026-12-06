@@ -206,14 +206,67 @@ function buildLobes(form:Form,reach:number,half:number,rng:()=>number):Lobe[]{
 const dir=new T.Vector3(),face=new T.Vector3(),u=new T.Vector3(),v=new T.Vector3();
 const corner=[0,1,2,3].map(()=>new T.Vector3());
 
+type TreePart={indices:number[];first:number;vertices:number};
+const treeOrder=OZARK_CANOPY_ANCHORS.map((tree,i)=>({i,angle:Math.atan2(tree.z,tree.x)}))
+  .sort((a,b)=>a.angle-b.angle).map(({i})=>i);
+
+function spatialTreeGeometry(geometry:T.BufferGeometry,parts:TreePart[],padding:number){
+  const trees=treeOrder.map(i=>parts[i]);
+  const repeat=Math.floor(trees.length/2);
+  const starts=[0],indices:number[]=[];
+  for(const tree of [...trees,...trees.slice(0,repeat)]){
+    for(const index of tree.indices)indices.push(index);
+    starts.push(indices.length);
+  }
+  geometry.setIndex(indices);
+  geometry.setDrawRange(0,starts[trees.length]);
+  geometry.computeBoundingSphere();
+  if(geometry.boundingSphere)geometry.boundingSphere.radius+=padding;
+
+  const point=new T.Vector3(),position=geometry.getAttribute('position');
+  const bounds=trees.map(({first,vertices})=>{
+    const box=new T.Box3();
+    for(let i=first;i<first+vertices;i++)box.expandByPoint(point.fromBufferAttribute(position,i));
+    return box.expandByScalar(padding);
+  });
+  return {geometry,starts,bounds};
+}
+
+function installTreeRanges(mesh:T.Mesh,{geometry,starts,bounds}:ReturnType<typeof spatialTreeGeometry>){
+  const projection=new T.Matrix4(),frustum=new T.Frustum(),treeCount=bounds.length;
+  const repeat=starts.length-1-treeCount;
+  const selectSpan=(camera:T.Camera)=>{
+    projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(mesh.matrixWorld);
+    frustum.setFromProjectionMatrix(projection);
+    let first=-1,last=-1,wrapStart=0,wrapCount=Infinity;
+    for(let i=0;i<treeCount;i++){
+      if(!frustum.intersectsBox(bounds[i]))continue;
+      if(first<0)first=i;
+      if(last>=0&&last<repeat){
+        // This gap can be skipped by drawing through the resident copy at the seam.
+        const span=starts[treeCount+last+1]-starts[i];
+        if(span<wrapCount){wrapStart=starts[i];wrapCount=span;}
+      }
+      last=i;
+    }
+    const start=first<0?0:starts[first];
+    const count=first<0?0:starts[last+1]-start;
+    if(wrapCount<count)geometry.setDrawRange(wrapStart,wrapCount);
+    else geometry.setDrawRange(start,count);
+  };
+  mesh.onBeforeRender=(_renderer,_scene,camera)=>selectSpan(camera);
+  mesh.onBeforeShadow=(_renderer,_object,_camera,shadowCamera)=>selectSpan(shadowCamera);
+}
+
 function canopyGeometries(){
   const position:number[]=[],normal:number[]=[],uv:number[]=[],color:number[]=[],wind:number[]=[];
-  const tiles:number[][][]=Array.from({length:4},()=>[[],[],[]]);
+  const trees:TreePart[][]=[];
   const quadU=[1,-1,-1,1],quadV=[1,1,-1,-1],uvU=[1,0,0,1],uvV=[1,1,0,0];
 
   OZARK_CANOPY_ANCHORS.forEach((tree,index)=>{
-    const tile=tree.z<0?(tree.x<0?0:1):(tree.x<0?3:2);
-    const indices=tiles[tile];
+    const first=position.length/3;
+    const parts=FORM[tree.species].cards.map(cards=>({indices:[] as number[],first,vertices:cards*4}));
+    trees.push(parts);
     const form=FORM[tree.species],rng=seeded(tree.seed+index*7919);
     const reach=tree.spread*.5,foot=tree.base,tip=tree.top;
     const centerY=(foot+tip)*.5,half=(tip-foot)*.5;
@@ -284,12 +337,12 @@ function canopyGeometries(){
         wind.push(phase,flex*((o===0||o===2)?1.03:.97),flutter+(o&1)*.02);
       }
       for(let tier=0;tier<3;tier++){
-        if(i<form.cards[tier])indices[tier].push(first,first+1,first+2,first,first+2,first+3);
+        if(i<form.cards[tier])parts[tier].indices.push(first,first+1,first+2,first,first+2,first+3);
       }
     }
   });
 
-  // Share the original card stream across tiers and square quadrants.
+  // Every tier shares the authored cards and uses its own per-tree clip bounds.
   const attributes={
     position:new T.Float32BufferAttribute(position,3),
     normal:new T.Float32BufferAttribute(normal,3),
@@ -298,50 +351,19 @@ function canopyGeometries(){
     aWind:new T.Float32BufferAttribute(wind,3),
   };
   return [0,1,2].map(tier=>{
-    const rings=tiles.map(tile=>tile[tier]);
-    const indices:number[]=[],starts=[0];
-    // Repeat the first two quadrants so a span crossing the seam can use one draw.
-    for(const index of [...rings,...rings.slice(0,2)]){
-      for(const i of index)indices.push(i);
-      starts.push(indices.length);
-    }
     const geometry=new T.BufferGeometry();
     for(const [name,attribute] of Object.entries(attributes))geometry.setAttribute(name,attribute);
-    geometry.setIndex(indices);
-    geometry.computeBoundingSphere();
-    geometry.boundingSphere!.radius+=.36;
     geometry.name=`ozark-canopy-${tier}`;
-
-    const point=new T.Vector3();
-    const bounds=rings.map(index=>{
-      const box=new T.Box3();
-      for(let i=0;i<index.length;i+=6)for(let corner=0;corner<4;corner++){
-        box.expandByPoint(point.fromBufferAttribute(attributes.position,index[i]+corner));
-      }
-      // Include the maximum vertex displacement from the wind program.
-      return box.expandByScalar(.36);
-    });
-    const spans=Array.from({length:16},(_,mask)=>{
-      let start=0,count=mask?starts[4]:0;
-      for(let i=0;i<4;i++){
-        if(!(mask&(1<<i)))continue;
-        let end=i+1;
-        for(let j=i+1;j<i+4;j++)if(mask&(1<<(j%4)))end=j+1;
-        if(end>6)continue;
-        const length=starts[end]-starts[i];
-        if(length<count){start=starts[i];count=length;}
-      }
-      return {start,count};
-    });
-    geometry.setDrawRange(0,starts[4]);
-    return {geometry,bounds,spans};
+    // Include the maximum vertex displacement from the wind program.
+    return spatialTreeGeometry(geometry,trees.map(parts=>parts[tier]),.36);
   });
 }
 
 const BARK_LINEAR=new T.Color(BARK);
 
-function barkGeometry(software=false):T.BufferGeometry{
+function barkGeometry(software=false){
   const position:number[]=[],normal:number[]=[],color:number[]=[],indices:number[]=[];
+  const trees:TreePart[]=[];
   const rings=software?2:3,sides=software?4:5;
   const axis=new T.Vector3(),mid=new T.Vector3(),pu=new T.Vector3(),pv=new T.Vector3(),ringPos:number[]=[];
 
@@ -380,6 +402,7 @@ function barkGeometry(software=false):T.BufferGeometry{
 
   const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3();
   OZARK_CANOPY_ANCHORS.forEach((tree,index)=>{
+    const first=position.length/3,start=indices.length;
     const form=FORM[tree.species],rng=seeded(tree.seed+index*7919);
     const reach=tree.spread*.5,centerY=(tree.base+tree.top)*.5,half=(tree.top-tree.base)*.5;
     const lobes=buildLobes(form,reach,half,rng);
@@ -402,16 +425,15 @@ function barkGeometry(software=false):T.BufferGeometry{
       c.set((a.x+b.x)*.5,(a.y+b.y)*.5-.12,(a.z+b.z)*.5);
       limb(a,b,c,.075*scale,.024*scale,.88+rng()*.1);
     });
+    trees.push({first,indices:indices.slice(start),vertices:position.length/3-first});
   });
 
   const geometry=new T.BufferGeometry();
   geometry.setAttribute('position',new T.Float32BufferAttribute(position,3));
   geometry.setAttribute('normal',new T.Float32BufferAttribute(normal,3));
   geometry.setAttribute('color',new T.Float32BufferAttribute(color,3));
-  geometry.setIndex(indices);
-  geometry.computeBoundingSphere();
   geometry.name='ozark-canopy-limb';
-  return geometry;
+  return spatialTreeGeometry(geometry,trees,.015);
 }
 
 function installSoftwareCanopies(scene:T.Scene){
@@ -436,7 +458,9 @@ function installSoftwareCanopies(scene:T.Scene){
   });
   leaves.name='Bentonville low-detail tree crowns';
   leaves.computeBoundingSphere();
-  const bark=new T.Mesh(barkGeometry(true),new T.MeshLambertMaterial({vertexColors:true}));
+  const branchRanges=barkGeometry(true);
+  const bark=new T.Mesh(branchRanges.geometry,new T.MeshLambertMaterial({vertexColors:true}));
+  installTreeRanges(bark,branchRanges);
   bark.name='Bentonville low-detail branches';
   scene.add(leaves,bark);
   return () => {};
@@ -509,30 +533,22 @@ normal = normalize(tbn * mapN);
 
   const barkMaterial=new T.MeshLambertMaterial({vertexColors:true});
   barkMaterial.name='ozark-canopy-bark';
-  const bark=new T.Mesh(barkGeometry(),barkMaterial);
+  const branchRanges=barkGeometry();
+  const bark=new T.Mesh(branchRanges.geometry,barkMaterial);
+  installTreeRanges(bark,branchRanges);
   bark.name='ozark-canopy-limbs';
   bark.castShadow=true;
   bark.receiveShadow=true;
   scene.add(bark);
 
-  const projection=new T.Matrix4(),frustum=new T.Frustum();
-  const meshes=canopyGeometries().map(({geometry,bounds,spans},i)=>{
-    const mesh=new T.Mesh(geometry,i===0?simpleLeaves:material);
+  const meshes=canopyGeometries().map((ranges,i)=>{
+    const mesh=new T.Mesh(ranges.geometry,i===0?simpleLeaves:material);
     mesh.name=`ozark-canopy-mesh-${i}`;
     mesh.castShadow=true;
     mesh.receiveShadow=false;
     mesh.customDepthMaterial=depthMaterial;
     mesh.visible=false;
-    const selectSpan=(camera:T.Camera)=>{
-      projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(mesh.matrixWorld);
-      frustum.setFromProjectionMatrix(projection);
-      let mask=0;
-      for(let tile=0;tile<bounds.length;tile++)if(frustum.intersectsBox(bounds[tile]))mask|=1<<tile;
-      const span=spans[mask];
-      geometry.setDrawRange(span.start,span.count);
-    };
-    mesh.onBeforeRender=(_renderer,_scene,camera)=>selectSpan(camera);
-    mesh.onBeforeShadow=(_renderer,_object,_camera,shadowCamera)=>selectSpan(shadowCamera);
+    installTreeRanges(mesh,ranges);
     scene.add(mesh);
     return mesh;
   });

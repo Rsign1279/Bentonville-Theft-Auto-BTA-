@@ -60,6 +60,7 @@ export class City{
     this.fountain=new SquareFountainWater(scene,software)
   }
   walkableHeight(x:number,z:number){return this.walkable.height(x,z)}
+  forShadowPool(visit:Parameters<Fabric['forShadowPool']>[0]){this.f.forShadowPool(visit)}
   shadows(enabled:boolean){this.terrain.material=enabled?this.litTerrain:this.flatTerrain;this.f.shadows(enabled)}
   update(x:number,z:number,reach:number,night:number,wet:number,time:number,camera?:T.Camera,groundLight?:T.Color){
     this.terrain.visible=reach>1

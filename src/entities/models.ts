@@ -44,6 +44,8 @@ const rubberAndAlloy=actorMaterial(new T.MeshLambertMaterial({vertexColors:true}
 const DOWN=new T.Vector3(0,-1,0);
 const axes=[0,1,2,4,5,6,8,9,10];
 const transformStride=12;
+const boxIndexCount=36;
+const facingBoxIndexCount=18;
 
 function batch(source:T.BufferGeometry,material:T.Material,capacity:number):PartBatch{
   const geometry=new T.InstancedBufferGeometry();
@@ -65,6 +67,32 @@ function batch(source:T.BufferGeometry,material:T.Material,capacity:number):Part
   mesh.frustumCulled=mesh.visible=false;
   return {mesh,transforms,colors,tints:new Uint32Array(capacity).fill(0xffffffff),
     transformChanges:{first:0,end:0},colorChanges:{first:0,end:0}};
+}
+
+function boxBatch(material:T.Material,capacity:number){
+  const source=new T.BoxGeometry();
+  const indices=Array.from(source.index!.array);
+  // BoxGeometry orders the faces +X, -X, +Y, -Y, +Z, -Z.
+  source.setIndex([...indices,...indices.slice(0,6),...indices.slice(12,18),...indices.slice(24,30)]);
+  source.setDrawRange(0,boxIndexCount);
+  return batch(source,material,capacity);
+}
+
+function faceBoxTowardsEye(matrix:number[],eye:T.Vector3){
+  const x=eye.x-matrix[12],y=eye.y-matrix[13],z=eye.z-matrix[14];
+  const sx=matrix[0]*x+matrix[1]*y+matrix[2]*z<0?-1:1;
+  const sy=matrix[4]*x+matrix[5]*y+matrix[6]*z<0?-1:1;
+  const sz=matrix[8]*x+matrix[9]*y+matrix[10]*z<0?-1:1;
+  if(sx===1&&sy===1&&sz===1)return;
+  // Map the positive faces to the viewer's octant. An odd number of flips
+  // needs an axis exchange to keep the original outward winding.
+  const exchange=sx*sy*sz<0;
+  for(let i=0;i<3;i++){
+    const columnX=matrix[i]*sx,columnY=matrix[i+4]*sy;
+    matrix[i]=exchange?columnY:columnX;
+    matrix[i+4]=exchange?columnX:columnY;
+    matrix[i+8]*=sz;
+  }
 }
 
 function changed(span:UpdateSpan,index:number){
@@ -137,13 +165,14 @@ function roadWheel(radial:number){
 export class Models {
   private readonly batches:Record<Shape,PartBatch>;
   private readonly drawBatches:PartBatch[];
+  private boxEye?:T.Vector3;
   private local=new T.Object3D();private root=new T.Object3D();private mx=new T.Matrix4();private color=new T.Color();
   private direction=new T.Vector3();
   constructor(scene:T.Scene,software=false){
     const wheelSides=software?7:12;
     const wheel=new T.CylinderGeometry(1,1,1,wheelSides);wheel.rotateZ(Math.PI/2);
     this.batches={
-      box:batch(new T.BoxGeometry(),paint,2400),
+      box:boxBatch(paint,2400),
       cloth:batch(software?new T.BoxGeometry():new RoundedBoxGeometry(1,1,1,1,.19),paint,48),
       // All 24 town vehicles plus the exhibition slot and driver cockpit.
       shell:batch(carShell(software),software?paint:enamel,600),
@@ -151,13 +180,18 @@ export class Models {
       wheel:batch(wheel,paint,400),
       roadWheel:batch(roadWheel(wheelSides),rubberAndAlloy,128),
       ring:batch(new T.TorusGeometry(1,.13,software?3:5,software?10:20),paint,100),
-      lamp:batch(new T.BoxGeometry(),glow,600),
+      lamp:boxBatch(glow,600),
     };
     this.drawBatches=Object.values(this.batches);
     for(const {mesh} of this.drawBatches)scene.add(mesh);
   }
-  begin(){
+  /** An eye can be supplied when this frame has no secondary actor view. */
+  begin(boxEye?:T.Vector3){
+    this.boxEye=boxEye;
     for(const {mesh} of this.drawBatches)mesh.geometry.instanceCount=0;
+    const start=boxEye?boxIndexCount:0,count=boxEye?facingBoxIndexCount:boxIndexCount;
+    this.batches.box.mesh.geometry.setDrawRange(start,count);
+    this.batches.lamp.mesh.geometry.setDrawRange(start,count);
   }
   at(x:number,y:number,z:number,yaw:number,lean=0,pitch=0){this.root.position.set(x,y,z);this.root.rotation.set(pitch,yaw,lean,'YXZ');this.root.updateMatrix()}
   part(type:Shape,x:number,y:number,z:number,w:number,h:number,d:number,tint:number,rx=0,ry=0,rz=0){
@@ -179,6 +213,7 @@ export class Models {
     this.local.updateMatrix();
     this.mx.multiplyMatrices(this.root.matrix,this.local.matrix);
     const elements=this.mx.elements,data=b.transforms.array,offset=i*transformStride;
+    if(this.boxEye&&(type==='box'||type==='lamp'))faceBoxTowardsEye(elements,this.boxEye);
     const x=Math.fround(elements[12]),y=Math.fround(elements[13]),z=Math.fround(elements[14]);
     let differs=data[offset+9]!==x||data[offset+10]!==y||data[offset+11]!==z;
     for(let a=0;a<axes.length&&!differs;a++)differs=data[offset+a]!==Math.fround(elements[axes[a]]);
