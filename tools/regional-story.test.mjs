@@ -39,7 +39,7 @@ test('regional story keeps the existing mission space and every site clear of a 
 
 test('a score goes wrong, a real balance gates the kit, and the relay pays exactly once', () => {
   const story = new RegionalStory();
-  assert.match(story.interact(at('square')).text, /first score went sideways/i);
+  assert.match(story.interact(at('square')).text, /first show went sideways/i);
   const blocked = story.interact(at('workshop', {cash: 399}));
   assert.equal(blocked.kind, 'blocked');
   assert.equal(blocked.cash, 0);

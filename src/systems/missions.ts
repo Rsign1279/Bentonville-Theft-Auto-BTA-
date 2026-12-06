@@ -157,7 +157,7 @@ export class Activities {
       else if (this.phase === 'leave') {
         this.phase = 'escape'; this.api.wanted(2)
         this.api.offerVehicle('Wagon', getawayPark.x, getawayPark.z, 0)
-        this.api.toast('Gallery alarm • Lose two stars and meet your receiver at Motor Works.')
+        this.api.toast('Gallery alarm • Let patrol clear and meet the gallery courier at Motor Works.')
         this.api.autosave()
       }
     }
@@ -220,7 +220,7 @@ export class Activities {
       else this.goIn(a)
     }
     else if (validJob(a)) {
-      if (this.api.stars > 0) this.api.toast('Lose your wanted level before taking a contract.')
+      if (this.api.stars > 0) this.api.toast('Let patrol clear before taking a contract.')
       else this.begin(a, false)
     }
     this.refresh(); return true
@@ -271,11 +271,11 @@ export class Activities {
       else if (p === 'collect') {
         target = counters.museum; text = this.exposure > .1 ? 'You are in sight! Move out of the amber cone' : 'Sneak to Pond at Dusk · Avoid amber sightlines'
       } else if (p === 'leave') { target = exits.museum; text = 'Carry the print to the street exit' }
-      else if (this.api.stars > 0) { target = receiver; text = 'Lose the police before meeting the receiver' }
+      else if (this.api.stars > 0) { target = receiver; text = 'Let patrol clear before meeting the gallery courier' }
       else {
         const egress = museumEgress(this.api)
         target = egress ?? receiver
-        text = egress ? 'Rejoin Museum Way for Motor Works' : 'Meet the receiver at Motor Works'
+        text = egress ? 'Rejoin Museum Way for Motor Works' : 'Meet the gallery courier at Motor Works'
       }
       if (this.interior && !(k === 'heist' && this.interior === 'museum' && (p === 'collect' || p === 'leave'))) {
         target = exits[this.interior]; text = 'Return to the street to resume your contract'
@@ -321,7 +321,7 @@ export class Activities {
         this.exposure = this.rooms.spotted(this.api.x, this.api.z, this.api.sneaking) ? this.exposure + dt : Math.max(0, this.exposure - dt * 2)
         if (this.exposure >= .85) this.fail('The gallery patrol identified you.')
       } else if (p === 'escape' && !this.interior && this.api.stars === 0 && this.in(receiver, 7) && Math.abs(this.api.speed) < 2)
-        this.finish(true, 'The receiver signed for the print.')
+        this.finish(true, 'The gallery courier signed for the print.')
     }
     const tick = Math.floor(this.time * 8)
     if (tick !== this.displayTick || k !== this.job || p !== this.phase) {
