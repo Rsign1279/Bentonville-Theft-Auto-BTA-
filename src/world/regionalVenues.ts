@@ -9,6 +9,8 @@ export const regionalVenues = {
     counter: {x: 0, z: -4.5}, service: 'Catch up with your teammate', ink: '#e9b9a6'},
   station: {name: 'Square Patrol Desk', door: {x: 52.4, z: -14}, yaw: -Math.PI / 2, x: 6700, z: 6200, w: 15, d: 17,
     counter: {x: 0, z: -5.6}, service: 'Ask about the neighborhood', ink: '#a1c6ec'},
+  outfitter: {name: 'Trailhead Outfitters', door: {x: -100, z: 27.1}, yaw: 0, x: 6750, z: 6200, w: 14, d: 16,
+    counter: {x: 0, z: -4.6}, service: 'Browse foam sport kit and safety supplies', ink: '#c8e08a'},
 } as const
 
 export type RegionalVenue = keyof typeof regionalVenues

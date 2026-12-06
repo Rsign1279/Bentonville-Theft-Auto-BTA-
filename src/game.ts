@@ -266,11 +266,12 @@ function roadIncident(kind:'minor'|'disturbance',other?:{id:number|string;x:numb
 }
 function talkNearby(act:TalkAction){
   if(car||activities.interior||activities.active||busRide)return;
-  let nearest:ReactionObserver|undefined,range=3.2;
+  let nearest:ReactionObserver|undefined,range=3.2,near=-1;
   for(const [i,p] of peds.list.entries()){
     const d=Math.hypot(p.x-player.x,p.z-player.z);
-    if(p.active&&d<range){range=d;nearest=witness(p,i)}
+    if(p.active&&d<range){range=d;nearest=witness(p,i);near=i}
   }
+  if(act==='challenge'&&near>=0)encounters.provoke(near);
   const result=nearest&&reactions.talk(act,reactionActor(null),nearest,sightBlocked);
   ui.toast(result?.line??'Walk up to a neighbor to talk.');
   if(result?.credit&&act==='greet'&&regionalStory.bond('greet'))store();
@@ -346,7 +347,8 @@ function visitVenue(venue:RegionalVenue){
   }else if(venue==='station'){
     const {reputationName}=regionalStory.view(storyActor());
     ui.toast(`Patrol desk · ${reputationName}. Keep crossings clear and let people pass.`);
-  }else openRecreation(venue);
+  }else if(venue==='outfitter'){openPhone();phoneUI.openApp('outfitter');ui.toast(`${outfitter.name} · ${regionalVenues.outfitter.service}`)}
+  else openRecreation(venue);
 }
 function storyActor(){
   return {x:player.x,z:player.z,cash,stars:wanted.stars,onFoot:!car&&!activities.interior};
@@ -569,7 +571,7 @@ window.addEventListener('resize',resize);resize();
 function store(){if(!hasSession||raceReturn)return;
   const pose=busRide??(water.mode?water.safeExit:air.mode?air.safeExit:player);
   saveGame({version:1,x:pose.x,z:pose.z,yaw:pose.yaw,cash,health:player.health,hour:weather.hour,stars:wanted.stars,activities:activities.save(),vehicle:car?{kind:car.kind,color:car.color,damage:car.damage,odometer:car.odometer}:null,
-    regional:{story:regionalStory.save(player.health),recreation:recreation.save(),weather:weather.saveRegionalWeather(),fleet:fleet.save(car),
+    regional:{story:regionalStory.save(player.health),recreation:recreation.save(),weather:weather.saveRegionalWeather(),fleet:fleet.save(car),outfitter:encounters.save(),
       planning:planning.save(),reactions:reactions.save(),training:training.save(),outdoors:air.save(),wardrobe:{alternateJacket,soloCrew},regionalPursuit}});
 }
 function clearResumePose(x:number,z:number,yaw:number,kind?:string){
@@ -588,7 +590,7 @@ function start(load:boolean,lock=true){const data=load?readSave():null;wanted.se
   gearVisible=false;regionalPursuit=data?.regional?.regionalPursuit===true;
   regionalStory.load(data?.regional?.story);applyLeadAppearance();
   recreation.load(data?.regional?.recreation);weather.resetRegionalWeather();weather.restoreRegionalWeather(data?.regional?.weather);
-  fleet.load(data?.regional?.fleet);if(data)reconcileCargo(gear,fleet);gear.setStowedSupplies(fleet.view(null).trunk);sharedDrive=0;
+  encounters.load(data?.regional?.outfitter);fleet.load(data?.regional?.fleet);if(data)reconcileCargo(gear,fleet);gear.setStowedSupplies(fleet.view(null).trunk);sharedDrive=0;
   planning.load(data?.regional?.planning);reactions.load(data?.regional?.reactions);reactions.setEnabled(true);
   training.load(data?.regional?.training);air.load(data?.regional?.outdoors);water.reset();patrol.reset();
   padImpact=null;padImpactCount=0;
@@ -679,6 +681,8 @@ function key(code:string){
   else if(code==='KeyH'&&activities.interior==='shop'&&!car)openRecreation('shop')
   else if(code==='KeyH'&&activities.interior==='home'&&!car){alternateJacket=!alternateJacket;applyLeadAppearance();ui.toast('Jacket changed');store()}
   else if(code==='KeyT'&&canUseGear()&&!car){const res=encounters.takedown(encounterActor(),peds.list);if(res.text)ui.toast(res.text)}
+  else if(code==='KeyN'&&canUseGear()&&!car){const res=encounters.useBlaster(encounterActor(),peds.list);if(res.text)ui.toast(res.text)}
+  else if(code==='KeyO'&&canUseGear()&&!car){const res=encounters.useBeacon(encounterActor(),peds.list);if(res.text)ui.toast(res.text);store()}
   else if(code==='KeyG'&&canUseGear()&&!car){if(training.active)training.pulse(trainingActor());else gear.usePulse()}
   else if(code==='KeyV'&&training.active)training.tag(trainingActor());
   else if(code==='KeyY')talkNearby('greet');
