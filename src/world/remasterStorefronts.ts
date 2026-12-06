@@ -2,6 +2,7 @@ import * as T from 'three'
 import {showroomDepth} from './shopDepth'
 import {isHistoricChurch} from './downtownLandmarks'
 import {buildings, type Footprint} from './mapData'
+import {NeonSigns} from './neonSigns'
 
 type Item = {m: Float32Array; color: T.Color; cell: number; detail: boolean}
 type Batch = {geometry: T.BufferGeometry; material: T.Material; cells: boolean; mesh?: T.InstancedMesh; items: Item[]; next: Item[]}
@@ -169,6 +170,8 @@ export class Storefronts {
   private readonly glowMat: T.MeshLambertMaterial
   private readonly trimMat: T.MeshLambertMaterial
   private readonly spillMat: T.MeshBasicMaterial
+  /** Night signage downtown; absent on the software tier (no extra draw calls). */
+  readonly neon: NeonSigns | null
 
   constructor(private readonly scene: T.Scene, options: StorefrontOptions = {}) {
     const software = this.software = options.software ?? false
@@ -343,6 +346,8 @@ export class Storefronts {
     }
 
     this.count = count
+    this.neon = software ? null : new NeonSigns(buildings.filter(b => !options.include || options.include(b)))
+    if (this.neon) this.group.add(this.neon.mesh)
     this.group.name = 'Bentonville storefronts'
     scene.add(this.group)
   }
@@ -437,6 +442,10 @@ export class Storefronts {
   update(night: number, wet: number, camera?: T.Camera) {
     if (camera) this.stream(camera)
     const n = clamp01(night), w = clamp01(wet)
+    if (this.neon) {
+      const eye = camera?.position
+      this.neon.update(n, w, eye?.x ?? 0, eye?.z ?? 0)
+    }
     if (this.backMat instanceof T.MeshBasicMaterial) {
       this.backMat.color.setScalar(.76 + .50 * n)
       return
@@ -464,6 +473,7 @@ export class Storefronts {
     this.backMat.map?.dispose()
     this.glassMat.map?.dispose()
     this.spillMat.map?.dispose()
+    this.neon?.dispose()
   }
 }
 
