@@ -49,6 +49,12 @@ function tex(c: HTMLCanvasElement, repeat = true) {
   return t
 }
 
+// Lettering and window glass use one atlas for both color and emission.
+function reuseAtlasForEmission(shader: T.WebGLProgramParametersWithUniforms) {
+  shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>',
+    'totalEmissiveRadiance *= sampledDiffuseColor.rgb;')
+}
+
 /** 16 upper-storey window interiors. Lit variants carry their own lamp glow. */
 function sashAtlas(cell: number) {
   const cols = 4
@@ -416,7 +422,8 @@ class Streetscape {
     const [signCanvas, signContext] = canvas2d(SIGN_WIDTH * SIGN_COLUMNS, SIGN_HEIGHT * SIGN_ROWS)
     this.signContext = signContext
     const signMap = tex(signCanvas, false)
-    const signMat = new T.MeshLambertMaterial({map: signMap, emissiveMap: signMap, emissive: 0xffffff, emissiveIntensity: .08, alphaTest: .25})
+    const signMat = new T.MeshLambertMaterial({map: signMap, emissive: 0xffffff, emissiveIntensity: .08, alphaTest: .25})
+    signMat.onBeforeCompile = reuseAtlasForEmission
     this.textures.push(copperTexture, stuccoTexture, fabricTexture, spillTexture, washTexture, sashTexture, signMap)
     this.signs = new Batch(signMat)
     this.mats.push(signMat)
@@ -424,7 +431,8 @@ class Streetscape {
     const copperMat = new T.MeshLambertMaterial({map: copperTexture, vertexColors: true})
     const stuccoMat = new T.MeshLambertMaterial({map: stuccoTexture, vertexColors: true})
     const fabricMat = new T.MeshLambertMaterial({map: fabricTexture, vertexColors: true})
-    const sashMat = new T.MeshLambertMaterial({map: sashTexture, emissiveMap: sashTexture, emissive: 0xffffff, emissiveIntensity: .1, vertexColors: true})
+    const sashMat = new T.MeshLambertMaterial({map: sashTexture, emissive: 0xffffff, emissiveIntensity: .1, vertexColors: true})
+    sashMat.onBeforeCompile = reuseAtlasForEmission
     const glass = {color: 0xa9bcb8, transparent: true, opacity: .22, depthWrite: false}
     const glassMat = software ? new T.MeshLambertMaterial(glass) : new T.MeshPhongMaterial({...glass, specular: 0xdfeeea, shininess: 120})
     const glowMat = new T.MeshLambertMaterial({color: 0x6b5b45, emissive: 0xffd9a6, emissiveIntensity: .3})

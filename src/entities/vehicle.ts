@@ -143,7 +143,7 @@ export class Vehicle {
   steerTo(x:number,z:number,targetSpeed:number,dt:number){const diff=angleDelta(this.yaw,Math.atan2(x-this.x,z-this.z));this.yaw+=clamp(diff,-dt*1.8,dt*1.8);this.speed+=clamp(targetSpeed-this.speed,-dt*16,dt*9);
     this.vx=Math.sin(this.yaw)*this.speed;this.vz=Math.cos(this.yaw)*this.speed;this.x+=this.vx*dt;this.z+=this.vz*dt;this.odometer+=Math.abs(this.speed)*dt;
   }
-  draw(m: Models, t: number, inside: boolean, pose: VehiclePose = this, simplified = false) {
+  draw(m: Models, t: number, inside: boolean, pose: VehiclePose = this, simplified = false, fineTrim = true) {
     if (!this.active) return;
     m.at(pose.x, pose.bodyHeight, pose.z, pose.yaw, pose.roll, pose.pitch);
     const alpha = pose.alpha ?? 1;
@@ -163,6 +163,7 @@ export class Vehicle {
     }
     const {width, length, roof, belt, front, rear, screen, deck} = style;
     const trim = 0x30373a, rubber = 0x202527, alloy = 0xb9c0bf, paintGlass = 0x47616a;
+    const fittings = fineTrim ? 'shell' : 'box';
     const end = length / 2, side = width / 2, midRoof = (front + rear) / 2;
     const hood = end - screen, trunk = end + deck;
     const dent = this.damage / 100;
@@ -197,15 +198,15 @@ export class Vehicle {
         m.part('box', (pillarTop + pillarBottom) / 2 - s * .011, (roof + belt) / 2,
           midRoof, .029, (roof - belt) * .94, (front - rear) * .98, paintGlass, 0, 0, s * .22);
       }
-      m.part('shell', x * .998, belt - .115, midRoof - .30, .036, .051, .217, alloy);
-      m.part('shell', x * 1.045, belt + .083, screen - .235, .23, .115, .216, c, 0, -s * .14);
+      m.part(fittings, x * .998, belt - .115, midRoof - .30, .036, .051, .217, alloy);
+      m.part(fittings, x * 1.045, belt + .083, screen - .235, .23, .115, .216, c, 0, -s * .14);
       m.part('box', x * 1.068, belt + .083, screen - .35, .16, .073, .013, 0x8dabb1, 0, -s * .14);
       m.part('box', x * .986, belt - .204, -.02, .024, .037, length * .83, patrol ? 0xeae7df : 0x849399);
 
       const lightX = x * (wagon ? .82 : .73);
       m.part('lamp', lightX, belt - .177, end - .055, .42, gt || sprint ? .070 : .108, .034, 0xffecd3, 0, s * .13);
       m.part('lamp', lightX + s * .20, belt - .198, end - .115, .095, .063, .023, 0xf7ad57, 0, s * .47);
-      m.part('shell', lightX, belt - .246, -end + .024, wagon ? .25 : .45, wagon ? .216 : .147, .11, trim);
+      m.part(fittings, lightX, belt - .246, -end + .024, wagon ? .25 : .45, wagon ? .216 : .147, .11, trim);
       m.part('lamp', lightX, belt - .227, -end - .013, wagon ? .18 : .38, wagon ? .163 : .066, .038,
         this.braking ? 0xff4b38 : 0xa53229, 0, -s * .13);
       m.part('lamp', lightX, belt - .299, -end - .014, wagon ? .16 : .35, .033, .027, 0xd98755, 0, -s * .13);
@@ -215,9 +216,9 @@ export class Vehicle {
         const angle = blend(motion.lastAngle, motion.angle, alpha);
         const spin = this.occupied ? blendSpin(motion.lastSpin, motion.spin, alpha) : (pose.odometer ?? this.odometer) / .36;
         const wheelX = x * .975, wheelY = .37 + blend(motion.lastTravel, motion.travel, alpha), wheelZ = axle * length * .306;
-        const tireX = Math.cos(angle) * s, tireZ = -Math.sin(angle) * s;
         m.part('roadWheel', wheelX, wheelY, wheelZ, .248, .36, .36, 0xffffff, spin * s, angle + (s < 0 ? Math.PI : 0));
         if (this.occupied) {
+          const tireX = Math.cos(angle) * s, tireZ = -Math.sin(angle) * s;
           for (let spoke = 0; spoke < 3; spoke++) {
             m.part('box', wheelX + tireX * .154, wheelY, wheelZ + tireZ * .154, .015, .407, .036, alloy, spin + spoke * Math.PI / 3, angle);
           }
@@ -230,7 +231,7 @@ export class Vehicle {
     if (gt || sprint) {
       m.part('lamp', 0, belt - .224, -end - .018, width * .69, .039, .028, this.braking ? 0xff422e : 0xb42d20);
     }
-    m.part('shell', 0, belt - .287, -end - .020, .50, .19, .043, rubber);
+    m.part(fittings, 0, belt - .287, -end - .020, .50, .19, .043, rubber);
     m.part('box', 0, belt - .284, -end - .045, .38, .109, .012, 0xdccba4);
     m.part('box', .31, .430, -end - .032, .185, .060, .076, alloy);
     m.part('box', -.31, .430, -end - .032, .185, .060, .076, alloy);

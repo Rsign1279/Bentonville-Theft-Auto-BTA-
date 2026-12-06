@@ -2,9 +2,12 @@ import * as T from 'three'
 import {surfaceMaterial,setLighting} from '../core/remasterRendering'
 import {blockFacadeMaterial} from './blockFacades'
 
-type Surface='paint'|'brick'|'stone'|'paving'|'road'|'turf'|'water'|'glass'|'window'|'churchWindow'|'lamp'|'letter'|'sash'|'sashLit'|'facade'|'greenNS'|'greenEW'|'redNS'|'redEW'
+const signalCells={greenNS:0,redNS:1,greenEW:2,redEW:3} as const
+type Signal=keyof typeof signalCells
+type BatchSurface='paint'|'brick'|'stone'|'paving'|'road'|'turf'|'water'|'glass'|'window'|'churchWindow'|'lamp'|'letter'|'sash'|'sashLit'|'facade'|'signal'
+type Surface=Exclude<BatchSurface,'signal'>|Signal
 type Shape='box'|'post'|'taper'|'crown'|'stone'|'ball'|'cone'|'circle'|'face'|'gothic'|'roof'|'tile'|'bulb'|'hill'
-type Bucket={shape:Shape;surface:Surface;pool?:T.InstancedMesh;items:Item[];next:Item[];cap:number}
+type Bucket={shape:Shape;surface:BatchSurface;pool?:T.InstancedMesh;items:Item[];next:Item[];cap:number}
 type Item={b:Bucket;m:Float32Array;c:T.Color;cell:number;radius:number}
 type Tier='items'|'detail'|'mid'|'proxy'
 type Chunk={x:number;z:number;items:Item[];detail:Item[];mid:Item[];proxy:Item[];bounds:T.Box3}
@@ -106,7 +109,7 @@ export class Fabric {
   chunks=new Map<string,Chunk>()
   buckets=new Map<string,Bucket>()
   geo:Record<Shape,T.BufferGeometry>
-  mat:Record<Surface,T.Material>
+  mat:Record<BatchSurface,T.Material>
   press=new Letterpress()
   private cx=Infinity;private cz=Infinity;private lastReach=-1
   private frustum=new T.Frustum()
@@ -119,6 +122,8 @@ export class Fabric {
   private readonly flatRoad: T.MeshBasicMaterial
   private readonly flatPaving: T.MeshBasicMaterial
   private readonly simpleSurfaces: Record<'brick'|'stone'|'paving',T.Material>
+  private readonly signalColors=[0x76e6ad,0x412d29,0x1c3933,0xff7764].map(color=>new T.Color(color))
+  private nsGreen=true
   private shadowsOn=false
   private isWet=false
   tier:Tier='items'
@@ -132,7 +137,12 @@ export class Fabric {
     const radial=software?5:7
     this.geo={box:new T.BoxGeometry(1,1,1),post:new T.CylinderGeometry(.5,.5,1,radial),taper:new T.CylinderGeometry(.34,.5,1,radial),crown:new T.IcosahedronGeometry(.58,0),stone:new T.DodecahedronGeometry(.59,0),ball:new T.IcosahedronGeometry(.5,software?0:1),bulb:new T.OctahedronGeometry(.54),cone:new T.ConeGeometry(.5,1,software?5:8),circle:new T.CylinderGeometry(.5,.5,1,software?24:56),face:new T.PlaneGeometry(1,1),gothic:pointedArch(),roof:pitchedRoof(),tile:new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),hill:new T.SphereGeometry(.5,software?9:14,software?3:5,0,Math.PI*2,0,Math.PI/2)}
     const glow=()=>new T.MeshLambertMaterial({emissive:0xffffff,emissiveIntensity:0})
-    const basic=()=>new T.MeshBasicMaterial()
+    const signal=new T.MeshBasicMaterial()
+    signal.onBeforeCompile=s=>{
+      s.uniforms.signalColors={value:this.signalColors}
+      s.vertexShader='attribute float plaqueCell;\nuniform vec3 signalColors[4];\n'+s.vertexShader.replace('#include <color_vertex>',`#include <color_vertex>
+        vColor.xyz *= signalColors[int(plaqueCell + 0.5)];`)
+    }
     const letter=new T.MeshBasicMaterial({map:this.press.map})
     const sash=new T.MeshLambertMaterial({map:this.press.map}),sashLit=new T.MeshLambertMaterial({map:this.press.map,emissive:0xffffff,emissiveIntensity:0})
     for(const m of [letter,sash,sashLit])m.onBeforeCompile=s=>{
@@ -140,7 +150,7 @@ export class Fabric {
       vMapUv = vec2((mod(plaqueCell,4.) + .003 + .994*uv.x)/4., (31.-floor(plaqueCell/4.)+.015+.97*uv.y)/32.);`)
       if(m===sashLit)s.fragmentShader=s.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n totalEmissiveRadiance *= diffuseColor.rgb;')
     }
-    this.mat={paint:new T.MeshLambertMaterial(),brick:software?this.simpleSurfaces.brick:surfaceMaterial('brick'),stone:software?this.simpleSurfaces.stone:surfaceMaterial('stone'),road:software?this.flatRoad:surfaceMaterial('asphalt'),paving:software?this.simpleSurfaces.paving:surfaceMaterial('paving'),turf:software?new T.MeshLambertMaterial():turfMaterial(),water:new T.MeshPhongMaterial({color:0xffffff,specular:0x829b9b,shininess:40}),glass:new T.MeshPhongMaterial({shininess:24,specular:0x9cb8b6}),window:glow(),churchWindow:churchGlass(),lamp:glow(),letter,sash,sashLit,facade:blockFacadeMaterial(software),greenNS:basic(),greenEW:basic(),redNS:basic(),redEW:basic()}
+    this.mat={paint:new T.MeshLambertMaterial(),brick:software?this.simpleSurfaces.brick:surfaceMaterial('brick'),stone:software?this.simpleSurfaces.stone:surfaceMaterial('stone'),road:software?this.flatRoad:surfaceMaterial('asphalt'),paving:software?this.simpleSurfaces.paving:surfaceMaterial('paving'),turf:software?new T.MeshLambertMaterial():turfMaterial(),water:new T.MeshPhongMaterial({color:0xffffff,specular:0x829b9b,shininess:40}),glass:new T.MeshPhongMaterial({shininess:24,specular:0x9cb8b6}),window:glow(),churchWindow:churchGlass(),lamp:glow(),letter,sash,sashLit,facade:blockFacadeMaterial(software),signal}
     for(const k of ['window','lamp'] as const)this.mat[k].onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n totalEmissiveRadiance *= diffuseColor.rgb;')}
   }
   shape(shape:Shape,x:number,y:number,z:number,w:number,h:number,d:number,color:number,surface:Surface='paint',yaw=0,roll=0,pitch=0,cell=-1){
@@ -154,9 +164,14 @@ export class Fabric {
       if(surface==='glass'||surface==='turf')surface='paint'
       if(shape==='ball'||shape==='stone')shape='crown'
     }
-    const key=shape+'/'+surface
+    let batchSurface:BatchSurface
+    if(surface==='greenNS'||surface==='redNS'||surface==='greenEW'||surface==='redEW'){
+      batchSurface='signal'
+      cell=signalCells[surface]
+    }else batchSurface=surface
+    const key=shape+'/'+batchSurface
     let b=this.buckets.get(key)
-    if(!b){b={shape,surface,items:[],next:[],cap:0};this.buckets.set(key,b)}
+    if(!b){b={shape,surface:batchSurface,items:[],next:[],cap:0};this.buckets.set(key,b)}
     const ix=Math.floor(x/32),iz=Math.floor(z/32),id=`${ix}:${iz}`
     let c=this.chunks.get(id);if(!c){c={x:ix,z:iz,items:[],detail:[],mid:[],proxy:[],bounds:new T.Box3()};this.chunks.set(id,c)}
     const m=dummy.matrix.elements
@@ -235,10 +250,11 @@ export class Fabric {
       b.next=previous
       b.items=items
       if(count>b.cap){
-        if(b.pool){this.scene.remove(b.pool);b.pool.dispose();if(b.shape==='face')b.pool.geometry.dispose()}
+        const cells=b.shape==='face'||b.surface==='signal'
+        if(b.pool){this.scene.remove(b.pool);b.pool.dispose();if(cells)b.pool.geometry.dispose()}
         b.cap=Math.max(24,2**Math.ceil(Math.log2(count*1.08)))
-        const g=b.shape==='face'?this.geo[b.shape].clone():this.geo[b.shape]
-        if(b.shape==='face')g.setAttribute('plaqueCell',new T.InstancedBufferAttribute(new Float32Array(b.cap),1).setUsage(T.DynamicDrawUsage))
+        const g=cells?this.geo[b.shape].clone():this.geo[b.shape]
+        if(cells)g.setAttribute('plaqueCell',new T.InstancedBufferAttribute(new Float32Array(b.cap),1).setUsage(T.DynamicDrawUsage))
         b.pool=new T.InstancedMesh(g,this.material(b),b.cap)
         b.pool.name=`City / ${b.shape} ${b.surface}`
         b.pool.instanceMatrix.setUsage(T.DynamicDrawUsage)
@@ -291,10 +307,13 @@ export class Fabric {
     this.wetRoad?.color.setRGB(1-.36*wet,1-.32*wet,1-.26*wet)
     if(groundLight){(this.flatRoad as T.MeshBasicMaterial).color.copy(groundLight);(this.flatPaving as T.MeshBasicMaterial).color.copy(groundLight)}
     const ns=Math.floor(time/8)%2===0
-    ;(this.mat.greenNS as T.MeshBasicMaterial).color.setHex(ns?0x76e6ad:0x1c3933)
-    ;(this.mat.redNS as T.MeshBasicMaterial).color.setHex(ns?0x412d29:0xff7764)
-    ;(this.mat.greenEW as T.MeshBasicMaterial).color.setHex(ns?0x1c3933:0x76e6ad)
-    ;(this.mat.redEW as T.MeshBasicMaterial).color.setHex(ns?0xff7764:0x412d29)
+    if(ns!==this.nsGreen){
+      this.nsGreen=ns
+      this.signalColors[0].setHex(ns?0x76e6ad:0x1c3933)
+      this.signalColors[1].setHex(ns?0x412d29:0xff7764)
+      this.signalColors[2].setHex(ns?0x1c3933:0x76e6ad)
+      this.signalColors[3].setHex(ns?0xff7764:0x412d29)
+    }
   }
 }
 export function tree(f:Fabric,x:number,z:number,h:number,r:number,c:number,seed:number,y=0,crown=true){

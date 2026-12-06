@@ -9,13 +9,13 @@ const { outputFiles: [module] } = await build({
       export { AdaptiveResolution } from './src/core/graphics';
       export { RenderTiming } from './src/core/renderTiming';
       export { REFLECTION_EXCLUDED_LAYER, WetPuddles } from './src/core/remasterRendering';
-      export { PerspectiveCamera, Scene } from 'three';
+      export { PerspectiveCamera, Scene, Vector4 } from 'three';
     `,
     resolveDir: fileURLToPath(new URL('..', import.meta.url)),
   },
   bundle: true, format: 'esm', write: false,
 });
-const { AdaptiveResolution, RenderTiming, PerspectiveCamera, Scene, REFLECTION_EXCLUDED_LAYER, WetPuddles } =
+const { AdaptiveResolution, RenderTiming, PerspectiveCamera, Scene, Vector4, REFLECTION_EXCLUDED_LAYER, WetPuddles } =
   await import('data:text/javascript;base64,' + Buffer.from(module.contents).toString('base64'));
 
 function frames(adaptive, scale, elapsed, count) {
@@ -96,6 +96,7 @@ test('wet reflections cull sites and reuse the capture until its next scheduled 
   const mainCounters = { calls: 2, triangles: 9, lines: 3, points: 0 };
   const mainTarget = {};
   let target = mainTarget;
+  let viewport;
   const renderer = {
     xr: { enabled: true },
     shadowMap: { autoUpdate: true, needsUpdate: true },
@@ -109,6 +110,8 @@ test('wet reflections cull sites and reuse the capture until its next scheduled 
       assert.deepEqual(this.shadowMap, { autoUpdate: false, needsUpdate: false });
       assert.equal(puddles.mesh.visible, false);
       assert.equal(reflectedCamera.layers.isEnabled(REFLECTION_EXCLUDED_LAYER), false);
+      viewport = target.viewport.clone();
+      if (target.scissorTest) assert.ok(target.scissor.equals(target.viewport));
       this.info.render.frame++;
       this.info.render.calls += 7;
       this.info.render.triangles += 42;
@@ -139,6 +142,16 @@ test('wet reflections cull sites and reuse the capture until its next scheduled 
   assert.equal(puddles.mesh.position.z, -8, 'chooses the visible site over a closer site behind the camera');
   const projection = puddles.mesh.material.uniforms.textureMatrix.value;
   const initialProjection = projection.clone();
+  assert.ok(viewport.z * viewport.w < 320 * 160 / 4, 'captures only the map area sampled by the puddle');
+  assert.equal(puddles.stats.capturePixels, viewport.z * viewport.w);
+  for (const [x, y] of [[-.4, .2], [.35, -.3]]) {
+    const position = new Vector4(x, y, 0, 1);
+    const screen = position.clone().applyMatrix4(puddles.mesh.matrixWorld)
+      .applyMatrix4(camera.matrixWorldInverse).applyMatrix4(camera.projectionMatrix);
+    const capture = position.applyMatrix4(projection);
+    assert.ok(Math.abs(capture.x / capture.w - (.5 - screen.x / screen.w / 2)) < 1e-10);
+    assert.ok(Math.abs(capture.y / capture.w - (.5 + screen.y / screen.w / 2)) < 1e-10);
+  }
   camera.position.x = .9;
   aim(0, -8);
   frame(17);
@@ -159,6 +172,14 @@ test('wet reflections cull sites and reuse the capture until its next scheduled 
   assert.equal(puddles.mesh.visible, false);
   aim(0, 3);
   frame(100);
-  assert.deepEqual(puddles.stats, { passes: 5, calls: 35, triangles: 210, width: 320, height: 160 });
+  const { capturePixels, ...totals } = puddles.stats;
+  assert.deepEqual(totals, { passes: 5, calls: 35, triangles: 210, width: 320, height: 160 });
+  assert.ok(capturePixels < 5 * 320 * 160);
+
+  camera.position.set(0, .3, -8);
+  aim(0, -9);
+  frame(110, true);
+  assert.deepEqual(viewport.toArray(), [0, 0, 320, 160], 'uses the complete capture for near-plane intersections');
+  assert.equal(puddles.stats.capturePixels - capturePixels, 320 * 160);
   puddles.dispose();
 });

@@ -6,6 +6,7 @@ import {RenderMotion} from './core/renderMotion';
 import {ContactShadows} from './core/contactShadows';
 import {AdaptiveResolution,graphicsDefaults,presets,type Quality} from './core/graphics';
 import {RenderTiming} from './core/renderTiming';
+import {ShadowRefresh} from './core/shadowRefresh';
 import {applyExposure,REFLECTION_EXCLUDED_LAYER,WetPuddles} from './core/remasterRendering';
 import {angleDelta,clamp,STEP} from './core/time';
 import {circleBox,SpatialHash} from './core/spatial';
@@ -79,7 +80,7 @@ let quality:Quality=graphics.quality;
 let winterEnabled=true;
 try{winterEnabled=localStorage.getItem('ozark-after-hours.winter-lights')!=='off'}catch{}
 let autoResolution=false;
-let lastShadowTime=-Infinity,lastShadowX=0,lastShadowZ=0,lastShadowYaw=0;
+const shadowRefresh=new ShadowRefresh();
 let padImpact:{reason:'wall'|'traffic';strength:number;at:number}|null=null,padImpactCount=0;
 let needsDraw=true;
 let sessionOutcome:''|'Busted'|'Wasted'='';
@@ -242,7 +243,7 @@ function resize(){
 function setShadows(enabled:boolean){
   renderer.shadowMap.enabled=enabled;
   renderer.shadowMap.needsUpdate=enabled;
-  lastShadowTime=-Infinity;
+  shadowRefresh.invalidate();
   weather.shadows(enabled);city.shadows(enabled);
   needsDraw=true;
 }
@@ -529,6 +530,9 @@ function draw(dt:number,interpolation:number){
     models.begin();contactShadows.begin();
     if(outdoor){
       const detailRange=graphics.software?36:92;
+      const view=camera.matrixWorldInverse.elements;
+      // Roundoff in bevels stays below one resolution-scaled pixel at this depth.
+      const bevelDepth=canvas.height*camera.projectionMatrix.elements[5]/30+3;
       for(const v of traffic.cars){
         if(!v.active)continue;
         const dx=v.x-camera.position.x,dz=v.z-camera.position.z,rangeSq=dx*dx+dz*dz;
@@ -536,7 +540,8 @@ function draw(dt:number,interpolation:number){
         const pose=vehicleMotion.sample(v,alpha),bike=v.kind==='Bike';
         const ground=city.walkableHeight(pose.x,pose.z),simplified=v!==car&&rangeSq>detailRange*detailRange;
         if(bike&&v!==car)pose.bodyHeight=ground;
-        v.draw(models,renderTime,v===car&&cockpit,pose,simplified);
+        const depth=-(view[2]*pose.x+view[6]*(pose.bodyHeight+1)+view[10]*pose.z+view[14]);
+        v.draw(models,renderTime,v===car&&cockpit,pose,simplified,graphics.software||v===car||depth<=bevelDepth);
         if(rangeSq<72*72)contactShadows.add(pose.x,ground,pose.z,pose.yaw,bike?.86:2.65,bike?2.35:5.05);
       }
       if(!raceReturn){
@@ -566,13 +571,9 @@ function draw(dt:number,interpolation:number){
     }
     contactShadows.finish();models.finish();
     const shadows=renderer.shadowMap;
-    // Overcast lighting still uses the previous shadow map between captures.
-    const shadowInterval=(quality==='cinematic'?1/30:1/20)+weather.wet*.065;
-    const shadowTravel=2.5+weather.wet*2;
-    if(shadows.enabled&&(cameraCut||t-lastShadowTime>=shadowInterval||
-      Math.abs(player.x-lastShadowX)+Math.abs(player.z-lastShadowZ)>shadowTravel||Math.abs(angleDelta(lastShadowYaw,viewYaw))>.32)){
+    // Interiors sit outside the outdoor map and have no sun-shadow casters.
+    if(shadows.enabled&&outdoor&&shadowRefresh.update(t,player.x,player.z,camera.matrixWorld.elements,quality,weather.wet,cameraCut)){
       shadows.needsUpdate=true;
-      lastShadowTime=t;lastShadowX=player.x;lastShadowZ=player.z;lastShadowYaw=viewYaw;
     }
     if(renderTiming)renderTiming.render(renderScene,shadows.enabled&&shadows.needsUpdate);
     else renderScene();

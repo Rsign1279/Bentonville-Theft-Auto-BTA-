@@ -4,7 +4,7 @@ import {isHistoricChurch} from './downtownLandmarks'
 import {buildings, type Footprint} from './mapData'
 
 type Item = {m: Float32Array; color: T.Color; cell: number; detail: boolean}
-type Batch = {geometry: T.BufferGeometry; material: T.Material; cells: boolean; mesh?: T.InstancedMesh}
+type Batch = {geometry: T.BufferGeometry; material: T.Material; cells: boolean; mesh?: T.InstancedMesh; items: Item[]; next: Item[]}
 type Frontage = {x: number; z: number; sin: number; cos: number; bound: T.Sphere; items: Item[][]; lod: 0 | 1 | 2}
 
 const painted = [0xd6c9ad, 0x778a74, 0xe1dccd, 0x6d3a30, 0x35544b, 0x3b403c, 0xb7a98c]
@@ -156,7 +156,7 @@ export class Storefronts {
   private readonly software: boolean
   private readonly batches: Batch[] = []
   private readonly frontages: Frontage[] = []
-  private readonly selected: {front: Frontage; detail: boolean}[] = []
+  private readonly selected: Frontage[] = []
   private readonly frustum = new T.Frustum()
   private readonly projectionView = new T.Matrix4()
   private readonly previousEye = new T.Vector3(Infinity, Infinity, Infinity)
@@ -174,12 +174,14 @@ export class Storefronts {
     const atlas = interiorAtlas(software)
     this.backMat = software
       ? new T.MeshBasicMaterial({map: atlas})
-      : new T.MeshLambertMaterial({map: atlas, emissive: 0xffffff, emissiveMap: atlas, emissiveIntensity: .2})
+      : new T.MeshLambertMaterial({map: atlas, emissive: 0xffffff, emissiveIntensity: .2})
     this.backMat.onBeforeCompile = shader => {
       shader.vertexShader = 'attribute float interiorCell;\n' + shader.vertexShader.replace('#include <uv_vertex>', `
         #include <uv_vertex>
-        vMapUv = vec2((mod(interiorCell,4.)+.006+.988*uv.x)/4.,(3.-floor(interiorCell/4.)+.006+.988*uv.y)/4.);
-        ${software ? '' : 'vEmissiveMapUv = vMapUv;'}`)
+        vMapUv = vec2((mod(interiorCell,4.)+.006+.988*uv.x)/4.,(3.-floor(interiorCell/4.)+.006+.988*uv.y)/4.);`)
+      if (!software) shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <emissivemap_fragment>', 'totalEmissiveRadiance *= sampledDiffuseColor.rgb;',
+      )
     }
     this.backMat.customProgramCacheKey = () => software ? 'storefront-lightweight-back' : 'storefront-back'
     this.glassMat = new T.MeshPhongMaterial({map: software ? null : reflectionMap(), color: 0xa9bcb8, specular: 0xdfeeea, shininess: 120, transparent: true, opacity: .20, depthWrite: false})
@@ -204,7 +206,7 @@ export class Storefronts {
     this.spillMat = new T.MeshBasicMaterial({map: software ? null : spillMap(), transparent: true, opacity: .04, depthWrite: false, blending: T.AdditiveBlending})
 
     const batch = (geometry: T.BufferGeometry, material: T.Material, cells = false) => {
-      this.batches.push({geometry, material, cells})
+      this.batches.push({geometry, material, cells, items: [], next: []})
       return this.batches.length - 1
     }
     const paint = batch(boxGeo, new T.MeshLambertMaterial())
@@ -358,7 +360,7 @@ export class Storefronts {
       if (distance <= (this.software ? 72 : 128) && depth >= -6 && this.frustum.intersectsSphere(front.bound)) {
         // Past this range the baked window view carries the small interior props.
         lod = !this.software && distance < (front.lod === 2 ? 36 : 32) ? 2 : 1
-        this.selected.push({front, detail: lod === 2})
+        this.selected.push(front)
       }
       changed ||= front.lod !== lod
       front.lod = lod
@@ -367,12 +369,23 @@ export class Storefronts {
 
     for (let layer = 0; layer < this.batches.length; layer++) {
       const batch = this.batches[layer]
-      let count = 0
-      for (const {front, detail} of this.selected) {
-        for (const item of front.items[layer]) if (detail || !item.detail) count++
+      const items = batch.next, previous = batch.items
+      items.length = 0
+      for (const front of this.selected) {
+        for (const item of front.items[layer]) if (front.lod === 2 || !item.detail) items.push(item)
       }
+      const count = items.length
+      let first = 0, last = count
+      while (first < count && first < previous.length && items[first] === previous[first]) first++
+      if (first === count && count === previous.length) continue
+      if (count === previous.length) while (last > first && items[last - 1] === previous[last - 1]) last--
+      batch.items = items
+      batch.next = previous
       if (count === 0) {
-        if (batch.mesh) batch.mesh.count = 0
+        if (batch.mesh) {
+          batch.mesh.count = 0
+          batch.mesh.visible = false
+        }
         continue
       }
       if (!batch.mesh || count > batch.mesh.instanceMatrix.count) {
@@ -386,22 +399,22 @@ export class Storefronts {
         mesh.instanceColor = new T.InstancedBufferAttribute(new Float32Array(capacity * 3), 3).setUsage(T.DynamicDrawUsage)
         mesh.frustumCulled = false // Each active storefront has already been culled against its own bounds.
         this.group.add(mesh)
+        first = 0
       }
       const mesh = batch.mesh
+      mesh.count = count
+      mesh.visible = true
+      if (first === last) continue
+      const matrices = mesh.instanceMatrix.array as Float32Array
       const cells = batch.cells ? mesh.geometry.getAttribute('interiorCell') as T.InstancedBufferAttribute : undefined
-      mesh.count = 0
-      for (const {front, detail} of this.selected) {
-        for (const item of front.items[layer]) {
-          if (item.detail && !detail) continue
-          const index = mesh.count++
-          ;(mesh.instanceMatrix.array as Float32Array).set(item.m, index * 16)
-          mesh.setColorAt(index, item.color)
-          cells?.setX(index, item.cell)
-        }
+      for (let index = first; index < last; index++) {
+        const item = items[index]
+        matrices.set(item.m, index * 16)
+        mesh.setColorAt(index, item.color)
+        cells?.setX(index, item.cell)
       }
       const upload = (attribute: T.InstancedBufferAttribute) => {
-        attribute.clearUpdateRanges()
-        attribute.addUpdateRange(0, count * attribute.itemSize)
+        attribute.addUpdateRange(first * attribute.itemSize, (last - first) * attribute.itemSize)
         attribute.needsUpdate = true
       }
       upload(mesh.instanceMatrix)

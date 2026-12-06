@@ -77,7 +77,7 @@ function leafPath(c:CanvasRenderingContext2D,length:number,width:number){
   c.closePath();
 }
 
-function leafSheet():{map:T.Texture;normalMap:T.Texture;roughnessMap:T.Texture}{
+function leafSheet(){
   const paint=document.createElement('canvas'),relief=document.createElement('canvas');
   paint.width=paint.height=relief.width=relief.height=ATLAS;
   const pctx=paint.getContext('2d'),hctx=relief.getContext('2d');
@@ -133,11 +133,7 @@ function leafSheet():{map:T.Texture;normalMap:T.Texture;roughnessMap:T.Texture}{
 
   const albedo=pctx.getImageData(0,0,ATLAS,ATLAS).data;
   const heights=hctx.getImageData(0,0,ATLAS,ATLAS).data;
-  const normalCanvas=document.createElement('canvas'),roughCanvas=document.createElement('canvas');
-  normalCanvas.width=normalCanvas.height=roughCanvas.width=roughCanvas.height=ATLAS;
-  const nctx=normalCanvas.getContext('2d'),rctx=roughCanvas.getContext('2d');
-  if(!nctx||!rctx)throw new Error('Ozark foliage requires a 2D canvas context');
-  const normals=nctx.createImageData(ATLAS,ATLAS),rough=rctx.createImageData(ATLAS,ATLAS),mask=ATLAS-1;
+  const details=new Uint8Array(ATLAS*ATLAS*4),mask=ATLAS-1;
   const height=(x:number,y:number)=>heights[(((y&mask)*ATLAS)+(x&mask))*4]/255;
 
   for(let y=0;y<ATLAS;y++){
@@ -145,26 +141,24 @@ function leafSheet():{map:T.Texture;normalMap:T.Texture;roughnessMap:T.Texture}{
       const i=(y*ATLAS+x)*4,h=height(x,y);
       const dx=(height(x-1,y)-height(x+1,y))*4.6,dy=(height(x,y-1)-height(x,y+1))*4.6;
       const inv=1/Math.sqrt(dx*dx+dy*dy+1);
-      normals.data[i]=(.5+.5*dx*inv)*255;
-      normals.data[i+1]=(.5+.5*dy*inv)*255;
-      normals.data[i+2]=(.5+.5*inv)*255;
-      normals.data[i+3]=255;
-      const r=albedo[i+3]>96?.40+.46*(1-h):.97;
-      rough.data[i]=rough.data[i+1]=rough.data[i+2]=r*255;
-      rough.data[i+3]=255;
+      // Match the flipped CanvasTexture UVs with straight-alpha typed pixels.
+      const pixel=((mask-y)*ATLAS+x)*4;
+      details[pixel]=Math.round((.5+.5*dx*inv)*255);
+      details[pixel+1]=Math.round((.5+.5*dy*inv)*255);
+      details[pixel+2]=Math.round((.5+.5*inv)*255);
+      details[pixel+3]=Math.round((albedo[i+3]>96?.40+.46*(1-h):.97)*255);
     }
   }
-  nctx.putImageData(normals,0,0);
-  rctx.putImageData(rough,0,0);
-
   const map=new T.CanvasTexture(paint);
   map.colorSpace=T.SRGBColorSpace;
   map.anisotropy=8;
-  const normalMap=new T.CanvasTexture(normalCanvas);
+  const normalMap=new T.DataTexture(details,ATLAS,ATLAS);
+  normalMap.magFilter=T.LinearFilter;
+  normalMap.minFilter=T.LinearMipmapLinearFilter;
+  normalMap.generateMipmaps=true;
   normalMap.anisotropy=4;
-  const roughnessMap=new T.CanvasTexture(roughCanvas);
-  roughnessMap.anisotropy=2;
-  return {map,normalMap,roughnessMap};
+  normalMap.needsUpdate=true;
+  return {map,normalMap};
 }
 
 const SHEET_MID=new T.Color(0x6a8548);
@@ -212,9 +206,10 @@ function buildLobes(form:Form,reach:number,half:number,rng:()=>number):Lobe[]{
 const dir=new T.Vector3(),face=new T.Vector3(),u=new T.Vector3(),v=new T.Vector3();
 const corner=[0,1,2,3].map(()=>new T.Vector3());
 
-function canopyGeometry(tier:0|1|2):T.BufferGeometry{
+function canopyGeometries(){
   const position:number[]=[],normal:number[]=[],uv:number[]=[],color:number[]=[],wind:number[]=[];
-  const quadU=[1,-1,-1,1],quadV=[1,1,-1,-1],uvU=[1,0,0,1],uvV=[1,1,0,0],order=[0,1,2,0,2,3];
+  const indices:number[][]=[[],[],[]];
+  const quadU=[1,-1,-1,1],quadV=[1,1,-1,-1],uvU=[1,0,0,1],uvV=[1,1,0,0];
 
   OZARK_CANOPY_ANCHORS.forEach((tree,index)=>{
     const form=FORM[tree.species],rng=seeded(tree.seed+index*7919);
@@ -227,7 +222,7 @@ function canopyGeometry(tier:0|1|2):T.BufferGeometry{
     let total=0;
     for(const lobe of lobes)total+=lobe.r*lobe.r;
 
-    for(let i=0;i<form.cards[tier];i++){
+    for(let i=0;i<form.cards[2];i++){
       let pick=rng()*total,lobe=lobes[0];
       for(const candidate of lobes){
         pick-=candidate.r*candidate.r;
@@ -276,7 +271,8 @@ function canopyGeometry(tier:0|1|2):T.BufferGeometry{
         );
       }
 
-      for(const o of order){
+      const first=position.length/3;
+      for(let o=0;o<4;o++){
         const c=corner[o];
         position.push(c.x,c.y,c.z);
         normal.push(face.x,face.y,face.z);
@@ -285,18 +281,37 @@ function canopyGeometry(tier:0|1|2):T.BufferGeometry{
         color.push(t[0]*k,t[1]*k,t[2]*k);
         wind.push(phase,flex*((o===0||o===2)?1.03:.97),flutter+(o&1)*.02);
       }
+      for(let tier=0;tier<3;tier++){
+        if(i<form.cards[tier])indices[tier].push(first,first+1,first+2,first,first+2,first+3);
+      }
     }
   });
 
-  const geometry=new T.BufferGeometry();
-  geometry.setAttribute('position',new T.Float32BufferAttribute(position,3));
-  geometry.setAttribute('normal',new T.Float32BufferAttribute(normal,3));
-  geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
-  geometry.setAttribute('color',new T.Float32BufferAttribute(color,3));
-  geometry.setAttribute('aWind',new T.Float32BufferAttribute(wind,3));
-  geometry.computeBoundingSphere();
-  geometry.name=`ozark-canopy-${tier}`;
-  return geometry;
+  // Every tier uses the same sampled cards up to its per-tree budget. Keep
+  // the attributes resident once and change only which triangles reference them.
+  const attributes={
+    position:new T.Float32BufferAttribute(position,3),
+    normal:new T.Float32BufferAttribute(normal,3),
+    uv:new T.Float32BufferAttribute(uv,2),
+    color:new T.Float32BufferAttribute(color,3),
+    aWind:new T.Float32BufferAttribute(wind,3),
+  };
+  const point=new T.Vector3(),box=new T.Box3();
+  return indices.map((index,tier)=>{
+    const geometry=new T.BufferGeometry();
+    for(const [name,attribute] of Object.entries(attributes))geometry.setAttribute(name,attribute);
+    geometry.setIndex(index);
+    const bounds=new T.Sphere();
+    box.makeEmpty();
+    for(const i of index)box.expandByPoint(point.fromArray(position,i*3));
+    box.getCenter(bounds.center);
+    let radiusSquared=0;
+    for(const i of index)radiusSquared=Math.max(radiusSquared,bounds.center.distanceToSquared(point.fromArray(position,i*3)));
+    bounds.radius=Math.sqrt(radiusSquared)+.3;
+    geometry.boundingSphere=bounds;
+    geometry.name=`ozark-canopy-${tier}`;
+    return geometry;
+  });
 }
 
 const BARK_LINEAR=new T.Color(BARK);
@@ -453,7 +468,19 @@ attribute vec3 aWind;`);
   transformed.y+=aWind.y*uWind*(0.022*wave*gust+0.006*flutter);
 }`);
   };
-  material.onBeforeCompile=wind;
+  material.onBeforeCompile=shader=>{
+    wind(shader);
+    shader.fragmentShader=shader.fragmentShader
+      .replace('#include <roughnessmap_fragment>',`
+vec4 leafDetail = texture2D(normalMap, vNormalMapUv);
+float roughnessFactor = roughness * leafDetail.a;
+`)
+      .replace('#include <normal_fragment_maps>',`
+vec3 mapN = leafDetail.xyz * 2.0 - 1.0;
+mapN.xy *= normalScale;
+normal = normalize(tbn * mapN);
+`);
+  };
   simpleLeaves.onBeforeCompile=wind;
 
   const depthMaterial=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,map:sheet.map,alphaTest:.42,side:T.DoubleSide});
@@ -467,8 +494,8 @@ attribute vec3 aWind;`);
   bark.receiveShadow=true;
   scene.add(bark);
 
-  const meshes=([0,1,2] as const).map((tier,i)=>{
-    const mesh=new T.Mesh(canopyGeometry(tier),tier===0?simpleLeaves:material);
+  const meshes=canopyGeometries().map((geometry,i)=>{
+    const mesh=new T.Mesh(geometry,i===0?simpleLeaves:material);
     mesh.name=`ozark-canopy-mesh-${i}`;
     mesh.castShadow=true;
     mesh.receiveShadow=false;

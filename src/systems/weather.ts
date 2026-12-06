@@ -81,9 +81,11 @@ function makeSky() {
     art: { value: horizonArt() }, upper: { value: new THREE.Color() },
     lower: { value: new THREE.Color() }, distant: { value: new THREE.Color() },
     ridge: { value: new THREE.Color() }, cloud: { value: new THREE.Color() },
+    cloudBase: { value: new THREE.Color() },
     solar: { value: new THREE.Vector3() }, sunlight: { value: new THREE.Color() },
     moonlight: { value: new THREE.Color('#ddebf3') },
-    day: { value: 1 }, dusk: { value: 0 }, drift: { value: 0 }, wetness: { value: 0 },
+    sunBlend: { value: 1 }, moonBlend: { value: 0 }, horizonBlend: { value: .18 },
+    cloudSun: { value: .53 }, cloudOpacity: { value: .93 }, drift: { value: 0 },
   };
   const material = new THREE.ShaderMaterial({
     uniforms, side: THREE.BackSide, depthWrite: false, toneMapped: false,
@@ -98,39 +100,55 @@ function makeSky() {
       }`,
     fragmentShader: `
       uniform sampler2D art;
-      uniform vec3 upper, lower, distant, ridge, cloud, solar, sunlight, moonlight;
-      uniform float day, dusk, drift, wetness;
+      uniform vec3 upper, lower, distant, ridge, cloud, cloudBase, solar, sunlight, moonlight;
+      uniform float sunBlend, moonBlend, horizonBlend, cloudSun, cloudOpacity, drift;
       varying vec3 ray;
       varying vec2 st;
-      void main() {
+
+      vec3 shadeSky() {
+        // The atlas is four times wider than tall. Guard the band limits by
+        // the bilinear footprint of the larger trilinear mip before branching.
+        vec2 dx = dFdx(st);
+        vec2 dy = dFdy(st);
+        vec2 footprint = abs(dx)+abs(dy);
+        float bandPad = .004 + 2.*(4.*footprint.x+footprint.y);
+        float lo = st.y-bandPad;
+        float hi = st.y+bandPad;
+        if (hi < .46) return ridge;
+
         vec3 dir = normalize(ray);
         float height = max(0., dir.y);
         float sunlightDot = dot(dir, solar);
-        float fade = 1.-wetness*.86;
         float altitude = min(height*1.46,1.);
         vec3 ink = mix(lower, upper, mix(sqrt(altitude),altitude,.19));
         float horizonGlow = 0.;
-        if (day > .001) {
+        if (sunBlend > 0.) {
           float glow = max(0.,sunlightDot);
           float glow2 = glow*glow;
           float glow4 = glow2*glow2;
           float glow8 = glow4*glow4;
           horizonGlow = glow4 * (1.-smoothstep(.01,.47,height));
           float disc = smoothstep(.99994,.999976,sunlightDot);
-          ink = mix(ink,sunlight,min(1.,glow8*glow8*glow2*.22 + horizonGlow*(.18+.35*dusk) + disc)*fade*day);
+          ink = mix(ink,sunlight,min(1.,glow8*glow8*glow2*.22 + horizonGlow*horizonBlend + disc)*sunBlend);
         }
-        if (day < .999) {
+        if (moonBlend > 0.) {
           float moon = smoothstep(.99994,.999976,-sunlightDot);
-          ink = mix(ink,moonlight,moon*(1.-day)*fade);
+          ink = mix(ink,moonlight,moon*moonBlend);
         }
-        vec3 marks = texture2D(art,st).rgb;
-        float cloudInk = texture2D(art,vec2(st.x+drift,st.y)).b;
-        vec3 cloudBase = mix(upper,lower,.66);
-        vec3 cloudColor = mix(cloudBase,mix(cloud,sunlight,horizonGlow*.53*day),smoothstep(.17,.67,cloudInk));
-        ink = mix(ink,cloudColor,cloudInk*(.93+wetness*.06));
-        ink = mix(ink,distant,marks.r);
-        ink = mix(ink,ridge,marks.g);
-        gl_FragColor = vec4(ink, 1.);
+        // Shifted clouds and fixed ridges only share a narrow horizon band.
+        if (hi > .493) {
+          float cloudInk = texture2DGradEXT(art,vec2(st.x+drift,st.y),dx,dy).b;
+          vec3 cloudColor = mix(cloudBase,mix(cloud,sunlight,horizonGlow*cloudSun),smoothstep(.17,.67,cloudInk));
+          ink = mix(ink,cloudColor,cloudInk*cloudOpacity);
+        }
+        if (lo < .535) {
+          vec2 marks = texture2DGradEXT(art,st,dx,dy).rg;
+          ink = mix(mix(ink,distant,marks.r),ridge,marks.g);
+        }
+        return ink;
+      }
+      void main() {
+        gl_FragColor = vec4(shadeSky(),1.);
         #include <colorspace_fragment>
       }`,
   });
@@ -173,10 +191,18 @@ function makeRain() {
       varying float edge;
       void main() {
         vec3 cell = fract(position + vec3(phase.x,-phase.y,0.) - focus/vec3(width,22.,width))-.5;
+        float distanceSq = max(dot(cell.xz,cell.xz),cell.y*cell.y);
+        // Both ends share this value. A fully faded streak can be clipped
+        // before its fragments reach the transparent framebuffer blend.
+        if (distanceSq >= .26) {
+          edge = 0.;
+          gl_Position = vec4(2.,2.,2.,1.);
+          return;
+        }
         vec3 world = focus + cell*vec3(width,22.,width);
         world += vec3(-.14,1.,.04)*tip;
         vec4 view = viewMatrix*vec4(world,1.);
-        edge = (1.-smoothstep(.17,.26,max(dot(cell.xz,cell.xz),cell.y*cell.y)))
+        edge = (1.-smoothstep(.17,.26,distanceSq))
           * smoothstep(.7,2.,-view.z);
         gl_Position = projectionMatrix*view;
       }`,
@@ -293,12 +319,16 @@ export class Weather {
     this.tint(s.distant.value, far);
     this.tint(s.ridge.value, near);
     this.tint(s.cloud.value, vapor);
+    s.cloudBase.value.copy(s.upper.value).lerp(s.lower.value,.66);
     s.solar.value.copy(this.solar);
     s.sunlight.value.copy(this.daySun).lerp(this.duskSun, this.twilight);
-    s.day.value = this.daylight;
-    s.dusk.value = this.twilight;
+    const fade = 1-this.wet*.86;
+    s.sunBlend.value = this.daylight > .001 ? this.daylight*fade : 0;
+    s.moonBlend.value = this.daylight < .999 ? this.night*fade : 0;
+    s.horizonBlend.value = .18+.35*this.twilight;
+    s.cloudSun.value = .53*this.daylight;
+    s.cloudOpacity.value = .93+.06*this.wet;
     s.drift.value = (this.elapsed * .00036) % 1;
-    s.wetness.value = this.wet;
 
     this.fog.color.copy(s.lower.value).lerp(s.distant.value, .42 + this.night * .10);
     this.fog.near = 160 - this.wet * 80;

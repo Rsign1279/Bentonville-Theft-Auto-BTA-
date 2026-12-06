@@ -242,15 +242,23 @@ const VERT_B = `#include <common>
 varying vec3 vRmWorld;
 varying vec3 vRmNormal;`;
 
-const vertexProjection = (normal: string) => `#include <project_vertex>
-  vec4 rmPosition = vec4( transformed, 1.0 );
+// Share the instance transform between the camera, baked material and shadow
+// projections, while retaining Three's model-view depth for coplanar overlays.
+const vertexProjection = (normal: string) => `vec4 rmPosition = vec4( transformed, 1.0 );
+  vec3 rmNormal = ${normal};
+  #ifdef USE_BATCHING
+    rmPosition = batchingMatrix * rmPosition;
+    rmNormal = mat3( batchingMatrix ) * rmNormal;
+  #endif
   #ifdef USE_INSTANCING
     rmPosition = instanceMatrix * rmPosition;
-    vRmNormal = normalize( mat3( modelMatrix ) * mat3( instanceMatrix ) * ${normal} );
-  #else
-    vRmNormal = normalize( mat3( modelMatrix ) * ${normal} );
+    rmNormal = mat3( instanceMatrix ) * rmNormal;
   #endif
-  vRmWorld = ( modelMatrix * rmPosition ).xyz;`;
+  vec4 mvPosition = modelViewMatrix * rmPosition;
+  gl_Position = projectionMatrix * mvPosition;
+  vec4 worldPosition = modelMatrix * rmPosition;
+  vRmWorld = worldPosition.xyz;
+  vRmNormal = normalize( mat3( modelMatrix ) * rmNormal );`;
 /** Lambert/Phong expose objectNormal; the Basic (software) path only has the raw attribute. */
 const VERT_PROJECT = vertexProjection('objectNormal');
 const VERT_PROJECT_BASIC = vertexProjection('normal');
@@ -267,11 +275,10 @@ uniform float rmWet;
 uniform vec3 rmSky;
 varying vec3 vRmWorld;
 varying vec3 vRmNormal;
-float rmGloss;
-vec3 rmWorldNormal;`;
+float rmGloss;`;
 
 const FRAG_SURFACE = `#include <map_fragment>
-  vec3 rmAxis = abs( normalize( vRmNormal ) );
+  vec3 rmAxis = abs( vRmNormal );
   vec2 rmUv;
   vec3 rmT;
   vec3 rmB;
@@ -293,14 +300,14 @@ const FRAG_NORMAL = `#include <normal_fragment_maps>
   vec2 rmSlope = rmPacked.rg * 2.0 - 1.0;
   float rmNormalZ = sqrt( max( 1.0 - dot( rmSlope, rmSlope ), 0.0064 ) );
   rmSlope *= rmNormalScale;
-  rmWorldNormal = normalize( rmT * rmSlope.x + rmB * rmSlope.y + normalize( vRmNormal ) * rmNormalZ );
-  normal = normalize( ( viewMatrix * vec4( rmWorldNormal, 0.0 ) ).xyz );`;
+  vec3 rmWorldNormal = normalize( rmT * rmSlope.x + rmB * rmSlope.y + normalize( vRmNormal ) * rmNormalZ );
+  normal = mat3( viewMatrix ) * rmWorldNormal;`;
 
 const FRAG_SHEEN = `#include <lights_fragment_end>
   {
-    vec3 rmView = normalize( cameraPosition - vRmWorld );
-    float rmFacing = saturate( dot( rmWorldNormal, rmView ) );
-    float rmFresnel = 0.045 + 0.955 * pow( 1.0 - rmFacing, 5.0 );
+    float rmEdge = 1.0 - saturate( dot( normal, geometryViewDir ) );
+    float rmEdge2 = rmEdge * rmEdge;
+    float rmFresnel = 0.045 + 0.955 * rmEdge2 * rmEdge2 * rmEdge;
     reflectedLight.indirectSpecular += rmSky * rmFresnel * rmGloss * ( 0.06 + rmWet * 0.94 );
   }`;
 
@@ -313,7 +320,7 @@ varying vec3 vRmNormal;`;
 
 /** Software path: one albedo sample, no lighting, no normal, no specular. */
 const FRAG_FLAT_SURFACE = `#include <map_fragment>
-  vec3 rmAxis = abs( normalize( vRmNormal ) );
+  vec3 rmAxis = abs( vRmNormal );
   vec2 rmUv = rmAxis.y >= rmAxis.x && rmAxis.y >= rmAxis.z ? vRmWorld.xz : rmAxis.x >= rmAxis.z ? vRmWorld.zy : vRmWorld.xy;
   diffuseColor.rgb *= texture2D( rmAlbedoMap, rmUv / rmScale ).rgb * mix( 1.0, 0.55, rmWet * 0.8 );`;
 
@@ -357,7 +364,8 @@ export function surfaceMaterial(
     shader.uniforms.rmScale = { value: new THREE.Vector2(...profile.size) };
     shader.vertexShader = shader.vertexShader
       .replace(VERT_A, VERT_B)
-      .replace('#include <project_vertex>', mode === 'flat' ? VERT_PROJECT_BASIC : VERT_PROJECT);
+      .replace('#include <project_vertex>', mode === 'flat' ? VERT_PROJECT_BASIC : VERT_PROJECT)
+      .replace('#include <worldpos_vertex>', '');
     if (mode === 'flat' || mode === 'lite') {
       shader.fragmentShader = shader.fragmentShader
         .replace(VERT_A, FRAG_FLAT)
@@ -517,12 +525,16 @@ interface BoundedPuddle extends PuddleSite {
  */
 export class WetPuddles {
   readonly mesh: THREE.Mesh;
-  readonly stats = { passes: 0, calls: 0, triangles: 0, width: 0, height: 0 };
+  readonly stats = { passes: 0, calls: 0, triangles: 0, capturePixels: 0, width: 0, height: 0 };
   private readonly sites: BoundedPuddle[];
   private readonly radius: number;
   private readonly surface: Reflector;
   private readonly viewProjection = new THREE.Matrix4();
   private readonly frustum = new THREE.Frustum();
+  private readonly captureCamera = new THREE.PerspectiveCamera();
+  private readonly captureWindow = new THREE.Matrix4();
+  private readonly captureUV = new THREE.Matrix4();
+  private readonly corner = new THREE.Vector4();
   private current = -1;
   private now = 0;
   private nextCapture = -Infinity;
@@ -594,16 +606,20 @@ void main(){
       const info = renderer.info, counters = info.render;
       const autoReset = info.autoReset, updateShadows = renderer.shadowMap.needsUpdate;
       const { calls, triangles, lines, points, frame } = counters;
+      const captureCamera = this.prepareCapture(camera);
       // Keep the main draw counters intact and reuse its existing shadow map.
       info.autoReset = false;
       renderer.shadowMap.needsUpdate = false;
       try {
-        reflect.call(this.surface, renderer, renderedScene, camera, geometry, drawMaterial, group);
+        reflect.call(this.surface, renderer, renderedScene, captureCamera, geometry, drawMaterial, group);
         if (counters.frame !== frame) {
+          if (captureCamera !== camera) material.uniforms.textureMatrix.value.premultiply(this.captureUV);
+          const viewport = this.surface.getRenderTarget().viewport;
           this.nextCapture = this.now + 1000 / 12;
           this.stats.passes++;
           this.stats.calls += counters.calls - calls;
           this.stats.triangles += counters.triangles - triangles;
+          this.stats.capturePixels += viewport.z * viewport.w;
         }
       } finally {
         info.autoReset = autoReset;
@@ -616,6 +632,52 @@ void main(){
     };
     scene.add(this.surface);
     this.mesh = this.surface as unknown as THREE.Mesh;
+  }
+
+  private prepareCapture(camera: THREE.Camera) {
+    const target = this.surface.getRenderTarget();
+    const { width, height } = target;
+    target.viewport.set(0, 0, width, height);
+    target.scissorTest = false;
+    if (!(camera instanceof THREE.PerspectiveCamera) || camera.projectionMatrix.elements[8] !== 0 || camera.viewport) {
+      return camera;
+    }
+
+    this.viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    let left = Infinity, bottom = Infinity, right = -Infinity, top = -Infinity;
+    for (const x of [-.5, .5]) for (const y of [-.5, .5]) {
+      const clip = this.corner.set(x, y, 0, 1).applyMatrix4(this.surface.matrixWorld).applyMatrix4(this.viewProjection);
+      // A corner behind the near plane does not bound the visible polygon.
+      if (clip.z <= -clip.w) return camera;
+      // Reflection reverses the camera's handedness, flipping projected X.
+      const u = (.5 - .5 * clip.x / clip.w) * width;
+      const v = (.5 + .5 * clip.y / clip.w) * height;
+      left = Math.min(left, u); right = Math.max(right, u);
+      bottom = Math.min(bottom, v); top = Math.max(top, v);
+    }
+
+    // Keep texels for the ripple offset and linear filtering around the window.
+    const padX = Math.ceil(width * .0026) + 2;
+    left = Math.max(0, Math.floor(left) - padX);
+    right = Math.min(width, Math.ceil(right) + padX);
+    bottom = Math.max(0, Math.floor(bottom) - 2);
+    top = Math.min(height, Math.ceil(top) + 2);
+    const w = right - left, h = top - bottom;
+    if (w <= 0 || h <= 0 || (w === width && h === height)) return camera;
+
+    const scaleX = w / width, scaleY = h / height;
+    const offsetX = left / width, offsetY = bottom / height;
+    const cx = offsetX * 2 + scaleX - 1, cy = offsetY * 2 + scaleY - 1;
+    this.captureWindow.set(1 / scaleX, 0, 0, -cx / scaleX, 0, 1 / scaleY, 0, -cy / scaleY, 0, 0, 1, 0, 0, 0, 0, 1);
+    this.captureUV.set(scaleX, 0, 0, offsetX, 0, scaleY, 0, offsetY, 0, 0, 1, 0, 0, 0, 0, 1);
+    const capture = this.captureCamera;
+    capture.matrixWorld.copy(camera.matrixWorld);
+    capture.far = camera.far;
+    capture.projectionMatrix.multiplyMatrices(this.captureWindow, camera.projectionMatrix);
+    target.viewport.set(left, bottom, w, h);
+    target.scissor.copy(target.viewport);
+    target.scissorTest = true;
+    return capture;
   }
 
   /**

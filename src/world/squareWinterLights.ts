@@ -508,6 +508,10 @@ varying vec2 vLocal;
 void main(){
   vec4 mv = modelViewMatrix * vec4(aPos, 1.0);
   float dist = max(-mv.z, 0.05);
+  if (mv.z >= 0.0 || dist >= uFadeEnd) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
+  }
   float s = max(aSize * uSizeMul, dist * uMinAngle);
   mv.xy += position.xy * s;
   float fade = 1.0 - smoothstep(uFadeStart, uFadeEnd, dist);
@@ -697,8 +701,6 @@ export function installSquareWinterLights(scene: T.Scene, options: InstallOption
     depthWrite: false,
     blending: T.AdditiveBlending,
   });
-  const haloMaterial = pointMaterial.clone();
-  haloMaterial.uniforms = uniforms;
   const poolMaterial = new T.ShaderMaterial({
     uniforms: poolUniforms,
     vertexShader: POOL_VERTEX,
@@ -706,25 +708,25 @@ export function installSquareWinterLights(scene: T.Scene, options: InstallOption
     transparent: true,
     depthWrite: false,
     side: T.DoubleSide,
+    forceSinglePass: true,
     blending: T.AdditiveBlending,
     polygonOffset: true,
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -2,
   });
 
-  const pointsGeometry = pointGeometry(plan.points);
-  const halosGeometry = pointGeometry(plan.halos);
+  // Bulbs and halos share the same additive shader. Preserve the quality prefix
+  // while letting both draw together in either the main or reflected view.
+  const pointsGeometry = pointGeometry([...plan.points, ...plan.halos].sort((a, b) => a.tier - b.tier));
   const poolsGeometry = poolGeometry(plan.pools);
   const pointsMesh = new T.Mesh(pointsGeometry, pointMaterial);
-  const haloMesh = new T.Mesh(halosGeometry, haloMaterial);
   const poolMesh = new T.Mesh(poolsGeometry, poolMaterial);
-  for (const mesh of [pointsMesh, haloMesh, poolMesh]) {
+  for (const mesh of [pointsMesh, poolMesh]) {
     mesh.frustumCulled = true;
     mesh.renderOrder = 3;
     mesh.matrixAutoUpdate = false;
     group.add(mesh);
   }
-  haloMesh.renderOrder = 4;
 
   let quality: WinterLightsQuality = options.quality ?? 'balanced';
   let lights: T.PointLight[] = [];
@@ -760,7 +762,6 @@ export function installSquareWinterLights(scene: T.Scene, options: InstallOption
   const applyVisibility = () => {
     group.visible = lit;
     pointsMesh.visible = lit && pointsGeometry.instanceCount > 0;
-    haloMesh.visible = lit && halosGeometry.instanceCount > 0;
     poolMesh.visible = lit && poolsGeometry.instanceCount > 0;
   };
 
@@ -768,8 +769,7 @@ export function installSquareWinterLights(scene: T.Scene, options: InstallOption
     quality = next;
     const tier = QUALITY_TIER[next];
     const c = plan.counts[tier];
-    pointsGeometry.instanceCount = c.points;
-    halosGeometry.instanceCount = c.halos;
+    pointsGeometry.instanceCount = c.points + c.halos;
     poolsGeometry.instanceCount = c.pools;
     applyVisibility();
     uniforms.uFadeEnd.value = FADE_END[tier];
@@ -783,7 +783,7 @@ export function installSquareWinterLights(scene: T.Scene, options: InstallOption
     stats.halos = c.halos;
     stats.pools = c.pools;
     stats.lights = lights.length;
-    stats.drawCalls = (c.points > 0 ? 1 : 0) + (c.halos > 0 ? 1 : 0) + (c.pools > 0 ? 1 : 0);
+    stats.drawCalls = (pointsGeometry.instanceCount > 0 ? 1 : 0) + (c.pools > 0 ? 1 : 0);
     stats.triangles = c.points * 2 + c.halos * 2 + c.pools * 2;
     stats.wrappedTrees =
       tier === 0 ? plan.wrappedTrees.filter((t) => t.tier === 0).length : tier === 1 ? plan.wrappedTrees.filter((t) => t.tier <= 1).length : plan.wrappedTrees.length;
@@ -845,10 +845,8 @@ export function installSquareWinterLights(scene: T.Scene, options: InstallOption
     dispose() {
       scene.remove(group);
       pointsGeometry.dispose();
-      halosGeometry.dispose();
       poolsGeometry.dispose();
       pointMaterial.dispose();
-      haloMaterial.dispose();
       poolMaterial.dispose();
       for (const light of lights) light.dispose();
       lights = [];
