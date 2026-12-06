@@ -183,6 +183,9 @@ export class UI {
     if (this.state) this.atlas.update({ ...this.state, missions: this.state.missions ?? missionPins }, full)
     else this.atlas.render(full)
   }
+  /** Mark an exact waypoint from a phone app (app-to-map). */
+  markWaypoint(p: { x: number; z: number; name: string }) { this.atlas.markContract(p) }
+  get waypoint() { return this.atlas.marked }
   toast(text: string) {
     window.clearTimeout(this.timer); this.text('toast', text); this.nodes.toast.hidden = !text
     this.timer = window.setTimeout(() => { this.nodes.toast.hidden = true }, 3200)

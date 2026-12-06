@@ -34,9 +34,10 @@ import {Wanted} from './systems/wanted';
 import {Activities,type ActivityAPI} from './systems/missions';
 import {Races,raceModes,type RaceMode} from './systems/remasterRaces';
 import {Phone} from './systems/phone';
-import {RegionalStory,type BondContact} from './systems/regionalStory';
+import {RegionalStory,regionalSequels,type BondAction,type BondContact} from './systems/regionalStory';
+const bondActions:BondAction[]=['text','call','hangout','gym','drive'];
 import {RegionalRecreation,type RecreationVenue} from './systems/regionalRecreation';
-import {RegionalFleet,reconcileCargo,fleetRequests,fleetCrewBay,fleetBuyer,type FleetModel} from './systems/regionalFleet';
+import {RegionalFleet,reconcileCargo,fleetRequests,fleetCrewBay,fleetBuyer,fleetStops,type FleetModel} from './systems/regionalFleet';
 import {RegionalPlanning,planningSites,planSymbols,type PlanningResult,type PlanSymbol} from './systems/regionalPlanning';
 import {RegionalReactions,roadIncidentRoute,type ReactionActor,type ReactionObserver,type ReactionIncident,type TalkAction} from './systems/regionalReactions';
 import {RegionalTraining} from './systems/regionalTraining';
@@ -305,7 +306,9 @@ function beginOutdoor(mode:WaterMode|AirMode){
   return true;
 }
 
+function mapWaypoint(p:{x:number;z:number;name:string}){phone.close();if(screen!=='map')key('KeyM');ui.markWaypoint(p)}
 function fleetAction(id:string){
+  if(id.startsWith('map-')){const k=id.slice(4);mapWaypoint(k==='buyer'?fleetBuyer:k==='bay'?fleetCrewBay:fleetStops[k as keyof typeof fleetStops]);return}
   if(id==='claim'&&!car){
     const v=fleet.claimDelivery(player,(kind,x,z,yaw)=>traffic.offer(kind,x,z,yaw));
     if(v){ride(v);store()}
@@ -378,11 +381,15 @@ const fieldApps:FieldPhoneApp[]=[
     view:()=>{
       const s=regionalStory.view(storyActor());
       return {headline:s.lead.name,lines:[s.title,s.objective,`${s.reputationName} · ${s.reputation}/100 reputation`,
-        `Teammate friendship ${s.partnerFriendship}/100`,s.headline,...(s.secondsLeft?[`${s.secondsLeft}s relay time left`]:[])],
-        choices:[{id:'switch',label:'Switch lead'},{id:'text',label:'Text your teammate'}]};
+        `Teammate friendship · ${s.friendshipLevel} · ${s.partnerFriendship}/100`,
+        `Ready · ${bondActions.map(a=>{const left=regionalStory.cooldown(a);return left?`${a} ${left}s`:a}).join(' · ')}`,
+        `Area · ${s.area} · ${s.contractsDone}/${regionalSequels.length} regional contracts`,s.headline,
+        ...s.feed.map(post=>`Loopster · ${post}`),...(s.secondsLeft?[`${s.secondsLeft}s relay time left`]:[])],
+        choices:[{id:'switch',label:'Switch lead'},{id:'text',label:'Text your teammate',disabled:regionalStory.cooldown('text')>0},
+          ...(s.ongoing&&s.target?[{id:'map',label:'Show contract on map'}]:[])]};
     },
-    act:id=>{if(id==='switch')chooseLead();else if(id==='text'){
-      ui.toast(regionalStory.bond('text')?'Teammate · Nice to hear from you. See you around the Square!':'Your teammate will reply when they have a minute.');
+    act:id=>{if(id==='switch')chooseLead();else if(id==='map'){const s=regionalStory.view(storyActor());if(s.target)mapWaypoint({...s.target,name:s.title})}else if(id==='text'){
+      ui.toast(regionalStory.bond('text')?'Teammate · Nice to hear from you. See you around the Square!':`Your teammate will reply in ${regionalStory.cooldown('text')}s.`);
       store();
     }},
   },
@@ -426,9 +433,12 @@ const fieldApps:FieldPhoneApp[]=[
       return {headline:car?.kind??'Crew vehicles',lines:[
         fuel===null?'Park a motor vehicle for trunk and service access.':`${fuel.toFixed(1)} / ${tank} L fuel · ${engine}% engine condition`,
         `${used} / ${trunkSlots} trunk slots used`,
+        `Wanted cars · ${fleetBuyer.name}`,
         ...buyer.map(request=>`${request.kind} · ${request.complete?'delivered':`$${request.payout} trade request`}`),
         ...(order?[`${order.kind} · ${order.left>0?`ready in ${Math.ceil(order.left)}s of play`:fleetCrewBay.name}`]:[]),
         ...(fleet.notice?[fleet.notice]:[])],choices:[
+        {id:'map-buyer',label:`Map ${fleetBuyer.name}`},{id:'map-bay',label:`Map ${fleetCrewBay.name}`},
+        ...(Object.keys(fleetStops) as (keyof typeof fleetStops)[]).map(k=>({id:`map-${k}`,label:`Map ${fleetStops[k].name}`})),
         ...(order?[{id:'claim',label:'Collect booking',disabled:!!car||!atBay||order.left>.001}]:fleetRequests.map(r=>({id:`book-${r.kind}`,label:`Book ${r.kind} · $${r.booking}`}))),
         ...(fuel!==null?[
           {id:'refuel',label:'Refuel',disabled:!fleet.serviceAt(player.x,player.z)},
@@ -917,7 +927,7 @@ function refreshHud(){
     if(!activities.active&&skills.active){hud.objective=skills.objective;hud.target=skills.target}
     else if(!activities.active&&plan.started&&!plan.complete){hud.objective=plan.objective;hud.target=plan.site}
     else if(!activities.active&&gear.snapshot().practice.active)hud.objective=gear.practiceCue()||hud.objective;
-    else if(!activities.active&&relay.started&&!relay.complete){hud.objective=relay.objective;hud.target=relay.target}
+    else if(!activities.active&&relay.ongoing){hud.objective=relay.objective;hud.target=relay.target}
     else if(!activities.active&&phone.storyObjective)hud.objective=phone.storyObjective;
   }
   if(activities.interior==='shop'&&!hud.prompt)hud.prompt='H · Browse snacks and store shifts';
@@ -1081,7 +1091,7 @@ function fieldFixture(kind:'capture'|'health'){
     unit.foot=true;unit.ped.active=true;unit.ped.x=player.x+(i?1.6:-1.6);unit.ped.z=player.z;
   }
 }
-Object.assign(window,{__game:{debug:()=>({...debug(),quality,softwareRenderer:graphics.software,adapter:graphics.adapter,drawDistance:distance,renderTiming:renderTiming?.stats,...(renderTiming?{rainSegments:weather.rainSegments,puddles:puddles.stats}:{})}),trafficAround,...(inspect?{vantage,stress,clock:()=>t,auditTraffic:()=>auditTraffic(graph),auditOsm:verifyGraft,travel:foot,doors,save:store,reset:()=>start(false,false),setHour:(h:number)=>{weather.hour=h},race:()=>races.hud,suspension:()=>({vehicle:physics.kind,grounded:physics.grounded}),fieldFixture,phone:()=>phone.state,gear:()=>gear.snapshot(),regional:()=>({lead:regionalStory.lead.id,story:regionalStory.save(player.health),plan:planning.view(planningActor()),training:{...training.view(trainingActor()),targets:training.targets,clears:training.clears},water:water.mode,air:air.mode,airStage:air.stage}),lights:()=>({...winter.stats,visible:winter.group.visible})}: {})}});
+Object.assign(window,{__game:{debug:()=>({...debug(),quality,softwareRenderer:graphics.software,adapter:graphics.adapter,drawDistance:distance,renderTiming:renderTiming?.stats,...(renderTiming?{rainSegments:weather.rainSegments,puddles:puddles.stats}:{})}),trafficAround,...(inspect?{vantage,stress,clock:()=>t,auditTraffic:()=>auditTraffic(graph),auditOsm:verifyGraft,travel:foot,doors,save:store,reset:()=>start(false,false),setHour:(h:number)=>{weather.hour=h},race:()=>races.hud,suspension:()=>({vehicle:physics.kind,grounded:physics.grounded}),fieldFixture,phone:()=>phone.state,gear:()=>gear.snapshot(),waypoint:()=>ui.waypoint,regional:()=>({lead:regionalStory.lead.id,story:regionalStory.save(player.health),plan:planning.view(planningActor()),training:{...training.view(trainingActor()),targets:training.targets,clears:training.clears},water:water.mode,air:air.mode,airStage:air.stage}),lights:()=>({...winter.stats,visible:winter.group.visible})}: {})}});
 if(parameters.has('padverify'))Object.assign(window,{__padProof:()=>({
   product:'bta-6ix',screen,vehicle:car?.kind??'',x:player.x,z:player.z,yaw:player.yaw,speed:car?.speed??0,
   input:{...input.driving,scheme:input.pad.scheme,profile:input.pad.name,lookX:input.pad.lookX,lookY:input.pad.lookY},

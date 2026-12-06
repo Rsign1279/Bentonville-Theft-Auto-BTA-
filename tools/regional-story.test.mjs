@@ -6,7 +6,7 @@ import {build} from 'esbuild';
 const {outputFiles: [module]} = await build({
   stdin: {
     contents: `
-      export {RegionalStory, regionalLeads, regionalStorySites} from './src/systems/regionalStory';
+      export {RegionalStory, regionalLeads, regionalStorySites, regionalSequels, regionalSequelSites, friendshipLevel} from './src/systems/regionalStory';
       export {Player} from './src/entities/player';
       export {buildingNear} from './src/world/mapData';
     `,
@@ -14,7 +14,7 @@ const {outputFiles: [module]} = await build({
   },
   bundle: true, format: 'esm', write: false,
 });
-const {RegionalStory, regionalLeads, regionalStorySites: sites, Player, buildingNear} =
+const {RegionalStory, regionalLeads, regionalStorySites: sites, regionalSequels, regionalSequelSites: sequelSites, friendshipLevel, Player, buildingNear} =
   await import('data:text/javascript;base64,' + Buffer.from(module.contents).toString('base64'));
 
 function at(site, options = {}) {
@@ -197,4 +197,85 @@ test('switching appearance mid-operation keeps the planted walk and occupied rid
   assert.notDeepEqual(changed.color, original.color);
   assert.equal(story.view(at('market')).secondsLeft, 660);
   assert.equal(story.interact(at('market')).kind, 'step');
+});
+
+function finishedRelay(extra = {}) {
+  const story = new RegionalStory();
+  story.load({version: 1, active: 'rowan', stage: 6, reputation: 30, ...extra});
+  return story;
+}
+const atSequel = (site, options = {}) => ({...sequelSites[site], onFoot: true, cash: 585, stars: 0, ...options});
+
+test('three follow-up contracts span Rogers, Crystal Bridges trails and Springdale with lead beats', () => {
+  assert(regionalSequels.length >= 3);
+  assert.deepEqual(regionalSequels.map(c => c.area), ['Rogers', 'Crystal Bridges trails', 'Springdale']);
+  for (const site of Object.values(sequelSites)) assert.equal(buildingNear(site.x, site.z, .8), false, site.name);
+  for (const contract of regionalSequels) {
+    assert.deepEqual(contract.beats.map(b => b.lead).sort(), ['drew', 'rowan'], contract.title);
+    assert.match(contract.feed, /^@\w+:/);
+    assert.match(contract.headline, /^(The Porch Report|TownLoop) · /);
+  }
+  assert(regionalSequels.some(c => c.earned >= 1000), 'one contract is gated by earnings');
+});
+
+test('follow-ups only open after the Switchyard Shuffle and enforce leads, cash and payouts once', () => {
+  const fresh = new RegionalStory();
+  assert.equal(fresh.interact(atSequel('rogersRink')), null);
+  const story = finishedRelay();
+  let view = story.view(atSequel('rogersRink'));
+  assert.equal(view.title, 'Rogers Rink Rerun');
+  assert.equal(view.ongoing, true);
+  assert.equal(view.complete, true);
+  assert.deepEqual(view.target, sequelSites.rogersRink);
+  assert.equal(view.prompt, 'Pick up the rink trophy case');
+  story.switchLead(100);
+  assert.match(story.interact(atSequel('rogersRink')).text, /Switch to Rowan Bell/);
+  story.switchLead(100);
+  assert.equal(story.interact(atSequel('rogersRink')).kind, 'step');
+  assert.match(story.interact(atSequel('rogersBox')).text, /Drew Pike/);
+  story.switchLead(100);
+  const paid = story.interact(atSequel('rogersBox'));
+  assert.deepEqual([paid.kind, paid.cash], ['complete', 240]);
+  assert.equal(story.interact(atSequel('rogersBox')), null);
+  view = story.view(atSequel('bridgesNorth'));
+  assert.equal(view.contractsDone, 1);
+  assert.match(view.feed[0], /@SkateMomRogers/);
+  assert.match(view.headline, /Zamboni/);
+  assert.equal(story.interact(atSequel('bridgesNorth')).kind, 'step');
+  story.switchLead(100);
+  assert.equal(story.interact(atSequel('bridgesSpring')).cash, 310);
+  const gated = story.interact(atSequel('springdaleDepot', {cash: 1499}));
+  assert.deepEqual([gated.kind, gated.cash], ['blocked', 0]);
+  assert.match(gated.text, /\$1500 in earnings/);
+  assert.match(story.view(atSequel('springdaleDepot')).objective, /^Earn \$1500/);
+  assert.equal(story.interact(atSequel('springdaleDepot', {cash: 1500})).kind, 'step');
+  story.switchLead(100);
+  assert.equal(story.interact(atSequel('springdaleStage', {stars: 2})).kind, 'blocked');
+  assert.equal(story.interact(atSequel('springdaleStage')).cash, 450);
+  const restored = new RegionalStory();
+  restored.load(JSON.parse(JSON.stringify(story.save(90))));
+  const done = restored.view(atSequel('springdaleStage'));
+  assert.equal(done.ongoing, false);
+  assert.equal(done.contractsDone, 3);
+  assert.equal(done.feed.length, 3);
+  assert.equal(restored.interact(atSequel('springdaleStage')), null);
+});
+
+test('sequel progress is ignored before the relay ends and friendship shows level and cooldowns', () => {
+  const story = new RegionalStory();
+  story.load({version: 1, stage: 2, sequel: 4});
+  assert.equal(story.save(100).sequel, 0);
+  assert.equal(friendshipLevel(0), 'Acquaintances');
+  assert.equal(friendshipLevel(30), 'Friends');
+  assert.equal(friendshipLevel(100), 'Best Friends');
+  for (const [action, seconds, wait] of [['text', 0, 18], ['call', 5, 35], ['hangout', 9, 45], ['gym', 3, 45], ['drive', 20, 60]]) {
+    assert.equal(story.cooldown(action), 0);
+    assert.equal(story.bond(action, seconds), true);
+    assert.equal(story.cooldown(action), wait, action);
+    assert.equal(story.bond(action, seconds), false, `${action} cooldown`);
+  }
+  assert.equal(story.view(at('square')).friendshipLevel, 'Pals');
+  story.update(18);
+  assert.equal(story.cooldown('text'), 0);
+  assert.equal(story.cooldown('drive'), 42);
 });
