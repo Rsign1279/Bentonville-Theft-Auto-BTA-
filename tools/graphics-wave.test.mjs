@@ -10,7 +10,7 @@ const { outputFiles: [module] } = await build({
     contents: `
       export { goldenHour, shadowSunFloor, GOLDEN_TOP, CLOUD_WIND_DRIFT } from './src/systems/weather';
       export { blink, idleShift, mouthShape, drawFace } from './src/entities/faces';
-      export { planNeonSigns, neonStrength, NEON_NAMES, NEON_MAX_SIGNS } from './src/world/neonSigns';
+      export { planNeonSigns, neonStrength, NEON_NAMES, NEON_MAX_SIGNS, NEON_MIN_HEIGHT } from './src/world/neonSigns';
       export { setNeonReflections, neonReflectionStrength } from './src/core/remasterRendering';
       export { Color } from 'three';
     `,
@@ -67,6 +67,13 @@ test('neon signs use original names, are deterministic, and stay dark by day', (
   const a = m.planNeonSigns(footprints), b = m.planNeonSigns(footprints);
   assert.deepEqual(a, b);
   assert.ok(a.length > 0 && a.length <= m.NEON_MAX_SIGNS);
+  for (const sign of a) {
+    // Blade signs hang above the storefront sign band and project off the wall.
+    assert.ok(sign.y - sign.height / 2 > 3.7, `sign bottom ${sign.y - sign.height / 2}`);
+    assert.ok(m.NEON_MIN_HEIGHT >= 4);
+    const footprint = footprints.find(f => Math.abs(f.x - sign.x) < f.w && Math.abs(f.z - sign.z) < 6);
+    assert.ok(footprint && sign.z - footprint.z > footprint.d / 2, 'projects out from the facade');
+  }
   assert.equal(m.neonStrength(0), 0);
   assert.equal(m.neonStrength(.05), 0);
   assert.equal(m.neonStrength(1), 1);
