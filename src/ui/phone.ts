@@ -47,6 +47,12 @@ export class PhoneUI {
   private swiped = false
   private activeApp?: FieldPhoneApp
 
+  /** Jump straight to a field app page (used by walk-in venues). */
+  openApp(id: string) {
+    this.activeApp = this.options.apps?.find(app => app.id === id)
+    this.render()
+  }
+
   constructor(phone: Phone, options: PhoneUIOptions = {}) {
     this.phone = phone
     this.options = options
