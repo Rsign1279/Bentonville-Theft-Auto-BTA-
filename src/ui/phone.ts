@@ -14,6 +14,16 @@ export interface PhoneUIOptions {
   parent?: HTMLElement
   bindKeys?: boolean
   onVisibilityChange?: (visible: boolean) => void
+  apps?: readonly FieldPhoneApp[]
+}
+
+export interface FieldPhoneApp {
+  readonly id: string
+  readonly code: string
+  readonly title: string
+  readonly description: string
+  view(): {headline: string; lines: readonly string[]; image?: string; choices: readonly {id: string; label: string; disabled?: boolean}[]}
+  act(id: string): void
 }
 
 const esc = (value: string) => value.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string))
@@ -35,6 +45,13 @@ export class PhoneUI {
   private tap: { x: number; y: number; id: number; button: HTMLButtonElement } | null = null
   private suppressTouchClickUntil = 0
   private swiped = false
+  private activeApp?: FieldPhoneApp
+
+  /** Jump straight to a field app page (used by walk-in venues). */
+  openApp(id: string) {
+    this.activeApp = this.options.apps?.find(app => app.id === id)
+    this.render()
+  }
 
   constructor(phone: Phone, options: PhoneUIOptions = {}) {
     this.phone = phone
@@ -79,6 +96,8 @@ export class PhoneUI {
   toggle() {
     this.phone.toggle()
   }
+
+  refresh() { if (this.phone.isOpen) this.render() }
 
   handleKey(event: KeyboardEvent): boolean {
     if (!this.phone.isOpen) return false
@@ -140,6 +159,7 @@ export class PhoneUI {
     this.el.hidden = !shown
     this.el.classList.toggle('alert', alert)
     if (!shown) {
+      this.activeApp = undefined
       if (this.lastVisible) {
         this.lastVisible = false
         this.live.textContent = ''
@@ -200,7 +220,7 @@ export class PhoneUI {
       : state.screen === 'contacts' ? this.contacts(state)
       : state.screen === 'contact' ? this.contact(state)
       : state.screen === 'journal' ? this.journal(state)
-      : this.home(state)
+      : this.activeApp ? this.appPage(this.activeApp) : this.home(state)
     return `${status}<main class="oz-phone-screen" data-phone-swipe>${body}</main>${inCall ? '' : this.dock(state)}`
   }
 
@@ -218,6 +238,8 @@ export class PhoneUI {
         <button type="button" class="oz-phone-app" data-phone="screen:journal" data-focus="app-journal">
           <span class="oz-phone-appcode" aria-hidden="true">LOG</span><b>Field notes</b><small>${esc(state.story.title)}</small>
         </button>
+        ${(this.options.apps ?? []).map(app => `<button type="button" class="oz-phone-app" data-phone="app:${esc(app.id)}" data-focus="app-${esc(app.id)}">
+          <span class="oz-phone-appcode" aria-hidden="true">${esc(app.code)}</span><b>${esc(app.title)}</b><small>${esc(app.description)}</small></button>`).join('')}
       </div>
       <button type="button" class="oz-phone-dispatch" data-phone="screen:journal" data-focus="dispatch">
         <small>DISPATCH · CH. 0${state.story.chapter}</small>
@@ -226,6 +248,17 @@ export class PhoneUI {
       </button>
       <p class="oz-phone-hint">Swipe or use arrow keys. Tap a card to open.</p>
     </section>`
+  }
+
+  private appPage(app: FieldPhoneApp) {
+    const {headline, lines, image, choices} = app.view()
+    return `${this.head(app.title, app.code)}
+      <section class="oz-phone-chapter"><h2>${esc(headline)}</h2>
+        ${lines.map(line => `<p>${esc(line)}</p>`).join('')}
+        ${image?.startsWith('data:image/jpeg;base64,') ? `<img class="oz-phone-photo" src="${esc(image)}" alt="Latest in-game photograph">` : ''}
+        <div class="oz-phone-contactactions">${choices.map(choice => `<button type="button" class="oz-phone-action"
+          data-phone="app-action:${esc(choice.id)}" data-focus="app-action-${esc(choice.id)}"${choice.disabled ? ' disabled' : ''}>${esc(choice.label)}</button>`).join('')}</div>
+      </section>`
   }
 
   private messages(state: PhoneState): string {
@@ -374,6 +407,7 @@ export class PhoneUI {
 
   private escape() {
     const state = this.phone.state
+    if (state.screen === 'home' && this.activeApp) { this.activeApp = undefined; this.render(); return }
     if (state.screen === 'incoming') this.phone.decline()
     else if (state.screen === 'call') this.phone.hangup()
     else this.phone.back()
@@ -395,16 +429,25 @@ export class PhoneUI {
   private run(action: string) {
     if (action === 'close') { this.phone.close(); return }
     if (action === 'open') { this.phone.open(); return }
-    if (action === 'back') { this.phone.back(); return }
+    if (action === 'back') { this.escape(); return }
     if (action === 'answer') { this.phone.answer(); return }
     if (action === 'decline') { this.phone.decline(); return }
     if (action === 'hangup') { this.phone.hangup(); return }
     if (action === 'advance') { this.phone.advance(); return }
     if (action.startsWith('choice:')) { this.phone.choose(Number(action.slice(7))); return }
-    if (action.startsWith('screen:')) { this.phone.open(action.slice(7) as 'home' | 'messages' | 'contacts' | 'journal'); return }
+    if (action.startsWith('screen:')) { this.activeApp = undefined; this.phone.open(action.slice(7) as 'home' | 'messages' | 'contacts' | 'journal'); this.render(); return }
     if (action.startsWith('thread:')) { this.phone.openThread(action.slice(7)); return }
     if (action.startsWith('contact:')) { this.phone.openContact(action.slice(8)); return }
     if (action.startsWith('call:')) { this.phone.callContact(action.slice(5)); return }
+    if (action.startsWith('app:')) {
+      this.activeApp = this.options.apps?.find(app => app.id === action.slice(4))
+      this.render()
+      return
+    }
+    if (action.startsWith('app-action:') && this.activeApp) {
+      this.activeApp.act(action.slice(11))
+      this.render()
+    }
   }
 
   private click = (event: MouseEvent) => {

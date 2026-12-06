@@ -1,0 +1,337 @@
+import * as T from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { transitStops, type TransitStop } from './regionalPlaces'
+
+type Position = { x: number; z: number }
+type Pose = Position & { y: number; yaw: number; pitch: number; roll: number }
+type TimePoint = Position & { stop?: number }
+
+const dayMinutes = 24 * 60
+const firstRun = 6 * 60
+const lastRun = 18 * 60
+const headway = 120
+const dwell = 8
+const laneOffset = 2.7
+const epsilon = 1e-7
+const clamp = (x: number, min: number, max: number) => Math.min(max, Math.max(min, x))
+const wrap = (x: number, max: number) => ((x % max) + max) % max
+const clockMinute = (hour: number) => wrap(hour, 24) * 60
+
+// The shuttle uses a closed loop of existing Walton and Midtown road links.
+// Intermediate waypoints retain gaps for the road graph's neighboring blocks.
+const circuit: TimePoint[] = [
+  { x: -360, z: 318, stop: 0 }, { x: -360, z: 388 }, { x: -360, z: 559 },
+  { x: -279, z: 559, stop: 1 }, { x: -215, z: 559 }, { x: -119, z: 559 },
+  { x: -119, z: 470, stop: 2 }, { x: -119, z: 388 }, { x: -119, z: 240 },
+  { x: -172, z: 240, stop: 3 }, { x: -215, z: 240 }, { x: -360, z: 240 },
+]
+
+function direction(a: Position, b: Position) {
+  const length = Math.hypot(b.x - a.x, b.z - a.z)
+  return { x: (b.x - a.x) / length, z: (b.z - a.z) / length }
+}
+
+function offset(p: Position, d: Position, ahead = 0) {
+  return { x: p.x + d.x * ahead - d.z * laneOffset, z: p.z + d.z * ahead + d.x * laneOffset }
+}
+
+function makeRoute() {
+  const trace: (Position & { distance: number })[] = []
+  const reaches: number[] = []
+  const append = (p: Position) => {
+    const last = trace.at(-1)
+    const distance = last ? last.distance + Math.hypot(p.x - last.x, p.z - last.z) : 0
+    trace.push({ ...p, distance })
+  }
+  for (let i = 0; i < circuit.length; i++) {
+    const point = circuit[i]
+    const previous = circuit[(i + circuit.length - 1) % circuit.length]
+    const next = circuit[(i + 1) % circuit.length]
+    const before = direction(previous, point), after = direction(point, next)
+    if (Math.abs(before.x - after.x) + Math.abs(before.z - after.z) < epsilon) {
+      append(offset(point, before))
+      if (point.stop !== undefined) reaches[point.stop] = trace.at(-1)!.distance
+      continue
+    }
+    const a = offset(point, before, -8), b = offset(point, after, 8)
+    const corner = { x: point.x - (before.z + after.z) * laneOffset, z: point.z + (before.x + after.x) * laneOffset }
+    for (let step = 0; step <= 8; step++) {
+      const t = step / 8, u = 1 - t
+      append({ x: u * u * a.x + 2 * t * u * corner.x + t * t * b.x, z: u * u * a.z + 2 * t * u * corner.z + t * t * b.z })
+    }
+  }
+  append(trace[0])
+  const length = trace.at(-1)!.distance
+  const visits = transitStops.map((stop, index) => {
+    const distance = reaches[index], endDistance = reaches[index + 1] ?? length
+    // Quantized departures produce a stable printable timetable.
+    const travelMinutes = Math.ceil((endDistance - distance) / 28) * 5
+    return { stop, distance, endDistance, travelMinutes, arrival: 0 }
+  })
+  let arrival = 0
+  for (const visit of visits) {
+    visit.arrival = arrival
+    arrival += dwell + visit.travelMinutes
+  }
+  return { trace, visits, totalMinutes: arrival }
+}
+
+const route = makeRoute()
+const transitBounds = route.trace.reduce((bounds, point) => ({
+  minX: Math.min(bounds.minX, point.x),
+  maxX: Math.max(bounds.maxX, point.x),
+  minZ: Math.min(bounds.minZ, point.z),
+  maxZ: Math.max(bounds.maxZ, point.z),
+}), { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity })
+
+function positionAt(distance: number): Pose {
+  const index = route.trace.findIndex((point, i) => i > 0 && point.distance >= distance)
+  const end = index > 0 ? index : route.trace.length - 1
+  const a = route.trace[end - 1], b = route.trace[end], span = b.distance - a.distance
+  const t = clamp((distance - a.distance) / span, 0, 1)
+  return { x: a.x + (b.x - a.x) * t, y: 0, z: a.z + (b.z - a.z) * t, yaw: Math.atan2(b.x - a.x, b.z - a.z), pitch: 0, roll: 0 }
+}
+
+function routePose(phase: number): Pose {
+  let index = 0
+  while (index < route.visits.length - 1 && route.visits[index + 1].arrival <= phase) index++
+  const visit = route.visits[index]
+  const progress = clamp((phase - visit.arrival - dwell) / visit.travelMinutes, 0, 1)
+  const travel = progress * progress * (3 - 2 * progress)
+  return positionAt(visit.distance + travel * (visit.endDistance - visit.distance))
+}
+
+export function transitStopAt(x: number, z: number): TransitStop | undefined {
+  return transitStops.find(stop => (x - stop.x) ** 2 + (z - stop.z) ** 2 <= 5 ** 2)
+}
+
+export function transitDeparture(hour: number, stopId: string) {
+  const index = route.visits.findIndex(visit => visit.stop.id === stopId)
+  if (index < 0 || !Number.isFinite(hour)) return undefined
+  const visit = route.visits[index], now = clockMinute(hour)
+  const offset = visit.arrival + dwell
+  const runsSinceStart = Math.max(0, Math.ceil((now - firstRun - offset - epsilon) / headway))
+  const today = firstRun + runsSinceStart * headway
+  const runStart = today <= lastRun ? today : firstRun + dayMinutes
+  const leavesAt = runStart + offset
+  return {
+    runStart, leavesAt, destination: transitStops[(index + 1) % transitStops.length],
+    arrivalAt: leavesAt + visit.travelMinutes,
+    boarding: now >= leavesAt - dwell - epsilon && now <= leavesAt + epsilon,
+    minutes: Math.max(0, Math.ceil(leavesAt - now - epsilon)),
+  }
+}
+
+export type TransitRide = { runStart: number; leavesAt: number; arrivalAt: number; destination: TransitStop }
+
+export function boardTransit(hour: number, x: number, z: number): TransitRide | undefined {
+  const stop = transitStopAt(x, z)
+  if (!stop) return undefined
+  const departure = transitDeparture(hour, stop.id)
+  if (departure?.boarding) return departure
+}
+
+export function transitPassenger(hour: number, ride: TransitRide) {
+  const initially = clockMinute(hour)
+  const minute = ride.runStart - initially > dayMinutes / 2 ? initially + dayMinutes : initially
+  if (minute >= ride.arrivalAt - epsilon) return { arrived: true as const, ...ride.destination }
+  const pose = routePose(clamp(minute, ride.leavesAt - dwell, ride.arrivalAt) - ride.runStart)
+  return { arrived: false as const, ...pose, y: 1.25 }
+}
+
+export function activeTransit(hour: number) {
+  if (!Number.isFinite(hour)) return []
+  const now = clockMinute(hour)
+  const buses: Pose[] = []
+  for (let start = firstRun; start <= lastRun; start += headway) {
+    if (now >= start && now < start + route.totalMinutes) buses.push(routePose(now - start))
+  }
+  return buses
+}
+
+export function transitClock(minute: number) {
+  const display = wrap(Math.round(minute), dayMinutes)
+  return `${String(Math.floor(display / 60)).padStart(2, '0')}:${String(display % 60).padStart(2, '0')}`
+}
+
+type Species = 'birds' | 'deer' | 'squirrels' | 'fish'
+type Habitat = { kind: Species; x: number; z: number; span: number; phase: number }
+const habitats = [
+  { kind: 'birds', x: -416, z: -1450, span: 89, phase: 0.4 },
+  { kind: 'birds', x: -439, z: -1439, span: 74, phase: 0.65 },
+  { kind: 'birds', x: -462, z: -1442, span: 79, phase: 0.91 },
+  { kind: 'birds', x: -1023, z: 1017, span: 35, phase: 1.7 },
+  { kind: 'deer', x: -419, z: -1299, span: 6, phase: 1.1 },
+  { kind: 'deer', x: -437, z: -1296, span: 7, phase: 2.1 },
+  { kind: 'deer', x: -1000, z: 1018, span: 7, phase: 0.2 },
+  { kind: 'deer', x: -991, z: 1028, span: 7, phase: 3.1 },
+  { kind: 'squirrels', x: -994, z: 1039, span: 3.8, phase: 0.8 },
+  { kind: 'squirrels', x: -1025, z: 1021, span: 2.5, phase: 2.3 },
+  { kind: 'squirrels', x: -384, z: -1289, span: 4, phase: 3.3 },
+  { kind: 'fish', x: -426, z: -1331, span: 4.6, phase: 1.1 },
+  { kind: 'fish', x: -414, z: -1329, span: 4.1, phase: 2.1 },
+  { kind: 'fish', x: -414, z: -1331, span: 5.8, phase: 4.2 },
+] as const satisfies readonly Habitat[]
+
+export function wildlifePoses(time: number, x: number, z: number, daylight: boolean, sample: (kind: Species, pose: Pose) => void) {
+  for (const { kind, x: originX, z: originZ, span, phase } of habitats) {
+    // Distant groups never construct instance matrices.
+    const radius = span + (kind === 'birds' ? 95 : kind === 'fish' ? 25 : 61)
+    if ((x - originX) ** 2 + (z - originZ) ** 2 > radius ** 2 || !daylight && (kind === 'birds' || kind === 'squirrels')) continue
+    const rate = kind === 'squirrels' ? .45 : kind === 'birds' ? .24 : kind === 'fish' ? .58 : .17
+    const spin = time * rate + phase
+    const angle = kind === 'squirrels' ? spin + Math.sin(spin) * .85 : spin
+    const flatten = kind === 'birds' ? .57 : .7
+    const y = kind === 'birds' ? 12 + Math.sin(spin * 1.7) * 2 : kind === 'fish' ? .206 + Math.sin(spin * 2.3) * .028 : Math.abs(Math.sin(spin * 12)) * .045
+    sample(kind, {
+      x: originX + Math.cos(angle) * span, y, z: originZ + Math.sin(angle) * span * flatten,
+      yaw: Math.atan2(-Math.sin(angle), Math.cos(angle) * flatten),
+      pitch: kind === 'deer' ? Math.sin(spin * 2) * .11 : 0,
+      roll: kind === 'birds' ? .29 + Math.sin(spin * 1.8) * .12 : kind === 'fish' ? Math.sin(spin * 6) * .18 : 0,
+    })
+  }
+}
+
+type Part = [tint: number, x: number, y: number, z: number, w: number, h: number, d: number, lean?: number]
+const paint = new T.MeshLambertMaterial({ vertexColors: true })
+
+function geometry(boxes: Part[], curves: Part[] = [], wheels: Part[] = []) {
+  const color = new T.Color()
+  const crate = new T.BoxGeometry()
+  const rounded = new T.SphereGeometry(.5, 7, 5)
+  const wheel = new T.CylinderGeometry(.5, .5, 1, 10).rotateZ(Math.PI / 2)
+  const stamp = (part: Part, shape: T.BufferGeometry) => {
+    const [tint, x, y, z, w, h, d, lean = 0] = part
+    const g = shape.clone().scale(w, h, d).rotateZ(lean).translate(x, y, z)
+    const colors = new Float32Array(g.attributes.position.count * 3)
+    color.setHex(tint)
+    for (let i = 0; i < colors.length; i += 3) color.toArray(colors, i)
+    g.setAttribute('color', new T.BufferAttribute(colors, 3))
+    return g
+  }
+  const pieces = [...boxes.map(p => stamp(p, crate)), ...curves.map(p => stamp(p, rounded)), ...wheels.map(p => stamp(p, wheel))]
+  const combined = mergeGeometries(pieces)!
+  for (const part of [crate, rounded, wheel, ...pieces]) part.dispose()
+  return combined
+}
+
+function busGeometry() {
+  const blue = 0x27606e, cream = 0xf1dfb5, glass = 0x315462
+  const boxes: Part[] = [
+    [blue, 0, 1.45, 0, 2.55, 1.77, 8.1], [cream, 0, 2.66, 0, 2.52, .32, 7.94],
+    [blue, 0, 2.49, 0, 2.43, .38, 7.8], [cream, 0, 1.19, 0, 2.58, .15, 8.14],
+    [glass, 0, 2.19, 4.06, 2.26, .82, .07], [glass, 0, 2.19, -4.06, 2.05, .75, .07],
+    [0x374652, 0, .69, 4.08, 2.45, .25, .21], [0x374652, 0, .7, -4.08, 2.45, .25, .21],
+    [0xf2aa50, 0, 2.64, 4.072, 1.30, .16, .04],
+  ]
+  const wheels: Part[] = []
+  for (const side of [-1, 1]) {
+    for (const z of [-2.65, -1.34, -.03, 1.28, 2.59, 3.46]) boxes.push([glass, side * 1.284, 2.21, z, .053, .77, z > 3 ? .41 : 1.12])
+    for (const z of [-2.5, 2.6]) {
+      wheels.push([0x252b2b, side * 1.16, .48, z, .36, .92, .92])
+      wheels.push([0x8f948d, side * 1.35, .48, z, .055, .6, .6])
+    }
+    boxes.push([0xffe9aa, side * .96, 1.05, 4.112, .29, .24, .04])
+    boxes.push([0xdf6346, side * .96, 1.34, -4.112, .31, .29, .04])
+  }
+  return geometry(boxes, [], wheels)
+}
+
+function wildlifeGeometry(kind: Species) {
+  switch (kind) {
+    case 'birds': return geometry([
+      [0x626b72, -.48, .11, -.10, .81, .054, .36, -.16],
+      [0x626b72, .48, .11, -.10, .81, .054, .36, .16],
+      [0xd5b156, 0, .17, .48, .09, .06, .17],
+    ], [[0x768089, 0, .12, -.03, .31, .29, .72], [0xa8a9ab, 0, .20, .32, .23, .24, .24]])
+    case 'deer': return geometry([
+      ...([-1, 1].flatMap(side => [-.50, .50].map(z => [0x86604d, side * .20, .40, z, .095, .78, .13] as Part))),
+      [0xa67b58, -.17, 1.52, .75, .105, .29, .115, .43],
+      [0xa67b58, .17, 1.52, .75, .105, .29, .115, -.43],
+      [0x563d32, 0, 1.34, 1.05, .14, .105, .11],
+    ], [[0xa67b58, 0, .94, 0, .61, .72, 1.54], [0xa67b58, 0, 1.18, .58, .37, .68, .43],
+      [0xb78862, 0, 1.40, .86, .29, .28, .44], [0xf0d1aa, 0, .97, -.76, .24, .30, .33]])
+    case 'squirrels': return geometry([], [
+      [0x9c7155, 0, .20, -.04, .31, .35, .54], [0xbd8d67, 0, .29, .22, .28, .28, .31],
+      [0x9c7155, -.09, .42, .22, .10, .17, .105], [0x9c7155, .09, .42, .22, .10, .17, .105],
+      [0x825642, 0, .42, -.35, .25, .55, .31, -.18],
+    ])
+    case 'fish': return geometry([[0x547b71, 0, 0, -.38, .065, .24, .26]],
+      [[0x6e8f7b, 0, 0, .02, .19, .20, .69], [0x9baaa1, 0, -.03, .08, .177, .16, .52]])
+  }
+}
+
+export class RegionalLife {
+  private readonly buses: T.InstancedMesh
+  private readonly signs: T.InstancedMesh
+  private readonly wildlife: Record<Species, T.InstancedMesh>
+  private readonly batches: T.InstancedMesh[]
+  private readonly transform = new T.Object3D()
+  readonly stats = { buses: 0, stops: 0, wildlife: 0 }
+
+  constructor(scene: T.Scene) {
+    this.buses = this.batch(scene, busGeometry(), 1 + Math.floor(route.totalMinutes / headway), 'Walton Link shuttles')
+    this.signs = this.batch(scene, geometry([
+      [0x364c51, 0, 1.15, 0, .10, 2.3, .1],
+      [0x27606e, 0, 2.12, 0, .72, .71, .12],
+      [0xf1dfb5, 0, 2.14, .073, .46, .30, .023],
+      [0x27606e, 0, 2.16, .089, .34, .12, .017],
+      [0x364c51, -.13, 1.98, .087, .10, .084, .015],
+      [0x364c51, .13, 1.98, .087, .10, .084, .015],
+    ]), transitStops.length, 'Walton Link stops')
+    this.wildlife = {
+      birds: this.batch(scene, wildlifeGeometry('birds'), 4, 'Birds'),
+      deer: this.batch(scene, wildlifeGeometry('deer'), 4, 'Deer'),
+      squirrels: this.batch(scene, wildlifeGeometry('squirrels'), 3, 'Squirrels'),
+      fish: this.batch(scene, wildlifeGeometry('fish'), 3, 'Lake fish'),
+    }
+    this.batches = [this.buses, this.signs, ...Object.values(this.wildlife)]
+  }
+
+  stopAt = transitStopAt
+  departure = transitDeparture
+  board = boardTransit
+  passenger = transitPassenger
+
+  update(hour: number, time: number, x: number, z: number, outdoor: boolean) {
+    for (const mesh of this.batches) mesh.count = 0
+    if (outdoor) {
+      const reach = 145
+      if (x >= transitBounds.minX - reach && x <= transitBounds.maxX + reach &&
+        z >= transitBounds.minZ - reach && z <= transitBounds.maxZ + reach) {
+        for (const pose of activeTransit(hour)) if ((pose.x - x) ** 2 + (pose.z - z) ** 2 < reach ** 2) this.place(this.buses, pose)
+        for (const stop of transitStops) if ((stop.x - x) ** 2 + (stop.z - z) ** 2 < 90 ** 2) {
+          this.place(this.signs, { x: stop.x, y: .03, z: stop.z, yaw: 0, pitch: 0, roll: 0 })
+        }
+      }
+      wildlifePoses(time, x, z, hour > 5.5 && hour < 20.5, (kind, pose) => this.place(this.wildlife[kind], pose))
+    }
+    for (const mesh of this.batches) {
+      mesh.visible = mesh.count > 0
+      if (!mesh.visible) continue
+      mesh.instanceMatrix.clearUpdateRanges()
+      mesh.instanceMatrix.addUpdateRange(0, mesh.count * 16)
+      mesh.instanceMatrix.needsUpdate = true
+    }
+    this.stats.buses = this.buses.count
+    this.stats.stops = this.signs.count
+    this.stats.wildlife = Object.values(this.wildlife).reduce((count, mesh) => count + mesh.count, 0)
+  }
+
+  private batch(scene: T.Scene, geo: T.BufferGeometry, capacity: number, name: string) {
+    const mesh = new T.InstancedMesh(geo, paint, capacity)
+    mesh.name = name
+    mesh.visible = false
+    mesh.frustumCulled = false
+    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+    scene.add(mesh)
+    return mesh
+  }
+
+  private place(mesh: T.InstancedMesh, pose: Pose) {
+    this.transform.position.set(pose.x, pose.y, pose.z)
+    this.transform.rotation.set(pose.pitch, pose.yaw, pose.roll, 'YXZ')
+    this.transform.updateMatrix()
+    mesh.setMatrixAt(mesh.count++, this.transform.matrix)
+  }
+}

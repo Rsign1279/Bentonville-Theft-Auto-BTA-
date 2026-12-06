@@ -1,9 +1,11 @@
 import { nodes, edges, buildings, landmarks, districts, trailCenterline } from '../world/mapData'
 import { registeredCenterline } from '../world/osmGraft'
+import { regionalLandmarks } from '../world/regionalPlaces'
 
 type Point = { x: number; z: number }
 type Person = Point & { yaw: number; target: Point | null; missions?: (Point & { name?: string })[] }
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
+const mapLandmarks = [...landmarks, ...regionalLandmarks]
 
 export class Atlas {
   private sheet = document.createElement('canvas')
@@ -23,7 +25,7 @@ export class Atlas {
   private miniTZ = Infinity
   private miniWaypoint: Point | null = null
   constructor(private mini: HTMLCanvasElement, private full: HTMLCanvasElement, private notify: (text: string) => void) {
-    const pts = [...nodes, ...landmarks]
+    const pts = [...nodes, ...mapLandmarks]
     const xs = pts.map(p => p.x), zs = pts.map(p => p.z)
     const l = Math.min(-50, ...xs), r = Math.max(50, ...xs), t = Math.min(-50, ...zs), b = Math.max(50, ...zs)
     this.span = Math.max(r - l, b - t) + 140
@@ -100,6 +102,7 @@ export class Atlas {
     this.center = { x: p.x, z: p.z }; this.waypoint = { ...this.center }; this.zoom = 4
     this.notify(`${p.name} marked on your map.`); this.render(true)
   }
+  get marked(): Point | null { return this.waypoint ? { ...this.waypoint } : null }
   update(s: Person, full: boolean) { this.state = s; this.render(full) }
   render(full: boolean) {
     const el = full ? this.full : this.mini, w = el.clientWidth, h = el.clientHeight
@@ -126,7 +129,7 @@ export class Atlas {
     const used: { l: number; t: number; r: number; b: number }[] = []
     if (full) {
       c.font = '600 11px Arial'; c.textBaseline = 'middle'
-      for (const p of landmarks) {
+      for (const p of mapLandmarks) {
         const ax = x(p.x,p.z), ay = y(p.x,p.z), tw = c.measureText(p.name).width
         if (ax < 0 || ax > w || ay < 0 || ay > h) continue
         c.fillStyle = '#ddd9b6'; c.fillRect(ax - 1.5, ay - 1.5, 3, 3)

@@ -1,11 +1,28 @@
 import * as THREE from 'three';
 import type {Quality} from '../core/graphics';
+import {disableRoadMoistureMap, updateRoadMoistureMap} from '../core/remasterRendering';
+import {RegionalWeather, regionalDaySeconds, type Pavement, type RegionalWeatherReading} from './regionalWeather';
 
 const TAU = Math.PI * 2;
 const SHADOW_SPAN = 110;
 const SHADOW_SIZE = 1024;
 const smooth = THREE.MathUtils.smoothstep;
 const wrapHour = (hour: number) => ((hour % 24) + 24) % 24;
+
+/**
+ * Golden-hour weight from the sun's altitude (sin of its elevation angle).
+ * Exactly zero above GOLDEN_TOP so the matched Classic day scene keeps its
+ * look; peaks as the sun meets the horizon and fades out through dusk.
+ */
+export const GOLDEN_TOP = .34;
+export function goldenHour(altitude: number) {
+  if (altitude >= GOLDEN_TOP || altitude <= -.2) return 0;
+  return (1 - smooth(altitude, .02, GOLDEN_TOP)) * smooth(altitude, -.2, -.04);
+}
+/** Lowest sun height for the shadow light: lower near dusk makes longer shadows. */
+export function shadowSunFloor(golden: number) { return 17 - 9 * golden; }
+/** Cloud texture offset per second from the regional wind (east-west component). */
+export const CLOUD_WIND_DRIFT = .00011;
 
 function generator(seed: number) {
   return () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
@@ -179,7 +196,7 @@ function makeRain() {
   geo.setAttribute('tip', new THREE.BufferAttribute(tips, 1));
   const uniforms = {
     phase: {value: new THREE.Vector2()}, focus: {value: new THREE.Vector3()},
-    width: {value: rainProfile.balanced.width}, alpha: {value: 0},
+    width: {value: rainProfile.balanced.width}, alpha: {value: 0}, lean: {value: new THREE.Vector2()},
   };
   const material = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, uniforms, toneMapped: false,
@@ -187,6 +204,7 @@ function makeRain() {
       uniform vec2 phase;
       uniform vec3 focus;
       uniform float width;
+      uniform vec2 lean;
       attribute float tip;
       varying float edge;
       void main() {
@@ -200,7 +218,7 @@ function makeRain() {
           return;
         }
         vec3 world = focus + cell*vec3(width,22.,width);
-        world += vec3(-.14,1.,.04)*tip;
+        world += vec3(-.14+lean.x,1.,.04+lean.y)*tip;
         vec4 view = viewMatrix*vec4(world,1.);
         edge = (1.-smoothstep(.17,.26,distanceSq))
           * smoothstep(.7,2.,-view.z);
@@ -232,6 +250,9 @@ const vapor = swatches('#fffaf1', '#f9d5bf', '#697b97', '#cfd6d7');
 const direct = swatches('#fff0db', '#ffc18e', '#a9c6f6', '#ccd8e2');
 const dome = swatches('#e0edff', '#c1d6f5', '#a2bcf3', '#d2dfe9');
 const ground = swatches('#bdab90', '#bc9b81', '#596b8c', '#939fa5');
+const goldenSun = new THREE.Color('#ffa65e');
+const goldenHorizon = new THREE.Color('#ffa77a');
+const goldenCloud = new THREE.Color('#ffc39a');
 
 export class Weather {
   hour = 16.15;
@@ -239,6 +260,15 @@ export class Weather {
   night = 0;
   readonly groundLight = new THREE.Color();
   private elapsed = 0;
+  private readonly regional = new RegionalWeather();
+  private useRegionalWeather = false;
+  private regionalBlend = 0;
+  private fixtureWeather = false;
+  private airCover = 0;
+  private rainRate = 0;
+  private roadMoistureEnabled = false;
+  private readonly pavementAt = (x: number, z: number) => this.regional.sample(x, z).pavement;
+  regionalReading: RegionalWeatherReading | null = null;
   private readonly sky = makeSky();
   private readonly rain = makeRain();
   private readonly sun = new THREE.DirectionalLight(0xffffff, 2);
@@ -250,6 +280,8 @@ export class Weather {
   private readonly daySun = new THREE.Color('#fff3cf');
   private readonly duskSun = new THREE.Color('#ffe1ae');
   private twilight = 0;
+  golden = 0;
+  private windDrift = 0;
   private daylight = 1;
   private activeRainSegments = 0;
 
@@ -272,17 +304,64 @@ export class Weather {
   }
 
   captureRain(x:number,z:number) {
+    this.fixtureWeather = true;
+    this.regionalBlend = 0;
     this.elapsed=150;
     this.update(0,x,z);
   }
 
+  get regionalWeatherEnabled() { return this.useRegionalWeather; }
+
+  setRegionalWeather(enabled: boolean) {
+    this.useRegionalWeather = enabled;
+    this.fixtureWeather = false;
+  }
+
+  resetRegionalWeather() {
+    this.regional.reset();
+    this.regionalBlend = 0;
+    this.fixtureWeather = false;
+    this.regionalReading = null;
+    this.windDrift = 0;
+    this.clearRoadMoisture();
+  }
+
+  saveRegionalWeather() { return this.regional.snapshot(); }
+
+  restoreRegionalWeather(value: unknown) {
+    if (!this.regional.restore(value)) return false;
+    this.regionalBlend = this.useRegionalWeather && !this.fixtureWeather ? 1 : 0;
+    this.clearRoadMoisture();
+    return true;
+  }
+
+  forecastAt(x: number, z: number, secondsAhead = 0, pavement: Pavement = 'ordinary') {
+    return this.regional.sample(x, z, pavement, secondsAhead);
+  }
+
+  windAt(x: number, z: number) {
+    if (!this.regionalBlend) return {x: 0, z: 0};
+    const wind = this.regional.sample(x, z);
+    return {x: wind.windX * this.regionalBlend, z: wind.windZ * this.regionalBlend};
+  }
+
   get rainSegments() { return this.activeRainSegments; }
 
+  private clearRoadMoisture() {
+    if (!this.roadMoistureEnabled) return;
+    this.roadMoistureEnabled = false;
+    disableRoadMoistureMap();
+  }
+
   prepareFrame(camera: THREE.Camera, quality: Quality, software: boolean, outdoor: boolean, history: number) {
+    if (outdoor && this.regionalBlend > 0) {
+      this.roadMoistureEnabled = true;
+      updateRoadMoistureMap(camera.position.x, camera.position.z, this.regional.seconds, this.regionalBlend, this.pavementAt);
+    } else if (this.regionalBlend === 0) this.clearRoadMoisture();
     const profile = rainProfile[software ? 'software' : quality];
-    const visible = outdoor && this.wet > .035;
+    const visible = outdoor && this.rainRate > .035;
     this.rain.mesh.visible = visible;
-    const segments = visible ? Math.round(profile.segments * (.46 + .54 * this.wet)) : 0;
+    const segments = visible ? Math.round(profile.segments * (.46 + .54 * this.rainRate)) : 0;
     if (segments !== this.activeRainSegments) {
       this.activeRainSegments = segments;
       this.rain.mesh.geometry.setDrawRange(0, segments * 2);
@@ -294,24 +373,42 @@ export class Weather {
     uniforms.width.value = profile.width;
     uniforms.phase.value.set((time * 2.1 / profile.width) % 1, (time * 17 / 22) % 1);
     uniforms.focus.value.set(camera.position.x-view[8]*6, Math.max(2,camera.position.y), camera.position.z-view[10]*6);
-    uniforms.alpha.value = smooth(this.wet,.035,.82) * profile.brightness;
+    uniforms.alpha.value = smooth(this.rainRate,.035,.82) * profile.brightness;
+    uniforms.lean.value.set(
+      -(this.regionalReading?.windX ?? 0) * this.regionalBlend * .038,
+      -(this.regionalReading?.windZ ?? 0) * this.regionalBlend * .038,
+    );
   }
 
   private tint(target: THREE.Color, palette: THREE.Color[]) {
     target.copy(palette[0]).lerp(palette[1], this.twilight).lerp(palette[2], this.night)
-      .lerp(palette[3], this.wet * (.65 * this.daylight + .065));
+      .lerp(palette[3], this.airCover * (.65 * this.daylight + .065));
   }
 
   update(dt: number, x: number, z: number) {
     this.elapsed += dt;
-    this.hour = wrapHour(this.hour + dt / 33);
+    this.regional.advance(dt);
+    const targetBlend = this.useRegionalWeather && !this.fixtureWeather ? 1 : 0;
+    if (targetBlend !== this.regionalBlend) {
+      const blend = THREE.MathUtils.lerp(this.regionalBlend, targetBlend, -Math.expm1(-dt * .85));
+      this.regionalBlend = Math.abs(blend - targetBlend) < .0001 ? targetBlend : blend;
+    }
+    const ordinaryHours = dt / 33;
+    const hours = this.regionalBlend ? THREE.MathUtils.lerp(ordinaryHours, dt * 24 / regionalDaySeconds, this.regionalBlend) : ordinaryHours;
+    this.hour = wrapHour(this.hour + hours);
     const az = (this.hour - 6) * TAU / 24, altitude = Math.sin(az);
     this.solar.set(Math.cos(az) * .92 + altitude * .1, altitude * .87, Math.cos(az) * .27 - altitude * .46).normalize();
     this.night = 1 - smooth(altitude, -.26, .08);
     this.twilight = 1 - smooth(altitude, .04, .48);
     this.daylight = 1 - this.night;
+    this.golden = goldenHour(altitude);
     const front = Math.sin(this.elapsed / 61 - 1.2) * .73 + Math.sin(this.elapsed / 42 - 1.8) * .27;
-    this.wet = smooth(front, .46, .77);
+    const ordinaryWet = smooth(front, .46, .77);
+    const local = this.regionalBlend ? this.regional.sample(x, z) : null;
+    this.regionalReading = local;
+    this.wet = local ? THREE.MathUtils.lerp(ordinaryWet, local.pavement, this.regionalBlend) : ordinaryWet;
+    this.rainRate = local ? THREE.MathUtils.lerp(ordinaryWet, local.rain, this.regionalBlend) : ordinaryWet;
+    this.airCover = local ? THREE.MathUtils.lerp(ordinaryWet, local.cloud, this.regionalBlend) : ordinaryWet;
 
     const s = this.sky.uniforms;
     this.tint(s.upper.value, top);
@@ -322,26 +419,36 @@ export class Weather {
     s.cloudBase.value.copy(s.upper.value).lerp(s.lower.value,.66);
     s.solar.value.copy(this.solar);
     s.sunlight.value.copy(this.daySun).lerp(this.duskSun, this.twilight);
-    const fade = 1-this.wet*.86;
+    const fade = 1-this.airCover*.86;
     s.sunBlend.value = this.daylight > .001 ? this.daylight*fade : 0;
     s.moonBlend.value = this.daylight < .999 ? this.night*fade : 0;
     s.horizonBlend.value = .18+.35*this.twilight;
     s.cloudSun.value = .53*this.daylight;
-    s.cloudOpacity.value = .93+.06*this.wet;
-    s.drift.value = (this.elapsed * .00036) % 1;
+    s.cloudOpacity.value = .93+.06*this.airCover;
+    if (this.regionalBlend > 0 && local) this.windDrift = (this.windDrift + dt * local.windX * this.regionalBlend * CLOUD_WIND_DRIFT) % 1;
+    s.drift.value = (this.elapsed * .00036 + this.windDrift) % 1;
+    const glow = this.golden * (1 - this.airCover * .8);
+    if (glow > 0) {
+      s.sunlight.value.lerp(goldenSun, glow * .6);
+      s.lower.value.lerp(goldenHorizon, glow * .38);
+      s.cloud.value.lerp(goldenCloud, glow * .45);
+      s.horizonBlend.value += glow * .22;
+      s.cloudSun.value += glow * .3;
+    }
 
     this.fog.color.copy(s.lower.value).lerp(s.distant.value, .42 + this.night * .10);
-    this.fog.near = 160 - this.wet * 80;
-    this.fog.far = 1240 - this.wet * 590;
+    this.fog.near = 160 - this.airCover * 80;
+    this.fog.far = 1240 - this.airCover * 590;
     this.tint(this.hemi.color, dome);
     this.tint(this.hemi.groundColor, ground);
-    this.hemi.intensity = 1.40 + this.night * .17 + this.wet * .19;
+    this.hemi.intensity = 1.40 + this.night * .17 + this.airCover * .19;
     this.tint(this.sun.color, direct);
+    if (glow > 0) this.sun.color.lerp(goldenSun, glow * .42);
     const horizonFade = smooth(Math.abs(altitude + .16), .012, .14);
-    this.sun.intensity = (2.01 - this.night * 1.34) * (1 - this.wet * .69) * horizonFade;
+    this.sun.intensity = (2.01 - this.night * 1.34) * (1 - this.airCover * .69) * horizonFade;
     const side = altitude < -.16 ? -1 : 1;
     this.sun.position.copy(this.solar).multiplyScalar(side * 123);
-    this.sun.position.y = Math.max(this.sun.position.y, 17);
+    this.sun.position.y = Math.max(this.sun.position.y, shadowSunFloor(this.golden));
     // Keep the moving shadow projection aligned to its own texels.
     const texel = SHADOW_SPAN / SHADOW_SIZE;
     const target = this.sun.target.position.set(x, 0, z);

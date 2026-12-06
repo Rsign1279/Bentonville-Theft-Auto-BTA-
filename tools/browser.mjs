@@ -13,7 +13,8 @@ export async function launch(mode=process.env.VERIFY_RENDERER||'hardware'){
   if(hardware&&process.platform==='win32')graphicsArgs.push('--use-angle=d3d11');
   if(hardware&&!headed)graphicsArgs.push('--headless=new');
   const browser=await chromium.launch({
-    channel:hardware?'chromium':undefined,headless:!headed,
+    channel:hardware&&!process.env.CHROMIUM_PATH?'chromium':undefined,headless:!headed,
+    ...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),
     args:[...graphicsArgs,'--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows']
   });
   if(cookieValue){

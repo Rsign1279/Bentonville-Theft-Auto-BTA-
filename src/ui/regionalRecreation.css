@@ -1,0 +1,60 @@
+.regional-recreation {
+  width: min(36rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  overflow: auto;
+  padding: clamp(1rem, 4vw, 1.8rem);
+  border: 1px solid #859988;
+  background: #20342b;
+  color: #fff3dc;
+  box-shadow: 0 1rem 3rem #101c18a8;
+  font: 1rem/1.5 system-ui, sans-serif;
+}
+
+.regional-recreation::backdrop { background: #111f1bd0; }
+.regional-recreation header { display: flex; align-items: flex-start; justify-content: space-between; gap: .8rem; }
+.regional-recreation h2 { margin: 0; font: 400 clamp(1.65rem, 5vw, 2.5rem)/1.1 Georgia, serif; }
+.regional-recreation p { margin: .6rem 0; }
+.regional-recreation button {
+  padding: .5rem .8rem;
+  border: 1px solid #a4bb9f;
+  background: #2e4c3f;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.regional-recreation button:hover { background: #3d5e4c; }
+.regional-recreation :is(button, input):focus-visible { outline: 3px solid #ffd393; outline-offset: 2px; }
+.regional-recreation-stats { color: #d7e6cf; font-size: .9rem; }
+.regional-recreation-status { min-height: 1.5em; color: #ffd393; }
+.regional-rec-actions { display: grid; gap: .5rem; }
+.regional-rec-item { font-size: 1.22rem; font-weight: 650; }
+.regional-rec-meter {
+  position: relative;
+  height: 1.05rem;
+  margin: .7rem 0;
+  background: linear-gradient(90deg, #142820 34%, #e1a25f 34% 71%, #142820 71%);
+}
+.regional-rec-meter i {
+  position: absolute;
+  top: -.2rem;
+  bottom: -.2rem;
+  width: 3px;
+  left: calc(var(--phase, 0) * 100%);
+  background: #fff4df;
+  box-shadow: 0 0 2px #142820;
+}
+.regional-recreation canvas {
+  width: 100%;
+  height: auto;
+  display: block;
+  border: 1px solid #8cb19a;
+  touch-action: manipulation;
+  cursor: crosshair;
+}
+.regional-rec-ranges { display: grid; gap: .55rem; margin: .8rem 0; }
+.regional-rec-ranges label { display: grid; align-items: center; grid-template-columns: 4rem 1fr; }
+.regional-rec-ranges input { accent-color: #ffc587; width: 100%; }
+
+@media (max-width: 420px) {
+  .regional-recreation header { display: grid; justify-items: start; }
+}

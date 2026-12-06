@@ -5,7 +5,7 @@ import type {Vehicle} from './vehicle';
 
 export const remasterKinds=['Courier','Wagon','Sprint','GT','Patrol'] as const;
 export type RemasterKind=typeof remasterKinds[number];
-export interface RemasterControls{throttle:number;brake:number;steer:number;handbrake:boolean}
+export interface RemasterControls{throttle:number;brake:number;steer:number;handbrake:boolean;engineAllowed?:boolean}
 export interface RemasterImpact{kind:'wall'|'traffic';velocityChange:number;other:Vehicle|null}
 export interface RemasterStepState{impact:RemasterImpact|null;wall:number;traffic:number}
 export interface RaisedSurface {
@@ -272,7 +272,8 @@ export class RemasterVehiclePhysics{
     this.brake += (brakeInput - this.brake) * blend(19, dt);
     this.handbrake += (+controls.handbrake - this.handbrake) * blend(controls.handbrake ? 18 : 9, dt);
 
-    const reverse = gasInput < .05 && brakeInput > .05 && signed < .38 && !controls.handbrake;
+    const engineAllowed = controls.engineAllowed !== false;
+    const reverse = engineAllowed && gasInput < .05 && brakeInput > .05 && signed < .38 && !controls.handbrake;
     const service = reverse ? 0 : Math.max(this.brake, signed < -.35 ? this.throttle : 0);
     v.braking = service > .06 || this.handbrake > .13;
     const condition = ramp(1 - v.damage / 110, 0, 1);
@@ -283,7 +284,7 @@ export class RemasterVehiclePhysics{
     const speedRatio = speed / limit;
     const power = (1 - .49 * ramp(speedRatio, 0, 1)) * ramp((1 - speedRatio) / .14, 0, 1);
     const driven = spec.drive === 'AWD' ? 4 : 2;
-    const thrust = v.damage >= 100 ? 0 : reverse
+    const thrust = v.damage >= 100 || !engineAllowed ? 0 : reverse
       ? -spec.mass * reverseAcceleration * this.brake * ramp((reverseTop - speed) / .45, 0, 1) / driven
       : spec.mass * spec.acceleration * (.34 + .66 * condition) * power * this.throttle * (brakeInput > .05 || (signed < -.35) ? 0 : 1) / driven;
 

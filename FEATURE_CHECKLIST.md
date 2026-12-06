@@ -1,0 +1,33 @@
+# Bentonville Getaway 6ix regional feature checklist
+
+Baseline `6f7d551` (production). Integrated branch `codex-handoff-wip`. Every row lists what is built and how it is verified. "Source" means `node --test tools/*.test.mjs`; browser scripts run on SwiftShader at 1280x720.
+
+| Feature | Implementation | Verification |
+| --- | --- | --- |
+| World scale and density | Real-world scale norms (3.5 m lanes, 4.2 m shop floors, 3.6 m upper storeys). Storefronts snap to 2–3 storeys; I-49 ramps corrected. About 990 extra suburb houses, 62 I-49 roadside lots, lane paint, light poles and gantries, all instanced. Lots keep 60 m from mission routes; original tree layout preserved. | `regional-density.test.mjs`; contracts; perf (49 draw calls). |
+| Interiors | Ozark Coffee, Stride House, Ozark Hotel Game Room, Paper & Ink Loft, Square Patrol Desk, Trailhead Outfitters, Hwy 71 Diner, Crystal Bridges Lobby, Bentonville Police, plus museum, shop and garage. | Pressure matrix enters all nine regional rooms, blocks doors while wanted, survives reload. |
+| Time and weather | Optional 36-minute day, moving storm fronts, wind, uneven drying, warm golden hour with longer shadows, wind-driven clouds. Wind affects the lake and air activities. Classic weather default is pixel-stable. | Weather and graphics-wave tests; pressure matrix rain/night/Cloudline fast driving. |
+| Transit and wildlife | Walton Link with four stops on a schedule; ambient birds, deer, squirrels, fish. | Fleet browser check boards, rides, saves and resumes; pressure matrix mid-ride reload. |
+| Vehicles, fuel, theft | Fuel, engine health, service stops, crew bookings, trunk, buyer requests and wanted-car list with map waypoints. Car claims by age, Echo Tag gate, owner reports, premium tracker cleared by ditching the car. | Fleet browser check (3 scenarios); story browser waypoint check; source tests. |
+| Food, fitness, recreation | Smoothies, soda, snacks; gym fitness saved; billiards; store shifts; swim, scuba (C/Ctrl down, Space up), kayak, skydive, glider. | Recreation browser check; live playthrough; pressure matrix mid-scuba/skydive reload. |
+| Graphics | Wet roads with neon reflections, projecting neon blade signs (full tier, night only), regional skies, North Lake waves and underwater scene, crowds walking/chatting/stretching, faces with eyes, brows, mouths and blinking, idle weight shifts. Software tier adds no draw calls. | Graphics tests; screenshots reviewed (dusk, neon rain street, face close-up); perf 49/58 calls. |
+| Story and leads | Rowan Bell and Drew Pike, switchable with J mid-mission. Switchyard Shuffle (score goes wrong, $400 gate) then Rogers Rink Rerun, Trail Mix-Up and Springdale Encore ($1,500 gate). Social feed and news satire. | Story tests; live and story browser scripts; pressure matrix lead switching, single payouts. |
+| Friendship | Texts, calls, hangouts, gym, drives with cooldowns; levels from Acquaintances to Best Friends. | Story tests; Crewline UI. |
+| Heists | Lantern Relay: casing, cue board, alarm/camera branch, timed escape, marked play cash exchange, simulated second seat (`?coop`). | Live browser playthrough; planning and co-op tests. |
+| Phone apps | Crewline, Town Map, Dialtone, Cloudline, Motor Desk, Walton Link, Lantern Relay, Hello Local, Trail Club, Trail Lens, Trailhead Outfitters. App-to-map waypoints. | Feature browser checks (15); story browser check. |
+| Witnesses and police | Witness evidence (outfit, car, gear, crew, camera) with HUD badges, grace before small mistakes, up to six stars. Road incidents use the witness route outside missions. Caution mat, stand-off K9 with bark cue, searchlight helicopter, dispatch notices. | `six-star-loop.test.mjs`; wanted tests; contracts. |
+| Combat and gear | Non-injuring tackle on already-hostile people (owner approved), foam dart blaster (hands up), flash beacon (upset people jog away), people react to visible gear. Gear from Trailhead Outfitters, mission rewards and trunk locker; saved. | Encounters tests; pressure matrix crowd scenario. |
+| Talking to people | Greet, calm, challenge pedestrians; contact threads; crew dialogue sets up jobs. | Dialogue tests. |
+| Co-op readiness | `src/systems/coop.ts`: crew sessions, world snapshots, transport interface with local loopback, partner intents. No network play. | `coop.test.mjs`. |
+| Family content and radio | Full string audit and pressure-matrix safety scan; title renamed to Bentonville Getaway 6ix. 12 licensed/CC recordings and nine original station breaks keep credits. | `CONTENT_AUDIT.md`; audio audit 107/107. By-ear listening of the 12 recordings must be done by a person. |
+
+## Release verification
+
+- [x] Production build and all source tests (162/162)
+- [x] 16 browser smoke checks, 17 vehicle checks and 107 audio checks
+- [x] All three browser contracts, including the complete $920 After the Closing Bell return
+- [x] Legacy save migration and regional save recovery
+- [x] Pressure matrix (9 scenarios), live, story, fleet and recreation browser scripts
+- [x] Draw calls unchanged against baseline (49 quiet, 58 heavy rain)
+- [ ] Hardware-GPU frame-time probe (no GPU in the build VM)
+- [ ] By-ear review of the 12 licensed recordings (needs a person)

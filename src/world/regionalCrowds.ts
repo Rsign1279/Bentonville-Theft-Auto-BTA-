@@ -1,0 +1,154 @@
+import {Frustum,Matrix4,Sphere,type Camera} from 'three';
+import type {Models} from '../entities/models';
+import {Ped,jackets,skins} from '../entities/ped';
+import {drawFace} from '../entities/faces';
+
+type Action = 'walk'|'chat'|'guide'|'stretch';
+type Point = {x:number;z:number};
+type CrowdPose = Point & {y:number;yaw:number;stride:number;pace:number};
+type Visitor = Point & {action:Action;angle:number;phase:number;variant:number;path?:'gardens'|'coler'|'market'};
+type Location = Point & {name:string;opens:number;closes:number;visitors:readonly Visitor[]};
+
+export const crowdLocations:readonly Location[]=[
+  {name:'Compton Gardens',x:102,z:-316,opens:7.2,closes:19.7,visitors:[
+    {action:'walk',path:'gardens',x:102,z:-316,angle:0,phase:.45,variant:1},
+    {action:'walk',path:'gardens',x:102,z:-316,angle:0,phase:.88,variant:3},
+    {action:'guide',x:117.4,z:-339.7,angle:-1.15,phase:2,variant:4},
+    {action:'chat',x:115.6,z:-338.7,angle:2.12,phase:1.8,variant:5},
+    {action:'chat',x:96.2,z:-286.5,angle:1.05,phase:0,variant:0},
+    {action:'chat',x:97.6,z:-285.85,angle:-2.02,phase:2.1,variant:6},
+  ]},
+  {name:'Coler trailhead',x:-968,z:978,opens:6.7,closes:18.5,visitors:[
+    {action:'walk',path:'coler',x:-989,z:972.4,angle:-1.29,phase:.6,variant:0},
+    {action:'walk',path:'coler',x:-989,z:973.55,angle:-1.29,phase:1.9,variant:4},
+    {action:'guide',x:-939.4,z:974,angle:-.18,phase:1.9,variant:6},
+    {action:'stretch',x:-946.5,z:976.7,angle:.76,phase:.8,variant:2},
+    {action:'chat',x:-945.1,z:978.3,angle:-2.48,phase:3.1,variant:5},
+  ]},
+  {name:'8th Street Market',x:434,z:533,opens:9,closes:21.2,visitors:[
+    {action:'walk',path:'market',x:432,z:531.4,angle:1.57,phase:.65,variant:3},
+    {action:'walk',path:'market',x:432,z:533.2,angle:1.57,phase:2.13,variant:4},
+    {action:'chat',x:447.5,z:531.5,angle:2.5,phase:.5,variant:2},
+    {action:'chat',x:448.7,z:530.2,angle:-.77,phase:2.9,variant:5},
+    {action:'guide',x:412.3,z:531.1,angle:1.05,phase:1.6,variant:6},
+  ]},
+];
+
+const maxRange=79;
+const groupRange=maxRange+37;
+const detailRange=25;
+const trailRadian=Math.atan2(-67,19);
+const plantedPants=0x41494c;
+const shoes=0x333438;
+
+/** Fixed regional visits use absolute time so culling never resets a walk or gesture. */
+function placeVisitor(visit:Visitor,time:number,pose:CrowdPose){
+  pose.x=visit.x;pose.z=visit.z;pose.yaw=visit.angle;
+  pose.stride=time*4.5+visit.phase;
+  pose.pace=0;
+  if(visit.action!=='walk')return;
+  if(visit.path==='gardens'){
+    const cycle=time*.034+visit.phase;
+    pose.x+=Math.cos(cycle)*32;pose.z+=Math.sin(cycle)*34;
+    pose.yaw=Math.atan2(-Math.sin(cycle)*32,Math.cos(cycle)*34);
+    pose.pace=.47;
+    return;
+  }
+  const cycle=time*.069+visit.phase;
+  const axis=visit.path==='coler'?trailRadian:visit.angle;
+  const span=visit.path==='coler'?19:18;
+  const along=Math.sin(cycle)*span;
+  const forward=Math.cos(cycle)*span;
+  const side=Math.cos(cycle)*.57;
+  const across=-Math.sin(cycle)*.57;
+  pose.x+=Math.sin(axis)*along+Math.cos(axis)*side;
+  pose.z+=Math.cos(axis)*along-Math.sin(axis)*side;
+  pose.yaw=Math.atan2(Math.sin(axis)*forward+Math.cos(axis)*across,Math.cos(axis)*forward-Math.sin(axis)*across);
+  pose.pace=Math.min(.54,Math.abs(forward)*.031);
+}
+
+function casualVisitor(models:Models,visit:Visitor,pose:CrowdPose,time:number,detail:boolean,wet:number){
+  const shirt=jackets[visit.variant],skin=skins[visit.variant%skins.length];
+  const phase=time*.87+visit.phase;
+  const stretch=visit.action==='stretch'?.15*(1+Math.sin(phase))*.5:0;
+  const guide=visit.action==='guide';
+  const pulse=Math.max(0,Math.sin(phase));
+  const headTurn=guide?Math.sin(phase*.4)*.10:Math.sin(phase*.53)*.15;
+  const headNod=guide?.13:.04*pulse;
+  const stature=.955+visit.variant*.013;
+  models.at(pose.x,pose.y,pose.z,pose.yaw,-stretch*.28,stretch*.7);
+  models.part('box',0,.90*stature,0,.36,.22,.245,plantedPants);
+  models.part('box',0,1.236*stature,.006,.427,.465,.29,shirt);
+  for(let side=-1;side<=1;side+=2){
+    const hip=side*.108;
+    models.part('box',hip,.447*stature,0,.165,.82*stature,.186,plantedPants);
+    models.part('box',hip,.066,.047,.177,.129,.275,shoes);
+  }
+  const headY=1.64*stature;
+  models.part('round',0,headY,.025,.147,.174,.132,skin,headNod,headTurn);
+  models.part('box',0,headY+.13,.004,.269,.091,.226,wet>.64?0x303e45:0x493a2e,0,headTurn);
+  if(detail){
+    models.part('box',0,1.46*stature,.022,.131,.101,.128,skin);
+    models.part('box',headTurn*.08,headY+.01,.15,.047,.054,.044,skin,headNod);
+    drawFace(models,headTurn*.08,headY+.025,.153,.97,visit.variant+visit.phase*7|0,time+visit.phase,headNod,headTurn);
+    models.part('box',0,1.222*stature,.154,.026,.34,.015,0x34424a);
+  }
+  for(let side=-1;side<=1;side+=2){
+    const express=side===1&&visit.action==='chat'?pulse*.68:0;
+    const shoulderX=side*.268,shoulderY=1.421*stature;
+    const elbowX=shoulderX+side*(.005+stretch*.30);
+    const elbowY=shoulderY-(guide?.205:.25)+express*.10+stretch*.40;
+    const elbowZ=.03+express*.07+(guide?.09:0);
+    const handX=guide?side*.135:elbowX+side*(express*.09+stretch*.51);
+    const handY=guide?1.2+Math.sin(phase*.65)*.023:elbowY-.20+express*.381+stretch*.60;
+    const handZ=guide?.26:elbowZ+.101+express*.16;
+    if(detail){
+      models.segment('box',shoulderX,shoulderY,0,elbowX,elbowY,elbowZ,.133,.145,shirt);
+      models.segment('box',elbowX,elbowY,elbowZ,handX,handY,handZ,.111,.12,shirt);
+      models.part('box',handX,handY,handZ,.081,.085,.081,skin);
+    }else models.segment('box',shoulderX,shoulderY,0,handX,handY,handZ,.128,.132,shirt);
+  }
+  if(guide)models.part('box',0,1.212+Math.sin(phase*.65)*.023,.273,.322,.019,.251,0xe1d4aa,.29);
+}
+
+export class RegionalCrowds {
+  private readonly walkers = jackets.map((_,variant)=>new Ped(variant));
+  private readonly pose:CrowdPose={x:0,y:0,z:0,yaw:0,stride:0,pace:0};
+  private readonly projection=new Matrix4();
+  private readonly frustum=new Frustum();
+  private readonly bound=new Sphere(undefined,1.45);
+  readonly stats={visible:0,detailed:0};
+
+  constructor(private readonly ground:(x:number,z:number)=>number){}
+
+  /** Submits existing actor shapes only, with no standalone mesh, light or shadow pass. */
+  draw(models:Models,camera:Camera,time:number,hour:number,wet:number,outdoor:boolean){
+    this.stats.visible=this.stats.detailed=0;
+    if(!outdoor)return;
+    const eye=camera.position;
+    let needsFrustum=true;
+    for(const location of crowdLocations){
+      if(hour<location.opens||hour>=location.closes||
+        (eye.x-location.x)**2+(eye.z-location.z)**2>groupRange**2)continue;
+      if(needsFrustum){
+        this.frustum.setFromProjectionMatrix(this.projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+        needsFrustum=false;
+      }
+      for(const visitor of location.visitors){
+        const pose=this.pose;
+        placeVisitor(visitor,time,pose);
+        const rangeSq=(eye.x-pose.x)**2+(eye.z-pose.z)**2;
+        if(rangeSq>maxRange**2)continue;
+        pose.y=this.ground(pose.x,pose.z);
+        if(visitor.path==='gardens')pose.y=Math.max(.205,pose.y);
+        this.bound.center.set(pose.x,pose.y+.89,pose.z);
+        if(!this.frustum.intersectsSphere(this.bound))continue;
+        this.stats.visible++;
+        const detail=rangeSq<detailRange**2;
+        if(detail)this.stats.detailed++;
+        if(visitor.action==='walk')this.walkers[visitor.variant].draw(models,pose);
+        else casualVisitor(models,visitor,pose,time,detail,wet);
+      }
+    }
+  }
+}

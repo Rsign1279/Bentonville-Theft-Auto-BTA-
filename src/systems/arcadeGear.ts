@@ -1,3 +1,4 @@
+import type {CargoTransfer} from './regionalFleet'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
@@ -95,6 +96,7 @@ export interface GearSaveData {
   counts: Partial<Record<GearKind, number>>
   cleared: boolean
   best: number
+  transfer?: CargoTransfer
 }
 
 export interface GearCounts { tagger: number; pulse: number; medkit: number; repair: number }
@@ -134,6 +136,13 @@ const clampInt = (n: unknown, lo: number, hi: number) => (valid(n) ? Math.max(lo
 const near = (a: LayeredPoint, b: LayeredPoint, r: number) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2 <= r * r
 const pick = <T,>(list: T[], f: (v: T) => number) => list.reduce((best, v) => (f(v) < f(best) ? v : best), list[0])
 
+function sanitizeCargoTransfer(value: unknown): CargoTransfer | null {
+  const raw = value as Partial<CargoTransfer> | null
+  if (!raw || typeof raw !== 'object' || typeof raw.kind !== 'string' || !Object.hasOwn(gearCatalog, raw.kind) ||
+      typeof raw.seq !== 'number' || !Number.isSafeInteger(raw.seq) || raw.seq < 1) return null
+  return { seq: raw.seq, kind: raw.kind as GearKind, toTrunk: raw.toTrunk === true }
+}
+
 export function sanitizeGearSave(raw: unknown): GearSaveData {
   const source = raw && typeof raw === 'object' ? raw as Record<string, unknown> : {}
   const counts: Partial<Record<GearKind, number>> = {}
@@ -144,6 +153,7 @@ export function sanitizeGearSave(raw: unknown): GearSaveData {
     counts,
     cleared: source.cleared === true,
     best: clampInt(source.best, 0, practiceTargets.length),
+    ...(sanitizeCargoTransfer(source.transfer) ? { transfer: sanitizeCargoTransfer(source.transfer)! } : {}),
   }
 }
 
@@ -394,6 +404,8 @@ export class ArcadeGear {
   private api: ArcadeGearOptions
   private storage: Pick<Storage, 'getItem' | 'setItem'> | null
   private counts: GearCounts = { ...EMPTY_COUNTS }
+  private stowed: GearCounts = { ...EMPTY_COUNTS }
+  private journal: CargoTransfer | null = null
   private cleared = false
   private best = 0
   private selected: ToolKind = 'tagger'
@@ -439,6 +451,33 @@ export class ArcadeGear {
 
   get countsView(): GearCounts { return { ...this.counts } }
 
+  setStowedSupplies(counts: GearCounts) {
+    this.stowed = { ...counts }
+    this.syncPickups()
+  }
+
+  get cargoJournal() { return this.journal && { ...this.journal } }
+
+  /** Roll the pocket forward to a transfer the fleet record already holds. */
+  healCargo(entry: CargoTransfer) {
+    if ((this.journal?.seq ?? 0) >= entry.seq) return false
+    this.counts[entry.kind] = clampInt(this.counts[entry.kind] + (entry.toTrunk ? -1 : 1), 0, gearCatalog[entry.kind].max)
+    this.journal = { ...entry }
+    this.save()
+    this.syncPickups()
+    return true
+  }
+
+  movePocket(kind: GearKind, amount: -1 | 1, entry?: CargoTransfer) {
+    const next = this.counts[kind] + amount
+    if (next < 0 || next > gearCatalog[kind].max) return false
+    this.counts[kind] = next
+    if (entry) this.journal = { ...entry }
+    this.save()
+    this.syncPickups()
+    return true
+  }
+
   private load() {
     if (!this.storage) return
     try {
@@ -448,17 +487,19 @@ export class ArcadeGear {
       this.counts = save.counts as GearCounts
       this.cleared = save.cleared
       this.best = save.best
-    } catch { this.counts = { ...EMPTY_COUNTS }; this.cleared = false; this.best = 0 }
+      this.journal = save.transfer ?? null
+    } catch { this.counts = { ...EMPTY_COUNTS }; this.cleared = false; this.best = 0; this.journal = null }
   }
 
   private save() {
     if (!this.storage) return
-    const data: GearSaveData = { version: 1, counts: { ...this.counts }, cleared: this.cleared, best: this.best }
+    const data: GearSaveData = { version: 1, counts: { ...this.counts }, cleared: this.cleared, best: this.best,
+      ...(this.journal ? { transfer: { ...this.journal } } : {}) }
     try { this.storage.setItem(gearSaveKey, JSON.stringify(data)) } catch { /* storage can be full or blocked */ }
   }
 
   private syncPickups() {
-    for (const [kind, visual] of this.pickups) visual.group.visible = this.counts[kind] <= 0
+    for (const [kind, visual] of this.pickups) visual.group.visible = this.counts[kind] + this.stowed[kind] <= 0
   }
 
   private paintBoards() {
@@ -473,7 +514,7 @@ export class ArcadeGear {
   }
 
   private nearestPickup(radius: number): GearKind | null {
-    const available = KINDS.filter(kind => this.counts[kind] <= 0)
+    const available = KINDS.filter(kind => this.counts[kind] + this.stowed[kind] <= 0)
     if (!available.length) return null
     const scored = available.map(kind => ({ kind, d: (this.actor.x - gearStations[kind].x) ** 2 + (this.actor.z - gearStations[kind].z) ** 2 }))
     const found = pick(scored, v => v.d)
@@ -544,6 +585,7 @@ export class ArcadeGear {
 
   resetForNewGame() {
     this.counts = { ...EMPTY_COUNTS }
+    this.journal = null
     this.cleared = false
     this.best = 0
     this.selected = 'tagger'

@@ -1,5 +1,5 @@
 /**
- * Surface rendering for BTA 6ix.
+ * Surface rendering for Bentonville Getaway 6ix.
  *
  * Everything here is additive and opt-in; the game keeps its Lambert/flat
  * ladder intact. Four pieces, each independent:
@@ -231,7 +231,102 @@ const lighting = {
   sky: { value: new THREE.Color(.35, .37, .38) },
 };
 
+const moistureGridSize = 7;
+const moistureGridStep = 40;
+const moistureOrigin = {value: new THREE.Vector2()};
+const moistureTexture = {value: null as THREE.DataTexture | null};
+const moistureBlend = {value: 0};
+const asphaltMaterials = new Set<THREE.Material>();
+let usesMoistureGrid = false;
+let lastMoistureSample = -Infinity;
+
+function setMoistureProgram(enabled: boolean) {
+  if (enabled === usesMoistureGrid) return;
+  usesMoistureGrid = enabled;
+  for (const material of asphaltMaterials) material.needsUpdate = true;
+}
+
+/** Sample a reusable neighborhood grid on a fixed world-space lattice. */
+export function updateRoadMoistureMap(
+  x: number, z: number, time: number, influence: number, sample: (x: number, z: number) => number,
+) {
+  moistureBlend.value = influence;
+  const radius = ((moistureGridSize - 1) * moistureGridStep) / 2;
+  const originX = Math.floor(x / moistureGridStep) * moistureGridStep - radius;
+  const originZ = Math.floor(z / moistureGridStep) * moistureGridStep - radius;
+  if (originX === moistureOrigin.value.x && originZ === moistureOrigin.value.y &&
+      time >= lastMoistureSample && time - lastMoistureSample < .5) return;
+  moistureOrigin.value.set(originX, originZ);
+  lastMoistureSample = time;
+  if (!moistureTexture.value) {
+    const texture = new THREE.DataTexture(new Uint8Array(moistureGridSize ** 2), moistureGridSize, moistureGridSize, THREE.RedFormat);
+    texture.name = 'Regional pavement moisture';
+    texture.magFilter = texture.minFilter = THREE.LinearFilter;
+    moistureTexture.value = texture;
+  }
+  const texture = moistureTexture.value;
+  const pixels = texture.image.data as Uint8Array;
+  let wettest = 0;
+  for (let row = 0; row < moistureGridSize; row++) for (let column = 0; column < moistureGridSize; column++) {
+    const wet = sample(originX + column * moistureGridStep, originZ + row * moistureGridStep);
+    const value = Math.round(255 * Math.max(0, Math.min(1, wet)));
+    pixels[row * moistureGridSize + column] = value;
+    wettest = Math.max(wettest, value);
+  }
+  // Dry tiles use the ordinary shader. A small hysteresis margin avoids
+  // alternating programs at the edge of the first light drizzle.
+  setMoistureProgram(wettest >= (usesMoistureGrid ? 2 : 5));
+  if (usesMoistureGrid) texture.needsUpdate = true;
+}
+
+export function disableRoadMoistureMap() {
+  setMoistureProgram(false);
+  lastMoistureSample = -Infinity;
+}
+
+const MOISTURE_FRAGMENT = `
+uniform sampler2D rmMoisture;
+uniform vec2 rmMoistureOrigin;
+uniform float rmMoistureBlend;
+float localRoadMoisture( vec2 position ) {
+  vec2 area = ( position - rmMoistureOrigin ) / ${(moistureGridSize - 1) * moistureGridStep}.0;
+  vec2 distanceToEdge = min( area, 1.0 - area );
+  float interior = smoothstep( 0.0, 0.2, min( distanceToEdge.x, distanceToEdge.y ) );
+  if ( interior <= 0.0 ) return rmWet;
+  vec2 uv = ( area * ${moistureGridSize - 1}.0 + 0.5 ) / ${moistureGridSize}.0;
+  return mix( rmWet, texture2D( rmMoisture, uv ).r, interior * rmMoistureBlend );
+}
+`;
+
 /** Feed the wetness and the ground light the world already computes (weather.groundLight). */
+/** Up to four nearby neon signs mirrored as streaks on wet paving. */
+export const NEON_REFLECTION_SITES = 4;
+const neon = {
+  sites: { value: Array.from({ length: NEON_REFLECTION_SITES }, () => new THREE.Vector4()) },
+  colors: { value: Array.from({ length: NEON_REFLECTION_SITES }, () => new THREE.Color(0, 0, 0)) },
+  strength: { value: 0 },
+};
+export interface NeonReflection { x: number; z: number; width: number; color: THREE.Color }
+
+/**
+ * Feed nearby lit signs to the wet-road sheen. Strength 0 (daytime, dry, or
+ * software) leaves the shading byte-identical: the loop is skipped.
+ */
+export function setNeonReflections(signs: readonly NeonReflection[], strength: number) {
+  neon.strength.value = signs.length ? Math.max(0, Math.min(1, strength)) : 0;
+  for (let i = 0; i < NEON_REFLECTION_SITES; i++) {
+    const sign = signs[i];
+    if (sign) {
+      neon.sites.value[i].set(sign.x, sign.z, sign.width, 1);
+      neon.colors.value[i].copy(sign.color);
+    } else {
+      neon.sites.value[i].set(0, 0, 1, 0);
+      neon.colors.value[i].setRGB(0, 0, 0);
+    }
+  }
+}
+export function neonReflectionStrength() { return neon.strength.value; }
+
 export function setLighting(wet: number, sky?: THREE.Color) {
   lighting.wet.value = Math.max(0, Math.min(1, wet));
   if (sky) lighting.sky.value.copy(sky);
@@ -273,6 +368,9 @@ uniform float rmWetDarken;
 uniform float rmWetRoughness;
 uniform float rmWet;
 uniform vec3 rmSky;
+uniform vec4 rmNeonSite[ ${NEON_REFLECTION_SITES} ];
+uniform vec3 rmNeonColor[ ${NEON_REFLECTION_SITES} ];
+uniform float rmNeonStrength;
 varying vec3 vRmWorld;
 varying vec3 vRmNormal;
 float rmGloss;`;
@@ -309,6 +407,20 @@ const FRAG_SHEEN = `#include <lights_fragment_end>
     float rmEdge2 = rmEdge * rmEdge;
     float rmFresnel = 0.045 + 0.955 * rmEdge2 * rmEdge2 * rmEdge;
     reflectedLight.indirectSpecular += rmSky * rmFresnel * rmGloss * ( 0.06 + rmWet * 0.94 );
+    if ( rmNeonStrength > 0.0 ) {
+      // Neon on wet paving: a streak stretched from the sign toward the viewer.
+      for ( int i = 0; i < ${NEON_REFLECTION_SITES}; i++ ) {
+        vec4 site = rmNeonSite[ i ];
+        if ( site.w <= 0.0 ) continue;
+        vec2 toEye = cameraPosition.xz - site.xy;
+        vec2 axis = toEye / max( length( toEye ), 0.001 );
+        vec2 offset = vRmWorld.xz - site.xy;
+        float along = dot( offset, axis );
+        float across = offset.x * axis.y - offset.y * axis.x;
+        float streak = exp( -across * across / ( site.z * site.z * 0.18 ) ) * exp( -max( along, 0.0 ) * 0.11 - max( -along, 0.0 ) * 1.6 );
+        reflectedLight.indirectSpecular += rmNeonColor[ i ] * streak * rmNeonStrength * rmGloss * ( 0.25 + rmFresnel ) * rmWetness * 1.6;
+      }
+    }
   }`;
 
 const FRAG_FLAT = `#include <common>
@@ -356,20 +468,35 @@ export function surfaceMaterial(
     ? new THREE.MeshPhongMaterial({ shininess: 40, specular: 0x6d7c7d })
     : mode === 'flat' ? new THREE.MeshBasicMaterial() : new THREE.MeshLambertMaterial();
   material.name = `remaster:${kind}:${mode}`;
+  const asphalt = kind === 'asphalt';
+  if (asphalt) {
+    asphaltMaterials.add(material);
+    material.addEventListener('dispose', () => asphaltMaterials.delete(material));
+  }
 
   material.onBeforeCompile = (shader) => {
+    const regional = asphalt && usesMoistureGrid;
     shader.uniforms.rmAlbedoMap = { value: maps.albedo };
     shader.uniforms.rmWet = lighting.wet;
     shader.uniforms.rmSky = lighting.sky;
+    shader.uniforms.rmNeonSite = neon.sites;
+    shader.uniforms.rmNeonColor = neon.colors;
+    shader.uniforms.rmNeonStrength = neon.strength;
     shader.uniforms.rmScale = { value: new THREE.Vector2(...profile.size) };
+    if (regional) {
+      shader.uniforms.rmMoisture = moistureTexture;
+      shader.uniforms.rmMoistureOrigin = moistureOrigin;
+      shader.uniforms.rmMoistureBlend = moistureBlend;
+    }
     shader.vertexShader = shader.vertexShader
       .replace(VERT_A, VERT_B)
       .replace('#include <project_vertex>', mode === 'flat' ? VERT_PROJECT_BASIC : VERT_PROJECT)
       .replace('#include <worldpos_vertex>', '');
     if (mode === 'flat' || mode === 'lite') {
       shader.fragmentShader = shader.fragmentShader
-        .replace(VERT_A, FRAG_FLAT)
-        .replace('#include <map_fragment>', FRAG_FLAT_SURFACE);
+        .replace(VERT_A, regional ? FRAG_FLAT + MOISTURE_FRAGMENT : FRAG_FLAT)
+        .replace('#include <map_fragment>', regional
+          ? FRAG_FLAT_SURFACE.replace('rmWet * 0.8', 'localRoadMoisture( vRmWorld.xz ) * 0.8') : FRAG_FLAT_SURFACE);
       return;
     }
     shader.uniforms.rmDetailMap = { value: maps.detail };
@@ -378,14 +505,16 @@ export function surfaceMaterial(
     shader.uniforms.rmWetDarken = { value: 1 - profile.wetDarken };
     shader.uniforms.rmWetRoughness = { value: .38 };
     let fragment = shader.fragmentShader
-      .replace(VERT_A, FRAG_PARS)
-      .replace('#include <map_fragment>', FRAG_SURFACE)
+      .replace(VERT_A, regional ? FRAG_PARS + MOISTURE_FRAGMENT : FRAG_PARS)
+      .replace('#include <map_fragment>', regional
+        ? FRAG_SURFACE.replace('rmWetness = rmWet', 'rmWetness = localRoadMoisture( vRmWorld.xz )') : FRAG_SURFACE)
       .replace('#include <normal_fragment_maps>', FRAG_NORMAL)
-      .replace('#include <lights_fragment_end>', FRAG_SHEEN);
+      .replace('#include <lights_fragment_end>', regional
+        ? FRAG_SHEEN.replace('rmWet * 0.94', 'rmWetness * 0.94') : FRAG_SHEEN);
     if (mode === 'lit') fragment = fragment.replace('#include <lights_lambert_pars_fragment>', FRAG_DIRECT);
     shader.fragmentShader = fragment;
   };
-  material.customProgramCacheKey = () => `remaster:${kind}:${mode}`;
+  material.customProgramCacheKey = () => `remaster:${kind}:${mode}${asphalt && usesMoistureGrid ? ':regional' : ''}`;
   return material;
 }
 

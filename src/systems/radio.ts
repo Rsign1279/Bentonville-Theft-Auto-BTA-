@@ -99,8 +99,8 @@ export const radioStations: readonly RadioStation[] = [
         source: 'https://opengameart.org/content/midnight-cruiser',
       },
       {
-        file: 'drunken-saloon', title: 'Drunken Saloon', artist: 'iamoneabe', license: publicDomain,
-        source: 'https://opengameart.org/content/drunken-saloon',
+        file: 'chill-lofi-inspired', title: 'Chill Lofi Inspired', artist: 'isaiah658', license: publicDomain,
+        source: 'https://opengameart.org/content/chill-lofi-inspired',
       },
     ],
   },

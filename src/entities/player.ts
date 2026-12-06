@@ -4,6 +4,7 @@ import {angleDelta,clamp} from '../core/time';
 import type {Models} from './models';
 import {Ped} from './ped';
 import {PlayerGait} from './playerGait';
+import type {LeadAppearance} from './leadAppearance';
 import type {Vehicle} from './vehicle';
 
 type RenderRoot = {x:number;y:number;z:number;yaw:number};
@@ -25,6 +26,11 @@ export class Player extends Ped {
   private rendered={x:0,y:0,z:0,yaw:0,crouch:0,headBob:0,ground:0};
 
   constructor(){super(1);this.hero=true;this.reset()}
+
+  setLeadAppearance(appearance:LeadAppearance){
+    this.heroAppearance=appearance;
+    this.variant=appearance.variant;
+  }
 
   reset(){
     this.x=7;this.z=33;this.y=0;this.yaw=-Math.PI/2;
@@ -158,6 +164,6 @@ export class Player extends Ped {
       super.draw(m,typeof alphaOrPose==='number'?riderPose:alphaOrPose);
       return;
     }
-    if(this.active) this.gait.draw(m,this.renderPose(alpha),alpha);
+    if(this.active) this.gait.draw(m,this.renderPose(alpha),alpha,this.heroAppearance);
   }
 }

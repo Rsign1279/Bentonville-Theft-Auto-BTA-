@@ -109,5 +109,6 @@ test('Wanted wires the helper and keeps its capture/cue reads',async()=>{
   assert.match(source,/return step\.captured/);
   assert.match(source,/get captureProgress\(\)/);
   assert.match(source,/get nearestSiren\(\)/);
-  assert.match(source,/Math\.min\(3,Math\.max\(0,n\)\)/);
+  // Legacy routes still clamp at three stars; regional witness pursuit unlocks six.
+  assert.match(source,/Math\.min\(this\.regional\?6:3,Math\.max\(0,n\)\)/);
 });

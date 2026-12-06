@@ -187,3 +187,4 @@
 .oz-phone-alertcard:hover .oz-phone-alertcta{background:rgba(143,214,180,.1)}
 @keyframes oz-phone-alert-in{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
 @media(max-width:460px){.oz-phone.alert{padding:3.8rem 12px 0}.oz-phone.alert .oz-phone-shell{border-radius:14px}}
+.oz-phone-photo{display:block;margin:.7rem 0;max-width:100%;height:auto;border-radius:6px}
