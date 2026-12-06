@@ -44,3 +44,21 @@ The regional source review covers the modules listed here. Integrated play, late
 `npm run build` and all 15 checks in `tools/bta-features.mjs` passed on an isolated build based on `6f7d551`. The browser suite covers the original fictional phone story, save reload, practice props, the Walton’s entrance, mobile phone layout, and the revised recovery flows. The winter-light assertion selects the renderer's effective lighting budget so SwiftShader checks the Performance path and hardware checks Cinematic. A separate 390 × 844 touch check confirmed that both recovery headings fit and that either event can be dismissed.
 
 For later waves, review each newly imported image, voice line, recording and character clip with its in-game use. Check that new pursuit and gear interactions use stylized training props, harmless surrender or disengagement, and wildlife observation. Review new swim outfits, friendship dialogue, venue menus, and scripted reactions in their live scenes.
+
+## Regional live wave, full string review (`331eca4`)
+
+Every user-visible string literal in `src/` (UI, phone, missions, regional story, planning, fleet, reactions, training, outdoors, patrol, radio catalog), `index.html`, `public/` text files and `CREDITS.md` was searched for substances, injury and gore wording, profanity and slurs, sexual or suggestive content, grim crime descriptions, and Rockstar/Grand Theft Auto names or places. `data/` holds only OpenStreetMap geometry. No profanity, slurs, sexual content, gore, drug or tobacco wording, and no Rockstar studio, franchise, character or city names were found.
+
+| File | Before | After | Reason |
+| --- | --- | --- | --- |
+| `src/systems/missions.ts` | Gallery alarm • Lose two stars and meet your receiver at Motor Works. | Gallery alarm • Let patrol clear and meet the gallery courier at Motor Works. | “Receiver” reads as a fence for stolen goods; the print is being returned. |
+| `src/systems/missions.ts` | Lose your wanted level before taking a contract. | Let patrol clear before taking a contract. | Softer pursuit wording. |
+| `src/systems/missions.ts` | Lose the police before meeting the receiver | Let patrol clear before meeting the gallery courier | As above. |
+| `src/systems/missions.ts` | Meet the receiver at Motor Works / The receiver signed for the print. | Meet the gallery courier at Motor Works / The gallery courier signed for the print. | As above. |
+| `src/systems/regionalStory.ts` | Our first score went sideways. | Our first show went sideways. | “Score” is heist slang; the story is a stage show. |
+
+Reviewed and kept: the Lantern Relay uses casing, an alarm and “marked play cash” as named game props, and patrol lookouts clear through distance. The recovery modal keeps **Stopped by Patrol** and **Clinic Check-In** (the internal ids are not displayed). *Drunken Saloon* and *Miniature Saloon* remain exact artist-supplied titles in the radio attribution, as recorded above.
+
+Flagged for the owner, not changed: the product title “Bentonville Theft Auto 6ix” (`src/core/branding.ts`, `src/ui/index.ts`, manifest) echoes the *Grand Theft Auto* trademark pattern and names theft. It is the existing original name, so it stays, but a trademark review of the title is recommended before release.
+
+`tools/verify-regional-live.mjs` plays the lead switch, the Lantern Relay, Coler Trail Skills and the lake and air outings in the browser.

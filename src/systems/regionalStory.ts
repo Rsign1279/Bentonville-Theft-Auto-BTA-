@@ -51,7 +51,7 @@ const stages: readonly Stage[] = [
   {
     title: 'The Switchyard Shuffle', site: 'square', prompt: 'Read the relay desk',
     objective: 'Check the relay desk at Bentonville Square',
-    reply: 'Our first score went sideways. The demonstration case went north and its stage pass went south. Let’s put the show back together.',
+    reply: 'Our first show went sideways. The demonstration case went north and its stage pass went south. Let’s put the show back together.',
   },
   {
     title: 'Rainy Day Fund', site: 'workshop', prompt: 'Reserve the relay kit',
