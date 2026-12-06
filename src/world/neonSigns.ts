@@ -10,6 +10,8 @@ export const NEON_NAMES = [
 ] as const
 export const NEON_COLORS = [0xff3d8b, 0x37e0ff, 0xffb02e, 0x8dff5a, 0xb46bff, 0xff5a3c] as const
 export const NEON_MAX_SIGNS = 12
+/** Blades hang clear of the storefront sign bands, which top out near 3.6 m. */
+export const NEON_MIN_HEIGHT = 4.25
 const NEON_RETAIL = new Set(['shop', 'cafe', 'dime', 'hotel', 'mercantile', 'retail'])
 
 export interface NeonSign {x: number; y: number; z: number; yaw: number; width: number; height: number; name: number; color: number}
@@ -22,16 +24,19 @@ const yawOf = (face: Footprint['face']) => face === 'E' ? Math.PI / 2 : face ===
  */
 export function planNeonSigns(footprints: readonly Footprint[], limit = NEON_MAX_SIGNS, centerX = 0, centerZ = 0): NeonSign[] {
   const candidates = footprints
-    .filter(b => NEON_RETAIL.has(b.style) && b.h >= 4.2 && Math.hypot(b.x - centerX, b.z - centerZ) < 140)
+    .filter(b => NEON_RETAIL.has(b.style) && b.h >= 5 && Math.hypot(b.x - centerX, b.z - centerZ) < 140)
     .sort((a, b) => Math.hypot(a.x - centerX, a.z - centerZ) - Math.hypot(b.x - centerX, b.z - centerZ) || a.x - b.x || a.z - b.z)
     .slice(0, limit)
   return candidates.map((b, i) => {
     const yaw = yawOf(b.face)
     const c = Math.cos(yaw), s = Math.sin(yaw)
     const W = Math.abs(c) > .5 ? b.w : b.d, D = Math.abs(c) > .5 ? b.d : b.w
-    const out = D / 2 + .52
-    const width = Math.min(4.6, Math.max(2.2, W * .55))
-    return {x: b.x + out * s, y: Math.min(3.55, b.h - .5), z: b.z + out * c, yaw, width, height: width * .21,
+    // A blade sign projecting straight off the wall near one end of the
+    // frontage, hung above the storefront sign band (about 2.7-3.6 m).
+    const width = 3.1, out = D / 2 + .18 + width / 2
+    const along = (W / 2 - .7) * (i % 2 ? 1 : -1)
+    return {x: b.x + along * c + out * s, y: Math.max(NEON_MIN_HEIGHT, Math.min(5.3, b.h - .45)), z: b.z - along * s + out * c,
+      yaw: yaw + Math.PI / 2, width, height: .56,
       name: i % NEON_NAMES.length, color: NEON_COLORS[(i * 5 + 1) % NEON_COLORS.length]}
   })
 }
@@ -79,15 +84,19 @@ export class NeonSigns {
     const color = new T.Color()
     const rows = NEON_NAMES.length
     for (const sign of this.signs) {
-      const c = Math.cos(sign.yaw), s = Math.sin(sign.yaw), base = positions.length / 3
+      const c = Math.cos(sign.yaw), s = Math.sin(sign.yaw)
       color.setHex(sign.color)
-      for (const [u, v] of [[-.5, -.5], [.5, -.5], [.5, .5], [-.5, .5]]) {
-        const across = u * sign.width
-        positions.push(sign.x + across * c, sign.y + v * sign.height, sign.z - across * s)
-        uvs.push(u + .5, 1 - (sign.name + .5 - v) / rows)
-        colors.push(color.r, color.g, color.b)
+      // Two single-sided faces so the lettering reads correctly from both streets.
+      for (const face of [1, -1]) {
+        const first = positions.length / 3
+        for (const [u, v] of [[-.5, -.5], [.5, -.5], [.5, .5], [-.5, .5]]) {
+          const across = u * sign.width * face
+          positions.push(sign.x + across * c + s * face * .02, sign.y + v * sign.height, sign.z - across * s + c * face * .02)
+          uvs.push(u + .5, 1 - (sign.name + .5 - v) / rows)
+          colors.push(color.r, color.g, color.b)
+        }
+        index.push(first, first + 1, first + 2, first, first + 2, first + 3)
       }
-      index.push(base, base + 1, base + 2, base, base + 2, base + 3)
     }
     const geometry = new T.BufferGeometry()
     geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
@@ -96,7 +105,7 @@ export class NeonSigns {
     geometry.setIndex(index)
     geometry.computeBoundingSphere()
     const material = new T.MeshBasicMaterial({map: atlas(), vertexColors: true, transparent: true,
-      blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide, toneMapped: false, fog: false})
+      blending: T.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false})
     this.mesh = new T.Mesh(geometry, material)
     this.mesh.name = 'Downtown neon signs'
     this.mesh.visible = false
@@ -108,7 +117,7 @@ export class NeonSigns {
     this.mesh.visible = strength > 0 && this.signs.length > 0
     if (!this.mesh.visible) { setNeonReflections([], 0); return }
     // A gentle flicker-free hum keeps signs alive without per-frame uploads.
-    this.mesh.material.color.setScalar(.55 + .9 * strength)
+    this.mesh.material.color.setScalar(1 + 2.2 * strength)
     const signs = this.signs
     this.order.sort((a, b) => Math.hypot(signs[a].x - eyeX, signs[a].z - eyeZ) - Math.hypot(signs[b].x - eyeX, signs[b].z - eyeZ))
     const count = Math.min(this.reflections.length, signs.length)
