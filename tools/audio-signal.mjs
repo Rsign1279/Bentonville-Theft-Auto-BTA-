@@ -1,12 +1,18 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_PATH ?? 'playwright');
 
-const modulePath = process.env.AUDIO_MODULE ?? new URL('./audio-signal.bundle.js', import.meta.url).pathname;
-const source = readFileSync(modulePath.replace(/^\/([A-Za-z]):/, '$1:'), 'utf8').replace(/^export /gm, '') +
-  '\nwindow.AudioSystem = AudioSystem;\n';
+const bundle = process.env.AUDIO_MODULE ? readFileSync(process.env.AUDIO_MODULE, 'utf8') : (await build({
+  entryPoints: [fileURLToPath(new URL('../src/systems/audio.ts', import.meta.url))],
+  bundle: true,
+  write: false,
+  format: 'esm',
+})).outputFiles[0].text;
+const source = bundle.replace(/^export \{[^}]*\};?$/gm, '').replace(/^export (?=(?:class|const) )/gm, '') + '\nwindow.AudioSystem = AudioSystem;\n';
 
 const failures = [];
 const passes = [];
@@ -22,7 +28,21 @@ const browser = await chromium.launch({
 });
 const page = await browser.newPage();
 page.on('pageerror', error => failures.push(`page error — ${error}`));
-await page.setContent('<!doctype html><html><body></body></html>');
+const origin = 'http://bta-audio.test';
+const external = [];
+page.on('request', request => {
+  if ((/^https?:/).test(request.url()) && new URL(request.url()).origin !== origin) external.push(request.url());
+});
+await page.route(`${origin}/**`, async route => {
+  const { pathname } = new URL(route.request().url());
+  if (pathname === '/') return route.fulfill({ contentType: 'text/html', body: '<!doctype html><html><body></body></html>' });
+  if (/^\/radio\/[a-z0-9-]+\.mp3$/.test(pathname)) {
+    const path = fileURLToPath(new URL(`../public${pathname}`, import.meta.url));
+    return route.fulfill({ path, contentType: 'audio/mpeg' });
+  }
+  return route.fulfill({ status: 204 });
+});
+await page.goto(origin);
 await page.addScriptTag({ content: source });
 
 await page.evaluate(() => {
@@ -33,6 +53,10 @@ await page.evaluate(() => {
       const node = super.createGain();
       if (!window.__master) window.__master = node;
       return node;
+    }
+    createMediaElementSource(media) {
+      window.__radioMedia = media;
+      return super.createMediaElementSource(media);
     }
   };
   window.__audio = new window.AudioSystem(4242);
@@ -152,6 +176,13 @@ check('no wanted level renders silence', peak(silence.map(f => f.rms)) < 0.001, 
 const radioOn = await run({ seconds: 8, warmup: 1.2, inCar: true, speed: 0, stars: 0 });
 const radioBand = median(radioOn.map(f => f.band));
 check('radio renders audio automatically while driving', radioBand > 5e-7, `median band ${radioBand.toExponential(2)}`);
+await page.waitForFunction(() => window.__radioMedia.currentSrc.endsWith('/americana.mp3') && window.__radioMedia.currentTime > .5, null, { timeout: 15000 }).catch(() => {});
+const clip = await page.evaluate(() => ({
+  src: window.__radioMedia.currentSrc,
+  seconds: window.__radioMedia.currentTime,
+  name: window.__audio.nowPlaying,
+}));
+check('driver hears a decoded artist track after the station intro', clip.src === `${origin}/radio/americana.mp3` && clip.seconds > .5 && clip.name === 'Americana · Kevin MacLeod', JSON.stringify(clip));
 
 // D: user mute must gate the radio without changing the chosen station.
 const stationBefore = (await state()).station;
@@ -207,6 +238,7 @@ check('unpause resumes rendered output', peak(resumed.map(f => f.rms)) > .0015, 
 
 const context = await state();
 check('audio context is running (unlock path)', context.state === 'running');
+check('radio sends no requests outside the game origin', external.length === 0, external.join(', '));
 
 await browser.close();
 for (const line of passes) console.log(`PASS ${line}`);

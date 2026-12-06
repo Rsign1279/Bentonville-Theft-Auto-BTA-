@@ -38,6 +38,13 @@ const roomName = { shop: 'Five & Dime', garage: 'Motor Works', museum: 'Crystal 
 const board = { x: -3, z: 26 }
 const carPark = { x: 12, z: 32.8 }, bikePark = { x: greenwayPoints[6].x, z: greenwayPoints[6].z - 2 }
 const market = { x: 447, z: 555.5 }, receiver = { x: 147, z: 169 }
+const getawayPark = { x: doors.museum.x + 1.5, z: doors.museum.z + 7 }
+const museumServiceRoute = [
+  {x: 526, z: -725}, {x: 535, z: -736}, {x: 547, z: -737}, {x: 560, z: -728},
+  {x: 565, z: -711}, {x: 565, z: -673}, {x: 551, z: -646}, {x: 528, z: -631},
+  {x: 500, z: -618}, {x: 482, z: -615}, {x: 467, z: -620}, {x: 450, z: -622},
+  {x: 429, z: -615}, {x: 428, z: -594},
+]
 const gates = greenwayPoints.slice(7, 11)
 const total = { delivery: 180, race: 100, heist: 300 }
 const reward = { delivery: 360, race: 460, heist: 920 }
@@ -51,6 +58,25 @@ const xyDistance = (a: Point, b: Point) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2
 const validJob = (s: unknown): s is Job => s === 'delivery' || s === 'race' || s === 'heist'
 const finite = (n: unknown, fallback: number, lo: number, hi: number) =>
   typeof n === 'number' && Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : fallback
+
+function museumEgress({x, z}: Point): Point | null {
+  if (x < 413 || x > 575 || z < -751 || z >= -595) return null
+  let nearest = Infinity
+  let marker: Point | null = null
+  // Join the service track before directing the driver around the hill.
+  for (let i = 1; i < museumServiceRoute.length; i++) {
+    const a = museumServiceRoute[i - 1], b = museumServiceRoute[i]
+    const dx = b.x - a.x, dz = b.z - a.z
+    const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz)))
+    const join = {x: a.x + t * dx, z: a.z + t * dz}
+    const distance = xyDistance({x, z}, join)
+    if (distance <= nearest) {
+      nearest = distance
+      marker = distance > 36 ? join : museumServiceRoute[t > .9 ? Math.min(i + 1, museumServiceRoute.length - 1) : i]
+    }
+  }
+  return marker
+}
 const box = new THREE.BoxGeometry(1, 1, 1)
 const ring = new THREE.RingGeometry(.84, 1, 32)
 const basic = (color: string | number) => new THREE.MeshBasicMaterial({ color, toneMapped: false })
@@ -126,8 +152,9 @@ export class Activities {
       if (this.phase === 'collect') this.phase = 'enter'
       else if (this.phase === 'leave') {
         this.phase = 'escape'; this.api.wanted(2)
-        this.api.offerVehicle('Wagon', doors.museum.x + 1.5, doors.museum.z + 7, 0)
+        this.api.offerVehicle('Wagon', getawayPark.x, getawayPark.z, 0)
         this.api.toast('Gallery alarm • Lose two stars and meet your receiver at Motor Works.')
+        this.api.autosave()
       }
     }
     this.displayTick = -1
@@ -232,7 +259,12 @@ export class Activities {
       else if (p === 'collect') {
         target = counters.museum; text = this.exposure > .1 ? 'You are in sight! Move out of the amber cone' : 'Sneak to Pond at Dusk · Avoid amber sightlines'
       } else if (p === 'leave') { target = exits.museum; text = 'Carry the print to the street exit' }
-      else { target = receiver; text = this.api.stars > 0 ? 'Lose the police before meeting the receiver' : 'Meet the receiver at Motor Works' }
+      else if (this.api.stars > 0) { target = receiver; text = 'Lose the police before meeting the receiver' }
+      else {
+        const egress = museumEgress(this.api)
+        target = egress ?? receiver
+        text = egress ? 'Rejoin Museum Way for Motor Works' : 'Meet the receiver at Motor Works'
+      }
       if (this.interior && !(k === 'heist' && this.interior === 'museum' && (p === 'collect' || p === 'leave'))) {
         target = exits[this.interior]; text = 'Return to the street to resume your contract'
       }
@@ -302,7 +334,7 @@ export class Activities {
     return { job: this.job, phase: this.phase, step: this.step, left: this.left, interior: this.interior, taken: this.taken,
       tracked: this.tracked, offRide: this.offRide, exposure: this.exposure, time: this.time, economy: this.economy.save() }
   }
-  load(v: unknown) {
+  load(v: unknown, hasSavedVehicle = false) {
     this.reset()
     if (!v || typeof v !== 'object') return
     const d = v as Record<string, unknown>, k = d.job
@@ -318,6 +350,8 @@ export class Activities {
       if (this.phase === 'mount') {
         const point = k === 'race' ? bikePark : carPark
         this.api.offerVehicle(k === 'race' ? 'Bike' : 'Courier', point.x, point.z, k === 'race' ? Math.PI : Math.PI / 2)
+      } else if (k === 'heist' && this.phase === 'escape' && !this.interior && !hasSavedVehicle && this.in(getawayPark, 30)) {
+        this.api.offerVehicle('Wagon', getawayPark.x, getawayPark.z, 0)
       }
     }
     this.rooms.update(this.time, this.api.sneaking, this.taken); this.refresh()

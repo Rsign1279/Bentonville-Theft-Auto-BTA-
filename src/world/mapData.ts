@@ -5,6 +5,21 @@ export type Point = {x: number; z: number}
 export const nodes: MapNode[] = []
 export const edges: MapEdge[] = []
 export const buildings: Footprint[] = []
+export const downtownLandmarks = {
+  waterTower: {name:'Bentonville Water Tower',x:-159,z:-138.65},
+  brickChurch: {name:'First Christian Church',x:-139.27,z:-134.82},
+}
+export const squarePavement = [
+  {x:1.9,z:.4,width:60.8,length:56.6,height:.13,bevel:.32,thickness:.18},
+  {x:44.05,z:2,width:15.3,length:51.2,height:.122,bevel:.25,thickness:.14},
+] as const
+// The visible paver slabs overlap neighboring road meshes. Keep physics
+// away from the lanes so the beveled rises sit inside the pedestrian plaza.
+export const squareVehicleSurfaces = [
+  {...squarePavement[0], x: .9, z: .85, width: 56.8, length: 55.7, bevel: .50},
+  {...squarePavement[1], x: 47, width: 9.4, bevel: .45},
+] as const
+
 export const landmarks = [
   {name:'Bentonville Square',x:0,z:0}, {name:'Five & Dime',x:-49,z:5},
   {name:'Crystal Bridges',x:330,z:-742}, {name:'Compton Gardens',x:113,z:-317},
@@ -12,7 +27,8 @@ export const landmarks = [
   {name:'The Momentary',x:454,z:465}, {name:'8th Street Market',x:453,z:513},
   {name:'Razorback Regional Greenway',x:75,z:76}, {name:'Coler Mountain Bike Preserve',x:-1010,z:1030},
   {name:'Lake Bentonville North',x:-410,z:-1490}, {name:'Walton Boulevard',x:-360,z:36},
-  {name:'I-49 Interchange',x:-1550,z:680}, {name:'Motor Works',x:147,z:178}
+  {name:'I-49 Interchange',x:-1550,z:680}, {name:'Motor Works',x:147,z:178},
+  downtownLandmarks.waterTower, downtownLandmarks.brickChurch,
 ]
 export const doors = { shop:{x:-45.4,z:5}, garage:{x:147,z:175.3}, museum:{x:429,z:-651} }
 type View = {eye:[number,number,number]; look:[number,number,number]}

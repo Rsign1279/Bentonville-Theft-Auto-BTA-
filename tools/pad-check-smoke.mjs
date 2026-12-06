@@ -51,7 +51,7 @@ try{
   assert.equal(stored.devices[0].inputs.rt.mid,true);
   assert.deepEqual(stored.connections.map(c=>c.type),['connect','disconnect']);
   const [download]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'Download JSON'}).click()]);
-  assert.equal(download.suggestedFilename(),'ozark-pad-check.json');
+  assert.equal(download.suggestedFilename(),'bta-6ix-pad-check.json');
   await page.getByRole('button',{name:'Copy JSON'}).click();
   await page.locator('#action').filter({hasText:'JSON copied.'}).waitFor();
   assert.equal(await page.evaluate(async()=>JSON.parse(await navigator.clipboard.readText()).devices[0].inputs.rsUp.peak),-1);

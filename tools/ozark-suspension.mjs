@@ -4,9 +4,12 @@ import path from 'node:path';
 import {build} from 'esbuild';
 
 const root=path.resolve(import.meta.dirname,'..');
-const bundle=await build({stdin:{contents:`export {RemasterVehiclePhysics,remasterKinds} from './src/entities/remasterVehiclePhysics'`,resolveDir:root,loader:'ts'},
+const bundle=await build({stdin:{contents:`export {RemasterVehiclePhysics,remasterKinds} from './src/entities/remasterVehiclePhysics';
+  export {Models} from './src/entities/models';
+  export {Vehicle} from './src/entities/vehicle';
+  export {Scene} from 'three';`,resolveDir:root,loader:'ts'},
   bundle:true,platform:'node',format:'esm',write:false});
-const {RemasterVehiclePhysics,remasterKinds}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].text).toString('base64'));
+const {RemasterVehiclePhysics,remasterKinds,Models,Vehicle,Scene}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].text).toString('base64'));
 
 class FixtureCar{
   x=0;z=0;yaw=0;vx=0;vz=0;speed=0;steer=0;roll=0;odometer=0;damage=0;impact=0;active=false;occupied=false;police=false;cooldown=0;
@@ -169,6 +172,132 @@ const rows=[];
   run(rig,car,30,{});
   rig.dispose();
   rows.push({gate:'lifecycle',result:'mount, detach and remount keep the same vehicle object'});
+}
+
+{
+  const outcomes = [];
+  for (const hz of [30, 60, 120]) {
+    const rig = await RemasterVehiclePhysics.boot({
+      obstacles: [{x: 0, z: 45, w: 24, d: 1}],
+      raisedSurfaces: [{x: 0, z: 10, width: 8, length: 9, height: .13, bevel: .52}],
+    });
+    const car = new FixtureCar();
+    rig.mount(car);
+    let maxImpact = 0;
+    for (let i = 0; i < hz * 6; i++) {
+      const elapsed = i / hz;
+      const steer = elapsed < 3 ? 0 : elapsed < 4 ? .12 : -.04;
+      const hit = rig.step(1 / hz, {...idle, throttle: .83, steer}, .4);
+      maxImpact = Math.max(maxImpact, hit.wall);
+    }
+    outcomes.push({x: car.x, z: car.z, yaw: car.yaw, speed: car.speed, damage: car.damage, maxImpact});
+    rig.dispose();
+  }
+  assert.deepEqual(outcomes[0], outcomes[1], '30 Hz and 60 Hz must integrate the same number of ticks');
+  assert.deepEqual(outcomes[2], outcomes[1], '120 Hz and 60 Hz must integrate the same number of ticks');
+  assert.ok(outcomes[0].damage > 0 && outcomes[0].maxImpact > 3, 'the test course must exercise damage and impact telemetry');
+  rows.push({gate: 'fixed step', result: `identical at 30/60/120 Hz across pavers, steering and a ${outcomes[0].maxImpact.toFixed(1)} m/s wall impact`});
+}
+
+{
+  const results = [];
+  for (const wet of [0, 1]) {
+    const rig = await RemasterVehiclePhysics.boot({obstacles: []});
+    const car = new FixtureCar();
+    rig.mount(car);
+    run(rig, car, 60, {});
+    let frames = 0, lift = 0, dive = 0;
+    while (car.speed < 20 && frames++ < 540) {
+      rig.step(1 / 60, {...idle, throttle: 1}, wet);
+      lift = Math.min(lift, car.pitch);
+    }
+    assert.ok(car.speed >= 20, 'both surfaces can reach the brake test speed');
+    const start = car.z;
+    frames = 0;
+    while (car.speed > .3 && frames++ < 300) {
+      rig.step(1 / 60, {...idle, brake: 1}, wet);
+      dive = Math.max(dive, car.pitch);
+    }
+    assert.ok(car.speed <= .3, 'both surfaces can stop the car');
+    assert.ok(lift < -.006 && dive > .006, 'the chassis must pitch from load transfer in both directions');
+    results.push({distance: car.z - start, frames});
+    rig.dispose();
+  }
+  const [dry, wet] = results;
+  assert.ok(wet.distance > dry.distance + 1.5 && wet.frames > dry.frames, 'wet tires have a longer stopping distance');
+  rows.push({gate: 'load and grip', result: `nose lift and dive; 45 mph stopping distance ${dry.distance.toFixed(1)} m dry, ${wet.distance.toFixed(1)} m wet`});
+}
+
+{
+  const rig = await RemasterVehiclePhysics.boot({obstacles: [], raisedSurfaces: [
+    {x: 0, z: 10, width: 8, length: 9, height: .13, bevel: .52}
+  ]});
+  const car = new FixtureCar();
+  rig.mount(car);
+  let lifted = 0, left = 0, minContacts = 4;
+  for (let i = 0; i < 400; i++) {
+    rig.step(1 / 60, {...idle, throttle: .38});
+    if (car.z > 8 && car.z < 12) lifted = Math.max(lifted, car.bodyHeight);
+    if (car.z > 20) left = Math.max(left, Math.abs(car.bodyHeight));
+    if (i > 10) minContacts = Math.min(minContacts, rig.grounded);
+  }
+  assert.ok(car.z > 25 && lifted >= .10 && lifted <= .19, 'tires follow a beveled 13 cm rise');
+  assert.ok(left < .035 && minContacts >= 2, 'the suspension settles again after returning to the road');
+  assert.equal(car.damage, 0, 'the paved rise does not act as a wall');
+  rig.place(0, 10, 0);
+  assert.ok(Math.abs(car.bodyHeight - .13) < .001, 'restoring a pose on a paver starts at its surface height');
+  run(rig, car, 60, {});
+  assert.ok(Math.abs(car.bodyHeight - .13) < .009 && Math.abs(car.z - 10) < .001 && rig.grounded === 4,
+    'the restored paver pose stays settled');
+  rig.dispose();
+  rows.push({gate: 'raised pavers', result: `13 cm rise drove ${(lifted * 100).toFixed(1)} cm of heave; ${minContacts} or more wheels on the ground`});
+}
+
+{
+  const scene = new Scene(), models = new Models(scene);
+  for (const kind of remasterKinds) {
+    models.begin();
+    for (let i = 0; i < 25; i++) {
+      const car = new Vehicle(i).place(kind, i * 3, 0, 0);
+      car.occupied = i === 0;
+      car.draw(models, 0, car.occupied);
+    }
+    models.finish();
+    for (const mesh of scene.children) assert.ok(mesh.count <= mesh.instanceMatrix.count);
+  }
+  rows.push({gate: 'fleet render', result: 'all 25 vehicle slots and the cockpit fit every instanced geometry batch'});
+}
+
+{
+  const bike = new Vehicle(0).place('Bike', 0, 0, 0);
+  bike.damage = 100;
+  for (let i = 0; i < 120; i++) bike.drive(1 / 60, {driving: {...idle, throttle: 1}}, 0);
+  assert.equal(bike.odometer, 0, 'a wrecked bike cannot propel itself');
+  bike.vz = 5;
+  for (let i = 0; i < 120; i++) bike.drive(1 / 60, {driving: {...idle, brake: 1}}, 0);
+  assert.equal(Math.abs(bike.speed), 0, 'the brakes still work while coasting on a wrecked bike');
+  rows.push({gate: 'bike stall', result: 'a wrecked bike cannot propel itself and keeps braking ability'});
+}
+
+{
+  const car = new Vehicle(0).place('Courier', 0, 0, 0);
+  car.occupied = true;
+  Object.assign(car.wheelMotion[0], {
+    lastTravel: -.04, travel: .02, lastAngle: .10, angle: .22, lastSpin: Math.PI * 2 - .08, spin: .12,
+  });
+  let sample;
+  const model = {
+    at() {},
+    segment() {},
+    part(type, x, y, z, width, _height, _depth, _color, spin, angle) {
+      if (type === 'wheel' && x < 0 && z > 0 && width === .248) sample = {y, spin, angle};
+    },
+  };
+  car.draw(model, 0, false, {x: 0, z: 0, yaw: 0, bodyHeight: 0, pitch: 0, roll: 0, alpha: .5});
+  assert.ok(sample && Math.abs(sample.y - .36) < 1e-6 && Math.abs(sample.angle - .16) < 1e-6,
+    'the wheel uses half-step suspension travel and steer');
+  assert.ok(Math.abs(Math.sin(sample.spin) - Math.sin(.02)) < 1e-6, 'interpolated spin takes the short path around the wrap');
+  rows.push({gate: 'wheel interpolation', result: 'half-step steering, spring travel and wrapped wheel rotation'});
 }
 
 const out=path.join(root,'artifacts/ozark-suspension.json');

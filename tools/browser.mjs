@@ -5,12 +5,16 @@ const cookieValue=process.env.VERCEL_PREVIEW_SESSION;
 const previewOrigin=new URL(url).origin;
 if(cookieValue&&!/^https:\/\/[a-z0-9-]+\.vercel\.app$/.test(previewOrigin))throw Error('Preview session requires a Vercel deployment URL');
 export const previewHeaders=cookieValue?{Cookie:`_vercel_jwt=${cookieValue}`}:{};
-export async function launch(mode='hardware'){
+export async function launch(mode=process.env.VERIFY_RENDERER||'hardware'){
   const hardware=mode!=='swiftshader',headed=mode==='headed';
+  const graphicsArgs=hardware
+    ? ['--enable-gpu','--disable-software-rasterizer']
+    : ['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'];
+  if(hardware&&process.platform==='win32')graphicsArgs.push('--use-angle=d3d11');
+  if(hardware&&!headed)graphicsArgs.push('--headless=new');
   const browser=await chromium.launch({
     channel:hardware?'chromium':undefined,headless:!headed,
-    args:[...(hardware?['--use-angle=d3d11','--enable-gpu','--disable-software-rasterizer',...(!headed?['--headless=new']:[])]:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']),
-      '--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows']
+    args:[...graphicsArgs,'--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows']
   });
   if(cookieValue){
     const grant=context=>context.addCookies([{name:'_vercel_jwt',value:cookieValue,url:previewOrigin,secure:true,httpOnly:true,sameSite:'Lax'}]);

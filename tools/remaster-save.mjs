@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Prove an ORIGINAL (pre-remaster) Ozark After Hours save survives a normal
+ * Prove an original pre-remaster save survives a normal
  * in-app resume, without ever touching the player's real browser profile.
  *
  * How: a throwaway Playwright context (fresh temp profile, no user data dir)

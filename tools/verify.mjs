@@ -20,7 +20,7 @@ try{
     assert(await ready(),'Build first: npm run build');
   }
   browser=await launch(mode);
-  page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1});page.setDefaultTimeout(30000);
+  page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1});page.setDefaultTimeout(mode==='swiftshader'?90000:30000);
   page.on('console',m=>{if(m.type()==='error'){errors.push(m.text());console.error('BROWSER',m.text())}});
   page.on('pageerror',e=>{errors.push(String(e));console.error('UNCAUGHT',String(e))});
   page.on('request',r=>{if(r.url().startsWith('http')&&new URL(r.url()).origin!==new URL(url).origin)external.push(r.url())});
@@ -29,6 +29,15 @@ try{
   const state=()=>page.evaluate(()=>window.__game.debug());
   const shot=async name=>{await page.screenshot({path:resolve(out,name+'.png'),timeout:60000});summary.shots.push(name);console.log('SHOT',name)};
   const waitFrames=async n=>{const f=(await state()).frames;await page.waitForFunction(f=>window.__game.debug().frames>=f,f+n,{timeout:120000})};
+  const holdForSimulation=async (key,seconds)=>{
+    const start=(await state()).mission.time;
+    await page.keyboard.down(key);
+    try {
+      await page.waitForFunction(target=>window.__game.debug().mission.time>=target,start+seconds,{timeout:90000});
+    } finally {
+      await page.keyboard.up(key);
+    }
+  };
   await shot('00-title');
   const start=page.getByRole('button',{name:/new game|new session|start exploring|begin journey|start game|new run|enter bentonville|start.*field|begin.*run/i}).first();
   if(await start.count())await start.click();else await page.locator('[data-action="new"],[data-act="new"]').first().click();
@@ -37,11 +46,11 @@ try{
   if(before.softwareRenderer)ok(!before.autoResolution&&before.resolution===.4&&!before.shadows&&before.drawDistance===180,'Software boot selected Low: fixed 40%, shadows off, 180 m draw distance');
   else ok(before.quality==='balanced'&&!before.autoResolution&&before.resolution===1&&before.shadows,'Hardware boot selects Balanced: fixed native internal resolution with shadows on');
   summary.defaultQuality={software:before.softwareRenderer,auto:before.autoResolution,scale:before.resolution,shadows:before.shadows,distance:before.drawDistance};
-  await page.keyboard.down('w');await page.waitForTimeout(530);await page.keyboard.up('w');const walked=await state();
+  await holdForSimulation('w',.53);const walked=await state();
   ok(Math.hypot(walked.x-before.x,walked.z-before.z)>.35,'W moved the player on foot');
   await page.keyboard.press('e');await page.waitForFunction(()=>window.__game.debug().inVehicle);
-  const parked=await state();await page.keyboard.down('w');await page.waitForTimeout(3000);await page.keyboard.up('w');const moving=await state();
-  ok(moving.inVehicle&&moving.odometer>parked.odometer+1&&moving.frames>parked.frames,'Entered via E and travelled under three seconds of throttle');
+  const parked=await state();await holdForSimulation('w',3);const moving=await state();
+  ok(moving.inVehicle&&moving.odometer>parked.odometer+1&&moving.frames>parked.frames,'Entered via E and travelled with three seconds of throttle');
   summary.drive={vehicle:moving.vehicle,metres:moving.odometer-parked.odometer,speedMps:moving.speed,frames:moving.frames-parked.frames};
   await page.keyboard.press('c');await waitFrames(2);ok((await state()).cockpit&&Math.abs((await state()).speed)>0,'Driver camera is inside a moving car');await shot('03-driver');
   for(const [view,name] of [['square','01-square'],['museum','02-pond'],['chase','04-night-chase']]){

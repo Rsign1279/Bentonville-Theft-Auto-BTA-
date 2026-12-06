@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 
 const TAU = Math.PI * 2;
+const SHADOW_SPAN = 110;
+const SHADOW_SIZE = 1024;
 const smooth = THREE.MathUtils.smoothstep;
 const wrapHour = (hour: number) => ((hour % 24) + 24) % 24;
 
@@ -18,23 +20,38 @@ function horizonArt() {
   ctx.fillRect(0, 0, w, h);
   const rng = generator(2481);
 
-  for (let i = 0; i < 17; i++) {
-    const x = i * w / 17 + rng() * 27;
-    const y = 76 + rng() * 43;
-    const width = 19 + rng() * 52;
-    const height = 1.4 + rng() * 3.4;
-    const alpha = 85 + Math.round(rng() * 105);
-    ctx.fillStyle = `rgb(0,0,${alpha})`;
-    for (const offset of [-w, 0, w]) {
-      const p = x + offset;
-      ctx.beginPath();
-      ctx.moveTo(p - width * .55, y);
-      ctx.bezierCurveTo(p - width * .33, y - .2 * height, p - width * .36, y - 1.1 * height, p - width * .13, y - .63 * height);
-      ctx.bezierCurveTo(p + width * .01, y - 1.6 * height, p + width * .19, y - height, p + width * .25, y - .42 * height);
-      ctx.quadraticCurveTo(p + width * .35, y - .5 * height, p + width * .51, y);
-      ctx.quadraticCurveTo(p + width * .17, y + .52 * height, p - width * .55, y);
-      ctx.fill();
+  const cloud = (x: number, y: number, width: number, height: number, strength: number) => {
+    for (const wrap of [-w, 0, w]) {
+      ctx.save()
+      ctx.translate(x + wrap, y)
+      ctx.scale(width, height)
+      const vapor = ctx.createRadialGradient(-.12, -.24, .08, 0, 0, 1)
+      vapor.addColorStop(0, `rgba(0,0,255,${strength})`)
+      vapor.addColorStop(.52, `rgba(0,0,255,${strength * .54})`)
+      vapor.addColorStop(1, 'rgba(0,0,255,0)')
+      ctx.fillStyle = vapor
+      ctx.fillRect(-1, -1, 2, 2)
+      ctx.restore()
     }
+  }
+
+  // A baked panorama keeps the mixed summer clouds independent of render
+  // resolution. Broad banks feather into small puffs along their upper edges.
+  for (let i = 0; i < 14; i++) {
+    const x = i * w / 14 + (rng() - .5) * 62
+    const y = 38 + rng() * 77
+    const width = 14 + rng() * 25
+    const height = (1 - y / 150) * (10 + rng() * 13)
+    cloud(x, y+.3*height, width, height*.58, .46)
+    for (let j = 0; j < 12; j++) {
+      const offset = (rng() - .5) * width * 1.8
+      const shoulder = 1 - Math.abs(offset / width)
+      cloud(x+offset, y-shoulder*height*.46 + (rng()-.5)*height*.39,
+        width*(.15+rng()*.37), height*(.28+rng()*.58), .20+rng()*.27)
+    }
+  }
+  for (let i = 0; i < 14; i++) {
+    cloud(rng()*w, 19 + rng()*106, 16 + rng()*50, 1.0 + rng()*2.0, .08 + rng()*.11)
   }
 
   ctx.globalCompositeOperation = 'lighter';
@@ -45,8 +62,8 @@ function horizonArt() {
     for (let i = 0; i <= 256; i++) {
       const a = i / 256 * TAU;
       const profile = layer
-        ? 2.6 * Math.sin(a * 6 + .5) + 2.4 * Math.cos(a * 3 - 1) + 1.0 * Math.cos(a * 13)
-        : 3.8 * Math.cos(a * 4 + .6) + 2.1 * Math.sin(a * 9) + 1.1 * Math.cos(a * 15);
+        ? 1.7 * Math.sin(a * 6 + .5) + 2.75 * Math.cos(a * 3 - 1) + .85 * Math.cos(a * 13) + .22 * Math.sin(a * 71)
+        : 3.5 * Math.cos(a * 4 + .6) + 2.1 * Math.sin(a * 9) + .92 * Math.cos(a * 15);
       ctx.lineTo(i / 256 * w, 127 + layer * 2.4 + profile);
     }
     ctx.lineTo(w, h);
@@ -65,7 +82,7 @@ function makeSky() {
     ridge: { value: new THREE.Color() }, cloud: { value: new THREE.Color() },
     solar: { value: new THREE.Vector3() }, sunlight: { value: new THREE.Color() },
     moonlight: { value: new THREE.Color('#ddebf3') },
-    day: { value: 1 }, drift: { value: 0 }, wetness: { value: 0 },
+    day: { value: 1 }, dusk: { value: 0 }, drift: { value: 0 }, wetness: { value: 0 },
   };
   const material = new THREE.ShaderMaterial({
     uniforms, side: THREE.BackSide, depthWrite: false, toneMapped: false,
@@ -81,7 +98,7 @@ function makeSky() {
     fragmentShader: `
       uniform sampler2D art;
       uniform vec3 upper, lower, distant, ridge, cloud, solar, sunlight, moonlight;
-      uniform float day, drift, wetness;
+      uniform float day, dusk, drift, wetness;
       varying vec3 ray;
       varying vec2 st;
       void main() {
@@ -89,17 +106,19 @@ function makeSky() {
         float height = max(0., dir.y);
         float sunlightDot = dot(dir, solar);
         float fade = 1.-wetness*.76;
-        vec3 ink = mix(lower, upper, smoothstep(-.045,.52,height));
+        vec3 ink = mix(lower, upper, pow(clamp(height*1.49,0.,1.),.58));
         float glow = max(0.,sunlightDot);
-        glow *= glow; glow *= glow; glow *= glow;
-        ink = mix(ink, sunlight, glow*.27*fade*day);
-        float disc = smoothstep(.99984, .99990, sunlightDot);
-        ink = mix(ink, sunlight, disc * fade);
-        float moon = smoothstep(.99989,.99994,-sunlightDot);
+        float horizonGlow = pow(glow,4.) * (1.-smoothstep(.01,.55,height));
+        ink = mix(ink, sunlight, (pow(glow,18.)*.21 + horizonGlow*(.12+.31*dusk))*fade*day);
+        float disc = smoothstep(.99994, .999976, sunlightDot);
+        ink = mix(ink, sunlight, disc * fade * day);
+        float moon = smoothstep(.99994,.999976,-sunlightDot);
         ink = mix(ink,moonlight,moon*(1.-day)*fade);
         vec3 marks = texture2D(art,st).rgb;
         float cloudInk = texture2D(art,vec2(st.x+drift,st.y)).b;
-        ink = mix(ink,cloud,cloudInk*(.43+wetness*.23));
+        vec3 cloudBase = mix(lower, cloud, .52);
+        vec3 cloudColor = mix(cloudBase, mix(cloud,sunlight,horizonGlow*.46*day), smoothstep(.22,.79,cloudInk));
+        ink = mix(ink,cloudColor,cloudInk*(.89+wetness*.08));
         ink = mix(ink,distant,marks.r);
         ink = mix(ink,ridge,marks.g);
         gl_FragColor = vec4(ink, 1.);
@@ -153,14 +172,14 @@ function swatches(day: string, dusk: string, night: string, rain: string) {
   return [day, dusk, night, rain].map(s => new THREE.Color(s));
 }
 
-const top = swatches('#609ea9', '#3c5eb0', '#17346d', '#718b96');
-const bottom = swatches('#f5dbad', '#f2b395', '#657da4', '#b9c6c7');
-const far = swatches('#bdbea4', '#a59bb2', '#496486', '#a2afad');
-const near = swatches('#9dab94', '#8a8ca3', '#384e72', '#899c99');
-const vapor = swatches('#fff0d5', '#f2c5ae', '#8899b8', '#cbcecd');
-const direct = swatches('#ffe5b9', '#ffbd9c', '#a5c6ff', '#d1d9dc');
-const dome = swatches('#fff1d8', '#cbdcff', '#a0bdfd', '#dce5ea');
-const ground = swatches('#d6a67a', '#d49a90', '#6276a2', '#99a6aa');
+const top = swatches('#3d83bd', '#365f9a', '#132950', '#637c8d');
+const bottom = swatches('#ccdce3', '#efb391', '#53698d', '#adbcc9');
+const far = swatches('#9cb2ba', '#a69ca2', '#405577', '#9daab0');
+const near = swatches('#8ca497', '#8d838a', '#283b59', '#819398');
+const vapor = swatches('#fffaf1', '#f9d5bf', '#697b97', '#cfd6d7');
+const direct = swatches('#fff2df', '#ffc19a', '#a9c6f6', '#d3dce5');
+const dome = swatches('#e2eeff', '#c3d8f6', '#a1baf0', '#d5e0e9');
+const ground = swatches('#b5a48a', '#b69686', '#6579a4', '#98a1a4');
 
 export class Weather {
   hour = 16.15;
@@ -174,6 +193,8 @@ export class Weather {
   private readonly hemi = new THREE.HemisphereLight();
   private readonly fog = new THREE.Fog(0xe6d2b2, 175, 1350);
   private readonly solar = new THREE.Vector3();
+  private readonly lightRight = new THREE.Vector3();
+  private readonly lightUp = new THREE.Vector3();
   private readonly daySun = new THREE.Color('#fff3cf');
   private readonly duskSun = new THREE.Color('#ffe1ae');
   private twilight = 0;
@@ -182,11 +203,12 @@ export class Weather {
   constructor(scene: THREE.Scene) {
     scene.add(this.sky.mesh, this.rain.mesh, this.hemi, this.sun, this.sun.target);
     scene.fog = this.fog;
-    this.sun.shadow.mapSize.set(1024, 1024);
-    Object.assign(this.sun.shadow.camera, { left: -55, right: 55, top: 55, bottom: -55, near: 1, far: 275 });
+    this.sun.shadow.mapSize.set(SHADOW_SIZE, SHADOW_SIZE);
+    const half = SHADOW_SPAN / 2;
+    Object.assign(this.sun.shadow.camera, { left: -half, right: half, top: half, bottom: -half, near: 1, far: 275 });
     this.sun.shadow.camera.updateProjectionMatrix();
     this.sun.shadow.bias = -.00045;
-    this.sun.shadow.normalBias = .065;
+    this.sun.shadow.normalBias = .048;
     this.shadows(true);
     this.update(0, 0, 0);
   }
@@ -225,6 +247,7 @@ export class Weather {
     s.solar.value.copy(this.solar);
     s.sunlight.value.copy(this.daySun).lerp(this.duskSun, this.twilight);
     s.day.value = this.daylight;
+    s.dusk.value = this.twilight;
     s.drift.value = (this.elapsed * .00036) % 1;
     s.wetness.value = this.wet;
 
@@ -233,21 +256,28 @@ export class Weather {
     this.fog.far = 1350 - this.wet * 720;
     this.tint(this.hemi.color, dome);
     this.tint(this.hemi.groundColor, ground);
-    this.hemi.intensity = 1.32 + this.night * .19 + this.wet * .12;
+    this.hemi.intensity = 1.43 + this.night * .16 + this.wet * .16;
     this.tint(this.sun.color, direct);
     const horizonFade = smooth(Math.abs(altitude + .16), .012, .14);
-    this.sun.intensity = (1.72 - this.night * .83) * (1 - this.wet * .61) * horizonFade;
-    this.sun.target.position.set(Math.round(x * .5) * 2, 0, Math.round(z * .5) * 2);
+    this.sun.intensity = (1.96 - this.night * 1.29) * (1 - this.wet * .62) * horizonFade;
     const side = altitude < -.16 ? -1 : 1;
     this.sun.position.copy(this.solar).multiplyScalar(side * 123);
     this.sun.position.y = Math.max(this.sun.position.y, 17);
+    // Keep the moving shadow projection aligned to its own texels.
+    const texel = SHADOW_SPAN / SHADOW_SIZE;
+    const target = this.sun.target.position.set(x, 0, z);
+    this.lightRight.crossVectors(this.sun.up, this.sun.position).normalize();
+    this.lightUp.crossVectors(this.sun.position, this.lightRight).normalize();
+    const across = target.dot(this.lightRight), vertical = target.dot(this.lightUp);
+    target.addScaledVector(this.lightRight, Math.round(across / texel) * texel - across);
+    target.addScaledVector(this.lightUp, Math.round(vertical / texel) * texel - vertical);
     const directWeight=this.sun.intensity*this.sun.position.y/this.sun.position.length();
     this.groundLight.setRGB(
       (this.hemi.color.r*this.hemi.intensity+this.sun.color.r*directWeight)/Math.PI,
       (this.hemi.color.g*this.hemi.intensity+this.sun.color.g*directWeight)/Math.PI,
       (this.hemi.color.b*this.hemi.intensity+this.sun.color.b*directWeight)/Math.PI
     );
-    this.sun.position.add(this.sun.target.position);
+    this.sun.position.add(target);
 
     this.rain.mesh.visible = this.wet > .035;
     if (this.rain.mesh.visible) {

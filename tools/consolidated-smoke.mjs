@@ -71,7 +71,7 @@ try{
   check((await pad()).input.throttle===0,'RT stays zero below the 0.025 floor');
   await analog('buttons',7,.18);await frames(page,5);
   const partial=await pad();
-  check(partial.product==='ozark-after-hours'&&partial.input.throttle>.12&&partial.input.throttle<.18,'Partial RT reaches the actual product as analog throttle');
+  check(partial.product==='bta-6ix'&&partial.input.throttle>.12&&partial.input.throttle<.18,'Partial RT reaches the actual product as analog throttle');
   await analog('buttons',7,1);
   await page.waitForFunction(()=>window.__padProof().speed>3);
   await analog('buttons',7,0);await analog('buttons',6,.8);await frames(page,7);

@@ -1,5 +1,5 @@
 /**
- * Remastered surface rendering for Ozark After Hours.
+ * Surface rendering for BTA 6ix.
  *
  * Everything here is additive and opt-in; the game keeps its Lambert/flat
  * ladder intact. Four pieces, each independent:
@@ -25,7 +25,7 @@ import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 
 export type SurfaceKind = 'asphalt' | 'brick' | 'stone' | 'paving';
-export type SurfaceMode = 'lit' | 'wet' | 'flat';
+export type SurfaceMode = 'lit' | 'wet' | 'lite' | 'flat';
 
 export interface SurfaceOptions {
   /** Bake resolution, power of two. 512 paints 4 m of asphalt into one tile. */
@@ -354,7 +354,7 @@ export function surfaceMaterial(
     shader.vertexShader = shader.vertexShader
       .replace(VERT_A, VERT_B)
       .replace('#include <project_vertex>', mode === 'flat' ? VERT_PROJECT_BASIC : VERT_PROJECT);
-    if (mode === 'flat') {
+    if (mode === 'flat' || mode === 'lite') {
       shader.fragmentShader = shader.fragmentShader
         .replace(VERT_A, FRAG_FLAT)
         .replace('#include <map_fragment>', FRAG_FLAT_SURFACE);
@@ -438,7 +438,7 @@ export interface ExposureHint {
 }
 
 /**
- * Filmic exposure for the current hour. Keeps Ozark's authored brightness (the
+ * Filmic exposure for the current hour. Keeps the authored brightness (the
  * renderer runs NoToneMapping, so switching to ACES without this darkens the
  * frame by roughly a stop), and lets the highlight roll-off clean the sky.
  */

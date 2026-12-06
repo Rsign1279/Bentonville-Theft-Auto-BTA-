@@ -1,0 +1,423 @@
+import {angleDelta,clamp} from '../core/time';
+import type {Models} from './models';
+import {skins} from './ped';
+
+type Root = {x:number;y:number;z:number;yaw:number};
+type Motion = {
+  crouch:number;headBob:number;sway:number;roll:number;pitch:number;swing:number;counterYaw:number;
+  hips:number;hipRoll:number;elbow:number;gaze:number;
+};
+type Foot = {
+  x:number;y:number;z:number;yaw:number;pitch:number;
+  lastX:number;lastY:number;lastZ:number;lastYaw:number;lastPitch:number;
+  ground:number;lastGround:number;fromGround:number;toGround:number;
+  fromX:number;fromY:number;fromZ:number;fromYaw:number;fromPitch:number;
+  toX:number;toZ:number;toYaw:number;
+  phase:number;swingStart:number;swingProgress:number;settle:number;catchUp:number;stepping:boolean;replanted:boolean;targetReady:boolean;
+};
+
+const TAU = Math.PI*2;
+const HALF_STANCE = .113;
+const ANKLE = .105;
+const THIGH = .443;
+const SHIN = .435;
+const LERP = (a:number,b:number,t:number) => a+(b-a)*t;
+const smooth = (t:number) => t*t*(3-2*t);
+const ease = (t:number) => t*t*t*(t*(t*6-15)+10);
+const blend = (lo:number,hi:number,n:number) => smooth(clamp((n-lo)/(hi-lo),0,1));
+
+function foot():Foot {
+  return {x:0,y:0,z:0,yaw:0,pitch:0,lastX:0,lastY:0,lastZ:0,lastYaw:0,lastPitch:0,
+    fromX:0,fromY:0,fromZ:0,fromYaw:0,fromPitch:0,toX:0,toZ:0,toYaw:0,ground:0,lastGround:0,fromGround:0,toGround:0,
+    phase:0,swingStart:0,swingProgress:0,settle:0,catchUp:0,stepping:false,replanted:false,targetReady:false};
+}
+function capture(f:Foot) {
+  f.lastX=f.x;f.lastY=f.y;f.lastZ=f.z;f.lastYaw=f.yaw;f.lastPitch=f.pitch;f.lastGround=f.ground;
+}
+function captureSwing(f:Foot) {
+  f.fromX=f.x;f.fromY=f.y;f.fromZ=f.z;f.fromYaw=f.yaw;f.fromPitch=f.pitch;f.fromGround=f.ground;
+  f.targetReady=false;
+}
+function moveSwing(f:Foot,t:number,lift:number,liftOff=0,landingPitch=-.11) {
+  const phase=t+liftOff*t*(1-t);
+  const travel=LERP(smooth(phase),ease(phase),.32),arc=t>=1?0:Math.sin(Math.PI*phase);
+  f.x=LERP(f.fromX,f.toX,travel);
+  f.z=LERP(f.fromZ,f.toZ,travel);
+  f.y=LERP(f.fromY,0,travel)+lift*arc*arc;
+  f.ground=LERP(f.fromGround,f.toGround,travel);
+  f.yaw=f.fromYaw+angleDelta(f.fromYaw,f.toYaw)*travel;
+  f.pitch=LERP(f.fromPitch,landingPitch,smooth(t))+.25*arc*Math.cos(Math.PI*t);
+}
+function limitSwingReach(f:Foot,x:number,z:number,limit:number) {
+  const dx=f.x-x,dz=f.z-z,reach=Math.hypot(dx,dz);
+  if(reach<=limit)return;
+  const scale=limit/reach;
+  f.x=x+dx*scale;
+  f.z=z+dz*scale;
+  f.y=Math.max(f.y,.035);
+}
+function motion():Motion {
+  return {crouch:0,headBob:0,sway:0,roll:0,pitch:0,swing:0,counterYaw:0,hips:.928,hipRoll:0,elbow:.27,gaze:0};
+}
+
+export class PlayerGait {
+  private feet = [foot(),foot()];
+  private ground=(x:number,z:number)=>0;
+  private phase = .07;
+  private idleTime = 0;
+  private landing = 0;
+  private replantDelay = 0;
+  private reverseStep = 0;
+  private headingX = 0;
+  private headingZ = 0;
+  private wasAirborne = false;
+  private wasMoving = false;
+  private current = motion();
+  private previous = motion();
+
+  setGroundSampler(ground:(x:number,z:number)=>number){this.ground=ground}
+
+  reset(root:Root) {
+    this.phase=.07;this.idleTime=0;this.landing=0;this.replantDelay=this.reverseStep=0;
+    this.headingX=this.headingZ=0;this.wasAirborne=this.wasMoving=false;
+    this.current=motion();this.previous=motion();
+    const cs=Math.cos(root.yaw),sn=Math.sin(root.yaw);
+    for(let i=0;i<2;i++){
+      const f=this.feet[i],side=i*2-1;
+      f.x=root.x+cs*side*HALF_STANCE;
+      f.z=root.z-sn*side*HALF_STANCE;
+      f.yaw=root.yaw+side*.105;
+      f.ground=this.soleGround(f.x,f.z,f.yaw);
+      f.y=f.pitch=f.settle=f.catchUp=f.phase=0;
+      f.stepping=f.replanted=false;
+      capture(f);
+    }
+  }
+
+  step(root:Root,dt:number,vx:number,vz:number,crouch:boolean,yawRate:number,forwardAccel:number,floor:number) {
+    const motion=this.current;
+    Object.assign(this.previous,motion);
+    for(const f of this.feet) capture(f);
+
+    const speed=Math.hypot(vx,vz),moving=speed>(this.wasMoving?.09:.19),airborne=root.y>.012;
+    const cs=Math.cos(root.yaw),sn=Math.sin(root.yaw);
+    const run=blend(2.15,4.15,speed),sprint=blend(4.15,7.2,speed),pace=blend(0,1.25,speed);
+    const filter=1-Math.exp(-dt*12);
+    motion.crouch=LERP(motion.crouch,+crouch,filter);
+    const brisk=blend(1.93,3.85,speed);
+    const stride=LERP(.74+.435*speed,.69+.43*speed-.34*sprint,brisk)*(1-.18*motion.crouch);
+    const stance=.612-run*.218-sprint*.115+motion.crouch*.065;
+    const frequency=moving?speed/stride:0;
+    this.idleTime+=dt;
+    this.replantDelay=Math.max(0,this.replantDelay-dt);
+    this.reverseStep=Math.max(0,this.reverseStep-dt);
+    if(speed>.56){
+      const hx=vx/speed,hz=vz/speed;
+      if(hx*this.headingX+hz*this.headingZ<-.35){
+        this.reverseStep=.22;
+        this.replantDelay=0;
+      }
+      this.headingX=hx;this.headingZ=hz;
+    }
+    if(airborne){
+      for(let i=0;i<2;i++){
+        const f=this.feet[i],side=i*2-1,offset=side*.105-.092;
+        f.x=root.x+cs*side*HALF_STANCE+sn*offset;
+        f.z=root.z-sn*side*HALF_STANCE+cs*offset;
+        f.y=LERP(f.y,.166+side*.064,filter);
+        f.ground=LERP(f.ground,this.ground(root.x,root.z),filter);
+        f.yaw=root.yaw+side*.105;
+        f.pitch=.36;
+        f.stepping=f.replanted=false;
+        f.settle=f.catchUp=0;
+      }
+    } else if(moving) {
+      if(!this.wasMoving||this.wasAirborne){
+        // Use the rear foot for the first step, leaving the foot already in front to support the body.
+        const along=(this.feet[1].x-this.feet[0].x)*vx+(this.feet[1].z-this.feet[0].z)*vz;
+        this.phase=(stance+.10+(along<0?.5:0))%1;
+      }
+      this.phase=(this.phase+dt*frequency)%1;
+      const width=HALF_STANCE+.02*motion.crouch;
+      const turnDemand=blend(.8,3.6,Math.abs(yawRate));
+      const envelope=.535+run*.062+sprint*.071-motion.crouch*.061-turnDemand*.071;
+      const replant=this.replantSupport(root,cs,sn,width,envelope,yawRate);
+      const lift=.084+run*.116+sprint*.105;
+      for(let i=0;i<2;i++){
+        const f=this.feet[i],side=i*2-1,phase=(this.phase+i*.5)%1;
+        f.settle=0;
+        if(phase<f.phase) f.replanted=false;
+        f.phase=phase;
+        const hipX=root.x+cs*side*width,hipZ=root.z-sn*side*width;
+        const reach=Math.hypot(f.x-hipX,f.z-hipZ);
+        const hazard=reach>envelope+.047;
+        const late=phase>=stance&&(1-phase)/frequency<.11;
+        if(!f.stepping&&(hazard||i===replant||late&&!f.replanted)){
+          if(hazard||i===replant||reach>.25){
+            captureSwing(f);f.catchUp=dt;
+            f.swingProgress=0;f.stepping=true;
+          } else f.replanted=true;
+        }
+        if(f.catchUp>0){
+          // Use a short recovery step when a sudden change would stretch a supporting leg too far.
+          const duration=.248-sprint*.035;
+          const progress=clamp(f.catchUp/duration,0,1);
+          const lead=Math.min(.35,speed*.062);
+          f.swingProgress=progress;
+          this.targetFoot(f,root,dt,vx,vz,side*width,(1-progress)*duration,lead,.082,yawRate,progress);
+          moveSwing(f,progress,.082+run*.106,.18,-.08);
+          limitSwingReach(f,hipX,hipZ,envelope+.088);
+          this.clearSole(f);
+          f.catchUp+=dt;
+          if(progress>=1){f.catchUp=0;f.stepping=false;f.replanted=true}
+          continue;
+        }
+        if(f.stepping&&phase<f.swingStart){
+          moveSwing(f,1,0);
+          f.stepping=false;
+        }
+        if(!f.stepping&&!f.replanted&&phase>=stance){
+          captureSwing(f);f.swingStart=phase;f.swingProgress=0;f.stepping=true;
+        }
+        if(f.stepping){
+          const progress=clamp((phase-f.swingStart)/Math.max(.001,1-f.swingStart),0,1);
+          f.swingProgress=progress;
+          const remaining=Math.min(.42,(1-phase)/frequency);
+          const lead=Math.min(.48,stride*stance*.47);
+          this.targetFoot(f,root,dt,vx,vz,side*width,remaining,lead,.105-.06*sprint,yawRate,progress);
+          moveSwing(f,progress,lift*pace,.09*run+.14*sprint);
+          limitSwingReach(f,hipX,hipZ,envelope+.088);
+          this.clearSole(f);
+        } else {
+          f.y=LERP(f.y,0,filter);
+          const contact=phase<stance?phase/stance:0;
+          const heel=(1-blend(0,.24,contact))*.12*(1-.75*run);
+          const toe=blend(.72,1,contact)*(.23+.15*run);
+          f.pitch=LERP(f.pitch,(toe-heel)*pace,filter);
+        }
+      }
+    } else {
+      // A small closing step returns an extended foot to its standing position.
+      let settling=this.feet.findIndex(f=>f.settle>0);
+      for(let i=0;i<2;i++){
+        const f=this.feet[i],side=i*2-1;
+        const targetX=root.x+cs*side*HALF_STANCE,targetZ=root.z-sn*side*HALF_STANCE;
+        const extended=Math.hypot(targetX-f.x,targetZ-f.z)>.14;
+        if(settling<0&&(extended||f.stepping||f.y>.01)){
+          captureSwing(f);f.settle=dt;settling=i;
+        }
+        if(i===settling){
+          f.toX=targetX;f.toZ=targetZ;f.toYaw=root.yaw+side*.105;
+          f.toGround=this.soleGround(f.toX,f.toZ,f.toYaw);
+          f.settle=Math.min(1,f.settle+dt*6);
+          moveSwing(f,f.settle,.056,0,0);
+          this.clearSole(f);
+          if(f.settle>=1) f.settle=0;
+        } else {
+          f.pitch=LERP(f.pitch,0,filter);
+          if(f.y>0){
+            f.y=f.y>.001?LERP(f.y,0,filter):0;
+            const targetGround=this.soleGround(f.x,f.z,f.yaw);
+            f.ground=f.y===0?targetGround:LERP(f.ground,targetGround,filter);
+          }
+        }
+        f.stepping=f.replanted=false;
+        f.catchUp=0;
+      }
+    }
+
+    this.landing*=Math.exp(-dt*15);
+    if(this.wasAirborne&&!airborne) this.landing=.063;
+    this.wasAirborne=airborne;this.wasMoving=moving;
+    const cycle=this.phase*TAU;
+    const breathing=(Math.sin(this.idleTime*2.55)+.16*Math.sin(this.idleTime*1.41))*(1-pace);
+    const rise=(.017+run*.014+sprint*.011)*(1-motion.crouch*.48)*pace;
+    const bob=airborne?0:-Math.cos(cycle*2)*rise;
+    const [left,right]=this.feet;
+    const support=(blend(0,.11,left.y)-blend(0,.11,right.y))*(airborne?0:pace);
+    const shift=Math.sin(this.idleTime*.73+.32*Math.sin(this.idleTime*.23))*(1-pace);
+    motion.headBob=LERP(motion.headBob,bob-this.landing+breathing*.004,filter);
+    motion.sway=LERP(motion.sway,support*(.031-run*.010)+shift*.019,filter);
+    motion.hipRoll=LERP(motion.hipRoll,-support*(.106-run*.034)+shift*.037,filter);
+    motion.roll=LERP(motion.roll,clamp(-yawRate*(.017+speed*.0028),-.25,.25)*pace+motion.sway*.72,filter);
+    motion.pitch=LERP(motion.pitch,.06*run+.16*sprint+.27*motion.crouch+clamp(forwardAccel*.007,-.12,.13)+breathing*.011,filter);
+    const strideSplit=(right.x-left.x)*sn+(right.z-left.z)*cs;
+    const armDrive=clamp(-strideSplit/(.57+run*.38+sprint*.27),-1,1);
+    motion.swing=LERP(motion.swing,(airborne?.18:armDrive*(.27+.29*run+.19*sprint))*pace,filter);
+    motion.elbow=LERP(motion.elbow,.27+.60*run+.22*sprint,filter);
+    motion.counterYaw=LERP(motion.counterYaw,motion.swing*(.42-.095*sprint),filter);
+    motion.gaze=LERP(motion.gaze,clamp(yawRate*.036,-.26,.26)+shift*.041,filter);
+
+    const pelvis=.928-motion.crouch*.217-run*.029-sprint*.048+bob-this.landing+breathing*.003;
+    let reachLimit=Infinity;
+    const width=.109;
+    for(let i=0;i<2;i++){
+      const f=this.feet[i],side=i*2-1,dx=f.x-root.x,dz=f.z-root.z;
+      const lateral=dx*cs-dz*sn-side*width-motion.sway;
+      const forward=dx*sn+dz*cs+side*Math.sin(motion.counterYaw)*width;
+      const pivot=f.pitch>=0?.195:-.081;
+      const planted=1-blend(0,.043,f.y);
+      const ankle=ANKLE+f.y+f.ground-floor
+        +(ANKLE*(Math.cos(f.pitch)-1)+pivot*Math.sin(f.pitch))*planted;
+      const reach=(THIGH+SHIN-.008)**2-lateral*lateral-forward*forward;
+      reachLimit=Math.min(reachLimit,ankle+Math.sqrt(Math.max(.32,reach))-side*Math.sin(motion.hipRoll)*width);
+    }
+    const height=Math.min(pelvis,reachLimit);
+    const verticalResponse=height<motion.hips?18:12;
+    motion.hips=Math.min(reachLimit+.042,LERP(motion.hips,height,-Math.expm1(-dt*verticalResponse)));
+  }
+
+  private targetFoot(f:Foot,root:Root,dt:number,vx:number,vz:number,stanceOffset:number,remaining:number,
+    lead:number,toeOut:number,yawRate:number,progress:number) {
+    // Predict the body at touchdown. Bound the reach from that future point, so
+    // a constant-speed stride has a stationary world target throughout swing.
+    const speed=Math.max(.01,Math.hypot(vx,vz));
+    const yaw=root.yaw+clamp(yawRate*remaining*.26,-.23,.23);
+    const ahead=remaining+lead/speed;
+    const x=root.x+vx*ahead+Math.cos(yaw)*stanceOffset;
+    const z=root.z+vz*ahead-Math.sin(yaw)*stanceOffset;
+    const targetYaw=yaw+Math.sign(stanceOffset)*toeOut;
+    const response=-Math.expm1(-dt*(14+27*progress));
+    const distance=Math.hypot(x-f.toX,z-f.toZ);
+    const positionWeight=f.targetReady?Math.min(response,dt*(3.3+speed*1.4)/Math.max(.001,distance)):1;
+    f.toX=LERP(f.toX,x,positionWeight);f.toZ=LERP(f.toZ,z,positionWeight);
+    f.toYaw+=angleDelta(f.toYaw,targetYaw)*(f.targetReady?response:1);
+    f.toGround=this.soleGround(f.toX,f.toZ,f.toYaw);
+    f.targetReady=true;
+  }
+
+  private soleGround(x:number,z:number,yaw:number) {
+    const sin=Math.sin(yaw),cos=Math.cos(yaw),sideX=cos*.087,sideZ=-sin*.087;
+    const heelX=x-sin*.087,heelZ=z-cos*.087,toeX=x+sin*.203,toeZ=z+cos*.203;
+    return Math.max(this.ground(x,z),
+      this.ground(heelX-sideX,heelZ-sideZ),this.ground(heelX+sideX,heelZ+sideZ),
+      this.ground(toeX-sideX,toeZ-sideZ),this.ground(toeX+sideX,toeZ+sideZ));
+  }
+
+  private clearSole(f:Foot) {
+    // The foot center can be off a curb before the trailing heel reaches its edge.
+    f.y=Math.max(f.y,this.soleGround(f.x,f.z,f.yaw)-f.ground);
+  }
+
+  private replantSupport(root:Root,cs:number,sn:number,width:number,envelope:number,yawRate:number) {
+    const turning=Math.abs(yawRate)>2.4;
+    if(this.replantDelay>0||(!turning&&this.reverseStep<=0))return -1;
+    let selected=-1,best=0;
+    for(let i=0;i<2;i++){
+      const f=this.feet[i],support=this.feet[1-i],side=i*2-1;
+      if(f.stepping||support.stepping&&support.swingProgress<.89)continue;
+      const dx=f.x-root.x,dz=f.z-root.z;
+      const lateral=dx*cs-dz*sn,forward=dx*sn+dz*cs;
+      const reach=Math.hypot(lateral-side*width,forward);
+      const crossed=turning?Math.max(0,-side*lateral-.045):0;
+      const trailing=this.reverseStep>0?Math.max(0,-dx*this.headingX-dz*this.headingZ):0;
+      const score=reach-envelope+crossed*1.6+trailing*2.3;
+      if(score>best){selected=i;best=score}
+    }
+    // Replant only the extended foot. The shared cadence and upper body keep
+    // their phase, even when a reversal needs a corrective step.
+    if(selected>=0){this.replantDelay=.19;this.reverseStep=0}
+    return selected;
+  }
+
+  pose(alpha:number,out:{crouch:number;headBob:number}) {
+    out.crouch=LERP(this.previous.crouch,this.current.crouch,alpha);
+    out.headBob=LERP(this.previous.headBob,this.current.headBob,alpha);
+  }
+
+  draw(m:Models,root:Root&{ground:number},alpha:number) {
+    const a=this.previous,b=this.current;
+    const crouch=LERP(a.crouch,b.crouch,alpha);
+    const hipRoll=LERP(a.hipRoll,b.hipRoll,alpha);
+    const gaze=LERP(a.gaze,b.gaze,alpha);
+    const bob=LERP(a.headBob,b.headBob,alpha);
+    const sway=LERP(a.sway,b.sway,alpha);
+    const roll=LERP(a.roll,b.roll,alpha);
+    const lean=LERP(a.pitch,b.pitch,alpha);
+    const swing=LERP(a.swing,b.swing,alpha);
+    const twist=LERP(a.counterYaw,b.counterYaw,alpha);
+    const elbowFlex=LERP(a.elbow,b.elbow,alpha);
+    const cs=Math.cos(root.yaw),sn=Math.sin(root.yaw);
+    const pants=0x333f42,shirt=0xc57236,skin=skins[1],bag=0x31494b,cap=0x31565a;
+    const jacketShade=0xa95a34,lining=0xdeb88c,shoe=0x393b37;
+
+    const hip=LERP(a.hips,b.hips,alpha);
+
+    m.at(root.x,root.y,root.z,root.yaw);
+    m.part('cloth',sway,hip+.055,-.01,.348,.217,.254,pants,lean*.36,twist,hipRoll);
+    const chestX=sway-Math.sin(roll)*.193,chestY=hip+.34,chestZ=.017+Math.sin(lean)*.23;
+    m.part('cloth',chestX,chestY+.033,chestZ,.442,.383,.286,shirt,lean,-twist,roll);
+    m.part('cloth',sway,hip+.174,.015,.372,.142,.264,jacketShade,lean,-twist*.6,roll*.5);
+    m.part('box',chestX,chestY+.007,chestZ+.143,.017,.358,.013,lining,lean,-twist,roll);
+    m.part('cloth',chestX,chestY+.223,chestZ+.028,.171,.055,.160,jacketShade,lean,-twist,roll);
+    m.part('cloth',chestX,chestY+.04,chestZ-.163,.326,.34,.138,bag,lean,-twist,roll);
+    m.part('cloth',chestX,chestY+.004,chestZ-.247,.254,.146,.062,0x3c5a59,lean,-twist,roll);
+    m.part('box',chestX,chestY+.089,chestZ-.234,.126,.036,.012,0xe6bd76,lean,-twist,roll);
+    const headX=chestX*.86-Math.sin(roll)*.05,headY=hip+.728-bob*.26,headZ=chestZ+Math.sin(lean)*.115;
+    const headSin=Math.sin(gaze),headCos=Math.cos(gaze),headRoll=roll*.24;
+    m.part('box',headX,headY-.156,headZ,.132,.123,.139,skin,.07,gaze,headRoll);
+    m.part('round',headX-headSin*.019,headY+.017,headZ-headCos*.019,.153,.167,.121,0x493529,.07,gaze,headRoll);
+    m.part('round',headX+headSin*.034,headY-.012,headZ+headCos*.034,.139,.151,.123,skin,.07,gaze,headRoll);
+    m.part('round',headX+headSin*.153,headY-.036,headZ+headCos*.153,.033,.046,.044,skin,.11,gaze);
+    m.part('cloth',headX-headSin*.007,headY+.133,headZ-headCos*.007,.278,.125,.242,cap,.07,gaze,headRoll);
+    m.part('cloth',headX+headSin*.116,headY+.102,headZ+headCos*.116,.254,.028,.151,cap,.09,gaze,headRoll);
+    m.part('box',headX+headSin*.111,headY+.142,headZ+headCos*.111,.079,.029,.014,0xe2ba76,.07,gaze,headRoll);
+
+    for(let i=0;i<2;i++){
+      const f=this.feet[i],side=i*2-1;
+      const dx=LERP(f.lastX,f.x,alpha)-root.x,dz=LERP(f.lastZ,f.z,alpha)-root.z;
+      const x=dx*cs-dz*sn,z=dx*sn+dz*cs;
+      const lift=LERP(f.lastY,f.y,alpha);
+      const y=ANKLE+lift+LERP(f.lastGround,f.ground,alpha)-root.ground;
+      const legX=sway+side*.109*Math.cos(twist);
+      const legY=hip+side*.109*Math.sin(hipRoll);
+      const legZ=-side*.109*Math.sin(twist);
+      const footYaw=angleDelta(root.yaw,f.lastYaw+angleDelta(f.lastYaw,f.yaw)*alpha);
+      const pitch=LERP(f.lastPitch,f.pitch,alpha);
+      const footSin=Math.sin(footYaw),footCos=Math.cos(footYaw);
+      const pitchSin=Math.sin(pitch),pitchCos=Math.cos(pitch);
+      // Rotate around the contact edge while rolling through the sole. Blend
+      // the pivot out when the shoe is clear of the ground.
+      const pivot=pitch>=0?.195:-.081, weight=1-blend(0,.043,lift);
+      const ankleLift=(ANKLE*(pitchCos-1)+pivot*pitchSin)*weight;
+      const ankleAdvance=(pivot*(1-pitchCos)+ANKLE*pitchSin)*weight;
+      const footX=x+footSin*ankleAdvance,footY=y+ankleLift,footZ=z+footCos*ankleAdvance;
+      this.drawLeg(m,legX,legY,legZ,footX,footY,footZ,pants);
+      const body=.057*pitchCos+.044*pitchSin,sole=.057*pitchCos+.091*pitchSin;
+      const lace=.073*pitchCos-.008*pitchSin;
+      m.part('cloth',footX+footSin*body,footY-.044*pitchCos-.057*pitchSin,footZ+footCos*body,.164,.119,.272,shoe,pitch,footYaw);
+      m.part('cloth',footX+footSin*sole,footY-.091*pitchCos-.057*pitchSin,footZ+footCos*sole,.166,.028,.276,0x695f50,pitch,footYaw);
+      m.part('box',footX+footSin*lace,footY+.008*pitchCos-.073*pitchSin,footZ+footCos*lace,.075,.010,.049,0xbdb4a4,pitch,footYaw);
+
+      m.part('round',headX+side*.138*headCos+headSin*.015,headY-.034,headZ-side*.138*headSin+headCos*.015,.033,.048,.022,skin,.07,gaze);
+      m.part('box',headX+side*.052*headCos+headSin*.148,headY+.011,headZ-side*.052*headSin+headCos*.148,.036,.013,.013,0x403231,.07,gaze+side*.18);
+      m.part('cloth',chestX+side*.135,chestY+.041,chestZ+.145,.04,.298,.017,bag,lean,-twist,roll);
+      const shoulderX=chestX+side*.234,shoulderY=chestY+.135+side*roll*.13;
+      const shoulderZ=chestZ+side*twist*.23;
+      const arm=-side*swing-crouch*.23-lean*.20;
+      const bend=arm-elbowFlex-Math.abs(swing)*.21-crouch*.17;
+      const elbowX=shoulderX+side*.036,elbowY=shoulderY-.263*Math.cos(arm),elbowZ=shoulderZ-.263*Math.sin(arm);
+      const handX=elbowX-side*.014,handY=elbowY-.247*Math.cos(bend),handZ=elbowZ-.247*Math.sin(bend);
+      m.segment('cloth',shoulderX,shoulderY,shoulderZ,elbowX,elbowY,elbowZ,.151,.154,shirt);
+      m.part('round',elbowX,elbowY,elbowZ,.066,.072,.070,shirt);
+      m.segment('cloth',elbowX,elbowY,elbowZ,handX,handY,handZ,.120,.125,shirt);
+      m.part('cloth',handX,handY+.033,handZ-.011,.126,.061,.129,jacketShade,bend);
+      m.part('round',handX,handY-.019,handZ,.063,.084,.057,skin,bend);
+    }
+  }
+
+  private drawLeg(m:Models,hx:number,hy:number,hz:number,ax:number,ay:number,az:number,pants:number) {
+    const dx=ax-hx,dy=ay-hy,dz=az-hz;
+    const target=Math.max(.001,Math.hypot(dx,dy,dz));
+    const length=clamp(target,.025,THIGH+SHIN-.002);
+    const ux=dx/target,uy=dy/target,uz=dz/target;
+    const projection=(THIGH*THIGH-SHIN*SHIN+length*length)/(2*length);
+    const bend=Math.sqrt(Math.max(.0001,THIGH*THIGH-projection*projection));
+    // Bend forward in the sagittal plane, projected perpendicular to the leg axis.
+    const forward=Math.sqrt(Math.max(.01,1-uz*uz)),offset=bend/forward;
+    const kx=hx+ux*(projection-uz*offset),ky=hy+uy*(projection-uz*offset),kz=hz+uz*projection+forward*bend;
+    m.segment('cloth',hx,hy,hz,kx,ky,kz,.178,.190,pants);
+    m.part('round',kx,ky,kz,.075,.086,.083,pants);
+    m.segment('cloth',kx,ky,kz,ax,ay,az,.144,.155,pants);
+  }
+}

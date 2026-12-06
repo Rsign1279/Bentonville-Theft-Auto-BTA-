@@ -1,10 +1,13 @@
 import * as T from 'three'
-import { buildings, nodes, edges, trailCenterline, roadDistance, buildingNear, rand, type Footprint } from './mapData'
+import { buildings, downtownLandmarks, squarePavement, nodes, edges, trailCenterline, roadDistance, buildingNear, rand, type Footprint } from './mapData'
 import { registeredCenterline } from './osmGraft'
 import { Fabric, bench, lamp, tree, flowerbed } from './props'
 import {showroomDepth} from './shopDepth'
 import {OZARK_CANOPY_ANCHORS} from './remasterFoliage'
 import {isTerryBlockFacade} from './terryBlock'
+import {DowntownLandmarks, isHistoricChurch} from './downtownLandmarks'
+import {WalkableSurface} from './walkableSurface'
+import {SquareFountainWater} from './squareFountainWater'
 
 const tau=Math.PI*2, stone=0xc4b89d, trim=0xe0d4bb, iron=0x3c4746, dark=0x394942
 const leaves=[0x67814c,0x7d9055,0x526e4b,0x89975d,0x829653,0x577b54,0x9b985a]
@@ -13,6 +16,10 @@ const storefront=[0x365954,0x793f3a,0x455455,0x555b41,0x38545f,0x8d6550]
 const shopNames=['CLAY & KILN','GROVE PROVISIONS','OAK STREET','NORTHWEST GOODS','SPRING PRESS','OZARK OUTFITTERS','MOSS & FERN','THE CORNER','BENTON BICYCLES','LOCAL COLOR','TRADING POST','WEST END']
 const residential=[0xb4afa0,0xaaa68b,0xc3b9a1,0xacc1b1,0xb2b9ba,0xbba18e,0x8a9d95]
 const roofs=[0x585c56,0x686b62,0x635951,0x5c6565]
+const historicBrick:Record<string,number>={
+  'DRY GOODS':0x96513a,'SQUARE BOOKS':0xa85545,'FIELD SUPPLY':0x9e574c,'OZARK COFFEE':0xb59b76,
+  'VINYL ROOM':0x3c7483,'HARDWARE':0xa05040,'LANTERN STUDIO':0x6e8060,
+}
 type Obstacle={x:number;z:number;w:number;d:number}
 const choose=<A>(a:A[],r:()=>number)=>a[Math.floor(r()*a.length)]
 const yawOf=(face:Footprint['face'])=>face==='E'?Math.PI/2:face==='W'?-Math.PI/2:face==='N'?Math.PI:0
@@ -20,25 +27,36 @@ const nodeLookup=new Map(nodes.map(n=>[n.id,n]))
 
 export class City{
   obstacles:Obstacle[]=[]
+  private readonly walkable=new WalkableSurface()
   private f:Fabric
+  private landmarks:DowntownLandmarks
+  private fountain:SquareFountainWater
   private random=rand(80303)
   private terrainColor=new T.Color(0x91a06c)
   private flatTerrain=new T.MeshBasicMaterial({color:this.terrainColor})
   private litTerrain=new T.MeshLambertMaterial({color:this.terrainColor})
   private terrain=new T.Mesh<T.PlaneGeometry,T.Material>(new T.PlaneGeometry(9400,9400),this.flatTerrain)
-  constructor(scene:T.Scene){
-    this.f=new Fabric(scene)
+  constructor(scene:T.Scene,software=false){
+    this.f=new Fabric(scene,software)
     const terrain=this.terrain
     terrain.rotation.x=-Math.PI/2;terrain.position.y=-.09;terrain.receiveShadow=true;terrain.name='Ozark grassland';scene.add(terrain)
     this.roads()
-    for(const b of buildings){this.obstacles.push({x:b.x,z:b.z,w:b.w,d:b.d});if(!isTerryBlockFacade(b))this.building(b)}
+    for(const b of buildings){
+      this.obstacles.push({x:b.x,z:b.z,w:b.w,d:b.d})
+      if(!isTerryBlockFacade(b)&&!isHistoricChurch(b))this.building(b)
+    }
+    this.landmarks=new DowntownLandmarks(this.f,buildings,software)
+    this.obstacles.push(...this.landmarks.towerSupports)
     this.square();this.museum();this.districts();this.landscape()
-    this.update(7,33,450,0,0,0)
+    this.fountain=new SquareFountainWater(scene,software)
   }
+  walkableHeight(x:number,z:number){return this.walkable.height(x,z)}
   shadows(enabled:boolean){this.terrain.material=enabled?this.litTerrain:this.flatTerrain;this.f.shadows(enabled)}
   update(x:number,z:number,reach:number,night:number,wet:number,time:number,camera?:T.Camera,groundLight?:T.Color){
     this.terrain.visible=reach>1
     if(groundLight)this.flatTerrain.color.copy(this.terrainColor).multiply(groundLight)
+    this.landmarks.update(x,z,reach)
+    this.fountain.update(x,z,reach,night,time)
     this.f.stream(x,z,reach,camera);this.f.updateLight(night,wet,time,groundLight)
   }
   private roads(){
@@ -57,10 +75,13 @@ export class City{
           const t=(i+.5)/count,x=p.x+sx*t,z=p.z+sz*t,downtown=Math.abs(x)<248&&Math.abs(z)<245
           const y=trail?.024:hwy?.049:.036,paving=downtown&&!detour?4.25:!hwy&&!trail?1.7:0
           if(paving)f.box(x,.005,z,e.width+2*paving,.105,part+.06,downtown?0xcabca5:0xb6b5a3,'paving',heading)
+          if(paving)this.walkable.add(x,z,e.width+2*paving,part+.06,.0575,heading)
           f.box(x,y,z,e.width,.054,part+.035,trail?(dirt?0xb39670:0x8b9586):hwy?0x53565a:0x616160,trail?'paint':'road',heading)
+          this.walkable.add(x,z,e.width,part+.035,y+.027,heading)
           if(!trail&&!hwy&&downtown)for(const s of [-1,1]){
             const offset=s*(e.width/2+.12)
             f.box(x+sz/span*offset,.086,z-sx/span*offset,.24,.14,Math.max(.02,part-.10),0xe0d7c3,'paint',heading)
+            this.walkable.add(x+sz/span*offset,z-sx/span*offset,.24,Math.max(.02,part-.10),.156,heading)
           }
           if(line.length>2&&(e.width>=11||downtown))for(const side of [-.13,.13]){
             if(!trail&&part>1)f.box(x+sz/span*side,.084,z-sx/span*side,.11,.014,part-.1,0xc3a367,'paint',heading)
@@ -88,6 +109,14 @@ export class City{
       const x=n.x,z=n.z,w=widthAt.get(n.id)??0,deg=degree.get(n.id)??0
       if(deg<2||w>19)continue
       f.box(x,.069,z,w+.04,.026,w+.04,0x616160,'road')
+      this.walkable.add(x,z,w+.04,w+.04,.082)
+      if(Math.abs(x)===36&&Math.abs(z)===36){
+        f.box(x,.084,z,w+.26,.022,w+.26,0x815b4d,'brick')
+        for(const side of [-1,1]){
+          f.box(x,.091,z+side*(w/2+.10),w+.33,.016,.18,0xb28670,'brick')
+          f.box(x+side*(w/2+.10),.091,z,.18,.016,w+.33,0xb28670,'brick')
+        }
+      }
       if(deg<3||Math.abs(x)>425||Math.abs(z)>420)continue
       f.tier='mid'
       const downtown=Math.abs(x)<180&&Math.abs(z)<168
@@ -294,7 +323,7 @@ export class City{
       return
     }
     const hero=Math.abs(x)<83&&Math.abs(z)<83
-    const colored=style==='dime'?0xc7b396:style==='hotel'?0xab785b:wall,depth=showroomDepth(b)
+    const colored=(b.label&&historicBrick[b.label])||(style==='dime'?0xc7b396:style==='hotel'?0xab785b:wall),depth=showroomDepth(b)
     if(depth){
       box(0,(h+2.79)/2,0,W,h-2.79,D,colored,'brick')
       box(0,1.395,-depth/2,W,2.79,D-depth,colored,'brick')
@@ -325,7 +354,28 @@ export class City{
       const u=W*((i+.5)/cols-.5),y=4.13+(h-4.22)*(row+.5)/rows,ww=Math.min(1.65,W/cols*.53),hh=Math.min(1.82,(h-3.7)/rows*.64)
       const light=(i+row+Math.floor(x))%3===0
       const [X,Z]=point(u,front+.055);f.sash(X,y,Z,ww+.29,hh+.24,yaw,light)
-      if(hero)box(u,y-hh/2-.15,front+.12,ww+.5,.14,.25,trim)
+      if(hero){
+        box(u,y-hh/2-.15,front+.12,ww+.5,.14,.25,trim)
+        box(u,y+hh/2+.15,front+.07,ww+.58,.13,.21,trim)
+      }
+    }
+    if((hero&&b.label)||Math.hypot(x-downtownLandmarks.waterTower.x,z-downtownLandmarks.waterTower.z)<42){
+      for(const side of [-1,1]){
+        if(b.label==='DRY GOODS'&&side===1||b.label==='VINYL ROOM'&&side===-1)continue
+        const [adjacentX,adjacentZ]=point(side*(W/2+3),0)
+        if(buildingNear(adjacentX,adjacentZ,.75,.75))continue
+        const u=side*(W/2+.06),sideYaw=yaw+side*Math.PI/2
+        box(u,h-.51,0,.24,.20,D,trim)
+        box(u,3.17,0,.13,.16,D,stone,'stone')
+        box(u,.26,0,.14,.38,D,stone,'stone')
+        for(let row=0;row<Math.min(rows,2);row++)for(const n of [-D*.31,0,D*.31]){
+          const wy=4.13+(h-4.22)*(row+.5)/rows,wh=Math.min(1.81,(h-3.7)/rows*.64)
+          const [px,pz]=point(u,n)
+          f.sash(px,wy,pz,1.29,wh,sideYaw,(row+Math.round(n))%3===0)
+          box(u,wy-wh/2-.11,n,.22,.14,1.63,trim)
+          box(u,wy+wh/2+.095,n,.14,.14,1.68,trim)
+        }
+      }
     }
     const headline=b.label??choose(shopNames,r),bg=style==='dime'?'#b53530':style==='cafe'?'#35584e':style==='hotel'?'#43534b':'#444b43'
     box(0,3.58,front+.14,W-.38,.93,.48,bank)
@@ -352,12 +402,23 @@ export class City{
         f.box(X,.61,Z,.64,1.2,.08,dark,'paint',yaw)
         f.plaque(X+s*.06,.66,Z+c*.06,.58,.32,yaw,style==='cafe'?'COFFEE':'OPEN','#364843','#e9d7ab')
       }
+      if(b.label==='VINYL ROOM'){
+        const sideX=x+w/2
+        for(const dz of [-d/2+2.7,-d/2+7.15,-d/2+11.6]){
+          f.sash(sideX+.068,5.48,z+dz,1.36,2.05,Math.PI/2,false)
+          f.box(sideX+.074,4.33,z+dz,.20,.13,1.71,trim)
+          f.box(sideX+.076,6.62,z+dz,.23,.18,1.79,trim)
+        }
+        f.box(sideX+.075,3.03,z-4.25,.25,.13,12.7,trim)
+        f.box(sideX+.050,7.72,z,.14,.29,d+.16,trim)
+        f.plaque(sideX+.139,2.21,z-4.1,9.2,1.98,Math.PI/2,'DOWNTOWN RECORDS & TAPES','#315867','#f5e7c8',false)
+      }
     }
     f.box(x+w*.23,h+.94,z-d*.21,2.15,.79,1.55,0x8e9489);f.tier='items'
   }
   private square(){
     const f=this.f,r=rand(53107)
-    const stoneCurb=0xc6bba2,joint=0x8d5945
+    const stoneCurb=0xc6bba2,redPaver=0xb16d57
     const tulipColours=[0xc9352c,0xd4442f,0xb92b27,0xdf9f34,0xd06a7a,0xece1c9]
     const bed=(x:number,z:number,w:number,d:number,seed:number,tone:'red'|'gold'|'mixed')=>{
       const rr=rand(seed),rim=.26
@@ -390,11 +451,12 @@ export class City{
       const c=Math.cos(yaw),s=Math.sin(yaw)
       for(const i of [-.86,.86])f.box(x+i*c-.32*s,.82,z-i*s-.32*c,.10,.64,.10,0x3c4746,'paint',yaw)
     }
-    f.box(1.9,.04,.4,60.8,.18,56.6,0xcabda5,'paving')
-    f.box(44.05,.052,2,15.3,.14,51.2,0xb98868,'paving')
+    for(const [i,{x,z,width,length,height,thickness}] of squarePavement.entries()){
+      f.box(x,height-thickness/2,z,width,thickness,length,i===0?redPaver:0xb58165,'brick')
+      this.walkable.add(x,z,width,length,height)
+    }
     for(const x of [36.62,51.48])f.box(x,.135,2,.30,.16,51.2,stoneCurb,'stone')
-    for(let i=0;i<84;i++)f.box(44.05,.128,-23.45+i*.605,15.0,.018,.028,joint)
-    for(let row=0;row<27;row++)for(let i=0;i<12;i++)f.box(37.35+(row%2)*.62+i*1.24,.129,-22.2+row*1.86,.028,.018,.58,joint)
+    for(const x of [36.62,51.48])this.walkable.add(x,2,.30,51.2,.215)
     for(const z of [-19.8,-11.0,-2.2,6.6,15.4,22.6])f.box(44.05,.132,z,15.3,.05,.34,stoneCurb,'stone')
     const walkBeds:[number,number,number,number,number,'red'|'gold'|'mixed',number][]=[
       [39.35,-19,1.5,6.2,711,'red',1],[39.35,-3.5,1.5,6.2,712,'mixed',1],[39.35,12,1.5,6.2,713,'gold',1],
@@ -405,17 +467,25 @@ export class City{
       seat(x+side*1.38,z,side>0?-Math.PI/2:Math.PI/2)
       if(side>0)seat(x-side*1.38,z,Math.PI/2)
     }
-    for(const x of [-16,16])for(const z of [-14.8,15.1]){
-      f.box(x,.17,z,25.5,.12,23.6,0xb3ab90)
-      f.box(x,.244,z,24.96,.075,23.05,0xb06a50,'paving')
-      for(const s of [-1,1]){
-        f.box(x+s*12.5,.20,z,.30,.24,23.5,stoneCurb,'stone')
-        f.box(x,.20,z+s*11.55,25.1,.24,.30,stoneCurb,'stone')
+    for(const sx of [-1,1])for(const sz of [-1,1]){
+      const x=sx*16,z=sz*15.1
+      f.box(x,.143,z,25.6,.09,23.65,0x687b42,'turf')
+      this.walkable.add(x,z,25.6,23.65,.188)
+      f.box(x,.190,z,25.08,.017,23.13,sx===sz?0x82934f:0x77894c,'turf')
+      this.walkable.add(x,z,25.08,23.13,.1985)
+      for(const side of [-1,1]){
+        f.box(x+side*12.64,.166,z,.34,.118,23.65,stoneCurb,'stone')
+        this.walkable.add(x+side*12.64,z,.34,23.65,.225)
+        f.box(x,.166,z+side*11.64,25.6,.118,.34,stoneCurb,'stone')
+        this.walkable.add(x,z+side*11.64,25.6,.34,.225)
       }
-      f.box(x,.287,z,24.96,.026,.44,stoneCurb,'stone')
-      f.box(x,.287,z,.44,.026,23.05,stoneCurb,'stone')
-      for(let i=1;i<6;i++)f.box(x-12.48+i*4.16,.289,z,.035,.012,22.9,joint)
-      for(let k=1;k<6;k++)f.box(x,.289,z-11.5+k*3.83,24.9,.012,.035,joint)
+      // Radial brick walks from the square corners to the fountain.
+      const ax=sx*5.6,az=2+sz*5.7,bx=sx*28.8,bz=sz*25.8
+      const heading=Math.atan2(bx-ax,bz-az),length=Math.hypot(bx-ax,bz-az)
+      f.box((ax+bx)/2,.206,(az+bz)/2,2.86,.052,length,stoneCurb,'stone',heading)
+      this.walkable.add((ax+bx)/2,(az+bz)/2,2.86,length,.232,heading)
+      f.box((ax+bx)/2,.228,(az+bz)/2,2.52,.023,length,redPaver,'brick',heading)
+      this.walkable.add((ax+bx)/2,(az+bz)/2,2.52,length,.2395,heading)
     }
     for(const [x,z,tone,seed] of [[-16,-14.8,'mixed',731],[16,-14.8,'red',732],[-16,15.1,'gold',733],[16,15.1,'mixed',734]] as [number,number,'red'|'gold'|'mixed',number][]){
       bed(x,z,6.8,2.6,seed,tone)
@@ -424,9 +494,12 @@ export class City{
       for(const sx of [-1,1])for(const sz of [-1,1])f.shape('crown',x+sx*8.7,.44,z+sz*7.5,.92,.64,.92,0x47603a)
     }
     f.shape('circle',0,.30,2,15.6,.12,15.6,0xc2b49b,'paving')
-    f.shape('circle',0,.358,2,15.02,.02,15.02,0xb46c53,'paving')
+    this.walkable.add(0,2,15.6,15.6,.36,0,true)
+    f.shape('circle',0,.358,2,15.02,.02,15.02,0xb46c53,'brick')
+    this.walkable.add(0,2,15.02,15.02,.368,0,true)
     f.shape('circle',0,.362,2,11.20,.010,11.20,stoneCurb,'paving')
     f.shape('circle',0,.370,2,10.92,.010,10.92,0xb46c53,'paving')
+    this.walkable.add(0,2,10.92,10.92,.375,0,true)
     f.shape('circle',0,.372,2,7.62,.010,7.62,stoneCurb,'paving')
     f.shape('circle',0,.380,2,7.36,.010,7.36,0xb46c53,'paving')
     for(let i=0;i<4;i++){
@@ -442,36 +515,20 @@ export class City{
       f.shape('crown',bx,.64,bz,.78,.58,.78,0x415c33)
     }
     f.shape('circle',0,.26,2,7.90,.52,7.90,0xb3a894,'stone')
-    for(let i=0;i<28;i++){
-      const a=tau*i/28
-      f.box(Math.cos(a)*3.88,.60,2+Math.sin(a)*3.88,.34,.14,2*Math.PI*3.88/28+.03,0xd3c9b5,'stone',-a)
+    for(let i=0;i<24;i++){
+      const a=tau*i/24
+      const color=i%3===0?0xcfc5ad:0xd5cbb8
+      f.box(Math.cos(a)*3.79,.586,2+Math.sin(a)*3.79,.39,.145,tau*3.79/24+.026,color,'stone',-a)
     }
-    f.shape('circle',0,.63,2,7.00,.04,7.00,0x6fa79b,'water')
-    f.shape('circle',0,.644,2,6.20,.006,6.20,0x7db3a6,'water')
-    f.shape('circle',0,.650,2,5.90,.006,5.90,0x6fa79b,'water')
-    f.shape('circle',0,.656,2,4.60,.006,4.60,0x7db3a6,'water')
-    f.shape('circle',0,.662,2,4.34,.006,4.34,0x6fa79b,'water')
-    f.shape('circle',0,.668,2,3.14,.006,3.14,0x7db3a6,'water')
-    f.shape('circle',0,.674,2,2.94,.006,2.94,0x6fa79b,'water')
-    for(let i=0;i<12;i++){
-      const a=tau*i/12
-      f.box(Math.cos(a)*2.30,.680,2+Math.sin(a)*2.30,.06,.012,.30,0xd8efe7,'paint',-a)
-      f.box(Math.cos(a)*2.14,.682,2+Math.sin(a)*2.14,.05,.012,.20,0xeaf6f0,'paint',-a)
+    f.shape('circle',0,.681,2,2.78,.21,2.78,0xd2c6ad,'stone')
+    f.shape('circle',0,.794,2,2.50,.031,2.50,0x6b5844)
+    for(let i=0;i<18;i++){
+      const a=tau*i/18,radius=(i%3===0?.68:1.0)
+      const x=Math.cos(a)*radius,z=2+Math.sin(a)*radius
+      f.shape('crown',x,.93,z,.42,.29,.42,i%2?0x75814d:0x63733e)
+      if(i%2===0)f.shape('bulb',x,1.10,z,.17,.20,.17,i%4===0?0xe2a63d:0xbc624f)
     }
-    f.shape('circle',0,.86,2,3.20,.36,3.20,0xc9c0ac,'stone')
-    f.post(0,1.24,2,1.50,.44,0xd8cfbc,'stone')
-    f.shape('taper',0,1.58,2,3.00,.24,3.00,0xd8cfbc,'paint',0,Math.PI)
-    f.shape('circle',0,1.72,2,2.80,.04,2.80,0x86b3a6,'water')
-    f.post(0,1.86,2,.36,.28,0xc9c0ac,'stone')
-    f.shape('ball',0,2.04,2,.22,.22,.22,0xd8cfbc,'stone')
-    for(let i=0;i<12;i++){
-      const a=tau*i/12,c=Math.cos(a),s=Math.sin(a)
-      for(let j=0;j<4;j++){
-        const t=j/4,u=(j+1)/4
-        const r0=1.25+t*1.10,r1=1.25+u*1.10
-        f.bar(c*r0,1.66-.96*t*t,2+s*r0,c*r1,1.66-.96*u*u,2+s*r1,.030,0xcdeade)
-      }
-    }
+    f.shape('crown',0,1.15,2,1.53,.70,1.53,0x546b3d)
     this.obstacles.push({x:0,z:2,w:7.9,d:7.9})
     for(const {x,z,limb,species} of OZARK_CANOPY_ANCHORS)if(species!=='ornamental'){
       f.shape('circle',x,.30,z,2.30,.06,2.30,0xc2b49b,'paving')
@@ -501,6 +558,21 @@ export class City{
     for(const [x,z] of [[-24,44.8],[.1,45.3],[25.9,45.1],[-44,24.6],[-44,-8.4],[44.2,-23]]){
       f.box(x,.48,z,1.25,.84,1.25,0x8a8577);tree(f,x,z,4.25,1.55,0x748852,.68,0,false)
     }
+    f.box(-43.66,.051,9.1,3.26,.028,37.7,0xb87860,'brick')
+    f.box(-41.97,.052,9.1,.16,.025,37.7,0xc8ad94,'paving')
+    f.tier='detail'
+    for(const [x,z] of [[-43.65,18.05],[-43.65,26.05]]){
+      f.post(x,1.19,z,.066,2.26,0x4e4f49)
+      f.shape('cone',x,2.27,z,2.05,.45,2.05,0x325d8d)
+      f.shape('circle',x,.82,z,1.07,.075,1.07,0x444640)
+      for(const direction of [-1,1]){
+        const zz=z+direction*.88
+        f.box(x,.51,zz,.47,.06,.42,0x444640)
+        f.box(x,.79,zz+direction*.18,.44,.51,.051,0x55534b)
+        for(const xx of [x-.17,x+.17])f.post(xx,.30,zz,.043,.46,0x454841)
+      }
+    }
+    f.tier='items'
   }
   private museum(){
     const f=this.f,r=rand(9237)
@@ -586,6 +658,7 @@ export class City{
     f.box(206,.72,-657,19.5,.35,3.8,0xb29e7d,'paint',-.35)
     for(let i=0;i<5;i++){const x=198+i*3.8,z=-662+i*1.36;f.post(x,1.22,z,.17,2.05,0x846e52);if(i<4)f.bar(x,2.13,z,x+3.8,2.13,z+1.36,.095,0x96866b)}
     f.box(429,.13,-641,49,.22,25,0xb8ad94,'paving')
+    this.walkable.add(429,-641,49,25,.24)
     for(let j=0;j<7;j++){const X=403+j*8.5;f.post(X,1.15,-633,.27,2.2,iron);f.shape('ball',X,2.31,-633,.35,.23,.35,0xffe1ab,'lamp')}
     for(let i=0;i<4;i++){
       const x=189+i*13,z=-610+i*3.1
@@ -600,6 +673,7 @@ export class City{
   private districts(){
     const f=this.f,r=this.random
     f.box(109,.035,-130,71,.17,35,0xc4bda8,'paving')
+    this.walkable.add(109,-130,71,35,.12)
     f.box(109,.15,-128,31,.12,20,0x8aa7a4)
     for(let j=0;j<4;j++)for(let i=0;i<7;i++){
       const x=98+i*3.55,z=-134+j*3.5
@@ -615,6 +689,7 @@ export class City{
     }
     for(const [x,z,w,d] of [[-556,374,130,17],[-553,298,43,17],[450,490,84,9]]){
       f.box(x,.025,z,w,.15,d,0x737471,'road')
+      this.walkable.add(x,z,w,d,.10)
       for(let j=0;j<w/3;j++)f.box(x-w/2+j*3,.124,z,.09,.016,d*.66,0xe3dcc8)
     }
     for(const [x,z] of [[-674,381],[396,532],[188,-558],[-940,971]]){
@@ -627,18 +702,17 @@ export class City{
       const a=r()*tau,t=.9*Math.sqrt(r())
       f.box(-416+197*t*Math.cos(a),.207,-1490+174*t*Math.sin(a),2+r()*7,.018,.17,0x9dbab0)
     }
-    const x=-143,z=-145
-    for(const dx of [-3,3])for(const dz of [-3,3]){f.bar(x+dx*1.3,0,z+dz*1.3,x+dx*.7,18,z+dz*.7,.32,0x7d867b);f.bar(x+dx,4,z+dz,x-dx*.8,14,z+dz*.8,.15,0x879081)}
-    f.post(x,20.15,z,9.8,4.8,0xa8b6a4);f.shape('cone',x,23.08,z,10.05,1.43,10.05,0x758579)
-    f.plaque(x,20.32,z+4.93,6.65,1.48,0,'BENTONVILLE','#aab6a6','#3c5551',false)
   }
   private landscape(){
     const f=this.f,r=rand(20189)
+    const tower=downtownLandmarks.waterTower
     const plant=(x:number,z:number,h:number,rad:number,seed:number)=>{
       if(roadDistance(x,z)<Math.max(.7,rad*.28)||buildingNear(x,z,rad*.73,rad*.73))return
       if(Math.abs(x)<87&&Math.abs(z)<85||((x-329)/166)**2+((z+751)/116)**2<1||((x+416)/208)**2+((z+1490)/181)**2<1)return
       if(x>185&&x<488&&z>-649&&z<-608||x>70&&x<151&&z>-150&&z<-109)return
-      tree(f,x,z,h,rad,choose(leaves,r),seed);this.obstacles.push({x,z,w:h*.048,d:h*.048})
+      const leaf=choose(leaves,r)
+      if(Math.hypot(x-tower.x,z-tower.z)<11)return
+      tree(f,x,z,h,rad,leaf,seed);this.obstacles.push({x,z,w:h*.048,d:h*.048})
     }
     for(let i=0;i<6900;i++){
       const x=r()*4000-2000,z=r()*4000-2000,h=5+r()*8

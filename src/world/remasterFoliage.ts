@@ -65,8 +65,8 @@ function seeded(seed:number){
 const INKS=[
   ['#3c5626','#688746','#a3b973'],
   ['#35521f','#5d7f3d','#94ad60'],
-  ['#415c24','#6f8f48','#aabf6f'],
-  ['#2f4d1c','#557a38','#8aa457'],
+  ['#745324','#a37b39','#d6ae64'],
+  ['#72432a','#a66038','#d69964'],
 ] as const;
 
 function leafPath(c:CanvasRenderingContext2D,length:number,width:number){
@@ -262,7 +262,8 @@ function canopyGeometry(tier:0|1|2):T.BufferGeometry{
       const phase=rng(),flutter=rng();
       const flex=(.4+.8*radial*(.55+.45*heightAt))*sway*heightK*(inner?.55:1);
 
-      const cellU=(rng()*4|0)&1,cellV=(rng()*4|0)>>1;
+      const autumn=rng()<(tree.species==='maple'?.82:.09);
+      const cellU=(rng()*2)|0,cellV=autumn?0:1;
       const flipU=rng()<.5,flipV=rng()<.5;
       const u0=cellU*.5+INSET/ATLAS,v0=cellV*.5+INSET/ATLAS,span=.5-INSET*2/ATLAS;
 
@@ -300,9 +301,9 @@ function canopyGeometry(tier:0|1|2):T.BufferGeometry{
 
 const BARK_LINEAR=new T.Color(BARK);
 
-function barkGeometry():T.BufferGeometry{
+function barkGeometry(software=false):T.BufferGeometry{
   const position:number[]=[],normal:number[]=[],color:number[]=[];
-  const rings=3,sides=5;
+  const rings=software?2:3,sides=software?4:5;
   const axis=new T.Vector3(),mid=new T.Vector3(),pu=new T.Vector3(),pv=new T.Vector3(),ringPos:number[]=[];
 
   const limb=(a:T.Vector3,b:T.Vector3,control:T.Vector3,r0:number,r1:number,shade:number)=>{
@@ -353,7 +354,7 @@ function barkGeometry():T.BufferGeometry{
     b.set(tree.x+(rng()-.5)*.5,tipY,tree.z+(rng()-.5)*.5);
     c.set((a.x+b.x)*.5+(rng()-.5)*.3,(a.y+b.y)*.5,(a.z+b.z)*.5+(rng()-.5)*.3);
     limb(a,b,c,.16*scale,.085*scale,.93);
-    const sorted=[...lobes].sort((m,n)=>n.r-m.r).slice(0,tree.species==='ornamental'?3:6);
+    const sorted=[...lobes].sort((m,n)=>n.r-m.r).slice(0,software?2:tree.species==='ornamental'?3:6);
     sorted.forEach((lobe,i)=>{
       const t=.28+.6*(i/Math.max(1,sorted.length-1));
       const is=1-t;
@@ -377,7 +378,36 @@ function barkGeometry():T.BufferGeometry{
   return geometry;
 }
 
-export function installOzarkFoliage(scene:T.Scene):(dt:number,quality:FoliageQuality)=>void{
+function installSoftwareCanopies(scene:T.Scene){
+  // Opaque crowns avoid alpha-tested layers and leaf wind shaders on CPU rasterizers.
+  const crowns=OZARK_CANOPY_ANCHORS.flatMap((tree,index)=>{
+    const rng=seeded(tree.seed+index*7919),form=FORM[tree.species];
+    const height=tree.top-tree.base;
+    const lobes=buildLobes(form,tree.spread*.5,height*.5,rng);
+    const color=new T.Color(tree.species==='maple'?0xa86238:tree.tint);
+    return lobes.sort((a,b)=>b.r-a.r).slice(0,tree.species==='ornamental'?5:9)
+      .map(lobe=>({tree,lobe,height,squash:form.squash,yaw:rng()*TAU,color:color.clone().multiplyScalar(.78+.45*rng())}));
+  });
+  const leaves=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),new T.MeshLambertMaterial(),crowns.length);
+  const stamp=new T.Object3D();
+  crowns.forEach(({tree,lobe,height,squash,yaw,color},index)=>{
+    stamp.position.set(tree.x+lobe.x,tree.base+height*.5+lobe.y,tree.z+lobe.z);
+    stamp.rotation.y=yaw;
+    stamp.scale.set(lobe.r*1.13,lobe.r*squash*1.10,lobe.r*1.13);
+    stamp.updateMatrix();
+    leaves.setMatrixAt(index,stamp.matrix);
+    leaves.setColorAt(index,color);
+  });
+  leaves.name='Bentonville low-detail tree crowns';
+  leaves.computeBoundingSphere();
+  const bark=new T.Mesh(barkGeometry(true),new T.MeshLambertMaterial({vertexColors:true}));
+  bark.name='Bentonville low-detail branches';
+  scene.add(leaves,bark);
+  return () => {};
+}
+
+export function installOzarkFoliage(scene:T.Scene,software=false):(dt:number,quality:FoliageQuality)=>void{
+  if(software)return installSoftwareCanopies(scene);
   const sheet=leafSheet();
   const material=new T.MeshStandardMaterial({
     ...sheet,
@@ -390,6 +420,14 @@ export function installOzarkFoliage(scene:T.Scene):(dt:number,quality:FoliageQua
     envMapIntensity:0,
   });
   material.name='ozark-canopy-leaves';
+
+  const simpleLeaves=new T.MeshLambertMaterial({
+    map:sheet.map,
+    vertexColors:true,
+    alphaTest:.42,
+    side:T.DoubleSide,
+  });
+  simpleLeaves.name='bentonville-canopy-leaves-performance';
 
   const clock={uTime:{value:0},uWind:{value:1}};
   const declare=(shader:T.WebGLProgramParametersWithUniforms)=>{
@@ -416,6 +454,7 @@ attribute vec3 aWind;`);
 }`);
   };
   material.onBeforeCompile=wind;
+  simpleLeaves.onBeforeCompile=wind;
 
   const depthMaterial=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,map:sheet.map,alphaTest:.42,side:T.DoubleSide});
   depthMaterial.onBeforeCompile=wind;
@@ -429,7 +468,7 @@ attribute vec3 aWind;`);
   scene.add(bark);
 
   const meshes=([0,1,2] as const).map((tier,i)=>{
-    const mesh=new T.Mesh(canopyGeometry(tier),material);
+    const mesh=new T.Mesh(canopyGeometry(tier),tier===0?simpleLeaves:material);
     mesh.name=`ozark-canopy-mesh-${i}`;
     mesh.castShadow=true;
     mesh.receiveShadow=false;

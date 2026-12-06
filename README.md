@@ -1,8 +1,8 @@
-# Ozark After Hours
+# BTA 6ix: Bentonville Theft Auto 6ix
 
-A browser sandbox set in a stylized Bentonville, Arkansas. Explore on foot, take a car or bike, and pick up replayable jobs from the field map. The map is a playable interpretation, not a navigation aid. Vehicles, businesses, and the gallery scenario are fictional.
+Explore downtown Bentonville, Arkansas on foot or behind the wheel, then pick up replayable jobs from the field map. The Square, the Walmart Museum and Walton's 5–10, and the water tower and brick church are modeled after local landmarks. The street layout is adapted for play, with fictional vehicles, businesses, and contracts.
 
-**Play on the Windows host:** [Bentonville sandbox](http://127.0.0.1:4173). The loopback URL opens on the machine running the preview, not on other devices.
+After starting the production preview, [open the local game](http://127.0.0.1:4173).
 
 ```sh
 npm install
@@ -11,7 +11,7 @@ npm run build
 npm run preview -- --port 4173 --strictPort
 ```
 
-Node.js 22 is supported. The built game loads only its own JavaScript and CSS. All world geometry, textures, and music are generated locally. No login or runtime services.
+Node.js 22 is supported. The build serves its scripts, generated scenery, and licensed radio recordings from the game’s own origin. Music loads when you tune in from a vehicle. Play requires no account.
 
 ## Controls
 
@@ -34,7 +34,7 @@ The teal Courier is parked near the spawn on Central Avenue. Start **Market Expr
 
 When officers close in while you're stopped or moving slowly, the arrest meter fills. Break contact to drain it; losing sight of them clears wanted stars over time. A full meter is **Busted**; zero health is **Wasted**. Each screen names the nearest local landmark and tells you where you recover.
 
-The field phone has contacts, incoming calls, messages, and a story journal. Use the tabs or swipe to switch screens. Talking to a contact in town opens their contact card. Miss a call and the conversation becomes a message thread. The original radio tunes in when you enter a motor vehicle; change stations with **R** or mute the radio in Settings without disabling sirens.
+The field phone has contacts, incoming calls, messages, and a story journal. Use the tabs or swipe to switch screens. Talking to a contact in town opens their contact card. Miss a call and the conversation becomes a message thread. The vehicle radio tunes in when you enter a motor vehicle. Press **R** for Hollow FM, Glasshouse, and Blue Hour, or mute the music in Settings while keeping sirens audible. Music credits are available from the title and pause menus.
 
 The west-side **Fresh Paint** kiosk offers fictional tagging and signal practice props for marked boards only. Pick up optional first-aid and repair supplies nearby. Holiday lights turn on at dusk; you can switch them off in Settings. The Square and historic storefronts are procedural interpretations of the reference photos, not photo textures.
 
@@ -44,9 +44,9 @@ Xbox layout: left stick moves and steers, RT accelerates, LT brakes and reverses
 
 Continue restores the original v1 save slot. If a new building blocks an old position, Continue places you just outside the obstruction instead of wrecking the saved vehicle. Jobs autosave on completion; the running game also autosaves every 60 seconds, on pause, and when leaving the page. Saves belong to the exact browser origin: a hosted build cannot read saves from `127.0.0.1`, and private browsing or another browser has separate storage.
 
-**Balanced** defaults to fixed 100% internal resolution, shadows, and a 265 m view distance on hardware. **Performance** runs at fixed 70%, without shadows, at 180 m. **Cinematic** runs at fixed 100%, with shadows, a 385 m view distance and local wet-road reflections. A recognized software renderer starts at fixed 40% without shadows. The HUD stays at display resolution. Settings allow explicit overrides, including opt-in auto scaling.
+**Balanced** defaults to fixed 100% internal resolution, shadows, and a 265 m view distance on hardware. **Performance** runs at fixed 70%, without shadows, at 180 m. **Cinematic** runs at fixed 100%, with shadows, a 385 m view distance and local wet-road reflections. A recognized software renderer starts at fixed 40% without shadows and uses simpler scenery. The HUD stays at display resolution. Adaptive resolution is available in Settings and scales from 60% to 100% on hardware, or 25% to 55% on software. Balanced and Cinematic reuse shadow maps between refreshes, with immediate refreshes after camera cuts.
 
-Player-controlled cars run a 60 Hz Rapier suspension and collision model. The bike and ambient traffic retain their lighter movement models. The procedural map is a gameplay adaptation; see [Credits](CREDITS.md) for OpenStreetMap coverage and licensing.
+Player-controlled cars use a 60 Hz Rapier chassis with wheel-by-wheel suspension, load-sensitive grip, and brake bias. The trail bike uses a separate lean and steering model. On foot, the controller accelerates into a planted gait and sweeps a collision circle against the city. The camera and character poses interpolate between simulation ticks. See [Credits](CREDITS.md) for OpenStreetMap coverage and radio licenses.
 
 ## Verification
 
@@ -61,8 +61,8 @@ npm run verify:contracts
 npm run verify:gpu
 ```
 
-The Windows smoke suite uses 1920×1080 headless Chromium with the D3D11 hardware adapter. It exercises walking and driving via keyboard, checks NPC pools, and records screenshots and `artifacts/verification.json`. It also checks four three-minute traffic simulations at the normal 12-car density for queues of three or more cars stopped for over ten seconds. The contract suite uses keyboard and UI clicks from a fresh session, with read-only telemetry for steering and assertions. The GPU probe pins native resolution with shadows on and captures separate quiet and rainy night-pursuit workloads. `VERIFY_RENDERER=headed` is available if headless hardware WebGL is unavailable.
+The production smoke suite exercises walking and driving via keyboard, checks NPC pools, and records screenshots and `artifacts/verification.json`. It also checks four three-minute traffic simulations at the normal 12-car density for queues of three or more cars stopped for over ten seconds. The contract suite drives the game with keyboard events and UI clicks from a fresh session. On Linux with SwiftShader it defaults to simulation-only browser replay. Set `PLAYTHROUGH_RENDER=1` to draw the scene during that run. The GPU probe measures separate quiet and rainy night-pursuit workloads at each preset’s fixed resolution. Hardware mode rejects software adapters. Windows uses D3D11, and `VERIFY_RENDERER=headed` runs the probe with a visible Chromium window.
 
-`VERIFY_RENDERER=swiftshader npm run verify` checks the software path (PowerShell: `$env:VERIFY_RENDERER='swiftshader'; npm run verify`). Both modes reject gameplay failures, browser errors, and external requests. The 33 ms mean frame-time gate applies only when the game detects a hardware adapter. The software run must select and hold Low; its actual 120-frame mean is recorded as informational. `OUTPUT_DIR` and `VERIFY_URL` can redirect artifacts and the preview origin.
+`VERIFY_RENDERER=swiftshader npm run verify` checks the software path (PowerShell: `$env:VERIFY_RENDERER='swiftshader'; npm run verify`). Both modes reject gameplay failures, browser errors, and external requests. The hardware smoke applies a 33 ms mean frame-time limit. The software smoke verifies that the game holds Low and records its actual 120-frame mean. The separate performance probe reports draw calls, triangles, CPU preparation and submission time, and GPU time where the adapter supports timer queries. Add `?profile` to a game URL to read the same timing fields from `window.__game.debug().renderTiming`. `OUTPUT_DIR` and `VERIFY_URL` can redirect artifacts and the preview origin.
 
-City layout is authored in `src/world/mapData.ts`. `src/world/roadGraph.ts` converts the map into lanes; chunk rendering is in `src/world/city.ts` and `src/world/props.ts`. The fixed 60 Hz simulation and render loop are separate.
+The 60 Hz loop in `src/core/loop.ts` drives `src/game.ts`, which coordinates input, actors, contracts, saves, and rendering. `src/entities/player.ts` and `src/entities/playerGait.ts` own on-foot control and animation. `src/entities/remasterVehiclePhysics.ts` and `src/core/followCamera.ts` own vehicle dynamics and camera follow. `src/world/mapData.ts` and `src/world/roadGraph.ts` define map geometry and lanes. `src/world/city.ts` streams scenery, `src/systems/weather.ts` handles daylight, and `src/systems/radio.ts` defines the stations and music credits.

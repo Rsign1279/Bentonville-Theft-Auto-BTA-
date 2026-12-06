@@ -1,8 +1,8 @@
 import * as T from 'three'
 import {surfaceMaterial,setLighting} from '../core/remasterRendering'
 
-type Surface='paint'|'brick'|'stone'|'paving'|'road'|'water'|'glass'|'window'|'lamp'|'letter'|'sash'|'sashLit'|'greenNS'|'greenEW'|'redNS'|'redEW'
-type Shape='box'|'post'|'taper'|'crown'|'stone'|'ball'|'cone'|'circle'|'face'|'roof'|'tile'|'bulb'|'hill'
+type Surface='paint'|'brick'|'stone'|'paving'|'road'|'turf'|'water'|'glass'|'window'|'churchWindow'|'lamp'|'letter'|'sash'|'sashLit'|'greenNS'|'greenEW'|'redNS'|'redEW'
+type Shape='box'|'post'|'taper'|'crown'|'stone'|'ball'|'cone'|'circle'|'face'|'gothic'|'roof'|'tile'|'bulb'|'hill'
 type Bucket={shape:Shape;surface:Surface; pool?:T.InstancedMesh; count:number; cap:number}
 type Item={b:Bucket;m:Float32Array;c:T.Color;cell:number;radius:number}
 type Tier='items'|'detail'|'mid'|'proxy'
@@ -17,33 +17,50 @@ function pitchedRoof(){
   g.setIndex([0,2,1,3,4,5,0,3,5,0,5,2,2,5,4,2,4,1,0,1,4,0,4,3])
   const result=g.toNonIndexed();g.dispose();result.computeVertexNormals();return result
 }
-function grain(kind:'road'|'brick'|'paving'){
-  const c=document.createElement('canvas');c.width=c.height=128
-  const g=c.getContext('2d')!
-  let r=17291
-  const rand=()=>{r=(Math.imul(r,1664525)+1013904223)>>>0;return r/4294967296}
-  g.fillStyle=kind==='brick'?'#c3bfb1':'#f2f1ed';g.fillRect(0,0,128,128)
-  if(kind==='brick')for(let j=0;j<12;j++)for(let i=-1;i<5;i++){
-    const l=Math.floor(218+rand()*36);g.fillStyle=`rgb(${l},${l-2},${l-5})`
-    g.fillRect(i*32+(j%2)*16,j*128/12,31,128/12-1)
+function turfMaterial(){
+  const canvas=document.createElement('canvas');canvas.width=canvas.height=128
+  const g=canvas.getContext('2d')!
+  let seed=5616
+  const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
+  g.fillStyle='#ece9e0';g.fillRect(0,0,128,128)
+  for(let i=0;i<3200;i++){
+    g.fillStyle=random()>.5?'rgba(36,44,23,.12)':'rgba(255,247,220,.39)'
+    const x=random()*128,y=random()*128,w=1+random()*3
+    g.fillRect(x,y,w,1)
+    if(x+w>128)g.fillRect(x-128,y,w,1)
   }
-  if(kind==='paving'){
-    g.fillStyle='#d2cec4';g.fillRect(0,0,2,128);g.fillRect(0,0,128,2)
-  }
-  for(let i=0;i<7400;i++){
-    g.fillStyle=rand()>.5?`rgba(25,24,23,${kind==='road'?.12*rand():.055*rand()})`:`rgba(255,255,248,${rand()*.14})`
-    g.fillRect(rand()*128,rand()*128,1+rand()*2,1)
-  }
-  const t=new T.CanvasTexture(c);t.wrapS=t.wrapT=T.RepeatWrapping;t.colorSpace=T.SRGBColorSpace;t.anisotropy=2;return t
-}
-function mapped(kind:'brick'|'road'|'paving',mode:'lit'|'wet'|'flat'='lit',map=grain(kind)){
-  map.anisotropy=1
-  const m=mode==='wet'?new T.MeshPhongMaterial({map,shininess:34,specular:0x455556}):mode==='flat'?new T.MeshBasicMaterial({map}):new T.MeshLambertMaterial({map})
+  const map=new T.CanvasTexture(canvas)
+  map.wrapS=map.wrapT=T.RepeatWrapping;map.colorSpace=T.SRGBColorSpace
+  const m=new T.MeshLambertMaterial({map})
   m.onBeforeCompile=s=>{s.vertexShader=s.vertexShader.replace('#include <uv_vertex>',`#include <uv_vertex>
-    vec4 wp = instanceMatrix * vec4(position,1.);
-    ${kind==='brick'?'vec3 n=normalize(mat3(instanceMatrix)*normal);vMapUv=abs(n.y)>.65?wp.xz/2.:vec2(abs(n.x)>.65?wp.z:wp.x,wp.y)/vec2(1.9,1.55);':`vMapUv=wp.xz/${kind==='road'?'3.2':'2.8'};`}`)}
-  m.customProgramCacheKey=()=>kind+mode
+    vMapUv = (instanceMatrix * vec4(position,1.)).xz / 2.7;`)}
   return m
+}
+function pointedArch(){
+  const shape=new T.Shape()
+  shape.moveTo(-.5,-.5);shape.lineTo(.5,-.5);shape.lineTo(.5,.04)
+  shape.quadraticCurveTo(.48,.28,0,.5)
+  shape.quadraticCurveTo(-.48,.28,-.5,.04)
+  shape.closePath()
+  const geometry=new T.ShapeGeometry(shape,12),uv=geometry.attributes.uv
+  for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)+.5,uv.getY(i)+.5)
+  return geometry
+}
+function churchGlass(){
+  const canvas=document.createElement('canvas');canvas.width=128;canvas.height=256
+  const g=canvas.getContext('2d')!
+  const colors=['#8f713d','#8f5243','#bda16a','#6a7d7b','#5f8587','#d5bd83']
+  g.fillStyle='#424950';g.fillRect(0,0,128,256)
+  for(let y=-1;y<7;y++)for(let x=-1;x<4;x++){
+    const cx=x*33+(y%2)*17,cy=y*43
+    g.beginPath();g.moveTo(cx,cy-31);g.lineTo(cx+16,cy-7)
+    g.lineTo(cx,cy+31);g.lineTo(cx-16,cy-7);g.closePath()
+    g.fillStyle=colors[((x+2)*13+(y+2)*17)%colors.length];g.fill()
+    g.strokeStyle='#313c41';g.lineWidth=2.7;g.stroke()
+  }
+  g.fillStyle='#333a3c';g.fillRect(62,0,4,256);g.fillRect(0,140,128,4)
+  const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace
+  return new T.MeshLambertMaterial({map,emissive:0xffd6a0,emissiveMap:map,emissiveIntensity:.1})
 }
 class Letterpress {
   canvas=document.createElement('canvas')
@@ -98,17 +115,23 @@ export class Fabric {
   private lastProjection=0
   private active:Item[][]=[]
   private picked:Item[]=[]
-  private roadMap=grain('road')
-  private pavingMap=grain('paving')
-  private wetRoad=surfaceMaterial('asphalt','wet') as T.MeshPhongMaterial
-  private flatRoad=surfaceMaterial('asphalt','flat') as T.MeshBasicMaterial
-  private flatPaving=surfaceMaterial('paving','flat') as T.MeshBasicMaterial
+  private candidates:Item[]=[]
+  private readonly wetRoad?: T.MeshPhongMaterial
+  private readonly flatRoad: T.MeshBasicMaterial
+  private readonly flatPaving: T.MeshBasicMaterial
+  private readonly simpleSurfaces: Record<'brick'|'stone'|'paving',T.Material>
   private shadowsOn=false
   private isWet=false
   tier:Tier='items'
   detail=false
-  constructor(public scene:T.Scene){
-    this.geo={box:new T.BoxGeometry(1,1,1),post:new T.CylinderGeometry(.5,.5,1,7),taper:new T.CylinderGeometry(.34,.5,1,7),crown:new T.IcosahedronGeometry(.58,0),stone:new T.DodecahedronGeometry(.59,0),ball:new T.IcosahedronGeometry(.5,1),bulb:new T.OctahedronGeometry(.54),cone:new T.ConeGeometry(.5,1,8),circle:new T.CylinderGeometry(.5,.5,1,56),face:new T.PlaneGeometry(1,1),roof:pitchedRoof(),tile:new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),hill:new T.SphereGeometry(.5,14,5,0,Math.PI*2,0,Math.PI/2)}
+  constructor(public scene:T.Scene,private readonly software=false){
+    const texture=software?{resolution:128,anisotropy:1}:undefined
+    this.flatRoad=surfaceMaterial('asphalt','flat',texture) as T.MeshBasicMaterial
+    this.flatPaving=surfaceMaterial('paving','flat',texture) as T.MeshBasicMaterial
+    if(!software)this.wetRoad=surfaceMaterial('asphalt','wet') as T.MeshPhongMaterial
+    this.simpleSurfaces={brick:surfaceMaterial('brick','lite',texture),stone:surfaceMaterial('stone','lite',texture),paving:surfaceMaterial('paving','lite',texture)}
+    const radial=software?5:7
+    this.geo={box:new T.BoxGeometry(1,1,1),post:new T.CylinderGeometry(.5,.5,1,radial),taper:new T.CylinderGeometry(.34,.5,1,radial),crown:new T.IcosahedronGeometry(.58,0),stone:new T.DodecahedronGeometry(.59,0),ball:new T.IcosahedronGeometry(.5,software?0:1),bulb:new T.OctahedronGeometry(.54),cone:new T.ConeGeometry(.5,1,software?5:8),circle:new T.CylinderGeometry(.5,.5,1,software?24:56),face:new T.PlaneGeometry(1,1),gothic:pointedArch(),roof:pitchedRoof(),tile:new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),hill:new T.SphereGeometry(.5,software?9:14,software?3:5,0,Math.PI*2,0,Math.PI/2)}
     const glow=()=>new T.MeshLambertMaterial({emissive:0xffffff,emissiveIntensity:0})
     const basic=()=>new T.MeshBasicMaterial()
     const letter=new T.MeshBasicMaterial({map:this.press.map})
@@ -118,7 +141,7 @@ export class Fabric {
       vMapUv = vec2((mod(plaqueCell,4.) + .003 + .994*uv.x)/4., (31.-floor(plaqueCell/4.)+.015+.97*uv.y)/32.);`)
       if(m===sashLit)s.fragmentShader=s.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n totalEmissiveRadiance *= diffuseColor.rgb;')
     }
-    this.mat={paint:new T.MeshLambertMaterial(),brick:surfaceMaterial('brick'),stone:surfaceMaterial('stone'),road:surfaceMaterial('asphalt'),paving:surfaceMaterial('paving'),water:new T.MeshPhongMaterial({color:0xffffff,specular:0x829b9b,shininess:40}),glass:new T.MeshPhongMaterial({shininess:24,specular:0x9cb8b6}),window:glow(),lamp:glow(),letter,sash,sashLit,greenNS:basic(),greenEW:basic(),redNS:basic(),redEW:basic()}
+    this.mat={paint:new T.MeshLambertMaterial(),brick:software?this.simpleSurfaces.brick:surfaceMaterial('brick'),stone:software?this.simpleSurfaces.stone:surfaceMaterial('stone'),road:software?this.flatRoad:surfaceMaterial('asphalt'),paving:software?this.simpleSurfaces.paving:surfaceMaterial('paving'),turf:software?new T.MeshLambertMaterial():turfMaterial(),water:new T.MeshPhongMaterial({color:0xffffff,specular:0x829b9b,shininess:40}),glass:new T.MeshPhongMaterial({shininess:24,specular:0x9cb8b6}),window:glow(),churchWindow:churchGlass(),lamp:glow(),letter,sash,sashLit,greenNS:basic(),greenEW:basic(),redNS:basic(),redEW:basic()}
     for(const k of ['window','lamp'] as const)this.mat[k].onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n totalEmissiveRadiance *= diffuseColor.rgb;')}
   }
   shape(shape:Shape,x:number,y:number,z:number,w:number,h:number,d:number,color:number,surface:Surface='paint',yaw=0,roll=0,pitch=0,cell=-1){
@@ -128,6 +151,10 @@ export class Fabric {
     this.record(shape,x,z,color,surface,cell)
   }
   private record(shape:Shape,x:number,z:number,color:number,surface:Surface,cell:number){
+    if(this.software){
+      if(surface==='glass'||surface==='turf')surface='paint'
+      if(shape==='ball'||shape==='stone')shape='crown'
+    }
     const key=shape+'/'+surface
     let b=this.buckets.get(key)
     if(!b){b={shape,surface,count:0,cap:0};this.buckets.set(key,b)}
@@ -151,6 +178,9 @@ export class Fabric {
   sash(x:number,y:number,z:number,w:number,h:number,yaw:number,lit:boolean,store=false){
     this.shape('face',x,y,z,w,h,1,0xffffff,lit?'sashLit':'sash',yaw,0,0,this.press.window(lit,store))
   }
+  gothic(x:number,y:number,z:number,w:number,h:number,yaw:number,color:number,surface:'stone'|'churchWindow'){
+    this.shape('gothic',x,y,z,w,h,1,color,surface,yaw)
+  }
   stream(x:number,z:number,reach:number,camera?:T.Camera){
     const r=Math.min(1500,reach),projection=camera?camera.projectionMatrix.elements[0]:0
     if(camera)camera.getWorldDirection(this.dir)
@@ -162,7 +192,8 @@ export class Fabric {
       for(let i=0;i<4;i++)this.frustum.planes[i].constant+=3.5
     }
     const selected=this.active;selected.length=0
-    const radius=r+36,detailRadius=Math.min(r+24,102),midRadius=Math.min(r+24,210)
+    const compact=!this.shadowsOn&&r<=180
+    const radius=r+36,detailRadius=Math.min(r+24,this.software?54:compact?76:102),midRadius=Math.min(r+24,this.software?114:compact?154:210)
     if(r>3)for(let i=Math.floor((x-radius-96)/32);i<=Math.floor((x+radius+96)/32);i++)for(let j=Math.floor((z-radius-96)/32);j<=Math.floor((z+radius+96)/32);j++){
       const c=this.chunks.get(`${i}:${j}`);if(!c)continue
       const dx=i*32+16-x,dz=j*32+16-z,dist=dx*dx+dz*dz
@@ -171,11 +202,14 @@ export class Fabric {
       if(dist<detailRadius*detailRadius)selected.push(c.detail);else selected.push(c.proxy)
       if(dist<midRadius*midRadius)selected.push(c.mid)
     }
-    const picked=this.picked;picked.length=0
+    const picked=this.candidates;picked.length=0
     for(const b of this.buckets.values())b.count=0
     for(const arr of selected)for(const i of arr){
       const m=i.m,dist=Math.abs(m[12]-x)+Math.abs(m[14]-z)
-      if(i.radius<dist*.0034)continue
+      // Keep near field detail crisp and discard decorations smaller than a
+      // few pixels earlier at the lower render budget.
+      const detailThreshold=this.software?.0034+Math.min(.0042,Math.max(0,(dist-24)*.000075)):compact?.0034+Math.min(.0016,Math.max(0,(dist-36)*.00004)):.0034
+      if(i.radius<dist*detailThreshold)continue
       if(camera){
         v.set(m[12],m[13],m[14])
         const radius=i.radius+dist*.036
@@ -185,15 +219,20 @@ export class Fabric {
       }
       picked.push(i);i.b.count++
     }
+    // Small camera moves often select identical instances. Keep those buffers resident.
+    if(picked.length===this.picked.length&&picked.every((item,index)=>item===this.picked[index]))return
+    this.candidates=this.picked
+    this.picked=picked
     for(const b of this.buckets.values()){
       if(b.count>b.cap){
         if(b.pool){this.scene.remove(b.pool);b.pool.dispose();if(b.shape==='face')b.pool.geometry.dispose()}
         b.cap=Math.max(24,2**Math.ceil(Math.log2(b.count*1.08)))
         const g=b.shape==='face'?this.geo[b.shape].clone():this.geo[b.shape]
-        if(b.shape==='face')g.setAttribute('plaqueCell',new T.InstancedBufferAttribute(new Float32Array(b.cap),1))
+        if(b.shape==='face')g.setAttribute('plaqueCell',new T.InstancedBufferAttribute(new Float32Array(b.cap),1).setUsage(T.DynamicDrawUsage))
         b.pool=new T.InstancedMesh(g,this.material(b),b.cap)
         b.pool.name=`City / ${b.shape} ${b.surface}`
-        b.pool.instanceColor=new T.InstancedBufferAttribute(new Float32Array(b.cap*3),3)
+        b.pool.instanceMatrix.setUsage(T.DynamicDrawUsage)
+        b.pool.instanceColor=new T.InstancedBufferAttribute(new Float32Array(b.cap*3),3).setUsage(T.DynamicDrawUsage)
         b.pool.castShadow=['paint','brick','glass'].includes(b.surface)&&!['circle','face'].includes(b.shape)
         b.pool.receiveShadow=!['letter','lamp','window'].includes(b.surface)
         b.pool.frustumCulled=false;this.scene.add(b.pool)
@@ -207,27 +246,37 @@ export class Fabric {
       if(i.cell>=0)(p.geometry.attributes.plaqueCell as T.InstancedBufferAttribute).setX(idx,i.cell)
     }
     for(const b of this.buckets.values())if(b.pool&&b.count){
-      b.pool.instanceMatrix.needsUpdate=true;b.pool.instanceColor!.needsUpdate=true
-      if(b.shape==='face')b.pool.geometry.attributes.plaqueCell.needsUpdate=true
+      const upload=(attribute:T.BufferAttribute)=>{
+        attribute.clearUpdateRanges()
+        attribute.addUpdateRange(0,b.count*attribute.itemSize)
+        attribute.needsUpdate=true
+      }
+      upload(b.pool.instanceMatrix)
+      upload(b.pool.instanceColor!)
+      if(b.shape==='face')upload(b.pool.geometry.attributes.plaqueCell as T.InstancedBufferAttribute)
     }
   }
   private material(b:Bucket){
-    if(b.surface==='road')return this.shadowsOn?(this.isWet?this.wetRoad:this.mat.road):this.flatRoad
-    if(b.surface==='paving'&&!this.shadowsOn&&b.shape==='tile')return this.flatPaving
+    if(b.surface==='road')return this.shadowsOn?(this.isWet&&this.wetRoad?this.wetRoad:this.mat.road):this.flatRoad
+    if(!this.shadowsOn){
+      if(b.surface==='paving'&&b.shape==='tile')return this.flatPaving
+      if(b.surface==='brick'||b.surface==='stone'||b.surface==='paving')return this.simpleSurfaces[b.surface]
+    }
     return this.mat[b.surface]
   }
   private refreshSurfaces(){
-    for(const b of this.buckets.values())if((b.surface==='road'||b.surface==='paving')&&b.pool)b.pool.material=this.material(b)
+    for(const b of this.buckets.values())if((b.surface==='road'||b.surface==='paving'||b.surface==='brick'||b.surface==='stone')&&b.pool)b.pool.material=this.material(b)
   }
-  shadows(enabled:boolean){this.shadowsOn=enabled;this.refreshSurfaces()}
+  shadows(enabled:boolean){this.shadowsOn=enabled&&!this.software;this.lastReach=-1;this.refreshSurfaces()}
   updateLight(night:number,wet:number,time:number,groundLight?:T.Color){
     setLighting(wet,groundLight);
-    ;(this.mat.window as T.MeshLambertMaterial).emissiveIntensity=1.4*night
-    ;(this.mat.sashLit as T.MeshLambertMaterial).emissiveIntensity=1.7*night
-    ;(this.mat.lamp as T.MeshLambertMaterial).emissiveIntensity=2.5*night+.15
+    ;(this.mat.window as T.MeshLambertMaterial).emissiveIntensity=.88*night
+    ;(this.mat.sashLit as T.MeshLambertMaterial).emissiveIntensity=.92*night
+    ;(this.mat.churchWindow as T.MeshLambertMaterial).emissiveIntensity=.08+1.21*night
+    ;(this.mat.lamp as T.MeshLambertMaterial).emissiveIntensity=1.52*night+.10
     const showWet=wet>.14
     if(showWet!==this.isWet){this.isWet=showWet;this.refreshSurfaces()}
-    ;(this.wetRoad as T.MeshPhongMaterial).color.setRGB(1-.36*wet,1-.32*wet,1-.26*wet)
+    this.wetRoad?.color.setRGB(1-.36*wet,1-.32*wet,1-.26*wet)
     if(groundLight){(this.flatRoad as T.MeshBasicMaterial).color.copy(groundLight);(this.flatPaving as T.MeshBasicMaterial).color.copy(groundLight)}
     const ns=Math.floor(time/8)%2===0
     ;(this.mat.greenNS as T.MeshBasicMaterial).color.setHex(ns?0x76e6ad:0x1c3933)

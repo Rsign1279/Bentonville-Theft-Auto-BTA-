@@ -1,19 +1,21 @@
 import './style.css'
 import './outcome.css'
 import { Atlas } from './atlas'
+import { GAME_TITLE } from '../core/branding'
 import { missionPins } from '../systems/missions'
 import { raceModes } from '../systems/remasterRaces'
+import { radioStations } from '../systems/radio'
 
 type Point = { x: number; z: number }
 export interface HudState extends Point {
   yaw: number; district: string; cash: number; health: number; stars: number; speed: number; capture:number; captureLabel:string
-  vehicle: string; hour: number; objective: string; prompt: string; station: string; target: Point | null
+  vehicle: string; hour: number; objective: string; prompt: string; station: string; track: string; target: Point | null
   missions?: (Point & { name?: string })[]
 }
 type Mode = 'main' | 'pause' | 'playing'
 const mountain = `<svg viewBox="0 0 46 36" fill="none" aria-hidden="true"><path d="M2 29 17 5l8 13 5-8 14 22H2z" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><path d="m8 30 9-15 5 8 3-5m-8 9 3-5m5 5 5-8 7 12" stroke="currentColor" stroke-width="1.9"/><circle cx="36" cy="5" r="3" fill="currentColor"/></svg>`
 const arrow = `<svg viewBox="0 0 22 14" fill="none" aria-hidden="true"><path d="M1 7h18m-6-6 6 6-6 6" stroke="currentColor" stroke-width="1.8"/></svg>`
-const primary = (id: string, text: string) => `<button type="button" class="oz-button" data-action="${id}">${text}${arrow}</button>`
+const primary = (id: string, text: string, disabled = false) => `<button type="button" class="oz-button" data-action="${id}"${disabled ? ' disabled' : ''}>${text}${arrow}</button>`
 const link = (id: string, text: string) => `<button type="button" class="oz-link" data-action="${id}">${text}</button>`
 const controls = [
   ['W A S D', 'Move / drive'], ['Mouse', 'Look around'], ['Shift', 'Sprint / handbrake'], ['Space', 'Jump / handbrake'],
@@ -23,14 +25,15 @@ const prices = [450, 700, 1100, 1600], vehicles = ['Courier', 'Wagon', 'Sprint',
 const money = (v: number) => '$' + Math.round(v).toLocaleString('en-US')
 const settings: Record<string, [number, string][]> = {
   shadows: [[0, 'Off'], [1, 'On']],
-  resolution: [[0, 'Auto (70–100%)'], [.4, 'Low · Fixed 40%'], [.7, 'Fixed 70%'], [.8, 'Fixed 80%'], [.9, 'Fixed 90%'], [1, 'Fixed 100%'], [1.25, 'Fixed 125%']],
-  distance: [[180, '180 m'], [250, '250 m'], [350, '350 m'], [500, '500 m'], [750, '750 m']],
+  resolution: [[0, 'Adaptive resolution'], [.3, 'Fixed 30%'], [.4, 'Low · Fixed 40%'], [.55, 'Fixed 55%'], [.7, 'Fixed 70%'], [.8, 'Fixed 80%'], [.9, 'Fixed 90%'], [1, 'Fixed 100%'], [1.25, 'Fixed 125%']],
+  distance: [[180, '180 m'], [250, '250 m'], [265, '265 m'], [350, '350 m'], [385, '385 m'], [500, '500 m'], [750, '750 m']],
 }
 export class UI {
   private root = document.createElement('div')
   private nodes: Record<string, HTMLElement> = {}
   private atlas: Atlas
   private mode: Mode = 'main'
+  private startup: 'loading' | 'ready' | 'failed' = 'loading'
   private save = false
   private racing = false
   private winterLights = true
@@ -47,7 +50,7 @@ export class UI {
     this.root.className = 'oz-ui'
     this.root.innerHTML = `
       <section class="oz-menu" data-ui="menu" aria-label="Game menu">
-        <header class="oz-top"><div class="oz-brand">${mountain}<div><b>OZARK FIELDWORKS</b><small>INTERACTIVE FIELD GUIDES</small></div></div><div class="oz-eyebrow oz-issue"><i></i> ARKANSAS &nbsp;/&nbsp; VOL. 01</div></header>
+        <header class="oz-top"><div class="oz-brand">${mountain}<div><b>BENTONVILLE, AR</b></div></div></header>
         <div class="oz-body"><div data-ui="page"></div></div>
         <aside class="oz-caption"><div><small>FIELD LOCATION &nbsp;01</small><b>Bentonville, Arkansas</b></div><span class="oz-cross">⌖</span></aside>
         <footer class="oz-foot"><span class="oz-foot-label">Northwest Arkansas</span><span><b class="oz-foot-idx">36°22′ N</b>094°12′ W</span></footer>
@@ -56,7 +59,7 @@ export class UI {
         <div class="oz-task" data-ui="task"><small>FIELD OBJECTIVE</small><b data-ui="objective"></b></div>
         <div class="oz-status"><div class="oz-time" data-ui="time"></div><div class="oz-cash" data-ui="cash"></div><div class="oz-stars" data-ui="stars"></div><div class="oz-arrest" data-ui="arrest" hidden><span data-ui="arrestLabel"></span><progress aria-label="Arrest risk" data-ui="arrestMeter" max="1" value="0"></progress></div></div>
         <div class="oz-navigation"><div class="oz-map-frame"><canvas class="oz-mini" data-ui="mini" aria-label="Local map"></canvas></div><div class="oz-locator"><b data-ui="district"></b><kbd class="oz-key">M</kbd></div><div class="oz-hp" role="meter" aria-label="Health" aria-valuemin="0" aria-valuemax="100" data-ui="meter"><i data-ui="health"></i></div></div>
-        <div class="oz-readout" data-ui="readout"><div class="oz-speed"><strong data-ui="speed"></strong> <span>MPH</span></div><small data-ui="vehicle"></small><small data-ui="station"></small></div>
+        <div class="oz-readout" data-ui="readout"><div class="oz-speed"><strong data-ui="speed"></strong> <span>MPH</span></div><small data-ui="vehicle"></small><small data-ui="station"></small><span class="oz-radio-track" data-ui="track" aria-live="polite" hidden></span></div>
         <button type="button" class="oz-phone-shortcut" data-ui="phone" data-action="phone" aria-label="Open phone" hidden><span aria-hidden="true">▯</span> Phone <kbd class="oz-key">U</kbd><small data-ui="phoneBadge"></small></button>
         <div class="oz-gear-shortcut" data-ui="inventory" hidden><span data-ui="inventoryCue"></span><div><button type="button" data-ui="firstAid" data-action="firstAid"><kbd>1</kbd> First aid</button><button type="button" data-ui="repairGear" data-action="repairGear"><kbd>2</kbd> Repair</button><button type="button" data-ui="pulseGear" data-action="pulseGear"><kbd>G</kbd> Pulse</button></div></div>
         <div class="oz-prompt" data-ui="prompt" hidden></div>
@@ -74,7 +77,7 @@ export class UI {
       const button = (e.target as Element).closest<HTMLButtonElement>('button[data-action]')
       if (!button) return
       const a = button.dataset.action!
-      if (['controls', 'settings', 'home', 'confirm', 'races'].includes(a)) { this.page = a; this.showPage(); this.focus(this.nodes.page); return }
+      if (['controls', 'settings', 'home', 'confirm', 'races', 'credits'].includes(a)) { this.page = a; this.showPage(); this.focus(this.nodes.page); return }
       if (a === 'zoomIn' || a === 'zoomOut') { this.atlas.scale(a === 'zoomIn' ? 1.45 : 1 / 1.45); return }
       if (a === 'locate') { this.atlas.locate(); return }
       if (a === 'markContract') { const p = missionPins[Number(button.dataset.index)]; if (p) this.atlas.markContract(p); return }
@@ -95,6 +98,13 @@ export class UI {
     })
     this.menu('main', false)
   }
+  setGraphicsSettings(resolution: number, distance: number, shadows: boolean) {
+    Object.assign(this.settings, { resolution, distance, shadows: Number(shadows) })
+    for (const key of ['resolution', 'distance', 'shadows']) {
+      const field = this.root.querySelector<HTMLSelectElement>(`[data-setting="${key}"]`)
+      if (field) field.value = String(this.settings[key])
+    }
+  }
   private focus(el: HTMLElement) { el.querySelector<HTMLElement>('button:not([disabled]), select')?.focus({ preventScroll: true }) }
   private text(k: string, v: string) { if (this.nodes[k].textContent !== v) this.nodes[k].textContent = v }
   private showPage() {
@@ -106,6 +116,14 @@ export class UI {
     if (this.page === 'controls') {
       p.innerHTML = `<div class="oz-eyebrow oz-kicker"><i></i> Field manual / 01</div><h2>In the field</h2><div class="oz-controls">${controls.map(([key, use]) => `<div class="oz-pair"><span>${use}</span><kbd class="oz-key">${key}</kbd></div>`).join('')}</div><p class="oz-desc">Xbox: left stick moves or steers, RT accelerates, LT brakes, right stick looks, LB enters or exits, B interacts, A jumps or handbrakes, Menu pauses.</p><div class="oz-links">${link('home', '← Back')}<a class="oz-link" href="./pad-check.html" target="_blank" rel="noopener">Controller checker ↗</a></div>`; return
     }
+    if (this.page === 'credits') {
+      p.innerHTML = `<h2>Credits</h2><div class="oz-links">${link('home', '← Back')}</div>
+        <div class="oz-radio-credits">${radioStations.map(station => `<section><h3>${station.name}</h3><p>${station.format}</p>
+          <ul>${station.tracks.map(track => `<li><a href="${track.source}" target="_blank" rel="noopener noreferrer">${track.title}</a>
+            <span>${track.artist} · <a href="${track.license.url}" target="_blank" rel="noopener noreferrer">${track.license.name}</a></span></li>`).join('')}</ul></section>`).join('')}</div>
+        <p class="oz-desc">Tracks were loudness-normalized and encoded as MP3. Americana plays as a shortened excerpt with a fade-out. DJ spots, jingles, and fictional ads were made for the game.</p>
+        <p class="oz-desc">The square street data comes from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>.</p>`; return
+    }
     if (this.page === 'races') {
       p.innerHTML = `<div class="oz-eyebrow oz-kicker"><i></i> Exhibition races</div><h2>Race Bentonville</h2><p class="oz-desc">Loaner vehicles only. Race results do not change your contracts, cash, or saved game.</p><div class="oz-catalog">${raceModes.map(m=>`<button type="button" data-action="race-${m.id}" title="${m.tagline}"><strong>${m.name}</strong>${m.vehicle} →</button>`).join('')}</div><div class="oz-links">${link('home', '← Back')}</div>`; return
     }
@@ -113,11 +131,19 @@ export class UI {
       p.innerHTML = `<div class="oz-eyebrow oz-kicker"><i></i> Field journal</div><h2>Start a new field guide?</h2><p class="oz-desc">This replaces your saved session in Bentonville.</p>${primary('new', 'Start new game')}<div class="oz-links">${link('home', '← Keep my save')}</div>`; return
     }
     const paused = this.mode === 'pause'
+    const play = this.startup === 'loading' ? primary('loading', 'Loading Bentonville…', true)
+      : this.startup === 'failed' ? primary('reload', 'Reload game')
+      : primary(paused ? 'resume' : this.save ? 'continue' : 'new', paused ? 'Resume game' : this.save ? 'Continue game' : 'Start new game')
     p.innerHTML = `<div class="oz-eyebrow oz-kicker"><i></i>${paused ? 'Field journal / Session paused' : 'An open-world field guide'}</div>
-      <h1 class="oz-wordmark"><strong>OZARK</strong><em>After Hours</em></h1>
+      <h1 class="oz-wordmark" aria-label="${GAME_TITLE}"><strong>BTA 6ix:</strong> <em>Bentonville Theft Auto 6ix</em></h1>
       <p class="oz-desc">${this.racing ? 'Your field journal is unchanged while racing.' : paused ? 'Your place in Bentonville is saved.' : 'Back roads, late shifts, and open trails in Bentonville, Arkansas.'}</p>
-      ${primary(paused ? 'resume' : this.save ? 'continue' : 'new', paused ? 'Resume game' : this.save ? 'Continue game' : 'Start new game')}
-      <nav class="oz-links" aria-label="Field guide menu">${link('controls', 'Controls')}${link('settings', 'Settings')}${this.racing ? link('endRace', 'Leave race') : `${link('races', 'Exhibition races')}${paused ? link('quit', 'Save & quit') : this.save ? link('confirm', 'New game') : ''}`}</nav>`
+      ${play}
+      <nav class="oz-links" aria-label="Field guide menu">${link('controls', 'Controls')}${link('settings', 'Settings')}${link('credits', 'Credits')}${this.racing ? link('endRace', 'Leave race') : `${link('races', 'Exhibition races')}${paused ? link('quit', 'Save & quit') : this.save ? link('confirm', 'New game') : ''}`}</nav>`
+  }
+  completeStartup(success: boolean, hasSave: boolean) {
+    this.startup = success ? 'ready' : 'failed'
+    if (this.page === 'home') this.menu('main', hasSave)
+    else this.save = hasSave
   }
   menu(mode: Mode, hasSave: boolean, racing = false) {
     this.mode = mode; this.save = hasSave; this.racing = racing; this.page = 'home'; this.openMap = false
@@ -141,7 +167,8 @@ export class UI {
     (this.nodes.arrestMeter as HTMLProgressElement).value=s.capture;
     this.nodes.meter.setAttribute('aria-valuenow', String(s.health)); this.nodes.health.style.transform = `scaleX(${Math.max(0, Math.min(1, s.health / 100))})`
     this.text('speed', String(Math.round(Math.abs(s.speed)))); this.text('vehicle', s.vehicle.toUpperCase())
-    this.text('station', s.station.toUpperCase()); this.nodes.readout.hidden = !s.vehicle
+    this.text('station', s.station); this.nodes.station.hidden = !s.station
+    this.text('track', s.track); this.nodes.track.hidden = !s.track; this.nodes.readout.hidden = !s.vehicle
     this.text('prompt', s.prompt); this.nodes.prompt.hidden = !s.prompt; this.drawMap(false)
   }
   private drawMap(full: boolean) {

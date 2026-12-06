@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { build } from 'esbuild';
 
 class Param {
   constructor(value) { this.value = value; this.log = []; }
@@ -53,6 +54,25 @@ class FakeBuffer {
   getChannelData() { return this.channel; }
 }
 
+class FakeAudio extends EventTarget {
+  #src = '';
+  paused = true;
+  ended = false;
+  history = [];
+  get src() { return this.#src; }
+  set src(file) { this.#src = file; this.ended = false; this.history.push(file); }
+  getAttribute() { return this.#src || null; }
+  removeAttribute() { this.#src = ''; }
+  load() { this.paused = true; this.ended = false; }
+  play() { this.paused = false; return Promise.resolve(); }
+  pause() { this.paused = true; }
+  finish() {
+    if (this.paused) return;
+    this.paused = this.ended = true;
+    this.dispatchEvent(new Event('ended'));
+  }
+}
+
 const contexts = [];
 
 class FakeContext {
@@ -71,11 +91,13 @@ class FakeContext {
   createBiquadFilter() { return new FakeBiquad(); }
   createBufferSource() { const node = new FakeSource(); this.sources.push(node); return node; }
   createDynamicsCompressor() { return new FakeCompressor(); }
+  createMediaElementSource(media) { this.media = media; return new FakeNode('media'); }
   createBuffer(_channels, length) { return new FakeBuffer(length); }
   resume() { this.state = 'running'; return Promise.resolve(); }
 }
 
 globalThis.window = { AudioContext: FakeContext };
+globalThis.Audio = FakeAudio;
 
 const preferences = new Map();
 globalThis.localStorage = {
@@ -85,7 +107,14 @@ globalThis.localStorage = {
   clear: () => { preferences.clear(); }
 };
 
-const { AudioSystem } = await import('../src/systems/audio.ts');
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const bundle = await build({
+  stdin: { contents: 'export { AudioSystem } from "./src/systems/audio.ts"; export { radioStations } from "./src/systems/radio.ts";', resolveDir: root },
+  bundle: true,
+  write: false,
+  format: 'esm',
+});
+const { AudioSystem, radioStations } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].contents).toString('base64')}`);
 
 const failures = [];
 const passes = [];
@@ -122,19 +151,23 @@ const sirenVoices = ctx => ctx.oscillators.filter(node => node.type === 'sawtoot
 
   audio.update(FRAME, 0, false, 0);
   check('siren silent with no wanted level', audio.sirenState.level === 0);
+  check('unlock on foot leaves radio media unloaded', ctx.media.paused && ctx.media.history.length === 0);
 
   drive(ctx, audio, 90, { speed: 18, inCar: true });
   check('radio starts automatically when driving', radio.value > .6, `gain ${radio.value}`);
+  check('entering the car starts the station intro', !ctx.media.paused && audio.nowPlaying === 'Hollow FM station ID');
   check('default station is preserved', audio.station === '91.3  HOLLOW FM');
 
   drive(ctx, audio, 30, { speed: 0, inCar: false });
   check('radio mutes on foot', radio.value === 0, `gain ${radio.value}`);
+  check('leaving the car pauses the actual media', ctx.media.paused && audio.nowPlaying === '');
 
   drive(ctx, audio, 90, { speed: 18, inCar: true });
   const before = audio.station;
   const muted = audio.toggleMute();
   check('toggleMute reports muted', muted === true && audio.muted === true);
   check('mute silences the radio', radio.value === 0, `gain ${radio.value}`);
+  check('mute pauses the media', ctx.media.paused);
   drive(ctx, audio, 60, { speed: 18, inCar: true });
   check('radio stays muted while driving', radio.value === 0, `gain ${radio.value}`);
   audio.cycle();
@@ -147,10 +180,12 @@ const sirenVoices = ctx => ctx.oscillators.filter(node => node.type === 'sawtoot
 
   audio.pause(true);
   check('pause silences the master bus', master.value === 0, `master ${master.value}`);
+  check('game pause pauses the media', ctx.media.paused);
   drive(ctx, audio, 30, { speed: 18, stars: 2, inCar: true });
   check('paused system schedules nothing new', audio.sirenState.level === 0 && master.value === 0);
   audio.pause(false);
   check('unpause restores master gain', master.value === .41, `master ${master.value}`);
+  check('unpause resumes the same station', !ctx.media.paused && audio.nowPlaying === 'Glasshouse station ID');
   drive(ctx, audio, 60, { speed: 18, stars: 2, inCar: true });
   check('game resumes after unpause', radio.value > 0 && audio.sirenState.level > 0);
 }
@@ -254,26 +289,40 @@ const sirenVoices = ctx => ctx.oscillators.filter(node => node.type === 'sawtoot
   check('radio ducks under a close siren', radio.value > 0 && radio.value < .6, `radio ${radio.value.toFixed(3)}`);
 }
 
-// ---- procedural radio content variety ------------------------------------
+// ---- local broadcast programming -----------------------------------------
 {
-  const signature = station => {
-    const { ctx, audio } = harness(31);
-    for (let i = 0; i < station; i++) audio.cycle();
-    const notesBefore = ctx.oscillators.length;
-    drive(ctx, audio, 70 * 60, { speed: 20, inCar: true });
-    const notes = ctx.oscillators.slice(notesBefore).map(node => Math.round(node.frequency.value));
-    return { count: notes.length, pitches: new Set(notes).size, station: audio.station };
-  };
-  const hollow = signature(0), house = signature(1), blue = signature(2);
-  check('every station keeps playing while driving', hollow.count > 300 && house.count > 300 && blue.count > 300,
-    `${hollow.count}/${house.count}/${blue.count}`);
-  check('stations are distinct programs', new Set([hollow.pitches, house.pitches, blue.pitches]).size === 3);
-  check('music uses a wide pitch vocabulary', hollow.pitches > 20 && house.pitches > 20 && blue.pitches > 20,
-    `${hollow.pitches}/${house.pitches}/${blue.pitches}`);
-
-  const { ctx, audio } = harness(52);
-  drive(ctx, audio, 40 * 60, { speed: 18, inCar: true });
-  check('music keeps generating new events (no stall)', ctx.oscillators.length > 200, `${ctx.oscillators.length} nodes`);
+  const { ctx, audio } = harness(31);
+  const credits = readFileSync(join(root, 'CREDITS.md'), 'utf8');
+  audio.vehicle(true);
+  for (const station of radioStations) {
+    const clips = new Map([station.intro, ...station.ads, ...station.tracks].map(clip => [clip.file, clip]));
+    const played = new Set();
+    for (const ad of station.ads) {
+      const first = ctx.media.src;
+      check(`${station.name} opens with its DJ station ID`, first === `/radio/${station.intro.file}.mp3`);
+      const pass = new Set();
+      for (let step = 0; step < station.tracks.length + 2; step++) {
+        const src = ctx.media.src;
+        const match = /^\/radio\/([a-z0-9-]+)\.mp3$/.exec(src);
+        const clip = match && clips.get(match[1]);
+        if (!played.has(src)) {
+          check(`${clip?.file ?? 'radio cue'} is bundled as same-origin MP3`, !!clip && readFileSync(join(root, 'public', src)).length > 1000, src);
+          if (clip && 'artist' in clip) {
+            const label = `${clip.title} · ${clip.artist}`;
+            const row = credits.split('\n').find(line => line.includes(`| ${clip.title} | ${clip.artist} |`));
+            check(`${clip.title} reports its artist, source and license`, audio.nowPlaying === label && !!row?.includes(clip.license.url) && row.includes(clip.source), audio.nowPlaying);
+          }
+        }
+        played.add(src);
+        pass.add(src);
+        ctx.media.finish();
+      }
+      check(`${station.name} plays throughout the ${ad.label} rotation`, pass.size === station.tracks.length + 2 && pass.has(`/radio/${ad.file}.mp3`) && ctx.media.src === first);
+    }
+    check(`${station.name} includes all of its tracks and breaks`, played.size === clips.size);
+    audio.cycle();
+  }
+  check('station selection wraps after all three stations', audio.station === '91.3  HOLLOW FM');
 }
 
 // ---- incoming phone alert -------------------------------------------------
@@ -300,6 +349,13 @@ const sirenVoices = ctx => ctx.oscillators.filter(node => node.type === 'sawtoot
   check('phoneRing is routed through the master bus', chimes.every(node => reaches(node, master)));
   check('phoneRing leaves the radio and station alone', radio.value === level && audio.station === station);
   check('phoneRing does not resume the context', ctx.state === 'running');
+
+  drive(ctx, audio, 90);
+  const playingLevel = radio.value;
+  audio.phoneRing();
+  check('incoming call ducks the radio while keeping the program playing', radio.value < playingLevel * .6 && !ctx.media.paused);
+  drive(ctx, audio, 90);
+  check('radio recovers after the incoming call alert', radio.value === playingLevel);
 
   audio.pause(true);
   const pausedCount = ctx.oscillators.length;
@@ -342,14 +398,6 @@ const sirenVoices = ctx => ctx.oscillators.filter(node => node.type === 'sawtoot
   const voices = sirenVoices(siren.ctx);
   const levels = siren.ctx.gains.filter(node => voices.some(osc => osc.outputs.includes(node))).map(node => node.gain.value);
   check('radio mute leaves sirens audible', Math.max(...levels, 0) > .002, `${Math.max(...levels, 0).toFixed(4)}`);
-}
-
-// ---- no external audio dependencies --------------------------------------
-{
-  const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'systems', 'audio.ts'), 'utf8');
-  const banned = [/fetch\s*\(/, /new\s+Audio\s*\(/, /\.(mp3|ogg|wav|m4a)/i, /decodeAudioData/, /XMLHttpRequest/];
-  const hits = banned.filter(pattern => pattern.test(source)).map(String);
-  check('audio module is fully synthesised (no external assets)', hits.length === 0, hits.join(', '));
 }
 
 for (const line of passes) console.log(`PASS ${line}`);

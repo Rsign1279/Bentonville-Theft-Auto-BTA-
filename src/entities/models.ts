@@ -1,24 +1,68 @@
 import * as T from 'three';
-type Shape='box'|'round'|'wheel'|'ring'|'lamp';
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
+type Shape='box'|'cloth'|'shell'|'round'|'wheel'|'ring'|'lamp';
 const paint=new T.MeshLambertMaterial({color:0xffffff});
+const enamel=new T.MeshPhongMaterial({color:0xffffff,specular:0x3f4851,shininess:31});
 const glow=new T.MeshBasicMaterial({color:0xffffff});
+const DOWN=new T.Vector3(0,-1,0);
+
+function carShell(software:boolean){
+  const shape=new T.Shape();
+  shape.moveTo(-.33,-.445);
+  shape.lineTo(.33,-.445);
+  shape.lineTo(.445,-.35);
+  shape.lineTo(.445,.35);
+  shape.lineTo(.33,.445);
+  shape.lineTo(-.33,.445);
+  shape.lineTo(-.445,.35);
+  shape.lineTo(-.445,-.35);
+  shape.closePath();
+  const depth=software?1:.84;
+  const geometry=new T.ExtrudeGeometry(shape,{depth,steps:1,bevelEnabled:!software,bevelSize:.055,bevelThickness:.08,bevelSegments:1,curveSegments:1});
+  if(software)geometry.scale(1/.89,1/.89,1);
+  return geometry.translate(0,0,-depth/2).rotateX(-Math.PI/2);
+}
+
 export class Models {
   private batches:Record<Shape,T.InstancedMesh>;
-  private counts:Record<Shape,number>={box:0,round:0,wheel:0,ring:0,lamp:0};
+  private counts:Record<Shape,number>={box:0,cloth:0,shell:0,round:0,wheel:0,ring:0,lamp:0};
   private local=new T.Object3D();private root=new T.Object3D();private mx=new T.Matrix4();private color=new T.Color();
-  constructor(scene:T.Scene){
-    const wheel=new T.CylinderGeometry(1,1,1,12);wheel.rotateZ(Math.PI/2);
-    this.batches={box:new T.InstancedMesh(new T.BoxGeometry(),paint,2400),round:new T.InstancedMesh(new T.SphereGeometry(1,8,6),paint,500),wheel:new T.InstancedMesh(wheel,paint,400),ring:new T.InstancedMesh(new T.TorusGeometry(1,.13,5,20),paint,100),lamp:new T.InstancedMesh(new T.BoxGeometry(),glow,600)};
+  private direction=new T.Vector3();
+  constructor(scene:T.Scene,software=false){
+    const wheel=new T.CylinderGeometry(1,1,1,software?7:12);wheel.rotateZ(Math.PI/2);
+    this.batches={
+      box:new T.InstancedMesh(new T.BoxGeometry(),paint,2400),
+      cloth:new T.InstancedMesh(software?new T.BoxGeometry():new RoundedBoxGeometry(1,1,1,1,.19),paint,48),
+      // All 24 town vehicles plus the exhibition slot and driver cockpit.
+      shell:new T.InstancedMesh(carShell(software),software?paint:enamel,600),
+      round:new T.InstancedMesh(new T.SphereGeometry(1,software?6:8,software?4:6),paint,500),
+      wheel:new T.InstancedMesh(wheel,paint,400),
+      ring:new T.InstancedMesh(new T.TorusGeometry(1,.13,software?3:5,software?10:20),paint,100),
+      lamp:new T.InstancedMesh(new T.BoxGeometry(),glow,600),
+    };
     for(const batch of Object.values(this.batches)){batch.count=0;batch.frustumCulled=false;batch.instanceMatrix.setUsage(T.DynamicDrawUsage);scene.add(batch)}
   }
-  begin(){this.counts.box=this.counts.round=this.counts.wheel=this.counts.ring=this.counts.lamp=0}
-  at(x:number,y:number,z:number,yaw:number,lean=0){this.root.position.set(x,y,z);this.root.rotation.set(0,yaw,lean,'YXZ');this.root.updateMatrix()}
+  begin(){this.counts.box=this.counts.cloth=this.counts.shell=this.counts.round=this.counts.wheel=this.counts.ring=this.counts.lamp=0}
+  at(x:number,y:number,z:number,yaw:number,lean=0,pitch=0){this.root.position.set(x,y,z);this.root.rotation.set(pitch,yaw,lean,'YXZ');this.root.updateMatrix()}
   part(type:Shape,x:number,y:number,z:number,w:number,h:number,d:number,tint:number,rx=0,ry=0,rz=0){
+    this.local.position.set(x,y,z);this.local.scale.set(w,h,d);this.local.rotation.set(rx,ry,rz,'YXZ');
+    this.place(type,tint);
+  }
+  segment(type:Shape,x:number,y:number,z:number,endX:number,endY:number,endZ:number,width:number,depth:number,tint:number){
+    const direction=this.direction.set(endX-x,endY-y,endZ-z);
+    const length=direction.length();
+    if(length===0)return;
+    this.local.position.set((x+endX)/2,(y+endY)/2,(z+endZ)/2);
+    this.local.scale.set(width,length+.018,depth);
+    this.local.quaternion.setFromUnitVectors(DOWN,direction.multiplyScalar(1/length));
+    this.place(type,tint);
+  }
+  private place(type:Shape,tint:number) {
     const i=this.counts[type]++,b=this.batches[type];if(i>=b.instanceMatrix.count)throw new Error('Entity batch capacity exceeded: '+type);
-    this.local.position.set(x,y,z);this.local.scale.set(w,h,d);this.local.rotation.set(rx,ry,rz,'YXZ');this.local.updateMatrix();
+    this.local.updateMatrix();
     this.mx.multiplyMatrices(this.root.matrix,this.local.matrix);b.setMatrixAt(i,this.mx);this.color.setHex(tint);b.setColorAt(i,this.color);
   }
-  finish(){this.flush('box');this.flush('round');this.flush('wheel');this.flush('ring');this.flush('lamp')}
+  finish(){this.flush('box');this.flush('cloth');this.flush('shell');this.flush('round');this.flush('wheel');this.flush('ring');this.flush('lamp')}
   private flush(type:Shape){const b=this.batches[type],n=this.counts[type];b.count=n;if(!n)return;
     b.instanceMatrix.clearUpdateRanges();b.instanceMatrix.addUpdateRange(0,n*16);b.instanceMatrix.needsUpdate=true;
     if(b.instanceColor){b.instanceColor.clearUpdateRanges();b.instanceColor.addUpdateRange(0,n*3);b.instanceColor.needsUpdate=true}

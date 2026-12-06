@@ -138,7 +138,7 @@
   $('yes').onclick=()=>confirmRumble(true);$('no').onclick=()=>confirmRumble(false);
   const json=()=>JSON.stringify(data,null,2);
   $('download').onclick=()=>{
-    persist(true);const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([json()],{type:'application/json'}));a.download='ozark-pad-check.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+    persist(true);const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([json()],{type:'application/json'}));a.download='bta-6ix-pad-check.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
   };
   $('copy').onclick=async()=>{
     persist(true);

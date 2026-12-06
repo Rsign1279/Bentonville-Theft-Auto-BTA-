@@ -2,52 +2,11 @@ import * as T from 'three'
 import {surfaceMaterial} from '../core/remasterRendering'
 import {buildings, type Footprint} from './mapData'
 
-/*
- * Terry Block / Walton's 5 & 10 — the hero streetscape on the west side of
- * Bentonville Square, with the pale Paper & Ink shopfront next door.
- *
- * The square's retail footprint is a flat eight-metre box with a shallow
- * storefront band. This module replaces two of those frontages with a real
- * three-storey masonry streetscape: Ozark common brick corner piers, a
- * white-painted copper cornice with dentils and modillions, framed two-over-two
- * sash windows in genuine openings, the 1950s stucco-and-lettering fascia across
- * a solid red awning on iron arms, a 3.3 m deep lit shop room behind the
- * glazing, and this block's own side walls, back wall and roof.
- *
- * Everything is generated here. Brick and marble ride the world's existing
- * world-scaled surface materials; sash interiors, lettering, fabric, painted
- * copper and stucco are drawn procedurally at load. No image files, no photo
- * traces.
- *
- * Attach (this file owns no call sites; these are the two the game uses):
- *
- *   const terry = addTerryBlock(scene)
- *   // beside city.update(...) in the render path:
- *   terry.update(weather.night, weather.wet)
- *   terry.group.visible = outdoor
- *
- * Both frontages must be left out of the generic passes, because this module
- * is now the only geometry on those lots:
- *
- *   addStorefronts(scene, {include: b => … && !isTerryBlockFacade(b)})
- *   for (const b of buildings) { obstacles.push(…); if (!isTerryBlockFacade(b)) this.building(b) }
- *
- * Collision is untouched: obstacles are still registered from the footprints,
- * the doorway is still centred on doors.shop (−45.4, 5), and every mission
- * coordinate in `mapData` still resolves the same way. The new front plane
- * stands 0.62 m proud of the footprint edge, so the shopfront reads with real
- * depth over the pavement; the room behind it runs to 3.32 m.
- */
-
+// The white Five & Dime and the red Terry Block retain the original
+// adjacent lots so the shop entrance and collision layout stay aligned.
 const HERO = 'FIVE & DIME'
 const NEIGHBOUR = 'PAPER & INK'
 
-/*
- * Footprints are captured at load, so a host that filters or splices these two
- * labels out of `mapData.buildings` before building the city (to suppress the
- * generic mass and shopfront) still leaves this module the geometry it needs.
- * The fallbacks are the values `mapData` authors for both lots.
- */
 const HERO_LOT: Footprint = buildings.find(b => b.label === HERO) ?? {x: -57, z: 5, w: 22, d: 20, h: 8.5, style: 'dime', face: 'E', label: HERO}
 const NEIGHBOUR_LOT: Footprint = buildings.find(b => b.label === NEIGHBOUR) ?? {x: -57, z: 22, w: 22, d: 12, h: 9.5, style: 'shop', face: 'E', label: NEIGHBOUR}
 
@@ -59,7 +18,6 @@ const COPPER = 0xe8e3d4
 const IRON = 0x2e322f
 const BRASS = 0xb08d4a
 const AWNING = 0xa8382f
-const AWNING_DEEP = 0x96362c
 const STUCCO = 0xded6c0
 const PALE = 0xe9e3d3
 
@@ -92,8 +50,8 @@ function tex(c: HTMLCanvasElement, repeat = true) {
 }
 
 /** 16 upper-storey window interiors. Lit variants carry their own lamp glow. */
-function sashAtlas() {
-  const cols = 4, cell = 384
+function sashAtlas(cell: number) {
+  const cols = 4
   const [c, g] = canvas2d(cell * cols, cell * cols)
   for (let n = 0; n < 16; n++) {
     const r = hash(4421 + n * 977)
@@ -189,9 +147,13 @@ function sashAtlas() {
 }
 
 /** Hand-lettered shopfront lettering on a transparent band, for the fascia. */
-function lettering(text: string, sub: string, ink: string) {
-  const [c, g] = canvas2d(2048, 256)
-  const family = '"Bookman Old Style", Georgia, "Times New Roman", serif'
+const SIGN_WIDTH = 1024
+const SIGN_HEIGHT = 128
+const SIGN_COLUMNS = 2
+const SIGN_ROWS = 8
+
+function lettering(g: CanvasRenderingContext2D, text: string, sub: string, ink: string) {
+  const family = text.includes("WALTON'S") ? 'Arial, sans-serif' : 'Georgia, serif'
   const fit = (value: string, weight: string, max: number, start: number) => {
     let size = start
     for (; size > 12; size -= 2) { g.font = `${weight} ${size}px ${family}`; if (g.measureText(value).width <= max) break }
@@ -203,7 +165,7 @@ function lettering(text: string, sub: string, ink: string) {
     g.textAlign = 'left'; g.textBaseline = 'middle'
     const widths = [...value].map(ch => g.measureText(ch).width)
     const total = widths.reduce((a, b) => a + b, 0) + spread * (value.length - 1)
-    let x = (c.width - total) / 2
+    let x = (SIGN_WIDTH - total) / 2
     for (let i = 0; i < value.length; i++) {
       const ch = value[i], w = widths[i]
       g.save()
@@ -220,16 +182,14 @@ function lettering(text: string, sub: string, ink: string) {
       x += w + spread
     }
   }
-  const main = fit(text, '700', c.width * .93, 168)
-  draw(text, '700', main, sub ? 104 : 128, 'shadow', 5)
-  draw(text, '700', main, sub ? 104 : 128, ink, 5)
+  const main = fit(text, '700', SIGN_WIDTH * .9, 86)
+  draw(text, '700', main, sub ? 47 : 64, 'shadow', 2.5)
+  draw(text, '700', main, sub ? 47 : 64, ink, 2.5)
   if (sub) {
-    const small = fit(sub, '600', c.width * .5, 46)
-    draw(sub, '600', small, 204, 'shadow', 9)
-    draw(sub, '600', small, 204, ink, 9)
+    const small = fit(sub, '600', SIGN_WIDTH * .5, 25)
+    draw(sub, '600', small, 103, 'shadow', 4.5)
+    draw(sub, '600', small, 103, ink, 4.5)
   }
-  const t = tex(c, false)
-  return t
 }
 
 /** Painted copper: near-white multiplier with vertical weathering and panel joints. */
@@ -328,7 +288,6 @@ class Batch {
   private readonly uv: number[] = []
   private readonly color: number[] = []
   private readonly index: number[] = []
-  private readonly edges: number[] = []
 
   constructor(readonly material: T.Material, private readonly tile = 1) {}
 
@@ -354,7 +313,6 @@ class Batch {
       this.uv.push(0, 0, w, 0, w, h, 0, h)
     }
     this.index.push(base, base + 1, base + 2, base, base + 2, base + 3)
-    this.edges.push(a[0], a[1], a[2], c[0], c[1], c[2])
   }
 
   /** Emits a quad with the winding forced so its normal agrees with `dir`. */
@@ -432,7 +390,9 @@ class Streetscape {
   private readonly fabric: Batch
   private readonly glass: Batch
   private readonly sash: Batch
-  private readonly signs: Batch[] = []
+  private readonly signs: Batch
+  private readonly signContext: CanvasRenderingContext2D
+  private readonly signCells = new Map<string, number>()
   private readonly glow: Batch
   private readonly spill: Batch
   private readonly wash: Batch
@@ -442,21 +402,30 @@ class Streetscape {
   private readonly mats: T.Material[] = []
   private readonly textures: T.Texture[] = []
 
-  constructor() {
-    const brickMat = surfaceMaterial('brick') as T.MeshLambertMaterial
+  constructor(software: boolean) {
+    const finish = software ? 'lite' : 'lit'
+    const texture = software ? {resolution:128, anisotropy:1} : undefined
+    const brickMat = surfaceMaterial('brick', finish, texture) as T.MeshLambertMaterial
     brickMat.vertexColors = true
-    const stoneMat = surfaceMaterial('stone') as T.MeshLambertMaterial
+    const stoneMat = surfaceMaterial('stone', finish, texture) as T.MeshLambertMaterial
     stoneMat.vertexColors = true
 
     const copperTexture = copperMap(), stuccoTexture = stuccoMap(), fabricTexture = fabricMap(), spillTexture = spillMap(), washTexture = washMap()
-    const sashTexture = sashAtlas()
-    this.textures.push(copperTexture, stuccoTexture, fabricTexture, spillTexture, washTexture, sashTexture)
+    const sashTexture = sashAtlas(software ? 192 : 384)
+    const [signCanvas, signContext] = canvas2d(SIGN_WIDTH * SIGN_COLUMNS, SIGN_HEIGHT * SIGN_ROWS)
+    this.signContext = signContext
+    const signMap = tex(signCanvas, false)
+    const signMat = new T.MeshLambertMaterial({map: signMap, emissiveMap: signMap, emissive: 0xffffff, emissiveIntensity: .08, alphaTest: .25})
+    this.textures.push(copperTexture, stuccoTexture, fabricTexture, spillTexture, washTexture, sashTexture, signMap)
+    this.signs = new Batch(signMat)
+    this.mats.push(signMat)
 
     const copperMat = new T.MeshLambertMaterial({map: copperTexture, vertexColors: true})
     const stuccoMat = new T.MeshLambertMaterial({map: stuccoTexture, vertexColors: true})
     const fabricMat = new T.MeshLambertMaterial({map: fabricTexture, vertexColors: true})
     const sashMat = new T.MeshLambertMaterial({map: sashTexture, emissiveMap: sashTexture, emissive: 0xffffff, emissiveIntensity: .1, vertexColors: true})
-    const glassMat = new T.MeshPhongMaterial({color: 0xa9bcb8, specular: 0xdfeeea, shininess: 120, transparent: true, opacity: .22, depthWrite: false})
+    const glass = {color: 0xa9bcb8, transparent: true, opacity: .22, depthWrite: false}
+    const glassMat = software ? new T.MeshLambertMaterial(glass) : new T.MeshPhongMaterial({...glass, specular: 0xdfeeea, shininess: 120})
     const glowMat = new T.MeshLambertMaterial({color: 0x6b5b45, emissive: 0xffd9a6, emissiveIntensity: .3})
     const spillMat = new T.MeshBasicMaterial({map: spillTexture, transparent: true, opacity: .05, depthWrite: false, blending: T.AdditiveBlending})
     const washMat = new T.MeshBasicMaterial({map: washTexture, transparent: true, opacity: .12, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide})
@@ -618,7 +587,7 @@ class Streetscape {
       [xBack + .03, 2.6, zb - .3], [xBack + .03, 2.6, za + .3], 0xffffff, [1, 0, 0],
       [[0, 1], [1, 1], [1, 0], [0, 0]])
     // the shop's own back-wall lettering, read through the glass at an angle
-    this.signText(0, xBack + .012, za + 1.1, zb - 1.1, 1.94, 2.5, name, 0x8d3630)
+    this.signText(xBack + .012, za + 1.1, zb - 1.1, 1.94, 2.5, name, 0x8d3630)
   }
 
   private storefront(block: Block, zc: number, inner: number, kick: number, top: number, glassTop: number, cell: number) {
@@ -663,7 +632,7 @@ class Streetscape {
     )
   }
 
-  private doorway(block: Block, zc: number, width: number, top: number) {
+  private doorway(block: Block, zc: number, width: number, top: number, plaque: string) {
     const xFace = this.at(block, FACE_OUT)
     const xDoor = this.at(block, .26)
     const za = zc - width / 2, zb = zc + width / 2
@@ -691,18 +660,25 @@ class Streetscape {
     this.paint.box(xDoor - .01, xDoor + .05, 2.62, 2.72, zc - .015, zc + .015, CREAM)
     // the little marble plaque that keeps the landmark name on the street
     this.stone.box(xFace + .01, xFace + .06, 1.86, 2.30, zb + .22, zb + 1.22, MARBLE)
-    this.signText(3000 + block.z0, xFace + .065, zb + .26, zb + 1.18, 1.94, 2.22, 'FIVE & DIME', 0x3a3128)
+    this.signText(xFace + .065, zb + .26, zb + 1.18, 1.94, 2.22, plaque, 0x3a3128)
   }
 
-  private signText(_seed: number, x: number, za: number, zb: number, ya: number, yb: number, text: string, ink: number, sub = '') {
-    const map = lettering(text, sub, `#${ink.toString(16).padStart(6, '0')}`)
-    this.textures.push(map)
-    const material = new T.MeshLambertMaterial({map, emissiveMap: map, emissive: 0xffffff, emissiveIntensity: .08, transparent: true, alphaTest: .3})
-    this.mats.push(material)
-    const batch = new Batch(material)
-    batch.quadDir([x, ya, zb], [x, ya, za], [x, yb, za], [x, yb, zb], 0xffffff, [1, 0, 0],
-      [[0, 0], [1, 0], [1, 1], [0, 1]])
-    this.signs.push(batch)
+  private signText(x: number, za: number, zb: number, ya: number, yb: number, text: string, ink: number, sub = '') {
+    const key = `${text}/${ink}/${sub}`
+    let cell = this.signCells.get(key)
+    if (cell === undefined) {
+      cell = this.signCells.size
+      this.signCells.set(key, cell)
+      const g = this.signContext
+      g.save()
+      g.translate((cell % SIGN_COLUMNS) * SIGN_WIDTH, Math.floor(cell / SIGN_COLUMNS) * SIGN_HEIGHT)
+      lettering(g, text, sub, `#${ink.toString(16).padStart(6, '0')}`)
+      g.restore()
+    }
+    const u = (cell % SIGN_COLUMNS) / SIGN_COLUMNS
+    const v = 1 - (Math.floor(cell / SIGN_COLUMNS) + 1) / SIGN_ROWS
+    this.signs.quadDir([x, ya, zb], [x, ya, za], [x, yb, za], [x, yb, zb], 0xffffff, [1, 0, 0],
+      [[u, v], [u + 1 / SIGN_COLUMNS, v], [u + 1 / SIGN_COLUMNS, v + 1 / SIGN_ROWS], [u, v + 1 / SIGN_ROWS]])
   }
 
   /** Shop lighting: a warm wash down the fascia and across the soffit under the awning. */
@@ -737,15 +713,21 @@ class Streetscape {
     return y0 + .62
   }
 
-  private awning(block: Block, wallY: number, projection: number, color: number) {
+  private awning(block: Block, wallY: number, projection: number, color: number, striped = false) {
     const xFace = this.at(block, FACE_OUT)
     const xEdge = xFace + projection
     const za = block.z0 + .14, zb = block.z1 - .14
     const SOFFIT = 2.45, EDGE = 2.70
     // cloth: inclined top, flat soffit, deep fascia and closed ends
-    this.fabric.quadDir([xFace, wallY, zb], [xFace, wallY, za], [xEdge, EDGE, za], [xEdge, EDGE, zb], color, [.4, 1, 0])
+    const strips = striped ? Math.round((zb - za) / .37) : 1
+    for (let i = 0; i < strips; i++) {
+      const a = T.MathUtils.lerp(za, zb, i / strips)
+      const b = T.MathUtils.lerp(za, zb, (i + 1) / strips)
+      const cloth = striped && i % 2 ? 0xf4eddc : color
+      this.fabric.quadDir([xFace, wallY, b], [xFace, wallY, a], [xEdge, EDGE, a], [xEdge, EDGE, b], cloth, [.4, 1, 0])
+      this.fabric.quadDir([xEdge, SOFFIT, b], [xEdge, SOFFIT, a], [xEdge, EDGE, a], [xEdge, EDGE, b], shade(cloth, .92), [1, 0, 0])
+    }
     this.fabric.quadDir([xFace, SOFFIT, za], [xEdge, SOFFIT, za], [xEdge, SOFFIT, zb], [xFace, SOFFIT, zb], shade(color, .58), [0, -1, 0])
-    this.fabric.quadDir([xEdge, SOFFIT, zb], [xEdge, SOFFIT, za], [xEdge, EDGE, za], [xEdge, EDGE, zb], shade(color, .92), [1, 0, 0])
     this.fabric.quadDir([xFace, SOFFIT, za], [xEdge, SOFFIT, za], [xEdge, EDGE, za], [xFace, wallY, za], shade(color, .8), [0, 0, -1])
     this.fabric.quadDir([xEdge, SOFFIT, zb], [xFace, SOFFIT, zb], [xFace, wallY, zb], [xEdge, EDGE, zb], shade(color, .8), [0, 0, 1])
     // cream painted edge on the valance, then the iron arms under the cloth
@@ -765,116 +747,123 @@ class Streetscape {
     this.paint.quadDir([xFace, ya, block.z1], [xFace, ya, block.z0], [xFace, yb, block.z0], [xFace, yb, block.z1], panel, [1, 0, 0])
     this.paint.box(xFace - .02, xFace + .05, yb, yb + .05, block.z0, block.z1, shade(panel, 1.1))
     this.paint.box(xFace - .02, xFace + .05, ya - .05, ya, block.z0, block.z1, shade(panel, .82))
-    if (text) this.signText(1000, xFace + .015, block.z0 + .9, block.z1 - .9, ya + (yb - ya) * .18, yb - (yb - ya) * .1, text, ink, sub)
+    if (text) this.signText(xFace + .015, block.z0 + .9, block.z1 - .9, ya + (yb - ya) * .18, yb - (yb - ya) * .1, text, ink, sub)
   }
 
-  /* -- the two frontages ------------------------------------------------- */
+  /** Trimmed sash and belt courses along the Central Avenue return. */
+  private museumReturn(block: Block) {
+    const xFace = this.at(block, FACE_OUT)
+    const z = block.z1 + .023
+    const back = this.at(block, -block.depth + .06)
+    for (const y of [.12, 3.39, 4.69, 8.78, 12.42]) {
+      this.stone.box(back, xFace + .08, y, y + .13, z, z + .16, MARBLE)
+    }
+    for (const [sill, height] of [[1.15, 2.18], [5.60, 2.50], [9.48, 2.18]]) {
+      for (let i = 1; i <= 6; i++) {
+        const x = xFace - i * 2.86
+        const [a, b] = [x - .64, x + .64]
+        const y = sill + height
+        const cell = (i * 3 + Math.round(sill)) % 8
+        const panel = z + .025
+        this.sash.quadDir([a, sill, panel], [b, sill, panel], [b, y, panel], [a, y, panel], 0xffffff, [0, 0, 1],
+          [this.gridUv(cell, 4, 0, 0), this.gridUv(cell, 4, 1, 0), this.gridUv(cell, 4, 1, 1), this.gridUv(cell, 4, 0, 1)])
+        this.stone.box(a - .17, b + .17, sill - .14, sill, z, z + .20, MARBLE)
+        this.stone.box(a - .14, b + .14, y, y + .16, z, z + .12, MARBLE)
+        for (const xx of [a, x, b]) this.paint.box(xx - .035, xx + .035, sill, y, panel, z + .08, CREAM, PZ | PX | NX)
+        this.paint.box(a, b, sill + height * .53, sill + height * .53 + .058, panel, z + .085, CREAM, PZ | PY | NY)
+      }
+    }
+    for (let x = back + .42; x < xFace - .3; x += .64) {
+      this.copper.box(x, x + .17, 12.57, 12.95, z, z + .27, COPPER)
+    }
+    this.copper.box(back, xFace + .40, 12.93, 13.22, z, z + .38, COPPER)
+  }
 
   private terry(block: Block) {
-    const zc = (i: number) => block.z0 + 2 + i * 4
-    const bays = [0, 1, 2, 3, 4].map(zc)
-    const entrance = bays[2]
-    const displays = bays.filter((_, i) => i !== 2)
+    const width = block.z1 - block.z0
+    const middle = (block.z0 + block.z1) / 2
+    const bays = [middle - width / 3, middle, middle + width / 3]
+    const w2 = {sill: 5.52, head: 8.07}, w3 = {sill: 9.48, head: 11.68}
+    const brick = 0xaa5137
+    this.wall(block, 4.48, w2.sill, brick)
+    this.wall(block, w2.sill, w2.head, shade(brick, .97), bays.map(z => ({z, w: 1.58})))
+    this.wall(block, w2.head, w3.sill, brick)
+    this.wall(block, w3.sill, w3.head, shade(brick, .97), bays.map(z => ({z, w: 1.39})))
+    this.wall(block, w3.head, 13.61, brick)
+    this.shell(block, 13.61, shade(brick, .94))
+    this.roof(block, 13.52)
+    this.museumReturn(block)
 
-    // wall body: piers around each upper opening, spandrels, parapet
-    const w2 = {sill: 5.46, head: 7.86}, w3 = {sill: 9.22, head: 11.32}
-    const open2 = bays.map(z => ({z, w: 1.44})), open3 = bays.map(z => ({z, w: 1.36}))
-    this.wall(block, 4.90, w2.sill, OZARK)
-    this.wall(block, w2.sill, w2.head, shade(OZARK, .97), open2)
-    this.wall(block, w2.head, w3.sill, OZARK)
-    this.wall(block, w3.sill, w3.head, shade(OZARK, .97), open3)
-    this.wall(block, w3.head, 12.26, OZARK)
-    this.wall(block, 12.26, 13.78, shade(OZARK, .95))
-    // returns, roof, coping
-    this.returnWall(block, block.z1 + .02, .1, 13.78, shade(OZARK, .9), 1)
-    this.returnWall(block, block.z0 - .02, .1, 13.78, shade(OZARK, .9), -1)
-    this.shell(block, 13.78, shade(OZARK, .8))
-    this.room(block, -3.32, 0xbfa887, 3.5, "WALTON'S 5 & 10")
-    this.stone.box(this.at(block, WALL_BACK), this.at(block, FACE_OUT + .08), 13.78, 13.94, block.z0 - .04, block.z1 + .04, MARBLE)
-    this.roof(block, 11.38)
-
-    // storefront band: kick, glazing, transom, 1950s stucco fascia, marble belt
-    this.groundWall(block, [...displays.map(z => ({z, w: 3.44})), {z: entrance, w: 2.24}], .12, 3.54, CREAM)
-    for (const z of displays) this.storefront(block, z, 3.44, .96, 3.54, 3.10, z < 5 ? 0 : 1)
-    this.doorway(block, entrance, 2.24, 3.26)
-    this.paint.quadDir([this.at(block, FACE_OUT), 3.24, entrance + 1.13], [this.at(block, FACE_OUT), 3.24, entrance - 1.13],
-      [this.at(block, FACE_OUT), 3.56, entrance - 1.13], [this.at(block, FACE_OUT), 3.56, entrance + 1.13], CREAM, [1, 0, 0])
-    for (const z of [block.z0 + .22, block.z0 + 4, block.z0 + 8, block.z0 + 12, block.z1 - .22]) {
-      const wide = z === block.z0 + .22 || z === block.z1 - .22
-      const half = wide ? .23 : .14
-      const xFace = this.at(block, FACE_OUT)
-      this.paint.box(xFace - .12, xFace + (wide ? .05 : .02), .12, 3.56, z - half, z + half, CREAM)
-      this.stone.box(xFace - .14, xFace + (wide ? .07 : .03), .12, .72, z - half - .03, z + half + .03, MARBLE)
-      this.paint.box(xFace - .12, xFace + (wide ? .06 : .03), 3.28, 3.56, z - half - .04, z + half + .04, shade(CREAM, .95))
+    this.groundWall(block, [{z:bays[0],w:3.38}, {z:bays[1],w:2.22}, {z:bays[2],w:3.38}], .11, 3.54, 0xc8b194)
+    this.storefront(block, bays[0], 3.38, .43, 3.54, 3.09, 0)
+    this.storefront(block, bays[2], 3.38, .45, 3.54, 3.09, 1)
+    this.doorway(block, bays[1], 2.22, 3.26, 'MUSEUM')
+    this.room(block, -3.32, 0xbea787, 3.5, 'THE SPARK CAFÉ')
+    this.fascia(block, 3.54, 4.48, 0x864b3a)
+    for (const z of bays) {
+      this.sashWindow(block, z, w2.sill, 1.58, w2.head - w2.sill, 1)
+      this.sashWindow(block, z, w3.sill, 1.39, w3.head - w3.sill, 5)
     }
-    this.fascia(block, 3.54, 4.58, CREAM, "WALTON'S 5 - 10", 0x8d3630, 'BENTONVILLE · ARKANSAS')
-    this.stone.box(this.at(block, FACE_OUT - .02), this.at(block, FACE_OUT + .09), 4.58, 4.90, block.z0, block.z1, MARBLE)
-    this.stone.box(this.at(block, FACE_OUT - .02), this.at(block, FACE_OUT + .07), 8.30, 8.50, block.z0, block.z1, MARBLE)
-
-    // upper windows and the pale copper cornice
-    const rr = hash(90210)
-    for (const z of bays) this.sashWindow(block, z, w2.sill, 1.44, w2.head - w2.sill, 0 + Math.floor(rr() * 3))
-    for (const z of bays) this.sashWindow(block, z, w3.sill, 1.36, w3.head - w3.sill, 3 + Math.floor(rr() * 5))
-    const top = this.cornice(block, 12.26, .54)
-    this.stone.box(this.at(block, WALL_BACK), this.at(block, FACE_OUT + .02), 13.90, 13.96, block.z0 - .02, block.z1 + .02, MARBLE)
-
-    this.awning(block, 3.44, 1.92, AWNING)
-    this.shopLight(block, 4.52, 3.56, 2.45, 1.92)
+    const front = this.at(block, FACE_OUT)
+    for (const z of [block.z0 + .31, block.z1 - .31]) {
+      for (let y = 4.7; y < 12.5; y += .76) this.stone.box(front - .04, front + .085, y, y + .19, z - .21, z + .21, MARBLE)
+    }
+    this.paint.box(front, front + .055, 4.68, 5.26, middle - 3.8, middle + 3.8, 0x294863, PX | PY | NY)
+    this.signText(front + .059, middle - 3.7, middle + 3.7, 4.68, 5.26, 'The Walmart Museum', 0xf2e7d1)
+    this.signText(front + .017, middle + 1.50, block.z1 - .55, 3.66, 4.13, 'THE SPARK CAFÉ', 0xf7e8c6)
+    this.cornice(block, 12.49, .48)
+    this.stone.box(front - .23, front + .14, 13.10, 13.67, middle - 1.98, middle + 1.98, MARBLE)
+    this.signText(front + .146, middle - 1.92, middle + 1.92, 13.12, 13.62, 'TERRY BLOCK', 0x534139)
+    this.shopLight(block, 4.50, 3.55, 3.25, 1.38)
     this.count++
-    return top
   }
 
-  private paperInk(block: Block) {
-    const bays = [block.z0 + 2, block.z0 + 6, block.z1 - 2]
-    const entrance = bays[1]
-    const displays = [bays[0], bays[2]]
-    const wall = STUCCO
-    const w2 = {sill: 4.98, head: 7.02}, w3 = {sill: 8.16, head: 9.96}
-    const open2 = bays.map(z => ({z, w: 1.30})), open3 = bays.map(z => ({z, w: 1.22}))
-    this.wall(block, 4.40, w2.sill, wall, [], this.stucco)
-    this.wall(block, w2.sill, w2.head, shade(wall, .99), open2, this.stucco)
-    this.wall(block, w2.head, w3.sill, wall, [], this.stucco)
-    this.wall(block, w3.sill, w3.head, shade(wall, .99), open3, this.stucco)
-    this.wall(block, w3.head, 10.26, wall, [], this.stucco)
-    this.wall(block, 10.26, 11.32, shade(wall, .96), [], this.stucco)
-    this.returnWall(block, block.z1 + .02, .1, 11.32, shade(wall, .94), 1, this.stucco)
-    this.returnWall(block, block.z0 - .02, .1, 11.32, shade(wall, .94), -1, this.stucco)
-    this.shell(block, 11.32, shade(wall, .9), this.stucco)
-    this.roof(block, 11.38)
-    this.room(block, -3.32, 0xd6cdb4, 3.2, 'PAPER & INK')
-    this.stone.box(this.at(block, WALL_BACK), this.at(block, FACE_OUT + .07), 11.32, 11.46, block.z0 - .03, block.z1 + .03, MARBLE)
-
-    this.groundWall(block, [...displays.map(z => ({z, w: 3.30})), {z: entrance, w: 2.10}], .1, 3.30, PALE)
-    for (const z of displays) this.storefront(block, z, 3.30, .86, 3.26, 2.86, 2)
-    this.doorway(block, entrance, 2.10, 3.00)
-    this.paint.quadDir([this.at(block, FACE_OUT), 2.98, entrance + 1.06], [this.at(block, FACE_OUT), 2.98, entrance - 1.06],
-      [this.at(block, FACE_OUT), 3.32, entrance - 1.06], [this.at(block, FACE_OUT), 3.32, entrance + 1.06], PALE, [1, 0, 0])
-    for (const z of [block.z0 + .2, bays[0] + 2, bays[2] - 2, block.z1 - .2]) {
-      const xFace = this.at(block, FACE_OUT)
-      this.paint.box(xFace - .12, xFace + .04, .1, 3.30, z - .16, z + .16, PALE)
-      this.stone.box(xFace - .14, xFace + .05, .1, .5, z - .19, z + .19, MARBLE)
+  private walton(block: Block) {
+    const middle = (block.z0 + block.z1) / 2
+    const width = block.z1 - block.z0
+    const bays = [middle - width * .37, middle - width * .18, middle + width * .18, middle + width * .37]
+    const w2 = {sill: 5.2, head: 7.07}
+    const upper = [middle - width * .30, middle, middle + width * .30]
+    const white = 0xf0ede2
+    this.wall(block, 4.48, w2.sill, white, [], this.stucco)
+    this.wall(block, w2.sill, w2.head, shade(white, .98), upper.map(z => ({z, w: .96})), this.stucco)
+    this.wall(block, w2.head, 8.55, white, [], this.stucco)
+    this.shell(block, 8.55, shade(white, .93), this.stucco)
+    this.roof(block, 8.44)
+    const front = this.at(block, FACE_OUT)
+    // The plain white parapet and stepped crown distinguish the dime-store
+    // facade from the brick museum next door.
+    this.copper.box(front - .29, front + .12, 8.53, 8.64, block.z0, block.z1, CREAM)
+    for (let i = 0; i < 12; i++) {
+      const a = i / 12, b = (i + 1) / 12
+      const z0 = middle + (a - .5) * width * .48, z1 = middle + (b - .5) * width * .48
+      const top = (t: number) => 8.61 + .47 * Math.sin(Math.PI * t)
+      this.stucco.quadDir([front, 8.56, z1], [front, 8.56, z0], [front, top(a), z0], [front, top(b), z1], white, [1, 0, 0])
+      this.copper.quadDir([front + .01, top(b) - .075, z1], [front + .01, top(a) - .075, z0],
+        [front + .01, top(a), z0], [front + .01, top(b), z1], CREAM, [1,0,0])
+      this.copper.quadDir([front + .01, top(a), z0], [front + .01, top(b), z1],
+        [front - .29, top(b), z1], [front - .29, top(a), z0], CREAM, [0,1,0])
     }
-    this.fascia(block, 3.26, 4.16, PALE, 'PAPER & INK', 0x33534a, 'STATIONERY · PRESS')
-    this.stone.box(this.at(block, FACE_OUT - .02), this.at(block, FACE_OUT + .07), 4.16, 4.42, block.z0, block.z1, MARBLE)
-    this.stone.box(this.at(block, FACE_OUT - .02), this.at(block, FACE_OUT + .06), 7.44, 7.60, block.z0, block.z1, MARBLE)
-    const rr = hash(70117)
-    for (const z of bays) this.sashWindow(block, z, w2.sill, 1.30, w2.head - w2.sill, Math.floor(rr() * 8), PALE)
-    for (const z of bays) this.sashWindow(block, z, w3.sill, 1.22, w3.head - w3.sill, Math.floor(rr() * 8), PALE)
-    this.cornice(block, 10.26, .40, shade(COPPER, .97))
-    this.awning(block, 3.18, 1.70, AWNING_DEEP)
-    this.shopLight(block, 4.10, 3.28, 2.45, 1.70)
+    this.room(block, -3.32, 0xc0ac88, 3.48, "WALTON'S 5 & 10")
+    this.groundWall(block, [...bays.map(z => ({z, w: 3.28})), {z:middle,w:2.50}], .12, 3.54, PALE)
+    for (const z of bays) this.storefront(block, z, 3.28, .72, 3.54, 3.12, z < middle ? 2 : 3)
+    this.doorway(block, middle, 2.50, 3.26, '105')
+    this.fascia(block, 3.54, 4.48, white, "5-10   WALTON'S   5-10", 0xc12b2c)
+    for (const z of upper) this.sashWindow(block, z, w2.sill, .96, w2.head - w2.sill, 2, CREAM)
+    this.awning(block, 3.48, 1.72, 0xba262e, true)
+    this.shopLight(block, 4.46, 3.55, 2.45, 1.72)
     this.count++
   }
 
   build() {
     const hero = HERO_LOT
     const neighbour = NEIGHBOUR_LOT
-    if (hero && hero.face === 'E') this.terry({z0: hero.z - hero.d / 2, z1: hero.z + hero.d / 2, front: hero.x + hero.w / 2, depth: hero.w})
-    if (neighbour && neighbour.face === 'E') this.paperInk({z0: neighbour.z - neighbour.d / 2, z1: neighbour.z + neighbour.d / 2, front: neighbour.x + neighbour.w / 2, depth: neighbour.w})
+    if (hero.face === 'E') this.walton({z0: hero.z - hero.d / 2, z1: hero.z + hero.d / 2, front: hero.x + hero.w / 2, depth: hero.w})
+    if (neighbour.face === 'E') this.terry({z0: neighbour.z - neighbour.d / 2, z1: neighbour.z + neighbour.d / 2, front: neighbour.x + neighbour.w / 2, depth: neighbour.w})
 
     const batches: [Batch, string][] = [
       [this.brick, 'Terry Block brick'],
-      [this.stucco, 'Paper & Ink stucco'],
+      [this.stucco, 'Walton’s white stucco'],
       [this.stone, 'Terry Block marble'],
       [this.paint, 'Terry Block paint'],
       [this.copper, 'Terry Block cornice'],
@@ -886,7 +875,7 @@ class Streetscape {
       [this.wash, 'Terry Block wall wash'],
       [this.roomBatch, 'Terry Block shop rooms'],
     ]
-    for (const batch of this.signs) batches.push([batch, 'Terry Block lettering'])
+    batches.push([this.signs, 'Terry Block lettering'])
     for (const [batch, name] of batches) {
       const mesh = batch.mesh(name)
       if (!mesh) continue
@@ -903,12 +892,12 @@ class Streetscape {
     const n = clamp01(night), w = clamp01(wet)
     const sash = this.sash.material as T.MeshLambertMaterial
     sash.emissiveIntensity = .10 + 1.05 * n
-    for (const batch of this.signs) (batch.material as T.MeshLambertMaterial).emissiveIntensity = .06 + .52 * n
+    ;(this.signs.material as T.MeshLambertMaterial).emissiveIntensity = .06 + .52 * n
     const glow = this.glow.material as T.MeshLambertMaterial
     glow.emissiveIntensity = .35 + 2.7 * n
-    const glass = this.glass.material as T.MeshPhongMaterial
+    const glass = this.glass.material
     glass.opacity = .24 - .10 * n
-    glass.specular.setRGB(.76 + .14 * w, .84 + .08 * w, .83 + .08 * w)
+    if (glass instanceof T.MeshPhongMaterial) glass.specular.setRGB(.76 + .14 * w, .84 + .08 * w, .83 + .08 * w)
     const spill = this.spill.material as T.MeshBasicMaterial
     spill.opacity = .02 + .30 * n + .10 * w
     const wash = this.wash.material as T.MeshBasicMaterial
@@ -929,8 +918,8 @@ export class TerryBlock {
   readonly count: number
   private readonly model: Streetscape
 
-  constructor(scene: T.Scene) {
-    this.model = new Streetscape()
+  constructor(scene: T.Scene, software = false) {
+    this.model = new Streetscape(software)
     this.model.build()
     this.group = this.model.group
     this.count = this.model.count
@@ -951,6 +940,6 @@ export function isTerryBlockFacade(footprint: Footprint) {
   return footprint.label === HERO || footprint.label === NEIGHBOUR
 }
 
-export function addTerryBlock(scene: T.Scene) {
-  return new TerryBlock(scene)
+export function addTerryBlock(scene: T.Scene, software = false) {
+  return new TerryBlock(scene, software)
 }

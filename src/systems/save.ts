@@ -6,6 +6,7 @@ export function readSave():SaveData|null {
   try{
     const s=JSON.parse(localStorage.getItem(key)||'null');
     if(s?.version!==1||![s.x,s.z,s.yaw,s.cash,s.health,s.hour,s.stars].every(Number.isFinite))return null;
+    if(Math.abs(s.x)>10_000||Math.abs(s.z)>10_000)return null;
     const v=s.vehicle,vehicle=v&&vehicleKinds.has(v.kind)&&[v.color,v.damage,v.odometer].every(Number.isFinite)
       ?{kind:v.kind,color:v.color,damage:Math.max(0,Math.min(100,v.damage)),odometer:Math.max(0,v.odometer)}:null;
     return {version:1,x:s.x,z:s.z,yaw:s.yaw,cash:Math.max(0,s.cash),health:Math.max(1,Math.min(100,s.health)),hour:s.hour,stars:Math.trunc(Math.max(0,Math.min(3,s.stars))),activities:s.activities,vehicle};

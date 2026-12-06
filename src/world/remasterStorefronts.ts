@@ -1,9 +1,11 @@
 import * as T from 'three'
 import {showroomDepth} from './shopDepth'
+import {isHistoricChurch} from './downtownLandmarks'
 import {buildings, type Footprint} from './mapData'
 
-type Item = {m: Float32Array; color: T.Color; cell: number}
-type Batch = {geometry: T.BufferGeometry; material: T.Material; cells: boolean; items: Item[]}
+type Item = {m: Float32Array; color: T.Color; cell: number; detail: boolean}
+type Batch = {geometry: T.BufferGeometry; material: T.Material; cells: boolean; mesh?: T.InstancedMesh}
+type Frontage = {x: number; z: number; sin: number; cos: number; bound: T.Sphere; items: Item[][]; lod: 0 | 1 | 2}
 
 const painted = [0xd6c9ad, 0x778a74, 0xe1dccd, 0x6d3a30, 0x35544b, 0x3b403c, 0xb7a98c]
 const stone = 0xc9c2ae
@@ -23,11 +25,13 @@ const hash = (seed: number) => {
 const pick = <A>(a: A[], r: () => number) => a[Math.floor(r() * a.length)]
 const shade = (hex: number, k: number) => new T.Color(hex).multiplyScalar(k)
 
-function interiorAtlas() {
+function interiorAtlas(software: boolean) {
   const cell = 512, cols = 4
   const c = document.createElement('canvas')
-  c.width = c.height = cell * cols
+  const scale = software ? .5 : 1
+  c.width = c.height = cell * cols * scale
   const g = c.getContext('2d')!
+  g.scale(scale, scale)
   for (let n = 0; n < cols * cols; n++) {
     const r = hash(9109 + n * 7919), ox = n % cols * cell, oy = Math.floor(n / cols) * cell
     g.save(); g.translate(ox, oy); g.beginPath(); g.rect(0, 0, cell, cell); g.clip()
@@ -95,7 +99,7 @@ function interiorAtlas() {
   }
   const map = new T.CanvasTexture(c)
   map.colorSpace = T.SRGBColorSpace
-  map.anisotropy = 4
+  map.anisotropy = software ? 1 : 4
   return map
 }
 
@@ -143,41 +147,53 @@ const bulbGeo = new T.IcosahedronGeometry(.5, 0)
 
 export interface StorefrontOptions {
   include?: (footprint: Footprint) => boolean
+  software?: boolean
 }
 
 export class Storefronts {
   readonly group = new T.Group()
   readonly count: number
+  private readonly software: boolean
   private readonly batches: Batch[] = []
-  private readonly backMat: T.MeshLambertMaterial
+  private readonly frontages: Frontage[] = []
+  private readonly selected: {front: Frontage; detail: boolean}[] = []
+  private readonly frustum = new T.Frustum()
+  private readonly projectionView = new T.Matrix4()
+  private readonly previousEye = new T.Vector3(Infinity, Infinity, Infinity)
+  private readonly previousDirection = new T.Vector3()
+  private readonly direction = new T.Vector3()
+  private previousProjection = 0
+  private readonly backMat: T.MeshBasicMaterial | T.MeshLambertMaterial
   private readonly glassMat: T.MeshPhongMaterial
   private readonly reflectMat: T.MeshBasicMaterial
   private readonly glowMat: T.MeshLambertMaterial
   private readonly spillMat: T.MeshBasicMaterial
 
   constructor(private readonly scene: T.Scene, options: StorefrontOptions = {}) {
-    const atlas = interiorAtlas(), reflections = reflectionMap(), spillTexture = spillMap()
-    this.backMat = new T.MeshLambertMaterial({map: atlas, emissive: 0xffffff, emissiveMap: atlas, emissiveIntensity: .2})
-    this.backMat.onBeforeCompile = s => {
-      s.vertexShader = 'attribute float interiorCell;\n' + s.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
+    const software = this.software = options.software ?? false
+    const atlas = interiorAtlas(software)
+    this.backMat = software
+      ? new T.MeshBasicMaterial({map: atlas})
+      : new T.MeshLambertMaterial({map: atlas, emissive: 0xffffff, emissiveMap: atlas, emissiveIntensity: .2})
+    this.backMat.onBeforeCompile = shader => {
+      shader.vertexShader = 'attribute float interiorCell;\n' + shader.vertexShader.replace('#include <uv_vertex>', `
+        #include <uv_vertex>
         vMapUv = vec2((mod(interiorCell,4.)+.006+.988*uv.x)/4.,(3.-floor(interiorCell/4.)+.006+.988*uv.y)/4.);
-        vEmissiveMapUv = vMapUv;`)
+        ${software ? '' : 'vEmissiveMapUv = vMapUv;'}`)
     }
-    this.backMat.customProgramCacheKey = () => 'storefront-back'
+    this.backMat.customProgramCacheKey = () => software ? 'storefront-lightweight-back' : 'storefront-back'
     this.glassMat = new T.MeshPhongMaterial({color: 0xa9bcb8, specular: 0xdfeeea, shininess: 120, transparent: true, opacity: .20, depthWrite: false})
-    this.reflectMat = new T.MeshBasicMaterial({map: reflections, transparent: true, opacity: .10, depthWrite: false, blending: T.AdditiveBlending, color: 0xc2d9da})
+    this.reflectMat = new T.MeshBasicMaterial({map: software ? null : reflectionMap(), transparent: true, opacity: .10, depthWrite: false, blending: T.AdditiveBlending, color: 0xc2d9da})
     this.glowMat = new T.MeshLambertMaterial({emissive: 0xffffff, emissiveIntensity: .1})
     this.glowMat.onBeforeCompile = s => {
       s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance *= diffuseColor.rgb;')
     }
     this.glowMat.customProgramCacheKey = () => 'storefront-glow'
-    this.spillMat = new T.MeshBasicMaterial({map: spillTexture, transparent: true, opacity: .04, depthWrite: false, blending: T.AdditiveBlending})
+    this.spillMat = new T.MeshBasicMaterial({map: software ? null : spillMap(), transparent: true, opacity: .04, depthWrite: false, blending: T.AdditiveBlending})
 
-    const batches = this.batches
     const batch = (geometry: T.BufferGeometry, material: T.Material, cells = false) => {
-      const b: Batch = {geometry, material, cells, items: []}
-      batches.push(b)
-      return b
+      this.batches.push({geometry, material, cells})
+      return this.batches.length - 1
     }
     const paint = batch(boxGeo, new T.MeshLambertMaterial())
     const back = batch(planeGeo, this.backMat, true)
@@ -187,19 +203,23 @@ export class Storefronts {
     const strip = batch(boxGeo, this.glowMat)
     const spill = batch(tileGeo, this.spillMat)
 
-    const put = (b: Batch, x: number, y: number, z: number, w: number, h: number, d: number, yaw: number, color: number, cell = -1) => {
-      dummy.position.set(x, y, z); dummy.rotation.set(0, yaw, 0, 'YXZ'); dummy.scale.set(w, h, d); dummy.updateMatrix()
-      b.items.push({m: new Float32Array(dummy.matrix.elements), color: new T.Color(color), cell})
-    }
-
     let count = 0
     for (const b of buildings) {
-      if (!retail.has(b.style) || options.include && !options.include(b)) continue
+      if (!retail.has(b.style) || isHistoricChurch(b) || options.include && !options.include(b)) continue
       const yaw = yawOf(b.face)
       const c = Math.cos(yaw), s = Math.sin(yaw)
       const W = Math.abs(c) > .5 ? b.w : b.d, D = Math.abs(c) > .5 ? b.d : b.w
       const front = D / 2
       const point = (u: number, n: number): [number, number] => [b.x + u * c + n * s, b.z - u * s + n * c]
+      const [frontX, frontZ] = point(0, front)
+      const items = this.batches.map((): Item[] => [])
+      this.frontages.push({x: frontX, z: frontZ, sin: s, cos: c,
+        bound: new T.Sphere(new T.Vector3(frontX, 1.4, frontZ), W / 2 + 7), items, lod: 0})
+      const put = (batch: number, x: number, y: number, z: number, w: number, h: number, d: number, rotation: number, color: number, cell = -1, detail = false) => {
+        if (software && (detail || batch === glass || batch === reflect || batch === glow || batch === strip || batch === spill)) return
+        dummy.position.set(x, y, z); dummy.rotation.set(0, rotation, 0, 'YXZ'); dummy.scale.set(w, h, d); dummy.updateMatrix()
+        items[batch].push({m: new Float32Array(dummy.matrix.elements), color: new T.Color(color), cell, detail})
+      }
       const r = hash((b.x * 2438 + b.z * 3671) | 0)
       const bayCount = Math.max(3, Math.floor(W / 4))
       const span = W - .44
@@ -220,7 +240,7 @@ export class Storefronts {
         const [x, z] = point(origin + i * bay, front + frameDepth / 2)
         put(paint, x, 1.36, z, .40, 2.72, frameDepth, yaw, frame)
         const [cx, cz] = point(origin + i * bay, front + .31)
-        put(paint, cx, .14, cz, .52, .28, .62, yaw, shade(frame, .72).getHex())
+        put(paint, cx, .14, cz, .52, .28, .62, yaw, shade(frame, .72).getHex(), -1, true)
       }
 
       for (let i = 0; i < bayCount; i++) {
@@ -242,34 +262,35 @@ export class Storefronts {
           const [rx, rz] = point(u, front + .405)
           put(paint, rx, 2.32, rz, inner, .06, .05, yaw, frame)
           const [vx, vz] = point(u, front + .375)
-          put(reflect, vx, 1.445, vz, inner - .02, 1.72, 1, yaw, 0xffffff)
-          const [px, pz] = point(u, backdrop)
+          put(reflect, vx, 1.445, vz, inner - .02, 1.72, 1, yaw, 0xffffff, -1, true)
+          const [px, pz] = point(u, software ? front+.195 : backdrop)
           put(back, px, 1.50, pz, inner - .02, 2.32, 1, yaw, 0xffffff, Math.floor(r() * 16))
+          if (software) continue
           const [fx, fz] = point(u, roomMid)
-          put(paint, fx, .565, fz, inner - .04, .04, .19+depth, yaw, floor)
+          put(paint, fx, .565, fz, inner - .04, .04, .19+depth, yaw, floor, -1, true)
           for (const side of [-1, 1]) {
             const [jx, jz] = point(u + side * (bay / 2 - .135), roomMid)
-            put(paint, jx, 1.445, jz, .07, 1.72, .20+depth, yaw, reveals)
+            put(paint, jx, 1.445, jz, .07, 1.72, .20+depth, yaw, reveals, -1, true)
           }
           const [ox, oz] = point(u, roomMid)
-          put(paint, ox, 2.315, oz, inner - .02, .06, .20+depth, yaw, reveals)
+          put(paint, ox, 2.315, oz, inner - .02, .06, .20+depth, yaw, reveals, -1, true)
           for (let k = 0; k < 3; k++) {
             const y = .95 + k * .45
             const [shx, shz] = point(u, depth?backdrop+.41:front+.255)
-            put(paint, shx, y, shz, inner - .12, .035,depth?.49:.115, yaw, shelf)
+            put(paint, shx, y, shz, inner - .12, .035,depth?.49:.115, yaw, shelf, -1, true)
             for (let j = 0; j < 2; j++) {
               const [gxx, gzz] = point(u - inner * .22 + j * inner * .30 + (r() - .5) * .08,depth?backdrop+.45:front+.275)
-              put(paint, gxx, y + .085, gzz, .13 + r() * .11, .13 + r() * .10, .085, yaw, pick(goods, r))
+              put(paint, gxx, y + .085, gzz, .13 + r() * .11, .13 + r() * .10, .085, yaw, pick(goods, r), -1, true)
             }
           }
           const [bxx, bzz] = point(u + (r() - .5) * .35, front + .27)
-          put(glow, bxx, 2.24, bzz, .145, .13, .145, yaw, 0xffd7a0)
+          put(glow, bxx, 2.24, bzz, .145, .13, .145, yaw, 0xffd7a0, -1, true)
           const [cxx, czz] = point(u + (r() - .5) * .35, front + .27)
-          put(strip, cxx, 2.40, czz, .018, .22, .018, yaw, 0x4a4138)
+          put(strip, cxx, 2.40, czz, .018, .22, .018, yaw, 0x4a4138, -1, true)
           const [lsx, lsz] = point(u, front + .285)
-          put(strip, lsx, 2.305, lsz, inner - .34, .025, .05, yaw, 0xffe0b0)
+          put(strip, lsx, 2.305, lsz, inner - .34, .025, .05, yaw, 0xffe0b0, -1, true)
           const [spx, spz] = point(u, front + 1.02)
-          put(spill, spx, .045, spz, inner + .16, 1, 1.65, yaw, 0xffd2a2)
+          put(spill, spx, .045, spz, inner + .16, 1, 1.65, yaw, 0xffd2a2, -1, true)
         } else {
           const [dx, dz] = point(u, front + .35)
           put(glass, dx, 1.36, dz, .98, 2.12, 1, yaw, 0xffffff)
@@ -277,54 +298,112 @@ export class Storefronts {
             const [jx, jz] = point(u + side * .52, front + .39)
             put(paint, jx, 1.36, jz, .07, 2.12, .05, yaw, trim)
             const [rx, rz] = point(u + side * (bay / 2 - .135), front + .265)
-            put(paint, rx, 1.36, rz, .08, 2.20, .24, yaw, reveals)
+            put(paint, rx, 1.36, rz, .08, 2.20, .24, yaw, reveals, -1, true)
           }
           const [tx, tz] = point(u, front + .37)
           put(paint, tx, 2.44, tz, 1.06, .07, .05, yaw, trim)
           const [kx, kz] = point(u, front + .375)
-          put(paint, kx, .22, kz, .92, .18, .03, yaw, shade(trim, .85).getHex())
+          put(paint, kx, .22, kz, .92, .18, .03, yaw, shade(trim, .85).getHex(), -1, true)
           const [gx, gz] = point(u + .34, front + .395)
-          put(paint, gx, 1.04, gz, .05, .24, .05, yaw, iron)
+          put(paint, gx, 1.04, gz, .05, .24, .05, yaw, iron, -1, true)
           const [hx2, hz2] = point(u, front + .26)
-          put(paint, hx2, 2.315, hz2, inner - .02, .06, .20, yaw, reveals)
+          put(paint, hx2, 2.315, hz2, inner - .02, .06, .20, yaw, reveals, -1, true)
           const [bx2, bz2] = point(u, front + .29)
-          put(strip, bx2, 2.50, bz2, inner - .30, .26, .035, yaw, 0xffe0b0)
+          put(strip, bx2, 2.50, bz2, inner - .30, .26, .035, yaw, 0xffe0b0, -1, true)
           const [sx2, sz2] = point(u, front + .72)
-          put(spill, sx2, .045, sz2, 1.5, 1, 1.1, yaw, 0xffd2a2)
+          put(spill, sx2, .045, sz2, 1.5, 1, 1.1, yaw, 0xffd2a2, -1, true)
         }
       }
       count++
     }
 
-    for (const b of this.batches) {
-      if (!b.items.length) continue
-      const geometry = b.cells ? b.geometry.clone() : b.geometry
-      if (b.cells) geometry.setAttribute('interiorCell', new T.InstancedBufferAttribute(new Float32Array(b.items.length), 1))
-      const mesh = new T.InstancedMesh(geometry, b.material, b.items.length)
-      mesh.name = 'Ozark storefronts'
-      mesh.instanceColor = new T.InstancedBufferAttribute(new Float32Array(b.items.length * 3), 3)
-      mesh.castShadow = false
-      mesh.receiveShadow = false
-      for (let i = 0; i < b.items.length; i++) {
-        const it = b.items[i]
-        ;(mesh.instanceMatrix.array as Float32Array).set(it.m, i * 16)
-        mesh.setColorAt(i, it.color)
-        if (b.cells) (geometry.attributes.interiorCell as T.InstancedBufferAttribute).setX(i, it.cell)
-      }
-      mesh.instanceMatrix.needsUpdate = true
-      mesh.instanceColor.needsUpdate = true
-      if (b.cells) geometry.attributes.interiorCell.needsUpdate = true
-      mesh.computeBoundingSphere()
-      this.group.add(mesh)
-      b.items.length = 0
-    }
     this.count = count
-    this.group.name = 'Ozark after-hours storefronts'
+    this.group.name = 'Bentonville storefronts'
     scene.add(this.group)
   }
 
-  update(night: number, wet: number) {
+  private stream(camera: T.Camera) {
+    camera.getWorldDirection(this.direction)
+    const eye = camera.position
+    const projection = camera.projectionMatrix.elements[0]
+    if (eye.distanceToSquared(this.previousEye) < 4 &&
+        this.direction.dot(this.previousDirection) > .998 &&
+        projection === this.previousProjection) return
+    this.previousEye.copy(eye)
+    this.previousDirection.copy(this.direction)
+    this.previousProjection = projection
+    this.frustum.setFromProjectionMatrix(this.projectionView.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+
+    this.selected.length = 0
+    let changed = false
+    for (const front of this.frontages) {
+      const dx = eye.x - front.x, dz = eye.z - front.z
+      const depth = dx * front.sin + dz * front.cos
+      const side = Math.max(0, Math.abs(dx * front.cos - dz * front.sin) - front.bound.radius + 7)
+      const distance = Math.hypot(depth, side)
+      let lod: Frontage['lod'] = 0
+      // The base city retains masonry and shop silhouettes outside the shop-detail radius.
+      if (distance <= (this.software ? 72 : 128) && depth >= -6 && this.frustum.intersectsSphere(front.bound)) {
+        lod = !this.software && distance < (front.lod === 2 ? 48 : 44) ? 2 : 1
+        this.selected.push({front, detail: lod === 2})
+      }
+      changed ||= front.lod !== lod
+      front.lod = lod
+    }
+    if (!changed) return
+
+    for (let layer = 0; layer < this.batches.length; layer++) {
+      const batch = this.batches[layer]
+      let count = 0
+      for (const {front, detail} of this.selected) {
+        for (const item of front.items[layer]) if (detail || !item.detail) count++
+      }
+      if (count === 0) {
+        if (batch.mesh) batch.mesh.count = 0
+        continue
+      }
+      if (!batch.mesh || count > batch.mesh.instanceMatrix.count) {
+        if (batch.mesh) this.disposeMesh(batch)
+        const capacity = Math.max(32, 2 ** Math.ceil(Math.log2(count * 1.15)))
+        const geometry = batch.cells ? batch.geometry.clone() : batch.geometry
+        if (batch.cells) geometry.setAttribute('interiorCell', new T.InstancedBufferAttribute(new Float32Array(capacity), 1).setUsage(T.DynamicDrawUsage))
+        const mesh = batch.mesh = new T.InstancedMesh(geometry, batch.material, capacity)
+        mesh.name = 'Bentonville storefront details'
+        mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+        mesh.instanceColor = new T.InstancedBufferAttribute(new Float32Array(capacity * 3), 3).setUsage(T.DynamicDrawUsage)
+        mesh.frustumCulled = false // Each active storefront has already been culled against its own bounds.
+        this.group.add(mesh)
+      }
+      const mesh = batch.mesh
+      const cells = batch.cells ? mesh.geometry.getAttribute('interiorCell') as T.InstancedBufferAttribute : undefined
+      mesh.count = 0
+      for (const {front, detail} of this.selected) {
+        for (const item of front.items[layer]) {
+          if (item.detail && !detail) continue
+          const index = mesh.count++
+          ;(mesh.instanceMatrix.array as Float32Array).set(item.m, index * 16)
+          mesh.setColorAt(index, item.color)
+          cells?.setX(index, item.cell)
+        }
+      }
+      const upload = (attribute: T.InstancedBufferAttribute) => {
+        attribute.clearUpdateRanges()
+        attribute.addUpdateRange(0, count * attribute.itemSize)
+        attribute.needsUpdate = true
+      }
+      upload(mesh.instanceMatrix)
+      upload(mesh.instanceColor!)
+      if (cells) upload(cells)
+    }
+  }
+
+  update(night: number, wet: number, camera?: T.Camera) {
+    if (camera) this.stream(camera)
     const n = clamp01(night), w = clamp01(wet)
+    if (this.backMat instanceof T.MeshBasicMaterial) {
+      this.backMat.color.setScalar(.76 + .50 * n)
+      return
+    }
     this.backMat.emissiveIntensity = .34 + 1.86 * n
     this.glowMat.emissiveIntensity = .30 + 2.6 * n
     this.glassMat.opacity = .23 - .09 * n
@@ -333,12 +412,17 @@ export class Storefronts {
     this.spillMat.opacity = .025 + .34 * n + .12 * w
   }
 
+  private disposeMesh(batch: Batch) {
+    const mesh = batch.mesh!
+    this.group.remove(mesh)
+    mesh.dispose()
+    if (batch.cells) mesh.geometry.dispose()
+  }
+
   dispose() {
     this.scene.remove(this.group)
-    for (const b of this.batches) {
-      if (b.cells) b.geometry.dispose()
-      b.material.dispose()
-    }
+    for (const batch of this.batches) if (batch.mesh) this.disposeMesh(batch)
+    for (const material of new Set(this.batches.map(batch => batch.material))) material.dispose()
     this.backMat.map?.dispose()
     this.reflectMat.map?.dispose()
     this.spillMat.map?.dispose()
