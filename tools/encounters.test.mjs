@@ -108,3 +108,14 @@ test('outfitter is a walk-in venue and game wires provoke, save, and kit keys', 
   assert.match(game, /encounters\.useBlaster\(/);
   assert.match(game, /encounters\.useBeacon\(/);
 });
+
+test('tackling someone already dazed keeps them seated instead of resetting their mood', () => {
+  const {api} = hooks(), e = new Encounters(api), peds = [ped(1, 0)];
+  e.provoke(0);
+  assert.equal(e.takedown(actor(), peds).kind, 'takedown');
+  const again = e.takedown(actor(), peds);
+  assert.equal(again.kind, 'none');
+  assert.equal(e.moodOf(0), 'dazed');
+  e.resetMoods();
+  assert.equal(e.moodOf(0), 'calm');
+});
