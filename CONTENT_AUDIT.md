@@ -67,3 +67,7 @@ Flagged for the owner, not changed: the product title “Bentonville Theft Auto 
 ## Title rename
 
 The owner approved renaming the product to avoid echoing another franchise's naming pattern. The visible title is now **Bentonville Getaway 6ix** (page title, menu wordmark, manifest, controller check page, README). Internal ids (`bta-6ix` package name, debug product id, download filename) and the repository/Vercel project names are unchanged so saves, tests and the deployment keep working.
+
+## Owner decision: close-range tackle
+
+The owner approved keeping the tackle as designed: it only works on NPCs who are already hostile (challenged twice), they sit down dazed, recover and walk away, and nobody is hurt. No whistle or non-contact swap.
