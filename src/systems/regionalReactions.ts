@@ -76,6 +76,14 @@ const identity = (value: unknown): Identity => {
 const cameraToken = (p: Identity) => p.outfit ? JSON.stringify([p.outfit,p.vehicle ?? '']) : ''
 const kindOfObserver = (value: unknown): ObserverKind => value === 'owner' || value === 'camera' ? value : 'person'
 
+export type RoadIncidentContext = {contract: boolean; interior: boolean; race: boolean; bus: boolean; reactions: boolean}
+/** Minor road incidents use witness reports (grace, evidence, HUD badges) in the
+ * open world. Mission contracts, races, interiors and bus rides keep the legacy
+ * wanted counter so contract timing and legacy saves behave as before. */
+export function roadIncidentRoute(ctx: RoadIncidentContext): 'regional' | 'legacy' {
+  return ctx.reactions && !ctx.contract && !ctx.interior && !ctx.race && !ctx.bus ? 'regional' : 'legacy'
+}
+
 function sees(observer: ReactionObserver, target: Point, radius: number, occluded?: SightBlocker) {
   if (observer.active === false || !observer.id || !hasPosition(observer)) return false
   const dx = target.x - observer.x, dz = target.z - observer.z, distance = dx*dx + dz*dz
