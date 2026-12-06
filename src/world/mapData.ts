@@ -1,5 +1,41 @@
 export interface MapNode { id: string; x: number; z: number }
 export interface MapEdge { a: string; b: string; width: number; speed: number; name: string; kind: 'street' | 'highway' | 'trail' }
+// Real-world reference dimensions (metres) keep the map believably scaled
+// (AASHTO / NACTO typical sections, common US commercial construction).
+export const scale = {
+  lane: 3.5,              // urban travel lane
+  freewayLane: 3.6,       // interstate travel lane
+  parking: 2.5,           // curbside parallel parking lane
+  gutter: 1,              // gutter + curb reveal on a local street
+  rampWidth: 7,           // single-lane ramp: 3.6 lane + paved shoulders
+  sidewalk: 1.7,          // residential sidewalk
+  downtownSidewalk: 4.25, // downtown storefront sidewalk
+  trail: 4,               // shared-use greenway (12-14 ft)
+  groundFloor: 4.2,       // storefront ground floor, floor to floor
+  upperFloor: 3.6,        // historic commercial upper floor
+  parapet: .9,
+  houseWall: [3.2, 6.2],  // eave height for one and two storey houses
+} as const
+
+/** Upper storeys above the shop floor implied by a facade height. */
+export function upperStoreys(h: number) {
+  return Math.max(1, Math.round((h - scale.groundFloor - scale.parapet) / scale.upperFloor))
+}
+
+/** Snap a storefront height to a whole number of storeys (two or three). */
+export function storefrontHeight(raw: number) {
+  const upper = Math.min(2, upperStoreys(raw))
+  return +(scale.groundFloor + upper * scale.upperFloor + scale.parapet).toFixed(2)
+}
+
+/** Travel lanes that fit a carriageway after its edge allowances. */
+export function laneCount(width: number, kind: 'street' | 'highway' | 'trail') {
+  if (kind === 'trail') return 0
+  if (kind === 'highway') return Math.floor((width - 2 * 2.5 - 1.2) / scale.freewayLane / 2) * 2
+  const margin = width >= 17 ? 2 * scale.gutter + 2 : width >= 11 ? 2 * scale.parking : 2 * scale.gutter
+  return Math.max(1, Math.floor((width - margin) / scale.lane + .01))
+}
+
 export interface Footprint { x: number; z: number; w: number; d: number; h: number; style: string; face?: 'N' | 'E' | 'S' | 'W'; label?: string }
 export type Point = {x: number; z: number}
 export const nodes: MapNode[] = []
@@ -97,8 +133,8 @@ for(let i=0;i<nx.length;i++)for(let j=0;j<nz.length;j++){
 }
 const hwy=[[-1595,-1970],[-1530,-1390],[-1540,-930],[-1605,-360],[-1590,230],[-1552,540],[-1540,680],[-1535,830],[-1490,1250],[-1450,1950]]
 for(let i=1;i<hwy.length;i++)connect(hwy[i-1][0],hwy[i-1][1],hwy[i][0],hwy[i][1],'Interstate 49',22,31,'highway')
-connect(-1552,540,-1680,680,'14th Street off-ramp',8,16)
-connect(-1535,830,-1310,680,'I-49 entrance',8,16)
+connect(-1552,540,-1680,680,'14th Street off-ramp',scale.rampWidth,16)
+connect(-1535,830,-1310,680,'I-49 entrance',scale.rampWidth,16)
 connect(375,-539,428,-594,'Museum Way',9,10)
 connect(428,-594,429,-632,'Museum Way',9,10)
 const greenline=[[-120,780],[-70,613],[-68,497],[-15,405],[57,275],[72,184],[75,76],[76,-55],[119,-175],[150,-327],[175,-485],[190,-563],[213,-628],[154,-686],[149,-800],[189,-891],[288,-957],[342,-1060]]
@@ -177,7 +213,43 @@ for(let i=0;i<nx.length-1;i++)for(let j=0;j<nz.length-1;j++){
       if(roadDistance(x,z)<Math.min(w,d)/2+1.5||[[-1,-1],[-1,1],[1,-1],[1,1]].some(([sx,sz])=>roadDistance(x+w*sx/2,z+d*sz/2)<1))continue
       if(!near&&!retail&&rng()<(Math.abs(x)>780||Math.abs(z)>920?.75:.28))continue
       const face=(['N','E','S','W'] as const)[side]
-      add(x,z,w,d,near?6+rng()*8:retail?5+rng()*3:3.7+rng()*2.3,near?['shop','cafe','mercantile'][Math.floor(rng()*3)]:retail?(rng()<.29?'gas':'retail'):'house',face)
+      add(x,z,w,d,near?storefrontHeight(6+rng()*8):retail?5+rng()*3:3.7+rng()*2.3,near?['shop','cafe','mercantile'][Math.floor(rng()*3)]:retail?(rng()<.29?'gas':'retail'):'house',face)
     }
+  }
+}
+// Regional density pass. It runs after the seeded grid so the established
+// downtown/regional layout keeps its exact positions; it only fills gaps.
+const fits=(x:number,z:number,w:number,d:number)=>!reserved(x,z,Math.max(w,d)/2+5)&&!buildingNear(x,z,w+1,d+1)&&
+  roadDistance(x,z)>=Math.min(w,d)/2+1.5&&[[-1,-1],[-1,1],[1,-1],[1,1]].every(([sx,sz])=>roadDistance(x+w*sx/2,z+d*sz/2)>=1)
+export const venueBuildings = {
+  roadhouse: {x:-386,z:120,w:20,d:22,h:storefrontHeight(7),style:'cafe',face:'E',label:'HWY 71 DINER'},
+  precinct: {x:-140,z:1,w:22,d:20,h:storefrontHeight(9),style:'mercantile',face:'E',label:'BENTONVILLE POLICE'},
+} as const
+for(const b of Object.values(venueBuildings))if(fits(b.x,b.z,b.w,b.d))add(b.x,b.z,b.w,b.d,b.h,b.style,b.face,b.label)
+export const infill={houses:0,corridor:0}
+const fill=rand(4931)
+// Keep gameplay anchors (stops, lookouts, mission points) on open ground.
+const anchorsClear=[...landmarks,{x:-371.2,z:318},{x:-279,z:569.1},{x:-112,z:470},{x:-172,z:233},{x:-895,z:982},
+  {x:447,z:555.5},{x:147,z:169},{x:12,z:32.8},{x:-416,z:-1314},{x:-997,z:1035}]
+const open=(x:number,z:number)=>anchorsClear.every(p=>Math.hypot(p.x-x,p.z-z)>45)
+// Suburban infill: a second row of houses behind street frontage plus gap lots.
+for(let i=0;i<nx.length-1;i++)for(let j=0;j<nz.length-1;j++){
+  const x0=nx[i],x1=nx[i+1],z0=nz[j],z1=nz[j+1]
+  if(Math.max(Math.abs(x0),Math.abs(x1))>960||Math.max(Math.abs(z0),Math.abs(z1))>1000)continue
+  for(let x=x0+16;x<x1-16;x+=19+fill()*6)for(let z=z0+16;z<z1-16;z+=17+fill()*6){
+    const w=11+fill()*5,d=10+fill()*5,h=scale.houseWall[0]+fill()*(scale.houseWall[1]-scale.houseWall[0])
+    if(Math.abs(x)<250&&Math.abs(z)<245||fill()<.62||!open(x,z)||!fits(x,z,w,d))continue
+    const edge=[z-z0,x1-x,z1-z,x-x0],face=(['N','E','S','W'] as const)[edge.indexOf(Math.min(...edge))]
+    add(x,z,w,d,+h.toFixed(2),'house',face);infill.houses++
+  }
+}
+// Interstate corridor: frontage retail, motels and gas on both sides of I-49.
+for(let i=1;i<hwy.length;i++){
+  const [ax,az]=hwy[i-1],[bx,bz]=hwy[i],len=Math.hypot(bx-ax,bz-az)
+  for(let t=40;t<len-40;t+=70+fill()*50)for(const side of [-1,1]){
+    const k=t/len,x=ax+(bx-ax)*k+side*(46+fill()*18),z=az+(bz-az)*k,kind=fill()
+    const w=kind<.3?30:kind<.6?40+fill()*14:24,d=kind<.3?22:kind<.6?28:18+fill()*6
+    if(!open(x,z)||!fits(x,z,w,d))continue
+    add(x,z,w,d,kind<.3?6.5:kind<.6?7+fill()*2:storefrontHeight(9+fill()*4),kind<.3?'gas':kind<.6?'retail':'hotel',side<0?'E':'W');infill.corridor++
   }
 }

@@ -9,6 +9,16 @@ export const regionalVenues = {
     counter: {x: 0, z: -4.5}, service: 'Catch up with your teammate', ink: '#e9b9a6'},
   station: {name: 'Square Patrol Desk', door: {x: 52.4, z: -14}, yaw: -Math.PI / 2, x: 6700, z: 6200, w: 15, d: 17,
     counter: {x: 0, z: -5.6}, service: 'Ask about the neighborhood', ink: '#a1c6ec'},
+  // Regional density venues. Doors sit on the street faces of the matching
+  // footprints in mapData (venueBuildings) and the Crystal Bridges pavilion.
+  roadhouse: {name: 'Hwy 71 Diner', door: {x: -374.6, z: 120}, yaw: Math.PI / 2, x: 6750, z: 6200, w: 16, d: 18,
+    counter: {x: 0, z: -5.6}, service: 'Order at the diner counter', ink: '#f08a6c', menu: 'diner'},
+  lobby: {name: 'Crystal Bridges Lobby', door: {x: 443, z: -650.6}, yaw: 0, x: 6800, z: 6200, w: 20, d: 18,
+    counter: {x: 0, z: -5.6}, service: 'Pick up a gallery map', ink: '#c9d8c2',
+    notice: 'Crystal Bridges Lobby · Admission is free. Gallery 02 is through the east doors.'},
+  precinct: {name: 'Bentonville Police', door: {x: -127.6, z: 1}, yaw: Math.PI / 2, x: 6850, z: 6200, w: 15, d: 16,
+    counter: {x: 0, z: -5}, service: 'Talk to the front desk', ink: '#8fb2e8',
+    notice: 'Front desk · Lost and found is open. Officers ask everyone to slow down near the square.'},
 } as const
 
 export type RegionalVenue = keyof typeof regionalVenues

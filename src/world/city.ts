@@ -10,6 +10,7 @@ import {WalkableSurface} from './walkableSurface'
 import {SquareFountainWater} from './squareFountainWater'
 import {facadeCell} from './blockFacades'
 import {SquareDetails} from './squareDetails'
+import {laneCount, scale, upperStoreys} from './scale'
 import {lakeTerrainGeometry, northLakeVisible} from './regionalWaterView'
 
 const tau=Math.PI*2, stone=0xc4b89d, trim=0xe0d4bb, iron=0x3c4746, dark=0x394942
@@ -28,6 +29,23 @@ type Obstacle={x:number;z:number;w:number;d:number}
 const choose=<A>(a:A[],r:()=>number)=>a[Math.floor(r()*a.length)]
 const yawOf=(face:Footprint['face'])=>face==='E'?Math.PI/2:face==='W'?-Math.PI/2:face==='N'?Math.PI:0
 const nodeLookup=new Map(nodes.map(n=>[n.id,n]))
+
+/** Shoulder lines, lane dashes, cobra-head lights and sign gantries on I-49. */
+function highwayCorridor(f:Fabric,at:(t:number,side:number)=>number[],len:number,width:number,yaw:number){
+  const lanes=laneCount(width,'highway')/2,inner=.6+.85/2
+  for(const side of [-1,1]){
+    const n=Math.ceil(len/90)
+    for(let j=0;j<n;j++){const [x,z]=at(len*(j+.5)/n,side*(width/2-2.5));f.box(x,.085,z,.15,.012,len/n-.2,0xd9d6bd,'paint',yaw)}
+    for(let l=1;l<lanes;l++)for(let t=6;t<len-6;t+=12){const [x,z]=at(t,side*(inner+l*scale.freewayLane));f.box(x,.085,z,.13,.012,3,0xd9d6bd,'paint',yaw)}
+    for(let t=25;t<len-10;t+=60){
+      const [x,z]=at(t,side*(width/2+1.2)),[ax,az]=at(t,side*(width/2-1.4))
+      f.post(x,5,z,.22,10,iron);f.bar(x,9.9,z,ax,9.9,az,.14,iron)
+    }
+  }
+  const [lx,lz]=at(len*.5,-(width/2+.8)),[rx,rz]=at(len*.5,width/2+.8),[cx,cz]=at(len*.5,0)
+  f.post(lx,3.6,lz,.32,7.2,iron);f.post(rx,3.6,rz,.32,7.2,iron);f.bar(lx,7,lz,rx,7,rz,.3,iron)
+  f.box(cx,6.1,cz,width*.6,1.7,.12,0x1f6b45,'paint',yaw)
+}
 
 export class City{
   obstacles:Obstacle[]=[]
@@ -115,6 +133,7 @@ export class City{
         if(e.width>=17)for(let t=13;t<len-9;t+=12)for(const side of [-1,1]){const [x,z]=at(t,side*e.width*.25);f.box(x,.09,z,.14,.015,4.6,0xd9d6bd,'paint',yaw)}
         if(hwy){
           for(let t=10;t<len-8;t+=30){const [x,z]=at(t,0);f.box(x,.51,z,.85,.96,28,0xb9b5a3,'paint',yaw)}
+          highwayCorridor(f,at,len,e.width,yaw)
         }else if(e.name==='Central Avenue'||e.name==='Main Street'||e.name==='Walton Blvd / US-71B'){
           for(let t=20;t<len-12;t+=32){const [x,z]=at(t,(e.width/2+1.3)*(Math.floor(t/32)%2?1:-1));if(Math.abs(x)<250&&Math.abs(z)<240&&Math.abs(x)+Math.abs(z)>43)lamp(f,x,z,5.0)}
         }
@@ -376,7 +395,7 @@ export class City{
     const splits=Math.max(3,Math.floor(W/4))
     const doorIndex=Math.floor(splits/2)
     box(W*((doorIndex+.5)/splits-.5),1.35,front+.045,1.53,2.65,.17,bank)
-    const rows=Math.max(1,Math.floor((h-3.05)/2.8)),cols=Math.max(3,Math.floor(W/3.65))
+    const rows=upperStoreys(h),cols=Math.max(3,Math.floor(W/3.65))
     for(let row=0;row<rows;row++)for(let i=0;i<cols;i++){
       const u=W*((i+.5)/cols-.5),y=4.13+(h-4.22)*(row+.5)/rows,ww=Math.min(1.65,W/cols*.53),hh=Math.min(1.82,(h-3.7)/rows*.64)
       const light=(i+row+Math.floor(x))%3===0
