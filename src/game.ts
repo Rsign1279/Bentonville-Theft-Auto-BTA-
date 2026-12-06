@@ -7,15 +7,18 @@ import {angleDelta,clamp} from './core/time';
 import {SpatialHash} from './core/spatial';
 import type {ScreenMode} from './core/events';
 import {Player} from './entities/player';
+import {Ped} from './entities/ped';
 import {Models} from './entities/models';
 import {Vehicle} from './entities/vehicle';
 import {RemasterVehiclePhysics} from './entities/remasterVehiclePhysics';
 import {RoadGraph} from './world/roadGraph';
-import {districtAt,views,doors} from './world/mapData';
+import {districtAt,landmarks,views,doors} from './world/mapData';
 import {verifyGraft} from './world/osmGraft';
 import {City} from './world/city';
 import {addStorefronts} from './world/remasterStorefronts';
+import {addTerryBlock,isTerryBlockFacade} from './world/terryBlock';
 import {installOzarkFoliage} from './world/remasterFoliage';
+import {installSquareWinterLights} from './world/squareWinterLights';
 import {Weather} from './systems/weather';
 import {AudioSystem} from './systems/audio';
 import {Traffic} from './systems/traffic';
@@ -24,6 +27,9 @@ import {Peds} from './systems/peds';
 import {Wanted} from './systems/wanted';
 import {Activities,type ActivityAPI} from './systems/missions';
 import {Races,raceModes,type RaceMode} from './systems/remasterRaces';
+import {Phone} from './systems/phone';
+import {ArcadeGear} from './systems/arcadeGear';
+import {PhoneUI} from './ui/phone';
 import {readSave,saveGame} from './systems/save';
 import {UI,type HudState} from './ui';
 
@@ -37,17 +43,30 @@ const weather=new Weather(scene);
 const city=new City(scene),grid=new SpatialHash(city.obstacles),graph=new RoadGraph(),traffic=new Traffic(graph),peds=new Peds(graph),wanted=new Wanted(traffic.cars,grid);
 const physicsReady=RemasterVehiclePhysics.boot({obstacles:city.obstacles,traffic:traffic.cars});
 let physics:RemasterVehiclePhysics;
-const storefronts=addStorefronts(scene,{include:b=>Math.abs(b.x)<170&&Math.abs(b.z)<175});
+const storefronts=addStorefronts(scene,{include:b=>Math.abs(b.x)<170&&Math.abs(b.z)<175&&!isTerryBlockFacade(b)});
+const terryBlock=addTerryBlock(scene);
 const foliage=installOzarkFoliage(scene);
+const winter=installSquareWinterLights(scene);
 const puddles=new WetPuddles(scene,[{x:-19,z:34.9,w:2.3,d:13.4,yaw:Math.PI/2},{x:14,z:37.9,w:2.2,d:11.1,yaw:Math.PI/2},{x:-37,z:-12,w:1.8,d:9.3}]);
 weather.shadows(!!graphics.shadows);city.shadows(!!graphics.shadows);
 const models=new Models(scene),player=new Player(),audio=new AudioSystem();
+const phone=new Phone();
+const contactsAt=[
+  {id:'maren',name:'Maren Voss',x:4,z:27,variant:0},
+  {id:'tobias',name:'Tobias Rell',x:73,z:81,variant:2},
+  {id:'june',name:'June Calloway',x:418,z:-641,variant:4},
+  {id:'rae',name:'Rae Mercer',x:151,z:176,variant:6},
+].map(c=>({...c,ped:Object.assign(new Ped(c.variant),{x:c.x,z:c.z})}));
 let screen:ScreenMode='main',car:Vehicle|null=null,cash=225,t=0,uiTimer=0,saveTimer=0,viewYaw=-Math.PI/2,pitch=.19,cockpit=false;
 let distance=graphics.distance,resolution=graphics.resolution||1,modal='',hasSession=false,snap=true,manual=0,fixedView:''|'square'|'museum'|'chase'='',savedInterior='';
 let quality:Quality=graphics.quality;
+let winterEnabled=true;
+try{winterEnabled=localStorage.getItem('ozark-after-hours.winter-lights')!=='off'}catch{}
 let autoResolution=graphics.resolution===0,qualityFrames=0,qualityTime=0,fastWindows=0;
 let padImpact:{reason:'wall'|'traffic';strength:number;at:number}|null=null,padImpactCount=0;
 let needsDraw=true;
+let sessionOutcome:''|'Busted'|'Wasted'='';
+let outcomeContract:{title:string;body:string}|null=null;
 const desired=new T.Vector3(),aim=new T.Vector3(),look=new T.Vector3(),temp=new T.Vector3();
 const frustum=new T.Frustum(), viewProjection=new T.Matrix4(), sphere=new T.Sphere(new T.Vector3(),3);
 function visible(x:number,z:number){sphere.center.set(x,1,z);return frustum.intersectsSphere(sphere)}
@@ -60,9 +79,29 @@ const api:ActivityAPI={
   get x(){return player.x},get z(){return player.z},get yaw(){return player.yaw},get vehicle(){return car?.kind??''},get speed(){return Math.abs(car?.speed??player.speed)},
   get stars(){return wanted.stars},get cash(){return cash},get sneaking(){return player.crouch},
   teleport:foot,offerVehicle:(k,x,z,yaw)=>{traffic.offer(k,x,z,yaw)},changeCash:n=>{cash=Math.max(0,cash+n)},wanted:n=>wanted.set(n),
-  toast:s=>ui.toast(s),result:(a,b,c)=>{modalOpen('result');ui.result(a,b,c)},garage:()=>{modalOpen('garage');ui.garage(cash)},autosave:()=>store()
+  toast:s=>ui.toast(s),result:(a,b,c)=>{
+    if(sessionOutcome){outcomeContract={title:a,body:b};return}
+    modalOpen('result');ui.result(a,b,c)
+  },garage:()=>{modalOpen('garage');ui.garage(cash)},autosave:()=>{if(!sessionOutcome)store()},
+  contractEvent:(job,outcome,reason)=>phone.missionResult(job,outcome,reason)
 };
 const ui=new UI(action,graphics),activities=new Activities(scene,api);
+ui.setWinterLights(winterEnabled);
+ui.setAudioMuted(audio.muted);
+const gear=new ArcadeGear(scene,{
+  health:()=>player.health,heal:n=>{player.health=Math.min(100,player.health+n);store()},
+  vehicleDamage:()=>car?.damage??0,repair:n=>{if(car){car.damage=Math.max(0,car.damage-n);store()}},
+  cash:n=>{cash+=n;store()},toast:s=>ui.toast(s),
+  result:(a,b,won)=>{modalOpen('gear');ui.gearResult(a,b,won)},
+});
+const phoneUI=new PhoneUI(phone,{onVisibilityChange:visible=>{
+  if(visible&&screen==='playing'&&canUseGear()&&(!car||Math.abs(car.speed)<=2.5)){screen='phone';unlock();audio.pause(true);ui.phoneAvailable(false)}
+  else if(!visible&&screen==='phone')playing(false);
+}});
+phone.subscribe(event=>{
+  if(event.type==='incoming'&&screen==='playing'){audio.phoneRing();ui.toast(`Incoming call from ${event.contact.name} · U to open phone`)}
+  if(event.type==='message'||event.type==='story')uiTimer=1;
+});
 const input=new Input(canvas,key,()=>screen==='playing');
 const raceCar=new Vehicle(traffic.cars.length);
 traffic.cars.push(raceCar);
@@ -92,7 +131,7 @@ function endRace(){
   if(prior.fromTown)playing();
   else{screen='main';modal='';unlock();ui.menu('main',!!readSave());needsDraw=true}
 }
-const hud:HudState={x:0,z:0,yaw:0,district:'Downtown Square',cash:225,health:100,stars:0,speed:0,vehicle:'',hour:16.15,objective:'',prompt:'',station:'',target:null};
+const hud:HudState={x:0,z:0,yaw:0,district:'Downtown Square',cash:225,health:100,stars:0,capture:0,captureLabel:'',speed:0,vehicle:'',hour:16.15,objective:'',prompt:'',station:'',target:null};
 function resize(){renderer.setPixelRatio(Math.min(1.5,devicePixelRatio)*resolution);renderer.setSize(innerWidth,innerHeight,false);camera.aspect=innerWidth/Math.max(1,innerHeight);camera.updateProjectionMatrix();needsDraw=true}
 window.addEventListener('resize',resize);resize();
 function store(){if(!hasSession||raceReturn)return;
@@ -108,7 +147,7 @@ function clearResumePose(x:number,z:number,yaw:number,kind?:string){
   }
   return {x,z};
 }
-function start(load:boolean,lock=true){const data=load?readSave():null;wanted.set(0);activities.reset();foot(7,33,-Math.PI/2);player.reset();traffic.reset(data?.x??7,data?.z??33);peds.reset(data?.x??7,data?.z??33);cash=225;saveTimer=0;t=0;weather.hour=16.15;fixedView='';pitch=.19;viewYaw=player.yaw;manual=0;
+function start(load:boolean,lock=true){const data=load?readSave():null;wanted.set(0);activities.reset();if(!data&&lock){phone.reset();gear.resetForNewGame()}foot(7,33,-Math.PI/2);player.reset();traffic.reset(data?.x??7,data?.z??33);peds.reset(data?.x??7,data?.z??33);cash=225;saveTimer=0;t=0;weather.hour=16.15;fixedView='';pitch=.19;viewYaw=player.yaw;manual=0;
   padImpact=null;padImpactCount=0;
   if(data){cash=data.cash;weather.hour=data.hour;player.health=data.health;foot(data.x,data.z,data.yaw);wanted.set(data.stars);activities.load(data.activities);
     if(!activities.interior){
@@ -122,6 +161,14 @@ function start(load:boolean,lock=true){const data=load?readSave():null;wanted.se
 function pause(){if(!hasSession&&!raceReturn)return;store();screen='pause';unlock();audio.pause(true);ui.menu('pause',hasSession,!!raceReturn)}
 function action(a:string,v?:number|string){
   if(!physics)return;
+  if(a==='phone'){openPhone();return}
+  if(a==='continueOutcome'){continueOutcome();return}
+  if(a==='winter'){winterEnabled=Number(v)===1;try{localStorage.setItem('ozark-after-hours.winter-lights',winterEnabled?'on':'off')}catch{}needsDraw=true;return}
+  if(a==='mute'){audio.toggleMute(Number(v)===1);ui.setAudioMuted(audio.muted);return}
+  if(a==='firstAid'){if(screen==='playing'&&canUseGear())gear.useSupply('medkit');return}
+  if(a==='repairGear'){if(screen==='playing'&&canUseGear()&&car)gear.useSupply('repair');return}
+  if(a==='pulseGear'){if(screen==='playing'&&canUseGear()&&!car)gear.usePulse();return}
+  if(a==='closeGear'){playing();return}
   if(a==='endRace'){endRace();return}
   const mode=raceModes.find(r=>a===`race-${r.id}`);
   if(mode){startRace(mode.id);return}
@@ -141,7 +188,12 @@ function action(a:string,v?:number|string){
   if(a==='dismiss'){playing();activities.dismiss();return}
 }
 function key(code:string){
-  if(code==='Escape'||code==='KeyP'){if(screen==='playing')pause();else if(screen==='map'||screen==='pause')playing();else if(screen==='modal'){if(modal==='raceResult')endRace();else{playing();activities.dismiss()}}return}
+  if(screen==='phone'){
+    if(code==='KeyU'||code==='KeyP'||code==='Escape')phone.close();
+    return
+  }
+  if(code==='KeyU'){openPhone();return}
+  if(code==='Escape'||code==='KeyP'){if(screen==='playing')pause();else if(screen==='map'||screen==='pause')playing();else if(screen==='modal'){if(modal==='raceResult')endRace();else if(modal==='outcome')continueOutcome();else{playing();activities.dismiss()}}return}
   if(code==='KeyM'&&hasSession&&(screen==='map'||screen==='playing')){if(screen==='map'){playing();return}screen='map';unlock();ui.map(true);audio.pause(true);return}
   if(screen!=='playing')return;
   fixedView='';
@@ -149,16 +201,52 @@ function key(code:string){
   if(code==='KeyE'){
     if(car){if(Math.abs(car.speed)>8){ui.toast('Slow down to step out');return}const v=car,px=v.x+Math.cos(v.yaw)*2.1,pz=v.z-Math.sin(v.yaw)*2.1;const q=grid.resolve(px,pz,.34);foot(q.x,q.z,v.yaw);return}
     const v=!activities.interior&&traffic.closest(player.x,player.z);if(v){ride(v);audio.unlock();ui.toast(v.kind==='Bike'?'Trail bike · W to pedal':`${v.kind} · C for driver view`)}
-  }else if(code==='KeyF'){activities.interact();uiTimer=1}
+  }else if(code==='KeyF'){
+    if(!activities.interact()&&canUseGear()&&!car){
+      const person=nearbyContacts()[0];
+      if(person){openPhone();phone.openContact(person.id)}
+      else if(!activities.active)gear.interact(player)
+    }
+    uiTimer=1
+  }
+  else if(code==='KeyG'&&canUseGear()&&!car)gear.usePulse()
+  else if(code==='Digit1'&&canUseGear())gear.useSupply('medkit')
+  else if(code==='Digit2'&&canUseGear()&&car)gear.useSupply('repair')
   else if(code==='Space'&&!car)player.jump();
   else if(code==='KeyR'){audio.unlock();audio.cycle();ui.toast(audio.station)}
   else if(code==='KeyC'&&car&&car.kind!=='Bike'){cockpit=!cockpit;viewYaw=car.yaw;snap=true}
 }
-function respawn(reason:string){
-  const busted=reason==='Busted';const fee=busted?100:65;activities.fail(reason);const keep=activities.save();
-  if(activities.interior){activities.reset();activities.load(keep)}
+function openPhone(){
+  if(screen!=='playing'||raceReturn)return;
+  if(wanted.stars||activities.interior){ui.toast('Find a safe spot outside before using the phone');return}
+  if(car&&Math.abs(car.speed)>2.5){ui.toast('Pull over before using the phone');return}
+  phone.open();
+}
+function canUseGear(){return !raceReturn&&!activities.interior&&!wanted.stars}
+function nearbyContacts(){
+  if(!canUseGear()||car)return [];
+  return contactsAt.filter(c=>Math.hypot(c.x-player.x,c.z-player.z)<3.35);
+}
+function respawn(reason:'Busted'|'Wasted'){
+  if(sessionOutcome)return;
+  const busted=reason==='Busted',fee=busted?100:65;
+  const interior=activities.interior;
+  const location=interior==='museum'?'Crystal Bridges':interior==='garage'?'Motor Works':interior==='shop'?'Five & Dime':
+    landmarks.reduce((best,p)=>Math.hypot(p.x-player.x,p.z-player.z)<Math.hypot(best.x-player.x,best.z-player.z)?p:best).name;
+  const priorCash=cash;
+  sessionOutcome=reason;outcomeContract=null;
+  gear.abandonPractice();
+  activities.fail(busted?'You were taken into custody.':'You lost all your health.');
+  if(activities.interior)activities.leaveForRecovery();
   wanted.set(0);foot(busted?7:-103,busted?33:103,-Math.PI/2);cash=Math.max(0,cash-fee);player.health=100;
-  ui.toast(`${reason} · ${busted?'Released at the square':'Discharged from the clinic'} · −$${fee}`);store();
+  modalOpen('outcome');ui.outcome(reason,location,busted?'Released at Bentonville Square':'Discharged from the clinic',priorCash-cash);
+  store();
+}
+function continueOutcome(){
+  if(modal!=='outcome')return;
+  const contract=outcomeContract;sessionOutcome='';outcomeContract=null;
+  if(contract){modalOpen('result');ui.result(contract.title,contract.body,false)}
+  else playing();
 }
 function contact(v:Vehicle){
   for(let i=0;i<traffic.cars.length;i++){const o=traffic.cars[i];if(!o.active||o===v)continue;
@@ -175,6 +263,7 @@ function pedestrianContact(v:Vehicle){
   }}
 }
 function tick(dt:number){
+  if(screen==='phone'){phone.update(dt,weather.hour);return}
   if(screen!=='playing')return;
   t+=dt;manual=Math.max(0,manual-dt);
   if(input.dx||input.dy){viewYaw-=input.dx*.0026;pitch=clamp(pitch+input.dy*.00165,-.16,.77);input.dx=input.dy=0;manual=1.45}
@@ -215,10 +304,16 @@ function tick(dt:number){
     if(car)races.tick(dt,car.x,car.z,car.speed,car.vx*Math.cos(car.yaw)-car.vz*Math.sin(car.yaw));
     audio.update(dt,Math.abs(car?.speed??0),!!car&&car.kind!=='Bike',0);return;
   }
+  if(player.health<=0){respawn('Wasted');return}
   if(wanted.update(dt,player.x,player.z,player.yaw,car?.speed??player.speed,!!car,interior)){respawn('Busted');return}
-  if(player.health<=0){respawn('Hospital');return}
   activities.update(dt);if(savedInterior!==activities.interior){snap=true;savedInterior=activities.interior}
-  weather.update(dt,player.x,player.z);audio.update(dt,Math.abs(car?.speed??0),!!car&&car.kind!=='Bike',wanted.stars);
+  if(canUseGear()){
+    phone.setNearby(nearbyContacts().map(c=>c.id));
+    phone.update(dt,weather.hour);
+    if(activities.active)gear.abandonPractice();
+    gear.update(dt,player);
+  }else gear.abandonPractice();
+  weather.update(dt,player.x,player.z);audio.update(dt,Math.abs(car?.speed??0),!!car&&car.kind!=='Bike',wanted.stars,{intensity:wanted.nearestSiren});
   saveTimer+=dt;if(saveTimer>=60){store();saveTimer=0}
 }
 function cameraFrame(dt:number){
@@ -244,26 +339,43 @@ function cameraFrame(dt:number){
 }
 function refreshHud(){
   hud.x=player.x;hud.z=player.z;hud.yaw=viewYaw;hud.district=activities.interior||districtAt(player.x,player.z);hud.cash=cash;hud.health=Math.ceil(player.health);hud.stars=wanted.stars;hud.speed=Math.round(Math.abs(car?.speed??0)*2.23694);
+  hud.capture=wanted.captureProgress;hud.captureLabel=wanted.phase==='boxed'?'Boxed in':wanted.phase==='closing'?'Officers closing in':wanted.phase==='slipping'?'Breaking away':'Arrest risk';
   hud.vehicle=car?.kind??'';hud.hour=weather.hour;hud.target=activities.target;hud.station=audio.station;
   hud.objective=activities.objective||'Explore Bentonville';const near=!car&&!activities.interior&&traffic.closest(player.x,player.z);
   const interact=input.pad.scheme==='controller'?'B':'F',enter=input.pad.scheme==='controller'?'LB':'E';
   hud.prompt=activities.prompt?`${interact} · ${activities.prompt}`:near?`${enter} · ${near.kind==='Bike'?'Mount bike':'Enter '+near.kind}`:car?.damage===100?`Engine stalled · ${enter} to exit`:wanted.arrest>1?'Move away · arrest imminent':'';
-  if(raceReturn){hud.stars=0;hud.target=races.target;hud.objective=races.objective;hud.prompt='Exhibition · pause to leave'}
+  if(canUseGear()&&!car&&!activities.prompt){
+    const person=nearbyContacts()[0],cue=activities.active?'':gear.prompt(player);
+    if(person)hud.prompt=`${interact} · Talk to ${person.name}`;
+    else if(cue)hud.prompt=cue.replace(/^F · /,`${interact} · `);
+    if(!activities.active&&gear.snapshot().practice.active)hud.objective=gear.practiceCue()||hud.objective;
+    else if(!activities.active&&phone.storyObjective)hud.objective=phone.storyObjective;
+  }
+  if(raceReturn){hud.stars=0;hud.capture=0;hud.target=races.target;hud.objective=races.objective;hud.prompt='Exhibition · pause to leave'}
+  const inventory=gear.countsView;
+  ui.inventory(canUseGear()&&screen==='playing'&&gear.inventory.length>0,gear.inventoryCue(),inventory.medkit>0,inventory.repair>0&&!!car,inventory.pulse>0&&!car&&gear.snapshot().practice.active);
+  ui.phoneAvailable(screen==='playing'&&!raceReturn,phone.unread,!!phone.state.incoming);
   ui.update(hud);
 }
 function draw(dt:number){
   input.update();
+  const safePhone=(screen==='phone'||screen==='playing')&&canUseGear()&&(!car||Math.abs(car.speed)<=2.5);
+  phoneUI.el.inert=!safePhone;phoneUI.el.classList.toggle('phone-unavailable',!safePhone);
   if(screen==='playing'||needsDraw){
     needsDraw=false;cameraFrame(dt);camera.updateMatrixWorld();
     const outdoor=!activities.interior||screen==='main';city.update(camera.position.x,camera.position.z,outdoor?distance:1,weather.night,weather.wet,t,camera,weather.groundLight);
     storefronts.update(weather.night,weather.wet);
     storefronts.group.visible=outdoor;
+    terryBlock.update(weather.night,weather.wet);terryBlock.group.visible=outdoor;
     foliage(dt,quality);
+    winter.update(dt,outdoor&&winterEnabled?weather.night:0,graphics.software?'performance':quality,camera);
+    gear.root.visible=outdoor&&screen!=='main'&&!raceReturn;
     applyExposure(renderer,weather.hour,weather.wet);
     puddles.update(weather.wet,camera.position,outdoor&&!graphics.software&&quality==='cinematic');
     frustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     models.begin();if(outdoor){for(const v of traffic.cars){if(v.active&&(v===car||visible(v.x,v.z))&&Math.hypot(v.x-camera.position.x,v.z-camera.position.z)<150)v.draw(models,t,v===car&&cockpit)}
-      if(!raceReturn){for(const p of peds.list)if(visible(p.x,p.z))p.draw(models);for(const u of wanted.units)if(visible(u.ped.x,u.ped.z))u.ped.draw(models)}}
+      if(!raceReturn){for(const p of peds.list)if(visible(p.x,p.z))p.draw(models);for(const u of wanted.units)if(visible(u.ped.x,u.ped.z))u.ped.draw(models);
+        for(const person of contactsAt)if(visible(person.x,person.z)){person.ped.yaw=Math.atan2(player.x-person.x,player.z-person.z);person.ped.draw(models)}}}
     if(!car||car.kind==='Bike')player.draw(models);models.finish();
     renderer.render(scene,camera);
     if(autoResolution&&screen==='playing'){
@@ -300,7 +412,17 @@ function trafficAround(){
     pedestrians:peds.list.filter(p=>p.stun<=0&&Math.hypot(p.x-player.x,p.z-player.z)<radius).map(p=>({x:p.x,z:p.z})),
   };
 }
-Object.assign(window,{__game:{debug:()=>({...debug(),quality,softwareRenderer:graphics.software,adapter:graphics.adapter,drawDistance:distance}),trafficAround,...(inspect?{vantage,stress,auditTraffic:()=>auditTraffic(graph),auditOsm:verifyGraft,travel:foot,doors,save:store,reset:()=>start(false,false),setHour:(h:number)=>{weather.hour=h},race:()=>races.hud,suspension:()=>({vehicle:physics.kind,grounded:physics.grounded})}: {})}});
+function fieldFixture(kind:'capture'|'health'){
+  if(screen!=='playing'||raceReturn)return;
+  foot(7,33,-Math.PI/2);
+  if(kind==='health'){player.health=0;return}
+  wanted.set(2);
+  for(let i=0;i<2;i++){
+    const unit=wanted.units[i];
+    unit.foot=true;unit.ped.active=true;unit.ped.x=player.x+(i?1.6:-1.6);unit.ped.z=player.z;
+  }
+}
+Object.assign(window,{__game:{debug:()=>({...debug(),quality,softwareRenderer:graphics.software,adapter:graphics.adapter,drawDistance:distance}),trafficAround,...(inspect?{vantage,stress,auditTraffic:()=>auditTraffic(graph),auditOsm:verifyGraft,travel:foot,doors,save:store,reset:()=>start(false,false),setHour:(h:number)=>{weather.hour=h},race:()=>races.hud,suspension:()=>({vehicle:physics.kind,grounded:physics.grounded}),fieldFixture,phone:()=>phone.state,gear:()=>gear.snapshot(),lights:()=>({...winter.stats,visible:winter.group.visible})}: {})}});
 if(new URLSearchParams(location.search).has('padverify'))Object.assign(window,{__padProof:()=>({
   product:'ozark-after-hours',screen,vehicle:car?.kind??'',x:player.x,z:player.z,yaw:player.yaw,speed:car?.speed??0,
   input:{...input.driving,scheme:input.pad.scheme,profile:input.pad.name,lookX:input.pad.lookX,lookY:input.pad.lookY},

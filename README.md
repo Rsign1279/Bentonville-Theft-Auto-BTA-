@@ -25,10 +25,18 @@ Node.js 22 is supported. The built game loads only its own JavaScript and CSS. A
 | E | Mount or exit a nearby vehicle. Slow down to exit. |
 | F | Use a door, start a job, or interact with a counter |
 | C / R | Switch chase/driver camera; cycle radio stations |
+| U / D-pad ↑ | Open the field phone while stopped outside and clear of pursuit |
+| 1 / 2 / G | Use a first-aid pouch, use a repair kit in a car, or pulse the Fresh Paint practice boards |
 | M | Open the field map, mark a contract, or click to place a waypoint |
 | Esc / P | Pause. Use P if the browser consumes Esc to release the pointer. |
 
 The teal Courier is parked near the spawn on Central Avenue. Start **Market Express** from the dispatch marker at the square, **Greenway Sprint** from the trailhead, or **After the Closing Bell** from the museum approach. The field map's Contract Index marks each start. For Greenway Sprint, follow the trail markings around the courthouse to the first gate. Enter the Five & Dime or Motor Works with **F**. The garage sells four cars, and purchased models can be recalled at the counter.
+
+When officers close in while you're stopped or moving slowly, the arrest meter fills. Break contact to drain it; losing sight of them clears wanted stars over time. A full meter is **Busted**; zero health is **Wasted**. Each screen names the nearest local landmark and tells you where you recover.
+
+The field phone has contacts, incoming calls, messages, and a story journal. Use the tabs or swipe to switch screens. Talking to a contact in town opens their contact card. Miss a call and the conversation becomes a message thread. The original radio tunes in when you enter a motor vehicle; change stations with **R** or mute the radio in Settings without disabling sirens.
+
+The west-side **Fresh Paint** kiosk offers fictional tagging and signal practice props for marked boards only. Pick up optional first-aid and repair supplies nearby. Holiday lights turn on at dusk; you can switch them off in Settings. The Square and historic storefronts are procedural interpretations of the reference photos, not photo textures.
 
 Open **Exhibition races** from the title or pause menu for Greenway Trail Sprint, Downtown Circuit, or Square Drift. These modes provide a loaner and do not advance or overwrite your contract save. Use **Leave race** in the pause menu or at the finish to return.
 
