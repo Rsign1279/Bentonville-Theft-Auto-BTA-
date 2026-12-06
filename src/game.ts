@@ -34,11 +34,12 @@ import {Wanted} from './systems/wanted';
 import {Activities,type ActivityAPI} from './systems/missions';
 import {Races,raceModes,type RaceMode} from './systems/remasterRaces';
 import {Phone} from './systems/phone';
-import {RegionalStory,type BondContact} from './systems/regionalStory';
+import {RegionalStory,regionalSequels,type BondAction,type BondContact} from './systems/regionalStory';
+const bondActions:BondAction[]=['text','call','hangout','gym','drive'];
 import {RegionalRecreation,type RecreationVenue} from './systems/regionalRecreation';
-import {RegionalFleet,fleetRequests,fleetCrewBay,fleetBuyer,type FleetModel} from './systems/regionalFleet';
+import {RegionalFleet,reconcileCargo,fleetRequests,fleetCrewBay,fleetBuyer,fleetStops,type FleetModel} from './systems/regionalFleet';
 import {RegionalPlanning,planningSites,planSymbols,type PlanningResult,type PlanSymbol} from './systems/regionalPlanning';
-import {RegionalReactions,type ReactionActor,type ReactionObserver,type ReactionIncident,type TalkAction} from './systems/regionalReactions';
+import {RegionalReactions,roadIncidentRoute,type ReactionActor,type ReactionObserver,type ReactionIncident,type TalkAction} from './systems/regionalReactions';
 import {RegionalTraining} from './systems/regionalTraining';
 import {RegionalTrainingView} from './world/regionalTrainingView';
 import {RegionalPatrol} from './systems/regionalPatrol';
@@ -258,13 +259,20 @@ function reportIncident(kind:ReactionIncident,extra:ReactionObserver[]=[],v=car)
   const result=reactions.incident(kind,reactionActor(v),[...extra,...nearby],sightBlocked);
   if(result.notice)ui.toast(result.notice);
 }
+/** Minor road incidents (bumps, pedestrian scares, speeding) go through witnesses outside contracts; contracts keep the legacy counter. */
+function roadIncident(kind:'minor'|'disturbance',other?:{id:number|string;x:number;z:number}){
+  if(roadIncidentRoute({contract:activities.active,interior:!!activities.interior,race:!!raceReturn,bus:!!busRide,reactions:reactions.enabled})==='legacy'){wanted.crime();return}
+  if(wanted.grace>0)return;wanted.grace=4.5;
+  reportIncident(kind,other?[{id:`driver-${other.id}`,name:'Driver',kind:'owner',x:other.x,z:other.z}]:[]);
+}
 function talkNearby(act:TalkAction){
   if(car||activities.interior||activities.active||busRide)return;
-  let nearest:ReactionObserver|undefined,range=3.2;
+  let nearest:ReactionObserver|undefined,range=3.2,near=-1;
   for(const [i,p] of peds.list.entries()){
     const d=Math.hypot(p.x-player.x,p.z-player.z);
-    if(p.active&&d<range){range=d;nearest=witness(p,i)}
+    if(p.active&&d<range){range=d;nearest=witness(p,i);near=i}
   }
+  if(act==='challenge'&&near>=0)encounters.provoke(near);
   const result=nearest&&reactions.talk(act,reactionActor(null),nearest,sightBlocked);
   ui.toast(result?.line??'Walk up to a neighbor to talk.');
   if(result?.credit&&act==='greet'&&regionalStory.bond('greet'))store();
@@ -298,7 +306,9 @@ function beginOutdoor(mode:WaterMode|AirMode){
   return true;
 }
 
+function mapWaypoint(p:{x:number;z:number;name:string}){phone.close();if(screen!=='map')key('KeyM');ui.markWaypoint(p)}
 function fleetAction(id:string){
+  if(id.startsWith('map-')){const k=id.slice(4);mapWaypoint(k==='buyer'?fleetBuyer:k==='bay'?fleetCrewBay:fleetStops[k as keyof typeof fleetStops]);return}
   if(id==='claim'&&!car){
     const v=fleet.claimDelivery(player,(kind,x,z,yaw)=>traffic.offer(kind,x,z,yaw));
     if(v){ride(v);store()}
@@ -309,8 +319,8 @@ function fleetAction(id:string){
     else{
       const item=pocketKinds.find(kind=>id===`stow-${kind}`||id===`get-${kind}`);
       if(!item)return;
-      if(id.startsWith('stow-'))fleet.stow(car,item,kind=>gear.movePocket(kind,-1));
-      else fleet.retrieve(car,item,kind=>gear.movePocket(kind,1));
+      if(id.startsWith('stow-'))fleet.stow(car,item,(kind,entry)=>gear.movePocket(kind,-1,entry));
+      else fleet.retrieve(car,item,(kind,entry)=>gear.movePocket(kind,1,entry));
       gear.setStowedSupplies(fleet.view(null).trunk);
     }
   }
@@ -340,7 +350,8 @@ function visitVenue(venue:RegionalVenue){
   }else if(venue==='station'){
     const {reputationName}=regionalStory.view(storyActor());
     ui.toast(`Patrol desk · ${reputationName}. Keep crossings clear and let people pass.`);
-  }else{
+  }else if(venue==='outfitter'){openPhone();phoneUI.openApp('outfitter');ui.toast(`${outfitter.name} · ${regionalVenues.outfitter.service}`)}
+  else{
     const v:{name:string;menu?:RecreationVenue;notice?:string}=regionalVenues[venue];
     if(v.notice)ui.toast(v.notice);else openRecreation(v.menu??venue as RecreationVenue,v.name);
   }
@@ -373,11 +384,15 @@ const fieldApps:FieldPhoneApp[]=[
     view:()=>{
       const s=regionalStory.view(storyActor());
       return {headline:s.lead.name,lines:[s.title,s.objective,`${s.reputationName} · ${s.reputation}/100 reputation`,
-        `Teammate friendship ${s.partnerFriendship}/100`,s.headline,...(s.secondsLeft?[`${s.secondsLeft}s relay time left`]:[])],
-        choices:[{id:'switch',label:'Switch lead'},{id:'text',label:'Text your teammate'}]};
+        `Teammate friendship · ${s.friendshipLevel} · ${s.partnerFriendship}/100`,
+        `Ready · ${bondActions.map(a=>{const left=regionalStory.cooldown(a);return left?`${a} ${left}s`:a}).join(' · ')}`,
+        `Area · ${s.area} · ${s.contractsDone}/${regionalSequels.length} regional contracts`,s.headline,
+        ...s.feed.map(post=>`Loopster · ${post}`),...(s.secondsLeft?[`${s.secondsLeft}s relay time left`]:[])],
+        choices:[{id:'switch',label:'Switch lead'},{id:'text',label:'Text your teammate',disabled:regionalStory.cooldown('text')>0},
+          ...(s.ongoing&&s.target?[{id:'map',label:'Show contract on map'}]:[])]};
     },
-    act:id=>{if(id==='switch')chooseLead();else if(id==='text'){
-      ui.toast(regionalStory.bond('text')?'Teammate · Nice to hear from you. See you around the Square!':'Your teammate will reply when they have a minute.');
+    act:id=>{if(id==='switch')chooseLead();else if(id==='map'){const s=regionalStory.view(storyActor());if(s.target)mapWaypoint({...s.target,name:s.title})}else if(id==='text'){
+      ui.toast(regionalStory.bond('text')?'Teammate · Nice to hear from you. See you around the Square!':`Your teammate will reply in ${regionalStory.cooldown('text')}s.`);
       store();
     }},
   },
@@ -421,9 +436,12 @@ const fieldApps:FieldPhoneApp[]=[
       return {headline:car?.kind??'Crew vehicles',lines:[
         fuel===null?'Park a motor vehicle for trunk and service access.':`${fuel.toFixed(1)} / ${tank} L fuel · ${engine}% engine condition`,
         `${used} / ${trunkSlots} trunk slots used`,
+        `Wanted cars · ${fleetBuyer.name}`,
         ...buyer.map(request=>`${request.kind} · ${request.complete?'delivered':`$${request.payout} trade request`}`),
         ...(order?[`${order.kind} · ${order.left>0?`ready in ${Math.ceil(order.left)}s of play`:fleetCrewBay.name}`]:[]),
         ...(fleet.notice?[fleet.notice]:[])],choices:[
+        {id:'map-buyer',label:`Map ${fleetBuyer.name}`},{id:'map-bay',label:`Map ${fleetCrewBay.name}`},
+        ...(Object.keys(fleetStops) as (keyof typeof fleetStops)[]).map(k=>({id:`map-${k}`,label:`Map ${fleetStops[k].name}`})),
         ...(order?[{id:'claim',label:'Collect booking',disabled:!!car||!atBay||order.left>.001}]:fleetRequests.map(r=>({id:`book-${r.kind}`,label:`Book ${r.kind} · $${r.booking}`}))),
         ...(fuel!==null?[
           {id:'refuel',label:'Refuel',disabled:!fleet.serviceAt(player.x,player.z)},
@@ -566,7 +584,7 @@ window.addEventListener('resize',resize);resize();
 function store(){if(!hasSession||raceReturn)return;
   const pose=busRide??(water.mode?water.safeExit:air.mode?air.safeExit:player);
   saveGame({version:1,x:pose.x,z:pose.z,yaw:pose.yaw,cash,health:player.health,hour:weather.hour,stars:wanted.stars,activities:activities.save(),vehicle:car?{kind:car.kind,color:car.color,damage:car.damage,odometer:car.odometer}:null,
-    regional:{story:regionalStory.save(player.health),recreation:recreation.save(),weather:weather.saveRegionalWeather(),fleet:fleet.save(car),
+    regional:{story:regionalStory.save(player.health),recreation:recreation.save(),weather:weather.saveRegionalWeather(),fleet:fleet.save(car),outfitter:encounters.save(),
       planning:planning.save(),reactions:reactions.save(),training:training.save(),outdoors:air.save(),wardrobe:{alternateJacket,soloCrew},regionalPursuit}});
 }
 function clearResumePose(x:number,z:number,yaw:number,kind?:string){
@@ -585,7 +603,7 @@ function start(load:boolean,lock=true){const data=load?readSave():null;wanted.se
   gearVisible=false;regionalPursuit=data?.regional?.regionalPursuit===true;
   regionalStory.load(data?.regional?.story);applyLeadAppearance();
   recreation.load(data?.regional?.recreation);weather.resetRegionalWeather();weather.restoreRegionalWeather(data?.regional?.weather);
-  fleet.load(data?.regional?.fleet);gear.setStowedSupplies(fleet.view(null).trunk);sharedDrive=0;
+  encounters.load(data?.regional?.outfitter);fleet.load(data?.regional?.fleet);if(data)reconcileCargo(gear,fleet);gear.setStowedSupplies(fleet.view(null).trunk);sharedDrive=0;
   planning.load(data?.regional?.planning);reactions.load(data?.regional?.reactions);reactions.setEnabled(true);
   training.load(data?.regional?.training);air.load(data?.regional?.outdoors);water.reset();patrol.reset();
   padImpact=null;padImpactCount=0;
@@ -676,6 +694,8 @@ function key(code:string){
   else if(code==='KeyH'&&activities.interior==='shop'&&!car)openRecreation('shop')
   else if(code==='KeyH'&&activities.interior==='home'&&!car){alternateJacket=!alternateJacket;applyLeadAppearance();ui.toast('Jacket changed');store()}
   else if(code==='KeyT'&&canUseGear()&&!car){const res=encounters.takedown(encounterActor(),peds.list);if(res.text)ui.toast(res.text)}
+  else if(code==='KeyN'&&canUseGear()&&!car){const res=encounters.useBlaster(encounterActor(),peds.list);if(res.text)ui.toast(res.text)}
+  else if(code==='KeyO'&&canUseGear()&&!car){const res=encounters.useBeacon(encounterActor(),peds.list);if(res.text)ui.toast(res.text);store()}
   else if(code==='KeyG'&&canUseGear()&&!car){if(training.active)training.pulse(trainingActor());else gear.usePulse()}
   else if(code==='KeyV'&&training.active)training.tag(trainingActor());
   else if(code==='KeyY')talkNearby('greet');
@@ -729,14 +749,14 @@ function contact(v:Vehicle){
     const dx=v.x-o.x,dz=v.z-o.z;if(Math.abs(dx)>4.7||Math.abs(dz)>4.7)continue;
     const sn=Math.sin(o.yaw),cs=Math.cos(o.yaw),lon=clamp(dx*sn+dz*cs,-1.19,1.19),ex=dx-sn*lon,ez=dz-cs*lon,len=Math.hypot(ex,ez),min=v.radius+o.radius;
     if(len>=min)continue;const nx=len>.01?ex/len:cs,nz=len>.01?ez/len:-sn;v.x+=nx*(min-len);v.z+=nz*(min-len);const imp=(o.vx-v.vx)*nx+(o.vz-v.vz)*nz;
-    if(imp>0){v.crash(imp);v.vx+=nx*imp*.73;v.vz+=nz*imp*.73;o.speed*=.62;if(imp>4&&!o.police)wanted.crime();if(o.police)player.health-=Math.min(.7,imp*.035)}
+    if(imp>0){v.crash(imp);v.vx+=nx*imp*.73;v.vz+=nz*imp*.73;o.speed*=.62;if(imp>4&&!o.police)roadIncident('minor',o);if(o.police)player.health-=Math.min(.7,imp*.035)}
   }
 }
 function pedestrianContact(v:Vehicle){
   if(Math.abs(v.speed)<=3.5)return;
   for(const p of peds.list){
     if(p.stun>0||!vehicleContains(v,p.x,p.z,.28))continue;
-    p.stun=3;wanted.crime();
+    p.stun=3;roadIncident('disturbance');
     if(physics.attached===v)physics.slow(.85);else{v.vx*=.85;v.vz*=.85;v.speed*=.85}
   }
 }
@@ -782,7 +802,7 @@ function tick(dt:number){
       if(hit.impact?.other&&!raceReturn){
         const {other,velocityChange}=hit.impact;
         if(other.police)player.health-=Math.min(.7,velocityChange*.035);
-        else if(velocityChange>4)wanted.crime();
+        else if(velocityChange>4)roadIncident('minor',other);
       }
     }else{
       car.drive(dt,input,weather.wet);wall=car.collide(grid);contact(car);
@@ -797,7 +817,7 @@ function tick(dt:number){
     car.x=clamp(car.x,-1980,1980);car.z=clamp(car.z,-1980,1980);if(car.impact>6){player.health=Math.max(0,player.health-(car.impact-5)*.55);car.impact=0}
     player.x=car.x;player.z=car.z;player.yaw=car.yaw;player.y=car.kind==='Bike'?.24:0;player.animate(dt,Math.min(3.5,Math.abs(car.speed)*.5));player.crouch=false;
     if(!manual&&(cockpit||Math.abs(car.speed)>.45))viewYaw+=angleDelta(viewYaw,car.yaw)*-Math.expm1(-dt*(cockpit?17:4.2));
-    if(!raceReturn&&Math.abs(car.speed)>25&&car.kind!=='Bike'&&wanted.grace<=0){wanted.crime();wanted.grace=16}
+    if(!raceReturn&&Math.abs(car.speed)>25&&car.kind!=='Bike'&&wanted.grace<=0){roadIncident('minor');wanted.grace=16}
   }else{
     player.walk(dt,input,viewYaw);
     const step=interior?activities.clampInterior(player.x,player.z):
@@ -910,7 +930,7 @@ function refreshHud(){
     if(!activities.active&&skills.active){hud.objective=skills.objective;hud.target=skills.target}
     else if(!activities.active&&plan.started&&!plan.complete){hud.objective=plan.objective;hud.target=plan.site}
     else if(!activities.active&&gear.snapshot().practice.active)hud.objective=gear.practiceCue()||hud.objective;
-    else if(!activities.active&&relay.started&&!relay.complete){hud.objective=relay.objective;hud.target=relay.target}
+    else if(!activities.active&&relay.ongoing){hud.objective=relay.objective;hud.target=relay.target}
     else if(!activities.active&&phone.storyObjective)hud.objective=phone.storyObjective;
   }
   if(activities.interior==='shop'&&!hud.prompt)hud.prompt='H · Browse snacks and store shifts';
@@ -1074,7 +1094,7 @@ function fieldFixture(kind:'capture'|'health'){
     unit.foot=true;unit.ped.active=true;unit.ped.x=player.x+(i?1.6:-1.6);unit.ped.z=player.z;
   }
 }
-Object.assign(window,{__game:{debug:()=>({...debug(),quality,softwareRenderer:graphics.software,adapter:graphics.adapter,drawDistance:distance,renderTiming:renderTiming?.stats,...(renderTiming?{rainSegments:weather.rainSegments,puddles:puddles.stats}:{})}),trafficAround,...(inspect?{vantage,stress,clock:()=>t,auditTraffic:()=>auditTraffic(graph),auditOsm:verifyGraft,travel:foot,doors,save:store,reset:()=>start(false,false),setHour:(h:number)=>{weather.hour=h},race:()=>races.hud,suspension:()=>({vehicle:physics.kind,grounded:physics.grounded}),fieldFixture,phone:()=>phone.state,gear:()=>gear.snapshot(),lights:()=>({...winter.stats,visible:winter.group.visible})}: {})}});
+Object.assign(window,{__game:{debug:()=>({...debug(),quality,softwareRenderer:graphics.software,adapter:graphics.adapter,drawDistance:distance,renderTiming:renderTiming?.stats,...(renderTiming?{rainSegments:weather.rainSegments,puddles:puddles.stats}:{})}),trafficAround,...(inspect?{vantage,stress,clock:()=>t,auditTraffic:()=>auditTraffic(graph),auditOsm:verifyGraft,travel:foot,doors,save:store,reset:()=>start(false,false),setHour:(h:number)=>{weather.hour=h},race:()=>races.hud,suspension:()=>({vehicle:physics.kind,grounded:physics.grounded}),fieldFixture,phone:()=>phone.state,gear:()=>gear.snapshot(),waypoint:()=>ui.waypoint,regional:()=>({lead:regionalStory.lead.id,story:regionalStory.save(player.health),plan:planning.view(planningActor()),training:{...training.view(trainingActor()),targets:training.targets,clears:training.clears},water:water.mode,air:air.mode,airStage:air.stage}),lights:()=>({...winter.stats,visible:winter.group.visible})}: {})}});
 if(parameters.has('padverify'))Object.assign(window,{__padProof:()=>({
   product:'bta-6ix',screen,vehicle:car?.kind??'',x:player.x,z:player.z,yaw:player.yaw,speed:car?.speed??0,
   input:{...input.driving,scheme:input.pad.scheme,profile:input.pad.name,lookX:input.pad.lookX,lookY:input.pad.lookY},

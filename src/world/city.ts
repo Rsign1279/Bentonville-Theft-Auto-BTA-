@@ -808,11 +808,13 @@ export class City{
     const f=this.f,r=rand(20189)
     const tower=downtownLandmarks.waterTower
     const plant=(x:number,z:number,h:number,rad:number,seed:number)=>{
-      if(roadDistance(x,z)<Math.max(.7,rad*.28)||buildingNear(x,z,rad*.73,rad*.73))return
+      // Infill lots are tested after the leaf draw so they never shift the seeded
+      // tree stream (trees near contract routes are physical obstacles).
+      if(roadDistance(x,z)<Math.max(.7,rad*.28)||buildingNear(x,z,rad*.73,rad*.73,false))return
       if(Math.abs(x)<87&&Math.abs(z)<85||((x-329)/166)**2+((z+751)/116)**2<1||((x+416)/208)**2+((z+1490)/181)**2<1)return
       if(x>185&&x<488&&z>-649&&z<-608||x>70&&x<151&&z>-150&&z<-109)return
       const leaf=choose(leaves,r)
-      if(Math.hypot(x-tower.x,z-tower.z)<11)return
+      if(Math.hypot(x-tower.x,z-tower.z)<11||buildingNear(x,z,rad*.73,rad*.73))return
       tree(f,x,z,h,rad,leaf,seed);this.obstacles.push({x,z,w:h*.048,d:h*.048})
     }
     for(let i=0;i<6900;i++){

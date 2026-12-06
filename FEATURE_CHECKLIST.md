@@ -1,4 +1,4 @@
-# BTA 6ix regional feature checklist
+# Bentonville Getaway 6ix regional feature checklist
 
 Baseline `6f7d551`. Each row records the implemented scope, verification, and work still required for release. Source tests exercise isolated rules. Browser checks and matched captures are recorded separately.
 

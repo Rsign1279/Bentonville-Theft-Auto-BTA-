@@ -36,7 +36,7 @@ export function laneCount(width: number, kind: 'street' | 'highway' | 'trail') {
   return Math.max(1, Math.floor((width - margin) / scale.lane + .01))
 }
 
-export interface Footprint { x: number; z: number; w: number; d: number; h: number; style: string; face?: 'N' | 'E' | 'S' | 'W'; label?: string }
+export interface Footprint { x: number; z: number; w: number; d: number; h: number; style: string; face?: 'N' | 'E' | 'S' | 'W'; label?: string; infill?: boolean }
 export type Point = {x: number; z: number}
 export const nodes: MapNode[] = []
 export const edges: MapEdge[] = []
@@ -162,13 +162,14 @@ export function roadDistance(x:number,z:number){
   }
   return v
 }
+let densityPass=false
 const bCells=new Map<string,Footprint[]>()
-export function buildingNear(x:number,z:number,w=0,d=w){
-  for(const b of bCells.get(`${Math.floor(x/100)}:${Math.floor(z/100)}`)??[])if(Math.abs(b.x-x)*2<=b.w+w&&Math.abs(b.z-z)*2<=b.d+d)return true
+export function buildingNear(x:number,z:number,w=0,d=w,infill=true){
+  for(const b of bCells.get(`${Math.floor(x/100)}:${Math.floor(z/100)}`)??[])if((infill||!b.infill)&&Math.abs(b.x-x)*2<=b.w+w&&Math.abs(b.z-z)*2<=b.d+d)return true
   return false
 }
 function add(x:number,z:number,w:number,d:number,h:number,style:string,face:Footprint['face']='N',label?:string){
-  const b={x,z,w,d,h,style,face,label};buildings.push(b)
+  const b:Footprint={x,z,w,d,h,style,face,label,infill:densityPass||undefined};buildings.push(b)
   for(let i=Math.floor((x-w/2-58)/100);i<=Math.floor((x+w/2+58)/100);i++)for(let j=Math.floor((z-d/2-58)/100);j<=Math.floor((z+d/2+58)/100);j++){
     const k=`${i}:${j}`;const cell=bCells.get(k);if(cell)cell.push(b);else bCells.set(k,[b])
   }
@@ -221,6 +222,7 @@ for(let i=0;i<nx.length-1;i++)for(let j=0;j<nz.length-1;j++){
 // downtown/regional layout keeps its exact positions; it only fills gaps.
 const fits=(x:number,z:number,w:number,d:number)=>!reserved(x,z,Math.max(w,d)/2+5)&&!buildingNear(x,z,w+1,d+1)&&
   roadDistance(x,z)>=Math.min(w,d)/2+1.5&&[[-1,-1],[-1,1],[1,-1],[1,1]].every(([sx,sz])=>roadDistance(x+w*sx/2,z+d*sz/2)>=1)
+densityPass=true
 export const venueBuildings = {
   roadhouse: {x:-386,z:120,w:20,d:22,h:storefrontHeight(7),style:'cafe',face:'E',label:'HWY 71 DINER'},
   precinct: {x:-140,z:1,w:22,d:20,h:storefrontHeight(9),style:'mercantile',face:'E',label:'BENTONVILLE POLICE'},
@@ -231,7 +233,20 @@ const fill=rand(4931)
 // Keep gameplay anchors (stops, lookouts, mission points) on open ground.
 const anchorsClear=[...landmarks,{x:-371.2,z:318},{x:-279,z:569.1},{x:-112,z:470},{x:-172,z:233},{x:-895,z:982},
   {x:447,z:555.5},{x:147,z:169},{x:12,z:32.8},{x:-416,z:-1314},{x:-997,z:1035}]
-const open=(x:number,z:number)=>anchorsClear.every(p=>Math.hypot(p.x-x,p.z-z)>45)
+// Contract corridors (heist approach/escape, delivery, greenway race, museum
+// service track) stay free of infill so drives and pursuits keep their space.
+export const contractRoutes:Point[][]=[
+  [{x:36,z:36},{x:36,z:-539},{x:375,z:-539},{x:428,z:-594},{x:429,z:-651},{x:478,z:-644},{x:523,z:-674},{x:565,z:-711},{x:565,z:-673},{x:500,z:-618},{x:428,z:-594}],
+  [{x:429,z:-651},{x:375,z:-539},{x:175,z:-539},{x:175,z:169},{x:147,z:169}],
+  [{x:12,z:32.8},{x:175,z:36},{x:175,z:559},{x:447,z:559}],[{x:36,z:36},{x:36,z:559},{x:447,z:559}],
+  greenline.map(([x,z])=>({x,z})),
+]
+const segDistance=(x:number,z:number,a:Point,b:Point)=>{
+  const dx=b.x-a.x,dz=b.z-a.z,t=Math.max(0,Math.min(1,((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz||1)))
+  return Math.hypot(x-a.x-t*dx,z-a.z-t*dz)
+}
+export const routeDistance=(x:number,z:number)=>Math.min(...contractRoutes.flatMap(r=>r.slice(1).map((b,i)=>segDistance(x,z,r[i],b))))
+const open=(x:number,z:number)=>anchorsClear.every(p=>Math.hypot(p.x-x,p.z-z)>45)&&routeDistance(x,z)>60
 // Suburban infill: a second row of houses behind street frontage plus gap lots.
 for(let i=0;i<nx.length-1;i++)for(let j=0;j<nz.length-1;j++){
   const x0=nx[i],x1=nx[i+1],z0=nz[j],z1=nz[j+1]

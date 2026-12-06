@@ -1,5 +1,31 @@
 import type {GearKind} from './arcadeGear'
 
+/** Journal entry written to BOTH the pocket record and the fleet record for a
+ * trunk transfer. The two records live in separate storage writes, so on load
+ * whichever side carries the newer sequence number rolls the other forward. An interrupted write leaves the
+ * sides exactly one transfer apart; any larger gap is stale and left alone. */
+export type CargoTransfer = {seq: number; kind: GearKind; toTrunk: boolean}
+export interface CargoSide {
+  readonly cargoJournal: CargoTransfer | null
+  healCargo(entry: CargoTransfer): boolean
+}
+const cargoKinds: readonly string[] = ['tagger', 'pulse', 'medkit', 'repair']
+export function sanitizeCargoTransfer(value: unknown): CargoTransfer | null {
+  const raw = value as Partial<CargoTransfer> | null
+  if (!raw || typeof raw !== 'object' || typeof raw.kind !== 'string' || !cargoKinds.includes(raw.kind) ||
+      typeof raw.seq !== 'number' || !Number.isSafeInteger(raw.seq) || raw.seq < 1) return null
+  return {seq: raw.seq, kind: raw.kind as GearKind, toTrunk: raw.toTrunk === true}
+}
+/** Self-heal an interrupted trunk/pocket transfer. Idempotent: running it again
+ * (or reloading before the healed state is saved) produces the same counts. */
+export function reconcileCargo(pocket: CargoSide, trunk: CargoSide): 'pocket' | 'trunk' | null {
+  const p = pocket.cargoJournal, t = trunk.cargoJournal
+  const ps = p?.seq ?? 0, ts = t?.seq ?? 0
+  if (p && ps === ts + 1) return trunk.healCargo(p) ? 'trunk' : null
+  if (t && ts === ps + 1) return pocket.healCargo(t) ? 'pocket' : null
+  return null
+}
+
 type Place = Readonly<{x: number; z: number}>
 
 export const fleetStops = {
@@ -54,6 +80,7 @@ type FleetSave = {
   delivered: FleetModel[]
   order: Order | null
   ride: Omit<Ride, 'odometer'> | null
+  transfer?: CargoTransfer | null
 }
 
 const isModel = (kind: unknown): kind is FleetModel => typeof kind === 'string' && Object.hasOwn(vehicleCatalog, kind)
@@ -67,6 +94,7 @@ export class RegionalFleet {
   private rides = new WeakMap<FleetVehicle, Ride>()
   private restored: FleetSave['ride'] = null
   private trunk = emptyTrunk()
+  private journal: CargoTransfer | null = null
   private completed = new Set<FleetModel>()
   private order: Order | null = null
   private readonly api: FleetAPI
@@ -163,23 +191,25 @@ export class RegionalFleet {
     return true
   }
 
-  private transfer(vehicle: FleetVehicle, item: GearKind, out: boolean, move: (item: GearKind) => boolean) {
+  private transfer(vehicle: FleetVehicle, item: GearKind, out: boolean, move: (item: GearKind, entry: CargoTransfer) => boolean) {
     if (!gearKinds.includes(item) || !stopped(vehicle) || vehicle.police || !fuelSpec(vehicle.kind))
       return this.report('Park beside the crew trunk to transfer supplies.')
     if (out ? !this.trunk[item] : Object.values(this.trunk).reduce((a,b)=>a+b,0) >= trunkSlots)
       return this.report(out ? 'That supply is not in the trunk.' : 'The crew trunk is full.')
-    if (!move(item)) return this.report(out ? 'Your pocket has no room for that supply.' : 'You do not have that supply.')
+    const entry: CargoTransfer = {seq: (this.journal?.seq ?? 0) + 1, kind: item, toTrunk: !out}
+    if (!move(item,entry)) return this.report(out ? 'Your pocket has no room for that supply.' : 'You do not have that supply.')
     this.trunk[item] += out ? -1 : 1
+    this.journal = entry
     this.notice = out ? 'Supply moved to your pocket.' : 'Supply stowed in the crew trunk.'
     this.api.autosave()
     return true
   }
 
-  stow(vehicle: FleetVehicle, item: GearKind, takeFromPocket: (item: GearKind) => boolean) {
+  stow(vehicle: FleetVehicle, item: GearKind, takeFromPocket: (item: GearKind, entry: CargoTransfer) => boolean) {
     return this.transfer(vehicle,item,false,takeFromPocket)
   }
 
-  retrieve(vehicle: FleetVehicle, item: GearKind, addToPocket: (item: GearKind) => boolean) {
+  retrieve(vehicle: FleetVehicle, item: GearKind, addToPocket: (item: GearKind, entry: CargoTransfer) => boolean) {
     return this.transfer(vehicle,item,true,addToPocket)
   }
 
@@ -224,10 +254,22 @@ export class RegionalFleet {
     return true
   }
 
+  get cargoJournal() { return this.journal && {...this.journal} }
+
+  /** Roll the trunk forward to a transfer the pocket record already holds. */
+  healCargo(entry: CargoTransfer) {
+    if ((this.journal?.seq ?? 0) >= entry.seq) return false
+    const used = Object.values(this.trunk).reduce((a,b)=>a+b,0)
+    if (entry.toTrunk ? used < trunkSlots : this.trunk[entry.kind] > 0) this.trunk[entry.kind] += entry.toTrunk ? 1 : -1
+    this.journal = {...entry}
+    return true
+  }
+
   save(vehicle: FleetVehicle | null = null): FleetSave {
     const ride = vehicle && this.vehicleRide(vehicle)
     const snapshot = ride ? {kind:ride.kind,color:ride.color,fuel:ride.fuel,loan:ride.loan} : null
-    return {version:1,trunk:{...this.trunk},delivered:[...this.completed],order:this.order && {...this.order},ride:snapshot}
+    return {version:1,trunk:{...this.trunk},delivered:[...this.completed],order:this.order && {...this.order},ride:snapshot,
+      ...(this.journal ? {transfer:{...this.journal}} : {})}
   }
 
   load(value: unknown) {
@@ -235,6 +277,7 @@ export class RegionalFleet {
     this.completed.clear()
     this.trunk = emptyTrunk()
     this.order = this.restored = null
+    this.journal = null
     this.notice = ''
     const input = value as Partial<FleetSave> | null
     if (input?.version !== 1) return
@@ -244,6 +287,7 @@ export class RegionalFleet {
       this.trunk[kind] = count
       slots -= count
     }
+    this.journal = sanitizeCargoTransfer(input.transfer)
     for (const kind of Array.isArray(input.delivered) ? input.delivered : [])
       if (isModel(kind)) this.completed.add(kind)
     if (input.order && isModel(input.order.kind))

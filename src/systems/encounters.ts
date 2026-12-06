@@ -17,13 +17,15 @@ export const SURRENDER_SECONDS = 3
 export const TAKEDOWN_RANGE = 1.8
 export const CARRY_RANGE = 9
 export const FLEE_SPEED = 2.6
+export const BLASTER_RANGE = 8
+export const BEACON_RANGE = 10
 
 export interface ShopDef { name: string; price: number; blurb: string; feeds: GearKind | null; amount: number }
 
 export const outfitter = {
   name: 'Trailhead Outfitters',
   code: 'GEAR',
-  door: {x: -70, z: 14},
+  door: {x: -100, z: 27.1},
   blurb: 'Camp gear, foam sport kit and safety supplies',
 } as const
 
@@ -117,6 +119,38 @@ export class Encounters {
       }
       if ((s.mood === 'provoked' || s.mood === 'hostile') && s.timer <= 0) s.mood = 'calm'
     })
+  }
+
+  /** Foam Dart Blaster: a soft foam tag on the nearest upset person in front makes them put their hands up. Reusable. */
+  useBlaster(actor: EncounterActor, peds: readonly EncounterPed[]): EncounterResult {
+    if (this.kit.foamBlaster <= 0) return {kind: 'none', text: 'No foam blaster in your kit.'}
+    if (!actor.onFoot) return {kind: 'none', text: ''}
+    let best = -1, bestD = BLASTER_RANGE
+    peds.forEach((p, i) => {
+      const d = dist(actor, p), m = this.moodOf(i)
+      if (!p.active || p.cop || d > bestD || (m !== 'provoked' && m !== 'hostile')) return
+      const ahead = Math.sin(actor.yaw) * (p.x - actor.x) + Math.cos(actor.yaw) * (p.z - actor.z)
+      if (ahead > d * 0.5) { best = i; bestD = d }
+    })
+    if (best < 0) return {kind: 'none', text: 'Foam darts bounce off a lamp post. Nobody upset nearby.'}
+    const s = this.state(best)
+    s.mood = 'surrender'; s.timer = SURRENDER_SECONDS
+    peds[best].stun = Math.max(peds[best].stun, SURRENDER_SECONDS)
+    return {kind: 'surrender', id: best, text: 'Foam tag! They laugh and put their hands up.'}
+  }
+
+  /** Flash Beacon: a smoke-free strobe. Upset people nearby back off and jog away; uses one beacon. */
+  useBeacon(actor: EncounterActor, peds: readonly EncounterPed[]): EncounterResult {
+    if (this.kit.flashBeacon <= 0) return {kind: 'none', text: 'No flash beacon in your kit.'}
+    this.kit.flashBeacon--
+    let count = 0
+    peds.forEach((p, i) => {
+      if (!p.active || p.cop || dist(actor, p) > BEACON_RANGE) return
+      const s = this.state(i)
+      if (s.mood === 'provoked' || s.mood === 'hostile') { s.mood = 'fleeing'; s.timer = 4; p.stun = Math.max(p.stun, 0.6); count++ }
+      else if (s.mood === 'calm') { s.mood = 'stepping-back'; s.timer = 2 }
+    })
+    return {kind: count ? 'surrender' : 'calm', text: count ? `Flash! ${count} upset ${count === 1 ? 'person blinks and jogs' : 'people blink and jog'} away.` : 'Flash! Everyone blinks, then shrugs.'}
   }
 
   moodOf(id: number): EncounterMood { return this.states.get(id)?.mood ?? 'calm' }

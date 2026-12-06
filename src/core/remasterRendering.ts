@@ -1,5 +1,5 @@
 /**
- * Surface rendering for BTA 6ix.
+ * Surface rendering for Bentonville Getaway 6ix.
  *
  * Everything here is additive and opt-in; the game keeps its Lambert/flat
  * ladder intact. Four pieces, each independent:

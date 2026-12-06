@@ -1,4 +1,4 @@
-# BTA 6ix: Bentonville Theft Auto 6ix
+# Bentonville Getaway 6ix
 
 Explore downtown Bentonville, Arkansas on foot or behind the wheel, then pick up replayable jobs from the field map. The Square, the Walmart Museum and Walton's 5–10, and the water tower and brick church are modeled after local landmarks. The street layout is adapted for play, with fictional vehicles, businesses, and contracts.
 

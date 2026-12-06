@@ -271,7 +271,7 @@ async function heist(d){
       try{await d.foot(x,z,{r:2})}catch(e){if((await d.state()).modal==='result')break;throw e}
     }
   }
-  return {saved,getawaySave,failed,escape:{mountedStars:mounted.stars,...d.escapedInCar},receiverMode,result:await d.result('After the Closing Bell complete',s,920,/receiver signed for the print/)};
+  return {saved,getawaySave,failed,escape:{mountedStars:mounted.stars,...d.escapedInCar},receiverMode,result:await d.result('After the Closing Bell complete',s,920,/gallery courier signed for the print/)};
 }
 
 // Keep software replays on the game's real loop with stable frame timestamps.

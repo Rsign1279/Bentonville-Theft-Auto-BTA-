@@ -65,3 +65,46 @@ test('content stays family safe and game.ts wires it in', () => {
   assert.match(game, /encounters\.reward\(job\)/);
   assert.match(game, /id:'outfitter'/);
 });
+
+test('foam blaster makes an upset person ahead surrender; beacon sends upset people jogging away', () => {
+  const {api} = hooks(), e = new Encounters(api), peds = [ped(0, 4), ped(3, 0), ped(-30, 0)];
+  assert.equal(e.useBlaster(actor(), peds).kind, 'none', 'needs a blaster');
+  e.kit.foamBlaster = 1;
+  assert.equal(e.useBlaster(actor(), peds).kind, 'none', 'nobody upset');
+  e.provoke(0);
+  const tag = e.useBlaster(actor(), peds);
+  assert.equal(tag.kind, 'surrender'); assert.equal(e.moodOf(0), 'surrender');
+  assert.equal(e.kit.foamBlaster, 1, 'blaster is reusable');
+  e.kit.flashBeacon = 1; e.provoke(1);
+  const flash = e.useBeacon(actor(), peds);
+  assert.match(flash.text, /Flash/);
+  assert.equal(e.moodOf(1), 'fleeing'); assert.equal(e.moodOf(2), 'calm', 'out of range');
+  assert.equal(e.kit.flashBeacon, 0);
+  assert.equal(e.useBeacon(actor(), peds).kind, 'none');
+});
+
+test('kit save round-trips and legacy saves load empty', () => {
+  const {api} = hooks(), e = new Encounters(api);
+  e.kit.foamBlaster = 2; e.locker.flashBeacon = 1;
+  const f = new Encounters(api); f.load(JSON.parse(JSON.stringify(e.save())));
+  assert.deepEqual(f.save(), e.save());
+  for (const legacy of [undefined, null, 'x', {kit: 'bad'}]) {
+    const g = new Encounters(api); g.load(legacy);
+    assert.deepEqual(g.save(), {kit: {foamBlaster: 0, flashBeacon: 0}, locker: {foamBlaster: 0, flashBeacon: 0}});
+  }
+});
+
+test('outfitter is a walk-in venue and game wires provoke, save, and kit keys', async () => {
+  const {regionalVenues} = await import('../src/world/regionalVenues.ts');
+  const {buildingNear} = await import('../src/world/mapData.ts');
+  assert.equal(regionalVenues.outfitter.name, outfitter.name);
+  assert.deepEqual(regionalVenues.outfitter.door, outfitter.door);
+  assert.equal(buildingNear(outfitter.door.x, outfitter.door.z), false, 'door stands outside the facade');
+  assert.ok(buildingNear(outfitter.door.x, outfitter.door.z - 2), 'door sits on a storefront');
+  const game = readFileSync(new URL('../src/game.ts', import.meta.url), 'utf8');
+  assert.match(game, /act==='challenge'&&near>=0\)encounters\.provoke\(near\)/);
+  assert.match(game, /outfitter:encounters\.save\(\)/);
+  assert.match(game, /encounters\.load\(data\?\.regional\?\.outfitter\)/);
+  assert.match(game, /encounters\.useBlaster\(/);
+  assert.match(game, /encounters\.useBeacon\(/);
+});

@@ -139,7 +139,7 @@ export class UI {
       : this.startup === 'failed' ? primary('reload', 'Reload game')
       : primary(paused ? 'resume' : this.save ? 'continue' : 'new', paused ? 'Resume game' : this.save ? 'Continue game' : 'Start new game')
     p.innerHTML = `<div class="oz-eyebrow oz-kicker"><i></i>${paused ? 'Field journal / Session paused' : 'An open-world field guide'}</div>
-      <h1 class="oz-wordmark" aria-label="${GAME_TITLE}"><strong>BTA 6ix:</strong> <em>Bentonville Theft Auto 6ix</em></h1>
+      <h1 class="oz-wordmark" aria-label="${GAME_TITLE}"><strong>Getaway 6ix:</strong> <em>Bentonville</em></h1>
       <p class="oz-desc">${this.racing ? 'Your field journal is unchanged while racing.' : paused ? 'Your place in Bentonville is saved.' : 'Back roads, late shifts, and open trails in Bentonville, Arkansas.'}</p>
       ${play}
       <nav class="oz-links" aria-label="Field guide menu">${link('controls', 'Controls')}${link('settings', 'Settings')}${link('credits', 'Credits')}${this.racing ? link('endRace', 'Leave race') : `${link('races', 'Exhibition races')}${paused ? link('quit', 'Save & quit') : this.save ? link('confirm', 'New game') : ''}`}</nav>`
@@ -183,6 +183,9 @@ export class UI {
     if (this.state) this.atlas.update({ ...this.state, missions: this.state.missions ?? missionPins }, full)
     else this.atlas.render(full)
   }
+  /** Mark an exact waypoint from a phone app (app-to-map). */
+  markWaypoint(p: { x: number; z: number; name: string }) { this.atlas.markContract(p) }
+  get waypoint() { return this.atlas.marked }
   toast(text: string) {
     window.clearTimeout(this.timer); this.text('toast', text); this.nodes.toast.hidden = !text
     this.timer = window.setTimeout(() => { this.nodes.toast.hidden = true }, 3200)

@@ -51,7 +51,7 @@ const stages: readonly Stage[] = [
   {
     title: 'The Switchyard Shuffle', site: 'square', prompt: 'Read the relay desk',
     objective: 'Check the relay desk at Bentonville Square',
-    reply: 'Our first score went sideways. The demonstration case went north and its stage pass went south. Let’s put the show back together.',
+    reply: 'Our first show went sideways. The demonstration case went north and its stage pass went south. Let’s put the show back together.',
   },
   {
     title: 'Rainy Day Fund', site: 'workshop', prompt: 'Reserve the relay kit',
@@ -84,6 +84,68 @@ const stages: readonly Stage[] = [
   },
 ];
 
+/** Follow-up contracts that open across the region once the Switchyard Shuffle is home. */
+export const regionalSequelSites = {
+  rogersRink: {name: 'Rogers Rink Lot', x: 1440, z: -1630},
+  rogersBox: {name: 'Rogers Ticket Window', x: 1090, z: -1960},
+  bridgesNorth: {name: 'Crystal Bridges North Trail', x: 149, z: -800},
+  bridgesSpring: {name: 'Crystal Bridges Spring Loop', x: 288, z: -957},
+  springdaleDepot: {name: 'Springdale Depot Plaza', x: 1440, z: 1565},
+  springdaleStage: {name: 'Springdale Band Shell', x: 1950, z: 922},
+} as const
+
+type SequelSite = keyof typeof regionalSequelSites;
+type Beat = {site: SequelSite; lead: RegionalLeadId; prompt: string; objective: string; reply: string; cash?: number};
+type SequelContract = {title: string; area: string; earned?: number; headline: string; feed: string; beats: readonly [Beat, Beat]};
+
+export const regionalSequels: readonly SequelContract[] = [
+  {
+    title: 'Rogers Rink Rerun', area: 'Rogers',
+    headline: 'The Porch Report · Rogers rink adds a second Zamboni “for morale.”',
+    feed: '@SkateMomRogers: anyone else see a kid in a teal jacket carrying a trophy case like a pizza? 10/10 form',
+    beats: [
+      {site: 'rogersRink', lead: 'rowan', prompt: 'Pick up the rink trophy case',
+        objective: 'Have Rowan pick up the trophy case at the Rogers Rink Lot',
+        reply: 'Rowan signed for the trophy case. Drew has the ticket stubs at the Rogers Ticket Window.'},
+      {site: 'rogersBox', lead: 'drew', prompt: 'Match the ticket stubs',
+        objective: 'Have Drew match the ticket stubs at the Rogers Ticket Window',
+        reply: 'Drew matched every stub. The Saturday skate night is back on, and the rink paid the crew.', cash: 240},
+    ],
+  },
+  {
+    title: 'Trail Mix-Up', area: 'Crystal Bridges trails',
+    headline: 'TownLoop · Trail sculpture reported missing turns out to be facing the other way.',
+    feed: '@BentonBirdNerd: the heron statue is back and honestly it looks smug about it',
+    beats: [
+      {site: 'bridgesNorth', lead: 'drew', prompt: 'Read the trail sign-in sheet',
+        objective: 'Have Drew read the sign-in sheet on the Crystal Bridges North Trail',
+        reply: 'Drew found the mix-up: the sculpture crate went the long way round. Rowan can meet it at the Spring Loop.'},
+      {site: 'bridgesSpring', lead: 'rowan', prompt: 'Turn the sculpture around',
+        objective: 'Have Rowan straighten the sculpture at the Crystal Bridges Spring Loop',
+        reply: 'Rowan turned the heron to face the water. The trail crew sent a thank-you and a tip jar.', cash: 310},
+    ],
+  },
+  {
+    title: 'Springdale Encore', area: 'Springdale', earned: 1500,
+    headline: 'The Porch Report · Springdale band shell confirms it is “still very much a shell.”',
+    feed: '@SpringdaleSoundGuy: if you borrowed our encore banner please return it, we have one (1) encore',
+    beats: [
+      {site: 'springdaleDepot', lead: 'rowan', prompt: 'Book the encore banner',
+        objective: 'Have Rowan book the encore banner at Springdale Depot Plaza',
+        reply: 'Rowan booked the banner. Drew is the friendly face the band asked for at the Springdale Band Shell.'},
+      {site: 'springdaleStage', lead: 'drew', prompt: 'Hang the encore banner',
+        objective: 'Have Drew hang the encore banner at the Springdale Band Shell',
+        reply: 'The banner is up and the band played two encores. The whole crew is a local favorite now.', cash: 450},
+    ],
+  },
+];
+const sequelBeats = regionalSequels.flatMap(contract => contract.beats);
+
+/** Friendship tiers shown on the phone. */
+export function friendshipLevel(points: number): string {
+  return points >= 80 ? 'Best Friends' : points >= 50 ? 'Close Friends' : points >= 25 ? 'Friends' : points >= 8 ? 'Pals' : 'Acquaintances';
+}
+
 const timedStart = 4;
 const relaySeconds = 660;
 const radiusSquared = 3.4 * 3.4;
@@ -101,6 +163,7 @@ interface RegionalStorySave {
   routeLeft: number;
   elapsed: number;
   reputation: number;
+  sequel: number;
   finishes: Contract[];
   crew: Record<RegionalLeadId, LeadProfile>;
 }
@@ -125,6 +188,12 @@ export interface RegionalStoryView {
   readonly reputationName: string;
   readonly partnerFriendship: number;
   readonly headline: string;
+  /** True while either the relay or a regional follow-up contract is in progress. */
+  readonly ongoing: boolean;
+  readonly area: string;
+  readonly contractsDone: number;
+  readonly friendshipLevel: string;
+  readonly feed: readonly string[];
 }
 
 export interface RegionalStoryInteraction {
@@ -172,6 +241,7 @@ function decode(value: unknown): RegionalStorySave {
     elapsed,
     routeLeft: stage >= timedStart && stage < stages.length ? routeLeft : 0,
     reputation: Math.floor(numeric(data.reputation, 0, 0, 100)),
+    sequel: stage >= stages.length ? Math.floor(numeric(data.sequel, 0, 0, sequelBeats.length)) : 0,
     finishes,
     crew: {rowan: profile(crew.rowan, elapsed), drew: profile(crew.drew, elapsed)},
   };
@@ -238,9 +308,37 @@ export class RegionalStory {
     }
   }
 
+  /** Seconds until an action can raise friendship again with this contact. */
+  cooldown(action: BondAction, contact: BondContact = 'partner'): number {
+    const until = this.state.crew[this.state.active].cooldowns[`${contact}:${action}`] ?? 0;
+    return Math.max(0, Math.ceil(until - this.state.elapsed));
+  }
+
   view(actor: RegionalStoryActor): RegionalStoryView {
     const {stage, reputation, routeLeft} = this.state;
     const chapter = stages[stage];
+    const friendship = this.friendship();
+    const doneContracts = Math.floor(this.state.sequel / 2);
+    const feed = regionalSequels.slice(0, doneContracts).map(contract => contract.feed).reverse();
+    if (!chapter) {
+      const beat = sequelBeats[this.state.sequel], contract = regionalSequels[doneContracts];
+      const site = beat ? regionalSequelSites[beat.site] : null;
+      const objective = !beat || !contract ? 'Every regional contract is wrapped. Enjoy the region.'
+        : this.state.sequel % 2 === 0 && contract.earned ? `Earn $${contract.earned}, then: ${beat.objective}` : beat.objective;
+      return {
+        chapter: stages.length + doneContracts + 1,
+        title: contract?.title ?? 'The Region Is Home',
+        objective,
+        prompt: beat && site && actor.onFoot && this.near(actor, site) ? beat.prompt : '',
+        target: site, lead: this.lead, started: true, complete: true,
+        secondsLeft: 0, reputation,
+        reputationName: reputation >= 75 ? 'Local Legend' : reputation >= 40 ? 'Local Favorite' : reputation >= 12 ? 'Good Neighbor' : 'Rookie',
+        partnerFriendship: friendship,
+        headline: (regionalSequels[doneContracts - 1] ?? null)?.headline ?? 'The Porch Report · Good news: original headline finally corrected.',
+        ongoing: !!beat, area: contract?.area ?? 'Northwest Arkansas', contractsDone: doneContracts,
+        friendshipLevel: friendshipLevel(friendship), feed,
+      };
+    }
     const site = chapter ? regionalStorySites[chapter.site] : null;
     return {
       chapter: Math.min(stage + 1, stages.length),
@@ -254,14 +352,17 @@ export class RegionalStory {
       secondsLeft: Math.ceil(routeLeft),
       reputation,
       reputationName: reputation >= 75 ? 'Local Legend' : reputation >= 40 ? 'Local Favorite' : reputation >= 12 ? 'Good Neighbor' : 'Rookie',
-      partnerFriendship: this.friendship(),
+      partnerFriendship: friendship,
       headline: !chapter ? 'The Porch Report · Good news: original headline finally corrected.'
         : stage > 2 ? 'TownLoop · Tracking two relay cases. One has a better publicist.'
         : 'The Porch Report · Local scoreboard issues a formal statement to itself.',
+      ongoing: stage > 0, area: 'Bentonville', contractsDone: 0,
+      friendshipLevel: friendshipLevel(friendship), feed,
     };
   }
 
   interact(actor: RegionalStoryActor): RegionalStoryInteraction | null {
+    if (this.state.stage >= stages.length) return this.sequel(actor);
     const stage = stages[this.state.stage];
     if (!stage || !actor.onFoot || !this.near(actor, regionalStorySites[stage.site])) return null;
     if (actor.stars > 0) return {kind: 'blocked', text: 'Give the crew a minute. Come back when things are quiet.', cash: 0};
@@ -278,6 +379,23 @@ export class RegionalStory {
     this.raiseReputation(complete ? 22 : 4);
     this.bond('hangout', 8);
     return {kind: complete ? 'complete' : 'step', text: stage.reply, cash: stage.cash ?? 0};
+  }
+
+  private sequel(actor: RegionalStoryActor): RegionalStoryInteraction | null {
+    const beat = sequelBeats[this.state.sequel], contract = regionalSequels[Math.floor(this.state.sequel / 2)];
+    if (!beat || !contract || !actor.onFoot || !this.near(actor, regionalSequelSites[beat.site])) return null;
+    if (actor.stars > 0) return {kind: 'blocked', text: 'Give the crew a minute. Come back when things are quiet.', cash: 0};
+    if (this.state.sequel % 2 === 0 && contract.earned !== undefined && !(actor.cash >= contract.earned)) {
+      return {kind: 'blocked', text: `The ${contract.area} crew wants to see $${contract.earned} in earnings first. Run a few more jobs.`, cash: 0};
+    }
+    if (beat.lead !== this.state.active) {
+      return {kind: 'blocked', text: `Switch to ${regionalLeads[beat.lead].name} for this part of ${contract.title}.`, cash: 0};
+    }
+    this.state.sequel++;
+    const finished = this.state.sequel % 2 === 0;
+    this.raiseReputation(finished ? 10 : 3);
+    this.bond('hangout', 8);
+    return {kind: finished ? 'complete' : 'step', text: beat.reply, cash: beat.cash ?? 0};
   }
 
   private near(actor: Point, site: Point) {

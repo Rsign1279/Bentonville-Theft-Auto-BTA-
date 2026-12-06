@@ -63,6 +63,7 @@ test('new venues are enterable from real street doors', () => {
     assert.ok(!m.buildingNear(door.x, door.z, .2, .2), `${key} door inside a building`)
   }
   const museumDoor = {x: 429, z: -651}
+  assert.ok(Math.hypot(v.lobby.door.x - museumDoor.x, v.lobby.door.z - museumDoor.z) >= 30, 'lobby door within 30 m of the gallery')
   assert.ok(Math.hypot(v.lobby.door.x - museumDoor.x, v.lobby.door.z - museumDoor.z) > 6.5, 'lobby shares the gallery door')
   for (const a of Object.values(v)) for (const b of Object.values(v)) {
     if (a !== b) assert.ok(Math.hypot(a.door.x - b.door.x, a.door.z - b.door.z) > 6.5, `${a.name} / ${b.name} doors collide`)
@@ -77,4 +78,16 @@ test('interiors and the game hook stay data driven', async () => {
   const city = await source('src/world/city.ts')
   assert.match(city, /highwayCorridor\(f,at,len,e\.width,yaw\)/)
   assert.match(city, /rows=upperStoreys\(h\)/)
+})
+
+test('density lots stay off contract routes and never shift the seeded tree stream', async () => {
+  const added = m.buildings.filter(b => b.infill)
+  assert.ok(added.length >= m.infill.houses + m.infill.corridor)
+  for (const b of added.filter(b => b.style === 'house')) {
+    assert.ok(m.routeDistance(b.x, b.z) > 60, `lot near a contract route at ${b.x},${b.z}`)
+  }
+  // Tree that blocked the heist getaway when infill shifted the tree stream.
+  assert.ok(!m.buildingNear(514, -664, 8, 8))
+  const city = await source('src/world/city.ts')
+  assert.match(city, /buildingNear\(x,z,rad\*\.73,rad\*\.73,false\)\)return/)
 })

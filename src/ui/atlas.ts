@@ -102,6 +102,7 @@ export class Atlas {
     this.center = { x: p.x, z: p.z }; this.waypoint = { ...this.center }; this.zoom = 4
     this.notify(`${p.name} marked on your map.`); this.render(true)
   }
+  get marked(): Point | null { return this.waypoint ? { ...this.waypoint } : null }
   update(s: Person, full: boolean) { this.state = s; this.render(full) }
   render(full: boolean) {
     const el = full ? this.full : this.mini, w = el.clientWidth, h = el.clientHeight

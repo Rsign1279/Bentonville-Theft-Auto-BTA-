@@ -5,7 +5,7 @@ export class Input {
   readonly pad:OzarkPad;
   constructor(canvas:HTMLCanvasElement,press:(s:string)=>void,playing:()=>boolean){
     this.pad=new OzarkPad(press,playing);
-    window.addEventListener('keydown',e=>{if ((e.target as HTMLElement)?.matches('input,select') && !playing()) return;
+    window.addEventListener('keydown',e=>{const target=e.target as HTMLElement|null;if (typeof target?.matches==='function' && target.matches('input,select') && !playing()) return;
       if(playing()&&['Space','Tab','ArrowDown','ArrowUp'].includes(e.code))e.preventDefault();
       this.pad.keyboard();this.keys.add(e.code);if(!e.repeat)press(e.code);});
     window.addEventListener('keyup',e=>this.keys.delete(e.code));
