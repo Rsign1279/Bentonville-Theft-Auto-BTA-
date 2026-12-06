@@ -1,6 +1,7 @@
 import {Frustum,Matrix4,Sphere,type Camera} from 'three';
 import type {Models} from '../entities/models';
 import {Ped,jackets,skins} from '../entities/ped';
+import {drawFace} from '../entities/faces';
 
 type Action = 'walk'|'chat'|'guide'|'stretch';
 type Point = {x:number;z:number};
@@ -89,6 +90,7 @@ function casualVisitor(models:Models,visit:Visitor,pose:CrowdPose,time:number,de
   if(detail){
     models.part('box',0,1.46*stature,.022,.131,.101,.128,skin);
     models.part('box',headTurn*.08,headY+.01,.15,.047,.054,.044,skin,headNod);
+    drawFace(models,headTurn*.08,headY+.025,.153,.97,visit.variant+visit.phase*7|0,time+visit.phase,headNod,headTurn);
     models.part('box',0,1.222*stature,.154,.026,.34,.015,0x34424a);
   }
   for(let side=-1;side<=1;side+=2){

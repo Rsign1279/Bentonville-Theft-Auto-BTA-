@@ -172,7 +172,7 @@ export class Models {
     const wheelSides=software?7:12;
     const wheel=new T.CylinderGeometry(1,1,1,wheelSides);wheel.rotateZ(Math.PI/2);
     this.batches={
-      box:boxBatch(paint,2400),
+      box:boxBatch(paint,3200),
       cloth:batch(software?new T.BoxGeometry():new RoundedBoxGeometry(1,1,1,1,.19),paint,48),
       // All 24 town vehicles plus the exhibition slot and driver cockpit.
       shell:batch(carShell(software),software?paint:enamel,600),

@@ -9,6 +9,21 @@ const SHADOW_SIZE = 1024;
 const smooth = THREE.MathUtils.smoothstep;
 const wrapHour = (hour: number) => ((hour % 24) + 24) % 24;
 
+/**
+ * Golden-hour weight from the sun's altitude (sin of its elevation angle).
+ * Exactly zero above GOLDEN_TOP so the matched Classic day scene keeps its
+ * look; peaks as the sun meets the horizon and fades out through dusk.
+ */
+export const GOLDEN_TOP = .34;
+export function goldenHour(altitude: number) {
+  if (altitude >= GOLDEN_TOP || altitude <= -.2) return 0;
+  return (1 - smooth(altitude, .02, GOLDEN_TOP)) * smooth(altitude, -.2, -.04);
+}
+/** Lowest sun height for the shadow light: lower near dusk makes longer shadows. */
+export function shadowSunFloor(golden: number) { return 17 - 9 * golden; }
+/** Cloud texture offset per second from the regional wind (east-west component). */
+export const CLOUD_WIND_DRIFT = .00011;
+
 function generator(seed: number) {
   return () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
 }
@@ -235,6 +250,9 @@ const vapor = swatches('#fffaf1', '#f9d5bf', '#697b97', '#cfd6d7');
 const direct = swatches('#fff0db', '#ffc18e', '#a9c6f6', '#ccd8e2');
 const dome = swatches('#e0edff', '#c1d6f5', '#a2bcf3', '#d2dfe9');
 const ground = swatches('#bdab90', '#bc9b81', '#596b8c', '#939fa5');
+const goldenSun = new THREE.Color('#ffa65e');
+const goldenHorizon = new THREE.Color('#ffa77a');
+const goldenCloud = new THREE.Color('#ffc39a');
 
 export class Weather {
   hour = 16.15;
@@ -262,6 +280,8 @@ export class Weather {
   private readonly daySun = new THREE.Color('#fff3cf');
   private readonly duskSun = new THREE.Color('#ffe1ae');
   private twilight = 0;
+  golden = 0;
+  private windDrift = 0;
   private daylight = 1;
   private activeRainSegments = 0;
 
@@ -302,6 +322,7 @@ export class Weather {
     this.regionalBlend = 0;
     this.fixtureWeather = false;
     this.regionalReading = null;
+    this.windDrift = 0;
     this.clearRoadMoisture();
   }
 
@@ -380,6 +401,7 @@ export class Weather {
     this.night = 1 - smooth(altitude, -.26, .08);
     this.twilight = 1 - smooth(altitude, .04, .48);
     this.daylight = 1 - this.night;
+    this.golden = goldenHour(altitude);
     const front = Math.sin(this.elapsed / 61 - 1.2) * .73 + Math.sin(this.elapsed / 42 - 1.8) * .27;
     const ordinaryWet = smooth(front, .46, .77);
     const local = this.regionalBlend ? this.regional.sample(x, z) : null;
@@ -403,7 +425,16 @@ export class Weather {
     s.horizonBlend.value = .18+.35*this.twilight;
     s.cloudSun.value = .53*this.daylight;
     s.cloudOpacity.value = .93+.06*this.airCover;
-    s.drift.value = (this.elapsed * .00036) % 1;
+    if (this.regionalBlend > 0 && local) this.windDrift = (this.windDrift + dt * local.windX * this.regionalBlend * CLOUD_WIND_DRIFT) % 1;
+    s.drift.value = (this.elapsed * .00036 + this.windDrift) % 1;
+    const glow = this.golden * (1 - this.airCover * .8);
+    if (glow > 0) {
+      s.sunlight.value.lerp(goldenSun, glow * .6);
+      s.lower.value.lerp(goldenHorizon, glow * .38);
+      s.cloud.value.lerp(goldenCloud, glow * .45);
+      s.horizonBlend.value += glow * .22;
+      s.cloudSun.value += glow * .3;
+    }
 
     this.fog.color.copy(s.lower.value).lerp(s.distant.value, .42 + this.night * .10);
     this.fog.near = 160 - this.airCover * 80;
@@ -412,11 +443,12 @@ export class Weather {
     this.tint(this.hemi.groundColor, ground);
     this.hemi.intensity = 1.40 + this.night * .17 + this.airCover * .19;
     this.tint(this.sun.color, direct);
+    if (glow > 0) this.sun.color.lerp(goldenSun, glow * .42);
     const horizonFade = smooth(Math.abs(altitude + .16), .012, .14);
     this.sun.intensity = (2.01 - this.night * 1.34) * (1 - this.airCover * .69) * horizonFade;
     const side = altitude < -.16 ? -1 : 1;
     this.sun.position.copy(this.solar).multiplyScalar(side * 123);
-    this.sun.position.y = Math.max(this.sun.position.y, 17);
+    this.sun.position.y = Math.max(this.sun.position.y, shadowSunFloor(this.golden));
     // Keep the moving shadow projection aligned to its own texels.
     const texel = SHADOW_SPAN / SHADOW_SIZE;
     const target = this.sun.target.position.set(x, 0, z);

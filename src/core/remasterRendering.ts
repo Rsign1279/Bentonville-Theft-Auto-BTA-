@@ -299,6 +299,34 @@ float localRoadMoisture( vec2 position ) {
 `;
 
 /** Feed the wetness and the ground light the world already computes (weather.groundLight). */
+/** Up to four nearby neon signs mirrored as streaks on wet paving. */
+export const NEON_REFLECTION_SITES = 4;
+const neon = {
+  sites: { value: Array.from({ length: NEON_REFLECTION_SITES }, () => new THREE.Vector4()) },
+  colors: { value: Array.from({ length: NEON_REFLECTION_SITES }, () => new THREE.Color(0, 0, 0)) },
+  strength: { value: 0 },
+};
+export interface NeonReflection { x: number; z: number; width: number; color: THREE.Color }
+
+/**
+ * Feed nearby lit signs to the wet-road sheen. Strength 0 (daytime, dry, or
+ * software) leaves the shading byte-identical: the loop is skipped.
+ */
+export function setNeonReflections(signs: readonly NeonReflection[], strength: number) {
+  neon.strength.value = signs.length ? Math.max(0, Math.min(1, strength)) : 0;
+  for (let i = 0; i < NEON_REFLECTION_SITES; i++) {
+    const sign = signs[i];
+    if (sign) {
+      neon.sites.value[i].set(sign.x, sign.z, sign.width, 1);
+      neon.colors.value[i].copy(sign.color);
+    } else {
+      neon.sites.value[i].set(0, 0, 1, 0);
+      neon.colors.value[i].setRGB(0, 0, 0);
+    }
+  }
+}
+export function neonReflectionStrength() { return neon.strength.value; }
+
 export function setLighting(wet: number, sky?: THREE.Color) {
   lighting.wet.value = Math.max(0, Math.min(1, wet));
   if (sky) lighting.sky.value.copy(sky);
@@ -340,6 +368,9 @@ uniform float rmWetDarken;
 uniform float rmWetRoughness;
 uniform float rmWet;
 uniform vec3 rmSky;
+uniform vec4 rmNeonSite[ ${NEON_REFLECTION_SITES} ];
+uniform vec3 rmNeonColor[ ${NEON_REFLECTION_SITES} ];
+uniform float rmNeonStrength;
 varying vec3 vRmWorld;
 varying vec3 vRmNormal;
 float rmGloss;`;
@@ -376,6 +407,20 @@ const FRAG_SHEEN = `#include <lights_fragment_end>
     float rmEdge2 = rmEdge * rmEdge;
     float rmFresnel = 0.045 + 0.955 * rmEdge2 * rmEdge2 * rmEdge;
     reflectedLight.indirectSpecular += rmSky * rmFresnel * rmGloss * ( 0.06 + rmWet * 0.94 );
+    if ( rmNeonStrength > 0.0 ) {
+      // Neon on wet paving: a streak stretched from the sign toward the viewer.
+      for ( int i = 0; i < ${NEON_REFLECTION_SITES}; i++ ) {
+        vec4 site = rmNeonSite[ i ];
+        if ( site.w <= 0.0 ) continue;
+        vec2 toEye = cameraPosition.xz - site.xy;
+        vec2 axis = toEye / max( length( toEye ), 0.001 );
+        vec2 offset = vRmWorld.xz - site.xy;
+        float along = dot( offset, axis );
+        float across = offset.x * axis.y - offset.y * axis.x;
+        float streak = exp( -across * across / ( site.z * site.z * 0.18 ) ) * exp( -max( along, 0.0 ) * 0.11 - max( -along, 0.0 ) * 1.6 );
+        reflectedLight.indirectSpecular += rmNeonColor[ i ] * streak * rmNeonStrength * rmGloss * ( 0.25 + rmFresnel ) * rmWetness * 1.6;
+      }
+    }
   }`;
 
 const FRAG_FLAT = `#include <common>
@@ -434,6 +479,9 @@ export function surfaceMaterial(
     shader.uniforms.rmAlbedoMap = { value: maps.albedo };
     shader.uniforms.rmWet = lighting.wet;
     shader.uniforms.rmSky = lighting.sky;
+    shader.uniforms.rmNeonSite = neon.sites;
+    shader.uniforms.rmNeonColor = neon.colors;
+    shader.uniforms.rmNeonStrength = neon.strength;
     shader.uniforms.rmScale = { value: new THREE.Vector2(...profile.size) };
     if (regional) {
       shader.uniforms.rmMoisture = moistureTexture;
