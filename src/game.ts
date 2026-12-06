@@ -48,6 +48,7 @@ import {RegionalWaterView} from './world/regionalWaterView';
 import {RegionalAir,type AirMode} from './systems/regionalAir';
 import {RegionalAirView} from './world/regionalAirView';
 import {ArcadeGear,gearCatalog,gearSite,type GearKind} from './systems/arcadeGear';
+import {Encounters,outfitter,shopCatalog,shopItems,type KitItem,type ShopItem} from './systems/encounters';
 import {PhoneUI,type FieldPhoneApp} from './ui/phone';
 import {RegionalRecreationPanel} from './ui/regionalRecreation';
 import {isRegionalVenue,regionalVenues,type RegionalVenue} from './world/regionalVenues';
@@ -216,7 +217,7 @@ const api:ActivityAPI={
     modalOpen('result');ui.result(a,b,c)
   },garage:()=>{modalOpen('garage');ui.garage(cash)},autosave:()=>{if(!sessionOutcome)store()},
   venue:room=>visitVenue(room),
-  contractEvent:(job,outcome,reason)=>{phone.missionResult(job,outcome,reason);regionalStory.contract(job,outcome)}
+  contractEvent:(job,outcome,reason)=>{phone.missionResult(job,outcome,reason);if(outcome==='complete')encounters.reward(job);regionalStory.contract(job,outcome)}
 };
 const ui=new UI(action,graphics),activities=new Activities(scene,api);
 ui.setWinterLights(winterEnabled);
@@ -235,6 +236,8 @@ const recUI=new RegionalRecreationPanel(recreation,()=>playing(false));
 const fleet=new RegionalFleet({cash:()=>cash,changeCash:n=>{cash+=n},autosave:store});
 const training=new RegionalTraining({reward:n=>{cash+=n;store()},toast:s=>ui.toast(s)});
 const pocketKinds=Object.keys(gearCatalog) as GearKind[];
+const encounters=new Encounters({cash:()=>cash,changeCash:n=>{cash=Math.max(0,cash+n);store()},addGear:kind=>gear.movePocket(kind,1),toast:s=>ui.toast(s),witness:()=>reportIncident('visible-gear')});
+const encounterActor=()=>({x:player.x,z:player.z,yaw:player.yaw,onFoot:!car&&!busRide&&!activities.interior,gearOut:gearVisible});
 
 function planningActor(){return {x:player.x,z:player.z,lead:regionalStory.lead.id,stars:wanted.stars,onFoot:!car&&!activities.interior&&!busRide}}
 function trainingActor(){return {x:player.x,z:player.z,yaw:viewYaw,onFoot:!car&&!busRide,aiming:input.down('KeyX'),quiet:canUseGear()&&!activities.active}}
@@ -346,6 +349,19 @@ function chooseLead(){
   ui.toast(`Now playing as ${lead.name}`);uiTimer=1;store();
 }
 const fieldApps:FieldPhoneApp[]=[
+  {
+    id:'outfitter',code:outfitter.code,title:outfitter.name,description:outfitter.blurb,
+    view:()=>({headline:outfitter.name,lines:[...shopItems.map(i=>`${shopCatalog[i].name} · $${shopCatalog[i].price} · ${shopCatalog[i].blurb}`),
+      `Kit: ${encounters.kit.foamBlaster} blaster · ${encounters.kit.flashBeacon} beacon · Trunk locker: ${encounters.locker.foamBlaster+encounters.locker.flashBeacon} / 2`,
+      ...(encounters.notice?[encounters.notice]:[])],
+    choices:[...shopItems.map(i=>({id:`buy-${i}`,label:`Buy ${shopCatalog[i].name}`,disabled:cash<shopCatalog[i].price})),
+      ...(['foamBlaster','flashBeacon'] as KitItem[]).flatMap(k=>[{id:`stow-${k}`,label:`Stow ${shopCatalog[k].name}`,disabled:!car},{id:`take-${k}`,label:`Take ${shopCatalog[k].name}`,disabled:!car}])]}),
+    act:id=>{
+      if(id.startsWith('buy-'))encounters.buy(id.slice(4) as ShopItem);
+      else if(id.startsWith('stow-'))encounters.stow(id.slice(5) as KitItem,!!car);
+      else if(id.startsWith('take-'))encounters.stow(id.slice(5) as KitItem,!!car,true);
+    },
+  },
   {
     id:'crewline',code:'CREW',title:'Crewline',description:'Leads and relay jobs',
     view:()=>{
@@ -653,6 +669,7 @@ function key(code:string){
   }
   else if(code==='KeyH'&&activities.interior==='shop'&&!car)openRecreation('shop')
   else if(code==='KeyH'&&activities.interior==='home'&&!car){alternateJacket=!alternateJacket;applyLeadAppearance();ui.toast('Jacket changed');store()}
+  else if(code==='KeyT'&&canUseGear()&&!car){const res=encounters.takedown(encounterActor(),peds.list);if(res.text)ui.toast(res.text)}
   else if(code==='KeyG'&&canUseGear()&&!car){if(training.active)training.pulse(trainingActor());else gear.usePulse()}
   else if(code==='KeyV'&&training.active)training.tag(trainingActor());
   else if(code==='KeyY')talkNearby('greet');
@@ -828,6 +845,7 @@ function tick(dt:number){
     phone.update(dt,weather.hour);
     if(activities.active)gear.abandonPractice();
     gear.update(dt,player);
+    if(!activities.active)encounters.update(dt,encounterActor(),peds.list);
   }else gear.abandonPractice();
   weather.update(dt,player.x,player.z);audio.update(dt,Math.abs(car?.speed??0),!!car&&car.kind!=='Bike',wanted.stars,{intensity:wanted.nearestSiren});
   saveTimer+=dt;if(saveTimer>=60){store();saveTimer=0}
