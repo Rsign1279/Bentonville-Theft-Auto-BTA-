@@ -4,6 +4,7 @@ import { registeredCenterline } from './osmGraft'
 import { Fabric, bench, lamp, tree, flowerbed } from './props'
 import {showroomDepth} from './shopDepth'
 import {OZARK_CANOPY_ANCHORS} from './remasterFoliage'
+import {isTerryBlockFacade} from './terryBlock'
 
 const tau=Math.PI*2, stone=0xc4b89d, trim=0xe0d4bb, iron=0x3c4746, dark=0x394942
 const leaves=[0x67814c,0x7d9055,0x526e4b,0x89975d,0x829653,0x577b54,0x9b985a]
@@ -30,7 +31,7 @@ export class City{
     const terrain=this.terrain
     terrain.rotation.x=-Math.PI/2;terrain.position.y=-.09;terrain.receiveShadow=true;terrain.name='Ozark grassland';scene.add(terrain)
     this.roads()
-    for(const b of buildings){this.obstacles.push({x:b.x,z:b.z,w:b.w,d:b.d});this.building(b)}
+    for(const b of buildings){this.obstacles.push({x:b.x,z:b.z,w:b.w,d:b.d});if(!isTerryBlockFacade(b))this.building(b)}
     this.square();this.museum();this.districts();this.landscape()
     this.update(7,33,450,0,0,0)
   }
@@ -134,12 +135,52 @@ export class City{
       return
     }
     if(style==='court'){
-      const buff=0xc8bda4,terra=0xddd6c6,limestone=0xc9c2ae,center=-1.4,half=14.7,porch=3.35;
+      const buff=0xc8bda4,terra=0xded7c7,dress=0xbdb29d,limestone=0xc9c2ae,center=-1.4,half=14.7,porch=3.35
+      const pane=0x4a6460
+      const arched=(u:number,base:number,aw:number,ah:number)=>{
+        const rad=aw/2,top=base+ah
+        box(u,base+ah/2,front+.03,aw,ah,.12,pane)
+        for(let k=0;k<9;k++){
+          const c=(-1+2*(k+.5)/9)*rad,hh=Math.sqrt(Math.max(.001,rad*rad-c*c))
+          box(u+c,top+hh/2,front+.03,aw/9+.012,hh,.12,pane)
+        }
+        for(const s of [-1,1])box(u+s*(rad+.10),base+ah/2,front+.12,.21,ah+.02,.25,terra,'stone')
+        for(let k=0;k<12;k++){
+          const a=Math.PI*k/12,b=Math.PI*(k+1)/12
+          const [ax,az]=point(u+(rad+.10)*Math.cos(a),front+.12),[bx,bz]=point(u+(rad+.10)*Math.cos(b),front+.12)
+          f.bar(ax,top+(rad+.10)*Math.sin(a),az,bx,top+(rad+.10)*Math.sin(b),bz,.23,terra,'stone','box',.28)
+        }
+        box(u,top+rad+.16,front+.14,.37,.58,.30,terra,'stone')
+        box(u,base+.10,front+.14,aw+.54,.20,.38,dress,'stone')
+        box(u,base-.17,front+.14,aw+.30,.15,.32,terra,'stone')
+        box(u,base+ah*.52,front+.15,aw,.07,.10,terra,'stone')
+        box(u,base+ah*.74,front+.045,aw-.26,.34,.05,0x6f8e88)
+      }
+      const small=(u:number,y:number,aw:number,ah:number)=>{
+        box(u,y,front+.03,aw,ah,.10,pane)
+        for(const s of [-1,1])box(u+s*(aw/2+.08),y,front+.10,.17,ah+.02,.20,terra,'stone')
+        box(u,y+ah/2+.10,front+.10,aw+.42,.20,.23,terra,'stone')
+        box(u,y+ah/2+.25,front+.11,aw*.44,.09,.26,terra,'stone')
+        box(u,y-ah/2-.09,front+.10,aw+.38,.16,.25,dress,'stone')
+      }
       box(0,7.4,-porch/2,W,14.8,D-porch,buff,'stone')
       for(const side of [-1,1]){
         const width=(W/2-half)-side*center,u=side*(W/2-width/2)
         box(u,7.4,front-porch/2,width,14.8,porch, buff,'stone')
-        for(const y of [4.2,7.95,11.72])box(u,y,front+.03,2.0,2.08,.15,0x4a5757,'glass')
+        box(u,.86,front+.06,width-.08,1.72,.16,dress,'stone')
+        for(const y of [.94,1.40,1.86])box(u,y,front+.15,width-.24,.05,.10,terra,'stone')
+        box(u,1.80,front+.14,width+.18,.20,.36,terra,'stone')
+        box(u,14.36,front+.12,width+.20,.32,.42,terra,'stone')
+        for(const d of [-1.6,1.6]){
+          arched(u+d,2.55,1.74,2.55)
+          arched(u+d,8.02,1.74,2.10)
+          small(u+d,12.42,1.22,1.18)
+        }
+        box(u,7.6,front+.06,.36,12.9,.24,terra,'stone')
+        box(u,6.82,front+.09,.52,.30,.30,terra,'stone')
+        for(const s of [-1,1])box(u+s*(width/2-.34),7.6,front+.06,.44,12.9,.25,terra,'stone')
+        const quoin=side*(W/2-.30)
+        for(let k=0;k<7;k++)box(quoin,1.5+k*1.9,front+.07,k%2?.86:.60,.70,.20,terra,'stone')
       }
       box(center,10.58,front-.24,29.4,8.5,.48,buff,'stone')
       box(center,1.22,front-1.62,29.4,2.44,3.25,limestone,'stone')
@@ -152,27 +193,78 @@ export class City{
         box(u,4.25,front-.20,.71,3.62,.83,terra,'stone')
         f.post(X,10.27,Z,.71,7.87,terra,'stone')
         box(u,6.53,front+.18,1.04,.34,1.02,terra,'stone')
+        box(u,6.78,front+.18,1.16,.12,1.14,terra,'stone')
         box(u,14.18,front+.16,1.07,.47,1.04,terra,'stone')
+        box(u,14.49,front+.16,1.22,.15,1.18,terra,'stone')
+        for(const s of [-1,1])box(u+s*.40,14.18,front+.16,.17,.44,.20,terra,'stone')
       }
       for(let i=0;i<5;i++){
-        const u=center+(i-2)*5.88,r=1.8;
-        box(u,3.99,front-porch+.06,3.41,2.87,.09,0x344746,'glass')
+        const u=center+(i-2)*5.88,r=1.8,n=front-porch+.07
+        box(u,3.60,n,3.28,2.96,.10,0x40544e,'glass')
+        for(let k=0;k<9;k++){
+          const c=(-1+2*(k+.5)/9)*1.66,hh=Math.sqrt(Math.max(.001,1.66*1.66-c*c))
+          box(u+c,5.08+hh/2,n,3.32/9+.012,hh,.10,0x4a615c)
+        }
+        for(const s of [-1,1]){
+          box(u+s*1.68,3.60,n+.05,.17,3.04,.16,terra,'stone')
+          box(u+s*.56,2.86,n+.06,.10,1.60,.12,0x2f3d38)
+          box(u+s*1.12,2.86,n+.06,.10,1.60,.12,0x2f3d38)
+        }
+        box(u,5.04,n+.06,3.36,.15,.18,terra,'stone')
+        box(u,2.13,n+.06,3.44,.17,.22,terra,'stone')
+        box(u,3.57,n+.075,.09,2.94,.10,terra,'stone')
+        box(u,5.72,n+.075,.09,1.36,.10,terra,'stone')
+        box(u,2.52,n+.075,2.28,.07,.08,0x8f8467)
         for(let j=0;j<12;j++){
           const a=Math.PI*j/12,b=Math.PI*(j+1)/12,ah=5.08+r*Math.sin(a),bh=5.08+r*Math.sin(b)
-          const [ax,az]=point(u+r*Math.cos(a),front+.06),[bx,bz]=point(u+r*Math.cos(b),front+.06)
+          const [ax,az]=point(u+r*Math.cos(a),n+.05),[bx,bz]=point(u+r*Math.cos(b),n+.05)
           f.bar(ax,ah,az,bx,bh,bz,.27,terra,'stone','box',.38)
         }
-        box(u,6.93,front-.05,.39,.48,.51,terra,'stone')
-        for(const y of [8.54,11.75]){
-          box(u,y,front+.025,2.29,2.15,.095,0x425452,'glass')
-          box(u,y-1.13,front+.10,2.55,.16,.24,terra,'stone')
-          box(u,y+1.08,front+.10,2.61,.19,.24,terra,'stone')
-          box(u,y,front+.10,.066,2.11,.079,terra,'stone')
-        }
+        box(u,6.93,n+.02,.39,.48,.51,terra,'stone')
+        arched(u,7.62,2.28,2.12)
+        small(u,12.10,1.78,1.30)
       }
+      box(center,14.62,front+.07,29.4,.34,.34,terra,'stone')
       f.box(x,15.03,z,w+.6,.66,d+.66,terra,'stone');f.box(x,15.47,z,w+.84,.25,d+.85,terra,'stone');
       f.box(x,16.29,z,w,1.40,d,buff,'stone');f.box(x,17.05,z,w+.22,.30,d+.22,terra,'stone');
-      for(let i=0;i<40;i++)box((i-19.5)*1.10,14.70,front+.31,.30,.24,.24,terra,'stone')
+      for(let i=0;i<47;i++)box((i-23)*1.02,14.72,front+.31,.28,.26,.26,terra,'stone')
+      const pedW=23.8,pedH=2.34,pedY=15.62
+      box(center,pedY+.04,front+.03,pedW+.9,.30,.86,terra,'stone')
+      for(let k=0;k<11;k++){
+        const t=k/10
+        box(center,pedY+.30+t*(pedH-.30),front-.10,pedW*(1-t*.935),pedH/10+.14,.62,buff,'stone')
+      }
+      for(const side of [-1,1]){
+        const [ax,az]=point(center,front+.14),[bx,bz]=point(center+side*pedW/2,front+.14)
+        f.bar(ax,pedY+pedH+.24,az,bx,pedY+.10,bz,.48,terra,'stone','box',.78)
+      }
+      const [mx,mz]=point(center,front+.30)
+      f.shape('circle',mx,pedY+1.02,mz,1.34,.14,1.34,0xdcd4c2,'stone',0,Math.PI/2)
+      f.shape('circle',mx,pedY+1.02,mz,.86,.06,.86,0xc1b6a1,'stone',0,Math.PI/2)
+      for(const sx of [-1,1])for(const sz of [-1,1])f.post(x+sx*(w/2-.35),17.42,z+sz*(d/2-.35),.52,.62,terra,'stone')
+      for(const side of [-1,1]){
+        const wz=side<0?z-d/2:z+d/2,off=side<0?-.07:.07
+        for(let i=0;i<6;i++){
+          const wx=x-w/2+7.4+i*8.5
+          for(const [wy,wh,aw] of [[4.55,2.45,1.86],[9.35,2.00,1.70]]){
+            const rad=aw/2,top=wy+wh/2
+            f.box(wx,wy,wz+off,aw,wh,.12,pane)
+            for(let k=0;k<9;k++){
+              const c=(-1+2*(k+.5)/9)*rad,hh=Math.sqrt(Math.max(.001,rad*rad-c*c))
+              f.box(wx+c,top+hh/2,wz+off,aw/9+.012,hh,.12,pane)
+            }
+            for(const s of [-1,1])f.box(wx+s*(rad+.10),wy,wz+off,.20,wh+.02,.22,terra,'stone')
+            for(let k=0;k<10;k++){
+              const a=Math.PI*k/10,b=Math.PI*(k+1)/10
+              f.bar(wx+(rad+.10)*Math.cos(a),top+(rad+.10)*Math.sin(a),wz+off*.7,wx+(rad+.10)*Math.cos(b),top+(rad+.10)*Math.sin(b),wz+off*.7,.21,terra,'stone','box',.26)
+            }
+            f.box(wx,top+rad+.14,wz+off,.35,.54,.26,terra,'stone')
+            f.box(wx,wy-wh/2-.10,wz+off,aw+.46,.18,.32,dress,'stone')
+          }
+          f.box(wx,7.5,wz+off*.7,.32,12.4,.20,terra,'stone')
+        }
+        f.box(x-w/2+7.4+2.5*8.5,1.30,wz+off*.7,w-14.2,.34,.26,terra,'stone')
+      }
       sign(center,15.1,front+.47,23,.56,b.label!,'#ddd6c6','#4c463b',false)
       return
     }
@@ -264,40 +356,138 @@ export class City{
     f.box(x+w*.23,h+.94,z-d*.21,2.15,.79,1.55,0x8e9489);f.tier='items'
   }
   private square(){
-    const f=this.f
+    const f=this.f,r=rand(53107)
+    const stoneCurb=0xc6bba2,joint=0x8d5945
+    const tulipColours=[0xc9352c,0xd4442f,0xb92b27,0xdf9f34,0xd06a7a,0xece1c9]
+    const bed=(x:number,z:number,w:number,d:number,seed:number,tone:'red'|'gold'|'mixed')=>{
+      const rr=rand(seed),rim=.26
+      f.box(x,.19,z-d/2+rim/2,w,.38,rim,0xc9bda3,'stone')
+      f.box(x,.19,z+d/2-rim/2,w,.38,rim,0xc9bda3,'stone')
+      f.box(x-w/2+rim/2,.19,z,rim,.38,d,0xc9bda3,'stone')
+      f.box(x+w/2-rim/2,.19,z,rim,.38,d,0xc9bda3,'stone')
+      f.box(x,.30,z,w-.44,.10,d-.44,0x5b4b38)
+      const iw=w-.66,id=d-.62,nx=Math.max(2,Math.round(iw/.52)),nz=Math.max(1,Math.round(id/.52))
+      for(let i=0;i<nx;i++)for(let k=0;k<nz;k++){
+        const px=x-iw/2+(i+.5)*iw/nx+(rr()-.5)*.12,pz=z-id/2+(k+.5)*id/nz+(rr()-.5)*.12,pick=rr()
+        const c=tone==='gold'?(pick<.55?0xe6a834:pick<.82?0xefe6cc:0xd23a2c):tone==='red'?(pick<.74?tulipColours[Math.floor(rr()*3)]:pick<.88?0xe6a834:0xd06a7a):tulipColours[Math.floor(rr()*tulipColours.length)]
+        f.box(px,.44,pz,.042,.40,.042,0x4b6632)
+        f.shape('crown',px,.38,pz,.34,.12,.34,0x57773c)
+        f.shape('bulb',px,.68,pz,.18,.26,.18,c)
+        f.shape('bulb',px+.075,.65,pz+.045,.16,.24,.16,c===0xe6a834?0xefe6cc:c)
+      }
+      const ends=w>3?[[x-w/2+.40,z],[x+w/2-.40,z]]:[[x,z-d/2+.40],[x,z+d/2-.40]]
+      for(const [ex,ez] of ends){
+        f.shape('crown',ex,.50,ez,.66,.52,.66,0x415c33)
+        f.shape('crown',ex,.78,ez,.44,.30,.44,0x4d6b3a)
+      }
+      for(let g=0;g<4;g++){
+        const gx=x+(rr()-.5)*(w-.9),gz=z+(rr()-.5)*(d-.7)
+        for(let t=0;t<4;t++)f.shape('taper',gx+(rr()-.5)*.18,.50,gz+(rr()-.5)*.18,.07,.58,.07,0x7c8a4f)
+      }
+    }
+    const seat=(x:number,z:number,yaw:number)=>{
+      bench(f,x,z,yaw)
+      const c=Math.cos(yaw),s=Math.sin(yaw)
+      for(const i of [-.86,.86])f.box(x+i*c-.32*s,.82,z-i*s-.32*c,.10,.64,.10,0x3c4746,'paint',yaw)
+    }
     f.box(1.9,.04,.4,60.8,.18,56.6,0xcabda5,'paving')
     f.box(44.05,.052,2,15.3,.14,51.2,0xb98868,'paving')
-    for(const [x,z] of [[39.4,-19],[49.1,-4],[48.8,14]]){
-      f.box(x,.26,z,1.43,.27,6.1,0x81725f,'paving')
-      flowerbed(f,x,z,1.31,5.79);bench(f,x-1.2,z,Math.PI/2)
+    for(const x of [36.62,51.48])f.box(x,.135,2,.30,.16,51.2,stoneCurb,'stone')
+    for(let i=0;i<84;i++)f.box(44.05,.128,-23.45+i*.605,15.0,.018,.028,joint)
+    for(let row=0;row<27;row++)for(let i=0;i<12;i++)f.box(37.35+(row%2)*.62+i*1.24,.129,-22.2+row*1.86,.028,.018,.58,joint)
+    for(const z of [-19.8,-11.0,-2.2,6.6,15.4,22.6])f.box(44.05,.132,z,15.3,.05,.34,stoneCurb,'stone')
+    const walkBeds:[number,number,number,number,number,'red'|'gold'|'mixed',number][]=[
+      [39.35,-19,1.5,6.2,711,'red',1],[39.35,-3.5,1.5,6.2,712,'mixed',1],[39.35,12,1.5,6.2,713,'gold',1],
+      [49.0,-19.5,1.5,6.2,714,'red',-1],[49.0,-4,1.5,6.2,715,'mixed',-1],[48.8,14,1.5,6.2,716,'gold',-1]
+    ]
+    for(const [x,z,w,d,seed,tone,side] of walkBeds){
+      bed(x,z,w,d,seed,tone)
+      seat(x+side*1.38,z,side>0?-Math.PI/2:Math.PI/2)
+      if(side>0)seat(x-side*1.38,z,Math.PI/2)
     }
     for(const x of [-16,16])for(const z of [-14.8,15.1]){
       f.box(x,.17,z,25.5,.12,23.6,0xb3ab90)
-      f.box(x,.244,z,24.96,.075,23.05,0x879b64)
+      f.box(x,.244,z,24.96,.075,23.05,0xb06a50,'paving')
+      for(const s of [-1,1]){
+        f.box(x+s*12.5,.20,z,.30,.24,23.5,stoneCurb,'stone')
+        f.box(x,.20,z+s*11.55,25.1,.24,.30,stoneCurb,'stone')
+      }
+      f.box(x,.287,z,24.96,.026,.44,stoneCurb,'stone')
+      f.box(x,.287,z,.44,.026,23.05,stoneCurb,'stone')
+      for(let i=1;i<6;i++)f.box(x-12.48+i*4.16,.289,z,.035,.012,22.9,joint)
+      for(let k=1;k<6;k++)f.box(x,.289,z-11.5+k*3.83,24.9,.012,.035,joint)
     }
-    for(const x of [-24.7,26.0])for(const z of [-22.3,22.7]){
-      const dx=x,dz=z-2;f.box(x/2,.287,(z+2)/2,3.37,.087,Math.hypot(dx,dz),0xae6e51,'paving',Math.atan2(dx,dz))
+    for(const [x,z,tone,seed] of [[-16,-14.8,'mixed',731],[16,-14.8,'red',732],[-16,15.1,'gold',733],[16,15.1,'mixed',734]] as [number,number,'red'|'gold'|'mixed',number][]){
+      bed(x,z,6.8,2.6,seed,tone)
+      seat(x-4.9,z,Math.PI/2)
+      seat(x+4.9,z,-Math.PI/2)
+      for(const sx of [-1,1])for(const sz of [-1,1])f.shape('crown',x+sx*8.7,.44,z+sz*7.5,.92,.64,.92,0x47603a)
     }
     f.shape('circle',0,.30,2,15.6,.12,15.6,0xc2b49b,'paving')
-    f.shape('circle',0,.37,2,15.13,.041,15.13,0xa66b51,'paving')
-    f.shape('circle',0,.50,2,8.15,.50,8.15,trim)
-    f.shape('circle',0,.70,2,7.45,.19,7.45,0x87bdad,'water')
-    f.post(0,1.17,2,.94,1.18,stone);f.shape('taper',0,1.78,2,3.05,.46,3.05,trim,'paint',0,Math.PI)
-    f.post(0,2.06,2,.52,.55,stone);f.shape('taper',0,2.45,2,1.7,.32,1.7,trim,'paint',0,Math.PI)
+    f.shape('circle',0,.358,2,15.02,.02,15.02,0xb46c53,'paving')
+    f.shape('circle',0,.362,2,11.20,.010,11.20,stoneCurb,'paving')
+    f.shape('circle',0,.370,2,10.92,.010,10.92,0xb46c53,'paving')
+    f.shape('circle',0,.372,2,7.62,.010,7.62,stoneCurb,'paving')
+    f.shape('circle',0,.380,2,7.36,.010,7.36,0xb46c53,'paving')
+    for(let i=0;i<4;i++){
+      const a=Math.PI/4+i*Math.PI/2,bx=Math.cos(a)*5.85,bz=2+Math.sin(a)*5.85
+      f.shape('circle',bx,.392,bz,2.35,.10,2.35,0xc9bda3,'stone')
+      f.shape('circle',bx,.406,bz,2.02,.06,2.02,0x5b4b38,'paving')
+      for(let k=0;k<14;k++){
+        const t=tau*k/14+i*.41,rr=Math.sqrt((k+.5)/14)*.78,px=bx+Math.cos(t)*rr,pz=bz+Math.sin(t)*rr
+        f.box(px,.47,pz,.04,.36,.04,0x4b6632)
+        f.shape('crown',px,.41,pz,.28,.10,.28,0x57773c)
+        f.shape('bulb',px,.65,pz,.15,.22,.15,[0xc9352c,0xd4442f,0xdf9f34,0xd06a7a][k%4])
+      }
+      f.shape('crown',bx,.64,bz,.78,.58,.78,0x415c33)
+    }
+    f.shape('circle',0,.26,2,7.90,.52,7.90,0xb3a894,'stone')
+    for(let i=0;i<28;i++){
+      const a=tau*i/28
+      f.box(Math.cos(a)*3.88,.60,2+Math.sin(a)*3.88,.34,.14,2*Math.PI*3.88/28+.03,0xd3c9b5,'stone',-a)
+    }
+    f.shape('circle',0,.63,2,7.00,.04,7.00,0x6fa79b,'water')
+    f.shape('circle',0,.644,2,6.20,.006,6.20,0x7db3a6,'water')
+    f.shape('circle',0,.650,2,5.90,.006,5.90,0x6fa79b,'water')
+    f.shape('circle',0,.656,2,4.60,.006,4.60,0x7db3a6,'water')
+    f.shape('circle',0,.662,2,4.34,.006,4.34,0x6fa79b,'water')
+    f.shape('circle',0,.668,2,3.14,.006,3.14,0x7db3a6,'water')
+    f.shape('circle',0,.674,2,2.94,.006,2.94,0x6fa79b,'water')
+    for(let i=0;i<12;i++){
+      const a=tau*i/12
+      f.box(Math.cos(a)*2.30,.680,2+Math.sin(a)*2.30,.06,.012,.30,0xd8efe7,'paint',-a)
+      f.box(Math.cos(a)*2.14,.682,2+Math.sin(a)*2.14,.05,.012,.20,0xeaf6f0,'paint',-a)
+    }
+    f.shape('circle',0,.86,2,3.20,.36,3.20,0xc9c0ac,'stone')
+    f.post(0,1.24,2,1.50,.44,0xd8cfbc,'stone')
+    f.shape('taper',0,1.58,2,3.00,.24,3.00,0xd8cfbc,'paint',0,Math.PI)
+    f.shape('circle',0,1.72,2,2.80,.04,2.80,0x86b3a6,'water')
+    f.post(0,1.86,2,.36,.28,0xc9c0ac,'stone')
+    f.shape('ball',0,2.04,2,.22,.22,.22,0xd8cfbc,'stone')
     for(let i=0;i<12;i++){
       const a=tau*i/12,c=Math.cos(a),s=Math.sin(a)
-      for(let j=0;j<4;j++){const t=j/4,u=(j+1)/4;f.bar(c*(.45+t*2.37),2.50+1.08*t-2.65*t*t,2+s*(.45+t*2.37),c*(.45+u*2.37),2.50+1.08*u-2.65*u*u,2+s*(.45+u*2.37),.047,0xc9ebdc)}
+      for(let j=0;j<4;j++){
+        const t=j/4,u=(j+1)/4
+        const r0=1.25+t*1.10,r1=1.25+u*1.10
+        f.bar(c*r0,1.66-.96*t*t,2+s*r0,c*r1,1.66-.96*u*u,2+s*r1,.030,0xcdeade)
+      }
     }
     this.obstacles.push({x:0,z:2,w:7.9,d:7.9})
     for(const {x,z,limb,species} of OZARK_CANOPY_ANCHORS)if(species!=='ornamental'){
+      f.shape('circle',x,.30,z,2.30,.06,2.30,0xc2b49b,'paving')
+      f.shape('circle',x,.34,z,1.86,.05,1.86,0x6f6249,'paving')
       f.shape('taper',x,(limb+.52)/2,z,.91,limb+.52,.86,0x786553)
       f.shape('taper',x,.22,z,1.11,.45,1.05,0x756350)
       this.obstacles.push({x,z,w:.68,d:.68})
     }
-    for(const [x,z] of [[-18,24],[17,25],[-18,-4],[18,-5]])flowerbed(f,x,z,6.2,1.55)
-    for(const x of [-8.1,8.1])for(const z of [-1.3,6.3])bench(f,x,z,x<0?Math.PI/2:-Math.PI/2)
+    for(const [x,z,w,d,seed,tone] of [
+      [-12.3,21.2,6.6,1.9,725,'red'],[12.3,21.2,6.6,1.9,726,'mixed']
+    ] as [number,number,number,number,number,'red'|'gold'|'mixed'][])bed(x,z,w,d,seed,tone)
+    for(const x of [-8.1,8.1])for(const z of [-1.3,6.3])seat(x,z,x<0?Math.PI/2:-Math.PI/2)
+    for(const [x,z,yaw] of [[0,18.6,Math.PI],[0,-14.2,0],[16.4,2,-Math.PI/2],[-16.4,2,Math.PI/2]])seat(x,z,yaw)
     for(const x of [-27.5,27.5])for(const z of [-25.5,25.5])lamp(f,x,z,5.9)
     for(const x of [-11.5,11.5])lamp(f,x,24.6,4.4)
+    for(const [x,z] of [[37.0,-22.4],[50.8,-22.4],[37.0,24.2],[50.8,24.2]])lamp(f,x,z,4.6)
     for(const z of [21.8,28]){
       for(const x of [-27.5,0,27.5]){f.post(x,3.15,z,.12,6.3,dark)}
       for(const first of [-27.5,0])for(let i=0;i<14;i++){
@@ -307,7 +497,7 @@ export class City{
       }
     }
     f.box(8.5,.95,19,8.1,1.5,.7,0x968c78);f.plaque(8.5,1.00,19.36,7.7,1.02,0,'BENTONVILLE SQUARE','#4f6251','#f3e5bd')
-    for(const [x,z,yaw] of [[-44,12,Math.PI/2],[14,45.1,Math.PI],[-7.5,45.1,Math.PI],[-42.4,-19,Math.PI/2],[45,15,-Math.PI/2]])bench(f,x,z,yaw)
+    for(const [x,z,yaw] of [[-44,12,Math.PI/2],[14,45.1,Math.PI],[-7.5,45.1,Math.PI],[-42.4,-19,Math.PI/2],[45,15,-Math.PI/2]])seat(x,z,yaw)
     for(const [x,z] of [[-24,44.8],[.1,45.3],[25.9,45.1],[-44,24.6],[-44,-8.4],[44.2,-23]]){
       f.box(x,.48,z,1.25,.84,1.25,0x8a8577);tree(f,x,z,4.25,1.55,0x748852,.68,0,false)
     }

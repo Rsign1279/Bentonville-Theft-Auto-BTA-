@@ -14,6 +14,7 @@ export interface ActivityAPI {
   result(title: string, body: string, success: boolean): void
   garage(): void
   autosave(): void
+  contractEvent?(kind:Job,outcome:'start'|'complete'|'fail',reason?:string):void
 }
 
 type Job = 'delivery' | 'race' | 'heist'
@@ -33,7 +34,7 @@ const anchors: Record<Room, Point> = {
   garage: { x: doors.garage.x, z: doors.garage.z - 1.5 },
   museum: { x: doors.museum.x, z: doors.museum.z + 1.5 },
 }
-const roomName = { shop: 'Square mercantile', garage: 'Motor Works', museum: 'Crystal Bridges' }
+const roomName = { shop: 'Five & Dime', garage: 'Motor Works', museum: 'Crystal Bridges' }
 const board = { x: -3, z: 26 }
 const carPark = { x: 12, z: 32.8 }, bikePark = { x: greenwayPoints[6].x, z: greenwayPoints[6].z - 2 }
 const market = { x: 447, z: 555.5 }, receiver = { x: 147, z: 169 }
@@ -140,7 +141,7 @@ export class Activities {
     if (k === 'delivery') { this.api.offerVehicle('Courier', carPark.x, carPark.z, Math.PI / 2); this.api.toast('Dispatch 01 • Take the Courier to the 8th Street Market loading zone.') }
     if (k === 'race') { this.api.offerVehicle('Bike', bikePark.x, bikePark.z, Math.PI); this.api.toast('Dispatch 02 • Four trail gates. Follow the green marker north.') }
     if (k === 'heist') this.api.toast('Dispatch 03 • Find Pond at Dusk in Gallery 02. Stay out of sight.')
-    this.displayTick = -1; this.refresh(); this.api.autosave()
+    this.displayTick = -1; this.refresh(); this.api.contractEvent?.(k,'start'); this.api.autosave()
   }
   private finish(won: boolean, reason: string) {
     const k = this.job
@@ -152,9 +153,11 @@ export class Activities {
       this.api.changeCash(reward[k]); body = `${reason}  +$${reward[k]}  ·  ${Math.ceil(total[k] - this.left)}s elapsed.`
       this.tracked = (jobs.indexOf(k) + 1) % jobs.length
     } else body = `${reason} ${this.economy.claim()}`
-    this.refresh(); this.api.autosave(); this.api.result(won ? `${names[k]} complete` : `${names[k]} failed`, body, won)
+    this.refresh(); this.api.contractEvent?.(k,won?'complete':'fail',reason); this.api.autosave(); this.api.result(won ? `${names[k]} complete` : `${names[k]} failed`, body, won)
   }
   fail(reason: string) { if (this.job) this.finish(false, reason) }
+  get active() { return this.job!==null }
+  leaveForRecovery() { this.setInterior(''); this.refresh() }
   retry() { if (this.pending && this.previous) this.begin(this.previous, true) }
   dismiss() { if (this.pending) { this.pending = false; this.refresh() } }
   buy(index: number) {

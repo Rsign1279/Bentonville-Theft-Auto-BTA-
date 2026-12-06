@@ -1,1 +1,1 @@
-export type ScreenMode = 'main'|'playing'|'pause'|'map'|'modal';
+export type ScreenMode = 'main'|'playing'|'pause'|'map'|'modal'|'phone';

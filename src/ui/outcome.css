@@ -1,0 +1,21 @@
+.oz-arrest{display:grid;gap:4px;justify-items:end;color:#ffd4ad;font:600 10px Consolas,monospace;text-transform:uppercase;letter-spacing:.08em}
+.oz-arrest[hidden]{display:none}
+.oz-arrest progress{appearance:none;width:7.5rem;height:5px;border:0;background:#fff2}
+.oz-arrest progress::-webkit-progress-bar{background:#fff2}
+.oz-arrest progress::-webkit-progress-value{background:#ff9b65}
+.oz-arrest progress::-moz-progress-bar{background:#ff9b65}
+.oz-outcome{text-align:center}
+.oz-outcome h2{font-family:Impact,'Arial Black',sans-serif;text-transform:uppercase;font-size:clamp(3rem,10vw,6.5rem);letter-spacing:.01em;line-height:1}
+.oz-outcome[data-outcome=wasted] h2{color:#ff7769}
+.oz-outcome[data-outcome=busted] h2{color:#a5caff}
+.oz-outcome [data-incident-location]{color:#fcf2d2;font-weight:700}
+.oz-outcome .oz-button{margin-top:.8rem}
+.oz-phone-shortcut{position:absolute;right:25px;top:8.1rem;display:flex;pointer-events:auto;gap:.5rem;align-items:center;background:#1d2e28e8;color:#fff2d9;border:1px solid #d9ddc675;padding:.32rem .58rem;text-shadow:none}
+.oz-phone-shortcut small{color:#ffc797}
+.oz-gear-shortcut{position:absolute;right:25px;top:11rem;padding:.38rem .6rem;text-align:right;color:#f9ead6;background:#192b23d9;font:12px Consolas,monospace}
+.oz-gear-shortcut small{margin-top:.25rem}
+.oz-gear-shortcut div{display:flex;justify-content:flex-end;gap:.3rem}
+.oz-gear-shortcut button{pointer-events:auto;padding:.2rem .35rem;border:1px solid #d9ddc675;background:#21392d;color:#fff2d9}
+@media(max-width:650px){.oz-phone-shortcut{right:12px}}
+.oz-phone.phone-unavailable{display:none!important}
+body:has(.oz-phone.alert:not(.phone-unavailable):not([hidden])) .oz-phone-shortcut{visibility:hidden}

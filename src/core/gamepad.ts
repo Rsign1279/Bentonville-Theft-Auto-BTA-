@@ -1,7 +1,7 @@
 type Layout={name:string;steering:number;walk:number;lookX:number;lookY:number;throttle:number;brake:number;curve:number;stickDeadzone:number;triggerDeadzone:number;buttons:Readonly<Record<number,string>>};
 const standard:Layout={
   name:'standard',steering:0,walk:1,lookX:2,lookY:3,throttle:7,brake:6,curve:1.45,stickDeadzone:.12,triggerDeadzone:.025,
-  buttons:{0:'Space',1:'KeyF',2:'KeyR',3:'KeyC',4:'KeyE',8:'KeyM',9:'KeyP'},
+  buttons:{0:'Space',1:'KeyF',2:'KeyR',3:'KeyC',4:'KeyE',8:'KeyM',9:'KeyP',12:'KeyU'},
 };
 const profiles=[
   {test:/xbox 360|xinput standard gamepad/i, layout:{...standard,name:'xinput-360'}},
@@ -47,7 +47,8 @@ export class OzarkPad{
     const {x,y,cx,cy,throttle,brake,pressed,edges,spec}=current;
     this.steer=x;this.walk=-y;this.lookX=cx;this.lookY=cy;this.throttle=throttle;this.brake=brake;this.handbrake=!!pressed[0];
     if(!this.playing()){
-      const root=document.querySelector<HTMLElement>('.oz-menu:not([hidden]), .oz-veil:not([hidden])');
+      const root=document.querySelector<HTMLElement>('.oz-phone:not([hidden]):not(.alert)')??
+        document.querySelector<HTMLElement>('.oz-menu:not([hidden]), .oz-veil:not([hidden])');
       const buttons=Array.from(root?.querySelectorAll<HTMLElement>('button:not([disabled]),select:not([disabled])')??[]).filter(b=>b.getClientRects().length);
       const at=buttons.indexOf(document.activeElement as HTMLElement);
       if(edges.includes(12)||edges.includes(13)){
