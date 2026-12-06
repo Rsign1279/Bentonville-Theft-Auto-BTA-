@@ -163,3 +163,11 @@ test('legacy or malformed data cannot synthesize an active exchange, claim, or t
   assert.equal(plan.claimView,null);
   assert.equal(plan.advance(actor),null);
 });
+
+test('Game wiring clears a premium tracker when the lead ditches the car and plays the K9 bark cue', async () => {
+  const {readFile} = await import('node:fs/promises')
+  const game = await readFile(new URL('../src/game.ts', import.meta.url), 'utf8')
+  const exit = game.slice(game.indexOf('function exitVehicle('), game.indexOf('function unlock('))
+  assert.equal(exit.match(/planning\.clearTracker\(vehicleToken\(v\)\)/g)?.length, 2, 'both dismount and wreck recovery clear the beacon')
+  assert.match(game, /if\(support\.bark\)audio\.patrolBark\(\)/)
+})

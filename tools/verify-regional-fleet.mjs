@@ -30,7 +30,13 @@ try {
     if (edit) {
       const journal = await saved()
       edit(journal)
-      await page.evaluate(({key, journal}) => localStorage.setItem(key, JSON.stringify(journal)), {key: slot, journal})
+      // pagehide autosaves the live session; write the fixture after unload, before the game reads it.
+      const token = `fixture-${Date.now()}-${Math.random()}`
+      await page.addInitScript(({key, journal, token}) => {
+        if (sessionStorage.getItem(token)) return
+        sessionStorage.setItem(token, '1')
+        localStorage.setItem(key, JSON.stringify(journal))
+      }, {key: slot, journal, token})
     }
     await page.reload({waitUntil: 'networkidle'})
     await page.getByRole('button', {name: 'Continue game'}).click()
@@ -110,9 +116,9 @@ try {
   await app('waltonlink')
   await page.getByText(/Walton Commons · boarding → Eighth Street West/).waitFor()
   await closePhone()
-  await page.waitForFunction(() => window.__game.debug().prompt.includes('Board Walton Link'))
+  await page.waitForFunction(() => window.__game.debug().hudPrompt.includes('Board Walton Link'))
   await press('f')
-  await page.waitForFunction(() => window.__game.debug().prompt === 'Riding the shuttle')
+  await page.waitForFunction(() => window.__game.debug().hudPrompt === 'Riding the shuttle')
   await page.evaluate(() => window.__game.save())
   const aboard = await saved()
   assert(Math.hypot(aboard.x - origin[0], aboard.z - origin[1]) < .05, 'shuttle save uses its safe origin')
@@ -120,7 +126,7 @@ try {
   await page.evaluate(() => window.__game.setHour(7.4))
   await page.waitForFunction(([x, z]) => {
     const arrival = window.__game.debug()
-    return Math.hypot(arrival.x - x, arrival.z - z) < .2 && arrival.prompt !== 'Riding the shuttle'
+    return Math.hypot(arrival.x - x, arrival.z - z) < .2 && arrival.hudPrompt !== 'Riding the shuttle'
   }, destination)
   const landed = await saved()
   assert(Math.hypot(landed.x - destination[0], landed.z - destination[1]) < .05, 'arrival saves its destination')

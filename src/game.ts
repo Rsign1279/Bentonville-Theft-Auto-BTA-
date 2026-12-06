@@ -183,6 +183,8 @@ function exitVehicle(v:Vehicle){
     if(grid.castCircle(v.x,v.z,x,z,.31)<1||grid.resolve(x,z,.31).hit)return false;
     if(traffic.cars.some(o=>o!==v&&o.active&&vehicleContains(o,x,z,.31)))return false;
     foot(x,z,v.yaw);
+    // Ditching a tracked premium car shakes its owner's beacon.
+    planning.clearTracker(vehicleToken(v));
     return true;
   };
   for(const [across,forward] of [[side,0],[-side,0],[0,-2.85],[0,2.85]]){
@@ -198,6 +200,7 @@ function exitVehicle(v:Vehicle){
       }
     }
   }
+  planning.clearTracker(vehicleToken(v));
   foot(7,33,-Math.PI/2);
   ui.toast('Roadside recovery · Central Avenue');
 }
@@ -807,6 +810,7 @@ function tick(dt:number){
   const support=patrol.step(dt,{x:player.x,z:player.z,yaw:player.yaw,speed:car?.speed??player.speed,stars:regionalPursuit&&!activities.active?wanted.stars:0,
     riding:!!car,outdoor:!interior,night:weather.night},(x,z)=>grid.resolve(x,z,.46).hit);
   if(support.notice)ui.toast(support.notice);
+  if(support.bark)audio.patrolBark();
   if(car&&support.slow<1){
     if(physics.attached===car)physics.slow(support.slow);else{car.vx*=support.slow;car.vz*=support.slow;car.speed*=support.slow}
   }
@@ -1005,7 +1009,7 @@ function draw(dt:number,interpolation:number){
   uiTimer+=dt;if(uiTimer>=.10){uiTimer=0;refreshHud()}
 }
 const loop=new Loop(tick,draw,()=>input.update());
-function debug(){return {screen,modal,frames:loop.frames,avgFrameMs:loop.average,simulationSeconds:t,x:player.x,z:player.z,yaw:player.yaw,viewYaw,inVehicle:!!car,vehicle:car?.kind??'',odometer:car?.odometer??0,speed:car?.speed??0,damage:car?.damage??0,cash,health:player.health,stars:wanted.stars,clearTime:wanted.clearTime,arrest:wanted.arrest,police:wanted.units.filter(u=>u.car.police&&u.car.active).length,policeUnits:wanted.units.filter(u=>u.ped.active||u.car.police&&u.car.active).map(u=>({x:u.foot?u.ped.x:u.car.x,z:u.foot?u.ped.z:u.car.z,foot:u.foot})),traffic:traffic.cars.filter(c=>c.active&&c.traffic).length,nearbyTraffic:traffic.cars.filter(c=>c.active&&c.traffic&&Math.hypot(c.x-player.x,c.z-player.z)<130).length,peds:peds.list.length,interior:activities.interior,objective:activities.objective,prompt:activities.prompt,target:activities.target,mission:activities.save(),hour:weather.hour,night:weather.night,wet:weather.wet,cockpit,draws:renderer.info.render.calls,triangles:renderer.info.render.triangles,autoResolution,resolution,shadows:renderer.shadowMap.enabled,width:canvas.width,height:canvas.height}}
+function debug(){return {screen,modal,frames:loop.frames,avgFrameMs:loop.average,simulationSeconds:t,x:player.x,z:player.z,yaw:player.yaw,viewYaw,inVehicle:!!car,vehicle:car?.kind??'',odometer:car?.odometer??0,speed:car?.speed??0,damage:car?.damage??0,cash,health:player.health,stars:wanted.stars,clearTime:wanted.clearTime,arrest:wanted.arrest,police:wanted.units.filter(u=>u.car.police&&u.car.active).length,policeUnits:wanted.units.filter(u=>u.ped.active||u.car.police&&u.car.active).map(u=>({x:u.foot?u.ped.x:u.car.x,z:u.foot?u.ped.z:u.car.z,foot:u.foot})),traffic:traffic.cars.filter(c=>c.active&&c.traffic).length,nearbyTraffic:traffic.cars.filter(c=>c.active&&c.traffic&&Math.hypot(c.x-player.x,c.z-player.z)<130).length,peds:peds.list.length,interior:activities.interior,objective:activities.objective,prompt:activities.prompt,hudPrompt:hud.prompt,target:activities.target,mission:activities.save(),hour:weather.hour,night:weather.night,wet:weather.wet,cockpit,draws:renderer.info.render.calls,triangles:renderer.info.render.triangles,autoResolution,resolution,shadows:renderer.shadowMap.enabled,width:canvas.width,height:canvas.height}}
 function vantage(name:'square'|'museum'|'chase'){
   if(name==='chase'){foot(14,33,-Math.PI/2);const v=traffic.offer('Courier',14,33,-Math.PI/2);v.speed=8;v.vx=-8;ride(v);weather.hour=22.1;weather.update(0,v.x,v.z);wanted.set(2);wanted.update(1/60,v.x,v.z,v.yaw,v.speed,true,false)}
   else {wanted.set(0);const v=views[name];foot(v.eye[0],v.eye[2]);weather.hour=15.2;weather.update(0,player.x,player.z)}
