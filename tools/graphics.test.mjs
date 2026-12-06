@@ -105,9 +105,10 @@ test('wet reflections cull sites and reuse the capture until its next scheduled 
     info: { autoReset: true, render: { ...mainCounters, frame: 1 } },
     getRenderTarget: () => target,
     setRenderTarget(value) { target = value; },
-    render(_, reflectedCamera) {
+    render(renderedScene, reflectedCamera) {
       assert.equal(this.info.autoReset, false);
       assert.deepEqual(this.shadowMap, { autoUpdate: false, needsUpdate: false });
+      assert.equal(renderedScene.matrixWorldAutoUpdate, false);
       assert.equal(puddles.mesh.visible, false);
       assert.equal(reflectedCamera.layers.isEnabled(REFLECTION_EXCLUDED_LAYER), false);
       viewport = target.viewport.clone();
@@ -130,6 +131,7 @@ test('wet reflections cull sites and reuse the capture until its next scheduled 
     assert.deepEqual(counts, mainCounters);
     assert.equal(renderer.info.autoReset, true);
     assert.deepEqual(renderer.shadowMap, { autoUpdate: true, needsUpdate: true });
+    assert.equal(scene.matrixWorldAutoUpdate, true);
     assert.equal(target, mainTarget);
     assert.ok(renderer.xr.enabled);
   };
@@ -179,7 +181,35 @@ test('wet reflections cull sites and reuse the capture until its next scheduled 
   camera.position.set(0, .3, -8);
   aim(0, -9);
   frame(110, true);
-  assert.deepEqual(viewport.toArray(), [0, 0, 320, 160], 'uses the complete capture for near-plane intersections');
-  assert.equal(puddles.stats.capturePixels - capturePixels, 320 * 160);
+  assert.equal(viewport.x, 0);
+  assert.equal(viewport.z, 320);
+  assert.ok(viewport.w < 160 * .6, 'clips the footprint before projecting across the near plane');
+  assert.equal(puddles.stats.capturePixels - capturePixels, viewport.z * viewport.w);
+  const nearSample = new Vector4(0, .35, 0, 1);
+  const nearClip = nearSample.clone().applyMatrix4(puddles.mesh.matrixWorld)
+    .applyMatrix4(camera.matrixWorldInverse).applyMatrix4(camera.projectionMatrix);
+  assert.ok(nearClip.w > 0 && Math.abs(nearClip.y) < nearClip.w);
+  nearSample.applyMatrix4(projection);
+  assert.ok(Math.abs(nearSample.x / nearSample.w - (.5 - nearClip.x / nearClip.w / 2)) < 1e-10);
+  assert.ok(Math.abs(nearSample.y / nearSample.w - (.5 + nearClip.y / nearClip.w / 2)) < 1e-10);
+
+  camera.setViewOffset(1920, 1080, 960, 0, 960, 1080);
+  frame(120, true);
+  assert.deepEqual(viewport.toArray(), [0, 0, 320, 160], 'retains the full capture for an asymmetric projection');
+  puddles.dispose();
+});
+
+test('an offscreen puddle outline does not request a reflection even if its bounds intersect', () => {
+  const scene = new Scene();
+  const camera = new PerspectiveCamera(59, 16 / 9, .07, 100);
+  const puddles = new WetPuddles(scene, [{ x: 0, z: -8, w: 4, d: 4, yaw: Math.PI / 4 }]);
+  camera.position.set(0, 3, 0);
+  camera.lookAt(.35, -5.66, -4.99);
+  camera.updateMatrixWorld();
+  assert.ok(puddles.update(1, camera, true, true, 0));
+  puddles.mesh.updateMatrixWorld();
+  const renderer = { get info() { assert.fail('No nested render for an offscreen outline'); } };
+  puddles.mesh.onBeforeRender(renderer, scene, camera, puddles.mesh.geometry, puddles.mesh.material, null);
+  assert.equal(puddles.stats.passes, 0);
   puddles.dispose();
 });

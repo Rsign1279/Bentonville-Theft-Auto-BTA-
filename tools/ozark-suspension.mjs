@@ -263,7 +263,10 @@ const rows=[];
       car.draw(models, 0, car.occupied);
     }
     models.finish();
-    for (const mesh of scene.children) assert.ok(mesh.count <= mesh.instanceMatrix.count);
+    for (const {geometry} of scene.children) {
+      assert.ok(geometry.instanceCount <= geometry.getAttribute('actorTransform0').count);
+      assert.ok(geometry.instanceCount <= geometry.getAttribute('instanceColor').count);
+    }
   }
   rows.push({gate: 'fleet render', result: 'all 25 vehicle slots and the cockpit fit every instanced geometry batch'});
 }

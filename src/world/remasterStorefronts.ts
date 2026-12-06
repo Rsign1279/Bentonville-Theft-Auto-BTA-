@@ -167,6 +167,7 @@ export class Storefronts {
   private readonly glassMat: T.MeshPhongMaterial
   private readonly glassReflection = {value: .07}
   private readonly glowMat: T.MeshLambertMaterial
+  private readonly trimMat: T.MeshLambertMaterial
   private readonly spillMat: T.MeshBasicMaterial
 
   constructor(private readonly scene: T.Scene, options: StorefrontOptions = {}) {
@@ -203,17 +204,27 @@ export class Storefronts {
       s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance *= diffuseColor.rgb;')
     }
     this.glowMat.customProgramCacheKey = () => 'storefront-glow'
+    this.trimMat = new T.MeshLambertMaterial()
+    if (!software) {
+      this.trimMat.emissive.setHex(0xffffff)
+      this.trimMat.onBeforeCompile = shader => {
+        shader.vertexShader = 'attribute float interiorCell;\nflat varying float vTube;\n' +
+          shader.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\n vTube = step(.5, interiorCell);')
+        shader.fragmentShader = 'flat varying float vTube;\n' +
+          shader.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= diffuseColor.rgb * vTube;')
+      }
+      this.trimMat.customProgramCacheKey = () => 'storefront-trim-and-fixtures'
+    }
     this.spillMat = new T.MeshBasicMaterial({map: software ? null : spillMap(), transparent: true, opacity: .04, depthWrite: false, blending: T.AdditiveBlending})
 
     const batch = (geometry: T.BufferGeometry, material: T.Material, cells = false) => {
       this.batches.push({geometry, material, cells, items: [], next: []})
       return this.batches.length - 1
     }
-    const paint = batch(boxGeo, new T.MeshLambertMaterial())
+    const paint = batch(boxGeo, this.trimMat, !software)
     const back = batch(planeGeo, this.backMat, true)
     const glass = batch(planeGeo, this.glassMat)
     const glow = batch(bulbGeo, this.glowMat)
-    const strip = batch(boxGeo, this.glowMat)
     const spill = batch(tileGeo, this.spillMat)
 
     let count = 0
@@ -232,7 +243,7 @@ export class Storefronts {
       this.frontages.push({x: frontX, z: frontZ, sin: s, cos: c,
         bound: new T.Sphere(new T.Vector3(frontX, 1.4, frontZ), W / 2 + 7), items, lod: 0})
       const put = (batch: number, x: number, y: number, z: number, w: number, h: number, d: number, rotation: number, color: number, cell = -1, detail = false) => {
-        if (software && (detail || batch === glass || batch === glow || batch === strip || batch === spill)) return
+        if (software && (detail || batch === glass || batch === glow || batch === spill)) return
         dummy.position.set(x, y, z); dummy.rotation.set(0, rotation, 0, 'YXZ'); dummy.scale.set(w, h, d); dummy.updateMatrix()
         items[batch].push({m: new Float32Array(dummy.matrix.elements), color: new T.Color(color), cell, detail})
       }
@@ -300,9 +311,9 @@ export class Storefronts {
           const [bxx, bzz] = point(u + (r() - .5) * .35, front + .27)
           put(glow, bxx, 2.24, bzz, .145, .13, .145, yaw, 0xffd7a0, -1, true)
           const [cxx, czz] = point(u + (r() - .5) * .35, front + .27)
-          put(strip, cxx, 2.40, czz, .018, .22, .018, yaw, 0x4a4138, -1, true)
+          put(paint, cxx, 2.40, czz, .018, .22, .018, yaw, 0x4a4138, 1, true)
           const [lsx, lsz] = point(u, front + .285)
-          put(strip, lsx, 2.305, lsz, inner - .34, .025, .05, yaw, 0xffe0b0, -1, true)
+          put(paint, lsx, 2.305, lsz, inner - .34, .025, .05, yaw, 0xffe0b0, 1, true)
           const [spx, spz] = point(u, front + 1.02)
           put(spill, spx, .045, spz, inner + .16, 1, 1.65, yaw, 0xffd2a2, -1, true)
         } else {
@@ -323,7 +334,7 @@ export class Storefronts {
           const [hx2, hz2] = point(u, front + .26)
           put(paint, hx2, 2.315, hz2, inner - .02, .06, .20, yaw, reveals, -1, true)
           const [bx2, bz2] = point(u, front + .29)
-          put(strip, bx2, 2.50, bz2, inner - .30, .26, .035, yaw, 0xffe0b0, -1, true)
+          put(paint, bx2, 2.50, bz2, inner - .30, .26, .035, yaw, 0xffe0b0, 1, true)
           const [sx2, sz2] = point(u, front + .72)
           put(spill, sx2, .045, sz2, 1.5, 1, 1.1, yaw, 0xffd2a2, -1, true)
         }
@@ -432,6 +443,7 @@ export class Storefronts {
     }
     this.backMat.emissiveIntensity = .34 + 1.86 * n
     this.glowMat.emissiveIntensity = .30 + 2.6 * n
+    this.trimMat.emissiveIntensity = this.glowMat.emissiveIntensity
     this.glassMat.opacity = .23 - .09 * n
     this.glassMat.specular.setRGB(.78 + .12 * w, .85 + .08 * w, .84 + .08 * w)
     this.glassReflection.value = .07 + .05 * n + .16 * w

@@ -208,10 +208,12 @@ const corner=[0,1,2,3].map(()=>new T.Vector3());
 
 function canopyGeometries(){
   const position:number[]=[],normal:number[]=[],uv:number[]=[],color:number[]=[],wind:number[]=[];
-  const indices:number[][]=[[],[],[]];
+  const tiles:number[][][]=Array.from({length:4},()=>[[],[],[]]);
   const quadU=[1,-1,-1,1],quadV=[1,1,-1,-1],uvU=[1,0,0,1],uvV=[1,1,0,0];
 
   OZARK_CANOPY_ANCHORS.forEach((tree,index)=>{
+    const tile=tree.z<0?(tree.x<0?0:1):(tree.x<0?3:2);
+    const indices=tiles[tile];
     const form=FORM[tree.species],rng=seeded(tree.seed+index*7919);
     const reach=tree.spread*.5,foot=tree.base,tip=tree.top;
     const centerY=(foot+tip)*.5,half=(tip-foot)*.5;
@@ -287,8 +289,7 @@ function canopyGeometries(){
     }
   });
 
-  // Every tier uses the same sampled cards up to its per-tree budget. Keep
-  // the attributes resident once and change only which triangles reference them.
+  // Share the original card stream across tiers and square quadrants.
   const attributes={
     position:new T.Float32BufferAttribute(position,3),
     normal:new T.Float32BufferAttribute(normal,3),
@@ -296,28 +297,51 @@ function canopyGeometries(){
     color:new T.Float32BufferAttribute(color,3),
     aWind:new T.Float32BufferAttribute(wind,3),
   };
-  const point=new T.Vector3(),box=new T.Box3();
-  return indices.map((index,tier)=>{
+  return [0,1,2].map(tier=>{
+    const rings=tiles.map(tile=>tile[tier]);
+    const indices:number[]=[],starts=[0];
+    // Repeat the first two quadrants so a span crossing the seam can use one draw.
+    for(const index of [...rings,...rings.slice(0,2)]){
+      for(const i of index)indices.push(i);
+      starts.push(indices.length);
+    }
     const geometry=new T.BufferGeometry();
     for(const [name,attribute] of Object.entries(attributes))geometry.setAttribute(name,attribute);
-    geometry.setIndex(index);
-    const bounds=new T.Sphere();
-    box.makeEmpty();
-    for(const i of index)box.expandByPoint(point.fromArray(position,i*3));
-    box.getCenter(bounds.center);
-    let radiusSquared=0;
-    for(const i of index)radiusSquared=Math.max(radiusSquared,bounds.center.distanceToSquared(point.fromArray(position,i*3)));
-    bounds.radius=Math.sqrt(radiusSquared)+.3;
-    geometry.boundingSphere=bounds;
+    geometry.setIndex(indices);
+    geometry.computeBoundingSphere();
+    geometry.boundingSphere!.radius+=.36;
     geometry.name=`ozark-canopy-${tier}`;
-    return geometry;
+
+    const point=new T.Vector3();
+    const bounds=rings.map(index=>{
+      const box=new T.Box3();
+      for(let i=0;i<index.length;i+=6)for(let corner=0;corner<4;corner++){
+        box.expandByPoint(point.fromBufferAttribute(attributes.position,index[i]+corner));
+      }
+      // Include the maximum vertex displacement from the wind program.
+      return box.expandByScalar(.36);
+    });
+    const spans=Array.from({length:16},(_,mask)=>{
+      let start=0,count=mask?starts[4]:0;
+      for(let i=0;i<4;i++){
+        if(!(mask&(1<<i)))continue;
+        let end=i+1;
+        for(let j=i+1;j<i+4;j++)if(mask&(1<<(j%4)))end=j+1;
+        if(end>6)continue;
+        const length=starts[end]-starts[i];
+        if(length<count){start=starts[i];count=length;}
+      }
+      return {start,count};
+    });
+    geometry.setDrawRange(0,starts[4]);
+    return {geometry,bounds,spans};
   });
 }
 
 const BARK_LINEAR=new T.Color(BARK);
 
 function barkGeometry(software=false):T.BufferGeometry{
-  const position:number[]=[],normal:number[]=[],color:number[]=[];
+  const position:number[]=[],normal:number[]=[],color:number[]=[],indices:number[]=[];
   const rings=software?2:3,sides=software?4:5;
   const axis=new T.Vector3(),mid=new T.Vector3(),pu=new T.Vector3(),pv=new T.Vector3(),ringPos:number[]=[];
 
@@ -340,6 +364,7 @@ function barkGeometry(software=false):T.BufferGeometry{
         ringPos.push(mid.x+(pu.x*c+pv.x*sn)*radius,mid.y+(pu.y*c+pv.y*sn)*radius,mid.z+(pu.z*c+pv.z*sn)*radius);
       }
       for(let j=0;j<sides;j++){
+        indices.push(position.length/3);
         position.push(ringPos[j*3],ringPos[j*3+1],ringPos[j*3+2]);
         const ang=j*TAU/sides;
         normal.push((pu.x*Math.cos(ang)+pv.x*Math.sin(ang)),(pu.y*Math.cos(ang)+pv.y*Math.sin(ang)),(pu.z*Math.cos(ang)+pv.z*Math.sin(ang)));
@@ -349,12 +374,7 @@ function barkGeometry(software=false):T.BufferGeometry{
     const ringStart=(position.length/3)-(rings*sides);
     for(let i=0;i<rings-1;i++)for(let j=0;j<sides;j++){
       const a0=ringStart+i*sides+j,a1=ringStart+i*sides+(j+1)%sides,a2=a1+sides,a3=a0+sides;
-      const order=[a0,a1,a2,a0,a2,a3];
-      for(const o of order){
-        position.push(position[o*3],position[o*3+1],position[o*3+2]);
-        normal.push(normal[o*3],normal[o*3+1],normal[o*3+2]);
-        color.push(color[o*3],color[o*3+1],color[o*3+2]);
-      }
+      indices.push(a0,a1,a2,a0,a2,a3);
     }
   };
 
@@ -388,6 +408,7 @@ function barkGeometry(software=false):T.BufferGeometry{
   geometry.setAttribute('position',new T.Float32BufferAttribute(position,3));
   geometry.setAttribute('normal',new T.Float32BufferAttribute(normal,3));
   geometry.setAttribute('color',new T.Float32BufferAttribute(color,3));
+  geometry.setIndex(indices);
   geometry.computeBoundingSphere();
   geometry.name='ozark-canopy-limb';
   return geometry;
@@ -494,13 +515,24 @@ normal = normalize(tbn * mapN);
   bark.receiveShadow=true;
   scene.add(bark);
 
-  const meshes=canopyGeometries().map((geometry,i)=>{
+  const projection=new T.Matrix4(),frustum=new T.Frustum();
+  const meshes=canopyGeometries().map(({geometry,bounds,spans},i)=>{
     const mesh=new T.Mesh(geometry,i===0?simpleLeaves:material);
     mesh.name=`ozark-canopy-mesh-${i}`;
     mesh.castShadow=true;
     mesh.receiveShadow=false;
     mesh.customDepthMaterial=depthMaterial;
     mesh.visible=false;
+    const selectSpan=(camera:T.Camera)=>{
+      projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(mesh.matrixWorld);
+      frustum.setFromProjectionMatrix(projection);
+      let mask=0;
+      for(let tile=0;tile<bounds.length;tile++)if(frustum.intersectsBox(bounds[tile]))mask|=1<<tile;
+      const span=spans[mask];
+      geometry.setDrawRange(span.start,span.count);
+    };
+    mesh.onBeforeRender=(_renderer,_scene,camera)=>selectSpan(camera);
+    mesh.onBeforeShadow=(_renderer,_object,_camera,shadowCamera)=>selectSpan(shadowCamera);
     scene.add(mesh);
     return mesh;
   });

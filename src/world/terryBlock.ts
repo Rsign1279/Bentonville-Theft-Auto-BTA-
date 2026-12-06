@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {surfaceMaterial} from '../core/remasterRendering'
 import {buildings, type Footprint} from './mapData'
 
@@ -53,6 +54,28 @@ function tex(c: HTMLCanvasElement, repeat = true) {
 function reuseAtlasForEmission(shader: T.WebGLProgramParametersWithUniforms) {
   shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>',
     'totalEmissiveRadiance *= sampledDiffuseColor.rgb;')
+}
+
+/** Preserve each finish's repeat, mip levels and anisotropy in the same draw. */
+function finishMaterial(copper: T.Texture, stucco: T.Texture, awning: T.Texture) {
+  const material = new T.MeshLambertMaterial({map: copper, vertexColors: true})
+  material.onBeforeCompile = shader => {
+    shader.uniforms.stuccoFinish = {value: stucco}
+    shader.uniforms.awningFinish = {value: awning}
+    shader.vertexShader = 'attribute float finishLayer;\nflat varying float vFinishLayer;\n' +
+      shader.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n vFinishLayer = finishLayer;')
+    shader.fragmentShader = 'uniform sampler2D stuccoFinish, awningFinish;\nflat varying float vFinishLayer;\n' +
+      shader.fragmentShader.replace('#include <map_fragment>', `
+        // Take gradients before choosing the texture so repetition keeps the
+        // original mip selection, even where two finishes meet at an edge.
+        vec2 finishDx = dFdx(vMapUv), finishDy = dFdy(vMapUv);
+        if (vFinishLayer < .5) diffuseColor *= textureGrad(map, vMapUv, finishDx, finishDy);
+        else if (vFinishLayer < 1.5) diffuseColor *= textureGrad(stuccoFinish, vMapUv, finishDx, finishDy);
+        else diffuseColor *= textureGrad(awningFinish, vMapUv, finishDx, finishDy);
+      `)
+  }
+  material.customProgramCacheKey = () => 'terry-block-finishes'
+  return material
 }
 
 /** 16 upper-storey window interiors. Lit variants carry their own lamp glow. */
@@ -352,7 +375,7 @@ class Batch {
     this.box(x0, x1, y0, y1, z0, z1, color)
   }
 
-  mesh(name: string) {
+  geometry() {
     if (!this.index.length) return null
     const geometry = new T.BufferGeometry()
     geometry.setAttribute('position', new T.Float32BufferAttribute(this.position, 3))
@@ -360,14 +383,18 @@ class Batch {
     geometry.setAttribute('uv', new T.Float32BufferAttribute(this.uv, 2))
     geometry.setAttribute('color', new T.Float32BufferAttribute(this.color, 3))
     geometry.setIndex(this.index)
-    geometry.computeBoundingSphere()
-    const mesh = new T.Mesh(geometry, this.material)
-    mesh.name = name
-    mesh.castShadow = true
-    mesh.receiveShadow = true
-    mesh.matrixAutoUpdate = false
-    return mesh
+    return geometry
   }
+}
+
+function staticMesh(name: string, geometry: T.BufferGeometry, material: T.Material) {
+  geometry.computeBoundingSphere()
+  const mesh = new T.Mesh(geometry, material)
+  mesh.name = name
+  mesh.castShadow = true
+  mesh.receiveShadow = true
+  mesh.matrixAutoUpdate = false
+  return mesh
 }
 
 /* ------------------------------------------------------------------ geometry */
@@ -428,9 +455,7 @@ class Streetscape {
     this.signs = new Batch(signMat)
     this.mats.push(signMat)
 
-    const copperMat = new T.MeshLambertMaterial({map: copperTexture, vertexColors: true})
-    const stuccoMat = new T.MeshLambertMaterial({map: stuccoTexture, vertexColors: true})
-    const fabricMat = new T.MeshLambertMaterial({map: fabricTexture, vertexColors: true})
+    const finishes = finishMaterial(copperTexture, stuccoTexture, fabricTexture)
     const sashMat = new T.MeshLambertMaterial({map: sashTexture, emissive: 0xffffff, emissiveIntensity: .1, vertexColors: true})
     sashMat.onBeforeCompile = reuseAtlasForEmission
     const glass = {color: 0xa9bcb8, transparent: true, opacity: .22, depthWrite: false}
@@ -439,14 +464,14 @@ class Streetscape {
     const spillMat = new T.MeshBasicMaterial({map: spillTexture, transparent: true, opacity: .05, depthWrite: false, blending: T.AdditiveBlending})
     const washMat = new T.MeshBasicMaterial({map: washTexture, transparent: true, opacity: .12, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide, forceSinglePass: true})
     const roomMat = new T.MeshLambertMaterial({vertexColors: true, emissive: 0xffb877, emissiveIntensity: .1})
-    this.mats.push(copperMat, stuccoMat, fabricMat, sashMat, glassMat, glowMat, spillMat, washMat, roomMat, brickMat, stoneMat)
+    this.mats.push(finishes, sashMat, glassMat, glowMat, spillMat, washMat, roomMat, brickMat, stoneMat)
 
     this.brick = new Batch(brickMat)
     this.stone = new Batch(stoneMat, 1)
     this.paint = new Batch(new T.MeshLambertMaterial({vertexColors: true}))
-    this.copper = new Batch(copperMat, 2)
-    this.stucco = new Batch(stuccoMat, 1.4)
-    this.fabric = new Batch(fabricMat, 1.1)
+    this.copper = new Batch(finishes, 2)
+    this.stucco = new Batch(finishes, 1.4)
+    this.fabric = new Batch(finishes, 1.1)
     this.glass = new Batch(glassMat)
     this.sash = new Batch(sashMat)
     this.glow = new Batch(glowMat)
@@ -964,11 +989,8 @@ class Streetscape {
 
     const batches: [Batch, string][] = [
       [this.brick, 'Terry Block brick'],
-      [this.stucco, 'Walton’s white stucco'],
       [this.stone, 'Terry Block marble'],
       [this.paint, 'Terry Block paint'],
-      [this.copper, 'Terry Block cornice'],
-      [this.fabric, 'Terry Block awnings'],
       [this.glass, 'Terry Block glazing'],
       [this.sash, 'Terry Block sash'],
       [this.glow, 'Terry Block lamps'],
@@ -977,9 +999,21 @@ class Streetscape {
       [this.roomBatch, 'Terry Block shop rooms'],
     ]
     batches.push([this.signs, 'Terry Block lettering'])
+    const finishes: T.BufferGeometry[] = []
+    for (const [layer, batch] of [this.copper, this.stucco, this.fabric].entries()) {
+      const geometry = batch.geometry()
+      if (!geometry) continue
+      geometry.setAttribute('finishLayer', new T.Float32BufferAttribute(new Float32Array(geometry.attributes.position.count).fill(layer), 1))
+      finishes.push(geometry)
+    }
+    if (finishes.length) {
+      this.group.add(staticMesh('Terry Block cornice, stucco and awnings', mergeGeometries(finishes), this.copper.material))
+      for (const geometry of finishes) geometry.dispose()
+    }
     for (const [batch, name] of batches) {
-      const mesh = batch.mesh(name)
-      if (!mesh) continue
+      const geometry = batch.geometry()
+      if (!geometry) continue
+      const mesh = staticMesh(name, geometry, batch.material)
       if (name === 'Terry Block glazing' || name === 'Terry Block light spill' || name === 'Terry Block wall wash') {
         mesh.castShadow = false
         mesh.receiveShadow = false

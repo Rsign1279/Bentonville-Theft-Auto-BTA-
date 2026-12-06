@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 export type GearKind = 'tagger' | 'pulse' | 'medkit' | 'repair'
 export type ToolKind = 'tagger' | 'pulse'
@@ -156,6 +157,54 @@ function shade(color: number, emissive = 0x000000) {
   return new THREE.MeshLambertMaterial({ color, emissive })
 }
 
+type PaintedPart = THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>
+
+function paintedParts(group: THREE.Group, dynamicFace?: THREE.MeshLambertMaterial) {
+  return group.children.filter((part): part is PaintedPart =>
+    part instanceof THREE.Mesh && part.material instanceof THREE.MeshLambertMaterial && part.material !== dynamicFace
+  )
+}
+
+const paintedBatchMaterial = new THREE.MeshLambertMaterial({ vertexColors: true })
+paintedBatchMaterial.onBeforeCompile = shader => {
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <color_pars_vertex>', '#include <color_pars_vertex>\nattribute vec3 partEmissive; varying vec3 vPartEmissive;')
+    .replace('#include <color_vertex>', '#include <color_vertex>\nvPartEmissive = partEmissive;')
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <color_pars_fragment>', '#include <color_pars_fragment>\nvarying vec3 vPartEmissive;')
+    .replace('vec3 totalEmissiveRadiance = emissive;', 'vec3 totalEmissiveRadiance = vPartEmissive;')
+}
+
+/** Bake the painted solids into one Lambert draw and one matching shadow draw. */
+function batchPaintedParts(group: THREE.Group, parts: PaintedPart[], name: string) {
+  group.updateWorldMatrix(true, true)
+  const local = group.matrixWorld.clone().invert()
+  const transform = new THREE.Matrix4()
+  const color = new THREE.Color()
+  const geometries = parts.map(part => {
+    const geometry = part.geometry.clone().applyMatrix4(transform.multiplyMatrices(local, part.matrixWorld))
+    geometry.deleteAttribute('uv')
+    const count = geometry.getAttribute('position').count
+    const diffuse = new Float32Array(count * 3), emissive = new Float32Array(count * 3)
+    color.copy(part.material.emissive).multiplyScalar(part.material.emissiveIntensity)
+    for (let i = 0; i < count; i++) {
+      part.material.color.toArray(diffuse, i * 3)
+      color.toArray(emissive, i * 3)
+    }
+    geometry.setAttribute('color', new THREE.BufferAttribute(diffuse, 3))
+    geometry.setAttribute('partEmissive', new THREE.BufferAttribute(emissive, 3))
+    return geometry
+  })
+  const batch = new THREE.Mesh(mergeGeometries(geometries), paintedBatchMaterial)
+  batch.name = name
+  batch.castShadow = true
+  batch.receiveShadow = parts[0].receiveShadow
+  batch.matrixAutoUpdate = false
+  for (const part of parts) part.removeFromParent()
+  for (const geometry of geometries) geometry.dispose()
+  group.add(batch)
+}
+
 function part(parent: THREE.Group, geo: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number, sx: number, sy: number, sz: number) {
   const mesh = new THREE.Mesh(geo, material)
   mesh.position.set(x, y, z)
@@ -301,6 +350,7 @@ function pickupVisual(kind: GearKind) {
   halo.position.y = 0.05
   group.add(halo)
   const icon = createGearModel(kind)
+  batchPaintedParts(icon, paintedParts(icon), 'Arcade gear / pickup')
   icon.scale.setScalar(1.15)
   icon.position.y = 1.02
   group.add(icon)
@@ -326,6 +376,7 @@ function buildKiosk() {
   ring.position.y = 0.06
   group.add(ring)
   group.traverse(o => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true } })
+  batchPaintedParts(group, paintedParts(group), 'Arcade gear / kiosk')
   return group
 }
 
@@ -370,14 +421,18 @@ export class ArcadeGear {
     this.kiosk = buildKiosk()
     this.kiosk.position.set(practiceStation.x, 0, practiceStation.z)
     this.root.add(this.kiosk)
+    const trim: PaintedPart[] = []
     for (let i = 0; i < practiceTargets.length; i++) {
       const group = createPracticeBoard(i)
       const p = practiceTargets[i]
       group.position.set(p.x, 0, p.z)
       group.rotation.y = Math.atan2(practiceStation.x - p.x, practiceStation.z - p.z)
       this.root.add(group)
-      this.boards.push({ group, board: group.userData.board as THREE.MeshLambertMaterial, splat: group.userData.splat as THREE.Group, point: p })
+      const board = group.userData.board as THREE.MeshLambertMaterial
+      trim.push(...paintedParts(group, board))
+      this.boards.push({ group, board, splat: group.userData.splat as THREE.Group, point: p })
     }
+    batchPaintedParts(this.root, trim, 'Arcade gear / practice board supports and rings')
     this.syncPickups()
     this.paintBoards()
   }

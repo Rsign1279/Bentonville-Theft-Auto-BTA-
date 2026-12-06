@@ -517,9 +517,12 @@ function draw(dt:number,interpolation:number){
     const outdoor=!activities.interior||screen==='main';
     weather.prepareFrame(camera,quality,graphics.software,outdoor,STEP*(1-alpha));
     city.update(camera.position.x,camera.position.z,outdoor?distance:1,weather.night,weather.wet,renderTime,camera,weather.groundLight);
-    storefronts.update(weather.night,weather.wet,camera);
     storefronts.group.visible=outdoor;
-    terryBlock.update(weather.night,weather.wet);terryBlock.group.visible=outdoor;
+    terryBlock.group.visible=outdoor;
+    if(outdoor){
+      storefronts.update(weather.night,weather.wet,camera);
+      terryBlock.update(weather.night,weather.wet);
+    }
     foliage(dt,quality);
     winter.update(dt,outdoor&&winterEnabled?weather.night:0,graphics.software?'performance':quality,camera);
     applyExposure(renderer,weather.hour,weather.wet);

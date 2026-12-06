@@ -2,12 +2,88 @@ import * as T from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {mergeGeometries,mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js';
 type Shape='box'|'cloth'|'shell'|'round'|'wheel'|'roadWheel'|'ring'|'lamp';
-type ColorChanges={tints:Uint32Array;first:number;end:number};
-const paint=new T.MeshLambertMaterial({color:0xffffff});
-const enamel=new T.MeshPhongMaterial({color:0xffffff,specular:0x3f4851,shininess:31});
-const glow=new T.MeshBasicMaterial({color:0xffffff});
-const rubberAndAlloy=new T.MeshLambertMaterial({vertexColors:true});
+type UpdateSpan={first:number;end:number};
+type PartBatch={
+  mesh:T.Mesh<T.InstancedBufferGeometry>;
+  transforms:T.InstancedInterleavedBuffer;
+  colors:T.InstancedBufferAttribute;
+  tints:Uint32Array;
+  transformChanges:UpdateSpan;
+  colorChanges:UpdateSpan;
+};
+
+// Actor matrices are affine. Reconstruct the homogeneous row in the existing
+// Three.js instancing path instead of streaming four constants per part.
+function actorMaterial<M extends T.Material>(material:M){
+  material.onBeforeCompile=shader=>{
+    shader.vertexShader=`
+      attribute vec4 actorTransform0;
+      attribute vec4 actorTransform1;
+      attribute vec4 actorTransform2;
+      attribute vec3 instanceColor;
+      mat4 actorMatrix() {
+        return mat4(
+          vec4(actorTransform0.xyz, 0.0),
+          vec4(actorTransform0.w, actorTransform1.xy, 0.0),
+          vec4(actorTransform1.zw, actorTransform2.x, 0.0),
+          vec4(actorTransform2.yzw, 1.0)
+        );
+      }
+      #define instanceMatrix actorMatrix()
+      #define USE_INSTANCING
+      #define USE_INSTANCING_COLOR
+    `+shader.vertexShader;
+    shader.fragmentShader='#ifndef USE_COLOR\n#define USE_COLOR\n#endif\n'+shader.fragmentShader;
+  };
+  return material;
+}
+const paint=actorMaterial(new T.MeshLambertMaterial({color:0xffffff}));
+const enamel=actorMaterial(new T.MeshPhongMaterial({color:0xffffff,specular:0x3f4851,shininess:31}));
+const glow=actorMaterial(new T.MeshBasicMaterial({color:0xffffff}));
+const rubberAndAlloy=actorMaterial(new T.MeshLambertMaterial({vertexColors:true}));
 const DOWN=new T.Vector3(0,-1,0);
+const axes=[0,1,2,4,5,6,8,9,10];
+const transformStride=12;
+
+function batch(source:T.BufferGeometry,material:T.Material,capacity:number):PartBatch{
+  const geometry=new T.InstancedBufferGeometry();
+  geometry.setIndex(source.getIndex());
+  for(const [name,attribute] of Object.entries(source.attributes))geometry.setAttribute(name,attribute);
+  for(const group of source.groups)geometry.addGroup(group.start,group.count,group.materialIndex);
+  geometry.setDrawRange(source.drawRange.start,source.drawRange.count);
+  geometry.instanceCount=0;
+  source.dispose();
+  const transforms=new T.InstancedInterleavedBuffer(new Float32Array(capacity*transformStride),transformStride).setUsage(T.DynamicDrawUsage);
+  transforms.onUpload(()=>transforms.clearUpdateRanges());
+  for(let column=0;column<3;column++){
+    geometry.setAttribute(`actorTransform${column}`,new T.InterleavedBufferAttribute(transforms,4,column*4));
+  }
+  const colors=new T.InstancedBufferAttribute(new Float32Array(capacity*3),3).setUsage(T.DynamicDrawUsage);
+  colors.onUpload(()=>colors.clearUpdateRanges());
+  geometry.setAttribute('instanceColor',colors);
+  const mesh=new T.Mesh(geometry,material);
+  mesh.frustumCulled=mesh.visible=false;
+  return {mesh,transforms,colors,tints:new Uint32Array(capacity).fill(0xffffffff),
+    transformChanges:{first:0,end:0},colorChanges:{first:0,end:0}};
+}
+
+function changed(span:UpdateSpan,index:number){
+  if(!span.end)span.first=index;
+  span.end=index+1;
+}
+
+function flush(attribute:T.InstancedInterleavedBuffer|T.InstancedBufferAttribute,span:UpdateSpan,stride:number){
+  if(!span.end)return;
+  const start=span.first*stride,stop=span.end*stride,pending=attribute.updateRanges[0];
+  // Preserve updates from frames skipped before a GPU upload.
+  if(pending){
+    const nextStart=Math.min(pending.start,start);
+    pending.count=Math.max(pending.start+pending.count,stop)-nextStart;
+    pending.start=nextStart;
+  }else attribute.addUpdateRange(start,stop-start);
+  attribute.needsUpdate=true;
+  span.end=0;
+}
 
 function carShell(software:boolean){
   const shape=new T.Shape();
@@ -59,38 +135,30 @@ function roadWheel(radial:number){
 }
 
 export class Models {
-  private batches:Record<Shape,T.InstancedMesh>;
-  private counts:Record<Shape,number>={box:0,cloth:0,shell:0,round:0,wheel:0,roadWheel:0,ring:0,lamp:0};
-  private readonly colorChanges={} as Record<Shape,ColorChanges>;
+  private readonly batches:Record<Shape,PartBatch>;
+  private readonly drawBatches:PartBatch[];
   private local=new T.Object3D();private root=new T.Object3D();private mx=new T.Matrix4();private color=new T.Color();
   private direction=new T.Vector3();
   constructor(scene:T.Scene,software=false){
     const wheelSides=software?7:12;
     const wheel=new T.CylinderGeometry(1,1,1,wheelSides);wheel.rotateZ(Math.PI/2);
     this.batches={
-      box:new T.InstancedMesh(new T.BoxGeometry(),paint,2400),
-      cloth:new T.InstancedMesh(software?new T.BoxGeometry():new RoundedBoxGeometry(1,1,1,1,.19),paint,48),
+      box:batch(new T.BoxGeometry(),paint,2400),
+      cloth:batch(software?new T.BoxGeometry():new RoundedBoxGeometry(1,1,1,1,.19),paint,48),
       // All 24 town vehicles plus the exhibition slot and driver cockpit.
-      shell:new T.InstancedMesh(carShell(software),software?paint:enamel,600),
-      round:new T.InstancedMesh(new T.SphereGeometry(1,software?6:8,software?4:6),paint,500),
-      wheel:new T.InstancedMesh(wheel,paint,400),
-      roadWheel:new T.InstancedMesh(roadWheel(wheelSides),rubberAndAlloy,128),
-      ring:new T.InstancedMesh(new T.TorusGeometry(1,.13,software?3:5,software?10:20),paint,100),
-      lamp:new T.InstancedMesh(new T.BoxGeometry(),glow,600),
+      shell:batch(carShell(software),software?paint:enamel,600),
+      round:batch(new T.SphereGeometry(1,software?6:8,software?4:6),paint,500),
+      wheel:batch(wheel,paint,400),
+      roadWheel:batch(roadWheel(wheelSides),rubberAndAlloy,128),
+      ring:batch(new T.TorusGeometry(1,.13,software?3:5,software?10:20),paint,100),
+      lamp:batch(new T.BoxGeometry(),glow,600),
     };
-    for(const type of Object.keys(this.batches) as Shape[]){
-      const batch=this.batches[type],capacity=batch.count;
-      batch.count=0;
-      batch.frustumCulled=false;
-      batch.instanceMatrix.setUsage(T.DynamicDrawUsage);
-      const colors=new T.InstancedBufferAttribute(new Float32Array(capacity*3),3).setUsage(T.DynamicDrawUsage);
-      colors.onUpload(()=>colors.clearUpdateRanges());
-      batch.instanceColor=colors;
-      this.colorChanges[type]={tints:new Uint32Array(capacity).fill(0xffffffff),first:0,end:0};
-      scene.add(batch);
-    }
+    this.drawBatches=Object.values(this.batches);
+    for(const {mesh} of this.drawBatches)scene.add(mesh);
   }
-  begin(){this.counts.box=this.counts.cloth=this.counts.shell=this.counts.round=this.counts.wheel=this.counts.roadWheel=this.counts.ring=this.counts.lamp=0}
+  begin(){
+    for(const {mesh} of this.drawBatches)mesh.geometry.instanceCount=0;
+  }
   at(x:number,y:number,z:number,yaw:number,lean=0,pitch=0){this.root.position.set(x,y,z);this.root.rotation.set(pitch,yaw,lean,'YXZ');this.root.updateMatrix()}
   part(type:Shape,x:number,y:number,z:number,w:number,h:number,d:number,tint:number,rx=0,ry=0,rz=0){
     this.local.position.set(x,y,z);this.local.scale.set(w,h,d);this.local.rotation.set(rx,ry,rz,'YXZ');
@@ -106,29 +174,31 @@ export class Models {
     this.place(type,tint);
   }
   private place(type:Shape,tint:number) {
-    const i=this.counts[type]++,b=this.batches[type];if(i>=b.instanceMatrix.count)throw new Error('Entity batch capacity exceeded: '+type);
+    const b=this.batches[type],i=b.mesh.geometry.instanceCount++;
+    if(i>=b.transforms.count)throw new Error('Entity batch capacity exceeded: '+type);
     this.local.updateMatrix();
-    this.mx.multiplyMatrices(this.root.matrix,this.local.matrix);b.setMatrixAt(i,this.mx);
-    const colors=this.colorChanges[type];
-    if(colors.tints[i]===tint)return;
-    colors.tints[i]=tint;
-    if(!colors.end)colors.first=i;
-    colors.end=i+1;
-    b.setColorAt(i,this.color.setHex(tint));
+    this.mx.multiplyMatrices(this.root.matrix,this.local.matrix);
+    const elements=this.mx.elements,data=b.transforms.array,offset=i*transformStride;
+    const x=Math.fround(elements[12]),y=Math.fround(elements[13]),z=Math.fround(elements[14]);
+    let differs=data[offset+9]!==x||data[offset+10]!==y||data[offset+11]!==z;
+    for(let a=0;a<axes.length&&!differs;a++)differs=data[offset+a]!==Math.fround(elements[axes[a]]);
+    if(differs){
+      for(let a=0;a<axes.length;a++)data[offset+a]=elements[axes[a]];
+      data[offset+9]=x;data[offset+10]=y;data[offset+11]=z;
+      changed(b.transformChanges,i);
+    }
+    if(b.tints[i]===tint)return;
+    b.tints[i]=tint;
+    this.color.setHex(tint);
+    b.colors.setXYZ(i,this.color.r,this.color.g,this.color.b);
+    changed(b.colorChanges,i);
   }
-  finish(){this.flush('box');this.flush('cloth');this.flush('shell');this.flush('round');this.flush('wheel');this.flush('roadWheel');this.flush('ring');this.flush('lamp')}
-  private flush(type:Shape){const b=this.batches[type],n=this.counts[type];b.count=n;if(!n)return;
-    b.instanceMatrix.clearUpdateRanges();b.instanceMatrix.addUpdateRange(0,n*16);b.instanceMatrix.needsUpdate=true;
-    const {first,end}=this.colorChanges[type],attribute=b.instanceColor!;
-    if(!end)return;
-    const start=first*3,stop=end*3,pending=attribute.updateRanges[0];
-    // A render skipped before presentation still has dirty colors to upload.
-    if(pending){
-      const nextStart=Math.min(pending.start,start);
-      pending.count=Math.max(pending.start+pending.count,stop)-nextStart;
-      pending.start=nextStart;
-    }else attribute.addUpdateRange(start,stop-start);
-    attribute.needsUpdate=true;
-    this.colorChanges[type].end=0;
+  finish(){
+    for(const {mesh,transforms,colors,transformChanges,colorChanges} of this.drawBatches){
+      mesh.visible=mesh.geometry.instanceCount>0;
+      if(!mesh.visible)continue;
+      flush(transforms,transformChanges,transformStride);
+      flush(colors,colorChanges,3);
+    }
   }
 }

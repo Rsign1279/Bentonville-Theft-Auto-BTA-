@@ -519,6 +519,16 @@ interface BoundedPuddle extends PuddleSite {
   bounds: THREE.Box3;
 }
 
+// The shader tests an ellipse shifted by at most .25 in Y. Trim only the
+// corners outside that whole envelope, in the plane's [-.5, .5] space.
+const cornerCut = (Math.sqrt(.98 + .98 / (1.05 * 1.05)) + .25 - 1) / 2;
+const puddleOutline = [
+  [-.5, -cornerCut], [-cornerCut, -.5], [cornerCut, -.5], [.5, -cornerCut],
+  [.5, cornerCut], [cornerCut, .5], [-cornerCut, .5], [-.5, cornerCut],
+];
+const clipPlanes = [[2, 1], [0, 1], [0, -1], [1, 1], [1, -1], [2, -1]];
+const clipVertices = () => Array.from({ length: puddleOutline.length + clipPlanes.length }, () => new THREE.Vector4());
+
 /**
  * One cached planar reflection at the nearest visible wet site. Reuse the
  * capture's projection between passes so reflected buildings stay in place.
@@ -534,7 +544,8 @@ export class WetPuddles {
   private readonly captureCamera = new THREE.PerspectiveCamera();
   private readonly captureWindow = new THREE.Matrix4();
   private readonly captureUV = new THREE.Matrix4();
-  private readonly corner = new THREE.Vector4();
+  private readonly projectedOutline = clipVertices();
+  private readonly clippedOutline = clipVertices();
   private current = -1;
   private now = 0;
   private nextCapture = -Infinity;
@@ -603,13 +614,16 @@ void main(){
     const reflect = this.surface.onBeforeRender;
     this.surface.onBeforeRender = (renderer, renderedScene, camera, geometry, drawMaterial, group) => {
       if (this.now < this.nextCapture) return;
+      const captureCamera = this.prepareCapture(camera);
+      if (!captureCamera) return;
       const info = renderer.info, counters = info.render;
       const autoReset = info.autoReset, updateShadows = renderer.shadowMap.needsUpdate;
+      const updateScene = renderedScene.matrixWorldAutoUpdate;
       const { calls, triangles, lines, points, frame } = counters;
-      const captureCamera = this.prepareCapture(camera);
-      // Keep the main draw counters intact and reuse its existing shadow map.
+      // This is nested inside the main render after its world-matrix update.
       info.autoReset = false;
       renderer.shadowMap.needsUpdate = false;
+      renderedScene.matrixWorldAutoUpdate = false;
       try {
         reflect.call(this.surface, renderer, renderedScene, captureCamera, geometry, drawMaterial, group);
         if (counters.frame !== frame) {
@@ -624,6 +638,7 @@ void main(){
       } finally {
         info.autoReset = autoReset;
         renderer.shadowMap.needsUpdate = updateShadows;
+        renderedScene.matrixWorldAutoUpdate = updateScene;
         counters.calls = calls;
         counters.triangles = triangles;
         counters.lines = lines;
@@ -643,12 +658,41 @@ void main(){
       return camera;
     }
 
-    this.viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    this.viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+      .multiply(this.surface.matrixWorld);
+    let outline = this.projectedOutline, scratch = this.clippedOutline;
+    let count = puddleOutline.length;
+    for (let i = 0; i < count; i++) {
+      const [x, y] = puddleOutline[i];
+      outline[i].set(x, y, 0, 1).applyMatrix4(this.viewProjection);
+    }
+    // Keep the polygon in homogeneous space until every view-plane clipping
+    // is done. Points behind the eye never enter the perspective divide.
+    for (const [axis, side] of clipPlanes) {
+      let clipped = 0;
+      let before = outline[count - 1];
+      let beforeDistance = before.w + side * before.getComponent(axis);
+      for (let i = 0; i < count; i++) {
+        const after = outline[i];
+        const afterDistance = after.w + side * after.getComponent(axis);
+        if ((beforeDistance < 0 && afterDistance > 0) || (beforeDistance > 0 && afterDistance < 0)) {
+          const t = beforeDistance / (beforeDistance - afterDistance);
+          scratch[clipped++].lerpVectors(before, after, t);
+        }
+        if (afterDistance >= 0) scratch[clipped++].copy(after);
+        before = after;
+        beforeDistance = afterDistance;
+      }
+      if (clipped === 0) return null;
+      count = clipped;
+      const swap = outline;
+      outline = scratch;
+      scratch = swap;
+    }
+
     let left = Infinity, bottom = Infinity, right = -Infinity, top = -Infinity;
-    for (const x of [-.5, .5]) for (const y of [-.5, .5]) {
-      const clip = this.corner.set(x, y, 0, 1).applyMatrix4(this.surface.matrixWorld).applyMatrix4(this.viewProjection);
-      // A corner behind the near plane does not bound the visible polygon.
-      if (clip.z <= -clip.w) return camera;
+    for (let i = 0; i < count; i++) {
+      const clip = outline[i];
       // Reflection reverses the camera's handedness, flipping projected X.
       const u = (.5 - .5 * clip.x / clip.w) * width;
       const v = (.5 + .5 * clip.y / clip.w) * height;
@@ -663,7 +707,8 @@ void main(){
     bottom = Math.max(0, Math.floor(bottom) - 2);
     top = Math.min(height, Math.ceil(top) + 2);
     const w = right - left, h = top - bottom;
-    if (w <= 0 || h <= 0 || (w === width && h === height)) return camera;
+    if (w <= 0 || h <= 0) return null;
+    if (w === width && h === height) return camera;
 
     const scaleX = w / width, scaleY = h / height;
     const offsetX = left / width, offsetY = bottom / height;

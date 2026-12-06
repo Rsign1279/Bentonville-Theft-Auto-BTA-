@@ -43,7 +43,11 @@ export class City{
   constructor(scene:T.Scene,software=false){
     this.f=new Fabric(scene,software)
     const terrain=this.terrain
-    terrain.rotation.x=-Math.PI/2;terrain.position.y=-.09;terrain.receiveShadow=true;terrain.name='Ozark grassland';scene.add(terrain)
+    terrain.rotation.x=-Math.PI/2;terrain.position.y=-.09;terrain.receiveShadow=true;terrain.name='Ozark grassland'
+    // The ground only fills gaps between opaque streets and buildings. Their
+    // depth can reject covered terrain fragments before lighting and fog.
+    terrain.renderOrder=8000
+    scene.add(terrain)
     this.roads()
     for(const b of buildings){
       this.obstacles.push({x:b.x,z:b.z,w:b.w,d:b.d})
