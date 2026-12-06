@@ -53,6 +53,7 @@ import {RegionalRecreationPanel} from './ui/regionalRecreation';
 import {isRegionalVenue,regionalVenues,type RegionalVenue} from './world/regionalVenues';
 import {RegionalLife,transitClock,type TransitRide} from './world/regionalLife';
 import {transitStops} from './world/regionalPlaces';
+import {RegionalCrowds} from './world/regionalCrowds';
 import {readSave,saveGame} from './systems/save';
 import {UI,type HudState} from './ui';
 
@@ -94,6 +95,7 @@ const trainingView=new RegionalTrainingView(scene,(x,z)=>city.walkableHeight(x,z
 const patrol=new RegionalPatrol(),patrolView=new RegionalPatrolView(scene,(x,z)=>city.walkableHeight(x,z));
 const water=new RegionalWater(),waterView=new RegionalWaterView(scene);
 const air=new RegionalAir(),airView=new RegionalAirView(scene);
+const crowds=new RegionalCrowds((x,z)=>city.walkableHeight(x,z));
 const contactsAt=[
   {id:'maren',name:'Maren Voss',x:4,z:27,variant:0},
   {id:'tobias',name:'Tobias Rell',x:73,z:81,variant:2},
@@ -740,7 +742,7 @@ function tick(dt:number){
     const {throttle,brake,steer,handbrake}=input.driving,wind=weather.windAt(player.x,player.z);
     weather.update(dt,player.x,player.z);
     if(water.mode){
-      const dive=input.down('ControlLeft')||input.down('ControlRight');
+      const dive=input.down('ControlLeft')||input.down('ControlRight')||input.down('KeyC');
       water.step(dt,{forward:throttle-brake,side:steer,vertical:+handbrake-+dive},viewYaw,wind.x,wind.z);
     }else{
       const result=air.step(dt,{steer,trim:throttle-brake},wind,(x,z)=>!grid.resolve(x,z,.5).hit);
@@ -894,7 +896,7 @@ function refreshHud(){
   if(!activities.active&&!raceReturn&&plan.marked){hud.target=plan.site;hud.objective=`${plan.objective} · ${plan.seconds}s`}
   hud.evidence=!activities.active&&!raceReturn?reactions.view(reactionActor()).badges:[];
   if(busRide){hud.vehicle='Walton Link';hud.objective=`Next stop · ${busRide.ride.destination.name}`;hud.prompt='Riding the shuttle'}
-  if(water.mode){hud.objective=water.prompt;hud.prompt='F · Return to the lake launch'}
+  if(water.mode){hud.objective=water.prompt;hud.prompt=water.mode==='scuba'?'C/Ctrl · Descend   Space · Ascend   F · Return to the lake launch':'F · Return to the lake launch'}
   else if(air.mode){hud.objective=air.stage==='freefall'?'Orchard Air Club · Space to open canopy':'Orchard Air Club · Steer toward the landing ring';hud.prompt='F · Return to the air club'}
   else if(!activities.active&&!car&&!wanted.stars&&!activities.interior&&!hud.prompt){
     if(water.nearLaunch(player.x,player.z))hud.prompt='F · Swim · Trail Club for scuba and kayak';
@@ -965,6 +967,7 @@ function draw(dt:number,interpolation:number){
             p.draw(models,{...pose,yaw,x:pose.x-Math.sin(yaw)*reaction.retreat,z:pose.z-Math.cos(yaw)*reaction.retreat});
           }else p.draw(models,pose);
         }
+        if(!regionalPursuit)crowds.draw(models,camera,renderTime,weather.hour,weather.wet,outdoor);
         for(const u of wanted.units)if(visible(u.ped.x,u.ped.z))u.ped.draw(models,pedMotion.sample(u.ped,alpha));
         for(const person of contactsAt)if(visible(person.x,person.z)){
           person.ped.yaw=Math.atan2(player.x-person.x,player.z-person.z);
