@@ -96,6 +96,26 @@ try {
   await page.keyboard.press('f');
   await page.waitForFunction(()=>window.__game.debug().interior==='shop');
   check((await state(page)).interior==='shop','Walton’s rebuilt storefront still opens the original Five & Dime interior');
+  const phonePage=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,isMobile:true,hasTouch:true});
+  const touchObserver=observe(phonePage);
+  await phonePage.goto(`${url}/?verify`,{waitUntil:'networkidle'});
+  await phonePage.locator('[data-action=new]:visible').tap();
+  await phonePage.getByRole('button',{name:'Open phone'}).tap();
+  const dialog=phonePage.getByRole('dialog',{name:'Field phone'});
+  await dialog.waitFor();
+  const box=await dialog.boundingBox();
+  assert.ok(box&&box.x>=0&&box.y>=0&&box.x+box.width<=390&&box.y+box.height<=844,'Phone fits the mobile viewport');
+  const touch=await phonePage.context().newCDPSession(phonePage);
+  await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:305,y:420}]});
+  for(const x of [280,250,215,178,140,100])await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:420}]});
+  await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await phonePage.locator('[data-phone="screen:messages"][aria-current=page]').waitFor();
+  await phonePage.screenshot({path:resolve(out,'phone-mobile.png')});
+  await phonePage.getByRole('button',{name:'Put phone away'}).tap();
+  await phonePage.waitForFunction(()=>window.__game.debug().screen==='playing');
+  check((await state(phonePage)).screen==='playing','Touch-sized phone opens by tap, switches screens by swipe and closes by tap');
+  touchObserver.assertClean();
+  await phonePage.close();
   observer.assertClean();report.errors=observer.errors;report.external=observer.externalRequests;
   console.log(`${report.checks.length} live feature checks passed`);
 }catch(error){report.failure=String(error);report.state=await state(page).catch(()=>null);console.error(error);process.exitCode=1}

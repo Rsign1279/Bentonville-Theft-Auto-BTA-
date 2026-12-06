@@ -7,7 +7,7 @@
 }
 .oz-phone[hidden]{display:none!important}
 .oz-phone *{box-sizing:border-box}
-.oz-phone button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:left}
+.oz-phone button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:left;touch-action:manipulation}
 .oz-phone button:disabled{cursor:not-allowed;opacity:.38}
 .oz-phone button:focus-visible,.oz-phone-shell:focus-visible{outline:2px solid var(--ph-amber);outline-offset:3px}
 .oz-phone h2,.oz-phone p,.oz-phone blockquote{margin:0}
@@ -26,7 +26,7 @@
   font:600 9px/1 Consolas,"Lucida Console",monospace;letter-spacing:.16em;color:var(--ph-muted);text-transform:uppercase}
 .oz-phone-clock{font-size:11px;color:var(--ph-paper);letter-spacing:.08em}
 .oz-phone-carrier{color:var(--ph-dim)}
-.oz-phone button.oz-phone-close{padding:3px 6px;color:var(--ph-muted);font:20px/1 Arial,sans-serif}
+.oz-phone button.oz-phone-close{display:grid;place-items:center;min-width:38px;min-height:36px;color:var(--ph-muted);font:20px/1 Arial,sans-serif}
 .oz-phone button.oz-phone-close:hover{color:var(--ph-paper)}
 .oz-phone-screen{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:4px 18px 18px;scrollbar-width:thin;overscroll-behavior:contain;touch-action:pan-y}
 .oz-phone-hint{margin:14px 2px 0;color:var(--ph-dim);font:10px/1.5 Consolas,monospace;letter-spacing:.03em;text-align:center}

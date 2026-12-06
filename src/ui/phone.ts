@@ -32,6 +32,8 @@ export class PhoneUI {
   private lastFocus = ''
   private returnFocus: HTMLElement | null = null
   private swipe: { x: number; y: number; id: number } | null = null
+  private tap: { x: number; y: number; id: number; button: HTMLButtonElement } | null = null
+  private suppressTouchClickUntil = 0
   private swiped = false
 
   constructor(phone: Phone, options: PhoneUIOptions = {}) {
@@ -406,6 +408,7 @@ export class PhoneUI {
   }
 
   private click = (event: MouseEvent) => {
+    if (event instanceof PointerEvent && event.pointerType === 'touch' && performance.now() < this.suppressTouchClickUntil) return
     if (this.swiped) { event.preventDefault(); event.stopPropagation(); this.swiped = false; return }
     const target = (event.target as Element | null)?.closest<HTMLElement>('[data-phone]')
     if (!target) return
@@ -415,6 +418,10 @@ export class PhoneUI {
 
   private pointerdown = (event: PointerEvent) => {
     const target = event.target as Element | null
+    const button = target?.closest<HTMLButtonElement>('button[data-phone]:not([disabled])')
+    if (event.pointerType === 'touch' && button) {
+      this.tap = { x: event.clientX, y: event.clientY, id: event.pointerId, button }
+    }
     if (!target?.closest('[data-phone-swipe]')) return
     this.swipe = { x: event.clientX, y: event.clientY, id: event.pointerId }
   }
@@ -422,6 +429,14 @@ export class PhoneUI {
   private pointerup = (event: PointerEvent) => {
     const start = this.swipe
     this.swipe = null
+    const tap = this.tap
+    this.tap = null
+    if (tap?.id === event.pointerId && tap.button.isConnected &&
+        Math.hypot(event.clientX - tap.x, event.clientY - tap.y) < 12) {
+      this.suppressTouchClickUntil = performance.now() + 450
+      this.run(tap.button.dataset.phone!)
+      return
+    }
     if (!start || start.id !== event.pointerId) return
     const dx = event.clientX - start.x
     const dy = event.clientY - start.y
@@ -434,7 +449,7 @@ export class PhoneUI {
     else this.backward(state)
   }
 
-  private pointercancel = () => { this.swipe = null }
+  private pointercancel = () => { this.tap = this.swipe = null }
 
   private forward(state: PhoneState) {
     if (state.screen === 'home') this.phone.open('messages')

@@ -14,7 +14,7 @@ export class Input {
     window.addEventListener('mousemove',e=>{if(playing()&&(document.pointerLockElement===canvas||((e.buttons&2)!==0&&e.target===canvas))){this.dx+=e.movementX;this.dy+=e.movementY;}});
     canvas.addEventListener('contextmenu',e=>{if(playing())e.preventDefault()});
   }
-  lock(canvas:HTMLCanvasElement){if(document.pointerLockElement===canvas)return;try{canvas.requestPointerLock()?.catch(()=>{});}catch{}}
+  lock(canvas:HTMLCanvasElement){if(document.pointerLockElement===canvas||matchMedia('(pointer: coarse)').matches)return;try{canvas.requestPointerLock()?.catch(()=>{});}catch{}}
   down(k:string){return this.keys.has(k)}
   update(){this.pad.update()}
   get driving(){
