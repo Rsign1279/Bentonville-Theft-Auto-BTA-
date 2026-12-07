@@ -1,4 +1,4 @@
-/** Online protocol v1, shared by the browser client and the Cloudflare Worker.
+/** Online protocol v2, shared by the browser client and the Cloudflare Worker.
  *
  * Compact JSON: every message is an object with a one-word `t` tag and short keys.
  * Both sides validate every message they receive with the parse functions below:
@@ -6,7 +6,7 @@
  * There is deliberately no free text anywhere in the protocol: names are generated
  * by the server from safe word lists and chat is a quick-chat id. */
 
-export const PROTOCOL_VERSION = 1
+export const PROTOCOL_VERSION = 2
 /** Largest message a client may send. Anything bigger is rejected unread. */
 export const MAX_CLIENT_BYTES = 1024
 /** Largest message the server sends (a welcome snapshot of a full lobby). */
@@ -16,6 +16,18 @@ export const MAX_PLAYERS_LIMIT = 32
 export const MIN_PLAYERS_LIMIT = 2
 /** Client position send rate. Only changed fields are sent (deltas). */
 export const SEND_HZ = 15
+/** Send rate while nobody else is near you (only the minimap needs your position then).
+ * The server tells each client which rate to use with a `pace` message. */
+export const FAR_HZ = 2
+/** Interest management: a player gets full-rate updates of another player only while they are
+ * within NEAR_ENTER metres (and keeps them until NEAR_EXIT, so the edge does not flicker).
+ * Remote players are drawn up to 220 m away, so everyone you can see is always "near". */
+export const NEAR_ENTER = 300
+export const NEAR_EXIT = 360
+/** Players further away get one full position update this often (for the minimap). */
+export const FAR_UPDATE_MS = 1000
+/** How often the host re-sends the shared clock. Guests run their own clock in between. */
+export const WORLD_SYNC_SECONDS = 30
 /** Remote players are drawn this far in the past so there are always two samples to blend. */
 export const INTERPOLATION_DELAY = .1
 /** Exact heartbeat text. The server answers it with an automatic response that does not
@@ -72,8 +84,12 @@ export type CoopWire =
   | {type: 'intent'; from: string; seq: number; intent: CoopIntentWire}
   | {type: 'snapshot'; from: string; seq: number; tick: number; board: CoopBoardWire}
 
+/** Anonymous profile token: "p1.<profile id>.<token version>.<signature>". Signed by the server;
+ * it carries no personal data. Lobbies use it only to credit server-measured progress. */
+export const PROFILE_TOKEN_PATTERN = /^p1\.[A-Za-z0-9_-]{22}\.[1-9][0-9]{0,8}\.[A-Za-z0-9_-]{43}$/
+
 export type ClientMessage =
-  | {t: 'hello'; v: number; sid: string}
+  | {t: 'hello'; v: number; sid: string; pt?: string}
   | ({t: 'st'; s: number; w?: 1} & PlayerDelta)
   | {t: 'chat'; id: number}
   | {t: 'host'; a: HostAction; p?: number}
@@ -84,10 +100,10 @@ export type ClientMessage =
   | {t: 'bye'}
 
 export type PlayerWire = PlayerFields & {p: number; n: string}
-export type ErrorCode = 'version' | 'full' | 'locked' | 'blocked' | 'kicked' | 'not-found' | 'rate' | 'bad-message' | 'replaced' | 'timeout'
+export type ErrorCode = 'version' | 'full' | 'locked' | 'blocked' | 'kicked' | 'not-found' | 'rate' | 'bad-message' | 'replaced' | 'timeout' | 'busy' | 'off'
 export type LeaveReason = 'left' | 'kicked' | 'blocked' | 'dropped'
 export type ServerMessage =
-  | {t: 'welcome'; v: number; you: number; code: string; host: number; locked: boolean; max: number; players: PlayerWire[]; world: WorldState | null}
+  | {t: 'welcome'; v: number; you: number; code: string; host: number; locked: boolean; max: number; players: PlayerWire[]; world: WorldState | null; pf?: 1}
   | {t: 'join'; pl: PlayerWire}
   | {t: 'leave'; p: number; why: LeaveReason}
   | ({t: 'd'; p: number} & PlayerDelta)
@@ -97,6 +113,7 @@ export type ServerMessage =
   | ({t: 'world'} & WorldState)
   | {t: 'coop'; p: number; m: CoopWire}
   | {t: 'fix'; x: number; y: number; z: number}
+  | {t: 'pace'; hz: number}
   | {t: 'ack'; what: 'report'}
   | {t: 'err'; code: ErrorCode}
   | {t: 'hb'}
@@ -104,9 +121,10 @@ export type ServerMessage =
 /** WebSocket close codes for errors that end a connection. */
 export const CLOSE_CODES: Record<ErrorCode, number> = {
   version: 4001, 'bad-message': 4002, kicked: 4003, locked: 4004, full: 4005, blocked: 4006, 'not-found': 4404, rate: 4008, replaced: 4009, timeout: 4010,
+  busy: 4011, off: 4012,
 }
 /** Errors after which the client must not reconnect on its own. */
-export const FATAL_ERRORS: readonly ErrorCode[] = ['version', 'kicked', 'locked', 'full', 'blocked', 'not-found', 'replaced', 'bad-message']
+export const FATAL_ERRORS: readonly ErrorCode[] = ['version', 'kicked', 'locked', 'full', 'blocked', 'not-found', 'replaced', 'bad-message', 'busy', 'off']
 export const errorForClose = (code: number): ErrorCode | null =>
   (Object.keys(CLOSE_CODES) as ErrorCode[]).find(k => CLOSE_CODES[k] === code) ?? null
 
@@ -190,7 +208,9 @@ export function parseClientMessage(raw: unknown): ClientMessage | null {
   switch (o.t) {
     case 'hello': {
       const v = int(o.v, 0, 1e6), sid = typeof o.sid === 'string' && /^[a-f0-9]{16,64}$/.test(o.sid) ? o.sid : undefined
-      return v === undefined || sid === undefined ? null : {t: 'hello', v, sid}
+      if (v === undefined || sid === undefined) return null
+      // A malformed profile token is dropped (the player simply plays without a profile).
+      return typeof o.pt === 'string' && PROFILE_TOKEN_PATTERN.test(o.pt) ? {t: 'hello', v, sid, pt: o.pt} : {t: 'hello', v, sid}
     }
     case 'st': {
       const s = int(o.s, 0, 2 ** 31)
@@ -248,7 +268,7 @@ export function parseServerMessage(raw: unknown): ServerMessage | null {
       for (const raw of o.players) { const p = parsePlayer(raw); if (!p) return null; players.push(p) }
       const world = o.world === null || o.world === undefined ? null : parseWorld(o.world)
       if (world === undefined) return null
-      return {t: 'welcome', v, you, code, host, locked: o.locked === true, max, players, world}
+      return {t: 'welcome', v, you, code, host, locked: o.locked === true, max, players, world, ...(o.pf === 1 ? {pf: 1 as const} : {})}
     }
     case 'join': { const pl = parsePlayer(o.pl); return pl ? {t: 'join', pl} : null }
     case 'leave': {
@@ -278,6 +298,7 @@ export function parseServerMessage(raw: unknown): ServerMessage | null {
       return {t: 'fix', x: f.x, y: f.y, z: f.z}
     }
     case 'ack': return o.what === 'report' ? {t: 'ack', what: 'report'} : null
+    case 'pace': { const hz = int(o.hz, 1, SEND_HZ); return hz === undefined ? null : {t: 'pace', hz} }
     case 'err': return ERRORS.includes(o.code as ErrorCode) ? {t: 'err', code: o.code as ErrorCode} : null
     case 'hb': return {t: 'hb'}
     default: return null
@@ -348,4 +369,43 @@ export function displayName(seed: number) {
 /** Speed cap for movement checks. Vehicles, swimming and skydiving use the faster cap. */
 export function speedLimit(k: number, a: number) {
   return k === 0 && ANIMS[a] !== 'fly' && ANIMS[a] !== 'swim' ? FOOT_SPEED_MAX : VEHICLE_SPEED_MAX
+}
+
+// ---------------------------------------------------------------- anonymous profiles
+
+/** Recovery codes: 16 characters from the share-code alphabet (about 76 bits), shown as
+ * four groups of four. They are shown once and only an HMAC of them is stored. */
+export const RECOVERY_LENGTH = 16
+export function generateRecoveryCode(random32: () => number) {
+  for (let attempt = 0; attempt < 64; attempt++) {
+    let code = ''
+    const limit = Math.floor(2 ** 32 / CODE_ALPHABET.length) * CODE_ALPHABET.length
+    while (code.length < RECOVERY_LENGTH) {
+      const r = random32() >>> 0
+      if (r >= limit) continue
+      code += CODE_ALPHABET[r % CODE_ALPHABET.length]
+    }
+    if (codeIsClean(code)) return code
+  }
+  throw new Error('Could not generate a clean recovery code')
+}
+export const formatRecoveryCode = (code: string) => code.match(/.{1,4}/g)?.join('-') ?? code
+/** Accepts what a person types (case, spaces and dashes forgiven). Returns null if not a code. */
+export function normalizeRecoveryCode(input: string) {
+  const code = String(input).toUpperCase().replace(/[\s-]/g, '').slice(0, 40)
+  if (code.length !== RECOVERY_LENGTH) return null
+  for (const c of code) if (!CODE_ALPHABET.includes(c)) return null
+  return code
+}
+
+/** Server-measured progress shown on the profile panel. */
+export type ProfileStats = {playSeconds: number; distanceM: number; sessions: number; hosted: number}
+/** Light-hearted town ranks from time spent playing online. */
+export const TOWN_RANKS = [
+  {hours: 0, name: 'New in Town'}, {hours: 1, name: 'Regular'}, {hours: 5, name: 'Local'}, {hours: 20, name: 'Town Legend'},
+] as const
+export function townRank(playSeconds: number) {
+  let name: string = TOWN_RANKS[0].name
+  for (const r of TOWN_RANKS) if (playSeconds >= r.hours * 3600) name = r.name
+  return name
 }

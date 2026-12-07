@@ -10,6 +10,16 @@ Owner: Rahul Viswanath (GitHub `Rsign1279`), a high school student in Bentonvill
 America/Chicago time, **under 18**. He said "make no mistakes": plan carefully, pressure-test with
 subagents, and keep every existing test green.
 
+> **Update Sun Dec 6, 2026, ~9:45 PM CT:** work moves from the school-account CLI session on the
+> box to a Claude Code **cloud session** (claude.ai/code) on the same school account, so Rahul can
+> watch and steer it directly. **Rahul (the owner) may send instructions in that session; his
+> instructions take priority over this file.** Phase 2 is partly built and committed as
+> "WIP phase 2: backend and scale (handoff to cloud session)" on `online-backend`. Read
+> section 11 (Phase 2 progress) and section 12 (Queued next: phase 3) before section 0.
+> Paths under `/workspace/...` in this file refer to the old box and may not exist in the cloud
+> sandbox; everything needed is in the repo. In the cloud, push with the session's normal git
+> remote and open PRs with the GitHub tooling it provides.
+
 ---
 
 ## 0. Next step (start here)
@@ -285,3 +295,70 @@ all tests green; don't delete tests to make them pass. Use subagents to build, r
   pushed so the two sessions never fight over a branch: if you see new commits on `online-backend`
   from elsewhere, `git pull --rebase` before pushing).
 - Do not touch Rahul's Mac or anything outside this box.
+
+## 11. Phase 2 progress (as of the WIP commit, Dec 6 ~9:40 PM CT)
+
+The school CLI session (Opus 5.5, high effort) worked ~50 minutes and was stopped cleanly for the
+move to the cloud. Everything it wrote is in the WIP commit. At stop time: `npm run typecheck` and
+`npm run server:typecheck` pass, `node --test tools/online-*.test.mjs` 31/31 pass, and its last run of
+the phase 1 server harness (`npm run verify:online-server`) was **41/41 in 10.0 s** with the new code.
+Its baseline before changes was source tests 200/200 and harness 41/41.
+
+**Done (server side, needs review + tests):**
+- **Cloudflare D1 profiles:** `server/migrations/0001_profiles.sql`, `server/src/profiles.ts`
+  (anonymous profile id, HMAC-signed token `p1.<id>.<tv>.<sig>`, 16-char one-time recovery code
+  stored only as an HMAC, create / read / restore / delete, server-measured progress credit, daily
+  cleanup of profiles unused for a year via cron `17 9 * * *`). `wrangler.toml` has the `DB` binding
+  with a placeholder `database_id` (owner runs `wrangler d1 create bta-6ix-profiles` later).
+  `PROFILE_SECRET` is a secret: never in the repo; `server/scripts/dev-vars.mjs` writes a random one
+  into git-ignored `server/.dev.vars` for local dev, and `tools/online-server.mjs` generates a random
+  one per harness run. Without the secret or DB, profiles are off and lobbies still work.
+- **Sharded counts-only stats Durable Object** (`server/src/stats.ts`, `STATS` binding, migration
+  tag v2) feeding `/health` and soft caps.
+- **Worker (`server/src/index.ts`):** counts-only health, soft caps `MAX_LOBBIES=200` /
+  `MAX_ONLINE_PLAYERS=1600` ("server busy"), kill switch `ONLINE_ENABLED`, `PROFILE_LIMIT` per
+  address per hour, profile routes, friendly refusal sockets that send an `err` message
+  (`rate`, `not-found`, `busy`, `off`) before closing, shared rate-limiter class.
+- **Lobby (`server/src/lobby.ts`, `lobbyCore.ts`):** interest management (symmetric near lists with
+  hysteresis NEAR_ENTER 300 m / NEAR_EXIT 360 m; far players get 1 update/s; `pace` message tells a
+  client to drop to FAR_HZ=2 when nobody is near), profile verification on hello, D1 progress credit,
+  coalesced shard reports, one alarm scheduler for hello timeouts / cleanup / refresh, kill switch,
+  change tracking so hibernation keeps every touched player record.
+- **Protocol bumped to v2** (`src/online/protocol.ts`): `hello.pt` profile token, `welcome.pf`,
+  `pace`, error codes `busy`/`off` (close 4011/4012), recovery-code helpers, `ProfileStats`.
+
+**Half-done / not started:**
+- **Client side of v2:** `src/online/session.ts` / `connection.ts` / `menu.ts` do not yet handle
+  `pace` (send-rate drop), send a profile token, or show the profile panel (create, show recovery
+  code once, restore, "delete my online profile"), or the busy/off messages. Unit tests in
+  `tools/online-protocol.test.mjs` and `online-client.test.mjs` still use `v: 1` literals; update
+  them and add tests for v2, profiles, interest management, caps and kill switch.
+- **Load tests:** the 100+ lobbies / 1,000+ simulated players generator is not written yet.
+- **docs/HOSTING.md** (full cost model 10/100/1,000/10,000 concurrent players + visitors, Workers Paid
+  path, spending cap, kill switch): not written. A fetch of
+  https://developers.cloudflare.com/workers/platform/pricing/ was started; redo it and date the prices.
+- Update `docs/ONLINE.md`, `FEATURE_CHECKLIST.md`, `CONTENT_AUDIT.md`; run the full suite
+  (section 4) including the two-browser `verify:online`; then open the phase 2 PR into `main`
+  (stacks on #4, do not merge).
+
+**Last debugging findings:**
+- At 20 lobbies x 16 players the harness first **hung after convergence**. Under load, every client
+  seemed to miss exactly the last update from every peer; the lobby DO processed ticks s28/s29 for all
+  320 players but never saw s30, while small runs (10 lobbies) passed. Fan-out tick delivery was
+  confirmed working; the miss was most likely **CPU contention** on the shared box (other agents'
+  processes were running; ports 8791/4173 were taken). A rerun converged in 3.3 s.
+- The remaining hang was in the rewritten **join rate-limit check** in the harness: refusal sockets
+  now send an `err` message (`rate` / `not-found`) instead of only a close code, and the harness was
+  updated to read `result.err`. After that the harness passed 41/41.
+- An earlier 429 came from a leftover wrangler dev from a previous run holding the port. Use a fresh
+  port per run (env overrides, e.g. `ONLINE_PORT=18791`) and make sure the harness kills its server.
+  Do not `pkill` with a pattern that matches your own shell.
+
+## 12. Queued next: phase 3 = The Bentonville Detour
+
+Rahul wrote his own campaign for phase 3 (online storylines): **docs/STORY-BENTONVILLE-DETOUR.md**
+(verbatim copy of his spec, Dec 6 9:32 PM CT). Follow it closely: leads **Raul and Samantha**
+(original characters, a couple), one festival weekend in Bentonville, the missions as he listed them,
+lead switching, PG-13-at-most caper tone within the section 8 rules (T for Teen, non-injuring, no
+alcohol, original names, no Rockstar/GTA names or assets). Build it on its own branch cut from
+`online-backend` after the phase 2 PR is open, with its own PR into `main`. Then phases 4, 5, 6.

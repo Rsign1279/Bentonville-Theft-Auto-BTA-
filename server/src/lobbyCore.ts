@@ -1,18 +1,34 @@
 /** Lobby rules with no Cloudflare dependencies, so unit tests can run them directly.
  * The Durable Object (lobby.ts) owns sockets and storage and forwards everything here. */
 import {
-  CLOSE_CODES, DEFAULT_MAX_PLAYERS, MAX_PLAYERS_LIMIT, MIN_PLAYERS_LIMIT, MOVE_BURST_SECONDS, MOVE_SLACK, REPORT_REASONS,
-  displayName, hash53, speedLimit, HEIGHT_MAX, HEIGHT_MIN, WORLD_LIMIT,
+  CLOSE_CODES, DEFAULT_MAX_PLAYERS, FAR_HZ, FAR_UPDATE_MS, MAX_PLAYERS_LIMIT, MIN_PLAYERS_LIMIT, MOVE_BURST_SECONDS, MOVE_SLACK, NEAR_ENTER, NEAR_EXIT,
+  PROTOCOL_VERSION, REPORT_REASONS, SEND_HZ, displayName, hash53, speedLimit, HEIGHT_MAX, HEIGHT_MIN, WORLD_LIMIT,
   type ClientMessage, type ErrorCode, type LeaveReason, type PlayerDelta, type PlayerFields, type PlayerWire, type ServerMessage, type WorldState,
 } from '../../src/online/protocol'
 import {RATE, RATE_STRIKES, bucket, take, type Bucket} from '../../src/online/tokenBucket'
 
 export type LobbyMeta = {code: string; max: number; locked: boolean; host: number; blocked: string[]; world: WorldState | null; created: number}
-/** Everything about one player. JSON-safe so it can live in a WebSocket attachment. */
+/** A verified anonymous profile (see server/src/profiles.ts). Never sent to other players. */
+export type ProfileRef = {id: string; tv: number}
+/** Server-measured progress waiting to be written to the profile store. */
+export type Credit = {profile: ProfileRef; seconds: number; meters: number; sessions: number; hosted: number}
+/** Everything about one player. JSON-safe so it can live in a WebSocket attachment
+ * (which must stay under 2 KiB: a unit test checks a full record). */
 export type PlayerRecord = PlayerFields & {
   pid: number; conn: string; sid: string; name: string; joined: number; placed: boolean
   moveAt: number; budget: number; strikes: number
   buckets: Record<keyof typeof RATE, Bucket>
+  /** Players currently getting this player's full-rate updates (kept symmetric). */
+  near: number[]
+  /** Last time this player's full state went to players who are far away. */
+  farAt: number
+  /** Send rate this client was told to use. */
+  pace: number
+  profile?: ProfileRef
+  /** Active play time and distance not yet credited to the profile. */
+  pendSeconds: number; pendMeters: number; lastSt: number
+  /** Whether this connection's session / hosting has been counted yet. */
+  counted: boolean; hosted: boolean
 }
 export interface LobbySink {
   send(conn: string, message: ServerMessage): void
@@ -21,6 +37,10 @@ export interface LobbySink {
   log(entry: Record<string, unknown>): void
   /** Persist lobby settings (lock, host, block list, world). */
   save(meta: LobbyMeta): void
+  /** Write server-measured progress to the player's anonymous profile (optional). */
+  credit?(credit: Credit): void
+  /** The number of players changed (for the counts-only health endpoint). */
+  count?(players: number): void
 }
 
 export const BLOCK_LIST_LIMIT = 200
@@ -28,6 +48,10 @@ export const BLOCK_LIST_LIMIT = 200
 export const WORLD_SAVE_MS = 60 * 1000
 /** Seconds a dropped player may come back with the same name, even into a locked lobby. */
 export const REJOIN_GRACE = 60
+/** A gap between state messages longer than this is not counted as active play. */
+export const ACTIVE_GAP_MS = 5000
+/** Long sessions write their progress at least this often (seconds of active play). */
+export const CREDIT_EVERY_SECONDS = 600
 
 export function newMeta(code: string, max = DEFAULT_MAX_PLAYERS, now = Date.now()): LobbyMeta {
   const m = Number.isFinite(max) ? Math.round(max) : DEFAULT_MAX_PLAYERS
@@ -35,10 +59,14 @@ export function newMeta(code: string, max = DEFAULT_MAX_PLAYERS, now = Date.now(
 }
 
 const wire = (r: PlayerRecord): PlayerWire => ({p: r.pid, n: r.name, x: r.x, y: r.y, z: r.z, r: r.r, k: r.k, a: r.a, l: r.l})
+const full = (r: PlayerRecord): ServerMessage => ({t: 'd', p: r.pid, x: r.x, y: r.y, z: r.z, r: r.r, k: r.k, a: r.a, l: r.l})
 const FIELDS = ['x', 'y', 'z', 'r', 'k', 'a', 'l'] as const
+const without = (list: number[], pid: number) => { const i = list.indexOf(pid); if (i >= 0) list.splice(i, 1); return i >= 0 }
 
 export class LobbyCore {
   readonly players = new Map<number, PlayerRecord>()
+  /** Players whose record changed and must be copied back into their socket attachment. */
+  readonly dirty = new Set<number>()
   private recent = new Map<string, {pid: number; at: number}>()
   private worldSaved = 0
   constructor(readonly meta: LobbyMeta, private readonly sink: LobbySink) {}
@@ -49,8 +77,13 @@ export class LobbyCore {
   private bySid(key: string) { for (const r of this.players.values()) if (r.sid === key) return r; return null }
   private conn(pid: number) { return this.players.get(pid)?.conn }
 
-  /** Re-adds a player after the Durable Object woke from hibernation. */
-  restore(record: PlayerRecord) { this.players.set(record.pid, record) }
+  /** Re-adds a player after the Durable Object woke from hibernation. Records saved by an
+   * older build get the fields added since. */
+  restore(record: PlayerRecord) {
+    record.near ??= []; record.farAt ??= 0; record.pace ??= SEND_HZ
+    record.pendSeconds ??= 0; record.pendMeters ??= 0; record.lastSt ??= 0; record.counted ??= false; record.hosted ??= false
+    this.players.set(record.pid, record)
+  }
 
   private freePid(preferred?: number) {
     if (preferred && !this.players.has(preferred)) return preferred
@@ -62,8 +95,9 @@ export class LobbyCore {
     for (const r of this.players.values()) if (r.pid !== except) this.sink.send(r.conn, message)
   }
 
-  /** Admits a socket that said hello. On success the welcome snapshot has been sent. */
-  join(sid: string, conn: string, now: number): {pid: number} | {error: ErrorCode} {
+  /** Admits a socket that said hello. On success the welcome snapshot has been sent.
+   * `profile` must already be verified by the caller. */
+  join(sid: string, conn: string, now: number, profile?: ProfileRef): {pid: number} | {error: ErrorCode} {
     const key = this.sidKey(sid)
     if (this.meta.blocked.includes(key)) return {error: 'blocked'}
     const existing = this.bySid(key)
@@ -71,8 +105,10 @@ export class LobbyCore {
       // Same browser reconnecting while its old socket lingers: take over the seat.
       const old = existing.conn
       existing.conn = conn
+      if (profile && !existing.profile) existing.profile = profile
       this.sink.close(old, CLOSE_CODES.replaced, 'replaced')
       this.welcome(existing)
+      this.dirty.add(existing.pid)
       return {pid: existing.pid}
     }
     const recent = this.recent.get(key)
@@ -84,34 +120,70 @@ export class LobbyCore {
     this.recent.delete(key)
     const seed = hash53(key)
     const rules = Object.keys(RATE) as (keyof typeof RATE)[]
+    // The very first player of a new lobby is the one who made it.
+    const creator = !this.meta.host && !this.players.size
     const record: PlayerRecord = {
       pid, conn, sid: key, name: displayName(seed), joined: now, placed: false, moveAt: now, budget: 0, strikes: 0,
       x: 0, y: 0, z: 0, r: 0, k: 0, a: 0, l: 0,
       buckets: Object.fromEntries(rules.map(k => [k, bucket(RATE[k], now)])) as PlayerRecord['buckets'],
+      near: [], farAt: 0, pace: SEND_HZ, pendSeconds: 0, pendMeters: 0, lastSt: 0, counted: false, hosted: creator,
+      ...(profile ? {profile} : {}),
     }
+    // Until a player has sent a position they count as near everyone, so the first state
+    // they send (and everyone else's) arrives in full.
+    for (const o of this.players.values()) { o.near.push(pid); record.near.push(o.pid); this.dirty.add(o.pid) }
     this.players.set(pid, record)
+    this.dirty.add(pid)
     if (!this.meta.host || !this.players.has(this.meta.host)) { this.meta.host = pid; this.sink.save(this.meta) }
     this.welcome(record)
     this.broadcast({t: 'join', pl: wire(record)}, pid)
+    for (const o of this.players.values()) if (o.pid !== pid) this.pace(o)
+    this.sink.count?.(this.players.size)
     return {pid}
+  }
+
+  /** Tells a client how fast to send: full rate when someone is near, slow when alone. */
+  private pace(r: PlayerRecord) {
+    const want = !r.placed || r.near.length ? SEND_HZ : FAR_HZ
+    if (r.pace === want) return
+    r.pace = want
+    this.dirty.add(r.pid)
+    this.sink.send(r.conn, {t: 'pace', hz: want})
+  }
+
+  /** Hands server-measured progress to the profile store. */
+  private credit(r: PlayerRecord) {
+    if (!r.profile) { r.pendSeconds = r.pendMeters = 0; return }
+    const seconds = Math.floor(r.pendSeconds), meters = Math.floor(r.pendMeters)
+    const sessions = r.counted ? 0 : 1, hosted = r.hosted ? 1 : 0
+    if (!seconds && !meters && !sessions && !hosted) return
+    r.pendSeconds -= seconds; r.pendMeters -= meters
+    r.counted = true; r.hosted = false
+    this.dirty.add(r.pid)
+    this.sink.credit?.({profile: r.profile, seconds, meters, sessions, hosted})
   }
 
   private welcome(r: PlayerRecord) {
     this.sink.send(r.conn, {
-      t: 'welcome', v: 1, you: r.pid, code: this.meta.code, host: this.meta.host, locked: this.meta.locked, max: this.meta.max,
-      players: [...this.players.values()].map(wire), world: this.meta.world,
+      t: 'welcome', v: PROTOCOL_VERSION, you: r.pid, code: this.meta.code, host: this.meta.host, locked: this.meta.locked, max: this.meta.max,
+      players: [...this.players.values()].map(wire), world: this.meta.world, ...(r.profile ? {pf: 1 as const} : {}),
     })
+    if (r.pace !== SEND_HZ) this.sink.send(r.conn, {t: 'pace', hz: r.pace})
   }
 
   /** Removes a player and migrates the host seat if needed. Ignores stale connections. */
   leave(pid: number, why: LeaveReason, conn?: string, now = Date.now()) {
     const r = this.players.get(pid)
     if (!r || (conn !== undefined && r.conn !== conn)) return false
+    this.credit(r)
     this.players.delete(pid)
+    this.dirty.delete(pid)
+    for (const o of this.players.values()) if (without(o.near, pid)) { this.dirty.add(o.pid); this.pace(o) }
     if (why === 'left' || why === 'dropped') this.recent.set(r.sid, {pid, at: now})
     for (const [k, v] of this.recent) if (now - v.at > REJOIN_GRACE * 1000) this.recent.delete(k)
     this.broadcast({t: 'leave', p: pid, why})
     if (this.meta.host === pid) this.migrateHost()
+    this.sink.count?.(this.players.size)
     return true
   }
 
@@ -210,8 +282,14 @@ export class LobbyCore {
     }
   }
 
-  /** Authoritative sanity check: positions may only move as fast as the player could. */
+  /** Authoritative sanity check: positions may only move as fast as the player could.
+   * Then interest management: players near the mover get the delta at full rate, players far
+   * away get one full update per FAR_UPDATE_MS (enough for the minimap). */
   private move(r: PlayerRecord, m: Extract<ClientMessage, {t: 'st'}>, now: number) {
+    this.dirty.add(r.pid)
+    // Active play time: gaps longer than ACTIVE_GAP_MS (standing still, tabbed away) do not count.
+    if (r.lastSt && now - r.lastSt <= ACTIVE_GAP_MS) r.pendSeconds += (now - r.lastSt) / 1000
+    r.lastSt = now
     const next: PlayerDelta = {}
     for (const f of FIELDS) if (m[f] !== undefined && m[f] !== r[f]) next[f] = m[f]
     const tx = next.x ?? r.x, ty = next.y ?? r.y, tz = next.z ?? r.z
@@ -221,9 +299,10 @@ export class LobbyCore {
     r.moveAt = now
     r.budget = Math.min(limit * MOVE_BURST_SECONDS + MOVE_SLACK, r.budget + limit * dt)
     const dx = tx - r.x, dz = tz - r.z, dist = Math.hypot(dx, dz)
-    let fixed = false
+    let fixed = false, warped = false
     if (!r.placed || (m.w === 1 && take(r.buckets.warp, RATE.warp, now))) {
       r.placed = true
+      warped = true
       r.budget = limit * MOVE_BURST_SECONDS + MOVE_SLACK
     } else if (dist > r.budget) {
       // Impossible movement: clamp to the furthest legal point and tell the sender.
@@ -236,8 +315,33 @@ export class LobbyCore {
     if (next.y !== undefined) next.y = Math.min(HEIGHT_MAX, Math.max(HEIGHT_MIN, next.y))
     if (next.x !== undefined) next.x = Math.min(WORLD_LIMIT, Math.max(-WORLD_LIMIT, next.x))
     if (next.z !== undefined) next.z = Math.min(WORLD_LIMIT, Math.max(-WORLD_LIMIT, next.z))
+    const fromX = r.x, fromZ = r.z
     Object.assign(r, next)
+    if (!warped) r.pendMeters += Math.hypot(r.x - fromX, r.z - fromZ)
     if (fixed) this.sink.send(r.conn, {t: 'fix', x: r.x, y: r.y, z: r.z})
-    if (Object.keys(next).length) this.broadcast({t: 'd', p: r.pid, ...next}, r.pid)
+    if (r.profile && r.pendSeconds >= CREDIT_EVERY_SECONDS) this.credit(r)
+    if (!Object.keys(next).length) return
+    const delta: ServerMessage = {t: 'd', p: r.pid, ...next}
+    const mine = full(r)
+    const farDue = now - r.farAt >= FAR_UPDATE_MS
+    if (farDue) r.farAt = now
+    const touched: PlayerRecord[] = []
+    for (const o of this.players.values()) {
+      if (o.pid === r.pid) continue
+      const wasNear = r.near.includes(o.pid)
+      const d = Math.hypot(r.x - o.x, r.z - o.z)
+      const isNear = !r.placed || !o.placed || d <= (wasNear ? NEAR_EXIT : NEAR_ENTER)
+      if (isNear !== wasNear) {
+        if (isNear) { r.near.push(o.pid); o.near.push(r.pid) } else { without(r.near, o.pid); without(o.near, r.pid) }
+        this.dirty.add(o.pid)
+        touched.push(o)
+        // Both sides get the other's complete state when they come into (or leave) range.
+        this.sink.send(o.conn, mine)
+        this.sink.send(r.conn, full(o))
+      } else if (isNear) this.sink.send(o.conn, delta)
+      else if (farDue) this.sink.send(o.conn, mine)
+    }
+    this.pace(r)
+    for (const o of touched) this.pace(o)
   }
 }

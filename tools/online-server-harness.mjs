@@ -28,7 +28,7 @@ function client(base, code, id = sid()) {
   const c = {ws, sid: id, code, inbox: [], closed: null, welcome: null, you: 0, peers: new Map(), host: 0,
     send: m => ws.send(typeof m === 'string' ? m : JSON.stringify(m)),
     of: t => c.inbox.filter(m => m.t === t)};
-  ws.addEventListener('open', () => c.send({t: 'hello', v: 1, sid: id}));
+  ws.addEventListener('open', () => c.send({t: 'hello', v: 2, sid: id}));
   ws.addEventListener('message', e => {
     const m = JSON.parse(e.data);
     c.inbox.push(m);
@@ -240,14 +240,22 @@ try {
   ok(refused === 3, `lobby creation is rate-limited per address (${CREATE_LIMIT} per 10 minutes here)`);
 
   // --- Joining is rate-limited per address, so share codes cannot be guessed quickly.
+  // Phase 2: a refused join gets a clear "rate" error (close 4008) instead of a failed upgrade.
   let joinRefused = 0;
   for (let i = 0; i < 500 && !joinRefused; i++) {
     const ws = new WebSocket(`${base.replace('http', 'ws')}/lobbies/BCDFGH/ws`);
-    const opened = await new Promise(r => { ws.addEventListener('open', () => r(true)); ws.addEventListener('error', () => r(false)); ws.addEventListener('close', () => r(false)); });
+    const result = await new Promise(r => {
+      let err = null;
+      // The first error message decides; the close handshake itself can be slow under wrangler dev.
+      ws.addEventListener('message', e => { try { err = JSON.parse(e.data).code; } catch { /* ignore */ } if (err) r({err}); });
+      ws.addEventListener('close', () => r({err}));
+      ws.addEventListener('error', () => r({err}));
+    });
     try { ws.close(); } catch { /* ignore */ }
-    if (!opened) joinRefused++;
+    if (result.err === 'rate') joinRefused++;
+    else assert.equal(result.err, 'not-found', `unexpected answer ${result.err}`);
   }
-  ok(joinRefused === 1, 'lobby join attempts are rate-limited per address (code guessing)');
+  ok(joinRefused === 1, 'lobby join attempts are rate-limited per address (code guessing), with a clear "rate" message');
 
   console.log(`\nPASS  ${checks.length} checks · ${LOBBIES} lobbies × ${PLAYERS} players · ${((Date.now() - started) / 1000).toFixed(1)} s`);
 } catch (error) {
