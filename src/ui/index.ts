@@ -158,6 +158,10 @@ export class UI {
   }
   private focus(el: HTMLElement) { el.querySelector<HTMLElement>('button:not([disabled]), select')?.focus({ preventScroll: true }) }
   private text(k: string, v: string) { if (this.nodes[k].textContent !== v) this.nodes[k].textContent = v }
+  private show(key: string, visible: boolean) {
+    const node=this.nodes[key]
+    if (node.hidden===visible) node.hidden=!visible
+  }
   private meter(key: string, value: number | null, text: string) {
     const meter = this.nodes[`${key}Meter`], shown = value === null ? '' : String(Math.round(value))
     this.text(`${key}Text`,text)
@@ -253,7 +257,7 @@ export class UI {
     const minutes = ((Math.floor(s.hour * 60) % 1440) + 1440) % 1440
     this.text('time', `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')} CT`)
     this.text('cash', money(s.cash)); this.district(s.district); this.text('objective', s.objective)
-    this.nodes.task.hidden = !s.objective
+    this.show('task',!!s.objective)
     const level = Math.max(0,Math.min(6,Math.round(s.stars)))
     if (level !== this.level) {
       this.level = level
@@ -265,12 +269,13 @@ export class UI {
       })
     }
     const evidence=s.evidence??[]
-    this.nodes.evidence.hidden=evidence.length===0
+    this.show('evidence',evidence.length>0)
     const icons=evidence.map(badge=>`<span class="${badge.active?'matched':''}" title="${badge.label} · ${badge.seconds}s" aria-label="${badge.label} ${badge.active?'matched':'changed'}">${evidenceIcons[badge.kind]}</span>`).join('')
     if(this.nodes.evidence.innerHTML!==icons)this.nodes.evidence.innerHTML=icons
-    this.nodes.arrest.hidden=s.capture<=0;
+    this.show('arrest',s.capture>0);
     this.text('arrestLabel',s.captureLabel);
-    (this.nodes.arrestMeter as HTMLProgressElement).value=s.capture;
+    const risk=this.nodes.arrestMeter as HTMLProgressElement;
+    if(risk.value!==s.capture)risk.value=s.capture;
     this.vitals(s.health,s.armor)
     const breath = s.breath
     if (breath !== undefined && Number.isFinite(breath)) {
@@ -281,12 +286,12 @@ export class UI {
       if (this.nodes.breath.hidden) this.nodes.breath.hidden = false
     } else if (!this.nodes.breath.hidden) this.nodes.breath.hidden = true
     this.updateDashboard(s)
-    this.text('touchSeat',s.seatAction??''); this.nodes.touchSeat.hidden=!s.seatAction
-    this.text('prompt', s.prompt); this.nodes.prompt.hidden = !s.prompt
+    this.text('touchSeat',s.seatAction??''); this.show('touchSeat',!!s.seatAction)
+    this.text('prompt', s.prompt); this.show('prompt',!!s.prompt)
     this.radar.render(s,this.atlas.marked)
   }
   private updateDashboard(s: HudState) {
-    if (this.nodes.readout.hidden !== !s.vehicle) this.nodes.readout.hidden = !s.vehicle
+    this.show('readout',!!s.vehicle)
     if (!s.vehicle) return
     const ride=s.dashboard
     const {fuelLitres=null,tankLitres=null,engineCondition=null,bodyCondition=null,damagePercent=0}=ride??{}
@@ -304,9 +309,9 @@ export class UI {
     const hasRadio=ride?.radioAvailable??false
     this.text('station',hasRadio?`${ride?.station}${ride?.muted?' · Muted':''}`:'Radio unavailable')
     const track=hasRadio?ride?.track??'':''
-    this.text('track',track); this.nodes.track.hidden=!track
+    this.text('track',track); this.show('track',!!track)
     if(this.nodes.track.title!==track)this.nodes.track.title=track
-    this.nodes.radioControls.hidden=!hasRadio;this.nodes.radioKeys.hidden=!hasRadio
+    this.show('radioControls',hasRadio);this.show('radioKeys',hasRadio)
     this.text('radioKeys',s.controller?'X / D-pad ↓':'R / ↓')
   }
   private drawAtlas() {
@@ -322,17 +327,17 @@ export class UI {
     this.timer = window.setTimeout(() => { this.nodes.toast.hidden = true }, 3200)
   }
   phoneAvailable(available:boolean,unread=0,ringing=false) {
-    this.nodes.phone.hidden=!available;
+    this.show('phone',available)
     this.text('phoneBadge',ringing?'Incoming':unread?String(unread):'');
-    this.nodes.phoneBadge.hidden=!ringing&&!unread;
+    this.show('phoneBadge',ringing||!!unread)
   }
   shopRecreationAvailable(available:boolean) {
-    this.nodes.shopRecreation.hidden=!available
+    this.show('shopRecreation',available)
   }
   inventory(show:boolean,cue:string,aid=false,repair=false,pulse=false) {
-    this.nodes.inventory.hidden=!show;
+    this.show('inventory',show)
     this.text('inventoryCue',cue);
-    this.nodes.firstAid.hidden=!aid;this.nodes.repairGear.hidden=!repair;this.nodes.pulseGear.hidden=!pulse;
+    this.show('firstAid',aid);this.show('repairGear',repair);this.show('pulseGear',pulse)
   }
   setWinterLights(enabled:boolean){this.winterLights=enabled}
   setAudioMuted(muted:boolean){this.audioMuted=muted}

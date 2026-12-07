@@ -7,8 +7,8 @@ export class Input {
     this.pad=new OzarkPad(press,playing);
     window.addEventListener('keydown', e => {
       const target = e.target as HTMLElement | null;
+      if (target?.isContentEditable || target?.matches?.('input,select,textarea')) return;
       const active = playing();
-      if (!active && target?.matches?.('input,select')) return;
 
       const activate = e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter';
       if (activate && target?.matches?.('.oz-hud button[data-action]')) {

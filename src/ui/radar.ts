@@ -21,8 +21,16 @@ type RoadSegment = { a: RadarPoint; b: RadarPoint; kind: RoadKind }
 type RadarPlace = RadarPoint & { shop?: boolean }
 type CanvasPoint = { x: number; y: number }
 type RadarTiles = { left: number; right: number; top: number; bottom: number }
+type WorldBounds = { minX: number; maxX: number; minZ: number; maxZ: number }
 type RoadPaths = Record<RoadKind, Path2D>
 type RadarFrame = { roads: number; shops: number; pois: number; missions: number; police: number; cones: number }
+type MapRaster = {
+  canvas: HTMLCanvasElement
+  ctx: CanvasRenderingContext2D
+  bounds?: RadarTiles
+  scale: number
+  dpr: number
+}
 
 const tau = Math.PI * 2
 const radarRange = 120
@@ -195,6 +203,7 @@ export class Radar {
   private bounds: RadarTiles | null = null
   private paths: RoadPaths | null = null
   private segments: readonly RoadSegment[] = []
+  private raster?: MapRaster | null
   private frame = { x: 0, z: 0, shops: 0, pois: 0, missions: 0, police: 0, cones: 0 }
   private signature = ''
 
@@ -251,7 +260,7 @@ export class Radar {
     ctx.beginPath(); ctx.arc(0, 0, radius, 0, tau); ctx.clip()
     ctx.fillStyle = '#1d2c28'
     ctx.fillRect(-radius, -radius, radius * 2, radius * 2)
-    this.drawMap(ctx, x, z, yaw - Math.PI, scale)
+    this.drawMap(ctx, x, z, yaw - Math.PI, scale, dpr)
     const offset = (p: RadarPoint) => radarOffset(p.x - x, p.z - z, yaw, scale)
     const policeColor = phase === 0 ? '#6eafff' : '#ff817d'
     const cones = this.drawContacts(ctx, offset, radius, yaw, scale, police, policeColor)
@@ -305,7 +314,7 @@ export class Radar {
     this.frame = { x, z, shops, pois, missions: missionCount, police: police.length, cones }
   }
 
-  private drawMap(ctx: CanvasRenderingContext2D, x: number, z: number, bearing: number, scale: number) {
+  private drawMap(ctx: CanvasRenderingContext2D, x: number, z: number, bearing: number, scale: number, dpr: number) {
     const bounds = tilesAround(x, z), prev = this.bounds
     if (!prev || prev.left !== bounds.left || prev.right !== bounds.right ||
         prev.top !== bounds.top || prev.bottom !== bounds.bottom) {
@@ -316,9 +325,44 @@ export class Radar {
     }
     ctx.save()
     ctx.rotate(bearing); ctx.scale(scale, scale); ctx.translate(-x, -z)
+    const raster = this.mapRaster(scale, dpr)
+    if (raster) {
+      const { canvas, bounds } = raster
+      const pixelsPerMeter = scale * dpr
+      ctx.drawImage(canvas, bounds!.left * tileSide, bounds!.top * tileSide,
+        canvas.width / pixelsPerMeter, canvas.height / pixelsPerMeter)
+    } else {
+      this.paintMap(ctx, scale, { minX: x - radarRange, maxX: x + radarRange, minZ: z - radarRange, maxZ: z + radarRange })
+    }
+    ctx.restore()
+  }
+
+  private mapRaster(scale: number, dpr: number) {
+    if (this.raster === undefined) {
+      const canvas = this.canvas.ownerDocument?.createElement('canvas')
+      const ctx = canvas?.getContext('2d')
+      this.raster = canvas && ctx ? { canvas, ctx, scale: 0, dpr: 0 } : null
+    }
+    const raster = this.raster, bounds = this.bounds!
+    if (raster && (raster.bounds !== bounds || raster.scale !== scale || raster.dpr !== dpr)) {
+      const minX = bounds.left * tileSide, maxX = (bounds.right + 1) * tileSide
+      const minZ = bounds.top * tileSide, maxZ = (bounds.bottom + 1) * tileSide
+      const pixelsPerMeter = scale * dpr
+      raster.canvas.width = Math.ceil((maxX - minX) * pixelsPerMeter)
+      raster.canvas.height = Math.ceil((maxZ - minZ) * pixelsPerMeter)
+      raster.ctx.setTransform(pixelsPerMeter, 0, 0, pixelsPerMeter, -minX * pixelsPerMeter, -minZ * pixelsPerMeter)
+      this.paintMap(raster.ctx, scale, { minX, maxX, minZ, maxZ })
+      raster.bounds = bounds
+      raster.scale = scale
+      raster.dpr = dpr
+    }
+    return raster
+  }
+
+  private paintMap(ctx: CanvasRenderingContext2D, scale: number, bounds: WorldBounds) {
     for (const shore of shores) {
-      if (x + radarRange < shore.minX || x - radarRange > shore.maxX ||
-          z + radarRange < shore.minZ || z - radarRange > shore.maxZ) continue
+      if (bounds.maxX < shore.minX || bounds.minX > shore.maxX ||
+          bounds.maxZ < shore.minZ || bounds.minZ > shore.maxZ) continue
       ctx.beginPath()
       ctx.moveTo(shore.points[0].x, shore.points[0].z)
       for (const p of shore.points) ctx.lineTo(p.x, p.z)
@@ -336,7 +380,6 @@ export class Radar {
       ctx.stroke(path)
       if (kind === 'trail') ctx.setLineDash([])
     }
-    ctx.restore()
   }
 
   private drawContacts(ctx: CanvasRenderingContext2D, offset: (point: RadarPoint) => CanvasPoint, radius: number,

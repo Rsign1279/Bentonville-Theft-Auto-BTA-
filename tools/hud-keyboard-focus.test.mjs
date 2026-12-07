@@ -63,3 +63,14 @@ test('Space outside HUD controls still dispatches normal gameplay and clears on 
   assert.equal(input.driving.handbrake, false);
   assert.deepEqual(received, ['Space']);
 });
+
+test('focused game forms keep their keys even while the world is playing', t => {
+  const { input, received, key } = playingInput(t);
+  const control = { matches: selector => selector === 'input,select,textarea' };
+  const editor = { isContentEditable: true };
+  for (const target of [control, editor]) for (const code of ['ArrowUp', 'ArrowDown', 'KeyR', 'Space']) {
+    assert.equal(key(code, target).defaultPrevented, false);
+    assert.equal(input.down(code), false);
+  }
+  assert.deepEqual(received, []);
+});

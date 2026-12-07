@@ -175,7 +175,8 @@ try {
   await desktop.keyboard.down('s');
   try {
     await desktop.waitForFunction(() => window.__game.debug().speed < -.5 &&
-      document.querySelector('[data-ui="gear"]')?.textContent === 'R');
+      document.querySelector('[data-ui="gear"]')?.textContent === 'R' &&
+      Number(document.querySelector('[data-ui="speed"]')?.textContent) > 0);
   } finally {
     await desktop.keyboard.up('s');
   }

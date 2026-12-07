@@ -12,6 +12,20 @@ const { outputFiles: [bundle] } = await build({
 })
 const { Radar, radarOffset, radarAnchor } = await import(`data:text/javascript;base64,${Buffer.from(bundle.contents).toString('base64')}`)
 
+function recordingContext(operations) {
+  return new Proxy({}, {
+    get(target, prop) {
+      if (prop in target) return target[prop]
+      return (...args) => operations.push([prop, ...args])
+    },
+    set(target, prop, value) {
+      target[prop] = value
+      operations.push([prop, value])
+      return true
+    },
+  })
+}
+
 function fixture(t, reduced = false, observeSize = false) {
   const operations = []
   const originals = { window: globalThis.window, Path2D: globalThis.Path2D, ResizeObserver: globalThis.ResizeObserver }
@@ -30,17 +44,7 @@ function fixture(t, reduced = false, observeSize = false) {
       else globalThis[name] = value
     }
   })
-  const ctx = new Proxy({}, {
-    get(target, prop) {
-      if (prop in target) return target[prop]
-      return (...args) => operations.push([prop, ...args])
-    },
-    set(target, prop, value) {
-      target[prop] = value
-      operations.push([prop, value])
-      return true
-    },
-  })
+  const ctx = recordingContext(operations)
   const canvas = { clientWidth: 144, clientHeight: 144, width: 0, height: 0, getContext: () => ctx }
   const state = {
     x: 5, z: 33, yaw: Math.PI, heading: Math.PI, stars: 0,
@@ -132,6 +136,37 @@ test('ResizeObserver avoids repeated layout reads and updates canvas dimensions'
   assert.equal(canvas.width, 267)
   assert.equal(canvas.height, 160)
   assert.ok(operations.some(([op, x, y, radius]) => op === 'arc' && x === 0 && y === 0 && radius === 39))
+})
+
+test('radar reuses and rotates the local road raster until tiles or pixel scale change', t => {
+  const { radar, operations, canvas, state } = fixture(t)
+  const terrainOperations = []
+  const terrain = { width: 0, height: 0, getContext: () => recordingContext(terrainOperations) }
+  let allocations = 0
+  canvas.ownerDocument = {
+    createElement(name) {
+      assert.equal(name, 'canvas')
+      allocations++
+      return terrain
+    },
+  }
+  const blits = () => operations.filter(([op, source]) => op === 'drawImage' && source === terrain)
+  const paintCount = () => terrainOperations.filter(([op]) => op === 'setTransform').length
+  radar.render(state, null, 0)
+  assert.equal(allocations, 1)
+  assert.equal(paintCount(), 1)
+  assert.equal(blits().length, 1)
+  assert.ok(terrainOperations.some(([op]) => op === 'stroke'))
+  assert.ok(radar.lastFrame.roads > 0)
+  radar.render({ ...state, x: state.x + 5, yaw: state.yaw + .2 }, null, 100)
+  assert.equal(paintCount(), 1, 'moving the camera inside the cached tile region only blits')
+  assert.equal(blits().length, 2)
+  radar.render({ ...state, x: state.x + 104 }, null, 200)
+  assert.equal(paintCount(), 2, 'crossing tiles repaints the detached canvas')
+  window.devicePixelRatio = 1.5
+  radar.render({ ...state, x: state.x + 104 }, null, 300)
+  assert.equal(paintCount(), 3, 'a new backing pixel scale repaints')
+  assert.equal(allocations, 1)
 })
 
 test('reduced motion keeps wanted blips and cones visible without flashing', t => {

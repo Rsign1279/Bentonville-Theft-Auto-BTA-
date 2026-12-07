@@ -266,11 +266,13 @@
   text-align: left;
   border: 1px solid #91aa9085;
   border-top: 2px solid #edb680;
-  background: var(--hud-surface);
-  box-shadow: var(--hud-shadow);
+  background: linear-gradient(140deg, #23372d, #14231e 68%);
+  box-shadow: 0 5px 12px #080f0b70;
+  contain: layout paint style;
+  text-shadow: none;
   font-family: var(--hud-mono);
   font-variant-numeric: tabular-nums;
-  animation: oz-dashboard-arrive .22s ease-out both;
+  animation: oz-dashboard-arrive .22s ease-out;
 }
 
 @keyframes oz-dashboard-arrive {
@@ -461,6 +463,8 @@
   min-height: 29px;
   padding: 0 6px;
 }
+
+.oz-ui .oz-dashboard-radio button:focus-visible { outline-offset: 1px; }
 
 .oz-dashboard-radio button > svg {
   width: 15px;

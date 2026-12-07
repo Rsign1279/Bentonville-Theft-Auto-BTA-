@@ -9,7 +9,7 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
 const mapLandmarks = [...landmarks, ...regionalLandmarks]
 
 export class Atlas {
-  private sheet = document.createElement('canvas')
+  private sheet?: HTMLCanvasElement
   private left = 0
   private top = 0
   private span = 1
@@ -25,7 +25,7 @@ export class Atlas {
     const l = Math.min(-50, ...xs), r = Math.max(50, ...xs), t = Math.min(-50, ...zs), b = Math.max(50, ...zs)
     this.span = Math.max(r - l, b - t) + 140
     this.left = (l + r - this.span) / 2; this.top = (t + b - this.span) / 2
-    this.reset(); this.build()
+    this.reset()
     full.addEventListener('pointerdown', e => {
       if (e.button !== 0) return
       full.setPointerCapture(e.pointerId)
@@ -55,8 +55,9 @@ export class Atlas {
   }
   private build() {
     const size = 2304
-    this.sheet.width = this.sheet.height = size
-    const c = this.sheet.getContext('2d')!
+    const sheet = document.createElement('canvas')
+    sheet.width = sheet.height = size
+    const c = sheet.getContext('2d')!
     const k = size / this.span
     c.fillStyle = '#2c4239'; c.fillRect(0, 0, size, size)
     c.setTransform(k, 0, 0, k, -this.left * k, -this.top * k)
@@ -98,6 +99,7 @@ export class Atlas {
         c.stroke()
       }
     }
+    return sheet
   }
   reset() { this.zoom = 1; this.center = { x: this.left + this.span / 2, z: this.top + this.span / 2 } }
   scale(v: number) { this.zoom = clamp(this.zoom * v, .85, 12); this.render() }
@@ -111,6 +113,7 @@ export class Atlas {
   render() {
     const el = this.full, w = el.clientWidth, h = el.clientHeight
     if (!w || !h) return
+    const sheet = this.sheet ??= this.build()
     const dpr = Math.min(window.devicePixelRatio || 1, 2)
     const resized = el.width !== Math.round(w * dpr) || el.height !== Math.round(h * dpr)
     if (resized) { el.width = Math.round(w * dpr); el.height = Math.round(h * dpr) }
@@ -120,7 +123,7 @@ export class Atlas {
     const x = (worldX: number) => w / 2 + (worldX - cx) * k
     const y = (worldZ: number) => h / 2 + (worldZ - cz) * k
     c.setTransform(dpr, 0, 0, dpr, 0, 0); c.fillStyle = '#273d34'; c.fillRect(0, 0, w, h)
-    c.drawImage(this.sheet, x(this.left), y(this.top), this.span * k, this.span * k)
+    c.drawImage(sheet, x(this.left), y(this.top), this.span * k, this.span * k)
     const used: { l: number; t: number; r: number; b: number }[] = []
     c.font = '600 11px Arial'; c.textBaseline = 'middle'
     for (const p of mapLandmarks) {
