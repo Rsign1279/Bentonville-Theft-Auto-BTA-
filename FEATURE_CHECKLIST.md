@@ -127,3 +127,12 @@ Same projection; Crystal Bridges (real ~1.1 km N, game (429, -670)) sets the nor
 | Landscape | The existing tree positions gain town, upland, shoreline and meadow palettes. Bounded understory placement fills visual gaps around the map. The ground uses a repeating grass and gravel texture. |
 | Landmarks | Photo-informed Crystal Bridges shells and Five & Dime stucco, mapped civic exteriors, school and stadium detail, park paths and furnishings, measured Thaden runway markings, and the Bella Vista shore and spillway. |
 | Verification | Matched day, night and rain scenes compare the same camera and route on both builds. [Screenshots, source coverage and measurements](docs/WORLD-DETAIL.md) |
+
+## Enterable interiors
+
+| Area | Implementation |
+| --- | --- |
+| Schools | Both existing school entrances open onto separate school layouts with locker corridors, classrooms, cafeteria, library, front office, hardwood gym and bleachers. |
+| Community Center | Reception, marked gym, five-lane pool, study and multipurpose rooms. Court, pool and event interactions retain their existing stations. |
+| Existing venues | All 18 rooms have purpose-specific furnishing, finishes, signs and ambient people. Entry, exit, saved room IDs and known activity locations are covered by regression tests. |
+| Indoor performance | Construction occurs on first visit. Room-local signs and props use shared draw batches, and everyday poses reuse the character renderer. [Measurements, screenshots and test instructions](docs/INTERIOR-DETAIL.md) |

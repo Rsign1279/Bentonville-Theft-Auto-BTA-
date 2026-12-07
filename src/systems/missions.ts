@@ -4,6 +4,7 @@ import { Interiors, isRoom, placard, roomIds, spaces, type Room, type Point } fr
 import { isRegionalVenue, regionalVenues, type RegionalVenue } from '../world/regionalVenues'
 import { Economy } from './economy'
 import { campusStations, type StationId } from '../world/campuses'
+import type {Models} from '../entities/models'
 
 export interface ActivityAPI {
   readonly x: number; readonly z: number; readonly yaw: number; readonly vehicle: string
@@ -120,8 +121,8 @@ export class Activities {
   private posts: THREE.Group
   private displayTick = -1
   private action = ''
-  constructor(scene: THREE.Scene, api: ActivityAPI) {
-    this.api = api; this.rooms = new Interiors(scene); this.economy = new Economy(scene, api)
+  constructor(scene: THREE.Scene, api: ActivityAPI, software = false) {
+    this.api = api; this.rooms = new Interiors(scene, software); this.economy = new Economy(scene, api)
     this.markers = jobs.map((k, i) => station(scene, starts[k], `DISPATCH   /   0${i + 1}`, ['Market Express', 'Greenway Sprint', 'Closing Bell'][i], color[k]))
     this.markers.push(station(scene, board, 'SQUARE   /   JOB BOARD', 'Dispatch routes', '#cee3d8'))
     const landing = new THREE.Mesh(ring, this.pinMat)
@@ -138,7 +139,11 @@ export class Activities {
     this.pin.add(landing, this.pointer, this.posts); scene.add(this.pin); this.reset()
   }
   private in(p: Point, r: number) { return xyDistance(this.api, p) <= r * r }
-  clampInterior(x: number, z: number) { return this.rooms.clamp(x, z) }
+  moveInterior(x: number, z: number, toX: number, toZ: number) { return this.rooms.move(x, z, toX, toZ) }
+  clipInteriorCamera(x: number, z: number, toX: number, toZ: number) { return this.rooms.clipCamera(x, z, toX, toZ) }
+  prepareInteriorView(models: Models, camera: THREE.Camera, time: number, visible: (x: number, z: number) => boolean) {
+    this.rooms.prepareView(models, camera, time, visible)
+  }
   private setInterior(k: Room | '') { this.interior = k; this.rooms.show(k) }
   private goIn(k: Room) {
     this.setInterior(k)
@@ -265,7 +270,7 @@ export class Activities {
         const room = this.interior
         target = counters[room]
         text = isRegionalVenue(room) ? `${regionalVenues[room].name} · ${regionalVenues[room].service}` :
-          room === 'shop' ? 'Trail Supply · Ask about contract cover' : room === 'garage' ? 'Motor Works · Visit the sales desk' : 'Gallery 02 · View the Ozark Studies'
+          room === 'shop' ? 'Five & Dime · Ask about contract cover' : room === 'garage' ? 'Motor Works · Visit the sales desk' : 'Gallery 02 · View the Ozark Studies'
       } else { target = starts[jobs[this.tracked]]; text = `${names[jobs[this.tracked]]} · Visit the dispatch marker` }
     } else {
       if (k === 'delivery') {

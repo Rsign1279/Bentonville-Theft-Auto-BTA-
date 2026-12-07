@@ -1,5 +1,7 @@
 import * as THREE from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
+import {mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js'
+import {lightSoftwareWorldVertices} from './lowWorldLighting'
 import type {Room} from './interiors'
 
 type Shape = 'bevel' | 'round' | 'cylinder' | 'box'
@@ -38,15 +40,63 @@ const highCeilings: Partial<Record<Room, number>> = {
 }
 export const interiorHeight = (room: Room) => highCeilings[room] ?? 4.8
 
+const expandedBevel = new RoundedBoxGeometry(1, 1, 1, 1, .12)
+expandedBevel.deleteAttribute('uv')
 const partGeometry: Record<Shape, THREE.BufferGeometry> = {
   box: new THREE.BoxGeometry(1, 1, 1),
-  bevel: new RoundedBoxGeometry(1, 1, 1, 1, .12),
+  bevel: mergeVertices(expandedBevel, 1e-6),
   round: new THREE.SphereGeometry(.5, 10, 7),
   cylinder: new THREE.CylinderGeometry(.5, .5, 1, 12),
 }
 const furnishings = new THREE.MeshLambertMaterial({emissive: 0x181818})
+const softwareFurnishings = furnishings.clone()
+lightSoftwareWorldVertices(softwareFurnishings)
 
-export function addInteriorBatches(parent: THREE.Group, details: readonly InteriorDetail[]) {
+type CullBatch = {
+  mesh: THREE.InstancedMesh
+  boxes: THREE.Box3[]
+  matrices: Float32Array
+  colors: Float32Array
+}
+
+function furnishingVisibility(batches: readonly CullBatch[]) {
+  const frustum = new THREE.Frustum()
+  const transform = new THREE.Matrix4()
+  const projection = new THREE.Matrix4()
+  const lastPosition = new THREE.Vector3(Infinity, Infinity, Infinity)
+  const lastDirection = new THREE.Vector3()
+  const direction = new THREE.Vector3()
+  return (camera: THREE.Camera) => {
+    direction.setFromMatrixColumn(camera.matrixWorld, 2)
+    // Padded bounds cover the small changes between updates while the camera settles.
+    if (lastPosition.distanceToSquared(camera.position) < .12 ** 2 && lastDirection.dot(direction) > .999992 &&
+      projection.equals(camera.projectionMatrix)) return
+    lastPosition.copy(camera.position)
+    lastDirection.copy(direction)
+    projection.copy(camera.projectionMatrix)
+    frustum.setFromProjectionMatrix(transform.multiplyMatrices(projection, camera.matrixWorldInverse))
+    for (const {mesh, boxes, matrices, colors} of batches) {
+      let count = 0
+      const matrixBuffer = mesh.instanceMatrix.array
+      const colorBuffer = mesh.instanceColor!.array
+      for (let i = 0; i < boxes.length; i++) {
+        if (!frustum.intersectsBox(boxes[i])) continue
+        matrixBuffer.set(matrices.subarray(i * 16, (i + 1) * 16), count * 16)
+        colorBuffer.set(colors.subarray(i * 3, (i + 1) * 3), count * 3)
+        count++
+      }
+      mesh.count = count
+      if (!count) continue
+      mesh.instanceMatrix.clearUpdateRanges()
+      mesh.instanceColor!.clearUpdateRanges()
+      mesh.instanceMatrix.addUpdateRange(0, count * 16)
+      mesh.instanceColor!.addUpdateRange(0, count * 3)
+      mesh.instanceMatrix.needsUpdate = mesh.instanceColor!.needsUpdate = true
+    }
+  }
+}
+
+export function addInteriorBatches(parent: THREE.Group, details: readonly InteriorDetail[], software = false) {
   const byShape = new Map<Shape, InteriorDetail[]>()
   for (const detail of details) {
     const shape = detail[0]
@@ -55,10 +105,12 @@ export function addInteriorBatches(parent: THREE.Group, details: readonly Interi
     else byShape.set(shape, [detail])
   }
   const transform = new THREE.Object3D(), color = new THREE.Color()
+  const cullBatches: CullBatch[] = []
   for (const [shape, batch] of byShape) {
-    const mesh = new THREE.InstancedMesh(partGeometry[shape], furnishings, batch.length)
+    const mesh = new THREE.InstancedMesh(partGeometry[shape], software ? softwareFurnishings : furnishings, batch.length)
     mesh.name = `Interior furnishings / ${shape}`
     mesh.receiveShadow = true
+    const bounds = software && batch.length >= 12 ? [] as THREE.Box3[] : null
     for (const [i, part] of batch.entries()) {
       const [, x, y, z, w, h, d, tint, yaw = 0, pitch = 0, roll = 0] = part
       transform.position.set(x, y, z)
@@ -67,9 +119,21 @@ export function addInteriorBatches(parent: THREE.Group, details: readonly Interi
       transform.updateMatrix()
       mesh.setMatrixAt(i, transform.matrix)
       mesh.setColorAt(i, color.setHex(tint))
+      if (bounds) {
+        bounds.push(new THREE.Box3(new THREE.Vector3(-.5, -.5, -.5), new THREE.Vector3(.5, .5, .5))
+          .applyMatrix4(transform.matrix).translate(parent.position).expandByScalar(.45))
+      }
+    }
+    if (bounds) {
+      mesh.frustumCulled = false
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+      mesh.instanceColor!.setUsage(THREE.DynamicDrawUsage)
+      cullBatches.push({mesh, boxes: bounds, matrices: mesh.instanceMatrix.array.slice() as Float32Array,
+        colors: mesh.instanceColor!.array.slice() as Float32Array})
     }
     parent.add(mesh)
   }
+  return cullBatches.length ? furnishingVisibility(cullBatches) : undefined
 }
 
 function rng() {
@@ -118,10 +182,11 @@ function stone(g: CanvasRenderingContext2D, finish: Floor, random: () => number)
   }
 }
 
-const floorMaterials = new Map<Floor, THREE.MeshLambertMaterial>()
+const floorMaterials = new Map<string, THREE.MeshLambertMaterial>()
 
-function materialForFloor(finish: Floor) {
-  const existing = floorMaterials.get(finish)
+function materialForFloor(finish: Floor, software: boolean) {
+  const key = `${finish}:${software}`
+  const existing = floorMaterials.get(key)
   if (existing) return existing
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 256
@@ -138,15 +203,17 @@ function materialForFloor(finish: Floor) {
   const map = new THREE.CanvasTexture(canvas)
   map.colorSpace = THREE.SRGBColorSpace
   map.wrapS = map.wrapT = THREE.RepeatWrapping
-  map.anisotropy = 4
+  map.anisotropy = software ? 1 : 4
+  if (software) map.minFilter = THREE.LinearMipmapNearestFilter
   const material = new THREE.MeshLambertMaterial({map, emissive: 0x181716, vertexColors: true})
-  floorMaterials.set(finish, material)
+  if (software) lightSoftwareWorldVertices(material)
+  floorMaterials.set(key, material)
   return material
 }
 
-export function addInteriorFloor(parent: THREE.Group, room: Room, w: number, d: number) {
+export function addInteriorFloor(parent: THREE.Group, room: Room, w: number, d: number, software = false) {
   const {floor, fixture} = interiorFinishes[room]
-  const geometry = new THREE.PlaneGeometry(w + .6, d + .6, 16, 18)
+  const geometry = new THREE.PlaneGeometry(w + .6, d + .6, software ? 10 : 16, software ? 10 : 18)
   geometry.rotateX(-Math.PI / 2)
   const point = geometry.getAttribute('position'), uv = geometry.getAttribute('uv')
   const colors = new Float32Array(uv.count * 3)
@@ -164,8 +231,9 @@ export function addInteriorFloor(parent: THREE.Group, room: Room, w: number, d: 
     colors.set([light + .025, light, light - .018], i * 3)
   }
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3))
-  const mesh = new THREE.Mesh(geometry, materialForFloor(floor))
+  const mesh = new THREE.Mesh(geometry, materialForFloor(floor, software))
   mesh.name = `Interior floor / ${floor}`
+  if (software) mesh.renderOrder = 1
   mesh.position.y = -.003
   mesh.receiveShadow = true
   parent.add(mesh)
