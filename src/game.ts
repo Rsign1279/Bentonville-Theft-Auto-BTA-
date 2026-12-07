@@ -159,6 +159,7 @@ let detour:DetourRuntime|null=null,detourLoading:Promise<DetourRuntime>|null=nul
 let detourRaw:unknown;
 let startingDetour=false;
 let detourLaunch=0;
+let resumeDetourWhenClear=false;
 let winterEnabled=true;
 try{winterEnabled=localStorage.getItem('ozark-after-hours.winter-lights')!=='off'}catch{}
 let autoResolution=false;
@@ -782,6 +783,7 @@ function clearResumePose(x:number,z:number,yaw:number,kind?:string,clear?: (x:nu
 }
 function start(load:boolean,lock=true,restoreDetour=true,opening?:{story:DetourRuntime}|{freeRoam:true}){
   detourLaunch++;
+  resumeDetourWhenClear=false;
   const openingStory=opening&&'story' in opening?opening.story:null;
   const data=load?readSave():null;detour?.reset();detourRaw=data?.regional?.detour;
   const freeRoam=!!(opening&&'freeRoam' in opening), storyVehicle=savedDetourMounted();
@@ -1064,7 +1066,7 @@ function action(a:string,v?:number|string){
     resize();return;
   }
   if(a==='distance'){distance=clamp(Number(v),140,800);needsDraw=true;return}
-  if(a==='quit'){detourLaunch++;store();screen='main';unlock();audio.pause(true);ui.menu('main',!!readSave());snap=needsDraw=true;return}
+  if(a==='quit'){detourLaunch++;resumeDetourWhenClear=false;store();screen='main';unlock();audio.pause(true);ui.menu('main',!!readSave());snap=needsDraw=true;return}
   if(a==='buy'){playing();activities.buy(Number(v));return}
   if(a==='fitArmor'&&screen==='modal'&&modal==='garage'&&activities.interior==='garage'){
     player.setArmor(100);playing();ui.toast('Protective padding fitted · Armor 100%');store();return
@@ -1250,6 +1252,9 @@ function tick(dt:number){
   if(online)online.tick(dt);
   if(screen==='phone'){phone.update(dt,weather.hour);planningResult(planning.update(dt));return}
   if(screen!=='playing')return;
+  if(resumeDetourWhenClear&&!detourBusy()&&!online?.inLobbySession){
+    resumeDetourWhenClear=false;openDetour(true,'detour',true);
+  }
   t+=dt;manual=Math.max(0,manual-dt);
   if(pendingStreetSeat&&t>=pendingStreetSeat.at){
     const {vehicle:v,value}=pendingStreetSeat;
@@ -1400,10 +1405,12 @@ function tick(dt:number){
   saveTimer+=dt;if(saveTimer>=60){store();saveTimer=0}
 }
 const detourCameraPose: Parameters<DetourRuntime['cinematics']['frame']>[1]=(eye,aim)=>followCamera.fixed(eye,aim);
+let detourShotApplied=false;
 function cameraFrame(dt:number,alpha:number,renderTime:number){
   cameraMotionAlpha=alpha;
   if(snap){previousViewYaw=viewYaw;previousPitch=pitch}
-  if(detour?.cinematics.active&&detour.cinematics.frame(dt,detourCameraPose,outdoorCameraClip,storyReducedMotion.matches,camera.aspect)){
+  detourShotApplied=!!detour?.cinematics.active&&detour.cinematics.frame(dt,detourCameraPose,outdoorCameraClip,storyReducedMotion.matches,camera.aspect);
+  if(detourShotApplied){
     snap=false;return;
   }
   if(screen==='main'||fixedView==='square'||fixedView==='museum'){
@@ -1614,7 +1621,7 @@ function draw(dt:number,interpolation:number){
         }
       }
       if(online)online.draw(models,camera,visible);
-      if(!raceReturn)detour?.draw(models,camera,visible,renderTime,alpha);
+      if(!raceReturn)detour?.draw(models,camera,visible,renderTime,alpha,detourShotApplied);
     }
     if(car?.kind==='Bike'){
       const pose=vehicleMotion.sample(car,alpha);
@@ -1625,7 +1632,7 @@ function draw(dt:number,interpolation:number){
       player.draw(models,alpha,riderPose);
     }else if(water.mode){
       drawSwimmer(models,water,player.appearance,renderTime,alpha);
-    }else if(!car&&!busRide&&!air.mode&&!detour?.cinematics.stagesCast){
+    }else if(!car&&!busRide&&!air.mode&&!(detourShotApplied&&detour?.cinematics.stagesCast)){
       const pose=player.renderPose(alpha);
       player.draw(models,alpha,undefined,water.wetness);
       if(screen!=='main'){
@@ -1790,15 +1797,20 @@ function loadDetour(){
 }
 function detourBusy(){return !!(raceReturn||activities.active||activities.interior||busRide||water.mode||air.mode)}
 function detourAvailable(){return !detourBusy()&&!wanted.stars}
+function detourCanOpen(restoring:boolean){
+  if(detourBusy()&&restoring){resumeDetourWhenClear=true;return false}
+  if(!restoring&&!detourAvailable()){ui.toast('Finish your current activity before starting the story');return false}
+  return true;
+}
 function openDetour(resume:boolean,id:DetourStoryId='detour',restoring=false){
   if(online?.inLobbySession&&!restoring){ui.toast('Open a crew story from the lobby');return}
-  if(detourBusy()||(!restoring&&wanted.stars)){ui.toast('Finish your current activity before starting the story');return}
+  if(!detourCanOpen(restoring))return;
   if(!hasSession||screen==='main')start(!!readSave(),false,false);
   else if(screen!=='playing')playing(false);
   const launch=++detourLaunch;
   void loadDetour().then(story=>{
     if(launch!==detourLaunch||screen!=='playing'||online?.inLobbySession)return;
-    if(!restoring&&!detourAvailable()){ui.toast('Finish your current activity before starting the story');return}
+    if(!detourCanOpen(restoring))return;
     const raw=story.save()??detourRaw;
     story.open(raw,id,resume,undefined,false,storyPresentation&&(!resume||!raw));
   }).catch(error=>{
@@ -1862,7 +1874,7 @@ const detourGame:DetourGame={
   sendStoryAct:(verb,step,choice)=>online?.storyAction(verb,step,choice)??false,
   hour:value=>{weather.hour=value;weather.update(0,player.x,player.z)},
   toast:text=>{ui.toast(text);uiTimer=1},pay:amount=>{cash=Math.max(0,cash+amount)},save:store,
-  modal:(open,lock=false)=>{if(open)modalOpen('detour');else if(modal==='detour')playing(lock);needsDraw=true},
+  modal:(open,lock=false)=>{if(open)modalOpen('detour');else if(modal==='detour'){playing(lock);if(storyPresentation)snap=true}needsDraw=true},
   ring:()=>audio.phoneRing(),
   waypoint:(x,z,name)=>mapWaypoint({x,z,name}),
   companionShadow:(x,y,z,yaw)=>contactShadows.add(x,y,z,yaw,.73,.85),drawCount:()=>renderer.info.render.calls,

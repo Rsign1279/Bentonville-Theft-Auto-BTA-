@@ -157,6 +157,7 @@ async function defaultCampaign() {
     assert.equal((await readJournal(page)).regional.detour.van.kind, 'van')
     await page.keyboard.press('e')
     await page.waitForFunction(() => window.__game.debug().vehicle === 'Wagon')
+    await shot(page, 'last-pickup-driving')
     pass('Skip intro reaches Last Pickup, where normal controls speak to Maya, board her van, and update the mission HUD')
 
     await page.keyboard.press('p')
@@ -217,9 +218,26 @@ async function playUnskippedIntro() {
     await storyVoiceSetting(page, '0')
     await openIntro(page)
     await button(panel(page), 'Continue').click()
-    assert.equal((await readJournal(page)).regional.detour.introPending, true)
+    const journal = await readJournal(page)
+    assert.equal(journal.regional.detour.introPending, true)
+    // Migrate a real unfinished journal to the known exit of a legacy shop save.
+    await page.addInitScript(({ slot, journal }) => {
+      if (sessionStorage.getItem('detour-venue-fixture')) return
+      sessionStorage.setItem('detour-venue-fixture', '1')
+      localStorage.setItem(slot, JSON.stringify({ ...journal, x: 6200, z: 6207.4, vehicle: null,
+        activities: { ...journal.activities, interior: 'shop' } }))
+    }, { slot, journal })
     await page.reload({ waitUntil: 'networkidle' })
     await button(page, 'Continue game').click()
+    await page.waitForFunction(() => {
+      const game = window.__game.debug()
+      return game.screen === 'playing' && game.interior === 'shop' && game.prompt === 'Return to the street'
+    })
+    assert.equal(await panel(page).isVisible(), false)
+    assert.equal((await readJournal(page)).regional.detour.introPending, true)
+    await page.keyboard.press('f')
+    await page.waitForFunction(() => !window.__game.debug().interior)
+    pass('An indoor save restores the room first and opens the pending story when the player leaves')
     await panel(page).waitFor()
     assert.match(await panel(page).innerText(), /Samantha[\s\S]*Look at the Square/)
     const captions = []
@@ -344,7 +362,13 @@ async function checkpointsAndEndings() {
     await panel(page).waitFor()
     assert.equal(await panel(page).getAttribute('data-detour-crew'), '')
     await shot(page, 'crew-wheel')
-    await button(panel(page), 'Switch').click()
+    const switchButton = button(panel(page), 'Switch')
+    await switchButton.waitFor()
+    await page.keyboard.press('ArrowRight')
+    assert.equal(await button(panel(page), 'Back').evaluate(el => el === document.activeElement), true)
+    await page.keyboard.press('ArrowUp')
+    assert.equal(await switchButton.evaluate(el => el === document.activeElement), true)
+    await page.keyboard.press('Enter')
     await page.waitForFunction(active => window.__detour.state().active !== active, beforeSwitch)
     pass('The crew wheel becomes available after Meet at the Shop and switches control to the other lead')
 

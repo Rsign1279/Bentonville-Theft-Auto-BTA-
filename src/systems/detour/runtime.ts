@@ -472,16 +472,17 @@ export class DetourRuntime {
     this.game.save()
   }
 
-  draw(models: Models, camera: Camera, visible: (x:number,z:number)=>boolean, elapsed: number, alpha: number) {
+  draw(models: Models, camera: Camera, visible: (x:number,z:number)=>boolean, elapsed: number, alpha: number, framed: boolean) {
     const c=this.campaign, lead=this.lead
     if (!c||!lead) return
     const view=this.hud()
+    const staged=framed&&this.cinematics.stagesCast
     this.dressing.draw(models,camera,c.state.day,{
       elapsed,barriers:this.barriers.boxes,tail:this.tail??undefined,escort:this.escort??undefined,
-      objective:view?.npc&&view.target&&(!this.game.presentation||!DETOUR_PHONE_CALL_STEPS[view.stepId])&&!this.cinematics.stagesCast?
+      objective:view?.npc&&view.target&&(!this.game.presentation||!DETOUR_PHONE_CALL_STEPS[view.stepId])&&!staged?
         {x:view.target.x+.6,z:view.target.z-.65,name:view.npc}:undefined,
     })
-    if (this.cinematics.stagesCast) {this.cinematics.draw(models,this.game.companionShadow);return}
+    if (staged) {this.cinematics.draw(models,this.game.companionShadow);return}
     const idle=c.state.leads[otherLead(lead)], pose=this.companion.pose
     if(!this.peerLead&&this.crew!=='guest'&&!idle.inVan&&!this.companion.riding&&visible(pose.x,pose.z)){
       this.companion.draw(models,alpha)

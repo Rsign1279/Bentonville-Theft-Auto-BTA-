@@ -141,7 +141,7 @@ export class DetourPanel {
     this.overlay.hidden = false
     this.setHudInert(crew || !!options.kind)
     this.card.scrollTop = 0
-    const first = this.actions.querySelector('button:not(:disabled)')
+    const first = this.actions.querySelector<HTMLButtonElement>('button:not(:disabled)')
     const firstBelowFold = !!first && !crew && first.getBoundingClientRect().bottom > this.card.getBoundingClientRect().bottom
     const description = [this.kicker, this.copy, this.meta].filter(node => !node.hidden).map(node => node.id).join(' ')
     // A focused heading leaves long content in reading order instead of announcing a flattened block.
