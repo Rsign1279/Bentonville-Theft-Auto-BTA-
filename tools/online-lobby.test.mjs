@@ -242,3 +242,31 @@ test('a lobby never echoes into another lobby', () => {
   // Same browser in two lobbies gets different hashed ids.
   assert.notEqual(a.core.sidKey(a.sid(1)), b.core.sidKey(b.sid(1)));
 });
+
+test('review: shared clock and repeated lock do not burn storage writes', () => {
+  const L = lobby();
+  L.join(1); L.join(2);
+  const base = L.saves.length;
+  // Host re-sends the clock every 5 s for 10 minutes: at most one write a minute.
+  for (let t = 1000; t <= 600000; t += 5000) L.core.message(1, {t: 'world', h: Math.round((t / 60000) % 24 * 1000) / 1000, rw: 0}, t);
+  const worldWrites = L.saves.length - base;
+  assert.ok(worldWrites >= 10 && worldWrites <= 11, `world writes: ${worldWrites}`);
+  assert.equal(L.core.meta.world.h, Math.round((596000 / 60000) % 24 * 1000) / 1000, 'latest clock is kept in memory');
+  L.core.message(1, {t: 'world', h: 1, rw: 1}, 600500);
+  assert.equal(L.saves.at(-1).world.rw, 1, 'flipping the regional switch is saved immediately');
+  const before = L.saves.length;
+  L.clear();
+  L.core.message(1, {t: 'host', a: 'lock'}, 700000);
+  L.core.message(1, {t: 'host', a: 'lock'}, 702000);
+  L.core.message(1, {t: 'host', a: 'lock'}, 704000);
+  assert.equal(L.saves.length - before, 1, 'repeated lock writes once');
+  assert.equal(L.got(2, 'lock').length, 1, 'and broadcasts once');
+});
+
+test('review: generated names never use loaded numbers', () => {
+  for (let s = 0; s < 256 * 90 * 2; s += 256) {
+    const n = Number(P.displayName(s).split(' ')[2]);
+    assert.ok(!P.BLOCKED_NAME_NUMBERS.includes(n) && n >= 10 && n <= 99, `name number ${n}`);
+    assert.match(P.displayName(s), P.NAME_PATTERN);
+  }
+});

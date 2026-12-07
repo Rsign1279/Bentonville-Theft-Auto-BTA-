@@ -49,7 +49,9 @@ async function createLobby(base, body = {}) {
 }
 
 const CREATE_LIMIT = LOBBIES + 5;
-const server = await startServer({port: PORT, vars: {CREATE_LIMIT}});
+// Room for every simulated join; the limit itself is checked at the end.
+const JOIN_LIMIT = LOBBIES * PLAYERS + 400;
+const server = await startServer({port: PORT, vars: {CREATE_LIMIT, JOIN_LIMIT}});
 const started = Date.now();
 const all = [];
 try {
@@ -195,6 +197,23 @@ try {
   await sleep(300);
   ok(lobbies[6][0].of('chat').length <= 3, 'flooded chat never reached other players beyond the burst');
 
+  // --- Hostile frames: every one is dropped, nothing reaches other players, the sender stays
+  // connected (a few bad frames are tolerated) and other lobbies are untouched.
+  {
+    const [watcher, sender] = [lobbies[9][0], lobbies[9][1]];
+    const seen = watcher.inbox.length;
+    for (const frame of ['{"t":"st","s":1,"x":1e999}', '{"t":"st","s":1,"x":"NaN"}', '{"t":"st","s":1.5,"x":1}', '{"t":"st","s":-1}',
+      '{"t":"chat","id":"0"}', '{"t":"chat","id":0.5}', '{"t":"chat","id":-1}', '{"t":"chat","id":99,"text":"hi"}',
+      '{"__proto__":{"t":"chat"},"id":0}', '{"t":"constructor"}', '{"t":"__proto__"}', '{"t":"rep","p":-1,"r":0}',
+      '{"t":"host","a":"kick","p":1}', '{"t":"host","a":"lock"}', '{"t":"coop","m":{"type":"snapshot","from":"p1","seq":1,"tick":1,"board":null}}',
+      '\u0000\u202e\ud800', 'x'.repeat(5000), '[]', 'null', '{"t":"hello","v":1,"sid":"' + sid() + '"}']) sender.send(frame);
+    sender.ws.send(new Uint8Array([1, 2, 3]));
+    await sleep(400);
+    ok(sender.closed === null, 'a handful of hostile frames is tolerated without crashing the lobby');
+    ok(watcher.inbox.slice(seen).every(m => m.t === 'hb' || m.t === 'd'), 'hostile frames (text, proto keys, NaN, binary, spoofed host/relay) reach nobody');
+    ok(!lobbies[9].some(c => c.inbox.some(m => m.t === 'lock' || (m.t === 'leave' && m.why === 'kicked'))), 'a guest cannot lock or kick');
+  }
+
   // --- Version check and hello timeout.
   const old = new WebSocket(`${base.replace('http', 'ws')}/lobbies/${codes[7]}/ws`);
   const oldClosed = new Promise(r => old.addEventListener('close', e => r(e.code)));
@@ -219,6 +238,16 @@ try {
   let created = LOBBIES + 1, refused = 0;
   while (created < CREATE_LIMIT + 3) { const r = await fetch(`${base}/lobbies`, {method: 'POST'}); if (r.status === 429) { refused++; } created++; }
   ok(refused === 3, `lobby creation is rate-limited per address (${CREATE_LIMIT} per 10 minutes here)`);
+
+  // --- Joining is rate-limited per address, so share codes cannot be guessed quickly.
+  let joinRefused = 0;
+  for (let i = 0; i < 500 && !joinRefused; i++) {
+    const ws = new WebSocket(`${base.replace('http', 'ws')}/lobbies/BCDFGH/ws`);
+    const opened = await new Promise(r => { ws.addEventListener('open', () => r(true)); ws.addEventListener('error', () => r(false)); ws.addEventListener('close', () => r(false)); });
+    try { ws.close(); } catch { /* ignore */ }
+    if (!opened) joinRefused++;
+  }
+  ok(joinRefused === 1, 'lobby join attempts are rate-limited per address (code guessing)');
 
   console.log(`\nPASS  ${checks.length} checks · ${LOBBIES} lobbies × ${PLAYERS} players · ${((Date.now() - started) / 1000).toFixed(1)} s`);
 } catch (error) {

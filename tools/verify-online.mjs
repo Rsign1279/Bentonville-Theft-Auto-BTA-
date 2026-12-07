@@ -41,7 +41,7 @@ async function preview(outDir, port) {
 
 let server, web, offline, browser;
 try {
-  server = await startServer({port: SERVER_PORT});
+  server = await startServer({port: SERVER_PORT, vars: {JOIN_LIMIT: 1000}});
   const serverOrigin = server.url;
   buildInto('dist-online', serverOrigin);
   buildInto('dist-offline', '');

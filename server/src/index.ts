@@ -35,6 +35,20 @@ function allowCreate(key: string, now: number, limit: number) {
   return true
 }
 
+/** Lobby join attempts one address may make per minute. Slows share-code guessing (27^6 codes):
+ * without it a single client can try hundreds of codes a second. Best-effort per isolate; for
+ * a hard limit add a Cloudflare rate-limiting rule on /lobbies/ (see docs/ONLINE.md). */
+const JOIN_LIMIT = 30, JOIN_WINDOW_MS = 60 * 1000
+const joins = new Map<string, number[]>()
+function allowJoin(key: string, now: number, limit: number) {
+  const recent = (joins.get(key) ?? []).filter(t => now - t < JOIN_WINDOW_MS)
+  if (recent.length >= limit) { joins.set(key, recent); return false }
+  recent.push(now)
+  joins.set(key, recent)
+  if (joins.size > 5000) joins.clear()
+  return true
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url)
@@ -61,6 +75,9 @@ export default {
     if (match && request.method === 'GET') {
       if (!isShareCode(match[1])) return json({error: 'code'}, 400, headers)
       if (request.headers.get('Upgrade') !== 'websocket') return json({error: 'upgrade'}, 426, headers)
+      const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown'
+      const limit = Number(env.JOIN_LIMIT) > 0 ? Number(env.JOIN_LIMIT) : JOIN_LIMIT
+      if (!allowJoin(ip, Date.now(), limit)) return json({error: 'rate'}, 429, headers)
       const stub = env.LOBBY.get(env.LOBBY.idFromName(match[1]))
       return stub.fetch(new Request('https://lobby/ws', request))
     }

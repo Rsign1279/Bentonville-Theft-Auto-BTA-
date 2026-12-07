@@ -335,10 +335,14 @@ export function hash53(text: string, seed = 0) {
   return 4294967296 * (2097151 & h2) + (h1 >>> 0)
 }
 
+export const BLOCKED_NAME_NUMBERS: readonly number[] = [69, 88]
 /** A safe display name such as "Teal Heron 42". Never free text. */
 export function displayName(seed: number) {
   const s = Math.abs(Math.floor(seed))
-  return `${NAME_COLORS[s % NAME_COLORS.length]} ${NAME_ANIMALS[Math.floor(s / 16) % NAME_ANIMALS.length]} ${10 + Math.floor(s / 256) % 90}`
+  let n = 10 + Math.floor(s / 256) % 90
+  // Numbers that read as loaded (same idea as BLOCKED_CODE_PARTS) are bumped to the next one.
+  if (BLOCKED_NAME_NUMBERS.includes(n)) n++
+  return `${NAME_COLORS[s % NAME_COLORS.length]} ${NAME_ANIMALS[Math.floor(s / 16) % NAME_ANIMALS.length]} ${n}`
 }
 
 /** Speed cap for movement checks. Vehicles, swimming and skydiving use the faster cap. */

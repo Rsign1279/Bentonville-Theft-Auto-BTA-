@@ -13,6 +13,8 @@ MAX_PLAYERS = "16"
 ALLOWED_ORIGINS = ""
 # Lobbies one network address may create per 10 minutes.
 CREATE_LIMIT = "20"
+# Lobby join attempts one network address may make per minute (slows share-code guessing).
+JOIN_LIMIT = "30"
 
 [[durable_objects.bindings]]
 name = "LOBBY"

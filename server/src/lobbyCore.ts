@@ -24,6 +24,8 @@ export interface LobbySink {
 }
 
 export const BLOCK_LIST_LIMIT = 200
+/** Minimum time between storage writes caused only by the shared clock moving. */
+export const WORLD_SAVE_MS = 60 * 1000
 /** Seconds a dropped player may come back with the same name, even into a locked lobby. */
 export const REJOIN_GRACE = 60
 
@@ -38,6 +40,7 @@ const FIELDS = ['x', 'y', 'z', 'r', 'k', 'a', 'l'] as const
 export class LobbyCore {
   readonly players = new Map<number, PlayerRecord>()
   private recent = new Map<string, {pid: number; at: number}>()
+  private worldSaved = 0
   constructor(readonly meta: LobbyMeta, private readonly sink: LobbySink) {}
 
   get size() { return this.players.size }
@@ -152,6 +155,8 @@ export class LobbyCore {
         if (!take(r.buckets.host, RATE.host, now)) return this.strike(r)
         if (this.meta.host !== pid) return
         if (m.a === 'lock' || m.a === 'unlock') {
+          // No storage write or broadcast when nothing changes (spam would burn free-plan writes).
+          if (this.meta.locked === (m.a === 'lock')) return
           this.meta.locked = m.a === 'lock'
           this.sink.save(this.meta)
           return this.broadcast({t: 'lock', on: this.meta.locked})
@@ -172,8 +177,14 @@ export class LobbyCore {
       }
       case 'world':
         if (!take(r.buckets.world, RATE.world, now) || this.meta.host !== pid) return
-        this.meta.world = {h: m.h, rw: m.rw}
-        this.sink.save(this.meta)
+        {
+          const before = this.meta.world
+          this.meta.world = {h: m.h, rw: m.rw}
+          // The host re-sends the clock every few seconds. Keep it in memory and write storage
+          // at most once a minute (or when the regional switch flips) so a long session does not
+          // burn the free plan's daily storage writes.
+          if (!before || before.rw !== m.rw || now - this.worldSaved >= WORLD_SAVE_MS) { this.worldSaved = now; this.sink.save(this.meta) }
+        }
         return this.broadcast({t: 'world', h: m.h, rw: m.rw}, pid)
       case 'coop': {
         if (!take(r.buckets.coop, RATE.coop, now)) return this.strike(r)

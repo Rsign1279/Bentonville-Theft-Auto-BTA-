@@ -57,6 +57,9 @@ export class OnlineSession {
   max = 16
   readonly players = new Map<number, RemotePlayer>()
   readonly muted = new Set<number>()
+  /** Mutes are remembered by generated name, which is stable for a browser within a lobby, so
+   * leaving and rejoining (or a pid being reused by someone else) neither lifts nor moves a mute. */
+  private readonly mutedNames = new Set<string>()
   readonly chatLog: ChatLine[] = []
   readonly conn: Connection
   status: ConnectionStatus = 'closed'
@@ -94,6 +97,7 @@ export class OnlineSession {
     if (!this.players.has(w.p) && this.players.size >= MAX_PLAYERS_LIMIT) return
     const buffer = new InterpolationBuffer()
     buffer.push(t, {x: w.x, y: w.y, z: w.z, r: w.r})
+    if (this.mutedNames.has(w.n)) this.muted.add(w.p); else this.muted.delete(w.p)
     this.players.set(w.p, {p: w.p, name: w.n, k: w.k, a: w.a, l: w.l, buffer, pose: {x: w.x, y: w.y, z: w.z, r: w.r}, speed: 0, stride: 0})
   }
 
@@ -188,7 +192,11 @@ export class OnlineSession {
     if (!this.isHost) return false
     return this.conn.send(p === undefined ? {t: 'host', a} : {t: 'host', a, p})
   }
-  mute(p: number, on: boolean) { if (on) this.muted.add(p); else this.muted.delete(p); this.events.changed() }
+  mute(p: number, on: boolean) {
+    const name = this.players.get(p)?.name
+    if (on) { this.muted.add(p); if (name) this.mutedNames.add(name) } else { this.muted.delete(p); if (name) this.mutedNames.delete(name) }
+    this.events.changed()
+  }
   sendWorld(hour: number, regional: boolean) {
     if (!this.isHost) return false
     return this.conn.send({t: 'world', h: Math.round(((hour % 24) + 24) % 24 * 1000) / 1000, rw: regional ? 1 : 0})

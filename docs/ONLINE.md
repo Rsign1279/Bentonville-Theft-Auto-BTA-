@@ -113,6 +113,10 @@ Close codes: 4001 version · 4002 bad message · 4003 kicked · 4004 locked · 4
 Rate limits per connection (token buckets): 30 messages/s (burst 60) overall, quick chat
 1 per 2 s (burst 3), reports 1 per 20 s (burst 3), host actions 1/s, relay 5/s, warps 1 per 2 s.
 After 120 dropped messages the connection is closed. Lobby creation: 20 per address per 10 minutes.
+Join attempts: 30 per address per minute (`JOIN_LIMIT`), so share codes cannot be guessed quickly.
+These address limits are best-effort (per Worker isolate); for a hard limit add a Cloudflare
+rate-limiting rule on `/lobbies/` in the dashboard. The host's clock sync is written to storage at
+most once a minute, and repeated lock/unlock clicks write nothing, to stay inside free-plan limits.
 
 ## Safety model (kid-friendly by design)
 
@@ -120,14 +124,15 @@ After 120 dropped messages the connection is closed. Lobby creation: 20 per addr
   "Meet at the square", "Thanks!", "Let's do a job", "Good game", "Wait for me", "On my way".
   The protocol has no field that can carry typed text; the server drops anything else.
 * **No chosen names.** The server makes every name from safe word lists
-  ("Teal Heron 42": color + animal + number). Players cannot pick or edit names.
+  ("Teal Heron 42": color + animal + number; 69 and 88 are skipped). Players cannot pick or edit names.
 * **No personal info.** No accounts, emails, ages or locations. The only id is a random
   anonymous session id, which the server stores only hashed (with the lobby code) and never
   sends to other players or writes to logs.
 * **Invite only.** There is no public lobby list; you need the code. Codes use
   `BCDFGHJKMNPQRSTVWXZ23456789` (no vowels, so no words; no 0/O/1/I/L look-alikes) and a
   block list of rude letter runs.
-* **Player tools.** Everyone can **mute** anyone (local, instant) and **report** them with a
+* **Player tools.** Everyone can **mute** anyone (local, instant, and it sticks if that player
+  leaves and rejoins) and **report** them with a
   reason (*Being unkind*, *Spamming quick chat*, *Cheating or glitching*, *Something else*).
   Reporting also mutes. Reports are logged by the Worker (Cloudflare Workers Logs) with the
   lobby code, generated names, reason and time only.

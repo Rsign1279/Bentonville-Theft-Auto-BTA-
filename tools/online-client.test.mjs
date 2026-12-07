@@ -257,3 +257,19 @@ test('session id is anonymous random hex and is reused', () => {
   assert.equal(m.wsUrl('https://x.example', 'BCDF23'), 'wss://x.example/lobbies/BCDF23/ws');
   assert.equal(m.wsUrl('http://127.0.0.1:8787', 'BCDF23'), 'ws://127.0.0.1:8787/lobbies/BCDF23/ws');
 });
+
+test('review: a mute survives the muted player leaving and rejoining, and does not pass to a reused pid', () => {
+  const s = new m.OnlineSession('ws://x', '33'.repeat(16), noopEvents(), {socket: () => ({readyState: 0, send() {}, close() {}}), now: () => 0});
+  const pl = (p, n) => ({p, n, x: 0, y: 0, z: 0, r: 0, k: 0, a: 0, l: 0});
+  s.handle({t: 'welcome', v: 1, you: 1, code: 'BCDF23', host: 1, locked: false, max: 16, players: [pl(1, 'Teal Heron 42'), pl(2, 'Ruby Owl 17')], world: null});
+  s.mute(2, true);
+  s.handle({t: 'leave', p: 2, why: 'dropped'});
+  s.handle({t: 'join', pl: pl(2, 'Sage Fox 33')});
+  assert.equal(s.muted.has(2), false, 'someone else with the reused pid is not muted');
+  s.handle({t: 'leave', p: 2, why: 'left'});
+  s.handle({t: 'join', pl: pl(3, 'Ruby Owl 17')});
+  assert.equal(s.muted.has(3), true, 'the muted player is still muted after rejoining');
+  s.mute(3, false);
+  s.handle({t: 'welcome', v: 1, you: 1, code: 'BCDF23', host: 1, locked: false, max: 16, players: [pl(1, 'Teal Heron 42'), pl(4, 'Ruby Owl 17')], world: null});
+  assert.equal(s.muted.has(4), false, 'unmute sticks too');
+});

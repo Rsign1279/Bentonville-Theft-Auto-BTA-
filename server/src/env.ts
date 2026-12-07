@@ -8,4 +8,6 @@ export interface Env {
   ALLOWED_ORIGINS?: string
   /** Lobbies one address may create per 10 minutes (default 20). */
   CREATE_LIMIT?: string
+  /** Lobby join attempts (WebSocket upgrades) one address may make per minute (default 30). */
+  JOIN_LIMIT?: string
 }
