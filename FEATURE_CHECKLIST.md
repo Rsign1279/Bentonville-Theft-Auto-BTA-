@@ -132,6 +132,16 @@ Same projection; Crystal Bridges (real ~1.1 km N, game (429, -670)) sets the nor
 | Landmarks | Photo-informed Crystal Bridges shells and Five & Dime stucco, mapped civic exteriors, school and stadium detail, park paths and furnishings, measured Thaden runway markings, and the Bella Vista shore and spillway. |
 | Verification | Matched day, night and rain scenes compare the same camera and route on both builds. [Screenshots, source coverage and measurements](docs/WORLD-DETAIL.md) |
 
+## Reference landmark exteriors
+
+| Site | Implementation |
+| --- | --- |
+| Crystal Bridges Museum of American Art | Three curved copper-roofed bridge pavilions over linked basins, pale gallery walls, framed glass that glows at night, and a ribbed approach canopy with waterside paths. |
+| Bentonville Community Center | Long brick and tan-clad wings, teal entry canopy, red curbs, lawn and retention pond, and a red waterslide landmark at the aquatics wing. |
+| Bentonville High School | Stepped brick and glass academic wings around a courtyard, separated sports massing, marked accessible approaches, and a steel fence with an original tiger motif. |
+| Bentonville West High School | Stepped white-roofed, gray-metal and brick blocks, covered glass entrance, curved arrival loop, and a bus court with original scenery. |
+| Gameplay and verification | Existing exterior doors lead to the same lobby, gallery and civic rooms. Indoor activities and campus safe zones stay in place. [Walking access, matched performance and gallery](docs/REFERENCE-LANDMARKS.md) |
+
 ## Enterable interiors
 
 | Area | Implementation |

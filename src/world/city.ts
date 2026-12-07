@@ -113,6 +113,7 @@ export class City{
   private landmarks:DowntownLandmarks
   private fountain:SquareFountainWater
   private squareDetails:SquareDetails
+  private crystalSurfaces?:T.Object3D
   private random=rand(80303)
   private terrainColor=new T.Color(0xa5b879)
   private flatTerrain=new T.MeshBasicMaterial({color:this.terrainColor})
@@ -146,7 +147,9 @@ export class City{
     this.landmarks=new DowntownLandmarks(this.f,buildings,software)
     this.obstacles.push(...this.landmarks.towerSupports)
     this.squareDetails=new SquareDetails(scene,software,this.solidWorld)
-    this.square();this.museum();this.districts();buildCampuses(this.f,this.walkable,this.obstacles,software,this.solidWorld);this.venueEntrances();this.landscape()
+    this.square();this.museum();this.districts()
+    buildCampuses(this.f,this.walkable,this.obstacles,software,this.solidWorld,obstacle=>this.detailedObstacle(obstacle))
+    this.venueEntrances();this.landscape()
     this.installGround()
     this.fountain=new SquareFountainWater(scene,software)
   }
@@ -178,6 +181,7 @@ export class City{
   shadows(enabled:boolean){this.terrain.material=enabled?this.litTerrain:this.flatTerrain;this.f.shadows(enabled)}
   update(x:number,z:number,reach:number,night:number,wet:number,time:number,camera?:T.Camera,groundLight?:T.Color){
     this.terrain.visible=reach>1
+    if(this.crystalSurfaces)this.crystalSurfaces.visible=reach>1&&Math.hypot(x-329,z+751)<reach+185
     this.terrain.geometry=reach>1&&northLakeVisible(x,z)?this.lakeGround:
       Math.hypot(x-329,z+751)<420?this.pondGround:
       x>-1340&&x<-845&&z>810&&z<1275?this.creekGround:
@@ -880,7 +884,13 @@ export class City{
       // Preserve the seed used by the hillside trees and shoreline stones.
       for(let value=0;value<5;value++)r()
     }
-    for(const obstacle of buildCrystalBridgesDetail(f,this.software))this.detailedObstacle(obstacle)
+    const {obstacles,mesh}=buildCrystalBridgesDetail(f,this.software)
+    this.crystalSurfaces=mesh
+    for(const obstacle of obstacles)this.detailedObstacle(obstacle)
+    const post=(x:number,y:number,z:number,width:number,height:number,color:number)=>{
+      if(this.software)f.box(x,y,z,width,height,width,color)
+      else f.post(x,y,z,width,height,color)
+    }
     // The visible bases keep the Greenway and east service road clear.
     for(const [x,z,rx,rz,peak] of [[252,-872,67,34,16],[311,-899,61,32,27],[395,-886,85,32,24],[463,-852,57,29,26],[494,-794,30,64,34],[498,-714,24,61,28]]){
       f.shape('hill',x,-1,z,rx*2,(peak+1)*2,rz*2,choose([0x708858,0x829263,0x7e946b],r))
@@ -897,9 +907,31 @@ export class City{
       f.shape('hill',X,.1,Z,10+r()*10,1.45+r(),7+r()*5,0x8b996b)
       for(let j=0;j<3;j++){const xx=X+(r()-.5)*7,zz=Z+(r()-.5)*4;f.shape('crown',xx,1.26,zz,2.5,1.95,2.8,choose(leaves,r))}
     }
+    // The wooded west slope sits behind the existing Greenway instead of across
+    // it. The southern ravine shoulder leaves the plaza and service drives open.
+    const forest=rand(49126), ravineTint=[0x4d713f,0x547e4b,0x416345,0x6f8a50,0x3c633f]
+    for(const [x,z,rx,rz,peak] of [[109,-812,23,29,9],[111,-759,24,27,14],[122,-704,21,24,9],[296,-596,44,17,6]]){
+      f.shape('hill',x,-1,z,rx*2,(peak+1)*2,rz*2,choose(ravineTint,forest))
+      this.detailedObstacle({x,z,w:rx*1.06,d:rz*1.04})
+      for(let i=0;i<(this.software?10:16);i++){
+        const a=tau*forest(),rr=Math.sqrt(forest())*.87,tx=x+Math.cos(a)*rx*rr,tz=z+Math.sin(a)*rz*rr
+        const h=6.2+forest()*6.8, crown=h*(.39+forest()*.10)
+        tree(f,tx,tz,h,crown,choose(ravineTint,forest),forest(),(peak+1)*Math.sqrt(1-rr*rr)-1.55)
+      }
+    }
+    for(const [x,z,rx,rz] of [[175,-854,18,22],[197,-625,20,16],[286,-619,35,12],[338,-618,19,12],[502,-655,14,17]]){
+      for(let i=0;i<(this.software?5:8);i++){
+        const a=tau*forest(),rr=Math.sqrt(forest()),tx=x+Math.cos(a)*rx*rr,tz=z+Math.sin(a)*rz*rr
+        if(roadDistance(tx,tz)<6)continue
+        const h=6.8+forest()*7.0
+        const tint=choose(ravineTint,forest),seed=forest()
+        if(this.software)tree(f,tx,tz,h,h*.43,tint,seed,.025)
+        else drawRegionalTree(f,tx,tz,h,h*.43,tint,seed,false)
+      }
+    }
     f.box(206,.72,-657,19.5,.35,3.8,0xb29e7d,'paint',-.35)
     this.solidWorld.boxAt(206,.72,-657,19.5,.35,3.8,-.35,true)
-    for(let i=0;i<5;i++){const x=198+i*3.8,z=-662+i*1.36;f.post(x,1.22,z,.17,2.05,0x846e52);if(i<4)f.bar(x,2.13,z,x+3.8,2.13,z+1.36,.095,0x96866b)}
+    for(let i=0;i<5;i++){const x=198+i*3.8,z=-662+i*1.36;post(x,1.22,z,.17,2.05,0x846e52);if(i<4)f.bar(x,2.13,z,x+3.8,2.13,z+1.36,.095,0x96866b)}
     const apronHeight=.083
     f.box(429,apronHeight-.06,-641,49,.12,25,0xb8ad94,'paving')
     this.walkable.add(429,-641,49,25,apronHeight)
@@ -914,7 +946,7 @@ export class City{
         this.walkable.add(x,z,museumServiceRoadWidth,length,surfaceHeight,yaw)
       }
     }
-    for(let j=0;j<7;j++){const X=403+j*8.5;f.post(X,1.15,-633,.27,2.2,iron);f.shape('ball',X,2.31,-633,.35,.23,.35,0xffe1ab,'lamp')}
+    for(let j=0;j<7;j++){const X=403+j*8.5;post(X,1.15,-633,.27,2.2,iron);f.shape('ball',X,2.31,-633,.35,.23,.35,0xffe1ab,'lamp')}
     for(let i=0;i<4;i++){
       const x=189+i*13,z=-610+i*3.1
       for(let j=0;j<3;j++)f.shape('box',x+(j-1)*.92,1.6+Math.sin(j+1)*.7,z,.63,3.5+j*.65,1.13,0xac664d,'paint',i*.42,(j-1)*.37)

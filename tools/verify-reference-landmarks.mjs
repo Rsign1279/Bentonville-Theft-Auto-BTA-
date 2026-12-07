@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import {mkdir, readFile, writeFile} from 'node:fs/promises'
 import {resolve} from 'node:path'
-import {adapter, frames, launch, observe, start, state, url} from './browser.mjs'
+import {adapter, frames, launch, observe, settings, start, state, url} from './browser.mjs'
 
 const viewport = {width: 1280, height: 720}
 const query = '?verify&padverify&quality=performance'
@@ -15,14 +15,14 @@ const rounds = Number(process.env.REFERENCE_LANDMARK_ROUNDS || 3)
 const count = Number(process.env.REFERENCE_LANDMARK_FRAMES || 60)
 const baseline = process.env.REFERENCE_LANDMARK_BASELINE
   ? JSON.parse(await readFile(resolve(process.env.REFERENCE_LANDMARK_BASELINE), 'utf8')) : null
-assert.ok(['all', 'runtime', 'perf'].includes(lane), 'REFERENCE_LANDMARK_LANE must be all, runtime or perf')
+assert.ok(['all', 'runtime', 'perf', 'capture'].includes(lane), 'REFERENCE_LANDMARK_LANE must be all, runtime, perf or capture')
 assert.ok(Number.isInteger(rounds) && rounds >= 3 && rounds <= 10, 'Three to ten timing rounds are supported')
 assert.ok(Number.isInteger(count) && count >= 48 && count <= 240, '48 to 240 rendered frame intervals per round')
 
 const runtime = [
   {room: 'lobby', name: 'Crystal Bridges Lobby', door: [398, -650.6], yaw: Math.PI,
     service: {point: [6800, 6194.4], prompt: 'Pick up a gallery map', text: /Admission is free/}},
-  {room: 'museum', name: 'Crystal Bridges', door: [429, -651], yaw: Math.PI,
+  {room: 'museum', name: 'Crystal Bridges', door: [429, -651], exit: [429, -649.5], yaw: Math.PI,
     service: {point: [6380, 6185.5], prompt: 'Read the exhibit label', text: /Pond at Dusk/}},
   {room: 'commons', campus: 'commons', name: 'Bentonville Community Center', door: [-1270, 1660.6], yaw: 0,
     service: {point: [7042.5, 6189], prompt: 'Take free throws', field: 'shots'}},
@@ -33,8 +33,8 @@ const runtime = [
 ]
 
 const referenceViews = [
-  {id: 'cb-1', eye: [352, 94, -615], aim: [332, 3, -751], hour: 19.75, timed: true},
-  {id: 'cb-2', eye: [233, 108, -644], aim: [335, 4, -759], hour: 14.8},
+  {id: 'cb-1', eye: [352, 94, -615], aim: [332, 3, -751], hour: 18.58, timed: true},
+  {id: 'cb-2', eye: [450, 126, -903], aim: [335, 5, -746], hour: 14.8},
   {id: 'commons-3', eye: [-1323, 2.9, 1625], aim: [-1268, 3.7, 1657], hour: 15.2, timed: true},
   {id: 'commons-4', eye: [-1222, 2.8, 1793], aim: [-1268, 5.2, 1735], hour: 15.2},
   {id: 'tiger-5', eye: [1020, 230, 1388], aim: [912, 0, 1388], hour: 15.2},
@@ -45,7 +45,7 @@ const selection = process.env.REFERENCE_LANDMARK_ONLY?.split(',') ?? referenceVi
 assert.ok(selection.length && new Set(selection).size === selection.length &&
   selection.every(id => referenceViews.some(view => view.id === id)), 'Unknown or repeated reference view ID')
 
-const report = {label, revision, url, renderer, viewport, lane, rounds, count, runtime: [], scenes: [], failures: []}
+const report = {label, revision, url, renderer, viewport, lane, rounds, count, runtime: [], scenes: [], captures: [], failures: []}
 const slot = 'ozark-after-hours.slot.1'
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
 
@@ -185,7 +185,8 @@ async function runtimeChecks(browser) {
       await page.keyboard.press('f')
       await inRoom(page, '')
       const street = await state(page)
-      assert.ok(distance(street, {x: fixture.door[0], z: fixture.door[1]}) < .85,
+      const [exitX, exitZ] = fixture.exit ?? fixture.door
+      assert.ok(distance(street, {x: exitX, z: exitZ}) < .85,
         `${fixture.name} exits through its original public door`)
       report.runtime.push({room: fixture.room, campus: fixture.campus, exterior, interior,
         approach: {x: approach.x, z: approach.z}, walked: {x: walked.x, z: walked.z},
@@ -323,11 +324,40 @@ async function exteriorBudget(browser) {
   assert.deepEqual(report.failures, [], 'All matched exterior draw budgets passed')
 }
 
+async function comparisonScreenshots(browser) {
+  const context = await browser.newContext({viewport})
+  try {
+    const page = await context.newPage()
+    const clean = observe(page)
+    await start(page, query)
+    await settings(page, {resolution: 1, distance: 500})
+    await page.addStyleTag({content: '.oz-ui, .oz-phone { visibility: hidden !important }'})
+    for (const fixture of referenceViews.filter(view => selection.includes(view.id))) {
+      const takes = [fixture]
+      if (fixture.timed && process.env.REFERENCE_LANDMARK_LIGHTS === '1') {
+        for (const [light, hour] of [['day', 15.2], ['dusk', 18.58], ['night', 21.15]]) {
+          takes.push({...fixture, id: `${fixture.id}-${light}`, hour})
+        }
+      }
+      for (const {id, ...view} of takes) {
+        await page.evaluate(view => window.__game.landmarkView(view), view)
+        await frames(page, 8)
+        const debug = await state(page)
+        assert.equal(debug.resolution, 1)
+        assert.equal(debug.drawDistance, 500)
+        report.captures.push({fixture: {id, ...view}, ...(await capture(page, id))})
+      }
+    }
+    clean.assertClean()
+  } finally { await context.close() }
+}
+
 await mkdir(output, {recursive: true})
 const browser = await launch(renderer)
 try {
-  if (lane !== 'perf') await runtimeChecks(browser)
-  if (lane !== 'runtime') await exteriorBudget(browser)
+  if (lane === 'all' || lane === 'runtime') await runtimeChecks(browser)
+  if (lane === 'all' || lane === 'perf') await exteriorBudget(browser)
+  if (lane === 'capture') await comparisonScreenshots(browser)
 } catch (error) {
   report.error = String(error)
   throw error

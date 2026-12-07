@@ -157,6 +157,15 @@ and online moderation are part of the Phase 6 regression runs. [Realism review](
 | Photos | Only small surface crops from verified credited sources are included. The texture crops contain masonry, stucco or roof material. The whole reference photos stay at their source URLs. [Credits](CREDITS.md#world-detail-sources) |
 | Online | The changes affect world presentation. Invite codes, quick-chat presets, moderation, privacy, and the disabled real-money control remain governed by their existing tests. |
 
+## Reference landmark exteriors
+
+| Area | Review |
+| --- | --- |
+| Place identity | Crystal Bridges and the three civic campuses use their public place names and recognizable architectural cues. School artwork, including the tiger motif, uses original shapes. |
+| Visitor activities | The museum lobby and gallery retain their visitor activities. The two schools and Community Center retain their normal indoor recreation and learning activities and their campus safe zones. The outdoor slide, parking vehicles and buses are scenery. |
+| Child-safe presentation | The campus additions depict everyday paths, accessible stalls, school drop-off, an aquatic center and landscaped grounds. Existing restrictions on pursuit, practice gear and street actions still govern the sites. |
+| References and assets | Supplied photos were consulted for site cues. The shipped exteriors and comparison diagrams are original, and the museum retains the earlier credited copper and concrete atlas. [Credits](CREDITS.md#reference-landmark-exteriors) |
+
 ## Enterable interiors
 
 | Area | Review |
