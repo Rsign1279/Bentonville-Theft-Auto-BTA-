@@ -1,7 +1,7 @@
 /** WebSocket connection manager: hello handshake, heartbeat, silence detection and
  * reconnect with exponential backoff and jitter. Timers and the socket class are
  * injectable so unit tests can drive it without a network. */
-import {FATAL_ERRORS, HEARTBEAT, HEARTBEAT_SECONDS, MAX_CLIENT_BYTES, PROTOCOL_VERSION, encode, errorForClose, parseServerMessage, utf8Length,
+import {FATAL_ERRORS, HEARTBEAT, HEARTBEAT_SECONDS, MAX_CLIENT_BYTES, PROFILE_TOKEN_PATTERN, PROTOCOL_VERSION, encode, errorForClose, parseServerMessage, utf8Length,
   type ClientMessage, type ErrorCode, type ServerMessage} from './protocol'
 
 export type ConnectionStatus = 'connecting' | 'open' | 'reconnecting' | 'closed'
@@ -22,6 +22,9 @@ export type Timers = {
 export type ConnectionOptions = {
   url: string
   sid: string
+  /** Optional anonymous profile token, read at every hello (so a deleted profile is not sent on
+   * a reconnect). Sent only when it is well formed. */
+  profileToken?: () => string | null | undefined
   onMessage(message: ServerMessage): void
   onStatus(status: ConnectionStatus, error?: ErrorCode | 'unreachable'): void
   socket?: (url: string) => SocketLike
@@ -86,7 +89,7 @@ export class Connection {
     socket.onopen = () => {
       if (this.socket !== socket) return
       this.lastHeard = this.timers.now()
-      this.raw(encode({t: 'hello', v: PROTOCOL_VERSION, sid: this.options.sid}))
+      this.raw(encode(this.hello()))
       this.heartbeat()
     }
     socket.onmessage = ev => {
@@ -109,6 +112,14 @@ export class Connection {
       this.scheduleRetry()
     }
     socket.onerror = () => { /* onclose follows */ }
+  }
+
+  private hello(): ClientMessage {
+    let pt: string | null | undefined
+    try { pt = this.options.profileToken?.() } catch { pt = null }
+    return typeof pt === 'string' && PROFILE_TOKEN_PATTERN.test(pt)
+      ? {t: 'hello', v: PROTOCOL_VERSION, sid: this.options.sid, pt}
+      : {t: 'hello', v: PROTOCOL_VERSION, sid: this.options.sid}
   }
 
   private scheduleRetry() {

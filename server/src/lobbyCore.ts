@@ -22,6 +22,8 @@ export type PlayerRecord = PlayerFields & {
   near: number[]
   /** Last time this player's full state went to players who are far away. */
   farAt: number
+  /** Far players have not seen this player's latest position yet (see flushFar). */
+  farPend: boolean
   /** Send rate this client was told to use. */
   pace: number
   profile?: ProfileRef
@@ -80,7 +82,7 @@ export class LobbyCore {
   /** Re-adds a player after the Durable Object woke from hibernation. Records saved by an
    * older build get the fields added since. */
   restore(record: PlayerRecord) {
-    record.near ??= []; record.farAt ??= 0; record.pace ??= SEND_HZ
+    record.near ??= []; record.farAt ??= 0; record.farPend ??= false; record.pace ??= SEND_HZ
     record.pendSeconds ??= 0; record.pendMeters ??= 0; record.lastSt ??= 0; record.counted ??= false; record.hosted ??= false
     this.players.set(record.pid, record)
   }
@@ -101,11 +103,20 @@ export class LobbyCore {
     const key = this.sidKey(sid)
     if (this.meta.blocked.includes(key)) return {error: 'blocked'}
     const existing = this.bySid(key)
+    // One seat per profile per lobby: a copied token in a second seat earns nothing twice.
+    if (profile) { const id = profile.id; if ([...this.players.values()].some(o => o !== existing && o.profile?.id === id)) profile = undefined }
     if (existing) {
       // Same browser reconnecting while its old socket lingers: take over the seat.
       const old = existing.conn
       existing.conn = conn
-      if (profile && !existing.profile) existing.profile = profile
+      // The new hello decides the profile (it may have been restored, i.e. a newer token
+      // version, or deleted). Progress so far goes to the profile it was earned under.
+      if (existing.profile?.id !== profile?.id || existing.profile?.tv !== profile?.tv) {
+        this.credit(existing)
+        if (existing.profile?.id !== profile?.id) existing.counted = false
+        if (profile) existing.profile = profile
+        else delete existing.profile
+      }
       this.sink.close(old, CLOSE_CODES.replaced, 'replaced')
       this.welcome(existing)
       this.dirty.add(existing.pid)
@@ -126,7 +137,7 @@ export class LobbyCore {
       pid, conn, sid: key, name: displayName(seed), joined: now, placed: false, moveAt: now, budget: 0, strikes: 0,
       x: 0, y: 0, z: 0, r: 0, k: 0, a: 0, l: 0,
       buckets: Object.fromEntries(rules.map(k => [k, bucket(RATE[k], now)])) as PlayerRecord['buckets'],
-      near: [], farAt: 0, pace: SEND_HZ, pendSeconds: 0, pendMeters: 0, lastSt: 0, counted: false, hosted: creator,
+      near: [], farAt: 0, farPend: false, pace: SEND_HZ, pendSeconds: 0, pendMeters: 0, lastSt: 0, counted: false, hosted: creator,
       ...(profile ? {profile} : {}),
     }
     // Until a player has sent a position they count as near everyone, so the first state
@@ -325,6 +336,7 @@ export class LobbyCore {
     const mine = full(r)
     const farDue = now - r.farAt >= FAR_UPDATE_MS
     if (farDue) r.farAt = now
+    let farMissed = false
     const touched: PlayerRecord[] = []
     for (const o of this.players.values()) {
       if (o.pid === r.pid) continue
@@ -340,8 +352,29 @@ export class LobbyCore {
         this.sink.send(r.conn, full(o))
       } else if (isNear) this.sink.send(o.conn, delta)
       else if (farDue) this.sink.send(o.conn, mine)
+      else farMissed = true
     }
+    // Far players must still get the final position after the mover stops (flushFar).
+    r.farPend = farMissed
     this.pace(r)
     for (const o of touched) this.pace(o)
+  }
+
+  /** Sends far players the latest position of anyone whose last move they have not seen and
+   * whose FAR_UPDATE_MS has passed (otherwise a player who stops would stay shown where they
+   * were up to a second earlier). Returns the milliseconds until the next one is due, or -1. */
+  flushFar(now: number) {
+    let next = -1
+    for (const r of this.players.values()) {
+      if (!r.farPend) continue
+      const wait = r.farAt + FAR_UPDATE_MS - now
+      if (wait > 0) { next = next < 0 ? wait : Math.min(next, wait); continue }
+      r.farPend = false
+      r.farAt = now
+      this.dirty.add(r.pid)
+      const mine = full(r)
+      for (const o of this.players.values()) if (o.pid !== r.pid && !r.near.includes(o.pid)) this.sink.send(o.conn, mine)
+    }
+    return next
   }
 }

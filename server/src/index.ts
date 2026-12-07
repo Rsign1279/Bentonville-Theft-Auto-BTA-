@@ -35,6 +35,20 @@ function cors(request: Request, env: Env): Record<string, string> {
 const json = (body: unknown, status: number, headers: Record<string, string>) =>
   new Response(JSON.stringify(body), {status, headers: {'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...headers}})
 const numberVar = (value: string | undefined, fallback: number) => Number(value) > 0 ? Number(value) : fallback
+/** Like numberVar, but 0 is allowed (e.g. COUNTS_CACHE_SECONDS=0 turns the cache off). */
+const wholeVar = (value: string | undefined, fallback: number) => value !== undefined && value.trim() !== '' && Number(value) >= 0 ? Number(value) : fallback
+
+/** Request bodies here are tiny ({max} or {code}); anything bigger is ignored unread. */
+const BODY_LIMIT = 1024
+async function smallJson(request: Request): Promise<Record<string, unknown>> {
+  if (Number(request.headers.get('Content-Length') ?? 0) > BODY_LIMIT) return {}
+  try {
+    const text = await request.text()
+    if (text.length > BODY_LIMIT) return {}
+    const value: unknown = JSON.parse(text)
+    return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
+  } catch { return {} }
+}
 
 function random32() { return crypto.getRandomValues(new Uint32Array(1))[0] }
 
@@ -42,14 +56,21 @@ function random32() { return crypto.getRandomValues(new Uint32Array(1))[0] }
  * Cloudflare rate-limiting rule on /lobbies/ and /profiles (see docs/HOSTING.md). */
 class Limiter {
   private hits = new Map<string, number[]>()
-  constructor(private readonly windowMs: number) {}
+  constructor(private readonly windowMs: number, private readonly maxKeys = 5000) {}
   allow(key: string, now: number, limit: number) {
     const recent = (this.hits.get(key) ?? []).filter(t => now - t < this.windowMs)
     if (recent.length >= limit) { this.hits.set(key, recent); return false }
     recent.push(now)
+    this.hits.delete(key) // re-insert so Map order is least recently used first
     this.hits.set(key, recent)
-    if (this.hits.size > 5000) this.hits.clear()
+    if (this.hits.size > this.maxKeys) this.prune(now)
     return true
+  }
+  /** Bounded memory: drop addresses whose window has passed, then the least recently used.
+   * (Clearing everything would hand every address a fresh allowance.) */
+  private prune(now: number) {
+    for (const [k, times] of this.hits) if (!times.length || now - times[times.length - 1] >= this.windowMs) this.hits.delete(k)
+    for (const k of this.hits.keys()) { if (this.hits.size <= this.maxKeys * .9) break; this.hits.delete(k) }
   }
 }
 const creations = new Limiter(CREATE_WINDOW_MS), joins = new Limiter(JOIN_WINDOW_MS)
@@ -69,7 +90,7 @@ function refuseSocket(code: ErrorCode) {
 let cached: {at: number; totals: Totals | null} = {at: 0, totals: null}
 /** Adds up the stats shards (counts only), cached briefly per isolate. Null if unavailable. */
 async function totals(env: Env, now = Date.now()): Promise<Totals | null> {
-  const ttl = Number(env.COUNTS_CACHE_SECONDS ?? 15) * 1000
+  const ttl = wholeVar(env.COUNTS_CACHE_SECONDS, 15) * 1000
   if (cached.totals && now - cached.at < ttl) return cached.totals
   try {
     const parts = await Promise.all(Array.from({length: STATS_SHARDS}, (_, i) => env.STATS.get(env.STATS.idFromName(`stats-${i}`)).totals()))
@@ -92,7 +113,7 @@ async function profiles(request: Request, env: Env, path: string, headers: Recor
     if (path === '/profiles/restore' && request.method === 'POST') {
       if (onlineOff(env)) return json({error: 'off'}, 503, headers)
       if (!restores.allow(address(request), now, RESTORE_LIMIT)) return json({error: 'rate'}, 429, headers)
-      const body = await request.json().catch(() => ({})) as {code?: unknown}
+      const body = await smallJson(request)
       const restored = typeof body.code === 'string' && body.code.length <= 40 ? await restoreProfile(db, secret, body.code, now) : null
       return restored ? json(restored, 200, headers) : json({error: 'unknown'}, 404, headers)
     }
@@ -129,7 +150,7 @@ export default {
       if (!creations.allow(address(request), Date.now(), numberVar(env.CREATE_LIMIT, CREATE_LIMIT))) return json({error: 'rate'}, 429, headers)
       const t = await totals(env)
       if (t && (t.lobbies >= numberVar(env.MAX_LOBBIES, MAX_LOBBIES) || t.players >= numberVar(env.MAX_ONLINE_PLAYERS, MAX_ONLINE_PLAYERS))) return json({error: 'busy'}, 503, headers)
-      const body = await request.json().catch(() => ({})) as {max?: unknown}
+      const body = await smallJson(request)
       const requested = typeof body.max === 'number' && Number.isFinite(body.max) ? body.max : Number(env.MAX_PLAYERS || 16)
       const max = Math.min(MAX_PLAYERS_LIMIT, Math.max(MIN_PLAYERS_LIMIT, Math.round(requested) || 16))
       try {

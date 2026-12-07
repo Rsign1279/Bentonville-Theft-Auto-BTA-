@@ -12,10 +12,11 @@ const {outputFiles: [bundle]} = await build({
 });
 const m = await import(`data:text/javascript;base64,${Buffer.from(bundle.text).toString('base64')}`);
 const sid = 'a'.repeat(32);
+const V = m.PROTOCOL_VERSION;
 
 test('client messages are validated, cleaned and size-limited', () => {
-  assert.deepEqual(m.parseClientMessage(JSON.stringify({t: 'hello', v: 1, sid, extra: 'x'})), {t: 'hello', v: 1, sid});
-  assert.equal(m.parseClientMessage(JSON.stringify({t: 'hello', v: 1, sid: 'not-hex!'})), null);
+  assert.deepEqual(m.parseClientMessage(JSON.stringify({t: 'hello', v: V, sid, extra: 'x'})), {t: 'hello', v: V, sid});
+  assert.equal(m.parseClientMessage(JSON.stringify({t: 'hello', v: V, sid: 'not-hex!'})), null);
   assert.equal(m.parseClientMessage('{"t":"nope"}'), null);
   assert.equal(m.parseClientMessage('not json'), null);
   assert.equal(m.parseClientMessage('[1,2]'), null);
@@ -67,7 +68,7 @@ test('host actions, reports, world and coop messages are validated', () => {
 });
 
 test('server messages are validated on the client', () => {
-  const welcome = {t: 'welcome', v: 1, you: 2, code: 'BCDF23', host: 1, locked: false, max: 16, world: {h: 12, rw: 0},
+  const welcome = {t: 'welcome', v: V, you: 2, code: 'BCDF23', host: 1, locked: false, max: 16, world: {h: 12, rw: 0},
     players: [{p: 1, n: 'Teal Heron 42', x: 1, y: 0, z: 2, r: 0, k: 0, a: 0, l: 0}]};
   assert.deepEqual(m.parseServerMessage(JSON.stringify(welcome)), welcome);
   assert.equal(m.parseServerMessage(JSON.stringify({...welcome, code: 'AEIOU1'})), null);
@@ -125,4 +126,92 @@ test('token bucket limits bursts and refills over time', () => {
   assert.equal(m.take(b, rule, 2000), false);
   assert.equal(m.take(b, rule, 1e7), true);
   assert.ok(b.tokens <= rule.capacity);
+});
+
+// ---------------------------------------------------------------- protocol v2
+
+const goodToken = `p1.${'A'.repeat(22)}.1.${'b'.repeat(43)}`;
+
+test('v2: protocol version is 2', () => {
+  assert.equal(m.PROTOCOL_VERSION, 2);
+});
+
+test('v2: hello profile token is kept when well-formed and dropped otherwise', () => {
+  assert.deepEqual(m.parseClientMessage(JSON.stringify({t: 'hello', v: V, sid, pt: goodToken})), {t: 'hello', v: V, sid, pt: goodToken});
+  assert.deepEqual(m.parseClientMessage(JSON.stringify({t: 'hello', v: V, sid, pt: `p1.${'A'.repeat(22)}.123456789.${'_'.repeat(43)}`})).pt.split('.')[2], '123456789');
+  const bad = [
+    '', 'p1', goodToken + 'x', goodToken.replace('p1.', 'p2.'), `p1.${'A'.repeat(21)}.1.${'b'.repeat(43)}`, `p1.${'A'.repeat(22)}.0.${'b'.repeat(43)}`,
+    `p1.${'A'.repeat(22)}.01.${'b'.repeat(43)}`, `p1.${'A'.repeat(22)}.1234567890.${'b'.repeat(43)}`, `p1.${'A'.repeat(22)}.1.${'b'.repeat(42)}=`,
+    `p1.${'A'.repeat(22)}.1.${'+'.repeat(43)}`, `p1.${'A'.repeat(22)}.-1.${'b'.repeat(43)}`, ` ${goodToken}`, `${goodToken}\n`,
+  ];
+  for (const pt of bad) assert.deepEqual(m.parseClientMessage(JSON.stringify({t: 'hello', v: V, sid, pt})), {t: 'hello', v: V, sid}, `dropped: ${JSON.stringify(pt)}`);
+  for (const pt of [42, null, {}, ['x'], true]) assert.deepEqual(m.parseClientMessage(JSON.stringify({t: 'hello', v: V, sid, pt})), {t: 'hello', v: V, sid});
+  // A bad token never fails the hello itself: the player still joins, just without a profile.
+  assert.equal(m.PROFILE_TOKEN_PATTERN.test(goodToken), true);
+});
+
+test('v2: welcome profile flag and pace messages are validated', () => {
+  const welcome = {t: 'welcome', v: V, you: 1, code: 'BCDF23', host: 1, locked: false, max: 16, world: null, players: []};
+  assert.equal(m.parseServerMessage(JSON.stringify({...welcome, pf: 1})).pf, 1);
+  for (const pf of [0, 2, true, '1']) assert.equal('pf' in m.parseServerMessage(JSON.stringify({...welcome, pf})), false, `pf ${pf}`);
+  assert.equal('pf' in m.parseServerMessage(JSON.stringify(welcome)), false);
+  assert.deepEqual(m.parseServerMessage(JSON.stringify({t: 'pace', hz: m.FAR_HZ})), {t: 'pace', hz: m.FAR_HZ});
+  assert.deepEqual(m.parseServerMessage(JSON.stringify({t: 'pace', hz: m.SEND_HZ})), {t: 'pace', hz: m.SEND_HZ});
+  assert.deepEqual(m.parseServerMessage('{"t":"pace","hz":1}'), {t: 'pace', hz: 1});
+  for (const hz of [0, -1, m.SEND_HZ + 1, 2.5, '2', null, 1e9]) assert.equal(m.parseServerMessage(JSON.stringify({t: 'pace', hz})), null, `hz ${hz}`);
+  assert.equal(m.parseServerMessage('{"t":"pace"}'), null);
+  assert.ok(m.FAR_HZ >= 1 && m.FAR_HZ < m.SEND_HZ);
+  assert.ok(m.NEAR_ENTER < m.NEAR_EXIT, 'hysteresis: leaving range needs a larger distance than entering');
+});
+
+test('v2: busy and off errors have their own close codes and are fatal', () => {
+  assert.equal(m.CLOSE_CODES.busy, 4011);
+  assert.equal(m.CLOSE_CODES.off, 4012);
+  assert.equal(m.errorForClose(4011), 'busy');
+  assert.equal(m.errorForClose(4012), 'off');
+  assert.deepEqual(m.parseServerMessage('{"t":"err","code":"busy"}'), {t: 'err', code: 'busy'});
+  assert.deepEqual(m.parseServerMessage('{"t":"err","code":"off"}'), {t: 'err', code: 'off'});
+  assert.ok(m.FATAL_ERRORS.includes('busy') && m.FATAL_ERRORS.includes('off'));
+  assert.ok(!m.FATAL_ERRORS.includes('rate') && !m.FATAL_ERRORS.includes('timeout'), 'rate and timeout may retry');
+  const codes = Object.values(m.CLOSE_CODES);
+  assert.equal(new Set(codes).size, codes.length, 'close codes are unique');
+  assert.ok(codes.every(c => c >= 4000 && c <= 4999), 'application close code range');
+});
+
+test('v2: recovery codes are generated, formatted and normalized', () => {
+  let seed = 11;
+  const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0);
+  const seen = new Set();
+  for (let i = 0; i < 2000; i++) {
+    const code = m.generateRecoveryCode(random);
+    assert.equal(code.length, m.RECOVERY_LENGTH);
+    assert.ok([...code].every(c => m.CODE_ALPHABET.includes(c)) && m.codeIsClean(code), code);
+    const shown = m.formatRecoveryCode(code);
+    assert.match(shown, /^[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/);
+    assert.equal(m.normalizeRecoveryCode(shown), code);
+    assert.equal(m.normalizeRecoveryCode(shown.toLowerCase().replace(/-/g, ' ')), code);
+    seen.add(code);
+  }
+  assert.equal(seen.size, 2000);
+  // A source stuck on a blocked word is rerolled.
+  const fixed = [...'FCKBBBBBBBBBBBBB'].map(c => m.CODE_ALPHABET.indexOf(c));
+  let calls = 0;
+  const stuck = () => (calls++ < 16 ? fixed[calls - 1] : 0);
+  assert.ok(!m.generateRecoveryCode(stuck).includes('FCK'));
+  for (const bad of ['', 'BCDF-GHJK-MNPQ-RST', 'BCDF-GHJK-MNPQ-RSTVW', 'BCDF-GHJK-MNPQ-RSTO', 'BCDF-GHJK-MNPQ-RST1', 'AEIO-UBCD-FGHJ-KMNP', 'x'.repeat(100)]) {
+    assert.equal(m.normalizeRecoveryCode(bad), null, bad);
+  }
+  assert.equal(m.normalizeRecoveryCode(' bcdf ghjk-mnpq\trstv '), 'BCDFGHJKMNPQRSTV');
+});
+
+test('v2: town rank follows active play time', () => {
+  assert.equal(m.townRank(0), 'New in Town');
+  assert.equal(m.townRank(3599), 'New in Town');
+  assert.equal(m.townRank(3600), 'Regular');
+  assert.equal(m.townRank(5 * 3600 - 1), 'Regular');
+  assert.equal(m.townRank(5 * 3600), 'Local');
+  assert.equal(m.townRank(20 * 3600), 'Town Legend');
+  assert.equal(m.townRank(1e9), 'Town Legend');
+  assert.equal(m.townRank(-5), 'New in Town');
+  for (const r of m.TOWN_RANKS) assert.match(r.name, /^[A-Za-z ]+$/);
 });

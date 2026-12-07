@@ -1,9 +1,14 @@
-/** Online panels: host/join, lobby screen (players, share code, host controls, mute/report),
- * quick-chat wheel and a small in-game chat feed. Every string shown to players is either
- * written here or a server-generated name; nothing typed by another player is ever shown. */
+/** Online panels: host/join, the optional anonymous profile panel, lobby screen (players,
+ * share code, host controls, mute/report), quick-chat wheel and a small in-game chat feed.
+ * Every string shown to players is either written here or a server-generated name; nothing
+ * typed by another player is ever shown. */
 import './online.css'
+import type {ProfileClient, ProfileView} from './profile'
 import {QUICK_CHAT, REPORT_LABELS, REPORT_REASONS, normalizeShareCode, type CoopSymbol} from './protocol'
 import type {OnlineSession} from './session'
+
+/** What the menu needs from the profile client (ProfileClient satisfies it; tests can fake it). */
+export type ProfileApi = Pick<ProfileClient, 'has' | 'create' | 'restore' | 'read' | 'remove'>
 
 export type MenuActions = {
   host(): void
@@ -42,6 +47,9 @@ export function endedMessage(reason: string) {
     case 'bad-message': return 'Something went wrong talking to the server. Try joining again.'
     case 'timeout': return 'The connection timed out. Try joining again.'
     case 'unreachable': return "Couldn't reach the online server. Check your internet and try again."
+    case 'busy': return 'The online server is busy right now. Try again in a few minutes.'
+    case 'off': return 'Online play is turned off right now. Single player still works.'
+    case 'create-rate': return "You've made a lot of lobbies in a short time. Wait a few minutes and try again."
     default: return ''
   }
 }
@@ -57,7 +65,15 @@ export class OnlineMenu {
   private copied = ''
   private prefill = ''
   private lastHtml = ''
-  constructor(private readonly actions: MenuActions, private readonly view: () => MenuView) {
+  // Profile panel state. The recovery code lives only here and in the DOM, until "Done".
+  private profileView: ProfileView | null = null
+  private profileNote = ''
+  private profileBusy = ''
+  private confirmDelete = false
+  private recovery: string | null = null
+  private restored = false
+  private clearRestoreInput = false
+  constructor(private readonly actions: MenuActions, private readonly view: () => MenuView, private readonly profiles: ProfileApi | null = null) {
     this.root.className = 'bta-online'
     this.root.setAttribute('role', 'dialog')
     this.root.setAttribute('aria-modal', 'true')
@@ -81,7 +97,10 @@ export class OnlineMenu {
     }
     this.root.addEventListener('click', click)
     this.wheel.addEventListener('click', click)
-    this.root.addEventListener('submit', e => { e.preventDefault(); this.act('join', null) })
+    this.root.addEventListener('submit', e => {
+      e.preventDefault()
+      this.act((e.target as HTMLElement).dataset.form === 'restore' ? 'profileRestore' : 'join', null)
+    })
   }
 
   private act(action: string, el: HTMLElement | null) {
@@ -123,8 +142,70 @@ export class OnlineMenu {
       case 'chat': this.actions.chat(Number(el?.dataset.id)); this.toggleWheel(false); return
       case 'relay': this.actions.relay(el!.dataset.symbol as CoopSymbol); break
       case 'back': this.reportFor = 0; this.actions.leave(); break
+      case 'profileCreate': void this.profileTask('Making your profile…', async api => {
+        const r = await api.create()
+        if (r.ok) { this.profileView = r.view; this.showRecovery(r.recovery ?? null, false) } else this.profileNote = r.message
+      }); return
+      case 'profileRestore': {
+        const input = this.root.querySelector<HTMLInputElement>('input[name="recovery"]')
+        const value = input?.value ?? ''
+        void this.profileTask('Restoring your profile…', async api => {
+          const r = await api.restore(value)
+          if (r.ok) { this.profileView = r.view; this.clearRestoreInput = true; this.showRecovery(r.recovery ?? null, true) } else this.profileNote = r.message
+        })
+        return
+      }
+      case 'profileDelete': this.confirmDelete = true; this.profileNote = ''; break
+      case 'profileKeep': this.confirmDelete = false; break
+      case 'profileDeleteYes': this.confirmDelete = false; void this.profileTask('Deleting your profile…', async api => {
+        const r = await api.remove()
+        if (r.ok || r.error === 'signed-out') { this.profileView = null; this.profileNote = r.ok ? 'Your online profile was deleted.' : r.message } else this.profileNote = r.message
+      }); return
+      case 'recoveryDone':
+        // Forget the code: it is removed from memory and, by the re-render below, from the page.
+        this.recovery = null; this.restored = false
+        this.render(true)
+        this.root.querySelector<HTMLElement>('[data-profile] button')?.focus({preventScroll: true})
+        return
     }
     this.render(true)
+  }
+
+  private showRecovery(code: string | null, restored: boolean) {
+    this.recovery = code
+    this.restored = restored
+    this.profileNote = ''
+  }
+
+  /** Runs one profile request with a busy note, then re-renders. One at a time. */
+  private async profileTask(busy: string, task: (api: ProfileApi) => Promise<void>, focusAfter = true) {
+    const api = this.profiles
+    if (!api || this.profileBusy) return
+    this.profileBusy = busy
+    this.profileNote = ''
+    this.render(true)
+    try { await task(api) } catch { this.profileNote = "Couldn't reach the online server. Check your internet and try again." }
+    this.profileBusy = ''
+    if (!api.has) this.profileView = null
+    this.render(true)
+    const focus = this.recovery ? '[data-recovery]' : '[data-profile] button, [data-profile] input'
+    if (focusAfter && this.panelOpen) this.root.querySelector<HTMLElement>(focus)?.focus({preventScroll: true})
+  }
+
+  /** Loads the profile's stats (when this browser has one). Called when the start screen opens. */
+  refreshProfile() {
+    const api = this.profiles
+    if (!api?.has || this.profileBusy || this.recovery) { if (api && !api.has) this.profileView = null; return }
+    void this.profileTask('Loading your profile…', async a => {
+      const r = await a.read()
+      if (r.ok) this.profileView = r.view
+      else { this.profileNote = r.message; if (!a.has) this.profileView = null }
+    }, false)
+  }
+
+  /** Debug view for tests (never includes the token or the recovery code). */
+  profileDebug() {
+    return {has: !!this.profiles?.has, view: this.profileView, busy: this.profileBusy, note: this.profileNote, showingRecovery: !!this.recovery}
   }
 
   open(prefill = '') {
@@ -133,6 +214,8 @@ export class OnlineMenu {
     this.root.hidden = false
     this.render(true)
     this.root.querySelector<HTMLElement>('input, button')?.focus({preventScroll: true})
+    const s = this.view().session
+    if (!s || s.status === 'closed') this.refreshProfile()
   }
   close() { this.panelOpen = false; this.root.hidden = true; this.reportFor = 0 }
 
@@ -154,10 +237,63 @@ export class OnlineMenu {
     const html = this.html(v)
     if (!force && html === this.lastHtml) return
     const typed = this.root.querySelector<HTMLInputElement>('input[name="code"]')?.value
+    const typedRecovery = this.clearRestoreInput ? undefined : this.root.querySelector<HTMLInputElement>('input[name="recovery"]')?.value
+    this.clearRestoreInput = false
+    // Keep keyboard focus on the same control across a re-render.
+    const active = document.activeElement as HTMLElement | null
+    const focusKey = active && active !== this.root && this.root.contains(active)
+      ? active.id ? `#${active.id}` : active.dataset.online ? `[data-online="${active.dataset.online}"]${active.dataset.p ? `[data-p="${active.dataset.p}"]` : ''}` : ''
+      : ''
     this.lastHtml = html
     this.root.innerHTML = html
+    if (focusKey) this.root.querySelector<HTMLElement>(focusKey)?.focus({preventScroll: true})
     const input = this.root.querySelector<HTMLInputElement>('input[name="code"]')
     if (input && typed !== undefined) input.value = typed
+    const recovery = this.root.querySelector<HTMLInputElement>('input[name="recovery"]')
+    if (recovery && typedRecovery !== undefined) recovery.value = typedRecovery
+  }
+
+  /** The recovery code, shown once in a box that stays until "Done, I saved it". */
+  private recoveryHtml(head: string, code: string) {
+    return `${head}<h2 id="bta-recovery-title">${this.restored ? 'Your new recovery code' : 'Your recovery code'}</h2>
+      ${this.restored ? '<p>Your profile is on this device now. Your old code no longer works, and any other device using this profile was signed out.</p>' : '<p>Your online profile is ready.</p>'}
+      <div class="bta-recovery" data-recovery tabindex="-1" role="group" aria-labelledby="bta-recovery-title">
+        <code aria-label="Recovery code: ${esc(code.replace(/-/g, '').split('').join(' '))}">${esc(code)}</code>
+        <p><strong>Write this down or keep it somewhere safe. It's shown only once. Anyone with it can move your profile.</strong></p>
+        <p>Don't share it with anyone, not even friends. You only need it to move your profile to another device.</p>
+      </div>
+      ${button('recoveryDone', 'Done, I saved it')}</div>`
+  }
+
+  /** The optional profile panel on the start screen. */
+  private profileHtml() {
+    if (!this.profiles) return ''
+    const busy = this.profileBusy, dis = busy ? ' disabled' : ''
+    const note = busy ? `<p class="bta-profile-status" role="status">${esc(busy)}</p>`
+      : this.profileNote ? `<p class="bta-note" role="status">${esc(this.profileNote)}</p>` : ''
+    const has = this.profiles.has
+    if (!has) {
+      return `<section class="bta-profile" data-profile aria-labelledby="bta-profile-title"><h3 id="bta-profile-title">Online profile (optional)</h3>
+        <p>A profile keeps your online time, distance, sessions and town rank. It has no name, email, age or location. You get a recovery code, shown only once, to move it to another device.</p>
+        ${note}${button('profileCreate', 'Make an online profile', dis)}
+        <form class="bta-join bta-restore" data-form="restore" autocomplete="off"><label for="bta-recovery-input">Restore with a recovery code</label>
+          <div><input id="bta-recovery-input" name="recovery" type="text" autocomplete="off" inputmode="text" maxlength="24" spellcheck="false" autocapitalize="characters" placeholder="BCDF-GHJK-MNPQ-RSTV" aria-describedby="bta-recovery-help"${dis}>
+          ${button('profileRestore', 'Restore', dis)}</div><small id="bta-recovery-help">Using a code moves the profile here and signs out the other device.</small></form></section>`
+    }
+    const v = this.profileView
+    const stats = v ? `<p>Town rank: <strong data-rank>${esc(v.rank)}</strong></p>
+      <dl class="bta-stats">
+        <div><dt>Hours played</dt><dd>${esc((v.stats.playSeconds / 3600).toFixed(1))}</dd></div>
+        <div><dt>Km travelled</dt><dd>${esc((v.stats.distanceM / 1000).toFixed(1))}</dd></div>
+        <div><dt>Sessions</dt><dd>${esc(String(v.stats.sessions))}</dd></div>
+        <div><dt>Lobbies hosted</dt><dd>${esc(String(v.stats.hosted))}</dd></div>
+      </dl>` : ''
+    const del = this.confirmDelete
+      ? `<div class="bta-note" role="alert"><p><strong>This deletes your online progress for good.</strong> Your recovery code will stop working too.</p>
+          ${button('profileDeleteYes', 'Yes, delete it for good', dis)}${button('profileKeep', 'Keep my profile', dis)}</div>`
+      : button('profileDelete', 'Delete my online profile', dis)
+    return `<section class="bta-profile" data-profile aria-labelledby="bta-profile-title"><h3 id="bta-profile-title">Your online profile</h3>
+      ${stats}${note}<p class="bta-profile-small">Progress counts while you're in a lobby. No name, email, age or location is kept.</p>${del}</section>`
   }
 
   private html(v: MenuView) {
@@ -165,6 +301,7 @@ export class OnlineMenu {
     const head = `<div class="bta-online-card"><div class="bta-kicker">Play online</div>`
     if (v.busy) return `${head}<h2>${esc(v.busy)}</h2><p>Hang tight…</p>${button('back', 'Cancel')}</div>`
     if (!s || !s.open && s.status === 'closed') {
+      if (this.recovery) return this.recoveryHtml(head, this.recovery)
       const ended = v.ended ? `<p class="bta-note" role="alert">${esc(v.ended)}</p>` : ''
       return `${head}<h2>Ride around Bentonville together</h2>${ended}
         <p>Host a lobby and share its code with friends, or join a friend's lobby with their code.</p>
@@ -173,6 +310,7 @@ export class OnlineMenu {
           <div><input id="bta-code" name="code" inputmode="text" maxlength="9" spellcheck="false" autocapitalize="characters" placeholder="BH7K2M" value="${esc(this.prefill)}" aria-describedby="bta-code-help">
           ${button('join', 'Join')}</div><small id="bta-code-help" data-help></small></form>
         <ul class="bta-safety"><li>Chat is quick messages only. No typing, no voice.</li><li>Everyone gets a made-up name like “Teal Heron 42”.</li><li>You can mute or report anyone. Hosts can remove players.</li></ul>
+        ${this.profileHtml()}
         ${button('close', v.inGame ? 'Back to the game' : 'Back')}</div>`
     }
     if (!s.open) return `${head}<h2>Reconnecting…</h2><p>Lost the connection for a moment. Trying again.</p>${button('leave', 'Leave lobby')}</div>`
@@ -189,6 +327,7 @@ export class OnlineMenu {
     const copied = this.copied ? `<small role="status">${this.copied === 'copyCode' ? 'Code copied!' : 'Link copied!'}</small>` : ''
     return `${head}<h2>Lobby <span class="bta-code" data-code>${esc(s.code)}</span></h2>
       <p>Share this code or link with friends you know. ${s.locked ? '<strong>Locked: nobody new can join.</strong>' : ''}</p>
+      ${s.profile ? '<p class="bta-profile-small" data-profile-on>Your online profile is counting your progress.</p>' : ''}
       <div class="bta-row">${button('copyCode', 'Copy code')}${button('copyLink', 'Copy link')}${host ? button('lock', s.locked ? 'Unlock lobby' : 'Lock lobby') : ''}${copied}</div>
       <h3>Players (${s.players.size + 1}/${s.max})</h3><ul class="bta-players">${rows}</ul>
       ${relay}

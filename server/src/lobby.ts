@@ -8,7 +8,7 @@
 import {DurableObject} from 'cloudflare:workers'
 import {CLOSE_CODES, HEARTBEAT, MAX_CLIENT_BYTES, PROTOCOL_VERSION, encode, parseClientMessage, type ErrorCode, type ServerMessage} from '../../src/online/protocol'
 import {LobbyCore, newMeta, type LobbyMeta, type LobbySink, type PlayerRecord, type ProfileRef} from './lobbyCore'
-import {creditProfile, secretOk, verifyToken} from './profiles'
+import {creditProfile, profileCurrent, secretOk, verifyToken} from './profiles'
 import {LOBBY_REPORT_MS, lobbyKey, statsShard} from './stats'
 import type {Env} from './env'
 
@@ -19,7 +19,8 @@ export const EMPTY_LOBBY_MS = 2 * 60 * 1000
 /** A socket must say hello within this long. */
 const HELLO_MS = 10 * 1000
 
-export const onlineOff = (env: Env) => String(env.ONLINE_ENABLED ?? '').trim().toLowerCase() === 'false'
+/** Kill switch: ONLINE_ENABLED "false" (or "0", "off", "no") turns online play off. */
+export const onlineOff = (env: Env) => ['false', '0', 'off', 'no'].includes(String(env.ONLINE_ENABLED ?? '').trim().toLowerCase())
 
 export class Lobby extends DurableObject<Env> {
   private core: LobbyCore | null = null
@@ -29,6 +30,9 @@ export class Lobby extends DurableObject<Env> {
   private reportedAt = 0
   private reporting = false
   private reportNext = -1
+  /** Pending send of far players' final positions (see LobbyCore.flushFar). An in-memory timer
+   * of at most FAR_UPDATE_MS, only while players are moving, so it never blocks hibernation long. */
+  private farTimer: ReturnType<typeof setTimeout> | null = null
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
@@ -103,10 +107,16 @@ export class Lobby extends DurableObject<Env> {
     try { ws.close(CLOSE_CODES[code], code) } catch { /* closed */ }
   }
 
-  /** Checks an optional profile token. A bad or stale-looking token just means no profile. */
+  /** Checks an optional profile token: signature first (no database read for forgeries), then
+   * that it is the profile's current version. A bad, stale or deleted profile, or a database
+   * error, just means playing without a profile. */
   private async profileOf(token: string | undefined): Promise<ProfileRef | undefined> {
-    if (!token || !this.env.DB || !secretOk(this.env.PROFILE_SECRET)) return undefined
-    try { return await verifyToken(this.env.PROFILE_SECRET, token) ?? undefined } catch { return undefined }
+    const db = this.env.DB
+    if (!token || !db || !secretOk(this.env.PROFILE_SECRET)) return undefined
+    try {
+      const who = await verifyToken(this.env.PROFILE_SECRET, token)
+      return who && await profileCurrent(db, who) ? who : undefined
+    } catch { return undefined }
   }
 
   async webSocketMessage(ws: WebSocket, data: string | ArrayBuffer) {
@@ -124,8 +134,10 @@ export class Lobby extends DurableObject<Env> {
       let profile: ProfileRef | undefined
       try { profile = await this.profileOf(message.pt) } finally { this.verifying.delete(a.conn) }
       const core = this.core
-      if (!core || !this.sockets.has(a.conn)) return
-      const result = core.join(message.sid, a.conn, now, profile)
+      if (!this.sockets.has(a.conn)) return
+      // The lobby may have been cleaned up while the token was checked.
+      if (!core) return this.refuse(ws, a.conn, 'not-found')
+      const result = core.join(message.sid, a.conn, Date.now(), profile)
       if ('error' in result) return this.refuse(ws, a.conn, result.error)
       this.flush()
       await this.schedule()
@@ -135,8 +147,16 @@ export class Lobby extends DurableObject<Env> {
     const before = core.size
     if (!message) core.invalid(a.player.pid)
     else core.message(a.player.pid, message, now)
+    this.farTick()
     this.flush()
     if (core.size !== before) await this.emptied()
+  }
+
+  private farTick() {
+    if (this.farTimer || !this.core) return
+    const wait = this.core.flushFar(Date.now())
+    this.flush()
+    if (wait >= 0) this.farTimer = setTimeout(() => { this.farTimer = null; this.farTick() }, wait)
   }
 
   /** Copies changed player records into their socket attachments so hibernation keeps them. */

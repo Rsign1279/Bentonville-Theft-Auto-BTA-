@@ -10,6 +10,8 @@ const {outputFiles: [bundle]} = await build({
       export * from './src/online/interpolation';
       export * from './src/online/session';
       export * from './src/online/coopTransport';
+      export * from './src/online/profile';
+      export {endedMessage, OnlineMenu} from './src/online/menu';
       export * as protocol from './src/online/protocol';
       export {LobbyCore, newMeta} from './server/src/lobbyCore';
       export {CoopHeist, LocalLoopbackTransport} from './src/systems/coop';
@@ -17,7 +19,7 @@ const {outputFiles: [bundle]} = await build({
     `,
     resolveDir: fileURLToPath(new URL('..', import.meta.url)),
   },
-  bundle: true, format: 'esm', write: false,
+  bundle: true, format: 'esm', write: false, loader: {'.css': 'empty'},
 });
 const m = await import(`data:text/javascript;base64,${Buffer.from(bundle.text).toString('base64')}`);
 const P = m.protocol;
@@ -53,7 +55,7 @@ function fakeServer(code = 'BCDF23') {
   };
   const core = new m.LobbyCore(m.newMeta(code, 16, 0), sink);
   const server = {
-    core, sockets: [], down: false,
+    core, sockets: [], hellos: [], down: false,
     socket(url) {
       const conn = `c${++n}`;
       const s = {readyState: 0, onopen: null, onmessage: null, onclose: null, onerror: null, url, pid: 0,
@@ -61,7 +63,7 @@ function fakeServer(code = 'BCDF23') {
           const msg = P.parseClientMessage(text);
           if (text === P.HEARTBEAT) return queueMicrotask(() => s.onmessage?.({data: P.HEARTBEAT}));
           if (!msg) return;
-          if (msg.t === 'hello') { const r = core.join(msg.sid, conn, Date.now()); if ('error' in r) sink.close(conn, P.CLOSE_CODES[r.error]); else s.pid = r.pid; return; }
+          if (msg.t === 'hello') { server.hellos.push(JSON.parse(text)); const r = core.join(msg.sid, conn, Date.now(), msg.pt ? {id: msg.pt.split('.')[1], tv: 1} : undefined); if ('error' in r) sink.close(conn, P.CLOSE_CODES[r.error]); else s.pid = r.pid; return; }
           core.message(s.pid, msg, Date.now());
         },
         close(code = 1000) { if (s.readyState === 3) return; s.readyState = 3; conns.delete(conn); core.leave(s.pid, 'dropped', conn); queueMicrotask(() => s.onclose?.({code})); },
@@ -261,7 +263,7 @@ test('session id is anonymous random hex and is reused', () => {
 test('review: a mute survives the muted player leaving and rejoining, and does not pass to a reused pid', () => {
   const s = new m.OnlineSession('ws://x', '33'.repeat(16), noopEvents(), {socket: () => ({readyState: 0, send() {}, close() {}}), now: () => 0});
   const pl = (p, n) => ({p, n, x: 0, y: 0, z: 0, r: 0, k: 0, a: 0, l: 0});
-  s.handle({t: 'welcome', v: 1, you: 1, code: 'BCDF23', host: 1, locked: false, max: 16, players: [pl(1, 'Teal Heron 42'), pl(2, 'Ruby Owl 17')], world: null});
+  s.handle({t: 'welcome', v: P.PROTOCOL_VERSION, you: 1, code: 'BCDF23', host: 1, locked: false, max: 16, players: [pl(1, 'Teal Heron 42'), pl(2, 'Ruby Owl 17')], world: null});
   s.mute(2, true);
   s.handle({t: 'leave', p: 2, why: 'dropped'});
   s.handle({t: 'join', pl: pl(2, 'Sage Fox 33')});
@@ -270,6 +272,254 @@ test('review: a mute survives the muted player leaving and rejoining, and does n
   s.handle({t: 'join', pl: pl(3, 'Ruby Owl 17')});
   assert.equal(s.muted.has(3), true, 'the muted player is still muted after rejoining');
   s.mute(3, false);
-  s.handle({t: 'welcome', v: 1, you: 1, code: 'BCDF23', host: 1, locked: false, max: 16, players: [pl(1, 'Teal Heron 42'), pl(4, 'Ruby Owl 17')], world: null});
+  s.handle({t: 'welcome', v: P.PROTOCOL_VERSION, you: 1, code: 'BCDF23', host: 1, locked: false, max: 16, players: [pl(1, 'Teal Heron 42'), pl(4, 'Ruby Owl 17')], world: null});
   assert.equal(s.muted.has(4), false, 'unmute sticks too');
+});
+
+// ---------------------------------------------------------------- protocol v2 client
+
+const TOKEN = `p1.${'A'.repeat(22)}.1.${'s'.repeat(43)}`;
+
+test('v2: hello carries the profile token only when a valid one is stored, and welcome.pf is recorded', async () => {
+  for (const [token, expectPt] of [[TOKEN, true], ['not-a-token', false], [`${TOKEN}x`, false], [null, false], [undefined, false]]) {
+    const server = fakeServer(), c = clock();
+    const s = new m.OnlineSession('ws://x', '55'.repeat(16), noopEvents(), {socket: u => server.socket(u), timers: c.timers, profileToken: () => token});
+    s.start(); await flush();
+    assert.equal(server.hellos.length, 1);
+    const hello = server.hellos[0];
+    assert.equal(hello.v, P.PROTOCOL_VERSION);
+    assert.equal('pt' in hello, expectPt, `pt present for ${token}: ${JSON.stringify(hello)}`);
+    if (expectPt) assert.equal(hello.pt, TOKEN);
+    assert.equal(s.profile, expectPt, 'welcome.pf recorded on the session');
+    s.leave();
+  }
+  // No profileToken option at all, and a getter that throws: plain hello.
+  const server = fakeServer(), c = clock();
+  const s = new m.OnlineSession('ws://x', '56'.repeat(16), noopEvents(), {socket: u => server.socket(u), timers: c.timers, profileToken: () => { throw new Error('storage blocked'); }});
+  s.start(); await flush();
+  assert.deepEqual(Object.keys(server.hellos[0]).sort(), ['sid', 't', 'v']);
+  assert.equal(s.profile, false);
+  // The token is read again at every hello: a profile deleted mid-session is not sent on reconnect.
+  let current = TOKEN;
+  const server2 = fakeServer(), c2 = clock();
+  const r = new m.OnlineSession('ws://x', '57'.repeat(16), noopEvents(), {socket: u => server2.socket(u), timers: c2.timers, random: () => .5, profileToken: () => current});
+  r.start(); await flush();
+  assert.equal(server2.hellos[0].pt, TOKEN);
+  current = null; server2.sockets[0].drop(); await flush();
+  c2.advance(600); await flush();
+  assert.equal(server2.hellos.length, 2);
+  assert.equal('pt' in server2.hellos[1], false);
+});
+
+test('v2: pace drops the send rate to FAR_HZ when alone and back to SEND_HZ when someone is near', async () => {
+  assert.equal(P.SEND_HZ, 15); assert.equal(P.FAR_HZ, 2);
+  const server = fakeServer(), c = clock();
+  const opts = {socket: u => server.socket(u), timers: c.timers, now: () => c.now / 1000};
+  const a = new m.OnlineSession('ws://x', '61'.repeat(16), noopEvents(), opts);
+  a.start(); await flush();
+  assert.equal(a.sendHz, P.SEND_HZ, 'full rate until placed');
+  const raw = [];
+  const sock = server.sockets[0], send = sock.send.bind(sock);
+  sock.send = t => { raw.push(JSON.parse(t)); send(t); };
+  const pose = {x: 0, y: 0, z: 0, r: 0, k: 0, a: 1, l: 0};
+  const walk = async seconds => {
+    raw.length = 0;
+    for (let i = 0; i < seconds * 60; i++) { c.advance(1000 / 60); pose.x += 2 / 60; a.update(1 / 60, pose); await flush(); }
+    return raw.filter(x => x.t === 'st').length;
+  };
+  await walk(.2); // first send places the player; alone, so the server answers with pace 2
+  assert.equal(a.sendHz, P.FAR_HZ, 'server said pace 2 (nobody near)');
+  const slow = await walk(4);
+  assert.ok(slow >= 7 && slow <= 9, `alone: ${slow} sends in 4 s at ${P.FAR_HZ} Hz`);
+  // Someone joins nearby: back to full rate.
+  const b = new m.OnlineSession('ws://x', '62'.repeat(16), noopEvents(), opts);
+  b.start(); await flush();
+  assert.equal(a.sendHz, P.SEND_HZ);
+  const fast = await walk(2);
+  assert.ok(fast >= 28 && fast <= 32, `near someone: ${fast} sends in 2 s at ${P.SEND_HZ} Hz`);
+  // They leave: slow again.
+  b.leave(); await flush();
+  assert.equal(a.sendHz, P.FAR_HZ);
+  // A reconnect's welcome resets to full rate until the server says otherwise.
+  a.handle({t: 'welcome', v: P.PROTOCOL_VERSION, you: 1, code: 'BCDF23', host: 1, locked: false, max: 16, players: [], world: null});
+  assert.equal(a.sendHz, P.SEND_HZ);
+  a.handle({t: 'pace', hz: 2}); assert.equal(a.sendHz, 2);
+  assert.equal(P.parseServerMessage('{"t":"pace","hz":99}'), null, 'out-of-range pace is dropped by the parser');
+});
+
+test('v2: at the slow rate a fast car is not mistaken for a warp, a real teleport still is', async () => {
+  assert.equal(m.warpDistance(P.SEND_HZ), m.WARP_DISTANCE);
+  assert.ok(m.warpDistance(P.FAR_HZ) >= P.VEHICLE_SPEED_MAX / P.FAR_HZ);
+  const sent = [];
+  const s = new m.OnlineSession('ws://x', '63'.repeat(16), noopEvents(), {socket: () => ({readyState: 0, send() {}, close() {}}), now: () => 0});
+  s.conn.send = msg => { sent.push(msg); return true; };
+  s.status = 'open';
+  s.handle({t: 'pace', hz: P.FAR_HZ});
+  const pose = {x: 0, y: 0, z: 0, r: 0, k: 4, a: 3, l: 0};
+  s.sendState(pose);
+  pose.x += 80 / P.FAR_HZ; s.sendState(pose); // 80 m/s for half a second
+  assert.equal(sent[1].w, undefined, 'fast driving is not a warp');
+  pose.x += 400; s.sendState(pose);
+  assert.equal(sent[2].w, 1, 'fast travel is a warp');
+});
+
+test('v2: busy and off errors end the session for good with friendly messages', async () => {
+  for (const [code, close, text] of [['busy', 4011, /busy right now/], ['off', 4012, /turned off right now. Single player still works/]]) {
+    assert.equal(P.CLOSE_CODES[code], close);
+    assert.match(m.endedMessage(code), text);
+    // err message then close (what the Worker's refusal socket does).
+    const c = clock(), sockets = [];
+    const make = () => {
+      const s = {readyState: 0, onopen: null, onmessage: null, onclose: null, onerror: null,
+        send(t) { if (P.parseClientMessage(t)?.t === 'hello') queueMicrotask(() => { s.onmessage?.({data: P.encode({t: 'err', code})}); s.readyState = 3; s.onclose?.({code: close}); }); },
+        close() { s.readyState = 3; }};
+      sockets.push(s);
+      queueMicrotask(() => { s.readyState = 1; s.onopen?.({}); });
+      return s;
+    };
+    const statuses = [];
+    const session = new m.OnlineSession('ws://x', '71'.repeat(16), {...noopEvents(), status: (st, e) => statuses.push([st, e])}, {socket: make, timers: c.timers, random: () => .5});
+    session.start(); await flush();
+    assert.equal(session.status, 'closed'); assert.equal(session.ended, code);
+    assert.deepEqual(statuses.at(-1), ['closed', code]);
+    c.advance(120000); await flush();
+    assert.equal(sockets.length, 1, `${code}: no reconnect`);
+    assert.equal(c.pending(), 0);
+    // Close code alone (no err message) is also fatal.
+    const c2 = clock(), more = [];
+    const closeOnly = () => { const s = {readyState: 0, onopen: null, onmessage: null, onclose: null, onerror: null, send() {}, close() {}}; more.push(s); queueMicrotask(() => { s.readyState = 3; s.onclose?.({code: close}); }); return s; };
+    const s2 = new m.OnlineSession('ws://x', '72'.repeat(16), noopEvents(), {socket: closeOnly, timers: c2.timers, random: () => .5});
+    s2.start(); await flush();
+    assert.equal(s2.ended, code); c2.advance(120000); await flush(); assert.equal(more.length, 1);
+  }
+  assert.match(m.endedMessage('create-rate'), /Wait a few minutes/);
+});
+
+test('v2: createLobby maps HTTP errors to busy / off / create-rate / unreachable', async () => {
+  const reply = (status, body) => async () => ({status, ok: status >= 200 && status < 300, json: async () => { if (body === undefined) throw new Error('no json'); return body; }});
+  const reason = async f => { try { await m.createLobby('http://x', f); return 'ok'; } catch (e) { return e.message; } };
+  assert.equal(await m.createLobby('http://x', reply(201, {code: 'BCDF23', max: 16})), 'BCDF23');
+  assert.equal(await reason(reply(503, {error: 'busy'})), 'busy');
+  assert.equal(await reason(reply(503, {error: 'off'})), 'off');
+  assert.equal(await reason(reply(503, undefined)), 'busy');
+  assert.equal(await reason(reply(429, {error: 'rate'})), 'create-rate');
+  assert.equal(await reason(reply(403, {error: 'origin'})), 'unreachable');
+  assert.equal(await reason(reply(201, {code: 'AEIOU1'})), 'unreachable', 'bad code from the server');
+  assert.equal(await reason(async () => { throw new TypeError('network'); }), 'unreachable');
+  for (const r of ['busy', 'off', 'create-rate', 'unreachable']) assert.ok(m.endedMessage(r).length > 10, r);
+});
+
+/** Fake Worker for the profile routes: records every request. */
+function profileServer() {
+  const calls = [];
+  let tv = 1, deleted = false, code = 'BCDFGHJKMNPQRSTV';
+  const stats = {playSeconds: 7200, distanceM: 12345, sessions: 3, hosted: 1};
+  const res = (status, body) => ({status, ok: status >= 200 && status < 300, json: async () => body});
+  const token = () => `p1.${'Q'.repeat(22)}.${tv}.${'z'.repeat(43)}`;
+  const server = {calls, off: null, limited: false,
+    fetch: async (url, init = {}) => {
+      calls.push({url, method: init.method ?? 'GET', auth: init.headers?.Authorization ?? null, body: init.body ?? null});
+      const path = new URL(url).pathname;
+      if (server.off) return res(503, {error: server.off});
+      if (server.limited) return res(429, {error: 'rate'});
+      const authed = init.headers?.Authorization === `Bearer ${token()}` && !deleted;
+      if (path === '/profiles' && init.method === 'POST') { deleted = false; tv = 1; return res(201, {token: token(), recovery: 'BCDF-GHJK-MNPQ-RSTV', stats: {playSeconds: 0, distanceM: 0, sessions: 0, hosted: 0}, rank: 'New in Town'}); }
+      if (path === '/profiles/restore') {
+        if (JSON.parse(init.body).code !== code) return res(404, {error: 'unknown'});
+        tv++; code = 'WXZ2WXZ2WXZ2WXZ2';
+        return res(200, {token: token(), recovery: 'WXZ2-WXZ2-WXZ2-WXZ2', stats, rank: '<b>evil</b>'});
+      }
+      if (path === '/profiles/me') {
+        if (!authed) return res(401, {error: 'signed-out'});
+        if (init.method === 'DELETE') { deleted = true; return {status: 204, ok: true, json: async () => { throw new Error('no body'); }}; }
+        return res(200, {stats, rank: 'Local'});
+      }
+      return res(404, {error: 'not-found'});
+    },
+    signOutElsewhere() { tv++; },
+  };
+  return server;
+}
+const memoryStorage = () => {
+  const map = new Map(), writes = [];
+  return {map, writes, getItem: k => map.get(k) ?? null, setItem: (k, v) => { writes.push([k, String(v)]); map.set(k, String(v)); }, removeItem: k => map.delete(k)};
+};
+
+test('profile client: create, read, restore and delete; only the token is stored', async () => {
+  const srv = profileServer(), store = memoryStorage();
+  const api = new m.ProfileClient('http://online.test', {fetch: srv.fetch, storage: store});
+  assert.equal(api.has, false);
+  assert.equal((await api.read()).error, 'signed-out', 'no token: nothing is sent');
+  assert.equal(srv.calls.length, 0);
+  const made = await api.create();
+  assert.equal(made.ok, true);
+  assert.equal(made.recovery, 'BCDF-GHJK-MNPQ-RSTV');
+  assert.equal(made.view.rank, 'New in Town');
+  assert.equal(api.has, true);
+  assert.equal(store.map.get(m.PROFILE_KEY), api.token());
+  assert.deepEqual([...store.map.keys()], [m.PROFILE_KEY], 'one key only');
+  const read = await api.read();
+  assert.equal(read.ok, true);
+  assert.deepEqual(read.view, {stats: {playSeconds: 7200, distanceM: 12345, sessions: 3, hosted: 1}, rank: 'Regular'});
+  assert.equal(srv.calls.at(-1).auth, `Bearer ${api.token()}`);
+  assert.ok(srv.calls.every(c => c.url.startsWith('http://online.test/')), 'only the configured server is contacted');
+  // Restore on a second device: forgiving input, new code, server text is never used for the rank.
+  const store2 = memoryStorage();
+  const other = new m.ProfileClient('http://online.test', {fetch: srv.fetch, storage: store2});
+  assert.equal((await other.restore('nope')).error, 'bad-code');
+  assert.equal(srv.calls.filter(c => c.url.endsWith('/restore')).length, 0, 'a malformed code is not sent');
+  assert.equal((await other.restore('BCDF-GHJK-MNPQ-RSTW')).error, 'unknown-code');
+  const restored = await other.restore(' bcdf ghjk-mnpq rstv ');
+  assert.equal(restored.ok, true);
+  assert.equal(restored.recovery, 'WXZ2-WXZ2-WXZ2-WXZ2');
+  assert.equal(restored.view.rank, 'Regular', 'rank comes from the fixed list, not the server text');
+  assert.equal(JSON.parse(srv.calls.filter(c => c.url.endsWith('/restore')).at(-1).body).code, 'BCDFGHJKMNPQRSTV');
+  // The first device was signed out by the restore: 401 clears its token.
+  const stale = await api.read();
+  assert.equal(stale.ok, false); assert.equal(stale.error, 'signed-out');
+  assert.match(stale.message, /moved to another device or deleted/);
+  assert.equal(api.has, false); assert.equal(store.map.has(m.PROFILE_KEY), false);
+  // Delete on the second device.
+  assert.deepEqual(await other.remove(), {ok: true});
+  assert.equal(srv.calls.at(-1).method, 'DELETE');
+  assert.equal(other.has, false); assert.equal(store2.map.size, 0);
+  assert.deepEqual(await other.remove(), {ok: true}, 'nothing to delete: no request');
+  assert.equal(srv.calls.at(-1).method, 'DELETE');
+  // Recovery codes never touch storage.
+  for (const [k, v] of [...store.writes, ...store2.writes]) { assert.equal(k, m.PROFILE_KEY); assert.match(v, P.PROFILE_TOKEN_PATTERN, 'only tokens are written'); }
+  assert.ok(![...store.writes, ...store2.writes].some(([, v]) => /BCDFGHJKMNPQRSTV|BCDF-GHJK|WXZ2WXZ2|WXZ2-WXZ2/.test(v)), 'no recovery code in storage');
+});
+
+test('profile client: errors map to friendly messages; bad tokens are never sent', async () => {
+  const srv = profileServer(), store = memoryStorage();
+  const api = new m.ProfileClient('http://online.test', {fetch: srv.fetch, storage: store});
+  srv.off = 'profiles-off';
+  let r = await api.create();
+  assert.equal(r.error, 'profiles-off'); assert.match(r.message, /profiles aren't available right now \(you can still play online\)/);
+  srv.off = 'off';
+  assert.match((await api.create()).message, /turned off/);
+  srv.off = null; srv.limited = true;
+  r = await api.create();
+  assert.equal(r.error, 'rate'); assert.match(r.message, /slow down/i);
+  srv.limited = false;
+  const down = new m.ProfileClient('http://online.test', {fetch: async () => { throw new TypeError('offline'); }, storage: memoryStorage()});
+  assert.equal((await down.create()).error, 'unreachable');
+  // A malformed stored token is removed and never sent.
+  store.map.set(m.PROFILE_KEY, 'p1.bad.token');
+  const before = srv.calls.length;
+  assert.equal(api.token(), null);
+  assert.equal((await api.read()).error, 'signed-out');
+  assert.deepEqual(await api.remove(), {ok: true});
+  assert.equal(srv.calls.length, before, 'no request with a bad token');
+  assert.equal(store.map.has(m.PROFILE_KEY), false);
+  // A server reply with a malformed token is not stored.
+  const weird = new m.ProfileClient('http://online.test', {fetch: async () => ({status: 201, ok: true, json: async () => ({token: 'x', recovery: 'BCDF-GHJK-MNPQ-RSTV'})}), storage: store});
+  assert.equal((await weird.create()).ok, false); assert.equal(store.map.size, 0);
+  // Blocked storage: no throw, just no profile.
+  const blocked = {getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); }, removeItem() { throw new Error('blocked'); }};
+  const b = new m.ProfileClient('http://online.test', {fetch: srv.fetch, storage: blocked});
+  assert.equal(b.has, false);
+  assert.equal((await b.create()).ok, true);
+  // Stats are numbers only.
+  assert.deepEqual(m.readView({stats: {playSeconds: -5, distanceM: 'x', sessions: 2.7, hosted: Infinity}, rank: 'whatever'}), {stats: {playSeconds: 0, distanceM: 0, sessions: 2, hosted: 0}, rank: 'New in Town'});
 });

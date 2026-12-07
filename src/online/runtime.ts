@@ -7,11 +7,16 @@ import type {GameBridge, OnlineRuntime} from './bridge'
 import {ONLINE_URL} from './config'
 import {WebSocketCoopTransport, boardKey} from './coopTransport'
 import {OnlineMenu, endedMessage} from './menu'
-import {ANIMS, LEADS, QUICK_CHAT, VEHICLE_KINDS, type CoopSymbol, type PlayerFields} from './protocol'
+import {ProfileClient} from './profile'
+import {ANIMS, LEADS, QUICK_CHAT, VEHICLE_KINDS, WORLD_SYNC_SECONDS, type CoopSymbol, type PlayerFields} from './protocol'
 import {RemoteView} from './remoteView'
 import {OnlineSession, createLobby, sessionId, wsUrl} from './session'
 
-const WORLD_SYNC_SECONDS = 5
+// The host re-sends the shared clock every WORLD_SYNC_SECONDS (30 s). Guests keep running their
+// own clock between syncs (weather.update advances weather.hour every frame, at the same rate as
+// the host because the regional-weather flag is shared), and setWorld only snaps when they have
+// drifted, so 30 s is plenty and lets an idle lobby's Durable Object hibernate. The host also
+// sends at once when someone joins or the regional switch flips, so nobody waits 30 s for it.
 const BOARD_SYNC_SECONDS = 1
 
 class Runtime implements OnlineRuntime {
@@ -30,6 +35,10 @@ class Runtime implements OnlineRuntime {
   private menuClock = 0
   private local: PlayerFields = {x: 0, y: 0, z: 0, r: 0, k: 0, a: 0, l: 0}
   private sid = sessionId(safeStorage())
+  /** Anonymous profile: the token is only ever sent to ONLINE_URL. */
+  private profiles = new ProfileClient(ONLINE_URL)
+  private worldPlayers = 0
+  private worldRegional: boolean | null = null
 
   constructor(private readonly game: GameBridge) {
     this.menu = new OnlineMenu({
@@ -45,9 +54,9 @@ class Runtime implements OnlineRuntime {
       session: this.session, busy: this.busy, ended: this.ended, started: this.game.started(), inGame: this.game.started(),
       board: this.guestBoard && this.session && !this.session.isHost ? {symbols: this.guestBoard.symbols as CoopSymbol[], index: this.guestBoard.index, seconds: this.guestBoard.assistantSeconds} : null,
       hostRelay: this.hostRelay,
-    }))
+    }), this.profiles)
     window.addEventListener('keydown', e => this.key(e), true)
-    Object.assign(window, {__online: {state: () => this.debug(), chat: (id: number) => this.chat(id)}})
+    Object.assign(window, {__online: {state: () => this.debug(), chat: (id: number) => this.chat(id), refreshProfile: () => this.menu.refreshProfile()}})
   }
 
   get connected() { return !!this.session?.open }
@@ -69,7 +78,8 @@ class Runtime implements OnlineRuntime {
       this.connect(code)
     } catch (error) {
       this.busy = ''
-      this.ended = endedMessage(error instanceof Error && error.message === 'rate' ? 'rate' : 'unreachable')
+      const reason = error instanceof Error ? error.message : ''
+      this.ended = endedMessage(['busy', 'off', 'create-rate'].includes(reason) ? reason : 'unreachable')
       this.menu.render(true)
     }
   }
@@ -92,8 +102,10 @@ class Runtime implements OnlineRuntime {
       },
       world: w => { if (this.session && !this.session.isHost) this.game.setWorld(w.h, w.rw === 1) },
       coop: (_from, m) => this.transport?.deliver(m),
-    })
+    }, {profileToken: () => this.profiles.token()})
     this.session = session
+    this.worldPlayers = 0
+    this.worldRegional = null
     this.transport = new WebSocketCoopTransport(m => session.sendCoop(m))
     this.heist = new CoopHeist({enabled: true, partner: {next: () => null}, transport: this.transport})
     session.start()
@@ -111,6 +123,7 @@ class Runtime implements OnlineRuntime {
     this.view.sync(new Map())
     this.menu.toggleWheel(false)
     if (this.ended && !this.menu.panelOpen) { this.game.toast(this.ended); this.game.releasePointer(); this.menu.open() }
+    else if (this.menu.panelOpen) this.menu.refreshProfile()
     this.menu.render(true)
   }
 
@@ -184,9 +197,12 @@ class Runtime implements OnlineRuntime {
     if (!heist || !transport) return
     if (s.isHost) {
       this.worldClock += dt
-      if (this.worldClock >= WORLD_SYNC_SECONDS) {
+      const w = this.game.world()
+      const joined = s.players.size > this.worldPlayers
+      this.worldPlayers = s.players.size
+      if (this.worldClock >= WORLD_SYNC_SECONDS || joined || w.regional !== this.worldRegional) {
         this.worldClock = 0
-        const w = this.game.world()
+        this.worldRegional = w.regional
         s.sendWorld(w.hour, w.regional)
       }
       // The host runs the relay rules; partner intents arrive through the WebSocket transport.
@@ -204,6 +220,8 @@ class Runtime implements OnlineRuntime {
     } else {
       this.hostRelay = false
       this.worldClock = WORLD_SYNC_SECONDS
+      this.worldPlayers = 0
+      this.worldRegional = null
       for (const m of transport.receive()) if (m.type === 'snapshot') this.guestBoard = (m.snapshot.world.board as PartnerBoardView) ?? null
     }
   }
@@ -226,6 +244,8 @@ class Runtime implements OnlineRuntime {
     return {
       status: s?.status ?? 'closed', ended: this.ended, code: s?.code ?? '', you: s?.you ?? 0, name: s?.youName ?? '', host: s?.host ?? 0,
       isHost: !!s?.isHost, locked: !!s?.locked, sent: s?.sentStates ?? 0, muted: [...(s?.muted ?? [])],
+      // welcome.pf: the server recognised this browser's anonymous profile. sendHz follows `pace`.
+      profile: !!s?.profile, sendHz: s?.sendHz ?? 0, profilePanel: this.menu.profileDebug(),
       players: [...(s?.players.values() ?? [])].map(p => ({p: p.p, name: p.name, x: p.pose.x, z: p.pose.z, k: VEHICLE_KINDS[p.k], samples: p.buffer.length})),
       chat: [...(s?.chatLog ?? [])], board: this.guestBoard, hostRelay: this.hostRelay, panel: this.menu.panelOpen,
     }

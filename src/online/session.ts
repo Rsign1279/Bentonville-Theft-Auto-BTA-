@@ -1,9 +1,10 @@
 /** One player's view of a lobby: who is here, their interpolated poses, quick chat,
- * local mute, reports and host controls, and the 15 Hz delta sender for the own player. */
+ * local mute, reports and host controls, and the delta sender for the own player (15 Hz, or
+ * 2 Hz while the server says nobody is near). */
 import {Connection, type ConnectionOptions, type ConnectionStatus} from './connection'
 import {InterpolationBuffer, type Pose} from './interpolation'
 import {
-  INTERPOLATION_DELAY, MAX_PLAYERS_LIMIT, QUICK_CHAT, SEND_HZ, isShareCode,
+  INTERPOLATION_DELAY, MAX_PLAYERS_LIMIT, QUICK_CHAT, SEND_HZ, VEHICLE_SPEED_MAX, isShareCode,
   type CoopWire, type ErrorCode, type HostAction, type PlayerDelta, type PlayerFields, type PlayerWire, type ServerMessage, type WorldState,
 } from './protocol'
 import {RATE, bucket, take} from './tokenBucket'
@@ -23,6 +24,9 @@ export type SessionEvents = {
 
 /** Moving further than this between sends is a respawn or fast travel. */
 export const WARP_DISTANCE = 25
+/** At the slow far-away rate a fast car covers more than WARP_DISTANCE between sends, so the
+ * warp threshold grows with the send interval (with a quarter extra for frame jitter). */
+export const warpDistance = (hz: number) => Math.max(WARP_DISTANCE, VEHICLE_SPEED_MAX * 1.25 / Math.max(1, hz))
 const FIELDS = ['x', 'y', 'z', 'r', 'k', 'a', 'l'] as const
 const q = (v: number, step: number) => Math.round(v / step) * step
 
@@ -30,12 +34,24 @@ export function wsUrl(base: string, code: string) {
   return `${base.replace(/^http/, 'ws')}/lobbies/${code}/ws`
 }
 
-/** Asks the server for a new lobby. Returns its share code. */
+/** Why a lobby could not be made; menu.ts turns each into a friendly message. */
+export type CreateError = 'busy' | 'off' | 'create-rate' | 'unreachable'
+
+/** Asks the server for a new lobby. Returns its share code, or throws an Error whose message is
+ * a CreateError: 503 {error:'busy'|'off'} -> busy/off, 429 -> create-rate, anything else -> unreachable. */
 export async function createLobby(base: string, fetcher: typeof fetch = fetch, max?: number) {
-  const response = await fetcher(`${base}/lobbies`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(max ? {max} : {})})
-  if (!response.ok) throw new Error(response.status === 429 ? 'rate' : 'unreachable')
-  const body = await response.json() as {code?: unknown}
-  if (typeof body.code !== 'string' || !isShareCode(body.code)) throw new Error('unreachable')
+  let response: Response
+  try {
+    response = await fetcher(`${base}/lobbies`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(max ? {max} : {})})
+  } catch { throw new Error('unreachable' satisfies CreateError) }
+  const body = await response.json().catch(() => null) as {code?: unknown; error?: unknown} | null
+  if (!response.ok) {
+    const reason: CreateError = response.status === 429 ? 'create-rate'
+      : response.status === 503 && body?.error === 'off' ? 'off'
+      : response.status === 503 ? 'busy' : 'unreachable'
+    throw new Error(reason)
+  }
+  if (typeof body?.code !== 'string' || !isShareCode(body.code)) throw new Error('unreachable' satisfies CreateError)
   return body.code
 }
 
@@ -65,6 +81,10 @@ export class OnlineSession {
   status: ConnectionStatus = 'closed'
   ended: ErrorCode | 'unreachable' | 'left' | null = null
   sentStates = 0
+  /** Own-state send rate. The server lowers it with a `pace` message while nobody is near. */
+  sendHz = SEND_HZ
+  /** True when the server recognised this browser's anonymous profile (welcome.pf). */
+  profile = false
   private lastSent: PlayerFields | null = null
   private seq = 0
   private sendClock = 0
@@ -106,6 +126,9 @@ export class OnlineSession {
     switch (m.t) {
       case 'welcome':
         this.code = m.code; this.you = m.you; this.host = m.host; this.locked = m.locked; this.max = m.max
+        this.profile = m.pf === 1
+        // A fresh record starts at full rate; the server follows up with `pace` if it differs.
+        this.sendHz = SEND_HZ
         this.players.clear()
         for (const p of m.players) this.add(p, t)
         // Fresh connection: the next send carries the full state.
@@ -137,6 +160,9 @@ export class OnlineSession {
       }
       case 'world': this.events.world({h: m.h, rw: m.rw}); return
       case 'coop': this.events.coop(m.p, m.m); return
+      case 'pace':
+        this.sendHz = Math.min(SEND_HZ, Math.max(1, m.hz))
+        return
       case 'fix':
         // Our own position was clamped by the server; send a full state next time.
         this.lastSent = null
@@ -146,7 +172,7 @@ export class OnlineSession {
     this.events.changed()
   }
 
-  /** Advances remote poses to render time and sends the own state at SEND_HZ as a delta. */
+  /** Advances remote poses to render time and sends the own state at sendHz as a delta. */
   update(dt: number, local: PlayerFields) {
     const t = this.now() - INTERPOLATION_DELAY
     for (const r of this.players.values()) {
@@ -157,9 +183,11 @@ export class OnlineSession {
       r.stride += dt * r.speed * 3.9
     }
     if (!this.open) return
+    const interval = 1 / this.sendHz
     this.sendClock += dt
-    if (this.sendClock < 1 / SEND_HZ) return
-    this.sendClock %= 1 / SEND_HZ
+    if (this.sendClock < interval) return
+    // Never bank more than one interval, so a long frame (or a rate change) cannot cause a burst.
+    this.sendClock = Math.min(this.sendClock - interval, interval)
     this.sendState(local)
   }
 
@@ -173,7 +201,7 @@ export class OnlineSession {
       if (changed) delta[f] = now[f]
     }
     if (!Object.keys(delta).length) return false
-    const warp = !prev || Math.hypot(now.x - prev.x, now.z - prev.z) > WARP_DISTANCE
+    const warp = !prev || Math.hypot(now.x - prev.x, now.z - prev.z) > warpDistance(this.sendHz)
     if (!this.conn.send({t: 'st', s: ++this.seq, ...delta, ...(warp ? {w: 1 as const} : {})})) return false
     // Keep unchanged fields from the previous send so small drifts accumulate correctly.
     this.lastSent = {...(prev ?? now), ...delta} as PlayerFields

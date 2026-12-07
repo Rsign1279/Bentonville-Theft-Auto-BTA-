@@ -42,3 +42,18 @@
 .bta-nameplate{position:absolute;left:0;top:0;white-space:nowrap;background:rgba(20,28,29,.72);color:#fff;font:600 12px system-ui,sans-serif;padding:2px 7px;border-radius:999px;will-change:transform}
 .bta-nameplate[hidden]{display:none}
 .bta-nameplate.bta-muted{opacity:.55}
+.bta-profile{margin:12px 0 14px;padding:12px 14px;border:1px solid #47605f;border-radius:10px;background:#243534}
+.bta-profile h3{margin-top:0}
+.bta-profile .bta-btn[disabled],.bta-profile input[disabled]{opacity:.55;cursor:default}
+.bta-profile-small{font-size:13px;color:#a9c1bc}
+.bta-profile-status{color:#9fe0b6}
+.bta-restore{margin:10px 0 0}
+.bta-restore input{font-size:16px;letter-spacing:.1em}
+.bta-restore small{color:#a9c1bc}
+.bta-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:6px;margin:6px 0 10px}
+.bta-stats div{background:#1f2a2c;border-radius:8px;padding:6px 8px}
+.bta-stats dt{font-size:12px;color:#9fc7bf}
+.bta-stats dd{margin:0;font:700 18px/1.2 ui-monospace,monospace;color:#ffd27a}
+.bta-recovery{margin:12px 0;padding:14px 16px;border:2px solid #ffd27a;border-radius:12px;background:#33302a}
+.bta-recovery:focus-visible{outline:2px solid #ffd27a;outline-offset:2px}
+.bta-recovery code{display:block;text-align:center;font:700 26px/1.3 ui-monospace,monospace;letter-spacing:.12em;color:#ffd27a;word-break:break-all;user-select:all;margin-bottom:8px}

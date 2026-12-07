@@ -21,7 +21,8 @@ export interface DbStatement {
 }
 export interface Db {
   prepare(sql: string): DbStatement
-  batch(statements: DbStatement[]): Promise<unknown[]>
+  /** Runs the statements in one transaction (all or nothing), like D1's batch. */
+  batch(statements: DbStatement[]): Promise<{meta?: {changes?: number}}[]>
 }
 
 /** Profiles not used for this many days are deleted by the daily clean-up. */
@@ -74,6 +75,9 @@ export async function verifyToken(secret: string, token: unknown): Promise<Profi
   if (!Number.isSafeInteger(tv) || tv < 1) return null
   let signature: Uint8Array
   try { signature = fromBase64url(sig) } catch { return null }
+  // 43 base64url characters carry 2 spare bits: only the canonical spelling is accepted, so a
+  // token has exactly one valid form.
+  if (base64url(signature) !== sig) return null
   const valid = await crypto.subtle.verify('HMAC', await hmacKey(secret), signature, encoder.encode(`p1.${id}.${tv}`))
   return valid ? {id, tv} : null
 }
@@ -137,15 +141,22 @@ export async function readProfile(db: Db, who: ProfileRef, now = Date.now()) {
   return view(stats(row))
 }
 
-/** Deletes every row of a profile. Returns false if the token is stale or already deleted. */
-export async function deleteProfile(db: Db, who: ProfileRef) {
+/** Whether a verified token still names a live profile at its current version (a lobby asks
+ * this on hello, so a restored-elsewhere or deleted profile is not shown as signed in). */
+export async function profileCurrent(db: Db, who: ProfileRef) {
   const row = await db.prepare('SELECT tv FROM profiles WHERE id = ?1').bind(who.id).first<{tv: number}>()
-  if (!row || Number(row.tv) !== who.tv) return false
-  await db.batch([
-    db.prepare('DELETE FROM progress WHERE profile_id = ?1').bind(who.id),
-    db.prepare('DELETE FROM profiles WHERE id = ?1').bind(who.id),
+  return !!row && Number(row.tv) === who.tv
+}
+
+/** Deletes every row of a profile. Returns false if the token is stale or already deleted.
+ * The version check is inside the delete itself, so a restore racing with a delete from the
+ * old (now signed-out) device can never remove the restored profile. */
+export async function deleteProfile(db: Db, who: ProfileRef) {
+  const [, gone] = await db.batch([
+    db.prepare('DELETE FROM progress WHERE profile_id = ?1 AND EXISTS (SELECT 1 FROM profiles WHERE id = ?1 AND tv = ?2)').bind(who.id, who.tv),
+    db.prepare('DELETE FROM profiles WHERE id = ?1 AND tv = ?2').bind(who.id, who.tv),
   ])
-  return true
+  return !!gone?.meta?.changes
 }
 
 /** Adds server-measured progress. Stale tokens and deleted profiles are silently ignored. */
