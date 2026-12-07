@@ -201,6 +201,29 @@ test('two sessions: deltas at 15 Hz, warp flag, quick chat, mute, kick', async (
   assert.equal(server.sockets.length, 2, 'no reconnect after a kick');
 });
 
+test('a movement update periodically refreshes all fields without sending idle packets', async () => {
+  const server = fakeServer(), c = clock();
+  const session = new m.OnlineSession('ws://x', '89'.repeat(16), noopEvents(), {
+    socket: url => server.socket(url), timers: c.timers, now: () => c.now / 1000,
+  });
+  session.start(); await flush();
+  const socket = server.sockets[0], send = socket.send.bind(socket), states = [];
+  socket.send = text => { const message = JSON.parse(text); if (message.t === 'st') states.push(message); send(text); };
+  const pose = {x: 0, y: 0, z: 8, r: 0, k: 0, a: 1, l: 0};
+  assert.equal(session.sendState(pose), true);
+  c.advance(300);
+  pose.x = 1;
+  assert.equal(session.sendState(pose), true);
+  assert.deepEqual(states.at(-1), {t: 'st', s: 2, x: 1});
+  c.advance(2000);
+  assert.equal(session.sendState(pose), false);
+  assert.equal(states.length, 2);
+  pose.x = 2;
+  assert.equal(session.sendState(pose), true);
+  assert.deepEqual(states.at(-1), {t: 'st', s: 3, ...pose});
+  session.leave();
+});
+
 test('Lantern Relay: a remote second seat matches the cue board through the WebSocket transport', async () => {
   const server = fakeServer(), c = clock();
   const opts = {socket: u => server.socket(u), timers: c.timers, now: () => c.now / 1000};

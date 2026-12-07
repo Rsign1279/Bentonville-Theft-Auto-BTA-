@@ -2,7 +2,7 @@
  * The Durable Object (lobby.ts) owns sockets and storage and forwards everything here. */
 import {
   CLOSE_CODES, DEFAULT_MAX_PLAYERS, FAR_HZ, FAR_UPDATE_MS, MAX_PLAYERS_LIMIT, MIN_PLAYERS_LIMIT, MOVE_BURST_SECONDS, MOVE_SLACK, NEAR_ENTER, NEAR_EXIT,
-  PROTOCOL_VERSION, REPORT_REASONS, SEND_HZ, displayName, hash53, speedLimit, HEIGHT_MAX, HEIGHT_MIN, WORLD_LIMIT,
+  PROTOCOL_VERSION, REPORT_REASONS, SEND_HZ, displayName, encode, hash53, speedLimit, HEIGHT_MAX, HEIGHT_MIN, WORLD_LIMIT,
   type ClientMessage, type ErrorCode, type LeaveReason, type PlayerDelta, type PlayerFields, type PlayerWire, type ServerMessage, type WorldState,
 } from '../../src/online/protocol'
 import {RATE, RATE_STRIKES, bucket, take, type Bucket} from '../../src/online/tokenBucket'
@@ -45,6 +45,8 @@ export type PlayerRecord = PlayerFields & {
 }
 export interface LobbySink {
   send(conn: string, message: ServerMessage): void
+  /** Reuse the same encoding when several sockets receive the same message. */
+  sendRaw?(conn: string, data: string): void
   close(conn: string, code: number, reason: string): void
   /** Server-side log (reports, moderation). Never includes session ids. */
   log(entry: Record<string, unknown>): void
@@ -70,6 +72,10 @@ export const CREDIT_EVERY_SECONDS = 600
 /** A visit counts as a session (profile stat) only after this much active play, so join/leave
  * loops neither farm sessions nor spend database writes. */
 export const SESSION_MIN_SECONDS = 30
+/** Maximum scheduled delay before movement-only changes are checkpointed. */
+export const POSITION_SAVE_MS = 2000
+/** Workerd waits 10 idle seconds before normal hibernation, after the checkpoint timer ran. */
+const HIBERNATION_IDLE_SECONDS = 10
 
 export function newMeta(code: string, max = DEFAULT_MAX_PLAYERS, now = Date.now()): LobbyMeta {
   const m = Number.isFinite(max) ? Math.round(max) : DEFAULT_MAX_PLAYERS
@@ -83,8 +89,11 @@ const without = (list: number[], pid: number) => { const i = list.indexOf(pid); 
 
 export class LobbyCore {
   readonly players = new Map<number, PlayerRecord>()
-  /** Players whose record changed and must be copied back into their socket attachment. */
+  /** Changes that must be copied into the attachment in the same event. */
   readonly dirty = new Set<number>()
+  /** Movement, budgets and uncredited progress can share a timed checkpoint. */
+  readonly movementDirty = new Set<number>()
+  private restored = new Set<number>()
   private recent = new Map<string, {pid: number; at: number}>()
   private worldSaved: number
   constructor(readonly meta: LobbyMeta, private readonly sink: LobbySink) {
@@ -105,6 +114,7 @@ export class LobbyCore {
     record.near ??= []; record.farAt ??= 0; record.farPend ??= false; record.pace ??= SEND_HZ
     record.pendSeconds ??= 0; record.pendMeters ??= 0; record.lastSt ??= 0; record.counted ??= false; record.hosted ??= false; record.active ??= 0
     this.players.set(record.pid, record)
+    if (record.placed) this.restored.add(record.pid)
   }
 
   /** Re-loads the rejoin-grace seats after the Durable Object woke from hibernation. */
@@ -128,8 +138,17 @@ export class LobbyCore {
     return 0
   }
 
+  private fanout(message: ServerMessage) {
+    let data: string | undefined
+    return (conn: string) => {
+      if (this.sink.sendRaw) this.sink.sendRaw(conn, data ??= encode(message))
+      else this.sink.send(conn, message)
+    }
+  }
+
   private broadcast(message: ServerMessage, except = 0) {
-    for (const r of this.players.values()) if (r.pid !== except) this.sink.send(r.conn, message)
+    const send = this.fanout(message)
+    for (const r of this.players.values()) if (r.pid !== except) send(r.conn)
   }
 
   /** Admits a socket that said hello. On success the welcome snapshot has been sent.
@@ -231,6 +250,8 @@ export class LobbyCore {
     this.credit(r)
     this.players.delete(pid)
     this.dirty.delete(pid)
+    this.movementDirty.delete(pid)
+    this.restored.delete(pid)
     for (const o of this.players.values()) if (without(o.near, pid)) { this.dirty.add(o.pid); this.pace(o) }
     // Storage is written only when the grace list changes: a left/dropped player, or a kicked
     // one whose earlier grace entry must not let them back into a locked lobby.
@@ -341,7 +362,7 @@ export class LobbyCore {
    * Then interest management: players near the mover get the delta at full rate, players far
    * away get one full update per FAR_UPDATE_MS (enough for the minimap). */
   private move(r: PlayerRecord, m: Extract<ClientMessage, {t: 'st'}>, now: number) {
-    this.dirty.add(r.pid)
+    this.movementDirty.add(r.pid)
     // Active play time: gaps longer than ACTIVE_GAP_MS (standing still, tabbed away) do not count.
     if (r.lastSt && now - r.lastSt <= ACTIVE_GAP_MS) { const s = (now - r.lastSt) / 1000; r.pendSeconds += s; r.active += s }
     r.lastSt = now
@@ -352,22 +373,31 @@ export class LobbyCore {
     const limit = Math.max(speedLimit(k, a), speedLimit(r.k, r.a))
     const dt = Math.max(0, now - r.moveAt) / 1000
     r.moveAt = now
-    r.budget = Math.min(limit * MOVE_BURST_SECONDS + MOVE_SLACK, r.budget + limit * dt)
+    const maxBudget = limit * MOVE_BURST_SECONDS + MOVE_SLACK
+    const earned = r.budget + limit * dt
+    r.budget = Math.min(maxBudget, earned)
+    const restored = this.restored.delete(r.pid)
+    // A quick wake can restore an older checkpoint after an unexpected reset. Spend elapsed
+    // movement time beyond the usual burst once, bounded by the checkpoint interval. A normal
+    // idle wake uses the standard budget because the checkpoint timer already ran.
+    const recoveryBudget = restored && dt < HIBERNATION_IDLE_SECONDS
+      ? Math.min(limit * POSITION_SAVE_MS / 1000, earned - r.budget) : 0
     const dx = tx - r.x, dz = tz - r.z, dist = Math.hypot(dx, dz)
     const placing = !r.placed
     let fixed = false, warped = false
     if (!r.placed || (m.w === 1 && take(r.buckets.warp, RATE.warp, now))) {
       r.placed = true
       warped = true
-      r.budget = limit * MOVE_BURST_SECONDS + MOVE_SLACK
-    } else if (dist > r.budget) {
+      r.budget = maxBudget
+      this.dirty.add(r.pid)
+    } else if (dist > r.budget + recoveryBudget) {
       // Impossible movement: clamp to the furthest legal point and tell the sender.
-      const s = r.budget / dist
+      const s = (r.budget + recoveryBudget) / dist
       next.x = Math.round((r.x + dx * s) * 100) / 100
       next.z = Math.round((r.z + dz * s) * 100) / 100
       r.budget = 0
       fixed = true
-    } else r.budget -= dist
+    } else r.budget = Math.max(0, r.budget - dist)
     if (next.y !== undefined) next.y = Math.min(HEIGHT_MAX, Math.max(HEIGHT_MIN, next.y))
     if (next.x !== undefined) next.x = Math.min(WORLD_LIMIT, Math.max(-WORLD_LIMIT, next.x))
     if (next.z !== undefined) next.z = Math.min(WORLD_LIMIT, Math.max(-WORLD_LIMIT, next.z))
@@ -379,8 +409,8 @@ export class LobbyCore {
     const changed = Object.keys(next).length > 0
     // A first position equal to the defaults still places the player (interest and pace change).
     if (!changed && !placing) return
-    const delta: ServerMessage = {t: 'd', p: r.pid, ...next}
-    const mine = full(r)
+    let sendDelta: ReturnType<LobbyCore['fanout']> | undefined
+    let sendFull: ReturnType<LobbyCore['fanout']> | undefined
     const farDue = now - r.farAt >= FAR_UPDATE_MS
     if (farDue) r.farAt = now
     let farMissed = false
@@ -392,14 +422,16 @@ export class LobbyCore {
       const isNear = !r.placed || !o.placed || d <= (wasNear ? NEAR_EXIT : NEAR_ENTER)
       if (isNear !== wasNear) {
         if (isNear) { r.near.push(o.pid); o.near.push(r.pid) } else { without(r.near, o.pid); without(o.near, r.pid) }
+        this.dirty.add(r.pid)
         this.dirty.add(o.pid)
         touched.push(o)
         // Both sides get the other's complete state when they come into (or leave) range.
-        this.sink.send(o.conn, mine)
+        sendFull ??= this.fanout(full(r))
+        sendFull(o.conn)
         this.sink.send(r.conn, full(o))
       } else if (!changed) continue
-      else if (isNear) this.sink.send(o.conn, delta)
-      else if (farDue) this.sink.send(o.conn, mine)
+      else if (isNear) (sendDelta ??= this.fanout({t: 'd', p: r.pid, ...next}))(o.conn)
+      else if (farDue) (sendFull ??= this.fanout(full(r)))(o.conn)
       else farMissed = true
     }
     // Far players must still get the final position after the mover stops (flushFar).
@@ -419,9 +451,9 @@ export class LobbyCore {
       if (wait > 0) { next = next < 0 ? wait : Math.min(next, wait); continue }
       r.farPend = false
       r.farAt = now
-      this.dirty.add(r.pid)
-      const mine = full(r)
-      for (const o of this.players.values()) if (o.pid !== r.pid && !r.near.includes(o.pid)) this.sink.send(o.conn, mine)
+      this.movementDirty.add(r.pid)
+      const send = this.fanout(full(r))
+      for (const o of this.players.values()) if (o.pid !== r.pid && !r.near.includes(o.pid)) send(o.conn)
     }
     return next
   }

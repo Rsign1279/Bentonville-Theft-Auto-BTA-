@@ -33,6 +33,7 @@ export const warpDistance = (hz: number) => Math.max(WARP_DISTANCE, VEHICLE_SPEE
 export const warpDistanceAfter = (elapsed: number, hz: number) =>
   warpDistance(1 / Math.min(1 / FAR_HZ, Math.max(1 / Math.max(1, hz), Number.isFinite(elapsed) ? elapsed : 0)))
 const FIELDS = ['x', 'y', 'z', 'r', 'k', 'a', 'l'] as const
+const STATE_REFRESH_SECONDS = 2
 const q = (v: number, step: number) => Math.round(v / step) * step
 
 export function wsUrl(base: string, code: string) {
@@ -92,6 +93,7 @@ export class OnlineSession {
   profile = false
   private lastSent: PlayerFields | null = null
   private lastSentAt = 0
+  private lastFullAt = 0
   private seq = 0
   private sendClock = 0
   private chatBucket = bucket(RATE.chat, 0)
@@ -197,7 +199,7 @@ export class OnlineSession {
     this.sendState(local)
   }
 
-  /** Sends only the fields that changed since the last send. */
+  /** A periodic full payload rides on the next changed update to repair stale checkpoint fields. */
   sendState(local: PlayerFields) {
     const now: PlayerFields = {x: q(local.x, .01), y: q(local.y, .01), z: q(local.z, .01), r: q(local.r, .001), k: local.k, a: local.a, l: local.l}
     const prev = this.lastSent
@@ -208,11 +210,14 @@ export class OnlineSession {
     }
     if (!Object.keys(delta).length) return false
     const at = this.now()
+    const full = !prev || at - this.lastFullAt >= STATE_REFRESH_SECONDS
+    const fields = full ? now : delta
     const warp = !prev || Math.hypot(now.x - prev.x, now.z - prev.z) > warpDistanceAfter(at - this.lastSentAt, this.sendHz)
-    if (!this.conn.send({t: 'st', s: ++this.seq, ...delta, ...(warp ? {w: 1 as const} : {})})) return false
+    if (!this.conn.send({t: 'st', s: ++this.seq, ...fields, ...(warp ? {w: 1 as const} : {})})) return false
     this.lastSentAt = at
+    if (full) this.lastFullAt = at
     // Keep unchanged fields from the previous send so small drifts accumulate correctly.
-    this.lastSent = {...(prev ?? now), ...delta} as PlayerFields
+    this.lastSent = full ? now : {...prev, ...delta} as PlayerFields
     this.sentStates++
     return true
   }

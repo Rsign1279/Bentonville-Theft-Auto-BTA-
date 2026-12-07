@@ -7,13 +7,15 @@
  * sync is every 30 s, so a lobby where nobody is moving sleeps and costs no duration. */
 import {DurableObject} from 'cloudflare:workers'
 import {CLOSE_CODES, HEARTBEAT, MAX_CLIENT_BYTES, PROTOCOL_VERSION, encode, parseClientMessage, type ErrorCode, type ServerMessage} from '../../src/online/protocol'
-import {LobbyCore, newMeta, type LobbyMeta, type LobbySink, type PlayerRecord, type ProfileRef, type RecentSeats} from './lobbyCore'
+import {LobbyCore, POSITION_SAVE_MS, newMeta, type LobbyMeta, type LobbySink, type PlayerRecord, type ProfileRef, type RecentSeats} from './lobbyCore'
 import {creditProfile, profileCurrent, secretOk, verifyToken} from './profiles'
 import {LOBBY_REPORT_MS, lobbyKey, statsShard} from './stats'
 import type {Env} from './env'
 
 /** `busy`: the Worker saw the server-wide player cap reached when this socket connected. */
-type Attachment = {conn: string; opened: number; player?: PlayerRecord; busy?: 1}
+type PendingSocket = {conn: string; opened: number; busy?: 1}
+type Attachment = PendingSocket | {player: PlayerRecord}
+type SocketRef = (PendingSocket & {checking?: true}) | {conn: string; pid: number}
 /** Header the Worker sets on every WebSocket it forwards (any value from the client is replaced). */
 export const BUSY_HEADER = 'X-Lobby-Busy'
 
@@ -28,14 +30,15 @@ export const onlineOff = (env: Env) => ['false', '0', 'off', 'no'].includes(Stri
 export class Lobby extends DurableObject<Env> {
   private core: LobbyCore | null = null
   private sockets = new Map<string, WebSocket>()
-  /** Sockets whose hello is being checked (profile token); their other messages are dropped. */
-  private verifying = new Set<string>()
+  /** Rebuilt from attachments on wake. Messages only need the connection and player ids. */
+  private socketRefs = new WeakMap<WebSocket, SocketRef>()
   private reportedAt = 0
   private reporting = false
   private reportNext = -1
   /** Pending send of far players' final positions (see LobbyCore.flushFar). An in-memory timer
    * of at most FAR_UPDATE_MS, only while players are moving, so it never blocks hibernation long. */
   private farTimer: ReturnType<typeof setTimeout> | null = null
+  private positionTimer: ReturnType<typeof setTimeout> | null = null
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
@@ -51,12 +54,16 @@ export class Lobby extends DurableObject<Env> {
   private build(meta: LobbyMeta, recent?: RecentSeats) {
     const sockets = this.sockets
     const ctx = this.ctx, env = this.env
+    const sendRaw = (conn: string, data: string) => { try { sockets.get(conn)?.send(data) } catch { /* socket already gone */ } }
     const sink: LobbySink = {
-      send: (conn, message) => { try { sockets.get(conn)?.send(encode(message)) } catch { /* socket already gone */ } },
+      send: (conn, message) => sendRaw(conn, encode(message)),
+      sendRaw,
       close: (conn, code, reason) => {
         const ws = sockets.get(conn)
-        sockets.delete(conn)
-        if (ws) { try { ws.serializeAttachment({conn, opened: 0}) } catch { /* closed */ } try { ws.close(code, reason) } catch { /* closed */ } }
+        if (ws) {
+          this.forget(ws, conn)
+          try { ws.close(code, reason) } catch { /* closed */ }
+        }
       },
       log: entry => console.log(JSON.stringify(entry)),
       save: m => { void ctx.storage.put('meta', m) },
@@ -71,11 +78,27 @@ export class Lobby extends DurableObject<Env> {
     this.core = new LobbyCore(meta, sink)
     for (const ws of ctx.getWebSockets()) {
       const a = ws.deserializeAttachment() as Attachment | null
-      if (!a?.conn) continue
-      sockets.set(a.conn, ws)
-      if (a.player) this.core.restore(a.player)
+      if (!a) continue
+      // Older joined attachments also have the top-level connection and open time.
+      if ('player' in a) {
+        this.core.restore(a.player)
+        this.track(ws, {conn: a.player.conn, pid: a.player.pid})
+      } else if (a.opened) this.track(ws, a)
     }
     this.core.restoreRecent(recent)
+    this.farTick()
+  }
+
+  private track(ws: WebSocket, ref: SocketRef) {
+    this.sockets.set(ref.conn, ws)
+    this.socketRefs.set(ws, ref)
+  }
+
+  private forget(ws: WebSocket, conn: string) {
+    this.sockets.delete(conn)
+    this.socketRefs.delete(ws)
+    // Retire the attachment even if this socket is still in the closing handshake on wake.
+    try { ws.serializeAttachment(null) } catch { /* already closed */ }
   }
 
   async fetch(request: Request): Promise<Response> {
@@ -97,8 +120,9 @@ export class Lobby extends DurableObject<Env> {
       this.ctx.acceptWebSocket(server)
       const conn = crypto.randomUUID()
       const busy = request.headers.get(BUSY_HEADER) === '1'
-      server.serializeAttachment({conn, opened: Date.now(), ...(busy ? {busy: 1 as const} : {})} satisfies Attachment)
-      this.sockets.set(conn, server)
+      const pending: PendingSocket = {conn, opened: Date.now(), ...(busy ? {busy: 1} : {})}
+      server.serializeAttachment(pending)
+      this.track(server, pending)
       if (!this.core) this.refuse(server, conn, 'not-found')
       else if (onlineOff(this.env)) this.refuse(server, conn, 'off')
       else await this.schedule()
@@ -109,8 +133,7 @@ export class Lobby extends DurableObject<Env> {
 
   private refuse(ws: WebSocket, conn: string, code: ErrorCode) {
     try { ws.send(encode({t: 'err', code} satisfies ServerMessage)) } catch { /* closed */ }
-    this.sockets.delete(conn)
-    try { ws.serializeAttachment({conn, opened: 0}) } catch { /* closed */ }
+    this.forget(ws, conn)
     try { ws.close(CLOSE_CODES[code], code) } catch { /* closed */ }
   }
 
@@ -127,33 +150,35 @@ export class Lobby extends DurableObject<Env> {
   }
 
   async webSocketMessage(ws: WebSocket, data: string | ArrayBuffer) {
-    const a = ws.deserializeAttachment() as Attachment | null
-    if (!a?.conn || !this.core || this.verifying.has(a.conn)) return
+    const a = this.socketRefs.get(ws)
+    if (!a || !this.core) return
+    if (!('pid' in a) && a.checking) return
     const now = Date.now()
     const tooBig = typeof data !== 'string' || data.length > MAX_CLIENT_BYTES
     const message = tooBig ? null : parseClientMessage(data)
-    if (!a.player) {
+    if (!('pid' in a)) {
       // First message must be hello with the current protocol version.
       if (!message || message.t !== 'hello') return this.refuse(ws, a.conn, 'bad-message')
       if (message.v !== PROTOCOL_VERSION) return this.refuse(ws, a.conn, 'version')
       if (onlineOff(this.env)) return this.refuse(ws, a.conn, 'off')
-      this.verifying.add(a.conn)
+      a.checking = true
       let profile: ProfileRef | undefined
-      try { profile = await this.profileOf(message.pt) } finally { this.verifying.delete(a.conn) }
+      try { profile = await this.profileOf(message.pt) } finally { delete a.checking }
       const core = this.core
-      if (!this.sockets.has(a.conn)) return
+      if (this.socketRefs.get(ws) !== a) return
       // The lobby may have been cleaned up while the token was checked.
       if (!core) return this.refuse(ws, a.conn, 'not-found')
       const result = core.join(message.sid, a.conn, Date.now(), profile, a.busy === 1)
       if ('error' in result) return this.refuse(ws, a.conn, result.error)
+      this.socketRefs.set(ws, {conn: a.conn, pid: result.pid})
       this.flush()
       await this.schedule()
       return
     }
     const core = this.core
     const before = core.size
-    if (!message) core.invalid(a.player.pid)
-    else core.message(a.player.pid, message, now)
+    if (!message) core.invalid(a.pid)
+    else core.message(a.pid, message, now)
     this.farTick()
     this.flush()
     if (core.size !== before) await this.emptied()
@@ -166,16 +191,27 @@ export class Lobby extends DurableObject<Env> {
     if (wait >= 0) this.farTimer = setTimeout(() => { this.farTimer = null; this.farTick() }, wait)
   }
 
-  /** Copies changed player records into their socket attachments so hibernation keeps them. */
+  private checkpoint(core: LobbyCore, pid: number) {
+    core.movementDirty.delete(pid)
+    const record = core.players.get(pid)
+    const ws = record && this.sockets.get(record.conn)
+    if (record && ws) {
+      try { ws.serializeAttachment({player: record} satisfies Attachment) } catch { /* closed */ }
+    }
+  }
+
+  /** Flush topology, placement and credits now. A short timer batches motion and keeps the
+   * object awake until the last position and uncredited progress have been checkpointed. */
   private flush() {
     const core = this.core
     if (!core) return
-    for (const pid of core.dirty) {
-      const record = core.players.get(pid)
-      const ws = record && this.sockets.get(record.conn)
-      try { ws?.serializeAttachment({conn: record!.conn, opened: record!.joined, player: record} satisfies Attachment) } catch { /* closed */ }
-    }
+    for (const pid of core.dirty) this.checkpoint(core, pid)
     core.dirty.clear()
+    if (!core.movementDirty.size || this.positionTimer !== null) return
+    this.positionTimer = setTimeout(() => {
+      this.positionTimer = null
+      for (const pid of core.movementDirty) this.checkpoint(core, pid)
+    }, POSITION_SAVE_MS)
   }
 
   /** Reports this lobby's player count to its stats shard. Reports are coalesced so a burst of
@@ -209,9 +245,9 @@ export class Lobby extends DurableObject<Env> {
    * stats shard while the lobby is occupied. setAlarm is only called when it must move earlier. */
   private async schedule(now = Date.now()) {
     const times: number[] = []
-    for (const ws of this.ctx.getWebSockets()) {
-      const a = ws.deserializeAttachment() as Attachment | null
-      if (a?.conn && !a.player && a.opened) times.push(a.opened + HELLO_MS)
+    for (const ws of this.sockets.values()) {
+      const a = this.socketRefs.get(ws)
+      if (a && !('pid' in a)) times.push(a.opened + HELLO_MS)
     }
     if (this.core) {
       if (this.core.size) times.push((this.reportedAt || now) + LOBBY_REPORT_MS)
@@ -224,12 +260,12 @@ export class Lobby extends DurableObject<Env> {
   }
 
   private async closed(ws: WebSocket) {
-    const a = ws.deserializeAttachment() as Attachment | null
-    if (!a?.conn) return
-    this.sockets.delete(a.conn)
-    if (a.player && this.core && this.core.leave(a.player.pid, 'dropped', a.conn)) { this.flush(); await this.emptied(); return }
-    // A socket that never joined (or a replaced one) does not restart the empty-lobby clock,
-    // otherwise a reconnect loop could keep an empty lobby alive forever.
+    const a = this.socketRefs.get(ws)
+    if (!a) return
+    this.forget(ws, a.conn)
+    // Leave consumes the latest in-memory progress before dropping the checkpoint for the seat.
+    if ('pid' in a && this.core?.leave(a.pid, 'dropped', a.conn)) { this.flush(); await this.emptied(); return }
+    // A socket that never joined does not restart the empty-lobby clock.
     await this.schedule()
   }
 
@@ -243,17 +279,16 @@ export class Lobby extends DurableObject<Env> {
 
   async alarm() {
     const now = Date.now()
-    for (const ws of this.ctx.getWebSockets()) {
-      const a = ws.deserializeAttachment() as Attachment | null
-      if (a?.conn && !a.player && a.opened && now - a.opened >= HELLO_MS) this.refuse(ws, a.conn, 'timeout')
+    for (const ws of this.sockets.values()) {
+      const a = this.socketRefs.get(ws)
+      if (a && !('pid' in a) && now - a.opened >= HELLO_MS) this.refuse(ws, a.conn, 'timeout')
     }
     if (!this.core) return
     if (this.core.size) {
       if (now - this.reportedAt >= LOBBY_REPORT_MS - 1000) this.report(this.core.size)
     } else {
-      const pending = this.ctx.getWebSockets().some(ws => !!(ws.deserializeAttachment() as Attachment | null)?.opened)
       const emptyAt = await this.ctx.storage.get<number>('emptyAt') ?? this.core.meta.created
-      if (!pending && now - emptyAt >= EMPTY_LOBBY_MS) {
+      if (!this.sockets.size && now - emptyAt >= EMPTY_LOBBY_MS) {
         this.report(0)
         await this.ctx.storage.deleteAll()
         this.core = null
