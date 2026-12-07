@@ -325,12 +325,14 @@ async function exteriorBudget(browser) {
 }
 
 async function comparisonScreenshots(browser) {
-  const context = await browser.newContext({viewport})
+  const context = await browser.newContext({viewport, deviceScaleFactor: 1})
   try {
     const page = await context.newPage()
     const clean = observe(page)
     await start(page, query)
     await settings(page, {resolution: 1, distance: 500})
+    await page.waitForFunction(() => window.__game.debug().screen === 'playing')
+    report.captureAdapter = await checkAdapter(page)
     await page.addStyleTag({content: '.oz-ui, .oz-phone { visibility: hidden !important }'})
     for (const fixture of referenceViews.filter(view => selection.includes(view.id))) {
       const takes = [fixture]
@@ -340,11 +342,24 @@ async function comparisonScreenshots(browser) {
         }
       }
       for (const {id, ...view} of takes) {
-        await page.evaluate(view => window.__game.landmarkView(view), view)
+        const before = await page.evaluate(view => {
+          window.__game.reset()
+          window.__game.landmarkView(view)
+          return window.__game.debug().renderTiming.frames
+        }, view)
         await frames(page, 8)
         const debug = await state(page)
+        assert.equal(debug.screen, 'playing')
+        assert.equal(debug.quality, 'performance')
         assert.equal(debug.resolution, 1)
         assert.equal(debug.drawDistance, 500)
+        assert.equal(debug.width, viewport.width)
+        assert.equal(debug.height, viewport.height)
+        assert.equal(debug.shadows, false)
+        assert.equal(debug.autoResolution, false)
+        assert.ok(debug.renderTiming.frames > before)
+        const {x, y, z} = await page.evaluate(() => window.__padProof().camera)
+        assert.ok(Math.hypot(x - view.eye[0], y - view.eye[1], z - view.eye[2]) < .02)
         report.captures.push({fixture: {id, ...view}, ...(await capture(page, id))})
       }
     }

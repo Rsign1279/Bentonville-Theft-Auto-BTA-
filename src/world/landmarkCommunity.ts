@@ -1,6 +1,6 @@
 import type {Block} from './campuses'
 import {communityCanopyColumns, communityRetentionPond} from './landmarkCommunityPlan'
-import {bench, lamp, tree, type Fabric} from './props'
+import {bench, lamp, roofBox, tree, type Fabric} from './props'
 import type {WalkableSurface} from './walkableSurface'
 
 type Point = {x: number; z: number}
@@ -48,9 +48,9 @@ export function drawCommunityBlock(f: Fabric, block: Block, software = false): b
   for (const height of tall ? [1.03, 4.26, brickHeight + .10] : [1.05, brickHeight + .10]) {
     f.box(x, height, z, w + .095, .15, d + .095, sill)
   }
-  f.box(x, h + .035, z, w + .28, .13, d + .28, 0xaaa294)
-  f.box(x, h + .20, z, w + .61, .24, d + .55, teal)
-  f.box(x, h + .35, z, w + .63, .08, d + .58, 0x708882)
+  roofBox(f, x, h + .035, z, w + .28, .13, d + .28, 0xaaa294)
+  roofBox(f, x, h + .20, z, w + .61, .24, d + .55, teal)
+  roofBox(f, x, h + .35, z, w + .63, .08, d + .58, 0x708882)
 
   for (const side of [-1, 1]) {
     const straight = z + side * (d / 2 + .065), yaw = side > 0 ? 0 : Math.PI
@@ -77,8 +77,8 @@ export function drawCommunityBlock(f: Fabric, block: Block, software = false): b
   }
   if (tall) {
     for (const [offsetX, offsetZ] of [[-w * .23, -d * .21], [w * .18, d * .18]]) {
-      f.box(x + offsetX, h + .63, z + offsetZ, 6.1, .87, 4.0, 0x838985)
-      f.box(x + offsetX, h + 1.13, z + offsetZ, 6.22, .16, 4.12, 0xa9aba0)
+      roofBox(f, x + offsetX, h + .63, z + offsetZ, 6.1, .87, 4.0, 0x838985)
+      roofBox(f, x + offsetX, h + 1.13, z + offsetZ, 6.22, .16, 4.12, 0xa9aba0)
     }
   }
   return true

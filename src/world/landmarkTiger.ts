@@ -1,7 +1,7 @@
 import {facadeCell} from './blockFacades'
 import type {Block, Campus} from './campuses'
 import {tigerLandmarkFence} from './landmarkTigerPlan'
-import {bench, lamp, tree, type Fabric} from './props'
+import {bench, lamp, roofBox, tree, type Fabric} from './props'
 import type {WalkableSurface} from './walkableSurface'
 
 const brick = 0x935849, brickBand = 0x9f5c47, lightPanel = 0xc8c8c0, grayPanel = 0xa4a69e
@@ -134,13 +134,6 @@ function roofPlant(f: Fabric, {x, z, w, d, h}: Block, software: boolean) {
       }
     }
   }
-}
-
-function roofBox(f: Fabric, x: number, y: number, z: number, w: number, h: number, d: number,
-  color: number, material: 'paint' | 'stone' = 'paint') {
-  f.box(x, y, z, w, h, d, color, material)
-  // Fabric registers walls and low details automatically through 11 m.
-  if (y - h / 2 > 11) f.solids?.boxAt?.(x, y, z, w, h, d)
 }
 
 /** Parking and walkways frame the academic courtyard without moving its playable entrance. */

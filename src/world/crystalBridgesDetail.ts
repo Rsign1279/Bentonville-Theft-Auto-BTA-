@@ -1,6 +1,6 @@
 import * as T from 'three'
-import {rand, roadDistance} from './mapData'
-import {bench, tree, type Fabric} from './props'
+import {rand, routeDistance, tireRoadDistance} from './mapData'
+import {bench, roofBox, tree, type Fabric} from './props'
 
 type Point = [x: number, y: number, z: number]
 type Quad = [Point, Point, Point, Point]
@@ -40,7 +40,7 @@ function place({x,z,yaw}: Plan, u: number, y: number, v: number): Point {
 
 function volume(f: Fabric, plan: Plan, u: number, y: number, v: number, w: number, h: number, d: number, color: number) {
   const [x, py, z] = place(plan, u, y, v)
-  f.box(x, py, z, w, h, d, color, 'paint', plan.yaw)
+  roofBox(f, x, py, z, w, h, d, color, 'paint', plan.yaw)
 }
 
 function post(f: Fabric, software: boolean, x: number, y: number, z: number, width: number, height: number, color: number) {
@@ -323,6 +323,7 @@ function pathsAndCanopy(f: Fabric, surfaces: PavilionSurfaces, software: boolean
 
 function arrivalCourt(f: Fabric, software: boolean) {
   const darkRoad = 0x6d706c
+  const driveClearance = (x: number, z: number) => Math.min(tireRoadDistance(x,z), routeDistance(x,z) - 2.4)
   f.box(485,.036,-608.5,63,.13,22,darkRoad,'road')
   const curve: readonly [number, number][] = [[438,-635], [446,-630], [458,-630], [468,-635], [475,-640],
     [485,-639], [491,-632], [491,-623], [479,-617], [463,-616], [451,-618]]
@@ -331,17 +332,21 @@ function arrivalCourt(f: Fabric, software: boolean) {
     const length = Math.hypot(dx,dz), yaw = Math.atan2(dx,dz)
     f.box((x+q)/2,.058,(z+r)/2,6.6,.09,length+.9,darkRoad,'road',yaw)
     const curbX = (x+q)/2+dz/length*3.55, curbZ = (z+r)/2-dx/length*3.55
-    if (roadDistance(curbX,curbZ) > length/2 + .5) {
+    if (driveClearance(curbX,curbZ) > length/2 + .5) {
       f.box(curbX,.146,curbZ,.76,.08,length+.35,paving,'paving',yaw)
     }
   }
   f.box(469,.033,-628,22,.12,8,0x798a66,'turf')
-  for (const x of [459, 470, 480]) tree(f,x,-627,5.2,1.94,0x597647,(x%19)/19,software ? .095 : 0)
+  for (const x of [459, 470, 480]) {
+    if (driveClearance(x,-627) > 1) tree(f,x,-627,5.2,1.94,0x597647,(x%19)/19,software ? .095 : 0)
+  }
   for (const x of [454, 479, 505]) {
     post(f,software,x,2.26,-597,.17,4.5,slate)
     f.shape('ball',x,4.54,-597,.45,.17,.26,0xffdfa0,'lamp')
   }
-  for (const [x,z] of [[447,-641],[469,-637],[482,-625]]) bench(f,x,z,Math.PI*.5)
+  for (const [x,z] of [[449,-661],[464,-629],[475,-627]]) {
+    if (driveClearance(x,z) > 1.3) bench(f,x,z,Math.PI*.5)
+  }
   const paint = 0xe7e0cd
   for (const z of [-616, -601]) {
     for (let i = 0; i < 22; i++) f.box(457+i*2.6,.107,z,.10,.014,5.0,paint)
@@ -354,7 +359,7 @@ function arrivalCourt(f: Fabric, software: boolean) {
     const x = 458.28+i*2.6
     // Keep solid vehicles outside the gallery's existing service and mission route.
     const color = colors[Math.floor(random()*colors.length)], height = .62+.17*random()
-    if (roadDistance(x,z) < 3) continue
+    if (driveClearance(x,z) < 3) continue
     f.box(x,.52,z,1.81,.62,4.29,color)
     f.box(x,1.0,z-.20,1.54,height,2.67,0x627175)
     f.box(x,1.32+(height-.62)*.5,z-.25,1.44,.085,1.81,color)

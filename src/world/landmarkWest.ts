@@ -1,6 +1,6 @@
 import {facadeCell} from './blockFacades'
 import type {Block, Box, Campus} from './campuses'
-import {tree, type Fabric} from './props'
+import {roofBox, tree, type Fabric} from './props'
 import type {WalkableSurface} from './walkableSurface'
 
 const brick = 0xa4573c, darkBrick = 0x88472f, slate = 0x767c7b, flashing = 0x646b6c
@@ -18,12 +18,12 @@ export function drawWestBlock(f: Fabric, b: Block, software: boolean) {
 
   const {x, z, w, d, h} = b
   f.box(x, h / 2, z, w, h, d, b.kind === 'gym' ? darkBrick : brick, 'brick')
-  f.box(x, h + .14, z, w + .48, .28, d + .48, roof)
+  roofBox(f, x, h + .14, z, w + .48, .28, d + .48, roof)
   const previousTier = f.tier
   f.tier = 'mid'
   for (const side of [-1, 1]) {
-    f.box(x, h + .43, z + side * (d / 2 + .12), w + .43, .31, .21, white)
-    f.box(x + side * (w / 2 + .12), h + .43, z, .21, .31, d + .4, white)
+    roofBox(f, x, h + .43, z + side * (d / 2 + .12), w + .43, .31, .21, white)
+    roofBox(f, x + side * (w / 2 + .12), h + .43, z, .21, .31, d + .4, white)
   }
   f.tier = previousTier
 
@@ -36,10 +36,10 @@ export function drawWestBlock(f: Fabric, b: Block, software: boolean) {
   for (const side of w > 45 && !software ? [-1, 1] : [1]) {
     const unitX = x + side * w * .22, unitZ = z - d * .15, span = Math.min(11, w * .27)
     const deck = h + (software ? .28 : .58)
-    f.box(unitX, deck + .65, unitZ, span, 1.30, 3.51, 0x858d7d)
-    f.box(unitX, deck + 1.31, unitZ, span + .21, .13, 3.66, 0xa5ab9c)
+    roofBox(f, unitX, deck + .65, unitZ, span, 1.30, 3.51, 0x858d7d)
+    roofBox(f, unitX, deck + 1.31, unitZ, span + .21, .13, 3.66, 0xa5ab9c)
     if (!software) {
-      f.box(unitX, h + .51, unitZ, span + .55, .43, 3.8, flashing)
+      roofBox(f, unitX, h + .51, unitZ, span + .55, .43, 3.8, flashing)
       for (const offset of [-.34, 0, .34]) {
         f.box(unitX + span * offset, h + 1.25, unitZ + 1.775, span * .19, .73, .043, 0x56605a)
       }
@@ -52,7 +52,7 @@ function metalElevation(f: Fabric, x: number, z: number, span: number, h: number
   const side = (offset: number, front: number): Point => [x + offset * cos + front * sin, z - offset * sin + front * cos]
   const width = span * (gym ? .83 : .76)
   const [px, pz] = side(0, .032)
-  f.box(px, h * .5 + .37, pz, width, h - 2.05, .068, gym ? 0x858a88 : slate, 'paint', yaw)
+  f.box(px, h * .5 + .37, pz, width, h - 2.05, .068, gym ? 0x929793 : 0x878e90, 'paint', yaw)
   const bays = Math.max(2, Math.round(width / (gym ? 15 : 8.25)))
   for (let i = 0; i < bays; i++) {
     const slot = (i + .5) / bays - .5
