@@ -1039,7 +1039,8 @@ function respray(){
   else{
     car.color=paints[(paints.indexOf(car.color)+1)%paints.length];
     cash-=pursuitTuning.resprayFee;
-    wanted.set(0);patrol.reset();pursuitReports.reset();regionalPursuit=false;escapeNotice=3;
+    wanted.set(0);patrol.reset();pursuitReports.reset();regionalPursuit=false;
+    showPursuitEscape();
     ui.toast('Motor Works respray complete · Patrol lost the vehicle.');
     advanceStreetJob(0,true);
     store();
@@ -1452,6 +1453,9 @@ const patrolEnvironment:PatrolEnvironment={
   routeRoadblock:pursuitRoutes.roadblock,safeAt:(x,z)=>!!campusAt(x,z),ground:(x,z)=>city.walkableHeight(x,z),
   covered:(craftX,craftZ,altitude,x,z)=>worldMotion.sightBlocked(craftX,altitude,craftZ,x,pursuitEye(x,z,!!car),z),
 };
+function showPursuitEscape(){
+  pursuitScanner.reset();scannerCaption='';scannerTime=0;escapeNotice=4;uiTimer=1;
+}
 function advanceScanner(dt:number){
   scannerTime=Math.max(0,scannerTime-dt);if(!scannerTime)scannerCaption='';
   escapeNotice=Math.max(0,escapeNotice-dt);
@@ -1620,7 +1624,7 @@ function tick(dt:number){
     advanced?{...support,groundSight:!interior&&!safeZones.active&&ambientSees,roadblock:patrol.roadblock??undefined}:regionalPursuit?support:undefined)){respawn('Busted');return}
   if(!wanted.stars)regionalPursuit=false;
   advanceStreetJob(dt,starsBeforePatrol>0&&!wanted.stars&&!inSideJobRestrictedScene());
-  if(advanced&&!wanted.stars){escapeNotice=4;uiTimer=1;store()}
+  if(advanced&&!wanted.stars){showPursuitEscape();store()}
   advanceScanner(dt);
   activities.update(dt);detour?.tick(dt,!!(activities.active||interior));if(savedInterior!==activities.interior){snap=true;savedInterior=activities.interior}
   const relayNotice=regionalStory.update(dt);if(relayNotice)ui.toast(relayNotice);
