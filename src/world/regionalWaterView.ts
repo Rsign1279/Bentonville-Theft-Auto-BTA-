@@ -271,9 +271,7 @@ export class RegionalWaterView {
     const floors = [waterMaterial(body,true,false,this.rings), waterMaterial(body,true,true,this.rings)]
     const water = [waterMaterial(body,false,false,this.rings), waterMaterial(body,false,true,this.rings)]
     if (body.id === 'museumPond') {
-      beds.push(waterGeometry(body,true,true,true))
       tops.push(waterGeometry(body,false,true,true))
-      floors.push(waterMaterial(body,true,true,this.rings,true))
       water.push(waterMaterial(body,false,true,this.rings,true))
     }
     const floor = new T.Mesh(beds[0],floors[0]), surface = new T.Mesh(tops[0],water[0])
@@ -396,12 +394,13 @@ export class RegionalWaterView {
     }
     const {root,floor,surface,beds,tops,floors,water} = basin ?? this.build(body)
     root.visible = true
-    const lod = overview ? 2 : Number(software)
+    floor.visible = !overview
+    const lod = Number(software)
     floor.geometry = beds[lod]
-    surface.geometry = tops[lod]
     floor.material = floors[lod]
-    surface.material = water[lod]
-    for (const material of [floor.material,surface.material]) {
+    surface.geometry = tops[overview ? 2 : lod]
+    surface.material = water[overview ? 2 : lod]
+    for (const material of overview ? [surface.material] : [floor.material,surface.material]) {
       material.uniforms.time.value = time
       material.uniforms.daylight.value = brightness
       material.uniforms.wet.value = wet

@@ -142,12 +142,11 @@ function streambed(buffer: ShapeBuffers, body: WaterBody, software: boolean) {
   plant.dispose()
 }
 
-const overviewBedRings = [.73, .91, 1]
 const overviewSurfaceRings = [.82, 1]
 
 export function waterGeometry(body: WaterBody, floor: boolean, software: boolean, overview = false) {
   const buffer = freshBuffers()
-  const profile = software && overview && body.id === 'museumPond' ? floor ? overviewBedRings : overviewSurfaceRings : undefined
+  const profile = !floor && software && overview && body.id === 'museumPond' ? overviewSurfaceRings : undefined
   if (body.shape.kind === 'ellipse') ellipse(buffer, body, floor,
     profile?.length ?? (floor ? (software ? 9 : 17) : (software ? 6 : 11)), 64, profile)
   else if (body.shape.kind === 'rect') rectangle(buffer, body, floor)
@@ -302,20 +301,16 @@ function topFragment(software: boolean) {
     gl_FragColor=vec4(rgb,opacity);`
 }
 
-// At the elevated museum view the bed is a broad color gradient. Shading its
-// depth and the surface reflection at vertices removes the extra per-pixel
-// incidence, wake and refraction calculations from the software renderer.
+// At the elevated museum view, combine bed transmission and reflection at
+// the vertices. One opaque pass avoids shading the entire pond twice.
 const overviewVaryings = `
   varying vec2 bands;
   varying vec3 base;
   varying float effect;
-  varying float opacity;
 `
 
-function overviewVertex(floor: boolean) {
-  return `
+const overviewVertex = `
     attribute vec2 waterData;
-    attribute vec4 bedColor;
     uniform float time;
     uniform float daylight;
     uniform float wet;
@@ -324,57 +319,43 @@ function overviewVertex(floor: boolean) {
     void main() {
       vec3 local=position;
       vec3 world=(modelMatrix*vec4(position,1.0)).xyz;
-      ${floor ? `
-        float sand=1.0-smoothstep(.22,3.8,waterData.y);
-        vec3 bed=mix(vec3(.090,.109,.085),vec3(.39,.31,.195),sand);
-        base=mix(bed,bedColor.rgb,bedColor.a)*(.18+daylight*(.57+.22*sand)*(1.0-.28*wet));
-        bands=world.xz*.42;
-        effect=0.0;
-        opacity=1.0;
-      ` : `
-        float wave=sin(dot(world.xz,vec2(.29,.19))+time*1.55);
-        local.y+=wave*.044*clamp(waterData.x*.09143,0.0,1.0);
-        vec3 eye=normalize(cameraPosition-world);
-        float g=1.0-clamp(eye.y,0.0,1.0);
-        float reflection=.035+.965*g*g*g*g*g;
-        float depth=clamp(waterData.y/5.9,0.0,1.0);
-        vec3 tint=mix(vec3(.087,.235,.185),vec3(.015,.073,.092),depth)*(.29+.71*daylight);
-        vec3 sky=mix(vec3(.027,.061,.105),vec3(.48,.63,.67),daylight)*(.75+.11*wave);
-        base=mix(tint,sky,reflection*.85);
-        bands=(world.xz+eye.xz*(.22+waterData.y*.17))*.139+vec2(time*.074,-time*.033);
-        effect=(1.0-depth)*daylight*(1.0-.55*wet);
-        opacity=min(.93,.12+.52*depth+reflection*.61);
-      `}
+      float wave=sin(dot(world.xz,vec2(.29,.19))+time*1.55);
+      local.y+=wave*.044*clamp(waterData.x*.09143,0.0,1.0);
+      vec3 eye=normalize(cameraPosition-world);
+      float g=1.0-clamp(eye.y,0.0,1.0);
+      float reflection=.035+.965*g*g*g*g*g;
+      float depth=clamp(waterData.y/5.9,0.0,1.0);
+      vec3 tint=mix(vec3(.087,.235,.185),vec3(.015,.073,.092),depth)*(.29+.71*daylight);
+      vec3 sky=mix(vec3(.027,.061,.105),vec3(.48,.63,.67),daylight)*(.75+.11*wave);
+      float sand=1.0-smoothstep(.22,3.8,waterData.y);
+      vec3 bed=mix(vec3(.090,.109,.085),vec3(.35,.31,.205),sand);
+      bed*=.18+daylight*(.57+.22*sand)*(1.0-.28*wet);
+      vec3 surface=mix(tint,sky,reflection*.85);
+      base=mix(bed,surface,min(.93,.12+.52*depth+reflection*.61));
+      bands=(world.xz+eye.xz*(.22+waterData.y*.17))*.139+vec2(time*.074,-time*.033);
+      effect=(1.0-depth)*daylight*(1.0-.55*wet);
       vec4 mvPosition=modelViewMatrix*vec4(local,1.0);
       gl_Position=projectionMatrix*mvPosition;
       #include <fog_vertex>
     }`
-}
 
-function overviewFragment(floor: boolean) {
-  return `
+const overviewFragment = `
     uniform sampler2D pattern;
     ${overviewVaryings}
     #include <fog_pars_fragment>
     void main() {
-      ${floor ? `
-        float grit=texture2D(pattern,bands).r;
-        gl_FragColor=vec4(base*(.88+.21*grit),1.0);
-      ` : `
-        float caustic=texture2D(pattern,bands).b;
-        gl_FragColor=vec4(base+caustic*effect*vec3(.040,.079,.058),opacity);
-      `}
+      vec2 patternLight=texture2D(pattern,bands).rb;
+      gl_FragColor=vec4(base*(.94+.12*patternLight.x)+patternLight.y*effect*vec3(.040,.079,.058),1.0);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
       #include <fog_fragment>
     }`
-}
 
 let texture: T.DataTexture | undefined
 export function waterMaterial(body: WaterBody, floor: boolean, software: boolean, rings: WaterRippleUniforms, overview = false) {
   texture ??= waterPattern()
   const kind = body.id === 'northLake' ? 0 : body.id === 'museumPond' ? 1 : body.id === 'colerCreek' ? 2 : 3
-  const distantPond = software && overview && body.id === 'museumPond'
+  const distantPond = !floor && software && overview && body.id === 'museumPond'
   // Memorial preserves the six original lanes under its transparent surface.
   const lane = body.id === 'memorialPool' && body.shape.kind === 'rect'
     ? new T.Vector2(body.shape.x-body.shape.halfWidth,body.shape.halfWidth/3) : new T.Vector2(7052.62,2.44)
@@ -385,11 +366,11 @@ export function waterMaterial(body: WaterBody, floor: boolean, software: boolean
       pattern: {value: texture}, ripples: rings.entries, activeRipples: rings.active,
     },
     fog: true,
-    side: floor && body.shape.kind !== 'rect' ? T.FrontSide : T.DoubleSide,
-    transparent: !floor,
-    depthWrite: floor,
+    side: distantPond || floor && body.shape.kind !== 'rect' ? T.FrontSide : T.DoubleSide,
+    transparent: !floor && !distantPond,
+    depthWrite: floor || distantPond,
     forceSinglePass: true,
-    vertexShader: distantPond ? overviewVertex(floor) : `
+    vertexShader: distantPond ? overviewVertex : `
       attribute vec2 waterData;
       attribute vec4 bedColor;
       ${shared}
@@ -405,7 +386,7 @@ export function waterMaterial(body: WaterBody, floor: boolean, software: boolean
         gl_Position=projectionMatrix*mvPosition;
         #include <fog_vertex>
       }`,
-    fragmentShader: distantPond ? overviewFragment(floor) : `
+    fragmentShader: distantPond ? overviewFragment : `
       ${shared}
       ${floor ? '' : ripple}
       #include <fog_pars_fragment>

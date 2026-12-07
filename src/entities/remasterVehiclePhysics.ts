@@ -47,6 +47,7 @@ interface TrafficProxy {
   body: RAPIER.RigidBody;
   collider: RAPIER.Collider;
   kind: string;
+  sweepOrigin: RAPIER.Vector;
   velocity: RAPIER.Vector;
 }
 
@@ -506,7 +507,7 @@ export class RemasterVehiclePhysics{
       const dx = velocity.x - proxy.velocity.x, dz = velocity.z - proxy.velocity.z;
       if (dx * dx + dz * dz < fastSweepSpeed * fastSweepSpeed) continue;
       start ??= body.translation();
-      const position = proxy.collider.translation();
+      const position = proxy.sweepOrigin;
       // The enclosing reach covers both full hulls plus the relative travel this tick.
       if (Math.abs(position.x - start.x) > 5.3 + Math.abs(dx) * seconds ||
           Math.abs(position.z - start.z) > 5.3 + Math.abs(dz) * seconds) continue;
@@ -579,17 +580,21 @@ export class RemasterVehiclePhysics{
           .setTranslation(pos.x, pos.y, pos.z).setRotation(rotation));
         const collider = this.world.createCollider(RAPIER.ColliderDesc.roundCuboid(
           bike ? .33 : spec.width / 2 - .06, bike ? .48 : .58, bike ? .93 : spec.length / 2 - .06, .06).setFriction(.30), body);
-        entry = {body, collider, kind: v.kind, velocity: {...zeroVelocity}};
+        entry = {body, collider, kind: v.kind, sweepOrigin: body.translation(), velocity: {...zeroVelocity}};
         this.trafficBodies.set(v, entry);
         this.trafficByCollider.set(collider.handle, v);
       } else {
+        // The collider has no local offset. Its sweep starts at this tick's
+        // body position before the next kinematic translation takes effect.
         const old = entry.body.translation();
+        entry.sweepOrigin = old;
         const dx = pos.x - old.x, dy = pos.y - old.y, dz = pos.z - old.z;
         const velocity = entry.velocity;
         // A pooled car can respawn abruptly. Avoid sweeping its collider across town.
         if (Math.abs(dx) > 6 || Math.abs(dz) > 6 || Math.abs(dy) > 2.5) {
           entry.body.setTranslation(pos, false);
           entry.body.setRotation(rotation, false);
+          entry.sweepOrigin = entry.body.translation();
           velocity.x = velocity.y = velocity.z = 0;
           shifted = true;
         } else {
