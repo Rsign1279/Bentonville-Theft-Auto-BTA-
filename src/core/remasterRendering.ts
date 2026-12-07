@@ -430,11 +430,23 @@ uniform float rmWet;
 varying vec3 vRmWorld;
 varying vec3 vRmNormal;`;
 
-/** Software path: one albedo sample, no lighting, no normal, no specular. */
+/** Software path: one albedo sample with no dynamic lights or tangent-space normal. */
 const FRAG_FLAT_SURFACE = `#include <map_fragment>
   vec3 rmAxis = abs( vRmNormal );
   vec2 rmUv = rmAxis.y >= rmAxis.x && rmAxis.y >= rmAxis.z ? vRmWorld.xz : rmAxis.x >= rmAxis.z ? vRmWorld.zy : vRmWorld.xy;
-  diffuseColor.rgb *= texture2D( rmAlbedoMap, rmUv / rmScale ).rgb * mix( 1.0, 0.55, rmWet * 0.8 );`;
+  float rmWetness = rmWet;
+  vec3 rmGrain = texture2D( rmAlbedoMap, rmUv / rmScale ).rgb;
+  diffuseColor.rgb *= rmGrain * mix( 1.0, 0.55, rmWetness * 0.8 );`;
+
+// A shallow sky glint is enough to read as wet on Low without a reflection target
+// or more texture samples. Restrict it to the upper, rain-soaked asphalt faces.
+const FRAG_FLAT_ROAD = `${FRAG_FLAT_SURFACE}
+  if ( rmWetness > 0.035 && vRmNormal.y >= 0.75 ) {
+    vec3 rmEye = cameraPosition - vRmWorld;
+    float rmGlance = 1.0 - saturate( abs( rmEye.y ) * inversesqrt( max( dot( rmEye, rmEye ), 0.001 ) ) );
+    float rmEdge = rmGlance * rmGlance;
+    diffuseColor.rgb += rmSky * rmEdge * rmEdge * rmWetness * ( 0.10 + 0.065 * rmGrain.r );
+  }`;
 
 /** Blinn-Phong lobe on top of Lambert, driven by the roughness map. */
 const FRAG_DIRECT = `#include <lights_lambert_pars_fragment>
@@ -455,7 +467,7 @@ void RE_Direct_Remaster( const in IncidentLight directLight, const in vec3 geome
  * A material that renders one surface kind, at the same cost tier the world
  * already uses: `'lit'` Lambert (sun + hemisphere, shadows optional), `'wet'`
  * Phong (the rain-time road material) and `'flat'` Basic (shadow-free software
- * path, albedo only — no normal, no specular).
+ * path, one albedo sample with rain-time asphalt glint).
  */
 export function surfaceMaterial(
   kind: SurfaceKind,
@@ -493,10 +505,12 @@ export function surfaceMaterial(
       .replace('#include <project_vertex>', mode === 'flat' ? VERT_PROJECT_BASIC : VERT_PROJECT)
       .replace('#include <worldpos_vertex>', '');
     if (mode === 'flat' || mode === 'lite') {
+      const pars = asphalt ? `${FRAG_FLAT}\nuniform vec3 rmSky;` : FRAG_FLAT;
+      const surface = asphalt ? FRAG_FLAT_ROAD : FRAG_FLAT_SURFACE;
       shader.fragmentShader = shader.fragmentShader
-        .replace(VERT_A, regional ? FRAG_FLAT + MOISTURE_FRAGMENT : FRAG_FLAT)
+        .replace(VERT_A, regional ? pars + MOISTURE_FRAGMENT : pars)
         .replace('#include <map_fragment>', regional
-          ? FRAG_FLAT_SURFACE.replace('rmWet * 0.8', 'localRoadMoisture( vRmWorld.xz ) * 0.8') : FRAG_FLAT_SURFACE);
+          ? surface.replace('rmWetness = rmWet', 'rmWetness = localRoadMoisture( vRmWorld.xz )') : surface);
       return;
     }
     shader.uniforms.rmDetailMap = { value: maps.detail };

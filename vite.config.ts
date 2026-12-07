@@ -8,6 +8,7 @@ export default defineConfig({
           three: ['three'],
           rapier: ['@dimforge/rapier3d-compat'],
           'world-map': ['./src/world/mapData.ts', './src/world/osmGraft.ts'],
+          'interior-art': ['./src/world/interiorDetails.ts', './src/world/interiorDetailMain.ts', './src/world/interiorDetailCivic.ts'],
         },
       },
     },

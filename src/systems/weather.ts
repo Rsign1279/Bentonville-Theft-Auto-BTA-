@@ -72,6 +72,17 @@ function horizonArt() {
     cloud(rng()*w, 19 + rng()*106, 16 + rng()*50, 1.0 + rng()*2.0, .08 + rng()*.11)
   }
 
+  // Compressed banks sit low in the same panorama. Their fine edges remain in the
+  // world view at street level instead of only showing when the camera tilts upward.
+  for (let i = 0; i < 11; i++) {
+    const x = (i + .38 + rng() * .24) * w / 11
+    const y = 105 + rng() * 16
+    const width = 26 + rng() * 44
+    cloud(x, y, width, 3.6 + rng() * 4.8, .22 + rng() * .18)
+    cloud(x - width * .28, y - 3.5, width * .52, 1.5 + rng() * 2.6, .12 + rng() * .13)
+    cloud(x + width * .24, y + 1.9, width * .82, 1.2 + rng() * 1.7, .095 + rng() * .11)
+  }
+
   ctx.globalCompositeOperation = 'lighter';
   for (let layer = 0; layer < 2; layer++) {
     ctx.fillStyle = layer ? '#00ff00' : '#ff0000';
@@ -155,7 +166,7 @@ function makeSky() {
         // Shifted clouds and fixed ridges only share a narrow horizon band.
         if (hi > .493) {
           float cloudInk = texture2DGradEXT(art,vec2(st.x+drift,st.y),dx,dy).b;
-          vec3 cloudColor = mix(cloudBase,mix(cloud,sunlight,horizonGlow*cloudSun),smoothstep(.17,.67,cloudInk));
+          vec3 cloudColor = mix(cloudBase,mix(cloud,sunlight,horizonGlow*cloudSun),smoothstep(.10,.64,cloudInk));
           ink = mix(ink,cloudColor,cloudInk*cloudOpacity);
         }
         if (lo < .535) {
@@ -243,9 +254,9 @@ function swatches(day: string, dusk: string, night: string, rain: string) {
 }
 
 const top = swatches('#4389c3', '#31629f', '#142953', '#596f83');
-const bottom = swatches('#cedde4', '#f5ba92', '#546886', '#aebdca');
-const far = swatches('#98afb4', '#a79ca4', '#405577', '#9daab0');
-const near = swatches('#7a9585', '#847976', '#273853', '#819398');
+const bottom = swatches('#d4e2e7', '#f5bd98', '#50627d', '#a5b4c1');
+const far = swatches('#a0b5be', '#a89ba7', '#405574', '#8796a2');
+const near = swatches('#718c80', '#827677', '#26344b', '#75838b');
 const vapor = swatches('#fffaf1', '#f9d5bf', '#697b97', '#cfd6d7');
 const direct = swatches('#fff0db', '#ffc18e', '#a9c6f6', '#ccd8e2');
 const dome = swatches('#e0edff', '#c1d6f5', '#a2bcf3', '#d2dfe9');
@@ -253,6 +264,7 @@ const ground = swatches('#bdab90', '#bc9b81', '#596b8c', '#939fa5');
 const goldenSun = new THREE.Color('#ffa65e');
 const goldenHorizon = new THREE.Color('#ffa77a');
 const goldenCloud = new THREE.Color('#ffc39a');
+const stormCloudBase = new THREE.Color('#647285');
 
 export class Weather {
   hour = 16.15;
@@ -416,7 +428,8 @@ export class Weather {
     this.tint(s.distant.value, far);
     this.tint(s.ridge.value, near);
     this.tint(s.cloud.value, vapor);
-    s.cloudBase.value.copy(s.upper.value).lerp(s.lower.value,.66);
+    s.cloudBase.value.copy(s.upper.value).lerp(s.lower.value,.66)
+      .lerp(stormCloudBase, this.airCover * (.27 + .20 * this.daylight));
     s.solar.value.copy(this.solar);
     s.sunlight.value.copy(this.daySun).lerp(this.duskSun, this.twilight);
     const fade = 1-this.airCover*.86;
@@ -437,8 +450,8 @@ export class Weather {
     }
 
     this.fog.color.copy(s.lower.value).lerp(s.distant.value, .42 + this.night * .10);
-    this.fog.near = 160 - this.airCover * 80;
-    this.fog.far = 1240 - this.airCover * 590;
+    this.fog.near = 132 - this.airCover * 80;
+    this.fog.far = 940 - this.airCover * 535;
     this.tint(this.hemi.color, dome);
     this.tint(this.hemi.groundColor, ground);
     this.hemi.intensity = 1.40 + this.night * .17 + this.airCover * .19;

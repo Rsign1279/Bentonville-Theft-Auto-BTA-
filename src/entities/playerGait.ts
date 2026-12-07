@@ -2,6 +2,7 @@ import {angleDelta,clamp} from '../core/time';
 import type {Models} from './models';
 import {skins} from './ped';
 import {BROW,EYE,MOUTH,blink} from './faces';
+import {drawDetailedFace} from './detailedFace';
 import {drawLeadHair,type LeadAppearance} from './leadAppearance';
 
 type Root = {x:number;y:number;z:number;yaw:number};
@@ -345,6 +346,7 @@ export class PlayerGait {
     const height=appearance.height??1,width=appearance.bodyWidth??1,sleeves=appearance.sleeves??shirt;
     const faceWidth=appearance.faceWidth??1,faceLength=appearance.faceLength??1;
     const wearingCap=appearance.hairStyle===undefined||appearance.hairStyle==='cap';
+    const detail=m.claimFaceDetail?.(root.x,root.y+1.67*height,root.z,true);
 
     const hip=LERP(a.hips,b.hips,alpha);
 
@@ -365,8 +367,12 @@ export class PlayerGait {
     m.part('box',headX,headY-.156,headZ,.132,.123,.139,skin,.07,gaze,headRoll);
     if(wearingCap)m.part('round',headX-headSin*.019,headY+.017,headZ-headCos*.019,.153,.167,.121,appearance.hair??0x493529,.07,gaze,headRoll);
     else drawLeadHair(m,appearance,headX,headY,headZ,gaze,headRoll,swing*.21+sway*.8);
-    m.part('round',headX+headSin*.034,headY-.012,headZ+headCos*.034,.139*faceWidth,.151*faceLength,.123,skin,.07,gaze,headRoll);
-    m.part('round',headX+headSin*.153,headY-.036,headZ+headCos*.153,.033,.046,.044,skin,.11,gaze);
+    if(detail)drawDetailedFace(m,{x:headX,y:headY,z:headZ,yaw:gaze,roll:headRoll,width:faceWidth,length:faceLength,
+      skin,hair:wearingCap?undefined:appearance.hair,seed:appearance.variant,time:this.idleTime,pace:Math.min(1,Math.abs(swing)*2)});
+    else{
+      m.part('round',headX+headSin*.034,headY-.012,headZ+headCos*.034,.139*faceWidth,.151*faceLength,.123,skin,.07,gaze,headRoll);
+      m.part('round',headX+headSin*.153,headY-.036,headZ+headCos*.153,.033,.046,.044,skin,.11,gaze);
+    }
     if(wearingCap){
       m.part('cloth',headX-headSin*.007,headY+.133,headZ-headCos*.007,.278,.125,.242,cap,.07,gaze,headRoll);
       m.part('cloth',headX+headSin*.116,headY+.102,headZ+headCos*.116,.254,.028,.151,cap,.09,gaze,headRoll);
@@ -400,10 +406,12 @@ export class PlayerGait {
       m.part('cloth',footX+footSin*sole,footY-.091*pitchCos-.057*pitchSin,footZ+footCos*sole,.166,.028,.276,0x695f50,pitch,footYaw);
       m.part('box',footX+footSin*lace,footY+.008*pitchCos-.073*pitchSin,footZ+footCos*lace,.075,.010,.049,0xbdb4a4,pitch,footYaw);
 
-      m.part('round',headX+side*.138*faceWidth*headCos+headSin*.015,headY-.034,headZ-side*.138*faceWidth*headSin+headCos*.015,.033,.048,.022,skin,.07,gaze);
-      m.part('box',headX+side*.052*faceWidth*headCos+headSin*.148,headY+.011,headZ-side*.052*faceWidth*headSin+headCos*.148,.036,.022*open,.013,EYE,.07,gaze+side*.18);
-      m.part('box',headX+side*.054*faceWidth*headCos+headSin*.147,headY+.049*faceLength,headZ-side*.054*faceWidth*headSin+headCos*.147,.046,.010,.012,BROW,.07,gaze+side*.18,-side*.12);
-      m.part('box',headX+side*.019*headCos+headSin*.141,headY-.068*faceLength,headZ-side*.019*headSin+headCos*.141,.026,.010,.012,MOUTH,.07,gaze,side*.32);
+      if(!detail){
+        m.part('round',headX+side*.138*faceWidth*headCos+headSin*.015,headY-.034,headZ-side*.138*faceWidth*headSin+headCos*.015,.033,.048,.022,skin,.07,gaze);
+        m.part('box',headX+side*.052*faceWidth*headCos+headSin*.148,headY+.011,headZ-side*.052*faceWidth*headSin+headCos*.148,.036,.022*open,.013,EYE,.07,gaze+side*.18);
+        m.part('box',headX+side*.054*faceWidth*headCos+headSin*.147,headY+.049*faceLength,headZ-side*.054*faceWidth*headSin+headCos*.147,.046,.010,.012,BROW,.07,gaze+side*.18,-side*.12);
+        m.part('box',headX+side*.019*headCos+headSin*.141,headY-.068*faceLength,headZ-side*.019*headSin+headCos*.141,.026,.010,.012,MOUTH,.07,gaze,side*.32);
+      }
       if(appearance.backpack!==false)m.part('cloth',chestX+side*.135,chestY+.041,chestZ+.145,.04,.298,.017,bag,lean,-twist,roll);
       const shoulderX=chestX+side*.234,shoulderY=chestY+.135+side*roll*.13;
       const shoulderZ=chestZ+side*twist*.23;

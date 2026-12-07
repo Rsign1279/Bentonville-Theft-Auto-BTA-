@@ -1,8 +1,8 @@
 import * as T from 'three'
-import { buildings, downtownLandmarks, squarePavement, nodes, edges, trailCenterline, roadDistance, buildingNear, rand, type Footprint } from './mapData'
+import { buildings, doors, downtownLandmarks, squarePavement, nodes, edges, trailCenterline, roadDistance, buildingNear, rand, type Footprint } from './mapData'
 import { registeredCenterline } from './osmGraft'
 import { Fabric, bench, lamp, tree, flowerbed } from './props'
-import {showroomDepth} from './shopDepth'
+import {showroomDepth,storefrontBays} from './shopDepth'
 import {OZARK_CANOPY_ANCHORS} from './remasterFoliage'
 import {isTerryBlockFacade} from './terryBlock'
 import {DowntownLandmarks, isHistoricChurch} from './downtownLandmarks'
@@ -12,8 +12,9 @@ import {facadeCell} from './blockFacades'
 import {SquareDetails} from './squareDetails'
 import {laneCount, scale, upperStoreys} from './scale'
 import {lakeTerrainGeometry, northLakeVisible} from './regionalWaterView'
-import {onCampusLot} from './campuses'
+import {campusList,onCampusLot} from './campuses'
 import {buildCampuses} from './campusView'
+import {regionalVenues} from './regionalVenues'
 
 const tau=Math.PI*2, stone=0xc4b89d, trim=0xe0d4bb, iron=0x3c4746, dark=0x394942
 const leaves=[0x67814c,0x7d9055,0x526e4b,0x89975d,0x829653,0x577b54,0x9b985a]
@@ -28,9 +29,36 @@ const historicBrick:Record<string,number>={
   'VINYL ROOM':0x3c7483,'HARDWARE':0xa05040,'LANTERN STUDIO':0x6e8060,
 }
 type Obstacle={x:number;z:number;w:number;d:number}
+type EntryPoint={x:number;z:number;yaw:number}
+type EntryFinish={frame:number;sill:number;offset?:number;label?:string;keepDoor?:boolean}
+const retailEntry:EntryFinish={frame:0x3c5751,sill:0x9c8b73}
+const civicEntry:EntryFinish={frame:0x43575d,sill:0xa7a397}
+const shopEntry:EntryFinish={frame:0x755047,sill:0xb8aa91,keepDoor:true}
+const regionalEntries={
+  diner:{...retailEntry,frame:0x48645a,offset:.50},
+  gym:{...civicEntry,label:'STRIDE HOUSE'},
+  pool:{...retailEntry,frame:0x665448,offset:.50,label:'GAME ROOM'},
+  home:{...shopEntry,sill:0xab967a},
+  station:{...civicEntry,label:'SQUARE PATROL DESK'},
+  outfitter:{...retailEntry,label:'TRAILHEAD OUTFITTERS'},
+  roadhouse:{...retailEntry,frame:0x855348},
+  precinct:civicEntry,
+  commons:{...civicEntry,frame:0x4b6e79,label:'COMMUNITY CENTER'},
+  tigerGym:{...civicEntry,frame:0x615647,label:'TIGER GYM'},
+  wolverineGym:{...civicEntry,frame:0x3c535e,label:'WOLVERINE GYM'},
+} satisfies Record<Exclude<keyof typeof regionalVenues,'lobby'>,EntryFinish>
 const choose=<A>(a:A[],r:()=>number)=>a[Math.floor(r()*a.length)]
 const yawOf=(face:Footprint['face'])=>face==='E'?Math.PI/2:face==='W'?-Math.PI/2:face==='N'?Math.PI:0
 const nodeLookup=new Map(nodes.map(n=>[n.id,n]))
+
+function entryWallGap(door:EntryPoint,box:Obstacle){
+  const c=Math.cos(door.yaw),s=Math.sin(door.yaw),x=door.x-box.x,z=door.z-box.z
+  const halfWidth=(Math.abs(c)*box.w+Math.abs(s)*box.d)/2
+  if(Math.abs(x*c-z*s)>halfWidth-1.4)return Infinity
+  const halfDepth=(Math.abs(s)*box.w+Math.abs(c)*box.d)/2
+  const gap=x*s+z*c-halfDepth
+  return gap>=0?gap:Infinity
+}
 
 /** Shoulder lines, lane dashes, cobra-head lights and sign gantries on I-49. */
 function highwayCorridor(f:Fabric,at:(t:number,side:number)=>number[],len:number,width:number,yaw:number){
@@ -79,7 +107,7 @@ export class City{
     this.landmarks=new DowntownLandmarks(this.f,buildings,software)
     this.obstacles.push(...this.landmarks.towerSupports)
     this.squareDetails=new SquareDetails(scene,software)
-    this.square();this.museum();this.districts();buildCampuses(this.f,this.walkable,this.obstacles);this.landscape()
+    this.square();this.museum();this.districts();buildCampuses(this.f,this.walkable,this.obstacles);this.venueEntrances();this.landscape()
     this.fountain=new SquareFountainWater(scene,software)
   }
   walkableHeight(x:number,z:number){return this.walkable.height(x,z)}
@@ -93,6 +121,67 @@ export class City{
     this.fountain.update(x,z,reach,night,time)
     this.squareDetails.update(x,z,reach)
     this.f.stream(x,z,reach,camera);this.f.updateLight(night,wet,time,groundLight)
+  }
+  /** Entrance finish stays in the static batches. The existing world doors and solids drive gameplay. */
+  private venueEntrances(){
+    const walls=[...buildings,...campusList.flatMap(campus=>campus.blocks)]
+    const attach=(door:EntryPoint,finish:EntryFinish)=>{
+      let gap=Infinity
+      for(const wall of walls)gap=Math.min(gap,entryWallGap(door,wall))
+      if(gap<=3)this.entryTrim(door,finish,gap)
+    }
+    attach({...doors.shop,yaw:Math.PI/2},shopEntry)
+    attach({...doors.garage,yaw:Math.PI},{frame:0x4a5353,sill:0x9d9789,offset:.23})
+    attach({...doors.museum,yaw:0},{...civicEntry,offset:.21})
+    for(const room of Object.keys(regionalEntries) as (keyof typeof regionalEntries)[]){
+      const {door,yaw}=regionalVenues[room]
+      attach({...door,yaw},regionalEntries[room])
+    }
+
+    // The museum lobby entrance is west of the gallery shell. Extend its roof
+    // line over an open connector, keeping the existing turning space clear.
+    const f=this.f,{door}=regionalVenues.lobby
+    const deckEnd=doors.museum.x-19+.30,deckStart=door.x-3.15
+    f.tier='mid'
+    f.box((deckStart+deckEnd)/2,3.47,door.z-2.25,deckEnd-deckStart,.24,4.05,0x777d70)
+    f.box((deckStart+deckEnd)/2,3.30,door.z-.31,deckEnd-deckStart,.14,.18,0x876d53)
+    f.box(door.x,.090,door.z+1.80,5.5,.02,4.40,0xb3aa96)
+    for(const x of [door.x-2.63,door.x+2.63,deckEnd-.24]){
+      f.box(x,1.60,door.z-1.15,.23,3.2,.23,0x575f55)
+      f.box(x,3.22,door.z-2.17,.24,.18,2.95,0xb4946d)
+    }
+    f.plaque(door.x,3.08,door.z-.21,5.05,.37,0,'CRYSTAL BRIDGES LOBBY','#4c5852','#eee3c9',false)
+    f.tier='items'
+    this.entryTrim({...door,yaw:0},{...civicEntry,keepDoor:true},.36)
+  }
+  private entryTrim(door:EntryPoint,finish:EntryFinish,gap:number){
+    const f=this.f,c=Math.cos(door.yaw),s=Math.sin(door.yaw)
+    const offset=finish.offset??.13,front=offset-gap
+    const box=(u:number,y:number,depth:number,w:number,h:number,d:number,color:number,surface:Parameters<Fabric['box']>[7]='paint')=>
+      f.box(door.x+u*c+depth*s,y,door.z-u*s+depth*c,w,h,d,color,surface,door.yaw)
+    const paving=Math.max(.135,this.walkable.height(door.x,door.z)+.022)
+    const sillBack=Math.min(.03,front+.06)
+    const sillFront=.24
+    f.tier='detail'
+    box(0,paving,(sillFront+sillBack)/2,2.17,.025,sillFront-sillBack,finish.sill)
+    box(0,paving+.003,sillFront,2.18,.015,.043,0x675c4d)
+    if(!finish.keepDoor){
+      box(0,1.34,front,2.12,2.48,.13,0x333c39)
+      for(const side of [-1,1]){
+        box(side*.51,1.42,front+.08,.93,1.91,.046,side<0?0x718683:0x5d7778,'glass')
+        box(side*1.02,1.43,front+.135,.13,2.59,.16,finish.frame)
+        box(side*.51,.36,front+.10,.93,.25,.065,finish.frame)
+        box(side*.17,1.22,front+.145,.052,.25,.053,0xac9770)
+      }
+      box(0,1.42,front+.128,.071,2.04,.081,finish.frame)
+      box(0,2.73,front+.14,2.22,.15,.22,finish.frame)
+      box(0,2.64,front+.19,2.09,.037,.09,finish.sill)
+    }
+    if(finish.label){
+      const width=Math.min(4.6,Math.max(2.8,finish.label.length*.205)),distance=front+.24
+      f.plaque(door.x+s*distance,3.07,door.z+c*distance,width,.33,door.yaw,finish.label,'#354640','#eedfc0',false)
+    }
+    f.tier='items'
   }
   private roads(){
     const f=this.f, degree=new Map<string,number>(),widthAt=new Map<string,number>(),r=this.random
@@ -349,7 +438,12 @@ export class City{
       const bays=Math.max(3,Math.round(W/(industrial?5:6)))
       for(let i=0;i<bays;i++){
         const a=W*((i+.5)/bays-.5),ww=W/bays*.81
-        if(style==='garage'){
+        if(style==='garage'&&b.label==='MOTOR WORKS'&&i===Math.floor(bays/2)){
+          box(a,2.19,front+.05,ww,4.15,.12,0x5a635e)
+          box(a,3.38,front+.14,ww-.18,.83,.10,0x718489,'glass')
+          for(const side of [-1,1])box(a+side*.92,3.38,front+.205,.082,.91,.085,0x453e36)
+          box(a,3.83,front+.17,ww,.13,.18,0xa69d8d)
+        }else if(style==='garage'){
           box(a,2.19,front+.08,ww,4.15,.2,0x545f5d);for(let j=0;j<7;j++)box(a,.56+j*.50,front+.21,ww,.055,.045,0x8b9690)
         }else{
           box(a,h*.51,front+.06,ww,h*(glass?.68:.44),.18,glass?0x547677:0x536b6b,'glass')
@@ -394,7 +488,7 @@ export class City{
     f.box(x,h+.59,z,w-.25,.1,d-.3,0x77776c)
     box(0,.17,front+.03,W,.31,.24,stone)
     box(0,3.13,front+.10,W-.38,.68,.35,style==='dime'?0xb73e32:bank)
-    const splits=Math.max(3,Math.floor(W/4))
+    const splits=storefrontBays(b,Math.max(3,Math.floor(W/4)))
     const doorIndex=Math.floor(splits/2)
     box(W*((doorIndex+.5)/splits-.5),1.35,front+.045,1.53,2.65,.17,bank)
     const rows=upperStoreys(h),cols=Math.max(3,Math.floor(W/3.65))
@@ -481,7 +575,7 @@ export class City{
 
     const elevation=(angle:number,span:number,offset:number,isFront:boolean,isBack:boolean)=>{
       const c=Math.cos(angle),s=Math.sin(angle)
-      const count=Math.max(2,Math.round(span/(isFront?4.6:5.0))),bay=span/count
+      const count=isFront?storefrontBays(b,Math.max(2,Math.round(span/4.6))):Math.max(2,Math.round(span/5.0)),bay=span/count
       const location=(u:number,reach=offset)=>[x+u*c+reach*s,z-u*s+reach*c]
       const wallBays=(edge:number)=>[-edge,0,edge].some(u=>{
         const [X,Z]=location(u,offset+1.5)

@@ -2,6 +2,7 @@ import * as T from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {mergeGeometries,mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js';
 type Shape='box'|'cloth'|'shell'|'round'|'wheel'|'roadWheel'|'ring'|'lamp';
+type ActorDetailFrame = Readonly<{eye: T.Vector3; range: number; nearbyActors: number; compact?: boolean}>;
 type UpdateSpan={first:number;end:number};
 type PartBatch={
   mesh:T.Mesh<T.InstancedBufferGeometry>;
@@ -166,6 +167,8 @@ export class Models {
   private readonly batches:Record<Shape,PartBatch>;
   private readonly drawBatches:PartBatch[];
   private boxEye?:T.Vector3;
+  private actorDetail?:ActorDetailFrame;
+  private detailedNeighbors=0;
   private local=new T.Object3D();private root=new T.Object3D();private mx=new T.Matrix4();private color=new T.Color();
   private direction=new T.Vector3();
   constructor(scene:T.Scene,software=false){
@@ -187,13 +190,26 @@ export class Models {
     for(const {mesh} of this.drawBatches)scene.add(mesh);
   }
   /** An eye can be supplied when this frame has no secondary actor view. */
-  begin(boxEye?:T.Vector3){
+  begin(boxEye?:T.Vector3,actorDetail?:ActorDetailFrame){
     this.boxEye=boxEye;
+    this.actorDetail=actorDetail;
+    this.detailedNeighbors=0;
     for(const {mesh} of this.drawBatches)mesh.geometry.instanceCount=0;
     const start=boxEye?boxIndexCount:0,count=boxEye?facingBoxIndexCount:boxIndexCount;
     this.batches.box.mesh.geometry.setDrawRange(start,count);
     this.batches.lamp.mesh.geometry.setDrawRange(start,count);
   }
+  claimFaceDetail(x:number,y:number,z:number,local=false){
+    const detail=this.actorDetail;
+    if(!detail||(!local&&this.detailedNeighbors>=detail.nearbyActors))return false;
+    const dx=x-detail.eye.x,dy=y-detail.eye.y,dz=z-detail.eye.z;
+    if(dx*dx+dy*dy+dz*dz>detail.range*detail.range)return false;
+    // Preserve the regular head/body parts and leave room for the local actor drawn last.
+    if(this.remaining('box')<(local?32:66)||this.remaining('round')<(local?36:50))return false;
+    if(!local)this.detailedNeighbors++;
+    return true;
+  }
+  get compactFaceDetail(){return this.actorDetail?.compact===true;}
   remaining(shape:Shape){
     const batch=this.batches[shape];
     return Math.max(0,batch.transforms.count-batch.mesh.geometry.instanceCount);
