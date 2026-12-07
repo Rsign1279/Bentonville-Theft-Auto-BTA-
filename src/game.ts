@@ -1056,7 +1056,10 @@ function draw(dt:number,interpolation:number){
     frustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     gear.root.visible=outdoor&&screen!=='main'&&!raceReturn&&
       gearBounds.center.distanceToSquared(camera.position)<gearDrawRange*gearDrawRange&&frustum.intersectsSphere(gearBounds);
-    models.begin(reflectActors?undefined:camera.position);contactShadows.begin();
+    const lowActorDetail=graphics.software||quality==='performance';
+    models.begin(reflectActors?undefined:camera.position,{eye:camera.position,
+      range:lowActorDetail?8:quality==='cinematic'?24:16,nearbyActors:lowActorDetail?2:6,compact:lowActorDetail});
+    contactShadows.begin();
     if(outdoor){
       const detailRange=graphics.software?36:92;
       const view=camera.matrixWorldInverse.elements;

@@ -6,7 +6,7 @@ Regional baseline `6f7d551`. The tables record the original regional work and th
 | --- | --- | --- |
 | World scale and density | Real-world scale norms (3.5 m lanes, 4.2 m shop floors, 3.6 m upper storeys). Storefronts snap to 2–3 storeys; I-49 ramps corrected. About 990 extra suburb houses, 62 I-49 roadside lots, lane paint, light poles and gantries, all instanced. Lots keep 60 m from mission routes; original tree layout preserved. | `regional-density.test.mjs`; contracts; perf (49 draw calls). |
 | Interiors | Ozark Coffee, Stride House, Ozark Hotel Game Room, Paper & Ink Loft, Square Patrol Desk, Trailhead Outfitters, Hwy 71 Diner, Crystal Bridges Lobby, Bentonville Police, plus museum, shop and garage. | Pressure matrix enters all nine regional rooms, blocks doors while wanted, survives reload. |
-| Time and weather | Optional 36-minute day, moving storm fronts, wind, uneven drying, warm golden hour with longer shadows, wind-driven clouds. Wind affects the lake and air activities. Classic weather default is pixel-stable. | Weather and graphics-wave tests; pressure matrix rain/night/Cloudline fast driving. |
+| Time and weather | Optional 36-minute day, moving storm fronts, wind, uneven drying, warm golden hour with longer shadows, wind-driven clouds. Wind affects the lake and air activities. Classic remains the default simulation. | Weather and graphics-wave tests; pressure matrix rain/night/Cloudline fast driving. |
 | Transit and wildlife | Walton Link with four stops on a schedule; ambient birds, deer, squirrels, fish. | Fleet browser check boards, rides, saves and resumes; pressure matrix mid-ride reload. |
 | Vehicles, fuel, theft | Fuel, engine health, service stops, crew bookings, trunk, buyer requests and wanted-car list with map waypoints. Car claims by age, Echo Tag gate, owner reports, premium tracker cleared by ditching the car. | Fleet browser check (3 scenarios); story browser waypoint check; source tests. |
 | Food, fitness, recreation | Smoothies, soda, snacks; gym fitness saved; billiards; store shifts; swim, scuba (C/Ctrl down, Space up), kayak, skydive, glider. | Recreation browser check; live playthrough; pressure matrix mid-scuba/skydive reload. |
@@ -109,3 +109,11 @@ Same projection; Crystal Bridges (real ~1.1 km N, game (429, -670)) sets the nor
 | Server-authoritative shop | Fixed item IDs, idempotent purchases, guarded debit, private balance and ownership, and cleanup with the profile. | D1 migration, wallet concurrency and lifecycle tests. [Town Shop guide](docs/ONLINE.md#town-shop-and-earned-currency) |
 | Real-money stub | The Town Shop shows a disabled **Real-money store** button. | Shop browser and content-safety checks. |
 | Hosting | Wallet rows, retention and shop traffic budgeted separately from lobby movement. | [Hosting estimates](docs/HOSTING.md#210-earnings-and-town-shop) |
+
+## Realism and interiors
+
+| Feature | Implementation | Verification |
+| --- | --- | --- |
+| 18 enterable rooms | Room-specific finishes, shaped furnishings and lighting. The gallery, vehicle display, diners, civic rooms, game room and school gyms keep their established activities. | Interior bounds and batch tests. Matched browser walkthrough enters and exits all 18. |
+| Buildings, weather and characters | Textured masonry and storefront displays, fitted entrances, dusk and wet-road shading, and close-range features for pedestrians and leads. | Weather and actor source tests, landmark routes and matched screenshots. |
+| Performance and rescore | The room art and close-up features use shared draw batches. Measured quiet, rainy and interior views compare the same scenes against Phase 5. | [Measurements and ten-category scorecard](docs/REALISM.md) |

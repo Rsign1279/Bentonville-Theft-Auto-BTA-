@@ -2,6 +2,7 @@ import type {Fabric} from './props'
 import {flowerbed, lamp, tree} from './props'
 import type {WalkableSurface} from './walkableSurface'
 import {campusList, campusSolids, damPoints, lakeBellaVista, lakeSolids, stadiumParts, type Block, type Box, type Campus, type Ground} from './campuses'
+import {facadeCell} from './blockFacades'
 
 type Obstacle = {x: number; z: number; w: number; d: number}
 type Sign = {x: number; z: number; yaw: number; lines: [string, string]}
@@ -65,13 +66,28 @@ function lot(f: Fabric, walkable: WalkableSurface, c: Campus) {
 function block(f: Fabric, b: Block, c: Campus) {
   const {x, z, w, d, h} = b
   if (b.kind === 'glass') {
-    const face = faceOf(c), side = face === 'E' || face === 'W'
-    f.box(x, h / 2, z, w, h, d, 0x6f9aa6, 'glass')
-    for (let i = 0; i <= 6; i++) {
-      if (side) f.box(x + (face === 'E' ? 1 : -1) * (w / 2 + .03), h / 2, z - d / 2 + i * d / 6, .1, h, .18, trim)
-      else f.box(x - w / 2 + i * w / 6, h / 2, z + d / 2 + .03, .18, h, .1, trim)
+    const face = faceOf(c), across = face === 'E' || face === 'W'
+    const front = face === 'N' || face === 'W' ? -1 : 1
+    const width = across ? d : w, depth = across ? w : d
+    const bays = Math.max(3, Math.round(width / 4.5)), span = width / bays
+    const frontYaw = across ? front * Math.PI / 2 : front < 0 ? Math.PI : 0
+    f.box(x, h / 2, z, w, h, d, 0x6f8281, 'glass')
+    for (const sign of [-1, 1]) {
+      const yaw = across ? sign * Math.PI / 2 : sign < 0 ? Math.PI : 0
+      const offset = sign * (depth / 2 + .035)
+      const faceX = x + (across ? offset : 0), faceZ = z + (across ? 0 : offset)
+      for (let i = 0; i < bays; i++) {
+        const u = (i + .5) * span - width / 2
+        f.facade(faceX + (across ? 0 : u), h / 2, faceZ + (across ? u : 0), span - .015, h - .07, yaw, facadeCell.office, 0xa5a397)
+      }
+      f.box(faceX, .27, faceZ, width + .06, .52, .11, 0x8c8981, 'paint', yaw)
+      f.box(faceX, h - .48, faceZ, width + .10, .18, .15, 0xada996, 'paint', yaw)
     }
-    f.box(x, h + .2, z, w + .6, .4, d + .6, trim)
+    const awning = front * (depth / 2 + .52)
+    const awningX = x + (across ? awning : 0), awningZ = z + (across ? 0 : awning)
+    f.box(awningX, 3.27, awningZ, Math.min(width - 2, 8.4), .21, 1.23, 0x737e78, 'paint', frontYaw)
+    f.box(awningX, 3.16, awningZ, Math.min(width - 2.14, 8.26), .035, 1.17, 0xa9a896, 'paint', frontYaw)
+    f.box(x, h + .20, z, w + .6, .4, d + .6, trim)
     return
   }
   if (b.kind === 'library' || b.kind === 'museum' || b.kind === 'hangar' || b.kind === 'terminal' || b.kind === 'bathhouse') return landmarkBlock(f, b)

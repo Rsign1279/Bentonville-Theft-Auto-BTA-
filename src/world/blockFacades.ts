@@ -33,10 +33,14 @@ export function blockFacadeMaterial(software:boolean){
     }
     const line=(color:string,x:number,y:number,w:number,h:number)=>rect(color,x,y,w,h,true)
     m.fillStyle='#ffffff';m.fillRect(0,0,cellSize,cellSize)
-    rect('#c6bbb0',0,0,cellSize,cellSize)
-    for(let row=0;row<37;row++)for(let x=-9;x<cellSize;x+=15){
-      const shade=Math.floor(233+rand()*20),u=x+(row%2)*7.5,y=row*7
-      rect(`rgb(${shade},${shade-6},${shade-10})`,u,y,14.15,6.2)
+    rect('#cec1b1',0,0,cellSize,cellSize)
+    for(let row=0;row<37;row++)for(let x=-15;x<cellSize;x+=15){
+      const shade=Math.floor(226+rand()*22),u=x+(row%2)*7.5,y=row*7
+      const firing=Math.floor(rand()*9)
+      rect(`rgb(${shade},${shade-4-firing},${shade-8-firing})`,u,y,14.18,6.13)
+      rect('rgba(253,243,220,.20)',u+.35,y+.25,13.3,.74)
+      rect('rgba(90,64,52,.17)',u+.5,y+5.48,13.28,.55)
+      if(!software&&rand()>.73)rect('rgba(106,76,57,.20)',u+1+rand()*8,y+1.5+rand()*3,1.6,.7)
     }
     // Slightly darker mortar below cornices and where the wall meets the sidewalk.
     const age=g.createLinearGradient(0,0,0,cellSize)
@@ -46,12 +50,20 @@ export function blockFacadeMaterial(software:boolean){
 
     const pane=(x:number,y:number,w:number,h:number,warm=false)=>{
       const glass=g.createLinearGradient(x,y,x+w*.54,y+h)
-      glass.addColorStop(0,warm?'#aca08b':'#8ba3ac');glass.addColorStop(.34,warm?'#7b776c':'#6f8c90')
-      glass.addColorStop(.39,warm?'#7d7261':'#58737d');glass.addColorStop(1,warm?'#424b45':'#3d585b')
+      glass.addColorStop(0,warm?'#b0a38b':'#9caeb7');glass.addColorStop(.32,warm?'#777d76':'#788f98')
+      glass.addColorStop(.48,warm?'#776c5b':'#546b73');glass.addColorStop(1,warm?'#3d4542':'#304750')
       g.fillStyle=glass;g.fillRect(x,y,w,h)
       m.fillStyle='#404040';m.fillRect(x,y,w,h)
-      g.fillStyle='rgba(235,241,229,.14)';g.beginPath();g.moveTo(x,y);g.lineTo(x+w*.69,y);g.lineTo(x,y+h*.46);g.fill()
-      line('#495b59',x,y+h*.52,w,2.4)
+      g.save();g.beginPath();g.rect(x,y,w,h);g.clip()
+      // A softly lit room and fragments of the street show through the same pane.
+      g.fillStyle=warm?'rgba(221,179,112,.24)':'rgba(185,203,196,.11)'
+      g.fillRect(x+w*.68,y+h*.42,w*.18,h*.46)
+      g.fillStyle='rgba(40,52,48,.27)';g.fillRect(x+w*.10,y+h*.73,w*.78,h*.11)
+      g.fillStyle='rgba(230,238,232,.18)';g.beginPath();g.moveTo(x,y+h*.05);g.lineTo(x+w*.83,y);g.lineTo(x+w*.24,y+h*.41);g.lineTo(x,y+h*.48);g.fill()
+      g.fillStyle='rgba(224,235,229,.10)';g.beginPath();g.moveTo(x+w*.23,y+h*.43);g.lineTo(x+w*.98,y+h*.09);g.lineTo(x+w*.98,y+h*.18);g.lineTo(x+w*.46,y+h*.47);g.fill()
+      g.restore()
+      line('rgba(22,32,32,.45)',x,y,w,Math.min(2.6,h*.08))
+      line('rgba(226,228,211,.22)',x+.7,y+h-Math.min(2,h*.08),w-1.4,1)
     }
     const sash=(x:number,y:number,w:number,h:number,kind:number,warm=false)=>{
       if(kind===0){
@@ -90,14 +102,23 @@ export function blockFacadeMaterial(software:boolean){
       const columns=entry?4:coffee?2:3,span=(w-12)/columns
       for(let i=0;i<columns;i++){
         const px=x+6+i*span,door=entry&&(i===1||i===2)
+        line('#303b36',px-1,y+5,span-2,27)
+        line('#303b36',px-1,y+36,span-2,door?124:106)
         pane(px,y+6,span-4,25,coffee||entry)
         pane(px,y+37,span-4,door?122:104,coffee||i===0)
-        if(door)line('#d0b47a',px+span*.72,y+128,4,6)
+        if(door){
+          line('#9d8256',px+span*.68,y+123,5,15)
+          line('#dcc08a',px+span*.69,y+123,2,14)
+          line('#222c29',px,y+159,span-4,7)
+        }
         else{
           line('#dad0b6',px+8,y+109,span*.37,3)
           line(i%2?'#a88d62':'#aaa883',px+10,y+99,span*.24,9)
           line(wood,px,y+141,span-4,27)
-          line('#859188',px+2,y+144,span-8,2)
+          line('rgba(231,213,177,.24)',px+2,y+144,span-8,2)
+          line('rgba(32,37,31,.37)',px+4,y+148,span-12,16)
+          line('rgba(230,217,180,.11)',px+5,y+149,span-14,13)
+          for(let grain=0;grain<3;grain++)line('rgba(224,194,146,.12)',px+7+rand()*3,y+152+grain*3,span-20-rand()*4,.7)
         }
       }
       cornice(26);line('#b6aa94',0,228,cellSize,8);line('#a09685',0,236,cellSize,12)
@@ -126,9 +147,14 @@ export function blockFacadeMaterial(software:boolean){
       sash(81,71,94,112,1)
     }else if(cell===facadeCell.roof){
       rect('#e8e6df',0,0,cellSize,cellSize)
-      rect('#e2e1d9',0,32,cellSize,37)
-      rect('#e4e2da',0,156,cellSize,41)
-      for(let y=28;y<256;y+=42)rect('#d8d6ce',0,y,cellSize,1.2)
+      for(let x=0;x<cellSize;x+=28){
+        const tone=Math.floor(216+rand()*17)
+        rect(`rgb(${tone},${tone},${tone-6})`,x,0,28,cellSize)
+        rect('#c8c8bf',x+.25,0,1.4,cellSize)
+        rect('#ecece5',x+1.7,0,1.2,cellSize)
+      }
+      rect('rgba(114,114,103,.11)',47,35,53,37)
+      rect('rgba(130,130,121,.12)',151,150,62,44)
       for(let i=0;i<280;i++){
         const x=rand()*256,y=rand()*256
         rect('rgba(90,95,93,.14)',x,y,rand()*5+1,1.2)

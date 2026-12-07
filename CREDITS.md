@@ -20,6 +20,13 @@ The preset faces, hairstyles, clothes, color palettes and avatar preview were cr
 
 The Town Shop interface, lobby theme palettes, and vehicle paint and decal patterns were created for Bentonville Getaway 6ix. Vehicle styles use the game’s procedural vehicle batches. [Style catalog](docs/ONLINE.md#town-shop-and-earned-currency)
 
+## Interior and streetscape art
+
+The cabinet fittings, wood grain, tile, terrazzo, sports fixtures, masonry, storefront displays,
+cloud layers and close-up character geometry were generated for Bentonville Getaway 6ix. The
+interior bevels use the existing Three.js geometry library credited above. The streetscape
+details use original building models and the credited geographic sources. [Realism review](docs/REALISM.md)
+
 ## Vehicle radio
 
 | Station | Track | Artist | License | Source |

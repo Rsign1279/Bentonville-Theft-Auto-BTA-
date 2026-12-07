@@ -135,3 +135,15 @@ real-money stub, and the purchase handler uses the earned-currency catalog and a
 token. The numeric protocol, wallet, shop client and vehicle renderer passed 24 focused checks,
 including rejection of out-of-catalog styles, repeated purchases and use of the original vehicle
 draw batches.
+
+## Interior and streetscape art
+
+| Area | Review |
+| --- | --- |
+| Interiors | All 18 rooms received a visual pass. The new props depict ordinary retail, food service, home, sports and civic spaces. The diners have coffee and food fixtures. The hotel is a game room with billiard tables. School and community fixtures depict study, swimming and basketball. |
+| Signage | New entrance lettering names existing fictional businesses and public landmarks. The Five & Dime interior sign uses the same name as its facade and Town Map. The signs and fixtures are original procedural art. |
+| Character close-ups | The preset faces gained eye, cheek and hair contours, restrained blinks and small gaze changes. The pass uses fictional geometry and the existing everyday clothing catalogs. |
+| Safety rules | The project checks the owner-approved tackle, safe zones, non-injuring play and preset lobby moderation through existing gameplay and online tests. The 12 credited radio recordings still need a full human listening pass. |
+
+The project-wide copy scan, normal interior entry and exit paths, campus safe-zone checks,
+and online moderation are part of the Phase 6 regression runs. [Realism review](docs/REALISM.md)

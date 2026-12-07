@@ -1,5 +1,6 @@
 import {Models} from './models';
 import {drawFace,idleShift} from './faces';
+import {drawDetailedFace} from './detailedFace';
 import {defaultLeadAppearance,drawLeadHair,type LeadAppearance} from './leadAppearance';
 export const jackets=[0xe5933b,0xb8aaa0,0x456e70,0x995b50,0x7b8171,0xd0a568,0x69819a];
 export const skins=[0xb98260,0xdca783,0x966247,0xe3ba92,0xa16c4e];
@@ -26,23 +27,32 @@ export class Ped {
     const drop=this.stun>0?-.65:this.crouch?-.3:0;
     const time=this.life,seed=this.hero?0:this.variant,still=this.stun<=0&&!this.rider&&!this.crouch;
     const shift=still?idleShift(time,seed,pace):{hip:0,roll:0};
+    const detail=this.stun<=0&&m.claimFaceDetail?.(pose.x,pose.y+drop+1.67*height,pose.z);
     m.at(pose.x+Math.cos(pose.yaw)*shift.hip,pose.y+drop+bob,pose.z-Math.sin(pose.yaw)*shift.hip,pose.yaw,this.stun>0?1.15:(pose.roll??0)+shift.roll,pose.pitch??0,height,width);
     m.part('box',0,.99,0,.35,.28,.24,pants);
     m.part('box',0,1.29,.007,.43,.46,.29,shirt,this.crouch?.24:0);
+    if(detail&&!m.compactFaceDetail){
+      for(let side=-1;side<=1;side+=2)m.part('round',side*.222,1.44,.007,.079,.090,.083,sleeves??shirt,0,0,side*.2);
+    }
     m.part('box',0,1.12,0,.426,.062,.294,tailored?outfit.trim:this.hero?0x99623b:0x323c40);
     if(tailored){
       m.part('box',0,1.30,.154,.018,.394,.013,0xc9bda1);
       m.part('box',.116,1.37,.154,.085,.021,.014,outfit.trim);
     }
     m.part('box',0,1.53,.025,.135,.1,.13,skin);
-    m.part('round',0,1.685,.035,.15*faceWidth,.19*faceLength,.14,skin);
+    const bareHead=detail&&!this.hero&&!this.cop;
+    if(detail)drawDetailedFace(m,{x:0,y:1.685,z:.04,yaw:0,roll:0,width:faceWidth,length:faceLength,
+      skin,hair:looseHair?outfit.hair:bareHead?0x493a2e:undefined,bareHead,seed:this.variant,time,pace});
+    else m.part('round',0,1.685,.035,.15*faceWidth,.19*faceLength,.14,skin);
     if(looseHair)drawLeadHair(m,outfit,0,1.722,.052,0,0,swing*.16);
-    else{
+    else if(!bareHead){
       m.part('box',0,1.827,.016,.27,.12,.23,this.cop?0x222e3a:this.hero?outfit.cap:0x493a2e);
       if(this.hero||this.cop)m.part('box',0,1.795,.135,.283,.035,.135,this.cop?0x222e3a:outfit.cap);
     }
-    m.part('box',0,1.675,.165,.062,.065,.045,skin);
-    drawFace(m,0,1.71,.174,(faceWidth+faceLength)/2,seed,this.stun>0?0:time);
+    if(!detail){
+      m.part('box',0,1.675,.165,.062,.065,.045,skin);
+      drawFace(m,0,1.71,.174,(faceWidth+faceLength)/2,seed,this.stun>0?0:time);
+    }
     if(this.hero&&outfit.backpack!==false){m.part('box',0,1.31,-.175,.325,.34,.14,outfit.pack);m.part('box',-.134,1.37,.147,.044,.32,.018,0x365155);m.part('box',.134,1.37,.147,.044,.32,.018,0x365155);m.part('box',0,1.36,-.253,.16,.055,.014,0xe6bd76)}
     if(this.cop)m.part('lamp',.12,1.395,.157,.052,.068,.012,0xf4c15b);
     for(let s=-1;s<=1;s+=2){

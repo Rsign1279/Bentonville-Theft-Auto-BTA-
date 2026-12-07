@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {showroomDepth} from './shopDepth'
+import {showroomDepth,storefrontBays} from './shopDepth'
 import {isHistoricChurch} from './downtownLandmarks'
 import {buildings, type Footprint} from './mapData'
 import {NeonSigns} from './neonSigns'
@@ -37,6 +37,7 @@ function interiorAtlas(software: boolean) {
     const r = hash(9109 + n * 7919), ox = n % cols * cell, oy = Math.floor(n / cols) * cell
     g.save(); g.translate(ox, oy); g.beginPath(); g.rect(0, 0, cell, cell); g.clip()
     const dark = n >= 12
+    const casework = dark ? n % 3 : Math.floor(n / 4)
     const warm = dark ? .10 : .62 + r() * .26
     const wall = dark ? [42, 36, 32] : [Math.round(96 + r() * 34), Math.round(72 + r() * 26), Math.round(54 + r() * 20)]
     const floor = dark ? [30, 25, 22] : [Math.round(82 + r() * 30), Math.round(57 + r() * 22), Math.round(38 + r() * 16)]
@@ -61,17 +62,43 @@ function interiorAtlas(software: boolean) {
     back.addColorStop(1, `rgba(${wall[0]},${wall[1]},${wall[2]},1)`)
     g.fillStyle = back; g.fillRect(vx - cell * .30, 0, cell * .60, vy)
     const shelfTone = `rgb(${Math.round(wall[0] * .58)},${Math.round(wall[1] * .58)},${Math.round(wall[2] * .58)})`
+    const board = `rgba(${Math.round(wall[0] * 1.24)},${Math.round(wall[1] * 1.17)},${wall[2]},.78)`
+    g.fillStyle = shelfTone
+    g.fillRect(vx - cell * .29, 55, 9, vy - 60)
+    g.fillRect(vx + cell * .27, 55, 9, vy - 60)
     for (let i = 0; i < 4; i++) {
       const y = vy - 18 - i * 52
       g.fillStyle = shelfTone; g.fillRect(vx - cell * .29, y, cell * .57, 7)
+      g.fillStyle = board; g.fillRect(vx - cell * .282, y, cell * .55, 2)
       if (i === 3) continue
       const count = 3 + Math.floor(r() * 4)
       for (let j = 0; j < count; j++) {
         const w = 13 + r() * 25, h = 14 + r() * 25
         const tone = pick(goods, r)
         const cc = new T.Color(tone).multiplyScalar(dark ? .32 : .72 + r() * .4)
-        g.fillStyle = `rgb(${Math.round(cc.r * 255)},${Math.round(cc.g * 255)},${Math.round(cc.b * 255)})`
-        g.fillRect(vx - cell * .27 + j * (cell * .53 / count) + r() * 9, y - h, w, h)
+        const x = vx - cell * .27 + j * (cell * .53 / count) + r() * 9
+        g.fillStyle = `#${cc.getHexString()}`
+        if (casework === 0) {
+          const spine = w * .27
+          g.fillRect(x, y - h, spine, h)
+          g.fillRect(x + spine + 2, y - h * .83, spine * .82, h * .83)
+          g.fillRect(x + spine * 2 + 3, y - h * .69, spine * .93, h * .69)
+          g.fillStyle = 'rgba(233,218,179,.43)'
+          g.fillRect(x + 1, y - h + 4, spine - 2, 1.4)
+          g.fillRect(x + spine + 3, y - h * .33, spine * .82 - 2, 2)
+        } else if (casework === 1) {
+          const mug = Math.min(h * .67, w * .71)
+          g.beginPath(); g.moveTo(x, y - mug); g.lineTo(x + mug, y - mug)
+          g.lineTo(x + mug * .83, y - 2); g.lineTo(x + mug * .17, y - 2); g.closePath(); g.fill()
+          g.lineWidth = 2.5; g.strokeStyle = g.fillStyle
+          g.beginPath(); g.ellipse(x + mug, y - mug * .63, mug * .26, mug * .24, 0, -Math.PI / 2, Math.PI / 2); g.stroke()
+          g.fillStyle = 'rgba(233,218,179,.35)'; g.fillRect(x + 2, y - mug, mug - 4, 1.5)
+        } else {
+          g.fillRect(x, y - h * .62, w, h * .62)
+          g.fillStyle = 'rgba(238,224,190,.28)'
+          g.fillRect(x, y - h * .62, w, 2)
+          g.fillRect(x + w * .20, y - h * .44, w * .60, h * .20)
+        }
       }
     }
     if (r() > .52) {
@@ -114,6 +141,13 @@ function reflectionMap() {
   sky.addColorStop(.45, 'rgba(150,182,186,.16)')
   sky.addColorStop(1, 'rgba(255,214,164,.05)')
   g.fillStyle = sky; g.fillRect(0, 0, 256, 256)
+  // A distant cornice and its windows break up the reflection near the eye line.
+  g.fillStyle = 'rgba(122,147,143,.17)'; g.fillRect(0, 147, 256, 37)
+  g.fillStyle = 'rgba(206,222,214,.21)'; g.fillRect(0, 145, 256, 3)
+  for (let x = 7; x < 256; x += 23) {
+    g.fillStyle = 'rgba(91,125,131,.18)'; g.fillRect(x, 153, 11, 20)
+    g.fillStyle = 'rgba(212,224,210,.19)'; g.fillRect(x - 1, 173, 13, 2)
+  }
   for (const [x, w, a] of [[38, 22, .20], [104, 13, .13], [176, 30, .17]]) {
     const s = g.createLinearGradient(x, 0, x + w, 256)
     s.addColorStop(0, `rgba(232,244,244,${a})`)
@@ -251,7 +285,7 @@ export class Storefronts {
         items[batch].push({m: new Float32Array(dummy.matrix.elements), color: new T.Color(color), cell, detail})
       }
       const r = hash((b.x * 2438 + b.z * 3671) | 0)
-      const bayCount = Math.max(3, Math.floor(W / 4))
+      const bayCount = storefrontBays(b, Math.max(3, Math.floor(W / 4)))
       const span = W - .44
       const origin = -span / 2
       const bay = span / bayCount
@@ -265,6 +299,8 @@ export class Storefronts {
       const frameDepth = .46
       const glassDepth = front + .36
       const backdrop=front+.19-depth,roomMid=front+.265-depth/2
+      const windowCell = (variant: number) => variant >= 12 ? variant
+        : (b.style === 'cafe' ? 4 : b.style === 'mercantile' || b.style === 'retail' ? 8 : 0) + variant % 4
 
       for (let i = 0; i <= bayCount; i++) {
         const [x, z] = point(origin + i * bay, front + frameDepth / 2)
@@ -292,7 +328,7 @@ export class Storefronts {
           const [rx, rz] = point(u, front + .405)
           put(paint, rx, 2.32, rz, inner, .06, .05, yaw, frame)
           const [px, pz] = point(u, software ? front+.195 : backdrop)
-          put(back, px, 1.50, pz, inner - .02, 2.32, 1, yaw, 0xffffff, Math.floor(r() * 16))
+          put(back, px, 1.50, pz, inner - .02, 2.32, 1, yaw, 0xffffff, windowCell(Math.floor(r() * 16)))
           if (software) continue
           const [fx, fz] = point(u, roomMid)
           put(paint, fx, .565, fz, inner - .04, .04, .19+depth, yaw, floor, -1, true)
@@ -322,6 +358,8 @@ export class Storefronts {
         } else {
           const [dx, dz] = point(u, front + .35)
           put(glass, dx, 1.36, dz, .98, 2.12, 1, yaw, 0xffffff)
+          const [px, pz] = point(u, front + .23)
+          put(back, px, 1.36, pz, .98, 2.12, 1, yaw, 0xffffff, 12 + door % 4)
           for (const side of [-1, 1]) {
             const [jx, jz] = point(u + side * .52, front + .39)
             put(paint, jx, 1.36, jz, .07, 2.12, .05, yaw, trim)

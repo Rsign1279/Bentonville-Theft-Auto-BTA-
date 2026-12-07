@@ -1,6 +1,9 @@
 import * as THREE from 'three'
 import {isRegionalVenue, regionalVenues, type RegionalVenue} from './regionalVenues'
 import {campusBlocks} from './campuses'
+import {addInteriorBatches, addInteriorFloor, interiorArchitecture, interiorFinishes, interiorHeight, type InteriorDetail} from './interiorDetails'
+import {mainInteriorDetails} from './interiorDetailMain'
+import {civicInteriorDetails} from './interiorDetailCivic'
 
 export type Room = 'shop' | 'garage' | 'museum' | RegionalVenue
 export type Point = { x: number; z: number }
@@ -20,7 +23,15 @@ export function isRoom(value: unknown): value is Room {
 const box = new THREE.BoxGeometry(1, 1, 1)
 const standard = new THREE.MeshLambertMaterial({ emissive: 0x272526 })
 const quad = new THREE.PlaneGeometry(1, 1)
-const panelMaterial = new THREE.MeshLambertMaterial({ emissive: 0x232022 })
+const wallPanel = new THREE.PlaneGeometry(1, 1, 1, 4)
+const shading = new Float32Array(wallPanel.attributes.position.count * 3)
+for (let i = 0; i < wallPanel.attributes.position.count; i++) {
+  const height = wallPanel.attributes.position.getY(i) + .5
+  const light = .76 + .24 * Math.min(1, height * 2)
+  shading.set([light, light, light], i * 3)
+}
+wallPanel.setAttribute('color', new THREE.BufferAttribute(shading, 3))
+const panelMaterial = new THREE.MeshLambertMaterial({ emissive: 0x211d19, vertexColors: true })
 const mats = new Map<number, THREE.MeshLambertMaterial>()
 const mat = (color: number) => {
   let m = mats.get(color)
@@ -30,8 +41,10 @@ const mat = (color: number) => {
 type Part = [number, number, number, number, number, number, number]
 function regionalFurniture(room: RegionalVenue, parts: Part[]) {
   const service = regionalVenues[room].counter.z
-  parts.push([0,.53,service-1.25,5.6,1.06,1.05,0x4c645f],
-    [0,1.09,service-1.25,5.8,.12,1.25,0xddc5a0])
+  if (room !== 'tigerGym' && room !== 'wolverineGym') {
+    parts.push([0,.53,service-1.25,5.6,1.06,1.05,0x4c645f],
+      [0,1.09,service-1.25,5.8,.12,1.25,0xddc5a0])
+  }
   if (room === 'diner') {
     for (const x of [-4.3,4.3]) for (const z of [-1.5,2.8]) {
       parts.push([x,.76,z,1.6,.12,1.03,0xcfaa7b],[x,.36,z,.24,.72,.24,0x56635b],
@@ -45,8 +58,7 @@ function regionalFurniture(room: RegionalVenue, parts: Part[]) {
     }
   } else if (room === 'pool') {
     for (const x of [-3.3,3.3]) {
-      parts.push([x,.65,1.4,2.6,1.3,1.35,0x614c3d],[x,1.35,1.4,2.36,.1,1.13,0x347054])
-      for (let i=0;i<4;i++) parts.push([x-.27+i*.16,1.45,1.42,.095,.1,.1,[0xf1cc70,0x9a604b,0x8196aa,0xeaddc5][i]])
+      parts.push([x,1.35,1.4,2.36,.1,1.13,0x347054])
     }
   } else if (room === 'home') {
     parts.push([-3.5,.51,.55,1.9,1.02,1.52,0xb28167],[-3.65,.65,.95,1.67,.33,1.4,0xcf9d7a],
@@ -59,8 +71,7 @@ function regionalFurniture(room: RegionalVenue, parts: Part[]) {
       parts.push([x,.76,z,1.25,.08,1.3,0xe9e2cf],[x,.36,z,.2,.72,.2,0x666e70],
         [x,.5,z+1.05,1.5,1,.5,0xb8352f],[x,.5,z-1.05,1.5,1,.5,0xb8352f])
     }
-    parts.push([0,2.1,service-2.15,5.4,.9,.3,0x37474c],[0,.012,2,10,.02,9,0xf2ede0])
-    for (let i=0;i<10;i++) parts.push([-4.5+i,.024,2,.5,.02,9,0x2c3236])
+    parts.push([0,2.1,service-2.15,5.4,.9,.3,0x37474c])
   } else if (room === 'lobby') {
     // Admissions desk, benches, a pond-style floor inlay and a glass wall.
     parts.push([0,.012,2.2,8,.02,5.6,0x6d8f93],[0,.02,2.2,7.2,.02,4.8,0x9cc1c2])
@@ -70,16 +81,13 @@ function regionalFurniture(room: RegionalVenue, parts: Part[]) {
   } else if (room === 'precinct') {
     // Front desk with partition, waiting chairs, notice board and flags.
     parts.push([0,1.75,service-1.25,5.8,.9,.06,0xbfd5dc])
-    for (let i=0;i<5;i++) parts.push([-4.4+i*1.1,.45,3.6,.9,.1,.9,0x3a5170],[-4.4+i*1.1,.85,4.05,.9,.8,.1,0x3a5170])
+    for (let i=0;i<4;i++) parts.push([-4.4+i*1.1,.45,3.6,.9,.1,.9,0x3a5170],[-4.4+i*1.1,.85,4.05,.9,.8,.1,0x3a5170])
     parts.push([6.4,1.7,1,.08,1.6,3,0x8c6a4b],[6.36,1.7,1,.04,1.4,2.8,0xe8dcc4],
       [-6.6,1.3,-6,.06,2.6,.06,0x9a9a90],[-6.4,2.2,-6,.6,.4,.02,0x2a4f8f])
   } else if (room === 'commons' || room === 'tigerGym' || room === 'wolverineGym') {
     campusFurniture(room, parts)
   } else if (room === 'library' || room === 'amazeum' || room === 'thaden') {
     landmarkFurniture(room, parts)
-  } else {
-    for (let i=0;i<4;i++) parts.push([-4+i*2.7,.53,2.55,1.15,1.06,.51,0x738b93])
-    parts.push([-5.4,1.45,-3.5,1.35,2.8,1.2,0x889baa],[5.4,1.45,-3.5,1.35,2.8,1.2,0x889baa])
   }
 }
 /** Hoop near a wall; f = +1 when the backboard faces +z. */
@@ -90,11 +98,13 @@ function hoop(parts: Part[], x: number, z: number, f: number) {
 }
 /** Hardwood court with painted keys, centre line and hoops at both ends. */
 function court(parts: Part[], cx: number, cz: number, w: number, d: number, key: number, both: boolean) {
-  parts.push([cx,.012,cz,w,.02,d,0xc99a5e])
-  for (let i=1;i<w/1.2;i++) parts.push([cx-w/2+i*1.2,.023,cz,.02,.004,d,0xb3824a])
+  if (!both) {
+    parts.push([cx,.012,cz,w,.02,d,0xc99a5e])
+    for (let i=1;i<w/1.2;i++) parts.push([cx-w/2+i*1.2,.023,cz,.02,.004,d,0xb3824a])
+  }
   const line = 0xf6f1e4, ends = both ? [-1, 1] : [-1]
   parts.push([cx,.03,cz-d/2,w,.01,.08,line],[cx-w/2,.03,cz,.08,.01,d,line],[cx+w/2,.03,cz,.08,.01,d,line])
-  if (both) parts.push([cx,.03,cz,w,.01,.08,line],[cx,.031,cz,3.6,.01,3.6,key])
+  if (both) parts.push([cx,.03,cz,w,.01,.08,line])
   else parts.push([cx,.03,cz+d/2,w,.01,.08,line])
   for (const s of ends) {
     const base = cz + s * d / 2
@@ -187,7 +197,7 @@ function batch(parent: THREE.Group, parts: Part[]) {
 }
 type Panel = [x: number, y: number, z: number, w: number, h: number, yaw: number, color: number, pitch?: number]
 function roomPanels(panels: readonly Panel[]) {
-  const mesh = new THREE.InstancedMesh(quad, panelMaterial, panels.length)
+  const mesh = new THREE.InstancedMesh(wallPanel, panelMaterial, panels.length)
   const transform = new THREE.Object3D(), color = new THREE.Color()
   for (let i = 0; i < panels.length; i++) {
     const [x,y,z,w,h,yaw,tint,pitch = 0] = panels[i]
@@ -198,6 +208,26 @@ function roomPanels(panels: readonly Panel[]) {
   mesh.name = 'Interior / walls, ceiling and door'
   return mesh
 }
+
+function roomEnvelope(room: Room, w: number, d: number, h: number) {
+  const finish = interiorFinishes[room]
+  const datum = w >= 27 ? 1.38 : .9
+  const accent = new THREE.Color(finish.accent)
+  const panels: Panel[] = []
+  const wall = (x: number, z: number, span: number, yaw: number, tint: number) => {
+    const lower = new THREE.Color(tint).lerp(accent, room === 'museum' ? .17 : .5).getHex()
+    panels.push([x, datum / 2, z, span, datum, yaw, lower],
+      [x, (h + datum) / 2, z, span, h - datum, yaw, tint])
+  }
+  wall(0, -d / 2, w, 0, finish.wall)
+  wall(0, d / 2, w, Math.PI, finish.shade)
+  wall(-w / 2, 0, d, Math.PI / 2, finish.shade)
+  wall(w / 2, 0, d, -Math.PI / 2, finish.wall)
+  panels.push([0, h, 0, w, d, 0, finish.ceiling, Math.PI / 2],
+    [0, 1.25, d / 2 - .016, 2, 2.5, Math.PI, finish.accent])
+  return roomPanels(panels)
+}
+
 function graphic(w: number, h: number, paint: (g: CanvasRenderingContext2D) => void) {
   const c = document.createElement('canvas')
   c.width = w; c.height = h
@@ -308,28 +338,19 @@ export class Interiors {
       const r = spaces[k], g = new THREE.Group()
       const regional = isRegionalVenue(k) ? regionalVenues[k] : null
       this.groups[k] = g; scene.add(g); g.position.set(r.x, 0, r.z); g.visible = false
-      const h = k === 'museum' ? 6 : 4.8
-      const parts: Part[] = [[0, -.13, 0, r.w + 1, .25, r.d + 1, k === 'museum' ? 0xc7baa2 : k === 'shop' ? 0xbc8d6e : 0x81898a]]
-      const wall = k === 'museum' ? 0xece5d4 : k === 'shop' ? 0xa6b6a0 : regional ? 0xd1c3aa : 0x81999a
-      g.add(roomPanels([
-        [0,h/2,-r.d/2,r.w,h,0,wall],
-        [0,h/2,r.d/2,r.w,h,Math.PI,wall],
-        [-r.w/2,h/2,0,r.d,h,Math.PI/2,wall],
-        [r.w/2,h/2,0,r.d,h,-Math.PI/2,wall],
-        [0,h,0,r.w,r.d,0,k === 'museum' ? 0xe0d8c5 : 0xadd0c6,Math.PI/2],
-        [0,1.25,r.d/2-.01,2,2.5,Math.PI,0x455f5d],
-      ]), new THREE.HemisphereLight(0xffefd3, 0x8c9c98, .9))
+      const h = interiorHeight(k)
+      const parts: Part[] = []
+      const finish = interiorFinishes[k]
+      addInteriorFloor(g, k, r.w, r.d)
+      g.add(roomEnvelope(k, r.w, r.d, h), new THREE.HemisphereLight(finish.lighting, 0x818b82, .94))
       for (let z = -r.d / 2 + 2.8; z < r.d / 2; z += k === 'museum' ? 4.6 : 4) {
-        parts.push([0, h - .13, z, r.w - .05, .24, .25, k === 'museum' ? 0x8b684e : 0x4e6765])
-      }
-      for (const side of [-1, 1]) {
-        parts.push([side * r.w * .22, h - .28, 0, .2, .11, r.d - 1, 0xfff2d8])
+        parts.push([0, h - .115, z, r.w - .05, .2, .22, finish.trim])
       }
       const exit = placard('STREET ACCESS', 'EXIT   →', '#92d7a5', 1.8, .6)
       exit.position.set(0, 2.7, r.d / 2 - .02); exit.rotation.y = Math.PI; g.add(exit)
       const banner = k === 'tigerGym' ? 'HOME OF THE TIGERS' : k === 'wolverineGym' ? 'HOME OF THE WOLVERINES' : k === 'commons' ? 'GYM  ·  POOL  ·  EVERYONE WELCOME' :
         regional && 'banner' in regional ? regional.banner : ''
-      const title = regional ? [banner || 'BENTONVILLE   /   NEIGHBORHOOD', regional.name] : k === 'shop' ? ['SQUARE   /   MERCANTILE', 'Trail Supply'] :
+      const title = regional ? [banner || 'BENTONVILLE   /   NEIGHBORHOOD', regional.name] : k === 'shop' ? ['SQUARE   /   MERCANTILE', 'Five & Dime'] :
         k === 'garage' ? ['BAY  02   /   MOTOR POOL', 'Motor Works'] : ['CRYSTAL BRIDGES    /    GALLERY 02', 'The Waterline']
       const sign = placard(title[0], title[1], regional?.ink ?? '#f5bf70', k === 'museum' ? 5 : 4, k === 'museum' ? 1.4 : 1.15)
       sign.position.set(k === 'museum' ? -6.9 : k === 'commons' ? 7.5 : banner ? -7.5 : 0, h - 1.1, -r.d / 2 + .07); g.add(sign)
@@ -341,21 +362,13 @@ export class Interiors {
           for (let j = 0; j < 14; j++)
             parts.push([side * 6.2, .85 + level * .7, -4.4 + j * .66, .5, .43, .4, [0xc77b5a, 0xe7bf78, 0x739c8f, 0xa9b990][(j + level) % 4]])
         }
-        for (let i = -3; i <= 3; i++) parts.push([i * 1.75, .006, 0, .017, .012, r.d, 0x8b6c55])
       } else if (k === 'garage') {
         parts.push([-4.3, .56, -6.5, 4.3, 1.12, 1.6, 0x38666b], [-4.3, 1.17, -6.5, 4.6, .12, 1.7, 0xdcba84],
-          [4.7, .11, -.8, 4.2, .2, 7.8, 0x48575c], [4.7, .95, -.8, 2.3, .72, 4.65, 0xbc6d43],
-          [4.7, 1.54, -1, 1.88, .55, 2.36, 0x537785], [4.7, 1.85, -1, 1.9, .12, 2.2, 0xc88c5b])
-        for (const xx of [3.56, 5.84]) for (const zz of [-2.25, .65])
-          parts.push([xx, .68, zz, .36, .76, .8, 0x263239])
+          [4.7, .11, -.8, 4.2, .2, 7.8, 0x48575c])
         for (let i = 0; i < 14; i++) parts.push([1.75, .014, -5.4 + i * .72, .3, .024, .38, 0xf0c063])
         for (let i = 0; i < 4; i++) parts.push([-7.9, .38 + i * .46, -5.9, 1.25, .42, 1.8, 0x313c40])
       } else if (k === 'museum') {
         const artwork: GalleryPanel[] = []
-        for (let i = -3; i <= 3; i++) {
-          parts.push([i * 3.3, .008, 0, .015, .012, r.d, 0x978f7f])
-          parts.push([0, .009, i * 4, r.w, .012, .015, 0x978f7f])
-        }
         for (let i = -1; i <= 1; i++) {
           if (i) artwork.push({x:i*7.1,y:2.5,z:-15.79,w:2.55,h:3.1,yaw:0,art:i+1,title:i<0?'High Water':'Autumn Ridge'})
           parts.push([i * 7.1, 2.5, -15.91, 2.7, 3.25, .13, 0x674c3a])
@@ -377,7 +390,11 @@ export class Interiors {
       } else {
         regionalFurniture(k, parts)
       }
-      batch(g, parts)
+      const furniture: InteriorDetail[] = parts.map(part => ['box', ...part])
+      addInteriorBatches(g, [
+        ...furniture, ...interiorArchitecture(k, r.w, r.d, h),
+        ...mainInteriorDetails(k, r.w, r.d, h), ...civicInteriorDetails(k, r.w, r.d, h),
+      ])
     }
   }
   show(room: Room | '') {

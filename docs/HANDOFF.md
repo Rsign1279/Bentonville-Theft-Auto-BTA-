@@ -1,10 +1,13 @@
 # BTA 6ix: handoff to the school Claude Code session
 
-The original handoff below records the earlier work in progress. Phase 2 now includes the
-review fixes at `4e86c3c` and the lobby performance pass. See [Online play](ONLINE.md),
-[local load measurements](LOAD-TEST.md), and [hosting and costs](HOSTING.md). Start phase 3
-from the completed `online-backend` branch and use the owner story and recovery specs identified
-in `codex-handoff-context:docs/CODEX-HANDOFF.md`.
+Section 6 lists the online phase branches. Rahul merged the independent landmarks PR #3 and the
+stack through PR #8. Phase 6 builds on that combined base. Start with [local load measurements](LOAD-TEST.md),
+the [Detour guide](DETOUR.md), [Online play](ONLINE.md), and the [realism scorecard](REALISM.md).
+Section 9 and [hosting and costs](HOSTING.md) list the items that need Rahul or a parent.
+
+The original transfer record follows. Its restart directions and work-in-progress notes describe
+the December 6 handoff. The owner story and recovery specs are indexed in
+`codex-handoff-context:docs/CODEX-HANDOFF.md`.
 
 Written Sun Dec 6, 2026, ~8:50 PM CT (America/Chicago) by Claude Orchestrator (Rahul's assistant).
 Rahul's personal Claude Pro session hit its 5-hour usage limit mid-phase-2, so work moves to his
@@ -209,17 +212,17 @@ Phases, one branch + PR each, in order:
 
 | # | Phase | Status |
 | --- | --- | --- |
-| 1 | Netcode and lobbies | DONE, PR #4 (`online-netcode`, 420e8a1), open, not merged |
-| 2 | Backend and scale | **IN PROGRESS, restart here** on `online-backend` |
-| 3 | Online storylines (several original plots/mission chains for online crews, co-op heists using the CrewSession/CoopTransport seams; host runs mission rules) | not started |
-| 4 | Avatars and skins (online player looks; ordinary, non-revealing clothing; no chosen text; reuse instanced batches so no per-player draw calls) | not started |
-| 5 | Customization and currencies (lobby skins, earned in-game currency, shop currency earned by play; server-authoritative balances in D1; real-money store = disabled stub with "a parent can set this up later"; no payment SDKs, no keys) | not started |
-| 6 | Realism / interior visual pass (every enterable building polished and non-blocky; lighting, materials, props; measure draw calls/triangles/frame time against baseline in matched scenes) | not started |
+| 1 | Netcode and lobbies | PR #4, `online-netcode`, merged with the Phase 5 stack. |
+| 2 | Backend and scale | PR #5, `online-backend`, merged with the Phase 5 stack. See [load results](LOAD-TEST.md). |
+| 3 | Online storylines | PR #6, `online-storylines`, merged with the Phase 5 stack. See [The Bentonville Detour](DETOUR.md). |
+| 4 | Avatars and outfits | PR #7, `online-avatars`, merged with the Phase 5 stack. See [avatar presets](ONLINE.md#avatars-and-outfits). |
+| 5 | Town Shop and earned currencies | PR #8, `online-customization`, merged by Rahul. See [Town Shop](ONLINE.md#town-shop-and-earned-currency). |
+| 6 | Realism and interior visual pass | `realism-pass`. See the [matched scenes and scorecard](REALISM.md). |
 
 Run the full suite and smoke tests for each phase. Rescore after the big waves if useful (the original 8
 categories plus Feature completeness and Kid-friendly safety, target 9+/10).
 
-## 7. Phase 1 design (in this branch) and the phase 2 plan
+## 7. Historical phase 1 design and phase 2 plan
 
 Phase 1 (read `docs/ONLINE.md` for the full spec): Worker `server/src/index.ts` (`POST /lobbies` new
 code, `GET /lobbies/CODE/ws`), Durable Object `server/src/lobby.ts`, rules in `server/src/lobbyCore.ts`
