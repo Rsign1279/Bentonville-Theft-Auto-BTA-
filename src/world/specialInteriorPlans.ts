@@ -90,7 +90,7 @@ function garage(): InteriorPlan {
 
 function museum(): InteriorPlan {
   const parts: InteriorDetail[] = [];
-  for (const x of [-10.78, 10.78]) {
+  for (const x of [-9.58, 9.58]) {
     for (const z of [-5.43, 10.08]) {
       parts.push(['box', x, .105, z, 1.46, .21, 1.67, 0x7c7060],
         ['bevel', x, .67, z, 1.362, .98, 1.43, 0xb3a790],
@@ -98,12 +98,12 @@ function museum(): InteriorPlan {
         ['box', x, 1.242, z, .72, .024, .70, 0x6e675d]);
     }
   }
-  for (const [x, z, body] of [[-10.78, -5.43, 0x776c51], [10.78, 10.08, 0x6f867e]] as const) {
+  for (const [x, z, body] of [[-9.58, -5.43, 0x776c51], [9.58, 10.08, 0x6f867e]] as const) {
     parts.push(['cylinder', x, 1.38, z, .39, .25, .38, 0x988969],
       ['round', x, 1.64, z, .53, .48, .45, body],
       ['round', x + .068, 1.932, z, .32, .32, .35, body]);
   }
-  for (const [x, z] of [[10.78, -5.43], [-10.78, 10.08]] as const) {
+  for (const [x, z] of [[9.58, -5.43], [-9.58, 10.08]] as const) {
     parts.push(['box', x, 1.43, z, .23, .38, .61, 0xa16d4f, -.24, 0, .32],
       ['box', x + .1, 1.72, z, .18, .44, .43, 0xbb8c63, .28, 0, -.48]);
   }
@@ -113,11 +113,11 @@ function museum(): InteriorPlan {
     parts.push(['box', side * 9.72, 5.88, -2.6, .08, .08, 22.4, 0x665e4b]);
   }
   return {parts,
-    solids: [[-11.6, -9.94, -6.35, -4.53], [9.94, 11.6, -6.35, -4.53],
-      [-11.6, -9.94, 9.17, 10.99], [9.94, 11.6, 9.17, 10.99]],
+    solids: [[-10.4, -8.74, -6.35, -4.53], [8.74, 10.4, -6.35, -4.53],
+      [-10.4, -8.74, 9.17, 10.99], [8.74, 10.4, 9.17, 10.99]],
     signs: [{label: 'Ozark ceramics', x: -11.702, y: 2.31, z: 12.75, w: 2.18, h: .52, yaw: Math.PI / 2, ink},
       {label: 'Works in wood', x: 11.702, y: 2.31, z: 12.75, w: 2.18, h: .52, yaw: -Math.PI / 2, ink}],
-    people: [{x: -8.9, z: 8.9, yaw: -1.09, action: 'read'}]};
+    people: [{x: -9.08, z: 8.36, yaw: -.27, action: 'work'}]};
 }
 
 function lobby(): InteriorPlan {
@@ -145,7 +145,7 @@ function lobby(): InteriorPlan {
   return {parts, solids: [desk, [-7.49, -6.51, -.74, 3.54], [6.51, 7.49, -.74, 3.54], [7.01, 8.62, -7.35, -4.30]],
     signs: [{label: 'Gallery maps', x: 0, y: 2.71, z: -8.621, w: 4, h: .78, ink},
       {label: 'Gallery 02 · The Waterline', x: 9.784, y: 2.37, z: 3.83, w: 2.19, h: .42, yaw: -Math.PI / 2, ink}],
-    people: [{x: -.92, z: -7.92, yaw: 0, action: 'desk'}, {x: 5.72, z: 3.32, yaw: -.7, action: 'read'}]};
+    people: [{x: -.92, z: -7.92, yaw: 0, action: 'desk'}, {x: 6.88, z: 2.68, yaw: -Math.PI / 2, action: 'read'}]};
 }
 
 function library(): InteriorPlan {
@@ -175,12 +175,20 @@ function library(): InteriorPlan {
   for (const [x, z, color] of [[11.2, -10.87, 0xc07551], [12.11, -7.75, 0xbb995e], [7.10, -11.05, 0x73717d]] as const) {
     parts.push(['round', x, .31, z, 1.17, .62, 1.14, color]);
   }
+  const chairs: InteriorSolid[] = []
   for (const x of [-6.42, 6.42]) {
     for (const z of [.85, 4.36]) {
       table(parts, x, z, 3.04, 1.35, oak);
       parts.push(['box', x - .66, .873, z, .61, .071, .43, books[x > 0 ? 1 : 0], -.12],
         ['box', x - .66, .907, z + .024, .55, .02, .36, cream, -.12],
         ['cylinder', x + .82, .877, z - .09, .21, .159, .21, 0x788462]);
+      for (const side of [-1, 1]) {
+        const seat = z + side * 1.07
+        parts.push(['box', x, .45, seat, .52, .1, .51, 0x5d7c74],
+          ['box', x, .22, seat, .42, .44, .40, walnut],
+          ['box', x, .76, seat + side * .21, .52, .57, .07, 0x5d7c74])
+        chairs.push([x - .3, x + .3, seat - .28, seat + .28])
+      }
     }
   }
   for (let i = 0; i < 3; i++) {
@@ -191,11 +199,11 @@ function library(): InteriorPlan {
   return {parts, solids: [desk, [-15, -13.61, -13.6, 1.05], [-12.23, -11.16, -9.43, -6.82], [-10.98, -8.45, -12.3, -11.32],
     [13.53, 14.89, -13.64, -5.9], [-8.08, -4.79, .04, 1.66], [4.79, 8.08, .04, 1.66],
     [-8.08, -4.79, 3.54, 5.17], [4.79, 8.08, 3.54, 5.17], [10.59, 11.81, -11.49, -10.26],
-    [11.51, 12.72, -8.36, -7.14], [6.49, 7.70, -11.66, -10.43]],
+    [11.51, 12.72, -8.36, -7.14], [6.49, 7.70, -11.66, -10.43], ...chairs],
     signs: [{label: 'Reading room', x: -8.85, y: 2.58, z: -14.86, w: 4.01, h: .71, ink},
       {label: 'Story time', x: 9.42, y: 2.57, z: -14.86, w: 3.92, h: .71, ink}],
-    people: [{x: -8.56, z: -10.22, yaw: -1, action: 'read'}, {x: .85, z: 6.73, yaw: 0, action: 'desk'},
-      {x: 7.4, z: -9.18, yaw: .58, action: 'read'}]};
+    people: [{x: -9.71, z: -11.63, yaw: 0, action: 'read'}, {x: .85, z: 6.73, yaw: 0, action: 'desk'},
+      {x: 7.10, z: -10.93, yaw: .58, action: 'read'}]};
 }
 
 function amazeum(): InteriorPlan {
@@ -239,9 +247,9 @@ function amazeum(): InteriorPlan {
   }
   return {parts, solids: [desk, [-9.2, -4.96, 4.65, 6.71], [4.96, 9.2, 4.65, 6.71]],
     signs: [{label: 'Water table', x: -9, y: 2.12, z: -15.83, w: 3.95, h: .69, ink},
-      {label: 'Tinkering lab', x: 0, y: 4.24, z: -15.83, w: 4.41, h: .73, ink},
+      {label: 'Motion wall', x: 0, y: 4.24, z: -15.83, w: 4.41, h: .73, ink},
       {label: 'Canopy climb', x: 9, y: 4.90, z: -5.79, w: 3.37, h: .56, ink}],
-    people: [{x: -10.8, z: -2.55, yaw: -2.8, action: 'work'}, {x: 6.81, z: 4.47, yaw: .15, action: 'work'},
+    people: [{x: -10.8, z: -5.01, yaw: Math.PI, action: 'work'}, {x: 6.81, z: 4.47, yaw: .15, action: 'work'},
       {x: .77, z: 6.79, yaw: 0, action: 'desk'}]};
 }
 
@@ -275,8 +283,9 @@ function thaden(): InteriorPlan {
       ['cylinder', x, .394, z, .174, .755, .174, iron],
       ['cylinder', x, .08, z, .67, .11, .67, 0x667778]);
     for (const s of [-1, 1]) {
-      parts.push(['box', x + s * .984, .413, z, .49, .81, .52, 0x936358],
-        ['bevel', x + s * .984, .498, z, .52, .13, .56, 0xa76a5d]);
+      parts.push(['box', x + s * .984, .217, z, .41, .434, .45, 0x936358],
+        ['bevel', x + s * .984, .472, z, .52, .08, .56, 0xa76a5d],
+        ['box', x + s * 1.20, .74, z, .08, .51, .50, 0x936358]);
     }
   }
   wallFrame(parts, 12.82, 2.7, .7, 3.48, 1.57, -Math.PI / 2, 0x496575, 0xa4aba4);
@@ -285,7 +294,7 @@ function thaden(): InteriorPlan {
     [-9.32, -6.68, -3.49, -2.05], [-4.32, -1.68, -3.49, -2.05], [1.18, 3.82, -3.49, -2.05]],
     signs: [{label: 'Flight simulator', x: 8, y: 2.44, z: -6.58, w: 2.23, h: .47, ink},
       {label: 'Runway 18 / 36', x: 12.727, y: 2.77, z: .70, w: 3.13, h: .55, yaw: -Math.PI / 2, ink}],
-    people: [{x: .86, z: 4.74, yaw: 0, action: 'desk'}, {x: -7.98, z: -10.23, yaw: Math.PI, action: 'read'}]};
+    people: [{x: .86, z: 4.74, yaw: 0, action: 'desk'}, {x: -8.984, z: -7.95, yaw: Math.PI / 2, action: 'read'}]};
 }
 
 function station(): InteriorPlan {

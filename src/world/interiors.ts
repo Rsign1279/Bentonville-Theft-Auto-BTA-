@@ -222,7 +222,7 @@ export class Interiors {
     const titleX = k === 'museum' ? -6.9 : k === 'commons' ? 7.5 : banner ? -7.5 : 0
     g.add(roomSigns([
       {label: 'EXIT   →', header: 'STREET ACCESS', ink: '#92d7a5', x: 0, y: 2.7, z: r.d / 2 - .02, w: 1.8, h: .6, yaw: Math.PI},
-      {label: title[1], header: title[0], ink: regional?.ink, x: titleX, y: h - 1.1, z: -r.d / 2 + .07,
+      {label: title[1], header: title[0], ink: regional?.ink, x: titleX, y: h - 1.1, z: -r.d / 2 + (k === 'lobby' ? .34 : .07),
         w: k === 'museum' ? 5 : 4, h: k === 'museum' ? 1.4 : 1.15},
       ...(plan.signs ?? []),
     ]))

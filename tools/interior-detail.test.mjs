@@ -111,7 +111,12 @@ test('published collision plans preserve the entry lane and paths to each activi
     }
     const stations = (campusStations[room] ?? []).map(station => ({...station, name: station.id}));
     const goals = [exit, {...counter, name: 'service counter'}, ...stations];
-    if (room === 'museum') goals.push({name: 'contract print', x: 0, z: -14.5});
+    if (room === 'museum') {
+      goals.push({name: 'contract print', x: 0, z: -14.5});
+      for (let z = -13.8; z <= 14.5; z += .2) {
+        assert.equal(occupied(regions, 11.4, z, .12), false, 'Gallery 02 retains the original east-wall stealth route');
+      }
+    }
     for (const {x, z, name} of goals) {
       assert.equal(occupied(regions, x, z, .24), false, `${room} keeps ${name} clear`);
     }
