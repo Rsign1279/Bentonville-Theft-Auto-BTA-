@@ -18,5 +18,15 @@
 .oz-street-jobs-list button:focus-visible { outline-offset: -2px; }
 
 @media (max-width: 720px) {
-  .oz-index.oz-street-jobs { top: 46px; width: auto; min-width: 120px; }
+  .oz-index.oz-street-jobs {
+    top: 46px;
+    width: auto;
+    min-width: 120px;
+    max-height: calc(100% - 54px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+
+  .oz-street-jobs-list { max-height: none; overflow-y: visible; }
 }

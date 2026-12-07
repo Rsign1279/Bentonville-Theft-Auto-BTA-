@@ -11,7 +11,7 @@ export class Input {
       const active = playing();
 
       const activate = e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter';
-      if (activate && target?.matches?.('.oz-hud button[data-action]')) {
+      if (activate && (target?.matches?.('.oz-hud button[data-action]') || target?.matches?.('.oz-street-touch summary'))) {
         this.pad.keyboard();
         return;
       }

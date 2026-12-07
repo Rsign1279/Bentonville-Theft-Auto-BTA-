@@ -104,3 +104,22 @@ test('the original bench blocker moves with the settled bench and restores on a 
   view.reset(new Set())
   assert.ok(Math.abs(path().x - upright.x) < .01)
 })
+
+test('the moving bench changes its Rapier clearance before it settles and reset stops the motion', async () => {
+  const {view} = makeView()
+  const bench = prop('west-bench')
+  const eyeAtBench = eye(bench.x, bench.z)
+  const physics = await RemasterVehiclePhysics.boot({obstacles: []})
+  view.attachCollisions(physics)
+  const motion = new WorldMotion(physics.queryWorld)
+  const stop = () => motion.moveActor(bench.x - 3, 0, bench.z, bench.x + 3, 0, bench.z).x
+  const upright = stop()
+
+  view.topple(bench.id, 10)
+  view.update(eyeAtBench, true, new Set([bench.id]), 10.18)
+  assert.ok(stop() > upright + .1, 'the blocker follows the bench during its tip')
+
+  view.reset()
+  view.update(eyeAtBench, true, new Set(), 10.8)
+  assert.ok(Math.abs(stop() - upright) < .01, 'reset reconciles and cancels an in-flight tip')
+})

@@ -29,7 +29,7 @@ Retrieval jobs follow the marked vehicle. Use the **F** prompt at package pickup
 
 On an Xbox controller, use **LB** for seats and **B** for prompts. Hold **RB** and press **B** for wallets, **A** for punch, **X** for shove, or **Y** for a glow pulse. On touch, use the seat button, the contextual interaction button, or the **Street actions** menu.
 
-Thimblefern Paper Cart stocks a folded field notebook worth $4. Buttonpine Pocket Goods stocks a button tin worth $7. Loose wallets are worth $8–$24. These receipts add to in-game cash and stay collected when you reload the field journal. A vehicle's displayed value and a contract payout are shown separately.
+Thimblefern Paper Cart stocks a folded field notebook worth $4. Buttonpine Pocket Goods stocks a button tin worth $7. Loose wallets are worth $8–$24. Taking and mounting an ordinary street ride credits $16–$115, depending on the model. The field journal saves kiosk stock, wallet receipts, and the two fixed parking spots you have claimed. A tagged contract car shows its appraised value at pickup and pays the separate contract reward at delivery.
 
 Eligible civilian drivers stumble away unhurt and can report you. Pedestrians hit by a shove, punch, or Prism Wave pulse are briefly dazed, then get up and flee or ward you off. The Prism Wave is an original sci-fi gadget with a glowing pulse. Street incidents use the existing wanted stars, responding patrols, and radar. Break contact to clear stars outside protected areas.
 

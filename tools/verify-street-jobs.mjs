@@ -37,6 +37,10 @@ async function look(x, z, yaw = Math.PI / 2) {
 }
 
 async function reset() {
+  if ((await state(page)).screen === 'phone') {
+    await press('u')
+    await screen('playing')
+  }
   await page.evaluate(() => window.__game.reset())
   await screen('playing')
   await until(() => window.__game.debug().stars === 0)
@@ -152,9 +156,10 @@ try {
   await screenshot('street-pursuit-radar')
   pass('The real enter key opens the door, leaves an unharmed driver behind and drives into a radar-tracked pursuit')
 
+  const parked = (await proof()).parked
   for (const { x, z, scooter } of [
-    { x: -191, z: 33, scooter: false },
-    { x: -187, z: 39.2, scooter: true },
+    { x: parked.bike.x, z: parked.bike.z + 1.6, scooter: false },
+    { x: parked.scooter.x, z: parked.scooter.z - 1.6, scooter: true },
   ]) {
     await reset()
     await look(x, z, scooter ? 0 : Math.PI)
@@ -213,12 +218,15 @@ try {
   for (const { key, index, x, z, norm } of [
     { key: 'z', index: 0, x: -705, z: -460, norm: true },
     { key: 'x', index: 1, x: -705, z: -460, norm: true },
-    { key: 'n', index: 2, x: -705, z: -470, norm: false },
+    { key: 'n', index: 2, x: -710, z: -470, norm: false },
   ]) {
     await reset()
     if (!norm) {
       await interactAt(currentProp(await proof(), 'west-blaster'))
       await until(() => window.__game.streetProof().hasBlaster)
+      // Picking up gear starts the same short interaction cooldown as other
+      // street actions. Wait for the normal game clock before aiming it.
+      await until(time => window.__game.clock() >= time + .7, await page.evaluate(() => window.__game.clock()))
     }
     await look(x, z)
     await stageWalker(index, x + (norm ? 1.3 : 2.7), z, 0)
@@ -285,7 +293,7 @@ try {
   await until(() => window.__game.hudProof().radar.police > 0)
   // Move the actor far from the live units and let normal simulation clear
   // both stars. No fixture mutates wanted state or pays the challenge.
-  await look(-725, -574, 0)
+  await look(-1280, -574, 0)
   await until(() => window.__game.debug().stars === 0, null, 65_000)
   await until(cash => window.__game.debug().cash === cash + 175, initialCash)
   assert.ok((await saved()).regional.streetJobs.completed.includes('blue-light-break'))

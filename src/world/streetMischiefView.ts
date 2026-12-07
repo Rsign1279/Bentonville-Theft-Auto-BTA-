@@ -75,9 +75,6 @@ const bin: Part[] = [
   [[.24, .024, .11], [0, .849, -.06], 0x293b36],
 ]
 const blaster: Part[] = [
-  [[.72, .32, .72], [0, .16, 0], 0x465b5d, 'cylinder'],
-  [[.69, .069, .69], [0, .34, 0], 0x86d9ba, 'cylinder'],
-  [[.63, .059, .63], [0, .404, 0], 0x263f4b, 'cylinder'],
   [[.38, .17, .32], [-.10, .62, 0], amber, 'sphere'],
   [[.23, .21, .28], [.069, .624, 0], 0x8b5ebf, 'sphere'],
   [[.16, .27, .30], [.18, .64, 0], cyan, 'sphere'],
@@ -138,7 +135,7 @@ type Entry = {
   sign: THREE.Mesh | null
   colliders: {part: Part; collider: Collider}[]
   started: number | null
-  fallen: boolean
+  tip: number
 }
 
 function kioskSign(prop: StreetProp) {
@@ -191,7 +188,7 @@ export class StreetMischiefView {
   private usedBits = 0
   private hasAnimation = false
 
-  constructor(scene: THREE.Scene, private readonly groundAt: (x: number, z: number) => number) {
+  constructor(private readonly scene: THREE.Scene, private readonly groundAt: (x: number, z: number) => number) {
     this.root.name = 'Side-street furniture and carts'
     this.root.visible = false
     this.root.updateMatrix()
@@ -221,9 +218,8 @@ export class StreetMischiefView {
         sign.visible = false
         this.root.add(sign)
       }
-      return {prop, ground, sign, colliders: [], started: null, fallen: false}
+      return {prop, ground, sign, colliders: [], started: null, tip: 0}
     })
-    scene.add(this.root)
     this.pulse.name = 'Prism Wave'
     this.pulse.visible = false
     this.pulse.updateMatrix()
@@ -237,7 +233,7 @@ export class StreetMischiefView {
     for (const entry of this.entries) {
       const {prop, ground} = entry
       if (prop.kind === 'blaster') continue
-      this.setPose(prop, ground, entry.fallen ? 1 : 0)
+      this.setPose(prop, ground, entry.tip)
       const parts = geometryByKind[prop.kind]
       const blockers = prop.kind === 'bench' ? parts.slice(0, 4)
         : prop.kind === 'bin' ? parts.slice(0, 1)
@@ -260,7 +256,7 @@ export class StreetMischiefView {
     let changed = false
     for (const entry of this.entries) {
       entry.started = null
-      changed = this.setFallen(entry, used.has(entry.prop.id)) || changed
+      if (this.canTip(entry.prop.kind)) changed = this.setTip(entry, Number(used.has(entry.prop.id))) || changed
     }
     if (changed) this.colliderWorld?.refreshStreetFixtures()
     this.shown = -1
@@ -268,7 +264,7 @@ export class StreetMischiefView {
 
   topple(id: string, nowSeconds: number) {
     const entry = this.entries.find(item => item.prop.id === id)
-    if (!entry || !this.canTip(entry.prop.kind) || entry.fallen || entry.started !== null) return
+    if (!entry || !this.canTip(entry.prop.kind) || entry.tip || entry.started !== null) return
     entry.started = nowSeconds
     this.hasAnimation = true
   }
@@ -290,12 +286,14 @@ export class StreetMischiefView {
       this.hasAnimation = false
       for (const entry of this.entries) {
         if (entry.started === null) continue
-        if (nowSeconds - entry.started < settleTime) {
+        const ratio = THREE.MathUtils.clamp((nowSeconds - entry.started) / settleTime, 0, 1)
+        if (ratio < 1) {
           this.hasAnimation = true
-          continue
+          changed = this.setTip(entry, ratio * ratio * (3 - 2 * ratio)) || changed
+        } else {
+          entry.started = null
+          changed = this.setTip(entry, Number(used.has(entry.prop.id))) || changed
         }
-        entry.started = null
-        changed = this.setFallen(entry, used.has(entry.prop.id)) || changed
       }
       if (changed) {
         this.colliderWorld?.refreshStreetFixtures()
@@ -312,7 +310,7 @@ export class StreetMischiefView {
       }
     }
     if (!nearby) {
-      this.root.visible = false
+      this.showProps(false)
       return
     }
     let shown = 0, usedBits = 0, animating = false
@@ -325,18 +323,17 @@ export class StreetMischiefView {
       animating ||= started !== null
       shown |= 1 << i
     }
-    this.root.visible = shown !== 0
+    this.showProps(shown !== 0)
     if (!shown || (shown === this.shown && usedBits === this.usedBits && !animating)) return
     this.shown = shown
     this.usedBits = usedBits
 
     const count = {bench: 0, bin: 0, blaster: 0, shop: 0, stock: 0}
-    for (const [i, {prop, ground, sign, fallen, started}] of this.entries.entries()) {
+    for (const [i, {prop, ground, sign, tip}] of this.entries.entries()) {
       const visible = (shown & (1 << i)) !== 0
       if (sign) sign.visible = visible
       if (!visible) continue
-      const ratio = started === null ? Number(fallen) : Math.max(0, Math.min(1, (nowSeconds - started) / settleTime))
-      this.setPose(prop, ground, ratio * ratio * (3 - 2 * ratio))
+      this.setPose(prop, ground, tip)
       this.matrix.compose(this.position, this.rotation, this.unit)
       this.meshes[prop.kind].setMatrixAt(count[prop.kind]++, this.matrix)
       if (prop.kind === 'shop' && !(usedBits & (1 << i))) this.meshes.stock.setMatrixAt(count.stock++, this.matrix)
@@ -349,6 +346,13 @@ export class StreetMischiefView {
       mesh.instanceMatrix.addUpdateRange(0, mesh.count * 16)
       mesh.instanceMatrix.needsUpdate = true
     }
+  }
+
+  private showProps(visible: boolean) {
+    if (this.root.visible === visible) return
+    this.root.visible = visible
+    if (visible) this.scene.add(this.root)
+    else this.root.removeFromParent()
   }
 
   private canTip(kind: StreetPropKind): kind is Tiltable {
@@ -366,11 +370,11 @@ export class StreetMischiefView {
     this.pulse.material.opacity = .95 * (1 - ratio ** 3)
   }
 
-  private setFallen(entry: Entry, fallen: boolean) {
+  private setTip(entry: Entry, tip: number) {
     const {prop, ground} = entry
-    if (!this.canTip(prop.kind) || entry.fallen === fallen) return false
-    entry.fallen = fallen
-    this.setPose(prop, ground, Number(fallen))
+    if (entry.tip === tip) return false
+    entry.tip = tip
+    this.setPose(prop, ground, tip)
     for (const {part, collider} of entry.colliders) {
       this.partCenter.set(...part[1]).applyQuaternion(this.rotation).add(this.position)
       collider.setTranslation(this.partCenter)

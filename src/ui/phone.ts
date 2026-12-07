@@ -47,6 +47,7 @@ export class PhoneUI {
   private timer: number
   private lastVisible = false
   private lastFocus = ''
+  private renderedPage = ''
   private returnFocus: HTMLElement | null = null
   private swipe: { x: number; y: number; id: number } | null = null
   private tap: { x: number; y: number; id: number; button: HTMLButtonElement } | null = null
@@ -167,6 +168,7 @@ export class PhoneUI {
     this.el.classList.toggle('alert', alert)
     if (!shown) {
       this.activeApp = undefined
+      this.renderedPage = ''
       if (this.lastVisible) {
         this.lastVisible = false
         this.live.textContent = ''
@@ -178,6 +180,7 @@ export class PhoneUI {
       return
     }
     if (alert) {
+      this.renderedPage = ''
       if (this.lastVisible) {
         this.lastVisible = false
         this.options.onVisibilityChange?.(false)
@@ -196,13 +199,21 @@ export class PhoneUI {
     }
     const active = document.activeElement
     if (active instanceof HTMLElement && this.shell.contains(active) && active.dataset.focus) this.lastFocus = active.dataset.focus
+    const detail = state.screen === 'home' ? this.activeApp?.id : state.thread?.id ?? state.contact?.id
+    const page = `${state.screen}:${detail ?? ''}`
+    const scrollTop = page === this.renderedPage
+      ? this.shell.querySelector<HTMLElement>('.oz-phone-screen')?.scrollTop : undefined
+    this.renderedPage = page
     this.shell.innerHTML = this.frame(state)
-    const keep = this.lastFocus ? this.shell.querySelector<HTMLElement>(`[data-focus="${this.lastFocus}"]`) : null
+    const scroll = this.shell.querySelector<HTMLElement>('.oz-phone-screen')
+    if (scroll && scrollTop !== undefined) scroll.scrollTop = scrollTop
+    const keep = this.lastFocus ? this.shell.querySelector<HTMLElement>(`[data-focus="${CSS.escape(this.lastFocus)}"]:not([disabled])`) : null
     const jobMap = this.lastFocus.startsWith('job-start-')
       ? this.shell.querySelector<HTMLElement>(`[data-focus="job-map-${CSS.escape(this.lastFocus.slice(10))}"]`)
       : null
     const target = keep ?? jobMap ?? this.shell.querySelector<HTMLElement>('[data-autofocus]') ?? this.shell.querySelector<HTMLElement>('button:not([disabled])') ?? this.shell
     target.focus({ preventScroll: true })
+    if (target === jobMap) target.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     if (target.dataset.focus) this.lastFocus = target.dataset.focus
   }
 
@@ -451,7 +462,7 @@ export class PhoneUI {
     if (!items.length) return
     const index = items.indexOf(document.activeElement as HTMLElement)
     const next = index < 0 ? (delta > 0 ? 0 : items.length - 1) : (index + delta + items.length) % items.length
-    items[next].focus({ preventScroll: true })
+    items[next].focus()
     if (items[next].dataset.focus) this.lastFocus = items[next].dataset.focus as string
   }
 

@@ -71,6 +71,7 @@ export class Peds {
       dz:distance>.01?dz/distance:Math.cos(actor.yaw),ward:kind!=='pulse'&&index%3===1,warded:false,mood:'dazed'};
     // Older collision and encounter code can still recognize a walker sitting this out.
     ped.stun=.001;
+    ped.streetFall=Number.EPSILON;
     return result;
   }
 
@@ -94,6 +95,7 @@ export class Peds {
       return true;
     }
     ped.streetFall=0;ped.streetDizzy=false;ped.stun=Math.max(0,ped.stun-dt);
+    if(ped.stun>0){ped.streetWard=0;return false}
     if(ward&&age<standing+wardTime){
       reaction.mood='pushback';
       const progress=(age-standing)/wardTime;
