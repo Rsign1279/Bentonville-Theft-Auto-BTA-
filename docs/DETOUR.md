@@ -1,17 +1,20 @@
 # The Bentonville Detour
 
-Raul and Samantha have one festival weekend to untangle a rerouted delivery and set the
-record straight. Raul knows the roads and the delivery workers. Samantha knows the festival
-staff and the vendors. Rahul Viswanath wrote the campaign outline. [Owner story spec](STORY-BENTONVILLE-DETOUR.md)
+The Bentonville Detour is the main story of Bentonville Getaway 6ix. Raul and Samantha have one
+festival weekend to untangle a rerouted delivery and set the record straight. Raul knows the
+roads and the delivery workers. Samantha knows the festival staff and the vendors. Rahul
+Viswanath wrote the campaign outline. [Owner story spec](STORY-BENTONVILLE-DETOUR.md)
 
 ## Start and continue
 
-Open **The Bentonville Detour** from the title or pause menu. Choose **Start story** for a fresh
-campaign or **Continue story** for a saved checkpoint. While playing, open **The Bentonville
-Detour** in the field phone to start the next mission, mark the current objective, check
-recognition and van condition, or return to regular free play. The phone and HUD tell you
-which lead belongs at the next objective. Walk into route markers and use the interact prompt
-for conversations and choices.
+A new game opens the introduction and the nine-mission campaign. Continue resumes the saved
+session. Choose **Explore in free roam** on the title screen to open regular Bentonville and
+keep the saved Detour journal.
+
+While playing the campaign, open **The Bentonville Detour** in the field phone to start the
+next mission, mark the current objective, check recognition and van condition, or return to
+regular free play. The phone and HUD tell you which lead belongs at the next objective.
+Walk into route markers and use the interact prompt for conversations and choices.
 
 | Input | Action |
 | --- | --- |
@@ -19,7 +22,7 @@ for conversations and choices.
 | E / LB | Enter or exit a nearby vehicle |
 | J | Switch leads when the story allows it |
 | I | Toggle **Meet Up** or **Split up** in campaign free roam |
-| Hold D-pad Right | Open the crew wheel. Use Up/Down to select **Switch** or **Meet Up** and release Right to confirm. |
+| H / Hold D-pad Right / Crew on touch | Open the crew wheel. Choose **Switch** or **Meet Up**. On controller, use Up/Down and press A to confirm. |
 | U / D-pad Up | Open the field phone when it is safe to use |
 
 **Meet at the Shop** unlocks free-roam switching. When you switch, you take over at the other
@@ -27,6 +30,42 @@ lead’s saved position. **Meet Up** brings the other lead along when playing so
 with you, ride as a passenger when nearby, and comment when you stop near food. **Split up**
 leaves them where you parted. Some campaign steps switch automatically. The Cedar pickup
 asks you to make both switches yourself when you play alone.
+
+## Story scenes and characters
+
+The Friday introduction starts with the Square before the festival opens. It moves to Raul
+and Samantha near Torres Repair, where Maya offers the van for the evening’s final pickup.
+The conversation leads into **Last Pickup**. During the weekend, story scenes use in-engine
+camera framing and playable handoffs. The moving intro shots respect the system's reduced
+motion setting.
+
+Raul grew up riding along on parts runs out of Springdale. He wants to build a delivery route
+with customers who can count on him. Samantha grew up helping people check in at school
+fairs in Rogers. She wants to run a festival where the people doing the work have a say. The
+two met at a rehearsal in Bentonville when a cart got stuck and Samantha brought volunteers
+over to help. Their conversation at Maya's workbench and their field phone notes add to that
+history as the weekend unfolds.
+
+Pause and open **Characters** to read Raul, Samantha, and Maya's profiles. More cast members
+and notes appear as you finish missions. In the Detour app on the field phone, **Calls & texts**
+shows the story's call and text history as you unlock it. The mission conversations and
+in-world calls use authored dialogue.
+
+### Voices and subtitles
+
+**Story voices** in Settings controls campaign speech independently of the vehicle radio.
+Each scripted exchange has on-screen text. The voice director reads the same lines with
+locally installed English speech voices where the browser allows playback. Use **Replay voice**
+if the browser asks for a direct tap or click. Captions stay available on devices without
+a local English voice. The director uses
+different speaking rates and pitches for the cast. Available voices depend on the device.
+If the device has no compatible voice, follow the subtitles and use the usual dialogue
+controls to continue.
+
+The `DetourRecordingPlayer` adapter in `src/systems/detour/voices.ts` allows a build
+to supply recorded dialogue by cue ID. It returns whether it started a clip and receives
+an abort signal when the line is replaced or closed. The current story uses on-device speech
+and its original scripts. [Campaign credits](../CREDITS.md#the-bentonville-detour)
 
 ## Festival weekend
 
@@ -52,8 +91,10 @@ asks you to make both switches yourself when you play alone.
 - Scout the Birch crossing between missions to discover a shorter route. If Jules leaves the
   timed pickup, the objective moves to the Main Street walk near the Square.
 - If the van is lost, Maya may offer a loaner based on trust. The campaign allows continuing on
-  foot or by bike when the van is unavailable. A regular patrol or clinic recovery returns you
-  to the current story objective.
+  foot or by bike when the van is unavailable. The patrol and clinic screens offer
+  **Retry checkpoint** during the campaign.
+- The mission result shows the actual payout. After a mission ends, use the Detour app to
+  start the next one.
 - Street barricades change from Friday setup to the Saturday market and Sunday closing.
   The Cedar fence and lot cart appear for their mission beats. Traffic uses open streets,
   sidewalks remain usable, and road barriers lift while other contracts or races are active.
@@ -80,7 +121,7 @@ traffic and a lead’s story vehicle are simulated locally. [Online play and par
 ## Implementation and verification
 
 - `src/systems/detour/` contains the mission graph, original dialogue, role rules, versioned save
-  data and co-op snapshot codec. The campaign loads when the player opens or resumes it.
+  data, voice and camera directors, and co-op snapshot codec.
 - `src/online/storyLink.ts` uses `CrewSession` and `CoopTransport` for the two seats. The Worker
   routes bounded preset messages. The host receives the sender’s server-checked position and
   validates the role, current step, objective radius and choice before advancing.
@@ -94,7 +135,7 @@ traffic and a lead’s story vehicle are simulated locally. [Online play and par
 | `VERIFY_RENDERER=swiftshader node tools/verify-detour.mjs` | Solo browser playthrough, mission switching, saves, physical closures and matched scene render measurements |
 | `VERIFY_RENDERER=swiftshader npm run verify:online` | Two-browser story catalog, seat assignment and shared Meet at the Shop objectives |
 
-### Matched scene render probe
+### Original campaign dressing probe
 
 The solo browser verifier passed 17 checks. Its matched measurements used SwiftShader at
 1280 × 720 with 512 × 288 internal rendering, sampling 16 frames per scene and state.
@@ -108,5 +149,11 @@ The rainy probe uses a fixed camera and its own traffic setup. The main `verify:
 scene uses staged traffic and has a separate draw-call baseline. Frame times here describe
 the local software renderer and a short browser sample on a shared machine. The short timing samples varied across repeated runs. The staged stress probe measured 49 quiet and 58 rainy pursuit draw calls with the campaign off.
 
-The new character **Eli Mercer** shares a surname with the existing Motor Works contact
-**Rae Mercer**. Both names are retained for Rahul’s review.
+### Main story release evidence
+
+<!-- Add the verified source and browser results before opening the pull request. -->
+
+<!-- Add the measured before/after table, comparison conditions, and screenshots before opening the pull request. -->
+
+**Eli Mercer** is the festival logistics director. **Rae Mercer** is the separate, existing
+Motor Works contact. Both original names are retained.

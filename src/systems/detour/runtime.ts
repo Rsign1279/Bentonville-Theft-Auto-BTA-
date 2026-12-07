@@ -1,26 +1,36 @@
 import type {Camera} from 'three'
 import {Companion} from '../../entities/companion'
-import {leadLooks} from '../../entities/leadLooks'
+import {campaignLeadLooks as leadLooks} from '../../entities/leadLooks'
 import type {Models} from '../../entities/models'
 import {STORY_ACTS, VEHICLE_KINDS} from '../../core/crewPresets'
 import type {StoryAct, StoryPose as CrewPose, StorySnapshot} from '../../online/protocol'
 import {DetourPanel} from '../../ui/detour'
+import type {FieldAppMessage} from '../../ui/phone'
 import {DetourBarriers} from '../../world/detourBarriers'
 import {FestivalDressing} from '../../world/detourFestival'
 import type {DetourGame, GroundPose} from './bridge'
 import {DetourCampaign} from './campaign'
-import {DETOUR_MEET_UP_TALK} from './dialogue'
+import {DetourCinematics} from './cinematics'
+import {DETOUR_INTRO, DETOUR_MEET_UP_TALK, DETOUR_NAMES, DETOUR_PHONE_CALL_STEPS, DETOUR_STORY_TEXTS} from './dialogue'
 import {decodeDetourSnapshot, encodeDetourSnapshot} from './net'
 import {DETOUR_PLACES, DETOUR_STAFF_ZONES} from './places'
 import {freshDetour, missionsFor} from './save'
 import type {DetourStoryId} from './storyCatalog'
 import type {DetourActor, DetourDialogueView, DetourEvent, DetourState, DetourView, LeadId} from './types'
+import {DetourVoices} from './voices'
 
 const otherLead = (lead: LeadId): LeadId => lead === 'raul' ? 'samantha' : 'raul'
 const nameOf = (lead: LeadId) => lead === 'raul' ? 'Raul' : 'Samantha'
+const storyCalls = [
+  {mission: 0, step: 'answer-organizer', sender: DETOUR_NAMES.organizer, text: 'Nora explains what is in the case and asks Raul to hold on to it.'},
+  {mission: 1, step: 'call-raul', sender: DETOUR_NAMES.raul, text: 'Samantha checks in with Raul and shares what she learned at the desk.'},
+  {mission: 7, step: 'get-eli-offer', sender: DETOUR_NAMES.eli, text: 'Eli asks for a quiet handoff before the board meeting.'},
+] as const
 
 export class DetourRuntime {
   readonly barriers: DetourBarriers
+  readonly cinematics: DetourCinematics
+  private readonly voices: DetourVoices
   private readonly dressing: FestivalDressing
   private readonly panel = new DetourPanel()
   private readonly companion = new Companion(leadLooks.samantha)
@@ -39,11 +49,15 @@ export class DetourRuntime {
   private tailTrail: GroundPose[] = []
   private escort: GroundPose | null = null
   private paintedLead: LeadId | null = null
+  private introIndex: number | null = null
+  private phonePage: 'overview' | 'messages' = 'overview'
   legacyHealth: number | undefined
 
   constructor(private readonly game: DetourGame) {
     this.barriers = new DetourBarriers(game.graph, game.physics)
     this.dressing = new FestivalDressing(game.software, game.ground)
+    this.cinematics = new DetourCinematics(game.ground)
+    this.voices = new DetourVoices({recorded: game.recordedVoice, enabled: game.storyVoiceEnabled()})
     this.panel.onCancel = () => this.closeDialog()
     if (game.verify) Object.assign(window, {__detour: {
       state: () => this.debug(),
@@ -57,11 +71,16 @@ export class DetourRuntime {
   }
 
   get vehicleName() { return this.campaign?.state.van.kind === 'van' ? 'Maya’s van' : 'Maya’s loaner' }
+  get checkpointName() { return this.lead && this.campaign?.state.running && this.crew !== 'guest' ? this.campaign.mission?.title : undefined }
+  setVoiceEnabled(enabled: boolean) { this.voices.setEnabled(enabled) }
+
   save() {
-    return this.campaign && this.campaign.state.story === 'detour' && !this.transient ? this.campaign.save() : this.keptSave
+    if (!this.campaign || this.campaign.state.story !== 'detour' || this.transient) return this.keptSave
+    const state = this.campaign.save()
+    return this.introIndex === null ? state : {...state, introPending: true}
   }
 
-  open(raw: unknown, id: DetourStoryId, resume: boolean, recovery?: StorySnapshot, hosted = false) {
+  open(raw: unknown, id: DetourStoryId, resume: boolean, recovery?: StorySnapshot, hosted = false, intro = false) {
     const health = this.legacyHealth ?? this.game.actor().health
     this.reset()
     this.keptSave = raw
@@ -77,6 +96,13 @@ export class DetourRuntime {
     this.restoreVehicle()
     this.refreshLead(true)
     this.syncWorld()
+    const pendingIntro = resume && (raw as {introPending?: unknown} | null)?.introPending === true
+    const state = this.campaign.state
+    if (this.game.presentation && !hosted && !recovery && id === 'detour' && state.mission === 0 && state.step === 0 && (intro || pendingIntro)) {
+      this.introIndex = 0
+      this.cinematics.beginIntro()
+      this.introBeat()
+    }
     this.game.save()
   }
 
@@ -90,6 +116,8 @@ export class DetourRuntime {
     this.transient = false
     this.legacyHealth = undefined
     this.paintedLead = null
+    this.introIndex = null
+    this.phonePage = 'overview'
     this.tail = this.escort = null
     this.tailTrail = []
     this.foodCooldown = this.guestSendIn = 0
@@ -267,27 +295,67 @@ export class DetourRuntime {
   }
 
   crewWheel() {
+    const view = this.hud()
+    if (this.game.presentation && !view?.switchUnlocked && !view?.canSwitch) return
+    const forcedSwitch = view?.kind === 'switch' && view.canSwitch
+    const switchUnavailable = !view?.canSwitch || (!!this.crew && !!this.peerLead && !forcedSwitch) || (this.crew === 'guest' && !forcedSwitch)
+    const meetUnavailable = !view?.switchUnlocked || !!this.campaign?.state.running || this.crew === 'guest' || !!this.peerLead
     this.crewWheelVisible=true
     this.game.modal(true)
-    this.panel.show('Crew', '', ['Switch','Meet Up','Back'], index=>{
+    this.panel.show('Crew', this.lead ? `Playing as ${nameOf(this.lead)}` : '', ['Switch','Meet Up','Back'], index=>{
       this.clearPanel()
       if (index===0) this.switchLead()
       if (index===1) this.meetUp()
-    }, true)
+    }, true, this.game.presentation ? {disabled:[switchUnavailable,meetUnavailable]} : undefined)
   }
-  confirmCrew() { if (this.crewWheelVisible) this.panel.confirm() }
+  confirmCrew() { if (this.crewWheelVisible && !this.game.presentation) this.panel.confirm() }
 
-  private clearPanel() {
+  private clearPanel(lock = false) {
+    this.voices.stop()
+    this.cinematics.end()
     if (!this.panel.open) return
     this.crewWheelVisible=false
     this.panel.hide()
-    this.game.modal(false)
+    this.game.modal(false, lock)
   }
-  closeDialog() { this.clearPanel() }
+
+  private introBeat() {
+    const index = this.introIndex!
+    const line = DETOUR_INTRO[index]
+    const speak = () => this.voices.speak({...line,id:`intro-${index + 1}`})
+    const last = index === DETOUR_INTRO.length - 1
+    this.cinematics.setBeat(index, line.speaker, line.shot)
+    this.game.modal(true)
+    this.panel.show(line.speaker, line.text, [last ? 'Play Last Pickup' : 'Continue', 'Skip intro'], choice => {
+      if (last || choice === 1) this.finishIntro(true)
+      else {
+        this.introIndex = index + 1
+        this.introBeat()
+      }
+    }, false, {kind:'intro', kicker:'The Bentonville Detour · Friday night', meta:`${index + 1} / ${DETOUR_INTRO.length}`,
+      replay:this.voices.canReplay?speak:undefined})
+    speak()
+  }
+
+  private finishIntro(lock: boolean) {
+    this.introIndex = null
+    this.clearPanel(lock)
+    this.game.save()
+  }
+
+  closeDialog() {
+    if (this.introIndex !== null) this.finishIntro(false)
+    else this.clearPanel()
+  }
   recover() { if(this.lead&&this.crew!=='guest'){this.apply(this.campaign!.onRespawn());this.game.save()} }
 
   private dialogue(line: DetourDialogueView) {
     const choices=line.options.length?line.options:['Continue']
+    const view = this.hud()
+    const cinematic = this.game.presentation && this.crew === null
+    const caller = view && DETOUR_PHONE_CALL_STEPS[view.stepId]
+    if (cinematic) this.cinematics.beginDialogue({speaker:line.speaker, actor:this.actor(), target:caller?null:view?.target,
+      shop:view?.stepId==='borrow-van'})
     this.game.modal(true)
     this.panel.show(line.speaker,line.text,choices,index=>{
       const view=this.hud()
@@ -297,6 +365,25 @@ export class DetourRuntime {
       }
       this.apply(this.campaign?.choose(index,this.actor())??[])
       this.game.save()
+    }, false, this.game.presentation ? {kind:cinematic?'scene':undefined, kicker:caller ? `Call · ${caller}` : view?.missionName,
+      replay:this.voices.canReplay?()=>this.voices.speak(line):undefined} : undefined)
+    if (this.game.presentation) this.voices.speak(line)
+  }
+
+  private missionResult(event: Extract<DetourEvent, {type:'result'}>, events: readonly DetourEvent[]) {
+    this.game.save()
+    const state = this.campaign?.state
+    if (!this.game.presentation || this.crew || state?.story !== 'detour') return
+    const mission = missionsFor(state.story)[event.mission]
+    const payout = events.find(item => item.type === 'cash' && item.mission === event.mission)
+    if (!mission) return
+    const summary = event.mission === 2 ? 'Raul and Samantha can now switch leads and meet up between missions.' :
+      event.ending === 'bill' ? 'Walking distance. Maya left a repair bill by the shop door.' :
+      event.ending ? 'Walking distance. Maya left the keys ready for the next run.' :
+      'Check the story app or follow the marker for your next mission.'
+    this.game.modal(true)
+    this.panel.show(mission.title, summary, ['Continue'], () => this.clearPanel(true), false, {
+      kind:'result', kicker:'Mission complete', meta:payout?.type === 'cash' ? `+$${payout.amount.toLocaleString('en-US')}` : undefined,
     })
   }
 
@@ -319,9 +406,12 @@ export class DetourRuntime {
         }
         case 'removeVehicle': this.game.clearVehicle(); break
         case 'hour': this.game.hour(event.hour); break
-        case 'ring': this.game.toast(`${event.speaker} · ${event.text}`); break
+        case 'ring':
+          if (this.game.presentation && !this.crew) this.game.ring()
+          this.game.toast(`${event.speaker} · ${event.text}`)
+          break
         case 'closures': this.syncWorld(); break
-        case 'result': this.game.save(); break
+        case 'result': this.missionResult(event, events); break
         case 'lead': this.refreshLead(); break
         case 'companion': if(event.following)this.foodCooldown=0; break
       }
@@ -329,11 +419,28 @@ export class DetourRuntime {
     this.refreshLead()
   }
 
+  private phoneMessages(state: DetourState): FieldAppMessage[] {
+    const messages: FieldAppMessage[] = []
+    const missions = missionsFor(state.story)
+    for (const text of DETOUR_STORY_TEXTS) {
+      if (text.after > state.completed.length) break
+      messages.push({id:`text-${text.after}`,kind:'text',sender:text.from,text:text.text,label:`To ${text.to}`})
+      const call = storyCalls.find(item => item.mission === text.after)
+      const answered = call && (state.completed.includes(call.mission) || state.mission === call.mission &&
+        state.step > (missions[call.mission]?.steps.findIndex(step => step.id === call.step) ?? Infinity))
+      if (answered) messages.push({id:call.step,kind:'call',sender:call.sender,text:call.text,label:'Call history'})
+    }
+    return messages.reverse()
+  }
+
   phoneView() {
     const c=this.campaign, view=this.hud()
     if (!c || !view) return {headline:'The Bentonville Detour',lines:['Return to the festival weekend.'],choices:[{id:'continue',label:'Open story'}]}
     const {companion,trust,recognition,van,day}=c.state
-    return {headline:view.missionName||'The Bentonville Detour',lines:[view.objective,`${nameOf(this.lead!)} · Maya’s trust ${Math.round(trust)} · Recognition ${Math.round(recognition)}`,`Van condition ${Math.round(van.condition)}%`],choices:[
+    const inbox = this.game.presentation && c.state.story === 'detour' && !this.crew
+    if (inbox && this.phonePage === 'messages') return {page:'messages',headline:'Calls & texts',lines:[],messages:this.phoneMessages(c.state),choices:[{id:'overview',label:'Back to story'}]}
+    return {page:inbox?'overview':undefined,headline:view.missionName||'The Bentonville Detour',lines:[view.objective,`${nameOf(this.lead!)} · Maya’s trust ${Math.round(trust)} · Recognition ${Math.round(recognition)}`,`Van condition ${Math.round(van.condition)}%`],choices:[
+      ...(inbox?[{id:'messages',label:'Calls & texts'}]:[]),
       ...(view.kind==='start'&&this.crew!=='guest'?[{id:'next',label:'Start next mission'}]:[]),
       ...(view.target?[{id:'map',label:'Mark objective'}]:[]),
       {id:'switch',label:'Switch',disabled:!view.canSwitch||!!this.peerLead||this.crew==='guest'},
@@ -346,6 +453,7 @@ export class DetourRuntime {
   phoneAct(id: string) {
     const c=this.campaign, view=this.hud()
     if (!c||!view) return
+    if (id==='messages'||id==='overview') {this.phonePage=id;return}
     if (id==='map'&&view.target) this.game.waypoint(view.target.x,view.target.z,view.missionName)
     if (id==='next'&&this.crew!=='guest') this.apply(c.startMission(this.actor()))
     if (id==='switch') this.switchLead()
@@ -370,8 +478,10 @@ export class DetourRuntime {
     const view=this.hud()
     this.dressing.draw(models,camera,c.state.day,{
       elapsed,barriers:this.barriers.boxes,tail:this.tail??undefined,escort:this.escort??undefined,
-      objective:view?.npc&&view.target?{x:view.target.x+.6,z:view.target.z-.65}:undefined,
+      objective:view?.npc&&view.target&&(!this.game.presentation||!DETOUR_PHONE_CALL_STEPS[view.stepId])&&!this.cinematics.stagesCast?
+        {x:view.target.x+.6,z:view.target.z-.65,name:view.npc}:undefined,
     })
+    if (this.cinematics.stagesCast) {this.cinematics.draw(models,this.game.companionShadow);return}
     const idle=c.state.leads[otherLead(lead)], pose=this.companion.pose
     if(!this.peerLead&&this.crew!=='guest'&&!idle.inVan&&!this.companion.riding&&visible(pose.x,pose.z)){
       this.companion.draw(models,alpha)
@@ -456,6 +566,7 @@ export class DetourRuntime {
 
   private fixture(mission: number, step?: string | number, values?: Partial<DetourState>) {
     if(this.campaign?.state.story!=='detour')this.open(freshDetour('detour'),'detour',true)
+    if (this.introIndex !== null) this.finishIntro(false)
     const c=this.campaign!, stepId=typeof step==='number'?missionsFor('detour')[mission]?.steps[step]?.id:step
     this.previousDamage=0
     this.game.clearVehicle()

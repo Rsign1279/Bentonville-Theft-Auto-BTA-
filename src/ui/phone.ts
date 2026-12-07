@@ -18,17 +18,27 @@ export interface PhoneUIOptions {
   apps?: readonly FieldPhoneApp[]
 }
 
+export interface FieldAppMessage {
+  readonly id: string
+  readonly kind: 'call' | 'text'
+  readonly sender: string
+  readonly text: string
+  readonly label?: string
+}
+
 export interface FieldPhoneApp {
   readonly id: string
   readonly code: string
   readonly title: string
   readonly description: string
   view(): {
+    page?: string
     headline: string
     lines: readonly string[]
     image?: string
     choices: readonly { id: string; label: string; disabled?: boolean }[]
     jobs?: readonly StreetJobCard[]
+    messages?: readonly FieldAppMessage[]
   }
   act(id: string): void
 }
@@ -199,12 +209,14 @@ export class PhoneUI {
     }
     const active = document.activeElement
     if (active instanceof HTMLElement && this.shell.contains(active) && active.dataset.focus) this.lastFocus = active.dataset.focus
-    const detail = state.screen === 'home' ? this.activeApp?.id : state.thread?.id ?? state.contact?.id
-    const page = `${state.screen}:${detail ?? ''}`
+    const app = state.screen === 'home' ? this.activeApp : undefined
+    const appView = app?.view()
+    const detail = app?.id ?? state.thread?.id ?? state.contact?.id
+    const page = `${state.screen}:${detail ?? ''}${appView?.page ? `:${appView.page}` : ''}`
     const scrollTop = page === this.renderedPage
       ? this.shell.querySelector<HTMLElement>('.oz-phone-screen')?.scrollTop : undefined
     this.renderedPage = page
-    this.shell.innerHTML = this.frame(state)
+    this.shell.innerHTML = this.frame(state, app, appView)
     const scroll = this.shell.querySelector<HTMLElement>('.oz-phone-screen')
     if (scroll && scrollTop !== undefined) scroll.scrollTop = scrollTop
     const keep = this.lastFocus ? this.shell.querySelector<HTMLElement>(`[data-focus="${CSS.escape(this.lastFocus)}"]:not([disabled])`) : null
@@ -227,7 +239,7 @@ export class PhoneUI {
     </button>`
   }
 
-  private frame(state: PhoneState): string {
+  private frame(state: PhoneState, app?: FieldPhoneApp, appView?: ReturnType<FieldPhoneApp['view']>): string {
     const inCall = state.screen === 'incoming' || state.screen === 'call'
     const status = `<header class="oz-phone-status">
         <span class="oz-phone-clock" data-phone-clock>${state.clock}</span>
@@ -241,7 +253,7 @@ export class PhoneUI {
       : state.screen === 'contacts' ? this.contacts(state)
       : state.screen === 'contact' ? this.contact(state)
       : state.screen === 'journal' ? this.journal(state)
-      : this.activeApp ? this.appPage(this.activeApp) : this.home(state)
+      : app && appView ? this.appPage(app, appView) : this.home(state)
     return `${status}<main class="oz-phone-screen" data-phone-swipe>${body}</main>${inCall ? '' : this.dock(state)}`
   }
 
@@ -271,15 +283,27 @@ export class PhoneUI {
     </section>`
   }
 
-  private appPage(app: FieldPhoneApp) {
-    const {headline, lines, image, choices, jobs} = app.view()
+  private appPage(app: FieldPhoneApp, {page, headline, lines, image, choices, jobs, messages}: ReturnType<FieldPhoneApp['view']>) {
     return `${this.head(app.title, app.code)}
       <section class="oz-phone-chapter"><h2>${esc(headline)}</h2>
         ${lines.map(line => `<p>${esc(line)}</p>`).join('')}
         ${image?.startsWith('data:image/jpeg;base64,') ? `<img class="oz-phone-photo" src="${esc(image)}" alt="Latest in-game photograph">` : ''}
-        ${choices.length ? `<div class="oz-phone-contactactions">${choices.map(choice => `<button type="button" class="oz-phone-action"
-          data-phone="app-action:${esc(choice.id)}" data-focus="app-action-${esc(choice.id)}"${choice.disabled ? ' disabled' : ''}>${esc(choice.label)}</button>`).join('')}</div>` : ''}
-      </section>${jobs?.length ? this.streetJobs(jobs) : ''}`
+        ${choices.length ? `<div class="oz-phone-contactactions">${choices.map((choice, index) => `<button type="button" class="oz-phone-action"
+          data-phone="app-action:${esc(choice.id)}" data-focus="app-action-${esc(choice.id)}"${choice.disabled ? ' disabled' : ''}${page && index === 0 ? ' data-autofocus' : ''}>${esc(choice.label)}</button>`).join('')}</div>` : ''}
+      </section>${messages?.length ? this.appInbox(messages) : ''}${jobs?.length ? this.streetJobs(jobs) : ''}`
+  }
+
+  private appInbox(messages: readonly FieldAppMessage[]) {
+    return `<section class="oz-phone-app-inbox" aria-label="Story inbox">
+      <h3>Story inbox</h3>
+      <ul role="list">${messages.map(message => {
+        const kind = message.kind === 'call' ? 'Call' : 'Text'
+        return `<li data-app-message="${esc(message.id)}" data-kind="${kind.toLowerCase()}">
+          <div><strong>${esc(message.sender)}</strong><small>${esc(message.label ?? kind)}</small></div>
+          <p>${esc(message.text)}</p>
+        </li>`
+      }).join('')}</ul>
+    </section>`
   }
 
   private streetJobs(jobs: readonly StreetJobCard[]) {

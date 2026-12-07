@@ -189,6 +189,52 @@
 @media(max-width:460px){.oz-phone.alert{padding:3.8rem 12px 0}.oz-phone.alert .oz-phone-shell{border-radius:14px}}
 .oz-phone-photo{display:block;margin:.7rem 0;max-width:100%;height:auto;border-radius:6px}
 
+.oz-phone-app-inbox { margin-top: 16px; }
+
+.oz-phone-app-inbox h3 {
+  margin: 0 0 7px;
+  color: var(--ph-paper);
+  font: 600 15px/1.25 Georgia, serif;
+}
+
+.oz-phone-app-inbox ul {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.oz-phone-app-inbox li {
+  padding: 9px 11px;
+  border: 1px solid var(--ph-rule);
+  border-inline-start: 3px solid var(--ph-green);
+  border-radius: 9px;
+  background: var(--ph-panel);
+  overflow-wrap: anywhere;
+}
+
+.oz-phone-app-inbox li[data-kind=call] { border-inline-start-color: var(--ph-amber); }
+
+.oz-phone-app-inbox li > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 8px;
+}
+
+.oz-phone-app-inbox strong { font: 600 14px/1.25 Georgia, serif; }
+.oz-phone-app-inbox small { color: var(--ph-green); font: 600 10px/1.4 Consolas, monospace; }
+.oz-phone-app-inbox li[data-kind=call] small { color: var(--ph-amber); }
+
+.oz-phone-app-inbox p {
+  margin-top: 4px;
+  color: var(--ph-paper);
+  font: 12px/1.5 Arial, sans-serif;
+  white-space: pre-wrap;
+}
+
 .oz-phone-jobs {
   display: grid;
   gap: 10px;

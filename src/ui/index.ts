@@ -27,6 +27,7 @@ export interface HudState extends Point {
   streetActions?: boolean
   streetPulse?: boolean
   streetInteract?: string
+  detourCrew?: boolean
   missions?: (Point & { name?: string })[]
   evidence?: readonly EvidenceBadge[]
   /** Remaining breath from 0 to 1. Supply it while the player is underwater. */
@@ -42,7 +43,7 @@ const primary = (id: string, text: string, disabled = false) => `<button type="b
 const link = (id: string, text: string) => `<button type="button" class="oz-link" data-action="${id}">${text}</button>`
 const controls = [
   ['W A S D', 'Move / drive'], ['Mouse', 'Look around'], ['Shift', 'Sprint / handbrake'], ['Space', 'Jump / handbrake'],
-  ['Ctrl', 'Sneak'], ['E', 'Mount / exit'], ['F', 'Interact'], ['C', 'Camera'], ['R / ↓', 'Next / previous station'], ['J / I', 'Switch leads / Meet Up'], ['M', 'Field map'], ['U', 'Phone'], ['Esc / P', 'Pause'],
+  ['Ctrl', 'Sneak'], ['E', 'Mount / exit'], ['F', 'Interact'], ['C', 'Camera'], ['R / ↓', 'Next / previous station'], ['J / I', 'Switch leads / Meet Up'], ['H', 'Detour crew choices'], ['M', 'Field map'], ['U', 'Phone'], ['Esc / P', 'Pause'],
 ]
 const streetControls = [
   ['E', 'Take an available vehicle'], ['F', 'Use a street prop or job marker'],
@@ -77,11 +78,16 @@ export class UI {
   private racing = false
   private winterLights = true
   private audioMuted = false
+  private storyVoiceEnabled = true
+  private storyLoading = false
   private openMap = false
   private streetJobs: readonly StreetJobCard[] = []
   private streetJobsView?: () => readonly StreetJobCard[]
   private readonly streetPointer = window.matchMedia('(pointer: coarse)')
   private page = 'home'
+  private characterProfile = 'raul'
+  private renderCharacterProfiles?: typeof import('./detourProfiles')['renderDetourProfiles']
+  private characterPageRequest = 0
   private state?: HudState
   private settings: Record<string, number>
   private quality: string
@@ -124,6 +130,7 @@ export class UI {
         <button type="button" class="oz-touch-seat" data-ui="touchSeat" data-action="hudSeat" hidden></button>
         <div class="oz-street-touch" data-ui="streetTouch" hidden>
           <button type="button" data-action="street-interact" data-ui="streetInteract" hidden>Interact</button>
+          <button type="button" data-action="detour-crew" data-ui="detourCrew" aria-label="Open crew choices" hidden>Crew</button>
           <details data-ui="streetActions" hidden>
             <summary>Street actions</summary>
             <div class="oz-street-buttons">
@@ -155,6 +162,19 @@ export class UI {
       if (!button) return
       const a = button.dataset.action!
       if (a === 'online' && !onlineConfigured) { this.page = 'online'; this.showPage(); this.focus(this.nodes.page); return }
+      if (a === 'detour-start' && readSave()?.regional?.detour) { this.page = 'detour-confirm'; this.showPage(); this.focus(this.nodes.page); return }
+      if (a === 'characters' && this.mode === 'pause' && !this.racing) {
+        this.page = 'characters'
+        this.showPage()
+        this.focusCharacterProfile()
+        return
+      }
+      if (a === 'character-profile' && this.page === 'characters' && button.dataset.profile) {
+        this.characterProfile = button.dataset.profile
+        this.showPage()
+        this.focusCharacterProfile()
+        return
+      }
       if (['controls', 'settings', 'home', 'confirm', 'races', 'credits', 'detour'].includes(a)) { this.page = a; this.showPage(); this.focus(this.nodes.page); return }
       if (a === 'zoomIn' || a === 'zoomOut') { this.atlas.scale(a === 'zoomIn' ? 1.45 : 1 / 1.45); return }
       if (a === 'locate') { this.atlas.locate(); return }
@@ -189,6 +209,37 @@ export class UI {
     }
   }
   private focus(el: HTMLElement) { el.querySelector<HTMLElement>('button:not([disabled]), select')?.focus({ preventScroll: true }) }
+  private focusCharacterProfile() {
+    const page = this.nodes.page
+    const selected = page.querySelector<HTMLButtonElement>('[data-action="character-profile"][aria-pressed="true"]')
+    const target = selected ?? page.querySelector<HTMLElement>('[data-profile-loading-heading]')
+    target?.focus()
+  }
+  private showCharacterProfiles(page: HTMLElement) {
+    const selectedId = this.characterProfile
+    if (this.renderCharacterProfiles) {
+      this.renderCharacterProfiles(page, readSave()?.regional?.detour, selectedId)
+      return
+    }
+    const request = ++this.characterPageRequest
+    const stillOpen = () => this.mode === 'pause' && this.page === 'characters' &&
+      this.characterPageRequest === request && this.characterProfile === selectedId
+    page.innerHTML = `<h2 data-profile-loading-heading tabindex="-1">Characters</h2><p class="oz-desc" role="status">Loading characters…</p><div class="oz-links">${link('home', '← Back')}</div>`
+    const status = page.querySelector<HTMLElement>('[role="status"]')!
+    void import('./detourProfiles').then(({ renderDetourProfiles }) => {
+      this.renderCharacterProfiles = renderDetourProfiles
+      if (!stillOpen()) return
+      const active = document.activeElement
+      const restoreFocus = page.contains(active)
+      const backFocused = active?.matches('[data-action="home"]')
+      renderDetourProfiles(page, readSave()?.regional?.detour, selectedId)
+      if (!restoreFocus) return
+      if (backFocused) page.querySelector<HTMLButtonElement>('[data-action="home"]')?.focus()
+      else this.focusCharacterProfile()
+    }, () => {
+      if (stillOpen()) status.textContent = 'Character profiles could not load. Return to the pause menu and try again.'
+    })
+  }
   private text(k: string, v: string) { if (this.nodes[k].textContent !== v) this.nodes[k].textContent = v }
   private show(key: string, visible: boolean) {
     const node=this.nodes[key]
@@ -229,8 +280,15 @@ export class UI {
   private showPage() {
     const p = this.nodes.page; p.className = this.page === 'home' ? 'oz-main' : 'oz-page'
     this.nodes.menu.querySelector<HTMLElement>('.oz-caption')!.hidden = this.page !== 'home'
+    if (this.storyLoading && this.mode === 'main') {
+      p.innerHTML = `<div class="oz-eyebrow oz-kicker"><i></i> The Bentonville Detour</div><h2>Opening the story</h2>${primary('loading', 'Loading the campaign…', true)}`; return
+    }
+    if (this.page === 'characters') {
+      this.showCharacterProfiles(p)
+      return
+    }
     if (this.page === 'settings') {
-      p.innerHTML = `<div class="oz-eyebrow oz-kicker"><i></i> Field manual / 02</div><h2>Settings</h2><label class="oz-pair"><span>Graphics preset</span><select class="oz-value" data-setting="quality">${['performance','balanced','cinematic'].map(x=>`<option value="${x}"${this.quality===x?' selected':''}>${x[0].toUpperCase()+x.slice(1)}</option>`).join('')}</select></label>${Object.entries(settings).map(([name, opts], i) => `<label class="oz-pair"><span>${['Dynamic shadows', 'Render resolution', 'View distance'][i]}</span><select class="oz-value" data-setting="${name}">${opts.map(([value, label]) => `<option value="${value}"${this.settings[name] === value ? ' selected' : ''}>${label}</option>`).join('')}</select></label>`).join('')}<label class="oz-pair"><span>Square holiday lights</span><select class="oz-value" data-setting="winter"><option value="1"${this.winterLights?' selected':''}>On at night</option><option value="0"${this.winterLights?'':' selected'}>Off</option></select></label><label class="oz-pair"><span>Vehicle radio</span><select class="oz-value" data-setting="mute"><option value="0"${this.audioMuted?'':' selected'}>On</option><option value="1"${this.audioMuted?' selected':''}>Muted</option></select></label><div class="oz-links">${link('home', '← Back')}</div>`; return
+      p.innerHTML = `<div class="oz-eyebrow oz-kicker"><i></i> Field manual / 02</div><h2>Settings</h2><label class="oz-pair"><span>Graphics preset</span><select class="oz-value" data-setting="quality">${['performance','balanced','cinematic'].map(x=>`<option value="${x}"${this.quality===x?' selected':''}>${x[0].toUpperCase()+x.slice(1)}</option>`).join('')}</select></label>${Object.entries(settings).map(([name, opts], i) => `<label class="oz-pair"><span>${['Dynamic shadows', 'Render resolution', 'View distance'][i]}</span><select class="oz-value" data-setting="${name}">${opts.map(([value, label]) => `<option value="${value}"${this.settings[name] === value ? ' selected' : ''}>${label}</option>`).join('')}</select></label>`).join('')}<label class="oz-pair"><span>Square holiday lights</span><select class="oz-value" data-setting="winter"><option value="1"${this.winterLights?' selected':''}>On at night</option><option value="0"${this.winterLights?'':' selected'}>Off</option></select></label><label class="oz-pair"><span>Vehicle radio</span><select class="oz-value" data-setting="mute" aria-label="Vehicle radio"><option value="0"${this.audioMuted?'':' selected'}>On</option><option value="1"${this.audioMuted?' selected':''}>Muted</option></select></label><label class="oz-pair"><span>Story voices</span><select class="oz-value" data-setting="story-voice" aria-label="Story voices"><option value="1"${this.storyVoiceEnabled?' selected':''}>On</option><option value="0"${this.storyVoiceEnabled?'':' selected'}>Off</option></select></label><div class="oz-links">${link('home', '← Back')}</div>`; return
     }
     if (this.page === 'controls') {
       const rows = (items: string[][]) => items.map(([key, use]) =>
@@ -260,8 +318,9 @@ export class UI {
     if (this.page === 'races') {
       p.innerHTML = `<div class="oz-eyebrow oz-kicker"><i></i> Exhibition races</div><h2>Race Bentonville</h2><p class="oz-desc">Loaner vehicles only. Race results do not change your contracts, cash, or saved game.</p><div class="oz-catalog">${raceModes.map(m=>`<button type="button" data-action="race-${m.id}" title="${m.tagline}"><strong>${m.name}</strong>${m.vehicle} →</button>`).join('')}</div><div class="oz-links">${link('home', '← Back')}</div>`; return
     }
-    if (this.page === 'confirm') {
-      p.innerHTML = `<div class="oz-eyebrow oz-kicker"><i></i> Field journal</div><h2>Start a new field guide?</h2><p class="oz-desc">This replaces your saved session in Bentonville.</p>${primary('new', 'Start new game')}<div class="oz-links">${link('home', '← Keep my save')}</div>`; return
+    if (this.page === 'confirm' || this.page === 'detour-confirm') {
+      const story = this.page === 'detour-confirm'
+      p.innerHTML = `<div class="oz-eyebrow oz-kicker"><i></i> Field journal</div><h2>Start the story again?</h2><p class="oz-desc">Begin Raul and Samantha’s festival weekend from the first delivery. ${story ? 'This replaces your saved Detour progress.' : 'This replaces your saved session in Bentonville.'}</p>${primary(story ? 'detour-restart' : 'new', story ? 'Restart story' : 'Start new game')}<div class="oz-links">${link(story ? 'detour' : 'home', '← Keep my save')}</div>`; return
     }
     const paused = this.mode === 'pause'
     const play = this.startup === 'loading' ? primary('loading', 'Loading Bentonville…', true)
@@ -269,14 +328,18 @@ export class UI {
       : primary(paused ? 'resume' : this.save ? 'continue' : 'new', paused ? 'Resume game' : this.save ? 'Continue game' : 'Start new game')
     p.innerHTML = `<div class="oz-eyebrow oz-kicker"><i></i>${paused ? 'Field journal / Session paused' : 'An open-world field guide'}</div>
       <h1 class="oz-wordmark" aria-label="${GAME_TITLE}"><strong>Getaway 6ix:</strong> <em>Bentonville</em></h1>
-      <p class="oz-desc">${this.racing ? 'Your field journal is unchanged while racing.' : paused ? 'Your place in Bentonville is saved.' : 'Back roads, late shifts, and open trails in Bentonville, Arkansas.'}</p>
+      <p class="oz-desc">${this.racing ? 'Your field journal is unchanged while racing.' : paused ? 'Your place in Bentonville is saved.' : 'Raul and Samantha take one last delivery before the festival. By sunrise, the whole town wants answers.'}</p>
       ${play}
-      <nav class="oz-links" aria-label="Field guide menu">${link('online', 'Play online')}${this.racing ? '' : link('detour', 'The Bentonville Detour')}${link('controls', 'Controls')}${link('settings', 'Settings')}${link('credits', 'Credits')}${this.racing ? link('endRace', 'Leave race') : `${link('races', 'Exhibition races')}${paused ? link('quit', 'Save & quit') : this.save ? link('confirm', 'New game') : ''}`}</nav>`
+      <nav class="oz-links" aria-label="Field guide menu">${link('online', 'Play online')}${this.racing ? '' : link('detour', 'The Bentonville Detour')}${!paused && this.startup === 'ready' ? link('free-roam', 'Explore in free roam') : ''}${paused && !this.racing ? link('characters', 'Characters') : ''}${link('controls', 'Controls')}${link('settings', 'Settings')}${link('credits', 'Credits')}${this.racing ? link('endRace', 'Leave race') : `${link('races', 'Exhibition races')}${paused ? link('quit', 'Save & quit') : this.save ? link('confirm', 'New game') : ''}`}</nav>`
   }
   completeStartup(success: boolean, hasSave: boolean) {
     this.startup = success ? 'ready' : 'failed'
     if (this.page === 'home') this.menu('main', hasSave)
     else { this.save = hasSave; if (this.page === 'detour') this.showPage() }
+  }
+  setStoryLoading(loading: boolean) {
+    this.storyLoading = loading
+    if (this.mode === 'main') this.showPage()
   }
   menu(mode: Mode, hasSave: boolean, racing = false) {
     this.mode = mode; this.save = hasSave; this.racing = racing; this.page = 'home'; this.openMap = false
@@ -332,11 +395,13 @@ export class UI {
   }
   private updateStreetTouch(s: HudState) {
     const hasActions = !!s.streetActions, interaction = s.streetInteract ?? ''
-    if (!hasActions && !interaction && this.nodes.streetTouch.hidden) return
-    this.show('streetTouch', hasActions || !!interaction)
+    const crew = !!s.detourCrew
+    if (!hasActions && !interaction && !crew && this.nodes.streetTouch.hidden) return
+    this.show('streetTouch', hasActions || !!interaction || crew)
     this.show('streetActions', hasActions)
     this.show('streetPulse', hasActions && !!s.streetPulse)
     this.show('streetInteract', !!interaction)
+    this.show('detourCrew', crew)
     if (this.nodes.streetInteract.title !== interaction) this.nodes.streetInteract.title = interaction
     const details = this.nodes.streetActions as HTMLDetailsElement
     if (!hasActions && details.open) details.open = false
@@ -427,16 +492,18 @@ export class UI {
   }
   setWinterLights(enabled:boolean){this.winterLights=enabled}
   setAudioMuted(muted:boolean){this.audioMuted=muted}
+  setStoryVoiceEnabled(enabled:boolean){this.storyVoiceEnabled=enabled}
   private dialog(html: string) {
     this.nodes.menu.hidden = this.nodes.hud.hidden = this.nodes.map.hidden = true; this.openMap = false
     this.nodes.veil.hidden = false; this.nodes.toast.hidden = true; this.nodes.card.innerHTML = html
     this.focus(this.nodes.card)
   }
-  outcome(reason:'Busted'|'Wasted',location:string,recovery:string,fee:number) {
+  outcome(reason:'Busted'|'Wasted',location:string,recovery:string,fee:number, checkpoint?:string) {
     const title = reason === 'Busted' ? 'Stopped by Patrol' : 'Clinic Check-In'
-    this.dialog(`<div class="oz-outcome" data-outcome="${reason.toLowerCase()}"><div class="oz-eyebrow">Bentonville incident report</div><h2 id="oz-dialog-title">${title}</h2><p data-incident-location></p><p data-incident-recovery></p>${primary('continueOutcome','Continue')}</div>`)
+    this.dialog(`<div class="oz-outcome" data-outcome="${reason.toLowerCase()}"><div class="oz-eyebrow">${checkpoint?'Mission interrupted':'Bentonville incident report'}</div><h2 id="oz-dialog-title">${title}</h2><p data-incident-location></p><p data-incident-recovery></p>${checkpoint?'<p data-incident-checkpoint></p>':''}${primary('continueOutcome',checkpoint?'Retry checkpoint':'Continue')}</div>`)
     this.nodes.card.querySelector('[data-incident-location]')!.textContent=`Near ${location}`;
     this.nodes.card.querySelector('[data-incident-recovery]')!.textContent=`${recovery}${fee?` · −${money(fee)}`:''}`;
+    if(checkpoint)this.nodes.card.querySelector('[data-incident-checkpoint]')!.textContent=checkpoint;
   }
   result(title: string, body: string, success: boolean) {
     this.dialog(`<div class="oz-eyebrow">Contract log &nbsp;/&nbsp; ${success ? 'Completed' : 'Unfinished'}</div><h2 id="oz-dialog-title"></h2><p></p>${primary(success ? 'dismiss' : 'retry', success ? 'Return to town' : 'Retry contract')}${success ? '' : `<div class="oz-links">${link('dismiss', 'Return to town')}</div>`}`)
