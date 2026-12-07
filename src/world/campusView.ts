@@ -2,6 +2,7 @@ import type {Fabric} from './props'
 import {lamp, tree} from './props'
 import type {WalkableSurface} from './walkableSurface'
 import {campusList, campusSolids, stadiumParts, type Block, type Campus} from './campuses'
+import {facadeCell} from './blockFacades'
 
 type Obstacle = {x: number; z: number; w: number; d: number}
 const iron = 0x3c4746, white = 0xf4f2ea, trim = 0xd8d0bd
@@ -42,9 +43,20 @@ function lot(f: Fabric, walkable: WalkableSurface, c: Campus) {
 function block(f: Fabric, b: Block, c: Campus) {
   const {x, z, w, d, h} = b
   if (b.kind === 'glass') {
-    f.box(x, h / 2, z, w, h, d, 0x6f9aa6, 'glass')
-    for (let i = 0; i <= 6; i++) f.box(x - w / 2 + i * w / 6, h / 2, z + d / 2 + .03, .18, h, .1, trim)
-    f.box(x, h + .2, z, w + .6, .4, d + .6, trim)
+    const front = c.id === 'commons' ? -1 : 1
+    const bays = Math.max(3, Math.round(w / 4.5)), span = w / bays
+    f.box(x, h / 2, z, w, h, d, 0x6f8281, 'glass')
+    for (const sign of [-1, 1]) {
+      const yaw = sign > 0 ? 0 : Math.PI, face = z + sign * (d / 2 + .035)
+      for (let i = 0; i < bays; i++) {
+        f.facade(x + (i + .5) * span - w / 2, h / 2, face, span - .015, h - .07, yaw, facadeCell.office, 0xa5a397)
+      }
+      f.box(x, .27, face, w + .06, .52, .11, 0x8c8981)
+      f.box(x, h - .48, face, w + .10, .18, .15, 0xada996)
+    }
+    f.box(x, 3.27, z + front * (d / 2 + .52), Math.min(w - 2, 8.4), .21, 1.23, 0x737e78)
+    f.box(x, 3.16, z + front * (d / 2 + .54), Math.min(w - 2.14, 8.26), .035, 1.17, 0xa9a896)
+    f.box(x, h + .20, z, w + .6, .4, d + .6, trim)
     return
   }
   const brick = b.kind === 'brick' || b.kind === 'gym'
