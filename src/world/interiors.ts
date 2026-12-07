@@ -216,33 +216,36 @@ export class Interiors {
 
   constructor(private readonly scene: THREE.Scene, private readonly software = false) {}
 
-  private build(k: Room) {
-    const r = spaces[k], g = new THREE.Group()
-    const regional = isRegionalVenue(k) ? regionalVenues[k] : null
-    const plan = interiorPlanFor(k)
-    const h = interiorHeight(k)
-    const finish = interiorFinishes[k]
+  private build(room: Room) {
+    const r = spaces[room], g = new THREE.Group()
+    const regional = isRegionalVenue(room) ? regionalVenues[room] : null
+    const plan = interiorPlanFor(room)
+    const h = interiorHeight(room)
+    const finish = interiorFinishes[room]
     const parts: Part[] = []
-    g.name = `Interior / ${regional?.name ?? k}`
+    g.name = `Interior / ${regional?.name ?? room}`
     g.position.set(r.x, 0, r.z)
-    addInteriorFloor(g, k, r.w, r.d, this.software)
-    g.add(roomEnvelope(k, r.w, r.d, h, this.software), new THREE.HemisphereLight(finish.lighting, 0x818b82, .94))
-    for (let z = -r.d / 2 + 2.8; z < r.d / 2; z += k === 'museum' ? 4.6 : 4) {
+    addInteriorFloor(g, room, r.w, r.d, this.software)
+    g.add(roomEnvelope(room, r.w, r.d, h, this.software), new THREE.HemisphereLight(finish.lighting, 0x818b82, .94))
+    for (let z = -r.d / 2 + 2.8; z < r.d / 2; z += room === 'museum' ? 4.6 : 4) {
       parts.push([0, h - .115, z, r.w - .05, .2, .22, finish.trim])
     }
-    const banner = k === 'tigerGym' ? 'HOME OF THE TIGERS' : k === 'wolverineGym' ? 'HOME OF THE WOLVERINES' :
-      k === 'commons' ? 'GYM  ·  POOL  ·  EVERYONE WELCOME' : regional && 'banner' in regional ? regional.banner : ''
-    const title = regional ? [banner || 'BENTONVILLE   /   NEIGHBORHOOD', regional.name] :
-      k === 'shop' ? ['SQUARE   /   MERCANTILE', 'Five & Dime'] : k === 'garage' ? ['BAY  02   /   MOTOR POOL', 'Motor Works'] :
+    const banner = room === 'tigerGym' ? 'HOME OF THE TIGERS' : room === 'wolverineGym' ? 'HOME OF THE WOLVERINES' :
+      room === 'commons' ? 'GYM  ·  POOL  ·  EVERYONE WELCOME' : regional && 'banner' in regional ? regional.banner : ''
+    const header = room === 'roadhouse' ? 'HIGHWAY 71   /   COUNTER SERVICE' :
+      room === 'lobby' ? 'CRYSTAL BRIDGES   /   ADMISSIONS' :
+      room === 'precinct' ? 'BENTONVILLE   /   PUBLIC FRONT DESK' : banner
+    const title = regional ? [header || 'BENTONVILLE   /   NEIGHBORHOOD', regional.name] :
+      room === 'shop' ? ['SQUARE   /   MERCANTILE', 'Five & Dime'] : room === 'garage' ? ['BAY  02   /   MOTOR POOL', 'Motor Works'] :
       ['CRYSTAL BRIDGES    /    GALLERY 02', 'The Waterline']
-    const titleX = k === 'museum' ? -6.9 : k === 'commons' ? 7.5 : banner ? -7.5 : 0
+    const titleX = room === 'museum' ? -6.9 : room === 'commons' ? 7.5 : banner ? -7.5 : 0
     g.add(roomSigns([
       {label: 'EXIT   →', header: 'STREET ACCESS', ink: '#92d7a5', x: 0, y: 2.7, z: r.d / 2 - .02, w: 1.8, h: .6, yaw: Math.PI},
-      {label: title[1], header: title[0], ink: regional?.ink, x: titleX, y: h - 1.1, z: -r.d / 2 + (k === 'lobby' ? .34 : .07),
-        w: k === 'museum' ? 5 : 4, h: k === 'museum' ? 1.4 : 1.15},
+      {label: title[1], header: title[0], ink: regional?.ink, x: titleX, y: h - 1.1, z: -r.d / 2 + (room === 'lobby' ? .34 : .07),
+        w: room === 'museum' ? 5 : 4, h: room === 'museum' ? 1.4 : 1.15},
       ...(plan.signs ?? []),
     ]))
-    if (k === 'museum') {
+    if (room === 'museum') {
       const artwork: GalleryPanel[] = []
       for (let i = -1; i <= 1; i++) {
         if (i) artwork.push({x:i*7.1,y:2.5,z:-15.79,w:2.55,h:3.1,yaw:0,art:i+1,title:i<0?'High Water':'Autumn Ridge'})
@@ -265,12 +268,12 @@ export class Interiors {
     }
     const furniture: InteriorDetail[] = parts.map(part => ['box', ...part])
     const updateVisibility = addInteriorBatches(g, [
-      ...furniture, ...interiorArchitecture(k, r.w, r.d, h),
-      ...mainInteriorDetails(k), ...civicInteriorDetails(k),
+      ...furniture, ...interiorArchitecture(room, r.w, r.d, h),
+      ...mainInteriorDetails(room), ...civicInteriorDetails(room),
     ], this.software)
-    if (updateVisibility) this.visibility.set(k, updateVisibility)
-    this.groups.set(k, g)
-    this.navigation.set(k, new InteriorNavigation(r.w, r.d, interiorSolids(k)))
+    if (updateVisibility) this.visibility.set(room, updateVisibility)
+    this.groups.set(room, g)
+    this.navigation.set(room, new InteriorNavigation(r.w, r.d, interiorSolids(room)))
     return g
   }
 
