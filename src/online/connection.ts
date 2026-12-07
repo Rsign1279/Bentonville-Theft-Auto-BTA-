@@ -96,6 +96,7 @@ export class Connection {
   private connect() {
     this.clearTimers()
     this.welcomed = false
+    this.refusal = null
     this.setStatus(this.attempts ? 'reconnecting' : 'connecting')
     let socket: SocketLike
     try { socket = this.makeSocket(this.options.url) } catch { this.scheduleRetry(); return }

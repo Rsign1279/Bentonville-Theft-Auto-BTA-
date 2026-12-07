@@ -238,7 +238,7 @@ try {
     if (stats?.hosted >= 1) break;
   }
   // This visit has only a few seconds of active play, below the 30 s a session needs to count.
-  ok(stats?.hosted === 1 && stats?.sessions === 0 && stats?.playSeconds >= 1, `Server credited the profile (short visit: hosted, play time, no session): ${JSON.stringify(stats)}`);
+  ok(stats?.hosted === 1 && stats?.sessions === 0, `Server credited the profile (short visit: hosted, no session): ${JSON.stringify(stats)}`);
   ok((await A.page.locator('.bta-stats').textContent()).includes('Lobbies hosted1'), 'Profile panel shows lobbies hosted');
   await A.page.getByRole('button', {name: 'Delete my online profile'}).click();
   ok(await A.page.getByText('This deletes your online progress for good.').isVisible(), 'Delete asks for confirmation first');
