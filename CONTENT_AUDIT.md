@@ -75,3 +75,7 @@ The owner approved keeping the tackle as designed: it only works on NPCs who are
 ## Radio swap: Drunken Saloon removed
 
 The owner approved replacing *Drunken Saloon* (iamoneabe, CC0) on 104.7 Blue Hour because its title references alcohol. It is replaced by *Chill Lofi Inspired* by isaiah658 (CC0 1.0, OpenGameArt), re-encoded to the radio standard (44.1 kHz stereo, 96 kbps MP3, title/artist tags, loudness normalized to about -16 LUFS to match the other tracks). *Miniature Saloon* is kept by owner decision. The radio still carries 12 licensed/CC recordings with credits.
+
+## Civic landmarks (Community Center, Bentonville High, West High)
+
+Real public places are named factually ("Bentonville Community Center", "Bentonville High School · Home of the Tigers", "Bentonville West High School · Home of the Wolverines"). Campuses are safe zones: no police pursuit, no combat practice gear, no tackles or provoking, no contracts or relay jobs. Activities are positive only (free throws, swimming, studying, track laps, community events). The free-throw prompt reads "Take free throws" so the copy scan stays clean; no weapons, violence or school-security content on campus.
