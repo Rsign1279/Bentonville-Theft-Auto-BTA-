@@ -1,6 +1,6 @@
 # BTA 6ix master handoff for Codex (Bentonville Getaway 6ix)
 
-Compiled Sun Dec 6, 2026, ~10:30 PM CT (America/Chicago) by Claude Orchestrator for Rahul Viswanath.
+Compiled Sun Dec 6, 2026, ~10:25 PM CT (America/Chicago) by Claude Orchestrator for Rahul Viswanath.
 This is for a fresh Codex agent that has only repo access. **It is self-contained; read all of it before
 touching code.** Sources merged here: the original Codex brief (prompt.md), the Codex→Claude handoff,
 the approved multiplayer brief, Rahul's Bentonville Detour campaign spec (verbatim in Appendix A), the
@@ -128,7 +128,7 @@ Repo: https://github.com/Rsign1279/Bentonville-Theft-Auto-BTA- (private).
 | `bentonville-landmarks-wip` | `e0821de` | Stale leftover; ignore (Rahul may delete it). |
 | `landmarks-2` | `ac9b7c9` | PR #3, OPEN. Do not modify. |
 | `online-netcode` | `420e8a1` | PR #4, OPEN (online phase 1). Do not modify. |
-| `online-backend` | `4e86c3c` (Claude cloud session still pushing) | Online phase 2. PR not opened yet at compile time. |
+| `online-backend` | `4e86c3c` (final Claude push) | Online phase 2. PR not opened. Codex continues here. |
 | `codex-handoff-context` | this doc | Holds `docs/CODEX-HANDOFF.md` only (cut from online-backend). Not a work branch. |
 | `release/ozark-square-after-hours` | `6f7c9fb` | Old; ignore. |
 | later phase branches | n/a | Suggested names: `online-storylines` (3), `online-avatars` (4), `online-customization` (5), `realism-pass` (6). Claude may already have created some (check section 7). |
@@ -282,10 +282,10 @@ Legend: **DONE** (merged, or built and tested on an open PR branch; branch/PR na
 | # | Feature | Status |
 | --- | --- | --- |
 | 54 | Anonymous profiles (D1) with one-time recovery code, delete-my-profile, server-authoritative progress | DONE on branch (server + client UI), PR not open |
-| 55 | Scale: hibernation, interest management (near 300/360 m, far 1/s, pace 2 Hz), soft caps (200 lobbies / 1,600 players), busy/off messages, kill switch `ONLINE_ENABLED`, counts-only `/health`, sharded Stats DO | DONE on branch, review fixes landing |
+| 55 | Scale: hibernation, interest management (near 300/360 m, far 1/s, pace 2 Hz), soft caps (200 lobbies / 1,600 players), busy/off messages, kill switch `ONLINE_ENABLED`, counts-only `/health`, sharded Stats DO | DONE on branch (all 7 review findings fixed at 4e86c3c) |
 | 56 | Load tests (`npm run load:online`, docs/LOAD-TEST.md; local floor ~150–200 moving players, 2,000 connections idle) | DONE on branch |
 | 57 | docs/HOSTING.md full cost model (10/100/1,000/10,000 players + visitors), paid-plan path, spending cap, kill switch | DONE on branch |
-| 58 | Phase 2 full suite green + PR into main | IN PROGRESS (Claude was finishing review fixes) |
+| 58 | Phase 2 perf pass (per-message work), load-test re-run, HOSTING.md numbers and worst-case fix, PR into main | IN PROGRESS (review fixes done at 4e86c3c, tests green; perf pass lost; PR not opened) |
 | 59 | "Thousands and thousands" of simultaneous players across many sessions in production | IN PROGRESS: architecture supports it on Workers Paid with raised caps; needs parent-owned Cloudflare + deploy (section 6) |
 
 ### 4.5 Online phase 3: storylines = The Bentonville Detour (Appendix A, verbatim)
@@ -397,15 +397,35 @@ Update `FEATURE_CHECKLIST.md`, `CONTENT_AUDIT.md`, `CREDITS.md` and `docs/` ever
 
 ## 7. Where Claude stopped
 
-> **[PLACEHOLDER: refreshed by Claude Orchestrator at handoff time]**
-> Last Claude commit: `<sha>` on `<branch>` at `<time CT>`: "<message>"
-> Phase in progress: `<n>`; PRs opened by Claude so far: `<list>`
-> Uncommitted work: none on GitHub can be recovered beyond the last push.
-> Claude session: https://claude.ai/code/session_01ByEJXAfswooqSHEXpecukh (school account, usage
-> limit reached at `<time CT>`).
+**Claude stopped on Sun Dec 6, 2026, ~10:15 PM CT.** The school account ran out of usage. The cloud
+session showed "Your organization is out of usage credits. Your 5-hour limit resets Dec 7 at 1:40 AM."
+Rahul turned auto-continue OFF, so Claude will NOT resume and will not push again. The cloud session was
+https://claude.ai/code/session_01ByEJXAfswooqSHEXpecukh (school account).
 
-At compile time (Dec 6 ~10:30 PM CT): `online-backend` head `4e86c3c` (phase 2 review fixes); phase 2
-PR not yet opened; no later phase branches existed.
+- **Last Claude commit:** `4e86c3c` on `online-backend`, Dec 7 04:14 UTC (Dec 6 10:14 PM CT): "Phase 2:
+  review fixes (rejoin grace survives hibernation, busy retry + cap in lobby, fewer storage writes,
+  creator credit, warp threshold, session minimum)".
+- **Phase 2 review:** all seven review findings are fixed at `4e86c3c`. Typecheck passes; source tests
+  **239/239**; server harness (`verify:online-server`) **52 checks**; limits script
+  (`verify:online-limits`) **23 checks**; two-browser test (`verify:online`) **50 checks**, all passing.
+  Behaviour change to keep: a visit only counts toward a profile's `sessions` stat after a minimum time
+  online, which stops stat inflation. `docs/LOAD-TEST.md` and the load generator landed in `c60cb8f`.
+- **Phase 2 unfinished:** a **performance pass** was in progress and **none of it was pushed**. Redo it:
+  1. Cut the server's per-message work: don't write a storage record on every update; encode each
+     outgoing update once and fan out the same string, instead of once per receiving player; trim
+     per-socket data kept in memory and in socket attachments.
+  2. Re-run the load test (`npm run load:online`, the stages in docs/LOAD-TEST.md) and update
+     docs/LOAD-TEST.md with the new numbers.
+  3. Put the measured numbers into `docs/HOSTING.md` and fix its outdated statements, including the
+     **worst-case bill**.
+  4. Then run the full suite and **open the phase 2 PR** from `online-backend` into `main`. It has
+     **not** been opened yet.
+- **Phase 3 (The Bentonville Detour):** two Claude build subagents had started it in their own worktree.
+  They failed at the limit and **nothing was pushed**, so phase 3 starts from scratch.
+- **PRs open:** only #3 and #4. No Claude PR for phases 2 to 6 exists. No later phase branches exist.
+- Uncommitted work in the cloud sandbox is lost. GitHub is the only source of truth.
+
+Still verify with git before starting:
 
 **Work it out from git yourself (always do this, the placeholder may be stale):**
 
@@ -432,14 +452,17 @@ latest `docs/HANDOFF.md` on the newest branch; Claude keeps it updated.
 1. `git fetch`, run section 7, read the newest `docs/HANDOFF.md`. Check out the newest phase branch.
    `npm ci`, `npm run server:install`, `npx playwright install chromium`; run typecheck, build and the
    unit tests to get a baseline before editing.
-2. **Phase 2 (if not PR'd):** finish review fixes on `online-backend`; run the whole suite (section 2)
-   incl. `verify:online-server`, `verify:online-limits`, `verify:online` and a `load:online` run; make
-   sure `docs/HOSTING.md`, `docs/LOAD-TEST.md`, `docs/ONLINE.md`, `FEATURE_CHECKLIST.md`,
-   `CONTENT_AUDIT.md` are current; push; open PR "Online phase 2: backend and scale" into `main`
-   (body: summary, architecture, cost table, load-test results, test table, "stacks on #4", Needs
-   Rahul). Don't merge.
-3. **Phase 3 (The Bentonville Detour + more online storylines):** branch `online-storylines` from the
-   phase 2 branch. Implement Appendix A closely: Raul and Samantha, Maya's garage, the festival weekend,
+2. **Phase 2: finish on `online-backend` (from `4e86c3c`).** Do the performance pass in section 7
+   (no per-update storage writes, encode each update once for fan-out, trim per-socket memory). Re-run
+   `npm run load:online` and update docs/LOAD-TEST.md. Update docs/HOSTING.md with the measured numbers
+   and fix its outdated statements, including the worst-case bill. Keep the session-minimum stat rule.
+   Run the whole suite (section 2), including source tests (239+), `verify:online-server` (52+),
+   `verify:online-limits` (23+) and `verify:online` (50+). Make sure `docs/ONLINE.md`,
+   `FEATURE_CHECKLIST.md` and `CONTENT_AUDIT.md` are current, then push. Open the PR "Online phase 2:
+   backend and scale" into `main`. Its body needs a summary, architecture, cost table, load-test
+   results, a test table, "stacks on #4" and the Needs Rahul list. Don't merge.
+3. **Phase 3 (The Bentonville Detour + more online storylines), from scratch:** branch
+   `online-storylines` from `online-backend` after the phase 2 PR is open. Implement Appendix A closely: Raul and Samantha, Maya's garage, the festival weekend,
    all nine missions with the listed lead per mission, the M5 and M9 choices and Maya-trust outcomes,
    free-roam switching after M3 (D-pad Right hold → Switch; add a keyboard binding), Meet Up AI
    companion, two-ways interactions, recognition/low-profile, failure recovery paths. Make it playable
