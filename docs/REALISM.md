@@ -90,6 +90,10 @@ from 22.68 to 37.04 ms. The quiet Square and the opening of the staged rain chas
 Moving traffic affects pursuit geometry, so the chase median is shown separately from the opening
 budget. These are fixed-configuration SwiftShader measurements. Hardware frame times remain pending.
 
+The production build's main JS chunk is 607.63 kB minified, up from 599.82 kB on the merged base.
+The separate interior art chunk is 26.64 kB. Vite reports a size warning for the main chunk and
+the existing Rapier chunk.
+
 ## Scorecard
 
 The original regional review used 9/10 for nine categories and left kid-friendly safety pending the
