@@ -1,4 +1,4 @@
-# Online play (phase 1: netcode and lobbies)
+# Online play (phase 1: netcode and lobbies · phase 2: profiles and scale)
 
 Friends can now explore Bentonville together: one player hosts a lobby, shares a
 6-character code or link, and up to 16 players (configurable) walk and drive around
@@ -21,7 +21,7 @@ network requests are made and nothing extra runs per frame.
    (only if VITE_ONLINE_URL is set, loaded with       POST /lobbies          -> new share code
     import() the first time "Play online" is used)    GET  /lobbies/CODE/ws  -> that lobby's Durable Object
          │                                                                    │
-         │  WebSocket, compact JSON, protocol v1                              ▼
+         │  WebSocket, compact JSON, protocol v2                              ▼
          └──────────────────────────────────────────>  server/src/lobby.ts (one Durable Object per lobby)
                                                         WebSocket Hibernation API, SQLite-backed storage
                                                         └─ server/src/lobbyCore.ts (rules; no Cloudflare deps)
@@ -84,7 +84,7 @@ network requests are made and nothing extra runs per frame.
   to 8 tries). A player who reconnects within 60 s keeps the same seat and name, even if the
   lobby was locked meanwhile.
 
-## Protocol (v1)
+## Protocol (v2)
 
 Every message is a JSON object with a short `t` tag. Clients may send at most 1024 bytes per
 message; the server sends at most 16 KiB (a full welcome snapshot). Unknown tags and fields are
@@ -94,7 +94,7 @@ Client → server
 
 | `t` | Fields | Notes |
 | --- | --- | --- |
-| `hello` | `v`, `sid` | First message. `sid` = random anonymous hex id (kept in localStorage). |
+| `hello` | `v`, `sid`, optional `pt` | First message. `sid` = random anonymous hex id (kept in localStorage). `pt` = optional signed anonymous profile token (phase 2); a malformed one is dropped and the player joins without a profile. |
 | `st` | `s` seq, any of `x y z r k a l`, optional `w:1` | Delta of own state; `w` = warp (respawn / fast travel). |
 | `chat` | `id` | Index into the preset quick-chat list. There is no text field. |
 | `host` | `a`: `kick`/`block`/`lock`/`unlock`, `p` | Host only. |
@@ -105,10 +105,10 @@ Client → server
 
 Server → client: `welcome` (you, code, host, locked, max, all players, world), `join`, `leave`
 (`left`/`kicked`/`blocked`/`dropped`), `d` (delta for one player), `host`, `lock`, `chat`, `world`,
-`coop`, `fix`, `ack`, `err`, `hb`.
+`coop`, `fix`, `pace` (send rate: 15 Hz while someone is near you, 2 Hz when nobody is), `ack`, `err`, `hb`. `welcome` carries `pf:1` when the server recognised your profile.
 
 Close codes: 4001 version · 4002 bad message · 4003 kicked · 4004 locked · 4005 full ·
-4006 blocked · 4008 rate limited · 4009 replaced by another tab · 4010 timeout · 4404 unknown code.
+4006 blocked · 4008 rate limited · 4009 replaced by another tab · 4010 timeout · 4011 server busy · 4012 online turned off · 4404 unknown code.
 
 Rate limits per connection (token buckets): 30 messages/s (burst 60) overall, quick chat
 1 per 2 s (burst 3), reports 1 per 20 s (burst 3), host actions 1/s, relay 5/s, warps 1 per 2 s.
@@ -145,6 +145,45 @@ Known limits: a blocked player could clear their browser storage to get a new an
 and rejoin if they still have the code; the host can lock the lobby to stop that. Reports are
 logs only (there is no moderator dashboard yet).
 
+## Phase 2: anonymous profiles and scale
+
+### Anonymous online profiles (optional)
+
+* **What it is.** A random profile id plus progress the server measures itself: active online
+  play time, distance travelled, sessions and lobbies hosted, and a light-hearted town rank
+  (New in Town, Regular, Local, Town Legend). Players cannot send these numbers.
+* **No personal data.** No email, name, age, location or IP address is stored. Days are stored as
+  whole day numbers, not exact times. Profiles unused for a year are deleted by a daily clean-up.
+* **Token.** The browser keeps only a signed token (`p1.<id>.<version>.<HMAC>`) in localStorage and
+  sends it only to the online server (in `hello` and the `Authorization` header of profile calls).
+* **Recovery code.** Made once, shown once ("write this down"), stored on the server only as an HMAC.
+  Using it on another device moves the profile there, gives a fresh code and signs the old device out.
+* **Delete my online profile.** Two-step button on the Play online screen; removes every row.
+* **Server** (`server/src/profiles.ts`, Cloudflare D1, migration `server/migrations/0001_profiles.sql`):
+  `POST /profiles`, `POST /profiles/restore`, `GET /profiles/me`, `DELETE /profiles/me`. Profile
+  creation is limited per address (`PROFILE_LIMIT`, 5 per hour), restores 10 per 10 minutes.
+  Without the `PROFILE_SECRET` secret or the D1 database, profiles are simply off and lobbies still work.
+
+### Scale
+
+* **Interest management.** Each player gets full-rate (15 Hz) updates only of players within 300 m
+  (kept until 360 m so the edge does not flicker); everyone further away gets one full position per
+  second for the minimap. A player with nobody near is told (`pace`) to send at 2 Hz.
+* **Hibernation.** Heartbeats are auto-answered, idle players send nothing and the host's clock sync
+  is every 30 s, so a lobby where nobody moves sleeps and costs no duration.
+* **Counts-only stats.** Each lobby reports its player count to one of 8 small stats Durable Objects
+  (chosen by a hash of its code, storing only a one-way hash), so no single object is hot. `/health`
+  returns only `{ok, online, lobbies, players}`.
+* **Soft caps (in-app spending cap).** `MAX_LOBBIES` (200) and `MAX_ONLINE_PLAYERS` (1600): past
+  either, new lobbies and joins get a friendly "server busy" message.
+* **Kill switch.** `ONLINE_ENABLED = "false"` refuses new lobbies and joins with "Online play is
+  turned off right now. Single player still works." Profile reads and deletes keep working.
+* **Logs.** Per-invocation logs are off (`invocation_logs = false`) so each WebSocket message does
+  not create a billable log line; reports and moderation lines are still logged.
+
+Costs, the free-plan budget, the paid-plan path and the parent's go-live checklist are in
+[`docs/HOSTING.md`](HOSTING.md). Load-test results are in [`docs/LOAD-TEST.md`](LOAD-TEST.md).
+
 ## Run it locally
 
 ```bash
@@ -163,7 +202,9 @@ Tests:
 
 ```bash
 npm run test:online            # unit tests: protocol, codes, names, rate limits, clamp, host migration, kick/block, chat, client netcode
-npm run verify:online-server   # wrangler dev + 20 lobbies × 16 simulated clients (join/leave, snapshots, deltas, isolation, moderation)
+npm run verify:online-server   # wrangler dev + 20 lobbies × 16 simulated clients (join/leave, snapshots, deltas, isolation, moderation, profiles)
+npm run verify:online-limits   # kill switch, soft caps, allowed origins, profiles off without a secret
+npm run load:online            # load test (see docs/LOAD-TEST.md)
 CHROMIUM_PATH=/opt/pw-browsers/chromium VERIFY_RENDERER=swiftshader npm run verify:online   # two-browser Playwright test
 npm run server:typecheck
 ```
@@ -174,7 +215,9 @@ and checks both. Server settings live in `server/wrangler.toml`: `MAX_PLAYERS` (
 
 ## Going live (what the owner needs to do)
 
-Nothing is deployed by this change and no account was used. To switch online play on:
+Nothing is deployed by this change and no account was used. The complete phase 2 checklist
+(including creating the D1 profile database, applying its migration and setting the
+`PROFILE_SECRET` secret) is in [`docs/HOSTING.md`](HOSTING.md) section 7. The short version:
 
 > **The owner is under 18.** Cloudflare's terms require account holders to be adults, so a
 > **parent or guardian should create and own the Cloudflare account** (and can add the owner
@@ -197,7 +240,7 @@ Nothing is deployed by this change and no account was used. To switch online pla
    ```
    Wrangler prints the URL, e.g. `https://bta-6ix-online.<your-subdomain>.workers.dev`.
    (The first deploy asks you to pick a free `workers.dev` subdomain.) Check it:
-   `curl https://bta-6ix-online.<your-subdomain>.workers.dev/health` → `{"ok":true}`.
+   `curl https://bta-6ix-online.<your-subdomain>.workers.dev/health` → `{"ok":true,"online":"on","lobbies":0,"players":0}`.
 5. **Tell the game where the server is.** In Vercel: Project → Settings → Environment
    Variables → add `VITE_ONLINE_URL` = the Worker URL from step 4 (no trailing slash) for
    *Production* (and *Preview* if wanted). Then **redeploy** (Deployments → ⋯ → Redeploy):
@@ -209,7 +252,7 @@ back to single-player only), and optionally `npx wrangler delete` in `server/`.
 
 Reports and moderation logs: Cloudflare dashboard → Workers & Pages → `bta-6ix-online` → Logs.
 
-### Free-plan budget (check Cloudflare's current pricing page; numbers change)
+### Free-plan budget (check Cloudflare's current pricing page; numbers change; full model in docs/HOSTING.md)
 
 On Workers Free, Durable Objects (SQLite backend) allow about 100,000 requests and
 13,000 GB-s of duration per day. Incoming WebSocket messages count as 1/20 of a request, and
