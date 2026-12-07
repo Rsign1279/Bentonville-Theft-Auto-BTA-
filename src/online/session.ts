@@ -4,7 +4,7 @@
 import {Connection, type ConnectionOptions, type ConnectionStatus} from './connection'
 import {InterpolationBuffer, type Pose} from './interpolation'
 import {
-  INTERPOLATION_DELAY, MAX_PLAYERS_LIMIT, QUICK_CHAT, SEND_HZ, VEHICLE_SPEED_MAX, isShareCode,
+  FAR_HZ, INTERPOLATION_DELAY, MAX_PLAYERS_LIMIT, QUICK_CHAT, SEND_HZ, VEHICLE_SPEED_MAX, isShareCode,
   type CoopWire, type ErrorCode, type HostAction, type PlayerDelta, type PlayerFields, type PlayerWire, type ServerMessage, type WorldState,
 } from './protocol'
 import {RATE, bucket, take} from './tokenBucket'
@@ -27,6 +27,11 @@ export const WARP_DISTANCE = 25
 /** At the slow far-away rate a fast car covers more than WARP_DISTANCE between sends, so the
  * warp threshold grows with the send interval (with a quarter extra for frame jitter). */
 export const warpDistance = (hz: number) => Math.max(WARP_DISTANCE, VEHICLE_SPEED_MAX * 1.25 / Math.max(1, hz))
+/** Warp threshold for a send `elapsed` seconds after the previous one at the current rate. The
+ * real gap counts (the rate can rise from 2 to 15 Hz right after a slow send), between one
+ * interval at `hz` and one slow-rate interval (a long pause must not hide a real teleport). */
+export const warpDistanceAfter = (elapsed: number, hz: number) =>
+  warpDistance(1 / Math.min(1 / FAR_HZ, Math.max(1 / Math.max(1, hz), Number.isFinite(elapsed) ? elapsed : 0)))
 const FIELDS = ['x', 'y', 'z', 'r', 'k', 'a', 'l'] as const
 const q = (v: number, step: number) => Math.round(v / step) * step
 
@@ -86,6 +91,7 @@ export class OnlineSession {
   /** True when the server recognised this browser's anonymous profile (welcome.pf). */
   profile = false
   private lastSent: PlayerFields | null = null
+  private lastSentAt = 0
   private seq = 0
   private sendClock = 0
   private chatBucket = bucket(RATE.chat, 0)
@@ -201,8 +207,10 @@ export class OnlineSession {
       if (changed) delta[f] = now[f]
     }
     if (!Object.keys(delta).length) return false
-    const warp = !prev || Math.hypot(now.x - prev.x, now.z - prev.z) > warpDistance(this.sendHz)
+    const at = this.now()
+    const warp = !prev || Math.hypot(now.x - prev.x, now.z - prev.z) > warpDistanceAfter(at - this.lastSentAt, this.sendHz)
     if (!this.conn.send({t: 'st', s: ++this.seq, ...delta, ...(warp ? {w: 1 as const} : {})})) return false
+    this.lastSentAt = at
     // Keep unchanged fields from the previous send so small drifts accumulate correctly.
     this.lastSent = {...(prev ?? now), ...delta} as PlayerFields
     this.sentStates++

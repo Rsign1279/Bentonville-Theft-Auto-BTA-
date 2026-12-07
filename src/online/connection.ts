@@ -62,6 +62,11 @@ export class Connection {
   private lastHeard = 0
   private stopped = false
   private welcomed = false
+  /** This session has been welcomed at least once (so a later 'busy' is a passing overload,
+   * e.g. a deploy making every player reconnect at once, not a reason to give up). */
+  private joined = false
+  /** Retryable refusal seen on the latest attempt, reported if the attempts run out. */
+  private refusal: ErrorCode | null = null
   private readonly timers: Timers
   private readonly makeSocket: (url: string) => SocketLike
   constructor(private readonly options: ConnectionOptions) {
@@ -71,7 +76,16 @@ export class Connection {
 
   open() {
     this.stopped = false
+    this.joined = false
+    this.refusal = null
     this.connect()
+  }
+
+  /** Fatal errors end the session. 'busy' only does on the first join: once this browser has a
+   * seat, a busy reply while reconnecting is retried with backoff (still bounded by maxAttempts). */
+  private fatal(code: ErrorCode) {
+    if (code === 'busy' && this.joined) { this.refusal = code; return false }
+    return FATAL_ERRORS.includes(code)
   }
 
   private setStatus(status: ConnectionStatus, error?: ErrorCode | 'unreachable') {
@@ -99,15 +113,15 @@ export class Connection {
       const message = parseServerMessage(ev.data)
       if (!message) return
       this.received++
-      if (message.t === 'welcome') { this.welcomed = true; this.attempts = 0; this.setStatus('open') }
-      if (message.t === 'err' && FATAL_ERRORS.includes(message.code)) { this.finish(message.code); return }
+      if (message.t === 'welcome') { this.welcomed = this.joined = true; this.refusal = null; this.attempts = 0; this.setStatus('open') }
+      if (message.t === 'err' && this.fatal(message.code)) { this.finish(message.code); return }
       this.options.onMessage(message)
     }
     socket.onclose = ev => {
       if (this.socket !== socket) return
       this.socket = null
       const error = errorForClose(ev.code)
-      if (error && FATAL_ERRORS.includes(error)) { this.finish(error); return }
+      if (error && this.fatal(error)) { this.finish(error); return }
       if (this.stopped) return
       this.scheduleRetry()
     }
@@ -126,7 +140,7 @@ export class Connection {
     this.clearTimers()
     if (this.stopped) return
     const max = this.options.maxAttempts ?? 8
-    if (this.attempts >= max) { this.finish('unreachable'); return }
+    if (this.attempts >= max) { this.finish(this.refusal ?? 'unreachable'); return }
     const delay = backoffDelay(this.attempts++, this.options.random)
     this.setStatus('reconnecting')
     this.retry = this.timers.set(() => { this.retry = null; if (!this.stopped) this.connect() }, delay)

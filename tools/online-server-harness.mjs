@@ -256,9 +256,10 @@ try {
     player.send({t: 'bye'});
     await waitFor(() => player.closed !== null, 'profile player leaves');
     let stats = null;
-    for (let i = 0; i < 50 && !(stats?.sessions >= 1); i++) { await sleep(100); stats = (await (await me(profile.token)).json()).stats; }
-    ok(stats?.sessions >= 1 && stats.hosted >= 1 && stats.distanceM >= 15 && stats.distanceM <= 30 && stats.playSeconds >= 1,
-      `progress is measured by the server and credited on leave (${JSON.stringify(stats)})`);
+    for (let i = 0; i < 50 && !(stats?.hosted >= 1); i++) { await sleep(100); stats = (await (await me(profile.token)).json()).stats; }
+    // A ~2.5 s visit is below SESSION_MIN_SECONDS (30 s), so it is not counted as a session.
+    ok(stats?.sessions === 0 && stats.hosted >= 1 && stats.distanceM >= 15 && stats.distanceM <= 30 && stats.playSeconds >= 1,
+      `progress is measured by the server and credited on leave; a short visit is not a session (${JSON.stringify(stats)})`);
     const restore = await fetch(`${base}/profiles/restore`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({code: profile.recovery.toLowerCase()})});
     const restored = await restore.json();
     ok(restore.status === 200 && restored.token !== profile.token && restored.recovery !== profile.recovery && restored.stats.sessions === stats.sessions,

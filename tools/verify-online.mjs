@@ -227,7 +227,7 @@ try {
   await A.page.waitForFunction(() => window.__online.state().sendHz === 2, null, {timeout: 20000});
   ok(true, 'Host is alone again and paced back down to 2 updates a second');
 
-  // Leave the lobby: the server credits the session; then delete the profile.
+  // Leave the lobby: the server credits the progress; then delete the profile.
   await A.page.getByRole('button', {name: 'Leave lobby'}).click();
   await A.page.getByRole('heading', {name: 'Your online profile'}).waitFor();
   let stats = null;
@@ -235,9 +235,10 @@ try {
     await A.page.evaluate(() => window.__online.refreshProfile());
     await sleep(500);
     stats = (await online(A.page)).profilePanel.view?.stats;
-    if (stats?.sessions >= 1 && stats?.hosted >= 1) break;
+    if (stats?.hosted >= 1) break;
   }
-  ok(stats?.sessions === 1 && stats?.hosted === 1, `Server credited the profile: ${JSON.stringify(stats)}`);
+  // This visit has only a few seconds of active play, below the 30 s a session needs to count.
+  ok(stats?.hosted === 1 && stats?.sessions === 0 && stats?.playSeconds >= 1, `Server credited the profile (short visit: hosted, play time, no session): ${JSON.stringify(stats)}`);
   ok((await A.page.locator('.bta-stats').textContent()).includes('Lobbies hosted1'), 'Profile panel shows lobbies hosted');
   await A.page.getByRole('button', {name: 'Delete my online profile'}).click();
   ok(await A.page.getByText('This deletes your online progress for good.').isVisible(), 'Delete asks for confirmation first');

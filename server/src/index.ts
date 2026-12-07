@@ -3,7 +3,7 @@
  * There is no endpoint that lists lobbies: you can only join with a share code. */
 import {CLOSE_CODES, MAX_PLAYERS_LIMIT, MIN_PLAYERS_LIMIT, encode, generateShareCode, isShareCode, type ErrorCode} from '../../src/online/protocol'
 import type {Env} from './env'
-import {onlineOff} from './lobby'
+import {BUSY_HEADER, onlineOff} from './lobby'
 import {cleanupProfiles, createProfile, deleteProfile, readProfile, restoreProfile, secretOk, verifyToken} from './profiles'
 import {STATS_SHARDS, type Totals} from './stats'
 export {Lobby} from './lobby'
@@ -170,13 +170,21 @@ export default {
       if (onlineOff(env)) return refuseSocket('off')
       if (!joins.allow(address(request), Date.now(), numberVar(env.JOIN_LIMIT, JOIN_LIMIT))) return refuseSocket('rate')
       // The player soft cap applies to joins too (otherwise existing lobbies could grow to
-      // MAX_LOBBIES x 32). Totals are cached and approximate, so this is a soft limit.
+      // MAX_LOBBIES x 32). Totals are cached and approximate, so this is a soft limit. The lobby
+      // applies it at hello time, where it knows the session: new players get "busy", while a
+      // player reconnecting to their own (or just-dropped) seat is always let back in.
       const t = await totals(env)
-      if (t && t.players >= numberVar(env.MAX_ONLINE_PLAYERS, MAX_ONLINE_PLAYERS)) return refuseSocket('busy')
+      const busy = !!t && t.players >= numberVar(env.MAX_ONLINE_PLAYERS, MAX_ONLINE_PLAYERS)
       try {
         const stub = env.LOBBY.get(env.LOBBY.idFromName(match[1]))
-        return await stub.fetch(new Request('https://lobby/ws', request))
-      } catch { return refuseSocket('busy') }
+        const forward = new Request('https://lobby/ws', request)
+        forward.headers.set(BUSY_HEADER, busy ? '1' : '0')
+        return await stub.fetch(forward)
+      } catch {
+        // Durable Objects unavailable (e.g. right after a deploy). Clients that already had a seat
+        // retry "busy" with backoff; only a first join shows the busy message.
+        return refuseSocket('busy')
+      }
     }
     return json({error: 'not-found'}, 404, headers)
   },

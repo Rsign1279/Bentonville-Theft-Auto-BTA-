@@ -363,7 +363,7 @@ test('v2: at the slow rate a fast car is not mistaken for a warp, a real telepor
   assert.equal(sent[2].w, 1, 'fast travel is a warp');
 });
 
-test('v2: busy and off errors end the session for good with friendly messages', async () => {
+test('v2: busy (on a first join) and off errors end the session for good with friendly messages', async () => {
   for (const [code, close, text] of [['busy', 4011, /busy right now/], ['off', 4012, /turned off right now. Single player still works/]]) {
     assert.equal(P.CLOSE_CODES[code], close);
     assert.match(m.endedMessage(code), text);
@@ -393,6 +393,79 @@ test('v2: busy and off errors end the session for good with friendly messages', 
     assert.equal(s2.ended, code); c2.advance(120000); await flush(); assert.equal(more.length, 1);
   }
   assert.match(m.endedMessage('create-rate'), /Wait a few minutes/);
+});
+
+test('review: once a session had a seat, busy while reconnecting is retried with backoff (bounded)', async () => {
+  // A scripted server: each socket either welcomes or refuses with busy (err + close 4011, as
+  // the Worker does when the lobby's Durable Object is unavailable right after a deploy).
+  const run = async (plan, maxAttempts) => {
+    const c = clock(), sockets = [], statuses = [];
+    const make = () => {
+      const mode = plan[Math.min(sockets.length, plan.length - 1)];
+      const s = {readyState: 0, onopen: null, onmessage: null, onclose: null, onerror: null,
+        send(t) {
+          if (P.parseClientMessage(t)?.t !== 'hello') return;
+          queueMicrotask(() => {
+            if (mode === 'ok') s.onmessage?.({data: P.encode({t: 'welcome', v: P.PROTOCOL_VERSION, you: 1, code: 'BCDF23', host: 1, locked: false, max: 16, players: [], world: null})});
+            else { s.onmessage?.({data: P.encode({t: 'err', code: 'busy'})}); s.readyState = 3; s.onclose?.({code: P.CLOSE_CODES.busy}); }
+          });
+        },
+        close() { s.readyState = 3; }, drop() { s.readyState = 3; s.onclose?.({code: 1006}); }};
+      sockets.push(s);
+      queueMicrotask(() => { s.readyState = 1; s.onopen?.({}); });
+      return s;
+    };
+    const session = new m.OnlineSession('ws://x', '73'.repeat(16), {...noopEvents(), status: (st, e) => statuses.push([st, e])},
+      {socket: make, timers: c.timers, random: () => .5, ...(maxAttempts ? {maxAttempts} : {})});
+    session.start(); await flush();
+    return {c, sockets, statuses, session};
+  };
+  // Welcomed, network blip, two busy refusals, then back in the same seat.
+  const a = await run(['ok', 'busy', 'busy', 'ok']);
+  assert.equal(a.session.status, 'open');
+  a.sockets[0].drop(); await flush();
+  for (let i = 0; i < 3; i++) { a.c.advance(m.BACKOFF_MAX_MS); await flush(); }
+  assert.equal(a.sockets.length, 4);
+  assert.equal(a.session.status, 'open', 'busy did not end the session');
+  assert.equal(a.session.ended, null);
+  assert.ok(!a.statuses.some(([st]) => st === 'closed'));
+  // Busy forever: gives up after maxAttempts and shows the busy message.
+  const b = await run(['ok', 'busy'], 3);
+  b.sockets[0].drop(); await flush();
+  for (let i = 0; i < 10 && b.session.status !== 'closed'; i++) { b.c.advance(m.BACKOFF_MAX_MS); await flush(); }
+  assert.equal(b.session.status, 'closed'); assert.equal(b.session.ended, 'busy');
+  assert.equal(b.sockets.length, 4, 'one first connection + 3 bounded retries');
+  assert.equal(b.c.pending(), 0);
+  // Never welcomed: busy is still final straight away.
+  const f = await run(['busy']);
+  assert.equal(f.session.status, 'closed'); assert.equal(f.session.ended, 'busy');
+  f.c.advance(120000); await flush(); assert.equal(f.sockets.length, 1);
+  // A new start() after leaving is a first join again.
+  const g = await run(['ok', 'busy']);
+  g.session.leave(); g.session.start(); await flush();
+  assert.equal(g.session.ended, 'busy'); assert.equal(g.sockets.length, 2);
+});
+
+test('review: when the rate rises from 2 to 15 Hz, the warp threshold uses the real time since the last send', async () => {
+  let now = 0;
+  const sent = [];
+  const s = new m.OnlineSession('ws://x', '64'.repeat(16), noopEvents(), {socket: () => ({readyState: 0, send() {}, close() {}}), now: () => now});
+  s.conn.send = msg => { sent.push(msg); return true; };
+  s.status = 'open';
+  s.handle({t: 'pace', hz: P.FAR_HZ});
+  const pose = {x: 0, y: 0, z: 0, r: 0, k: 4, a: 3, l: 0};
+  s.sendState(pose);
+  now = .45; s.handle({t: 'pace', hz: P.SEND_HZ}); // someone came near
+  now = .5; pose.x += 40; s.sendState(pose); // 80 m/s since the last (slow) send
+  assert.equal(sent[1].w, undefined, 'fast car right after the rate rise is not a warp');
+  now += 1 / P.SEND_HZ; pose.x += 40; s.sendState(pose); // 40 m in 1/15 s is a teleport
+  assert.equal(sent[2].w, 1);
+  now += 10; pose.x += m.warpDistance(P.FAR_HZ) + 1; s.sendState(pose); // long pause does not hide a teleport
+  assert.equal(sent[3].w, 1);
+  assert.equal(m.warpDistanceAfter(0, P.SEND_HZ), m.WARP_DISTANCE, 'minimum 25 m');
+  assert.equal(m.warpDistanceAfter(.5, P.SEND_HZ), m.warpDistance(P.FAR_HZ));
+  assert.equal(m.warpDistanceAfter(60, P.SEND_HZ), m.warpDistance(P.FAR_HZ), 'capped at one slow interval');
+  assert.equal(m.warpDistanceAfter(NaN, P.FAR_HZ), m.warpDistance(P.FAR_HZ));
 });
 
 test('v2: createLobby maps HTTP errors to busy / off / create-rate / unreachable', async () => {

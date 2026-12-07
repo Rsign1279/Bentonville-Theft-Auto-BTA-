@@ -15,21 +15,34 @@ const {protocol: P} = m;
 
 /** A lobby wired to an in-memory sink that records everything per connection. */
 function lobby(max = 16, code = 'BCDF23') {
-  const inbox = new Map(), closed = [], logs = [], saves = [], credits = [], counts = [];
+  const inbox = new Map(), closed = [], logs = [], saves = [], credits = [], counts = [], recents = [];
   const sink = {
     send: (conn, msg) => { if (!inbox.has(conn)) inbox.set(conn, []); inbox.get(conn).push(JSON.parse(P.encode(msg))); },
     close: (conn, code, reason) => closed.push({conn, code, reason}),
     log: entry => logs.push(entry),
     save: meta => saves.push(structuredClone(meta)),
+    saveRecent: r => recents.push(structuredClone(r)),
     credit: c => credits.push(structuredClone(c)),
     count: n => counts.push(n),
   };
   const core = new m.LobbyCore(m.newMeta(code, max, 0), sink);
   const sid = i => i.toString(16).padStart(32, '0');
-  const join = (i, now = 0, profile) => core.join(sid(i), `c${i}`, now, profile);
+  const join = (i, now = 0, profile) => l.core.join(sid(i), `c${i}`, now, profile);
   const got = (i, t) => (inbox.get(typeof i === 'string' ? i : `c${i}`) ?? []).filter(x => !t || x.t === t);
   const clear = () => inbox.clear();
-  return {core, join, got, clear, closed, logs, saves, sid, credits, counts};
+  const l = {core, join, got, clear, closed, logs, saves, sid, credits, counts, recents, sink};
+  return l;
+}
+
+/** What lobby.ts build() does when the Durable Object wakes from hibernation: a new LobbyCore from
+ * the stored meta and rejoin-grace seats (last writes, or the initial ones), with each socket
+ * attachment's player record restored. */
+function rebuild(l, now, meta0 = m.newMeta('BCDF23', 16, 0)) {
+  const core = new m.LobbyCore(structuredClone(l.saves.at(-1) ?? meta0), l.sink);
+  for (const r of l.core.players.values()) core.restore(JSON.parse(JSON.stringify(r)));
+  core.restoreRecent(l.recents.length ? structuredClone(l.recents.at(-1)) : undefined, now);
+  l.core = core;
+  return core;
 }
 
 test('join, snapshot and leave', () => {
@@ -434,7 +447,7 @@ test('credit: active seconds skip long gaps, warps do not count as distance, flu
   l.core.message(1, {t: 'st', s: 6, x: 3011, z: 0}, T + 3000 + m.ACTIVE_GAP_MS + 1001);
   assert.equal(l.credits.length, 0, 'nothing written while playing a short session');
   l.core.leave(1, 'left', undefined, T + 20000);
-  assert.deepEqual(l.credits, [{profile: PROFILE, seconds: 4, meters: 21, sessions: 1, hosted: 1}]);
+  assert.deepEqual(l.credits, [{profile: PROFILE, seconds: 4, meters: 21, sessions: 0, hosted: 1}], `a session needs ${m.SESSION_MIN_SECONDS} s of active play`);
 });
 
 test('credit: sessions counted once, hosted only for the creator, periodic flush, none without a profile', () => {
@@ -458,11 +471,11 @@ test('credit: sessions counted once, hosted only for the creator, periodic flush
   assert.deepEqual(last, {profile: PROFILE, seconds: 5, meters: 5, sessions: 0, hosted: 0}, 'the session and hosting are counted once');
   assert.ok(l.credits.every(c => c.profile.id !== undefined), 'no credit without a profile');
   assert.equal(l.credits.length, 4);
-  // A short visit with no play time still counts the session (once).
+  // A short visit with no play time is not a session and writes nothing.
   const quiet = lobby();
   quiet.join(1, T, PROFILE); quiet.join(2, T, OTHER);
   quiet.core.leave(2, 'left', undefined, T);
-  assert.deepEqual(quiet.credits, [{profile: OTHER, seconds: 0, meters: 0, sessions: 1, hosted: 0}]);
+  assert.deepEqual(quiet.credits, []);
 });
 
 test('credit: one seat per profile per lobby; reconnecting with a newer token flushes to the old one', () => {
@@ -475,7 +488,7 @@ test('credit: one seat per profile per lobby; reconnecting with a newer token fl
   l.core.message(1, {t: 'st', s: 2, x: 3, z: 4}, T + 1000);
   const newer = {...PROFILE, tv: 2};
   l.core.join(l.sid(1), 'c1b', T + 1500, newer);
-  assert.deepEqual(l.credits, [{profile: PROFILE, seconds: 1, meters: 5, sessions: 1, hosted: 1}]);
+  assert.deepEqual(l.credits, [{profile: PROFILE, seconds: 1, meters: 5, sessions: 0, hosted: 1}]);
   assert.deepEqual(l.core.players.get(1).profile, newer);
   assert.equal(l.got('c1b', 'welcome').at(-1).pf, 1);
   l.core.message(1, {t: 'st', s: 3, x: 6, z: 8}, T + 2000);
@@ -490,11 +503,11 @@ test('restore() back-fills records saved by an older build', () => {
   l.join(1); l.join(2);
   l.core.message(1, {t: 'st', s: 1, x: 0, y: 0, z: 0}, 1000);
   const old = JSON.parse(JSON.stringify([...l.core.players.values()]));
-  for (const r of old) for (const k of ['near', 'farAt', 'farPend', 'pace', 'pendSeconds', 'pendMeters', 'lastSt', 'counted', 'hosted']) delete r[k];
+  for (const r of old) for (const k of ['near', 'farAt', 'farPend', 'pace', 'pendSeconds', 'pendMeters', 'lastSt', 'counted', 'hosted', 'active']) delete r[k];
   const fresh = lobby();
   for (const r of old) fresh.core.restore(r);
   const r1 = fresh.core.players.get(1);
-  assert.deepEqual([r1.near, r1.farAt, r1.farPend, r1.pace, r1.pendSeconds, r1.pendMeters, r1.lastSt, r1.counted, r1.hosted], [[], 0, false, P.SEND_HZ, 0, 0, 0, false, false]);
+  assert.deepEqual([r1.near, r1.farAt, r1.farPend, r1.pace, r1.pendSeconds, r1.pendMeters, r1.lastSt, r1.counted, r1.hosted, r1.active], [[], 0, false, P.SEND_HZ, 0, 0, 0, false, false, 0]);
   fresh.core.message(1, {t: 'st', s: 2, x: 1}, 2000);
   fresh.core.message(2, {t: 'st', s: 1, x: 2, y: 0, z: 0}, 2000);
   symmetric(fresh);
@@ -521,8 +534,107 @@ test('a full player record (profile, 31 near players) fits a 2 KiB WebSocket att
   let biggest = 0;
   for (const r of l.core.players.values()) {
     assert.equal(r.near.length, 31);
-    r.pendSeconds += 1 / 3; r.pendMeters += 2 / 3;
+    r.pendSeconds += 1 / 3; r.pendMeters += 2 / 3; r.active += 123456.789 + 1 / 3;
     biggest = Math.max(biggest, new TextEncoder().encode(JSON.stringify({conn: crypto.randomUUID(), opened: r.joined, player: r})).length);
   }
   assert.ok(biggest < 2048, `largest attachment is ${biggest} bytes`);
+});
+
+test('hibernation: the rejoin grace survives a wake, and kicks still remove it', () => {
+  const l = lobby();
+  l.join(1, 0); l.join(2, 0); l.join(3, 0);
+  l.core.message(1, {t: 'host', a: 'lock'}, 100);
+  assert.equal(l.recents.length, 0, 'joining writes no grace list');
+  l.core.leave(3, 'dropped', 'c3', 1000);
+  assert.equal(l.recents.length, 1, 'one write when a player drops');
+  // Without the saved list (the old behaviour) the dropped player would be locked out.
+  const forgetful = new m.LobbyCore(structuredClone(l.saves.at(-1)), l.sink);
+  for (const r of l.core.players.values()) forgetful.restore(JSON.parse(JSON.stringify(r)));
+  assert.deepEqual(forgetful.join(l.sid(3), 'x', 20000), {error: 'locked'});
+  rebuild(l, 20000);
+  assert.deepEqual(l.core.join(l.sid(3), 'c3b', 20000), {pid: 3}, 'same seat after the lobby woke');
+  assert.equal(l.recents.length, 1, 'a graced rejoin writes nothing');
+  // The host kicks them: the grace entry is removed from storage too, so a wake cannot let them back.
+  l.core.message(1, {t: 'host', a: 'kick', p: 3}, 21000);
+  assert.equal(l.recents.length, 2);
+  assert.deepEqual(l.recents.at(-1), {});
+  rebuild(l, 22000);
+  assert.deepEqual(l.core.join(l.sid(3), 'c3c', 22000), {error: 'locked'});
+  // Expired entries are pruned on save and ignored on restore.
+  l.core.leave(2, 'left', undefined, 30000);
+  l.core.leave(1, 'dropped', 'c1', 30000 + m.REJOIN_GRACE * 1000 + 1);
+  assert.deepEqual(Object.keys(l.recents.at(-1)), [l.core.sidKey(l.sid(1))], 'only the fresh entry is kept');
+  const old = lobby();
+  old.core.restoreRecent({[old.core.sidKey(old.sid(5))]: [5, 0]}, m.REJOIN_GRACE * 1000 + 1);
+  old.core.meta.locked = true;
+  assert.deepEqual(old.core.join(old.sid(5), 'c5', m.REJOIN_GRACE * 1000 + 1), {error: 'locked'});
+  old.core.restoreRecent({bad: 'x', worse: [1, 'y']}, 0);
+  assert.deepEqual(old.core.join(old.sid(6), 'c6', 0), {error: 'locked'}, 'malformed saved entries are ignored');
+});
+
+test('hibernation: the shared clock is not written again on every wake', () => {
+  const l = lobby();
+  l.join(1, 0); l.join(2, 0);
+  const base = l.saves.length;
+  // The host syncs the clock every 30 s and the lobby hibernates in between, for 4 minutes.
+  for (let t = 200000; t < 440000; t += 30000) { rebuild(l, t); l.core.message(1, {t: 'world', h: (t / 60000) % 24, rw: 0}, t); }
+  const writes = l.saves.length - base;
+  assert.ok(writes >= 4 && writes <= 5, `world writes across 8 wakes: ${writes}`);
+  assert.equal(typeof l.saves.at(-1).worldAt, 'number');
+});
+
+test('hibernation: only the first player ever is credited as the lobby creator', () => {
+  const l = lobby();
+  l.join(1, T, PROFILE);
+  assert.equal(l.saves.at(-1).creatorCredited, true, 'saved with the first host write (no extra write)');
+  assert.equal(l.saves.length, 1);
+  l.core.leave(1, 'left', undefined, T + 1000);
+  assert.equal(l.core.meta.host, 0);
+  rebuild(l, T + 2000);
+  const later = l.join(2, T + 2000, OTHER);
+  assert.equal(l.core.players.get(later.pid).hosted, false, 'a later player in an emptied lobby is not the creator');
+  // Same without a wake.
+  const s = lobby();
+  s.join(1, T); s.core.leave(1, 'left', undefined, T);
+  assert.equal(s.core.players.get(s.join(2, T, OTHER).pid).hosted, false);
+  // A lobby saved by an older build without the flag: an existing host means the creator was credited.
+  const legacy = new m.LobbyCore({...m.newMeta('BCDF23', 16, 0), host: 4}, s.sink);
+  assert.equal(legacy.meta.creatorCredited, true);
+  assert.equal(new m.LobbyCore(m.newMeta('BCDF23', 16, 0), s.sink).meta.creatorCredited, false);
+  // LobbyMeta stays small even with a full block list.
+  const big = lobby();
+  big.join(1, T);
+  big.core.meta.blocked = Array.from({length: m.BLOCK_LIST_LIMIT}, (_, i) => big.core.sidKey(big.sid(1000 + i)));
+  big.core.message(1, {t: 'world', h: 23.999, rw: 1}, T);
+  assert.ok(JSON.stringify(big.core.meta).length < 4096, `meta is ${JSON.stringify(big.core.meta).length} bytes`);
+});
+
+test('credit: a session counts only after SESSION_MIN_SECONDS of active play; join/leave loops write nothing', () => {
+  assert.equal(m.SESSION_MIN_SECONDS, 30);
+  const l = lobby();
+  l.join(1, T); // the creator, no profile
+  for (let i = 0; i < 20; i++) { l.join(2, T + i * 100, OTHER); l.core.leave(2, 'left', undefined, T + i * 100 + 50); }
+  assert.deepEqual(l.credits, [], 'no sessions farmed, no database writes');
+  l.join(2, T + 5000, OTHER);
+  let now = T + 5000;
+  for (let i = 0; i <= m.SESSION_MIN_SECONDS - 2; i++) l.core.message(2, {t: 'st', s: i, x: 0, y: 0, z: 0}, now = T + 5000 + i * 1000);
+  l.core.join(l.sid(2), 'c2b', now, {...OTHER, tv: 2}); // token refresh flushes the progress so far
+  assert.deepEqual(l.credits.at(-1), {profile: OTHER, seconds: m.SESSION_MIN_SECONDS - 2, meters: 0, sessions: 0, hosted: 0}, 'not yet a session');
+  l.core.message(2, {t: 'st', s: 99, x: 1}, now += 1000);
+  l.core.message(2, {t: 'st', s: 100, x: 2}, now += 1000);
+  l.core.leave(2, 'dropped', 'c2b', now);
+  assert.deepEqual(l.credits.at(-1), {profile: {...OTHER, tv: 2}, seconds: 2, meters: 2, sessions: 1, hosted: 0}, 'counted once 30 s are reached');
+});
+
+test('player cap (busy): new players are refused, own and just-dropped seats are not', () => {
+  const l = lobby();
+  l.join(1, 0); l.join(2, 0);
+  assert.deepEqual(l.core.join(l.sid(3), 'c3', 0, undefined, true), {error: 'busy'});
+  assert.deepEqual(l.core.join(l.sid(2), 'c2b', 10, undefined, true), {pid: 2}, 'a reconnect takes over its seat');
+  l.core.leave(2, 'dropped', 'c2b', 100);
+  rebuild(l, 200);
+  assert.deepEqual(l.core.join(l.sid(2), 'c2c', 200, undefined, true), {pid: 2}, 'a dropped player gets back in within the grace');
+  l.core.leave(2, 'dropped', 'c2c', 300);
+  assert.deepEqual(l.core.join(l.sid(2), 'c2d', 300 + m.REJOIN_GRACE * 1000 + 1, undefined, true), {error: 'busy'});
+  assert.ok(P.FATAL_ERRORS.includes('busy'), 'still fatal for a first join (the client decides once it had a seat)');
 });

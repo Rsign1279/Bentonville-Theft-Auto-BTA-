@@ -26,10 +26,10 @@ async function waitFor(fn, label, ms = 10000) {
 }
 
 /** A raw protocol client (same shape as the main harness). */
-function client(base, code, pt) {
+function client(base, code, pt, id = sid()) {
   const ws = new WebSocket(`${base.replace(/^http/, 'ws')}/lobbies/${code}/ws`);
   const c = {ws, inbox: [], closed: null, welcome: null, send: m => ws.send(JSON.stringify(m)), err: () => c.inbox.find(m => m.t === 'err')?.code};
-  ws.addEventListener('open', () => c.send({t: 'hello', v: 2, sid: sid(), ...(pt ? {pt} : {})}));
+  ws.addEventListener('open', () => c.send({t: 'hello', v: 2, sid: id, ...(pt ? {pt} : {})}));
   ws.addEventListener('message', e => { const m = JSON.parse(e.data); c.inbox.push(m); if (m.t === 'welcome') c.welcome = m; });
   ws.addEventListener('close', e => { c.closed = e.code; });
   return c;
@@ -107,7 +107,8 @@ try {
   b.send({t: 'bye'});
   await waitFor(async () => (await health(base)).lobbies === 1, 'a lobby empties');
   ok((await create()).status === 201, 'caps: once a lobby empties, new lobbies are allowed again');
-  const more = [client(base, l1.body.code), client(base, l1.body.code)];
+  const lastSid = sid();
+  const more = [client(base, l1.body.code), client(base, l1.body.code, undefined, lastSid)];
   await waitFor(() => more.every(c => c.welcome), 'more joins');
   await waitFor(async () => (await health(base)).players === 3, '/health sees 3 players');
   const full = await create();
@@ -115,6 +116,10 @@ try {
   const fourth = client(base, l1.body.code);
   await waitFor(() => fourth.closed !== null, 'player cap refusal');
   ok(fourth.err() === 'busy' && fourth.closed === 4011 && !fourth.welcome, 'caps: with MAX_ONLINE_PLAYERS online, joining an existing lobby gets err "busy" and close 4011');
+  const back = client(base, l1.body.code, undefined, lastSid);
+  await waitFor(() => back.welcome && more[1].closed !== null, 'own seat at the cap');
+  ok(back.welcome.you === more[1].welcome.you && more[1].closed === 4009 && !back.err(), 'caps: at MAX_ONLINE_PLAYERS a player reconnecting to their own seat is let back in (takes it over)');
+  more[1] = back;
   const h = await health(base);
   ok(JSON.stringify(Object.keys(h).sort()) === '["lobbies","ok","online","players"]' && h.lobbies === 1 && h.players === 3, `/health counts only (${JSON.stringify(h)})`);
   for (const c of [a, ...more]) c.send({t: 'bye'});

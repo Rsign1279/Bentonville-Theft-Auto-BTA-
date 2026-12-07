@@ -7,7 +7,16 @@ import {
 } from '../../src/online/protocol'
 import {RATE, RATE_STRIKES, bucket, take, type Bucket} from '../../src/online/tokenBucket'
 
-export type LobbyMeta = {code: string; max: number; locked: boolean; host: number; blocked: string[]; world: WorldState | null; created: number}
+export type LobbyMeta = {
+  code: string; max: number; locked: boolean; host: number; blocked: string[]; world: WorldState | null; created: number
+  /** When the shared clock was last written (so a woken lobby does not write it again early). */
+  worldAt?: number
+  /** The lobby's first player has been credited with hosting (only ever one creator). */
+  creatorCredited?: boolean
+}
+/** Seats of players who left or dropped recently (sid key -> [pid, left at]), kept in storage so
+ * the rejoin grace survives hibernation. */
+export type RecentSeats = Record<string, [number, number]>
 /** A verified anonymous profile (see server/src/profiles.ts). Never sent to other players. */
 export type ProfileRef = {id: string; tv: number}
 /** Server-measured progress waiting to be written to the profile store. */
@@ -31,6 +40,8 @@ export type PlayerRecord = PlayerFields & {
   pendSeconds: number; pendMeters: number; lastSt: number
   /** Whether this connection's session / hosting has been counted yet. */
   counted: boolean; hosted: boolean
+  /** Active play seconds in this seat (a session counts once this reaches SESSION_MIN_SECONDS). */
+  active: number
 }
 export interface LobbySink {
   send(conn: string, message: ServerMessage): void
@@ -39,6 +50,8 @@ export interface LobbySink {
   log(entry: Record<string, unknown>): void
   /** Persist lobby settings (lock, host, block list, world). */
   save(meta: LobbyMeta): void
+  /** Persist the rejoin-grace seats (only written when a player leaves or drops). */
+  saveRecent?(recent: RecentSeats): void
   /** Write server-measured progress to the player's anonymous profile (optional). */
   credit?(credit: Credit): void
   /** The number of players changed (for the counts-only health endpoint). */
@@ -54,6 +67,9 @@ export const REJOIN_GRACE = 60
 export const ACTIVE_GAP_MS = 5000
 /** Long sessions write their progress at least this often (seconds of active play). */
 export const CREDIT_EVERY_SECONDS = 600
+/** A visit counts as a session (profile stat) only after this much active play, so join/leave
+ * loops neither farm sessions nor spend database writes. */
+export const SESSION_MIN_SECONDS = 30
 
 export function newMeta(code: string, max = DEFAULT_MAX_PLAYERS, now = Date.now()): LobbyMeta {
   const m = Number.isFinite(max) ? Math.round(max) : DEFAULT_MAX_PLAYERS
@@ -70,8 +86,12 @@ export class LobbyCore {
   /** Players whose record changed and must be copied back into their socket attachment. */
   readonly dirty = new Set<number>()
   private recent = new Map<string, {pid: number; at: number}>()
-  private worldSaved = 0
-  constructor(readonly meta: LobbyMeta, private readonly sink: LobbySink) {}
+  private worldSaved: number
+  constructor(readonly meta: LobbyMeta, private readonly sink: LobbySink) {
+    this.worldSaved = meta.worldAt ?? 0
+    // Lobbies saved by an older build: if someone has ever been host, the creator was credited.
+    meta.creatorCredited ??= !!meta.host
+  }
 
   get size() { return this.players.size }
   /** Hashed with the lobby code: the raw session id never leaves the connection. */
@@ -83,8 +103,23 @@ export class LobbyCore {
    * older build get the fields added since. */
   restore(record: PlayerRecord) {
     record.near ??= []; record.farAt ??= 0; record.farPend ??= false; record.pace ??= SEND_HZ
-    record.pendSeconds ??= 0; record.pendMeters ??= 0; record.lastSt ??= 0; record.counted ??= false; record.hosted ??= false
+    record.pendSeconds ??= 0; record.pendMeters ??= 0; record.lastSt ??= 0; record.counted ??= false; record.hosted ??= false; record.active ??= 0
     this.players.set(record.pid, record)
+  }
+
+  /** Re-loads the rejoin-grace seats after the Durable Object woke from hibernation. */
+  restoreRecent(saved: RecentSeats | null | undefined, now = Date.now()) {
+    if (!saved || typeof saved !== 'object') return
+    for (const [key, v] of Object.entries(saved)) {
+      if (!Array.isArray(v) || !Number.isInteger(v[0]) || !Number.isFinite(v[1]) || now - v[1] > REJOIN_GRACE * 1000) continue
+      this.recent.set(key, {pid: v[0], at: v[1]})
+    }
+  }
+
+  private saveRecent(now: number) {
+    const out: RecentSeats = {}
+    for (const [k, v] of this.recent) if (now - v.at > REJOIN_GRACE * 1000) this.recent.delete(k); else out[k] = [v.pid, v.at]
+    this.sink.saveRecent?.(out)
   }
 
   private freePid(preferred?: number) {
@@ -98,8 +133,9 @@ export class LobbyCore {
   }
 
   /** Admits a socket that said hello. On success the welcome snapshot has been sent.
-   * `profile` must already be verified by the caller. */
-  join(sid: string, conn: string, now: number, profile?: ProfileRef): {pid: number} | {error: ErrorCode} {
+   * `profile` must already be verified by the caller. `busy` means the server-wide player cap is
+   * reached: new players are refused, but a seat this browser holds (or just dropped) is not. */
+  join(sid: string, conn: string, now: number, profile?: ProfileRef, busy = false): {pid: number} | {error: ErrorCode} {
     const key = this.sidKey(sid)
     if (this.meta.blocked.includes(key)) return {error: 'blocked'}
     const existing = this.bySid(key)
@@ -113,7 +149,7 @@ export class LobbyCore {
       // version, or deleted). Progress so far goes to the profile it was earned under.
       if (existing.profile?.id !== profile?.id || existing.profile?.tv !== profile?.tv) {
         this.credit(existing)
-        if (existing.profile?.id !== profile?.id) existing.counted = false
+        if (existing.profile?.id !== profile?.id) { existing.counted = false; existing.active = 0 }
         if (profile) existing.profile = profile
         else delete existing.profile
       }
@@ -126,18 +162,21 @@ export class LobbyCore {
     const graced = !!recent && now - recent.at <= REJOIN_GRACE * 1000
     if (this.meta.locked && !graced) return {error: 'locked'}
     if (this.players.size >= this.meta.max) return {error: 'full'}
+    if (busy && !graced) return {error: 'busy'}
     const pid = this.freePid(graced ? recent!.pid : undefined)
     if (!pid) return {error: 'full'}
-    this.recent.delete(key)
+    // The grace entry stays (no storage write here); a later kick removes it (see leave).
     const seed = hash53(key)
     const rules = Object.keys(RATE) as (keyof typeof RATE)[]
-    // The very first player of a new lobby is the one who made it.
-    const creator = !this.meta.host && !this.players.size
+    // The very first player of a new lobby is the one who made it (a one-shot flag: after the
+    // lobby empties, host is 0 again, but a later player is not the creator).
+    const creator = !this.meta.creatorCredited
+    if (creator) this.meta.creatorCredited = true
     const record: PlayerRecord = {
       pid, conn, sid: key, name: displayName(seed), joined: now, placed: false, moveAt: now, budget: 0, strikes: 0,
       x: 0, y: 0, z: 0, r: 0, k: 0, a: 0, l: 0,
       buckets: Object.fromEntries(rules.map(k => [k, bucket(RATE[k], now)])) as PlayerRecord['buckets'],
-      near: [], farAt: 0, farPend: false, pace: SEND_HZ, pendSeconds: 0, pendMeters: 0, lastSt: 0, counted: false, hosted: creator,
+      near: [], farAt: 0, farPend: false, pace: SEND_HZ, pendSeconds: 0, pendMeters: 0, lastSt: 0, counted: false, hosted: creator, active: 0,
       ...(profile ? {profile} : {}),
     }
     // Until a player has sent a position they count as near everyone, so the first state
@@ -146,6 +185,7 @@ export class LobbyCore {
     this.players.set(pid, record)
     this.dirty.add(pid)
     if (!this.meta.host || !this.players.has(this.meta.host)) { this.meta.host = pid; this.sink.save(this.meta) }
+    else if (creator) this.sink.save(this.meta)
     this.welcome(record)
     this.broadcast({t: 'join', pl: wire(record)}, pid)
     for (const o of this.players.values()) if (o.pid !== pid) this.pace(o)
@@ -166,10 +206,12 @@ export class LobbyCore {
   private credit(r: PlayerRecord) {
     if (!r.profile) { r.pendSeconds = r.pendMeters = 0; return }
     const seconds = Math.floor(r.pendSeconds), meters = Math.floor(r.pendMeters)
-    const sessions = r.counted ? 0 : 1, hosted = r.hosted ? 1 : 0
+    const sessions = !r.counted && r.active >= SESSION_MIN_SECONDS ? 1 : 0, hosted = r.hosted ? 1 : 0
+    // Nothing to write (e.g. a join/leave loop): no database write at all.
     if (!seconds && !meters && !sessions && !hosted) return
     r.pendSeconds -= seconds; r.pendMeters -= meters
-    r.counted = true; r.hosted = false
+    if (sessions) r.counted = true
+    r.hosted = false
     this.dirty.add(r.pid)
     this.sink.credit?.({profile: r.profile, seconds, meters, sessions, hosted})
   }
@@ -190,8 +232,10 @@ export class LobbyCore {
     this.players.delete(pid)
     this.dirty.delete(pid)
     for (const o of this.players.values()) if (without(o.near, pid)) { this.dirty.add(o.pid); this.pace(o) }
-    if (why === 'left' || why === 'dropped') this.recent.set(r.sid, {pid, at: now})
-    for (const [k, v] of this.recent) if (now - v.at > REJOIN_GRACE * 1000) this.recent.delete(k)
+    // Storage is written only when the grace list changes: a left/dropped player, or a kicked
+    // one whose earlier grace entry must not let them back into a locked lobby.
+    if (why === 'left' || why === 'dropped') { this.recent.set(r.sid, {pid, at: now}); this.saveRecent(now) }
+    else if (this.recent.delete(r.sid)) this.saveRecent(now)
     this.broadcast({t: 'leave', p: pid, why})
     if (this.meta.host === pid) this.migrateHost()
     this.sink.count?.(this.players.size)
@@ -266,7 +310,7 @@ export class LobbyCore {
           // The host re-sends the clock every few seconds. Keep it in memory and write storage
           // at most once a minute (or when the regional switch flips) so a long session does not
           // burn the free plan's daily storage writes.
-          if (!before || before.rw !== m.rw || now - this.worldSaved >= WORLD_SAVE_MS) { this.worldSaved = now; this.sink.save(this.meta) }
+          if (!before || before.rw !== m.rw || now - this.worldSaved >= WORLD_SAVE_MS) { this.worldSaved = this.meta.worldAt = now; this.sink.save(this.meta) }
         }
         return this.broadcast({t: 'world', h: m.h, rw: m.rw}, pid)
       case 'coop': {
@@ -299,7 +343,7 @@ export class LobbyCore {
   private move(r: PlayerRecord, m: Extract<ClientMessage, {t: 'st'}>, now: number) {
     this.dirty.add(r.pid)
     // Active play time: gaps longer than ACTIVE_GAP_MS (standing still, tabbed away) do not count.
-    if (r.lastSt && now - r.lastSt <= ACTIVE_GAP_MS) r.pendSeconds += (now - r.lastSt) / 1000
+    if (r.lastSt && now - r.lastSt <= ACTIVE_GAP_MS) { const s = (now - r.lastSt) / 1000; r.pendSeconds += s; r.active += s }
     r.lastSt = now
     const next: PlayerDelta = {}
     for (const f of FIELDS) if (m[f] !== undefined && m[f] !== r[f]) next[f] = m[f]
