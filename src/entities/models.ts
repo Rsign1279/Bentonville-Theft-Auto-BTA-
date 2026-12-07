@@ -179,7 +179,8 @@ export class Models {
       round:batch(new T.SphereGeometry(1,software?6:8,software?4:6),paint,500),
       wheel:batch(wheel,paint,400),
       roadWheel:batch(roadWheel(wheelSides),rubberAndAlloy,128),
-      ring:batch(new T.TorusGeometry(1,.13,software?3:5,software?10:20),paint,100),
+      // Two rim and two tire instances per bike, including up to 31 remote bikes.
+      ring:batch(new T.TorusGeometry(1,.13,software?3:5,software?10:20),paint,160),
       lamp:boxBatch(glow,600),
     };
     this.drawBatches=Object.values(this.batches);
@@ -193,7 +194,16 @@ export class Models {
     this.batches.box.mesh.geometry.setDrawRange(start,count);
     this.batches.lamp.mesh.geometry.setDrawRange(start,count);
   }
-  at(x:number,y:number,z:number,yaw:number,lean=0,pitch=0){this.root.position.set(x,y,z);this.root.rotation.set(pitch,yaw,lean,'YXZ');this.root.updateMatrix()}
+  remaining(shape:Shape){
+    const batch=this.batches[shape];
+    return Math.max(0,batch.transforms.count-batch.mesh.geometry.instanceCount);
+  }
+  at(x:number,y:number,z:number,yaw:number,lean=0,pitch=0,scaleY=1,scaleXZ=1){
+    this.root.position.set(x,y,z);
+    this.root.rotation.set(pitch,yaw,lean,'YXZ');
+    this.root.scale.set(scaleXZ,scaleY,scaleXZ);
+    this.root.updateMatrix();
+  }
   part(type:Shape,x:number,y:number,z:number,w:number,h:number,d:number,tint:number,rx=0,ry=0,rz=0){
     this.local.position.set(x,y,z);this.local.scale.set(w,h,d);this.local.rotation.set(rx,ry,rz,'YXZ');
     this.place(type,tint);

@@ -14,22 +14,22 @@ export type PartnerBoardView = {symbols: readonly PlanSymbol[]; index: number; a
 export type PartnerSource = {next(board: PartnerBoardView, dt: number): PartnerIntent | null}
 
 export type WorldSnapshot = {version: 1; tick: number; crew: CrewMember[]; world: Record<string, unknown>}
-export type CoopMessage =
-  | {type: 'intent'; from: string; seq: number; intent: PartnerIntent}
+export type CoopMessage<Intent = PartnerIntent> =
+  | {type: 'intent'; from: string; seq: number; intent: Intent}
   | {type: 'snapshot'; from: string; seq: number; snapshot: WorldSnapshot}
 
-export interface CoopTransport {
-  send(message: CoopMessage): void
-  receive(): CoopMessage[]
+export interface CoopTransport<Intent = PartnerIntent> {
+  send(message: CoopMessage<Intent>): void | boolean
+  receive(): CoopMessage<Intent>[]
   close(): void
 }
 
 /** In-process transport: messages come back out in send order, copied as if serialized. */
-export class LocalLoopbackTransport implements CoopTransport {
+export class LocalLoopbackTransport<Intent = PartnerIntent> implements CoopTransport<Intent> {
   private queue: string[] = []
   private closed = false
-  send(message: CoopMessage) { if (!this.closed) this.queue.push(JSON.stringify(message)) }
-  receive() { const out = this.queue.map(m => JSON.parse(m) as CoopMessage); this.queue.length = 0; return out }
+  send(message: CoopMessage<Intent>) { if (!this.closed) this.queue.push(JSON.stringify(message)) }
+  receive() { const out = this.queue.map(m => JSON.parse(m) as CoopMessage<Intent>); this.queue.length = 0; return out }
   close() { this.closed = true; this.queue.length = 0 }
   get pending() { return this.queue.length }
 }
@@ -53,19 +53,19 @@ export function deserializeSnapshot(raw: string): WorldSnapshot | null {
   return {version: 1, tick, crew, world}
 }
 
-export class CrewSession {
+export class CrewSession<Intent = PartnerIntent> {
   readonly crew: CrewMember[] = []
   private tick = 0
   private seq = 0
-  constructor(readonly transport: CoopTransport = new LocalLoopbackTransport()) {}
+  constructor(readonly transport: CoopTransport<Intent> = new LocalLoopbackTransport<Intent>()) {}
   join(member: CrewMember) { if (!this.crew.some(m => m.id === member.id)) this.crew.push({...member}); return this }
   leave(id: string) { const i = this.crew.findIndex(m => m.id === id); if (i >= 0) this.crew.splice(i, 1) }
   step() { this.tick++ }
   snapshot(world: Record<string, unknown> = {}): WorldSnapshot {
     return {version: 1, tick: this.tick, crew: this.crew.map(m => ({...m})), world: JSON.parse(JSON.stringify(world))}
   }
-  sendIntent(from: string, intent: PartnerIntent) { this.transport.send({type: 'intent', from, seq: ++this.seq, intent}) }
-  sendSnapshot(from: string, world: Record<string, unknown> = {}) { this.transport.send({type: 'snapshot', from, seq: ++this.seq, snapshot: this.snapshot(world)}) }
+  sendIntent(from: string, intent: Intent) { return this.transport.send({type: 'intent', from, seq: ++this.seq, intent}) }
+  sendSnapshot(from: string, world: Record<string, unknown> = {}) { return this.transport.send({type: 'snapshot', from, seq: ++this.seq, snapshot: this.snapshot(world)}) }
 }
 
 /** A deterministic simulated partner: after a short beat, it matches the next relay cue. */

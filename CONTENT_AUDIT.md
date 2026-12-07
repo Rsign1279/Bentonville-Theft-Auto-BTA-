@@ -83,3 +83,55 @@ Real public places are named factually ("Bentonville Community Center", "Bentonv
 ## Landmarks wave 2 (Library, Amazeum, Orchards Park, Memorial Park, Thaden Field, Lake Bella Vista)
 
 All new copy is family-safe: reading, story time, study, water table puzzle, climbing, tinkering, walking laps, batting cage ("Line drive!" / "Swing and a miss."), flight-sim landings, plane watching. No violent or theft wording; parked aircraft at Thaden Field are static props and cannot be boarded or taken. Rewards are small ($3-$10) with cooldowns. Thaden Field is not a safe zone but has no combat or contract content. Checked by tools/landmarks.test.mjs copy scan and tools/pressure-matrix.mjs.
+
+## Online backend and scale
+
+| Area | Review |
+| --- | --- |
+| Names and chat | Names come from the generated word lists. Quick chat and reports use fixed phrases and reasons. Lobby codes use a restricted alphabet and block list. Online play has no public lobby directory. |
+| Profiles | Profiles use random identifiers and server-measured stats. Recovery and deletion controls belong to the profile owner. Recovery codes stay out of lobby messages and logs. |
+| Moderation | Players can mute and report. Hosts can kick, block and lock the lobby. Reports retain the generated names, selected reason, lobby code and time. |
+| Gameplay and assets | The phase adds profile and admission notices, no new encounters or media. Remote avatars are visual ghosts and cannot affect another player's health, stars or cash. |
+
+Verification covers rejected free text, moderation, locked lobbies, profile recovery, reconnects and the single-player build in the online source tests and local server and browser harnesses.
+
+## The Bentonville Detour and crew stories
+
+| Area | Review |
+| --- | --- |
+| Campaign and side-story copy | Reviewed story titles, place and character names, mission objectives, dialogue, choice labels, telephone notices, HUD prompts and menu strings in `src/systems/detour/`, `src/ui/detour.ts`, `src/ui/index.ts` and `src/online/menu.ts`. The fictional investigation concerns a mislabeled delivery, invoices, consent to speak, and a public correction. The side stories coordinate a lantern walk and update a trail route. Romance uses a breakfast invitation and light banter. Both string scans passed their checks for profanity, sexual content, substances, graphic harm and franchise references. |
+| Characters and places | Raul and Samantha wear everyday clothing. The festival uses food carts, volunteer desks, market stalls, a repair shop and a public show. Props, actors, outfits, the pursuit car and escort use original procedural art and existing game batches. This phase leaves the existing licensed recordings and station breaks in the credited radio catalog. |
+| Gameplay and recovery | The story uses driving, conversation and on-foot routes. The car following Raul is a visual actor. Its story consequence is a photograph and increased recognition. Player seats share objectives without contact. Temporary barriers redirect traffic and preserve campus rules. The owner-approved tackle stays part of existing regional gameplay. |
+| Online protocol | Story messages carry fixed indices, numeric mission state and role IDs, and the sender stamp and position provided by the Worker. The host validates the action against the current mission. Dialogue comes from local game data. Lobbies remain invite-only with preset quick chat, generated display names, reporting, mute, block and kick. |
+| Naming note | New logistics director Eli Mercer and existing Motor Works contact Rae Mercer share a surname. Both names are retained for Rahul’s review. |
+
+Verification includes the campaign content test and the project-wide pressure-matrix string scan. Story protocol tests cover stripped free-text, client position and balance fields, host-only snapshots, server-stamped guest intents, and rejection of wrong-role or out-of-range actions. The player-facing campaign guide lists the routes, choices and co-op limits. [The Bentonville Detour](docs/DETOUR.md)
+
+## Online avatars and outfits
+
+| Area | Review |
+| --- | --- |
+| Outfit catalog | **Creekside Layers**, **Square Weekend**, **Market Morning**, **Park Volunteer**, and **Library Day** use opaque everyday tops, trousers and shoes. Body, face, hair and skin choices use fictional preset geometry and colors. |
+| Player-facing editor | Reviewed preset labels, controls and the miniature preview. Players choose from named options. The preview draws from game colors and original interface art. |
+| Network and privacy | The editor encodes the chosen combination as one ID. The parser accepts only valid integers from the shared catalog and drops unrelated fields. The browser stores the ID for the player’s own preference. Anonymous profile data and generated names are separate from that setting. |
+| Authored leads | Raul’s slate-blue overshirt and short hair and Samantha’s volunteer vest and long hair remain their campaign looks. Custom free-roam models reuse the local and remote character rig. |
+
+The project-wide family-safety string scan passed. Direct checks of both wire parsers accepted
+an allowed avatar ID, rejected invalid IDs, and stripped extra fields such as a name, email,
+custom color or avatar label. Walking and bike-riding actor batch transforms and colors for
+Raul, Samantha, Rowan and Drew matched the pre-avatar branch at `5228c5e`.
+
+## Town Shop and earned customization
+
+| Area | Review |
+| --- | --- |
+| Catalog and appearance | Reviewed lobby palette names and vehicle paint and decal presets in `src/core/customization.ts`. Each entry is a fixed game color, pattern or theme. |
+| Currency and store | Town Tickets and Trail Stamps accrue from verified play and buy known cosmetic items at fixed prices. The **Real-money store** is a disabled control in the Town Shop. |
+| Online privacy | Wallet balances and owned item IDs are tied to the existing anonymous profile and returned to its holder. Lobbies relay numeric preset IDs and generated player identities. Players use the same invite-only lobbies and preset communication controls. |
+| Ownership | The service uses the shared catalog for prices and D1 for the balance and inventory. The lobby checks ownership and limits theme changes to the host. The default styles are available with a new or guest profile. |
+
+The project-wide family-safety string scan passed. The shop markup uses a disabled button for the
+real-money stub, and the purchase handler uses the earned-currency catalog and anonymous profile
+token. The numeric protocol, wallet, shop client and vehicle renderer passed 24 focused checks,
+including rejection of out-of-catalog styles, repeated purchases and use of the original vehicle
+draw batches.

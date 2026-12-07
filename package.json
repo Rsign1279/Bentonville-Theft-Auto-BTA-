@@ -10,7 +10,15 @@
     "typecheck": "tsc --noEmit",
     "verify": "node tools/verify.mjs",
     "verify:contracts": "node tools/playthrough.mjs",
-    "verify:gpu": "node tools/perf.mjs"
+    "verify:gpu": "node tools/perf.mjs",
+    "test:online": "node --test tools/online-*.test.mjs",
+    "server:install": "npm ci --prefix server",
+    "server:dev": "npm run dev --prefix server",
+    "server:typecheck": "npm run typecheck --prefix server",
+    "verify:online-server": "node tools/online-server-harness.mjs",
+    "verify:online-limits": "node tools/online-server-limits.mjs",
+    "load:online": "node tools/online-load.mjs",
+    "verify:online": "node tools/verify-online.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.19.3",

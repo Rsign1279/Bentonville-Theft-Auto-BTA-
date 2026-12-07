@@ -1,0 +1,428 @@
+/** Online runtime, loaded on demand (dynamic import) the first time a player opens the
+ * online menu, so single-player never downloads or runs any of this. */
+import type * as T from 'three'
+import type {Models} from '../entities/models'
+import {avatarAppearance, isAvatarId} from '../entities/avatars'
+import {cosmeticBySku, getCosmetic, isCosmeticPreset, vehiclePaints, type CosmeticKind, type WalletView} from '../core/customization'
+import {CoopHeist, type PartnerBoardView} from '../systems/coop'
+import type {GameBridge, OnlineRuntime} from './bridge'
+import {ONLINE_URL} from './config'
+import {readAvatarSelection, writeAvatarSelection} from './avatarSelection'
+import {WebSocketCoopTransport, boardKey} from './coopTransport'
+import {OnlineMenu, endedMessage} from './menu'
+import {ProfileClient} from './profile'
+import {ANIMS, LEADS, QUICK_CHAT, VEHICLE_KINDS, WORLD_SYNC_SECONDS, type CoopSymbol, type PlayerFields, type StyleFailure} from './protocol'
+import {RemoteView} from './remoteView'
+import {OnlineSession, createLobby, sessionId, wsUrl} from './session'
+import {StoryLink, type MissionAct} from './storyLink'
+
+// The host re-sends the shared clock every WORLD_SYNC_SECONDS (30 s). Guests keep running their
+// own clock between syncs (weather.update advances weather.hour every frame, at the same rate as
+// the host because the regional-weather flag is shared), and setWorld only snaps when they have
+// drifted, so 30 s is plenty and lets an idle lobby's Durable Object hibernate. The host also
+// sends at once when someone joins or the regional switch flips, so nobody waits 30 s for it.
+const BOARD_SYNC_SECONDS = 1
+const styleErrors: Record<StyleFailure, string> = {
+  host: 'Only the lobby host can change the theme.',
+  profile: 'Rejoin with your online profile to use an earned style.',
+  owned: 'Your online profile does not own that style.',
+  busy: 'Give the lobby a moment before applying another style.',
+  unavailable: 'Styles are temporarily unavailable. Try again in a moment.',
+}
+
+class Runtime implements OnlineRuntime {
+  private session: OnlineSession | null = null
+  private menu: OnlineMenu
+  private view = new RemoteView()
+  private transport: WebSocketCoopTransport | null = null
+  private heist: CoopHeist | null = null
+  private storyLink: StoryLink | null = null
+  private storyNotice = ''
+  private startingStory = false
+  private busy = ''
+  private ended = ''
+  private worldClock = 0
+  private boardClock = 0
+  private lastBoard = ''
+  private guestBoard: PartnerBoardView = null
+  private hostRelay = false
+  private menuClock = 0
+  private local: PlayerFields = {x: 0, y: 0, z: 0, r: 0, k: 0, a: 0, l: 0, av: 0}
+  private sid = sessionId(safeStorage())
+  private avatarId = readAvatarSelection(safeStorage())
+  private wallet: WalletView | null = null
+  private shopBusy = ''
+  private shopNotice = ''
+  /** Anonymous profile: the token is only ever sent to ONLINE_URL. */
+  private profiles = new ProfileClient(ONLINE_URL)
+  private worldPlayers = 0
+  private worldRegional: boolean | null = null
+
+  constructor(private readonly game: GameBridge) {
+    this.menu = new OnlineMenu({
+      host: () => void this.host(),
+      join: code => this.join(code),
+      leave: () => this.leave(),
+      play: () => { if (this.game.started()) this.game.resume(); else this.game.play() },
+      resume: () => { if (this.game.started()) this.game.resume() },
+      meetUp: () => this.meetUp(),
+      chat: id => this.chat(id),
+      relay: symbol => this.relay(symbol),
+      storyStart: (index, recover) => void this.startStory(index, recover),
+      storySeat: lead => this.claimStory(lead),
+      storyRelease: () => this.storyLink?.release(),
+      storyStop: () => this.storyLink?.stopSharing(),
+      avatar: id => this.selectAvatar(id),
+      openShop: () => void this.refreshWallet(),
+      cosmeticBuy: sku => void this.refreshWallet(sku),
+      cosmeticEquip: (kind, preset) => this.equipCosmetic(kind, preset),
+    }, () => ({
+      session: this.session, busy: this.busy, ended: this.ended, started: this.game.started(), inGame: this.game.started(),
+      board: this.guestBoard && this.session && !this.session.isHost ? {symbols: this.guestBoard.symbols as CoopSymbol[], index: this.guestBoard.index, seconds: this.guestBoard.assistantSeconds} : null,
+      hostRelay: this.hostRelay,
+      story: this.storyLink?.view(),
+      storyNotice: this.storyNotice,
+      avatarId: this.avatarId,
+      wallet: this.wallet, shopBusy: this.shopBusy, shopNotice: this.shopNotice,
+      cosmeticSelection: this.cosmeticSelection(), lobbyTheme: this.session?.theme ?? 0,
+    }), this.profiles)
+    window.addEventListener('keydown', e => this.key(e), true)
+    Object.assign(window, {__online: {state: () => this.debug(), chat: (id: number) => this.chat(id), refreshProfile: () => this.menu.refreshProfile()}})
+  }
+
+  get connected() { return !!this.session?.open }
+
+  open(code = '') {
+    this.storyNotice = ''
+    this.game.releasePointer()
+    this.menu.open(code)
+  }
+
+  private async host() {
+    if (this.session || this.busy) return
+    this.busy = 'Making your lobby…'
+    this.ended = ''
+    this.menu.render(true)
+    try {
+      const code = await createLobby(ONLINE_URL)
+      // Cancelled while waiting for the server.
+      if (!this.busy || this.session) return
+      this.connect(code)
+    } catch (error) {
+      this.busy = ''
+      const reason = error instanceof Error ? error.message : ''
+      this.ended = endedMessage(['busy', 'off', 'create-rate'].includes(reason) ? reason : 'unreachable')
+      this.menu.render(true)
+    }
+  }
+
+  private join(code: string) {
+    if (this.session) return
+    this.ended = ''
+    this.connect(code)
+  }
+
+  private connect(code: string) {
+    this.busy = 'Joining the lobby…'
+    this.menu.render(true)
+    const session = new OnlineSession(wsUrl(ONLINE_URL, code), this.sid, {
+      changed: () => this.menu.render(),
+      chat: line => this.menu.chatLine(line.self ? 'You' : line.name, line.text),
+      status: (status, error) => {
+        if (status === 'open') this.busy = ''
+        if (status === 'closed') this.finish(error ?? 'left')
+      },
+      world: w => { if (this.session && !this.session.isHost) this.game.setWorld(w.h, w.rw === 1) },
+      coop: (_from, m) => this.transport?.deliver(m),
+      story: m => this.storyLink?.deliver(m),
+      style: (pid, kind, preset, failure) => this.styleChanged(pid, kind, preset, failure),
+      welcomed: () => { this.storyLink?.welcomed(); this.applyAvatar(); this.applyCosmetics() },
+      joined: () => this.storyLink?.joined(),
+      left: (pid, pose) => this.storyLink?.left(pid, pose),
+    }, {profileToken: () => this.profiles.token()})
+    this.session = session
+    this.worldPlayers = 0
+    this.worldRegional = null
+    this.transport = new WebSocketCoopTransport(m => session.sendCoop(m))
+    this.heist = new CoopHeist({enabled: true, partner: {next: () => null}, transport: this.transport})
+    if (this.game.story) this.storyLink = new StoryLink(session, this.game.story, () => { session.sendState(this.readPose()) }, () => this.menu.render())
+    session.start()
+  }
+
+  private finish(reason: string) {
+    this.busy = ''
+    this.ended = endedMessage(reason)
+    this.session = null
+    this.storyLink?.close()
+    this.storyLink = null
+    this.game.avatar?.(null)
+    this.game.cosmetics?.(null, 0)
+    this.transport?.close()
+    this.transport = this.heist = null
+    this.guestBoard = null
+    this.hostRelay = false
+    this.lastBoard = ''
+    this.view.sync(new Map())
+    this.menu.toggleWheel(false)
+    if (this.ended && !this.menu.panelOpen) { this.game.toast(this.ended); this.game.releasePointer(); this.menu.open() }
+    else if (this.menu.panelOpen) this.menu.refreshProfile()
+    this.menu.render(true)
+  }
+
+  private leave() {
+    const s = this.session
+    if (!s) { this.busy = ''; this.menu.render(true); return }
+    s.leave()
+  }
+
+  private meetUp() {
+    const s = this.session
+    if (!s) return
+    const target = s.players.get(s.host) ?? s.players.values().next().value
+    if (target) this.game.teleport(target.pose.x + 2, target.pose.z + 2)
+    if (this.game.started()) this.game.resume()
+  }
+
+  private chat(id: number) {
+    const s = this.session
+    if (!s || !s.chat(id)) { if (s) this.game.toast('Quick chat is cooling down'); return false }
+    return true
+  }
+
+  private relay(symbol: CoopSymbol) {
+    if (!this.heist || !this.session || this.session.isHost) return
+    this.heist.session.sendIntent('me', {type: 'symbol', symbol})
+  }
+
+  private applyAvatar() { this.game.avatar?.(avatarAppearance(this.avatarId)) }
+
+  private selectAvatar(id: number) {
+    if (!isAvatarId(id)) return
+    writeAvatarSelection(safeStorage(), id)
+    if (id === this.avatarId) return
+    this.avatarId = id
+    if (!this.session?.open) return
+    this.applyAvatar()
+    this.session.sendState(this.readPose())
+  }
+
+  private cosmeticSelection() {
+    const s = this.session
+    return {theme: s?.theme ?? 0, paint: s?.paint ?? 0, decal: s?.decal ?? 0}
+  }
+
+  private applyCosmetics() {
+    const {paint, decal} = this.cosmeticSelection()
+    this.game.cosmetics?.(vehiclePaints[paint]?.color ?? null, decal)
+  }
+
+  private styleChanged(pid: number, kind: CosmeticKind, preset: number, failure?: StyleFailure) {
+    if (pid !== this.session?.you) return
+    if (failure) this.shopNotice = styleErrors[failure]
+    else {
+      if (kind !== 'theme') this.applyCosmetics()
+      const item = getCosmetic(kind, preset)
+      this.shopNotice = item ? `${item.name} applied.` : 'Original style restored.'
+    }
+  }
+
+  private equipCosmetic(kind: CosmeticKind, preset: number) {
+    const s = this.session, item = getCosmetic(kind, preset)
+    if (!isCosmeticPreset(kind, preset)) return false
+    if (!s?.open) this.shopNotice = 'Join a lobby to apply a style.'
+    else if (kind === 'theme' && !s.isHost) this.shopNotice = styleErrors.host
+    else if (item && !s.profile) this.shopNotice = styleErrors.profile
+    else if (item && !this.wallet?.owned.includes(item.sku)) this.shopNotice = styleErrors.owned
+    else if (s.sendStyle(kind, preset)) { this.shopNotice = 'Applying style…'; return true }
+    else this.shopNotice = styleErrors.unavailable
+    return false
+  }
+
+  private async refreshWallet(sku?: number) {
+    if (this.shopBusy) return
+    const item = cosmeticBySku(sku)
+    if (sku !== undefined && !item) return
+    const token = this.profiles.token()
+    if (!token) {
+      this.wallet = null
+      this.shopNotice = 'Create an online profile to earn tickets and stamps.'
+      this.menu.render()
+      return
+    }
+    this.shopBusy = item ? 'Getting your item…' : 'Reading your wallet…'
+    this.shopNotice = ''
+    this.menu.render()
+    try {
+      const result = item ? await this.profiles.purchase(item.sku) : await this.profiles.wallet()
+      if (token !== this.profiles.token()) {
+        this.wallet = null
+        this.shopNotice = 'Open the shop again with your current online profile.'
+        return
+      }
+      if (result.ok) {
+        this.wallet = result.wallet
+        if (item) this.shopNotice = `${item.name} is yours.`
+      } else this.shopNotice = result.message
+    } catch { this.shopNotice = 'The shop is temporarily unavailable. Try again in a moment.' }
+    finally { this.shopBusy = ''; this.menu.render() }
+  }
+
+  private async startStory(index: number, recover = false) {
+    if (this.startingStory) return
+    if (this.game.story?.available?.() === false) {
+      this.showStoryNotice('Finish your current activity before starting a crew story.')
+      return
+    }
+    this.startingStory = true
+    const link = this.storyLink
+    try {
+      const started = await link?.start(index, recover)
+      if (this.storyLink !== link) return
+      if (!started) {
+        this.showStoryNotice('The crew story could not open. Try again from the lobby.')
+        return
+      }
+      this.menu.close()
+      if (this.game.started()) this.game.resume()
+    } catch { if (this.storyLink === link) this.showStoryNotice('The crew story could not open. Try again from the lobby.') }
+    finally { this.startingStory = false }
+  }
+
+  private claimStory(lead: number) {
+    if (this.game.story?.available?.() === false) {
+      this.showStoryNotice('Finish your current activity before taking a crew seat.')
+      return
+    }
+    if (!this.storyLink?.claim(lead)) { this.showStoryNotice('That crew seat is no longer available.'); return }
+    this.menu.close()
+    if (this.game.started()) this.game.resume()
+    else this.game.play()
+  }
+
+  private showStoryNotice(text: string) {
+    this.storyNotice = text
+    this.menu.render()
+  }
+
+  storyAction(action: MissionAct, step: number, choice?: number) {
+    return this.storyLink?.act(action, step, choice) ?? false
+  }
+
+  private key(e: KeyboardEvent) {
+    if (e.code === 'Escape' && (this.menu.cancelAvatar() || this.menu.cancelShop())) {
+      e.preventDefault(); e.stopImmediatePropagation()
+      return
+    }
+    if (!this.session || (e.target as Element | null)?.closest?.('input, select, textarea')) return
+    const inGame = this.game.playing()
+    if (this.menu.wheelOpen) {
+      const digit = /^Digit([1-9])$/.exec(e.code)
+      if (digit && Number(digit[1]) <= QUICK_CHAT.length) { this.chat(Number(digit[1]) - 1); this.menu.toggleWheel(false) }
+      else if (e.code === 'KeyQ' || e.code === 'Escape') this.menu.toggleWheel(false)
+      else return
+      e.preventDefault(); e.stopImmediatePropagation()
+      return
+    }
+    if (this.menu.panelOpen && e.code === 'Escape') {
+      this.menu.close(); if (this.game.started()) this.game.resume()
+      e.preventDefault(); e.stopImmediatePropagation(); return
+    }
+    if (!inGame || this.menu.panelOpen) return
+    // The wheel is keyboard-driven (number keys), so mouse look stays locked.
+    if (e.code === 'KeyQ') this.menu.toggleWheel(true)
+    else if (e.code === 'KeyZ') this.open()
+    else return
+    e.preventDefault(); e.stopImmediatePropagation()
+  }
+
+  private readPose() {
+    const p = this.game.pose()
+    const l = this.local
+    l.x = p.x; l.y = p.y; l.z = p.z; l.r = p.yaw
+    l.k = Math.max(0, VEHICLE_KINDS.indexOf(p.vehicle as typeof VEHICLE_KINDS[number]))
+    if (p.vehicle && !l.k) l.k = 1
+    l.a = Math.max(0, ANIMS.indexOf(p.anim))
+    l.l = Math.max(0, LEADS.indexOf(p.lead as typeof LEADS[number]))
+    l.av = l.l < 2 ? this.avatarId : 0
+    return l
+  }
+
+  tick(dt: number) {
+    const s = this.session
+    if (!s) return
+    s.update(dt, this.readPose())
+    if (s.open) {
+      this.crew(dt, s)
+      this.storyLink?.tick(dt)
+    }
+    this.menuClock += dt
+    if (this.menuClock >= .5) { this.menuClock = 0; this.menu.render() }
+  }
+
+  /** Shared world for guests and the online Lantern Relay crew seat. */
+  private crew(dt: number, s: OnlineSession) {
+    const heist = this.heist, transport = this.transport
+    if (!heist || !transport) return
+    if (s.isHost) {
+      this.worldClock += dt
+      const w = this.game.world()
+      const joined = s.players.size > this.worldPlayers
+      this.worldPlayers = s.players.size
+      if (this.worldClock >= WORLD_SYNC_SECONDS || joined || w.regional !== this.worldRegional) {
+        this.worldClock = 0
+        this.worldRegional = w.regional
+        s.sendWorld(w.hour, w.regional)
+      }
+      // The host runs the relay rules; partner intents arrive through the WebSocket transport.
+      const ctx = this.game.coop()
+      this.hostRelay = !!ctx.board
+      if (s.players.size) ctx.result(heist.update(dt, ctx.board, ctx.target, ctx.actor))
+      const wire = boardKey(ctx.board)
+      this.boardClock += dt
+      if (wire !== this.lastBoard || (ctx.board && this.boardClock >= BOARD_SYNC_SECONDS)) {
+        this.lastBoard = wire
+        this.boardClock = 0
+        heist.session.sendSnapshot('host', {board: ctx.board})
+      }
+      this.guestBoard = null
+    } else {
+      this.hostRelay = false
+      this.worldClock = WORLD_SYNC_SECONDS
+      this.worldPlayers = 0
+      this.worldRegional = null
+      for (const m of transport.receive()) if (m.type === 'snapshot') this.guestBoard = (m.snapshot.world.board as PartnerBoardView) ?? null
+    }
+  }
+
+  draw(models: Models, camera: T.Camera, visible: (x: number, z: number) => boolean) {
+    const s = this.session
+    if (!s) return
+    if (!this.game.playing()) { this.view.hideAll(); return }
+    this.view.draw(models, camera, s.players, visible, s.muted, {w: innerWidth, h: innerHeight})
+  }
+
+  dots() {
+    const s = this.session
+    if (!s) return []
+    return [...s.players.values()].map(p => ({x: p.pose.x, z: p.pose.z}))
+  }
+
+  private debug() {
+    const s = this.session
+    return {
+      status: s?.status ?? 'closed', ended: this.ended, code: s?.code ?? '', you: s?.you ?? 0, name: s?.youName ?? '', host: s?.host ?? 0,
+      isHost: !!s?.isHost, locked: !!s?.locked, sent: s?.sentStates ?? 0, muted: [...(s?.muted ?? [])], avatarId: this.avatarId,
+      // welcome.pf: the server recognised this browser's anonymous profile. sendHz follows `pace`.
+      profile: !!s?.profile, sendHz: s?.sendHz ?? 0, profilePanel: this.menu.profileDebug(),
+      players: [...(s?.players.values() ?? [])].map(p => ({p: p.p, name: p.name, x: p.pose.x, z: p.pose.z, k: VEHICLE_KINDS[p.k],
+        lead: LEADS[p.l], av: p.av, paint: p.paint, decal: p.decal, samples: p.buffer.length})),
+      lobbyTheme: s?.theme ?? 0, cosmeticSelection: this.cosmeticSelection(),
+      chat: [...(s?.chatLog ?? [])], board: this.guestBoard, hostRelay: this.hostRelay, panel: this.menu.panelOpen,
+      story: this.storyLink?.view(),
+    }
+  }
+}
+
+function safeStorage() { try { return localStorage } catch { return null } }
+
+export function createOnline(game: GameBridge): OnlineRuntime { return new Runtime(game) }

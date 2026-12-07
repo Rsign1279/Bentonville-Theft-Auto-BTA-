@@ -1,6 +1,6 @@
 # Bentonville Getaway 6ix regional feature checklist
 
-Baseline `6f7d551` (production). Integrated branch `codex-handoff-wip`. Every row lists what is built and how it is verified. "Source" means `node --test tools/*.test.mjs`; browser scripts run on SwiftShader at 1280x720.
+Regional baseline `6f7d551`. The tables record the original regional work and the subsequent online phases. “Source” means `node --test tools/*.test.mjs`. Browser scripts use SwiftShader unless noted.
 
 | Feature | Implementation | Verification |
 | --- | --- | --- |
@@ -18,7 +18,7 @@ Baseline `6f7d551` (production). Integrated branch `codex-handoff-wip`. Every ro
 | Witnesses and police | Witness evidence (outfit, car, gear, crew, camera) with HUD badges, grace before small mistakes, up to six stars. Road incidents use the witness route outside missions. Caution mat, stand-off K9 with bark cue, searchlight helicopter, dispatch notices. | `six-star-loop.test.mjs`; wanted tests; contracts. |
 | Combat and gear | Non-injuring tackle on already-hostile people (owner approved), foam dart blaster (hands up), flash beacon (upset people jog away), people react to visible gear. Gear from Trailhead Outfitters, mission rewards and trunk locker; saved. | Encounters tests; pressure matrix crowd scenario. |
 | Talking to people | Greet, calm, challenge pedestrians; contact threads; crew dialogue sets up jobs. | Dialogue tests. |
-| Co-op readiness | `src/systems/coop.ts`: crew sessions, world snapshots, transport interface with local loopback, partner intents. No network play. | `coop.test.mjs`. |
+| Co-op readiness | `src/systems/coop.ts`: crew sessions, world snapshots, local and WebSocket transports, and partner intents. | `coop.test.mjs`. |
 | Family content and radio | Full string audit and pressure-matrix safety scan; title renamed to Bentonville Getaway 6ix. 12 licensed/CC recordings and nine original station breaks keep credits. | `CONTENT_AUDIT.md`; audio audit 107/107. By-ear listening of the 12 recordings must be done by a person. |
 
 ## Release verification
@@ -71,3 +71,41 @@ Same projection; Crystal Bridges (real ~1.1 km N, game (429, -670)) sets the nor
 - [x] Lake Bella Vista: the existing North Lake already represents it (not duplicated); added trailhead parking, sign and kiosk, lakeside trail, pavilion, earthen dam with spillway and plaque, lake sign at the launch dock
 - [x] Town Map labels and footprints (fields, pool, courts, runway, apron), all geometry in shared static batches
 - [x] tools/landmarks.test.mjs (placement, bearing, I-49 side, relative scale, no overlaps with buildings/roads/routes/anchors, safe-zone rules, activities, save/load) and tools/verify-landmarks.mjs (visit each, safe-zone HUD, interiors, activities, save/reload, LANDMARK_SHOTS=1 screenshots)
+
+## Online backend and scale
+
+| Feature | Implementation | Verification |
+| --- | --- | --- |
+| Invite-only play | Share codes and links, host migration, reconnect grace, preset quick chat and generated names, report/mute and host kick/block/lock. Lantern Relay supports a remote partner. | Online source tests, server harness and two-browser run. |
+| Optional anonymous profiles | D1 stores server-measured progress. One-time recovery code, token rotation and profile deletion. Visits count after 30 seconds of active play. | Profile source tests, server harness and two-browser run. |
+| Lobby scale | Socket hibernation, cached socket identity, batched movement checkpoints, shared encodings for fan-out, nearby updates, distant-player pacing and a counts-only health endpoint. Soft caps and a kill switch protect lobby admission. | Lobby source and wake regression tests, limits harness and [local load results](docs/LOAD-TEST.md). |
+| Production setup | A parent or guardian owns Cloudflare, D1, secrets and spending settings and sets `VITE_ONLINE_URL` after hosting is ready. | [Hosting and cost model](docs/HOSTING.md). Production capacity depends on hosting configuration and validation. |
+
+## The Bentonville Detour and crew stories
+
+| Feature | Implementation | Verification |
+| --- | --- | --- |
+| Nine-mission festival weekend | Raul and Samantha investigate the changed delivery from Friday night to Sunday closing. Three vendor interviews, the parallel loading-bay and board handoff, a final van return, and two Maya outcomes. | Campaign source tests cover all nine missions and both endings. [Full mission list](docs/DETOUR.md#festival-weekend) |
+| Distinct leads and switching | Original Raul and Samantha appearances. Intro missions select the lead. **Meet at the Shop** unlocks free-roam switching at saved positions. The keyboard, crew wheel and phone expose the permitted switches. | Campaign and lead source tests. Detour browser playthrough. |
+| Meet Up and local exploration | Walk together, ride with a nearby passenger, stop for food and split up at stored positions. Maya check-ins, vendor consent, recognition and festival permission change later paths. | Campaign and lead source tests. Detour browser playthrough. |
+| Closures and recovery | Traffic and physical routes change by festival day. Parking-lot choice, timed Cedar/Birch pickup, alternate meeting, loaner or bike/foot recovery and regular recovery checkpoints. | World and campaign source tests. Physical closure checks in the Detour browser script. |
+| Invite-only story seats | Two roles, host-side mission rules, preset guest actions, guest release and recovery after host migration. Protocol v3 carries fixed indices. | Story source tests and two-browser verification. |
+| Original lobby side stories | **Signal at Sundown** and **A Map for the Rain**, each with separate driving and walking objectives, preset dialogue, and a shared finish. | Campaign/online story tests and story selection in the two-browser verification. |
+
+## Online avatars and outfits
+
+| Feature | Implementation | Verification |
+| --- | --- | --- |
+| Preset avatar editor | Three body shapes, three face shapes, five hairstyles, six skin tones, and five everyday outfits. Preview, apply, cancel or restore the original look in the online menu. | Avatar source tests and two-browser editor checks. |
+| Remote appearance | A validated numeric selection travels in player state. The browser remembers the choice and reapplies it when joining or reconnecting. | `tools/online-avatars.test.mjs` and two-browser verification. [Avatar controls](docs/ONLINE.md#avatars-and-outfits) |
+| Story and rendering | Raul and Samantha retain their authored campaign looks. The local and remote rigs draw avatar presets into shared instanced batches. | `tools/avatars.test.mjs` and lead appearance tests, including a full lobby batch check. |
+
+## Town Shop and earned customization
+
+| Feature | Implementation | Verification |
+| --- | --- | --- |
+| Earned Town Tickets and Trail Stamps | D1 wallet on an anonymous profile. Verified moving time earns 5 tickets per minute and 1 stamp per five minutes, up to three eligible hours a day. | Wallet and lobby source tests and local Worker checks. |
+| Lobby themes and vehicle styles | Free Classic, Factory, and Plain styles plus nine earned theme, paint and decal presets. The host applies their lobby theme. Players equip their own vehicle styles. | Catalog, protocol, ownership and two-browser tests. |
+| Server-authoritative shop | Fixed item IDs, idempotent purchases, guarded debit, private balance and ownership, and cleanup with the profile. | D1 migration, wallet concurrency and lifecycle tests. [Town Shop guide](docs/ONLINE.md#town-shop-and-earned-currency) |
+| Real-money stub | The Town Shop shows a disabled **Real-money store** button. | Shop browser and content-safety checks. |
+| Hosting | Wallet rows, retention and shop traffic budgeted separately from lobby movement. | [Hosting estimates](docs/HOSTING.md#210-earnings-and-town-shop) |

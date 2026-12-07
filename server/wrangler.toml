@@ -1,0 +1,71 @@
+# Cloudflare Workers + Durable Objects config. Works on the Workers FREE plan:
+# free-plan Durable Objects must use the SQLite storage backend (new_sqlite_classes).
+name = "bta-6ix-online"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[vars]
+# Default players per lobby (2 to 32).
+MAX_PLAYERS = "16"
+# Comma-separated web origins allowed to connect. Empty = any origin (local development).
+# Before going live set this to your game's address, e.g. "https://your-game.vercel.app".
+ALLOWED_ORIGINS = ""
+# Lobbies one network address may create per 10 minutes.
+CREATE_LIMIT = "20"
+# Lobby join attempts one network address may make per minute (slows share-code guessing).
+JOIN_LIMIT = "30"
+# Anonymous profiles one network address may create per hour.
+PROFILE_LIMIT = "5"
+# Kill switch: set to "false" (and redeploy, or edit the variable in the dashboard) to turn
+# online play off. New lobbies and joins get a friendly "turned off" message; single player is
+# unaffected. Profile reads and deletes keep working.
+ONLINE_ENABLED = "true"
+# Soft caps for the whole server: past either one, new lobbies get "server busy". This is the
+# in-app spending cap; see docs/HOSTING.md for what each setting costs at the limit.
+MAX_LOBBIES = "200"
+MAX_ONLINE_PLAYERS = "1600"
+# Seconds the shard totals (for /health and the caps above) are cached.
+COUNTS_CACHE_SECONDS = "15"
+# PROFILE_SECRET is NOT set here. It is a secret: the account owner sets it once with
+#   npx wrangler secret put PROFILE_SECRET
+# (at least 32 random characters). Locally, `npm run server:dev` writes a random one to the
+# git-ignored file server/.dev.vars.
+
+[[durable_objects.bindings]]
+name = "LOBBY"
+class_name = "Lobby"
+
+[[durable_objects.bindings]]
+name = "STATS"
+class_name = "Stats"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Lobby"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Stats"]
+
+# Anonymous profiles and server-measured progress (Cloudflare D1, SQLite).
+# Local development uses a local D1 file automatically. Before deploying, the account owner runs
+# `npx wrangler d1 create bta-6ix-profiles` and pastes the printed database_id here (see docs/HOSTING.md).
+[[d1_databases]]
+binding = "DB"
+database_name = "bta-6ix-profiles"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+# Daily clean-up of profiles nobody has used for a year (09:17 UTC).
+[triggers]
+crons = ["17 9 * * *"]
+
+[observability]
+enabled = true
+
+# Keep console.log lines (reports, moderation, errors) but skip the automatic per-invocation
+# log entry, so every WebSocket message does not create a billable log line.
+[observability.logs]
+enabled = true
+invocation_logs = false

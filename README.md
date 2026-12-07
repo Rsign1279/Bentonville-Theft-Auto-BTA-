@@ -26,6 +26,8 @@ Node.js 22 is supported. The build serves its scripts, generated scenery, and li
 | F | Use a door, start a job, or interact with a counter |
 | C / R | Switch chase/driver camera; cycle radio stations |
 | U / D-pad ↑ | Open the field phone while stopped outside and clear of pursuit |
+| J / hold D-pad → | Switch leads when available. On a controller, use the Detour crew wheel and release Right to confirm. |
+| I | Meet up with or split from your partner during Detour free roam |
 | 1 / 2 / G | Use a first-aid pouch, use a repair kit in a car, or pulse the Fresh Paint practice boards |
 | M | Open the field map, mark a contract, or click to place a waypoint |
 | Esc / P | Pause. Use P if the browser consumes Esc to release the pointer. |
@@ -48,6 +50,16 @@ Continue restores the original v1 save slot. If a new building blocks an old pos
 
 Player-controlled cars use a 60 Hz Rapier chassis with wheel-by-wheel suspension, load-sensitive grip, and brake bias. The trail bike uses a separate lean and steering model. On foot, the controller accelerates into a planted gait and sweeps a collision circle against the city. The camera and character poses interpolate between simulation ticks. See [Credits](CREDITS.md) for OpenStreetMap coverage and radio licenses.
 
+## The Bentonville Detour
+
+Open **The Bentonville Detour** from the title or pause menu. Raul and Samantha follow a rerouted delivery through nine missions over one festival weekend. Play solo or share the lead seats in an invite-only lobby. Use the field phone to mark objectives, start the next mission and keep Maya updated. [Campaign and controls](docs/DETOUR.md)
+
+## Invite-only online play
+
+The online menu supports private share-code lobbies, preset quick chat, a remote Lantern Relay partner and optional anonymous progress profiles. Choose **Customize avatar** to combine a body, face, hairstyle, skin tone and outfit for online free roam. In **Crew stories**, play The Bentonville Detour or take on **Signal at Sundown** and **A Map for the Rain**. A parent or guardian owns hosted Cloudflare setup, secrets and `VITE_ONLINE_URL`. [Online play and local setup](docs/ONLINE.md) · [Hosting and costs](docs/HOSTING.md) · [Local load results](docs/LOAD-TEST.md)
+
+Open **Shop** to spend Town Tickets and Trail Stamps earned by playing on lobby themes, vehicle paint and decals. Earned styles use an anonymous online profile. The real-money store control is disabled. [Town Shop and earned currency](docs/ONLINE.md#town-shop-and-earned-currency)
+
 ## Verification
 
 ```sh
@@ -59,6 +71,7 @@ npm run preview -- --port 4173 --strictPort
 # With preview running, in another shell:
 npm run verify:contracts
 npm run verify:gpu
+VERIFY_RENDERER=swiftshader node tools/verify-detour.mjs
 ```
 
 The production smoke suite exercises walking and driving via keyboard, checks NPC pools, and records screenshots and `artifacts/verification.json`. It also checks four three-minute traffic simulations at the normal 12-car density for queues of three or more cars stopped for over ten seconds. The contract suite drives the game with keyboard events and UI clicks from a fresh session. On Linux with SwiftShader it defaults to simulation-only browser replay. Set `PLAYTHROUGH_RENDER=1` to draw the scene during that run. The GPU probe measures separate quiet and rainy night-pursuit workloads at each preset’s fixed resolution. Hardware mode rejects software adapters. Windows uses D3D11, and `VERIFY_RENDERER=headed` runs the probe with a visible Chromium window.

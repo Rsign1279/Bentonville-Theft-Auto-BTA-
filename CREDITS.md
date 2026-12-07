@@ -6,6 +6,20 @@ The Square-area street data is registered to the game's original intersections. 
 
 Three.js ([MIT](public/licenses/three.txt)) and Rapier ([Apache-2.0](public/licenses/rapier.txt)) are runtime dependencies. Vite, TypeScript, and Playwright are development tools. The game art, UI, procedural assets, sound effects, and fiction are original to the game. The downtown models use the supplied photographs as visual references.
 
+The original online lobby and profile interface uses the existing game assets and preset copy. The local backend uses [Wrangler and Miniflare](https://github.com/cloudflare/workers-sdk) (MIT or Apache-2.0 for Wrangler, MIT for Miniflare) and [workerd](https://github.com/cloudflare/workerd) (Apache-2.0).
+
+## The Bentonville Detour
+
+Rahul Viswanath wrote the original campaign outline and designed the two playable leads, Raul and Samantha. The scripted campaign, **Signal at Sundown**, **A Map for the Rain**, and their procedural characters, outfits, festival dressing and props were created for Bentonville Getaway 6ix. The location references follow the game’s credited street data. [Owner story spec](docs/STORY-BENTONVILLE-DETOUR.md) · [Campaign credits and guide](docs/DETOUR.md)
+
+## Online avatars
+
+The preset faces, hairstyles, clothes, color palettes and avatar preview were created for Bentonville Getaway 6ix using its procedural character rig and interface styles. [Avatar editor and outfit catalog](docs/ONLINE.md#avatars-and-outfits)
+
+## Town Shop
+
+The Town Shop interface, lobby theme palettes, and vehicle paint and decal patterns were created for Bentonville Getaway 6ix. Vehicle styles use the game’s procedural vehicle batches. [Style catalog](docs/ONLINE.md#town-shop-and-earned-currency)
+
 ## Vehicle radio
 
 | Station | Track | Artist | License | Source |
