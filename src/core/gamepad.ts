@@ -1,3 +1,17 @@
+export const streetControlKeys = {
+  'street-interact': 'KeyF',
+  'street-wallet': 'StreetWallet',
+  'street-punch': 'StreetPunch',
+  'street-shove': 'StreetShove',
+  'street-pulse': 'StreetPulse',
+} as const;
+const streetPadButtons: Readonly<Partial<Record<number, string>>> = {
+  0: streetControlKeys['street-punch'],
+  1: streetControlKeys['street-wallet'],
+  2: streetControlKeys['street-shove'],
+  3: streetControlKeys['street-pulse'],
+};
+
 type Layout={name:string;steering:number;walk:number;lookX:number;lookY:number;throttle:number;brake:number;curve:number;stickDeadzone:number;triggerDeadzone:number;buttons:Readonly<Record<number,string>>};
 const standard:Layout={
   name:'standard',steering:0,walk:1,lookX:2,lookY:3,throttle:7,brake:6,curve:1.45,stickDeadzone:.12,triggerDeadzone:.025,
@@ -76,7 +90,10 @@ export class OzarkPad{
     this.water.dive=!!pressed[3];
     this.water.freestyle=!!pressed[2];
     this.water.ascend=!!pressed[0];
-    for(const i of edges){const action=spec.buttons[i];if(action)this.action(action)}
+    for(const i of edges){
+      const action=(pressed[5]?streetPadButtons[i]:undefined)??spec.buttons[i];
+      if(action)this.action(action);
+    }
   }
   impact(speed:number,reason:'wall'|'traffic'){
     if(this.scheme!=='controller')return;

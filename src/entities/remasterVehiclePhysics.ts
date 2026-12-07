@@ -200,6 +200,21 @@ export class RemasterVehiclePhysics{
     if (!this.body) this.world.step();
   }
 
+  /** A fixed-world furnishing can change pose after an explicit interaction. */
+  addStreetFixture(size: RAPIER.Vector, position: RAPIER.Vector, rotation: RAPIER.Rotation, round = false) {
+    const shape = round ? RAPIER.ColliderDesc.cylinder(size.y / 2, size.x / 2)
+      : RAPIER.ColliderDesc.cuboid(size.x / 2, size.y / 2, size.z / 2);
+    const collider = this.world.createCollider(shape.setTranslation(position.x, position.y, position.z)
+      .setRotation(rotation).setFriction(.32).setRestitution(.10));
+    this.obstacleHandles.add(collider.handle);
+    return collider;
+  }
+
+  refreshStreetFixtures() {
+    // The driving step refreshes the broad phase whenever there is a mounted body.
+    if (!this.body) this.world.step();
+  }
+
   private addRaisedSurface({x, z, width, length, height, yaw = 0, bevel = .35}: RaisedSurface) {
     if (width <= 0 || length <= 0 || height <= 0) return;
     const halfW = width / 2, halfL = length / 2;

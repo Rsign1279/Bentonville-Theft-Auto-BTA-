@@ -6,6 +6,7 @@ export const jackets=[0xe5933b,0xb8aaa0,0x456e70,0x995b50,0x7b8171,0xd0a568,0x69
 export const skins=[0xb98260,0xdca783,0x966247,0xe3ba92,0xa16c4e];
 export class Ped {
   x=0;z=0;y=0;yaw=0;stride=0;pace=0;active=true;stun=0;crouch=false;rider=false;hero=false;cop=false;look=0;
+  streetFall=0;streetWard=0;streetDizzy=false;
   /** Seconds of animation, driving blinks and idle weight shifts. */
   life=0;
   protected heroAppearance:LeadAppearance=defaultLeadAppearance;
@@ -24,11 +25,13 @@ export class Ped {
     const sleeves=this.hero?outfit.sleeves:undefined;
     const looseHair=this.hero&&outfit.hairStyle!==undefined&&outfit.hairStyle!=='cap';
     const tailored=looseHair||(this.hero&&outfit.bodyWidth!==undefined);
-    const drop=this.stun>0?-.65:this.crouch?-.3:0;
+    const fall=this.streetFall,ward=this.streetWard;
+    const drop=fall>0?.17*fall:this.stun>0?-.65:this.crouch?-.3:0;
     const time=this.life,seed=this.hero?0:this.variant,still=this.stun<=0&&!this.rider&&!this.crouch;
     const shift=still?idleShift(time,seed,pace):{hip:0,roll:0};
     const detail=this.stun<=0&&m.claimFaceDetail?.(pose.x,pose.y+drop+1.67*height,pose.z);
-    m.at(pose.x+Math.cos(pose.yaw)*shift.hip,pose.y+drop+bob,pose.z-Math.sin(pose.yaw)*shift.hip,pose.yaw,this.stun>0?1.15:(pose.roll??0)+shift.roll,pose.pitch??0,height,width);
+    const lean=fall>0?(this.variant%2?-1:1)*fall*1.44:this.stun>0?1.15:(pose.roll??0)+shift.roll;
+    m.at(pose.x+Math.cos(pose.yaw)*shift.hip,pose.y+drop+bob,pose.z-Math.sin(pose.yaw)*shift.hip,pose.yaw,lean,pose.pitch??0,height,width);
     m.part('box',0,.99,0,.35,.28,.24,pants);
     m.part('box',0,1.29,.007,.43,.46,.29,shirt,this.crouch?.24:0);
     if(detail&&!m.compactFaceDetail){
@@ -61,12 +64,21 @@ export class Ped {
       m.part('box',s*.108,(.92+y1)/2,z1/2,.17,.405,.195,pants,hip);
       m.part('box',s*.108,(y1+y2)/2,(z1+z2)/2,.14,.4,.155,pants,hip+knee);
       m.part('box',s*.109,y2-.045,z2+.052,.17,.115,.283,0x383736);
-      const arm=this.rider?-1.04:s*swing*.62-(this.crouch?.4:.08),bend=arm-(this.rider?.32:.33+pace*.49),ay=1.447-Math.cos(arm)*.255,az=-Math.sin(arm)*.255;
+      const arm=this.rider?-1.04:s*swing*.62-(this.crouch?.4:.08)-ward*.99-fall*.36;
+      const bend=arm-(this.rider?.32:.33+pace*.49)-ward*.25,ay=1.447-Math.cos(arm)*.255,az=-Math.sin(arm)*.255;
       m.part('box',s*.271,(1.447+ay)/2,az/2,.142,.27,.159,sleeves??shirt,arm);
       if(sleeves!==undefined){
         m.part('box',s*.271,ay-Math.cos(bend)*.089,az-Math.sin(bend)*.089,.12,.207,.123,sleeves,bend);
         m.part('round',s*.271,ay-Math.cos(bend)*.21,az-Math.sin(bend)*.21,.055,.067,.059,skin,bend);
       }else m.part('box',s*.271,ay-Math.cos(bend)*.107,az-Math.sin(bend)*.107,.12,.24,.123,skin,bend);
+    }
+    if(this.streetDizzy){
+      const sideways=this.variant%2?1:-1;
+      m.at(pose.x+Math.cos(pose.yaw)*sideways*1.58,pose.y+.76,pose.z-Math.sin(pose.yaw)*sideways*1.58,0);
+      for(let i=0;i<3;i++){
+        const orbit=this.life*3.8+i*Math.PI*2/3;
+        m.part('lamp',Math.sin(orbit)*.24,Math.sin(orbit*2+i)*.05,Math.cos(orbit)*.24,.065,.065,.047,i===1?0x76e7e5:0xffce76,0,0,orbit);
+      }
     }
   }
 }

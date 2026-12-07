@@ -2,6 +2,7 @@ import { nodes, edges, buildings, landmarks, districts, trailCenterline } from '
 import { registeredCenterline } from '../world/osmGraft'
 import { regionalLandmarks } from '../world/regionalPlaces'
 import { campusList, lakeBellaVista, stadiumParts } from '../world/campuses'
+import type { StreetJobCard } from './streetJobCards'
 
 type Point = { x: number; z: number }
 type Person = Point & { yaw: number; target: Point | null; missions?: (Point & { name?: string })[]; players?: readonly Point[] }
@@ -19,6 +20,7 @@ export class Atlas {
   private waypoint: Point | null = null
   private drag: { x: number; y: number; cx: number; cz: number; moved: boolean } | null = null
   private state?: Person
+  private streetJobs: readonly StreetJobCard[] = []
   constructor(private full: HTMLCanvasElement, private notify: (text: string) => void) {
     const pts = [...nodes, ...mapLandmarks]
     const xs = pts.map(p => p.x), zs = pts.map(p => p.z)
@@ -109,6 +111,7 @@ export class Atlas {
     this.notify(`${p.name} marked on your map.`); this.render()
   }
   get marked(): Point | null { return this.waypoint ? { ...this.waypoint } : null }
+  setStreetJobs(jobs: readonly StreetJobCard[]) { this.streetJobs = jobs }
   update(s: Person) { this.state = s; this.render() }
   render() {
     const el = this.full, w = el.clientWidth, h = el.clientHeight
@@ -140,6 +143,14 @@ export class Atlas {
       c.save(); c.translate(x(p.x), y(p.z)); c.rotate(Math.PI / 4); c.fillStyle = color; c.strokeStyle = '#172f28'; c.lineWidth = 2; c.fillRect(-r, -r, r * 2, r * 2); c.strokeRect(-r, -r, r * 2, r * 2); c.restore()
     }
     for (const p of s?.missions ?? []) mark(p, '#ffad68', 3.5)
+    for (const job of this.streetJobs) {
+      const ax = x(job.location.x), ay = y(job.location.z)
+      if (ax < -8 || ax > w + 8 || ay < -8 || ay > h + 8) continue
+      c.beginPath(); c.arc(ax, ay, job.status === 'active' ? 7 : 5, 0, Math.PI * 2)
+      c.fillStyle = job.status === 'completed' ? '#899c99' : '#ded3ff'
+      c.strokeStyle = '#172f28'; c.lineWidth = 2
+      c.fill(); c.stroke()
+    }
     if (this.waypoint) mark(this.waypoint, '#85dfd5', 4)
     if (s?.target) mark(s.target, '#ffad68', 5)
     // Online friends: small teal dots (only present while in an online lobby).

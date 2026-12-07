@@ -150,7 +150,7 @@ export class Activities {
     this.setInterior(k)
     this.api.teleport(spaces[k].x, exits[k].z - 2.9, Math.PI)
     if (this.job === 'heist' && k === 'museum' && this.phase === 'enter') {
-      this.phase = 'collect'; this.api.toast('Stay outside amber sightlines. Hold Ctrl to sneak.')
+      this.phase = 'collect'; this.api.toast('Gallery handling drill · Stay outside amber sightlines. Hold Ctrl to sneak.')
     } else this.api.toast(labelFor(k))
     this.displayTick = -1
   }
@@ -166,7 +166,7 @@ export class Activities {
       else if (this.phase === 'leave') {
         this.phase = 'escape'; this.api.wanted(2)
         this.api.offerVehicle('Wagon', getawayPark.x, getawayPark.z, 0)
-        this.api.toast('Gallery alarm • Let patrol clear and meet the gallery courier at Motor Works.')
+        this.api.toast('Scheduled alarm drill · Let patrol clear and meet the gallery courier at Motor Works.')
         this.api.autosave()
       }
     }
@@ -180,7 +180,7 @@ export class Activities {
     this.left = total[k]; this.step = 0; this.offRide = 0; this.exposure = 0; this.taken = false
     if (k === 'delivery') { this.api.offerVehicle('Courier', carPark.x, carPark.z, Math.PI / 2); this.api.toast('Dispatch 01 • Take the Courier to the 8th Street Market loading zone.') }
     if (k === 'race') { this.api.offerVehicle('Bike', bikePark.x, bikePark.z, Math.PI); this.api.toast('Dispatch 02 • Four trail gates. Follow the green marker north.') }
-    if (k === 'heist') this.api.toast('Dispatch 03 • Find Pond at Dusk in Gallery 02. Stay out of sight.')
+    if (k === 'heist') this.api.toast('Dispatch 03 · Authorized gallery drill. Collect the Pond at Dusk training copy in Gallery 02.')
     this.displayTick = -1; this.refresh(); this.api.contractEvent?.(k,'start'); this.api.autosave()
   }
   private finish(won: boolean, reason: string) {
@@ -215,10 +215,10 @@ export class Activities {
     else if (a === 'policy') this.economy.policy()
     else if (a === 'garage-desk') this.api.garage()
     else if (a === 'art') {
-      if (!this.api.sneaking) this.api.toast('Hold Ctrl to sneak, then carefully lift the print.')
+      if (!this.api.sneaking) this.api.toast('Hold Ctrl to sneak, then carefully lift the training copy.')
       else if (this.rooms.spotted(this.api.x, this.api.z, true)) this.api.toast('Wait for the patrol to look away.')
       else {
-        this.phase = 'leave'; this.taken = true; this.api.toast('Print secured • Reach the street exit.'); this.api.autosave()
+        this.phase = 'leave'; this.taken = true; this.api.toast('Training copy secured · Reach the street exit.'); this.api.autosave()
       }
     } else if (a === 'exhibit') this.api.toast('Pond at Dusk • No. 02, Ozark Studies. A screen print of the North Forest.')
     else if (a === 'board') {
@@ -250,7 +250,7 @@ export class Activities {
         if (k === 'garage') { this.action = 'garage-desk'; this.prompt = 'Browse the motor pool' }
         if (k === 'museum' && !this.taken) {
           this.action = this.job === 'heist' && this.phase === 'collect' ? 'art' : 'exhibit'
-          this.prompt = this.action === 'art' ? 'Lift Pond at Dusk · hold Ctrl' : 'Read the exhibit label'
+          this.prompt = this.action === 'art' ? 'Lift Pond at Dusk · hold Ctrl · Training copy' : 'Read the exhibit label'
         }
       }
       return
@@ -280,11 +280,11 @@ export class Activities {
       } else if (k === 'race') {
         if (p === 'mount') { target = bikePark; text = 'Mount the trail bike' }
         else { target = gates[this.step]; text = this.api.vehicle !== 'Bike' ? 'Remount your bike' : this.step===0 ? `Greenway · Follow the marked trail past the courthouse · Gate 1/${gates.length}` : `Greenway · Gate ${this.step + 1}/${gates.length}` }
-      } else if (p === 'enter') { target = doors.museum; text = 'Enter Crystal Bridges on foot' }
+      } else if (p === 'enter') { target = doors.museum; text = 'Enter Crystal Bridges on foot · Authorized handling drill' }
       else if (p === 'collect') {
-        target = counters.museum; text = this.exposure > .1 ? 'You are in sight! Move out of the amber cone' : 'Sneak to Pond at Dusk · Avoid amber sightlines'
-      } else if (p === 'leave') { target = exits.museum; text = 'Carry the print to the street exit' }
-      else if (this.api.stars > 0) { target = receiver; text = 'Let patrol clear before meeting the gallery courier' }
+        target = counters.museum; text = this.exposure > .1 ? 'You are in sight! Move out of the amber cone' : 'Sneak to Pond at Dusk · Training copy · Avoid amber sightlines'
+      } else if (p === 'leave') { target = exits.museum; text = 'Carry the training print to the street exit' }
+      else if (this.api.stars > 0) { target = receiver; text = 'Let patrol clear before meeting the gallery courier · Scheduled drill' }
       else {
         const egress = museumEgress(this.api)
         target = egress ?? receiver
@@ -334,7 +334,7 @@ export class Activities {
         this.exposure = this.rooms.spotted(this.api.x, this.api.z, this.api.sneaking) ? this.exposure + dt : Math.max(0, this.exposure - dt * 2)
         if (this.exposure >= .85) this.fail('The gallery patrol identified you.')
       } else if (p === 'escape' && !this.interior && this.api.stars === 0 && this.in(receiver, 7) && Math.abs(this.api.speed) < 2)
-        this.finish(true, 'The gallery courier signed for the print.')
+        this.finish(true, 'The gallery courier signed for the print. Drill complete.')
     }
     const tick = Math.floor(this.time * 8)
     if (tick !== this.displayTick || k !== this.job || p !== this.phase) {

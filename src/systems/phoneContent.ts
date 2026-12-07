@@ -89,8 +89,8 @@ export const chapters: StoryChapter[] = [
   { number: 0, title: 'The Board', summary: 'Three dispatches, one driver on the clock.' },
   { number: 1, title: 'First Shift', summary: 'Maren Voss puts the market run in your hands.' },
   { number: 2, title: 'Trail Ledger', summary: 'Tobias Rell counts four gates and one soft berm.' },
-  { number: 3, title: 'Closing Bell', summary: 'A print leaves the gallery on a loan nobody signed.' },
-  { number: 4, title: 'The North Forest', summary: 'The print goes home, one way or another.' },
+  { number: 3, title: 'Closing Bell', summary: 'The gallery signs out a training copy for an after-hours drill.' },
+  { number: 4, title: 'The North Forest', summary: 'The practice print returns to its portfolio.' },
 ]
 
 export const scripts: Record<string, PhoneScript> = {
@@ -169,33 +169,33 @@ export const scripts: Record<string, PhoneScript> = {
           { label: "I don't work for the gallery.", next: 'gallery' },
         ],
       },
-      need: { text: "A print left the collection on a loan nobody signed. I want it back in the North Forest portfolio before the closing bell. Gallery two. Stay out of the amber light.", end: true },
-      gallery: { text: "You'd be working for the print, not the gallery. Pond at Dusk. It belongs to the person who pulled it. Gallery two, before the closing bell.", end: true },
+      need: { text: "I signed out a reproduction of Pond at Dusk for a security drill. Carry it from Gallery Two to our courier. Stay out of the amber light for the drill.", end: true },
+      gallery: { text: "You're the guest courier. I've put your name on the drill sheet. The practice copy of Pond at Dusk is in Gallery Two.", end: true },
     },
-    complete: { flags: ['june.intro', 'unknown.contact'], chapter: 3, objective: 'After the Closing Bell · lift the Pond at Dusk print from gallery two', summary: 'June wants the Pond at Dusk print back in its portfolio before the closing bell. Gallery two. Amber light means patrol.' },
+    complete: { flags: ['june.intro', 'unknown.contact'], chapter: 3, objective: 'After the Closing Bell · collect the Pond at Dusk training copy in Gallery Two', summary: 'June authorized an after-hours drill with the Pond at Dusk reproduction. Amber light marks the practice patrol.' },
   },
   'unknown-thread': {
     id: 'unknown-thread', kind: 'thread', contact: 'unknown', title: 'East camera',
     start: 'start',
     nodes: {
       start: {
-        text: "You don't know me. The east camera resets at 9:40. June knows the lights; I know the clock.",
+        text: "June let me set the drill clock. The east camera's demo cycle is on the drill sheet. She runs the lights, and I keep time.",
         choices: [
           { label: 'Who is this?', next: 'who', flag: 'penn.trust', effect: 'closing.penn' },
           { label: "I'll follow June.", next: 'june', flag: 'closing.june' },
         ],
       },
-      who: { text: 'The person who pulled the print. Call me Hollis. Trust June\u2019s lights and my clock, and the North Forest goes home.', end: true, flag: 'penn.named' },
-      june: { text: "Then follow her. She's careful. Careful isn't the same as right.", end: true },
+      who: { text: 'I made the practice print. Call me Hollis. June is running the lights for the drill, and I am keeping time.', end: true, flag: 'penn.named' },
+      june: { text: "Follow her timing. She'll be watching the drill from the desk.", end: true },
     },
-    complete: { summary: 'A withheld number offered a clock for the east camera. June offered the lights.' },
+    complete: { summary: 'A withheld number offered the drill schedule for the east camera. June runs the lights.' },
   },
   'epilogue-penn': {
     id: 'epilogue-penn', kind: 'call', contact: 'unknown', title: 'The North Forest',
     start: 'start',
     nodes: {
       start: {
-        text: "Hollis. The print's in the flat file, June signed the cancellation, and the North Forest is whole again. Come by the studio when the rain stops.",
+        text: "Hollis here. The practice print is in the flat file, and June signed the drill receipt. Come by the studio when the rain stops.",
         choices: [
           { label: "Glad it's home.", next: 'home' },
           { label: 'Keep the coffee warm.', next: 'coffee' },
@@ -204,14 +204,14 @@ export const scripts: Record<string, PhoneScript> = {
       home: { text: 'So am I. First press is yours. Bring a steady hand.', end: true },
       coffee: { text: 'Always do. Bring your own cup.', end: true },
     },
-    complete: { flags: ['story.complete'], chapter: 4, objective: null, summary: 'The Pond at Dusk print went back to Hollis Penn. The North Forest portfolio is whole.' },
+    complete: { flags: ['story.complete'], chapter: 4, objective: null, summary: 'The gallery courier delivered the Pond at Dusk training copy to Hollis Penn.' },
   },
   'epilogue-june': {
     id: 'epilogue-june', kind: 'call', contact: 'june', title: 'The North Forest',
     start: 'start',
     nodes: {
       start: {
-        text: "The print is back in the portfolio. The loan file is thinner than it was. I won't ask which of us you believed.",
+        text: "The practice print is back in the portfolio. The courier filed the receipt. I'll use your run to plan next month's drill.",
         choices: [
           { label: "It's home. That's what matters.", next: 'home' },
           { label: 'You were right to call.', next: 'right' },
@@ -220,14 +220,14 @@ export const scripts: Record<string, PhoneScript> = {
       home: { text: 'It is. The lights are off. Go home, driver.', end: true },
       right: { text: 'I hope so. Goodnight.', end: true },
     },
-    complete: { flags: ['story.complete'], chapter: 4, objective: null, summary: 'The print went back into the North Forest portfolio. June kept the loan file to herself.' },
+    complete: { flags: ['story.complete'], chapter: 4, objective: null, summary: 'The practice print went back into the North Forest portfolio, and June filed the drill receipt.' },
   },
   'epilogue-maren': {
     id: 'epilogue-maren', kind: 'call', contact: 'maren', title: 'Shift over',
     start: 'start',
     nodes: {
       start: {
-        text: 'Gallery called. Something about a print and a closing bell. They sounded satisfied, which is rare. Shift is over.',
+        text: 'June called. The gallery drill is complete and the courier signed for the practice print. Shift is over.',
         choices: [
           { label: 'Any paperwork?', next: 'paper' },
           { label: 'Tell them the North Forest says thanks.', next: 'thanks' },
@@ -251,7 +251,7 @@ export const scripts: Record<string, PhoneScript> = {
   'heist-fail': {
     id: 'heist-fail', kind: 'thread', contact: 'june', title: 'Gallery',
     start: 'start',
-    nodes: { start: { text: 'The gallery is closed for the night. The print is still here. So is the amber light.', end: true } },
+    nodes: { start: { text: 'The drill is over for tonight. I can set out the training copy for another run.', end: true } },
   },
 }
 

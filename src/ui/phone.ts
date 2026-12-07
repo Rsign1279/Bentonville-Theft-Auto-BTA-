@@ -9,6 +9,7 @@
  */
 import './phone.css'
 import type { Phone, PhoneContactView, PhoneEvent, PhoneState } from '../systems/phone'
+import { streetJobCategory, streetJobPayout, streetJobStatus, streetJobValue, type StreetJobCard } from './streetJobCards'
 
 export interface PhoneUIOptions {
   parent?: HTMLElement
@@ -22,7 +23,13 @@ export interface FieldPhoneApp {
   readonly code: string
   readonly title: string
   readonly description: string
-  view(): {headline: string; lines: readonly string[]; image?: string; choices: readonly {id: string; label: string; disabled?: boolean}[]}
+  view(): {
+    headline: string
+    lines: readonly string[]
+    image?: string
+    choices: readonly { id: string; label: string; disabled?: boolean }[]
+    jobs?: readonly StreetJobCard[]
+  }
   act(id: string): void
 }
 
@@ -191,7 +198,10 @@ export class PhoneUI {
     if (active instanceof HTMLElement && this.shell.contains(active) && active.dataset.focus) this.lastFocus = active.dataset.focus
     this.shell.innerHTML = this.frame(state)
     const keep = this.lastFocus ? this.shell.querySelector<HTMLElement>(`[data-focus="${this.lastFocus}"]`) : null
-    const target = keep ?? this.shell.querySelector<HTMLElement>('[data-autofocus]') ?? this.shell.querySelector<HTMLElement>('button:not([disabled])') ?? this.shell
+    const jobMap = this.lastFocus.startsWith('job-start-')
+      ? this.shell.querySelector<HTMLElement>(`[data-focus="job-map-${CSS.escape(this.lastFocus.slice(10))}"]`)
+      : null
+    const target = keep ?? jobMap ?? this.shell.querySelector<HTMLElement>('[data-autofocus]') ?? this.shell.querySelector<HTMLElement>('button:not([disabled])') ?? this.shell
     target.focus({ preventScroll: true })
     if (target.dataset.focus) this.lastFocus = target.dataset.focus
   }
@@ -251,14 +261,33 @@ export class PhoneUI {
   }
 
   private appPage(app: FieldPhoneApp) {
-    const {headline, lines, image, choices} = app.view()
+    const {headline, lines, image, choices, jobs} = app.view()
     return `${this.head(app.title, app.code)}
       <section class="oz-phone-chapter"><h2>${esc(headline)}</h2>
         ${lines.map(line => `<p>${esc(line)}</p>`).join('')}
         ${image?.startsWith('data:image/jpeg;base64,') ? `<img class="oz-phone-photo" src="${esc(image)}" alt="Latest in-game photograph">` : ''}
-        <div class="oz-phone-contactactions">${choices.map(choice => `<button type="button" class="oz-phone-action"
-          data-phone="app-action:${esc(choice.id)}" data-focus="app-action-${esc(choice.id)}"${choice.disabled ? ' disabled' : ''}>${esc(choice.label)}</button>`).join('')}</div>
-      </section>`
+        ${choices.length ? `<div class="oz-phone-contactactions">${choices.map(choice => `<button type="button" class="oz-phone-action"
+          data-phone="app-action:${esc(choice.id)}" data-focus="app-action-${esc(choice.id)}"${choice.disabled ? ' disabled' : ''}>${esc(choice.label)}</button>`).join('')}</div>` : ''}
+      </section>${jobs?.length ? this.streetJobs(jobs) : ''}`
+  }
+
+  private streetJobs(jobs: readonly StreetJobCard[]) {
+    return `<section class="oz-phone-jobs" aria-label="Side jobs">
+      ${jobs.map(job => {
+        const id = esc(job.id), name = esc(job.name), value = streetJobValue(job)
+        return `<article class="oz-phone-job" data-status="${job.status}">
+          <div class="oz-phone-job-heading"><small>${streetJobCategory[job.category]}</small><span>${streetJobStatus[job.status]}</span></div>
+          <h3>${name}</h3>
+          <p>${esc(job.description)}</p>
+          ${job.progress ? `<p class="oz-phone-job-progress">${esc(job.progress)}</p>` : ''}
+          <div class="oz-phone-job-value"><strong>${streetJobPayout(job)}</strong>${value ? `<span>${value}</span>` : ''}</div>
+          <div class="oz-phone-job-actions">
+            ${job.status === 'available' ? `<button type="button" class="oz-phone-action" data-phone="app-action:start:${id}" data-focus="job-start-${id}" aria-label="Start ${name}">Start</button>` : ''}
+            <button type="button" class="oz-phone-action" data-phone="app-action:map:${id}" data-focus="job-map-${id}" aria-label="Show ${name} on map">Show on map</button>
+          </div>
+        </article>`
+      }).join('')}
+    </section>`
   }
 
   private messages(state: PhoneState): string {

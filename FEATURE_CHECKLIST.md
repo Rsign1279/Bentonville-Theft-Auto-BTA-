@@ -156,3 +156,13 @@ Same projection; Crystal Bridges (real ~1.1 km N, game (429, -670)) sets the nor
 | Protective padding | Fit armor for free at Motor Works. Padding absorbs damage before health and persists in the local journal. Old saves start with empty armor, and exhibition races keep the town loadout separate. |
 | Vehicle instruments | Original make and model, MPH, forward or reverse gear, fuel and tank capacity in liters, engine health, body condition and damage, model performance specifications, and the current station and track. |
 | Input and verification | Keyboard and Xbox station shortcuts, touch map and station buttons, and a contextual touch enter/exit control. [HUD controls, coverage, and matched scene measurements](docs/COCKPIT-HUD.md) |
+
+## Side jobs and street activities
+
+| Area | Implementation |
+| --- | --- |
+| Vehicle taking | Low-speed civilian cars have an animated driver door and an unhurt driver exit. The player can take a bicycle or Mossline Skipper scooter from marked street curb locations. |
+| Street actions | Two original pop-up shops carry small items. Street pedestrians carry one wallet each per save. Cash and the dollar value appear together when an item or wallet is taken. Benches and bins can be tipped. The original Prism Wave pickup fires a bright pulse that briefly dazes pedestrians. |
+| Boundaries and pursuit | Schools, the Community Center, named landmark grounds, and interiors are excluded from these street actions. Protected areas apply to the player and target. Street incidents feed the existing pursuit, radar and escape systems. |
+| Side Jobs board | Nine jobs span car retrieval, a bike or scooter run, getaway driving, a pursuit challenge, collectibles, a timed race and odd jobs. The map and phone show the job location, checkpoint progress, payout, and assigned vehicle value where applicable. The field journal saves earned payouts and checkpoints. |
+| Input and verification | Keyboard, controller, and contextual touch actions use the same gameplay rules. [Controls, verification, and matched scenes](docs/STREET-JOBS.md) |

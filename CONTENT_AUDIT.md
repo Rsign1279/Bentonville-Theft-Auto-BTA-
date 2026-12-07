@@ -182,3 +182,13 @@ and online moderation are part of the Phase 6 regression runs. [Realism review](
 | Pursuit | Colored blips and heading cones represent nearby game patrols. With reduced motion enabled, blips use a steady color and the HUD removes its decorative animations. |
 | Online privacy | Teammate dots use the existing invited lobby positions. Invite codes, preset quick chat, and moderation govern multiplayer. The real-money control is disabled. |
 | Licensed material | The radar draws from the game's credited street data, and the dashboard names stations and tracks from the existing licensed catalog. [Credits](CREDITS.md#radar-and-vehicle-dashboard) |
+
+## Side jobs and street activities
+
+| Area | Review |
+| --- | --- |
+| Cartoon action | Civilian drivers stumble away unhurt. Street punches, shoves and Prism Wave pulses briefly daze eligible pedestrians. They rise and move away or ward the player off. The visuals use poses and colored light, with no blood, injury effects, deaths or realistic weapons. The existing tackle is unchanged. |
+| Fictional targets | Thimblefern Paper Cart and Buttonpine Pocket Goods are original pop-up shops. Their goods and loose wallets award fictional in-game dollars. Job assignments use fictional cars and curbside contacts. |
+| Protected places | The street rules cover the player, target and reach between them. They exclude all building interiors and protected outdoor sites, including schools, the Community Center and real landmark grounds. After the Closing Bell describes an authorized gallery security drill with a signed-out reproduction. |
+| Online and payments | Street actions and payouts are local and disabled in active online sessions. Invite codes, preset quick chat and moderation remain the online controls. The real-money purchase control remains disabled. |
+| Asset provenance | The kiosks, pulse pickup, reactions, scooter styling and job copy were created for the game. [Credits](CREDITS.md#side-jobs-and-street-activities) |

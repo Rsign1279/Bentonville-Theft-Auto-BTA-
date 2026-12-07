@@ -3,7 +3,7 @@ import {circleBox} from '../core/spatial';
 import {angleDelta,clamp} from '../core/time';
 import type {Models} from './models';
 import {Ped} from './ped';
-import {PlayerGait} from './playerGait';
+import {PlayerGait,type StreetGesture} from './playerGait';
 import type {LeadAppearance} from './leadAppearance';
 import type {Vehicle} from './vehicle';
 import {wetSwimAppearance} from '../world/swimmerPose';
@@ -37,6 +37,8 @@ export class Player extends Ped {
   get appearance(){return this.heroAppearance}
   get previousJumpHeight(){return this.previousY}
   get armor(){return this.protection}
+
+  streetGesture(kind:StreetGesture){this.gait.beginStreetGesture(kind)}
 
   setArmor(value=0){
     this.protection=Number.isFinite(value)?clamp(value,0,100):0;

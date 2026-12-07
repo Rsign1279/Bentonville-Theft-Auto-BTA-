@@ -1,27 +1,75 @@
-import {Vehicle,paints,types} from '../entities/vehicle';
+import {Vehicle,bodyStyles,paints,types} from '../entities/vehicle';
+import {Ped} from '../entities/ped';
+import type {Models} from '../entities/models';
 import {sweepPassiveVehicle} from '../entities/passiveVehicleSweep';
 import {Lane,RoadGraph,lanePose} from '../world/roadGraph';
 import {Rng} from '../core/rng';
 import {clamp,angleDelta} from '../core/time';
 
 type MotionGuard = (vehicle:Vehicle,fromX:number,fromZ:number,toX:number,toZ:number,toYaw:number) => number;
+type DriverStep = (driver:Ped,toX:number,toZ:number,vehicle:Vehicle) => {x:number;z:number;y?:number};
 type TrafficAgent = {lane:Lane;s:number;car:Vehicle;blockedFor:number;retreat:number;junction:Lane|null;retry:number};
+type DriverExit = {driver:Ped;vehicle:Vehicle|null;time:number;awayX:number;awayZ:number};
+type StreetFilter = boolean | ((vehicle:Vehicle) => boolean);
+export type TrafficSeat = {vehicle:Vehicle;taking:boolean;label:string};
+export type DriverWitness = {id:string;kind:'owner';name:string;x:number;z:number};
+export type TrafficSeatResult = TrafficSeat & {stolenValue:number;witness?:DriverWitness};
 const junctionClearance=13;
+export const streetScooterLocation = {x:-187,z:40.8,yaw:Math.PI/2} as const;
+export const streetBikeLocation = {x:-191,z:31.4,yaw:-Math.PI/2} as const;
+const scooterSlot=23,streetBikeSlot=24;
+const streetBikeReceipt=1,scooterReceipt=2;
+const streetValues = {Courier:65,Wagon:78,Sprint:92,GT:115,Bike:16,Scooter:29} as const;
+const canTakeMovingAt = 3.4;
+const driverExitDuration = 5;
 
 export class Traffic {
   cars:Vehicle[]=[];private agents:TrafficAgent[]=[];private rng=new Rng(391);
   private motionGuard?:MotionGuard;
+  private driverStep?:DriverStep;
+  private streetJob:Vehicle|null=null;
+  private readonly drivers:DriverExit[]=Array.from({length:3},(_,index)=>({
+    driver:new Ped(index+3),vehicle:null,time:0,awayX:0,awayZ:0,
+  }));
+  private driverCount=0;
+  get activeDriverExits(){return this.driverCount}
   private readonly junctions=new Map<string,TrafficAgent>();
 
   constructor(public graph:RoadGraph){
-    for(let i=0;i<24;i++)this.cars.push(new Vehicle(i));
+    for(let i=0;i<=streetBikeSlot;i++)this.cars.push(new Vehicle(i));
     for(let i=0;i<12;i++)this.agents.push({lane:graph.lanes[0],s:0,car:this.cars[i],blockedFor:0,retreat:0,junction:null,retry:0});
     this.reset(7,33);
   }
   setMotionGuard(guard:MotionGuard){this.motionGuard=guard}
+  setDriverStep(step:DriverStep){this.driverStep=step}
+  /** The caller also registers this preallocated slot in cars for all existing world queries. */
+  setStreetJobVehicle(vehicle:Vehicle){this.streetJob=vehicle}
+
+  get parkedStreetReceipts(){
+    return (this.cars[streetBikeSlot].takenFromStreet?streetBikeReceipt:0)|
+      (this.cars[scooterSlot].takenFromStreet?scooterReceipt:0);
+  }
+
+  /** Call after resetting traffic and before offering the player's saved ride. */
+  restoreParkedStreetReceipts(raw:unknown){
+    if(typeof raw!=='number'||!Number.isInteger(raw)||raw<0||raw>(streetBikeReceipt|scooterReceipt))return;
+    if(raw&streetBikeReceipt){
+      this.cars[streetBikeSlot].takenFromStreet=true;
+      this.cars[streetBikeSlot].active=false;
+    }
+    if(raw&scooterReceipt){
+      this.cars[scooterSlot].takenFromStreet=true;
+      this.cars[scooterSlot].active=false;
+    }
+  }
 
   reset(x:number,z:number){this.rng=new Rng(391);this.junctions.clear();for(const c of this.cars){c.active=c.occupied=false}for(let i=0;i<this.agents.length;i++)this.spawn(i,x,z);
+    this.driverCount=0;
+    for(const exit of this.drivers)exit.vehicle=null;
     this.cars[12].place('Courier',2,33,-Math.PI/2).color=paints[1];this.cars[13].place('Bike',10,27,-Math.PI/2);
+    const scooter=streetScooterLocation,bike=streetBikeLocation;
+    this.cars[scooterSlot].place('Scooter',scooter.x,scooter.z,scooter.yaw).color=0x67afa3;
+    this.cars[streetBikeSlot].place('Bike',bike.x,bike.z,bike.yaw);
   }
   offer(kind:string,x:number,z:number,yaw:number){let c=this.cars[14];for(let i=14;i<20;i++){const a=this.cars[i];if(!a.active){c=a;break}if(!a.occupied&&(c.occupied||Math.hypot(a.x-x,a.z-z)>Math.hypot(c.x-x,c.z-z)))c=a}
     c.place(kind,x,z,yaw).color=paints[this.rng.int(paints.length)];return c;
@@ -127,6 +175,7 @@ export class Traffic {
   }
 
   update(dt:number,x:number,z:number,t:number){
+    if(this.driverCount)this.updateDrivers(dt);
     for(let i=0;i<this.agents.length;i++){const a=this.agents[i],c=a.car;if(c.occupied){this.releaseJunction(a);continue}
       if(!c.active||Math.hypot(c.x-x,c.z-z)>260){this.spawn(i,x,z);continue}
       if(!c.traffic){this.releaseJunction(a);continue}
@@ -154,4 +203,111 @@ export class Traffic {
     }
   }
   closest(x:number,z:number,range=5.2){let best:Vehicle|null=null;for(const c of this.cars){if(!c.active||c.occupied)continue;const d=Math.hypot(c.x-x,c.z-z);if(d<range){range=d;best=c}}return best}
+
+  /** Lent starter rides and vehicles issued by the fleet or story keep their normal enter action. */
+  isStreetVehicle(vehicle:Vehicle){
+    return !vehicle.police&&(vehicle===this.streetJob||vehicle===this.cars[scooterSlot]||vehicle===this.cars[streetBikeSlot]||
+      this.agents[vehicle.id]?.car===vehicle&&vehicle.traffic);
+  }
+
+  approach(x:number,z:number,allowStreet:StreetFilter=true):TrafficSeat|null{
+    let best:TrafficSeat|null=null,nearest=5.2**2;
+    for(const vehicle of this.cars){
+      if(!vehicle.active||vehicle.occupied||vehicle.police)continue;
+      const range=(vehicle.x-x)**2+(vehicle.z-z)**2;
+      if(range>=nearest)continue;
+      const taking=this.isStreetVehicle(vehicle)&&!vehicle.takenFromStreet;
+      if(taking&&(!allowStreet||typeof allowStreet==='function'&&!allowStreet(vehicle)||!this.atStreetSeat(vehicle,x,z)))continue;
+      nearest=range;
+      best={vehicle,taking,label:this.seatLabel(vehicle,taking)};
+    }
+    return best;
+  }
+
+  takeSeat(vehicle:Vehicle,x:number,z:number,t:number):TrafficSeatResult|null{
+    if(!vehicle.active||vehicle.occupied||vehicle.police||
+      (vehicle.x-x)**2+(vehicle.z-z)**2>=5.2**2||!this.cars.includes(vehicle))return null;
+    const taking=this.isStreetVehicle(vehicle)&&!vehicle.takenFromStreet;
+    const label=this.seatLabel(vehicle,taking);
+    if(!taking)return {vehicle,taking,label,stolenValue:0};
+    if(!this.atStreetSeat(vehicle,x,z))return null;
+    const type=vehicle.scooter?'Scooter':vehicle.kind;
+    const value=streetValues[type as keyof typeof streetValues]??streetValues.Courier;
+    const driver=vehicle.traffic&&type!=='Bike'&&type!=='Scooter';
+    vehicle.takenFromStreet=true;
+    if(vehicle.traffic){
+      const agent=this.agents[vehicle.id];
+      if(agent?.car===vehicle)this.releaseJunction(agent);
+      vehicle.traffic=false;
+    }
+    vehicle.speed=vehicle.vx=vehicle.vz=0;
+    let witness:DriverWitness|undefined;
+    if(driver){
+      vehicle.beginDriverExit(t);
+      witness=this.startDriverExit(vehicle);
+    }
+    return {vehicle,taking,label,stolenValue:value,witness};
+  }
+
+  private atStreetSeat(vehicle:Vehicle,x:number,z:number){
+    if(Math.abs(vehicle.speed)>canTakeMovingAt||vehicle.vx**2+vehicle.vz**2>canTakeMovingAt**2)return false;
+    const dx=x-vehicle.x,dz=z-vehicle.z;
+    if(vehicle.kind==='Bike')return dx**2+dz**2<=2.35**2;
+    if(!vehicle.traffic)return dx**2+dz**2<=3.55**2;
+    const sin=Math.sin(vehicle.yaw),cos=Math.cos(vehicle.yaw);
+    const across=dx*cos-dz*sin,along=dx*sin+dz*cos;
+    const width=(bodyStyles[vehicle.kind as keyof typeof bodyStyles]??bodyStyles.Courier).width;
+    return across<=-width*.31&&across>=-width*.5-1.28&&Math.abs(along-.12)<1.34;
+  }
+
+  private seatLabel(vehicle:Vehicle,taking:boolean){
+    if(vehicle.scooter)return taking?'Take electric scooter':'Mount electric scooter';
+    if(vehicle.kind==='Bike')return taking?'Take trail bike':'Mount trail bike';
+    return taking?(vehicle.traffic?'Open driver door':`Take ${vehicle.kind}`):`Enter ${vehicle.kind}`;
+  }
+
+  private startDriverExit(vehicle:Vehicle){
+    const exit=this.drivers.find(exit=>!exit.vehicle)??this.drivers.reduce((a,b)=>a.time>b.time?a:b);
+    if(!exit.vehicle)this.driverCount++;
+    exit.vehicle=vehicle;
+    exit.time=0;
+    const sin=Math.sin(vehicle.yaw),cos=Math.cos(vehicle.yaw);
+    exit.awayX=-cos;exit.awayZ=sin;
+    const actor=exit.driver;
+    actor.x=vehicle.x+exit.awayX*1.34+sin*.13;
+    actor.z=vehicle.z+exit.awayZ*1.34+cos*.13;
+    actor.y=vehicle.bodyHeight;
+    actor.yaw=Math.atan2(exit.awayX,exit.awayZ);
+    actor.life=actor.pace=actor.stride=actor.stun=0;
+    if(vehicle.id%3!==0)return {id:`driver-${vehicle.id}`,kind:'owner' as const,name:'Driver',x:actor.x,z:actor.z};
+  }
+
+  private updateDrivers(dt:number){
+    if(dt<=0)return;
+    for(const exit of this.drivers){
+      if(!exit.vehicle)continue;
+      exit.time+=dt;
+      if(exit.time>=driverExitDuration){
+        exit.vehicle=null;
+        this.driverCount--;
+        continue;
+      }
+      const actor=exit.driver,pace=exit.time<.43?1.55:3.75;
+      const x=actor.x+exit.awayX*dt*pace,z=actor.z+exit.awayZ*dt*pace;
+      const step=this.driverStep?.(actor,x,z,exit.vehicle)??{x,z};
+      actor.animate(dt,Math.hypot(step.x-actor.x,step.z-actor.z)/dt);
+      actor.x=step.x;actor.z=step.z;actor.y=step.y??actor.y;
+    }
+  }
+
+  drawDrivers(models:Models,visible:(x:number,z:number)=>boolean){
+    if(!this.driverCount)return;
+    for(const exit of this.drivers){
+      if(!exit.vehicle||!visible(exit.driver.x,exit.driver.z)||
+        models.remaining('box')<84||models.remaining('round')<48)continue;
+      const actor=exit.driver,stumble=Math.max(0,1-exit.time/.55);
+      actor.draw(models,{x:actor.x,y:actor.y,z:actor.z,yaw:actor.yaw,
+        roll:Math.sin(exit.time*18)*stumble*.27,pitch:-stumble*.15});
+    }
+  }
 }

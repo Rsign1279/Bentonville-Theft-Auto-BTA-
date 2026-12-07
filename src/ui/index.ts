@@ -1,6 +1,8 @@
 import './style.css'
 import './outcome.css'
 import './hud.css'
+import './streetJobs.css'
+import './streetControls.css'
 import { Atlas } from './atlas'
 import { Radar, type RadarPolice } from './radar'
 import type { VehicleTelemetry } from './vehicleTelemetry'
@@ -10,6 +12,7 @@ import { raceModes } from '../systems/remasterRaces'
 import { radioStations } from '../systems/radio'
 import { onlineConfigured } from '../online/config'
 import { readSave } from '../systems/save'
+import { streetJobCategory, streetJobPayout, streetJobStatus, streetJobValue, type StreetJobCard } from './streetJobCards'
 const SAFE_PREFIX = 'Safe zone · '
 import type { EvidenceBadge, EvidenceKind } from '../systems/regionalReactions'
 
@@ -21,6 +24,9 @@ export interface HudState extends Point {
   police?: readonly RadarPolice[]
   controller?: boolean
   seatAction?: string
+  streetActions?: boolean
+  streetPulse?: boolean
+  streetInteract?: string
   missions?: (Point & { name?: string })[]
   evidence?: readonly EvidenceBadge[]
   /** Remaining breath from 0 to 1. Supply it while the player is underwater. */
@@ -37,6 +43,10 @@ const link = (id: string, text: string) => `<button type="button" class="oz-link
 const controls = [
   ['W A S D', 'Move / drive'], ['Mouse', 'Look around'], ['Shift', 'Sprint / handbrake'], ['Space', 'Jump / handbrake'],
   ['Ctrl', 'Sneak'], ['E', 'Mount / exit'], ['F', 'Interact'], ['C', 'Camera'], ['R / ↓', 'Next / previous station'], ['J / I', 'Switch leads / Meet Up'], ['M', 'Field map'], ['U', 'Phone'], ['Esc / P', 'Pause'],
+]
+const streetControls = [
+  ['E', 'Take an available vehicle'], ['F', 'Use a street prop or job marker'],
+  ['I', 'Take a wallet'], ['Z / X', 'Punch / shove'], ['N', 'Use the equipped glow blaster'],
 ]
 const prices = [450, 700, 1100, 1600], vehicles = ['Courier', 'Wagon', 'Sprint', 'GT']
 const money = (v: number) => '$' + Math.round(v).toLocaleString('en-US')
@@ -68,6 +78,9 @@ export class UI {
   private winterLights = true
   private audioMuted = false
   private openMap = false
+  private streetJobs: readonly StreetJobCard[] = []
+  private streetJobsView?: () => readonly StreetJobCard[]
+  private readonly streetPointer = window.matchMedia('(pointer: coarse)')
   private page = 'home'
   private state?: HudState
   private settings: Record<string, number>
@@ -109,14 +122,27 @@ export class UI {
         </div>
         <button type="button" class="oz-phone-shortcut" data-ui="phone" data-action="phone" aria-label="Open phone" hidden><span aria-hidden="true">▯</span> Phone <kbd class="oz-key">U</kbd><small data-ui="phoneBadge"></small></button>
         <button type="button" class="oz-touch-seat" data-ui="touchSeat" data-action="hudSeat" hidden></button>
+        <div class="oz-street-touch" data-ui="streetTouch" hidden>
+          <button type="button" data-action="street-interact" data-ui="streetInteract" hidden>Interact</button>
+          <details data-ui="streetActions" hidden>
+            <summary>Street actions</summary>
+            <div class="oz-street-buttons">
+              <button type="button" data-action="street-wallet">Take wallet</button>
+              <button type="button" data-action="street-punch">Punch</button>
+              <button type="button" data-action="street-shove">Shove</button>
+              <button type="button" data-action="street-pulse" data-ui="streetPulse" hidden>Glow pulse</button>
+            </div>
+          </details>
+        </div>
         <button type="button" class="oz-phone-shortcut oz-shop-shortcut" data-ui="shopRecreation" data-action="shopRecreation" hidden>Store counter <kbd class="oz-key">H</kbd></button>
         <div class="oz-gear-shortcut" data-ui="inventory" hidden><span data-ui="inventoryCue"></span><div><button type="button" data-ui="firstAid" data-action="firstAid"><kbd>1</kbd> First aid</button><button type="button" data-ui="repairGear" data-action="repairGear"><kbd>2</kbd> Repair</button><button type="button" data-ui="pulseGear" data-action="pulseGear"><kbd>G</kbd> Pulse</button></div></div>
         <div class="oz-prompt" data-ui="prompt" hidden></div>
       </section>
       <section class="oz-atlas" data-ui="map" aria-label="Bentonville map" hidden><header><div><h2>Bentonville</h2><span class="oz-eyebrow">Regional field map &nbsp;/&nbsp; 01</span></div><button type="button" data-action="mapClose">Close map ×</button></header>
         <div class="oz-map-wrap"><canvas class="oz-full" data-ui="full" aria-label="Interactive field map. Drag to pan, click to mark a waypoint."></canvas><div class="oz-map-tools"><button type="button" data-action="zoomIn" aria-label="Zoom in">+</button><button type="button" data-action="zoomOut" aria-label="Zoom out">−</button><button type="button" data-action="locate">Locate me</button></div>
-        <details class="oz-index"${innerWidth >= 980 ? ' open' : ''}><summary>Contract index <span>03</span></summary><div class="oz-index-list">${missionPins.map((p,i)=>`<button type="button" data-action="markContract" data-index="${i}"><i>0${i + 1}</i><div><b>${p.name}</b><small>${['Courier dispatch','Trail time trial','Museum operation'][i]}</small></div><em>↗</em></button>`).join('')}</div></details></div>
-        <footer class="oz-legend"><div><span><b class="you">▲</b>You</span><span><b class="target">◆</b>Contract</span><span><b class="pin">◆</b>Waypoint</span></div><span>Drag to pan · Click to mark · <a class="oz-link" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></span></footer></section>
+        <details class="oz-index" name="atlas-index"${innerWidth >= 980 ? ' open' : ''}><summary>Contract index <span>03</span></summary><div class="oz-index-list">${missionPins.map((p,i)=>`<button type="button" data-action="markContract" data-index="${i}"><i>0${i + 1}</i><div><b>${p.name}</b><small>${['Courier dispatch','Trail time trial','Museum operation'][i]}</small></div><em>↗</em></button>`).join('')}</div></details>
+        <details class="oz-index oz-street-jobs" name="atlas-index" data-ui="streetJobs" hidden><summary>Side jobs <span data-ui="streetJobsCount"></span></summary><div class="oz-index-list oz-street-jobs-list" data-ui="streetJobsList"></div></details></div>
+        <footer class="oz-legend"><div><span><b class="you">▲</b>You</span><span><b class="target">◆</b>Contract</span><span><b class="pin">◆</b>Waypoint</span><span data-ui="streetJobsLegend" hidden><b class="job">●</b>Side job</span></div><span>Drag to pan · Click to mark · <a class="oz-link" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></span></footer></section>
       <section class="oz-veil" data-ui="veil" role="dialog" aria-modal="true" aria-labelledby="oz-dialog-title" hidden><div class="oz-card" data-ui="card"></div></section>
       <div class="oz-toast" data-ui="toast" role="status" hidden></div>`
     document.body.appendChild(this.root)
@@ -133,6 +159,11 @@ export class UI {
       if (a === 'zoomIn' || a === 'zoomOut') { this.atlas.scale(a === 'zoomIn' ? 1.45 : 1 / 1.45); return }
       if (a === 'locate') { this.atlas.locate(); return }
       if (a === 'markContract') { const p = missionPins[Number(button.dataset.index)]; if (p) this.atlas.markContract(p); return }
+      if (a === 'markStreetJob') {
+        const job = this.streetJobs[Number(button.dataset.index)]
+        if (job) this.atlas.markContract({ ...job.location, name: job.name })
+        return
+      }
       this.callback(a, a === 'buy' ? Number(button.dataset.index) : undefined)
     })
     this.root.addEventListener('change', e => {
@@ -202,7 +233,13 @@ export class UI {
       p.innerHTML = `<div class="oz-eyebrow oz-kicker"><i></i> Field manual / 02</div><h2>Settings</h2><label class="oz-pair"><span>Graphics preset</span><select class="oz-value" data-setting="quality">${['performance','balanced','cinematic'].map(x=>`<option value="${x}"${this.quality===x?' selected':''}>${x[0].toUpperCase()+x.slice(1)}</option>`).join('')}</select></label>${Object.entries(settings).map(([name, opts], i) => `<label class="oz-pair"><span>${['Dynamic shadows', 'Render resolution', 'View distance'][i]}</span><select class="oz-value" data-setting="${name}">${opts.map(([value, label]) => `<option value="${value}"${this.settings[name] === value ? ' selected' : ''}>${label}</option>`).join('')}</select></label>`).join('')}<label class="oz-pair"><span>Square holiday lights</span><select class="oz-value" data-setting="winter"><option value="1"${this.winterLights?' selected':''}>On at night</option><option value="0"${this.winterLights?'':' selected'}>Off</option></select></label><label class="oz-pair"><span>Vehicle radio</span><select class="oz-value" data-setting="mute"><option value="0"${this.audioMuted?'':' selected'}>On</option><option value="1"${this.audioMuted?' selected':''}>Muted</option></select></label><div class="oz-links">${link('home', '← Back')}</div>`; return
     }
     if (this.page === 'controls') {
-      p.innerHTML = `<div class="oz-eyebrow oz-kicker"><i></i> Field manual / 01</div><h2>In the field</h2><div class="oz-controls">${controls.map(([key, use]) => `<div class="oz-pair"><span>${use}</span><kbd class="oz-key">${key}</kbd></div>`).join('')}</div><p class="oz-desc">Xbox: left stick moves or steers, RT accelerates, LT brakes, right stick looks, LB enters or exits, B interacts, A jumps or handbrakes, Menu pauses. X tunes to the next station and D-pad down tunes to the previous station. In the Detour, hold D-pad right to open the crew choices.</p><div class="oz-links">${link('home', '← Back')}<a class="oz-link" href="./pad-check.html" target="_blank" rel="noopener">Controller checker ↗</a></div>`; return
+      const rows = (items: string[][]) => items.map(([key, use]) =>
+        `<div class="oz-pair"><span>${use}</span><kbd class="oz-key">${key}</kbd></div>`).join('')
+      p.innerHTML = `<div class="oz-eyebrow oz-kicker"><i></i> Field manual / 01</div><h2>In the field</h2><div class="oz-controls">${rows(controls)}</div>
+        <h3 class="oz-controls-title">Street actions</h3><div class="oz-controls">${rows(streetControls)}</div>
+        <p class="oz-desc">Street actions are available in solo free roam away from protected places.</p>
+        <p class="oz-desc">Xbox controls use the left stick to move or steer and the right stick to look. RT accelerates, LT brakes, LB enters or exits, B interacts, A jumps or handbrakes, and Menu pauses. X and D-pad down tune the radio. Hold RB and press B for wallet, A for punch, X for shove, or Y for glow pulse. In the Detour, hold D-pad right to open crew choices.</p>
+        <div class="oz-links">${link('home', '← Back')}<a class="oz-link" href="./pad-check.html" target="_blank" rel="noopener">Controller checker ↗</a></div>`; return
     }
     if (this.page === 'credits') {
       p.innerHTML = `<h2>Credits</h2><div class="oz-links">${link('home', '← Back')}</div>
@@ -289,8 +326,20 @@ export class UI {
     } else if (!this.nodes.breath.hidden) this.nodes.breath.hidden = true
     this.updateDashboard(s)
     this.text('touchSeat',s.seatAction??''); this.show('touchSeat',!!s.seatAction)
+    if (this.streetPointer.matches) this.updateStreetTouch(s)
     this.text('prompt', s.prompt); this.show('prompt',!!s.prompt)
     this.radar.render(s,this.atlas.marked)
+  }
+  private updateStreetTouch(s: HudState) {
+    const hasActions = !!s.streetActions, interaction = s.streetInteract ?? ''
+    if (!hasActions && !interaction && this.nodes.streetTouch.hidden) return
+    this.show('streetTouch', hasActions || !!interaction)
+    this.show('streetActions', hasActions)
+    this.show('streetPulse', hasActions && !!s.streetPulse)
+    this.show('streetInteract', !!interaction)
+    if (this.nodes.streetInteract.title !== interaction) this.nodes.streetInteract.title = interaction
+    const details = this.nodes.streetActions as HTMLDetailsElement
+    if (!hasActions && details.open) details.open = false
   }
   private updateDashboard(s: HudState) {
     this.show('readout',!!s.vehicle)
@@ -319,6 +368,41 @@ export class UI {
   private drawAtlas() {
     if (this.state) this.atlas.update({ ...this.state, missions: this.state.missions ?? missionPins })
     else this.atlas.render()
+  }
+  /** Read the local job catalog when the field map opens. */
+  setStreetJobs(view: () => readonly StreetJobCard[]) { this.streetJobsView = view }
+  private drawStreetJobs() {
+    const jobs = this.streetJobs = this.streetJobsView?.() ?? []
+    this.atlas.setStreetJobs(jobs)
+    this.show('streetJobs', !!jobs.length)
+    this.show('streetJobsLegend', !!jobs.length)
+    this.text('streetJobsCount', String(jobs.length))
+    this.nodes.streetJobsList.replaceChildren(...jobs.map((job, index) => {
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.dataset.action = 'markStreetJob'
+      button.dataset.index = String(index)
+      button.dataset.status = job.status
+      const text = document.createElement('span')
+      const title = document.createElement('b')
+      title.textContent = job.name
+      const summary = document.createElement('small')
+      summary.textContent = `${streetJobCategory[job.category]} · ${streetJobStatus[job.status]}`
+      const reward = document.createElement('small')
+      const value = streetJobValue(job)
+      reward.textContent = `${streetJobPayout(job)}${value ? ` · ${value}` : ''}`
+      text.append(title, summary, reward)
+      if (job.status === 'active' && job.progress) {
+        const progress = document.createElement('small')
+        progress.textContent = job.progress
+        text.append(progress)
+      }
+      const arrow = document.createElement('em')
+      arrow.textContent = '↗'
+      arrow.setAttribute('aria-hidden', 'true')
+      button.append(text, arrow)
+      return button
+    }))
   }
   /** Mark an exact waypoint from a phone app (app-to-map). */
   markWaypoint(p: { x: number; z: number; name: string }) { this.atlas.markContract(p) }
@@ -371,6 +455,9 @@ export class UI {
   }
   map(show: boolean) {
     this.openMap = show; this.nodes.map.hidden = !show; this.nodes.hud.hidden = show || this.mode !== 'playing'
-    if (show) { this.nodes.menu.hidden = this.nodes.veil.hidden = this.nodes.toast.hidden = true; this.atlas.reset(); this.drawAtlas(); this.focus(this.nodes.map) }
+    if (show) {
+      this.nodes.menu.hidden = this.nodes.veil.hidden = this.nodes.toast.hidden = true
+      this.atlas.reset(); this.drawStreetJobs(); this.drawAtlas(); this.focus(this.nodes.map)
+    }
   }
 }

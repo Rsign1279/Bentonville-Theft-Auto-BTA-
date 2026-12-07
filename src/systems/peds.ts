@@ -2,16 +2,128 @@ import {RoadGraph,Lane} from '../world/roadGraph';
 import {Ped} from '../entities/ped';
 import {Rng} from '../core/rng';
 import {clamp,angleDelta} from '../core/time';
+
+export type StreetStrike='punch'|'shove'|'pulse';
+type StreetActor={x:number;z:number;yaw:number};
+type StreetTarget={ped:Ped;index:number};
+type StreetMove=(fromX:number,fromZ:number,toX:number,toZ:number)=>boolean;
+type StreetOptions={canMove:StreetMove;pushback?:(index:number)=>void};
+type StreetMood='calm'|'dazed'|'rising'|'fleeing'|'pushback';
+type StreetResponse={
+  age:number;daze:number;push:number;dx:number;dz:number;ward:boolean;warded:boolean;mood:StreetMood;
+};
+const pedestrianCount=14;
+const walletBits=(1<<pedestrianCount)-1;
+const fallTime=.24;
+const riseTime=.36;
+const wardTime=.64;
+const fleeTime=2.55;
+const strikeMotion:Record<StreetStrike,{range:number;daze:number;push:number}>={
+  punch:{range:1.7,daze:2.1,push:1.1},
+  shove:{range:1.85,daze:1.65,push:1.65},
+  pulse:{range:8,daze:2.55,push:1.2},
+};
+const smooth=(t:number)=>t*t*(3-2*t);
+
 export class Peds {
   list:Ped[]=[];private rng=new Rng(86);
-  private routes:{l:Lane,s:number,cross:number,side:number}[]=[];
-  constructor(private graph:RoadGraph){for(let i=0;i<14;i++){this.list.push(new Ped(i));this.routes.push({l:graph.lanes[0],s:0,cross:0,side:1})}this.reset(7,33)}
-  reset(x:number,z:number){this.rng=new Rng(86);for(let i=0;i<this.list.length;i++){this.list[i].stride=this.list[i].pace=0;this.spawn(i,x,z)}}
-  private spawn(i:number,x:number,z:number){const a=this.routes[i],p=this.list[i],ang=this.rng.next()*Math.PI*2,dist=15+this.rng.next()*100,n=this.graph.nearest(x+Math.sin(ang)*dist,z+Math.cos(ang)*dist,this.rng,true);
-    a.l=n.lane;a.s=clamp(n.s,2,Math.max(2,n.lane.len-2));a.cross=0;a.side=1;p.stun=0;const l=a.l,w=l.width*.5+1.6;p.x=l.x+l.dx*a.s-l.dz*w;p.z=l.z+l.dz*a.s+l.dx*w;p.yaw=Math.atan2(l.dx,l.dz);
+  private routes:{l:Lane,s:number,cross:number,side:number;street?:StreetResponse}[]=[];
+  private takenWallets=0;
+  constructor(private graph:RoadGraph){for(let i=0;i<pedestrianCount;i++){this.list.push(new Ped(i));this.routes.push({l:graph.lanes[0],s:0,cross:0,side:1})}this.reset(7,33)}
+  reset(x:number,z:number){this.rng=new Rng(86);this.takenWallets=0;for(let i=0;i<this.list.length;i++){this.list[i].stride=this.list[i].pace=0;this.spawn(i,x,z)}}
+
+  get walletMask(){return this.takenWallets}
+  restoreWallets(raw:unknown){
+    this.takenWallets=typeof raw==='number'&&Number.isInteger(raw)&&raw>=0&&raw<=walletBits?raw:0;
   }
-  update(dt:number,x:number,z:number,time:number){for(let i=0;i<this.list.length;i++){const p=this.list[i],a=this.routes[i];
+  streetMood(index:number):StreetMood{return this.routes[index]?.street?.mood??'calm'}
+
+  private target(actor:StreetActor,range:number,allowed:(x:number,z:number)=>boolean,blocked:StreetMove,
+    eligible:(index:number)=>boolean):StreetTarget|null{
+    if(!allowed(actor.x,actor.z))return null;
+    const fx=Math.sin(actor.yaw),fz=Math.cos(actor.yaw);
+    let index=-1,closest=range;
+    for(let i=0;i<this.list.length;i++){
+      const ped=this.list[i];
+      if(!ped.active||ped.cop||ped.stun>0||this.routes[i].street||!eligible(i))continue;
+      const dx=ped.x-actor.x,dz=ped.z-actor.z,distance=Math.hypot(dx,dz);
+      if(distance>closest||distance>.15&&fx*dx+fz*dz<distance*.5)continue;
+      if(!allowed(ped.x,ped.z)||blocked(actor.x,actor.z,ped.x,ped.z))continue;
+      closest=distance;index=i;
+    }
+    return index<0?null:{ped:this.list[index],index};
+  }
+
+  /** Wallet value is game currency. A saved walker slot pays at most once. */
+  wallet(actor:StreetActor,allowed:(x:number,z:number)=>boolean,blocked:StreetMove){
+    const result=this.target(actor,1.4,allowed,blocked,index=>!(this.takenWallets&(1<<index)));
+    if(!result)return null;
+    this.takenWallets|=1<<result.index;
+    return {...result,value:8+(result.index%5)*4};
+  }
+
+  /** Only existing ambient walkers react. Scripted characters and officers use separate pools. */
+  strike(actor:StreetActor,kind:StreetStrike,allowed:(x:number,z:number)=>boolean,blocked:StreetMove){
+    const {range,daze,push}=strikeMotion[kind],result=this.target(actor,range,allowed,blocked,()=>true);
+    if(!result)return null;
+    const {ped,index}=result,dx=ped.x-actor.x,dz=ped.z-actor.z,distance=Math.hypot(dx,dz);
+    this.routes[index].street={age:0,daze,push,dx:distance>.01?dx/distance:Math.sin(actor.yaw),
+      dz:distance>.01?dz/distance:Math.cos(actor.yaw),ward:kind!=='pulse'&&index%3===1,warded:false,mood:'dazed'};
+    // Older collision and encounter code can still recognize a walker sitting this out.
+    ped.stun=.001;
+    return result;
+  }
+
+  private moveResponse(ped:Ped,dx:number,dz:number,options?:StreetOptions){
+    const x=ped.x+dx,z=ped.z+dz;
+    if(options&&!options.canMove(ped.x,ped.z,x,z))return false;
+    ped.x=x;ped.z=z;return true;
+  }
+
+  private respond(index:number,ped:Ped,reaction:StreetResponse,dt:number,x:number,z:number,options?:StreetOptions){
+    reaction.age+=dt;
+    const {age,daze,dx,dz,push,ward}=reaction,standing=daze+riseTime;
+    if(age<standing){
+      reaction.mood=age<daze?'dazed':'rising';
+      const falling=smooth(Math.min(1,age/fallTime)),rising=smooth(clamp((age-daze)/riseTime,0,1));
+      if(age<fallTime)this.moveResponse(ped,dx*push*dt,dz*push*dt,options);
+      ped.streetFall=falling*(1-rising);
+      ped.streetDizzy=age>=fallTime&&age<daze;
+      ped.stun=Math.max(.001,ped.stun-dt);
+      ped.animate(dt,0);
+      return true;
+    }
+    ped.streetFall=0;ped.streetDizzy=false;ped.stun=Math.max(0,ped.stun-dt);
+    if(ward&&age<standing+wardTime){
+      reaction.mood='pushback';
+      const progress=(age-standing)/wardTime;
+      ped.streetWard=Math.sin(progress*Math.PI);
+      ped.yaw+=angleDelta(ped.yaw,Math.atan2(x-ped.x,z-ped.z))*Math.min(1,dt*12);
+      if(!reaction.warded&&progress>.42){
+        reaction.warded=true;
+        if(Math.hypot(x-ped.x,z-ped.z)<1.55)options?.pushback?.(index);
+      }
+      ped.animate(dt,0);
+      return true;
+    }
+    ped.streetWard=0;
+    if(age>=standing+fleeTime+(ward?wardTime:0))return false;
+    reaction.mood='fleeing';
+    const awayX=ped.x-x,awayZ=ped.z-z,distance=Math.hypot(awayX,awayZ);
+    const runX=distance>.07?awayX/distance:dx,runZ=distance>.07?awayZ/distance:dz;
+    const speed=2.7;
+    ped.yaw+=angleDelta(ped.yaw,Math.atan2(runX,runZ))*Math.min(1,dt*10);
+    const moved=this.moveResponse(ped,runX*dt*speed,runZ*dt*speed,options);
+    ped.animate(dt,moved?speed:0);
+    return true;
+  }
+
+  private spawn(i:number,x:number,z:number){const a=this.routes[i],p=this.list[i],ang=this.rng.next()*Math.PI*2,dist=15+this.rng.next()*100,n=this.graph.nearest(x+Math.sin(ang)*dist,z+Math.cos(ang)*dist,this.rng,true);
+    a.l=n.lane;a.s=clamp(n.s,2,Math.max(2,n.lane.len-2));a.cross=0;a.side=1;a.street=undefined;p.stun=p.streetFall=p.streetWard=0;p.streetDizzy=false;const l=a.l,w=l.width*.5+1.6;p.x=l.x+l.dx*a.s-l.dz*w;p.z=l.z+l.dz*a.s+l.dx*w;p.yaw=Math.atan2(l.dx,l.dz);
+  }
+  update(dt:number,x:number,z:number,time:number,street?:StreetOptions){for(let i=0;i<this.list.length;i++){const p=this.list[i],a=this.routes[i];
     if(Math.hypot(p.x-x,p.z-z)>170){this.spawn(i,x,z);continue}
+    if(a.street){if(this.respond(i,p,a.street,dt,x,z,street))continue;a.street=undefined}
     if(p.stun>0){p.stun-=dt;p.animate(dt,0);continue}
     const speed=1.05+(i%5)*.16;let l=a.l;
     if(a.cross!==0){

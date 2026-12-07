@@ -28,7 +28,8 @@ Node.js 22 is supported. The build serves its scripts, generated scenery, and li
 | R or ↑ / ↓ | Tune to the next / previous radio station |
 | U / D-pad ↑ | Open the field phone while stopped outside and clear of pursuit |
 | J / hold D-pad → | Switch leads when available. On a controller, use the Detour crew wheel and release Right to confirm. |
-| I | Meet up with or split from your partner during Detour free roam |
+| I | Snatch a loose wallet in eligible solo free roam, or manage your partner in Detour |
+| Z / X / N | Punch, shove, or use the Prism Wave after picking it up |
 | 1 / 2 / G | Use a first-aid pouch, use a repair kit in a car, or pulse the Fresh Paint practice boards |
 | M | Open the field map, mark a contract, or click to place a waypoint |
 | Esc / P | Pause. Use P if the browser consumes Esc to release the pointer. |
@@ -54,6 +55,12 @@ Player-controlled cars use a 60 Hz Rapier chassis with wheel-by-wheel suspension
 ## Radar and vehicle dashboard
 
 The circular radar shows nearby roads, shops, landmarks, objectives, and patrol directions during a pursuit. Health and armor sit beside the radar, with wanted stars in the upper-right corner. Fit protective padding for free at the Motor Works counter. The dashboard shows live vehicle and radio readings alongside model specifications. Xbox **X** tunes forward and **D-pad Down** tunes backward. On touch screens, use the visible map, station arrows, and contextual enter or exit button. [HUD controls, measurements, and screenshots](docs/COCKPIT-HUD.md)
+
+## Side jobs and street activities
+
+Open **Side Jobs** on the phone to start or track a vehicle retrieval, bike run, getaway, pursuit challenge, token hunt, timed sprint, or curbside errand. Use the Town Map's Side Jobs list to find the next marker. The field journal records completed checkpoints and payouts.
+
+In solo play, contextual actions include taking eligible civilian vehicles, tipping street furniture, and using the glowing Prism Wave pickup. Only the fictional Thimblefern Paper Cart and Buttonpine Pocket Goods kiosks offer shoplifting. School and civic safe zones, real landmarks, and building interiors stay protected. After the Closing Bell is an authorized gallery security drill with a training reproduction. [Controls, job payouts, and verification](docs/STREET-JOBS.md)
 
 ## The Bentonville Detour
 
