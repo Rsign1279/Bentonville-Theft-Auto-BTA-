@@ -303,6 +303,7 @@ export class Fabric {
   updateLight(night:number,wet:number,time:number,groundLight?:T.Color){
     setLighting(wet,groundLight);
     ;(this.mat.window as T.MeshLambertMaterial).emissiveIntensity=.88*night
+    ;(this.mat.facade as T.MeshLambertMaterial).emissiveIntensity=.63*night
     ;(this.mat.sashLit as T.MeshLambertMaterial).emissiveIntensity=.92*night
     ;(this.mat.churchWindow as T.MeshLambertMaterial).emissiveIntensity=.08+1.21*night
     ;(this.mat.lamp as T.MeshLambertMaterial).emissiveIntensity=1.52*night+.10

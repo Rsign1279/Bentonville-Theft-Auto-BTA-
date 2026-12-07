@@ -53,7 +53,7 @@ export function blockFacadeMaterial(software:boolean){
       glass.addColorStop(0,warm?'#b0a38b':'#9caeb7');glass.addColorStop(.32,warm?'#777d76':'#788f98')
       glass.addColorStop(.48,warm?'#776c5b':'#546b73');glass.addColorStop(1,warm?'#3d4542':'#304750')
       g.fillStyle=glass;g.fillRect(x,y,w,h)
-      m.fillStyle='#404040';m.fillRect(x,y,w,h)
+      m.fillStyle=warm?'#202020':'#404040';m.fillRect(x,y,w,h)
       g.save();g.beginPath();g.rect(x,y,w,h);g.clip()
       // A softly lit room and fragments of the street show through the same pane.
       g.fillStyle=warm?'rgba(221,179,112,.24)':'rgba(185,203,196,.11)'
@@ -171,16 +171,17 @@ export function blockFacadeMaterial(software:boolean){
   g.putImageData(pixels,0,0)
   const map=new T.CanvasTexture(canvas)
   map.colorSpace=T.SRGBColorSpace;map.anisotropy=software?1:4
-  const material=new T.MeshLambertMaterial({map})
+  const material=new T.MeshLambertMaterial({map,emissive:0xffd4a1,emissiveIntensity:0})
   const pad=gutter/cellSize
   material.onBeforeCompile=shader=>{
     shader.vertexShader='attribute float plaqueCell;\n'+shader.vertexShader.replace('#include <uv_vertex>',`#include <uv_vertex>
       vMapUv=(vec2(mod(plaqueCell,4.),3.-floor(plaqueCell/4.))+${pad}+${1-pad*2}*uv)/4.;`)
-    // Alpha carries the masonry tint mask. Doors, stonework and glass keep their own colors.
+    // The same alpha carries masonry tint and marks selected panes for night lighting.
     shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
       vec4 facadeTexel=texture2D(map,vMapUv);
       diffuseColor.rgb*=facadeTexel.rgb*mix(vec3(1.),vColor,clamp((facadeTexel.a-.251)/.749,0.,1.));`)
       .replace('#include <color_fragment>','')
+      .replace('#include <emissivemap_fragment>','totalEmissiveRadiance *= clamp((.25-facadeTexel.a)*7.5,0.,1.);')
   }
   return material
 }

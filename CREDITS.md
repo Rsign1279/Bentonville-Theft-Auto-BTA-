@@ -27,6 +27,23 @@ cloud layers and close-up character geometry were generated for Bentonville Geta
 interior bevels use the existing Three.js geometry library credited above. The streetscape
 details use original building models and the credited geographic sources. [Realism review](docs/REALISM.md)
 
+## World detail sources
+
+| In-game use | Creator and license | Original source |
+| --- | --- | --- |
+| `public/world-detail/crystal-bridges-materials.webp` | Charvex, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [Crystal Bridges Museum of American Art, April 12, 2012](https://commons.wikimedia.org/wiki/File:Crystal_Bridges_Museum_of_American_Art--2012-04-12.jpg). The copper and concrete were cropped, converted to grayscale, normalized and packed into two repeatable 32 × 32 tiles. [Pinned image copy and metadata](https://github.com/gillharsimran0000-lang/CAC/blob/32847ad63da02a83b4928dd7fa50ba00996b3836/src/data/photos.ts#L36) |
+| `public/world-detail/walton-stucco.webp` | Russ, [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) | [Walton Five and Dime, Bentonville, AR](https://commons.wikimedia.org/wiki/File:Walton_five_and_dime_Bentonville_AR_(14292373504).jpg). A plain section of stucco was cropped, converted to grayscale, softened, normalized and mirrored to make a 48 × 48 repeating tile. [Pinned copy and attribution](https://github.com/joelfjohnson/PathAble/blob/6688dde37366aa216566ac84432a588873b8e1b7/public/ar/ATTRIBUTION.md) |
+| Reference for Crystal Bridges galleries and walkway | Road Travel America, [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) | [Crystal Bridges Museum of American Art, with walkway and galleries](https://commons.wikimedia.org/wiki/File:Crystal_Bridges_Museum_of_American_Art,_in_Bentonville,_Arkansas,_with_walkway_and_galleries.jpg) |
+| Reference for the museum roof silhouette and materials | Michael Barera, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) | [Crystal Bridges Museum of American Art, May 2017](https://commons.wikimedia.org/wiki/File:Crystal_Bridges_Museum_of_American_Art_May_2017_03.jpg) |
+| Reference for the museum entrance colonnade | Alan Islas, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) | [Crystal Bridges Museum of American Art](https://commons.wikimedia.org/wiki/File:Crystal_Bridges_Museum_of_American_Art.jpg) |
+| Reference for the museum trail, Square and Terry Block | Brandonrush, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) for the trail, [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) for the downtown views | [Crystal Bridges Trail](https://commons.wikimedia.org/wiki/File:Crystal_Bridges_Trail.jpg) · [Downtown Bentonville](https://commons.wikimedia.org/wiki/File:Downtown_Bentonville,_AR.jpg) · [Terry Block Building](https://commons.wikimedia.org/wiki/File:Terry_Block_Building.jpg) |
+| Map cues for Library, Amazeum and parks | OpenStreetMap contributors, [ODbL 1.0](https://opendatacommons.org/licenses/odbl/) | [Library](https://www.openstreetmap.org/way/424950621) · [Amazeum](https://www.openstreetmap.org/way/533182186) · [Orchards Park](https://www.openstreetmap.org/way/254750619) · [Memorial Park](https://www.openstreetmap.org/way/254750618) |
+| Thaden Field runway surface, dimensions and threshold proportions | David Megginson and OurAirports contributors, [public-domain dedication](https://github.com/davidmegginson/ourairports-data/blob/19a16f152d818cf3a7762f34d49106df89d1e629/LICENSE) | [Pinned runway data, airport KVBT](https://github.com/davidmegginson/ourairports-data/blob/19a16f152d818cf3a7762f34d49106df89d1e629/runways.csv) |
+
+Only the two specified texture crops ship with the game. The photos used as modeling references
+stay linked to their source pages. Ground textures, props, vegetation and all new geometry were
+created for the game.
+
 ## Vehicle radio
 
 | Station | Track | Artist | License | Source |

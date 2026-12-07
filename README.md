@@ -62,6 +62,10 @@ Open **Shop** to spend Town Tickets and Trail Stamps earned by playing on lobby 
 
 Fitted entrances connect the streets to 18 furnished interiors. The game depicts the Square’s masonry and shopfronts, the Crystal Bridges approach, civic gyms and neighborhood gathering places in a procedural 3D style. [Realism pass and matched-scene results](docs/REALISM.md)
 
+## World detail
+
+The regional pass carries the Square’s approach to streets, neighborhoods, trails and landmarks across the map. [World detail, screenshots and performance](docs/WORLD-DETAIL.md)
+
 ## Verification
 
 ```sh

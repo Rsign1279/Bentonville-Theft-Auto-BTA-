@@ -147,3 +147,11 @@ draw batches.
 
 The project-wide copy scan, normal interior entry and exit paths, campus safe-zone checks,
 and online moderation are part of the Phase 6 regression runs. [Realism review](docs/REALISM.md)
+
+## Regional world detail
+
+| Area | Review |
+| --- | --- |
+| Scenery | School facilities, trails, ordinary homes, parked decorative cars, road furniture, waterside structures and public landmark entrances depict civic and everyday activity. Existing safe-zone and route rules govern interaction. |
+| Photos | Only small surface crops from verified credited sources are included. The texture crops contain masonry, stucco or roof material. The whole reference photos stay at their source URLs. [Credits](CREDITS.md#world-detail-sources) |
+| Online | The changes affect world presentation. Invite codes, quick-chat presets, moderation, privacy, and the disabled real-money control remain governed by their existing tests. |

@@ -117,3 +117,13 @@ Same projection; Crystal Bridges (real ~1.1 km N, game (429, -670)) sets the nor
 | 18 enterable rooms | Room-specific finishes, shaped furnishings and lighting. The gallery, vehicle display, diners, civic rooms, game room and school gyms keep their established activities. | Interior bounds and batch tests. Matched browser walkthrough enters and exits all 18. |
 | Buildings, weather and characters | Textured masonry and storefront displays, fitted entrances, dusk and wet-road shading, and close-range features for pedestrians and leads. | Weather and actor source tests, landmark routes and matched screenshots. |
 | Performance and rescore | The room art and close-up features use shared draw batches. Measured quiet, rainy and interior views compare the same scenes against Phase 5. | [Measurements and ten-category scorecard](docs/REALISM.md) |
+
+## Regional world detail
+
+| Area | Implementation |
+| --- | --- |
+| Neighborhoods and town boundaries | House frontage and yard details, porches, siding, shrubs, occasional parked cars, and background ridges beyond the playable edge. |
+| Roads, I-49 and trails | Visible asphalt, sidewalks, curb edges, roadway delineators, wayposts, cedar rails, benches and verge lights. Furniture is placed outside travel lanes and venue approaches. |
+| Landscape | The existing tree positions gain town, upland, shoreline and meadow palettes. Bounded understory placement fills visual gaps around the map. The ground uses a repeating grass and gravel texture. |
+| Landmarks | Photo-informed Crystal Bridges shells and Five & Dime stucco, mapped civic exteriors, school and stadium detail, park paths and furnishings, measured Thaden runway markings, and the Bella Vista shore and spillway. |
+| Verification | Matched day, night and rain scenes compare the same camera and route on both builds. [Screenshots, source coverage and measurements](docs/WORLD-DETAIL.md) |

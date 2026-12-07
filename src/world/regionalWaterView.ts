@@ -16,23 +16,32 @@ export function northLakeVisible(x: number, z: number) {
 }
 
 export function lakeTerrainGeometry() {
-  const shape = new T.Shape()
-  shape.moveTo(-4700, -4700)
-  shape.lineTo(4700, -4700)
-  shape.lineTo(4700, 4700)
-  shape.lineTo(-4700, 4700)
-  shape.closePath()
   const hole = new T.Path()
+  const centerY = -northLake.z
   for (let i = 0; i < radials; i++) {
     const a = TAU * i / radials
     const x = northLake.x + Math.cos(a) * northLake.radiusX
-    const y = -northLake.z - Math.sin(a) * northLake.radiusZ
+    const y = centerY - Math.sin(a) * northLake.radiusZ
     if (i === 0) hole.moveTo(x, y)
     else hole.lineTo(x, y)
   }
   hole.closePath()
-  shape.holes.push(hole)
-  return new T.ShapeGeometry(shape)
+  // Match the flat ground's subdivisions so distant terrain preserves road depth.
+  const edge = 4700, span = edge / 2
+  const tiles: T.ShapeGeometry[] = []
+  for (let y = -edge; y < edge; y += span) for (let x = -edge; x < edge; x += span) {
+    const shape = new T.Shape()
+    shape.moveTo(x, y)
+    shape.lineTo(x + span, y)
+    shape.lineTo(x + span, y + span)
+    shape.lineTo(x, y + span)
+    shape.closePath()
+    if (northLake.x >= x && northLake.x < x + span && centerY >= y && centerY < y + span) shape.holes.push(hole)
+    tiles.push(new T.ShapeGeometry(shape))
+  }
+  const geometry = mergeGeometries(tiles)!
+  for (const tile of tiles) tile.dispose()
+  return geometry
 }
 
 function lakeDisc(floor: boolean, rings: number) {
