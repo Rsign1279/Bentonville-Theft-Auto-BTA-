@@ -86,6 +86,12 @@ try {
   const A = await newPage('HOST', web.url, allowed), B = await newPage('GUEST', web.url, allowed);
   const online = p => p.evaluate(() => window.__online.state());
   const game = p => p.evaluate(() => window.__game.debug());
+  let lastDelta, lastVehicleDelta;
+  A.page.on('websocket', socket => socket.on('framereceived', ({payload}) => {
+    if (typeof payload !== 'string' || !payload.startsWith('{"t":"d",')) return;
+    lastDelta = JSON.parse(payload);
+    if (lastDelta.k !== undefined) lastVehicleDelta = lastDelta;
+  }));
   const avatarKey = 'bta6ix.online.avatar';
   const avatarOptions = {Body: '2', Face: '1', Hair: '1', 'Skin tone': '1', Outfit: '1'};
   const savedAvatar = page => page.evaluate(key => localStorage.getItem(key), avatarKey);
@@ -206,7 +212,15 @@ try {
   await B.page.waitForFunction(() => window.__game.debug().inVehicle, null, {timeout: 30000});
   await B.page.keyboard.down('w'); await sleep(2000); await B.page.keyboard.up('w');
   const guestCar = await game(B.page);
-  await A.page.waitForFunction(([x, z]) => { const p = window.__online.state().players[0]; return p && p.k && Math.hypot(p.x - x, p.z - z) < 1.5; }, [guestCar.x, guestCar.z], {timeout: 20000});
+  try {
+    await A.page.waitForFunction(([x, z]) => { const p = window.__online.state().players[0]; return p && p.k && Math.hypot(p.x - x, p.z - z) < 1.5; }, [guestCar.x, guestCar.z], {timeout: 20000});
+  } catch (error) {
+    const [hostNow, guestNow, hostView] = await Promise.all([game(A.page), game(B.page), online(A.page)]);
+    const pose = ({x, z, vehicle, speed, avgFrameMs}) => ({x, z, vehicle, speed, avgFrameMs});
+    console.error('Vehicle relay samples', {target: pose(guestCar), host: pose(hostNow), guest: pose(guestNow),
+      hostPeer: hostView.players[0], lastDelta, lastVehicleDelta});
+    throw error;
+  }
   ok(true, `Host sees the guest driving a ${(await online(A.page)).players[0].k}`);
   const nameplates = await A.page.evaluate(() => [...document.querySelectorAll('.bta-nameplate')].map(n => ({text: n.textContent, hidden: n.hidden})));
   ok(nameplates.length === 1 && nameplates[0].text === names[1], 'Nameplate shows the guest\'s generated name');
