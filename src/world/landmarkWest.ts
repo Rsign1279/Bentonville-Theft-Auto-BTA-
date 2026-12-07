@@ -57,7 +57,7 @@ function metalElevation(f: Fabric, x: number, z: number, span: number, h: number
   if (software) {
     const [outerX, outerZ] = side(0, .032 + panelDepth / 2)
     f.shape('tile', outerX, panelY, outerZ, width, 1, panelHeight, panelColor, 'paint', yaw, 0, Math.PI / 2)
-    f.solids?.boxAt(px, panelY, pz, width, panelHeight, panelDepth, yaw)
+    f.solids?.boxAt?.(px, panelY, pz, width, panelHeight, panelDepth, yaw)
   } else f.box(px, panelY, pz, width, panelHeight, panelDepth, panelColor, 'paint', yaw)
   const bays = Math.max(2, Math.round(width / (gym ? 15 : 8.25)))
   for (let i = 0; i < bays; i++) {
