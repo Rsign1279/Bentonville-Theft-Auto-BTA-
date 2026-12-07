@@ -403,7 +403,7 @@ function reportIncident(kind:ReactionIncident,extra:ReactionObserver[]=[],v=car)
 function roadIncident(kind:'minor'|'disturbance',other?:{id:number|string;x:number;z:number}){
   if(safeZones.active)return;
   if(pursuitEnabled()){
-    reportPursuit(pursuitOffenses.report(kind==='minor'?'traffic-impact':'pedestrian-impact',8),other);
+    reportPursuit(pursuitOffenses.report(kind==='minor'?'traffic-impact':'pedestrian-impact',8,false),other);
     return;
   }
   if(roadIncidentRoute({contract:activities.active,interior:!!activities.interior,race:!!raceReturn,bus:!!busRide,reactions:reactions.enabled})==='legacy'){wanted.crime();return}
@@ -979,7 +979,7 @@ function streetJobRows(){
 }
 function raiseStreetWanted(minimum=0,kind:PursuitOffense['kind']='vandalism'){
   if(pursuitEnabled()){
-    const offense=pursuitOffenses.report(kind);
+    const offense=pursuitOffenses.report(kind,undefined,false);
     if(offense)raisePursuit(offense.heat,true);
     if(minimum>wanted.stars){regionalPursuit=true;wanted.restorePursuit(minimum,pursuitPoint())}
     uiTimer=1;
@@ -1384,7 +1384,7 @@ function continueOutcome(){
 function reportTrafficImpact(o:Vehicle,strength:number){
   if(raceReturn)return;
   if(pursuitEnabled()){
-    reportPursuit(pursuitOffenses.report(o.police?'officer-impact':'traffic-impact',strength),o,o.police);
+    reportPursuit(pursuitOffenses.report(o.police?'officer-impact':'traffic-impact',strength,false),o,o.police);
     if(car&&o.police&&wanted.stars>=3&&physics.attached===car&&Math.abs(car.speed)>=pursuitTuning.pitMinSpeed&&
       t-pitAt>=pursuitTuning.pitCooldown&&strength>2.5&&Math.cos(car.yaw-o.yaw)>.54){
       const side=(car.x-o.x)*Math.cos(car.yaw)-(car.z-o.z)*Math.sin(car.yaw);
@@ -1532,7 +1532,7 @@ function tick(dt:number){
       const prop=streetView.hitFurniture(v.x,v.z,item=>streetClear(v.x,v.z,item.x,item.z)&&vehicleContains(v,item.x,item.z,.55));
       if(prop&&street.take(prop.id)){
         streetView.topple(prop.id,t);
-        reportPursuit(pursuitOffenses.report('property-impact',wall));
+        reportPursuit(pursuitOffenses.report('property-impact',wall,false));
         ui.toast(`${prop.name} tipped`);store();
       }
     }
