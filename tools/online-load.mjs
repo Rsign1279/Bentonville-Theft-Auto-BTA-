@@ -56,7 +56,7 @@ function workerMain() {
   const hist = new Uint32Array(HIST_BUCKETS + 1), histFull = new Uint32Array(HIST_BUCKETS + 1);
   const roleHist = {}; // sender role@rate -> 1 ms buckets up to 2 s, deltas only
   const fresh = () => ({sentSt: 0, sentHb: 0, sentBytes: 0, naiveSameRate: 0, recvMsgs: 0, recvBytes: 0, recvByType: {},
-    dNear: 0, dBand: 0, dFar: 0, pairNear: 0, pairBand: 0, pairFar: 0, latSamples: 0, fullSamples: 0, dWithX: 0, dDup: 0, dUnmatched: 0, fix: 0, measuredMs: 0});
+    dNear: 0, dBand: 0, dFar: 0, pairNear: 0, pairBand: 0, pairFar: 0, latSamples: 0, fullSamples: 0, dWithX: 0, dDup: 0, dUnmatched: 0, fix: 0, measuredMs: 0, paceSteady: {}});
   let m = fresh();
   let measureStartPerf = 0;
   const run = {attempted: 0, welcomed: 0, failures: {}, firstAttempt: 0, lastWelcome: 0, pace: {}, unexpectedCloses: {}, closesAfterBye: 0, fixTotal: 0, joinMs: []};
@@ -130,7 +130,9 @@ function workerMain() {
         return;
       }
       case 'pace': {
-        run.pace[msg.hz] = (run.pace[msg.hz] ?? 0) + 1;
+        // Not counted during teardown: as players leave, the last one in a lobby is (correctly) paced down.
+        if (!finishing) run.pace[msg.hz] = (run.pace[msg.hz] ?? 0) + 1;
+        if (measuring) m.paceSteady[msg.hz] = (m.paceSteady[msg.hz] ?? 0) + 1;
         // Same rule as src/online/session.ts.
         p.hz = Math.min(SEND_HZ, Math.max(1, msg.hz));
         return;
@@ -464,7 +466,8 @@ async function runStage(stage, cfg, startServer, setCurrent) {
   const hzNow = {}, kinds = {}, eld = [], roleH = {};
   for (const r of measured) {
     for (const [k, v] of Object.entries(r.m)) {
-      if (k === 'recvByType') for (const [t, n] of Object.entries(v)) M.recvByType[t] = (M.recvByType[t] ?? 0) + n;
+      if (k === 'paceSteady') for (const [t, n] of Object.entries(v)) M.paceSteady[t] = (M.paceSteady[t] ?? 0) + n;
+      else if (k === 'recvByType') for (const [t, n] of Object.entries(v)) M.recvByType[t] = (M.recvByType[t] ?? 0) + n;
       else if (k === 'measuredMs') M.measuredMs = Math.max(M.measuredMs, v);
       else M[k] = (M[k] ?? 0) + v;
     }
@@ -492,7 +495,8 @@ async function runStage(stage, cfg, startServer, setCurrent) {
   const boxPct = box1 && box0 ? 100 * (1 - (box1.idle - box0.idle) / (box1.total - box0.total)) : null;
   const eldP99 = Math.max(...eld.map(e => e.p99)), eldMax = Math.max(...eld.map(e => e.max));
   const clientSaturated = clientCpuPct > 85 * T || eldP99 > 50;
-  const serverSaturated = steady.workerdCpuPct !== null && Math.max(steady.workerdCpuPct * 0, ...Object.values(steady.workerdCpuPctByProcess ?? {}), 0) > 85;
+  // The user worker runs every lobby on one JS thread here; past ~75% busy, queueing makes latency climb fast.
+  const serverSaturated = (steady.workerdCpuPctByProcess?.userWorker ?? steady.workerdCpuPct ?? 0) > 75;
 
   const c2s = (M.sentSt + M.sentHb) / secs, c2sSt = M.sentSt / secs;
   const s2c = M.recvMsgs / secs, s2cBytes = M.recvBytes / secs;
@@ -562,14 +566,14 @@ async function runStage(stage, cfg, startServer, setCurrent) {
       savedVsNaive15HzPct: naiveAll15 ? round(100 * (1 - dRecv / secs / naiveAll15), 1) : null,
       note: 'savedVsSameSendRate: deltas actually delivered vs every accepted st fanned out to every other lobby member. savedVsNaive15Hz: also counts the pace saving (everyone at 15 Hz, all-to-all).',
     },
-    paceMessages: pace,
+    paceMessages: pace, paceMessagesSteady: M.paceSteady,
     fixMessages: fixTotal,
     latencyMs: {samples: M.latSamples, p50: round(pct(.5), 2), p95: round(p95, 2), p99: round(pct(.99), 2), max: round(histMax(hist), 1), bySenderRole: Object.fromEntries(Object.entries(roleH).map(([k, h]) => { const q = f => { let t = 0; for (const n of h) t += n; let a = 0; for (let i = 0; i < h.length; i++) { a += h[i]; if (a >= f * t) return i < 2000 ? i + .5 : 2000 + (i - 2000 + .5) * 100; } return null; }; let t = 0; for (const n of h) t += n; return [k, {samples: t, p50: q(.5), p95: q(.95), p99: q(.99)}]; })), fullStateAgeMs: {samples: M.fullSamples, p50: round(histQuantile(histFull, .5), 1), p95: round(histQuantile(histFull, .95), 1), p99: round(histQuantile(histFull, .99), 1), note: 'full states (far 1/s updates and range-entry snapshots); a range-entry snapshot of a paced peer is up to 500 ms old by design'}, deltasWithX: M.dWithX, duplicates: M.dDup, unmatched: M.dUnmatched},
     closes: {unexpected, unexpectedCount, afterBye: closesAfterBye, lingeringAfterBye: lingering},
     server: {...steady, peak: sampler.peak(), processes: sampler.names(), exitedCleanly},
     client: {threads: T, cpuPct: round(clientCpuPct, 1), cpuPctPerThreadAvg: round(clientCpuPct / T, 1), eventLoopDelayMs: eld.map(e => ({p50: round(e.p50, 1), p99: round(e.p99, 1), max: round(e.max, 1)})), saturated: clientSaturated},
     box: {cpuPct: boxPct === null ? null : round(boxPct, 1), loadavg: loadavg()},
-    bottleneck: clientSaturated && serverSaturated ? 'both client generator and workerd saturated' : clientSaturated ? 'client generator (Node) saturated' : serverSaturated ? 'workerd user worker saturated (one core)' : 'none detected',
+    bottleneck: clientSaturated && serverSaturated ? 'both client generator and workerd saturated' : clientSaturated ? 'client generator (Node) saturated' : serverSaturated ? 'workerd user worker near saturation (>75% of one core; all lobbies share one JS thread locally)' : 'none detected',
     billing,
     ...(unexpectedCount || joinFailCount ? {serverLogTail: logTail} : {}),
   };
@@ -590,7 +594,7 @@ function sourceFingerprint() {
   return {hash: h.digest('hex').slice(0, 16), gitHead: head, uncommitted: dirty, files: files.length};
 }
 
-function fresh2() { return {recvByType: {}, measuredMs: 0}; }
+function fresh2() { return {recvByType: {}, paceSteady: {}, measuredMs: 0}; }
 const round = (v, d) => (v === null || v === undefined || !Number.isFinite(v) ? null : Math.round(v * 10 ** d) / 10 ** d);
 function histQuantile(h, q) {
   let total = 0; for (const n of h) total += n;
@@ -699,7 +703,7 @@ function printStage(r) {
     `lobbies ${r.lobbiesCreated}/${r.lobbies}, welcomed ${r.welcomed}/${r.players} in ${r.timeToAllWelcomedS} s (join p50 ${r.joinLatencyMs.p50} ms, p95 ${r.joinLatencyMs.p95} ms), failures ${JSON.stringify(r.joinFailures)}`,
     `client->server ${r.clientToServer.msgsPerS} msg/s (${r.clientToServer.bytesPerS} B/s); server->client ${r.serverToClient.msgsPerS} msg/s (${r.serverToClient.bytesPerS} B/s)`,
     `per client ${pc.allMsgsPerS} msg/s; per pair near ${pc.nearPerPairPerS}/s, far ${pc.farPerPairPerS}/s, band ${pc.bandPerPairPerS}/s; send rates ${JSON.stringify(r.sendRateNow)}`,
-    `interest mgmt saved ${im.savedVsSameSendRatePct}% vs same-rate all-to-all, ${im.savedVsNaive15HzPct}% vs naive 15 Hz; pace msgs ${JSON.stringify(r.paceMessages)}; fix ${r.fixMessages}`,
+    `interest mgmt saved ${im.savedVsSameSendRatePct}% vs same-rate all-to-all, ${im.savedVsNaive15HzPct}% vs naive 15 Hz; pace msgs ${JSON.stringify(r.paceMessages)} (steady window ${JSON.stringify(r.paceMessagesSteady)}); fix ${r.fixMessages}`,
     `latency p50 ${L.p50} ms, p95 ${L.p95} ms, p99 ${L.p99} ms, max ${L.max} ms (${L.samples} delta samples, ${L.unmatched} unmatched); full-state age p50 ${L.fullStateAgeMs.p50} / p95 ${L.fullStateAgeMs.p95} ms`,
     `closes: unexpected ${JSON.stringify(r.closes.unexpected)}, lingering after bye ${r.closes.lingeringAfterBye}`,
     `server CPU ${r.server.cpuPct}% (workerd ${r.server.workerdCpuPct}% = ${JSON.stringify(r.server.workerdCpuPctByProcess)}), RSS ${r.server.rssMBAvg} MB (peak ${r.server.peak.rssMB} MB); client CPU ${r.client.cpuPct}% over ${r.client.threads} thread(s), ELD p99 ${r.client.eventLoopDelayMs.map(e => e.p99).join('/')} ms; box ${r.box.cpuPct}%`,
