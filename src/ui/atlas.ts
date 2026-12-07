@@ -19,13 +19,7 @@ export class Atlas {
   private waypoint: Point | null = null
   private drag: { x: number; y: number; cx: number; cz: number; moved: boolean } | null = null
   private state?: Person
-  private miniX = Infinity
-  private miniZ = Infinity
-  private miniYaw = Infinity
-  private miniTX = Infinity
-  private miniTZ = Infinity
-  private miniWaypoint: Point | null = null
-  constructor(private mini: HTMLCanvasElement, private full: HTMLCanvasElement, private notify: (text: string) => void) {
+  constructor(private full: HTMLCanvasElement, private notify: (text: string) => void) {
     const pts = [...nodes, ...mapLandmarks]
     const xs = pts.map(p => p.x), zs = pts.map(p => p.z)
     const l = Math.min(-50, ...xs), r = Math.max(50, ...xs), t = Math.min(-50, ...zs), b = Math.max(50, ...zs)
@@ -44,7 +38,7 @@ export class Atlas {
       if (Math.hypot(dx, dy) < 4 && !d.moved) return
       d.moved = true
       this.center = { x: clamp(d.cx - dx / this.px, this.left, this.left + this.span), z: clamp(d.cz - dy / this.px, this.top, this.top + this.span) }
-      this.render(true)
+      this.render()
     })
     full.addEventListener('pointerup', e => {
       const d = this.drag; this.drag = null
@@ -53,11 +47,11 @@ export class Atlas {
       const p = { x: this.center.x + (e.clientX - box.left - box.width / 2) / this.px, z: this.center.z + (e.clientY - box.top - box.height / 2) / this.px }
       if (p.x < this.left || p.x > this.left + this.span || p.z < this.top || p.z > this.top + this.span) return
       const clear = this.waypoint && Math.hypot(this.waypoint.x - p.x, this.waypoint.z - p.z) * this.px < 16
-      this.waypoint = clear ? null : p; this.notify(clear ? 'Waypoint cleared.' : 'Waypoint marked on your map.'); this.render(true)
+      this.waypoint = clear ? null : p; this.notify(clear ? 'Waypoint cleared.' : 'Waypoint marked on your map.'); this.render()
     })
     full.addEventListener('pointercancel', () => { this.drag = null })
     full.addEventListener('wheel', e => { e.preventDefault(); this.scale(e.deltaY < 0 ? 1.25 : .8) }, { passive: false })
-    new ResizeObserver(() => { if (full.clientWidth) this.render(true) }).observe(full)
+    new ResizeObserver(() => { if (full.clientWidth) this.render() }).observe(full)
   }
   private build() {
     const size = 2304
@@ -106,73 +100,56 @@ export class Atlas {
     }
   }
   reset() { this.zoom = 1; this.center = { x: this.left + this.span / 2, z: this.top + this.span / 2 } }
-  scale(v: number) { this.zoom = clamp(this.zoom * v, .85, 12); this.render(true) }
-  locate() { if (this.state) { this.center = { x: this.state.x, z: this.state.z }; this.zoom = 4; this.render(true) } }
+  scale(v: number) { this.zoom = clamp(this.zoom * v, .85, 12); this.render() }
+  locate() { if (this.state) { this.center = { x: this.state.x, z: this.state.z }; this.zoom = 4; this.render() } }
   markContract(p: Point & {name: string}) {
     this.center = { x: p.x, z: p.z }; this.waypoint = { ...this.center }; this.zoom = 4
-    this.notify(`${p.name} marked on your map.`); this.render(true)
+    this.notify(`${p.name} marked on your map.`); this.render()
   }
   get marked(): Point | null { return this.waypoint ? { ...this.waypoint } : null }
-  update(s: Person, full: boolean) { this.state = s; this.render(full) }
-  render(full: boolean) {
-    const el = full ? this.full : this.mini, w = el.clientWidth, h = el.clientHeight
+  update(s: Person) { this.state = s; this.render() }
+  render() {
+    const el = this.full, w = el.clientWidth, h = el.clientHeight
     if (!w || !h) return
     const dpr = Math.min(window.devicePixelRatio || 1, 2)
     const resized = el.width !== Math.round(w * dpr) || el.height !== Math.round(h * dpr)
     if (resized) { el.width = Math.round(w * dpr); el.height = Math.round(h * dpr) }
-    const c = el.getContext('2d')!, s = this.state, cx = full ? this.center.x : s?.x ?? 0, cz = full ? this.center.z : s?.z ?? 0
-    const yaw = s?.yaw ?? 0
-    if (!full) {
-      const tx = s?.target?.x ?? Infinity, tz = s?.target?.z ?? Infinity
-      if (!resized && !s?.players?.length && Math.abs(cx-this.miniX)<.45 && Math.abs(cz-this.miniZ)<.45 && Math.abs(yaw-this.miniYaw)<.018 && tx===this.miniTX && tz===this.miniTZ && this.miniWaypoint===this.waypoint) return
-      this.miniX=cx; this.miniZ=cz; this.miniYaw=yaw; this.miniTX=tx; this.miniTZ=tz; this.miniWaypoint=this.waypoint
-    }
-    const k = full ? (Math.min(w, h) / this.span) * this.zoom : w / 240
-    if (full) this.px = k
-    const bearing=full?0:-Math.PI+yaw, cb=Math.cos(bearing), sb=Math.sin(bearing)
-    const x = (a: number,b: number) => w / 2 + ((a - cx)*cb-(b - cz)*sb) * k
-    const y = (a: number,b: number) => h / 2 + ((a - cx)*sb+(b - cz)*cb) * k
+    const c = el.getContext('2d')!, s = this.state, { x: cx, z: cz } = this.center
+    const k = (Math.min(w, h) / this.span) * this.zoom
+    this.px = k
+    const x = (worldX: number) => w / 2 + (worldX - cx) * k
+    const y = (worldZ: number) => h / 2 + (worldZ - cz) * k
     c.setTransform(dpr, 0, 0, dpr, 0, 0); c.fillStyle = '#273d34'; c.fillRect(0, 0, w, h)
-    c.save(); c.translate(w/2,h/2); c.rotate(bearing)
-    c.drawImage(this.sheet, (this.left-cx)*k, (this.top-cz)*k, this.span * k, this.span * k)
-    c.restore()
+    c.drawImage(this.sheet, x(this.left), y(this.top), this.span * k, this.span * k)
     const used: { l: number; t: number; r: number; b: number }[] = []
-    if (full) {
-      c.font = '600 11px Arial'; c.textBaseline = 'middle'
-      for (const p of mapLandmarks) {
-        const ax = x(p.x,p.z), ay = y(p.x,p.z), tw = c.measureText(p.name).width
-        if (ax < 0 || ax > w || ay < 0 || ay > h) continue
-        c.fillStyle = '#ddd9b6'; c.fillRect(ax - 1.5, ay - 1.5, 3, 3)
-        const tx = ax + tw + 12 < w ? ax + 6 : ax - tw - 8
-        if (used.some(r => tx < r.r && tx + tw > r.l && ay - 7 < r.b && ay + 7 > r.t)) continue
-        c.fillStyle = '#233a31e8'; c.fillRect(tx - 3, ay - 8, tw + 6, 16)
-        c.fillStyle = '#f1edcf'; c.fillText(p.name, tx, ay); used.push({ l: tx - 5, r: tx + tw + 6, t: ay - 10, b: ay + 10 })
-      }
+    c.font = '600 11px Arial'; c.textBaseline = 'middle'
+    for (const p of mapLandmarks) {
+      const ax = x(p.x), ay = y(p.z)
+      if (ax < 0 || ax > w || ay < 0 || ay > h) continue
+      const tw = c.measureText(p.name).width
+      c.fillStyle = '#ddd9b6'; c.fillRect(ax - 1.5, ay - 1.5, 3, 3)
+      const tx = ax + tw + 12 < w ? ax + 6 : ax - tw - 8
+      if (used.some(r => tx < r.r && tx + tw > r.l && ay - 7 < r.b && ay + 7 > r.t)) continue
+      c.fillStyle = '#233a31e8'; c.fillRect(tx - 3, ay - 8, tw + 6, 16)
+      c.fillStyle = '#f1edcf'; c.fillText(p.name, tx, ay); used.push({ l: tx - 5, r: tx + tw + 6, t: ay - 10, b: ay + 10 })
     }
-    const mark = (p: Point, color: string, r: number, anchor: boolean) => {
-      let ax = x(p.x,p.z), ay = y(p.x,p.z)
-      if (anchor && !full) { const dx = ax - w / 2, dy = ay - h / 2, t = Math.min(1, (w / 2 - 7) / Math.max(1, Math.abs(dx)), (h / 2 - 7) / Math.max(1, Math.abs(dy))); ax = w / 2 + dx * t; ay = h / 2 + dy * t }
-      c.save(); c.translate(ax, ay); c.rotate(Math.PI / 4); c.fillStyle = color; c.strokeStyle = '#172f28'; c.lineWidth = 2; c.fillRect(-r, -r, r * 2, r * 2); c.strokeRect(-r, -r, r * 2, r * 2); c.restore()
+    const mark = (p: Point, color: string, r: number) => {
+      c.save(); c.translate(x(p.x), y(p.z)); c.rotate(Math.PI / 4); c.fillStyle = color; c.strokeStyle = '#172f28'; c.lineWidth = 2; c.fillRect(-r, -r, r * 2, r * 2); c.strokeRect(-r, -r, r * 2, r * 2); c.restore()
     }
-    for (const p of s?.missions ?? []) mark(p, '#ffad68', 3.5, false)
-    if (this.waypoint) mark(this.waypoint, '#85dfd5', 4, true)
-    if (s?.target) mark(s.target, '#ffad68', 5, true)
+    for (const p of s?.missions ?? []) mark(p, '#ffad68', 3.5)
+    if (this.waypoint) mark(this.waypoint, '#85dfd5', 4)
+    if (s?.target) mark(s.target, '#ffad68', 5)
     // Online friends: small teal dots (only present while in an online lobby).
     if (s?.players?.length) {
       c.fillStyle = '#5fe0c8'; c.strokeStyle = '#123029'; c.lineWidth = 1.5
-      for (const p of s.players) { c.beginPath(); c.arc(x(p.x,p.z), y(p.x,p.z), full ? 5 : 3.5, 0, Math.PI * 2); c.fill(); c.stroke() }
+      for (const p of s.players) { c.beginPath(); c.arc(x(p.x), y(p.z), 5, 0, Math.PI * 2); c.fill(); c.stroke() }
     }
     if (s) {
-      c.save(); c.translate(x(s.x,s.z), y(s.x,s.z)); c.rotate(full ? Math.PI - s.yaw : 0)
+      c.save(); c.translate(x(s.x), y(s.z)); c.rotate(Math.PI - s.yaw)
       c.fillStyle = '#fff5ce'; c.strokeStyle = '#1b302a'; c.lineWidth = 2; c.beginPath(); c.moveTo(0, -9); c.lineTo(6, 7); c.lineTo(0, 4); c.lineTo(-6, 7); c.closePath(); c.fill(); c.stroke(); c.restore()
     }
-    if (full) {
-      c.fillStyle = '#e1dfc1'; c.textAlign = 'right'; c.font = '11px Consolas, monospace'; c.fillText('↑ N', w - 13, 19)
-      const meters = 100 * k < w / 10 ? 250 : 100, len = meters * k, right = w - 13
-      c.fillRect(right - len, h - 11, len, 2); c.fillText(`${meters} m`, right, h - 21); c.textAlign = 'left'
-    } else {
-      c.fillStyle='#fff5ce'; c.font='600 10px Consolas, monospace'; c.textAlign='center'
-      c.fillText('N',w/2+sb*(w/2-13),h/2-cb*(h/2-13))
-    }
+    c.fillStyle = '#e1dfc1'; c.textAlign = 'right'; c.font = '11px Consolas, monospace'; c.fillText('↑ N', w - 13, 19)
+    const meters = 100 * k < w / 10 ? 250 : 100, len = meters * k, right = w - 13
+    c.fillRect(right - len, h - 11, len, 2); c.fillText(`${meters} m`, right, h - 21); c.textAlign = 'left'
   }
 }

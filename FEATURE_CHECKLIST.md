@@ -146,3 +146,13 @@ Same projection; Crystal Bridges (real ~1.1 km N, game (429, -670)) sets the nor
 | Swimming | Surface breaststroke and freestyle, treading, underwater movement and breath recovery, bank and ladder exits, and clothes that dry after swimming. |
 | Water scenery | Transparent water at Lake Bella Vista, Crystal Bridges Pond, Coler Creek and the Community Center and Memorial Park pools. Visible beds, depth lighting, waves, ripples and decorative wildlife. |
 | Verification | [Collision and swim controls, matched measurements and screenshots](docs/SOLID-WORLD-WATER.md) |
+
+## Radar and vehicle dashboard
+
+| Area | Implementation |
+| --- | --- |
+| Local radar | Circular, camera-relative streets and trails, a player heading arrow, shops, landmarks, mission and waypoint markers, and dots for nearby invited teammates. The full atlas retains its pan, zoom, and waypoint controls. |
+| Pursuit and vitals | Wanted stars and arrest risk in the upper right, with blue/red patrol blips and heading cones on the radar during a pursuit. Health and armor follow live player state. Reduced motion uses a steady patrol color. |
+| Protective padding | Fit armor for free at Motor Works. Padding absorbs damage before health and persists in the local journal. Old saves start with empty armor, and exhibition races keep the town loadout separate. |
+| Vehicle instruments | Original make and model, MPH, forward or reverse gear, fuel and tank capacity in liters, engine health, body condition and damage, model performance specifications, and the current station and track. |
+| Input and verification | Keyboard and Xbox station shortcuts, touch map and station buttons, and a contextual touch enter/exit control. [HUD controls, coverage, and matched scene measurements](docs/COCKPIT-HUD.md) |

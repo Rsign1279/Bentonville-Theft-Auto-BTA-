@@ -1,4 +1,5 @@
 import { RadioProgram, radioStations } from './radio';
+import { forwardGearIndex } from '../core/drivetrain';
 
 const preferenceKey = 'ozark-after-hours.audio';
 const storage = () => {
@@ -212,8 +213,8 @@ export class AudioSystem {
     return this.silent;
   }
 
-  cycle() {
-    this.channel = (this.channel + 1) % radioStations.length;
+  cycle(direction: -1 | 1 = 1) {
+    this.channel = (this.channel + direction + radioStations.length) % radioStations.length;
     this.persist();
     this.program?.tune(this.channel);
     if (this.ctx && this.driving && !this.silent && !this.stopped) this.tuning(this.ctx.currentTime, .085);
@@ -358,7 +359,7 @@ export class AudioSystem {
       const acceleration = Math.max(-1, Math.min(1, (v - this.previousSpeed) / (seconds * 6)));
       this.previousSpeed = v;
       this.load += (acceleration - this.load) * .19;
-      const gear = Math.min(4, Math.floor(v / 9));
+      const gear = forwardGearIndex(v);
       const rpm = 35 + v * 2.05 - gear * 12 + this.load * 6 + Math.sin(t * 11.4) * .58;
       this.exhaust.frequency.setTargetAtTime(rpm, t, .08);
       this.firing.frequency.setTargetAtTime(rpm * .507, t, .10);

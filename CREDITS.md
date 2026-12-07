@@ -86,3 +86,12 @@ were created for Bentonville Getaway 6ix. Three.js supplies the previously credi
 rendering geometry and instancing. The local collision world uses Rapier from the
 project's existing dependencies. Regional water positions build on the geographic
 references credited earlier. [Solid terrain and swimming](docs/SOLID-WORLD-WATER.md)
+
+## Radar and vehicle dashboard
+
+Radar icons, gauge styling, and the fictional Prairie Forge, Switchgrass, and
+Briarwheel make names were created for Bentonville Getaway 6ix. The HUD uses
+Canvas, inline vector shapes, CSS, and system fonts. The radar renders the
+game's street and landmark data locally, including the Square centerlines from
+OpenStreetMap contributors under ODbL 1.0. The dashboard displays station and
+track names from the existing radio catalog. [Map data](#credits-and-data) · [Radio recordings](#vehicle-radio)

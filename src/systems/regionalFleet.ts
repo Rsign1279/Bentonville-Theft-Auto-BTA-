@@ -58,6 +58,12 @@ export interface FleetVehicle extends Place {
   damage: number
 }
 
+export interface FleetTelemetry {
+  fuel: number | null
+  tank: number | null
+  engine: number | null
+}
+
 interface FleetAPI {
   cash(): number
   changeCash(amount: number): void
@@ -89,6 +95,7 @@ const near = (a: Place, b: Place, radius: number) => (a.x-b.x)**2 + (a.z-b.z)**2
 const numberWithin = (value: unknown, min: number, max: number, fallback = min) =>
   typeof value === 'number' && Number.isFinite(value) ? Math.max(min,Math.min(max,value)) : fallback
 const stopped = (vehicle: FleetVehicle) => vehicle.active && Math.abs(vehicle.speed) <= 1.15
+export const vehicleConditionPercent = (damage: unknown) => Math.round(100 - numberWithin(damage, 0, 100))
 
 export class RegionalFleet {
   private rides = new WeakMap<FleetVehicle, Ride>()
@@ -107,14 +114,23 @@ export class RegionalFleet {
     return false
   }
 
+  private currentRide(vehicle: FleetVehicle, odometer: number) {
+    const ride = this.rides.get(vehicle)
+    return ride?.kind === vehicle.kind && ride.color === vehicle.color && ride.odometer <= odometer + .001 ? ride : null
+  }
+
+  private storedRide(vehicle: FleetVehicle) {
+    const ride = this.restored
+    return ride?.kind === vehicle.kind && ride.color === vehicle.color ? ride : null
+  }
+
   private vehicleRide(vehicle: FleetVehicle, restore = false) {
     const spec = fuelSpec(vehicle.kind)
     if (!spec || !vehicle.active) return null
     const odometer = numberWithin(vehicle.odometer, 0, 1e9)
-    const previous = this.rides.get(vehicle)
-    if (previous?.kind === vehicle.kind && previous.color === vehicle.color && previous.odometer <= odometer + .001)
-      return previous
-    const saved = restore && this.restored?.kind === vehicle.kind && this.restored.color === vehicle.color ? this.restored : null
+    const previous = this.currentRide(vehicle, odometer)
+    if (previous) return previous
+    const saved = restore ? this.storedRide(vehicle) : null
     const ride = {kind: vehicle.kind, color: vehicle.color, odometer, fuel: saved?.fuel ?? spec.tank, loan: saved?.loan ?? null}
     this.rides.set(vehicle, ride)
     if (restore) this.restored = null
@@ -141,11 +157,26 @@ export class RegionalFleet {
     ride.fuel = Math.max(0,ride.fuel - travelled*spec.perMetre - dt*.00026)
   }
 
-  view(vehicle: FleetVehicle | null) {
-    const spec = vehicle && fuelSpec(vehicle.kind), ride = vehicle && this.vehicleRide(vehicle)
+  private instrumentReadings(vehicle: FleetVehicle | null, fuel: number | null): FleetTelemetry {
+    const spec = vehicle && fuelSpec(vehicle.kind)
     return {
-      fuel: ride?.fuel ?? null, tank: spec ? spec.tank : null,
-      engine: spec ? Math.round(100-numberWithin(vehicle?.damage,0,100)) : null,
+      fuel, tank: spec ? spec.tank : null,
+      engine: spec ? vehicleConditionPercent(vehicle?.damage) : null,
+    }
+  }
+
+  telemetry(vehicle: FleetVehicle): FleetTelemetry {
+    const spec = fuelSpec(vehicle.kind)
+    if (!spec || !vehicle.active) return this.instrumentReadings(null, null)
+    const current = this.currentRide(vehicle, numberWithin(vehicle.odometer, 0, 1e9))
+    const fuel = current?.fuel ?? this.storedRide(vehicle)?.fuel ?? spec.tank
+    return this.instrumentReadings(vehicle, fuel)
+  }
+
+  view(vehicle: FleetVehicle | null) {
+    const ride = vehicle && this.vehicleRide(vehicle)
+    return {
+      ...this.instrumentReadings(vehicle, ride?.fuel ?? null),
       trunk: {...this.trunk}, trunkSlots, loan: ride?.loan ?? null,
       buyer: fleetRequests.map(request => ({...request, complete: this.completed.has(request.kind)})),
       order: this.order && {...this.order},
