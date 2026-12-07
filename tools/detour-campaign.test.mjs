@@ -247,6 +247,18 @@ test('pausing the campaign preserves the active scene for a later resume', () =>
   assert.ok(events.some(event => event.type === 'dialogue'));
 });
 
+test('the story checkpoint keeps patrol and clinic recovery at full health', () => {
+  const campaign = new DetourCampaign();
+  campaign.fixture(5, 'closed-trail');
+  campaign.update(.1, {x: 200, z: 200, health: 8});
+  assert.equal(campaign.state.leads.samantha.health, 8);
+  const recovery = campaign.onRespawn();
+  assert.equal(campaign.view().stepId, 'closed-trail');
+  assert.equal(campaign.state.leads.samantha.health, 100);
+  assert.deepEqual(recovery.find(event => event.type === 'teleport'), {type: 'teleport', lead: 'samantha',
+    x: DETOUR_PLACES.trailFence.x, z: DETOUR_PLACES.trailFence.z, yaw: campaign.state.leads.samantha.yaw, health: 100, inVan: false});
+});
+
 test('old, unknown and malformed saves get bounded defaults and checkpoint recovery', () => {
   const fresh = freshDetour();
   assert.deepEqual(decodeDetour(null), fresh);
@@ -313,6 +325,27 @@ test('either crew seat can play its assigned role throughout the complete campai
     assert.equal(host.view().kind, 'complete', `the guest played ${lead} through all nine missions`);
     assert.equal(events.filter(event => event.type === 'cash').length, 9);
   }
+});
+
+test('an ordinary co-op chapter transition keeps Raul’s van at its current position', () => {
+  const host = new DetourCampaign();
+  const guest = new DetourCampaign();
+  host.fixture(4, 'lot-finish', {van: {...freshDetour().van, kind: 'van'}});
+  const actor = {lead: 'raul', vehicle: 'van', x: -450, z: 374};
+  assert.ok(guest.fromSnapshot(host.snapshot(), actor, 'raul').some(event => event.type === 'spawnVehicle'));
+  advance(host);
+  assert.equal(host.state.mission, 5);
+  assert.equal(host.state.running, false);
+  const between = guest.fromSnapshot(host.snapshot(), actor, 'raul');
+  assert.ok(between.every(event => event.type !== 'spawnVehicle'), 'finishing the previous mission does not move the van');
+  assert.equal(guest.state.van.x, actor.x);
+  host.startMission();
+  const trail = guest.fromSnapshot(host.snapshot(), actor, 'raul');
+  assert.equal(trail.find(event => event.type === 'spawnVehicle')?.x, DETOUR_PLACES.trailVan.x, 'the Cedar pickup still stages the van for M6');
+  host.fixture(6, 'read-schedule');
+  const onward = guest.fromSnapshot(host.snapshot(), {...actor, x: 100, z: 140}, 'raul');
+  assert.ok(onward.every(event => event.type !== 'spawnVehicle'), 'starting an ordinary later chapter also preserves parking');
+  assert.equal(guest.state.van.x, 100);
 });
 
 test('new mission, place, and dialogue copy stays inside the family content scan', () => {

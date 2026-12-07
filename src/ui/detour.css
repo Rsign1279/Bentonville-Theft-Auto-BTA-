@@ -2,6 +2,8 @@
   z-index: 18;
 }
 
+.detour-veil[hidden] { display: none; }
+
 .detour-card {
   max-width: 34rem;
   border-top: 3px solid #e8bc77;

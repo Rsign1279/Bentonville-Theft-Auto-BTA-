@@ -8,6 +8,10 @@ Three.js ([MIT](public/licenses/three.txt)) and Rapier ([Apache-2.0](public/lice
 
 The original online lobby and profile interface uses the existing game assets and preset copy. The local backend uses [Wrangler and Miniflare](https://github.com/cloudflare/workers-sdk) (MIT or Apache-2.0 for Wrangler, MIT for Miniflare) and [workerd](https://github.com/cloudflare/workerd) (Apache-2.0).
 
+## The Bentonville Detour
+
+Rahul Viswanath wrote the original campaign outline and designed the two playable leads, Raul and Samantha. The scripted campaign, **Signal at Sundown**, **A Map for the Rain**, and their procedural characters, outfits, festival dressing and props were created for Bentonville Getaway 6ix. The location references follow the game’s credited street data. [Owner story spec](docs/STORY-BENTONVILLE-DETOUR.md) · [Campaign credits and guide](docs/DETOUR.md)
+
 ## Vehicle radio
 
 | Station | Track | Artist | License | Source |

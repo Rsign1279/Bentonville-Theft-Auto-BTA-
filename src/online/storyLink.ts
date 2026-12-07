@@ -37,12 +37,15 @@ class StorySocketTransport implements CoopTransport<StoryIntent> {
   }
 
   receive() { const batch = this.inbox; this.inbox = []; return batch }
-  close() { this.inbox = [] }
+  forget(pid: number) { const from = String(pid); this.inbox = this.inbox.filter(m => m.from !== from) }
+  clear() { this.inbox = [] }
+  close() { this.clear() }
 }
 
 const HOST_ACT_RATE = {capacity: 4, perSecond: 4}
 const SNAP_INTERVAL = .35
 const RESEND_SECONDS = 2
+const CLAIM_TIMEOUT_MS = 8_000
 
 export class StoryLink {
   private readonly transport: StorySocketTransport
@@ -54,6 +57,7 @@ export class StoryLink {
   private local: StorySnapshot | null = null
   private paused: StorySnapshot | null = null
   private role: StoryLead | null = null
+  private requested: {run: number; lead: StoryLead; at: number} | null = null
   private sendClock = RESEND_SECONDS
   private sentState = ''
   private needsSnapshot = false
@@ -82,9 +86,13 @@ export class StoryLink {
     try {
       // Finish detaching the old guest mirror before a promoted host opens its own run.
       await this.mirroring
-      if (this.closed || !this.session.isHost) return false
+      if (this.closed || !this.session.isHost || !this.session.open) return false
       await this.game.start(id, snapshot ?? undefined)
-      if (this.closed || !this.session.isHost || !this.game.snapshot()) return false
+      if (this.closed || !this.session.isHost || !this.session.open) {
+        this.game.close()
+        return false
+      }
+      if (!this.game.snapshot()) return false
       this.run = snapshot?.run ?? (crypto.getRandomValues(new Uint32Array(1))[0] % 2 ** 31 + 1)
       this.paused = null
       this.sendClock = RESEND_SECONDS
@@ -114,6 +122,7 @@ export class StoryLink {
 
   close() {
     this.closed = true
+    this.requested = null
     this.stopMirror()
     this.removeGuest()
     if (this.run) this.game.close()
@@ -122,7 +131,17 @@ export class StoryLink {
 
   joined() { this.needsSnapshot = true }
 
+  welcomed() {
+    this.transport.clear()
+    this.syncHost()
+    // A host may have missed a leave and a reused seat while reconnecting. Ask the guest to
+    // claim again against the new roster instead of applying acts to the old occupant.
+    if (this.session.isHost) this.removeGuest()
+    this.needsSnapshot = true
+  }
+
   left(pid: number, pose?: StoryPose) {
+    this.transport.forget(pid)
     this.acts.delete(pid)
     this.crew.leave(String(pid))
     if (pid === this.guest?.pid) this.removeGuest(pose)
@@ -144,6 +163,7 @@ export class StoryLink {
       this.remote = null
       this.stopMirror()
     }
+    this.requested = null
     if (!this.session.isHost && this.run) {
       this.run = 0
       this.local = null
@@ -192,20 +212,30 @@ export class StoryLink {
     if (story.k === 'off') {
       if (story.run !== (this.remote ?? this.paused)?.run) return
       this.remote = this.paused = null
+      this.requested = null
       this.stopMirror()
       this.changed()
       return
     }
     if (this.remote?.run === story.run && this.remote.s >= story.s) return
+    const sameRun = this.remote?.run === story.run
     this.remote = story
     this.paused = null
     const seat = story.seat.indexOf(this.session.you)
     const lead: StoryLead | undefined = STORY_LEADS[seat]
-    if (lead) {
+    const requested = this.requested
+    const validClaim = requested?.run === story.run && performance.now() - requested.at < CLAIM_TIMEOUT_MS
+    const accepted = lead && story.seat.includes(this.host) && (
+      (sameRun && this.role === lead) || (validClaim && requested.lead === lead))
+    if (accepted) {
+      this.requested = null
       this.role = lead
       this.nextMirror = {snapshot: story, lead}
       this.beginMirror()
-    } else this.stopMirror()
+    } else {
+      if (!validClaim || story.seat.some(pid => pid !== 0)) this.requested = null
+      this.stopMirror()
+    }
     this.changed()
   }
 
@@ -233,7 +263,7 @@ export class StoryLink {
   private onIntent(pid: number, s: number, {act, pose}: StoryIntent) {
     const body = this.game.snapshot()
     const member = this.session.players.get(pid)
-    if (!body || !member || act.run !== this.run || act.mi !== body.mi || act.j !== body.j) return
+    if (!body || !member || act.run !== this.run || act.j !== body.j) return
     const now = performance.now()
     const rate = this.acts.get(pid) ?? bucket(HOST_ACT_RATE, now)
     this.acts.set(pid, rate)
@@ -250,7 +280,7 @@ export class StoryLink {
     }
     if (pid !== this.guest?.pid) return
     if (kind === 'release') { this.removeGuest(pose ?? undefined); return }
-    if (kind) this.game.act(this.guest.lead, {...act, s}, pose)
+    if (kind && act.mi === body.mi) this.game.act(this.guest.lead, {...act, s}, pose)
   }
 
   private sendAct(action: typeof STORY_ACTS[number], step: number, extra: {c?: number; ld?: number} = {}) {
@@ -263,10 +293,20 @@ export class StoryLink {
   }
 
   claim(lead: number) {
-    return !!STORY_LEADS[lead] && !!this.remote && this.remote.seat.every(p => p === 0) && this.sendAct('seat', 0, {ld: lead})
+    const role = STORY_LEADS[lead], story = this.remote
+    if (!role || !story || story.seat.some(p => p !== 0) || !this.sendAct('seat', 0, {ld: lead})) return false
+    this.requested = {run: story.run, lead: role, at: performance.now()}
+    return true
   }
 
-  release() { return !!this.role && this.sendAct('release', 0) }
+  release() {
+    if (!this.role) return false
+    const sent = this.sendAct('release', 0)
+    this.requested = null
+    this.stopMirror()
+    this.changed()
+    return sent
+  }
 
   act(action: MissionAct, step: number, choice?: number) {
     if (!this.role || !this.remote) return false

@@ -268,6 +268,9 @@ try {
   await A.page.bringToFront();
   await A.page.keyboard.press('z');
   for (const id of [0, 1, 2]) await A.page.locator(`[data-story-start="${id}"]`).waitFor();
+  assert.deepEqual(await A.page.locator('[data-story-start]').allTextContents(), [
+    'The Bentonville Detour', 'Signal at Sundown', 'A Map for the Rain',
+  ]);
   ok(true, 'Online crew menu offers the Bentonville Detour and two original side stories');
   await A.page.locator('[data-story-start="0"]').click();
   await A.page.waitForFunction(() => window.__online.state().story?.snapshot);

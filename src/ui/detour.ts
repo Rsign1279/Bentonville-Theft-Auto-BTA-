@@ -29,7 +29,8 @@ export class DetourPanel {
       e.preventDefault()
       buttons[(index + (e.shiftKey ? -1 : 1) + buttons.length) % buttons.length].focus()
     })
-    document.body.append(this.overlay)
+    const ui = document.querySelector('.oz-ui') ?? document.body
+    ui.append(this.overlay)
   }
 
   get open() { return !this.overlay.hidden }

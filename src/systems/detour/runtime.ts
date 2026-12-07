@@ -213,13 +213,23 @@ export class DetourRuntime {
     pose.x+=x*step;pose.z+=z*step;pose.yaw=Math.atan2(x,z)
   }
 
-  hud() { return this.lead ? this.campaign!.view(this.actor()) : null }
+  hud() {
+    if(!this.lead)return null
+    const actor=this.actor(), view=this.campaign!.view(actor)
+    if(view.prompt&&view.target&&(view.kind==='start'||view.kind==='talk')) {
+      const {x,z,radius}=view.target
+      const tooFar=Math.hypot(actor.x-x,actor.z-z)>radius
+      if(tooFar||(view.kind==='talk'&&actor.vehicle))return {...view,prompt:''}
+    }
+    return view
+  }
 
   interact() {
     const c = this.campaign, view = this.hud()
     if (!c || !view?.prompt) return false
+    if (view.dialogue&&!this.panel.open){this.dialogue(view.dialogue);return true}
     if (this.crew === 'guest') return this.game.sendStoryAct(view.kind==='talk'?'talk':'ready',view.stepCode)
-    const events = view.kind === 'start' ? c.startMission(this.actor()) : c.interact(this.actor())
+    const events = c.interact(this.actor())
     if (!events.length) return false
     this.apply(events)
     this.game.save()
@@ -295,7 +305,10 @@ export class DetourRuntime {
         case 'dialogue': this.dialogue(event); break
         case 'dialogueClosed': this.clearPanel(); break
         case 'cash': this.game.pay(event.amount); break
-        case 'teleport': if (event.lead===this.lead) this.game.place(event); break
+        case 'teleport':
+          if(event.lead===this.lead)this.game.place(event)
+          else if(!this.peerLead&&this.crew!=='guest')this.companion.place({...event,y:this.game.ground(event.x,event.z)})
+          break
         case 'spawnVehicle': {
           this.previousDamage=event.vehicle==='van'?100-(this.campaign?.state.van.condition??100):0
           this.game.spawnVehicle(event.vehicle,event,this.previousDamage)
@@ -382,9 +395,6 @@ export class DetourRuntime {
     this.restoreVehicle()
     this.refreshLead(entering)
     this.syncWorld()
-    const dialogue=this.hud()?.dialogue
-    if (dialogue&&!this.panel.open) this.dialogue(dialogue)
-    else if(!dialogue) this.clearPanel()
     if (prev!==null&&prev!==undefined&&s.mi===prev+1) this.guestReward(payload.story,prev)
   }
 
@@ -428,11 +438,11 @@ export class DetourRuntime {
   endCrew() {
     if (this.crew==='host'&&this.campaign?.state.story==='detour') { this.peer(null);this.crew=null;return }
     if (!this.crew) return
-    const raw=this.keptSave, returnTo=this.guestReturn
+    const raw=this.keptSave, returnTo=this.guestReturn, health=this.legacyHealth
     const active=(raw as Partial<DetourState>|null|undefined)?.mode==='on'
     this.reset()
     this.keptSave=raw
-    if(active)this.open(raw,'detour',true)
+    if(active){this.legacyHealth=health;this.open(raw,'detour',true)}
     else if(returnTo)this.game.place({x:returnTo.x,z:returnTo.z,yaw:returnTo.yaw??0,health:returnTo.health})
   }
 

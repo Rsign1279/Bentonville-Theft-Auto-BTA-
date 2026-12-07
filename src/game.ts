@@ -389,7 +389,7 @@ function storyActor(){
 }
 function chooseLead(){
   if(raceReturn||!hasSession)return;
-  if(detour?.lead){detour.switchLead();return}
+  if(detour?.lead){if(!detourBusy())detour.switchLead();return}
   const {lead,health}=regionalStory.switchLead(player.health);
   applyLeadAppearance();player.health=health;
   ui.toast(`Now playing as ${lead.name}`);uiTimer=1;store();
@@ -619,7 +619,7 @@ function setShadows(enabled:boolean){
 window.addEventListener('resize',resize);resize();
 function store(){if(!hasSession||raceReturn)return;
   const pose=busRide??(water.mode?water.safeExit:air.mode?air.safeExit:player);
-  saveGame({version:1,x:pose.x,z:pose.z,yaw:pose.yaw,cash,health:player.health,hour:weather.hour,stars:wanted.stars,activities:activities.save(),vehicle:car?{kind:car.kind,color:car.color,damage:car.damage,odometer:car.odometer}:null,
+  saveGame({version:1,x:pose.x,z:pose.z,yaw:pose.yaw,cash,health:detour?.legacyHealth??player.health,hour:weather.hour,stars:wanted.stars,activities:activities.save(),vehicle:car?{kind:car.kind,color:car.color,damage:car.damage,odometer:car.odometer}:null,
     regional:{story:regionalStory.save(detour?.legacyHealth??player.health),detour:detour?.save()??detourRaw,recreation:recreation.save(),weather:weather.saveRegionalWeather(),fleet:fleet.save(car),outfitter:encounters.save(),
       planning:planning.save(),reactions:reactions.save(),training:training.save(),outdoors:air.save(),landmarks:landmarkFun.save(),wardrobe:{alternateJacket,soloCrew},regionalPursuit}});
 }
@@ -648,11 +648,11 @@ function start(load:boolean,lock=true,restoreDetour=true){const data=load?readSa
     if(!activities.interior){
       const {x,z}=clearResumePose(data.x,data.z,data.yaw,data.vehicle?.kind);
       if(x!==data.x||z!==data.z)foot(x,z,data.yaw);
-      if(data.vehicle&&!(restoreDetour&&savedDetourActive())){const v=traffic.offer(data.vehicle.kind,x,z,data.yaw);Object.assign(v,data.vehicle);ride(v,true)}
+      if(data.vehicle&&!(restoreDetour&&!activities.active&&savedDetourMounted())){const v=traffic.offer(data.vehicle.kind,x,z,data.yaw);Object.assign(v,data.vehicle);ride(v,true)}
     }
   }
   hasSession=true;if(lock)audio.unlock();playing(lock);ui.toast(data?'Field notes restored':'Central Avenue · E to take the teal Courier');
-  if(restoreDetour&&savedDetourActive())openDetour(true);else store();
+  if(restoreDetour&&savedDetourActive())openDetour(true,'detour',true);else store();
 }
 function pause(){if(!hasSession&&!raceReturn)return;store();screen='pause';unlock();audio.pause(true);ui.menu('pause',hasSession,!!raceReturn)}
 function action(a:string,v?:number|string){
@@ -1171,14 +1171,19 @@ function detourActor():DetourActor{
     vehicle:car===detourCar?(car.kind==='Wagon'?'van':'loaner'):car?(car.kind==='Bike'?'bike':'other'):null};
 }
 function savedDetourActive(){return (detourRaw as {mode?:unknown}|null|undefined)?.mode==='on'}
+function savedDetourMounted(){
+  const saved=detourRaw as {active?:'raul'|'samantha';leads?:Partial<Record<'raul'|'samantha',{inVan?:unknown}>>}|null|undefined;
+  return savedDetourActive()&&!!saved?.active&&saved.leads?.[saved.active]?.inVan===true;
+}
 function loadDetour(){
   return detour?Promise.resolve(detour):detourLoading??=(import('./systems/detour/runtime')
     .then(module=>detour=module.createDetour(detourGame))
     .finally(()=>{detourLoading=null}));
 }
-function detourAvailable(){return !(raceReturn||activities.active||activities.interior||busRide||water.mode||air.mode||wanted.stars)}
-function openDetour(resume:boolean,id:DetourStoryId='detour'){
-  if(!detourAvailable()){ui.toast('Finish your current activity before starting the story');return}
+function detourBusy(){return !!(raceReturn||activities.active||activities.interior||busRide||water.mode||air.mode)}
+function detourAvailable(){return !detourBusy()&&!wanted.stars}
+function openDetour(resume:boolean,id:DetourStoryId='detour',restoring=false){
+  if(detourBusy()||(!restoring&&wanted.stars)){ui.toast('Finish your current activity before starting the story');return}
   if(!hasSession||screen==='main')start(!!readSave(),false,false);
   else if(screen!=='playing')playing(false);
   void loadDetour().then(story=>story.open(story.save()??detourRaw,id,resume)).catch(error=>{
@@ -1191,7 +1196,9 @@ const detourGame:DetourGame={
   ground:(x,z)=>city.walkableHeight(x,z),
   move:(x,z,toX,toZ,radius)=>grid.moveCircle(x,z,toX,toZ,radius),
   place:pose=>{
-    foot(pose.x,pose.z,pose.yaw);
+    const clear=detour?.barriers.resolve(pose.x,pose.z,.55);
+    const yaw=clear?.hit&&!pose.inVan?Math.atan2(-clear.nx,-clear.nz):pose.yaw;
+    foot(clear?.x??pose.x,clear?.z??pose.z,yaw);
     if(pose.health!==undefined)player.health=pose.health;
     if(pose.inVan&&detourCar.active)ride(detourCar,true);
   },

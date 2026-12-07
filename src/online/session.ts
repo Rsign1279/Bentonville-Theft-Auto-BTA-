@@ -21,6 +21,7 @@ export type SessionEvents = {
   world(world: WorldState): void
   coop(from: number, message: CoopWire): void
   story?(message: Extract<ServerMessage, {t: 'story'}>): void
+  welcomed?(): void
   joined?(): void
   left?(pid: number, pose?: StoryPose): void
 }
@@ -145,6 +146,7 @@ export class OnlineSession {
         // Fresh connection: the next send carries the full state.
         this.lastSent = null
         if (m.world) this.events.world(m.world)
+        this.events.welcomed?.()
         break
       case 'join': this.add(m.pl, t); this.events.joined?.(); break
       case 'leave': {

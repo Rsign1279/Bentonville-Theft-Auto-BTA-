@@ -121,6 +121,8 @@ async function playMissions() {
     assert.equal(await page.evaluate(() => typeof window.__detour), 'undefined', 'Story runtime loads on demand')
     await openStory(page, 'Start story')
     ok('Title menu starts the Bentonville Detour')
+    const storyPanel = page.locator('[data-detour-dialog]')
+    assert.equal(await storyPanel.evaluate(panel => getComputedStyle(panel).display), 'none')
 
     const lastPickup = await stepThrough(page, s => s.view.missionName === 'Last Pickup' && s.running)
     assert.equal(lastPickup.current.active, 'raul')
@@ -144,6 +146,8 @@ async function playMissions() {
     const shop = await stepThrough(page, s => s.completed.includes(2))
     assert.deepEqual([...shop.leads].sort(), ['raul', 'samantha'])
     assert.equal(shop.current.view.switchUnlocked, true)
+    assert.equal(await storyPanel.evaluate(panel => getComputedStyle(panel).display), 'none')
+    ok('The story panel leaves the world view unobstructed before and after dialogue')
     const beforeSwitch = shop.current.active
     await press(page, 'j')
     await page.waitForFunction(lead => window.__detour.state().active !== lead, beforeSwitch)
@@ -257,14 +261,16 @@ async function measureScenes() {
       const result = report.scenes[scene] = { baseline, festival: await capture(true) }
       assert.equal(result.festival.width, result.baseline.width)
       assert.equal(result.festival.height, result.baseline.height)
-      assert.equal(result.festival.draws, result.baseline.draws, `${scene} festival shares the existing draw batches`)
+      const callBudget = scene === 'quiet' ? 49 : 58
+      assert.ok(result.festival.draws <= Math.min(result.baseline.draws, callBudget),
+        `${scene} festival stays within the matched baseline and draw-call budget: ${JSON.stringify(result)}`)
       console.log(scene, JSON.stringify(result))
       observer.assertClean()
     } finally {
       await page.close()
     }
   }
-  ok('Matched Square and rainy chase scenes add zero festival draw calls')
+  ok('Matched Square and rainy chase scenes stay within both draw-call budgets')
 }
 
 try {

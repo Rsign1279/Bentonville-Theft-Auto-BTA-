@@ -90,3 +90,15 @@ Real public places are named factually ("Bentonville Community Center", "Bentonv
 | Gameplay and assets | The phase adds profile and admission notices, no new encounters or media. Remote avatars are visual ghosts and cannot affect another player's health, stars or cash. |
 
 Verification covers rejected free text, moderation, locked lobbies, profile recovery, reconnects and the single-player build in the online source tests and local server and browser harnesses.
+
+## The Bentonville Detour and crew stories
+
+| Area | Review |
+| --- | --- |
+| Campaign and side-story copy | Reviewed story titles, place and character names, mission objectives, dialogue, choice labels, telephone notices, HUD prompts and menu strings in `src/systems/detour/`, `src/ui/detour.ts`, `src/ui/index.ts` and `src/online/menu.ts`. The fictional investigation concerns a mislabeled delivery, invoices, consent to speak, and a public correction. The side stories coordinate a lantern walk and update a trail route. Romance uses a breakfast invitation and light banter. Both string scans passed their checks for profanity, sexual content, substances, graphic harm and franchise references. |
+| Characters and places | Raul and Samantha wear everyday clothing. The festival uses food carts, volunteer desks, market stalls, a repair shop and a public show. Props, actors, outfits, the pursuit car and escort use original procedural art and existing game batches. This phase leaves the existing licensed recordings and station breaks in the credited radio catalog. |
+| Gameplay and recovery | The story uses driving, conversation and on-foot routes. The car following Raul is a visual actor. Its story consequence is a photograph and increased recognition. Player seats share objectives without contact. Temporary barriers redirect traffic and preserve campus rules. The owner-approved tackle stays part of existing regional gameplay. |
+| Online protocol | Story messages carry fixed indices, numeric mission state and role IDs, and the sender stamp and position provided by the Worker. The host validates the action against the current mission. Dialogue comes from local game data. Lobbies remain invite-only with preset quick chat, generated display names, reporting, mute, block and kick. |
+| Naming note | New logistics director Eli Mercer and existing Motor Works contact Rae Mercer share a surname. Both names are retained for Rahul’s review. |
+
+Verification includes the campaign content test and the project-wide pressure-matrix string scan. Story protocol tests cover stripped free-text, client position and balance fields, host-only snapshots, server-stamped guest intents, and rejection of wrong-role or out-of-range actions. The player-facing campaign guide lists the routes, choices and co-op limits. [The Bentonville Detour](docs/DETOUR.md)

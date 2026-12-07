@@ -126,6 +126,12 @@ test('crew role, mission action, spectators, migration and recovery travel throu
   assert.equal(guest.link.view().snapshot.mi, 3);
   assert.equal(spectator.events.length, 0, 'spectators only get lobby status');
 
+  guest.session.sendStory({...action('release', 1), run});
+  advance();
+  assert.deepEqual(guest.link.view().snapshot.seat, [0, 0], 'a release sent for the previous mission still releases the current run seat');
+  assert.equal(guest.link.claim(1), true);
+  advance();
+
   lobby.leave(1, 'left');
   host.link.close(); sessions.delete(1);
   for (const {session, link} of sessions.values()) { session.host = 2; session.players.delete(1); link.left(1); }
@@ -146,4 +152,43 @@ test('a crew start with no playable game snapshot is rejected locally', async ()
   const link = new m.StoryLink(session, bridge, () => {});
   assert.equal(await link.start(0), false);
   assert.equal(link.view().snapshot, null);
+});
+
+test('a story seat cannot be assigned without a recent local claim', () => {
+  const events = [];
+  const session = {you: 2, host: 1, isHost: false, open: true, players: new Map([[1, {}]]), sendStory: () => true};
+  const link = new m.StoryLink(session, {mirror: (_s, lead) => events.push(lead), close() {}}, () => {});
+  link.deliver(server(sample));
+  link.tick(.4);
+  assert.equal(link.view().lead, null);
+  assert.deepEqual(events, []);
+
+  link.deliver(server({...sample, s: 2, seat: [0, 0]}));
+  link.tick(.4);
+  assert.equal(link.claim(1), true);
+  link.deliver(server({...sample, s: 3}));
+  link.tick(.4);
+  assert.deepEqual(events, ['samantha']);
+
+  assert.equal(link.release(), true);
+  link.deliver(server({...sample, s: 4}));
+  link.tick(.4);
+  assert.equal(link.view().lead, null, 'leaving revokes local consent before acknowledgement');
+});
+
+test('leaving during a lazy crew start closes the newly loaded story locally', async () => {
+  const events = [];
+  const session = {you: 1, host: 1, isHost: true, open: true, players: new Map([[2, {}]]),
+    sendStory: () => assert.fail('a departed host must not broadcast the story')};
+  const lazyLoad = Promise.withResolvers();
+  const bridge = {start() { events.push('loading'); return lazyLoad.promise; }, snapshot: () => body,
+    close() { events.push('closed'); }};
+  const link = new m.StoryLink(session, bridge, () => {});
+  const starting = link.start(1);
+  await Promise.resolve();
+  assert.deepEqual(events, ['loading']);
+  link.close();
+  lazyLoad.resolve();
+  assert.equal(await starting, false);
+  assert.deepEqual(events, ['loading', 'closed']);
 });

@@ -221,10 +221,13 @@ try {
   }
 
   // --- Version check and hello timeout.
-  const old = new WebSocket(`${base.replace('http', 'ws')}/lobbies/${codes[7]}/ws`);
-  const oldClosed = new Promise(r => old.addEventListener('close', e => r(e.code)));
-  old.addEventListener('open', () => old.send(JSON.stringify({t: 'hello', v: PROTOCOL_VERSION - 1, sid: sid()})));
-  ok(await oldClosed === 4001, 'clients with another protocol version are refused');
+  const refusedVersion = v => new Promise(resolve => {
+    const ws = new WebSocket(`${base.replace('http', 'ws')}/lobbies/${codes[7]}/ws`);
+    ws.addEventListener('close', e => resolve(e.code));
+    ws.addEventListener('open', () => ws.send(JSON.stringify({t: 'hello', v, sid: sid()})));
+  });
+  ok(await refusedVersion(99) === 4001, 'clients with another protocol version are refused');
+  ok(await refusedVersion(PROTOCOL_VERSION - 1) === 4001, 'clients on the previous protocol version are refused');
 
   // --- Heartbeat auto-response.
   const hb = lobbies[8][0];

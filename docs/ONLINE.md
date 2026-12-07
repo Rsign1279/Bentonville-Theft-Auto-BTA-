@@ -1,14 +1,13 @@
-# Online play (phase 1: netcode and lobbies · phase 2: profiles and scale)
+# Online play
 
 Friends can now explore Bentonville together: one player hosts a lobby, shares a
 6-character code or link, and up to 16 players (configurable) walk and drive around
-the same town, see each other, send preset quick-chat messages and run the Lantern
-Relay co-op step with a real second player.
+the same town, see each other, and send preset quick chat. Two players can share the
+Lantern Relay or take different roles in The Bentonville Detour and its two crew side stories.
 
-**Online play is off until the owner sets it up** (see "Going live" below). Until then
-the menu's *Play online* page says "Online play is not set up yet" and the game is
-exactly the single-player game it was: the online code is not even downloaded, no
-network requests are made and nothing extra runs per frame.
+**Hosted online play needs a parent or guardian to set it up.** The lobby runtime loads when
+online play is configured and opened. The solo campaign and regular single-player play run
+without a lobby or a profile. [Parent setup](#going-live-for-a-parent-or-guardian)
 
 ---
 
@@ -21,7 +20,7 @@ network requests are made and nothing extra runs per frame.
    (only if VITE_ONLINE_URL is set, loaded with       POST /lobbies          -> new share code
     import() the first time "Play online" is used)    GET  /lobbies/CODE/ws  -> that lobby's Durable Object
          │                                                                    │
-         │  WebSocket, compact JSON, protocol v2                              ▼
+         │  WebSocket, compact JSON, protocol v3                              ▼
          └──────────────────────────────────────────>  server/src/lobby.ts (one Durable Object per lobby)
                                                         WebSocket Hibernation API, SQLite-backed storage
                                                         └─ server/src/lobbyCore.ts (rules; no Cloudflare deps)
@@ -43,7 +42,7 @@ network requests are made and nothing extra runs per frame.
 
 | File | Purpose |
 | --- | --- |
-| `config.ts` | Reads `VITE_ONLINE_URL`. The only online file in the single-player bundle. |
+| `config.ts` | Reads `VITE_ONLINE_URL` in the base game and controls access to the lobby runtime. |
 | `bridge.ts` | Types for the game ↔ online seam (`GameBridge`, `OnlineRuntime`). |
 | `protocol.ts` | Message types, validators, size limits, share codes, names, quick-chat list. |
 | `tokenBucket.ts` | Rate limiting (server limits; client chat cooldown). |
@@ -52,6 +51,7 @@ network requests are made and nothing extra runs per frame.
 | `interpolation.ts` | ~100 ms interpolation buffer for remote players (brief extrapolation, snap on teleport). |
 | `remoteView.ts` | Draws remote players with the existing instanced pedestrian/vehicle batches and positions DOM nameplates. |
 | `coopTransport.ts` | `WebSocketCoopTransport`, a `CoopTransport` next to `LocalLoopbackTransport`. |
+| `storyLink.ts` | Crew seat assignment, host snapshots, guest actions and host migration through `CrewSession` and `CoopTransport`. |
 | `menu.ts`, `online.css` | Host/join screen, lobby screen, quick-chat wheel, chat feed. |
 | `runtime.ts` | Glue, loaded on demand. |
 
@@ -86,34 +86,38 @@ network requests are made and nothing extra runs per frame.
   to 8 tries). A player who reconnects within 60 s keeps the same seat and name, even if the
   lobby was locked meanwhile.
 
-## Protocol (v2)
+## Protocol (v3)
 
 Every message is a JSON object with a short `t` tag. Clients may send at most 1024 bytes per
 message; the server sends at most 16 KiB (a full welcome snapshot). Unknown tags and fields are
-dropped; out-of-range numbers fail the message. Version mismatch closes with code 4001.
+dropped; out-of-range numbers fail the message. Version mismatch closes with code 4001. Use
+matching web and Worker builds for online play.
 
 Client → server
 
 | `t` | Fields | Notes |
 | --- | --- | --- |
 | `hello` | `v`, `sid`, optional `pt` | First message. `sid` = random anonymous hex id (kept in localStorage). `pt` = optional signed anonymous profile token (phase 2); a malformed one is dropped and the player joins without a profile. |
-| `st` | `s` seq, any of `x y z r k a l`, optional `w:1` | Delta of own state; `w` = warp (respawn / fast travel). |
+| `st` | `s` seq, any of `x y z r k a l`, optional `w:1` | Delta of own state; `w` = warp (respawn / fast travel). Appearance `l` identifies a built-in lead. |
 | `chat` | `id` | Index into the preset quick-chat list. There is no text field. |
 | `host` | `a`: `kick`/`block`/`lock`/`unlock`, `p` | Host only. |
 | `rep` | `p`, `r` | Report player `p` for reason `r` (enum). |
 | `world` | `h` hour, `rw` 0/1 | Host only. |
 | `coop` | `m` | Relay intent (`symbol`/`advance`) or board snapshot (host). |
+| `story` | `m` | Preset seat/action intent from a guest, or crew snapshot and stop message from the host. |
 | `hb`, `bye` | | Heartbeat (auto-answered), polite leave. |
 
 Server → client: `welcome` (you, code, host, locked, max, all players, world), `join`, `leave`
 (`left`/`kicked`/`blocked`/`dropped`), `d` (delta for one player), `host`, `lock`, `chat`, `world`,
-`coop`, `fix`, `pace` (send rate: 15 Hz while someone is near you, 2 Hz when nobody is), `ack`, `err`, `hb`. `welcome` carries `pf:1` when the server recognised your profile.
+`coop`, `story`, `fix`, `pace` (send rate: 15 Hz while someone is near you, 2 Hz when nobody is),
+`ack`, `err`, `hb`. `welcome` carries `pf:1` when the server recognised your profile.
 
 Close codes: 4001 version · 4002 bad message · 4003 kicked · 4004 locked · 4005 full ·
 4006 blocked · 4008 rate limited · 4009 replaced by another tab · 4010 timeout · 4011 server busy · 4012 online turned off · 4404 unknown code.
 
 Rate limits per connection (token buckets): 30 messages/s (burst 60) overall, quick chat
-1 per 2 s (burst 3), reports 1 per 20 s (burst 3), host actions 1/s, relay 5/s, warps 1 per 2 s.
+1 per 2 s (burst 3), reports 1 per 20 s (burst 3), host actions 1/s, relay 5/s, crew story
+3/s (burst 8), warps 1 per 2 s.
 After 120 dropped messages the connection is closed. Lobby creation: 20 per address per 10 minutes.
 Join attempts: 30 per address per minute (`JOIN_LIMIT`), so share codes cannot be guessed quickly.
 These address limits are best-effort (per Worker isolate); for a hard limit add a Cloudflare
@@ -127,9 +131,9 @@ most once a minute, and repeated lock/unlock clicks write nothing, to stay insid
   The protocol has no field that can carry typed text; the server drops anything else.
 * **No chosen names.** The server makes every name from safe word lists
   ("Teal Heron 42": color + animal + number; 69 and 88 are skipped). Players cannot pick or edit names.
-* **No personal info.** No accounts, emails, ages or locations. The only id is a random
-  anonymous session id, which the server stores only hashed (with the lobby code) and never
-  sends to other players or writes to logs.
+* **No personal info.** The lobby uses a random anonymous session id and keeps only its hash
+  salted with the lobby code. The optional profile uses a separate random id and server-measured
+  play stats. Other players see a generated display name and a lobby seat in place of either id.
 * **Invite only.** There is no public lobby list; you need the code. Codes use
   `BCDFGHJKMNPQRSTVWXZ23456789` (no vowels, so no words; no 0/O/1/I/L look-alikes) and a
   block list of rude letter runs.
@@ -140,8 +144,8 @@ most once a minute, and repeated lock/unlock clicks write nothing, to stay insid
   lobby code, generated names, reason and time only.
 * **Host tools.** Remove (kick), block (for the life of the lobby, by hashed session id) and
   lock the lobby.
-* **Gameplay stays T-for-Teen max.** Online adds no combat; nobody can affect another
-  player's health, stars or cash. Remote players are ghosts (no collisions) in phase 1.
+* **Gameplay stays T-for-Teen max.** Remote players do not collide. Health and wanted stars are
+  local. Story completion pays a preset local reward, and the wire carries no custom balance updates.
 
 Known limits: a blocked player could clear their browser storage to get a new anonymous id
 and rejoin if they still have the code; the host can lock the lobby to stop that. Reports are
@@ -194,6 +198,26 @@ logs only (there is no moderator dashboard yet).
 Costs, the free-plan budget, the paid-plan path and the parent's go-live checklist are in
 [`docs/HOSTING.md`](HOSTING.md). Load-test results are in [`docs/LOAD-TEST.md`](LOAD-TEST.md).
 
+## Crew stories
+
+Choose a title in **Crew stories** as host. A guest can pick **Raul** or **Samantha** and the
+host takes the other seat. Each lead has their own objectives. Other lobby members stay in
+free roam. The main Detour campaign also runs solo and the two side stories are available
+from the lobby. [Missions, controls and recovery paths](DETOUR.md)
+
+The host runs mission rules and shares compact snapshots keyed by fixed indices for the run,
+story, mission, routes, dialogue, roles, day, flags and ending. The guest sends preset arrive,
+talk, choose, ready, seat and release actions. The Worker stamps the sender and sends the
+current server-checked position and vehicle kind to the host with the action. The host checks
+seat ownership, the current run and step, objective radius, and valid choices. Dialogue and
+all displayed quest copy come from the receiving build.
+
+The main campaign advances the original host’s local save. Side stories, guest seats and
+recovered host runs use temporary state. If a guest leaves, the host can take both roles. A
+promoted host can resume the last shared checkpoint without writing it to their campaign save.
+Active crew runs periodically send snapshots even when players stop moving. Movement-only
+load measurements and billing examples are in [load test results](LOAD-TEST.md).
+
 ## Run it locally
 
 ```bash
@@ -207,6 +231,7 @@ VITE_ONLINE_URL=http://127.0.0.1:8787 npm run dev
 
 Open the game in two browser windows (use a private window for the second one so it gets its
 own session id), choose **Play online → Host a lobby** in one and join with the code in the other.
+To play together, use **Crew stories** to choose a shared story and claim the guest seat.
 
 Tests:
 
@@ -215,7 +240,7 @@ npm run test:online            # unit tests: protocol, codes, names, rate limits
 npm run verify:online-server   # wrangler dev + 20 lobbies × 16 simulated clients (join/leave, snapshots, deltas, isolation, moderation, profiles)
 npm run verify:online-limits   # kill switch, soft caps, allowed origins, profiles off without a secret
 npm run load:online            # load test (see docs/LOAD-TEST.md)
-CHROMIUM_PATH=/opt/pw-browsers/chromium VERIFY_RENDERER=swiftshader npm run verify:online   # two-browser Playwright test
+VERIFY_RENDERER=swiftshader npm run verify:online   # two-browser Playwright test
 npm run server:typecheck
 ```
 
@@ -223,11 +248,12 @@ npm run server:typecheck
 and checks both. Server settings live in `server/wrangler.toml`: `MAX_PLAYERS` (default 16, 2–32),
 `ALLOWED_ORIGINS`, `CREATE_LIMIT`.
 
-## Going live (what the owner needs to do)
+## Going live for a parent or guardian
 
-Nothing is deployed by this change and no account was used. The complete phase 2 checklist
-(including creating the D1 profile database, applying its migration and setting the
-`PROFILE_SECRET` secret) is in [`docs/HOSTING.md`](HOSTING.md) section 7. The short version:
+The parent or guardian owns the Cloudflare account, creates the D1 database, runs migrations
+and sets `PROFILE_SECRET`. Review independent landmarks PR #3 and online netcode PR #4 before
+the later online phases. Follow the parent checklist for pricing, rate limits and hosting.
+[Hosting and costs](HOSTING.md#7-going-live-checklist-for-the-parent)
 
 > **The owner is under 18.** Cloudflare's terms require account holders to be adults, so a
 > **parent or guardian should create and own the Cloudflare account** (and can add the owner

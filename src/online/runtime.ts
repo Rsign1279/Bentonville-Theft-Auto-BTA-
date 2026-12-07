@@ -114,6 +114,7 @@ class Runtime implements OnlineRuntime {
       world: w => { if (this.session && !this.session.isHost) this.game.setWorld(w.h, w.rw === 1) },
       coop: (_from, m) => this.transport?.deliver(m),
       story: m => this.storyLink?.deliver(m),
+      welcomed: () => this.storyLink?.welcomed(),
       joined: () => this.storyLink?.joined(),
       left: (pid, pose) => this.storyLink?.left(pid, pose),
     }, {profileToken: () => this.profiles.token()})
@@ -176,14 +177,17 @@ class Runtime implements OnlineRuntime {
       return
     }
     this.startingStory = true
+    const link = this.storyLink
     try {
-      if (!await this.storyLink?.start(index, recover)) {
+      const started = await link?.start(index, recover)
+      if (this.storyLink !== link) return
+      if (!started) {
         this.showStoryNotice('The crew story could not open. Try again from the lobby.')
         return
       }
       this.menu.close()
       if (this.game.started()) this.game.resume()
-    } catch { this.showStoryNotice('The crew story could not open. Try again from the lobby.') }
+    } catch { if (this.storyLink === link) this.showStoryNotice('The crew story could not open. Try again from the lobby.') }
     finally { this.startingStory = false }
   }
 

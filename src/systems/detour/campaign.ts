@@ -385,7 +385,7 @@ export class DetourCampaign {
     this.setNode(lead, -1);
     const target = this.view().target;
     const saved = this.state.leads[lead];
-    this.state.leads[lead] = {...saved, ...(target ? {x: target.x, z: target.z} : {}), inVan: false};
+    this.state.leads[lead] = {...saved, ...(target ? {x: target.x, z: target.z} : {}), health: 100, inVan: false};
     this.state.timer = this.outer?.timer ?? (this.outer?.kind === 'beat' ? this.outer.seconds : 0);
     return [{type: 'dialogueClosed'}, this.teleport(lead), {type: 'toast', text: 'Back at the story checkpoint.'}];
   }
@@ -414,12 +414,13 @@ export class DetourCampaign {
       if (at) this.placeLead(lead, at, events);
       if (mission && snapshot.running) events.push({type: 'hour', hour: mission.hour});
     }
-    if (prior.van.kind !== this.state.van.kind || (changedMission && this.state.van.kind !== 'none' && lead === 'raul')) {
-      if (this.state.van.kind === 'none') events.push({type: 'removeVehicle'});
-      else if (lead === 'raul') {
-        const at = snapshot.mission === 5 && !this.state.van.lost ? 'trailVan' : 'vanBay';
-        this.spawn(this.state.van.kind, at, events);
-      }
+    const vehicleChanged = prior.van.kind !== this.state.van.kind;
+    const trailPickup = snapshot.story === 'detour' && snapshot.running && snapshot.mission === 5;
+    if (vehicleChanged && this.state.van.kind === 'none') events.push({type: 'removeVehicle'});
+    else if (lead === 'raul' && this.state.van.kind !== 'none' && (changedLead || vehicleChanged || (changedMission && trailPickup))) {
+      // Ordinary chapter transitions leave the guest's car where they parked it. The greenway
+      // chapter deliberately stages the current campaign vehicle on the road side of the fence.
+      this.spawn(this.state.van.kind, trailPickup ? 'trailVan' : 'vanBay', events);
     }
     if (changedMission || changedLead || previousStep !== this.stepFor(lead)?.id || previousNode !== this.state.nodes[lead]) {
       events.push(...this.dialogueEvent(lead));

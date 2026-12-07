@@ -1,6 +1,6 @@
 # Bentonville Getaway 6ix regional feature checklist
 
-Baseline `6f7d551` (production). Integrated branch `codex-handoff-wip`. Every row lists what is built and how it is verified. "Source" means `node --test tools/*.test.mjs`; browser scripts run on SwiftShader at 1280x720.
+Regional baseline `6f7d551`. The tables record the original regional work and the subsequent online phases. “Source” means `node --test tools/*.test.mjs`. Browser scripts use SwiftShader unless noted.
 
 | Feature | Implementation | Verification |
 | --- | --- | --- |
@@ -58,3 +58,14 @@ Real OSM positions are projected with the tools/osm-graft.mjs projection (origin
 | Optional anonymous profiles | D1 stores server-measured progress. One-time recovery code, token rotation and profile deletion. Visits count after 30 seconds of active play. | Profile source tests, server harness and two-browser run. |
 | Lobby scale | Socket hibernation, cached socket identity, batched movement checkpoints, shared encodings for fan-out, nearby updates, distant-player pacing and a counts-only health endpoint. Soft caps and a kill switch protect lobby admission. | Lobby source and wake regression tests, limits harness and [local load results](docs/LOAD-TEST.md). |
 | Production setup | A parent or guardian owns Cloudflare, D1, secrets and spending settings and sets `VITE_ONLINE_URL` after hosting is ready. | [Hosting and cost model](docs/HOSTING.md). Production capacity depends on hosting configuration and validation. |
+
+## The Bentonville Detour and crew stories
+
+| Feature | Implementation | Verification |
+| --- | --- | --- |
+| Nine-mission festival weekend | Raul and Samantha investigate the changed delivery from Friday night to Sunday closing. Three vendor interviews, the parallel loading-bay and board handoff, a final van return, and two Maya outcomes. | Campaign source tests cover all nine missions and both endings. [Full mission list](docs/DETOUR.md#festival-weekend) |
+| Distinct leads and switching | Original Raul and Samantha appearances. Intro missions select the lead. **Meet at the Shop** unlocks free-roam switching at saved positions. The keyboard, crew wheel and phone expose the permitted switches. | Campaign and lead source tests. Detour browser playthrough. |
+| Meet Up and local exploration | Walk together, ride with a nearby passenger, stop for food and split up at stored positions. Maya check-ins, vendor consent, recognition and festival permission change later paths. | Campaign and lead source tests. Detour browser playthrough. |
+| Closures and recovery | Traffic and physical routes change by festival day. Parking-lot choice, timed Cedar/Birch pickup, alternate meeting, loaner or bike/foot recovery and regular recovery checkpoints. | World and campaign source tests. Physical closure checks in the Detour browser script. |
+| Invite-only story seats | Two roles, host-side mission rules, preset guest actions, guest release and recovery after host migration. Protocol v3 carries fixed indices. | Story source tests and two-browser verification. |
+| Original lobby side stories | **Signal at Sundown** and **A Map for the Rain**, each with separate driving and walking objectives, preset dialogue, and a shared finish. | Campaign/online story tests and story selection in the two-browser verification. |
