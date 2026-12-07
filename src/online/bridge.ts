@@ -55,5 +55,7 @@ export interface OnlineRuntime {
   dots(): {x: number; z: number}[]
   /** Guest-only action. The transport attaches the current story, mission, and server-recorded pose. */
   storyAction(action: 'arrive' | 'talk' | 'choose' | 'ready', step: number, choice?: number): boolean
+  /** True while the runtime owns a lobby session, including during reconnect. */
+  readonly inLobbySession: boolean
   readonly connected: boolean
 }

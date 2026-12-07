@@ -95,3 +95,13 @@ Canvas, inline vector shapes, CSS, and system fonts. The radar renders the
 game's street and landmark data locally, including the Square centerlines from
 OpenStreetMap contributors under ODbL 1.0. The dashboard displays station and
 track names from the existing radio catalog. [Map data](#credits-and-data) · [Radio recordings](#vehicle-radio)
+
+## Side jobs and street activities
+
+The Thimblefern Paper Cart and Buttonpine Pocket Goods kiosks, street furniture,
+Prism Wave pickup and light effect, Mossline Skipper styling, vehicle door
+animation, pedestrian reactions, and job presentation were created for
+Bentonville Getaway 6ix. Signs are drawn locally with Canvas and system fonts.
+These additions use the existing Three.js and Rapier dependencies and the
+credited town map. They include no third-party images, models, textures, or
+recordings. [Street activities and side jobs](docs/STREET-JOBS.md)

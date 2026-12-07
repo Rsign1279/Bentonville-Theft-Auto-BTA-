@@ -49,6 +49,24 @@ const blendSpin = (from: number, to: number, alpha: number) => from + angleDelta
 const bikeWheelbase = 1.3;
 const smooth = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
 export const bikeDriveProfile = {top: 15, acceleration: 6, braking: 8.8, grip: .86} as const;
+export const scooterDriveProfile = {top: 13, acceleration: 6.3, braking: 8.8, grip: .82} as const;
+
+function drawScooter(m: Models, turn: number, spin: number, paint: number) {
+  for (const end of sides) {
+    const yaw = end === 1 ? turn : 0;
+    const z = end * .65;
+    m.part('wheel', 0, .34, z, .14, .31, .31, 0x252d2e, spin, yaw);
+    m.part('wheel', 0, .34, z, .16, .15, .15, 0x72908b, spin, yaw);
+  }
+  m.part('box', 0, .42, -.11, .35, .13, .85, 0x364c4b);
+  m.part('box', 0, .66, -.43, .42, .33, .48, paint, -.12);
+  m.part('box', 0, .86, -.35, .28, .09, .39, 0x263432);
+  m.part('box', 0, .65, .47, .36, .48, .21, paint, -.18, turn);
+  m.part('box', 0, .91, .55, .095, .43, .11, 0x506c64, -.19, turn);
+  m.part('box', 0, 1.08, .52, .58, .06, .095, 0x334a47, 0, turn);
+  m.part('lamp', 0, .83, .60, .17, .08, .035, 0xe6f7cf, 0, turn);
+  m.part('lamp', 0, .65, -.68, .14, .055, .028, 0xbf5c54);
+}
 
 export class Vehicle {
   x=0;z=0;yaw=0;vx=0;vz=0;speed=0;steer=0;roll=0;odometer=0;damage=0;impact=0;active=false;traffic=false;occupied=false;police=false;
@@ -60,18 +78,32 @@ export class Vehicle {
   pitch = 0;
   braking = false;
   reverseDrive = false;
+  /** The electric step-through uses the bike contact shape and controls. */
+  scooter = false;
+  takenFromStreet = false;
+  private driverExitAt = -Infinity;
   readonly wheelMotion = Array.from({length: 4}, () => ({
     travel: 0, angle: 0, spin: 0, lastTravel: 0, lastAngle: 0, lastSpin: 0,
   }));
   private pedal = 0;
   constructor(public readonly id:number){}
   place(kind:string,x:number,z:number,yaw:number){
-    this.kind=kind;this.x=x;this.z=z;this.yaw=yaw;
+    this.scooter=kind==='Scooter';
+    this.kind=this.scooter?'Bike':kind;this.x=x;this.z=z;this.yaw=yaw;
+    this.takenFromStreet=false;this.driverExitAt=-Infinity;
     this.paintOverride=null;this.decal=0;
     this.vx=this.vz=this.speed=this.steer=this.roll=this.damage=this.odometer=this.cooldown=this.impact=0;
     this.resetRideMotion();
     this.active=true;this.traffic=this.occupied=this.police=false;
     return this;
+  }
+
+  beginDriverExit(time:number){this.driverExitAt=time}
+  doorAngle(time:number){
+    if(this.driverExitAt===-Infinity)return 0;
+    const elapsed=time-this.driverExitAt;
+    if(elapsed<0||elapsed>=1.35)return 0;
+    return 1.02*Math.min(elapsed/.16,1,(1.35-elapsed)/.40);
   }
 
   resetRideMotion() {
@@ -98,16 +130,17 @@ export class Vehicle {
     const grip = (1 - wet * .33) * (handbrake ? .63 : 1);
     const rolling = .24 + .10 * Math.abs(speed) + .005 * speed * speed;
     const hardBrake = speed * this.pedal < -.3;
-    const maxSpeed = bikeDriveProfile.top * (.40 + .60 * condition);
+    const profile = this.scooter ? scooterDriveProfile : bikeDriveProfile;
+    const maxSpeed = profile.top * (.40 + .60 * condition);
     const pedalling = (1 - .76 * clamp(speed / maxSpeed, 0, 1)) * clamp((maxSpeed - speed) / 1.4, 0, 1);
-    const drive = this.damage >= 100 ? 0 : this.pedal < 0 ? this.pedal * 4.8 : this.pedal * bikeDriveProfile.acceleration * pedalling;
-    const acceleration = hardBrake ? this.pedal * bikeDriveProfile.braking * grip : drive;
+    const drive = this.damage >= 100 ? 0 : this.pedal < 0 ? this.pedal * 4.8 : this.pedal * profile.acceleration * pedalling;
+    const acceleration = hardBrake ? this.pedal * profile.braking * grip : drive;
     const rollingStep = dt * (rolling + (handbrake ? 7.8 * grip : 0));
     const propelled = speed + dt * acceleration * (hardBrake ? 1 : condition);
     const forward = clamp(Math.sign(propelled) * Math.max(0, Math.abs(propelled) - rollingStep), -6.4, maxSpeed);
 
     const wheelAngle = this.steer * .56 / (1 + (Math.abs(forward) / 8) ** 1.55);
-    const corneringLimit = gravity * grip * bikeDriveProfile.grip / Math.max(1, Math.abs(forward));
+    const corneringLimit = gravity * grip * profile.grip / Math.max(1, Math.abs(forward));
     const turnRate = clamp(forward * Math.tan(wheelAngle) / bikeWheelbase, -corneringLimit, corneringLimit);
     const yawStep = turnRate * dt;
     this.yaw += yawStep;
@@ -173,7 +206,9 @@ export class Vehicle {
     const alpha = pose.alpha ?? 1;
     if (this.kind === 'Bike') {
       const wheel = this.wheelMotion[0];
-      drawBike(m, blend(wheel.lastAngle, wheel.angle, alpha), blendSpin(wheel.lastSpin, wheel.spin, alpha), this.paintOverride);
+      const angle=blend(wheel.lastAngle,wheel.angle,alpha),spin=blendSpin(wheel.lastSpin,wheel.spin,alpha);
+      if(this.scooter)drawScooter(m,angle,spin,this.paintOverride??this.color);
+      else drawBike(m,angle,spin,this.paintOverride);
       this.drawDecal(m, cosmeticBoxReserve);
       return;
     }
@@ -182,7 +217,8 @@ export class Vehicle {
     const c = patrol ? 0xebe8db : this.paintOverride ?? this.color;
     const lower = patrol ? 0x263747 : c;
     const style = bodyStyles[this.kind as keyof typeof bodyStyles] ?? bodyStyles.Courier;
-    if (simplified && !inside) {
+    const open = this.doorAngle(t);
+    if (simplified && !inside && !open) {
       this.drawSilhouette(m, t, style, c, lower);
       if (!patrol) this.drawDecal(m, cosmeticBoxReserve, style);
       return;
@@ -193,9 +229,20 @@ export class Vehicle {
     const end = length / 2, side = width / 2, midRoof = (front + rear) / 2;
     const hood = end - screen, trunk = end + deck;
     const dent = this.damage / 100;
+    const hinge = front + .15, doorRear = Math.max(rear + .08, hinge - 1.02);
 
     m.part('shell', 0, .49, 0, width * .86, .27, length * .95, rubber);
-    m.part('shell', 0, (belt + .48) / 2, 0, width, belt - .43, length, lower);
+    const panelY = (belt + .48) / 2, panelHeight = belt - .43;
+    if (open && m.remaining('shell') >= 5) {
+      m.part('shell', 0, panelY, (hinge + end) / 2, width, panelHeight, end - hinge, lower);
+      m.part('shell', 0, panelY, (doorRear - end) / 2, width, panelHeight, doorRear + end, lower);
+      m.part('shell', width * .13, panelY, (hinge + doorRear) / 2, width * .74, panelHeight, hinge - doorRear, lower);
+      const doorLength=hinge-doorRear, sin=Math.sin(open), cos=Math.cos(open);
+      const doorX=-side-doorLength*.5*sin, doorZ=hinge-doorLength*.5*cos;
+      m.part('shell', doorX, panelY, doorZ, .081, panelHeight, doorLength, lower, 0, open);
+      m.part('box', doorX, (roof+belt)/2, doorZ, .028, (roof-belt)*.72, doorLength*.92, paintGlass, 0, open);
+      m.part('box', doorX-.041*cos, belt-.105, doorZ+.041*sin, .024, .042, .185, alloy, 0, open);
+    } else m.part('shell', 0, panelY, 0, width, panelHeight, length, lower);
     m.part('shell', 0, belt - .04, screen + hood * .42 - .08 * dent, width * .94, .15, hood * .94 - .15 * dent, c, (gt || sprint ? .055 : .025) - dent * .07);
     m.part('shell', 0, belt - .005, deck - trunk * .46, width * .94, .13, trunk * 1.10, c, wagon ? -.02 : -.05);
     m.part('shell', 0, roof, midRoof, width * (wagon ? .83 : .78), .12, front - rear + .13, c);
@@ -221,10 +268,13 @@ export class Vehicle {
       m.segment('shell', pillarBottom, belt, deck, pillarTop, roof, rear, wagon ? .118 : .143, .10, c);
       m.segment('box', pillarBottom, belt, midRoof - .12, pillarTop, roof, midRoof - .11, .081, .076, trim);
       if (!inside) {
+        const backWindow=open&&s===-1;
+        const center=backWindow?(rear+doorRear)*.5:midRoof;
+        const span=backWindow?doorRear-rear:front-rear;
         m.part('box', (pillarTop + pillarBottom) / 2 - s * .011, (roof + belt) / 2,
-          midRoof, .029, (roof - belt) * .94, (front - rear) * .98, paintGlass, 0, 0, s * .22);
+          center, .029, (roof - belt) * .94, span * .98, paintGlass, 0, 0, s * .22);
       }
-      m.part(fittings, x * .998, belt - .115, midRoof - .30, .036, .051, .217, alloy);
+      if(!open||s===1)m.part(fittings, x * .998, belt - .115, midRoof - .30, .036, .051, .217, alloy);
       m.part(fittings, x * 1.045, belt + .083, screen - .235, .23, .115, .216, c, 0, -s * .14);
       m.part('box', x * 1.068, belt + .083, screen - .35, .16, .073, .013, 0x8dabb1, 0, -s * .14);
       m.part('box', x * .986, belt - .204, -.02, .024, .037, length * .83, patrol ? 0xeae7df : 0x849399);

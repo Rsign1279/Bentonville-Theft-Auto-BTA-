@@ -29,6 +29,15 @@ const smooth = (t:number) => t*t*(3-2*t);
 const ease = (t:number) => t*t*t*(t*(t*6-15)+10);
 const blend = (lo:number,hi:number,n:number) => smooth(clamp((n-lo)/(hi-lo),0,1));
 
+const streetGestures={
+  punch:{duration:.43, left:-.64,right:-1.47,elbow:.28,lean:.17,twist:.22},
+  shove:{duration:.49, left:-1.25,right:-1.25,elbow:.30,lean:.20,twist:0},
+  pulse:{duration:.42, left:-.85,right:-1.40,elbow:.25,lean:.03,twist:.06},
+  pull:{duration:.60, left:-1.20,right:-1.37,elbow:.56,lean:.10,twist:.16},
+  recoil:{duration:.44, left:-.96,right:-.96,elbow:.56,lean:-.18,twist:0},
+} as const;
+export type StreetGesture=keyof typeof streetGestures;
+
 function foot():Foot {
   return {x:0,y:0,z:0,yaw:0,pitch:0,lastX:0,lastY:0,lastZ:0,lastYaw:0,lastPitch:0,
     fromX:0,fromY:0,fromZ:0,fromYaw:0,fromPitch:0,toX:0,toZ:0,toYaw:0,ground:0,lastGround:0,fromGround:0,toGround:0,
@@ -77,6 +86,7 @@ export class PlayerGait {
   private wasMoving = false;
   private current = motion();
   private previous = motion();
+  private street?:{kind:StreetGesture;age:number;previousAge:number};
 
   setGroundSampler(ground:(x:number,z:number)=>number){this.ground=ground}
 
@@ -84,6 +94,7 @@ export class PlayerGait {
     this.phase=.07;this.idleTime=0;this.landing=0;this.replantDelay=this.reverseStep=0;
     this.headingX=this.headingZ=0;this.wasAirborne=this.wasMoving=false;
     this.current=motion();this.previous=motion();
+    this.street=undefined;
     const cs=Math.cos(root.yaw),sn=Math.sin(root.yaw);
     for(let i=0;i<2;i++){
       const f=this.feet[i],side=i*2-1;
@@ -97,10 +108,18 @@ export class PlayerGait {
     }
   }
 
+  beginStreetGesture(kind:StreetGesture) {this.street={kind,age:0,previousAge:0}}
+
   step(root:Root,dt:number,vx:number,vz:number,crouch:boolean,yawRate:number,forwardAccel:number,floor:number) {
     const motion=this.current;
     Object.assign(this.previous,motion);
     for(const f of this.feet) capture(f);
+    if(this.street){
+      const street=this.street,duration=streetGestures[street.kind].duration;
+      street.previousAge=street.age;
+      if(street.age>=duration)this.street=undefined;
+      else street.age=Math.min(duration,street.age+dt);
+    }
 
     const speed=Math.hypot(vx,vz),moving=speed>(this.wasMoving?.09:.19),airborne=root.y>.012;
     const cs=Math.cos(root.yaw),sn=Math.sin(root.yaw);
@@ -336,9 +355,12 @@ export class PlayerGait {
     const bob=LERP(a.headBob,b.headBob,alpha);
     const sway=LERP(a.sway,b.sway,alpha);
     const roll=LERP(a.roll,b.roll,alpha);
-    const lean=LERP(a.pitch,b.pitch,alpha);
+    const street=this.street,gesture=street&&streetGestures[street.kind];
+    const progress=street&&gesture?LERP(street.previousAge,street.age,alpha)/gesture.duration:0;
+    const gestureAmount=gesture?blend(0,.31,progress)*(1-blend(.49,1,progress)):0;
+    const lean=LERP(a.pitch,b.pitch,alpha)+(gesture?.lean??0)*gestureAmount;
     const swing=LERP(a.swing,b.swing,alpha);
-    const twist=LERP(a.counterYaw,b.counterYaw,alpha);
+    const twist=LERP(a.counterYaw,b.counterYaw,alpha)+(gesture?.twist??0)*gestureAmount;
     const elbowFlex=LERP(a.elbow,b.elbow,alpha);
     const cs=Math.cos(root.yaw),sn=Math.sin(root.yaw);
     const {trousers:pants,jacket:shirt,pack:bag,cap,trim:jacketShade}=appearance;
@@ -420,8 +442,10 @@ export class PlayerGait {
       if(appearance.backpack!==false)m.part('cloth',chestX+side*.135,chestY+.041,chestZ+.145,.04,.298,.017,bag,lean,-twist,roll);
       const shoulderX=chestX+side*.234,shoulderY=chestY+.135+side*roll*.13;
       const shoulderZ=chestZ+side*twist*.23;
-      const arm=-side*swing-crouch*.23-lean*.20;
-      const bend=arm-elbowFlex-Math.abs(swing)*.21-crouch*.17;
+      const naturalArm=-side*swing-crouch*.23-lean*.20;
+      const arm=gesture?LERP(naturalArm,i===0?gesture.left:gesture.right,gestureAmount):naturalArm;
+      const normalBend=elbowFlex+Math.abs(swing)*.21+crouch*.17;
+      const bend=arm-(gesture?LERP(normalBend,gesture.elbow,gestureAmount):normalBend);
       const elbowX=shoulderX+side*.036,elbowY=shoulderY-.263*Math.cos(arm),elbowZ=shoulderZ-.263*Math.sin(arm);
       const handX=elbowX-side*.014,handY=elbowY-.247*Math.cos(bend),handZ=elbowZ-.247*Math.sin(bend);
       m.segment('cloth',shoulderX,shoulderY,shoulderZ,elbowX,elbowY,elbowZ,.151,.154,sleeves);
@@ -429,6 +453,10 @@ export class PlayerGait {
       m.segment('cloth',elbowX,elbowY,elbowZ,handX,handY,handZ,.120,.125,sleeves);
       m.part('cloth',handX,handY+.033,handZ-.011,.126,.061,.129,appearance.sleeves??jacketShade,bend);
       m.part('round',handX,handY-.019,handZ,.063,.084,.057,skin,bend);
+      if(i===1&&street?.kind==='pulse'&&gestureAmount>.35){
+        m.part('round',handX,handY+.024,handZ+.075,.106,.090,.14,0x41c0bc,0,0,.08);
+        m.part('lamp',handX,handY+.025,handZ+.147,.075,.075,.027,0xfbd275);
+      }
     }
   }
 

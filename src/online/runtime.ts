@@ -91,6 +91,7 @@ class Runtime implements OnlineRuntime {
   }
 
   get connected() { return !!this.session?.open }
+  get inLobbySession() { return this.session !== null }
 
   open(code = '') {
     this.storyNotice = ''

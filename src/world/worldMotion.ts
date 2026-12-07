@@ -49,6 +49,18 @@ const vehicleParts: Record<string, VehiclePart[]> = {
   ],
 }
 
+// The step-through's wider rear casing sits above its deck. Keep the
+// narrower wheel and handlebar shapes separate for close camera sweeps.
+const scooterParts: VehiclePart[] = [
+  {shape: new RAPIER.RoundCuboid(.07, .15, .15, .01), y: .34, z: -.65},
+  {shape: new RAPIER.RoundCuboid(.07, .15, .15, .01), y: .34, z: .65},
+  {shape: new RAPIER.Cuboid(.175, .065, .425), y: .42, z: -.11},
+  {shape: new RAPIER.RoundCuboid(.20, .165, .235, .012), y: .66, z: -.43},
+  {shape: new RAPIER.Cuboid(.14, .045, .195), y: .86, z: -.35},
+  {shape: new RAPIER.RoundCuboid(.18, .31, .14, .012), y: .73, z: .49},
+  {shape: new RAPIER.Cuboid(.29, .035, .12), y: 1.08, z: .52},
+]
+
 // Collision profiles fitted to the gear in RegionalAirView. Wide parts use
 // their own shape so the open space beside the harness remains clear.
 const flyingParts: Record<AirStage, VehiclePart[]> = {
@@ -104,7 +116,8 @@ export class WorldMotion {
       const {x, bodyHeight, z, yaw, pitch, roll} = pose
       if (x < minX || x > maxX || bodyHeight < minY || bodyHeight > maxY || z < minZ || z > maxZ) continue
       vehicleRotation.setFromEuler(vehicleEuler.set(pitch, yaw, roll))
-      for (const part of vehicleParts[v.kind] ?? vehicleParts.Courier) {
+      const parts = v.kind === 'Bike' && v.scooter ? scooterParts : vehicleParts[v.kind] ?? vehicleParts.Courier
+      for (const part of parts) {
         vehiclePartOrigin.set(0, part.y, part.z).applyQuaternion(vehicleRotation)
         vehiclePartOrigin.x += x
         vehiclePartOrigin.y += bodyHeight

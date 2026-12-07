@@ -1,6 +1,6 @@
 import {forwardGearIndex} from '../core/drivetrain'
 import {nominalDriveProfile} from '../entities/remasterVehiclePhysics'
-import {bikeDriveProfile, type Vehicle} from '../entities/vehicle'
+import {bikeDriveProfile, scooterDriveProfile, type Vehicle} from '../entities/vehicle'
 import {vehicleConditionPercent, type FleetTelemetry} from '../systems/regionalFleet'
 
 const makes = {
@@ -46,20 +46,22 @@ interface RadioTelemetry {
   muted: boolean
 }
 
-export function readVehicleTelemetry(vehicle: Pick<Vehicle, 'kind' | 'speed' | 'damage' | 'reverseDrive'>,
+export function readVehicleTelemetry(vehicle: Pick<Vehicle, 'kind' | 'speed' | 'damage' | 'reverseDrive'> & Partial<Pick<Vehicle, 'scooter'>>,
   service: FleetTelemetry, radio: RadioTelemetry): VehicleTelemetry {
   const kind = Object.hasOwn(makes, vehicle.kind) ? vehicle.kind as keyof typeof makes : 'Courier'
   const bike = kind === 'Bike'
-  const make = makes[kind]
+  const scooter = bike && vehicle.scooter
+  const make = scooter ? 'Mossline' : makes[kind]
+  const model = scooter ? 'Skipper' : kind
   const speed = Number.isFinite(vehicle.speed) ? vehicle.speed : 0
   const bodyCondition = vehicleConditionPercent(vehicle.damage)
-  const profile = bike ? bikeDriveProfile : nominalDriveProfile(kind)
+  const profile = scooter ? scooterDriveProfile : bike ? bikeDriveProfile : nominalDriveProfile(kind)
   const reversing = speed < -.35 || (vehicle.reverseDrive && (!bike || speed < 0))
   const gear = reversing ? 'R' : bike ? '1' : forwardGears[forwardGearIndex(speed)]
   const track = radio.track === 'Press R to tune' || radio.track === 'Station unavailable' ? '' : radio.track
 
   return {
-    make, model: kind, name: `${make} ${kind}`,
+    make, model, name: `${make} ${model}`,
     speedMph: Math.round(Math.abs(speed) * mphPerMetrePerSecond), gear,
     fuelLitres: bike ? null : service.fuel, tankLitres: bike ? null : service.tank,
     engineCondition: bike ? null : service.engine, bodyCondition, damagePercent: 100 - bodyCondition,
