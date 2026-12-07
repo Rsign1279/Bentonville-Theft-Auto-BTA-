@@ -310,6 +310,7 @@ export class LobbyCore {
     r.moveAt = now
     r.budget = Math.min(limit * MOVE_BURST_SECONDS + MOVE_SLACK, r.budget + limit * dt)
     const dx = tx - r.x, dz = tz - r.z, dist = Math.hypot(dx, dz)
+    const placing = !r.placed
     let fixed = false, warped = false
     if (!r.placed || (m.w === 1 && take(r.buckets.warp, RATE.warp, now))) {
       r.placed = true
@@ -331,7 +332,9 @@ export class LobbyCore {
     if (!warped) r.pendMeters += Math.hypot(r.x - fromX, r.z - fromZ)
     if (fixed) this.sink.send(r.conn, {t: 'fix', x: r.x, y: r.y, z: r.z})
     if (r.profile && r.pendSeconds >= CREDIT_EVERY_SECONDS) this.credit(r)
-    if (!Object.keys(next).length) return
+    const changed = Object.keys(next).length > 0
+    // A first position equal to the defaults still places the player (interest and pace change).
+    if (!changed && !placing) return
     const delta: ServerMessage = {t: 'd', p: r.pid, ...next}
     const mine = full(r)
     const farDue = now - r.farAt >= FAR_UPDATE_MS
@@ -350,7 +353,8 @@ export class LobbyCore {
         // Both sides get the other's complete state when they come into (or leave) range.
         this.sink.send(o.conn, mine)
         this.sink.send(r.conn, full(o))
-      } else if (isNear) this.sink.send(o.conn, delta)
+      } else if (!changed) continue
+      else if (isNear) this.sink.send(o.conn, delta)
       else if (farDue) this.sink.send(o.conn, mine)
       else farMissed = true
     }

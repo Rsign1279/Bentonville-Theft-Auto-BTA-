@@ -23,7 +23,9 @@
  * Writes artifacts/load-<timestamp>.json and exits non-zero if any stage fails its thresholds. */
 import {Worker, isMainThread, parentPort, workerData} from 'node:worker_threads';
 import {monitorEventLoopDelay} from 'node:perf_hooks';
-import {mkdirSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
+import {mkdirSync, readFileSync, readdirSync, statSync, writeFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {execFileSync} from 'node:child_process';
 import {cpus, loadavg} from 'node:os';
 import {fileURLToPath} from 'node:url';
 
@@ -45,9 +47,9 @@ function workerMain() {
 
   // Steady-state counters (only while measuring) and whole-run counters.
   let measuring = false, finishing = false;
-  const hist = new Uint32Array(HIST_BUCKETS + 1);
+  const hist = new Uint32Array(HIST_BUCKETS + 1), histFull = new Uint32Array(HIST_BUCKETS + 1);
   const fresh = () => ({sentSt: 0, sentHb: 0, sentBytes: 0, naiveSameRate: 0, recvMsgs: 0, recvBytes: 0, recvByType: {},
-    dNear: 0, dBand: 0, dFar: 0, pairNear: 0, pairBand: 0, pairFar: 0, latSamples: 0, dWithX: 0, dDup: 0, dUnmatched: 0, fix: 0, measuredMs: 0});
+    dNear: 0, dBand: 0, dFar: 0, pairNear: 0, pairBand: 0, pairFar: 0, latSamples: 0, fullSamples: 0, dWithX: 0, dDup: 0, dUnmatched: 0, fix: 0, measuredMs: 0});
   let m = fresh();
   let measureStartPerf = 0;
   const run = {attempted: 0, welcomed: 0, failures: {}, firstAttempt: 0, lastWelcome: 0, pace: {}, unexpectedCloses: {}, closesAfterBye: 0, fixTotal: 0, joinMs: []};
@@ -144,9 +146,10 @@ function workerMain() {
         p.lastX.set(msg.p, key);
         const t0 = s.sent.get(key);
         if (t0 === undefined) { m.dUnmatched++; return; }
-        const ms = nowPerf - t0;
-        hist[Math.min(HIST_BUCKETS, Math.max(0, Math.floor(ms / HIST_STEP_MS)))]++;
-        m.latSamples++;
+        const ms = nowPerf - t0, bin = Math.min(HIST_BUCKETS, Math.max(0, Math.floor(ms / HIST_STEP_MS)));
+        // Full states (they carry k) include the snapshot a mover gets of a peer it just came near,
+        // which is that peer's last state and can be up to one paced interval old: kept apart.
+        if (msg.k !== undefined) { histFull[bin]++; m.fullSamples++; } else { hist[bin]++; m.latSamples++; }
         return;
       }
       default: return;
@@ -227,7 +230,7 @@ function workerMain() {
 
   parentPort.on('message', async cmd => {
     if (cmd.cmd === 'measure' && cmd.on) {
-      m = fresh(); hist.fill(0); eld.reset(); measuring = true; measureStartPerf = performance.now();
+      m = fresh(); hist.fill(0); histFull.fill(0); eld.reset(); measuring = true; measureStartPerf = performance.now();
     } else if (cmd.cmd === 'measure' && !cmd.on) {
       measuring = false;
       m.measuredMs = performance.now() - measureStartPerf;
@@ -235,7 +238,7 @@ function workerMain() {
       for (const p of all) if (p.welcomed && !p.closed) hzNow[p.hz] = (hzNow[p.hz] ?? 0) + 1;
       const kinds = {};
       for (const p of all) if (p.welcomed && !p.closed) kinds[`${p.role.kind}@${p.hz}`] = (kinds[`${p.role.kind}@${p.hz}`] ?? 0) + 1;
-      parentPort.postMessage({ev: 'measured', threadId, m, hist: Array.from(hist), hzNow, kinds,
+      parentPort.postMessage({ev: 'measured', threadId, m, hist: Array.from(hist), histFull: Array.from(histFull), hzNow, kinds,
         eld: {p50: eld.percentile(50) / 1e6, p99: eld.percentile(99) / 1e6, max: eld.max / 1e6, mean: eld.mean / 1e6}});
     } else if (cmd.cmd === 'finish') {
       finishing = true;
@@ -276,7 +279,7 @@ async function main() {
   const cfg = {
     duration: num('DURATION', 30), ramp: num('RAMP', 100), hz: num('HZ', 15), layout: env.LAYOUT || 'mixed', warmup: num('WARMUP', 5),
     threads: Math.max(1, num('CLIENT_THREADS', 2)), port: num('ONLINE_PORT', 18900),
-    failJoinPct: num('FAIL_JOIN_PCT', 1), failP95: num('FAIL_P95_MS', 250), failClosePct: num('FAIL_CLOSE_PCT', 1),
+    failJoinPct: num('FAIL_JOIN_PCT', 1), failP95: num('FAIL_P95_MS', 250), failClosePct: num('FAIL_CLOSE_PCT', 1), retries: num('RETRIES', 2),
   };
   for (const s of stages) if (!(s.lobbies > 0 && s.players >= 2 && s.players <= 32)) throw new Error(`bad stage ${JSON.stringify(s)} (players 2..32)`);
 
@@ -303,12 +306,26 @@ async function main() {
     const label = `${stage.lobbies}x${stage.players}`;
     console.log(`\n=== stage ${label}: ${stage.lobbies * stage.players} players, ${cfg.duration} s steady, ramp ${cfg.ramp}/s, layout ${cfg.layout}, ${cfg.threads} client thread(s)`);
     let result;
-    try {
-      result = await runStage(stage, {...cfg, port: cfg.port + (si % 20)}, startServer, c => { current = c; });
-    } catch (error) {
-      result = {stage: label, error: String(error?.stack ?? error), pass: false, failures: ['stage crashed']};
-      console.error(error);
-    } finally { cleanup(); }
+    for (let attempt = 0; attempt <= cfg.retries; attempt++) {
+      const before = sourceFingerprint();
+      try {
+        result = await runStage(stage, {...cfg, port: cfg.port + ((si + attempt * 7) % 20)}, startServer, c => { current = c; });
+      } catch (error) {
+        result = {stage: label, error: String(error?.stack ?? error), pass: false, failures: ['stage crashed']};
+        console.error(error);
+      } finally { cleanup(); }
+      const after = sourceFingerprint();
+      result.serverSource = after;
+      if (before.hash === after.hash) break;
+      // Another process edited the server source mid-run: wrangler dev hot-reloads and drops every socket.
+      result.sourceChangedDuringRun = true;
+      result.pass = false;
+      result.failures = [...(result.failures ?? []), 'server source changed during the run (wrangler dev reloaded); result invalid'];
+      report.stages.push({...result, discarded: true});
+      write();
+      printStage(result);
+      if (attempt < cfg.retries) { console.log(`server source changed during stage ${label}; retrying (${attempt + 1}/${cfg.retries})`); await sleep(5000); }
+    }
     report.stages.push(result);
     write();
     printStage(result);
@@ -316,7 +333,7 @@ async function main() {
     if (si < stages.length - 1) await sleep(2000);
   }
   report.finished = new Date().toISOString();
-  report.reached = report.stages.filter(s => s.pass).map(s => s.stage).at(-1) ?? null;
+  report.reached = report.stages.filter(s => s.pass && !s.discarded).map(s => s.stage).at(-1) ?? null;
   write();
   console.log(`\nreport: ${outFile}`);
   console.log(failed ? 'RESULT: FAIL (see failures above)' : `RESULT: PASS (highest stage ${report.reached})`);
@@ -424,12 +441,13 @@ async function runStage(stage, cfg, startServer, setCurrent) {
   sampler.stop();
   for (const w of workers) await w.terminate().catch(() => {});
   killGroup(server.pid);
+  const logTail = server.log().slice(-3000);
   const exitedCleanly = await waitGroupGone(server.pid, 8000);
   setCurrent(null);
 
   // --- Aggregate.
   const M = fresh2();
-  const hist = new Float64Array(HIST_BUCKETS + 1);
+  const hist = new Float64Array(HIST_BUCKETS + 1), histFull = new Float64Array(HIST_BUCKETS + 1);
   const hzNow = {}, kinds = {}, eld = [];
   for (const r of measured) {
     for (const [k, v] of Object.entries(r.m)) {
@@ -438,6 +456,7 @@ async function runStage(stage, cfg, startServer, setCurrent) {
       else M[k] = (M[k] ?? 0) + v;
     }
     r.hist.forEach((n, i) => { hist[i] += n; });
+    r.histFull.forEach((n, i) => { histFull[i] += n; });
     for (const [k, v] of Object.entries(r.hzNow)) hzNow[k] = (hzNow[k] ?? 0) + v;
     for (const [k, v] of Object.entries(r.kinds)) kinds[k] = (kinds[k] ?? 0) + v;
     eld.push(r.eld);
@@ -530,14 +549,30 @@ async function runStage(stage, cfg, startServer, setCurrent) {
     },
     paceMessages: pace,
     fixMessages: fixTotal,
-    latencyMs: {samples: M.latSamples, p50: round(pct(.5), 2), p95: round(p95, 2), p99: round(pct(.99), 2), max: round(histMax(hist), 1), deltasWithX: M.dWithX, duplicates: M.dDup, unmatched: M.dUnmatched},
+    latencyMs: {samples: M.latSamples, p50: round(pct(.5), 2), p95: round(p95, 2), p99: round(pct(.99), 2), max: round(histMax(hist), 1), fullStateAgeMs: {samples: M.fullSamples, p50: round(histQuantile(histFull, .5), 1), p95: round(histQuantile(histFull, .95), 1), p99: round(histQuantile(histFull, .99), 1), note: 'full states (far 1/s updates and range-entry snapshots); a range-entry snapshot of a paced peer is up to 500 ms old by design'}, deltasWithX: M.dWithX, duplicates: M.dDup, unmatched: M.dUnmatched},
     closes: {unexpected, unexpectedCount, afterBye: closesAfterBye, lingeringAfterBye: lingering},
     server: {...steady, peak: sampler.peak(), processes: sampler.names(), exitedCleanly},
     client: {threads: T, cpuPct: round(clientCpuPct, 1), cpuPctPerThreadAvg: round(clientCpuPct / T, 1), eventLoopDelayMs: eld.map(e => ({p50: round(e.p50, 1), p99: round(e.p99, 1), max: round(e.max, 1)})), saturated: clientSaturated},
     box: {cpuPct: boxPct === null ? null : round(boxPct, 1), loadavg: loadavg()},
     bottleneck: clientSaturated && serverSaturated ? 'both client generator and workerd saturated' : clientSaturated ? 'client generator (Node) saturated' : serverSaturated ? 'workerd saturated (one core)' : 'none detected',
     billing,
+    ...(unexpectedCount || joinFailCount ? {serverLogTail: logTail} : {}),
   };
+}
+
+/** Identifies the server code under test (git HEAD + content hash of server/src and src/online). */
+function sourceFingerprint() {
+  const root = fileURLToPath(new URL('../', import.meta.url));
+  const h = createHash('sha256');
+  const files = [];
+  for (const dir of ['server/src', 'src/online']) {
+    let names = [];
+    try { names = readdirSync(root + dir).filter(n => n.endsWith('.ts')).sort(); } catch { /* missing */ }
+    for (const n of names) { const f = `${root}${dir}/${n}`; try { h.update(f); h.update(readFileSync(f)); files.push(`${dir}/${n}@${statSync(f).mtime.toISOString()}`); } catch { /* raced */ } }
+  }
+  let head = null, dirty = null;
+  try { head = execFileSync('git', ['rev-parse', '--short', 'HEAD'], {cwd: root, encoding: 'utf8'}).trim(); dirty = execFileSync('git', ['status', '--porcelain', '--', 'server/src', 'src/online'], {cwd: root, encoding: 'utf8'}).trim().split('\n').filter(Boolean); } catch { /* no git */ }
+  return {hash: h.digest('hex').slice(0, 16), gitHead: head, uncommitted: dirty, files: files.length};
 }
 
 function fresh2() { return {recvByType: {}, measuredMs: 0}; }
@@ -639,7 +674,7 @@ function printStage(r) {
     `client->server ${r.clientToServer.msgsPerS} msg/s (${r.clientToServer.bytesPerS} B/s); server->client ${r.serverToClient.msgsPerS} msg/s (${r.serverToClient.bytesPerS} B/s)`,
     `per client ${pc.allMsgsPerS} msg/s; per pair near ${pc.nearPerPairPerS}/s, far ${pc.farPerPairPerS}/s, band ${pc.bandPerPairPerS}/s; send rates ${JSON.stringify(r.sendRateNow)}`,
     `interest mgmt saved ${im.savedVsSameSendRatePct}% vs same-rate all-to-all, ${im.savedVsNaive15HzPct}% vs naive 15 Hz; pace msgs ${JSON.stringify(r.paceMessages)}; fix ${r.fixMessages}`,
-    `latency p50 ${L.p50} ms, p95 ${L.p95} ms, p99 ${L.p99} ms, max ${L.max} ms (${L.samples} samples, ${L.unmatched} unmatched)`,
+    `latency p50 ${L.p50} ms, p95 ${L.p95} ms, p99 ${L.p99} ms, max ${L.max} ms (${L.samples} delta samples, ${L.unmatched} unmatched); full-state age p50 ${L.fullStateAgeMs.p50} / p95 ${L.fullStateAgeMs.p95} ms`,
     `closes: unexpected ${JSON.stringify(r.closes.unexpected)}, lingering after bye ${r.closes.lingeringAfterBye}`,
     `server CPU ${r.server.cpuPct}% (workerd ${r.server.workerdCpuPct}%), RSS ${r.server.rssMBAvg} MB (peak ${r.server.peak.rssMB} MB); client CPU ${r.client.cpuPct}% over ${r.client.threads} thread(s), ELD p99 ${r.client.eventLoopDelayMs.map(e => e.p99).join('/')} ms; box ${r.box.cpuPct}%`,
     `bottleneck: ${r.bottleneck}`,

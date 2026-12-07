@@ -1,7 +1,9 @@
 /** Two-browser online check. Starts the local server (wrangler dev), builds the game twice
  * (with and without VITE_ONLINE_URL) into dist-online/ and dist-offline/, and drives two
- * isolated browser contexts: host a lobby, join by code (share link), see each other move,
- * quick chat, mute, one Lantern Relay co-op step through the server, then a kick.
+ * isolated browser contexts: make an anonymous profile (recovery code shown once), host a lobby
+ * (the server recognises the profile), join by code (share link), see each other move, send-rate
+ * pacing, quick chat, mute, one Lantern Relay co-op step through the server, a kick, and finally
+ * "Delete my online profile".
  * The offline build must show "Online play is not set up yet" and make no requests.
  *
  *   npm ci --prefix server   (once)
@@ -88,14 +90,39 @@ try {
   await A.page.goto(`${web.url}/?verify`, {waitUntil: 'networkidle', timeout: 90000});
   await A.page.waitForFunction(() => window.__game?.debug().frames > 2, null, {timeout: 90000});
   await A.page.getByRole('button', {name: 'Play online'}).click();
+
+  // Optional anonymous profile: made from the start screen, recovery code shown once.
+  ok(await A.page.getByRole('heading', {name: 'Online profile (optional)'}).isVisible(), 'Start screen offers an optional online profile');
+  await A.page.getByRole('button', {name: 'Make an online profile'}).click();
+  const recoveryBox = A.page.locator('[data-recovery]');
+  await recoveryBox.waitFor();
+  const recovery = (await recoveryBox.locator('code').textContent()).trim();
+  ok(/^[BCDFGHJKMNPQRSTVWXZ2-9]{4}(-[BCDFGHJKMNPQRSTVWXZ2-9]{4}){3}$/.test(recovery), 'Recovery code is shown in four groups');
+  ok((await recoveryBox.textContent()).includes("It's shown only once. Anyone with it can move your profile."), 'Recovery code box explains it is shown only once');
+  const raw = recovery.replace(/-/g, '');
+  const stored = await A.page.evaluate(() => JSON.stringify({...localStorage, ...sessionStorage}));
+  ok(!stored.includes(raw) && !stored.includes(recovery), 'Recovery code is never written to browser storage');
+  const token = await A.page.evaluate(() => localStorage.getItem('bta6ix.online.profile'));
+  ok(/^p1\.[A-Za-z0-9_-]{22}\.1\.[A-Za-z0-9_-]{43}$/.test(token ?? ''), 'Only the signed profile token is kept in localStorage');
+  await A.page.getByRole('button', {name: 'Done, I saved it'}).click();
+  await A.page.getByRole('heading', {name: 'Your online profile'}).waitFor();
+  const pageHtml = await A.page.evaluate(() => document.documentElement.outerHTML);
+  ok(!pageHtml.includes(raw) && !pageHtml.includes(recovery) && !(await A.page.locator('[data-recovery]').count()), 'After "Done, I saved it" the recovery code is gone from the page');
+  ok((await A.page.locator('[data-rank]').textContent()) === 'New in Town', 'Profile panel shows the town rank (New in Town)');
+  await shot(A.page, 'profile');
+
   await A.page.getByRole('button', {name: 'Host a lobby'}).click();
   const codeEl = A.page.locator('[data-code]');
   await codeEl.waitFor();
   const code = (await codeEl.textContent()).trim();
   ok(/^[BCDFGHJKMNPQRSTVWXZ2-9]{6}$/.test(code), `Host made a lobby with share code ${code}`);
   ok((await online(A.page)).isHost, 'Host owns the lobby');
+  ok((await online(A.page)).profile === true, 'Server recognised the host\'s profile (welcome pf)');
+  ok(await A.page.locator('[data-profile-on]').isVisible(), 'Lobby screen says the profile is counting progress');
   await A.page.getByRole('button', {name: 'Start playing'}).click();
   await A.page.waitForFunction(() => window.__game.debug().screen === 'playing');
+  await A.page.waitForFunction(() => window.__online.state().sendHz === 2, null, {timeout: 20000});
+  ok(true, 'Alone in the lobby, the host is paced down to 2 updates a second');
 
   // Guest opens the share link: the join screen is prefilled with the code.
   await B.page.goto(`${web.url}/?verify&join=${code}`, {waitUntil: 'networkidle', timeout: 90000});
@@ -107,10 +134,13 @@ try {
   await B.page.waitForFunction(() => window.__online.state().players.length === 1);
   const bState = await online(B.page);
   ok(bState.code === code && !bState.isHost, 'Guest joined by code');
+  ok(bState.profile === false, 'Guest without a profile plays without one (no pf)');
   await A.page.waitForFunction(() => window.__online.state().players.length === 1);
   const names = [(await online(A.page)).name, bState.name];
   ok(names.every(n => /^[A-Z][a-z]+ [A-Z][a-z]+ [1-9][0-9]$/.test(n)) && names[0] !== names[1], `Both players got generated names: ${names.join(', ')}`);
   ok(await B.page.locator('.bta-players li').count() === 2, 'Lobby screen lists both players');
+  await A.page.waitForFunction(() => window.__online.state().sendHz === 15, null, {timeout: 20000});
+  ok(true, 'With a player nearby the host is back to 15 updates a second');
   await shot(B.page, 'lobby');
   await B.page.getByRole('button', {name: 'Start playing'}).click();
   await B.page.waitForFunction(() => window.__game.debug().screen === 'playing');
@@ -193,6 +223,29 @@ try {
   await A.page.waitForFunction(() => window.__online.state().players.length === 0);
   ok(true, 'Host no longer sees the guest');
   ok((await game(B.page)).frames > 0, 'Guest keeps their single-player game');
+  await A.page.waitForFunction(() => window.__online.state().sendHz === 2, null, {timeout: 20000});
+  ok(true, 'Host is alone again and paced back down to 2 updates a second');
+
+  // Leave the lobby: the server credits the session; then delete the profile.
+  await A.page.getByRole('button', {name: 'Leave lobby'}).click();
+  await A.page.getByRole('heading', {name: 'Your online profile'}).waitFor();
+  let stats = null;
+  for (let i = 0; i < 20; i++) {
+    await A.page.evaluate(() => window.__online.refreshProfile());
+    await sleep(500);
+    stats = (await online(A.page)).profilePanel.view?.stats;
+    if (stats?.sessions >= 1 && stats?.hosted >= 1) break;
+  }
+  ok(stats?.sessions === 1 && stats?.hosted === 1, `Server credited the profile: ${JSON.stringify(stats)}`);
+  ok((await A.page.locator('.bta-stats').textContent()).includes('Lobbies hosted1'), 'Profile panel shows lobbies hosted');
+  await A.page.getByRole('button', {name: 'Delete my online profile'}).click();
+  ok(await A.page.getByText('This deletes your online progress for good.').isVisible(), 'Delete asks for confirmation first');
+  await A.page.getByRole('button', {name: 'Yes, delete it for good'}).click();
+  await A.page.getByRole('heading', {name: 'Online profile (optional)'}).waitFor();
+  ok(await A.page.getByRole('button', {name: 'Make an online profile'}).isVisible(), 'After deleting, the menu is back to the no-profile state');
+  ok(await A.page.evaluate(() => localStorage.getItem('bta6ix.online.profile')) === null, 'Deleting clears the local token');
+  const gone = await fetch(`${serverOrigin}/profiles/me`, {headers: {Authorization: `Bearer ${token}`}});
+  ok(gone.status === 401, 'The deleted profile is gone on the server (old token gets 401)');
 
   for (const [label, p] of [['host', A], ['guest', B]]) {
     ok(p.log.errors.length === 0, `No page errors (${label})`);

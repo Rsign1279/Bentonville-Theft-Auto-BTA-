@@ -15,19 +15,21 @@ const {protocol: P} = m;
 
 /** A lobby wired to an in-memory sink that records everything per connection. */
 function lobby(max = 16, code = 'BCDF23') {
-  const inbox = new Map(), closed = [], logs = [], saves = [];
+  const inbox = new Map(), closed = [], logs = [], saves = [], credits = [], counts = [];
   const sink = {
     send: (conn, msg) => { if (!inbox.has(conn)) inbox.set(conn, []); inbox.get(conn).push(JSON.parse(P.encode(msg))); },
     close: (conn, code, reason) => closed.push({conn, code, reason}),
     log: entry => logs.push(entry),
     save: meta => saves.push(structuredClone(meta)),
+    credit: c => credits.push(structuredClone(c)),
+    count: n => counts.push(n),
   };
   const core = new m.LobbyCore(m.newMeta(code, max, 0), sink);
   const sid = i => i.toString(16).padStart(32, '0');
-  const join = (i, now = 0) => core.join(sid(i), `c${i}`, now);
-  const got = (i, t) => (inbox.get(`c${i}`) ?? []).filter(x => !t || x.t === t);
+  const join = (i, now = 0, profile) => core.join(sid(i), `c${i}`, now, profile);
+  const got = (i, t) => (inbox.get(typeof i === 'string' ? i : `c${i}`) ?? []).filter(x => !t || x.t === t);
   const clear = () => inbox.clear();
-  return {core, join, got, clear, closed, logs, saves, sid};
+  return {core, join, got, clear, closed, logs, saves, sid, credits, counts};
 }
 
 test('join, snapshot and leave', () => {
@@ -269,4 +271,258 @@ test('review: generated names never use loaded numbers', () => {
     assert.ok(!P.BLOCKED_NAME_NUMBERS.includes(n) && n >= 10 && n <= 99, `name number ${n}`);
     assert.match(P.displayName(s), P.NAME_PATTERN);
   }
+});
+
+// ---------------------------------------------------------------- phase 2: interest management
+
+const ALL_FIELDS = ['a', 'k', 'l', 'p', 'r', 't', 'x', 'y', 'z'];
+const isFull = d => JSON.stringify(Object.keys(d).sort()) === JSON.stringify(ALL_FIELDS);
+const near = (l, pid) => [...l.core.players.get(pid).near].sort((a, b) => a - b);
+/** Drives a player (in a vehicle, 90 m/s cap) to x in steps the speed check allows. */
+function drive(l, pid, x, z, now, step = 60) {
+  const r = l.core.players.get(pid);
+  let cx = r.x, t = now;
+  while (Math.abs(x - cx) > 1e-9) { cx += Math.sign(x - cx) * Math.min(step, Math.abs(x - cx)); t += 1000; l.core.message(pid, {t: 'st', s: t, x: cx, z, k: 1, a: 3}, t); }
+  return t;
+}
+function symmetric(l) {
+  for (const r of l.core.players.values()) for (const o of l.core.players.values()) {
+    if (r === o) continue;
+    assert.equal(r.near.includes(o.pid), o.near.includes(r.pid), `near lists of ${r.pid} and ${o.pid} disagree`);
+  }
+}
+
+test('interest: near within NEAR_ENTER, stays near until NEAR_EXIT, full state on range changes', () => {
+  const l = lobby();
+  l.join(1); l.join(2); l.join(3);
+  l.core.message(1, {t: 'st', s: 1, x: 0, y: 0, z: 0, k: 1, a: 3, l: 0}, 1000);
+  l.core.message(2, {t: 'st', s: 1, x: 100, y: 0, z: 0, k: 1, a: 3, l: 0}, 1000);
+  l.core.message(3, {t: 'st', s: 1, x: 1000, y: 0, z: 0, k: 1, a: 3, l: 0}, 1000);
+  assert.deepEqual(near(l, 1), [2]); assert.deepEqual(near(l, 2), [1]); assert.deepEqual(near(l, 3), []);
+  symmetric(l);
+  let t = drive(l, 2, P.NEAR_ENTER + 30, 0, 2000);
+  assert.deepEqual(near(l, 1), [2], 'between NEAR_ENTER and NEAR_EXIT a near player stays near');
+  t = drive(l, 2, P.NEAR_EXIT - 5, 0, t);
+  assert.deepEqual(near(l, 1), [2]);
+  l.clear();
+  t = drive(l, 2, P.NEAR_EXIT + 10, 0, t);
+  assert.deepEqual(near(l, 1), []); assert.deepEqual(near(l, 2), []);
+  assert.ok(isFull(l.got(1, 'd').at(-1)) && l.got(1, 'd').at(-1).p === 2, 'leaving range: the watcher gets the full state');
+  assert.ok(isFull(l.got(2, 'd').at(-1)) && l.got(2, 'd').at(-1).p === 1, 'and the mover gets the other player\'s full state');
+  t = drive(l, 2, P.NEAR_ENTER + 20, 0, t, 30);
+  assert.deepEqual(near(l, 1), [], 'coming back needs NEAR_ENTER, not NEAR_EXIT');
+  l.clear();
+  t = drive(l, 2, P.NEAR_ENTER - 10, 0, t, 30);
+  assert.deepEqual(near(l, 1), [2]); assert.deepEqual(near(l, 2), [1]);
+  assert.ok(l.got(1, 'd').some(isFull) && l.got(2, 'd').some(d => isFull(d) && d.p === 1), 'entering range: both get full state');
+  symmetric(l);
+});
+
+test('interest: far players get one full update per FAR_UPDATE_MS, then the final position', () => {
+  const l = lobby();
+  l.join(1); l.join(2);
+  l.core.message(1, {t: 'st', s: 1, x: 0, y: 0, z: 0}, 1000);
+  l.core.message(2, {t: 'st', s: 1, x: 2000, y: 0, z: 0}, 1000);
+  assert.deepEqual(near(l, 1), []);
+  l.clear();
+  let now = 5000, x = 2000;
+  for (let i = 0; i < 45; i++) { x = Math.round((x + .6) * 100) / 100; l.core.message(2, {t: 'st', s: 2 + i, x}, now); now += 66; }
+  const seen = l.got(1, 'd');
+  assert.ok(seen.length === 3, `3 s of walking far away: ${seen.length} updates`);
+  assert.ok(seen.every(isFull), 'far updates carry the full state');
+  assert.ok(Math.abs(seen.at(-1).x - x) > .5, 'the last step was not sent yet');
+  // Nothing due yet; then the trailing update brings the final position.
+  const wait = l.core.flushFar(now);
+  assert.ok(wait > 0 && wait <= P.FAR_UPDATE_MS, `flush due in ${wait} ms`);
+  assert.equal(l.got(1, 'd').length, 3);
+  assert.equal(l.core.flushFar(now + wait), -1);
+  assert.equal(l.got(1, 'd').length, 4);
+  assert.equal(l.got(1, 'd').at(-1).x, x);
+  assert.equal(l.core.flushFar(now + 5000), -1, 'nothing pending after the flush');
+  assert.equal(l.got(1, 'd').length, 4);
+  assert.equal(l.got(2, 'd').length, 0, 'the mover never gets its own updates');
+});
+
+test('interest: near lists stay symmetric through random movement, joins and leaves', () => {
+  const l = lobby(32);
+  let seed = 3;
+  const rnd = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32);
+  for (let i = 1; i <= 12; i++) l.join(i, i);
+  let now = 1000;
+  for (let step = 0; step < 600; step++) {
+    now += 50;
+    const pid = 1 + Math.floor(rnd() * 12);
+    if (!l.core.players.has(pid)) { l.join(pid, now); continue; }
+    if (rnd() < .02) { l.core.leave(pid, 'left', undefined, now); continue; }
+    const r = l.core.players.get(pid);
+    const w = rnd() < .05 ? 1 : undefined;
+    const x = w ? (rnd() - .5) * 1600 : r.x + (rnd() - .5) * 8, z = w ? (rnd() - .5) * 1600 : r.z + (rnd() - .5) * 8;
+    l.core.message(pid, {t: 'st', s: step, x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, ...(w ? {w} : {})}, now);
+    symmetric(l);
+  }
+  let farPairs = 0, nearPairs = 0;
+  for (const r of l.core.players.values()) {
+    for (const o of r.near) assert.ok(l.core.players.has(o), 'near lists only name players still here');
+    for (const o of l.core.players.values()) if (o !== r && r.placed && o.placed) {
+      const d = Math.hypot(r.x - o.x, r.z - o.z);
+      // Positions only change in a move, and every move re-checks the mover against everyone.
+      if (d <= P.NEAR_ENTER) assert.ok(r.near.includes(o.pid), `players ${r.pid} and ${o.pid} are ${d.toFixed(0)} m apart but not near`);
+      if (d > P.NEAR_EXIT) assert.ok(!r.near.includes(o.pid), `players ${r.pid} and ${o.pid} are ${d.toFixed(0)} m apart but near`);
+      if (!r.near.includes(o.pid)) farPairs++; else nearPairs++;
+    }
+  }
+  assert.ok(farPairs > 0 && nearPairs > 0, `the walk produced both near (${nearPairs}) and far (${farPairs}) pairs`);
+});
+
+test('interest: new joiners are near everyone until they are placed', () => {
+  const l = lobby();
+  l.join(1); l.join(2);
+  l.core.message(1, {t: 'st', s: 1, x: 0, y: 0, z: 0}, 1000);
+  l.core.message(2, {t: 'st', s: 1, x: 3000, y: 0, z: 0}, 1000);
+  assert.deepEqual(near(l, 1), []);
+  l.join(3, 1500);
+  assert.deepEqual(near(l, 3), [1, 2]); assert.deepEqual(near(l, 1), [3]); assert.deepEqual(near(l, 2), [3]);
+  l.clear();
+  l.core.message(1, {t: 'st', s: 2, x: 1}, 1600);
+  assert.deepEqual(l.got(3, 'd'), [{t: 'd', p: 1, x: 1}], 'an unplaced joiner gets plain deltas at full rate');
+  l.core.message(3, {t: 'st', s: 1, x: 3010, y: 0, z: 0}, 1700);
+  assert.deepEqual(near(l, 3), [2], 'once placed, distance decides');
+  assert.deepEqual(near(l, 1), []);
+  symmetric(l);
+});
+
+test('pace: FAR_HZ when alone or nobody near, SEND_HZ when someone is near', () => {
+  const l = lobby();
+  l.join(1);
+  assert.equal(l.got(1, 'pace').length, 0, 'unplaced players keep the full rate');
+  l.core.message(1, {t: 'st', s: 1, x: 0, y: 0, z: 0}, 1000);
+  assert.deepEqual(l.got(1, 'pace'), [{t: 'pace', hz: P.FAR_HZ}], 'alone and placed: slow down');
+  l.join(2, 1100);
+  assert.deepEqual(l.got(1, 'pace').at(-1), {t: 'pace', hz: P.SEND_HZ}, 'a new joiner is near: full rate again');
+  l.core.message(2, {t: 'st', s: 1, x: 2000, y: 0, z: 0}, 1200);
+  assert.deepEqual(l.got(1, 'pace').at(-1), {t: 'pace', hz: P.FAR_HZ});
+  assert.deepEqual(l.got(2, 'pace').at(-1), {t: 'pace', hz: P.FAR_HZ});
+  const before = l.got(1, 'pace').length;
+  l.core.message(2, {t: 'st', s: 2, x: 2001}, 1300);
+  assert.equal(l.got(1, 'pace').length, before, 'pace is only sent when it changes');
+  l.core.message(2, {t: 'st', s: 3, x: 50, w: 1}, 1400);
+  assert.deepEqual(l.got(1, 'pace').at(-1), {t: 'pace', hz: P.SEND_HZ});
+  assert.deepEqual(l.got(2, 'pace').at(-1), {t: 'pace', hz: P.SEND_HZ});
+  // A reconnecting socket is told its current pace in the welcome.
+  l.core.leave(2, 'left', undefined, 1500);
+  assert.deepEqual(l.got(1, 'pace').at(-1), {t: 'pace', hz: P.FAR_HZ}, 'last near player left');
+  l.clear();
+  l.core.join(l.sid(1), 'c1-new', 1600);
+  assert.deepEqual(l.got('c1-new', 'pace'), [{t: 'pace', hz: P.FAR_HZ}]);
+});
+
+// ---------------------------------------------------------------- phase 2: progress credit
+
+const PROFILE = {id: 'A'.repeat(22), tv: 1}, OTHER = {id: 'B'.repeat(22), tv: 1};
+/** Credit tests use a real-looking clock (0 means "no state message yet" for active time). */
+const T = 1_765_000_000_000;
+
+test('credit: active seconds skip long gaps, warps do not count as distance, flushed on leave', () => {
+  const l = lobby();
+  l.join(1, T, PROFILE);
+  assert.equal(l.got(1, 'welcome')[0].pf, 1, 'welcome says the profile is in use');
+  l.core.message(1, {t: 'st', s: 1, x: 500, y: 0, z: 500}, T + 0); // placement is a warp: no distance
+  l.core.message(1, {t: 'st', s: 2, x: 506, z: 508}, T + 1000); // 10 m
+  l.core.message(1, {t: 'st', s: 3, x: 3000, z: 0, w: 1}, T + 2000); // fast travel: no distance
+  l.core.message(1, {t: 'st', s: 4, x: 3010, z: 0}, T + 3000); // 10 m
+  l.core.message(1, {t: 'st', s: 5, x: 3010.5, z: 0}, T + 3000 + m.ACTIVE_GAP_MS + 1); // gap: time not counted
+  l.core.message(1, {t: 'st', s: 6, x: 3011, z: 0}, T + 3000 + m.ACTIVE_GAP_MS + 1001);
+  assert.equal(l.credits.length, 0, 'nothing written while playing a short session');
+  l.core.leave(1, 'left', undefined, T + 20000);
+  assert.deepEqual(l.credits, [{profile: PROFILE, seconds: 4, meters: 21, sessions: 1, hosted: 1}]);
+});
+
+test('credit: sessions counted once, hosted only for the creator, periodic flush, none without a profile', () => {
+  const l = lobby();
+  l.join(1, T, PROFILE); l.join(2, T, OTHER); l.join(3, T);
+  assert.equal('pf' in l.got(3, 'welcome')[0], false);
+  let now = T;
+  for (const pid of [1, 2, 3]) l.core.message(pid, {t: 'st', s: 0, x: pid * 1000, y: 0, z: 0}, now);
+  for (let i = 1; i <= m.CREDIT_EVERY_SECONDS + 5; i++) {
+    now = T + i * 1000;
+    for (const pid of [1, 2, 3]) l.core.message(pid, {t: 'st', s: i, x: pid * 1000 + (i % 2)}, now);
+  }
+  const first = l.credits.filter(c => c.profile.id === PROFILE.id);
+  assert.equal(first.length, 1, 'long sessions write progress every CREDIT_EVERY_SECONDS');
+  assert.deepEqual({...first[0], profile: undefined}, {profile: undefined, seconds: m.CREDIT_EVERY_SECONDS, meters: m.CREDIT_EVERY_SECONDS, sessions: 1, hosted: 1});
+  const other = l.credits.filter(c => c.profile.id === OTHER.id);
+  assert.equal(other[0].hosted, 0, 'joining someone else\'s lobby is not hosting');
+  assert.equal(other[0].sessions, 1);
+  l.core.leave(1, 'left', undefined, now); l.core.leave(2, 'left', undefined, now); l.core.leave(3, 'left', undefined, now);
+  const last = l.credits.filter(c => c.profile.id === PROFILE.id).at(-1);
+  assert.deepEqual(last, {profile: PROFILE, seconds: 5, meters: 5, sessions: 0, hosted: 0}, 'the session and hosting are counted once');
+  assert.ok(l.credits.every(c => c.profile.id !== undefined), 'no credit without a profile');
+  assert.equal(l.credits.length, 4);
+  // A short visit with no play time still counts the session (once).
+  const quiet = lobby();
+  quiet.join(1, T, PROFILE); quiet.join(2, T, OTHER);
+  quiet.core.leave(2, 'left', undefined, T);
+  assert.deepEqual(quiet.credits, [{profile: OTHER, seconds: 0, meters: 0, sessions: 1, hosted: 0}]);
+});
+
+test('credit: one seat per profile per lobby; reconnecting with a newer token flushes to the old one', () => {
+  const l = lobby();
+  l.join(1, T, PROFILE);
+  l.join(2, T, PROFILE);
+  assert.equal('pf' in l.got(2, 'welcome')[0], false, 'a copied token in a second seat earns nothing');
+  assert.equal(l.core.players.get(2).profile, undefined);
+  l.core.message(1, {t: 'st', s: 1, x: 0, y: 0, z: 0}, T + 0);
+  l.core.message(1, {t: 'st', s: 2, x: 3, z: 4}, T + 1000);
+  const newer = {...PROFILE, tv: 2};
+  l.core.join(l.sid(1), 'c1b', T + 1500, newer);
+  assert.deepEqual(l.credits, [{profile: PROFILE, seconds: 1, meters: 5, sessions: 1, hosted: 1}]);
+  assert.deepEqual(l.core.players.get(1).profile, newer);
+  assert.equal(l.got('c1b', 'welcome').at(-1).pf, 1);
+  l.core.message(1, {t: 'st', s: 3, x: 6, z: 8}, T + 2000);
+  l.core.join(l.sid(1), 'c1c', T + 2500);
+  assert.equal(l.core.players.get(1).profile, undefined, 'a hello without a token signs the seat out');
+  assert.equal('pf' in l.got('c1c', 'welcome').at(-1), false);
+  assert.deepEqual(l.credits.at(-1), {profile: newer, seconds: 1, meters: 5, sessions: 0, hosted: 0});
+});
+
+test('restore() back-fills records saved by an older build', () => {
+  const l = lobby();
+  l.join(1); l.join(2);
+  l.core.message(1, {t: 'st', s: 1, x: 0, y: 0, z: 0}, 1000);
+  const old = JSON.parse(JSON.stringify([...l.core.players.values()]));
+  for (const r of old) for (const k of ['near', 'farAt', 'farPend', 'pace', 'pendSeconds', 'pendMeters', 'lastSt', 'counted', 'hosted']) delete r[k];
+  const fresh = lobby();
+  for (const r of old) fresh.core.restore(r);
+  const r1 = fresh.core.players.get(1);
+  assert.deepEqual([r1.near, r1.farAt, r1.farPend, r1.pace, r1.pendSeconds, r1.pendMeters, r1.lastSt, r1.counted, r1.hosted], [[], 0, false, P.SEND_HZ, 0, 0, 0, false, false]);
+  fresh.core.message(1, {t: 'st', s: 2, x: 1}, 2000);
+  fresh.core.message(2, {t: 'st', s: 1, x: 2, y: 0, z: 0}, 2000);
+  symmetric(fresh);
+  assert.deepEqual(near(fresh, 1), [2], 'interest recovers on the next move');
+  assert.equal(fresh.core.size, 2);
+});
+
+test('count() reports the player total on every join and leave', () => {
+  const l = lobby();
+  l.join(1); l.join(2); l.join(3);
+  l.core.leave(2, 'left');
+  l.core.message(1, {t: 'host', a: 'kick', p: 3}, 0);
+  assert.deepEqual(l.counts, [1, 2, 3, 2, 1]);
+  l.core.join(l.sid(1), 'c1b', 10); // a reconnect is not a new player
+  assert.deepEqual(l.counts, [1, 2, 3, 2, 1]);
+});
+
+test('a full player record (profile, 31 near players) fits a 2 KiB WebSocket attachment', () => {
+  const l = lobby(32);
+  for (let i = 1; i <= 32; i++) l.join(i, 1_765_000_000_000 + i, {id: String(i).padStart(22, 'x'), tv: 999_999_999});
+  let now = 1_765_000_000_000 + 100;
+  for (let i = 1; i <= 32; i++) l.core.message(i, {t: 'st', s: 1, x: -5999.99 + i / 7, y: 2999.99, z: -5999.99 + i / 3, r: -3.141, k: 6, a: 6, l: 1}, now += 7);
+  for (let i = 1; i <= 32; i++) { l.core.message(i, {t: 'st', s: 2147483647, x: -5998.01 + i / 7, k: 6}, now += 13); l.core.message(i, {t: 'chat', id: 8}, now); }
+  let biggest = 0;
+  for (const r of l.core.players.values()) {
+    assert.equal(r.near.length, 31);
+    r.pendSeconds += 1 / 3; r.pendMeters += 2 / 3;
+    biggest = Math.max(biggest, new TextEncoder().encode(JSON.stringify({conn: crypto.randomUUID(), opened: r.joined, player: r})).length);
+  }
+  assert.ok(biggest < 2048, `largest attachment is ${biggest} bytes`);
 });
