@@ -202,3 +202,12 @@ and online moderation are part of the Phase 6 regression runs. [Realism review](
 | Protected places | The street rules cover the player, target and reach between them. They exclude all building interiors and protected outdoor sites, including schools, the Community Center and real landmark grounds. After the Closing Bell describes an authorized gallery security drill with a signed-out reproduction. |
 | Online and payments | Street actions and payouts are local and disabled in active online sessions. Invite codes, preset quick chat and moderation remain the online controls. The real-money purchase control remains disabled. |
 | Asset provenance | The kiosks, pulse pickup, reactions, scooter styling and job copy were created for the game. [Credits](CREDITS.md#side-jobs-and-street-activities) |
+
+## Free Roam pursuit overhaul
+
+| Area | Review |
+| --- | --- |
+| On-screen response | Fictional patrols use vehicle routing, foot searches, scanner captions, a searchlight and an amber mat that slows vehicles. The search dog barks and signals. The capture sequence depicts a non-graphic check-in, an in-game fine, and release. |
+| Campus and story rules | Schools and civic campuses retain peaceable activities and their restrictions on patrol escalation, practice gear, and street actions. Story and contract scenes use authored pursuit rules. |
+| Audio and accessibility | Scanner calls use original captions, optional local system speech and synthesized radio cues. Synthesized effects and the in-game vehicle models use the existing art and audio systems. |
+| Online and payments | The new pursuit runs in eligible local Free Roam. Online sessions use the existing invite codes, preset communication, and moderation. The paint charge and patrol fine use only the local game's cash. [Pursuit guide](docs/PURSUIT.md) |

@@ -117,3 +117,12 @@ Bentonville Getaway 6ix. Signs are drawn locally with Canvas and system fonts.
 These additions use the existing Three.js and Rapier dependencies and the
 credited town map. They include no third-party images, models, textures, or
 recordings. [Street activities and side jobs](docs/STREET-JOBS.md)
+
+## Free Roam pursuit
+
+Pursuit scanner lines, HUD and radar artwork, the patrol check-in, the road mat,
+and the featured patrol models were created for Bentonville Getaway 6ix.
+Scanner static and chirps, sirens, horn tones and the search-dog bark use the game's
+synthesized audio. Optional spoken scanner lines use installed local English system
+voices. The previously credited town map guides the in-game patrol routes.
+[Pursuit behavior and comparisons](docs/PURSUIT.md)
