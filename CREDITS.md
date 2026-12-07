@@ -6,6 +6,8 @@ The Square-area street data is registered to the game's original intersections. 
 
 Three.js ([MIT](public/licenses/three.txt)) and Rapier ([Apache-2.0](public/licenses/rapier.txt)) are runtime dependencies. Vite, TypeScript, and Playwright are development tools. The game art, UI, procedural assets, sound effects, and fiction are original to the game. The downtown models use the supplied photographs as visual references.
 
+The original online lobby and profile interface uses the existing game assets and preset copy. The local backend uses [Wrangler and Miniflare](https://github.com/cloudflare/workers-sdk) (MIT or Apache-2.0 for Wrangler, MIT for Miniflare) and [workerd](https://github.com/cloudflare/workerd) (Apache-2.0).
+
 ## Vehicle radio
 
 | Station | Track | Artist | License | Source |

@@ -59,8 +59,10 @@ network requests are made and nothing extra runs per frame.
 
 * **Own player: local authority + server validation.** Your game keeps simulating your
   own physics exactly as in single player (that is the "prediction": nothing waits for the
-  network). Every 1/15 s it sends only the fields that changed (position, yaw, vehicle kind,
-  animation, lead appearance). Nothing is sent while standing still.
+  network). It sends changed fields up to 15 times per second (position, yaw, vehicle kind,
+  animation, lead appearance). About every two seconds, the next changed update includes the
+  complete state so it can repair any fields lost to an interrupted checkpoint. Standing still
+  does not send position packets.
 * **Server sanity checks.** For every position the server computes how far the player could
   have moved (14 m/s on foot, 90 m/s in a vehicle/skydiving, with 1.5 s of banked movement to
   absorb network jitter). Impossible jumps are clamped to the furthest legal point, everyone
@@ -70,8 +72,8 @@ network requests are made and nothing extra runs per frame.
 * **Remote players** are drawn ~100 ms in the past between two received samples. They reuse
   the existing actor batches (`Models`), so they add instances, not draw calls. Nameplates are
   small DOM labels.
-* **Shared world.** The host's time of day and regional-weather setting are sent every 5 s
-  and applied by guests. Ambient traffic, pedestrians and police stay local to each player.
+* **Shared world.** The host sends the time and regional-weather setting every 30 s, when a
+  player joins and when the setting changes. Ambient traffic, pedestrians and police stay local.
   Wanted stars stay per-player and safe zones apply exactly as offline.
 * **Co-op (Lantern Relay).** The lobby host runs the heist rules. The existing
   `CoopHeist`/`CrewSession` is given a `WebSocketCoopTransport`: the host shares the cue board
@@ -151,7 +153,9 @@ logs only (there is no moderator dashboard yet).
 
 * **What it is.** A random profile id plus progress the server measures itself: active online
   play time, distance travelled, sessions and lobbies hosted, and a light-hearted town rank
-  (New in Town, Regular, Local, Town Legend). Players cannot send these numbers.
+  (New in Town, Regular, Local, Town Legend). Players cannot send these numbers. A session
+  counts after 30 seconds of active play. Opening and immediately closing a lobby does not
+  credit a session.
 * **No personal data.** No email, name, age, location or IP address is stored. Days are stored as
   whole day numbers, not exact times. Profiles unused for a year are deleted by a daily clean-up.
 * **Token.** The browser keeps only a signed token (`p1.<id>.<version>.<HMAC>`) in localStorage and
@@ -170,12 +174,18 @@ logs only (there is no moderator dashboard yet).
   (kept until 360 m so the edge does not flicker); everyone further away gets one full position per
   second for the minimap. A player with nobody near is told (`pace`) to send at 2 Hz.
 * **Hibernation.** Heartbeats are auto-answered, idle players send nothing and the host's clock sync
-  is every 30 s, so a lobby where nobody moves sleeps and costs no duration.
+  is every 30 s, so a lobby can sleep between syncs when nobody moves. When awake, it caches
+  each socket's identity, checkpoints ordinary movement roughly every two seconds and reuses
+  one encoded payload for recipients of the same update. Seat and moderation changes persist
+  promptly. If an unexpected eviction interrupts a checkpoint, the restored record can be about
+  two seconds behind until the client's next full update. Ordinary hibernation flushes first.
 * **Counts-only stats.** Each lobby reports its player count to one of 8 small stats Durable Objects
   (chosen by a hash of its code, storing only a one-way hash), so no single object is hot. `/health`
   returns only `{ok, online, lobbies, players}`.
 * **Soft caps (in-app spending cap).** `MAX_LOBBIES` (200) and `MAX_ONLINE_PLAYERS` (1600): past
-  either, new lobbies and joins get a friendly "server busy" message.
+  either cap, hosts get a friendly "server busy" message. At the player cap, new seats
+  get the same message and reconnecting players can reclaim their existing seats. Counts
+  are cached and approximate, so bursts can exceed the configured caps briefly.
 * **Kill switch.** `ONLINE_ENABLED = "false"` refuses new lobbies and joins with "Online play is
   turned off right now. Single player still works." Profile reads and deletes keep working.
 * **Logs.** Per-invocation logs are off (`invocation_logs = false`) so each WebSocket message does
@@ -256,11 +266,11 @@ Reports and moderation logs: Cloudflare dashboard → Workers & Pages → `bta-6
 
 On Workers Free, Durable Objects (SQLite backend) allow about 100,000 requests and
 13,000 GB-s of duration per day. Incoming WebSocket messages count as 1/20 of a request, and
-heartbeats are auto-answered. A player moving non-stop sends 15 messages/s (0.75 requests/s),
-so the daily request allowance is roughly **37 player-hours of constant movement** (more when
-people stand around, since idle players send nothing). A lobby with players moving keeps its
-Durable Object awake (128 MB), so the duration allowance is roughly **28 lobby-hours of active
-play per day**. Whichever runs out first applies.
+heartbeats are auto-answered. The request quota supports about **37 player-hours per day** at
+15 messages/s, about **49 player-hours per day** in the mixed moving-player test, or about
+**105 player-hours per day** in the typical-play model with stops. A moving lobby keeps its
+Durable Object awake (128 MB), so the duration quota supports about **28 active lobby-hours per
+day**. The first quota reached applies.
 If the limit is hit, new lobbies fail until the daily reset; single-player is unaffected.
 If online play becomes popular, lowering `SEND_HZ` in `src/online/protocol.ts` or moving to the
 Workers Paid plan raises this.

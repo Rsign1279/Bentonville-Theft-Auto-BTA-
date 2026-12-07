@@ -48,6 +48,10 @@ Continue restores the original v1 save slot. If a new building blocks an old pos
 
 Player-controlled cars use a 60 Hz Rapier chassis with wheel-by-wheel suspension, load-sensitive grip, and brake bias. The trail bike uses a separate lean and steering model. On foot, the controller accelerates into a planted gait and sweeps a collision circle against the city. The camera and character poses interpolate between simulation ticks. See [Credits](CREDITS.md) for OpenStreetMap coverage and radio licenses.
 
+## Invite-only online play
+
+The online menu supports private share-code lobbies, preset quick chat, a remote Lantern Relay partner and optional anonymous progress profiles. Follow the local setup in [Online play](docs/ONLINE.md) to try it. Online hosting requires a parent or guardian to configure Cloudflare and `VITE_ONLINE_URL`. See [hosting and costs](docs/HOSTING.md) and the [local load results](docs/LOAD-TEST.md).
+
 ## Verification
 
 ```sh

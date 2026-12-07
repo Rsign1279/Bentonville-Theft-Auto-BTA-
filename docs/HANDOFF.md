@@ -1,5 +1,11 @@
 # BTA 6ix: handoff to the school Claude Code session
 
+The original handoff below records the earlier work in progress. Phase 2 now includes the
+review fixes at `4e86c3c` and the lobby performance pass. See [Online play](ONLINE.md),
+[local load measurements](LOAD-TEST.md), and [hosting and costs](HOSTING.md). Start phase 3
+from the completed `online-backend` branch and use the owner story and recovery specs identified
+in `codex-handoff-context:docs/CODEX-HANDOFF.md`.
+
 Written Sun Dec 6, 2026, ~8:50 PM CT (America/Chicago) by Claude Orchestrator (Rahul's assistant).
 Rahul's personal Claude Pro session hit its 5-hour usage limit mid-phase-2, so work moves to his
 school Claude account (viswanathr@bentonvillek12.org, Bentonville School District, Enterprise).

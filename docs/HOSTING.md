@@ -1,16 +1,13 @@
-# Hosting and costs (for a parent or guardian)
+# Hosting and costs for a parent or guardian
 
-This page covers what it costs to run Bentonville Getaway 6ix online, how to keep the bill at
-zero or capped, and how to switch online play off. It is written for the parent or guardian who
-would own the accounts.
+This page estimates what it costs to run Bentonville Getaway 6ix online and explains how a
+parent or guardian can control usage and switch online play off.
 
-> **The owner is under 18.** Every account, payment method, plan upgrade, secret and domain on
-> this page must be created and owned by a parent or guardian. **Nothing has been deployed and no
-> account has been created by this change.** All commands below are for the parent to run.
+> **The owner is under 18.** A parent or guardian owns the Cloudflare account, billing, secrets
+> and any domain, and runs the setup commands below.
 
-Prices were checked on **2026-12-07**. Cloudflare and Vercel change their prices, so check the
-pages in [Sources](#sources) before you rely on any number. Where a number could not be confirmed
-from an official page it is marked **(assumption)**.
+Cloudflare and Vercel prices were checked on **December 6, 2026 (Central)**. Confirm current
+rates before choosing a plan. [Pricing sources](#sources)
 
 ---
 
@@ -41,21 +38,22 @@ they are near someone half the time (15 messages a second) and alone the other h
 |---|---|---|---|---|---|
 | 10 | 1,800 | **Free** fits (60 player-hours a day, limit ~105) | **$0** | $0 | Free does not fit; Paid ≈ **$18.40** |
 | 100 | 18,000 | Paid | **≈ $20** ($5 + $2.55 requests + $12.50 duration) | ≈ $20 | ≈ $65 |
-| 1,000 | 180,000 | Paid | **≈ $156** ($5 + $25.65 + $125) | ≈ $81 | ≈ $633 |
-| 10,000 | 1,800,000 | Paid, **and the soft caps must be raised** (they stop at 200 lobbies / 1,600 players) | **≈ $1,562** ($5 + $256.50 + $1,300) | ≈ $812 | ≈ $6,223 |
+| 1,000 | 180,000 | Paid | **≈ $156** ($5 + $25.50 + $125) | ≈ $81 | ≈ $632 |
+| 10,000 | 1,800,000 | Paid, with higher soft caps than the current 200 lobbies / 1,600 players | **≈ $1,561** ($5 + $256.35 + $1,300) | ≈ $811 | ≈ $6,263 |
 
-D1 (profiles) and Worker requests stay inside the Paid plan's included amounts in every row.
-They add $0. Workers Logs could add cost at large scale; see section 2.8.
+D1 stays inside the included allowance under these assumptions. The 10,000-player, 24-hour
+estimate includes about $5 in Worker requests and CPU and $40 in Durable Object SQLite
+writes. Account-wide log use is separate. See section 2.8.
 
-The "conservative" column assumes a lobby's Durable Object is awake the whole time anyone in it
-is moving. Cloudflare's own Hibernation pricing example bills only the time spent handling
-messages, which would be lower. The real number is somewhere between the two. The load-test
-section ([section 3](#3-measured-numbers-from-the-load-test)) will narrow it down.
+The conservative column budgets a lobby's Durable Object for the full time it has active
+players. The hibernation column illustrates a separate 10 ms/message wall-time assumption.
+Actual Cloudflare duration depends on how long the object is ineligible for hibernation. The
+local test provides traffic counts for the estimates in [section 3](#3-measured-numbers-from-the-load-test).
 
 ### Monthly cost: website visitors (Vercel)
 
-Measured on 2026-12-07 from a production build of this branch: the code a first-time visitor
-downloads is about **3.4 MB, or ~1.2 MB compressed** (Rapier physics, with its WebAssembly
+The phase 2 production build measured about **3.4 MB of code, or ~1.2 MB compressed**, for a
+first-time visitor (Rapier physics, with its WebAssembly
 built in, is 830 KB of that compressed). Hashed files under `/assets/` are cached for a year, so
 returning visitors download almost nothing. The radio songs (`public/radio`, 19 MB in total,
 0.4 to 2.2 MB each) only download when a station is played. We plan with **3 MB per visit on
@@ -65,20 +63,27 @@ average** (code for first-time visitors plus a few songs) and **about 15 request
 |---|---|---|---|---|
 | 1,000 | 3 GB | 15,000 | Yes | **$0** |
 | 10,000 | 30 GB | 150,000 | Yes | **$0** |
-| 100,000 | 300 GB | 1.5 million | **No** (100 GB and 1 million requests a month) | Pro: **$20** (1 TB included) |
-| 1,000,000 | 3,000 GB | 15 million | No | Pro ≈ **$20 + ~$300 transfer + ~$10 requests ≈ $330** (overage rates are an **assumption**) |
+| 100,000 | 300 GB | 1.5 million | No | Pro plus 10M Flat Rate CDN **$40** |
+| 1,000,000 | 3,000 GB | 15 million | No | Pro plus 50M Flat Rate CDN **$120** |
 
-Hobby can hold roughly **33,000 visits a month** at 3 MB each (100 GB ÷ 3 MB), or ~80,000 if
-nobody plays the radio. Hobby has no overage billing. Past a limit, Vercel pauses that feature
-(in most cases for up to 30 days) until you upgrade. **Hobby is for personal, non-commercial use
-only.** Ads, sales, sponsorships or a paid developer make it commercial, and then Vercel Pro
-($20 a month per member) is required.
+Hobby covers roughly **33,000 visits a month** at 3 MB each, or up to about 80,000 without radio
+at 1.2 MB per visit and fewer requests. The Hobby allowances are 100 GB and 1 million CDN
+requests per month. Hobby is for personal, non-commercial use. Usage past a limit can pause
+the feature until allowance resets or the account upgrades.
+[Vercel pricing](https://vercel.com/pricing) · [Vercel fair-use guidelines](https://vercel.com/docs/limits/fair-use-guidelines)
+
+The Pro estimates budget for sustained traffic, include one paid seat and exclude tax. Vercel
+includes 1 million requests and 1 TB with Pro's Flat Rate CDN. The 10M and 50M tiers add $20
+and $100 per month, respectively. New Pro teams default to Flat Rate CDN. Vercel may raise
+the next billing cycle's tier if sustained usage exceeds current capacity.
+[Flat Rate CDN pricing](https://vercel.com/changelog/flat-rate-cdn-is-now-ga-for-pro-teams) · [Vercel service terms](https://vercel.com/legal/service-terms#flat-rate-cdn)
 
 ---
 
 ## 2. The formulas, step by step
 
-Redo these with your own numbers. All Cloudflare prices are from 2026-12-07 (see Sources).
+Redo these with your own usage numbers. The Cloudflare prices come from its official
+documentation linked below.
 
 ### 2.1 Prices used
 
@@ -92,15 +97,15 @@ Redo these with your own numbers. All Cloudflare prices are from 2026-12-07 (see
 | Durable Object SQLite rows written | 100,000 | 50 million included, then $1.00 per million |
 | Durable Object stored data | 5 GB total | 5 GB-month included, then $0.20 per GB-month |
 | D1 rows read | 5 million | 25 billion included, then $0.001 per million |
-| D1 rows written | 100,000 (assumption from secondary sources) | 50 million included, then $1.00 per million |
-| D1 storage | 5 GB total (500 MB per database) | 5 GB included, then $0.20 per GB-month (assumption); 10 GB per database |
+| D1 rows written | 100,000 | 50 million included, then $1.00 per million |
+| D1 storage | 5 GB total (500 MB per database) | 5 GB included, then $0.75 per GB-month; 10 GB per database |
 
 Important billing rules from Cloudflare's Durable Objects pricing page:
 
 * **Incoming WebSocket messages are billed 20:1**: 100 incoming messages = 5 requests.
-* **Outgoing messages are free.** So when the server forwards your position to 7 other players,
-  only your 1 incoming message is billed, not the 7 copies. That is why interest management
-  (sending fewer updates to far-away players) barely changes the bill.
+* **Outgoing messages are free.** Forwarding one update to 7 players bills for one incoming
+  message. Interest management reduces fan-out work and bandwidth, and the 2 Hz sender pace
+  also reduces incoming requests while a player has no nearby peers.
 * **Opening a WebSocket counts as 1 request.**
 * **Heartbeats answered by `setWebSocketAutoResponse` "will not incur additional wall-clock
   time, and so they will not be charged."** The page does not say clearly whether they still
@@ -120,34 +125,37 @@ What the game sends (from `src/online/protocol.ts`, `session.ts`, `connection.ts
 | Position update while moving and **nobody is near** (server sends `pace` → `FAR_HZ`) | 2 per second | 7,200 |
 | Standing still | nothing is sent | 0 |
 | Heartbeat (auto-answered, never wakes the lobby) | every 10 s | 360 |
-| Host only: world clock (`WORLD_SYNC_SECONDS` 30 s in protocol.ts; runtime.ts in the working tree still uses 5 s) plus the co-op relay board while a heist is running (1 per second) | ≈ 1,000 per lobby | ≈ 125 per player (÷ 8) |
-| Quick-chat, reports, host controls | rare | ≈ 50 |
+| Host world sync (`WORLD_SYNC_SECONDS`) | every 30 s, plus on guest join or a regional weather toggle | ≈ 120 per lobby plus events |
+| Co-op relay board updates | at most once a second for unchanged active boards, also on change | ≈ 360 per lobby if active for 10% of the hour, plus changes (assumption) |
+| Quick-chat, reports, host controls, hello/bye | rare | ≈ 50 per player (assumption) |
 
 With 60 % of time moving and half of that near someone:
 
 ```
 moving  = 0.6 × (0.5 × 54,000 + 0.5 × 7,200) = 0.6 × 30,600 = 18,360
-total M = 18,360 + 360 + 125 + 50            ≈ 18,900 incoming messages per player-hour
+total M = 18,360 + 360 + (120 + 360) / 8 + 50 = 18,830 incoming messages per player-hour
 ```
 
-Worst realistic case (always moving, always near someone): 54,000 + 360 ≈ **54,400**.
-Hard ceiling per connection (the server's rate limit, `RATE.all`): 30 per second = 108,000.
-Messages over the limit are still billed, because Cloudflare counts them on arrival. After 120
-dropped messages the server disconnects that player.
+Continuous movement with nearby players is about **54,400 messages per player-hour**, including
+heartbeat allowance. The server's token bucket (`RATE.all`) accepts a sustained 30 messages per
+second excluding auto-answered heartbeats. Cloudflare can count excess incoming messages until
+the connection closes. The server disconnects a player after 120 dropped messages.
 
 ### 2.3 Durable Object requests per player-hour
 
 ```
-messages:          18,900 ÷ 20                         = 945
+messages:          18,830 ÷ 20                         ≈ 942
 connections:       1.33 sessions per hour (45-minute sessions) × 1 WebSocket connect   ≈ 1.3
 stats reports:     1.33 × 2 (join + leave) + lobby re-reports 4/h ÷ 8 players          ≈ 3.2
 alarms:            4 per lobby-hour ÷ 8                                                 = 0.5
-lobby creation:    1 init + up to 8 stats reads, once per lobby (8 players, ~1.5 h)    ≈ 0.75
-R ≈ 950 Durable Object requests per player-hour
+lobby creation:    1 init per lobby (8 players, ~1.5 h)                                ≈ 0.1
+stats cap reads:   up to 8 per uncached lobby creation or socket upgrade                varies
+R ≈ 950 Durable Object requests per player-hour with shared cached cap reads
 ```
 
-So the messages are 99 % of the requests. Worst realistic case: 54,400 ÷ 20 ≈ **2,720** per
-player-hour.
+Movement drives most of the request bill. If every socket upgrade misses the cap cache, shard
+reads can add roughly 11 requests per player-hour at the assumed turnover rate. Continuous
+movement at full rate costs about **2,720** requests per player-hour before join overhead.
 
 Cost per player-hour on Paid: 950 × $0.15 ÷ 1,000,000 = **$0.00014**.
 
@@ -162,12 +170,15 @@ per player-hour (8 per lobby) = 460.8 ÷ 8         = 57.6 GB-s
 cost per lobby-hour on Paid   = 460.8 × $12.50 ÷ 1,000,000 = $0.00576
 ```
 
-Cloudflare's own Hibernation example (example 4 on its pricing page) bills only the time spent
-running code, about 10 ms per message. With that model: 8 × 18,900 × 0.010 s × 0.128 GB ≈
-**194 GB-s per lobby-hour** (58 % less). The load test should tell which is closer.
+Cloudflare's example 4 assumes 10 ms of wall time for each message spaced far enough apart for
+hibernation. For comparison, 8 × 18,830 × 0.010 s × 0.128 GB ≈ **193 GB-s per lobby-hour**
+(58 % below the conservative estimate). Lobby timers can make the object ineligible for
+hibernation between messages during play. Calibrate with actual Cloudflare duration before
+budgeting around the lower case.
 
-Duration does **not** depend on lobby size, so bigger lobbies cost less per player. A lobby
-where nobody moves sleeps and costs nothing, because heartbeats are auto-answered.
+The fixed 128 MB charge makes each hour at the same activity level cheaper per player in a
+larger lobby. With movement settled, auto-answered heartbeats allow a lobby to sleep between
+occasional world syncs and maintenance events.
 
 The 8 Stats shards only wake for a few milliseconds per report or read, which is negligible.
 
@@ -181,55 +192,56 @@ The 8 Stats shards only wake for a few milliseconds per report or read, which is
 | `POST /profiles`, `/profiles/restore`, `DELETE /profiles/me` | rare | ≈ 0.1 |
 | `/health` | only you, or a monitor you set up (the game never calls it) | 0 |
 
-**≈ 3 Worker requests per player-hour**, each using a few ms of CPU. Once a WebSocket is open,
-messages go straight to the Durable Object and are not Worker requests. At 10,000 concurrent
-players (1.8 million player-hours) that is ~5 million requests, still inside the 10 million
-included.
+Budget **≈ 3 Worker requests per player-hour**, with 5 ms of CPU per request as a planning
+assumption. WebSocket messages go straight to the lobby after upgrade. At 10,000 concurrent
+players for 6 hours a day, that is 5.4 million requests and 27 million CPU-ms, both included.
+At 10,000 for 24 hours a day, budget $3.48 for 11.6 million extra requests and $1.56 for 78
+million extra CPU-ms.
 
-Each `/health` call (and each lobby creation) re-reads the 8 Stats shards at most once every
-15 s per Worker instance. That is 8 Durable Object requests. **On the Free plan, do not point an
-uptime monitor at `/health` every minute**: that alone would use 8 × 1,440 = 11,520 of the
-100,000 daily requests. Every 15 minutes is fine.
+Health checks, creations and join attempts share a 15-second Stats cache per Worker instance.
+A fresh read can contact all 8 Stats shards. A health monitor that refreshes the cache once
+per minute uses up to 11,520 of the 100,000 daily Durable Object requests. A 15-minute interval
+uses up to 768.
 
 ### 2.6 D1 (profiles) rows
 
 | Action | Rows read | Rows written | How often |
 |---|---|---|---|
 | Read profile (`GET /profiles/me`) | ~2 | 0, or 2 once a day (last-seen day + its index) | per session |
-| Progress credit (play time and distance, 2 updates in one batch) | ~3 | ~1 | when leaving, and every 10 min of active play |
+| Validate an optional profile token at lobby hello | ~1 | 0 | each socket join with a valid signed token |
+| Progress credit (play time and distance, 2 updates in one batch) | ~3 | ~1 | when leaving with credit, and every 10 min of active play |
 | Create profile | ~1 | ~5 (two rows and their indexes) | once per player |
 | Daily clean-up (cron 09:17 UTC) | rows that expire | rows deleted | once a day |
 
-Per player-hour: credits = 0.6 × 3,600 ÷ 600 + 1.33 = 4.9, so **≈ 17 rows read and ≈ 5 rows
-written**. At 10,000 concurrent players that is 31 million reads and 9 million writes a month,
-far inside the 25 billion and 50 million included. Storage is about 0.5 KB per profile, so one
-million profiles is about 0.5 GB.
+The profile's session counter credits a visit after **30 seconds of active play**. Empty
+join-and-leave loops earn no session or time credit.
+
+Per player-hour, the model budgets 0.6 × 3,600 ÷ 600 + 1.33 ≈ 4.9 credits, or about **19 rows
+read and 5 rows written** including typical signed joins and profile loads. At 10,000 concurrent
+players for 6 hours a day, the estimate is 34 million reads and 9 million writes a month.
+Estimated storage of 0.5 KB per profile puts one million profiles at about 0.5 GB.
 
 ### 2.7 Durable Object storage rows
 
-Each lobby writes its settings when they change, the shared clock at most once a minute, its
-alarm (each `setAlarm` = 1 row written), and a stats report every 15 minutes. That is about **75
-rows written per lobby-hour (≈ 9 per player-hour)**. Empty lobbies delete themselves after 2
-minutes. At 10,000 concurrent players this is ~17 million rows a month (50 million included).
-Stored data stays tiny (a few KB per live lobby).
+Each lobby writes settings on change, regular clock updates at most once a minute, its alarm
+when its deadline changes, and stats on joins, leaves and every 15 minutes while occupied.
+Movement snapshots use WebSocket attachments. The model budgets about **100 SQLite rows written
+per lobby-hour** for settings, reconnect metadata, alarms and Stats. At 10,000 concurrent
+players for 6 hours a day that is about 22.5 million writes per month, within the 50 million
+included. The 24-hour case reaches 90 million writes, or about $40 beyond the inclusion.
+Empty lobbies delete their stored settings after 2 minutes.
 
 ### 2.8 Workers Logs (observability)
 
-`server/wrangler.toml` turns on `[observability]`. From **1 December 2026** Workers Logs uses
-Cloudflare Observability pricing: Free gets **0.5 GB a day** (logging stops at the cap until
-00:00 UTC, which costs nothing). Paid includes **50 GB ingested and 10 GB-month stored per
-month, then $0.25 per GB ingested and $0.10 per GB-month**, with 7-day retention. Before
-1 December it was 200,000 events a day (Free) and 20 million a month then $0.60 per million
-(Paid). These figures come from Cloudflare search results and secondary sources; the Workers Logs
-docs page itself only says "costs depend on the volume of data ingested and stored".
+`server/wrangler.toml` sets `[observability.logs]` to `enabled = true` and
+`invocation_logs = false`. Normal WebSocket traffic generates no automatic invocation log.
+Explicit reports, moderation events and errors still produce log entries.
 
-**Could not verify:** whether each Durable Object WebSocket message produces its own
-invocation log. If it does, at ~1 KB per log that would be ~19 MB per player-hour, roughly
-**$850 a month at 1,000 concurrent players**. Before going above a few hundred players, check
-Workers & Pages → `bta-6ix-online` → Observability for the daily volume. If it is large, set
-`head_sampling_rate = 0.01` or `invocation_logs = false` under `[observability.logs]` in
-`wrangler.toml` (a small code change, then redeploy). Moderation reports are `console.log`
-lines and are rare.
+Cloudflare's December 1, 2026 pricing gives Free **0.5 GB of ingestion per day**, with seven
+days of retention. Paid includes **50 GB ingested and 10 GB-month stored per billing cycle**.
+Overages cost **$0.25 per GB ingested** and **$0.10 per GB-month stored**. The allowance is
+shared across covered Observability products in the account. Check daily volume under
+Workers & Pages → `bta-6ix-online` → Observability, particularly if errors are recurring.
 
 ### 2.9 Putting it together
 
@@ -239,9 +251,9 @@ L   = P ÷ average lobby size                           (lobby-hours per month)
 DOr = 950 × P                                          (Durable Object requests)
 GBs = 460.8 × L                                        (conservative duration)
 Paid bill ≈ $5
-          + roundUpMillions(DOr − 1,000,000) × $0.15
-          + roundUpMillions(GBs − 400,000)   × $12.50
-          + (Worker, D1, storage: $0 at every size in this doc)
+          + roundUpMillions(max(0, DOr − 1,000,000)) × $0.15
+          + roundUpMillions(max(0, GBs − 400,000))   × $12.50
+          + Worker, D1 and storage overages when use exceeds their separate allowances
 ```
 
 Worked example, 1,000 concurrent players at 6 hours a day:
@@ -249,20 +261,50 @@ Worked example, 1,000 concurrent players at 6 hours a day:
 ```
 P   = 1,000 × 6 × 30            = 180,000 player-hours
 L   = 180,000 ÷ 8               = 22,500 lobby-hours
-DOr = 950.5 × 180,000           = 171.09 million → 170.09 million over → rounded up to 171 million → $25.65
+DOr = 950 × 180,000             = 171 million → 170 million over → $25.50
 GBs = 460.8 × 22,500            = 10.37 million → 9.97 million over → rounded to 10 million → $125
-Total ≈ $5 + $25.65 + $125     ≈ $156 a month
+Total ≈ $5 + $25.50 + $125     ≈ $156 a month
 ```
 
 ---
 
 ## 3. Measured numbers (from the load test)
 
-> **PLACEHOLDER: to be filled in from `docs/LOAD-TEST.md`.** This section will hold the
-> measured incoming messages per player per second, Durable Object CPU or wall time per message,
-> lobbies and players reached, and latency, and will recompute the table in section 1 with the
-> measured duration per lobby-hour in place of the 460.8 GB-s (conservative) and 194 GB-s
-> (Cloudflare example) estimates.
+The optimized 10-lobby test kept 100 players moving for 30 seconds at 4.25 ms p95 delivery
+latency on loopback. The mixed layout averaged **11.231 position updates per player per
+second**, plus 0.100 auto-answered heartbeats. Across the test, clients sent **1,133
+messages/s** and received **5,685 messages/s**. Nearby peers received about 15 updates/s per
+pair and far peers about one. Fan-out fell **43.9%** compared with delivering every accepted
+update to every peer at the same send rates, and **58.0%** compared with all-to-all at 15 Hz.
+The 2 Hz pace for isolated players cut incoming movement traffic by about 25% from the
+unpaced 15 Hz case.
+
+| Unit | Estimate from the 100-player measured workload |
+|---|---:|
+| Durable Object requests per player-hour from WebSocket messages | 2,021.5 without heartbeat allowance, 2,039.5 including it |
+| Durable Object GB-s per player-hour with 10 people per lobby | 46.08, assuming a full hour of active time for each lobby |
+| Free request allowance | About 49 player-hours per day including heartbeat allowance |
+| Marginal Paid cost per 1,000 player-hours | About $0.88 after the included allowances, before upgrades, alarms and Stats requests |
+
+The local user-worker process averaged 55.1% of a CPU core in this run, or roughly **0.49
+core-ms per incoming message** including handling and fan-out. Cloudflare bills time a lobby is
+active or ineligible for hibernation. That wall time is separate from local CPU time and the
+test does not observe it. The table budgets duration at 0.128 GB for all 3,600 seconds of an
+active lobby-hour. Section 1 uses its separate typical-play assumptions for a monthly budget.
+
+The largest passing moving stage on this local box used **20 lobbies and 200 moving players**
+at 13.45 ms p95. It delivered about 11,249 outgoing messages/s and received about 2,277
+incoming messages/s. The next stage, 20 lobbies and 320 moving players, measured about
+7.5 seconds p95 against a 250 ms pass threshold. Local workerd runs every lobby in one
+user-worker process. Production schedules lobbies separately, so a production concurrency
+estimate requires Cloudflare telemetry.
+
+The idle stage welcomed **1,000 players across 100 lobbies** in 9.99 seconds, at 18 ms p95 join
+latency and 1% user-worker CPU in the steady window. The only steady client traffic was 0.1
+auto-answered heartbeat/s per player, or up to 18 requests per player-hour under the
+conservative heartbeat allowance. The hibernation model budgets near-zero duration once idle
+lobbies settle. Joins, normal client world sync and maintenance each add brief activity.
+[Load-test setup, stage results and caveats](LOAD-TEST.md)
 
 ---
 
@@ -271,9 +313,9 @@ Total ≈ $5 + $25.65 + $125     ≈ $156 a month
 | Limit (per day, resets 00:00 UTC) | Typical play (950 requests per player-hour) | Everyone moving near each other non-stop (2,720 per player-hour) |
 |---|---|---|
 | 100,000 Durable Object requests | **≈ 105 player-hours a day** | ≈ 37 player-hours a day |
-| 13,000 GB-s duration (460.8 per lobby-hour) | **≈ 28 lobby-hours a day** (≈ 67 with Cloudflare's example model) | same |
+| 13,000 GB-s duration (460.8 per lobby-hour) | **≈ 28 lobby-hours a day** (≈ 67 under the illustrative 10 ms model) | same |
 | 100,000 Worker requests (3 per player-hour) | ≈ 33,000 player-hours, never the limit | same |
-| 100,000 DO rows written (75 per lobby-hour) | ≈ 1,300 lobby-hours, never the limit | same |
+| 100,000 DO rows written (100 per lobby-hour) | ≈ 1,000 lobby-hours | same |
 | D1 5 million reads and 100,000 writes | thousands of player-hours, never the limit | same |
 
 With lobbies of 8, the request limit runs out first: about **105 player-hours a day ≈ 13
@@ -298,8 +340,8 @@ Move when **any** of these happens on several days in one week:
 
 1. Cloudflare dashboard → Durable Objects shows more than **~70,000 requests a day** or more than
    **~9,000 GB-s a day** (70 % of the free amount).
-2. Players get "server busy" while `/health` shows fewer lobbies than `MAX_LOBBIES`. That points
-   to the daily free limit, not the soft cap.
+2. Players get "server busy" while both counts on `/health` are below their soft caps and the
+   Cloudflare dashboard shows the account reaching a Free limit.
 3. Peak concurrent players are regularly above **~15**.
 
 **What changes:** daily limits become monthly included amounts (1 million DO requests, 400,000
@@ -310,8 +352,8 @@ section 6.3. At the levels above, Paid costs **$5 to ~$20 a month**.
 **Next steps after that:**
 
 * **Raise the soft caps only on purpose** (section 6.1). Raising them raises the worst-case bill.
-* **Vercel Pro ($20 a month)** only if the site becomes commercial (ads, sales, sponsorships, a
-  paid helper) or goes over Hobby's 100 GB / 1 million requests a month (about 33,000 visits).
+* **Vercel Pro ($20 a month)** for commercial use or more than Hobby's 100 GB / 1 million
+  requests a month (about 33,000 visits under the assumptions above).
 * Cheaper alternative to Vercel Pro for bandwidth: move the radio MP3s (most of the bytes) to
   Cloudflare R2, which does not charge for downloads. That needs a small code change and is an
   account step for the parent.
@@ -323,15 +365,15 @@ player-hour). Duration is about 80 % of the Paid bill at scale, so levers that c
 
 | Lever | Where | Effect on the bill | Trade-off |
 |---|---|---|---|
-| **Hibernation** (already on) | `lobby.ts` | Lobbies where nobody moves cost $0 duration; heartbeats are free | None. Keep it |
+| **Hibernation** (already on) | `lobby.ts` | Idle lobbies can sleep between world syncs and maintenance. Heartbeats add no duration | None. Keep it |
 | **Bigger lobbies** (`MAX_PLAYERS`, default 16, average assumed 8) | `wrangler.toml` / host choice | Duration per player-hour = 460.8 ÷ lobby size: 8 → 57.6, 16 → 28.8 GB-s (**−50 % duration**) | More players near each other means more 15 Hz messages |
-| **`SEND_HZ` 15 → 10** | `src/online/protocol.ts` | Messages 18,900 → 13,500 per player-hour (**−28 % requests**). Free plan: ~105 → ~148 player-hours a day | Slightly less smooth remote players |
+| **`SEND_HZ` 15 → 10** | `src/online/protocol.ts` | Messages 18,830 → 13,430 per player-hour (about **28% fewer requests**). About 147 player-hours a day on Free at typical play | Slightly less smooth remote players |
 | **`FAR_HZ` 2 → 1** | `protocol.ts` | −1,080 messages per player-hour (**−6 % requests**) | Minimap dots update once a second |
 | **Interest radius** (`NEAR_ENTER` 300 / `NEAR_EXIT` 360 m) | `protocol.ts` | Fewer "near" pairs means more players drop to 2 Hz. Near share 50 % → 30 % gives **−30 % requests** | Must stay above the 220 m draw distance, or visible players stutter |
 | **Delta size** (only changed fields are sent) | `session.ts` | **≈ 0 on the bill**: Cloudflare bills messages, not bytes, and outgoing is free. A little less CPU | Already small |
-| **World-sync interval** (30 s) | `protocol.ts` / `runtime.ts` | 5 s → 30 s saves ~30 requests per lobby-hour (**< 1 %**). Storage writes are already capped at 1 per minute | Guests' clocks drift slightly between syncs |
+| **World-sync interval** (30 s) | `protocol.ts` / `runtime.ts` | Going from 5 s to 30 s saves about 30 requests per lobby-hour (**< 1 %**). Regular clock writes are also batched independently | Guests' clocks drift slightly between syncs |
 | **Soft caps** (`MAX_LOBBIES`, `MAX_ONLINE_PLAYERS`) | `wrangler.toml` | Limits the worst case (section 6.1) | "Server busy" at peak |
-| **Logs sampling** (`head_sampling_rate`) | `wrangler.toml` | Avoids a possible large Workers Logs bill (section 2.8) | Fewer logs to search |
+| **Invocation logs off** (`invocation_logs = false`) | `wrangler.toml` | Removes the automatic log volume from gameplay traffic. Explicit moderation and error logs remain | Per-request automatic entries are unavailable |
 
 ---
 
@@ -339,42 +381,39 @@ player-hour). Duration is about 80 % of the Paid bill at scale, so levers that c
 
 ### 6.1 In-app soft caps
 
-`server/wrangler.toml` has `MAX_LOBBIES = "200"` and `MAX_ONLINE_PLAYERS = "1600"`. When either
-total is reached, **new lobbies** get "server busy". The totals come from the 8 Stats shards and
-are cached 15 s per Worker instance, so a few extra lobbies can slip through during a burst.
+`server/wrangler.toml` sets `MAX_LOBBIES = "200"` and `MAX_ONLINE_PLAYERS = "1600"`.
+The Worker refuses new lobbies at either cap and passes a player-cap flag to existing lobbies
+when a socket connects. The lobby rejects new seats at hello when flagged. Players can still
+return to their current or recently dropped seat if it is available.
 
-Worst case with these caps: every lobby full and awake **24 hours a day for a 30-day month**
-(720 hours):
+The caps use approximate occupied-lobby and player counts from 8 Stats shards, cached for
+15 seconds per Worker instance. Counts can lag bursts. If fresh totals are unavailable, the
+Worker can continue admitting connections. These settings limit typical usage and work
+alongside the parent-controlled spending settings in section 6.3.
 
-```
-duration:  200 lobbies × 720 h × 460.8 GB-s = 66.4 million GB-s → 66 million over × $12.50 = $825
-requests (1,600 players):
-   typical play       950 × 1,600 × 720 = 1.09 billion  → $164   → total ≈ $994
-   15 Hz non-stop  2,718 × 1,600 × 720 = 3.13 billion  → $470   → total ≈ $1,300
-   30 Hz (rate-limit ceiling, abuse)    = 6.22 billion  → $936   → total ≈ $1,766
-```
+To budget a high-usage month at the current caps, model **200 active lobbies and 1,600 players
+for 720 hours**. At 460.8 GB-s per lobby-hour this is 66.36 million GB-s, or **$825** after the
+included allowance and billing round-up.
 
-**Gap found while writing this:** `MAX_ONLINE_PLAYERS` is only checked when a lobby is
-**created**. Joining an existing lobby only checks that lobby's own size, which a host may set
-as high as 32. So the true ceiling is 200 lobbies × 32 = **6,400 players**: ≈ **$2,709 a month**
-at 15 Hz, ≈ **$4,575** at the 30 Hz abuse ceiling. Until joins are also capped (a small server
-change), treat the soft caps as a guide, and use Cloudflare's spending limits (6.3) as the real
-cap.
+| Traffic per player | Modeled requests per player-hour | Requests per month | Request charge | Workers Paid total with $825 duration |
+|---|---:|---:|---:|---:|
+| Typical play | 950 | 1.094 billion | $164.10 | **$994.10** |
+| Continuous 15 Hz movement | 2,720 | 3.133 billion | $469.95 | **$1,299.95** |
+| Sustained 30 Hz at the server's rate limit | 5,420 | 6.244 billion | $936.45 | **$1,766.45** |
 
-Quick formula for choosing caps (Paid, worst case 24/7, 15 Hz):
+The totals include the $5 subscription. Normal Worker, D1 and SQLite usage at those caps
+fits the Paid allowances in this model. Repeated excess messages, reconnects or unrelated
+account usage can raise the invoice. The 30 Hz row is a stress budget at the sustained
+accepted rate, with heartbeat allowance.
 
-```
-monthly ceiling ≈ $5 + MAX_LOBBIES × $4.15 + players × $0.29
-(players = MAX_LOBBIES × the largest lobby size allowed, until joins are capped)
-```
+The monthly estimates below use 15 Hz movement, with `P = player cap × 720`
+and `L = lobby cap × 720` in the section 2.9 formula.
 
-| `MAX_LOBBIES` | Players at 16 per lobby | Worst case per month |
-|---|---|---|
-| 5 | 80 | ≈ $49 |
-| 20 | 320 | ≈ $181 |
-| 200 (today) | 3,200 | ≈ $1,769 |
-
-Real use is far below 24/7. These numbers are the ceiling, not a forecast.
+| Lobby cap | Player cap | Monthly estimate |
+|---:|---:|---:|
+| 5 | 80 | $53.40 |
+| 20 | 320 | $186.40 |
+| 200 | 1,600 | $1,299.95 |
 
 ### 6.2 Kill switch: `ONLINE_ENABLED=false`
 
@@ -406,10 +445,9 @@ Paid) accounts:
   refused with "Exceeded the account's spending cap for Durable Objects". The limit counts
   usage charges above the included amounts, not the $5 subscription. The block lasts until you
   raise or remove the limit, or the next billing period starts.
-* **It is not an exact hard cap.** Cloudflare says "A spending limit is not an exact maximum
-  bill": usage reporting is delayed, so spend can go a bit over. It is account-wide (all Workers
-  or all Durable Objects together). **D1 and Workers Logs are not covered yet.** For this game
-  D1 costs about $0, and Logs is covered in 2.8.
+* **Enforcement has exceptions.** Usage reporting can lag, and already-open Durable Object
+  WebSockets can continue to send messages. Stored data can also keep accruing charges.
+  Limits apply account-wide by product. D1 and Workers Logs have their own allowances.
 * **Email alerts:** the same screen can send email without blocking (turn "Block usage" off), and
   account-level budget alerts email you when total usage spend passes a dollar amount.
 
@@ -504,35 +542,26 @@ Moderation reports: Cloudflare dashboard → Workers & Pages → `bta-6ix-online
 
 ## Sources
 
-All fetched or searched on **2026-12-07**. `developers.cloudflare.com`, `blog.cloudflare.com` and
-`vercel.com` could not be reached from the session that wrote this, so Cloudflare figures were
-read from the source files of Cloudflare's official docs on GitHub (`cloudflare/cloudflare-docs`,
-`production` branch, which builds developers.cloudflare.com) and from web-search excerpts of the
-official pages. Vercel figures come from web-search excerpts and are less certain.
+Cloudflare billing rates were checked against published documentation source. The Vercel
+estimates use the current Flat Rate CDN tiers and the visit assumptions in section 1.
 
 | Topic | Source | How checked |
 |---|---|---|
-| Workers pricing (Free/Paid, $5 minimum, requests, CPU) | <https://developers.cloudflare.com/workers/platform/pricing/>, source: <https://github.com/cloudflare/cloudflare-docs/blob/production/src/content/docs/workers/platform/pricing.mdx> | GitHub source, 2026-12-07 |
-| Durable Objects pricing (requests, duration, 20:1, auto-response, SQLite rows and storage, free daily limits) | <https://developers.cloudflare.com/durable-objects/platform/pricing/>, source: <https://github.com/cloudflare/cloudflare-docs/blob/production/src/content/partials/durable-objects/durable-objects-pricing.mdx> and <https://github.com/cloudflare/cloudflare-docs/blob/production/src/content/docs/durable-objects/platform/pricing.mdx> (billing examples) | GitHub source, 2026-12-07 |
-| Durable Objects limits (5 GB storage on Free, 32 MiB messages, CPU) | <https://developers.cloudflare.com/durable-objects/platform/limits/>, source: <https://github.com/cloudflare/cloudflare-docs/blob/production/src/content/docs/durable-objects/platform/limits.mdx> | GitHub source, 2026-12-07 |
-| D1 pricing and limits | <https://developers.cloudflare.com/d1/platform/pricing/> (search excerpt: Free 5 million rows read a day; Paid 25 billion a month + $0.001 per million), <https://github.com/cloudflare/cloudflare-docs/blob/production/src/content/docs/d1/platform/limits.mdx> (10 databases / 500 MB / 5 GB on Free; 10 GB per database on Paid) | Search + GitHub source, 2026-12-07. D1 write and storage numbers match the DO SQLite table, which the DO page says uses D1 rates; the free 100,000 writes a day is from secondary sources |
+| Workers pricing (Free/Paid, $5 minimum, requests, CPU) | <https://developers.cloudflare.com/workers/platform/pricing/>, source: <https://github.com/cloudflare/cloudflare-docs/blob/production/src/content/docs/workers/platform/pricing.mdx> | Official documentation source |
+| Durable Objects pricing (requests, duration, 20:1, auto-response, SQLite rows and storage, free daily limits) | <https://developers.cloudflare.com/durable-objects/platform/pricing/>, source: <https://github.com/cloudflare/cloudflare-docs/blob/production/src/content/partials/durable-objects/durable-objects-pricing.mdx> and <https://github.com/cloudflare/cloudflare-docs/blob/production/src/content/docs/durable-objects/platform/pricing.mdx> (billing examples) | Official documentation source |
+| Durable Objects lifecycle and limits | <https://developers.cloudflare.com/durable-objects/concepts/durable-object-lifecycle/>, <https://developers.cloudflare.com/durable-objects/platform/limits/> | Official documentation source |
+| D1 pricing and limits | <https://developers.cloudflare.com/d1/platform/pricing/>, source: <https://github.com/cloudflare/cloudflare-docs/blob/production/src/content/partials/workers/d1-pricing.mdx> and <https://github.com/cloudflare/cloudflare-docs/blob/production/src/content/docs/d1/platform/limits.mdx> | Official documentation source |
 | Free daily reset (00:00 UTC) and error behaviour | Cloudflare docs via search excerpts; Cloudflare Community threads | Search, 2026-12-07 |
-| Workers spending limits | <https://developers.cloudflare.com/workers/platform/spend-management/>, source: <https://github.com/cloudflare/cloudflare-docs/blob/production/src/content/docs/workers/platform/spend-management.mdx> | GitHub source, 2026-12-07 |
+| Workers and Durable Objects spending limits | <https://developers.cloudflare.com/billing/manage/spend-management/>, <https://developers.cloudflare.com/workers/platform/spend-management/>, <https://developers.cloudflare.com/durable-objects/platform/spend-management/> | Official documentation source |
 | Spend Management launch (Workers + Durable Objects, beta, 2026-11-13) | <https://developers.cloudflare.com/changelog/post/2026-11-13-spend-management/>, <https://blog.cloudflare.com/spend-management/> | Search excerpts, 2026-12-07 |
-| Workers Logs / Observability pricing (from 2026-12-01) | <https://developers.cloudflare.com/workers/observability/logs/workers-logs/> (source on GitHub), <https://developers.cloudflare.com/observability/pricing/> | GitHub source + search excerpts, 2026-12-07 |
+| Workers Logs / Observability pricing (from 2026-12-01) | <https://developers.cloudflare.com/workers/observability/logs/workers-logs/>, <https://developers.cloudflare.com/observability/pricing/>, source: <https://github.com/cloudflare/cloudflare-docs/blob/production/src/content/docs/observability/pricing/index.mdx> | Official documentation source |
 | Rate-limiting rules (Free: 1 rule) | <https://developers.cloudflare.com/waf/rate-limiting-rules/> | Search excerpts, 2026-12-07 |
-| Vercel Hobby limits, non-commercial rule, Pro price | <https://vercel.com/pricing>, <https://vercel.com/docs/limits>, <https://vercel.com/docs/plans/hobby>, <https://vercel.com/docs/limits/fair-use-guidelines> | Search excerpts only, 2026-12-07 (vercel.com unreachable) |
+| Vercel Hobby limits, non-commercial rule, Pro and Flat Rate CDN pricing | <https://vercel.com/pricing>, <https://vercel.com/docs/limits/fair-use-guidelines>, <https://vercel.com/changelog/flat-rate-cdn-is-now-ga-for-pro-teams> | Official pricing page, guidelines and changelog |
 
 **Assumptions to re-check when a parent first logs in:**
 
-* Vercel Pro overage rates used for 1 million visits (~$0.15 per GB of transfer and ~$2 per
-  million requests over 1 TB / 10 million): last known values, not confirmed on 2026-12-07.
-  Vercel renamed "Edge Requests" to "CDN Requests" in 2026, and sources disagree on Pro's
-  included requests.
-* D1 free 100,000 rows written a day and D1 Paid storage price: secondary sources.
 * Whether auto-answered heartbeats count toward the 20:1 request total (counted here to be safe:
   about 2 % of requests).
-* Whether each Durable Object WebSocket message produces a Workers Logs entry (section 2.8).
 * Whether WAF rate-limiting rules can apply to a `workers.dev` address (assumed not).
 * Player behaviour: 6 hours a day per peak slot, 8 per lobby, 60 % moving, half of that near
   someone, 45-minute sessions, 3 MB and 15 requests per website visit.

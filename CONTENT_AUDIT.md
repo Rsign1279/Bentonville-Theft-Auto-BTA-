@@ -79,3 +79,14 @@ The owner approved replacing *Drunken Saloon* (iamoneabe, CC0) on 104.7 Blue Hou
 ## Civic landmarks (Community Center, Bentonville High, West High)
 
 Real public places are named factually ("Bentonville Community Center", "Bentonville High School · Home of the Tigers", "Bentonville West High School · Home of the Wolverines"). Campuses are safe zones: no police pursuit, no combat practice gear, no tackles or provoking, no contracts or relay jobs. Activities are positive only (free throws, swimming, studying, track laps, community events). The free-throw prompt reads "Take free throws" so the copy scan stays clean; no weapons, violence or school-security content on campus.
+
+## Online backend and scale
+
+| Area | Review |
+| --- | --- |
+| Names and chat | Names come from the generated word lists. Quick chat and reports use fixed phrases and reasons. Lobby codes use a restricted alphabet and block list. Online play has no public lobby directory. |
+| Profiles | Profiles use random identifiers and server-measured stats. Recovery and deletion controls belong to the profile owner. Recovery codes stay out of lobby messages and logs. |
+| Moderation | Players can mute and report. Hosts can kick, block and lock the lobby. Reports retain the generated names, selected reason, lobby code and time. |
+| Gameplay and assets | The phase adds profile and admission notices, no new encounters or media. Remote avatars are visual ghosts and cannot affect another player's health, stars or cash. |
+
+Verification covers rejected free text, moderation, locked lobbies, profile recovery, reconnects and the single-player build in the online source tests and local server and browser harnesses.

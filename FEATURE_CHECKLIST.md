@@ -18,7 +18,7 @@ Baseline `6f7d551` (production). Integrated branch `codex-handoff-wip`. Every ro
 | Witnesses and police | Witness evidence (outfit, car, gear, crew, camera) with HUD badges, grace before small mistakes, up to six stars. Road incidents use the witness route outside missions. Caution mat, stand-off K9 with bark cue, searchlight helicopter, dispatch notices. | `six-star-loop.test.mjs`; wanted tests; contracts. |
 | Combat and gear | Non-injuring tackle on already-hostile people (owner approved), foam dart blaster (hands up), flash beacon (upset people jog away), people react to visible gear. Gear from Trailhead Outfitters, mission rewards and trunk locker; saved. | Encounters tests; pressure matrix crowd scenario. |
 | Talking to people | Greet, calm, challenge pedestrians; contact threads; crew dialogue sets up jobs. | Dialogue tests. |
-| Co-op readiness | `src/systems/coop.ts`: crew sessions, world snapshots, transport interface with local loopback, partner intents. No network play. | `coop.test.mjs`. |
+| Co-op readiness | `src/systems/coop.ts`: crew sessions, world snapshots, local and WebSocket transports, and partner intents. | `coop.test.mjs`. |
 | Family content and radio | Full string audit and pressure-matrix safety scan; title renamed to Bentonville Getaway 6ix. 12 licensed/CC recordings and nine original station breaks keep credits. | `CONTENT_AUDIT.md`; audio audit 107/107. By-ear listening of the 12 recordings must be done by a person. |
 
 ## Release verification
@@ -49,3 +49,12 @@ Real OSM positions are projected with the tools/osm-graft.mjs projection (origin
 - [x] Town Map landmarks and campus footprints; player west bound widened to -2200 for West High
 - [x] Safe zones: no wanted rise, no witness reports, police stand down after 3 s inside (stars cleared), no contracts / Lantern Relay / relay beats / vehicle claims, foam blaster, flash beacon, stun pulse and tackles disabled and gear stowed, provoke disabled (greet/calm allowed), HUD locator "Safe zone · <campus>"
 - [x] tools/landmarks.test.mjs and tools/verify-landmarks.mjs (travel, HUD, blocked gear, stars, interiors, activity, save/reload)
+
+## Online backend and scale
+
+| Feature | Implementation | Verification |
+| --- | --- | --- |
+| Invite-only play | Share codes and links, host migration, reconnect grace, preset quick chat and generated names, report/mute and host kick/block/lock. Lantern Relay supports a remote partner. | Online source tests, server harness and two-browser run. |
+| Optional anonymous profiles | D1 stores server-measured progress. One-time recovery code, token rotation and profile deletion. Visits count after 30 seconds of active play. | Profile source tests, server harness and two-browser run. |
+| Lobby scale | Socket hibernation, cached socket identity, batched movement checkpoints, shared encodings for fan-out, nearby updates, distant-player pacing and a counts-only health endpoint. Soft caps and a kill switch protect lobby admission. | Lobby source and wake regression tests, limits harness and [local load results](docs/LOAD-TEST.md). |
+| Production setup | A parent or guardian owns Cloudflare, D1, secrets and spending settings and sets `VITE_ONLINE_URL` after hosting is ready. | [Hosting and cost model](docs/HOSTING.md). Production capacity depends on hosting configuration and validation. |

@@ -24,8 +24,8 @@ MOVE=0 LOBBIES=200 PLAYERS=10 npm run load:online     # connection capacity: joi
 LAYOUT=cluster LOBBIES=1 PLAYERS=32 npm run load:online  # worst case for one lobby (everyone in one spot)
 ```
 
-On the shared agent box, wrap each run in `flock /tmp/claude-0/heavy.lock ...` and use a port from
-18900-18919 (`ONLINE_PORT`).
+Run load stages separately from browser suites and other CPU-intensive jobs. Set `ONLINE_PORT`
+to a free port with room for the following stages and retries, which use nearby ports.
 
 | Env | Default | Meaning |
 |---|---|---|
@@ -91,7 +91,7 @@ With 10 per lobby that is 6 cluster, 3 spread and 1 commuter. With 16 it is 10, 
 | Client CPU and saturation | `process.cpuUsage()` for the generator, plus event-loop delay per client thread. The generator is flagged as saturated when CPU > 85% per thread or event-loop p99 > 50 ms. |
 | Billable units | See "Cloudflare billable units" below. |
 
-## Results (2026-12-07, shared 4-core / 15 GB box, Node 22.23, wrangler dev local)
+## Original results (2026-12-07 UTC, shared 4-core / 15 GB box, Node 22.23, wrangler dev local)
 
 Server code under test: `server/src` + `src/online` content hash `8cb2616ea39ce972` (branch
 `online-backend`, ~HEAD `40d1470`). The 5x4 smoke ran at hash `f36c9b9a`, before an `index.ts` edit.
@@ -155,7 +155,77 @@ Interest management and pace, from the passing mixed stages (10 per lobby):
   20x16 / 100x10 runs the client was at ~110-117% of 2 threads with low event-loop delay, so it was
   keeping up; the server was not.
 
-## Cloudflare billable units (estimates from the measured message counts)
+## Phase 2 performance pass (2026-12-06 CT)
+
+The matching baseline and optimized runs use Node 24.22.3, Wrangler 4.171.0 and a four-CPU quota.
+Each moving stage uses the mixed layout, 30 seconds of steady movement, five seconds of warm-up,
+100 joins per second and two client threads. The performance changes cache socket identities
+when connected or restored, checkpoint movement-only state on a two-second timer and reuse
+one encoding per fan-out message.
+
+```sh
+STAGES=20x10,20x16 npm run load:online                          # baseline at 4e86c3c
+STAGES=10x10,20x10,20x16,30x10,50x10,100x10 npm run load:online  # optimized, stops at first failure
+MOVE=0 LOBBIES=100 PLAYERS=10 npm run load:online                # optimized, idle connections
+```
+
+### Synthetic adapter benchmark
+
+A Node benchmark exercised `Lobby.webSocketMessage` and `LobbyCore` with clustered mock
+sockets and JSON cloning to simulate attachment reads and writes. It replayed 1,000 legal
+movement ticks per sample after 200 warm-up ticks, advanced the test clock 67 ms per tick and
+reported the median of five alternating baseline/optimized samples. Measurements cover message
+parsing, movement validation, fan-out and checkpoint scheduling in the mocked adapter.
+
+| Nearby lobby seats | Baseline wall µs/input | Optimized wall µs/input | Deliveries/input, both revisions |
+|---:|---:|---:|---:|
+| 16 | 10.459 | 2.815 | 15 |
+| 32 | 14.534 | 3.587 | 31 |
+
+Steady movement averaged one attachment read and write per input at baseline. The optimized
+path averaged zero reads and 0.033 writes per input. The real workerd runs below include socket
+delivery, the local proxy and scheduling overhead.
+
+### Moving players
+
+The verification reports identify baseline `4e86c3c` by the server source fingerprint
+`ef5de3d5d3a03e74` and optimized `5c15f38` by `dc2c70c8d382626f`.
+
+| Revision | Lobbies × seats | Welcomed | Result | Incoming msg/s | Outgoing msg/s | Relay p95 | User worker / proxy CPU | Peak server RSS |
+|---|---:|---:|---|---:|---:|---:|---:|---:|
+| Baseline | 20 × 10 | 200/200 | Pass | 2,274.9 | 11,276.8 | 15.25 ms | 81.4% / 15.1% | 854.4 MB |
+| Baseline | 20 × 16 | 320/320 | Fail | 3,582.8 | 25,914.6 | 6,438.75 ms | 102.6% / 29.9% | 3,083.5 MB |
+| Optimized | 10 × 10 | 100/100 | Pass | 1,133.0 | 5,685.4 | 4.25 ms | 55.1% / 7.8% | 753.3 MB |
+| Optimized | 20 × 10 | 200/200 | Pass | 2,276.8 | 11,249.3 | 13.45 ms | 81.4% / 14.4% | 858.7 MB |
+| Optimized | 20 × 16 | 320/320 | Fail | 3,558.7 | 25,206.1 | 7,504.45 ms | 102.0% / 30.1% | 3,350.5 MB |
+
+Both revisions passed at 200 moving players on this machine with similar CPU use and throughput.
+The optimized revision had slightly lower p95 at 200 and higher p95 under saturation at 320.
+Both runs hit the local user worker's CPU ceiling at 320, and all 320 sockets were still open at
+the end of the six-second teardown window. The optimized stage exceeded the 250 ms p95 limit,
+so the tool stopped before the remaining moving stages. Sustained moving capacity reached 200
+players in this matrix.
+
+At 100 players, each receiver got 15.09 updates/s per near peer and 1.01 per far peer. Interest
+management reduced delivered deltas by 43.9% from same-rate fan-out and 58.0% from a 15 Hz
+all-to-all baseline. The mean sender rate was 11.231 movement messages/s/player plus 0.0999
+heartbeats. On the Cloudflare model that yields 2,021.5 Durable Object requests per player-hour
+for movement or 2,039.5 including possible heartbeat billing. The conservative active duration
+is 46.08 GB-s per player-hour for ten seats, or 460.8 GB-s per lobby-hour. The load run measured
+messages and local CPU. Duration uses the Cloudflare billing model in [HOSTING.md](HOSTING.md).
+
+### Idle connections
+
+| Lobbies × seats | Welcomed | Result | Time to all welcomed | Join p50 / p95 | User worker / proxy CPU | Peak server RSS | Unexpected / lingering closes |
+|---:|---:|---|---:|---:|---:|---:|---:|
+| 100 × 10 | 1,000/1,000 | Pass | 9.99 s | 8 / 18 ms | 1.0% / 0.7% | 1,242.7 MB | 0 / 0 |
+
+The 30-second idle window sent 0.1 heartbeats/s per player, equivalent to at most 18 requests
+per player-hour if Cloudflare bills auto-responses. The report's duration field applies the
+active-lobby formula even on `MOVE=0`. Hibernating objects incur no duration while asleep. Live
+quiet lobbies also receive the host's 30-second world sync, which can briefly wake them.
+
+## Cloudflare billable units (estimates from the original measured message counts)
 
 Basis:
 
@@ -223,7 +293,7 @@ Each run's JSON has these numbers under `stages[].billing`.
   delta size (`{t,s,x,z}` ≈ 40 bytes) is close to the real client's while driving. On foot, more
   fields change (`r`, `a`).
 
-## Server observations (not fixed here; for the server owners)
+## Server observations
 
 1. **No backpressure under overload** (`server/src/lobby.ts`). When the lobby isolate cannot keep up:
    - incoming messages queue without bound (server RSS grew to 2.8-4.5 GB);
@@ -232,16 +302,13 @@ Each run's JSON has these numbers under `stages[].billing`.
 
    The soft caps (`MAX_LOBBIES`, `MAX_ONLINE_PLAYERS`) count lobbies and players, not message load.
    In production this only bites if a single lobby overloads its own DO; see the per-DO numbers above.
-2. **Per-message work on the hot path that could be trimmed.** This was not profiled; it is a
-   candidate list.
-   - `webSocketMessage` calls `ws.deserializeAttachment()` for every message.
-   - Every `st` marks the mover dirty (`lobbyCore.ts` `move`), and `flush()` then calls
-     `serializeAttachment` for that player on every movement message.
-   - `LobbySink.send` runs `encode()` (`JSON.stringify`) separately for each recipient of the same
-     delta.
-
-   Possible trims: encode a fan-out message once, and serialize movement-only changes at most about
-   once a second. Hibernation cannot happen while messages flow anyway.
+2. **Hot-path checkpointing.** The socket cache is populated on upgrade and rebuilt on wake.
+   Position, budget and uncredited progress share an in-memory checkpoint timer that flushes
+   before normal hibernation. Placement, accepted warps, interest-list changes and credit
+   handoffs checkpoint immediately. A closing seat credits its latest in-memory progress as
+   the adapter retires its attachment. Forced eviction can restore a checkpoint up to roughly
+   two seconds behind under normal scheduling. The first movement then gets a one-time, bounded
+   allowance for elapsed movement time outside the usual burst window.
 3. **Range-entry snapshots can be stale by design.** A mover that comes into range of a paced
    (2 Hz) player receives that player's last state, which can be up to 500 ms old. The interpolation
    buffer hides this. It shows up in the "full-state age" metric, not in delivery latency.
