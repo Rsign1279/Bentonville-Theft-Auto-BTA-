@@ -155,3 +155,12 @@ and online moderation are part of the Phase 6 regression runs. [Realism review](
 | Scenery | School facilities, trails, ordinary homes, parked decorative cars, road furniture, waterside structures and public landmark entrances depict civic and everyday activity. Existing safe-zone and route rules govern interaction. |
 | Photos | Only small surface crops from verified credited sources are included. The texture crops contain masonry, stucco or roof material. The whole reference photos stay at their source URLs. [Credits](CREDITS.md#world-detail-sources) |
 | Online | The changes affect world presentation. Invite codes, quick-chat presets, moderation, privacy, and the disabled real-money control remain governed by their existing tests. |
+
+## Enterable interiors
+
+| Area | Review |
+| --- | --- |
+| Schools and Community Center | Indoor activities are study, basketball, swimming and community programs. Original fictional layouts use school and civic visual cues. Existing safe-zone rules and their button/door checks apply inside the campuses. |
+| Ambient people | Scenery-only characters use preset reading, desk work, conversation, exercise and walking poses. They use the same in-game clothing and portrait palette as pedestrians. |
+| Other venues | Cafés, shops, museum spaces, an airfield terminal, a residential loft and everyday municipal rooms. The existing gallery print contract and vehicle services follow their established rules. |
+| Licensing and online | The new interior models, surface patterns and signs were made for the game. Indoor residents use preset local poses. Online lobbies use invite codes, preset quick-chat and moderation, and the purchase control is disabled. [Credits](CREDITS.md#interior-detail) |

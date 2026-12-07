@@ -149,23 +149,7 @@ const outdoorCameraClip=(x:number,z:number,endX:number,endZ:number)=>{
   const storyHit=detour?.lead?detour.barriers.castCircle(x,z,endX,endZ,.19):1;
   return Math.max(0,Math.min(cityHit,storyHit)-.018);
 };
-const indoorCameraClip=(x:number,z:number,endX:number,endZ:number)=>{
-  const dx=endX-x,dz=endZ-z;
-  const fits=(fraction:number)=>{
-    const px=x+dx*fraction,pz=z+dz*fraction,fit=activities.clampInterior(px,pz);
-    return Math.abs(fit.x-px)+Math.abs(fit.z-pz)<.001;
-  };
-  for(let i=1;i<=8;i++){
-    if(fits(i/8))continue;
-    let low=(i-1)/8,high=i/8;
-    for(let pass=0;pass<5;pass++){
-      const cut=(low+high)*.5;
-      if(fits(cut))low=cut;else high=cut;
-    }
-    return Math.max(0,low-.015);
-  }
-  return 1;
-};
+const indoorCameraClip=(x:number,z:number,endX:number,endZ:number)=>activities.clipInteriorCamera(x,z,endX,endZ);
 const frustum=new T.Frustum(), viewProjection=new T.Matrix4(), sphere=new T.Sphere(new T.Vector3(),3);
 function visible(x:number,z:number){sphere.center.set(x,1,z);return frustum.intersectsSphere(sphere)}
 function foot(x:number,z:number,yaw=player.yaw){
@@ -250,7 +234,7 @@ const api:ActivityAPI={
 };
 // Campus safe zones and activities (src/systems/landmarks.ts).
 const safeZones=new SafeZones(),landmarkFun=new LandmarkActivities();
-const ui=new UI(action,graphics),activities=new Activities(scene,api);
+const ui=new UI(action,graphics),activities=new Activities(scene,api,graphics.software);
 ui.setWinterLights(winterEnabled);
 ui.setAudioMuted(audio.muted);
 const gear=new ArcadeGear(scene,{
@@ -654,7 +638,10 @@ function start(load:boolean,lock=true,restoreDetour=true){const data=load?readSa
   padImpact=null;padImpactCount=0;
   if(data){cash=data.cash;weather.hour=data.hour;player.health=data.health;foot(data.x,data.z,data.yaw);activities.load(data.activities,!!data.vehicle);
     if(regionalPursuit&&!activities.active)wanted.setRegionalPressure(data.stars);else wanted.set(data.stars);
-    if(!activities.interior){
+    if(activities.interior){
+      const {x,z}=activities.moveInterior(data.x,data.z,data.x,data.z);
+      if(x!==data.x||z!==data.z)foot(x,z,data.yaw);
+    }else{
       const {x,z}=clearResumePose(data.x,data.z,data.yaw,data.vehicle?.kind);
       if(x!==data.x||z!==data.z)foot(x,z,data.yaw);
       if(data.vehicle&&!(restoreDetour&&!activities.active&&savedDetourMounted())){const v=traffic.offer(data.vehicle.kind,x,z,data.yaw);Object.assign(v,data.vehicle);ride(v,true)}
@@ -879,7 +866,7 @@ function tick(dt:number){
     if(!raceReturn&&Math.abs(car.speed)>25&&car.kind!=='Bike'&&wanted.grace<=0){roadIncident('minor');wanted.grace=16}
   }else{
     player.walk(dt,input,viewYaw);
-    const step=interior?activities.clampInterior(player.x,player.z):
+    const step=interior?activities.moveInterior(player.previousX,player.previousZ,player.x,player.z):
       grid.moveCircle(player.previousX,player.previousZ,player.x,player.z,.31);
     const path=detour?.lead&&!interior?detour.barriers.moveCircle(player.previousX,player.previousZ,step.x,step.z,.31):step;
     const q=training.active?training.resolveMovement(player.previousX,player.previousZ,path.x,path.z):path;
@@ -1110,6 +1097,7 @@ function draw(dt:number,interpolation:number){
         contactShadows.add(pose.x,floor,pose.z,pose.yaw,.73+spread,.85+spread);
       }
     }
+    if(!outdoor)activities.prepareInteriorView(models,camera,renderTime,visible);
     contactShadows.finish();models.finish();
     const shadows=renderer.shadowMap;
     // Interiors sit outside the outdoor map and have no sun-shadow casters.

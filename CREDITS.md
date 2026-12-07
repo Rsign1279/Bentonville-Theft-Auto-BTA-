@@ -64,3 +64,17 @@ created for the game.
 The recordings were loudness-normalized and re-encoded as MP3 for the game. “Americana” uses a 120-second excerpt with a fade-out from [the credited redistribution](https://github.com/Geigle/TheBattery/blob/d43c4c73e032ac77e9e89fd92b4d889ae0943bc2/ATTRIBUTION.md). Tanner Helland publishes his tracks under CC BY 4.0 in [his music archive](https://github.com/tannerhelland/free-music/tree/f6bfe16f49feab2181075ab86b13b24740592aa6). HoliznaCC0 dedicates both tracks to the public domain on the [Public Domain Lo-Fi album page](https://holiznacc0.bandcamp.com/album/public-domain-lo-fi).
 
 DJ scripts, fictional ads, and synthesized jingles were created for the game. The station breaks use synthesized voices from [Festival Lite](https://github.com/festvox/flite).
+
+## Interior detail
+
+Room geometry, furniture, material patterns, wayfinding and ambient poses were
+created for Bentonville Getaway 6ix. The room textures and label atlas are generated
+in the game. Shared primitives, instancing and shading use the credited Three.js
+library above. Existing gallery art remains original to the game.
+
+The civic rooms follow the compressed campus context already recorded in
+[`campuses.ts`](src/world/campuses.ts) and the public campus/venue features in the
+[landmark implementation](https://github.com/Rsign1279/Bentonville-Theft-Auto-BTA-/pull/2).
+The existing geographic positions derive from OpenStreetMap contributors under
+[ODbL 1.0](https://opendatacommons.org/licenses/odbl/). Interior layouts and furniture
+locations are original game designs.
