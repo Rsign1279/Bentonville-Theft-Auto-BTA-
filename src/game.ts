@@ -20,7 +20,7 @@ import {Vehicle} from './entities/vehicle';
 import {sweepPassiveVehicle} from './entities/passiveVehicleSweep';
 import {RemasterVehiclePhysics} from './entities/remasterVehiclePhysics';
 import {RoadGraph} from './world/roadGraph';
-import {districtAt,landmarks,views,doors,roadDistance,squareVehicleSurfaces} from './world/mapData';
+import {districtAt,landmarks,views,doors,tireRoadDistance,squareVehicleSurfaces} from './world/mapData';
 import {verifyGraft} from './world/osmGraft';
 import {City} from './world/city';
 import {WorldMotion} from './world/worldMotion';
@@ -100,7 +100,7 @@ for(const body of Object.values(waterBodies)){
 }
 const physicsReady=RemasterVehiclePhysics.boot({
   obstacles:city.physicsObstacles,solidWorld:city.solidWorld,includeFlatGround:false,traffic:traffic.cars,raisedSurfaces:squareVehicleSurfaces,
-  surfaceGrip:(x,z)=>1-.24*clamp((roadDistance(x,z)-.35)/2,0,1),
+  surfaceGrip:(x,z)=>1-.24*clamp((tireRoadDistance(x,z)-.35)/2,0,1),
 });
 let physics:RemasterVehiclePhysics;
 let worldMotion!:WorldMotion;
@@ -148,6 +148,7 @@ try{weather.setRegionalWeather(localStorage.getItem('bta6ix.regional-weather')==
 const shadowRefresh=new ShadowRefresh();
 let padImpact:{reason:'wall'|'traffic';strength:number;at:number}|null=null,padImpactCount=0;
 let collisionFixture=false;
+const collisionTrace:ReturnType<typeof collisionSample>[]=[];
 let needsDraw=true;
 let sessionOutcome:''|'Busted'|'Wasted'='';
 let outcomeContract:{title:string;body:string}|null=null;
@@ -987,13 +988,25 @@ function tick(dt:number){
     }
     car.x=clamp(car.x,WORLD_WEST,WORLD_EDGE);car.z=clamp(car.z,-WORLD_EDGE,WORLD_EDGE);if(car.impact>6){player.health=Math.max(0,player.health-(car.impact-5)*.55);car.impact=0}
     player.x=car.x;player.z=car.z;player.yaw=car.yaw;player.y=car.kind==='Bike'?.24:0;player.animate(dt,Math.min(3.5,Math.abs(car.speed)*.5));player.crouch=false;
+    if(collisionFixture&&collisionTrace.length<280)collisionTrace.push(collisionSample());
     if(!manual&&(cockpit||Math.abs(car.speed)>.45))viewYaw+=angleDelta(viewYaw,car.yaw)*-Math.expm1(-dt*(cockpit?17:4.2));
     if(!raceReturn&&Math.abs(car.speed)>25&&car.kind!=='Bike'&&wanted.grace<=0){roadIncident('minor');wanted.grace=16}
   }else{
     player.walk(dt,input,viewYaw);
-    if(activities.interior==='commons'&&!wanted.stars&&!activities.active&&player.y<.2){
+    const pool=waterBodies.memorialPool,shape=pool.shape;
+    const outsideMemorial=!interior&&shape.kind==='rect'&&Math.abs(player.x-shape.x)<shape.halfWidth+1&&
+      Math.abs(player.z-shape.z)<shape.halfDepth+1;
+    if(!wanted.stars&&!activities.active&&!raceReturn&&player.y<.2&&(outsideMemorial||activities.interior==='commons')){
       const dx=player.x-player.previousX,dz=player.z-player.previousZ,speed=Math.hypot(dx,dz);
-      if(speed>.008&&enterWater(player.x+dx/speed*.22,player.z+dz/speed*.22,viewYaw,activities.interior))return;
+      if(speed>.008){
+        if(interior&&enterWater(player.x+dx/speed*.22,player.z+dz/speed*.22,viewYaw,activities.interior))return;
+        if(outsideMemorial){
+          const x=player.x+dx/speed*.64,z=player.z+dz/speed*.64;
+          if(Math.abs(x-shape.x)<shape.halfWidth&&Math.abs(z-shape.z)<shape.halfDepth&&
+            swimCollision(player.previousX,pool.surface+.32,player.previousZ,x,pool.surface+.32,z)===1&&
+            enterWater(x,z,viewYaw,''))return;
+        }
+      }
     }
     const step=interior?activities.moveInterior(player.previousX,player.previousZ,player.x,player.z):
       solveOutdoorWalk();
@@ -1280,7 +1293,14 @@ function waterProof(){
 
 function isolateCollisionFixture(){
   collisionFixture=true;
+  collisionTrace.length=0;
   for(const vehicle of traffic.cars)if(!vehicle.occupied)vehicle.active=false;
+}
+
+function collisionSample(){
+  return {x:player.x,z:player.z,speed:car?.speed??0,yaw:player.yaw,health:player.health,
+    inVehicle:!!car,vehicle:car?.kind??'',damage:car?.damage??0,simulationSeconds:t,screen,
+    impact:padImpact,impactCount:padImpactCount,vehicleY:car?.bodyHeight};
 }
 
 type ImpactFixture={id:string;kind:'wall';x:number;z:number;yaw:number;stopDistance:number;speed?:number};
@@ -1351,7 +1371,7 @@ function fieldFixture(kind:'capture'|'health'){
     unit.foot=true;unit.ped.active=true;unit.ped.x=player.x+(i?1.6:-1.6);unit.ped.z=player.z;
   }
 }
-Object.assign(window,{__game:{debug:()=>({...debug(),quality,softwareRenderer:graphics.software,adapter:graphics.adapter,drawDistance:distance,renderTiming:renderTiming?.stats,...(inspect?{vehicleStyle:car?{paint:car.paintOverride,decal:car.decal}:null}:{}),...(renderTiming?{rainSegments:weather.rainSegments,puddles:puddles.stats}:{})}),trafficAround,...(inspect?{vantage,stress,clock:()=>t,solidProof,waterProof,isolateCollisionFixture,auditTraffic:()=>auditTraffic(graph),auditOsm:verifyGraft,travel:foot,relayPanel:()=>{const s=planningSites;foot(s.panel.x,s.panel.z);const a=planningActor();planning.advance({...a,x:s.casing.x,z:s.casing.z});if(!planning.view(a).assist)planning.inviteAssist();return planning.advance(planningActor())?.kind??null},relayView:()=>{const v=planning.view(planningActor());return {stage:v.stage,assist:v.assist,board:v.board}},doors,save:store,reset:()=>start(false,false),setHour:(h:number)=>{weather.hour=h},race:()=>races.hud,suspension:()=>({vehicle:physics.kind,grounded:physics.grounded}),fieldFixture,look:(x:number,z:number,yaw:number,p=.3)=>{foot(x,z,yaw);viewYaw=yaw;pitch=p;snap=true;weather.hour=15.2},landmarks:()=>({safe:safeZones.label,campus:safeZones.current?.id??'',combat:combatOK(),gearVisible,district:hud.district,...landmarkFun.save()}),phone:()=>phone.state,gear:()=>gear.snapshot(),waypoint:()=>ui.waypoint,regional:()=>({lead:regionalStory.lead.id,story:regionalStory.save(player.health),plan:planning.view(planningActor()),training:{...training.view(trainingActor()),targets:training.targets,clears:training.clears},water:water.mode,air:air.mode,airStage:air.stage}),lights:()=>({...winter.stats,visible:winter.group.visible}),rain:()=>weather.captureRain(player.x,player.z),wanted:(n:number)=>wanted.set(n),kit:()=>encounters.save(),drive:(x:number,z:number,yaw:number,speed:number)=>{foot(x,z,yaw);const v=traffic.offer('Courier',x,z,yaw);v.speed=speed;v.vx=Math.sin(yaw)*speed;v.vz=Math.cos(yaw)*speed;ride(v)},peds:()=>peds.list.map((p,i)=>({i,x:p.x,z:p.z,active:p.active,cop:!!p.cop,mood:encounters.moodOf(i)}))}: {})}});
+Object.assign(window,{__game:{debug:()=>({...debug(),quality,softwareRenderer:graphics.software,adapter:graphics.adapter,drawDistance:distance,renderTiming:renderTiming?.stats,...(inspect?{vehicleStyle:car?{paint:car.paintOverride,decal:car.decal}:null}:{}),...(renderTiming?{rainSegments:weather.rainSegments,puddles:puddles.stats}:{})}),trafficAround,...(inspect?{vantage,stress,clock:()=>t,solidProof,waterProof,isolateCollisionFixture,collisionSample,collisionTrace:()=>collisionTrace,auditTraffic:()=>auditTraffic(graph),auditOsm:verifyGraft,travel:foot,relayPanel:()=>{const s=planningSites;foot(s.panel.x,s.panel.z);const a=planningActor();planning.advance({...a,x:s.casing.x,z:s.casing.z});if(!planning.view(a).assist)planning.inviteAssist();return planning.advance(planningActor())?.kind??null},relayView:()=>{const v=planning.view(planningActor());return {stage:v.stage,assist:v.assist,board:v.board}},doors,save:store,reset:()=>start(false,false),setHour:(h:number)=>{weather.hour=h},race:()=>races.hud,suspension:()=>({vehicle:physics.kind,grounded:physics.grounded}),fieldFixture,look:(x:number,z:number,yaw:number,p=.3)=>{foot(x,z,yaw);viewYaw=yaw;pitch=p;snap=true;weather.hour=15.2},landmarks:()=>({safe:safeZones.label,campus:safeZones.current?.id??'',combat:combatOK(),gearVisible,district:hud.district,...landmarkFun.save()}),phone:()=>phone.state,gear:()=>gear.snapshot(),waypoint:()=>ui.waypoint,regional:()=>({lead:regionalStory.lead.id,story:regionalStory.save(player.health),plan:planning.view(planningActor()),training:{...training.view(trainingActor()),targets:training.targets,clears:training.clears},water:water.mode,air:air.mode,airStage:air.stage}),lights:()=>({...winter.stats,visible:winter.group.visible}),rain:()=>weather.captureRain(player.x,player.z),wanted:(n:number)=>wanted.set(n),kit:()=>encounters.save(),drive:(x:number,z:number,yaw:number,speed:number)=>{foot(x,z,yaw);const v=traffic.offer('Courier',x,z,yaw);v.speed=speed;v.vx=Math.sin(yaw)*speed;v.vz=Math.cos(yaw)*speed;ride(v)},peds:()=>peds.list.map((p,i)=>({i,x:p.x,z:p.z,active:p.active,cop:!!p.cop,mood:encounters.moodOf(i)}))}: {})}});
 if(parameters.has('padverify'))Object.assign(window,{__padProof:()=>({
   product:'bta-6ix',screen,vehicle:car?.kind??'',x:player.x,z:player.z,yaw:player.yaw,speed:car?.speed??0,
   input:{...input.driving,scheme:input.pad.scheme,profile:input.pad.name,lookX:input.pad.lookX,lookY:input.pad.lookY},

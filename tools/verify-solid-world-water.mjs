@@ -72,20 +72,12 @@ async function driveInto(page, fixture) {
     game.isolateCollisionFixture()
     if (fixture.parked) game.drive(fixture.parked.x, fixture.parked.z, fixture.yaw, 0)
     game.drive(fixture.x, fixture.z, fixture.yaw, fixture.speed ?? 38)
-    const poses = []
-    const initialTime = game.clock()
+    const entry = game.collisionSample()
     const timeout = setTimeout(() => fail(new Error(`Timed out while driving toward ${fixture.id}`)), 45000)
     function sample() {
-      const {x, z, speed, yaw, health, inVehicle, vehicle, damage, simulationSeconds, screen} = game.debug()
-      const {impact, impactCount} = window.__padProof()
-      const vehicleY = fixture.kind === 'grade' ? game.solidProof().vehicleY : undefined
-      if (poses.at(-1)?.simulationSeconds !== simulationSeconds) {
-        poses.push({x, z, speed, yaw, health, inVehicle, vehicle, damage, simulationSeconds, screen,
-          impact, impactCount, vehicleY})
-      }
-      if (game.clock() - initialTime >= (fixture.seconds ?? 1.6)) {
+      if (game.clock() - entry.simulationSeconds >= (fixture.seconds ?? 1.6)) {
         clearTimeout(timeout)
-        done(poses)
+        done([entry, ...game.collisionTrace()])
       } else {
         requestAnimationFrame(sample)
       }
@@ -94,7 +86,9 @@ async function driveInto(page, fixture) {
   }), fixture))
 
   const [entry] = samples
-  assert.ok(samples.length >= 12, `${fixture.id} yielded enough physical samples`)
+  assert.ok(samples.length >= 60, `${fixture.id} yielded enough fixed-step physical samples`)
+  assert.ok(samples.slice(1).every((pose, index) => Math.abs(pose.simulationSeconds-samples[index].simulationSeconds-1/60)<.0001),
+    `${fixture.id} observes every physics tick in the approach`)
   assert.ok(separation(entry, fixture) < .06, `${fixture.id} starts at the intended approach point`)
   assert.ok(entry.speed >= 30, `${fixture.id} approaches at vehicle speed (${entry.speed})`)
   assert.ok(samples.every(pose => pose.inVehicle && pose.vehicle === 'Courier' && pose.screen === 'playing' &&
@@ -106,7 +100,7 @@ async function driveInto(page, fixture) {
   const strongest = samples.filter(pose => pose.impactCount > entry.impactCount && pose.impact)
     .map(pose => pose.impact).sort((a, b) => b.strength - a.strength)[0]
   const diagnostics = {id: fixture.id, approachSpeed: entry.speed, furthest,
-    stopDistance: fixture.stopDistance, minimumSpeed, impact: strongest, frames: samples.length}
+    stopDistance: fixture.stopDistance, minimumSpeed, impact: strongest, fixedSteps: samples.length - 1}
   report.collisions.push(diagnostics)
 
   if (fixture.kind === 'grade') {

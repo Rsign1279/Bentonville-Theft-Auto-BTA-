@@ -139,6 +139,12 @@ connect(375,-539,428,-594,'Museum Way',9,10)
 connect(428,-594,429,-632,'Museum Way',9,10)
 const greenline=[[-120,780],[-70,613],[-68,497],[-15,405],[57,275],[72,184],[75,76],[76,-55],[119,-175],[150,-327],[175,-485],[190,-563],[213,-628],[154,-686],[149,-800],[189,-891],[288,-957],[342,-1060]]
 export const greenwayPoints:Point[]=greenline.map(([x,z])=>({x,z}))
+export const museumServiceRoadWidth=8.6
+export const museumServiceRoads:Point[][]=[
+  [[526,-725],[535,-736],[547,-737],[560,-728],
+    [565,-711],[565,-673],[551,-646],[528,-631],[500,-618],[482,-615],[467,-620],[450,-622],[429,-615],[428,-594]],
+  [[560,-728],[556,-705],[545,-694],[534,-693],[526,-703]],
+].map(line=>line.map(([x,z])=>({x,z})))
 for(let i=1;i<greenline.length;i++)connect(...[...greenline[i-1],...greenline[i]] as [number,number,number,number],'Razorback Regional Greenway',4,7,'trail')
 export const greenwayDetour:Point[]=[greenwayPoints[6],{x:74,z:41},{x:46.6,z:32},{x:46.6,z:-31},{x:76,z:-35},greenwayPoints[7]]
 export function trailCenterline(e:MapEdge){
@@ -246,6 +252,13 @@ export const contractRoutes:Point[][]=[
 const segDistance=(x:number,z:number,a:Point,b:Point)=>{
   const dx=b.x-a.x,dz=b.z-a.z,t=Math.max(0,Math.min(1,((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz||1)))
   return Math.hypot(x-a.x-t*dx,z-a.z-t*dz)
+}
+export function tireRoadDistance(x:number,z:number){
+  let distance=roadDistance(x,z)
+  if(x>=420&&x<=575&&z>=-750&&z<=-585)for(const line of museumServiceRoads){
+    for(let i=1;i<line.length;i++)distance=Math.min(distance,segDistance(x,z,line[i-1],line[i])-museumServiceRoadWidth/2)
+  }
+  return distance
 }
 export const routeDistance=(x:number,z:number)=>Math.min(...contractRoutes.flatMap(r=>r.slice(1).map((b,i)=>segDistance(x,z,r[i],b))))
 const open=(x:number,z:number)=>anchorsClear.every(p=>Math.hypot(p.x-x,p.z-z)>45)&&routeDistance(x,z)>60

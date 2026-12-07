@@ -17,7 +17,9 @@ static geometry. Existing indoor route solids continue to protect room furnishin
 traffic, the glider and the skydiving rig use fitted swept shapes for their active motion.
 
 Some visibly overlapping landforms near Crystal Bridges were moved with their colliders.
-The Greenway and museum service road keep their existing routes through the landscape.
+The Greenway keeps its existing route through the landscape. The Crystal Bridges service loop
+has a compacted surface through its bend. I‑49 keeps a painted center separator and moves
+solid barriers to the shoulder with room for cross streets and ramps.
 
 ## Water controls
 
@@ -61,3 +63,38 @@ Run the browser checks against a production preview using the preview origin in 
 VERIFY_RENDERER=swiftshader node tools/verify-solid-world-water.mjs
 VERIFY_RENDERER=swiftshader node tools/verify-solid-save-world-edge.mjs
 ```
+
+## Matched performance
+
+The baseline was `origin/main` at `fce2093`. Both production builds used Chromium with
+SwiftShader at the Performance preset, a 1280×720 viewport, a fixed 512×288 internal
+resolution, and a 180 m draw distance. Each scene used three warmed blocks of at least 72
+frame intervals. The harness matched camera placement, time, weather and pursuit workload.
+Mean is over all collected intervals. The p50 and p95 are medians across the three blocks.
+
+| Scene | Mean ms, main → branch | p50 ms, main → branch | p95 ms, main → branch | Median draws, main → branch | Median triangles, main → branch |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Quiet Square | 43.29 → 43.29 | 33.4 → 33.4 | 66.7 → 66.7 | 49 → 49 | 26,768 → 26,782 |
+| Coler forest trail | 21.91 → 19.13 | 16.7 → 16.7 | 33.4 → 33.4 | 14 → 16 | 5,850 → 6,050 |
+| East town edge | 25.00 → 24.77 | 16.7 → 16.7 | 50.0 → 50.0 | 15 → 15 | 3,862 → 3,862 |
+| Lake Bella Vista bank | 19.52 → 19.06 | 16.7 → 16.7 | 33.4 → 33.4 | 18 → 18 | 5,432 → 5,780 |
+| Crystal Bridges pond | 28.93 → 25.38 | 33.2 → 16.7 | 50.1 → 50.0 | 15 → 15 | 15,111 → 15,816 |
+| Rainy night pursuit | 56.88 → 55.65 | 50.0 → 50.0 | 83.4 → 83.4 | 54 → 56 | 32,064 → 32,638 |
+
+The first sampled draw counts for the Square and pursuit stayed at 49 and 58. The
+pursuit's pooled p95 improved from 100.0 to 83.3 ms. These results cover the six scenes
+on one software adapter. The swimming and underwater captures are visual checks.
+
+To repeat the comparison, build and preview each revision, then run the same harness
+against each preview. Use the baseline report for the candidate's camera and settings checks.
+
+```sh
+VERIFY_RENDERER=swiftshader VERIFY_URL=http://localhost:4216 SOLID_WATER_LABEL=main OUTPUT_DIR=artifacts/solid-main node tools/verify-solid-water-perf.mjs
+VERIFY_RENDERER=swiftshader VERIFY_URL=http://localhost:4220 SOLID_WATER_LABEL=candidate OUTPUT_DIR=artifacts/solid-candidate SOLID_WATER_BASELINE=artifacts/solid-main/solid-water-metrics.json SOLID_WATER_CANDIDATE_SHOTS=1 node tools/verify-solid-water-perf.mjs
+```
+
+## Screenshots
+
+- [Matched water scenes](solid-world-water/matched-water.webp) show Coler, Lake Bella Vista and Crystal Bridges from the baseline and candidate cameras.
+- [Matched street scenes](solid-world-water/matched-streets.webp) show the Square, the east edge and the rainy pursuit.
+- [Swimming and diving](solid-world-water/in-play-water.webp) shows lake wildlife, the breath meter, both public pools and the Community Center ladder.

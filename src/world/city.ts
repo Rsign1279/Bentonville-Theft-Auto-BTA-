@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { buildings, doors, downtownLandmarks, landmarks, squarePavement, nodes, edges, trailCenterline, roadDistance, buildingNear, rand, type Footprint } from './mapData'
+import { buildings, doors, downtownLandmarks, landmarks, squarePavement, nodes, edges, trailCenterline, roadDistance, buildingNear, museumServiceRoads, museumServiceRoadWidth, rand, type Footprint } from './mapData'
 import { registeredCenterline } from './osmGraft'
 import { Fabric, bench, lamp, tree, flowerbed } from './props'
 import {showroomDepth,storefrontBays} from './shopDepth'
@@ -303,14 +303,15 @@ export class City{
             const t=Math.max(0,Math.min(1,((x-p.x)*dx+(z-p.z)*dz)/span))
             return Math.hypot(x-p.x-dx*t,z-p.z-dz*t)<=width/2+margin
           })
+          const shoulder=e.width/2-.45
           for(let t=10;t<len-8;t+=30){
-            // Leave each mapped cross street and ramp open across the concrete median.
-            // Seven-metre probes with a four-metre margin cover the full barrier.
+            // Keep the painted centerline traversable. Concrete protects the
+            // east shoulder and stops before every crossing street or ramp.
             if([-14,-7,0,7,14].some(offset=>{
-              const [x,z]=at(t+offset,0)
+              const [x,z]=at(t+offset,shoulder)
               return !clearStreet(x,z,4)
             }))continue
-            const [x,z]=at(t,0)
+            const [x,z]=at(t,shoulder)
             f.box(x,.51,z,.85,.96,28,0xb9b5a3,'paint',yaw)
           }
           const highwayCorridor=paintHighwayCorridor.bind(undefined,clearStreet)
@@ -902,6 +903,17 @@ export class City{
     const apronHeight=.083
     f.box(429,apronHeight-.06,-641,49,.12,25,0xb8ad94,'paving')
     this.walkable.add(429,-641,49,25,apronHeight)
+    // Maintenance crews use the compacted road around the east hillside.
+    const surfaceHeight=.066,roadTint=0x79786c
+    for(const line of museumServiceRoads){
+      for(const {x,z} of line)f.shape('circle',x,surfaceHeight-.032,z,museumServiceRoadWidth,.06,museumServiceRoadWidth,roadTint,'road')
+      for(let i=1;i<line.length;i++){
+        const a=line[i-1],b=line[i],dx=b.x-a.x,dz=b.z-a.z
+        const x=(a.x+b.x)/2,z=(a.z+b.z)/2,length=Math.hypot(dx,dz),yaw=Math.atan2(dx,dz)
+        f.box(x,surfaceHeight-.03,z,museumServiceRoadWidth,.06,length,roadTint,'road',yaw)
+        this.walkable.add(x,z,museumServiceRoadWidth,length,surfaceHeight,yaw)
+      }
+    }
     for(let j=0;j<7;j++){const X=403+j*8.5;f.post(X,1.15,-633,.27,2.2,iron);f.shape('ball',X,2.31,-633,.35,.23,.35,0xffe1ab,'lamp')}
     for(let i=0;i<4;i++){
       const x=189+i*13,z=-610+i*3.1

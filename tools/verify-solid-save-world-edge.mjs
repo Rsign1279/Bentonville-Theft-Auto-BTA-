@@ -18,14 +18,13 @@ const fixtures = [
 
 const browser = await launch(process.env.VERIFY_RENDERER || 'swiftshader')
 try {
-  const page = await browser.newPage({viewport: {width: 640, height: 400}})
-  const observer = observe(page)
-  await page.goto(`${target.origin}/?verify&quality=performance`, {waitUntil: 'networkidle'})
   for (const fixture of fixtures) {
     const {x, z, vehicle = null, interior = ''} = fixture
     const save = {...outdoor, x, z, vehicle, activities: {interior}}
-    await page.evaluate(({key, save}) => localStorage.setItem(key, JSON.stringify(save)), {key, save})
-    await page.reload({waitUntil: 'networkidle'})
+    const page = await browser.newPage({viewport: {width: 640, height: 400}})
+    const observer = observe(page)
+    await page.addInitScript(({key, save}) => localStorage.setItem(key, JSON.stringify(save)), {key, save})
+    await page.goto(`${target.origin}/?verify&quality=performance`, {waitUntil: 'networkidle'})
     await page.getByRole('button', {name: 'Continue game', exact: true}).click()
     await page.waitForFunction(() => window.__game.debug().screen === 'playing')
     await frames(page, 3)
@@ -40,9 +39,10 @@ try {
       assert.ok(Math.hypot(pose.x - 7, pose.z - 33) < 5, `${fixture.name} resumes safely in town`)
       assert.ok(pose.x > -2200 && pose.x < 1980 && Math.abs(pose.z) < 1980, 'recovery clears the world boundary')
     }
+    observer.assertClean()
     console.log(`PASS ${fixture.name}`)
+    await page.close()
   }
-  observer.assertClean()
   console.log(`${fixtures.length} world-edge save checks passed`)
 } finally {
   await browser.close()
