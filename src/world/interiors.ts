@@ -159,6 +159,26 @@ function roomPanels(panels: readonly Panel[]) {
   mesh.name = 'Interior / walls, ceiling and door'
   return mesh
 }
+
+function roomEnvelope(room: Room, w: number, d: number, h: number) {
+  const finish = interiorFinishes[room]
+  const datum = w >= 27 ? 1.38 : .9
+  const accent = new THREE.Color(finish.accent)
+  const panels: Panel[] = []
+  const wall = (x: number, z: number, span: number, yaw: number, tint: number) => {
+    const lower = new THREE.Color(tint).lerp(accent, room === 'museum' ? .17 : .5).getHex()
+    panels.push([x, datum / 2, z, span, datum, yaw, lower],
+      [x, (h + datum) / 2, z, span, h - datum, yaw, tint])
+  }
+  wall(0, -d / 2, w, 0, finish.wall)
+  wall(0, d / 2, w, Math.PI, finish.shade)
+  wall(-w / 2, 0, d, Math.PI / 2, finish.shade)
+  wall(w / 2, 0, d, -Math.PI / 2, finish.wall)
+  panels.push([0, h, 0, w, d, 0, finish.ceiling, Math.PI / 2],
+    [0, 1.25, d / 2 - .016, 2, 2.5, Math.PI, finish.accent])
+  return roomPanels(panels)
+}
+
 function graphic(w: number, h: number, paint: (g: CanvasRenderingContext2D) => void) {
   const c = document.createElement('canvas')
   c.width = w; c.height = h
@@ -273,14 +293,7 @@ export class Interiors {
       const parts: Part[] = []
       const finish = interiorFinishes[k]
       addInteriorFloor(g, k, r.w, r.d)
-      g.add(roomPanels([
-        [0,h/2,-r.d/2,r.w,h,0,finish.wall],
-        [0,h/2,r.d/2,r.w,h,Math.PI,finish.shade],
-        [-r.w/2,h/2,0,r.d,h,Math.PI/2,finish.shade],
-        [r.w/2,h/2,0,r.d,h,-Math.PI/2,finish.wall],
-        [0,h,0,r.w,r.d,0,finish.ceiling,Math.PI/2],
-        [0,1.25,r.d/2-.016,2,2.5,Math.PI,finish.accent],
-      ]), new THREE.HemisphereLight(finish.lighting, 0x818b82, .94))
+      g.add(roomEnvelope(k, r.w, r.d, h), new THREE.HemisphereLight(finish.lighting, 0x818b82, .94))
       for (let z = -r.d / 2 + 2.8; z < r.d / 2; z += k === 'museum' ? 4.6 : 4) {
         parts.push([0, h - .115, z, r.w - .05, .2, .22, finish.trim])
       }
