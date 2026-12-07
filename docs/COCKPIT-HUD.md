@@ -47,7 +47,7 @@ node --test tools/hud-*.test.mjs tools/player-armor.test.mjs tools/vehicle-telem
 VERIFY_RENDERER=swiftshader VERIFY_URL=http://127.0.0.1:4173 node tools/verify-cockpit-hud.mjs
 ```
 
-The HUD browser suite exercises normal keyboard controls, the Xbox mapping through the game's controller loop, and native Playwright touch taps. It checks red and blue radar pixels, live operation of both station buttons, reverse, the pedal bike, and a real vehicle impact that consumes armor and persists the updated value. The source suite covers radar projection and caching, field journal compatibility, vehicle telemetry, and keyboard focus.
+The 14 HUD browser checks exercise normal keyboard controls, the Xbox mapping through the game's controller loop, and native Playwright touch taps. They check red and blue radar pixels, live operation of both station buttons, reverse, the pedal bike, and a real vehicle impact that consumes armor and persists the updated value. The touch layout is checked in portrait, landscape, and at 320 × 240. The source suite covers radar projection and caching, field journal compatibility, vehicle telemetry, and keyboard focus.
 
 ## Matched performance
 
@@ -55,15 +55,15 @@ The production comparison uses the same renderer, resolution, camera and weather
 
 Run `tools/verify-solid-water-perf.mjs` for each build. In the matched run, `SOLID_WATER_ONLY` was `quiet-square,crystal-bridges-pond,staged-rainy-chase`. Save the first run's `solid-water-metrics.json` and pass its path to `SOLID_WATER_BASELINE` on the second run to check scene equivalence. Each build uses three rounds with at least 72 animation frame intervals per scene and round. Mean is over all intervals. Median and p95 use the middle value from the three rounds.
 
-The baseline was `origin/main` at `5fc01ee`. The HUD build was `4cf9473`. Headless Chromium 156 used ANGLE SwiftShader, the Performance preset, a 1280 × 720 viewport, a fixed 512 × 288 render buffer, a 180 m draw distance and shadows off on both builds.
+The baseline was `origin/main` at `5fc01ee`. The HUD build was `3629dfc`. Headless Chromium 156 used ANGLE SwiftShader, the Performance preset, a 1280 × 720 viewport, a fixed 512 × 288 render buffer, a 180 m draw distance and shadows off on both builds. The final touch adjustment in `6141ab9` applies at widths up to 430 px and heights up to 320 px.
 
 | Scene | Mean ms before → after | Median ms before → after | p95 ms before → after | Median draws before → after | Median triangles before → after |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Quiet Square | 47.61 → 46.68 | 50.0 → 49.9 | 66.6 → 66.7 | 49 → 49 | 26,782 → 26,782 |
-| Crystal Bridges pond | 31.71 → 26.77 | 16.7 → 16.7 | 50.0 → 50.0 | 14 → 14 | 15,198 → 15,198 |
-| Rainy pursuit | 52.46 → 61.56 | 50.0 → 50.0 | 66.7 → 83.4 | 55 → 55 | 32,600 → 32,632 |
+| Quiet Square | 47.61 → 47.22 | 50.0 → 50.0 | 66.6 → 66.8 | 49 → 49 | 26,782 → 26,782 |
+| Crystal Bridges pond | 31.71 → 28.39 | 16.7 → 33.3 | 50.0 → 50.0 | 14 → 14 | 15,198 → 15,198 |
+| Rainy pursuit | 52.46 → 58.64 | 50.0 → 50.0 | 66.7 → 83.4 | 55 → 55 | 32,600 → 32,632 |
 
-The camera, weather, traffic and pursuit checks passed. Starting draw counts stayed at 49, 14 and 58. The pursuit exceeded the frame-time target in this software renderer. Performance on a hardware GPU was outside this measurement.
+The camera, weather, traffic and pursuit checks passed. Starting draw counts stayed at 49, 14 and 58. The pursuit exceeded the frame-time target for mean and per-round p95 in this software renderer. Its p95 across all pooled intervals was 83.4 ms on both builds. Performance on a hardware GPU was outside this measurement.
 
 ## Screenshots
 
