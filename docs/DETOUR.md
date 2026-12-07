@@ -132,6 +132,7 @@ traffic and a lead’s story vehicle are simulated locally. [Online play and par
 | --- | --- |
 | `node --test tools/detour-*.test.mjs` | Mission rules, branching and recovery, saved progress, lead rigs, alternate streets, dynamic colliders and render batch bounds |
 | `node --test tools/online-story.test.mjs` | Story message validation, host routing, seats, stale acts and host transition |
+| `VERIFY_RENDERER=swiftshader node tools/verify-detour-opening.mjs` | Production New Game, in-engine shots, local speech requests, saved introduction and vehicle, story phone, Characters, checkpoint retry, crew switch, payouts and both endings |
 | `VERIFY_RENDERER=swiftshader node tools/verify-detour.mjs` | Solo browser playthrough, mission switching, saves, physical closures and matched scene render measurements |
 | `VERIFY_RENDERER=swiftshader npm run verify:online` | Two-browser story catalog, seat assignment and shared Meet at the Shop objectives |
 
@@ -151,9 +152,42 @@ the local software renderer and a short browser sample on a shared machine. The 
 
 ### Main story release evidence
 
-<!-- Add the verified source and browser results before opening the pull request. -->
+| Check | Result |
+| --- | --- |
+| Client and server typechecks and production build | Passed |
+| Full source suite | 466 passed, including 115 online source tests |
+| Opening and presentation | 14 browser checks passed |
+| Campaign progression | 17 solo Detour browser checks passed |
+| Local online | 53 server checks, 23 limits checks and 67 two-browser checks passed |
 
-<!-- Add the measured before/after table, comparison conditions, and screenshots before opening the pull request. -->
+The reference build was `origin/main` at `7c17bf2`. The campaign build was `3714a32`.
+Both ran in Chromium SwiftShader at 1280 × 720 with a fixed 512 × 288 render buffer and the
+Performance preset. Each run used three rounds of at least 72 frame intervals. The repeat
+ran the campaign build first. In the town scenes, p95 is the median of the three round
+percentiles. In the two story checkpoints, p95 uses the pooled frame intervals.
+
+| Scene | Initial mean ms | Repeat mean ms | Initial p95 ms | Repeat p95 ms | Median draws across repeats | Median triangles, repeat |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Quiet Square | 50.9 → 42.1 | 45.8 → 41.6 | 66.8 → 66.7 | 66.7 → 66.7 | 49 → 49 | 26,782 → 26,782 |
+| Crystal Bridges pond | 27.4 → 28.5 | 26.9 → 27.6 | 50.0 → 50.0 | 50.0 → 49.9 | 14 → 14 | 15,198 → 15,198 |
+| Staged rainy pursuit | 58.1 → 67.7 | 54.5 → 59.5 | 83.4 → 83.4 | 83.4 → 66.7 | 55 → 55 | 32,601 → 32,618 |
+
+| Story checkpoint | Mean ms | p95 ms | Median draws | Median triangles |
+| --- | ---: | ---: | ---: | ---: |
+| Last Pickup near Maya | 32.3 → 27.2 | 66.6 → 50.0 | 19 → 19 | 5,968 → 5,968 |
+| Market Morning at the Square | 45.1 → 45.3 | 66.7 → 66.7 | 48 → 48 | 27,571 → 27,571 |
+
+The quiet Square and rainy pursuit stayed within the first-frame budgets of 49 and 58
+draw calls. All five scenes held or improved p95 at the displayed precision. Both pond and
+rainy pursuit runs recorded higher mean frame times on the campaign build. Market Morning
+held its median and p95 with a 0.2 ms higher mean. These timings are from a software renderer.
+The two active story views use the same “Borrow Maya’s van” and Rosa invoice checkpoints
+on both builds, with matching positions, camera angles, time and route state.
+
+- [Opening and campaign screenshots](detour-main/detour-campaign.webp)
+- [Matched Square, pond and rainy pursuit screenshots](detour-main/detour-before-after.webp)
+- [Matched active story screenshots](detour-main/detour-active-before-after.webp)
+- [Both endings, with spoilers](detour-main/detour-endings.webp)
 
 **Eli Mercer** is the festival logistics director. **Rae Mercer** is the separate, existing
 Motor Works contact. Both original names are retained.

@@ -93,6 +93,7 @@ npm run preview -- --port 4173 --strictPort
 # With preview running, in another shell:
 npm run verify:contracts
 npm run verify:gpu
+VERIFY_RENDERER=swiftshader node tools/verify-detour-opening.mjs
 VERIFY_RENDERER=swiftshader node tools/verify-detour.mjs
 ```
 
