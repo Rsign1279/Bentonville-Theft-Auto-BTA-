@@ -74,7 +74,10 @@ function lot(f: Fabric, walkable: WalkableSurface, c: Campus, software: boolean)
   paved(f, walkable, c.drive)
   const campusLamp = c.id === 'tigers' ? drawTigerLamp : c.id === 'commons' ? drawCommunityLamp : null
   const installLamp: typeof lamp = campusLamp ? (f, x, z, h = 6.5) => campusLamp(f, x, z, h, software) : lamp
-  for (const p of c.parking) parkingLot(f, walkable, p, installLamp)
+  for (const p of c.parking) {
+    if (c.id === 'tigers' && Math.min(p.w, p.d) < 10) paved(f, walkable, p)
+    else parkingLot(f, walkable, p, installLamp)
+  }
   // Walk from the lot to the doors.
   const e = c.entrance, p = c.parking[0]
   if (!e) return

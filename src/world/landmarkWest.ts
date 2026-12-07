@@ -112,6 +112,20 @@ function ribbon(f: Fabric, points: readonly Point[], width: number, y: number, c
   }
 }
 
+function offsetRibbon(points: readonly Point[], distance: number): Point[] {
+  const normals: Point[] = []
+  for (let i = 1; i < points.length; i++) {
+    const dx = points[i][0] - points[i - 1][0], dz = points[i][1] - points[i - 1][1]
+    const length = Math.hypot(dx, dz)
+    normals.push([dz / length, -dx / length])
+  }
+  return points.map(([x, z], i) => {
+    const [ax, az] = normals[Math.max(0, i - 1)], [bx, bz] = normals[Math.min(i, normals.length - 1)]
+    const scale = distance / (1 + ax * bx + az * bz)
+    return [x + (ax + bx) * scale, z + (az + bz) * scale]
+  })
+}
+
 const arrival: readonly Point[] = [
   [-2157,-77],[-2148,-87],[-2136,-93],[-2123,-95],[-2105,-94],[-2088,-92],
   [-2070,-93],[-2053,-91],[-2038,-85],[-2022,-81],[-2004,-81],[-1989,-86],[-1968,-86],
@@ -125,9 +139,13 @@ export function drawWestGrounds(f: Fabric, walkable: WalkableSurface, c: Campus)
   ground(f, walkable, plaza, concrete, 'paving')
   const leftApproach: readonly Point[] = [[-2140,-104],[-2123,-104],[-2104,-103],[-2082,-101],[-2059,-103],[-2000,-103],[-1986,-107]]
   ribbon(f, leftApproach, 2.4, .116, concrete, 'paving', walkable)
-  ribbon(f, arrival, 7.7, .125, concrete, 'paving', walkable)
-  ribbon(f, arrival, 7.05, .139, curb)
   ribbon(f, arrival, 6.7, .157, asphalt, 'road', walkable)
+  for (const side of [-1, 1]) {
+    // Offset both edges to the joins, with a few centimetres of overlap at
+    // each material seam. The concrete and red paint only cover the shoulder.
+    ribbon(f, offsetRibbon(arrival, side * 3.685), .345, .125, concrete, 'paving', walkable)
+    ribbon(f, offsetRibbon(arrival, side * 3.435), .20, .139, curb)
+  }
 
   const previousTier = f.tier
   f.tier = 'mid'

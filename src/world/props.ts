@@ -270,6 +270,10 @@ export class Fabric {
           const facing=(camera.position.x-m[12])*m[8]+(camera.position.y-m[13])*m[9]+(camera.position.z-m[14])*m[10]
           if(facing < -7)continue
         }
+        if(this.software&&i.b.shape==='tile'&&Math.abs(m[5])<.001){
+          const facing=(camera.position.x-m[12])*m[4]+(camera.position.z-m[14])*m[6]
+          if(facing < -.15)continue
+        }
         v.set(m[12],m[13],m[14])
         const radius=i.radius+dist*.036
         let outside=false

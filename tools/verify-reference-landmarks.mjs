@@ -227,9 +227,10 @@ function sample(page, fixture, count) {
       const rendered = shot.renderTiming.frames
       if (rendered > firstFrame + 24 && (previous === undefined || rendered > current.rendered)) {
         const {screen, interior, vehicle, width, height, quality, resolution, autoResolution,
-          drawDistance, shadows, hour, wet, night} = shot
+          drawDistance, shadows, hour, wet, night, renderTiming} = shot
         current = {screen, interior, vehicle, width, height, quality, resolution, autoResolution,
-          drawDistance, shadows, hour, wet, night, camera: window.__padProof().camera, rendered}
+          drawDistance, shadows, hour, wet, night, camera: window.__padProof().camera, rendered,
+          prepareMs: renderTiming.prepareMs, submitMs: renderTiming.submitMs}
         first ??= current
         if (previous !== undefined) {
           intervals.push(timestamp - previous)
