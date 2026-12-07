@@ -5,7 +5,7 @@ type RoomBuild = {parts: InteriorDetail[]; solids: InteriorSolid[]}
 
 const limestone = 0xe1dbcc, charcoal = 0x415155, cream = 0xeee9d8
 const oak = 0xb89169, oakEdge = 0x88694c, teal = 0x4f7776, courtBlue = 0x4d7784
-const poolBlue = 0x459cb9, copper = 0xbe8f65
+const copper = 0xbe8f65
 
 function block(b: RoomBuild, x: number, y: number, z: number, w: number, h: number, d: number, color: number, round = false) {
   b.parts.push([round ? 'bevel' : 'box', x, y, z, w, h, d, color])
@@ -123,14 +123,13 @@ function sportsHall(b: RoomBuild) {
 }
 
 function swimmingHall(b: RoomBuild) {
-  floor(b, 8.5, -7.51, 16.2, 18.59, 0xd5d9ce)
-  // Campus collision supplies the original 1.4…13.6 by -16.2…-.6 water rectangle.
-  floor(b, 7.5, -8.4, 12.2, 15.6, poolBlue, .038)
+  // Retain the surrounding deck, leaving the full lane rectangle open for the pool basin.
+  floor(b, .9, -7.51, 1.0, 18.59, 0xd5d9ce)
+  floor(b, 15.1, -7.51, 3.0, 18.59, 0xd5d9ce)
+  floor(b, 7.5, -16.5, 12.2, .6, 0xd5d9ce)
+  floor(b, 7.5, .59, 12.2, 2.38, 0xd5d9ce)
   for (let i = 0; i < 5; i++) {
     const x = 2.62 + i * 2.44
-    floor(b, x, -8.4, 2.36, 15.35, i % 2 ? 0x429bb8 : 0x50a6c0, .047)
-    floor(b, x, -8.4, .104, 13.6, 0x3583a2, .061)
-    for (const z of [-14.85, -2.02]) floor(b, x, z, .54, .095, 0x3583a2, .062)
     block(b, x, .155, -16.54, .66, .268, .51, 0x7495a0, true)
     block(b, x, .298, -16.55, .59, .044, .44, cream)
   }

@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import {campusBlocks} from './campuses'
 import {isRegionalVenue, regionalVenues, type RegionalVenue} from './regionalVenues'
 import {addInteriorBatches, addInteriorFloor, interiorArchitecture, interiorFinishes, interiorHeight, type InteriorDetail} from './interiorDetails'
 import {mainInteriorDetails} from './interiorDetailMain'
@@ -208,6 +209,7 @@ function guard(parent: THREE.Group): Guard {
 export class Interiors {
   private readonly groups = new Map<Room, THREE.Group>()
   private readonly navigation = new Map<Room, InteriorNavigation>()
+  private poolCameraNavigation?: InteriorNavigation
   private readonly visibility = new Map<Room, (camera: THREE.Camera) => void>()
   private guards: Guard[] = []
   private gallery: THREE.InstancedMesh | null = null
@@ -273,7 +275,13 @@ export class Interiors {
     ], this.software)
     if (updateVisibility) this.visibility.set(room, updateVisibility)
     this.groups.set(room, g)
-    this.navigation.set(room, new InteriorNavigation(r.w, r.d, interiorSolids(room)))
+    const solids = interiorSolids(room)
+    this.navigation.set(room, new InteriorNavigation(r.w, r.d, solids))
+    if (room === 'commons') {
+      // Walking excludes the whole basin; the swim camera clips against its physical surfaces instead.
+      const [basin] = campusBlocks.commons
+      this.poolCameraNavigation = new InteriorNavigation(r.w, r.d, solids.filter(solid => solid !== basin))
+    }
     return g
   }
 
@@ -328,9 +336,11 @@ export class Interiors {
     return position
   }
 
-  clipCamera(x: number, z: number, toX: number, toZ: number) {
-    if (!this.current) return 1
-    const origin = spaces[this.current]
-    return this.navigation.get(this.current)!.clipCamera(x - origin.x, z - origin.z, toX - origin.x, toZ - origin.z)
+  clipCamera(x: number, z: number, toX: number, toZ: number, swimming = false) {
+    const room = this.current
+    if (!room) return 1
+    const origin = spaces[room]
+    const navigation = swimming && room === 'commons' ? this.poolCameraNavigation! : this.navigation.get(room)!
+    return navigation.clipCamera(x - origin.x, z - origin.z, toX - origin.x, toZ - origin.z)
   }
 }

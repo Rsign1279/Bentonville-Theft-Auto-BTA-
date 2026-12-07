@@ -20,6 +20,7 @@ type Rumble={at:number;reason:'wall'|'traffic';strength:number;result:string};
 export class OzarkPad{
   steer=0;walk=0;lookX=0;lookY=0;throttle=0;brake=0;handbrake=false;scheme:'keyboard'|'controller'='keyboard';
   name='';rumble:Rumble|null=null;
+  readonly water={dive:false,freestyle:false,ascend:false};
   private selected?:number;
   private previous=new Map<number,boolean[]>();
   private lastRumble=-Infinity;
@@ -29,6 +30,7 @@ export class OzarkPad{
   keyboard(){this.scheme='keyboard'}
   update(){
     this.steer=this.walk=this.lookX=this.lookY=this.throttle=this.brake=0;this.handbrake=false;
+    this.water.dive=this.water.freestyle=this.water.ascend=false;
     const available=pads(),snapshot=available.map(p=>{
       const spec=profile(p)!;
       const [x,y]=stick(axis(p,spec.steering),axis(p,spec.walk),spec.stickDeadzone,spec.curve);
@@ -71,6 +73,9 @@ export class OzarkPad{
       if(edges.includes(1)||edges.includes(9))this.action('KeyP');
       return;
     }
+    this.water.dive=!!pressed[3];
+    this.water.freestyle=!!pressed[2];
+    this.water.ascend=!!pressed[0];
     for(const i of edges){const action=spec.buttons[i];if(action)this.action(action)}
   }
   impact(speed:number,reason:'wall'|'traffic'){

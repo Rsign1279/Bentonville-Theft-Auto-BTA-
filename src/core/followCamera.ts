@@ -13,7 +13,7 @@ export interface CameraSubject {
   headBob: number;
 }
 
-type CameraClip = (x: number, z: number, endX: number, endZ: number) => number;
+type CameraClip = (x: number, z: number, endX: number, endZ: number, y: number, endY: number) => number;
 type CameraPoint = readonly [number, number, number];
 
 const damp = (rate: number, dt: number) => -Math.expm1(-rate * dt);
@@ -50,6 +50,10 @@ export class FollowCamera {
       this.chassis.set(subject.pitch, subject.yaw, subject.roll, 'YXZ');
       this.eye.set(.46, sports ? 1.255 : 1.385, -.31).applyEuler(this.chassis);
       this.eye.set(this.eye.x + subject.x, this.eye.y + subject.y, this.eye.z + subject.z);
+      const anchor = subject.y + .84;
+      const clearance = clip(subject.x, subject.z, this.eye.x, this.eye.z, anchor, this.eye.y);
+      this.eye.set(subject.x + (this.eye.x - subject.x) * clearance, anchor + (this.eye.y - anchor) * clearance,
+        subject.z + (this.eye.z - subject.z) * clearance);
       this.aim.set(this.eye.x + sin * 9, this.eye.y - (this.orbitPitch - .12) * 8, this.eye.z + cos * 9);
       this.up.set(0, 1, 0).applyEuler(this.chassis);
       this.camera.up.copy(this.up);
@@ -68,9 +72,10 @@ export class FollowCamera {
     const horizontal = this.freeBoom * Math.cos(elevation);
     const dx = -sin * horizontal - cos * side;
     const dz = -cos * horizontal + sin * side;
-    const permitted = clip(subject.x, subject.z, subject.x + dx, subject.z + dz);
+    const rise = this.freeBoom * Math.sin(elevation);
+    const permitted = clip(subject.x, subject.z, subject.x + dx, subject.z + dz, h + .35, h + .35 + rise);
     this.boom = snap || permitted < this.boom ? permitted : this.boom + (permitted - this.boom) * damp(5.2, dt);
-    this.eye.set(subject.x + dx * this.boom, h + .35 + this.freeBoom * Math.sin(elevation) * this.boom, subject.z + dz * this.boom);
+    this.eye.set(subject.x + dx * this.boom, h + .35 + rise * this.boom, subject.z + dz * this.boom);
     const lead = (driving ? 2.42 + Math.min(1.35, speed * .055) : interior ? 1.1 : 1.8) * (.62 + .38 * this.boom);
     const lookUp = Math.max(0, -.12 - this.orbitPitch) * (2.4 + 5.3 * this.boom);
     this.aim.set(subject.x + sin * lead - cos * side * this.boom, h + (interior ? .04 : .17) + lookUp, subject.z + cos * lead + sin * side * this.boom);

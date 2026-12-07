@@ -136,3 +136,13 @@ Same projection; Crystal Bridges (real ~1.1 km N, game (429, -670)) sets the nor
 | Community Center | Reception, marked gym, five-lane pool, study and multipurpose rooms. Court, pool and event interactions retain their existing stations. |
 | Existing venues | All 18 rooms have purpose-specific furnishing, finishes, signs and ambient people. Entry, exit, saved room IDs and known activity locations are covered by regression tests. |
 | Indoor performance | Construction occurs on first visit. Room-local signs and props use shared draw batches, and everyday poses reuse the character renderer. [Measurements, screenshots and test instructions](docs/INTERIOR-DETAIL.md) |
+
+## Solid terrain and swimming
+
+| Area | Implementation |
+| --- | --- |
+| Outdoor solids | Transformed Rapier terrain meshes, fitted property and roadside colliders, physical boundaries and collision-shaped crossing surfaces. |
+| Vehicle and camera motion | Full-body fast collision sweeps, relative vehicle sweeps, grounded suspension, player capsule and following-camera sphere. |
+| Swimming | Surface breaststroke and freestyle, treading, underwater movement and breath recovery, bank and ladder exits, and clothes that dry after swimming. |
+| Water scenery | Transparent water at Lake Bella Vista, Crystal Bridges Pond, Coler Creek and the Community Center and Memorial Park pools. Visible beds, depth lighting, waves, ripples and decorative wildlife. |
+| Verification | [Collision and swim controls, matched measurements and screenshots](docs/SOLID-WORLD-WATER.md) |

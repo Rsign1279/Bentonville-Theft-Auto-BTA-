@@ -26,6 +26,7 @@ function furnishingAt(f: Fabric, kind: Furnishing, x: number, z: number, yaw: nu
       f.box(px, y, pz, w, h, d, tint, 'paint', yaw)
       return
     }
+    if (h >= .07 && y + h / 2 > .16) f.solids?.boxAt(px, y, pz, w, h, d, yaw)
     // Coler already draws paint tiles for the trail. Side and seat faces live in that batch.
     for (const side of [-1, 1]) {
       if (w >= d * .60) f.shape('tile', px + sin * d * side / 2, y, pz + cos * d * side / 2, w, 1, h, tint, 'paint', yaw, 0, side * Math.PI / 2)

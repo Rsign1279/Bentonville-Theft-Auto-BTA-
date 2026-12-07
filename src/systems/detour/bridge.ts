@@ -4,7 +4,8 @@ import type {Vehicle} from '../../entities/vehicle'
 import type {RoadGraph} from '../../world/roadGraph'
 import type {DetourActor} from './types'
 
-export type StoryPose = {x: number; z: number; yaw: number; health?: number; inVan?: boolean}
+export type GroundPose = {x: number; z: number; yaw: number}
+export type StoryPose = GroundPose & {health?: number; inVan?: boolean}
 
 export interface DetourGame {
   readonly graph: RoadGraph
@@ -15,6 +16,7 @@ export interface DetourGame {
   actor(): DetourActor
   ground(x: number, z: number): number
   move(x: number, z: number, toX: number, toZ: number, radius: number): {x: number; z: number}
+  moveSupportingActor?(kind: 'tail' | 'escort', from: Readonly<GroundPose>, to: Readonly<GroundPose>): GroundPose
   place(pose: StoryPose): void
   appearance(look: LeadAppearance | null): void
   spawnVehicle(kind: 'van' | 'loaner', pose: StoryPose, damage: number): void

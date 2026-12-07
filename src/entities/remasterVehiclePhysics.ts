@@ -2,7 +2,8 @@ import {WORLD_WEST, WORLD_EDGE} from '../world/campuses'
 import RAPIER from '@dimforge/rapier3d-compat';
 import {STEP,clamp} from '../core/time';
 import type {Box} from '../core/spatial';
-import type {Vehicle} from './vehicle';
+import type {SolidWorld} from '../world/solidWorld';
+import {bodyStyles, type Vehicle} from './vehicle';
 
 export const remasterKinds=['Courier','Wagon','Sprint','GT','Patrol'] as const;
 export type RemasterKind=typeof remasterKinds[number];
@@ -25,8 +26,30 @@ export interface RemasterPhysicsOptions {
   traffic?: readonly Vehicle[];
   surfaceGrip?: (x: number, z: number) => number;
   raisedSurfaces?: readonly RaisedSurface[];
+  solidWorld?: SolidWorld;
+  includeFlatGround?: boolean;
 }
 export type ExtraObstacle = Box & {height?: number};
+
+interface ContactSweep {
+  from: RAPIER.Vector;
+  velocity: RAPIER.Vector;
+  targetVelocity: RAPIER.Vector;
+  seconds: number;
+  nx: number;
+  nz: number;
+  closing: number;
+  other: Vehicle | null;
+  ceiling: boolean;
+}
+
+interface TrafficProxy {
+  body: RAPIER.RigidBody;
+  collider: RAPIER.Collider;
+  kind: string;
+  sweepOrigin: RAPIER.Vector;
+  velocity: RAPIER.Vector;
+}
 
 interface Profile {
   mass: number;
@@ -55,6 +78,11 @@ const profiles: Record<RemasterKind, Profile> = {
 
 const gravity = 9.81;
 const wallHeight = 16;
+const chassisRound = .065;
+const fastSweepSpeed = 24;
+const cabinSweepSpeed = .08;
+// A 50-degree grade is a face to impact, even when the terrain also supports wheels.
+const steepFaceUp = .65;
 const reverseTop = 7;
 const reverseAcceleration = 4.5;
 const blend = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
@@ -63,40 +91,87 @@ const restHeight = (spec: Profile) => spec.radius + spec.rest - .035 - gravity /
 const ramp=(v:number,lo:number,hi:number)=>clamp(v,lo,hi);
 const qRotation=(yaw:number)=>({x:0,y:Math.sin(yaw*.5),z:0,w:Math.cos(yaw*.5)});
 const forwardOf=(q:{x:number;y:number;z:number;w:number})=>({x:2*(q.x*q.z+q.w*q.y),y:2*(q.y*q.z-q.w*q.x),z:1-2*(q.x*q.x+q.y*q.y)});
+const zeroVelocity = {x: 0, y: 0, z: 0};
 let init:Promise<void>|null=null;
+
+function cabinHull(kind: RemasterKind, spec: Profile) {
+  const {width, roof, belt, front, rear, screen, deck} = bodyStyles[kind];
+  const wagon = kind === 'Wagon';
+  const ride = restHeight(spec), roofWidth = width * (wagon ? .83 : .78) * .5;
+  const vertices: number[] = [];
+  const section = (halfWidth: number, height: number, back: number, ahead: number) => {
+    for (const sign of [-1, 1]) {
+      vertices.push(sign * halfWidth, height - ride, back, sign * halfWidth, height - ride, ahead);
+    }
+  };
+  // The lower section overlaps the bumper. The upper sections follow the
+  // windshield, tail glass and roof panel instead of filling the hood space.
+  section(width * .455, Math.min(ride + .34, belt - .025), deck, screen);
+  section(width * .455, belt, deck, screen);
+  section(roofWidth, roof, rear - .065, front + .065);
+  section(roofWidth * .89, roof + .06, rear, front);
+  if (wagon) section(.716, roof + .141, rear + .03, front - .03);
+  if (kind === 'Patrol') section(.55, roof + .2145, -.225, -.015);
+  return RAPIER.ColliderDesc.convexHull(Float32Array.from(vertices));
+}
 
 export class RemasterVehiclePhysics{
   private readonly world:RAPIER.World;
-  private readonly trafficBodies=new Map<Vehicle,{body:RAPIER.RigidBody,handle:number,kind:string}>();
+  private readonly trafficBodies=new Map<Vehicle,TrafficProxy>();
   private readonly trafficByCollider=new Map<number,Vehicle>();
   private readonly obstacleHandles=new Set<number>();
   private readonly extraObstacles:RAPIER.Collider[]=[];
   private body:RAPIER.RigidBody|null=null;
   private chassis:RAPIER.Collider|null=null;
+  private cabin:RAPIER.Collider|null=null;
+  private readonly contactImpulses=new Map<RAPIER.Collider,number>();
   private controller:RAPIER.DynamicRayCastVehicleController|null=null;
   private vehicle:Vehicle|null=null;
   private profile:Profile|null=null;
   private accumulator=0;
   private tracked:readonly Vehicle[]=[];
   private readonly groundY:number;
+  private readonly solidWorld: SolidWorld | undefined;
+  private readonly includeFlatGround: boolean;
   private readonly roadSurfaces = new Set<number>();
+  private readonly terrainSurfaces = new Set<number>();
   private readonly raisedSurfaces: {x: number; z: number; halfW: number; halfL: number; height: number; inset: number; sin: number; cos: number}[] = [];
   private readonly surfaceGrip: (x: number, z: number) => number;
   private throttle = 0;
   private brake = 0;
   private handbrake = 0;
   private readonly isRoadSurface = (collider: RAPIER.Collider) => this.roadSurfaces.has(collider.handle);
+  private readonly isStaticSweepSurface = (collider: RAPIER.Collider) =>
+    this.obstacleHandles.has(collider.handle) || this.terrainSurfaces.has(collider.handle);
+  private readonly isCabinSweepSurface = (collider: RAPIER.Collider) =>
+    this.obstacleHandles.has(collider.handle) || this.roadSurfaces.has(collider.handle);
 
   private constructor(options:RemasterPhysicsOptions){
     this.groundY=options.groundY??0;this.tracked=options.traffic??[];
+    this.solidWorld = options.solidWorld;
+    this.includeFlatGround = options.includeFlatGround ?? true;
     this.surfaceGrip = options.surfaceGrip ?? (() => 1);
     this.world=new RAPIER.World({x:0,y:-gravity,z:0});this.world.timestep=STEP;
-    const ground = this.world.createCollider(RAPIER.ColliderDesc.cuboid(2400,.25,2400)
-      .setTranslation(0,this.groundY-.25,0).setFriction(.9));
-    this.roadSurfaces.add(ground.handle);
+    this.world.maxCcdSubsteps = 2;
+    if (this.includeFlatGround) {
+      const ground = this.world.createCollider(RAPIER.ColliderDesc.cuboid(2400,.25,2400)
+        .setTranslation(0,this.groundY-.25,0).setFriction(.9));
+      this.roadSurfaces.add(ground.handle);
+    }
     for (const patch of options.raisedSurfaces ?? []) this.addRaisedSurface(patch);
     for(const b of options.obstacles)this.addObstacle(b,wallHeight);
+    this.solidWorld?.install(this.world, (collider, driveable) => {
+      (driveable ? this.roadSurfaces : this.obstacleHandles).add(collider.handle);
+      if (driveable && collider.shapeType() === RAPIER.ShapeType.TriMesh) this.terrainSurfaces.add(collider.handle);
+    });
+    // The broad phase is populated by a step, even for a world of only static colliders.
+    this.world.step();
   }
+
+  get queryWorld() { return this.world; }
+
+  readonly blocksSceneQuery = (collider: RAPIER.Collider) => this.obstacleHandles.has(collider.handle);
+  readonly supportsSceneQuery = (collider: RAPIER.Collider) => this.roadSurfaces.has(collider.handle);
 
   private addObstacle(box:Box,height:number){
     if(!(box.w>0&&box.d>0&&height>0))return null;
@@ -118,6 +193,7 @@ export class RemasterVehiclePhysics{
       const collider=this.addObstacle(box,box.height??wallHeight);
       if(collider)this.extraObstacles.push(collider);
     }
+    if (!this.body) this.world.step();
   }
 
   private addRaisedSurface({x, z, width, length, height, yaw = 0, bevel = .35}: RaisedSurface) {
@@ -139,15 +215,19 @@ export class RemasterVehiclePhysics{
   }
 
   private surfaceHeight(x: number, z: number) {
-    let elevation = 0;
+    let height = this.includeFlatGround ? this.groundY : -Infinity;
     for (const patch of this.raisedSurfaces) {
       const dx = x - patch.x, dz = z - patch.z;
       const localX = dx * patch.cos - dz * patch.sin;
       const localZ = dx * patch.sin + dz * patch.cos;
       const edge = Math.min(patch.halfW - Math.abs(localX), patch.halfL - Math.abs(localZ));
-      if (edge >= 0) elevation = Math.max(elevation, patch.height * (patch.inset > 0 ? ramp(edge / patch.inset, 0, 1) : 1));
+      if (edge >= 0) {
+        const elevation = patch.height * (patch.inset > 0 ? ramp(edge / patch.inset, 0, 1) : 1);
+        height = Math.max(height, this.groundY + elevation);
+      }
     }
-    return this.groundY + elevation;
+    height = this.solidWorld?.height(x, z, height) ?? height;
+    return Number.isFinite(height) ? height : this.groundY;
   }
 
   static async boot(options:RemasterPhysicsOptions){
@@ -180,8 +260,10 @@ export class RemasterVehiclePhysics{
       .setAngularDamping(1.22).setLinearDamping(.018)
       .setAdditionalMassProperties(spec.mass, center, inertia, qRotation(0)));
     if (vehicle.vx || vehicle.vz) body.setLinvel({x: vehicle.vx, y: 0, z: vehicle.vz}, true);
-    this.chassis = this.world.createCollider(RAPIER.ColliderDesc.roundCuboid(spec.width * .45 - .05, .25, spec.length * .45 - .05, .065)
+    this.chassis = this.world.createCollider(RAPIER.ColliderDesc.roundCuboid(spec.width / 2 - chassisRound, .25, spec.length / 2 - chassisRound, chassisRound)
       .setTranslation(0, .11, 0).setMass(0).setFriction(.20).setRestitution(.08), body);
+    const cabin = cabinHull(vehicle.kind, spec);
+    if (cabin) this.cabin = this.world.createCollider(cabin.setMass(0).setFriction(.20).setRestitution(.08), body);
     body.recomputeMassPropertiesFromColliders();
     const controller = this.controller = this.world.createVehicleController(body);
     controller.indexUpAxis = 1;
@@ -215,7 +297,7 @@ export class RemasterVehiclePhysics{
     if(this.controller)this.world.removeVehicleController(this.controller);
     this.world.removeRigidBody(this.body);
     this.vehicle.resetRideMotion?.();
-    this.controller=null;this.chassis=null;this.body=null;this.vehicle=null;this.profile=null;this.accumulator=0;
+    this.controller=null;this.chassis=null;this.cabin=null;this.body=null;this.vehicle=null;this.profile=null;this.accumulator=0;
   }
 
   place(x:number,z:number,yaw:number){
@@ -224,6 +306,7 @@ export class RemasterVehiclePhysics{
     this.body.setRotation(qRotation(yaw), true);
     this.body.setLinvel({x: 0, y: 0, z: 0}, true);
     this.body.setAngvel({x: 0, y: 0, z: 0}, true);
+    this.world.propagateModifiedBodyPositionsToColliders();
     this.throttle = this.brake = this.handbrake = 0;
     if (this.vehicle) {
       this.vehicle.resetRideMotion?.();
@@ -352,8 +435,14 @@ export class RemasterVehiclePhysics{
       body.applyImpulse({x: -live.x / liveSpeed * spec.mass * resistance, y: 0, z: -live.z / liveSpeed * spec.mass * resistance}, true);
     }
 
+    const velocity = liveSpeed > .012 ? body.linvel() : live;
+    const chassisSweep = liveSpeed >= fastSweepSpeed ? this.sweepWall(body, chassis, velocity, dt) : null;
+    const cabinSweep = this.cabin && liveSpeed >= cabinSweepSpeed
+      ? this.sweepWall(body, this.cabin, velocity, chassisSweep?.seconds ?? dt, true) : null;
+    const wallSweep = cabinSweep ?? chassisSweep;
+    const sweep = this.sweepMovingTraffic(body, chassis, velocity, wallSweep?.seconds ?? dt) ?? wallSweep;
     this.world.step();
-    this.measure(v, chassis);
+    this.measure(v, chassis, sweep, dt);
     this.sync();
     const x = ramp(v.x, WORLD_WEST, WORLD_EDGE), z = ramp(v.z, -1980, 1980);
     if (x !== v.x || z !== v.z) {
@@ -382,55 +471,187 @@ export class RemasterVehiclePhysics{
   private lastWall=0;
   private lastTraffic=0;
 
+  private sweepWall(body: RAPIER.RigidBody, chassis: RAPIER.Collider, velocity: RAPIER.Vector, dt: number, cabin = false): ContactSweep | null {
+    const position = chassis.translation(), rotation = chassis.rotation(), shape = chassis.shape;
+    const hit = this.world.castShape(position, rotation, velocity, shape,
+      .006, dt, false, RAPIER.QueryFilterFlags.ONLY_FIXED, undefined, chassis, body,
+      cabin ? this.isCabinSweepSurface : this.isStaticSweepSurface);
+    if (!hit) return null;
+    const terrain = this.terrainSurfaces.has(hit.collider.handle);
+    const contact = this.contactSweep(body, velocity, zeroVelocity, hit, hit.normal1, null, terrain ? steepFaceUp : undefined, cabin);
+    if (contact || !terrain) return contact;
+    // Contact with a rolling surface must not hide a fence or a thin wall just beyond it.
+    const wall = this.world.castShape(position, rotation, velocity, shape,
+      .006, dt, false, RAPIER.QueryFilterFlags.ONLY_FIXED, undefined, chassis, body, this.blocksSceneQuery);
+    return wall && this.contactSweep(body, velocity, zeroVelocity, wall, wall.normal1, null, undefined, cabin);
+  }
+
+  private contactSweep(body: RAPIER.RigidBody, velocity: RAPIER.Vector, targetVelocity: RAPIER.Vector,
+    hit: RAPIER.ShapeCastHit, normal: RAPIER.Vector, other: Vehicle | null, maxNormalUp = .55, cabin = false): ContactSweep | null {
+    const ceiling = cabin && normal.y < -maxNormalUp;
+    if (!ceiling && (hit.time_of_impact <= 0 || Math.abs(normal.y) > maxNormalUp)) return null;
+    const horizontal = Math.hypot(normal.x, normal.z);
+    if (!(horizontal > .1)) return null;
+    const nx = normal.x / horizontal, nz = normal.z / horizontal;
+    const closing = -((velocity.x - targetVelocity.x) * nx + (velocity.z - targetVelocity.z) * nz);
+    if (closing < (ceiling ? cabinSweepSpeed : 4)) return null;
+    return {from: body.translation(), velocity, targetVelocity, seconds: hit.time_of_impact, nx, nz, closing, other, ceiling};
+  }
+
+  /** Test fast pairs in relative motion because traffic bodies follow a kinematic road path. */
+  private sweepMovingTraffic(body: RAPIER.RigidBody, chassis: RAPIER.Collider, velocity: RAPIER.Vector, seconds: number) {
+    if (!this.trafficBodies.size) return null;
+    let start: RAPIER.Vector | null = null;
+    let earliest: ContactSweep | null = null;
+    for (const [other, proxy] of this.trafficBodies) {
+      const dx = velocity.x - proxy.velocity.x, dz = velocity.z - proxy.velocity.z;
+      if (dx * dx + dz * dz < fastSweepSpeed * fastSweepSpeed) continue;
+      start ??= body.translation();
+      const position = proxy.sweepOrigin;
+      // The enclosing reach covers both full hulls plus the relative travel this tick.
+      if (Math.abs(position.x - start.x) > 5.3 + Math.abs(dx) * seconds ||
+          Math.abs(position.z - start.z) > 5.3 + Math.abs(dz) * seconds) continue;
+      const rotation = proxy.collider.rotation();
+      const hit = chassis.castShape(velocity, proxy.collider.shape, position, rotation, proxy.velocity, .006, seconds, false);
+      if (!hit) continue;
+      // Pair queries return the second normal in collider-local space. Proxy bodies only yaw.
+      const cos = 1 - 2 * rotation.y * rotation.y, sin = 2 * rotation.y * rotation.w;
+      const {x, y, z} = hit.normal2;
+      const sweep = this.contactSweep(body, velocity, proxy.velocity, hit, {x: x * cos + z * sin, y, z: z * cos - x * sin}, other);
+      if (sweep) {
+        earliest = sweep;
+        seconds = sweep.seconds;
+      }
+    }
+    return earliest;
+  }
+
+  /** Keep a swept contact effective even if a CCD clamp did not leave a full contact impulse. */
+  private resolveSweep(body: RAPIER.RigidBody, sweep: ContactSweep, dt: number) {
+    const {from, velocity, targetVelocity, seconds, nx, nz, closing} = sweep;
+    const position = body.translation();
+    const remaining = dt - seconds;
+    const gap = (position.x - from.x - velocity.x * seconds - targetVelocity.x * remaining) * nx +
+      (position.z - from.z - velocity.z * seconds - targetVelocity.z * remaining) * nz;
+    if (gap > .065) return 0;
+    // A grounded car cannot borrow clearance by being squeezed into the road.
+    // Keep the normal suspension height when an underside edge pushes it down.
+    const underCeiling = sweep.ceiling && this.grounded >= 2;
+    const height = underCeiling ? Math.max(position.y, from.y + Math.min(0, velocity.y) * dt) : position.y;
+    const correction = gap < (underCeiling ? 0 : -.018) ? .012 - gap : 0;
+    if (correction || height !== position.y) {
+      body.setTranslation({x: position.x + nx * correction, y: height, z: position.z + nz * correction}, true);
+      this.world.propagateModifiedBodyPositionsToColliders();
+    }
+    const live = body.linvel();
+    const y = underCeiling ? Math.max(live.y, velocity.y) : live.y;
+    if (y !== live.y) {
+      const spin = body.angvel();
+      body.setAngvel({x: spin.x * .25, y: spin.y, z: spin.z * .25}, true);
+    }
+    const inward = -((live.x - targetVelocity.x) * nx + (live.z - targetVelocity.z) * nz);
+    if (inward <= (underCeiling ? .025 : .8)) {
+      if (y !== live.y) body.setLinvel({x: live.x, y, z: live.z}, true);
+      return correction ? closing : 0;
+    }
+    const change = inward + Math.min(4, closing * .075);
+    body.setLinvel({x: live.x + nx * change, y, z: live.z + nz * change}, true);
+    return Math.max(closing, change);
+  }
+
   private syncTraffic(mounted: Vehicle) {
+    let shifted = false;
     for (const v of this.tracked) {
       const nearby = v !== mounted && v.active && Math.abs(v.x - mounted.x) < 80 && Math.abs(v.z - mounted.z) < 80;
       let entry = this.trafficBodies.get(v);
       if (entry && (!nearby || entry.kind !== v.kind)) {
         this.trafficBodies.delete(v);
-        this.trafficByCollider.delete(entry.handle);
+        this.trafficByCollider.delete(entry.collider.handle);
         this.world.removeRigidBody(entry.body);
         entry = undefined;
       }
       if (!nearby) continue;
       const bike = v.kind === 'Bike';
       const spec = profiles[RemasterVehiclePhysics.supports(v.kind) ? v.kind : 'Courier'];
-      const pos = {x: v.x, y: this.groundY + (bike ? .55 : .82), z: v.z};
+      const pos = {x: v.x, y: this.surfaceHeight(v.x, v.z) + (bike ? .55 : .82), z: v.z};
       const rotation = qRotation(v.yaw);
       if (!entry) {
         const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased()
           .setTranslation(pos.x, pos.y, pos.z).setRotation(rotation));
         const collider = this.world.createCollider(RAPIER.ColliderDesc.roundCuboid(
-          bike ? .33 : spec.width * .46, bike ? .48 : .58, bike ? .93 : spec.length * .46, .06).setFriction(.30), body);
-        entry = {body, handle: collider.handle, kind: v.kind};
+          bike ? .33 : spec.width / 2 - .06, bike ? .48 : .58, bike ? .93 : spec.length / 2 - .06, .06).setFriction(.30), body);
+        entry = {body, collider, kind: v.kind, sweepOrigin: body.translation(), velocity: {...zeroVelocity}};
         this.trafficBodies.set(v, entry);
         this.trafficByCollider.set(collider.handle, v);
       } else {
+        // The collider has no local offset. Its sweep starts at this tick's
+        // body position before the next kinematic translation takes effect.
         const old = entry.body.translation();
+        entry.sweepOrigin = old;
+        const dx = pos.x - old.x, dy = pos.y - old.y, dz = pos.z - old.z;
+        const velocity = entry.velocity;
         // A pooled car can respawn abruptly. Avoid sweeping its collider across town.
-        if (Math.abs(old.x - pos.x) > 6 || Math.abs(old.z - pos.z) > 6) {
+        if (Math.abs(dx) > 6 || Math.abs(dz) > 6 || Math.abs(dy) > 2.5) {
           entry.body.setTranslation(pos, false);
           entry.body.setRotation(rotation, false);
+          entry.sweepOrigin = entry.body.translation();
+          velocity.x = velocity.y = velocity.z = 0;
+          shifted = true;
+        } else {
+          velocity.x = dx / STEP;
+          velocity.y = dy / STEP;
+          velocity.z = dz / STEP;
         }
       }
       entry.body.setNextKinematicTranslation(pos);
       entry.body.setNextKinematicRotation(rotation);
     }
+    if (shifted) this.world.propagateModifiedBodyPositionsToColliders();
   }
 
-  private measure(v:Vehicle,chassis:RAPIER.Collider){
-    let best:RemasterImpact|null=null,bestChange=0,wall=0,traffic=0;
-    this.world.contactPairsWith(chassis,other=>{
-      const otherVehicle=this.trafficByCollider.get(other.handle);
-      const isWall=this.obstacleHandles.has(other.handle);
-      if(!otherVehicle&&!isWall)return;
+  private slowTraffic(v: Vehicle) {
+    v.speed *= .62;
+    v.vx *= .62;
+    v.vz *= .62;
+  }
+
+  private measure(v:Vehicle,chassis:RAPIER.Collider, sweep: ContactSweep | null, dt: number){
+    let best:RemasterImpact|null=null,bestChange=0,wall=0,traffic=0,sweptTrafficMeasured=false;
+    const impulses = this.contactImpulses;
+    const collect = (hull: RAPIER.Collider) => this.world.contactPairsWith(hull, other => {
+      const terrain=this.terrainSurfaces.has(other.handle);
+      if(!terrain&&!this.obstacleHandles.has(other.handle)&&!this.trafficByCollider.has(other.handle))return;
       let impulse=0;
-      this.world.contactPair(chassis,other,m=>{for(let i=0;i<m.numContacts();i++)impulse+=Math.max(0,m.contactImpulse(i))});
-      const change=impulse/this.profile!.mass;
-      if(change<1.2)return;
-      if(isWall){wall=Math.max(wall,change);if(change>bestChange){best={kind:'wall',velocityChange:change,other:null};bestChange=change}}
-      else if(otherVehicle){traffic=Math.max(traffic,change);if(change>bestChange){best={kind:'traffic',velocityChange:change,other:otherVehicle};bestChange=change}otherVehicle.speed*=.62}
+      this.world.contactPair(hull,other,m=>{
+        if(terrain&&Math.abs(m.normal().y)>steepFaceUp)return;
+        for(let i=0;i<m.numContacts();i++)impulse+=Math.max(0,m.contactImpulse(i))
+      });
+      if (impulse > 0) impulses.set(other, (impulses.get(other) ?? 0) + impulse);
     });
+    collect(chassis);
+    if (this.cabin) collect(this.cabin);
+    for (const [other, impulse] of impulses) {
+      const otherVehicle=this.trafficByCollider.get(other.handle);
+      const change=impulse/this.profile!.mass;
+      if(change<1.2)continue;
+      if(!otherVehicle){wall=Math.max(wall,change);if(change>bestChange){best={kind:'wall',velocityChange:change,other:null};bestChange=change}}
+      else {
+        traffic=Math.max(traffic,change);
+        if(change>bestChange){best={kind:'traffic',velocityChange:change,other:otherVehicle};bestChange=change}
+        if (sweep?.other === otherVehicle) sweptTrafficMeasured = true;
+        this.slowTraffic(otherVehicle);
+      }
+    }
+    impulses.clear();
+    if (sweep) {
+      const correction = this.resolveSweep(this.body!, sweep, dt);
+      const other = sweep.other;
+      if (other) {
+        traffic = Math.max(traffic, correction);
+        if (correction > 1.2 && !sweptTrafficMeasured) this.slowTraffic(other);
+      } else wall = Math.max(wall, correction);
+      if (correction > bestChange) best = {kind:other?'traffic':'wall',velocityChange:correction,other};
+    }
     const impact=best as RemasterImpact|null;
     this.lastImpact=impact;this.lastWall=wall;this.lastTraffic=traffic;
     if(impact)v.crash(impact.velocityChange);

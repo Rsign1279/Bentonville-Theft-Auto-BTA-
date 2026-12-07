@@ -139,6 +139,12 @@ connect(375,-539,428,-594,'Museum Way',9,10)
 connect(428,-594,429,-632,'Museum Way',9,10)
 const greenline=[[-120,780],[-70,613],[-68,497],[-15,405],[57,275],[72,184],[75,76],[76,-55],[119,-175],[150,-327],[175,-485],[190,-563],[213,-628],[154,-686],[149,-800],[189,-891],[288,-957],[342,-1060]]
 export const greenwayPoints:Point[]=greenline.map(([x,z])=>({x,z}))
+export const museumServiceRoadWidth=8.6
+export const museumServiceRoads:Point[][]=[
+  [[526,-725],[535,-736],[547,-737],[560,-728],
+    [565,-711],[565,-673],[551,-646],[528,-631],[500,-618],[482,-615],[467,-620],[450,-622],[429,-615],[428,-594]],
+  [[560,-728],[556,-705],[545,-694],[534,-693],[526,-703]],
+].map(line=>line.map(([x,z])=>({x,z})))
 for(let i=1;i<greenline.length;i++)connect(...[...greenline[i-1],...greenline[i]] as [number,number,number,number],'Razorback Regional Greenway',4,7,'trail')
 export const greenwayDetour:Point[]=[greenwayPoints[6],{x:74,z:41},{x:46.6,z:32},{x:46.6,z:-31},{x:76,z:-35},greenwayPoints[7]]
 export function trailCenterline(e:MapEdge){
@@ -185,7 +191,7 @@ add(5,57,17,21,10,'cafe','N','OZARK COFFEE')
 add(20.5,59,13.5,25,8.7,'shop','N','VINYL ROOM')
 add(103,-49,17,20,11,'mercantile','S','GENERAL STORE')
 add(124,-49,18,20,8.7,'cafe','S','DAYLIGHT BAKERY')
-add(145,-49,17,20,7,'shop','S','FLOURISH')
+add(145,-50.95,17,20,7,'shop','S','FLOURISH')
 add(-17,-58,23,23,11.4,'mercantile','S','HARDWARE')
 add(7,-57,22,21,9.6,'shop','S','LANTERN STUDIO')
 add(147,189,28,25,7,'garage','N','MOTOR WORKS')
@@ -214,7 +220,9 @@ for(let i=0;i<nx.length-1;i++)for(let j=0;j<nz.length-1;j++){
       if(roadDistance(x,z)<Math.min(w,d)/2+1.5||[[-1,-1],[-1,1],[1,-1],[1,1]].some(([sx,sz])=>roadDistance(x+w*sx/2,z+d*sz/2)<1))continue
       if(!near&&!retail&&rng()<(Math.abs(x)>780||Math.abs(z)>920?.75:.28))continue
       const face=(['N','E','S','W'] as const)[side]
-      add(x,z,w,d,near?storefrontHeight(6+rng()*8):retail?5+rng()*3:3.7+rng()*2.3,near?['shop','cafe','mercantile'][Math.floor(rng()*3)]:retail?(rng()<.29?'gas':'retail'):'house',face)
+      const height=near?storefrontHeight(6+rng()*8):retail?5+rng()*3:3.7+rng()*2.3
+      const style=near?['shop','cafe','mercantile'][Math.floor(rng()*3)]:retail?(rng()<.29?'gas':'retail'):'house'
+      if(!retail||frontageClearsRoad(x,z,w,d))add(x,z,w,d,height,style,face)
     }
   }
 }
@@ -245,6 +253,13 @@ const segDistance=(x:number,z:number,a:Point,b:Point)=>{
   const dx=b.x-a.x,dz=b.z-a.z,t=Math.max(0,Math.min(1,((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz||1)))
   return Math.hypot(x-a.x-t*dx,z-a.z-t*dz)
 }
+export function tireRoadDistance(x:number,z:number){
+  let distance=roadDistance(x,z)
+  if(x>=420&&x<=575&&z>=-750&&z<=-585)for(const line of museumServiceRoads){
+    for(let i=1;i<line.length;i++)distance=Math.min(distance,segDistance(x,z,line[i-1],line[i])-museumServiceRoadWidth/2)
+  }
+  return distance
+}
 export const routeDistance=(x:number,z:number)=>Math.min(...contractRoutes.flatMap(r=>r.slice(1).map((b,i)=>segDistance(x,z,r[i],b))))
 const open=(x:number,z:number)=>anchorsClear.every(p=>Math.hypot(p.x-x,p.z-z)>45)&&routeDistance(x,z)>60
 // Suburban infill: a second row of houses behind street frontage plus gap lots.
@@ -259,12 +274,29 @@ for(let i=0;i<nx.length-1;i++)for(let j=0;j<nz.length-1;j++){
   }
 }
 // Interstate corridor: frontage retail, motels and gas on both sides of I-49.
+function frontageClearsRoad(x:number,z:number,w:number,d:number){
+  // A diagonal ramp can clip a wall between safe corners. Check the whole
+  // outline at close intervals while leaving the existing lots deterministic.
+  const alongX=Math.ceil(w/4),alongZ=Math.ceil(d/4)
+  for(let i=1;i<alongX;i++){
+    const xx=x+w*(i/alongX-.5)
+    if(roadDistance(xx,z-d/2)<1.2||roadDistance(xx,z+d/2)<1.2)return false
+  }
+  for(let i=1;i<alongZ;i++){
+    const zz=z+d*(i/alongZ-.5)
+    if(roadDistance(x-w/2,zz)<1.2||roadDistance(x+w/2,zz)<1.2)return false
+  }
+  return true
+}
 for(let i=1;i<hwy.length;i++){
   const [ax,az]=hwy[i-1],[bx,bz]=hwy[i],len=Math.hypot(bx-ax,bz-az)
   for(let t=40;t<len-40;t+=70+fill()*50)for(const side of [-1,1]){
     const k=t/len,x=ax+(bx-ax)*k+side*(46+fill()*18),z=az+(bz-az)*k,kind=fill()
     const w=kind<.3?30:kind<.6?40+fill()*14:24,d=kind<.3?22:kind<.6?28:18+fill()*6
     if(!open(x,z)||!fits(x,z,w,d))continue
-    add(x,z,w,d,kind<.3?6.5:kind<.6?7+fill()*2:storefrontHeight(9+fill()*4),kind<.3?'gas':kind<.6?'retail':'hotel',side<0?'E':'W');infill.corridor++
+    const h=kind<.3?6.5:kind<.6?7+fill()*2:storefrontHeight(9+fill()*4)
+    if(frontageClearsRoad(x,z,w,d)){
+      add(x,z,w,d,h,kind<.3?'gas':kind<.6?'retail':'hotel',side<0?'E':'W');infill.corridor++
+    }
   }
 }

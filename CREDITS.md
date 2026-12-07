@@ -78,3 +78,11 @@ The civic rooms follow the compressed campus context already recorded in
 The existing geographic positions derive from OpenStreetMap contributors under
 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/). Interior layouts and furniture
 locations are original game designs.
+
+## Solid terrain and water
+
+The water patterns, surface and bed materials, fish, turtles, ladders, and swimmer poses
+were created for Bentonville Getaway 6ix. Three.js supplies the previously credited
+rendering geometry and instancing. The local collision world uses Rapier from the
+project's existing dependencies. Regional water positions build on the geographic
+references credited earlier. [Solid terrain and swimming](docs/SOLID-WORLD-WATER.md)

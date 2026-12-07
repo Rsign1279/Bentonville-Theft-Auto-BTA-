@@ -89,3 +89,9 @@ The production smoke suite exercises walking and driving via keyboard, checks NP
 `VERIFY_RENDERER=swiftshader npm run verify` checks the software path (PowerShell: `$env:VERIFY_RENDERER='swiftshader'; npm run verify`). Both modes reject gameplay failures, browser errors, and external requests. The hardware smoke applies a 33 ms mean frame-time limit. The software smoke verifies that the game holds Low and records its actual 120-frame mean. The separate performance probe reports draw calls, triangles, CPU preparation and submission time, and GPU time where the adapter supports timer queries. Add `?profile` to a game URL to read the same timing fields from `window.__game.debug().renderTiming`. `OUTPUT_DIR` and `VERIFY_URL` can redirect artifacts and the preview origin.
 
 The 60 Hz loop in `src/core/loop.ts` drives `src/game.ts`, which coordinates input, actors, contracts, saves, and rendering. `src/entities/player.ts` and `src/entities/playerGait.ts` own on-foot control and animation. `src/entities/remasterVehiclePhysics.ts` and `src/core/followCamera.ts` own vehicle dynamics and camera follow. `src/world/mapData.ts` and `src/world/roadGraph.ts` define map geometry and lanes. `src/world/city.ts` streams scenery, `src/systems/weather.ts` handles daylight, and `src/systems/radio.ts` defines the stations and music credits.
+
+## Solid terrain and swimming
+
+Roadside objects, landforms and the world boundary have physical collision shapes. Swim
+from the banks or use the marked lake launch, explore below the surface, and climb out
+onto the dock or a public pool deck. [Controls, tests and screenshots](docs/SOLID-WORLD-WATER.md)

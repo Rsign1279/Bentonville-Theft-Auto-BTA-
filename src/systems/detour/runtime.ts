@@ -7,7 +7,7 @@ import type {StoryAct, StoryPose as CrewPose, StorySnapshot} from '../../online/
 import {DetourPanel} from '../../ui/detour'
 import {DetourBarriers} from '../../world/detourBarriers'
 import {FestivalDressing} from '../../world/detourFestival'
-import type {DetourGame} from './bridge'
+import type {DetourGame, GroundPose} from './bridge'
 import {DetourCampaign} from './campaign'
 import {DETOUR_MEET_UP_TALK} from './dialogue'
 import {decodeDetourSnapshot, encodeDetourSnapshot} from './net'
@@ -16,7 +16,6 @@ import {freshDetour, missionsFor} from './save'
 import type {DetourStoryId} from './storyCatalog'
 import type {DetourActor, DetourDialogueView, DetourEvent, DetourState, DetourView, LeadId} from './types'
 
-type GroundPose = {x: number; z: number; yaw: number}
 const otherLead = (lead: LeadId): LeadId => lead === 'raul' ? 'samantha' : 'raul'
 const nameOf = (lead: LeadId) => lead === 'raul' ? 'Raul' : 'Samantha'
 
@@ -184,8 +183,8 @@ export class DetourRuntime {
       this.companion.update(dt, {x:actor.x, z:actor.z, y:this.game.ground(actor.x,actor.z), yaw:actor.yaw??0}, {
         follow:c.state.companion==='follow', vehicle:roadVehicle ? {x:actor.x,z:actor.z,yaw:actor.yaw??0} : null,
         moveCircle:(x,z,toX,toZ,radius) => {
-          const p=this.game.move(x,z,toX,toZ,radius)
-          return this.barriers.moveCircle(x,z,p.x,p.z,radius)
+          const p=this.barriers.moveCircle(x,z,toX,toZ,radius)
+          return this.game.move(x,z,p.x,p.z,radius)
         }, groundHeight:this.game.ground,
       })
       const pose=this.companion.pose
@@ -197,20 +196,24 @@ export class DetourRuntime {
       const sample=this.tailTrail.at(-1)
       if (!sample || Math.hypot(sample.x-actor.x,sample.z-actor.z)>2.8) this.tailTrail.push({x:actor.x,z:actor.z,yaw})
       if (this.tailTrail.length>24) this.tailTrail.shift()
-      this.follow(this.tail,this.tailTrail[0]??actor,dt,view.tail.gap,26)
+      this.follow('tail',this.tail,this.tailTrail[0]??actor,dt,view.tail.gap,26)
       if (this.tailTrail.length>1&&Math.hypot(this.tailTrail[0].x-this.tail.x,this.tailTrail[0].z-this.tail.z)<4) this.tailTrail.shift()
     }else{this.tail=null;this.tailTrail=[]}
     if (view.escort){
       this.escort??={x:actor.x+2,z:actor.z,yaw:actor.yaw??0}
-      this.follow(this.escort,actor,dt,2.4,6.4)
+      this.follow('escort',this.escort,actor,dt,2.4,6.4)
     }else this.escort=null
   }
 
-  private follow(pose: GroundPose, target: {x: number; z: number}, dt: number, distance: number, speed: number) {
+  private follow(kind: 'tail' | 'escort', pose: GroundPose, target: {x: number; z: number},
+    dt: number, distance: number, speed: number) {
     const x=target.x-pose.x,z=target.z-pose.z,remaining=Math.hypot(x,z)
-    if (remaining<=distance) return
-    const step=Math.min(remaining-distance,dt*speed)/remaining
-    pose.x+=x*step;pose.z+=z*step;pose.yaw=Math.atan2(x,z)
+    const travel=Math.min(remaining-distance,dt*speed)
+    if (travel<=.0001) return
+    const step=travel/remaining
+    const proposed={x:pose.x+x*step,z:pose.z+z*step,yaw:Math.atan2(x,z)}
+    const next=this.game.moveSupportingActor?.(kind,pose,proposed)??proposed
+    Object.assign(pose,next)
   }
 
   hud() {

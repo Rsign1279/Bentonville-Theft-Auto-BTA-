@@ -164,3 +164,12 @@ and online moderation are part of the Phase 6 regression runs. [Realism review](
 | Ambient people | Scenery-only characters use preset reading, desk work, conversation, exercise and walking poses. They use the same in-game clothing and portrait palette as pedestrians. |
 | Other venues | Cafés, shops, museum spaces, an airfield terminal, a residential loft and everyday municipal rooms. The existing gallery print contract and vehicle services follow their established rules. |
 | Licensing and online | The new interior models, surface patterns and signs were made for the game. Indoor residents use preset local poses. Online lobbies use invite codes, preset quick-chat and moderation, and the purchase control is disabled. [Credits](CREDITS.md#interior-detail) |
+
+## Solid terrain and swimming
+
+| Area | Review |
+| --- | --- |
+| Impacts | Vehicle damage, control feedback and existing roadside recovery communicate contact. |
+| Swimming | The breath meter prompts a safe return to the surface. Exits use dry banks, docks and public pool decks. Characters wear their existing covered outfits or covered scuba gear. The Community Center and Memorial Park pools retain their safe zones. |
+| Wildlife | Fish and turtles are decorative. The water simulation treats shoreline terrain, rocks and logs as obstacles. |
+| Online | Invite codes, preset quick-chat and moderation govern multiplayer. The purchase control is disabled. |

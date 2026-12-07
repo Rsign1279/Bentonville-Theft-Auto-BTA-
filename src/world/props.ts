@@ -3,6 +3,7 @@ import {surfaceMaterial,setLighting} from '../core/remasterRendering'
 import {blockFacadeMaterial} from './blockFacades'
 import {lightSoftwareWorldVertices} from './lowWorldLighting'
 import type {VisitStaticShadowPool} from '../core/staticShadowBatches'
+import type {SolidWorld} from './solidWorld'
 
 const signalCells={greenNS:0,redNS:1,greenEW:2,redEW:3} as const
 type Signal=keyof typeof signalCells
@@ -130,7 +131,8 @@ export class Fabric {
   private isWet=false
   tier:Tier='items'
   detail=false
-  constructor(public scene:T.Scene,private readonly software=false){
+  constructor(public scene:T.Scene,private readonly software=false,
+    readonly solids?:SolidWorld,private readonly coveredSolid?:(x:number,z:number)=>boolean){
     const texture=software?{resolution:128,anisotropy:1}:undefined
     this.flatRoad=surfaceMaterial('asphalt','flat',texture) as T.MeshBasicMaterial
     this.flatPaving=surfaceMaterial('paving','flat',texture) as T.MeshBasicMaterial
@@ -165,6 +167,7 @@ export class Fabric {
     this.record(shape,x,z,color,surface,cell)
   }
   private record(shape:Shape,x:number,z:number,color:number,surface:Surface,cell:number){
+    this.recordSolid(shape,x,z,surface)
     if(this.software){
       if(surface==='glass'||surface==='turf')surface='paint'
       if(shape==='ball'||shape==='stone')shape='crown'
@@ -183,6 +186,37 @@ export class Fabric {
     const rx=(Math.abs(m[0])+Math.abs(m[4])+Math.abs(m[8]))*.6+5,ry=(Math.abs(m[1])+Math.abs(m[5])+Math.abs(m[9]))*.6+3,rz=(Math.abs(m[2])+Math.abs(m[6])+Math.abs(m[10]))*.6+5
     c.bounds.expandByPoint(v.set(x-rx,m[13]-ry,z-rz));c.bounds.expandByPoint(v.set(x+rx,m[13]+ry,z+rz))
     c[this.detail?'detail':this.tier].push({b,m:new Float32Array(m),c:col(color),cell,radius:Math.hypot(rx-5,ry-3,rz-5)})
+  }
+  private recordSolid(shape:Shape,x:number,z:number,surface:Surface){
+    const solids=this.solids
+    if(!solids||this.tier==='proxy'||surface==='lamp'||surface==='water')return
+    const matrix=dummy.matrix,{x:w,y:h,z:d}=dummy.scale
+    if(shape==='hill'||(shape==='stone'&&Math.min(w,d)>12)){
+      const geometry=this.geo[shape==='stone'&&this.software?'crown':shape]
+      solids.terrainGeometry(geometry,matrix)
+      return
+    }
+    if(shape==='roof'){
+      solids.terrainGeometry(this.geo.roof,matrix,false)
+      return
+    }
+    if(shape!=='box'&&shape!=='post'&&shape!=='taper'&&shape!=='stone'&&shape!=='circle')return
+    if(this.coveredSolid?.(x,z))return
+    const m=matrix.elements
+    const halfY=(Math.abs(m[1])+Math.abs(m[5])+Math.abs(m[9]))/2,top=m[13]+halfY
+    if(top<.16||m[13]-halfY>11||w*h*d<.016||Math.min(w,h,d)<.039)return
+    if(shape==='taper'){
+      solids.cylinder(matrix)
+    }else if(shape==='post'){
+      solids.cylinder(matrix)
+    }else if(shape==='stone'){
+      if(Math.max(w,d)>=.55)solids.terrainGeometry(this.geo[this.software?'crown':'stone'],matrix,false)
+    }else if(shape==='circle'){
+      solids.terrainGeometry(this.geo.circle,matrix,false)
+    }else{
+      const lowDeck=top<1.4&&w>1.05&&d>1.05&&h<w*.3&&h<d*.3
+      solids.box(matrix,lowDeck)
+    }
   }
   box(x:number,y:number,z:number,w:number,h:number,d:number,color:number,surface:Surface='paint',yaw=0){this.shape('box',x,y,z,w,h,d,color,surface,yaw)}
   post(x:number,y:number,z:number,w:number,h:number,color:number,surface:Surface='paint'){this.shape('post',x,y,z,w,h,w,color,surface)}

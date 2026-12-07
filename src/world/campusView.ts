@@ -1,22 +1,25 @@
+import {Matrix4, Quaternion, Vector3} from 'three'
 import type {Fabric} from './props'
 import {flowerbed, lamp, tree} from './props'
+import type {SolidWorld} from './solidWorld'
 import type {WalkableSurface} from './walkableSurface'
 import {campusList, campusSolids, lakeBellaVista, lakeSolids, stadiumParts, type Block, type Box, type Campus, type Ground} from './campuses'
 import {facadeCell} from './blockFacades'
 import {drawSchoolBlock, drawSchoolStadium} from './schoolCampusDetail'
 import {drawBellaTrailAndDam, drawThadenFieldDetail, drawThadenRunway} from './airfieldLakeDetail'
 import {drawCivicBlock, drawCivicGrounds} from './civicWorldDetail'
+import {memorialPoolDeckHeight, waterBodies} from '../systems/waterBodies'
 
 type Obstacle = {x: number; z: number; w: number; d: number}
 type Sign = {x: number; z: number; yaw: number; lines: [string, string]}
 const iron = 0x3c4746, white = 0xf4f2ea, trim = 0xd8d0bd, asphalt = 0x55585a, walk = 0xc7bea8
 
 /** Builds the civic landmarks into the shared static batches (no new materials). */
-export function buildCampuses(f: Fabric, walkable: WalkableSurface, obstacles: Obstacle[], software: boolean) {
+export function buildCampuses(f: Fabric, walkable: WalkableSurface, obstacles: Obstacle[], software: boolean, solids?: SolidWorld) {
   for (const c of campusList) {
     lot(f, walkable, c)
     for (const b of c.blocks) block(f, b, c, software)
-    for (const g of c.grounds ?? []) ground(f, walkable, g)
+    for (const g of c.grounds ?? []) ground(f, walkable, g, solids)
     drawCivicGrounds(f, c)
     if (c.id === 'airport') drawThadenFieldDetail(f)
     if (c.entrance) facadeSigns(f, c)
@@ -179,7 +182,7 @@ function pavilion(f: Fabric, x: number, z: number, w: number, d: number, roof = 
 }
 
 /** Outdoor grounds: park features, sports fields and the airfield. */
-function ground(f: Fabric, walkable: WalkableSurface, g: Ground) {
+function ground(f: Fabric, walkable: WalkableSurface, g: Ground, solids?: SolidWorld) {
   const {x, z, w, d} = g
   if (g.kind === 'path') {
     // Walking loop: a 3 m path around the park, with distance posts and shade trees.
@@ -243,9 +246,43 @@ function ground(f: Fabric, walkable: WalkableSurface, g: Ground) {
     for (const s of [-1, 1]) f.box(x, 3.2, z + s * d / 2, w, .08, .08, iron)
     f.plaque(x, 2.5, z + d / 2 + .1, 12, .8, 0, 'TENNIS  ·  PICKLEBALL', '#2f4f6f', '#f7e7b0', false)
   } else if (g.kind === 'pool') {
-    f.box(x, .1, z, w + 8, .04, d + 8, 0xd8d4c8)
-    f.box(x, .12, z, w, .04, d, 0x3f9fc6)
-    for (let i = 1; i < 6; i++) f.box(x - w / 2 + i * w / 6, .15, z, .09, .03, d - 1, i % 2 ? 0xf2dd55 : 0xd8452f)
+    const deck = (cx: number, cz: number, width: number, depth: number) => {
+      const thickness = .048, centerY = memorialPoolDeckHeight - thickness / 2
+      f.box(cx, centerY, cz, width, thickness, depth, 0xd8d4c8, 'paving')
+      walkable.add(cx, cz, width, depth, memorialPoolDeckHeight)
+      solids?.boxAt(cx, centerY, cz, width, thickness, depth, 0, true)
+    }
+    // Deck and coping sit outside the shared basin and leave the water and bed visible.
+    for (const s of [-1, 1]) {
+      deck(x + s * (w / 2 + 2), z, 4, d)
+      deck(x, z + s * (d / 2 + 2), w + 8, 4)
+      f.box(x + s * (w / 2 + .14), memorialPoolDeckHeight + .008, z, .28, .018, d, 0xf0e8d7, 'stone')
+      f.box(x, memorialPoolDeckHeight + .008, z + s * (d / 2 + .14), w + .56, .018, .28, 0xf0e8d7, 'stone')
+    }
+    const axis = new Vector3(), position = new Vector3(), scale = new Vector3(), up = new Vector3(0,1,0)
+    const transform = new Matrix4(), rotation = new Quaternion()
+    const ladderBar = (ax: number, ay: number, az: number, bx: number, by: number, bz: number,
+      width: number, depth: number, color: number) => {
+      f.bar(ax, ay, az, bx, by, bz, width, color, 'paint', 'box', depth)
+      if (!solids) return
+      axis.set(bx - ax, by - ay, bz - az)
+      const length = axis.length()
+      position.set((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2)
+      rotation.setFromUnitVectors(up, axis.divideScalar(length))
+      solids.box(transform.compose(position, rotation, scale.set(width, length, depth)))
+    }
+    for (const {rungs} of waterBodies.memorialPool.ladders ?? []) {
+      const rail = 0xbcc9ca, step = 0x819293, riserX = rungs.x - .15
+      for (const s of [-1, 1]) {
+        const railZ = rungs.z + s * .34
+        ladderBar(riserX, -.86, railZ, riserX, .69, railZ, .052, .052, rail)
+        ladderBar(riserX, .69, railZ, rungs.x + .12, .89, railZ, .052, .052, rail)
+        ladderBar(rungs.x + .12, .89, railZ, rungs.x + .37, .81, railZ, .052, .052, rail)
+        ladderBar(rungs.x + .37, .81, railZ, rungs.x + .42, memorialPoolDeckHeight, railZ, .052, .052, rail)
+      }
+      for (const height of [-.78, -.56, -.34, -.14])
+        ladderBar(riserX, height, rungs.z - .37, riserX, height, rungs.z + .37, .11, .042, step)
+    }
     for (const s of [-1, 1]) f.box(x + s * (w / 2 + 4), .6, z, .08, 1.2, d + 8, 0x9aa3a5)
     f.box(x, .6, z + d / 2 + 4, w + 8, 1.2, .08, 0x9aa3a5)
     f.post(x + w / 2 + 1.5, 1.2, z + 2, .2, 2.4, white)
