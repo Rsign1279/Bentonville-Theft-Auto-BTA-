@@ -10,7 +10,7 @@
  *
  * Env: LOBBIES (100), PLAYERS (10), DURATION seconds of steady state (30), RAMP joins/s (100),
  * HZ client send rate (15, `pace` still obeyed), LAYOUT (mixed | cluster | spread), STAGES,
- * WARMUP seconds between "all welcomed" and measuring (5), CLIENT_THREADS (2) worker threads that
+ * MOVE (1; 0 = join, place once, then only heartbeats: measures connection capacity), WARMUP seconds between "all welcomed" and measuring (5), CLIENT_THREADS (2) worker threads that
  * generate clients, ONLINE_PORT (18900), FAIL_JOIN_PCT (1), FAIL_P95_MS (250), FAIL_CLOSE_PCT (1).
  *
  * Layout "mixed": in each lobby ~60% of players drive together in a cluster (within ~40 m), ~30%
@@ -41,7 +41,7 @@ const HEARTBEAT = '{"t":"hb"}', HEARTBEAT_MS = 10000;
 
 // ============================================================================ worker thread
 function workerMain() {
-  const {base, lobbies, players: P, hz: startHz, layout, ramp, startAt, epoch, threadId} = workerData;
+  const {base, lobbies, players: P, hz: startHz, layout, ramp, startAt, epoch, threadId, move} = workerData;
   const wsBase = base.replace(/^http/, 'ws');
   const eld = monitorEventLoopDelay({resolution: 5});
   eld.enable();
@@ -180,7 +180,7 @@ function workerMain() {
     const now = performance.now();
     for (const p of all) {
       if (!p.welcomed || p.closed || p.byeSent) continue;
-      if (now >= p.nextSend) {
+      if (move && now >= p.nextSend) {
         const interval = 1000 / p.hz;
         // Never bank more than one interval (same as the real client).
         p.nextSend = Math.max(p.nextSend + interval, now - interval + 1);
@@ -283,7 +283,7 @@ async function main() {
   const cfg = {
     duration: num('DURATION', 30), ramp: num('RAMP', 100), hz: num('HZ', 15), layout: env.LAYOUT || 'mixed', warmup: num('WARMUP', 5),
     threads: Math.max(1, num('CLIENT_THREADS', 2)), port: num('ONLINE_PORT', 18900),
-    failJoinPct: num('FAIL_JOIN_PCT', 1), failP95: num('FAIL_P95_MS', 250), failClosePct: num('FAIL_CLOSE_PCT', 1), retries: num('RETRIES', 2), maxServerRssMB: num('MAX_SERVER_RSS_MB', 4000),
+    failJoinPct: num('FAIL_JOIN_PCT', 1), failP95: num('FAIL_P95_MS', 250), failClosePct: num('FAIL_CLOSE_PCT', 1), retries: num('RETRIES', 2), move: num('MOVE', 1) !== 0, maxServerRssMB: num('MAX_SERVER_RSS_MB', 4000),
   };
   for (const s of stages) if (!(s.lobbies > 0 && s.players >= 2 && s.players <= 32)) throw new Error(`bad stage ${JSON.stringify(s)} (players 2..32)`);
 
@@ -308,7 +308,7 @@ async function main() {
   let failed = false;
   for (const [si, stage] of stages.entries()) {
     const label = `${stage.lobbies}x${stage.players}`;
-    console.log(`\n=== stage ${label}: ${stage.lobbies * stage.players} players, ${cfg.duration} s steady, ramp ${cfg.ramp}/s, layout ${cfg.layout}, ${cfg.threads} client thread(s)`);
+    console.log(`\n=== stage ${label}: ${stage.lobbies * stage.players} players${cfg.move ? '' : ' (idle: MOVE=0)'}, ${cfg.duration} s steady, ramp ${cfg.ramp}/s, layout ${cfg.layout}, ${cfg.threads} client thread(s)`);
     let result;
     for (let attempt = 0; attempt <= cfg.retries; attempt++) {
       const before = sourceFingerprint();
@@ -403,7 +403,7 @@ async function runStage(stage, cfg, startServer, setCurrent) {
   };
   for (let t = 0; t < T; t++) {
     const mine = codes.map((code, li) => ({code, li})).filter(({li}) => li % T === t);
-    const w = new Worker(new URL(import.meta.url), {workerData: {base: server.url, lobbies: mine, players: PLAYERS, hz: cfg.hz, layout: cfg.layout, ramp: cfg.ramp / T, startAt, epoch, threadId: t}});
+    const w = new Worker(new URL(import.meta.url), {workerData: {base: server.url, lobbies: mine, players: PLAYERS, hz: cfg.hz, layout: cfg.layout, move: cfg.move, ramp: cfg.ramp / T, startAt, epoch, threadId: t}});
     w.on('message', msg => onEv(w, msg));
     w.on('error', e => { console.error(`client thread ${t} crashed`, e); inbox.set(`crash${t}`, String(e)); });
     workers.push(w);
@@ -525,7 +525,7 @@ async function runStage(stage, cfg, startServer, setCurrent) {
   const joinFailPct = 100 * joinFailCount / total;
   if (joinFailPct > cfg.failJoinPct) failures.push(`join failures ${joinFailPct.toFixed(2)}% > ${cfg.failJoinPct}%`);
   const p95 = pct(.95);
-  if (p95 === null || p95 > cfg.failP95) failures.push(`p95 latency ${p95 === null ? 'n/a' : p95.toFixed(1) + ' ms'} > ${cfg.failP95} ms`);
+  if (cfg.move && (p95 === null || p95 > cfg.failP95)) failures.push(`p95 latency ${p95 === null ? 'n/a' : p95.toFixed(1) + ' ms'} > ${cfg.failP95} ms`);
   const closePct = 100 * unexpectedCount / Math.max(1, welcomed);
   if (closePct > cfg.failClosePct) failures.push(`unexpected closes ${closePct.toFixed(2)}% > ${cfg.failClosePct}%`);
   if (guard) failures.push(`memory guard: ${guard}`);
@@ -533,7 +533,7 @@ async function runStage(stage, cfg, startServer, setCurrent) {
 
   return {
     stage: `${LOBBIES}x${PLAYERS}`, date: new Date().toISOString(), lobbies: LOBBIES, playersPerLobby: PLAYERS, players: total,
-    pass: !failures.length, failures, memoryGuard: guard,
+    pass: !failures.length, failures, memoryGuard: guard, moving: cfg.move,
     serverVars: vars, serverStartS: round(serverUp / 1000, 1),
     lobbiesCreated: created, lobbyCreateErrors: createErrors, lobbyCreateS: round(createMs / 1000, 2),
     welcomed, joinFailures, joinFailPct: round(joinFailPct, 3),
