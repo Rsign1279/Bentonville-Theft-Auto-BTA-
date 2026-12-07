@@ -48,6 +48,7 @@ function workerMain() {
   // Steady-state counters (only while measuring) and whole-run counters.
   let measuring = false, finishing = false;
   const hist = new Uint32Array(HIST_BUCKETS + 1), histFull = new Uint32Array(HIST_BUCKETS + 1);
+  const roleHist = {}; // sender role@rate -> 1 ms buckets up to 2 s, deltas only
   const fresh = () => ({sentSt: 0, sentHb: 0, sentBytes: 0, naiveSameRate: 0, recvMsgs: 0, recvBytes: 0, recvByType: {},
     dNear: 0, dBand: 0, dFar: 0, pairNear: 0, pairBand: 0, pairFar: 0, latSamples: 0, fullSamples: 0, dWithX: 0, dDup: 0, dUnmatched: 0, fix: 0, measuredMs: 0});
   let m = fresh();
@@ -149,7 +150,7 @@ function workerMain() {
         const ms = nowPerf - t0, bin = Math.min(HIST_BUCKETS, Math.max(0, Math.floor(ms / HIST_STEP_MS)));
         // Full states (they carry k) include the snapshot a mover gets of a peer it just came near,
         // which is that peer's last state and can be up to one paced interval old: kept apart.
-        if (msg.k !== undefined) { histFull[bin]++; m.fullSamples++; } else { hist[bin]++; m.latSamples++; }
+        if (msg.k !== undefined) { histFull[bin]++; m.fullSamples++; } else { hist[bin]++; m.latSamples++; const rk = `${s.role.kind}@${s.hz}`; (roleHist[rk] ??= new Uint32Array(2001))[Math.min(2000, Math.floor(ms))]++; }
         return;
       }
       default: return;
@@ -230,7 +231,7 @@ function workerMain() {
 
   parentPort.on('message', async cmd => {
     if (cmd.cmd === 'measure' && cmd.on) {
-      m = fresh(); hist.fill(0); histFull.fill(0); eld.reset(); measuring = true; measureStartPerf = performance.now();
+      m = fresh(); hist.fill(0); histFull.fill(0); for (const k in roleHist) delete roleHist[k]; eld.reset(); measuring = true; measureStartPerf = performance.now();
     } else if (cmd.cmd === 'measure' && !cmd.on) {
       measuring = false;
       m.measuredMs = performance.now() - measureStartPerf;
@@ -238,7 +239,7 @@ function workerMain() {
       for (const p of all) if (p.welcomed && !p.closed) hzNow[p.hz] = (hzNow[p.hz] ?? 0) + 1;
       const kinds = {};
       for (const p of all) if (p.welcomed && !p.closed) kinds[`${p.role.kind}@${p.hz}`] = (kinds[`${p.role.kind}@${p.hz}`] ?? 0) + 1;
-      parentPort.postMessage({ev: 'measured', threadId, m, hist: Array.from(hist), histFull: Array.from(histFull), hzNow, kinds,
+      parentPort.postMessage({ev: 'measured', threadId, m, hist: Array.from(hist), histFull: Array.from(histFull), roleHist: Object.fromEntries(Object.entries(roleHist).map(([k, v]) => [k, Array.from(v)])), hzNow, kinds,
         eld: {p50: eld.percentile(50) / 1e6, p99: eld.percentile(99) / 1e6, max: eld.max / 1e6, mean: eld.mean / 1e6}});
     } else if (cmd.cmd === 'finish') {
       finishing = true;
@@ -448,7 +449,7 @@ async function runStage(stage, cfg, startServer, setCurrent) {
   // --- Aggregate.
   const M = fresh2();
   const hist = new Float64Array(HIST_BUCKETS + 1), histFull = new Float64Array(HIST_BUCKETS + 1);
-  const hzNow = {}, kinds = {}, eld = [];
+  const hzNow = {}, kinds = {}, eld = [], roleH = {};
   for (const r of measured) {
     for (const [k, v] of Object.entries(r.m)) {
       if (k === 'recvByType') for (const [t, n] of Object.entries(v)) M.recvByType[t] = (M.recvByType[t] ?? 0) + n;
@@ -457,6 +458,7 @@ async function runStage(stage, cfg, startServer, setCurrent) {
     }
     r.hist.forEach((n, i) => { hist[i] += n; });
     r.histFull.forEach((n, i) => { histFull[i] += n; });
+    for (const [k, v] of Object.entries(r.roleHist)) { roleH[k] ??= new Float64Array(2001); v.forEach((n, i) => { roleH[k][i] += n; }); }
     for (const [k, v] of Object.entries(r.hzNow)) hzNow[k] = (hzNow[k] ?? 0) + v;
     for (const [k, v] of Object.entries(r.kinds)) kinds[k] = (kinds[k] ?? 0) + v;
     eld.push(r.eld);
@@ -549,7 +551,7 @@ async function runStage(stage, cfg, startServer, setCurrent) {
     },
     paceMessages: pace,
     fixMessages: fixTotal,
-    latencyMs: {samples: M.latSamples, p50: round(pct(.5), 2), p95: round(p95, 2), p99: round(pct(.99), 2), max: round(histMax(hist), 1), fullStateAgeMs: {samples: M.fullSamples, p50: round(histQuantile(histFull, .5), 1), p95: round(histQuantile(histFull, .95), 1), p99: round(histQuantile(histFull, .99), 1), note: 'full states (far 1/s updates and range-entry snapshots); a range-entry snapshot of a paced peer is up to 500 ms old by design'}, deltasWithX: M.dWithX, duplicates: M.dDup, unmatched: M.dUnmatched},
+    latencyMs: {samples: M.latSamples, p50: round(pct(.5), 2), p95: round(p95, 2), p99: round(pct(.99), 2), max: round(histMax(hist), 1), bySenderRole: Object.fromEntries(Object.entries(roleH).map(([k, h]) => { const q = f => { let t = 0; for (const n of h) t += n; let a = 0; for (let i = 0; i < h.length; i++) { a += h[i]; if (a >= f * t) return i + .5; } return null; }; let t = 0; for (const n of h) t += n; return [k, {samples: t, p50: q(.5), p95: q(.95), p99: q(.99)}]; })), fullStateAgeMs: {samples: M.fullSamples, p50: round(histQuantile(histFull, .5), 1), p95: round(histQuantile(histFull, .95), 1), p99: round(histQuantile(histFull, .99), 1), note: 'full states (far 1/s updates and range-entry snapshots); a range-entry snapshot of a paced peer is up to 500 ms old by design'}, deltasWithX: M.dWithX, duplicates: M.dDup, unmatched: M.dUnmatched},
     closes: {unexpected, unexpectedCount, afterBye: closesAfterBye, lingeringAfterBye: lingering},
     server: {...steady, peak: sampler.peak(), processes: sampler.names(), exitedCleanly},
     client: {threads: T, cpuPct: round(clientCpuPct, 1), cpuPctPerThreadAvg: round(clientCpuPct / T, 1), eventLoopDelayMs: eld.map(e => ({p50: round(e.p50, 1), p99: round(e.p99, 1), max: round(e.max, 1)})), saturated: clientSaturated},

@@ -23,12 +23,12 @@ async function waitFor(fn, label, ms = 10000) {
 }
 
 /** A raw protocol client. */
-function client(base, code, id = sid()) {
+function client(base, code, id = sid(), pt) {
   const ws = new WebSocket(`${base.replace(/^http/, 'ws')}/lobbies/${code}/ws`);
   const c = {ws, sid: id, code, inbox: [], closed: null, welcome: null, you: 0, peers: new Map(), host: 0,
     send: m => ws.send(typeof m === 'string' ? m : JSON.stringify(m)),
     of: t => c.inbox.filter(m => m.t === t)};
-  ws.addEventListener('open', () => c.send({t: 'hello', v: 2, sid: id}));
+  ws.addEventListener('open', () => c.send({t: 'hello', v: 2, sid: id, ...(pt !== undefined ? {pt} : {})}));
   ws.addEventListener('message', e => {
     const m = JSON.parse(e.data);
     c.inbox.push(m);
@@ -58,6 +58,11 @@ try {
   const base = server.url;
   console.log(`wrangler dev up at ${base}`);
   // --- HTTP surface
+  {
+    const health = await (await fetch(`${base}/health`)).json();
+    ok(JSON.stringify(Object.keys(health).sort()) === '["lobbies","ok","online","players"]' && health.ok === true && health.online === 'on'
+      && Number.isInteger(health.lobbies) && Number.isInteger(health.players), `/health is counts only (${JSON.stringify(health)})`);
+  }
   ok((await fetch(`${base}/lobbies`)).status === 404, 'no public lobby list (GET /lobbies is 404)');
   ok((await fetch(`${base}/lobbies/AAAAAA/ws`)).status === 400, 'malformed codes are rejected');
   const ghost = client(base, 'BCDFGH');
@@ -234,8 +239,44 @@ try {
   ok(s1.welcome.max === 2 && s3.closed === 4005, 'lobby size is configurable');
   all.push(s1, s2);
 
+  // --- Anonymous profiles: create, play with the token, server-measured progress, restore, delete.
+  {
+    const made = await fetch(`${base}/profiles`, {method: 'POST'});
+    const profile = await made.json();
+    ok(made.status === 201 && /^p1\./.test(profile.token) && /^[A-Z0-9]{4}(-[A-Z0-9]{4}){3}$/.test(profile.recovery) && profile.stats?.sessions === 0,
+      'a new anonymous profile returns a token and a one-time recovery code');
+    const me = token => fetch(`${base}/profiles/me`, {headers: {Authorization: `Bearer ${token}`}});
+    const code = await createLobby(base);
+    const player = client(base, code, sid(), profile.token);
+    await waitFor(() => player.welcome, 'profile player welcome');
+    ok(player.welcome.pf === 1, 'joining with a valid profile token: welcome says pf:1');
+    let x = 100;
+    player.send({t: 'st', s: 1, x, y: 0, z: 100, r: 0, k: 0, a: 1, l: 0, w: 1});
+    for (let i = 2; i <= 36; i++) { await sleep(1000 / 15); x += .6; player.send({t: 'st', s: i, x: Math.round(x * 100) / 100}); }
+    player.send({t: 'bye'});
+    await waitFor(() => player.closed !== null, 'profile player leaves');
+    let stats = null;
+    for (let i = 0; i < 50 && !(stats?.sessions >= 1); i++) { await sleep(100); stats = (await (await me(profile.token)).json()).stats; }
+    ok(stats?.sessions >= 1 && stats.hosted >= 1 && stats.distanceM >= 15 && stats.distanceM <= 30 && stats.playSeconds >= 1,
+      `progress is measured by the server and credited on leave (${JSON.stringify(stats)})`);
+    const restore = await fetch(`${base}/profiles/restore`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({code: profile.recovery.toLowerCase()})});
+    const restored = await restore.json();
+    ok(restore.status === 200 && restored.token !== profile.token && restored.recovery !== profile.recovery && restored.stats.sessions === stats.sessions,
+      'the recovery code restores the profile with a fresh code');
+    ok((await me(profile.token)).status === 401 && (await me(restored.token)).status === 200, 'restoring signs the old device out (old token 401)');
+    ok((await fetch(`${base}/profiles/restore`, {method: 'POST', body: JSON.stringify({code: profile.recovery})})).status === 404, 'a used recovery code cannot be reused');
+    const stale = client(base, code, sid(), profile.token), junk = client(base, code, sid(), 'p1.not-a-real-token');
+    await waitFor(() => stale.welcome && junk.welcome, 'stale and malformed tokens still join');
+    ok(!('pf' in stale.welcome) && !('pf' in junk.welcome), 'a stale or malformed profile token still joins, without pf');
+    stale.send({t: 'bye'}); junk.send({t: 'bye'});
+    const del = await fetch(`${base}/profiles/me`, {method: 'DELETE', headers: {Authorization: `Bearer ${restored.token}`}});
+    ok(del.status === 204 && (await me(restored.token)).status === 401, 'deleting the profile signs it out (401)');
+    ok((await me('p1.forged')).status === 401 && (await fetch(`${base}/profiles/me`)).status === 401, 'missing or forged tokens are 401');
+    ok(!server.log().includes(profile.token.split('.')[1]) && !server.log().includes(profile.recovery), 'logs never contain profile ids, tokens or recovery codes');
+  }
+
   // --- Lobby creation is rate-limited per address.
-  let created = LOBBIES + 1, refused = 0;
+  let created = LOBBIES + 2, refused = 0;
   while (created < CREATE_LIMIT + 3) { const r = await fetch(`${base}/lobbies`, {method: 'POST'}); if (r.status === 429) { refused++; } created++; }
   ok(refused === 3, `lobby creation is rate-limited per address (${CREATE_LIMIT} per 10 minutes here)`);
 
