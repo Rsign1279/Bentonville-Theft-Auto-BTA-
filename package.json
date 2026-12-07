@@ -16,6 +16,7 @@
     "server:dev": "npm run dev --prefix server",
     "server:typecheck": "npm run typecheck --prefix server",
     "verify:online-server": "node tools/online-server-harness.mjs",
+    "verify:online-limits": "node tools/online-server-limits.mjs",
     "load:online": "node tools/online-load.mjs",
     "verify:online": "node tools/verify-online.mjs"
   },

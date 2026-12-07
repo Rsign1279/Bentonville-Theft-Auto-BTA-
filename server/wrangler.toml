@@ -63,3 +63,9 @@ crons = ["17 9 * * *"]
 
 [observability]
 enabled = true
+
+# Keep console.log lines (reports, moderation, errors) but skip the automatic per-invocation
+# log entry, so every WebSocket message does not create a billable log line.
+[observability.logs]
+enabled = true
+invocation_logs = false

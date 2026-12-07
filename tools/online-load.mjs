@@ -30,7 +30,10 @@ import {cpus, loadavg} from 'node:os';
 import {fileURLToPath} from 'node:url';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const HIST_STEP_MS = 0.1, HIST_BUCKETS = 100000; // 0.1 ms buckets up to 10 s, plus overflow
+const HIST_STEP_MS = 0.1, FINE = 100000, COARSE_MS = 100, HIST_BUCKETS = FINE + 2900; // 0.1 ms buckets to 10 s, then 100 ms buckets to 300 s
+const binOf = ms => (ms < FINE * HIST_STEP_MS ? Math.max(0, Math.floor(ms / HIST_STEP_MS)) : Math.min(HIST_BUCKETS, FINE + Math.floor((ms - FINE * HIST_STEP_MS) / COARSE_MS)));
+const msOf = i => (i < FINE ? (i + 0.5) * HIST_STEP_MS : FINE * HIST_STEP_MS + (i - FINE + 0.5) * COARSE_MS);
+const SENT_KEEP = 1024; // send times remembered per player (68 s at 15 Hz), so even a long server backlog still matches
 const SPEED = 15; // m/s, everyone drives east
 const ORIGIN_X = -3000;
 const NEAR_ENTER = 300, NEAR_EXIT = 360, SEND_HZ = 15;
@@ -147,10 +150,10 @@ function workerMain() {
         p.lastX.set(msg.p, key);
         const t0 = s.sent.get(key);
         if (t0 === undefined) { m.dUnmatched++; return; }
-        const ms = nowPerf - t0, bin = Math.min(HIST_BUCKETS, Math.max(0, Math.floor(ms / HIST_STEP_MS)));
+        const ms = nowPerf - t0, bin = binOf(ms);
         // Full states (they carry k) include the snapshot a mover gets of a peer it just came near,
         // which is that peer's last state and can be up to one paced interval old: kept apart.
-        if (msg.k !== undefined) { histFull[bin]++; m.fullSamples++; } else { hist[bin]++; m.latSamples++; const rk = `${s.role.kind}@${s.hz}`; (roleHist[rk] ??= new Uint32Array(2001))[Math.min(2000, Math.floor(ms))]++; }
+        if (msg.k !== undefined) { histFull[bin]++; m.fullSamples++; } else { hist[bin]++; m.latSamples++; const rk = `${s.role.kind}@${s.hz}`; (roleHist[rk] ??= new Uint32Array(3001))[ms < 2000 ? Math.floor(ms) : Math.min(3000, 2000 + Math.floor((ms - 2000) / 100))]++; }
         return;
       }
       default: return;
@@ -164,7 +167,7 @@ function workerMain() {
     const msg = place || !p.lastSentKey ? {t: 'st', s: ++p.seq, x: qx, y: 0, z: qz, r, k: 1, a: 3, l: 0, ...(place ? {w: 1} : {})} : {t: 'st', s: ++p.seq, x: qx, z: qz};
     const key = Math.round(qx * 100);
     p.sent.set(key, nowPerf);
-    if (p.sent.size > 256) p.sent.delete(p.sent.keys().next().value);
+    if (p.sent.size > SENT_KEEP) p.sent.delete(p.sent.keys().next().value);
     p.lastSentKey = key;
     const text = JSON.stringify(msg);
     try { p.ws.send(text); } catch { return; }
@@ -280,7 +283,7 @@ async function main() {
   const cfg = {
     duration: num('DURATION', 30), ramp: num('RAMP', 100), hz: num('HZ', 15), layout: env.LAYOUT || 'mixed', warmup: num('WARMUP', 5),
     threads: Math.max(1, num('CLIENT_THREADS', 2)), port: num('ONLINE_PORT', 18900),
-    failJoinPct: num('FAIL_JOIN_PCT', 1), failP95: num('FAIL_P95_MS', 250), failClosePct: num('FAIL_CLOSE_PCT', 1), retries: num('RETRIES', 2),
+    failJoinPct: num('FAIL_JOIN_PCT', 1), failP95: num('FAIL_P95_MS', 250), failClosePct: num('FAIL_CLOSE_PCT', 1), retries: num('RETRIES', 2), maxServerRssMB: num('MAX_SERVER_RSS_MB', 4000),
   };
   for (const s of stages) if (!(s.lobbies > 0 && s.players >= 2 && s.players <= 32)) throw new Error(`bad stage ${JSON.stringify(s)} (players 2..32)`);
 
@@ -428,8 +431,14 @@ async function runStage(stage, cfg, startServer, setCurrent) {
   const box0 = boxCpu();
   for (const w of workers) w.postMessage({cmd: 'measure', on: true});
   const steadyTick = setInterval(() => process.stdout.write(`\r  steady ${Math.round((performance.now() - wall0) / 1000)}/${cfg.duration} s  server CPU ${sampler.last().cpuPct.toFixed(0)}%  RSS ${sampler.last().rssMB.toFixed(0)} MB   `), 1000);
-  await sleep(cfg.duration * 1000);
-  clearInterval(steadyTick); process.stdout.write('\n');
+  let guard = null;
+  while (performance.now() - wall0 < cfg.duration * 1000) {
+    await sleep(250);
+    // The box is shared: a server that cannot keep up queues messages and its memory climbs without bound.
+    if (sampler.last().rssMB > cfg.maxServerRssMB) { guard = `server RSS ${sampler.last().rssMB.toFixed(0)} MB > ${cfg.maxServerRssMB} MB after ${((performance.now() - wall0) / 1000).toFixed(1)} s`; break; }
+  }
+  clearInterval(steadyTick);
+  if (guard) console.log(`\nmemory guard: ${guard}; ending the stage early`); process.stdout.write('\n');
   for (const w of workers) w.postMessage({cmd: 'measure', on: false});
   const measured = await waitAll('measured', 20000);
   const cpu1 = process.cpuUsage(cpu0), wallS = (performance.now() - wall0) / 1000;
@@ -458,7 +467,7 @@ async function runStage(stage, cfg, startServer, setCurrent) {
     }
     r.hist.forEach((n, i) => { hist[i] += n; });
     r.histFull.forEach((n, i) => { histFull[i] += n; });
-    for (const [k, v] of Object.entries(r.roleHist)) { roleH[k] ??= new Float64Array(2001); v.forEach((n, i) => { roleH[k][i] += n; }); }
+    for (const [k, v] of Object.entries(r.roleHist)) { roleH[k] ??= new Float64Array(3001); v.forEach((n, i) => { roleH[k][i] += n; }); }
     for (const [k, v] of Object.entries(r.hzNow)) hzNow[k] = (hzNow[k] ?? 0) + v;
     for (const [k, v] of Object.entries(r.kinds)) kinds[k] = (kinds[k] ?? 0) + v;
     eld.push(r.eld);
@@ -519,11 +528,12 @@ async function runStage(stage, cfg, startServer, setCurrent) {
   if (p95 === null || p95 > cfg.failP95) failures.push(`p95 latency ${p95 === null ? 'n/a' : p95.toFixed(1) + ' ms'} > ${cfg.failP95} ms`);
   const closePct = 100 * unexpectedCount / Math.max(1, welcomed);
   if (closePct > cfg.failClosePct) failures.push(`unexpected closes ${closePct.toFixed(2)}% > ${cfg.failClosePct}%`);
+  if (guard) failures.push(`memory guard: ${guard}`);
   if (created < LOBBIES) failures.push(`only ${created}/${LOBBIES} lobbies created`);
 
   return {
     stage: `${LOBBIES}x${PLAYERS}`, date: new Date().toISOString(), lobbies: LOBBIES, playersPerLobby: PLAYERS, players: total,
-    pass: !failures.length, failures,
+    pass: !failures.length, failures, memoryGuard: guard,
     serverVars: vars, serverStartS: round(serverUp / 1000, 1),
     lobbiesCreated: created, lobbyCreateErrors: createErrors, lobbyCreateS: round(createMs / 1000, 2),
     welcomed, joinFailures, joinFailPct: round(joinFailPct, 3),
@@ -551,7 +561,7 @@ async function runStage(stage, cfg, startServer, setCurrent) {
     },
     paceMessages: pace,
     fixMessages: fixTotal,
-    latencyMs: {samples: M.latSamples, p50: round(pct(.5), 2), p95: round(p95, 2), p99: round(pct(.99), 2), max: round(histMax(hist), 1), bySenderRole: Object.fromEntries(Object.entries(roleH).map(([k, h]) => { const q = f => { let t = 0; for (const n of h) t += n; let a = 0; for (let i = 0; i < h.length; i++) { a += h[i]; if (a >= f * t) return i + .5; } return null; }; let t = 0; for (const n of h) t += n; return [k, {samples: t, p50: q(.5), p95: q(.95), p99: q(.99)}]; })), fullStateAgeMs: {samples: M.fullSamples, p50: round(histQuantile(histFull, .5), 1), p95: round(histQuantile(histFull, .95), 1), p99: round(histQuantile(histFull, .99), 1), note: 'full states (far 1/s updates and range-entry snapshots); a range-entry snapshot of a paced peer is up to 500 ms old by design'}, deltasWithX: M.dWithX, duplicates: M.dDup, unmatched: M.dUnmatched},
+    latencyMs: {samples: M.latSamples, p50: round(pct(.5), 2), p95: round(p95, 2), p99: round(pct(.99), 2), max: round(histMax(hist), 1), bySenderRole: Object.fromEntries(Object.entries(roleH).map(([k, h]) => { const q = f => { let t = 0; for (const n of h) t += n; let a = 0; for (let i = 0; i < h.length; i++) { a += h[i]; if (a >= f * t) return i < 2000 ? i + .5 : 2000 + (i - 2000 + .5) * 100; } return null; }; let t = 0; for (const n of h) t += n; return [k, {samples: t, p50: q(.5), p95: q(.95), p99: q(.99)}]; })), fullStateAgeMs: {samples: M.fullSamples, p50: round(histQuantile(histFull, .5), 1), p95: round(histQuantile(histFull, .95), 1), p99: round(histQuantile(histFull, .99), 1), note: 'full states (far 1/s updates and range-entry snapshots); a range-entry snapshot of a paced peer is up to 500 ms old by design'}, deltasWithX: M.dWithX, duplicates: M.dDup, unmatched: M.dUnmatched},
     closes: {unexpected, unexpectedCount, afterBye: closesAfterBye, lingeringAfterBye: lingering},
     server: {...steady, peak: sampler.peak(), processes: sampler.names(), exitedCleanly},
     client: {threads: T, cpuPct: round(clientCpuPct, 1), cpuPctPerThreadAvg: round(clientCpuPct / T, 1), eventLoopDelayMs: eld.map(e => ({p50: round(e.p50, 1), p99: round(e.p99, 1), max: round(e.max, 1)})), saturated: clientSaturated},
@@ -584,10 +594,10 @@ function histQuantile(h, q) {
   if (!total) return null;
   const want = q * total;
   let acc = 0;
-  for (let i = 0; i < h.length; i++) { acc += h[i]; if (acc >= want) return (i + 0.5) * HIST_STEP_MS; }
+  for (let i = 0; i < h.length; i++) { acc += h[i]; if (acc >= want) return msOf(i); }
   return null;
 }
-function histMax(h) { for (let i = h.length - 1; i >= 0; i--) if (h[i]) return (i + 1) * HIST_STEP_MS; return null; }
+function histMax(h) { for (let i = h.length - 1; i >= 0; i--) if (h[i]) return msOf(i); return null; }
 
 // ---------------------------------------------------------------- /proc sampling of the wrangler process group
 const CLK = 100, PAGE = 4096;

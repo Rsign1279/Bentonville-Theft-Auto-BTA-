@@ -169,6 +169,10 @@ export default {
       if (request.headers.get('Upgrade') !== 'websocket') return json({error: 'upgrade'}, 426, headers)
       if (onlineOff(env)) return refuseSocket('off')
       if (!joins.allow(address(request), Date.now(), numberVar(env.JOIN_LIMIT, JOIN_LIMIT))) return refuseSocket('rate')
+      // The player soft cap applies to joins too (otherwise existing lobbies could grow to
+      // MAX_LOBBIES x 32). Totals are cached and approximate, so this is a soft limit.
+      const t = await totals(env)
+      if (t && t.players >= numberVar(env.MAX_ONLINE_PLAYERS, MAX_ONLINE_PLAYERS)) return refuseSocket('busy')
       try {
         const stub = env.LOBBY.get(env.LOBBY.idFromName(match[1]))
         return await stub.fetch(new Request('https://lobby/ws', request))
