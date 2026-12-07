@@ -632,10 +632,10 @@
     --radar-size: 49px;
   }
 
-  .oz-hud .oz-task { max-width: 50vw; padding: 4px 6px; }
+  .oz-hud .oz-task { max-width: 50vw; padding: 4px 6px; line-height: 1.25; }
   .oz-hud .oz-task b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; }
   .oz-hud .oz-task small { margin: 0; font-size: 7px; }
-  .oz-hud .oz-navigation { gap: 3px; }
+  .oz-hud .oz-navigation { gap: 1px; }
   .oz-hud .oz-map-frame { margin-block: 4px; padding: 2px; }
   .oz-vitals { grid-template-columns: minmax(0, 1fr); padding: 2px 3px; gap: 2px; }
   .oz-vital { row-gap: 1px; }
@@ -658,9 +658,10 @@
 
   .oz-hud .oz-touch-seat,
   .oz-hud:has(.oz-readout:not([hidden])) .oz-touch-seat {
-    left: calc(var(--hud-left) + (var(--radar-size) + 16px) / 2);
+    left: var(--hud-left);
     bottom: calc(var(--hud-bottom) + var(--radar-size) + 104px);
-    max-width: 82px;
+    translate: none;
+    max-width: calc(var(--radar-size) + 16px);
     padding-inline: 4px;
     font-size: 9px;
     white-space: normal;

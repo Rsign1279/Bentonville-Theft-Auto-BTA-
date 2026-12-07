@@ -311,6 +311,27 @@ try {
   await touch.waitForFunction(() => !window.__game.debug().inVehicle);
   await ui(touch, 'readout').waitFor({ state: 'hidden' });
   pass('Touch taps open the map and set a waypoint, enter and leave the car, and tune both directions; portrait and landscape panels fit without overlap');
+
+  await touch.setViewportSize({ width: 320, height: 240 });
+  await touch.evaluate(() => window.__game.look(6, 33, -Math.PI / 2));
+  await action(touch, 'hudSeat').waitFor();
+  await frames(touch, 3);
+  const compactBoxes = await dimensions(touch, ['task', 'navigation', 'touchSeat']);
+  assert.ok(Object.values(compactBoxes).every(box => fits(box, touch.viewportSize())), JSON.stringify(compactBoxes));
+  assert.ok(compactBoxes.touchSeat.width >= 44 && compactBoxes.touchSeat.height >= 44);
+  assert.ok(disjoint(compactBoxes.task, compactBoxes.touchSeat), JSON.stringify(compactBoxes));
+  assert.ok(disjoint(compactBoxes.navigation, compactBoxes.touchSeat), JSON.stringify(compactBoxes));
+  await action(touch, 'hudSeat').tap();
+  await touch.waitForFunction(() => window.__game.debug().inVehicle);
+  await ui(touch, 'readout').waitFor();
+  const compactDriving = await dimensions(touch, ['navigation', 'readout', 'touchSeat']);
+  assert.ok(Object.values(compactDriving).every(box => fits(box, touch.viewportSize())), JSON.stringify(compactDriving));
+  assert.ok(disjoint(compactDriving.navigation, compactDriving.readout), JSON.stringify(compactDriving));
+  assert.ok(disjoint(compactDriving.touchSeat, compactDriving.readout), JSON.stringify(compactDriving));
+  await action(touch, 'hudSeat').tap();
+  await touch.waitForFunction(() => !window.__game.debug().inVehicle);
+  pass('Compact 320 × 240 touch controls stay visible and usable beside the radar and dashboard');
+
   touchEvents.assertClean();
   pass('The desktop and touch sessions produced no browser errors or external requests');
   await touch.close();
