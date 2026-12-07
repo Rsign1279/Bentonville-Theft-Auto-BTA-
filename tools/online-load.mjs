@@ -11,7 +11,10 @@
  * Env: LOBBIES (100), PLAYERS (10), DURATION seconds of steady state (30), RAMP joins/s (100),
  * HZ client send rate (15, `pace` still obeyed), LAYOUT (mixed | cluster | spread), STAGES,
  * MOVE (1; 0 = join, place once, then only heartbeats: measures connection capacity), WARMUP seconds between "all welcomed" and measuring (5), CLIENT_THREADS (2) worker threads that
- * generate clients, ONLINE_PORT (18900), FAIL_JOIN_PCT (1), FAIL_P95_MS (250), FAIL_CLOSE_PCT (1).
+ * generate clients, ONLINE_PORT (18900), FAIL_JOIN_PCT (1), FAIL_P95_MS (250), FAIL_CLOSE_PCT (1),
+ * MAX_SERVER_RSS_MB (4000: ends a stage early if the overloaded server's memory keeps climbing),
+ * RETRIES (2: a stage is re-run if server/src or src/online changed mid-run, since wrangler dev
+ * hot-reloads and drops every socket).
  *
  * Layout "mixed": in each lobby ~60% of players drive together in a cluster (within ~40 m), ~30%
  * are spread 600 m apart (alone, so the server paces them down to 2 Hz), and one "commuter"
@@ -489,7 +492,7 @@ async function runStage(stage, cfg, startServer, setCurrent) {
   const boxPct = box1 && box0 ? 100 * (1 - (box1.idle - box0.idle) / (box1.total - box0.total)) : null;
   const eldP99 = Math.max(...eld.map(e => e.p99)), eldMax = Math.max(...eld.map(e => e.max));
   const clientSaturated = clientCpuPct > 85 * T || eldP99 > 50;
-  const serverSaturated = steady.workerdCpuPct !== null && steady.workerdCpuPct > 90;
+  const serverSaturated = steady.workerdCpuPct !== null && Math.max(steady.workerdCpuPct * 0, ...Object.values(steady.workerdCpuPctByProcess ?? {}), 0) > 85;
 
   const c2s = (M.sentSt + M.sentHb) / secs, c2sSt = M.sentSt / secs;
   const s2c = M.recvMsgs / secs, s2cBytes = M.recvBytes / secs;
@@ -566,7 +569,7 @@ async function runStage(stage, cfg, startServer, setCurrent) {
     server: {...steady, peak: sampler.peak(), processes: sampler.names(), exitedCleanly},
     client: {threads: T, cpuPct: round(clientCpuPct, 1), cpuPctPerThreadAvg: round(clientCpuPct / T, 1), eventLoopDelayMs: eld.map(e => ({p50: round(e.p50, 1), p99: round(e.p99, 1), max: round(e.max, 1)})), saturated: clientSaturated},
     box: {cpuPct: boxPct === null ? null : round(boxPct, 1), loadavg: loadavg()},
-    bottleneck: clientSaturated && serverSaturated ? 'both client generator and workerd saturated' : clientSaturated ? 'client generator (Node) saturated' : serverSaturated ? 'workerd saturated (one core)' : 'none detected',
+    bottleneck: clientSaturated && serverSaturated ? 'both client generator and workerd saturated' : clientSaturated ? 'client generator (Node) saturated' : serverSaturated ? 'workerd user worker saturated (one core)' : 'none detected',
     billing,
     ...(unexpectedCount || joinFailCount ? {serverLogTail: logTail} : {}),
   };
@@ -619,15 +622,22 @@ function groupProcs(pgid) {
   return all.filter(p => set.has(p.pid));
 }
 function procSampler(pgid) {
-  const samples = []; const marks = {}; const names = new Set();
+  const samples = []; const marks = {}; const names = new Set(); const roles = {};
   let timer = null, prev = null;
   const take = () => {
     const now = performance.now();
     const ps = groupProcs(pgid);
     const by = {};
-    for (const p of ps) { names.add(p.comm); const k = p.comm.startsWith('workerd') ? 'workerd' : 'other'; by[k] ??= {ticks: 0, rss: 0}; by[k].ticks += p.ticks; by[k].rss += p.rss; }
+    const per = {};
+    for (const p of ps) {
+      names.add(p.comm);
+      const k = p.comm.startsWith('workerd') ? 'workerd' : 'other';
+      by[k] ??= {ticks: 0, rss: 0}; by[k].ticks += p.ticks; by[k].rss += p.rss;
+      // wrangler dev runs two workerd processes: the user worker (with the inspector) and a proxy in front of it.
+      if (k === 'workerd') { const role = (roles[p.pid] ??= workerdRole(p.pid)); per[role] = (per[role] ?? 0) + p.ticks; }
+    }
     const totalTicks = ps.reduce((n, p) => n + p.ticks, 0), rss = ps.reduce((n, p) => n + p.rss, 0);
-    const s = {t: now, totalTicks, rss, workerdTicks: by.workerd?.ticks ?? 0, workerdRss: by.workerd?.rss ?? 0, n: ps.length};
+    const s = {t: now, totalTicks, rss, workerdTicks: by.workerd?.ticks ?? 0, workerdRss: by.workerd?.rss ?? 0, n: ps.length, per};
     if (prev) {
       const dt = (now - prev.t) / 1000;
       s.cpuPct = 100 * (s.totalTicks - prev.totalTicks) / CLK / dt;
@@ -651,6 +661,7 @@ function procSampler(pgid) {
       return {
         cpuPct: round(100 * (s1.totalTicks - s0.totalTicks) / CLK / dt, 1),
         workerdCpuPct: round(100 * (s1.workerdTicks - s0.workerdTicks) / CLK / dt, 1),
+        workerdCpuPctByProcess: Object.fromEntries(Object.keys(s1.per).map(k => [k, round(100 * (s1.per[k] - (s0.per[k] ?? 0)) / CLK / dt, 1)])),
         cpuPctMaxSample: round(Math.max(...inWin.slice(1).map(s => s.cpuPct)), 1),
         rssMBAvg: round(inWin.reduce((n, s) => n + s.rssMB, 0) / inWin.length, 1),
         workerdRssMB: round(s1.workerdRss / 1048576, 1),
@@ -658,6 +669,9 @@ function procSampler(pgid) {
       };
     },
   };
+}
+function workerdRole(pid) {
+  try { return readFileSync(`/proc/${pid}/cmdline`, 'utf8').includes('--inspector-addr') ? 'userWorker' : 'proxy'; } catch { return 'unknown'; }
 }
 function boxCpu() {
   try {
@@ -688,7 +702,7 @@ function printStage(r) {
     `interest mgmt saved ${im.savedVsSameSendRatePct}% vs same-rate all-to-all, ${im.savedVsNaive15HzPct}% vs naive 15 Hz; pace msgs ${JSON.stringify(r.paceMessages)}; fix ${r.fixMessages}`,
     `latency p50 ${L.p50} ms, p95 ${L.p95} ms, p99 ${L.p99} ms, max ${L.max} ms (${L.samples} delta samples, ${L.unmatched} unmatched); full-state age p50 ${L.fullStateAgeMs.p50} / p95 ${L.fullStateAgeMs.p95} ms`,
     `closes: unexpected ${JSON.stringify(r.closes.unexpected)}, lingering after bye ${r.closes.lingeringAfterBye}`,
-    `server CPU ${r.server.cpuPct}% (workerd ${r.server.workerdCpuPct}%), RSS ${r.server.rssMBAvg} MB (peak ${r.server.peak.rssMB} MB); client CPU ${r.client.cpuPct}% over ${r.client.threads} thread(s), ELD p99 ${r.client.eventLoopDelayMs.map(e => e.p99).join('/')} ms; box ${r.box.cpuPct}%`,
+    `server CPU ${r.server.cpuPct}% (workerd ${r.server.workerdCpuPct}% = ${JSON.stringify(r.server.workerdCpuPctByProcess)}), RSS ${r.server.rssMBAvg} MB (peak ${r.server.peak.rssMB} MB); client CPU ${r.client.cpuPct}% over ${r.client.threads} thread(s), ELD p99 ${r.client.eventLoopDelayMs.map(e => e.p99).join('/')} ms; box ${r.box.cpuPct}%`,
     `bottleneck: ${r.bottleneck}`,
     `billing: ${r.billing.doRequestsPerPlayerHourInclHeartbeats} DO req/player-h (naive ${r.billing.doRequestsPerPlayerHourNaive15Hz}), ${r.billing.doGbSecondsPerPlayerHour} GB-s/player-h (${r.billing.doGbSecondsPerLobbyHour}/lobby-h)`,
   ].join('\n'));
