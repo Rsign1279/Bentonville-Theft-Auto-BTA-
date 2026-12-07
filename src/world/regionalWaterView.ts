@@ -201,16 +201,17 @@ type Splash = { body: WaterBodyId | null; x: number; y: number; z: number; time:
 
 function visualWave(body: WaterBody, x: number, z: number, time: number) {
   if (body.id === 'northLake') return lakeWave(x, z, time)
-  const strength = body.id === 'commonsPool' ? .028 : body.id === 'colerCreek' ? .36 : .61
+  const strength = body.shape.kind === 'rect' ? .028 : body.id === 'colerCreek' ? .36 : .61
   const edge = clamp(waterMargin(body, x, z) * .09143, 0, 1)
   return strength * edge * (.062 * Math.sin(x * .29 + z * .19 + time * 1.55) + .035 * Math.sin(x * -.22 + z * .48 - time * 1.25))
 }
 
-const views = [waterBodies.museumPond,waterBodies.colerCreek,waterBodies.commonsPool]
+const views = [waterBodies.museumPond,waterBodies.colerCreek,waterBodies.memorialPool,waterBodies.commonsPool]
 
 function waterVisible(body: WaterBody, x: number, z: number) {
   if (body.id === 'northLake') return northLakeVisible(x,z)
   if (body.id === 'museumPond') return Math.hypot(x-329,z+751)<420
+  if (body.id === 'memorialPool') return Math.hypot(x-1700,z+405)<200
   return body.id === 'colerCreek' && x>-1340 && x<-845 && z>810 && z<1275
 }
 
@@ -269,6 +270,12 @@ export class RegionalWaterView {
     const tops = [waterGeometry(body,false,false), waterGeometry(body,false,true)]
     const floors = [waterMaterial(body,true,false,this.rings), waterMaterial(body,true,true,this.rings)]
     const water = [waterMaterial(body,false,false,this.rings), waterMaterial(body,false,true,this.rings)]
+    if (body.id === 'museumPond') {
+      beds.push(waterGeometry(body,true,true,true))
+      tops.push(waterGeometry(body,false,true,true))
+      floors.push(waterMaterial(body,true,true,this.rings,true))
+      water.push(waterMaterial(body,false,true,this.rings,true))
+    }
     const floor = new T.Mesh(beds[0],floors[0]), surface = new T.Mesh(tops[0],water[0])
     const origin = waterMeshOrigin(body)
     floor.position.set(origin.x,0,origin.z)
@@ -380,7 +387,8 @@ export class RegionalWaterView {
     camera.lookAt(this.aim)
   }
 
-  private present(body: WaterBody, visible: boolean, time: number, brightness: number, wet: number, software: boolean) {
+  private present(body: WaterBody, visible: boolean, time: number, brightness: number, wet: number, software: boolean,
+    overview = false) {
     const basin = this.basins.get(body.id)
     if (!visible) {
       if (basin) basin.root.visible = false
@@ -388,7 +396,7 @@ export class RegionalWaterView {
     }
     const {root,floor,surface,beds,tops,floors,water} = basin ?? this.build(body)
     root.visible = true
-    const lod = Number(software)
+    const lod = overview ? 2 : Number(software)
     floor.geometry = beds[lod]
     surface.geometry = tops[lod]
     floor.material = floors[lod]
@@ -461,7 +469,8 @@ export class RegionalWaterView {
     this.present(waterBodies.northLake,outdoor&&northLakeVisible(position.x,position.z),time,brightness,wet,software)
     for (const other of views) {
       const visible = other.room ? context.room === other.room : outdoor && waterVisible(other,position.x,position.z)
-      this.present(other,visible,time,other.room ? .94 : brightness,other.room ? 0 : wet,software)
+      const overview = software && other.id === 'museumPond' && position.y > other.surface + 9
+      this.present(other,visible,time,other.room ? .94 : brightness,other.room ? 0 : wet,software,overview)
     }
     this.dock.visible = this.root.visible && Math.hypot(position.x-launchX,position.z-launchZ)<145
     this.submerged = active && water.mode!=='kayak' && position.y<active.surface-.08 ? active : undefined

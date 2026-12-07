@@ -142,6 +142,41 @@ async function verifyFoot(page) {
   passed('The courthouse facade also blocks the player on foot')
 }
 
+async function verifyCourthouseCamera(page) {
+  const {x, z, stopDistance} = layout.courthouse
+  const face = z - stopDistance
+  await coldState(page)
+  const observeCamera = () => page.evaluate(() => new Promise(resolve => {
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const {camera} = window.__padProof()
+      const {x, z, inVehicle, cockpit} = window.__game.debug()
+      resolve({camera, subject: {x, z}, inVehicle, cockpit})
+    }))
+  }))
+  await page.evaluate(({x, face}) => {
+    window.__game.isolateCollisionFixture()
+    window.__game.look(x, face + 2.05, Math.PI, .19)
+  }, {x, face})
+  const open = await observeCamera()
+  assert.ok(!open.inVehicle && open.camera.z > face + 5, 'The walking camera uses its full boom in the clear direction')
+  await page.evaluate(({x, face}) => window.__game.look(x, face + 2.05, 0, .19), {x, face})
+  const walking = await observeCamera()
+  assert.ok(walking.camera.z >= face + .14 && walking.camera.z < face + .85,
+    `The walking camera contracts on the near side of the facade (z=${walking.camera.z})`)
+
+  await page.evaluate(({x, face}) => window.__game.drive(x, face + 3.75, 0, 0), {x, face})
+  const chase = await observeCamera()
+  assert.ok(chase.inVehicle && !chase.cockpit && chase.camera.z >= face + .14 && chase.camera.z < face + .85,
+    `The chase camera also contracts without entering the facade (z=${chase.camera.z})`)
+  await page.keyboard.press('c')
+  const cockpit = await observeCamera()
+  assert.ok(cockpit.inVehicle && cockpit.cockpit && separation(cockpit.camera, cockpit.subject) < .85 &&
+    cockpit.camera.y > 1 && cockpit.camera.y < 2 && cockpit.camera.z > face + 2,
+    'The nearby facade and mounted car do not eject the camera from the cockpit')
+  report.camera = {face, open, walking, chase, cockpit}
+  passed('The walking and chase cameras stop at the courthouse facade and the cockpit stays inside the Courier')
+}
+
 async function swimAndLeave(page, launch) {
   await coldState(page, launch)
   await page.keyboard.press('f')
@@ -212,6 +247,37 @@ async function descendAndAscend(page, launch) {
   passed('Trail Club scuba descends beneath the water surface, ascends and returns to shore')
 }
 
+async function switchSurfaceStroke(page, launch) {
+  await coldState(page, launch)
+  await page.keyboard.press('f')
+  await waterMode(page, 'swim')
+  const initial = await snapshot(page)
+  assert.equal(initial.freestyle, 0, 'Surface swimming starts with breaststroke')
+
+  const startStroke = await clock(page)
+  await hold(page, ['KeyW', 'ShiftLeft'], () => elapsed(page, .65, startStroke))
+  const freestyle = await snapshot(page)
+  assert.ok(freestyle.freestyle > .9 && freestyle.stroke > initial.stroke && separation(initial, freestyle) > .6,
+    'Holding left Shift blends into freestyle while advancing the real swim stroke')
+  assert.ok(!freestyle.submerged && Math.abs(freestyle.y - freestyle.surface) < .12,
+    'Freestyle holds the water surface')
+
+  // A surface height clamp would mask an accidental ascent binding on Shift.
+  const startDive = await clock(page)
+  await hold(page, ['KeyC', 'ShiftLeft'], () => elapsed(page, 1.1, startDive))
+  const diving = await snapshot(page)
+  assert.ok(diving.submerged && diving.y <= diving.surface - .65 && diving.breath < freestyle.breath,
+    'Holding freestyle does not counteract a deliberate dive')
+
+  const release = await clock(page)
+  await hold(page, ['Space'], () => elapsed(page, 1.2, release))
+  const breaststroke = await snapshot(page)
+  assert.ok(!breaststroke.submerged && breaststroke.freestyle < .05,
+    'Releasing Shift blends back to the default stroke after surfacing')
+  report.water.strokeSwitch = {initial, freestyle, diving, breaststroke}
+  passed('Left Shift selects freestyle and allows a separate dive control')
+}
+
 async function wadeSwimWade(page, shore) {
   await coldState(page, shore)
   const ground = await snapshot(page)
@@ -236,6 +302,78 @@ async function wadeSwimWade(page, shore) {
   assert.ok(exit.wetness > ground.wetness, 'Leaving the water preserves fresh wetness')
   report.water.shore = {ground, entry, afloat, exit}
   passed('Walking enters an open shore and swimming back exits at the same local bank')
+}
+
+async function swimLakeLadder(page, launch) {
+  await coldState(page, launch)
+  await page.keyboard.press('f')
+  await waterMode(page, 'swim')
+  const launchWater = await snapshot(page)
+  const ladder = {x: -416.79, z: -1326.34}
+  const westDockEdge = -417.285
+
+  // Swim around the end of the dock, then approach the side with the rungs.
+  await hold(page, ['KeyD'], () => page.waitForFunction(() => window.__game.waterProof().x <= -419.15,
+    undefined, {timeout: 20000}))
+  await hold(page, ['KeyS'], () => page.waitForFunction(() => window.__game.waterProof().z >= -1326.72,
+    undefined, {timeout: 20000}))
+  await hold(page, ['KeyA'], () => page.waitForFunction(() => {
+    const water = window.__game.waterProof()
+    return water.body === 'northLake' && water.exitKind === 'ladder'
+  }, undefined, {timeout: 20000}))
+  const waiting = await snapshot(page)
+  assert.ok(waiting.x < westDockEdge && separation(waiting, ladder) < 1.85 && separation(waiting, launchWater) > 4,
+    'Normal strokes reach the outdoor rungs from their water side')
+
+  await page.keyboard.press('f')
+  await page.waitForFunction(() => {
+    const water = window.__game.waterProof()
+    return water.mode === 'swim' && water.exitKind === 'ladder' && water.y > .46
+  }, undefined, {timeout: 18000})
+  const climbing = await snapshot(page)
+  await page.screenshot({path: join(output, 'lake-bella-vista-ladder.png')})
+  await waterMode(page, null)
+  const exit = await snapshot(page)
+  assert.ok(exit.x > westDockEdge && separation(exit, ladder) < .17 && exit.wetness > .9,
+    'Climbing ends wet on the raised lake dock beside the rungs')
+  report.water.lakeDock = {launchWater, waiting, climbing, exit}
+  passed('The Lake Bella Vista ladder animates a climb from the water onto the raised dock')
+}
+
+async function swimMemorialPool(page) {
+  const approach = {x: 1700, z: -425.5, yaw: 0}
+  await coldState(page, approach)
+  const start = await snapshot(page)
+  assert.equal(start.mode, null, 'The Memorial swim starts outside the open side of the pool deck')
+  await hold(page, ['KeyW'], () => page.waitForFunction(() => {
+    const water = window.__game.waterProof()
+    return water.mode === 'swim' && water.body === 'memorialPool' && water.z >= -416.2 && water.stroke > 2
+  }, undefined, {timeout: 25000}))
+  const swimming = await snapshot(page)
+  assert.ok(Math.abs(swimming.x - approach.x) < .3 && Math.abs(swimming.y - swimming.surface) < .12,
+    'Walking and swimming cross the Memorial pool rim and reach the surface of its lane')
+  await page.screenshot({path: join(output, 'memorial-park-pool-swim.png')})
+
+  await hold(page, ['KeyC'], () => page.waitForFunction(() => {
+    const water = window.__game.waterProof()
+    return water.submerged && water.y <= water.surface - .65
+  }, undefined, {timeout: 20000}))
+  const diving = await snapshot(page)
+  assert.ok(diving.breath < swimming.breath && diving.y > diving.bottom,
+    'Diving stays above the tile bed and uses breath')
+  await hold(page, ['Space', 'KeyS'], () => page.waitForFunction(() => {
+    const water = window.__game.waterProof()
+    return !water.submerged && water.y >= water.surface - .12 && water.exitKind === 'shore'
+  }, undefined, {timeout: 20000}))
+  await page.keyboard.press('f')
+  await waterMode(page, null)
+  const exit = await snapshot(page)
+  const park = await page.evaluate(() => window.__game.landmarks())
+  assert.ok(Math.abs(exit.x - approach.x) < .3 && exit.z < -418 && exit.z >= -422 && exit.wetness > .9,
+    'Climbing out keeps the wet swimmer on the nearby north deck')
+  assert.ok(park.campus === 'memorial' && !park.combat, 'Swimming and exiting preserve the Memorial safe zone')
+  report.water.memorialPool = {start, swimming, diving, exit}
+  passed('The Memorial Park pool supports walking in, swimming, diving and climbing onto its north deck')
 }
 
 async function swimCommonsLadder(page) {
@@ -285,9 +423,13 @@ try {
     await driveInto(page, fixture)
   }
   await verifyFoot(page)
+  await verifyCourthouseCamera(page)
   await swimAndLeave(page, layout.lakeLaunch)
+  await switchSurfaceStroke(page, layout.lakeLaunch)
   await descendAndAscend(page, layout.lakeLaunch)
   await wadeSwimWade(page, proof.openShore ?? layout.openShore)
+  await swimLakeLadder(page, layout.lakeLaunch)
+  await swimMemorialPool(page)
   await swimCommonsLadder(page)
   browserErrors.assertClean()
   console.log(`${report.checks.length} solid world and water checks passed`)

@@ -172,6 +172,15 @@ export class WorldMotion {
     return !this.world.intersectionWithShape(origin,orientation,this.capsule,fixed)
   }
 
+  canPark(kind:string,x:number,y:number,z:number,yaw:number){
+    const rotation={x:0,y:Math.sin(yaw/2),z:0,w:Math.cos(yaw/2)}
+    for(const part of vehicleParts[kind]??vehicleParts.Courier){
+      this.origin.x=x+Math.sin(yaw)*part.z; this.origin.y=y+part.y+.035; this.origin.z=z+Math.cos(yaw)*part.z
+      if(this.world.intersectionWithShape(this.origin,rotation,part.shape,fixed))return false
+    }
+    return true
+  }
+
   flightContact(from:Readonly<AirPose>,to:Readonly<AirPose>,stage:AirStage,supports:(collider:RAPIER.Collider)=>boolean){
     const {origin,delta,vehicleEuler,vehicleRotation,vehiclePartOrigin}=this
     vehicleRotation.setFromEuler(vehicleEuler.set(-from.pitch,from.yaw,from.roll))
@@ -189,7 +198,7 @@ export class WorldMotion {
   }
 
   /** Non-remastered rides and lane traffic use the same continuous static sweep. */
-  vehicleFraction(vehicle:Vehicle,x:number,y:number,z:number,toX:number,toY:number,toZ:number,toYaw=vehicle.yaw){
+  vehicleFraction(vehicle:Pick<Vehicle,'kind'|'yaw'>,x:number,y:number,z:number,toX:number,toY:number,toZ:number,toYaw=vehicle.yaw){
     const {origin,delta}=this
     const dx=toX-x,dy=toY-y,dz=toZ-z
     const moving = Math.hypot(dx,dy,dz) >= 1e-6

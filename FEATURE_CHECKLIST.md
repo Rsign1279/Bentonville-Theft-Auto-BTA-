@@ -144,5 +144,5 @@ Same projection; Crystal Bridges (real ~1.1 km N, game (429, -670)) sets the nor
 | Outdoor solids | Transformed Rapier terrain meshes, fitted property and roadside colliders, physical boundaries and collision-shaped crossing surfaces. |
 | Vehicle and camera motion | Full-body fast collision sweeps, relative vehicle sweeps, grounded suspension, player capsule and following-camera sphere. |
 | Swimming | Surface breaststroke and freestyle, treading, underwater movement and breath recovery, bank and ladder exits, and clothes that dry after swimming. |
-| Water scenery | Transparent lake, pond, creek and pool water with visible beds, depth lighting, gentle waves, ripples and decorative wildlife. |
+| Water scenery | Transparent water at Lake Bella Vista, Crystal Bridges Pond, Coler Creek and the Community Center and Memorial Park pools. Visible beds, depth lighting, waves, ripples and decorative wildlife. |
 | Verification | [Collision and swim controls, matched measurements and screenshots](docs/SOLID-WORLD-WATER.md) |

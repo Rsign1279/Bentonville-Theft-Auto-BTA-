@@ -392,7 +392,7 @@ function solveOutdoorWalk(){
 }
 
 function driveableFraction(vehicle:Vehicle,fromX:number,fromZ:number,toX:number,toZ:number,toYaw=vehicle.yaw){
-  const y=city.walkableHeight(fromX,fromZ);
+  const y=city.walkableHeight(fromX,fromZ,vehicle===car&&vehicle.kind==='Bike'?vehicle.bodyHeight+.29:Infinity);
   const toY=city.walkableHeight(toX,toZ,y+.29);
   return worldMotion.vehicleFraction(vehicle,fromX,y,fromZ,toX,toY,toZ,toYaw);
 }
@@ -694,21 +694,23 @@ function store(){if(!hasSession||raceReturn)return;
     regional:{story:regionalStory.save(detour?.legacyHealth??player.health),detour:detour?.save()??detourRaw,recreation:recreation.save(),weather:weather.saveRegionalWeather(),fleet:fleet.save(car),outfitter:encounters.save(),
       planning:planning.save(),reactions:reactions.save(),training:training.save(),outdoors:air.save(),landmarks:landmarkFun.save(),wardrobe:{alternateJacket,soloCrew},regionalPursuit}});
 }
-function clearResumePose(x:number,z:number,yaw:number,kind?:string){
+function clearResumePose(x:number,z:number,yaw:number,kind?:string,clear?: (x:number,z:number)=>boolean){
   const radius=kind==='Bike'?.49:kind?1.06:.31,ends=kind==='Bike'?.65:kind?1.16:0;
   const dx=Math.sin(yaw)*ends,dz=Math.cos(yaw)*ends;
   const inside=(cx:number,cz:number)=>cx>WORLD_WEST+radius+Math.abs(dx)&&cx<WORLD_EDGE-radius-Math.abs(dx)&&
     Math.abs(cz)<WORLD_EDGE-radius-Math.abs(dz);
+  const fits=(cx:number,cz:number)=>inside(cx,cz)&&safeWaterExit(cx,cz)&&(!clear||clear(cx,cz))&&
+    (!kind||worldMotion.canPark(kind,cx,city.walkableHeight(cx,cz),cz,yaw));
   if(!inside(x,z))return {x:7,z:33};
   for(let pass=0;pass<4;pass++){
     if(!grid.resolve(x,z,radius).hit&&!grid.resolve(x-dx,z-dz,radius).hit&&!grid.resolve(x+dx,z+dz,radius).hit)break;
     const q=grid.resolve(x,z,radius+ends+.06);
     x=q.x;z=q.z;
   }
-  if(!inside(x,z)||!worldMotion.canStand(x,city.walkableHeight(x,z),z)){
+  if(!fits(x,z)){
     for(const reach of [.45,.9,1.5,2.4,4])for(let i=0;i<12;i++){
       const angle=yaw+i*Math.PI/6,cx=x+Math.sin(angle)*reach,cz=z+Math.cos(angle)*reach;
-      if(inside(cx,cz)&&safeWaterExit(cx,cz))return {x:cx,z:cz};
+      if(fits(cx,cz))return {x:cx,z:cz};
     }
     return {x:7,z:33};
   }
@@ -882,6 +884,11 @@ function continueOutcome(){
   if(contract){modalOpen('result');ui.result(contract.title,contract.body,false)}
   else{playing();detour?.recover()}
 }
+function reportTrafficImpact(o:Vehicle,strength:number){
+  if(raceReturn)return;
+  if(o.police)player.health-=Math.min(.7,strength*.035);
+  else if(strength>4)roadIncident('minor',o);
+}
 function advanceBike(v:Vehicle,dt:number){
   const x=v.x,z=v.z,yaw=v.yaw;
   v.drive(dt,input,weather.wet);
@@ -906,8 +913,7 @@ function advanceBike(v:Vehicle,dt:number){
   v.vx*=.12;v.vz*=.12;v.speed*=.12;
   if(collided){
     v.crash(strength);collided.speed*=.62;
-    if(!raceReturn&&collided.police)player.health-=Math.min(.7,strength*.035);
-    else if(!raceReturn&&strength>4)roadIncident('minor',collided);
+    reportTrafficImpact(collided,strength);
     return 0;
   }
   v.damage=Math.min(100,v.damage+Math.max(0,strength-2)*.8);
@@ -971,11 +977,7 @@ function tick(dt:number){
     if(physics.attached===car){
       const driving=input.driving;
       const hit=physics.step(dt,!raceReturn&&!fleet.engineEnabled(car)?{...driving,engineAllowed:false}:driving,weather.wet);wall=hit.wall;
-      if(hit.impact?.other&&!raceReturn){
-        const {other,velocityChange}=hit.impact;
-        if(other.police)player.health-=Math.min(.7,velocityChange*.035);
-        else if(velocityChange>4)roadIncident('minor',other);
-      }
+      if(hit.impact?.other)reportTrafficImpact(hit.impact.other,hit.impact.velocityChange);
     }else wall=advanceBike(car,dt);
     if(!raceReturn)pedestrianContact(car);
     const strength=Math.max(wall,car.impact);
@@ -1385,13 +1387,32 @@ const detourGame:DetourGame={
   graph,get physics(){return physics},car:detourCar,software:graphics.software,verify:inspect,
   actor:detourActor,
   ground:(x,z)=>city.walkableHeight(x,z),
-  move:(x,z,toX,toZ,radius)=>grid.moveCircle(x,z,toX,toZ,radius),
+  move:(x,z,toX,toZ)=>{
+    const y=city.walkableHeight(x,z),end=city.walkableHeight(toX,toZ,y+.31);
+    return worldMotion.moveActor(x,y,z,toX,Math.max(y-.22,end),toZ,traffic.cars);
+  },
+  moveSupportingActor:(kind,from,to)=>{
+    const y=city.walkableHeight(from.x,from.z),end=city.walkableHeight(to.x,to.z,y+.29);
+    if(kind==='escort'){
+      const step=worldMotion.moveActor(from.x,y,from.z,to.x,Math.max(y-.22,end),to.z,traffic.cars);
+      return {x:step.x,z:step.z,yaw:to.yaw};
+    }
+    const tail={kind:'Courier',x:from.x,z:from.z,yaw:from.yaw,bodyHeight:y};
+    let fraction=worldMotion.vehicleFraction(tail,from.x,y,from.z,to.x,end,to.z,to.yaw);
+    for(const other of traffic.cars)if(other.active)fraction=sweepPassiveVehicle(tail,to.x,to.z,to.yaw,other,fraction);
+    return {x:from.x+(to.x-from.x)*fraction,z:from.z+(to.z-from.z)*fraction,
+      yaw:from.yaw+angleDelta(from.yaw,to.yaw)*fraction};
+  },
   place:pose=>{
     const clear=detour?.barriers.resolve(pose.x,pose.z,.55);
     const yaw=clear?.hit&&!pose.inVan?Math.atan2(-clear.nx,-clear.nz):pose.yaw;
-    foot(clear?.x??pose.x,clear?.z??pose.z,yaw);
+    const x=clear?.x??pose.x,z=clear?.z??pose.z;
+    const mounted=pose.inVan&&detourCar.active;
+    const standing=mounted||safeWaterExit(x,z)?{x,z}:clearResumePose(x,z,yaw,undefined,
+      (cx,cz)=>!detour?.barriers.resolve(cx,cz,.31).hit);
+    foot(standing.x,standing.z,yaw);
     if(pose.health!==undefined)player.health=pose.health;
-    if(pose.inVan&&detourCar.active)ride(detourCar,true);
+    if(mounted)ride(detourCar,true);
   },
   appearance:look=>{if(look)player.setLeadAppearance(look);else applyLeadAppearance();refreshVehicleStyle();needsDraw=true},
   spawnVehicle:(kind,pose,damage)=>{
@@ -1445,7 +1466,8 @@ const onlineBridge:GameBridge={
   resume:()=>{if(hasSession)playing()},
   teleport:(x,z)=>{
     if(!hasSession||raceReturn||activities.active||activities.interior||busRide||water.mode||air.mode){ui.toast('Finish what you are doing first, then meet up');return}
-    foot(x,z);
+    const destination=safeWaterExit(x,z)?{x,z}:clearResumePose(x,z,player.yaw);
+    foot(destination.x,destination.z);
   },
   toast:text=>ui.toast(text),
   releasePointer:unlock,

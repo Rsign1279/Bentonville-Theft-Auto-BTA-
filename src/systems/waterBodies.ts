@@ -1,6 +1,6 @@
 import {clamp} from '../core/time'
 
-export type WaterBodyId = 'northLake' | 'museumPond' | 'colerCreek' | 'commonsPool'
+export type WaterBodyId = 'northLake' | 'museumPond' | 'colerCreek' | 'memorialPool' | 'commonsPool'
 export type WaterPoint = {x: number; z: number}
 export type WaterAccess = WaterPoint & {yaw: number}
 export type WaterLadder = {rungs: WaterPoint; exit: WaterAccess; deckHeight?: number}
@@ -62,6 +62,13 @@ const commonsLadders: readonly WaterLadder[] = [6186.8, 6197.99].map(z => ({
   exit: {x: 7064.38, z, yaw: Math.PI / 2},
 }))
 
+export const memorialPoolDeckHeight = .152
+const memorialLadders: readonly WaterLadder[] = [-413, -397].map(z => ({
+  rungs: {x: 1720, z},
+  exit: {x: 1720.82, z, yaw: Math.PI / 2},
+  deckHeight: memorialPoolDeckHeight,
+}))
+
 export const waterBodies: Readonly<Record<WaterBodyId, WaterBody>> = {
   northLake: {
     id: 'northLake', name: 'Lake Bella Vista', surface: .195, minDepth: .24, maxDepth: 10.74,
@@ -78,6 +85,12 @@ export const waterBodies: Readonly<Record<WaterBodyId, WaterBody>> = {
     id: 'colerCreek', name: 'Coler Creek', surface: -.035, minDepth: .10, maxDepth: .65,
     shape: {kind: 'ribbon', points: creekPoints, banks: creekOutline(creekPoints)},
   },
+  memorialPool: {
+    id: 'memorialPool', name: 'Memorial Park Pool', surface: .12, minDepth: 1.2, maxDepth: 1.95,
+    shape: {kind: 'rect', x: 1700, z: -405, halfWidth: 20, halfDepth: 13},
+    exits: [...memorialLadders.map(ladder => ladder.exit), {x: 1700, z: -419.1, yaw: Math.PI}],
+    ladders: memorialLadders,
+  },
   commonsPool: {
     id: 'commonsPool', name: 'Community Center Pool', surface: .125, minDepth: 1.6, maxDepth: 1.85, room: 'commons',
     shape: {kind: 'rect', x: 7057.5, z: 6191.6, halfWidth: 6.1, halfDepth: 7.8},
@@ -86,7 +99,7 @@ export const waterBodies: Readonly<Record<WaterBodyId, WaterBody>> = {
   },
 }
 
-const outdoorBodies = [waterBodies.northLake, waterBodies.museumPond, waterBodies.colerCreek]
+const outdoorBodies = [waterBodies.northLake, waterBodies.museumPond, waterBodies.colerCreek, waterBodies.memorialPool]
 
 /** Positive in the water. Ellipse distances use the shorter radius as their scale. */
 export function waterMargin(body: WaterBody, x: number, z: number) {

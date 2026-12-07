@@ -94,4 +94,4 @@ The 60 Hz loop in `src/core/loop.ts` drives `src/game.ts`, which coordinates inp
 
 Roadside objects, landforms and the world boundary have physical collision shapes. Swim
 from the banks or use the marked lake launch, explore below the surface, and climb out
-onto the pool deck. [Controls, tests and screenshots](docs/SOLID-WORLD-WATER.md)
+onto the dock or a public pool deck. [Controls, tests and screenshots](docs/SOLID-WORLD-WATER.md)

@@ -22,13 +22,14 @@ function vertex(buffer: ShapeBuffers, body: WaterBody, x: number, y: number, z: 
   return index
 }
 
-function ellipse(buffer: ShapeBuffers, body: WaterBody, floor: boolean, rings: number, radials: number) {
+function ellipse(buffer: ShapeBuffers, body: WaterBody, floor: boolean, rings: number, radials: number,
+  profile?: readonly number[]) {
   const shape = body.shape
   if (shape.kind !== 'ellipse') return
   vertex(buffer, body, 0, floor ? waterBottom(body, shape.x, shape.z) : body.surface, 0)
   const count = floor ? rings + 1 : rings
   for (let ring = 1; ring <= count; ring++) {
-    const rim = ring > rings, radius = rim ? 1.008 : ring / rings
+    const rim = ring > rings, radius = rim ? 1.008 : profile?.[ring - 1] ?? ring / rings
     for (let i = 0; i < radials; i++) {
       const angle = TAU * i / radials
       const x = radius * shape.radiusX * Math.cos(angle), z = radius * shape.radiusZ * Math.sin(angle)
@@ -100,7 +101,7 @@ function copyGeometry(buffer: ShapeBuffers, body: WaterBody, source: T.BufferGeo
 }
 
 function streambed(buffer: ShapeBuffers, body: WaterBody, software: boolean) {
-  if (body.id === 'commonsPool') return
+  if (body.shape.kind === 'rect') return
   const origin = waterMeshOrigin(body)
   const transform = new T.Object3D()
   const rock = new T.IcosahedronGeometry(.5, 0)
@@ -141,9 +142,14 @@ function streambed(buffer: ShapeBuffers, body: WaterBody, software: boolean) {
   plant.dispose()
 }
 
-export function waterGeometry(body: WaterBody, floor: boolean, software: boolean) {
+const overviewBedRings = [.73, .91, 1]
+const overviewSurfaceRings = [.82, 1]
+
+export function waterGeometry(body: WaterBody, floor: boolean, software: boolean, overview = false) {
   const buffer = freshBuffers()
-  if (body.shape.kind === 'ellipse') ellipse(buffer, body, floor, floor ? (software ? 9 : 17) : (software ? 6 : 11), 64)
+  const profile = software && overview && body.id === 'museumPond' ? floor ? overviewBedRings : overviewSurfaceRings : undefined
+  if (body.shape.kind === 'ellipse') ellipse(buffer, body, floor,
+    profile?.length ?? (floor ? (software ? 9 : 17) : (software ? 6 : 11)), 64, profile)
   else if (body.shape.kind === 'rect') rectangle(buffer, body, floor)
   else ribbon(buffer, body, floor)
   if (floor) streambed(buffer, body, software)
@@ -195,6 +201,7 @@ const shared = `
   uniform float wet;
   uniform float level;
   uniform float kind;
+  uniform vec2 lane;
   const vec2 waveA = vec2(.29,.19);
   const vec2 waveB = vec2(-.22,.48);
   float phaseA() { return dot(world.xz,waveA)+time*1.55; }
@@ -237,7 +244,7 @@ const bottomFragment = `
     float grout=min(min(grid.x,1.0-grid.x),min(grid.y,1.0-grid.y));
     float tile=smoothstep(.014,.038,grout);
     color=mix(vec3(.32,.43,.43),vec3(.52,.70,.67)*(.89+chips.r*.21),tile);
-    float line=abs(mod(world.x-7052.62+1.22,2.44)-1.22);
+    float line=abs(mod(world.x-lane.x+lane.y*.5,lane.y)-lane.y*.5);
     if (world.y<level-.67) color=mix(vec3(.045,.13,.20),color,smoothstep(.047,.063,line));
   }
   color=mix(color,decoration.rgb,decoration.a);
@@ -295,22 +302,94 @@ function topFragment(software: boolean) {
     gl_FragColor=vec4(rgb,opacity);`
 }
 
+// At the elevated museum view the bed is a broad color gradient. Shading its
+// depth and the surface reflection at vertices removes the extra per-pixel
+// incidence, wake and refraction calculations from the software renderer.
+const overviewVaryings = `
+  varying vec2 bands;
+  varying vec3 base;
+  varying float effect;
+  varying float opacity;
+`
+
+function overviewVertex(floor: boolean) {
+  return `
+    attribute vec2 waterData;
+    attribute vec4 bedColor;
+    uniform float time;
+    uniform float daylight;
+    uniform float wet;
+    ${overviewVaryings}
+    #include <fog_pars_vertex>
+    void main() {
+      vec3 local=position;
+      vec3 world=(modelMatrix*vec4(position,1.0)).xyz;
+      ${floor ? `
+        float sand=1.0-smoothstep(.22,3.8,waterData.y);
+        vec3 bed=mix(vec3(.090,.109,.085),vec3(.39,.31,.195),sand);
+        base=mix(bed,bedColor.rgb,bedColor.a)*(.18+daylight*(.57+.22*sand)*(1.0-.28*wet));
+        bands=world.xz*.42;
+        effect=0.0;
+        opacity=1.0;
+      ` : `
+        float wave=sin(dot(world.xz,vec2(.29,.19))+time*1.55);
+        local.y+=wave*.044*clamp(waterData.x*.09143,0.0,1.0);
+        vec3 eye=normalize(cameraPosition-world);
+        float g=1.0-clamp(eye.y,0.0,1.0);
+        float reflection=.035+.965*g*g*g*g*g;
+        float depth=clamp(waterData.y/5.9,0.0,1.0);
+        vec3 tint=mix(vec3(.087,.235,.185),vec3(.015,.073,.092),depth)*(.29+.71*daylight);
+        vec3 sky=mix(vec3(.027,.061,.105),vec3(.48,.63,.67),daylight)*(.75+.11*wave);
+        base=mix(tint,sky,reflection*.85);
+        bands=(world.xz+eye.xz*(.22+waterData.y*.17))*.139+vec2(time*.074,-time*.033);
+        effect=(1.0-depth)*daylight*(1.0-.55*wet);
+        opacity=min(.93,.12+.52*depth+reflection*.61);
+      `}
+      vec4 mvPosition=modelViewMatrix*vec4(local,1.0);
+      gl_Position=projectionMatrix*mvPosition;
+      #include <fog_vertex>
+    }`
+}
+
+function overviewFragment(floor: boolean) {
+  return `
+    uniform sampler2D pattern;
+    ${overviewVaryings}
+    #include <fog_pars_fragment>
+    void main() {
+      ${floor ? `
+        float grit=texture2D(pattern,bands).r;
+        gl_FragColor=vec4(base*(.88+.21*grit),1.0);
+      ` : `
+        float caustic=texture2D(pattern,bands).b;
+        gl_FragColor=vec4(base+caustic*effect*vec3(.040,.079,.058),opacity);
+      `}
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+      #include <fog_fragment>
+    }`
+}
+
 let texture: T.DataTexture | undefined
-export function waterMaterial(body: WaterBody, floor: boolean, software: boolean, rings: WaterRippleUniforms) {
+export function waterMaterial(body: WaterBody, floor: boolean, software: boolean, rings: WaterRippleUniforms, overview = false) {
   texture ??= waterPattern()
   const kind = body.id === 'northLake' ? 0 : body.id === 'museumPond' ? 1 : body.id === 'colerCreek' ? 2 : 3
+  const distantPond = software && overview && body.id === 'museumPond'
+  // Memorial preserves the six original lanes under its transparent surface.
+  const lane = body.id === 'memorialPool' && body.shape.kind === 'rect'
+    ? new T.Vector2(body.shape.x-body.shape.halfWidth,body.shape.halfWidth/3) : new T.Vector2(7052.62,2.44)
   const material = new T.ShaderMaterial({
     uniforms: {
       ...T.UniformsUtils.clone(T.UniformsLib.fog),
-      time: {value: 0}, daylight: {value: 1}, wet: {value: 0}, level: {value: body.surface}, kind: {value: kind},
+      time: {value: 0}, daylight: {value: 1}, wet: {value: 0}, level: {value: body.surface}, kind: {value: kind}, lane: {value: lane},
       pattern: {value: texture}, ripples: rings.entries, activeRipples: rings.active,
     },
     fog: true,
-    side: floor && body.id !== 'commonsPool' ? T.FrontSide : T.DoubleSide,
+    side: floor && body.shape.kind !== 'rect' ? T.FrontSide : T.DoubleSide,
     transparent: !floor,
     depthWrite: floor,
     forceSinglePass: true,
-    vertexShader: `
+    vertexShader: distantPond ? overviewVertex(floor) : `
       attribute vec2 waterData;
       attribute vec4 bedColor;
       ${shared}
@@ -326,7 +405,7 @@ export function waterMaterial(body: WaterBody, floor: boolean, software: boolean
         gl_Position=projectionMatrix*mvPosition;
         #include <fog_vertex>
       }`,
-    fragmentShader: `
+    fragmentShader: distantPond ? overviewFragment(floor) : `
       ${shared}
       ${floor ? '' : ripple}
       #include <fog_pars_fragment>

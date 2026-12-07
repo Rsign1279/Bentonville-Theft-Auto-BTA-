@@ -80,7 +80,7 @@ function entryWallGap(door:EntryPoint,box:Obstacle){
 }
 
 /** Shoulder lines, lane dashes, cobra-head lights and sign gantries on I-49. */
-function highwayCorridor(f:Fabric,at:(t:number,side:number)=>number[],len:number,width:number,yaw:number,clearStreet:StreetClearance){
+function paintHighwayCorridor(clearStreet:StreetClearance,f:Fabric,at:(t:number,side:number)=>number[],len:number,width:number,yaw:number){
   const lanes=laneCount(width,'highway')/2,inner=.6+.85/2
   for(const side of [-1,1]){
     const n=Math.ceil(len/90)
@@ -122,6 +122,7 @@ export class City{
   private readonly lakeGround=lakeTerrainGeometry()
   private readonly pondGround=waterTerrainGeometry([waterBodies.museumPond])
   private readonly creekGround=waterTerrainGeometry([waterBodies.colerCreek])
+  private readonly memorialGround=waterTerrainGeometry([waterBodies.memorialPool])
   private terrain=new T.Mesh<T.BufferGeometry,T.Material>(this.flatGround,this.flatTerrain)
   constructor(scene:T.Scene,private readonly software=false){
     this.f=new Fabric(scene,software,this.solidWorld,(x,z)=>buildingNear(x,z,.42))
@@ -145,7 +146,7 @@ export class City{
     this.landmarks=new DowntownLandmarks(this.f,buildings,software)
     this.obstacles.push(...this.landmarks.towerSupports)
     this.squareDetails=new SquareDetails(scene,software,this.solidWorld)
-    this.square();this.museum();this.districts();buildCampuses(this.f,this.walkable,this.obstacles,software);this.venueEntrances();this.landscape()
+    this.square();this.museum();this.districts();buildCampuses(this.f,this.walkable,this.obstacles,software,this.solidWorld);this.venueEntrances();this.landscape()
     this.installGround()
     this.fountain=new SquareFountainWater(scene,software)
   }
@@ -156,7 +157,7 @@ export class City{
     this.detailedObstacles.add(obstacle)
   }
   private installGround(){
-    const bodies:readonly WaterBody[]=[waterBodies.northLake,waterBodies.museumPond,waterBodies.colerCreek]
+    const bodies:readonly WaterBody[]=[waterBodies.northLake,waterBodies.museumPond,waterBodies.colerCreek,waterBodies.memorialPool]
     const ground=waterTerrainGeometry(bodies)
     const transform=new T.Matrix4().makeRotationX(-Math.PI/2).setPosition(0,-.09,0)
     this.solidWorld.terrainGeometry(ground,transform,true,false)
@@ -179,7 +180,8 @@ export class City{
     this.terrain.visible=reach>1
     this.terrain.geometry=reach>1&&northLakeVisible(x,z)?this.lakeGround:
       Math.hypot(x-329,z+751)<420?this.pondGround:
-      x>-1340&&x<-845&&z>810&&z<1275?this.creekGround:this.flatGround
+      x>-1340&&x<-845&&z>810&&z<1275?this.creekGround:
+      Math.hypot(x-1700,z+405)<200?this.memorialGround:this.flatGround
     if(groundLight)this.flatTerrain.color.copy(this.terrainColor).multiply(groundLight)
     this.landmarks.update(x,z,reach)
     this.fountain.update(x,z,reach,night,time)
@@ -311,7 +313,8 @@ export class City{
             const [x,z]=at(t,0)
             f.box(x,.51,z,.85,.96,28,0xb9b5a3,'paint',yaw)
           }
-          highwayCorridor(f,at,len,e.width,yaw,clearStreet)
+          const highwayCorridor=paintHighwayCorridor.bind(undefined,clearStreet)
+          highwayCorridor(f,at,len,e.width,yaw)
         }else if(e.name==='Central Avenue'||e.name==='Main Street'||e.name==='Walton Blvd / US-71B'){
           for(let t=20;t<len-12;t+=32){const [x,z]=at(t,(e.width/2+1.3)*(Math.floor(t/32)%2?1:-1));if(Math.abs(x)<250&&Math.abs(z)<240&&Math.abs(x)+Math.abs(z)>43)lamp(f,x,z,5.0)}
         }

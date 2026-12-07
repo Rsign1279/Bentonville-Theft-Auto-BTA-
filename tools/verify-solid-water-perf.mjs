@@ -247,7 +247,7 @@ async function candidatePhoto(page, id, method) {
 async function captureCandidateWater(browser) {
   report.candidateOnly = []
   await freshPage(browser, async page => {
-    await placeView(page, {x: 321, z: -635, yaw: Math.PI, pitch: .18})
+    await placeView(page, {x: 343, z: -634, yaw: Math.PI, pitch: .18})
     assert.equal((await waterProof(page)).mode, null, 'Pond entry starts on land')
     await hold(page, 'KeyW', () => page.waitForFunction(() => {
       const {body, mode, stroke} = window.__game.waterProof()
@@ -288,6 +288,20 @@ async function captureCandidateWater(browser) {
       return mode === 'swim' && submerged && breath > 0 && surface - y > .72
     }, null, {timeout: 20000})))
     await candidatePhoto(page, 'north-lake-free-dive', 'dove with keyboard controls in swim mode')
+  })
+  await freshPage(browser, async page => {
+    await placeView(page, {x: 1700, z: -425.5, yaw: 0, pitch: .18})
+    assert.equal((await waterProof(page)).mode, null, 'Memorial Park entry starts on the pool deck')
+    await hold(page, 'KeyW', () => page.waitForFunction(() => {
+      const {body, mode, stroke} = window.__game.waterProof()
+      return body === 'memorialPool' && mode === 'swim' && stroke > 2
+    }, null, {timeout: 15000}))
+    await candidatePhoto(page, 'memorial-park-pool-swim', 'walked from the pool deck and swam with keyboard input')
+    await hold(page, 'KeyC', () => hold(page, 'KeyW', () => page.waitForFunction(() => {
+      const {body, mode, submerged, breath, surface, y} = window.__game.waterProof()
+      return body === 'memorialPool' && mode === 'swim' && submerged && breath > 0 && surface - y > .65
+    }, null, {timeout: 15000})))
+    await candidatePhoto(page, 'memorial-park-pool-dive', 'used keyboard dive and swim controls in Memorial Park Pool')
   })
 }
 
