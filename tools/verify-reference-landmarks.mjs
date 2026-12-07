@@ -334,7 +334,8 @@ async function comparisonScreenshots(browser) {
     await page.waitForFunction(() => window.__game.debug().screen === 'playing')
     report.captureAdapter = await checkAdapter(page)
     await page.addStyleTag({content: '.oz-ui, .oz-phone { visibility: hidden !important }'})
-    for (const fixture of referenceViews.filter(view => selection.includes(view.id))) {
+    for (const reference of referenceViews.filter(view => selection.includes(view.id))) {
+      const fixture = reference.id === 'commons-3' ? {...reference, eye: [-1324, 2.7, 1648]} : reference
       const takes = [fixture]
       if (fixture.timed && process.env.REFERENCE_LANDMARK_LIGHTS === '1') {
         for (const [light, hour] of [['day', 15.2], ['dusk', 18.58], ['night', 21.15]]) {

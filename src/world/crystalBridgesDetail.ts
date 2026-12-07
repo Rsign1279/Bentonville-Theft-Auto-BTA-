@@ -73,7 +73,7 @@ class PavilionSurfaces {
     }
   }
 
-  addTo(f: Fabric) {
+  addTo(f: Fabric, software: boolean) {
     const geometry = new T.BufferGeometry()
     geometry.setAttribute('position', new T.Float32BufferAttribute(this.positions, 3))
     geometry.setAttribute('color', new T.Float32BufferAttribute(this.colors, 3))
@@ -109,6 +109,7 @@ class PavilionSurfaces {
     const mesh = new T.Mesh(geometry, material)
     mesh.name = 'Crystal Bridges / roofs, pale stone, glass and paths'
     mesh.receiveShadow = true
+    mesh.castShadow = !software
     const sky = f.mat.window as T.MeshLambertMaterial
     mesh.onBeforeRender = () => {night.value = sky.emissiveIntensity / .88}
     f.scene.add(mesh)
@@ -375,7 +376,7 @@ export function buildCrystalBridgesDetail(f: Fabric, software: boolean) {
   arrivalGallery(f,surfaces)
   pathsAndCanopy(f,surfaces,software)
   arrivalCourt(f,software)
-  const mesh = surfaces.addTo(f)
+  const mesh = surfaces.addTo(f,software)
   const obstacles = crystalBridgePavilions.map(({x,z,length,width,yaw}) => ({
     x, z, w: Math.abs(length*Math.cos(yaw))+Math.abs(width*Math.sin(yaw)), d: Math.abs(length*Math.sin(yaw))+Math.abs(width*Math.cos(yaw)),
   }))

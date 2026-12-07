@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { buildings, doors, downtownLandmarks, landmarks, squarePavement, nodes, edges, trailCenterline, roadDistance, buildingNear, museumServiceRoads, museumServiceRoadWidth, rand, type Footprint } from './mapData'
+import { buildings, doors, downtownLandmarks, landmarks, squarePavement, nodes, edges, trailCenterline, roadDistance, routeDistance, buildingNear, museumServiceRoads, museumServiceRoadWidth, rand, type Footprint } from './mapData'
 import { registeredCenterline } from './osmGraft'
 import { Fabric, bench, lamp, tree, flowerbed } from './props'
 import {showroomDepth,storefrontBays} from './shopDepth'
@@ -925,6 +925,7 @@ export class City{
         if(roadDistance(tx,tz)<6)continue
         const h=6.8+forest()*7.0
         const tint=choose(ravineTint,forest),seed=forest()
+        if(routeDistance(tx,tz)<4.4)continue
         if(this.software)tree(f,tx,tz,h,h*.43,tint,seed,.025)
         else drawRegionalTree(f,tx,tz,h,h*.43,tint,seed,false)
       }

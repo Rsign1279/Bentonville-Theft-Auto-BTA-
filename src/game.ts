@@ -1728,7 +1728,7 @@ function vantage(name:'square'|'museum'|'chase'){
   fixedView=name;snap=true;uiTimer=1;
 }
 function landmarkView(view:LandmarkReview){
-  if(![...view.eye,...view.aim,view.hour].every(Number.isFinite))return;
+  if(online?.inLobbySession||![...view.eye,...view.aim,view.hour].every(Number.isFinite))return;
   foot(view.eye[0],view.eye[2]);
   wanted.set(0);fixedView='';landmarkReview=view;
   weather.hour=view.hour;weather.update(0,player.x,player.z);

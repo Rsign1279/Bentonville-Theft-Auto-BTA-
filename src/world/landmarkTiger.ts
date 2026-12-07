@@ -44,8 +44,8 @@ export function drawTigerBlock(f: Fabric, b: Block, c: Campus, software: boolean
     roofBox(f, x - 6.1, h + 1.68, z - 1.9, w * .77, 2.55, d * .62, lightPanel, 'stone')
     roofBox(f, x - 6.1, h + 3.03, z - 1.9, w * .78, .17, d * .64, roof)
     const slotX = x + 11.2
-    ribbon(f, slotX, 6.23, front + .064, w * .50, 1.40, 10)
-    ribbon(f, slotX, 2.3, front + .064, w * .46, 3.03, 8)
+    ribbon(f, slotX, 6.23, front + .064, w * .50, 1.40, 10, software)
+    ribbon(f, slotX, 2.3, front + .064, w * .46, 3.03, 8, software)
     f.plaque(x - 12.5, 8.02, front + .09, 12.4, .79, 0, 'BENTONVILLE HIGH SCHOOL', '#8c5546', '#f6efe0', false)
     f.plaque(x - 12.5, 7.11, front + .09, 3.1, .51, 0, '1801', '#8c5546', '#f6efe0', false)
     f.plaque(slotX, 3.32, front + .115, w * .40, .68, 0, 'HOME OF THE TIGERS', '#e7dfcb', '#3c3830', false)
@@ -79,12 +79,12 @@ function classroomBays(f: Fabric, {x, z, w, d}: Block, span: number, side: numbe
   }
 }
 
-function ribbon(f: Fabric, x: number, y: number, z: number, width: number, height: number, count: number) {
+function ribbon(f: Fabric, x: number, y: number, z: number, width: number, height: number, count: number, software: boolean) {
   f.box(x, y, z, width + .25, height + .23, .07, concrete)
   const step = width / count
   for (let i = 0; i < count; i++) {
     const px = x + (i + .5) * step - width * .5
-    f.box(px, y, z + .045, step - .069, height - .089, .046, i % 4 === 1 ? 0x819b89 : glass, 'glass')
+    facadeTrim(f, px, y, z + .045, step - .069, height - .089, .046, i % 4 === 1 ? 0x819b89 : glass, software, 'glass')
   }
 }
 
@@ -101,10 +101,12 @@ function atrium(f: Fabric, {x, z, w, d, h}: Block, software: boolean) {
     f.facade(px, (upperBottom + upperTop) / 2, front + .123, bay - .015, upperTop - upperBottom,
       0, facadeCell.office, 0xa4a498)
     const edge = x + (i - 5) * bay
-    f.box(edge, h * .52, front + .145, .105, h - .64, .15, aluminum)
+    facadeTrim(f, edge, h * .52, front + .145, .105, h - .64, .15, aluminum, software)
   }
-  f.box(x + w / 2, h * .52, front + .145, .105, h - .64, .15, aluminum)
-  for (const level of [3.72, 6.56, h - .97]) f.box(x, level, front + .145, w, .105, .15, aluminum)
+  facadeTrim(f, x + w / 2, h * .52, front + .145, .105, h - .64, .15, aluminum, software)
+  for (const level of [3.72, 6.56, h - .97]) {
+    facadeTrim(f, x, level, front + .145, w, .105, .15, aluminum, software)
+  }
   for (const side of [-1, 1]) {
     f.facade(x + side * (w / 2 + .071), (h + .42) / 2, z, d + .03, h - .85,
       side * Math.PI / 2, facadeCell.office, 0xaca99b)
@@ -118,14 +120,31 @@ function atrium(f: Fabric, {x, z, w, d, h}: Block, software: boolean) {
   }
 }
 
+function facadeTrim(f: Fabric, x: number, y: number, z: number, w: number, h: number, d: number,
+  color: number, software: boolean, material: 'paint' | 'glass' = 'paint') {
+  if (!software) {
+    f.box(x, y, z, w, h, d, color, material)
+    return
+  }
+  // The academic block hides the reverse face and supports the original trim.
+  verticalTile(f, x, y, z + d / 2, w, h, color)
+  f.solids?.boxAt?.(x, y, z, w, h, d)
+}
+
+function verticalTile(f: Fabric, x: number, y: number, z: number, width: number, height: number, color: number, side = 1) {
+  f.shape('tile', x, y, z, width, 1, height, color, 'paint', 0, 0, side * Math.PI / 2)
+}
+
 function roofPlant(f: Fabric, {x, z, w, d, h}: Block, software: boolean) {
   if (w < 18 || d < 12) return
   const count = w > 38 ? 3 : 1
   for (let i = 0; i < count; i++) {
     const px = x + (i - (count - 1) / 2) * w * .26
     const pz = z + (i % 2 ? .16 : -.15) * d
-    roofBox(f, px, h + .49, pz, 5.68, .18, 3.07, grayPanel)
     roofBox(f, px, h + 1.08, pz, 5.32, 1.05, 2.71, 0xa4a493)
+    const tier = f.tier
+    if (software) f.tier = 'detail'
+    roofBox(f, px, h + .49, pz, 5.68, .18, 3.07, grayPanel)
     roofBox(f, px, h + 1.63, pz, 5.43, .11, 2.82, lightPanel)
     f.box(px - .55, h + 1.06, pz + 1.37, 3.13, .46, .033, darkMetal)
     if (!software) {
@@ -133,6 +152,7 @@ function roofPlant(f: Fabric, {x, z, w, d, h}: Block, software: boolean) {
         f.box(px - .56, h + .87 + blade * .15, pz + 1.396, 3.08, .036, .027, aluminum)
       }
     }
+    f.tier = tier
   }
 }
 
@@ -180,7 +200,11 @@ export function drawTigerGrounds(f: Fabric, c: Campus, walkable: WalkableSurface
     }
     f.tier = 'mid'
     for (let u = -w / 2 + .18; u < w / 2 - .15; u += software ? .27 : .19) {
-      f.box(x + u, .93, z, .043, 1.82, .052, darkMetal)
+      if (software) {
+        // Two faces preserve the picket rhythm on both sides of the solid fence.
+        verticalTile(f, x + u, .93, z + .026, .043, 1.82, darkMetal)
+        verticalTile(f, x + u, .93, z - .026, .043, 1.82, darkMetal, -1)
+      } else f.box(x + u, .93, z, .043, 1.82, .052, darkMetal)
     }
     f.solids?.boxAt?.(x, .97, z, w, 1.91, d)
   }
