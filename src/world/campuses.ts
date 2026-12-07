@@ -1,5 +1,5 @@
 /**
- * Three real Bentonville civic landmarks, placed on the compressed regional map.
+ * Real Bentonville civic landmarks, placed on the compressed regional map.
  *
  * Real positions come from OpenStreetMap (Nominatim) and are projected with the
  * same equirectangular projection tools/osm-graft.mjs uses: origin
@@ -23,10 +23,38 @@
  *     access drive west from Elm Street (x = -1960)
  *
  * Every campus is also a safe zone (see src/systems/landmarks.ts).
+ *
+ * Wave 2 landmarks use the same projection and rules. Crystal Bridges (real
+ * ~1.1 km north, game (429, -670)) sets the north-east scale, so the
+ * neighbouring museum and parks are compressed to ~0.8-0.9 of their real
+ * distance; the downtown library stays near 1:1 (OSM graft scale):
+ *
+ *   Bentonville Public Library  real (  18,  525)  game ( 108,  473)
+ *     bearing 178 deg real / 167 deg game, 0.53 km real / 0.48 km game, east of I-49
+ *     access drive east from Main Street (x = 36); the exact spot sits on the
+ *     Main Street contract corridor, so the lot is set back 37 m on the east side
+ *   Scott Family Amazeum        real (1006, -717)  game ( 872, -628)
+ *     bearing 55 deg / 54 deg, 1.24 / 1.08 km, east of Crystal Bridges
+ *     access drive north from Tiger Boulevard (z = -539)
+ *   Orchards Park               real (1182, -399)  game ( 951, -310)
+ *     bearing 71 deg / 72 deg, 1.25 / 1.00 km, access drive south from z = -229
+ *   Memorial Park               real (2069, -245)  game (1620, -326)
+ *     bearing 83 deg / 79 deg, 2.08 / 1.65 km, access drive east from x = 1440
+ *   Thaden Field (airport)      real (-1020, 3073) game (-540, 1412)
+ *     bearing 198 deg / 201 deg, 3.24 / 1.51 km (same ~0.45 squeeze as the
+ *     Community Center, and still north-east of it as in reality), EAST of
+ *     I-49 (x ~ -1481 here); access drive west from Walton Blvd (x = -360).
+ *     Not a safe zone; the parked aircraft are static props, never vehicles.
+ *   Lake Bella Vista            real (-1440, -5864), bearing 346 deg: already
+ *     represented by the North Lake at (-416, -1490) (bearing 344 deg), which
+ *     gains a trailhead, signs, pavilion and dam instead of a duplicate lake.
  */
-export type CampusId = 'commons' | 'tigers' | 'wolverines'
+export type CampusId = 'commons' | 'tigers' | 'wolverines' | 'library' | 'amazeum' | 'orchards' | 'memorial' | 'airport'
 export type Box = {x: number; z: number; w: number; d: number}
-export type Block = Box & {h: number; kind: 'brick' | 'stucco' | 'glass' | 'natatorium' | 'gym'}
+export type Block = Box & {h: number; kind: 'brick' | 'stucco' | 'glass' | 'natatorium' | 'gym' | 'library' | 'museum' | 'hangar' | 'terminal' | 'bathhouse'}
+/** Outdoor grounds: drawn by campusView, some are solid (see campusSolids). */
+export type Ground = Box & {kind: 'path' | 'playground' | 'splash' | 'pavilion' | 'field' | 'courts' | 'pool' | 'cage' | 'runway' | 'taxiway' | 'apron' | 'plane' | 'tower' | 'garden'}
+export type Face = 'N' | 'S' | 'E' | 'W'
 
 export const projection = {originLat: 36.372605, originLon: -94.208448, dx: 1.75, dz: 6.8}
 /** Real-world metres in game axes for a lat/lon (uncompressed). */
@@ -52,8 +80,18 @@ export interface Campus {
   drive: Box
   sign: {x: number; z: number; yaw: number; lines: [string, string]}
   stadium?: {name: string; x: number; z: number; home: string; color: number; trim: number}
-  venue: 'commons' | 'tigerGym' | 'wolverineGym'
-  entrance: {x: number; z: number}
+  /** Enterable venue (src/world/regionalVenues.ts); parks have none. */
+  venue?: 'commons' | 'tigerGym' | 'wolverineGym' | 'library' | 'amazeum' | 'thaden'
+  entrance?: {x: number; z: number}
+  /** Which wall the entrance is on (default: N for the Community Center, S otherwise). */
+  face?: Face
+  /** Station the venue's front counter runs (default 'study'). */
+  counter?: StationId
+  /** false: a landmark that is NOT a safe zone (Thaden Field). Default true. */
+  safe?: boolean
+  grounds?: Ground[]
+  /** Outdoor activity spots (park loops, batting cage). */
+  spots?: {id: OutdoorId; x: number; z: number; prompt: string}[]
   laps?: {x: number; z: number}
   board?: {x: number; z: number}
 }
@@ -115,6 +153,146 @@ export const campuses: Record<CampusId, Campus> = {
     venue: 'wolverineGym', entrance: {x: -2020, z: -105.4},
     laps: {x: -2095, z: -276},
   },
+  // Landmarks, wave 2 (see the mapping table at the top of this file).
+  library: {
+    id: 'library', name: 'Bentonville Public Library', short: 'Public Library',
+    real: {lat: 36.36795, lon: -94.20826},
+    center: {x: 108, z: 473},
+    lot: {x0: 73, x1: 143, z0: 450, z1: 497},
+    safeZone: rectZone(70, 146, 447, 500),
+    blocks: [
+      {x: 110, z: 485, w: 52, d: 20, h: 9, kind: 'library'},
+      {x: 110, z: 473, w: 12, d: 4, h: 7, kind: 'glass'},
+    ],
+    parking: [{x: 104, z: 460, w: 56, d: 16}],
+    drive: {x: 58, z: 460, w: 38, d: 8},
+    sign: {x: 49, z: 452, yaw: Math.PI / 2, lines: ['BENTONVILLE PUBLIC LIBRARY', '405 S MAIN ST  ·  ALL ARE WELCOME']},
+    grounds: [{kind: 'garden', x: 137, z: 462, w: 8, d: 18}],
+    venue: 'library', entrance: {x: 110, z: 469.6}, face: 'N', counter: 'study',
+  },
+  amazeum: {
+    id: 'amazeum', name: 'Scott Family Amazeum', short: 'Amazeum',
+    real: {lat: 36.37911, lon: -94.19724},
+    center: {x: 872, z: -628},
+    lot: {x0: 806, x1: 940, z0: -700, z1: -556},
+    safeZone: rectZone(800, 946, -706, -550),
+    blocks: [
+      {x: 865, z: -657, w: 64, d: 42, h: 12, kind: 'museum'},
+      {x: 865, z: -634, w: 16, d: 4, h: 8, kind: 'glass'},
+    ],
+    parking: [{x: 872, z: -596, w: 100, d: 28}],
+    drive: {x: 912, z: -566, w: 8, d: 36},
+    sign: {x: 932, z: -562, yaw: 0, lines: ['SCOTT FAMILY AMAZEUM', 'HANDS-ON SCIENCE  ·  ALL AGES']},
+    grounds: [{kind: 'playground', x: 920, z: -662, w: 22, d: 30}],
+    venue: 'amazeum', entrance: {x: 865, z: -630.4}, face: 'S', counter: 'tinker',
+  },
+  orchards: {
+    id: 'orchards', name: 'Orchards Park', short: 'Orchards Park',
+    real: {lat: 36.37625, lon: -94.19529},
+    center: {x: 951, z: -310},
+    lot: {x0: 856, x1: 1046, z0: -362, z1: -259},
+    safeZone: rectZone(852, 1050, -366, -254),
+    blocks: [],
+    parking: [{x: 951, z: -276, w: 60, d: 20}],
+    drive: {x: 951, z: -249, w: 8, d: 36},
+    sign: {x: 937, z: -262, yaw: 0, lines: ['ORCHARDS PARK', 'PLAYGROUND  ·  SPLASH PAD  ·  LOOP']},
+    grounds: [
+      {kind: 'path', x: 951, z: -322, w: 170, d: 66},
+      {kind: 'playground', x: 900, z: -322, w: 30, d: 26},
+      {kind: 'splash', x: 1000, z: -322, w: 26, d: 26},
+      {kind: 'pavilion', x: 951, z: -322, w: 18, d: 12},
+    ],
+    spots: [{id: 'loop', x: 951, z: -289, prompt: 'Walk a lap of the Orchards Park loop'}],
+  },
+  memorial: {
+    id: 'memorial', name: 'Memorial Park', short: 'Memorial Park',
+    real: {lat: 36.37487, lon: -94.18538},
+    center: {x: 1620, z: -326},
+    lot: {x0: 1480, x1: 1760, z0: -460, z1: -192},
+    safeZone: rectZone(1476, 1764, -464, -188),
+    blocks: [{x: 1700, z: -444, w: 26, d: 10, h: 4.5, kind: 'bathhouse'}],
+    parking: [{x: 1510, z: -300, w: 40, d: 60}],
+    drive: {x: 1466, z: -300, w: 52, d: 8},
+    sign: {x: 1484, z: -262, yaw: Math.PI / 2, lines: ['MEMORIAL PARK', 'BALL FIELDS  ·  COURTS  ·  POOL']},
+    grounds: [
+      {kind: 'field', x: 1600, z: -236, w: 70, d: 70},
+      {kind: 'field', x: 1690, z: -236, w: 70, d: 70},
+      {kind: 'courts', x: 1600, z: -390, w: 64, d: 40},
+      {kind: 'pool', x: 1700, z: -405, w: 40, d: 26},
+      {kind: 'cage', x: 1530, z: -400, w: 6, d: 22},
+    ],
+    spots: [{id: 'batting', x: 1530, z: -387.5, prompt: 'Swing in the batting cage'}],
+  },
+  airport: {
+    id: 'airport', name: 'Thaden Field', short: 'Thaden Field', safe: false,
+    real: {lat: 36.34506, lon: -94.21984},
+    center: {x: -540, z: 1412},
+    lot: {x0: -670, x1: -412, z0: 1296, z1: 1528},
+    safeZone: rectZone(-670, -412, 1296, 1528),
+    blocks: [
+      {x: -480, z: 1370, w: 30, d: 18, h: 6, kind: 'terminal'},
+      {x: -463.5, z: 1370, w: 3, d: 12, h: 5, kind: 'glass'},
+      {x: -484, z: 1320, w: 30, d: 24, h: 9, kind: 'hangar'},
+      {x: -484, z: 1470, w: 30, d: 24, h: 9, kind: 'hangar'},
+    ],
+    parking: [{x: -432, z: 1362, w: 36, d: 44}],
+    drive: {x: -389.5, z: 1350, w: 51, d: 8},
+    sign: {x: -422, z: 1338, yaw: 0, lines: ['THADEN FIELD', 'BENTONVILLE MUNICIPAL AIRPORT']},
+    grounds: [
+      {kind: 'runway', x: -632, z: 1412, w: 18, d: 220},
+      {kind: 'taxiway', x: -604, z: 1412, w: 8, d: 190},
+      {kind: 'apron', x: -547, z: 1412, w: 78, d: 150},
+      {kind: 'plane', x: -560, z: 1380, w: 11, d: 8},
+      {kind: 'plane', x: -560, z: 1415, w: 11, d: 8},
+      {kind: 'plane', x: -545, z: 1450, w: 11, d: 8},
+      {kind: 'tower', x: -470, z: 1398, w: 4, d: 4},
+    ],
+    venue: 'thaden', entrance: {x: -460.6, z: 1370}, face: 'E', counter: 'planes',
+  },
+}
+/**
+ * Lake Bella Vista. The existing North Lake (src/systems/regionalWater.ts,
+ * centre (-416, -1490)) already sits on Lake Bella Vista's real bearing
+ * (346 deg real, raw (-1440, -5864); the lake is 344 deg from the square), so
+ * it is not duplicated: the trailhead, signs, pavilion and dam are added to it.
+ */
+export const lakeBellaVista = {
+  name: 'Lake Bella Vista Trailhead',
+  real: {lat: 36.42534, lon: -94.22453},
+  center: {x: -250, z: -1172},
+  parking: {x: -250, z: -1172, w: 32, d: 20},
+  drive: {x: -250, z: -1146.5, w: 8, d: 31},
+  sign: {x: -270, z: -1158, yaw: 0, lines: ['LAKE BELLA VISTA TRAILHEAD', 'LAKESIDE LOOP  ·  DAM  ·  PAVILION'] as [string, string]},
+  trail: [{x: -250, z: -1182}, {x: -270, z: -1250}, {x: -300, z: -1300}, {x: -350, z: -1306}],
+  pavilion: {x: -350, z: -1306, w: 12, d: 9},
+  /** Earthen dam with a concrete spillway along the south-east shore (angles on the lake ellipse). */
+  dam: {from: 18, to: 58, scale: 1.06},
+}
+/** Ground the lake extras cover (tree clearing, collision tests). */
+export function lakeLots(): Box[] {
+  const l = lakeBellaVista, out: Box[] = [{...l.parking, w: l.parking.w + 8, d: l.parking.d + 8}, {...l.pavilion, w: l.pavilion.w + 6, d: l.pavilion.d + 6}]
+  for (let i = 1; i < l.trail.length; i++) {
+    const a = l.trail[i - 1], b = l.trail[i]
+    out.push({x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, w: Math.abs(a.x - b.x) + 8, d: Math.abs(a.z - b.z) + 8})
+  }
+  for (const p of damPoints()) out.push({x: p.x, z: p.z, w: 14, d: 14})
+  return out
+}
+/** Points along the dam crest, on the lake ellipse scaled outward. */
+export function damPoints() {
+  const {from, to, scale} = lakeBellaVista.dam, out: {x: number; z: number; yaw: number}[] = []
+  for (let a = from; a <= to; a += 5) {
+    const t = a * Math.PI / 180
+    out.push({x: -416 + 198.5 * scale * Math.cos(t), z: -1490 + 175 * scale * Math.sin(t), yaw: Math.atan2(198.5 * Math.sin(t), -175 * Math.cos(t)) + Math.PI / 2})
+  }
+  return out
+}
+/** Solid footprints of the lake extras. */
+export function lakeSolids(): Box[] {
+  const l = lakeBellaVista, p = l.pavilion
+  const out: Box[] = [{x: l.sign.x, z: l.sign.z, w: 6, d: 1}]
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) out.push({x: p.x + sx * (p.w / 2 - .5), z: p.z + sz * (p.d / 2 - .5), w: .5, d: .5})
+  return out
 }
 export const campusList = Object.values(campuses)
 
@@ -135,6 +313,12 @@ export function campusSolids(c: Campus): Box[] {
     out.push(...p.bleachers, {x: p.scoreboard.x, z: p.scoreboard.z - 6, w: .8, d: .8}, {x: p.scoreboard.x, z: p.scoreboard.z + 6, w: .8, d: .8})
     for (const ex of [-1, 1]) for (const ez of [-1, 1]) out.push({x: c.stadium.x + ex * 70, z: c.stadium.z + ez * 46, w: .7, d: .7})
   }
+  for (const g of c.grounds ?? []) {
+    if (g.kind === 'plane') out.push({x: g.x, z: g.z, w: 2.2, d: 7}, {x: g.x, z: g.z, w: 11, d: 1.4})
+    else if (g.kind === 'tower') out.push({x: g.x, z: g.z, w: g.w, d: g.d})
+    else if (g.kind === 'pavilion') for (const sx of [-1, 1]) for (const sz of [-1, 1]) out.push({x: g.x + sx * (g.w / 2 - .5), z: g.z + sz * (g.d / 2 - .5), w: .5, d: .5})
+    else if (g.kind === 'playground') out.push({x: g.x, z: g.z, w: Math.min(10, g.w - 8), d: Math.min(6, g.d - 8)})
+  }
   out.push({x: c.sign.x, z: c.sign.z, w: c.sign.yaw ? 1 : 6, d: c.sign.yaw ? 6 : 1})
   return out
 }
@@ -147,16 +331,19 @@ export function insidePoly(p: {x: number; z: number}[], x: number, z: number) {
   }
   return inside
 }
+/** The safe-zone landmark at a point (Thaden Field is a landmark but not a safe zone). */
 export function campusAt(x: number, z: number): Campus | null {
-  for (const c of campusList) if (insidePoly(c.safeZone, x, z)) return c
+  for (const c of campusList) if (c.safe !== false && insidePoly(c.safeZone, x, z)) return c
   return null
 }
 export function onCampusLot(x: number, z: number, pad = 0) {
-  return campusList.some(c => x > c.lot.x0 - pad && x < c.lot.x1 + pad && z > c.lot.z0 - pad && z < c.lot.z1 + pad)
+  return campusList.some(c => x > c.lot.x0 - pad && x < c.lot.x1 + pad && z > c.lot.z0 - pad && z < c.lot.z1 + pad) ||
+    lakeLots().some(b => Math.abs(b.x - x) < b.w / 2 + pad && Math.abs(b.z - z) < b.d / 2 + pad)
 }
 
 /** Interior activity stations, relative to each venue's room centre. */
-export type StationId = 'hoops' | 'swim' | 'board' | 'study'
+export type StationId = 'hoops' | 'swim' | 'board' | 'study' | 'read' | 'kids' | 'puzzle' | 'climb' | 'tinker' | 'flightsim' | 'planes'
+export type OutdoorId = 'laps' | 'board' | 'loop' | 'batting'
 export const campusStations: Record<string, {id: StationId; x: number; z: number; service: string}[]> = {
   commons: [
     {id: 'hoops', x: -7.5, z: -11, service: 'Take free throws'},
@@ -165,10 +352,20 @@ export const campusStations: Record<string, {id: StationId; x: number; z: number
   ],
   tigerGym: [{id: 'hoops', x: 0, z: -8.4, service: 'Take free throws'}],
   wolverineGym: [{id: 'hoops', x: 0, z: -8.4, service: 'Take free throws'}],
+  library: [
+    {id: 'read', x: -9, z: -7, service: 'Read a chapter in the reading room'},
+    {id: 'kids', x: 9, z: -7, service: "Join story time in the kids' corner"},
+  ],
+  amazeum: [
+    {id: 'puzzle', x: -9, z: -3.6, service: 'Solve the water table puzzle'},
+    {id: 'climb', x: 9, z: -3.6, service: 'Climb the tree canopy net'},
+  ],
+  thaden: [{id: 'flightsim', x: 8, z: -5, service: 'Try the flight-sim kiosk'}],
 }
 /** Areas inside the rooms the player cannot walk through (pool water). */
 export const campusBlocks: Record<string, [number, number, number, number][]> = {
   commons: [[1.4, 13.6, -16.2, -.6]],
+  amazeum: [[-12.5, -5.5, -10, -5.2], [5.5, 12.5, -12, -5.2]],
 }
 /** Playable bounds: the regional square of +/-1980 m, widened west for West High. */
 export const WORLD_WEST = -2200, WORLD_EDGE = 1980

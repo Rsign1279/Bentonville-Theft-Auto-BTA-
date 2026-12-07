@@ -50,6 +50,28 @@ Real OSM positions are projected with the tools/osm-graft.mjs projection (origin
 - [x] Safe zones: no wanted rise, no witness reports, police stand down after 3 s inside (stars cleared), no contracts / Lantern Relay / relay beats / vehicle claims, foam blaster, flash beacon, stun pulse and tackles disabled and gear stowed, provoke disabled (greet/calm allowed), HUD locator "Safe zone · <campus>"
 - [x] tools/landmarks.test.mjs and tools/verify-landmarks.mjs (travel, HUD, blocked gear, stars, interiors, activity, save/reload)
 
+### Landmarks wave 2
+
+Same projection; Crystal Bridges (real ~1.1 km N, game (429, -670)) sets the north-east squeeze (~0.8-0.9), the library keeps downtown 1:1 scale, the airport takes the Community Center's ~0.45 squeeze. Mapping documented in src/world/campuses.ts.
+
+| Landmark | Real raw | Game centre | Bearing real / game | Distance real / game | I-49 side | Safe zone | Access |
+|---|---|---|---|---|---|---|---|
+| Bentonville Public Library | (18, 525) | (108, 473) | 178 / 167 deg | 0.53 / 0.48 km | east | yes | drive east from Main St (real spot is on the Main St contract corridor; set back 37 m) |
+| Scott Family Amazeum | (1006, -717) | (872, -628) | 55 / 54 deg | 1.24 / 1.08 km | east | yes | drive north from Tiger Blvd, east of Crystal Bridges |
+| Orchards Park | (1182, -399) | (951, -310) | 71 / 72 deg | 1.25 / 1.00 km | east | yes | drive south from z = -229 |
+| Memorial Park | (2069, -245) | (1620, -326) | 83 / 79 deg | 2.08 / 1.65 km | east | yes | drive east from x = 1440 |
+| Thaden Field (Bentonville Municipal Airport) | (-1020, 3073) | (-540, 1412) | 198 / 201 deg | 3.24 / 1.51 km | east | no | drive west from Walton Blvd |
+| Lake Bella Vista | (-1440, -5864) | existing North Lake (-416, -1490) | 346 / 344 deg | - | east | no | trailhead drive south from z = -1128 |
+
+- [x] Library: limestone/glass building, cedar roof, parking, monument sign; interior reading room (read a chapter, +$6, 60 s cooldown), kids' corner (story time), study tables (study, +$10)
+- [x] Amazeum: white box with bright fins and timber canopy, playground, parking; interior water table puzzle (open the gates to match the goal, +$8, 90 s cooldown), canopy climbing net (+8 health), tinkering lab
+- [x] Orchards Park: walking loop, playground, splash pad, pavilion, parking; walking loop laps (+$3, 45 s cooldown, +5 health)
+- [x] Memorial Park: two ball fields, tennis/pickleball courts, pool and pool house, batting cage (5-pitch timing set, +$5 for 3+ hits)
+- [x] Thaden Field: runway 18/36 with markings and lights, taxiway, apron with parked planes (static props, never vehicles), two hangars, tower, windsock, terminal with Hangar Cafe; interior flight-sim kiosk (landing flare timing, +$4) and watch planes. Not a safe zone
+- [x] Lake Bella Vista: the existing North Lake already represents it (not duplicated); added trailhead parking, sign and kiosk, lakeside trail, pavilion, earthen dam with spillway and plaque, lake sign at the launch dock
+- [x] Town Map labels and footprints (fields, pool, courts, runway, apron), all geometry in shared static batches
+- [x] tools/landmarks.test.mjs (placement, bearing, I-49 side, relative scale, no overlaps with buildings/roads/routes/anchors, safe-zone rules, activities, save/load) and tools/verify-landmarks.mjs (visit each, safe-zone HUD, interiors, activities, save/reload, LANDMARK_SHOTS=1 screenshots)
+
 ## Online backend and scale
 
 | Feature | Implementation | Verification |

@@ -28,6 +28,12 @@ export const regionalVenues = {
     counter: {x: 0, z: 9}, service: 'Join study hall at the library table', ink: '#f0a050'},
   wolverineGym: {name: 'West High · Wolverine Gym', door: {x: -2020, z: -105.4}, yaw: 0, x: 7190, z: 6200, w: 28, d: 30,
     counter: {x: 0, z: 9}, service: 'Join study hall at the library table', ink: '#8fb0e8'},
+  library: {name: 'Bentonville Public Library', door: {x: 110, z: 469.6}, yaw: Math.PI, x: 7260, z: 6200, w: 30, d: 30,
+    counter: {x: 0, z: 9}, service: 'Study at the study tables', ink: '#9fd0a8', banner: 'READING ROOM  ·  KIDS  ·  STUDY'},
+  amazeum: {name: 'Scott Family Amazeum', door: {x: 865, z: -630.4}, yaw: 0, x: 7330, z: 6200, w: 32, d: 32,
+    counter: {x: 0, z: 9}, service: 'Build a gadget in the tinkering lab', ink: '#f2b84b', banner: 'EXPLORE  ·  TINKER  ·  PLAY'},
+  thaden: {name: 'Thaden Field Terminal', door: {x: -460.6, z: 1370}, yaw: Math.PI / 2, x: 7400, z: 6200, w: 26, d: 24,
+    counter: {x: 0, z: 7}, service: 'Watch planes from the Hangar Cafe window', ink: '#9fc4e8', banner: 'HANGAR CAFE  ·  RUNWAY 18/36'},
 } as const
 
 export type RegionalVenue = keyof typeof regionalVenues

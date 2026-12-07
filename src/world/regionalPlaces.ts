@@ -1,5 +1,5 @@
 import {regionalTrainingSite} from '../systems/regionalTraining'
-import {campusList} from './campuses'
+import {campusList, lakeBellaVista} from './campuses'
 
 export type TransitStop = { id: string; name: string; x: number; z: number }
 
@@ -18,4 +18,5 @@ export const regionalLandmarks = [
   { x: -997, z: 1035, name: 'Coler Woodland Lookout' },
   regionalTrainingSite,
   ...campusList.map(c => ({x: c.center.x, z: c.center.z, name: c.name})),
+  {x: lakeBellaVista.center.x, z: lakeBellaVista.center.z, name: lakeBellaVista.name},
 ] as const
