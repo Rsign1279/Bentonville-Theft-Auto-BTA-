@@ -156,8 +156,13 @@ async function playMissions() {
     await shot(page, `lead-${afterSwitch.active}`)
     await press(page, 'j')
     await page.waitForFunction(lead => window.__detour.state().active === lead, beforeSwitch)
+    const garage = shop.current.closures.find(box => box.kind === 'garage')
+    const returned = await state(page)
+    assert.ok(garage && Math.abs(returned.x - garage.x) <= garage.w / 2 && returned.z <= garage.z - garage.d / 2 - .5,
+      `Samantha returns to the exterior of the garage with room for the follow camera: ${returned.x}, ${returned.z}`)
     await shot(page, `lead-${beforeSwitch}`)
     ok('Meet at the Shop uses both leads and unlocks free-roam switching')
+    ok('Switching back to Samantha leaves clearance at the garage wall')
     await switchWithPad(page)
     ok('Holding and releasing D-pad Right selects Switch')
     await press(page, 'i')

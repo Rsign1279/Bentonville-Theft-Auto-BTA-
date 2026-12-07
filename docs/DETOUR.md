@@ -96,17 +96,17 @@ traffic and a lead’s story vehicle are simulated locally. [Online play and par
 
 ### Matched scene render probe
 
-The solo browser verifier passed 16 checks. Its matched measurements used SwiftShader at
+The solo browser verifier passed 17 checks. Its matched measurements used SwiftShader at
 1280 × 720 with 512 × 288 internal rendering, sampling 16 frames per scene and state.
 
 | Scene | Draw calls, off → on | Triangles, off → on | Mean frame time, off → on | p95 frame time, off → on |
 | --- | ---: | ---: | ---: | ---: |
-| Quiet Square | 49 → 47 | 26,578 → 26,636 | 71.87 → 69.79 ms | 100 → 150 ms |
-| Fixed rainy chase view | 47 → 44 | 29,044 → 30,726 | 71.88 → 83.33 ms | 150 → 133.3 ms |
+| Quiet Square | 49 → 47 | 26,578 → 26,636 | 80.21 → 118.74 ms | 150.1 → 350 ms |
+| Fixed rainy chase view | 47 → 44 | 28,514 → 30,720 | 79.17 → 86.46 ms | 266.6 → 166.6 ms |
 
 The rainy probe uses a fixed camera and its own traffic setup. The main `verify:gpu` stress
 scene uses staged traffic and has a separate draw-call baseline. Frame times here describe
-the local software renderer and short browser sample.
+the local software renderer and a short browser sample on a shared machine. The short timing samples varied across repeated runs. The staged stress probe measured 49 quiet and 58 rainy pursuit draw calls with the campaign off.
 
 The new character **Eli Mercer** shares a surname with the existing Motor Works contact
 **Rae Mercer**. Both names are retained for Rahul’s review.
