@@ -35,6 +35,7 @@ export function regionalGroundMap(software: boolean) {
   map.wrapS = map.wrapT = THREE.RepeatWrapping
   map.colorSpace = THREE.SRGBColorSpace
   map.anisotropy = software ? 1 : 4
+  if (software) map.minFilter = THREE.LinearMipmapNearestFilter
   return map
 }
 

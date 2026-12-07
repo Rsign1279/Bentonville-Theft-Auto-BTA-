@@ -115,6 +115,7 @@ function makeSky(software: boolean) {
     sunBlend: { value: 1 }, moonBlend: { value: 0 }, horizonBlend: { value: .18 },
     cloudSun: { value: .53 }, cloudOpacity: { value: .93 }, drift: { value: 0 },
   };
+  if (software) uniforms.art.value.minFilter = THREE.LinearMipmapNearestFilter;
   const material = new THREE.ShaderMaterial({
     uniforms, side: THREE.BackSide, depthWrite: false, toneMapped: false,
     vertexShader: `

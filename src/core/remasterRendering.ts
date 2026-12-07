@@ -130,6 +130,7 @@ function canvasMap(resolution: number, colorSpace: THREE.ColorSpace, anisotropy:
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   texture.colorSpace = colorSpace;
   texture.anisotropy = anisotropy;
+  if (anisotropy === 1) texture.minFilter = THREE.LinearMipmapNearestFilter;
   texture.name = `remaster:${colorSpace}`;
   return { context, image, texture };
 }
@@ -445,7 +446,9 @@ const FRAG_FLAT_SURFACE = `#include <map_fragment>
 const FRAG_FLAT_ROAD = `${FRAG_FLAT_SURFACE}
   if ( rmWetness > 0.035 && vRmNormal.y >= 0.75 ) {
     vec3 rmEye = cameraPosition - vRmWorld;
-    float rmGlance = 1.0 - saturate( abs( rmEye.y ) * inversesqrt( max( dot( rmEye, rmEye ), 0.001 ) ) );
+    vec2 rmHorizontal = abs( rmEye.xz );
+    float rmSpan = max( rmHorizontal.x, rmHorizontal.y ) + 0.414 * min( rmHorizontal.x, rmHorizontal.y );
+    float rmGlance = rmSpan / max( rmSpan + abs( rmEye.y ), 0.001 );
     float rmEdge = rmGlance * rmGlance;
     diffuseColor.rgb += rmSky * rmEdge * rmEdge * rmWetness * ( 0.10 + 0.065 * rmGrain.r );
   }`;
