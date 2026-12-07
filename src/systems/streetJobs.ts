@@ -61,7 +61,7 @@ export const streetJobs = [
   },
   {
     id: 'spoke-wagon', name: 'Spoke Street Swap', category: 'retrieval', payout: 225,
-    description: 'Take the marked Wagon to the Tansy handoff without switching vehicles.',
+    description: 'Use the marked Wagon for the Tansy handoff.',
     assignment: { point: wagon, kind: 'Wagon', yaw: Math.PI, value: 2180 },
     stages: [claim(wagon, 'Wagon'), arrive(point(372, 326, 'Tansy Handoff'), 'Deliver the tagged Wagon', 'assignment')],
   },
