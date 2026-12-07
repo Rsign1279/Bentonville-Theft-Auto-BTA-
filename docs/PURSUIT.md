@@ -97,22 +97,25 @@ node tools/verify-pursuit-flow.mjs
 
 ## Matched performance
 
-The browser performance lane compares `origin/main` at `291a732` with pursuit revision
-`cfc192d`. It uses two- and six-star rainy night drives on Central Avenue in Chromium
-SwiftShader. Both builds use a 1280 × 720 viewport, 512 × 288 render buffer, 180 m view
-distance, and disabled shadows and adaptive resolution. Each scene samples 216 gameplay
-frame intervals in three rounds. All sampling windows had 12 nearby civilian vehicles.
-The measured revision predates the paint-bay reload, lobby and exhibition guards,
-compact HUD, escape caption and street-incident compatibility follow-ups.
+The browser performance lane compares `origin/main` at `291a732` with the final gameplay
+revision `85ec599`. It uses two- and six-star rainy night drives on Central Avenue in
+Chromium SwiftShader. Both builds use a 1280 × 720 viewport, 512 × 288 render buffer,
+180 m view distance, and disabled shadows and adaptive resolution. Each row samples
+216 gameplay frame intervals in three rounds per build. All sampling windows had 12
+nearby civilian vehicles. The two-star repeat uses the same baseline sample.
 
 | Scene | Patrol cars | Mean frame time | Pooled p95 | Median draw calls | Median triangles |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Two stars | 2 → 2 | 112.42 → 104.93 ms | 183.4 → 133.4 ms | 58 → 58 | 33,306 → 33,292 |
-| Six stars | 3 → 6 | 141.51 → 140.35 ms | 333.3 → 283.3 ms | 59 → 59 | 29,987 → 29,890 |
+| Two stars | 2 → 2 | 110.57 → 128.08 ms | 166.6 → 216.7 ms | 58 → 58 | 33,306 → 33,290 |
+| Two stars, repeat | 2 → 2 | 110.57 → 118.13 ms | 166.6 → 166.7 ms | 58 → 58 | 33,306 → 33,292 |
+| Six stars | 3 → 6 | 106.40 → 122.29 ms | 166.7 → 183.2 ms | 59 → 59 | 29,954 → 29,918 |
 
-Mean and pooled p95 frame times improved in both scenes. The median of the three
-individual six-star round p95s rose from 200.1 to 266.6 ms. This run measured software
-rendering. Hardware GPU frame times remain unmeasured.
+Draw calls held steady with twice the patrol cars at six stars. The final build's mean
+frame time was higher in these runs. In the earlier comparison at `cfc192d`, mean and
+pooled p95 were 112.42 → 104.93 and 183.4 → 133.4 ms at two stars, and 141.51 → 140.35
+and 333.3 → 283.3 ms at six stars. The median of the six-star round p95s rose from
+200.1 to 266.6 ms in that earlier comparison. These samples show variable software-rendered
+frame times, and hardware GPU frame times remain unmeasured.
 
 Run `tools/verify-pursuit-performance.mjs` against both previews. Set
 `PURSUIT_BASELINE` to the baseline report path on the candidate run.
