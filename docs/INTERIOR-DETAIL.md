@@ -115,6 +115,16 @@ and 57 in the fifth. Tail frame times varied between repeats.
 | 4 | 46.76 → 50.22 | 66.7 → 116.6 |
 | 5 | 53.93 → 51.75 | 100.0 → 83.4 |
 
+## Final wayfinding check
+
+The final wayfinding follow-up at `abe524d` gives these three venues their own wall-sign headers. The table repeats their matched captures and measurements with those headers in place.
+
+| Scene | Mean ms | Median ms | p95 ms | Opening draws |
+| --- | ---: | ---: | ---: | ---: |
+| Hwy 71 Diner | 23.76 → 19.44 | 16.7 → 16.7 | 50.0 → 33.4 | 13 → 13 |
+| Crystal Bridges Lobby | 25.00 → 18.90 | 16.7 → 16.7 | 50.0 → 33.3 | 14 → 12 |
+| Bentonville Police | 23.76 → 19.21 | 16.7 → 16.7 | 50.0 → 33.3 | 14 → 12 |
+
 ## Screenshot comparisons
 
 Main is on the left and the update is on the right on the first five boards. The last three boards show the new campus rooms.
