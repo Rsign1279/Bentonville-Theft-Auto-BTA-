@@ -104,7 +104,7 @@ function horizonArt() {
   return art;
 }
 
-function makeSky() {
+function makeSky(software: boolean) {
   const uniforms = {
     art: { value: horizonArt() }, upper: { value: new THREE.Color() },
     lower: { value: new THREE.Color() }, distant: { value: new THREE.Color() },
@@ -115,6 +115,7 @@ function makeSky() {
     sunBlend: { value: 1 }, moonBlend: { value: 0 }, horizonBlend: { value: .18 },
     cloudSun: { value: .53 }, cloudOpacity: { value: .93 }, drift: { value: 0 },
   };
+  if (software) uniforms.art.value.minFilter = THREE.LinearMipmapNearestFilter;
   const material = new THREE.ShaderMaterial({
     uniforms, side: THREE.BackSide, depthWrite: false, toneMapped: false,
     vertexShader: `
@@ -144,9 +145,13 @@ function makeSky() {
         float hi = st.y+bandPad;
         if (hi < .46) return ridge;
 
-        vec3 dir = normalize(ray);
+        ${software ? `
+        // The interpolated sphere ray is already close to unit length.
+        vec3 dir = ray * (1.5 - 0.5 * dot(ray, ray));
+        ` : 'vec3 dir = normalize(ray);'}
         float height = max(0., dir.y);
         float sunlightDot = dot(dir, solar);
+        ${software ? 'if (abs(sunlightDot) > .99) sunlightDot = dot(normalize(ray), solar);' : ''}
         float altitude = min(height*1.46,1.);
         vec3 ink = mix(lower, upper, mix(sqrt(altitude),altitude,.19));
         float horizonGlow = 0.;
@@ -281,7 +286,7 @@ export class Weather {
   private roadMoistureEnabled = false;
   private readonly pavementAt = (x: number, z: number) => this.regional.sample(x, z).pavement;
   regionalReading: RegionalWeatherReading | null = null;
-  private readonly sky = makeSky();
+  private readonly sky: ReturnType<typeof makeSky>;
   private readonly rain = makeRain();
   private readonly sun = new THREE.DirectionalLight(0xffffff, 2);
   private readonly hemi = new THREE.HemisphereLight();
@@ -297,7 +302,8 @@ export class Weather {
   private daylight = 1;
   private activeRainSegments = 0;
 
-  constructor(scene: THREE.Scene, cameraLayer: number) {
+  constructor(scene: THREE.Scene, cameraLayer: number, software = false) {
+    this.sky = makeSky(software);
     this.rain.mesh.layers.set(cameraLayer);
     scene.add(this.sky.mesh, this.rain.mesh, this.hemi, this.sun, this.sun.target);
     scene.fog = this.fog;

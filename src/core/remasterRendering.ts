@@ -130,6 +130,7 @@ function canvasMap(resolution: number, colorSpace: THREE.ColorSpace, anisotropy:
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   texture.colorSpace = colorSpace;
   texture.anisotropy = anisotropy;
+  if (anisotropy === 1) texture.minFilter = THREE.LinearMipmapNearestFilter;
   texture.name = `remaster:${colorSpace}`;
   return { context, image, texture };
 }
@@ -357,6 +358,9 @@ const vertexProjection = (normal: string) => `vec4 rmPosition = vec4( transforme
 /** Lambert/Phong expose objectNormal; the Basic (software) path only has the raw attribute. */
 const VERT_PROJECT = vertexProjection('objectNormal');
 const VERT_PROJECT_BASIC = vertexProjection('normal');
+const VERT_LOW_UV = `
+  vec3 rmAxis = abs( vRmNormal );
+  vRmUv = rmAxis.y >= rmAxis.x && rmAxis.y >= rmAxis.z ? vRmWorld.xz : rmAxis.x >= rmAxis.z ? vRmWorld.zy : vRmWorld.xy;`;
 
 const FRAG_PARS = `#include <common>
 uniform sampler2D rmAlbedoMap;
@@ -428,14 +432,13 @@ uniform sampler2D rmAlbedoMap;
 uniform vec2 rmScale;
 uniform float rmWet;
 varying vec3 vRmWorld;
-varying vec3 vRmNormal;`;
+varying vec3 vRmNormal;
+varying vec2 vRmUv;`;
 
 /** Software path: one albedo sample with no dynamic lights or tangent-space normal. */
 const FRAG_FLAT_SURFACE = `#include <map_fragment>
-  vec3 rmAxis = abs( vRmNormal );
-  vec2 rmUv = rmAxis.y >= rmAxis.x && rmAxis.y >= rmAxis.z ? vRmWorld.xz : rmAxis.x >= rmAxis.z ? vRmWorld.zy : vRmWorld.xy;
   float rmWetness = rmWet;
-  vec3 rmGrain = texture2D( rmAlbedoMap, rmUv / rmScale ).rgb;
+  vec3 rmGrain = texture2D( rmAlbedoMap, vRmUv / rmScale ).rgb;
   diffuseColor.rgb *= rmGrain * mix( 1.0, 0.55, rmWetness * 0.8 );`;
 
 // A shallow sky glint is enough to read as wet on Low without a reflection target
@@ -443,7 +446,9 @@ const FRAG_FLAT_SURFACE = `#include <map_fragment>
 const FRAG_FLAT_ROAD = `${FRAG_FLAT_SURFACE}
   if ( rmWetness > 0.035 && vRmNormal.y >= 0.75 ) {
     vec3 rmEye = cameraPosition - vRmWorld;
-    float rmGlance = 1.0 - saturate( abs( rmEye.y ) * inversesqrt( max( dot( rmEye, rmEye ), 0.001 ) ) );
+    vec2 rmHorizontal = abs( rmEye.xz );
+    float rmSpan = max( rmHorizontal.x, rmHorizontal.y ) + 0.414 * min( rmHorizontal.x, rmHorizontal.y );
+    float rmGlance = rmSpan / max( rmSpan + abs( rmEye.y ), 0.001 );
     float rmEdge = rmGlance * rmGlance;
     diffuseColor.rgb += rmSky * rmEdge * rmEdge * rmWetness * ( 0.10 + 0.065 * rmGrain.r );
   }`;
@@ -500,11 +505,13 @@ export function surfaceMaterial(
       shader.uniforms.rmMoistureOrigin = moistureOrigin;
       shader.uniforms.rmMoistureBlend = moistureBlend;
     }
+    const low = mode === 'flat' || mode === 'lite';
+    const projection = mode === 'flat' ? VERT_PROJECT_BASIC : VERT_PROJECT;
     shader.vertexShader = shader.vertexShader
-      .replace(VERT_A, VERT_B)
-      .replace('#include <project_vertex>', mode === 'flat' ? VERT_PROJECT_BASIC : VERT_PROJECT)
+      .replace(VERT_A, low ? `${VERT_B}\nvarying vec2 vRmUv;` : VERT_B)
+      .replace('#include <project_vertex>', low ? projection + VERT_LOW_UV : projection)
       .replace('#include <worldpos_vertex>', '');
-    if (mode === 'flat' || mode === 'lite') {
+    if (low) {
       const pars = asphalt ? `${FRAG_FLAT}\nuniform vec3 rmSky;` : FRAG_FLAT;
       const surface = asphalt ? FRAG_FLAT_ROAD : FRAG_FLAT_SURFACE;
       shader.fragmentShader = shader.fragmentShader

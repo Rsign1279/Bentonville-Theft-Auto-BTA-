@@ -255,7 +255,27 @@ function stuccoMap() {
     const y = r() * 256
     g.moveTo(r() * 60, y); g.lineTo(200 + r() * 56, y + (r() - .5) * 12); g.stroke()
   }
-  return tex(c)
+  const texture = tex(c)
+  // Russ's CC BY 2.0 wall photograph supplies the fine tone variation. Blend
+  // its seamless crop into the existing map and keep the procedural fallback.
+  const photo = new Image()
+  const release = () => {
+    photo.onload = photo.onerror = null
+    texture.removeEventListener('dispose', release)
+  }
+  texture.addEventListener('dispose', release)
+  photo.onload = () => {
+    g.save()
+    g.globalCompositeOperation = 'multiply'
+    g.globalAlpha = .24
+    g.drawImage(photo, 0, 0, c.width, c.height)
+    g.restore()
+    texture.needsUpdate = true
+    release()
+  }
+  photo.onerror = release
+  photo.src = `${import.meta.env.BASE_URL}world-detail/walton-stucco.webp`
+  return texture
 }
 
 /** Solid awning cloth: fine vertical weave and a soft fold every metre. */

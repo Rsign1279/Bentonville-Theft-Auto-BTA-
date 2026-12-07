@@ -1,22 +1,27 @@
 import type {Fabric} from './props'
 import {flowerbed, lamp, tree} from './props'
 import type {WalkableSurface} from './walkableSurface'
-import {campusList, campusSolids, damPoints, lakeBellaVista, lakeSolids, stadiumParts, type Block, type Box, type Campus, type Ground} from './campuses'
+import {campusList, campusSolids, lakeBellaVista, lakeSolids, stadiumParts, type Block, type Box, type Campus, type Ground} from './campuses'
 import {facadeCell} from './blockFacades'
+import {drawSchoolBlock, drawSchoolStadium} from './schoolCampusDetail'
+import {drawBellaTrailAndDam, drawThadenFieldDetail, drawThadenRunway} from './airfieldLakeDetail'
+import {drawCivicBlock, drawCivicGrounds} from './civicWorldDetail'
 
 type Obstacle = {x: number; z: number; w: number; d: number}
 type Sign = {x: number; z: number; yaw: number; lines: [string, string]}
 const iron = 0x3c4746, white = 0xf4f2ea, trim = 0xd8d0bd, asphalt = 0x55585a, walk = 0xc7bea8
 
 /** Builds the civic landmarks into the shared static batches (no new materials). */
-export function buildCampuses(f: Fabric, walkable: WalkableSurface, obstacles: Obstacle[]) {
+export function buildCampuses(f: Fabric, walkable: WalkableSurface, obstacles: Obstacle[], software: boolean) {
   for (const c of campusList) {
     lot(f, walkable, c)
-    for (const b of c.blocks) block(f, b, c)
+    for (const b of c.blocks) block(f, b, c, software)
     for (const g of c.grounds ?? []) ground(f, walkable, g)
+    drawCivicGrounds(f, c)
+    if (c.id === 'airport') drawThadenFieldDetail(f)
     if (c.entrance) facadeSigns(f, c)
     monument(f, c.sign)
-    if (c.stadium) stadium(f, walkable, c.stadium)
+    if (c.stadium) stadium(f, walkable, c.stadium, software)
     if (c.board) eventsBoard(f, c.board.x, c.board.z)
     obstacles.push(...campusSolids(c))
   }
@@ -63,7 +68,8 @@ function lot(f: Fabric, walkable: WalkableSurface, c: Campus) {
   f.box(e.x, .105, (z0 + z1) / 2, 7, .04, z1 - z0, walk)
 }
 
-function block(f: Fabric, b: Block, c: Campus) {
+function block(f: Fabric, b: Block, c: Campus, software: boolean) {
+  if (drawSchoolBlock(f, b, c, software) || drawCivicBlock(f, b, c)) return
   const {x, z, w, d, h} = b
   if (b.kind === 'glass') {
     const face = faceOf(c), across = face === 'E' || face === 'W'
@@ -90,63 +96,12 @@ function block(f: Fabric, b: Block, c: Campus) {
     f.box(x, h + .20, z, w + .6, .4, d + .6, trim)
     return
   }
-  if (b.kind === 'library' || b.kind === 'museum' || b.kind === 'hangar' || b.kind === 'terminal' || b.kind === 'bathhouse') return landmarkBlock(f, b)
-  const brick = b.kind === 'brick' || b.kind === 'gym'
-  const wall = b.kind === 'brick' ? 0xa45a3e : b.kind === 'gym' ? 0x9b5038 : b.kind === 'natatorium' ? 0xcfc4ad : 0xd9cdb4
-  f.box(x, h / 2, z, w, h, d, wall, brick ? 'brick' : 'paint')
-  f.box(x, h + .3, z, w + .6, .6, d + .6, brick ? trim : 0x8b9aa0, 'stone')
-  const accent = c.stadium?.color ?? 0x3f7fa8
-  if (b.kind === 'natatorium') {
-    // Pool hall: tall clerestory glass under a pitched standing-seam roof.
-    for (const s of [-1, 1]) f.box(x + s * (w / 2 + .03), h - 2, z, .08, 2.2, d - 4, 0x7fb2c2, 'glass', 0)
-    f.box(x, h - 2, z - d / 2 - .03, w - 4, 2.2, .08, 0x7fb2c2, 'glass')
-    f.shape('roof', x, h + 2.6, z, w + 1.2, 4.6, d + 1.2, 0x557a8e)
-    return
-  }
-  if (b.kind === 'gym') {
-    f.box(x, h - 1.4, z, w + .12, 1.1, d + .12, accent)
-    for (const s of [-1, 1]) f.box(x, h - 3.4, z + s * (d / 2 + .04), w - 8, 1.3, .08, 0x5f7f8c, 'glass')
-    return
-  }
-  const floors = b.kind === 'brick' ? 2 : 1
-  for (let k = 0; k < floors; k++) {
-    const y = 2.4 + k * 4.2
-    for (const s of [-1, 1]) {
-      f.box(x, y, z + s * (d / 2 + .04), w - 6, 1.7, .08, 0x5f7f8c, 'glass')
-      f.box(x + s * (w / 2 + .04), y, z, .08, 1.7, d - 6, 0x5f7f8c, 'glass')
-    }
-  }
-  if (b.kind === 'stucco') f.box(x, h - 1.2, z, w + .12, .9, d + .12, accent)
+  if (b.kind === 'hangar' || b.kind === 'terminal' || b.kind === 'bathhouse') landmarkBlock(f, b)
 }
 
-/** Library, Amazeum, hangars, terminal and the pool house. */
+/** Hangars, terminal and the park pool house. */
 function landmarkBlock(f: Fabric, b: Block) {
   const {x, z, w, d, h} = b
-  if (b.kind === 'library') {
-    // Limestone walls, tall reading-room windows and a floating cedar roof.
-    f.box(x, h / 2, z, w, h, d, 0xcbbd9f, 'stone')
-    for (const s of [-1, 1]) {
-      for (let i = 0; i < 8; i++) f.box(x - w / 2 + 4 + i * (w - 8) / 7, h / 2 - .4, z + s * (d / 2 + .04), 3.2, h - 3, .08, 0x5f7f8c, 'glass')
-      f.box(x + s * (w / 2 + .04), h / 2, z, .08, h - 3, d - 6, 0x5f7f8c, 'glass')
-    }
-    f.box(x, h + .35, z, w + 4, .7, d + 4, 0x9a6b4a)
-    f.box(x, h + .8, z, w + 4.4, .2, d + 4.4, 0x4f6d5a)
-    return
-  }
-  if (b.kind === 'museum') {
-    // Amazeum: warm white box, bright vertical fins and a deep timber canopy.
-    f.box(x, h / 2, z, w, h, d, 0xece6d6)
-    const colors = [0xe36f1e, 0x3fa8b8, 0xf2c14b, 0x6fae4f, 0xd8452f, 0x8a5a9e]
-    for (let i = 0; i < 12; i++) {
-      const fx = x - w / 2 + 3 + i * (w - 6) / 11
-      if (Math.abs(fx - x) > 10) f.box(fx, h / 2 + 1, z + d / 2 + .06, 2.2, h - 2, .12, colors[i % 6])
-    }
-    for (const s of [-1, 1]) f.box(x + s * (w / 2 + .05), h / 2, z, .1, 3, d - 8, 0x5f7f8c, 'glass')
-    f.box(x, h - 3, z + d / 2 + .05, 18, 1.6, .1, 0x5f7f8c, 'glass')
-    f.box(x, h + .4, z + 2, w + 2, .8, d + 6, 0xa7774e)
-    for (const s of [-1, 1]) f.post(x + s * (w / 2 - 2), h / 2, z + d / 2 + 4, .5, h, 0x7d5a3c)
-    return
-  }
   if (b.kind === 'hangar') {
     // Metal hangar: pitched roof, big sliding doors on the apron (west) side.
     f.box(x, h / 2, z, w, h, d, 0xb9c0c4)
@@ -304,17 +259,7 @@ function ground(f: Fabric, walkable: WalkableSurface, g: Ground) {
     f.box(x, .13, z + d / 2 - 2, .6, .02, .6, white)
     f.plaque(x, 3, z + d / 2 + .1, 5, .6, 0, 'BATTING CAGE', '#2f4f6f', '#f7e7b0', false)
   } else if (g.kind === 'runway') {
-    f.box(x, .1, z, w, .04, d, 0x3a3d40)
-    walkable.add(x, z, w, d, .12)
-    for (let k = -d / 2 + 18; k < d / 2 - 18; k += 10) f.box(x, .125, z + k, .5, .01, 5, white)
-    for (const e of [-1, 1]) {
-      for (let i = -3; i <= 3; i++) if (i) f.box(x + i * 2.2, .125, z + e * (d / 2 - 4), .9, .01, 6, white)
-      for (let i = -2; i <= 2; i++) f.post(x + i * 4, .2, z + e * (d / 2 + .5), .2, .4, e > 0 ? 0x6fae4f : 0xd8452f)
-    }
-    for (let k = -d / 2; k <= d / 2; k += 20) for (const s of [-1, 1]) f.post(x + s * (w / 2 + .6), .2, z + k, .18, .4, 0xf6f0d8)
-    // Windsock beside the runway.
-    f.post(x + w / 2 + 6, 3, z - 40, .14, 6, white)
-    f.shape('cone', x + w / 2 + 7.2, 5.8, z - 40, .8, 2.2, .8, 0xe36f1e, 'paint', 0, Math.PI / 2)
+    drawThadenRunway(f, walkable, g)
   } else if (g.kind === 'taxiway') {
     f.box(x, .1, z, w, .04, d, 0x4a4d50)
     walkable.add(x, z, w, d, .12)
@@ -358,24 +303,10 @@ function lake(f: Fabric, walkable: WalkableSurface) {
   f.box(k.x, 1.5, k.z, 2.6, 1.3, .1, 0x8c6a4b)
   f.plaque(k.x, 1.85, k.z + .07, 2.4, .4, 0, 'LAKESIDE LOOP', '#2f4f6f', '#f7e7b0', false)
   f.box(k.x, 1.3, k.z + .07, 2.2, .6, .02, 0x8fb5a0)
-  for (let i = 1; i < l.trail.length; i++) {
-    const a = l.trail[i - 1], b = l.trail[i], len = Math.hypot(b.x - a.x, b.z - a.z)
-    f.box((a.x + b.x) / 2, .1, (a.z + b.z) / 2, 3, .04, len + 3, 0xb59f7f, 'paint', Math.atan2(b.x - a.x, b.z - a.z))
-  }
+  drawBellaTrailAndDam(f)
   const p = l.pavilion
   pavilion(f, p.x, p.z, p.w, p.d, 0x4f6d5a)
   f.plaque(p.x, 3.25, p.z + p.d / 2 + .35, p.w - 1, .32, 0, 'LAKE BELLA VISTA PAVILION', '#3b2f25', '#f7e7b0', false)
-  // Earthen dam with a concrete crest wall and a stepped spillway at its middle.
-  const pts = damPoints()
-  for (const q of pts) {
-    f.box(q.x, .5, q.z, 12, 1, 8, 0x6f8f4f, 'paint', q.yaw)
-    f.box(q.x, 1.25, q.z, 12.2, .5, 1.2, 0xbdb8aa, 'stone', q.yaw)
-  }
-  const m = pts[Math.floor(pts.length / 2)]
-  for (let i = 0; i < 3; i++) f.box(m.x, .3 + i * .35, m.z, 9, .35, 7 - i * 1.6, 0xa9a396, 'stone', m.yaw)
-  // Plaque on the outer (dry) face of the crest wall.
-  const ox = -Math.sin(m.yaw) * .62, oz = -Math.cos(m.yaw) * .62
-  f.plaque(m.x + ox, 1.25, m.z + oz, 6, .42, m.yaw + Math.PI, 'LAKE BELLA VISTA DAM', '#2b3436', '#f0d28c', false)
   // Lake sign by the launch dock.
   f.post(-433.5, 1, -1302, .14, 2, iron); f.post(-428.5, 1, -1302, .14, 2, iron)
   f.plaque(-431, 1.7, -1301.9, 5, .8, 0, 'LAKE BELLA VISTA')
@@ -388,7 +319,7 @@ function eventsBoard(f: Fabric, x: number, z: number) {
   for (let i = 0; i < 4; i++) f.box(x - 1 + i * .66, 1.35, z - .47, .5, .5, .02, [0xf2c76a, 0x9fd0e6, 0xe79a8c, 0xc8e08a][i])
 }
 
-function stadium(f: Fabric, walkable: WalkableSurface, s: NonNullable<Campus['stadium']>) {
+function stadium(f: Fabric, walkable: WalkableSurface, s: NonNullable<Campus['stadium']>, software: boolean) {
   const {x, z} = s, parts = stadiumParts(s)
   // Six-lane track: straights plus semicircular ends.
   f.box(x, .03, z, 110, .06, 65, 0xa4553d)
@@ -443,4 +374,5 @@ function stadium(f: Fabric, walkable: WalkableSurface, s: NonNullable<Campus['st
   }
   // A few shade trees at the gates.
   tree(f, x - 91, z + 30, 8, 3.4, 0x67814c, .3); tree(f, x - 91, z - 30, 8.5, 3.6, 0x7d9055, .6)
+  drawSchoolStadium(f, s, software)
 }
