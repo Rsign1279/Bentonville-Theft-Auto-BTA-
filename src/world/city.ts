@@ -115,7 +115,7 @@ export class City{
     const regionalMap=regionalGroundMap(software)
     for(const material of [this.flatTerrain,this.litTerrain]){
       material.map=regionalMap
-      projectRegionalGround(material)
+      projectRegionalGround(material,software)
     }
     // The ground only fills gaps between opaque streets and buildings. Their
     // depth can reject covered terrain fragments before lighting and fog.

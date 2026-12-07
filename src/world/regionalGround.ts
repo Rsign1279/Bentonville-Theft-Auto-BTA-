@@ -38,10 +38,22 @@ export function regionalGroundMap(software: boolean) {
   return map
 }
 
-export function projectRegionalGround(material: THREE.MeshBasicMaterial | THREE.MeshLambertMaterial) {
+export function projectRegionalGround(material: THREE.MeshBasicMaterial | THREE.MeshLambertMaterial, software: boolean) {
   material.onBeforeCompile = shader => {
     shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
       // The 9.4 km ground plane and the cutout lake plane share raw metre axes.
       vMapUv = position.xy * (1.0 / 24.0);`)
+    if (software) {
+      shader.vertexShader = `varying float groundDepth;\n${shader.vertexShader}`.replace('#include <project_vertex>',
+        '#include <project_vertex>\n groundDepth = -mvPosition.z;')
+      shader.fragmentShader = `varying float groundDepth;\n${shader.fragmentShader}`.replace('#include <map_fragment>', `
+        vec3 distantGrass = vec3(.73, .71, .55);
+        if (groundDepth < 30.0) {
+          float detail = 1.0 - smoothstep(15.0, 30.0, groundDepth);
+          diffuseColor.rgb *= mix(distantGrass, texture2D(map, vMapUv).rgb, detail);
+        } else {
+          diffuseColor.rgb *= distantGrass;
+        }`)
+    }
   }
 }

@@ -83,7 +83,7 @@ renderer.shadowMap.type=T.PCFShadowMap;
 renderer.shadowMap.enabled=!!graphics.shadows;
 renderer.shadowMap.autoUpdate=false;
 renderer.shadowMap.needsUpdate=!!graphics.shadows;
-const weather=new Weather(scene,REFLECTION_EXCLUDED_LAYER);
+const weather=new Weather(scene,REFLECTION_EXCLUDED_LAYER,graphics.software);
 const city=new City(scene,graphics.software),grid=new SpatialHash(city.obstacles),graph=new RoadGraph(),traffic=new Traffic(graph),peds=new Peds(graph),wanted=new Wanted(traffic.cars,grid);
 if(!graphics.software)attachStaticShadowBatches(renderer,scene,camera,visit=>city.forShadowPool(visit));
 const physicsReady=RemasterVehiclePhysics.boot({
