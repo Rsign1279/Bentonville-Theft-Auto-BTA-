@@ -784,7 +784,7 @@ const races=new Races(scene,{
   result:(title,body,success)=>{modalOpen('raceResult');ui.raceResult(title,body,success)},
 });
 function startRace(mode:RaceMode){
-  if(raceReturn||activities.interior){ui.toast('Return outside to enter an exhibition race');return}
+  if(raceReturn||activities.interior||busRide||water.mode||air.mode){ui.toast('Return to town on foot or in a car to enter an exhibition race.');return}
   raceReturn={fromTown:screen!=='main',x:player.x,y:player.y,z:player.z,yaw:player.yaw,viewYaw,pitch,cockpit,health:player.health,armor:player.armor,hour:weather.hour,
     car,vx:car?.vx??0,vz:car?.vz??0,speed:car?.speed??0,active:traffic.cars.filter(v=>v.active)};
   for(const v of raceReturn.active)v.active=false;
@@ -1048,7 +1048,7 @@ function respray(){
   return true;
 }
 function canSubmitToPatrol(){
-  return !!wanted.lastReported&&(wanted.phase==='closing'||wanted.phase==='boxed')&&Math.abs(car?.speed??player.speed)<1.6;
+  return !!wanted.lastReported&&pursuitEnabled()&&(wanted.phase==='closing'||wanted.phase==='boxed')&&Math.abs(car?.speed??player.speed)<1.6;
 }
 function applyStreetJob(change:StreetJobChange|null){
   if(!change)return false;
@@ -1779,7 +1779,7 @@ function refreshHud(){
   }else if(canSubmitToPatrol()){
     hud.streetInteract='Stop for patrol';hud.prompt=`${interact} · ${hud.streetInteract}`;
   }
-  const pursuit=wanted.pursuit, light=patrol.searchlight;
+  const pursuit=raceReturn?null:wanted.pursuit,light=patrol.searchlight;
   hud.pursuit=pursuit?{
     phase:pursuit.visible?(wanted.phase==='closing'||wanted.phase==='boxed'?'spotted':'pursuit'):'searching',
     search:!pursuit.visible&&pursuit.lastKnown?{x:pursuit.lastKnown.x,z:pursuit.lastKnown.z,radius:32+wanted.stars*7,
@@ -1787,7 +1787,7 @@ function refreshHud(){
     air:light?{x:light.x,z:light.z}:undefined,
     beam:light?.open?{x:light.targetX,z:light.targetZ,radius:PATROL_BEAM_RADIUS}:undefined,
     roadblock:patrol.roadblock??undefined,scanner:scannerCaption||undefined,
-  }:escapeNotice>0?{phase:'escaped',scanner:scannerCaption||undefined}:undefined;
+  }:!raceReturn&&escapeNotice>0?{phase:'escaped',scanner:scannerCaption||undefined}:undefined;
   const vision=pursuitDifficulties[pursuitDifficulty].vision;
   hud.police=hud.stars&&!activities.interior?wanted.units.flatMap(unit=>{
     const actor=unit.foot?unit.ped:unit.car;
@@ -1823,7 +1823,7 @@ function draw(dt:number,interpolation:number){
     const jobAt=outdoor&&!activities.active&&!detour?.lead&&!raceReturn&&!online?.inLobbySession?streetJobs.active:null;
     streetMarker.update(jobAt?.target??(outdoor&&screen==='playing'?campaignMarker:null),camera,renderTime,jobAt?.stage.kind==='collect');
     airView.update(camera,air,alpha,outdoor,regionalStory.lead.id==='drew');
-    patrolView.update(camera,patrol,outdoor,renderTime,graphics.software);
+    patrolView.update(camera,patrol,outdoor&&!raceReturn,renderTime,graphics.software);
     storefronts.group.visible=outdoor;
     terryBlock.group.visible=outdoor;
     if(outdoor){
