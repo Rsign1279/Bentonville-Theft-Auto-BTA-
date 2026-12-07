@@ -2,7 +2,7 @@ import {angleDelta,clamp} from '../core/time';
 import type {Models} from './models';
 import {skins} from './ped';
 import {BROW,EYE,MOUTH,blink} from './faces';
-import type {LeadAppearance} from './leadAppearance';
+import {drawLeadHair,type LeadAppearance} from './leadAppearance';
 
 type Root = {x:number;y:number;z:number;yaw:number};
 type Motion = {
@@ -341,36 +341,44 @@ export class PlayerGait {
     const elbowFlex=LERP(a.elbow,b.elbow,alpha);
     const cs=Math.cos(root.yaw),sn=Math.sin(root.yaw);
     const {trousers:pants,jacket:shirt,pack:bag,cap,trim:jacketShade}=appearance;
-    const skin=skins[appearance.variant%skins.length],lining=0xdeb88c,shoe=0x393b37;
+    const skin=appearance.skin??skins[appearance.variant%skins.length],lining=0xdeb88c,shoe=0x393b37;
+    const height=appearance.height??1,sleeves=appearance.sleeves??shirt;
+    const wearingCap=appearance.hairStyle!=='short'&&appearance.hairStyle!=='long';
 
     const hip=LERP(a.hips,b.hips,alpha);
 
-    m.at(root.x,root.y,root.z,root.yaw);
+    m.at(root.x,root.y,root.z,root.yaw,0,0,height);
     m.part('cloth',sway,hip+.055,-.01,.348,.217,.254,pants,lean*.36,twist,hipRoll);
     const chestX=sway-Math.sin(roll)*.193,chestY=hip+.34,chestZ=.017+Math.sin(lean)*.23;
     m.part('cloth',chestX,chestY+.033,chestZ,.442,.383,.286,shirt,lean,-twist,roll);
     m.part('cloth',sway,hip+.174,.015,.372,.142,.264,jacketShade,lean,-twist*.6,roll*.5);
     m.part('box',chestX,chestY+.007,chestZ+.143,.017,.358,.013,lining,lean,-twist,roll);
     m.part('cloth',chestX,chestY+.223,chestZ+.028,.171,.055,.160,jacketShade,lean,-twist,roll);
-    m.part('cloth',chestX,chestY+.04,chestZ-.163,.326,.34,.138,bag,lean,-twist,roll);
-    m.part('cloth',chestX,chestY+.004,chestZ-.247,.254,.146,.062,0x3c5a59,lean,-twist,roll);
-    m.part('box',chestX,chestY+.089,chestZ-.234,.126,.036,.012,0xe6bd76,lean,-twist,roll);
+    if(appearance.backpack!==false){
+      m.part('cloth',chestX,chestY+.04,chestZ-.163,.326,.34,.138,bag,lean,-twist,roll);
+      m.part('cloth',chestX,chestY+.004,chestZ-.247,.254,.146,.062,0x3c5a59,lean,-twist,roll);
+      m.part('box',chestX,chestY+.089,chestZ-.234,.126,.036,.012,0xe6bd76,lean,-twist,roll);
+    }
     const headX=chestX*.86-Math.sin(roll)*.05,headY=hip+.728-bob*.26,headZ=chestZ+Math.sin(lean)*.115;
     const headSin=Math.sin(gaze),headCos=Math.cos(gaze),headRoll=roll*.24,open=blink(this.idleTime,0);
     m.part('box',headX,headY-.156,headZ,.132,.123,.139,skin,.07,gaze,headRoll);
-    m.part('round',headX-headSin*.019,headY+.017,headZ-headCos*.019,.153,.167,.121,0x493529,.07,gaze,headRoll);
+    if(wearingCap)m.part('round',headX-headSin*.019,headY+.017,headZ-headCos*.019,.153,.167,.121,appearance.hair??0x493529,.07,gaze,headRoll);
+    else drawLeadHair(m,appearance,headX,headY,headZ,gaze,headRoll,swing*.21+sway*.8);
     m.part('round',headX+headSin*.034,headY-.012,headZ+headCos*.034,.139,.151,.123,skin,.07,gaze,headRoll);
     m.part('round',headX+headSin*.153,headY-.036,headZ+headCos*.153,.033,.046,.044,skin,.11,gaze);
-    m.part('cloth',headX-headSin*.007,headY+.133,headZ-headCos*.007,.278,.125,.242,cap,.07,gaze,headRoll);
-    m.part('cloth',headX+headSin*.116,headY+.102,headZ+headCos*.116,.254,.028,.151,cap,.09,gaze,headRoll);
-    m.part('box',headX+headSin*.111,headY+.142,headZ+headCos*.111,.079,.029,.014,0xe2ba76,.07,gaze,headRoll);
+    if(wearingCap){
+      m.part('cloth',headX-headSin*.007,headY+.133,headZ-headCos*.007,.278,.125,.242,cap,.07,gaze,headRoll);
+      m.part('cloth',headX+headSin*.116,headY+.102,headZ+headCos*.116,.254,.028,.151,cap,.09,gaze,headRoll);
+      m.part('box',headX+headSin*.111,headY+.142,headZ+headCos*.111,.079,.029,.014,0xe2ba76,.07,gaze,headRoll);
+    }
 
     for(let i=0;i<2;i++){
       const f=this.feet[i],side=i*2-1;
       const dx=LERP(f.lastX,f.x,alpha)-root.x,dz=LERP(f.lastZ,f.z,alpha)-root.z;
       const x=dx*cs-dz*sn,z=dx*sn+dz*cs;
       const lift=LERP(f.lastY,f.y,alpha);
-      const y=ANKLE+lift+LERP(f.lastGround,f.ground,alpha)-root.ground;
+      const ground=LERP(f.lastGround,f.ground,alpha);
+      const y=height===1?ANKLE+lift+ground-root.ground:ANKLE+lift+(ground-root.ground)/height;
       const legX=sway+side*.109*Math.cos(twist);
       const legY=hip+side*.109*Math.sin(hipRoll);
       const legZ=-side*.109*Math.sin(twist);
@@ -395,17 +403,17 @@ export class PlayerGait {
       m.part('box',headX+side*.052*headCos+headSin*.148,headY+.011,headZ-side*.052*headSin+headCos*.148,.036,.022*open,.013,EYE,.07,gaze+side*.18);
       m.part('box',headX+side*.054*headCos+headSin*.147,headY+.049,headZ-side*.054*headSin+headCos*.147,.046,.010,.012,BROW,.07,gaze+side*.18,-side*.12);
       m.part('box',headX+side*.019*headCos+headSin*.141,headY-.068,headZ-side*.019*headSin+headCos*.141,.026,.010,.012,MOUTH,.07,gaze,side*.32);
-      m.part('cloth',chestX+side*.135,chestY+.041,chestZ+.145,.04,.298,.017,bag,lean,-twist,roll);
+      if(appearance.backpack!==false)m.part('cloth',chestX+side*.135,chestY+.041,chestZ+.145,.04,.298,.017,bag,lean,-twist,roll);
       const shoulderX=chestX+side*.234,shoulderY=chestY+.135+side*roll*.13;
       const shoulderZ=chestZ+side*twist*.23;
       const arm=-side*swing-crouch*.23-lean*.20;
       const bend=arm-elbowFlex-Math.abs(swing)*.21-crouch*.17;
       const elbowX=shoulderX+side*.036,elbowY=shoulderY-.263*Math.cos(arm),elbowZ=shoulderZ-.263*Math.sin(arm);
       const handX=elbowX-side*.014,handY=elbowY-.247*Math.cos(bend),handZ=elbowZ-.247*Math.sin(bend);
-      m.segment('cloth',shoulderX,shoulderY,shoulderZ,elbowX,elbowY,elbowZ,.151,.154,shirt);
-      m.part('round',elbowX,elbowY,elbowZ,.066,.072,.070,shirt);
-      m.segment('cloth',elbowX,elbowY,elbowZ,handX,handY,handZ,.120,.125,shirt);
-      m.part('cloth',handX,handY+.033,handZ-.011,.126,.061,.129,jacketShade,bend);
+      m.segment('cloth',shoulderX,shoulderY,shoulderZ,elbowX,elbowY,elbowZ,.151,.154,sleeves);
+      m.part('round',elbowX,elbowY,elbowZ,.066,.072,.070,sleeves);
+      m.segment('cloth',elbowX,elbowY,elbowZ,handX,handY,handZ,.120,.125,sleeves);
+      m.part('cloth',handX,handY+.033,handZ-.011,.126,.061,.129,appearance.sleeves??jacketShade,bend);
       m.part('round',handX,handY-.019,handZ,.063,.084,.057,skin,bend);
     }
   }

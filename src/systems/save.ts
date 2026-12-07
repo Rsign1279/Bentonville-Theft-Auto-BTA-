@@ -1,4 +1,4 @@
-export type RegionalSave={story?:unknown,recreation?:unknown,weather?:unknown,fleet?:unknown,planning?:unknown,reactions?:unknown,training?:unknown,outdoors?:unknown,landmarks?:unknown,wardrobe?:unknown,outfitter?:unknown,regionalPursuit?:boolean};
+export type RegionalSave={story?:unknown,recreation?:unknown,weather?:unknown,fleet?:unknown,planning?:unknown,reactions?:unknown,training?:unknown,outdoors?:unknown,landmarks?:unknown,wardrobe?:unknown,outfitter?:unknown,regionalPursuit?:boolean,detour?:unknown};
 export type SaveData={version:1,x:number,z:number,yaw:number,cash:number,health:number,hour:number,stars:number,activities:unknown,vehicle:null|{kind:string,color:number,damage:number,odometer:number},regional?:RegionalSave};
 const key='ozark-after-hours.slot.1';
 export const saveGame=(s:SaveData)=>{try{localStorage.setItem(key,JSON.stringify(s));return true}catch{return false}};

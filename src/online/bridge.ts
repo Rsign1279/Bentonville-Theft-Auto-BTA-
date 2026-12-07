@@ -3,11 +3,22 @@
 import type {Models} from '../entities/models'
 import type {PartnerBoardView, PartnerTarget} from '../systems/coop'
 import type {PlanningActor, PlanningResult} from '../systems/regionalPlanning'
-import type {AnimName} from './protocol'
+import type {DetourStoryId} from '../systems/detour/storyCatalog'
+import type {AnimName, StoryAct, StoryLead, StoryPose, StorySnapshot, StorySnapshotBody} from './protocol'
 import type * as T from 'three'
 
 export type LocalPose = {x: number; y: number; z: number; yaw: number; vehicle: string; anim: AnimName; lead: string}
 export type CoopContext = {board: PartnerBoardView; target: PartnerTarget; actor: PlanningActor; result(r: PlanningResult | null): void}
+
+export interface OnlineStoryBridge {
+  available?(): boolean
+  start(id: DetourStoryId, recover?: StorySnapshot): void | Promise<void>
+  snapshot(): StorySnapshotBody | null
+  mirror(snapshot: StorySnapshot, lead: StoryLead): void | Promise<void>
+  peer(lead: StoryLead | null, pose?: StoryPose): void
+  act(lead: StoryLead, act: StoryAct, pose: StoryPose | null): void
+  close(): void
+}
 
 export interface GameBridge {
   pose(): LocalPose
@@ -26,6 +37,7 @@ export interface GameBridge {
   releasePointer(): void
   ground(x: number, z: number): number
   coop(): CoopContext
+  story?: OnlineStoryBridge
 }
 
 export interface OnlineRuntime {
@@ -37,5 +49,7 @@ export interface OnlineRuntime {
   draw(models: Models, camera: T.Camera, visible: (x: number, z: number) => boolean): void
   /** Remote players for the minimap. */
   dots(): {x: number; z: number}[]
+  /** Guest-only action. The transport attaches the current story, mission, and server-recorded pose. */
+  storyAction(action: 'arrive' | 'talk' | 'choose' | 'ready', step: number, choice?: number): boolean
   readonly connected: boolean
 }

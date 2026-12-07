@@ -23,6 +23,8 @@ export class OzarkPad{
   private selected?:number;
   private previous=new Map<number,boolean[]>();
   private lastRumble=-Infinity;
+  private rightDownAt:number|undefined;
+  private crewWheelHeld=false;
   constructor(private action:(code:string)=>void,private playing:()=>boolean){}
   keyboard(){this.scheme='keyboard'}
   update(){
@@ -39,13 +41,23 @@ export class OzarkPad{
       return {p,spec,x,y,cx,cy,throttle,brake,pressed,edges,active:Math.hypot(x,y,cx,cy)>.025||throttle>.036||brake>.036||edges.length>0};
     });
     for(const i of this.previous.keys())if(!available.some(p=>p.index===i))this.previous.delete(i);
-    if(this.selected!==undefined&&!available.some(p=>p.index===this.selected)){this.selected=undefined;this.scheme='keyboard';this.name=''}
+    if(this.selected!==undefined&&!available.some(p=>p.index===this.selected)){this.selected=undefined;this.scheme='keyboard';this.name='';this.rightDownAt=undefined;this.crewWheelHeld=false}
     const active=snapshot.find(p=>p.active),current=active??snapshot.find(p=>p.p.index===this.selected);
     if(!current)return;
     if(active){this.selected=active.p.index;this.scheme='controller';this.name=active.spec.name}
-    if(this.scheme!=='controller')return;
+    if(this.scheme!=='controller'){this.rightDownAt=undefined;this.crewWheelHeld=false;return}
     const {x,y,cx,cy,throttle,brake,pressed,edges,spec}=current;
     this.steer=x;this.walk=-y;this.lookX=cx;this.lookY=cy;this.throttle=throttle;this.brake=brake;this.handbrake=!!pressed[0];
+    if(pressed[15]){
+      if(this.playing()&&!this.crewWheelHeld){
+        const now=performance.now();
+        this.rightDownAt??=now;
+        if(now-this.rightDownAt>=250){this.crewWheelHeld=true;this.action('CrewWheel')}
+      }
+    }else{
+      this.rightDownAt=undefined;
+      if(this.crewWheelHeld){this.crewWheelHeld=false;this.action('CrewConfirm')}
+    }
     if(!this.playing()){
       const root=document.querySelector<HTMLElement>('.oz-phone:not([hidden]):not(.alert)')??
         document.querySelector<HTMLElement>('.oz-menu:not([hidden]), .oz-veil:not([hidden])');

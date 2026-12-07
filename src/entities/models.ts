@@ -193,7 +193,16 @@ export class Models {
     this.batches.box.mesh.geometry.setDrawRange(start,count);
     this.batches.lamp.mesh.geometry.setDrawRange(start,count);
   }
-  at(x:number,y:number,z:number,yaw:number,lean=0,pitch=0){this.root.position.set(x,y,z);this.root.rotation.set(pitch,yaw,lean,'YXZ');this.root.updateMatrix()}
+  remaining(shape:Shape){
+    const batch=this.batches[shape];
+    return Math.max(0,batch.transforms.count-batch.mesh.geometry.instanceCount);
+  }
+  at(x:number,y:number,z:number,yaw:number,lean=0,pitch=0,scaleY=1,scaleXZ=1){
+    this.root.position.set(x,y,z);
+    this.root.rotation.set(pitch,yaw,lean,'YXZ');
+    this.root.scale.set(scaleXZ,scaleY,scaleXZ);
+    this.root.updateMatrix();
+  }
   part(type:Shape,x:number,y:number,z:number,w:number,h:number,d:number,tint:number,rx=0,ry=0,rz=0){
     this.local.position.set(x,y,z);this.local.scale.set(w,h,d);this.local.rotation.set(rx,ry,rz,'YXZ');
     this.place(type,tint);

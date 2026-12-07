@@ -249,6 +249,80 @@ try {
   const gone = await fetch(`${serverOrigin}/profiles/me`, {headers: {Authorization: `Bearer ${token}`}});
   ok(gone.status === 401, 'The deleted profile is gone on the server (old token gets 401)');
 
+  // A fresh anonymous lobby keeps campaign travel outside the short-profile-visit check above.
+  await A.page.goto(`${web.url}/?verify`, {waitUntil: 'networkidle'});
+  await A.page.getByRole('button', {name: 'Play online'}).click();
+  await A.page.getByRole('button', {name: 'Host a lobby'}).click();
+  const crewCodeEl = A.page.locator('[data-code]');
+  await crewCodeEl.waitFor();
+  const crewCode = (await crewCodeEl.textContent()).trim();
+  await A.page.getByRole('button', {name: 'Start playing'}).click();
+  await A.page.waitForFunction(() => window.__game.debug().screen === 'playing');
+
+  await B.page.goto(`${web.url}/?verify&join=${crewCode}`, {waitUntil: 'networkidle'});
+  await B.page.getByRole('button', {name: 'Join', exact: true}).click();
+  await B.page.locator('[data-code]').waitFor();
+  await B.page.getByRole('button', {name: 'Start playing'}).click();
+  await B.page.waitForFunction(() => window.__game.debug().screen === 'playing');
+
+  await A.page.bringToFront();
+  await A.page.keyboard.press('z');
+  for (const id of [0, 1, 2]) await A.page.locator(`[data-story-start="${id}"]`).waitFor();
+  ok(true, 'Online crew menu offers the Bentonville Detour and two original side stories');
+  await A.page.locator('[data-story-start="0"]').click();
+  await A.page.waitForFunction(() => window.__online.state().story?.snapshot);
+  const backA = A.page.getByRole('button', {name: 'Back to the game'});
+  if (await backA.isVisible()) await backA.click();
+
+  await B.page.bringToFront();
+  await B.page.waitForFunction(() => window.__online.state().story?.snapshot);
+  await B.page.keyboard.press('z');
+  await B.page.locator('[data-story-seat="1"]').click();
+  await B.page.waitForFunction(() => window.__online.state().story?.lead === 'samantha');
+  const backB = B.page.getByRole('button', {name: 'Back to the game'});
+  if (await backB.isVisible()) await backB.click();
+  await A.page.waitForFunction(() => window.__online.state().story?.snapshot?.seat.every(pid => pid > 0));
+  const hostCrew = await online(A.page), guestCrew = await online(B.page);
+  assert.deepEqual(hostCrew.story.snapshot.seat, [hostCrew.you, guestCrew.you]);
+  await A.page.waitForFunction(() => window.__detour.state().active === 'raul');
+  ok(true, 'Host plays Raul and guest claims Samantha in the same run');
+
+  // Arrange a late checkpoint, then advance through the actual game controls and transport.
+  await A.page.evaluate(() => window.__detour.fixture(2));
+  await A.page.waitForFunction(() => window.__detour.state().view.stepId === 'raul-garage');
+  await B.page.waitForFunction(() => window.__detour?.state()?.view.stepId === 'samantha-garage');
+  async function conversation(page, stepId) {
+    await page.bringToFront();
+    await page.waitForFunction(stepId => window.__detour.state().view.stepId === stepId, stepId);
+    const target = await page.evaluate(() => window.__detour.state().view.target);
+    await page.evaluate(({x, z}) => window.__game.travel(x, z), target);
+    if (page === B.page) {
+      await A.page.waitForFunction(({x, z, radius}) => {
+        const [guest] = window.__online.state().players;
+        return guest && Math.hypot(guest.x - x, guest.z - z) <= radius;
+      }, target);
+    }
+    await page.keyboard.press('f');
+    await page.waitForFunction(() => !!window.__detour.state().view.dialogue);
+    const advance = page.getByRole('dialog').getByRole('button', {name: 'Continue', exact: true});
+    while (true) {
+      const line = await page.evaluate(() => window.__detour.state().view.dialogue?.text ?? null);
+      if (line === null) break;
+      await advance.click();
+      await page.waitForFunction(line => window.__detour.state().view.dialogue?.text !== line, line);
+    }
+  }
+  await conversation(A.page, 'raul-garage');
+  await A.page.waitForFunction(() => window.__detour.state().view.kind === 'waiting');
+  await conversation(B.page, 'samantha-garage');
+  await conversation(B.page, 'open-case');
+  await A.page.bringToFront();
+  await A.page.waitForFunction(() => window.__detour.state().view.stepId === 'two-leads');
+  await A.page.keyboard.press('f');
+  await A.page.waitForFunction(() => window.__detour.state().completed.includes(2));
+  await B.page.waitForFunction(() => window.__detour.state().view.missionName === 'Market Morning');
+  ok(true, 'Both roles regroup at the garage through the online mission transport and the guest sees the objective advance');
+
   for (const [label, p] of [['host', A], ['guest', B]]) {
     ok(p.log.errors.length === 0, `No page errors (${label})`);
     ok(p.log.external.length === 0, `Only the game and the configured online server were contacted (${label})`);

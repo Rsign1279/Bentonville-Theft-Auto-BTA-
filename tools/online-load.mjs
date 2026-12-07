@@ -1,6 +1,6 @@
 /** Online load test (phase 2). Runs the real Worker + Durable Objects locally under `wrangler dev`
  * (workerd/Miniflare, nothing deployed) and drives LOBBIES x PLAYERS simulated players that speak
- * protocol v2 exactly like the browser client: hello, 15 Hz `st` deltas (only changed fields),
+ * the current lobby protocol: hello, 15 Hz `st` deltas (only changed fields),
  * obey `pace` (drop to 2 Hz when nobody is near, back to 15 Hz when someone is), heartbeat every
  * 10 s, and `bye` on the way out.
  *
@@ -31,6 +31,7 @@ import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {cpus, loadavg} from 'node:os';
 import {fileURLToPath} from 'node:url';
+import {PROTOCOL_VERSION} from '../src/online/version.ts';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const HIST_STEP_MS = 0.1, FINE = 100000, COARSE_MS = 100, HIST_BUCKETS = FINE + 2900; // 0.1 ms buckets to 10 s, then 100 ms buckets to 300 s
@@ -97,7 +98,7 @@ function workerMain() {
     try { ws = new WebSocket(`${wsBase}/lobbies/${p.L.code}/ws`); } catch { return fail(p, 'socket-construct'); }
     p.ws = ws;
     const timer = setTimeout(() => fail(p, 'timeout'), 20000);
-    ws.addEventListener('open', () => { try { ws.send(JSON.stringify({t: 'hello', v: 2, sid: p.sid})); } catch { fail(p, 'send-hello'); } });
+    ws.addEventListener('open', () => { try { ws.send(JSON.stringify({t: 'hello', v: PROTOCOL_VERSION, sid: p.sid})); } catch { fail(p, 'send-hello'); } });
     ws.addEventListener('message', e => onMessage(p, e.data));
     ws.addEventListener('error', () => { clearTimeout(timer); if (!p.welcomed) fail(p, 'socket-error'); });
     ws.addEventListener('close', e => {

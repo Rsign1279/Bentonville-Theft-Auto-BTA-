@@ -111,6 +111,7 @@ export class LobbyCore {
   /** Re-adds a player after the Durable Object woke from hibernation. Records saved by an
    * older build get the fields added since. */
   restore(record: PlayerRecord) {
+    record.buckets.story ??= bucket(RATE.story, record.moveAt)
     record.near ??= []; record.farAt ??= 0; record.farPend ??= false; record.pace ??= SEND_HZ
     record.pendSeconds ??= 0; record.pendMeters ??= 0; record.lastSt ??= 0; record.counted ??= false; record.hosted ??= false; record.active ??= 0
     this.players.set(record.pid, record)
@@ -347,6 +348,20 @@ export class LobbyCore {
         }
         if (this.meta.host !== pid) return
         return this.broadcast({t: 'coop', p: pid, m: stamped}, pid)
+      }
+      case 'story': {
+        if (!take(r.buckets.story, RATE.story, now)) return this.strike(r)
+        if (m.m.k !== 'act') {
+          if (this.meta.host === pid) this.broadcast({t: 'story', p: pid, m: m.m}, pid)
+          return
+        }
+        if (this.meta.host === pid) return
+        const host = this.conn(this.meta.host)
+        if (!host) return
+        this.sink.send(host, {t: 'story', p: pid, m: m.m,
+          q: r.placed ? [Math.round(r.x * 100), Math.round(r.z * 100), r.k] : null,
+        })
+        return
       }
       case 'bye': {
         const conn = r.conn

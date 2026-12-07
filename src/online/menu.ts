@@ -4,8 +4,10 @@
  * typed by another player is ever shown. */
 import './online.css'
 import type {ProfileClient, ProfileView} from './profile'
+import {DETOUR_STORY_TITLES} from '../systems/detour/storyCatalog'
 import {QUICK_CHAT, REPORT_LABELS, REPORT_REASONS, normalizeShareCode, type CoopSymbol} from './protocol'
 import type {OnlineSession} from './session'
+import type {StoryLinkView} from './storyLink'
 
 /** What the menu needs from the profile client (ProfileClient satisfies it; tests can fake it). */
 export type ProfileApi = Pick<ProfileClient, 'has' | 'create' | 'restore' | 'read' | 'remove'>
@@ -19,6 +21,10 @@ export type MenuActions = {
   meetUp(): void
   chat(id: number): void
   relay(symbol: CoopSymbol): void
+  storyStart?(index: number, recover?: boolean): void
+  storySeat?(lead: number): void
+  storyRelease?(): void
+  storyStop?(): void
 }
 export type MenuView = {
   session: OnlineSession | null
@@ -28,6 +34,8 @@ export type MenuView = {
   inGame: boolean
   board: {symbols: CoopSymbol[]; index: number; seconds: number} | null
   hostRelay: boolean
+  story?: StoryLinkView
+  storyNotice?: string
 }
 
 const symbolIcons: Record<CoopSymbol, string> = {sun: '☀', leaf: '❦', wave: '≈', star: '★'}
@@ -141,6 +149,11 @@ export class OnlineMenu {
       case 'lock': s?.hostAction(s.locked ? 'unlock' : 'lock'); break
       case 'chat': this.actions.chat(Number(el?.dataset.id)); this.toggleWheel(false); return
       case 'relay': this.actions.relay(el!.dataset.symbol as CoopSymbol); break
+      case 'storyStart': this.actions.storyStart?.(Number(el?.dataset.storyStart)); break
+      case 'storySeat': this.actions.storySeat?.(Number(el?.dataset.storySeat)); break
+      case 'storyRecover': this.actions.storyStart?.(0, true); break
+      case 'storyRelease': this.actions.storyRelease?.(); break
+      case 'storyStop': this.actions.storyStop?.(); break
       case 'back': this.reportFor = 0; this.actions.leave(); break
       case 'profileCreate': void this.profileTask('Making your profile…', async api => {
         const r = await api.create()
@@ -296,6 +309,26 @@ export class OnlineMenu {
       ${stats}${note}<p class="bta-profile-small">Progress counts while you're in a lobby. No name, email, age or location is kept.</p>${del}</section>`
   }
 
+  private storyHtml(story: StoryLinkView | undefined, host: boolean) {
+    if (!story) return ''
+    const heading = '<section class="bta-relay" data-story><h3>Crew stories</h3>'
+    if (story.paused) return `${heading}<p>The crew run is paused because the host left.</p>${host
+      ? button('storyRecover', 'Continue crew run without saving', ' data-story-recover') : ''}</section>`
+    const run = story.snapshot
+    if (!run) {
+      if (!host) return ''
+      const starts = DETOUR_STORY_TITLES.map((title, i) => button('storyStart', title, ` id="bta-story-start-${i}" data-story-start="${i}"`))
+      return `${heading}<div>${starts.join('')}</div></section>`
+    }
+    const title = DETOUR_STORY_TITLES[run.j]
+    const status = run.go ? ` · Mission ${run.mi + 1}` : ''
+    const controls = host ? button('storyStop', 'Stop sharing story', ' data-story-stop')
+      : story.lead ? `<p>Playing as ${story.lead === 'raul' ? 'Raul' : 'Samantha'}.</p>${button('storyRelease', 'Leave story seat', ' data-story-release')}`
+        : run.seat.every(pid => pid === 0) ? `<div>${button('storySeat', 'Play as Raul', ' id="bta-story-seat-0" data-story-seat="0"')}${button('storySeat', 'Play as Samantha', ' id="bta-story-seat-1" data-story-seat="1"')}</div>`
+          : '<p>The crew seats are filled. You can keep exploring town.</p>'
+    return `${heading}<b>${esc(title)}${status}</b>${controls}</section>`
+  }
+
   private html(v: MenuView) {
     const s = v.session
     const head = `<div class="bta-online-card"><div class="bta-kicker">Play online</div>`
@@ -331,6 +364,8 @@ export class OnlineMenu {
       <div class="bta-row">${button('copyCode', 'Copy code')}${button('copyLink', 'Copy link')}${host ? button('lock', s.locked ? 'Unlock lobby' : 'Lock lobby') : ''}${copied}</div>
       <h3>Players (${s.players.size + 1}/${s.max})</h3><ul class="bta-players">${rows}</ul>
       ${relay}
+      ${this.storyHtml(v.story, host)}
+      ${v.storyNotice ? `<p class="bta-note" data-story-notice role="status">${esc(v.storyNotice)}</p>` : ''}
       <div class="bta-row">${button('play', v.started ? 'Back to the game' : 'Start playing')}${v.started && s.players.size && !host ? button('meet', 'Meet up with host') : ''}${button('leave', 'Leave lobby')}</div>
       <small class="bta-foot">Quick chat: press <kbd>Q</kbd> in game. Lobby: press <kbd>Z</kbd>.</small></div>`
   }

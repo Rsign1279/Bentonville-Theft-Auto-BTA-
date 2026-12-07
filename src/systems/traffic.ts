@@ -32,6 +32,7 @@ export class Traffic {
     for(let i=0;i<this.agents.length;i++){const a=this.agents[i],c=a.car;if(c.occupied)continue;
       if(!c.active||Math.hypot(c.x-x,c.z-z)>260){this.spawn(i,x,z);continue}
       if(!c.traffic)continue;
+      if(a.lane.closed){this.spawn(i,x,z);continue}
       let l=a.lane;let target=Math.min(33,l.limit)*(.66+(i%4)*.07);
       const ns=Math.abs(l.dz)>Math.abs(l.dx),red=l.end.length>=3&&!l.highway&&(Math.floor(t/8)%2===0)!==ns;
       if(red){target=Math.min(target,Math.sqrt(Math.max(0,l.len-a.s-l.width*.59)*7))}

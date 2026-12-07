@@ -1,0 +1,24 @@
+.detour-veil {
+  z-index: 18;
+}
+
+.detour-card {
+  max-width: 34rem;
+  border-top: 3px solid #e8bc77;
+}
+
+.detour-card p {
+  line-height: 1.55;
+  white-space: pre-line;
+}
+
+.detour-actions {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 1.1rem;
+}
+
+.detour-actions .oz-button {
+  width: 100%;
+  text-align: left;
+}

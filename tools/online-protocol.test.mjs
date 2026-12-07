@@ -132,8 +132,11 @@ test('token bucket limits bursts and refills over time', () => {
 
 const goodToken = `p1.${'A'.repeat(22)}.1.${'b'.repeat(43)}`;
 
-test('v2: protocol version is 2', () => {
-  assert.equal(m.PROTOCOL_VERSION, 2);
+test('v3: protocol version and playable leads include the crew story leads', () => {
+  assert.equal(m.PROTOCOL_VERSION, 3);
+  assert.deepEqual(m.LEADS, ['rowan', 'drew', 'raul', 'samantha']);
+  assert.equal(m.parseClientMessage('{"t":"st","s":1,"l":3}').l, 3);
+  assert.equal(m.parseClientMessage('{"t":"st","s":1,"l":4}'), null);
 });
 
 test('v2: hello profile token is kept when well-formed and dropped otherwise', () => {

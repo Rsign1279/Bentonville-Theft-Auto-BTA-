@@ -6,6 +6,7 @@ import {Ped} from '../entities/ped'
 import {Vehicle, paints} from '../entities/vehicle'
 import {regionalLeads} from '../systems/regionalStory'
 import type {LeadAppearance} from '../entities/leadAppearance'
+import {leadLooks} from '../entities/leadLooks'
 import {ANIMS, LEADS, VEHICLE_KINDS} from './protocol'
 import type {RemotePlayer} from './session'
 
@@ -60,8 +61,8 @@ export class RemoteView {
       const kind = VEHICLE_KINDS[p.k] || ''
       const anim = ANIMS[p.a] ?? 'idle'
       if (shown) {
-        const lead = regionalLeads[LEADS[p.l] ?? 'rowan']
-        s.ped.wear(lead)
+        const lead = LEADS[p.l] ?? 'rowan'
+        s.ped.wear(lead === 'raul' || lead === 'samantha' ? leadLooks[lead] : regionalLeads[lead])
         if (kind) {
           const car = s.car
           car.kind = kind; car.active = true; car.police = kind === 'Patrol'

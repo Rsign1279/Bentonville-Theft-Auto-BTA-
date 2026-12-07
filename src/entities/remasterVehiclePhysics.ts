@@ -26,6 +26,7 @@ export interface RemasterPhysicsOptions {
   surfaceGrip?: (x: number, z: number) => number;
   raisedSurfaces?: readonly RaisedSurface[];
 }
+export type ExtraObstacle = Box & {height?: number};
 
 interface Profile {
   mass: number;
@@ -69,6 +70,7 @@ export class RemasterVehiclePhysics{
   private readonly trafficBodies=new Map<Vehicle,{body:RAPIER.RigidBody,handle:number,kind:string}>();
   private readonly trafficByCollider=new Map<number,Vehicle>();
   private readonly obstacleHandles=new Set<number>();
+  private readonly extraObstacles:RAPIER.Collider[]=[];
   private body:RAPIER.RigidBody|null=null;
   private chassis:RAPIER.Collider|null=null;
   private controller:RAPIER.DynamicRayCastVehicleController|null=null;
@@ -93,11 +95,28 @@ export class RemasterVehiclePhysics{
       .setTranslation(0,this.groundY-.25,0).setFriction(.9));
     this.roadSurfaces.add(ground.handle);
     for (const patch of options.raisedSurfaces ?? []) this.addRaisedSurface(patch);
-    for(const b of options.obstacles){
-      if(!(b.w>0&&b.d>0))continue;
-      const collider=this.world.createCollider(RAPIER.ColliderDesc.cuboid(b.w*.5,wallHeight*.5,b.d*.5)
-        .setTranslation(b.x,this.groundY+wallHeight*.5,b.z).setFriction(.32).setRestitution(.10));
-      this.obstacleHandles.add(collider.handle);
+    for(const b of options.obstacles)this.addObstacle(b,wallHeight);
+  }
+
+  private addObstacle(box:Box,height:number){
+    if(!(box.w>0&&box.d>0&&height>0))return null;
+    const half=height*.5;
+    const collider=this.world.createCollider(RAPIER.ColliderDesc.cuboid(box.w*.5,half,box.d*.5)
+      .setTranslation(box.x,this.groundY+half,box.z).setFriction(.32).setRestitution(.10));
+    this.obstacleHandles.add(collider.handle);
+    return collider;
+  }
+
+  /** Replace only the removable festival blockers, keeping the permanent town colliders. */
+  setExtraObstacles(boxes:readonly ExtraObstacle[]){
+    for(const collider of this.extraObstacles){
+      this.obstacleHandles.delete(collider.handle);
+      this.world.removeCollider(collider,true);
+    }
+    this.extraObstacles.length=0;
+    for(const box of boxes){
+      const collider=this.addObstacle(box,box.height??wallHeight);
+      if(collider)this.extraObstacles.push(collider);
     }
   }
 

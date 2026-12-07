@@ -13,6 +13,7 @@ import {existsSync, mkdtempSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {startServer} from './online-server.mjs';
+import {PROTOCOL_VERSION} from '../src/online/version.ts';
 
 const BASE_PORT = Number(process.env.ONLINE_PORT || 18812);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -29,7 +30,7 @@ async function waitFor(fn, label, ms = 10000) {
 function client(base, code, pt, id = sid()) {
   const ws = new WebSocket(`${base.replace(/^http/, 'ws')}/lobbies/${code}/ws`);
   const c = {ws, inbox: [], closed: null, welcome: null, send: m => ws.send(JSON.stringify(m)), err: () => c.inbox.find(m => m.t === 'err')?.code};
-  ws.addEventListener('open', () => c.send({t: 'hello', v: 2, sid: id, ...(pt ? {pt} : {})}));
+  ws.addEventListener('open', () => c.send({t: 'hello', v: PROTOCOL_VERSION, sid: id, ...(pt ? {pt} : {})}));
   ws.addEventListener('message', e => { const m = JSON.parse(e.data); c.inbox.push(m); if (m.t === 'welcome') c.welcome = m; });
   ws.addEventListener('close', e => { c.closed = e.code; });
   return c;

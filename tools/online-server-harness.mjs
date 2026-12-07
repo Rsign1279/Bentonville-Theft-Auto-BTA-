@@ -7,6 +7,7 @@
  *   node tools/online-server-harness.mjs          (needs `npm ci --prefix server` once) */
 import assert from 'node:assert/strict';
 import {startServer} from './online-server.mjs';
+import {PROTOCOL_VERSION} from '../src/online/version.ts';
 
 const LOBBIES = Number(process.env.LOBBIES || 20), PLAYERS = Number(process.env.PLAYERS || 16);
 const PORT = Number(process.env.ONLINE_PORT || 8791);
@@ -28,7 +29,7 @@ function client(base, code, id = sid(), pt) {
   const c = {ws, sid: id, code, inbox: [], closed: null, welcome: null, you: 0, peers: new Map(), host: 0,
     send: m => ws.send(typeof m === 'string' ? m : JSON.stringify(m)),
     of: t => c.inbox.filter(m => m.t === t)};
-  ws.addEventListener('open', () => c.send({t: 'hello', v: 2, sid: id, ...(pt !== undefined ? {pt} : {})}));
+  ws.addEventListener('open', () => c.send({t: 'hello', v: PROTOCOL_VERSION, sid: id, ...(pt !== undefined ? {pt} : {})}));
   ws.addEventListener('message', e => {
     const m = JSON.parse(e.data);
     c.inbox.push(m);
@@ -222,7 +223,7 @@ try {
   // --- Version check and hello timeout.
   const old = new WebSocket(`${base.replace('http', 'ws')}/lobbies/${codes[7]}/ws`);
   const oldClosed = new Promise(r => old.addEventListener('close', e => r(e.code)));
-  old.addEventListener('open', () => old.send(JSON.stringify({t: 'hello', v: 99, sid: sid()})));
+  old.addEventListener('open', () => old.send(JSON.stringify({t: 'hello', v: PROTOCOL_VERSION - 1, sid: sid()})));
   ok(await oldClosed === 4001, 'clients with another protocol version are refused');
 
   // --- Heartbeat auto-response.

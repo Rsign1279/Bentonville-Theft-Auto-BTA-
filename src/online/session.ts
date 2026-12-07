@@ -5,7 +5,7 @@ import {Connection, type ConnectionOptions, type ConnectionStatus} from './conne
 import {InterpolationBuffer, type Pose} from './interpolation'
 import {
   FAR_HZ, INTERPOLATION_DELAY, MAX_PLAYERS_LIMIT, QUICK_CHAT, SEND_HZ, VEHICLE_SPEED_MAX, isShareCode,
-  type CoopWire, type ErrorCode, type HostAction, type PlayerDelta, type PlayerFields, type PlayerWire, type ServerMessage, type WorldState,
+  type CoopWire, type ErrorCode, type HostAction, type PlayerDelta, type PlayerFields, type PlayerWire, type ServerMessage, type StoryPose, type StoryWire, type WorldState,
 } from './protocol'
 import {RATE, bucket, take} from './tokenBucket'
 
@@ -20,6 +20,9 @@ export type SessionEvents = {
   status(status: ConnectionStatus, error?: ErrorCode | 'unreachable'): void
   world(world: WorldState): void
   coop(from: number, message: CoopWire): void
+  story?(message: Extract<ServerMessage, {t: 'story'}>): void
+  joined?(): void
+  left?(pid: number, pose?: StoryPose): void
 }
 
 /** Moving further than this between sends is a respawn or fast travel. */
@@ -143,8 +146,13 @@ export class OnlineSession {
         this.lastSent = null
         if (m.world) this.events.world(m.world)
         break
-      case 'join': this.add(m.pl, t); break
-      case 'leave': this.players.delete(m.p); this.muted.delete(m.p); break
+      case 'join': this.add(m.pl, t); this.events.joined?.(); break
+      case 'leave': {
+        const peer = this.players.get(m.p), pose = peer?.buffer.newest
+        this.players.delete(m.p); this.muted.delete(m.p)
+        this.events.left?.(m.p, peer && pose ? {x: pose.x, z: pose.z, k: peer.k} : undefined)
+        break
+      }
       case 'd': {
         const r = this.players.get(m.p)
         if (!r) return
@@ -168,6 +176,7 @@ export class OnlineSession {
       }
       case 'world': this.events.world({h: m.h, rw: m.rw}); return
       case 'coop': this.events.coop(m.p, m.m); return
+      case 'story': this.events.story?.(m); return
       case 'pace':
         this.sendHz = Math.min(SEND_HZ, Math.max(1, m.hz))
         return
@@ -243,4 +252,5 @@ export class OnlineSession {
     return this.conn.send({t: 'world', h: Math.round(((hour % 24) + 24) % 24 * 1000) / 1000, rw: regional ? 1 : 0})
   }
   sendCoop(m: CoopWire) { return this.conn.send({t: 'coop', m}) }
+  sendStory(m: StoryWire) { return this.conn.send({t: 'story', m}) }
 }

@@ -6,6 +6,7 @@ import { missionPins } from '../systems/missions'
 import { raceModes } from '../systems/remasterRaces'
 import { radioStations } from '../systems/radio'
 import { onlineConfigured } from '../online/config'
+import { readSave } from '../systems/save'
 const SAFE_PREFIX = 'Safe zone · '
 import type { EvidenceBadge, EvidenceKind } from '../systems/regionalReactions'
 
@@ -26,7 +27,7 @@ const primary = (id: string, text: string, disabled = false) => `<button type="b
 const link = (id: string, text: string) => `<button type="button" class="oz-link" data-action="${id}">${text}</button>`
 const controls = [
   ['W A S D', 'Move / drive'], ['Mouse', 'Look around'], ['Shift', 'Sprint / handbrake'], ['Space', 'Jump / handbrake'],
-  ['Ctrl', 'Sneak'], ['E', 'Mount / exit'], ['F', 'Interact'], ['C', 'Camera'], ['R', 'Radio station'], ['M', 'Field map'], ['U', 'Phone'], ['Esc / P', 'Pause'],
+  ['Ctrl', 'Sneak'], ['E', 'Mount / exit'], ['F', 'Interact'], ['C', 'Camera'], ['R', 'Radio station'], ['J / I', 'Switch leads / Meet Up'], ['M', 'Field map'], ['U', 'Phone'], ['Esc / P', 'Pause'],
 ]
 const prices = [450, 700, 1100, 1600], vehicles = ['Courier', 'Wagon', 'Sprint', 'GT']
 const money = (v: number) => '$' + Math.round(v).toLocaleString('en-US')
@@ -86,7 +87,7 @@ export class UI {
       if (!button) return
       const a = button.dataset.action!
       if (a === 'online' && !onlineConfigured) { this.page = 'online'; this.showPage(); this.focus(this.nodes.page); return }
-      if (['controls', 'settings', 'home', 'confirm', 'races', 'credits'].includes(a)) { this.page = a; this.showPage(); this.focus(this.nodes.page); return }
+      if (['controls', 'settings', 'home', 'confirm', 'races', 'credits', 'detour'].includes(a)) { this.page = a; this.showPage(); this.focus(this.nodes.page); return }
       if (a === 'zoomIn' || a === 'zoomOut') { this.atlas.scale(a === 'zoomIn' ? 1.45 : 1 / 1.45); return }
       if (a === 'locate') { this.atlas.locate(); return }
       if (a === 'markContract') { const p = missionPins[Number(button.dataset.index)]; if (p) this.atlas.markContract(p); return }
@@ -131,7 +132,7 @@ export class UI {
       p.innerHTML = `<div class="oz-eyebrow oz-kicker"><i></i> Field manual / 02</div><h2>Settings</h2><label class="oz-pair"><span>Graphics preset</span><select class="oz-value" data-setting="quality">${['performance','balanced','cinematic'].map(x=>`<option value="${x}"${this.quality===x?' selected':''}>${x[0].toUpperCase()+x.slice(1)}</option>`).join('')}</select></label>${Object.entries(settings).map(([name, opts], i) => `<label class="oz-pair"><span>${['Dynamic shadows', 'Render resolution', 'View distance'][i]}</span><select class="oz-value" data-setting="${name}">${opts.map(([value, label]) => `<option value="${value}"${this.settings[name] === value ? ' selected' : ''}>${label}</option>`).join('')}</select></label>`).join('')}<label class="oz-pair"><span>Square holiday lights</span><select class="oz-value" data-setting="winter"><option value="1"${this.winterLights?' selected':''}>On at night</option><option value="0"${this.winterLights?'':' selected'}>Off</option></select></label><label class="oz-pair"><span>Vehicle radio</span><select class="oz-value" data-setting="mute"><option value="0"${this.audioMuted?'':' selected'}>On</option><option value="1"${this.audioMuted?' selected':''}>Muted</option></select></label><div class="oz-links">${link('home', '← Back')}</div>`; return
     }
     if (this.page === 'controls') {
-      p.innerHTML = `<div class="oz-eyebrow oz-kicker"><i></i> Field manual / 01</div><h2>In the field</h2><div class="oz-controls">${controls.map(([key, use]) => `<div class="oz-pair"><span>${use}</span><kbd class="oz-key">${key}</kbd></div>`).join('')}</div><p class="oz-desc">Xbox: left stick moves or steers, RT accelerates, LT brakes, right stick looks, LB enters or exits, B interacts, A jumps or handbrakes, Menu pauses.</p><div class="oz-links">${link('home', '← Back')}<a class="oz-link" href="./pad-check.html" target="_blank" rel="noopener">Controller checker ↗</a></div>`; return
+      p.innerHTML = `<div class="oz-eyebrow oz-kicker"><i></i> Field manual / 01</div><h2>In the field</h2><div class="oz-controls">${controls.map(([key, use]) => `<div class="oz-pair"><span>${use}</span><kbd class="oz-key">${key}</kbd></div>`).join('')}</div><p class="oz-desc">Xbox: left stick moves or steers, RT accelerates, LT brakes, right stick looks, LB enters or exits, B interacts, A jumps or handbrakes, Menu pauses. In the Detour, hold D-pad right to open the crew choices.</p><div class="oz-links">${link('home', '← Back')}<a class="oz-link" href="./pad-check.html" target="_blank" rel="noopener">Controller checker ↗</a></div>`; return
     }
     if (this.page === 'credits') {
       p.innerHTML = `<h2>Credits</h2><div class="oz-links">${link('home', '← Back')}</div>
@@ -143,6 +144,11 @@ export class UI {
     }
     if (this.page === 'online') {
       p.innerHTML = `<div class="oz-eyebrow oz-kicker"><i></i> Play online</div><h2>Online play is not set up yet</h2><p class="oz-desc">Playing with friends needs an online server that isn't switched on yet. Everything else works as usual.</p><div class="oz-links">${link('home', '← Back')}</div>`; return
+    }
+    if (this.page === 'detour') {
+      const ready = this.startup === 'ready'
+      const progress = readSave()?.regional?.detour
+      p.innerHTML = `<h2>The Bentonville Detour</h2><p class="oz-desc">Raul and Samantha have one festival weekend to find out who rerouted their delivery.</p>${primary('detour-continue', 'Continue story', !ready || !progress)}${primary('detour-start', 'Start story', !ready)}<div class="oz-links">${link('home', '← Back')}</div>`; return
     }
     if (this.page === 'races') {
       p.innerHTML = `<div class="oz-eyebrow oz-kicker"><i></i> Exhibition races</div><h2>Race Bentonville</h2><p class="oz-desc">Loaner vehicles only. Race results do not change your contracts, cash, or saved game.</p><div class="oz-catalog">${raceModes.map(m=>`<button type="button" data-action="race-${m.id}" title="${m.tagline}"><strong>${m.name}</strong>${m.vehicle} →</button>`).join('')}</div><div class="oz-links">${link('home', '← Back')}</div>`; return
@@ -158,12 +164,12 @@ export class UI {
       <h1 class="oz-wordmark" aria-label="${GAME_TITLE}"><strong>Getaway 6ix:</strong> <em>Bentonville</em></h1>
       <p class="oz-desc">${this.racing ? 'Your field journal is unchanged while racing.' : paused ? 'Your place in Bentonville is saved.' : 'Back roads, late shifts, and open trails in Bentonville, Arkansas.'}</p>
       ${play}
-      <nav class="oz-links" aria-label="Field guide menu">${link('online', 'Play online')}${link('controls', 'Controls')}${link('settings', 'Settings')}${link('credits', 'Credits')}${this.racing ? link('endRace', 'Leave race') : `${link('races', 'Exhibition races')}${paused ? link('quit', 'Save & quit') : this.save ? link('confirm', 'New game') : ''}`}</nav>`
+      <nav class="oz-links" aria-label="Field guide menu">${link('online', 'Play online')}${this.racing ? '' : link('detour', 'The Bentonville Detour')}${link('controls', 'Controls')}${link('settings', 'Settings')}${link('credits', 'Credits')}${this.racing ? link('endRace', 'Leave race') : `${link('races', 'Exhibition races')}${paused ? link('quit', 'Save & quit') : this.save ? link('confirm', 'New game') : ''}`}</nav>`
   }
   completeStartup(success: boolean, hasSave: boolean) {
     this.startup = success ? 'ready' : 'failed'
     if (this.page === 'home') this.menu('main', hasSave)
-    else this.save = hasSave
+    else { this.save = hasSave; if (this.page === 'detour') this.showPage() }
   }
   menu(mode: Mode, hasSave: boolean, racing = false) {
     this.mode = mode; this.save = hasSave; this.racing = racing; this.page = 'home'; this.openMap = false

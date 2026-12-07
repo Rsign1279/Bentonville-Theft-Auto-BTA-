@@ -1,4 +1,4 @@
-/** Online protocol v2, shared by the browser client and the Cloudflare Worker.
+/** Online protocol v3, shared by the browser client and the Cloudflare Worker.
  *
  * Compact JSON: every message is an object with a one-word `t` tag and short keys.
  * Both sides validate every message they receive with the parse functions below:
@@ -6,7 +6,9 @@
  * There is deliberately no free text anywhere in the protocol: names are generated
  * by the server from safe word lists and chat is a quick-chat id. */
 
-export const PROTOCOL_VERSION = 2
+import {STORY_ACTS, VEHICLE_KINDS} from '../core/crewPresets'
+export {STORY_ACTS, VEHICLE_KINDS}
+export {PROTOCOL_VERSION} from './version'
 /** Largest message a client may send. Anything bigger is rejected unread. */
 export const MAX_CLIENT_BYTES = 1024
 /** Largest message the server sends (a welcome snapshot of a full lobby). */
@@ -50,11 +52,12 @@ export const REPORT_LABELS: Record<typeof REPORT_REASONS[number], string> = {
   unkind: 'Being unkind', spam: 'Spamming quick chat', cheating: 'Cheating or glitching', other: 'Something else',
 }
 
-/** Index 0 means on foot. */
-export const VEHICLE_KINDS = ['', 'Courier', 'Wagon', 'Sprint', 'GT', 'Bike', 'Patrol'] as const
 export const ANIMS = ['idle', 'walk', 'run', 'drive', 'ride', 'swim', 'fly'] as const
 export type AnimName = typeof ANIMS[number]
-export const LEADS = ['rowan', 'drew'] as const
+export const LEADS = ['rowan', 'drew', 'raul', 'samantha'] as const
+export const STORY_LEADS = ['raul', 'samantha'] as const
+export type StoryLead = typeof STORY_LEADS[number]
+export const STORY_COUNT = 3
 /** Must equal planSymbols in src/systems/regionalPlanning.ts (a unit test checks this). */
 export const COOP_SYMBOLS = ['sun', 'leaf', 'wave', 'star'] as const
 export type CoopSymbol = typeof COOP_SYMBOLS[number]
@@ -84,6 +87,20 @@ export type CoopWire =
   | {type: 'intent'; from: string; seq: number; intent: CoopIntentWire}
   | {type: 'snapshot'; from: string; seq: number; tick: number; board: CoopBoardWire}
 
+/** Compact numeric state for locally authored story content. Both lead cursors and routes
+ * are sent so a guest can show their own objective during parallel sections. */
+export type StorySnapshotBody = {
+  j: number; mi: number; step: number; st: number; st2: number; route: [number, number]; nd: number; nodes: [number, number];
+  ld: number; go: number; day: number; fl: number; tr: number; van: number; vk: number; vl: number; rc: number; tm: number; end: number;
+}
+export type StorySnapshot = StorySnapshotBody & {k: 'snap'; s: number; run: number; seat: [number, number]}
+export type StoryAct = {k: 'act'; s: number; run: number; j: number; mi: number; st: number; a: number; c?: number; ld?: number}
+export type StoryOff = {k: 'off'; s: number; run: number}
+export type StoryWire = StorySnapshot | StoryAct | StoryOff
+/** Position recorded by the server, in centimeters, and validated vehicle kind. */
+export type StoryPoseWire = [number, number, number]
+export type StoryPose = {x: number; z: number; k: number}
+
 /** Anonymous profile token: "p1.<profile id>.<token version>.<signature>". Signed by the server;
  * it carries no personal data. Lobbies use it only to credit server-measured progress. */
 export const PROFILE_TOKEN_PATTERN = /^p1\.[A-Za-z0-9_-]{22}\.[1-9][0-9]{0,8}\.[A-Za-z0-9_-]{43}$/
@@ -96,6 +113,7 @@ export type ClientMessage =
   | {t: 'rep'; p: number; r: number}
   | ({t: 'world'} & WorldState)
   | {t: 'coop'; m: CoopWire}
+  | {t: 'story'; m: StoryWire}
   | {t: 'hb'}
   | {t: 'bye'}
 
@@ -112,6 +130,7 @@ export type ServerMessage =
   | {t: 'chat'; p: number; id: number}
   | ({t: 'world'} & WorldState)
   | {t: 'coop'; p: number; m: CoopWire}
+  | {t: 'story'; p: number; m: StoryWire; q?: StoryPoseWire | null}
   | {t: 'fix'; x: number; y: number; z: number}
   | {t: 'pace'; hz: number}
   | {t: 'ack'; what: 'report'}
@@ -201,6 +220,57 @@ function parseCoop(v: unknown): CoopWire | null {
   return null
 }
 
+const storyLimits = {j: STORY_COUNT - 1, mi: 9, step: 63, st: 63, st2: 63, nd: 63, ld: 1, go: 1,
+  day: 2, fl: 2 ** 20 - 1, tr: 100, van: 100, vk: 2, vl: 1, rc: 100, tm: 900, end: 2}
+
+function storyPair(value: unknown, max: number): [number, number] | null {
+  if (!Array.isArray(value) || value.length !== 2) return null
+  const first = int(value[0], 0, max), second = int(value[1], 0, max)
+  return first === undefined || second === undefined ? null : [first, second]
+}
+
+function parseStory(value: unknown): StoryWire | null {
+  if (!isObj(value)) return null
+  const s = int(value.s, 0, 2 ** 31), run = int(value.run, 1, 2 ** 31)
+  if (s === undefined || run === undefined) return null
+  if (value.k === 'off') return {k: 'off', s, run}
+  if (value.k === 'act') {
+    const j = int(value.j, 0, storyLimits.j), mi = int(value.mi, 0, storyLimits.mi)
+    const st = int(value.st, 0, 65535), a = int(value.a, 0, STORY_ACTS.length - 1)
+    if (j === undefined || mi === undefined || st === undefined || a === undefined) return null
+    const act: StoryAct = {k: 'act', s, run, j, mi, st, a}
+    if (STORY_ACTS[a] === 'choose') {
+      const c = int(value.c, 0, 3)
+      if (c === undefined) return null
+      act.c = c
+    }
+    if (STORY_ACTS[a] === 'seat') {
+      const ld = int(value.ld, 0, 1)
+      if (ld === undefined) return null
+      act.ld = ld
+    }
+    return act
+  }
+  if (value.k !== 'snap') return null
+  const route = storyPair(value.route, 63), nodes = storyPair(value.nodes, 63), seat = storyPair(value.seat, 255)
+  if (!route || !nodes || !seat || (seat[0] && seat[0] === seat[1])) return null
+  const body: Partial<StorySnapshotBody> = {route, nodes}
+  for (const key of Object.keys(storyLimits) as (keyof typeof storyLimits)[]) {
+    const n = int(value[key], 0, storyLimits[key])
+    if (n === undefined) return null
+    body[key] = n
+  }
+  return {...(body as StorySnapshotBody), k: 'snap', s, run, seat}
+}
+
+function parseStoryPose(value: unknown): StoryPoseWire | null {
+  if (!Array.isArray(value) || value.length !== 3) return null
+  const x = int(value[0], -WORLD_LIMIT * 100, WORLD_LIMIT * 100)
+  const z = int(value[1], -WORLD_LIMIT * 100, WORLD_LIMIT * 100)
+  const k = int(value[2], 0, VEHICLE_KINDS.length - 1)
+  return x === undefined || z === undefined || k === undefined ? null : [x, z, k]
+}
+
 /** Validates a message from a client. Returns a fresh object holding only known, valid fields. */
 export function parseClientMessage(raw: unknown): ClientMessage | null {
   const o = parseJson(raw, MAX_CLIENT_BYTES)
@@ -237,6 +307,7 @@ export function parseClientMessage(raw: unknown): ClientMessage | null {
       return h === undefined || (o.rw !== 0 && o.rw !== 1) ? null : {t: 'world', h: round(h, .001), rw: o.rw}
     }
     case 'coop': { const m = parseCoop(o.m); return m ? {t: 'coop', m} : null }
+    case 'story': { const m = parseStory(o.m); return m ? {t: 'story', m} : null }
     case 'hb': return {t: 'hb'}
     case 'bye': return {t: 'bye'}
     default: return null
@@ -291,6 +362,14 @@ export function parseServerMessage(raw: unknown): ServerMessage | null {
     case 'coop': {
       const p = int(o.p, 1, 255), m = parseCoop(o.m)
       return p === undefined || !m ? null : {t: 'coop', p, m}
+    }
+    case 'story': {
+      const p = int(o.p, 1, 255), m = parseStory(o.m)
+      if (p === undefined || !m) return null
+      if (m.k !== 'act') return {t: 'story', p, m}
+      if (o.q === null) return {t: 'story', p, m, q: null}
+      const q = parseStoryPose(o.q)
+      return q ? {t: 'story', p, m, q} : null
     }
     case 'fix': {
       const f: PlayerDelta = {}

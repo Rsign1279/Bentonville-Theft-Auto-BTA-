@@ -28,6 +28,9 @@
 .bta-reasons{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:2px}
 .bta-reasons .bta-btn{font-size:13px;padding:4px 8px}
 .bta-relay{margin:10px 0;padding:10px;border:1px solid #6e9a92;border-radius:10px;background:#243534}
+.bta-relay[data-story] h3{margin:0 0 .4em}
+.bta-relay[data-story]>div{display:flex;flex-wrap:wrap}
+.bta-relay[data-story]>b{display:block;margin-bottom:4px}
 .bta-foot{display:block;margin-top:10px;color:#a9c1bc}
 .bta-online kbd,.bta-online-badge kbd,.bta-chat-wheel kbd{font:600 12px ui-monospace,monospace;border:1px solid #7da59e;border-radius:4px;padding:0 4px;margin:0 3px}
 .bta-online-badge{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:40;background:rgba(20,28,29,.78);color:#e9f3ef;border-radius:999px;padding:4px 12px;font:13px system-ui,sans-serif;pointer-events:none}

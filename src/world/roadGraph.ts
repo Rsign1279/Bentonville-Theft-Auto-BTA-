@@ -2,7 +2,7 @@ import {edges,nodes,type Point} from './mapData';
 import {registeredCenterline} from './osmGraft';
 import {Rng} from '../core/rng';
 import {clamp} from '../core/time';
-export interface Lane {x:number;z:number;dx:number;dz:number;len:number;width:number;limit:number;from:string;to:string;end:Lane[];through:Lane[];routable:boolean;reverse:Lane;highway:boolean;line:Point[]|null;}
+export interface Lane {x:number;z:number;dx:number;dz:number;len:number;width:number;limit:number;from:string;to:string;end:Lane[];through:Lane[];routable:boolean;reverse:Lane;highway:boolean;line:Point[]|null;closed?:boolean;}
 export function lanePose(lane:Lane,s:number,side:number){
   const {x,z,dx,dz,line}=lane;
   if(line&&line.length>2)for(let i=1;i<line.length;i++){
@@ -41,9 +41,26 @@ export class RoadGraph {
     }
     for(const l of this.lanes)l.through=l.end.filter(n=>n.routable);
   }
-  next(l:Lane,r:Rng,traffic=false){const candidates=traffic?l.through:l.end;if(candidates.length===1)return candidates[0];const offset=r.int(candidates.length);for(let i=0;i<candidates.length;i++){const n=candidates[(i+offset)%candidates.length];if(n!==l.reverse)return n}return l.reverse}
+  /** Festival closures apply to both carriageway directions. Sidewalk routes remain open. */
+  setClosed(edgeKeys: readonly string[]){
+    const closed=new Set(edgeKeys);
+    for(let i=0;i<this.lanes.length;i+=2){
+      const lane=this.lanes[i];
+      lane.closed=lane.reverse.closed=closed.has(`${lane.from}>${lane.to}`)||closed.has(`${lane.to}>${lane.from}`);
+    }
+  }
+  next(l:Lane,r:Rng,traffic=false){
+    const candidates=traffic?l.through:l.end;
+    if(candidates.length===1&&!(traffic&&candidates[0].closed))return candidates[0];
+    const offset=r.int(candidates.length);
+    for(let i=0;i<candidates.length;i++){
+      const n=candidates[(i+offset)%candidates.length];
+      if(n!==l.reverse&&!(traffic&&n.closed))return n;
+    }
+    return l.reverse;
+  }
   nearest(x:number,z:number,rng:Rng,ped=false){
-    let best=Infinity;for(let i=0;i<this.lanes.length;i+=2){const a=this.lanes[i];if(ped?a.highway:!a.routable)continue;
+    let best=Infinity;for(let i=0;i<this.lanes.length;i+=2){const a=this.lanes[i];if(ped?a.highway:!a.routable||a.closed)continue;
       const s=clamp((x-a.x)*a.dx+(z-a.z)*a.dz,0,a.len),d=(a.x+s*a.dx-x)**2+(a.z+s*a.dz-z)**2;
       if(d<best){best=d;this.near.s=s;this.near.lane=a}
     }

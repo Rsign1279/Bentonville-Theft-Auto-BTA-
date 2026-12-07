@@ -11,6 +11,7 @@ import {ProfileClient} from './profile'
 import {ANIMS, LEADS, QUICK_CHAT, VEHICLE_KINDS, WORLD_SYNC_SECONDS, type CoopSymbol, type PlayerFields} from './protocol'
 import {RemoteView} from './remoteView'
 import {OnlineSession, createLobby, sessionId, wsUrl} from './session'
+import {StoryLink, type MissionAct} from './storyLink'
 
 // The host re-sends the shared clock every WORLD_SYNC_SECONDS (30 s). Guests keep running their
 // own clock between syncs (weather.update advances weather.hour every frame, at the same rate as
@@ -25,6 +26,9 @@ class Runtime implements OnlineRuntime {
   private view = new RemoteView()
   private transport: WebSocketCoopTransport | null = null
   private heist: CoopHeist | null = null
+  private storyLink: StoryLink | null = null
+  private storyNotice = ''
+  private startingStory = false
   private busy = ''
   private ended = ''
   private worldClock = 0
@@ -50,10 +54,16 @@ class Runtime implements OnlineRuntime {
       meetUp: () => this.meetUp(),
       chat: id => this.chat(id),
       relay: symbol => this.relay(symbol),
+      storyStart: (index, recover) => void this.startStory(index, recover),
+      storySeat: lead => this.claimStory(lead),
+      storyRelease: () => this.storyLink?.release(),
+      storyStop: () => this.storyLink?.stopSharing(),
     }, () => ({
       session: this.session, busy: this.busy, ended: this.ended, started: this.game.started(), inGame: this.game.started(),
       board: this.guestBoard && this.session && !this.session.isHost ? {symbols: this.guestBoard.symbols as CoopSymbol[], index: this.guestBoard.index, seconds: this.guestBoard.assistantSeconds} : null,
       hostRelay: this.hostRelay,
+      story: this.storyLink?.view(),
+      storyNotice: this.storyNotice,
     }), this.profiles)
     window.addEventListener('keydown', e => this.key(e), true)
     Object.assign(window, {__online: {state: () => this.debug(), chat: (id: number) => this.chat(id), refreshProfile: () => this.menu.refreshProfile()}})
@@ -62,6 +72,7 @@ class Runtime implements OnlineRuntime {
   get connected() { return !!this.session?.open }
 
   open(code = '') {
+    this.storyNotice = ''
     this.game.releasePointer()
     this.menu.open(code)
   }
@@ -102,12 +113,16 @@ class Runtime implements OnlineRuntime {
       },
       world: w => { if (this.session && !this.session.isHost) this.game.setWorld(w.h, w.rw === 1) },
       coop: (_from, m) => this.transport?.deliver(m),
+      story: m => this.storyLink?.deliver(m),
+      joined: () => this.storyLink?.joined(),
+      left: (pid, pose) => this.storyLink?.left(pid, pose),
     }, {profileToken: () => this.profiles.token()})
     this.session = session
     this.worldPlayers = 0
     this.worldRegional = null
     this.transport = new WebSocketCoopTransport(m => session.sendCoop(m))
     this.heist = new CoopHeist({enabled: true, partner: {next: () => null}, transport: this.transport})
+    if (this.game.story) this.storyLink = new StoryLink(session, this.game.story, () => { session.sendState(this.readPose()) }, () => this.menu.render())
     session.start()
   }
 
@@ -115,6 +130,8 @@ class Runtime implements OnlineRuntime {
     this.busy = ''
     this.ended = endedMessage(reason)
     this.session = null
+    this.storyLink?.close()
+    this.storyLink = null
     this.transport?.close()
     this.transport = this.heist = null
     this.guestBoard = null
@@ -152,6 +169,44 @@ class Runtime implements OnlineRuntime {
     this.heist.session.sendIntent('me', {type: 'symbol', symbol})
   }
 
+  private async startStory(index: number, recover = false) {
+    if (this.startingStory) return
+    if (this.game.story?.available?.() === false) {
+      this.showStoryNotice('Finish your current activity before starting a crew story.')
+      return
+    }
+    this.startingStory = true
+    try {
+      if (!await this.storyLink?.start(index, recover)) {
+        this.showStoryNotice('The crew story could not open. Try again from the lobby.')
+        return
+      }
+      this.menu.close()
+      if (this.game.started()) this.game.resume()
+    } catch { this.showStoryNotice('The crew story could not open. Try again from the lobby.') }
+    finally { this.startingStory = false }
+  }
+
+  private claimStory(lead: number) {
+    if (this.game.story?.available?.() === false) {
+      this.showStoryNotice('Finish your current activity before taking a crew seat.')
+      return
+    }
+    if (!this.storyLink?.claim(lead)) { this.showStoryNotice('That crew seat is no longer available.'); return }
+    this.menu.close()
+    if (this.game.started()) this.game.resume()
+    else this.game.play()
+  }
+
+  private showStoryNotice(text: string) {
+    this.storyNotice = text
+    this.menu.render()
+  }
+
+  storyAction(action: MissionAct, step: number, choice?: number) {
+    return this.storyLink?.act(action, step, choice) ?? false
+  }
+
   private key(e: KeyboardEvent) {
     if (!this.session || (e.target as Element | null)?.closest?.('input, select, textarea')) return
     const inGame = this.game.playing()
@@ -175,9 +230,7 @@ class Runtime implements OnlineRuntime {
     e.preventDefault(); e.stopImmediatePropagation()
   }
 
-  tick(dt: number) {
-    const s = this.session
-    if (!s) return
+  private readPose() {
     const p = this.game.pose()
     const l = this.local
     l.x = p.x; l.y = p.y; l.z = p.z; l.r = p.yaw
@@ -185,8 +238,17 @@ class Runtime implements OnlineRuntime {
     if (p.vehicle && !l.k) l.k = 1
     l.a = Math.max(0, ANIMS.indexOf(p.anim))
     l.l = Math.max(0, LEADS.indexOf(p.lead as typeof LEADS[number]))
-    s.update(dt, l)
-    if (s.open) this.crew(dt, s)
+    return l
+  }
+
+  tick(dt: number) {
+    const s = this.session
+    if (!s) return
+    s.update(dt, this.readPose())
+    if (s.open) {
+      this.crew(dt, s)
+      this.storyLink?.tick(dt)
+    }
     this.menuClock += dt
     if (this.menuClock >= .5) { this.menuClock = 0; this.menu.render() }
   }
@@ -248,6 +310,7 @@ class Runtime implements OnlineRuntime {
       profile: !!s?.profile, sendHz: s?.sendHz ?? 0, profilePanel: this.menu.profileDebug(),
       players: [...(s?.players.values() ?? [])].map(p => ({p: p.p, name: p.name, x: p.pose.x, z: p.pose.z, k: VEHICLE_KINDS[p.k], samples: p.buffer.length})),
       chat: [...(s?.chatLog ?? [])], board: this.guestBoard, hostRelay: this.hostRelay, panel: this.menu.panelOpen,
+      story: this.storyLink?.view(),
     }
   }
 }
