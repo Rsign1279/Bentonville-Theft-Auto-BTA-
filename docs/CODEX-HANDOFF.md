@@ -129,6 +129,8 @@ Repo: https://github.com/Rsign1279/Bentonville-Theft-Auto-BTA- (private).
 | `landmarks-2` | `ac9b7c9` | PR #3, OPEN. Do not modify. |
 | `online-netcode` | `420e8a1` | PR #4, OPEN (online phase 1). Do not modify. |
 | `online-backend` | `4e86c3c` (final Claude push) | Online phase 2. PR not opened. Codex continues here. |
+| `recovered-phase2-perf` | `cd16ad5` | Docs only: recovered perf-pass spec (section 7b). |
+| `recovered-phase3-detour` | `050ae08` | Docs only: recovered phase 3 architecture plan and specs (section 7b). |
 | `codex-handoff-context` | this doc | Holds `docs/CODEX-HANDOFF.md` only (cut from online-backend). Not a work branch. |
 | `release/ozark-square-after-hours` | `6f7c9fb` | Old; ignore. |
 | later phase branches | n/a | Suggested names: `online-storylines` (3), `online-avatars` (4), `online-customization` (5), `realism-pass` (6). Claude may already have created some (check section 7). |
@@ -447,12 +449,58 @@ from that PR's branch; a phase branch with commits but no PR → finish it. Comm
 checkpoint" mean work in progress: read the diff and the matching docs before continuing. Read the
 latest `docs/HANDOFF.md` on the newest branch; Claude keeps it updated.
 
+## 7b. Recovered work (Dec 6, 2026, ~10:30 PM CT)
+
+Rahul asked to recover whatever the school cloud session had not pushed. I used read-only methods only:
+no prompt was sent, no usage was spent and no new session was started.
+
+**How:**
+1. `git ls-remote`: no branch from the cloud session or its subagents was ever pushed. The session's
+   own branch `claude/bta-6ix-phase-2-ptu27n` and the phase 3 worktree branch `online-storylines` are
+   not on GitHub.
+2. With the school CLI, `claude --teleport session_01ByEJXAfswooqSHEXpecukh` in a fresh clone
+   (`/workspace/bta-recover`). It pulled the session's main conversation log; the branch checkout
+   failed because that branch was never pushed. I dismissed the limit prompt without choosing
+   "continue automatically", ran the local `/export`, then `/exit`.
+3. I parsed the log (`/workspace/bta6ix/recovery/cloud-session.jsonl` on the box). The main thread made
+   **no file edits after `4e86c3c`**; all later code was written by subagents. Subagent transcripts and
+   worktree files stay inside the cloud sandbox and are not included in a teleport, so no code could
+   be replayed.
+
+**Recovered: design and spec documents only, no code.**
+
+| Branch | SHA | Files | Use |
+| --- | --- | --- | --- |
+| `recovered-phase2-perf` (from `4e86c3c`) | `cd16ad5` | `docs/recovered/phase2-perf-spec.md` (the exact perf-pass task: cache per-socket conn/pid instead of `deserializeAttachment()` per message; lazy position persistence, at most every ~2 s per player and flushed before sleep and on close; encode each delta once for fan-out with a pre-encoded `sendRaw`; optional per-tick coalescing; unit test for lazy persistence across a simulated wake; re-run STAGES 10x10…100x10 plus 100x10 `MOVE=0`; "after optimisation" table in LOAD-TEST.md; fill HOSTING.md §3 with measured units; fix HOSTING.md: invocation logs are now off, `MAX_ONLINE_PLAYERS` is enforced in the lobby so the worst-case bill uses 1,600 players, sessions count after 30 s, world sync 30 s). Also `docs/recovered/phase2-review-findings-spec.md` (reference; already fixed). | Spec to follow for the phase 2 perf pass |
+| `recovered-phase3-detour` (from `4e86c3c`) | `050ae08` | `docs/recovered/phase3-architecture-plan.md` (full code-mapped design from Claude's planning agent: module layout `src/systems/detour/*`, step kinds, state, events, switching rules, Meet Up companion, Maya trust and ending formulas, recognition, failure paths, day times, save key `regional.detour`, Raul and Samantha looks, verified coordinates for Maya's Garage, festival grounds, desks and routes, draw-call budget, word-ban list from the pressure matrix), `docs/recovered/phase3-detour-plan-condensed.md`, `docs/recovered/phase3-agent-spec-detour-campaign-core.md`, `docs/recovered/phase3-agent-spec-leads-festival-barriers.md` | Blueprint for phase 3 |
+
+**Missing (lost in the cloud sandbox, must be rebuilt):**
+- All perf-pass code and its load-test re-run.
+- All phase 3 code. The "campaign core" agent had 21 passing unit tests and was about to run the full
+  suite. The "leads, festival, barriers" agent had physics booting in Node and was writing tests.
+- Only the main session log can be teleported. The "work so far is saved" note in the logs refers to
+  the cloud sandbox, which only the session itself can reach. Resuming the session after the 1:40 AM CT
+  reset would use school-account usage and needs Rahul's go-ahead.
+
+**Test status:** the recovered branches add docs only, so their code is identical to `4e86c3c`. On this
+box at `4e86c3c`: `npm run typecheck` and `npm run server:typecheck` pass, and source tests pass
+**239/239**. I didn't re-run the browser and server harnesses here; Claude reported them passing at
+`4e86c3c` (52 / 23 / 50).
+
+**What Codex should build on:** do the code work on **`online-backend`** (phase 2), then
+`online-storylines` cut from it (phase 3). Read the `docs/recovered/*` files from the two recovered
+branches as specs: `git show origin/recovered-phase3-detour:docs/recovered/phase3-architecture-plan.md`,
+or merge those doc-only commits into your branch. Don't open PRs from the `recovered-*` branches.
+Also note from the plan: the existing contact "Rae Mercer" (mechanic) shares a surname with villain
+"Eli Mercer"; keep both but flag it to Rahul.
+
 ## 8. Exact next steps, in order
 
 1. `git fetch`, run section 7, read the newest `docs/HANDOFF.md`. Check out the newest phase branch.
    `npm ci`, `npm run server:install`, `npx playwright install chromium`; run typecheck, build and the
    unit tests to get a baseline before editing.
-2. **Phase 2: finish on `online-backend` (from `4e86c3c`).** Do the performance pass in section 7
+2. **Phase 2: finish on `online-backend` (from `4e86c3c`).** Do the performance pass in section 7, following
+   `docs/recovered/phase2-perf-spec.md` on `recovered-phase2-perf` (section 7b)
    (no per-update storage writes, encode each update once for fan-out, trim per-socket memory). Re-run
    `npm run load:online` and update docs/LOAD-TEST.md. Update docs/HOSTING.md with the measured numbers
    and fix its outdated statements, including the worst-case bill. Keep the session-minimum stat rule.
@@ -462,7 +510,8 @@ latest `docs/HANDOFF.md` on the newest branch; Claude keeps it updated.
    backend and scale" into `main`. Its body needs a summary, architecture, cost table, load-test
    results, a test table, "stacks on #4" and the Needs Rahul list. Don't merge.
 3. **Phase 3 (The Bentonville Detour + more online storylines), from scratch:** branch
-   `online-storylines` from `online-backend` after the phase 2 PR is open. Implement Appendix A closely: Raul and Samantha, Maya's garage, the festival weekend,
+   `online-storylines` from `online-backend` after the phase 2 PR is open. Use the recovered architecture
+   plan and agent specs on `recovered-phase3-detour` (section 7b) as the blueprint. Implement Appendix A closely: Raul and Samantha, Maya's garage, the festival weekend,
    all nine missions with the listed lead per mission, the M5 and M9 choices and Maya-trust outcomes,
    free-roam switching after M3 (D-pad Right hold → Switch; add a keyboard binding), Meet Up AI
    companion, two-ways interactions, recognition/low-profile, failure recovery paths. Make it playable
