@@ -9,6 +9,7 @@
 .oz-outcome[data-outcome=wasted] h2{color:#ff7769}
 .oz-outcome[data-outcome=busted] h2{color:#a5caff}
 .oz-outcome [data-incident-location]{color:#fcf2d2;font-weight:700}
+.oz-outcome [data-incident-scanner]{color:#bad3f3;font:12px/1.5 Consolas,monospace}
 .oz-outcome .oz-button{margin-top:.8rem}
 .oz-phone-shortcut{position:absolute;right:25px;top:8.1rem;display:flex;pointer-events:auto;gap:.5rem;align-items:center;background:#1d2e28e8;color:#fff2d9;border:1px solid #d9ddc675;padding:.32rem .58rem;text-shadow:none}
 .oz-phone-shortcut small{color:#ffc797}

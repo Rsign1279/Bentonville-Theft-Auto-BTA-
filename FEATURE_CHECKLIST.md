@@ -180,3 +180,13 @@ Same projection; Crystal Bridges (real ~1.1 km N, game (429, -670)) sets the nor
 | Boundaries and pursuit | Schools, the Community Center, named landmark grounds, and interiors are excluded from these street actions. Protected areas apply to the player and target. Street incidents feed the existing pursuit, radar and escape systems. |
 | Side Jobs board | Nine jobs span car retrieval, a bike or scooter run, getaway driving, a pursuit challenge, collectibles, a timed race and odd jobs. The map and phone show the job location, checkpoint progress, payout, and assigned vehicle value where applicable. The field journal saves earned payouts and checkpoints. |
 | Input and verification | Keyboard, controller, and contextual touch actions use the same gameplay rules. [Controls, verification, and matched scenes](docs/STREET-JOBS.md) |
+
+## Free Roam pursuit overhaul
+
+| Area | Implementation |
+| --- | --- |
+| Offenses and reports | Local police observations and delayed civilian reports feed pursuit pressure. Driving observations use the road limits, crossings, and terrain around the player. Contact and eligible street actions feed the same response. |
+| Six-star response | Additional stars add ground units and widen the search, with road patrol routes and foot officers. At three stars and above, a roadblock can include an amber slowdown mat. A helicopter and a non-attacking search dog can assist at high levels. A patrol Wagon joins at six stars. |
+| Search and difficulty | Patrols track visible players and search around the last reported position. Stars fall one at a time after sustained loss of sight. Relaxed, Standard, and Challenging settings adjust the response and the wait for each star to clear. |
+| Status and outcomes | The HUD shows tracking and search status, a search meter, and scanner captions. The radar displays ground units and their search cones, the last-known area, and active air or roadblock support. Motor Works offers a paid respray after an unseen approach. Patrol stops end with a non-graphic check-in and fine. |
+| Existing play | Solo Free Roam uses the new system. Story and contract scenes retain their authored pursuit behavior, and campus safe zones govern both. Invite-only sessions keep their existing rules. [Pursuit guide and verification](docs/PURSUIT.md) |

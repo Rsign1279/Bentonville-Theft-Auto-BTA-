@@ -5,7 +5,16 @@ import { regionalLandmarks } from '../world/regionalPlaces'
 import { regionalVenues } from '../world/regionalVenues'
 
 export type RadarPoint = { x: number; z: number }
-export type RadarPolice = RadarPoint & { yaw: number; foot?: boolean }
+export type RadarPolice = RadarPoint & { yaw: number; foot?: boolean; range?: number; halfAngle?: number }
+type RadarArea = RadarPoint & { radius: number }
+export type PursuitHud = {
+  phase: 'spotted' | 'pursuit' | 'searching' | 'escaped'
+  search?: RadarArea & { progress?: number }
+  air?: RadarPoint & { radius?: number }
+  beam?: RadarArea
+  roadblock?: RadarPoint
+  scanner?: string
+}
 export type RadarState = RadarPoint & {
   yaw: number
   heading?: number
@@ -16,6 +25,7 @@ export type RadarState = RadarPoint & {
   missions?: readonly RadarPoint[]
   players?: readonly RadarPoint[]
   police?: readonly RadarPolice[]
+  pursuit?: PursuitHud
 }
 
 type RoadKind = 'street' | 'trail' | 'highway'
@@ -25,7 +35,10 @@ type CanvasPoint = { x: number; y: number }
 type RadarTiles = { left: number; right: number; top: number; bottom: number }
 type WorldBounds = { minX: number; maxX: number; minZ: number; maxZ: number }
 type RoadPaths = Record<RoadKind, Path2D>
-type RadarFrame = { roads: number; shops: number; pois: number; missions: number; police: number; cones: number }
+type RadarFrame = {
+  roads: number; shops: number; pois: number; missions: number; police: number; cones: number
+  searchArea: boolean; air: boolean; beam: boolean; roadblock: boolean
+}
 type MapRaster = {
   canvas: HTMLCanvasElement
   ctx: CanvasRenderingContext2D
@@ -37,6 +50,10 @@ type MapRaster = {
 const tau = Math.PI * 2
 const radarRange = 120
 const scopeInk = '#1d2c28'
+const areaInk = {
+  search: { color: '#99caff', dashes: [6, 3] },
+  beam: { color: '#f9d99c', dashes: [2, 3] },
+}
 const tileSide = 92
 const tileKey = (x: number, z: number) => x * 65536 + z
 const tileAt = (n: number) => Math.floor(n / tileSide)
@@ -111,6 +128,10 @@ function roadVisible({ a, b }: RoadSegment, x: number, z: number) {
 
 function markerKey(points: readonly RadarPoint[] = []): string {
   return points.map(point => `${Math.round(point.x * 2)},${Math.round(point.z * 2)}`).join('/')
+}
+
+function areaKey(area?: RadarArea) {
+  return area ? `${Math.round(area.x * 2)},${Math.round(area.z * 2)},${Math.round(area.radius * 2)}` : ''
 }
 
 const dialTicks = Array.from({ length: 24 }, (_, index) => {
@@ -199,11 +220,11 @@ function shop(ctx: CanvasRenderingContext2D, point: CanvasPoint) {
   ctx.stroke()
 }
 
-function cone(ctx: CanvasRenderingContext2D, p: CanvasPoint, heading: number, distance: number, color: string) {
+function cone(ctx: CanvasRenderingContext2D, p: CanvasPoint, heading: number, distance: number, halfAngle: number, color: string) {
   const angle = heading - Math.PI / 2
   ctx.beginPath()
   ctx.moveTo(p.x, p.y)
-  ctx.arc(p.x, p.y, distance, angle - .42, angle + .42)
+  ctx.arc(p.x, p.y, distance, angle - halfAngle, angle + halfAngle)
   ctx.closePath()
   ctx.fillStyle = color
   ctx.globalAlpha = .19
@@ -213,6 +234,49 @@ function cone(ctx: CanvasRenderingContext2D, p: CanvasPoint, heading: number, di
   ctx.strokeStyle = color
   ctx.stroke()
   ctx.globalAlpha = 1
+}
+
+function paintRadarArea(ctx: CanvasRenderingContext2D, center: CanvasPoint, radius: number, scopeRadius: number,
+  { color, dashes }: typeof areaInk[keyof typeof areaInk]) {
+  const distance = Math.hypot(center.x, center.y)
+  if (!Number.isFinite(distance) || !Number.isFinite(radius) || radius <= 0 || distance > scopeRadius + radius) return false
+  ctx.save()
+  ctx.beginPath()
+  ctx.arc(center.x, center.y, radius, 0, tau)
+  ctx.fillStyle = color
+  ctx.globalAlpha = .12
+  ctx.fill()
+  ctx.globalAlpha = .95
+  ctx.setLineDash(dashes)
+  ctx.lineWidth = 3.8
+  ctx.strokeStyle = '#15272c'
+  ctx.stroke()
+  ctx.lineWidth = 1.5
+  ctx.strokeStyle = color
+  ctx.stroke()
+  ctx.restore()
+  return true
+}
+
+function airMarker(ctx: CanvasRenderingContext2D, { x, y }: CanvasPoint) {
+  dot(ctx, { x, y }, 5, '#1a282d')
+  ctx.beginPath()
+  ctx.moveTo(x - 4, y - 2.5); ctx.lineTo(x + 4, y - 2.5)
+  ctx.moveTo(x, y - 2.5); ctx.lineTo(x, y + 3.5); ctx.lineTo(x + 2.5, y + 3.5)
+  ctx.moveTo(x - 2.5, y + 1); ctx.lineTo(x + 2.5, y + 1)
+  ctx.strokeStyle = '#f9d99c'; ctx.lineWidth = 1.4
+  ctx.stroke()
+}
+
+function roadblockMarker(ctx: CanvasRenderingContext2D, { x, y }: CanvasPoint) {
+  ctx.fillStyle = '#202820'
+  ctx.fillRect(x - 6, y - 3, 12, 6)
+  ctx.strokeStyle = '#ffd09a'; ctx.lineWidth = 1.2
+  ctx.strokeRect(x - 6, y - 3, 12, 6)
+  ctx.beginPath()
+  ctx.moveTo(x - 4, y + 2); ctx.lineTo(x - 1.5, y - 2)
+  ctx.moveTo(x + 1.5, y + 2); ctx.lineTo(x + 4, y - 2)
+  ctx.stroke()
 }
 
 function player(ctx: CanvasRenderingContext2D, heading: number) {
@@ -234,7 +298,7 @@ export class Radar {
   private paths: RoadPaths | null = null
   private segments: readonly RoadSegment[] = []
   private raster?: MapRaster | null
-  private frame = { x: 0, z: 0, shops: 0, pois: 0, missions: 0, police: 0, cones: 0 }
+  private frame = { x: 0, z: 0, shops: 0, pois: 0, missions: 0, police: 0, cones: 0, searchArea: false, air: false, beam: false, roadblock: false }
   private signature = ''
 
   constructor(private readonly canvas: HTMLCanvasElement) {
@@ -250,9 +314,9 @@ export class Radar {
   }
 
   get lastFrame(): RadarFrame {
-    const { x, z, shops, pois, missions, police, cones } = this.frame
+    const { x, z, ...marks } = this.frame
     const roads = this.segments.reduce((count, road) => count + Number(roadVisible(road, x, z)), 0)
-    return { roads, shops, pois, missions, police, cones }
+    return { roads, ...marks }
   }
 
   render(state: RadarState, waypoint: RadarPoint | null, now = performance.now()) {
@@ -266,7 +330,7 @@ export class Radar {
     const resized = canvas.width !== width || canvas.height !== height
     if (resized) { canvas.width = width; canvas.height = height }
 
-    const { x, z, target, missions, players, stars } = state
+    const { x, z, target, missions, players, stars, pursuit } = state
     const yaw = Number.isFinite(state.yaw) ? state.yaw : 0
     const playerHeading = state.heading ?? yaw
     const health = Math.min(100, Math.max(0, state.health ?? 100))
@@ -274,13 +338,18 @@ export class Radar {
     const radius = Math.min(w, h) / 2 - 1
     if (radius < 8) return
     const scale = radius / radarRange
-    const contacts = stars > 0 ? (state.police ?? []).slice(0, 8) : []
-    const police = contacts.filter(p => Math.hypot(p.x - x, p.z - z) < radarRange + 44)
+    const contacts = stars > 0 ? (state.police ?? []) : []
+    const police = contacts.filter(p => Math.hypot(p.x - x, p.z - z) < radarRange + 44).slice(0, 8)
+    const search = stars > 0 && pursuit?.phase === 'searching' ? pursuit.search : undefined
+    const air = stars > 0 ? pursuit?.air : undefined
+    const beam = air && pursuit?.beam
+    const roadblock = stars > 0 ? pursuit?.roadblock : undefined
     const phase = police.length && !this.reducedMotion.matches ? Math.floor(now / 500) % 2 : 0
     const signature = [
       w, h, dpr, health, armor, Math.round(x * 2), Math.round(z * 2), Math.round(yaw * 90), Math.round(playerHeading * 90),
       target?.x, target?.z, waypoint?.x, waypoint?.z, markerKey(missions), markerKey(players), phase,
-      markerKey(police), police.map(p => `${Math.round(p.yaw * 40)}:${Number(p.foot ?? false)}`).join('/'),
+      markerKey(police), police.map(p => `${Math.round(p.yaw * 40)}:${Number(p.foot ?? false)}:${p.range ?? ''}:${p.halfAngle ?? ''}`).join('/'),
+      areaKey(search), air?.x, air?.z, areaKey(beam), roadblock?.x, roadblock?.z,
     ].join('|')
     if (!resized && signature === this.signature) return
     this.signature = signature
@@ -293,6 +362,11 @@ export class Radar {
     ctx.beginPath(); ctx.arc(0, 0, radius, 0, tau); ctx.clip()
     this.drawMap(ctx, x, z, yaw - Math.PI, scale, dpr)
     const offset = (p: RadarPoint) => radarOffset(p.x - x, p.z - z, yaw, scale)
+    const searchArea = !!search && paintRadarArea(ctx, offset(search), search.radius * scale, radius, areaInk.search)
+    const beamArea = !!beam && paintRadarArea(ctx, offset(beam), beam.radius * scale, radius, areaInk.beam)
+    const airPoint = air && Number.isFinite(air.x) && Number.isFinite(air.z)
+      ? radarAnchor(offset(air), radius - 8) : undefined
+    const roadblockPoint = roadblock && offset(roadblock)
     const policeColor = phase === 0 ? '#6eafff' : '#ff817d'
     const cones = this.drawContacts(ctx, offset, radius, yaw, scale, police, policeColor)
 
@@ -330,6 +404,9 @@ export class Radar {
     for (const contact of police) {
       dot(ctx, radarAnchor(offset(contact), radius - 8), contact.foot ? 3.2 : 4.1, policeColor)
     }
+    const visibleRoadblock = !!roadblockPoint && Math.hypot(roadblockPoint.x, roadblockPoint.y) <= radius - 7
+    if (visibleRoadblock) roadblockMarker(ctx, roadblockPoint)
+    if (airPoint) airMarker(ctx, airPoint)
     player(ctx, yaw - playerHeading)
     drawDial(ctx, radius, health, armor)
     ctx.restore()
@@ -343,7 +420,8 @@ export class Radar {
     ctx.fillStyle = '#f5e6c0'
     ctx.strokeText('N', w / 2 + north.x, h / 2 + north.y)
     ctx.fillText('N', w / 2 + north.x, h / 2 + north.y)
-    this.frame = { x, z, shops, pois, missions: missionCount, police: police.length, cones }
+    this.frame = { x, z, shops, pois, missions: missionCount, police: police.length, cones, searchArea,
+      air: !!airPoint, beam: beamArea, roadblock: visibleRoadblock }
   }
 
   private drawMap(ctx: CanvasRenderingContext2D, x: number, z: number, bearing: number, scale: number, dpr: number) {
@@ -420,9 +498,11 @@ export class Radar {
     ctx.strokeStyle = '#e6ebd729'; ctx.lineWidth = 1; ctx.stroke()
     let cones = 0
     for (const contact of police) {
-      const point = offset(contact), range = (contact.foot ? 27 : 43) * scale
-      if (Math.hypot(point.x, point.y) > radius + range || !Number.isFinite(contact.yaw)) continue
-      cone(ctx, point, yaw - contact.yaw, range, color)
+      const point = offset(contact), range = (contact.range ?? (contact.foot ? 27 : 43)) * scale
+      const halfAngle = contact.halfAngle ?? .42
+      if (Math.hypot(point.x, point.y) > radius + range || !Number.isFinite(contact.yaw) ||
+          !Number.isFinite(range) || range <= 0 || !Number.isFinite(halfAngle) || halfAngle <= 0) continue
+      cone(ctx, point, yaw - contact.yaw, range, Math.min(Math.PI, halfAngle), color)
       cones++
     }
     return cones

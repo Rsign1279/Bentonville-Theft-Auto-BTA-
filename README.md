@@ -56,6 +56,8 @@ Player-controlled cars use a 60 Hz Rapier chassis with wheel-by-wheel suspension
 
 The circular radar shows nearby roads, shops, landmarks, objectives, and patrol directions during a pursuit. Health and armor sit beside the radar, with wanted stars in the upper-right corner. Fit protective padding for free at the Motor Works counter. The dashboard shows live vehicle and radio readings alongside model specifications. Xbox **X** tunes forward and **D-pad Down** tunes backward. On touch screens, use the visible map, station arrows, and contextual enter or exit button. [HUD controls, measurements, and screenshots](docs/COCKPIT-HUD.md)
 
+Solo Free Roam has six pursuit levels, last-known-position searches, scanner captions, and a Motor Works paint bay. [Police pursuit, difficulty, and performance](docs/PURSUIT.md)
+
 ## Side jobs and street activities
 
 Open **Side Jobs** on the phone to start or track a vehicle retrieval, bike run, getaway, pursuit challenge, token hunt, timed sprint, or curbside errand. Use the Town Map's Side Jobs list to find the next marker. The field journal records completed checkpoints and payouts.

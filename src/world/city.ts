@@ -13,6 +13,7 @@ import {SquareDetails} from './squareDetails'
 import {laneCount, scale, upperStoreys} from './scale'
 import {lakeTerrainGeometry, northLakeVisible, waterTerrainGeometry} from './regionalWaterView'
 import {northLakeDock, waterBodies, type WaterBody} from '../systems/waterBodies'
+import {pursuitTuning} from '../systems/pursuitConfig'
 import {SolidWorld} from './solidWorld'
 import {campusList,onCampusLot,WORLD_EDGE,WORLD_WEST} from './campuses'
 import {buildCampuses} from './campusView'
@@ -533,12 +534,13 @@ export class City{
     }
     if(['campus','museum','factory','market','garage','gas','retail'].includes(style)){
       const industrial=style==='factory'||style==='market',glass=style==='campus'||style==='museum'
+      const motorWorks=style==='garage'&&b.label==='MOTOR WORKS'
       const body=industrial?0xa96952:style==='garage'?0x777f73:glass?0xadac99:0xc4baa1
       f.box(x,h/2,z,w,h,d,body,industrial?'brick':'paint');f.box(x,h+.12,z,w+.75,.35,d+.75,glass?0x727f76:iron)
       const bays=Math.max(3,Math.round(W/(industrial?5:6)))
       for(let i=0;i<bays;i++){
         const a=W*((i+.5)/bays-.5),ww=W/bays*.81
-        if(style==='garage'&&b.label==='MOTOR WORKS'&&i===Math.floor(bays/2)){
+        if(motorWorks&&i===Math.floor(bays/2)){
           box(a,2.19,front+.05,ww,4.15,.12,0x5a635e)
           box(a,3.38,front+.14,ww-.18,.83,.10,0x718489,'glass')
           for(const side of [-1,1])box(a+side*.92,3.38,front+.205,.082,.91,.085,0x453e36)
@@ -552,6 +554,18 @@ export class City{
         }
       }
       if(b.label){box(0,h-.65,front+.20,Math.min(W-.8,28),1.23,.47,dark);sign(0,h-.66,front+.45,Math.min(W-1,27.8),1.1,b.label,industrial?'#98583f':'#314540','#f4e3b6',!glass)}
+      if(motorWorks){
+        const bay=pursuitTuning.resprayBay,markZ=bay.z+4.15
+        const label='PAINT BAY',background='#46514d',lettering='#f6dfa0'
+        sign((bay.x-x)*c,4.68,front+.31,3.85,.45,label,background,lettering,false)
+        const cell=f.press.add(label,background,lettering,false)
+        // The stencil sits on the shop side of the street, inside the trigger.
+        f.shape('face',bay.x,.081,markZ,3.45,.56,1,0xffffff,'letter',Math.PI,0,-Math.PI/2,cell)
+        for(const side of [-1,1])for(const end of [-1,1]){
+          f.box(bay.x+side*2.18,.076,markZ+end*.64,.11,.012,.39,0xcaa66a)
+          f.box(bay.x+side*1.92,.076,markZ+end*.78,.52,.012,.11,0xcaa66a)
+        }
+      }
       if(style==='factory'){
         f.post(x+23,12,z+4,8.5,24,0xbdb9a7);f.post(x+23,24.25,z+4,8.85,.52,0xcec9b6)
         f.post(x+13,8,z+4,6.4,16,0xb2ac98);f.post(x-23,16,z-1,2.15,32,0x956d55)

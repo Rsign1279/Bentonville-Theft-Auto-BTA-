@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import type {RemasterVehiclePhysics} from '../entities/remasterVehiclePhysics'
 
-export type StreetPropKind = 'bench' | 'bin' | 'blaster' | 'shop'
+export type StreetPropKind = 'bench' | 'bin' | 'blaster' | 'shop' | 'mailbox'
 
 export type StreetProp = Readonly<{
   id: string
@@ -23,12 +23,14 @@ const streetClusters: readonly StreetProp[][] = [
     propsAt('west-bench', -703, -413, Math.PI / 2, 'bench', 'Cedar street bench'),
     propsAt('west-bin', -703, -435, Math.PI / 2, 'bin', 'Cedar litter bin'),
     propsAt('west-blaster', -703, -451, Math.PI / 2, 'blaster', 'Prism Wave blaster'),
+    propsAt('west-mailbox', -703, -463, Math.PI / 2, 'mailbox', 'Juniper post box'),
     {...propsAt('west-paper-cart', -703, -479, Math.PI / 2, 'shop', 'Thimblefern Paper Cart'),
       item: 'Folded field notebook', value: 4},
   ],
   [
     propsAt('south-bench', 470, 693, 0, 'bench', 'South street bench'),
     propsAt('south-bin', 488, 693, 0, 'bin', 'South litter bin'),
+    propsAt('south-mailbox', 499, 693, 0, 'mailbox', 'Clover post box'),
     propsAt('south-blaster', 505, 667, Math.PI, 'blaster', 'Prism Wave blaster'),
   ],
   [
@@ -37,6 +39,7 @@ const streetClusters: readonly StreetProp[][] = [
     propsAt('east-blaster', 1056, 691.8, 0, 'blaster', 'Prism Wave blaster'),
     {...propsAt('east-pocket-goods', 1068, 691.8, 0, 'shop', 'Buttonpine Pocket Goods'),
       item: 'Button tin', value: 7},
+    propsAt('east-mailbox', 1080, 691.8, 0, 'mailbox', 'Fern post box'),
   ],
 ]
 export const streetProps: readonly StreetProp[] = streetClusters.flat()
@@ -73,6 +76,16 @@ const bin: Part[] = [
   [[.602, .11, .602], [0, .72, 0], iron, 'cylinder'],
   [[.625, .065, .625], [0, .81, 0], 0x81ae98, 'cylinder'],
   [[.24, .024, .11], [0, .849, -.06], 0x293b36],
+]
+const mailbox: Part[] = [
+  [[.16, .85, .16], [0, .425, 0], 0x825e48],
+  [[.31, .15, .27], [0, .78, .005], timber],
+  [[.44, .29, .63], [0, .985, 0], 0x527974],
+  [[.415, .105, .62], [0, 1.16, 0], 0x6a9991],
+  [[.392, .265, .035], [0, .996, .321], 0x385854],
+  [[.10, .029, .032], [0, 1.066, .344], 0xc8bc9c],
+  [[.036, .32, .05], [.24, 1.124, -.12], 0xc55e47],
+  [[.043, .081, .14], [.24, 1.263, -.064], 0xe7855f],
 ]
 const blaster: Part[] = [
   [[.38, .17, .32], [-.10, .62, 0], amber, 'sphere'],
@@ -125,7 +138,7 @@ const viewingAreas = streetClusters.map(cluster => {
 })
 const settleTime = .36
 const emptyUsed: ReadonlySet<string> = new Set<string>()
-const tilts = ['bench', 'bin'] as const
+const tilts = ['bench', 'bin', 'mailbox'] as const
 type Tiltable = typeof tilts[number]
 type Batch = StreetPropKind | 'stock'
 type Collider = ReturnType<RemasterVehiclePhysics['addStreetFixture']>
@@ -161,8 +174,8 @@ function kioskSign(prop: StreetProp) {
   return new THREE.Mesh(new THREE.PlaneGeometry(1.81, .498), new THREE.MeshBasicMaterial({map}))
 }
 
-const batches: readonly Batch[] = ['bench', 'bin', 'blaster', 'shop', 'stock']
-const geometryByKind = {bench, bin, blaster, shop, stock}
+const batches: readonly Batch[] = ['bench', 'bin', 'blaster', 'shop', 'stock', 'mailbox']
+const geometryByKind = {bench, bin, blaster, shop, stock, mailbox}
 
 /** Draws only the nearby batches. Stable props require no matrix uploads. */
 export class StreetMischiefView {
@@ -205,7 +218,7 @@ export class StreetMischiefView {
       return mesh
     }
     this.meshes = {bench: sceneMesh('bench'), bin: sceneMesh('bin'), blaster: sceneMesh('blaster'),
-      shop: sceneMesh('shop'), stock: sceneMesh('stock')}
+      shop: sceneMesh('shop'), stock: sceneMesh('stock'), mailbox: sceneMesh('mailbox')}
     this.entries = streetProps.map(prop => {
       const ground = groundAt(prop.x, prop.z)
       const sign = prop.kind === 'shop' ? kioskSign(prop) : null
@@ -237,7 +250,8 @@ export class StreetMischiefView {
       const parts = geometryByKind[prop.kind]
       const blockers = prop.kind === 'bench' ? parts.slice(0, 4)
         : prop.kind === 'bin' ? parts.slice(0, 1)
-          : [parts[0], parts[1], parts[4], parts[5], parts[6]]
+          : prop.kind === 'mailbox' ? parts.slice(0, 5)
+            : [parts[0], parts[1], parts[4], parts[5], parts[6]]
       for (const part of blockers) {
         const [size, center, , shape] = part
         const [x, y, z] = size
@@ -267,6 +281,19 @@ export class StreetMischiefView {
     if (!entry || !this.canTip(entry.prop.kind) || entry.tip || entry.started !== null) return
     entry.started = nowSeconds
     this.hasAnimation = true
+  }
+
+  /** Searches only after a contact, using the caller's actual impact-footprint check. */
+  hitFurniture(x: number, z: number, canHit: (prop: StreetProp) => boolean): StreetProp | null {
+    let nearest: StreetProp | null = null, best = 3.75 ** 2
+    for (const {prop, started, tip} of this.entries) {
+      if (started !== null || tip || !this.canTip(prop.kind)) continue
+      const square = (prop.x - x) ** 2 + (prop.z - z) ** 2
+      if (square >= best || !canHit(prop)) continue
+      nearest = prop
+      best = square
+    }
+    return nearest
   }
 
   emitPulse(from: {x: number; z: number; yaw: number}, target: {x: number; z: number} | undefined, nowSeconds: number) {
@@ -328,7 +355,7 @@ export class StreetMischiefView {
     this.shown = shown
     this.usedBits = usedBits
 
-    const count = {bench: 0, bin: 0, blaster: 0, shop: 0, stock: 0}
+    const count = {bench: 0, bin: 0, blaster: 0, shop: 0, stock: 0, mailbox: 0}
     for (const [i, {prop, ground, sign, tip}] of this.entries.entries()) {
       const visible = (shown & (1 << i)) !== 0
       if (sign) sign.visible = visible
@@ -356,7 +383,7 @@ export class StreetMischiefView {
   }
 
   private canTip(kind: StreetPropKind): kind is Tiltable {
-    return kind === 'bench' || kind === 'bin'
+    return kind === 'bench' || kind === 'bin' || kind === 'mailbox'
   }
 
   private updatePulse(outdoor: boolean, nowSeconds: number) {
@@ -387,7 +414,7 @@ export class StreetMischiefView {
     const angle = tip * Math.PI / 2
     const shift = .28 * tip
     this.position.set(prop.x + Math.sin(prop.yaw) * shift,
-      ground + Math.sin(angle) * (prop.kind === 'bench' ? .35 : .32),
+      ground + Math.sin(angle) * (prop.kind === 'mailbox' ? .36 : prop.kind === 'bench' ? .35 : .32),
       prop.z + Math.cos(prop.yaw) * shift)
     this.spin.setFromAxisAngle(this.up, prop.yaw)
     this.tilt.setFromAxisAngle(this.east, angle)

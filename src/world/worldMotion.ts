@@ -1,7 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import {Euler, Quaternion, Vector3} from 'three'
 import {angleDelta} from '../core/time'
-import type {Vehicle, VehiclePose} from '../entities/vehicle'
+import {bodyStyles, type Vehicle, type VehiclePose} from '../entities/vehicle'
 import type {AirPose, AirStage} from '../systems/regionalAir'
 
 type Point = {x:number; y:number; z:number}
@@ -14,6 +14,17 @@ const actorRadius = .31
 const actorCenter = .87
 const skin = .012
 const fixed = RAPIER.QueryFilterFlags.ONLY_FIXED
+
+// Preserve the tuned Courier and standard Patrol clearance. Other car bodies
+// keep the same sweep margin and use their own rendered width and length.
+const sedanSweep = new RAPIER.RoundCuboid(.99, .45, 2.15, .045)
+const passiveSweeps = new Map<string, RAPIER.RoundCuboid>([
+  ['Bike', new RAPIER.RoundCuboid(.31, .39, .95, .04)],
+  ...(['Wagon', 'Sprint', 'GT'] as const).map(kind => {
+    const {width, length} = bodyStyles[kind]
+    return [kind, new RAPIER.RoundCuboid(width / 2, .45, length / 2 - .025, .045)] as const
+  }),
+])
 
 function vehicleBody(width: number, length: number, belt: number, roof: number,
   windshield: number, rearWindow: number, roofFront: number, roofRear: number, wagon = false) {
@@ -85,8 +96,6 @@ export class WorldMotion {
   private readonly capsule = new RAPIER.Capsule(.54, actorRadius)
   private readonly camera = new RAPIER.Ball(.19)
   private readonly swimmer = new RAPIER.Ball(.25)
-  private readonly bike = new RAPIER.RoundCuboid(.31,.39,.95,.04)
-  private readonly car = new RAPIER.RoundCuboid(.99,.45,2.15,.045)
   private readonly origin:Point = {x:0,y:0,z:0}
   private readonly delta:Point = {x:0,y:0,z:0}
   private readonly result = {x:0,y:0,z:0,blocked:false}
@@ -221,7 +230,7 @@ export class WorldMotion {
     // Rapier's cast is linear. Bound each angular segment at its midpoint
     // so a turning corner cannot slip past a pole between sampled poses.
     const segments = Math.ceil(Math.abs(turn) / .08) || 1
-    const hull = vehicle.kind === 'Bike' ? this.bike : this.car
+    const hull = passiveSweeps.get(vehicle.kind) ?? sedanSweep
     const {x:halfWidth, y:halfHeight, z:halfLength} = hull.halfExtents
     const turnMargin = Math.hypot(halfWidth, halfLength) * Math.abs(turn) / (2 * segments)
     const envelope = turnMargin < 1e-6 ? hull :

@@ -4,7 +4,7 @@ import './hud.css'
 import './streetJobs.css'
 import './streetControls.css'
 import { Atlas } from './atlas'
-import { Radar, type RadarPolice } from './radar'
+import { Radar, type PursuitHud, type RadarPolice } from './radar'
 import type { VehicleTelemetry } from './vehicleTelemetry'
 import { GAME_TITLE } from '../core/branding'
 import { missionPins } from '../systems/missions'
@@ -22,6 +22,7 @@ export interface HudState extends Point {
   vehicle: string; hour: number; objective: string; prompt: string; target: Point | null
   dashboard?: VehicleTelemetry
   police?: readonly RadarPolice[]
+  pursuit?: PursuitHud
   controller?: boolean
   seatAction?: string
   streetActions?: boolean
@@ -43,7 +44,7 @@ const primary = (id: string, text: string, disabled = false) => `<button type="b
 const link = (id: string, text: string) => `<button type="button" class="oz-link" data-action="${id}">${text}</button>`
 const controls = [
   ['W A S D', 'Move / drive'], ['Mouse', 'Look around'], ['Shift', 'Sprint / handbrake'], ['Space', 'Jump / handbrake'],
-  ['Ctrl', 'Sneak'], ['E', 'Mount / exit'], ['F', 'Interact'], ['C', 'Camera'], ['R / ↓', 'Next / previous station'], ['J / I', 'Switch leads / Meet Up'], ['H', 'Detour crew choices'], ['M', 'Field map'], ['U', 'Phone'], ['Esc / P', 'Pause'],
+  ['Ctrl', 'Sneak'], ['E', 'Mount / exit'], ['F', 'Interact'], ['C', 'Camera'], ['V / D-pad ←', 'Vehicle horn'], ['R / ↓', 'Next / previous station'], ['J / I', 'Switch leads / Meet Up'], ['H', 'Detour crew choices'], ['M', 'Field map'], ['U', 'Phone'], ['Esc / P', 'Pause'],
 ]
 const streetControls = [
   ['E', 'Take an available vehicle'], ['F', 'Use a street prop or job marker'],
@@ -57,6 +58,11 @@ const vital = (label: string, key: 'health' | 'armor', meter: string) => `<div c
 const dashMeters = [['fuel','Fuel'],['engine','Engine'],['body','Body']] as const
 const dashStats = [['topSpeed','Top speed'],['acceleration','Acceleration'],['handling','Handling'],['braking','Braking']] as const
 const radioArrow = (direction: -1 | 1) => `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${direction < 0 ? 'M10 3 5 8l5 5' : 'm6 3 5 5-5 5'}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+const pursuitLabels: Record<PursuitHud['phase'], string> = {
+  spotted: 'Spotted', pursuit: 'Pursuit active', searching: 'Police searching', escaped: 'Patrol lost',
+}
+const pursuitDifficulties = { relaxed: 'Relaxed', standard: 'Standard', challenging: 'Challenging' } as const
+export type PursuitDifficulty = keyof typeof pursuitDifficulties
 const settings: Record<string, [number, string][]> = {
   shadows: [[0, 'Off'], [1, 'On']],
   resolution: [[0, 'Adaptive resolution'], [.3, 'Fixed 30%'], [.4, 'Low · Fixed 40%'], [.55, 'Fixed 55%'], [.7, 'Fixed 70%'], [.8, 'Fixed 80%'], [.9, 'Fixed 90%'], [1, 'Fixed 100%'], [1.25, 'Fixed 125%']],
@@ -79,6 +85,8 @@ export class UI {
   private winterLights = true
   private audioMuted = false
   private storyVoiceEnabled = true
+  private pursuitDifficulty: PursuitDifficulty = 'standard'
+  private pursuitPhase?: PursuitHud['phase']
   private storyLoading = false
   private openMap = false
   private streetJobs: readonly StreetJobCard[] = []
@@ -105,7 +113,17 @@ export class UI {
       </section>
       <section class="oz-hud" data-ui="hud" aria-label="Field information" hidden>
         <div class="oz-task" data-ui="task"><small>FIELD OBJECTIVE</small><b data-ui="objective"></b></div>
-        <div class="oz-status"><div class="oz-time" data-ui="time"></div><div class="oz-cash" data-ui="cash"></div><div class="oz-stars" data-ui="stars" role="img" aria-label="Wanted level: 0 of 6">${'<span aria-hidden="true">☆</span>'.repeat(6)}</div><div class="oz-evidence" data-ui="evidence" hidden></div><div class="oz-arrest" data-ui="arrest" hidden><span data-ui="arrestLabel"></span><progress aria-label="Arrest risk" data-ui="arrestMeter" max="1" value="0"></progress></div></div>
+        <div class="oz-status" data-ui="status">
+          <div class="oz-time" data-ui="time"></div><div class="oz-cash" data-ui="cash"></div>
+          <div class="oz-stars" data-ui="stars" role="img" aria-label="Wanted level: 0 of 6">${'<span aria-hidden="true">☆</span>'.repeat(6)}</div>
+          <div class="oz-pursuit-label" data-ui="pursuitLabel" role="status" hidden></div>
+          <progress class="oz-search-meter" data-ui="searchMeter" aria-label="Progress toward losing patrols" max="1" value="0" hidden></progress>
+          <div class="oz-evidence" data-ui="evidence" hidden></div>
+          <div class="oz-arrest" data-ui="arrest" hidden><span data-ui="arrestLabel"></span><progress aria-label="Arrest risk" data-ui="arrestMeter" max="1" value="0"></progress></div>
+        </div>
+        <div class="oz-pursuit-scanner" data-ui="scanner" aria-live="polite" aria-atomic="true" hidden>
+          <span>Scanner</span><span data-ui="scannerText"></span>
+        </div>
         <div class="oz-navigation" data-ui="navigation">
           <div class="oz-map-frame"><canvas class="oz-mini" data-ui="mini" role="img" aria-label="Local map showing streets, destinations and nearby patrols"></canvas></div>
           <div class="oz-vitals" aria-label="Player condition">${vital('Health','health','meter')}${vital('Armor','armor','armorMeter')}</div>
@@ -192,6 +210,13 @@ export class UI {
       if(name==='quality'){this.quality=select.value;this.callback(name,select.value);return}
       if(name==='winter'){this.setWinterLights(select.value==='1');this.callback(name,Number(select.value));return}
       if(name==='mute'){this.callback(name,Number(select.value));return}
+      if (name === 'pursuit-difficulty') {
+        if (Object.hasOwn(pursuitDifficulties, select.value)) {
+          this.setPursuitDifficulty(select.value as PursuitDifficulty)
+          this.callback(name, select.value)
+        }
+        return
+      }
       const value = Number(select.value); this.settings[name] = value; this.callback(name, value)
     })
     this.root.addEventListener('keydown', e => {
@@ -288,7 +313,16 @@ export class UI {
       return
     }
     if (this.page === 'settings') {
-      p.innerHTML = `<div class="oz-eyebrow oz-kicker"><i></i> Field manual / 02</div><h2>Settings</h2><label class="oz-pair"><span>Graphics preset</span><select class="oz-value" data-setting="quality">${['performance','balanced','cinematic'].map(x=>`<option value="${x}"${this.quality===x?' selected':''}>${x[0].toUpperCase()+x.slice(1)}</option>`).join('')}</select></label>${Object.entries(settings).map(([name, opts], i) => `<label class="oz-pair"><span>${['Dynamic shadows', 'Render resolution', 'View distance'][i]}</span><select class="oz-value" data-setting="${name}">${opts.map(([value, label]) => `<option value="${value}"${this.settings[name] === value ? ' selected' : ''}>${label}</option>`).join('')}</select></label>`).join('')}<label class="oz-pair"><span>Square holiday lights</span><select class="oz-value" data-setting="winter"><option value="1"${this.winterLights?' selected':''}>On at night</option><option value="0"${this.winterLights?'':' selected'}>Off</option></select></label><label class="oz-pair"><span>Vehicle radio</span><select class="oz-value" data-setting="mute" aria-label="Vehicle radio"><option value="0"${this.audioMuted?'':' selected'}>On</option><option value="1"${this.audioMuted?' selected':''}>Muted</option></select></label><label class="oz-pair"><span>Story voices</span><select class="oz-value" data-setting="story-voice" aria-label="Story voices"><option value="1"${this.storyVoiceEnabled?' selected':''}>On</option><option value="0"${this.storyVoiceEnabled?'':' selected'}>Off</option></select></label><div class="oz-links">${link('home', '← Back')}</div>`; return
+      const difficultyOptions = Object.entries(pursuitDifficulties).map(([value, label]) =>
+        `<option value="${value}"${this.pursuitDifficulty === value ? ' selected' : ''}>${label}</option>`).join('')
+      p.innerHTML = `<div class="oz-eyebrow oz-kicker"><i></i> Field manual / 02</div><h2>Settings</h2>
+        <label class="oz-pair"><span>Graphics preset</span><select class="oz-value" data-setting="quality">${['performance','balanced','cinematic'].map(x=>`<option value="${x}"${this.quality===x?' selected':''}>${x[0].toUpperCase()+x.slice(1)}</option>`).join('')}</select></label>
+        ${Object.entries(settings).map(([name, opts], i) => `<label class="oz-pair"><span>${['Dynamic shadows', 'Render resolution', 'View distance'][i]}</span><select class="oz-value" data-setting="${name}">${opts.map(([value, label]) => `<option value="${value}"${this.settings[name] === value ? ' selected' : ''}>${label}</option>`).join('')}</select></label>`).join('')}
+        <label class="oz-pair"><span>Police pursuit difficulty</span><select class="oz-value" data-setting="pursuit-difficulty">${difficultyOptions}</select></label>
+        <label class="oz-pair"><span>Square holiday lights</span><select class="oz-value" data-setting="winter"><option value="1"${this.winterLights?' selected':''}>On at night</option><option value="0"${this.winterLights?'':' selected'}>Off</option></select></label>
+        <label class="oz-pair"><span>Vehicle radio</span><select class="oz-value" data-setting="mute" aria-label="Vehicle radio"><option value="0"${this.audioMuted?'':' selected'}>On</option><option value="1"${this.audioMuted?' selected':''}>Muted</option></select></label>
+        <label class="oz-pair"><span>Story voices</span><select class="oz-value" data-setting="story-voice" aria-label="Story voices"><option value="1"${this.storyVoiceEnabled?' selected':''}>On</option><option value="0"${this.storyVoiceEnabled?'':' selected'}>Off</option></select></label>
+        <div class="oz-links">${link('home', '← Back')}</div>`; return
     }
     if (this.page === 'controls') {
       const rows = (items: string[][]) => items.map(([key, use]) =>
@@ -367,6 +401,7 @@ export class UI {
         star.textContent=active?'★':'☆'
       })
     }
+    this.updatePursuit(s.pursuit, level)
     const evidence=s.evidence??[]
     this.show('evidence',evidence.length>0)
     const icons=evidence.map(badge=>`<span class="${badge.active?'matched':''}" title="${badge.label} · ${badge.seconds}s" aria-label="${badge.label} ${badge.active?'matched':'changed'}">${evidenceIcons[badge.kind]}</span>`).join('')
@@ -392,6 +427,27 @@ export class UI {
     if (this.streetPointer.matches) this.updateStreetTouch(s)
     this.text('prompt', s.prompt); this.show('prompt',!!s.prompt)
     this.radar.render(s,this.atlas.marked)
+  }
+  private updatePursuit(pursuit: PursuitHud | undefined, level: number) {
+    const phase = level > 0 || pursuit?.phase === 'escaped' ? pursuit?.phase : undefined
+    if (phase !== this.pursuitPhase) {
+      this.pursuitPhase = phase
+      if (phase) this.nodes.status.dataset.pursuit = phase
+      else delete this.nodes.status.dataset.pursuit
+      this.show('pursuitLabel', !!phase)
+      this.text('pursuitLabel', phase ? pursuitLabels[phase] : '')
+    }
+    const progress = phase === 'searching' ? pursuit?.search?.progress : undefined
+    const showsProgress = typeof progress === 'number' && Number.isFinite(progress)
+    this.show('searchMeter', showsProgress)
+    if (showsProgress) {
+      const meter = this.nodes.searchMeter as HTMLProgressElement
+      const value = Math.round(Math.min(1, Math.max(0, progress)) * 100) / 100
+      if (meter.value !== value) meter.value = value
+    }
+    const scanner = phase ? pursuit?.scanner || '' : ''
+    this.show('scanner', !!scanner)
+    this.text('scannerText', scanner)
   }
   private updateStreetTouch(s: HudState) {
     const hasActions = !!s.streetActions, interaction = s.streetInteract ?? ''
@@ -472,7 +528,8 @@ export class UI {
   /** Mark an exact waypoint from a phone app (app-to-map). */
   markWaypoint(p: { x: number; z: number; name: string }) { this.atlas.markContract(p) }
   get waypoint() { return this.atlas.marked }
-  hudProof() { return {radar:this.radar.lastFrame,armor:this.state?.armor??0,dashboard:this.state?.dashboard??null} }
+  hudProof() { return {radar:this.radar.lastFrame,armor:this.state?.armor??0,dashboard:this.state?.dashboard??null,
+    pursuit:this.state?.pursuit??null} }
   toast(text: string) {
     window.clearTimeout(this.timer); this.text('toast', text); this.nodes.toast.hidden = !text
     this.timer = window.setTimeout(() => { this.nodes.toast.hidden = true }, 3200)
@@ -493,16 +550,22 @@ export class UI {
   setWinterLights(enabled:boolean){this.winterLights=enabled}
   setAudioMuted(muted:boolean){this.audioMuted=muted}
   setStoryVoiceEnabled(enabled:boolean){this.storyVoiceEnabled=enabled}
+  setPursuitDifficulty(value: PursuitDifficulty) {
+    this.pursuitDifficulty = value
+    const setting = this.nodes.page.querySelector<HTMLSelectElement>('[data-setting="pursuit-difficulty"]')
+    if (setting && setting.value !== value) setting.value = value
+  }
   private dialog(html: string) {
     this.nodes.menu.hidden = this.nodes.hud.hidden = this.nodes.map.hidden = true; this.openMap = false
     this.nodes.veil.hidden = false; this.nodes.toast.hidden = true; this.nodes.card.innerHTML = html
     this.focus(this.nodes.card)
   }
-  outcome(reason:'Busted'|'Wasted',location:string,recovery:string,fee:number, checkpoint?:string) {
+  outcome(reason:'Busted'|'Wasted',location:string,recovery:string,fee:number, checkpoint?:string, scanner?:string) {
     const title = reason === 'Busted' ? 'Stopped by Patrol' : 'Clinic Check-In'
-    this.dialog(`<div class="oz-outcome" data-outcome="${reason.toLowerCase()}"><div class="oz-eyebrow">${checkpoint?'Mission interrupted':'Bentonville incident report'}</div><h2 id="oz-dialog-title">${title}</h2><p data-incident-location></p><p data-incident-recovery></p>${checkpoint?'<p data-incident-checkpoint></p>':''}${primary('continueOutcome',checkpoint?'Retry checkpoint':'Continue')}</div>`)
+    this.dialog(`<div class="oz-outcome" data-outcome="${reason.toLowerCase()}"><div class="oz-eyebrow">${checkpoint?'Mission interrupted':'Bentonville incident report'}</div><h2 id="oz-dialog-title">${title}</h2><p data-incident-location></p><p data-incident-recovery></p>${scanner?'<p data-incident-scanner></p>':''}${checkpoint?'<p data-incident-checkpoint></p>':''}${primary('continueOutcome',checkpoint?'Retry checkpoint':'Continue')}</div>`)
     this.nodes.card.querySelector('[data-incident-location]')!.textContent=`Near ${location}`;
     this.nodes.card.querySelector('[data-incident-recovery]')!.textContent=`${recovery}${fee?` · −${money(fee)}`:''}`;
+    if(scanner)this.nodes.card.querySelector('[data-incident-scanner]')!.textContent=scanner;
     if(checkpoint)this.nodes.card.querySelector('[data-incident-checkpoint]')!.textContent=checkpoint;
   }
   result(title: string, body: string, success: boolean) {
