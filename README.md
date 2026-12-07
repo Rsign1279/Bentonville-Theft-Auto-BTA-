@@ -78,6 +78,8 @@ Fitted entrances connect the streets to 18 furnished interiors. The game depicts
 
 The regional pass carries the Square’s approach to streets, neighborhoods, trails and landmarks across the map. [World detail, screenshots and performance](docs/WORLD-DETAIL.md)
 
+Crystal Bridges, the Community Center and both Bentonville high schools have reference-modeled exteriors and grounds. [Landmark views and draw budgets](docs/REFERENCE-LANDMARKS.md)
+
 ## Enterable interiors
 
 Classrooms, cafeterias and locker halls connect to both school gyms. The Community Center has a gym, pool, front desk and activity rooms. The other enterable venues have their own furnishings, signs and everyday people. [Interior walkthrough, screenshots and performance](docs/INTERIOR-DETAIL.md)

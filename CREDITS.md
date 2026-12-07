@@ -46,6 +46,16 @@ Only the two specified texture crops ship with the game. The photos used as mode
 stay linked to their source pages. Ground textures, props, vegetation and all new geometry were
 created for the game.
 
+## Reference landmark exteriors
+
+The rebuilt Crystal Bridges, Bentonville Community Center, Bentonville High School and
+Bentonville West High School exteriors, signs, grounds and comparison diagrams were drawn
+procedurally for Bentonville Getaway 6ix. The photographs supplied for this pass guided
+the shapes, colors and site layout. Their pixels are absent from the shipped assets and
+comparison gallery. The museum model continues to use the existing CC0 Charvex copper
+and concrete atlas credited above. The sites use the game's established OpenStreetMap
+references and compressed layout. [Landmark guide and comparisons](docs/REFERENCE-LANDMARKS.md)
+
 ## Vehicle radio
 
 | Station | Track | Artist | License | Source |

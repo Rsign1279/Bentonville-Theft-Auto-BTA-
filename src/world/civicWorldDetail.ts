@@ -1,5 +1,6 @@
 import type {Fabric} from './props'
 import type {Block, Campus, Ground} from './campuses'
+import {drawCommunityBlock} from './landmarkCommunity'
 
 const graphite = 0x455452
 const limestone = 0xcbbfa3
@@ -9,15 +10,13 @@ const bronze = 0x725946
 const clearGlass = 0x728f94
 
 /** Exterior finishes follow the playable shell. The museum and library plans are compressed. */
-export function drawCivicBlock(f: Fabric, block: Block, campus: Campus): boolean {
+export function drawCivicBlock(f: Fabric, block: Block, campus: Campus, software = false): boolean {
   if (block.kind === 'library') {
     library(f, block)
   } else if (block.kind === 'museum') {
     amazeum(f, block)
-  } else if (campus.id === 'commons' && block.kind === 'stucco') {
-    communityHall(f, block)
-  } else if (campus.id === 'commons' && block.kind === 'natatorium') {
-    communityPool(f, block)
+  } else if (campus.id === 'commons' && block.kind !== 'glass') {
+    return drawCommunityBlock(f, block, software)
   } else {
     return false
   }
@@ -100,57 +99,6 @@ function amazeum(f: Fabric, {x, z, w, d, h}: Block) {
   f.box(x, 5.68, canopyZ, 60.8, .11, 2.36, 0xb08a68)
   f.tier = 'detail'
   for (let offset = -27; offset < 29; offset += 2.7) f.box(x + offset, 5.57, canopyZ, .11, .12, 2.35, 0x735f47)
-  f.tier = 'items'
-}
-
-function communityHall(f: Fabric, {x, z, w, d, h}: Block) {
-  const cap = 0x747c73
-  const face = z - d / 2
-  f.box(x, h / 2, z, w, h, d, 0xd0c1a8, 'stone')
-  f.box(x, .53, z, w + .09, 1.06, d + .09, 0xa49b87, 'stone')
-  f.box(x, h + .22, z, w + .7, .44, d + .7, cap)
-  f.box(x, h + .49, z, w + .78, .13, d + .78, bronze)
-  f.box(x - 5, h + .89, z + 5.2, 14, .62, 10, cap)
-  f.box(x - 5, h + 1.24, z + 5.2, 14.4, .14, 10.4, 0x93958a)
-  for (const offset of [-13.2, -4.4, 4.4, 13.2]) {
-    const bay = x + offset
-    f.box(bay, 4.23, face - .047, 7.43, 4.6, .1, graphite)
-    f.box(bay, 4.23, face - .127, 7, 4.19, .09, 0x73908f, 'glass')
-    for (const mullion of [-1.75, 0, 1.75]) f.box(bay + mullion, 4.23, face - .19, .11, 4.2, .07, graphite)
-    f.box(bay, 4.93, face - .19, 7.05, .12, .08, graphite)
-    f.box(bay, 1.89, face - .17, 7.7, .18, .44, cream, 'stone')
-  }
-  f.box(x - 2.2, 7.97, face - .1, w - 5, .42, .35, 0x58787a)
-  f.box(x - w / 2 - .05, 5.75, z, .10, 1.61, d - 6, clearGlass, 'glass')
-  f.box(x, 5.75, z + d / 2 + .05, w - 5, 1.61, .10, clearGlass, 'glass')
-}
-
-function communityPool(f: Fabric, {x, z, w, d, h}: Block) {
-  const roofH = 4.6
-  const eaves = h + .3
-  const steel = 0x55788b
-  f.box(x, h / 2, z, w, h, d, 0xc9c1ab, 'stone')
-  f.box(x, .41, z, w + .1, .82, d + .1, 0x8b9391, 'stone')
-  f.box(x, h - .45, z, w + .11, .38, d + .11, graphite)
-  f.box(x, eaves, z, w + .62, .48, d + .62, 0x647d87)
-  f.shape('roof', x, h + 2.6, z, w + 1.2, roofH, d + 1.2, steel)
-  f.box(x, eaves + roofH + .025, z, .24, .13, d + 1.22, 0x849eaa)
-  for (const face of [-1, 1]) {
-    const paneX = x + face * (w / 2 + .05)
-    const paneZ = z + face * (d / 2 + .05)
-    f.box(paneX, h - 2.51, z, .11, 2.85, d - 4, 0x72969e, 'glass')
-    f.box(x, h - 2.51, paneZ, w - 4, 2.85, .11, 0x72969e, 'glass')
-    f.box(paneX + face * .09, h - 4, z, .25, .16, d - 3.6, bronze)
-    f.box(x, h - 4, paneZ + face * .09, w - 3.6, .16, .25, bronze)
-    for (const offset of [-14, -10, -6, -2, 2, 6, 10, 14]) {
-      f.box(paneX + face * .065, h - 2.51, z + offset, .1, 2.86, .13, graphite)
-      f.box(x + offset, h - 2.51, paneZ + face * .065, .13, 2.86, .1, graphite)
-    }
-  }
-  f.tier = 'detail'
-  for (let offset = -d / 2 + 2; offset < d / 2; offset += 3.6) {
-    for (const face of [-1, 1]) f.bar(x, eaves + roofH + .065, z + offset, x + face * (w / 2 + .57), eaves + .077, z + offset, .10, 0x6c91a1)
-  }
   f.tier = 'items'
 }
 

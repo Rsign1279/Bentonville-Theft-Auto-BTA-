@@ -8,25 +8,39 @@ import {facadeCell} from './blockFacades'
 import {drawSchoolBlock, drawSchoolStadium} from './schoolCampusDetail'
 import {drawBellaTrailAndDam, drawThadenFieldDetail, drawThadenRunway} from './airfieldLakeDetail'
 import {drawCivicBlock, drawCivicGrounds} from './civicWorldDetail'
+import {drawCommunityBlock, drawCommunityCampus, drawCommunityLamp} from './landmarkCommunity'
+import {drawTigerBlock, drawTigerGrounds, drawTigerLamp} from './landmarkTiger'
+import {drawWestBlock, drawWestGrounds} from './landmarkWest'
 import {memorialPoolDeckHeight, waterBodies} from '../systems/waterBodies'
 
 type Obstacle = {x: number; z: number; w: number; d: number}
 type Sign = {x: number; z: number; yaw: number; lines: [string, string]}
 const iron = 0x3c4746, white = 0xf4f2ea, trim = 0xd8d0bd, asphalt = 0x55585a, walk = 0xc7bea8
 
-/** Builds the civic landmarks into the shared static batches (no new materials). */
-export function buildCampuses(f: Fabric, walkable: WalkableSurface, obstacles: Obstacle[], software: boolean, solids?: SolidWorld) {
+/** Builds the civic landmarks into the shared static batches. */
+export function buildCampuses(f: Fabric, walkable: WalkableSurface, obstacles: Obstacle[], software: boolean,
+  solids?: SolidWorld, detailedObstacle: (shape: Obstacle) => void = shape => { obstacles.push(shape) }) {
   for (const c of campusList) {
-    lot(f, walkable, c)
+    const revised = c.id === 'commons' || c.id === 'tigers' || c.id === 'wolverines'
+    if (c.id === 'wolverines') drawWestGrounds(f, walkable, c, software)
+    else lot(f, walkable, c, software)
+    if (c.id === 'commons') drawCommunityCampus(f, walkable, software)
+    if (c.id === 'tigers') drawTigerGrounds(f, c, walkable, software)
     for (const b of c.blocks) block(f, b, c, software)
     for (const g of c.grounds ?? []) ground(f, walkable, g, solids)
     drawCivicGrounds(f, c)
     if (c.id === 'airport') drawThadenFieldDetail(f)
-    if (c.entrance) facadeSigns(f, c)
+    if (c.entrance && !revised) facadeSigns(f, c)
     monument(f, c.sign)
     if (c.stadium) stadium(f, walkable, c.stadium, software)
     if (c.board) eventsBoard(f, c.board.x, c.board.z)
-    obstacles.push(...campusSolids(c))
+    const footprints = campusSolids(c)
+    // The redesigned walls already register their actual geometry in Fabric.
+    // Keep their two-dimensional outlines for legacy navigation and traffic.
+    for (const [index, footprint] of footprints.entries()) {
+      if (revised && (index < c.blocks.length || index === footprints.length - 1)) detailedObstacle(footprint)
+      else obstacles.push(footprint)
+    }
   }
   lake(f, walkable)
   obstacles.push(...lakeSolids())
@@ -36,7 +50,7 @@ function paved(f: Fabric, walkable: WalkableSurface, p: Box, color = asphalt) {
   f.box(p.x, .1, p.z, p.w, .04, p.d, color)
   walkable.add(p.x, p.z, p.w, p.d, .12)
 }
-function parkingLot(f: Fabric, walkable: WalkableSurface, p: Box) {
+function parkingLot(f: Fabric, walkable: WalkableSurface, p: Box, installLamp: typeof lamp = lamp) {
   paved(f, walkable, p)
   // Two rows of 2.7 m stalls with a centre aisle, along the lot's long side.
   const across = p.d > p.w, len = across ? p.d : p.w, dep = across ? p.w : p.d
@@ -50,15 +64,20 @@ function parkingLot(f: Fabric, walkable: WalkableSurface, p: Box) {
     else f.box(p.x, .13, p.z + s * (p.d / 2 - .3), p.w - 2, .016, .12, white)
   }
   for (const s of [-1, 1]) for (let u = -len / 2 + 6; u < len / 2; u += 22) {
-    if (across) lamp(f, p.x + s * (p.w / 2 + 1.2), p.z + u, 6.5)
-    else lamp(f, p.x + u, p.z + s * (p.d / 2 + 1.2), 6.5)
+    if (across) installLamp(f, p.x + s * (p.w / 2 + 1.2), p.z + u, 6.5)
+    else installLamp(f, p.x + u, p.z + s * (p.d / 2 + 1.2), 6.5)
   }
 }
 
 const faceOf = (c: Campus) => c.face ?? (c.id === 'commons' ? 'N' : 'S')
-function lot(f: Fabric, walkable: WalkableSurface, c: Campus) {
+function lot(f: Fabric, walkable: WalkableSurface, c: Campus, software: boolean) {
   paved(f, walkable, c.drive)
-  for (const p of c.parking) parkingLot(f, walkable, p)
+  const campusLamp = c.id === 'tigers' ? drawTigerLamp : c.id === 'commons' ? drawCommunityLamp : null
+  const installLamp: typeof lamp = campusLamp ? (f, x, z, h = 6.5) => campusLamp(f, x, z, h, software) : lamp
+  for (const p of c.parking) {
+    if (c.id === 'tigers' && Math.min(p.w, p.d) < 10) paved(f, walkable, p)
+    else parkingLot(f, walkable, p, installLamp)
+  }
   // Walk from the lot to the doors.
   const e = c.entrance, p = c.parking[0]
   if (!e) return
@@ -72,7 +91,10 @@ function lot(f: Fabric, walkable: WalkableSurface, c: Campus) {
 }
 
 function block(f: Fabric, b: Block, c: Campus, software: boolean) {
-  if (drawSchoolBlock(f, b, c, software) || drawCivicBlock(f, b, c)) return
+  if (c.id === 'wolverines') { drawWestBlock(f, b, software); return }
+  if (c.id === 'tigers') { drawTigerBlock(f, b, c, software); return }
+  if (drawSchoolBlock(f, b, c, software) || drawCivicBlock(f, b, c, software)) return
+  if (c.id === 'commons' && drawCommunityBlock(f, b, software)) return
   const {x, z, w, d, h} = b
   if (b.kind === 'glass') {
     const face = faceOf(c), across = face === 'E' || face === 'W'
@@ -364,13 +386,15 @@ function stadium(f: Fabric, walkable: WalkableSurface, s: NonNullable<Campus['st
   walkable.add(x, z, 175, 65, .06)
   for (const e of [-1, 1]) f.shape('circle', x + e * 55, .05, z, 49, .04, 49, 0x5f8f45)
   for (let k = 1; k < 6; k++) for (const side of [-1, 1]) f.box(x, .07, z + side * (24.5 + k * 1.33), 110, .01, .07, white)
-  // Football field with end zones and yard lines.
-  f.box(x, .06, z, 110, .04, 49, 0x5f9a48, 'turf')
-  for (const e of [-1, 1]) f.box(x + e * 50.5, .085, z, 9, .01, 48.4, s.color)
-  for (let i = -45; i <= 45; i += 5) f.box(x + i, .09, z, i % 10 ? .1 : .18, .01, 48, white)
-  for (const side of [-1, 1]) f.box(x, .09, z + side * 24.3, 110, .01, .2, white)
-  f.shape('circle', x, .095, z, 9, .01, 9, s.color)
-  f.shape('circle', x, .1, z, 6, .01, 6, s.trim)
+  // Separate field and markings enough to stay readable from above the campus.
+  const turfHeight = .20
+  f.box(x, turfHeight - .02, z, 110, .04, 49, 0x5f9a48, 'turf')
+  walkable.add(x, z, 110, 49, turfHeight)
+  for (const e of [-1, 1]) f.box(x + e * 50.5, .275, z, 9, .01, 48.4, s.color)
+  for (let i = -45; i <= 45; i += 5) f.box(x + i, .275, z, i % 10 ? .1 : .18, .01, 48, white)
+  for (const side of [-1, 1]) f.box(x, .275, z + side * 24.3, 110, .01, .2, white)
+  f.shape('circle', x, .275, z, 9, .01, 9, s.color)
+  f.shape('circle', x, .35, z, 6, .01, 6, s.trim)
   // Goal posts.
   for (const e of [-1, 1]) {
     const gx = x + e * 55.4

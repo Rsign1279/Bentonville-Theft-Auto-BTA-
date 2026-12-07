@@ -49,6 +49,10 @@
  *     represented by the North Lake at (-416, -1490) (bearing 344 deg), which
  *     gains a trailhead, signs, pavilion and dam instead of a duplicate lake.
  */
+import {communityCenterBlocks, communityCenterParking} from './landmarkCommunityPlan'
+
+import {tigerLandmarkBlocks, tigerLandmarkParking} from './landmarkTigerPlan'
+
 export type CampusId = 'commons' | 'tigers' | 'wolverines' | 'library' | 'amazeum' | 'orchards' | 'memorial' | 'airport'
 export type Box = {x: number; z: number; w: number; d: number}
 export type Block = Box & {h: number; kind: 'brick' | 'stucco' | 'glass' | 'natatorium' | 'gym' | 'library' | 'museum' | 'hangar' | 'terminal' | 'bathhouse'}
@@ -106,12 +110,8 @@ export const campuses: Record<CampusId, Campus> = {
     center: {x: -1270, z: 1700},
     lot: {x0: -1360, x1: -1180, z0: 1612, z1: 1790},
     safeZone: rectZone(-1366, -1174, 1600, 1796),
-    blocks: [
-      {x: -1290, z: 1690, w: 40, d: 44, h: 10, kind: 'stucco'},
-      {x: -1250, z: 1692, w: 40, d: 40, h: 7, kind: 'natatorium'},
-      {x: -1270, z: 1664, w: 16, d: 4, h: 6, kind: 'glass'},
-    ],
-    parking: [{x: -1270, z: 1640, w: 90, d: 30}],
+    blocks: communityCenterBlocks,
+    parking: communityCenterParking,
     drive: {x: -1270, z: 1597, w: 8, d: 56},
     sign: {x: -1296, z: 1618, yaw: Math.PI, lines: ['BENTONVILLE COMMUNITY CENTER', 'GYM  ·  POOL  ·  CLASSES']},
     venue: 'commons', entrance: {x: -1270, z: 1660.6},
@@ -123,12 +123,8 @@ export const campuses: Record<CampusId, Campus> = {
     center: {x: 925, z: 1408},
     lot: {x0: 806, x1: 1050, z0: 1268, z1: 1548},
     safeZone: rectZone(800, 1056, 1262, 1556),
-    blocks: [
-      {x: 896, z: 1300, w: 112, d: 38, h: 11, kind: 'brick'},
-      {x: 896, z: 1321.5, w: 26, d: 5, h: 9, kind: 'glass'},
-      {x: 984, z: 1300, w: 44, d: 40, h: 12.5, kind: 'gym'},
-    ],
-    parking: [{x: 900, z: 1350, w: 110, d: 28}],
+    blocks: tigerLandmarkBlocks,
+    parking: tigerLandmarkParking,
     drive: {x: 1020, z: 1350, w: 130, d: 8},
     sign: {x: 1072, z: 1340, yaw: Math.PI / 2, lines: ['BENTONVILLE HIGH SCHOOL', 'HOME OF THE TIGERS']},
     stadium: {name: 'TIGER STADIUM', x: 900, z: 1462, home: 'TIGERS', color: 0xe36f1e, trim: 0x1d1d1f},
@@ -142,11 +138,16 @@ export const campuses: Record<CampusId, Campus> = {
     lot: {x0: -2168, x1: -1974, z0: -318, z1: -70},
     safeZone: rectZone(-2174, -1968, -324, -64),
     blocks: [
-      {x: -2020, z: -130, w: 68, d: 38, h: 11, kind: 'brick'},
-      {x: -2020, z: -108.5, w: 22, d: 5, h: 9, kind: 'glass'},
-      {x: -2080, z: -130, w: 44, d: 40, h: 12.5, kind: 'gym'},
+      {x: -2109, z: -132, w: 60, d: 43, h: 11.6, kind: 'brick'},
+      {x: -2063, z: -136, w: 34, d: 44, h: 12.2, kind: 'stucco'},
+      {x: -2020, z: -130, w: 52, d: 38, h: 12.1, kind: 'stucco'},
+      {x: -2020, z: -108.5, w: 22, d: 5, h: 6.2, kind: 'glass'},
+      {x: -1985, z: -135, w: 18, d: 43, h: 11.3, kind: 'brick'},
+      {x: -1996, z: -162, w: 37, d: 31, h: 11.6, kind: 'brick'},
+      {x: -2044, z: -162, w: 62, d: 32, h: 14, kind: 'gym'},
+      {x: -2105, z: -162, w: 61, d: 25, h: 12.5, kind: 'gym'},
     ],
-    parking: [{x: -2035, z: -86, w: 80, d: 26}],
+    parking: [{x: -2018, z: -83, w: 86, d: 24}, {x: -2143, z: -83, w: 32, d: 18}],
     drive: {x: -1980, z: -86, w: 32, d: 8},
     sign: {x: -1976, z: -100, yaw: Math.PI / 2, lines: ['BENTONVILLE WEST HIGH SCHOOL', 'HOME OF THE WOLVERINES']},
     stadium: {name: 'WOLVERINE STADIUM', x: -2075, z: -248, home: 'WOLVERINES', color: 0x3a5f9b, trim: 0xd9a531},

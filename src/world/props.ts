@@ -270,6 +270,10 @@ export class Fabric {
           const facing=(camera.position.x-m[12])*m[8]+(camera.position.y-m[13])*m[9]+(camera.position.z-m[14])*m[10]
           if(facing < -7)continue
         }
+        if(this.software&&i.b.shape==='tile'&&Math.abs(m[5])<.001){
+          const facing=(camera.position.x-m[12])*m[4]+(camera.position.z-m[14])*m[6]
+          if(facing < -.15)continue
+        }
         v.set(m[12],m[13],m[14])
         const radius=i.radius+dist*.036
         let outside=false
@@ -359,6 +363,13 @@ export class Fabric {
     }
   }
 }
+export function roofBox(f: Fabric, x: number, y: number, z: number, w: number, h: number, d: number,
+  color: number, material: 'paint' | 'stone' = 'paint', yaw = 0) {
+  f.box(x, y, z, w, h, d, color, material, yaw)
+  // Tall campus roofs need fitted solids above Fabric's automatic detailing cutoff.
+  if (y - h / 2 > 11) f.solids?.boxAt?.(x, y, z, w, h, d, yaw)
+}
+
 export function tree(f:Fabric,x:number,z:number,h:number,r:number,c:number,seed:number,y=0,crown=true){
   const trunk=0x725540
   f.tier=y>0?'items':'mid'
