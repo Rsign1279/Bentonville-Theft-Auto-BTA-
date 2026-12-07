@@ -233,4 +233,9 @@ export class WorldMotion {
     const ray=new RAPIER.Ray({x,y,z},{x:dirX,y:0,z:dirZ})
     return this.world.castRayAndGetNormal(ray,length,true,fixed)
   }
+
+  sightBlocked(x:number,y:number,z:number,toX:number,toY:number,toZ:number){
+    const ray=new RAPIER.Ray({x,y,z},{x:toX-x,y:toY-y,z:toZ-z})
+    return this.world.castRay(ray,.995,true,fixed)!==null
+  }
 }

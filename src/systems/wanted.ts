@@ -6,14 +6,22 @@ import {angleDelta, clamp} from '../core/time';
 import {ARREST_LIMIT, HOLD_SPEED, arrestPhase, patrolSpeed, sirenLevel, stepArrest, type ArrestPhase} from './wantedPressure';
 
 type MotionGuard=(vehicle:Vehicle,fromX:number,fromZ:number,toX:number,toZ:number,toYaw:number)=>number;
+type SightGuard=(x:number,z:number,riding:boolean,observerX:number,observerZ:number,observerOnFoot:boolean)=>boolean;
+type SpawnSupport=(x:number,z:number,yaw:number)=>number|null;
+const spawnOffsets=[Math.PI/2,-Math.PI/2,0,Math.PI,Math.PI/4,-Math.PI/4,3*Math.PI/4,-3*Math.PI/4];
+const spawnDistances=[1.5,3,5,8,12];
 
 export class Wanted {
   stars=0;clearTime=0;arrest=0;grace=0;units:Cop[]=[];
   surrounded=0;escaping=false;freeTime=0;siren=0;
   private regional=false;
   private motionGuard?:MotionGuard;
+  private spawnSupport?:SpawnSupport;
+  private sightGuard?:SightGuard;
   constructor(private readonly cars:Vehicle[],private grid:SpatialHash){for(let i=20;i<23;i++)this.units.push(new Cop(cars[i]))}
-  setMotionGuard(guard:MotionGuard){this.motionGuard=guard}
+  setMotionGuard(guard:MotionGuard,spawnSupport?:SpawnSupport,sightGuard?:SightGuard){
+    this.motionGuard=guard;this.spawnSupport=spawnSupport;this.sightGuard=sightGuard;
+  }
   get captureProgress(){return Math.min(1,this.arrest/ARREST_LIMIT)}
   get nearestSiren(){return this.siren}
   get hasRegionalPressure(){return this.regional}
@@ -28,14 +36,14 @@ export class Wanted {
     let seen=!!activeSupport?.illuminated,held=activeSupport?.pinned&&!riding?1:0,near=Infinity;
     for(let i=0;i<this.units.length;i++){
       const u=this.units[i],c=u.car,p=u.ped;if(i>=this.stars){if(c.police)u.clear();continue}
-      if(!c.active&&!p.active&&!interior){
-        const off=(i===1?-1:1)*i*4.4,dist=15+9*i;c.place('Patrol',x-Math.sin(yaw)*dist+Math.cos(yaw)*off,z-Math.cos(yaw)*dist-Math.sin(yaw)*off,yaw);c.police=true;const q=this.grid.resolve(c.x,c.z,1.5);c.x=q.x;c.z=q.z;
-      }
       if(interior)continue;
+      if(!c.active&&!p.active&&!this.spawnPatrol(c,i,x,z,yaw))continue;
       if(c.occupied&&!p.active){u.foot=true;p.active=true;p.x=c.x+2;p.z=c.z}
       const d=Math.hypot((u.foot?p.x:c.x)-x,(u.foot?p.z:c.z)-z);
       if(d<near)near=d;
-      if(d<92&&!this.grid.occluded(x,z,u.foot?p.x:c.x,u.foot?p.z:c.z))seen=true;
+      const observerX=u.foot?p.x:c.x,observerZ=u.foot?p.z:c.z;
+      if(!seen&&d<92&&!this.grid.occluded(x,z,observerX,observerZ)&&
+        !this.sightGuard?.(x,z,riding,observerX,observerZ,u.foot))seen=true;
       if(!u.foot&&!riding&&d<12){u.foot=true;p.active=true;p.x=c.x+1.55;p.z=c.z;c.speed=0;c.vx=c.vz=0}
       if(u.foot){
         if(d>28&&riding&&!c.occupied){p.active=false;u.foot=false;continue}
@@ -52,6 +60,37 @@ export class Wanted {
     this.clearTime=seen?0:this.clearTime+dt;
     if(this.clearTime>10&&!held)this.applyLevel(this.stars-1);
     return step.captured;
+  }
+  private spawnPatrol(car:Vehicle,index:number,actorX:number,actorZ:number,yaw:number){
+    const offset=(index===1?-1:1)*index*4.4,distance=15+9*index;
+    const desiredX=actorX-Math.sin(yaw)*distance+Math.cos(yaw)*offset;
+    const desiredZ=actorZ-Math.cos(yaw)*distance-Math.sin(yaw)*offset;
+    const {x,z}=this.grid.resolve(desiredX,desiredZ,1.5);
+    if(!this.spawnSupport){
+      car.place('Patrol',x,z,yaw);
+      car.police=true;
+      return true;
+    }
+    if(this.placePatrol(car,x,z,yaw,actorX,actorZ))return true;
+    if((x!==desiredX||z!==desiredZ)&&this.placePatrol(car,desiredX,desiredZ,yaw,actorX,actorZ))return true;
+    for(const radius of spawnDistances)for(const offset of spawnOffsets){
+      const angle=yaw+offset;
+      if(this.placePatrol(car,x+Math.sin(angle)*radius,z+Math.cos(angle)*radius,yaw,actorX,actorZ))return true;
+    }
+    return false;
+  }
+  private placePatrol(car:Vehicle,x:number,z:number,yaw:number,actorX:number,actorZ:number){
+    if(Math.hypot(x-actorX,z-actorZ)<3.5)return false;
+    const bodyHeight=this.spawnSupport?.(x,z,yaw);
+    if(bodyHeight==null||!Number.isFinite(bodyHeight))return false;
+    const hull={kind:'Patrol',x,z,yaw,bodyHeight};
+    for(const other of this.cars){
+      if(other!==car&&other.active&&sweepPassiveVehicle(hull,x,z,yaw,other)<1)return false;
+    }
+    car.place('Patrol',x,z,yaw);
+    car.bodyHeight=bodyHeight;
+    car.police=true;
+    return true;
   }
   private steerPatrol(car:Vehicle,targetX:number,targetZ:number,speed:number,dt:number){
     if(!this.motionGuard){

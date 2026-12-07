@@ -383,7 +383,23 @@ function solveOutdoorWalk(){
   const fromY=base+player.previousJumpHeight;
   const endGround=city.walkableHeight(player.x,player.z,base+.31+player.previousJumpHeight);
   const requestedY=Math.max(endGround,base-.22)+player.y;
-  const move=worldMotion.moveActor(fromX,fromY,fromZ,player.x,requestedY,player.z,traffic.cars);
+  let move=worldMotion.moveActor(fromX,fromY,fromZ,player.x,requestedY,player.z,traffic.cars);
+  if(move.blocked&&player.previousJumpHeight<.022&&player.y<.05){
+    const x=player.x-fromX,z=player.z-fromZ,length=Math.hypot(x,z);
+    if(length>.001){
+      const stride=.38/length;
+      const rise=city.walkableHeight(fromX+x*stride,fromZ+z*stride,base+.29);
+      if(rise>base+.035){
+        const original={...move};
+        const lift=worldMotion.moveActor(fromX,fromY,fromZ,fromX,rise+.04,fromZ,traffic.cars);
+        const height=lift.y;
+        if(height>=rise+.02){
+          move=worldMotion.moveActor(fromX,height,fromZ,player.x,height,player.z,traffic.cars);
+          if((move.x-original.x)*x+(move.z-original.z)*z<=0)move=original;
+        }else move=original;
+      }
+    }
+  }
   footCeiling=move.y+.10;
   const ground=city.walkableHeight(move.x,move.z,footCeiling);
   const jump=Math.max(0,move.y-ground);
@@ -1319,6 +1335,9 @@ function solidProof(){
           if(flat>.23||!worldMotion.canStand(x,flat,z))continue;
           const hit=worldMotion.cameraHit(x,.69,z,sx,sz,radius+10);
           if(!hit||hit.timeOfImpact<8||Math.abs(hit.normal.y)>.62||!physics.supportsSceneQuery(hit.collider))continue;
+          // Aim at the face itself, so driving diagonally around its shoulder
+          // cannot be mistaken for passing through the terrain.
+          if(-hit.normal.x*sx-hit.normal.z*sz<.90)continue;
           const faceX=x+sx*hit.timeOfImpact,faceZ=z+sz*hit.timeOfImpact;
           if(Math.abs(faceX-feature.x)>feature.w*.62||Math.abs(faceZ-feature.z)>feature.d*.62||
             city.walkableHeight(faceX+sx*4,faceZ+sz*4)<2)continue;
@@ -1526,7 +1545,13 @@ physicsReady.then(ready=>{
   physics=ready;
   worldMotion=new WorldMotion(ready.queryWorld);
   traffic.setMotionGuard(driveableFraction);
-  wanted.setMotionGuard(driveableFraction);
+  wanted.setMotionGuard(driveableFraction,(x,z,yaw)=>{
+    if(!safeWaterExit(x,z))return null;
+    const ground=city.walkableHeight(x,z);
+    return worldMotion.canPark('Patrol',x,ground,z,yaw)?ground:null;
+  },(x,z,riding,observerX,observerZ,observerOnFoot)=>worldMotion.sightBlocked(
+    x,city.walkableHeight(x,z)+(riding?1.02:1.47),z,
+    observerX,city.walkableHeight(observerX,observerZ)+(observerOnFoot?1.47:1.16),observerZ));
   ui.completeStartup(true,!!readSave());loop.start();
   const join=joinCodeFromLocation(location.search);
   if(join&&onlineConfigured)openOnline(join);
