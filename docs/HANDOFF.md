@@ -1,10 +1,9 @@
 # BTA 6ix: handoff to the school Claude Code session
 
-Phases 2–6 are on the stacked review branches listed in section 6. Start with [local load
-measurements](LOAD-TEST.md), the [Detour guide](DETOUR.md), [Online play](ONLINE.md), and the
-[realism scorecard](REALISM.md). Section 9 and [hosting and costs](HOSTING.md) list the items
-that need Rahul or a parent. Review the pull requests in stack order starting with the independent
-landmarks PR #3 and online netcode PR #4.
+Section 6 lists the online phase branches. Rahul merged the independent landmarks PR #3 and the
+stack through PR #8. Phase 6 builds on that combined base. Start with [local load measurements](LOAD-TEST.md),
+the [Detour guide](DETOUR.md), [Online play](ONLINE.md), and the [realism scorecard](REALISM.md).
+Section 9 and [hosting and costs](HOSTING.md) list the items that need Rahul or a parent.
 
 The original transfer record follows. Its restart directions and work-in-progress notes describe
 the December 6 handoff. The owner story and recovery specs are indexed in
@@ -213,11 +212,11 @@ Phases, one branch + PR each, in order:
 
 | # | Phase | Status |
 | --- | --- | --- |
-| 1 | Netcode and lobbies | DONE, PR #4 (`online-netcode`, 420e8a1), open, not merged |
-| 2 | Backend and scale | PR #5, `online-backend`. See [load results](LOAD-TEST.md). |
-| 3 | Online storylines | PR #6, `online-storylines`. See [The Bentonville Detour](DETOUR.md). |
-| 4 | Avatars and outfits | PR #7, `online-avatars`. See [avatar presets](ONLINE.md#avatars-and-outfits). |
-| 5 | Town Shop and earned currencies | PR #8, `online-customization`. See [Town Shop](ONLINE.md#town-shop-and-earned-currency). |
+| 1 | Netcode and lobbies | PR #4, `online-netcode`, merged with the Phase 5 stack. |
+| 2 | Backend and scale | PR #5, `online-backend`, merged with the Phase 5 stack. See [load results](LOAD-TEST.md). |
+| 3 | Online storylines | PR #6, `online-storylines`, merged with the Phase 5 stack. See [The Bentonville Detour](DETOUR.md). |
+| 4 | Avatars and outfits | PR #7, `online-avatars`, merged with the Phase 5 stack. See [avatar presets](ONLINE.md#avatars-and-outfits). |
+| 5 | Town Shop and earned currencies | PR #8, `online-customization`, merged by Rahul. See [Town Shop](ONLINE.md#town-shop-and-earned-currency). |
 | 6 | Realism and interior visual pass | `realism-pass`. See the [matched scenes and scorecard](REALISM.md). |
 
 Run the full suite and smoke tests for each phase. Rescore after the big waves if useful (the original 8
