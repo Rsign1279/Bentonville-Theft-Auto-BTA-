@@ -1809,7 +1809,8 @@ function openDetour(resume:boolean,id:DetourStoryId='detour',restoring=false){
   else if(screen!=='playing')playing(false);
   const launch=++detourLaunch;
   void loadDetour().then(story=>{
-    if(launch!==detourLaunch||screen!=='playing'||online?.inLobbySession)return;
+    if(launch!==detourLaunch||online?.inLobbySession)return;
+    if(screen!=='playing'){if(restoring)resumeDetourWhenClear=true;return}
     if(!detourCanOpen(restoring))return;
     const raw=story.save()??detourRaw;
     story.open(raw,id,resume,undefined,false,storyPresentation&&(!resume||!raw));

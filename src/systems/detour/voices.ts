@@ -81,7 +81,12 @@ export class DetourVoices {
     if (!enabled) this.stop()
   }
 
-  get canReplay() { return this.enabled && !!(this.synth || this.recorded) }
+  get canReplay() {
+    if (!this.enabled) return false
+    if (this.recorded) return true
+    try { return !!this.synth && localEnglishVoices(this.synth.getVoices()).length > 0 }
+    catch { return false }
+  }
 
   speak(line: DetourVoiceLine) {
     this.stop()
