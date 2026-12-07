@@ -20,8 +20,19 @@ const cedar = 0x796547, iron = 0x434d49
 
 function furnishingAt(f: Fabric, kind: Furnishing, x: number, z: number, yaw: number, right: boolean, dirt: boolean, software: boolean) {
   const sin = Math.sin(yaw), cos = Math.cos(yaw)
-  const box = (u: number, y: number, v: number, w: number, h: number, d: number, tint: number) =>
-    f.box(x + u * cos + v * sin, y, z - u * sin + v * cos, w, h, d, tint, 'paint', yaw)
+  const box = (u: number, y: number, v: number, w: number, h: number, d: number, tint: number) => {
+    const px = x + u * cos + v * sin, pz = z - u * sin + v * cos
+    if (!software || !dirt) {
+      f.box(px, y, pz, w, h, d, tint, 'paint', yaw)
+      return
+    }
+    // Coler already draws paint tiles for the trail. Side and seat faces live in that batch.
+    for (const side of [-1, 1]) {
+      if (w >= d * .60) f.shape('tile', px + sin * d * side / 2, y, pz + cos * d * side / 2, w, 1, h, tint, 'paint', yaw, 0, side * Math.PI / 2)
+      if (d >= w * .60) f.shape('tile', px + cos * w * side / 2, y, pz - sin * w * side / 2, d, 1, h, tint, 'paint', yaw + Math.PI / 2, 0, side * Math.PI / 2)
+    }
+    if (h < Math.min(w, d) * .33) f.shape('tile', px, y + h / 2, pz, w, 1, d, tint, 'paint', yaw)
+  }
 
   if (kind === 'delineator') {
     const reflector = right ? 0xe3dfbc : 0xd8b36b

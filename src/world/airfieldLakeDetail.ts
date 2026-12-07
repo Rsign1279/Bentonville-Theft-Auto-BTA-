@@ -130,11 +130,14 @@ function damSegment(f: Fabric, a: Position, b: Position, trimStart: number, trim
   const center = (length + trimStart - trimEnd) / (2 * length)
   const x = a.x + center * dx, z = a.z + center * dz, yaw = Math.atan2(-dz, dx)
   const span = length - trimStart - trimEnd + .13
-  f.box(x, .13, z, span, .35, 8, 0x6b7951, 'paint', yaw)
-  f.box(x, .36, z, span, .42, 6.3, 0x7b8357, 'paint', yaw)
-  f.box(x, .62, z, span, .45, 4.55, 0x859061, 'paint', yaw)
+  f.box(x, .16, z, span, .42, 8, 0x6b7951, 'paint', yaw)
+  f.box(x, .60, z, span, .50, 4.55, 0x859061, 'paint', yaw)
   f.box(x, 1.045, z, span, .4, 1.16, 0xaaa58f, 'stone', yaw)
+  const tier = f.tier
+  f.tier = 'detail'
+  f.box(x, .36, z, span, .42, 6.3, 0x7b8357, 'paint', yaw)
   f.box(x, 1.28, z, span, .09, 1.37, 0xc2bcaa, 'stone', yaw)
+  f.tier = tier
 }
 
 function drawSpillway(f: Fabric, {x, z, yaw}: Position & {yaw: number}, next: Position) {

@@ -21,10 +21,10 @@ const {Scene, Fabric, campuses, WORLD_EDGE, WORLD_WEST, drawCivicBlock, drawCivi
 function recordGeometry() {
   return {
     tier: 'items', parts: [],
-    shape(shape, x, y, z, w, h, d, color, surface = 'paint', yaw = 0, roll = 0) {
-      assert.ok([x, y, z, w, h, d, color, yaw, roll].every(Number.isFinite));
+    shape(shape, x, y, z, w, h, d, color, surface = 'paint', yaw = 0, roll = 0, pitch = 0) {
+      assert.ok([x, y, z, w, h, d, color, yaw, roll, pitch].every(Number.isFinite));
       assert.ok(w > 0 && h > 0 && d > 0);
-      this.parts.push({shape, x, y, z, w, h, d, color, surface, yaw, roll, tier: this.tier});
+      this.parts.push({shape, x, y, z, w, h, d, color, surface, yaw, roll, pitch, tier: this.tier});
     },
     box(...args) { this.shape('box', ...args); },
   };
@@ -107,14 +107,19 @@ const examples = [
 ];
 
 test('roadside geometry stays outside the lane and sidewalk and inside its usable segment', () => {
-  for (const [fixture, sidewalk] of examples) {
+  for (const [fixture, sidewalk] of examples) for (const software of [true, false]) {
     const recorder = recordGeometry();
-    drawRegionalStreetDetail(recorder, [fixture], true);
+    drawRegionalStreetDetail(recorder, [fixture], software);
     assert.ok(recorder.parts.length > 0, `${fixture.name} has roadside details`);
     assert.equal(recorder.tier, 'items');
-    for (const {shape, x, z, w, d, yaw, surface, tier} of recorder.parts) {
-      assert.equal(`${shape}/${surface}/${tier}`, 'box/paint/detail');
-      for (const u of [-w / 2, w / 2]) for (const v of [-d / 2, d / 2]) {
+    const expected = software && fixture.name.startsWith('Coler') ? 'tile/paint/detail' : 'box/paint/detail';
+    for (const {shape, x, z, w, d, yaw, pitch, surface, tier} of recorder.parts) {
+      if (surface === 'lamp') {
+        assert.equal(software, false);
+        assert.equal(shape, 'bulb');
+      } else assert.equal(`${shape}/${surface}/${tier}`, expected);
+      const projectedDepth = d * Math.abs(Math.cos(pitch));
+      for (const u of [-w / 2, w / 2]) for (const v of [-projectedDepth / 2, projectedDepth / 2]) {
         const cx = x + u * Math.cos(yaw) + v * Math.sin(yaw);
         const cz = z - u * Math.sin(yaw) + v * Math.cos(yaw);
         assert.ok(fixture.pointDistance(cx, cz) > sidewalk, `${fixture.name} leaves its full sidewalk clear`);

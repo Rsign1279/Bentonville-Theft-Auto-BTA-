@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {surfaceMaterial,setLighting} from '../core/remasterRendering'
 import {blockFacadeMaterial} from './blockFacades'
+import {lightSoftwareWorldVertices} from './lowWorldLighting'
 import type {VisitStaticShadowPool} from '../core/staticShadowBatches'
 
 const signalCells={greenNS:0,redNS:1,greenEW:2,redEW:3} as const
@@ -153,6 +154,9 @@ export class Fabric {
     }
     this.mat={paint:new T.MeshLambertMaterial(),brick:software?this.simpleSurfaces.brick:surfaceMaterial('brick'),stone:software?this.simpleSurfaces.stone:surfaceMaterial('stone'),road:software?this.flatRoad:surfaceMaterial('asphalt'),paving:software?this.simpleSurfaces.paving:surfaceMaterial('paving'),turf:software?new T.MeshLambertMaterial():turfMaterial(),water:new T.MeshPhongMaterial({color:0xffffff,specular:0x829b9b,shininess:40}),glass:new T.MeshPhongMaterial({shininess:24,specular:0x9cb8b6}),window:glow(),churchWindow:churchGlass(),lamp:glow(),letter,sash,sashLit,facade:blockFacadeMaterial(software),signal}
     for(const k of ['window','lamp'] as const)this.mat[k].onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n totalEmissiveRadiance *= diffuseColor.rgb;')}
+    if(software)for(const k of ['paint','brick','stone','paving','window','lamp','facade','sash','sashLit'] as const){
+      lightSoftwareWorldVertices(this.mat[k] as T.MeshLambertMaterial)
+    }
   }
   shape(shape:Shape,x:number,y:number,z:number,w:number,h:number,d:number,color:number,surface:Surface='paint',yaw=0,roll=0,pitch=0,cell=-1){
     if(shape==='ball'&&Math.max(w,h,d)<.6)shape='bulb'

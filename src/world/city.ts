@@ -129,7 +129,7 @@ export class City{
     this.landmarks=new DowntownLandmarks(this.f,buildings,software)
     this.obstacles.push(...this.landmarks.towerSupports)
     this.squareDetails=new SquareDetails(scene,software)
-    this.square();this.museum();this.districts();buildCampuses(this.f,this.walkable,this.obstacles);this.venueEntrances();this.landscape()
+    this.square();this.museum();this.districts();buildCampuses(this.f,this.walkable,this.obstacles,software);this.venueEntrances();this.landscape()
     this.fountain=new SquareFountainWater(scene,software)
   }
   walkableHeight(x:number,z:number){return this.walkable.height(x,z)}

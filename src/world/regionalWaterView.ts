@@ -26,8 +26,9 @@ export function lakeTerrainGeometry() {
     else hole.lineTo(x, y)
   }
   hole.closePath()
-  // Match the flat ground's subdivisions so distant terrain preserves road depth.
-  const edge = 4700, span = edge / 2
+  // Split the lake ground into four panels for depth precision while keeping the
+  // complete shoreline within the indexed terrain budget.
+  const edge = 4700, span = edge
   const tiles: T.ShapeGeometry[] = []
   for (let y = -edge; y < edge; y += span) for (let x = -edge; x < edge; x += span) {
     const shape = new T.Shape()
@@ -85,7 +86,44 @@ const lakeCoords = `
   float phaseA() { return dot(world.xz,waveA)+time*1.55; }
   float phaseB() { return dot(world.xz,waveB)-time*1.25; }`
 
-function lakeMaterial(floor: boolean) {
+const softwareBed = `
+        float edge=smoothstep(.79,1.0,radius);
+        vec3 mud=mix(vec3(.072,.117,.095),vec3(.39,.327,.201),edge);
+        float sunlight=.12;
+        if (cameraPosition.y<.19) {
+          float wave=.5+.5*sin(dot(world.xz,vec2(.78,.51))+time*2.1);
+          float wave2=wave*wave;
+          sunlight=wave2*wave2;
+        }
+        float light=.19+daylight*(.57+.25*edge+.25*sunlight)*mix(.92,.65,wet);
+        gl_FragColor=vec4(mud*light*(.9+.2*bedMottle),1.0);`
+
+const softwareSurface = `
+        float depth=1.0-smoothstep(.79,1.0,radius);
+        vec3 incoming=normalize(cameraPosition-world);
+        float ripple=cos(phaseA());
+        float waveEdge=clamp((1.0-radius)*16.0,0.0,1.0);
+        float incidence=abs(incoming.y-.083*waveEdge*ripple*dot(waveA,incoming.xz));
+        float g=1.0-min(incidence,1.0);
+        float g2=g*g;
+        float grazing=g2*g2*g;
+        vec3 reflection=mix(vec3(.026,.068,.113),vec3(.32,.47,.55),daylight);
+        vec3 turquoise=mix(vec3(.09,.28,.21),vec3(.016,.086,.104),depth);
+        vec3 color=mix(turquoise*(.2+.81*daylight),reflection,grazing*.77);
+        float glint=clamp((dot(incoming,vec3(.719,.446,-.533))+.006*ripple-.91)*11.11,0.0,1.0);
+        color+=glint*glint*glint*daylight*(1.0-.65*wet)*vec3(.49,.38,.20);
+        float foam=smoothstep(.978,.999,radius)*(.62+.38*ripple);
+        color=mix(color,vec3(.39,.51,.41)*(.26+.74*daylight),foam*.45);
+        float alpha=clamp(mix(.13,.88,depth)+grazing*.48+foam*.15,0.0,.99);
+        if (cameraPosition.y<.19) {
+          color=mix(vec3(.021,.09,.113),reflection,(1.0-grazing)*.7)*(.27+.73*daylight);
+          alpha=mix(.91,.27,1.0-grazing);
+        }
+        gl_FragColor=vec4(color,alpha);`
+
+function lakeMaterial(floor: boolean, software = false) {
+  const lowBed = software && floor
+  const bedVarying = lowBed ? 'varying float bedMottle;' : ''
   return new T.ShaderMaterial({
     uniforms: T.UniformsUtils.merge([T.UniformsLib.fog, {
       time: { value: 0 }, daylight: { value: 1 }, wet: { value: 0 }, detail: { value: 1 },
@@ -97,11 +135,13 @@ function lakeMaterial(floor: boolean) {
     forceSinglePass: !floor,
     vertexShader: `
       ${lakeCoords}
+      ${bedVarying}
       #include <fog_pars_vertex>
       void main() {
         vec3 local=position;
         lake=position.xz/vec2(${northLake.radiusX.toFixed(1)},${northLake.radiusZ.toFixed(1)});
         world=(modelMatrix*vec4(position,1.0)).xyz;
+        ${lowBed ? 'bedMottle=.5+.5*sin(world.x*.29+world.z*.35);' : ''}
         ${floor ? '' : 'local.y+=edgeWave()*(.062*sin(phaseA())+.035*sin(phaseB()));'}
         vec4 mvPosition=modelViewMatrix*vec4(local,1.0);
         gl_Position=projectionMatrix*mvPosition;
@@ -109,10 +149,11 @@ function lakeMaterial(floor: boolean) {
       }`,
     fragmentShader: `
       ${lakeCoords}
+      ${bedVarying}
       #include <fog_pars_fragment>
       void main() {
         float radius=length(lake);
-        ${floor ? `
+        ${software ? floor ? softwareBed : softwareSurface : floor ? `
         float edge=smoothstep(.79,1.0,radius);
         float grain=.5+.5*cos(world.x*9.42+world.z*3.7)*sin(world.x*6.2-world.z*10.53);
         float rock=.5+.5*sin(world.x*.67+world.z*1.23)*sin(world.z*.78);
@@ -264,8 +305,10 @@ export class RegionalWaterView {
   readonly root = new T.Group()
   private readonly bedGeometry = [lakeDisc(true, 18), lakeDisc(true, 9)]
   private readonly waveGeometry = [lakeDisc(false, 12), lakeDisc(false, 6)]
-  private readonly floor = new T.Mesh(this.bedGeometry[0], lakeMaterial(true))
-  private readonly surface = new T.Mesh(this.waveGeometry[0], lakeMaterial(false))
+  private readonly bedMaterial = [lakeMaterial(true), lakeMaterial(true, true)]
+  private readonly waveMaterial = [lakeMaterial(false), lakeMaterial(false, true)]
+  private readonly floor = new T.Mesh(this.bedGeometry[0], this.bedMaterial[0])
+  private readonly surface = new T.Mesh(this.waveGeometry[0], this.waveMaterial[0])
   private readonly dock = launchDock()
   private readonly swimmer = new T.InstancedMesh(new T.IcosahedronGeometry(1, 1),
     new T.MeshLambertMaterial(), 12)
@@ -353,6 +396,8 @@ export class RegionalWaterView {
     const lod = software ? 1 : 0
     this.floor.geometry = this.bedGeometry[lod]
     this.surface.geometry = this.waveGeometry[lod]
+    this.floor.material = this.bedMaterial[lod]
+    this.surface.material = this.waveMaterial[lod]
     this.dock.visible = nearShore
     this.fish.visible = this.plants.visible = marine && (underwater || !software)
     this.shafts.visible = underwater && !software && brightness > .33 && wet < .86

@@ -12,16 +12,16 @@ type Sign = {x: number; z: number; yaw: number; lines: [string, string]}
 const iron = 0x3c4746, white = 0xf4f2ea, trim = 0xd8d0bd, asphalt = 0x55585a, walk = 0xc7bea8
 
 /** Builds the civic landmarks into the shared static batches (no new materials). */
-export function buildCampuses(f: Fabric, walkable: WalkableSurface, obstacles: Obstacle[]) {
+export function buildCampuses(f: Fabric, walkable: WalkableSurface, obstacles: Obstacle[], software: boolean) {
   for (const c of campusList) {
     lot(f, walkable, c)
-    for (const b of c.blocks) block(f, b, c)
+    for (const b of c.blocks) block(f, b, c, software)
     for (const g of c.grounds ?? []) ground(f, walkable, g)
     drawCivicGrounds(f, c)
     if (c.id === 'airport') drawThadenFieldDetail(f)
     if (c.entrance) facadeSigns(f, c)
     monument(f, c.sign)
-    if (c.stadium) stadium(f, walkable, c.stadium)
+    if (c.stadium) stadium(f, walkable, c.stadium, software)
     if (c.board) eventsBoard(f, c.board.x, c.board.z)
     obstacles.push(...campusSolids(c))
   }
@@ -68,8 +68,8 @@ function lot(f: Fabric, walkable: WalkableSurface, c: Campus) {
   f.box(e.x, .105, (z0 + z1) / 2, 7, .04, z1 - z0, walk)
 }
 
-function block(f: Fabric, b: Block, c: Campus) {
-  if (drawSchoolBlock(f, b, c) || drawCivicBlock(f, b, c)) return
+function block(f: Fabric, b: Block, c: Campus, software: boolean) {
+  if (drawSchoolBlock(f, b, c, software) || drawCivicBlock(f, b, c)) return
   const {x, z, w, d, h} = b
   if (b.kind === 'glass') {
     const face = faceOf(c), across = face === 'E' || face === 'W'
@@ -319,7 +319,7 @@ function eventsBoard(f: Fabric, x: number, z: number) {
   for (let i = 0; i < 4; i++) f.box(x - 1 + i * .66, 1.35, z - .47, .5, .5, .02, [0xf2c76a, 0x9fd0e6, 0xe79a8c, 0xc8e08a][i])
 }
 
-function stadium(f: Fabric, walkable: WalkableSurface, s: NonNullable<Campus['stadium']>) {
+function stadium(f: Fabric, walkable: WalkableSurface, s: NonNullable<Campus['stadium']>, software: boolean) {
   const {x, z} = s, parts = stadiumParts(s)
   // Six-lane track: straights plus semicircular ends.
   f.box(x, .03, z, 110, .06, 65, 0xa4553d)
@@ -374,5 +374,5 @@ function stadium(f: Fabric, walkable: WalkableSurface, s: NonNullable<Campus['st
   }
   // A few shade trees at the gates.
   tree(f, x - 91, z + 30, 8, 3.4, 0x67814c, .3); tree(f, x - 91, z - 30, 8.5, 3.6, 0x7d9055, .6)
-  drawSchoolStadium(f, s)
+  drawSchoolStadium(f, s, software)
 }
