@@ -243,9 +243,9 @@ try {
   // Concurrent upgrades can reach the Durable Object in any order.
   await waitFor(() => contenders.every(c => c.welcome || c.closed !== null), 'small lobby');
   const admitted = contenders.filter(c => c.welcome);
-  const refused = contenders.filter(c => !c.welcome);
+  const overflow = contenders.filter(c => !c.welcome);
   ok(admitted.length === 2 && admitted.every(c => c.closed === null && c.welcome.max === 2)
-    && refused.length === 1 && refused[0].closed === 4005 && refused[0].of('err')[0]?.code === 'full',
+    && overflow.length === 1 && overflow[0].closed === 4005 && overflow[0].of('err')[0]?.code === 'full',
   'lobby size is configurable');
 
   // --- Anonymous profiles: create, play with the token, server-measured progress, restore, delete.
