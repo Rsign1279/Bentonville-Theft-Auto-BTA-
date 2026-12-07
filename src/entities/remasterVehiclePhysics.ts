@@ -76,6 +76,10 @@ const profiles: Record<RemasterKind, Profile> = {
   Patrol: {mass: 1760, length: 4.42, width: 2.04, wheelbase: 2.66, radius: .35, rest: .27, spring: 29, damping: 2.8, frontWeight: .56, acceleration: 9.4, braking: 9.7, steering: .60, grip: 1.12, top: 45, drive: 'AWD'}
 };
 
+export function nominalDriveProfile(kind: string): Readonly<Pick<Profile, 'top' | 'acceleration' | 'grip' | 'braking'>> {
+  return Object.hasOwn(profiles, kind) ? profiles[kind as RemasterKind] : profiles.Courier;
+}
+
 const gravity = 9.81;
 const wallHeight = 16;
 const chassisRound = .065;
@@ -377,6 +381,7 @@ export class RemasterVehiclePhysics{
 
     const engineAllowed = controls.engineAllowed !== false;
     const reverse = engineAllowed && gasInput < .05 && brakeInput > .05 && signed < .38 && !controls.handbrake;
+    v.reverseDrive = reverse;
     const service = reverse ? 0 : Math.max(this.brake, signed < -.35 ? this.throttle : 0);
     v.braking = service > .06 || this.handbrake > .13;
     const condition = ramp(1 - v.damage / 110, 0, 1);

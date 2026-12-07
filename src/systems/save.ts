@@ -1,5 +1,5 @@
 export type RegionalSave={story?:unknown,recreation?:unknown,weather?:unknown,fleet?:unknown,planning?:unknown,reactions?:unknown,training?:unknown,outdoors?:unknown,landmarks?:unknown,wardrobe?:unknown,outfitter?:unknown,regionalPursuit?:boolean,detour?:unknown};
-export type SaveData={version:1,x:number,z:number,yaw:number,cash:number,health:number,hour:number,stars:number,activities:unknown,vehicle:null|{kind:string,color:number,damage:number,odometer:number},regional?:RegionalSave};
+export type SaveData={version:1,x:number,z:number,yaw:number,cash:number,health:number,armor?:number,hour:number,stars:number,activities:unknown,vehicle:null|{kind:string,color:number,damage:number,odometer:number},regional?:RegionalSave};
 const key='ozark-after-hours.slot.1';
 export const saveGame=(s:SaveData)=>{try{localStorage.setItem(key,JSON.stringify(s));return true}catch{return false}};
 const vehicleKinds=new Set(['Courier','Wagon','Sprint','GT','Patrol','Bike']);
@@ -11,6 +11,7 @@ export function readSave():SaveData|null {
     const v=s.vehicle,vehicle=v&&vehicleKinds.has(v.kind)&&[v.color,v.damage,v.odometer].every(Number.isFinite)
       ?{kind:v.kind,color:v.color,damage:Math.max(0,Math.min(100,v.damage)),odometer:Math.max(0,v.odometer)}:null;
     const regional=s.regional&&typeof s.regional==='object'&&!Array.isArray(s.regional)?s.regional:undefined;
-    return {version:1,x:s.x,z:s.z,yaw:s.yaw,cash:Math.max(0,s.cash),health:Math.max(1,Math.min(100,s.health)),hour:s.hour,stars:Math.trunc(Math.max(0,Math.min(regional?.regionalPursuit===true?6:3,s.stars))),activities:s.activities,vehicle,...(regional?{regional}:{})};
+    const armor=Number.isFinite(s.armor)?Math.max(0,Math.min(100,s.armor)):undefined;
+    return {version:1,x:s.x,z:s.z,yaw:s.yaw,cash:Math.max(0,s.cash),health:Math.max(1,Math.min(100,s.health)),hour:s.hour,stars:Math.trunc(Math.max(0,Math.min(regional?.regionalPursuit===true?6:3,s.stars))),activities:s.activities,vehicle,...(armor===undefined?{}:{armor}),...(regional?{regional}:{})};
   }catch{return null}
 }

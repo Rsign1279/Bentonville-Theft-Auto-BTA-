@@ -15,6 +15,7 @@ const GRAVITY = 9.81;
 export class Player extends Ped {
   vy=0;health=100;speed=0;
   previousX=0;previousZ=0;
+  private protection=0;
   private previousY=0;private previousYaw=0;
   private floor=0;private previousFloor=0;
   private ground=(x:number,z:number)=>0;
@@ -35,6 +36,18 @@ export class Player extends Ped {
 
   get appearance(){return this.heroAppearance}
   get previousJumpHeight(){return this.previousY}
+  get armor(){return this.protection}
+
+  setArmor(value=0){
+    this.protection=Number.isFinite(value)?clamp(value,0,100):0;
+  }
+
+  applyDamage(amount:number){
+    if(!Number.isFinite(amount)||amount<=0)return;
+    const absorbed=Math.min(this.protection,amount);
+    this.protection-=absorbed;
+    this.health=Math.max(0,this.health-(amount-absorbed));
+  }
 
   stopVerticalMotion(y:number){
     this.y=Math.max(0,y);
@@ -43,7 +56,7 @@ export class Player extends Ped {
 
   reset(){
     this.x=7;this.z=33;this.y=0;this.yaw=-Math.PI/2;
-    this.health=100;this.rider=false;this.active=true;
+    this.health=100;this.protection=0;this.rider=false;this.active=true;
     this.clearLocomotion();
   }
 

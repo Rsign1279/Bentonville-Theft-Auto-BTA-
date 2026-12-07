@@ -1,0 +1,686 @@
+.oz-hud {
+  --hud-edge: clamp(14px, 2.05vw, 30px);
+  --hud-bottom: calc(var(--hud-edge) + env(safe-area-inset-bottom, 0px) + var(--hud-control-clearance, 0px));
+  --hud-left: calc(var(--hud-edge) + env(safe-area-inset-left, 0px));
+  --hud-right: calc(var(--hud-edge) + env(safe-area-inset-right, 0px));
+  --hud-top: calc(var(--hud-edge) + env(safe-area-inset-top, 0px));
+  --radar-size: clamp(148px, 15.2vw, 216px);
+  --dashboard-size: clamp(280px, 30vw, 390px);
+  --hud-muted: #b9c8bb;
+  --hud-health-ink: #b0e2a1;
+  --hud-armor-ink: #a9dced;
+  --hud-dim: #30453d;
+  --hud-surface: linear-gradient(140deg, #23372dfa, #14231ef7 68%);
+  --hud-shadow: 0 8px 22px #080f0baa;
+  --hud-mono: Consolas, "Lucida Console", "Courier New", monospace;
+}
+
+.oz-hud .oz-task {
+  top: var(--hud-top);
+  left: var(--hud-left);
+  border-left-color: var(--amber);
+  background: linear-gradient(110deg, #1a2a23f3, #1a2a23db);
+}
+
+.oz-hud .oz-status {
+  top: var(--hud-top);
+  right: var(--hud-right);
+  min-width: 130px;
+  padding: 6px 10px 7px;
+  border-top: 1px solid #cddbc899;
+  border-right: 2px solid #cddbc85c;
+  background: var(--hud-surface);
+  box-shadow: 0 5px 14px #080f0b66;
+  font-variant-numeric: tabular-nums;
+}
+
+.oz-hud .oz-time {
+  color: var(--hud-muted);
+}
+
+.oz-hud .oz-cash {
+  font-size: clamp(16px, 2vw, 22px);
+}
+
+.oz-hud .oz-stars {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-top: 4px;
+  font: 15px/1 system-ui, sans-serif;
+  letter-spacing: 0;
+  color: #8eaa95;
+}
+
+.oz-stars > * {
+  display: inline-grid;
+  place-items: center;
+  width: 15px;
+  height: 17px;
+  transition: color .18s ease-out;
+}
+
+.oz-stars > .is-active {
+  color: #ffcb8a;
+}
+
+.oz-hud .oz-navigation {
+  left: var(--hud-left);
+  bottom: var(--hud-bottom);
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  width: calc(var(--radar-size) + 16px);
+}
+
+.oz-hud .oz-map-frame {
+  isolation: isolate;
+  overflow: visible;
+  width: var(--radar-size);
+  aspect-ratio: 1;
+  margin: 8px;
+  border: 1px solid #afc4ae;
+  border-radius: 50%;
+  padding: 3px;
+  background: #1b2e26;
+  box-shadow: 0 0 0 2px #17241df5, 0 0 0 7px #284138d4, var(--hud-shadow);
+}
+
+.oz-hud .oz-mini {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+
+.oz-hud .oz-locator {
+  width: 100%;
+  min-width: 0;
+  padding: 2px 4px 2px 8px;
+  border: 1px solid #829e8a82;
+  border-left: 2px solid #adc4ad;
+  background: var(--hud-surface);
+  box-shadow: 0 4px 12px #080f0b60;
+}
+
+.oz-hud .oz-locator b {
+  font-size: 12px;
+  line-height: 1.2;
+}
+
+.oz-hud .oz-locator b.oz-safe::before {
+  margin-bottom: 2px;
+  color: var(--hud-health-ink);
+}
+
+.oz-hud .oz-radar-credit {
+  display: block;
+  pointer-events: auto;
+  padding: 2px 4px;
+  border-radius: 2px;
+  background: #172921ee;
+  color: #dae8d9;
+  font: 8px/1.2 var(--hud-mono);
+  text-decoration-color: #a4beae;
+  text-underline-offset: 2px;
+}
+
+.oz-radar-credit:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 2px;
+}
+
+.oz-hud button.oz-radar-key,
+.oz-dashboard-radio button {
+  pointer-events: auto;
+  touch-action: manipulation;
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid #849e877d;
+  border-radius: 3px;
+  background: #2c4336;
+  color: var(--paper);
+  font: bold 13px/1 var(--hud-mono);
+  transition: background-color .16s ease, border-color .16s ease;
+}
+
+.oz-hud button.oz-radar-key {
+  display: inline-flex;
+  justify-content: center;
+  gap: 4px;
+  flex: none;
+  min-width: 28px;
+  min-height: 27px;
+  padding: 4px;
+  font-size: 9px;
+}
+
+.oz-radar-key kbd {
+  border: 1px solid #849e876e;
+  padding: 0 3px;
+  color: inherit;
+  font-size: 8px;
+  line-height: 13px;
+}
+
+.oz-hud button.oz-radar-key:hover,
+.oz-dashboard-radio button:hover {
+  border-color: #ffce96;
+  background: #365542;
+}
+
+.oz-vitals {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+  padding: 6px 7px 7px;
+  border: 1px solid #829e8a68;
+  background: var(--hud-surface);
+  box-shadow: 0 4px 12px #080f0b60;
+}
+
+.oz-vital {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 3px 4px;
+  min-width: 0;
+}
+
+.oz-vital-label,
+.oz-vital-value {
+  color: #dcebe0;
+  font: 700 9px/1.15 var(--hud-mono);
+  font-variant-numeric: tabular-nums;
+  text-transform: uppercase;
+}
+
+.oz-vital-value {
+  grid-column: 2;
+  grid-row: 1;
+  color: var(--hud-muted);
+}
+
+.oz-vital-label { grid-column: 1; grid-row: 1; }
+.oz-vital :is(.oz-hp, .oz-armor) { grid-row: 2; }
+
+.oz-hud :is(.oz-hp, .oz-armor, .oz-dashboard-track) {
+  display: block;
+  grid-column: 1 / -1;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 1px;
+  background: var(--hud-dim);
+}
+
+.oz-hud :is(.oz-hp, .oz-armor, .oz-dashboard-track) > i {
+  display: block;
+  height: 100%;
+  transform-origin: left center;
+  transition: transform .14s ease-out;
+  background: var(--amber);
+}
+
+.oz-hud .oz-hp > i { background: var(--hud-health-ink); }
+.oz-hud .oz-armor > i { background: var(--hud-armor-ink); }
+
+.oz-hud .oz-readout {
+  bottom: var(--hud-bottom);
+  right: var(--hud-right);
+  left: auto;
+  display: grid;
+  gap: 9px;
+  width: var(--dashboard-size);
+  max-width: none;
+  padding: 11px 13px 10px;
+  text-align: left;
+  border: 1px solid #91aa9085;
+  border-top: 2px solid #edb680;
+  background: linear-gradient(140deg, #23372d, #14231e 68%);
+  box-shadow: 0 5px 12px #080f0b70;
+  contain: layout paint style;
+  will-change: transform;
+  text-shadow: none;
+  font-family: var(--hud-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.oz-dashboard-heading {
+  min-width: 0;
+  padding-bottom: 5px;
+  border-bottom: 1px solid #8ca38d67;
+}
+
+.oz-readout [data-ui="vehicle"] {
+  display: block;
+  overflow: hidden;
+  margin: 2px 0 0;
+  color: #fff2d9;
+  font: 600 clamp(15px, 1.8vw, 24px)/1.06 Georgia, serif;
+  letter-spacing: -.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.oz-dashboard-primary {
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.oz-readout .oz-speed {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+}
+
+.oz-readout .oz-speed strong {
+  color: #fff7e4;
+  font: 800 clamp(40px, 5vw, 69px)/.9 system-ui, sans-serif;
+  letter-spacing: -.08em;
+}
+
+.oz-readout .oz-speed span,
+.oz-gear > span {
+  margin: 0;
+  color: var(--hud-muted);
+  font: 700 10px/1.2 var(--hud-mono);
+  text-transform: uppercase;
+  letter-spacing: .09em;
+}
+
+.oz-gear {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 3px;
+  min-width: 49px;
+  padding: 3px 7px;
+  border: 1px solid #a9c2ab70;
+  background: #162921;
+}
+
+.oz-gear > strong {
+  color: var(--amber);
+  font: 700 24px/1 var(--hud-mono);
+}
+
+.oz-dashboard-meters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px 11px;
+  padding: 7px 0 8px;
+  border-top: 1px solid #a0b39b52;
+  border-bottom: 1px solid #a0b39b52;
+}
+
+.oz-dashboard-meter {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: 3px 5px;
+  min-width: 0;
+  color: #e0e9de;
+  font: 700 10px/1.2 var(--hud-mono);
+}
+
+.oz-dashboard-meter:first-child {
+  grid-column: 1 / -1;
+}
+
+.oz-dashboard-meter :is(span, strong) {
+  margin: 0;
+  font-size: inherit;
+  letter-spacing: 0;
+}
+
+.oz-dashboard-meter strong {
+  min-width: 0;
+  color: var(--hud-muted);
+  text-align: right;
+}
+
+.oz-dashboard-meter .oz-dashboard-track > i {
+  background: #abd9b0;
+}
+
+.oz-dashboard-meter:first-child .oz-dashboard-track > i {
+  background: #ffc48c;
+}
+
+.oz-dashboard-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.oz-dashboard-stat {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  padding: 5px 3px;
+  border-left: 1px solid #7c97856e;
+  background: #20382b;
+  text-align: center;
+}
+
+.oz-dashboard-stat > span {
+  margin: 0;
+  color: var(--hud-muted);
+  font: 700 clamp(8px, .88vw, 10px)/1.15 var(--hud-mono);
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+}
+
+.oz-dashboard-stat strong {
+  color: #fff1d8;
+  font: 700 clamp(10px, 1.12vw, 13px)/1.15 var(--hud-mono);
+  overflow-wrap: anywhere;
+}
+
+.oz-dashboard-radio {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  padding-top: 7px;
+  border-top: 1px solid #9eaf9666;
+}
+
+.oz-radio-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.oz-readout [data-ui="station"] {
+  display: block;
+  margin: 0;
+  overflow: hidden;
+  color: #ffd1a0;
+  font: 700 clamp(10px, 1.1vw, 12px)/1.2 var(--hud-mono);
+  letter-spacing: .02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.oz-readout .oz-radio-track {
+  width: 100%;
+  max-width: none;
+  margin-top: 2px;
+  overflow: hidden;
+  color: #e1e8d7;
+  font: 11px/1.25 system-ui, sans-serif;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.oz-radio-controls {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 4px;
+}
+
+.oz-dashboard-radio button {
+  min-width: 30px;
+  min-height: 29px;
+  padding: 0 6px;
+}
+
+.oz-ui .oz-dashboard-radio button:focus-visible { outline-offset: 1px; }
+
+.oz-dashboard-radio button > svg {
+  width: 15px;
+  height: 15px;
+}
+
+.oz-dashboard-radio .oz-radio-keys {
+  padding: 1px 3px;
+  font-size: 8px;
+  line-height: 13px;
+}
+
+.oz-hud .oz-touch-seat {
+  display: none;
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--hud-bottom) + 83px);
+  translate: -50% 0;
+  pointer-events: auto;
+  touch-action: manipulation;
+  min-height: 44px;
+  padding: 7px 16px;
+  border: 1px solid #ddbc8d;
+  border-left: 3px solid var(--amber);
+  border-radius: 3px;
+  background: var(--hud-surface);
+  box-shadow: 0 4px 12px #080f0b88;
+  color: #fff2d9;
+  font: 700 11px/1.2 var(--hud-mono);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.oz-hud .oz-breath {
+  bottom: var(--hud-bottom);
+  right: var(--hud-right);
+}
+
+@media (min-width: 661px) {
+  .oz-hud:has(.oz-readout:not([hidden])) .oz-prompt {
+    left: calc(var(--hud-left) + var(--radar-size) + 28px);
+    right: calc(var(--hud-right) + var(--dashboard-size) + 16px);
+    bottom: var(--hud-bottom);
+    width: max-content;
+    max-width: min(450px, calc(100% - var(--hud-left) - var(--hud-right) - var(--dashboard-size) - var(--radar-size) - 44px));
+    margin-inline: auto;
+    transform: none;
+  }
+}
+
+@media (max-width: 660px) {
+  .oz-hud {
+    --hud-edge: 9px;
+    --radar-size: clamp(78px, 27vw, 143px);
+    --dashboard-size: min(64vw, calc(100% - var(--radar-size) - var(--hud-left) - var(--hud-right) - 25px));
+  }
+
+  .oz-hud .oz-task { padding: 6px 9px; }
+  .oz-hud .oz-task b { font-size: 12px; }
+  .oz-hud .oz-status { min-width: 104px; padding: 4px 6px 5px; }
+  .oz-hud .oz-stars { gap: 2px; font-size: 13px; }
+  .oz-stars > * { width: 14px; }
+  .oz-hud .oz-navigation { gap: 4px; }
+  .oz-hud .oz-locator b { font-size: 10px; }
+  .oz-hud .oz-locator b.oz-safe { overflow-wrap: anywhere; }
+  .oz-vitals { gap: 4px; padding-inline: 4px; }
+  .oz-vital { gap: 2px; }
+  .oz-vital-label, .oz-vital-value { font-size: 8px; }
+  .oz-hud .oz-readout { gap: 6px; padding: 8px; }
+  .oz-readout .oz-speed strong { font-size: clamp(30px, 10vw, 46px); }
+  .oz-gear { gap: 2px; min-width: 39px; }
+  .oz-gear > strong { font-size: 20px; }
+  .oz-dashboard-meters { gap: 6px; padding-block: 5px; }
+  .oz-dashboard-meter { font-size: 9px; }
+  .oz-dashboard-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px; }
+  .oz-dashboard-stat { grid-template-columns: minmax(0, 1fr); gap: 2px; text-align: left; }
+  .oz-dashboard-stat > span { font-size: 9px; overflow-wrap: normal; }
+  .oz-dashboard-stat strong { font-size: 9px; }
+  .oz-readout .oz-radio-track { font-size: 10px; white-space: normal; }
+  .oz-dashboard-radio .oz-radio-keys { display: none; }
+  .oz-hud:has(.oz-readout:not([hidden])) .oz-prompt { bottom: calc(var(--hud-bottom) + 234px); }
+}
+
+@media (max-width: 360px) and (min-height: 431px) {
+  .oz-hud .oz-locator {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+    padding: 4px;
+  }
+
+  .oz-hud .oz-locator b { white-space: normal; }
+  .oz-hud .oz-locator b.oz-safe {
+    display: block;
+    overflow: visible;
+    -webkit-line-clamp: unset;
+  }
+}
+
+@media (max-height: 525px) and (min-width: 661px) {
+  .oz-hud {
+    --hud-edge: 10px;
+    --radar-size: clamp(104px, 24vh, 126px);
+    --dashboard-size: clamp(255px, 39vw, 350px);
+  }
+
+  .oz-hud .oz-navigation { gap: 4px; }
+  .oz-hud .oz-readout { gap: 6px; padding: 8px 10px; }
+  .oz-readout .oz-speed strong { font-size: 42px; }
+  .oz-dashboard-heading { padding-bottom: 3px; }
+  .oz-dashboard-meters { grid-template-columns: repeat(3, minmax(0, 1fr)); padding-block: 5px; gap: 5px; }
+  .oz-dashboard-meter:first-child { grid-column: auto; }
+  .oz-dashboard-meter { grid-template-columns: 1fr; gap: 2px; }
+  .oz-dashboard-meter strong { text-align: left; }
+  .oz-dashboard-stat { gap: 3px; padding-block: 3px; }
+  .oz-dashboard-radio { padding-top: 4px; }
+}
+
+@media (pointer: coarse) {
+  .oz-hud button.oz-radar-key,
+  .oz-dashboard-radio button { min-width: 44px; min-height: 44px; }
+
+  .oz-hud .oz-locator { min-height: 46px; }
+  .oz-radar-key kbd, .oz-dashboard-radio .oz-radio-keys { display: none; }
+  .oz-hud .oz-touch-seat { display: block; }
+
+  .oz-hud:has(.oz-readout:not([hidden])) .oz-touch-seat {
+    bottom: calc(var(--hud-bottom) + 56px);
+  }
+}
+
+@media (max-width: 660px) and (pointer: coarse) {
+  .oz-hud .oz-touch-seat,
+  .oz-hud:has(.oz-readout:not([hidden])) .oz-touch-seat {
+    bottom: min(calc(var(--hud-bottom) + 305px), calc(100% - var(--hud-top) - 56px));
+  }
+
+  .oz-hud:has(.oz-touch-seat:not([hidden])) .oz-prompt {
+    bottom: min(calc(var(--hud-bottom) + 357px), calc(100% - var(--hud-top) - 52px));
+  }
+
+  .oz-ui:has(.oz-hud:not([hidden]) .oz-touch-seat:not([hidden])) > .oz-toast {
+    bottom: max(50%, min(422px, calc(100% - 90px)));
+  }
+}
+
+@media (max-width: 660px) and (max-height: 430px) {
+  .oz-hud { --radar-size: clamp(83px, 25vh, 124px); }
+  .oz-hud .oz-readout { gap: 4px; padding: 6px; }
+  .oz-dashboard-heading { padding-bottom: 3px; }
+  .oz-dashboard-meters { grid-template-columns: 1fr 1fr 1fr; grid-auto-flow: column; padding-block: 4px; }
+  .oz-dashboard-meter:first-child { grid-column: auto; }
+  .oz-dashboard-meter { grid-template-columns: 1fr; gap: 2px; }
+  .oz-dashboard-meter strong { text-align: left; }
+  .oz-dashboard-radio { padding-top: 3px; }
+  .oz-hud .oz-phone-shortcut { top: calc(var(--hud-top) + 72px); right: var(--hud-right); }
+  .oz-hud .oz-gear-shortcut { top: calc(var(--hud-top) + 75px); left: var(--hud-left); right: auto; }
+  .oz-hud:has(.oz-readout:not([hidden])) .oz-prompt { bottom: calc(var(--hud-bottom) + 183px); }
+  .oz-hud .oz-touch-seat,
+  .oz-hud:has(.oz-readout:not([hidden])) .oz-touch-seat {
+    bottom: min(calc(var(--hud-bottom) + 242px), calc(100% - var(--hud-top) - 58px));
+  }
+  .oz-hud:has(.oz-touch-seat:not([hidden])) .oz-prompt {
+    bottom: min(calc(var(--hud-bottom) + 294px), calc(100% - var(--hud-top) - 54px));
+  }
+}
+
+@media (min-width: 520px) and (max-width: 660px) and (max-height: 430px) {
+  .oz-dashboard-stat { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+
+  .oz-hud:has(.oz-readout:not([hidden])) .oz-touch-seat {
+    left: calc(100% - var(--hud-right) - var(--dashboard-size) / 2);
+  }
+
+  .oz-hud:has(.oz-readout:not([hidden])) .oz-prompt {
+    left: calc(var(--hud-left) + var(--radar-size) + 22px);
+    right: calc(var(--hud-right) + var(--dashboard-size) + 5px);
+    bottom: var(--hud-bottom);
+    width: auto;
+    max-width: none;
+    padding: 5px;
+    font-size: 10px;
+    transform: none;
+  }
+
+  .oz-ui:has(.oz-hud:not([hidden]) .oz-touch-seat:not([hidden])) > .oz-toast {
+    left: 32%;
+    bottom: 43%;
+    max-width: 135px;
+    padding: 6px;
+    font-size: 10px;
+  }
+}
+
+@media (max-width: 430px) and (max-height: 320px) {
+  .oz-hud {
+    --hud-edge: 5px;
+    --radar-size: 49px;
+  }
+
+  .oz-hud .oz-task { max-width: 50vw; padding: 4px 6px; line-height: 1.25; }
+  .oz-hud .oz-task b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; }
+  .oz-hud .oz-task small { margin: 0; font-size: 7px; }
+  .oz-hud .oz-navigation { gap: 1px; }
+  .oz-hud .oz-map-frame { margin-block: 4px; padding: 2px; }
+  .oz-vitals { grid-template-columns: minmax(0, 1fr); padding: 2px 3px; gap: 2px; }
+  .oz-vital { row-gap: 1px; }
+  .oz-vital :is(.oz-hp, .oz-armor) { height: 3px; }
+  .oz-hud .oz-locator { min-height: 44px; gap: 1px; padding: 0; }
+  .oz-hud .oz-locator b { font-size: 8px; overflow-wrap: anywhere; }
+  .oz-hud .oz-locator b.oz-safe { -webkit-line-clamp: 2; }
+  .oz-hud .oz-radar-credit { padding: 0; font-size: 7px; }
+  .oz-hud .oz-readout { gap: 3px; padding: 4px 5px; }
+  .oz-readout [data-ui="vehicle"] { font-size: 13px; }
+  .oz-readout .oz-speed strong { font-size: 26px; }
+  .oz-readout .oz-speed span, .oz-gear > span { font-size: 8px; }
+  .oz-gear { gap: 1px; padding: 2px 5px; }
+  .oz-gear > strong { font-size: 14px; }
+  .oz-dashboard-meters { gap: 4px; padding-block: 2px; }
+  .oz-dashboard-meter { font-size: 8px; }
+  .oz-dashboard-stat { grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: 2px; }
+  .oz-dashboard-stat > span, .oz-dashboard-stat strong { font-size: 8px; }
+  .oz-dashboard-radio { padding-top: 2px; }
+
+  .oz-hud .oz-touch-seat,
+  .oz-hud:has(.oz-readout:not([hidden])) .oz-touch-seat {
+    left: var(--hud-left);
+    bottom: calc(var(--hud-bottom) + var(--radar-size) + 104px);
+    translate: none;
+    max-width: calc(var(--radar-size) + 16px);
+    padding-inline: 4px;
+    font-size: 9px;
+    white-space: normal;
+  }
+
+  .oz-hud:has(.oz-touch-seat:not([hidden])) .oz-prompt {
+    left: calc(var(--hud-left) + var(--radar-size) + 20px);
+    bottom: calc(var(--hud-bottom) + 152px);
+    width: 104px;
+    padding: 5px;
+    font-size: 9px;
+    transform: none;
+  }
+
+  .oz-ui:has(.oz-hud:not([hidden]) .oz-touch-seat:not([hidden])) > .oz-toast {
+    left: 56%;
+    bottom: 70%;
+    max-width: 110px;
+    padding: 5px;
+    font-size: 9px;
+  }
+}

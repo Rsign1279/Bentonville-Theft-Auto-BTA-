@@ -48,6 +48,7 @@ const blend = (from: number, to: number, alpha: number) => from + (to - from) * 
 const blendSpin = (from: number, to: number, alpha: number) => from + angleDelta(from, to) * alpha;
 const bikeWheelbase = 1.3;
 const smooth = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
+export const bikeDriveProfile = {top: 15, acceleration: 6, braking: 8.8, grip: .86} as const;
 
 export class Vehicle {
   x=0;z=0;yaw=0;vx=0;vz=0;speed=0;steer=0;roll=0;odometer=0;damage=0;impact=0;active=false;traffic=false;occupied=false;police=false;
@@ -58,6 +59,7 @@ export class Vehicle {
   bodyHeight = 0;
   pitch = 0;
   braking = false;
+  reverseDrive = false;
   readonly wheelMotion = Array.from({length: 4}, () => ({
     travel: 0, angle: 0, spin: 0, lastTravel: 0, lastAngle: 0, lastSpin: 0,
   }));
@@ -74,7 +76,7 @@ export class Vehicle {
 
   resetRideMotion() {
     this.pedal = this.bodyHeight = this.pitch = this.roll = this.steer = 0;
-    this.braking = false;
+    this.braking = this.reverseDrive = false;
     for (const wheel of this.wheelMotion) {
       wheel.travel = wheel.angle = wheel.spin = wheel.lastTravel = wheel.lastAngle = wheel.lastSpin = 0;
     }
@@ -96,16 +98,16 @@ export class Vehicle {
     const grip = (1 - wet * .33) * (handbrake ? .63 : 1);
     const rolling = .24 + .10 * Math.abs(speed) + .005 * speed * speed;
     const hardBrake = speed * this.pedal < -.3;
-    const maxSpeed = 15 * (.40 + .60 * condition);
+    const maxSpeed = bikeDriveProfile.top * (.40 + .60 * condition);
     const pedalling = (1 - .76 * clamp(speed / maxSpeed, 0, 1)) * clamp((maxSpeed - speed) / 1.4, 0, 1);
-    const drive = this.damage >= 100 ? 0 : this.pedal < 0 ? this.pedal * 4.8 : this.pedal * 6.0 * pedalling;
-    const acceleration = hardBrake ? this.pedal * 8.8 * grip : drive;
+    const drive = this.damage >= 100 ? 0 : this.pedal < 0 ? this.pedal * 4.8 : this.pedal * bikeDriveProfile.acceleration * pedalling;
+    const acceleration = hardBrake ? this.pedal * bikeDriveProfile.braking * grip : drive;
     const rollingStep = dt * (rolling + (handbrake ? 7.8 * grip : 0));
     const propelled = speed + dt * acceleration * (hardBrake ? 1 : condition);
     const forward = clamp(Math.sign(propelled) * Math.max(0, Math.abs(propelled) - rollingStep), -6.4, maxSpeed);
 
     const wheelAngle = this.steer * .56 / (1 + (Math.abs(forward) / 8) ** 1.55);
-    const corneringLimit = gravity * grip * .86 / Math.max(1, Math.abs(forward));
+    const corneringLimit = gravity * grip * bikeDriveProfile.grip / Math.max(1, Math.abs(forward));
     const turnRate = clamp(forward * Math.tan(wheelAngle) / bikeWheelbase, -corneringLimit, corneringLimit);
     const yawStep = turnRate * dt;
     this.yaw += yawStep;
@@ -114,6 +116,7 @@ export class Vehicle {
     const across = lateral * cosTurn - forward * sinTurn;
     const sideways = across - clamp(across * smooth(12, dt), -gravity * grip * dt, gravity * grip * dt);
     this.speed = forward * cosTurn + lateral * sinTurn;
+    this.reverseDrive = this.speed < 0 && drive < 0 && !hardBrake;
     const sx = Math.sin(this.yaw), cz = Math.cos(this.yaw);
     this.vx = sx * this.speed + cz * sideways;
     this.vz = cz * this.speed - sx * sideways;

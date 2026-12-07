@@ -1,7 +1,7 @@
 type Layout={name:string;steering:number;walk:number;lookX:number;lookY:number;throttle:number;brake:number;curve:number;stickDeadzone:number;triggerDeadzone:number;buttons:Readonly<Record<number,string>>};
 const standard:Layout={
   name:'standard',steering:0,walk:1,lookX:2,lookY:3,throttle:7,brake:6,curve:1.45,stickDeadzone:.12,triggerDeadzone:.025,
-  buttons:{0:'Space',1:'KeyF',2:'KeyR',3:'KeyC',4:'KeyE',8:'KeyM',9:'KeyP',12:'KeyU'},
+  buttons:{0:'Space',1:'KeyF',2:'KeyR',3:'KeyC',4:'KeyE',8:'KeyM',9:'KeyP',12:'KeyU',13:'ArrowDown'},
 };
 const profiles=[
   {test:/xbox 360|xinput standard gamepad/i, layout:{...standard,name:'xinput-360'}},

@@ -5,9 +5,27 @@ export class Input {
   readonly pad:OzarkPad;
   constructor(canvas:HTMLCanvasElement,press:(s:string)=>void,playing:()=>boolean){
     this.pad=new OzarkPad(press,playing);
-    window.addEventListener('keydown',e=>{const target=e.target as HTMLElement|null;if (typeof target?.matches==='function' && target.matches('input,select') && !playing()) return;
-      if(playing()&&['Space','Tab','ArrowDown','ArrowUp'].includes(e.code))e.preventDefault();
-      this.pad.keyboard();this.keys.add(e.code);if(!e.repeat)press(e.code);});
+    window.addEventListener('keydown', e => {
+      const target = e.target as HTMLElement | null;
+      if (target?.isContentEditable || target?.matches?.('input,select,textarea')) return;
+      const active = playing();
+
+      const activate = e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter';
+      if (activate && target?.matches?.('.oz-hud button[data-action]')) {
+        this.pad.keyboard();
+        return;
+      }
+
+      if (active && e.code === 'Tab') {
+        this.pad.keyboard();
+        if (document.pointerLockElement === canvas) e.preventDefault();
+        return;
+      }
+      if (active && (e.code === 'Space' || e.code === 'ArrowDown' || e.code === 'ArrowUp')) e.preventDefault();
+      this.pad.keyboard();
+      this.keys.add(e.code);
+      if (!e.repeat) press(e.code);
+    });
     window.addEventListener('keyup',e=>this.keys.delete(e.code));
     window.addEventListener('blur',()=>this.clear());
     canvas.addEventListener('click',()=>{if(playing())this.lock(canvas)});

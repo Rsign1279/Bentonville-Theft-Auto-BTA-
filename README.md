@@ -24,7 +24,8 @@ Node.js 22 is supported. The build serves its scripts, generated scenery, and li
 | Space / Shift | Space jumps on foot; either handbrakes in a vehicle |
 | E | Mount or exit a nearby vehicle. Slow down to exit. |
 | F | Use a door, start a job, or interact with a counter |
-| C / R | Switch chase/driver camera; cycle radio stations |
+| C | Switch between chase and driver cameras |
+| R or ↑ / ↓ | Tune to the next / previous radio station |
 | U / D-pad ↑ | Open the field phone while stopped outside and clear of pursuit |
 | J / hold D-pad → | Switch leads when available. On a controller, use the Detour crew wheel and release Right to confirm. |
 | I | Meet up with or split from your partner during Detour free roam |
@@ -36,7 +37,7 @@ The teal Courier is parked near the spawn on Central Avenue. Start **Market Expr
 
 When officers close in while you're stopped or moving slowly, the arrest meter fills. Break contact to drain it. Losing officers clears wanted stars over time. A full meter opens **Stopped by Patrol**. Zero health opens **Clinic Check-In**. Each screen names the nearest local landmark and tells you where you recover.
 
-The field phone has contacts, incoming calls, messages, and a story journal. Use the tabs or swipe to switch screens. Talking to a contact in town opens their contact card. Miss a call and the conversation becomes a message thread. The vehicle radio tunes in when you enter a motor vehicle. Press **R** for Hollow FM, Glasshouse, and Blue Hour, or mute the music in Settings while keeping sirens audible. Music credits are available from the title and pause menus.
+The field phone has contacts, incoming calls, messages, and a story journal. Use the tabs or swipe to switch screens. Talking to a contact in town opens their contact card. Miss a call and the conversation becomes a message thread. The vehicle radio tunes in when you enter a motor vehicle. Tune between Hollow FM, Glasshouse, and Blue Hour from the dashboard, or mute the music in Settings while keeping sirens audible. Music credits are available from the title and pause menus.
 
 The west-side **Fresh Paint** kiosk offers fictional tagging and signal practice props for marked boards only. Pick up optional first-aid and repair supplies nearby. Holiday lights turn on at dusk; you can switch them off in Settings. The Square and historic storefronts are procedural interpretations of the reference photos, not photo textures.
 
@@ -49,6 +50,10 @@ Continue restores the original v1 save slot. If a new building blocks an old pos
 **Balanced** defaults to fixed 100% internal resolution, shadows, and a 265 m view distance on hardware. **Performance** runs at fixed 70%, without shadows, at 180 m. **Cinematic** runs at fixed 100%, with shadows, a 385 m view distance and local wet-road reflections. A recognized software renderer starts at fixed 40% without shadows and uses simpler scenery. The HUD stays at display resolution. Adaptive resolution is available in Settings and scales from 60% to 100% on hardware, or 25% to 55% on software. Balanced and Cinematic reuse shadow maps between refreshes, with immediate refreshes after camera cuts.
 
 Player-controlled cars use a 60 Hz Rapier chassis with wheel-by-wheel suspension, load-sensitive grip, and brake bias. The trail bike uses a separate lean and steering model. On foot, the controller accelerates into a planted gait and sweeps a collision circle against the city. The camera and character poses interpolate between simulation ticks. See [Credits](CREDITS.md) for OpenStreetMap coverage and radio licenses.
+
+## Radar and vehicle dashboard
+
+The circular radar shows nearby roads, shops, landmarks, objectives, and patrol directions during a pursuit. Health and armor sit beside the radar, with wanted stars in the upper-right corner. Fit protective padding for free at the Motor Works counter. The dashboard shows live vehicle and radio readings alongside model specifications. Xbox **X** tunes forward and **D-pad Down** tunes backward. On touch screens, use the visible map, station arrows, and contextual enter or exit button. [HUD controls, measurements, and screenshots](docs/COCKPIT-HUD.md)
 
 ## The Bentonville Detour
 

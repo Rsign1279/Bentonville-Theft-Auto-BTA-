@@ -173,3 +173,12 @@ and online moderation are part of the Phase 6 regression runs. [Realism review](
 | Swimming | The breath meter prompts a safe return to the surface. Exits use dry banks, docks and public pool decks. Characters wear their existing covered outfits or covered scuba gear. The Community Center and Memorial Park pools retain their safe zones. |
 | Wildlife | Fish and turtles are decorative. The water simulation treats shoreline terrain, rocks and logs as obstacles. |
 | Online | Invite codes, preset quick-chat and moderation govern multiplayer. The purchase control is disabled. |
+
+## Radar and vehicle dashboard
+
+| Area | Review |
+| --- | --- |
+| Presentation | The original radar and dashboard use geometric icons and fictional vehicle makes. The bars and gauges communicate condition numerically. Protective padding is a free garage service, and damage feedback remains non-graphic. |
+| Pursuit | Colored blips and heading cones represent nearby game patrols. With reduced motion enabled, blips use a steady color and the HUD removes its decorative animations. |
+| Online privacy | Teammate dots use the existing invited lobby positions. Invite codes, preset quick chat, and moderation govern multiplayer. The real-money control is disabled. |
+| Licensed material | The radar draws from the game's credited street data, and the dashboard names stations and tracks from the existing licensed catalog. [Credits](CREDITS.md#radar-and-vehicle-dashboard) |
