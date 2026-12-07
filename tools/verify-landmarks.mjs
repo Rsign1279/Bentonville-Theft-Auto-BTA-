@@ -26,6 +26,13 @@ try {
     const l = await landmarks()
     assert.equal(l.district, `Safe zone · ${c.name}`)
     assert.equal(l.combat, false, 'combat gear disabled')
+    // Minimap locator shows a Safe zone tag over the full campus name, never clipped.
+    await page.waitForFunction(n => document.querySelector('[data-ui=district]')?.textContent === n, c.name)
+    const locator = await page.locator('[data-ui=district]').evaluate(b => ({
+      safe: b.classList.contains('oz-safe'), clipped: b.scrollHeight > b.clientHeight + 1 || b.scrollWidth > b.clientWidth + 1, label: b.getAttribute('aria-label')}))
+    assert.ok(locator.safe, 'locator uses the safe-zone layout')
+    assert.equal(locator.clipped, false, `locator shows all of ${c.name}`)
+    assert.equal(locator.label, `Safe zone · ${c.name}`)
     if (shots) { await page.waitForTimeout(2500); await page.screenshot({path: `artifacts/landmark-${c.id}-exterior.png`}) }
     // Gear and tackle keys do nothing; the gear stays stowed.
     for (const key of ['b', 't', 'n', 'o', 'g']) await page.keyboard.press(key)
