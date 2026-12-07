@@ -9,6 +9,8 @@ export type RadarPolice = RadarPoint & { yaw: number; foot?: boolean }
 export type RadarState = RadarPoint & {
   yaw: number
   heading?: number
+  health?: number
+  armor?: number
   stars: number
   target: RadarPoint | null
   missions?: readonly RadarPoint[]
@@ -34,6 +36,7 @@ type MapRaster = {
 
 const tau = Math.PI * 2
 const radarRange = 120
+const scopeInk = '#1d2c28'
 const tileSide = 92
 const tileKey = (x: number, z: number) => x * 65536 + z
 const tileAt = (n: number) => Math.floor(n / tileSide)
@@ -108,6 +111,33 @@ function roadVisible({ a, b }: RoadSegment, x: number, z: number) {
 
 function markerKey(points: readonly RadarPoint[] = []): string {
   return points.map(point => `${Math.round(point.x * 2)},${Math.round(point.z * 2)}`).join('/')
+}
+
+const dialTicks = Array.from({ length: 24 }, (_, index) => {
+  const angle = index * tau / 24
+  return { x: Math.cos(angle), y: Math.sin(angle), length: index % 6 === 0 ? 2.3 : 1.5 }
+})
+
+function drawDial(ctx: CanvasRenderingContext2D, radius: number, health: number, armor: number) {
+  ctx.beginPath()
+  for (const tick of dialTicks) {
+    ctx.moveTo(tick.x * radius, tick.y * radius)
+    ctx.lineTo(tick.x * (radius - tick.length), tick.y * (radius - tick.length))
+  }
+  ctx.strokeStyle = '#9fb8a2'
+  ctx.lineWidth = 1
+  ctx.stroke()
+  ctx.lineWidth = 3
+  const arc = (from: number, to: number, color: string) => {
+    ctx.beginPath()
+    ctx.arc(0, 0, radius - 3, from * Math.PI / 180, to * Math.PI / 180)
+    ctx.strokeStyle = color
+    ctx.stroke()
+  }
+  arc(15, 78, '#324d4c')
+  if (armor > 0) arc(15, 15 + armor * .63, '#a9dced')
+  arc(102, 165, '#354e3a')
+  if (health > 0) arc(165 - health * .63, 165, '#b0e2a1')
 }
 
 /** Project world east/south axes onto a map that rotates with the camera. */
@@ -208,7 +238,7 @@ export class Radar {
   private signature = ''
 
   constructor(private readonly canvas: HTMLCanvasElement) {
-    this.ctx = canvas.getContext('2d')
+    this.ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true })
     if (this.observesSize) {
       new ResizeObserver(([entry]) => {
         if (entry) {
@@ -239,6 +269,8 @@ export class Radar {
     const { x, z, target, missions, players, stars } = state
     const yaw = Number.isFinite(state.yaw) ? state.yaw : 0
     const playerHeading = state.heading ?? yaw
+    const health = Math.min(100, Math.max(0, state.health ?? 100))
+    const armor = Math.min(100, Math.max(0, state.armor ?? 0))
     const radius = Math.min(w, h) / 2 - 1
     if (radius < 8) return
     const scale = radius / radarRange
@@ -246,7 +278,7 @@ export class Radar {
     const police = contacts.filter(p => Math.hypot(p.x - x, p.z - z) < radarRange + 44)
     const phase = police.length && !this.reducedMotion.matches ? Math.floor(now / 500) % 2 : 0
     const signature = [
-      w, h, dpr, Math.round(x * 2), Math.round(z * 2), Math.round(yaw * 90), Math.round(playerHeading * 90),
+      w, h, dpr, health, armor, Math.round(x * 2), Math.round(z * 2), Math.round(yaw * 90), Math.round(playerHeading * 90),
       target?.x, target?.z, waypoint?.x, waypoint?.z, markerKey(missions), markerKey(players), phase,
       markerKey(police), police.map(p => `${Math.round(p.yaw * 40)}:${Number(p.foot ?? false)}`).join('/'),
     ].join('|')
@@ -254,12 +286,11 @@ export class Radar {
     this.signature = signature
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    ctx.clearRect(0, 0, w, h)
+    ctx.fillStyle = scopeInk
+    ctx.fillRect(0, 0, w, h)
     ctx.save()
     ctx.translate(w / 2, h / 2)
     ctx.beginPath(); ctx.arc(0, 0, radius, 0, tau); ctx.clip()
-    ctx.fillStyle = '#1d2c28'
-    ctx.fillRect(-radius, -radius, radius * 2, radius * 2)
     this.drawMap(ctx, x, z, yaw - Math.PI, scale, dpr)
     const offset = (p: RadarPoint) => radarOffset(p.x - x, p.z - z, yaw, scale)
     const policeColor = phase === 0 ? '#6eafff' : '#ff817d'
@@ -300,6 +331,7 @@ export class Radar {
       dot(ctx, radarAnchor(offset(contact), radius - 8), contact.foot ? 3.2 : 4.1, policeColor)
     }
     player(ctx, yaw - playerHeading)
+    drawDial(ctx, radius, health, armor)
     ctx.restore()
 
     const north = radarOffset(0, -1, yaw, radius - 10)

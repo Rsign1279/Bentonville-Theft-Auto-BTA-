@@ -109,6 +109,18 @@ test('nearby police paint two colored phases and search cones only while wanted'
   assert.equal(radar.lastFrame.cones, 0)
 })
 
+test('radar dial reflects health and armor independently even when the player stays still', t => {
+  const { radar, operations, state } = fixture(t)
+  radar.render({ ...state, health: 50, armor: 0 }, null)
+  assert.ok(operations.some(([op, color]) => op === 'strokeStyle' && color === '#b0e2a1'))
+  assert.ok(!operations.some(([op, color]) => op === 'strokeStyle' && color === '#a9dced'))
+  const first = operations.length
+  radar.render({ ...state, health: 0, armor: 75 }, null)
+  const second = operations.slice(first)
+  assert.ok(second.some(([op, color]) => op === 'strokeStyle' && color === '#a9dced'))
+  assert.ok(!second.some(([op, color]) => op === 'strokeStyle' && color === '#b0e2a1'))
+})
+
 test('waypoint ring remains outside the active mission marker at a shared map pin', t => {
   const { radar, operations, state } = fixture(t)
   radar.render(state, state.target, 0)

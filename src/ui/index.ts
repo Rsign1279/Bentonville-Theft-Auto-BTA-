@@ -60,6 +60,7 @@ export class UI {
   private level = -1
   private health = -1
   private armor = -1
+  private evidenceMarkup = ''
   private mode: Mode = 'main'
   private startup: 'loading' | 'ready' | 'failed' = 'loading'
   private save = false
@@ -177,14 +178,12 @@ export class UI {
       this.health=health
       this.nodes.meter.setAttribute('aria-valuenow',String(health))
       this.nodes.health.style.transform=`scaleX(${health/100})`
-      this.nodes.navigation.style.setProperty('--hud-health',String(health/100))
       this.text('healthValue',String(health))
     }
     if (armor !== this.armor) {
       this.armor=armor
       this.nodes.armorMeter.setAttribute('aria-valuenow',String(armor))
       this.nodes.armor.style.transform=`scaleX(${armor/100})`
-      this.nodes.navigation.style.setProperty('--hud-armor',String(armor/100))
       this.text('armorValue',String(armor))
     }
   }
@@ -271,11 +270,14 @@ export class UI {
     const evidence=s.evidence??[]
     this.show('evidence',evidence.length>0)
     const icons=evidence.map(badge=>`<span class="${badge.active?'matched':''}" title="${badge.label} · ${badge.seconds}s" aria-label="${badge.label} ${badge.active?'matched':'changed'}">${evidenceIcons[badge.kind]}</span>`).join('')
-    if(this.nodes.evidence.innerHTML!==icons)this.nodes.evidence.innerHTML=icons
+    if(this.evidenceMarkup!==icons){
+      this.evidenceMarkup=icons
+      this.nodes.evidence.innerHTML=icons
+    }
     this.show('arrest',s.capture>0);
     this.text('arrestLabel',s.captureLabel);
     const risk=this.nodes.arrestMeter as HTMLProgressElement;
-    if(risk.value!==s.capture)risk.value=s.capture;
+    if(s.capture>0&&risk.value!==s.capture)risk.value=s.capture;
     this.vitals(s.health,s.armor)
     const breath = s.breath
     if (breath !== undefined && Number.isFinite(breath)) {

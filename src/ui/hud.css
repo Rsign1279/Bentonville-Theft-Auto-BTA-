@@ -87,34 +87,6 @@
   box-shadow: 0 0 0 2px #17241df5, 0 0 0 7px #284138d4, var(--hud-shadow);
 }
 
-.oz-map-frame::before,
-.oz-map-frame::after {
-  content: '';
-  position: absolute;
-  border-radius: 50%;
-  pointer-events: none;
-}
-
-.oz-map-frame::before {
-  inset: -6px;
-  background: repeating-conic-gradient(from -1deg, #c5dac28a 0deg 1.5deg, transparent 1.5deg 15deg);
-  mask-image: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1px));
-}
-
-.oz-map-frame::after {
-  inset: -8px;
-  background: conic-gradient(
-    transparent 0deg 105deg,
-    var(--hud-armor-ink) 105deg calc(105deg + clamp(0, var(--hud-armor, 0), 1) * 63deg),
-    #324d4c calc(105deg + clamp(0, var(--hud-armor, 0), 1) * 63deg) 168deg,
-    transparent 168deg 192deg,
-    #354e3a 192deg calc(255deg - clamp(0, var(--hud-health, 1), 1) * 63deg),
-    var(--hud-health-ink) calc(255deg - clamp(0, var(--hud-health, 1), 1) * 63deg) 255deg,
-    transparent 255deg 360deg
-  );
-  mask-image: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
-}
-
 .oz-hud .oz-mini {
   width: 100%;
   height: 100%;
@@ -276,8 +248,8 @@
 }
 
 @keyframes oz-dashboard-arrive {
-  from { opacity: 0; transform: translateY(5px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { border-top-color: #fff1d8; }
+  to { border-top-color: #edb680; }
 }
 
 .oz-dashboard-heading {
