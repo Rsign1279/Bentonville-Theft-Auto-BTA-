@@ -241,15 +241,10 @@
   background: linear-gradient(140deg, #23372d, #14231e 68%);
   box-shadow: 0 5px 12px #080f0b70;
   contain: layout paint style;
+  will-change: transform;
   text-shadow: none;
   font-family: var(--hud-mono);
   font-variant-numeric: tabular-nums;
-  animation: oz-dashboard-arrive .22s ease-out;
-}
-
-@keyframes oz-dashboard-arrive {
-  from { border-top-color: #fff1d8; }
-  to { border-top-color: #edb680; }
 }
 
 .oz-dashboard-heading {
@@ -687,8 +682,4 @@
     padding: 5px;
     font-size: 9px;
   }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .oz-hud .oz-readout { animation: none; }
 }
