@@ -138,11 +138,12 @@ function verticalTile(f: Fabric, x: number, y: number, z: number, width: number,
 function roofPlant(f: Fabric, {x, z, w, d, h}: Block, software: boolean) {
   if (w < 18 || d < 12) return
   const count = w > 38 ? 3 : 1
+  const tier = f.tier
   for (let i = 0; i < count; i++) {
     const px = x + (i - (count - 1) / 2) * w * .26
     const pz = z + (i % 2 ? .16 : -.15) * d
+    if (software) f.tier = 'mid'
     roofBox(f, px, h + 1.08, pz, 5.32, 1.05, 2.71, 0xa4a493)
-    const tier = f.tier
     if (software) f.tier = 'detail'
     roofBox(f, px, h + .49, pz, 5.68, .18, 3.07, grayPanel)
     roofBox(f, px, h + 1.63, pz, 5.43, .11, 2.82, lightPanel)
@@ -152,15 +153,15 @@ function roofPlant(f: Fabric, {x, z, w, d, h}: Block, software: boolean) {
         f.box(px - .56, h + .87 + blade * .15, pz + 1.396, 3.08, .036, .027, aluminum)
       }
     }
-    f.tier = tier
   }
+  f.tier = tier
 }
 
 /** Parking and walkways frame the academic courtyard without moving its playable entrance. */
 export function drawTigerGrounds(f: Fabric, c: Campus, walkable: WalkableSurface, software: boolean) {
   const {x: doorX, z: doorZ} = c.entrance!
   const pave = (x: number, z: number, w: number, d: number, color: number, concretePath = false) => {
-    f.box(x, .133, z, w, .017, d, color, concretePath ? 'paving' : 'road')
+    f.box(x, .133, z, w, .017, d, color, software ? 'paint' : concretePath ? 'paving' : 'road')
     walkable.add(x, z, w, d, .140)
   }
   // A drive between the academic frontage and the separate south cluster.
@@ -302,8 +303,9 @@ function parkedCar(f: Fabric, x: number, z: number, yaw: number, color: number) 
   const [cx, cz] = at(0, -.32)
   f.box(cx, .91, cz, 1.48, .52, 2.01, 0x566a6d, 'glass', yaw)
   f.box(cx, 1.16, cz, 1.47, .13, 1.69, color, 'paint', yaw)
-  for (const v of [-1.88, 1.88]) for (const side of [-1, 1]) {
+  for (const v of [-2.081, 2.081]) for (const side of [-1, 1]) {
     const [lx, lz] = at(side * .71, v)
-    f.box(lx, .57, lz, .23, .15, .088, v > 0 ? 0xe7dec2 : 0xa95850, 'paint', yaw)
+    f.shape('tile', lx, .57, lz, .23, 1, .15, v > 0 ? 0xe7dec2 : 0xa95850, 'paint',
+      v > 0 ? yaw : yaw + Math.PI, 0, Math.PI / 2)
   }
 }

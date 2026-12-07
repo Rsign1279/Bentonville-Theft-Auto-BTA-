@@ -52,7 +52,13 @@ function metalElevation(f: Fabric, x: number, z: number, span: number, h: number
   const side = (offset: number, front: number): Point => [x + offset * cos + front * sin, z - offset * sin + front * cos]
   const width = span * (gym ? .83 : .76)
   const [px, pz] = side(0, .032)
-  f.box(px, h * .5 + .37, pz, width, h - 2.05, .068, gym ? 0x929793 : 0x878e90, 'paint', yaw)
+  const panelY = h * .5 + .37, panelHeight = h - 2.05, panelDepth = .068
+  const panelColor = gym ? 0x929793 : 0x878e90
+  if (software) {
+    const [outerX, outerZ] = side(0, .032 + panelDepth / 2)
+    f.shape('tile', outerX, panelY, outerZ, width, 1, panelHeight, panelColor, 'paint', yaw, 0, Math.PI / 2)
+    f.solids?.boxAt(px, panelY, pz, width, panelHeight, panelDepth, yaw)
+  } else f.box(px, panelY, pz, width, panelHeight, panelDepth, panelColor, 'paint', yaw)
   const bays = Math.max(2, Math.round(width / (gym ? 15 : 8.25)))
   for (let i = 0; i < bays; i++) {
     const slot = (i + .5) / bays - .5
@@ -96,7 +102,7 @@ function glazedEntry(f: Fabric, b: Block) {
   }
 }
 
-function ground(f: Fabric, walkable: WalkableSurface, box: Box, color: number, surface: 'road' | 'paving') {
+function ground(f: Fabric, walkable: WalkableSurface, box: Box, color: number, surface: 'road' | 'paving' | 'paint') {
   f.box(box.x, .10, box.z, box.w, .04, box.d, color, surface)
   walkable.add(box.x, box.z, box.w, box.d, .12)
 }
@@ -132,18 +138,19 @@ const arrival: readonly Point[] = [
 ]
 
 /** Curved arrival lanes, bus court, open grass and the newer houses at the campus edge. */
-export function drawWestGrounds(f: Fabric, walkable: WalkableSurface, c: Campus) {
-  ground(f, walkable, c.drive, asphalt, 'road')
-  for (const p of c.parking) ground(f, walkable, p, asphalt, 'road')
+export function drawWestGrounds(f: Fabric, walkable: WalkableSurface, c: Campus, software: boolean) {
+  const road = software ? 'paint' : 'road', sidewalk = software ? 'paint' : 'paving'
+  ground(f, walkable, c.drive, asphalt, road)
+  for (const p of c.parking) ground(f, walkable, p, asphalt, road)
   const plaza = {x: -2033, z: -99.7, w: 76, d: 13}
-  ground(f, walkable, plaza, concrete, 'paving')
+  ground(f, walkable, plaza, concrete, sidewalk)
   const leftApproach: readonly Point[] = [[-2140,-104],[-2123,-104],[-2104,-103],[-2082,-101],[-2059,-103],[-2000,-103],[-1986,-107]]
-  ribbon(f, leftApproach, 2.4, .116, concrete, 'paving', walkable)
-  ribbon(f, arrival, 6.7, .157, asphalt, 'road', walkable)
+  ribbon(f, leftApproach, 2.4, .116, concrete, sidewalk, walkable)
+  ribbon(f, arrival, 6.7, .157, asphalt, road, walkable)
   for (const side of [-1, 1]) {
     // Offset both edges to the joins, with a few centimetres of overlap at
     // each material seam. The concrete and red paint only cover the shoulder.
-    ribbon(f, offsetRibbon(arrival, side * 3.685), .345, .125, concrete, 'paving', walkable)
+    ribbon(f, offsetRibbon(arrival, side * 3.685), .345, .125, concrete, sidewalk, walkable)
     ribbon(f, offsetRibbon(arrival, side * 3.435), .20, .139, curb)
   }
 

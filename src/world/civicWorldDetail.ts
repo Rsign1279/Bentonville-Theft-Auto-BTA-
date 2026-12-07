@@ -10,13 +10,13 @@ const bronze = 0x725946
 const clearGlass = 0x728f94
 
 /** Exterior finishes follow the playable shell. The museum and library plans are compressed. */
-export function drawCivicBlock(f: Fabric, block: Block, campus: Campus): boolean {
+export function drawCivicBlock(f: Fabric, block: Block, campus: Campus, software = false): boolean {
   if (block.kind === 'library') {
     library(f, block)
   } else if (block.kind === 'museum') {
     amazeum(f, block)
   } else if (campus.id === 'commons' && block.kind !== 'glass') {
-    return drawCommunityBlock(f, block)
+    return drawCommunityBlock(f, block, software)
   } else {
     return false
   }

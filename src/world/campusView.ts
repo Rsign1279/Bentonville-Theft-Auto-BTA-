@@ -22,7 +22,7 @@ export function buildCampuses(f: Fabric, walkable: WalkableSurface, obstacles: O
   solids?: SolidWorld, detailedObstacle: (shape: Obstacle) => void = shape => { obstacles.push(shape) }) {
   for (const c of campusList) {
     const revised = c.id === 'commons' || c.id === 'tigers' || c.id === 'wolverines'
-    if (c.id === 'wolverines') drawWestGrounds(f, walkable, c)
+    if (c.id === 'wolverines') drawWestGrounds(f, walkable, c, software)
     else lot(f, walkable, c, software)
     if (c.id === 'commons') drawCommunityCampus(f, walkable, software)
     if (c.id === 'tigers') drawTigerGrounds(f, c, walkable, software)
@@ -93,7 +93,7 @@ function lot(f: Fabric, walkable: WalkableSurface, c: Campus, software: boolean)
 function block(f: Fabric, b: Block, c: Campus, software: boolean) {
   if (c.id === 'wolverines') { drawWestBlock(f, b, software); return }
   if (c.id === 'tigers') { drawTigerBlock(f, b, c, software); return }
-  if (drawSchoolBlock(f, b, c, software) || drawCivicBlock(f, b, c)) return
+  if (drawSchoolBlock(f, b, c, software) || drawCivicBlock(f, b, c, software)) return
   if (c.id === 'commons' && drawCommunityBlock(f, b, software)) return
   const {x, z, w, d, h} = b
   if (b.kind === 'glass') {

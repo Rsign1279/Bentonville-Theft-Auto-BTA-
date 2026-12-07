@@ -1,3 +1,5 @@
+import {Color} from 'three'
+import {facadeCell} from './blockFacades'
 import type {Block} from './campuses'
 import {communityCanopyColumns, communityRetentionPond} from './landmarkCommunityPlan'
 import {bench, lamp, roofBox, tree, type Fabric} from './props'
@@ -9,6 +11,7 @@ const brick = 0x965849, deeperBrick = 0x814538, warmBrick = 0xa66050
 const tan = 0xc6b38c, sand = 0xd4c2a4, sill = 0xe3d5b9
 const teal = 0x4f7572, deepTeal = 0x385b5b, iron = 0x35484a
 const paving = 0xc7bfae, asphalt = 0x51555a, curbRed = 0xaa514b
+const windowNeutral = new Color(0xffffff)
 
 const dropOffLane: readonly Point[] = [
   {x: -1318, z: 1644}, {x: -1317.7, z: 1648.8}, {x: -1315.5, z: 1652.6},
@@ -22,7 +25,7 @@ export function drawCommunityBlock(f: Fabric, block: Block, software = false): b
   const {x, z, w, d, h, kind} = block
   if (kind === 'glass') {
     f.box(x, h / 2, z, w, h, d, deepTeal)
-    glassBay(f, x, 2.55, z - d / 2 - .055, w - .65, 4.55, Math.PI, 0x888779, software ? 'paint' : 'window')
+    glassBay(f, x, 2.55, z - d / 2 - .055, w - .65, 4.55, Math.PI, 0x888779, software, 'window')
     for (const side of [-1, 1]) {
       f.box(x + side * (w / 2 + .06), 2.5, z, .12, 4.55, d - .15, 0x587976, 'glass')
     }
@@ -33,7 +36,7 @@ export function drawCommunityBlock(f: Fabric, block: Block, software = false): b
     f.box(x, h / 2, z, w, h, d, tan, 'stone')
     f.box(x, h + .08, z, w + .26, .22, d + .26, deepTeal)
     for (const direction of [-1, 1]) {
-      glassBay(f, x + direction * 4.5, 3.1, z + d / 2 + .055, 3.6, 5.6, 0, 0x658982)
+      glassBay(f, x + direction * 4.5, 3.1, z + d / 2 + .055, 3.6, 5.6, 0, 0x658982, software)
       f.box(x + direction * (w / 2 + .05), h * .70, z + 2.4, .14, 1.35, 2.8, 0x596a63)
     }
     return true
@@ -59,11 +62,11 @@ export function drawCommunityBlock(f: Fabric, block: Block, software = false): b
     for (let i = 0; i < bays; i++) {
       const wx = x + (i - (bays - 1) / 2) * spacing
       if (tall) {
-        glassBay(f, wx, 6.55, straight, Math.min(spacing - 1.1, waterWing ? 4.25 : 5.15), 3.66, yaw, 0x769891)
-        if (!waterWing || i % 3 === 1) glassBay(f, wx, 2.48, straight, Math.min(spacing - 1.4, 4.6), 2.44, yaw, 0x607d73)
+        glassBay(f, wx, 6.55, straight, Math.min(spacing - 1.1, waterWing ? 4.25 : 5.15), 3.66, yaw, 0x769891, software)
+        if (!waterWing || i % 3 === 1) glassBay(f, wx, 2.48, straight, Math.min(spacing - 1.4, 4.6), 2.44, yaw, 0x607d73, software)
       } else {
         const widths = [1.8, 4.10, 2.55, 5.22]
-        glassBay(f, wx, 2.53, straight, Math.min(spacing - 1.30, widths[(i + (side + 1)) % widths.length]), 1.53, yaw, 0x758f84)
+        glassBay(f, wx, 2.53, straight, Math.min(spacing - 1.30, widths[(i + (side + 1)) % widths.length]), 1.53, yaw, 0x758f84, software)
       }
     }
     if (!tall && side < 0) roofDrainage(f, x, w, straight - .16, h)
@@ -71,7 +74,7 @@ export function drawCommunityBlock(f: Fabric, block: Block, software = false): b
       const grid = Math.max(2, Math.floor((d - 5) / 10))
       for (let i = 0; i < grid; i++) {
         const wz = z + ((i + .5) / grid - .5) * (d - 5)
-        glassBay(f, x + side * (w / 2 + .065), 6.35, wz, 3.1, 3.22, side * Math.PI / 2, 0x688587)
+        glassBay(f, x + side * (w / 2 + .065), 6.35, wz, 3.1, 3.22, side * Math.PI / 2, 0x688587, software)
       }
     }
   }
@@ -85,23 +88,31 @@ export function drawCommunityBlock(f: Fabric, block: Block, software = false): b
 }
 
 function glassBay(f: Fabric, x: number, y: number, z: number, w: number, h: number, yaw: number, tint: number,
-  surface: 'paint' | 'window' = 'paint') {
+  software: boolean, surface: 'paint' | 'window' = 'paint') {
   const normalX = Math.sin(yaw), normalZ = Math.cos(yaw)
-  const frameAt = (localX: number, localY: number, depth: number, width: number, height: number, color: number) => {
-    f.box(x + localX * normalZ + depth * normalX, y + localY, z - localX * normalX + depth * normalZ,
-      width, height, .063, color, 'paint', yaw)
+  const trim = (localX: number, localY: number, depth: number, width: number, height: number, color: number,
+    thickness = .063, finish: 'paint' | 'window' = 'paint') => {
+    const partX = x + localX * normalZ + depth * normalX, partZ = z - localX * normalX + depth * normalZ
+    if (software) f.solids?.boxAt?.(partX, y + localY, partZ, width, height, thickness, yaw)
+    else f.box(partX, y + localY, partZ, width, height, thickness, color, finish, yaw)
   }
-  f.box(x, y, z, w + .16, h + .16, .14, sill, 'paint', yaw)
-  f.box(x + .076 * normalX, y, z + .076 * normalZ, w, h, .079, tint, surface, yaw)
+  if (software) {
+    // The procedural atlas supplies the frame, panes and dusk lighting in one face.
+    const cell = surface === 'window' ? facadeCell.entry : w < 2.15 ? facadeCell.lintel : facadeCell.office
+    const shade = new Color(tint).lerp(windowNeutral, .66).getHex()
+    f.facade(x + .16 * normalX, y, z + .16 * normalZ, w + .16, h + .16, yaw, cell, shade)
+  }
+  trim(0, 0, 0, w + .16, h + .16, sill, .14)
+  trim(0, 0, .076, w, h, tint, .079, surface)
   const panes = w < 2.15 ? 1 : w > 7 ? 7 : 3
   f.tier = 'mid'
-  for (let i = 1; i < panes; i++) frameAt((i / panes - .5) * w, 0, .125, .082, h, iron)
+  for (let i = 1; i < panes; i++) trim((i / panes - .5) * w, 0, .125, .082, h, iron)
   if (h > 2.8) {
-    frameAt(0, h * .17, .128, w, .11, iron)
-    frameAt(0, -h * .22, .128, w, .086, iron)
+    trim(0, h * .17, .128, w, .11, iron)
+    trim(0, -h * .22, .128, w, .086, iron)
   }
   f.tier = 'items'
-  frameAt(0, -h / 2, .129, w + .31, .155, sill)
+  trim(0, -h / 2, .129, w + .31, .155, sill)
 }
 
 function roofDrainage(f: Fabric, x: number, w: number, front: number, h: number) {
