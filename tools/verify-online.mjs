@@ -92,7 +92,8 @@ try {
   await A.page.getByRole('button', {name: 'Play online'}).click();
 
   // Optional anonymous profile: made from the start screen, recovery code shown once.
-  ok(await A.page.getByRole('heading', {name: 'Online profile (optional)'}).isVisible(), 'Start screen offers an optional online profile');
+  await A.page.getByRole('heading', {name: 'Online profile (optional)'}).waitFor();
+  ok(true, 'Start screen offers an optional online profile');
   await A.page.getByRole('button', {name: 'Make an online profile'}).click();
   const recoveryBox = A.page.locator('[data-recovery]');
   await recoveryBox.waitFor();
