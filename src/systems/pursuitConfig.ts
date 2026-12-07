@@ -68,4 +68,3 @@ export const offenseTuning = {
   vandalism:          {heat: .75, minor: true,  cooldown: 3.0, dwell: 0,     minimumImpact: 0},
   resisting:          {heat: 1.05,minor: false, cooldown: 7,   dwell: 1.15,  minimumImpact: 0},
 } as const
-
