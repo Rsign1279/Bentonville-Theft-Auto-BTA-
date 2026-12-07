@@ -238,10 +238,15 @@ try {
 
   // --- Configurable size.
   const small = await createLobby(base, {max: 2});
-  const s1 = client(base, small), s2 = client(base, small), s3 = client(base, small);
-  await waitFor(() => s1.welcome && s2.welcome && s3.closed !== null, 'small lobby');
-  ok(s1.welcome.max === 2 && s3.closed === 4005, 'lobby size is configurable');
-  all.push(s1, s2);
+  const contenders = Array.from({length: 3}, () => client(base, small));
+  all.push(...contenders);
+  // Concurrent upgrades can reach the Durable Object in any order.
+  await waitFor(() => contenders.every(c => c.welcome || c.closed !== null), 'small lobby');
+  const admitted = contenders.filter(c => c.welcome);
+  const refused = contenders.filter(c => !c.welcome);
+  ok(admitted.length === 2 && admitted.every(c => c.closed === null && c.welcome.max === 2)
+    && refused.length === 1 && refused[0].closed === 4005 && refused[0].of('err')[0]?.code === 'full',
+  'lobby size is configurable');
 
   // --- Anonymous profiles: create, play with the token, server-measured progress, restore, delete.
   {
