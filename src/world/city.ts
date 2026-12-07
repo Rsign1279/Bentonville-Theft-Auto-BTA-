@@ -46,6 +46,9 @@ const regionalEntries={
   commons:{...civicEntry,frame:0x4b6e79,label:'COMMUNITY CENTER'},
   tigerGym:{...civicEntry,frame:0x615647,label:'TIGER GYM'},
   wolverineGym:{...civicEntry,frame:0x3c535e,label:'WOLVERINE GYM'},
+  library:{...civicEntry,frame:0x526a59,sill:0xb8a88b,label:'READING ROOM'},
+  amazeum:{...civicEntry,frame:0x397782,sill:0xb39c76,label:'MAIN ENTRANCE'},
+  thaden:{...civicEntry,frame:0x38546d,label:'TERMINAL ENTRANCE'},
 } satisfies Record<Exclude<keyof typeof regionalVenues,'lobby'>,EntryFinish>
 const choose=<A>(a:A[],r:()=>number)=>a[Math.floor(r()*a.length)]
 const yawOf=(face:Footprint['face'])=>face==='E'?Math.PI/2:face==='W'?-Math.PI/2:face==='N'?Math.PI:0

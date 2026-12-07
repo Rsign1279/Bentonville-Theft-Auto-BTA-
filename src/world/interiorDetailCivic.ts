@@ -200,6 +200,72 @@ function schoolGym(parts: InteriorDetail[], halfWidth: number, halfDepth: number
   }
 }
 
+function publicLibrary(parts: InteriorDetail[], halfWidth: number) {
+  deskFront(parts, 8.29, 0x6e7864, 0xc5a986, true)
+  for (let bay = 0; bay < 4; bay++) {
+    const z = -12 + bay * 3.4
+    for (let shelf = 0; shelf < 5; shelf++) parts.push(['box', -13.84, .18 + shelf * .7, z, .37, .075, 3.08, oak])
+    parts.push(['bevel', -13.86, 3.04, z, .43, .12, 3.15, darkOak])
+  }
+  for (const [x, z] of [[-9, -10], [-6.2, -9.2], [-11.4, -4.8]]) {
+    parts.push(['bevel', x, .573, z, 1.15, .14, .99, 0xa66a58],
+      ['bevel', x - .49, .64, z, .21, .19, .95, 0x9d6254],
+      ['bevel', x + .49, .64, z, .21, .19, .95, 0x9d6254])
+  }
+  for (const [x, z, color] of [[7, -10.8, 0xbd674e], [10, -11, 0x54849d], [12, -6.4, 0x7d986d]]) {
+    parts.push(['bevel', x, .33, z, 1.26, .63, 1.26, color],
+      ['round', x + .09, .63, z - .04, .74, .14, .67, color, .24])
+  }
+  noticeBoard(parts, halfWidth - .12, 1.65, 6.6, 2.42, 1.4, -halfTurn, 0x69735e)
+  for (const s of [-1, 1]) planter(parts, s * (halfWidth - 1.43), 11.6, 0xb79c7e)
+}
+
+function amazeumHall(parts: InteriorDetail[], halfWidth: number) {
+  deskFront(parts, 8.29, 0x597f79, 0xc8a976)
+  // The safety footprint still spans x -12.5 to -5.5 and z -10 to -5.2.
+  for (const z of [-9.91, -5.29]) parts.push(['bevel', -9, .963, z, 6.86, .14, .17, 0x719d9c])
+  for (const x of [-12.41, -5.59]) parts.push(['bevel', x, .963, -7.6, .17, .14, 4.61, 0x719d9c])
+  for (let i = 0; i < 4; i++) {
+    const x = -11.4 + i * 1.6, tint = [0xd7b555, 0xc57447, 0x6c9763, 0xb85b54][i]
+    parts.push(['cylinder', x, 1.28, -6.31, .25, .13, .25, tint],
+      ['box', x, .958, -7.77, .04, .012, 3.25, 0xb4d4d2])
+  }
+  // Cross-strands complete the existing net without changing the climbing station or barriers.
+  for (let row = 0; row < 6; row++) parts.push(['cylinder', 9, .98 + row * .49, -5.765, .039, 5.6, .039, 0xddcaaa, 0, 0, halfTurn])
+  for (const x of [6, 12]) for (const z of [-11.5, -5.8]) {
+    parts.push(['bevel', x, .27, z, .47, .48, .47, 0x6a634c],
+      ['round', x, 4.17, z, 1.7, .76, 1.51, 0x7b9a61])
+  }
+  for (const x of [-7, 7]) parts.push(['bevel', x, .829, 6, 4.02, .075, 1.8, 0xc6a478],
+    ['bevel', x, .9, 5.94, .78, .044, .58, 0x6b8e8d],
+    ['cylinder', x + .28, .943, 5.8, .18, .065, .18, 0xe1b56a])
+  noticeBoard(parts, halfWidth - .13, 1.72, 7.5, 2.6, 1.37, -halfTurn, 0x61857c)
+}
+
+function fieldTerminal(parts: InteriorDetail[], halfDepth: number) {
+  deskFront(parts, 6.29, 0x597277, 0xc2aa86)
+  const glassZ = -halfDepth + .19
+  for (let bay = 0; bay < 6; bay++) {
+    const x = -10 + bay * 4
+    parts.push(['box', x, 1.236, glassZ, 3.84, .38, .04, 0x829c85],
+      ['box', x, 2.85, glassZ, 3.84, .55, .035, 0xacc5c4],
+      ['bevel', x, .875, glassZ + .14, 3.92, .12, .32, 0x747d78],
+      ['box', x, 2.245, glassZ + .045, 3.84, .037, .07, 0x819997])
+  }
+  for (const x of [-8, -3, 3]) for (const z of [-7, -2.5]) {
+    parts.push(['bevel', x, .823, z, 1.43, .06, 1.43, 0xc3b39a],
+      ['cylinder', x + .24, .888, z + .20, .14, .08, .14, 0x7d9d99])
+    for (const side of [-1, 1]) parts.push(['bevel', x + side, .51, z, .5, .065, .5, 0xa66c56],
+      ['bevel', x + side * 1.2, .79, z, .07, .55, .49, 0xa66c56])
+  }
+  // Dress the existing flight-sim enclosure, leaving its approach and stop point untouched.
+  parts.push(['bevel', 8, 1.77, -5.84, 1.36, .86, .077, 0x455b63],
+    ['box', 8, 1.8, -5.794, 1.13, .58, .022, 0xa1b9b4],
+    ['box', 8, 1.629, -5.78, .94, .185, .014, 0x688884],
+    ['box', 8, 1.658, -5.766, .46, .031, .013, 0xe1d5bd],
+    ['bevel', 8, 1.30, -5.729, 1.14, .12, .30, 0xc4a988])
+}
+
 export function civicInteriorDetails(room: Room, width: number, depth: number, height: number): InteriorDetail[] {
   const halfWidth = width / 2, halfDepth = depth / 2
   const parts: InteriorDetail[] = []
@@ -210,6 +276,9 @@ export function civicInteriorDetails(room: Room, width: number, depth: number, h
     case 'commons': communityCenter(parts, halfWidth, halfDepth, height); break
     case 'tigerGym': schoolGym(parts, halfWidth, halfDepth, height, true); break
     case 'wolverineGym': schoolGym(parts, halfWidth, halfDepth, height, false); break
+    case 'library': publicLibrary(parts, halfWidth); break
+    case 'amazeum': amazeumHall(parts, halfWidth); break
+    case 'thaden': fieldTerminal(parts, halfDepth); break
   }
   return parts
 }

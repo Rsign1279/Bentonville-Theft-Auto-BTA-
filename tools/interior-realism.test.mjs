@@ -18,7 +18,7 @@ const {roomIds, spaces, interiorFinishes, interiorHeight, addInteriorBatches, ma
   'data:text/javascript;base64,' + Buffer.from(bundle.contents).toString('base64'))
 
 test('every enterable room has a finish and its own fixtures, within the existing shell', () => {
-  assert.equal(roomIds.length, 15)
+  assert.equal(roomIds.length, 18)
   assert.deepEqual(Object.keys(interiorFinishes).sort(), [...roomIds].sort())
   const matrix = new Object3D()
   const unit = new Box3(new Vector3(-.5, -.5, -.5), new Vector3(.5, .5, .5))

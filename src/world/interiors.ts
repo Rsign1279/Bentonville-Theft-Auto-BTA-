@@ -86,6 +86,8 @@ function regionalFurniture(room: RegionalVenue, parts: Part[]) {
       [-6.6,1.3,-6,.06,2.6,.06,0x9a9a90],[-6.4,2.2,-6,.6,.4,.02,0x2a4f8f])
   } else if (room === 'commons' || room === 'tigerGym' || room === 'wolverineGym') {
     campusFurniture(room, parts)
+  } else if (room === 'library' || room === 'amazeum' || room === 'thaden') {
+    landmarkFurniture(room, parts)
   }
 }
 /** Hoop near a wall; f = +1 when the backboard faces +z. */
@@ -133,6 +135,53 @@ function campusFurniture(room: 'commons' | 'tigerGym' | 'wolverineGym', parts: P
       for (let b=0;b<3;b++) parts.push([x-1+b*.9,.84,11.2,.5,.06,.36,[0xd8452f,0x5a8fbf,0xe8d070][b]])
     }
     parts.push([-13.85,2.2,-4,.1,1.2,6,trim],[-13.8,2.2,-4,.06,.9,5.6,key])
+  }
+}
+/** Wave 2 landmark rooms: library, Amazeum and the Thaden Field terminal. */
+function landmarkFurniture(room: 'library' | 'amazeum' | 'thaden', parts: Part[]) {
+  const books = [0xc7563f, 0x3f7fa8, 0xe8c25a, 0x5f9a62, 0x8a5a9e, 0xe08a4a]
+  if (room === 'library') {
+    // Reading room: tall shelves on the west wall, armchairs and a reading lamp.
+    for (let i = 0; i < 4; i++) {
+      const z = -12 + i * 3.4
+      parts.push([-14.3, 1.5, z, .7, 3, 3, 0x7a5a40])
+      for (let s = 0; s < 4; s++) for (let b = 0; b < 6; b++) parts.push([-13.9, .45 + s * .7, z - 1.2 + b * .48, .22, .5, .36, books[(i + s + b) % 6]])
+    }
+    for (const [x, z] of [[-9, -10], [-6.2, -9.2], [-11.4, -4.8]]) parts.push([x, .32, z, 1.2, .5, 1.1, 0x8c4a3a], [x, .8, z - .5, 1.2, .8, .22, 0x8c4a3a])
+    parts.push([-9, .012, -8, 7, .02, 6, 0x9a6b4a], [-12.3, 1.1, -8.6, .1, 2.2, .1, 0x3c4746], [-12.3, 2.25, -8.6, .6, .35, .6, 0xf2deb0])
+    // Kids' corner: bright rug, low shelves and beanbags.
+    parts.push([9, .014, -8.5, 9, .02, 7, 0x7fc6e6], [9, .018, -8.5, 5, .02, 3.6, 0xf2c76a])
+    for (let i = 0; i < 3; i++) parts.push([13.9, .5, -12 + i * 3, .7, 1, 2.6, [0xe36f1e, 0x5f9a62, 0x8a5a9e][i]])
+    for (const [x, z, c] of [[7, -10.8, 0xd8452f], [10, -11, 0x3f7fa8], [12, -6.4, 0x5f9a62]] as const) parts.push([x, .3, z, 1.2, .6, 1.2, c])
+    // Study tables between the stacks.
+    for (const x of [-6, 6]) for (const z of [1, 4.2]) {
+      parts.push([x, .76, z, 3.4, .08, 1.5, 0xcfaa7b], [x, .38, z, .2, .76, .2, 0x56635b])
+      for (const s of [-1, 1]) parts.push([x + s * .9, .46, z + s * 1.1, .5, .08, .5, 0x4f6d5a], [x - s * .9, .46, z - s * 1.1, .5, .08, .5, 0x4f6d5a])
+      parts.push([x - .6, .84, z, .5, .06, .36, books[(x + z) & 3]], [x + .7, .9, z + .1, .3, .2, .2, 0xf2deb0])
+    }
+    for (let i = 0; i < 3; i++) parts.push([-3 + i * 3, 1.5, -14.3, 2.6, 3, .7, 0x7a5a40])
+  } else if (room === 'amazeum') {
+    // Water table: basin, channels and four gates.
+    parts.push([-9, .45, -7.6, 7, .9, 4.8, 0x3f6f8f], [-9, .92, -7.6, 6.4, .06, 4.2, 0x58b4d6])
+    for (let i = 0; i < 4; i++) parts.push([-11.4 + i * 1.6, 1.1, -7.6, .14, .35, 3.6, [0xf2c76a, 0xe36f1e, 0x5f9a62, 0xd8452f][i]])
+    // Tree canopy climbing net: posts, platforms and a rope web.
+    for (const x of [6, 12]) for (const z of [-11.5, -5.8]) parts.push([x, 2, z, .4, 4, .4, 0x8c6a4b])
+    parts.push([9, 1.6, -8.6, 6, .12, 5.6, 0x6f8f4f], [9, 3.2, -8.6, 6, .12, 5.6, 0x6f8f4f], [9, 4.1, -8.6, 7, .5, 6.6, 0x5f9a48])
+    for (let i = 0; i < 6; i++) parts.push([6.4 + i, 2.4, -5.8, .05, 3, .05, 0xe8dcc4])
+    // Tinkering lab benches by the front counter and colourful exhibit walls.
+    for (const x of [-7, 7]) parts.push([x, .76, 6, 4, .1, 1.8, 0xcfaa7b], [x, .38, 6, .3, .76, .3, 0x56635b], [x - 1, .9, 6, .6, .25, .5, 0xe36f1e], [x + 1, .9, 6, .4, .4, .4, 0x3f7fa8])
+    for (let i = 0; i < 5; i++) parts.push([-15.3, 2, -12 + i * 5, .2, 2.6, 4, [0xf2c76a, 0x7fc6e6, 0xe79a8c, 0xc8e08a, 0xb5a0e0][i]])
+    for (let i = 0; i < 4; i++) parts.push([15.3, 1.2 + (i % 2) * .8, -3 + i * 3, .2, 1, 2, [0xd8452f, 0x5f9a62, 0xe8c25a, 0x3f7fa8][i]])
+  } else {
+    // Hangar Cafe: runway window wall, cafe tables and the flight-sim kiosk.
+    parts.push([0, 2.2, -11.9, 24, 2.6, .1, 0x9cc1c2])
+    for (let i = 0; i < 7; i++) parts.push([-12 + i * 4, 2.2, -11.85, .16, 2.8, .14, 0x3c4746])
+    for (const x of [-8, -3, 3]) for (const z of [-7, -2.5]) {
+      parts.push([x, .76, z, 1.4, .08, 1.4, 0xe9e2cf], [x, .38, z, .18, .76, .18, 0x666e70])
+      for (const s of [-1, 1]) parts.push([x + s * 1, .46, z, .5, .08, .5, 0xb8352f])
+    }
+    parts.push([8, .9, -6.2, 1.6, 1.8, 1.1, 0x2f4f6f], [8, 1.75, -5.9, 1.3, .8, .08, 0x9fd0e6], [8, .5, -4.8, .8, .5, .7, 0x3a3f44])
+    parts.push([11.5, 2.4, 2, .2, 1.4, 4, 0x2c4f8f], [11.4, 2.4, 2, .05, 1.1, 3.6, 0xe8dcc4], [-11, 1.6, 4, .1, 2, 2.4, 0x7d8487])
   }
 }
 function batch(parent: THREE.Group, parts: Part[]) {
@@ -299,7 +348,8 @@ export class Interiors {
       }
       const exit = placard('STREET ACCESS', 'EXIT   →', '#92d7a5', 1.8, .6)
       exit.position.set(0, 2.7, r.d / 2 - .02); exit.rotation.y = Math.PI; g.add(exit)
-      const banner = k === 'tigerGym' ? 'HOME OF THE TIGERS' : k === 'wolverineGym' ? 'HOME OF THE WOLVERINES' : k === 'commons' ? 'GYM  ·  POOL  ·  EVERYONE WELCOME' : ''
+      const banner = k === 'tigerGym' ? 'HOME OF THE TIGERS' : k === 'wolverineGym' ? 'HOME OF THE WOLVERINES' : k === 'commons' ? 'GYM  ·  POOL  ·  EVERYONE WELCOME' :
+        regional && 'banner' in regional ? regional.banner : ''
       const title = regional ? [banner || 'BENTONVILLE   /   NEIGHBORHOOD', regional.name] : k === 'shop' ? ['SQUARE   /   MERCANTILE', 'Five & Dime'] :
         k === 'garage' ? ['BAY  02   /   MOTOR POOL', 'Motor Works'] : ['CRYSTAL BRIDGES    /    GALLERY 02', 'The Waterline']
       const sign = placard(title[0], title[1], regional?.ink ?? '#f5bf70', k === 'museum' ? 5 : 4, k === 'museum' ? 1.4 : 1.15)

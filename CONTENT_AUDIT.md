@@ -80,6 +80,10 @@ The owner approved replacing *Drunken Saloon* (iamoneabe, CC0) on 104.7 Blue Hou
 
 Real public places are named factually ("Bentonville Community Center", "Bentonville High School · Home of the Tigers", "Bentonville West High School · Home of the Wolverines"). Campuses are safe zones: no police pursuit, no combat practice gear, no tackles or provoking, no contracts or relay jobs. Activities are positive only (free throws, swimming, studying, track laps, community events). The free-throw prompt reads "Take free throws" so the copy scan stays clean; no weapons, violence or school-security content on campus.
 
+## Landmarks wave 2 (Library, Amazeum, Orchards Park, Memorial Park, Thaden Field, Lake Bella Vista)
+
+All new copy is family-safe: reading, story time, study, water table puzzle, climbing, tinkering, walking laps, batting cage ("Line drive!" / "Swing and a miss."), flight-sim landings, plane watching. No violent or theft wording; parked aircraft at Thaden Field are static props and cannot be boarded or taken. Rewards are small ($3-$10) with cooldowns. Thaden Field is not a safe zone but has no combat or contract content. Checked by tools/landmarks.test.mjs copy scan and tools/pressure-matrix.mjs.
+
 ## Online backend and scale
 
 | Area | Review |
@@ -136,7 +140,7 @@ draw batches.
 
 | Area | Review |
 | --- | --- |
-| Interiors | All 15 rooms received a visual pass. The new props depict ordinary retail, food service, home, sports and civic spaces. The diners have coffee and food fixtures. The hotel is a game room with billiard tables. School and community fixtures depict study, swimming and basketball. |
+| Interiors | All 18 rooms received a visual pass. The new props depict ordinary retail, food service, home, sports and civic spaces. The diners have coffee and food fixtures. The hotel is a game room with billiard tables. School and community fixtures depict study, swimming and basketball. |
 | Signage | New entrance lettering names existing fictional businesses and public landmarks. The Five & Dime interior sign uses the same name as its facade and Town Map. The signs and fixtures are original procedural art. |
 | Character close-ups | The preset faces gained eye, cheek and hair contours, restrained blinks and small gaze changes. The pass uses fictional geometry and the existing everyday clothing catalogs. |
 | Safety rules | The project checks the owner-approved tackle, safe zones, non-injuring play and preset lobby moderation through existing gameplay and online tests. The 12 credited radio recordings still need a full human listening pass. |

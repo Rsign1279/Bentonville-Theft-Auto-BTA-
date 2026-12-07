@@ -1,8 +1,9 @@
 # Realism and interior pass
 
-Phase 6 builds on `online-customization`. The art uses the game's procedural 3D style, with more
-rounded shapes, more varied materials and more detail at walking distance. The rooms retain their
-original interactive layouts, and the street entrances use their established coordinates.
+Phase 6 builds on `online-customization` and includes the independent landmark additions that
+reached `main` in `bf3157f`. The art uses the game's procedural 3D style, with more rounded shapes,
+more varied materials and more detail at walking distance. The rooms retain their original
+interactive layouts, and the street entrances use their established coordinates.
 
 ## Places
 
@@ -14,6 +15,7 @@ original interactive layouts, and the street entrances use their established coo
 | Stride House | Rubber flooring, console faces and storage for fitness equipment. |
 | Square Patrol Desk, Crystal Bridges Lobby, Bentonville Police | Waiting furniture, map racks and fitted counters. Timber, glazing and a floor inlay distinguish the lobby. |
 | Bentonville Community Center, Tiger Gym, Wolverine Gym | Higher ceilings, readable swim lanes, court markings, taller scoreboards, bleacher fittings and study furniture. |
+| Bentonville Public Library, Scott Family Amazeum, Thaden Field Terminal | Library reading furniture and shelf fittings, exhibit detailing around the water table and tinkering lab, and finished seating and window surrounds in the Hangar Cafe. |
 
 At street level, the existing facade and storefront atlases gain brick courses, glass reflections,
 roof seams and visible shop stock. The shop and civic entrances gain framed thresholds. A covered
@@ -24,17 +26,28 @@ with a smaller geometry allowance on the software tier. Gameplay and story outco
 
 ## Matched scenes
 
-Compare two local production previews. Use `8f366ff` as the Phase 5 baseline and the Phase 6 candidate
-from this branch. Start both previews before sampling. These commands run one browser at a time.
+Compare local production previews. Use `8f366ff` as the Phase 5 baseline for the original 23 scenes,
+`bf3157f` as the baseline for the three landmark rooms, and the Phase 6 candidate from this branch.
+Start the previews before sampling. The default `REALISM_SCOPE=all` runs all 26 candidate scenes in a
+standalone pass. These matched commands run one browser at a time.
 
 ```sh
 VERIFY_URL=http://127.0.0.1:4177 VERIFY_RENDERER=swiftshader \
-  REALISM_LABEL=before REALISM_REVISION=8f366ff REALISM_FRAMES=36 \
+  REALISM_SCOPE=stack REALISM_LABEL=before REALISM_REVISION=8f366ff REALISM_FRAMES=36 \
   node tools/verify-realism.mjs
 
-VERIFY_URL=http://127.0.0.1:4180 VERIFY_RENDERER=swiftshader \
-  REALISM_LABEL=after REALISM_REVISION=$(git rev-parse --short HEAD) REALISM_FRAMES=36 \
+VERIFY_URL=http://127.0.0.1:4182 VERIFY_RENDERER=swiftshader \
+  REALISM_SCOPE=stack REALISM_LABEL=after REALISM_REVISION=$(git rev-parse --short HEAD) REALISM_FRAMES=36 \
   REALISM_BASELINE=artifacts/realism-before/realism-metrics.json \
+  node tools/verify-realism.mjs
+
+VERIFY_URL=http://127.0.0.1:4181 VERIFY_RENDERER=swiftshader \
+  REALISM_SCOPE=landmarks REALISM_LABEL=landmark-base REALISM_REVISION=bf3157f REALISM_FRAMES=36 \
+  node tools/verify-realism.mjs
+
+VERIFY_URL=http://127.0.0.1:4182 VERIFY_RENDERER=swiftshader \
+  REALISM_SCOPE=landmarks REALISM_LABEL=landmark-after REALISM_REVISION=$(git rev-parse --short HEAD) REALISM_FRAMES=36 \
+  REALISM_BASELINE=artifacts/realism-landmark-base/realism-metrics.json \
   node tools/verify-realism.mjs
 ```
 

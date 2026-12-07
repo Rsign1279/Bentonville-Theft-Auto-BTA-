@@ -365,7 +365,12 @@ export class PlayerGait {
     const headX=chestX*.86-Math.sin(roll)*.05,headY=hip+.728-bob*.26,headZ=chestZ+Math.sin(lean)*.115;
     const headSin=Math.sin(gaze),headCos=Math.cos(gaze),headRoll=roll*.24,open=blink(this.idleTime,0);
     m.part('box',headX,headY-.156,headZ,.132,.123,.139,skin,.07,gaze,headRoll);
-    if(wearingCap)m.part('round',headX-headSin*.019,headY+.017,headZ-headCos*.019,.153,.167,.121,appearance.hair??0x493529,.07,gaze,headRoll);
+    if(wearingCap){
+      // Seat the same hair shell behind the more rounded close-up skull so the nape stays covered.
+      const setback=detail ? .052 : .019;
+      m.part('round',headX-headSin*setback,headY+(detail ? .006 : .017),headZ-headCos*setback,
+        .153,.167,.121,appearance.hair??0x493529,.07,gaze,headRoll);
+    }
     else drawLeadHair(m,appearance,headX,headY,headZ,gaze,headRoll,swing*.21+sway*.8);
     if(detail)drawDetailedFace(m,{x:headX,y:headY,z:headZ,yaw:gaze,roll:headRoll,width:faceWidth,length:faceLength,
       skin,hair:wearingCap?undefined:appearance.hair,seed:appearance.variant,time:this.idleTime,pace:Math.min(1,Math.abs(swing)*2)});

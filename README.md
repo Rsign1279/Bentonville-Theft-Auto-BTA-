@@ -60,7 +60,7 @@ The online menu supports private share-code lobbies, preset quick chat, a remote
 
 Open **Shop** to spend Town Tickets and Trail Stamps earned by playing on lobby themes, vehicle paint and decals. Earned styles use an anonymous online profile. The real-money store control is disabled. [Town Shop and earned currency](docs/ONLINE.md#town-shop-and-earned-currency)
 
-Fitted entrances connect the streets to 15 furnished interiors. The game depicts the Square’s masonry and shopfronts, the Crystal Bridges approach, civic gyms and neighborhood gathering places in a procedural 3D style. [Realism pass and matched-scene results](docs/REALISM.md)
+Fitted entrances connect the streets to 18 furnished interiors. The game depicts the Square’s masonry and shopfronts, the Crystal Bridges approach, civic gyms and neighborhood gathering places in a procedural 3D style. [Realism pass and matched-scene results](docs/REALISM.md)
 
 ## Verification
 

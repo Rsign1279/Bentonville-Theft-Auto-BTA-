@@ -5,6 +5,8 @@ import {resolve} from 'node:path'
 import {adapter, frames, launch, observe, start, url} from './browser.mjs'
 
 const label = process.env.REALISM_LABEL || 'candidate'
+const scope = process.env.REALISM_SCOPE || 'all'
+assert.ok(['all', 'stack', 'landmarks'].includes(scope), 'REALISM_SCOPE must be all, stack or landmarks')
 const mode = process.env.VERIFY_RENDERER || 'swiftshader'
 const viewport = {width: 1280, height: 720}
 const samples = Number(process.env.REALISM_FRAMES || 24)
@@ -12,7 +14,7 @@ assert.ok(Number.isInteger(samples) && samples >= 12 && samples <= 120)
 const output = resolve(process.env.OUTPUT_DIR || `artifacts/realism-${label}`)
 const baseline = process.env.REALISM_BASELINE
   ? JSON.parse(await readFile(resolve(process.env.REALISM_BASELINE), 'utf8')) : null
-const report = {label, revision: process.env.REALISM_REVISION || null, url, mode, viewport, samples, scenes: [], mismatches: []}
+const report = {label, scope, revision: process.env.REALISM_REVISION || null, url, mode, viewport, samples, scenes: [], mismatches: []}
 
 // Walk-level view input points are held still. The Square eye matches mapData.views.square.
 const exterior = [
@@ -22,7 +24,7 @@ const exterior = [
   {id: 'crystal-bridges-approach', x: 410, z: -638, yaw: Math.PI, pitch: .1, hour: 16.15, outdoors: true},
   {id: 'community-center-approach', x: -1270, z: 1649, yaw: 0, pitch: .1, hour: 16.15, outdoors: true},
 ]
-const rooms = [
+const stackRooms = [
   ['shop', 'Five & Dime', -45.4, 5], ['garage', 'Motor Works', 147, 175.3], ['museum', 'Gallery 02', 429, -651],
   ['diner', 'Ozark Coffee', 5, 45.4], ['gym', 'Stride House', 145, -38],
   ['pool', 'Ozark Hotel Game Room', -57, 45.4], ['home', 'Paper & Ink Loft', -44.6, 22],
@@ -31,6 +33,13 @@ const rooms = [
   ['precinct', 'Bentonville Police', -127.6, 1], ['commons', 'Bentonville Community Center', -1270, 1660.6],
   ['tigerGym', 'Tiger Gym', 896, 1324.6], ['wolverineGym', 'Wolverine Gym', -2020, -105.4],
 ]
+// Main added these doors after the Phase 5 baseline was captured.
+const landmarkRooms = [
+  ['library', 'Bentonville Public Library', 110, 469.6],
+  ['amazeum', 'Scott Family Amazeum', 865, -630.4],
+  ['thaden', 'Thaden Field Terminal', -460.6, 1370],
+]
+const rooms = scope === 'all' ? [...stackRooms, ...landmarkRooms] : scope === 'stack' ? stackRooms : landmarkRooms
 const rainy = {id: 'wet-downtown', x: 7, z: 33, yaw: -Math.PI / 2, pitch: .16, hour: 22.1, wet: true, outdoors: true}
 const heavy = {id: 'staged-rainy-chase', staged: true, hour: 22.1, wet: true, outdoors: true, budget: 58}
 
@@ -198,10 +207,12 @@ try {
     assert.deepEqual(viewport, baseline.viewport)
     assert.equal(samples, baseline.samples)
   }
-  for (const fixture of exterior) {
-    await page.evaluate(() => window.__game.reset())
-    await place(page, fixture)
-    await capture(page, fixture)
+  if (scope !== 'landmarks') {
+    for (const fixture of exterior) {
+      await page.evaluate(() => window.__game.reset())
+      await place(page, fixture)
+      await capture(page, fixture)
+    }
   }
   for (const [room, name, x, z] of rooms) {
     await page.evaluate(([x, z]) => {
@@ -235,10 +246,12 @@ try {
     assert.ok(Math.hypot(street.x - x, street.z - z) < 4, `${name} returns to its outside door`)
     scene.doorway = {entry: {x: entry.x, z: entry.z}, street}
   }
-  await page.evaluate(() => window.__game.reset())
-  await place(page, rainy)
-  await capture(page, rainy)
-  await capture(page, heavy)
+  if (scope !== 'landmarks') {
+    await page.evaluate(() => window.__game.reset())
+    await place(page, rainy)
+    await capture(page, rainy)
+    await capture(page, heavy)
+  }
   observer.assertClean()
   assert.deepEqual(sockets, [], 'Offline realism probes made no WebSocket connections')
   if (baseline) assert.equal(report.scenes.length, baseline.scenes.length)

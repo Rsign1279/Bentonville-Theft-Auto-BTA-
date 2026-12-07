@@ -28,9 +28,14 @@ export const interiorFinishes = {
   commons:      {floor: 'polished', wall: 0xd9e0d3, shade: 0xbbd2cc, ceiling: 0xd8e1d9, trim: 0x587575, accent: 0x448299, lighting: 0xf0f9ed, fixture: 'strip'},
   tigerGym:     {floor: 'court',    wall: 0xd8c6ad, shade: 0xc5ad91, ceiling: 0xe9dbbf, trim: 0x695f54, accent: 0x9d5334, lighting: 0xffeece, fixture: 'strip'},
   wolverineGym: {floor: 'court',    wall: 0xd0d9d8, shade: 0xb7c5ca, ceiling: 0xdee3df, trim: 0x546371, accent: 0x516e93, lighting: 0xe6f1ec, fixture: 'strip'},
+  library:      {floor: 'oak',      wall: 0xe4d7ba, shade: 0xc0c9b7, ceiling: 0xe9e0c9, trim: 0x785d49, accent: 0x527364, lighting: 0xffedcd, fixture: 'track'},
+  amazeum:      {floor: 'rubber',   wall: 0xd7e1d8, shade: 0xb7c8bc, ceiling: 0xe1ddd0, trim: 0x756957, accent: 0x467a80, lighting: 0xeef6ed, fixture: 'strip'},
+  thaden:       {floor: 'polished', wall: 0xd9dfdc, shade: 0xaebec5, ceiling: 0xe5e9dd, trim: 0x58636a, accent: 0x496b81, lighting: 0xeaf3f0, fixture: 'track'},
 } satisfies Record<Room, Finish>
 
-const highCeilings: Partial<Record<Room, number>> = {museum: 6, commons: 6, tigerGym: 7.2, wolverineGym: 7.2}
+const highCeilings: Partial<Record<Room, number>> = {
+  museum: 6, commons: 6, tigerGym: 7.2, wolverineGym: 7.2, library: 5.6, amazeum: 6.3, thaden: 5.8,
+}
 export const interiorHeight = (room: Room) => highCeilings[room] ?? 4.8
 
 const partGeometry: Record<Shape, THREE.BufferGeometry> = {
