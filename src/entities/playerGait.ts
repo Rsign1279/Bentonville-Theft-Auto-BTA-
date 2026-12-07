@@ -342,12 +342,13 @@ export class PlayerGait {
     const cs=Math.cos(root.yaw),sn=Math.sin(root.yaw);
     const {trousers:pants,jacket:shirt,pack:bag,cap,trim:jacketShade}=appearance;
     const skin=appearance.skin??skins[appearance.variant%skins.length],lining=0xdeb88c,shoe=0x393b37;
-    const height=appearance.height??1,sleeves=appearance.sleeves??shirt;
-    const wearingCap=appearance.hairStyle!=='short'&&appearance.hairStyle!=='long';
+    const height=appearance.height??1,width=appearance.bodyWidth??1,sleeves=appearance.sleeves??shirt;
+    const faceWidth=appearance.faceWidth??1,faceLength=appearance.faceLength??1;
+    const wearingCap=appearance.hairStyle===undefined||appearance.hairStyle==='cap';
 
     const hip=LERP(a.hips,b.hips,alpha);
 
-    m.at(root.x,root.y,root.z,root.yaw,0,0,height);
+    m.at(root.x,root.y,root.z,root.yaw,0,0,height,width);
     m.part('cloth',sway,hip+.055,-.01,.348,.217,.254,pants,lean*.36,twist,hipRoll);
     const chestX=sway-Math.sin(roll)*.193,chestY=hip+.34,chestZ=.017+Math.sin(lean)*.23;
     m.part('cloth',chestX,chestY+.033,chestZ,.442,.383,.286,shirt,lean,-twist,roll);
@@ -364,7 +365,7 @@ export class PlayerGait {
     m.part('box',headX,headY-.156,headZ,.132,.123,.139,skin,.07,gaze,headRoll);
     if(wearingCap)m.part('round',headX-headSin*.019,headY+.017,headZ-headCos*.019,.153,.167,.121,appearance.hair??0x493529,.07,gaze,headRoll);
     else drawLeadHair(m,appearance,headX,headY,headZ,gaze,headRoll,swing*.21+sway*.8);
-    m.part('round',headX+headSin*.034,headY-.012,headZ+headCos*.034,.139,.151,.123,skin,.07,gaze,headRoll);
+    m.part('round',headX+headSin*.034,headY-.012,headZ+headCos*.034,.139*faceWidth,.151*faceLength,.123,skin,.07,gaze,headRoll);
     m.part('round',headX+headSin*.153,headY-.036,headZ+headCos*.153,.033,.046,.044,skin,.11,gaze);
     if(wearingCap){
       m.part('cloth',headX-headSin*.007,headY+.133,headZ-headCos*.007,.278,.125,.242,cap,.07,gaze,headRoll);
@@ -375,7 +376,7 @@ export class PlayerGait {
     for(let i=0;i<2;i++){
       const f=this.feet[i],side=i*2-1;
       const dx=LERP(f.lastX,f.x,alpha)-root.x,dz=LERP(f.lastZ,f.z,alpha)-root.z;
-      const x=dx*cs-dz*sn,z=dx*sn+dz*cs;
+      const x=(dx*cs-dz*sn)/width,z=(dx*sn+dz*cs)/width;
       const lift=LERP(f.lastY,f.y,alpha);
       const ground=LERP(f.lastGround,f.ground,alpha);
       const y=height===1?ANKLE+lift+ground-root.ground:ANKLE+lift+(ground-root.ground)/height;
@@ -399,10 +400,10 @@ export class PlayerGait {
       m.part('cloth',footX+footSin*sole,footY-.091*pitchCos-.057*pitchSin,footZ+footCos*sole,.166,.028,.276,0x695f50,pitch,footYaw);
       m.part('box',footX+footSin*lace,footY+.008*pitchCos-.073*pitchSin,footZ+footCos*lace,.075,.010,.049,0xbdb4a4,pitch,footYaw);
 
-      m.part('round',headX+side*.138*headCos+headSin*.015,headY-.034,headZ-side*.138*headSin+headCos*.015,.033,.048,.022,skin,.07,gaze);
-      m.part('box',headX+side*.052*headCos+headSin*.148,headY+.011,headZ-side*.052*headSin+headCos*.148,.036,.022*open,.013,EYE,.07,gaze+side*.18);
-      m.part('box',headX+side*.054*headCos+headSin*.147,headY+.049,headZ-side*.054*headSin+headCos*.147,.046,.010,.012,BROW,.07,gaze+side*.18,-side*.12);
-      m.part('box',headX+side*.019*headCos+headSin*.141,headY-.068,headZ-side*.019*headSin+headCos*.141,.026,.010,.012,MOUTH,.07,gaze,side*.32);
+      m.part('round',headX+side*.138*faceWidth*headCos+headSin*.015,headY-.034,headZ-side*.138*faceWidth*headSin+headCos*.015,.033,.048,.022,skin,.07,gaze);
+      m.part('box',headX+side*.052*faceWidth*headCos+headSin*.148,headY+.011,headZ-side*.052*faceWidth*headSin+headCos*.148,.036,.022*open,.013,EYE,.07,gaze+side*.18);
+      m.part('box',headX+side*.054*faceWidth*headCos+headSin*.147,headY+.049*faceLength,headZ-side*.054*faceWidth*headSin+headCos*.147,.046,.010,.012,BROW,.07,gaze+side*.18,-side*.12);
+      m.part('box',headX+side*.019*headCos+headSin*.141,headY-.068*faceLength,headZ-side*.019*headSin+headCos*.141,.026,.010,.012,MOUTH,.07,gaze,side*.32);
       if(appearance.backpack!==false)m.part('cloth',chestX+side*.135,chestY+.041,chestZ+.145,.04,.298,.017,bag,lean,-twist,roll);
       const shoulderX=chestX+side*.234,shoulderY=chestY+.135+side*roll*.13;
       const shoulderZ=chestZ+side*twist*.23;

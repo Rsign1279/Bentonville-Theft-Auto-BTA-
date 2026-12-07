@@ -2,8 +2,8 @@
 
 Friends can now explore Bentonville together: one player hosts a lobby, shares a
 6-character code or link, and up to 16 players (configurable) walk and drive around
-the same town, see each other, and send preset quick chat. Two players can share the
-Lantern Relay or take different roles in The Bentonville Detour and its two crew side stories.
+the same town, see each other’s preset avatars, and send preset quick chat. Two players can
+share the Lantern Relay or take different roles in The Bentonville Detour and its two crew side stories.
 
 **Hosted online play needs a parent or guardian to set it up.** The lobby runtime loads when
 online play is configured and opened. The solo campaign and regular single-player play run
@@ -44,15 +44,16 @@ without a lobby or a profile. [Parent setup](#going-live-for-a-parent-or-guardia
 | --- | --- |
 | `config.ts` | Reads `VITE_ONLINE_URL` in the base game and controls access to the lobby runtime. |
 | `bridge.ts` | Types for the game ↔ online seam (`GameBridge`, `OnlineRuntime`). |
-| `protocol.ts` | Message types, validators, size limits, share codes, names, quick-chat list. |
+| `protocol.ts` | Message types, validators, size limits, avatar IDs, share codes, names, and the quick-chat list. |
 | `tokenBucket.ts` | Rate limiting (server limits; client chat cooldown). |
 | `connection.ts` | WebSocket manager: hello, 10 s heartbeat, silence detection, reconnect with exponential backoff + jitter, no retry on fatal errors (kicked, blocked, full, locked, unknown code, old version). |
 | `session.ts` | Lobby state, 15 Hz delta sender, warp flag, chat, mute, report, host actions. |
 | `interpolation.ts` | ~100 ms interpolation buffer for remote players (brief extrapolation, snap on teleport). |
-| `remoteView.ts` | Draws remote players with the existing instanced pedestrian/vehicle batches and positions DOM nameplates. |
+| `remoteView.ts` | Resolves preset avatars, draws remote players with the shared actor batches, and positions DOM nameplates. |
 | `coopTransport.ts` | `WebSocketCoopTransport`, a `CoopTransport` next to `LocalLoopbackTransport`. |
 | `storyLink.ts` | Crew seat assignment, host snapshots, guest actions and host migration through `CrewSession` and `CoopTransport`. |
-| `menu.ts`, `online.css` | Host/join screen, lobby screen, quick-chat wheel, chat feed. |
+| `menu.ts`, `online.css` | Host/join screen, lobby screen, avatar editor, quick-chat wheel, chat feed. |
+| `avatarSelection.ts` | Validates and stores the selected preset ID in the current browser. |
 | `runtime.ts` | Glue, loaded on demand. |
 
 ### Netcode model
@@ -60,9 +61,9 @@ without a lobby or a profile. [Parent setup](#going-live-for-a-parent-or-guardia
 * **Own player: local authority + server validation.** Your game keeps simulating your
   own physics exactly as in single player (that is the "prediction": nothing waits for the
   network). It sends changed fields up to 15 times per second (position, yaw, vehicle kind,
-  animation, lead appearance). About every two seconds, the next changed update includes the
-  complete state so it can repair any fields lost to an interrupted checkpoint. Standing still
-  does not send position packets.
+  animation, lead and avatar preset). About every two seconds, the next changed update includes
+  the complete state so it can repair any fields lost to an interrupted checkpoint. Applying an
+  avatar can send a state update while stationary.
 * **Server sanity checks.** For every position the server computes how far the player could
   have moved (14 m/s on foot, 90 m/s in a vehicle/skydiving, with 1.5 s of banked movement to
   absorb network jitter). Impossible jumps are clamped to the furthest legal point, everyone
@@ -98,7 +99,7 @@ Client → server
 | `t` | Fields | Notes |
 | --- | --- | --- |
 | `hello` | `v`, `sid`, optional `pt` | First message. `sid` = random anonymous hex id (kept in localStorage). `pt` = optional signed anonymous profile token (phase 2); a malformed one is dropped and the player joins without a profile. |
-| `st` | `s` seq, any of `x y z r k a l`, optional `w:1` | Delta of own state; `w` = warp (respawn / fast travel). Appearance `l` identifies a built-in lead. |
+| `st` | `s` seq, any of `x y z r k a l av`, optional `w:1` | Delta of own state; `w` = warp (respawn / fast travel). `l` identifies a built-in lead. `av` is a validated numeric avatar ID, with `0` for the original look. |
 | `chat` | `id` | Index into the preset quick-chat list. There is no text field. |
 | `host` | `a`: `kick`/`block`/`lock`/`unlock`, `p` | Host only. |
 | `rep` | `p`, `r` | Report player `p` for reason `r` (enum). |
@@ -111,6 +112,7 @@ Server → client: `welcome` (you, code, host, locked, max, all players, world),
 (`left`/`kicked`/`blocked`/`dropped`), `d` (delta for one player), `host`, `lock`, `chat`, `world`,
 `coop`, `story`, `fix`, `pace` (send rate: 15 Hz while someone is near you, 2 Hz when nobody is),
 `ack`, `err`, `hb`. `welcome` carries `pf:1` when the server recognised your profile.
+Player snapshots and deltas carry the selected avatar ID so players who join later can see it.
 
 Close codes: 4001 version · 4002 bad message · 4003 kicked · 4004 locked · 4005 full ·
 4006 blocked · 4008 rate limited · 4009 replaced by another tab · 4010 timeout · 4011 server busy · 4012 online turned off · 4404 unknown code.
@@ -131,6 +133,9 @@ most once a minute, and repeated lock/unlock clicks write nothing, to stay insid
   The protocol has no field that can carry typed text; the server drops anything else.
 * **No chosen names.** The server makes every name from safe word lists
   ("Teal Heron 42": color + animal + number; 69 and 88 are skipped). Players cannot pick or edit names.
+* **Preset avatars.** Each visual combination comes from the built-in outfit and character
+  catalog. The game shares one numeric avatar ID. The same catalog supplies the rendered colors,
+  body, face, and hair on each device.
 * **No personal info.** The lobby uses a random anonymous session id and keeps only its hash
   salted with the lobby code. The optional profile uses a separate random id and server-measured
   play stats. Other players see a generated display name and a lobby seat in place of either id.
@@ -217,6 +222,24 @@ recovered host runs use temporary state. If a guest leaves, the host can take bo
 promoted host can resume the last shared checkpoint without writing it to their campaign save.
 Active crew runs periodically send snapshots even when players stop moving. Movement-only
 load measurements and billing examples are in [load test results](LOAD-TEST.md).
+
+## Avatars and outfits
+
+Open **Customize avatar** from **Play online** or the lobby. Choose **Body**, **Face**, **Hair**,
+**Skin tone**, and **Outfit**, then select **Apply avatar**. The preview shows the face, hair and
+clothing colors before you apply. **Cancel** keeps your current look, and **Use original look**
+restores the original regional lead appearance.
+
+There are three bodies, three face shapes, five hair presets, and six skin tones. The five
+starter outfits are **Creekside Layers**, **Square Weekend**, **Market Morning**,
+**Park Volunteer**, and **Library Day**. The selection is saved in this browser and is sent
+again when you reconnect. In a story seat, Raul and Samantha wear their authored outfits.
+The lobby restores your preferred look when you return to regular online free roam.
+
+The client and Worker validate the same packed ID against `src/entities/avatars.ts`. The
+Worker includes the ID in player state and checkpoints it with the socket attachment. The
+online profile still measures play progress. Walking and riding avatars reuse the shared
+instanced actor meshes, including when multiple presets are visible together.
 
 ## Run it locally
 

@@ -13,6 +13,7 @@ import {angleDelta,clamp,STEP} from './core/time';
 import {circleBox,SpatialHash} from './core/spatial';
 import type {ScreenMode} from './core/events';
 import {Player} from './entities/player';
+import type {LeadAppearance} from './entities/leadAppearance';
 import {Ped} from './entities/ped';
 import {Models} from './entities/models';
 import {Vehicle} from './entities/vehicle';
@@ -122,6 +123,7 @@ let alternateJacket=false,soloCrew=false,gearVisible=false,regionalPursuit=false
 let fieldPhoto='',captureFieldPhoto=false;
 /** Online play: null until the player opens the online menu (and only when a server is configured). */
 let online:OnlineRuntime|null=null,onlineLoading=false;
+let onlineAvatarLook:LeadAppearance|null=null;
 let detour:DetourRuntime|null=null,detourLoading:Promise<DetourRuntime>|null=null;
 let detourRaw:unknown;
 let winterEnabled=true;
@@ -313,7 +315,7 @@ function planningResult(result:PlanningResult|null,candidate?:Vehicle){
 
 function applyLeadAppearance(){
   const lead=regionalStory.lead;
-  player.setLeadAppearance(alternateJacket?{...lead,jacket:0x376561,trim:0x183e45,cap:0xe4be66}:lead);
+  player.setLeadAppearance(onlineAvatarLook??(alternateJacket?{...lead,jacket:0x376561,trim:0x183e45,cap:0xe4be66}:lead));
 }
 function beginOutdoor(mode:WaterMode|AirMode){
   if(car||busRide||activities.interior||activities.active||wanted.stars||water.mode||air.mode||raceReturn)return false;
@@ -1259,6 +1261,11 @@ const onlineBridge:GameBridge={
   toast:text=>ui.toast(text),
   releasePointer:unlock,
   ground:(x,z)=>city.walkableHeight(x,z),
+  avatar:look=>{
+    onlineAvatarLook=look;
+    if(!detour?.lead)applyLeadAppearance();
+    needsDraw=true;
+  },
   coop:()=>{const a=planningActor(),p=planning.view(a);return {board:p.assist?p.board:null,target:planning,actor:a,result:r=>planningResult(r)}},
   story:{
     available:detourAvailable,

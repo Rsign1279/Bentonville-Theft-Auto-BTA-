@@ -1,6 +1,7 @@
 /** The narrow seam between the game and the online module. game.ts implements GameBridge and
  * only ever holds an OnlineRuntime (or null), so single-player code never touches networking. */
 import type {Models} from '../entities/models'
+import type {LeadAppearance} from '../entities/leadAppearance'
 import type {PartnerBoardView, PartnerTarget} from '../systems/coop'
 import type {PlanningActor, PlanningResult} from '../systems/regionalPlanning'
 import type {DetourStoryId} from '../systems/detour/storyCatalog'
@@ -37,6 +38,8 @@ export interface GameBridge {
   releasePointer(): void
   ground(x: number, z: number): number
   coop(): CoopContext
+  /** Applies a local online preset, or restores the current offline or story look. */
+  avatar?(look: LeadAppearance | null): void
   story?: OnlineStoryBridge
 }
 

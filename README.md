@@ -56,7 +56,7 @@ Open **The Bentonville Detour** from the title or pause menu. Raul and Samantha 
 
 ## Invite-only online play
 
-The online menu supports private share-code lobbies, preset quick chat, a remote Lantern Relay partner and optional anonymous progress profiles. In **Crew stories**, play The Bentonville Detour or take on **Signal at Sundown** and **A Map for the Rain**. Follow the local setup to try it. A parent or guardian owns hosted Cloudflare setup, secrets and `VITE_ONLINE_URL`. [Online play](docs/ONLINE.md) · [Hosting and costs](docs/HOSTING.md) · [Local load results](docs/LOAD-TEST.md)
+The online menu supports private share-code lobbies, preset quick chat, a remote Lantern Relay partner and optional anonymous progress profiles. Choose **Customize avatar** to combine a body, face, hairstyle, skin tone and outfit for online free roam. In **Crew stories**, play The Bentonville Detour or take on **Signal at Sundown** and **A Map for the Rain**. A parent or guardian owns hosted Cloudflare setup, secrets and `VITE_ONLINE_URL`. [Online play and local setup](docs/ONLINE.md) · [Hosting and costs](docs/HOSTING.md) · [Local load results](docs/LOAD-TEST.md)
 
 ## Verification
 

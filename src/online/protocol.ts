@@ -7,6 +7,7 @@
  * by the server from safe word lists and chat is a quick-chat id. */
 
 import {STORY_ACTS, VEHICLE_KINDS} from '../core/crewPresets'
+import {isAvatarId} from '../entities/avatars'
 export {STORY_ACTS, VEHICLE_KINDS}
 export {PROTOCOL_VERSION} from './version'
 /** Largest message a client may send. Anything bigger is rejected unread. */
@@ -77,7 +78,7 @@ export const VEHICLE_SPEED_MAX = 90
 export const MOVE_BURST_SECONDS = 1.5
 export const MOVE_SLACK = 3
 
-export type PlayerFields = {x: number; y: number; z: number; r: number; k: number; a: number; l: number}
+export type PlayerFields = {x: number; y: number; z: number; r: number; k: number; a: number; l: number; av?: number}
 export type PlayerDelta = Partial<PlayerFields>
 export type WorldState = {h: number; rw: 0 | 1}
 export type HostAction = 'kick' | 'block' | 'lock' | 'unlock'
@@ -190,6 +191,10 @@ function readFields(o: Obj, out: PlayerDelta): boolean {
     const v = whole ? int(o[key], min, max) : num(o[key], min, max)
     if (v === undefined) return false
     out[key] = key === 'r' ? round(wrapAngle(v), .001) : whole ? v : round(v, .01)
+  }
+  if ('av' in o) {
+    if (!isAvatarId(o.av)) return false
+    out.av = o.av
   }
   return true
 }
@@ -320,7 +325,8 @@ function parsePlayer(v: unknown): PlayerWire | null {
   if (p === undefined || n === undefined) return null
   const f: PlayerDelta = {}
   if (!readFields(v, f)) return null
-  return {p, n, x: f.x ?? 0, y: f.y ?? 0, z: f.z ?? 0, r: f.r ?? 0, k: f.k ?? 0, a: f.a ?? 0, l: f.l ?? 0}
+  return {p, n, x: f.x ?? 0, y: f.y ?? 0, z: f.z ?? 0, r: f.r ?? 0, k: f.k ?? 0, a: f.a ?? 0, l: f.l ?? 0,
+    ...(f.av === undefined ? {} : {av: f.av})}
 }
 
 const ERRORS = Object.keys(CLOSE_CODES) as ErrorCode[]

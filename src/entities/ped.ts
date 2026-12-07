@@ -18,28 +18,31 @@ export class Ped {
     const pants=this.cop?0x242d3c:this.hero?outfit.trousers:0x45505a, shirt=this.cop?0x36495c:this.hero?outfit.jacket:jackets[this.variant%jackets.length];
     const skin=(this.hero?outfit.skin:undefined)??skins[this.variant%skins.length];
     const height=(this.hero?outfit.height:undefined)??1;
+    const width=(this.hero?outfit.bodyWidth:undefined)??height;
+    const faceWidth=(this.hero?outfit.faceWidth:undefined)??1, faceLength=(this.hero?outfit.faceLength:undefined)??1;
     const sleeves=this.hero?outfit.sleeves:undefined;
-    const looseHair=this.hero&&(outfit.hairStyle==='short'||outfit.hairStyle==='long');
+    const looseHair=this.hero&&outfit.hairStyle!==undefined&&outfit.hairStyle!=='cap';
+    const tailored=looseHair||(this.hero&&outfit.bodyWidth!==undefined);
     const drop=this.stun>0?-.65:this.crouch?-.3:0;
     const time=this.life,seed=this.hero?0:this.variant,still=this.stun<=0&&!this.rider&&!this.crouch;
     const shift=still?idleShift(time,seed,pace):{hip:0,roll:0};
-    m.at(pose.x+Math.cos(pose.yaw)*shift.hip,pose.y+drop+bob,pose.z-Math.sin(pose.yaw)*shift.hip,pose.yaw,this.stun>0?1.15:(pose.roll??0)+shift.roll,pose.pitch??0,height,height);
+    m.at(pose.x+Math.cos(pose.yaw)*shift.hip,pose.y+drop+bob,pose.z-Math.sin(pose.yaw)*shift.hip,pose.yaw,this.stun>0?1.15:(pose.roll??0)+shift.roll,pose.pitch??0,height,width);
     m.part('box',0,.99,0,.35,.28,.24,pants);
     m.part('box',0,1.29,.007,.43,.46,.29,shirt,this.crouch?.24:0);
-    m.part('box',0,1.12,0,.426,.062,.294,looseHair?outfit.trim:this.hero?0x99623b:0x323c40);
-    if(looseHair){
+    m.part('box',0,1.12,0,.426,.062,.294,tailored?outfit.trim:this.hero?0x99623b:0x323c40);
+    if(tailored){
       m.part('box',0,1.30,.154,.018,.394,.013,0xc9bda1);
       m.part('box',.116,1.37,.154,.085,.021,.014,outfit.trim);
     }
     m.part('box',0,1.53,.025,.135,.1,.13,skin);
-    m.part('round',0,1.685,.035,.15,.19,.14,skin);
+    m.part('round',0,1.685,.035,.15*faceWidth,.19*faceLength,.14,skin);
     if(looseHair)drawLeadHair(m,outfit,0,1.722,.052,0,0,swing*.16);
     else{
       m.part('box',0,1.827,.016,.27,.12,.23,this.cop?0x222e3a:this.hero?outfit.cap:0x493a2e);
       if(this.hero||this.cop)m.part('box',0,1.795,.135,.283,.035,.135,this.cop?0x222e3a:outfit.cap);
     }
     m.part('box',0,1.675,.165,.062,.065,.045,skin);
-    drawFace(m,0,1.71,.174,1,seed,this.stun>0?0:time);
+    drawFace(m,0,1.71,.174,(faceWidth+faceLength)/2,seed,this.stun>0?0:time);
     if(this.hero&&outfit.backpack!==false){m.part('box',0,1.31,-.175,.325,.34,.14,outfit.pack);m.part('box',-.134,1.37,.147,.044,.32,.018,0x365155);m.part('box',.134,1.37,.147,.044,.32,.018,0x365155);m.part('box',0,1.36,-.253,.16,.055,.014,0xe6bd76)}
     if(this.cop)m.part('lamp',.12,1.395,.157,.052,.068,.012,0xf4c15b);
     for(let s=-1;s<=1;s+=2){

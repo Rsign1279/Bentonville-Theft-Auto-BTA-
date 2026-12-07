@@ -10,6 +10,18 @@ export function drawBike(m: Models, turn: number, spin: number) {
       m.part('box', 0, .368, z, .024, .50, .012, 0x7a8581, spin + spoke * Math.PI / 3, yaw);
     }
   }
+  drawBikeFrame(m, turn);
+}
+
+/** Distant riders still get a frame and tires when the detailed spoke rings are full. */
+export function drawBikeSilhouette(m: Models) {
+  if (m.remaining('wheel') >= 2) {
+    for (const side of [-1,1]) m.part('wheel',0,.368,side*.65,.072,.34,.34,0x262b2a);
+  }
+  drawBikeFrame(m, 0);
+}
+
+function drawBikeFrame(m: Models, turn: number) {
   m.part('box',0,.56,0,.085,.085,1.32,0xe9a43d,-.13);
   m.part('box',0,.76,-.19,.085,.7,.1,0xce7d31,-.34);
   m.part('box',0,.81,.11,.085,.075,.9,0xffb34c,.14);

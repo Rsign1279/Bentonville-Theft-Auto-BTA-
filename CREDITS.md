@@ -12,6 +12,10 @@ The original online lobby and profile interface uses the existing game assets an
 
 Rahul Viswanath wrote the original campaign outline and designed the two playable leads, Raul and Samantha. The scripted campaign, **Signal at Sundown**, **A Map for the Rain**, and their procedural characters, outfits, festival dressing and props were created for Bentonville Getaway 6ix. The location references follow the game’s credited street data. [Owner story spec](docs/STORY-BENTONVILLE-DETOUR.md) · [Campaign credits and guide](docs/DETOUR.md)
 
+## Online avatars
+
+The preset faces, hairstyles, clothes, color palettes and avatar preview were created for Bentonville Getaway 6ix using its procedural character rig and interface styles. [Avatar editor and outfit catalog](docs/ONLINE.md#avatars-and-outfits)
+
 ## Vehicle radio
 
 | Station | Track | Artist | License | Source |

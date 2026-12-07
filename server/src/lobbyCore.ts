@@ -6,6 +6,7 @@ import {
   type ClientMessage, type ErrorCode, type LeaveReason, type PlayerDelta, type PlayerFields, type PlayerWire, type ServerMessage, type WorldState,
 } from '../../src/online/protocol'
 import {RATE, RATE_STRIKES, bucket, take, type Bucket} from '../../src/online/tokenBucket'
+import {isAvatarId} from '../../src/entities/avatars'
 
 export type LobbyMeta = {
   code: string; max: number; locked: boolean; host: number; blocked: string[]; world: WorldState | null; created: number
@@ -25,6 +26,9 @@ export type Credit = {profile: ProfileRef; seconds: number; meters: number; sess
  * (which must stay under 2 KiB: a unit test checks a full record). */
 export type PlayerRecord = PlayerFields & {
   pid: number; conn: string; sid: string; name: string; joined: number; placed: boolean
+  av: number
+  /** Full deltas must carry a later zero reset for a player who selected a preset. */
+  avatarSeen?: 1
   moveAt: number; budget: number; strikes: number
   buckets: Record<keyof typeof RATE, Bucket>
   /** Players currently getting this player's full-rate updates (kept symmetric). */
@@ -82,8 +86,10 @@ export function newMeta(code: string, max = DEFAULT_MAX_PLAYERS, now = Date.now(
   return {code, max: Math.min(MAX_PLAYERS_LIMIT, Math.max(MIN_PLAYERS_LIMIT, m)), locked: false, host: 0, blocked: [], world: null, created: now}
 }
 
-const wire = (r: PlayerRecord): PlayerWire => ({p: r.pid, n: r.name, x: r.x, y: r.y, z: r.z, r: r.r, k: r.k, a: r.a, l: r.l})
-const full = (r: PlayerRecord): ServerMessage => ({t: 'd', p: r.pid, x: r.x, y: r.y, z: r.z, r: r.r, k: r.k, a: r.a, l: r.l})
+const wire = (r: PlayerRecord): PlayerWire => ({p: r.pid, n: r.name, x: r.x, y: r.y, z: r.z, r: r.r, k: r.k, a: r.a, l: r.l,
+  ...(r.av ? {av: r.av} : {})})
+const full = (r: PlayerRecord): ServerMessage => ({t: 'd', p: r.pid, x: r.x, y: r.y, z: r.z, r: r.r, k: r.k, a: r.a, l: r.l,
+  ...(r.avatarSeen ? {av: r.av} : {})})
 const FIELDS = ['x', 'y', 'z', 'r', 'k', 'a', 'l'] as const
 const without = (list: number[], pid: number) => { const i = list.indexOf(pid); if (i >= 0) list.splice(i, 1); return i >= 0 }
 
@@ -93,6 +99,7 @@ export class LobbyCore {
   readonly dirty = new Set<number>()
   /** Movement, budgets and uncredited progress can share a timed checkpoint. */
   readonly movementDirty = new Set<number>()
+  private avatarSavedAt = new Map<number, number>()
   private restored = new Set<number>()
   private recent = new Map<string, {pid: number; at: number}>()
   private worldSaved: number
@@ -111,6 +118,8 @@ export class LobbyCore {
   /** Re-adds a player after the Durable Object woke from hibernation. Records saved by an
    * older build get the fields added since. */
   restore(record: PlayerRecord) {
+    record.av = record.l < 2 && isAvatarId(record.av) ? record.av : 0
+    if (record.av) record.avatarSeen = 1
     record.buckets.story ??= bucket(RATE.story, record.moveAt)
     record.near ??= []; record.farAt ??= 0; record.farPend ??= false; record.pace ??= SEND_HZ
     record.pendSeconds ??= 0; record.pendMeters ??= 0; record.lastSt ??= 0; record.counted ??= false; record.hosted ??= false; record.active ??= 0
@@ -194,7 +203,7 @@ export class LobbyCore {
     if (creator) this.meta.creatorCredited = true
     const record: PlayerRecord = {
       pid, conn, sid: key, name: displayName(seed), joined: now, placed: false, moveAt: now, budget: 0, strikes: 0,
-      x: 0, y: 0, z: 0, r: 0, k: 0, a: 0, l: 0,
+      x: 0, y: 0, z: 0, r: 0, k: 0, a: 0, l: 0, av: 0,
       buckets: Object.fromEntries(rules.map(k => [k, bucket(RATE[k], now)])) as PlayerRecord['buckets'],
       near: [], farAt: 0, farPend: false, pace: SEND_HZ, pendSeconds: 0, pendMeters: 0, lastSt: 0, counted: false, hosted: creator, active: 0,
       ...(profile ? {profile} : {}),
@@ -252,6 +261,7 @@ export class LobbyCore {
     this.players.delete(pid)
     this.dirty.delete(pid)
     this.movementDirty.delete(pid)
+    this.avatarSavedAt.delete(pid)
     this.restored.delete(pid)
     for (const o of this.players.values()) if (without(o.near, pid)) { this.dirty.add(o.pid); this.pace(o) }
     // Storage is written only when the grace list changes: a left/dropped player, or a kicked
@@ -377,12 +387,29 @@ export class LobbyCore {
    * Then interest management: players near the mover get the delta at full rate, players far
    * away get one full update per FAR_UPDATE_MS (enough for the minimap). */
   private move(r: PlayerRecord, m: Extract<ClientMessage, {t: 'st'}>, now: number) {
+    const next: PlayerDelta = {}
+    for (const f of FIELDS) if (m[f] !== undefined && m[f] !== r[f]) next[f] = m[f]
+    // The campaign leads keep their original looks, even for clients that send a preset.
+    const avatar = (next.l ?? r.l) < 2 ? m.av : 0
+    if (r.placed && m.av !== undefined && !Object.keys(next).length) {
+      // Applying a wardrobe choice while stationary should not count as active play.
+      if (avatar !== undefined && avatar !== r.av) {
+        r.av = avatar
+        r.avatarSeen = 1
+        this.checkpointAvatar(r.pid, now)
+        this.broadcast({t: 'd', p: r.pid, av: avatar}, r.pid)
+      }
+      return
+    }
+    if (avatar !== undefined && avatar !== r.av) {
+      next.av = avatar
+      r.avatarSeen = 1
+      this.checkpointAvatar(r.pid, now)
+    }
     this.movementDirty.add(r.pid)
     // Active play time: gaps longer than ACTIVE_GAP_MS (standing still, tabbed away) do not count.
     if (r.lastSt && now - r.lastSt <= ACTIVE_GAP_MS) { const s = (now - r.lastSt) / 1000; r.pendSeconds += s; r.active += s }
     r.lastSt = now
-    const next: PlayerDelta = {}
-    for (const f of FIELDS) if (m[f] !== undefined && m[f] !== r[f]) next[f] = m[f]
     const tx = next.x ?? r.x, ty = next.y ?? r.y, tz = next.z ?? r.z
     const k = next.k ?? r.k, a = next.a ?? r.a
     const limit = Math.max(speedLimit(k, a), speedLimit(r.k, r.a))
@@ -453,6 +480,14 @@ export class LobbyCore {
     r.farPend = farMissed
     this.pace(r)
     for (const o of touched) this.pace(o)
+  }
+
+  /** Persist the first preset change promptly and coalesce rapid further edits. */
+  private checkpointAvatar(pid: number, now: number) {
+    const last = this.avatarSavedAt.get(pid)
+    if (last !== undefined && now - last < POSITION_SAVE_MS) { this.movementDirty.add(pid); return }
+    this.avatarSavedAt.set(pid, now)
+    this.dirty.add(pid)
   }
 
   /** Sends far players the latest position of anyone whose last move they have not seen and

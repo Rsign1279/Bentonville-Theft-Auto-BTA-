@@ -102,3 +102,17 @@ Verification covers rejected free text, moderation, locked lobbies, profile reco
 | Naming note | New logistics director Eli Mercer and existing Motor Works contact Rae Mercer share a surname. Both names are retained for Rahul’s review. |
 
 Verification includes the campaign content test and the project-wide pressure-matrix string scan. Story protocol tests cover stripped free-text, client position and balance fields, host-only snapshots, server-stamped guest intents, and rejection of wrong-role or out-of-range actions. The player-facing campaign guide lists the routes, choices and co-op limits. [The Bentonville Detour](docs/DETOUR.md)
+
+## Online avatars and outfits
+
+| Area | Review |
+| --- | --- |
+| Outfit catalog | **Creekside Layers**, **Square Weekend**, **Market Morning**, **Park Volunteer**, and **Library Day** use opaque everyday tops, trousers and shoes. Body, face, hair and skin choices use fictional preset geometry and colors. |
+| Player-facing editor | Reviewed preset labels, controls and the miniature preview. Players choose from named options. The preview draws from game colors and original interface art. |
+| Network and privacy | The editor encodes the chosen combination as one ID. The parser accepts only valid integers from the shared catalog and drops unrelated fields. The browser stores the ID for the player’s own preference. Anonymous profile data and generated names are separate from that setting. |
+| Authored leads | Raul’s slate-blue overshirt and short hair and Samantha’s volunteer vest and long hair remain their campaign looks. Custom free-roam models reuse the local and remote character rig. |
+
+The project-wide family-safety string scan passed. Direct checks of both wire parsers accepted
+an allowed avatar ID, rejected invalid IDs, and stripped extra fields such as a name, email,
+custom color or avatar label. Walking and bike-riding actor batch transforms and colors for
+Raul, Samantha, Rowan and Drew matched the pre-avatar branch at `5228c5e`.

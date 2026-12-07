@@ -179,7 +179,8 @@ export class Models {
       round:batch(new T.SphereGeometry(1,software?6:8,software?4:6),paint,500),
       wheel:batch(wheel,paint,400),
       roadWheel:batch(roadWheel(wheelSides),rubberAndAlloy,128),
-      ring:batch(new T.TorusGeometry(1,.13,software?3:5,software?10:20),paint,100),
+      // Two rim and two tire instances per bike, including up to 31 remote bikes.
+      ring:batch(new T.TorusGeometry(1,.13,software?3:5,software?10:20),paint,160),
       lamp:boxBatch(glow,600),
     };
     this.drawBatches=Object.values(this.batches);

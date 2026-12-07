@@ -2,9 +2,11 @@
  * online menu, so single-player never downloads or runs any of this. */
 import type * as T from 'three'
 import type {Models} from '../entities/models'
+import {avatarAppearance, isAvatarId} from '../entities/avatars'
 import {CoopHeist, type PartnerBoardView} from '../systems/coop'
 import type {GameBridge, OnlineRuntime} from './bridge'
 import {ONLINE_URL} from './config'
+import {readAvatarSelection, writeAvatarSelection} from './avatarSelection'
 import {WebSocketCoopTransport, boardKey} from './coopTransport'
 import {OnlineMenu, endedMessage} from './menu'
 import {ProfileClient} from './profile'
@@ -37,8 +39,9 @@ class Runtime implements OnlineRuntime {
   private guestBoard: PartnerBoardView = null
   private hostRelay = false
   private menuClock = 0
-  private local: PlayerFields = {x: 0, y: 0, z: 0, r: 0, k: 0, a: 0, l: 0}
+  private local: PlayerFields = {x: 0, y: 0, z: 0, r: 0, k: 0, a: 0, l: 0, av: 0}
   private sid = sessionId(safeStorage())
+  private avatarId = readAvatarSelection(safeStorage())
   /** Anonymous profile: the token is only ever sent to ONLINE_URL. */
   private profiles = new ProfileClient(ONLINE_URL)
   private worldPlayers = 0
@@ -58,12 +61,14 @@ class Runtime implements OnlineRuntime {
       storySeat: lead => this.claimStory(lead),
       storyRelease: () => this.storyLink?.release(),
       storyStop: () => this.storyLink?.stopSharing(),
+      avatar: id => this.selectAvatar(id),
     }, () => ({
       session: this.session, busy: this.busy, ended: this.ended, started: this.game.started(), inGame: this.game.started(),
       board: this.guestBoard && this.session && !this.session.isHost ? {symbols: this.guestBoard.symbols as CoopSymbol[], index: this.guestBoard.index, seconds: this.guestBoard.assistantSeconds} : null,
       hostRelay: this.hostRelay,
       story: this.storyLink?.view(),
       storyNotice: this.storyNotice,
+      avatarId: this.avatarId,
     }), this.profiles)
     window.addEventListener('keydown', e => this.key(e), true)
     Object.assign(window, {__online: {state: () => this.debug(), chat: (id: number) => this.chat(id), refreshProfile: () => this.menu.refreshProfile()}})
@@ -114,7 +119,7 @@ class Runtime implements OnlineRuntime {
       world: w => { if (this.session && !this.session.isHost) this.game.setWorld(w.h, w.rw === 1) },
       coop: (_from, m) => this.transport?.deliver(m),
       story: m => this.storyLink?.deliver(m),
-      welcomed: () => this.storyLink?.welcomed(),
+      welcomed: () => { this.storyLink?.welcomed(); this.applyAvatar() },
       joined: () => this.storyLink?.joined(),
       left: (pid, pose) => this.storyLink?.left(pid, pose),
     }, {profileToken: () => this.profiles.token()})
@@ -133,6 +138,7 @@ class Runtime implements OnlineRuntime {
     this.session = null
     this.storyLink?.close()
     this.storyLink = null
+    this.game.avatar?.(null)
     this.transport?.close()
     this.transport = this.heist = null
     this.guestBoard = null
@@ -168,6 +174,18 @@ class Runtime implements OnlineRuntime {
   private relay(symbol: CoopSymbol) {
     if (!this.heist || !this.session || this.session.isHost) return
     this.heist.session.sendIntent('me', {type: 'symbol', symbol})
+  }
+
+  private applyAvatar() { this.game.avatar?.(avatarAppearance(this.avatarId)) }
+
+  private selectAvatar(id: number) {
+    if (!isAvatarId(id)) return
+    writeAvatarSelection(safeStorage(), id)
+    if (id === this.avatarId) return
+    this.avatarId = id
+    if (!this.session?.open) return
+    this.applyAvatar()
+    this.session.sendState(this.readPose())
   }
 
   private async startStory(index: number, recover = false) {
@@ -212,6 +230,10 @@ class Runtime implements OnlineRuntime {
   }
 
   private key(e: KeyboardEvent) {
+    if (e.code === 'Escape' && this.menu.cancelAvatar()) {
+      e.preventDefault(); e.stopImmediatePropagation()
+      return
+    }
     if (!this.session || (e.target as Element | null)?.closest?.('input, select, textarea')) return
     const inGame = this.game.playing()
     if (this.menu.wheelOpen) {
@@ -242,6 +264,7 @@ class Runtime implements OnlineRuntime {
     if (p.vehicle && !l.k) l.k = 1
     l.a = Math.max(0, ANIMS.indexOf(p.anim))
     l.l = Math.max(0, LEADS.indexOf(p.lead as typeof LEADS[number]))
+    l.av = l.l < 2 ? this.avatarId : 0
     return l
   }
 
@@ -309,10 +332,11 @@ class Runtime implements OnlineRuntime {
     const s = this.session
     return {
       status: s?.status ?? 'closed', ended: this.ended, code: s?.code ?? '', you: s?.you ?? 0, name: s?.youName ?? '', host: s?.host ?? 0,
-      isHost: !!s?.isHost, locked: !!s?.locked, sent: s?.sentStates ?? 0, muted: [...(s?.muted ?? [])],
+      isHost: !!s?.isHost, locked: !!s?.locked, sent: s?.sentStates ?? 0, muted: [...(s?.muted ?? [])], avatarId: this.avatarId,
       // welcome.pf: the server recognised this browser's anonymous profile. sendHz follows `pace`.
       profile: !!s?.profile, sendHz: s?.sendHz ?? 0, profilePanel: this.menu.profileDebug(),
-      players: [...(s?.players.values() ?? [])].map(p => ({p: p.p, name: p.name, x: p.pose.x, z: p.pose.z, k: VEHICLE_KINDS[p.k], samples: p.buffer.length})),
+      players: [...(s?.players.values() ?? [])].map(p => ({p: p.p, name: p.name, x: p.pose.x, z: p.pose.z, k: VEHICLE_KINDS[p.k],
+        lead: LEADS[p.l], av: p.av, samples: p.buffer.length})),
       chat: [...(s?.chatLog ?? [])], board: this.guestBoard, hostRelay: this.hostRelay, panel: this.menu.panelOpen,
       story: this.storyLink?.view(),
     }

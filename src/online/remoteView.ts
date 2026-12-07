@@ -4,9 +4,11 @@ import * as T from 'three'
 import type {Models} from '../entities/models'
 import {Ped} from '../entities/ped'
 import {Vehicle, paints} from '../entities/vehicle'
+import {drawBikeSilhouette} from '../entities/bike'
 import {regionalLeads} from '../systems/regionalStory'
 import type {LeadAppearance} from '../entities/leadAppearance'
 import {leadLooks} from '../entities/leadLooks'
+import {avatarAppearance} from '../entities/avatars'
 import {ANIMS, LEADS, VEHICLE_KINDS} from './protocol'
 import type {RemotePlayer} from './session'
 
@@ -17,6 +19,33 @@ class RemotePed extends Ped {
 type Slot = {ped: RemotePed; car: Vehicle; plate: HTMLElement}
 const NAMEPLATE_RANGE = 70
 const DRAW_RANGE = 220
+// The local player draws after the online actors; leave space for their own model.
+const LOCAL_BOX_RESERVE = 30
+const LOCAL_ROUND_RESERVE = 12
+
+function drawRemoteVehicle(models: Models, car: Vehicle, distance: number) {
+  const boxes = models.remaining('box') - LOCAL_BOX_RESERVE
+  if (car.kind === 'Bike') {
+    if (boxes < 6) return
+    if (boxes >= 12 && models.remaining('ring') >= 4 && models.remaining('wheel') >= 2) {
+      car.draw(models, 0, false)
+    } else {
+      models.at(car.x, car.bodyHeight, car.z, car.yaw)
+      drawBikeSilhouette(models)
+    }
+    return
+  }
+  if (boxes < 3) return
+  const detail = distance <= 92 && boxes >= 16 && models.remaining('roadWheel') >= 4
+    && models.remaining('shell') >= 21 && models.remaining('lamp') >= 10
+  car.draw(models, 0, false, car, !detail, detail)
+}
+
+export function remotePlayerLook({l, av}: Pick<RemotePlayer, 'l' | 'av'>): LeadAppearance {
+  const lead = LEADS[l] ?? 'rowan'
+  if (lead === 'raul' || lead === 'samantha') return leadLooks[lead]
+  return avatarAppearance(av) ?? regionalLeads[lead]
+}
 
 export class RemoteView {
   private slots = new Map<number, Slot>()
@@ -55,25 +84,25 @@ export class RemoteView {
     const cam = camera.position
     for (const p of players.values()) {
       const s = this.slot(p)
+      if (s.plate.textContent !== p.name) s.plate.textContent = p.name
       const {x, y, z, r} = p.pose
       const d = Math.hypot(x - cam.x, z - cam.z)
       const shown = d < DRAW_RANGE && visible(x, z)
       const kind = VEHICLE_KINDS[p.k] || ''
       const anim = ANIMS[p.a] ?? 'idle'
       if (shown) {
-        const lead = LEADS[p.l] ?? 'rowan'
-        s.ped.wear(lead === 'raul' || lead === 'samantha' ? leadLooks[lead] : regionalLeads[lead])
+        s.ped.wear(remotePlayerLook(p))
         if (kind) {
           const car = s.car
           car.kind = kind; car.active = true; car.police = kind === 'Patrol'
           car.x = x; car.z = z; car.yaw = r; car.bodyHeight = y; car.pitch = 0; car.roll = 0; car.speed = p.speed
-          car.draw(models, 0, false, car, d > 92, d <= 92)
-          if (kind === 'Bike' || anim === 'ride') {
+          drawRemoteVehicle(models, car, d)
+          if ((kind === 'Bike' || anim === 'ride') && this.canDrawPerson(models)) {
             s.ped.rider = true
             s.ped.stride = 0; s.ped.pace = 0
             s.ped.draw(models, {x, y: y + .24, z, yaw: r})
           }
-        } else {
+        } else if (this.canDrawPerson(models)) {
           s.ped.rider = false
           s.ped.stride = p.stride
           s.ped.pace = Math.min(1, p.speed / 2.4)
@@ -92,6 +121,10 @@ export class RemoteView {
       plate.hidden = !show
       plate.classList.toggle('bta-muted', muted.has(p.p))
     }
+  }
+
+  private canDrawPerson(models: Models) {
+    return models.remaining('box') >= LOCAL_BOX_RESERVE + 30 && models.remaining('round') >= LOCAL_ROUND_RESERVE + 10
   }
 
   hideAll() { for (const s of this.slots.values()) s.plate.hidden = true }

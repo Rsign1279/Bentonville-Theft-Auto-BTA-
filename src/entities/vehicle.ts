@@ -256,17 +256,23 @@ export class Vehicle {
     const {width, length, roof, belt, front, rear} = style;
     const end = length / 2;
     const cabin = (front + rear) / 2;
+    const wheels = m.remaining('wheel') >= 4;
+    const lights = m.remaining('lamp') >= (this.kind === 'Patrol' ? 6 : 4);
     m.part('box', 0, (belt + .43) / 2, 0, width, belt - .43, length, lower);
     m.part('box', 0, (roof + belt) / 2, cabin, width * .83, roof - belt, front - rear + .28, 0x47616a);
     m.part('box', 0, roof, cabin, width * .81, .1, front - rear, paint);
     for (const side of sides) {
       const x = side * width * .48;
-      m.part('wheel', x, .36, length * .30, .25, .36, .36, 0x202527);
-      m.part('wheel', x, .36, -length * .30, .25, .36, .36, 0x202527);
-      m.part('lamp', x * .74, belt - .18, end, .4, .11, .03, 0xffecd3);
-      m.part('lamp', x * .74, belt - .18, -end, .4, .13, .03, this.braking ? 0xff4b38 : 0xa53229);
+      if (wheels) {
+        m.part('wheel', x, .36, length * .30, .25, .36, .36, 0x202527);
+        m.part('wheel', x, .36, -length * .30, .25, .36, .36, 0x202527);
+      }
+      if (lights) {
+        m.part('lamp', x * .74, belt - .18, end, .4, .11, .03, 0xffecd3);
+        m.part('lamp', x * .74, belt - .18, -end, .4, .13, .03, this.braking ? 0xff4b38 : 0xa53229);
+      }
     }
-    if (this.kind === 'Patrol') {
+    if (lights && this.kind === 'Patrol') {
       const on = Math.sin(t * 15 + this.id) > 0;
       m.part('lamp', .28, roof + .1, -.12, .48, .16, .25, on ? 0xf52c35 : 0x761519);
       m.part('lamp', -.28, roof + .1, -.12, .48, .16, .25, on ? 0x324f98 : 0x598cff);

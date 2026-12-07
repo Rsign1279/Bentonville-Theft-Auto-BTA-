@@ -86,10 +86,41 @@ try {
   const A = await newPage('HOST', web.url, allowed), B = await newPage('GUEST', web.url, allowed);
   const online = p => p.evaluate(() => window.__online.state());
   const game = p => p.evaluate(() => window.__game.debug());
+  const avatarKey = 'bta6ix.online.avatar';
+  const avatarOptions = {Body: '2', Face: '1', Hair: '1', 'Skin tone': '1', Outfit: '1'};
+  const savedAvatar = page => page.evaluate(key => localStorage.getItem(key), avatarKey);
+  async function avatarEditor(page) {
+    await page.getByRole('button', {name: 'Customize avatar', exact: true}).click();
+    const editor = page.locator('[data-avatar-editor]');
+    await editor.waitFor();
+    return editor;
+  }
+  async function applyAvatar(editor, options) {
+    for (const [label, value] of Object.entries(options)) {
+      await editor.getByRole('combobox', {name: label, exact: true}).selectOption(value);
+    }
+    await editor.getByRole('button', {name: 'Apply avatar', exact: true}).click();
+    await editor.waitFor({state: 'hidden'});
+  }
+  async function expectPeerAvatar(page, pid, avatar, lead) {
+    await page.waitForFunction(({pid, avatar, lead}) => window.__online.state().players.some(
+      p => p.p === pid && p.av === avatar && (!lead || p.lead === lead),
+    ), {pid, avatar, lead}, {timeout: 20000});
+  }
 
   await A.page.goto(`${web.url}/?verify`, {waitUntil: 'networkidle', timeout: 90000});
   await A.page.waitForFunction(() => window.__game?.debug().frames > 2, null, {timeout: 90000});
   await A.page.getByRole('button', {name: 'Play online'}).click();
+
+  const titleAvatar = await avatarEditor(A.page);
+  assert.equal(await titleAvatar.getByRole('combobox').count(), 5);
+  assert.equal(await titleAvatar.locator('input, textarea, [contenteditable="true"]').count(), 0);
+  await shot(A.page, 'avatar-picker');
+  await applyAvatar(titleAvatar, avatarOptions);
+  const titleAvatarId = (await online(A.page)).avatarId;
+  assert.ok(Number.isInteger(titleAvatarId) && titleAvatarId > 0 && titleAvatarId < 65536);
+  assert.equal(await savedAvatar(A.page), String(titleAvatarId));
+  ok(true, 'Five preset controls apply a numeric avatar before joining a lobby');
 
   // Optional anonymous profile: made from the start screen, recovery code shown once.
   await A.page.getByRole('heading', {name: 'Online profile (optional)'}).waitFor();
@@ -145,6 +176,19 @@ try {
   await shot(B.page, 'lobby');
   await B.page.getByRole('button', {name: 'Start playing'}).click();
   await B.page.waitForFunction(() => window.__game.debug().screen === 'playing');
+  const firstHostPid = (await online(A.page)).you;
+  await expectPeerAvatar(B.page, firstHostPid, titleAvatarId);
+  ok(true, 'Guest receives the host’s selected avatar in the lobby');
+
+  await A.page.bringToFront();
+  await A.page.keyboard.press('z');
+  await applyAvatar(await avatarEditor(A.page), {Outfit: '2'});
+  const playingAvatarId = (await online(A.page)).avatarId;
+  assert.notEqual(playingAvatarId, titleAvatarId);
+  assert.equal(await savedAvatar(A.page), String(playingAvatarId));
+  await expectPeerAvatar(B.page, firstHostPid, playingAvatarId);
+  await A.page.getByRole('button', {name: 'Back to the game'}).click();
+  ok(true, 'An outfit change updates the other player while the lobby stays open');
 
   // Host walks; guest sees it.
   const seenBefore = (await online(B.page)).players[0];
@@ -252,6 +296,16 @@ try {
   // A fresh anonymous lobby keeps campaign travel outside the short-profile-visit check above.
   await A.page.goto(`${web.url}/?verify`, {waitUntil: 'networkidle'});
   await A.page.getByRole('button', {name: 'Play online'}).click();
+  const replayOptions = {...avatarOptions, Outfit: '2'};
+  const reloadedAvatar = await avatarEditor(A.page);
+  assert.equal((await online(A.page)).avatarId, playingAvatarId);
+  for (const [label, value] of Object.entries(replayOptions)) {
+    assert.equal(await reloadedAvatar.getByRole('combobox', {name: label, exact: true}).inputValue(), value);
+  }
+  await reloadedAvatar.getByRole('combobox', {name: 'Outfit', exact: true}).selectOption('1');
+  await reloadedAvatar.getByRole('button', {name: 'Cancel', exact: true}).click();
+  assert.equal(await savedAvatar(A.page), String(playingAvatarId));
+  ok(true, 'All five presets survive reload and cancel keeps the applied look');
   await A.page.getByRole('button', {name: 'Host a lobby'}).click();
   const crewCodeEl = A.page.locator('[data-code]');
   await crewCodeEl.waitFor();
@@ -264,6 +318,28 @@ try {
   await B.page.locator('[data-code]').waitFor();
   await B.page.getByRole('button', {name: 'Start playing'}).click();
   await B.page.waitForFunction(() => window.__game.debug().screen === 'playing');
+  const secondHostPid = (await online(A.page)).you, secondGuestPid = (await online(B.page)).you;
+  await expectPeerAvatar(B.page, secondHostPid, playingAvatarId);
+  ok(true, 'The saved avatar is visible again after reload and a new lobby join');
+
+  await A.page.bringToFront();
+  await A.page.keyboard.press('z');
+  const resetAvatar = await avatarEditor(A.page);
+  await resetAvatar.getByRole('button', {name: 'Use original look', exact: true}).click();
+  await resetAvatar.waitFor({state: 'hidden'});
+  assert.equal((await online(A.page)).avatarId, 0);
+  assert.equal(await savedAvatar(A.page), '0');
+  await expectPeerAvatar(B.page, secondHostPid, 0);
+  ok(true, 'Use original look clears the custom preset locally and for the other player');
+
+  await applyAvatar(await avatarEditor(A.page), replayOptions);
+  await A.page.getByRole('button', {name: 'Back to the game'}).click();
+  await expectPeerAvatar(B.page, secondHostPid, playingAvatarId);
+  await B.page.bringToFront();
+  await B.page.keyboard.press('z');
+  await applyAvatar(await avatarEditor(B.page), avatarOptions);
+  await B.page.getByRole('button', {name: 'Back to the game'}).click();
+  await expectPeerAvatar(A.page, secondGuestPid, titleAvatarId);
 
   await A.page.bringToFront();
   await A.page.keyboard.press('z');
@@ -289,6 +365,11 @@ try {
   assert.deepEqual(hostCrew.story.snapshot.seat, [hostCrew.you, guestCrew.you]);
   await A.page.waitForFunction(() => window.__detour.state().active === 'raul');
   ok(true, 'Host plays Raul and guest claims Samantha in the same run');
+  await expectPeerAvatar(B.page, secondHostPid, 0, 'raul');
+  await expectPeerAvatar(A.page, secondGuestPid, 0, 'samantha');
+  assert.equal((await online(A.page)).avatarId, playingAvatarId);
+  assert.equal((await online(B.page)).avatarId, titleAvatarId);
+  ok(true, 'Raul and Samantha use their canonical online looks and keep both avatar preferences');
 
   // Arrange a late checkpoint, then advance through the actual game controls and transport.
   await A.page.evaluate(() => window.__detour.fixture(2));

@@ -69,3 +69,11 @@ Real OSM positions are projected with the tools/osm-graft.mjs projection (origin
 | Closures and recovery | Traffic and physical routes change by festival day. Parking-lot choice, timed Cedar/Birch pickup, alternate meeting, loaner or bike/foot recovery and regular recovery checkpoints. | World and campaign source tests. Physical closure checks in the Detour browser script. |
 | Invite-only story seats | Two roles, host-side mission rules, preset guest actions, guest release and recovery after host migration. Protocol v3 carries fixed indices. | Story source tests and two-browser verification. |
 | Original lobby side stories | **Signal at Sundown** and **A Map for the Rain**, each with separate driving and walking objectives, preset dialogue, and a shared finish. | Campaign/online story tests and story selection in the two-browser verification. |
+
+## Online avatars and outfits
+
+| Feature | Implementation | Verification |
+| --- | --- | --- |
+| Preset avatar editor | Three body shapes, three face shapes, five hairstyles, six skin tones, and five everyday outfits. Preview, apply, cancel or restore the original look in the online menu. | Avatar source tests and two-browser editor checks. |
+| Remote appearance | A validated numeric selection travels in player state. The browser remembers the choice and reapplies it when joining or reconnecting. | `tools/online-avatars.test.mjs` and two-browser verification. [Avatar controls](docs/ONLINE.md#avatars-and-outfits) |
+| Story and rendering | Raul and Samantha retain their authored campaign looks. The local and remote rigs draw avatar presets into shared instanced batches. | `tools/avatars.test.mjs` and lead appearance tests, including a full lobby batch check. |

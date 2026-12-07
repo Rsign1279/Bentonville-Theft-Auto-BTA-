@@ -10,7 +10,7 @@ import {
 import {RATE, bucket, take} from './tokenBucket'
 
 export type RemotePlayer = {
-  p: number; name: string; k: number; a: number; l: number
+  p: number; name: string; k: number; a: number; l: number; av: number
   buffer: InterpolationBuffer; pose: Pose; speed: number; stride: number
 }
 export type ChatLine = {p: number; name: string; text: string; self: boolean}
@@ -36,7 +36,7 @@ export const warpDistance = (hz: number) => Math.max(WARP_DISTANCE, VEHICLE_SPEE
  * interval at `hz` and one slow-rate interval (a long pause must not hide a real teleport). */
 export const warpDistanceAfter = (elapsed: number, hz: number) =>
   warpDistance(1 / Math.min(1 / FAR_HZ, Math.max(1 / Math.max(1, hz), Number.isFinite(elapsed) ? elapsed : 0)))
-const FIELDS = ['x', 'y', 'z', 'r', 'k', 'a', 'l'] as const
+const FIELDS = ['x', 'y', 'z', 'r', 'k', 'a', 'l', 'av'] as const
 const STATE_REFRESH_SECONDS = 2
 const q = (v: number, step: number) => Math.round(v / step) * step
 
@@ -130,7 +130,8 @@ export class OnlineSession {
     const buffer = new InterpolationBuffer()
     buffer.push(t, {x: w.x, y: w.y, z: w.z, r: w.r})
     if (this.mutedNames.has(w.n)) this.muted.add(w.p); else this.muted.delete(w.p)
-    this.players.set(w.p, {p: w.p, name: w.n, k: w.k, a: w.a, l: w.l, buffer, pose: {x: w.x, y: w.y, z: w.z, r: w.r}, speed: 0, stride: 0})
+    this.players.set(w.p, {p: w.p, name: w.n, k: w.k, a: w.a, l: w.l, av: w.av ?? 0,
+      buffer, pose: {x: w.x, y: w.y, z: w.z, r: w.r}, speed: 0, stride: 0})
   }
 
   handle(m: ServerMessage) {
@@ -162,6 +163,7 @@ export class OnlineSession {
         if (m.k !== undefined) r.k = m.k
         if (m.a !== undefined) r.a = m.a
         if (m.l !== undefined) r.l = m.l
+        if (m.av !== undefined) r.av = m.av
         if (m.x !== undefined || m.y !== undefined || m.z !== undefined || m.r !== undefined)
           r.buffer.push(t, {x: m.x ?? last.x, y: m.y ?? last.y, z: m.z ?? last.z, r: m.r ?? last.r})
         return
@@ -212,12 +214,15 @@ export class OnlineSession {
 
   /** A periodic full payload rides on the next changed update to repair stale checkpoint fields. */
   sendState(local: PlayerFields) {
-    const now: PlayerFields = {x: q(local.x, .01), y: q(local.y, .01), z: q(local.z, .01), r: q(local.r, .001), k: local.k, a: local.a, l: local.l}
+    const now: PlayerFields = {x: q(local.x, .01), y: q(local.y, .01), z: q(local.z, .01), r: q(local.r, .001), k: local.k, a: local.a, l: local.l,
+      ...(local.av === undefined ? {} : {av: local.av})}
     const prev = this.lastSent
     const delta: PlayerDelta = {}
     for (const f of FIELDS) {
-      const changed = !prev || (f === 'r' ? Math.abs(now.r - prev.r) > .002 : f === 'x' || f === 'y' || f === 'z' ? Math.abs(now[f] - prev[f]) >= .02 : now[f] !== prev[f])
-      if (changed) delta[f] = now[f]
+      const value = now[f], before = prev?.[f]
+      if (value === undefined) continue
+      const changed = before === undefined || (f === 'r' ? Math.abs(value - before) > .002 : f === 'x' || f === 'y' || f === 'z' ? Math.abs(value - before) >= .02 : value !== before)
+      if (changed) delta[f] = value
     }
     if (!Object.keys(delta).length) return false
     const at = this.now()

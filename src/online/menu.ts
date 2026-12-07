@@ -3,6 +3,7 @@
  * Every string shown to players is either written here or a server-generated name; nothing
  * typed by another player is ever shown. */
 import './online.css'
+import {avatarChoices, decodeAvatar, defaultAvatarOptions, encodeAvatar, type AvatarOptions} from '../entities/avatars'
 import type {ProfileClient, ProfileView} from './profile'
 import {DETOUR_STORY_TITLES} from '../systems/detour/storyCatalog'
 import {QUICK_CHAT, REPORT_LABELS, REPORT_REASONS, normalizeShareCode, type CoopSymbol} from './protocol'
@@ -21,6 +22,7 @@ export type MenuActions = {
   meetUp(): void
   chat(id: number): void
   relay(symbol: CoopSymbol): void
+  avatar(id: number): void
   storyStart?(index: number, recover?: boolean): void
   storySeat?(lead: number): void
   storyRelease?(): void
@@ -34,6 +36,7 @@ export type MenuView = {
   inGame: boolean
   board: {symbols: CoopSymbol[]; index: number; seconds: number} | null
   hostRelay: boolean
+  avatarId: number
   story?: StoryLinkView
   storyNotice?: string
 }
@@ -41,6 +44,36 @@ export type MenuView = {
 const symbolIcons: Record<CoopSymbol, string> = {sun: '☀', leaf: '❦', wave: '≈', star: '★'}
 const esc = (s: string) => s.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
 const button = (action: string, label: string, extra = '') => `<button type="button" class="bta-btn" data-online="${action}"${extra}>${esc(label)}</button>`
+const avatarFields = [
+  ['body', 'Body'], ['face', 'Face'], ['hair', 'Hair'], ['skin', 'Skin tone'], ['outfit', 'Outfit'],
+] as const
+const avatarButton = button('avatarOpen', 'Customize avatar', ' id="bta-avatar-open"')
+
+const hex = (color: number) => `#${color.toString(16).padStart(6, '0')}`
+
+function avatarPreview(options: AvatarOptions) {
+  const body = avatarChoices.body[options.body]
+  const face = avatarChoices.face[options.face]
+  const skin = hex(avatarChoices.skin[options.skin].skin)
+  const haircut = avatarChoices.hair[options.hair]
+  const outfit = avatarChoices.outfit[options.outfit]
+  const top = hex(outfit.jacket), pants = hex(outfit.trousers)
+  const cap = haircut.hairStyle === 'cap'
+  const hair = hex(cap ? outfit.cap : haircut.hair)
+  const palette = [[cap ? 'Cap' : 'Hair', hair], ['Skin', skin], ['Top', top], ['Pants', pants]]
+  const dimensions = [
+    `--avatar-shoulders:${(78 * body.bodyWidth).toFixed(1)}%`,
+    `--avatar-head-width:${(39 * face.faceWidth).toFixed(1)}%`,
+    `--avatar-head-height:${(50 * face.faceLength).toFixed(1)}%`,
+  ].join(';')
+  const swatches = palette.map(([label, color]) =>
+    `<li><span class="bta-avatar-swatch" style="--avatar-swatch:${color}" aria-hidden="true"></span>${label}</li>`,
+  ).join('')
+  return `<div class="bta-avatar-portrait" aria-hidden="true" data-face="${options.face}" data-hair-style="${haircut.hairStyle}"
+      style="--avatar-hair:${hair};--avatar-skin:${skin};--avatar-top:${top};${dimensions}">
+      <span class="bta-avatar-shoulders"></span><span class="bta-avatar-head"></span><span class="bta-avatar-hair"></span>
+    </div><ul class="bta-avatar-palette" aria-label="Avatar color palette">${swatches}</ul>`
+}
 
 export function endedMessage(reason: string) {
   switch (reason) {
@@ -73,6 +106,7 @@ export class OnlineMenu {
   private copied = ''
   private prefill = ''
   private lastHtml = ''
+  private avatarDraft: AvatarOptions | null = null
   // Profile panel state. The recovery code lives only here and in the DOM, until "Done".
   private profileView: ProfileView | null = null
   private profileNote = ''
@@ -105,6 +139,19 @@ export class OnlineMenu {
     }
     this.root.addEventListener('click', click)
     this.wheel.addEventListener('click', click)
+    this.root.addEventListener('change', e => {
+      const control = e.target
+      if (!this.avatarDraft || !(control instanceof HTMLSelectElement)) return
+      const field = avatarFields.find(([key]) => key === control.dataset.avatarField)?.[0]
+      if (!field) return
+      const draft = {...this.avatarDraft, [field]: Number(control.value)}
+      if (encodeAvatar(draft) === null) return
+      this.avatarDraft = draft
+      const preview = this.root.querySelector('[data-avatar-preview]')
+      if (preview) preview.innerHTML = avatarPreview(draft)
+      // Leave the focused native select intact while lobby updates are arriving.
+      this.lastHtml = this.html(this.view())
+    })
     this.root.addEventListener('submit', e => {
       e.preventDefault()
       this.act((e.target as HTMLElement).dataset.form === 'restore' ? 'profileRestore' : 'join', null)
@@ -129,6 +176,21 @@ export class OnlineMenu {
       case 'leave': this.actions.leave(); break
       case 'play': this.close(); this.actions.play(); return
       case 'meet': this.close(); this.actions.meetUp(); return
+      case 'avatarOpen': {
+        const code = this.root.querySelector<HTMLInputElement>('input[name="code"]')
+        if (code) this.prefill = code.value
+        this.avatarDraft = {...(decodeAvatar(this.view().avatarId) ?? defaultAvatarOptions)}
+        this.render(true)
+        this.root.querySelector<HTMLElement>('[data-avatar-field]')?.focus({preventScroll: true})
+        return
+      }
+      case 'avatarApply': {
+        const id = this.avatarDraft && encodeAvatar(this.avatarDraft)
+        if (id !== null) this.finishAvatar(id)
+        return
+      }
+      case 'avatarOriginal': this.finishAvatar(0); return
+      case 'avatarCancel': this.cancelAvatar(); return
       case 'copyCode': case 'copyLink': {
         if (!s?.code) return
         const text = action === 'copyCode' ? s.code : `${location.origin}${location.pathname}?join=${s.code}`
@@ -190,19 +252,32 @@ export class OnlineMenu {
     this.profileNote = ''
   }
 
+  private finishAvatar(id?: number) {
+    this.avatarDraft = null
+    if (id !== undefined) this.actions.avatar(id)
+    this.render(true)
+    this.root.querySelector<HTMLElement>('#bta-avatar-open')?.focus({preventScroll: true})
+  }
+
+  cancelAvatar(): boolean {
+    if (!this.avatarDraft) return false
+    this.finishAvatar()
+    return true
+  }
+
   /** Runs one profile request with a busy note, then re-renders. One at a time. */
   private async profileTask(busy: string, task: (api: ProfileApi) => Promise<void>, focusAfter = true) {
     const api = this.profiles
     if (!api || this.profileBusy) return
     this.profileBusy = busy
     this.profileNote = ''
-    this.render(true)
+    this.render(!this.avatarDraft)
     try { await task(api) } catch { this.profileNote = "Couldn't reach the online server. Check your internet and try again." }
     this.profileBusy = ''
     if (!api.has) this.profileView = null
-    this.render(true)
+    this.render(!this.avatarDraft)
     const focus = this.recovery ? '[data-recovery]' : '[data-profile] button, [data-profile] input'
-    if (focusAfter && this.panelOpen) this.root.querySelector<HTMLElement>(focus)?.focus({preventScroll: true})
+    if (focusAfter && this.panelOpen && !this.avatarDraft) this.root.querySelector<HTMLElement>(focus)?.focus({preventScroll: true})
   }
 
   /** Loads the profile's stats (when this browser has one). Called when the start screen opens. */
@@ -230,7 +305,7 @@ export class OnlineMenu {
     const s = this.view().session
     if (!s || s.status === 'closed') this.refreshProfile()
   }
-  close() { this.panelOpen = false; this.root.hidden = true; this.reportFor = 0 }
+  close() { this.panelOpen = false; this.root.hidden = true; this.reportFor = 0; this.avatarDraft = null }
 
   toggleWheel(open = !this.wheelOpen) {
     this.wheelOpen = open
@@ -259,6 +334,7 @@ export class OnlineMenu {
       : ''
     this.lastHtml = html
     this.root.innerHTML = html
+    this.root.setAttribute('aria-label', this.avatarDraft ? 'Customize avatar' : 'Play online')
     if (focusKey) this.root.querySelector<HTMLElement>(focusKey)?.focus({preventScroll: true})
     const input = this.root.querySelector<HTMLInputElement>('input[name="code"]')
     if (input && typed !== undefined) input.value = typed
@@ -329,16 +405,36 @@ export class OnlineMenu {
     return `${heading}<b>${esc(title)}${status}</b>${controls}</section>`
   }
 
+  private avatarHtml(head: string, draft: AvatarOptions) {
+    const fields = avatarFields.map(([key, label]) => {
+      const id = `bta-avatar-${key}`
+      const options = avatarChoices[key].map((choice, index) =>
+        `<option value="${index}"${draft[key] === index ? ' selected' : ''}>${esc(choice.label)}</option>`,
+      ).join('')
+      return `<label for="${id}">${label}<select id="${id}" data-avatar-field="${key}">${options}</select></label>`
+    }).join('')
+    return `${head}<section data-avatar-editor>
+      <h2>Customize avatar</h2>
+      <p>Choose your online free-roam look. Crew story roles wear their own outfits.</p>
+      <div class="bta-avatar-layout">
+        <div class="bta-avatar-preview" data-avatar-preview>${avatarPreview(draft)}</div>
+        <div class="bta-avatar-fields">${fields}</div>
+      </div>
+      <div class="bta-row bta-avatar-actions">${button('avatarApply', 'Apply avatar', ' data-avatar-apply')}${button('avatarOriginal', 'Use original look')}${button('avatarCancel', 'Cancel')}</div>
+    </section></div>`
+  }
+
   private html(v: MenuView) {
     const s = v.session
     const head = `<div class="bta-online-card"><div class="bta-kicker">Play online</div>`
+    if (this.avatarDraft) return this.avatarHtml(head, this.avatarDraft)
     if (v.busy) return `${head}<h2>${esc(v.busy)}</h2><p>Hang tight…</p>${button('back', 'Cancel')}</div>`
     if (!s || !s.open && s.status === 'closed') {
       if (this.recovery) return this.recoveryHtml(head, this.recovery)
       const ended = v.ended ? `<p class="bta-note" role="alert">${esc(v.ended)}</p>` : ''
       return `${head}<h2>Ride around Bentonville together</h2>${ended}
         <p>Host a lobby and share its code with friends, or join a friend's lobby with their code.</p>
-        ${button('host', 'Host a lobby')}
+        ${button('host', 'Host a lobby')}${avatarButton}
         <form class="bta-join" autocomplete="off"><label for="bta-code">Join with a code</label>
           <div><input id="bta-code" name="code" inputmode="text" maxlength="9" spellcheck="false" autocapitalize="characters" placeholder="BH7K2M" value="${esc(this.prefill)}" aria-describedby="bta-code-help">
           ${button('join', 'Join')}</div><small id="bta-code-help" data-help></small></form>
@@ -362,6 +458,7 @@ export class OnlineMenu {
       <p>Share this code or link with friends you know. ${s.locked ? '<strong>Locked: nobody new can join.</strong>' : ''}</p>
       ${s.profile ? '<p class="bta-profile-small" data-profile-on>Your online profile is counting your progress.</p>' : ''}
       <div class="bta-row">${button('copyCode', 'Copy code')}${button('copyLink', 'Copy link')}${host ? button('lock', s.locked ? 'Unlock lobby' : 'Lock lobby') : ''}${copied}</div>
+      <div class="bta-row">${avatarButton}</div>
       <h3>Players (${s.players.size + 1}/${s.max})</h3><ul class="bta-players">${rows}</ul>
       ${relay}
       ${this.storyHtml(v.story, host)}
