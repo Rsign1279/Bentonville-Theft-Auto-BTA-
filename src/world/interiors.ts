@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import {isRegionalVenue, regionalVenues, type RegionalVenue} from './regionalVenues'
+import {campusBlocks} from './campuses'
 
 export type Room = 'shop' | 'garage' | 'museum' | RegionalVenue
 export type Point = { x: number; z: number }
@@ -72,9 +73,56 @@ function regionalFurniture(room: RegionalVenue, parts: Part[]) {
     for (let i=0;i<5;i++) parts.push([-4.4+i*1.1,.45,3.6,.9,.1,.9,0x3a5170],[-4.4+i*1.1,.85,4.05,.9,.8,.1,0x3a5170])
     parts.push([6.4,1.7,1,.08,1.6,3,0x8c6a4b],[6.36,1.7,1,.04,1.4,2.8,0xe8dcc4],
       [-6.6,1.3,-6,.06,2.6,.06,0x9a9a90],[-6.4,2.2,-6,.6,.4,.02,0x2a4f8f])
+  } else if (room === 'commons' || room === 'tigerGym' || room === 'wolverineGym') {
+    campusFurniture(room, parts)
   } else {
     for (let i=0;i<4;i++) parts.push([-4+i*2.7,.53,2.55,1.15,1.06,.51,0x738b93])
     parts.push([-5.4,1.45,-3.5,1.35,2.8,1.2,0x889baa],[5.4,1.45,-3.5,1.35,2.8,1.2,0x889baa])
+  }
+}
+/** Hoop near a wall; f = +1 when the backboard faces +z. */
+function hoop(parts: Part[], x: number, z: number, f: number) {
+  const rim = 0xe0582a
+  parts.push([x,1.75,z-f*.55,.16,3.5,.16,0x50575b],[x,3.45,z,1.8,1.05,.06,0xf4f4f2],[x,3.3,z+f*.035,.6,.45,.02,0xd8452f],
+    [x,3.05,z+f*.3,.5,.035,.05,rim],[x,3.05,z+f*.75,.5,.035,.05,rim],[x-.24,3.05,z+f*.52,.05,.035,.5,rim],[x+.24,3.05,z+f*.52,.05,.035,.5,rim])
+}
+/** Hardwood court with painted keys, centre line and hoops at both ends. */
+function court(parts: Part[], cx: number, cz: number, w: number, d: number, key: number, both: boolean) {
+  parts.push([cx,.012,cz,w,.02,d,0xc99a5e])
+  for (let i=1;i<w/1.2;i++) parts.push([cx-w/2+i*1.2,.023,cz,.02,.004,d,0xb3824a])
+  const line = 0xf6f1e4, ends = both ? [-1, 1] : [-1]
+  parts.push([cx,.03,cz-d/2,w,.01,.08,line],[cx-w/2,.03,cz,.08,.01,d,line],[cx+w/2,.03,cz,.08,.01,d,line])
+  if (both) parts.push([cx,.03,cz,w,.01,.08,line],[cx,.031,cz,3.6,.01,3.6,key])
+  else parts.push([cx,.03,cz+d/2,w,.01,.08,line])
+  for (const s of ends) {
+    const base = cz + s * d / 2
+    parts.push([cx,.032,base-s*2.9,4.9,.01,5.8,key],[cx,.034,base-s*5.8,4.9,.01,.08,line],[cx,.036,base-s*5.8,3.6,.01,.6,line])
+    hoop(parts, cx, base - s * 1.2, -s)
+  }
+}
+function campusFurniture(room: 'commons' | 'tigerGym' | 'wolverineGym', parts: Part[]) {
+  if (room === 'commons') {
+    court(parts, -7.5, -7, 13.6, 19.6, 0x3f7fa8, false)
+    // Indoor pool: deck, water, lane ropes and coping.
+    parts.push([7.5,.01,-8.4,13.6,.02,16.4,0xd8d4c8],[7.5,.03,-8.4,12.2,.02,15.6,0x3f9fc6],[7.5,.034,-8.4,11.4,.01,14.8,0x58b4d6])
+    for (let i=1;i<5;i++) parts.push([1.4+i*2.44,.06,-8.4,.09,.05,15.4,i%2?0xf2dd55:0xd8452f])
+    parts.push([7.5,.09,-.5,12.4,.14,.25,0xf3efe6],[7.5,.09,-16.3,12.4,.14,.25,0xf3efe6],[1.3,.09,-8.4,.25,.14,15.8,0xf3efe6],[13.7,.09,-8.4,.25,.14,15.8,0xf3efe6])
+    parts.push([13.9,1.2,-.9,.08,2.4,.08,0xb7c2c5],[13.6,2.2,-.9,.6,.08,.08,0xb7c2c5])
+    // Community events board and lobby benches.
+    parts.push([-14.9,1.7,9,.1,1.7,3,0x8c6a4b],[-14.84,1.7,9,.04,1.5,2.8,0xe8dcc4])
+    for (let i=0;i<6;i++) parts.push([-14.8,1.3+(i%2)*.55,7.95+Math.floor(i/2)*.95,.02,.42,.6,[0xf2c76a,0x9fd0e6,0xe79a8c][i%3]])
+    for (const x of [-6, 6]) parts.push([x,.42,13,3,.12,.9,0xb58b62],[x,.2,13,2.6,.4,.7,0x51463d])
+  } else {
+    const key = room === 'tigerGym' ? 0xe36f1e : 0x3a5f9b, trim = room === 'tigerGym' ? 0x1d1d1f : 0xd9a531
+    court(parts, 0, -4, 22, 20, key, true)
+    // Pull-out bleachers along the east wall and a library study table by the doors.
+    for (let i=0;i<4;i++) parts.push([12.4-i*.01+i*.55,.25+i*.45,-4,.9,.5+i*.9,18,i%2?trim:0x8c7a62])
+    for (const x of [-6, 6]) {
+      parts.push([x,.76,11.3,3.4,.08,1.4,0xcfaa7b],[x,.38,11.3,.2,.76,.2,0x56635b])
+      for (const s of [-1,1]) parts.push([x+s*.9,.46,11.3+s*1.05,.5,.08,.5,key],[x-s*.9,.46,11.3-s*1.05,.5,.08,.5,key])
+      for (let b=0;b<3;b++) parts.push([x-1+b*.9,.84,11.2,.5,.06,.36,[0xd8452f,0x5a8fbf,0xe8d070][b]])
+    }
+    parts.push([-13.85,2.2,-4,.1,1.2,6,trim],[-13.8,2.2,-4,.06,.9,5.6,key])
   }
 }
 function batch(parent: THREE.Group, parts: Part[]) {
@@ -230,10 +278,11 @@ export class Interiors {
       }
       const exit = placard('STREET ACCESS', 'EXIT   →', '#92d7a5', 1.8, .6)
       exit.position.set(0, 2.7, r.d / 2 - .02); exit.rotation.y = Math.PI; g.add(exit)
-      const title = regional ? ['BENTONVILLE   /   NEIGHBORHOOD', regional.name] : k === 'shop' ? ['SQUARE   /   MERCANTILE', 'Trail Supply'] :
+      const banner = k === 'tigerGym' ? 'HOME OF THE TIGERS' : k === 'wolverineGym' ? 'HOME OF THE WOLVERINES' : k === 'commons' ? 'GYM  ·  POOL  ·  EVERYONE WELCOME' : ''
+      const title = regional ? [banner || 'BENTONVILLE   /   NEIGHBORHOOD', regional.name] : k === 'shop' ? ['SQUARE   /   MERCANTILE', 'Trail Supply'] :
         k === 'garage' ? ['BAY  02   /   MOTOR POOL', 'Motor Works'] : ['CRYSTAL BRIDGES    /    GALLERY 02', 'The Waterline']
       const sign = placard(title[0], title[1], regional?.ink ?? '#f5bf70', k === 'museum' ? 5 : 4, k === 'museum' ? 1.4 : 1.15)
-      sign.position.set(k === 'museum' ? -6.9 : 0, h - 1.1, -r.d / 2 + .07); g.add(sign)
+      sign.position.set(k === 'museum' ? -6.9 : k === 'commons' ? 7.5 : banner ? -7.5 : 0, h - 1.1, -r.d / 2 + .07); g.add(sign)
       if (k === 'shop') {
         parts.push([0, .57, -5.5, 5.1, 1.1, 1.45, 0x446b62], [0, 1.15, -5.5, 5.5, .15, 1.6, 0xe3b583],
           [1.55, 1.42, -5.45, .6, .42, .4, 0x324a48])
@@ -323,6 +372,7 @@ export class Interiors {
     } else if (isRegionalVenue(this.current)) {
       const service = regionalVenues[this.current].counter.z
       avoid(p, -3.1, 3.1, service-1.95, service-.55)
+      for (const [x0,x1,z0,z1] of campusBlocks[this.current] ?? []) avoid(p,x0,x1,z0,z1)
       if(this.current==='pool'){
         avoid(p,-4.85,-1.75,.47,2.33); avoid(p,1.75,4.85,.47,2.33)
       }

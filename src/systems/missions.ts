@@ -3,6 +3,7 @@ import { doors, greenwayPoints } from '../world/mapData'
 import { Interiors, isRoom, placard, roomIds, spaces, type Room, type Point } from '../world/interiors'
 import { isRegionalVenue, regionalVenues, type RegionalVenue } from '../world/regionalVenues'
 import { Economy } from './economy'
+import { campusStations, type StationId } from '../world/campuses'
 
 export interface ActivityAPI {
   readonly x: number; readonly z: number; readonly yaw: number; readonly vehicle: string
@@ -15,7 +16,9 @@ export interface ActivityAPI {
   result(title: string, body: string, success: boolean): void
   garage(): void
   autosave(): void
-  venue?(room: RegionalVenue): void
+  venue?(room: RegionalVenue, station?: StationId): void
+  /** True while the player stands on a campus safe zone (no contracts start). */
+  safeZone?(): boolean
   contractEvent?(kind:Job,outcome:'start'|'complete'|'fail',reason?:string):void
 }
 
@@ -215,12 +218,14 @@ export class Activities {
     else if (a === 'board') {
       this.tracked = (this.tracked + 1) % jobs.length; this.api.toast(`Route marked: ${names[jobs[this.tracked]]}`)
     } else if (a === 'venue-counter' && isRegionalVenue(this.interior)) this.api.venue?.(this.interior)
+    else if (a.startsWith('station:') && isRegionalVenue(this.interior)) this.api.venue?.(this.interior, a.slice(8) as StationId)
     else if (isRoom(a)) {
       if (isRegionalVenue(a) && this.api.stars) this.api.toast('Return after patrol has cleared.')
       else this.goIn(a)
     }
     else if (validJob(a)) {
       if (this.api.stars > 0) this.api.toast('Let patrol clear before taking a contract.')
+      else if (this.api.safeZone?.()) this.api.toast('Contracts cannot start on a campus.')
       else this.begin(a, false)
     }
     this.refresh(); return true
@@ -230,7 +235,9 @@ export class Activities {
     if (this.pending || this.api.vehicle) return
     const k = this.interior
     if (k) {
+      const station = (campusStations[k] ?? []).find(p => this.in({x: spaces[k].x + p.x, z: spaces[k].z + p.z}, 2.2))
       if (this.in(exits[k], 2.15)) { this.action = 'exit'; this.prompt = 'Return to the street' }
+      else if (station) { this.action = `station:${station.id}`; this.prompt = station.service }
       else if (this.in(counters[k], k === 'museum' ? 3 : 2.8)) {
         if (isRegionalVenue(k)) { this.action = 'venue-counter'; this.prompt = regionalVenues[k].service }
         if (k === 'shop') { this.action = 'policy'; this.prompt = this.economy.insured ? 'Contract cover active' : 'Buy contract cover · $40' }

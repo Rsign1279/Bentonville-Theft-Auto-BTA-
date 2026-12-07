@@ -1,6 +1,7 @@
 import { nodes, edges, buildings, landmarks, districts, trailCenterline } from '../world/mapData'
 import { registeredCenterline } from '../world/osmGraft'
 import { regionalLandmarks } from '../world/regionalPlaces'
+import { campusList, stadiumParts } from '../world/campuses'
 
 type Point = { x: number; z: number }
 type Person = Point & { yaw: number; target: Point | null; missions?: (Point & { name?: string })[] }
@@ -78,6 +79,12 @@ export class Atlas {
     }
     for (const b of buildings) {
       c.fillStyle = b.h >= 8 ? '#637464' : '#465b4d'; c.fillRect(b.x - b.w / 2, b.z - b.d / 2, b.w, b.d)
+    }
+    for (const k of campusList) {
+      c.fillStyle = '#4f6d5a'; c.fillRect(k.lot.x0, k.lot.z0, k.lot.x1 - k.lot.x0, k.lot.z1 - k.lot.z0)
+      c.fillStyle = '#a7aa90'; for (const r of [k.drive, ...k.parking]) c.fillRect(r.x - r.w / 2, r.z - r.d / 2, r.w, r.d)
+      if (k.stadium) { const t = stadiumParts(k.stadium).track; c.fillStyle = '#a4553d'; c.fillRect(t.x - t.w / 2, t.z - t.d / 2, t.w, t.d); c.fillStyle = '#5f9a48'; c.fillRect(t.x - 55, t.z - 24.5, 110, 49) }
+      c.fillStyle = '#7a8f7c'; for (const b of k.blocks) c.fillRect(b.x - b.w / 2, b.z - b.d / 2, b.w, b.d)
     }
     const byId = new Map(nodes.map(n => [n.id, n]))
     c.lineCap = c.lineJoin = 'round'

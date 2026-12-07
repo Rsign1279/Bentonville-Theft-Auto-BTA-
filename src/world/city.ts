@@ -12,6 +12,8 @@ import {facadeCell} from './blockFacades'
 import {SquareDetails} from './squareDetails'
 import {laneCount, scale, upperStoreys} from './scale'
 import {lakeTerrainGeometry, northLakeVisible} from './regionalWaterView'
+import {onCampusLot} from './campuses'
+import {buildCampuses} from './campusView'
 
 const tau=Math.PI*2, stone=0xc4b89d, trim=0xe0d4bb, iron=0x3c4746, dark=0x394942
 const leaves=[0x67814c,0x7d9055,0x526e4b,0x89975d,0x829653,0x577b54,0x9b985a]
@@ -77,7 +79,7 @@ export class City{
     this.landmarks=new DowntownLandmarks(this.f,buildings,software)
     this.obstacles.push(...this.landmarks.towerSupports)
     this.squareDetails=new SquareDetails(scene,software)
-    this.square();this.museum();this.districts();this.landscape()
+    this.square();this.museum();this.districts();buildCampuses(this.f,this.walkable,this.obstacles);this.landscape()
     this.fountain=new SquareFountainWater(scene,software)
   }
   walkableHeight(x:number,z:number){return this.walkable.height(x,z)}
@@ -814,6 +816,7 @@ export class City{
       if(Math.abs(x)<87&&Math.abs(z)<85||((x-329)/166)**2+((z+751)/116)**2<1||((x+416)/208)**2+((z+1490)/181)**2<1)return
       if(x>185&&x<488&&z>-649&&z<-608||x>70&&x<151&&z>-150&&z<-109)return
       const leaf=choose(leaves,r)
+      if(onCampusLot(x,z,rad))return
       if(Math.hypot(x-tower.x,z-tower.z)<11||buildingNear(x,z,rad*.73,rad*.73))return
       tree(f,x,z,h,rad,leaf,seed);this.obstacles.push({x,z,w:h*.048,d:h*.048})
     }
