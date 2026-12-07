@@ -1,3 +1,4 @@
+import {WORLD_WEST, WORLD_EDGE} from '../world/campuses'
 import RAPIER from '@dimforge/rapier3d-compat';
 import {STEP,clamp} from '../core/time';
 import type {Box} from '../core/spatial';
@@ -335,7 +336,7 @@ export class RemasterVehiclePhysics{
     this.world.step();
     this.measure(v, chassis);
     this.sync();
-    const x = ramp(v.x, -1980, 1980), z = ramp(v.z, -1980, 1980);
+    const x = ramp(v.x, WORLD_WEST, WORLD_EDGE), z = ramp(v.z, -1980, 1980);
     if (x !== v.x || z !== v.z) {
       body.setTranslation({x, y: body.translation().y, z}, true);
       body.setLinvel({x: x === v.x ? v.vx : 0, y: body.linvel().y, z: z === v.z ? v.vz : 0}, true);

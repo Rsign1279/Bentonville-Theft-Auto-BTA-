@@ -5,6 +5,7 @@ import { GAME_TITLE } from '../core/branding'
 import { missionPins } from '../systems/missions'
 import { raceModes } from '../systems/remasterRaces'
 import { radioStations } from '../systems/radio'
+const SAFE_PREFIX = 'Safe zone · '
 import type { EvidenceBadge, EvidenceKind } from '../systems/regionalReactions'
 
 type Point = { x: number; z: number }
@@ -111,6 +112,14 @@ export class UI {
   }
   private focus(el: HTMLElement) { el.querySelector<HTMLElement>('button:not([disabled]), select')?.focus({ preventScroll: true }) }
   private text(k: string, v: string) { if (this.nodes[k].textContent !== v) this.nodes[k].textContent = v }
+  /** Safe-zone campuses show a small tag over the full name instead of one truncated line. */
+  private district(label: string) {
+    const node = this.nodes.district, safe = label.startsWith(SAFE_PREFIX)
+    const name = safe ? label.slice(SAFE_PREFIX.length) : label
+    node.classList.toggle('oz-safe', safe)
+    node.setAttribute('aria-label', label)
+    this.text('district', name)
+  }
   private showPage() {
     const p = this.nodes.page; p.className = this.page === 'home' ? 'oz-main' : 'oz-page'
     this.nodes.menu.querySelector<HTMLElement>('.oz-caption')!.hidden = this.page !== 'home'
@@ -163,7 +172,7 @@ export class UI {
     if (this.mode !== 'playing' || !this.nodes.veil.hidden) return
     const minutes = ((Math.floor(s.hour * 60) % 1440) + 1440) % 1440
     this.text('time', `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')} CT`)
-    this.text('cash', money(s.cash)); this.text('district', s.district); this.text('objective', s.objective)
+    this.text('cash', money(s.cash)); this.district(s.district); this.text('objective', s.objective)
     this.nodes.task.hidden = !s.objective
     this.text('stars', '★'.repeat(Math.max(0, Math.min(6, Math.round(s.stars))))); this.nodes.stars.hidden = !s.stars
     const evidence=s.evidence??[]

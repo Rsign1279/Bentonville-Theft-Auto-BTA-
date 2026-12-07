@@ -31,3 +31,21 @@ Baseline `6f7d551` (production). Integrated branch `codex-handoff-wip`. Every ro
 - [x] Draw calls unchanged against baseline (49 quiet, 58 heavy rain)
 - [ ] Hardware-GPU frame-time probe (no GPU in the build VM)
 - [ ] By-ear review of the 12 licensed recordings (needs a person)
+
+## Civic landmarks and campus safe zones
+
+Real OSM positions are projected with the tools/osm-graft.mjs projection (origin 36.372605 N, 94.208448 W, +1.75/+6.8), then compressed toward the square keeping compass bearing and side of I-49 (see src/world/campuses.ts):
+
+| Landmark | Real (game axes) | Game centre | Bearing real / game | I-49 side | Access |
+|---|---|---|---|---|---|
+| Bentonville Community Center | (-1515, 4574) | (-1270, 1700) | 198 / 217 deg | east | drive south from Park Ave |
+| Bentonville High School (Tigers) | (1142, 2431) | (925, 1408) | 155 / 147 deg | east | drive west from Rainbow Rd |
+| Bentonville West High School (Wolverines) | (-7922, -465) | (-2070, -195) | 273 / 275 deg | west | drive west from Elm St |
+
+- [x] Brick/glass school blocks, community center with pitched pool-hall roof, striped parking lots, monument signs, flag poles, lamps (shared static batches; quiet draw calls stay 49)
+- [x] Tiger Stadium and Wolverine Stadium: field with yard lines and end zones, six-lane track, bleachers, press box, scoreboard, goal posts, light towers
+- [x] Enterable rooms: Community Center (gym court, indoor pool, front desk, events board), Tiger Gym and Wolverine Gym (full court, bleachers, study tables)
+- [x] Activities: free throws (5-shot sets, timing meter), swim laps (+10 health), study session (+$10, 60 s cooldown), track laps (+$4), community events board
+- [x] Town Map landmarks and campus footprints; player west bound widened to -2200 for West High
+- [x] Safe zones: no wanted rise, no witness reports, police stand down after 3 s inside (stars cleared), no contracts / Lantern Relay / relay beats / vehicle claims, foam blaster, flash beacon, stun pulse and tackles disabled and gear stowed, provoke disabled (greet/calm allowed), HUD locator "Safe zone · <campus>"
+- [x] tools/landmarks.test.mjs and tools/verify-landmarks.mjs (travel, HUD, blocked gear, stars, interiors, activity, save/reload)

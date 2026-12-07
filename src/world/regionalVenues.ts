@@ -21,6 +21,13 @@ export const regionalVenues = {
   precinct: {name: 'Bentonville Police', door: {x: -127.6, z: 1}, yaw: Math.PI / 2, x: 6850, z: 6200, w: 15, d: 16,
     counter: {x: 0, z: -5}, service: 'Talk to the front desk', ink: '#8fb2e8',
     notice: 'Front desk · Lost and found is open. Officers ask everyone to slow down near the square.'},
+  // Civic landmarks (src/world/campuses.ts). Doors sit on each campus's main entrance.
+  commons: {name: 'Bentonville Community Center', door: {x: -1270, z: 1660.6}, yaw: Math.PI, x: 7050, z: 6200, w: 30, d: 34,
+    counter: {x: 0, z: 9}, service: 'Join a study session at the front desk', ink: '#7fc6e6'},
+  tigerGym: {name: 'Bentonville High · Tiger Gym', door: {x: 896, z: 1324.6}, yaw: 0, x: 7120, z: 6200, w: 28, d: 30,
+    counter: {x: 0, z: 9}, service: 'Join study hall at the library table', ink: '#f0a050'},
+  wolverineGym: {name: 'West High · Wolverine Gym', door: {x: -2020, z: -105.4}, yaw: 0, x: 7190, z: 6200, w: 28, d: 30,
+    counter: {x: 0, z: 9}, service: 'Join study hall at the library table', ink: '#8fb0e8'},
 } as const
 
 export type RegionalVenue = keyof typeof regionalVenues
