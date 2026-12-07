@@ -1,4 +1,4 @@
-export type RegionalSave={story?:unknown,recreation?:unknown,weather?:unknown,fleet?:unknown,planning?:unknown,reactions?:unknown,training?:unknown,outdoors?:unknown,landmarks?:unknown,wardrobe?:unknown,outfitter?:unknown,regionalPursuit?:boolean,activePursuit?:boolean,pursuitReports?:unknown,pursuit?:unknown,detour?:unknown,street?:unknown,streetJobs?:unknown};
+export type RegionalSave={story?:unknown,recreation?:unknown,weather?:unknown,fleet?:unknown,planning?:unknown,reactions?:unknown,training?:unknown,outdoors?:unknown,landmarks?:unknown,wardrobe?:unknown,outfitter?:unknown,regionalPursuit?:boolean,activePursuit?:boolean,pursuitReports?:unknown,pursuit?:unknown,paintBayWatched?:boolean,detour?:unknown,street?:unknown,streetJobs?:unknown};
 export type SavedRide={kind:string;color:number;damage:number;odometer:number;scooter?:true;streetJobId?:string};
 export type SaveData={version:1,x:number,z:number,yaw:number,cash:number,health:number,armor?:number,hour:number,stars:number,activities:unknown,vehicle:null|SavedRide,regional?:RegionalSave};
 const key='ozark-after-hours.slot.1';

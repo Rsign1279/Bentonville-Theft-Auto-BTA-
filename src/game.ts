@@ -829,7 +829,8 @@ function store(){if(!hasSession||raceReturn)return;
       ...(car.scooter?{scooter:true}:{}),...(isJobRide&&car===streetJobCar?{streetJobId}:{})}:null,
     regional:{story:regionalStory.save(detour?.legacyHealth??player.health),detour:detour?.save()??detourRaw,recreation:recreation.save(),weather:weather.saveRegionalWeather(),fleet:fleet.save(car),outfitter:encounters.save(),
       planning:planning.save(),reactions:reactions.save(),training:training.save(),outdoors:air.save(),landmarks:landmarkFun.save(),wardrobe:{alternateJacket,soloCrew},regionalPursuit,
-      ...(wanted.pursuit?{activePursuit:true,pursuit:wanted.savePursuit()}:{}),...(reports?{pursuitReports:reports}:{}),
+      ...(wanted.pursuit?{activePursuit:true,pursuit:wanted.savePursuit(),...(atPaintBay()?{paintBayWatched:!insidePaintBay||paintBaySeen}:{})}:{}),
+      ...(reports?{pursuitReports:reports}:{}),
       streetJobs:streetJobs.save(),street:{...street.save(peds.walletMask),parkedReceipts:traffic.parkedStreetReceipts,...(isJobRide?{
         jobRide:{id:streetJobId,x:streetJobCar.x,z:streetJobCar.z,yaw:streetJobCar.yaw,damage:streetJobCar.damage,odometer:streetJobCar.odometer},
       }:{})}}});
@@ -904,7 +905,10 @@ function start(load:boolean,lock=true,restoreDetour=true,opening?:{story:DetourR
     }
     if(data.regional?.activePursuit===true){
       regionalPursuit=!!data.stars&&!activities.active&&!online?.inLobbySession;
-      if(regionalPursuit)wanted.loadPursuit(data.stars,data.regional?.pursuit,pursuitPoint());
+      if(regionalPursuit){
+        wanted.loadPursuit(data.stars,data.regional?.pursuit,pursuitPoint());
+        if(atPaintBay()){insidePaintBay=true;paintBaySeen=data.regional?.paintBayWatched!==false}
+      }
     }
   }
   placeStreetJobCar(streetSave?.jobRide);
@@ -1022,12 +1026,13 @@ function atPaintBay(){
   const bay=pursuitTuning.resprayBay;
   return !!car&&car.kind!=='Bike'&&(car.x-bay.x)**2+(car.z-bay.z)**2<bay.radius**2;
 }
+function canRequestRespray(){return !!wanted.lastReported&&atPaintBay()&&pursuitEnabled()}
 function paintBayWitnessed(){
   const point=pursuitPoint();
   return wanted.tracksSuspect||wanted.witnesses(point.x,point.z,true)||ambientWitness(point);
 }
 function respray(){
-  if(!wanted.pursuit||!car||!atPaintBay()||!pursuitEnabled())return false;
+  if(!car||!canRequestRespray())return false;
   if(Math.abs(car.speed)>pursuitTuning.respraySpeed)ui.toast('Come to a stop in the paint bay first.');
   else if(!insidePaintBay||paintBaySeen||paintBayWitnessed())ui.toast('Patrol saw this approach. Motor Works is unavailable.');
   else if(cash<pursuitTuning.resprayFee)ui.toast(`A respray costs $${pursuitTuning.resprayFee}.`);
@@ -1767,9 +1772,10 @@ function refreshHud(){
     const prop=findStreetProp(streetAllowed);
     if(prop){hud.streetInteract=streetPropPrompt(prop);hud.prompt=`${interact} · ${hud.streetInteract}`}
   }
-  if(wanted.pursuit&&atPaintBay()&&car&&Math.abs(car.speed)<=pursuitTuning.respraySpeed){
-    hud.streetInteract=paintBaySeen?'Ask about the paint bay':`Respray at Motor Works · $${pursuitTuning.resprayFee}`;
-    hud.prompt=paintBaySeen?'Motor Works paint bay · Patrol saw your approach':`${interact} · ${hud.streetInteract}`;
+  if(car&&canRequestRespray()){
+    const moving=Math.abs(car.speed)>pursuitTuning.respraySpeed;
+    hud.streetInteract=moving||paintBaySeen?'Ask about the paint bay':`Respray at Motor Works · $${pursuitTuning.resprayFee}`;
+    hud.prompt=moving?'Motor Works paint bay · Come to a stop':paintBaySeen?'Motor Works paint bay · Patrol saw your approach':`${interact} · ${hud.streetInteract}`;
   }else if(canSubmitToPatrol()){
     hud.streetInteract='Stop for patrol';hud.prompt=`${interact} · ${hud.streetInteract}`;
   }
