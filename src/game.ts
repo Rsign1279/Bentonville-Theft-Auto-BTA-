@@ -2212,7 +2212,10 @@ const onlineBridge:GameBridge={
 /** Loads the online module on first use. Without VITE_ONLINE_URL this never runs. */
 function openOnline(code=''){
   if(!onlineConfigured)return;
-  if(wanted.pursuit){ui.toast('Clear the active pursuit before entering a lobby.');return}
+  const saved=hasSession?null:readSave();
+  if(wanted.lastReported||saved?.regional?.activePursuit===true&&saved.stars>0){
+    ui.toast('Clear the active solo pursuit before entering a lobby.');return;
+  }
   if(online){online.open(code);return}
   if(onlineLoading)return;
   onlineLoading=true;
