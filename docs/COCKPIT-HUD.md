@@ -47,14 +47,26 @@ node --test tools/hud-*.test.mjs tools/player-armor.test.mjs tools/vehicle-telem
 VERIFY_RENDERER=swiftshader VERIFY_URL=http://127.0.0.1:4173 node tools/verify-cockpit-hud.mjs
 ```
 
-<!-- Add final runtime test counts and note any limitations before opening the pull request. -->
+The HUD browser suite exercises normal keyboard controls, the Xbox mapping through the game's controller loop, and native Playwright touch taps. It checks red and blue radar pixels, live operation of both station buttons, reverse, the pedal bike, and a real vehicle impact that consumes armor and persists the updated value. The source suite covers radar projection and caching, field journal compatibility, vehicle telemetry, and keyboard focus.
 
 ## Matched performance
 
 The production comparison uses the same renderer, resolution, camera and weather fixtures on both builds. The quiet Square, Crystal Bridges pond and rainy night pursuit cover the radar on foot and the dashboard while driving.
 
-<!-- Add the final before/after table, comparison method details and any measured exceptions. -->
+Run `tools/verify-solid-water-perf.mjs` for each build. In the matched run, `SOLID_WATER_ONLY` was `quiet-square,crystal-bridges-pond,staged-rainy-chase`. Save the first run's `solid-water-metrics.json` and pass its path to `SOLID_WATER_BASELINE` on the second run to check scene equivalence. Each build uses three rounds with at least 72 animation frame intervals per scene and round. Mean is over all intervals. Median and p95 use the middle value from the three rounds.
+
+The baseline was `origin/main` at `5fc01ee`. The HUD build was `4cf9473`. Headless Chromium 156 used ANGLE SwiftShader, the Performance preset, a 1280 × 720 viewport, a fixed 512 × 288 render buffer, a 180 m draw distance and shadows off on both builds.
+
+| Scene | Mean ms before → after | Median ms before → after | p95 ms before → after | Median draws before → after | Median triangles before → after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Quiet Square | 47.61 → 46.68 | 50.0 → 49.9 | 66.6 → 66.7 | 49 → 49 | 26,782 → 26,782 |
+| Crystal Bridges pond | 31.71 → 26.77 | 16.7 → 16.7 | 50.0 → 50.0 | 14 → 14 | 15,198 → 15,198 |
+| Rainy pursuit | 52.46 → 61.56 | 50.0 → 50.0 | 66.7 → 83.4 | 55 → 55 | 32,600 → 32,632 |
+
+The camera, weather, traffic and pursuit checks passed. Starting draw counts stayed at 49, 14 and 58. The pursuit exceeded the frame-time target in this software renderer. Performance on a hardware GPU was outside this measurement.
 
 ## Screenshots
 
-<!-- Link the before/after comparisons and the current driving and touch layouts. -->
+[Matched Square and rainy pursuit on both builds](cockpit-hud/hud-before-after.webp)
+
+[Radar, dashboard, pursuit and portrait touch controls](cockpit-hud/hud-in-play.webp)
