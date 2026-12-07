@@ -60,6 +60,7 @@ export class AudioSystem {
   private silent = false;
   private stopped = false;
   private phoneDuckUntil = 0;
+  private scannerUntil = 0;
   private driving = false;
   private controlTick = 0;
   private previousSpeed = 0;
@@ -263,6 +264,57 @@ export class AudioSystem {
     voice.start(now);
     voice.stop(now + .23);
     return true;
+  }
+
+  scannerChirp(spoken: boolean) {
+    const ctx = this.ctx;
+    if (!ctx || this.silent || this.stopped || ctx.state !== 'running' || ctx.currentTime < this.scannerUntil) return false;
+    const start = ctx.currentTime + .012;
+    const duration = spoken ? .14 : .72;
+    this.scannerUntil = start + duration;
+    const noise = ctx.createBufferSource(), carrier = ctx.createOscillator(), filter = ctx.createBiquadFilter();
+    const output = this.bus(this.master, 0);
+    const level = spoken ? .052 : .084;
+    filter.type = 'bandpass';
+    filter.frequency.value = 1460;
+    filter.Q.value = .9;
+    noise.buffer = this.noise;
+    noise.connect(filter);
+    carrier.type = 'triangle';
+    carrier.frequency.setValueAtTime(1020, start);
+    carrier.frequency.exponentialRampToValueAtTime(470, start + .07);
+    carrier.connect(filter);
+    filter.connect(output);
+    output.gain.setValueAtTime(.0001, start);
+    output.gain.exponentialRampToValueAtTime(level, start + .028);
+    output.gain.exponentialRampToValueAtTime(.001, start + .12);
+    if (!spoken) {
+      for (const [offset, bend] of [[.18, 410], [.38, 570], [.55, 360]]) {
+        carrier.frequency.setValueAtTime(bend, start + offset);
+        output.gain.exponentialRampToValueAtTime(level * .62, start + offset + .04);
+        output.gain.exponentialRampToValueAtTime(.001, start + offset + .135);
+      }
+    }
+    output.gain.exponentialRampToValueAtTime(.0001, start + duration);
+    carrier.onended = () => { carrier.disconnect(); noise.disconnect(); filter.disconnect(); output.disconnect() };
+    noise.start(start, .20, duration);
+    carrier.start(start);
+    carrier.stop(start + duration);
+    return true;
+  }
+
+  vehicleHorn() {
+    const ctx=this.ctx;
+    if(!ctx||this.stopped||ctx.state!=='running')return;
+    const start=ctx.currentTime, gain=this.bus(this.master,.0001);
+    gain.gain.setTargetAtTime(.09,start,.015);
+    gain.gain.setTargetAtTime(.0001,start+.15,.03);
+    for(const frequency of [330,415]){
+      const voice=ctx.createOscillator();
+      voice.type='triangle';voice.frequency.value=frequency;voice.connect(gain);
+      voice.onended=()=>{voice.disconnect();if(frequency===415)gain.disconnect()};
+      voice.start(start);voice.stop(start+.29);
+    }
   }
 
   private chime(time: number, note: number, level: number) {

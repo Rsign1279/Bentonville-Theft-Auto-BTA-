@@ -212,14 +212,15 @@ export class Vehicle {
       this.drawDecal(m, cosmeticBoxReserve);
       return;
     }
-    const patrol = this.kind === 'Patrol', wagon = this.kind === 'Wagon';
+    const stockPatrol = this.kind === 'Patrol';
+    const patrol = stockPatrol || this.police, wagon = this.kind === 'Wagon';
     const sprint = this.kind === 'Sprint', gt = this.kind === 'GT';
-    const c = patrol ? 0xebe8db : this.paintOverride ?? this.color;
-    const lower = patrol ? 0x263747 : c;
+    const c = patrol ? wagon ? 0xe1ded2 : sprint ? 0xe4edf0 : 0xebe8db : this.paintOverride ?? this.color;
+    const lower = patrol ? wagon ? 0x2a4653 : sprint ? 0x223544 : 0x263747 : c;
     const style = bodyStyles[this.kind as keyof typeof bodyStyles] ?? bodyStyles.Courier;
     const open = this.doorAngle(t);
     if (simplified && !inside && !open) {
-      this.drawSilhouette(m, t, style, c, lower);
+      this.drawSilhouette(m, t, style, c, lower, patrol);
       if (!patrol) this.drawDecal(m, cosmeticBoxReserve, style);
       return;
     }
@@ -278,6 +279,9 @@ export class Vehicle {
       m.part(fittings, x * 1.045, belt + .083, screen - .235, .23, .115, .216, c, 0, -s * .14);
       m.part('box', x * 1.068, belt + .083, screen - .35, .16, .073, .013, 0x8dabb1, 0, -s * .14);
       m.part('box', x * .986, belt - .204, -.02, .024, .037, length * .83, patrol ? 0xeae7df : 0x849399);
+      if (this.police && !stockPatrol && !inside && (!open || s === 1)) {
+        this.drawResponsePlacard(m, x, belt, wagon);
+      }
 
       const lightX = x * (wagon ? .82 : .73);
       m.part('lamp', lightX, belt - .177, end - .055, .42, gt || sprint ? .070 : .108, .034, 0xffecd3, 0, s * .13);
@@ -317,9 +321,12 @@ export class Vehicle {
     }
     if (patrol) {
       const on = Math.sin(t * 15 + this.id) > 0;
-      m.part('shell', 0, roof + .092, -.12, 1.11, .075, .26, trim);
-      m.part('lamp', .31, roof + .157, -.12, .48, .115, .21, on ? 0xff3d3a : 0x9d242d);
-      m.part('lamp', -.31, roof + .157, -.12, .48, .115, .21, on ? 0x194dad : 0x66a8ff);
+      const tray = stockPatrol ? .092 : wagon ? .073 : .046;
+      const lampY = stockPatrol ? .157 : wagon ? .114 : .066;
+      const lampHeight = stockPatrol ? .115 : wagon ? .046 : .024;
+      m.part('shell', 0, roof + tray, -.12, 1.11, stockPatrol ? .075 : .037, .26, trim);
+      m.part('lamp', .31, roof + lampY, -.12, .48, lampHeight, .21, on ? 0xff3d3a : 0x9d242d);
+      m.part('lamp', -.31, roof + lampY, -.12, .48, lampHeight, .21, on ? 0x194dad : 0x66a8ff);
     }
     if (this.damage > 35) {
       m.part('box', .55, belt + .035, screen + .42, .34, .017, .56, 0x655952, .05, .27);
@@ -332,6 +339,14 @@ export class Vehicle {
     m.at(this.x, this.bodyHeight, this.z, this.yaw);
     drawBikeSilhouette(m, this.paintOverride);
     this.drawDecal(m, cosmeticBoxReserve);
+  }
+
+  private drawResponsePlacard(m:Models, x:number, belt:number, wagon:boolean) {
+    const side=Math.sign(x), panel=x+side*.015, y=belt-.120, z=wagon?-.26:-.21;
+    m.part('box',panel,y,z,.022,.133,wagon?.84:.69,0xe2e7df);
+    m.part('box',panel+side*.012,y,z+.19,.014,.073,.073,0xc69d5a,Math.PI/4);
+    m.part('box',panel+side*.012,y+.016,z-.075,.014,.022,.283,0x2c4d60);
+    m.part('box',panel+side*.012,y-.020,z-.035,.014,.017,.208,0x527486);
   }
 
   private drawDecal(m: Models, reserve: number, style?: BodyStyle) {
@@ -356,13 +371,13 @@ export class Vehicle {
   }
 
   private drawSilhouette(
-    m: Models, t: number, style: BodyStyle, paint: number, lower: number,
+    m: Models, t: number, style: BodyStyle, paint: number, lower: number, patrol:boolean,
   ) {
     const {width, length, roof, belt, front, rear} = style;
     const end = length / 2;
     const cabin = (front + rear) / 2;
     const wheels = m.remaining('wheel') >= 4;
-    const lights = m.remaining('lamp') >= (this.kind === 'Patrol' ? 6 : 4);
+    const lights = m.remaining('lamp') >= (patrol ? 6 : 4);
     m.part('box', 0, (belt + .43) / 2, 0, width, belt - .43, length, lower);
     m.part('box', 0, (roof + belt) / 2, cabin, width * .83, roof - belt, front - rear + .28, 0x47616a);
     m.part('box', 0, roof, cabin, width * .81, .1, front - rear, paint);
@@ -377,10 +392,12 @@ export class Vehicle {
         m.part('lamp', x * .74, belt - .18, -end, .4, .13, .03, this.braking ? 0xff4b38 : 0xa53229);
       }
     }
-    if (lights && this.kind === 'Patrol') {
+    if (lights && patrol) {
       const on = Math.sin(t * 15 + this.id) > 0;
-      m.part('lamp', .28, roof + .1, -.12, .48, .16, .25, on ? 0xf52c35 : 0x761519);
-      m.part('lamp', -.28, roof + .1, -.12, .48, .16, .25, on ? 0x324f98 : 0x598cff);
+      const height=this.kind==='Patrol'?.16:this.kind==='Wagon'?.058:.038;
+      const rise=this.kind==='Patrol'?.1:this.kind==='Wagon'?.109:.065;
+      m.part('lamp', .28, roof + rise, -.12, .48, height, .25, on ? 0xf52c35 : 0x761519);
+      m.part('lamp', -.28, roof + rise, -.12, .48, height, .25, on ? 0x324f98 : 0x598cff);
     }
   }
 

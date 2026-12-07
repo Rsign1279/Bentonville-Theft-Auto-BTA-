@@ -340,6 +340,13 @@ export class RemasterVehiclePhysics{
     const v=this.body.linvel();this.body.setLinvel({x:v.x*factor,y:v.y,z:v.z*factor},true);this.sync();
   }
 
+  patrolDeflect(direction:number){
+    if(!this.body)return;
+    const spin=this.body.angvel();
+    this.body.setAngvel({x:spin.x,y:ramp(spin.y+Math.sign(direction)*.9,-1.5,1.5),z:spin.z},true);
+    this.slow(.85);
+  }
+
   step(dt:number,controls:RemasterControls,wet=0):RemasterStepState{
     const result: RemasterStepState = {impact: null, wall: 0, traffic: 0};
     if (!this.vehicle || !this.body) return result;

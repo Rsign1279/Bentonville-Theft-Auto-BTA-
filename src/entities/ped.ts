@@ -20,7 +20,7 @@ export class Ped {
   protected heroAppearance:LeadAppearance=defaultLeadAppearance;
   constructor(public variant=0){}
   animate(dt:number,speed:number){this.life+=dt;this.stride+=dt*speed*(this.rider?2:3.9);this.pace+=((Math.min(1,speed/2.4))-this.pace)*Math.min(1,dt*14)}
-  draw(m:Models,pose:{x:number;y:number;z:number;yaw:number;stride?:number;pace?:number;roll?:number;pitch?:number;palette?:PedPalette}=this){
+  draw(m:Models,pose:{x:number;y:number;z:number;yaw:number;stride?:number;pace?:number;roll?:number;pitch?:number;palette?:PedPalette;phone?:boolean}=this){
     if(!this.active)return;
     const phase=pose.stride??this.stride,pace=pose.pace??this.pace;
     const swing=Math.sin(phase)*pace,bob=Math.abs(Math.cos(phase))*pace*.045;
@@ -76,13 +76,15 @@ export class Ped {
       m.part('box',s*.108,(.92+y1)/2,z1/2,.17,.405,.195,pants,hip);
       m.part('box',s*.108,(y1+y2)/2,(z1+z2)/2,.14,.4,.155,pants,hip+knee);
       m.part('box',s*.109,y2-.045,z2+.052,.17,.115,.283,0x383736);
-      const arm=this.rider?-1.04:s*swing*.62-(this.crouch?.4:.08)-ward*.99-fall*.36;
-      const bend=arm-(this.rider?.32:.33+pace*.49)-ward*.25,ay=1.447-Math.cos(arm)*.255,az=-Math.sin(arm)*.255;
+      const calling=pose.phone&&s===1;
+      const arm=calling?-1.13:this.rider?-1.04:s*swing*.62-(this.crouch?.4:.08)-ward*.99-fall*.36;
+      const bend=calling?-2.55:arm-(this.rider?.32:.33+pace*.49)-ward*.25,ay=1.447-Math.cos(arm)*.255,az=-Math.sin(arm)*.255;
       m.part('box',s*.271,(1.447+ay)/2,az/2,.142,.27,.159,sleeveTint,arm);
       if(sleeves!==undefined){
         m.part('box',s*.271,ay-Math.cos(bend)*.089,az-Math.sin(bend)*.089,.12,.207,.123,sleeves,bend);
         m.part('round',s*.271,ay-Math.cos(bend)*.21,az-Math.sin(bend)*.21,.055,.067,.059,skin,bend);
       }else m.part('box',s*.271,ay-Math.cos(bend)*.107,az-Math.sin(bend)*.107,.12,.24,.123,skin,bend);
+      if(calling)m.part('box',.271,ay-Math.cos(bend)*.235,az-Math.sin(bend)*.235,.082,.137,.028,0x334343,-.3);
     }
     if(this.streetDizzy){
       const sideways=this.variant%2?1:-1;
