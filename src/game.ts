@@ -60,7 +60,7 @@ import {readSave,saveGame} from './systems/save';
 import {UI,type HudState} from './ui';
 import {CoopHeist} from './systems/coop';
 import {SafeZones,LandmarkActivities,outdoorStation,campusForVenue,STAND_DOWN} from './systems/landmarks';
-import {WORLD_WEST,WORLD_EDGE,type StationId} from './world/campuses';
+import {WORLD_WEST,WORLD_EDGE,type StationId,type OutdoorId} from './world/campuses';
 
 const canvas=document.querySelector<HTMLCanvasElement>('#world')!;
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(59,1,.07,2400);
@@ -351,7 +351,7 @@ function boardBus(){
 function openRecreation(venue:RecreationVenue,title?:string){modalOpen('recreation');recUI.open(venue,title)}
 function visitVenue(venue:RegionalVenue,station?:StationId){
   const campus=campusForVenue(venue);
-  if(campus){landmarkActivity(station??'study',regionalVenues[venue].name);return}
+  if(campus){landmarkActivity(station??campus.counter??'study',regionalVenues[venue].name);return}
   if(venue==='home'){
     const spent=regionalStory.bond('hangout',8);
     ui.toast(spent?'You and your teammate caught up at the loft.':'Your teammate is getting the next set of notes ready.');
@@ -365,7 +365,7 @@ function visitVenue(venue:RegionalVenue,station?:StationId){
     if(v.notice)ui.toast(v.notice);else openRecreation(v.menu??venue as RecreationVenue,v.name);
   }
 }
-function landmarkActivity(station:StationId|'laps',where:string){
+function landmarkActivity(station:StationId|OutdoorId,where:string){
   const r=landmarkFun.act(station,where);
   cash+=r.cash;player.health=Math.min(100,player.health+r.health);ui.toast(r.text);store();
 }
@@ -955,8 +955,8 @@ function refreshHud(){
     else if(!activities.active&&relay.ongoing){hud.objective=relay.objective;hud.target=relay.target}
     else if(!activities.active&&phone.storyObjective)hud.objective=phone.storyObjective;
   }
-  if(activities.prompt==='Take free throws'){const m=landmarkFun.meter(),n=Math.round(m*10);hud.prompt=`${interact} · Take free throws · [${'#'.repeat(n)}${'-'.repeat(10-n)}]${m>=.36&&m<=.74?' release!':''}`}
-  if(safeZones.active&&!car&&!activities.interior&&!activities.prompt){const spot=outdoorStation(player.x,player.z);if(spot)hud.prompt=`${interact} · ${spot.prompt}`}
+  const cue=landmarkFun.cue(activities.prompt);if(cue)hud.prompt=`${interact} · ${activities.prompt} · ${cue}`;
+  if(safeZones.active&&!car&&!activities.interior&&!activities.prompt){const spot=outdoorStation(player.x,player.z),spotCue=spot&&landmarkFun.cue(spot.prompt);if(spot)hud.prompt=`${interact} · ${spot.prompt}${spotCue?` · ${spotCue}`:''}`}
   if(activities.interior==='shop'&&!hud.prompt)hud.prompt='H · Browse snacks and store shifts';
   if(activities.interior==='home'&&!hud.prompt)hud.prompt='H · Change jacket';
   const plan=planning.view(planningActor());

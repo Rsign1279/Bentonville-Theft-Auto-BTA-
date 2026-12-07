@@ -79,3 +79,7 @@ The owner approved replacing *Drunken Saloon* (iamoneabe, CC0) on 104.7 Blue Hou
 ## Civic landmarks (Community Center, Bentonville High, West High)
 
 Real public places are named factually ("Bentonville Community Center", "Bentonville High School · Home of the Tigers", "Bentonville West High School · Home of the Wolverines"). Campuses are safe zones: no police pursuit, no combat practice gear, no tackles or provoking, no contracts or relay jobs. Activities are positive only (free throws, swimming, studying, track laps, community events). The free-throw prompt reads "Take free throws" so the copy scan stays clean; no weapons, violence or school-security content on campus.
+
+## Landmarks wave 2 (Library, Amazeum, Orchards Park, Memorial Park, Thaden Field, Lake Bella Vista)
+
+All new copy is family-safe: reading, story time, study, water table puzzle, climbing, tinkering, walking laps, batting cage ("Line drive!" / "Swing and a miss."), flight-sim landings, plane watching. No violent or theft wording; parked aircraft at Thaden Field are static props and cannot be boarded or taken. Rewards are small ($3-$10) with cooldowns. Thaden Field is not a safe zone but has no combat or contract content. Checked by tools/landmarks.test.mjs copy scan and tools/pressure-matrix.mjs.
