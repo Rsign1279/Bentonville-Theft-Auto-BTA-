@@ -5,6 +5,7 @@ import { GAME_TITLE } from '../core/branding'
 import { missionPins } from '../systems/missions'
 import { raceModes } from '../systems/remasterRaces'
 import { radioStations } from '../systems/radio'
+import { onlineConfigured } from '../online/config'
 const SAFE_PREFIX = 'Safe zone · '
 import type { EvidenceBadge, EvidenceKind } from '../systems/regionalReactions'
 
@@ -14,6 +15,8 @@ export interface HudState extends Point {
   vehicle: string; hour: number; objective: string; prompt: string; station: string; track: string; target: Point | null
   missions?: (Point & { name?: string })[]
   evidence?: readonly EvidenceBadge[]
+  /** Online lobby members (minimap dots). Absent in single player. */
+  players?: readonly Point[]
 }
 const evidenceIcons:Record<EvidenceKind,string>={outfit:'◇',vehicle:'▰',gear:'✚',crew:'⋈',camera:'▣'}
 type Mode = 'main' | 'pause' | 'playing'
@@ -82,6 +85,7 @@ export class UI {
       const button = (e.target as Element).closest<HTMLButtonElement>('button[data-action]')
       if (!button) return
       const a = button.dataset.action!
+      if (a === 'online' && !onlineConfigured) { this.page = 'online'; this.showPage(); this.focus(this.nodes.page); return }
       if (['controls', 'settings', 'home', 'confirm', 'races', 'credits'].includes(a)) { this.page = a; this.showPage(); this.focus(this.nodes.page); return }
       if (a === 'zoomIn' || a === 'zoomOut') { this.atlas.scale(a === 'zoomIn' ? 1.45 : 1 / 1.45); return }
       if (a === 'locate') { this.atlas.locate(); return }
@@ -137,6 +141,9 @@ export class UI {
         <p class="oz-desc">Tracks were loudness-normalized and encoded as MP3. Americana plays as a shortened excerpt with a fade-out. DJ spots, jingles, and fictional ads were made for the game.</p>
         <p class="oz-desc">The square street data comes from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>.</p>`; return
     }
+    if (this.page === 'online') {
+      p.innerHTML = `<div class="oz-eyebrow oz-kicker"><i></i> Play online</div><h2>Online play is not set up yet</h2><p class="oz-desc">Playing with friends needs an online server that isn't switched on yet. Everything else works as usual.</p><div class="oz-links">${link('home', '← Back')}</div>`; return
+    }
     if (this.page === 'races') {
       p.innerHTML = `<div class="oz-eyebrow oz-kicker"><i></i> Exhibition races</div><h2>Race Bentonville</h2><p class="oz-desc">Loaner vehicles only. Race results do not change your contracts, cash, or saved game.</p><div class="oz-catalog">${raceModes.map(m=>`<button type="button" data-action="race-${m.id}" title="${m.tagline}"><strong>${m.name}</strong>${m.vehicle} →</button>`).join('')}</div><div class="oz-links">${link('home', '← Back')}</div>`; return
     }
@@ -151,7 +158,7 @@ export class UI {
       <h1 class="oz-wordmark" aria-label="${GAME_TITLE}"><strong>Getaway 6ix:</strong> <em>Bentonville</em></h1>
       <p class="oz-desc">${this.racing ? 'Your field journal is unchanged while racing.' : paused ? 'Your place in Bentonville is saved.' : 'Back roads, late shifts, and open trails in Bentonville, Arkansas.'}</p>
       ${play}
-      <nav class="oz-links" aria-label="Field guide menu">${link('controls', 'Controls')}${link('settings', 'Settings')}${link('credits', 'Credits')}${this.racing ? link('endRace', 'Leave race') : `${link('races', 'Exhibition races')}${paused ? link('quit', 'Save & quit') : this.save ? link('confirm', 'New game') : ''}`}</nav>`
+      <nav class="oz-links" aria-label="Field guide menu">${link('online', 'Play online')}${link('controls', 'Controls')}${link('settings', 'Settings')}${link('credits', 'Credits')}${this.racing ? link('endRace', 'Leave race') : `${link('races', 'Exhibition races')}${paused ? link('quit', 'Save & quit') : this.save ? link('confirm', 'New game') : ''}`}</nav>`
   }
   completeStartup(success: boolean, hasSave: boolean) {
     this.startup = success ? 'ready' : 'failed'

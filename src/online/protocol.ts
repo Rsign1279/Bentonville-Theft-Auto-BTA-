@@ -1,0 +1,347 @@
+/** Online protocol v1, shared by the browser client and the Cloudflare Worker.
+ *
+ * Compact JSON: every message is an object with a one-word `t` tag and short keys.
+ * Both sides validate every message they receive with the parse functions below:
+ * unknown tags and fields are dropped, numbers are range-checked and sizes capped.
+ * There is deliberately no free text anywhere in the protocol: names are generated
+ * by the server from safe word lists and chat is a quick-chat id. */
+
+export const PROTOCOL_VERSION = 1
+/** Largest message a client may send. Anything bigger is rejected unread. */
+export const MAX_CLIENT_BYTES = 1024
+/** Largest message the server sends (a welcome snapshot of a full lobby). */
+export const MAX_SERVER_BYTES = 16384
+export const DEFAULT_MAX_PLAYERS = 16
+export const MAX_PLAYERS_LIMIT = 32
+export const MIN_PLAYERS_LIMIT = 2
+/** Client position send rate. Only changed fields are sent (deltas). */
+export const SEND_HZ = 15
+/** Remote players are drawn this far in the past so there are always two samples to blend. */
+export const INTERPOLATION_DELAY = .1
+/** Exact heartbeat text. The server answers it with an automatic response that does not
+ * wake a hibernating Durable Object. */
+export const HEARTBEAT = '{"t":"hb"}'
+export const HEARTBEAT_SECONDS = 10
+
+/** Share codes: no vowels (so no words), no 0/O/1/I/L/U/Y look-alikes. */
+export const CODE_ALPHABET = 'BCDFGHJKMNPQRSTVWXZ23456789'
+export const CODE_LENGTH = 6
+/** Vowel-free letter runs that still read as rude or loaded. A code containing any is rerolled. */
+export const BLOCKED_CODE_PARTS = ['FCK', 'FK', 'FTW', 'KKK', 'SHT', 'SXX', 'XXX', 'NGR', 'NGG', 'PNS', 'DCK', 'CNT', 'TWT', 'WTF', 'STFD', 'DMN', 'HLL', 'BTCH', 'PSS', 'SX', 'KLL', 'GTF', 'STFU', 'JZZ', 'CRP', 'SHG', 'FGT', 'NZ', 'HTLR', 'SS', '88', '69', '420', '666', '1488']
+
+export const QUICK_CHAT = [
+  'Hi!', 'Follow me', 'Nice driving!', 'Meet at the square', 'Thanks!', "Let's do a job", 'Good game', 'Wait for me', 'On my way',
+] as const
+
+export const REPORT_REASONS = ['unkind', 'spam', 'cheating', 'other'] as const
+export const REPORT_LABELS: Record<typeof REPORT_REASONS[number], string> = {
+  unkind: 'Being unkind', spam: 'Spamming quick chat', cheating: 'Cheating or glitching', other: 'Something else',
+}
+
+/** Index 0 means on foot. */
+export const VEHICLE_KINDS = ['', 'Courier', 'Wagon', 'Sprint', 'GT', 'Bike', 'Patrol'] as const
+export const ANIMS = ['idle', 'walk', 'run', 'drive', 'ride', 'swim', 'fly'] as const
+export type AnimName = typeof ANIMS[number]
+export const LEADS = ['rowan', 'drew'] as const
+/** Must equal planSymbols in src/systems/regionalPlanning.ts (a unit test checks this). */
+export const COOP_SYMBOLS = ['sun', 'leaf', 'wave', 'star'] as const
+export type CoopSymbol = typeof COOP_SYMBOLS[number]
+
+/** Name parts: plain colors and animals only. */
+export const NAME_COLORS = ['Teal', 'Amber', 'Coral', 'Indigo', 'Olive', 'Ruby', 'Sage', 'Silver', 'Golden', 'Maple', 'Cedar', 'Sky', 'Mint', 'Plum', 'Copper', 'Slate'] as const
+export const NAME_ANIMALS = ['Heron', 'Otter', 'Fox', 'Badger', 'Falcon', 'Turtle', 'Beaver', 'Owl', 'Rabbit', 'Robin', 'Bison', 'Deer', 'Hawk', 'Wren', 'Trout', 'Elk'] as const
+export const NAME_PATTERN = /^[A-Z][a-z]+ [A-Z][a-z]+ [1-9][0-9]$/
+
+/** World limits used to clamp positions (metres). */
+export const WORLD_LIMIT = 6000
+export const HEIGHT_MIN = -100, HEIGHT_MAX = 3000
+/** Movement sanity limits (metres per second, horizontal). */
+export const FOOT_SPEED_MAX = 14
+export const VEHICLE_SPEED_MAX = 90
+/** Seconds of movement a player may "bank" to absorb network jitter, plus fixed slack. */
+export const MOVE_BURST_SECONDS = 1.5
+export const MOVE_SLACK = 3
+
+export type PlayerFields = {x: number; y: number; z: number; r: number; k: number; a: number; l: number}
+export type PlayerDelta = Partial<PlayerFields>
+export type WorldState = {h: number; rw: 0 | 1}
+export type HostAction = 'kick' | 'block' | 'lock' | 'unlock'
+export type CoopIntentWire = {type: 'advance'} | {type: 'symbol'; symbol: CoopSymbol}
+export type CoopBoardWire = {symbols: CoopSymbol[]; index: number; seconds: number} | null
+export type CoopWire =
+  | {type: 'intent'; from: string; seq: number; intent: CoopIntentWire}
+  | {type: 'snapshot'; from: string; seq: number; tick: number; board: CoopBoardWire}
+
+export type ClientMessage =
+  | {t: 'hello'; v: number; sid: string}
+  | ({t: 'st'; s: number; w?: 1} & PlayerDelta)
+  | {t: 'chat'; id: number}
+  | {t: 'host'; a: HostAction; p?: number}
+  | {t: 'rep'; p: number; r: number}
+  | ({t: 'world'} & WorldState)
+  | {t: 'coop'; m: CoopWire}
+  | {t: 'hb'}
+  | {t: 'bye'}
+
+export type PlayerWire = PlayerFields & {p: number; n: string}
+export type ErrorCode = 'version' | 'full' | 'locked' | 'blocked' | 'kicked' | 'not-found' | 'rate' | 'bad-message' | 'replaced' | 'timeout'
+export type LeaveReason = 'left' | 'kicked' | 'blocked' | 'dropped'
+export type ServerMessage =
+  | {t: 'welcome'; v: number; you: number; code: string; host: number; locked: boolean; max: number; players: PlayerWire[]; world: WorldState | null}
+  | {t: 'join'; pl: PlayerWire}
+  | {t: 'leave'; p: number; why: LeaveReason}
+  | ({t: 'd'; p: number} & PlayerDelta)
+  | {t: 'host'; p: number}
+  | {t: 'lock'; on: boolean}
+  | {t: 'chat'; p: number; id: number}
+  | ({t: 'world'} & WorldState)
+  | {t: 'coop'; p: number; m: CoopWire}
+  | {t: 'fix'; x: number; y: number; z: number}
+  | {t: 'ack'; what: 'report'}
+  | {t: 'err'; code: ErrorCode}
+  | {t: 'hb'}
+
+/** WebSocket close codes for errors that end a connection. */
+export const CLOSE_CODES: Record<ErrorCode, number> = {
+  version: 4001, 'bad-message': 4002, kicked: 4003, locked: 4004, full: 4005, blocked: 4006, 'not-found': 4404, rate: 4008, replaced: 4009, timeout: 4010,
+}
+/** Errors after which the client must not reconnect on its own. */
+export const FATAL_ERRORS: readonly ErrorCode[] = ['version', 'kicked', 'locked', 'full', 'blocked', 'not-found', 'replaced', 'bad-message']
+export const errorForClose = (code: number): ErrorCode | null =>
+  (Object.keys(CLOSE_CODES) as ErrorCode[]).find(k => CLOSE_CODES[k] === code) ?? null
+
+// ---------------------------------------------------------------- helpers
+
+type Obj = Record<string, unknown>
+const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v)
+const num = (v: unknown, min: number, max: number): number | undefined =>
+  typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max ? v : undefined
+const int = (v: unknown, min: number, max: number): number | undefined => {
+  const n = num(v, min, max)
+  return n !== undefined && Number.isInteger(n) ? n : undefined
+}
+const TAU = Math.PI * 2
+export const wrapAngle = (a: number) => { const w = ((a + Math.PI) % TAU + TAU) % TAU - Math.PI; return w }
+const round = (v: number, step: number) => Math.round(v / step) * step
+
+/** Byte length of a string as UTF-8, without allocating. */
+export function utf8Length(s: string) {
+  let n = 0
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i)
+    if (c < 0x80) n++
+    else if (c < 0x800) n += 2
+    else if (c >= 0xd800 && c <= 0xdbff) { n += 4; i++ }
+    else n += 3
+  }
+  return n
+}
+
+function parseJson(raw: unknown, limit: number): Obj | null {
+  if (typeof raw !== 'string' || raw.length > limit || utf8Length(raw) > limit) return null
+  try { const v = JSON.parse(raw); return isObj(v) ? v : null } catch { return null }
+}
+
+/** Reads player fields that are present and valid. Invalid present fields fail the whole message. */
+function readFields(o: Obj, out: PlayerDelta): boolean {
+  const spec: [keyof PlayerFields, number, number, boolean][] = [
+    ['x', -WORLD_LIMIT, WORLD_LIMIT, false], ['y', HEIGHT_MIN, HEIGHT_MAX, false], ['z', -WORLD_LIMIT, WORLD_LIMIT, false],
+    ['r', -TAU * 4, TAU * 4, false], ['k', 0, VEHICLE_KINDS.length - 1, true], ['a', 0, ANIMS.length - 1, true], ['l', 0, LEADS.length - 1, true],
+  ]
+  for (const [key, min, max, whole] of spec) {
+    if (!(key in o)) continue
+    const v = whole ? int(o[key], min, max) : num(o[key], min, max)
+    if (v === undefined) return false
+    out[key] = key === 'r' ? round(wrapAngle(v), .001) : whole ? v : round(v, .01)
+  }
+  return true
+}
+
+function parseCoop(v: unknown): CoopWire | null {
+  if (!isObj(v)) return null
+  const seq = int(v.seq, 0, 2 ** 31)
+  const from = typeof v.from === 'string' && /^[a-z0-9-]{1,12}$/.test(v.from) ? v.from : undefined
+  if (seq === undefined || from === undefined) return null
+  if (v.type === 'intent') {
+    const i = v.intent
+    if (!isObj(i)) return null
+    if (i.type === 'advance') return {type: 'intent', from, seq, intent: {type: 'advance'}}
+    if (i.type === 'symbol' && COOP_SYMBOLS.includes(i.symbol as CoopSymbol)) return {type: 'intent', from, seq, intent: {type: 'symbol', symbol: i.symbol as CoopSymbol}}
+    return null
+  }
+  if (v.type === 'snapshot') {
+    const tick = int(v.tick, 0, 2 ** 31)
+    if (tick === undefined) return null
+    if (v.board === null) return {type: 'snapshot', from, seq, tick, board: null}
+    const b = v.board
+    if (!isObj(b) || !Array.isArray(b.symbols) || b.symbols.length > 12) return null
+    if (!b.symbols.every(s => COOP_SYMBOLS.includes(s as CoopSymbol))) return null
+    const index = int(b.index, 0, 12), seconds = num(b.seconds, 0, 600)
+    if (index === undefined || seconds === undefined) return null
+    return {type: 'snapshot', from, seq, tick, board: {symbols: [...b.symbols] as CoopSymbol[], index, seconds: round(seconds, .01)}}
+  }
+  return null
+}
+
+/** Validates a message from a client. Returns a fresh object holding only known, valid fields. */
+export function parseClientMessage(raw: unknown): ClientMessage | null {
+  const o = parseJson(raw, MAX_CLIENT_BYTES)
+  if (!o) return null
+  switch (o.t) {
+    case 'hello': {
+      const v = int(o.v, 0, 1e6), sid = typeof o.sid === 'string' && /^[a-f0-9]{16,64}$/.test(o.sid) ? o.sid : undefined
+      return v === undefined || sid === undefined ? null : {t: 'hello', v, sid}
+    }
+    case 'st': {
+      const s = int(o.s, 0, 2 ** 31)
+      if (s === undefined) return null
+      const out: {t: 'st'; s: number; w?: 1} & PlayerDelta = {t: 'st', s}
+      if (!readFields(o, out)) return null
+      if (o.w === 1) out.w = 1
+      return out
+    }
+    case 'chat': { const id = int(o.id, 0, QUICK_CHAT.length - 1); return id === undefined ? null : {t: 'chat', id} }
+    case 'host': {
+      const a = o.a
+      if (a === 'lock' || a === 'unlock') return {t: 'host', a}
+      if (a !== 'kick' && a !== 'block') return null
+      const p = int(o.p, 1, 255)
+      return p === undefined ? null : {t: 'host', a, p}
+    }
+    case 'rep': {
+      const p = int(o.p, 1, 255), r = int(o.r, 0, REPORT_REASONS.length - 1)
+      return p === undefined || r === undefined ? null : {t: 'rep', p, r}
+    }
+    case 'world': {
+      const h = num(o.h, 0, 24)
+      return h === undefined || (o.rw !== 0 && o.rw !== 1) ? null : {t: 'world', h: round(h, .001), rw: o.rw}
+    }
+    case 'coop': { const m = parseCoop(o.m); return m ? {t: 'coop', m} : null }
+    case 'hb': return {t: 'hb'}
+    case 'bye': return {t: 'bye'}
+    default: return null
+  }
+}
+
+function parsePlayer(v: unknown): PlayerWire | null {
+  if (!isObj(v)) return null
+  const p = int(v.p, 1, 255), n = typeof v.n === 'string' && NAME_PATTERN.test(v.n) ? v.n : undefined
+  if (p === undefined || n === undefined) return null
+  const f: PlayerDelta = {}
+  if (!readFields(v, f)) return null
+  return {p, n, x: f.x ?? 0, y: f.y ?? 0, z: f.z ?? 0, r: f.r ?? 0, k: f.k ?? 0, a: f.a ?? 0, l: f.l ?? 0}
+}
+
+const ERRORS = Object.keys(CLOSE_CODES) as ErrorCode[]
+const LEAVES: readonly LeaveReason[] = ['left', 'kicked', 'blocked', 'dropped']
+
+/** Validates a message from the server on the client. */
+export function parseServerMessage(raw: unknown): ServerMessage | null {
+  const o = parseJson(raw, MAX_SERVER_BYTES)
+  if (!o) return null
+  switch (o.t) {
+    case 'welcome': {
+      const v = int(o.v, 0, 1e6), you = int(o.you, 1, 255), host = int(o.host, 0, 255), max = int(o.max, MIN_PLAYERS_LIMIT, MAX_PLAYERS_LIMIT)
+      const code = typeof o.code === 'string' && isShareCode(o.code) ? o.code : undefined
+      if (v === undefined || you === undefined || host === undefined || max === undefined || code === undefined || !Array.isArray(o.players) || o.players.length > MAX_PLAYERS_LIMIT) return null
+      const players: PlayerWire[] = []
+      for (const raw of o.players) { const p = parsePlayer(raw); if (!p) return null; players.push(p) }
+      const world = o.world === null || o.world === undefined ? null : parseWorld(o.world)
+      if (world === undefined) return null
+      return {t: 'welcome', v, you, code, host, locked: o.locked === true, max, players, world}
+    }
+    case 'join': { const pl = parsePlayer(o.pl); return pl ? {t: 'join', pl} : null }
+    case 'leave': {
+      const p = int(o.p, 1, 255)
+      return p === undefined || !LEAVES.includes(o.why as LeaveReason) ? null : {t: 'leave', p, why: o.why as LeaveReason}
+    }
+    case 'd': {
+      const p = int(o.p, 1, 255)
+      if (p === undefined) return null
+      const out: {t: 'd'; p: number} & PlayerDelta = {t: 'd', p}
+      return readFields(o, out) ? out : null
+    }
+    case 'host': { const p = int(o.p, 1, 255); return p === undefined ? null : {t: 'host', p} }
+    case 'lock': return typeof o.on === 'boolean' ? {t: 'lock', on: o.on} : null
+    case 'chat': {
+      const p = int(o.p, 1, 255), id = int(o.id, 0, QUICK_CHAT.length - 1)
+      return p === undefined || id === undefined ? null : {t: 'chat', p, id}
+    }
+    case 'world': { const w = parseWorld(o); return w ? {t: 'world', ...w} : null }
+    case 'coop': {
+      const p = int(o.p, 1, 255), m = parseCoop(o.m)
+      return p === undefined || !m ? null : {t: 'coop', p, m}
+    }
+    case 'fix': {
+      const f: PlayerDelta = {}
+      if (!readFields(o, f) || f.x === undefined || f.y === undefined || f.z === undefined) return null
+      return {t: 'fix', x: f.x, y: f.y, z: f.z}
+    }
+    case 'ack': return o.what === 'report' ? {t: 'ack', what: 'report'} : null
+    case 'err': return ERRORS.includes(o.code as ErrorCode) ? {t: 'err', code: o.code as ErrorCode} : null
+    case 'hb': return {t: 'hb'}
+    default: return null
+  }
+}
+
+function parseWorld(v: unknown): WorldState | undefined {
+  if (!isObj(v)) return undefined
+  const h = num(v.h, 0, 24)
+  return h === undefined || (v.rw !== 0 && v.rw !== 1) ? undefined : {h, rw: v.rw}
+}
+
+export const encode = (m: ClientMessage | ServerMessage) => JSON.stringify(m)
+
+// ---------------------------------------------------------------- codes and names
+
+export function isShareCode(code: string) {
+  if (code.length !== CODE_LENGTH) return false
+  for (const c of code) if (!CODE_ALPHABET.includes(c)) return false
+  return true
+}
+/** Accepts what a person types: case, spaces and dashes are forgiven. Returns null if not a code. */
+export function normalizeShareCode(input: string) {
+  const code = input.toUpperCase().replace(/[\s-]/g, '').slice(0, 16)
+  return isShareCode(code) ? code : null
+}
+export function codeIsClean(code: string) { return !BLOCKED_CODE_PARTS.some(part => code.includes(part)) }
+
+/** Makes a share code from a random source returning integers in [0, 2^32). */
+export function generateShareCode(random32: () => number) {
+  for (let attempt = 0; attempt < 64; attempt++) {
+    let code = ''
+    while (code.length < CODE_LENGTH) {
+      const r = random32() >>> 0
+      // Rejection sampling keeps every character equally likely.
+      const limit = Math.floor(2 ** 32 / CODE_ALPHABET.length) * CODE_ALPHABET.length
+      if (r >= limit) continue
+      code += CODE_ALPHABET[r % CODE_ALPHABET.length]
+    }
+    if (codeIsClean(code)) return code
+  }
+  throw new Error('Could not generate a clean share code')
+}
+
+/** 53-bit string hash (cyrb53). Used to derive names and to store session ids hashed. */
+export function hash53(text: string, seed = 0) {
+  let h1 = 0xdeadbeef ^ seed, h2 = 0x41c6ce57 ^ seed
+  for (let i = 0; i < text.length; i++) {
+    const ch = text.charCodeAt(i)
+    h1 = Math.imul(h1 ^ ch, 2654435761)
+    h2 = Math.imul(h2 ^ ch, 1597334677)
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909)
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909)
+  return 4294967296 * (2097151 & h2) + (h1 >>> 0)
+}
+
+/** A safe display name such as "Teal Heron 42". Never free text. */
+export function displayName(seed: number) {
+  const s = Math.abs(Math.floor(seed))
+  return `${NAME_COLORS[s % NAME_COLORS.length]} ${NAME_ANIMALS[Math.floor(s / 16) % NAME_ANIMALS.length]} ${10 + Math.floor(s / 256) % 90}`
+}
+
+/** Speed cap for movement checks. Vehicles, swimming and skydiving use the faster cap. */
+export function speedLimit(k: number, a: number) {
+  return k === 0 && ANIMS[a] !== 'fly' && ANIMS[a] !== 'swim' ? FOOT_SPEED_MAX : VEHICLE_SPEED_MAX
+}

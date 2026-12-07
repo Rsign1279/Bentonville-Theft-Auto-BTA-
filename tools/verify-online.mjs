@@ -1,0 +1,210 @@
+/** Two-browser online check. Starts the local server (wrangler dev), builds the game twice
+ * (with and without VITE_ONLINE_URL) into dist-online/ and dist-offline/, and drives two
+ * isolated browser contexts: host a lobby, join by code (share link), see each other move,
+ * quick chat, mute, one Lantern Relay co-op step through the server, then a kick.
+ * The offline build must show "Online play is not set up yet" and make no requests.
+ *
+ *   npm ci --prefix server   (once)
+ *   CHROMIUM_PATH=/opt/pw-browsers/chromium VERIFY_RENDERER=swiftshader node tools/verify-online.mjs */
+import {spawn, spawnSync} from 'node:child_process';
+import {resolve} from 'node:path';
+import {mkdirSync} from 'node:fs';
+import assert from 'node:assert/strict';
+import {launch} from './browser.mjs';
+import {startServer} from './online-server.mjs';
+
+const root = resolve(import.meta.dirname, '..');
+const SERVER_PORT = Number(process.env.ONLINE_PORT || 8792), WEB_PORT = Number(process.env.ONLINE_WEB_PORT || 4291);
+const mode = process.env.VERIFY_RENDERER || 'swiftshader';
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const checks = [];
+const shots = resolve(root, process.env.OUTPUT_DIR || 'artifacts');
+mkdirSync(shots, {recursive: true});
+const shot = (page, name) => page.screenshot({path: resolve(shots, `online-${name}.png`), timeout: 60000});
+const ok = (v, msg) => { assert.ok(v, msg); checks.push(msg); console.log('PASS', msg); };
+
+function buildInto(outDir, onlineUrl) {
+  const r = spawnSync(process.execPath, ['node_modules/vite/bin/vite.js', 'build', '--outDir', outDir, '--emptyOutDir', '--logLevel', 'warn'], {
+    cwd: root, stdio: 'inherit', env: {...process.env, VITE_ONLINE_URL: onlineUrl},
+  });
+  assert.equal(r.status, 0, `build ${outDir}`);
+}
+async function preview(outDir, port) {
+  const child = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--outDir', outDir, '--host', '127.0.0.1', '--port', String(port), '--strictPort'], {cwd: root, stdio: ['ignore', 'pipe', 'pipe']});
+  let out = '';
+  child.stdout.on('data', d => { out += d; }); child.stderr.on('data', d => { out += d; });
+  const url = `http://127.0.0.1:${port}`;
+  let last = '';
+  for (let i = 0; i < 80; i++) { try { const r = await fetch(url); if (r.ok) return {url, child}; last = `HTTP ${r.status}`; } catch (e) { last = String(e.cause?.message ?? e.cause ?? e); } await sleep(250); }
+  child.kill(); throw new Error(`preview ${outDir} did not start (${last}):\n${out}`);
+}
+
+let server, web, offline, browser;
+try {
+  server = await startServer({port: SERVER_PORT});
+  const serverOrigin = server.url;
+  buildInto('dist-online', serverOrigin);
+  buildInto('dist-offline', '');
+  web = await preview('dist-online', WEB_PORT);
+  offline = await preview('dist-offline', WEB_PORT + 1);
+  browser = await launch(mode);
+
+  const watch = (page, label, allowed) => {
+    const errors = [], external = [];
+    page.on('console', m => { if (m.type() === 'error') { errors.push(m.text()); console.error(label, 'BROWSER', m.text()); } });
+    page.on('pageerror', e => { errors.push(String(e)); console.error(label, 'UNCAUGHT', String(e)); });
+    page.on('request', r => { if (/^(https?|wss?):/.test(r.url())) { const o = new URL(r.url()).origin; if (!allowed.includes(o)) external.push(r.url()); } });
+    page.on('websocket', ws => { const o = new URL(ws.url()).origin.replace(/^ws/, 'http'); if (!allowed.includes(o)) external.push(ws.url()); });
+    return {errors, external};
+  };
+  const newPage = async (label, base, allowed) => {
+    const context = await browser.newContext({viewport: {width: 1280, height: 720}, deviceScaleFactor: 1});
+    const page = await context.newPage();
+    page.setDefaultTimeout(mode === 'swiftshader' ? 90000 : 30000);
+    return {page, log: watch(page, label, allowed)};
+  };
+
+  // ---------------------------------------------------------------- offline build (no server configured)
+  {
+    const {page, log} = await newPage('OFFLINE', offline.url, [offline.url]);
+    const scripts = [];
+    page.on('request', r => { if (r.url().includes('/assets/runtime-')) scripts.push(r.url()); });
+    await page.goto(`${offline.url}/?join=BCDF23`, {waitUntil: 'networkidle', timeout: 90000});
+    await page.getByRole('button', {name: 'Play online'}).click();
+    ok(await page.getByRole('heading', {name: 'Online play is not set up yet'}).isVisible(), 'Without VITE_ONLINE_URL the Online menu says "Online play is not set up yet"');
+    await page.getByRole('button', {name: /Back/}).click();
+    await page.waitForTimeout(500);
+    ok(scripts.length === 0, 'Offline build never downloads the online module (even with a ?join link)');
+    ok(log.external.length === 0 && log.errors.length === 0, 'Offline build: no external requests, no errors');
+    await page.context().close();
+  }
+
+  // ---------------------------------------------------------------- two players online
+  const allowed = [web.url, serverOrigin];
+  const A = await newPage('HOST', web.url, allowed), B = await newPage('GUEST', web.url, allowed);
+  const online = p => p.evaluate(() => window.__online.state());
+  const game = p => p.evaluate(() => window.__game.debug());
+
+  await A.page.goto(`${web.url}/?verify`, {waitUntil: 'networkidle', timeout: 90000});
+  await A.page.waitForFunction(() => window.__game?.debug().frames > 2, null, {timeout: 90000});
+  await A.page.getByRole('button', {name: 'Play online'}).click();
+  await A.page.getByRole('button', {name: 'Host a lobby'}).click();
+  const codeEl = A.page.locator('[data-code]');
+  await codeEl.waitFor();
+  const code = (await codeEl.textContent()).trim();
+  ok(/^[BCDFGHJKMNPQRSTVWXZ2-9]{6}$/.test(code), `Host made a lobby with share code ${code}`);
+  ok((await online(A.page)).isHost, 'Host owns the lobby');
+  await A.page.getByRole('button', {name: 'Start playing'}).click();
+  await A.page.waitForFunction(() => window.__game.debug().screen === 'playing');
+
+  // Guest opens the share link: the join screen is prefilled with the code.
+  await B.page.goto(`${web.url}/?verify&join=${code}`, {waitUntil: 'networkidle', timeout: 90000});
+  const input = B.page.locator('input[name="code"]');
+  await input.waitFor();
+  ok(await input.inputValue() === code, 'Share link (?join=CODE) opens the join screen with the code filled in');
+  await B.page.getByRole('button', {name: 'Join', exact: true}).click();
+  await B.page.locator('[data-code]').waitFor();
+  await B.page.waitForFunction(() => window.__online.state().players.length === 1);
+  const bState = await online(B.page);
+  ok(bState.code === code && !bState.isHost, 'Guest joined by code');
+  await A.page.waitForFunction(() => window.__online.state().players.length === 1);
+  const names = [(await online(A.page)).name, bState.name];
+  ok(names.every(n => /^[A-Z][a-z]+ [A-Z][a-z]+ [1-9][0-9]$/.test(n)) && names[0] !== names[1], `Both players got generated names: ${names.join(', ')}`);
+  ok(await B.page.locator('.bta-players li').count() === 2, 'Lobby screen lists both players');
+  await shot(B.page, 'lobby');
+  await B.page.getByRole('button', {name: 'Start playing'}).click();
+  await B.page.waitForFunction(() => window.__game.debug().screen === 'playing');
+
+  // Host walks; guest sees it.
+  const seenBefore = (await online(B.page)).players[0];
+  const hostBefore = await game(A.page);
+  await A.page.bringToFront();
+  await A.page.keyboard.down('w'); await sleep(2500); await A.page.keyboard.up('w');
+  const hostAfter = await game(A.page);
+  ok(Math.hypot(hostAfter.x - hostBefore.x, hostAfter.z - hostBefore.z) > 1, 'Host walked');
+  await B.page.waitForFunction(([x, z]) => { const p = window.__online.state().players[0]; return p && Math.hypot(p.x - x, p.z - z) < .6; }, [hostAfter.x, hostAfter.z], {timeout: 20000});
+  const seenAfter = (await online(B.page)).players[0];
+  ok(Math.hypot(seenAfter.x - seenBefore.x, seenAfter.z - seenBefore.z) > 1, `Guest saw the host move (${seenBefore.x.toFixed(1)},${seenBefore.z.toFixed(1)} → ${seenAfter.x.toFixed(1)},${seenAfter.z.toFixed(1)})`);
+  // Guest drives; host sees a vehicle.
+  await B.page.bringToFront();
+  await B.page.keyboard.press('e');
+  await B.page.waitForFunction(() => window.__game.debug().inVehicle, null, {timeout: 30000});
+  await B.page.keyboard.down('w'); await sleep(2000); await B.page.keyboard.up('w');
+  const guestCar = await game(B.page);
+  await A.page.waitForFunction(([x, z]) => { const p = window.__online.state().players[0]; return p && p.k && Math.hypot(p.x - x, p.z - z) < 1.5; }, [guestCar.x, guestCar.z], {timeout: 20000});
+  ok(true, `Host sees the guest driving a ${(await online(A.page)).players[0].k}`);
+  const nameplates = await A.page.evaluate(() => [...document.querySelectorAll('.bta-nameplate')].map(n => ({text: n.textContent, hidden: n.hidden})));
+  ok(nameplates.length === 1 && nameplates[0].text === names[1], 'Nameplate shows the guest\'s generated name');
+  await shot(A.page, 'remote-car');
+
+  // Quick chat: guest presses Q then 1 → "Hi!" on the host's screen.
+  await B.page.keyboard.press('q');
+  ok(await B.page.locator('.bta-chat-wheel').isVisible(), 'Q opens the quick-chat wheel');
+  await shot(B.page, 'chat-wheel');
+  await B.page.keyboard.press('1');
+  await A.page.waitForFunction(() => window.__online.state().chat.some(l => l.text === 'Hi!'));
+  ok((await A.page.locator('.bta-chat-feed').textContent()).includes(`${names[1]} Hi!`), 'Host sees the guest\'s quick chat "Hi!"');
+  ok(!(await online(B.page)).chat.some(l => /[^A-Za-z!' ]/.test(l.text)), 'Chat lines are preset phrases only');
+  ok(await B.page.locator('.bta-chat-wheel input, .bta-online input').count() === 0, 'No text box exists for chatting');
+  // Mute is local.
+  await A.page.bringToFront();
+  await A.page.keyboard.press('z');
+  await A.page.locator('.bta-players li').nth(1).getByRole('button', {name: 'Mute'}).click();
+  await sleep(2200);
+  await B.page.evaluate(() => window.__online.chat(6));
+  await sleep(800);
+  ok(!(await online(A.page)).chat.some(l => l.text === 'Good game'), 'Muted player\'s quick chat is hidden for the host');
+  await A.page.locator('.bta-players li').nth(1).getByRole('button', {name: 'Unmute'}).click();
+  // Report flow sends a reason and is logged on the server.
+  await A.page.locator('.bta-players li').nth(1).getByRole('button', {name: 'Report'}).click();
+  await A.page.getByRole('button', {name: 'Cheating or glitching'}).click();
+  await sleep(500);
+  ok(/"type":"report".*"reason":"cheating"/.test(server.log()), 'Report is logged server-side with its reason');
+  await A.page.getByRole('button', {name: 'Unmute'}).click();
+  await A.page.getByRole('button', {name: 'Back to the game'}).click();
+
+  // Lantern Relay: the host stands at the cue deck with the second seat invited;
+  // the guest presses the matching cue on their relay pad; it goes through the server.
+  const kind = await A.page.evaluate(() => window.__game.relayPanel());
+  ok(kind === 'board', 'Host opened the Lantern Relay cue board with a second seat');
+  await B.page.bringToFront();
+  await B.page.waitForFunction(() => window.__online.state().board, null, {timeout: 20000});
+  await B.page.keyboard.press('z');
+  const board = (await online(B.page)).board;
+  await shot(B.page, 'relay');
+  const before = await A.page.evaluate(() => window.__game.relayView());
+  await B.page.locator(`.bta-relay [data-symbol="${board.symbols[board.index]}"]`).click();
+  await A.page.waitForFunction(i => window.__game.relayView().board?.index === i + 1, before.board.index, {timeout: 20000});
+  ok(true, `Guest matched relay cue "${board.symbols[board.index]}" from the second seat; host board advanced ${before.board.index} → ${before.board.index + 1}`);
+  await B.page.waitForFunction(() => window.__online.state().board?.index === 1, null, {timeout: 20000});
+  ok(true, 'Guest relay pad shows the advanced board');
+  await B.page.getByRole('button', {name: 'Back to the game'}).click();
+
+  // Host locks the lobby, then removes the guest.
+  await A.page.bringToFront();
+  await A.page.keyboard.press('z');
+  await A.page.getByRole('button', {name: 'Lock lobby'}).click();
+  await B.page.waitForFunction(() => window.__online.state().locked);
+  ok(true, 'Host locked the lobby');
+  await A.page.locator('.bta-players li').nth(1).getByRole('button', {name: 'Remove'}).click();
+  await B.page.waitForFunction(() => window.__online.state().status === 'closed', null, {timeout: 20000});
+  ok((await online(B.page)).ended.includes('host removed you'), 'Kicked guest sees a friendly message');
+  ok(await B.page.getByText('The host removed you from the lobby').first().isVisible(), 'Kick message is on screen');
+  await A.page.waitForFunction(() => window.__online.state().players.length === 0);
+  ok(true, 'Host no longer sees the guest');
+  ok((await game(B.page)).frames > 0, 'Guest keeps their single-player game');
+
+  for (const [label, p] of [['host', A], ['guest', B]]) {
+    ok(p.log.errors.length === 0, `No page errors (${label})`);
+    ok(p.log.external.length === 0, `Only the game and the configured online server were contacted (${label})`);
+  }
+  console.log(`\nPASS ${checks.length} online checks`);
+} catch (error) {
+  console.error(error);
+  if (server) console.error(server.log().slice(-3000));
+  process.exitCode = 1;
+} finally {
+  await browser?.close();
+  web?.child.kill(); offline?.child.kill();
+  server?.stop();
+}

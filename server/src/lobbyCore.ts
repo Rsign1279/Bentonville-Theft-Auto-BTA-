@@ -1,0 +1,232 @@
+/** Lobby rules with no Cloudflare dependencies, so unit tests can run them directly.
+ * The Durable Object (lobby.ts) owns sockets and storage and forwards everything here. */
+import {
+  CLOSE_CODES, DEFAULT_MAX_PLAYERS, MAX_PLAYERS_LIMIT, MIN_PLAYERS_LIMIT, MOVE_BURST_SECONDS, MOVE_SLACK, REPORT_REASONS,
+  displayName, hash53, speedLimit, HEIGHT_MAX, HEIGHT_MIN, WORLD_LIMIT,
+  type ClientMessage, type ErrorCode, type LeaveReason, type PlayerDelta, type PlayerFields, type PlayerWire, type ServerMessage, type WorldState,
+} from '../../src/online/protocol'
+import {RATE, RATE_STRIKES, bucket, take, type Bucket} from '../../src/online/tokenBucket'
+
+export type LobbyMeta = {code: string; max: number; locked: boolean; host: number; blocked: string[]; world: WorldState | null; created: number}
+/** Everything about one player. JSON-safe so it can live in a WebSocket attachment. */
+export type PlayerRecord = PlayerFields & {
+  pid: number; conn: string; sid: string; name: string; joined: number; placed: boolean
+  moveAt: number; budget: number; strikes: number
+  buckets: Record<keyof typeof RATE, Bucket>
+}
+export interface LobbySink {
+  send(conn: string, message: ServerMessage): void
+  close(conn: string, code: number, reason: string): void
+  /** Server-side log (reports, moderation). Never includes session ids. */
+  log(entry: Record<string, unknown>): void
+  /** Persist lobby settings (lock, host, block list, world). */
+  save(meta: LobbyMeta): void
+}
+
+export const BLOCK_LIST_LIMIT = 200
+/** Seconds a dropped player may come back with the same name, even into a locked lobby. */
+export const REJOIN_GRACE = 60
+
+export function newMeta(code: string, max = DEFAULT_MAX_PLAYERS, now = Date.now()): LobbyMeta {
+  const m = Number.isFinite(max) ? Math.round(max) : DEFAULT_MAX_PLAYERS
+  return {code, max: Math.min(MAX_PLAYERS_LIMIT, Math.max(MIN_PLAYERS_LIMIT, m)), locked: false, host: 0, blocked: [], world: null, created: now}
+}
+
+const wire = (r: PlayerRecord): PlayerWire => ({p: r.pid, n: r.name, x: r.x, y: r.y, z: r.z, r: r.r, k: r.k, a: r.a, l: r.l})
+const FIELDS = ['x', 'y', 'z', 'r', 'k', 'a', 'l'] as const
+
+export class LobbyCore {
+  readonly players = new Map<number, PlayerRecord>()
+  private recent = new Map<string, {pid: number; at: number}>()
+  constructor(readonly meta: LobbyMeta, private readonly sink: LobbySink) {}
+
+  get size() { return this.players.size }
+  /** Hashed with the lobby code: the raw session id never leaves the connection. */
+  sidKey(sid: string) { return hash53(sid, hash53(this.meta.code)).toString(36) }
+  private bySid(key: string) { for (const r of this.players.values()) if (r.sid === key) return r; return null }
+  private conn(pid: number) { return this.players.get(pid)?.conn }
+
+  /** Re-adds a player after the Durable Object woke from hibernation. */
+  restore(record: PlayerRecord) { this.players.set(record.pid, record) }
+
+  private freePid(preferred?: number) {
+    if (preferred && !this.players.has(preferred)) return preferred
+    for (let p = 1; p <= 255; p++) if (!this.players.has(p)) return p
+    return 0
+  }
+
+  private broadcast(message: ServerMessage, except = 0) {
+    for (const r of this.players.values()) if (r.pid !== except) this.sink.send(r.conn, message)
+  }
+
+  /** Admits a socket that said hello. On success the welcome snapshot has been sent. */
+  join(sid: string, conn: string, now: number): {pid: number} | {error: ErrorCode} {
+    const key = this.sidKey(sid)
+    if (this.meta.blocked.includes(key)) return {error: 'blocked'}
+    const existing = this.bySid(key)
+    if (existing) {
+      // Same browser reconnecting while its old socket lingers: take over the seat.
+      const old = existing.conn
+      existing.conn = conn
+      this.sink.close(old, CLOSE_CODES.replaced, 'replaced')
+      this.welcome(existing)
+      return {pid: existing.pid}
+    }
+    const recent = this.recent.get(key)
+    const graced = !!recent && now - recent.at <= REJOIN_GRACE * 1000
+    if (this.meta.locked && !graced) return {error: 'locked'}
+    if (this.players.size >= this.meta.max) return {error: 'full'}
+    const pid = this.freePid(graced ? recent!.pid : undefined)
+    if (!pid) return {error: 'full'}
+    this.recent.delete(key)
+    const seed = hash53(key)
+    const rules = Object.keys(RATE) as (keyof typeof RATE)[]
+    const record: PlayerRecord = {
+      pid, conn, sid: key, name: displayName(seed), joined: now, placed: false, moveAt: now, budget: 0, strikes: 0,
+      x: 0, y: 0, z: 0, r: 0, k: 0, a: 0, l: 0,
+      buckets: Object.fromEntries(rules.map(k => [k, bucket(RATE[k], now)])) as PlayerRecord['buckets'],
+    }
+    this.players.set(pid, record)
+    if (!this.meta.host || !this.players.has(this.meta.host)) { this.meta.host = pid; this.sink.save(this.meta) }
+    this.welcome(record)
+    this.broadcast({t: 'join', pl: wire(record)}, pid)
+    return {pid}
+  }
+
+  private welcome(r: PlayerRecord) {
+    this.sink.send(r.conn, {
+      t: 'welcome', v: 1, you: r.pid, code: this.meta.code, host: this.meta.host, locked: this.meta.locked, max: this.meta.max,
+      players: [...this.players.values()].map(wire), world: this.meta.world,
+    })
+  }
+
+  /** Removes a player and migrates the host seat if needed. Ignores stale connections. */
+  leave(pid: number, why: LeaveReason, conn?: string, now = Date.now()) {
+    const r = this.players.get(pid)
+    if (!r || (conn !== undefined && r.conn !== conn)) return false
+    this.players.delete(pid)
+    if (why === 'left' || why === 'dropped') this.recent.set(r.sid, {pid, at: now})
+    for (const [k, v] of this.recent) if (now - v.at > REJOIN_GRACE * 1000) this.recent.delete(k)
+    this.broadcast({t: 'leave', p: pid, why})
+    if (this.meta.host === pid) this.migrateHost()
+    return true
+  }
+
+  /** The longest-connected player becomes host. */
+  private migrateHost() {
+    let next: PlayerRecord | null = null
+    for (const r of this.players.values()) if (!next || r.joined < next.joined || (r.joined === next.joined && r.pid < next.pid)) next = r
+    this.meta.host = next?.pid ?? 0
+    this.sink.save(this.meta)
+    if (next) this.broadcast({t: 'host', p: next.pid})
+  }
+
+  private strike(r: PlayerRecord) {
+    if (++r.strikes < RATE_STRIKES) return
+    this.sink.send(r.conn, {t: 'err', code: 'rate'})
+    const conn = r.conn
+    this.leave(r.pid, 'dropped')
+    this.sink.close(conn, CLOSE_CODES.rate, 'rate')
+  }
+
+  /** A message that failed validation. A few are tolerated; floods disconnect. */
+  invalid(pid: number) { const r = this.players.get(pid); if (r) this.strike(r) }
+
+  message(pid: number, m: ClientMessage, now: number) {
+    const r = this.players.get(pid)
+    if (!r) return
+    if (!take(r.buckets.all, RATE.all, now)) { this.strike(r); return }
+    switch (m.t) {
+      case 'st': return this.move(r, m, now)
+      case 'chat':
+        if (!take(r.buckets.chat, RATE.chat, now)) return this.strike(r)
+        return this.broadcast({t: 'chat', p: pid, id: m.id})
+      case 'rep': {
+        if (!take(r.buckets.report, RATE.report, now)) return this.strike(r)
+        const target = this.players.get(m.p)
+        if (!target || target.pid === pid) return
+        this.sink.log({type: 'report', lobby: this.meta.code, reporter: r.name, reported: target.name, reason: REPORT_REASONS[m.r], at: new Date(now).toISOString()})
+        return this.sink.send(r.conn, {t: 'ack', what: 'report'})
+      }
+      case 'host': {
+        if (!take(r.buckets.host, RATE.host, now)) return this.strike(r)
+        if (this.meta.host !== pid) return
+        if (m.a === 'lock' || m.a === 'unlock') {
+          this.meta.locked = m.a === 'lock'
+          this.sink.save(this.meta)
+          return this.broadcast({t: 'lock', on: this.meta.locked})
+        }
+        const target = this.players.get(m.p!)
+        if (!target || target.pid === pid) return
+        if (m.a === 'block' && !this.meta.blocked.includes(target.sid)) {
+          this.meta.blocked.push(target.sid)
+          if (this.meta.blocked.length > BLOCK_LIST_LIMIT) this.meta.blocked.shift()
+          this.sink.save(this.meta)
+        }
+        const why = m.a === 'block' ? 'blocked' : 'kicked'
+        this.sink.log({type: why, lobby: this.meta.code, by: r.name, target: target.name, at: new Date(now).toISOString()})
+        this.sink.send(target.conn, {t: 'err', code: why})
+        const conn = target.conn
+        this.leave(target.pid, why)
+        return this.sink.close(conn, CLOSE_CODES[why], why)
+      }
+      case 'world':
+        if (!take(r.buckets.world, RATE.world, now) || this.meta.host !== pid) return
+        this.meta.world = {h: m.h, rw: m.rw}
+        this.sink.save(this.meta)
+        return this.broadcast({t: 'world', h: m.h, rw: m.rw}, pid)
+      case 'coop': {
+        if (!take(r.buckets.coop, RATE.coop, now)) return this.strike(r)
+        // The server stamps the sender; clients cannot speak for each other.
+        const stamped = {...m.m, from: `p${pid}`}
+        if (stamped.type === 'intent') {
+          // Partner seats send intents to the host, who runs the heist rules.
+          if (this.meta.host === pid) return
+          const host = this.conn(this.meta.host)
+          if (host) this.sink.send(host, {t: 'coop', p: pid, m: stamped})
+          return
+        }
+        if (this.meta.host !== pid) return
+        return this.broadcast({t: 'coop', p: pid, m: stamped}, pid)
+      }
+      case 'bye': {
+        const conn = r.conn
+        this.leave(pid, 'left', undefined, now)
+        return this.sink.close(conn, 1000, 'bye')
+      }
+      case 'hb': return
+      case 'hello': return this.strike(r)
+    }
+  }
+
+  /** Authoritative sanity check: positions may only move as fast as the player could. */
+  private move(r: PlayerRecord, m: Extract<ClientMessage, {t: 'st'}>, now: number) {
+    const next: PlayerDelta = {}
+    for (const f of FIELDS) if (m[f] !== undefined && m[f] !== r[f]) next[f] = m[f]
+    const tx = next.x ?? r.x, ty = next.y ?? r.y, tz = next.z ?? r.z
+    const k = next.k ?? r.k, a = next.a ?? r.a
+    const limit = Math.max(speedLimit(k, a), speedLimit(r.k, r.a))
+    const dt = Math.max(0, now - r.moveAt) / 1000
+    r.moveAt = now
+    r.budget = Math.min(limit * MOVE_BURST_SECONDS + MOVE_SLACK, r.budget + limit * dt)
+    const dx = tx - r.x, dz = tz - r.z, dist = Math.hypot(dx, dz)
+    let fixed = false
+    if (!r.placed || (m.w === 1 && take(r.buckets.warp, RATE.warp, now))) {
+      r.placed = true
+      r.budget = limit * MOVE_BURST_SECONDS + MOVE_SLACK
+    } else if (dist > r.budget) {
+      // Impossible movement: clamp to the furthest legal point and tell the sender.
+      const s = r.budget / dist
+      next.x = Math.round((r.x + dx * s) * 100) / 100
+      next.z = Math.round((r.z + dz * s) * 100) / 100
+      r.budget = 0
+      fixed = true
+    } else r.budget -= dist
+    if (next.y !== undefined) next.y = Math.min(HEIGHT_MAX, Math.max(HEIGHT_MIN, next.y))
+    if (next.x !== undefined) next.x = Math.min(WORLD_LIMIT, Math.max(-WORLD_LIMIT, next.x))
+    if (next.z !== undefined) next.z = Math.min(WORLD_LIMIT, Math.max(-WORLD_LIMIT, next.z))
+    Object.assign(r, next)
+    if (fixed) this.sink.send(r.conn, {t: 'fix', x: r.x, y: r.y, z: r.z})
+    if (Object.keys(next).length) this.broadcast({t: 'd', p: r.pid, ...next}, r.pid)
+  }
+}

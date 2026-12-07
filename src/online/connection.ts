@@ -1,0 +1,175 @@
+/** WebSocket connection manager: hello handshake, heartbeat, silence detection and
+ * reconnect with exponential backoff and jitter. Timers and the socket class are
+ * injectable so unit tests can drive it without a network. */
+import {FATAL_ERRORS, HEARTBEAT, HEARTBEAT_SECONDS, MAX_CLIENT_BYTES, PROTOCOL_VERSION, encode, errorForClose, parseServerMessage, utf8Length,
+  type ClientMessage, type ErrorCode, type ServerMessage} from './protocol'
+
+export type ConnectionStatus = 'connecting' | 'open' | 'reconnecting' | 'closed'
+export type SocketLike = {
+  readyState: number
+  send(data: string): void
+  close(code?: number, reason?: string): void
+  onopen: ((ev: unknown) => void) | null
+  onmessage: ((ev: {data: unknown}) => void) | null
+  onclose: ((ev: {code: number}) => void) | null
+  onerror: ((ev: unknown) => void) | null
+}
+export type Timers = {
+  set(fn: () => void, ms: number): unknown
+  clear(handle: unknown): void
+  now(): number
+}
+export type ConnectionOptions = {
+  url: string
+  sid: string
+  onMessage(message: ServerMessage): void
+  onStatus(status: ConnectionStatus, error?: ErrorCode | 'unreachable'): void
+  socket?: (url: string) => SocketLike
+  timers?: Timers
+  random?: () => number
+  maxAttempts?: number
+}
+
+const OPEN = 1
+export const BACKOFF_BASE_MS = 500
+export const BACKOFF_MAX_MS = 10000
+/** If nothing at all arrives for this long, the socket is treated as dead. */
+export const SILENCE_MS = HEARTBEAT_SECONDS * 3 * 1000
+
+/** Delay before reconnect attempt n (0-based): exponential, capped, with +-25% jitter. */
+export function backoffDelay(attempt: number, random = Math.random) {
+  const base = Math.min(BACKOFF_MAX_MS, BACKOFF_BASE_MS * 2 ** attempt)
+  return Math.round(base * (.75 + random() * .5))
+}
+
+const browserTimers: Timers = {
+  set: (fn, ms) => setTimeout(fn, ms),
+  clear: h => clearTimeout(h as ReturnType<typeof setTimeout>),
+  now: () => performance.now(),
+}
+
+export class Connection {
+  status: ConnectionStatus = 'closed'
+  attempts = 0
+  sent = 0
+  received = 0
+  private socket: SocketLike | null = null
+  private retry: unknown = null
+  private beat: unknown = null
+  private lastHeard = 0
+  private stopped = false
+  private welcomed = false
+  private readonly timers: Timers
+  private readonly makeSocket: (url: string) => SocketLike
+  constructor(private readonly options: ConnectionOptions) {
+    this.timers = options.timers ?? browserTimers
+    this.makeSocket = options.socket ?? (url => new WebSocket(url) as unknown as SocketLike)
+  }
+
+  open() {
+    this.stopped = false
+    this.connect()
+  }
+
+  private setStatus(status: ConnectionStatus, error?: ErrorCode | 'unreachable') {
+    this.status = status
+    this.options.onStatus(status, error)
+  }
+
+  private connect() {
+    this.clearTimers()
+    this.welcomed = false
+    this.setStatus(this.attempts ? 'reconnecting' : 'connecting')
+    let socket: SocketLike
+    try { socket = this.makeSocket(this.options.url) } catch { this.scheduleRetry(); return }
+    this.socket = socket
+    socket.onopen = () => {
+      if (this.socket !== socket) return
+      this.lastHeard = this.timers.now()
+      this.raw(encode({t: 'hello', v: PROTOCOL_VERSION, sid: this.options.sid}))
+      this.heartbeat()
+    }
+    socket.onmessage = ev => {
+      if (this.socket !== socket) return
+      this.lastHeard = this.timers.now()
+      if (ev.data === HEARTBEAT) return
+      const message = parseServerMessage(ev.data)
+      if (!message) return
+      this.received++
+      if (message.t === 'welcome') { this.welcomed = true; this.attempts = 0; this.setStatus('open') }
+      if (message.t === 'err' && FATAL_ERRORS.includes(message.code)) { this.finish(message.code); return }
+      this.options.onMessage(message)
+    }
+    socket.onclose = ev => {
+      if (this.socket !== socket) return
+      this.socket = null
+      const error = errorForClose(ev.code)
+      if (error && FATAL_ERRORS.includes(error)) { this.finish(error); return }
+      if (this.stopped) return
+      this.scheduleRetry()
+    }
+    socket.onerror = () => { /* onclose follows */ }
+  }
+
+  private scheduleRetry() {
+    this.clearTimers()
+    if (this.stopped) return
+    const max = this.options.maxAttempts ?? 8
+    if (this.attempts >= max) { this.finish('unreachable'); return }
+    const delay = backoffDelay(this.attempts++, this.options.random)
+    this.setStatus('reconnecting')
+    this.retry = this.timers.set(() => { this.retry = null; if (!this.stopped) this.connect() }, delay)
+  }
+
+  private heartbeat() {
+    this.beat = this.timers.set(() => {
+      this.beat = null
+      if (!this.socket) return
+      if (this.timers.now() - this.lastHeard > SILENCE_MS) {
+        // Half-open socket: drop it and reconnect.
+        const s = this.socket
+        this.socket = null
+        try { s.close(4010, 'silent') } catch { /* ignore */ }
+        this.scheduleRetry()
+        return
+      }
+      this.raw(HEARTBEAT)
+      this.heartbeat()
+    }, HEARTBEAT_SECONDS * 1000)
+  }
+
+  private raw(text: string) {
+    const s = this.socket
+    if (!s || s.readyState !== OPEN) return false
+    try { s.send(text); this.sent++; return true } catch { return false }
+  }
+
+  /** Sends a validated-size message. Dropped (false) while not connected. */
+  send(message: ClientMessage) {
+    if (!this.welcomed) return false
+    const text = encode(message)
+    if (utf8Length(text) > MAX_CLIENT_BYTES) return false
+    return this.raw(text)
+  }
+
+  private finish(error?: ErrorCode | 'unreachable') {
+    this.stopped = true
+    this.clearTimers()
+    const s = this.socket
+    this.socket = null
+    if (s) try { s.close(1000, 'done') } catch { /* ignore */ }
+    this.setStatus('closed', error)
+  }
+
+  /** Leaves on purpose: says goodbye and never reconnects. */
+  close() {
+    if (this.stopped && !this.socket) return
+    if (this.welcomed) this.raw(encode({t: 'bye'}))
+    this.finish()
+  }
+
+  private clearTimers() {
+    if (this.retry !== null) { this.timers.clear(this.retry); this.retry = null }
+    if (this.beat !== null) { this.timers.clear(this.beat); this.beat = null }
+  }
+}

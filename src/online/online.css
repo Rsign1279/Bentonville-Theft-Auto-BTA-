@@ -1,0 +1,44 @@
+.bta-online{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:rgba(18,22,24,.62);font:15px/1.45 system-ui,sans-serif;color:#f4efe6;overflow:auto;padding:16px}
+.bta-online[hidden],.bta-chat-wheel[hidden],.bta-online-badge[hidden]{display:none}
+.bta-online-card{width:min(560px,100%);background:#1f2a2c;border:1px solid #47605f;border-radius:14px;padding:22px 24px;box-shadow:0 18px 50px rgba(0,0,0,.45)}
+.bta-online h2{margin:.2em 0 .5em;font-size:24px}
+.bta-online h3{margin:1em 0 .4em;font-size:16px}
+.bta-online p{margin:.4em 0 .8em}
+.bta-kicker{text-transform:uppercase;letter-spacing:.12em;font-size:12px;color:#9fc7bf}
+.bta-btn{appearance:none;border:1px solid #6e9a92;background:#2d4442;color:#f4efe6;border-radius:9px;padding:8px 13px;margin:3px 4px 3px 0;font:inherit;cursor:pointer}
+.bta-btn:hover,.bta-btn:focus-visible{background:#3d5c58;outline:2px solid #ffd27a;outline-offset:1px}
+.bta-btn.done{opacity:.55}
+.bta-btn.next{border-color:#ffd27a;box-shadow:0 0 0 2px rgba(255,210,122,.35)}
+.bta-join{margin:14px 0}
+.bta-join label{display:block;font-weight:600;margin-bottom:4px}
+.bta-join div{display:flex;gap:6px}
+.bta-join input{flex:1;min-width:0;font:600 20px/1 ui-monospace,monospace;letter-spacing:.18em;text-transform:uppercase;padding:8px 10px;border-radius:9px;border:1px solid #6e9a92;background:#121a1b;color:#fff}
+.bta-join small{display:block;min-height:1.2em;color:#ffcf8a}
+.bta-safety{margin:10px 0 14px;padding-left:18px;color:#cfe1dc;font-size:14px}
+.bta-note{background:#33302a;border-left:3px solid #ffbf5e;padding:8px 10px;border-radius:6px}
+.bta-code{font:700 26px/1 ui-monospace,monospace;letter-spacing:.2em;color:#ffd27a;margin-left:6px}
+.bta-row{display:flex;flex-wrap:wrap;align-items:center;gap:2px;margin:6px 0}
+.bta-row small{color:#9fe0b6;margin-left:6px}
+.bta-players{list-style:none;margin:0;padding:0;max-height:42vh;overflow:auto}
+.bta-players li{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 4px;border-bottom:1px solid #34484a}
+.bta-players em{font-style:normal;font-size:11px;text-transform:uppercase;letter-spacing:.08em;background:#3b5452;border-radius:5px;padding:1px 6px}
+.bta-name{font-weight:600;margin-right:4px}
+.bta-row-tools{margin-left:auto}
+.bta-row-tools .bta-btn{padding:4px 8px;font-size:13px}
+.bta-reasons{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:2px}
+.bta-reasons .bta-btn{font-size:13px;padding:4px 8px}
+.bta-relay{margin:10px 0;padding:10px;border:1px solid #6e9a92;border-radius:10px;background:#243534}
+.bta-foot{display:block;margin-top:10px;color:#a9c1bc}
+.bta-online kbd,.bta-online-badge kbd,.bta-chat-wheel kbd{font:600 12px ui-monospace,monospace;border:1px solid #7da59e;border-radius:4px;padding:0 4px;margin:0 3px}
+.bta-online-badge{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:40;background:rgba(20,28,29,.78);color:#e9f3ef;border-radius:999px;padding:4px 12px;font:13px system-ui,sans-serif;pointer-events:none}
+.bta-chat-feed{position:fixed;left:16px;bottom:230px;z-index:40;display:flex;flex-direction:column;gap:4px;pointer-events:none;font:14px system-ui,sans-serif}
+.bta-chat-feed p{margin:0;background:rgba(20,28,29,.8);color:#fff;border-radius:8px;padding:4px 10px;max-width:60vw}
+.bta-chat-feed b{color:#ffd27a}
+.bta-chat-wheel{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:55;display:grid;grid-template-columns:repeat(3,minmax(140px,1fr));gap:6px;background:rgba(20,28,29,.92);border:1px solid #6e9a92;border-radius:14px;padding:14px;color:#fff;font:15px system-ui,sans-serif}
+.bta-chat-wheel b,.bta-chat-wheel small{grid-column:1/-1;text-align:center}
+.bta-chat-wheel button{appearance:none;border:1px solid #6e9a92;background:#2d4442;color:#fff;border-radius:9px;padding:9px;font:inherit;cursor:pointer;text-align:left}
+.bta-chat-wheel button:focus-visible,.bta-chat-wheel button:hover{background:#3d5c58;outline:2px solid #ffd27a}
+.bta-nameplates{position:fixed;inset:0;pointer-events:none;z-index:30;overflow:hidden}
+.bta-nameplate{position:absolute;left:0;top:0;white-space:nowrap;background:rgba(20,28,29,.72);color:#fff;font:600 12px system-ui,sans-serif;padding:2px 7px;border-radius:999px;will-change:transform}
+.bta-nameplate[hidden]{display:none}
+.bta-nameplate.bta-muted{opacity:.55}

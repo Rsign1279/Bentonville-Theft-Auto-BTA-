@@ -1,0 +1,26 @@
+# Cloudflare Workers + Durable Objects config. Works on the Workers FREE plan:
+# free-plan Durable Objects must use the SQLite storage backend (new_sqlite_classes).
+name = "bta-6ix-online"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[vars]
+# Default players per lobby (2 to 32).
+MAX_PLAYERS = "16"
+# Comma-separated web origins allowed to connect. Empty = any origin (local development).
+# Before going live set this to your game's address, e.g. "https://your-game.vercel.app".
+ALLOWED_ORIGINS = ""
+# Lobbies one network address may create per 10 minutes.
+CREATE_LIMIT = "20"
+
+[[durable_objects.bindings]]
+name = "LOBBY"
+class_name = "Lobby"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Lobby"]
+
+[observability]
+enabled = true

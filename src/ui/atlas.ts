@@ -4,7 +4,7 @@ import { regionalLandmarks } from '../world/regionalPlaces'
 import { campusList, stadiumParts } from '../world/campuses'
 
 type Point = { x: number; z: number }
-type Person = Point & { yaw: number; target: Point | null; missions?: (Point & { name?: string })[] }
+type Person = Point & { yaw: number; target: Point | null; missions?: (Point & { name?: string })[]; players?: readonly Point[] }
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
 const mapLandmarks = [...landmarks, ...regionalLandmarks]
 
@@ -121,7 +121,7 @@ export class Atlas {
     const yaw = s?.yaw ?? 0
     if (!full) {
       const tx = s?.target?.x ?? Infinity, tz = s?.target?.z ?? Infinity
-      if (!resized && Math.abs(cx-this.miniX)<.45 && Math.abs(cz-this.miniZ)<.45 && Math.abs(yaw-this.miniYaw)<.018 && tx===this.miniTX && tz===this.miniTZ && this.miniWaypoint===this.waypoint) return
+      if (!resized && !s?.players?.length && Math.abs(cx-this.miniX)<.45 && Math.abs(cz-this.miniZ)<.45 && Math.abs(yaw-this.miniYaw)<.018 && tx===this.miniTX && tz===this.miniTZ && this.miniWaypoint===this.waypoint) return
       this.miniX=cx; this.miniZ=cz; this.miniYaw=yaw; this.miniTX=tx; this.miniTZ=tz; this.miniWaypoint=this.waypoint
     }
     const k = full ? (Math.min(w, h) / this.span) * this.zoom : w / 240
@@ -154,6 +154,11 @@ export class Atlas {
     for (const p of s?.missions ?? []) mark(p, '#ffad68', 3.5, false)
     if (this.waypoint) mark(this.waypoint, '#85dfd5', 4, true)
     if (s?.target) mark(s.target, '#ffad68', 5, true)
+    // Online friends: small teal dots (only present while in an online lobby).
+    if (s?.players?.length) {
+      c.fillStyle = '#5fe0c8'; c.strokeStyle = '#123029'; c.lineWidth = 1.5
+      for (const p of s.players) { c.beginPath(); c.arc(x(p.x,p.z), y(p.x,p.z), full ? 5 : 3.5, 0, Math.PI * 2); c.fill(); c.stroke() }
+    }
     if (s) {
       c.save(); c.translate(x(s.x,s.z), y(s.x,s.z)); c.rotate(full ? Math.PI - s.yaw : 0)
       c.fillStyle = '#fff5ce'; c.strokeStyle = '#1b302a'; c.lineWidth = 2; c.beginPath(); c.moveTo(0, -9); c.lineTo(6, 7); c.lineTo(0, 4); c.lineTo(-6, 7); c.closePath(); c.fill(); c.stroke(); c.restore()

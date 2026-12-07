@@ -61,6 +61,8 @@ import {UI,type HudState} from './ui';
 import {CoopHeist} from './systems/coop';
 import {SafeZones,LandmarkActivities,outdoorStation,campusForVenue,STAND_DOWN} from './systems/landmarks';
 import {WORLD_WEST,WORLD_EDGE,type StationId} from './world/campuses';
+import {onlineConfigured,joinCodeFromLocation} from './online/config';
+import type {GameBridge,OnlineRuntime} from './online/bridge';
 
 const canvas=document.querySelector<HTMLCanvasElement>('#world')!;
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(59,1,.07,2400);
@@ -114,6 +116,8 @@ let busRide:{ride:TransitRide;x:number;z:number;yaw:number}|null=null;
 let sharedDrive=0;
 let alternateJacket=false,soloCrew=false,gearVisible=false,regionalPursuit=false;
 let fieldPhoto='',captureFieldPhoto=false;
+/** Online play: null until the player opens the online menu (and only when a server is configured). */
+let online:OnlineRuntime|null=null,onlineLoading=false;
 let winterEnabled=true;
 try{winterEnabled=localStorage.getItem('ozark-after-hours.winter-lights')!=='off'}catch{}
 let autoResolution=false;
@@ -636,6 +640,7 @@ function action(a:string,v?:number|string){
   if(a==='reload'){location.reload();return}
   if(!physics)return;
   if(a==='phone'){openPhone();return}
+  if(a==='online'){openOnline();return}
   if(a==='continueOutcome'){continueOutcome();return}
   if(a==='winter'){winterEnabled=Number(v)===1;try{localStorage.setItem('ozark-after-hours.winter-lights',winterEnabled?'on':'off')}catch{}needsDraw=true;return}
   if(a==='mute'){audio.toggleMute(Number(v)===1);ui.setAudioMuted(audio.muted);return}
@@ -780,6 +785,7 @@ function pedestrianContact(v:Vehicle){
   }
 }
 function tick(dt:number){
+  if(online)online.tick(dt);
   if(screen==='phone'){phone.update(dt,weather.hour);planningResult(planning.update(dt));return}
   if(screen!=='playing')return;
   t+=dt;manual=Math.max(0,manual-dt);
@@ -962,6 +968,7 @@ function refreshHud(){
   const plan=planning.view(planningActor());
   if(!activities.active&&!raceReturn&&plan.marked){hud.target=plan.site;hud.objective=`${plan.objective} · ${plan.seconds}s`}
   hud.evidence=!activities.active&&!raceReturn?reactions.view(reactionActor()).badges:[];
+  hud.players=online?.dots();
   if(busRide){hud.vehicle='Walton Link';hud.objective=`Next stop · ${busRide.ride.destination.name}`;hud.prompt='Riding the shuttle'}
   if(water.mode){hud.objective=water.prompt;hud.prompt=water.mode==='scuba'?'C/Ctrl · Descend   Space · Ascend   F · Return to the lake launch':'F · Return to the lake launch'}
   else if(air.mode){hud.objective=air.stage==='freefall'?'Orchard Air Club · Space to open canopy':'Orchard Air Club · Steer toward the landing ring';hud.prompt='F · Return to the air club'}
@@ -1041,6 +1048,7 @@ function draw(dt:number,interpolation:number){
           person.ped.draw(models);
         }
       }
+      if(online)online.draw(models,camera,visible);
     }
     if(car?.kind==='Bike'){
       const pose=vehicleMotion.sample(car,alpha);
@@ -1118,7 +1126,7 @@ function fieldFixture(kind:'capture'|'health'){
     unit.foot=true;unit.ped.active=true;unit.ped.x=player.x+(i?1.6:-1.6);unit.ped.z=player.z;
   }
 }
-Object.assign(window,{__game:{debug:()=>({...debug(),quality,softwareRenderer:graphics.software,adapter:graphics.adapter,drawDistance:distance,renderTiming:renderTiming?.stats,...(renderTiming?{rainSegments:weather.rainSegments,puddles:puddles.stats}:{})}),trafficAround,...(inspect?{vantage,stress,clock:()=>t,auditTraffic:()=>auditTraffic(graph),auditOsm:verifyGraft,travel:foot,doors,save:store,reset:()=>start(false,false),setHour:(h:number)=>{weather.hour=h},race:()=>races.hud,suspension:()=>({vehicle:physics.kind,grounded:physics.grounded}),fieldFixture,look:(x:number,z:number,yaw:number,p=.3)=>{foot(x,z,yaw);viewYaw=yaw;pitch=p;snap=true;weather.hour=15.2},landmarks:()=>({safe:safeZones.label,campus:safeZones.current?.id??'',combat:combatOK(),gearVisible,district:hud.district,...landmarkFun.save()}),phone:()=>phone.state,gear:()=>gear.snapshot(),waypoint:()=>ui.waypoint,regional:()=>({lead:regionalStory.lead.id,story:regionalStory.save(player.health),plan:planning.view(planningActor()),training:{...training.view(trainingActor()),targets:training.targets,clears:training.clears},water:water.mode,air:air.mode,airStage:air.stage}),lights:()=>({...winter.stats,visible:winter.group.visible}),rain:()=>weather.captureRain(player.x,player.z),wanted:(n:number)=>wanted.set(n),kit:()=>encounters.save(),drive:(x:number,z:number,yaw:number,speed:number)=>{foot(x,z,yaw);const v=traffic.offer('Courier',x,z,yaw);v.speed=speed;v.vx=Math.sin(yaw)*speed;v.vz=Math.cos(yaw)*speed;ride(v)},peds:()=>peds.list.map((p,i)=>({i,x:p.x,z:p.z,active:p.active,cop:!!p.cop,mood:encounters.moodOf(i)}))}: {})}});
+Object.assign(window,{__game:{debug:()=>({...debug(),quality,softwareRenderer:graphics.software,adapter:graphics.adapter,drawDistance:distance,renderTiming:renderTiming?.stats,...(renderTiming?{rainSegments:weather.rainSegments,puddles:puddles.stats}:{})}),trafficAround,...(inspect?{vantage,stress,clock:()=>t,auditTraffic:()=>auditTraffic(graph),auditOsm:verifyGraft,travel:foot,relayPanel:()=>{const s=planningSites;foot(s.panel.x,s.panel.z);const a=planningActor();planning.advance({...a,x:s.casing.x,z:s.casing.z});if(!planning.view(a).assist)planning.inviteAssist();return planning.advance(planningActor())?.kind??null},relayView:()=>{const v=planning.view(planningActor());return {stage:v.stage,assist:v.assist,board:v.board}},doors,save:store,reset:()=>start(false,false),setHour:(h:number)=>{weather.hour=h},race:()=>races.hud,suspension:()=>({vehicle:physics.kind,grounded:physics.grounded}),fieldFixture,look:(x:number,z:number,yaw:number,p=.3)=>{foot(x,z,yaw);viewYaw=yaw;pitch=p;snap=true;weather.hour=15.2},landmarks:()=>({safe:safeZones.label,campus:safeZones.current?.id??'',combat:combatOK(),gearVisible,district:hud.district,...landmarkFun.save()}),phone:()=>phone.state,gear:()=>gear.snapshot(),waypoint:()=>ui.waypoint,regional:()=>({lead:regionalStory.lead.id,story:regionalStory.save(player.health),plan:planning.view(planningActor()),training:{...training.view(trainingActor()),targets:training.targets,clears:training.clears},water:water.mode,air:air.mode,airStage:air.stage}),lights:()=>({...winter.stats,visible:winter.group.visible}),rain:()=>weather.captureRain(player.x,player.z),wanted:(n:number)=>wanted.set(n),kit:()=>encounters.save(),drive:(x:number,z:number,yaw:number,speed:number)=>{foot(x,z,yaw);const v=traffic.offer('Courier',x,z,yaw);v.speed=speed;v.vx=Math.sin(yaw)*speed;v.vz=Math.cos(yaw)*speed;ride(v)},peds:()=>peds.list.map((p,i)=>({i,x:p.x,z:p.z,active:p.active,cop:!!p.cop,mood:encounters.moodOf(i)}))}: {})}});
 if(parameters.has('padverify'))Object.assign(window,{__padProof:()=>({
   product:'bta-6ix',screen,vehicle:car?.kind??'',x:player.x,z:player.z,yaw:player.yaw,speed:car?.speed??0,
   input:{...input.driving,scheme:input.pad.scheme,profile:input.pad.name,lookX:input.pad.lookX,lookY:input.pad.lookY},
@@ -1126,7 +1134,41 @@ if(parameters.has('padverify'))Object.assign(window,{__padProof:()=>({
   impact:padImpact,impactCount:padImpactCount,rumble:input.pad.rumble,
 })});
 window.addEventListener('pagehide',store);
-physicsReady.then(ready=>{physics=ready;ui.completeStartup(true,!!readSave());loop.start()}).catch(error=>{
+const onlineBridge:GameBridge={
+  pose:()=>{
+    const anim=car?(car.kind==='Bike'?'ride':'drive'):water.mode?'swim':air.mode?'fly':player.speed>4.5?'run':player.speed>.3?'walk':'idle';
+    return car?{x:car.x,y:car.bodyHeight,z:car.z,yaw:car.yaw,vehicle:car.kind,anim,lead:regionalStory.lead.id}
+      :{x:player.x,y:player.y,z:player.z,yaw:player.yaw,vehicle:'',anim,lead:regionalStory.lead.id};
+  },
+  world:()=>({hour:weather.hour,regional:weather.regionalWeatherEnabled}),
+  setWorld:(hour,regional)=>{
+    if(Math.abs(angleDelta(weather.hour/24*Math.PI*2,hour/24*Math.PI*2))>.013)weather.hour=hour;
+    if(weather.regionalWeatherEnabled!==regional)weather.setRegionalWeather(regional);
+  },
+  playing:()=>screen==='playing',
+  started:()=>hasSession,
+  play:()=>{if(physics)start(!!readSave())},
+  resume:()=>{if(hasSession)playing()},
+  teleport:(x,z)=>{
+    if(!hasSession||raceReturn||activities.active||activities.interior||busRide||water.mode||air.mode){ui.toast('Finish what you are doing first, then meet up');return}
+    foot(x,z);
+  },
+  toast:text=>ui.toast(text),
+  releasePointer:unlock,
+  ground:(x,z)=>city.walkableHeight(x,z),
+  coop:()=>{const a=planningActor(),p=planning.view(a);return {board:p.assist?p.board:null,target:planning,actor:a,result:r=>planningResult(r)}},
+};
+/** Loads the online module on first use. Without VITE_ONLINE_URL this never runs. */
+function openOnline(code=''){
+  if(!onlineConfigured)return;
+  if(online){online.open(code);return}
+  if(onlineLoading)return;
+  onlineLoading=true;
+  import('./online/runtime').then(m=>{online=m.createOnline(onlineBridge);online.open(code)})
+    .catch(error=>{console.warn('Online menu failed to load',error);ui.toast('Online play could not load. Try refreshing.')})
+    .finally(()=>{onlineLoading=false});
+}
+physicsReady.then(ready=>{physics=ready;ui.completeStartup(true,!!readSave());loop.start();const join=joinCodeFromLocation(location.search);if(join&&onlineConfigured)openOnline(join)}).catch(error=>{
   ui.completeStartup(false,!!readSave());
   console.error('Could not initialize vehicle physics',error);
 });
