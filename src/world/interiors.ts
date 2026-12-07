@@ -169,7 +169,21 @@ function galleryPanels(panels: readonly GalleryPanel[]) {
   return mesh
 }
 
-type Guard = { rig: THREE.Group; cone: THREE.Mesh; legs: THREE.Mesh[]; x: number; z: number; yaw: number }
+type Guard = { rig: THREE.Group; cone: THREE.Mesh; legs: THREE.InstancedMesh; x: number; z: number; yaw: number }
+const legPose = new THREE.Object3D()
+legPose.scale.set(.24, .83, .28)
+
+function poseGuardLegs(legs: THREE.InstancedMesh, stride: number) {
+  for (let i = 0; i < 2; i++) {
+    const side = i === 0 ? -1 : 1
+    legPose.position.set(side * .14, .43, 0)
+    legPose.rotation.x = -side * stride
+    legPose.updateMatrix()
+    legs.setMatrixAt(i, legPose.matrix)
+  }
+  legs.instanceMatrix.needsUpdate = true
+}
+
 function guard(parent: THREE.Group): Guard {
   const rig = new THREE.Group()
   parent.add(rig)
@@ -179,9 +193,11 @@ function guard(parent: THREE.Group): Guard {
     [0, 1.86, .19, .4, .05, .19, 0x19353b], [-.11, 1.35, .174, .08, .1, .015, 0xf4c96f],
     [-.33, 1.16, .02, .17, .54, .18, 0x314e59], [.33, 1.16, .02, .17, .54, .18, 0x314e59],
   ])
-  const legs = [-1, 1].map(k => {
-    const m = new THREE.Mesh(box, mat(0x26373f)); m.position.set(k * .14, .43, 0); m.scale.set(.24, .83, .28); rig.add(m); return m
-  })
+  const legs = new THREE.InstancedMesh(box, mat(0x26373f), 2)
+  legs.frustumCulled = false
+  legs.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+  poseGuardLegs(legs, 0)
+  rig.add(legs)
   const wedge = new THREE.BufferGeometry()
   wedge.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, -3.04, 0, 6, 3.04, 0, 6], 3))
   const cone = new THREE.Mesh(wedge, new THREE.MeshBasicMaterial({ color: 0xffba42, transparent: true, opacity: .48, depthWrite: false, side: THREE.DoubleSide }))
@@ -255,16 +271,15 @@ export class Interiors {
     if (updateVisibility) this.visibility.set(k, updateVisibility)
     this.groups.set(k, g)
     this.navigation.set(k, new InteriorNavigation(r.w, r.d, interiorSolids(k)))
-    this.scene.add(g)
     return g
   }
 
   show(room: Room | '') {
     if (room === this.current) return
     const previous = this.current && this.groups.get(this.current)
-    if (previous) previous.visible = false
+    if (previous) this.scene.remove(previous)
     this.current = room
-    if (room) (this.groups.get(room) ?? this.build(room)).visible = true
+    if (room) this.scene.add(this.groups.get(room) ?? this.build(room))
   }
 
   prepareView(models: Models, camera: THREE.Camera, time: number, visible: (x: number, z: number) => boolean) {
@@ -283,7 +298,7 @@ export class Interiors {
       p.z = (i ? -7.3 : 4.1) + Math.cos(a) * 1.9
       p.yaw = Math.atan2(Math.cos(a) * (i ? 6.5 : 7.5), -Math.sin(a) * 1.9)
       p.rig.position.set(p.x, 0, p.z); p.rig.rotation.y = p.yaw
-      p.legs[0].rotation.x = .22 * Math.sin(t * 7 + i); p.legs[1].rotation.x = -p.legs[0].rotation.x
+      poseGuardLegs(p.legs, .22 * Math.sin(t * 7 + i))
       p.cone.scale.setScalar(sneaking ? .72 : 1)
     }
   }

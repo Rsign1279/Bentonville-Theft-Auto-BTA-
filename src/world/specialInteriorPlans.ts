@@ -317,7 +317,7 @@ function station(): InteriorPlan {
     [4.79, 6.57, -4.27, -2.17]],
     signs: [{label: 'Neighborhood help', x: 5.48, y: 3.05, z: -8.309, w: 2.11, h: .48, ink},
       {label: 'Community notice board', x: -5.52, y: 2.14, z: -8.391, w: 2.81, h: .58, ink}],
-    people: [{x: -.83, z: -7.97, yaw: 0, action: 'desk'}, {x: 5.03, z: 3.62, yaw: -1.52, action: 'read'}]};
+    people: [{x: -.83, z: -7.84, yaw: 0, action: 'desk'}, {x: 5.03, z: 2.89, yaw: 0, action: 'read'}]};
 }
 
 function precinct(): InteriorPlan {
@@ -343,7 +343,7 @@ function precinct(): InteriorPlan {
   return {parts, solids: [desk, [-6.54, -2.56, 3.15, 4.05], [5.15, 6.98, 2.67, 4.91], [4.13, 6.78, -7.3, -5.28]],
     signs: [{label: 'Lost & found', x: 5.46, y: 2.67, z: -7.89, w: 2.69, h: .54, ink},
       {label: 'Neighborhood notices', x: -7.303, y: 2.21, z: .03, w: 2.13, h: .56, yaw: Math.PI / 2, ink}],
-    people: [{x: -.75, z: -7.28, yaw: 0, action: 'desk'}, {x: -5.08, z: 4.57, yaw: -2.7, action: 'read'}]};
+    people: [{x: -.75, z: -7.28, yaw: 0, action: 'desk'}, {x: -5.08, z: 3.72, yaw: 0, action: 'read'}]};
 }
 
 const plans = {garage, museum, lobby, library, amazeum, thaden, station, precinct};

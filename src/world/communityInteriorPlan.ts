@@ -72,7 +72,7 @@ function lobby(b: RoomBuild) {
   block(b, -1.52, 1.285, 7.734, .63, .246, .024, 0x92aaa0)
   block(b, .63, 1.145, 8.03, .51, .049, .36, 0x6f8672)
   block(b, 2.09, .894, 8.04, .34, .031, .27, cream)
-  // The game already reserves the counter between z=7.05 and z=8.45.
+  b.solids.push([-2.86, 2.81, 7.07, 8.47])
   roomCanopy(b, 0, 11.04, 12.2, 6.55, 4.64)
   block(b, 0, 2.67, 7.935, 3.46, .61, .084, charcoal)
   for (const x of [-1.43, 1.43]) block(b, x, 3.80, 7.935, .033, 1.68, .033, charcoal)
@@ -83,6 +83,8 @@ function lobby(b: RoomBuild) {
 }
 
 function hoop(b: RoomBuild, x: number, z: number, toward: number) {
+  block(b, x, 4.81, z - .45 * toward, .13, 2.37, .13, charcoal)
+  block(b, x, 3.85, z - .36 * toward, .12, .12, .44, charcoal)
   block(b, x, 3.58, z - .22 * toward, 1.89, 1.08, .12, charcoal)
   block(b, x, 3.60, z - .14 * toward, 1.69, .89, .055, 0xdfdfcc)
   block(b, x, 3.40, z - .096 * toward, .59, .05, .034, 0xaab2a4)
@@ -239,7 +241,7 @@ export function communityInteriorPlan(): InteriorPlan {
       {x: -18.17, z: -8.26, yaw: .62, action: 'stretch'},
       {x: 11.92, z: .79, yaw: -.78, action: 'work'},
       {x: -17.8, z: 10.62, yaw: Math.PI, action: 'work'},
-      {x: 17.87, z: 10.62, yaw: Math.PI, action: 'read'},
+      {x: 19.07, z: 9.73, yaw: Math.PI, action: 'read'},
     ],
   }
 }

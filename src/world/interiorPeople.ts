@@ -13,6 +13,7 @@ export function drawInteriorPeople(models: Models, people: readonly InteriorPers
     let x = person.x, z = person.z, yaw = person.yaw ?? Math.PI
     const beat = time + index * 2.39
     const walking = person.action === 'walk' && person.to
+    let moving = 0
     if (walking) {
       const dx = walking[0] - x, dz = walking[1] - z
       const step = beat * 2.1 / Math.max(1, Math.hypot(dx, dz))
@@ -20,6 +21,7 @@ export function drawInteriorPeople(models: Models, people: readonly InteriorPers
       x += dx * offset
       z += dz * offset
       const forward = Math.sin(step) >= 0 ? 1 : -1
+      moving = Math.abs(Math.sin(step))
       yaw = Math.atan2(dx * forward, dz * forward)
     }
     x += originX
@@ -32,7 +34,7 @@ export function drawInteriorPeople(models: Models, people: readonly InteriorPers
     const shoulder = hip + .49
     const skin = skins[(index + 2) % skins.length]
     const shirt = jackets[(index + 1) % jackets.length]
-    const swing = walking ? Math.sin(beat * 5) * .23 : 0
+    const swing = Math.sin(beat * 5) * .23 * moving
     const turn = .07 * Math.sin(beat * 1.15)
     const writing = person.action === 'desk'
     const reaching = person.action === 'work' || writing
@@ -46,12 +48,13 @@ export function drawInteriorPeople(models: Models, people: readonly InteriorPers
     models.part('box', 0, shoulder + .363, -.006, .275, .093, .264, hair[index % hair.length], 0, turn)
     for (const side of [-1, 1]) {
       const footZ = seated ? .29 : swing * side
+      const footY = Math.max(0, swing * side) * .3
       const kneeY = seated ? .46 : .46 + Math.max(0, swing * side) * .23
       const kneeZ = seated ? .28 : footZ * .65
       const legX = side * .105
       models.segment('box', legX, hip - .035, 0, legX, kneeY, kneeZ, .15, .18, trousers)
-      models.segment('box', legX, kneeY, kneeZ, legX, .116, footZ, .14, .145, trousers)
-      models.part('box', legX, .064, footZ + .064, .156, .116, .264, shoes)
+      models.segment('box', legX, kneeY, kneeZ, legX, .116 + footY, footZ, .14, .145, trousers)
+      models.part('box', legX, .064 + footY, footZ + .064, .156, .116, .264, shoes)
 
       const shoulderX = side * .256
       const gesture = side === 1 ? talk : 0

@@ -39,3 +39,34 @@ test checks the original interaction positions and door approach against them.
 Indoor residents read, supervise desks, browse, stretch, chat and walk on short
 fixed paths. Players use existing activities at desks, courts, exhibits and related
 stations.
+
+## Reproduce the comparison
+
+Use the production build at `382ef56` for the baseline. Run `npm ci` and
+`npm run build` in a baseline worktree and in the candidate checkout.
+Serve those builds on ports 4206 and 4207, respectively, with
+`npm run preview -- --host 127.0.0.1 --port <port> --strictPort`.
+From the candidate checkout, use the same Chromium executable for both runs
+and run them one at a time.
+
+```sh
+CHROMIUM_PATH=/usr/bin/chromium VERIFY_RENDERER=swiftshader \
+  VERIFY_URL=http://127.0.0.1:4206 INTERIOR_LABEL=before INTERIOR_REVISION=382ef56 \
+  node tools/verify-interior-detail.mjs
+
+CHROMIUM_PATH=/usr/bin/chromium VERIFY_RENDERER=swiftshader \
+  VERIFY_URL=http://127.0.0.1:4207 INTERIOR_LABEL=after INTERIOR_REVISION=$(git rev-parse --short HEAD) \
+  INTERIOR_BASELINE=artifacts/interior-detail-before/interior-detail-metrics.json INTERIOR_EXTRA_SHOTS=1 \
+  node tools/verify-interior-detail.mjs
+```
+
+The script starts fresh room sessions, uses the street door to enter, walks
+inside with the normal controls, and checks the street exit. It saves JSON
+and PNGs under `artifacts/interior-detail-before` and `artifacts/interior-detail-after`.
+The Performance preset uses a 1280 × 720 viewport and 512 × 288 internal
+resolution on SwiftShader, with shadows off and fixed resolution. Each
+stationary view uses three warmed rounds of 72 browser frame intervals.
+The moving rain route may collect a few extra frames. Median and p95 are
+the medians of the per-round percentiles. The mean uses all intervals.
+Measurements cover warmed rendering. The 15 new-wing views are additional
+after screenshots.

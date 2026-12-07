@@ -197,7 +197,15 @@ function library(b: SchoolBuild, r: WingRoom, z: number) {
   box(b, readingX, .021, z, 3.9, .018, 4.85, b.theme.muted)
   table(b, readingX, z + 1.22, 2.36, .97, maple)
   table(b, readingX, z - 1.22, 2.36, .97, maple)
+  for (const offset of [-1.22, 1.37]) chair(b, r.side * 21.7, z + offset, r.side, b.theme.seat)
   b.people.push({x: r.side * 21.7, z: z + 1.37, yaw: r.side * 1.56, action: 'read'})
+}
+
+function chair(b: SchoolBuild, x: number, z: number, facing: number, tint: number) {
+  box(b, x, .205, z, .27, .41, .29, graphite)
+  box(b, x, .46, z, .48, .095, .54, tint)
+  box(b, x - facing * .22, .67, z, .085, .43, .52, tint)
+  solid(b, x, z, .55, .58, .15)
 }
 
 function table(b: SchoolBuild, x: number, z: number, w: number, d: number, top: number) {
@@ -223,7 +231,8 @@ function cafeteria(b: SchoolBuild, r: WingRoom, z: number) {
     }
     for (const end of [-1, 1]) box(b, centerX - r.side * 1.47 + end * .66, .84, bz, .48, .028, .33, end > 0 ? cream : b.theme.muted)
   }
-  b.people.push({x: r.side * 23.2, z: z - .84, yaw: .52, action: 'chat'}, {x: r.side * 24.1, z: z + .02, yaw: -2.48, action: 'chat'})
+  b.people.push({x: r.side * 23.2, z: z - .84, yaw: r.side * .52, action: 'chat'},
+    {x: r.side * 24.1, z: z + .02, yaw: -r.side * 2.48, action: 'chat'})
 }
 
 function office(b: SchoolBuild, r: WingRoom, z: number) {
@@ -246,12 +255,11 @@ function classroom(b: SchoolBuild, r: WingRoom, z: number) {
   box(b, boardX, 1.97, z, .12, 1.28, 4.77, maple)
   box(b, boardX - r.side * .073, 1.98, z, .044, 1.11, 4.59, r.use === 'art' ? 0xe2d6bb : 0x495f5b)
   for (const mark of [-1.25, -.35, .56, 1.42]) box(b, boardX - r.side * .104, 1.95, z + mark, .015, .046, .52, paper[Math.round((mark + 1.25) * 1.14) % paper.length])
+  const rowOffset = Math.min(2.02, (r.maxZ - r.minZ) * .29)
   for (const end of [-1, 1]) for (const depth of [4.6, 6.6]) {
-    const x = r.side * (inside + depth), dz = z + end * Math.min(2.02, (r.maxZ - r.minZ) * .29)
+    const x = r.side * (inside + depth), dz = z + end * rowOffset
     table(b, x, dz, 1.14, 1.35, r.use === 'science' ? color : maple)
-    box(b, x - r.side * .82, .46, dz, .48, .095, .54, color)
-    box(b, x - r.side * 1.04, .67, dz, .085, .43, .52, color)
-    solid(b, x - r.side * .84, dz, .55, .58, .15)
+    chair(b, x - r.side * .82, dz, r.side, color)
     if (r.use === 'media' || r.use === 'design') {
       box(b, x + r.side * .19, 1.01, dz, .054, .35, .56, graphite)
       box(b, x + r.side * .153, 1.012, dz, .022, .26, .45, b.theme.muted)
@@ -267,7 +275,9 @@ function classroom(b: SchoolBuild, r: WingRoom, z: number) {
   if (r.use === 'art') {
     for (let i = 0; i < 3; i++) box(b, cabinet - r.side * .18, 1.51 + i * .02, r.maxZ - .88 + i * .18, .62, .41, .087, paper[i], -.16)
   }
-  if (r.use === 'science' || r.use === 'media') b.people.push({x: r.side * 24.6, z, yaw: -r.side * 1.55, action: 'desk'})
+  if (r.use === 'science' || r.use === 'media') {
+    b.people.push({x: r.side * (inside + 6.6 - .82), z: z + rowOffset, yaw: r.side * Math.PI / 2, action: 'read'})
+  }
 }
 
 export function schoolInteriorPlan(room: SchoolRoom): InteriorPlan {
