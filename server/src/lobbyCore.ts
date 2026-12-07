@@ -2,11 +2,13 @@
  * The Durable Object (lobby.ts) owns sockets and storage and forwards everything here. */
 import {
   CLOSE_CODES, DEFAULT_MAX_PLAYERS, FAR_HZ, FAR_UPDATE_MS, MAX_PLAYERS_LIMIT, MIN_PLAYERS_LIMIT, MOVE_BURST_SECONDS, MOVE_SLACK, NEAR_ENTER, NEAR_EXIT,
-  PROTOCOL_VERSION, REPORT_REASONS, SEND_HZ, displayName, encode, hash53, speedLimit, HEIGHT_MAX, HEIGHT_MIN, WORLD_LIMIT,
-  type ClientMessage, type ErrorCode, type LeaveReason, type PlayerDelta, type PlayerFields, type PlayerWire, type ServerMessage, type WorldState,
+  PROTOCOL_VERSION, REPORT_REASONS, SEND_HZ, STYLE_FAILURES, STYLE_KINDS, displayName, encode, hash53, speedLimit, HEIGHT_MAX, HEIGHT_MIN, WORLD_LIMIT,
+  type ClientMessage, type ErrorCode, type LeaveReason, type PlayerDelta, type PlayerFields, type PlayerWire, type ServerMessage,
+  type StyleFailure, type StylePreset, type WorldState,
 } from '../../src/online/protocol'
 import {RATE, RATE_STRIKES, bucket, take, type Bucket} from '../../src/online/tokenBucket'
 import {isAvatarId} from '../../src/entities/avatars'
+import {getCosmetic, isCosmeticPreset, type CosmeticKind} from '../../src/core/customization'
 
 export type LobbyMeta = {
   code: string; max: number; locked: boolean; host: number; blocked: string[]; world: WorldState | null; created: number
@@ -14,6 +16,8 @@ export type LobbyMeta = {
   worldAt?: number
   /** The lobby's first player has been credited with hosting (only ever one creator). */
   creatorCredited?: boolean
+  /** Shared lobby theme is a room choice and can outlive the original host. */
+  theme?: number
 }
 /** Seats of players who left or dropped recently (sid key -> [pid, left at]), kept in storage so
  * the rejoin grace survives hibernation. */
@@ -21,7 +25,8 @@ export type RecentSeats = Record<string, [number, number]>
 /** A verified anonymous profile (see server/src/profiles.ts). Never sent to other players. */
 export type ProfileRef = {id: string; tv: number}
 /** Server-measured progress waiting to be written to the profile store. */
-export type Credit = {profile: ProfileRef; seconds: number; meters: number; sessions: number; hosted: number}
+export type Credit = {profile: ProfileRef; seconds: number; meters: number; sessions: number; hosted: number;
+  earnedSeconds?: number; earnReceipt?: string; earnedDay?: number}
 /** Everything about one player. JSON-safe so it can live in a WebSocket attachment
  * (which must stay under 2 KiB: a unit test checks a full record). */
 export type PlayerRecord = PlayerFields & {
@@ -29,6 +34,7 @@ export type PlayerRecord = PlayerFields & {
   av: number
   /** Full deltas must carry a later zero reset for a player who selected a preset. */
   avatarSeen?: 1
+  paint?: number; decal?: number
   moveAt: number; budget: number; strikes: number
   buckets: Record<keyof typeof RATE, Bucket>
   /** Players currently getting this player's full-rate updates (kept symmetric). */
@@ -46,6 +52,8 @@ export type PlayerRecord = PlayerFields & {
   counted: boolean; hosted: boolean
   /** Active play seconds in this seat (a session counts once this reaches SESSION_MIN_SECONDS). */
   active: number
+  /** Wallet time and receipt sequence are independent of the existing progress counters. */
+  earnSeat?: string; earnOrdinal?: number; earnedPending?: number; earnedDay?: number
 }
 export interface LobbySink {
   send(conn: string, message: ServerMessage): void
@@ -60,6 +68,7 @@ export interface LobbySink {
   saveRecent?(recent: RecentSeats): void
   /** Write server-measured progress to the player's anonymous profile (optional). */
   credit?(credit: Credit): void
+  ownsCosmetic?(profile: ProfileRef, sku: number): Promise<boolean>
   /** The number of players changed (for the counts-only health endpoint). */
   count?(players: number): void
 }
@@ -80,6 +89,10 @@ export const SESSION_MIN_SECONDS = 30
 export const POSITION_SAVE_MS = 2000
 /** Workerd waits 10 idle seconds before normal hibernation, after the checkpoint timer ran. */
 const HIBERNATION_IDLE_SECONDS = 10
+const EARN_TRAVEL_GAP_SECONDS = 2
+const EARN_MIN_METERS_PER_SECOND = .65
+const MS_PER_DAY = 86_400_000
+const SEAT_UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/
 
 export function newMeta(code: string, max = DEFAULT_MAX_PLAYERS, now = Date.now()): LobbyMeta {
   const m = Number.isFinite(max) ? Math.round(max) : DEFAULT_MAX_PLAYERS
@@ -87,7 +100,7 @@ export function newMeta(code: string, max = DEFAULT_MAX_PLAYERS, now = Date.now(
 }
 
 const wire = (r: PlayerRecord): PlayerWire => ({p: r.pid, n: r.name, x: r.x, y: r.y, z: r.z, r: r.r, k: r.k, a: r.a, l: r.l,
-  ...(r.av ? {av: r.av} : {})})
+  ...(r.av ? {av: r.av} : {}), ...(r.paint ? {paint: r.paint} : {}), ...(r.decal ? {decal: r.decal} : {})})
 const full = (r: PlayerRecord): ServerMessage => ({t: 'd', p: r.pid, x: r.x, y: r.y, z: r.z, r: r.r, k: r.k, a: r.a, l: r.l,
   ...(r.avatarSeen ? {av: r.av} : {})})
 const FIELDS = ['x', 'y', 'z', 'r', 'k', 'a', 'l'] as const
@@ -100,11 +113,13 @@ export class LobbyCore {
   /** Movement, budgets and uncredited progress can share a timed checkpoint. */
   readonly movementDirty = new Set<number>()
   private avatarSavedAt = new Map<number, number>()
+  private pendingStyles = new WeakMap<PlayerRecord, Map<CosmeticKind, symbol>>()
   private restored = new Set<number>()
   private recent = new Map<string, {pid: number; at: number}>()
   private worldSaved: number
   constructor(readonly meta: LobbyMeta, private readonly sink: LobbySink) {
     this.worldSaved = meta.worldAt ?? 0
+    if (meta.theme !== undefined && !isCosmeticPreset('theme', meta.theme)) delete meta.theme
     // Lobbies saved by an older build: if someone has ever been host, the creator was credited.
     meta.creatorCredited ??= !!meta.host
   }
@@ -118,9 +133,13 @@ export class LobbyCore {
   /** Re-adds a player after the Durable Object woke from hibernation. Records saved by an
    * older build get the fields added since. */
   restore(record: PlayerRecord) {
+    if (!record.earnSeat && SEAT_UUID.test(record.conn)) record.earnSeat = record.conn
     record.av = record.l < 2 && isAvatarId(record.av) ? record.av : 0
     if (record.av) record.avatarSeen = 1
     record.buckets.story ??= bucket(RATE.story, record.moveAt)
+    record.buckets.style ??= bucket(RATE.style, record.moveAt)
+    if (record.paint !== undefined && !isCosmeticPreset('paint', record.paint)) delete record.paint
+    if (record.decal !== undefined && !isCosmeticPreset('decal', record.decal)) delete record.decal
     record.near ??= []; record.farAt ??= 0; record.farPend ??= false; record.pace ??= SEND_HZ
     record.pendSeconds ??= 0; record.pendMeters ??= 0; record.lastSt ??= 0; record.counted ??= false; record.hosted ??= false; record.active ??= 0
     this.players.set(record.pid, record)
@@ -174,10 +193,14 @@ export class LobbyCore {
       // Same browser reconnecting while its old socket lingers: take over the seat.
       const old = existing.conn
       existing.conn = conn
+      this.pendingStyles.delete(existing)
       // The new hello decides the profile (it may have been restored, i.e. a newer token
       // version, or deleted). Progress so far goes to the profile it was earned under.
       if (existing.profile?.id !== profile?.id || existing.profile?.tv !== profile?.tv) {
         this.credit(existing)
+        existing.earnedPending = 0
+        delete existing.earnedDay
+        this.clearPersonalStyles(existing)
         if (existing.profile?.id !== profile?.id) { existing.counted = false; existing.active = 0 }
         if (profile) existing.profile = profile
         else delete existing.profile
@@ -206,6 +229,7 @@ export class LobbyCore {
       x: 0, y: 0, z: 0, r: 0, k: 0, a: 0, l: 0, av: 0,
       buckets: Object.fromEntries(rules.map(k => [k, bucket(RATE[k], now)])) as PlayerRecord['buckets'],
       near: [], farAt: 0, farPend: false, pace: SEND_HZ, pendSeconds: 0, pendMeters: 0, lastSt: 0, counted: false, hosted: creator, active: 0,
+      ...(SEAT_UUID.test(conn) ? {earnSeat: conn} : {}),
       ...(profile ? {profile} : {}),
     }
     // Until a player has sent a position they count as near everyone, so the first state
@@ -233,22 +257,41 @@ export class LobbyCore {
 
   /** Hands server-measured progress to the profile store. */
   private credit(r: PlayerRecord) {
-    if (!r.profile) { r.pendSeconds = r.pendMeters = 0; return }
+    if (!r.profile) { r.pendSeconds = r.pendMeters = r.earnedPending = 0; return }
     const seconds = Math.floor(r.pendSeconds), meters = Math.floor(r.pendMeters)
     const sessions = !r.counted && r.active >= SESSION_MIN_SECONDS ? 1 : 0, hosted = r.hosted ? 1 : 0
+    const earnedSeconds = Math.floor(r.earnedPending ?? 0)
     // Nothing to write (e.g. a join/leave loop): no database write at all.
-    if (!seconds && !meters && !sessions && !hosted) return
+    if (!seconds && !meters && !sessions && !hosted && !earnedSeconds) return
     r.pendSeconds -= seconds; r.pendMeters -= meters
     if (sessions) r.counted = true
     r.hosted = false
     this.dirty.add(r.pid)
-    this.sink.credit?.({profile: r.profile, seconds, meters, sessions, hosted})
+    const grant: Credit = {profile: r.profile, seconds, meters, sessions, hosted}
+    if (earnedSeconds && r.earnSeat && r.earnedDay !== undefined) {
+      r.earnedPending = (r.earnedPending ?? 0) - earnedSeconds
+      r.earnOrdinal = (r.earnOrdinal ?? 0) + 1
+      Object.assign(grant, {earnedSeconds, earnReceipt: `${r.earnSeat}:${r.earnOrdinal}`, earnedDay: r.earnedDay})
+    }
+    this.sink.credit?.(grant)
+  }
+
+  private earnTravel(r: PlayerRecord, dt: number, meters: number, now: number) {
+    if (!r.profile || !r.earnSeat || dt <= 0 || dt > EARN_TRAVEL_GAP_SECONDS || meters < dt * EARN_MIN_METERS_PER_SECOND) return
+    const day = Math.floor(now / MS_PER_DAY)
+    if (r.earnedDay !== day) {
+      if (r.earnedDay !== undefined) this.credit(r)
+      r.earnedDay = day
+      r.earnedPending = 0
+    }
+    r.earnedPending = (r.earnedPending ?? 0) + dt
   }
 
   private welcome(r: PlayerRecord) {
     this.sink.send(r.conn, {
       t: 'welcome', v: PROTOCOL_VERSION, you: r.pid, code: this.meta.code, host: this.meta.host, locked: this.meta.locked, max: this.meta.max,
       players: [...this.players.values()].map(wire), world: this.meta.world, ...(r.profile ? {pf: 1 as const} : {}),
+      ...(this.meta.theme ? {theme: this.meta.theme} : {}),
     })
     if (r.pace !== SEND_HZ) this.sink.send(r.conn, {t: 'pace', hz: r.pace})
   }
@@ -373,6 +416,7 @@ export class LobbyCore {
         })
         return
       }
+      case 'style': return this.requestStyle(r, m, now)
       case 'bye': {
         const conn = r.conn
         this.leave(pid, 'left', undefined, now)
@@ -381,6 +425,62 @@ export class LobbyCore {
       case 'hb': return
       case 'hello': return this.strike(r)
     }
+  }
+
+  private styleReply(r: PlayerRecord, {k, v}: StylePreset, failure?: StyleFailure) {
+    this.sink.send(r.conn, {t: 'style', p: r.pid, k, v, ...(failure ? {r: STYLE_FAILURES.indexOf(failure)} : {})})
+  }
+
+  private applyStyle(r: PlayerRecord, kind: CosmeticKind, {k, v}: StylePreset) {
+    const current = kind === 'theme' ? this.meta.theme : r[kind]
+    if ((current ?? 0) === v) { this.styleReply(r, {k, v}); return }
+    if (kind === 'theme') {
+      this.meta.theme = v
+      this.sink.save(this.meta)
+    } else {
+      r[kind] = v
+      this.dirty.add(r.pid)
+    }
+    this.broadcast({t: 'style', p: r.pid, k, v})
+  }
+
+  private clearPersonalStyles(r: PlayerRecord) {
+    for (const kind of ['paint', 'decal'] as const) {
+      if (!r[kind]) continue
+      r[kind] = 0
+      this.broadcast({t: 'style', p: r.pid, k: STYLE_KINDS.indexOf(kind), v: 0}, r.pid)
+    }
+  }
+
+  private requestStyle(r: PlayerRecord, style: StylePreset, now: number) {
+    const kind = STYLE_KINDS[style.k]
+    if (!kind || !isCosmeticPreset(kind, style.v)) return this.strike(r)
+    if (!take(r.buckets.style, RATE.style, now)) return this.styleReply(r, style, 'busy')
+    if (kind === 'theme' && this.meta.host !== r.pid) return this.styleReply(r, style, 'host')
+    let pending = this.pendingStyles.get(r)
+    if (style.v === 0) {
+      // A reset can supersede an older authorization request still waiting on D1.
+      pending?.delete(kind)
+      return this.applyStyle(r, kind, style)
+    }
+    const item = getCosmetic(kind, style.v), profile = r.profile, owns = this.sink.ownsCosmetic
+    if (!item || !profile) return this.styleReply(r, style, 'profile')
+    if (!owns) return this.styleReply(r, style, 'unavailable')
+    if (!pending) { pending = new Map(); this.pendingStyles.set(r, pending) }
+    if (pending.has(kind)) return this.styleReply(r, style, 'busy')
+    const request = Symbol(), conn = r.conn, checking = pending
+    checking.set(kind, request)
+    const current = () => checking.get(kind) === request && this.players.get(r.pid) === r && r.conn === conn && r.profile === profile
+    return owns(profile, item.sku).then(owned => {
+      if (!current()) return
+      if (kind === 'theme' && this.meta.host !== r.pid) return this.styleReply(r, style, 'host')
+      if (!owned) return this.styleReply(r, style, 'owned')
+      this.applyStyle(r, kind, style)
+    }).catch(() => {
+      if (current()) this.styleReply(r, style, 'unavailable')
+    }).finally(() => {
+      if (checking.get(kind) === request) checking.delete(kind)
+    })
   }
 
   /** Authoritative sanity check: positions may only move as fast as the player could.
@@ -445,7 +545,11 @@ export class LobbyCore {
     if (next.z !== undefined) next.z = Math.min(WORLD_LIMIT, Math.max(-WORLD_LIMIT, next.z))
     const fromX = r.x, fromZ = r.z
     Object.assign(r, next)
-    if (!warped) r.pendMeters += Math.hypot(r.x - fromX, r.z - fromZ)
+    if (!warped) {
+      const traveled = Math.hypot(r.x - fromX, r.z - fromZ)
+      r.pendMeters += traveled
+      if (!fixed && !restored && m.w !== 1) this.earnTravel(r, dt, traveled, now)
+    }
     if (fixed) this.sink.send(r.conn, {t: 'fix', x: r.x, y: r.y, z: r.z})
     if (r.profile && r.pendSeconds >= CREDIT_EVERY_SECONDS) this.credit(r)
     const changed = Object.keys(next).length > 0

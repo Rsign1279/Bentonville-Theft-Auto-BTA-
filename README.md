@@ -58,6 +58,8 @@ Open **The Bentonville Detour** from the title or pause menu. Raul and Samantha 
 
 The online menu supports private share-code lobbies, preset quick chat, a remote Lantern Relay partner and optional anonymous progress profiles. Choose **Customize avatar** to combine a body, face, hairstyle, skin tone and outfit for online free roam. In **Crew stories**, play The Bentonville Detour or take on **Signal at Sundown** and **A Map for the Rain**. A parent or guardian owns hosted Cloudflare setup, secrets and `VITE_ONLINE_URL`. [Online play and local setup](docs/ONLINE.md) · [Hosting and costs](docs/HOSTING.md) · [Local load results](docs/LOAD-TEST.md)
 
+Open **Shop** to spend Town Tickets and Trail Stamps earned by playing on lobby themes, vehicle paint and decals. Earned styles use an anonymous online profile. The real-money store control is disabled. [Town Shop and earned currency](docs/ONLINE.md#town-shop-and-earned-currency)
+
 ## Verification
 
 ```sh

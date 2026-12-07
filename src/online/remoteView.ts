@@ -4,7 +4,7 @@ import * as T from 'three'
 import type {Models} from '../entities/models'
 import {Ped} from '../entities/ped'
 import {Vehicle, paints} from '../entities/vehicle'
-import {drawBikeSilhouette} from '../entities/bike'
+import {vehiclePaints} from '../core/customization'
 import {regionalLeads} from '../systems/regionalStory'
 import type {LeadAppearance} from '../entities/leadAppearance'
 import {leadLooks} from '../entities/leadLooks'
@@ -28,17 +28,16 @@ function drawRemoteVehicle(models: Models, car: Vehicle, distance: number) {
   if (car.kind === 'Bike') {
     if (boxes < 6) return
     if (boxes >= 12 && models.remaining('ring') >= 4 && models.remaining('wheel') >= 2) {
-      car.draw(models, 0, false)
+      car.draw(models, 0, false, car, false, true, LOCAL_BOX_RESERVE)
     } else {
-      models.at(car.x, car.bodyHeight, car.z, car.yaw)
-      drawBikeSilhouette(models)
+      car.drawBikeReduced(models, LOCAL_BOX_RESERVE)
     }
     return
   }
   if (boxes < 3) return
   const detail = distance <= 92 && boxes >= 16 && models.remaining('roadWheel') >= 4
     && models.remaining('shell') >= 21 && models.remaining('lamp') >= 10
-  car.draw(models, 0, false, car, !detail, detail)
+  car.draw(models, 0, false, car, !detail, detail, LOCAL_BOX_RESERVE)
 }
 
 export function remotePlayerLook({l, av}: Pick<RemotePlayer, 'l' | 'av'>): LeadAppearance {
@@ -95,6 +94,10 @@ export class RemoteView {
         if (kind) {
           const car = s.car
           car.kind = kind; car.active = true; car.police = kind === 'Patrol'
+          const story = p.l >= 2
+          car.color = story && kind === 'Wagon' ? 0x557c86 : paints[p.p % paints.length]
+          car.paintOverride = story ? null : vehiclePaints[p.paint]?.color ?? null
+          car.decal = story ? 0 : p.decal
           car.x = x; car.z = z; car.yaw = r; car.bodyHeight = y; car.pitch = 0; car.roll = 0; car.speed = p.speed
           drawRemoteVehicle(models, car, d)
           if ((kind === 'Bike' || anim === 'ride') && this.canDrawPerson(models)) {

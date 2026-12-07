@@ -77,3 +77,13 @@ Real OSM positions are projected with the tools/osm-graft.mjs projection (origin
 | Preset avatar editor | Three body shapes, three face shapes, five hairstyles, six skin tones, and five everyday outfits. Preview, apply, cancel or restore the original look in the online menu. | Avatar source tests and two-browser editor checks. |
 | Remote appearance | A validated numeric selection travels in player state. The browser remembers the choice and reapplies it when joining or reconnecting. | `tools/online-avatars.test.mjs` and two-browser verification. [Avatar controls](docs/ONLINE.md#avatars-and-outfits) |
 | Story and rendering | Raul and Samantha retain their authored campaign looks. The local and remote rigs draw avatar presets into shared instanced batches. | `tools/avatars.test.mjs` and lead appearance tests, including a full lobby batch check. |
+
+## Town Shop and earned customization
+
+| Feature | Implementation | Verification |
+| --- | --- | --- |
+| Earned Town Tickets and Trail Stamps | D1 wallet on an anonymous profile. Verified moving time earns 5 tickets per minute and 1 stamp per five minutes, up to three eligible hours a day. | Wallet and lobby source tests and local Worker checks. |
+| Lobby themes and vehicle styles | Free Classic, Factory, and Plain styles plus nine earned theme, paint and decal presets. The host applies their lobby theme. Players equip their own vehicle styles. | Catalog, protocol, ownership and two-browser tests. |
+| Server-authoritative shop | Fixed item IDs, idempotent purchases, guarded debit, private balance and ownership, and cleanup with the profile. | D1 migration, wallet concurrency and lifecycle tests. [Town Shop guide](docs/ONLINE.md#town-shop-and-earned-currency) |
+| Real-money stub | The Town Shop shows a disabled **Real-money store** button. | Shop browser and content-safety checks. |
+| Hosting | Wallet rows, retention and shop traffic budgeted separately from lobby movement. | [Hosting estimates](docs/HOSTING.md#210-earnings-and-town-shop) |

@@ -9,6 +9,7 @@ import {DurableObject} from 'cloudflare:workers'
 import {CLOSE_CODES, HEARTBEAT, MAX_CLIENT_BYTES, PROTOCOL_VERSION, encode, parseClientMessage, type ErrorCode, type ServerMessage} from '../../src/online/protocol'
 import {LobbyCore, POSITION_SAVE_MS, newMeta, type LobbyMeta, type LobbySink, type PlayerRecord, type ProfileRef, type RecentSeats} from './lobbyCore'
 import {creditProfile, profileCurrent, secretOk, verifyToken} from './profiles'
+import {readWallet} from './wallet'
 import {LOBBY_REPORT_MS, lobbyKey, statsShard} from './stats'
 import type {Env} from './env'
 
@@ -69,9 +70,17 @@ export class Lobby extends DurableObject<Env> {
       save: m => { void ctx.storage.put('meta', m) },
       saveRecent: r => { void (Object.keys(r).length ? ctx.storage.put('recent', r) : ctx.storage.delete('recent')) },
       credit: c => {
-        if (!env.DB) return
-        // Never logs the profile id; a failure only loses a few minutes of stats.
-        void creditProfile(env.DB, c).catch(error => console.log(JSON.stringify({type: 'credit-failed', error: String(error).slice(0, 120)})))
+        const db = env.DB
+        if (!db) return
+        // A wallet receipt makes the entire grant safe to retry once after a transient failure.
+        const task = creditProfile(db, c)
+          .catch(error => { if (c.earnReceipt) return creditProfile(db, c); throw error })
+          .catch(() => console.log(JSON.stringify({type: 'credit-failed'})))
+        if (c.earnReceipt) ctx.waitUntil(task)
+      },
+      ownsCosmetic: async (profile, sku) => {
+        if (!env.DB || !secretOk(env.PROFILE_SECRET)) return false
+        return (await readWallet(env.DB, profile))?.owned.includes(sku) ?? false
       },
       count: players => this.report(players),
     }
@@ -178,7 +187,10 @@ export class Lobby extends DurableObject<Env> {
     const core = this.core
     const before = core.size
     if (!message) core.invalid(a.pid)
-    else core.message(a.pid, message, now)
+    else {
+      const pending = core.message(a.pid, message, now)
+      if (pending) await pending
+    }
     this.farTick()
     this.flush()
     if (core.size !== before) await this.emptied()

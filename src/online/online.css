@@ -201,3 +201,120 @@
 @media (max-width: 360px) {
   .bta-avatar-palette { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+.bta-online[data-pane="shop"] {
+  place-items: start center;
+}
+.bta-online-card[data-lobby-theme] {
+  background: linear-gradient(155deg, var(--bta-lobby-surface) 0 55%, #1f2a2c 100%);
+  border-color: color-mix(in srgb, var(--bta-lobby-accent) 62%, #47605f);
+}
+.bta-online-card[data-lobby-theme] .bta-code,
+.bta-online-card[data-lobby-theme] .bta-kicker {
+  color: var(--bta-lobby-accent);
+}
+.bta-online-card[data-lobby-theme] .bta-btn:focus-visible {
+  outline-color: var(--bta-lobby-highlight);
+}
+.bta-shop-heading {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+}
+.bta-shop-heading .bta-btn { margin-right: 0; }
+.bta-shop-balances { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.bta-shop-balances div {
+  border: 1px solid #47605f;
+  padding: 10px 12px;
+}
+.bta-shop-balances dd {
+  color: var(--bta-lobby-accent, #ffd27a);
+  font-size: 22px;
+}
+.bta-shop-real {
+  margin: 13px 0;
+  padding: 8px 12px;
+  border: 1px dashed #7a7770;
+  border-radius: 10px;
+  background: #252c2c;
+}
+.bta-shop-real div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 8px;
+}
+.bta-shop-real strong { font-size: 13px; color: #d3d8d3; }
+.bta-shop-real p { margin: 3px 0 1px; font-size: 13px; color: #c6d2cc; }
+.bta-shop-real .bta-btn[disabled] {
+  background: #2e3636;
+  border-color: #68716c;
+  color: #bbc3bd;
+}
+.bta-shop-real .bta-btn[disabled]:hover { outline: none; }
+.bta-shop-group ul {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.bta-shop-group li {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 60px;
+  padding: 6px 8px;
+  border: 1px solid #425855;
+  border-radius: 8px;
+  background: #213331;
+}
+.bta-shop-group li strong { display: block; line-height: 1.2; }
+.bta-shop-group li small { display: block; margin-top: 2px; color: #bdcec7; }
+.bta-shop-group li .bta-shop-owned { color: #a5e1bd; }
+.bta-shop-group .bta-btn { min-height: 34px; margin: 0; padding: 4px 8px; }
+.bta-shop-group .bta-btn:disabled {
+  opacity: .64;
+  cursor: default;
+}
+.bta-shop-group .bta-btn:disabled:hover { background: #2d4442; outline: none; }
+.bta-shop-sample {
+  position: relative;
+  display: block;
+  width: 28px;
+  height: 28px;
+  overflow: hidden;
+  border: 1px solid #ffffff55;
+  border-radius: 6px;
+  background: var(--bta-sample-color, #465c57);
+}
+.bta-shop-sample[data-kind="theme"] {
+  box-shadow: inset 0 -5px var(--bta-sample-accent);
+}
+.bta-shop-sample[data-kind="paint"] {
+  background: linear-gradient(145deg, #ffffff28, #111e2040), var(--bta-sample-color, #506d67);
+}
+.bta-shop-sample[data-kind="decal"][data-preset="1"] {
+  background: linear-gradient(145deg, #465c57 30%, #d8dfbe 31% 39%, #465c57 40% 49%, #d8dfbe 50% 58%, #465c57 59%);
+}
+.bta-shop-sample[data-kind="decal"][data-preset="2"]::after {
+  content: "";
+  position: absolute;
+  inset: 7px 4px;
+  background: #edf2dc;
+  clip-path: polygon(0 80%, 47% 5%, 100% 80%, 76% 83%, 47% 40%, 21% 82%);
+}
+.bta-shop-sample[data-kind="decal"][data-preset="3"]::after {
+  content: "";
+  position: absolute;
+  inset: 7px;
+  transform: rotate(45deg);
+  background: #ffca76;
+}
+@media (max-width: 520px) {
+  .bta-shop-group ul { grid-template-columns: 1fr; }
+}

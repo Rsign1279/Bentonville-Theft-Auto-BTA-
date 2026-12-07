@@ -12,6 +12,7 @@ import {
   PROFILE_TOKEN_PATTERN, formatRecoveryCode, generateRecoveryCode, normalizeRecoveryCode, townRank, type ProfileStats,
 } from '../../src/online/protocol'
 import type {Credit, ProfileRef} from './lobbyCore'
+import {earnedCredit} from './wallet'
 
 /** The subset of D1 used here (D1Database satisfies it; tests use node:sqlite). */
 export interface DbStatement {
@@ -164,10 +165,13 @@ export async function creditProfile(db: Db, c: Credit, now = Date.now()) {
   const seconds = Math.max(0, Math.min(MAX_CREDIT_SECONDS, Math.floor(c.seconds)))
   const meters = Math.max(0, Math.min(MAX_CREDIT_METERS, Math.floor(c.meters)))
   const sessions = c.sessions ? 1 : 0, hosted = c.hosted ? 1 : 0
-  if (!seconds && !meters && !sessions && !hosted) return
+  if (!seconds && !meters && !sessions && !hosted && !c.earnedSeconds) return
   const day = dayNumber(now)
+  const earned = earnedCredit(db, {...c, seconds, meters, sessions, hosted}, day)
+  if (earned === 'expired') return
+  if (!earned && !seconds && !meters && !sessions && !hosted) return
   await db.batch([
-    db.prepare(
+    earned ?? db.prepare(
       'UPDATE progress SET play_seconds = play_seconds + ?3, distance_m = distance_m + ?4, sessions = sessions + ?5, hosted = hosted + ?6 '
       + 'WHERE profile_id = ?1 AND EXISTS (SELECT 1 FROM profiles WHERE id = ?1 AND tv = ?2)',
     ).bind(c.profile.id, c.profile.tv, seconds, meters, sessions, hosted),

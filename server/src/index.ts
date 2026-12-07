@@ -4,8 +4,9 @@
 import {CLOSE_CODES, MAX_PLAYERS_LIMIT, MIN_PLAYERS_LIMIT, encode, generateShareCode, isShareCode, type ErrorCode} from '../../src/online/protocol'
 import type {Env} from './env'
 import {BUSY_HEADER, onlineOff} from './lobby'
-import {cleanupProfiles, createProfile, deleteProfile, readProfile, restoreProfile, secretOk, verifyToken} from './profiles'
+import {cleanupProfiles, createProfile, dayNumber, deleteProfile, readProfile, restoreProfile, secretOk, verifyToken} from './profiles'
 import {STATS_SHARDS, type Totals} from './stats'
+import {cleanupWallet, purchaseCosmetic, readWallet, type PurchaseResult} from './wallet'
 export {Lobby} from './lobby'
 export {Stats} from './stats'
 
@@ -13,6 +14,7 @@ const CREATE_LIMIT = 20, CREATE_WINDOW_MS = 10 * 60 * 1000
 const JOIN_LIMIT = 30, JOIN_WINDOW_MS = 60 * 1000
 const PROFILE_LIMIT = 5, PROFILE_WINDOW_MS = 60 * 60 * 1000
 const RESTORE_LIMIT = 10, RESTORE_WINDOW_MS = 10 * 60 * 1000
+const PURCHASE_LIMIT = 30, PURCHASE_WINDOW_MS = 60 * 1000
 /** Defaults for the soft caps (see docs/HOSTING.md for what they cost at the limit). */
 const MAX_LOBBIES = 200, MAX_ONLINE_PLAYERS = 1600
 
@@ -75,7 +77,11 @@ class Limiter {
 }
 const creations = new Limiter(CREATE_WINDOW_MS), joins = new Limiter(JOIN_WINDOW_MS)
 const profileMakes = new Limiter(PROFILE_WINDOW_MS), restores = new Limiter(RESTORE_WINDOW_MS)
+const purchases = new Limiter(PURCHASE_WINDOW_MS)
 const address = (request: Request) => request.headers.get('CF-Connecting-IP') ?? 'unknown'
+const purchaseStatuses: Record<Extract<PurchaseResult, {error: string}>['error'], number> = {
+  'signed-out': 401, 'invalid-sku': 400, 'insufficient-funds': 409,
+}
 
 /** Accepts a WebSocket only to explain why it cannot join, so the game can show a clear
  * message ("busy", "turned off", "slow down") instead of a generic connection failure. */
@@ -117,10 +123,24 @@ async function profiles(request: Request, env: Env, path: string, headers: Recor
       const restored = typeof body.code === 'string' && body.code.length <= 40 ? await restoreProfile(db, secret, body.code, now) : null
       return restored ? json(restored, 200, headers) : json({error: 'unknown'}, 404, headers)
     }
-    if (path === '/profiles/me' && (request.method === 'GET' || request.method === 'DELETE')) {
+    const profileRoute = path === '/profiles/me' && (request.method === 'GET' || request.method === 'DELETE')
+    const walletRoute = path === '/profiles/wallet' && request.method === 'GET'
+    const purchaseRoute = path === '/profiles/purchase' && request.method === 'POST'
+    if (profileRoute || walletRoute || purchaseRoute) {
       const auth = request.headers.get('Authorization') ?? ''
       const who = auth.startsWith('Bearer ') ? await verifyToken(secret, auth.slice(7).trim()) : null
       if (!who) return json({error: 'signed-out'}, 401, headers)
+      if (walletRoute) {
+        const wallet = await readWallet(db, who)
+        return wallet ? json(wallet, 200, headers) : json({error: 'signed-out'}, 401, headers)
+      }
+      if (purchaseRoute) {
+        if (onlineOff(env)) return json({error: 'off'}, 503, headers)
+        if (!purchases.allow(`${who.id}:${who.tv}`, now, PURCHASE_LIMIT)) return json({error: 'rate'}, 429, headers)
+        const {sku} = await smallJson(request)
+        const result = await purchaseCosmetic(db, who, sku)
+        return 'wallet' in result ? json(result.wallet, 200, headers) : json(result, purchaseStatuses[result.error], headers)
+      }
       if (request.method === 'DELETE') return await deleteProfile(db, who) ? new Response(null, {status: 204, headers}) : json({error: 'signed-out'}, 401, headers)
       const profile = await readProfile(db, who, now)
       return profile ? json(profile, 200, headers) : json({error: 'signed-out'}, 401, headers)
@@ -191,6 +211,7 @@ export default {
 
   /** Daily clean-up (cron in wrangler.toml): deletes profiles unused for a year. */
   async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
-    if (env.DB) ctx.waitUntil(cleanupProfiles(env.DB).catch(error => console.log(JSON.stringify({type: 'cleanup-error', error: String(error).slice(0, 160)}))))
+    if (env.DB) ctx.waitUntil(Promise.all([cleanupProfiles(env.DB), cleanupWallet(env.DB, dayNumber(Date.now()))])
+      .catch(error => console.log(JSON.stringify({type: 'cleanup-error', error: String(error).slice(0, 160)}))))
   },
 } satisfies ExportedHandler<Env>

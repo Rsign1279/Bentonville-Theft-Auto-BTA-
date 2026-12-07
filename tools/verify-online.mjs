@@ -113,10 +113,66 @@ try {
       p => p.p === pid && p.av === avatar && (!lead || p.lead === lead),
     ), {pid, avatar, lead}, {timeout: 20000});
   }
+  async function openShop(page) {
+    await page.getByRole('button', {name: 'Shop', exact: true}).click();
+    const shop = page.locator('[data-shop]');
+    await shop.getByRole('heading', {name: 'Town Shop'}).waitFor();
+    return shop;
+  }
+  const shopBack = (page, inLobby = false) => page.getByRole('button', {
+    name: inLobby ? 'Back to lobby' : 'Back to online', exact: true,
+  }).click();
+  const buy = (shop, sku) => shop.locator(`[data-shop-buy="${sku}"]`);
+  const equip = (shop, kind, preset) => shop.locator(`[data-shop-equip="${kind}"][data-preset="${preset}"]`);
+  const moneyEntry = shop => shop.getByRole('button', {name: 'Real-money store', exact: true});
+  const readWallet = token => fetch(`${serverOrigin}/profiles/wallet`, {
+    headers: token ? {Authorization: `Bearer ${token}`} : {},
+  });
+  const purchase = (sku, token) => fetch(`${serverOrigin}/profiles/purchase`, {
+    method: 'POST', body: JSON.stringify({sku}), headers: {
+      'Content-Type': 'application/json', ...(token ? {Authorization: `Bearer ${token}`} : {}),
+    },
+  });
+  async function expectBalance(page, tickets, stamps) {
+    await page.waitForFunction(({tickets, stamps}) => Object.entries({tickets, stamps}).every(([currency, amount]) =>
+      document.querySelector(`[data-shop-balance="${currency}"]`)?.textContent.trim() === String(amount),
+    ), {tickets, stamps});
+  }
+  async function newWalletProfile(page) {
+    await page.getByRole('button', {name: 'Make an online profile'}).click();
+    await page.getByRole('button', {name: 'Done, I saved it'}).click();
+    return page.evaluate(() => localStorage.getItem('bta6ix.online.profile'));
+  }
+  function seedLocalWallets(entries) {
+    // Every profile and balance belongs to this test's fresh local D1 state.
+    const rows = entries.map(({token, tickets, stamps}) => {
+      const id = token?.split('.')[1];
+      assert.ok(id && /^[A-Za-z0-9_-]{22}$/.test(id), 'Seed requires a valid local anonymous profile id');
+      return `('${id}',${tickets},${stamps})`;
+    });
+    const sql = `INSERT INTO profile_wallets (profile_id,tickets,stamps) VALUES ${rows.join(',')}
+      ON CONFLICT(profile_id) DO UPDATE SET tickets=excluded.tickets, stamps=excluded.stamps`;
+    const wrangler = resolve(root, 'server/node_modules/.bin/wrangler');
+    const seeded = spawnSync(wrangler, ['d1', 'execute', 'DB', '--local', '--persist-to', server.state, '--command', sql], {
+      cwd: resolve(root, 'server'), encoding: 'utf8', env: {...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false'},
+    });
+    assert.equal(seeded.status, 0, `Could not seed the test-local wallets. ${seeded.stderr}`);
+  }
 
   await A.page.goto(`${web.url}/?verify`, {waitUntil: 'networkidle', timeout: 90000});
   await A.page.waitForFunction(() => window.__game?.debug().frames > 2, null, {timeout: 90000});
   await A.page.getByRole('button', {name: 'Play online'}).click();
+
+  const signedOutShop = await openShop(A.page);
+  assert.ok(await signedOutShop.locator('[data-shop-signin]').isVisible());
+  assert.ok(await moneyEntry(signedOutShop).isDisabled());
+  await shopBack(A.page);
+  ok(true, 'The shop prompts for an anonymous profile and shows a disabled real-money store');
+  for (const response of [await readWallet(), await purchase(1)]) {
+    assert.equal(response.status, 401);
+    assert.deepEqual(await response.json(), {error: 'signed-out'});
+  }
+  ok(true, 'The Worker refuses wallet reads and purchases without an authenticated profile');
 
   const titleAvatar = await avatarEditor(A.page);
   assert.equal(await titleAvatar.getByRole('combobox').count(), 5);
@@ -148,6 +204,20 @@ try {
   ok(!pageHtml.includes(raw) && !pageHtml.includes(recovery) && !(await A.page.locator('[data-recovery]').count()), 'After "Done, I saved it" the recovery code is gone from the page');
   ok((await A.page.locator('[data-rank]').textContent()) === 'New in Town', 'Profile panel shows the town rank (New in Town)');
   await shot(A.page, 'profile');
+
+  const emptyShop = await openShop(A.page);
+  await expectBalance(A.page, 0, 0);
+  await emptyShop.getByText('Town Tickets', {exact: true}).first().waitFor();
+  await emptyShop.getByText('Trail Stamps', {exact: true}).first().waitFor();
+  const skus = await emptyShop.locator('[data-shop-buy]').evaluateAll(buttons => buttons.map(button => button.dataset.shopBuy));
+  assert.ok(skus.length >= 3 && skus.every(id => /^[1-9]\d*$/.test(id)) && new Set(skus).size === skus.length);
+  assert.ok(await buy(emptyShop, 1).isDisabled());
+  assert.ok(await moneyEntry(emptyShop).isDisabled());
+  const tooFewTickets = await purchase(1, token);
+  assert.equal(tooFewTickets.status, 409);
+  assert.deepEqual(await tooFewTickets.json(), {error: 'insufficient-funds'});
+  await shopBack(A.page);
+  ok(true, 'Both earned balances and numeric catalog are visible, and insufficient funds are rejected');
 
   await A.page.getByRole('button', {name: 'Host a lobby'}).click();
   const codeEl = A.page.locator('[data-code]');
@@ -320,6 +390,7 @@ try {
   await reloadedAvatar.getByRole('button', {name: 'Cancel', exact: true}).click();
   assert.equal(await savedAvatar(A.page), String(playingAvatarId));
   ok(true, 'All five presets survive reload and cancel keeps the applied look');
+  const hostWalletToken = await newWalletProfile(A.page);
   await A.page.getByRole('button', {name: 'Host a lobby'}).click();
   const crewCodeEl = A.page.locator('[data-code]');
   await crewCodeEl.waitFor();
@@ -328,6 +399,11 @@ try {
   await A.page.waitForFunction(() => window.__game.debug().screen === 'playing');
 
   await B.page.goto(`${web.url}/?verify&join=${crewCode}`, {waitUntil: 'networkidle'});
+  const guestWalletToken = await newWalletProfile(B.page);
+  seedLocalWallets([
+    {token: hostWalletToken, tickets: 20, stamps: 2},
+    {token: guestWalletToken, tickets: 10, stamps: 0},
+  ]);
   await B.page.getByRole('button', {name: 'Join', exact: true}).click();
   await B.page.locator('[data-code]').waitFor();
   await B.page.getByRole('button', {name: 'Start playing'}).click();
@@ -354,6 +430,67 @@ try {
   await applyAvatar(await avatarEditor(B.page), avatarOptions);
   await B.page.getByRole('button', {name: 'Back to the game'}).click();
   await expectPeerAvatar(A.page, secondGuestPid, titleAvatarId);
+
+  await B.page.keyboard.press('z');
+  const guestShop = await openShop(B.page);
+  await expectBalance(B.page, 10, 0);
+  await buy(guestShop, 1).click();
+  await expectBalance(B.page, 0, 0);
+  const guestWallet = await readWallet(guestWalletToken);
+  assert.equal(guestWallet.status, 200);
+  assert.deepEqual(await guestWallet.json(), {tickets: 0, stamps: 0, owned: [1]});
+  assert.equal(await equip(guestShop, 'theme', 1).count(), 0);
+  assert.ok(await guestShop.getByText('The host can apply an owned theme to the lobby.').isVisible());
+  assert.equal((await online(A.page)).lobbyTheme, 0);
+  await shopBack(B.page, true);
+  ok(true, 'A guest can own a theme, while the host controls the shared lobby theme');
+
+  await A.page.bringToFront();
+  await A.page.keyboard.press('z');
+  const hostShop = await openShop(A.page);
+  await expectBalance(A.page, 20, 2);
+  await shot(A.page, 'town-shop');
+  for (const [sku, tickets, stamps] of [[1, 10, 2], [4, 5, 2], [8, 5, 1]]) {
+    await buy(hostShop, sku).click();
+    await expectBalance(A.page, tickets, stamps);
+  }
+  const walletResponse = await readWallet(hostWalletToken);
+  assert.equal(walletResponse.status, 200);
+  const afterShopping = {tickets: 5, stamps: 1, owned: [1, 4, 8]};
+  assert.deepEqual(await walletResponse.json(), afterShopping);
+  const purchaseRetry = await purchase(1, hostWalletToken);
+  assert.equal(purchaseRetry.status, 200);
+  assert.deepEqual(await purchaseRetry.json(), afterShopping);
+  ok(true, 'Shop purchases debit both earned currencies and a repeated purchase leaves the wallet unchanged');
+
+  await equip(hostShop, 'theme', 1).click();
+  for (const {page} of [A, B]) {
+    await page.waitForFunction(() => window.__online.state().lobbyTheme === 1);
+    await page.locator('[data-lobby-theme="1"]').waitFor();
+  }
+  await shot(B.page, 'paper-lantern-lobby');
+  ok(true, 'The host’s Paper Lantern theme appears on both lobby screens');
+
+  for (const [kind, preset] of [['paint', 1], ['decal', 2]]) {
+    await equip(hostShop, kind, preset).click();
+    await A.page.waitForFunction(({kind, preset}) => window.__online.state().cosmeticSelection[kind] === preset, {kind, preset});
+    await B.page.waitForFunction(({kind, preset, pid}) => window.__online.state().players.some(
+      p => p.p === pid && p[kind] === preset,
+    ), {kind, preset, pid: secondHostPid});
+  }
+  await shopBack(A.page, true);
+  await A.page.getByRole('button', {name: 'Back to the game'}).click();
+  await B.page.getByRole('button', {name: 'Back to the game'}).click();
+  await A.page.evaluate(() => window.__game.drive(7, 33, -Math.PI / 2, 0));
+  await A.page.waitForFunction(() => {
+    const car = window.__game.debug();
+    return car.vehicle === 'Courier' && car.vehicleStyle?.paint === 0x4e7894 && car.vehicleStyle.decal === 2;
+  });
+  await B.page.waitForFunction(pid => window.__online.state().players.some(
+    p => p.p === pid && p.k === 'Courier' && p.paint === 1 && p.decal === 2,
+  ), secondHostPid);
+  await shot(A.page, 'customized-courier');
+  ok(true, 'Lake Blue paint and Ridge Mark decal appear on the equipped vehicle and relay to the other player');
 
   await A.page.bringToFront();
   await A.page.keyboard.press('z');

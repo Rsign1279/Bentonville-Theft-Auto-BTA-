@@ -44,7 +44,7 @@ without a lobby or a profile. [Parent setup](#going-live-for-a-parent-or-guardia
 | --- | --- |
 | `config.ts` | Reads `VITE_ONLINE_URL` in the base game and controls access to the lobby runtime. |
 | `bridge.ts` | Types for the game ↔ online seam (`GameBridge`, `OnlineRuntime`). |
-| `protocol.ts` | Message types, validators, size limits, avatar IDs, share codes, names, and the quick-chat list. |
+| `protocol.ts` | Message types, validators, size limits, preset appearance and style IDs, share codes, names, and the quick-chat list. |
 | `tokenBucket.ts` | Rate limiting (server limits; client chat cooldown). |
 | `connection.ts` | WebSocket manager: hello, 10 s heartbeat, silence detection, reconnect with exponential backoff + jitter, no retry on fatal errors (kicked, blocked, full, locked, unknown code, old version). |
 | `session.ts` | Lobby state, 15 Hz delta sender, warp flag, chat, mute, report, host actions. |
@@ -52,7 +52,7 @@ without a lobby or a profile. [Parent setup](#going-live-for-a-parent-or-guardia
 | `remoteView.ts` | Resolves preset avatars, draws remote players with the shared actor batches, and positions DOM nameplates. |
 | `coopTransport.ts` | `WebSocketCoopTransport`, a `CoopTransport` next to `LocalLoopbackTransport`. |
 | `storyLink.ts` | Crew seat assignment, host snapshots, guest actions and host migration through `CrewSession` and `CoopTransport`. |
-| `menu.ts`, `online.css` | Host/join screen, lobby screen, avatar editor, quick-chat wheel, chat feed. |
+| `menu.ts`, `online.css` | Host/join screen, lobby screen, avatar editor, Town Shop, quick-chat wheel, chat feed. |
 | `avatarSelection.ts` | Validates and stores the selected preset ID in the current browser. |
 | `runtime.ts` | Glue, loaded on demand. |
 
@@ -106,20 +106,22 @@ Client → server
 | `world` | `h` hour, `rw` 0/1 | Host only. |
 | `coop` | `m` | Relay intent (`symbol`/`advance`) or board snapshot (host). |
 | `story` | `m` | Preset seat/action intent from a guest, or crew snapshot and stop message from the host. |
+| `style` | `k` kind, `v` preset | Valid numeric theme, paint or decal. The lobby checks the member’s ownership. Only the host can apply a lobby theme. |
 | `hb`, `bye` | | Heartbeat (auto-answered), polite leave. |
 
 Server → client: `welcome` (you, code, host, locked, max, all players, world), `join`, `leave`
 (`left`/`kicked`/`blocked`/`dropped`), `d` (delta for one player), `host`, `lock`, `chat`, `world`,
-`coop`, `story`, `fix`, `pace` (send rate: 15 Hz while someone is near you, 2 Hz when nobody is),
+`coop`, `story`, `style`, `fix`, `pace` (send rate: 15 Hz while someone is near you, 2 Hz when nobody is),
 `ack`, `err`, `hb`. `welcome` carries `pf:1` when the server recognised your profile.
 Player snapshots and deltas carry the selected avatar ID so players who join later can see it.
+The welcome snapshot also carries the applied lobby theme and equipped vehicle styles for late arrivals.
 
 Close codes: 4001 version · 4002 bad message · 4003 kicked · 4004 locked · 4005 full ·
 4006 blocked · 4008 rate limited · 4009 replaced by another tab · 4010 timeout · 4011 server busy · 4012 online turned off · 4404 unknown code.
 
 Rate limits per connection (token buckets): 30 messages/s (burst 60) overall, quick chat
 1 per 2 s (burst 3), reports 1 per 20 s (burst 3), host actions 1/s, relay 5/s, crew story
-3/s (burst 8), warps 1 per 2 s.
+3/s (burst 8), style changes 1 per 4 s (burst 4), warps 1 per 2 s.
 After 120 dropped messages the connection is closed. Lobby creation: 20 per address per 10 minutes.
 Join attempts: 30 per address per minute (`JOIN_LIMIT`), so share codes cannot be guessed quickly.
 These address limits are best-effort (per Worker isolate); for a hard limit add a Cloudflare
@@ -136,6 +138,9 @@ most once a minute, and repeated lock/unlock clicks write nothing, to stay insid
 * **Preset avatars.** Each visual combination comes from the built-in outfit and character
   catalog. The game shares one numeric avatar ID. The same catalog supplies the rendered colors,
   body, face, and hair on each device.
+* **Preset cosmetics.** The Town Shop shares fixed IDs for lobby themes, paint or decals.
+  The wallet returns balances and the full inventory only to the profile holder. Lobby peers
+  receive equipped preset IDs.
 * **No personal info.** The lobby uses a random anonymous session id and keeps only its hash
   salted with the lobby code. The optional profile uses a separate random id and server-measured
   play stats. Other players see a generated display name and a lobby seat in place of either id.
@@ -240,6 +245,35 @@ The client and Worker validate the same packed ID against `src/entities/avatars.
 Worker includes the ID in player state and checkpoints it with the socket attachment. The
 online profile still measures play progress. Walking and riding avatars reuse the shared
 instanced actor meshes, including when multiple presets are visible together.
+
+## Town Shop and earned currency
+
+Select **Shop** on **Play online** or in a lobby to open **Town Shop**. Join with an optional
+anonymous profile to earn **Town Tickets** and **Trail Stamps** from movement verified by the
+lobby. Each complete eligible minute earns **5 Town Tickets**. Every five eligible minutes
+earn **1 Trail Stamp**. The profile can earn from up to **three hours per UTC day** across its
+lobbies, or at most **900 Town Tickets and 36 Trail Stamps** in a day. The lobby saves earning time
+in batches. Reopen **Shop** after the next saved batch or after leaving to refresh the display.
+
+| Style | Free default | Earned options |
+| --- | --- | --- |
+| Lobby theme | Classic | Paper Lantern (10 Town Tickets), Trailside (15 Town Tickets), Blue Porch (2 Trail Stamps) |
+| Vehicle paint | Factory | Lake Blue (5 Town Tickets), Maple Gold (10 Town Tickets), Plum (3 Trail Stamps) |
+| Vehicle decal | Plain | Creek Stripes (5 Town Tickets), Ridge Mark (1 Trail Stamp), Sun Tile (2 Trail Stamps) |
+
+Unlocks stay with the profile. The shop offers the free defaults to guests and owned styles to
+players who joined with their profile. The host sets the shared lobby theme. Paint and decal
+choices apply to your vehicle and are shown to other players with the vehicle. The
+**Real-money store** button is disabled. [Hosting and wallet costs](HOSTING.md)
+
+### Wallet and ownership
+
+The Worker reads the wallet through `GET /profiles/wallet` and accepts a numeric catalog item
+ID through `POST /profiles/purchase`. Both routes require the player’s anonymous profile token.
+D1 stores balances and unlocks, and handles ownership and balance changes together. A repeated
+buy request for an owned item keeps the existing purchase. Wallet credit uses server-observed
+movement in the lobby. Placement, fast travel, corrections, pauses and standing still do not
+earn currency by themselves. Deleting the anonymous profile removes the wallet and owned items.
 
 ## Run it locally
 

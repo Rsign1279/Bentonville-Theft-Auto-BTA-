@@ -3,14 +3,16 @@
  * 2 Hz while the server says nobody is near). */
 import {Connection, type ConnectionOptions, type ConnectionStatus} from './connection'
 import {InterpolationBuffer, type Pose} from './interpolation'
+import {isCosmeticPreset, type CosmeticKind} from '../core/customization'
 import {
-  FAR_HZ, INTERPOLATION_DELAY, MAX_PLAYERS_LIMIT, QUICK_CHAT, SEND_HZ, VEHICLE_SPEED_MAX, isShareCode,
-  type CoopWire, type ErrorCode, type HostAction, type PlayerDelta, type PlayerFields, type PlayerWire, type ServerMessage, type StoryPose, type StoryWire, type WorldState,
+  FAR_HZ, INTERPOLATION_DELAY, MAX_PLAYERS_LIMIT, QUICK_CHAT, SEND_HZ, STYLE_FAILURES, STYLE_KINDS, VEHICLE_SPEED_MAX, isShareCode,
+  type CoopWire, type ErrorCode, type HostAction, type PlayerDelta, type PlayerFields, type PlayerWire, type ServerMessage,
+  type StoryPose, type StoryWire, type StyleFailure, type WorldState,
 } from './protocol'
 import {RATE, bucket, take} from './tokenBucket'
 
 export type RemotePlayer = {
-  p: number; name: string; k: number; a: number; l: number; av: number
+  p: number; name: string; k: number; a: number; l: number; av: number; paint: number; decal: number
   buffer: InterpolationBuffer; pose: Pose; speed: number; stride: number
 }
 export type ChatLine = {p: number; name: string; text: string; self: boolean}
@@ -21,6 +23,7 @@ export type SessionEvents = {
   world(world: WorldState): void
   coop(from: number, message: CoopWire): void
   story?(message: Extract<ServerMessage, {t: 'story'}>): void
+  style?(pid: number, kind: CosmeticKind, preset: number, failure?: StyleFailure): void
   welcomed?(): void
   joined?(): void
   left?(pid: number, pose?: StoryPose): void
@@ -95,6 +98,9 @@ export class OnlineSession {
   sendHz = SEND_HZ
   /** True when the server recognised this browser's anonymous profile (welcome.pf). */
   profile = false
+  theme = 0
+  paint = 0
+  decal = 0
   private lastSent: PlayerFields | null = null
   private lastSentAt = 0
   private lastFullAt = 0
@@ -125,12 +131,13 @@ export class OnlineSession {
   nameOf(p: number) { return p === this.you ? this.youName : this.players.get(p)?.name ?? 'A player' }
 
   private add(w: PlayerWire, t: number) {
-    if (w.p === this.you) { this.youName = w.n; return }
+    if (w.p === this.you) { this.youName = w.n; this.paint = w.paint ?? 0; this.decal = w.decal ?? 0; return }
     if (!this.players.has(w.p) && this.players.size >= MAX_PLAYERS_LIMIT) return
     const buffer = new InterpolationBuffer()
     buffer.push(t, {x: w.x, y: w.y, z: w.z, r: w.r})
     if (this.mutedNames.has(w.n)) this.muted.add(w.p); else this.muted.delete(w.p)
     this.players.set(w.p, {p: w.p, name: w.n, k: w.k, a: w.a, l: w.l, av: w.av ?? 0,
+      paint: w.paint ?? 0, decal: w.decal ?? 0,
       buffer, pose: {x: w.x, y: w.y, z: w.z, r: w.r}, speed: 0, stride: 0})
   }
 
@@ -140,6 +147,7 @@ export class OnlineSession {
       case 'welcome':
         this.code = m.code; this.you = m.you; this.host = m.host; this.locked = m.locked; this.max = m.max
         this.profile = m.pf === 1
+        this.theme = m.theme ?? 0; this.paint = this.decal = 0
         // A fresh record starts at full rate; the server follows up with `pace` if it differs.
         this.sendHz = SEND_HZ
         this.players.clear()
@@ -181,6 +189,19 @@ export class OnlineSession {
       case 'world': this.events.world({h: m.h, rw: m.rw}); return
       case 'coop': this.events.coop(m.p, m.m); return
       case 'story': this.events.story?.(m); return
+      case 'style': {
+        const kind = STYLE_KINDS[m.k], failure = m.r === undefined ? undefined : STYLE_FAILURES[m.r]
+        if (m.r === undefined) {
+          if (kind === 'theme') this.theme = m.v
+          else if (m.p === this.you) this[kind] = m.v
+          else {
+            const peer = this.players.get(m.p)
+            if (peer) peer[kind] = m.v
+          }
+        }
+        this.events.style?.(m.p, kind, m.v, failure)
+        break
+      }
       case 'pace':
         this.sendHz = Math.min(SEND_HZ, Math.max(1, m.hz))
         return
@@ -260,4 +281,8 @@ export class OnlineSession {
   }
   sendCoop(m: CoopWire) { return this.conn.send({t: 'coop', m}) }
   sendStory(m: StoryWire) { return this.conn.send({t: 'story', m}) }
+  sendStyle(kind: CosmeticKind, preset: number) {
+    const k = STYLE_KINDS.indexOf(kind)
+    return k >= 0 && isCosmeticPreset(kind, preset) && this.conn.send({t: 'style', k, v: preset})
+  }
 }

@@ -116,3 +116,18 @@ The project-wide family-safety string scan passed. Direct checks of both wire pa
 an allowed avatar ID, rejected invalid IDs, and stripped extra fields such as a name, email,
 custom color or avatar label. Walking and bike-riding actor batch transforms and colors for
 Raul, Samantha, Rowan and Drew matched the pre-avatar branch at `5228c5e`.
+
+## Town Shop and earned customization
+
+| Area | Review |
+| --- | --- |
+| Catalog and appearance | Reviewed lobby palette names and vehicle paint and decal presets in `src/core/customization.ts`. Each entry is a fixed game color, pattern or theme. |
+| Currency and store | Town Tickets and Trail Stamps accrue from verified play and buy known cosmetic items at fixed prices. The **Real-money store** is a disabled control in the Town Shop. |
+| Online privacy | Wallet balances and owned item IDs are tied to the existing anonymous profile and returned to its holder. Lobbies relay numeric preset IDs and generated player identities. Players use the same invite-only lobbies and preset communication controls. |
+| Ownership | The service uses the shared catalog for prices and D1 for the balance and inventory. The lobby checks ownership and limits theme changes to the host. The default styles are available with a new or guest profile. |
+
+The project-wide family-safety string scan passed. The shop markup uses a disabled button for the
+real-money stub, and the purchase handler uses the earned-currency catalog and anonymous profile
+token. The numeric protocol, wallet, shop client and vehicle renderer passed 24 focused checks,
+including rejection of out-of-catalog styles, repeated purchases and use of the original vehicle
+draw batches.

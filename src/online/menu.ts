@@ -4,6 +4,10 @@
  * typed by another player is ever shown. */
 import './online.css'
 import {avatarChoices, decodeAvatar, defaultAvatarOptions, encodeAvatar, type AvatarOptions} from '../entities/avatars'
+import {
+  cosmeticBySku, cosmeticKinds, customizationCatalog, isCosmeticPreset, lobbyThemes, vehicleDecals, vehiclePaints,
+  type CosmeticItem, type CosmeticKind, type Currency, type WalletView,
+} from '../core/customization'
 import type {ProfileClient, ProfileView} from './profile'
 import {DETOUR_STORY_TITLES} from '../systems/detour/storyCatalog'
 import {QUICK_CHAT, REPORT_LABELS, REPORT_REASONS, normalizeShareCode, type CoopSymbol} from './protocol'
@@ -23,6 +27,9 @@ export type MenuActions = {
   chat(id: number): void
   relay(symbol: CoopSymbol): void
   avatar(id: number): void
+  openShop(): void
+  cosmeticBuy(sku: number): void
+  cosmeticEquip(kind: CosmeticKind, preset: number): void
   storyStart?(index: number, recover?: boolean): void
   storySeat?(lead: number): void
   storyRelease?(): void
@@ -37,6 +44,11 @@ export type MenuView = {
   board: {symbols: CoopSymbol[]; index: number; seconds: number} | null
   hostRelay: boolean
   avatarId: number
+  wallet: WalletView | null
+  shopBusy: string
+  shopNotice: string
+  cosmeticSelection: Readonly<Record<CosmeticKind, number>>
+  lobbyTheme: number
   story?: StoryLinkView
   storyNotice?: string
 }
@@ -48,8 +60,31 @@ const avatarFields = [
   ['body', 'Body'], ['face', 'Face'], ['hair', 'Hair'], ['skin', 'Skin tone'], ['outfit', 'Outfit'],
 ] as const
 const avatarButton = button('avatarOpen', 'Customize avatar', ' id="bta-avatar-open"')
+const shopButton = button('shopOpen', 'Shop', ' id="bta-shop-open"')
+const currencies: Record<Currency, {one: string; many: string}> = {
+  tickets: {one: 'Town Ticket', many: 'Town Tickets'},
+  stamps: {one: 'Trail Stamp', many: 'Trail Stamps'},
+}
+const shopGroups = [
+  {kind: 'theme', heading: 'Lobby themes', name: lobbyThemes[0].name},
+  {kind: 'paint', heading: 'Vehicle paints', name: vehiclePaints[0].name},
+  {kind: 'decal', heading: 'Vehicle decals', name: vehicleDecals[0].name},
+] as const
+type ShopItem = CosmeticItem | {name: string; kind: CosmeticKind; preset: 0}
 
 const hex = (color: number) => `#${color.toString(16).padStart(6, '0')}`
+
+function shopSample({kind, preset}: ShopItem) {
+  let colors = ''
+  if (kind === 'theme') {
+    const theme = lobbyThemes[preset] ?? lobbyThemes[0]
+    colors = `--bta-sample-color:${theme.surface};--bta-sample-accent:${theme.accent}`
+  } else if (kind === 'paint') {
+    const paint = vehiclePaints[preset]?.color
+    if (typeof paint === 'number') colors = `--bta-sample-color:${hex(paint)}`
+  }
+  return `<span class="bta-shop-sample" data-kind="${kind}" data-preset="${preset}" style="${colors}" aria-hidden="true"></span>`
+}
 
 function avatarPreview(options: AvatarOptions) {
   const body = avatarChoices.body[options.body]
@@ -102,6 +137,7 @@ export class OnlineMenu {
   readonly wheel = document.createElement('div')
   panelOpen = false
   wheelOpen = false
+  shopOpen = false
   private reportFor = 0
   private copied = ''
   private prefill = ''
@@ -191,6 +227,30 @@ export class OnlineMenu {
       }
       case 'avatarOriginal': this.finishAvatar(0); return
       case 'avatarCancel': this.cancelAvatar(); return
+      case 'shopOpen': {
+        const code = this.root.querySelector<HTMLInputElement>('input[name="code"]')
+        if (code) this.prefill = code.value
+        this.shopOpen = true
+        this.actions.openShop()
+        this.render(true)
+        this.root.querySelector<HTMLElement>('#bta-shop-back')?.focus({preventScroll: true})
+        return
+      }
+      case 'shopClose': this.cancelShop(); return
+      case 'cosmeticBuy': {
+        const sku = Number(el?.dataset.shopBuy)
+        if (this.shopOpen && cosmeticBySku(sku)) this.actions.cosmeticBuy(sku)
+        return
+      }
+      case 'cosmeticEquip': {
+        const kind = cosmeticKinds.find(choice => choice === el?.dataset.shopEquip)
+        const preset = Number(el?.dataset.preset)
+        if (this.shopOpen && kind && isCosmeticPreset(kind, preset)) {
+          this.actions.cosmeticEquip(kind, preset)
+          this.render()
+        }
+        return
+      }
       case 'copyCode': case 'copyLink': {
         if (!s?.code) return
         const text = action === 'copyCode' ? s.code : `${location.origin}${location.pathname}?join=${s.code}`
@@ -265,6 +325,14 @@ export class OnlineMenu {
     return true
   }
 
+  cancelShop(): boolean {
+    if (!this.shopOpen || this.recovery) return false
+    this.shopOpen = false
+    this.render(true)
+    this.root.querySelector<HTMLElement>('#bta-shop-open')?.focus({preventScroll: true})
+    return true
+  }
+
   /** Runs one profile request with a busy note, then re-renders. One at a time. */
   private async profileTask(busy: string, task: (api: ProfileApi) => Promise<void>, focusAfter = true) {
     const api = this.profiles
@@ -305,7 +373,13 @@ export class OnlineMenu {
     const s = this.view().session
     if (!s || s.status === 'closed') this.refreshProfile()
   }
-  close() { this.panelOpen = false; this.root.hidden = true; this.reportFor = 0; this.avatarDraft = null }
+  close() {
+    this.panelOpen = false
+    this.root.hidden = true
+    this.reportFor = 0
+    this.avatarDraft = null
+    this.shopOpen = false
+  }
 
   toggleWheel(open = !this.wheelOpen) {
     this.wheelOpen = open
@@ -332,10 +406,14 @@ export class OnlineMenu {
     const focusKey = active && active !== this.root && this.root.contains(active)
       ? active.id ? `#${active.id}` : active.dataset.online ? `[data-online="${active.dataset.online}"]${active.dataset.p ? `[data-p="${active.dataset.p}"]` : ''}` : ''
       : ''
+    const shopRow = active?.closest<HTMLElement>('[data-shop-row]')?.id
     this.lastHtml = html
     this.root.innerHTML = html
-    this.root.setAttribute('aria-label', this.avatarDraft ? 'Customize avatar' : 'Play online')
-    if (focusKey) this.root.querySelector<HTMLElement>(focusKey)?.focus({preventScroll: true})
+    this.root.dataset.pane = this.shopOpen && !this.recovery ? 'shop' : ''
+    this.root.setAttribute('aria-label', this.avatarDraft ? 'Customize avatar' : this.root.dataset.pane ? 'Town Shop' : 'Play online')
+    const nextFocus = focusKey ? this.root.querySelector<HTMLElement>(focusKey) : null
+    if (nextFocus && !nextFocus.matches(':disabled')) nextFocus.focus({preventScroll: true})
+    else if (shopRow) this.root.querySelector<HTMLElement>(`#${shopRow}`)?.focus({preventScroll: true})
     const input = this.root.querySelector<HTMLInputElement>('input[name="code"]')
     if (input && typed !== undefined) input.value = typed
     const recovery = this.root.querySelector<HTMLInputElement>('input[name="recovery"]')
@@ -424,17 +502,72 @@ export class OnlineMenu {
     </section></div>`
   }
 
+  private shopItem(item: ShopItem, v: MenuView, wallet: WalletView | null) {
+    const id = `bta-shop-${item.kind}-${item.preset}`
+    const earnable = 'sku' in item
+    const owned = !earnable || !!wallet?.owned.includes(item.sku)
+    const liveTheme = !!v.session?.open && item.kind === 'theme'
+    const selected = liveTheme ? v.lobbyTheme === item.preset
+      : item.kind !== 'theme' && v.cosmeticSelection[item.kind] === item.preset
+    const status = selected ? (liveTheme ? 'Current lobby theme' : 'Equipped')
+      : owned ? (earnable ? 'Owned' : 'Included') : ''
+    const price = earnable && !owned ? `${item.cost} ${currencies[item.currency][item.cost === 1 ? 'one' : 'many']}` : ''
+    const busy = !!v.shopBusy
+    let control = ''
+    if (earnable && !owned) {
+      const disabled = busy || !wallet || wallet[item.currency] < item.cost
+      control = button('cosmeticBuy', 'Buy', ` id="${id}-action" aria-label="Buy ${esc(item.name)}" data-shop-buy="${item.sku}"${disabled ? ' disabled' : ''}`)
+    } else if (!selected && v.session?.open && (!earnable || v.session.profile) && (item.kind !== 'theme' || v.session.isHost)) {
+      const verb = item.kind === 'theme' ? 'Apply' : 'Equip'
+      control = button('cosmeticEquip', verb, ` id="${id}-action" aria-label="${verb} ${esc(item.name)}" data-shop-equip="${item.kind}" data-preset="${item.preset}"${busy ? ' disabled' : ''}`)
+    }
+    return `<li id="${id}" data-shop-row tabindex="-1">${shopSample(item)}<span><strong>${esc(item.name)}</strong>
+      ${status ? `<small class="bta-shop-owned">${status}</small>` : ''}${price ? `<small>${price}</small>` : ''}</span>${control}</li>`
+  }
+
+  private shopHtml(head: string, v: MenuView) {
+    const signedIn = !!this.profiles?.has
+    const wallet = signedIn ? v.wallet : null
+    const balances = (['tickets', 'stamps'] as const).map(currency =>
+      `<div><dt>${currencies[currency].many}</dt><dd data-shop-balance="${currency}">${wallet?.[currency] ?? '—'}</dd></div>`,
+    ).join('')
+    const groups = shopGroups.map(({kind, heading, name}) => {
+      const items: ShopItem[] = [{kind, name, preset: 0}, ...customizationCatalog.filter(item => item.kind === kind)]
+      return `<section class="bta-shop-group"><h3>${heading}</h3>${kind === 'theme' && !v.session?.isHost
+        ? '<p class="bta-profile-small">The host can apply an owned theme to the lobby.</p>' : ''}
+        <ul>${items.map(item => this.shopItem(item, v, wallet)).join('')}</ul></section>`
+    }).join('')
+    const status = v.shopBusy || (signedIn ? v.shopNotice : '')
+    const equipHint = !v.session?.open ? 'Join a lobby to equip styles.'
+      : !v.session.profile && signedIn ? 'Rejoin with your online profile to equip earned styles.' : ''
+    return `${head}<section data-shop>
+      <div class="bta-shop-heading"><h2>Town Shop</h2>${button('shopClose', v.session?.open ? 'Back to lobby' : 'Back to online', ' id="bta-shop-back"')}</div>
+      <dl class="bta-stats bta-shop-balances">${balances}</dl>
+      <p class="bta-profile-small">Earn 5 Town Tickets per active online minute and 1 Trail Stamp every 5 active minutes, up to 3 hours a day.</p>
+      ${signedIn ? '' : '<p data-shop-signin>Make an online profile from Play online before joining to earn and spend currency.</p>'}
+      ${equipHint ? `<p class="bta-profile-small">${equipHint}</p>` : ''}
+      ${status ? `<p class="bta-note" data-shop-status role="status">${esc(status)}</p>` : ''}
+      <section class="bta-shop-real"><div>
+        <button type="button" class="bta-btn" aria-describedby="bta-shop-real-note" disabled>Real-money store</button><strong>Disabled</strong>
+      </div><p id="bta-shop-real-note">A parent or guardian can set this up later.</p></section>
+      ${groups}</section></div>`
+  }
+
   private html(v: MenuView) {
     const s = v.session
-    const head = `<div class="bta-online-card"><div class="bta-kicker">Play online</div>`
+    const theme = s?.open ? lobbyThemes[v.lobbyTheme] ?? lobbyThemes[0] : null
+    const themeAttrs = theme ? ` data-lobby-theme="${lobbyThemes[v.lobbyTheme] ? v.lobbyTheme : 0}"
+      style="--bta-lobby-accent:${theme.accent};--bta-lobby-surface:${theme.surface};--bta-lobby-highlight:${theme.highlight}"` : ''
+    const head = `<div class="bta-online-card"${themeAttrs}><div class="bta-kicker">Play online</div>`
+    if (this.recovery) return this.recoveryHtml(head, this.recovery)
     if (this.avatarDraft) return this.avatarHtml(head, this.avatarDraft)
+    if (this.shopOpen) return this.shopHtml(head, v)
     if (v.busy) return `${head}<h2>${esc(v.busy)}</h2><p>Hang tight…</p>${button('back', 'Cancel')}</div>`
     if (!s || !s.open && s.status === 'closed') {
-      if (this.recovery) return this.recoveryHtml(head, this.recovery)
       const ended = v.ended ? `<p class="bta-note" role="alert">${esc(v.ended)}</p>` : ''
       return `${head}<h2>Ride around Bentonville together</h2>${ended}
         <p>Host a lobby and share its code with friends, or join a friend's lobby with their code.</p>
-        ${button('host', 'Host a lobby')}${avatarButton}
+        ${button('host', 'Host a lobby')}${avatarButton}${shopButton}
         <form class="bta-join" autocomplete="off"><label for="bta-code">Join with a code</label>
           <div><input id="bta-code" name="code" inputmode="text" maxlength="9" spellcheck="false" autocapitalize="characters" placeholder="BH7K2M" value="${esc(this.prefill)}" aria-describedby="bta-code-help">
           ${button('join', 'Join')}</div><small id="bta-code-help" data-help></small></form>
@@ -458,7 +591,7 @@ export class OnlineMenu {
       <p>Share this code or link with friends you know. ${s.locked ? '<strong>Locked: nobody new can join.</strong>' : ''}</p>
       ${s.profile ? '<p class="bta-profile-small" data-profile-on>Your online profile is counting your progress.</p>' : ''}
       <div class="bta-row">${button('copyCode', 'Copy code')}${button('copyLink', 'Copy link')}${host ? button('lock', s.locked ? 'Unlock lobby' : 'Lock lobby') : ''}${copied}</div>
-      <div class="bta-row">${avatarButton}</div>
+      <div class="bta-row">${avatarButton}${shopButton}</div>
       <h3>Players (${s.players.size + 1}/${s.max})</h3><ul class="bta-players">${rows}</ul>
       ${relay}
       ${this.storyHtml(v.story, host)}

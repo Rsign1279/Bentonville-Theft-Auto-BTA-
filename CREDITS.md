@@ -16,6 +16,10 @@ Rahul Viswanath wrote the original campaign outline and designed the two playabl
 
 The preset faces, hairstyles, clothes, color palettes and avatar preview were created for Bentonville Getaway 6ix using its procedural character rig and interface styles. [Avatar editor and outfit catalog](docs/ONLINE.md#avatars-and-outfits)
 
+## Town Shop
+
+The Town Shop interface, lobby theme palettes, and vehicle paint and decal patterns were created for Bentonville Getaway 6ix. Vehicle styles use the game’s procedural vehicle batches. [Style catalog](docs/ONLINE.md#town-shop-and-earned-currency)
+
 ## Vehicle radio
 
 | Station | Track | Artist | License | Source |

@@ -3,6 +3,7 @@
 import type * as T from 'three'
 import type {Models} from '../entities/models'
 import {avatarAppearance, isAvatarId} from '../entities/avatars'
+import {cosmeticBySku, getCosmetic, isCosmeticPreset, vehiclePaints, type CosmeticKind, type WalletView} from '../core/customization'
 import {CoopHeist, type PartnerBoardView} from '../systems/coop'
 import type {GameBridge, OnlineRuntime} from './bridge'
 import {ONLINE_URL} from './config'
@@ -10,7 +11,7 @@ import {readAvatarSelection, writeAvatarSelection} from './avatarSelection'
 import {WebSocketCoopTransport, boardKey} from './coopTransport'
 import {OnlineMenu, endedMessage} from './menu'
 import {ProfileClient} from './profile'
-import {ANIMS, LEADS, QUICK_CHAT, VEHICLE_KINDS, WORLD_SYNC_SECONDS, type CoopSymbol, type PlayerFields} from './protocol'
+import {ANIMS, LEADS, QUICK_CHAT, VEHICLE_KINDS, WORLD_SYNC_SECONDS, type CoopSymbol, type PlayerFields, type StyleFailure} from './protocol'
 import {RemoteView} from './remoteView'
 import {OnlineSession, createLobby, sessionId, wsUrl} from './session'
 import {StoryLink, type MissionAct} from './storyLink'
@@ -21,6 +22,13 @@ import {StoryLink, type MissionAct} from './storyLink'
 // drifted, so 30 s is plenty and lets an idle lobby's Durable Object hibernate. The host also
 // sends at once when someone joins or the regional switch flips, so nobody waits 30 s for it.
 const BOARD_SYNC_SECONDS = 1
+const styleErrors: Record<StyleFailure, string> = {
+  host: 'Only the lobby host can change the theme.',
+  profile: 'Rejoin with your online profile to use an earned style.',
+  owned: 'Your online profile does not own that style.',
+  busy: 'Give the lobby a moment before applying another style.',
+  unavailable: 'Styles are temporarily unavailable. Try again in a moment.',
+}
 
 class Runtime implements OnlineRuntime {
   private session: OnlineSession | null = null
@@ -42,6 +50,9 @@ class Runtime implements OnlineRuntime {
   private local: PlayerFields = {x: 0, y: 0, z: 0, r: 0, k: 0, a: 0, l: 0, av: 0}
   private sid = sessionId(safeStorage())
   private avatarId = readAvatarSelection(safeStorage())
+  private wallet: WalletView | null = null
+  private shopBusy = ''
+  private shopNotice = ''
   /** Anonymous profile: the token is only ever sent to ONLINE_URL. */
   private profiles = new ProfileClient(ONLINE_URL)
   private worldPlayers = 0
@@ -62,6 +73,9 @@ class Runtime implements OnlineRuntime {
       storyRelease: () => this.storyLink?.release(),
       storyStop: () => this.storyLink?.stopSharing(),
       avatar: id => this.selectAvatar(id),
+      openShop: () => void this.refreshWallet(),
+      cosmeticBuy: sku => void this.refreshWallet(sku),
+      cosmeticEquip: (kind, preset) => this.equipCosmetic(kind, preset),
     }, () => ({
       session: this.session, busy: this.busy, ended: this.ended, started: this.game.started(), inGame: this.game.started(),
       board: this.guestBoard && this.session && !this.session.isHost ? {symbols: this.guestBoard.symbols as CoopSymbol[], index: this.guestBoard.index, seconds: this.guestBoard.assistantSeconds} : null,
@@ -69,6 +83,8 @@ class Runtime implements OnlineRuntime {
       story: this.storyLink?.view(),
       storyNotice: this.storyNotice,
       avatarId: this.avatarId,
+      wallet: this.wallet, shopBusy: this.shopBusy, shopNotice: this.shopNotice,
+      cosmeticSelection: this.cosmeticSelection(), lobbyTheme: this.session?.theme ?? 0,
     }), this.profiles)
     window.addEventListener('keydown', e => this.key(e), true)
     Object.assign(window, {__online: {state: () => this.debug(), chat: (id: number) => this.chat(id), refreshProfile: () => this.menu.refreshProfile()}})
@@ -119,7 +135,8 @@ class Runtime implements OnlineRuntime {
       world: w => { if (this.session && !this.session.isHost) this.game.setWorld(w.h, w.rw === 1) },
       coop: (_from, m) => this.transport?.deliver(m),
       story: m => this.storyLink?.deliver(m),
-      welcomed: () => { this.storyLink?.welcomed(); this.applyAvatar() },
+      style: (pid, kind, preset, failure) => this.styleChanged(pid, kind, preset, failure),
+      welcomed: () => { this.storyLink?.welcomed(); this.applyAvatar(); this.applyCosmetics() },
       joined: () => this.storyLink?.joined(),
       left: (pid, pose) => this.storyLink?.left(pid, pose),
     }, {profileToken: () => this.profiles.token()})
@@ -139,6 +156,7 @@ class Runtime implements OnlineRuntime {
     this.storyLink?.close()
     this.storyLink = null
     this.game.avatar?.(null)
+    this.game.cosmetics?.(null, 0)
     this.transport?.close()
     this.transport = this.heist = null
     this.guestBoard = null
@@ -188,6 +206,67 @@ class Runtime implements OnlineRuntime {
     this.session.sendState(this.readPose())
   }
 
+  private cosmeticSelection() {
+    const s = this.session
+    return {theme: s?.theme ?? 0, paint: s?.paint ?? 0, decal: s?.decal ?? 0}
+  }
+
+  private applyCosmetics() {
+    const {paint, decal} = this.cosmeticSelection()
+    this.game.cosmetics?.(vehiclePaints[paint]?.color ?? null, decal)
+  }
+
+  private styleChanged(pid: number, kind: CosmeticKind, preset: number, failure?: StyleFailure) {
+    if (pid !== this.session?.you) return
+    if (failure) this.shopNotice = styleErrors[failure]
+    else {
+      if (kind !== 'theme') this.applyCosmetics()
+      const item = getCosmetic(kind, preset)
+      this.shopNotice = item ? `${item.name} applied.` : 'Original style restored.'
+    }
+  }
+
+  private equipCosmetic(kind: CosmeticKind, preset: number) {
+    const s = this.session, item = getCosmetic(kind, preset)
+    if (!isCosmeticPreset(kind, preset)) return false
+    if (!s?.open) this.shopNotice = 'Join a lobby to apply a style.'
+    else if (kind === 'theme' && !s.isHost) this.shopNotice = styleErrors.host
+    else if (item && !s.profile) this.shopNotice = styleErrors.profile
+    else if (item && !this.wallet?.owned.includes(item.sku)) this.shopNotice = styleErrors.owned
+    else if (s.sendStyle(kind, preset)) { this.shopNotice = 'Applying style…'; return true }
+    else this.shopNotice = styleErrors.unavailable
+    return false
+  }
+
+  private async refreshWallet(sku?: number) {
+    if (this.shopBusy) return
+    const item = cosmeticBySku(sku)
+    if (sku !== undefined && !item) return
+    const token = this.profiles.token()
+    if (!token) {
+      this.wallet = null
+      this.shopNotice = 'Create an online profile to earn tickets and stamps.'
+      this.menu.render()
+      return
+    }
+    this.shopBusy = item ? 'Getting your item…' : 'Reading your wallet…'
+    this.shopNotice = ''
+    this.menu.render()
+    try {
+      const result = item ? await this.profiles.purchase(item.sku) : await this.profiles.wallet()
+      if (token !== this.profiles.token()) {
+        this.wallet = null
+        this.shopNotice = 'Open the shop again with your current online profile.'
+        return
+      }
+      if (result.ok) {
+        this.wallet = result.wallet
+        if (item) this.shopNotice = `${item.name} is yours.`
+      } else this.shopNotice = result.message
+    } catch { this.shopNotice = 'The shop is temporarily unavailable. Try again in a moment.' }
+    finally { this.shopBusy = ''; this.menu.render() }
+  }
+
   private async startStory(index: number, recover = false) {
     if (this.startingStory) return
     if (this.game.story?.available?.() === false) {
@@ -230,7 +309,7 @@ class Runtime implements OnlineRuntime {
   }
 
   private key(e: KeyboardEvent) {
-    if (e.code === 'Escape' && this.menu.cancelAvatar()) {
+    if (e.code === 'Escape' && (this.menu.cancelAvatar() || this.menu.cancelShop())) {
       e.preventDefault(); e.stopImmediatePropagation()
       return
     }
@@ -336,7 +415,8 @@ class Runtime implements OnlineRuntime {
       // welcome.pf: the server recognised this browser's anonymous profile. sendHz follows `pace`.
       profile: !!s?.profile, sendHz: s?.sendHz ?? 0, profilePanel: this.menu.profileDebug(),
       players: [...(s?.players.values() ?? [])].map(p => ({p: p.p, name: p.name, x: p.pose.x, z: p.pose.z, k: VEHICLE_KINDS[p.k],
-        lead: LEADS[p.l], av: p.av, samples: p.buffer.length})),
+        lead: LEADS[p.l], av: p.av, paint: p.paint, decal: p.decal, samples: p.buffer.length})),
+      lobbyTheme: s?.theme ?? 0, cosmeticSelection: this.cosmeticSelection(),
       chat: [...(s?.chatLog ?? [])], board: this.guestBoard, hostRelay: this.hostRelay, panel: this.menu.panelOpen,
       story: this.storyLink?.view(),
     }

@@ -5,14 +5,25 @@
  * the runtime sets to ONLINE_URL). The one-time recovery code is returned to the caller to show
  * once and is never stored or logged here. fetch and storage are injectable for tests. */
 import {PROFILE_TOKEN_PATTERN, formatRecoveryCode, normalizeRecoveryCode, townRank, type ProfileStats} from './protocol'
+import {cosmeticBySku, type WalletView} from '../core/customization'
 
 export const PROFILE_KEY = 'bta6ix.online.profile'
 
 export type ProfileView = {stats: ProfileStats; rank: string}
 export type ProfileError = 'signed-out' | 'profiles-off' | 'off' | 'rate' | 'unknown-code' | 'bad-code' | 'unreachable'
+type ProfileFailure = {ok: false; error: ProfileError; message: string}
 export type ProfileResult =
   | {ok: true; view: ProfileView; recovery?: string}
-  | {ok: false; error: ProfileError; message: string}
+  | ProfileFailure
+
+const purchaseMessages = {
+  'invalid-sku': 'This item is unavailable. Open the shop again to refresh it.',
+  'insufficient-funds': 'You do not have enough earned currency for this item.',
+}
+export type WalletResult =
+  | {ok: true; wallet: WalletView}
+  | ProfileFailure
+  | {ok: false; error: keyof typeof purchaseMessages; message: string}
 type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 type Fetcher = (url: string, init?: RequestInit) => Promise<Pick<Response, 'status' | 'ok' | 'json'>>
 
@@ -26,8 +37,10 @@ export const PROFILE_MESSAGES: Record<ProfileError, string> = {
   unreachable: "Couldn't reach the online server. Check your internet and try again.",
 }
 
-const fail = (error: ProfileError): ProfileResult => ({ok: false, error, message: PROFILE_MESSAGES[error]})
+const fail = (error: ProfileError): ProfileFailure => ({ok: false, error, message: PROFILE_MESSAGES[error]})
+const purchaseFailure = (error: keyof typeof purchaseMessages): WalletResult => ({ok: false, error, message: purchaseMessages[error]})
 const count = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0
+const isBalance = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0
 
 /** Keeps only the numbers we expect. The rank is worked out here from the fixed list, so no
  * text from the network is ever shown. */
@@ -35,6 +48,15 @@ export function readView(body: unknown): ProfileView {
   const s = (body && typeof body === 'object' ? (body as {stats?: unknown}).stats : null) as Record<string, unknown> | null
   const stats: ProfileStats = {playSeconds: count(s?.playSeconds), distanceM: count(s?.distanceM), sessions: count(s?.sessions), hosted: count(s?.hosted)}
   return {stats, rank: townRank(stats.playSeconds)}
+}
+
+/** Only server balances and known catalog IDs enter the shop view. */
+export function readWalletView(body: unknown): WalletView | null {
+  if (!body || typeof body !== 'object') return null
+  const {tickets, stamps, owned: raw} = body as Record<string, unknown>
+  if (!isBalance(tickets) || !isBalance(stamps) || !Array.isArray(raw)) return null
+  const owned = [...new Set(raw.filter((sku): sku is number => !!cosmeticBySku(sku)))].sort((a, b) => a - b)
+  return {tickets, stamps, owned}
 }
 
 export class ProfileClient {
@@ -66,7 +88,7 @@ export class ProfileClient {
     } catch { return null }
   }
 
-  private error(r: {status: number; body: unknown} | null): ProfileResult {
+  private error(r: {status: number; body: unknown} | null): ProfileFailure {
     if (!r) return fail('unreachable')
     const code = r.body && typeof r.body === 'object' ? (r.body as {error?: unknown}).error : undefined
     if (r.status === 401) { this.forget(); return fail('signed-out') }
@@ -110,14 +132,41 @@ export class ProfileClient {
     return this.error(r)
   }
 
+  wallet(): Promise<WalletResult> { return this.walletCall() }
+
+  purchase(sku: number): Promise<WalletResult> {
+    return cosmeticBySku(sku) ? this.walletCall(sku) : Promise.resolve(purchaseFailure('invalid-sku'))
+  }
+
+  private async walletCall(sku?: number): Promise<WalletResult> {
+    const token = this.token()
+    if (!token) return fail('signed-out')
+    const auth = {Authorization: `Bearer ${token}`}
+    const response = sku === undefined
+      ? await this.call('/profiles/wallet', {method: 'GET', headers: auth})
+      : await this.call('/profiles/purchase', {
+        method: 'POST', headers: {...auth, 'Content-Type': 'application/json'}, body: JSON.stringify({sku}),
+      })
+    // A restore or a deletion can change this browser's profile while a wallet call is in flight.
+    if (this.token() !== token) return fail('signed-out')
+    if (response?.status === 200) {
+      const wallet = readWalletView(response.body)
+      return wallet ? {ok: true, wallet} : fail('unreachable')
+    }
+    const code = response?.body && typeof response.body === 'object'
+      ? (response.body as {error?: unknown}).error : undefined
+    if (response?.status === 400 && code === 'invalid-sku') return purchaseFailure(code)
+    if (response?.status === 409 && code === 'insufficient-funds') return purchaseFailure(code)
+    return this.error(response)
+  }
+
   /** Deletes the profile on the server, then forgets the token here. */
   async remove(): Promise<{ok: true} | {ok: false; error: ProfileError; message: string}> {
     const token = this.token()
     if (!token) return {ok: true}
     const r = await this.call('/profiles/me', {method: 'DELETE', headers: {Authorization: `Bearer ${token}`}})
     if (r?.status === 204) { this.forget(); return {ok: true} }
-    const e = this.error(r)
-    return e.ok ? {ok: true} : e
+    return this.error(r)
   }
 }
 

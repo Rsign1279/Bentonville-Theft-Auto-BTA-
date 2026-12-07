@@ -2,7 +2,7 @@ import {Input} from '../core/input';
 import {clamp,angleDelta} from '../core/time';
 import {SpatialHash} from '../core/spatial';
 import {Models} from './models';
-import {drawBike} from './bike';
+import {drawBike,drawBikeSilhouette} from './bike';
 export const paints=[0xe8aa50,0x2c777c,0x9c5042,0x607766,0xe1dac3,0x546587,0xc68059];
 export const types=['Courier','Wagon','Sprint','GT'] as const;
 export interface VehiclePose {
@@ -24,6 +24,23 @@ const bodyStyles = {
   Patrol: {width: 2.02, length: 4.42, roof: 1.56, belt: .98, front: .48, rear: -.94, screen: 1.00, deck: -1.58},
 } as const;
 const sides = [-1, 1] as const;
+type BodyStyle = typeof bodyStyles[keyof typeof bodyStyles];
+
+// Order matches the decal presets after Plain. Coordinates are local to each surface.
+const decalParts = [
+  [
+    {u: -.043, v: .05, w: .61, h: .055, angle: .12, tint: 0xedf4e8},
+    {u: .038, v: -.049, w: .53, h: .048, angle: .12, tint: 0x2c5053},
+  ],
+  [
+    {u: -.122, v: 0, w: .30, h: .067, angle: .62, tint: 0xf6eccb},
+    {u: .123, v: -.011, w: .30, h: .067, angle: -.55, tint: 0x376452},
+  ],
+  [
+    {u: 0, v: 0, w: .269, h: .269, angle: Math.PI / 4, tint: 0x383752},
+    {u: 0, v: 0, w: .168, h: .168, angle: Math.PI / 4, tint: 0xffdc75},
+  ],
+] as const;
 
 const gravity = 9.81;
 const rotation = 2 * Math.PI;
@@ -35,6 +52,9 @@ const smooth = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
 export class Vehicle {
   x=0;z=0;yaw=0;vx=0;vz=0;speed=0;steer=0;roll=0;odometer=0;damage=0;impact=0;active=false;traffic=false;occupied=false;police=false;
   kind='Courier';color=paints[0];blink=0; cooldown=0;
+  /** Equipped online cosmetics are render state. The factory color still belongs to the fleet. */
+  paintOverride: number | null = null;
+  decal = 0;
   bodyHeight = 0;
   pitch = 0;
   braking = false;
@@ -45,6 +65,7 @@ export class Vehicle {
   constructor(public readonly id:number){}
   place(kind:string,x:number,z:number,yaw:number){
     this.kind=kind;this.x=x;this.z=z;this.yaw=yaw;
+    this.paintOverride=null;this.decal=0;
     this.vx=this.vz=this.speed=this.steer=this.roll=this.damage=this.odometer=this.cooldown=this.impact=0;
     this.resetRideMotion();
     this.active=true;this.traffic=this.occupied=this.police=false;
@@ -143,22 +164,24 @@ export class Vehicle {
   steerTo(x:number,z:number,targetSpeed:number,dt:number){const diff=angleDelta(this.yaw,Math.atan2(x-this.x,z-this.z));this.yaw+=clamp(diff,-dt*1.8,dt*1.8);this.speed+=clamp(targetSpeed-this.speed,-dt*16,dt*9);
     this.vx=Math.sin(this.yaw)*this.speed;this.vz=Math.cos(this.yaw)*this.speed;this.x+=this.vx*dt;this.z+=this.vz*dt;this.odometer+=Math.abs(this.speed)*dt;
   }
-  draw(m: Models, t: number, inside: boolean, pose: VehiclePose = this, simplified = false, fineTrim = true) {
+  draw(m: Models, t: number, inside: boolean, pose: VehiclePose = this, simplified = false, fineTrim = true, cosmeticBoxReserve = 0) {
     if (!this.active) return;
     m.at(pose.x, pose.bodyHeight, pose.z, pose.yaw, pose.roll, pose.pitch);
     const alpha = pose.alpha ?? 1;
     if (this.kind === 'Bike') {
       const wheel = this.wheelMotion[0];
-      drawBike(m, blend(wheel.lastAngle, wheel.angle, alpha), blendSpin(wheel.lastSpin, wheel.spin, alpha));
+      drawBike(m, blend(wheel.lastAngle, wheel.angle, alpha), blendSpin(wheel.lastSpin, wheel.spin, alpha), this.paintOverride);
+      this.drawDecal(m, cosmeticBoxReserve);
       return;
     }
     const patrol = this.kind === 'Patrol', wagon = this.kind === 'Wagon';
     const sprint = this.kind === 'Sprint', gt = this.kind === 'GT';
-    const c = patrol ? 0xebe8db : this.color;
+    const c = patrol ? 0xebe8db : this.paintOverride ?? this.color;
     const lower = patrol ? 0x263747 : c;
     const style = bodyStyles[this.kind as keyof typeof bodyStyles] ?? bodyStyles.Courier;
     if (simplified && !inside) {
       this.drawSilhouette(m, t, style, c, lower);
+      if (!patrol) this.drawDecal(m, cosmeticBoxReserve, style);
       return;
     }
     const {width, length, roof, belt, front, rear, screen, deck} = style;
@@ -248,10 +271,39 @@ export class Vehicle {
     if (this.damage > 35) {
       m.part('box', .55, belt + .035, screen + .42, .34, .017, .56, 0x655952, .05, .27);
     }
+    if (!inside && !patrol) this.drawDecal(m, cosmeticBoxReserve, style);
+  }
+
+  drawBikeReduced(m: Models, cosmeticBoxReserve = 0) {
+    if (!this.active || this.kind !== 'Bike') return;
+    m.at(this.x, this.bodyHeight, this.z, this.yaw);
+    drawBikeSilhouette(m, this.paintOverride);
+    this.drawDecal(m, cosmeticBoxReserve);
+  }
+
+  private drawDecal(m: Models, reserve: number, style?: BodyStyle) {
+    const parts = decalParts[this.decal - 1];
+    if (!parts || m.remaining('box') < reserve + parts.length * sides.length) return;
+    const panel = style ? style.width / 2 + .009 : .048;
+    const scale = style ? 1 : .25;
+    for (const side of sides) for (const [index, part] of parts.entries()) {
+      const ahead = part.u * side * scale;
+      const height = style ? style.belt - .152 : .56 + ahead * .13;
+      m.part('box', side * (panel + .004 * index), height + part.v * scale, ahead,
+        .008, part.h * scale, part.w * scale, part.tint, -part.angle * side - (style ? 0 : .13));
+    }
+    // The roof makes the mark visible from a chase camera when there is room in the batch.
+    if (style && m.remaining('box') >= reserve + parts.length) {
+      const center = (style.front + style.rear) / 2;
+      for (const [index, part] of parts.entries()) {
+        m.part('box', part.u, style.roof + .064 + .004 * index, center + part.v,
+          part.w, .008, part.h, part.tint, 0, part.angle);
+      }
+    }
   }
 
   private drawSilhouette(
-    m: Models, t: number, style: typeof bodyStyles[keyof typeof bodyStyles], paint: number, lower: number,
+    m: Models, t: number, style: BodyStyle, paint: number, lower: number,
   ) {
     const {width, length, roof, belt, front, rear} = style;
     const end = length / 2;

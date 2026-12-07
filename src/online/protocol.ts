@@ -7,6 +7,7 @@
  * by the server from safe word lists and chat is a quick-chat id. */
 
 import {STORY_ACTS, VEHICLE_KINDS} from '../core/crewPresets'
+import {cosmeticKinds, isCosmeticPreset, type CosmeticKind} from '../core/customization'
 import {isAvatarId} from '../entities/avatars'
 export {STORY_ACTS, VEHICLE_KINDS}
 export {PROTOCOL_VERSION} from './version'
@@ -102,6 +103,11 @@ export type StoryWire = StorySnapshot | StoryAct | StoryOff
 export type StoryPoseWire = [number, number, number]
 export type StoryPose = {x: number; z: number; k: number}
 
+export const STYLE_KINDS = cosmeticKinds
+export const STYLE_FAILURES = ['host', 'profile', 'owned', 'busy', 'unavailable'] as const
+export type StyleFailure = typeof STYLE_FAILURES[number]
+export type StylePreset = {k: number; v: number}
+
 /** Anonymous profile token: "p1.<profile id>.<token version>.<signature>". Signed by the server;
  * it carries no personal data. Lobbies use it only to credit server-measured progress. */
 export const PROFILE_TOKEN_PATTERN = /^p1\.[A-Za-z0-9_-]{22}\.[1-9][0-9]{0,8}\.[A-Za-z0-9_-]{43}$/
@@ -115,14 +121,15 @@ export type ClientMessage =
   | ({t: 'world'} & WorldState)
   | {t: 'coop'; m: CoopWire}
   | {t: 'story'; m: StoryWire}
+  | ({t: 'style'} & StylePreset)
   | {t: 'hb'}
   | {t: 'bye'}
 
-export type PlayerWire = PlayerFields & {p: number; n: string}
+export type PlayerWire = PlayerFields & {p: number; n: string; paint?: number; decal?: number}
 export type ErrorCode = 'version' | 'full' | 'locked' | 'blocked' | 'kicked' | 'not-found' | 'rate' | 'bad-message' | 'replaced' | 'timeout' | 'busy' | 'off'
 export type LeaveReason = 'left' | 'kicked' | 'blocked' | 'dropped'
 export type ServerMessage =
-  | {t: 'welcome'; v: number; you: number; code: string; host: number; locked: boolean; max: number; players: PlayerWire[]; world: WorldState | null; pf?: 1}
+  | {t: 'welcome'; v: number; you: number; code: string; host: number; locked: boolean; max: number; players: PlayerWire[]; world: WorldState | null; pf?: 1; theme?: number}
   | {t: 'join'; pl: PlayerWire}
   | {t: 'leave'; p: number; why: LeaveReason}
   | ({t: 'd'; p: number} & PlayerDelta)
@@ -132,6 +139,7 @@ export type ServerMessage =
   | ({t: 'world'} & WorldState)
   | {t: 'coop'; p: number; m: CoopWire}
   | {t: 'story'; p: number; m: StoryWire; q?: StoryPoseWire | null}
+  | ({t: 'style'; p: number; r?: number} & StylePreset)
   | {t: 'fix'; x: number; y: number; z: number}
   | {t: 'pace'; hz: number}
   | {t: 'ack'; what: 'report'}
@@ -276,6 +284,18 @@ function parseStoryPose(value: unknown): StoryPoseWire | null {
   return x === undefined || z === undefined || k === undefined ? null : [x, z, k]
 }
 
+function readPreset(kind: CosmeticKind, input: unknown) {
+  const v = int(input, 0, 255)
+  return v !== undefined && isCosmeticPreset(kind, v) ? v : null
+}
+
+function parseStyle(o: Obj): StylePreset | null {
+  const k = int(o.k, 0, STYLE_KINDS.length - 1)
+  if (k === undefined) return null
+  const v = readPreset(STYLE_KINDS[k], o.v)
+  return v === null ? null : {k, v}
+}
+
 /** Validates a message from a client. Returns a fresh object holding only known, valid fields. */
 export function parseClientMessage(raw: unknown): ClientMessage | null {
   const o = parseJson(raw, MAX_CLIENT_BYTES)
@@ -313,6 +333,7 @@ export function parseClientMessage(raw: unknown): ClientMessage | null {
     }
     case 'coop': { const m = parseCoop(o.m); return m ? {t: 'coop', m} : null }
     case 'story': { const m = parseStory(o.m); return m ? {t: 'story', m} : null }
+    case 'style': { const style = parseStyle(o); return style ? {t: 'style', ...style} : null }
     case 'hb': return {t: 'hb'}
     case 'bye': return {t: 'bye'}
     default: return null
@@ -325,8 +346,11 @@ function parsePlayer(v: unknown): PlayerWire | null {
   if (p === undefined || n === undefined) return null
   const f: PlayerDelta = {}
   if (!readFields(v, f)) return null
+  const paint = 'paint' in v ? readPreset('paint', v.paint) : undefined
+  const decal = 'decal' in v ? readPreset('decal', v.decal) : undefined
+  if (paint === null || decal === null) return null
   return {p, n, x: f.x ?? 0, y: f.y ?? 0, z: f.z ?? 0, r: f.r ?? 0, k: f.k ?? 0, a: f.a ?? 0, l: f.l ?? 0,
-    ...(f.av === undefined ? {} : {av: f.av})}
+    ...(f.av === undefined ? {} : {av: f.av}), ...(paint === undefined ? {} : {paint}), ...(decal === undefined ? {} : {decal})}
 }
 
 const ERRORS = Object.keys(CLOSE_CODES) as ErrorCode[]
@@ -345,7 +369,10 @@ export function parseServerMessage(raw: unknown): ServerMessage | null {
       for (const raw of o.players) { const p = parsePlayer(raw); if (!p) return null; players.push(p) }
       const world = o.world === null || o.world === undefined ? null : parseWorld(o.world)
       if (world === undefined) return null
-      return {t: 'welcome', v, you, code, host, locked: o.locked === true, max, players, world, ...(o.pf === 1 ? {pf: 1 as const} : {})}
+      const theme = 'theme' in o ? readPreset('theme', o.theme) : undefined
+      if (theme === null) return null
+      return {t: 'welcome', v, you, code, host, locked: o.locked === true, max, players, world,
+        ...(o.pf === 1 ? {pf: 1 as const} : {}), ...(theme === undefined ? {} : {theme})}
     }
     case 'join': { const pl = parsePlayer(o.pl); return pl ? {t: 'join', pl} : null }
     case 'leave': {
@@ -376,6 +403,13 @@ export function parseServerMessage(raw: unknown): ServerMessage | null {
       if (o.q === null) return {t: 'story', p, m, q: null}
       const q = parseStoryPose(o.q)
       return q ? {t: 'story', p, m, q} : null
+    }
+    case 'style': {
+      const p = int(o.p, 1, 255), style = parseStyle(o)
+      if (p === undefined || !style) return null
+      if (!('r' in o)) return {t: 'style', p, ...style}
+      const r = int(o.r, 0, STYLE_FAILURES.length - 1)
+      return r === undefined ? null : {t: 'style', p, ...style, r}
     }
     case 'fix': {
       const f: PlayerDelta = {}

@@ -21,7 +21,7 @@ rates before choosing a plan. [Pricing sources](#sources)
 | Online server: one small program (the "Worker") that creates lobbies and hands players to them | Cloudflare Workers | Not deployed yet. Starts on Free | Requests (a few per player per hour) |
 | One **Durable Object** (a tiny always-available server) per lobby. It relays positions between players and sleeps when nobody moves (Hibernation API) | Cloudflare Durable Objects (SQLite backend) | Free, then Paid | **Incoming WebSocket messages** (billed 20 messages = 1 request) and **duration** (time awake × 128 MB). These two lines are almost the whole bill |
 | 8 small "Stats" Durable Objects (counts only, for `/health` and the soft caps) | Cloudflare Durable Objects | Same | Close to nothing |
-| Anonymous profiles (random id plus play time and distance, no personal data) | Cloudflare D1 (SQLite database) | Same | Close to nothing |
+| Anonymous profiles, progress, and earned cosmetic wallets | Cloudflare D1 (SQLite database) | Same | Profile reads and writes, wallet receipts, inventory and storage. See section 2.10. |
 
 Single player never touches Cloudflare. If online play is off or broken, the game still works.
 
@@ -41,9 +41,10 @@ they are near someone half the time (15 messages a second) and alone the other h
 | 1,000 | 180,000 | Paid | **≈ $156** ($5 + $25.50 + $125) | ≈ $81 | ≈ $632 |
 | 10,000 | 1,800,000 | Paid, with higher soft caps than the current 200 lobbies / 1,600 players | **≈ $1,561** ($5 + $256.35 + $1,300) | ≈ $811 | ≈ $6,263 |
 
-D1 stays inside the included allowance under these assumptions. The 10,000-player, 24-hour
-estimate includes about $5 in Worker requests and CPU and $40 in Durable Object SQLite
-writes. Account-wide log use is separate. See section 2.8.
+This table covers lobby traffic and base profile progress. D1 stays inside the included allowance
+for that workload. Section 2.10 budgets the optional wallet and shop activity separately. The
+10,000-player, 24-hour estimate includes about $5 in Worker requests and CPU and $40 in Durable
+Object SQLite writes. Account-wide log use is separate. See section 2.8.
 
 The conservative column budgets a lobby's Durable Object for the full time it has active
 players. The hibernation column illustrates a separate 10 ms/message wall-time assumption.
@@ -266,6 +267,65 @@ GBs = 460.8 × 22,500            = 10.37 million → 9.97 million over → round
 Total ≈ $5 + $25.50 + $125     ≈ $156 a month
 ```
 
+### 2.10 Earnings and Town Shop
+
+The wallet is tied to the signed anonymous profile. Existing movement traffic funds Town Tickets
+and Trail Stamps through a D1 credit bundled with normal play progress. A receipt makes the grant
+safe to retry. The lobby flushes accumulated credit on the normal progress cadence, on departure,
+and when eligible movement crosses a UTC day boundary. This feature uses the existing movement
+and heartbeat rates.
+
+The numbers below come from a local Miniflare D1 run using both migrations and `meta.rows_read` /
+`meta.rows_written`. They show the statements that touch the wallet and provide a sizing reference.
+Production usage depends on the number of owned items, the player’s day boundary, retries and
+request patterns. The Cloudflare dashboard is the source for actual billed use.
+
+| Action | Local rows read | Local rows written |
+| --- | ---: | ---: |
+| Existing progress credit, same seen day | 3 | 1 |
+| Credit with an eligible receipt, existing wallet and day | 8 | 5 |
+| First eligible receipt for a wallet, same seen day | 8 | 8 |
+| Repeated receipt, same seen day | 3 | 0 |
+| New receipt after the daily earn cap, same seen day | 7 | 3 |
+| Wallet lookup with an existing wallet | 2 plus owned items | 0 |
+| Successful purchase and resulting wallet lookup | 4 plus the wallet lookup | 2 |
+| Repeat purchase and resulting wallet lookup | 3 plus the wallet lookup in this fixture | 0 |
+
+A paid-style equip reads ownership from D1 over the existing WebSocket path. Default styles
+skip the ownership lookup. Opening **Town Shop** reads the wallet over HTTP. A purchase is one
+HTTP request that returns the new wallet. A new shared theme can also write lobby metadata, and
+vehicle styles use socket attachments. For the estimate, assume each player-hour has 4.9 credit
+batches, 1.33 shop opens, 0.1 purchases, 0.25 style equips and about three owned items on average.
+Assume one earning profile-day per six player-hours. Use measured movement without a daily cap
+reduction for this stress budget.
+
+Each ordinary successful receipt adds **4 writes** above the original progress credit. Allow up
+to **2 more writes** when it expires, including index overhead. The local mass-delete fixture
+reported one write per expired receipt or day row. Allow another **4 writes per earning profile-day**
+for the day record and its age index on insertion and expiry. A new wallet adds a one-time row.
+That gives about **30.3 extra D1 writes, 50 extra D1 reads and 1.43 extra Worker HTTP requests per
+player-hour** under the assumptions above. The extra reads include receipt pruning, shop lookups
+and entitlement checks. Receipts and day records older than seven UTC-date days are pruned by the
+daily cleanup. Profile deletion removes the wallet and its related rows.
+
+| Scenario | Added D1 writes in 30 days | Total D1 writes incl. base progress | Added Worker HTTP requests | Estimated additional Worker and D1 usage charges |
+| --- | ---: | ---: | ---: | ---: |
+| 10 peak slots, 6 h/day | 54,500 | 63,500 | 2,600 | $0 under plan limits |
+| 100 peak slots, 6 h/day | 545,000 | 635,000 | 25,700 | $0 under plan limits |
+| 1,000 peak slots, 6 h/day | 5.45 million | 6.35 million | 257,000 | $0 under plan limits |
+| 1,600 slots, 24 h/day | 34.91 million | 40.67 million | 1.65 million | $0 within the Paid allowances |
+| 10,000 peak slots, 6 h/day | 54.54 million | 63.54 million | 2.57 million | About $14, mostly D1 writes |
+| 10,000 slots, 24 h/day | 218.16 million | 254.16 million | 10.30 million | About $208, mostly D1 writes |
+
+These are add-ons to the lobby and profile costs in section 1. Workers CPU uses the existing 5 ms
+per HTTP request assumption. The two 10,000-player scenarios require higher lobby and player caps.
+At 10,000 slots for six hours per day, the receipts model holds about 2.35 million recent rows
+across eight UTC-date buckets, or approximately **0.47 GB** at an assumed 200 bytes per receipt
+including indexes. Wallet, day and inventory storage are extra. At the current 1,600-player cap
+around the clock, the same model holds about 1.5 million recent receipts, or **0.30 GB**. Check the
+D1 dashboard for actual stored size and usage after enabling hosted play. On Free, the earlier
+lobby request quota still binds before wallet writes under these examples.
+
 ---
 
 ## 3. Measured numbers (from the load test)
@@ -316,7 +376,7 @@ lobbies settle. Joins, normal client world sync and maintenance each add brief a
 | 13,000 GB-s duration (460.8 per lobby-hour) | **≈ 28 lobby-hours a day** (≈ 67 under the illustrative 10 ms model) | same |
 | 100,000 Worker requests (3 per player-hour) | ≈ 33,000 player-hours, never the limit | same |
 | 100,000 DO rows written (100 per lobby-hour) | ≈ 1,000 lobby-hours | same |
-| D1 5 million reads and 100,000 writes | thousands of player-hours, never the limit | same |
+| D1 5 million reads and 100,000 writes | about 2,800 player-hours per day in the wallet budget in section 2.10 | depends on shop traffic and credit cadence |
 
 With lobbies of 8, the request limit runs out first: about **105 player-hours a day ≈ 13
 lobbies of 8 playing for an hour**. With small lobbies of 2, duration runs out first:
@@ -402,9 +462,10 @@ included allowance and billing round-up.
 | Sustained 30 Hz at the server's rate limit | 5,420 | 6.244 billion | $936.45 | **$1,766.45** |
 
 The totals include the $5 subscription. Normal Worker, D1 and SQLite usage at those caps
-fits the Paid allowances in this model. Repeated excess messages, reconnects or unrelated
-account usage can raise the invoice. The 30 Hz row is a stress budget at the sustained
-accepted rate, with heartbeat allowance.
+fits the Paid allowances in the baseline model. The optional wallet estimate at the same
+cap also fits the Worker and D1 Paid allowances under its assumptions. Repeated excess messages,
+reconnects or unrelated account usage can raise the invoice. The 30 Hz row is a stress budget at
+the sustained accepted rate, with heartbeat allowance. See section 2.10 for wallet and shop traffic.
 
 The monthly estimates below use 15 Hz movement, with `P = player cap × 720`
 and `L = lobby cap × 720` in the section 2.9 formula.
@@ -506,7 +567,8 @@ accounts. Steps 1 to 9 work on the free plans.
    ```bash
    npx wrangler d1 create bta-6ix-profiles
    ```
-4. **Create the tables** in the live database:
+4. **Create the tables** in the live database. Apply all migrations, including the profile and
+   wallet migrations, before enabling the Town Shop:
    ```bash
    npx wrangler d1 migrations apply DB --remote
    ```

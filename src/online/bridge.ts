@@ -40,6 +40,7 @@ export interface GameBridge {
   coop(): CoopContext
   /** Applies a local online preset, or restores the current offline or story look. */
   avatar?(look: LeadAppearance | null): void
+  cosmetics?(color: number | null, decal: number): void
   story?: OnlineStoryBridge
 }
 

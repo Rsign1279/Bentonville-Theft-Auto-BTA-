@@ -27,6 +27,7 @@ export const RATE = {
   host: {capacity: 6, perSecond: 1},
   coop: {capacity: 10, perSecond: 5},
   story: {capacity: 8, perSecond: 3},
+  style: {capacity: 4, perSecond: .25},
   world: {capacity: 3, perSecond: 1},
 } as const satisfies Record<string, BucketRule>
 /** Dropped messages before the server closes a connection for flooding. */
