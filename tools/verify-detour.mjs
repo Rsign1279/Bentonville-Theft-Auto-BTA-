@@ -258,7 +258,16 @@ async function measureScenes() {
         return { draws: draw.draws, triangles: draw.triangles, width: draw.width, height: draw.height, ...timing }
       }
       const baseline = await capture(false)
-      if (scene === 'rain') await page.evaluate(() => window.__game.wanted(0))
+      if (scene === 'rain') {
+        // The chase is live during capture. Recover through the normal outcome
+        // dialog if the staged pursuit finished before the screenshot returned.
+        await page.evaluate(() => window.__game.wanted(0))
+        const afterChase = await state(page)
+        if (afterChase.screen === 'modal' && afterChase.modal === 'outcome') {
+          await button(page, 'Continue').click()
+          await page.waitForFunction(() => window.__game.debug().screen === 'playing')
+        }
+      }
       await press(page, 'p')
       await button(page, 'Save & quit').click()
       await openStory(page, 'Start story')
