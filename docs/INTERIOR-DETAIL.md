@@ -8,7 +8,7 @@ practice gear and keep patrol activity outside the indoor play areas.
 | Enterable location | What to look for |
 | --- | --- |
 | Bentonville High School | Tiger-orange locker hall, science lab, art classroom, cafeteria, front office, school library, hardwood gym and sideline bleachers. |
-| Bentonville West High School | Navy-and-gold halls, different classroom and cafeteria wings, media classroom, design classroom, front office, library, gym and bleachers. |
+| Bentonville West High School | Blue-and-teal halls, different classroom and cafeteria wings, media classroom, design classroom, front office, library, gym and bleachers. |
 | Bentonville Community Center | Two-height reception, court markings, basketball hoops, pool deck and lane ropes, activity studio, study room and a community information board. |
 | Five & Dime, Ozark Coffee, Hwy 71 Diner | Store displays and checkout, a working café counter and seating, diner booths, service supplies and original room signs. |
 | Paper & Ink Loft, Trailhead Outfitters | Living and writing spaces, kitchenette and garment storage, gear shelving and a fitting area. |
@@ -19,7 +19,7 @@ practice gear and keep patrol activity outside the indoor play areas.
 | Thaden Field Terminal / Hangar Café | Café seating, runway viewing, terminal displays and a flight simulator. |
 | Square Patrol Desk, Bentonville Police | Neighborhood and municipal front desks, seating, signage and everyday staff activity. |
 
-The designs use ordinary building dimensions and existing map cues. The school and
+The designs use game-scaled dimensions informed by existing map cues. The school and
 Community Center wings are fictional arrangements of public-facing facilities.
 Bentonville's actual campus positions and building context are recorded in the game's
 map sources. [Art and geographic credits](../CREDITS.md#interior-detail)
@@ -70,3 +70,83 @@ The moving rain route may collect a few extra frames. Median and p95 are
 the medians of the per-round percentiles. The mean uses all intervals.
 Measurements cover warmed rendering. The 15 new-wing views are additional
 after screenshots.
+
+## Matched-scene results
+
+Main `382ef56` and interior detail `5e3b611` use the same Chromium SwiftShader settings and camera fixtures. Lower frame times are better.
+
+| Scene | Opening draws | Median draws | Median triangles | Mean ms | Median ms | p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Square daylight | 49 → 49 | 49 → 49 | 26,614 → 26,614 | 41.97 → 39.43 | 33.4 → 33.4 | 66.7 → 50.1 |
+| Five & Dime | 13 → 13 | 13 → 13 | 7,284 → 6,400 | 24.46 → 21.06 | 16.7 → 16.7 | 50.0 → 33.4 |
+| Motor Works | 13 → 13 | 13 → 13 | 8,424 → 4,952 | 25.15 → 19.06 | 16.7 → 16.7 | 50.0 → 33.3 |
+| Gallery 02 | 24 → 23 | 24 → 23 | 7,942 → 5,214 | 25.93 → 19.14 | 16.7 → 16.7 | 50.0 → 33.3 |
+| Ozark Coffee | 13 → 14 | 13 → 14 | 6,684 → 9,182 | 23.61 → 19.75 | 16.7 → 16.7 | 50.0 → 33.4 |
+| Stride House | 13 → 13 | 13 → 13 | 8,724 → 7,348 | 23.38 → 18.90 | 16.7 → 16.7 | 50.0 → 33.3 |
+| Ozark Hotel Game Room | 14 → 14 | 14 → 14 | 8,868 → 10,286 | 23.92 → 19.13 | 16.7 → 16.7 | 49.9 → 33.4 |
+| Paper & Ink Loft | 13 → 14 | 13 → 14 | 7,908 → 6,702 | 23.76 → 22.22 | 16.7 → 16.7 | 50.0 → 33.5 |
+| Square Patrol Desk | 12 → 12 | 12 → 12 | 7,920 → 4,262 | 23.22 → 18.83 | 16.7 → 16.7 | 50.0 → 33.3 |
+| Trailhead Outfitters | 12 → 13 | 12 → 13 | 6,624 → 7,278 | 25.85 → 20.29 | 16.7 → 16.7 | 50.0 → 33.4 |
+| Hwy 71 Diner | 13 → 13 | 13 → 13 | 7,944 → 7,934 | 23.76 → 18.52 | 16.7 → 16.7 | 50.0 → 33.3 |
+| Crystal Bridges Lobby | 14 → 12 | 14 → 12 | 8,544 → 4,394 | 25.00 → 19.29 | 16.7 → 16.7 | 50.0 → 33.4 |
+| Bentonville Police | 14 → 12 | 14 → 12 | 7,032 → 4,130 | 23.76 → 17.36 | 16.7 → 16.7 | 50.0 → 16.8 |
+| Bentonville Community Center | 14 → 14 | 14 → 14 | 9,060 → 9,940 | 25.77 → 22.84 | 16.7 → 16.7 | 50.0 → 50.0 |
+| Bentonville High School | 13 → 13 | 13 → 13 | 7,380 → 7,112 | 23.53 → 22.30 | 16.7 → 16.7 | 50.0 → 49.9 |
+| Bentonville West High School | 13 → 13 | 13 → 13 | 7,380 → 6,680 | 26.39 → 21.76 | 16.7 → 16.7 | 50.0 → 33.4 |
+| Bentonville Public Library | 14 → 14 | 14 → 14 | 11,004 → 6,872 | 28.32 → 22.38 | 33.3 → 16.7 | 50.0 → 33.4 |
+| Scott Family Amazeum | 14 → 13 | 14 → 13 | 8,208 → 5,302 | 24.77 → 19.60 | 16.7 → 16.7 | 50.0 → 33.4 |
+| Thaden Field Terminal | 13 → 13 | 13 → 13 | 10,212 → 6,674 | 26.93 → 20.68 | 16.7 → 16.7 | 50.0 → 33.4 |
+| Moving rainy pursuit | 58 → 58 | 54 → 54 | 32,086 → 32,260 | 46.54 → 47.98 | 50.0 → 50.0 | 66.7 → 66.7 |
+
+The average of the 18 room means fell from 24.86 to 20.17 ms (18.9%). Mean frame time met or improved on main in 18/18 rooms. Median and p95 met or improved on main in 18/18 and 18/18 rooms, respectively. The Square and moving rainy pursuit held their 49 and 58 opening draw calls.
+
+The moving rainy pursuit had unchanged median and p95 in the full run, with mean
+frame time rising from 46.54 to 47.98 ms and pooled p95 from 66.7 to 83.3 ms.
+Five isolated alternating main/candidate pairs had a pooled mean of
+49.77 → 49.82 ms, median of 50.0 → 50.0 ms and pooled p95 of 83.3 → 100.0 ms.
+The engine opened at the same draw count in each pair, at 58 in four pairs
+and 57 in the fifth. Tail frame times varied between repeats.
+
+| Isolated pair | Mean ms | p95 ms |
+| --- | ---: | ---: |
+| 1 | 47.89 → 48.10 | 83.3 → 83.4 |
+| 2 | 53.93 → 51.14 | 100.0 → 100.0 |
+| 3 | 46.53 → 48.05 | 83.3 → 116.6 |
+| 4 | 46.76 → 50.22 | 66.7 → 116.6 |
+| 5 | 53.93 → 51.75 | 100.0 → 83.4 |
+
+## Screenshot comparisons
+
+Main is on the left and the update is on the right on the first five boards. The last three boards show the new campus rooms.
+
+### Campus entrances
+
+![Both school gyms and the Community Center at the same entrance pose](interior-detail/campus-entries.webp)
+
+### Shops and loft
+
+![Five & Dime, Motor Works, Paper & Ink Loft and Trailhead Outfitters](interior-detail/shops-and-loft.webp)
+
+### Food and recreation
+
+![Ozark Coffee, Stride House, Ozark Hotel Game Room and Hwy 71 Diner](interior-detail/food-and-recreation.webp)
+
+### Arts and learning
+
+![Gallery 02, Crystal Bridges Lobby, Bentonville Public Library and the Amazeum](interior-detail/arts-and-learning.webp)
+
+### Public service and airfield
+
+![Square Patrol Desk, Bentonville Police and Thaden Field Terminal](interior-detail/public-service-and-airfield.webp)
+
+### Community Center rooms
+
+![Reception, basketball court, lap pool, studio and study room](interior-detail/community-center-rooms.webp)
+
+### Bentonville High School rooms
+
+![Bentonville High front office, science lab, library, art classroom and cafeteria](interior-detail/bentonville-high-rooms.webp)
+
+### Bentonville West High School rooms
+
+![West High media classroom, cafeteria, front office, design classroom and library](interior-detail/bentonville-west-rooms.webp)
