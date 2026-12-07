@@ -185,7 +185,7 @@ add(5,57,17,21,10,'cafe','N','OZARK COFFEE')
 add(20.5,59,13.5,25,8.7,'shop','N','VINYL ROOM')
 add(103,-49,17,20,11,'mercantile','S','GENERAL STORE')
 add(124,-49,18,20,8.7,'cafe','S','DAYLIGHT BAKERY')
-add(145,-49,17,20,7,'shop','S','FLOURISH')
+add(145,-50.95,17,20,7,'shop','S','FLOURISH')
 add(-17,-58,23,23,11.4,'mercantile','S','HARDWARE')
 add(7,-57,22,21,9.6,'shop','S','LANTERN STUDIO')
 add(147,189,28,25,7,'garage','N','MOTOR WORKS')
@@ -214,7 +214,9 @@ for(let i=0;i<nx.length-1;i++)for(let j=0;j<nz.length-1;j++){
       if(roadDistance(x,z)<Math.min(w,d)/2+1.5||[[-1,-1],[-1,1],[1,-1],[1,1]].some(([sx,sz])=>roadDistance(x+w*sx/2,z+d*sz/2)<1))continue
       if(!near&&!retail&&rng()<(Math.abs(x)>780||Math.abs(z)>920?.75:.28))continue
       const face=(['N','E','S','W'] as const)[side]
-      add(x,z,w,d,near?storefrontHeight(6+rng()*8):retail?5+rng()*3:3.7+rng()*2.3,near?['shop','cafe','mercantile'][Math.floor(rng()*3)]:retail?(rng()<.29?'gas':'retail'):'house',face)
+      const height=near?storefrontHeight(6+rng()*8):retail?5+rng()*3:3.7+rng()*2.3
+      const style=near?['shop','cafe','mercantile'][Math.floor(rng()*3)]:retail?(rng()<.29?'gas':'retail'):'house'
+      if(!retail||frontageClearsRoad(x,z,w,d))add(x,z,w,d,height,style,face)
     }
   }
 }
@@ -259,12 +261,29 @@ for(let i=0;i<nx.length-1;i++)for(let j=0;j<nz.length-1;j++){
   }
 }
 // Interstate corridor: frontage retail, motels and gas on both sides of I-49.
+function frontageClearsRoad(x:number,z:number,w:number,d:number){
+  // A diagonal ramp can clip a wall between safe corners. Check the whole
+  // outline at close intervals while leaving the existing lots deterministic.
+  const alongX=Math.ceil(w/4),alongZ=Math.ceil(d/4)
+  for(let i=1;i<alongX;i++){
+    const xx=x+w*(i/alongX-.5)
+    if(roadDistance(xx,z-d/2)<1.2||roadDistance(xx,z+d/2)<1.2)return false
+  }
+  for(let i=1;i<alongZ;i++){
+    const zz=z+d*(i/alongZ-.5)
+    if(roadDistance(x-w/2,zz)<1.2||roadDistance(x+w/2,zz)<1.2)return false
+  }
+  return true
+}
 for(let i=1;i<hwy.length;i++){
   const [ax,az]=hwy[i-1],[bx,bz]=hwy[i],len=Math.hypot(bx-ax,bz-az)
   for(let t=40;t<len-40;t+=70+fill()*50)for(const side of [-1,1]){
     const k=t/len,x=ax+(bx-ax)*k+side*(46+fill()*18),z=az+(bz-az)*k,kind=fill()
     const w=kind<.3?30:kind<.6?40+fill()*14:24,d=kind<.3?22:kind<.6?28:18+fill()*6
     if(!open(x,z)||!fits(x,z,w,d))continue
-    add(x,z,w,d,kind<.3?6.5:kind<.6?7+fill()*2:storefrontHeight(9+fill()*4),kind<.3?'gas':kind<.6?'retail':'hotel',side<0?'E':'W');infill.corridor++
+    const h=kind<.3?6.5:kind<.6?7+fill()*2:storefrontHeight(9+fill()*4)
+    if(frontageClearsRoad(x,z,w,d)){
+      add(x,z,w,d,h,kind<.3?'gas':kind<.6?'retail':'hotel',side<0?'E':'W');infill.corridor++
+    }
   }
 }

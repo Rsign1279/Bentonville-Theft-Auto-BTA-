@@ -22,14 +22,14 @@ export class WalkableSurface {
     }
   }
 
-  height(x:number,z:number) {
+  height(x:number,z:number,ceiling=Infinity) {
     // Interiors have their own floor at scene y=0 outside the city grid.
     if(x>6000&&z>6000)return 0;
     let ground=-.09;
     const cell=this.cells.get(key(Math.floor(x/CELL),Math.floor(z/CELL)));
     if(!cell)return ground;
     for(const p of cell){
-      if(p.top<=ground)continue;
+      if(p.top<=ground||p.top>ceiling)continue;
       const dx=x-p.x,dz=z-p.z;
       const u=(dx*p.cos-dz*p.sin)/p.hx;
       const v=(dx*p.sin+dz*p.cos)/p.hz;

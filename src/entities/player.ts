@@ -6,6 +6,7 @@ import {Ped} from './ped';
 import {PlayerGait} from './playerGait';
 import type {LeadAppearance} from './leadAppearance';
 import type {Vehicle} from './vehicle';
+import {wetSwimAppearance} from '../world/swimmerPose';
 
 type RenderRoot = {x:number;y:number;z:number;yaw:number};
 const RADIUS = .31;
@@ -30,6 +31,14 @@ export class Player extends Ped {
   setLeadAppearance(appearance:LeadAppearance){
     this.heroAppearance=appearance;
     this.variant=appearance.variant;
+  }
+
+  get appearance(){return this.heroAppearance}
+  get previousJumpHeight(){return this.previousY}
+
+  stopVerticalMotion(y:number){
+    this.y=Math.max(0,y);
+    this.vy=0;
   }
 
   reset(){
@@ -115,12 +124,11 @@ export class Player extends Ped {
   }
 
   contactVehicle(v:Vehicle) {
-    if(v.kind==='Bike') return false;
     const dx=this.x-v.x,dz=this.z-v.z;
     if(Math.abs(dx)>2.85||Math.abs(dz)>2.85) return false;
     const cs=Math.cos(v.yaw),sn=Math.sin(v.yaw);
     const localX=dx*cs-dz*sn,localZ=dx*sn+dz*cs;
-    if(!circleBox(localX,localZ,RADIUS,v.radius,2.168,this.contact)) return false;
+    if(!circleBox(localX,localZ,RADIUS,v.radius,v.kind==='Bike'?1.02:2.168,this.contact)) return false;
     this.x=v.x+this.contact.x*cs+this.contact.z*sn;
     this.z=v.z-this.contact.x*sn+this.contact.z*cs;
     return true;
@@ -142,7 +150,7 @@ export class Player extends Ped {
     const divisor=Math.max(.001,localSpeed);
     const poseSpeed=clamp((vx*this.vx+vz*this.vz)/divisor,0,this.speed);
     const poseScale=poseSpeed/divisor;
-    this.floor+=(this.ground(this.x,this.z)-this.floor)*-Math.expm1(-dt*14);
+    this.floor=this.ground(this.x,this.z);
     const forwardAccel=((this.vx-this.oldVx)*Math.sin(this.yaw)+(this.vz-this.oldVz)*Math.cos(this.yaw))/dt;
     this.gait.step(this,dt,this.vx*poseScale,this.vz*poseScale,this.crouch,angleDelta(this.previousYaw,this.yaw)/dt,forwardAccel,this.floor);
   }
@@ -150,20 +158,20 @@ export class Player extends Ped {
   renderPose(alpha:number) {
     const r=this.rendered;
     r.x=this.previousX+(this.x-this.previousX)*alpha;
-    r.ground=this.previousFloor+(this.floor-this.previousFloor)*alpha;
-    r.y=this.previousY+(this.y-this.previousY)*alpha+r.ground;
     r.z=this.previousZ+(this.z-this.previousZ)*alpha;
+    r.ground=Math.max(this.ground(r.x,r.z),this.previousFloor+(this.floor-this.previousFloor)*alpha);
+    r.y=this.previousY+(this.y-this.previousY)*alpha+r.ground;
     r.yaw=this.previousYaw+angleDelta(this.previousYaw,this.yaw)*alpha;
     this.gait.pose(alpha,r);
     return r;
   }
 
-  draw(m:Models,alphaOrPose:number|RenderRoot=1,riderPose?:RenderRoot){
+  draw(m:Models,alphaOrPose:number|RenderRoot=1,riderPose?:RenderRoot,wetness=0){
     const alpha=typeof alphaOrPose==='number'?alphaOrPose:1;
     if(this.rider){
       super.draw(m,typeof alphaOrPose==='number'?riderPose:alphaOrPose);
       return;
     }
-    if(this.active) this.gait.draw(m,this.renderPose(alpha),alpha,this.heroAppearance);
+    if(this.active) this.gait.draw(m,this.renderPose(alpha),alpha,wetSwimAppearance(this.heroAppearance,wetness));
   }
 }

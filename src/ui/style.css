@@ -36,3 +36,29 @@
 .oz-evidence span{display:grid;place-items:center;inline-size:18px;block-size:18px;border:1px solid #bccbc169;border-radius:3px;color:#dde2d3a8;background:#182724;font:14px/1 system-ui}
 .oz-evidence .matched{color:#ffcf8b;border-color:#ffcf8b9f}
 .oz-phone-shortcut.oz-shop-shortcut{transform:translateY(-43px)}
+.oz-breath{
+  position:absolute;
+  right:25px;
+  bottom:24px;
+  width:clamp(105px,19vw,174px);
+  padding:7px 10px 9px;
+  border:1px solid #b9e5e080;
+  background:#152d31ed;
+}
+.oz-breath-label{
+  display:flex;
+  justify-content:space-between;
+  gap:8px;
+  margin-bottom:5px;
+  color:#e4faf7;
+  font:600 11px/1.2 Consolas,"Courier New",monospace;
+  letter-spacing:.04em;
+  text-transform:uppercase;
+}
+.oz-breath meter{display:block;width:100%;height:6px;appearance:none;border:0;background:#435e60}
+.oz-breath meter::-webkit-meter-bar{height:6px;border:0;border-radius:0;background:#435e60}
+.oz-breath meter::-webkit-meter-optimum-value{background:#97e0d6}
+.oz-breath meter::-webkit-meter-suboptimum-value{background:var(--amber)}
+.oz-breath meter::-moz-meter-bar{background:#97e0d6}
+.oz-breath meter:-moz-meter-sub-optimum::-moz-meter-bar{background:var(--amber)}
+@media(max-width:660px),(max-height:525px){.oz-breath{right:12px;bottom:12px}}

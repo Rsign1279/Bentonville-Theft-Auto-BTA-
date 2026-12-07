@@ -141,6 +141,7 @@ export class Activities {
   private in(p: Point, r: number) { return xyDistance(this.api, p) <= r * r }
   moveInterior(x: number, z: number, toX: number, toZ: number) { return this.rooms.move(x, z, toX, toZ) }
   clipInteriorCamera(x: number, z: number, toX: number, toZ: number) { return this.rooms.clipCamera(x, z, toX, toZ) }
+  clipSwimCamera(x: number, z: number, toX: number, toZ: number) { return this.rooms.clipCamera(x, z, toX, toZ, true) }
   prepareInteriorView(models: Models, camera: THREE.Camera, time: number, visible: (x: number, z: number) => boolean) {
     this.rooms.prepareView(models, camera, time, visible)
   }

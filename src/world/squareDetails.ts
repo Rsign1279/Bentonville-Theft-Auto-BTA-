@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {rand} from './mapData'
+import type {SolidWorld} from './solidWorld'
 
 const tau = Math.PI * 2
 const centerZ = 2
@@ -121,9 +122,10 @@ export class SquareDetails {
   private readonly colour = new T.Color()
   private readonly software: boolean
 
-  constructor(scene: T.Scene, software: boolean) {
+  constructor(scene: T.Scene, software: boolean, solids?: SolidWorld) {
     this.software = software
     this.paving = basinPaving(software)
+    solids?.terrainGeometry(this.paving.geometry, new T.Matrix4(), false)
     this.plants = new T.Mesh(new T.BufferGeometry(), new T.MeshLambertMaterial({vertexColors: true, side: T.DoubleSide}))
     this.plants.name = 'Bentonville Square / native grasses and bedding flowers'
     this.plants.receiveShadow = true

@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
-import {mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js'
+import {mergeGeometries, mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js'
+import {waterBodies} from '../systems/waterBodies'
 import {lightSoftwareWorldVertices} from './lowWorldLighting'
 import type {Room} from './interiors'
 
@@ -213,15 +214,31 @@ function materialForFloor(finish: Floor, software: boolean) {
 
 export function addInteriorFloor(parent: THREE.Group, room: Room, w: number, d: number, software = false) {
   const {floor, fixture} = interiorFinishes[room]
-  const geometry = new THREE.PlaneGeometry(w + .6, d + .6, software ? 10 : 16, software ? 10 : 18)
-  geometry.rotateX(-Math.PI / 2)
+  const plane = (width: number, depth: number, cols: number, rows: number) =>
+    new THREE.PlaneGeometry(width, depth, cols, rows).rotateX(-Math.PI / 2)
+  const columns = software ? 10 : 16
+  const rows = software ? 10 : 18
+  const pool = waterBodies.commonsPool.shape
+  let geometry
+  if (room === 'commons' && pool.kind === 'rect') {
+    const x = pool.x - parent.position.x, z = pool.z - parent.position.z
+    const left = x - pool.halfWidth, right = x + pool.halfWidth
+    const front = z - pool.halfDepth, back = z + pool.halfDepth
+    const west = -(w + .6) / 2, east = -west, north = -(d + .6) / 2, south = -north
+    const patches = [[west,left,north,south], [right,east,north,south], [left,right,north,front], [left,right,back,south]].map(
+      ([x0,x1,z0,z1]) => plane(x1-x0,z1-z0,Math.max(1,Math.round(columns*(x1-x0)/(w+.6))),
+        Math.max(1,Math.round(rows*(z1-z0)/(d+.6)))).translate((x0+x1)/2,0,(z0+z1)/2))
+    geometry = mergeGeometries(patches)!
+    for (const patch of patches) patch.dispose()
+  } else geometry = plane(w + .6,d + .6,columns,rows)
   const point = geometry.getAttribute('position'), uv = geometry.getAttribute('uv')
   const colors = new Float32Array(uv.count * 3)
   const rotate = room === 'shop' || room === 'pool'
   const wood = floor === 'oak' || floor === 'court'
   const xRepeat = w / (wood && !rotate ? 5.6 : 3.6), zRepeat = d / (wood && rotate ? 5.6 : 3.6)
   for (let i = 0; i < uv.count; i++) {
-    const u = uv.getX(i) * xRepeat, v = uv.getY(i) * zRepeat
+    const u = (room === 'commons' ? .5 + point.getX(i) / (w + .6) : uv.getX(i)) * xRepeat
+    const v = (room === 'commons' ? .5 - point.getZ(i) / (d + .6) : uv.getY(i)) * zRepeat
     uv.setXY(i, rotate ? v : u, rotate ? u : v)
     const x = Math.abs(point.getX(i)) / w, z = point.getZ(i) / d
     const edge = Math.min(.5 - x, .5 - Math.abs(z))

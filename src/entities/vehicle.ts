@@ -16,7 +16,7 @@ export interface VehiclePose {
   roll: number;
 }
 
-const bodyStyles = {
+export const bodyStyles = {
   Courier: {width: 1.98, length: 4.35, roof: 1.54, belt: .97, front: .48, rear: -.85, screen: 1.01, deck: -1.57},
   Wagon: {width: 2.04, length: 4.55, roof: 1.68, belt: 1.02, front: .52, rear: -1.63, screen: 1.04, deck: -2.03},
   Sprint: {width: 1.97, length: 4.25, roof: 1.39, belt: .90, front: .45, rear: -.75, screen: 1.01, deck: -1.53},

@@ -36,7 +36,7 @@ class PavilionSurfaces {
     this.indices.push(first,first+1,first+2,first,first+2,first+3)
   }
 
-  addTo(scene:T.Scene) {
+  addTo(f:Fabric) {
     const geometry = new T.BufferGeometry()
     geometry.setAttribute('position',new T.Float32BufferAttribute(this.positions,3))
     geometry.setAttribute('color',new T.Float32BufferAttribute(this.colors,3))
@@ -44,6 +44,7 @@ class PavilionSurfaces {
     geometry.setIndex(this.indices)
     geometry.computeVertexNormals()
     geometry.computeBoundingSphere()
+    f.solids?.terrainGeometry(geometry,new T.Matrix4(),false)
 
     // CC0 photograph by Charvex, dated 2012-04-12. Two material-only crops,
     // converted to grayscale and contrast-limited before atlas packing.
@@ -53,7 +54,7 @@ class PavilionSurfaces {
     const mesh = new T.Mesh(geometry,material)
     mesh.name = 'Crystal Bridges / copper roofs and concrete abutments'
     mesh.receiveShadow = true
-    scene.add(mesh)
+    f.scene.add(mesh)
   }
 }
 
@@ -134,7 +135,7 @@ function bridge(f:Fabric, surfaces:PavilionSurfaces, plan:Plan, software:boolean
       }
     }
   }
-  // The original broad bridge solids still govern walking and driving.
+  // The legacy bounds are still used by route planning and scenery placement.
   return {x,z,w:Math.abs(span*Math.cos(yaw))+Math.abs(width*Math.sin(yaw)),d:Math.abs(span*Math.sin(yaw))+Math.abs(width*Math.cos(yaw))}
 }
 
@@ -212,7 +213,7 @@ export function buildCrystalBridgesDetail(f: Fabric, software: boolean) {
     bridge(f,surfaces,{x:305,z:-762,width:117,depth:26,yaw:.12},software),
     bridge(f,surfaces,{x:358,z:-703,width:120,depth:24,yaw:-.26},software),
   ]
-  surfaces.addTo(f.scene)
+  surfaces.addTo(f)
   watersideGallery(f,{x:234,z:-756,width:30,depth:34,yaw:-Math.PI/2})
   watersideGallery(f,{x:364,z:-788,width:45,depth:30,yaw:Math.PI})
   watersideGallery(f,{x:290,z:-716,width:30,depth:29,yaw:0})

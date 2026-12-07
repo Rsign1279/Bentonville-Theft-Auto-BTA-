@@ -16,6 +16,8 @@ export interface HudState extends Point {
   vehicle: string; hour: number; objective: string; prompt: string; station: string; track: string; target: Point | null
   missions?: (Point & { name?: string })[]
   evidence?: readonly EvidenceBadge[]
+  /** Remaining breath from 0 to 1. Supply it while the player is underwater. */
+  breath?: number
   /** Online lobby members (minimap dots). Absent in single player. */
   players?: readonly Point[]
 }
@@ -68,6 +70,10 @@ export class UI {
         <div class="oz-status"><div class="oz-time" data-ui="time"></div><div class="oz-cash" data-ui="cash"></div><div class="oz-stars" data-ui="stars"></div><div class="oz-evidence" data-ui="evidence" hidden></div><div class="oz-arrest" data-ui="arrest" hidden><span data-ui="arrestLabel"></span><progress aria-label="Arrest risk" data-ui="arrestMeter" max="1" value="0"></progress></div></div>
         <div class="oz-navigation"><div class="oz-map-frame"><canvas class="oz-mini" data-ui="mini" aria-label="Local map"></canvas></div><div class="oz-locator"><b data-ui="district"></b><kbd class="oz-key">M</kbd></div><div class="oz-hp" role="meter" aria-label="Health" aria-valuemin="0" aria-valuemax="100" data-ui="meter"><i data-ui="health"></i></div></div>
         <div class="oz-readout" data-ui="readout"><div class="oz-speed"><strong data-ui="speed"></strong> <span>MPH</span></div><small data-ui="vehicle"></small><small data-ui="station"></small><span class="oz-radio-track" data-ui="track" aria-live="polite" hidden></span></div>
+        <div class="oz-breath" data-ui="breath" hidden>
+          <div class="oz-breath-label" aria-hidden="true"><span>Breath</span><span data-ui="breathPercent"></span></div>
+          <meter aria-label="Breath remaining" min="0" max="100" low="25" optimum="100" value="100" data-ui="breathMeter"></meter>
+        </div>
         <button type="button" class="oz-phone-shortcut" data-ui="phone" data-action="phone" aria-label="Open phone" hidden><span aria-hidden="true">▯</span> Phone <kbd class="oz-key">U</kbd><small data-ui="phoneBadge"></small></button>
         <button type="button" class="oz-phone-shortcut oz-shop-shortcut" data-ui="shopRecreation" data-action="shopRecreation" hidden>Store counter <kbd class="oz-key">H</kbd></button>
         <div class="oz-gear-shortcut" data-ui="inventory" hidden><span data-ui="inventoryCue"></span><div><button type="button" data-ui="firstAid" data-action="firstAid"><kbd>1</kbd> First aid</button><button type="button" data-ui="repairGear" data-action="repairGear"><kbd>2</kbd> Repair</button><button type="button" data-ui="pulseGear" data-action="pulseGear"><kbd>G</kbd> Pulse</button></div></div>
@@ -196,6 +202,14 @@ export class UI {
     this.text('arrestLabel',s.captureLabel);
     (this.nodes.arrestMeter as HTMLProgressElement).value=s.capture;
     this.nodes.meter.setAttribute('aria-valuenow', String(s.health)); this.nodes.health.style.transform = `scaleX(${Math.max(0, Math.min(1, s.health / 100))})`
+    const breath = s.breath
+    if (breath !== undefined && Number.isFinite(breath)) {
+      const percent = Math.round(Math.max(0, Math.min(1, breath)) * 100)
+      const meter = this.nodes.breathMeter as HTMLMeterElement
+      if (meter.value !== percent) meter.value = percent
+      this.text('breathPercent', `${percent}%`)
+      if (this.nodes.breath.hidden) this.nodes.breath.hidden = false
+    } else if (!this.nodes.breath.hidden) this.nodes.breath.hidden = true
     this.text('speed', String(Math.round(Math.abs(s.speed)))); this.text('vehicle', s.vehicle.toUpperCase())
     this.text('station', s.station); this.nodes.station.hidden = !s.station
     this.text('track', s.track); this.nodes.track.hidden = !s.track; this.nodes.readout.hidden = !s.vehicle

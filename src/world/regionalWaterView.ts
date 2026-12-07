@@ -1,7 +1,9 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { clamp } from '../core/time'
-import { lakeBottom, lakeWave, northLake, northLakeLaunch, type RegionalWater } from '../systems/regionalWater'
+import { lakeWave, northLake, northLakeLaunch, type RegionalWater } from '../systems/regionalWater'
+import { waterBodies, waterBodyAt, waterBottom, waterMargin, waterOutline, type WaterBody, type WaterBodyId } from '../systems/waterBodies'
+import { maxWaterRipples, waterGeometry, waterMaterial, waterMeshOrigin, type WaterRippleUniforms } from './waterSurfaces'
 
 const TAU = Math.PI * 2
 const radials = 64
@@ -9,25 +11,18 @@ const visibleRadius = 570
 const marineRange = 59
 const launchZ = northLakeLaunch.z
 const launchX = northLakeLaunch.x
-const waterline = northLake.surface
+const splashSlots = 4
+const splashDroplets = 8
+const splashLifetime = .46
 
 export function northLakeVisible(x: number, z: number) {
   return (x - northLake.x) ** 2 + (z - northLake.z) ** 2 < visibleRadius ** 2
 }
 
-export function lakeTerrainGeometry() {
-  const hole = new T.Path()
-  const centerY = -northLake.z
-  for (let i = 0; i < radials; i++) {
-    const a = TAU * i / radials
-    const x = northLake.x + Math.cos(a) * northLake.radiusX
-    const y = centerY - Math.sin(a) * northLake.radiusZ
-    if (i === 0) hole.moveTo(x, y)
-    else hole.lineTo(x, y)
-  }
-  hole.closePath()
-  // Split the lake ground into four panels for depth precision while keeping the
-  // complete shoreline within the indexed terrain budget.
+export function waterTerrainGeometry(bodies: readonly WaterBody[]) {
+  const holes = bodies.map(body => ({origin: waterMeshOrigin(body), outline: waterOutline(body, radials)}))
+  // The divided ground keeps depth precision near all playable streets and cuts
+  // the real basin opening instead of layering water over solid terrain.
   const edge = 4700, span = edge
   const tiles: T.ShapeGeometry[] = []
   for (let y = -edge; y < edge; y += span) for (let x = -edge; x < edge; x += span) {
@@ -37,7 +32,16 @@ export function lakeTerrainGeometry() {
     shape.lineTo(x + span, y + span)
     shape.lineTo(x, y + span)
     shape.closePath()
-    if (northLake.x >= x && northLake.x < x + span && centerY >= y && centerY < y + span) shape.holes.push(hole)
+    for (const {origin, outline} of holes) {
+      if (origin.x < x || origin.x >= x + span || -origin.z < y || -origin.z >= y + span) continue
+      const hole = new T.Path()
+      for (const [index, point] of outline.entries()) {
+        if (index === 0) hole.moveTo(point.x, -point.z)
+        else hole.lineTo(point.x, -point.z)
+      }
+      hole.closePath()
+      shape.holes.push(hole)
+    }
     tiles.push(new T.ShapeGeometry(shape))
   }
   const geometry = mergeGeometries(tiles)!
@@ -45,151 +49,8 @@ export function lakeTerrainGeometry() {
   return geometry
 }
 
-function lakeDisc(floor: boolean, rings: number) {
-  const positions = [0, floor ? lakeBottom(northLake.x, northLake.z) : waterline, 0]
-  const indices: number[] = []
-  const count = floor ? rings + 1 : rings
-  for (let ring = 1; ring <= count; ring++) {
-    // The sandy rim dips under the surrounding terrain so there is no sky seam.
-    const rim = ring > rings
-    const radius = rim ? 1.008 : ring / rings
-    for (let i = 0; i < radials; i++) {
-      const angle = TAU * i / radials
-      const x = radius * northLake.radiusX * Math.cos(angle)
-      const z = radius * northLake.radiusZ * Math.sin(angle)
-      positions.push(x, floor ? rim ? -.16 : lakeBottom(x + northLake.x, z + northLake.z) : waterline, z)
-      const start = 1 + (ring - 1) * radials
-      const current = start + i
-      const next = start + (i + 1) % radials
-      if (ring === 1) indices.push(0, next, current)
-      else indices.push(current, next - radials, next, current, current - radials, next - radials)
-    }
-  }
-  const geometry = new T.BufferGeometry()
-  geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
-  geometry.setIndex(indices)
-  geometry.computeBoundingSphere()
-  if (!floor && geometry.boundingSphere) geometry.boundingSphere.radius += .12
-  return geometry
-}
-
-const lakeCoords = `
-  varying vec3 world;
-  varying vec2 lake;
-  uniform float time;
-  uniform float daylight;
-  uniform float wet;
-  uniform float detail;
-  const vec2 waveA = vec2(.29,.19);
-  const vec2 waveB = vec2(-.22,.48);
-  float edgeWave() { return clamp((1.0-length(lake))*16.0,0.0,1.0); }
-  float phaseA() { return dot(world.xz,waveA)+time*1.55; }
-  float phaseB() { return dot(world.xz,waveB)-time*1.25; }`
-
-const softwareBed = `
-        float edge=smoothstep(.79,1.0,radius);
-        vec3 mud=mix(vec3(.072,.117,.095),vec3(.39,.327,.201),edge);
-        float sunlight=.12;
-        if (cameraPosition.y<.19) {
-          float wave=.5+.5*sin(dot(world.xz,vec2(.78,.51))+time*2.1);
-          float wave2=wave*wave;
-          sunlight=wave2*wave2;
-        }
-        float light=.19+daylight*(.57+.25*edge+.25*sunlight)*mix(.92,.65,wet);
-        gl_FragColor=vec4(mud*light*(.9+.2*bedMottle),1.0);`
-
-const softwareSurface = `
-        float depth=1.0-smoothstep(.79,1.0,radius);
-        vec3 incoming=normalize(cameraPosition-world);
-        float ripple=cos(phaseA());
-        float waveEdge=clamp((1.0-radius)*16.0,0.0,1.0);
-        float incidence=abs(incoming.y-.083*waveEdge*ripple*dot(waveA,incoming.xz));
-        float g=1.0-min(incidence,1.0);
-        float g2=g*g;
-        float grazing=g2*g2*g;
-        vec3 reflection=mix(vec3(.026,.068,.113),vec3(.32,.47,.55),daylight);
-        vec3 turquoise=mix(vec3(.09,.28,.21),vec3(.016,.086,.104),depth);
-        vec3 color=mix(turquoise*(.2+.81*daylight),reflection,grazing*.77);
-        float glint=clamp((dot(incoming,vec3(.719,.446,-.533))+.006*ripple-.91)*11.11,0.0,1.0);
-        color+=glint*glint*glint*daylight*(1.0-.65*wet)*vec3(.49,.38,.20);
-        float foam=smoothstep(.978,.999,radius)*(.62+.38*ripple);
-        color=mix(color,vec3(.39,.51,.41)*(.26+.74*daylight),foam*.45);
-        float alpha=clamp(mix(.13,.88,depth)+grazing*.48+foam*.15,0.0,.99);
-        if (cameraPosition.y<.19) {
-          color=mix(vec3(.021,.09,.113),reflection,(1.0-grazing)*.7)*(.27+.73*daylight);
-          alpha=mix(.91,.27,1.0-grazing);
-        }
-        gl_FragColor=vec4(color,alpha);`
-
-function lakeMaterial(floor: boolean, software = false) {
-  const lowBed = software && floor
-  const bedVarying = lowBed ? 'varying float bedMottle;' : ''
-  return new T.ShaderMaterial({
-    uniforms: T.UniformsUtils.merge([T.UniformsLib.fog, {
-      time: { value: 0 }, daylight: { value: 1 }, wet: { value: 0 }, detail: { value: 1 },
-    }]),
-    fog: true,
-    side: floor ? T.FrontSide : T.DoubleSide,
-    transparent: !floor,
-    depthWrite: floor,
-    forceSinglePass: !floor,
-    vertexShader: `
-      ${lakeCoords}
-      ${bedVarying}
-      #include <fog_pars_vertex>
-      void main() {
-        vec3 local=position;
-        lake=position.xz/vec2(${northLake.radiusX.toFixed(1)},${northLake.radiusZ.toFixed(1)});
-        world=(modelMatrix*vec4(position,1.0)).xyz;
-        ${lowBed ? 'bedMottle=.5+.5*sin(world.x*.29+world.z*.35);' : ''}
-        ${floor ? '' : 'local.y+=edgeWave()*(.062*sin(phaseA())+.035*sin(phaseB()));'}
-        vec4 mvPosition=modelViewMatrix*vec4(local,1.0);
-        gl_Position=projectionMatrix*mvPosition;
-        #include <fog_vertex>
-      }`,
-    fragmentShader: `
-      ${lakeCoords}
-      ${bedVarying}
-      #include <fog_pars_fragment>
-      void main() {
-        float radius=length(lake);
-        ${software ? floor ? softwareBed : softwareSurface : floor ? `
-        float edge=smoothstep(.79,1.0,radius);
-        float grain=.5+.5*cos(world.x*9.42+world.z*3.7)*sin(world.x*6.2-world.z*10.53);
-        float rock=.5+.5*sin(world.x*.67+world.z*1.23)*sin(world.z*.78);
-        vec3 mud=mix(vec3(.072,.117,.095),vec3(.39,.327,.201),edge);
-        float sunlight=pow(max(0.0,.5+.5*sin(phaseA()*2.7+sin(phaseB()*3.2))*sin(phaseB()*2.84)),7.0);
-        float light=.19+daylight*(.57+.25*edge+.25*sunlight)*mix(.92,.65,wet);
-        vec3 color=mud*light*(.87+.26*rock+.11*grain*detail);
-        gl_FragColor=vec4(color,1.0);
-        ` : `
-        float depth=1.0-smoothstep(.79,1.0,radius);
-        vec2 slope=edgeWave()*(.062*waveA*cos(phaseA())+.035*waveB*cos(phaseB()));
-        if(detail>.5) {
-          slope+=vec2(.009,.012)*sin(dot(world.xz,vec2(1.8,-1.37))-time*2.15)*(.45+wet*.85);
-        }
-        vec3 normal=normalize(vec3(-slope.x,1.0,-slope.y));
-        vec3 incoming=normalize(cameraPosition-world);
-        float grazing=pow(1.0-abs(dot(normal,incoming)),5.0);
-        vec3 reflection=mix(vec3(.026,.068,.113),vec3(.32,.47,.55),daylight);
-        vec3 turquoise=mix(vec3(.09,.28,.21),vec3(.016,.086,.104),depth);
-        vec3 color=mix(turquoise*(.2+.81*daylight),reflection,grazing*.77);
-        float glint=pow(max(0.0,dot(reflect(-normalize(vec3(-.58,.36,.43)),normal),incoming)),40.0);
-        color+=glint*daylight*(1.0-.65*wet)*vec3(.49,.38,.20);
-        float foam=smoothstep(.978,.999,radius)*(.62+.38*cos(phaseA()*3.8+phaseB()));
-        color=mix(color,vec3(.39,.51,.41)*(.26+.74*daylight),foam*.45);
-        float alpha=clamp(mix(.13,.88,depth)+grazing*.48+foam*.15,0.0,.99);
-        if (cameraPosition.y<.19) {
-          color=mix(vec3(.021,.09,.113),reflection,(1.0-grazing)*.7)*(.27+.73*daylight);
-          alpha=mix(.91,.27,1.0-grazing);
-        }
-        gl_FragColor=vec4(color,alpha);
-        `}
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-        #include <fog_fragment>
-      }`,
-  })
+export function lakeTerrainGeometry() {
+  return waterTerrainGeometry([waterBodies.northLake])
 }
 
 interface Board { x: number; y: number; z: number; w: number; h: number; d: number; tint: number }
@@ -221,6 +82,14 @@ function launchDock() {
       boards.push({ x, y: .611, z, w: .225, h: .105, d: .225, tint: 0xe8b35d })
     }
   }
+  for (const z of [-12.63,-12.05]) {
+    boards.push({x:-1.31,y:.01,z,w:.068,h:1.86,d:.068,tint:0x9facaa})
+    boards.push({x:-1.15,y:.914,z,w:.36,h:.068,d:.068,tint:0xb1bbaf})
+    boards.push({x:-.99,y:.656,z,w:.068,h:.52,d:.068,tint:0x7c9190})
+  }
+  for (const y of [-.71,-.43,-.15,.13]) {
+    boards.push({x:-1.31,y,z:-12.34,w:.088,h:.058,d:.58,tint:0x849997})
+  }
   const geometry = joinBoards(boards)
   return new T.Mesh(geometry, new T.MeshLambertMaterial({ vertexColors: true }))
 }
@@ -241,34 +110,49 @@ function kayakGeometry() {
   return geometry
 }
 
-function plantGeometry() {
-  const vertices: number[] = []
-  for (let blade = 0; blade < 7; blade++) {
-    const a = blade * 2.4
-    const x = Math.sin(a), z = Math.cos(a)
-    const h = .65 + (blade % 3) * .23
-    vertices.push(0, 0, 0, x * .14 + z * .10, h * .57, z * .14 - x * .10,
-      x * .38, h, z * .38, 0, 0, 0, x * .14 - z * .10, h * .51, z * .14 + x * .10, x * .38, h, z * .38)
+function faunaGeometry() {
+  const parts: T.BufferGeometry[] = []
+  const add = (source: T.BufferGeometry, turtle: boolean, tint: number) => {
+    const shape = source.index ? source.toNonIndexed() : source
+    const count = shape.getAttribute('position').count
+    const colors = new Float32Array(count * 3), color = new T.Color(tint)
+    shape.setAttribute('faunaKind', new T.Float32BufferAttribute(new Float32Array(count).fill(Number(turtle)), 1))
+    if (!shape.hasAttribute('uv')) shape.setAttribute('uv', new T.Float32BufferAttribute(new Float32Array(count * 2), 2))
+    for (let i = 0; i < count; i++) color.toArray(colors, i * 3)
+    shape.setAttribute('color', new T.BufferAttribute(colors, 3))
+    parts.push(shape)
+    if (source !== shape) source.dispose()
   }
-  const plant = new T.BufferGeometry()
-  plant.setAttribute('position', new T.Float32BufferAttribute(vertices, 3))
-  plant.computeVertexNormals()
-  return plant
-}
-
-function fishGeometry() {
-  const body = new T.SphereGeometry(1, 6, 4).scale(.085, .11, .31)
+  add(new T.SphereGeometry(1, 6, 4).scale(.085, .11, .31), false, 0xd9d7cc)
   const fin = new T.BufferGeometry()
   fin.setAttribute('position', new T.Float32BufferAttribute([
     0, 0, -.23, 0, .14, -.49, 0, -.14, -.49,
     0, .08, -.09, 0, .19, -.21, 0, .065, -.24,
   ], 3))
-  fin.setAttribute('uv', new T.BufferAttribute(new Float32Array(12), 2))
   fin.computeVertexNormals()
-  const unindexed = body.toNonIndexed()
-  const geometry = mergeGeometries([unindexed, fin])!
-  body.dispose(); unindexed.dispose(); fin.dispose()
+  add(fin, false, 0xada684)
+
+  add(new T.SphereGeometry(1, 7, 4).scale(.26, .137, .33), true, 0x61713e)
+  add(new T.SphereGeometry(1, 5, 3).scale(.101, .083, .14).translate(0,.017,.34), true, 0x91a368)
+  for (const side of [-1, 1]) {
+    add(new T.SphereGeometry(1, 4, 2).scale(.118,.023,.058).translate(side*.245,-.043,.09), true, 0x759255)
+    add(new T.SphereGeometry(1, 4, 2).scale(.086,.021,.04).translate(side*.19,-.052,-.19), true, 0x79915b)
+  }
+  const geometry = mergeGeometries(parts)!
+  for (const part of parts) part.dispose()
   return geometry
+}
+
+function faunaMaterial() {
+  const material = new T.MeshLambertMaterial({side: T.DoubleSide, vertexColors: true})
+  material.onBeforeCompile = shader => {
+    shader.vertexShader = 'attribute float faunaKind;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
+      #include <begin_vertex>
+      float turtle = gl_InstanceID<2?1.0:0.0;
+      if (abs(faunaKind-turtle)>.5) transformed=vec3(0.0);`)
+  }
+  material.customProgramCacheKey = () => 'water-fauna-v1'
+  return material
 }
 
 function shaftsGeometry() {
@@ -301,51 +185,103 @@ function shaftsMaterial() {
   })
 }
 
+type BasinView = {
+  root: T.Group
+  floor: T.Mesh<T.BufferGeometry,T.ShaderMaterial>
+  surface: T.Mesh<T.BufferGeometry,T.ShaderMaterial>
+  beds: T.BufferGeometry[]
+  tops: T.BufferGeometry[]
+  floors: T.ShaderMaterial[]
+  water: T.ShaderMaterial[]
+}
+
+export type WaterCameraClip = (x: number, y: number, z: number, toX: number, toY: number, toZ: number) => number
+export interface WaterVisualContext { room?: string; wake?: {x: number; z: number; speed: number; yaw?: number} }
+type Splash = { body: WaterBodyId | null; x: number; y: number; z: number; time: number; strength: number; heading: number }
+
+function visualWave(body: WaterBody, x: number, z: number, time: number) {
+  if (body.id === 'northLake') return lakeWave(x, z, time)
+  const strength = body.id === 'commonsPool' ? .028 : body.id === 'colerCreek' ? .36 : .61
+  const edge = clamp(waterMargin(body, x, z) * .09143, 0, 1)
+  return strength * edge * (.062 * Math.sin(x * .29 + z * .19 + time * 1.55) + .035 * Math.sin(x * -.22 + z * .48 - time * 1.25))
+}
+
+const views = [waterBodies.museumPond,waterBodies.colerCreek,waterBodies.commonsPool]
+
+function waterVisible(body: WaterBody, x: number, z: number) {
+  if (body.id === 'northLake') return northLakeVisible(x,z)
+  if (body.id === 'museumPond') return Math.hypot(x-329,z+751)<420
+  return body.id === 'colerCreek' && x>-1340 && x<-845 && z>810 && z<1275
+}
+
 export class RegionalWaterView {
   readonly root = new T.Group()
-  private readonly bedGeometry = [lakeDisc(true, 18), lakeDisc(true, 9)]
-  private readonly waveGeometry = [lakeDisc(false, 12), lakeDisc(false, 6)]
-  private readonly bedMaterial = [lakeMaterial(true), lakeMaterial(true, true)]
-  private readonly waveMaterial = [lakeMaterial(false), lakeMaterial(false, true)]
-  private readonly floor = new T.Mesh(this.bedGeometry[0], this.bedMaterial[0])
-  private readonly surface = new T.Mesh(this.waveGeometry[0], this.waveMaterial[0])
+  private readonly basins = new Map<WaterBodyId, BasinView>()
+  private readonly rings: WaterRippleUniforms = {
+    entries: {value: Array.from({length: maxWaterRipples}, () => new T.Vector4())},
+    active: {value: 0},
+  }
+  private nextRing = 0
+  private clock = 0
+  private lastWake = -Infinity
+  private active: WaterBodyId | null = null
+  private submerged: WaterBody | undefined
+  private climbing = false
+  private nextSplash = 0
+  private readonly splashBursts: Splash[] = Array.from({length:splashSlots}, () => ({
+    body:null,x:0,y:0,z:0,time:-Infinity,strength:0,heading:0,
+  }))
   private readonly dock = launchDock()
-  private readonly swimmer = new T.InstancedMesh(new T.IcosahedronGeometry(1, 1),
-    new T.MeshLambertMaterial(), 12)
   private readonly kayak = new T.Mesh(kayakGeometry(), new T.MeshLambertMaterial({ vertexColors: true }))
-  private readonly fish = new T.InstancedMesh(fishGeometry(), new T.MeshLambertMaterial({side: T.DoubleSide}), 21)
-  private readonly plants = new T.InstancedMesh(plantGeometry(), new T.MeshLambertMaterial({side: T.DoubleSide}), 36)
+  private readonly fish = new T.InstancedMesh(faunaGeometry(), faunaMaterial(), 21)
   private readonly shafts = new T.InstancedMesh(shaftsGeometry(), shaftsMaterial(), 7)
+  private readonly droplets = new T.InstancedMesh(new T.OctahedronGeometry(1), new T.MeshBasicMaterial({
+    transparent:true,opacity:.82,depthWrite:false,forceSinglePass:true,
+  }),splashSlots*splashDroplets)
   private readonly poseMatrix = new T.Object3D()
   private readonly aim = new T.Vector3()
   private readonly eye = new T.Vector3()
   private readonly desiredEye = new T.Vector3()
-  private readonly fog = new T.Fog(0x315b60, 1.4, 45)
-  private readonly deepDay = new T.Color(0x285960)
-  private readonly deepNight = new T.Color(0x15232d)
-  private readonly palette = [0x203b53, 0x27718a, 0x293e46, 0xe89750, 0xc58d66, 0xf0b526, 0x493f34].map(tint => new T.Color(tint))
+  private readonly fog = new T.Fog(0x315b60, 1.1, 39)
+  private readonly deepDay = new T.Color(0x376b71)
+  private readonly deepNight = new T.Color(0x14272e)
 
   constructor(private readonly scene: T.Scene) {
-    this.root.name = 'Lake Bentonville North / recreation'
+    this.root.name = 'Lake Bella Vista / recreation'
     this.root.visible = false
-    this.surface.position.set(northLake.x, 0, northLake.z)
-    this.floor.position.copy(this.surface.position)
-    this.surface.renderOrder = 10
+    this.build(waterBodies.northLake, this.root)
     this.dock.position.set(launchX, 0, launchZ)
-    this.swimmer.frustumCulled = this.fish.frustumCulled = this.shafts.frustumCulled = false
-    for (let i = 0; i < this.plants.count; i++) {
-      const x = launchX + Math.sin(i * 2.399) * (7 + i * 2.1)
-      const z = launchZ - 13 - i * 1.48 - Math.cos(i * 1.9) * 5.6
-      const scale = .71 + i % 5 * .19
-      this.matrix(this.plants, i, x, lakeBottom(x, z) - .035, z, scale, scale, scale, 0, i * .6, 0)
-      const color = new T.Color(i % 3 === 0 ? 0x65723a : i % 3 === 1 ? 0x285239 : 0x55714a)
-      this.plants.setColorAt(i, color)
-    }
+    this.fish.frustumCulled = this.shafts.frustumCulled = false
+    this.kayak.visible = this.fish.visible = this.shafts.visible = false
+    this.droplets.name = 'Water splash droplets'
+    this.droplets.visible = this.droplets.frustumCulled = false
+    this.droplets.renderOrder = 11
+    this.droplets.instanceMatrix.setUsage(T.DynamicDrawUsage)
+    this.scene.add(this.droplets)
     for (let i = 0; i < this.fish.count; i++) {
-      this.fish.setColorAt(i, new T.Color(i % 3 === 0 ? 0xac9562 : i % 3 === 1 ? 0x939f79 : 0x6d887b))
+      this.fish.setColorAt(i, new T.Color(i < 2 ? 0xf0e4ad : i % 3 === 0 ? 0xc8a96b : i % 3 === 1 ? 0x9eaa87 : 0x789b88))
     }
-    this.root.add(this.floor, this.surface, this.dock, this.swimmer, this.kayak, this.fish, this.plants, this.shafts)
-    this.scene.add(this.root)
+    this.root.add(this.dock, this.kayak)
+  }
+
+  private build(body: WaterBody, root = new T.Group()) {
+    const beds = [waterGeometry(body,true,false), waterGeometry(body,true,true)]
+    const tops = [waterGeometry(body,false,false), waterGeometry(body,false,true)]
+    const floors = [waterMaterial(body,true,false,this.rings), waterMaterial(body,true,true,this.rings)]
+    const water = [waterMaterial(body,false,false,this.rings), waterMaterial(body,false,true,this.rings)]
+    const floor = new T.Mesh(beds[0],floors[0]), surface = new T.Mesh(tops[0],water[0])
+    const origin = waterMeshOrigin(body)
+    floor.position.set(origin.x,0,origin.z)
+    surface.position.copy(floor.position)
+    floor.name = body.name + ' / basin'
+    surface.name = body.name + ' / surface'
+    surface.renderOrder = 10
+    root.name = body.name + ' / water'
+    root.add(floor,surface)
+    const basin = {root,floor,surface,beds,tops,floors,water}
+    this.basins.set(body.id,basin)
+    this.scene.add(root)
+    return basin
   }
 
   private matrix(mesh: T.InstancedMesh, index: number, x: number, y: number, z: number, sx: number, sy: number, sz: number,
@@ -358,139 +294,221 @@ export class RegionalWaterView {
     mesh.setMatrixAt(index, pose.matrix)
   }
 
-  private body(index: number, tint: number, x: number, y: number, z: number, sx: number, sy: number, sz: number,
-    pitch = 0, yaw = 0, roll = 0) {
-    this.matrix(this.swimmer, index, x, y, z, sx, sy, sz, pitch, yaw, roll)
-    this.swimmer.setColorAt(index, this.palette[tint])
+  splash(x: number, z: number, strength = 1, body?: WaterBody, heading = 0) {
+    if (![x,z,strength].every(Number.isFinite) || strength <= 0) return
+    this.rings.entries.value[this.nextRing].set(x,z,this.clock,Math.min(strength,1))
+    this.nextRing = (this.nextRing + 1) % maxWaterRipples
+    this.rings.active.value = 1
+    if (!body || waterMargin(body,x,z) < 0) return
+    const burst = this.splashBursts[this.nextSplash]
+    burst.body = body.id
+    burst.x = x
+    burst.y = body.surface + visualWave(body,x,z,this.clock)
+    burst.z = z
+    burst.time = this.clock
+    burst.strength = Math.min(strength,1)
+    burst.heading = heading
+    this.nextSplash = (this.nextSplash + 1) % splashSlots
+  }
+
+  private drawSplash(body: WaterBody | undefined, eye: T.Vector3, time: number, light: number, software: boolean) {
+    this.droplets.visible = false
+    if (!body || this.submerged) return
+    let count = 0
+    for (const burst of this.splashBursts) {
+      const age = time - burst.time
+      if (burst.body !== body.id || age < 0 || age >= splashLifetime ||
+        (eye.x-burst.x)**2 + (eye.z-burst.z)**2 > 20**2) continue
+      const droplets = software ? 5 : splashDroplets
+      const force = .5 + burst.strength
+      for (let i = 0; i < droplets; i++) {
+        const angle = burst.heading + i * 2.39996
+        const speed = (.36 + (i % 4) * .23) * force
+        const rise = (1.05 + (i % 5) * .28) * force
+        const height = .05 + age * (rise - age * 4.9)
+        if (height <= 0) continue
+        const trail = .06 + age * speed
+        const size = (.029 + i % 3 * .012) * force * (1-age/splashLifetime)
+        this.matrix(this.droplets,count++,burst.x+Math.sin(angle)*trail,burst.y+height,burst.z+Math.cos(angle)*trail,
+          size,size*(1.28+Math.abs(rise-age*9.8)*.23),size,Math.PI*.14,angle)
+      }
+    }
+    if (!count) return
+    this.droplets.count = count
+    this.droplets.material.color.setRGB(.66*light,.84*light,.91*light)
+    this.droplets.instanceMatrix.needsUpdate = true
+    this.droplets.visible = true
+  }
+
+  private bodyFor(water: RegionalWater) {
+    const id = water.bodyId
+    return water.mode ? id ? waterBodies[id] : waterBodies.northLake : undefined
   }
 
   camera(camera: T.PerspectiveCamera, water: RegionalWater, time: number, alpha: number, yaw: number, pitch: number,
-    snap: boolean, dt: number) {
+    snap: boolean, dt: number, clip?: WaterCameraClip) {
     const pose = water.sample(alpha)
-    const wave = lakeWave(pose.x, pose.z, time)
-    const beneath = water.mode === 'scuba' && pose.y < waterline - .38
+    const body = this.bodyFor(water) ?? waterBodies.northLake
+    const level = body.surface
+    const wave = visualWave(body,pose.x,pose.z,time)
+    const beneath = !!water.mode && water.mode !== 'kayak' && pose.y < level - .38
     const craft = water.mode === 'kayak'
-    const back = beneath ? .19 : craft ? 4.8 : 3.4
+    const back = beneath ? .19 : craft ? 4.8 : body.room ? 2.75 : 3.4
     const sin = Math.sin(yaw), cos = Math.cos(yaw)
-    const floor = lakeBottom(pose.x, pose.z)
-    const eyeY = beneath ? Math.min(waterline - .19, Math.max(floor + .29, pose.y + .23)) :
-      waterline + wave + (craft ? 1.95 : 1.48) + Math.max(-.31, pitch * back * .71)
+    const ceiling = level - .19
+    const floor = Math.min(ceiling,waterBottom(body,pose.x,pose.z)+.29)
+    const eyeY = beneath ? clamp(pose.y+.23,floor,ceiling) :
+      level + wave + (craft ? 1.95 : 1.48) + Math.max(-.31, pitch * back * .71)
     this.desiredEye.set(pose.x - sin * back, eyeY, pose.z - cos * back)
-    if (snap || (this.eye.y < waterline - .08) !== beneath) this.eye.copy(this.desiredEye)
+    if (snap || (this.eye.y < level - .08) !== beneath) this.eye.copy(this.desiredEye)
     else this.eye.lerp(this.desiredEye, -Math.expm1(-17 * dt))
+    if (beneath) {
+      const eyeFloor = Math.min(ceiling,waterBottom(body,this.eye.x,this.eye.z)+.29)
+      this.eye.y = clamp(this.eye.y,eyeFloor,ceiling)
+    }
+    if (clip) {
+      // Start underwater sweeps inside the swimmer's clear collision sphere.
+      const fromY = beneath ? pose.y + .06 : level + .42
+      const fraction = clip(pose.x,fromY,pose.z,this.eye.x,this.eye.y,this.eye.z)
+      const factor = Number.isFinite(fraction) ? clamp(fraction,0,1) : 1
+      this.eye.set(pose.x+(this.eye.x-pose.x)*factor,fromY+(this.eye.y-fromY)*factor,pose.z+(this.eye.z-pose.z)*factor)
+    }
     camera.position.copy(this.eye)
     const aimDistance = beneath ? 3.9 : 1.85
-    this.aim.set(pose.x + sin * aimDistance, beneath ? this.eye.y - pitch * 3.8 : waterline + .58 - pitch * 1.3, pose.z + cos * aimDistance)
+    this.aim.set(pose.x + sin * aimDistance, beneath ? this.eye.y - pitch * 3.8 : level + .58 - pitch * 1.3, pose.z + cos * aimDistance)
     camera.up.set(0, 1, 0)
     camera.lookAt(this.aim)
   }
 
-  update(camera: T.Camera, water: RegionalWater, time: number, alpha: number, night: number, wet: number, outdoor: boolean, software: boolean) {
-    const position = camera.position
-    this.root.visible = outdoor && northLakeVisible(position.x, position.z)
-    if (!this.root.visible) return
-    const brightness = 1 - night * .81
-    const marine = Math.hypot(position.x - launchX, position.z - (launchZ - 37)) < marineRange
-    const underwater = water.mode === 'scuba' && position.y < waterline - .08
-    const nearShore = Math.hypot(position.x - launchX, position.z - launchZ) < 145
-    const lod = software ? 1 : 0
-    this.floor.geometry = this.bedGeometry[lod]
-    this.surface.geometry = this.waveGeometry[lod]
-    this.floor.material = this.bedMaterial[lod]
-    this.surface.material = this.waveMaterial[lod]
-    this.dock.visible = nearShore
-    this.fish.visible = this.plants.visible = marine && (underwater || !software)
-    this.shafts.visible = underwater && !software && brightness > .33 && wet < .86
-    if (underwater) this.fog.color.copy(this.deepNight).lerp(this.deepDay, brightness * (1 - wet * .43))
-    for (const mesh of [this.floor, this.surface]) {
-      const uniforms = mesh.material.uniforms
-      uniforms.time.value = time
-      uniforms.daylight.value = brightness
-      uniforms.wet.value = wet
-      uniforms.detail.value = software ? 0 : 1
+  private present(body: WaterBody, visible: boolean, time: number, brightness: number, wet: number, software: boolean) {
+    const basin = this.basins.get(body.id)
+    if (!visible) {
+      if (basin) basin.root.visible = false
+      return
     }
+    const {root,floor,surface,beds,tops,floors,water} = basin ?? this.build(body)
+    root.visible = true
+    const lod = Number(software)
+    floor.geometry = beds[lod]
+    surface.geometry = tops[lod]
+    floor.material = floors[lod]
+    surface.material = water[lod]
+    for (const material of [floor.material,surface.material]) {
+      material.uniforms.time.value = time
+      material.uniforms.daylight.value = brightness
+      material.uniforms.wet.value = wet
+    }
+  }
 
-    if (this.fish.visible) {
-      this.fish.count = software ? 9 : 21
+  private fauna(body: WaterBody, eye: T.Vector3, time: number, brightness: number, wet: number, underwater: boolean, software: boolean) {
+    const north = body.id === 'northLake'
+    const creek = body.id === 'colerCreek'
+    const origin = waterMeshOrigin(body)
+    const near = north ? Math.hypot(eye.x-launchX,eye.z-(launchZ-37))<marineRange :
+      creek ? Math.hypot(eye.x-origin.x+51,eye.z-origin.z-32)<65 :
+      Math.hypot(eye.x-319,eye.z+653)<72
+    if (!body.room && near && (underwater || !software || eye.y<6)) {
+      const group = this.basins.get(body.id)?.root
+      if (group && this.fish.parent!==group) group.add(this.fish)
+      this.fish.visible = true
+      this.fish.count = creek ? 5 : software ? 9 : 21
       for (let i = 0; i < this.fish.count; i++) {
-        const school = i % 3
-        const a = time * (.25 + school * .09) + i * .23
-        const x = launchX + [0, -11.2, 13.7][school] + Math.cos(a) * (2.6 + school * 1.28)
-        const z = launchZ - [23, 35, 44][school] + Math.sin(a) * (2 + school * 1.15)
-        const y = Math.max(lakeBottom(x, z) + .43, waterline - .68 - school * .74 + Math.sin(a * 1.7 + i) * .22)
-        const scale = .7 + i % 7 * .072
-        this.matrix(this.fish, i, x, y, z, scale, scale, scale,
-          0, Math.atan2(-Math.sin(a), Math.cos(a)) + Math.sin(a * 9) * .11, 0)
+        const school = i % 3, turtle = i < 2
+        const a = time * (turtle ? .15 : .25 + school * .09) + i * .69
+        const centerX = north ? launchX + [0,-11.2,13.7][school] : creek ? -1083 - school * 8 : 315-school*12.4
+        const centerZ = north ? launchZ - [23,35,44][school] : creek ? 1043 + school * 5.2 : -657-school*3.7
+        const x = centerX+Math.cos(a)*(creek ? 1.1 : 2.6+school*1.28)
+        const z = centerZ+Math.sin(a)*(creek ? .55 : 2+school*1.15)
+        const floor = waterBottom(body,x,z)
+        const depth = creek ? .16 : turtle ? .66 : .79 + school*.55
+        const y = Math.min(body.surface-.10,Math.max(floor+.17,body.surface-depth+Math.sin(a*1.7+i)*.12))
+        const scale = (creek ? .42 : .84) + i % 7 * .06
+        this.matrix(this.fish,i,x,y,z,scale,scale,scale,0,Math.atan2(-Math.sin(a),Math.cos(a))+Math.sin(a*9)*.11,0)
       }
       this.fish.instanceMatrix.needsUpdate = true
-    }
+    } else this.fish.visible = false
 
-    if (this.shafts.visible) {
-      this.shafts.material.uniforms.light.value = brightness * (1 - wet * .81)
-      for (let i = 0; i < this.shafts.count; i++) {
-        const x = position.x + Math.sin(i * 2.4) * (3 + i * 2)
-        const z = position.z + Math.cos(i * 2.4) * (4 + i * 1.73)
-        const ceiling = Math.min(8, Math.max(.7, waterline - lakeBottom(x, z)))
-        this.matrix(this.shafts, i, x, waterline - ceiling * .51, z, 3.2 + i * .34, ceiling, 1,
-          .15, Math.atan2(position.x - x, position.z - z), .17 + Math.sin(time * .4 + i) * .09)
-      }
-      this.shafts.instanceMatrix.needsUpdate = true
+    this.shafts.visible = underwater && brightness > .38 && wet < .86
+    if (!this.shafts.visible) return
+    const group = this.basins.get(body.id)?.root
+    if (group && this.shafts.parent!==group) group.add(this.shafts)
+    this.shafts.count = software ? 3 : 7
+    this.shafts.material.uniforms.light.value = brightness * (1-wet*.81) * (body.room ? .45 : 1)
+    for (let i = 0; i < this.shafts.count; i++) {
+      const x = eye.x + Math.sin(i*2.4)*(body.room ? .9+i*.55 : 3+i*2)
+      const z = eye.z + Math.cos(i*2.4)*(body.room ? 1.2+i*.35 : 4+i*1.73)
+      const height = Math.min(8,Math.max(.15,body.surface-waterBottom(body,x,z)))
+      this.matrix(this.shafts,i,x,body.surface-height*.51,z,3.0+i*.32,height,1,.15,
+        Math.atan2(eye.x-x,eye.z-z),.17+Math.sin(time*.4+i)*.09)
     }
+    this.shafts.instanceMatrix.needsUpdate = true
+  }
 
-    const pose = water.sample(alpha)
-    const craft = water.mode === 'kayak'
-    this.kayak.visible = craft
-    this.swimmer.visible = !!water.mode && !underwater
-    if (!water.mode) return
-    const wave = lakeWave(pose.x, pose.z, time)
-    const baseY = pose.y + wave
-    this.kayak.position.set(pose.x, baseY + .12, pose.z)
-    this.kayak.rotation.set(wave * .38, pose.yaw, pose.roll + wave * .62, 'YXZ')
-    if (!this.swimmer.visible) return
+  update(camera: T.Camera, water: RegionalWater, time: number, alpha: number, night: number, wet: number, outdoor: boolean,
+    software: boolean, context: WaterVisualContext = {}) {
+    if (time < this.clock) {
+      for (const entry of this.rings.entries.value) entry.w = 0
+      for (const burst of this.splashBursts) burst.body = null
+      this.lastWake = -Infinity
+      this.climbing = false
+    }
+    this.clock = time
+    const position = camera.position
+    const brightness = 1 - night * .81
+    const active = this.bodyFor(water)
+    const body = active ?? (outdoor ? (northLakeVisible(position.x,position.z) ? waterBodies.northLake :
+      views.find(view => waterVisible(view,position.x,position.z))) : undefined)
+    this.present(waterBodies.northLake,outdoor&&northLakeVisible(position.x,position.z),time,brightness,wet,software)
+    for (const other of views) {
+      const visible = other.room ? context.room === other.room : outdoor && waterVisible(other,position.x,position.z)
+      this.present(other,visible,time,other.room ? .94 : brightness,other.room ? 0 : wet,software)
+    }
+    this.dock.visible = this.root.visible && Math.hypot(position.x-launchX,position.z-launchZ)<145
+    this.submerged = active && water.mode!=='kayak' && position.y<active.surface-.08 ? active : undefined
+    if (this.submerged) {
+      const underLight = this.submerged.room ? .85 : brightness * (1 - wet * .43)
+      this.fog.color.copy(this.deepNight).lerp(this.deepDay,underLight)
+      this.fog.far = this.submerged.room ? 31 : this.submerged.id === 'colerCreek' ? 21 : 43
+    }
+    if (body) this.fauna(body,position,time,body.room ? .9 : brightness,body.room ? 0 : wet,!!this.submerged,software)
+    else this.fish.visible = this.shafts.visible = false
 
-    const sin = Math.sin(pose.yaw), cos = Math.cos(pose.yaw)
-    const stroke = Math.sin(pose.stroke)
-    const effort = clamp(pose.speed / (craft ? 3.2 : 1.6), 0, 1)
-    const fit = (index: number, tint: number, x: number, y: number, z: number, sx: number, sy: number, sz: number,
-      tilt = 0, roll = 0) => {
-      this.body(index, tint, pose.x + x * cos + z * sin, baseY + y, pose.z - x * sin + z * cos, sx, sy, sz, tilt, pose.yaw, roll)
+    this.rings.active.value = Number(this.rings.entries.value.some(entry => entry.w>0 && time-entry.z>=0 && time-entry.z<2.1))
+    const motion = context.wake
+    if (motion && motion.speed>.35 && time-this.lastWake>.27 && waterBodyAt(motion.x,motion.z,context.room)) {
+      this.splash(motion.x,motion.z,Math.min(.66,motion.speed*.21))
+      this.lastWake = time
     }
-    if (craft) {
-      fit(0, 0, 0, .44, -.12, .27, .35, .19, .1)
-      fit(1, 3, 0, .54, -.075, .276, .26, .16, .1)
-      fit(2, 4, 0, .89, -.055, .145, .175, .145)
-      fit(3, 1, 0, 1.00, -.086, .158, .09, .159)
-      for (const direction of [-1, 1]) {
-        const index = direction === -1 ? 4 : 7
-        fit(index, 0, direction * .31, .57 + direction * stroke * .08, .172, .102, .103, .25, .2)
-        fit(index + 1, 4, direction * .52, .57 + direction * stroke * .15, .40, .083, .09, .093)
-        fit(index + 2, 5, direction * .94, .57 + direction * stroke * .28, .40, .23, .034, .12, 0, .3 * stroke)
-      }
-      fit(10, 6, 0, .57, .40, .98, .025, .024, 0, stroke * .32)
-      this.swimmer.count = 11
-    } else {
-      fit(0, 0, 0, -.16, .07, .25, .18, .40)
-      fit(1, 1, 0, -.075, .14, .25, .14, .31)
-      fit(2, 4, 0, .103, .43, .145, .165, .137)
-      fit(3, 2, 0, .187, .405, .15, .072, .143)
-      for (const direction of [-1, 1]) {
-        const index = direction === -1 ? 4 : 8
-        const reach = direction * stroke * effort
-        const wing = .23 + .08 * (1 - effort)
-        fit(index, 0, direction * wing, -.035 + Math.max(0, reach) * .17, .21 + reach * .35, .10, .092, .28,
-          reach * -.53, direction * .20)
-        fit(index + 1, 4, direction * (wing + .10), -.035 + Math.max(0, reach) * .20, .36 + reach * .50, .075, .058, .11)
-        fit(index + 2, 0, direction * .108, -.17 + reach * .064, -.46, .091, .075, .28, reach * .25)
-        fit(index + 3, 2, direction * .11, -.19 + reach * .097, -.71, .102, .061, water.mode === 'scuba' ? .25 : .14, reach * .27)
-      }
-      this.swimmer.count = 12
+    if (active && this.active!==active.id) {
+      const root = this.basins.get(active.id)?.root
+      if (root) root.add(this.kayak)
+      this.splash(water.pose.x,water.pose.z,.82,active,water.pose.yaw)
     }
-    this.swimmer.instanceMatrix.needsUpdate = true
-    if (this.swimmer.instanceColor) this.swimmer.instanceColor.needsUpdate = true
+    this.active = active?.id ?? null
+    this.kayak.visible = false
+    const climbing = water.climbProgress > 0
+    if (active) {
+      const pose = water.sample(alpha)
+      if (climbing && !this.climbing) this.splash(pose.x,pose.z,.58,active,pose.yaw)
+      if (!this.submerged && !climbing && pose.speed>.27 && time-this.lastWake>(water.mode==='kayak'?.34:.24)) {
+        const side = Math.sin(pose.stroke)>0 ? 1 : -1
+        this.splash(pose.x+Math.cos(pose.yaw)*side*.45,pose.z-Math.sin(pose.yaw)*side*.45,
+          Math.min(.68,.22+pose.speed*.12),active,pose.yaw)
+        this.lastWake = time
+      }
+      if (water.mode === 'kayak') {
+        const wave = visualWave(active,pose.x,pose.z,time)
+        this.kayak.visible = true
+        this.kayak.position.set(pose.x,pose.y+wave+.12,pose.z)
+        this.kayak.rotation.set(wave*.38,pose.yaw,pose.roll+wave*.62,'YXZ')
+      }
+    }
+    this.climbing = climbing
+    this.drawSplash(body,position, time, body?.room ? .95 : Math.max(.39,brightness),software)
   }
 
   render(camera: T.Camera, draw: () => void) {
-    if (!this.root.visible || camera.position.y >= waterline - .08) {
+    if (!this.submerged || camera.position.y >= this.submerged.surface - .08) {
       draw()
       return
     }

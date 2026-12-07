@@ -7,6 +7,8 @@ export type AirStage = 'freefall' | 'canopy' | 'glide'
 export interface AirPose {
   x:number; y:number; z:number; yaw:number; pitch:number; roll:number; speed:number
 }
+export type AirSweep = (from:Readonly<AirPose>, to:Readonly<AirPose>, stage:AirStage) =>
+  {fraction:number;landable:boolean}|null
 type AirResult = {x:number;z:number;yaw:number;score:number;cash:number;reason:'landed'|'assisted'|'cancelled'}
 type AirSave = {version:1;best:Record<AirMode,number>;paid:Record<AirMode,boolean>}
 type Wind = {x:number;z:number}
@@ -68,7 +70,8 @@ export class RegionalAir {
     return this.finish('cancelled')
   }
 
-  step(dt:number,input:{steer:number;trim:number},wind:Wind,canLand?:(x:number,z:number)=>boolean):AirResult|null {
+  step(dt:number,input:{steer:number;trim:number},wind:Wind,
+    canLand?:(x:number,z:number,y:number)=>boolean,collide?:AirSweep):AirResult|null {
     if(!this.flightStage||!Number.isFinite(dt)||dt<=0||dt>.125)return null
     Object.assign(this.previous,this.current)
     this.elapsed+=dt
@@ -90,10 +93,20 @@ export class RegionalAir {
     p.z+=(Math.cos(p.yaw)*p.speed+finite(wind.z,16)*drift)*dt
     p.y+=this.descent*dt
 
+    const hit=collide?.(this.previous,p,this.flightStage)
+    if(hit){
+      const fraction=Number.isFinite(hit.fraction)?clamp(hit.fraction,0,1):0
+      const descending=p.y<this.previous.y
+      p.x=mix(this.previous.x,p.x,fraction);p.y=mix(this.previous.y,p.y,fraction);p.z=mix(this.previous.z,p.z,fraction)
+      return this.finish(hit.landable&&descending&&this.canLand(p,canLand)?'landed':'assisted')
+    }
     if(this.elapsed>=maxSeconds||(p.x-airfield.x)**2+(p.z-airfield.z)**2>maxRadius**2)return this.finish('assisted')
-    if(p.y>.45)return null
-    const calmLanding=canLand?.(p.x,p.z)??Math.hypot(p.x-airTarget.x,p.z-airTarget.z)<30
-    return this.finish(calmLanding?'landed':'assisted')
+    if(collide||p.y>.45)return null
+    return this.finish(this.canLand(p,canLand)?'landed':'assisted')
+  }
+
+  private canLand(p:AirPose,check?:(x:number,z:number,y:number)=>boolean) {
+    return check?.(p.x,p.z,p.y)??Math.hypot(p.x-airTarget.x,p.z-airTarget.z)<30
   }
 
   private finish(reason:AirResult['reason']):AirResult {
