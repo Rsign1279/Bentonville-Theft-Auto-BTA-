@@ -337,7 +337,7 @@ try {
     const observer=observe(page),driver=new Driver(page,job),report={};
     try{
       await page.goto(entry,{waitUntil:'networkidle'});
-      await page.getByRole('button',{name:'Start new game'}).click();
+      await page.getByRole('button',{name:replayMode?'Start new game':'Explore in free roam'}).click();
       assert.equal(await page.evaluate(()=>typeof window.__game.travel),'undefined','playthrough cannot use staging hooks');
       await page.waitForFunction(()=>window.__game.debug().screen==='playing',null,{polling:50});
       report.adapter=await adapter(page);

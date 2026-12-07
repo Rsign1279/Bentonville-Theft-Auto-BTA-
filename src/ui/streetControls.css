@@ -86,3 +86,10 @@
     top: calc(var(--hud-top) + 35px);
   }
 }
+
+@media (pointer: coarse) and (min-width: 520px) and (max-width: 660px) and (max-height: 430px) {
+  .oz-hud:has(.oz-readout:not([hidden])) .oz-street-touch:has([data-ui="detourCrew"]:not([hidden])) {
+    right: calc(var(--hud-right) + var(--dashboard-size) + 5px);
+    flex-direction: column;
+  }
+}

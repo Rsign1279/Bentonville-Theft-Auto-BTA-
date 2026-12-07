@@ -85,6 +85,10 @@ Same projection; Crystal Bridges (real ~1.1 km N, game (429, -670)) sets the nor
 
 | Feature | Implementation | Verification |
 | --- | --- | --- |
+| Main story | The Bentonville Detour is the primary campaign. The title offers story progression, Free Roam, and access to the existing invite-only crew stories. | Title, pause, and save paths are covered by campaign browser checks. |
+| Opening and dialogue | The opening moves from the Square to Torres Repair with Raul, Samantha, and Maya. In-engine framing accompanies key conversations. Locally installed voices play the captioned dialogue where supported. | Voice director and camera checks. Subtitles give access to every authored exchange. |
+| Characters and phone | Original story looks distinguish the leads. Profiles and their weekend notes unlock by mission progress. Scripted story texts appear in the Detour app. | Profile, appearance, and phone checks. |
+| Results and checkpoints | The mission result reports the actual payout. The campaign keeps the lead, location, vehicle, and completed choices in the saved journal. The patrol and clinic screens offer a checkpoint retry. | Campaign source and browser recovery checks. |
 | Nine-mission festival weekend | Raul and Samantha investigate the changed delivery from Friday night to Sunday closing. Three vendor interviews, the parallel loading-bay and board handoff, a final van return, and two Maya outcomes. | Campaign source tests cover all nine missions and both endings. [Full mission list](docs/DETOUR.md#festival-weekend) |
 | Distinct leads and switching | Original Raul and Samantha appearances. Intro missions select the lead. **Meet at the Shop** unlocks free-roam switching at saved positions. The keyboard, crew wheel and phone expose the permitted switches. | Campaign and lead source tests. Detour browser playthrough. |
 | Meet Up and local exploration | Walk together, ride with a nearby passenger, stop for food and split up at stored positions. Maya check-ins, vendor consent, recognition and festival permission change later paths. | Campaign and lead source tests. Detour browser playthrough. |

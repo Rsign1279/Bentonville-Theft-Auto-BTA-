@@ -44,7 +44,10 @@ function parallel(id: string, objective: string, raul: readonly Step[], samantha
   return {kind: 'parallel', id, objective, raul, samantha}
 }
 
-const {raul, maya, garage, organizer, dispatcher, formerDispatcher, eli, contractor, rosa, ada, wes, trailSteward} = DETOUR_NAMES
+const {
+  raul, maya, garage, organizer, dispatcher, formerDispatcher, eli, contractor, rosa, ada, wes,
+  pickupVolunteer, loadingAttendant, deskVolunteer, plazaVolunteer, squareVolunteer, lotAttendant, stageVolunteer, trailSteward,
+} = DETOUR_NAMES
 const [, signalStory, rainStory] = DETOUR_STORY_IDS
 const [, signalTitle, rainTitle] = DETOUR_STORY_TITLES
 
@@ -59,11 +62,11 @@ export const DETOUR_MISSIONS: readonly Mission[] = [
         effects: [{vehicle: 'van', at: 'vanBay'}],
       }),
       drive('reach-the-square', 'Drive Maya’s van to the pickup near the Square', ['casePickup']),
-      talk('collect-case', 'Pick up the sealed case', 'raul', 'casePickup', 'Pickup volunteer', 'case'),
+      talk('collect-case', 'Pick up the sealed case', 'raul', 'casePickup', pickupVolunteer, 'case'),
       drive('head-for-festival', 'Follow the original festival delivery route', ['reroute']),
       beat('route-change', 'Delivery rerouted', 'Delivery update. Take the case to the south loading bay.', 2.6),
       drive('loading-bay', 'Drive to the new loading bay', ['deliveryTurn', 'loadingApron']),
-      talk('check-handoff', 'Check the pickup code at the bay', 'raul', 'loadingBay', 'Loading attendant', 'loader'),
+      talk('check-handoff', 'Check the pickup code at the bay', 'raul', 'loadingBay', loadingAttendant, 'loader'),
       beat('organizer-rings', 'Incoming call', 'Nora is calling about the pickup.', 2.6, {speaker: organizer}),
       talk('answer-organizer', 'Answer the organizer’s call', 'raul', 'loadingBay', organizer, 'noraCall'),
       drive('back-street-chase', 'Keep the case and take the back streets toward the shop', [
@@ -78,10 +81,10 @@ export const DETOUR_MISSIONS: readonly Mission[] = [
     startAt: 'garage', placements: {samantha: 'checkIn'},
     steps: [
       beat('rewind', 'Friday · Twenty minutes earlier', 'Samantha is checking in the last festival deliveries.', 2.5),
-      talk('review-reroutes', 'Review the three route changes at check-in', 'samantha', 'checkIn', 'Desk volunteer', 'checkIn'),
-      talk('plaza-volunteer', 'Ask the plaza volunteer about the change slips', 'samantha', 'plazaVolunteer', 'Plaza volunteer', 'plazaVolunteer'),
+      talk('review-reroutes', 'Review the three route changes at check-in', 'samantha', 'checkIn', deskVolunteer, 'checkIn'),
+      talk('plaza-volunteer', 'Ask Ben about the change slips', 'samantha', 'plazaVolunteer', plazaVolunteer, 'plazaVolunteer'),
       walk('cross-grounds', 'Walk from the plaza to the Square', 'samantha', ['squareVolunteer']),
-      talk('square-volunteer', 'Read the original dispatch folder', 'samantha', 'squareVolunteer', 'Square volunteer', 'squareVolunteer'),
+      talk('square-volunteer', 'Read Priya’s original dispatch folder', 'samantha', 'squareVolunteer', squareVolunteer, 'squareVolunteer'),
       talk('find-dispatcher', 'Find the dispatcher who approved the changes', 'samantha', 'dispatchTent', dispatcher, 'theo'),
       talk('call-raul', 'Call Raul before he hands over the case', 'samantha', 'dispatchTent', raul, 'samanthaCall'),
     ],
@@ -119,7 +122,7 @@ export const DETOUR_MISSIONS: readonly Mission[] = [
       beat('missing-van-report', 'Saturday · The wrong van', 'Maya’s van was reported missing. She is staffing the roadside assistance booth and has the signed loan slip.', 3.4),
       drive('drive-to-lot', 'Reach Maya’s satellite parking booth', ['roadsideParking']),
       talk('get-loan-slip', 'Ask Maya for the signed loan slip', 'raul', 'roadsideBooth', maya, 'loanSlip'),
-      talk('lot-choice', 'Talk to the attendant by the utility cart', 'raul', 'lotCart', 'Lot attendant', 'wrongVan'),
+      talk('lot-choice', 'Talk to Devon by the utility cart', 'raul', 'lotCart', lotAttendant, 'wrongVan'),
       beat('wait-for-maya', 'Wait for Maya to verify the loan', 'Maya takes the signed slip to the lot attendant.', 2.4),
       talk('van-cleared', 'Check what Maya told the lot attendant', 'raul', 'roadsideBooth', maya, 'clearedVan'),
       drive('main-exit', 'Leave through the main exit with the loan cleared', ['lotExit'], {next: 'lot-finish'}),
@@ -186,7 +189,7 @@ export const DETOUR_MISSIONS: readonly Mission[] = [
     startAt: 'rosaStall',
     steps: [
       beat('eli-rings', 'Incoming call', 'Eli is calling about the case.', 2.6, {speaker: eli}),
-      talk('get-eli-offer', 'Answer Eli’s call about the handoff', 'raul', 'rosaStall', 'Incoming call', 'eliOffer'),
+      talk('get-eli-offer', 'Answer Eli’s call about the handoff', 'raul', 'rosaStall', eli, 'eliOffer'),
       parallel('sunday-handoff', 'Keep Eli at the bay while Nora receives the records', [
         drive('drive-to-handoff', 'Take the case to the original loading bay', ['loadingApron']),
         talk('wait-for-eli', 'Meet Eli at the bay and wait for his call', 'raul', 'loadingBay', eli, 'waitHandoff'),
@@ -202,7 +205,7 @@ export const DETOUR_MISSIONS: readonly Mission[] = [
         go('walkway', 'Use the public walkway around the service checkpoint', 'raul', 'backGate', 'foot'),
         go('crew-entrance', 'Meet Nora outside the festival board', 'raul', 'board', 'foot'),
       ], [
-        talk('volunteer-permit', 'Ask the volunteer desk to clear Raul’s festival access', 'samantha', 'checkIn', 'Gate volunteer', 'permit', {
+        talk('volunteer-permit', 'Ask Leah to clear Raul’s festival access', 'samantha', 'checkIn', deskVolunteer, 'permit', {
           effects: [{flag: 'volunteerPermit'}],
         }),
         talk('invite-rosa', 'Ask Rosa to stay for the board', 'samantha', 'rosaStall', rosa, 'rosaClosing', {
@@ -228,7 +231,7 @@ export const DETOUR_MISSIONS: readonly Mission[] = [
     steps: [
       talk('board-correction', 'Hear the board’s decision and Nora’s correction', 'samantha', 'board', organizer, 'sundayBoard'),
       walk('watch-lights', 'Walk to the closing show', 'samantha', ['plaza', 'stage']),
-      talk('run-lights', 'Give the stage crew the manual lighting cue', 'samantha', 'stage', 'Stage volunteer', 'manualLights'),
+      talk('run-lights', 'Give the stage crew the manual lighting cue', 'samantha', 'stage', stageVolunteer, 'manualLights'),
       beat('closing-show', 'Sunday · The closing lights', 'The lights come on by hand. The festival crew takes a bow.', 3.8, {
         effects: [{hour: 19.2}],
       }),
@@ -265,7 +268,7 @@ export const DETOUR_STORIES: Readonly<Record<string, readonly Mission[]>> = {
             effects: [{vehicle: 'van', at: 'vanBay'}],
           }),
           drive('signal-delivery', 'Bring the spare board to the service pullout', ['stageLoad']),
-          talk('signal-install', 'Show the stage volunteer the spare board', 'raul', 'stage', 'Stage volunteer', 'signalVerify'),
+          talk('signal-install', 'Show Emerson the spare board', 'raul', 'stage', stageVolunteer, 'signalVerify'),
         ], [
           talk('signal-brief', 'Hear which lantern walk entrances need help', 'samantha', 'checkIn', organizer, 'signalDesk'),
           walk('check-arrows', 'Check the arrows from the plaza and the Square', 'samantha', ['plaza', 'square']),

@@ -1,0 +1,113 @@
+.oz-page.oz-profiles-page {
+  width: min(760px, 100%);
+}
+
+.oz-profile-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.oz-profile-heading .oz-eyebrow, .oz-profile-card .oz-eyebrow {
+  color: var(--amber);
+}
+
+.oz-profile-heading .oz-link {
+  min-height: 44px;
+  white-space: nowrap;
+}
+
+.oz-profile-layout {
+  display: grid;
+  grid-template-columns: minmax(150px, 1fr) minmax(0, 2.2fr);
+  gap: clamp(12px, 2.3vw, 28px);
+  align-items: start;
+}
+
+.oz-profile-roster {
+  display: grid;
+  gap: 4px;
+  max-height: min(58vh, 28rem);
+  padding: 4px 4px 6px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+
+.oz-profile-roster button {
+  display: grid;
+  gap: 2px;
+  min-height: 47px;
+  padding: 7px 12px;
+  border: 1px solid #99b3a144;
+  border-left: 3px solid transparent;
+  background: #162722ed;
+  color: var(--paper);
+  text-align: left;
+}
+
+.oz-profile-roster button[aria-pressed='true'] {
+  border-left-color: var(--amber);
+  background: #2d392b;
+}
+
+.oz-profile-roster button:hover, .oz-profile-roster button:focus-visible {
+  outline: 2px solid var(--paper);
+  outline-offset: 0;
+}
+
+.oz-profile-roster button span {
+  color: #cad8ca;
+  font-size: 12px;
+}
+
+.oz-profile-card {
+  min-width: 0;
+  padding: clamp(16px, 3vw, 28px);
+  border: 1px solid #a6b8a051;
+  border-top: 3px solid var(--amber);
+  background: linear-gradient(145deg, #1e3029, #12201d);
+  color: #e5e4d7;
+}
+
+.oz-profile-card h3 {
+  margin: 7px 0 12px;
+  font: normal clamp(23px, 3.2vw, 40px)/1.04 Georgia, serif;
+  color: var(--paper);
+}
+
+.oz-profile-card p, .oz-profile-card dd {
+  max-width: 48ch;
+  line-height: 1.55;
+}
+
+.oz-profile-notes {
+  margin: 16px 0 0;
+}
+
+.oz-profile-notes div {
+  margin-top: 12px;
+  padding-top: 9px;
+  border-top: 1px solid #a6b8a044;
+}
+
+.oz-profile-notes dt {
+  color: #f2ce93;
+  font-weight: 700;
+}
+
+.oz-profile-notes dd {
+  margin: 4px 0 0;
+}
+
+.oz-profile-progress {
+  margin: 12px 4px 0;
+  color: #d4d7ca;
+  font-size: 12px;
+}
+
+@media (max-width: 520px) {
+  .oz-profile-layout { grid-template-columns: minmax(0, 1fr); }
+  .oz-profile-roster { display: flex; max-height: none; }
+  .oz-profile-roster button { flex: 0 0 9rem; min-height: 54px; }
+}

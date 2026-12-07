@@ -1,13 +1,14 @@
 import {Frustum,Matrix4,Sphere,type Camera} from 'three';
 import type {Models} from '../entities/models';
 import {Ped} from '../entities/ped';
+import {detourCastLook} from '../systems/detour/castLooks';
 import {DETOUR_PLACES} from '../systems/detour/places';
 import type {FestivalBarrier,FestivalDay} from './detourBarriers';
 
 type Shape='box'|'round'|'lamp';
 type Part=[Shape,number,number,number,number,number,number,number,number?,number?,number?];
 type Point={x:number;z:number};
-export type FestivalPose=Point&{yaw?:number;variant?:number};
+export type FestivalPose=Point&{yaw?:number;variant?:number;name?:string};
 type Cluster=Point&{yaw:number;radius:number;parts:readonly Part[];days?:readonly FestivalDay[]};
 type FestivalFrame={barriers:readonly FestivalBarrier[];elapsed:number;tail?:FestivalPose|null;escort?:FestivalPose|null;objective?:FestivalPose|null};
 
@@ -248,7 +249,7 @@ export class FestivalDressing {
     const y=this.groundHeight(x,z),before=models.remaining('box');
     this.actor.variant=variant;
     this.actor.life=elapsed;
-    this.actor.draw(models,{x,y,z,yaw,stride:elapsed*4.7,pace:walking?.34:0});
+    this.actor.draw(models,{x,y,z,yaw,stride:elapsed*4.7,pace:walking?.34:0,palette:detourCastLook(pose.name)});
     this.free.box-=before-models.remaining('box');
     this.free.round--;
     if(marker){

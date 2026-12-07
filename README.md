@@ -1,6 +1,6 @@
 # Bentonville Getaway 6ix
 
-Explore downtown Bentonville, Arkansas on foot or behind the wheel, then pick up replayable jobs from the field map. The Square, the Walmart Museum and Walton's 5–10, and the water tower and brick church are modeled after local landmarks. The street layout is adapted for play, with fictional vehicles, businesses, and contracts.
+Start The Bentonville Detour, a nine-mission story about a rerouted delivery and a festival weekend. Explore downtown Bentonville, Arkansas on foot or behind the wheel in Free Roam, and pick up replayable jobs from the field map. The Square, the Walmart Museum and Walton's 5–10, and the water tower and brick church are modeled after local landmarks. The street layout is adapted for play, with fictional vehicles, businesses, and contracts.
 
 After starting the production preview, [open the local game](http://127.0.0.1:4173).
 
@@ -64,7 +64,7 @@ In solo play, contextual actions include taking eligible civilian vehicles, tipp
 
 ## The Bentonville Detour
 
-Open **The Bentonville Detour** from the title or pause menu. Raul and Samantha follow a rerouted delivery through nine missions over one festival weekend. Play solo or share the lead seats in an invite-only lobby. Use the field phone to mark objectives, start the next mission and keep Maya updated. [Campaign and controls](docs/DETOUR.md)
+A new game opens the main story. Raul and Samantha follow a rerouted delivery through nine missions over one festival weekend. Continue resumes your saved session. Choose **Explore in free roam** from the title screen to play regular Bentonville while keeping the Detour journal. The pause menu's **Characters** page adds cast notes as you play, and the Detour app on the field phone keeps unlocked calls and texts. Story dialogue has subtitles and on-device speech where available. Play solo or share the lead seats in an invite-only lobby. [Campaign and controls](docs/DETOUR.md)
 
 ## Invite-only online play
 
@@ -93,6 +93,7 @@ npm run preview -- --port 4173 --strictPort
 # With preview running, in another shell:
 npm run verify:contracts
 npm run verify:gpu
+VERIFY_RENDERER=swiftshader node tools/verify-detour-opening.mjs
 VERIFY_RENDERER=swiftshader node tools/verify-detour.mjs
 ```
 

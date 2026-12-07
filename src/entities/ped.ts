@@ -4,6 +4,14 @@ import {drawDetailedFace} from './detailedFace';
 import {defaultLeadAppearance,drawLeadHair,type LeadAppearance} from './leadAppearance';
 export const jackets=[0xe5933b,0xb8aaa0,0x456e70,0x995b50,0x7b8171,0xd0a568,0x69819a];
 export const skins=[0xb98260,0xdca783,0x966247,0xe3ba92,0xa16c4e];
+export type PedPalette={
+  readonly jacket:number;
+  readonly trousers:number;
+  readonly trim:number;
+  readonly skin:number;
+  readonly hair:number;
+  readonly sleeves?:number;
+};
 export class Ped {
   x=0;z=0;y=0;yaw=0;stride=0;pace=0;active=true;stun=0;crouch=false;rider=false;hero=false;cop=false;look=0;
   streetFall=0;streetWard=0;streetDizzy=false;
@@ -12,17 +20,21 @@ export class Ped {
   protected heroAppearance:LeadAppearance=defaultLeadAppearance;
   constructor(public variant=0){}
   animate(dt:number,speed:number){this.life+=dt;this.stride+=dt*speed*(this.rider?2:3.9);this.pace+=((Math.min(1,speed/2.4))-this.pace)*Math.min(1,dt*14)}
-  draw(m:Models,pose:{x:number;y:number;z:number;yaw:number;stride?:number;pace?:number;roll?:number;pitch?:number}=this){
+  draw(m:Models,pose:{x:number;y:number;z:number;yaw:number;stride?:number;pace?:number;roll?:number;pitch?:number;palette?:PedPalette}=this){
     if(!this.active)return;
     const phase=pose.stride??this.stride,pace=pose.pace??this.pace;
     const swing=Math.sin(phase)*pace,bob=Math.abs(Math.cos(phase))*pace*.045;
     const outfit=this.heroAppearance;
-    const pants=this.cop?0x242d3c:this.hero?outfit.trousers:0x45505a, shirt=this.cop?0x36495c:this.hero?outfit.jacket:jackets[this.variant%jackets.length];
-    const skin=(this.hero?outfit.skin:undefined)??skins[this.variant%skins.length];
+    const named=this.hero||this.cop?undefined:pose.palette;
+    const pants=this.cop?0x242d3c:this.hero?outfit.trousers:named?.trousers??0x45505a;
+    const shirt=this.cop?0x36495c:this.hero?outfit.jacket:named?.jacket??jackets[this.variant%jackets.length];
+    const skin=(this.hero?outfit.skin:named?.skin)??skins[this.variant%skins.length];
+    const hairTint=named?.hair??0x493a2e;
     const height=(this.hero?outfit.height:undefined)??1;
     const width=(this.hero?outfit.bodyWidth:undefined)??height;
     const faceWidth=(this.hero?outfit.faceWidth:undefined)??1, faceLength=(this.hero?outfit.faceLength:undefined)??1;
     const sleeves=this.hero?outfit.sleeves:undefined;
+    const sleeveTint=sleeves??named?.sleeves??shirt;
     const looseHair=this.hero&&outfit.hairStyle!==undefined&&outfit.hairStyle!=='cap';
     const tailored=looseHair||(this.hero&&outfit.bodyWidth!==undefined);
     const fall=this.streetFall,ward=this.streetWard;
@@ -35,9 +47,9 @@ export class Ped {
     m.part('box',0,.99,0,.35,.28,.24,pants);
     m.part('box',0,1.29,.007,.43,.46,.29,shirt,this.crouch?.24:0);
     if(detail&&!m.compactFaceDetail){
-      for(let side=-1;side<=1;side+=2)m.part('round',side*.222,1.44,.007,.079,.090,.083,sleeves??shirt,0,0,side*.2);
+      for(let side=-1;side<=1;side+=2)m.part('round',side*.222,1.44,.007,.079,.090,.083,sleeveTint,0,0,side*.2);
     }
-    m.part('box',0,1.12,0,.426,.062,.294,tailored?outfit.trim:this.hero?0x99623b:0x323c40);
+    m.part('box',0,1.12,0,.426,.062,.294,tailored?outfit.trim:this.hero?0x99623b:named?.trim??0x323c40);
     if(tailored){
       m.part('box',0,1.30,.154,.018,.394,.013,0xc9bda1);
       m.part('box',.116,1.37,.154,.085,.021,.014,outfit.trim);
@@ -45,11 +57,11 @@ export class Ped {
     m.part('box',0,1.53,.025,.135,.1,.13,skin);
     const bareHead=detail&&!this.hero&&!this.cop;
     if(detail)drawDetailedFace(m,{x:0,y:1.685,z:.04,yaw:0,roll:0,width:faceWidth,length:faceLength,
-      skin,hair:looseHair?outfit.hair:bareHead?0x493a2e:undefined,bareHead,seed:this.variant,time,pace});
+      skin,hair:looseHair?outfit.hair:bareHead?hairTint:undefined,bareHead,seed:this.variant,time,pace});
     else m.part('round',0,1.685,.035,.15*faceWidth,.19*faceLength,.14,skin);
     if(looseHair)drawLeadHair(m,outfit,0,1.722,.052,0,0,swing*.16);
     else if(!bareHead){
-      m.part('box',0,1.827,.016,.27,.12,.23,this.cop?0x222e3a:this.hero?outfit.cap:0x493a2e);
+      m.part('box',0,1.827,.016,.27,.12,.23,this.cop?0x222e3a:this.hero?outfit.cap:hairTint);
       if(this.hero||this.cop)m.part('box',0,1.795,.135,.283,.035,.135,this.cop?0x222e3a:outfit.cap);
     }
     if(!detail){
@@ -66,7 +78,7 @@ export class Ped {
       m.part('box',s*.109,y2-.045,z2+.052,.17,.115,.283,0x383736);
       const arm=this.rider?-1.04:s*swing*.62-(this.crouch?.4:.08)-ward*.99-fall*.36;
       const bend=arm-(this.rider?.32:.33+pace*.49)-ward*.25,ay=1.447-Math.cos(arm)*.255,az=-Math.sin(arm)*.255;
-      m.part('box',s*.271,(1.447+ay)/2,az/2,.142,.27,.159,sleeves??shirt,arm);
+      m.part('box',s*.271,(1.447+ay)/2,az/2,.142,.27,.159,sleeveTint,arm);
       if(sleeves!==undefined){
         m.part('box',s*.271,ay-Math.cos(bend)*.089,az-Math.sin(bend)*.089,.12,.207,.123,sleeves,bend);
         m.part('round',s*.271,ay-Math.cos(bend)*.21,az-Math.sin(bend)*.21,.055,.067,.059,skin,bend);

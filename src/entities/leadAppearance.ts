@@ -10,6 +10,7 @@ export interface LeadAppearance {
   readonly skin?: number;
   readonly hair?: number;
   readonly hairStyle?: 'cap' | 'short' | 'long' | 'curly' | 'tied';
+  readonly hairLength?: number;
   readonly height?: number;
   readonly bodyWidth?: number;
   readonly faceWidth?: number;
@@ -52,10 +53,16 @@ export function drawLeadHair(m: Models, look: LeadAppearance, x: number, y: numb
   }
   if (look.hairStyle !== 'long') return;
 
-  m.part('round', x - sin * .111, y - .122, z - cos * .111, .127, .228, .074, tint, .09 + flow, yaw, roll);
+  const drape = look.hairLength ?? 1;
+  const extension = drape - 1;
+  const centerBack = .111 + extension * .11, endsBack = .113 + extension * .23;
+  // Keep the longer tips behind the shoulder line when the lead runs or rides.
+  const sway = extension ? Math.max(-.25, Math.min(.25, flow)) : flow;
+  m.part('round', x - sin * centerBack, y - .122 * drape, z - cos * centerBack,
+    .127, .228 * drape, .074, tint, .09 + sway, yaw, roll);
   for (const side of [-1, 1]) {
-    const across = side * .094 * width + flow * .07;
-    m.part('round', x + cos * across - sin * .113, y - .228, z - sin * across - cos * .113,
-      .069, .215, .083, tint, .1 + flow * .6, yaw, roll + side * .09 + flow);
+    const across = side * .094 * width + sway * .07;
+    m.part('round', x + cos * across - sin * endsBack, y - .228 * drape, z - sin * across - cos * endsBack,
+      .069, .215 * drape, .083, tint, .1 + sway * .6, yaw, roll + side * .09 + sway);
   }
 }

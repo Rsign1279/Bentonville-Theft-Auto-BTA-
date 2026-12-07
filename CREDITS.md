@@ -10,7 +10,9 @@ The original online lobby and profile interface uses the existing game assets an
 
 ## The Bentonville Detour
 
-Rahul Viswanath wrote the original campaign outline and designed the two playable leads, Raul and Samantha. The scripted campaign, **Signal at Sundown**, **A Map for the Rain**, and their procedural characters, outfits, festival dressing and props were created for Bentonville Getaway 6ix. The location references follow the game’s credited street data. [Owner story spec](docs/STORY-BENTONVILLE-DETOUR.md) · [Campaign credits and guide](docs/DETOUR.md)
+Rahul Viswanath wrote the original campaign outline and designed the two playable leads, Raul and Samantha. The scripted campaign, **Signal at Sundown**, **A Map for the Rain**, and their procedural characters, outfits, festival dressing and props were created for Bentonville Getaway 6ix. The location references follow the game’s credited street data. [Owner story spec](docs/STORY-BENTONVILLE-DETOUR.md) · [Campaign guide](docs/DETOUR.md)
+
+The opening, character profiles, phone exchanges, subtitles, and performance settings for each character's dialogue were written for Bentonville Getaway 6ix. Audible lines use the browser's locally installed speech voices. The optional recording adapter accepts a future collection of licensed or original recordings by cue ID. There are no bundled cast recordings in this release. [Story voices and subtitles](docs/DETOUR.md#voices-and-subtitles)
 
 ## Online avatars
 
