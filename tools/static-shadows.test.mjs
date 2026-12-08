@@ -98,3 +98,47 @@ test('cascades share the union of their casters and skip a cached cascade', () =
   assert.deepEqual(captures, [[0, 100], [0]]);
   assert.equal(pool.castShadow, true);
 });
+
+test('disposing streamed geometry evicts its cached shadow proxy', () => {
+  const scene = new Scene(), camera = new PerspectiveCamera(), sun = new DirectionalLight();
+  sun.position.set(3, 25, 11);
+  const original = new BoxGeometry(), material = new MeshBasicMaterial();
+  let source = new InstancedMesh(original, material, 1);
+  source.castShadow = true;
+  scene.add(sun, sun.target, source);
+  scene.updateMatrixWorld();
+  let instances = [item(0)];
+  const proxies = () => scene.children.filter(object => object.name === 'City shadow casters');
+  const shadowMap = {
+    type: PCFShadowMap, enabled: true, needsUpdate: true, autoUpdate: false,
+    render() {
+      const active = proxies().filter(object => object.visible);
+      assert.equal(active.length, 1);
+      assert.equal(active[0].count, instances.length);
+      assert.equal(source.castShadow, false);
+    },
+  };
+  attachStaticShadowBatches({shadowMap}, scene, camera, visit => visit(source, instances));
+
+  shadowMap.render([sun], scene, camera);
+  const retired = proxies()[0];
+  let retiredDisposals = 0;
+  retired.addEventListener('dispose', () => retiredDisposals++);
+  source.removeFromParent();
+  const replacement = original.clone();
+  original.dispose();
+  original.dispose();
+  assert.equal(retiredDisposals, 1);
+  assert.deepEqual(proxies(), []);
+
+  instances = [item(0), item(1)];
+  source = new InstancedMesh(replacement, material, instances.length);
+  source.castShadow = true;
+  scene.add(source);
+  shadowMap.render([sun], scene, camera);
+  assert.equal(source.castShadow, true);
+  assert.equal(proxies().length, 1);
+  assert.equal(proxies()[0].geometry, replacement);
+  replacement.dispose();
+  assert.deepEqual(proxies(), []);
+});

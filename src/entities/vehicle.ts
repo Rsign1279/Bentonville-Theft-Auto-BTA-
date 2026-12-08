@@ -401,7 +401,10 @@ export class Vehicle {
     m.part('box',0,belt-.274,-end-.033,.312,.078,.009,0xc3bdac);
     if(patrol){
       const on=Math.sin(time*15+this.id)>0;
-      m.part('shell',0,roof+.092,-.12,1.11,.075,.26,0x30373a);
+      const barTrim=0x30373a;
+      // The rounded roof sits below the stock tray at its mounting points.
+      for(const side of sides)m.part('shell',side*.36,roof+.031,-.12,.108,.064,.156,barTrim);
+      m.part('shell',0,roof+.092,-.12,1.11,.075,.26,barTrim);
       m.part('lamp',.31,roof+.157,-.12,.48,.115,.21,on?0xff3d3a:0x9d242d);
       m.part('lamp',-.31,roof+.157,-.12,.48,.115,.21,on?0x194dad:0x66a8ff);
     }

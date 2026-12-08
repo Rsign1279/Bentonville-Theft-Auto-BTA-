@@ -10,7 +10,10 @@ const profileNames = (process.env.REFINEMENT_PROFILES || 'default,ultra').split(
 const rounds = Number(process.env.REFINEMENT_ROUNDS || 3);
 const samples = Number(process.env.REFINEMENT_FRAMES ?? 32);
 const capture = process.env.REFINEMENT_CAPTURES !== '0';
-const viewport = { width: 1280, height: 720 };
+const viewportMatch = /^(\d{3,4})x(\d{3,4})$/.exec(process.env.REFINEMENT_VIEWPORT || '1280x720');
+assert.ok(viewportMatch, 'REFINEMENT_VIEWPORT must look like 1280x720');
+const viewport = { width: Number(viewportMatch[1]), height: Number(viewportMatch[2]) };
+assert.ok(viewport.width >= 320 && viewport.width <= 1920 && viewport.height >= 180 && viewport.height <= 1080);
 const scenes = [
   { id: 'bentonville-square', x: 10, z: 33, yaw: -Math.PI / 2, hour: 16.15 },
   { id: 'east-residential', x: 587, z: 257, yaw: 0, hour: 16.15 },

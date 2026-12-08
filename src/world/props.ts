@@ -16,7 +16,7 @@ const PHYSICAL_SURFACES:Partial<Record<BatchSurface,SurfaceKind>>={
   road:'asphalt',brick:'brick',stone:'stone',paving:'paving',concrete:'concrete',plaster:'plaster',metal:'metal',marking:'marking',
 }
 type Shape='box'|'post'|'taper'|'crown'|'stone'|'ball'|'cone'|'circle'|'face'|'gothic'|'roof'|'houseGable'|'tile'|'bulb'|'hill'
-type Bucket={shape:Shape;surface:BatchSurface;pool?:T.InstancedMesh;items:Item[];next:Item[];cap:number;faces?:Int8Array}
+type Bucket={shape:Shape;surface:BatchSurface;pool?:T.InstancedMesh;items:Item[];next:Item[];cap:number;boxFaces?:{view:T.Vector3;ortho:boolean};faces?:Int8Array}
 type ModelVariant=number|{x:number;z:number;distanceSq:number;refined:boolean}
 type Item={b:Bucket;m:Float32Array;c:T.Color;cell:number;radius:number;variant?:ModelVariant}
 type Tier='items'|'detail'|'mid'|'proxy'
@@ -161,8 +161,8 @@ export class Fabric {
   private envelopeMaterial?:T.MeshLambertMaterial
   private envelopeNight=0
   private readonly facingBoxes?: T.BoxGeometry
-  private readonly paintFaceView=new T.Vector3(NaN,0,0)
-  private paintFaceOrtho=false
+  private readonly facingBuckets=new Set<Bucket>()
+  private masonryShadows=false
   private readonly signalColors=[0x76e6ad,0x412d29,0x1c3933,0xff7764].map(color=>new T.Color(color))
   private nsGreen=true
   private shadowsOn=false
@@ -337,7 +337,7 @@ export class Fabric {
     if(camera)camera.getWorldDirection(this.dir)
     const sameProjection=Math.abs(projection-this.lastProjection)<=Math.abs(projection)*.009
     if(Math.abs(x-this.cx)<4&&Math.abs(z-this.cz)<4&&r===this.lastReach&&(!camera||this.prevDir.dot(this.dir)>.99925)&&sameProjection){
-      this.facePaintBoxes(camera)
+      this.faceBoxes(camera)
       return
     }
     this.cx=x;this.cz=z;this.lastReach=r;this.lastProjection=projection
@@ -418,11 +418,18 @@ export class Fabric {
         const cells=b.shape==='face'||b.surface==='signal'||b.surface==='envelope'
         if(b.pool){this.scene.remove(b.pool);b.pool.dispose();if(cells)b.pool.geometry.dispose()}
         b.cap=Math.max(24,2**Math.ceil(Math.log2(count*1.08)))
-        const facing=b.shape==='box'&&b.surface==='paint'?this.facingBoxes:undefined;
-        const g=cells?this.geo[b.shape].clone():facing??this.geo[b.shape]
+        // These software materials are untextured paint or project textures by
+        // world position and face normal, so exchanging box axes preserves UVs.
+        const facing=b.shape==='box'&&(b.surface==='paint'||b.surface==='brick'||b.surface==='stone'||b.surface==='paving')?this.facingBoxes:undefined
+        const halfBox=facing&&(b.surface==='paint'||camera&&!this.masonryShadows)?facing:undefined
+        const g=cells?this.geo[b.shape].clone():halfBox??this.geo[b.shape]
         if(cells)g.setAttribute('plaqueCell',new T.InstancedBufferAttribute(new Float32Array(b.cap),1).setUsage(T.DynamicDrawUsage))
         b.pool=new T.InstancedMesh(g,this.material(b),b.cap)
-        if(facing)b.faces=new Int8Array(b.cap).fill(-1)
+        if(facing){
+          b.faces=new Int8Array(b.cap).fill(-1)
+          b.boxFaces??={view:new T.Vector3(NaN,0,0),ortho:false}
+          this.facingBuckets.add(b)
+        }
         b.pool.name=`City / ${b.shape} ${b.surface}`
         b.pool.instanceMatrix.setUsage(T.DynamicDrawUsage)
         b.pool.instanceColor=new T.InstancedBufferAttribute(new Float32Array(b.cap*3),3).setUsage(T.DynamicDrawUsage)
@@ -439,7 +446,7 @@ export class Fabric {
       if(b.faces){
         b.faces.fill(-1,first,last)
         // Uploads can introduce new box planes even with a fixed camera.
-        this.paintFaceView.x=NaN
+        b.boxFaces!.view.x=NaN
       }
       for(let idx=first;idx<last;idx++){
         const item=items[idx]
@@ -455,32 +462,43 @@ export class Fabric {
       upload(pool.instanceColor!)
       if(cells)upload(cells)
     }
-    this.facePaintBoxes(camera)
+    this.faceBoxes(camera)
   }
-  private facePaintBoxes(camera?:T.Camera){
-    if(!this.facingBoxes||!camera)return
-    const batch=this.buckets.get('box/paint'), faces=batch?.faces, pool=batch?.pool
-    if(!batch||!faces||!pool?.visible)return
+  private faceBoxes(camera?:T.Camera){
+    if(!this.facingBoxes)return
     const ortho=camera instanceof T.OrthographicCamera
-    const view=ortho?this.dir:camera.position
-    if(ortho===this.paintFaceOrtho&&this.paintFaceView.equals(view))return
-    const {x,y,z}=view, matrices=pool.instanceMatrix.array as Float32Array
-    let first=Infinity,last=-1
-    for(let i=0;i<pool.count;i++){
-      const m=batch.items[i].m
-      const facing=ortho?boxFacing(m,-x,-y,-z):boxFacing(m,x-m[12],y-m[13],z-m[14])
-      if(faces[i]===facing)continue
-      faces[i]=facing
-      const offset=i*16
-      matrices.set(m,offset)
-      if(facing)orientBox(matrices,offset,facing)
-      first=Math.min(first,i);last=i
+    const view=ortho?this.dir:camera?.position
+    for(const {surface,pool,faces,boxFaces,items} of this.facingBuckets){
+      if(!pool?.visible||!faces||!boxFaces)continue
+      const paint=surface==='paint'
+      if(paint&&!view)continue
+      // Optional software shadows must see the complete masonry casters.
+      const useHalf=paint||!!view&&!this.masonryShadows
+      const geometry=useHalf?this.facingBoxes:this.geo.box
+      if(pool.geometry!==geometry){
+        pool.geometry=geometry
+        boxFaces.view.x=NaN
+      }else if(!useHalf||view&&ortho===boxFaces.ortho&&boxFaces.view.equals(view))continue
+      const matrices=pool.instanceMatrix.array as Float32Array
+      let first=Infinity,last=-1
+      for(let i=0;i<pool.count;i++){
+        const m=items[i].m
+        const facing=useHalf&&view?(ortho?boxFacing(m,-view.x,-view.y,-view.z):boxFacing(m,view.x-m[12],view.y-m[13],view.z-m[14])):-1
+        if(faces[i]===facing)continue
+        faces[i]=facing
+        const offset=i*16
+        matrices.set(m,offset)
+        if(facing>0)orientBox(matrices,offset,facing)
+        first=Math.min(first,i);last=i
+      }
+      if(useHalf&&view){
+        boxFaces.view.copy(view)
+        boxFaces.ortho=ortho
+      }
+      if(last<0)continue
+      pool.instanceMatrix.addUpdateRange(first*16,(last-first+1)*16)
+      pool.instanceMatrix.needsUpdate=true
     }
-    this.paintFaceView.copy(view)
-    this.paintFaceOrtho=ortho
-    if(last<0)return
-    pool.instanceMatrix.addUpdateRange(first*16,(last-first+1)*16)
-    pool.instanceMatrix.needsUpdate=true
   }
   forShadowPool(visit:VisitStaticShadowPool){
     for(const {pool,items} of this.buckets.values())if(pool?.visible&&pool.castShadow)visit(pool,items)
@@ -517,7 +535,7 @@ export class Fabric {
     this.lastReach=-1
     this.refreshSurfaces()
   }
-  shadows(enabled:boolean){this.shadowsOn=enabled&&!this.software;this.lastReach=-1;this.refreshSurfaces()}
+  shadows(enabled:boolean){this.shadowsOn=enabled&&!this.software;this.masonryShadows=enabled;this.lastReach=-1;this.refreshSurfaces()}
   updateLight(night:number,wet:number,time:number,groundLight?:T.Color){
     setLighting(wet,groundLight);
     this.envelopeNight=.68*night

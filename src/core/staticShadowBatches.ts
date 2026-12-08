@@ -113,9 +113,20 @@ export function attachStaticShadowBatches(
     if (!batch) {
       geometry.computeBoundingBox();
       const bounds = geometry.boundingBox!;
-      batch = {geometry, center: bounds.getCenter(new T.Vector3()),
+      const createdBatch: ShadowBatch = {geometry, center: bounds.getCenter(new T.Vector3()),
         halfSize: bounds.getSize(new T.Vector3()).multiplyScalar(.5), items: [], next: []};
+      batch = createdBatch;
       batches.set(geometry, batch);
+      const evict = () => {
+        geometry.removeEventListener('dispose', evict);
+        if (batches.get(geometry) !== createdBatch) return;
+        batches.delete(geometry);
+        // Streamed source pools can replace and dispose their cloned geometry.
+        const mesh = createdBatch.mesh;
+        mesh?.removeFromParent();
+        mesh?.dispose();
+      };
+      geometry.addEventListener('dispose', evict);
     }
     for (const item of items) if (overlapsShadows(frusta, batch, item.m)) batch.next.push(item);
     muted.push(source);

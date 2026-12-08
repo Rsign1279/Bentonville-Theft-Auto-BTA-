@@ -1894,15 +1894,18 @@ function draw(dt:number,interpolation:number){
       if(!raceReturn){
         for(const [i,p] of peds.list.entries())if(visible(p.x,p.z)){
           const id=`walker-${i}`,pose=pedMotion.sample(p,alpha),reaction=reactions.reaction(id);
-          if(ultraGraphics&&p.active&&models.hasActorDetail(pose.x,pose.y,pose.z,44)){
-            pose.y=city.walkableHeight(pose.x,pose.z,pose.y+.32);
-          }
+          const grounded=ultraGraphics&&p.active&&models.hasActorDetail(pose.x,pose.y,pose.z,44);
           const call=pursuitReports.onPhone(id);
           if(reaction||call){
             const look=call??reaction!.lookAt, retreat=call?0:reaction!.retreat;
             const yaw=Math.atan2(look.x-pose.x,look.z-pose.z);
-            p.draw(models,{...pose,yaw,x:pose.x-Math.sin(yaw)*retreat,z:pose.z-Math.cos(yaw)*retreat,phone:!!call||reaction?.mood==='reporting'});
-          }else p.draw(models,pose);
+            const x=pose.x-Math.sin(yaw)*retreat,z=pose.z-Math.cos(yaw)*retreat;
+            const y=grounded?city.walkableHeight(x,z,pose.y+.32):pose.y;
+            p.draw(models,{...pose,yaw,x,y,z,phone:!!call||reaction?.mood==='reporting'});
+          }else{
+            if(grounded)pose.y=city.walkableHeight(pose.x,pose.z,pose.y+.32);
+            p.draw(models,pose);
+          }
         }
         if(!regionalPursuit)crowds.draw(models,camera,renderTime,weather.hour,weather.wet,outdoor);
         for(const u of wanted.units)if(visible(u.ped.x,u.ped.z))u.ped.draw(models,pedMotion.sample(u.ped,alpha));

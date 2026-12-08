@@ -204,6 +204,45 @@ test('software box faces reuse exact camera samples and recompute when the view 
   assert.deepEqual([...batch.faces.subarray(0, 2)], [0, 0], 'rotating an orthographic view picks a fresh side');
 });
 
+test('software masonry shares three-face boxes while camera-free passes and shadows keep complete casters', t => {
+  useCanvasForMaterialSetup(t);
+  const fabric = new Fabric(new Scene(), true);
+  const surfaces = ['brick', 'stone', 'paving'];
+  for (const surface of surfaces) fabric.box(0, 2, 0, 2, 3, 4, 0x887755, surface);
+  const camera = new PerspectiveCamera(70, 1, .2, 200);
+  const aim = x => {
+    camera.position.set(x, 4, 18);
+    camera.lookAt(0, 2, 0);
+    camera.updateMatrixWorld();
+    fabric.stream(x, 18, 180, camera);
+  };
+  aim(-2);
+  const batches = surfaces.map(surface => fabric.buckets.get(`box/${surface}`));
+  const shared = batches[0].pool.geometry;
+  const versions = batches.map(batch => batch.pool.instanceMatrix.version);
+  assert.equal(shared.index.count, 18);
+  assert.ok(batches.every(batch => batch.faces[0] === 1 && batch.pool.geometry === shared));
+  aim(-2);
+  assert.deepEqual(batches.map(batch => batch.pool.instanceMatrix.version), versions);
+  aim(2);
+  assert.ok(batches.every(batch => batch.faces[0] === 0));
+
+  aim(-2);
+  fabric.shadows(true);
+  aim(-2);
+  assert.ok(batches.every(batch => batch.faces[0] === -1 && batch.pool.geometry.index.count === 36));
+  for (const batch of batches) {
+    assert.deepEqual(batch.pool.instanceMatrix.array.slice(0, 16), batch.items[0].m);
+  }
+  fabric.shadows(false);
+  aim(-2);
+  assert.ok(batches.every(batch => batch.faces[0] === 1 && batch.pool.geometry === shared));
+  fabric.stream(-2, 18, 180);
+  assert.ok(batches.every(batch => batch.faces[0] === -1 && batch.pool.geometry.index.count === 36));
+  aim(-2);
+  assert.ok(batches.every(batch => batch.faces[0] === 1 && batch.pool.geometry === shared));
+});
+
 test('civic art stays in its campus and reuses that site’s software batch types', t => {
   useCanvasForMaterialSetup(t);
   const siteBatches = {
