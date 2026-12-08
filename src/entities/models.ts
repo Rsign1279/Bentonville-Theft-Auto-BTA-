@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {mergeGeometries,mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js';
+import {boxFacing,orientBox} from '../core/facingBox';
 type Shape='box'|'cloth'|'shell'|'round'|'wheel'|'roadWheel'|'ring'|'lamp';
 type ActorDetailFrame = Readonly<{eye: T.Vector3; range: number; nearbyActors: number; compact?: boolean}>;
 type UpdateSpan={first:number;end:number};
@@ -81,19 +82,8 @@ function boxBatch(material:T.Material,capacity:number){
 
 function faceBoxTowardsEye(matrix:number[],eye:T.Vector3){
   const x=eye.x-matrix[12],y=eye.y-matrix[13],z=eye.z-matrix[14];
-  const sx=matrix[0]*x+matrix[1]*y+matrix[2]*z<0?-1:1;
-  const sy=matrix[4]*x+matrix[5]*y+matrix[6]*z<0?-1:1;
-  const sz=matrix[8]*x+matrix[9]*y+matrix[10]*z<0?-1:1;
-  if(sx===1&&sy===1&&sz===1)return;
-  // Map the positive faces to the viewer's octant. An odd number of flips
-  // needs an axis exchange to keep the original outward winding.
-  const exchange=sx*sy*sz<0;
-  for(let i=0;i<3;i++){
-    const columnX=matrix[i]*sx,columnY=matrix[i+4]*sy;
-    matrix[i]=exchange?columnY:columnX;
-    matrix[i+4]=exchange?columnX:columnY;
-    matrix[i+8]*=sz;
-  }
+  const facing=boxFacing(matrix,x,y,z);
+  if(facing)orientBox(matrix,0,facing);
 }
 
 function changed(span:UpdateSpan,index:number){
