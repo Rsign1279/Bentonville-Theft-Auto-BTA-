@@ -150,7 +150,24 @@ kept a separate browser's verification on two other cores. Each scene used three
 | Two stars | 426.37 → 339.46 ms | 700.0 → 650.0 ms | 633.3 → 616.6 ms |
 | Six stars | 353.69 → 345.13 ms | 650.0 → 649.9 ms | 650.0 → 583.3 ms |
 
-The unpinned two-star run above remains slower. These are software-rendered results.
+The collider-only revision was slower in the unpinned two-star run above.
+
+### Unpinned rendering follow-up
+
+Software-rendered city boxes now submit only the three faces toward the camera.
+The Terry Block batches skip groups of opaque faces that the camera cannot see
+and evaluate their directional lighting at vertices. These changes preserve the
+world's surfaces, texture maps, render resolution, and view distance.
+
+The unpinned comparison used merged `main` (`8bb7712`) and gameplay revision
+`b365bb5`. Chromium SwiftShader used the same 1280 × 720 viewport, 512 × 288
+render buffer, 180 m draw distance, rainy night, and 12 nearby civilian cars.
+The benchmark alternated build order across three 72-frame rounds per scene.
+
+| Chase | Patrol cars | Mean before → after | Pooled p95 before → after | Median draws | Median triangles |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Two stars | 2 → 2 | 124.38 → 120.98 ms | 216.7 → 216.7 ms | 58 → 58 | 33,235 → 29,790 |
+| Six stars | 6 → 6 | 130.16 → 114.12 ms | 250.0 → 200.0 ms | 59 → 59 | 29,916 → 26,384 |
 
 ## Screenshots
 
