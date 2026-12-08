@@ -3,11 +3,12 @@ import {faceMotion} from './detailedFace';
 import type {Models} from './models';
 
 const cycleLength=2*Math.PI,stanceFraction=.64;
-const hipHeight=.885,upperLeg=.464,lowerLeg=.451;
+const idleHipHeight=.995,walkingHipHeight=.902,upperLeg=.464,lowerLeg=.451;
 const ankleAtRest=.103;
 
 export function refinedPedestrianStride(phase:number,pace:number,side:number){
   const effort=clamp(pace*2.5,0,1);
+  const hipHeight=idleHipHeight+(walkingHipHeight-idleHipHeight)*effort;
   const time=phase/cycleLength+(side>0?.5:0);
   const cycle=time-Math.floor(time);
   const swing=clamp((cycle-stanceFraction)/(1-stanceFraction),0,1);
@@ -65,15 +66,15 @@ export function drawRefinedPedestrian(m:Models,pose:WalkPose,style:WalkStyle){
   const motion=faceMotion(life,variant,pace);
   m.part('pedHead',headX,headY,headZ,headW,headH,.203,skin,.027*pace,0,-hips*.65);
   // Hair follows the crown and occiput. Cut and volume vary within the same palette.
-  m.part('round',headX,headY+headH*.29,headZ-.041,headW*.50,headH*.29,.070,hair,0,0,type%2===0?-.067:.095);
-  m.part('round',headX+(type%2===0?-.023:.019),headY+headH*.40,headZ-.004,.065,.043,.068,shade(hair,1.10),0,0,.08);
+  m.part('round',headX,headY+headH*.386,headZ-.018,headW*.94,headH*.45,.186,hair,0,0,type%2===0?-.067:.095);
+  m.part('round',headX+(type%2===0?-.023:.019),headY+headH*.328,headZ+.061,.108,.037,.066,shade(hair,1.10),0,0,type%2===0?-.10:.13);
   if(type===4)m.part('round',headX,headY-.048,headZ-.098,.041,.064,.035,hair,.26);
   for(const side of [-1,1]){
-    m.part('round',headX+side*headW*.475,headY-.015,headZ-.016,.014,.027,.021,skin,0,0,side*.14);
-    m.part('round',headX+side*headW*.180,headY+.012,headZ+.085,.012,.0035*motion.open,.0065,shade(skin,.38));
-    m.part('round',headX+side*headW*.184,headY+.029,headZ+.085,.013,.0028,.007,shade(hair,1.17));
+    m.part('round',headX+side*headW*.475,headY-.015,headZ-.013,.016,.029,.023,skin,0,0,side*.14);
+    m.part('round',headX+(side*.180+motion.glance)*headW,headY+.012,headZ+.089,.018,.006*motion.open,.008,shade(skin,.34));
+    m.part('round',headX+side*headW*.184,headY+.032+motion.brows,headZ+.092,.019,.0036,.008,shade(hair,1.17),0,0,side*.09);
   }
-  m.part('round',headX,headY-.061,headZ+.082,.020,.0035,.007,shade(skin,.69));
+  m.part('round',headX,headY-.061+motion.mouth,headZ+.087,.024,.0045,.008,shade(skin,.69));
 
   for(const side of [-1,1]){
     const step=side<0?left:right;
