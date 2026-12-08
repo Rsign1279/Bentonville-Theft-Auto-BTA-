@@ -1,7 +1,7 @@
 import {angleDelta} from '../core/time';
 import type {LeadAppearance} from './leadAppearance';
-import type {Models} from './models';
-import {Ped} from './ped';
+import {localActorFallbackRoundReserve,localActorRoundReserve,type Models} from './models';
+import {detailedHeroRoundParts,fallbackHeroRoundParts,Ped} from './ped';
 
 export type CompanionPose = Readonly<{x: number; y: number; z: number; yaw: number}>;
 type CompanionVehicle = Readonly<{x: number; z: number; yaw: number; speed?: number; bodyHeight?: number}>;
@@ -22,7 +22,7 @@ const TOP_SPEED = 7;
 /** Render and movement for the unoccupied lead. The campaign owns choices and saves. */
 export class Companion extends Ped {
   private previous = {x: 0, y: 0, z: 0, yaw: 0, pace: 0, stride: 0};
-  private rendered = {x: 0, y: 0, z: 0, yaw: 0, pace: 0, stride: 0};
+  private rendered = {x: 0, y: 0, z: 0, yaw: 0, pace: 0, stride: 0, detail: true};
   private passenger: CompanionVehicle | null = null;
   private lastVehicle: CompanionVehicle | null = null;
   private walkSide = 1;
@@ -132,9 +132,12 @@ export class Companion extends Ped {
   }
 
   draw(models: Models, alpha: number | CompanionPose = 1) {
-    if (this.riding || models.remaining('box') < 32 || models.remaining('round') < 8) return;
+    const reserve = models.refinedActors ? localActorRoundReserve : localActorFallbackRoundReserve;
+    const rounds = models.remaining('round') - reserve;
+    if (this.riding || models.remaining('box') < 32 || rounds < fallbackHeroRoundParts) return;
+    const detail = rounds >= detailedHeroRoundParts;
     if (typeof alpha !== 'number') {
-      super.draw(models, alpha);
+      super.draw(models, {...alpha, detail});
       return;
     }
     const before = this.previous, pose = this.rendered;
@@ -144,6 +147,7 @@ export class Companion extends Ped {
     pose.yaw = before.yaw + angleDelta(before.yaw, this.yaw) * alpha;
     pose.pace = before.pace + (this.pace - before.pace) * alpha;
     pose.stride = before.stride + (this.stride - before.stride) * alpha;
+    pose.detail = detail;
     super.draw(models, pose);
   }
 

@@ -46,7 +46,7 @@ The sculpted vehicle bodies, pedestrian and player geometry, tree branches and l
 residential details, and storefront finishes were authored procedurally for Bentonville
 Getaway 6ix. Three.js renders the generated meshes and canvas atlases. The Crystal Bridges
 roof and glazing treatment uses procedural seams and reflections alongside the existing
-Charvex copper and concrete atlas credited below. The supplied street photograph guided
+Charvex copper and concrete atlas credited below. The supplied game screenshot guided
 general art direction for proportions, foliage and streetside detail.
 
 ## World detail sources

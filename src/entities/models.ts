@@ -53,9 +53,10 @@ const transformStride=12;
 const boxIndexCount=36;
 const facingBoxIndexCount=18;
 const refinedPedestrianLimit=10;
-const refinedPedestrianRoundParts=26;
+export const refinedPedestrianRoundParts=26;
 const refinedPedestrianSleeveParts=8;
-const localActorRoundReserve=36;
+export const localActorRoundReserve=36;
+export const localActorFallbackRoundReserve=16;
 const refinedVehicleLimit=3;
 
 // A small original sky probe with a wooded horizon gives curved paint panels
