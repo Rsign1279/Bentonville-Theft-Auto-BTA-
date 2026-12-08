@@ -82,6 +82,8 @@ The regional pass carries the Square’s approach to streets, neighborhoods, tra
 
 Open Settings to choose Low, Medium, High or Ultra. The game selects a starting preset from the browser’s renderer and saves your choice. [Regional art, graphics presets and comparison](docs/REGIONAL-REALISM.md)
 
+Ultra adds rounder vehicle silhouettes, detailed pedestrians, layered foliage and nearby building trim. [Ultra model refinement and screenshots](docs/ULTRA-REFINEMENT.md)
+
 Crystal Bridges, the Community Center and both Bentonville high schools have reference-modeled exteriors and grounds. [Landmark views and draw budgets](docs/REFERENCE-LANDMARKS.md)
 
 ## Enterable interiors

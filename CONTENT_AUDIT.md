@@ -227,5 +227,5 @@ and online moderation are part of the Phase 6 regression runs. [Realism review](
 | --- | --- |
 | People and vehicles | Pedestrians and playable leads wear everyday shirts or jackets, trousers and shoes. The sculpted vehicle bodies use fictional models and preset paint. The patrol car uses the game's geometric trim and signal lights. |
 | Buildings and public venues | Refined windows, siding, roofs and foliage are render details. Walkable surfaces and physical obstacles use the existing world footprints. Venue entrances, labels and campus activity rules use their existing game definitions. |
-| Gameplay and online | Source review found no changes to combat rules, payment controls, online protocols or secret handling. The character and vehicle refinements enter through the Ultra draw path. |
+| Gameplay and online | Gameplay uses the existing PG-13 combat rules, invite-only lobbies, preset quick chat and earned cosmetics. The character and vehicle refinements enter through the Ultra draw path. |
 | Artwork | The model and material additions use locally generated geometry and textures alongside the existing credited Crystal Bridges atlas. [Credits](CREDITS.md#ultra-model-refinement) |
