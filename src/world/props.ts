@@ -2,7 +2,7 @@ import * as T from 'three'
 import {surfaceMaterial,setLighting} from '../core/remasterRendering'
 import type {SurfaceKind} from '../core/remasterRendering'
 import {boxFacing,facingBoxGeometry,orientBox} from '../core/facingBox'
-import {blockFacadeMaterial} from './blockFacades'
+import {blockFacadeMaterial,refinedFacadeMaterial} from './blockFacades'
 import {lightSoftwareWorldVertices} from './lowWorldLighting'
 import type {VisitStaticShadowPool} from '../core/staticShadowBatches'
 import type {SolidWorld} from './solidWorld'
@@ -10,14 +10,15 @@ import {registerRoadLight} from './roadLights'
 
 const signalCells={greenNS:0,redNS:1,greenEW:2,redEW:3} as const
 type Signal=keyof typeof signalCells
-type BatchSurface='paint'|'brick'|'stone'|'paving'|'road'|'concrete'|'plaster'|'metal'|'marking'|'turf'|'water'|'glass'|'window'|'churchWindow'|'lamp'|'letter'|'sash'|'sashLit'|'facade'|'signal'
+type BatchSurface='paint'|'brick'|'stone'|'paving'|'road'|'concrete'|'plaster'|'metal'|'marking'|'turf'|'water'|'glass'|'window'|'churchWindow'|'lamp'|'letter'|'sash'|'sashLit'|'facade'|'envelope'|'signal'
 type Surface=Exclude<BatchSurface,'signal'>|Signal
 const PHYSICAL_SURFACES:Partial<Record<BatchSurface,SurfaceKind>>={
   road:'asphalt',brick:'brick',stone:'stone',paving:'paving',concrete:'concrete',plaster:'plaster',metal:'metal',marking:'marking',
 }
-type Shape='box'|'post'|'taper'|'crown'|'stone'|'ball'|'cone'|'circle'|'face'|'gothic'|'roof'|'tile'|'bulb'|'hill'
+type Shape='box'|'post'|'taper'|'crown'|'stone'|'ball'|'cone'|'circle'|'face'|'gothic'|'roof'|'houseGable'|'tile'|'bulb'|'hill'
 type Bucket={shape:Shape;surface:BatchSurface;pool?:T.InstancedMesh;items:Item[];next:Item[];cap:number;faces?:Int8Array}
-type Item={b:Bucket;m:Float32Array;c:T.Color;cell:number;radius:number}
+type ModelVariant=number|{x:number;z:number;distanceSq:number;refined:boolean}
+type Item={b:Bucket;m:Float32Array;c:T.Color;cell:number;radius:number;variant?:ModelVariant}
 type Tier='items'|'detail'|'mid'|'proxy'
 type Chunk={x:number;z:number;items:Item[];detail:Item[];mid:Item[];proxy:Item[];bounds:T.Box3}
 const STONE=0xa79b88, IRON=0x344340
@@ -29,6 +30,29 @@ function pitchedRoof(){
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
   g.setIndex([0,2,1,3,4,5,0,3,5,0,5,2,2,5,4,2,4,1,0,1,4,0,4,3])
   const result=g.toNonIndexed();g.dispose();result.computeVertexNormals();return result
+}
+function texturedRoof(){
+  const positions:number[]=[],uvs:number[]=[]
+  const nearLeft=[-.5,-.5,.5],nearRight=[.5,-.5,.5],farLeft=[-.5,-.5,-.5],farRight=[.5,-.5,-.5]
+  const nearRidge=[0,.5,.5],farRidge=[0,.5,-.5]
+  const triangle=(a:number[],b:number[],c:number[],u:number[],v:number[],w:number[])=>{
+    positions.push(...a,...b,...c)
+    uvs.push(...u,...v,...w)
+  }
+  const quad=(a:number[],b:number[],c:number[],d:number[])=>{
+    triangle(a,b,c,[0,0],[1,0],[1,1])
+    triangle(a,c,d,[0,0],[1,1],[0,1])
+  }
+  quad(farLeft,nearLeft,nearRidge,farRidge)
+  quad(nearRight,farRight,farRidge,nearRidge)
+  triangle(nearLeft,nearRight,nearRidge,[0,0],[1,0],[.5,1])
+  triangle(farRight,farLeft,farRidge,[0,0],[1,0],[.5,1])
+  quad(nearLeft,farLeft,farRight,nearRight)
+  const result=new T.BufferGeometry()
+  result.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+  result.setAttribute('uv',new T.Float32BufferAttribute(uvs,2))
+  result.computeVertexNormals()
+  return result
 }
 function turfMaterial(){
   const canvas=document.createElement('canvas');canvas.width=canvas.height=128
@@ -117,6 +141,7 @@ class Letterpress {
 export class Fabric {
   chunks=new Map<string,Chunk>()
   private readonly premiumChunks=new Map<string,Chunk>()
+  private readonly refinedChunks=new Map<string,Chunk>()
   buckets=new Map<string,Bucket>()
   geo:Record<Shape,T.BufferGeometry>
   mat:Record<BatchSurface,T.Material>
@@ -133,12 +158,19 @@ export class Fabric {
   private readonly flatPaving: T.MeshBasicMaterial
   private readonly simpleSurfaces: Record<'brick'|'stone'|'paving',T.Material>
   private readonly pbrMaterials=new Map<SurfaceKind,T.MeshStandardMaterial>()
+  private envelopeMaterial?:T.MeshLambertMaterial
+  private envelopeNight=0
   private readonly facingBoxes?: T.BoxGeometry
+  private readonly paintFaceView=new T.Vector3(NaN,0,0)
+  private paintFaceOrtho=false
   private readonly signalColors=[0x76e6ad,0x412d29,0x1c3933,0xff7764].map(color=>new T.Color(color))
   private nsGreen=true
   private shadowsOn=false
   private physicalSurfaces=false
   private premiumDetail=false
+  private modelVariant?:ModelVariant
+  private refinedTrees?:ReadonlySet<number>
+  private refinedBuildings=false
   private isWet=false
   tier:Tier='items'
   detail=false
@@ -151,7 +183,8 @@ export class Fabric {
     if(!software)this.wetRoad=surfaceMaterial('asphalt','wet') as T.MeshPhongMaterial
     this.simpleSurfaces={brick:surfaceMaterial('brick','lite',texture),stone:surfaceMaterial('stone','lite',texture),paving:surfaceMaterial('paving','lite',texture)}
     const radial=software?5:7
-    this.geo={box:new T.BoxGeometry(1,1,1),post:new T.CylinderGeometry(.5,.5,1,radial),taper:new T.CylinderGeometry(.34,.5,1,radial),crown:new T.IcosahedronGeometry(.58,0),stone:new T.DodecahedronGeometry(.59,0),ball:new T.IcosahedronGeometry(.5,software?0:1),bulb:new T.OctahedronGeometry(.54),cone:new T.ConeGeometry(.5,1,software?5:8),circle:new T.CylinderGeometry(.5,.5,1,software?24:56),face:new T.PlaneGeometry(1,1),gothic:pointedArch(),roof:pitchedRoof(),tile:new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),hill:new T.SphereGeometry(.5,software?9:14,software?3:5,0,Math.PI*2,0,Math.PI/2)}
+    const roof=pitchedRoof()
+    this.geo={box:new T.BoxGeometry(1,1,1),post:new T.CylinderGeometry(.5,.5,1,radial),taper:new T.CylinderGeometry(.34,.5,1,radial),crown:new T.IcosahedronGeometry(.58,0),stone:new T.DodecahedronGeometry(.59,0),ball:new T.IcosahedronGeometry(.5,software?0:1),bulb:new T.OctahedronGeometry(.54),cone:new T.ConeGeometry(.5,1,software?5:8),circle:new T.CylinderGeometry(.5,.5,1,software?24:56),face:new T.PlaneGeometry(1,1),gothic:pointedArch(),roof,houseGable:software?roof:texturedRoof(),tile:new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),hill:new T.SphereGeometry(.5,software?9:14,software?3:5,0,Math.PI*2,0,Math.PI/2)}
     const glow=()=>new T.MeshLambertMaterial({emissive:0xffffff,emissiveIntensity:0})
     const signal=new T.MeshBasicMaterial()
     signal.onBeforeCompile=s=>{
@@ -167,7 +200,7 @@ export class Fabric {
       if(m===sashLit)s.fragmentShader=s.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n totalEmissiveRadiance *= diffuseColor.rgb;')
     }
     const paint=new T.MeshLambertMaterial()
-    this.mat={paint,brick:software?this.simpleSurfaces.brick:surfaceMaterial('brick'),stone:software?this.simpleSurfaces.stone:surfaceMaterial('stone'),road:software?this.flatRoad:surfaceMaterial('asphalt'),paving:software?this.simpleSurfaces.paving:surfaceMaterial('paving'),concrete:this.simpleSurfaces.paving,plaster:paint,metal:paint,marking:paint,turf:software?new T.MeshLambertMaterial():turfMaterial(),water:new T.MeshPhongMaterial({color:0xffffff,specular:0x829b9b,shininess:40}),glass:new T.MeshPhongMaterial({shininess:24,specular:0x9cb8b6}),window:glow(),churchWindow:churchGlass(),lamp:glow(),letter,sash,sashLit,facade:blockFacadeMaterial(software),signal}
+    this.mat={paint,brick:software?this.simpleSurfaces.brick:surfaceMaterial('brick'),stone:software?this.simpleSurfaces.stone:surfaceMaterial('stone'),road:software?this.flatRoad:surfaceMaterial('asphalt'),paving:software?this.simpleSurfaces.paving:surfaceMaterial('paving'),concrete:this.simpleSurfaces.paving,plaster:paint,metal:paint,marking:paint,turf:software?new T.MeshLambertMaterial():turfMaterial(),water:new T.MeshPhongMaterial({color:0xffffff,specular:0x829b9b,shininess:40}),glass:new T.MeshPhongMaterial({shininess:24,specular:0x9cb8b6}),window:glow(),churchWindow:churchGlass(),lamp:glow(),letter,sash,sashLit,facade:blockFacadeMaterial(software),envelope:paint,signal}
     for(const k of ['window','lamp'] as const)this.mat[k].onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n totalEmissiveRadiance *= diffuseColor.rgb;')}
     if(software)for(const k of ['paint','brick','stone','paving','window','lamp','facade','sash','sashLit'] as const){
       lightSoftwareWorldVertices(this.mat[k] as T.MeshLambertMaterial)
@@ -181,7 +214,8 @@ export class Fabric {
     this.record(shape,x,z,color,surface,cell)
   }
   private record(shape:Shape,x:number,z:number,color:number,surface:Surface,cell:number){
-    if(!this.premiumDetail)this.recordSolid(shape,x,z,surface)
+    const alternate=typeof this.modelVariant==='object'&&this.modelVariant.refined
+    if(!this.premiumDetail&&!alternate)this.recordSolid(shape,x,z,surface)
     if(!this.software&&surface==='lamp'&&dummy.position.y>=2.8&&dummy.position.y<8&&this.solids){
       registerRoadLight(this.scene,x,z,dummy.position.y,color,dummy.rotation.y)
     }
@@ -198,12 +232,14 @@ export class Fabric {
     let b=this.buckets.get(key)
     if(!b){b={shape,surface:batchSurface,items:[],next:[],cap:0};this.buckets.set(key,b)}
     const ix=Math.floor(x/32),iz=Math.floor(z/32),id=`${ix}:${iz}`
-    const chunks=this.premiumDetail?this.premiumChunks:this.chunks
+    const chunks=alternate?this.refinedChunks:this.premiumDetail?this.premiumChunks:this.chunks
     let c=chunks.get(id);if(!c){c={x:ix,z:iz,items:[],detail:[],mid:[],proxy:[],bounds:new T.Box3()};chunks.set(id,c)}
     const m=dummy.matrix.elements
     const rx=(Math.abs(m[0])+Math.abs(m[4])+Math.abs(m[8]))*.6+5,ry=(Math.abs(m[1])+Math.abs(m[5])+Math.abs(m[9]))*.6+3,rz=(Math.abs(m[2])+Math.abs(m[6])+Math.abs(m[10]))*.6+5
     c.bounds.expandByPoint(v.set(x-rx,m[13]-ry,z-rz));c.bounds.expandByPoint(v.set(x+rx,m[13]+ry,z+rz))
-    c[this.detail?'detail':this.tier].push({b,m:new Float32Array(m),c:col(color),cell,radius:Math.hypot(rx-5,ry-3,rz-5)})
+    const item:Item={b,m:new Float32Array(m),c:col(color),cell,radius:Math.hypot(rx-5,ry-3,rz-5)}
+    if(this.modelVariant!==undefined)item.variant=this.modelVariant
+    c[this.detail?'detail':this.tier].push(item)
   }
   private recordSolid(shape:Shape,x:number,z:number,surface:Surface){
     const solids=this.solids
@@ -252,12 +288,46 @@ export class Fabric {
   facade(x:number,y:number,z:number,w:number,h:number,yaw:number,cell:number,tint:number,pitch=0){
     this.shape('face',x,y,z,w,h,1,tint,'facade',yaw,0,pitch,cell)
   }
+  refinedFacade(x:number,y:number,z:number,w:number,h:number,yaw:number,cell:number,tint:number,pitch=0){
+    this.shape('face',x,y,z,w,h,1,tint,'envelope',yaw,0,pitch,cell)
+  }
+  refinedRoof(x:number,y:number,z:number,w:number,h:number,d:number,yaw:number,cell:number,tint:number){
+    this.shape('houseGable',x,y,z,w,h,d,tint,'envelope',yaw,0,0,cell)
+  }
   /** Cosmetics apart from the shared, collision-bearing structure. */
   withPremiumDetail(draw:()=>void){
     if(this.software)return
     const previous=this.premiumDetail,tier=this.tier
     this.premiumDetail=true
     try{draw()}finally{this.premiumDetail=previous;this.tier=tier}
+  }
+  withTreeModel(tag:number,draw:()=>void){
+    const previous=this.modelVariant
+    this.modelVariant=tag
+    try{draw()}finally{this.modelVariant=previous}
+  }
+  setRefinedTrees(tags:ReadonlySet<number>|undefined){
+    if(this.refinedTrees===tags)return
+    this.refinedTrees=tags
+    this.lastReach=-1
+  }
+  setRefinedBuildings(enabled:boolean){
+    enabled=enabled&&!this.software
+    if(this.refinedBuildings===enabled)return
+    this.refinedBuildings=enabled
+    this.lastReach=-1
+  }
+  /** A nearby alternate uses the same footprint and keeps the original collision bodies. */
+  withRefinement(x:number,z:number,distance:number,fallback:()=>void,refined:()=>void){
+    if(this.software){fallback();return}
+    const previous=this.modelVariant,tier=this.tier,distanceSq=distance*distance
+    try{
+      this.modelVariant={x,z,distanceSq,refined:false}
+      fallback()
+      this.tier=tier
+      this.modelVariant={x,z,distanceSq,refined:true}
+      refined()
+    }finally{this.modelVariant=previous;this.tier=tier}
   }
   gothic(x:number,y:number,z:number,w:number,h:number,yaw:number,color:number,surface:'stone'|'churchWindow'){
     this.shape('gothic',x,y,z,w,h,1,color,surface,yaw)
@@ -279,11 +349,14 @@ export class Fabric {
     const selected=this.active;selected.length=0
     const compact=!this.shadowsOn&&r<=180
     const radius=r+36,detailRadius=Math.min(r+24,this.software?54:compact?76:102),midRadius=Math.min(r+24,this.software?114:compact?154:210)
+    const refined=this.refinedBuildings?this.refinedChunks:undefined
     if(r>3)for(let i=Math.floor((x-radius-96)/32);i<=Math.floor((x+radius+96)/32);i++)for(let j=Math.floor((z-radius-96)/32);j<=Math.floor((z+radius+96)/32);j++){
       const id=`${i}:${j}`
       const c=this.chunks.get(id),premium=this.physicalSurfaces?this.premiumChunks.get(id):undefined
-      if(!c&&!premium)continue
+      if(!c&&!premium&&!refined)continue
       const dx=i*32+16-x,dz=j*32+16-z,dist=dx*dx+dz*dz
+      const alternate=refined&&dist<midRadius*midRadius?refined.get(id):undefined
+      if(!c&&!premium&&!alternate)continue
       if(c&&(dist<=radius*radius||c.bounds.distanceToPoint(v.set(x,5,z))<=r)&&(!camera||this.frustum.intersectsBox(c.bounds))){
         selected.push(c.items)
         if(dist<detailRadius*detailRadius)selected.push(c.detail);else selected.push(c.proxy)
@@ -293,16 +366,29 @@ export class Fabric {
         selected.push(premium.mid)
         if(dist<detailRadius*detailRadius)selected.push(premium.detail)
       }
+      if(alternate&&(!camera||this.frustum.intersectsBox(alternate.bounds))){
+        selected.push(alternate.items,alternate.mid)
+        if(dist<(detailRadius+18)**2)selected.push(alternate.detail)
+      }
     }
     for(const b of this.buckets.values())b.next.length=0
     for(const arr of selected)for(const i of arr){
+      if(this.refinedTrees||refined){
+        const variant=i.variant
+        if(typeof variant==='number'){
+          if(this.refinedTrees?.has(variant))continue
+        }else if(variant){
+          const showRefined=!!refined&&(variant.x-x)**2+(variant.z-z)**2<variant.distanceSq
+          if(variant.refined!==showRefined)continue
+        }
+      }
       const m=i.m,dist=Math.abs(m[12]-x)+Math.abs(m[14]-z)
       // Keep near field detail crisp and discard decorations smaller than a
       // few pixels earlier at the lower render budget.
       const detailThreshold=this.software?.0034+Math.min(.0042,Math.max(0,(dist-24)*.000075)):compact?.0034+Math.min(.0016,Math.max(0,(dist-36)*.00004)):.0034
       if(i.radius<dist*detailThreshold)continue
       if(camera){
-        if(i.b.surface==='facade'){
+        if(i.b.shape==='face'&&(i.b.surface==='facade'||i.b.surface==='envelope')){
           const facing=(camera.position.x-m[12])*m[8]+(camera.position.y-m[13])*m[9]+(camera.position.z-m[14])*m[10]
           if(facing < -7)continue
         }
@@ -329,7 +415,7 @@ export class Fabric {
       b.next=previous
       b.items=items
       if(count>b.cap){
-        const cells=b.shape==='face'||b.surface==='signal'
+        const cells=b.shape==='face'||b.surface==='signal'||b.surface==='envelope'
         if(b.pool){this.scene.remove(b.pool);b.pool.dispose();if(cells)b.pool.geometry.dispose()}
         b.cap=Math.max(24,2**Math.ceil(Math.log2(count*1.08)))
         const facing=b.shape==='box'&&b.surface==='paint'?this.facingBoxes:undefined;
@@ -340,7 +426,7 @@ export class Fabric {
         b.pool.name=`City / ${b.shape} ${b.surface}`
         b.pool.instanceMatrix.setUsage(T.DynamicDrawUsage)
         b.pool.instanceColor=new T.InstancedBufferAttribute(new Float32Array(b.cap*3),3).setUsage(T.DynamicDrawUsage)
-        b.pool.castShadow=['paint','brick','glass','plaster'].includes(b.surface)&&!['circle','face'].includes(b.shape)
+        b.pool.castShadow=['paint','brick','glass','plaster','envelope'].includes(b.surface)&&!['circle','face'].includes(b.shape)
         b.pool.receiveShadow=!['letter','lamp','window'].includes(b.surface)
         b.pool.frustumCulled=false;this.scene.add(b.pool)
         first=0
@@ -350,7 +436,11 @@ export class Fabric {
       if(first===last)continue
       const matrices=pool.instanceMatrix.array as Float32Array
       const cells=pool.geometry.attributes.plaqueCell as T.InstancedBufferAttribute|undefined
-      b.faces?.fill(-1,first,last)
+      if(b.faces){
+        b.faces.fill(-1,first,last)
+        // Uploads can introduce new box planes even with a fixed camera.
+        this.paintFaceView.x=NaN
+      }
       for(let idx=first;idx<last;idx++){
         const item=items[idx]
         matrices.set(item.m,idx*16)
@@ -371,13 +461,14 @@ export class Fabric {
     if(!this.facingBoxes||!camera)return
     const batch=this.buckets.get('box/paint'), faces=batch?.faces, pool=batch?.pool
     if(!batch||!faces||!pool?.visible)return
-    const {x,y,z}=camera.position, matrices=pool.instanceMatrix.array as Float32Array
     const ortho=camera instanceof T.OrthographicCamera
-    const direction=this.dir
+    const view=ortho?this.dir:camera.position
+    if(ortho===this.paintFaceOrtho&&this.paintFaceView.equals(view))return
+    const {x,y,z}=view, matrices=pool.instanceMatrix.array as Float32Array
     let first=Infinity,last=-1
     for(let i=0;i<pool.count;i++){
       const m=batch.items[i].m
-      const facing=ortho?boxFacing(m,-direction.x,-direction.y,-direction.z):boxFacing(m,x-m[12],y-m[13],z-m[14])
+      const facing=ortho?boxFacing(m,-x,-y,-z):boxFacing(m,x-m[12],y-m[13],z-m[14])
       if(faces[i]===facing)continue
       faces[i]=facing
       const offset=i*16
@@ -385,6 +476,8 @@ export class Fabric {
       if(facing)orientBox(matrices,offset,facing)
       first=Math.min(first,i);last=i
     }
+    this.paintFaceView.copy(view)
+    this.paintFaceOrtho=ortho
     if(last<0)return
     pool.instanceMatrix.addUpdateRange(first*16,(last-first+1)*16)
     pool.instanceMatrix.needsUpdate=true
@@ -393,6 +486,11 @@ export class Fabric {
     for(const {pool,items} of this.buckets.values())if(pool?.visible&&pool.castShadow)visit(pool,items)
   }
   private material(b:Bucket){
+    if(b.surface==='envelope'){
+      this.envelopeMaterial??=refinedFacadeMaterial()
+      this.envelopeMaterial.emissiveIntensity=this.envelopeNight
+      return this.envelopeMaterial
+    }
     const kind=PHYSICAL_SURFACES[b.surface]
     if(this.physicalSurfaces&&kind){
       let material=this.pbrMaterials.get(kind)
@@ -422,6 +520,8 @@ export class Fabric {
   shadows(enabled:boolean){this.shadowsOn=enabled&&!this.software;this.lastReach=-1;this.refreshSurfaces()}
   updateLight(night:number,wet:number,time:number,groundLight?:T.Color){
     setLighting(wet,groundLight);
+    this.envelopeNight=.68*night
+    if(this.envelopeMaterial)this.envelopeMaterial.emissiveIntensity=this.envelopeNight
     ;(this.mat.window as T.MeshLambertMaterial).emissiveIntensity=.88*night
     ;(this.mat.facade as T.MeshLambertMaterial).emissiveIntensity=.63*night
     ;(this.mat.sashLit as T.MeshLambertMaterial).emissiveIntensity=.92*night

@@ -185,3 +185,170 @@ export function blockFacadeMaterial(software:boolean){
   }
   return material
 }
+
+export const envelopeCell = {
+  clapboard: 0, cedar: 1, brick: 2, foundation: 3,
+  shingles: 4, standingSeam: 5, linenGlass: 6, openGlass: 7,
+  darkDoor: 8, garage: 9, commercialGlass: 10, limestone: 11,
+  towerGlass: 12, boardBatten: 13, stone: 14, screened: 15,
+} as const
+
+/** Original house and commercial finishes. Alpha is a mask for lit panes. */
+export function refinedFacadeMaterial() {
+  const size = 256
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = columns * size
+  const ctx = canvas.getContext('2d')!
+  const mask = document.createElement('canvas')
+  mask.width = mask.height = canvas.width
+  const light = mask.getContext('2d')!
+  for (let cell = 0; cell < 16; cell++) {
+    ctx.save()
+    light.save()
+    const ox = (cell % columns) * size, oy = Math.floor(cell / columns) * size
+    for (const layer of [ctx, light]) {
+      layer.translate(ox, oy)
+      layer.beginPath()
+      layer.rect(0, 0, size, size)
+      layer.clip()
+    }
+    let seed = (cell + 1) * 21437
+    const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
+    const fill = (color: string, x = 0, y = 0, w = size, h = size) => {
+      ctx.fillStyle = color
+      ctx.fillRect(x, y, w, h)
+    }
+    const gradient = (from: string, to: string, x: number, y: number, vertical = true) => {
+      const paint = ctx.createLinearGradient(0, 0, vertical ? 0 : x, vertical ? y : 0)
+      paint.addColorStop(0, from)
+      paint.addColorStop(1, to)
+      ctx.fillStyle = paint
+      ctx.fillRect(0, 0, x, y)
+    }
+    fill('#ffffff')
+    light.fillStyle = '#ffffff'
+    light.fillRect(0, 0, size, size)
+    if ([envelopeCell.linenGlass, envelopeCell.openGlass, envelopeCell.commercialGlass, envelopeCell.towerGlass, envelopeCell.screened].some(value => value === cell)) {
+      const sheer = cell === envelopeCell.linenGlass
+      const shop = cell === envelopeCell.commercialGlass
+      gradient('#a1b2b3', sheer ? '#606b69' : '#394e56', size, size)
+      fill(sheer ? '#9c978e' : '#525955', 0, 146, size, 110)
+      if (sheer) {
+        for (let x = -18; x < size; x += 16) {
+          fill('rgba(210,201,185,.25)', x, 18, 8, 238)
+          fill('rgba(41,53,52,.13)', x + 8, 20, 4, 236)
+        }
+      } else {
+        fill('rgba(47,57,54,.58)', 0, 180, size, 76)
+        fill('rgba(23,36,40,.62)', 14, 159, 81, 28)
+        fill('rgba(179,167,145,.50)', 129, 158, 101, 13)
+        if (shop) for (let x = 15; x < size; x += 36) {
+          const height = 35 + 48 * random()
+          fill('rgba(188,173,138,.44)', x, 181 - height, 14 + 13 * random(), height)
+        }
+      }
+      const reflectedSky = ctx.createLinearGradient(0, 0, 0, size)
+      reflectedSky.addColorStop(0, 'rgba(211,222,227,.57)')
+      reflectedSky.addColorStop(.42, 'rgba(159,183,186,.23)')
+      reflectedSky.addColorStop(.55, 'rgba(105,130,121,.11)')
+      reflectedSky.addColorStop(1, 'rgba(106,130,124,.06)')
+      ctx.fillStyle = reflectedSky
+      ctx.fillRect(0, 0, size, size)
+      fill('rgba(24,38,42,.34)', 0, 0, size, 14)
+      fill('rgba(224,227,216,.12)', 18, 237, 223, 6)
+      if (cell === envelopeCell.screened) for (let x = 7; x < size; x += 4) fill('rgba(42,48,42,.32)', x, 0, 1.2, size)
+      if (sheer || shop || cell === envelopeCell.towerGlass) {
+        light.fillStyle = sheer ? '#3e3e3e' : shop ? '#5e5e5e' : '#777777'
+        light.fillRect(0, 0, size, size)
+      }
+    } else if (cell === envelopeCell.clapboard || cell === envelopeCell.cedar || cell === envelopeCell.boardBatten) {
+      const vertical = cell === envelopeCell.boardBatten
+      if (vertical) {
+        ctx.translate(size, 0)
+        ctx.rotate(Math.PI / 2)
+      }
+      const step = vertical ? 16 : cell === envelopeCell.cedar ? 13 : 12
+      for (let y = -4; y < size; y += step) {
+        const tone = 232 + Math.floor(random() * 16)
+        fill(`rgb(${tone},${tone - 2},${tone - 6})`, 0, y, size, step)
+        fill('rgba(94,85,72,.28)', 0, y + step - 2.3, size, 2.3)
+        fill('rgba(255,252,237,.46)', 0, y + 1.1, size, 1.3)
+        if (cell === envelopeCell.cedar) for (let x = -9 + random() * 14; x < size; x += 16 + random() * 16) {
+          fill('rgba(98,80,60,.17)', x, y + 1, 1.2, step - 3)
+          fill('rgba(120,106,88,.09)', x + 4, y + 2, 8, step - 4)
+        }
+      }
+      for (let i = 0; i < 480; i++) fill('rgba(153,135,107,.09)', random() * 256, random() * 256, 5 + random() * 18, .7)
+    } else if (cell === envelopeCell.darkDoor || cell === envelopeCell.garage) {
+      gradient('#f5efe5', '#b9ae9e', size, size)
+      const garage = cell === envelopeCell.garage
+      const rows = garage ? 6 : 3, bayCount = garage ? 4 : 2
+      for (let row = 0; row < rows; row++) for (let col = 0; col < bayCount; col++) {
+        const x = 14 + col * (228 / bayCount), y = 14 + row * (228 / rows), w = 228 / bayCount - 10, h = 228 / rows - 6
+        fill('rgba(77,66,62,.27)', x, y, w, h)
+        fill('#cfc8bd', x + 3, y + 3, w - 5, h - 6)
+        fill('rgba(255,254,245,.46)', x + 3, y + h - 3, w - 5, 2)
+      }
+      if (garage) for (let col = 0; col < bayCount; col++) fill('#626f70', 19 + col * 57, 21, 37, 22)
+      else {
+        fill('#8e9a95', 17, 17, 48, 48)
+        fill('#8e9a95', 131, 17, 48, 48)
+        fill('#d5c18b', 196, 118, 17, 5)
+      }
+    } else if (cell === envelopeCell.shingles || cell === envelopeCell.standingSeam) {
+      const shingled = cell === envelopeCell.shingles
+      fill(shingled ? '#e3e0d9' : '#e4e3dd')
+      if (shingled) for (let y = -3, row = 0; y < size; y += 12, row++) {
+        for (let x = -27 + row % 2 * 13; x < size; x += 27) {
+          const tone = 191 + Math.floor(random() * 49)
+          fill(`rgb(${tone},${tone - 2},${tone - 6})`, x, y, 26, 11)
+          fill('rgba(101,94,79,.27)', x, y + 9, 26, 2)
+          fill('rgba(249,245,233,.32)', x + 2, y + 1, 23, .9)
+        }
+      }
+      else for (let x = 0; x < size; x += 26) {
+        const tone = 215 + Math.floor(random() * 22)
+        fill(`rgb(${tone},${tone},${tone - 2})`, x, 0, 25, size)
+        fill('rgba(101,105,103,.22)', x, 0, 2, size)
+        fill('rgba(255,255,251,.48)', x + 2, 0, 1.5, size)
+      }
+      for (let i = 0; i < 1200; i++) fill('rgba(111,100,86,.13)', random() * size, random() * size, 1 + random() * 2, .8)
+    } else {
+      const brick = cell === envelopeCell.brick
+      const coarse = cell === envelopeCell.stone
+      const limestone = cell === envelopeCell.limestone
+      const step = brick ? 8 : coarse ? 20 : limestone ? 36 : 17
+      const span = brick ? 27 : limestone ? 107 : coarse ? 49 : 65
+      fill(brick ? '#d0c5b6' : '#bcb9ad')
+      for (let y = -1, row = 0; y < size; y += step, row++) for (let x = -span + row % 2 * span * .46; x < size; x += span) {
+        const tone = 198 + Math.floor(random() * 40)
+        fill(`rgb(${tone},${tone - 3},${tone - 8})`, x, y, span - 1.5, step - 1.3)
+        fill('rgba(255,251,237,.23)', x + 1, y + .5, span - 3.7, 1)
+        fill('rgba(97,86,78,.15)', x + 1, y + step - 2.6, span - 3, .9)
+      }
+      for (let i = 0; i < 960; i++) fill('rgba(102,91,81,.09)', random() * size, random() * size, 1 + random() * 2.5, .9)
+    }
+    ctx.restore()
+    light.restore()
+  }
+  const color = ctx.getImageData(0, 0, canvas.width, canvas.height)
+  const lighting = light.getImageData(0, 0, canvas.width, canvas.height).data
+  for (let i = 0; i < color.data.length; i += 4) color.data[i + 3] = lighting[i]
+  ctx.putImageData(color, 0, 0)
+  const map = new T.CanvasTexture(canvas)
+  map.colorSpace = T.SRGBColorSpace
+  map.anisotropy = 4
+  const material = new T.MeshLambertMaterial({map, emissive: 0xffc58d, emissiveIntensity: 0})
+  const pad = (gutter / size).toFixed(4)
+  const extent = (1 - 2 * gutter / size).toFixed(4)
+  material.onBeforeCompile = shader => {
+    shader.vertexShader = 'attribute float plaqueCell;\n' + shader.vertexShader.replace('#include <uv_vertex>',
+      `#include <uv_vertex>
+      vMapUv = (vec2(mod(plaqueCell,4.),3.-floor(plaqueCell/4.)) + ${pad} + ${extent} * uv) / 4.;`)
+    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>',
+      'vec4 architecturalFinish = texture2D(map,vMapUv); diffuseColor.rgb *= architecturalFinish.rgb;')
+      .replace('#include <emissivemap_fragment>',
+        'totalEmissiveRadiance *= clamp((1.0 - architecturalFinish.a) * .8, 0., 1.) * architecturalFinish.rgb;')
+  }
+  return material
+}

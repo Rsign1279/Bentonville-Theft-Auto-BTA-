@@ -40,6 +40,15 @@ game screenshot served only as a visual reference for lighting, street density a
 camera framing. Its image and assets are absent from the project. The comparison
 screenshots show Bentonville Getaway 6ix builds.
 
+## Ultra model refinement
+
+The sculpted vehicle bodies, pedestrian and player geometry, tree branches and leaves,
+residential details, and storefront finishes were authored procedurally for Bentonville
+Getaway 6ix. Three.js renders the generated meshes and canvas atlases. The Crystal Bridges
+roof and glazing treatment uses procedural seams and reflections alongside the existing
+Charvex copper and concrete atlas credited below. The supplied street photograph guided
+general art direction for proportions, foliage and streetside detail.
+
 ## World detail sources
 
 | In-game use | Creator and license | Original source |

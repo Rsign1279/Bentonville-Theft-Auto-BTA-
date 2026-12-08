@@ -18,7 +18,7 @@ interface ShadowBatch {
 // The final clip transform is evaluated in GPU float precision.
 const clipPadding = .02;
 
-function overlapsShadow(frustum: T.Frustum, batch: ShadowBatch, m: Float32Array) {
+function overlapsShadows(frusta: readonly T.Frustum[], batch: ShadowBatch, m: Float32Array) {
   const {x, y, z} = batch.center;
   const {x: hx, y: hy, z: hz} = batch.halfSize;
   const cx = m[12] + m[0]*x + m[4]*y + m[8]*z;
@@ -27,11 +27,18 @@ function overlapsShadow(frustum: T.Frustum, batch: ShadowBatch, m: Float32Array)
   const ex = Math.abs(m[0])*hx + Math.abs(m[4])*hy + Math.abs(m[8])*hz;
   const ey = Math.abs(m[1])*hx + Math.abs(m[5])*hy + Math.abs(m[9])*hz;
   const ez = Math.abs(m[2])*hx + Math.abs(m[6])*hy + Math.abs(m[10])*hz;
-  for (const {normal: n, constant} of frustum.planes) {
-    const support = Math.abs(n.x)*ex + Math.abs(n.y)*ey + Math.abs(n.z)*ez;
-    if (n.x*cx + n.y*cy + n.z*cz + constant + support < -clipPadding) return false;
+  for (const frustum of frusta) {
+    let outside = false;
+    for (const {normal: n, constant} of frustum.planes) {
+      const support = Math.abs(n.x)*ex + Math.abs(n.y)*ey + Math.abs(n.z)*ez;
+      if (n.x*cx + n.y*cy + n.z*cz + constant + support < -clipPadding) {
+        outside = true;
+        break;
+      }
+    }
+    if (!outside) return true;
   }
-  return true;
+  return false;
 }
 
 function updateBatch(batch: ShadowBatch, scene: T.Scene, material: T.MeshBasicMaterial) {
@@ -73,7 +80,7 @@ function updateBatch(batch: ShadowBatch, scene: T.Scene, material: T.MeshBasicMa
   mesh.visible = true;
 }
 
-/** Coalesce opaque static casters by geometry for the existing sun shadow pass. */
+/** Coalesce opaque static casters by geometry across the active sun shadow passes. */
 export function attachStaticShadowBatches(
   renderer: T.WebGLRenderer,
   scene: T.Scene,
@@ -84,7 +91,8 @@ export function attachStaticShadowBatches(
   const muted: T.InstancedMesh[] = [];
   const material = new T.MeshBasicMaterial();
   const identity = new T.Matrix4();
-  const frustum = new T.Frustum();
+  const frusta: T.Frustum[] = [];
+  const availableFrusta: T.Frustum[] = [];
   const shadows = renderer.shadowMap;
   const render = shadows.render.bind(shadows);
 
@@ -109,25 +117,35 @@ export function attachStaticShadowBatches(
         halfSize: bounds.getSize(new T.Vector3()).multiplyScalar(.5), items: [], next: []};
       batches.set(geometry, batch);
     }
-    for (const item of items) if (overlapsShadow(frustum, batch, item.m)) batch.next.push(item);
+    for (const item of items) if (overlapsShadows(frusta, batch, item.m)) batch.next.push(item);
     muted.push(source);
     source.castShadow = false;
   };
 
   shadows.render = (lights, targetScene, view) => {
-    const sun = lights[0];
     if (!shadows.enabled || (!shadows.autoUpdate && !shadows.needsUpdate) || shadows.type !== T.PCFShadowMap ||
         targetScene !== scene || view !== camera || !view.layers.isEnabled(0) ||
-        lights.length !== 1 || !(sun instanceof T.DirectionalLight) ||
-        (!sun.shadow.autoUpdate && !sun.shadow.needsUpdate)) {
+        lights.length === 0 || lights.some(light => !(light instanceof T.DirectionalLight))) {
       render(lights, targetScene, view);
       return;
     }
 
     // The renderer already updated world matrices and built the main render
-    // list. The replacement meshes are visible only within its shadow pass.
-    sun.shadow.updateMatrices(sun);
-    frustum.copy(sun.shadow.getFrustum());
+    // list. Coalesce the union of active sun volumes once and let Three render
+    // each map with its own clip planes and material state.
+    frusta.length = 0;
+    for (const source of lights) {
+      const sun = source as T.DirectionalLight;
+      if (!sun.shadow.autoUpdate && !sun.shadow.needsUpdate) continue;
+      sun.shadow.updateMatrices(sun);
+      const index = frusta.length;
+      const frustum = availableFrusta[index] ?? (availableFrusta[index] = new T.Frustum());
+      frusta.push(frustum.copy(sun.shadow.getFrustum()));
+    }
+    if (!frusta.length) {
+      render(lights, targetScene, view);
+      return;
+    }
     for (const batch of batches.values()) batch.next.length = 0;
     try {
       visitPools(collect);

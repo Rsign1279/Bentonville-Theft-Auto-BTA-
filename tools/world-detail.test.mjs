@@ -5,7 +5,7 @@ import {build} from 'esbuild';
 
 const {outputFiles: [bundle]} = await build({
   stdin: {
-    contents: `export {Scene} from 'three';
+    contents: `export {OrthographicCamera, PerspectiveCamera, Scene} from 'three';
       export {Fabric} from './src/world/props';
       export {campuses, WORLD_EDGE, WORLD_WEST} from './src/world/campuses';
       export * from './src/world/civicWorldDetail';
@@ -15,7 +15,7 @@ const {outputFiles: [bundle]} = await build({
   },
   bundle: true, platform: 'node', format: 'esm', write: false,
 });
-const {Scene, Fabric, campuses, WORLD_EDGE, WORLD_WEST, drawCivicBlock, drawCivicGrounds, drawRegionalStreetDetail,
+const {OrthographicCamera, PerspectiveCamera, Scene, Fabric, campuses, WORLD_EDGE, WORLD_WEST, drawCivicBlock, drawCivicGrounds, drawRegionalStreetDetail,
   drawRegionalTree, drawRegionalUnderstory} = await import(`data:text/javascript;base64,${Buffer.from(bundle.text).toString('base64')}`);
 
 function recordGeometry() {
@@ -157,6 +157,53 @@ function useCanvasForMaterialSetup(t) {
   });
 }
 
+test('software box faces reuse exact camera samples and recompute when the view or instance list changes', t => {
+  useCanvasForMaterialSetup(t);
+  const fabric = new Fabric(new Scene(), true);
+  fabric.box(0, 2, 0, 2, 3, 2, 0x887755);
+  const camera = new PerspectiveCamera(70, 1, .2, 200);
+  const aim = (view, x, targetX = 0) => {
+    view.position.set(x, 4, 18);
+    view.lookAt(targetX, 2, 0);
+    view.updateMatrixWorld();
+  };
+  const stream = (view = camera) => fabric.stream(view.position.x, view.position.z, 180, view);
+  aim(camera, -2);
+  stream();
+  const batch = fabric.buckets.get('box/paint');
+  assert.equal(batch.faces[0], 1, 'the negative half of the box faces the first eye');
+  const uploaded = batch.pool.instanceMatrix.version;
+  let lookups = 0;
+  batch.items = new Proxy(batch.items, {
+    get(items, key, receiver) {
+      if (key === '0') lookups++;
+      return Reflect.get(items, key, receiver);
+    },
+  });
+  stream();
+  assert.equal(lookups, 0, 'a fixed eye skips orientation work as well as uploads');
+  assert.equal(batch.pool.instanceMatrix.version, uploaded);
+
+  aim(camera, 2);
+  stream();
+  assert.equal(batch.faces[0], 0, 'crossing a box plane exposes the opposite face');
+  assert.ok(batch.pool.instanceMatrix.version > uploaded);
+
+  fabric.box(4, 2, 0, 2, 3, 2, 0x887755);
+  fabric.stream(camera.position.x, camera.position.z, 180);
+  assert.equal(batch.faces[1], -1, 'a camera-free upload has yet to set the new face');
+  stream();
+  assert.deepEqual([...batch.faces.subarray(0, 2)], [0, 1], 'the same eye orients newly uploaded boxes');
+
+  const ortho = new OrthographicCamera(-20, 20, 15, -15, .2, 200);
+  aim(ortho, 2, 4);
+  stream(ortho);
+  assert.deepEqual([...batch.faces.subarray(0, 2)], [1, 1], 'orthographic orientation uses the view direction');
+  aim(ortho, 2, 0);
+  stream(ortho);
+  assert.deepEqual([...batch.faces.subarray(0, 2)], [0, 0], 'rotating an orthographic view picks a fresh side');
+});
+
 test('civic art stays in its campus and reuses that site’s software batch types', t => {
   useCanvasForMaterialSetup(t);
   const siteBatches = {
@@ -184,4 +231,35 @@ test('civic art stays in its campus and reuses that site’s software batch type
       assert.ok(x >= campus.lot.x0 && x <= campus.lot.x1 && z >= campus.lot.z0 && z <= campus.lot.z1, `${id} is in its lot`);
     }
   }
+});
+
+test('High uses only the base building chunks and Ultra swaps the nearby shell',t=>{
+  useCanvasForMaterialSetup(t);
+  const fabric=new Fabric(new Scene());
+  fabric.withRefinement(4,5,70,
+    ()=>fabric.box(4,2,5,8,4,7,0x978371),
+    ()=>fabric.box(4,2,5,8,4,7,0xcab793));
+  assert.equal(fabric.chunks.get('0:0').items.length,1);
+  assert.equal(fabric.refinedChunks.get('0:0').items.length,1);
+  const get=fabric.refinedChunks.get.bind(fabric.refinedChunks);
+  let lookups=0;
+  fabric.refinedChunks.get=id=>{
+    lookups++;
+    return get(id);
+  };
+  const batch=fabric.buckets.get('box/paint');
+  fabric.setSurfaceQuality(true);
+  fabric.stream(0,0,265);
+  assert.equal(lookups,0,'the default profile never traverses refined architecture');
+  assert.equal(batch.pool.count,1);
+  assert.equal(batch.items[0],fabric.chunks.get('0:0').items[0]);
+
+  fabric.setRefinedBuildings(true);
+  fabric.stream(0,0,385);
+  assert.ok(lookups>0);
+  assert.equal(batch.pool.count,1);
+  assert.equal(batch.items[0],get('0:0').items[0]);
+  fabric.stream(100,100,385);
+  assert.equal(batch.pool.count,1);
+  assert.equal(batch.items[0],fabric.chunks.get('0:0').items[0]);
 });

@@ -66,3 +66,35 @@ test('static casters share geometry batches, reject only outside bounds, and res
   assert.equal(snapshots.at(-1).muted, false);
   assert.equal(snapshots.at(-1).meshes, 0);
 });
+
+test('cascades share the union of their casters and skip a cached cascade', () => {
+  const scene = new Scene(), camera = new PerspectiveCamera();
+  const nearSun = new DirectionalLight(), farSun = new DirectionalLight();
+  nearSun.position.set(3, 25, 11);
+  farSun.position.set(103, 25, 11);
+  farSun.target.position.set(100, 0, 0);
+  const pool = new InstancedMesh(new BoxGeometry(), new MeshBasicMaterial(), 3);
+  pool.castShadow = true;
+  scene.add(nearSun, nearSun.target, farSun, farSun.target, pool);
+  scene.updateMatrixWorld();
+  const instances = [item(0), item(100), item(200)];
+  const captures = [];
+  const shadowMap = {
+    type: PCFShadowMap, enabled: true, needsUpdate: true, autoUpdate: false,
+    render(lights) {
+      assert.deepEqual(lights, [nearSun, farSun]);
+      const batches = scene.children.filter(object => object.name === 'City shadow casters' && object.visible);
+      assert.equal(batches.length, 1);
+      assert.equal(pool.castShadow, false);
+      const {count, instanceMatrix} = batches[0];
+      captures.push(Array.from({length: count}, (_, index) => instanceMatrix.array[index * 16 + 12]));
+    },
+  };
+  attachStaticShadowBatches({shadowMap}, scene, camera, visit => visit(pool, instances));
+  shadowMap.render([nearSun, farSun], scene, camera);
+  farSun.shadow.autoUpdate = false;
+  farSun.shadow.needsUpdate = false;
+  shadowMap.render([nearSun, farSun], scene, camera);
+  assert.deepEqual(captures, [[0, 100], [0]]);
+  assert.equal(pool.castShadow, true);
+});

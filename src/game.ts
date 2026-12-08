@@ -1836,8 +1836,9 @@ function draw(dt:number,interpolation:number){
     const renderTime=Math.max(0,t-STEP*(1-alpha));
     cameraFrame(dt,alpha,renderTime);camera.updateMatrixWorld();
     const outdoor=!activities.interior||screen==='main';
+    const ultraGraphics=!graphics.software&&!legacyGraphicsQuery&&graphicsPreset==='ultra';
     weather.prepareFrame(camera,quality,graphics.software,outdoor,STEP*(1-alpha));
-    city.update(camera.position.x,camera.position.z,outdoor?distance:1,weather.night,weather.wet,renderTime,camera,weather.groundLight,t);
+    city.update(camera.position.x,camera.position.z,outdoor?distance:1,weather.night,weather.wet,renderTime,camera,weather.groundLight,t,ultraGraphics);
     regionalLife.update(weather.hour,renderTime,camera.position.x,camera.position.z,outdoor);
     trainingView.update(camera,training,outdoor);
     waterView.update(camera,water,renderTime,alpha,weather.night,weather.wet,outdoor,graphics.software,{room:activities.interior});
@@ -1863,7 +1864,7 @@ function draw(dt:number,interpolation:number){
     const lowActorDetail=graphics.software||quality==='performance';
     models.begin(reflectActors?undefined:camera.position,{eye:camera.position,
       range:lowActorDetail?8:quality==='cinematic'?24:16,nearbyActors:lowActorDetail?2:6,
-      compact:lowActorDetail,night:weather.night,regional:!legacyGraphicsQuery});
+      compact:lowActorDetail,night:weather.night,regional:!legacyGraphicsQuery,ultra:ultraGraphics});
     contactShadows.begin();
     if(outdoor){
       const detailRange=graphics.software?36:92;
@@ -1893,6 +1894,9 @@ function draw(dt:number,interpolation:number){
       if(!raceReturn){
         for(const [i,p] of peds.list.entries())if(visible(p.x,p.z)){
           const id=`walker-${i}`,pose=pedMotion.sample(p,alpha),reaction=reactions.reaction(id);
+          if(ultraGraphics&&p.active&&models.hasActorDetail(pose.x,pose.y,pose.z,44)){
+            pose.y=city.walkableHeight(pose.x,pose.z,pose.y+.32);
+          }
           const call=pursuitReports.onPhone(id);
           if(reaction||call){
             const look=call??reaction!.lookAt, retreat=call?0:reaction!.retreat;
@@ -1934,7 +1938,7 @@ function draw(dt:number,interpolation:number){
     if(!outdoor)activities.prepareInteriorView(models,camera,renderTime,visible);
     contactShadows.finish();models.finish();
     const shadows=renderer.shadowMap;
-    regionalPostFX=!graphics.software&&!legacyGraphicsQuery&&graphicsPreset==='ultra';
+    regionalPostFX=ultraGraphics;
     regionalCascades=regionalPostFX&&outdoor&&shadows.enabled;
     // Interiors sit outside the outdoor map and have no sun-shadow casters.
     if(shadows.enabled&&outdoor&&shadowRefresh.update(t,player.x,player.z,camera.matrixWorld.elements,quality,weather.wet,cameraCut)){

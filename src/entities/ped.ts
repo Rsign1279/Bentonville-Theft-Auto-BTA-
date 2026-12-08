@@ -3,6 +3,7 @@ import {drawFace,idleShift} from './faces';
 import {drawDetailedFace} from './detailedFace';
 import {defaultLeadAppearance,drawLeadHair,type LeadAppearance} from './leadAppearance';
 import {pedestrianStep} from './pedestrianMotion';
+import {drawRefinedPedestrian} from './refinedPedestrian';
 export const jackets=[0xe5933b,0xb8aaa0,0x456e70,0x995b50,0x7b8171,0xd0a568,0x69819a];
 export const skins=[0xb98260,0xdca783,0x966247,0xe3ba92,0xa16c4e];
 const streetWardrobes=[
@@ -55,6 +56,13 @@ export class Ped {
     const drop=fall>0?.17*fall:this.stun>0?-.65:this.crouch?-.3:0;
     const time=this.life,seed=this.hero?0:this.variant,still=this.stun<=0&&!this.rider&&!this.crouch;
     const shift=still?idleShift(time,seed,pace):{hip:0,roll:0};
+    if(m.refinedActors&&still&&!this.hero&&!this.cop&&!fall&&!ward&&!this.streetDizzy&&!pose.phone&&
+      m.claimPedestrianDetail?.(pose.x,pose.y+1,pose.z)){
+      drawRefinedPedestrian(m,pose,{shirt,pants,skin,hair:hairTint,shoe,height,width,
+        trim:named?.trim??wardrobe?.trim??0x323c40,sleeves:named?.sleeves,
+        variant:this.variant,life:time,phase,pace,idleSway:shift.hip});
+      return;
+    }
     const detail=this.stun<=0&&m.claimFaceDetail?.(pose.x,pose.y+drop+1.67*height,pose.z);
     const lean=fall>0?(this.variant%2?-1:1)*fall*1.44:this.stun>0?1.15:(pose.roll??0)+shift.roll;
     m.at(pose.x+Math.cos(pose.yaw)*shift.hip,pose.y+drop+bob,pose.z-Math.sin(pose.yaw)*shift.hip,pose.yaw,lean,pose.pitch??0,height,width);

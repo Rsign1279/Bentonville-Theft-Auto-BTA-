@@ -45,15 +45,19 @@ const fragmentShader = /* glsl */ `
     bool sky = depth > clipPlanes.y * .995;
     if (!sky) {
       float da = depthAt(a), db = depthAt(b), dc = depthAt(c), dd = depthAt(d);
-      float occlusion = contact(depth, da) + contact(depth, db) + contact(depth, dc) + contact(depth, dd);
-      color *= 1.0 - occlusion * .052 * (1.0 - smoothstep(31.0, 92.0, depth));
+      if (depth < 92.0) {
+        float occlusion = contact(depth, da) + contact(depth, db) + contact(depth, dc) + contact(depth, dd);
+        color *= 1.0 - occlusion * .052 * (1.0 - smoothstep(31.0, 92.0, depth));
+      }
 
       // The player and the next junction stay sharp. Blend distant samples
       // within their own depth band to keep thin silhouettes and HUD safe.
-      vec4 weights = 1. - smoothstep(1.0, min(12.0, 1.1 + depth * .095), abs(vec4(da, db, dc, dd) - depth));
-      vec3 softened = (color + ca * weights.x + cb * weights.y + cc * weights.z + cd * weights.w) /
-        (1.0 + dot(weights, vec4(1.0)));
-      color = mix(color, softened, smoothstep(58.0, 195.0, depth) * .31);
+      if (depth > 58.0) {
+        vec4 weights = 1. - smoothstep(1.0, min(12.0, 1.1 + depth * .095), abs(vec4(da, db, dc, dd) - depth));
+        vec3 softened = (color + ca * weights.x + cb * weights.y + cc * weights.z + cd * weights.w) /
+          (1.0 + dot(weights, vec4(1.0)));
+        color = mix(color, softened, smoothstep(58.0, 195.0, depth) * .31);
+      }
 
       float grey = dot(color, vec3(.2126, .7152, .0722));
       float highlights = smoothstep(.19, .86, grey);

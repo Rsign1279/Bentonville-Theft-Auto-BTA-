@@ -7,6 +7,9 @@ type Quad = [Point, Point, Point, Point]
 type UV = [u0: number, v0: number, u1: number, v1: number]
 type Plan = {x: number; z: number; length: number; width: number; yaw: number}
 type Collision = 'solid' | 'walkable'
+type Finish = 'roof' | 'standing-seam' | 'glass' | 'roof-rib' | 'cross-glass' | 'omit'
+
+const finishes = {roof: 1, 'standing-seam': 2, glass: 3, 'roof-rib': 4, 'cross-glass': 5, omit: 0} satisfies Record<Finish, number>
 
 const bronze = [0x615d59, 0x716359, 0x665e58, 0x75655c, 0x645b54]
 const patina = [0x4a5659, 0x515d5f, 0x4f575a, 0x536365]
@@ -56,8 +59,13 @@ class PavilionSurfaces {
   private readonly light: number[] = []
   private readonly indices: number[] = []
   private readonly colliders: Record<Collision, number[]> = {solid: [], walkable: []}
+  private readonly refined?: {indices: number[]; surfaces: number[]; corners: number[]}
 
-  quad(points: Quad, color: number, [u0, v0, u1, v1]: UV, glow = 0, collision?: Collision) {
+  constructor(software: boolean) {
+    if (!software) this.refined = {indices: [], surfaces: [], corners: []}
+  }
+
+  quad(points: Quad, color: number, [u0, v0, u1, v1]: UV, glow = 0, collision?: Collision, finish?: Finish, base = true) {
     const first = this.positions.length / 3
     const tint = new T.Color(color)
     for (const p of points) {
@@ -67,10 +75,20 @@ class PavilionSurfaces {
     }
     this.uvs.push(u0, v0, u0, v1, u1, v1, u1, v0)
     const quad = [first, first+1, first+2, first, first+2, first+3]
-    this.indices.push(...quad)
+    if (base) this.indices.push(...quad)
+    if (this.refined) {
+      const type = finish ? finishes[finish] : 0
+      this.refined.surfaces.push(type, type, type, type)
+      this.refined.corners.push(0, 0, 0, 1, 1, 1, 1, 0)
+      if (finish !== 'omit') this.refined.indices.push(...quad)
+    }
     if (collision) for (const i of quad) {
       this.colliders[collision].push(this.positions[i*3], this.positions[i*3+1], this.positions[i*3+2])
     }
+  }
+
+  detail(points: Quad, color: number, uv: UV) {
+    if (this.refined) this.quad(points, color, uv, 0, undefined, undefined, false)
   }
 
   addTo(f: Fabric, software: boolean) {
@@ -113,8 +131,98 @@ class PavilionSurfaces {
     const sky = f.mat.window as T.MeshLambertMaterial
     mesh.onBeforeRender = () => {night.value = sky.emissiveIntensity / .88}
     f.scene.add(mesh)
-    return mesh
+
+    let packed = this.refined
+    let refined: ReturnType<typeof refinedPavilions> | undefined
+    const setRefined = (enabled: boolean) => {
+      if (enabled && !refined && packed) {
+        refined = refinedPavilions(geometry, packed, map, night)
+        packed = undefined
+      }
+      const view = enabled ? refined : undefined
+      const nextGeometry = view?.geometry ?? geometry
+      if (mesh.geometry === nextGeometry) return
+      mesh.geometry = nextGeometry
+      mesh.material = view?.material ?? material
+    }
+    return {mesh, setRefined}
   }
+}
+
+function refinedPavilions(base: T.BufferGeometry, packed: {indices: number[]; surfaces: number[]; corners: number[]},
+  map: T.Texture, night: {value: number}) {
+  const geometry = new T.BufferGeometry()
+  for (const [name, attribute] of Object.entries(base.attributes)) {
+    if (name !== 'normal') geometry.setAttribute(name, attribute)
+  }
+  geometry.setAttribute('pavilionFinish', new T.Float32BufferAttribute(packed.surfaces, 1))
+  geometry.setAttribute('pavilionPanel', new T.Float32BufferAttribute(packed.corners, 2))
+  geometry.setIndex(packed.indices)
+  geometry.computeVertexNormals()
+  geometry.boundingSphere = base.boundingSphere
+  const material = new T.MeshLambertMaterial({map, vertexColors: true, side: T.DoubleSide})
+  material.onBeforeCompile = shader => {
+    shader.uniforms.pavilionNight = night
+    shader.vertexShader = /* glsl */ `attribute float pavilionGlow;
+    attribute float pavilionFinish;
+    attribute vec2 pavilionPanel;
+    varying float vPavilionGlow, vPavilionFinish;
+    varying vec2 vPavilionPanel;
+    ${shader.vertexShader.replace('#include <color_vertex>', `#include <color_vertex>
+      vPavilionGlow = pavilionGlow;
+      vPavilionFinish = pavilionFinish;
+      vPavilionPanel = pavilionPanel;`)}`
+    shader.fragmentShader = /* glsl */ `uniform float pavilionNight;
+    varying float vPavilionGlow, vPavilionFinish;
+    varying vec2 vPavilionPanel;
+
+    float pavilionEdge(float distanceToEdge, float width, float pixels) {
+      return 1.0 - smoothstep(max(0.0, width - pixels * .5), width + pixels * .5, distanceToEdge);
+    }
+    ${shader.fragmentShader.replace('#include <emissivemap_fragment>', /* glsl */ `#include <emissivemap_fragment>
+      float finish = vPavilionFinish;
+      bool roof = finish > .5 && finish < 2.5;
+      bool glazing = (finish > 2.5 && finish < 3.5) || finish > 4.5;
+      bool thinRib = finish > 3.5 && finish < 4.5;
+      vec2 panel = finish > 4.5 ? vPavilionPanel.yx : vPavilionPanel;
+      vec2 footprint = max(fwidth(panel), vec2(.0002));
+      vec3 eye = normalize(vViewPosition);
+      vec3 reflected = inverseTransformDirection(reflect(-eye, normal), viewMatrix);
+      float fresnel = pow(1.0 - max(0.0, dot(normal, eye)), 4.0);
+      float sky = smoothstep(-.09, .78, reflected.y);
+      vec3 skyTint = mix(vec3(.26,.31,.34), vec3(.18,.31,.44), sky);
+      skyTint *= mix(1.0, .35, pavilionNight);
+      float glow = vPavilionGlow;
+
+      if (roof) {
+        // Raised seams run in one direction across all transverse sections.
+        // Screen-space coverage keeps the slender strips intact at distance.
+        float repeats = finish > 1.5 ? 2.0 : 3.0;
+        float phase = fract(panel.x * repeats);
+        float line = pavilionEdge(min(phase, 1.0 - phase), .023, footprint.x * repeats);
+        float shadow = pavilionEdge(abs(phase - .060), .014, footprint.x * repeats);
+        vec3 metal = mix(diffuseColor.rgb, vColor.rgb, finish > 1.5 ? .60 : .28);
+        diffuseColor.rgb = metal * (1.0 - shadow * .18) + metal * line * .23;
+        totalEmissiveRadiance += skyTint * (.11 + fresnel * .26 + line * .064);
+      } else if (glazing) {
+        // Recessed silhouettes sit behind the warm room color and cool glass.
+        float vertical = pavilionEdge(abs(panel.x - .5), .014, footprint.x);
+        float horizontal = pavilionEdge(abs(panel.y - .60), .018, footprint.y);
+        float frame = max(vertical, horizontal);
+        float shade = smoothstep(.06, .42, panel.y) * (1.0 - .60 * smoothstep(.79, 1.0, panel.y));
+        float interior = .44 + .49 * shade;
+        vec3 tint = mix(diffuseColor.rgb * interior, skyTint, .27 + fresnel * .38);
+        diffuseColor.rgb = mix(tint, vec3(.07, .079, .077), frame * .87);
+        totalEmissiveRadiance += skyTint * (.12 + .26 * fresnel) * (1.0 - frame);
+        glow *= (.55 + shade * .42) * (1.0 - frame * .90);
+      } else if (thinRib) {
+        diffuseColor.rgb *= .64;
+        glow *= .68;
+      }
+      totalEmissiveRadiance += vec3(1.0, .56, .16) * pavilionNight * glow;
+    `)}`
+  }
+  return {geometry, material}
 }
 
 function bridge(f: Fabric, surfaces: PavilionSurfaces, plan: typeof crystalBridgePavilions[number], software: boolean) {
@@ -137,14 +245,17 @@ function bridge(f: Fabric, surfaces: PavilionSurfaces, plan: typeof crystalBridg
     for (let arch = 0; arch < arches; arch++) {
       const left = 2*arch/arches-1, right = 2*(arch+1)/arches-1
       const tile: UV = [copperTile[0], .03 + .93*arch/arches, copperTile[2], .03 + .93*(arch+1)/arches]
-      surfaces.quad([roof(start,left), roof(start,right), roof(end,right), roof(end,left)], palette[panel%palette.length], tile, 0, 'solid')
-      surfaces.quad([roof(start,left,.08), roof(start,right,.08), roof(joint,right,.08), roof(joint,left,.08)], 0x9caaa5, clearTile, .73)
+      surfaces.quad([roof(start,left), roof(start,right), roof(end,right), roof(end,left)], palette[panel%palette.length], tile, 0, 'solid', 'roof')
+      surfaces.quad([roof(start,left,.08), roof(start,right,.08), roof(joint,right,.08), roof(joint,left,.08)], 0x9caaa5, clearTile, .73, undefined, 'roof-rib')
     }
     for (const side of [-1, 1]) {
-      surfaces.quad([wall(start,0,side), wall(start,1,side), wall(end,1,side), wall(end,0,side)], glass[panel%glass.length], clearTile, .64+(panel%4)*.11, 'solid')
+      surfaces.quad([wall(start,0,side), wall(start,1,side), wall(end,1,side), wall(end,0,side)], glass[panel%glass.length], clearTile, .64+(panel%4)*.11, 'solid', 'glass')
       surfaces.quad([wall(start,0,side,.025), wall(start,1,side,.025), wall(joint,1,side,.026), wall(joint,0,side,.025)], mullion, clearTile)
       surfaces.quad([wall(start,.10,side,.033), wall(start,.135,side,.033), wall(end,.135,side,.033), wall(end,.10,side,.033)], 0x515951, clearTile)
       surfaces.quad([wall(start,.83,side,.039), wall(start,.85,side,.039), wall(end,.85,side,.039), wall(end,.83,side,.039)], 0xa7a79b, clearTile)
+      const fascia = (t: number, lift: number, outward: number) => place(plan, t*length/2, edge(t)+lift, side*(depth(t)+outward))
+      surfaces.detail([fascia(start,-.18,.13), fascia(start,.045,.13), fascia(end,.045,.13), fascia(end,-.18,.13)], 0x77786e, clearTile)
+      surfaces.detail([fascia(start,.045,.13), fascia(start,.068,0), fascia(end,.068,0), fascia(end,.045,.13)], 0xa6a59a, clearTile)
     }
   }
   volume(f, plan, 0, 2.83, 0, length+1, .65, width*.79, concrete[2])
@@ -185,12 +296,14 @@ function sideGallery(surfaces: PavilionSurfaces, plan: typeof flankGalleries[num
         const [x,y,z] = roof(t,q)
         return [x,y+.065,z]
       }
-      surfaces.quad([roof(a,left),roof(a,right),roof(b,right),roof(b,left)], patina[(i+j%2)%patina.length], copperTile, 0, 'solid')
-      surfaces.quad([ridge(a,left),ridge(a,right),ridge(seam,right),ridge(seam,left)], 0xb4b7ab, clearTile)
+      surfaces.quad([roof(a,left),roof(a,right),roof(b,right),roof(b,left)], patina[(i+j%2)%patina.length], copperTile, 0, 'solid', 'standing-seam')
+      surfaces.quad([ridge(a,left),ridge(a,right),ridge(seam,right),ridge(seam,left)], 0xb4b7ab, clearTile, 0, undefined, 'omit')
     }
     for (const side of [0, 1]) {
       const face = (y: number): Quad => [section(a,side,y), section(b,side,y), roof(b,side), roof(a,side)]
       surfaces.quad(face(-2.0), concrete[(i+side)%concrete.length], stoneTile, 0, 'solid')
+      const roofTrim = (t: number, y: number) => section(t, side === 0 ? -.004 : 1.004, roof(t,side)[1] + y)
+      surfaces.detail([roofTrim(a,-.28),roofTrim(b,-.28),roofTrim(b,.08),roofTrim(a,.08)], 0x777d76, clearTile)
       for (const y of [1.45, 4.05, 7.25]) {
         const offset = side === 0 ? -.006 : 1.006
         surfaces.quad([section(a,offset,y),section(b,offset,y),section(b,offset,y+.115),section(a,offset,y+.115)], 0x858983, clearTile)
@@ -198,7 +311,7 @@ function sideGallery(surfaces: PavilionSurfaces, plan: typeof flankGalleries[num
       if (side === 0 && i%5 !== 0) {
         const start = T.MathUtils.lerp(a,b,.09), end = T.MathUtils.lerp(a,b,.91), q = -.007
         const low = i%4===0 ? 5.05 : 2.55, high = i%4===0 ? 7.05 : 6.32
-        surfaces.quad([section(start,q,low),section(end,q,low),section(end,q,high),section(start,q,high)], glass[(i+3)%glass.length], clearTile, .58+(i%3)*.10)
+        surfaces.quad([section(start,q,low),section(end,q,low),section(end,q,high),section(start,q,high)], glass[(i+3)%glass.length], clearTile, .58+(i%3)*.10, undefined, 'cross-glass')
       }
     }
   }
@@ -218,7 +331,7 @@ function limestoneWing(f: Fabric, surfaces: PavilionSurfaces, plan: Plan, height
   const bays = Math.round(plan.length/4.6)
   for (let i = 1; i < bays-1; i++) for (const y of [2.05, 5.45, 9.25]) if (y < height-2.2) {
     const width = plan.length/bays, start = (i-bays/2)*width, end = start+width*.68
-    surfaces.quad([place(plan,start,y,x),place(plan,end,y,x),place(plan,end,y+2.35,x),place(plan,start,y+2.35,x)], glass[i%glass.length], clearTile, .58)
+    surfaces.quad([place(plan,start,y,x),place(plan,end,y,x),place(plan,end,y+2.35,x),place(plan,start,y+2.35,x)], glass[i%glass.length], clearTile, .58, undefined, 'cross-glass')
   }
   for (const x of [-plan.length*.31, plan.length*.16]) {
     volume(f, plan, x, height+.56, -.16*plan.width, 3.7, .46, 2.35, 0x999d95)
@@ -233,7 +346,7 @@ function arrivalGallery(f: Fabric, surfaces: PavilionSurfaces) {
   const bays = 10
   for (let i = 0; i < bays; i++) {
     const a = (i-5)*3.8, b = (i-4)*3.8
-    surfaces.quad([p(a,1.04),p(b,1.04),p(b,5.67),p(a,5.67)], glass[i%glass.length], clearTile, .94)
+    surfaces.quad([p(a,1.04),p(b,1.04),p(b,5.67),p(a,5.67)], glass[i%glass.length], clearTile, .94, undefined, 'cross-glass')
     const front = (u: number, y: number) => p(u,y,.18)
     surfaces.quad([front(a,2.6),front(b,2.6),front(b,2.70),front(a,2.70)], mullion, clearTile)
     surfaces.quad([front(a,4.70),front(b,4.70),front(b,4.92),front(a,4.92)], concrete[2], stoneTile)
@@ -312,8 +425,8 @@ function pathsAndCanopy(f: Fabric, surfaces: PavilionSurfaces, software: boolean
   for (let i = 0; i < steps; i++) {
     for (const radius of [4, 8, 12, 16]) {
       const r = radius+4
-      surfaces.quad([canopy(i,radius),canopy(i,r),canopy(i+1,r),canopy(i+1,radius)], patina[i%patina.length], copperTile, 0, 'solid')
-      surfaces.quad([canopy(i,radius,.06),canopy(i,r,.06),canopy(i+.06,r,.06),canopy(i+.06,radius,.06)], concrete[2], clearTile)
+      surfaces.quad([canopy(i,radius),canopy(i,r),canopy(i+1,r),canopy(i+1,radius)], patina[i%patina.length], copperTile, 0, 'solid', 'roof')
+      surfaces.quad([canopy(i,radius,.06),canopy(i,r,.06),canopy(i+.06,r,.06),canopy(i+.06,radius,.06)], concrete[2], clearTile, 0, undefined, 'roof-rib')
     }
     if (i%3===0) {
       const [x,y,z] = canopy(i,16)
@@ -370,15 +483,15 @@ function arrivalCourt(f: Fabric, software: boolean) {
 }
 
 export function buildCrystalBridgesDetail(f: Fabric, software: boolean) {
-  const surfaces = new PavilionSurfaces()
+  const surfaces = new PavilionSurfaces(software)
   for (const pavilion of crystalBridgePavilions) bridge(f,surfaces,pavilion,software)
   for (const gallery of flankGalleries) sideGallery(surfaces,gallery,software)
   arrivalGallery(f,surfaces)
   pathsAndCanopy(f,surfaces,software)
   arrivalCourt(f,software)
-  const mesh = surfaces.addTo(f,software)
+  const {mesh,setRefined} = surfaces.addTo(f,software)
   const obstacles = crystalBridgePavilions.map(({x,z,length,width,yaw}) => ({
     x, z, w: Math.abs(length*Math.cos(yaw))+Math.abs(width*Math.sin(yaw)), d: Math.abs(length*Math.sin(yaw))+Math.abs(width*Math.cos(yaw)),
   }))
-  return {obstacles,mesh}
+  return {obstacles,mesh,setRefined}
 }

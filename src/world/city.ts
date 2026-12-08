@@ -21,11 +21,13 @@ import {buildCampuses} from './campusView'
 import {regionalVenues} from './regionalVenues'
 import {streetProps} from './streetMischiefView'
 import {drawRegionalTree,drawRegionalUnderstory} from './regionalVegetation'
+import {installRegionalTreeModels} from './regionalTreeModels'
 import {placeRegionalVergeTrees} from './regionalVergeTrees'
 import {drawRegionalRoadFurnishings,type RegionalStreetFixture} from './regionalStreetDetail'
 import {drawPavingUtilities,drawRoadsideUtilities} from './roadsideUtilities'
 import {registerRoadLight} from './roadLights'
 import {drawRegionalHouse} from './regionalLots'
+import {drawRefinedCommercialBay} from './refinedResidential'
 import {projectRegionalGround,regionalGroundMap} from './regionalGround'
 import {buildCrystalBridgesDetail} from './crystalBridgesDetail'
 
@@ -121,11 +123,13 @@ export class City{
   readonly impactExamples:{kind:'tree'|'hill'|'mountain';x:number;z:number;w:number;d:number}[]=[]
   private readonly detailedObstacles=new Set<Obstacle>()
   private readonly walkable=new WalkableSurface()
+  private readonly refinedTrees?:ReturnType<typeof installRegionalTreeModels>
   private f:Fabric
   private landmarks:DowntownLandmarks
   private fountain:SquareFountainWater
   private squareDetails:SquareDetails
   private crystalSurfaces?:T.Object3D
+  private refineCrystalSurfaces?:(enabled:boolean)=>void
   private random=rand(80303)
   private terrainColor=new T.Color(0xa5b879)
   private flatTerrain=new T.MeshBasicMaterial({color:this.terrainColor})
@@ -162,6 +166,7 @@ export class City{
     this.square();this.museum();this.districts()
     buildCampuses(this.f,this.walkable,this.obstacles,software,this.solidWorld,obstacle=>this.detailedObstacle(obstacle))
     this.venueEntrances();this.landscape()
+    if(!software)this.refinedTrees=installRegionalTreeModels(scene)
     this.installGround()
     this.fountain=new SquareFountainWater(scene,software)
   }
@@ -192,9 +197,17 @@ export class City{
   forShadowPool(visit:Parameters<Fabric['forShadowPool']>[0]){this.f.forShadowPool(visit)}
   surfaceQuality(enabled:boolean){this.f.setSurfaceQuality(enabled)}
   shadows(enabled:boolean){this.terrain.material=enabled?this.litTerrain:this.flatTerrain;this.f.shadows(enabled)}
-  update(x:number,z:number,reach:number,night:number,wet:number,time:number,camera?:T.Camera,groundLight?:T.Color,signalTime=time){
+  update(x:number,z:number,reach:number,night:number,wet:number,time:number,camera?:T.Camera,groundLight?:T.Color,signalTime=time,refinement=false){
+    const refineExterior=refinement&&reach>1
+    if(this.refinedTrees){
+      this.f.setRefinedBuildings(refineExterior)
+      this.f.setRefinedTrees(camera?this.refinedTrees(camera,refineExterior,time):undefined)
+    }
     this.terrain.visible=reach>1
-    if(this.crystalSurfaces)this.crystalSurfaces.visible=reach>1&&Math.hypot(x-329,z+751)<reach+185
+    if(this.crystalSurfaces){
+      this.crystalSurfaces.visible=reach>1&&Math.hypot(x-329,z+751)<reach+185
+      if(this.crystalSurfaces.visible)this.refineCrystalSurfaces?.(refineExterior)
+    }
     this.terrain.geometry=reach>1&&northLakeVisible(x,z)?this.lakeGround:
       Math.hypot(x-329,z+751)<420?this.pondGround:
       x>-1340&&x<-845&&z>810&&z<1275?this.creekGround:
@@ -400,12 +413,15 @@ export class City{
     const bank=choose(storefront,r),wall=choose(bricks,r),roof=choose(roofs,r)
     if(style==='house'){
       const siding=choose(residential,r),along=w>d?Math.PI/2:0
-      f.box(x,h/2,z,w,h,d,siding)
-      f.shape('roof',x,h+.99,z,Math.min(w,d)+1.1,2.7,Math.max(w,d)+1.0,roof,'paint',along)
+      const drawHouseShell=()=>{
+        f.box(x,h/2,z,w,h,d,siding)
+        f.shape('roof',x,h+.99,z,Math.min(w,d)+1.1,2.7,Math.max(w,d)+1.0,roof,'paint',along)
+      }
       if(!nearSquare(x,z)){
-        drawRegionalHouse(f,b,siding,roof,yaw,W,D,this.software,(x,z,radius)=>clearRegionalDetail(x,z,radius,1.8))
+        drawRegionalHouse(f,b,siding,roof,yaw,W,D,this.software,(x,z,radius)=>clearRegionalDetail(x,z,radius,1.8),drawHouseShell)
         return
       }
+      drawHouseShell()
       if(Math.abs(x)<385&&Math.abs(z)<380){
         f.tier='mid'
         for(const side of [-1,1])for(const n of [-D*.24,D*.24]){
@@ -734,7 +750,10 @@ export class City{
         f.facade(X,frontHeight/2+.035,Z,bay-.014,frontHeight-.07,angle,ground,masonry)
         for(let storyIndex=0;storyIndex<stories;storyIndex++){
           const style=isBack&&i%2===0?facadeCell.brick:muntin
-          f.facade(X,frontHeight+(storyIndex+.5)*story,Z,bay-.014,story-.012,angle,style,masonry)
+          const y=frontHeight+(storyIndex+.5)*story
+          const fallback=()=>f.facade(X,y,Z,bay-.014,story-.012,angle,style,masonry)
+          if(style===facadeCell.brick||h<6)fallback()
+          else f.withRefinement(X,Z,78,fallback,()=>drawRefinedCommercialBay(f,X,y,Z,bay,story,angle,surround,style,(i+storyIndex)%3===0))
         }
       }
       const [X,Z]=location(0,offset-.14)
@@ -924,8 +943,9 @@ export class City{
       // Preserve the seed used by the hillside trees and shoreline stones.
       for(let value=0;value<5;value++)r()
     }
-    const {obstacles,mesh}=buildCrystalBridgesDetail(f,this.software)
+    const {obstacles,mesh,setRefined}=buildCrystalBridgesDetail(f,this.software)
     this.crystalSurfaces=mesh
+    this.refineCrystalSurfaces=setRefined
     for(const obstacle of obstacles)this.detailedObstacle(obstacle)
     const post=(x:number,y:number,z:number,width:number,height:number,color:number)=>{
       if(this.software)f.box(x,y,z,width,height,width,color)

@@ -2,8 +2,12 @@ import * as T from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {mergeGeometries,mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js';
 import {boxFacing,orientBox} from '../core/facingBox';
-type Shape='box'|'cloth'|'shell'|'round'|'wheel'|'roadWheel'|'ring'|'lamp'|'coachwork'|'glass'|'sleeve';
-type ActorDetailFrame = Readonly<{eye:T.Vector3;range:number;nearbyActors:number;compact?:boolean;regional?:boolean;night?:number}>;
+import {pedHeadGeometry,pedTorsoGeometry} from './pedestrianGeometry';
+import {createVehicleShell,type VehicleShellKind} from './vehicleShells';
+type Shape='box'|'cloth'|'shell'|'round'|'wheel'|'roadWheel'|'ring'|'lamp'|'coachwork'|'glass'|'sleeve'|'pedHead'|'pedTorso';
+type ActorDetailFrame = Readonly<{
+  eye:T.Vector3;range:number;nearbyActors:number;compact?:boolean;regional?:boolean;ultra?:boolean;night?:number;
+}>;
 type UpdateSpan={first:number;end:number};
 type PartBatch={
   mesh:T.Mesh<T.InstancedBufferGeometry>;
@@ -48,6 +52,11 @@ const axes=[0,1,2,4,5,6,8,9,10];
 const transformStride=12;
 const boxIndexCount=36;
 const facingBoxIndexCount=18;
+const refinedPedestrianLimit=10;
+const refinedPedestrianRoundParts=26;
+const refinedPedestrianSleeveParts=8;
+const localActorRoundReserve=36;
+const refinedVehicleLimit=3;
 
 // A small original sky probe with a wooded horizon gives curved paint panels
 // and glass readable highlights without rendering a second view of the town.
@@ -92,6 +101,51 @@ function roadGlass(envMap:T.Texture){
       outgoingLight = paneLight * mix(vec3(.85, .97, 1.08), vec3(1.0), smoothstep(.16, .70, paneLight));
       #include <opaque_fragment>
     `);
+  };
+  return material;
+}
+
+// The modeled paint, windows and fittings share one surface-indexed shell.
+// This keeps one draw per visible model kind and uses a single specular lobe.
+function refinedVehicleMaterial(envMap:T.Texture){
+  const material=actorMaterial(new T.MeshStandardMaterial({
+    envMap,color:0xffffff,roughness:.28,metalness:.36,
+  }));
+  material.name='Sculpted vehicle materials';
+  const compile=material.onBeforeCompile;
+  material.onBeforeCompile=(shader,renderer)=>{
+    compile.call(material,shader,renderer);
+    shader.vertexShader=(
+      'attribute float surfaceStyle;\nvarying float vehicleSurfaceStyle;\n'+shader.vertexShader
+    ).replace('#include <begin_vertex>',
+      '#include <begin_vertex>\nvehicleSurfaceStyle = surfaceStyle;');
+    shader.fragmentShader=('varying float vehicleSurfaceStyle;\n'+shader.fragmentShader)
+      .replace('#include <color_fragment>',`
+        #include <color_fragment>
+        float glazing = 1.0 - step(0.5, abs(vehicleSurfaceStyle - 1.0));
+        float polymer = 1.0 - step(0.5, abs(vehicleSurfaceStyle - 2.0));
+        float alloy = 1.0 - step(0.5, abs(vehicleSurfaceStyle - 3.0));
+        float lowerPaint = 1.0 - step(0.5, abs(vehicleSurfaceStyle - 4.0));
+        diffuseColor.rgb *= 1.0 - lowerPaint * 0.27;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.030, 0.047, 0.057), glazing);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.023, 0.028, 0.032), polymer);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.45, 0.47, 0.48), alloy);
+      `)
+      .replace('#include <roughnessmap_fragment>',`
+        #include <roughnessmap_fragment>
+        roughnessFactor += -0.10 * glazing + 0.28 * polymer + 0.04 * alloy;
+      `)
+      .replace('#include <metalnessmap_fragment>',`
+        #include <metalnessmap_fragment>
+        metalnessFactor += -0.36 * glazing - 0.36 * polymer + 0.37 * alloy;
+      `)
+      .replace('#include <opaque_fragment>',`
+        // The glazing reads as a dark interior with a neutral sky reflection.
+        float glassLight = dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722));
+        vec3 glassTone = glassLight * mix(vec3(0.84, 0.96, 1.10), vec3(1.0), smoothstep(0.16, 0.72, glassLight));
+        outgoingLight = mix(outgoingLight, glassTone, glazing);
+        #include <opaque_fragment>
+      `);
   };
   return material;
 }
@@ -206,9 +260,16 @@ export class Models {
   private drawBatches:PartBatch[];
   private regionalBatches?:PartBatch[];
   private regionalEnabled=false;
+  private refinedEnabled=false;
+  private readonly refinedBatches:PartBatch[]=[];
+  private readonly refinedVehicleBatches=new Map<VehicleShellKind,PartBatch>();
+  private refinedVehicleMaterial?:T.MeshStandardMaterial;
   private boxEye?:T.Vector3;
   private actorDetail?:ActorDetailFrame;
   private detailedNeighbors=0;
+  private refinedPedestrians=0;
+  private refinedVehicles=0;
+  private refinedDriver=false;
   private local=new T.Object3D();private root=new T.Object3D();private mx=new T.Matrix4();private color=new T.Color();
   private direction=new T.Vector3();
   private coachMaterial?:T.MeshPhysicalMaterial;
@@ -232,6 +293,8 @@ export class Models {
       coachwork:bodies,
       glass:boxes,
       sleeve:boxes,
+      pedTorso:boxes,
+      pedHead:boxes,
     };
     this.standardBatches=this.drawBatches=[...new Set(Object.values(this.batches))];
     for(const {mesh} of this.drawBatches)scene.add(mesh);
@@ -247,24 +310,36 @@ export class Models {
     this.batches.sleeve=batch(new T.CylinderGeometry(.53,.38,1,6),paint,128);
     return [this.batches.coachwork,this.batches.glass,this.batches.sleeve];
   }
-  private setRegionalActors(enabled:boolean){
-    if(enabled===this.regionalEnabled)return;
-    this.regionalEnabled=enabled;
-    if(enabled){
-      const extras=this.regionalBatches??=this.prepareRegionalBatches();
-      this.drawBatches=this.standardBatches.concat(extras);
-      for(const {mesh} of extras)this.scene.add(mesh);
-    }else{
-      this.drawBatches=this.standardBatches;
-      for(const {mesh} of this.regionalBatches??[])this.scene.remove(mesh);
+  private setActorQuality(regional:boolean,refined:boolean){
+    if(regional===this.regionalEnabled&&refined===this.refinedEnabled)return;
+    if(regional!==this.regionalEnabled){
+      const extras=regional?(this.regionalBatches??=this.prepareRegionalBatches()):this.regionalBatches??[];
+      for(const {mesh} of extras)if(regional)this.scene.add(mesh);else this.scene.remove(mesh);
+      this.regionalEnabled=regional;
     }
+    if(refined!==this.refinedEnabled){
+      if(refined&&!this.refinedBatches.length){
+        this.batches.pedTorso=batch(pedTorsoGeometry(),paint,refinedPedestrianLimit+1);
+        this.batches.pedHead=batch(pedHeadGeometry(),paint,refinedPedestrianLimit+1);
+        this.refinedBatches.push(this.batches.pedTorso,this.batches.pedHead);
+      }
+      for(const {mesh} of this.refinedBatches)if(refined)this.scene.add(mesh);else this.scene.remove(mesh);
+      this.refinedEnabled=refined;
+    }
+    this.drawBatches=regional?this.standardBatches.concat(this.regionalBatches!):this.standardBatches;
+    if(refined)this.drawBatches=this.drawBatches.concat(this.refinedBatches);
   }
   /** An eye can be supplied when this frame has no secondary actor view. */
   begin(boxEye?:T.Vector3,actorDetail?:ActorDetailFrame){
     this.boxEye=boxEye;
     this.actorDetail=actorDetail;
-    this.setRegionalActors(!this.software&&actorDetail?.regional===true&&!actorDetail.compact);
+    const regional=!this.software&&actorDetail?.regional===true&&!actorDetail.compact;
+    this.setActorQuality(regional,regional&&actorDetail?.ultra===true);
     this.detailedNeighbors=0;
+    if(this.refinedEnabled){
+      this.refinedPedestrians=this.refinedVehicles=0;
+      this.refinedDriver=false;
+    }
     for(const {mesh} of this.drawBatches)mesh.geometry.instanceCount=0;
     const start=boxEye?boxIndexCount:0,count=boxEye?facingBoxIndexCount:boxIndexCount;
     this.batches.box.mesh.geometry.setDrawRange(start,count);
@@ -275,14 +350,43 @@ export class Models {
       this.coachMaterial.envMapIntensity=1.04-.86*night;
       this.glassMaterial.envMapIntensity=1.13-.93*night;
       this.glassMaterial.emissiveIntensity=.32-.21*night;
+      if(this.refinedVehicleMaterial)this.refinedVehicleMaterial.envMapIntensity=.95-.76*night;
     }
   }
   get regionalActors(){return this.regionalEnabled;}
+  get refinedActors(){return this.refinedEnabled;}
   get roadNight(){return this.regionalEnabled?this.actorDetail?.night??0:undefined;}
   hasActorDetail(x:number,y:number,z:number,range:number){
     if(!this.regionalEnabled||!this.actorDetail)return false;
     const {eye}=this.actorDetail,dx=x-eye.x,dy=y-eye.y,dz=z-eye.z;
     return dx*dx+dy*dy+dz*dz<=range*range;
+  }
+  claimPedestrianDetail(x:number,y:number,z:number){
+    if(!this.refinedEnabled||this.refinedPedestrians>=refinedPedestrianLimit||!this.hasActorDetail(x,y,z,44)||
+      this.remaining('sleeve')<refinedPedestrianSleeveParts||this.remaining('round')<refinedPedestrianRoundParts+localActorRoundReserve)
+      return false;
+    this.refinedPedestrians++;
+    return true;
+  }
+  refinedVehicle(kind:VehicleShellKind,paint:number,occupied:boolean,x:number,y:number,z:number){
+    if(!this.refinedEnabled||(occupied?this.refinedDriver:this.refinedVehicles>=refinedVehicleLimit)||
+      !this.hasActorDetail(x,y,z,occupied?48:28))return false;
+    let shell=this.refinedVehicleBatches.get(kind);
+    if(!shell){
+      const material=this.refinedVehicleMaterial??=refinedVehicleMaterial(this.coachMaterial!.envMap!);
+      material.envMapIntensity=.95-.76*(this.actorDetail?.night??0);
+      shell=batch(createVehicleShell(kind),material,refinedVehicleLimit+1);
+      shell.mesh.name=`Sculpted ${kind}`;
+      this.refinedVehicleBatches.set(kind,shell);
+      this.refinedBatches.push(shell);
+      this.drawBatches.push(shell);
+      this.scene.add(shell.mesh);
+    }
+    if(occupied)this.refinedDriver=true;
+    else this.refinedVehicles++;
+    this.mx.copy(this.root.matrix);
+    this.writePart(shell,paint);
+    return true;
   }
   claimFaceDetail(x:number,y:number,z:number,local=false){
     const detail=this.actorDetail;
@@ -290,7 +394,7 @@ export class Models {
     const dx=x-detail.eye.x,dy=y-detail.eye.y,dz=z-detail.eye.z;
     if(dx*dx+dy*dy+dz*dz>detail.range*detail.range)return false;
     // Preserve the regular head/body parts and leave room for the local actor drawn last.
-    if(this.remaining('box')<(local?32:66)||this.remaining('round')<(local?36:50))return false;
+    if(this.remaining('box')<(local?32:66)||this.remaining('round')<(local?localActorRoundReserve:50))return false;
     if(!local)this.detailedNeighbors++;
     return true;
   }
@@ -319,12 +423,15 @@ export class Models {
     this.place(type,tint);
   }
   private place(type:Shape,tint:number) {
-    const b=this.batches[type],i=b.mesh.geometry.instanceCount++;
-    if(i>=b.transforms.count)throw new Error('Entity batch capacity exceeded: '+type);
     this.local.updateMatrix();
     this.mx.multiplyMatrices(this.root.matrix,this.local.matrix);
+    if(this.boxEye&&(type==='box'||type==='lamp'||type==='glass'))faceBoxTowardsEye(this.mx.elements,this.boxEye);
+    this.writePart(this.batches[type],tint,type);
+  }
+  private writePart(b:PartBatch,tint:number,name=b.mesh.name) {
+    const i=b.mesh.geometry.instanceCount++;
+    if(i>=b.transforms.count)throw new Error('Entity batch capacity exceeded: '+name);
     const elements=this.mx.elements,data=b.transforms.array,offset=i*transformStride;
-    if(this.boxEye&&(type==='box'||type==='lamp'||type==='glass'))faceBoxTowardsEye(elements,this.boxEye);
     const x=Math.fround(elements[12]),y=Math.fround(elements[13]),z=Math.fround(elements[14]);
     let differs=data[offset+9]!==x||data[offset+10]!==y||data[offset+11]!==z;
     for(let a=0;a<axes.length&&!differs;a++)differs=data[offset+a]!==Math.fround(elements[axes[a]]);
