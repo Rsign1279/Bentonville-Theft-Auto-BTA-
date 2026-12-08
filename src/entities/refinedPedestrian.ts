@@ -66,8 +66,8 @@ export function drawRefinedPedestrian(m:Models,pose:WalkPose,style:WalkStyle){
   const motion=faceMotion(life,variant,pace);
   m.part('pedHead',headX,headY,headZ,headW,headH,.203,skin,.027*pace,0,-hips*.65);
   // Hair follows the crown and occiput. Cut and volume vary within the same palette.
-  m.part('round',headX,headY+headH*.386,headZ-.018,headW*.94,headH*.45,.186,hair,0,0,type%2===0?-.067:.095);
-  m.part('round',headX+(type%2===0?-.023:.019),headY+headH*.328,headZ+.061,.108,.037,.066,shade(hair,1.10),0,0,type%2===0?-.10:.13);
+  m.part('round',headX,headY+headH*.43,headZ-.029,headW*.51,headH*.243,.095,hair,0,0,type%2===0?-.067:.095);
+  m.part('round',headX+(type%2===0?-.023:.019),headY+headH*.35,headZ+.059,.055,.015,.032,shade(hair,1.10),0,0,type%2===0?-.10:.13);
   if(type===4)m.part('round',headX,headY-.048,headZ-.098,.041,.064,.035,hair,.26);
   for(const side of [-1,1]){
     m.part('round',headX+side*headW*.475,headY-.015,headZ-.013,.016,.029,.023,skin,0,0,side*.14);

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {build} from 'esbuild';
-import {Mesh,MeshBasicMaterial,Raycaster,Vector3} from 'three';
+import {Mesh,MeshBasicMaterial,Raycaster,SphereGeometry,Vector3} from 'three';
 
 const {outputFiles}=await build({stdin:{contents:`
   export {pedTorsoGeometry,pedHeadGeometry} from './src/entities/pedestrianGeometry';
@@ -108,11 +108,24 @@ test('fringe and face cues remain visible on the sculpted head without extra par
     assert.equal(round.length,variant===4?26:25);
     const marks=round.filter(([, ,markY,markZ])=>markY>y-.07&&markZ>z+.05);
     assert.equal(marks.length,6);
+    const hairPieces=round.filter(([, ,markY])=>markY>y+.055).map(([,px,py,pz,pw,ph,pd,,rx,ry,rz])=>{
+      const piece=new Mesh(new SphereGeometry(1,8,6),mesh.material);
+      piece.position.set(px,py,pz);
+      piece.scale.set(pw,ph,pd);
+      piece.rotation.set(rx??0,ry??0,rz??0);
+      piece.updateMatrixWorld();
+      return piece;
+    });
+    assert.equal(hairPieces.length,2);
     for(const [,markX,markY,markZ, , ,depth] of marks){
       const ray=new Raycaster(new Vector3(markX,markY,1),new Vector3(0,0,-1));
       const headFront=ray.intersectObject(mesh)[0].point.z;
-      assert.ok(markZ+depth/2>headFront);
-      assert.ok(markZ-depth/2<headFront+.008);
+      assert.ok(markZ+depth>headFront);
+      assert.ok(markZ-depth<headFront+.008);
+      if(Math.abs(markY-y-.012)<1e-8){
+        const hairFront=ray.intersectObjects(hairPieces)[0]?.point.z??-Infinity;
+        assert.ok(markZ+depth>hairFront);
+      }
     }
   }
 });
