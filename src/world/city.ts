@@ -16,7 +16,7 @@ import {lakeTerrainGeometry, northLakeVisible, waterTerrainGeometry} from './reg
 import {northLakeDock, waterBodies, type WaterBody} from '../systems/waterBodies'
 import {pursuitTuning} from '../systems/pursuitConfig'
 import {SolidWorld} from './solidWorld'
-import {campusList,onCampusLot,WORLD_EDGE,WORLD_WEST} from './campuses'
+import {campusList,lakeBellaVista,onCampusLot,WORLD_EDGE,WORLD_WEST} from './campuses'
 import {buildCampuses} from './campusView'
 import {regionalVenues} from './regionalVenues'
 import {streetProps} from './streetMischiefView'
@@ -68,10 +68,12 @@ const choose=<A>(a:A[],r:()=>number)=>a[Math.floor(r()*a.length)]
 const yawOf=(face:Footprint['face'])=>face==='E'?Math.PI/2:face==='W'?-Math.PI/2:face==='N'?Math.PI:0
 const nodeLookup=new Map(nodes.map(n=>[n.id,n]))
 const decorAnchors=[...landmarks,...Object.values(doors),...Object.values(regionalVenues).map(v=>v.door)]
+const campusDrives=[...campusList.map(campus=>campus.drive),lakeBellaVista.drive]
 const nearSquare=(x:number,z:number)=>Math.abs(x)<108&&Math.abs(z)<105
 
 function clearRegionalDetail(x:number,z:number,radius:number,roadBuffer:number){
   return !nearSquare(x,z)&&roadDistance(x,z)>radius+roadBuffer&&!buildingNear(x,z,radius*2)&&!onCampusLot(x,z,radius)&&
+    !campusDrives.some(drive=>Math.abs(drive.x-x)<drive.w/2+radius&&Math.abs(drive.z-z)<drive.d/2+radius)&&
     ((x-329)/174)**2+((z+751)/125)**2>1&&((x+416)/218)**2+((z+1490)/195)**2>1&&
     !decorAnchors.some(point=>Math.abs(point.x-x)<radius+8&&Math.abs(point.z-z)<radius+8)
 }
