@@ -4,12 +4,12 @@
  * Everything here is additive and opt-in; the game keeps its Lambert/flat
  * ladder intact. Four pieces, each independent:
  *
- *   1. Generated surface maps (`surfaceMaps`) — world-scaled asphalt, brick,
- *      stone and paving albedo plus packed surface detail, baked to
- *      canvas at load. No downloads, no artwork, deterministic.
+ *   1. Generated surface maps (`surfaceMaps`) — world-scaled albedo and
+ *      packed surface detail, baked deterministically at load.
  *   2. `surfaceMaterial(kind, mode)` — drops those maps onto the material the
  *      world already uses (`'lit'` Lambert, `'wet'` Phong, `'flat'` Basic for
- *      the shadow-free software path) and projects UVs from world position,
+ *      the shadow-free software path, and `'pbr'` Standard for High/Ultra)
+ *      and projects UVs from world position,
  *      so a 3 m box and a 90 m road slab tile at the same real-world size.
  *   3. `exposureHint(hour)` — measured ACES exposure so a renderer switched to
  *      filmic tone mapping keeps the authored brightness through the day.
@@ -23,18 +23,21 @@
 
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
+import { encodeGrayBc1 } from './surfaceCompression';
 
-export type SurfaceKind = 'asphalt' | 'brick' | 'stone' | 'paving';
-export type SurfaceMode = 'lit' | 'wet' | 'lite' | 'flat';
+export type SurfaceKind = 'asphalt' | 'brick' | 'stone' | 'paving' | 'concrete' | 'plaster' | 'paint' | 'metal' | 'marking';
+export type SurfaceMode = 'lit' | 'wet' | 'lite' | 'flat' | 'pbr';
+type ClassicSurface = THREE.MeshLambertMaterial | THREE.MeshPhongMaterial | THREE.MeshBasicMaterial;
 
 export interface SurfaceOptions {
-  /** Bake resolution, power of two. 512 paints 4 m of asphalt into one tile. */
+  /** Bake resolution in texels, as a power of two. */
   resolution?: number;
   anisotropy?: number;
 }
 
 interface Maps {
   albedo: THREE.CanvasTexture;
+  compressedAlbedo?: THREE.CompressedTexture;
   detail: THREE.DataTexture;
   resolution: number;
   bakeMs: number;
@@ -64,6 +67,7 @@ interface Profile {
   grain: number;
   /** Base roughness, and how much the joints/speckle shift it. */
   roughness: number;
+  metalness?: number;
   roughnessShift: number;
   normalStrength: number;
   aoStrength: number;
@@ -74,8 +78,8 @@ interface Profile {
 
 const PROFILES: Record<SurfaceKind, Profile> = {
   asphalt: {
-    size: [3.2, 3.2], mottle: .05, aggregate: .085, grain: .0013,
-    roughness: .82, roughnessShift: .1, normalStrength: .55, aoStrength: .35, wetDarken: .46,
+    size: [13.5, 13.5], mottle: .065, aggregate: .085, grain: .0018,
+    roughness: .86, roughnessShift: .14, normalStrength: .8, aoStrength: .35, wetDarken: .46,
   },
   brick: {
     size: [1.9, 1.55], mottle: .075, aggregate: .05, grain: .0011,
@@ -91,6 +95,27 @@ const PROFILES: Record<SurfaceKind, Profile> = {
     size: [2.8, 2.8], mottle: .04, aggregate: .05, grain: .0009,
     roughness: .78, roughnessShift: .1, normalStrength: .5, aoStrength: .45, wetDarken: .34,
     joints: { columns: 3, rows: 3, gap: .008, bevel: .013, depth: .004, tone: .84 },
+  },
+  concrete: {
+    size: [4.5, 4.5], mottle: .07, aggregate: .06, grain: .0015,
+    roughness: .87, roughnessShift: .12, normalStrength: .65, aoStrength: .36, wetDarken: .31,
+    joints: { columns: 3, rows: 3, gap: .008, bevel: .014, depth: .003, tone: .77 },
+  },
+  plaster: {
+    size: [2.8, 2.8], mottle: .07, aggregate: .055, grain: .0025,
+    roughness: .89, roughnessShift: .10, normalStrength: .95, aoStrength: .32, wetDarken: .22,
+  },
+  paint: {
+    size: [2.3, 2.3], mottle: .045, aggregate: .045, grain: .0011,
+    roughness: .61, roughnessShift: .18, normalStrength: .60, aoStrength: .20, wetDarken: .22,
+  },
+  metal: {
+    size: [1.4, 1.4], mottle: .10, aggregate: .08, grain: .0012,
+    roughness: .56, metalness: .56, roughnessShift: .22, normalStrength: .58, aoStrength: .45, wetDarken: .19,
+  },
+  marking: {
+    size: [3.7, 3.7], mottle: .07, aggregate: .065, grain: .0016,
+    roughness: .73, roughnessShift: .14, normalStrength: .62, aoStrength: .15, wetDarken: .23,
   },
 };
 
@@ -135,7 +160,62 @@ function canvasMap(resolution: number, colorSpace: THREE.ColorSpace, anisotropy:
   return { context, image, texture };
 }
 
-/** Albedo is a neutral multiplier. Detail packs normal.xy, roughness and occlusion. */
+/** A wrapping mask of old resurfacing, filled cracks and wheel scuffs from original vector paths. */
+function asphaltWear(resolution: number) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = resolution;
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  if (!context) throw new Error('Asphalt wear needs a 2D canvas context');
+  context.fillStyle = '#808080';
+  context.fillRect(0, 0, resolution, resolution);
+  context.scale(resolution, resolution);
+  context.lineJoin = context.lineCap = 'round';
+
+  // Marks stop before tile boundaries. The aggregate underneath wraps across them.
+  const path = (points: readonly (readonly [number, number])[]) => {
+    context.beginPath();
+    points.forEach(([x, y], index) => index ? context.lineTo(x, y) : context.moveTo(x, y));
+  };
+  path([[.55,.62],[.65,.60],[.76,.62],[.77,.67],[.81,.69],[.80,.78],[.78,.84],[.62,.87],[.59,.82],[.53,.79],[.54,.72]]);
+  context.closePath();
+  context.fillStyle = '#606060';
+  context.fill();
+  context.lineWidth = .008;
+  context.strokeStyle = '#686868';
+  context.stroke();
+  path([[.24,.28],[.31,.27],[.37,.31],[.36,.37],[.32,.39],[.23,.37],[.22,.34]]);
+  context.closePath();
+  context.fillStyle = '#909090';
+  context.fill();
+
+  const cracks = [
+    [[.08,.67],[.15,.65],[.20,.67],[.24,.64],[.33,.66],[.38,.63],[.46,.63],[.50,.60]],
+    [[.20,.67],[.23,.73],[.29,.74],[.31,.80],[.36,.83]],
+    [[.38,.63],[.36,.59],[.39,.55],[.38,.51],[.43,.47]],
+    [[.63,.16],[.69,.19],[.72,.25],[.77,.25],[.83,.30],[.85,.35],[.92,.37]],
+    [[.77,.25],[.80,.22],[.83,.23],[.88,.20]],
+  ] as const;
+  for (const points of cracks) {
+    path(points);
+    context.lineWidth = .0035;
+    context.strokeStyle = '#575757';
+    context.stroke();
+  }
+  for (const offset of [.0, .095]) {
+    const tint = context.createLinearGradient(.39 + offset, .11, .44 + offset, .52);
+    tint.addColorStop(0, 'rgba(51,51,51,0)');
+    tint.addColorStop(.44, 'rgba(51,51,51,.31)');
+    tint.addColorStop(1, 'rgba(51,51,51,0)');
+    path([[.39+offset,.11],[.42+offset,.21],[.43+offset,.31],[.435+offset,.43],[.44+offset,.52]]);
+    context.lineWidth = .015;
+    context.strokeStyle = tint;
+    context.stroke();
+  }
+  context.resetTransform();
+  return context.getImageData(0, 0, resolution, resolution).data;
+}
+
+/** Albedo is a neutral multiplier. Detail packs normal.xy, roughness and cavity. */
 function bake(kind: SurfaceKind, resolution: number, anisotropy: number, seed: number): Maps {
   const started = performance.now();
   const profile = PROFILES[kind];
@@ -147,6 +227,7 @@ function bake(kind: SurfaceKind, resolution: number, anisotropy: number, seed: n
   const height = new Float32Array(resolution * resolution);
   const broad = noise(resolution, 8, 113 + seed);
   const fine = noise(resolution, 96, 57 + seed);
+  const wearMap = kind === 'asphalt' ? asphaltWear(resolution) : undefined;
   const joints = profile.joints;
   const [width, depth] = profile.size;
 
@@ -169,8 +250,10 @@ function bake(kind: SurfaceKind, resolution: number, anisotropy: number, seed: n
         tone = joints.tone;
         chip = hash(column % joints.columns, row, seed) * profile.mottle * .9;
       }
-      const value = 1 + profile.mottle * large + profile.aggregate * grain + chip;
       const k = i * 4;
+      const wear = wearMap ? (wearMap[k] - 128) / 128 : 0;
+      const flake = kind === 'marking' && speckle + small > 1.1 ? .19 : 0;
+      const value = 1 + profile.mottle * large + profile.aggregate * grain + chip + wear * .42 - flake;
       const lit = mix(tone, value, face);
       rgb[k] = lit * 255;
       rgb[k + 1] = lit * 255;
@@ -178,9 +261,9 @@ function bake(kind: SurfaceKind, resolution: number, anisotropy: number, seed: n
       rgb[k + 3] = 255;
       // Canvas albedo uploads with its Y axis flipped. Match it in the typed data.
       const pixel = ((mask - y) * resolution + x) * 4;
-      packed[pixel + 2] = Math.round(255 * Math.min(1, profile.roughness + profile.roughnessShift * (.4 * large + .6 * (1 - face) - .35 * grain)));
+      packed[pixel + 2] = Math.round(255 * Math.min(1, profile.roughness + profile.roughnessShift * (.4 * large + .6 * (1 - face) - .35 * grain) + wear * .09));
       packed[pixel + 3] = Math.round(255 * (1 - profile.aoStrength * ((1 - face) * .8 + (1 - large) * .2)));
-      height[i] = relief + profile.grain * grain * mix(.45, 1, face);
+      height[i] = relief + profile.grain * grain * mix(.45, 1, face) + wear * .007 - flake * .001;
     }
   }
 
@@ -213,6 +296,27 @@ function bake(kind: SurfaceKind, resolution: number, anisotropy: number, seed: n
   result.albedo.name = `remaster:${kind}:albedo`;
   result.detail.name = `remaster:${kind}:detail`;
   return result;
+}
+
+/** Use native BC1 sRGB where supported. The lossless normal/roughness/cavity map stays uncompressed. */
+function compressedAlbedo(maps: Maps) {
+  if (maps.compressedAlbedo) return maps.compressedAlbedo;
+  const size = maps.resolution;
+  const canvas = maps.albedo.image as HTMLCanvasElement;
+  const pixels = canvas.getContext('2d')!.getImageData(0, 0, size, size).data;
+  const gray = new Uint8Array(size * size);
+  for (let y = 0; y < size; y++) {
+    // CompressedTexture does not flip image rows on upload. Store rows in GL order.
+    for (let x = 0; x < size; x++) gray[(size - 1 - y) * size + x] = pixels[(y * size + x) * 4 + 1];
+  }
+  const texture = new THREE.CompressedTexture(encodeGrayBc1(gray, size), size, size, THREE.RGB_S3TC_DXT1_Format);
+  texture.name = `${maps.albedo.name}:bc1`;
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.anisotropy = maps.albedo.anisotropy;
+  texture.needsUpdate = true;
+  maps.compressedAlbedo = texture;
+  return texture;
 }
 
 /** Map set for one surface, baked on first use and shared thereafter. */
@@ -357,6 +461,9 @@ const vertexProjection = (normal: string) => `vec4 rmPosition = vec4( transforme
   vRmNormal = normalize( mat3( modelMatrix ) * rmNormal );`;
 /** Lambert/Phong expose objectNormal; the Basic (software) path only has the raw attribute. */
 const VERT_PROJECT = vertexProjection('objectNormal');
+const VERT_PROJECT_PBR = VERT_PROJECT.replace(
+  'normalize( mat3( modelMatrix ) * rmNormal )', 'inverseTransformDirection( transformedNormal, viewMatrix )',
+);
 const VERT_PROJECT_BASIC = vertexProjection('normal');
 const VERT_LOW_UV = `
   vec3 rmAxis = abs( vRmNormal );
@@ -396,7 +503,7 @@ const FRAG_SURFACE = `#include <map_fragment>
   vec4 rmPacked = texture2D( rmDetailMap, rmUv );
   float rmCavity = mix( 1.0, rmPacked.a, rmAOStrength );
   rmGloss = 1.0 - mix( rmPacked.b, rmPacked.b * rmWetRoughness, rmWetness );
-  diffuseColor.rgb *= texture2D( rmAlbedoMap, rmUv ).rgb * rmCavity * mix( 1.0, rmWetDarken, rmWetness );`;
+  diffuseColor.rgb *= texture2D( rmAlbedoMap, rmUv ).g * rmCavity * mix( 1.0, rmWetDarken, rmWetness );`;
 
 const FRAG_NORMAL = `#include <normal_fragment_maps>
   vec2 rmSlope = rmPacked.rg * 2.0 - 1.0;
@@ -404,6 +511,19 @@ const FRAG_NORMAL = `#include <normal_fragment_maps>
   rmSlope *= rmNormalScale;
   vec3 rmWorldNormal = normalize( rmT * rmSlope.x + rmB * rmSlope.y + normalize( vRmNormal ) * rmNormalZ );
   normal = mat3( viewMatrix ) * rmWorldNormal;`;
+
+const FRAG_PBR_NORMAL = `#include <normal_fragment_maps>
+  vec2 rmSlope = ( rmPacked.rg * 2.0 - 1.0 ) * rmNormalScale;
+  vec3 rmGeom = normalize( vRmNormal );
+  vec3 rmPerturb = rmT * rmSlope.x + rmB * rmSlope.y;
+  rmPerturb -= rmGeom * dot( rmGeom, rmPerturb );
+  normal = normalize( mat3( viewMatrix ) * ( rmGeom + rmPerturb ) );`;
+
+const FRAG_PBR_ROUGHNESS = `#include <roughnessmap_fragment>
+  roughnessFactor = clamp( 1.0 - rmGloss, 0.08, 1.0 );`;
+
+const FRAG_PBR_METALNESS = `#include <metalnessmap_fragment>
+  metalnessFactor *= mix( 0.38, 1.0, rmPacked.a );`;
 
 const FRAG_SHEEN = `#include <lights_fragment_end>
   {
@@ -472,18 +592,23 @@ void RE_Direct_Remaster( const in IncidentLight directLight, const in vec3 geome
  * A material that renders one surface kind, at the same cost tier the world
  * already uses: `'lit'` Lambert (sun + hemisphere, shadows optional), `'wet'`
  * Phong (the rain-time road material) and `'flat'` Basic (shadow-free software
- * path, one albedo sample with rain-time asphalt glint).
+ * path, one albedo sample with rain-time asphalt glint), and `'pbr'`
+ * Standard (GGX with packed world-space normals, roughness and cavity).
  */
+export function surfaceMaterial(kind: SurfaceKind, mode: 'pbr', options?: SurfaceOptions): THREE.MeshStandardMaterial;
+export function surfaceMaterial(kind: SurfaceKind, mode?: Exclude<SurfaceMode, 'pbr'>, options?: SurfaceOptions): ClassicSurface;
 export function surfaceMaterial(
   kind: SurfaceKind,
   mode: SurfaceMode = 'lit',
   options: SurfaceOptions = {},
-): THREE.MeshLambertMaterial | THREE.MeshPhongMaterial | THREE.MeshBasicMaterial {
+): ClassicSurface | THREE.MeshStandardMaterial {
   const maps = surfaceMaps(kind, options);
   const profile = PROFILES[kind];
-  const material = mode === 'wet'
-    ? new THREE.MeshPhongMaterial({ shininess: 40, specular: 0x6d7c7d })
-    : mode === 'flat' ? new THREE.MeshBasicMaterial() : new THREE.MeshLambertMaterial();
+  let material: ClassicSurface | THREE.MeshStandardMaterial;
+  if (mode === 'pbr') material = new THREE.MeshStandardMaterial({ roughness: profile.roughness, metalness: profile.metalness ?? 0 });
+  else if (mode === 'wet') material = new THREE.MeshPhongMaterial({ shininess: 40, specular: 0x6d7c7d });
+  else if (mode === 'flat') material = new THREE.MeshBasicMaterial();
+  else material = new THREE.MeshLambertMaterial();
   material.name = `remaster:${kind}:${mode}`;
   const asphalt = kind === 'asphalt';
   if (asphalt) {
@@ -491,9 +616,10 @@ export function surfaceMaterial(
     material.addEventListener('dispose', () => asphaltMaterials.delete(material));
   }
 
-  material.onBeforeCompile = (shader) => {
+  material.onBeforeCompile = (shader, renderer) => {
     const regional = asphalt && usesMoistureGrid;
-    shader.uniforms.rmAlbedoMap = { value: maps.albedo };
+    const compressed = mode === 'pbr' && renderer.extensions.has('WEBGL_compressed_texture_s3tc_srgb');
+    shader.uniforms.rmAlbedoMap = { value: compressed ? compressedAlbedo(maps) : maps.albedo };
     shader.uniforms.rmWet = lighting.wet;
     shader.uniforms.rmSky = lighting.sky;
     shader.uniforms.rmNeonSite = neon.sites;
@@ -506,7 +632,7 @@ export function surfaceMaterial(
       shader.uniforms.rmMoistureBlend = moistureBlend;
     }
     const low = mode === 'flat' || mode === 'lite';
-    const projection = mode === 'flat' ? VERT_PROJECT_BASIC : VERT_PROJECT;
+    const projection = mode === 'flat' ? VERT_PROJECT_BASIC : mode === 'pbr' ? VERT_PROJECT_PBR : VERT_PROJECT;
     shader.vertexShader = shader.vertexShader
       .replace(VERT_A, low ? `${VERT_B}\nvarying vec2 vRmUv;` : VERT_B)
       .replace('#include <project_vertex>', low ? projection + VERT_LOW_UV : projection)
@@ -529,10 +655,13 @@ export function surfaceMaterial(
       .replace(VERT_A, regional ? FRAG_PARS + MOISTURE_FRAGMENT : FRAG_PARS)
       .replace('#include <map_fragment>', regional
         ? FRAG_SURFACE.replace('rmWetness = rmWet', 'rmWetness = localRoadMoisture( vRmWorld.xz )') : FRAG_SURFACE)
-      .replace('#include <normal_fragment_maps>', FRAG_NORMAL)
+      .replace('#include <normal_fragment_maps>', mode === 'pbr' ? FRAG_PBR_NORMAL : FRAG_NORMAL)
       .replace('#include <lights_fragment_end>', regional
         ? FRAG_SHEEN.replace('rmWet * 0.94', 'rmWetness * 0.94') : FRAG_SHEEN);
     if (mode === 'lit') fragment = fragment.replace('#include <lights_lambert_pars_fragment>', FRAG_DIRECT);
+    if (mode === 'pbr') fragment = fragment
+      .replace('#include <roughnessmap_fragment>', FRAG_PBR_ROUGHNESS)
+      .replace('#include <metalnessmap_fragment>', FRAG_PBR_METALNESS);
     shader.fragmentShader = fragment;
   };
   material.customProgramCacheKey = () => `remaster:${kind}:${mode}${asphalt && usesMoistureGrid ? ':regional' : ''}`;

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {SpatialHash} from '../core/spatial'
 import { buildings, doors, downtownLandmarks, landmarks, squarePavement, nodes, edges, trailCenterline, roadDistance, routeDistance, buildingNear, museumServiceRoads, museumServiceRoadWidth, rand, type Footprint } from './mapData'
 import { registeredCenterline } from './osmGraft'
 import { Fabric, bench, lamp, tree, flowerbed } from './props'
@@ -15,11 +16,15 @@ import {lakeTerrainGeometry, northLakeVisible, waterTerrainGeometry} from './reg
 import {northLakeDock, waterBodies, type WaterBody} from '../systems/waterBodies'
 import {pursuitTuning} from '../systems/pursuitConfig'
 import {SolidWorld} from './solidWorld'
-import {campusList,onCampusLot,WORLD_EDGE,WORLD_WEST} from './campuses'
+import {campusList,lakeBellaVista,onCampusLot,WORLD_EDGE,WORLD_WEST} from './campuses'
 import {buildCampuses} from './campusView'
 import {regionalVenues} from './regionalVenues'
+import {streetProps} from './streetMischiefView'
 import {drawRegionalTree,drawRegionalUnderstory} from './regionalVegetation'
-import {drawRegionalStreetDetail,type RegionalStreetFixture} from './regionalStreetDetail'
+import {placeRegionalVergeTrees} from './regionalVergeTrees'
+import {drawRegionalRoadFurnishings,type RegionalStreetFixture} from './regionalStreetDetail'
+import {drawPavingUtilities,drawRoadsideUtilities} from './roadsideUtilities'
+import {registerRoadLight} from './roadLights'
 import {drawRegionalHouse} from './regionalLots'
 import {projectRegionalGround,regionalGroundMap} from './regionalGround'
 import {buildCrystalBridgesDetail} from './crystalBridgesDetail'
@@ -63,10 +68,12 @@ const choose=<A>(a:A[],r:()=>number)=>a[Math.floor(r()*a.length)]
 const yawOf=(face:Footprint['face'])=>face==='E'?Math.PI/2:face==='W'?-Math.PI/2:face==='N'?Math.PI:0
 const nodeLookup=new Map(nodes.map(n=>[n.id,n]))
 const decorAnchors=[...landmarks,...Object.values(doors),...Object.values(regionalVenues).map(v=>v.door)]
+const campusDrives=[...campusList.map(campus=>campus.drive),lakeBellaVista.drive]
 const nearSquare=(x:number,z:number)=>Math.abs(x)<108&&Math.abs(z)<105
 
 function clearRegionalDetail(x:number,z:number,radius:number,roadBuffer:number){
   return !nearSquare(x,z)&&roadDistance(x,z)>radius+roadBuffer&&!buildingNear(x,z,radius*2)&&!onCampusLot(x,z,radius)&&
+    !campusDrives.some(drive=>Math.abs(drive.x-x)<drive.w/2+radius&&Math.abs(drive.z-z)<drive.d/2+radius)&&
     ((x-329)/174)**2+((z+751)/125)**2>1&&((x+416)/218)**2+((z+1490)/195)**2>1&&
     !decorAnchors.some(point=>Math.abs(point.x-x)<radius+8&&Math.abs(point.z-z)<radius+8)
 }
@@ -85,12 +92,16 @@ function paintHighwayCorridor(clearStreet:StreetClearance,f:Fabric,at:(t:number,
   const lanes=laneCount(width,'highway')/2,inner=.6+.85/2
   for(const side of [-1,1]){
     const n=Math.ceil(len/90)
-    for(let j=0;j<n;j++){const [x,z]=at(len*(j+.5)/n,side*(width/2-2.5));f.box(x,.085,z,.15,.012,len/n-.2,0xd9d6bd,'paint',yaw)}
-    for(let l=1;l<lanes;l++)for(let t=6;t<len-6;t+=12){const [x,z]=at(t,side*(inner+l*scale.freewayLane));f.box(x,.085,z,.13,.012,3,0xd9d6bd,'paint',yaw)}
+    for(let j=0;j<n;j++){const [x,z]=at(len*(j+.5)/n,side*(width/2-2.5));f.box(x,.085,z,.15,.012,len/n-.2,0xd9d6bd,'marking',yaw)}
+    for(let l=1;l<lanes;l++)for(let t=6;t<len-6;t+=12){const [x,z]=at(t,side*(inner+l*scale.freewayLane));f.box(x,.085,z,.13,.012,3,0xd9d6bd,'marking',yaw)}
     for(let t=25;t<len-10;t+=60){
       const [x,z]=at(t,side*(width/2+1.2)),[ax,az]=at(t,side*(width/2-1.4))
       if(clearStreet(x,z,1.2)){
         f.post(x,5,z,.22,10,iron);f.bar(x,9.9,z,ax,9.9,az,.14,iron)
+        if(f.hardwareDetail){
+          f.shape('bulb',ax,9.86,az,.41,.17,.24,0xffdfa5,'lamp',yaw)
+          registerRoadLight(f.scene,ax,az,9.86,0xffdfa5,yaw)
+        }
       }
     }
   }
@@ -179,8 +190,9 @@ export class City{
     }
   }
   forShadowPool(visit:Parameters<Fabric['forShadowPool']>[0]){this.f.forShadowPool(visit)}
+  surfaceQuality(enabled:boolean){this.f.setSurfaceQuality(enabled)}
   shadows(enabled:boolean){this.terrain.material=enabled?this.litTerrain:this.flatTerrain;this.f.shadows(enabled)}
-  update(x:number,z:number,reach:number,night:number,wet:number,time:number,camera?:T.Camera,groundLight?:T.Color){
+  update(x:number,z:number,reach:number,night:number,wet:number,time:number,camera?:T.Camera,groundLight?:T.Color,signalTime=time){
     this.terrain.visible=reach>1
     if(this.crystalSurfaces)this.crystalSurfaces.visible=reach>1&&Math.hypot(x-329,z+751)<reach+185
     this.terrain.geometry=reach>1&&northLakeVisible(x,z)?this.lakeGround:
@@ -191,7 +203,7 @@ export class City{
     this.landmarks.update(x,z,reach)
     this.fountain.update(x,z,reach,night,time)
     this.squareDetails.update(x,z,reach)
-    this.f.stream(x,z,reach,camera);this.f.updateLight(night,wet,time,groundLight)
+    this.f.stream(x,z,reach,camera);this.f.updateLight(night,wet,signalTime,groundLight)
   }
   /** Entrance finish stays in the static batches. The existing world doors and solids drive gameplay. */
   private venueEntrances(){
@@ -267,8 +279,9 @@ export class City{
       for(let j=1;j<line.length;j++){
         const p=line[j-1],q=line[j],sx=q.x-p.x,sz=q.z-p.z,span=Math.hypot(sx,sz)
         if(span<.05)continue;
-        roadside.push({a:p,b:q,kind:trail?'trail':hwy?'highway':'street',width:e.width,name:e.name,
-          pointDistance:roadDistance,canPlace:(x,z,radius)=>clearRegionalDetail(x,z,radius,0)})
+        roadside.push({a:p,b:q,kind:trail?'trail':hwy?'highway':'street',width:e.width,name:e.name,speed:e.speed,
+          pointDistance:roadDistance,canPlace:(x,z,radius)=>clearRegionalDetail(x,z,radius,0)&&
+            !streetProps.some(prop=>Math.hypot(prop.x-x,prop.z-z)<radius+3)})
         const heading=Math.atan2(sx,sz),count=Math.ceil(span/92),part=span/count
         for(let i=0;i<count;i++){
           const t=(i+.5)/count,x=p.x+sx*t,z=p.z+sz*t,downtown=Math.abs(x)<248&&Math.abs(z)<245
@@ -282,10 +295,20 @@ export class City{
             if(downtown){
               f.box(x+sz/span*offset,.086,z-sx/span*offset,.24,.14,Math.max(.02,part-.10),0xe0d7c3,'paint',heading)
               this.walkable.add(x+sz/span*offset,z-sx/span*offset,.24,Math.max(.02,part-.10),.156,heading)
-            }else f.box(x+sz/span*offset,.049,z-sx/span*offset,.27,.030,Math.max(.02,part-.10),0xaaa99c,'paint',heading)
+            }else{
+              const X=x+sz/span*offset,Z=z-sx/span*offset,length=Math.max(.02,part-.10)
+              if(this.software){
+                f.box(X,.049,Z,.27,.030,length,0xaaa99c,'paint',heading)
+              }else{
+                f.box(X,.072,Z,.27,.086,length,0xc8c4b6,'concrete',heading)
+                const inner=offset-s*.135
+                f.shape('tile',x+sz/span*inner,.086,z-sx/span*inner,length,1,.056,0xb7b3a8,'concrete',heading-s*Math.PI/2,0,Math.PI/2)
+                this.walkable.add(X,Z,.27,length,.115,heading)
+              }
+            }
           }
           if(line.length>2&&(e.width>=11||downtown))for(const side of [-.13,.13]){
-            if(!trail&&part>1)f.box(x+sz/span*side,.084,z-sx/span*side,.11,.014,part-.1,0xc3a367,'paint',heading)
+            if(!trail&&part>1)f.box(x+sz/span*side,.084,z-sx/span*side,.11,.014,part-.1,0xc3a367,'marking',heading)
           }
         }
         if(detour)for(let s=2;s<span-1;s+=4.5){
@@ -295,10 +318,10 @@ export class City{
       if(!trail){
         if(line.length===2&&(e.width>=11||Math.abs(a.x)<370&&Math.abs(a.z)<370)){
           for(const side of [-.13,.13]){
-            const n=Math.ceil((len-16)/88);for(let j=0;j<n;j++){const [x,z]=at(8+(len-16)*(j+.5)/n,side);f.box(x,.084,z,.11,.014,(len-16)/n+.01,0xc3a367,'paint',yaw)}
+            const n=Math.ceil((len-16)/88);for(let j=0;j<n;j++){const [x,z]=at(8+(len-16)*(j+.5)/n,side);f.box(x,.084,z,.11,.014,(len-16)/n+.01,0xc3a367,'marking',yaw)}
           }
         }
-        if(e.width>=17)for(let t=13;t<len-9;t+=12)for(const side of [-1,1]){const [x,z]=at(t,side*e.width*.25);f.box(x,.09,z,.14,.015,4.6,0xd9d6bd,'paint',yaw)}
+        if(e.width>=17)for(let t=13;t<len-9;t+=12)for(const side of [-1,1]){const [x,z]=at(t,side*e.width*.25);f.box(x,.09,z,.14,.015,4.6,0xd9d6bd,'marking',yaw)}
         if(hwy){
           const streetsNearby=streets.filter(({a:p,b:q})=>
             Math.max(p.x,q.x)>=Math.min(a.x,b.x)-28&&Math.min(p.x,q.x)<=Math.max(a.x,b.x)+28&&
@@ -341,9 +364,10 @@ export class City{
       if(deg<3||Math.abs(x)>425||Math.abs(z)>420)continue
       f.tier='mid'
       const downtown=Math.abs(x)<180&&Math.abs(z)<168
-      if(downtown||w>=12)for(const dir of [-1,1])for(let i=-3;i<=3;i++){
-        f.box(x+i*.98,.101,z+dir*(w/2+1.65),.47,.012,2.1,0xe3dcc7)
-        f.box(x+dir*(w/2+1.65),.102,z+i*.98,2.1,.012,.47,0xe3dcc7)
+      const stripes=Math.max(3,Math.floor((w-1.25)/2.65))
+      if(downtown||w>=12)for(const dir of [-1,1])for(let i=-stripes;i<=stripes;i++){
+        f.box(x+i*.98,.101,z+dir*(w/2+1.65),.47,.012,2.1,0xe3dcc7,'marking')
+        f.box(x+dir*(w/2+1.65),.102,z+i*.98,2.1,.012,.47,0xe3dcc7,'marking')
       }
       if(!downtown&&r()>.4){f.tier='items';continue}
       for(const s of [-1,1]){
@@ -362,7 +386,9 @@ export class City{
       }
       f.tier='items'
     }
-    drawRegionalStreetDetail(f,roadside,this.software)
+    drawRegionalRoadFurnishings(f,roadside,this.software)
+    drawPavingUtilities(f,roadside,this.software)
+    drawRoadsideUtilities(f,roadside,this.software)
   }
   private building(b:Footprint){
     const f=this.f,r=rand((b.x*2438+b.z*3671)|0),{x,z,w,d,h,style}=b,yaw=yawOf(b.face)
@@ -1038,7 +1064,15 @@ export class City{
       f.shape('stone',x,-h*.23,z,w,h*1.2,d,choose([0x8c9c6f,0x85946c,0x798f66],r),'paint',r()*tau,.05)
       this.impactExamples.push({kind:'mountain',x,z,w,d})
     }
-    drawRegionalUnderstory(f,(x,z,radius)=>clearRegionalDetail(x,z,radius,3),this.software)
+    const vergeObstacles=new SpatialHash(this.obstacles)
+    placeRegionalVergeTrees(({x,z,radius})=>clearRegionalDetail(x,z,1,3)&&
+      !vergeObstacles.resolve(x,z,Math.min(2.0,radius*.48)).hit&&
+      !streetProps.some(prop=>Math.hypot(prop.x-x,prop.z-z)<3.25)&&this.walkableHeight(x,z)<.34,
+    ({x,z,height,radius,seed})=>{
+      drawRegionalTree(f,x,z,height,radius,leaves[Math.floor(seed*leaves.length)],seed,this.software)
+      this.detailedObstacle({x,z,w:height*.048,d:height*.048})
+    })
+    drawRegionalUnderstory(f,(x,z,radius)=>clearRegionalDetail(x,z,radius,3),this.software,f.scene,(x,z)=>this.walkableHeight(x,z))
     // Far-side ridgelines extend the view past the driveable boundary. Visual
     // water and road cutouts, as well as the reachable height field, stay intact.
     const edgeRandom=rand(71822)

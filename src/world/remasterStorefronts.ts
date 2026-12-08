@@ -394,9 +394,11 @@ export class Storefronts {
     camera.getWorldDirection(this.direction)
     const eye = camera.position
     const projection = camera.projectionMatrix.elements[0]
+    // The frontage bounds already have padding for small chase-camera movements.
+    const sameProjection = Math.abs(projection - this.previousProjection) <= Math.abs(projection) * .009
     if (eye.distanceToSquared(this.previousEye) < 4 &&
         this.direction.dot(this.previousDirection) > .998 &&
-        projection === this.previousProjection) return
+        sameProjection) return
     this.previousEye.copy(eye)
     this.previousDirection.copy(this.direction)
     this.previousProjection = projection

@@ -225,8 +225,13 @@ export class Vehicle {
       return;
     }
     const {width, length, roof, belt, front, rear, screen, deck} = style;
-    const trim = 0x30373a, rubber = 0x202527, alloy = 0xb9c0bf, paintGlass = 0x47616a;
+    const optics = m.hasActorDetail?.(pose.x, pose.bodyHeight, pose.z, this.occupied ? 45 : 21) &&
+      m.remaining('coachwork') >= 22 && m.remaining('glass') >= 8;
+    const paint = optics ? 'coachwork' : 'shell', window = optics ? 'glass' : 'box';
+    const trim = 0x30373a, rubber = 0x202527, alloy = 0xb9c0bf, paintGlass = optics ? 0x5f7479 : 0x47616a;
+    const fineBody = optics && m.remaining('box') > cosmeticBoxReserve + 42;
     const fittings = fineTrim ? 'shell' : 'box';
+    const night = m.roadNight, headlights = (night ?? 1) > .38;
     const end = length / 2, side = width / 2, midRoof = (front + rear) / 2;
     const hood = end - screen, trunk = end + deck;
     const dent = this.damage / 100;
@@ -234,30 +239,30 @@ export class Vehicle {
 
     m.part('shell', 0, .49, 0, width * .86, .27, length * .95, rubber);
     const panelY = (belt + .48) / 2, panelHeight = belt - .43;
-    if (open && m.remaining('shell') >= 5) {
-      m.part('shell', 0, panelY, (hinge + end) / 2, width, panelHeight, end - hinge, lower);
-      m.part('shell', 0, panelY, (doorRear - end) / 2, width, panelHeight, doorRear + end, lower);
-      m.part('shell', width * .13, panelY, (hinge + doorRear) / 2, width * .74, panelHeight, hinge - doorRear, lower);
+    if (open && m.remaining(paint) >= 5) {
+      m.part(paint, 0, panelY, (hinge + end) / 2, width, panelHeight, end - hinge, lower);
+      m.part(paint, 0, panelY, (doorRear - end) / 2, width, panelHeight, doorRear + end, lower);
+      m.part(paint, width * .13, panelY, (hinge + doorRear) / 2, width * .74, panelHeight, hinge - doorRear, lower);
       const doorLength=hinge-doorRear, sin=Math.sin(open), cos=Math.cos(open);
       const doorX=-side-doorLength*.5*sin, doorZ=hinge-doorLength*.5*cos;
-      m.part('shell', doorX, panelY, doorZ, .081, panelHeight, doorLength, lower, 0, open);
-      m.part('box', doorX, (roof+belt)/2, doorZ, .028, (roof-belt)*.72, doorLength*.92, paintGlass, 0, open);
+      m.part(paint, doorX, panelY, doorZ, .081, panelHeight, doorLength, lower, 0, open);
+      m.part(window, doorX, (roof+belt)/2, doorZ, .028, (roof-belt)*.72, doorLength*.92, paintGlass, 0, open);
       m.part('box', doorX-.041*cos, belt-.105, doorZ+.041*sin, .024, .042, .185, alloy, 0, open);
-    } else m.part('shell', 0, panelY, 0, width, panelHeight, length, lower);
-    m.part('shell', 0, belt - .04, screen + hood * .42 - .08 * dent, width * .94, .15, hood * .94 - .15 * dent, c, (gt || sprint ? .055 : .025) - dent * .07);
-    m.part('shell', 0, belt - .005, deck - trunk * .46, width * .94, .13, trunk * 1.10, c, wagon ? -.02 : -.05);
-    m.part('shell', 0, roof, midRoof, width * (wagon ? .83 : .78), .12, front - rear + .13, c);
+    } else m.part(paint, 0, panelY, 0, width, panelHeight, length, lower);
+    m.part(paint, 0, belt - .04, screen + hood * .42 - .08 * dent, width * .94, .15, hood * .94 - .15 * dent, c, (gt || sprint ? .055 : .025) - dent * .07);
+    m.part(paint, 0, belt - .005, deck - trunk * .46, width * .94, .13, trunk * 1.10, c, wagon ? -.02 : -.05);
+    m.part(paint, 0, roof, midRoof, width * (wagon ? .83 : .78), .12, front - rear + .13, c);
     if (wagon) {
       for (const s of sides) m.part('shell', s * .67, roof + .091, midRoof, .092, .10, front - rear - .06, trim);
     }
-    if (gt) m.part('shell', 0, belt + .089, -end + .17, width * .86, .091, .26, lower, -.10);
+    if (gt) m.part(paint, 0, belt + .089, -end + .17, width * .86, .091, .26, lower, -.10);
     if (sprint) m.part('shell', 0, belt + .094, deck - .13, width * .89, .076, .22, trim);
     m.part('shell', 0, .53, end - .04, width * .91, .16, .18, trim);
     m.part('shell', 0, .50, -end + .05, width * .94, .17, .22, trim);
 
     if (!inside) {
-      m.segment('box', 0, belt + .018, screen - .025, 0, roof - .031, front + .015, width * .75, .034, paintGlass);
-      m.segment('box', 0, belt + .024, deck + .02, 0, roof - .032, rear - .018, width * .74, .032, paintGlass);
+      m.segment(window, 0, belt + .018, screen - .025, 0, roof - .031, front + .015, width * .75, .034, paintGlass);
+      m.segment(window, 0, belt + .024, deck + .02, 0, roof - .032, rear - .018, width * .74, .032, paintGlass);
       const angle = Math.atan2(roof - belt, rear - deck);
       m.part('box', 0, roof - .097, rear - .072, width * .65, .023, .025, 0x617b82, angle - Math.PI / 2);
     }
@@ -265,31 +270,41 @@ export class Vehicle {
     for (const s of sides) {
       const x = side * s;
       const pillarTop = x * (wagon ? .82 : .77), pillarBottom = x * .91;
-      m.segment('shell', pillarBottom, belt, screen, pillarTop, roof, front, .093, .10, c);
-      m.segment('shell', pillarBottom, belt, deck, pillarTop, roof, rear, wagon ? .118 : .143, .10, c);
+      m.segment(paint, pillarBottom, belt, screen, pillarTop, roof, front, .093, .10, c);
+      m.segment(paint, pillarBottom, belt, deck, pillarTop, roof, rear, wagon ? .118 : .143, .10, c);
       m.segment('box', pillarBottom, belt, midRoof - .12, pillarTop, roof, midRoof - .11, .081, .076, trim);
       if (!inside) {
         const backWindow=open&&s===-1;
         const center=backWindow?(rear+doorRear)*.5:midRoof;
         const span=backWindow?doorRear-rear:front-rear;
-        m.part('box', (pillarTop + pillarBottom) / 2 - s * .011, (roof + belt) / 2,
+        m.part(window, (pillarTop + pillarBottom) / 2 - s * .011, (roof + belt) / 2,
           center, .029, (roof - belt) * .94, span * .98, paintGlass, 0, 0, s * .22);
       }
       if(!open||s===1)m.part(fittings, x * .998, belt - .115, midRoof - .30, .036, .051, .217, alloy);
-      m.part(fittings, x * 1.045, belt + .083, screen - .235, .23, .115, .216, c, 0, -s * .14);
-      m.part('box', x * 1.068, belt + .083, screen - .35, .16, .073, .013, 0x8dabb1, 0, -s * .14);
+      m.part(optics ? paint : fittings, x * 1.045, belt + .083, screen - .235, .23, .115, .216, c, 0, -s * .14);
+      m.part(window, x * 1.068, belt + .083, screen - .35, .16, .073, .013, 0x8dabb1, 0, -s * .14);
       m.part('box', x * .986, belt - .204, -.02, .024, .037, length * .83, patrol ? 0xeae7df : 0x849399);
+      if (fineBody && (!open || s === 1)) {
+        m.part('box', x * 1.003, panelY + .042, doorRear, .010, panelHeight * .74, .014, trim);
+        m.part('box', x * 1.003, panelY + .042, hinge, .010, panelHeight * .74, .014, trim);
+      }
+      if (fineBody && !inside) {
+        m.part('box', s * width * .174, belt + (roof - belt) * .21, screen + (front - screen) * .18,
+          width * .32, .017, .019, trim, .14, -s * .072, s * .039);
+      }
       if (this.police && !stockPatrol && !inside && (!open || s === 1)) {
         this.drawResponsePlacard(m, x, belt, wagon);
       }
 
       const lightX = x * (wagon ? .82 : .73);
-      m.part('lamp', lightX, belt - .177, end - .055, .42, gt || sprint ? .070 : .108, .034, 0xffecd3, 0, s * .13);
+      m.part('lamp', lightX, belt - .177, end - .055, .42, gt || sprint ? .070 : .108, .034,
+        headlights ? 0xffecd3 : 0xc2d1cb, 0, s * .13);
       m.part('lamp', lightX + s * .20, belt - .198, end - .115, .095, .063, .023, 0xf7ad57, 0, s * .47);
       m.part(fittings, lightX, belt - .246, -end + .024, wagon ? .25 : .45, wagon ? .216 : .147, .11, trim);
       m.part('lamp', lightX, belt - .227, -end - .013, wagon ? .18 : .38, wagon ? .163 : .066, .038,
         this.braking ? 0xff4b38 : 0xa53229, 0, -s * .13);
-      m.part('lamp', lightX, belt - .299, -end - .014, wagon ? .16 : .35, .033, .027, 0xd98755, 0, -s * .13);
+      m.part('lamp', lightX, belt - .299, -end - .014, wagon ? .16 : .35, .033, .027,
+        night === undefined ? 0xd98755 : this.reverseDrive ? 0xffefcf : 0xa2aeaa, 0, -s * .13);
 
       for (const axle of sides) {
         const motion = this.wheelMotion[(axle === 1 ? 0 : 2) + (s === 1 ? 1 : 0)];
@@ -378,6 +393,7 @@ export class Vehicle {
     const cabin = (front + rear) / 2;
     const wheels = m.remaining('wheel') >= 4;
     const lights = m.remaining('lamp') >= (patrol ? 6 : 4);
+    const headlights = (m.roadNight ?? 1) > .38;
     m.part('box', 0, (belt + .43) / 2, 0, width, belt - .43, length, lower);
     m.part('box', 0, (roof + belt) / 2, cabin, width * .83, roof - belt, front - rear + .28, 0x47616a);
     m.part('box', 0, roof, cabin, width * .81, .1, front - rear, paint);
@@ -388,7 +404,7 @@ export class Vehicle {
         m.part('wheel', x, .36, -length * .30, .25, .36, .36, 0x202527);
       }
       if (lights) {
-        m.part('lamp', x * .74, belt - .18, end, .4, .11, .03, 0xffecd3);
+        m.part('lamp', x * .74, belt - .18, end, .4, .11, .03, headlights ? 0xffecd3 : 0xc2d1cb);
         m.part('lamp', x * .74, belt - .18, -end, .4, .13, .03, this.braking ? 0xff4b38 : 0xa53229);
       }
     }

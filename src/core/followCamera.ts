@@ -19,6 +19,7 @@ type CameraPoint = readonly [number, number, number];
 const damp = (rate: number, dt: number) => -Math.expm1(-rate * dt);
 
 export class FollowCamera {
+  private readonly baseFov: number;
   private readonly eye = new Vector3();
   private readonly aim = new Vector3();
   private readonly target = new Vector3();
@@ -29,9 +30,22 @@ export class FollowCamera {
   private boom = 0;
   private freeBoom = 0;
 
-  constructor(private readonly camera: PerspectiveCamera) {}
+  constructor(private readonly camera: PerspectiveCamera) {
+    this.baseFov = camera.fov;
+  }
+
+  resetFov() {
+    this.setFov(this.baseFov);
+  }
+
+  private setFov(value: number) {
+    if (this.camera.fov === value) return;
+    this.camera.fov = value;
+    this.camera.updateProjectionMatrix();
+  }
 
   fixed(eye: CameraPoint, aim: CameraPoint) {
+    this.resetFov();
     this.camera.position.set(...eye);
     this.target.set(...aim);
     this.camera.up.set(0, 1, 0);
@@ -39,9 +53,16 @@ export class FollowCamera {
   }
 
   update(subject: CameraSubject, yaw: number, pitch: number, kind: string, cockpit: boolean,
-    interior: boolean, snap: boolean, dt: number, clip: CameraClip) {
+    interior: boolean, snap: boolean, dt: number, clip: CameraClip, reduceMotion = false) {
     const driving = kind !== '';
-    this.orbitYaw = snap ? yaw : this.orbitYaw + angleDelta(this.orbitYaw, yaw) * damp(24, dt);
+    const chase = driving && !cockpit;
+    const speed = Math.abs(subject.speed);
+    const fov = this.baseFov + Math.min(7, Math.max(0, speed - 7) * .25);
+    if (chase && !reduceMotion) {
+      const next = snap ? fov : this.camera.fov + (fov - this.camera.fov) * damp(4.2, dt);
+      this.setFov(Math.abs(fov - next) < .02 ? fov : next);
+    } else this.resetFov();
+    this.orbitYaw = snap ? yaw : this.orbitYaw + angleDelta(this.orbitYaw, yaw) * damp(chase && !reduceMotion ? 13 : 24, dt);
     this.orbitPitch = snap ? pitch : this.orbitPitch + (pitch - this.orbitPitch) * damp(20, dt);
     const sin = Math.sin(this.orbitYaw), cos = Math.cos(this.orbitYaw);
 
@@ -63,12 +84,11 @@ export class FollowCamera {
       return;
     }
 
-    const speed = Math.abs(subject.speed);
-    const distance = driving ? 6.7 + Math.min(3.9, speed * .115) : interior ? 2.4 : 3.65;
+    const distance = driving ? 6.15 + Math.min(2.35, speed * .074) : interior ? 2.4 : 3.65;
     this.freeBoom = snap ? distance : this.freeBoom + (distance - this.freeBoom) * damp(4.8, dt);
     const side = driving ? 0 : .61;
-    const h = subject.y + (driving ? 1.26 : 1.49 - .37 * subject.crouch + subject.headBob * .24);
-    const elevation = clamp(.14 + this.orbitPitch, .025, .91);
+    const h = subject.y + (driving ? 1.15 : 1.49 - .37 * subject.crouch + subject.headBob * .24);
+    const elevation = driving ? clamp(.066 + this.orbitPitch * .57, -.035, .65) : clamp(.14 + this.orbitPitch, .025, .91);
     const horizontal = this.freeBoom * Math.cos(elevation);
     const dx = -sin * horizontal - cos * side;
     const dz = -cos * horizontal + sin * side;

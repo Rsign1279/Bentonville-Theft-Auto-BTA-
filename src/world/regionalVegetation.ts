@@ -1,7 +1,11 @@
 import type {Fabric} from './props'
+import type {Scene} from 'three'
 import {WORLD_EDGE, WORLD_WEST} from './campuses'
+import {edges, nodes, roadDistance, trailCenterline} from './mapData'
+import {addGrassPatch, type GrassGround} from './regionalGrass'
 
 type Biome = 'upland' | 'shore' | 'town' | 'meadow'
+type NativeTree = 'oak' | 'maple' | 'shortleaf pine' | 'flowering dogwood'
 type FloraProfile = {
   leaves: readonly number[]
   undergrowth: readonly number[]
@@ -13,10 +17,10 @@ type FloraProfile = {
 }
 
 const profiles: Record<Biome, FloraProfile> = {
-  upland: {leaves: [0x587449, 0x65773e, 0x4a6847, 0x73854c], undergrowth: [0x435b3a, 0x617344, 0x7e8652], accent: 0x9b9665, bark: 0x685342, spread: .94, height: 1.05, evergreen: .64},
-  shore: {leaves: [0x648658, 0x7b965e, 0x718d63, 0x526e57], undergrowth: [0x607f59, 0x799276, 0x8a9560], accent: 0xa6a46a, bark: 0x7a6a58, spread: 1.07, height: 1.04, evergreen: .91},
-  town: {leaves: [0x6b814b, 0x81965a, 0x5d7a53, 0x9d9654], undergrowth: [0x617548, 0x768853, 0x88915e], accent: 0xc3ad70, bark: 0x785946, spread: .90, height: .95, evergreen: .86},
-  meadow: {leaves: [0x73804a, 0x7b8d54, 0x627e52, 0x8c9b61], undergrowth: [0x6d804a, 0x839752, 0x9c9f63], accent: 0xc6b280, bark: 0x765b47, spread: 1.10, height: .93, evergreen: .93},
+  upland: {leaves: [0x527143, 0x5a7c48, 0x3f6348, 0x708354], undergrowth: [0x435b3a, 0x617344, 0x7e8652], accent: 0x9b9665, bark: 0x685342, spread: .94, height: 1.05, evergreen: .68},
+  shore: {leaves: [0x61845a, 0x7b975f, 0x486e53, 0x859c64], undergrowth: [0x607f59, 0x799276, 0x8a9560], accent: 0xa6a46a, bark: 0x7a6a58, spread: 1.07, height: 1.04, evergreen: .91},
+  town: {leaves: [0x627f4c, 0x7d9957, 0x436940, 0x869660], undergrowth: [0x617548, 0x768853, 0x88915e], accent: 0xc3ad70, bark: 0x785946, spread: .90, height: .95, evergreen: .86},
+  meadow: {leaves: [0x72804f, 0x809357, 0x496748, 0x899e68], undergrowth: [0x6d804a, 0x839752, 0x9c9f63], accent: 0xc6b280, bark: 0x765b47, spread: 1.10, height: .93, evergreen: .93},
 }
 
 const TAU = 2 * Math.PI
@@ -35,10 +39,26 @@ function mix(a: number, b: number, weight: number) {
   return (channel(16) << 16) | (channel(8) << 8) | channel(0)
 }
 
+const treeForms: Record<NativeTree, {color: number; top: number; width: number; height: number; layer: number; lighter: number}> = {
+  oak: {color: 0, top: .68, width: 1.79, height: .59, layer: .38, lighter: 0xa7b56d},
+  maple: {color: 1, top: .70, width: 1.50, height: .72, layer: .29, lighter: 0xb6b875},
+  'shortleaf pine': {color: 2, top: .61, width: 1.39, height: .70, layer: .24, lighter: 0x9aa876},
+  'flowering dogwood': {color: 3, top: .63, width: 1.69, height: .43, layer: .50, lighter: 0xd4d6a7},
+}
+
+function speciesAt(seed: number, height: number, biome: Biome, software: boolean): NativeTree {
+  const pineThreshold = software ? .87 : profiles[biome].evergreen
+  if (seed > pineThreshold) return 'shortleaf pine'
+  if (height < 9 && seed > .45 && seed < .63) return 'flowering dogwood'
+  if (seed > .34 && seed < .71) return 'maple'
+  return 'oak'
+}
+
 /** Redraws an existing map tree at its original collision footprint. */
 export function drawRegionalTree(f: Fabric, x: number, z: number, height: number, radius: number, originalTint: number, seed: number, software: boolean) {
-  const profile = profiles[biomeAt(x, z)]
-  const tint = mix(originalTint, profile.leaves[Math.floor(seed * profile.leaves.length)], .73)
+  const biome = biomeAt(x, z), profile = profiles[biome]
+  const species = speciesAt(seed, height, biome, software), form = treeForms[species]
+  const tint = mix(originalTint, profile.leaves[form.color], .78)
   const spread = radius * profile.spread
   const yaw = seed * TAU
   const lobes = height * profile.height
@@ -48,22 +68,44 @@ export function drawRegionalTree(f: Fabric, x: number, z: number, height: number
   f.tier = 'mid'
   f.shape('taper', x, height * .26, z, height * .054, height * .52, height * .057, profile.bark)
   f.tier = 'items'
-  // Match the existing software shape residency and reserve species changes for hardware.
-  if (seed > (software ? .87 : profile.evergreen)) {
-    f.shape('cone', x, height * .56, z, spread * 1.62, height * .84, spread * 1.62, tint, 'paint', yaw)
+  if (species === 'shortleaf pine') {
+    // The longer exposed trunk and staggered upper needles read from the road.
+    f.shape('cone', x, height * form.top, z, spread * form.width, height * form.height, spread * form.width, tint, 'paint', yaw)
     f.tier = 'mid'
-    f.shape('cone', x, height * .77, z, spread * .95, height * .51, spread, mix(tint, 0xa2aa72, .18), 'paint', yaw + .3)
+    f.shape('cone', x + left * .06, height * .81, z + far * .06, spread * .85, height * .43, spread * .78, mix(tint, form.lighter, .13), 'paint', yaw + .45)
   } else {
-    f.shape('crown', x, height * .68, z, spread * 1.73, lobes * .63, spread * 1.68, tint, 'paint', yaw, (seed - .4) * .26)
+    f.shape('crown', x, height * form.top, z, spread * form.width, lobes * form.height, spread * form.width * .93, tint, 'paint', yaw, (seed - .4) * .26)
     f.tier = 'detail'
-    f.shape('crown', x + left * .39, height * .69, z + far * .39, spread * 1.18, lobes * .47, spread * 1.19, mix(tint, 0xbbbc7a, .22), 'paint', yaw + .7, -.20)
+    f.shape('crown', x + left * form.layer, height * (form.top + .025), z + far * form.layer, spread * 1.18, lobes * form.height * .69, spread * 1.15, mix(tint, form.lighter, .23), 'paint', yaw + .7, -.20)
     if (seed < .54) {
-      f.shape('crown', x - left * .32, height * .81, z - far * .32, spread * 1.13, lobes * .44, spread * 1.20, mix(tint, 0x9ba764, .15), 'paint', yaw, .15)
+      const layerTop = species === 'flowering dogwood' ? .63 : .82
+      f.shape('crown', x - left * form.layer, height * layerTop, z - far * form.layer, spread * 1.13, lobes * form.height * .61, spread * 1.20, mix(tint, form.lighter, .18), 'paint', yaw, .15)
     }
     if (!software && seed < .28) {
       f.shape('taper', x + left * .14, height * .51, z + far * .14, height * .032, height * .32, height * .033, profile.bark, 'paint', -yaw, .61)
     }
   }
+  if (!software && species !== 'shortleaf pine') f.withPremiumDetail(() => {
+    f.tier = 'mid'
+    // Match the collided trunk. The broad boughs grow out at different angles so they
+    // hold their layered silhouette in an avenue and through the forest LOD change.
+    const boughs = seed < .48 ? 4 : 3
+    for (let branch = 0; branch < boughs; branch++) {
+      const angle = yaw + branch * 2.39996
+      const run = spread * (.42 + .095 * (branch % 3))
+      const xx = x + Math.cos(angle) * run, zz = z + Math.sin(angle) * run
+      const h = height * (form.top + (branch % 2) * .056 + (branch === 2 ? -.084 : 0))
+      const nextTint = mix(tint, branch % 2 ? form.lighter : profile.undergrowth[0], .13 + branch * .035)
+      f.tier = branch < 2 ? 'mid' : 'detail'
+      f.shape(branch < 2 ? 'crown' : 'ball', xx, h, zz, spread * 1.19, lobes * form.height * .63,
+        spread * 1.10, nextTint, 'paint', angle, (branch - 2) * .12)
+      if (branch === 0 || branch === 2) {
+        f.tier = 'detail'
+        f.bar(x, height * .44, z, xx, h - lobes * form.height * .20, zz,
+          height * .018, profile.bark, 'paint', 'post')
+      }
+    }
+  })
   f.tier = 'items'
 }
 
@@ -78,7 +120,8 @@ function cellRandom(x: number, z: number) {
 }
 
 /** Adds low-growing, visual-only vegetation in the existing close-distance crown pool. */
-export function drawRegionalUnderstory(f: Fabric, canPlace: CanPlace, software: boolean) {
+export function drawRegionalUnderstory(f: Fabric, canPlace: CanPlace, software: boolean, grassScene?: Scene,
+  groundAt?: GrassGround) {
   const step = 72
   const firstRow = Math.floor(-WORLD_EDGE / step), firstColumn = Math.floor(WORLD_WEST / step)
   const lastCell = Math.floor(WORLD_EDGE / step)
@@ -96,13 +139,47 @@ export function drawRegionalUnderstory(f: Fabric, canPlace: CanPlace, software: 
       const clearance = size * 1.25
       if (x - clearance < WORLD_WEST || x + clearance > WORLD_EDGE || Math.abs(z) + clearance > WORLD_EDGE || !canPlace(x, z, clearance)) continue
 
-      const rise = size * (biome === 'shore' ? .36 : biome === 'town' ? .24 : .30)
-      f.shape('crown', x, rise * .39, z, size * 1.55, rise, size * 1.3, first, 'paint', yaw, .12)
-      f.shape('crown', x + Math.cos(yaw) * size * .39, rise * .35, z + Math.sin(yaw) * size * .39, size * .86, rise * .80, size, profile.undergrowth[1], 'paint', yaw + .4, -.14)
+      const roadside = biome === 'town' && roadDistance(x, z) < 18
+      const rise = size * (biome === 'shore' ? .36 : biome === 'town' ? .34 : .30)
+      const spread = roadside ? 1.70 : 1.45
+      f.shape('crown', x, rise * .39, z, size * spread, rise, size * 1.24, first, 'paint', yaw, .12)
+      f.shape('crown', x + Math.cos(yaw) * size * .45, rise * .35, z + Math.sin(yaw) * size * .45, size * .86, rise * .80, size, profile.undergrowth[1], 'paint', yaw + .4, -.14)
       if (!software) {
-        f.shape('crown', x - Math.cos(yaw) * size * .33, rise * .46, z - Math.sin(yaw) * size * .33, size * .57, rise * .70, size * .64, profile.accent, 'paint', yaw + .8, .19)
+        f.shape('crown', x - Math.cos(yaw) * size * .40, rise * .46, z - Math.sin(yaw) * size * .40, size * .65, rise * .70, size * .70, mix(first, profile.accent, .47), 'paint', yaw + .8, .19)
+        const height = .70 + r() * .46
+        if (grassScene) addGrassPatch(grassScene, x, z, yaw, size, height, first, groundAt)
       }
     }
   }
   f.tier = 'items'
+  if (!software && grassScene) plantVerges(grassScene, canPlace, groundAt)
+}
+
+/** Place loose grass drifts along embankments, verges and trail shoulders. */
+function plantVerges(scene: Scene, canPlace: CanPlace, groundAt: GrassGround | undefined) {
+  const byId = new Map(nodes.map(node => [node.id, node]))
+  for (const [edgeIndex, edge] of edges.entries()) {
+    const start = byId.get(edge.a), end = byId.get(edge.b)
+    if (!start || !end) continue
+    const line = trailCenterline(edge) ?? [start, end]
+    const r = cellRandom(edgeIndex, 313)
+    for (let section = 1; section < line.length; section++) {
+      const a = line[section - 1], b = line[section], dx = b.x - a.x, dz = b.z - a.z
+      const length = Math.hypot(dx, dz)
+      const spacing = edge.kind === 'highway' ? 13 : edge.kind === 'trail' ? 7 : 11
+      const yaw = Math.atan2(dx, dz)
+      for (let along = 7 + 6 * r(); along < length - 7; along += spacing + 5 * r()) {
+        for (const side of [-1, 1]) {
+          const setBack = edge.width / 2 + 6.1 + r() * 5
+          const x = a.x + (dx * along + dz * side * setBack) / length
+          const z = a.z + (dz * along - dx * side * setBack) / length
+          const spread = 1.45 + r() * 1.35
+          if (!canPlace(x, z, spread * .87)) continue
+          const profile = profiles[biomeAt(x, z)]
+          const color = profile.undergrowth[Math.floor(r() * profile.undergrowth.length)]
+          addGrassPatch(scene, x, z, yaw + r() * .9, spread, .54 + r() * .74, color, groundAt)
+        }
+      }
+    }
+  }
 }

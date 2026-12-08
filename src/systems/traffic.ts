@@ -3,6 +3,7 @@ import {Ped} from '../entities/ped';
 import type {Models} from '../entities/models';
 import {sweepPassiveVehicle} from '../entities/passiveVehicleSweep';
 import {Lane,RoadGraph,lanePose} from '../world/roadGraph';
+import {northSouthSignalGreen,trafficSignalApproach} from '../world/pursuitRoadRules';
 import {Rng} from '../core/rng';
 import {clamp,angleDelta} from '../core/time';
 
@@ -10,6 +11,7 @@ type MotionGuard = (vehicle:Vehicle,fromX:number,fromZ:number,toX:number,toZ:num
 type DriverStep = (driver:Ped,toX:number,toZ:number,vehicle:Vehicle) => {x:number;z:number;y?:number};
 type TrafficAgent = {lane:Lane;s:number;car:Vehicle;blockedFor:number;retreat:number;junction:Lane|null;retry:number};
 type DriverExit = {driver:Ped;vehicle:Vehicle|null;time:number;awayX:number;awayZ:number};
+type SignalStop = {position:number;northSouth:boolean};
 type StreetFilter = boolean | ((vehicle:Vehicle) => boolean);
 export type TrafficSeat = {vehicle:Vehicle;taking:boolean;label:string};
 export type DriverWitness = {id:string;kind:'owner';name:string;x:number;z:number};
@@ -22,6 +24,21 @@ const streetBikeReceipt=1,scooterReceipt=2;
 const streetValues = {Courier:65,Wagon:78,Sprint:92,GT:115,Bike:16,Scooter:29} as const;
 const canTakeMovingAt = 3.4;
 const driverExitDuration = 5;
+const stopLineBuffer = 2.65;
+
+function signalStop(lane:Lane):SignalStop|undefined {
+  const signal=trafficSignalApproach(lane.from,lane.to);
+  if(!signal||lane.highway)return;
+  // Compute once along the driven curve, keeping the longest bumper behind the paint.
+  let before=0,after=lane.len;
+  for(let step=0;step<14;step++){
+    const midpoint=(before+after)*.5,pose=lanePose(lane,midpoint,lane.width*.23);
+    const distance=(pose.x-signal.x)*signal.forwardX+(pose.z-signal.z)*signal.forwardZ;
+    if(distance<-stopLineBuffer)before=midpoint;
+    else after=midpoint;
+  }
+  return {position:before,northSouth:signal.forwardZ!==0};
+}
 
 export class Traffic {
   cars:Vehicle[]=[];private agents:TrafficAgent[]=[];private rng=new Rng(391);
@@ -34,8 +51,13 @@ export class Traffic {
   private driverCount=0;
   get activeDriverExits(){return this.driverCount}
   private readonly junctions=new Map<string,TrafficAgent>();
+  private readonly signalStops=new Map<Lane,SignalStop>();
 
   constructor(public graph:RoadGraph){
+    for(const lane of graph.lanes){
+      const stop=signalStop(lane);
+      if(stop)this.signalStops.set(lane,stop);
+    }
     for(let i=0;i<=streetBikeSlot;i++)this.cars.push(new Vehicle(i));
     for(let i=0;i<12;i++)this.agents.push({lane:graph.lanes[0],s:0,car:this.cars[i],blockedFor:0,retreat:0,junction:null,retry:0});
     this.reset(7,33);
@@ -104,29 +126,37 @@ export class Traffic {
     if(a.junction&&this.junctions.get(a.junction.to)===a)this.junctions.delete(a.junction.to);
     a.junction=null;
   }
-  private stopLine(a:TrafficAgent,red:boolean,dt:number){
+  private stopLine(a:TrafficAgent,nsGreen:boolean,dt:number){
     const l=a.lane,c=a.car;
-    const line=Math.max(junctionClearance,l.width*.62),remaining=l.len-a.s;
+    const signal=this.signalStops.get(l);
+    const position=signal?.position??Math.max(0,l.len-Math.max(junctionClearance,l.width*.62));
+    const remaining=position-a.s;
+    const red=!!signal&&signal.northSouth!==nsGreen&&remaining>=-.15;
     a.retry=Math.max(0,a.retry-dt);
     if(a.junction===l){
-      if(a.blockedFor<2||remaining<line-1)return l.len;
+      if(!red&&(a.blockedFor<2||remaining<1))return l.len;
       // A car stopped before it enters can give the reservation back.
       this.releaseJunction(a);
-      a.retry=.75;
+      if(!red)a.retry=.75;
     }
     if(a.junction){
       const exit=a.junction;
       const x=exit.x+exit.dx*exit.len,z=exit.z+exit.dz*exit.len;
       if(Math.hypot(c.x-x,c.z-z)>Math.max(7.5,exit.width*.48,l.width*.48))this.releaseJunction(a);
     }
-    if(!red&&!a.junction&&!a.retry&&!this.junctions.has(l.to)){
-      if(remaining<=line+1.2){
-        a.junction=l;
-        this.junctions.set(l.to,a);
+    if(!red&&!a.junction&&!a.retry){
+      const owner=this.junctions.get(l.to);
+      // A car already in front on this approach must be able to clear the lane.
+      if(!owner||owner.lane===l&&a.s>owner.s&&remaining<=1.2){
+        if(remaining<=1.2){
+          if(owner)owner.junction=null;
+          a.junction=l;
+          this.junctions.set(l.to,a);
+        }
+        return l.len;
       }
-      return l.len;
     }
-    return Math.max(0,l.len-line);
+    return position;
   }
 
   private worldFraction(c:Vehicle,toX:number,toZ:number,toYaw:number){
@@ -176,17 +206,18 @@ export class Traffic {
 
   update(dt:number,x:number,z:number,t:number){
     if(this.driverCount)this.updateDrivers(dt);
+    const nsGreen=northSouthSignalGreen(t);
     for(let i=0;i<this.agents.length;i++){const a=this.agents[i],c=a.car;if(c.occupied){this.releaseJunction(a);continue}
       if(!c.active||Math.hypot(c.x-x,c.z-z)>260){this.spawn(i,x,z);continue}
       if(!c.traffic){this.releaseJunction(a);continue}
       if(a.lane.closed){this.spawn(i,x,z);continue}
       let l=a.lane;let target=Math.min(33,l.limit)*(.66+(i%4)*.07);
-      const ns=Math.abs(l.dz)>Math.abs(l.dx),red=l.end.length>=3&&!l.highway&&(Math.floor(t/8)%2===0)!==ns;
-      const stop=this.stopLine(a,red,dt);
+      const stop=this.stopLine(a,nsGreen,dt);
       if(stop<l.len)target=Math.min(target,Math.sqrt(Math.max(0,stop-a.s)*7));
       for(let j=0;j<this.cars.length;j++){const other=this.cars[j];if(c===other||!other.active)continue;const dx=other.x-c.x,dz=other.z-c.z,ahead=dx*l.dx+dz*l.dz;
         if(other.traffic&&this.agents[j]?.lane!==l)continue;
         if(ahead>0&&ahead<22&&Math.abs(dx*l.dz-dz*l.dx)<2.35)target=Math.min(target,Math.max(0,(ahead-5.3)*.84))}
+      c.braking=target<c.speed-.35||stop<l.len&&stop-a.s<.5;
       c.speed+=clamp(target-c.speed,-12*dt,3.8*dt);
       const progress=stop<l.len?Math.min(c.speed*dt,Math.max(0,stop-a.s)):c.speed*dt;
       a.s+=progress;

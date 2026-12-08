@@ -29,6 +29,17 @@ cloud layers and close-up character geometry were generated for Bentonville Geta
 interior bevels use the existing Three.js geometry library credited above. The streetscape
 details use original building models and the credited geographic sources. [Realism review](docs/REALISM.md)
 
+## Northwest Arkansas regional realism
+
+The road wear patterns, surface color, roughness and normals, roadside utilities and
+house frontage, native tree and grass models, Ozark ridgelines, sky, vehicle reflections
+and pedestrian motion were created for Bentonville Getaway 6ix. The game generates
+these assets from code, including the surface atlases and compressed color textures.
+Three.js supplies the credited geometry and rendering tools. The supplied commercial
+game screenshot served only as a visual reference for lighting, street density and
+camera framing. Its image and assets are absent from the project. The comparison
+screenshots show Bentonville Getaway 6ix builds.
+
 ## World detail sources
 
 | In-game use | Creator and license | Original source |

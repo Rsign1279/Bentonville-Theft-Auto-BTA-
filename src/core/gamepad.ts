@@ -83,6 +83,16 @@ export class OzarkPad{
         const step=edges.includes(12)?-1:1;
         if(buttons.length)buttons[((at<0?(step>0?-1:0):at)+step+buttons.length)%buttons.length]?.focus();
       }
+      const horizontal=Number(edges.includes(15))-Number(edges.includes(14));
+      const field=buttons[at];
+      if(horizontal&&field instanceof HTMLSelectElement){
+        for(let next=field.selectedIndex+horizontal;next>=0&&next<field.options.length;next+=horizontal){
+          if(field.options[next].disabled)continue;
+          field.selectedIndex=next;
+          field.dispatchEvent(new Event('change',{bubbles:true}));
+          break;
+        }
+      }
       if(edges.includes(0))(at>=0?buttons[at]:buttons[0])?.click();
       if(edges.includes(1)||edges.includes(9))this.action('KeyP');
       return;

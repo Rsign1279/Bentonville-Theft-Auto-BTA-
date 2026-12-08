@@ -211,3 +211,12 @@ and online moderation are part of the Phase 6 regression runs. [Realism review](
 | Campus and story rules | Schools and civic campuses retain peaceable activities and their restrictions on patrol escalation, practice gear, and street actions. Story and contract scenes use authored pursuit rules. |
 | Audio and accessibility | Scanner calls use original captions, optional local system speech and synthesized radio cues. Synthesized effects and the in-game vehicle models use the existing art and audio systems. |
 | Online and payments | The new pursuit runs in eligible local Free Roam. Online sessions use the existing invite codes, preset communication, and moderation. The paint charge and patrol fine use only the local game's cash. [Pursuit guide](docs/PURSUIT.md) |
+
+## Regional exterior realism
+
+| Area | Review |
+| --- | --- |
+| Regional scenery | Original procedural roads, homes, utilities, signage, native plants and skyline depict everyday travel and civic life in Northwest Arkansas. The supplied screenshot served as a visual reference for outdoor composition and light. [Credits](CREDITS.md) |
+| People and vehicles | Pedestrian proportions and walk cycles use fictional models with existing everyday clothing. New vehicle optics depict glass, paint, and ordinary road lights. Traffic uses the town's rendered signal phases. The pass adds no injury or violence effects. |
+| Protected places | Campus boundaries govern positive school and Community Center activities. Scenery placement reserves campus access drives and venue entrances. The chase camera uses world collision for clearance. |
+| Online and payments | Existing invite-only lobbies, preset quick chat, moderation and privacy rules still apply. Cosmetic purchases use earned currency, and the real-money control stays disabled. |

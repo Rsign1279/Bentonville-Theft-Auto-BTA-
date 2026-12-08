@@ -10,25 +10,41 @@ export function regionalGroundMap(software: boolean) {
   const random = rand(71521)
   ctx.fillStyle = '#e6e1c8'
   ctx.fillRect(0, 0, size, size)
-  // Wrap deposits of reddish soil and dry grass on both edges of the tile.
-  for (let i = 0; i < 50; i++) {
-    const x = random() * size, y = random() * size, radius = (0.035 + random() * .16) * size
-    const tint = i % 3 === 0 ? '100,75,47' : i % 3 === 1 ? '103,117,64' : '247,246,212'
+  // Wrap low grass, iron-rich clay and weathered chert on both tile axes.
+  const substrate = ['126,88,58', '108,122,63', '247,246,212', '167,153,113', '111,132,77']
+  for (let i = 0; i < 64; i++) {
+    const x = random() * size, y = random() * size, radius = (0.031 + random() * .14) * size
+    const tint = substrate[i % substrate.length]
     for (const dx of [-size, 0, size]) for (const dy of [-size, 0, size]) {
       const sx = x + dx, sy = y + dy
       if (sx < -radius || sx > size + radius || sy < -radius || sy > size + radius) continue
       const gradient = ctx.createRadialGradient(sx, sy, 0, sx, sy, radius)
       gradient.addColorStop(0, `rgba(${tint},.31)`)
+      gradient.addColorStop(.44, `rgba(${tint},.21)`)
       gradient.addColorStop(1, `rgba(${tint},0)`)
       ctx.fillStyle = gradient
       ctx.fillRect(sx - radius, sy - radius, radius * 2, radius * 2)
     }
   }
-  for (let i = 0; i < size * 39; i++) {
-    const x = Math.floor(random() * size), y = Math.floor(random() * size), w = random() * 3 + .5
+  for (let i = 0; i < size * 38; i++) {
+    const x = Math.floor(random() * size), y = Math.floor(random() * size), w = random() * (size / 170) + .35
     ctx.fillStyle = i % 3 === 0 ? '#64583e38' : i % 3 === 1 ? '#f3eecc51' : '#73914c4e'
     ctx.fillRect(x, y, w, 1)
     if (x + w > size) ctx.fillRect(x - size, y, w, 1)
+  }
+  // Small chert fragments catch the light at one edge. The fragments stay
+  // inside their deposits so their random distribution remains tileable.
+  for (let patch = 0; patch < 36; patch++) {
+    const spread = size * (.009 + random() * .018)
+    const x = spread + random() * (size - 2 * spread), y = spread + random() * (size - 2 * spread)
+    for (let chip = 0; chip < 8; chip++) {
+      const dx = (random() - .5) * 2 * spread, dy = (random() - .5) * 2 * spread
+      const w = size * (.0012 + random() * .0042), h = w * (.45 + random() * .45)
+      ctx.fillStyle = '#6e644049'
+      ctx.fillRect(x + dx, y + dy, w, h)
+      ctx.fillStyle = '#fcf5d572'
+      ctx.fillRect(x + dx, y + dy, w * .63, h * .41)
+    }
   }
   const map = new THREE.CanvasTexture(canvas)
   map.name = 'Ozark grass and clay'

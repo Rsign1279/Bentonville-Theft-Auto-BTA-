@@ -68,3 +68,48 @@ test('D-pad Down and Up navigate the paused menu without dispatching radio or ph
   assert.equal(menu.activeElement, elements[0]);
   assert.deepEqual(actions, []);
 });
+
+test('D-pad Left and Right adjust the focused graphics select without firing driving actions', t => {
+  const { actions, press } = controller(t, false);
+  const changes = [];
+  class Select {
+    options = [{disabled: false}, {disabled: false}, {disabled: true}, {disabled: false}];
+    selectedIndex = 0;
+    getClientRects() { return [1]; }
+    dispatchEvent(event) { changes.push([event.type, event.bubbles, this.selectedIndex]); }
+  }
+  const graphics = new Select();
+  const back = {getClientRects: () => [1]};
+  const menu = {activeElement: graphics, querySelector: () => ({querySelectorAll: () => [graphics, back]})};
+  for (const [key, value] of [['document', menu], ['HTMLSelectElement', Select]]) {
+    const original = Object.getOwnPropertyDescriptor(globalThis, key);
+    Object.defineProperty(globalThis, key, {configurable: true, value});
+    t.after(() => original ? Object.defineProperty(globalThis, key, original) : Reflect.deleteProperty(globalThis, key));
+  }
+
+  press(14);
+  press(14, 0);
+  press(15);
+  press(15);
+  press(15, 0);
+  press(15);
+  press(15, 0);
+  press(15);
+  press(15, 0);
+  press(14);
+  press(14, 0);
+  menu.activeElement = back;
+  press(14);
+  assert.equal(graphics.selectedIndex, 1);
+  assert.deepEqual(changes, [['change', true, 1], ['change', true, 3], ['change', true, 1]]);
+  assert.deepEqual(actions, []);
+});
+
+test('D-pad Left still sounds the horn during play', t => {
+  const { actions, press } = controller(t, true);
+  press(14);
+  press(14);
+  press(14, 0);
+  press(14);
+  assert.deepEqual(actions, ['KeyV', 'KeyV']);
+});

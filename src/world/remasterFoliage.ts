@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {installRegionalGrass} from './regionalGrass';
 
 export type FoliageQuality = 'performance' | 'balanced' | 'cinematic';
 
@@ -466,8 +467,9 @@ function installSoftwareCanopies(scene:T.Scene){
   return () => {};
 }
 
-export function installOzarkFoliage(scene:T.Scene,software=false):(dt:number,quality:FoliageQuality)=>void{
+export function installOzarkFoliage(scene:T.Scene,software=false):(dt:number,quality:FoliageQuality,camera?:T.Camera,outdoor?:boolean)=>void{
   if(software)return installSoftwareCanopies(scene);
+  const grass=installRegionalGrass(scene);
   const sheet=leafSheet();
   const material=new T.MeshStandardMaterial({
     ...sheet,
@@ -554,10 +556,11 @@ normal = normalize(tbn * mapN);
   });
 
   let active=-1,time=0;
-  const api=(dt:number,quality:FoliageQuality)=>{
+  const api=(dt:number,quality:FoliageQuality,camera?:T.Camera,outdoor=true)=>{
     time=(time+(dt>0&&dt<.5?dt:0))%3600;
     clock.uTime.value=time;
     clock.uWind.value=.80+.26*Math.sin(time*.21);
+    grass?.(time,camera,outdoor,quality==='performance'?0:quality==='cinematic'?104:76);
     const next=quality==='performance'?0:quality==='cinematic'?2:1;
     if(next===active)return;
     active=next;
