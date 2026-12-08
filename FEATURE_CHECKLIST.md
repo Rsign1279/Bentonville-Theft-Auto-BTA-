@@ -190,3 +190,13 @@ Same projection; Crystal Bridges (real ~1.1 km N, game (429, -670)) sets the nor
 | Search and difficulty | Patrols track visible players and search around the last reported position. Stars fall one at a time after sustained loss of sight. Relaxed, Standard, and Challenging settings adjust the response and the wait for each star to clear. |
 | Status and outcomes | The HUD shows tracking and search status, a search meter, and scanner captions. The radar displays ground units and their search cones, the last-known area, and active air or roadblock support. Motor Works offers a paid respray after an unseen approach. Patrol stops end with a non-graphic check-in and fine. |
 | Existing play | Solo Free Roam uses the new system. Story and contract scenes retain their authored pursuit behavior, and campus safe zones govern both. Invite-only sessions keep their existing rules. [Pursuit guide and verification](docs/PURSUIT.md) |
+
+## Northwest Arkansas exterior realism
+
+| Area | Implementation |
+| --- | --- |
+| Street surfaces and frontage | Original asphalt wear, lane paint and concrete detail. Hardware High and Ultra add roughness, metalness and normal maps where applicable, with compressed procedural albedo on supported adapters. Streets and yards gain raised curbs, drain covers, hydrants, mailboxes, road signs, porch details, varied boundaries and sagging power lines. |
+| Ozark landscape | Regional oaks, maples, shortleaf pines and flowering dogwoods use the established tree positions. Streamed grass and sedges sway in wind on hardware tiers above Low. Three distant ridges, aerial haze and a latitude-based sun path add depth beyond the playable Ozark terrain. |
+| Road users and camera | Vehicles gain reflective paint, glazing and lamp detail on hardware. Nearby pedestrians gain revised proportions and gait. Ambient traffic reads the same signal phases as the displayed lights. The chase camera sits lower, retracts at solid geometry and widens gently at speed. Reduced-motion mode keeps its field of view fixed. |
+| Presets and budget | Low, Medium, High and Ultra persist in Settings. Auto selects Low on detected software renderers and High on capable GPUs. Ultra adds sun-shadow cascades and a single pass for ambient occlusion, bloom, grading and subtle distant depth of field. Shared instances stream by distance and frustum. |
+| Verification scope | Matched captures and frame timings use the same road positions and cameras. Hardware-GPU frame time and visual parity with the reference remain unverified. |

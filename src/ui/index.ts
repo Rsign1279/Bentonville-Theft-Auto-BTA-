@@ -7,6 +7,7 @@ import { Atlas } from './atlas'
 import { Radar, type PursuitHud, type RadarPolice } from './radar'
 import type { VehicleTelemetry } from './vehicleTelemetry'
 import { GAME_TITLE } from '../core/branding'
+import { graphicsLabels, isGraphicsPreset, type GraphicsPreset } from '../core/graphics'
 import { missionPins } from '../systems/missions'
 import { raceModes } from '../systems/remasterRaces'
 import { radioStations } from '../systems/radio'
@@ -98,11 +99,11 @@ export class UI {
   private characterPageRequest = 0
   private state?: HudState
   private settings: Record<string, number>
-  private quality: string
+  private quality: GraphicsPreset
   private timer = 0
-  constructor(private callback: (action: string, value?: number | string) => void, initial: {shadows:number;resolution:number;distance:number;quality?:string}) {
+  constructor(private callback: (action: string, value?: number | string) => void, initial: {shadows:number;resolution:number;distance:number;preset:GraphicsPreset}) {
     this.settings={shadows:initial.shadows,resolution:initial.resolution,distance:initial.distance}
-    this.quality=initial.quality??'balanced'
+    this.quality=initial.preset
     this.root.className = 'oz-ui'
     this.root.innerHTML = `
       <section class="oz-menu" data-ui="menu" aria-label="Game menu">
@@ -207,7 +208,13 @@ export class UI {
     this.root.addEventListener('change', e => {
       const select = e.target as HTMLSelectElement, name = select.dataset.setting
       if (!name) return
-      if(name==='quality'){this.quality=select.value;this.callback(name,select.value);return}
+      if(name==='quality'){
+        if (isGraphicsPreset(select.value)) {
+          this.quality=select.value
+          this.callback(name,select.value)
+        }
+        return
+      }
       if(name==='winter'){this.setWinterLights(select.value==='1');this.callback(name,Number(select.value));return}
       if(name==='mute'){this.callback(name,Number(select.value));return}
       if (name === 'pursuit-difficulty') {
@@ -316,7 +323,7 @@ export class UI {
       const difficultyOptions = Object.entries(pursuitDifficulties).map(([value, label]) =>
         `<option value="${value}"${this.pursuitDifficulty === value ? ' selected' : ''}>${label}</option>`).join('')
       p.innerHTML = `<div class="oz-eyebrow oz-kicker"><i></i> Field manual / 02</div><h2>Settings</h2>
-        <label class="oz-pair"><span>Graphics preset</span><select class="oz-value" data-setting="quality">${['performance','balanced','cinematic'].map(x=>`<option value="${x}"${this.quality===x?' selected':''}>${x[0].toUpperCase()+x.slice(1)}</option>`).join('')}</select></label>
+        <label class="oz-pair"><span>Graphics preset</span><select class="oz-value" data-setting="quality">${Object.entries(graphicsLabels).map(([value, label])=>`<option value="${value}"${this.quality===value?' selected':''}>${label}</option>`).join('')}</select></label>
         ${Object.entries(settings).map(([name, opts], i) => `<label class="oz-pair"><span>${['Dynamic shadows', 'Render resolution', 'View distance'][i]}</span><select class="oz-value" data-setting="${name}">${opts.map(([value, label]) => `<option value="${value}"${this.settings[name] === value ? ' selected' : ''}>${label}</option>`).join('')}</select></label>`).join('')}
         <label class="oz-pair"><span>Police pursuit difficulty</span><select class="oz-value" data-setting="pursuit-difficulty">${difficultyOptions}</select></label>
         <label class="oz-pair"><span>Square holiday lights</span><select class="oz-value" data-setting="winter"><option value="1"${this.winterLights?' selected':''}>On at night</option><option value="0"${this.winterLights?'':' selected'}>Off</option></select></label>

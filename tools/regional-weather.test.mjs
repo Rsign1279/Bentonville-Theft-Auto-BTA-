@@ -5,13 +5,13 @@ import {build} from 'esbuild';
 
 const {outputFiles: [bundle]} = await build({
   stdin: {
-    contents: "export * from './src/systems/regionalWeather'; export { Weather } from './src/systems/weather'; export { disableRoadMoistureMap, updateRoadMoistureMap } from './src/core/remasterRendering'; export { PerspectiveCamera, Scene } from 'three';",
+    contents: "export * from './src/systems/regionalWeather'; export { Weather } from './src/systems/weather'; export * from './src/world/ozarkAtmosphere'; export { disableRoadMoistureMap, updateRoadMoistureMap } from './src/core/remasterRendering'; export { PerspectiveCamera, Scene, Vector3 } from 'three';",
     resolveDir: fileURLToPath(new URL('../', import.meta.url)),
   },
   bundle: true, format: 'esm', write: false,
 });
 const {RegionalWeather, ordinaryDaySeconds, regionalDaySeconds, readRegionalWeather, Weather, Scene, PerspectiveCamera,
-  disableRoadMoistureMap, updateRoadMoistureMap} =
+  Vector3, ozarkSun, ozarkCrest, disableRoadMoistureMap, updateRoadMoistureMap} =
   await import('data:text/javascript;base64,' + Buffer.from(bundle.contents).toString('base64'));
 
 const valueAt = (weather, x, z, time, pavement) => weather.sample(x, z, pavement, time);
@@ -114,7 +114,11 @@ test('road moisture samples a fixed neighborhood and refreshes only when it move
 test('baseline rain fixture and clock retain the original readings with Regional weather available', () => {
   const nothing = () => {};
   const context = new Proxy({}, {
-    get: (_, property) => property === 'createRadialGradient' ? () => ({addColorStop: nothing}) : nothing,
+    get: (_, property) => {
+      if (property === 'createRadialGradient') return () => ({addColorStop: nothing});
+      if (property === 'getImageData') return (_, __, w, h) => ({data: new Uint8ClampedArray(w * h * 4)});
+      return nothing;
+    },
   });
   const originalDocument = globalThis.document;
   globalThis.document = {createElement: () => ({getContext: () => context})};
@@ -153,5 +157,26 @@ test('baseline rain fixture and clock retain the original readings with Regional
   } finally {
     if (originalDocument === undefined) delete globalThis.document;
     else globalThis.document = originalDocument;
+  }
+});
+
+test('Ozark sun follows a unit-length east-to-west arc south of the zenith', () => {
+  const morning = new Vector3(), midday = new Vector3(), evening = new Vector3(), midnight = new Vector3();
+  ozarkSun(8, morning);
+  ozarkSun(12, midday);
+  ozarkSun(16, evening);
+  ozarkSun(0, midnight);
+  for (const direction of [morning, midday, evening, midnight]) assert.ok(Math.abs(direction.length() - 1) < 1e-12);
+  assert.ok(morning.x > .8 && evening.x < -.8);
+  assert.ok(midday.y > .85 && midday.z > .4 && Math.abs(midday.x) < 1e-12);
+  assert.ok(midnight.y < -.7);
+});
+
+test('Lapped distance bands wrap around the camera and stay inside the sampled horizon', () => {
+  for (let layer = 0; layer < 3; layer++) {
+    assert.ok(Math.abs(ozarkCrest(0, layer) - ozarkCrest(1, layer)) < 1e-9);
+    const crest = Array.from({length: 1024}, (_, index) => ozarkCrest(index / 1024, layer));
+    assert.ok(Math.min(...crest) > 111 && Math.max(...crest) < 140);
+    assert.ok(Math.max(...crest) - Math.min(...crest) > 6);
   }
 });

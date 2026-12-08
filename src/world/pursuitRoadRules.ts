@@ -74,6 +74,7 @@ for (const footprint of buildings) {
 
 const random = rand(80303)
 const signalList: Approach[] = []
+const laneApproaches = new Map<string, Approach>()
 for (const {id, x, z} of nodes) {
   const junction = junctions.get(id)
   if (!junction) continue
@@ -87,22 +88,29 @@ for (const {id, x, z} of nodes) {
   if (!downtown && random() > .4) continue
   const marked = downtown || width >= 12
   const stop = width / 2 + (marked ? 2.85 : .65)
-  const added = new Set<string>()
+  const added = new Map<string, Approach>()
   for (const key of neighbors) {
     const neighbor = nodeById.get(key)!, dx = x - neighbor.x, dz = z - neighbor.z
     const eastWest = Math.abs(dx) > Math.abs(dz)
     const forwardX = eastWest ? Math.sign(dx) : 0, forwardZ = eastWest ? 0 : Math.sign(dz)
     const side = `${forwardX}:${forwardZ}`
-    if (added.has(side)) continue
-    added.add(side)
-    const approach = {id: `${id}/${side}`, x: x - forwardX * stop, z: z - forwardZ * stop,
-      forwardX, forwardZ, halfWidth: width / 2 + .12}
-    signalList.push(approach)
-    addToCells(approaches, approach, approach.x - 19, approach.z - 19, approach.x + 19, approach.z + 19)
+    let approach = added.get(side)
+    if (!approach) {
+      approach = {id: `${id}/${side}`, x: x - forwardX * stop, z: z - forwardZ * stop,
+        forwardX, forwardZ, halfWidth: width / 2 + .12}
+      added.set(side, approach)
+      signalList.push(approach)
+      addToCells(approaches, approach, approach.x - 19, approach.z - 19, approach.x + 19, approach.z + 19)
+    }
+    laneApproaches.set(`${key}>${id}`, approach)
   }
 }
 
 export const pursuitSignals: readonly Readonly<Approach>[] = signalList
+
+export function trafficSignalApproach(from: string, to: string): Readonly<Approach> | undefined {
+  return laneApproaches.get(`${from}>${to}`)
+}
 
 /** The renderer alternates north/south and east/west every eight seconds. */
 export function northSouthSignalGreen(seconds: number) { return Math.floor(seconds / 8) % 2 === 0 }

@@ -1,15 +1,20 @@
 import * as T from 'three'
 import {surfaceMaterial,setLighting} from '../core/remasterRendering'
+import type {SurfaceKind} from '../core/remasterRendering'
 import {boxFacing,facingBoxGeometry,orientBox} from '../core/facingBox'
 import {blockFacadeMaterial} from './blockFacades'
 import {lightSoftwareWorldVertices} from './lowWorldLighting'
 import type {VisitStaticShadowPool} from '../core/staticShadowBatches'
 import type {SolidWorld} from './solidWorld'
+import {registerRoadLight} from './roadLights'
 
 const signalCells={greenNS:0,redNS:1,greenEW:2,redEW:3} as const
 type Signal=keyof typeof signalCells
-type BatchSurface='paint'|'brick'|'stone'|'paving'|'road'|'turf'|'water'|'glass'|'window'|'churchWindow'|'lamp'|'letter'|'sash'|'sashLit'|'facade'|'signal'
+type BatchSurface='paint'|'brick'|'stone'|'paving'|'road'|'concrete'|'plaster'|'metal'|'marking'|'turf'|'water'|'glass'|'window'|'churchWindow'|'lamp'|'letter'|'sash'|'sashLit'|'facade'|'signal'
 type Surface=Exclude<BatchSurface,'signal'>|Signal
+const PHYSICAL_SURFACES:Partial<Record<BatchSurface,SurfaceKind>>={
+  road:'asphalt',brick:'brick',stone:'stone',paving:'paving',concrete:'concrete',plaster:'plaster',metal:'metal',marking:'marking',
+}
 type Shape='box'|'post'|'taper'|'crown'|'stone'|'ball'|'cone'|'circle'|'face'|'gothic'|'roof'|'tile'|'bulb'|'hill'
 type Bucket={shape:Shape;surface:BatchSurface;pool?:T.InstancedMesh;items:Item[];next:Item[];cap:number;faces?:Int8Array}
 type Item={b:Bucket;m:Float32Array;c:T.Color;cell:number;radius:number}
@@ -111,6 +116,7 @@ class Letterpress {
 }
 export class Fabric {
   chunks=new Map<string,Chunk>()
+  private readonly premiumChunks=new Map<string,Chunk>()
   buckets=new Map<string,Bucket>()
   geo:Record<Shape,T.BufferGeometry>
   mat:Record<BatchSurface,T.Material>
@@ -126,13 +132,17 @@ export class Fabric {
   private readonly flatRoad: T.MeshBasicMaterial
   private readonly flatPaving: T.MeshBasicMaterial
   private readonly simpleSurfaces: Record<'brick'|'stone'|'paving',T.Material>
+  private readonly pbrMaterials=new Map<SurfaceKind,T.MeshStandardMaterial>()
   private readonly facingBoxes?: T.BoxGeometry
   private readonly signalColors=[0x76e6ad,0x412d29,0x1c3933,0xff7764].map(color=>new T.Color(color))
   private nsGreen=true
   private shadowsOn=false
+  private physicalSurfaces=false
+  private premiumDetail=false
   private isWet=false
   tier:Tier='items'
   detail=false
+  get hardwareDetail(){return !this.software}
   constructor(public scene:T.Scene,private readonly software=false,
     readonly solids?:SolidWorld,private readonly coveredSolid?:(x:number,z:number)=>boolean){
     const texture=software?{resolution:128,anisotropy:1}:undefined
@@ -156,7 +166,8 @@ export class Fabric {
       vMapUv = vec2((mod(plaqueCell,4.) + .003 + .994*uv.x)/4., (31.-floor(plaqueCell/4.)+.015+.97*uv.y)/32.);`)
       if(m===sashLit)s.fragmentShader=s.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n totalEmissiveRadiance *= diffuseColor.rgb;')
     }
-    this.mat={paint:new T.MeshLambertMaterial(),brick:software?this.simpleSurfaces.brick:surfaceMaterial('brick'),stone:software?this.simpleSurfaces.stone:surfaceMaterial('stone'),road:software?this.flatRoad:surfaceMaterial('asphalt'),paving:software?this.simpleSurfaces.paving:surfaceMaterial('paving'),turf:software?new T.MeshLambertMaterial():turfMaterial(),water:new T.MeshPhongMaterial({color:0xffffff,specular:0x829b9b,shininess:40}),glass:new T.MeshPhongMaterial({shininess:24,specular:0x9cb8b6}),window:glow(),churchWindow:churchGlass(),lamp:glow(),letter,sash,sashLit,facade:blockFacadeMaterial(software),signal}
+    const paint=new T.MeshLambertMaterial()
+    this.mat={paint,brick:software?this.simpleSurfaces.brick:surfaceMaterial('brick'),stone:software?this.simpleSurfaces.stone:surfaceMaterial('stone'),road:software?this.flatRoad:surfaceMaterial('asphalt'),paving:software?this.simpleSurfaces.paving:surfaceMaterial('paving'),concrete:this.simpleSurfaces.paving,plaster:paint,metal:paint,marking:paint,turf:software?new T.MeshLambertMaterial():turfMaterial(),water:new T.MeshPhongMaterial({color:0xffffff,specular:0x829b9b,shininess:40}),glass:new T.MeshPhongMaterial({shininess:24,specular:0x9cb8b6}),window:glow(),churchWindow:churchGlass(),lamp:glow(),letter,sash,sashLit,facade:blockFacadeMaterial(software),signal}
     for(const k of ['window','lamp'] as const)this.mat[k].onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n totalEmissiveRadiance *= diffuseColor.rgb;')}
     if(software)for(const k of ['paint','brick','stone','paving','window','lamp','facade','sash','sashLit'] as const){
       lightSoftwareWorldVertices(this.mat[k] as T.MeshLambertMaterial)
@@ -170,9 +181,12 @@ export class Fabric {
     this.record(shape,x,z,color,surface,cell)
   }
   private record(shape:Shape,x:number,z:number,color:number,surface:Surface,cell:number){
-    this.recordSolid(shape,x,z,surface)
+    if(!this.premiumDetail)this.recordSolid(shape,x,z,surface)
+    if(!this.software&&surface==='lamp'&&dummy.position.y>=2.8&&dummy.position.y<8&&this.solids){
+      registerRoadLight(this.scene,x,z,dummy.position.y,color,dummy.rotation.y)
+    }
     if(this.software){
-      if(surface==='glass'||surface==='turf')surface='paint'
+      if(surface==='glass'||surface==='turf'||surface==='concrete'||surface==='plaster'||surface==='metal'||surface==='marking')surface='paint'
       if(shape==='ball'||shape==='stone')shape='crown'
     }
     let batchSurface:BatchSurface
@@ -184,7 +198,8 @@ export class Fabric {
     let b=this.buckets.get(key)
     if(!b){b={shape,surface:batchSurface,items:[],next:[],cap:0};this.buckets.set(key,b)}
     const ix=Math.floor(x/32),iz=Math.floor(z/32),id=`${ix}:${iz}`
-    let c=this.chunks.get(id);if(!c){c={x:ix,z:iz,items:[],detail:[],mid:[],proxy:[],bounds:new T.Box3()};this.chunks.set(id,c)}
+    const chunks=this.premiumDetail?this.premiumChunks:this.chunks
+    let c=chunks.get(id);if(!c){c={x:ix,z:iz,items:[],detail:[],mid:[],proxy:[],bounds:new T.Box3()};chunks.set(id,c)}
     const m=dummy.matrix.elements
     const rx=(Math.abs(m[0])+Math.abs(m[4])+Math.abs(m[8]))*.6+5,ry=(Math.abs(m[1])+Math.abs(m[5])+Math.abs(m[9]))*.6+3,rz=(Math.abs(m[2])+Math.abs(m[6])+Math.abs(m[10]))*.6+5
     c.bounds.expandByPoint(v.set(x-rx,m[13]-ry,z-rz));c.bounds.expandByPoint(v.set(x+rx,m[13]+ry,z+rz))
@@ -237,13 +252,21 @@ export class Fabric {
   facade(x:number,y:number,z:number,w:number,h:number,yaw:number,cell:number,tint:number,pitch=0){
     this.shape('face',x,y,z,w,h,1,tint,'facade',yaw,0,pitch,cell)
   }
+  /** Cosmetics apart from the shared, collision-bearing structure. */
+  withPremiumDetail(draw:()=>void){
+    if(this.software)return
+    const previous=this.premiumDetail,tier=this.tier
+    this.premiumDetail=true
+    try{draw()}finally{this.premiumDetail=previous;this.tier=tier}
+  }
   gothic(x:number,y:number,z:number,w:number,h:number,yaw:number,color:number,surface:'stone'|'churchWindow'){
     this.shape('gothic',x,y,z,w,h,1,color,surface,yaw)
   }
   stream(x:number,z:number,reach:number,camera?:T.Camera){
     const r=Math.min(1500,reach),projection=camera?camera.projectionMatrix.elements[0]:0
     if(camera)camera.getWorldDirection(this.dir)
-    if(Math.abs(x-this.cx)<4&&Math.abs(z-this.cz)<4&&r===this.lastReach&&(!camera||this.prevDir.dot(this.dir)>.99925)&&projection===this.lastProjection){
+    const sameProjection=Math.abs(projection-this.lastProjection)<=Math.abs(projection)*.009
+    if(Math.abs(x-this.cx)<4&&Math.abs(z-this.cz)<4&&r===this.lastReach&&(!camera||this.prevDir.dot(this.dir)>.99925)&&sameProjection){
       this.facePaintBoxes(camera)
       return
     }
@@ -257,12 +280,19 @@ export class Fabric {
     const compact=!this.shadowsOn&&r<=180
     const radius=r+36,detailRadius=Math.min(r+24,this.software?54:compact?76:102),midRadius=Math.min(r+24,this.software?114:compact?154:210)
     if(r>3)for(let i=Math.floor((x-radius-96)/32);i<=Math.floor((x+radius+96)/32);i++)for(let j=Math.floor((z-radius-96)/32);j<=Math.floor((z+radius+96)/32);j++){
-      const c=this.chunks.get(`${i}:${j}`);if(!c)continue
+      const id=`${i}:${j}`
+      const c=this.chunks.get(id),premium=this.physicalSurfaces?this.premiumChunks.get(id):undefined
+      if(!c&&!premium)continue
       const dx=i*32+16-x,dz=j*32+16-z,dist=dx*dx+dz*dz
-      if((dist>radius*radius&&c.bounds.distanceToPoint(v.set(x,5,z))>r)||camera&&!this.frustum.intersectsBox(c.bounds))continue
-      selected.push(c.items)
-      if(dist<detailRadius*detailRadius)selected.push(c.detail);else selected.push(c.proxy)
-      if(dist<midRadius*midRadius)selected.push(c.mid)
+      if(c&&(dist<=radius*radius||c.bounds.distanceToPoint(v.set(x,5,z))<=r)&&(!camera||this.frustum.intersectsBox(c.bounds))){
+        selected.push(c.items)
+        if(dist<detailRadius*detailRadius)selected.push(c.detail);else selected.push(c.proxy)
+        if(dist<midRadius*midRadius)selected.push(c.mid)
+      }
+      if(premium&&dist<midRadius*midRadius&&(!camera||this.frustum.intersectsBox(premium.bounds))){
+        selected.push(premium.mid)
+        if(dist<detailRadius*detailRadius)selected.push(premium.detail)
+      }
     }
     for(const b of this.buckets.values())b.next.length=0
     for(const arr of selected)for(const i of arr){
@@ -310,7 +340,7 @@ export class Fabric {
         b.pool.name=`City / ${b.shape} ${b.surface}`
         b.pool.instanceMatrix.setUsage(T.DynamicDrawUsage)
         b.pool.instanceColor=new T.InstancedBufferAttribute(new Float32Array(b.cap*3),3).setUsage(T.DynamicDrawUsage)
-        b.pool.castShadow=['paint','brick','glass'].includes(b.surface)&&!['circle','face'].includes(b.shape)
+        b.pool.castShadow=['paint','brick','glass','plaster'].includes(b.surface)&&!['circle','face'].includes(b.shape)
         b.pool.receiveShadow=!['letter','lamp','window'].includes(b.surface)
         b.pool.frustumCulled=false;this.scene.add(b.pool)
         first=0
@@ -363,6 +393,15 @@ export class Fabric {
     for(const {pool,items} of this.buckets.values())if(pool?.visible&&pool.castShadow)visit(pool,items)
   }
   private material(b:Bucket){
+    const kind=PHYSICAL_SURFACES[b.surface]
+    if(this.physicalSurfaces&&kind){
+      let material=this.pbrMaterials.get(kind)
+      if(!material){
+        material=surfaceMaterial(kind,'pbr',{resolution:kind==='asphalt'?512:256})
+        this.pbrMaterials.set(kind,material)
+      }
+      return material
+    }
     if(b.surface==='road')return this.shadowsOn?(this.isWet&&this.wetRoad?this.wetRoad:this.mat.road):this.flatRoad
     if(!this.shadowsOn){
       if(b.surface==='paving'&&b.shape==='tile')return this.flatPaving
@@ -371,7 +410,14 @@ export class Fabric {
     return this.mat[b.surface]
   }
   private refreshSurfaces(){
-    for(const b of this.buckets.values())if((b.surface==='road'||b.surface==='paving'||b.surface==='brick'||b.surface==='stone')&&b.pool)b.pool.material=this.material(b)
+    for(const b of this.buckets.values())if(PHYSICAL_SURFACES[b.surface]&&b.pool)b.pool.material=this.material(b)
+  }
+  setSurfaceQuality(enabled:boolean){
+    const physical=enabled&&!this.software
+    if(physical===this.physicalSurfaces)return
+    this.physicalSurfaces=physical
+    this.lastReach=-1
+    this.refreshSurfaces()
   }
   shadows(enabled:boolean){this.shadowsOn=enabled&&!this.software;this.lastReach=-1;this.refreshSurfaces()}
   updateLight(night:number,wet:number,time:number,groundLight?:T.Color){

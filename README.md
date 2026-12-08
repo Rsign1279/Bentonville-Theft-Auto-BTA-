@@ -80,6 +80,8 @@ Fitted entrances connect the streets to 18 furnished interiors. The game depicts
 
 The regional pass carries the Square’s approach to streets, neighborhoods, trails and landmarks across the map. [World detail, screenshots and performance](docs/WORLD-DETAIL.md)
 
+Open Settings to choose Low, Medium, High or Ultra. The game selects a starting preset from the browser’s renderer and saves your choice. [Regional art, graphics presets and comparison](docs/REGIONAL-REALISM.md)
+
 Crystal Bridges, the Community Center and both Bentonville high schools have reference-modeled exteriors and grounds. [Landmark views and draw budgets](docs/REFERENCE-LANDMARKS.md)
 
 ## Enterable interiors

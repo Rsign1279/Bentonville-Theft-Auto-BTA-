@@ -2,8 +2,8 @@ import * as T from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {mergeGeometries,mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js';
 import {boxFacing,orientBox} from '../core/facingBox';
-type Shape='box'|'cloth'|'shell'|'round'|'wheel'|'roadWheel'|'ring'|'lamp';
-type ActorDetailFrame = Readonly<{eye: T.Vector3; range: number; nearbyActors: number; compact?: boolean}>;
+type Shape='box'|'cloth'|'shell'|'round'|'wheel'|'roadWheel'|'ring'|'lamp'|'coachwork'|'glass'|'sleeve';
+type ActorDetailFrame = Readonly<{eye:T.Vector3;range:number;nearbyActors:number;compact?:boolean;regional?:boolean;night?:number}>;
 type UpdateSpan={first:number;end:number};
 type PartBatch={
   mesh:T.Mesh<T.InstancedBufferGeometry>;
@@ -48,6 +48,53 @@ const axes=[0,1,2,4,5,6,8,9,10];
 const transformStride=12;
 const boxIndexCount=36;
 const facingBoxIndexCount=18;
+
+// A small original sky probe with a wooded horizon gives curved paint panels
+// and glass readable highlights without rendering a second view of the town.
+function makeRoadReflection() {
+  const width=128,height=64,pixels=new Uint8Array(width*height*4);
+  for(let y=0;y<height;y++){
+    const elevation=Math.PI*(y+.5)/height-Math.PI/2;
+    for(let x=0;x<width;x++){
+      const bearing=Math.PI*2*(x+.5)/width;
+      const trees=.015+Math.sin(bearing*5+.5)*.025+Math.cos(bearing*14)*.013+Math.sin(bearing*31)*.012;
+      const horizon=Math.min(1,Math.max(0,(elevation-trees)*11));
+      const canopy=Math.min(1,Math.max(0,(elevation+.28)*4))*(.9+.1*Math.cos(bearing*9));
+      const zenith=Math.max(0,Math.sin(elevation));
+      const cloud=Math.max(0,Math.cos(bearing*3-elevation*6)*.5+.23)*Math.sin(zenith*Math.PI);
+      const index=(y*width+x)*4;
+      pixels[index]=(50+9*canopy)*(1-horizon)+(188-80*zenith+65*cloud)*horizon;
+      pixels[index]=(55+23*canopy)*(1-horizon)+(204-45*zenith+44*cloud)*horizon;
+      pixels[index]=(51+10*canopy)*(1-horizon)+(214-6*zenith+26*cloud)*horizon;
+      pixels[index+3]=255;
+    }
+  }
+  const texture=new T.DataTexture(pixels,width,height);
+  texture.colorSpace=T.SRGBColorSpace;
+  texture.mapping=T.EquirectangularReflectionMapping;
+  texture.magFilter=T.LinearFilter;
+  texture.minFilter=T.LinearFilter;
+  texture.needsUpdate=true;
+  return texture;
+}
+
+function roadGlass(envMap:T.Texture){
+  const material=actorMaterial(new T.MeshStandardMaterial({
+    envMap,color:0xffffff,roughness:.23,metalness:0,emissive:0x25313b,
+  }));
+  const compile=material.onBeforeCompile;
+  material.onBeforeCompile=(shader,renderer)=>{
+    compile.call(material,shader,renderer);
+    // A dark cabin shows through the neutral coating. Keep the dusk and sky
+    // lighting in the reflected brightness without coloring the whole pane.
+    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+      float paneLight = dot(outgoingLight, vec3(.2126, .7152, .0722));
+      outgoingLight = paneLight * mix(vec3(.85, .97, 1.08), vec3(1.0), smoothstep(.16, .70, paneLight));
+      #include <opaque_fragment>
+    `);
+  };
+  return material;
+}
 
 function batch(source:T.BufferGeometry,material:T.Material,capacity:number):PartBatch{
   const geometry=new T.InstancedBufferGeometry();
@@ -155,39 +202,87 @@ function roadWheel(radial:number){
 
 export class Models {
   private readonly batches:Record<Shape,PartBatch>;
-  private readonly drawBatches:PartBatch[];
+  private readonly standardBatches:PartBatch[];
+  private drawBatches:PartBatch[];
+  private regionalBatches?:PartBatch[];
+  private regionalEnabled=false;
   private boxEye?:T.Vector3;
   private actorDetail?:ActorDetailFrame;
   private detailedNeighbors=0;
   private local=new T.Object3D();private root=new T.Object3D();private mx=new T.Matrix4();private color=new T.Color();
   private direction=new T.Vector3();
-  constructor(scene:T.Scene,software=false){
+  private coachMaterial?:T.MeshPhysicalMaterial;
+  private glassMaterial?:T.MeshStandardMaterial;
+  constructor(private readonly scene:T.Scene,private readonly software=false){
     const wheelSides=software?7:12;
     const wheel=new T.CylinderGeometry(1,1,1,wheelSides);wheel.rotateZ(Math.PI/2);
+    const boxes=boxBatch(paint,3200);
+    const bodies=batch(carShell(software),software?paint:enamel,600);
     this.batches={
-      box:boxBatch(paint,3200),
+      box:boxes,
       cloth:batch(software?new T.BoxGeometry():new RoundedBoxGeometry(1,1,1,1,.19),paint,48),
       // All 24 town vehicles plus the exhibition slot and driver cockpit.
-      shell:batch(carShell(software),software?paint:enamel,600),
+      shell:bodies,
       round:batch(new T.SphereGeometry(1,software?6:8,software?4:6),paint,500),
       wheel:batch(wheel,paint,400),
       roadWheel:batch(roadWheel(wheelSides),rubberAndAlloy,128),
       // Two rim and two tire instances per bike, including up to 31 remote bikes.
       ring:batch(new T.TorusGeometry(1,.13,software?3:5,software?10:20),paint,160),
       lamp:boxBatch(glow,600),
+      coachwork:bodies,
+      glass:boxes,
+      sleeve:boxes,
     };
-    this.drawBatches=Object.values(this.batches);
+    this.standardBatches=this.drawBatches=[...new Set(Object.values(this.batches))];
     for(const {mesh} of this.drawBatches)scene.add(mesh);
+  }
+  private prepareRegionalBatches(){
+    const envMap=makeRoadReflection();
+    this.coachMaterial=actorMaterial(new T.MeshPhysicalMaterial({
+      envMap,color:0xffffff,roughness:.32,metalness:.37,clearcoat:.8,clearcoatRoughness:.21,
+    }));
+    this.glassMaterial=roadGlass(envMap);
+    this.batches.coachwork=batch(carShell(false),this.coachMaterial,240);
+    this.batches.glass=boxBatch(this.glassMaterial,92);
+    this.batches.sleeve=batch(new T.CylinderGeometry(.53,.38,1,6),paint,128);
+    return [this.batches.coachwork,this.batches.glass,this.batches.sleeve];
+  }
+  private setRegionalActors(enabled:boolean){
+    if(enabled===this.regionalEnabled)return;
+    this.regionalEnabled=enabled;
+    if(enabled){
+      const extras=this.regionalBatches??=this.prepareRegionalBatches();
+      this.drawBatches=this.standardBatches.concat(extras);
+      for(const {mesh} of extras)this.scene.add(mesh);
+    }else{
+      this.drawBatches=this.standardBatches;
+      for(const {mesh} of this.regionalBatches??[])this.scene.remove(mesh);
+    }
   }
   /** An eye can be supplied when this frame has no secondary actor view. */
   begin(boxEye?:T.Vector3,actorDetail?:ActorDetailFrame){
     this.boxEye=boxEye;
     this.actorDetail=actorDetail;
+    this.setRegionalActors(!this.software&&actorDetail?.regional===true&&!actorDetail.compact);
     this.detailedNeighbors=0;
     for(const {mesh} of this.drawBatches)mesh.geometry.instanceCount=0;
     const start=boxEye?boxIndexCount:0,count=boxEye?facingBoxIndexCount:boxIndexCount;
     this.batches.box.mesh.geometry.setDrawRange(start,count);
     this.batches.lamp.mesh.geometry.setDrawRange(start,count);
+    if(this.regionalEnabled&&this.coachMaterial&&this.glassMaterial){
+      this.batches.glass.mesh.geometry.setDrawRange(start,count);
+      const night=actorDetail?.night??0;
+      this.coachMaterial.envMapIntensity=1.04-.86*night;
+      this.glassMaterial.envMapIntensity=1.13-.93*night;
+      this.glassMaterial.emissiveIntensity=.32-.21*night;
+    }
+  }
+  get regionalActors(){return this.regionalEnabled;}
+  get roadNight(){return this.regionalEnabled?this.actorDetail?.night??0:undefined;}
+  hasActorDetail(x:number,y:number,z:number,range:number){
+    if(!this.regionalEnabled||!this.actorDetail)return false;
+    const {eye}=this.actorDetail,dx=x-eye.x,dy=y-eye.y,dz=z-eye.z;
+    return dx*dx+dy*dy+dz*dz<=range*range;
   }
   claimFaceDetail(x:number,y:number,z:number,local=false){
     const detail=this.actorDetail;
@@ -229,7 +324,7 @@ export class Models {
     this.local.updateMatrix();
     this.mx.multiplyMatrices(this.root.matrix,this.local.matrix);
     const elements=this.mx.elements,data=b.transforms.array,offset=i*transformStride;
-    if(this.boxEye&&(type==='box'||type==='lamp'))faceBoxTowardsEye(elements,this.boxEye);
+    if(this.boxEye&&(type==='box'||type==='lamp'||type==='glass'))faceBoxTowardsEye(elements,this.boxEye);
     const x=Math.fround(elements[12]),y=Math.fround(elements[13]),z=Math.fround(elements[14]);
     let differs=data[offset+9]!==x||data[offset+10]!==y||data[offset+11]!==z;
     for(let a=0;a<axes.length&&!differs;a++)differs=data[offset+a]!==Math.fround(elements[axes[a]]);

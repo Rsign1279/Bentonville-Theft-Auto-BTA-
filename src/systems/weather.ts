@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type {Quality} from '../core/graphics';
 import {disableRoadMoistureMap, updateRoadMoistureMap} from '../core/remasterRendering';
 import {RegionalWeather, regionalDaySeconds, type Pavement, type RegionalWeatherReading} from './regionalWeather';
+import {ozarkCrest, ozarkSun} from '../world/ozarkAtmosphere';
 
 const TAU = Math.PI * 2;
 const SHADOW_SPAN = 110;
@@ -83,24 +84,30 @@ function horizonArt() {
     cloud(x + width * .24, y + 1.9, width * .82, 1.2 + rng() * 1.7, .095 + rng() * .11)
   }
 
-  ctx.globalCompositeOperation = 'lighter';
-  for (let layer = 0; layer < 2; layer++) {
-    ctx.fillStyle = layer ? '#00ff00' : '#ff0000';
-    ctx.beginPath();
-    ctx.moveTo(0, h);
-    for (let i = 0; i <= 256; i++) {
-      const a = i / 256 * TAU;
-      const profile = layer
-        ? 1.7 * Math.sin(a * 6 + .5) + 2.75 * Math.cos(a * 3 - 1) + .85 * Math.cos(a * 13) + .27 * Math.sin(a * 71) + .28 * Math.cos(a * 123)
-        : 3.5 * Math.cos(a * 4 + .6) + 2.1 * Math.sin(a * 9) + .92 * Math.cos(a * 15) + .24 * Math.sin(a * 36);
-      ctx.lineTo(i / 256 * w, 127 + layer * 2.4 + profile);
+  // Pack independent terrain silhouettes and cloud cover into one mipmapped
+  // atlas. Direct byte writes preserve color outside the alpha-channel ridge.
+  const clouds = ctx.getImageData(0, 0, w, h).data;
+  const pixels = new Uint8Array(w * h * 4);
+  const channels = [0, 1, 3];
+  for (let column = 0; column < w; column++) {
+    const turn = (column + .5) / w;
+    const tops = channels.map((_, layer) => ozarkCrest(turn, layer));
+    for (let row = 0; row < h; row++) {
+      const start = ((h - 1 - row) * w + column) * 4;
+      pixels[start + 2] = clouds[(row * w + column) * 4 + 2];
+      for (let layer = 0; layer < channels.length; layer++) {
+        const coverage = THREE.MathUtils.clamp((row + .5 - tops[layer]) / 1.25 + .5, 0, 1);
+        pixels[start + channels[layer]] = 255 * coverage;
+      }
     }
-    ctx.lineTo(w, h);
-    ctx.fill();
   }
-  const art = new THREE.CanvasTexture(canvas);
+  const art = new THREE.DataTexture(pixels, w, h, THREE.RGBAFormat);
+  art.name = 'Ozark ridge and cloud atlas';
   art.wrapS = THREE.RepeatWrapping;
-  art.colorSpace = THREE.NoColorSpace;
+  art.magFilter = THREE.LinearFilter;
+  art.minFilter = THREE.LinearMipmapLinearFilter;
+  art.generateMipmaps = true;
+  art.needsUpdate = true;
   return art;
 }
 
@@ -108,31 +115,37 @@ function makeSky(software: boolean) {
   const uniforms = {
     art: { value: horizonArt() }, upper: { value: new THREE.Color() },
     lower: { value: new THREE.Color() }, distant: { value: new THREE.Color() },
-    ridge: { value: new THREE.Color() }, cloud: { value: new THREE.Color() },
+    ridge: { value: new THREE.Color() }, middleRidge: { value: new THREE.Color() }, cloud: { value: new THREE.Color() },
     cloudBase: { value: new THREE.Color() },
     solar: { value: new THREE.Vector3() }, sunlight: { value: new THREE.Color() },
     moonlight: { value: new THREE.Color('#ddebf3') },
     sunBlend: { value: 1 }, moonBlend: { value: 0 }, horizonBlend: { value: .18 },
     cloudSun: { value: .53 }, cloudOpacity: { value: .93 }, drift: { value: 0 },
+    observer: {value: new THREE.Vector3()},
   };
   if (software) uniforms.art.value.minFilter = THREE.LinearMipmapNearestFilter;
   const material = new THREE.ShaderMaterial({
     uniforms, side: THREE.BackSide, depthWrite: false, toneMapped: false,
     vertexShader: `
+      uniform vec3 observer;
       varying vec3 ray;
       varying vec2 st;
+      varying vec2 terrainSt;
       void main() {
         ray = position;
         st = uv;
+        vec3 tangent = vec3(position.z,0.,-position.x);
+        terrainSt = uv+vec2(dot(tangent,observer),observer.y);
         vec4 clip = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.);
         gl_Position = clip.xyww;
       }`,
     fragmentShader: `
       uniform sampler2D art;
-      uniform vec3 upper, lower, distant, ridge, cloud, cloudBase, solar, sunlight, moonlight;
+      uniform vec3 upper, lower, distant, middleRidge, ridge, cloud, cloudBase, solar, sunlight, moonlight;
       uniform float sunBlend, moonBlend, horizonBlend, cloudSun, cloudOpacity, drift;
       varying vec3 ray;
       varying vec2 st;
+      varying vec2 terrainSt;
 
       vec3 shadeSky() {
         // The atlas is four times wider than tall. Guard the band limits by
@@ -141,9 +154,9 @@ function makeSky(software: boolean) {
         vec2 dy = dFdy(st);
         vec2 footprint = abs(dx)+abs(dy);
         float bandPad = .004 + 2.*(4.*footprint.x+footprint.y);
-        float lo = st.y-bandPad;
+        float lo = terrainSt.y-bandPad;
         float hi = st.y+bandPad;
-        if (hi < .46) return ridge;
+        if (terrainSt.y+bandPad < .455) return ridge;
 
         ${software ? `
         // The interpolated sphere ray is already close to unit length.
@@ -161,8 +174,11 @@ function makeSky(software: boolean) {
           float glow4 = glow2*glow2;
           float glow8 = glow4*glow4;
           horizonGlow = glow4 * (1.-smoothstep(.01,.47,height));
-          float disc = smoothstep(.99994,.999976,sunlightDot);
-          ink = mix(ink,sunlight,min(1.,glow8*glow8*glow2*.22 + horizonGlow*horizonBlend + disc)*sunBlend);
+          // Rayleigh broad scattering and a tighter Mie aureole surround the
+          // quarter-degree-radius solar disc without HDR textures or raymarches.
+          float aureole = glow8*glow8*glow2;
+          float disc = smoothstep(.999975,.999992,sunlightDot);
+          ink = mix(ink,sunlight,min(1.,aureole*.30 + horizonGlow*horizonBlend + disc)*sunBlend);
         }
         if (moonBlend > 0.) {
           float moon = smoothstep(.99994,.999976,-sunlightDot);
@@ -174,9 +190,11 @@ function makeSky(software: boolean) {
           vec3 cloudColor = mix(cloudBase,mix(cloud,sunlight,horizonGlow*cloudSun),smoothstep(.10,.64,cloudInk));
           ink = mix(ink,cloudColor,cloudInk*cloudOpacity);
         }
-        if (lo < .535) {
-          vec2 marks = texture2DGradEXT(art,st,dx,dy).rg;
-          ink = mix(mix(ink,distant,marks.r),ridge,marks.g);
+        if (lo < .564) {
+          vec4 marks = texture2DGradEXT(art,terrainSt,dx,dy);
+          ink = mix(ink,distant,marks.r);
+          ink = mix(ink,middleRidge,marks.g);
+          ink = mix(ink,ridge,marks.a);
         }
         return ink;
       }
@@ -258,10 +276,11 @@ function swatches(day: string, dusk: string, night: string, rain: string) {
   return [day, dusk, night, rain].map(s => new THREE.Color(s));
 }
 
-const top = swatches('#4389c3', '#31629f', '#142953', '#596f83');
-const bottom = swatches('#d4e2e7', '#f5bd98', '#50627d', '#a5b4c1');
-const far = swatches('#a0b5be', '#a89ba7', '#405574', '#8796a2');
-const near = swatches('#718c80', '#827677', '#26344b', '#75838b');
+const top = swatches('#4a86c4', '#315e9d', '#101f3e', '#58697f');
+const bottom = swatches('#d0e0eb', '#f5bd98', '#495d78', '#a5b4c1');
+const far = swatches('#aec2d2', '#b0a2b4', '#3f5168', '#96a4b2');
+const middle = swatches('#8da8b4', '#8d889a', '#39495d', '#84939e');
+const near = swatches('#708b84', '#746d7a', '#2b3b4b', '#738087');
 const vapor = swatches('#fffaf1', '#f9d5bf', '#697b97', '#cfd6d7');
 const direct = swatches('#fff0db', '#ffc18e', '#a9c6f6', '#ccd8e2');
 const dome = swatches('#e0edff', '#c1d6f5', '#a2bcf3', '#d2dfe9');
@@ -321,6 +340,8 @@ export class Weather {
     this.sun.castShadow = enabled;
   }
 
+  get directionalSun() { return this.sun; }
+
   captureRain(x:number,z:number) {
     this.fixtureWeather = true;
     this.regionalBlend = 0;
@@ -372,6 +393,9 @@ export class Weather {
   }
 
   prepareFrame(camera: THREE.Camera, quality: Quality, software: boolean, outdoor: boolean, history: number) {
+    const {x, y, z} = camera.position;
+    const parallaxRadius = TAU * 9200;
+    this.sky.uniforms.observer.value.set(x / parallaxRadius, THREE.MathUtils.clamp(y - 3, -20, 360) / 18800, z / parallaxRadius);
     if (outdoor && this.regionalBlend > 0) {
       this.roadMoistureEnabled = true;
       updateRoadMoistureMap(camera.position.x, camera.position.z, this.regional.seconds, this.regionalBlend, this.pavementAt);
@@ -415,7 +439,7 @@ export class Weather {
     const hours = this.regionalBlend ? THREE.MathUtils.lerp(ordinaryHours, dt * 24 / regionalDaySeconds, this.regionalBlend) : ordinaryHours;
     this.hour = wrapHour(this.hour + hours);
     const az = (this.hour - 6) * TAU / 24, altitude = Math.sin(az);
-    this.solar.set(Math.cos(az) * .92 + altitude * .1, altitude * .87, Math.cos(az) * .27 - altitude * .46).normalize();
+    ozarkSun(this.hour, this.solar);
     this.night = 1 - smooth(altitude, -.26, .08);
     this.twilight = 1 - smooth(altitude, .04, .48);
     this.daylight = 1 - this.night;
@@ -432,6 +456,7 @@ export class Weather {
     this.tint(s.upper.value, top);
     this.tint(s.lower.value, bottom);
     this.tint(s.distant.value, far);
+    this.tint(s.middleRidge.value, middle);
     this.tint(s.ridge.value, near);
     this.tint(s.cloud.value, vapor);
     s.cloudBase.value.copy(s.upper.value).lerp(s.lower.value,.66)
@@ -455,9 +480,9 @@ export class Weather {
       s.cloudSun.value += glow * .3;
     }
 
-    this.fog.color.copy(s.lower.value).lerp(s.distant.value, .42 + this.night * .10);
-    this.fog.near = 132 - this.airCover * 80;
-    this.fog.far = 940 - this.airCover * 535;
+    this.fog.color.copy(s.lower.value).lerp(s.distant.value, .55 + this.night * .10);
+    this.fog.near = 113 - this.airCover * 61;
+    this.fog.far = 850 - this.airCover * 445;
     this.tint(this.hemi.color, dome);
     this.tint(this.hemi.groundColor, ground);
     this.hemi.intensity = 1.40 + this.night * .17 + this.airCover * .19;
