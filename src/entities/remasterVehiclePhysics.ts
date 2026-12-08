@@ -85,6 +85,8 @@ const wallHeight = 16;
 const chassisRound = .065;
 const fastSweepSpeed = 24;
 const cabinSweepSpeed = .08;
+const drivingAreaRadius = 48;
+const drivingAreaMargin = 16;
 // A 50-degree grade is a face to impact, even when the terrain also supports wheels.
 const steepFaceUp = .65;
 const reverseTop = 7;
@@ -121,6 +123,12 @@ function cabinHull(kind: RemasterKind, spec: Profile) {
 
 export class RemasterVehiclePhysics{
   private readonly world:RAPIER.World;
+  private readonly sceneWorld = new RAPIER.World({x:0,y:0,z:0});
+  private readonly sceneRoads = new Set<number>();
+  private readonly sceneFixtures = new Set<RAPIER.Collider>();
+  private readonly localSolids = new Map<number, RAPIER.Collider>();
+  private drivingArea: {x:number; z:number; radius:number} | null = null;
+  private sceneDirty = false;
   private readonly trafficBodies=new Map<Vehicle,TrafficProxy>();
   private readonly trafficByCollider=new Map<number,Vehicle>();
   private readonly obstacleHandles=new Set<number>();
@@ -144,6 +152,7 @@ export class RemasterVehiclePhysics{
   private throttle = 0;
   private brake = 0;
   private handbrake = 0;
+  private readonly isObstacle = (collider: RAPIER.Collider) => this.obstacleHandles.has(collider.handle);
   private readonly isRoadSurface = (collider: RAPIER.Collider) => this.roadSurfaces.has(collider.handle);
   private readonly isStaticSweepSurface = (collider: RAPIER.Collider) =>
     this.obstacleHandles.has(collider.handle) || this.terrainSurfaces.has(collider.handle);
@@ -158,61 +167,102 @@ export class RemasterVehiclePhysics{
     this.world=new RAPIER.World({x:0,y:-gravity,z:0});this.world.timestep=STEP;
     this.world.maxCcdSubsteps = 2;
     if (this.includeFlatGround) {
-      const ground = this.world.createCollider(RAPIER.ColliderDesc.cuboid(2400,.25,2400)
+      const ground = this.sceneWorld.createCollider(RAPIER.ColliderDesc.cuboid(2400,.25,2400)
         .setTranslation(0,this.groundY-.25,0).setFriction(.9));
-      this.roadSurfaces.add(ground.handle);
+      this.sceneRoads.add(ground.handle);
     }
     for (const patch of options.raisedSurfaces ?? []) this.addRaisedSurface(patch);
     for(const b of options.obstacles)this.addObstacle(b,wallHeight);
-    this.solidWorld?.install(this.world, (collider, driveable) => {
-      (driveable ? this.roadSurfaces : this.obstacleHandles).add(collider.handle);
-      if (driveable && collider.shapeType() === RAPIER.ShapeType.TriMesh) this.terrainSurfaces.add(collider.handle);
+    this.solidWorld?.install(this.sceneWorld, (collider, driveable) => {
+      if (driveable) this.sceneRoads.add(collider.handle);
     });
     // The broad phase is populated by a step, even for a world of only static colliders.
-    this.world.step();
+    this.sceneWorld.step();
   }
 
-  get queryWorld() { return this.world; }
-
-  readonly blocksSceneQuery = (collider: RAPIER.Collider) => this.obstacleHandles.has(collider.handle);
-  readonly supportsSceneQuery = (collider: RAPIER.Collider) => this.roadSurfaces.has(collider.handle);
+  get queryWorld() { return this.sceneWorld; }
+  readonly supportsSceneQuery = (collider: RAPIER.Collider) => this.sceneRoads.has(collider.handle);
 
   private addObstacle(box:Box,height:number){
     if(!(box.w>0&&box.d>0&&height>0))return null;
     const half=height*.5;
-    const collider=this.world.createCollider(RAPIER.ColliderDesc.cuboid(box.w*.5,half,box.d*.5)
+    return this.sceneWorld.createCollider(RAPIER.ColliderDesc.cuboid(box.w*.5,half,box.d*.5)
       .setTranslation(box.x,this.groundY+half,box.z).setFriction(.32).setRestitution(.10));
-    this.obstacleHandles.add(collider.handle);
-    return collider;
   }
 
   /** Replace only the removable festival blockers, keeping the permanent town colliders. */
   setExtraObstacles(boxes:readonly ExtraObstacle[]){
-    for(const collider of this.extraObstacles){
-      this.obstacleHandles.delete(collider.handle);
-      this.world.removeCollider(collider,true);
-    }
+    for (const collider of this.extraObstacles) this.sceneWorld.removeCollider(collider,false);
     this.extraObstacles.length=0;
     for(const box of boxes){
       const collider=this.addObstacle(box,box.height??wallHeight);
       if(collider)this.extraObstacles.push(collider);
     }
-    if (!this.body) this.world.step();
+    this.refreshStreetFixtures();
   }
 
   /** A fixed-world furnishing can change pose after an explicit interaction. */
   addStreetFixture(size: RAPIER.Vector, position: RAPIER.Vector, rotation: RAPIER.Rotation, round = false) {
     const shape = round ? RAPIER.ColliderDesc.cylinder(size.y / 2, size.x / 2)
       : RAPIER.ColliderDesc.cuboid(size.x / 2, size.y / 2, size.z / 2);
-    const collider = this.world.createCollider(shape.setTranslation(position.x, position.y, position.z)
+    const collider = this.sceneWorld.createCollider(shape.setTranslation(position.x, position.y, position.z)
       .setRotation(rotation).setFriction(.32).setRestitution(.10));
-    this.obstacleHandles.add(collider.handle);
+    this.sceneFixtures.add(collider);
     return collider;
   }
 
   refreshStreetFixtures() {
-    // The driving step refreshes the broad phase whenever there is a mounted body.
-    if (!this.body) this.world.step();
+    this.sceneDirty = true;
+    if (!this.body) this.refreshScene();
+  }
+
+  private refreshScene() {
+    if (!this.sceneDirty) return;
+    this.sceneDirty = false;
+    this.sceneWorld.step();
+    this.drivingArea = null;
+    for (const source of this.sceneFixtures) {
+      const local = this.localSolids.get(source.handle);
+      if (!local) continue;
+      local.setTranslation(source.translation());
+      local.setRotation(source.rotation());
+    }
+  }
+
+  /** Keep the town-wide query tree for sight and walking. The vehicle solver
+   * only steps fixed colliders within reach, with space to prefetch the next area. */
+  private syncDrivingArea(x: number, z: number, vx: number, vz: number) {
+    this.refreshScene();
+    const travel = Math.max(Math.abs(vx), Math.abs(vz)) * STEP;
+    const area = this.drivingArea;
+    if (area && Math.max(Math.abs(area.x - x), Math.abs(area.z - z)) + travel <= area.radius - drivingAreaMargin) return false;
+    const radius = drivingAreaRadius + travel;
+    this.drivingArea = {x,z,radius};
+    // Cover all elevations. Bridge decks, ravines, and stacked surfaces can share a tile.
+    const retained = new Set<number>();
+    this.sceneWorld.collidersWithAabbIntersectingAabb({x,y:0,z}, {x:radius,y:10000,z:radius}, source => {
+      retained.add(source.handle);
+      if (this.localSolids.has(source.handle)) return true;
+      const {x,y,z} = source.translation();
+      const desc = new RAPIER.ColliderDesc(source.shape).setTranslation(x,y,z).setRotation(source.rotation())
+        .setFriction(source.friction()).setRestitution(source.restitution());
+      const local = this.world.createCollider(desc);
+      this.localSolids.set(source.handle, local);
+      if (this.sceneRoads.has(source.handle)) {
+        this.roadSurfaces.add(local.handle);
+        if (local.shapeType() === RAPIER.ShapeType.TriMesh) this.terrainSurfaces.add(local.handle);
+      } else this.obstacleHandles.add(local.handle);
+      return true;
+    });
+    for (const [handle, local] of this.localSolids) {
+      if (retained.has(handle)) continue;
+      this.localSolids.delete(handle);
+      this.obstacleHandles.delete(local.handle);
+      this.roadSurfaces.delete(local.handle);
+      this.terrainSurfaces.delete(local.handle);
+      this.world.removeCollider(local,false);
+    }
+    return true;
   }
 
   private addRaisedSurface({x, z, width, length, height, yaw = 0, bevel = .35}: RaisedSurface) {
@@ -227,9 +277,9 @@ export class RemasterVehiclePhysics{
     }
     const surface = RAPIER.ColliderDesc.convexHull(Float32Array.from(vertices));
     if (!surface) return;
-    const collider = this.world.createCollider(surface
+    const collider = this.sceneWorld.createCollider(surface
       .setTranslation(x, this.groundY, z).setRotation(qRotation(yaw)).setFriction(.82));
-    this.roadSurfaces.add(collider.handle);
+    this.sceneRoads.add(collider.handle);
     this.raisedSurfaces.push({x, z, halfW, halfL, height, inset, sin: Math.sin(yaw), cos: Math.cos(yaw)});
   }
 
@@ -268,6 +318,7 @@ export class RemasterVehiclePhysics{
     if(!RemasterVehiclePhysics.supports(vehicle.kind))return false;
     if(this.vehicle===vehicle&&this.body)return true;
     this.detach();
+    if (this.syncDrivingArea(vehicle.x,vehicle.z,vehicle.vx,vehicle.vz)) this.world.step();
     const spec = this.profile = profiles[vehicle.kind];
     const center = {x: 0, y: .05, z: spec.wheelbase * (spec.frontWeight - .5)};
     // A body-shell inertia keeps the centre of mass tunable independently of
@@ -321,6 +372,12 @@ export class RemasterVehiclePhysics{
 
   place(x:number,z:number,yaw:number){
     if (!this.body || !this.profile) return;
+    if (this.syncDrivingArea(x,z,0,0)) {
+      // Populate the new area's query tree without integrating the chassis at its old pose.
+      this.body.setEnabled(false);
+      this.world.step();
+      this.body.setEnabled(true);
+    }
     this.body.setTranslation({x, y: this.surfaceHeight(x, z) + restHeight(this.profile), z}, true);
     this.body.setRotation(qRotation(yaw), true);
     this.body.setLinvel({x: 0, y: 0, z: 0}, true);
@@ -371,6 +428,7 @@ export class RemasterVehiclePhysics{
     for(const entry of this.trafficBodies.values())this.world.removeRigidBody(entry.body);
     this.trafficBodies.clear();this.trafficByCollider.clear();
     this.world.free();
+    this.sceneWorld.free();
   }
 
   private sync() {
@@ -389,6 +447,7 @@ export class RemasterVehiclePhysics{
 
   private advance(dt: number, controls: RemasterControls, wet: number): RemasterStepState {
     const v = this.vehicle!, spec = this.profile!, body = this.body!, controller = this.controller!, chassis = this.chassis!;
+    this.syncDrivingArea(v.x,v.z,v.vx,v.vz);
     this.syncTraffic(v);
     v.impact = 0;
     v.cooldown = Math.max(0, v.cooldown - dt);
@@ -509,7 +568,7 @@ export class RemasterVehiclePhysics{
     if (contact || !terrain) return contact;
     // Contact with a rolling surface must not hide a fence or a thin wall just beyond it.
     const wall = this.world.castShape(position, rotation, velocity, shape,
-      .006, dt, false, RAPIER.QueryFilterFlags.ONLY_FIXED, undefined, chassis, body, this.blocksSceneQuery);
+      .006, dt, false, RAPIER.QueryFilterFlags.ONLY_FIXED, undefined, chassis, body, this.isObstacle);
     return wall && this.contactSweep(body, velocity, zeroVelocity, wall, wall.normal1, null, undefined, cabin);
   }
 

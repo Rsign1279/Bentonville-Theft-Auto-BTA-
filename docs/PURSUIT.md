@@ -120,6 +120,55 @@ frame times, and hardware GPU frame times remain unmeasured.
 Run `tools/verify-pursuit-performance.mjs` against both previews. Set
 `PURSUIT_BASELINE` to the baseline report path on the candidate run.
 
+## Vehicle physics performance follow-up
+
+The town-wide Rapier collision tree handles walking, camera and patrol sight queries.
+The mounted vehicle solver keeps a second tree containing the nearby static shapes.
+It loads the next area before the vehicle reaches it and keeps overlapping colliders
+in place. Furniture and temporary mission obstacles update both trees. Continuous
+collision detection and all six patrol units run at the original simulation rate.
+
+The follow-up compares the pre-pursuit build (`291a732`), merged `main` (`8bb7712`),
+and the optimized gameplay revision (`bbf386c`). It rotates the build order in three
+72-frame rounds at each wanted level. The rainy night scenes use the same cameras,
+12 nearby civilian vehicles, 512 × 288 render buffer, and 180 m view distance.
+Shadows and adaptive resolution are disabled in each SwiftShader run.
+
+| Builds | Stars | Patrol cars | Mean frame time | Pooled p95 | Median draw calls |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Pre-pursuit → optimized | 2 | 2 → 2 | 107.56 → 112.26 ms | 166.6 → 216.6 ms | 58 → 58 |
+| Pre-pursuit → optimized | 6 | 3 → 6 | 100.69 → 100.15 ms | 149.9 → 150.1 ms | 59 → 59 |
+| Merged `main` → optimized | 2 | 2 → 2 | 109.41 → 112.26 ms | 183.4 → 216.6 ms | 58 → 58 |
+| Merged `main` → optimized | 6 | 6 → 6 | 106.63 → 100.15 ms | 166.7 → 150.1 ms | 59 → 59 |
+
+The two-star result varied between runs. A repeat pinned Chromium to two cores and
+kept a separate browser's verification on two other cores. Each scene used three
+48-frame rounds with the same camera, render settings, and traffic.
+
+| Two-core repeat | Mean before → after | Pooled p95 before → after | Median round p95 before → after |
+| --- | ---: | ---: | ---: |
+| Two stars | 426.37 → 339.46 ms | 700.0 → 650.0 ms | 633.3 → 616.6 ms |
+| Six stars | 353.69 → 345.13 ms | 650.0 → 649.9 ms | 650.0 → 583.3 ms |
+
+The collider-only revision was slower in the unpinned two-star run above.
+
+### Unpinned rendering follow-up
+
+Software-rendered city boxes now submit only the three faces toward the camera.
+The Terry Block batches skip groups of opaque faces that the camera cannot see
+and evaluate their directional lighting at vertices. These changes preserve the
+world's surfaces, texture maps, render resolution, and view distance.
+
+The unpinned comparison used merged `main` (`8bb7712`) and gameplay revision
+`b365bb5`. Chromium SwiftShader used the same 1280 × 720 viewport, 512 × 288
+render buffer, 180 m draw distance, rainy night, and 12 nearby civilian cars.
+The benchmark alternated build order across three 72-frame rounds per scene.
+
+| Chase | Patrol cars | Mean before → after | Pooled p95 before → after | Median draws | Median triangles |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Two stars | 2 → 2 | 124.38 → 120.98 ms | 216.7 → 216.7 ms | 58 → 58 | 33,235 → 29,790 |
+| Six stars | 6 → 6 | 130.16 → 114.12 ms | 250.0 → 200.0 ms | 59 → 59 | 29,916 → 26,384 |
+
 ## Screenshots
 
 - [Two- and six-star chase comparisons](pursuit/pursuit-matched-before-after.webp)

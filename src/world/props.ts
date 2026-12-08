@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {surfaceMaterial,setLighting} from '../core/remasterRendering'
+import {boxFacing,facingBoxGeometry,orientBox} from '../core/facingBox'
 import {blockFacadeMaterial} from './blockFacades'
 import {lightSoftwareWorldVertices} from './lowWorldLighting'
 import type {VisitStaticShadowPool} from '../core/staticShadowBatches'
@@ -10,7 +11,7 @@ type Signal=keyof typeof signalCells
 type BatchSurface='paint'|'brick'|'stone'|'paving'|'road'|'turf'|'water'|'glass'|'window'|'churchWindow'|'lamp'|'letter'|'sash'|'sashLit'|'facade'|'signal'
 type Surface=Exclude<BatchSurface,'signal'>|Signal
 type Shape='box'|'post'|'taper'|'crown'|'stone'|'ball'|'cone'|'circle'|'face'|'gothic'|'roof'|'tile'|'bulb'|'hill'
-type Bucket={shape:Shape;surface:BatchSurface;pool?:T.InstancedMesh;items:Item[];next:Item[];cap:number}
+type Bucket={shape:Shape;surface:BatchSurface;pool?:T.InstancedMesh;items:Item[];next:Item[];cap:number;faces?:Int8Array}
 type Item={b:Bucket;m:Float32Array;c:T.Color;cell:number;radius:number}
 type Tier='items'|'detail'|'mid'|'proxy'
 type Chunk={x:number;z:number;items:Item[];detail:Item[];mid:Item[];proxy:Item[];bounds:T.Box3}
@@ -125,6 +126,7 @@ export class Fabric {
   private readonly flatRoad: T.MeshBasicMaterial
   private readonly flatPaving: T.MeshBasicMaterial
   private readonly simpleSurfaces: Record<'brick'|'stone'|'paving',T.Material>
+  private readonly facingBoxes?: T.BoxGeometry
   private readonly signalColors=[0x76e6ad,0x412d29,0x1c3933,0xff7764].map(color=>new T.Color(color))
   private nsGreen=true
   private shadowsOn=false
@@ -159,6 +161,7 @@ export class Fabric {
     if(software)for(const k of ['paint','brick','stone','paving','window','lamp','facade','sash','sashLit'] as const){
       lightSoftwareWorldVertices(this.mat[k] as T.MeshLambertMaterial)
     }
+    if(software)this.facingBoxes=facingBoxGeometry()
   }
   shape(shape:Shape,x:number,y:number,z:number,w:number,h:number,d:number,color:number,surface:Surface='paint',yaw=0,roll=0,pitch=0,cell=-1){
     if(shape==='ball'&&Math.max(w,h,d)<.6)shape='bulb'
@@ -240,7 +243,10 @@ export class Fabric {
   stream(x:number,z:number,reach:number,camera?:T.Camera){
     const r=Math.min(1500,reach),projection=camera?camera.projectionMatrix.elements[0]:0
     if(camera)camera.getWorldDirection(this.dir)
-    if(Math.abs(x-this.cx)<4&&Math.abs(z-this.cz)<4&&r===this.lastReach&&(!camera||this.prevDir.dot(this.dir)>.99925)&&projection===this.lastProjection)return
+    if(Math.abs(x-this.cx)<4&&Math.abs(z-this.cz)<4&&r===this.lastReach&&(!camera||this.prevDir.dot(this.dir)>.99925)&&projection===this.lastProjection){
+      this.facePaintBoxes(camera)
+      return
+    }
     this.cx=x;this.cz=z;this.lastReach=r;this.lastProjection=projection
     if(camera){
       this.prevDir.copy(this.dir);this.vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
@@ -296,9 +302,11 @@ export class Fabric {
         const cells=b.shape==='face'||b.surface==='signal'
         if(b.pool){this.scene.remove(b.pool);b.pool.dispose();if(cells)b.pool.geometry.dispose()}
         b.cap=Math.max(24,2**Math.ceil(Math.log2(count*1.08)))
-        const g=cells?this.geo[b.shape].clone():this.geo[b.shape]
+        const facing=b.shape==='box'&&b.surface==='paint'?this.facingBoxes:undefined;
+        const g=cells?this.geo[b.shape].clone():facing??this.geo[b.shape]
         if(cells)g.setAttribute('plaqueCell',new T.InstancedBufferAttribute(new Float32Array(b.cap),1).setUsage(T.DynamicDrawUsage))
         b.pool=new T.InstancedMesh(g,this.material(b),b.cap)
+        if(facing)b.faces=new Int8Array(b.cap).fill(-1)
         b.pool.name=`City / ${b.shape} ${b.surface}`
         b.pool.instanceMatrix.setUsage(T.DynamicDrawUsage)
         b.pool.instanceColor=new T.InstancedBufferAttribute(new Float32Array(b.cap*3),3).setUsage(T.DynamicDrawUsage)
@@ -312,6 +320,7 @@ export class Fabric {
       if(first===last)continue
       const matrices=pool.instanceMatrix.array as Float32Array
       const cells=pool.geometry.attributes.plaqueCell as T.InstancedBufferAttribute|undefined
+      b.faces?.fill(-1,first,last)
       for(let idx=first;idx<last;idx++){
         const item=items[idx]
         matrices.set(item.m,idx*16)
@@ -326,6 +335,29 @@ export class Fabric {
       upload(pool.instanceColor!)
       if(cells)upload(cells)
     }
+    this.facePaintBoxes(camera)
+  }
+  private facePaintBoxes(camera?:T.Camera){
+    if(!this.facingBoxes||!camera)return
+    const batch=this.buckets.get('box/paint'), faces=batch?.faces, pool=batch?.pool
+    if(!batch||!faces||!pool?.visible)return
+    const {x,y,z}=camera.position, matrices=pool.instanceMatrix.array as Float32Array
+    const ortho=camera instanceof T.OrthographicCamera
+    const direction=this.dir
+    let first=Infinity,last=-1
+    for(let i=0;i<pool.count;i++){
+      const m=batch.items[i].m
+      const facing=ortho?boxFacing(m,-direction.x,-direction.y,-direction.z):boxFacing(m,x-m[12],y-m[13],z-m[14])
+      if(faces[i]===facing)continue
+      faces[i]=facing
+      const offset=i*16
+      matrices.set(m,offset)
+      if(facing)orientBox(matrices,offset,facing)
+      first=Math.min(first,i);last=i
+    }
+    if(last<0)return
+    pool.instanceMatrix.addUpdateRange(first*16,(last-first+1)*16)
+    pool.instanceMatrix.needsUpdate=true
   }
   forShadowPool(visit:VisitStaticShadowPool){
     for(const {pool,items} of this.buckets.values())if(pool?.visible&&pool.castShadow)visit(pool,items)

@@ -2,6 +2,7 @@ import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {surfaceMaterial} from '../core/remasterRendering'
 import {buildings, type Footprint} from './mapData'
+import {lightSoftwareWorldVertices} from './lowWorldLighting'
 
 // The white Five & Dime and the red Terry Block retain the original
 // adjacent lots so the shop entrance and collision layout stay aligned.
@@ -407,79 +408,84 @@ class Batch {
   }
 }
 
-function cullWallBackfaces(mesh: T.Mesh<T.BufferGeometry, T.Material>) {
+function cullWallBackfaces(mesh: T.Mesh<T.BufferGeometry, T.Material>, axisCount: number) {
   const geometry = mesh.geometry
   const index = geometry.getIndex()!
   const position = geometry.getAttribute('position')
   const normal = geometry.getAttribute('normal')
   const all = Array.from(index.array)
-  const withoutWest: number[] = [], withoutEast: number[] = []
-  let westmostWestFace = Infinity, eastmostWestFace = -Infinity
-  let westmostEastFace = Infinity, eastmostEastFace = -Infinity
+  const faceBits = new Uint8Array(index.count / 3)
+  const extents = Array.from({length:axisCount * 2}, () => ({min:Infinity,max:-Infinity}))
   for (let i = 0; i < index.count; i += 3) {
     const a = all[i], b = all[i + 1], c = all[i + 2]
-    const x = position.getX(a)
-    const alongWallPlane = position.getX(b) === x && position.getX(c) === x
-    const sign = alongWallPlane ? normal.getX(a) : 0
-    if (sign === -1) {
-      westmostWestFace = Math.min(westmostWestFace, x)
-      eastmostWestFace = Math.max(eastmostWestFace, x)
-    } else withoutWest.push(a, b, c)
-    if (sign === 1) {
-      westmostEastFace = Math.min(westmostEastFace, x)
-      eastmostEastFace = Math.max(eastmostEastFace, x)
-    } else withoutEast.push(a, b, c)
+    for (let axis = 0; axis < axisCount; axis++) {
+      const plane = position.getComponent(a, axis), sign = normal.getComponent(a, axis)
+      if (Math.abs(sign) !== 1 || position.getComponent(b, axis) !== plane || position.getComponent(c, axis) !== plane) continue
+      const direction = axis * 2 + Number(sign < 0), bounds = extents[direction]
+      faceBits[i / 3] = 1 << direction
+      bounds.min = Math.min(plane, bounds.min)
+      bounds.max = Math.max(plane, bounds.max)
+      break
+    }
   }
 
-  const fullCount = all.length, eastCount = withoutWest.length, westCount = withoutEast.length
-  if (eastCount === fullCount && westCount === fullCount) return
-  // Preserve the original index order in both shorter, resident variants.
-  const eastStart = eastCount < fullCount ? all.length : 0
-  if (eastStart) all.push(...withoutWest)
-  const westStart = westCount < fullCount ? all.length : 0
-  if (westStart) all.push(...withoutEast)
+  const fullCount = all.length
+  const masks = [0]
+  for(let axis=0;axis<axisCount;axis++) {
+    const previous = masks.slice()
+    for(const direction of [axis * 2, axis * 2 + 1]) {
+      if(extents[direction].min !== Infinity) for(const mask of previous) masks.push(mask | (1 << direction))
+    }
+  }
+  if(masks.length === 1) return
+  // Pack the possible directions into one resident index buffer. The original
+  // order inside a range stays intact, including where trim meets the walls.
+  const ranges = new Map([[0, {start:0,count:fullCount}]])
+  for(const mask of masks.slice(1)) {
+    const start = all.length
+    for(let i=0;i<fullCount;i+=3) {
+      if(!(faceBits[i/3] & mask)) all.push(all[i],all[i+1],all[i+2])
+    }
+    ranges.set(mask, {start,count:all.length-start})
+  }
   geometry.setIndex(all)
   geometry.setDrawRange(0, fullCount)
   const inverse = new T.Matrix4()
   const view = new T.Vector3()
   const select = (camera: T.Camera, side: T.Side) => {
-    let rangeStart = 0, count = fullCount
+    let mask = 0
     if (side !== T.DoubleSide) {
       inverse.copy(mesh.matrixWorld).invert()
-      let cullWest = false, cullEast = false
-      if (camera instanceof T.OrthographicCamera) {
-        // The shadow depth material can face the opposite way from the color material.
-        const x = view.setFromMatrixColumn(camera.matrixWorld, 2).transformDirection(inverse).x
-        const facing = side === T.BackSide ? -x : x
-        cullWest = facing > 1e-4
-        cullEast = facing < -1e-4
-      } else {
-        const x = view.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(inverse).x
-        cullWest = side === T.BackSide ? x < westmostWestFace - .01 : x > eastmostWestFace + .01
-        cullEast = side === T.BackSide ? x > eastmostEastFace + .01 : x < westmostEastFace - .01
-      }
-      if (cullWest && eastStart) {
-        rangeStart = eastStart
-        count = eastCount
-      } else if (cullEast && westStart) {
-        rangeStart = westStart
-        count = westCount
+      const ortho = camera instanceof T.OrthographicCamera, back = side === T.BackSide
+      if(ortho) view.setFromMatrixColumn(camera.matrixWorld, 2).transformDirection(inverse)
+      else view.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(inverse)
+      for(let axis=0;axis<axisCount;axis++) {
+        const amount = view.getComponent(axis), direction = axis * 2
+        const positive = extents[direction], negative = extents[direction+1]
+        // Shadow passes may invert the side used by the color pass.
+        const cullPositive = ortho ? (back ? amount > 1e-4 : amount < -1e-4)
+          : back ? amount > positive.max + .01 : amount < positive.min - .01
+        const cullNegative = ortho ? (back ? amount < -1e-4 : amount > 1e-4)
+          : back ? amount < negative.min - .01 : amount > negative.max + .01
+        if(positive.min !== Infinity && cullPositive) mask |= 1 << direction
+        else if(negative.min !== Infinity && cullNegative) mask |= 1 << (direction+1)
       }
     }
-    geometry.setDrawRange(rangeStart, count)
+    const {start,count} = ranges.get(mask)!
+    geometry.setDrawRange(start, count)
   }
   mesh.onBeforeRender = (_renderer, _scene, camera, _geometry, material) => select(camera, material.side)
   mesh.onBeforeShadow = (_renderer, _scene, _camera, shadowCamera, _geometry, depthMaterial) => select(shadowCamera, depthMaterial.side)
 }
 
-function staticMesh(name: string, geometry: T.BufferGeometry, material: T.Material) {
+function staticMesh(name: string, geometry: T.BufferGeometry, material: T.Material, software: boolean) {
   geometry.computeBoundingSphere()
   const mesh = new T.Mesh(geometry, material)
   mesh.name = name
   mesh.castShadow = true
   mesh.receiveShadow = true
   mesh.matrixAutoUpdate = false
-  if (material.side === T.FrontSide) cullWallBackfaces(mesh)
+  if (material.side === T.FrontSide) cullWallBackfaces(mesh, software ? 3 : 1)
   return mesh
 }
 
@@ -522,7 +528,7 @@ class Streetscape {
   private readonly mats: T.Material[] = []
   private readonly textures: T.Texture[] = []
 
-  constructor(software: boolean) {
+  constructor(private readonly software: boolean) {
     const finish = software ? 'lite' : 'lit'
     const texture = software ? {resolution:128, anisotropy:1} : undefined
     const brickMat = surfaceMaterial('brick', finish, texture) as T.MeshLambertMaterial
@@ -554,7 +560,9 @@ class Streetscape {
 
     this.brick = new Batch(brickMat)
     this.stone = new Batch(stoneMat, 1)
-    this.paint = new Batch(new T.MeshLambertMaterial({vertexColors: true}))
+    const paintMat = new T.MeshLambertMaterial({vertexColors:true})
+    this.mats.push(paintMat)
+    this.paint = new Batch(paintMat)
     this.copper = new Batch(finishes, 2)
     this.stucco = new Batch(finishes, 1.4)
     this.fabric = new Batch(finishes, 1.1)
@@ -565,6 +573,9 @@ class Streetscape {
     this.wash = new Batch(washMat)
     this.roomMat = roomMat
     this.roomBatch = new Batch(roomMat)
+    if(software) for(const material of this.mats) {
+      if(material instanceof T.MeshLambertMaterial) lightSoftwareWorldVertices(material)
+    }
   }
 
   /* -- primitives -------------------------------------------------------- */
@@ -1093,13 +1104,13 @@ class Streetscape {
       finishes.push(geometry)
     }
     if (finishes.length) {
-      this.group.add(staticMesh('Terry Block cornice, stucco and awnings', mergeGeometries(finishes), this.copper.material))
+      this.group.add(staticMesh('Terry Block cornice, stucco and awnings', mergeGeometries(finishes), this.copper.material, this.software))
       for (const geometry of finishes) geometry.dispose()
     }
     for (const [batch, name] of batches) {
       const geometry = batch.geometry()
       if (!geometry) continue
-      const mesh = staticMesh(name, geometry, batch.material)
+      const mesh = staticMesh(name, geometry, batch.material, this.software)
       if (name === 'Terry Block glazing' || name === 'Terry Block light spill' || name === 'Terry Block wall wash') {
         mesh.castShadow = false
         mesh.receiveShadow = false
