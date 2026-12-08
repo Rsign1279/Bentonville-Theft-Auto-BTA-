@@ -141,12 +141,16 @@ Shadows and adaptive resolution are disabled in each SwiftShader run.
 | Merged `main` → optimized | 2 | 2 → 2 | 109.41 → 112.26 ms | 183.4 → 216.6 ms | 58 → 58 |
 | Merged `main` → optimized | 6 | 6 → 6 | 106.63 → 100.15 ms | 166.7 → 150.1 ms | 59 → 59 |
 
-The two-star result varied between runs. A repeat pinned Chromium to two
-cores and kept a separate browser's verification on two other cores. With the same
-camera, render settings, and traffic, all three 48-frame rounds beat `main`. Mean
-frame time fell from 426.37 to 339.46 ms, and the median of the three round p95s
-fell from 633.3 to 616.6 ms. The unpinned two-star run above remains slower. These
-are software-rendered results.
+The two-star result varied between runs. A repeat pinned Chromium to two cores and
+kept a separate browser's verification on two other cores. Each scene used three
+48-frame rounds with the same camera, render settings, and traffic.
+
+| Two-core repeat | Mean before → after | Pooled p95 before → after | Median round p95 before → after |
+| --- | ---: | ---: | ---: |
+| Two stars | 426.37 → 339.46 ms | 700.0 → 650.0 ms | 633.3 → 616.6 ms |
+| Six stars | 353.69 → 345.13 ms | 650.0 → 649.9 ms | 650.0 → 583.3 ms |
+
+The unpinned two-star run above remains slower. These are software-rendered results.
 
 ## Screenshots
 
