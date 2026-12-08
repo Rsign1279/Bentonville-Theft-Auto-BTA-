@@ -120,6 +120,34 @@ frame times, and hardware GPU frame times remain unmeasured.
 Run `tools/verify-pursuit-performance.mjs` against both previews. Set
 `PURSUIT_BASELINE` to the baseline report path on the candidate run.
 
+## Vehicle physics performance follow-up
+
+The town-wide Rapier collision tree handles walking, camera and patrol sight queries.
+The mounted vehicle solver keeps a second tree containing the nearby static shapes.
+It loads the next area before the vehicle reaches it and keeps overlapping colliders
+in place. Furniture and temporary mission obstacles update both trees. Continuous
+collision detection and all six patrol units run at the original simulation rate.
+
+The follow-up compares the pre-pursuit build (`291a732`), merged `main` (`8bb7712`),
+and the optimized gameplay revision (`bbf386c`). It rotates the build order in three
+72-frame rounds at each wanted level. The rainy night scenes use the same cameras,
+12 nearby civilian vehicles, 512 × 288 render buffer, and 180 m view distance.
+Shadows and adaptive resolution are disabled in each SwiftShader run.
+
+| Builds | Stars | Patrol cars | Mean frame time | Pooled p95 | Median draw calls |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Pre-pursuit → optimized | 2 | 2 → 2 | 107.56 → 112.26 ms | 166.6 → 216.6 ms | 58 → 58 |
+| Pre-pursuit → optimized | 6 | 3 → 6 | 100.69 → 100.15 ms | 149.9 → 150.1 ms | 59 → 59 |
+| Merged `main` → optimized | 2 | 2 → 2 | 109.41 → 112.26 ms | 183.4 → 216.6 ms | 58 → 58 |
+| Merged `main` → optimized | 6 | 6 → 6 | 106.63 → 100.15 ms | 166.7 → 150.1 ms | 59 → 59 |
+
+The two-star result varied between runs. A repeat pinned Chromium to two
+cores and kept a separate browser's verification on two other cores. With the same
+camera, render settings, and traffic, all three 48-frame rounds beat `main`. Mean
+frame time fell from 426.37 to 339.46 ms, and the median of the three round p95s
+fell from 633.3 to 616.6 ms. The unpinned two-star run above remains slower. These
+are software-rendered results.
+
 ## Screenshots
 
 - [Two- and six-star chase comparisons](pursuit/pursuit-matched-before-after.webp)
