@@ -1241,6 +1241,11 @@ function action(a:string,v?:number|string){
   if(a==='quality'&&isGraphicsPreset(v)){
     graphicsPreset=v;legacyGraphicsQuery=false;saveGraphicsPreset(v);
     renderer.shadowMap.type=!graphics.software&&(v==='high'||v==='ultra')?T.PCFSoftShadowMap:T.PCFShadowMap;
+    scene.traverseVisible(object=>{
+      const mesh=object as T.Mesh;
+      if(!mesh.isMesh)return;
+      for(const material of Array.isArray(mesh.material)?mesh.material:[mesh.material])if(material)material.needsUpdate=true;
+    });
     const profile=getGraphicsProfile(v,graphics.software),enabled=!!profile.shadows;
     quality=profile.quality;autoResolution=false;resolution=profile.resolution;distance=profile.distance;
     city.surfaceQuality(v==='high'||v==='ultra');
