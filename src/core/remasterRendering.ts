@@ -773,7 +773,13 @@ export function surfaceMaterial(
   const maps = surfaceMaps(kind, options);
   const profile = PROFILES[kind];
   let material: ClassicSurface | THREE.MeshStandardMaterial;
-  if (mode === 'pbr') material = new THREE.MeshStandardMaterial({ roughness: profile.roughness, metalness: profile.metalness ?? 0 });
+  if (mode === 'pbr') {
+    material = new THREE.MeshStandardMaterial({ roughness: profile.roughness, metalness: profile.metalness ?? 0 });
+    // Ambient comes from the hemisphere, the same as the Lambert walls beside it;
+    // the probe's diffuse term was filling cast shadows on roads and paving.
+    const defined = material as unknown as { defines?: Record<string, string> };
+    defined.defines = { ...defined.defines, SKY_DIFFUSE: '0.0' };
+  }
   else if (mode === 'wet') material = new THREE.MeshPhongMaterial({ shininess: 40, specular: 0x6d7c7d });
   else if (mode === 'flat') material = new THREE.MeshBasicMaterial();
   else material = new THREE.MeshLambertMaterial();
@@ -878,15 +884,17 @@ interface ExposureSample { hour: number; exposure: number }
  * highlights (sky, sun disc, wet specular).
  */
 const EXPOSURE_CURVE: ExposureSample[] = [
-  { hour: 0, exposure: 1.05 },
-  { hour: 6.5, exposure: 1.05 },
+  { hour: 0, exposure: 1.15 },
+  { hour: 5.4, exposure: 1.15 },
+  { hour: 6.5, exposure: 1.35 },
   { hour: 9, exposure: 0.9 },
-  { hour: 12, exposure: 0.9 },
-  { hour: 16, exposure: 0.95 },
-  { hour: 18.5, exposure: 1.15 },
-  { hour: 20.5, exposure: 1.1 },
-  { hour: 23.2, exposure: 1.05 },
-  { hour: 24, exposure: 1.05 },
+  { hour: 12, exposure: 0.86 },
+  { hour: 16, exposure: 1.0 },
+  { hour: 17.7, exposure: 1.25 },
+  { hour: 18.5, exposure: 1.45 },
+  { hour: 20.5, exposure: 1.2 },
+  { hour: 23.2, exposure: 1.15 },
+  { hour: 24, exposure: 1.15 },
 ];
 
 export interface ExposureHint {

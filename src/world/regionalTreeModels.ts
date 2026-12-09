@@ -200,7 +200,25 @@ function makeBatches(scene: T.Scene) {
   const depth = new T.MeshDepthMaterial({map: atlas, alphaTest: .31, side: T.DoubleSide, depthPacking: T.RGBADepthPacking})
   const treeTime = {value: 0}
   const useAtlas = sprayLeafShader(treeTime)
-  paint.onBeforeCompile = useAtlas
+  paint.onBeforeCompile = shader => {
+    useAtlas(shader)
+    // Keep each card's facing (so a crown seen from below still shows its darker
+    // undersides) but tilt it toward the sky, so crowns seen from the street read as
+    // lit masses instead of random dark and bright boards.
+    shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+      normal = normalize(normal + (viewMatrix * vec4(0.0, 1.2, 0.0, 0.0)).xyz);`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      // Light bounces around inside a crown and shines through thin leaves, so
+      // the shaded side stays green rather than going black.
+      reflectedLight.indirectDiffuse *= 1.3;
+      #if NUM_DIR_LIGHTS > 0
+      {
+        float through = pow(max(dot(normalize(vViewPosition), -directionalLights[0].direction), 0.0), 4.0);
+        reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * vec3(.55, .72, .2) * through * .12;
+      }
+      #endif`)
+  }
+  paint.customProgramCacheKey = () => 'regional-spray-crown-light'
   depth.onBeforeCompile = useAtlas
   const canopy = new T.InstancedMesh(leaves, paint, leafCount)
   canopy.customDepthMaterial = depth
