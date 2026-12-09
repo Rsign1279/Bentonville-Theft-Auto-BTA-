@@ -61,8 +61,10 @@ export function projectRegionalGround(material: THREE.MeshBasicMaterial | THREE.
   material.onBeforeCompile = shader => {
     shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
       // The 9.4 km ground plane and the cutout lake plane share raw metre axes.
-      // A 3.4 m tile keeps grass blades near their real size; mips handle distance.
-      vMapUv = position.xy * (1.0 / 3.4);`)
+      // Hardware: a 3.4 m tile keeps grass blades near their real size, with a broad
+      // second sample for variation. Software keeps its one fetch at the old 24 m
+      // tile, whose broad patches read better than a uniform fine grain.
+      vMapUv = position.xy * (1.0 / ${software ? '24.0' : '3.4'});`)
     shader.vertexShader = `varying float groundDepth;\n${shader.vertexShader}`.replace('#include <project_vertex>',
       '#include <project_vertex>\n groundDepth = -mvPosition.z;')
     shader.fragmentShader = `varying float groundDepth;\nconst vec3 LAWN_MEAN = vec3(.67, .67, .50);\n${shader.fragmentShader}`.replace('#include <map_fragment>', software ? `
