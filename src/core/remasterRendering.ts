@@ -698,7 +698,7 @@ const FRAG_SHEEN = `#include <lights_fragment_end>
     float rmEdge = 1.0 - saturate( dot( normal, geometryViewDir ) );
     float rmEdge2 = rmEdge * rmEdge;
     float rmFresnel = 0.045 + 0.955 * rmEdge2 * rmEdge2 * rmEdge;
-    reflectedLight.indirectSpecular += rmSky * rmFresnel * rmGloss * ( 0.06 + rmWet * 0.94 );
+    reflectedLight.indirectSpecular += rmSky * rmFresnel * rmGloss * ( 0.60 + rmWet * 0.94 );
     if ( rmNeonStrength > 0.0 ) {
       // Neon on wet paving: a streak stretched from the sign toward the viewer.
       for ( int i = 0; i < ${NEON_REFLECTION_SITES}; i++ ) {

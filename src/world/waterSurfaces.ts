@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {waterBedObstacles, waterBottom, waterMargin, type WaterBody} from '../systems/waterBodies'
+import {sunState} from '../core/sunState'
 
 const TAU = Math.PI * 2
 
@@ -197,6 +198,7 @@ const shared = `
   uniform sampler2D pattern;
   uniform float time;
   uniform float daylight;
+  uniform vec3 sunDirection, sunColor;
   uniform float wet;
   uniform float level;
   uniform float kind;
@@ -287,8 +289,11 @@ function topFragment(software: boolean) {
     tint*=.29+.71*daylight;
     tint+=floorBand*(1.0-depth)*daylight*vec3(.040,.079,.058);
     vec3 rgb=mix(tint,sky,fresnel*.85);
-    float glitter=clamp((dot(incident,vec3(.719,.446,-.533))+.018*swell-.908)*10.9,0.0,1.0);
-    rgb+=glitter*glitter*glitter*daylight*(1.0-.65*wet)*vec3(.44,.365,.23);
+    // A sharp solar reflection, not a painted highlight: the wave slope tilts
+    // the mirror so the glint breaks into the same sparkle a real pond shows.
+    vec3 reflected=reflect(-incident,normalize(vec3(-slope.x,1.0,-slope.y)));
+    float glint=pow(max(dot(reflected,sunDirection),0.0),8.0);
+    rgb+=sunColor*glint*daylight*(1.0-.55*wet)*3.0;
     float wash=(1.0-smoothstep(.08,1.03,basin.x))*(.55+.45*swell);
     if(kind>2.5) wash*=.15;
     float rings=wake();
@@ -364,6 +369,7 @@ export function waterMaterial(body: WaterBody, floor: boolean, software: boolean
       ...T.UniformsUtils.clone(T.UniformsLib.fog),
       time: {value: 0}, daylight: {value: 1}, wet: {value: 0}, level: {value: body.surface}, kind: {value: kind}, lane: {value: lane},
       pattern: {value: texture}, ripples: rings.entries, activeRipples: rings.active,
+      sunDirection: sunState.direction, sunColor: sunState.color,
     },
     fog: true,
     side: distantPond || floor && body.shape.kind !== 'rect' ? T.FrontSide : T.DoubleSide,

@@ -1,5 +1,7 @@
 import * as T from 'three'
 import {surfaceMaterial,setLighting} from '../core/remasterRendering'
+import {lookControls} from '../core/lookControls'
+import {sunState} from '../core/sunState'
 import type {SurfaceKind} from '../core/remasterRendering'
 import {boxFacing,facingBoxGeometry,orientBox} from '../core/facingBox'
 import {blockFacadeMaterial,refinedFacadeMaterial} from './blockFacades'
@@ -17,6 +19,23 @@ const PHYSICAL_SURFACES:Partial<Record<BatchSurface,SurfaceKind>>={
   road:'asphalt',brick:'brick',stone:'stone',paving:'paving',concrete:'concrete',plaster:'plaster',metal:'metal',marking:'marking',
 }
 type Shape='box'|'post'|'taper'|'crown'|'stone'|'ball'|'cone'|'circle'|'face'|'gothic'|'roof'|'houseGable'|'tile'|'bulb'|'hill'
+
+/** Glazing catches the sun as a sharp clearcoat glint after its sky reflection. */
+function sunGlass<M extends T.Material>(material: M) {
+  material.onBeforeCompile = shader => {
+    shader.uniforms.sunDirection = sunState.direction
+    shader.uniforms.sunColor = sunState.color
+    shader.fragmentShader = 'uniform vec3 sunDirection, sunColor;\n' + shader.fragmentShader.replace(
+      '#include <lights_fragment_end>', `#include <lights_fragment_end>
+      {
+        vec3 sunView = normalize((viewMatrix * vec4(sunDirection, 0.0)).xyz);
+        float sunGlint = pow(max(dot(normal, normalize(geometryViewDir + sunView)), 0.0), 140.0) * smoothstep(-0.02, 0.10, sunDirection.y);
+        reflectedLight.directSpecular += sunColor * sunGlint * 90.0;
+      }`)
+  }
+  material.customProgramCacheKey = () => 'city-glass-sun-glint'
+  return material
+}
 type Bucket={shape:Shape;surface:BatchSurface;pool?:T.InstancedMesh;items:Item[];next:Item[];cap:number;boxFaces?:{view:T.Vector3;ortho:boolean};faces?:Int8Array}
 type ModelVariant=number|{x:number;z:number;distanceSq:number;refined:boolean}
 type Item={b:Bucket;m:Float32Array;c:T.Color;cell:number;radius:number;variant?:ModelVariant}
@@ -204,7 +223,7 @@ export class Fabric {
       if(m===sashLit)s.fragmentShader=s.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n totalEmissiveRadiance *= diffuseColor.rgb;')
     }
     const paint=new T.MeshLambertMaterial()
-    this.mat={paint,brick:software?this.simpleSurfaces.brick:surfaceMaterial('brick'),stone:software?this.simpleSurfaces.stone:surfaceMaterial('stone'),road:software?this.flatRoad:surfaceMaterial('asphalt'),paving:software?this.simpleSurfaces.paving:surfaceMaterial('paving'),concrete:this.simpleSurfaces.paving,plaster:paint,metal:paint,marking:paint,turf:software?new T.MeshLambertMaterial():turfMaterial(),water:new T.MeshPhongMaterial({color:0xffffff,specular:0x829b9b,shininess:40}),glass:new T.MeshPhongMaterial({shininess:24,specular:0x9cb8b6}),window:glow(),churchWindow:churchGlass(),lamp:glow(),letter,sash,sashLit,facade:blockFacadeMaterial(software),envelope:paint,signal}
+    this.mat={paint,brick:software?this.simpleSurfaces.brick:surfaceMaterial('brick'),stone:software?this.simpleSurfaces.stone:surfaceMaterial('stone'),road:software?this.flatRoad:surfaceMaterial('asphalt'),paving:software?this.simpleSurfaces.paving:surfaceMaterial('paving'),concrete:this.simpleSurfaces.paving,plaster:paint,metal:paint,marking:paint,turf:software?new T.MeshLambertMaterial():turfMaterial(),water:new T.MeshPhongMaterial({color:0xffffff,specular:0x829b9b,shininess:40}),glass:software?new T.MeshPhongMaterial({shininess:24,specular:0x9cb8b6}):sunGlass(new T.MeshPhysicalMaterial({roughness:.07,metalness:.08,clearcoat:1,clearcoatRoughness:.04,envMapIntensity:1.3})),window:glow(),churchWindow:churchGlass(),lamp:glow(),letter,sash,sashLit,facade:blockFacadeMaterial(software),envelope:paint,signal}
     for(const k of ['window','lamp'] as const)this.mat[k].onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n totalEmissiveRadiance *= diffuseColor.rgb;')}
     if(software)for(const k of ['paint','brick','stone','paving','window','lamp','facade','sash','sashLit'] as const){
       lightSoftwareWorldVertices(this.mat[k] as T.MeshLambertMaterial)
@@ -553,6 +572,7 @@ export class Fabric {
     if(this.envelopeMaterial)this.envelopeMaterial.emissiveIntensity=this.envelopeNight
     ;(this.mat.window as T.MeshLambertMaterial).emissiveIntensity=.88*night
     ;(this.mat.facade as T.MeshLambertMaterial).emissiveIntensity=.63*night
+    if(this.mat.glass instanceof T.MeshPhysicalMaterial)this.mat.glass.envMapIntensity=2*lookControls.reflections.value
     ;(this.mat.sashLit as T.MeshLambertMaterial).emissiveIntensity=.92*night
     ;(this.mat.churchWindow as T.MeshLambertMaterial).emissiveIntensity=.08+1.21*night
     ;(this.mat.lamp as T.MeshLambertMaterial).emissiveIntensity=1.52*night+.10

@@ -10,10 +10,11 @@ const {outputFiles}=await build({
     export {Player} from './src/entities/player';
     export {pedestrianStep} from './src/entities/pedestrianMotion';
     export {Vehicle} from './src/entities/vehicle';
+    export {lookControls} from './src/core/lookControls';
   `,resolveDir:new URL('..',import.meta.url).pathname,loader:'ts'},
   bundle:true,platform:'node',format:'esm',write:false,
 });
-const {Color,Scene,Vector3,Models,Ped,Player,pedestrianStep,Vehicle}=await import(
+const {Color,Scene,Vector3,Models,Ped,Player,pedestrianStep,Vehicle,lookControls}=await import(
   'data:text/javascript;base64,'+Buffer.from(outputFiles[0].text).toString('base64'));
 
 test('pedestrian gait has alternating grounded stance and stable leg lengths',()=>{
@@ -41,16 +42,31 @@ test('regional paint, glass and lamps opt into hardware rendering',()=>{
     models.finish();
     return scene.children.filter(mesh=>mesh.visible);
   };
+  lookControls.reflections.value=1;
   const near=makeFrame();
-  const paint=near.find(mesh=>mesh.material.isMeshPhysicalMaterial);
-  const glass=near.find(mesh=>mesh.material.isMeshStandardMaterial&&!mesh.material.isMeshPhysicalMaterial);
+  const paint=near.find(mesh=>mesh.material.name==='Vehicle paint');
+  const glass=near.find(mesh=>mesh.material.name==='Vehicle glazing');
   assert.ok(paint.geometry.instanceCount>=9);
+  // Both follow the scene's PMREM sky probe instead of a private cubemap,
+  // and both carry the clearcoat that makes the probe and the sun glint.
+  assert.equal(paint.material.envMap,null);
   assert.equal(paint.material.envMap,glass.material.envMap);
-  assert.equal(paint.material.envMap.isDataTexture,true);
+  assert.equal(paint.material.clearcoat,1);
+  assert.equal(glass.material.clearcoat,1);
+  assert.ok(paint.material.envMapIntensity>0&&glass.material.envMapIntensity>0);
+  lookControls.reflections.value=0;
+  const muted=makeFrame();
+  assert.equal(muted.find(mesh=>mesh.material.name==='Vehicle paint').material.envMapIntensity,0);
+  lookControls.reflections.value=1;
+  // Far cars keep the single stock enamel shell; only the regional coats use
+  // the coachwork batch.
   const far=makeFrame({range:30,night:1});
-  assert.ok(far.every(mesh=>!mesh.material.envMap));
+  const farPaint=far.find(mesh=>mesh.material.name==='Vehicle enamel');
+  assert.ok(farPaint&&farPaint.material.isMeshPhysicalMaterial);
+  assert.ok(far.every(mesh=>mesh.material.name!=='Vehicle paint'));
   const compact=makeFrame({software:true,compact:true,night:1,reverseDrive:true});
-  assert.ok(compact.every(mesh=>!mesh.material.envMap));
+  assert.ok(compact.every(mesh=>!mesh.material.isMeshPhysicalMaterial));
+  assert.ok(compact.every(mesh=>mesh.material.name!=='Vehicle paint'));
   assert.ok(compact.every(mesh=>mesh.geometry.instanceCount<=mesh.geometry.getAttribute('instanceColor').count));
   const lampHas=(meshes,tint)=>{
     const lamps=meshes.find(mesh=>mesh.material.isMeshBasicMaterial).geometry;
@@ -64,7 +80,7 @@ test('regional paint, glass and lamps opt into hardware rendering',()=>{
   assert.ok(lampHas(compact,0xd98755));
   assert.ok(!lampHas(compact,0xffefcf));
   const legacy=makeFrame({regional:false,reverseDrive:true});
-  assert.ok(legacy.every(mesh=>!mesh.material.envMap));
+  assert.ok(legacy.every(mesh=>mesh.material.name!=='Vehicle paint'));
   assert.ok(lampHas(legacy,0xd98755));
 });
 

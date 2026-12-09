@@ -89,13 +89,15 @@ test('the square bed shrubs reuse the card sheet as one merged, alpha-cutout lay
 test('canopy cards sample the fine atlas row inside 22 m and the coarse row beyond it', t => {
   const scene = stage(t);
   const mesh = scene.children.find(child => child.name === 'ozark-canopy-mesh-1');
-  const shader = {uniforms: {}, vertexShader: ['#include <common>', '#include <uv_vertex>', '#include <begin_vertex>'].join('\n')};
+  const shader = {uniforms: {}, vertexShader: ['#include <common>', '#include <uv_vertex>', '#include <begin_vertex>'].join('\n'),
+    fragmentShader: ['#include <common>', '#include <lights_fragment_end>'].join('\n')};
   mesh.material.onBeforeCompile(shader);
   assert.ok(shader.uniforms.uEye, 'the program reads the main camera, not the shadow camera');
   assert.match(shader.vertexShader, /attribute vec2 aCell;/);
   assert.match(shader.vertexShader, /attribute vec2 aCentre;/);
   assert.match(shader.vertexShader, /1\.0 - step\(22\.0, distance\(uEye\.xz, aCentre\)\)/);
   assert.match(shader.vertexShader, /\(aCell\.x \+ uv\.x\) \/ 4\.0/);
+  assert.match(shader.fragmentShader, /reflectedLight\.directSpecular \+= sunColor \* sunColor \* leafGlint/, 'leaves keep the sun glint');
   const depth = {uniforms: {}, vertexShader: '#include <common>\n#include <uv_vertex>\n#include <begin_vertex>'};
   mesh.customDepthMaterial.onBeforeCompile(depth);
   assert.equal(depth.vertexShader.includes('aCell'), true, 'shadows cut the same cells as the colour pass');

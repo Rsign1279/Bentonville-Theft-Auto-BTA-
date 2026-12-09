@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {sunState} from '../core/sunState';
 import {installRegionalGrass} from './regionalGrass';
 import {makeRegionalBarkMap} from './regionalLeafAtlas';
 import {foliageTiles,photographicTile} from './foliageTiles';
@@ -584,7 +585,18 @@ vMapUv = vec2(
   transformed.y+=aWind.y*uWind*(0.022*wave*gust+0.006*flutter);
 }`);
   };
-  material.onBeforeCompile=wind;
+  material.onBeforeCompile=shader=>{
+    wind(shader);
+    shader.uniforms.sunDirection=sunState.direction;
+    shader.uniforms.sunColor=sunState.color;
+    shader.fragmentShader='uniform vec3 sunDirection, sunColor;\n'+shader.fragmentShader
+      .replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
+{
+  vec3 sunView = normalize((viewMatrix * vec4(sunDirection, 0.0)).xyz);
+  float leafGlint = pow(max(dot(normal, normalize(geometryViewDir + sunView)), 0.0), 46.0) * smoothstep(-0.02, 0.10, sunDirection.y);
+  reflectedLight.directSpecular += sunColor * sunColor * leafGlint * 2.6;
+}`);
+  };
   simpleLeaves.onBeforeCompile=wind;
 
   const depthMaterial=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,map:atlas,alphaTest:.42,side:T.DoubleSide});
