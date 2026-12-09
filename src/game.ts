@@ -1,3 +1,4 @@
+import './core/shadowFilter';
 import * as T from 'three';
 import {Input} from './core/input';
 import {Loop} from './core/loop';

@@ -93,7 +93,10 @@ function turfMaterial(){
   photographicTile(foliageTiles.lawn,map)
   const m=new T.MeshLambertMaterial({map})
   m.onBeforeCompile=s=>{s.vertexShader=s.vertexShader.replace('#include <uv_vertex>',`#include <uv_vertex>
-    vMapUv = (instanceMatrix * vec4(position,1.)).xz / 2.7;`)}
+    vMapUv = (instanceMatrix * vec4(position,1.)).xz / 2.7;`)
+    // Match the terrain: the lawn photo at half its speckle contrast.
+    s.fragmentShader=s.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+    diffuseColor.rgb = mix(vec3(.67, .67, .50) * diffuse, diffuseColor.rgb, .5);`)}
   return m
 }
 function pointedArch(){
