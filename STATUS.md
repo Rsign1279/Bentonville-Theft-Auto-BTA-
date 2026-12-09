@@ -6,6 +6,9 @@ Updated 2026-12-08 by the lead orchestrator.
 
 | PR | What shipped |
 | --- | --- |
+| #27 | Depth ambient occlusion and real specular on vehicles, glass, wet asphalt, foliage and ponds |
+| #26 | Facade relief and glazed storefronts, plus the blade-sign indexing fix |
+| #25 | Photographic foliage: alpha-card canopies, distance-graded atlas, billboard impostors |
 | #22 | Photo PBR surfaces: CC0 scanned asphalt, brick, stone, paving, concrete, plaster and metal |
 | #21 | Sky IBL, aerial perspective, display-space anti-aliasing, soft cascaded shadows, grading |
 | #20 | Driving-scene refinement and Ultra world detail |
