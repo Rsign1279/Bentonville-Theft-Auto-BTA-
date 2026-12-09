@@ -248,16 +248,19 @@ export class CascadedSun {
   private createCascades() {
     const csm = new CSM({
       camera: this.camera, parent: this.scene, mode: 'practical', cascades: 3,
-      maxFar: 185, shadowMapSize: 1024, lightMargin: 110, lightNear: 1, lightFar: 360, shadowBias: -.00036,
+      maxFar: 185, shadowMapSize: 512, lightMargin: 110, lightNear: 1, lightFar: 360, shadowBias: -.00036,
     });
     this.lighting = ShaderChunk.lights_fragment_begin.replace(
       /#if defined\( USE_SHADOWMAP \) && defined\( CSM_FADE \)[\s\S]*?(?=#elif defined \(USE_SHADOWMAP\))/,
       singleSunlight,
     );
     csm.fade = true;
-    for (const light of csm.lights) {
+    // Snap on the 512-texel grid for all three cascades. The nearest map
+    // lands on exact pairs of texels and keeps sharp detail around the car.
+    csm.lights[0].shadow.mapSize.set(1024, 1024);
+    for (const [index, light] of csm.lights.entries()) {
       light.shadow.normalBias = .058;
-      light.shadow.radius = 1.7;
+      light.shadow.radius = index === 0 ? 1.7 : 1.15;
       light.visible = false;
     }
     return csm;

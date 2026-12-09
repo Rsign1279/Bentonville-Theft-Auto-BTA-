@@ -5,17 +5,32 @@ import {build} from 'esbuild';
 
 const {outputFiles: [bundle]} = await build({
   stdin: {
-    contents: "export * from './src/core/staticShadowBatches'; export { BoxGeometry, DirectionalLight, InstancedMesh, Matrix4, MeshBasicMaterial, PCFShadowMap, PerspectiveCamera, Scene } from 'three';",
+    contents: "export * from './src/core/staticShadowBatches'; export { CascadedSun } from './src/core/worldPostFX'; export { BoxGeometry, DirectionalLight, InstancedMesh, Matrix4, MeshBasicMaterial, PCFShadowMap, PerspectiveCamera, Scene } from 'three';",
     resolveDir: fileURLToPath(new URL('../', import.meta.url)),
   },
   bundle: true, format: 'esm', write: false,
 });
-const {attachStaticShadowBatches, BoxGeometry, DirectionalLight, InstancedMesh, Matrix4,
+const {attachStaticShadowBatches, CascadedSun, BoxGeometry, DirectionalLight, InstancedMesh, Matrix4,
   MeshBasicMaterial, PCFShadowMap, PerspectiveCamera, Scene} =
   await import('data:text/javascript;base64,' + Buffer.from(bundle.contents).toString('base64'));
 
 const item = (x, width = 1) => ({
   m: new Float32Array(new Matrix4().makeScale(width, 1, 1).setPosition(x, 0, 0).elements),
+});
+
+test('Ultra keeps a full-size near shadow map and two smaller distant maps', () => {
+  const scene = new Scene(), camera = new PerspectiveCamera(59, 16 / 9, .07, 2400);
+  const sun = new DirectionalLight();
+  sun.position.set(4, 7, 6);
+  scene.add(sun, sun.target);
+  const shadows = new CascadedSun({shadowMap: {enabled: true, needsUpdate: true}}, scene, camera, sun);
+  shadows.render(true, () => {
+    const cascades = scene.children.filter(object => object.isDirectionalLight && object.visible);
+    assert.deepEqual(cascades.map(light => light.shadow.mapSize.toArray()), [[1024, 1024], [512, 512], [512, 512]]);
+    const spans = cascades.map(light => light.shadow.camera.right - light.shadow.camera.left);
+    assert.ok(spans[0] < spans[1] && spans[1] < spans[2]);
+  });
+  assert.deepEqual(scene.children.filter(object => object.isDirectionalLight && object.visible), [sun]);
 });
 
 test('static casters share geometry batches, reject only outside bounds, and restore their main state', () => {
