@@ -7,6 +7,7 @@ import {lightSoftwareWorldVertices} from './lowWorldLighting'
 import type {VisitStaticShadowPool} from '../core/staticShadowBatches'
 import type {SolidWorld} from './solidWorld'
 import {registerRoadLight} from './roadLights'
+import {foliageTiles,photographicTile} from './foliageTiles'
 
 const signalCells={greenNS:0,redNS:1,greenEW:2,redEW:3} as const
 type Signal=keyof typeof signalCells
@@ -68,6 +69,8 @@ function turfMaterial(){
   }
   const map=new T.CanvasTexture(canvas)
   map.wrapS=map.wrapT=T.RepeatWrapping;map.colorSpace=T.SRGBColorSpace
+  // The CC0 lawn photograph replaces the painted grain once it decodes.
+  photographicTile(foliageTiles.lawn,map)
   const m=new T.MeshLambertMaterial({map})
   m.onBeforeCompile=s=>{s.vertexShader=s.vertexShader.replace('#include <uv_vertex>',`#include <uv_vertex>
     vMapUv = (instanceMatrix * vec4(position,1.)).xz / 2.7;`)}

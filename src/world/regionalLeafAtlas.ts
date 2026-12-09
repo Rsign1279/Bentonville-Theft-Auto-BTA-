@@ -1,4 +1,5 @@
-import {CanvasTexture, SRGBColorSpace} from 'three'
+import {CanvasTexture, SRGBColorSpace, ClampToEdgeWrapping} from 'three'
+import {foliageTiles, photographicTile} from './foliageTiles'
 
 export const regionalTreeSpecies = ['oak', 'maple', 'shortleaf pine', 'flowering dogwood'] as const
 export type RegionalTreeSpecies = typeof regionalTreeSpecies[number]
@@ -129,7 +130,8 @@ export function makeRegionalLeafAtlas() {
   const atlas = new CanvasTexture(canvas)
   atlas.colorSpace = SRGBColorSpace
   atlas.anisotropy = 4
-  return atlas
+  atlas.wrapS = atlas.wrapT = ClampToEdgeWrapping
+  return photographicTile(foliageTiles.roadside, atlas)
 }
 
 export function makeRegionalBarkMap() {
@@ -153,5 +155,5 @@ export function makeRegionalBarkMap() {
   const map = new CanvasTexture(canvas)
   map.colorSpace = SRGBColorSpace
   map.anisotropy = 4
-  return map
+  return photographicTile(foliageTiles.bark, map)
 }
