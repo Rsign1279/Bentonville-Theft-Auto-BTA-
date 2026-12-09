@@ -124,6 +124,25 @@ function interiorAtlas(software: boolean) {
     const vignette = g.createRadialGradient(cell * .5, cell * .48, cell * .2, cell * .5, cell * .5, cell * .74)
     vignette.addColorStop(0, 'rgba(0,0,0,0)'); vignette.addColorStop(1, dark ? 'rgba(0,0,0,.55)' : 'rgba(0,0,0,.34)')
     g.fillStyle = vignette; g.fillRect(0, 0, cell, cell)
+    if (!dark) {
+      // The room stays darker than the street, so the pane reads as glass with
+      // a room behind it rather than a lit card pasted on the wall.
+      const soffit = g.createLinearGradient(0, 0, 0, cell * .26)
+      soffit.addColorStop(0, 'rgba(9,9,8,.72)'); soffit.addColorStop(1, 'rgba(9,9,8,0)')
+      g.fillStyle = soffit; g.fillRect(0, 0, cell, cell * .26)
+      g.fillStyle = 'rgba(14,13,12,.26)'; g.fillRect(0, 0, cell, cell)
+      // Two or three people standing behind the display, rim-lit by the shop lamps.
+      for (let i = 0, count = 1 + Math.floor(r() * 3); i < count; i++) {
+        const fx = cell * (.14 + r() * .72), s = cell * (.20 + r() * .10), fy = vy + (cell - vy) * (.55 + r() * .35)
+        const body = () => {
+          g.beginPath(); g.arc(fx, fy - s * .80, s * .16, 0, Math.PI * 2)
+          g.moveTo(fx - s * .26, fy); g.lineTo(fx - s * .19, fy - s * .58)
+          g.lineTo(fx + s * .19, fy - s * .58); g.lineTo(fx + s * .26, fy); g.closePath()
+        }
+        body(); g.fillStyle = 'rgba(12,10,9,.86)'; g.fill()
+        body(); g.strokeStyle = 'rgba(255,214,168,.22)'; g.lineWidth = 2; g.stroke()
+      }
+    }
     g.globalAlpha = .08 + warm * .05; g.fillStyle = '#ffd9a0'; g.fillRect(0, 0, cell, cell); g.globalAlpha = 1
     g.restore()
   }
@@ -300,8 +319,12 @@ export class Storefronts {
           put(glass, gx, 1.445, gz, inner - .02, 1.72, 1, yaw, 0xffffff)
           const [tx, tz] = point(u, glassDepth)
           put(glass, tx, 2.485, tz, inner - .02, .30, 1, yaw, 0xffffff)
-          const [mx, mz] = point(u, front + .40)
-          put(paint, mx, 1.445, mz, .055, 1.72, .045, yaw, iron)
+          // Three mullions divide the pane, so the shopfront reads as glazing
+          // joined in bays instead of one sheet of dark glass.
+          for (const mullion of software ? [0] : [-1, 0, 1]) {
+            const [mx, mz] = point(u + mullion * inner * .26, front + .40)
+            put(paint, mx, 1.445, mz, .055, 1.72, .045, yaw, iron)
+          }
           const [rx, rz] = point(u, front + .405)
           put(paint, rx, 2.32, rz, inner, .06, .05, yaw, frame)
           const [px, pz] = point(u, software ? front+.195 : backdrop)

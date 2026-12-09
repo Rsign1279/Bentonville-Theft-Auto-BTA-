@@ -10,6 +10,7 @@ import {DowntownLandmarks, isHistoricChurch} from './downtownLandmarks'
 import {WalkableSurface} from './walkableSurface'
 import {SquareFountainWater} from './squareFountainWater'
 import {facadeCell} from './blockFacades'
+import {facadeFrame,reliefAwning,reliefBelts,reliefCornice,reliefDoor,reliefPiers,reliefPlinth,reliefShopSoffit,reliefSignShelf,reliefWindow} from './storefrontRelief'
 import {SquareDetails} from './squareDetails'
 import {laneCount, scale, upperStoreys} from './scale'
 import {lakeTerrainGeometry, northLakeVisible, waterTerrainGeometry} from './regionalWaterView'
@@ -633,6 +634,7 @@ export class City{
     const hero=Math.abs(x)<83&&Math.abs(z)<83
     const colored=(b.label&&historicBrick[b.label])||(style==='dime'?0xc7b396:style==='hotel'?0xab785b:wall),depth=showroomDepth(b)
     if(!depth){this.outerStorefront(b,yaw,W,D,choose(blockMasonry,r),bank,roof,r);return}
+    const relief=facadeFrame(f,x,z,yaw,front,W)
     box(0,(h+2.79)/2,0,W,h-2.79,D,colored,'brick')
     box(0,1.395,-depth/2,W,2.79,D-depth,colored,'brick')
     for(const side of [-1,1])box(side*(W/2-.16),1.395,front-depth/2,.32,2.79,depth,colored,'brick')
@@ -652,10 +654,7 @@ export class City{
       const u=W*((i+.5)/cols-.5),y=4.13+(h-4.22)*(row+.5)/rows,ww=Math.min(1.65,W/cols*.53),hh=Math.min(1.82,(h-3.7)/rows*.64)
       const light=(i+row+Math.floor(x))%3===0
       const [X,Z]=point(u,front+.055);f.sash(X,y,Z,ww+.29,hh+.24,yaw,light)
-      if(hero){
-        box(u,y-hh/2-.15,front+.12,ww+.5,.14,.25,trim)
-        box(u,y+hh/2+.15,front+.07,ww+.58,.13,.21,trim)
-      }
+      if(hero)f.withCosmetic(()=>reliefWindow(relief,u,y,ww+.29,hh+.24,stone))
     }
     if((hero&&b.label)||Math.hypot(x-downtownLandmarks.waterTower.x,z-downtownLandmarks.waterTower.z)<42){
       for(const side of [-1,1]){
@@ -678,6 +677,15 @@ export class City{
     const headline=b.label??choose(shopNames,r),bg=style==='dime'?'#b53530':style==='cafe'?'#35584e':style==='hotel'?'#43534b':'#444b43'
     box(0,3.58,front+.14,W-.38,.93,.48,bank)
     sign(0,3.60,front+.391,W-.72,.81,headline,bg,style==='dime'?'#fff0cd':'#f4dfb8')
+    f.withCosmetic(()=>{
+      reliefPlinth(relief,stone)
+      reliefBelts(relief,h,rows,stone)
+      reliefCornice(relief,h+.30,stone)
+      reliefSignShelf(relief,4.24,W-.38,stone)
+      reliefDoor(relief,W*((doorIndex+.5)/splits-.5),1.53,2.65,stone)
+      reliefPiers(relief,cols,h,trim)
+      reliefShopSoffit(relief,depth,dark)
+    })
     const awning=style==='cafe'||style==='dime'||hero&&style!=='hotel'||r()<.32
     if(awning){
       const stripe=style==='dime'?0xbc483c:style==='cafe'?0x557c69:bank,pieces=hero?Math.ceil(W/1.0):1
@@ -686,6 +694,7 @@ export class City{
         const [X,Z]=point(u,front+.79);f.shape('box',X,2.92,Z,span+.008,.13,1.63,i%2?0xe9d7b4:stripe,'paint',yaw,0,.17)
         box(u,2.67,front+1.58,span+.008,.3,.095,i%2?0xe9d7b4:stripe)
       }
+      f.withCosmetic(()=>reliefAwning(relief,2.92,W-.79,1.55,stripe))
     }
     if(hero){
       for(let i=0;i<Math.floor(W/.95);i++){box(-W/2+.5+i*.95,h-.27,front+.24,.32,.35,.37,stone)}
@@ -743,6 +752,16 @@ export class City{
       if(!isFront&&!wallBays(span*.32))return
       f.tier=isFront?'items':'mid'
       const muntin=isFront?upperWindow:facadeCell.lintel
+      // The far alternate of a refined bay keeps its painted sash, so it gains
+      // the same sill and reveal jambs as geometry.
+      const bayRelief=(u:number,y:number,style:number)=>{
+        if(style===facadeCell.brick||Math.hypot(x,z)>260)return
+        const frame=facadeFrame(f,x,z,angle,offset,span)
+        f.withCosmetic(()=>{
+          if(style===facadeCell.paired)for(const side of [-.174,.166])reliefWindow(frame,u+side*bay,y+.069*story,bay*.207,story*.496,surround,true)
+          else reliefWindow(frame,u,y+.070*story,bay*.336,story*.547,surround,true)
+        })
+      }
       for(let i=0;i<count;i++){
         const [X,Z]=location((i+.5)*bay-span*.5,offset+.031)
         const ground=isFront?(i===Math.floor(count/2)?facadeCell.entry:mainWindow):
@@ -751,7 +770,10 @@ export class City{
         for(let storyIndex=0;storyIndex<stories;storyIndex++){
           const style=isBack&&i%2===0?facadeCell.brick:muntin
           const y=frontHeight+(storyIndex+.5)*story
-          const fallback=()=>f.facade(X,y,Z,bay-.014,story-.012,angle,style,masonry)
+          const fallback=()=>{
+            f.facade(X,y,Z,bay-.014,story-.012,angle,style,masonry)
+            if(isFront)bayRelief((i+.5)*bay-span*.5,y,style)
+          }
           if(style===facadeCell.brick||h<6)fallback()
           else f.withRefinement(X,Z,78,fallback,()=>drawRefinedCommercialBay(f,X,y,Z,bay,story,angle,surround,style,(i+storyIndex)%3===0))
         }
@@ -777,12 +799,21 @@ export class City{
     const [PX,PZ]=front(0,ledge+.367)
     f.plaque(PX,3.51,PZ,nameWidth,.62,yaw,label,style==='cafe'?'#39534a':'#524438','#f3e0b7')
     // Shallow awnings on select storefronts keep the varied street silhouette.
+    const relief=facadeFrame(f,x,z,yaw,ledge,width)
     if(style==='cafe'||r()<.38){
       const [AX,AZ]=front(0,ledge+.69)
       f.shape('box',AX,2.91,AZ,width-.66,.10,1.35,wood,'paint',yaw,0,.17)
       const [VX,VZ]=front(0,ledge+1.33)
       f.box(VX,2.77,VZ,width-.66,.21,.09,wood,'paint',yaw)
+      f.withCosmetic(()=>reliefAwning(relief,2.91,width-.66,1.27,wood))
     }
+    if(Math.hypot(x,z)<260)f.withCosmetic(()=>{
+      reliefPlinth(relief,surround)
+      reliefBelts(relief,h,stories,surround)
+      reliefCornice(relief,h+roofLine*.30,surround)
+      reliefSignShelf(relief,4.10,Math.min(width-.6,nameWidth+.6),surround)
+      reliefDoor(relief,0,1.44,2.58,surround)
+    })
     for(const [u,n] of [[-.19,-.14],[.26,-.20]]){
       const [RX,RZ]=front(u*width,n*depth)
       f.box(RX,h+.46,RZ,2.46,.60,1.74,0x92988f,'paint',yaw)

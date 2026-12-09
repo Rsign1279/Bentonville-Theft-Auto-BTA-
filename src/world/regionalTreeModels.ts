@@ -48,6 +48,10 @@ const up = new T.Vector3(0, 1, 0)
 const offset = new T.Vector3()
 const stamp = new T.Object3D()
 const atlasTone = new T.Color(0x607b48)
+const leafTint = (tint: number) => {
+  const color = new T.Color(tint)
+  return color.setRGB(color.r / atlasTone.r, color.g / atlasTone.g, color.b / atlasTone.b)
+}
 
 function buildModel(tree: Site): Model {
   const {x, z, height, spread, species, seed} = tree
@@ -57,8 +61,7 @@ function buildModel(tree: Site): Model {
   const dogwood = species === 'flowering dogwood'
   const maple = species === 'maple'
   const lower = new T.Color(tree.bark).multiplyScalar(1.24)
-  const leafTint = new T.Color(tree.tint)
-  leafTint.setRGB(leafTint.r / atlasTone.r, leafTint.g / atlasTone.g, leafTint.b / atlasTone.b)
+  const tint = leafTint(tree.tint)
   const cell = regionalTreeSpecies.indexOf(species)
   const sway = (random() - .5) * height * .05
   const yaw = random() * tau
@@ -78,7 +81,7 @@ function buildModel(tree: Site): Model {
     stamp.rotation.set((random() - .5) * 2.9, random() * tau, (random() - .5) * 2.65)
     stamp.scale.set(size, size * (pine ? .76 : .91), 1)
     stamp.updateMatrix()
-    const patch = {matrix: stamp.matrix.clone(), color: leafTint.clone().multiplyScalar(shade),
+    const patch = {matrix: stamp.matrix.clone(), color: tint.clone().multiplyScalar(shade),
       cell: cell + (random() < .51 ? 0 : 4)}
     if (extra) secondary.push(patch)
     else primary.push(patch)
@@ -131,31 +134,72 @@ function buildModel(tree: Site): Model {
   return {branches: branchModel, primary, secondary}
 }
 
+/** Two crossed alpha-tested cards per spray keep the silhouette open from every heading. */
+function leafCards() {
+  const geometry = new T.BufferGeometry()
+  const position: number[] = [], normal: number[] = [], uv: number[] = [], index: number[] = []
+  const angle = .17
+  for (let card = 0; card < 2; card++) {
+    const yaw = card ? Math.PI / 2 + angle : angle * .5
+    const rightX = Math.cos(yaw), rightZ = Math.sin(yaw)
+    const normalX = -Math.sin(yaw), normalZ = Math.cos(yaw)
+    const first = position.length / 3
+    for (const [u, v] of [[-1, 1], [-1, -1], [1, -1], [1, 1]]) {
+      position.push(rightX * u * .5, v * .5, rightZ * u * .5)
+      normal.push(normalX, card ? .22 : -.22, normalZ)
+      uv.push((u + 1) * .5, (v + 1) * .5)
+    }
+    index.push(first, first + 1, first + 2, first, first + 2, first + 3)
+  }
+  geometry.setAttribute('position', new T.Float32BufferAttribute(position, 3))
+  geometry.setAttribute('normal', new T.Float32BufferAttribute(normal, 3))
+  geometry.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
+  geometry.setIndex(index)
+  return geometry
+}
+
+/** Slices the atlas cell per spray and swaps far sprays for a camera-facing impostor. */
+export function sprayLeafShader(treeTime: {value: number}) {
+  return (shader: T.WebGLProgramParametersWithUniforms) => {
+    shader.uniforms.regionalTreeTime = treeTime
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>
+      attribute float aSprayCell;
+      attribute float aImpostor;
+      uniform float regionalTreeTime;`).replace('#include <uv_vertex>', `#include <uv_vertex>
+      vMapUv = (vMapUv * .972 + .014 + vec2(mod(aSprayCell, 4.), floor(aSprayCell * .25))) / vec2(4., 2.);`)
+      .replace('#include <project_vertex>', `
+      vec3 sprayed = (instanceMatrix * vec4(transformed, 1.0)).xyz;
+      if (aImpostor > .5) {
+        // Beyond the near range one camera-facing billboard stands in for the spray cluster.
+        vec3 centre = (instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+        vec3 facing = normalize(cameraPosition - centre);
+        vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), facing));
+        vec3 up = cross(facing, right);
+        vec2 extent = vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz));
+        sprayed = centre + right * transformed.x * extent.x + up * transformed.y * extent.y;
+      }
+      float swayPhase = sprayed.x * .12 + sprayed.z * .087;
+      float sway = .045 * sin(regionalTreeTime * 1.49 + swayPhase) + .015 * sin(regionalTreeTime * 3.02 - swayPhase * .8);
+      vec4 mvPosition = modelViewMatrix * vec4(sprayed + vec3(sway * .91, sway * .24, sway * .52), 1.0);
+      gl_Position = projectionMatrix * mvPosition;`)
+      .replace('#include <worldpos_vertex>', `#if defined(USE_ENVMAP) || defined(DISTANCE) || defined(USE_SHADOWMAP) || defined(USE_TRANSMISSION) || NUM_SPOT_LIGHT_COORDS > 0
+      vec4 worldPosition = modelMatrix * vec4(sprayed + vec3(sway * .91, sway * .24, sway * .52), 1.0);
+      #endif`)
+  }
+}
+
 function makeBatches(scene: T.Scene) {
-  const leaves = new T.PlaneGeometry(1, 1)
+  const leaves = leafCards()
   const leafCount = treeBudget * leafBudgetPerTree
   const cellIds = new T.InstancedBufferAttribute(new Float32Array(leafCount), 1).setUsage(T.DynamicDrawUsage)
+  const impostors = new T.InstancedBufferAttribute(new Float32Array(leafCount), 1).setUsage(T.DynamicDrawUsage)
   leaves.setAttribute('aSprayCell', cellIds)
+  leaves.setAttribute('aImpostor', impostors)
   const atlas = makeRegionalLeafAtlas()
   const paint = new T.MeshLambertMaterial({map: atlas, alphaTest: .31, side: T.DoubleSide})
   const depth = new T.MeshDepthMaterial({map: atlas, alphaTest: .31, side: T.DoubleSide, depthPacking: T.RGBADepthPacking})
   const treeTime = {value: 0}
-  const useAtlas = (shader: T.WebGLProgramParametersWithUniforms) => {
-    shader.uniforms.regionalTreeTime = treeTime
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>
-      attribute float aSprayCell;
-      uniform float regionalTreeTime;`).replace('#include <uv_vertex>', `#include <uv_vertex>
-      vMapUv = (vMapUv * .972 + .014 + vec2(mod(aSprayCell, 4.), floor(aSprayCell * .25))) / vec2(4., 2.);`)
-      .replace('#include <project_vertex>', `
-      vec4 swayingLeaf = instanceMatrix * vec4(transformed, 1.0);
-      float swayPhase = swayingLeaf.x * .12 + swayingLeaf.z * .087;
-      float sway = .045 * sin(regionalTreeTime * 1.49 + swayPhase) + .015 * sin(regionalTreeTime * 3.02 - swayPhase * .8);
-      vec4 mvPosition = modelViewMatrix * vec4(swayingLeaf.xyz + vec3(sway * .91, sway * .24, sway * .52), 1.0);
-      gl_Position = projectionMatrix * mvPosition;`)
-      .replace('#include <worldpos_vertex>', `#if defined(USE_ENVMAP) || defined(DISTANCE) || defined(USE_SHADOWMAP) || defined(USE_TRANSMISSION) || NUM_SPOT_LIGHT_COORDS > 0
-      vec4 worldPosition = modelMatrix * vec4(swayingLeaf.xyz + vec3(sway * .91, sway * .24, sway * .52), 1.0);
-      #endif`)
-  }
+  const useAtlas = sprayLeafShader(treeTime)
   paint.onBeforeCompile = useAtlas
   depth.onBeforeCompile = useAtlas
   const canopy = new T.InstancedMesh(leaves, paint, leafCount)
@@ -177,7 +221,7 @@ function makeBatches(scene: T.Scene) {
   // Most masked pixels are holes. Draw these after opaque city geometry so
   // shadowed foliage never shades fragments already covered by closer walls.
   canopy.renderOrder = 7200
-  return {canopy, wood, cellIds, treeTime}
+  return {canopy, wood, cellIds, impostors, treeTime}
 }
 
 /** Keep two batches for the nearest visible regional trees. The old model and collision remain resident. */
@@ -244,13 +288,26 @@ export function installRegionalTreeModels(scene: T.Scene) {
       return active
     }
     batches ??= makeBatches(scene)
-    const {canopy, wood, cellIds, treeTime} = batches
+    const {canopy, wood, cellIds, impostors, treeTime} = batches
     treeTime.value = elapsed
     let leafIndex = 0, woodIndex = 0
     const addLeaf = (leaf: Leaf) => {
       canopy.setMatrixAt(leafIndex, leaf.matrix)
       canopy.setColorAt(leafIndex, leaf.color)
-      cellIds.setX(leafIndex++, leaf.cell)
+      cellIds.setX(leafIndex, leaf.cell)
+      impostors.setX(leafIndex++, 0)
+    }
+    // One billboard card replaces the spray cluster once a tree leaves the near range.
+    const addImpostor = (site: Site) => {
+      stamp.position.set(site.x, site.height * .62, site.z)
+      stamp.rotation.set(0, 0, 0)
+      stamp.scale.set(site.spread * 1.75, site.spread * 1.55, 1)
+      stamp.updateMatrix()
+      canopy.setMatrixAt(leafIndex, stamp.matrix)
+      const tint = leafTint(site.tint).multiplyScalar(.94)
+      canopy.setColorAt(leafIndex, tint)
+      cellIds.setX(leafIndex, regionalTreeSpecies.indexOf(site.species))
+      impostors.setX(leafIndex++, 1)
     }
     for (const {site, grade} of next) {
       let model = models.get(site.id)
@@ -262,8 +319,11 @@ export function installRegionalTreeModels(scene: T.Scene) {
         wood.setMatrixAt(woodIndex, branch.matrix)
         wood.setColorAt(woodIndex++, branch.color)
       }
-      model.primary.forEach(addLeaf)
-      if (grade) for (let i = 0; i < model.secondary.length; i += grade === 2 ? 1 : 3) addLeaf(model.secondary[i])
+      if (!grade) addImpostor(site)
+      else {
+        model.primary.forEach(addLeaf)
+        for (let i = 0; i < model.secondary.length; i += grade === 2 ? 1 : 3) addLeaf(model.secondary[i])
+      }
     }
     canopy.count = leafIndex
     wood.count = woodIndex
@@ -276,6 +336,8 @@ export function installRegionalTreeModels(scene: T.Scene) {
     }
     cellIds.addUpdateRange(0, leafIndex)
     cellIds.needsUpdate = true
+    impostors.addUpdateRange(0, leafIndex)
+    impostors.needsUpdate = true
     return active
   }
 }

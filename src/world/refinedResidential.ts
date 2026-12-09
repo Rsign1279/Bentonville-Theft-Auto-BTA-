@@ -143,13 +143,16 @@ export function drawRefinedCommercialBay(f:Fabric,x:number,y:number,z:number,bay
   const height=Math.min(story*.73,style===facadeCell.arch?1.82:2.08)
   const wall=wallCoordinates(f,x,z,yaw,0)
   const finish=lit?envelopeCell.towerGlass:envelopeCell.openGlass
-  wall.box(0,y,.077,width+.21,height+.22,.15,trim)
-  wall.panel(0,y,.154,width-.10,height-.16,finish,0xc5d2d2)
-  if(double)wall.box(0,y,.163,.073,height-.15,.036,trim)
-  wall.box(0,y-height*.10,.163,width-.079,.043,.035,trim)
-  wall.box(0,y-height*.50-.095,.134,width+.29,.112,.24,trim)
+  // The pane sits on the wall face and the surround stands proud of it, so the
+  // opening reads as a reveal with a shadow-catching sill instead of a decal.
+  wall.panel(0,y,.012,width-.10,height-.16,finish,0xc5d2d2)
+  wall.box(0,y+height*.50+.10,.11,width+.36,.18,.28,trim)
+  wall.box(0,y-height*.50-.10,.12,width+.36,.17,.32,trim)
+  for(const side of [-1,1])wall.box(side*(width/2+.11),y,.10,.17,height+.20,.24,trim)
+  if(double)wall.box(0,y,.055,.073,height-.15,.30,trim)
+  wall.box(0,y-height*.10,.06,width-.079,.043,.30,trim)
   if(style===facadeCell.pediment){
-    wall.box(0,y+height*.50+.09,.083,width+.37,.14,.182,trim)
-    wall.box(0,y+height*.50+.186,.071,width*.52,.079,.16,trim)
+    wall.box(0,y+height*.50+.20,.13,width+.42,.14,.30,trim)
+    wall.box(0,y+height*.50+.29,.12,width*.52,.09,.24,trim)
   }
 }

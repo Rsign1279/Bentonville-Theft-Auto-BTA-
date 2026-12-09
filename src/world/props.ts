@@ -9,6 +9,7 @@ import {lightSoftwareWorldVertices} from './lowWorldLighting'
 import type {VisitStaticShadowPool} from '../core/staticShadowBatches'
 import type {SolidWorld} from './solidWorld'
 import {registerRoadLight} from './roadLights'
+import {foliageTiles,photographicTile} from './foliageTiles'
 
 const signalCells={greenNS:0,redNS:1,greenEW:2,redEW:3} as const
 type Signal=keyof typeof signalCells
@@ -87,6 +88,8 @@ function turfMaterial(){
   }
   const map=new T.CanvasTexture(canvas)
   map.wrapS=map.wrapT=T.RepeatWrapping;map.colorSpace=T.SRGBColorSpace
+  // The CC0 lawn photograph replaces the painted grain once it decodes.
+  photographicTile(foliageTiles.lawn,map)
   const m=new T.MeshLambertMaterial({map})
   m.onBeforeCompile=s=>{s.vertexShader=s.vertexShader.replace('#include <uv_vertex>',`#include <uv_vertex>
     vMapUv = (instanceMatrix * vec4(position,1.)).xz / 2.7;`)}
@@ -186,6 +189,7 @@ export class Fabric {
   private nsGreen=true
   private shadowsOn=false
   private physicalSurfaces=false
+  private cosmetic=false
   private premiumDetail=false
   private modelVariant?:ModelVariant
   private refinedTrees?:ReadonlySet<number>
@@ -234,7 +238,7 @@ export class Fabric {
   }
   private record(shape:Shape,x:number,z:number,color:number,surface:Surface,cell:number){
     const alternate=typeof this.modelVariant==='object'&&this.modelVariant.refined
-    if(!this.premiumDetail&&!alternate)this.recordSolid(shape,x,z,surface)
+    if(!this.cosmetic&&!this.premiumDetail&&!alternate)this.recordSolid(shape,x,z,surface)
     if(!this.software&&surface==='lamp'&&dummy.position.y>=2.8&&dummy.position.y<8&&this.solids){
       registerRoadLight(this.scene,x,z,dummy.position.y,color,dummy.rotation.y)
     }
@@ -319,6 +323,13 @@ export class Fabric {
     const previous=this.premiumDetail,tier=this.tier
     this.premiumDetail=true
     try{draw()}finally{this.premiumDetail=previous;this.tier=tier}
+  }
+  /** Trim that hangs on a finished wall: drawn and lit, never a collision body. */
+  withCosmetic(draw:()=>void){
+    if(this.software)return
+    const previous=this.cosmetic
+    this.cosmetic=true
+    try{draw()}finally{this.cosmetic=previous}
   }
   withTreeModel(tag:number,draw:()=>void){
     const previous=this.modelVariant
