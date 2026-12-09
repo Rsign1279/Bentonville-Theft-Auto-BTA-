@@ -26,8 +26,8 @@ before/after captures from all three at High and Ultra.
 
 | # | Task | Acceptance | Status |
 | - | --- | --- | --- |
-| R1 | Lighting foundation: PMREM sky IBL, height/aerial-perspective fog, soft (PCSS) cascaded shadows, FXAA/SMAA, graded post pass | `scene.environment` drives ambient; shadows show contact hardening; edges clean at 1280×720; default preset frame time ≤ main | in progress |
-| R2 | CC0 PBR texture library: ambientCG/Poly Haven albedo+normal+roughness+AO for asphalt, concrete, brick, stucco, wood, metal, grass, bark; triplanar in `surfaceMaterial` | Street/road/wall close-ups show real aggregate, mortar and grain; payload ≤ 3 MB; CREDITS rows added | queued |
+| R1 | Lighting foundation: PMREM sky IBL, height/aerial-perspective fog, soft (PCSS) cascaded shadows, FXAA/SMAA, graded post pass | `scene.environment` drives ambient; shadows show contact hardening; edges clean at 1280×720; default preset frame time ≤ main | **done, #21** (+2 ms GPU at 1080p, 60 fps held) |
+| R2 | CC0 PBR texture library: ambientCG/Poly Haven albedo+normal+roughness+AO for asphalt, concrete, brick, stucco, wood, metal, grass, bark; triplanar in `surfaceMaterial` | Street/road/wall close-ups show real aggregate, mortar and grain; payload ≤ 3 MB; CREDITS rows added | **done, #22** (1.77 MB, flat-fill halved at close range) |
 | R3 | Foliage realism: alpha-tested leaf cards, bark maps, silhouette + colour variety, wind | Trees read as trees at 5–40 m; no flat cones; Ultra LOD stays in budget | queued |
 | R4 | SSAO/GTAO + SSR/probe reflections on cars, glass, wet asphalt | Contact darkening under cars/curbs; reflections track the sky | queued |
 | R5 | TAA with jitter + velocity reprojection, dynamic-resolution aware | Stable edges while driving, no ghost trails | queued |
