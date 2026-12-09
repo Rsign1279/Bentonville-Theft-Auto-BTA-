@@ -87,8 +87,8 @@ function buildRig(vi, lod) {
   man.rig.parents.forEach((p, i) => { if (p >= 0) bones[p].add(bones[i]); });
   const order = man.rig.joints.map((n) => src.skeleton.bones.findIndex((b) => b.name === n));
   const inv = order.map((k) => src.skeleton.boneInverses[k].clone());
-  const tints = ['skin', 'top', 'bottom', 'shoes', 'hair', 'fixed', 'outer'].map((k) => k === 'fixed' ? '#ffffff' : v.tints[k]);
-  const mesh = new THREE.SkinnedMesh(src.geometry, makeMaterial(state.atlas[lod], state.normal, tints));
+  const tints = ['skin', 'top', 'bottom', 'shoes', 'hair', 'fixed', 'outer'].map((k) => k === 'fixed' ? '#ffffff' : (params.get(k) ? '#' + params.get(k) : v.tints[k]));
+  const mesh = new THREE.SkinnedMesh(src.geometry, makeMaterial(state.atlas[lod], params.has('nonormal') ? null : state.normal, tints));
   mesh.castShadow = true; mesh.frustumCulled = false;
   const group = new THREE.Group();
   group.add(bones[0]); group.add(mesh);

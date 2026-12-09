@@ -79,8 +79,32 @@ function skyline(order, size, gutter) {
   return out;
 }
 
+/**
+ * Mean tint-ready colour (linear) of the opaque texels of an image, for a solid hair-cap patch.
+ * Returned already halved like a 'tint-alpha' texel (c = texel * gain / 2) and darkened by `shade`.
+ */
+export async function solidHairColor(image, gain = 1, shade = 0.8) {
+  const { data, info } = await sharp(image).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const acc = [0, 0, 0]; let n = 0;
+  for (let i = 0; i < info.width * info.height; i++) {
+    if (data[i * 4 + 3] < 230) continue;
+    for (let k = 0; k < 3; k++) acc[k] += LUT[data[i * 4 + k]];
+    n++;
+  }
+  if (!n) return [0.1, 0.1, 0.1];
+  return acc.map((x) => ((x / n) * gain * shade) / 2);
+}
+
 /** Bakes the albedo (RGBA, sRGB bytes) for one piece at w x h. */
 export async function bakeAlbedo(piece, w, h) {
+  if (piece.mode === 'solid') {
+    const out = Buffer.alloc(w * h * 4);
+    for (let i = 0; i < w * h; i++) {
+      for (let k = 0; k < 3; k++) out[i * 4 + k] = Math.round(255 * l2s(Math.min(1, piece.color[k])));
+      out[i * 4 + 3] = 255;
+    }
+    return out;
+  }
   const src = await raw(piece.albedo.image, piece.rect, w, h, 4);
   const mask = piece.mask ? await raw(piece.mask.image, piece.maskRect, w, h, 3) : null;
   const out = Buffer.alloc(w * h * 4);
