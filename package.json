@@ -18,15 +18,22 @@
     "verify:online-server": "node tools/online-server-harness.mjs",
     "verify:online-limits": "node tools/online-server-limits.mjs",
     "load:online": "node tools/online-load.mjs",
-    "verify:online": "node tools/verify-online.mjs"
+    "verify:online": "node tools/verify-online.mjs",
+    "bake:characters": "node tools/characters/bake.mjs",
+    "bake:cars": "node tools/cars/build.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.19.3",
     "three": "0.180.0"
   },
   "devDependencies": {
+    "@gltf-transform/core": "4.5.1",
+    "@gltf-transform/extensions": "4.5.1",
+    "@gltf-transform/functions": "4.5.1",
     "@types/three": "0.180.0",
+    "meshoptimizer": "1.3.0",
     "playwright": "1.56.1",
+    "sharp": "0.35.6",
     "typescript": "5.9.3",
     "vite": "7.3.8"
   }
