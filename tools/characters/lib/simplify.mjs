@@ -32,9 +32,11 @@ export function simplifyMesh(mesh, targetTris, opts = {}) {
   const w = opts.weights ?? [0.4, 0.4, 0.4, 1.5, 1.5, 4];
   const flags = opts.flags ?? [];
   let [best] = MeshoptSimplifier.simplifyWithAttributes(mesh.index, P, 3, A, 6, w, mesh.lock ?? null, targetTris * 3, 1, flags);
+  if (best.length / 3 > targetTris) console.warn(`[simplify] ${cur} -> ${targetTris}: seams not kept (permissive pass)`);
   if (best.length / 3 > targetTris) {
     [best] = MeshoptSimplifier.simplifyWithAttributes(mesh.index, P, 3, A, 6, w, mesh.lock ?? null, targetTris * 3, 1, [...flags, 'Permissive']);
   }
+  if (best.length / 3 > targetTris) console.warn(`[simplify] ${cur} -> ${targetTris}: sloppy fallback`);
   if (best.length / 3 > targetTris) [best] = MeshoptSimplifier.simplifySloppy(best, P, 3, null, targetTris * 3, 1);
   return best;
 }

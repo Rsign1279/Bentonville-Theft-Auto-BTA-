@@ -56,7 +56,7 @@ for (let vi = 0; vi < info.variants.length; vi++) {
   for (const [clip, t] of [['run', 0.2], ['walk_back', 0.3], ['strafe_left', 0.3], ['jump', 0.5], ['jump', 0.95], ['idle_fidget', 5.0]]) {
     await page.evaluate(([vi, clip, t]) => window.__pose(vi, 'lod0', clip, t), [vi, clip, t]);
     const hh = await page.evaluate((vi) => window.__height(vi), vi);
-    ct.push(png(await page.evaluate((h) => window.__shot('three', h), hh)));
+    ct.push(png(await page.evaluate((h) => window.__shot('three', h), clip === 'jump' ? hh * 1.2 : hh)));
   }
   await sharp({ create: { width: W * 6, height: H, channels: 3, background: '#555' } })
     .composite(ct.map((b, i) => ({ input: b, left: i * W, top: 0 }))).png().toFile(path.join(OUT, `${id}-clips.png`));

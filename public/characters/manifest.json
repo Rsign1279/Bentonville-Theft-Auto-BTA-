@@ -1,10 +1,13 @@
 {
  "format": "bta.characters",
- "version": 1,
+ "version": 2,
+ "licence": "CC0-1.0",
  "generatedFrom": "CharacterCreator CC0 outputs (see LICENSES.md)",
  "units": "metres",
  "up": "+Y",
  "forward": "+Z",
+ "ground": "y = 0 is the lowest rest-pose vertex (shoe sole) of every variant; place the rig root at the ground point plus variants[i].groundOffset (0).",
+ "scale": "true size: variants[i].height is the rest standing height in metres; scale the rig uniformly to change it",
  "rig": {
   "joints": [
    "Root",
@@ -57,16 +60,28 @@
    21
   ],
   "root": "Root",
-  "note": "Root carries the -90deg X axis rotation and the clip Root translation; set bone.position from variants[i].joints on rebind; rotations are shared rest rotations."
+  "note": "Root has the -90 deg X rest rotation (Z-up source rig) and takes the clips' Root translation in parent (world, +Y up) axes; clips are in place (no forward travel). On rebind set bone.position from variants[i].joints (parent-local, per body) and keep the shared rest rotations of the GLB bones. Fingers are merged into hand_l / hand_r."
+ },
+ "lods": {
+  "lod0": {
+   "maxTris": 7500,
+   "file": "bodies-lod0.glb",
+   "atlas": "atlas2k"
+  },
+  "lod1": {
+   "maxTris": 2400,
+   "file": "bodies-lod1.glb",
+   "atlas": "atlas1k"
+  }
  },
  "files": {
   "lod1": {
    "file": "bodies-lod1.glb",
-   "bytes": 401248
+   "bytes": 421080
   },
   "lod0": {
    "file": "bodies-lod0.glb",
-   "bytes": 1145984
+   "bytes": 943136
   },
   "anim": {
    "file": "anim.glb",
@@ -74,17 +89,17 @@
   },
   "atlas1k": {
    "file": "atlas-1k.webp",
-   "bytes": 183404,
+   "bytes": 218078,
    "size": 1024
   },
   "atlas2k": {
    "file": "atlas-2k.webp",
-   "bytes": 694134,
+   "bytes": 717952,
    "size": 2048
   },
   "normal1k": {
    "file": "normal-1k.webp",
-   "bytes": 8610,
+   "bytes": 8000,
    "size": 1024
   }
  },
@@ -98,12 +113,21 @@
    "fixed": 5,
    "outer": 6
   },
+  "tintOrder": [
+   "skin",
+   "top",
+   "bottom",
+   "shoes",
+   "hair",
+   "fixed",
+   "outer"
+  ],
   "regionAttribute": "_REGION",
   "threeAttributeName": "_region",
   "alphaRegion": 4,
   "alphaCutoff": 0.5,
   "doubleSided": true,
-  "albedo": "linear albedo = tex.rgb * mix(vec3(1), 2.0 * regionTint[region], w); w = clamp(2.0 * tex.a - 1.0, 0.0, 1.0) and alpha = 1 outside the hair region; w = 1 and alpha = tex.a in the hair region (cutout 0.5). Atlas is sRGB; tints are linear.",
+  "albedo": "linear albedo = tex.rgb * mix(vec3(1), 2.0 * regionTint[region], w); w = clamp(2.0 * tex.a - 1.0, 0.0, 1.0) and alpha = 1 outside the hair region; w = 1 and alpha = tex.a in the hair region (cutout 0.5). Atlas is sRGB; tints are linear. Use white (1,1,1) for the fixed region (eyes).",
   "roughness": {
    "skin": 0.55,
    "top": 0.85,
@@ -113,7 +137,9 @@
    "fixed": 0.3,
    "outer": 0.8
   },
-  "normal": "normal-1k.webp, tangent space, OpenGL convention (+Y up), material normal scales already folded in; no TANGENT attribute (use derivative tangents)."
+  "normal": "normal-1k.webp, tangent space, OpenGL convention (+Y up), material normal scales already folded in; no TANGENT attribute (use derivative tangents). Subtle (pores, weave): optional, Ultra only.",
+  "hairCap": "LOD1 paints the scalp under the hair with a solid hair texel (hair region, opaque), so thinned hair shows hair colour, not skin.",
+  "doubleSidedWhy": "open garments (coat fronts, skirt hems) and hair cards show their back faces."
  },
  "clips": [
   {
@@ -375,13 +401,13 @@
    },
    "hipHeight": 0.9881,
    "legLength": 0.9848,
-   "eyeHeight": null,
+   "eyeHeight": 1.7018,
    "height": 1.8312,
    "groundOffset": 0,
    "footClearanceRest": 0.0174,
    "tris": {
-    "lod0": 9799,
-    "lod1": 2399
+    "lod0": 7499,
+    "lod1": 2398
    },
    "joints": [
     [
@@ -522,7 +548,23 @@
      "stride": 0.4484
     }
    },
-   "groundShift": 0.0088
+   "footDrop": {
+    "idle": -0.0009,
+    "walk": -0.0001,
+    "run": 0.0028,
+    "walk_back": -0.0003,
+    "strafe_left": -0.0002,
+    "land": -0.0012
+   },
+   "groundShift": 0.0088,
+   "sources": [
+    "base_body",
+    "base_body_anim",
+    "clothing_tshirt",
+    "clothing_jeans",
+    "clothing_shoes",
+    "hair_short02"
+   ]
   },
   {
    "id": "f_casual_lead",
@@ -549,13 +591,13 @@
    },
    "hipHeight": 0.8693,
    "legLength": 0.862,
-   "eyeHeight": null,
-   "height": 1.6535,
+   "eyeHeight": 1.5397,
+   "height": 1.6526,
    "groundOffset": 0,
    "footClearanceRest": 0.0176,
    "tris": {
-    "lod0": 9799,
-    "lod1": 2400
+    "lod0": 7500,
+    "lod1": 2398
    },
    "joints": [
     [
@@ -696,7 +738,23 @@
      "stride": 0.3926
     }
    },
-   "groundShift": 0.0066
+   "footDrop": {
+    "idle": -0.0008,
+    "walk": -0.004,
+    "run": -0.0019,
+    "walk_back": -0.0027,
+    "strafe_left": -0.0013,
+    "land": -0.0019
+   },
+   "groundShift": 0.0066,
+   "sources": [
+    "base_body",
+    "base_body_anim",
+    "clothing_shirt",
+    "clothing_jeans",
+    "clothing_boots",
+    "hair_ponytail01"
+   ]
   },
   {
    "id": "m_officer",
@@ -722,12 +780,12 @@
    },
    "hipHeight": 0.9954,
    "legLength": 0.9873,
-   "eyeHeight": null,
+   "eyeHeight": 1.712,
    "height": 1.831,
    "groundOffset": 0,
    "footClearanceRest": 0.0204,
    "tris": {
-    "lod0": 9799,
+    "lod0": 7499,
     "lod1": 2400
    },
    "joints": [
@@ -869,7 +927,23 @@
      "stride": 0.4481
     }
    },
-   "groundShift": 0.0115
+   "footDrop": {
+    "idle": -0.0014,
+    "walk": 0.0005,
+    "run": 0.0024,
+    "walk_back": 0,
+    "strafe_left": -0.0004,
+    "land": -0.0016
+   },
+   "groundShift": 0.0115,
+   "sources": [
+    "base_body",
+    "base_body_anim",
+    "clothing_shirt",
+    "clothing_jeans",
+    "clothing_boots",
+    "hair_short04"
+   ]
   },
   {
    "id": "m_hoodie",
@@ -895,13 +969,13 @@
    },
    "hipHeight": 0.9427,
    "legLength": 0.9434,
-   "eyeHeight": null,
+   "eyeHeight": 1.6444,
    "height": 1.7838,
    "groundOffset": 0,
    "footClearanceRest": 0.0176,
    "tris": {
-    "lod0": 9799,
-    "lod1": 2399
+    "lod0": 7499,
+    "lod1": 2400
    },
    "joints": [
     [
@@ -1042,7 +1116,23 @@
      "stride": 0.4295
     }
    },
-   "groundShift": 0.0093
+   "footDrop": {
+    "idle": -0.0009,
+    "walk": -0.0019,
+    "run": -0.0021,
+    "walk_back": -0.0012,
+    "strafe_left": -0.0013,
+    "land": -0.0009
+   },
+   "groundShift": 0.0093,
+   "sources": [
+    "base_body",
+    "base_body_anim",
+    "clothing_hoodie",
+    "clothing_jeans",
+    "clothing_shoes",
+    "hair_afro01"
+   ]
   },
   {
    "id": "m_old_coat",
@@ -1060,7 +1150,7 @@
    ],
    "hair": "short02",
    "tints": {
-    "skin": "#d1a68c",
+    "skin": "#c89b7f",
     "top": "#e5e2da",
     "bottom": "#4b4a46",
     "shoes": "#3b2a1e",
@@ -1069,13 +1159,13 @@
    },
    "hipHeight": 0.8975,
    "legLength": 0.8775,
-   "eyeHeight": null,
+   "eyeHeight": 1.5492,
    "height": 1.6761,
    "groundOffset": 0,
    "footClearanceRest": 0.017,
    "tris": {
-    "lod0": 9800,
-    "lod1": 2397
+    "lod0": 7500,
+    "lod1": 2398
    },
    "joints": [
     [
@@ -1216,7 +1306,24 @@
      "stride": 0.4009
     }
    },
-   "groundShift": 0.008
+   "footDrop": {
+    "idle": -0.0021,
+    "walk": -0.0078,
+    "run": -0.0037,
+    "walk_back": -0.0068,
+    "strafe_left": -0.004,
+    "land": -0.0021
+   },
+   "groundShift": 0.008,
+   "sources": [
+    "base_body",
+    "base_body_anim",
+    "clothing_shirt",
+    "clothing_jeans",
+    "clothing_shoes",
+    "clothing_trenchcoat",
+    "hair_short02"
+   ]
   },
   {
    "id": "m_jacket",
@@ -1234,7 +1341,7 @@
    ],
    "hair": "short04",
    "tints": {
-    "skin": "#e0b8a0",
+    "skin": "#d1a084",
     "top": "#8c8c88",
     "bottom": "#222a38",
     "shoes": "#2a1f17",
@@ -1243,13 +1350,13 @@
    },
    "hipHeight": 1.0256,
    "legLength": 1.016,
-   "eyeHeight": null,
+   "eyeHeight": 1.756,
    "height": 1.8775,
    "groundOffset": 0,
    "footClearanceRest": 0.0208,
    "tris": {
-    "lod0": 9800,
-    "lod1": 2399
+    "lod0": 7499,
+    "lod1": 2397
    },
    "joints": [
     [
@@ -1390,7 +1497,24 @@
      "stride": 0.4608
     }
    },
-   "groundShift": 0.0116
+   "footDrop": {
+    "idle": -0.0014,
+    "walk": 0.001,
+    "run": 0.0033,
+    "walk_back": 0.0003,
+    "strafe_left": -0.0004,
+    "land": -0.0019
+   },
+   "groundShift": 0.0116,
+   "sources": [
+    "base_body",
+    "base_body_anim",
+    "clothing_tshirt",
+    "clothing_jeans",
+    "clothing_boots",
+    "clothing_jacket",
+    "hair_short04"
+   ]
   },
   {
    "id": "m_shorts",
@@ -1416,13 +1540,13 @@
    },
    "hipHeight": 0.8628,
    "legLength": 0.8569,
-   "eyeHeight": null,
+   "eyeHeight": 1.517,
    "height": 1.6388,
    "groundOffset": 0,
    "footClearanceRest": 0.0181,
    "tris": {
-    "lod0": 9798,
-    "lod1": 2399
+    "lod0": 7499,
+    "lod1": 2398
    },
    "joints": [
     [
@@ -1563,7 +1687,23 @@
      "stride": 0.3898
     }
    },
-   "groundShift": 0.0098
+   "footDrop": {
+    "idle": -0.0015,
+    "walk": -0.007,
+    "run": -0.005,
+    "walk_back": -0.0057,
+    "strafe_left": -0.0036,
+    "land": -0.0082
+   },
+   "groundShift": 0.0098,
+   "sources": [
+    "base_body",
+    "base_body_anim",
+    "clothing_tshirt",
+    "clothing_shorts",
+    "clothing_shoes",
+    "hair_short02"
+   ]
   },
   {
    "id": "f_skirt",
@@ -1589,13 +1729,13 @@
    },
    "hipHeight": 0.7817,
    "legLength": 0.7754,
-   "eyeHeight": null,
+   "eyeHeight": 1.4178,
    "height": 1.5279,
    "groundOffset": 0,
    "footClearanceRest": 0.0118,
    "tris": {
-    "lod0": 9799,
-    "lod1": 2400
+    "lod0": 7499,
+    "lod1": 2399
    },
    "joints": [
     [
@@ -1736,7 +1876,23 @@
      "stride": 0.3553
     }
    },
-   "groundShift": 0.0012
+   "footDrop": {
+    "idle": -0.0009,
+    "walk": -0.0094,
+    "run": -0.0067,
+    "walk_back": -0.0075,
+    "strafe_left": -0.0025,
+    "land": -0.0184
+   },
+   "groundShift": 0.0012,
+   "sources": [
+    "base_body",
+    "base_body_anim",
+    "clothing_tshirt",
+    "clothing_skirt",
+    "clothing_shoes",
+    "hair_long01"
+   ]
   },
   {
    "id": "f_dress",
@@ -1752,7 +1908,7 @@
    ],
    "hair": "bob02",
    "tints": {
-    "skin": "#e8c2aa",
+    "skin": "#d8aa8c",
     "top": "#2c4d63",
     "bottom": "#2c4d63",
     "shoes": "#2a1c16",
@@ -1761,12 +1917,12 @@
    },
    "hipHeight": 0.8296,
    "legLength": 0.8222,
-   "eyeHeight": null,
+   "eyeHeight": 1.4845,
    "height": 1.6043,
    "groundOffset": 0,
    "footClearanceRest": 0.0117,
    "tris": {
-    "lod0": 9799,
+    "lod0": 7500,
     "lod1": 2399
    },
    "joints": [
@@ -1908,7 +2064,22 @@
      "stride": 0.3759
     }
    },
-   "groundShift": 0.001
+   "footDrop": {
+    "idle": -0.0012,
+    "walk": -0.0069,
+    "run": -0.0046,
+    "walk_back": -0.0054,
+    "strafe_left": -0.0018,
+    "land": -0.0094
+   },
+   "groundShift": 0.001,
+   "sources": [
+    "base_body",
+    "base_body_anim",
+    "clothing_dress",
+    "clothing_shoes",
+    "hair_bob02"
+   ]
   },
   {
    "id": "f_old",
@@ -1926,7 +2097,7 @@
    ],
    "hair": "short02",
    "tints": {
-    "skin": "#d8b096",
+    "skin": "#cfa083",
     "top": "#b9c4cf",
     "bottom": "#4f4a52",
     "shoes": "#2e2420",
@@ -1935,13 +2106,13 @@
    },
    "hipHeight": 0.7419,
    "legLength": 0.7342,
-   "eyeHeight": null,
+   "eyeHeight": 1.3407,
    "height": 1.4538,
    "groundOffset": 0,
    "footClearanceRest": 0.0119,
    "tris": {
-    "lod0": 9799,
-    "lod1": 2400
+    "lod0": 7498,
+    "lod1": 2398
    },
    "joints": [
     [
@@ -2082,7 +2253,24 @@
      "stride": 0.3313
     }
    },
-   "groundShift": 0.0022
+   "footDrop": {
+    "idle": -0.0023,
+    "walk": -0.0183,
+    "run": -0.0128,
+    "walk_back": -0.0148,
+    "strafe_left": -0.0078,
+    "land": -0.0292
+   },
+   "groundShift": 0.0022,
+   "sources": [
+    "base_body",
+    "base_body_anim",
+    "clothing_shirt",
+    "clothing_skirt",
+    "clothing_shoes",
+    "clothing_jacket",
+    "hair_short02"
+   ]
   },
   {
    "id": "f_hoodie",
@@ -2108,13 +2296,13 @@
    },
    "hipHeight": 0.8474,
    "legLength": 0.8407,
-   "eyeHeight": null,
-   "height": 1.6308,
+   "eyeHeight": 1.5186,
+   "height": 1.6307,
    "groundOffset": 0,
    "footClearanceRest": 0.0122,
    "tris": {
-    "lod0": 9798,
-    "lod1": 2398
+    "lod0": 7499,
+    "lod1": 2399
    },
    "joints": [
     [
@@ -2255,7 +2443,23 @@
      "stride": 0.3857
     }
    },
-   "groundShift": 0.0012
+   "footDrop": {
+    "idle": -0.0007,
+    "walk": -0.0042,
+    "run": -0.0023,
+    "walk_back": -0.0029,
+    "strafe_left": -0.0018,
+    "land": -0.005
+   },
+   "groundShift": 0.0012,
+   "sources": [
+    "base_body",
+    "base_body_anim",
+    "clothing_hoodie",
+    "clothing_jeans",
+    "clothing_shoes",
+    "hair_ponytail01"
+   ]
   },
   {
    "id": "f_coat",
@@ -2282,13 +2486,13 @@
    },
    "hipHeight": 0.9176,
    "legLength": 0.91,
-   "eyeHeight": null,
+   "eyeHeight": 1.6118,
    "height": 1.7497,
    "groundOffset": 0,
    "footClearanceRest": 0.0187,
    "tris": {
-    "lod0": 9798,
-    "lod1": 2400
+    "lod0": 7500,
+    "lod1": 2399
    },
    "joints": [
     [
@@ -2429,7 +2633,180 @@
      "stride": 0.411
     }
    },
-   "groundShift": 0.0077
+   "footDrop": {
+    "idle": -0.0017,
+    "walk": -0.0038,
+    "run": -0.0015,
+    "walk_back": -0.0024,
+    "strafe_left": -0.0011,
+    "land": -0.0016
+   },
+   "groundShift": 0.0077,
+   "sources": [
+    "base_body",
+    "base_body_anim",
+    "clothing_tshirt",
+    "clothing_jeans",
+    "clothing_boots",
+    "clothing_trenchcoat",
+    "hair_afro01"
+   ]
+  }
+ ],
+ "sources": [
+  {
+   "id": "base_body",
+   "file": "base_body.glb (+ base_body.joints.json)",
+   "licence": "CC0-1.0",
+   "makehumanAssets": [
+    "young_caucasian_female",
+    "high-poly",
+    "lightblue",
+    "eyebrow001",
+    "eyelashes01"
+   ]
+  },
+  {
+   "id": "base_body_anim",
+   "file": "base_body_anim.glb (+ animations/*.json)",
+   "licence": "CC0-1.0",
+   "makehumanAssets": []
+  },
+  {
+   "id": "clothing_dress",
+   "file": "clothing_dress.glb",
+   "licence": "CC0-1.0",
+   "makehumanAssets": [
+    "female_casualsuit01"
+   ]
+  },
+  {
+   "id": "clothing_shirt",
+   "file": "clothing_shirt.glb",
+   "licence": "CC0-1.0",
+   "makehumanAssets": [
+    "male_casualsuit03"
+   ]
+  },
+  {
+   "id": "clothing_tshirt",
+   "file": "clothing_tshirt.glb",
+   "licence": "CC0-1.0",
+   "makehumanAssets": [
+    "male_casualsuit04"
+   ]
+  },
+  {
+   "id": "clothing_hoodie",
+   "file": "clothing_hoodie.glb",
+   "licence": "CC0-1.0",
+   "makehumanAssets": [
+    "male_casualsuit02"
+   ]
+  },
+  {
+   "id": "clothing_jeans",
+   "file": "clothing_jeans.glb",
+   "licence": "CC0-1.0",
+   "makehumanAssets": [
+    "male_casualsuit04"
+   ]
+  },
+  {
+   "id": "clothing_shorts",
+   "file": "clothing_shorts.glb",
+   "licence": "CC0-1.0",
+   "makehumanAssets": [
+    "male_casualsuit04"
+   ]
+  },
+  {
+   "id": "clothing_skirt",
+   "file": "clothing_skirt.glb",
+   "licence": "CC0-1.0",
+   "makehumanAssets": [
+    "female_elegantsuit01"
+   ]
+  },
+  {
+   "id": "clothing_boots",
+   "file": "clothing_boots.glb",
+   "licence": "CC0-1.0",
+   "makehumanAssets": [
+    "shoes03"
+   ]
+  },
+  {
+   "id": "clothing_shoes",
+   "file": "clothing_shoes.glb",
+   "licence": "CC0-1.0",
+   "makehumanAssets": [
+    "shoes01"
+   ]
+  },
+  {
+   "id": "clothing_jacket",
+   "file": "clothing_jacket.glb",
+   "licence": "CC0-1.0",
+   "makehumanAssets": [
+    "male_casualsuit05"
+   ]
+  },
+  {
+   "id": "clothing_trenchcoat",
+   "file": "clothing_trenchcoat.glb",
+   "licence": "CC0-1.0",
+   "makehumanAssets": [
+    "male_casualsuit05"
+   ]
+  },
+  {
+   "id": "hair_short02",
+   "file": "hair_short02.glb",
+   "licence": "CC0-1.0",
+   "makehumanAssets": [
+    "short02"
+   ]
+  },
+  {
+   "id": "hair_bob02",
+   "file": "hair_bob02.glb",
+   "licence": "CC0-1.0",
+   "makehumanAssets": [
+    "bob02"
+   ]
+  },
+  {
+   "id": "hair_long01",
+   "file": "hair_long01.glb",
+   "licence": "CC0-1.0",
+   "makehumanAssets": [
+    "long01"
+   ]
+  },
+  {
+   "id": "hair_ponytail01",
+   "file": "hair_ponytail01.glb",
+   "licence": "CC0-1.0",
+   "makehumanAssets": [
+    "ponytail01"
+   ]
+  },
+  {
+   "id": "hair_short04",
+   "file": "hair_short04.glb",
+   "licence": "CC0-1.0",
+   "makehumanAssets": [
+    "short04"
+   ]
+  },
+  {
+   "id": "hair_afro01",
+   "file": "hair_afro01.glb",
+   "licence": "CC0-1.0",
+   "makehumanAssets": [
+    "afro01"
+   ]
   }
  ]
 }

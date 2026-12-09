@@ -1,6 +1,7 @@
 // Builds one variant's full-resolution merged mesh on the 23-joint skeleton.
 import { loadGlb, loadSkeleton, readJson } from './source.mjs';
 import { influences, morphPrim, jointHeads, localTranslations } from './morph.mjs';
+import { dropOccluded, dropEnclosed, triGrid, coveredVerts, rayHit } from './occlude.mjs';
 
 export const KEEP_JOINTS = [
   'Root', 'pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'head',
@@ -98,6 +99,9 @@ export async function assembleVariant(v, opts = {}) {
       list.forEach(([j, w], k) => { part.joints[i * 4 + k] = j; part.weights[i * 4 + k] = w / sum; });
     }
   }
+  // Inner surfaces that an outer garment covers from every street view are removed (see occlude.mjs).
+  const occluded = opts.occlude === false ? {} : dropOccluded(parts);
+  if (opts.occlude !== false) occluded.skinInTube = dropEnclosed(parts);
   // Free cloth (coat / dress / skirt hems) is simulated in the source viewer; here it is only skinned.
   // Free vertices below the hip are rebound to the legs (thigh -> calf towards the hem) so a swinging
   // leg carries the hem instead of passing through it.
@@ -112,7 +116,7 @@ export async function assembleVariant(v, opts = {}) {
       const x = part.pos[i * 3], y = part.pos[i * 3 + 1];
       const hipY = Math.min(heads.thigh_l[1], heads.thigh_r[1]);
       if (y >= hipY) continue;
-      const band = part.item?.id === 'trenchcoat' ? 0.07 : 0.16; // open coat splits, closed skirts stretch
+      const band = part.item?.id === 'trenchcoat' ? 0.07 : 0.06; // narrow centre band: each leg carries its half of the hem, the centre stretches
       const a = Math.min(1, Math.max(0, 0.5 + x / band)); // share of the left leg (+X = character's left)
       const target = new Map();
       for (const [side, share] of [['l', a], ['r', 1 - a]]) {
@@ -125,7 +129,7 @@ export async function assembleVariant(v, opts = {}) {
       }
       const kneeY = (heads.calf_l[1] + heads.calf_r[1]) / 2;
       const above = Math.min(1, Math.max(0, (hipY - y) / Math.max(0.05, hipY - kneeY)));
-      const t = Math.min(1, above / 0.45);
+      const t = Math.min(1, above / 0.3);
       const blend = (1 - pin[i]) * t * t * (3 - 2 * t);
       const acc = new Map();
       for (let k = 0; k < 4; k++) {
@@ -138,30 +142,44 @@ export async function assembleVariant(v, opts = {}) {
       for (let k = 0; k < 4; k++) { part.joints[i * 4 + k] = list[k]?.[0] ?? 0; part.weights[i * 4 + k] = list[k] ? list[k][1] / sum : 0; }
     }
   }
-  // Long hair below the neck is skinned to the head only in the source; blend it towards the upper spine
-  // so a head turn swings the hair over the back instead of through the shoulders.
+  // Long hair is skinned to the head only in the source. Below the head joint (skull base) blend it towards the
+  // neck and upper spine, so a nod or head turn swings the hair over the back instead of lifting it off the
+  // shoulders like a flap.
   const J = (n) => KEEP_JOINTS.indexOf(n);
-  const neckY = heads.neck_01[1];
+  const headY = heads.head[1], shoulderY = heads.spine_03[1];
   for (const part of parts) {
     if (part.kind !== 'hair') continue;
     for (let i = 0; i < part.pos.length / 3; i++) {
-      const t = Math.min(1, Math.max(0, (neckY + 0.02 - part.pos[i * 3 + 1]) / 0.14));
+      const t = Math.min(1, Math.max(0, (headY - part.pos[i * 3 + 1]) / Math.max(0.05, headY - shoulderY)));
       if (t <= 0) continue;
-      const blend = t * t * (3 - 2 * t) * 0.85;
+      const blend = t * t * (3 - 2 * t) * 0.9;
       const acc = new Map();
       for (let k = 0; k < 4; k++) {
         const w = part.weights[i * 4 + k];
         if (w > 0) acc.set(part.joints[i * 4 + k], (acc.get(part.joints[i * 4 + k]) || 0) + w * (1 - blend));
       }
-      acc.set(J('spine_03'), (acc.get(J('spine_03')) || 0) + blend * 0.7);
-      acc.set(J('neck_01'), (acc.get(J('neck_01')) || 0) + blend * 0.3);
+      const toSpine = Math.min(1, t * 1.4);
+      acc.set(J('spine_03'), (acc.get(J('spine_03')) || 0) + blend * toSpine * 0.75);
+      acc.set(J('neck_01'), (acc.get(J('neck_01')) || 0) + blend * (1 - toSpine * 0.75));
       const list = [...acc.entries()].filter((e) => e[1] > 1e-4).sort((x, z) => z[1] - x[1]).slice(0, 4);
       const sum = list.reduce((u, e) => u + e[1], 0);
       for (let k = 0; k < 4; k++) { part.joints[i * 4 + k] = list[k]?.[0] ?? 0; part.weights[i * 4 + k] = list[k] ? list[k][1] / sum : 0; }
     }
   }
+  // Scalp under the hair: skin vertices above the brows that hair covers within 5 cm. The bake paints those
+  // triangles with an opaque hair texel (a hair cap), so a thinned LOD hair never shows a bald skin patch.
+  const hair = parts.find((p) => p.kind === 'hair');
+  const skin = parts.find((p) => p.kind === 'skin');
+  if (hair && skin) {
+    const brows = parts.find((p) => p.kind === 'brow');
+    let browTop = heads.head[1];
+    if (brows) for (let i = 1; i < brows.pos.length; i += 3) browTop = Math.max(browTop, brows.pos[i]);
+    const grid = triGrid([{ pos: hair.pos, index: hair.index }]);
+    const hy = (i) => (skin.pos[i * 3 + 1] > browTop + 0.008 ? (hair.style.id === 'afro01' ? 0.09 : 0.05) : 0);
+    skin.scalp = coveredVerts(skin, grid, hy, 0.35);
+  }
   insetCovered(parts, opts.inset ?? 0.006);
-  return { parts: parts.filter((p) => p.index.length), heads, skel, inf, items };
+  return { parts: parts.filter((p) => p.index.length), heads, skel, inf, items, occluded };
 }
 
 /** 23-joint skeleton for a body: parent indices, rest rotations (unchanged), local translations. */
@@ -203,6 +221,8 @@ export function insetCovered(parts, inset) {
       }
     }
     const n = inner.pos.length / 3;
+    inner.cover = new Float32Array(n);
+    const outerGrid = triGrid(outer.map((g) => ({ pos: g.pos, index: g.index })));
     for (let i = 0; i < n; i++) {
       const px = inner.pos[i * 3], py = inner.pos[i * 3 + 1], pz = inner.pos[i * 3 + 2];
       const nx = inner.nrm[i * 3], ny = inner.nrm[i * 3 + 1], nz = inner.nrm[i * 3 + 2];
@@ -221,6 +241,8 @@ export function insetCovered(parts, inset) {
       if (best === Infinity || best > cell) continue;
       const f = 1 - best / cell;
       const push = inset * f * f * (3 - 2 * f);
+      // The LOD bake pushes inner layers further in by this factor, where the outer garment lies right in front.
+      if (rayHit(outerGrid, [px, py, pz], [nx, ny, nz], 0.05) !== Infinity) inner.cover[i] = f * f * (3 - 2 * f);
       inner.pos[i * 3] -= nx * push; inner.pos[i * 3 + 1] -= ny * push; inner.pos[i * 3 + 2] -= nz * push;
     }
   }
