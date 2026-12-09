@@ -9,6 +9,8 @@ import {RenderTiming} from './core/renderTiming';
 import {ShadowRefresh} from './core/shadowRefresh';
 import {attachStaticShadowBatches} from './core/staticShadowBatches';
 import {CascadedSun,WorldPostFX} from './core/worldPostFX';
+import {lookControls} from './core/lookControls';
+import {setSunState} from './core/sunState';
 import {SkyEnvironment,skyEnvironmentIntensity} from './core/skyEnvironment';
 import {applyExposure,REFLECTION_EXCLUDED_LAYER,WetPuddles} from './core/remasterRendering';
 import {angleDelta,clamp,STEP} from './core/time';
@@ -1851,6 +1853,8 @@ function draw(dt:number,interpolation:number){
     cameraFrame(dt,alpha,renderTime);camera.updateMatrixWorld();
     const outdoor=!activities.interior||screen==='main';
     const ultraGraphics=!graphics.software&&!legacyGraphicsQuery&&graphicsPreset==='ultra';
+    const lookFX=!graphics.software&&!legacyGraphicsQuery&&(graphicsPreset==='high'||ultraGraphics);
+    lookControls.ao.value=lookControls.lock.ao??(lookFX?1:0);lookControls.reflections.value=lookControls.lock.reflections??(lookFX?1:0);
     weather.prepareFrame(camera,quality,graphics.software,outdoor,STEP*(1-alpha));
     city.update(camera.position.x,camera.position.z,outdoor?distance:1,weather.night,weather.wet,renderTime,camera,weather.groundLight,t,ultraGraphics);
     regionalLife.update(weather.hour,renderTime,camera.position.x,camera.position.z,outdoor);
@@ -1880,6 +1884,7 @@ function draw(dt:number,interpolation:number){
     }
     winter.update(dt,outdoor&&winterEnabled?weather.night:0,graphics.software?'performance':quality,camera);
     applyExposure(renderer,weather.hour,weather.wet);
+    setSunState(weather.sunDirection,weather.sunColor);
     if(skyLight){
       const haze=weather.fogRange;
       skyLight.update(weather.sunDirection,weather.horizonColor,outdoor?skyEnvironmentIntensity:0,renderTime);
@@ -1971,7 +1976,7 @@ function draw(dt:number,interpolation:number){
     if(!outdoor)activities.prepareInteriorView(models,camera,renderTime,visible);
     contactShadows.finish();models.finish();
     const shadows=renderer.shadowMap;
-    regionalPostFX=!graphics.software&&!legacyGraphicsQuery&&(graphicsPreset==='high'||ultraGraphics);
+    regionalPostFX=lookFX;
     regionalCascades=regionalPostFX&&outdoor&&shadows.enabled;
     // Interiors sit outside the outdoor map and have no sun-shadow casters.
     if(shadows.enabled&&outdoor&&shadowRefresh.update(t,player.x,player.z,camera.matrixWorld.elements,quality,weather.wet,cameraCut)){
@@ -2121,7 +2126,7 @@ function streetProof(){
     vehicle:car?{id:car.id,scooter:car.scooter,doorOpen:car.doorAngle(t)}:null,
     driverExitCount:traffic.activeDriverExits,street:peds.list.map((_,index)=>peds.streetMood(index))};
 }
-Object.assign(window,{__game:{debug:()=>({...debug(),quality,graphicsPreset,softwareRenderer:graphics.software,adapter:graphics.adapter,drawDistance:distance,renderTiming:renderTiming?.stats,...(inspect?{vehicleStyle:car?{paint:car.paintOverride,decal:car.decal}:null}:{}),...(renderTiming?{rainSegments:weather.rainSegments,puddles:puddles.stats}:{})}),trafficAround,...(inspect?{vantage,landmarkView,stress,pursuitBenchmark,pursuitProof,clock:()=>t,solidProof,waterProof,streetProof,stageStreetDriver,stageStreetWalker,hudProof:()=>ui.hudProof(),isolateCollisionFixture,collisionSample,collisionTrace:()=>collisionTrace,auditTraffic:()=>auditTraffic(graph),auditOsm:verifyGraft,travel:foot,relayPanel:()=>{const s=planningSites;foot(s.panel.x,s.panel.z);const a=planningActor();planning.advance({...a,x:s.casing.x,z:s.casing.z});if(!planning.view(a).assist)planning.inviteAssist();return planning.advance(planningActor())?.kind??null},relayView:()=>{const v=planning.view(planningActor());return {stage:v.stage,assist:v.assist,board:v.board}},doors,save:store,reset:()=>start(false,false),setHour:(h:number)=>{weather.hour=h},race:()=>races.hud,suspension:()=>({vehicle:physics.kind,grounded:physics.grounded}),fieldFixture,look:(x:number,z:number,yaw:number,p=.3)=>{foot(x,z,yaw);viewYaw=yaw;pitch=p;snap=true;weather.hour=15.2},landmarks:()=>({safe:safeZones.label,campus:safeZones.current?.id??'',combat:combatOK(),gearVisible,district:hud.district,...landmarkFun.save()}),phone:()=>phone.state,gear:()=>gear.snapshot(),waypoint:()=>ui.waypoint,regional:()=>({lead:regionalStory.lead.id,story:regionalStory.save(player.health),plan:planning.view(planningActor()),training:{...training.view(trainingActor()),targets:training.targets,clears:training.clears},water:water.mode,air:air.mode,airStage:air.stage}),lights:()=>({...winter.stats,visible:winter.group.visible}),rain:()=>weather.captureRain(player.x,player.z),wanted:(n:number)=>wanted.set(n),kit:()=>encounters.save(),drive:(x:number,z:number,yaw:number,speed:number)=>{foot(x,z,yaw);const v=traffic.offer('Courier',x,z,yaw);v.speed=speed;v.vx=Math.sin(yaw)*speed;v.vz=Math.cos(yaw)*speed;ride(v)},peds:()=>peds.list.map((p,i)=>({i,x:p.x,z:p.z,active:p.active,cop:!!p.cop,mood:encounters.moodOf(i)}))}: {})}});
+Object.assign(window,{__game:{debug:()=>({...debug(),quality,graphicsPreset,softwareRenderer:graphics.software,adapter:graphics.adapter,drawDistance:distance,renderTiming:renderTiming?.stats,...(inspect?{vehicleStyle:car?{paint:car.paintOverride,decal:car.decal}:null}:{}),...(renderTiming?{rainSegments:weather.rainSegments,puddles:puddles.stats}:{})}),trafficAround,...(inspect?{fx:lookControls,vantage,landmarkView,stress,pursuitBenchmark,pursuitProof,clock:()=>t,solidProof,waterProof,streetProof,stageStreetDriver,stageStreetWalker,hudProof:()=>ui.hudProof(),isolateCollisionFixture,collisionSample,collisionTrace:()=>collisionTrace,auditTraffic:()=>auditTraffic(graph),auditOsm:verifyGraft,travel:foot,relayPanel:()=>{const s=planningSites;foot(s.panel.x,s.panel.z);const a=planningActor();planning.advance({...a,x:s.casing.x,z:s.casing.z});if(!planning.view(a).assist)planning.inviteAssist();return planning.advance(planningActor())?.kind??null},relayView:()=>{const v=planning.view(planningActor());return {stage:v.stage,assist:v.assist,board:v.board}},doors,save:store,reset:()=>start(false,false),setHour:(h:number)=>{weather.hour=h},race:()=>races.hud,suspension:()=>({vehicle:physics.kind,grounded:physics.grounded}),fieldFixture,look:(x:number,z:number,yaw:number,p=.3)=>{foot(x,z,yaw);viewYaw=yaw;pitch=p;snap=true;weather.hour=15.2},landmarks:()=>({safe:safeZones.label,campus:safeZones.current?.id??'',combat:combatOK(),gearVisible,district:hud.district,...landmarkFun.save()}),phone:()=>phone.state,gear:()=>gear.snapshot(),waypoint:()=>ui.waypoint,regional:()=>({lead:regionalStory.lead.id,story:regionalStory.save(player.health),plan:planning.view(planningActor()),training:{...training.view(trainingActor()),targets:training.targets,clears:training.clears},water:water.mode,air:air.mode,airStage:air.stage}),lights:()=>({...winter.stats,visible:winter.group.visible}),rain:()=>weather.captureRain(player.x,player.z),wanted:(n:number)=>wanted.set(n),kit:()=>encounters.save(),drive:(x:number,z:number,yaw:number,speed:number)=>{foot(x,z,yaw);const v=traffic.offer('Courier',x,z,yaw);v.speed=speed;v.vx=Math.sin(yaw)*speed;v.vz=Math.cos(yaw)*speed;ride(v)},peds:()=>peds.list.map((p,i)=>({i,x:p.x,z:p.z,active:p.active,cop:!!p.cop,mood:encounters.moodOf(i)}))}: {})}});
 if(parameters.has('padverify'))Object.assign(window,{__padProof:()=>({
   product:'bta-6ix',screen,vehicle:car?.kind??'',x:player.x,z:player.z,yaw:player.yaw,speed:car?.speed??0,
   input:{...input.driving,scheme:input.pad.scheme,profile:input.pad.name,lookX:input.pad.lookX,lookY:input.pad.lookY},

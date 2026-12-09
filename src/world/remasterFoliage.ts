@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {sunState} from '../core/sunState';
 import {installRegionalGrass} from './regionalGrass';
 
 export type FoliageQuality = 'performance' | 'balanced' | 'cinematic';
@@ -482,6 +483,7 @@ export function installOzarkFoliage(scene:T.Scene,software=false):(dt:number,qua
     envMapIntensity:0,
   });
   material.name='ozark-canopy-leaves';
+  material.roughness=.74;
 
   const simpleLeaves=new T.MeshLambertMaterial({
     map:sheet.map,
@@ -517,7 +519,9 @@ attribute vec3 aWind;`);
   };
   material.onBeforeCompile=shader=>{
     wind(shader);
-    shader.fragmentShader=shader.fragmentShader
+    shader.uniforms.sunDirection=sunState.direction;
+    shader.uniforms.sunColor=sunState.color;
+    shader.fragmentShader='uniform vec3 sunDirection, sunColor;\n'+shader.fragmentShader
       .replace('#include <roughnessmap_fragment>',`
 vec4 leafDetail = texture2D(normalMap, vNormalMapUv);
 float roughnessFactor = roughness * leafDetail.a;
@@ -526,7 +530,13 @@ float roughnessFactor = roughness * leafDetail.a;
 vec3 mapN = leafDetail.xyz * 2.0 - 1.0;
 mapN.xy *= normalScale;
 normal = normalize(tbn * mapN);
-`);
+`)
+      .replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
+{
+  vec3 sunView = normalize((viewMatrix * vec4(sunDirection, 0.0)).xyz);
+  float leafGlint = pow(max(dot(normal, normalize(geometryViewDir + sunView)), 0.0), 46.0) * smoothstep(-0.02, 0.10, sunDirection.y);
+  reflectedLight.directSpecular += sunColor * sunColor * leafGlint * 2.6;
+}`);
   };
   simpleLeaves.onBeforeCompile=wind;
 

@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {rand, routeDistance, tireRoadDistance} from './mapData'
 import {bench, roofBox, tree, type Fabric} from './props'
+import {sunState} from '../core/sunState'
 
 type Point = [x: number, y: number, z: number]
 type Quad = [Point, Point, Point, Point]
@@ -116,12 +117,23 @@ class PavilionSurfaces {
     const material = new T.MeshLambertMaterial({map, vertexColors: true, side: T.DoubleSide})
     material.onBeforeCompile = shader => {
       shader.uniforms.pavilionNight = night
+      shader.uniforms.sunDirection = sunState.direction
+      shader.uniforms.sunColor = sunState.color
       shader.vertexShader = 'attribute float pavilionGlow;\nvarying float vPavilionGlow;\n' + shader.vertexShader.replace(
         '#include <color_vertex>', '#include <color_vertex>\nvPavilionGlow = pavilionGlow;',
       )
-      shader.fragmentShader = 'uniform float pavilionNight;\nvarying float vPavilionGlow;\n' + shader.fragmentShader.replace(
+      shader.fragmentShader = 'uniform float pavilionNight;\nuniform vec3 sunDirection, sunColor;\nvarying float vPavilionGlow;\n'
+        + shader.fragmentShader.replace(
         '#include <emissivemap_fragment>',
-        '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.0, 0.56, 0.16) * pavilionNight * vPavilionGlow;',
+        `#include <emissivemap_fragment>
+        vec3 eye = normalize(vViewPosition);
+        vec3 reflected = inverseTransformDirection(reflect(-eye, normal), viewMatrix);
+        float fresnel = pow(1.0 - max(0.0, dot(normal, eye)), 4.0);
+        float glint = pow(max(dot(reflected, sunDirection), 0.0), 210.0) * smoothstep(-0.02, 0.10, sunDirection.y);
+        vec3 halfDir = normalize(eye + sunDirection);
+        float lobe = pow(max(dot(normal, halfDir), 0.0), 40.0) * smoothstep(-0.02, 0.10, sunDirection.y);
+        totalEmissiveRadiance += sunColor * (glint * 34.0 * fresnel + lobe * 9.0);
+        totalEmissiveRadiance += vec3(1.0, 0.56, 0.16) * pavilionNight * vPavilionGlow;`,
       )
     }
     const mesh = new T.Mesh(geometry, material)
@@ -163,6 +175,8 @@ function refinedPavilions(base: T.BufferGeometry, packed: {indices: number[]; su
   const material = new T.MeshLambertMaterial({map, vertexColors: true, side: T.DoubleSide})
   material.onBeforeCompile = shader => {
     shader.uniforms.pavilionNight = night
+    shader.uniforms.sunDirection = sunState.direction
+    shader.uniforms.sunColor = sunState.color
     shader.vertexShader = /* glsl */ `attribute float pavilionGlow;
     attribute float pavilionFinish;
     attribute vec2 pavilionPanel;
@@ -173,6 +187,7 @@ function refinedPavilions(base: T.BufferGeometry, packed: {indices: number[]; su
       vPavilionFinish = pavilionFinish;
       vPavilionPanel = pavilionPanel;`)}`
     shader.fragmentShader = /* glsl */ `uniform float pavilionNight;
+    uniform vec3 sunDirection, sunColor;
     varying float vPavilionGlow, vPavilionFinish;
     varying vec2 vPavilionPanel;
 
@@ -213,12 +228,17 @@ function refinedPavilions(base: T.BufferGeometry, packed: {indices: number[]; su
         float interior = .44 + .49 * shade;
         vec3 tint = mix(diffuseColor.rgb * interior, skyTint, .27 + fresnel * .38);
         diffuseColor.rgb = mix(tint, vec3(.07, .079, .077), frame * .87);
+        float glint = pow(max(dot(reflected, sunDirection), 0.0), 210.0) * smoothstep(-0.02, 0.10, sunDirection.y);
+        totalEmissiveRadiance += sunColor * glint * 34.0 * fresnel * (1.0 - frame);
         totalEmissiveRadiance += skyTint * (.12 + .26 * fresnel) * (1.0 - frame);
         glow *= (.55 + shade * .42) * (1.0 - frame * .90);
       } else if (thinRib) {
         diffuseColor.rgb *= .64;
         glow *= .68;
       }
+      vec3 halfDir = normalize(eye + sunDirection);
+      float finishGlint = pow(max(dot(normal, halfDir), 0.0), 40.0) * smoothstep(-0.02, 0.10, sunDirection.y);
+      totalEmissiveRadiance += sunColor * finishGlint * 9.0;
       totalEmissiveRadiance += vec3(1.0, .56, .16) * pavilionNight * glow;
     `)}`
   }

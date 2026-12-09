@@ -5,6 +5,7 @@ import {
   Vector2, Vector3, WebGLRenderer, WebGLRenderTarget,
 } from 'three';
 import { CSM } from 'three/addons/csm/CSM.js';
+import { lookControls } from './lookControls';
 
 // All of our cascade lights have the same color and direction. Accumulate
 // their shadow weights before evaluating the material's direct lighting.
@@ -48,7 +49,7 @@ const singleSunlight = /* glsl */ `#if defined( USE_SHADOWMAP ) && defined( CSM_
 const fragmentShader = /* glsl */ `
   uniform sampler2D worldColor, worldDepth;
   uniform vec2 texelSize, clipPlanes, viewPlane;
-  uniform float brightThreshold, fogDensity, fogHeight, fogFalloff, gradeStrength, edgeStrength;
+  uniform float brightThreshold, fogDensity, fogHeight, fogFalloff, gradeStrength, edgeStrength, aoStrength;
   uniform vec3 cameraPos, cameraRight, cameraUp, cameraForward, sunDir, sunTint, hazeColor;
   varying vec2 screenUv;
 
@@ -83,6 +84,57 @@ const fragmentShader = /* glsl */ `
 
   vec3 viewRay(vec2 ndc) {
     return normalize(cameraForward + cameraRight * ndc.x * viewPlane.x + cameraUp * ndc.y * viewPlane.y);
+  }
+
+  vec3 pointAt(vec2 uv) {
+    float z = depthAt(uv);
+    vec3 dir = viewRay(uv * 2. - 1.);
+    return cameraPos + dir * (z / max(dot(dir, cameraForward), .15));
+  }
+
+  vec3 normalAt(vec2 uv) {
+    vec2 gap = texelSize * 1.5;
+    vec3 origin = pointAt(uv);
+    return normalize(cross(pointAt(uv + vec2(gap.x, 0.)) - origin, pointAt(uv + vec2(0., gap.y)) - origin));
+  }
+
+  /**
+   * Horizon-style occlusion in a 0.8 m contact shell. A spun six-direction
+   * fan at two reaches reads curbs, wheel wells and wall meetings; the two
+   * reach scales keep near contact dark without scalloping the ground.
+   */
+  float ambientOcclusion(vec2 uv, float depth) {
+    vec3 point = pointAt(uv);
+    vec3 normal = normalAt(uv);
+    float radius = .9;
+    float spin = fract(sin(dot(uv * texelSize.yx, vec2(12.9898, 78.233))) * 43758.5453) * 6.2831853;
+    float scale = .5 / (depth * viewPlane.y);
+    float occlusion = 0.;
+    for (int i = 0; i < 6; i++) {
+      float angle = float(i) * 1.0471976 + spin;
+      vec2 axis = vec2(cos(angle), sin(angle));
+      for (int j = 1; j < 3; j++) {
+        vec3 samplePoint = pointAt(uv + axis * (radius * scale * .45 * float(j)));
+        vec3 offset = samplePoint - point;
+        float reach = length(offset);
+        occlusion += max(0., dot(normal, offset / max(reach, 1e-4)) - .035) *
+          (1. - smoothstep(.15 * radius, radius, reach));
+      }
+    }
+    return clamp(1. - occlusion * aoStrength * .85, .3, 1.);
+  }
+
+  /**
+   * Depth-aware 3/4-resolution upsample: the AO field is evaluated on a coarse
+   * lattice cell centre and reinterpreted at full resolution only where the
+   * cell straddles a silhouette, so halos stay off object outlines.
+   */
+  float contactAmbient(float depth) {
+    vec2 grid = texelSize * (4. / 3.);
+    vec2 coarse = (floor(screenUv / grid) + .5) * grid;
+    float coarseDepth = depthAt(coarse);
+    return abs(coarseDepth - depth) < max(.08, depth * .025) && coarseDepth < clipPlanes.y * .995
+      ? ambientOcclusion(coarse, coarseDepth) : ambientOcclusion(screenUv, depth);
   }
 
   /** Optical depth through exponential height fog along a slanted ray. */
@@ -138,6 +190,7 @@ const fragmentShader = /* glsl */ `
       ca = mix(ca, airTint, air); cb = mix(cb, airTint, air);
       cc = mix(cc, airTint, air); cd = mix(cd, airTint, air);
       float da = depthAt(a), db = depthAt(b), dc = depthAt(c), dd = depthAt(d);
+      if (aoStrength > 0.) center *= contactAmbient(depth);
       if (depth < 92.0) {
         float occlusion = contact(depth, da) + contact(depth, db) + contact(depth, dc) + contact(depth, dd);
         center *= 1.0 - occlusion * .052 * (1.0 - smoothstep(31.0, 92.0, depth));
@@ -197,6 +250,7 @@ export class WorldPostFX {
   private readonly hazeColor = new Color(.70, .76, .82);
   private readonly atmosphere = { fogDensity: { value: 0 }, fogHeight: { value: 0 },
     fogFalloff: { value: 55 }, grade: { value: 1 }, edge: { value: 1 } };
+  private readonly aoStrength = { value: 0 };
   private target?: WebGLRenderTarget;
   private pass?: { scene: Scene; camera: Camera; mesh: Mesh<BufferGeometry, ShaderMaterial> };
 
@@ -237,6 +291,7 @@ export class WorldPostFX {
         fogDensity: this.atmosphere.fogDensity, fogHeight: this.atmosphere.fogHeight,
         fogFalloff: this.atmosphere.fogFalloff,
         gradeStrength: this.atmosphere.grade, edgeStrength: this.atmosphere.edge,
+        aoStrength: this.aoStrength,
       },
       depthTest: false, depthWrite: false, fog: false,
       vertexShader: /* glsl */ `
@@ -264,6 +319,7 @@ export class WorldPostFX {
       return;
     }
 
+    this.aoStrength.value = lookControls.ao.value;
     const pass = this.pass ??= this.createPass();
     const target = this.target!;
     const size = renderer.getDrawingBufferSize(this.canvasSize);

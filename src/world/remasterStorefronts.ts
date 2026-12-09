@@ -3,6 +3,8 @@ import {showroomDepth,storefrontBays} from './shopDepth'
 import {isHistoricChurch} from './downtownLandmarks'
 import {buildings, type Footprint} from './mapData'
 import {NeonSigns} from './neonSigns'
+import {lookControls} from '../core/lookControls'
+import {sunState} from '../core/sunState'
 
 type Item = {m: Float32Array; color: T.Color; cell: number; detail: boolean}
 type Batch = {geometry: T.BufferGeometry; material: T.Material; cells: boolean; mesh?: T.InstancedMesh; items: Item[]; next: Item[]}
@@ -131,35 +133,6 @@ function interiorAtlas(software: boolean) {
   return map
 }
 
-function reflectionMap() {
-  const c = document.createElement('canvas')
-  c.width = 256; c.height = 256
-  const g = c.getContext('2d')!
-  g.clearRect(0, 0, 256, 256)
-  const sky = g.createLinearGradient(0, 0, 0, 256)
-  sky.addColorStop(0, 'rgba(196,224,230,.52)')
-  sky.addColorStop(.45, 'rgba(150,182,186,.16)')
-  sky.addColorStop(1, 'rgba(255,214,164,.05)')
-  g.fillStyle = sky; g.fillRect(0, 0, 256, 256)
-  // A distant cornice and its windows break up the reflection near the eye line.
-  g.fillStyle = 'rgba(122,147,143,.17)'; g.fillRect(0, 147, 256, 37)
-  g.fillStyle = 'rgba(206,222,214,.21)'; g.fillRect(0, 145, 256, 3)
-  for (let x = 7; x < 256; x += 23) {
-    g.fillStyle = 'rgba(91,125,131,.18)'; g.fillRect(x, 153, 11, 20)
-    g.fillStyle = 'rgba(212,224,210,.19)'; g.fillRect(x - 1, 173, 13, 2)
-  }
-  for (const [x, w, a] of [[38, 22, .20], [104, 13, .13], [176, 30, .17]]) {
-    const s = g.createLinearGradient(x, 0, x + w, 256)
-    s.addColorStop(0, `rgba(232,244,244,${a})`)
-    s.addColorStop(.65, `rgba(208,226,228,${a * .4})`)
-    s.addColorStop(1, 'rgba(208,226,228,0)')
-    g.fillStyle = s; g.fillRect(x, 0, w, 256)
-  }
-  const map = new T.CanvasTexture(c)
-  map.colorSpace = T.SRGBColorSpace
-  return map
-}
-
 function spillMap() {
   const c = document.createElement('canvas')
   c.width = 128; c.height = 128
@@ -199,8 +172,7 @@ export class Storefronts {
   private readonly direction = new T.Vector3()
   private previousProjection = 0
   private readonly backMat: T.MeshBasicMaterial | T.MeshLambertMaterial
-  private readonly glassMat: T.MeshPhongMaterial
-  private readonly glassReflection = {value: .07}
+  private readonly glassMat: T.MeshPhongMaterial | T.MeshPhysicalMaterial
   private readonly glowMat: T.MeshLambertMaterial
   private readonly trimMat: T.MeshLambertMaterial
   private readonly spillMat: T.MeshBasicMaterial
@@ -222,19 +194,24 @@ export class Storefronts {
       )
     }
     this.backMat.customProgramCacheKey = () => software ? 'storefront-lightweight-back' : 'storefront-back'
-    this.glassMat = new T.MeshPhongMaterial({map: software ? null : reflectionMap(), color: 0xa9bcb8, specular: 0xdfeeea, shininess: 120, transparent: true, opacity: .20, depthWrite: false})
-    if (!software) {
+    // The pane reflects the same PMREM sky probe as the rest of the world.
+    // Its Fresnel term comes from the physical environment BRDF, so grazing
+    // shopfronts pick up the horizon while head-on panes stay see-through.
+    this.glassMat = software
+      ? new T.MeshPhongMaterial({color: 0xa9bcb8, specular: 0xdfeeea, shininess: 120, transparent: true, opacity: .20, depthWrite: false})
+      : new T.MeshPhysicalMaterial({color: 0xa9bcb8, roughness: .045, metalness: 0, clearcoat: 1,
+        clearcoatRoughness: .04, transparent: true, opacity: .26, depthWrite: false, envMapIntensity: 1.5})
+    if (this.glassMat instanceof T.MeshPhysicalMaterial) {
       this.glassMat.onBeforeCompile = shader => {
-        shader.uniforms.storefrontReflection = this.glassReflection
-        shader.fragmentShader = `uniform float storefrontReflection;\n${shader.fragmentShader}`
-          .replace('#include <map_fragment>', 'vec4 paneReflection = texture2D(map, vMapUv);')
-          .replace('#include <emissivemap_fragment>', `
-            float angle = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
-            float reflectance = storefrontReflection * (0.58 + 0.92 * angle * angle);
-            totalEmissiveRadiance += paneReflection.rgb * paneReflection.a * reflectance / opacity;
-          `)
+        shader.uniforms.sunDirection = sunState.direction
+        shader.uniforms.sunColor = sunState.color
+        shader.fragmentShader = 'uniform vec3 sunDirection, sunColor;\n' + shader.fragmentShader.replace(
+          '#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+          vec3 sunView = normalize((viewMatrix * vec4(sunDirection, 0.0)).xyz);
+          float paneGlint = pow(max(dot(normal, normalize(normalize(vViewPosition) + sunView)), 0.0), 140.0) * smoothstep(-0.02, 0.10, sunDirection.y);
+          totalEmissiveRadiance += sunColor * paneGlint * 260.0;`)
       }
-      this.glassMat.customProgramCacheKey = () => 'storefront-glass-reflection'
+      this.glassMat.customProgramCacheKey = () => 'storefront-sun-glint'
     }
     this.glowMat = new T.MeshLambertMaterial({emissive: 0xffffff, emissiveIntensity: .1})
     this.glowMat.onBeforeCompile = s => {
@@ -493,9 +470,12 @@ export class Storefronts {
     this.backMat.emissiveIntensity = .34 + 1.86 * n
     this.glowMat.emissiveIntensity = .30 + 2.6 * n
     this.trimMat.emissiveIntensity = this.glowMat.emissiveIntensity
-    this.glassMat.opacity = .23 - .09 * n
-    this.glassMat.specular.setRGB(.78 + .12 * w, .85 + .08 * w, .84 + .08 * w)
-    this.glassReflection.value = .07 + .05 * n + .16 * w
+    this.glassMat.opacity = .26 - .10 * n
+    if (this.glassMat instanceof T.MeshPhongMaterial) {
+      this.glassMat.specular.setRGB(.78 + .12 * w, .85 + .08 * w, .84 + .08 * w)
+    } else {
+      this.glassMat.envMapIntensity = (2.6 + .8 * w) * lookControls.reflections.value
+    }
     this.spillMat.opacity = .025 + .34 * n + .12 * w
   }
 
@@ -511,7 +491,6 @@ export class Storefronts {
     for (const batch of this.batches) if (batch.mesh) this.disposeMesh(batch)
     for (const material of new Set(this.batches.map(batch => batch.material))) material.dispose()
     this.backMat.map?.dispose()
-    this.glassMat.map?.dispose()
     this.spillMat.map?.dispose()
     this.neon?.dispose()
   }
