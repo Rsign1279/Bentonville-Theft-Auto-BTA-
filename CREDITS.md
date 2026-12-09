@@ -49,6 +49,9 @@ roof and glazing treatment uses procedural seams and reflections alongside the e
 Charvex copper and concrete atlas credited below. The supplied game screenshot guided
 general art direction for proportions, foliage and streetside detail.
 
+The driving camera, projected headlights, ground color variation and foliage distance
+adjustments are original procedural work for Bentonville Getaway 6ix.
+
 ## World detail sources
 
 | In-game use | Creator and license | Original source |

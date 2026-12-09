@@ -210,3 +210,5 @@ Same projection; Crystal Bridges (real ~1.1 km N, game (429, -670)) sets the nor
 | Vegetation | Nearby oaks, maples, shortleaf pines and dogwoods use tapered branches and foliage sprays from procedural atlases. A bounded view-dependent selection swaps to the simpler model with distance. |
 | Architecture | Nearby homes gain detailed gables, siding and inset glazing. Commercial upper floors gain fitted window surrounds and sills. Crystal Bridges gains standing roof seams, modeled fascia and angle-aware pavilion glass. |
 | Render budget | Ultra streams nearby architectural variants from separate spatial chunks and caps the vehicle, actor and foliage batches. Each shadow cascade batches its own opaque static casters. [Matched captures and timings](docs/ULTRA-REFINEMENT.md) |
+
+The driving presentation adds terrain-following headlights, a chase camera that leads into turns and grades, and distance-based ground and canopy shading. [Driving presentation and performance](docs/DRIVING-PRESENTATION.md)

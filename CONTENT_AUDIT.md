@@ -229,3 +229,5 @@ and online moderation are part of the Phase 6 regression runs. [Realism review](
 | Buildings and public venues | Refined windows, siding, roofs and foliage are render details. Walkable surfaces and physical obstacles use the existing world footprints. Venue entrances, labels and campus activity rules use their existing game definitions. |
 | Gameplay and online | Gameplay uses the existing PG-13 combat rules, invite-only lobbies, preset quick chat and earned cosmetics. The character and vehicle refinements enter through the Ultra draw path. |
 | Artwork | The model and material additions use locally generated geometry and textures alongside the existing credited Crystal Bridges atlas. [Credits](CREDITS.md#ultra-model-refinement) |
+
+The driving presentation uses original headlight, camera and scenery effects. The camera keeps its collision clip and reduced-motion support. [Driving presentation](docs/DRIVING-PRESENTATION.md)

@@ -84,6 +84,8 @@ Open Settings to choose Low, Medium, High or Ultra. The game selects a starting 
 
 Ultra adds rounder vehicle silhouettes, detailed pedestrians, layered foliage and nearby building trim. [Ultra model refinement and screenshots](docs/ULTRA-REFINEMENT.md)
 
+The chase camera looks into bends and grades. High and Ultra add terrain-following headlights on hardware. [Driving presentation and performance](docs/DRIVING-PRESENTATION.md)
+
 Crystal Bridges, the Community Center and both Bentonville high schools have reference-modeled exteriors and grounds. [Landmark views and draw budgets](docs/REFERENCE-LANDMARKS.md)
 
 ## Enterable interiors
