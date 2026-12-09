@@ -40,6 +40,9 @@ interface Maps {
   compressedAlbedo?: THREE.CompressedTexture;
   detail: THREE.DataTexture;
   resolution: number;
+  anisotropy: number;
+  /** Photographic set swapped in over the bake, once it decodes. */
+  photo: boolean;
   bakeMs: number;
 }
 
@@ -78,31 +81,31 @@ interface Profile {
 
 const PROFILES: Record<SurfaceKind, Profile> = {
   asphalt: {
-    size: [13.5, 13.5], mottle: .065, aggregate: .085, grain: .0018,
+    size: [2.5, 2.5], mottle: .065, aggregate: .085, grain: .0018,
     roughness: .86, roughnessShift: .14, normalStrength: .8, aoStrength: .35, wetDarken: .46,
   },
   brick: {
-    size: [1.9, 1.55], mottle: .075, aggregate: .05, grain: .0011,
+    size: [1.25, 1.25], mottle: .075, aggregate: .05, grain: .0011,
     roughness: .84, roughnessShift: .09, normalStrength: .7, aoStrength: .55, wetDarken: .3,
     joints: { columns: 8, rows: 12, stagger: true, gap: .009, bevel: .011, depth: .006, tone: 1.16 },
   },
   stone: {
-    size: [2.4, 2.2], mottle: .06, aggregate: .045, grain: .0016,
+    size: [2.4, 2.4], mottle: .06, aggregate: .045, grain: .0016,
     roughness: .8, roughnessShift: .08, normalStrength: .62, aoStrength: .5, wetDarken: .26,
     joints: { columns: 4, rows: 5, stagger: true, gap: .011, bevel: .016, depth: .005, tone: .8 },
   },
   paving: {
-    size: [2.8, 2.8], mottle: .04, aggregate: .05, grain: .0009,
+    size: [1.15, 1.15], mottle: .04, aggregate: .05, grain: .0009,
     roughness: .78, roughnessShift: .1, normalStrength: .5, aoStrength: .45, wetDarken: .34,
     joints: { columns: 3, rows: 3, gap: .008, bevel: .013, depth: .004, tone: .84 },
   },
   concrete: {
-    size: [4.5, 4.5], mottle: .07, aggregate: .06, grain: .0015,
+    size: [3.2, 3.2], mottle: .07, aggregate: .06, grain: .0015,
     roughness: .87, roughnessShift: .12, normalStrength: .65, aoStrength: .36, wetDarken: .31,
     joints: { columns: 3, rows: 3, gap: .008, bevel: .014, depth: .003, tone: .77 },
   },
   plaster: {
-    size: [2.8, 2.8], mottle: .07, aggregate: .055, grain: .0025,
+    size: [2.4, 2.4], mottle: .07, aggregate: .055, grain: .0025,
     roughness: .89, roughnessShift: .10, normalStrength: .95, aoStrength: .32, wetDarken: .22,
   },
   paint: {
@@ -110,7 +113,7 @@ const PROFILES: Record<SurfaceKind, Profile> = {
     roughness: .61, roughnessShift: .18, normalStrength: .60, aoStrength: .20, wetDarken: .22,
   },
   metal: {
-    size: [1.4, 1.4], mottle: .10, aggregate: .08, grain: .0012,
+    size: [1.2, 1.2], mottle: .10, aggregate: .08, grain: .0012,
     roughness: .56, metalness: .56, roughnessShift: .22, normalStrength: .58, aoStrength: .45, wetDarken: .19,
   },
   marking: {
@@ -118,6 +121,159 @@ const PROFILES: Record<SurfaceKind, Profile> = {
     roughness: .73, roughnessShift: .14, normalStrength: .62, aoStrength: .15, wetDarken: .23,
   },
 };
+
+/**
+ * CC0 photographic sets from `public/textures/<kind>/`, built by
+ * `node tools/fetch-textures.mjs` (sources and licences are in CREDITS.md).
+ * Sizes are texels; `macro` is the low-frequency albedo variation that keeps a
+ * 2.5 m tile from reading as a grid on a 20 m road. `PROFILES[kind].size` is the
+ * area the photo covers, so it maps to the same real-world size as any other.
+ */
+interface PhotoSet {
+  albedo: number;
+  detail: number;
+  macro: number;
+}
+const PHOTO: Partial<Record<SurfaceKind, PhotoSet>> = {
+  asphalt: { albedo: 512, detail: 512, macro: .10 },
+  brick: { albedo: 1024, detail: 512, macro: .045 },
+  stone: { albedo: 512, detail: 512, macro: .06 },
+  paving: { albedo: 512, detail: 512, macro: .08 },
+  concrete: { albedo: 512, detail: 512, macro: .07 },
+  plaster: { albedo: 512, detail: 512, macro: .05 },
+  metal: { albedo: 512, detail: 512, macro: .05 },
+};
+
+interface Photo { albedo: HTMLImageElement; detail: HTMLImageElement }
+const photos = new Map<SurfaceKind, Photo | null>();
+const photoListeners = new Map<SurfaceKind, Set<(photo: Photo | null) => void>>();
+
+/** Image loading needs a real browser; the test harness and the bake do not. */
+function photoBase(): string | null {
+  if (typeof document === 'undefined' || typeof Image === 'undefined') return null;
+  return `${import.meta.env?.BASE_URL ?? '/'}textures/`;
+}
+
+/** Same-origin download, started at import so the swap lands before play. */
+function requestPhoto(kind: SurfaceKind): Photo | null {
+  const known = photos.get(kind);
+  if (known !== undefined) return known;
+  const root = photoBase();
+  if (!root || !PHOTO[kind]) return null;
+  photos.set(kind, null);
+  const base = `${root}${kind}/`;
+  const image = (name: string) => {
+    const element = new Image();
+    element.decoding = 'async';
+    element.src = `${base}${name}.webp`;
+    return element;
+  };
+  const albedo = image('albedo'), detail = image('detail');
+  let settled = false, decoded = 0;
+  const settle = (photo: Photo | null) => {
+    if (settled) return;
+    settled = true;
+    photos.set(kind, photo);
+    for (const listener of photoListeners.get(kind) ?? []) listener(photo);
+    photoListeners.delete(kind);
+  };
+  const decodedOne = () => { if (++decoded === 2) settle({ albedo, detail }); };
+  albedo.onload = detail.onload = decodedOne;
+  albedo.onerror = detail.onerror = () => settle(null);
+  return null;
+}
+
+const scratch = { canvas: null as HTMLCanvasElement | null };
+
+function scratchContext(size: number) {
+  if (!scratch.canvas) scratch.canvas = document.createElement('canvas');
+  const canvas = scratch.canvas;
+  if (canvas.width !== size) canvas.width = canvas.height = size;
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  if (!context) throw new Error('Remastered photo surfaces need a 2D canvas context');
+  return context;
+}
+
+/** Copies a packed map of one size into another by nearest sample. */
+function resampleDetail(from: Uint8Array, source: number, target: Uint8Array, size: number) {
+  for (let y = 0; y < size; y++) {
+    const row = ((y * source / size) | 0) * source;
+    for (let x = 0; x < size; x++) {
+      const at = (row + ((x * source / size) | 0)) * 4, to = (y * size + x) * 4;
+      target[to] = from[at];
+      target[to + 1] = from[at + 1];
+      target[to + 2] = from[at + 2];
+      target[to + 3] = from[at + 3];
+    }
+  }
+}
+
+/** Replaces the neutral fill with the photo, or with the procedural bake if it never decodes. */
+function uploadPhoto(maps: Maps, kind: SurfaceKind, photo: Photo | null) {
+  const canvas = maps.albedo.image as HTMLCanvasElement;
+  const context = canvas.getContext('2d');
+  const target = maps.detail.image.data as Uint8Array;
+  const detailSize = maps.detail.image.width;
+  if (!context) return;
+  if (photo) {
+    context.imageSmoothingQuality = 'high';
+    context.drawImage(photo.albedo, 0, 0, maps.resolution, maps.resolution);
+    const scratch = scratchContext(detailSize);
+    scratch.drawImage(photo.detail, 0, 0, detailSize, detailSize);
+    const pixels = scratch.getImageData(0, 0, detailSize, detailSize).data;
+    // DataTexture uploads in row order, the canvas texture flipped: match the bake.
+    const row = detailSize * 4;
+    for (let y = 0; y < detailSize; y++) target.set(pixels.subarray(y * row, (y + 1) * row), (detailSize - 1 - y) * row);
+  } else {
+    const fallback = bake(kind, Math.max(maps.resolution, detailSize), maps.anisotropy, kind.charCodeAt(0) * 7 + maps.resolution);
+    context.drawImage(fallback.albedo.image as HTMLCanvasElement, 0, 0, maps.resolution, maps.resolution);
+    resampleDetail(fallback.detail.image.data as Uint8Array, fallback.detail.image.width, target, detailSize);
+    fallback.albedo.dispose();
+    fallback.detail.dispose();
+  }
+  maps.albedo.needsUpdate = true;
+  maps.detail.needsUpdate = true;
+}
+
+/**
+ * A photo map is the same pair the shader already samples: a neutral albedo and
+ * a packed normal/roughness/AO map. It swaps in when the committed WebP decodes,
+ * so no caller waits on it and nothing in the draw path changes.
+ */
+function photoMaps(kind: SurfaceKind, resolution: number, anisotropy: number): Maps | undefined {
+  const set = PHOTO[kind];
+  if (!set || !photoBase() || resolution < 256) return undefined;
+  const started = performance.now();
+  const albedo = canvasMap(set.albedo, THREE.SRGBColorSpace, anisotropy);
+  albedo.context.fillStyle = '#f4f4f4';
+  albedo.context.fillRect(0, 0, set.albedo, set.albedo);
+  const packed = new Uint8Array(set.detail * set.detail * 4);
+  for (let i = 0; i < packed.length; i += 4) {
+    packed[i] = packed[i + 1] = 127;
+    packed[i + 2] = Math.round(PROFILES[kind].roughness * 255);
+    packed[i + 3] = 255;
+  }
+  const detail = new THREE.DataTexture(packed, set.detail, set.detail);
+  detail.wrapS = detail.wrapT = THREE.RepeatWrapping;
+  detail.magFilter = THREE.LinearFilter;
+  detail.minFilter = THREE.LinearMipmapLinearFilter;
+  detail.generateMipmaps = true;
+  detail.anisotropy = anisotropy;
+  detail.needsUpdate = true;
+  const maps: Maps = { albedo: albedo.texture, detail, resolution: set.albedo, anisotropy, photo: true, bakeMs: performance.now() - started };
+  maps.albedo.name = `remaster:${kind}:albedo`;
+  maps.detail.name = `remaster:${kind}:detail`;
+  const photo = requestPhoto(kind);
+  if (photo) uploadPhoto(maps, kind, photo);
+  else {
+    let listeners = photoListeners.get(kind);
+    if (!listeners) photoListeners.set(kind, listeners = new Set());
+    listeners.add((decoded) => uploadPhoto(maps, kind, decoded));
+  }
+  return maps;
+}
+
+if (photoBase()) for (const kind of Object.keys(PHOTO) as SurfaceKind[]) requestPhoto(kind);
 
 const cache = new Map<string, Maps>();
 
@@ -291,7 +447,7 @@ function bake(kind: SurfaceKind, resolution: number, anisotropy: number, seed: n
   detail.needsUpdate = true;
   const result: Maps = {
     albedo: albedo.texture, detail,
-    resolution, bakeMs: performance.now() - started,
+    resolution, anisotropy, photo: false, bakeMs: performance.now() - started,
   };
   result.albedo.name = `remaster:${kind}:albedo`;
   result.detail.name = `remaster:${kind}:detail`;
@@ -322,10 +478,15 @@ function compressedAlbedo(maps: Maps) {
 /** Map set for one surface, baked on first use and shared thereafter. */
 export function surfaceMaps(kind: SurfaceKind, options: SurfaceOptions = {}): Maps {
   const resolution = options.resolution ?? 512;
-  const key = `${kind}:${resolution}:${options.anisotropy ?? 4}`;
+  const anisotropy = options.anisotropy ?? 4;
+  // A photo set is baked once per kind; its texel size comes from the file, so
+  // the 256-texel PBR request and the full-detail request share one upload.
+  const photographic = resolution >= 256 && !!PHOTO[kind] && !!photoBase();
+  const key = `${kind}:${photographic ? 'photo' : resolution}:${anisotropy}`;
   let maps = cache.get(key);
   if (!maps) {
-    maps = bake(kind, resolution, options.anisotropy ?? 4, kind.charCodeAt(0) * 7 + resolution);
+    maps = photographic && photoMaps(kind, resolution, anisotropy) ||
+      bake(kind, resolution, anisotropy, kind.charCodeAt(0) * 7 + resolution);
     cache.set(key, maps);
   }
   return maps;
@@ -477,6 +638,7 @@ uniform float rmNormalScale;
 uniform float rmAOStrength;
 uniform float rmWetDarken;
 uniform float rmWetRoughness;
+uniform float rmMacro;
 uniform float rmWet;
 uniform vec3 rmSky;
 uniform vec4 rmNeonSite[ ${NEON_REFLECTION_SITES} ];
@@ -484,7 +646,13 @@ uniform vec3 rmNeonColor[ ${NEON_REFLECTION_SITES} ];
 uniform float rmNeonStrength;
 varying vec3 vRmWorld;
 varying vec3 vRmNormal;
-float rmGloss;`;
+float rmGloss;
+// Low-frequency tone over the world, so one photographed tile does not repeat
+// as a grid across a long road or wall. Wavelengths sit around 7 m and 30 m.
+float rmMacroTone( vec2 p ) {
+  return sin( p.x * .83 + p.y * .51 ) * sin( p.y * .77 - p.x * .37 ) * .6
+       + sin( p.x * .17 - p.y * .23 + 2.1 ) * .4;
+}`;
 
 const FRAG_SURFACE = `#include <map_fragment>
   vec3 rmAxis = abs( vRmNormal );
@@ -503,7 +671,7 @@ const FRAG_SURFACE = `#include <map_fragment>
   vec4 rmPacked = texture2D( rmDetailMap, rmUv );
   float rmCavity = mix( 1.0, rmPacked.a, rmAOStrength );
   rmGloss = 1.0 - mix( rmPacked.b, rmPacked.b * rmWetRoughness, rmWetness );
-  diffuseColor.rgb *= texture2D( rmAlbedoMap, rmUv ).g * rmCavity * mix( 1.0, rmWetDarken, rmWetness );`;
+  diffuseColor.rgb *= texture2D( rmAlbedoMap, rmUv ).g * rmCavity * mix( 1.0, rmWetDarken, rmWetness ) * ( 1.0 + rmMacro * rmMacroTone( vRmWorld.xz ) );`;
 
 const FRAG_NORMAL = `#include <normal_fragment_maps>
   vec2 rmSlope = rmPacked.rg * 2.0 - 1.0;
@@ -618,7 +786,7 @@ export function surfaceMaterial(
 
   material.onBeforeCompile = (shader, renderer) => {
     const regional = asphalt && usesMoistureGrid;
-    const compressed = mode === 'pbr' && renderer.extensions.has('WEBGL_compressed_texture_s3tc_srgb');
+    const compressed = mode === 'pbr' && !maps.photo && renderer.extensions.has('WEBGL_compressed_texture_s3tc_srgb');
     shader.uniforms.rmAlbedoMap = { value: compressed ? compressedAlbedo(maps) : maps.albedo };
     shader.uniforms.rmWet = lighting.wet;
     shader.uniforms.rmSky = lighting.sky;
@@ -651,6 +819,7 @@ export function surfaceMaterial(
     shader.uniforms.rmAOStrength = { value: profile.aoStrength };
     shader.uniforms.rmWetDarken = { value: 1 - profile.wetDarken };
     shader.uniforms.rmWetRoughness = { value: .38 };
+    shader.uniforms.rmMacro = { value: PHOTO[kind]?.macro ?? 0 };
     let fragment = shader.fragmentShader
       .replace(VERT_A, regional ? FRAG_PARS + MOISTURE_FRAGMENT : FRAG_PARS)
       .replace('#include <map_fragment>', regional
