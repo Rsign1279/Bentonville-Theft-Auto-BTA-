@@ -132,7 +132,11 @@ const fragmentShader = /* glsl */ `
       float distance = depth / max(dot(dir, cameraForward), .15);
       // Aerial perspective: exponential height fog plus forward scattering
       // toward the sun, so the horizon reads as air rather than a wash.
-      center = mix(center, haze(dir), 1. - exp(-airMass(dir, distance)));
+      float air = 1. - exp(-airMass(dir, distance));
+      vec3 airTint = haze(dir);
+      center = mix(center, airTint, air);
+      ca = mix(ca, airTint, air); cb = mix(cb, airTint, air);
+      cc = mix(cc, airTint, air); cd = mix(cd, airTint, air);
       float da = depthAt(a), db = depthAt(b), dc = depthAt(c), dd = depthAt(d);
       if (depth < 92.0) {
         float occlusion = contact(depth, da) + contact(depth, db) + contact(depth, dc) + contact(depth, dd);
@@ -191,11 +195,8 @@ export class WorldPostFX {
   private readonly sunDir = new Vector3(0, 1, 0);
   private readonly sunTint = new Color(.86, .80, .70);
   private readonly hazeColor = new Color(.70, .76, .82);
-  private fogDensity = .0;
-  private fogHeight = 0;
-  private fogFalloff = 55;
-  private grade = 1;
-  private edge = 1;
+  private readonly atmosphere = { fogDensity: { value: 0 }, fogHeight: { value: 0 },
+    fogFalloff: { value: 55 }, grade: { value: 1 }, edge: { value: 1 } };
   private target?: WebGLRenderTarget;
   private pass?: { scene: Scene; camera: Camera; mesh: Mesh<BufferGeometry, ShaderMaterial> };
 
@@ -207,11 +208,11 @@ export class WorldPostFX {
     this.sunDir.copy(state.sunDirection);
     this.sunTint.copy(state.sunTint);
     this.hazeColor.copy(state.haze);
-    if (state.density !== undefined) this.fogDensity = state.density;
-    if (state.height !== undefined) this.fogHeight = state.height;
-    if (state.falloff !== undefined) this.fogFalloff = state.falloff;
-    if (state.grade !== undefined) this.grade = state.grade;
-    if (state.antialias !== undefined) this.edge = state.antialias;
+    if (state.density !== undefined) this.atmosphere.fogDensity.value = state.density;
+    if (state.height !== undefined) this.atmosphere.fogHeight.value = state.height;
+    if (state.falloff !== undefined) this.atmosphere.fogFalloff.value = state.falloff;
+    if (state.grade !== undefined) this.atmosphere.grade.value = state.grade;
+    if (state.antialias !== undefined) this.atmosphere.edge.value = state.antialias;
   }
 
   private createPass() {
@@ -233,9 +234,9 @@ export class WorldPostFX {
         cameraPos: { value: this.cameraPos }, cameraRight: { value: this.cameraRight },
         cameraUp: { value: this.cameraUp }, cameraForward: { value: this.cameraForward },
         sunDir: { value: this.sunDir }, sunTint: { value: this.sunTint }, hazeColor: { value: this.hazeColor },
-        fogDensity: { value: this.fogDensity }, fogHeight: { value: this.fogHeight },
-        fogFalloff: { value: this.fogFalloff },
-        gradeStrength: { value: this.grade }, edgeStrength: { value: this.edge },
+        fogDensity: this.atmosphere.fogDensity, fogHeight: this.atmosphere.fogHeight,
+        fogFalloff: this.atmosphere.fogFalloff,
+        gradeStrength: this.atmosphere.grade, edgeStrength: this.atmosphere.edge,
       },
       depthTest: false, depthWrite: false, fog: false,
       vertexShader: /* glsl */ `

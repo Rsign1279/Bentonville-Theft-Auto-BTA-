@@ -13,8 +13,8 @@ import {Color,Mesh,PMREMGenerator,Scene,Vector3,WebGLRenderer,type Texture} from
 
 /** Radiation scale that keeps the added sky bounce level with the authored frame. */
 export const skyEnvironmentIntensity = .22;
-const minimumInterval = .35;
-const sunTolerance = .99975;
+const minimumInterval = 2;
+const sunTolerance = .9995;
 const tintTolerance = .012;
 
 export class SkyEnvironment {

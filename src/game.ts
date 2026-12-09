@@ -107,14 +107,14 @@ let storyVoiceEnabled=true;
 try{storyVoiceEnabled=localStorage.getItem(storyVoiceKey)!=='off'}catch{}
 const renderTiming=inspect||parameters.has('profile')?new RenderTiming(renderer.getContext(),!graphics.software):null;
 const adaptiveResolution=new AdaptiveResolution(graphics.software ? .25 : .60,graphics.software ? .55 : 1);
-const softShadows=!graphics.software&&(graphics.preset==='high'||graphics.preset==='ultra');
+const softShadows=!graphics.software&&!graphics.legacyQuery&&(graphics.preset==='high'||graphics.preset==='ultra');
 renderer.shadowMap.type=softShadows?T.PCFSoftShadowMap:T.PCFShadowMap;
 renderer.shadowMap.enabled=!!graphics.shadows;
 renderer.shadowMap.autoUpdate=false;
 renderer.shadowMap.needsUpdate=!!graphics.shadows;
 const weather=new Weather(scene,REFLECTION_EXCLUDED_LAYER,graphics.software);
 const worldPostFX=new WorldPostFX(renderer),cascadeSun=new CascadedSun(renderer,scene,camera,weather.directionalSun);
-const skyLight=graphics.software?null:new SkyEnvironment(renderer,scene,weather.skyMesh);
+const skyLight=graphics.software||graphics.legacyQuery?null:new SkyEnvironment(renderer,scene,weather.skyMesh);
 const city=new City(scene,graphics.software),grid=new SpatialHash(city.obstacles),graph=new RoadGraph(),traffic=new Traffic(graph),peds=new Peds(graph),wanted=new Wanted(traffic.cars,grid);
 city.surfaceQuality(!graphics.legacyQuery&&(graphics.preset==='high'||graphics.preset==='ultra'));
 const pursuitOffenses=new PursuitOffenses(),pursuitReports=new PursuitReports(),pursuitScanner=new PursuitScanner();
@@ -1240,6 +1240,7 @@ function action(a:string,v?:number|string){
   if(a==='resume'||a==='mapClose'){playing();return}
   if(a==='quality'&&isGraphicsPreset(v)){
     graphicsPreset=v;legacyGraphicsQuery=false;saveGraphicsPreset(v);
+    renderer.shadowMap.type=!graphics.software&&(v==='high'||v==='ultra')?T.PCFSoftShadowMap:T.PCFShadowMap;
     const profile=getGraphicsProfile(v,graphics.software),enabled=!!profile.shadows;
     quality=profile.quality;autoResolution=false;resolution=profile.resolution;distance=profile.distance;
     city.surfaceQuality(v==='high'||v==='ultra');
@@ -1874,12 +1875,12 @@ function draw(dt:number,interpolation:number){
     }
     winter.update(dt,outdoor&&winterEnabled?weather.night:0,graphics.software?'performance':quality,camera);
     applyExposure(renderer,weather.hour,weather.wet);
-    if(skyLight&&outdoor){
+    if(skyLight){
       const haze=weather.fogRange;
-      skyLight.update(weather.sunDirection,weather.horizonColor,skyEnvironmentIntensity,renderTime);
+      skyLight.update(weather.sunDirection,weather.horizonColor,outdoor?skyEnvironmentIntensity:0,renderTime);
       worldPostFX.setAtmosphere({sunDirection:weather.sunDirection,sunTint:weather.sunColor,haze:weather.fogColor,
-        density:.85*(1-.72*weather.night)/Math.max(240,haze.far),height:0,falloff:62,
-        grade:1-.95*weather.night,antialias:1});
+        density:outdoor?.85*(1-.72*weather.night)*(1-.5*weather.wet)/Math.max(240,haze.far):0,height:0,falloff:62,
+        grade:outdoor?1-.95*weather.night:0,antialias:1});
     }
     const reflectActors=puddles.update(weather.wet,camera,outdoor&&!graphics.software&&quality==='cinematic',cameraCut);
     frustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));

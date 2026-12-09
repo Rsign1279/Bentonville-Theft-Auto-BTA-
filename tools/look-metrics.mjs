@@ -13,6 +13,7 @@
  * so CI can score captures without a browser or an image library.
  */
 import { readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import { inflateSync } from 'node:zlib';
 
 const channels = { 0: 1, 2: 3, 4: 2, 6: 4 };
@@ -112,7 +113,7 @@ export function measure({ width, height, pixels }) {
     saturation: saturationSum / total,
     specularShare: specular / total,
     flatShare: flat / total,
-    adjacentDelta: adjacent / (total - height),
+    adjacentDelta: adjacent / ((width - 1) * height),
     vignette: centreCount && cornerCount ? (corner / cornerCount) / (centre / centreCount) : 1,
   };
 }
@@ -137,7 +138,7 @@ function report(label, metrics) {
     ` | flat ${format(metrics.flatShare * 100)}% | edge ${format(metrics.adjacentDelta, 1)} | vignette ${format(metrics.vignette, 2)}`);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const files = process.argv.slice(2);
   if (!files.length) {
     console.error('usage: node tools/look-metrics.mjs <shot.png> [after.png]');
