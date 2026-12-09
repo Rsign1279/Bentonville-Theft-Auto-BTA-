@@ -5,7 +5,8 @@ import {Loop} from './core/loop';
 import {FollowCamera,type CameraSubject} from './core/followCamera';
 import {RenderMotion} from './core/renderMotion';
 import {ContactShadows} from './core/contactShadows';
-import {AdaptiveResolution,getGraphicsProfile,graphicsDefaults,isGraphicsPreset,saveGraphicsPreset,type GraphicsPreset,type Quality} from './core/graphics';
+import {AdaptiveResolution,getGraphicsProfile,graphicsDefaults,isGraphicsPreset,realismBudget,saveGraphicsPreset,type GraphicsPreset,type Quality,type RealismBudget} from './core/graphics';
+import type {LocalProbeHook,RealismContext,SkinnedActorsHook,VehicleBodiesHook,WaterDetailTarget} from './core/realismHooks';
 import {RenderTiming} from './core/renderTiming';
 import {ShadowRefresh} from './core/shadowRefresh';
 import {attachStaticShadowBatches} from './core/staticShadowBatches';
@@ -44,6 +45,7 @@ import {AudioSystem} from './systems/audio';
 import {Traffic, streetBikeLocation, streetScooterLocation} from './systems/traffic';
 import {auditTraffic} from './systems/trafficAudit';
 import {Peds} from './systems/peds';
+import {ImpactCues} from './systems/impactCues';
 import {Wanted} from './systems/wanted';
 import {PursuitOffenses,type PursuitOffense} from './systems/pursuitOffenses';
 import {PursuitReports,type PursuitPoint} from './systems/pursuitReports';
@@ -786,6 +788,67 @@ phone.subscribe(event=>{
   if(event.type==='call-end'&&event.outcome==='completed'&&regionalStory.bond('call',event.duration,event.contact.id as BondContact))store();
 });
 const input=new Input(canvas,key,()=>screen==='playing');
+// Realism systems. Low, the software renderer and the legacy quality query get
+// a zero budget, so the character, vehicle and probe chunks are never fetched.
+let realism:RealismBudget=realismBudget(graphics.preset,graphics.software,graphics.legacyQuery);
+let skinnedActors:SkinnedActorsHook|undefined,vehicleBodies:VehicleBodiesHook|undefined,localProbe:LocalProbeHook|undefined;
+let realismFrame=0,wetOverride:number|null=null;
+const probeFocus={x:0,y:0,z:0};
+const realismContext=():RealismContext=>({scene,renderer,budget:realism,baseUrl:import.meta.env.BASE_URL,
+  ground:(x,z,ceiling)=>city.walkableHeight(x,z,ceiling),reducedMotion:()=>storyReducedMotion.matches});
+const impactCues=new ImpactCues({...realismContext(),camera:followCamera,audio,pad:input.pad,
+  online:()=>!!online?.inLobbySession,skinned:()=>models.skinned,
+  moveActor:(x,y,z,toX,toY,toZ)=>worldMotion.moveActor(x,y,z,toX,toY,toZ)});
+function hideRealismActors(hidden:boolean){
+  models.setActorsVisible(!hidden);
+  const shown=!hidden&&realism.tier>0;
+  skinnedActors?.setVisible(shown);vehicleBodies?.setVisible(shown);impactCues.setVisible(!hidden);
+}
+type RealismSystem={needed:(budget:RealismBudget)=>boolean;load:()=>Promise<void>;hook:()=>{dispose():void}|undefined;
+  drop:()=>void;loading:boolean;failed:boolean;idleSince:number};
+const realismSystems:RealismSystem[]=[
+  {needed:b=>b.characters.slots>0,hook:()=>skinnedActors,drop:()=>{skinnedActors=undefined},
+    load:()=>import('./characters').then(m=>{skinnedActors=m.createSkinnedActors(realismContext())}),loading:false,failed:false,idleSince:0},
+  {needed:b=>b.vehicles.lod1>0,hook:()=>vehicleBodies,drop:()=>{vehicleBodies=undefined},
+    load:()=>import('./vehicles').then(m=>{vehicleBodies=m.createVehicleBodies(realismContext())}),loading:false,failed:false,idleSince:0},
+  {needed:b=>b.probe.size>0,hook:()=>localProbe,drop:()=>{localProbe=undefined},
+    load:()=>import('./core/localProbe').then(m=>{localProbe=m.createLocalProbe({...realismContext(),hideActors:hideRealismActors})}),
+    loading:false,failed:false,idleSince:0},
+];
+const waterDetail=(view:unknown)=>view as WaterDetailTarget;
+/** Hands the current budget to every loaded system and attaches the hooks the budget allows. */
+function attachRealism(){
+  const on=realism.tier>0;
+  models.skinned=on?skinnedActors:undefined;
+  models.vehicleBodies=on?vehicleBodies:undefined;
+  for(const hook of [skinnedActors,vehicleBodies]){hook?.setBudget(realism);hook?.setVisible(on)}
+  localProbe?.setBudget(realism);
+  const probe=realism.probe.size>0?localProbe??null:null;
+  waterDetail(waterView).setDetail?.(realism.water,probe);
+  waterDetail(city['fountain']).setDetail?.(realism.water,probe);
+}
+function applyRealism(next:RealismBudget){
+  realism=next;
+  impactCues.setBudget(next);
+  attachRealism();
+}
+/** Starts lazy loads the budget needs; disposes systems left unused for 30 s. Nothing happens on Low. */
+function updateRealismSystems(now:number){
+  for(const system of realismSystems){
+    const hook=system.hook();
+    if(system.needed(realism)){
+      system.idleSince=0;
+      if(hook||system.loading||system.failed)continue;
+      system.loading=true;
+      system.load().then(attachRealism,error=>{system.failed=true;console.warn('Realism module unavailable',error)})
+        .finally(()=>{system.loading=false});
+    }else if(hook){
+      if(!system.idleSince)system.idleSince=now;
+      else if(now-system.idleSince>30000){system.idleSince=0;hook.dispose();system.drop();attachRealism()}
+    }
+  }
+}
+if(realism.tier>0)attachRealism();
 const raceCar=new Vehicle(traffic.cars.length);
 const detourCar=new Vehicle(traffic.cars.length+1);
 const streetJobCar=new Vehicle(traffic.cars.length+2);
@@ -1252,6 +1315,7 @@ function action(a:string,v?:number|string){
     const profile=getGraphicsProfile(v,graphics.software),enabled=!!profile.shadows;
     quality=profile.quality;autoResolution=false;resolution=profile.resolution;distance=profile.distance;
     city.surfaceQuality(v==='high'||v==='ultra');
+    applyRealism(realismBudget(v,graphics.software,false));
     setShadows(enabled);ui.setGraphicsSettings(resolution,distance,enabled);resize();return
   }
   if(a==='shadows'){setShadows(Boolean(Number(v)));return}
@@ -1457,7 +1521,7 @@ function pedestrianContact(v:Vehicle){
   if(Math.abs(v.speed)<=3.5)return;
   for(const p of peds.list){
     if(p.stun>0||!vehicleContains(v,p.x,p.z,.28))continue;
-    p.stun=3;roadIncident('disturbance');
+    p.stun=3;roadIncident('disturbance');impactCues.pedHit(p,v);
     if(physics.attached===v)physics.slow(.85);else{v.vx*=.85;v.vz*=.85;v.speed*=.85}
   }
 }
@@ -1568,7 +1632,7 @@ function tick(dt:number){
     const strength=Math.max(wall,car.impact);
     if(strength>3){
       const reason=wall>=strength?'wall':'traffic';
-      padImpact={reason,strength,at:performance.now()};padImpactCount++;input.pad.impact(strength,reason);
+      padImpact={reason,strength,at:performance.now()};padImpactCount++;input.pad.impact(strength,reason);impactCues.crash(strength,reason);
     }
     car.x=clamp(car.x,WORLD_WEST,WORLD_EDGE);car.z=clamp(car.z,-WORLD_EDGE,WORLD_EDGE);if(car.impact>6){player.applyDamage((car.impact-5)*.55);car.impact=0}
     player.x=car.x;player.z=car.z;player.yaw=car.yaw;player.y=car.kind==='Bike'?.24:0;player.animate(dt,Math.min(3.5,Math.abs(car.speed)*.5));player.crouch=false;
@@ -1604,7 +1668,7 @@ function tick(dt:number){
       for(const v of traffic.cars){
         if(!v.active||!player.contactVehicle(v))continue;
         pushed=true;
-        if(Math.abs(v.speed)>6){player.applyDamage(Math.abs(v.speed)*.35);v.speed*=.65}
+        if(Math.abs(v.speed)>6){impactCues.playerHit(v);player.applyDamage(Math.abs(v.speed)*.35);v.speed*=.65}
       }
       if(pushed){
         const height=city.walkableHeight(player.previousX,player.previousZ,footCeiling)+player.y;
@@ -1841,6 +1905,7 @@ const renderBase=()=>worldPostFX.render(scene,camera,regionalPostFX);
 const renderWorld=()=>cascadeSun.render(regionalCascades,renderBase);
 const renderScene=()=>waterView.render(camera,renderWorld);
 function draw(dt:number,interpolation:number){
+  updateRealismSystems(performance.now());
   const safePhone=(screen==='phone'||screen==='playing')&&canUseGear()&&(!car||Math.abs(car.speed)<=2.5);
   if(phoneUI.el.inert===safePhone){
     phoneUI.el.inert=!safePhone;phoneUI.el.classList.toggle('phone-unavailable',!safePhone);
@@ -1853,6 +1918,7 @@ function draw(dt:number,interpolation:number){
     const renderTime=Math.max(0,t-STEP*(1-alpha));
     cameraFrame(dt,alpha,renderTime);camera.updateMatrixWorld();
     const outdoor=!activities.interior||screen==='main';
+    if(wetOverride!==null)weather.wet=wetOverride;
     const ultraGraphics=!graphics.software&&!legacyGraphicsQuery&&graphicsPreset==='ultra';
     const lookFX=!graphics.software&&!legacyGraphicsQuery&&(graphicsPreset==='high'||ultraGraphics);
     lookControls.ao.value=lookControls.lock.ao??(lookFX?1:0);lookControls.reflections.value=lookControls.lock.reflections??(lookFX?1:!graphics.software&&!legacyGraphicsQuery?.6:0);
@@ -1903,6 +1969,10 @@ function draw(dt:number,interpolation:number){
     models.begin(reflectActors?undefined:camera.position,{eye:camera.position,
       range:lowActorDetail?8:quality==='cinematic'?24:16,nearbyActors:lowActorDetail?2:6,
       compact:lowActorDetail,night:weather.night,regional:!legacyGraphicsQuery,ultra:ultraGraphics});
+    realismFrame++;
+    models.skinned?.begin(camera,dt,realismFrame);
+    models.vehicleBodies?.begin(camera);
+    impactCues.frame(dt,camera);
     contactShadows.begin();
     if(outdoor){
       const detailRange=graphics.software?36:92;
@@ -1977,7 +2047,14 @@ function draw(dt:number,interpolation:number){
       }
     }
     if(!outdoor)activities.prepareInteriorView(models,camera,renderTime,visible);
+    models.skinned?.finish();models.vehicleBodies?.finish();
     contactShadows.finish();models.finish();
+    if(localProbe&&realism.probe.size>0){
+      const focus=car?vehicleMotion.sample(car,alpha):null;
+      if(focus){probeFocus.x=focus.x;probeFocus.y=focus.bodyHeight+1.1;probeFocus.z=focus.z}
+      else{probeFocus.x=camera.position.x;probeFocus.y=camera.position.y;probeFocus.z=camera.position.z}
+      localProbe.update(renderer,scene,probeFocus);
+    }
     const shadows=renderer.shadowMap;
     regionalPostFX=lookFX;
     regionalCascades=regionalPostFX&&outdoor&&shadows.enabled;
@@ -1999,8 +2076,40 @@ function draw(dt:number,interpolation:number){
   }
   uiTimer+=dt;if(uiTimer>=.10){uiTimer=0;refreshHud()}
 }
-const loop=new Loop(tick,draw,()=>input.update());
+// A hit-stop slows the simulation by skipping whole fixed steps, so every
+// step keeps its length; the render alpha follows the slowed clock meanwhile.
+let hitStopCarry=0,hitStopping=false;
+function simulate(dt:number){
+  impactCues.update(dt);
+  const scale=impactCues.timeScale;
+  if(scale>=1){hitStopping=false;hitStopCarry=0;tick(dt);return}
+  hitStopping=true;hitStopCarry+=dt*scale;
+  if(hitStopCarry+1e-9>=dt){hitStopCarry-=dt;tick(dt)}
+}
+const loop=new Loop(simulate,(dt,alpha)=>draw(dt,hitStopping?hitStopCarry/STEP:alpha),()=>input.update());
 function debug(){return {screen,modal,frames:loop.frames,avgFrameMs:loop.average,simulationSeconds:t,x:player.x,z:player.z,yaw:player.yaw,viewYaw,inVehicle:!!car,vehicle:car?.kind??'',odometer:car?.odometer??0,speed:car?.speed??0,damage:car?.damage??0,cash,health:player.health,armor:player.armor,stars:wanted.stars,clearTime:wanted.clearTime,arrest:wanted.arrest,police:wanted.units.filter(u=>u.car.police&&u.car.active).length,policeUnits:wanted.units.filter(u=>u.ped.active||u.car.police&&u.car.active).map(u=>({x:u.foot?u.ped.x:u.car.x,z:u.foot?u.ped.z:u.car.z,foot:u.foot})),traffic:traffic.cars.filter(c=>c.active&&c.traffic).length,nearbyTraffic:traffic.cars.filter(c=>c.active&&c.traffic&&Math.hypot(c.x-player.x,c.z-player.z)<130).length,peds:peds.list.length,interior:activities.interior,objective:activities.objective,prompt:activities.prompt,hudPrompt:hud.prompt,target:activities.target,mission:activities.save(),hour:weather.hour,night:weather.night,wet:weather.wet,cockpit,draws:renderer.info.render.calls,triangles:renderer.info.render.triangles,autoResolution,resolution,shadows:renderer.shadowMap.enabled,width:canvas.width,height:canvas.height}}
+/** ?verify: pins pavement wetness (0..1) for captures; null or a negative value restores the weather's own. */
+function setWet(value:number|null){
+  wetOverride=value===null||!Number.isFinite(value)||value<0?null:clamp(value,0,1);needsDraw=true;
+  return wetOverride;
+}
+/** ?verify: the realism budget and what each lazily loaded system reports. */
+function realismProof(){
+  const characters=skinnedActors?.stats()??null,vehicles=vehicleBodies?.stats()??null;
+  return {budget:realism,attached:{characters:!!models.skinned,vehicles:!!models.vehicleBodies},
+    loading:Object.fromEntries(realismSystems.map((system,i)=>[['characters','vehicles','probe'][i],system.loading])),
+    characters,vehicles,probe:localProbe?.stats()??null,impact:impactCues.stats(),
+    bytesLoaded:(characters?.bytesLoaded??0)+(vehicles?.bytesLoaded??0)};
+}
+/** ?verify: drives a car into street person `index` at `speed` m/s through the ordinary contact path. */
+function stageVehicleHit(index:number,speed=12){
+  const p=peds.list[index];
+  if(!p?.active||p.stun>0||!Number.isFinite(speed)||speed<=3.5)return false;
+  const yaw=p.yaw,v=traffic.offer('Courier',p.x-Math.sin(yaw)*1.2,p.z-Math.cos(yaw)*1.2,yaw);
+  v.speed=speed;v.vx=Math.sin(yaw)*speed;v.vz=Math.cos(yaw)*speed;
+  pedestrianContact(v);
+  return {hit:p.stun>0,ped:index,vehicle:{x:v.x,z:v.z,yaw,speed:v.speed}};
+}
 function pursuitBenchmark(level:number){
   if(!inspect||online?.inLobbySession||!Number.isInteger(level)||level<1||level>6)return false;
   wanted.restorePursuit(level,{...pursuitPoint(),riding:!!car});regionalPursuit=true;uiTimer=1;
@@ -2129,7 +2238,7 @@ function streetProof(){
     vehicle:car?{id:car.id,scooter:car.scooter,doorOpen:car.doorAngle(t)}:null,
     driverExitCount:traffic.activeDriverExits,street:peds.list.map((_,index)=>peds.streetMood(index))};
 }
-Object.assign(window,{__game:{debug:()=>({...debug(),quality,graphicsPreset,softwareRenderer:graphics.software,adapter:graphics.adapter,drawDistance:distance,renderTiming:renderTiming?.stats,...(inspect?{vehicleStyle:car?{paint:car.paintOverride,decal:car.decal}:null}:{}),...(renderTiming?{rainSegments:weather.rainSegments,puddles:puddles.stats}:{})}),trafficAround,...(inspect?{fx:lookControls,vantage,landmarkView,stress,pursuitBenchmark,pursuitProof,clock:()=>t,solidProof,waterProof,streetProof,stageStreetDriver,stageStreetWalker,hudProof:()=>ui.hudProof(),isolateCollisionFixture,collisionSample,collisionTrace:()=>collisionTrace,auditTraffic:()=>auditTraffic(graph),auditOsm:verifyGraft,travel:foot,relayPanel:()=>{const s=planningSites;foot(s.panel.x,s.panel.z);const a=planningActor();planning.advance({...a,x:s.casing.x,z:s.casing.z});if(!planning.view(a).assist)planning.inviteAssist();return planning.advance(planningActor())?.kind??null},relayView:()=>{const v=planning.view(planningActor());return {stage:v.stage,assist:v.assist,board:v.board}},doors,save:store,reset:()=>start(false,false),setHour:(h:number)=>{weather.hour=h},race:()=>races.hud,suspension:()=>({vehicle:physics.kind,grounded:physics.grounded}),fieldFixture,look:(x:number,z:number,yaw:number,p=.3)=>{foot(x,z,yaw);viewYaw=yaw;pitch=p;snap=true;weather.hour=15.2},landmarks:()=>({safe:safeZones.label,campus:safeZones.current?.id??'',combat:combatOK(),gearVisible,district:hud.district,...landmarkFun.save()}),phone:()=>phone.state,gear:()=>gear.snapshot(),waypoint:()=>ui.waypoint,regional:()=>({lead:regionalStory.lead.id,story:regionalStory.save(player.health),plan:planning.view(planningActor()),training:{...training.view(trainingActor()),targets:training.targets,clears:training.clears},water:water.mode,air:air.mode,airStage:air.stage}),lights:()=>({...winter.stats,visible:winter.group.visible}),rain:()=>weather.captureRain(player.x,player.z),wanted:(n:number)=>wanted.set(n),kit:()=>encounters.save(),drive:(x:number,z:number,yaw:number,speed:number)=>{foot(x,z,yaw);const v=traffic.offer('Courier',x,z,yaw);v.speed=speed;v.vx=Math.sin(yaw)*speed;v.vz=Math.cos(yaw)*speed;ride(v)},peds:()=>peds.list.map((p,i)=>({i,x:p.x,z:p.z,active:p.active,cop:!!p.cop,mood:encounters.moodOf(i)}))}: {})}});
+Object.assign(window,{__game:{debug:()=>({...debug(),quality,graphicsPreset,softwareRenderer:graphics.software,adapter:graphics.adapter,drawDistance:distance,renderTiming:renderTiming?.stats,...(inspect?{vehicleStyle:car?{paint:car.paintOverride,decal:car.decal}:null}:{}),...(renderTiming?{rainSegments:weather.rainSegments,puddles:puddles.stats}:{})}),trafficAround,...(inspect?{fx:lookControls,vantage,landmarkView,stress,pursuitBenchmark,pursuitProof,clock:()=>t,solidProof,waterProof,streetProof,stageStreetDriver,stageStreetWalker,hudProof:()=>ui.hudProof(),isolateCollisionFixture,collisionSample,collisionTrace:()=>collisionTrace,auditTraffic:()=>auditTraffic(graph),auditOsm:verifyGraft,travel:foot,relayPanel:()=>{const s=planningSites;foot(s.panel.x,s.panel.z);const a=planningActor();planning.advance({...a,x:s.casing.x,z:s.casing.z});if(!planning.view(a).assist)planning.inviteAssist();return planning.advance(planningActor())?.kind??null},relayView:()=>{const v=planning.view(planningActor());return {stage:v.stage,assist:v.assist,board:v.board}},doors,save:store,reset:()=>start(false,false),setHour:(h:number)=>{weather.hour=h},race:()=>races.hud,suspension:()=>({vehicle:physics.kind,grounded:physics.grounded}),fieldFixture,look:(x:number,z:number,yaw:number,p=.3)=>{foot(x,z,yaw);viewYaw=yaw;pitch=p;snap=true;weather.hour=15.2},landmarks:()=>({safe:safeZones.label,campus:safeZones.current?.id??'',combat:combatOK(),gearVisible,district:hud.district,...landmarkFun.save()}),phone:()=>phone.state,gear:()=>gear.snapshot(),waypoint:()=>ui.waypoint,regional:()=>({lead:regionalStory.lead.id,story:regionalStory.save(player.health),plan:planning.view(planningActor()),training:{...training.view(trainingActor()),targets:training.targets,clears:training.clears},water:water.mode,air:air.mode,airStage:air.stage}),lights:()=>({...winter.stats,visible:winter.group.visible}),rain:()=>weather.captureRain(player.x,player.z),wanted:(n:number)=>wanted.set(n),kit:()=>encounters.save(),drive:(x:number,z:number,yaw:number,speed:number)=>{foot(x,z,yaw);const v=traffic.offer('Courier',x,z,yaw);v.speed=speed;v.vx=Math.sin(yaw)*speed;v.vz=Math.cos(yaw)*speed;ride(v)},peds:()=>peds.list.map((p,i)=>({i,x:p.x,z:p.z,active:p.active,cop:!!p.cop,mood:encounters.moodOf(i)})),setWet,realism:realismProof,hit:stageVehicleHit}: {})}});
 if(parameters.has('padverify'))Object.assign(window,{__padProof:()=>({
   product:'bta-6ix',screen,vehicle:car?.kind??'',x:player.x,z:player.z,yaw:player.yaw,speed:car?.speed??0,
   input:{...input.driving,scheme:input.pad.scheme,profile:input.pad.name,lookX:input.pad.lookX,lookY:input.pad.lookY},
