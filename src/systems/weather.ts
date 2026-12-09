@@ -342,6 +342,15 @@ export class Weather {
 
   get directionalSun() { return this.sun; }
 
+  /** The visible sky sphere, shared so an environment probe can render it alone. */
+  get skyMesh() { return this.sky.mesh; }
+  get sunDirection() { return this.solar; }
+  get sunColor() { return this.sun.color; }
+  get horizonColor() { return this.sky.uniforms.lower.value; }
+  get hazeColor() { return this.sky.uniforms.distant.value; }
+  get fogRange() { return { near: this.fog.near, far: this.fog.far }; }
+  get fogColor() { return this.fog.color; }
+
   captureRain(x:number,z:number) {
     this.fixtureWeather = true;
     this.regionalBlend = 0;

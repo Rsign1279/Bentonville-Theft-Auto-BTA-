@@ -9,6 +9,7 @@ import {RenderTiming} from './core/renderTiming';
 import {ShadowRefresh} from './core/shadowRefresh';
 import {attachStaticShadowBatches} from './core/staticShadowBatches';
 import {CascadedSun,WorldPostFX} from './core/worldPostFX';
+import {SkyEnvironment,skyEnvironmentIntensity} from './core/skyEnvironment';
 import {applyExposure,REFLECTION_EXCLUDED_LAYER,WetPuddles} from './core/remasterRendering';
 import {angleDelta,clamp,STEP} from './core/time';
 import {circleBox,SpatialHash} from './core/spatial';
@@ -106,12 +107,14 @@ let storyVoiceEnabled=true;
 try{storyVoiceEnabled=localStorage.getItem(storyVoiceKey)!=='off'}catch{}
 const renderTiming=inspect||parameters.has('profile')?new RenderTiming(renderer.getContext(),!graphics.software):null;
 const adaptiveResolution=new AdaptiveResolution(graphics.software ? .25 : .60,graphics.software ? .55 : 1);
-renderer.shadowMap.type=T.PCFShadowMap;
+const softShadows=!graphics.software&&(graphics.preset==='high'||graphics.preset==='ultra');
+renderer.shadowMap.type=softShadows?T.PCFSoftShadowMap:T.PCFShadowMap;
 renderer.shadowMap.enabled=!!graphics.shadows;
 renderer.shadowMap.autoUpdate=false;
 renderer.shadowMap.needsUpdate=!!graphics.shadows;
 const weather=new Weather(scene,REFLECTION_EXCLUDED_LAYER,graphics.software);
 const worldPostFX=new WorldPostFX(renderer),cascadeSun=new CascadedSun(renderer,scene,camera,weather.directionalSun);
+const skyLight=graphics.software?null:new SkyEnvironment(renderer,scene,weather.skyMesh);
 const city=new City(scene,graphics.software),grid=new SpatialHash(city.obstacles),graph=new RoadGraph(),traffic=new Traffic(graph),peds=new Peds(graph),wanted=new Wanted(traffic.cars,grid);
 city.surfaceQuality(!graphics.legacyQuery&&(graphics.preset==='high'||graphics.preset==='ultra'));
 const pursuitOffenses=new PursuitOffenses(),pursuitReports=new PursuitReports(),pursuitScanner=new PursuitScanner();
@@ -1871,6 +1874,13 @@ function draw(dt:number,interpolation:number){
     }
     winter.update(dt,outdoor&&winterEnabled?weather.night:0,graphics.software?'performance':quality,camera);
     applyExposure(renderer,weather.hour,weather.wet);
+    if(skyLight&&outdoor){
+      const haze=weather.fogRange;
+      skyLight.update(weather.sunDirection,weather.horizonColor,skyEnvironmentIntensity,renderTime);
+      worldPostFX.setAtmosphere({sunDirection:weather.sunDirection,sunTint:weather.sunColor,haze:weather.fogColor,
+        density:.85*(1-.72*weather.night)/Math.max(240,haze.far),height:0,falloff:62,
+        grade:1-.95*weather.night,antialias:1});
+    }
     const reflectActors=puddles.update(weather.wet,camera,outdoor&&!graphics.software&&quality==='cinematic',cameraCut);
     frustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     gear.root.visible=outdoor&&screen!=='main'&&!raceReturn&&
@@ -1955,7 +1965,7 @@ function draw(dt:number,interpolation:number){
     if(!outdoor)activities.prepareInteriorView(models,camera,renderTime,visible);
     contactShadows.finish();models.finish();
     const shadows=renderer.shadowMap;
-    regionalPostFX=ultraGraphics;
+    regionalPostFX=!graphics.software&&!legacyGraphicsQuery&&(graphicsPreset==='high'||ultraGraphics);
     regionalCascades=regionalPostFX&&outdoor&&shadows.enabled;
     // Interiors sit outside the outdoor map and have no sun-shadow casters.
     if(shadows.enabled&&outdoor&&shadowRefresh.update(t,player.x,player.z,camera.matrixWorld.elements,quality,weather.wet,cameraCut)){
