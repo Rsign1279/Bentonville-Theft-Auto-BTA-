@@ -130,7 +130,8 @@ class PavilionSurfaces {
         vec3 reflected = inverseTransformDirection(reflect(-eye, normal), viewMatrix);
         float fresnel = pow(1.0 - max(0.0, dot(normal, eye)), 4.0);
         float glint = pow(max(dot(reflected, sunDirection), 0.0), 210.0) * smoothstep(-0.02, 0.10, sunDirection.y);
-        vec3 halfDir = normalize(eye + sunDirection);
+        vec3 sunView = normalize((viewMatrix * vec4(sunDirection, 0.0)).xyz);
+        vec3 halfDir = normalize(eye + sunView);
         float lobe = pow(max(dot(normal, halfDir), 0.0), 40.0) * smoothstep(-0.02, 0.10, sunDirection.y);
         totalEmissiveRadiance += sunColor * (glint * 34.0 * fresnel + lobe * 9.0);
         totalEmissiveRadiance += vec3(1.0, 0.56, 0.16) * pavilionNight * vPavilionGlow;`,
@@ -236,7 +237,8 @@ function refinedPavilions(base: T.BufferGeometry, packed: {indices: number[]; su
         diffuseColor.rgb *= .64;
         glow *= .68;
       }
-      vec3 halfDir = normalize(eye + sunDirection);
+      vec3 sunView = normalize((viewMatrix * vec4(sunDirection, 0.0)).xyz);
+      vec3 halfDir = normalize(eye + sunView);
       float finishGlint = pow(max(dot(normal, halfDir), 0.0), 40.0) * smoothstep(-0.02, 0.10, sunDirection.y);
       totalEmissiveRadiance += sunColor * finishGlint * 9.0;
       totalEmissiveRadiance += vec3(1.0, .56, .16) * pavilionNight * glow;
