@@ -14,7 +14,9 @@ export const NEON_MAX_SIGNS = 12
 export const NEON_MIN_HEIGHT = 4.25
 const NEON_RETAIL = new Set(['shop', 'cafe', 'dime', 'hotel', 'mercantile', 'retail'])
 
-export interface NeonSign {x: number; y: number; z: number; yaw: number; width: number; height: number; name: number; color: number}
+export interface NeonSign {x: number; y: number; z: number; yaw: number; width: number; height: number; name: number; color: number;
+  /** Distance from the facade wall to the middle of the blade. */
+  out: number}
 
 const yawOf = (face: Footprint['face']) => face === 'E' ? Math.PI / 2 : face === 'W' ? -Math.PI / 2 : face === 'N' ? Math.PI : 0
 
@@ -36,7 +38,7 @@ export function planNeonSigns(footprints: readonly Footprint[], limit = NEON_MAX
     const width = 3.1, out = D / 2 + .18 + width / 2
     const along = (W / 2 - .7) * (i % 2 ? 1 : -1)
     return {x: b.x + along * c + out * s, y: Math.max(NEON_MIN_HEIGHT, Math.min(5.3, b.h - .45)), z: b.z - along * s + out * c,
-      yaw: yaw + Math.PI / 2, width, height: .56,
+      yaw: yaw + Math.PI / 2, width, height: .56, out,
       name: i % NEON_NAMES.length, color: NEON_COLORS[(i * 5 + 1) % NEON_COLORS.length]}
   })
 }
@@ -48,7 +50,8 @@ export function neonStrength(night: number) {
 }
 
 function atlas() {
-  const rows = NEON_NAMES.length, w = 512, h = 64
+  // The last row is plain white for the bracket arms, which carry no lettering.
+  const rows = NEON_NAMES.length + 1, w = 512, h = 64
   const canvas = document.createElement('canvas')
   canvas.width = w; canvas.height = h * rows
   const ctx = canvas.getContext('2d')!
@@ -65,6 +68,8 @@ function atlas() {
     ctx.fillText(name, w / 2, y + 1, w - 40)
     ctx.shadowBlur = 0
   })
+  ctx.fillStyle = '#fff'
+  ctx.fillRect(0, NEON_NAMES.length * h, w, h)
   const texture = new T.CanvasTexture(canvas)
   texture.colorSpace = T.SRGBColorSpace
   texture.anisotropy = 4
@@ -82,7 +87,30 @@ export class NeonSigns {
     this.order = this.signs.map((_, i) => i)
     const positions: number[] = [], uvs: number[] = [], colors: number[] = [], index: number[] = []
     const color = new T.Color()
-    const rows = NEON_NAMES.length
+    const rows = NEON_NAMES.length + 1, armRow = NEON_NAMES.length
+    const arm = (from: number[], to: number[], thickness: number, shade: number, tint: T.Color) => {
+      const dx = to[0] - from[0], dz = to[2] - from[2], length = Math.hypot(dx, dz) || 1
+      const hx = -dz / length * thickness / 2, hz = dx / length * thickness / 2, hy = thickness / 2
+      const corner = (end: number[], a: number, b: number) => [end[0] + hx * a, end[1] + hy * b, end[2] + hz * a]
+      const a1 = corner(from, 1, 1), b1 = corner(to, 1, 1), c1 = corner(to, -1, 1), d1 = corner(from, -1, 1)
+      const a2 = corner(from, 1, -1), b2 = corner(to, 1, -1), c2 = corner(to, -1, -1), d2 = corner(from, -1, -1)
+      const quad = (corners: number[][]) => {
+        const first = positions.length / 3
+        for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
+          const q = corners[u + v * 2]
+          positions.push(q[0], q[1], q[2])
+          uvs.push(.5, 1 - (armRow + .5) / rows)
+          colors.push(tint.r * shade, tint.g * shade, tint.b * shade)
+        }
+        index.push(first, first + 1, first + 2, first, first + 2, first + 3)
+        index.push(first + 2, first + 1, first, first + 3, first + 2, first)
+      }
+      // Four faces of a slim square bar between the two ends.
+      quad([a1, b1, c1, d1])
+      quad([a2, b2, c2, d2])
+      quad([a1, b1, b2, a2])
+      quad([d1, c1, c2, d2])
+    }
     for (const sign of this.signs) {
       const c = Math.cos(sign.yaw), s = Math.sin(sign.yaw)
       color.setHex(sign.color)
@@ -97,6 +125,12 @@ export class NeonSigns {
         }
         index.push(first, first + 1, first + 2, first, first + 2, first + 3)
       }
+      // The arm that carries the blade off the wall, and the brace under it.
+      const frontYaw = sign.yaw - Math.PI / 2, nx = Math.sin(frontYaw), nz = Math.cos(frontYaw)
+      const wallX = sign.x - nx * sign.out, wallZ = sign.z - nz * sign.out
+      const top = sign.y + sign.height / 2 + .08
+      arm([wallX, top, wallZ], [sign.x + nx * .06, top, sign.z + nz * .06], .06, .34, color)
+      arm([wallX, top, wallZ], [sign.x, sign.y - sign.height * .12, sign.z], .045, .18, color)
     }
     const geometry = new T.BufferGeometry()
     geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
