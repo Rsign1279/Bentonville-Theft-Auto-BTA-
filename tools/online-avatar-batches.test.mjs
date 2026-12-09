@@ -9,13 +9,13 @@ const {outputFiles: [bundle]} = await build({
       export {Models} from './src/entities/models';
       export {Player} from './src/entities/player';
       export {Vehicle} from './src/entities/vehicle';
-      export {encodeAvatar} from './src/entities/avatars';
+      export {avatarAppearance, encodeAvatar} from './src/entities/avatars';
       export {RemoteView} from './src/online/remoteView';`,
     resolveDir: fileURLToPath(new URL('..', import.meta.url)),
   },
   bundle: true, format: 'esm', write: false,
 });
-const {Scene, PerspectiveCamera, Models, Player, Vehicle, encodeAvatar, RemoteView} =
+const {Scene, PerspectiveCamera, Models, Player, Vehicle, avatarAppearance, encodeAvatar, RemoteView} =
   await import(`data:text/javascript;base64,${Buffer.from(bundle.text).toString('base64')}`);
 
 function testElement() {
@@ -23,7 +23,7 @@ function testElement() {
     appendChild(child) { this.children.push(child); }, setAttribute() {}};
 }
 
-function renderer(t) {
+function renderer(t, software = true) {
   const original = globalThis.document;
   const body = testElement();
   globalThis.document = {body, createElement: testElement};
@@ -36,7 +36,7 @@ function renderer(t) {
   camera.lookAt(0, 0, 0);
   camera.updateMatrixWorld();
   const scene = new Scene();
-  const models = new Models(scene, true);
+  const models = new Models(scene, software);
   const view = new RemoteView();
   return {body, camera, scene, models, view};
 }
@@ -68,6 +68,48 @@ for (const [label, k] of [['walking avatars', 0], ['Wagons', 2], ['Bikes', 5], [
     assert.equal(context.body.children[0].children.length, 31, 'all peers have a slot');
   });
 }
+
+function leaveRounds(models, count) {
+  while (models.remaining('round') > count) models.part('round', 0, 0, 0, 1, 1, 1, 0x403c38);
+}
+
+test('remote avatars leave enough round parts for the local curly-haired fallback', t => {
+  const context = renderer(t);
+  const {models} = context;
+  models.begin();
+  leaveRounds(models, 23);
+  render(context, new Map([[1, player(1)]]));
+  assert.equal(models.remaining('round'), 23);
+
+  const local = new Player();
+  local.setLeadAppearance(avatarAppearance(curlyAvatar));
+  local.draw(models, 1);
+  assert.equal(models.remaining('round'), 8);
+  models.finish();
+});
+
+test('Ultra peers use simpler faces near the local sculpted player reserve', t => {
+  const context = renderer(t, false);
+  const {camera, models} = context;
+  const detail = {eye: camera.position, range: 24, nearbyActors: 6, regional: true, ultra: true};
+  const peers = new Map([1, 2, 3].map(id => [id, player(id)]));
+  const local = new Player();
+  local.setLeadAppearance(avatarAppearance(curlyAvatar));
+
+  for (const [available, remaining] of [[57, 41], [65, 36]]) {
+    models.begin(camera.position, detail);
+    leaveRounds(models, available);
+    render(context, peers);
+    assert.equal(models.remaining('round'), remaining);
+
+    const heads = models.remaining('pedHead');
+    const torsos = models.remaining('pedTorso');
+    local.draw(models, 1);
+    assert.equal(models.remaining('pedHead'), heads - 1);
+    assert.equal(models.remaining('pedTorso'), torsos - 1);
+    models.finish();
+  }
+});
 
 test('a generated nameplate updates when the next occupant reuses a seat between frames', t => {
   const context = renderer(t);

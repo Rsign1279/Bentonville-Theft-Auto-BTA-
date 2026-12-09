@@ -87,7 +87,8 @@ export class FollowCamera {
     const distance = driving ? 6.15 + Math.min(2.35, speed * .074) : interior ? 2.4 : 3.65;
     this.freeBoom = snap ? distance : this.freeBoom + (distance - this.freeBoom) * damp(4.8, dt);
     const side = driving ? 0 : .61;
-    const h = subject.y + (driving ? 1.15 : 1.49 - .37 * subject.crouch + subject.headBob * .24);
+    const carHeight = kind === 'GT' || kind === 'Sprint' ? 1.01 : kind === 'Bike' ? 1.32 : 1.12;
+    const h = subject.y + (driving ? carHeight : 1.49 - .37 * subject.crouch + subject.headBob * .24);
     const elevation = driving ? clamp(.066 + this.orbitPitch * .57, -.035, .65) : clamp(.14 + this.orbitPitch, .025, .91);
     const horizontal = this.freeBoom * Math.cos(elevation);
     const dx = -sin * horizontal - cos * side;
@@ -96,9 +97,17 @@ export class FollowCamera {
     const permitted = clip(subject.x, subject.z, subject.x + dx, subject.z + dz, h + .35, h + .35 + rise);
     this.boom = snap || permitted < this.boom ? permitted : this.boom + (permitted - this.boom) * damp(5.2, dt);
     this.eye.set(subject.x + dx * this.boom, h + .35 + rise * this.boom, subject.z + dz * this.boom);
-    const lead = (driving ? 2.42 + Math.min(1.35, speed * .055) : interior ? 1.1 : 1.8) * (.62 + .38 * this.boom);
+    const lead = (driving ? 2.55 + Math.min(2.35, Math.max(0, subject.speed) * .085) : interior ? 1.1 : 1.8) * (.62 + .38 * this.boom);
     const lookUp = Math.max(0, -.12 - this.orbitPitch) * (2.4 + 5.3 * this.boom);
-    this.aim.set(subject.x + sin * lead - cos * side * this.boom, h + (interior ? .04 : .17) + lookUp, subject.z + cos * lead + sin * side * this.boom);
+    // Lead into a grade or turn only while the camera is following the car.
+    // Free look keeps the driver's framing, and a retracted boom limits the offset.
+    const aligned = Math.abs(angleDelta(subject.yaw, yaw));
+    const scale = chase && !reduceMotion && subject.speed > 0 ? clamp(1 - aligned / .4, 0, 1) * this.boom : 0;
+    const turnLead = clamp(angleDelta(this.orbitYaw, yaw), -.16, .16) * lead * scale * 1.75;
+    const gradeLead = -clamp(subject.pitch, -.12, .12) * lead * scale * .65;
+    this.aim.set(subject.x + sin * lead + cos * (turnLead - side * this.boom),
+      h + (interior ? .04 : .17) + lookUp + gradeLead,
+      subject.z + cos * lead - sin * (turnLead - side * this.boom));
     this.camera.up.set(0, 1, 0);
     this.camera.position.copy(this.eye);
     this.target.copy(this.aim);

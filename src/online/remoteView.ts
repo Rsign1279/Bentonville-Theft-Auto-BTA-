@@ -1,8 +1,8 @@
 /** Draws remote players into the existing instanced actor batches (no new meshes, no new
  * draw calls) and positions lightweight DOM nameplates above them. */
 import * as T from 'three'
-import type {Models} from '../entities/models'
-import {Ped} from '../entities/ped'
+import {localActorFallbackRoundReserve, localActorRoundReserve, type Models} from '../entities/models'
+import {detailedHeroRoundParts, fallbackHeroRoundParts, Ped} from '../entities/ped'
 import {Vehicle, paints} from '../entities/vehicle'
 import {vehiclePaints} from '../core/customization'
 import {regionalLeads} from '../systems/regionalStory'
@@ -21,7 +21,6 @@ const NAMEPLATE_RANGE = 70
 const DRAW_RANGE = 220
 // The local player draws after the online actors; leave space for their own model.
 const LOCAL_BOX_RESERVE = 30
-const LOCAL_ROUND_RESERVE = 12
 
 function drawRemoteVehicle(models: Models, car: Vehicle, distance: number) {
   const boxes = models.remaining('box') - LOCAL_BOX_RESERVE
@@ -81,6 +80,7 @@ export class RemoteView {
   draw(models: Models, camera: T.Camera, players: Map<number, RemotePlayer>, visible: (x: number, z: number) => boolean, muted: Set<number>, size: {w: number; h: number}) {
     this.sync(players)
     const cam = camera.position
+    const localRounds = models.refinedActors ? localActorRoundReserve : localActorFallbackRoundReserve
     for (const p of players.values()) {
       const s = this.slot(p)
       if (s.plate.textContent !== p.name) s.plate.textContent = p.name
@@ -100,17 +100,18 @@ export class RemoteView {
           car.decal = story ? 0 : p.decal
           car.x = x; car.z = z; car.yaw = r; car.bodyHeight = y; car.pitch = 0; car.roll = 0; car.speed = p.speed
           drawRemoteVehicle(models, car, d)
-          if ((kind === 'Bike' || anim === 'ride') && this.canDrawPerson(models)) {
-            s.ped.rider = true
-            s.ped.stride = 0; s.ped.pace = 0
-            s.ped.draw(models, {x, y: y + .24, z, yaw: r})
+        }
+        if (!kind || kind === 'Bike' || anim === 'ride') {
+          const rounds = models.remaining('round')
+          if (models.remaining('box') >= LOCAL_BOX_RESERVE + 30 && rounds >= localRounds + fallbackHeroRoundParts) {
+            const rider = !!kind
+            s.ped.rider = rider
+            s.ped.stride = rider ? 0 : p.stride
+            s.ped.pace = rider ? 0 : Math.min(1, p.speed / 2.4)
+            if (!rider) s.ped.life += 1 / 60
+            s.ped.draw(models, {x, y: rider ? y + .24 : y, z, yaw: r,
+              detail: rounds >= localRounds + detailedHeroRoundParts})
           }
-        } else if (this.canDrawPerson(models)) {
-          s.ped.rider = false
-          s.ped.stride = p.stride
-          s.ped.pace = Math.min(1, p.speed / 2.4)
-          s.ped.life += 1 / 60
-          s.ped.draw(models, {x, y, z, yaw: r})
         }
       }
       // Nameplate: projected above the head, hidden when far or behind the camera.
@@ -124,10 +125,6 @@ export class RemoteView {
       plate.hidden = !show
       plate.classList.toggle('bta-muted', muted.has(p.p))
     }
-  }
-
-  private canDrawPerson(models: Models) {
-    return models.remaining('box') >= LOCAL_BOX_RESERVE + 30 && models.remaining('round') >= LOCAL_ROUND_RESERVE + 10
   }
 
   hideAll() { for (const s of this.slots.values()) s.plate.hidden = true }

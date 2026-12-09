@@ -220,3 +220,14 @@ and online moderation are part of the Phase 6 regression runs. [Realism review](
 | People and vehicles | Pedestrian proportions and walk cycles use fictional models with existing everyday clothing. New vehicle optics depict glass, paint, and ordinary road lights. Traffic uses the town's rendered signal phases. The pass adds no injury or violence effects. |
 | Protected places | Campus boundaries govern positive school and Community Center activities. Scenery placement reserves campus access drives and venue entrances. The chase camera uses world collision for clearance. |
 | Online and payments | Existing invite-only lobbies, preset quick chat, moderation and privacy rules still apply. Cosmetic purchases use earned currency, and the real-money control stays disabled. |
+
+## Ultra model refinement
+
+| Area | Review |
+| --- | --- |
+| People and vehicles | Pedestrians and playable leads wear everyday shirts or jackets, trousers and shoes. The sculpted vehicle bodies use fictional models and preset paint. The patrol car uses the game's geometric trim and signal lights. |
+| Buildings and public venues | Refined windows, siding, roofs and foliage are render details. Walkable surfaces and physical obstacles use the existing world footprints. Venue entrances, labels and campus activity rules use their existing game definitions. |
+| Gameplay and online | Gameplay uses the existing PG-13 combat rules, invite-only lobbies, preset quick chat and earned cosmetics. The character and vehicle refinements enter through the Ultra draw path. |
+| Artwork | The model and material additions use locally generated geometry and textures alongside the existing credited Crystal Bridges atlas. [Credits](CREDITS.md#ultra-model-refinement) |
+
+The driving presentation uses original headlight, camera and scenery effects. The camera keeps its collision clip and reduced-motion support. [Driving presentation](docs/DRIVING-PRESENTATION.md)

@@ -33,6 +33,7 @@ import {addStorefronts} from './world/remasterStorefronts';
 import {addTerryBlock,isTerryBlockFacade} from './world/terryBlock';
 import {installOzarkFoliage} from './world/remasterFoliage';
 import {installRoadLights} from './world/roadLights';
+import {VehicleBeams} from './world/vehicleBeams';
 import {installSquareWinterLights} from './world/squareWinterLights';
 import {Weather} from './systems/weather';
 import {AudioSystem} from './systems/audio';
@@ -144,6 +145,10 @@ const storefronts=addStorefronts(scene,{software:graphics.software,include:b=>Ma
 const terryBlock=addTerryBlock(scene,graphics.software);
 const foliage=installOzarkFoliage(scene,graphics.software);
 const roadLights=graphics.software?undefined:installRoadLights(scene,(x,z)=>city.walkableHeight(x,z,.4),REFLECTION_EXCLUDED_LAYER);
+const vehicleBeams=graphics.software?undefined:new VehicleBeams(scene,REFLECTION_EXCLUDED_LAYER,
+  (x,z,ceiling)=>city.walkableHeight(x,z,ceiling),
+  (x,y,z,toX,toY,toZ)=>worldMotion.cameraFraction(x,y,z,toX,toY,toZ));
+const beamPose={x:0,y:0,z:0,yaw:0,kind:''};
 const winter=installSquareWinterLights(scene);
 const puddles=new WetPuddles(scene,[{x:-19,z:34.9,w:2.3,d:13.4,yaw:Math.PI/2},{x:14,z:37.9,w:2.2,d:11.1,yaw:Math.PI/2},{x:-37,z:-12,w:1.8,d:9.3}]);
 weather.shadows(!!graphics.shadows);city.shadows(!!graphics.shadows);
@@ -1836,8 +1841,9 @@ function draw(dt:number,interpolation:number){
     const renderTime=Math.max(0,t-STEP*(1-alpha));
     cameraFrame(dt,alpha,renderTime);camera.updateMatrixWorld();
     const outdoor=!activities.interior||screen==='main';
+    const ultraGraphics=!graphics.software&&!legacyGraphicsQuery&&graphicsPreset==='ultra';
     weather.prepareFrame(camera,quality,graphics.software,outdoor,STEP*(1-alpha));
-    city.update(camera.position.x,camera.position.z,outdoor?distance:1,weather.night,weather.wet,renderTime,camera,weather.groundLight,t);
+    city.update(camera.position.x,camera.position.z,outdoor?distance:1,weather.night,weather.wet,renderTime,camera,weather.groundLight,t,ultraGraphics);
     regionalLife.update(weather.hour,renderTime,camera.position.x,camera.position.z,outdoor);
     trainingView.update(camera,training,outdoor);
     waterView.update(camera,water,renderTime,alpha,weather.night,weather.wet,outdoor,graphics.software,{room:activities.interior});
@@ -1853,7 +1859,16 @@ function draw(dt:number,interpolation:number){
       terryBlock.update(weather.night,weather.wet);
     }
     foliage(dt,quality,camera,outdoor);
-    roadLights?.(camera,weather.night,weather.wet,outdoor&&!legacyGraphicsQuery&&(graphicsPreset==='high'||graphicsPreset==='ultra'));
+    const roadLighting=outdoor&&!legacyGraphicsQuery&&(graphicsPreset==='high'||graphicsPreset==='ultra');
+    roadLights?.(camera,weather.night,weather.wet,roadLighting);
+    if(vehicleBeams){
+      const litCar=roadLighting&&weather.night>.38&&car&&(car.kind!=='Bike'||car.scooter)?car:null;
+      if(litCar){
+        const pose=vehicleMotion.sample(litCar,alpha);
+        beamPose.x=pose.x;beamPose.y=pose.bodyHeight;beamPose.z=pose.z;beamPose.yaw=pose.yaw;beamPose.kind=litCar.kind;
+      }
+      vehicleBeams.update(litCar?beamPose:undefined,weather.night,weather.wet);
+    }
     winter.update(dt,outdoor&&winterEnabled?weather.night:0,graphics.software?'performance':quality,camera);
     applyExposure(renderer,weather.hour,weather.wet);
     const reflectActors=puddles.update(weather.wet,camera,outdoor&&!graphics.software&&quality==='cinematic',cameraCut);
@@ -1863,7 +1878,7 @@ function draw(dt:number,interpolation:number){
     const lowActorDetail=graphics.software||quality==='performance';
     models.begin(reflectActors?undefined:camera.position,{eye:camera.position,
       range:lowActorDetail?8:quality==='cinematic'?24:16,nearbyActors:lowActorDetail?2:6,
-      compact:lowActorDetail,night:weather.night,regional:!legacyGraphicsQuery});
+      compact:lowActorDetail,night:weather.night,regional:!legacyGraphicsQuery,ultra:ultraGraphics});
     contactShadows.begin();
     if(outdoor){
       const detailRange=graphics.software?36:92;
@@ -1893,12 +1908,18 @@ function draw(dt:number,interpolation:number){
       if(!raceReturn){
         for(const [i,p] of peds.list.entries())if(visible(p.x,p.z)){
           const id=`walker-${i}`,pose=pedMotion.sample(p,alpha),reaction=reactions.reaction(id);
+          const grounded=ultraGraphics&&p.active&&models.hasActorDetail(pose.x,pose.y,pose.z,44);
           const call=pursuitReports.onPhone(id);
           if(reaction||call){
             const look=call??reaction!.lookAt, retreat=call?0:reaction!.retreat;
             const yaw=Math.atan2(look.x-pose.x,look.z-pose.z);
-            p.draw(models,{...pose,yaw,x:pose.x-Math.sin(yaw)*retreat,z:pose.z-Math.cos(yaw)*retreat,phone:!!call||reaction?.mood==='reporting'});
-          }else p.draw(models,pose);
+            const x=pose.x-Math.sin(yaw)*retreat,z=pose.z-Math.cos(yaw)*retreat;
+            const y=grounded?city.walkableHeight(x,z,pose.y+.32):pose.y;
+            p.draw(models,{...pose,yaw,x,y,z,phone:!!call||reaction?.mood==='reporting'});
+          }else{
+            if(grounded)pose.y=city.walkableHeight(pose.x,pose.z,pose.y+.32);
+            p.draw(models,pose);
+          }
         }
         if(!regionalPursuit)crowds.draw(models,camera,renderTime,weather.hour,weather.wet,outdoor);
         for(const u of wanted.units)if(visible(u.ped.x,u.ped.z))u.ped.draw(models,pedMotion.sample(u.ped,alpha));
@@ -1934,7 +1955,7 @@ function draw(dt:number,interpolation:number){
     if(!outdoor)activities.prepareInteriorView(models,camera,renderTime,visible);
     contactShadows.finish();models.finish();
     const shadows=renderer.shadowMap;
-    regionalPostFX=!graphics.software&&!legacyGraphicsQuery&&graphicsPreset==='ultra';
+    regionalPostFX=ultraGraphics;
     regionalCascades=regionalPostFX&&outdoor&&shadows.enabled;
     // Interiors sit outside the outdoor map and have no sun-shadow casters.
     if(shadows.enabled&&outdoor&&shadowRefresh.update(t,player.x,player.z,camera.matrixWorld.elements,quality,weather.wet,cameraCut)){

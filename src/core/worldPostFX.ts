@@ -1,10 +1,49 @@
 import {
   BufferAttribute, BufferGeometry, Camera, DepthTexture, DirectionalLight, HalfFloatType,
   LinearFilter, Material, Mesh, MeshLambertMaterial, MeshPhongMaterial, MeshStandardMaterial,
-  MeshToonMaterial, Object3D, PerspectiveCamera, Scene, ShaderMaterial, UnsignedByteType, UnsignedIntType,
+  MeshToonMaterial, Object3D, PerspectiveCamera, Scene, ShaderChunk, ShaderMaterial, UnsignedByteType, UnsignedIntType,
   Vector2, WebGLRenderer, WebGLRenderTarget,
 } from 'three';
 import { CSM } from 'three/addons/csm/CSM.js';
+
+// All of our cascade lights have the same color and direction. Accumulate
+// their shadow weights before evaluating the material's direct lighting.
+const singleSunlight = /* glsl */ `#if defined( USE_SHADOWMAP ) && defined( CSM_FADE )
+    getDirectionalLightInfo( directionalLights[0], directLight );
+    float sunlight = 0.0;
+    #pragma unroll_loop_start
+    for ( int i = 0; i < NUM_DIR_LIGHT_SHADOWS; i ++ ) {
+      {
+      vec2 split = CSM_cascades[ i ];
+      float center = (split.x + split.y) * 0.5;
+      float edge = linearDepth < center ? split.x : split.y;
+      float margin = 0.25 * edge * edge;
+      float lo = split.x - margin * 0.5;
+      float hi = split.y + margin * 0.5;
+      if (linearDepth >= lo && linearDepth < hi) {
+        float ratio = margin > 0.0 ? clamp(min(linearDepth - lo, hi - linearDepth) / margin, 0.0, 1.0) : 1.0;
+        float shadow = 1.0;
+        if (receiveShadow && ratio > 0.0) {
+          directionalLightShadow = directionalLightShadows[ i ];
+          shadow = getShadow(directionalShadowMap[ i ], directionalLightShadow.shadowMapSize,
+            directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias,
+            directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ]);
+        }
+        #if UNROLLED_LOOP_INDEX == CSM_CASCADES - 1
+          sunlight += linearDepth > center ? mix(1.0, shadow, ratio) : ratio * shadow;
+        #else
+          sunlight += ratio * shadow;
+        #endif
+      }
+      #if UNROLLED_LOOP_INDEX == CSM_CASCADES - 1
+        if (linearDepth >= hi) sunlight += 1.0;
+      #endif
+      }
+    }
+    #pragma unroll_loop_end
+    directLight.color *= sunlight;
+    RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+  `;
 
 const fragmentShader = /* glsl */ `
   uniform sampler2D worldColor, worldDepth;
@@ -45,15 +84,19 @@ const fragmentShader = /* glsl */ `
     bool sky = depth > clipPlanes.y * .995;
     if (!sky) {
       float da = depthAt(a), db = depthAt(b), dc = depthAt(c), dd = depthAt(d);
-      float occlusion = contact(depth, da) + contact(depth, db) + contact(depth, dc) + contact(depth, dd);
-      color *= 1.0 - occlusion * .052 * (1.0 - smoothstep(31.0, 92.0, depth));
+      if (depth < 92.0) {
+        float occlusion = contact(depth, da) + contact(depth, db) + contact(depth, dc) + contact(depth, dd);
+        color *= 1.0 - occlusion * .052 * (1.0 - smoothstep(31.0, 92.0, depth));
+      }
 
       // The player and the next junction stay sharp. Blend distant samples
       // within their own depth band to keep thin silhouettes and HUD safe.
-      vec4 weights = 1. - smoothstep(1.0, min(12.0, 1.1 + depth * .095), abs(vec4(da, db, dc, dd) - depth));
-      vec3 softened = (color + ca * weights.x + cb * weights.y + cc * weights.z + cd * weights.w) /
-        (1.0 + dot(weights, vec4(1.0)));
-      color = mix(color, softened, smoothstep(58.0, 195.0, depth) * .31);
+      if (depth > 58.0) {
+        vec4 weights = 1. - smoothstep(1.0, min(12.0, 1.1 + depth * .095), abs(vec4(da, db, dc, dd) - depth));
+        vec3 softened = (color + ca * weights.x + cb * weights.y + cc * weights.z + cd * weights.w) /
+          (1.0 + dot(weights, vec4(1.0)));
+        color = mix(color, softened, smoothstep(58.0, 195.0, depth) * .31);
+      }
 
       float grey = dot(color, vec3(.2126, .7152, .0722));
       float highlights = smoothstep(.19, .86, grey);
@@ -156,6 +199,7 @@ const hasDirectLighting = (material: Material) => material instanceof MeshStanda
 /** Three texel-snapped, cross-faded cascades from the same directional weather light. */
 export class CascadedSun {
   private csm?: CSM;
+  private lighting = '';
   private readonly restore = new Map<Material, () => void>();
   private active = false;
   private aspect = 0;
@@ -177,13 +221,15 @@ export class CascadedSun {
     const previousKey = material.customProgramCacheKey;
     this.csm!.setupMaterial(material);
     const cascadeCompile = material.onBeforeCompile;
+    const lighting = this.lighting;
     material.onBeforeCompile = function (shader, renderer) {
       previousCompile.call(this, shader, renderer);
       cascadeCompile.call(this, shader, renderer);
+      shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_begin>', lighting);
     };
     material.customProgramCacheKey = function () {
       const key = previousKey === Material.prototype.customProgramCacheKey ? previousCompile.toString() : previousKey.call(this);
-      return `${key}|regional-cascades`;
+      return `${key}|regional-cascades-light-once`;
     };
     material.needsUpdate = true;
     this.restore.set(material, () => {
@@ -202,12 +248,19 @@ export class CascadedSun {
   private createCascades() {
     const csm = new CSM({
       camera: this.camera, parent: this.scene, mode: 'practical', cascades: 3,
-      maxFar: 185, shadowMapSize: 1024, lightMargin: 110, lightNear: 1, lightFar: 360, shadowBias: -.00036,
+      maxFar: 185, shadowMapSize: 512, lightMargin: 110, lightNear: 1, lightFar: 360, shadowBias: -.00036,
     });
+    this.lighting = ShaderChunk.lights_fragment_begin.replace(
+      /#if defined\( USE_SHADOWMAP \) && defined\( CSM_FADE \)[\s\S]*?(?=#elif defined \(USE_SHADOWMAP\))/,
+      singleSunlight,
+    );
     csm.fade = true;
-    for (const light of csm.lights) {
+    // Snap on the 512-texel grid for all three cascades. The nearest map
+    // lands on exact pairs of texels and keeps sharp detail around the car.
+    csm.lights[0].shadow.mapSize.set(1024, 1024);
+    for (const [index, light] of csm.lights.entries()) {
       light.shadow.normalBias = .058;
-      light.shadow.radius = 1.7;
+      light.shadow.radius = index === 0 ? 1.7 : 1.15;
       light.visible = false;
     }
     return csm;

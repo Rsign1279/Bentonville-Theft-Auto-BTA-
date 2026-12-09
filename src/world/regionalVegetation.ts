@@ -3,6 +3,7 @@ import type {Scene} from 'three'
 import {WORLD_EDGE, WORLD_WEST} from './campuses'
 import {edges, nodes, roadDistance, trailCenterline} from './mapData'
 import {addGrassPatch, type GrassGround} from './regionalGrass'
+import {registerRegionalTree} from './regionalTreeModels'
 
 type Biome = 'upland' | 'shore' | 'town' | 'meadow'
 type NativeTree = 'oak' | 'maple' | 'shortleaf pine' | 'flowering dogwood'
@@ -65,48 +66,54 @@ export function drawRegionalTree(f: Fabric, x: number, z: number, height: number
   const left = Math.cos(yaw) * spread
   const far = Math.sin(yaw) * spread
 
-  f.tier = 'mid'
-  f.shape('taper', x, height * .26, z, height * .054, height * .52, height * .057, profile.bark)
-  f.tier = 'items'
-  if (species === 'shortleaf pine') {
-    // The longer exposed trunk and staggered upper needles read from the road.
-    f.shape('cone', x, height * form.top, z, spread * form.width, height * form.height, spread * form.width, tint, 'paint', yaw)
+  const draw = () => {
     f.tier = 'mid'
-    f.shape('cone', x + left * .06, height * .81, z + far * .06, spread * .85, height * .43, spread * .78, mix(tint, form.lighter, .13), 'paint', yaw + .45)
-  } else {
-    f.shape('crown', x, height * form.top, z, spread * form.width, lobes * form.height, spread * form.width * .93, tint, 'paint', yaw, (seed - .4) * .26)
-    f.tier = 'detail'
-    f.shape('crown', x + left * form.layer, height * (form.top + .025), z + far * form.layer, spread * 1.18, lobes * form.height * .69, spread * 1.15, mix(tint, form.lighter, .23), 'paint', yaw + .7, -.20)
-    if (seed < .54) {
-      const layerTop = species === 'flowering dogwood' ? .63 : .82
-      f.shape('crown', x - left * form.layer, height * layerTop, z - far * form.layer, spread * 1.13, lobes * form.height * .61, spread * 1.20, mix(tint, form.lighter, .18), 'paint', yaw, .15)
-    }
-    if (!software && seed < .28) {
-      f.shape('taper', x + left * .14, height * .51, z + far * .14, height * .032, height * .32, height * .033, profile.bark, 'paint', -yaw, .61)
-    }
-  }
-  if (!software && species !== 'shortleaf pine') f.withPremiumDetail(() => {
-    f.tier = 'mid'
-    // Match the collided trunk. The broad boughs grow out at different angles so they
-    // hold their layered silhouette in an avenue and through the forest LOD change.
-    const boughs = seed < .48 ? 4 : 3
-    for (let branch = 0; branch < boughs; branch++) {
-      const angle = yaw + branch * 2.39996
-      const run = spread * (.42 + .095 * (branch % 3))
-      const xx = x + Math.cos(angle) * run, zz = z + Math.sin(angle) * run
-      const h = height * (form.top + (branch % 2) * .056 + (branch === 2 ? -.084 : 0))
-      const nextTint = mix(tint, branch % 2 ? form.lighter : profile.undergrowth[0], .13 + branch * .035)
-      f.tier = branch < 2 ? 'mid' : 'detail'
-      f.shape(branch < 2 ? 'crown' : 'ball', xx, h, zz, spread * 1.19, lobes * form.height * .63,
-        spread * 1.10, nextTint, 'paint', angle, (branch - 2) * .12)
-      if (branch === 0 || branch === 2) {
-        f.tier = 'detail'
-        f.bar(x, height * .44, z, xx, h - lobes * form.height * .20, zz,
-          height * .018, profile.bark, 'paint', 'post')
+    f.shape('taper', x, height * .26, z, height * .054, height * .52, height * .057, profile.bark)
+    f.tier = 'items'
+    if (species === 'shortleaf pine') {
+      // The longer exposed trunk and staggered upper needles read from the road.
+      f.shape('cone', x, height * form.top, z, spread * form.width, height * form.height, spread * form.width, tint, 'paint', yaw)
+      f.tier = 'mid'
+      f.shape('cone', x + left * .06, height * .81, z + far * .06, spread * .85, height * .43, spread * .78, mix(tint, form.lighter, .13), 'paint', yaw + .45)
+    } else {
+      f.shape('crown', x, height * form.top, z, spread * form.width, lobes * form.height, spread * form.width * .93, tint, 'paint', yaw, (seed - .4) * .26)
+      f.tier = 'detail'
+      f.shape('crown', x + left * form.layer, height * (form.top + .025), z + far * form.layer, spread * 1.18, lobes * form.height * .69, spread * 1.15, mix(tint, form.lighter, .23), 'paint', yaw + .7, -.20)
+      if (seed < .54) {
+        const layerTop = species === 'flowering dogwood' ? .63 : .82
+        f.shape('crown', x - left * form.layer, height * layerTop, z - far * form.layer, spread * 1.13, lobes * form.height * .61, spread * 1.20, mix(tint, form.lighter, .18), 'paint', yaw, .15)
+      }
+      if (!software && seed < .28) {
+        f.shape('taper', x + left * .14, height * .51, z + far * .14, height * .032, height * .32, height * .033, profile.bark, 'paint', -yaw, .61)
       }
     }
-  })
-  f.tier = 'items'
+    if (!software && species !== 'shortleaf pine') f.withPremiumDetail(() => {
+      f.tier = 'mid'
+      // Match the collided trunk. The broad boughs grow out at different angles so they
+      // hold their layered silhouette in an avenue and through the forest LOD change.
+      const boughs = seed < .48 ? 4 : 3
+      for (let branch = 0; branch < boughs; branch++) {
+        const angle = yaw + branch * 2.39996
+        const run = spread * (.42 + .095 * (branch % 3))
+        const xx = x + Math.cos(angle) * run, zz = z + Math.sin(angle) * run
+        const h = height * (form.top + (branch % 2) * .056 + (branch === 2 ? -.084 : 0))
+        const nextTint = mix(tint, branch % 2 ? form.lighter : profile.undergrowth[0], .13 + branch * .035)
+        f.tier = branch < 2 ? 'mid' : 'detail'
+        f.shape(branch < 2 ? 'crown' : 'ball', xx, h, zz, spread * 1.19, lobes * form.height * .63,
+          spread * 1.10, nextTint, 'paint', angle, (branch - 2) * .12)
+        if (branch === 0 || branch === 2) {
+          f.tier = 'detail'
+          f.bar(x, height * .44, z, xx, h - lobes * form.height * .20, zz,
+            height * .018, profile.bark, 'paint', 'post')
+        }
+      }
+    })
+    f.tier = 'items'
+  }
+  if (!software && f.scene) {
+    const tag = registerRegionalTree(f.scene, {x, z, height, spread, species, tint, bark: profile.bark, seed})
+    f.withTreeModel(tag, draw)
+  } else draw()
 }
 
 type CanPlace = (x: number, z: number, radius: number) => boolean

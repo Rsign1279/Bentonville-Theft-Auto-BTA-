@@ -7,7 +7,10 @@ const root=fileURLToPath(new URL('..',import.meta.url));
 const {outputFiles:[bundle]}=await build({
   stdin:{contents:`
     export {PerspectiveCamera, Scene} from 'three';
-    export {Models} from './src/entities/models';
+    export {Models,localActorRoundReserve} from './src/entities/models';
+    export {Companion} from './src/entities/companion';
+    export {campaignLeadLooks} from './src/entities/leadLooks';
+    export {Player} from './src/entities/player';
     export {Vehicle} from './src/entities/vehicle';
     export {RemasterVehiclePhysics} from './src/entities/remasterVehiclePhysics';
     export {DetourBarriers} from './src/world/detourBarriers';
@@ -19,7 +22,7 @@ const {outputFiles:[bundle]}=await build({
     export {Rng} from './src/core/rng';`,resolveDir:root},
   bundle:true,format:'esm',platform:'node',write:false,
 });
-const {PerspectiveCamera,Scene,Models,Vehicle,RemasterVehiclePhysics,DetourBarriers,FestivalDressing,
+const {PerspectiveCamera,Scene,Models,localActorRoundReserve,Companion,campaignLeadLooks,Player,Vehicle,RemasterVehiclePhysics,DetourBarriers,FestivalDressing,
   RoadGraph,buildingNear,roadDistance,routeDistance,closuresByDay,DETOUR_PLACES,trailCrossings,Traffic,Rng}=await import(
   'data:text/javascript;base64,'+Buffer.from(bundle.text).toString('base64'));
 
@@ -139,6 +142,34 @@ test('festival rendering reuses actor batches and remains bounded when the town 
     for(let i=models.remaining(shape)-1;i>0;i--)models.part(shape,0,0,0,1,1,1,0xd9ceac);
   }
   assert.doesNotThrow(()=>festival.draw(models,camera,'sat',frame));
+  models.finish();
+});
+
+test('Ultra festival actors and ornaments leave room for the companion and refined local lead',()=>{
+  const scene=new Scene(),models=new Models(scene),festival=new FestivalDressing(false);
+  const camera=new PerspectiveCamera(65,1.6,.1,300);
+  camera.position.set(8,8,29);
+  camera.lookAt(6,1,14);
+  camera.updateMatrixWorld(true);
+  const eye=camera.position;
+  models.begin(eye,{eye,range:24,nearbyActors:6,regional:true,ultra:true});
+  const heads=models.remaining('pedHead');
+  const reserve=localActorRoundReserve+8;
+  models.at(0,0,0,0);
+  for(let i=models.remaining('round')-reserve-27;i>0;i--)models.part('round',0,0,0,1,1,1,0xd9ceac);
+  festival.draw(models,camera,'fri',{
+    elapsed:14,barriers:[],objective:{x:6,z:18,variant:4},escort:{x:6,z:15,variant:3},
+  });
+  assert.equal(models.remaining('pedHead'),heads-1,'only the objective has enough room for a sculpted head');
+  assert.equal(models.remaining('round'),reserve,'the lower-cost escort consumes the last available round part');
+  const companion=new Companion(campaignLeadLooks.samantha);
+  companion.place({x:3,y:0,z:17,yaw:0});
+  companion.draw(models);
+  assert.ok(models.remaining('round')<reserve&&models.remaining('round')>=localActorRoundReserve);
+  const player=new Player();
+  player.x=6;player.z=18;player.clearLocomotion();
+  player.draw(models);
+  assert.equal(models.remaining('pedHead'),heads-2,'the local lead still draws its sculpted head');
   models.finish();
 });
 

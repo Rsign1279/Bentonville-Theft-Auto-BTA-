@@ -7,12 +7,13 @@ const {outputFiles}=await build({
     export {Color, Scene, Vector3} from 'three';
     export {Models} from './src/entities/models';
     export {Ped} from './src/entities/ped';
+    export {Player} from './src/entities/player';
     export {pedestrianStep} from './src/entities/pedestrianMotion';
     export {Vehicle} from './src/entities/vehicle';
   `,resolveDir:new URL('..',import.meta.url).pathname,loader:'ts'},
   bundle:true,platform:'node',format:'esm',write:false,
 });
-const {Color,Scene,Vector3,Models,Ped,pedestrianStep,Vehicle}=await import(
+const {Color,Scene,Vector3,Models,Ped,Player,pedestrianStep,Vehicle}=await import(
   'data:text/javascript;base64,'+Buffer.from(outputFiles[0].text).toString('base64'));
 
 test('pedestrian gait has alternating grounded stance and stable leg lengths',()=>{
@@ -65,4 +66,93 @@ test('regional paint, glass and lamps opt into hardware rendering',()=>{
   const legacy=makeFrame({regional:false,reverseDrive:true});
   assert.ok(legacy.every(mesh=>!mesh.material.envMap));
   assert.ok(lampHas(legacy,0xd98755));
+});
+
+test('Ultra batches one joined shell per nearby car kind and reserves the driver car',()=>{
+  const scene=new Scene(),models=new Models(scene),eye=new Vector3(0,2,0);
+  const detail={eye,range:24,nearbyActors:6,regional:true};
+  models.begin(eye,detail);
+  const highChildren=scene.children.length;
+  models.at(0,0,4,0);
+  assert.equal(models.refinedVehicle('Courier',0x9a6250,true,0,0,4),false);
+  models.begin(eye,{...detail,ultra:true});
+  for(let i=0;i<3;i++){
+    models.at(i,0,4,0);
+    assert.equal(models.refinedVehicle('Courier',0x9a6250,false,i,0,4),true);
+  }
+  assert.equal(models.refinedVehicle('Wagon',0x9a6250,false,0,0,9),false);
+  assert.equal(models.refinedVehicle('Courier',0x9a6250,true,0,0,55),false);
+  models.at(1,0,8,0);
+  assert.equal(models.refinedVehicle('Courier',0x9a6250,true,1,0,8),true);
+  assert.equal(models.refinedVehicle('Wagon',0x9a6250,true,0,0,9),false);
+  models.finish();
+
+  const shells=scene.children.filter(mesh=>mesh.name.startsWith('Sculpted '));
+  assert.equal(shells.length,1);
+  assert.ok(shells[0].visible);
+  const {geometry,material}=shells[0];
+  assert.equal(geometry.instanceCount,4);
+  assert.ok(geometry.getIndex());
+  assert.ok(geometry.getAttribute('surfaceStyle'));
+  assert.ok(material.isMeshStandardMaterial);
+  const transform=geometry.getAttribute('actorTransform2');
+  assert.deepEqual([transform.getY(3),transform.getZ(3),transform.getW(3)],[1,0,8]);
+
+  models.begin(eye,detail);
+  assert.equal(scene.children.length,highChildren);
+  assert.equal(models.refinedVehicle('Courier',0x9a6250,true,1,0,8),false);
+  models.begin(eye,{...detail,ultra:true});
+  models.finish();
+  assert.equal(geometry.instanceCount,0);
+  assert.equal(shells[0].visible,false);
+});
+
+test('Ultra pedestrian detail is capped and never enters a software frame',()=>{
+  const eye=new Vector3(0,2,0);
+  const detail={eye,range:24,nearbyActors:6,regional:true,ultra:true};
+  const software=new Models(new Scene(),true);
+  software.begin(eye,detail);
+  assert.equal(software.claimPedestrianDetail(0,2,2),false);
+  const scene=new Scene(),models=new Models(scene);
+  models.begin(eye,detail);
+  assert.equal(models.claimPedestrianDetail(0,2,47),false);
+  for(let i=0;i<10;i++){
+    assert.equal(models.claimPedestrianDetail(0,2,4),true);
+    models.part('pedHead',0,1.7,4,.23,.26,.21,0xb98360);
+    models.part('pedTorso',0,1.2,4,.44,.46,.29,0xb69371);
+  }
+  assert.equal(models.claimPedestrianDetail(0,2,4),false);
+  models.finish();
+  assert.equal(scene.children.filter(mesh=>mesh.visible&&mesh.geometry.instanceCount===10).length,2);
+  models.begin(eye,{...detail,compact:true});
+  assert.equal(models.claimPedestrianDetail(0,2,4),false);
+});
+
+test('Ultra pedestrians leave enough round parts for the local character in a full frame',()=>{
+  const scene=new Scene(),models=new Models(scene),eye=new Vector3(0,2,0);
+  const detail={eye,range:24,nearbyActors:6,regional:true,ultra:true};
+  function fill(shape,slotsLeft){
+    const count=models.remaining(shape)-slotsLeft;
+    models.at(0,0,4,0);
+    for(let i=0;i<count;i++)models.part(shape,0,1,0,.1,.1,.1,0x384655);
+  }
+
+  models.begin(eye,detail);
+  fill('round',61);
+  assert.equal(models.claimPedestrianDetail(0,2,4),false);
+  models.begin(eye,detail);
+  fill('sleeve',7);
+  assert.equal(models.claimPedestrianDetail(0,2,4),false);
+
+  models.begin(eye,detail);
+  fill('round',62);
+  fill('sleeve',8);
+  Object.assign(new Ped(4),{z:4,pace:.45}).draw(models);
+  assert.equal(models.remaining('round'),36);
+  assert.equal(models.remaining('sleeve'),0);
+  const player=new Player();
+  player.setLeadAppearance({...player.appearance,hairStyle:'curly'});
+  assert.doesNotThrow(()=>player.draw(models));
+  models.finish();
+  assert.ok(scene.children.every(mesh=>mesh.geometry.instanceCount<=mesh.geometry.getAttribute('instanceColor').count));
 });

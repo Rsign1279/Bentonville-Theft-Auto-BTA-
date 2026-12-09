@@ -1,6 +1,6 @@
 import {Frustum,Matrix4,Sphere,type Camera} from 'three';
-import type {Models} from '../entities/models';
-import {Ped} from '../entities/ped';
+import {localActorFallbackRoundReserve,localActorRoundReserve,refinedPedestrianRoundParts,type Models} from '../entities/models';
+import {fallbackHeroRoundParts,Ped} from '../entities/ped';
 import {detourCastLook} from '../systems/detour/castLooks';
 import {DETOUR_PLACES} from '../systems/detour/places';
 import type {FestivalBarrier,FestivalDay} from './detourBarriers';
@@ -204,7 +204,11 @@ export class FestivalDressing {
 
   draw(models:Models,camera:Camera,day:FestivalDay|null,{barriers,elapsed,tail,escort,objective}:FestivalFrame){
     if(!day)return;
-    for(const shape of ['box','round','lamp'] as const)this.free[shape]=Math.min(budgets[shape],models.remaining(shape));
+    this.free.box=Math.min(budgets.box,models.remaining('box'));
+    this.free.lamp=Math.min(budgets.lamp,models.remaining('lamp'));
+    // Festival ornaments and visitors draw before the companion and local player.
+    const reserve=models.refinedActors?localActorRoundReserve:localActorFallbackRoundReserve;
+    this.free.round=Math.min(budgets.round,Math.max(0,models.remaining('round')-reserve-fallbackHeroRoundParts));
     this.frustum.setFromProjectionMatrix(this.projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
 
     for(const blockade of barriers){
@@ -246,12 +250,13 @@ export class FestivalDressing {
   private person(models:Models,pose:FestivalPose,elapsed:number,walking:boolean,marker:boolean){
     if(this.free.box<28||this.free.round<1)return;
     const {x,z,yaw=0,variant=3}=pose;
-    const y=this.groundHeight(x,z),before=models.remaining('box');
+    const y=this.groundHeight(x,z),boxes=models.remaining('box'),rounds=models.remaining('round');
     this.actor.variant=variant;
     this.actor.life=elapsed;
-    this.actor.draw(models,{x,y,z,yaw,stride:elapsed*4.7,pace:walking?.34:0,palette:detourCastLook(pose.name)});
-    this.free.box-=before-models.remaining('box');
-    this.free.round--;
+    this.actor.draw(models,{x,y,z,yaw,stride:elapsed*4.7,pace:walking?.34:0,palette:detourCastLook(pose.name),
+      detail:this.free.round>=refinedPedestrianRoundParts});
+    this.free.box-=boxes-models.remaining('box');
+    this.free.round-=rounds-models.remaining('round');
     if(marker){
       models.at(x,y+.09*Math.sin(elapsed*3.5),z,yaw);
       this.part(models,['lamp',0,2.15,0,.17,.17,.17,0xffd481,0,0,Math.PI/4]);

@@ -10,6 +10,11 @@ interface ShadowBatch {
   geometry: T.BufferGeometry;
   center: T.Vector3;
   halfSize: T.Vector3;
+  cascades: Map<T.Camera, ShadowInstances>;
+}
+
+interface ShadowInstances {
+  camera: T.Camera;
   items: StaticShadowItem[];
   next: StaticShadowItem[];
   mesh?: T.InstancedMesh;
@@ -18,7 +23,9 @@ interface ShadowBatch {
 // The final clip transform is evaluated in GPU float precision.
 const clipPadding = .02;
 
-function overlapsShadow(frustum: T.Frustum, batch: ShadowBatch, m: Float32Array) {
+function collectInstance(lights: readonly T.DirectionalLight[], cascades: readonly ShadowInstances[],
+  batch: ShadowBatch, item: StaticShadowItem) {
+  const m = item.m;
   const {x, y, z} = batch.center;
   const {x: hx, y: hy, z: hz} = batch.halfSize;
   const cx = m[12] + m[0]*x + m[4]*y + m[8]*z;
@@ -27,35 +34,43 @@ function overlapsShadow(frustum: T.Frustum, batch: ShadowBatch, m: Float32Array)
   const ex = Math.abs(m[0])*hx + Math.abs(m[4])*hy + Math.abs(m[8])*hz;
   const ey = Math.abs(m[1])*hx + Math.abs(m[5])*hy + Math.abs(m[9])*hz;
   const ez = Math.abs(m[2])*hx + Math.abs(m[6])*hy + Math.abs(m[10])*hz;
-  for (const {normal: n, constant} of frustum.planes) {
-    const support = Math.abs(n.x)*ex + Math.abs(n.y)*ey + Math.abs(n.z)*ez;
-    if (n.x*cx + n.y*cy + n.z*cz + constant + support < -clipPadding) return false;
+  cascade: for (let i = 0; i < lights.length; i++) {
+    for (const {normal: n, constant} of lights[i].shadow.getFrustum().planes) {
+      const support = Math.abs(n.x)*ex + Math.abs(n.y)*ey + Math.abs(n.z)*ez;
+      if (n.x*cx + n.y*cy + n.z*cz + constant + support < -clipPadding) continue cascade;
+    }
+    cascades[i].next.push(item);
   }
-  return true;
 }
 
-function updateBatch(batch: ShadowBatch, scene: T.Scene, material: T.MeshBasicMaterial) {
-  const items = batch.next, previous = batch.items;
-  batch.items = items;
-  batch.next = previous;
+function updateInstances(batch: ShadowBatch, cascade: ShadowInstances, scene: T.Scene, material: T.MeshBasicMaterial) {
+  const items = cascade.next, previous = cascade.items;
+  cascade.items = items;
+  cascade.next = previous;
   if (!items.length) return;
 
-  let mesh = batch.mesh;
+  let mesh = cascade.mesh;
   if (!mesh || mesh.instanceMatrix.count < items.length) {
     if (mesh) {
       mesh.removeFromParent();
       mesh.dispose();
     }
     const capacity = 2 ** Math.ceil(Math.log2(items.length));
-    mesh = new T.InstancedMesh(batch.geometry, material, capacity);
-    mesh.name = 'City shadow casters';
-    mesh.castShadow = true;
-    mesh.visible = false;
-    mesh.frustumCulled = false;
-    mesh.matrixAutoUpdate = false;
-    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
-    batch.mesh = mesh;
-    scene.add(mesh);
+    const proxy = new T.InstancedMesh(batch.geometry, material, capacity);
+    proxy.name = 'City shadow casters';
+    proxy.castShadow = true;
+    proxy.visible = false;
+    proxy.frustumCulled = false;
+    proxy.matrixAutoUpdate = false;
+    proxy.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    // Three traverses the same scene for each shadow map. A zero instance
+    // count skips the draw entirely when the mesh belongs to another map.
+    proxy.onBeforeShadow = (_renderer, _object, _view, shadowCamera) => {
+      if (shadowCamera !== cascade.camera) proxy.count = 0;
+    };
+    proxy.onAfterShadow = () => { proxy.count = cascade.items.length; };
+    cascade.mesh = mesh = proxy;
+    scene.add(proxy);
     previous.length = 0;
   }
   mesh.count = items.length;
@@ -71,9 +86,10 @@ function updateBatch(batch: ShadowBatch, scene: T.Scene, material: T.MeshBasicMa
     attribute.needsUpdate = true;
   }
   mesh.visible = true;
+  return mesh;
 }
 
-/** Coalesce opaque static casters by geometry for the existing sun shadow pass. */
+/** Coalesce opaque static casters by geometry within each active sun shadow pass. */
 export function attachStaticShadowBatches(
   renderer: T.WebGLRenderer,
   scene: T.Scene,
@@ -84,7 +100,9 @@ export function attachStaticShadowBatches(
   const muted: T.InstancedMesh[] = [];
   const material = new T.MeshBasicMaterial();
   const identity = new T.Matrix4();
-  const frustum = new T.Frustum();
+  const activeLights: T.DirectionalLight[] = [];
+  const selectedCascades: ShadowInstances[] = [];
+  const shown: ShadowInstances[] = [];
   const shadows = renderer.shadowMap;
   const render = shadows.render.bind(shadows);
 
@@ -105,38 +123,79 @@ export function attachStaticShadowBatches(
     if (!batch) {
       geometry.computeBoundingBox();
       const bounds = geometry.boundingBox!;
-      batch = {geometry, center: bounds.getCenter(new T.Vector3()),
-        halfSize: bounds.getSize(new T.Vector3()).multiplyScalar(.5), items: [], next: []};
+      const createdBatch: ShadowBatch = {geometry, center: bounds.getCenter(new T.Vector3()),
+        halfSize: bounds.getSize(new T.Vector3()).multiplyScalar(.5), cascades: new Map()};
+      batch = createdBatch;
       batches.set(geometry, batch);
+      const evict = () => {
+        geometry.removeEventListener('dispose', evict);
+        if (batches.get(geometry) !== createdBatch) return;
+        batches.delete(geometry);
+        // Streamed source pools can replace and dispose their cloned geometry.
+        for (const {mesh} of createdBatch.cascades.values()) {
+          mesh?.removeFromParent();
+          mesh?.dispose();
+        }
+      };
+      geometry.addEventListener('dispose', evict);
     }
-    for (const item of items) if (overlapsShadow(frustum, batch, item.m)) batch.next.push(item);
+    selectedCascades.length = 0;
+    for (const sun of activeLights) {
+      const camera = sun.shadow.camera;
+      let cascade = batch.cascades.get(camera);
+      if (!cascade) batch.cascades.set(camera, cascade = {camera, items: [], next: []});
+      selectedCascades.push(cascade);
+    }
+    for (const item of items) collectInstance(activeLights, selectedCascades, batch, item);
     muted.push(source);
     source.castShadow = false;
   };
 
   shadows.render = (lights, targetScene, view) => {
-    const sun = lights[0];
     if (!shadows.enabled || (!shadows.autoUpdate && !shadows.needsUpdate) || shadows.type !== T.PCFShadowMap ||
         targetScene !== scene || view !== camera || !view.layers.isEnabled(0) ||
-        lights.length !== 1 || !(sun instanceof T.DirectionalLight) ||
-        (!sun.shadow.autoUpdate && !sun.shadow.needsUpdate)) {
+        lights.length === 0 || lights.some(light => !(light instanceof T.DirectionalLight))) {
       render(lights, targetScene, view);
       return;
     }
 
     // The renderer already updated world matrices and built the main render
-    // list. The replacement meshes are visible only within its shadow pass.
-    sun.shadow.updateMatrices(sun);
-    frustum.copy(sun.shadow.getFrustum());
-    for (const batch of batches.values()) batch.next.length = 0;
+    // list. Gather each map's casters from its own frustum before Three starts
+    // the shadow render. Camera identity lets the proxy select its map.
+    activeLights.length = 0;
+    for (const source of lights) {
+      const sun = source as T.DirectionalLight;
+      if (!sun.shadow.autoUpdate && !sun.shadow.needsUpdate) continue;
+      if (activeLights.some(light => light.shadow.camera === sun.shadow.camera)) {
+        render(lights, targetScene, view);
+        return;
+      }
+      sun.shadow.updateMatrices(sun);
+      activeLights.push(sun);
+    }
+    if (!activeLights.length) {
+      render(lights, targetScene, view);
+      return;
+    }
+    for (const {cascades} of batches.values()) for (const sun of activeLights) {
+      const cascade = cascades.get(sun.shadow.camera);
+      if (cascade) cascade.next.length = 0;
+    }
     try {
       visitPools(collect);
-      for (const batch of batches.values()) updateBatch(batch, scene, material);
+      for (const batch of batches.values()) for (const sun of activeLights) {
+        const cascade = batch.cascades.get(sun.shadow.camera);
+        if (cascade && updateInstances(batch, cascade, scene, material)) shown.push(cascade);
+      }
       render(lights, targetScene, view);
     } finally {
       for (const source of muted) source.castShadow = true;
       muted.length = 0;
-      for (const {mesh} of batches.values()) if (mesh) mesh.visible = false;
+      for (const {mesh, items} of shown) if (mesh) {
+        mesh.count = items.length;
+        mesh.visible = false;
+      }
+      shown.length = 0;
     }
   };
 }

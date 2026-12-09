@@ -1,8 +1,10 @@
 import {Input} from '../core/input';
 import {clamp,angleDelta} from '../core/time';
 import {SpatialHash} from '../core/spatial';
-import {Models} from './models';
+import type {Models} from './models';
 import {drawBike,drawBikeSilhouette} from './bike';
+import {bodyStyles,vehicleFasciaDepth,vehicleShellKinds,type VehicleShellKind} from './vehicleShells';
+export {bodyStyles} from './vehicleShells';
 export const paints=[0xe8aa50,0x2c777c,0x9c5042,0x607766,0xe1dac3,0x546587,0xc68059];
 export const types=['Courier','Wagon','Sprint','GT'] as const;
 export interface VehiclePose {
@@ -16,15 +18,9 @@ export interface VehiclePose {
   roll: number;
 }
 
-export const bodyStyles = {
-  Courier: {width: 1.98, length: 4.35, roof: 1.54, belt: .97, front: .48, rear: -.85, screen: 1.01, deck: -1.57},
-  Wagon: {width: 2.04, length: 4.55, roof: 1.68, belt: 1.02, front: .52, rear: -1.63, screen: 1.04, deck: -2.03},
-  Sprint: {width: 1.97, length: 4.25, roof: 1.39, belt: .90, front: .45, rear: -.75, screen: 1.01, deck: -1.53},
-  GT: {width: 2.02, length: 4.40, roof: 1.37, belt: .89, front: .20, rear: -.91, screen: .88, deck: -1.65},
-  Patrol: {width: 2.02, length: 4.42, roof: 1.56, belt: .98, front: .48, rear: -.94, screen: 1.00, deck: -1.58},
-} as const;
 const sides = [-1, 1] as const;
 type BodyStyle = typeof bodyStyles[keyof typeof bodyStyles];
+const isRefinedShell=(kind:string):kind is VehicleShellKind=>vehicleShellKinds.some(candidate=>candidate===kind);
 
 // Order matches the decal presets after Plain. Coordinates are local to each surface.
 const decalParts = [
@@ -219,6 +215,13 @@ export class Vehicle {
     const lower = patrol ? wagon ? 0x2a4653 : sprint ? 0x223544 : 0x263747 : c;
     const style = bodyStyles[this.kind as keyof typeof bodyStyles] ?? bodyStyles.Courier;
     const open = this.doorAngle(t);
+    if(m.refinedActors&&!inside&&!open&&(!patrol||stockPatrol)&&!simplified&&!this.decal){
+      const shellKind=isRefinedShell(this.kind)?this.kind:'Courier';
+      if(m.refinedVehicle(shellKind,c,this.occupied,pose.x,pose.bodyHeight,pose.z)){
+        this.drawRefined(m,pose,shellKind,c,alpha,t);
+        return;
+      }
+    }
     if (simplified && !inside && !open) {
       this.drawSilhouette(m, t, style, c, lower, patrol);
       if (!patrol) this.drawDecal(m, cosmeticBoxReserve, style);
@@ -306,19 +309,7 @@ export class Vehicle {
       m.part('lamp', lightX, belt - .299, -end - .014, wagon ? .16 : .35, .033, .027,
         night === undefined ? 0xd98755 : this.reverseDrive ? 0xffefcf : 0xa2aeaa, 0, -s * .13);
 
-      for (const axle of sides) {
-        const motion = this.wheelMotion[(axle === 1 ? 0 : 2) + (s === 1 ? 1 : 0)];
-        const angle = blend(motion.lastAngle, motion.angle, alpha);
-        const spin = this.occupied ? blendSpin(motion.lastSpin, motion.spin, alpha) : (pose.odometer ?? this.odometer) / .36;
-        const wheelX = x * .975, wheelY = .37 + blend(motion.lastTravel, motion.travel, alpha), wheelZ = axle * length * .306;
-        m.part('roadWheel', wheelX, wheelY, wheelZ, .248, .36, .36, 0xffffff, spin * s, angle + (s < 0 ? Math.PI : 0));
-        if (this.occupied) {
-          const tireX = Math.cos(angle) * s, tireZ = -Math.sin(angle) * s;
-          for (let spoke = 0; spoke < 3; spoke++) {
-            m.part('box', wheelX + tireX * .154, wheelY, wheelZ + tireZ * .154, .015, .407, .036, alloy, spin + spoke * Math.PI / 3, angle);
-          }
-        }
-      }
+      this.drawRoadWheels(m,pose,s,x,length,alpha);
     }
 
     m.part('shell', 0, belt - .222, end - .018, .90, .141, .089, trim);
@@ -347,6 +338,77 @@ export class Vehicle {
       m.part('box', .55, belt + .035, screen + .42, .34, .017, .56, 0x655952, .05, .27);
     }
     if (!inside && !patrol) this.drawDecal(m, cosmeticBoxReserve, style);
+  }
+
+  private drawRoadWheels(m:Models, pose:VehiclePose, side:number, x:number, length:number, alpha:number, refined=false) {
+    for (const axle of sides) {
+      const motion=this.wheelMotion[(axle===1?0:2)+(side===1?1:0)];
+      const angle=blend(motion.lastAngle,motion.angle,alpha);
+      const spin=this.occupied?blendSpin(motion.lastSpin,motion.spin,alpha):(pose.odometer??this.odometer)/.36;
+      const wheelX=x*(refined?.944:.975),wheelY=.37+blend(motion.lastTravel,motion.travel,alpha),wheelZ=axle*length*.306;
+      m.part('roadWheel',wheelX,wheelY,wheelZ,.248,.36,.36,0xffffff,spin*side,angle+(side<0?Math.PI:0));
+      if(this.occupied){
+        const tireX=Math.cos(angle)*side,tireZ=-Math.sin(angle)*side;
+        for(let spoke=0;spoke<3;spoke++){
+          m.part('box',wheelX+tireX*.154,wheelY,wheelZ+tireZ*.154,refined?.009:.015,
+            refined?.306:.407,refined?.027:.036,0xb9c0bf,spin+spoke*Math.PI/3,angle);
+        }
+      }
+    }
+  }
+
+  private drawRefined(m:Models, pose:VehiclePose, kind:VehicleShellKind, paint:number, alpha:number, time:number) {
+    const {width,length,belt,roof,screen,front,rear}=bodyStyles[kind];
+    const wagon=kind==='Wagon';
+    const patrol=kind==='Patrol';
+    const longLamp=kind==='GT'||kind==='Sprint';
+    const end=length/2,half=width/2;
+    const night=m.roadNight??0;
+    const headlights=night>.38?0xffecd3:0xb6c1c0;
+    const tail=this.braking?0xff432e:night>.38?0xd23124:0x792524;
+    const reverse=this.reverseDrive?0xffebc7:0x9aa5a7;
+    const dark=0x242c30, metal=0x87918f;
+    for(const side of sides){
+      const x=half*side;
+      const mirrorZ=screen-.267;
+      m.part('shell',x*.988,belt+.079,mirrorZ,.142,.083,.203,paint,0,-side*.1);
+      m.part('box',x*1.003,belt+.081,mirrorZ-.103,.128,.054,.011,0x8ca1a7,0,-side*.1);
+      m.part('box',x*.968,belt-.145,(front+rear)/2-.21,.014,.023,.16,metal);
+      if(wagon)m.part('shell',x*.623,roof+.017,(front+rear)/2,.054,.046,front-rear-.32,0x313d3d);
+      if(patrol){
+        m.part('shell',x*.998,belt-.325,-.13,.024,.16,1.36,0x263747);
+        m.part('box',x*1.013,belt-.259,-.13,.012,.026,1.34,0xe9dfc2);
+        m.part('box',x*.983,belt-.175,-.21,.018,.055,.334,0x486078);
+      }
+      const lampX=x*(wagon?.725:.674);
+      const faceZ=vehicleFasciaDepth(kind,lampX,true);
+      m.part('shell',lampX,belt-.166,faceZ,.44,.106,.050,dark,0,side*.24);
+      m.part('lamp',lampX,belt-.16,faceZ+.027,.401,.050,.025,headlights,0,side*.24);
+      m.part('lamp',lampX*1.19,belt-.162,faceZ-.024,.087,.047,.023,0xd99c53,0,side*.38);
+      const rearX=x*(wagon?.718:.673), rearZ=vehicleFasciaDepth(kind,rearX,false);
+      m.part('shell',rearX,belt-.190,rearZ,.376,wagon?.146:.098,.064,dark,0,-side*.18);
+      m.part('lamp',rearX,belt-.179,rearZ-.038,.344,wagon?.095:.047,.019,tail,0,-side*.18);
+      m.part('lamp',rearX*.89,belt-.222,rearZ-.047,.136,.022,.015,reverse,0,-side*.18);
+      if(longLamp)m.part('box',side*.66,.462,-end+.019,.105,.037,.077,metal);
+      this.drawRoadWheels(m,pose,side,x,length,alpha,true);
+    }
+    if(longLamp)m.part('lamp',0,belt-.177,-end-.011,width*.47,.022,.024,tail);
+    // Keep the ribs separately readable on the shaped grille and rear bumper.
+    m.part('shell',0,belt-.262,end-.037,1.02,.136,.132,dark);
+    for(const h of [.001,.043])m.part('box',0,belt-.298+h,end+.027,.84,.012,.012,metal);
+    m.part('shell',0,belt-.420,-end+.049,width*.70,.087,.139,dark);
+    m.part('box',0,belt-.275,-end-.014,.420,.118,.032,dark);
+    m.part('box',0,belt-.274,-end-.033,.312,.078,.009,0xc3bdac);
+    if(patrol){
+      const on=Math.sin(time*15+this.id)>0;
+      const barTrim=0x30373a;
+      // The rounded roof sits below the stock tray at its mounting points.
+      for(const side of sides)m.part('shell',side*.36,roof+.031,-.12,.108,.064,.156,barTrim);
+      m.part('shell',0,roof+.092,-.12,1.11,.075,.26,barTrim);
+      m.part('lamp',.31,roof+.157,-.12,.48,.115,.21,on?0xff3d3a:0x9d242d);
+      m.part('lamp',-.31,roof+.157,-.12,.48,.115,.21,on?0x194dad:0x66a8ff);
+    }
+    if(this.damage>35)m.part('box',.4,belt+.01,screen+.155,.23,.012,.33,0x665d56);
   }
 
   drawBikeReduced(m: Models, cosmeticBoxReserve = 0) {

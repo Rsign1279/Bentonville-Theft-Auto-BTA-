@@ -1,6 +1,7 @@
 import type {Fabric} from './props'
 import {facadeCell} from './blockFacades'
 import {rand, roadDistance, type Footprint} from './mapData'
+import {drawRefinedResidence} from './refinedResidential'
 
 type Clearance = (x: number, z: number, radius: number) => boolean
 
@@ -10,7 +11,7 @@ const fenceCedar = 0x8f7a62
 
 /** Adds near-view house fronts and yards without changing the building shell. */
 export function drawRegionalHouse(f: Fabric, b: Footprint, siding: number, roof: number, yaw: number,
-  frontWidth: number, depth: number, software: boolean, clear: Clearance) {
+  frontWidth: number, depth: number, software: boolean, clear: Clearance, drawShell: () => void) {
   const c = Math.cos(yaw), s = Math.sin(yaw), front = depth / 2
   const {x, z, h} = b
   const random = rand((x * 73977 + z * 97187) | 0)
@@ -31,19 +32,21 @@ export function drawRegionalHouse(f: Fabric, b: Footprint, siding: number, roof:
     return start
   }
 
-  f.tier = 'detail'
-  const bays = frontWidth >= 15 ? 3 : 2
-  const bay = frontWidth / bays
-  for (let i = 0; i < bays; i++) {
-    const [xx, zz] = point((i + .5) * bay - frontWidth / 2, front + .042)
-    const cell = i === 0 && random() > .58 ? facadeCell.paired : facadeCell.house
-    f.facade(xx, h * .51, zz, bay + .005, h * .97, yaw, cell, siding)
-  }
-  box(0, 1.06, front + .1, 1.12, 2.1, .12, 0x485f57)
-  box(0, .12, front + .49, 2.28, .19, .89, 0xafa790)
-  const porchRoof = Math.min(2.70, h - .45)
-  box(0, porchRoof, front + .58, 2.44, .15, 1.03, roof)
-  if (!software) {
+  f.withRefinement(x,z,78,() => {
+    drawShell()
+    f.tier = 'detail'
+    const bays = frontWidth >= 15 ? 3 : 2
+    const bay = frontWidth / bays
+    for (let i = 0; i < bays; i++) {
+      const [xx, zz] = point((i + .5) * bay - frontWidth / 2, front + .042)
+      const cell = i === 0 && random() > .58 ? facadeCell.paired : facadeCell.house
+      f.facade(xx, h * .51, zz, bay + .005, h * .97, yaw, cell, siding)
+    }
+    box(0, 1.06, front + .1, 1.12, 2.1, .12, 0x485f57)
+    box(0, .12, front + .49, 2.28, .19, .89, 0xafa790)
+    const porchRoof = Math.min(2.70, h - .45)
+    box(0, porchRoof, front + .58, 2.44, .15, 1.03, roof)
+    if (software) return
     const [rx, rz] = point(0, -front - .04)
     f.facade(rx, h * .51, rz, frontWidth - .08, h * .96, yaw + Math.PI, facadeCell.paired, siding)
     for (const side of [-1, 1]) {
@@ -55,61 +58,61 @@ export function drawRegionalHouse(f: Fabric, b: Footprint, siding: number, roof:
     const columnHeight = porchRoof - .27
     for (const u of [-.97, .97]) box(u, .21 + columnHeight / 2, front + .86, .10, columnHeight, .10, 0xc7bdb0)
     box(0, .05, front + .93, 1.73, .16, .39, 0xb8ac99)
-  }
+    f.withPremiumDetail(() => {
+      const style = rand((Math.imul(x * 100, 35897) ^ Math.imul(z * 100, 89419)) | 0)
+      const accent = [0xd4c8b2, 0xb6a98f, 0xd0cec2, 0x9c9d8b][Math.floor(style() * 4)]
+      const masonry = [0x908578, 0xaa8f7e, 0x7d8074][Math.floor(style() * 3)]
+      const roofYaw = b.w > b.d ? Math.PI / 2 : 0
+      const roofWidth = Math.min(b.w, b.d) + 1.1
+      const roofLength = Math.max(b.w, b.d) + 1.0
+      const roofPitch = -Math.atan2(roofWidth / 2, 2.7)
+      const roofSlope = Math.hypot(roofWidth / 2, 2.7)
 
-  f.withPremiumDetail(() => {
-    const style = rand((Math.imul(x * 100, 35897) ^ Math.imul(z * 100, 89419)) | 0)
-    const accent = [0xd4c8b2, 0xb6a98f, 0xd0cec2, 0x9c9d8b][Math.floor(style() * 4)]
-    const masonry = [0x908578, 0xaa8f7e, 0x7d8074][Math.floor(style() * 3)]
-    const roofYaw = b.w > b.d ? Math.PI / 2 : 0
-    const roofWidth = Math.min(b.w, b.d) + 1.1
-    const roofLength = Math.max(b.w, b.d) + 1.0
-    const roofPitch = -Math.atan2(roofWidth / 2, 2.7)
-    const roofSlope = Math.hypot(roofWidth / 2, 2.7)
-
-    // Adjacent slopes meet just under the ridge flashing. The texture follows the roof pitch.
-    for (const side of [-1, 1]) {
-      const angle = roofYaw + side * Math.PI / 2
-      const X = x + Math.sin(angle) * roofWidth / 4, Z = z + Math.cos(angle) * roofWidth / 4
-      f.facade(X, h + 1.01, Z, roofLength - .035, roofSlope - .038, angle, facadeCell.roof, roof, roofPitch)
-      const [xx, zz] = point(side * (frontWidth / 2 + .048), 0)
-      const sideYaw = yaw + side * Math.PI / 2
-      const bays = depth >= 14 ? 3 : 2
-      const span = (depth - .12) / bays
-      // Match the local cladding direction while giving each elevation its own window rhythm.
-      for (let bay = 0; bay < bays; bay++) {
-        const offset = (bay + .5) * span - (depth - .12) / 2
-        const color = bay === 0 && style() > .52 ? accent : siding
-        f.facade(xx + Math.cos(sideYaw) * offset, h * .51, zz - Math.sin(sideYaw) * offset,
-          span - .005, h * .95, sideYaw, facadeCell.house, color)
+      // Adjacent slopes meet just under the ridge flashing. The texture follows the roof pitch.
+      for (const side of [-1, 1]) {
+        const angle = roofYaw + side * Math.PI / 2
+        const X = x + Math.sin(angle) * roofWidth / 4, Z = z + Math.cos(angle) * roofWidth / 4
+        f.facade(X, h + 1.01, Z, roofLength - .035, roofSlope - .038, angle, facadeCell.roof, roof, roofPitch)
+        const [xx, zz] = point(side * (frontWidth / 2 + .048), 0)
+        const sideYaw = yaw + side * Math.PI / 2
+        const bays = depth >= 14 ? 3 : 2
+        const span = (depth - .12) / bays
+        // Match the local cladding direction while giving each elevation its own window rhythm.
+        for (let bay = 0; bay < bays; bay++) {
+          const offset = (bay + .5) * span - (depth - .12) / 2
+          const color = bay === 0 && style() > .52 ? accent : siding
+          f.facade(xx + Math.cos(sideYaw) * offset, h * .51, zz - Math.sin(sideYaw) * offset,
+            span - .005, h * .95, sideYaw, facadeCell.house, color)
+        }
+        box(side * (frontWidth / 2 + .07), .27, 0, .19, .44, depth + .12, masonry, 'stone')
+        box(side * (frontWidth / 2 + .05), h * .49, front - .01, .14, h * .91, .16, accent)
       }
-      box(side * (frontWidth / 2 + .07), .27, 0, .19, .44, depth + .12, masonry, 'stone')
-      box(side * (frontWidth / 2 + .05), h * .49, front - .01, .14, h * .91, .16, accent)
-    }
-    f.box(x, h + 2.35, z, .17, .087, roofLength - .03, roof, 'paint', roofYaw)
-    for (const wing of [-1, 1]) box(wing * (frontWidth / 4 + .4), .27, front + .048,
-      frontWidth / 2 - .82, .43, .15, masonry, 'stone')
-    box(0, porchRoof - .24, front + 1.09, 2.12, .16, .13, accent)
+      f.box(x, h + 2.35, z, .17, .087, roofLength - .03, roof, 'paint', roofYaw)
+      for (const wing of [-1, 1]) box(wing * (frontWidth / 4 + .4), .27, front + .048,
+        frontWidth / 2 - .82, .43, .15, masonry, 'stone')
+      box(0, porchRoof - .24, front + 1.09, 2.12, .16, .13, accent)
 
-    // Raised foundation plantings cover curbside gaps between existing house solids and paths.
-    for (const wing of [-1, 1]) {
-      const u = wing * Math.min(frontWidth * .32, 5.15)
-      const v = front + 2.08 + style() * .36
-      const [X, Z] = point(u, v)
-      if (!clear(X, Z, 1.15)) continue
-      const leaf = hedges[Math.floor(style() * hedges.length)]
-      const spread = 1.22 + style() * .55
-      const height = .63 + style() * .65
-      box(u, -.032, v, spread * 1.88, .045, 1.21, 0x67604b)
-      f.shape('ball', X, height * .55, Z, spread * 1.18, height * 1.17, 1.12, leaf, 'paint', yaw)
-      for (const stem of [-1, 1]) {
-        const [px, pz] = point(u + stem * spread * .56, v + stem * .14)
-        f.shape('ball', px, height * (.39 + style() * .31), pz, 1.04, height * .81, .93,
-          hedges[Math.floor(style() * hedges.length)], 'paint', yaw + stem * .22)
+      // Raised foundation plantings cover curbside gaps between existing house solids and paths.
+      for (const wing of [-1, 1]) {
+        const u = wing * Math.min(frontWidth * .32, 5.15)
+        const v = front + 2.08 + style() * .36
+        const [X, Z] = point(u, v)
+        if (!clear(X, Z, 1.15)) continue
+        const leaf = hedges[Math.floor(style() * hedges.length)]
+        const spread = 1.22 + style() * .55
+        const height = .63 + style() * .65
+        box(u, -.032, v, spread * 1.88, .045, 1.21, 0x67604b)
+        f.shape('ball', X, height * .55, Z, spread * 1.18, height * 1.17, 1.12, leaf, 'paint', yaw)
+        for (const stem of [-1, 1]) {
+          const [px, pz] = point(u + stem * spread * .56, v + stem * .14)
+          f.shape('ball', px, height * (.39 + style() * .31), pz, 1.04, height * .81, .93,
+            hedges[Math.floor(style() * hedges.length)], 'paint', yaw + stem * .22)
+        }
       }
-    }
-  })
+    })
+  },() => drawRefinedResidence(f,b,siding,roof,yaw,frontWidth,depth,clear))
 
+  f.tier = 'detail'
   const pathStart = front + 1.05
   const walkEnd = approach(0, front + 2.3, .68)
   if (walkEnd > pathStart + 1.30) {

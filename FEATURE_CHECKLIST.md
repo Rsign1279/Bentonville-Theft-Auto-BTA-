@@ -200,3 +200,15 @@ Same projection; Crystal Bridges (real ~1.1 km N, game (429, -670)) sets the nor
 | Road users and camera | Vehicles gain reflective paint, glazing and lamp detail on hardware. Nearby pedestrians gain revised proportions and gait. Ambient traffic reads the same signal phases as the displayed lights. The chase camera sits lower, retracts at solid geometry and widens gently at speed. Reduced-motion mode keeps its field of view fixed. |
 | Presets and budget | Low, Medium, High and Ultra persist in Settings. Auto selects Low on detected software renderers and High on capable GPUs. Ultra adds sun-shadow cascades and a single pass for ambient occlusion, bloom, grading and subtle distant depth of field. Shared instances stream by distance and frustum. Distant ambient vehicles hidden by opaque buildings can skip drawing. |
 | Verification scope | Matched captures and frame timings use the same road positions and cameras. Hardware-GPU frame time and visual parity with the reference remain unverified. |
+
+## Ultra model refinement
+
+| Area | Implementation |
+| --- | --- |
+| Vehicles | Nearby Courier, Wagon, Sprint, GT and Patrol cars use rounded bodywork, fitted glazing, shaped wheel arches and model-specific trim. The model selection accounts for distance, door state, and cockpit views. |
+| People | Nearby pedestrians and the playable leads use sculpted heads, fitted torsos and rounded limbs. Refined walkers plant their feet against the ground, and the active lead has reserved render capacity. |
+| Vegetation | Nearby oaks, maples, shortleaf pines and dogwoods use tapered branches and foliage sprays from procedural atlases. A bounded view-dependent selection swaps to the simpler model with distance. |
+| Architecture | Nearby homes gain detailed gables, siding and inset glazing. Commercial upper floors gain fitted window surrounds and sills. Crystal Bridges gains standing roof seams, modeled fascia and angle-aware pavilion glass. |
+| Render budget | Ultra streams nearby architectural variants from separate spatial chunks and caps the vehicle, actor and foliage batches. Each shadow cascade batches its own opaque static casters. [Matched captures and timings](docs/ULTRA-REFINEMENT.md) |
+
+The driving presentation adds terrain-following headlights, a chase camera that leads into turns and grades, and distance-based ground and canopy shading. [Driving presentation and performance](docs/DRIVING-PRESENTATION.md)
