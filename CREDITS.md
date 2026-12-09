@@ -186,3 +186,11 @@ packed tangent-space normal (OpenGL +Y), roughness and ambient-occlusion map.
 
 All other surface kinds (`paint`, `marking`) and the software renderer keep the procedural maps generated in
 `src/core/remasterRendering.ts`.
+
+## Characters
+
+<!-- Rows for the baked character assets in public/characters/ go here. -->
+
+## Vehicles
+
+<!-- Rows for the vehicle models in public/vehicles/ go here. -->
