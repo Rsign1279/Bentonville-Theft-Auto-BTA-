@@ -1,0 +1,126 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>character review</title>
+<style>html,body{margin:0;background:#888}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+</head><body>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+const BASE = '/public/characters/';
+const W = 360, H = 560;
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1);
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.85;
+renderer.shadowMap.enabled = true;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x9aa3ad);
+const pm = new THREE.PMREMGenerator(renderer);
+scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.55;
+const sun = new THREE.DirectionalLight(0xfff1e0, 2.2);
+sun.position.set(2, 4, 3); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
+Object.assign(sun.shadow.camera, { left: -2, right: 2, top: 2.5, bottom: -0.5, near: 0.1, far: 12 });
+scene.add(sun, new THREE.HemisphereLight(0xcfe0ff, 0x6b5a48, 0.6));
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(8, 8), new THREE.MeshStandardMaterial({ color: 0x7d7b76, roughness: 0.95 }));
+ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+const grid = new THREE.GridHelper(8, 32, 0x444444, 0x5c5c5c); grid.position.y = 0.001; scene.add(grid);
+
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const load = (f) => new Promise((res, rej) => loader.load(BASE + f, res, undefined, rej));
+const tex = (f, srgb) => new Promise((res) => new THREE.TextureLoader().load(BASE + f, (t) => {
+  t.flipY = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  t.anisotropy = 8; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; res(t);
+}));
+
+function makeMaterial(map, normalMap, tints) {
+  const m = new THREE.MeshStandardMaterial({ map, normalMap, roughness: 0.75, metalness: 0, side: THREE.DoubleSide, alphaTest: 0.5 });
+  const regionTint = { value: tints.map((h) => new THREE.Color(h)) };
+  const rough = { value: [0.55, 0.85, 0.85, 0.6, 0.6, 0.3, 0.8] };
+  m.onBeforeCompile = (s) => {
+    s.uniforms.regionTint = regionTint; s.uniforms.regionRough = rough;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float _region;\nvarying float vRegion;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRegion = _region;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 regionTint[7];\nuniform float regionRough[7];\nvarying float vRegion;')
+      .replace('#include <map_fragment>', `
+        vec4 texel = texture2D( map, vMapUv );
+        int rg = int( vRegion + 0.5 );
+        bool hairR = rg == 4;
+        float tw = hairR ? 1.0 : clamp( 2.0 * texel.a - 1.0, 0.0, 1.0 );
+        diffuseColor.rgb *= texel.rgb * mix( vec3( 1.0 ), 2.0 * regionTint[ rg ], tw );
+        diffuseColor.a *= hairR ? texel.a : 1.0;`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = regionRough[ int( vRegion + 0.5 ) ];');
+  };
+  m.customProgramCacheKey = () => 'cc-region-v1';
+  return m;
+}
+
+const params = new URLSearchParams(location.search);
+const state = {};
+window.__init = async () => {
+  state.manifest = await (await fetch(BASE + 'manifest.json')).json();
+  state.gl = { lod0: await load('bodies-lod0.glb'), lod1: await load('bodies-lod1.glb') };
+  state.anim = await load('anim.glb');
+  state.atlas = { lod0: await tex('atlas-2k.webp', true), lod1: await tex('atlas-1k.webp', true) };
+  state.normal = await tex('normal-1k.webp', false);
+  return { variants: state.manifest.variants.map((v) => v.id), clips: state.anim.animations.map((a) => a.name) };
+};
+
+let current = null;
+// B-style rebind: own bones from the manifest, geometry + boneInverses from the variant's skin.
+function buildRig(vi, lod) {
+  const man = state.manifest, v = man.variants[vi];
+  let src = null;
+  state.gl[lod].scene.traverse((o) => { if (o.isSkinnedMesh && o.name === `variant_${v.id}`) src = o; });
+  if (!src) throw new Error('missing ' + v.id);
+  const srcBones = src.skeleton.bones;
+  const bones = man.rig.joints.map((name, i) => {
+    const b = new THREE.Bone(); b.name = name;
+    const sb = srcBones.find((x) => x.name === name);
+    b.quaternion.copy(sb.quaternion);
+    b.position.fromArray(v.joints[i]);
+    return b;
+  });
+  man.rig.parents.forEach((p, i) => { if (p >= 0) bones[p].add(bones[i]); });
+  const order = man.rig.joints.map((n) => src.skeleton.bones.findIndex((b) => b.name === n));
+  const inv = order.map((k) => src.skeleton.boneInverses[k].clone());
+  const tints = ['skin', 'top', 'bottom', 'shoes', 'hair', 'fixed', 'outer'].map((k) => k === 'fixed' ? '#ffffff' : v.tints[k]);
+  const mesh = new THREE.SkinnedMesh(src.geometry, makeMaterial(state.atlas[lod], state.normal, tints));
+  mesh.castShadow = true; mesh.frustumCulled = false;
+  const group = new THREE.Group();
+  group.add(bones[0]); group.add(mesh);
+  mesh.bind(new THREE.Skeleton(bones, inv), new THREE.Matrix4());
+  group.position.y = v.groundOffset;
+  return { group, mesh, bones };
+}
+
+window.__pose = (vi, lod, clip, t) => {
+  if (current) scene.remove(current.group);
+  current = buildRig(vi, lod);
+  scene.add(current.group);
+  const mixer = new THREE.AnimationMixer(current.group);
+  if (clip) {
+    const c = state.anim.animations.find((a) => a.name === clip);
+    const act = mixer.clipAction(c); act.play();
+    mixer.setTime(t ?? 0);
+  }
+  current.group.updateMatrixWorld(true);
+  return { tris: current.mesh.geometry.index.count / 3 };
+};
+
+const cam = new THREE.PerspectiveCamera(30, W / H, 0.05, 50);
+renderer.setSize(W, H);
+window.__shot = (view, height = 1.75, zoom = 1) => {
+  const d = 4.2 / zoom, ty = zoom > 1 ? height * 0.93 : height * 0.5;
+  const dir = { front: [0, 0, 1], side: [1, 0, 0], back: [0, 0, -1], three: [0.7, 0, 0.7] }[view];
+  cam.position.set(dir[0] * d, ty + 0.1, dir[2] * d);
+  cam.lookAt(0, ty, 0);
+  renderer.render(scene, cam);
+  return renderer.domElement.toDataURL('image/png');
+};
+window.__height = (vi) => state.manifest.variants[vi].height;
+window.__ready = true;
+</script></body></html>
