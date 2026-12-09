@@ -166,7 +166,7 @@ function makeSky(software: boolean) {
         float sunlightDot = dot(dir, solar);
         ${software ? 'if (abs(sunlightDot) > .99) sunlightDot = dot(normalize(ray), solar);' : ''}
         float altitude = min(height*1.46,1.);
-        vec3 ink = mix(lower, upper, mix(sqrt(altitude),altitude,.19));
+        vec3 ink = mix(lower, upper, mix(sqrt(altitude),altitude,.45));
         float horizonGlow = 0.;
         if (sunBlend > 0.) {
           float glow = max(0.,sunlightDot);
@@ -276,15 +276,15 @@ function swatches(day: string, dusk: string, night: string, rain: string) {
   return [day, dusk, night, rain].map(s => new THREE.Color(s));
 }
 
-const top = swatches('#4a86c4', '#315e9d', '#101f3e', '#58697f');
-const bottom = swatches('#d0e0eb', '#f5bd98', '#495d78', '#a5b4c1');
-const far = swatches('#aec2d2', '#b0a2b4', '#3f5168', '#96a4b2');
-const middle = swatches('#8da8b4', '#8d889a', '#39495d', '#84939e');
-const near = swatches('#708b84', '#746d7a', '#2b3b4b', '#738087');
-const vapor = swatches('#fffaf1', '#f9d5bf', '#697b97', '#cfd6d7');
-const direct = swatches('#fff0db', '#ffc18e', '#a9c6f6', '#ccd8e2');
-const dome = swatches('#e0edff', '#c1d6f5', '#a2bcf3', '#d2dfe9');
-const ground = swatches('#bdab90', '#bc9b81', '#596b8c', '#939fa5');
+const top = swatches('#2f6fc0', '#315e9d', '#0b1630', '#58697f');
+const bottom = swatches('#bcd6ee', '#f5bd98', '#2a3850', '#a5b4c1');
+const far = swatches('#a3bcd3', '#b0a2b4', '#2b3a50', '#96a4b2');
+const middle = swatches('#8da8b4', '#8d889a', '#263345', '#84939e');
+const near = swatches('#708b84', '#746d7a', '#1c2836', '#738087');
+const vapor = swatches('#fffaf1', '#f9d5bf', '#3b4860', '#cfd6d7');
+const direct = swatches('#fff4e6', '#ffc18e', '#b4c6ea', '#ccd8e2');
+const dome = swatches('#bcd4ff', '#b9cdf0', '#a6b6dc', '#d2dfe9');
+const ground = swatches('#cdbb9d', '#bc9b81', '#4c5a76', '#939fa5');
 const goldenSun = new THREE.Color('#ffa65e');
 const goldenHorizon = new THREE.Color('#ffa77a');
 const goldenCloud = new THREE.Color('#ffc39a');
@@ -490,15 +490,15 @@ export class Weather {
     }
 
     this.fog.color.copy(s.lower.value).lerp(s.distant.value, .55 + this.night * .10);
-    this.fog.near = 113 - this.airCover * 61;
-    this.fog.far = 850 - this.airCover * 445;
+    this.fog.near = 140 - this.airCover * 85;
+    this.fog.far = 1500 - this.airCover * 980;
     this.tint(this.hemi.color, dome);
     this.tint(this.hemi.groundColor, ground);
-    this.hemi.intensity = 1.40 + this.night * .17 + this.airCover * .19;
+    this.hemi.intensity = 1.00 + this.night * .30 + this.airCover * .25;
     this.tint(this.sun.color, direct);
     if (glow > 0) this.sun.color.lerp(goldenSun, glow * .42);
     const horizonFade = smooth(Math.abs(altitude + .16), .012, .14);
-    this.sun.intensity = (2.01 - this.night * 1.34) * (1 - this.airCover * .69) * horizonFade;
+    this.sun.intensity = (3.60 - this.night * 3.15) * (1 - this.airCover * .80) * horizonFade;
     const side = altitude < -.16 ? -1 : 1;
     this.sun.position.copy(this.solar).multiplyScalar(side * 123);
     this.sun.position.y = Math.max(this.sun.position.y, shadowSunFloor(this.golden));

@@ -106,7 +106,7 @@ const fragmentShader = /* glsl */ `
   float ambientOcclusion(vec2 uv, float depth) {
     vec3 point = pointAt(uv);
     vec3 normal = normalAt(uv);
-    float radius = .9;
+    float radius = 1.4;
     float spin = fract(sin(dot(uv * texelSize.yx, vec2(12.9898, 78.233))) * 43758.5453) * 6.2831853;
     float scale = .5 / (depth * viewPlane.y);
     float occlusion = 0.;
@@ -121,7 +121,7 @@ const fragmentShader = /* glsl */ `
           (1. - smoothstep(.15 * radius, radius, reach));
       }
     }
-    return clamp(1. - occlusion * aoStrength * .85, .3, 1.);
+    return clamp(1. - occlusion * aoStrength * 1.1, .24, 1.);
   }
 
   /**
@@ -214,7 +214,7 @@ const fragmentShader = /* glsl */ `
       float dither = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
       center *= 1. + (dither - .5) * .012;
     }
-    vec3 color = center + (glow(ca) + glow(cb) + glow(cc) + glow(cd)) * .034;
+    vec3 color = center + (glow(ca) + glow(cb) + glow(cc) + glow(cd)) * .05;
     // Anti-alias after the display curve so bright lights are filtered the way
     // the eye resolves them, instead of being averaged down in HDR.
     vec3 display = antialias(screenUv, toDisplay(color, sky), toDisplay(left, sky),
@@ -225,10 +225,10 @@ const fragmentShader = /* glsl */ `
     // mean what they say. Grading in linear HDR crushes a night frame.
     if (!sky) {
       float key = dot(gl_FragColor.rgb, vec3(.2126, .7152, .0722));
-      vec3 shadowTone = vec3(.945, .975, 1.035), lightTone = vec3(1.045, 1.015, .968);
+      vec3 shadowTone = vec3(.93, .97, 1.05), lightTone = vec3(1.05, 1.02, .955);
       gl_FragColor.rgb *= mix(vec3(1.), mix(shadowTone, lightTone, smoothstep(.06, .78, key)), gradeStrength);
-      gl_FragColor.rgb = mix(vec3(key), gl_FragColor.rgb, 1. + .06 * gradeStrength);
-      gl_FragColor.rgb = clamp((gl_FragColor.rgb - .5) * (1. + .028 * gradeStrength) + .5, 0., 1.);
+      gl_FragColor.rgb = mix(vec3(key), gl_FragColor.rgb, 1. + .12 * gradeStrength);
+      gl_FragColor.rgb = clamp((gl_FragColor.rgb - .5) * (1. + .06 * gradeStrength) + .5, 0., 1.);
       vec2 fromCenter = screenUv - .5;
       gl_FragColor.rgb *= 1. - dot(fromCenter, fromCenter) * .10 * gradeStrength;
     }

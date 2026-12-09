@@ -1854,7 +1854,7 @@ function draw(dt:number,interpolation:number){
     const outdoor=!activities.interior||screen==='main';
     const ultraGraphics=!graphics.software&&!legacyGraphicsQuery&&graphicsPreset==='ultra';
     const lookFX=!graphics.software&&!legacyGraphicsQuery&&(graphicsPreset==='high'||ultraGraphics);
-    lookControls.ao.value=lookControls.lock.ao??(lookFX?1:0);lookControls.reflections.value=lookControls.lock.reflections??(lookFX?1:0);
+    lookControls.ao.value=lookControls.lock.ao??(lookFX?1:0);lookControls.reflections.value=lookControls.lock.reflections??(lookFX?1:!graphics.software&&!legacyGraphicsQuery?.6:0);
     weather.prepareFrame(camera,quality,graphics.software,outdoor,STEP*(1-alpha));
     city.update(camera.position.x,camera.position.z,outdoor?distance:1,weather.night,weather.wet,renderTime,camera,weather.groundLight,t,ultraGraphics);
     regionalLife.update(weather.hour,renderTime,camera.position.x,camera.position.z,outdoor);
@@ -1872,10 +1872,11 @@ function draw(dt:number,interpolation:number){
       terryBlock.update(weather.night,weather.wet);
     }
     foliage(dt,quality,camera,outdoor);
-    const roadLighting=outdoor&&!legacyGraphicsQuery&&(graphicsPreset==='high'||graphicsPreset==='ultra');
+    const roadLighting=outdoor&&!legacyGraphicsQuery&&!graphics.software;
+    const beamLighting=roadLighting&&graphicsPreset!=='low';
     roadLights?.(camera,weather.night,weather.wet,roadLighting);
     if(vehicleBeams){
-      const litCar=roadLighting&&weather.night>.38&&car&&(car.kind!=='Bike'||car.scooter)?car:null;
+      const litCar=beamLighting&&weather.night>.38&&car&&(car.kind!=='Bike'||car.scooter)?car:null;
       if(litCar){
         const pose=vehicleMotion.sample(litCar,alpha);
         beamPose.x=pose.x;beamPose.y=pose.bodyHeight;beamPose.z=pose.z;beamPose.yaw=pose.yaw;beamPose.kind=litCar.kind;
@@ -1887,9 +1888,10 @@ function draw(dt:number,interpolation:number){
     setSunState(weather.sunDirection,weather.sunColor);
     if(skyLight){
       const haze=weather.fogRange;
+      skyLight.configure(graphicsPreset);
       skyLight.update(weather.sunDirection,weather.horizonColor,outdoor?skyEnvironmentIntensity:0,renderTime);
       worldPostFX.setAtmosphere({sunDirection:weather.sunDirection,sunTint:weather.sunColor,haze:weather.fogColor,
-        density:outdoor?.85*(1-.72*weather.night)*(1-.5*weather.wet)/Math.max(240,haze.far):0,height:0,falloff:62,
+        density:outdoor?.45*(1-.72*weather.night)*(1-.5*weather.wet)/Math.max(240,haze.far):0,height:0,falloff:62,
         grade:outdoor?1-.95*weather.night:0,antialias:1});
     }
     const reflectActors=puddles.update(weather.wet,camera,outdoor&&!graphics.software&&quality==='cinematic',cameraCut);
