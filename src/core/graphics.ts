@@ -100,3 +100,82 @@ export class AdaptiveResolution {
     return Math.max(this.minimum, Math.min(this.maximum, next));
   }
 }
+
+/**
+ * Realism additions over the base renderer for one preset. Low, the software
+ * renderer and the legacy `?quality=` query get `noRealism`: no new module is
+ * imported and no new asset is fetched. High and Ultra values are floors that
+ * later passes may raise.
+ */
+export type RealismTier=0|1|2|3;
+export type RealismBudget=Readonly<{
+  /** 0 Low/software/legacy, 1 Medium, 2 High, 3 Ultra. */
+  tier:RealismTier;
+  characters:Readonly<{
+    /** Skinned rigs on screen at once; 0 keeps every person on primitives. */
+    slots:number;
+    /** Rigs that may use the LOD0 mesh (<=7.5k tris), within lod0Range metres. */
+    lod0:number;lod0Range:number;
+    /** Beyond this range a person stays on the primitive path. */
+    lod1Range:number;
+    bones:number;
+    /** Poses update at 60 Hz within this range (player always), else at 30 Hz. */
+    fullRateRange:number;
+    /** Simultaneous ragdolls; struck people beyond the cap get the scripted tumble. */
+    ragdolls:number;
+    /** Ultra only: the player and near characters may cast cascade shadows. */
+    castShadows:boolean;
+  }>;
+  vehicles:Readonly<{
+    /** Glb bodies at LOD0 (<=16k tris) within lod0Range, LOD1 (<=4.5k tris) within lod1Range. */
+    lod0:number;lod0Range:number;
+    lod1:number;lod1Range:number;
+    castShadows:boolean;
+  }>;
+  /** Local reflection cube. size 0 disables it. facesPerFrame .5 renders one face every second frame. */
+  probe:Readonly<{size:number;facesPerFrame:number;far:number}>;
+  /** 0 current water, 1 waves/foam/depth/analytic sky, 2 + probe reflection, 3 + planar reflection. */
+  water:RealismTier;
+  /** Pooled dust quads for impacts; 0 on Low. */
+  impactParticles:number;
+  /** Ultra: GTAO ambient occlusion in the post chain when it fits. */
+  ambientOcclusion:boolean;
+  /** Lazy download ceiling for characters, vehicles and their textures, in bytes. */
+  downloadBytes:number;
+}>;
+
+export const noRealism:RealismBudget=Object.freeze({
+  tier:0,
+  characters:Object.freeze({slots:0,lod0:0,lod0Range:0,lod1Range:0,bones:0,fullRateRange:0,ragdolls:0,castShadows:false}),
+  vehicles:Object.freeze({lod0:0,lod0Range:0,lod1:0,lod1Range:0,castShadows:false}),
+  probe:Object.freeze({size:0,facesPerFrame:0,far:0}),
+  water:0,impactParticles:0,ambientOcclusion:false,downloadBytes:0,
+});
+
+const realismBudgets:Record<Exclude<GraphicsPreset,'low'>,RealismBudget>={
+  medium:Object.freeze({
+    tier:1,
+    characters:Object.freeze({slots:6,lod0:0,lod0Range:0,lod1Range:20,bones:23,fullRateRange:0,ragdolls:1,castShadows:false}),
+    vehicles:Object.freeze({lod0:0,lod0Range:0,lod1:8,lod1Range:45,castShadows:false}),
+    probe:Object.freeze({size:0,facesPerFrame:0,far:0}),
+    water:1,impactParticles:48,ambientOcclusion:false,downloadBytes:1.3e6,
+  }),
+  high:Object.freeze({
+    tier:2,
+    characters:Object.freeze({slots:12,lod0:3,lod0Range:9,lod1Range:32,bones:23,fullRateRange:10,ragdolls:2,castShadows:false}),
+    vehicles:Object.freeze({lod0:3,lod0Range:18,lod1:14,lod1Range:70,castShadows:false}),
+    probe:Object.freeze({size:96,facesPerFrame:.5,far:90}),
+    water:2,impactParticles:48,ambientOcclusion:false,downloadBytes:4.5e6,
+  }),
+  ultra:Object.freeze({
+    tier:3,
+    characters:Object.freeze({slots:18,lod0:5,lod0Range:12,lod1Range:45,bones:23,fullRateRange:16,ragdolls:3,castShadows:true}),
+    vehicles:Object.freeze({lod0:5,lod0Range:26,lod1:20,lod1Range:92,castShadows:true}),
+    probe:Object.freeze({size:128,facesPerFrame:1,far:140}),
+    water:3,impactParticles:48,ambientOcclusion:true,downloadBytes:4.5e6,
+  }),
+};
+
+export function realismBudget(preset:GraphicsPreset,software:boolean,legacyQuery:boolean):RealismBudget{
+  return software||legacyQuery||preset==='low'?noRealism:realismBudgets[preset];
+}
