@@ -13,6 +13,36 @@ STYLE = {
     'beacon_blue': 21, 'gap': 22, 'mirror': 23, 'beacon_base': 24, 'tail_lens': 25,
     'interior_light': 26,
 }
+# What each style id means; the runtime picks material response by id (manifest.styles).
+STYLE_INFO = {
+    'paint': 'body colour (per-instance paint), clear-coated metallic',
+    'paint2': 'second livery colour (Patrol dark panels; else a darker shade of paint)',
+    'trim': 'unpainted textured black plastic (rockers, lips, diffusers, cladding)',
+    'gloss_black': 'piano-black trim (window frames, pillars, bezels)',
+    'chrome': 'bright metal (exhaust tips, accents)',
+    'glass': 'tinted automotive glass (glass mesh only)',
+    'headlamp': 'headlamp emitter / LED signature, emissive when lamps are on',
+    'lamp_housing': 'reflector chrome inside lamp units',
+    'lens': 'clear lamp lens (glass mesh only)',
+    'taillamp': 'tail / brake lamp red, emissive with lamps or braking',
+    'indicator': 'amber turn signal, emissive when blinking',
+    'reverse': 'white reversing lamp, emissive in reverse',
+    'rubber': 'tyre rubber',
+    'interior': 'dark cabin plastics (dash, door cards, tub)',
+    'underbody': 'underbody, arch liners, tubs: near-black matte',
+    'grille': 'grille mesh: dark, suits a procedural honeycomb in the shader',
+    'plate': 'licence plate blank (light, matte)',
+    'rim': 'alloy wheel metal',
+    'brake_disc': 'brake disc steel',
+    'caliper': 'brake caliper (painted)',
+    'beacon_red': 'Patrol light bar red, emissive when lit',
+    'beacon_blue': 'Patrol light bar blue, emissive when lit',
+    'gap': 'panel shut-line (near-black, no reflection)',
+    'mirror': 'mirror glass (bright, sharp reflection)',
+    'beacon_base': 'light bar housing',
+    'tail_lens': 'red tail lamp lens (glass mesh only)',
+    'interior_light': 'lighter cabin fabric (seats)',
+}
 GLASS_STYLES = {STYLE['glass'], STYLE['lens'], STYLE['tail_lens']}
 
 

@@ -70,6 +70,12 @@ class Hull:
         for za, amp, spread in ((d['axle'], d['flare_front'], .62), (-d['axle'], d['flare_rear'], .70)):
             band = smoothstep(.30, .52, y) * (1 - smoothstep(self.shoulder - .02, self.shoulder + .10, y))
             w = w + amp * np.exp(-((z - za) / spread) ** 2) * band
+        # crisp horizontal character lines: lit ridge above, shadowed undercut below
+        for (yl, amp, su, sd, z0, z1) in d.get('char_lines', ()):
+            dy = y - yl
+            ridge = np.where(dy >= 0, np.clip(1 - dy / su, 0, 1), np.clip(1 + dy / sd, 0, 1) ** 2)
+            span = smoothstep(z0 - .25, z0 + .1, z) * (1 - smoothstep(z1 - .1, z1 + .25, z))
+            w = w + amp * ridge * span
         # gentle plan taper toward each end
         Lh = self.Lh
         zf = z - (d['axle'] + .25); zr = -z - (d['axle'] + .25)
@@ -82,6 +88,12 @@ class Hull:
         ax = np.abs(x) / self.B
         t = self.top_c(z) - d['crown'] * ax ** 2
         # two crisp bonnet creases running from the lamps toward the A-pillars
+        # fender peaks: the wings rise over the wheels (sports cars sit the hood between them)
+        fp = d.get('fender_peak')
+        if fp:
+            amp_f, amp_r, x0, spread = fp
+            wing = smoothstep(x0 - .18, x0 + .05, ax)
+            t = t + wing * (amp_f * np.exp(-((z - d['axle']) / spread) ** 2) + amp_r * np.exp(-((z + d['axle']) / spread) ** 2))
         c = d.get('hood_crease')
         if c:
             x0, depth, z0, z1 = c
