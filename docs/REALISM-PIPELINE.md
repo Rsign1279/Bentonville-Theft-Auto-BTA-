@@ -84,7 +84,8 @@ VERIFY_URL=http://localhost:4400 TEXTURE_BASELINE_URL=http://localhost:4401 \
 The harness captures `?verify&quality=ultra` at the `square`, `museum` and `chase` vantages into
 `artifacts/textures-before-after/`, records draw calls on both builds and measures mean luminance, ground
 detail and how much of the frame moved. The last run at 1280×720 kept draw calls identical (69, 32 and 60),
-held the frame mean within 0.005 and raised ground detail by 51% in the rain chase and 2% in the Square.
+held the frame mean within 0.005 and raised the ground-region detail energy by 54% in the rain chase and 2% in
+the Square. The museum vantage is mostly lawn, sky and glazing, so only 4.5% of its pixels moved.
 
 ## Still procedural
 
