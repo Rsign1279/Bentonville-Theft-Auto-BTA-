@@ -1,5 +1,7 @@
 import * as T from 'three';
 import {installRegionalGrass} from './regionalGrass';
+import {makeRegionalBarkMap} from './regionalLeafAtlas';
+import {foliageTiles,photographicTile} from './foliageTiles';
 
 export type FoliageQuality = 'performance' | 'balanced' | 'cinematic';
 
@@ -39,16 +41,22 @@ export const OZARK_CANOPY_ANCHORS: readonly CanopyAnchor[] = [
   {id:'walk-se',species:'ornamental',x:44.2,z:-23,base:1.3,top:4.5,spread:5.9,limb:1.95,tint:0x748852,seed:0x8f77},
 ];
 
-type Form = {lobes:readonly [number,number]; squash:number; waist:number; cards:readonly [number,number,number]; card:number};
+type Form = {lobes:readonly [number,number]; squash:number; waist:number; cards:readonly [number,number,number];
+  card:number; cross:number};
 
 const FORM: Record<Species,Form> = {
-  oak: {lobes:[12,15],squash:.84,waist:.60,cards:[430,660,900],card:.150},
-  elm: {lobes:[11,14],squash:.72,waist:.40,cards:[420,650,890],card:.146},
-  maple: {lobes:[10,13],squash:.80,waist:.70,cards:[430,660,910],card:.150},
-  ornamental: {lobes:[7,9],squash:.60,waist:.82,cards:[110,170,230],card:.185},
+  oak: {lobes:[12,15],squash:.84,waist:.60,cards:[430,660,900],card:.084,cross:5},
+  elm: {lobes:[11,14],squash:.72,waist:.40,cards:[420,650,890],card:.082,cross:5},
+  maple: {lobes:[10,13],squash:.80,waist:.70,cards:[430,660,910],card:.084,cross:5},
+  ornamental: {lobes:[7,9],squash:.60,waist:.82,cards:[110,170,230],card:.100,cross:5},
 };
 
-const TAU=Math.PI*2, ATLAS=1024, CELL=512, INSET=12, BARK=0x725540;
+const TAU=Math.PI*2, ATLAS=1024, CELL=256, COLUMNS=4, ROWS=4, INSET=10, BARK=0x725540;
+const FINE_ROW=2, NEAR_RANGE=22;
+// Cells are [column, coarse row]; the shader adds FINE_ROW for cards inside NEAR_RANGE.
+const SQUARE_CELL:Record<Species,readonly [number,number]>={oak:[0,0],elm:[1,0],maple:[2,0],ornamental:[3,0]};
+const AUTUMN_CELL:Partial<Record<Species,readonly [number,number]>>={oak:[0,1],elm:[1,1],maple:[2,1]};
+const HEDGE_CELL:readonly [number,number]=[3,1];
 const UP=new T.Vector3(0,1,0), SIDE=new T.Vector3(1,0,0);
 const clamp01=(n:number)=>n<0?0:n>1?1:n;
 const smooth=(n:number)=>{const t=clamp01(n);return t*t*(3-2*t)};
@@ -78,91 +86,58 @@ function leafPath(c:CanvasRenderingContext2D,length:number,width:number){
   c.closePath();
 }
 
+const ATLAS_INKS=[0,1,0,1,2,2,3,1,0,1,0,1,2,2,3,1] as const;
+const ATLAS_DENSITY=[[12,16],[16,22],[10,14],[14,18],[12,16],[16,22],[10,14],[26,34],
+  [30,40],[40,54],[24,32],[30,40],[30,40],[40,54],[24,32],[52,70]] as const;
+
 function leafSheet(){
-  const paint=document.createElement('canvas'),relief=document.createElement('canvas');
-  paint.width=paint.height=relief.width=relief.height=ATLAS;
-  const pctx=paint.getContext('2d'),hctx=relief.getContext('2d');
-  if(!pctx||!hctx)throw new Error('Ozark foliage requires a 2D canvas context');
-  hctx.fillStyle='#000';hctx.fillRect(0,0,ATLAS,ATLAS);
-
-  const rng=seeded(0x4a17c3);
-  for(let q=0;q<4;q++){
-    const ox=(q&1)*CELL,oy=(q>>1)*CELL,inks=INKS[q];
-    const leaves=104+((rng()*16)|0);
-    for(let i=0;i<leaves;i++){
-      const length=27+rng()*21,width=length*(.39+rng()*.19),swing=rng()*TAU;
-      const cx=ox+INSET+length*.5+rng()*(CELL-INSET*2-length);
-      const cy=oy+INSET+length*.5+rng()*(CELL-INSET*2-length);
-
-      pctx.save();
-      pctx.translate(cx,cy);
-      pctx.rotate(swing);
-      const shade=pctx.createLinearGradient(0,length*.5,0,-length*.5);
-      shade.addColorStop(0,inks[0]);
-      shade.addColorStop(.45,inks[1]);
-      shade.addColorStop(1,inks[2]);
-      pctx.fillStyle=shade;
-      leafPath(pctx,length,width);
-      pctx.fill();
-      pctx.strokeStyle='rgba(228,238,186,.20)';
-      pctx.lineWidth=Math.max(1,length*.024);
-      pctx.beginPath();
-      pctx.moveTo(0,length*.4);
-      pctx.lineTo(0,-length*.43);
-      pctx.stroke();
-      pctx.restore();
-
-      hctx.save();
-      hctx.translate(cx,cy);
-      hctx.rotate(swing);
-      const dome=hctx.createRadialGradient(0,0,0,0,0,width*.95);
-      dome.addColorStop(0,'#ececec');
-      dome.addColorStop(.62,'#a6a6a6');
-      dome.addColorStop(1,'#383838');
-      hctx.fillStyle=dome;
-      leafPath(hctx,length,width);
-      hctx.fill();
-      hctx.strokeStyle='#f8f8f8';
-      hctx.lineWidth=1.7;
-      hctx.beginPath();
-      hctx.moveTo(0,length*.42);
-      hctx.lineTo(0,-length*.45);
-      hctx.stroke();
-      hctx.restore();
-    }
-  }
-
-  const albedo=pctx.getImageData(0,0,ATLAS,ATLAS).data;
-  const heights=hctx.getImageData(0,0,ATLAS,ATLAS).data;
-  const details=new Uint8Array(ATLAS*ATLAS*4),mask=ATLAS-1;
-  const height=(x:number,y:number)=>heights[(((y&mask)*ATLAS)+(x&mask))*4]/255;
-
-  for(let y=0;y<ATLAS;y++){
-    for(let x=0;x<ATLAS;x++){
-      const i=(y*ATLAS+x)*4,h=height(x,y);
-      const dx=(height(x-1,y)-height(x+1,y))*4.6,dy=(height(x,y-1)-height(x,y+1))*4.6;
-      const inv=1/Math.sqrt(dx*dx+dy*dy+1);
-      // Match the flipped CanvasTexture UVs with straight-alpha typed pixels.
-      const pixel=((mask-y)*ATLAS+x)*4;
-      details[pixel]=Math.round((.5+.5*dx*inv)*255);
-      details[pixel+1]=Math.round((.5+.5*dy*inv)*255);
-      details[pixel+2]=Math.round((.5+.5*inv)*255);
-      details[pixel+3]=Math.round((albedo[i+3]>96?.40+.46*(1-h):.97)*255);
+  const paint=document.createElement('canvas');
+  paint.width=ATLAS;paint.height=ATLAS;
+  const c=paint.getContext('2d');
+  if(!c)throw new Error('Ozark foliage requires a 2D canvas context');
+  for(let index=0;index<16;index++){
+    const cell=leafCell(index),rng=seeded(0x4a17c3+index*7919);
+    const inks=INKS[ATLAS_INKS[index]],[low,high]=ATLAS_DENSITY[index];
+    const ox=cell[0]*CELL,oy=cell[1]*CELL;
+    for(let twig=0;twig<4;twig++){
+      const heading=(twig/4)*TAU+(rng()-.5)*.9-Math.PI/2;
+      const reach=CELL*(.30+rng()*.17),cx=ox+CELL/2,cy=oy+CELL/2;
+      c.strokeStyle='rgba(92,80,52,.92)';
+      c.lineWidth=Math.max(1,CELL*.011);
+      c.beginPath();
+      c.moveTo(cx,cy+CELL*.04);
+      c.lineTo(cx+Math.cos(heading)*reach,cy+Math.sin(heading)*reach);
+      c.stroke();
+      const leaves=low+Math.round(rng()*(high-low));
+      for(let i=0;i<leaves;i++){
+        const along=.18+rng()*.86,length=CELL*(.35+rng()*.3);
+        const px=cx+Math.cos(heading)*reach*along-(rng()-.5)*CELL*.11;
+        const py=cy+Math.sin(heading)*reach*along-(rng()-.5)*CELL*.11;
+        c.save();
+        c.translate(px,py);
+        c.rotate(heading+Math.PI*.5+(rng()-.5)*2.2);
+        const shade=c.createLinearGradient(0,length*.5,0,-length*.5);
+        shade.addColorStop(0,inks[0]);
+        shade.addColorStop(.45,inks[1]);
+        shade.addColorStop(1,inks[2]);
+        c.fillStyle=shade;
+        leafPath(c,length,length*(.34+rng()*.22));
+        c.fill();
+        c.restore();
+      }
     }
   }
   const map=new T.CanvasTexture(paint);
   map.colorSpace=T.SRGBColorSpace;
   map.anisotropy=8;
-  const normalMap=new T.DataTexture(details,ATLAS,ATLAS);
-  normalMap.magFilter=T.LinearFilter;
-  normalMap.minFilter=T.LinearMipmapLinearFilter;
-  normalMap.generateMipmaps=true;
-  normalMap.anisotropy=4;
-  normalMap.needsUpdate=true;
-  return {map,normalMap};
+  return photographicTile(foliageTiles.canopy,map);
 }
 
-const SHEET_MID=new T.Color(0x6a8548);
+function leafCell(index:number):readonly [number,number]{
+  return [index%COLUMNS,Math.floor(index/COLUMNS)] as const;
+}
+
+const SHEET_MID=new T.Color(0x495738);
 const TONE=new Map<number,readonly [number,number,number]>();
 function tone(hex:number):readonly [number,number,number]{
   let t=TONE.get(hex);
@@ -211,8 +186,9 @@ type TreePart={indices:number[];first:number;vertices:number};
 const treeOrder=OZARK_CANOPY_ANCHORS.map((tree,i)=>({i,angle:Math.atan2(tree.z,tree.x)}))
   .sort((a,b)=>a.angle-b.angle).map(({i})=>i);
 
-function spatialTreeGeometry(geometry:T.BufferGeometry,parts:TreePart[],padding:number){
+function spatialTreeGeometry(geometry:T.BufferGeometry,parts:TreePart[],padding:number,extra?:TreePart){
   const trees=treeOrder.map(i=>parts[i]);
+  if(extra)trees.push(extra);
   const repeat=Math.floor(trees.length/2);
   const starts=[0],indices:number[]=[];
   for(const tree of [...trees,...trees.slice(0,repeat)]){
@@ -259,14 +235,19 @@ function installTreeRanges(mesh:T.Mesh,{geometry,starts,bounds}:ReturnType<typeo
   mesh.onBeforeShadow=(_renderer,_object,_camera,shadowCamera)=>selectSpan(shadowCamera);
 }
 
+const quadU=[1,-1,-1,1],quadV=[1,1,-1,-1];
+
+type CardBuffers={position:number[];normal:number[];uv:number[];color:number[];wind:number[];cell:number[];centre:number[]};
+
+/** Smaller cards, more of them per cluster: no card dominates an arm's-length view. */
 function canopyGeometries(){
-  const position:number[]=[],normal:number[]=[],uv:number[]=[],color:number[]=[],wind:number[]=[];
+  const buffers:CardBuffers={position:[],normal:[],uv:[],color:[],wind:[],cell:[],centre:[]};
+  const {position,normal,uv,color,wind,cell,centre}=buffers;
   const trees:TreePart[][]=[];
-  const quadU=[1,-1,-1,1],quadV=[1,1,-1,-1],uvU=[1,0,0,1],uvV=[1,1,0,0];
 
   OZARK_CANOPY_ANCHORS.forEach((tree,index)=>{
     const first=position.length/3;
-    const parts=FORM[tree.species].cards.map(cards=>({indices:[] as number[],first,vertices:cards*4}));
+    const parts:TreePart[]=[0,1,2].map(()=>({indices:[],first,vertices:0}));
     trees.push(parts);
     const form=FORM[tree.species],rng=seeded(tree.seed+index*7919);
     const reach=tree.spread*.5,foot=tree.base,tip=tree.top;
@@ -275,10 +256,14 @@ function canopyGeometries(){
     for(const lobe of lobes){lobe.x+=tree.x;lobe.z+=tree.z;lobe.y+=centerY}
     const t=tone(tree.tint),jitter=1+(rng()-.5)*.06,sway=.9+rng()*.5;
     const heightK=Math.min(1.5,Math.max(.4,(tree.top-tree.base)/7.8));
+    const autumn=rng()<(tree.species==='maple'?.82:.09);
+    const cell0=autumn?AUTUMN_CELL[tree.species]??SQUARE_CELL[tree.species]:SQUARE_CELL[tree.species];
+    const clusters=Math.floor(form.cards[2]/form.cross);
+    const tierQuads=[0,0,0];
     let total=0;
     for(const lobe of lobes)total+=lobe.r*lobe.r;
 
-    for(let i=0;i<form.cards[2];i++){
+    for(let i=0;i<clusters;i++){
       let pick=rng()*total,lobe=lobes[0];
       for(const candidate of lobes){
         pick-=candidate.r*candidate.r;
@@ -286,7 +271,7 @@ function canopyGeometries(){
       }
       const tilt=rng()*2-1,spin=rng()*TAU,ring=Math.sqrt(1-tilt*tilt);
       dir.set(Math.cos(spin)*ring,tilt,Math.sin(spin)*ring);
-      const inner=rng()<.34,shell=inner?.34+rng()*.42:.92+rng()*.24;
+      const inner=rng()<.18,shell=inner?.38+rng()*.42:.98+rng()*.26;
       const drop=lobe.r*form.squash*.9;
       let px=lobe.x+dir.x*lobe.r*shell;
       let py=lobe.y+dir.y*drop*shell;
@@ -295,75 +280,145 @@ function canopyGeometries(){
       face.set(dir.x,dir.y*.85,dir.z).lerp(UP,.1+rng()*.16).normalize();
       u.crossVectors(Math.abs(face.y)>.9?SIDE:UP,face).normalize();
       v.crossVectors(face,u);
-      const roll=rng()*TAU,cr=Math.cos(roll),sr=Math.sin(roll);
-      const ux=u.x*cr+v.x*sr,uy=u.y*cr+v.y*sr,uz=u.z*cr+v.z*sr;
-      const vx=v.x*cr-u.x*sr,vy=v.y*cr-u.y*sr,vz=v.z*cr-u.z*sr;
       const detail=rng()<.38;
       const size=tree.spread*form.card*(detail?.50+rng()*.2:.72+rng()*.46)*(inner?.82:1);
-      const slip=.06+rng()*.3,halfCard=size*.5;
+      const halfCard=size*.5;
       const skirt=foot+halfCard*1.05,rim=tip-halfCard*.30;
       py=py<skirt?skirt+(py-skirt)*.15:py>rim?rim+(py-rim)*.3:py;
       const offX=px-tree.x,offZ=pz-tree.z,offD=Math.hypot(offX,offZ),limit=reach-halfCard*.55;
       if(offD>limit){const k=limit/offD;px=tree.x+offX*k;pz=tree.z+offZ*k}
 
+      const baseRoll=rng()*TAU;
       const radial=clamp01(Math.hypot(px-tree.x,pz-tree.z)/reach);
       const heightAt=clamp01((py-foot)/(tip-foot));
       const exposure=clamp01(.34*radial+.7*heightAt+.24*(shell-.4));
-      const depth=(inner?.34:.42)+.58*Math.pow(exposure,1.15);
+      const depth=(inner?.54:.60)+.40*Math.pow(exposure,1.15);
       const phase=rng(),flutter=rng();
       const flex=(.4+.8*radial*(.55+.45*heightAt))*sway*heightK*(inner?.55:1);
+      const scatter=halfCard*1.45;
 
-      const autumn=rng()<(tree.species==='maple'?.82:.09);
-      const cellU=(rng()*2)|0,cellV=autumn?0:1;
-      const flipU=rng()<.5,flipV=rng()<.5;
-      const u0=cellU*.5+INSET/ATLAS,v0=cellV*.5+INSET/ATLAS,span=.5-INSET*2/ATLAS;
-
-      for(let c=0;c<4;c++){
-        const cu=quadU[c]*halfCard,cv=quadV[c]*halfCard;
-        corner[c].set(
-          px+ux*cu+vx*cv+face.x*slip,
-          py+uy*cu+vy*cv+face.y*slip,
-          pz+uz*cu+vz*cv+face.z*slip,
-        );
-      }
-
-      const first=position.length/3;
-      for(let o=0;o<4;o++){
-        const c=corner[o];
-        position.push(c.x,c.y,c.z);
-        normal.push(face.x,face.y,face.z);
-        uv.push(u0+span*(flipU?1-uvU[o]:uvU[o]),v0+span*(flipV?1-uvV[o]:uvV[o]));
-        const k=depth*(.91+.09*(o&1))*(.86+.3*Math.max(0,face.y))*jitter*1.10;
-        color.push(t[0]*k,t[1]*k,t[2]*k);
-        wind.push(phase,flex*((o===0||o===2)?1.03:.97),flutter+(o&1)*.02);
-      }
-      for(let tier=0;tier<3;tier++){
-        if(i<form.cards[tier])parts[tier].indices.push(first,first+1,first+2,first,first+2,first+3);
+      for(let c=0;c<form.cross;c++){
+        const quad=i*form.cross+c;
+        // Cards fan unevenly about the cluster normal so no viewing heading sees only edges.
+        const roll=baseRoll+(c*rng()*.9+c)*Math.PI/form.cross+(rng()-.5)*.85,halfFace=(rng()-.5)*.34;
+        const cr=Math.cos(roll),sr=Math.sin(roll);
+        const ux=u.x*cr+v.x*sr,uy=u.y*cr+v.y*sr,uz=u.z*cr+v.z*sr;
+        const vx=v.x*cr-u.x*sr,vy=v.y*cr-u.y*sr,vz=v.z*cr-u.z*sr;
+        const cardCentreX=px+(rng()-.5)*scatter+face.x*face.y*halfFace;
+        const cardCentreY=py+(rng()-.5)*scatter*.8;
+        const cardCentreZ=pz+(rng()-.5)*scatter+face.z*face.y*halfFace;
+        const cardHalf=halfCard*(.78+rng()*.3);
+        const slip=.06+rng()*.3;
+        const tintJitter=.94+rng()*.12;
+        const windowScale=.90+rng()*.10;
+        const windowU=rng()*(1-windowScale),windowV=rng()*(1-windowScale);
+        const flipU=rng()<.5,flipV=rng()<.5;
+        const cardDepth=depth*tintJitter*(.9+.12*rng());
+        const first=position.length/3;
+        for(let o=0;o<4;o++){
+          const cu=quadU[o]*cardHalf,cv=quadV[o]*cardHalf*1.18;
+          position.push(
+            cardCentreX+ux*cu+vx*cv+face.x*slip,
+            cardCentreY+uy*cu+vy*cv+face.y*slip,
+            cardCentreZ+uz*cu+vz*cv+face.z*slip,
+          );
+          normal.push(face.x,face.y,face.z);
+          const localU=(flipU?1:0)+(flipU?-1:1)*(quadU[o]+1)/2;
+          const localV=(flipV?1:0)+(flipV?-1:1)*(quadV[o]+1)/2;
+          uv.push(windowU+windowScale*localU,windowV+windowScale*localV);
+          cell.push(cell0[0],cell0[1]);
+          centre.push(cardCentreX,cardCentreZ);
+          const k=cardDepth*(.86+.3*Math.max(0,face.y))*jitter*1.10;
+          color.push(t[0]*k,t[1]*k,t[2]*k);
+          const tip=.78+.28*quadV[o];
+          wind.push(phase,flex*tip*(c===0?1:.9),flutter+(o&1)*.02);
+        }
+        for(let tier=0;tier<3;tier++){
+          if(quad<form.cards[tier]){
+            parts[tier].indices.push(first,first+1,first+2,first,first+2,first+3);
+            tierQuads[tier]++;
+          }
+        }
       }
     }
+    parts.forEach((part,tier)=>{part.vertices=tierQuads[tier]*4});
   });
 
-  // Every tier shares the authored cards and uses its own per-tree clip bounds.
+  const hedges=hedgeCards(buffers);
   const attributes={
     position:new T.Float32BufferAttribute(position,3),
     normal:new T.Float32BufferAttribute(normal,3),
     uv:new T.Float32BufferAttribute(uv,2),
     color:new T.Float32BufferAttribute(color,3),
     aWind:new T.Float32BufferAttribute(wind,3),
+    aCell:new T.Float32BufferAttribute(cell,2),
+    aCentre:new T.Float32BufferAttribute(centre,2),
   };
   return [0,1,2].map(tier=>{
     const geometry=new T.BufferGeometry();
     for(const [name,attribute] of Object.entries(attributes))geometry.setAttribute(name,attribute);
     geometry.name=`ozark-canopy-${tier}`;
-    // Include the maximum vertex displacement from the wind program.
-    return spatialTreeGeometry(geometry,trees.map(parts=>parts[tier]),.36);
+    // Include the maximum vertex displacement from the wind program and the shrubs.
+    return spatialTreeGeometry(geometry,trees.map(parts=>parts[tier]),.36,hedges[tier]);
   });
+}
+
+/** The square's planted beds carry cutout shrub cards instead of solid crowns. */
+const SQUARE_BEDS:readonly [number,number,number,number][]=[
+  [41.75,-19,1.5,6.2],[41.75,-3.5,1.5,6.2],[41.75,12,1.5,6.2],
+  [50.7,-19.5,1.2,6.2],[50.7,-4,1.2,6.2],[50.5,14,1.2,6.2],
+  [-16,-14.8,6.8,2.6],[16,-14.8,6.8,2.6],[-16,15.1,6.8,2.6],[16,15.1,6.8,2.6],
+  [-12.3,21.2,6.6,1.9],[12.3,21.2,6.6,1.9],
+];
+
+function hedgeCards({position,normal,uv,color,wind,cell,centre}:CardBuffers){
+  const parts:TreePart[]=[0,1,2].map(()=>({indices:[],first:position.length/3,vertices:0}));
+  const quadQuads=[0,0,0];
+  const plant=(x:number,z:number,size:number,seed:number)=>{
+    const rng=seeded(seed),yaw=rng()*TAU,height=size*(.78+rng()*.16),base=.17;
+    const tint=new T.Color([0x4c6b34,0x54703a,0x5d7a41][(seed>>>3)%3]).multiplyScalar(.86+rng()*.24);
+    const phase=rng();
+    for(let c=0;c<5;c++){
+      const roll=yaw+c*Math.PI/5+(rng()-.5)*.2,lean=(rng()-.5)*.22;
+      const ax=Math.cos(roll),az=Math.sin(roll);
+      const nx=-az,ny=lean,nz=ax,length=Math.hypot(nx,ny,nz);
+      const fnx=nx/length,fny=ny/length,fnz=nz/length;
+      const half=size*(c===0?.34:.26+rng()*.07),tall=height*(c===0?1:.78+rng()*.14);
+      const cx=x+rng()*.12,cz=z+rng()*.12,cy=base+tall*.5;
+      const windowScale=.92+rng()*.08,windowU=rng()*(1-windowScale),windowV=rng()*(1-windowScale);
+      const shade=.94+rng()*.12;
+      const first=position.length/3;
+      for(let o=0;o<4;o++){
+        const du=quadU[o]*half,dv=quadV[o]*tall*.5;
+        position.push(cx+ax*du,cy+dv,cz+az*du);
+        normal.push(fnx,fny,fnz);
+        uv.push(windowU+windowScale*(quadU[o]+1)/2,windowV+windowScale*(quadV[o]+1)/2);
+        cell.push(HEDGE_CELL[0],HEDGE_CELL[1]);
+        centre.push(cx,cz);
+        const k=shade*(.92+.16*(quadV[o]+1)*.5);
+        color.push(tint.r*k,tint.g*k,tint.b*k);
+        wind.push(phase,.16*size*(.6+.5*quadV[o]),(quadU[o]+1)*.5);
+      }
+      for(let tier=0;tier<3;tier++){
+        parts[tier].indices.push(first,first+1,first+2,first,first+2,first+3);
+        quadQuads[tier]++;
+      }
+    }
+  };
+  let seed=0x2b17;
+  for(const [x,z,w,d] of SQUARE_BEDS){
+    const points:[number,number,number][]=w>3?[[x-w/2+.40,z,1.35],[x+w/2-.40,z,1.35]]:[[x,z-d/2+.40,1.15],[x,z+d/2-.40,1.15]];
+    for(const [px,pz,size] of points)plant(px,pz,size*.72,seed+=0x2691);
+    if(w===6.8)for(const sx of [-1,1])for(const sz of [-1,1])plant(x+sx*8.7,z+sz*7.5,1.55,seed+=0x2f4b);
+  }
+  parts.forEach((part,tier)=>{part.vertices=quadQuads[tier]*4});
+  return parts;
 }
 
 const BARK_LINEAR=new T.Color(BARK);
 
 function barkGeometry(software=false){
-  const position:number[]=[],normal:number[]=[],color:number[]=[],indices:number[]=[];
+  const position:number[]=[],normal:number[]=[],color:number[]=[],indices:number[]=[],uv:number[]=[];
   const trees:TreePart[]=[];
   const rings=software?2:3,sides=software?4:5;
   const axis=new T.Vector3(),mid=new T.Vector3(),pu=new T.Vector3(),pv=new T.Vector3(),ringPos:number[]=[];
@@ -391,6 +446,8 @@ function barkGeometry(software=false){
         position.push(ringPos[j*3],ringPos[j*3+1],ringPos[j*3+2]);
         const ang=j*TAU/sides;
         normal.push((pu.x*Math.cos(ang)+pv.x*Math.sin(ang)),(pu.y*Math.cos(ang)+pv.y*Math.sin(ang)),(pu.z*Math.cos(ang)+pv.z*Math.sin(ang)));
+        // The bark tile wraps once around the limb and repeats along its length.
+        uv.push(j/sides*1.4,s);
         color.push(BARK_LINEAR.r*shade,BARK_LINEAR.g*shade,BARK_LINEAR.b*shade);
       }
     }
@@ -433,6 +490,7 @@ function barkGeometry(software=false){
   geometry.setAttribute('position',new T.Float32BufferAttribute(position,3));
   geometry.setAttribute('normal',new T.Float32BufferAttribute(normal,3));
   geometry.setAttribute('color',new T.Float32BufferAttribute(color,3));
+  geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
   geometry.name='ozark-canopy-limb';
   return spatialTreeGeometry(geometry,trees,.015);
 }
@@ -470,38 +528,49 @@ function installSoftwareCanopies(scene:T.Scene){
 export function installOzarkFoliage(scene:T.Scene,software=false):(dt:number,quality:FoliageQuality,camera?:T.Camera,outdoor?:boolean)=>void{
   if(software)return installSoftwareCanopies(scene);
   const grass=installRegionalGrass(scene);
-  const sheet=leafSheet();
+  const atlas=leafSheet();
+  // Alpha-tested cards only: no blended foliage means cheap depth and sorting.
   const material=new T.MeshStandardMaterial({
-    ...sheet,
+    map:atlas,
     vertexColors:true,
     alphaTest:.42,
+    alphaToCoverage:true,
     side:T.DoubleSide,
-    roughness:.86,
+    roughness:.84,
     metalness:0,
-    normalScale:new T.Vector2(.8,.8),
     envMapIntensity:0,
   });
   material.name='ozark-canopy-leaves';
 
   const simpleLeaves=new T.MeshLambertMaterial({
-    map:sheet.map,
+    map:atlas,
     vertexColors:true,
     alphaTest:.42,
     side:T.DoubleSide,
   });
   simpleLeaves.name='bentonville-canopy-leaves-performance';
 
-  const clock={uTime:{value:0},uWind:{value:1}};
+  const clock={uTime:{value:0},uWind:{value:1},uEye:{value:new T.Vector3()}};
   const declare=(shader:T.WebGLProgramParametersWithUniforms)=>{
+    shader.uniforms.uEye=clock.uEye;
     shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
 uniform float uTime;
 uniform float uWind;
-attribute vec3 aWind;`);
+uniform vec3 uEye;
+attribute vec3 aWind;
+attribute vec2 aCell;
+attribute vec2 aCentre;`);
   };
   const wind=(shader:T.WebGLProgramParametersWithUniforms)=>{
     shader.uniforms.uTime=clock.uTime;
     shader.uniforms.uWind=clock.uWind;
     declare(shader);
+    // Cards inside the near range sample the dense spray row, distant cards the coarse one.
+    shader.vertexShader=shader.vertexShader.replace('#include <uv_vertex>',`#include <uv_vertex>
+vMapUv = vec2(
+  (aCell.x + uv.x) / ${COLUMNS.toFixed(1)},
+  1.0 - (aCell.y + ${FINE_ROW.toFixed(1)} * (1.0 - step(${NEAR_RANGE.toFixed(1)}, distance(uEye.xz, aCentre))) + uv.y) / ${ROWS.toFixed(1)}
+);`);
     shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
 {
   float travel=position.x*0.052+position.z*0.041;
@@ -515,25 +584,13 @@ attribute vec3 aWind;`);
   transformed.y+=aWind.y*uWind*(0.022*wave*gust+0.006*flutter);
 }`);
   };
-  material.onBeforeCompile=shader=>{
-    wind(shader);
-    shader.fragmentShader=shader.fragmentShader
-      .replace('#include <roughnessmap_fragment>',`
-vec4 leafDetail = texture2D(normalMap, vNormalMapUv);
-float roughnessFactor = roughness * leafDetail.a;
-`)
-      .replace('#include <normal_fragment_maps>',`
-vec3 mapN = leafDetail.xyz * 2.0 - 1.0;
-mapN.xy *= normalScale;
-normal = normalize(tbn * mapN);
-`);
-  };
+  material.onBeforeCompile=wind;
   simpleLeaves.onBeforeCompile=wind;
 
-  const depthMaterial=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,map:sheet.map,alphaTest:.42,side:T.DoubleSide});
+  const depthMaterial=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,map:atlas,alphaTest:.42,side:T.DoubleSide});
   depthMaterial.onBeforeCompile=wind;
 
-  const barkMaterial=new T.MeshLambertMaterial({vertexColors:true});
+  const barkMaterial=new T.MeshLambertMaterial({map:makeRegionalBarkMap(),vertexColors:true});
   barkMaterial.name='ozark-canopy-bark';
   const branchRanges=barkGeometry();
   const bark=new T.Mesh(branchRanges.geometry,barkMaterial);
@@ -560,6 +617,7 @@ normal = normalize(tbn * mapN);
     time=(time+(dt>0&&dt<.5?dt:0))%3600;
     clock.uTime.value=time;
     clock.uWind.value=.80+.26*Math.sin(time*.21);
+    if(camera)clock.uEye.value.copy(camera.position);
     grass?.(time,camera,outdoor,quality==='performance'?0:quality==='cinematic'?104:76);
     const next=quality==='performance'?0:quality==='cinematic'?2:1;
     if(next===active)return;

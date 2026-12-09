@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import {rand} from './mapData'
+import {foliageTiles, photographicTile} from './foliageTiles'
 
 /** A world-scaled repeat shared by the shadowed and simplified terrain. */
 export function regionalGroundMap(software: boolean) {
@@ -52,7 +53,8 @@ export function regionalGroundMap(software: boolean) {
   map.colorSpace = THREE.SRGBColorSpace
   map.anisotropy = software ? 1 : 4
   if (software) map.minFilter = THREE.LinearMipmapNearestFilter
-  return map
+  // The CC0 lawn photograph replaces the painted grain once it decodes.
+  return software ? map : photographicTile(foliageTiles.lawn, map)
 }
 
 export function projectRegionalGround(material: THREE.MeshBasicMaterial | THREE.MeshLambertMaterial, software: boolean) {

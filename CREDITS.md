@@ -52,6 +52,23 @@ general art direction for proportions, foliage and streetside detail.
 The driving camera, projected headlights, ground color variation and foliage distance
 adjustments are original procedural work for Bentonville Getaway 6ix.
 
+## Foliage textures
+
+The leaf, bark and lawn plates are photographic CC0 scans. `node tools/fetch-foliage-textures.mjs`
+downloads them, cuts the leaves out with their opacity maps, composes the per-species branch
+sprays and re-grades the bark and lawn tiles to the mean of the painted tiles they replace. The
+result is 630 kB of derived tiles in `public/textures/foliage/`; the sources are linked only.
+
+| In-game use | Creator and license | Original source |
+| --- | --- | --- |
+| `public/textures/foliage/canopy-atlas.png` — Square oak, elm, maple and ornamental leaf sprays, their autumn variants and the bed-shrub card | ambientCG, [CC0 1.0](https://ambientcg.com/license) | [Leaf 001](https://ambientcg.com/view?id=Leaf001), [Leaf 002](https://ambientcg.com/view?id=Leaf002) and [Leaf 003](https://ambientcg.com/view?id=Leaf003). Leaves were cut out with each set's opacity map, tinted and packed into eight 256 px cards at 1024 × 512 |
+| `public/textures/foliage/roadside-atlas.png` — streamed roadside oak, maple, shortleaf pine and dogwood sprays | ambientCG, [CC0 1.0](https://ambientcg.com/license) | The same Leaf 001–003 sets, composed into eight 256 px branch sprays at 1024 × 512; the pine cards stay procedural needles |
+| `public/textures/foliage/bark.jpg` — Square limbs and regional branch cylinders | Poly Haven, [CC0 1.0](https://polyhaven.com/license) | [Bark Willow](https://polyhaven.com/a/bark_willow), 1K diffuse resized to 512 px and graded to the painted bark mean |
+| `public/textures/foliage/lawn.jpg` — Ozark ground and the Square lawns | ambientCG, [CC0 1.0](https://ambientcg.com/license) | [Grass 004](https://ambientcg.com/view?id=Grass004), 1K colour resized to a 512 px repeating tile and graded to the painted turf mean |
+
+The alpha silhouettes, cell layout and the `sources.json` manifest are original to Bentonville
+Getaway 6ix. No real game assets or likenesses are used.
+
 ## World detail sources
 
 | In-game use | Creator and license | Original source |
@@ -65,9 +82,9 @@ adjustments are original procedural work for Bentonville Getaway 6ix.
 | Map cues for Library, Amazeum and parks | OpenStreetMap contributors, [ODbL 1.0](https://opendatacommons.org/licenses/odbl/) | [Library](https://www.openstreetmap.org/way/424950621) · [Amazeum](https://www.openstreetmap.org/way/533182186) · [Orchards Park](https://www.openstreetmap.org/way/254750619) · [Memorial Park](https://www.openstreetmap.org/way/254750618) |
 | Thaden Field runway surface, dimensions and threshold proportions | David Megginson and OurAirports contributors, [public-domain dedication](https://github.com/davidmegginson/ourairports-data/blob/19a16f152d818cf3a7762f34d49106df89d1e629/LICENSE) | [Pinned runway data, airport KVBT](https://github.com/davidmegginson/ourairports-data/blob/19a16f152d818cf3a7762f34d49106df89d1e629/runways.csv) |
 
-Only the two specified texture crops ship with the game. The photos used as modeling references
-stay linked to their source pages. Ground textures, props, vegetation and all new geometry were
-created for the game.
+Only the two specified reference-texture crops ship with the game. The photos used as modeling
+references stay linked to their source pages, and the CC0 foliage plates are credited in the
+section above. Ground textures, props and all new geometry were created for the game.
 
 ## Reference landmark exteriors
 
