@@ -1,8 +1,8 @@
 import {
-  BufferAttribute, BufferGeometry, Camera, DepthTexture, DirectionalLight, HalfFloatType,
+  BufferAttribute, BufferGeometry, Camera, Color, DepthTexture, DirectionalLight, HalfFloatType,
   LinearFilter, Material, Mesh, MeshLambertMaterial, MeshPhongMaterial, MeshStandardMaterial,
   MeshToonMaterial, Object3D, PerspectiveCamera, Scene, ShaderChunk, ShaderMaterial, UnsignedByteType, UnsignedIntType,
-  Vector2, WebGLRenderer, WebGLRenderTarget,
+  Vector2, Vector3, WebGLRenderer, WebGLRenderTarget,
 } from 'three';
 import { CSM } from 'three/addons/csm/CSM.js';
 
@@ -47,8 +47,9 @@ const singleSunlight = /* glsl */ `#if defined( USE_SHADOWMAP ) && defined( CSM_
 
 const fragmentShader = /* glsl */ `
   uniform sampler2D worldColor, worldDepth;
-  uniform vec2 texelSize, clipPlanes;
-  uniform float brightThreshold;
+  uniform vec2 texelSize, clipPlanes, viewPlane;
+  uniform float brightThreshold, fogDensity, fogHeight, fogFalloff, gradeStrength, edgeStrength;
+  uniform vec3 cameraPos, cameraRight, cameraUp, cameraForward, sunDir, sunTint, hazeColor;
   varying vec2 screenUv;
 
   float depthAt(vec2 uv) {
@@ -70,45 +71,114 @@ const fragmentShader = /* glsl */ `
     return smoothstep(.045, .28, separation) * (1.0 - smoothstep(.38, 1.7, separation));
   }
 
+  float luma(vec3 color) { return dot(color, vec3(.2126, .7152, .0722)); }
+
+  vec3 toDisplay(vec3 color, bool sky) {
+    if (sky) return max(color, 0.);
+    #ifdef TONE_MAPPING
+      color = toneMapping(max(color, 0.));
+    #endif
+    return color;
+  }
+
+  vec3 viewRay(vec2 ndc) {
+    return normalize(cameraForward + cameraRight * ndc.x * viewPlane.x + cameraUp * ndc.y * viewPlane.y);
+  }
+
+  /** Optical depth through exponential height fog along a slanted ray. */
+  float airMass(vec3 dir, float distance) {
+    float base = cameraPos.y - fogHeight;
+    float h0 = max(base, 0.), h1 = max(base + dir.y * distance, 0.);
+    float average = abs(h1 - h0) < .05
+      ? exp(-h0 / fogFalloff)
+      : fogFalloff * (exp(-h0 / fogFalloff) - exp(-h1 / fogFalloff)) / (h1 - h0);
+    return fogDensity * distance * average;
+  }
+
+  vec3 haze(vec3 dir) {
+    float toward = max(dot(dir, sunDir), 0.);
+    return hazeColor + sunTint * (.55 * pow(toward, 6.) + .9 * pow(toward, 42.));
+  }
+
+  /** Edge-directed four-tap filter for the aliased silhouette detail. */
+  vec3 antialias(vec2 uv, vec3 center, vec3 left, vec3 right, vec3 up, vec3 down) {
+    float centerLuma = luma(center);
+    float gradientX = luma(right) - luma(left), gradientY = luma(up) - luma(down);
+    float edge = smoothstep(.035, .16, max(abs(gradientX), abs(gradientY)) / max(centerLuma, .08));
+    if (edge <= 0.) return center;
+    vec3 across = abs(gradientX) > abs(gradientY) ? (up + down) * .5 : (left + right) * .5;
+    float reach = smoothstep(.16, .9, max(abs(gradientX), abs(gradientY)) / max(centerLuma, .08));
+    return mix(center, across, edge * edgeStrength * mix(.35, .62, reach));
+  }
+
   void main() {
     vec2 across = texelSize * vec2(2.1, .8);
     vec2 along = texelSize * vec2(-.8, 2.1);
     vec2 a = screenUv + across, b = screenUv - across;
     vec2 c = screenUv + along, d = screenUv - along;
-    vec3 color = texture2D(worldColor, screenUv).rgb;
     vec3 ca = texture2D(worldColor, a).rgb;
     vec3 cb = texture2D(worldColor, b).rgb;
     vec3 cc = texture2D(worldColor, c).rgb;
     vec3 cd = texture2D(worldColor, d).rgb;
+    vec3 center = texture2D(worldColor, screenUv).rgb;
+    vec3 left = texture2D(worldColor, screenUv - vec2(texelSize.x, 0.)).rgb;
+    vec3 right = texture2D(worldColor, screenUv + vec2(texelSize.x, 0.)).rgb;
+    vec3 upTap = texture2D(worldColor, screenUv + vec2(0., texelSize.y)).rgb;
+    vec3 downTap = texture2D(worldColor, screenUv - vec2(0., texelSize.y)).rgb;
     float depth = depthAt(screenUv);
     bool sky = depth > clipPlanes.y * .995;
     if (!sky) {
+      vec3 dir = viewRay(screenUv * 2. - 1.);
+      float distance = depth / max(dot(dir, cameraForward), .15);
+      // Aerial perspective: exponential height fog plus forward scattering
+      // toward the sun, so the horizon reads as air rather than a wash.
+      float air = 1. - exp(-airMass(dir, distance));
+      vec3 airTint = haze(dir);
+      center = mix(center, airTint, air);
+      ca = mix(ca, airTint, air); cb = mix(cb, airTint, air);
+      cc = mix(cc, airTint, air); cd = mix(cd, airTint, air);
       float da = depthAt(a), db = depthAt(b), dc = depthAt(c), dd = depthAt(d);
       if (depth < 92.0) {
         float occlusion = contact(depth, da) + contact(depth, db) + contact(depth, dc) + contact(depth, dd);
-        color *= 1.0 - occlusion * .052 * (1.0 - smoothstep(31.0, 92.0, depth));
+        center *= 1.0 - occlusion * .052 * (1.0 - smoothstep(31.0, 92.0, depth));
       }
 
       // The player and the next junction stay sharp. Blend distant samples
       // within their own depth band to keep thin silhouettes and HUD safe.
       if (depth > 58.0) {
         vec4 weights = 1. - smoothstep(1.0, min(12.0, 1.1 + depth * .095), abs(vec4(da, db, dc, dd) - depth));
-        vec3 softened = (color + ca * weights.x + cb * weights.y + cc * weights.z + cd * weights.w) /
+        vec3 softened = (center + ca * weights.x + cb * weights.y + cc * weights.z + cd * weights.w) /
           (1.0 + dot(weights, vec4(1.0)));
-        color = mix(color, softened, smoothstep(58.0, 195.0, depth) * .31);
+        center = mix(center, softened, smoothstep(58.0, 195.0, depth) * .31);
       }
 
-      float grey = dot(color, vec3(.2126, .7152, .0722));
+      float grey = dot(center, vec3(.2126, .7152, .0722));
       float highlights = smoothstep(.19, .86, grey);
-      color = mix(vec3(grey), color, 1.04) * mix(vec3(.963, .995, 1.024), vec3(1.031, 1.009, .974), highlights);
+      center = mix(vec3(grey), center, 1.04) * mix(vec3(.963, .995, 1.024), vec3(1.031, 1.009, .974), highlights);
+    } else {
+      // A one-luma hash breaks the sky gradient into perceptually flat steps
+      // instead of visible bands, without adding visible grain.
+      float dither = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
+      center *= 1. + (dither - .5) * .012;
     }
-    color += (glow(ca) + glow(cb) + glow(cc) + glow(cd)) * .034;
-    gl_FragColor = vec4(max(color, 0.0), 1.0);
-    // The procedural sky is already exposure-shaped by the weather system.
-    if (!sky) {
-      #include <tonemapping_fragment>
-    }
+    vec3 color = center + (glow(ca) + glow(cb) + glow(cc) + glow(cd)) * .034;
+    // Anti-alias after the display curve so bright lights are filtered the way
+    // the eye resolves them, instead of being averaged down in HDR.
+    vec3 display = antialias(screenUv, toDisplay(color, sky), toDisplay(left, sky),
+      toDisplay(right, sky), toDisplay(upTap, sky), toDisplay(downTap, sky));
+    gl_FragColor = vec4(display, 1.0);
     #include <colorspace_fragment>
+    // Grade in display space, where the mid-grey pivot and the tone curve
+    // mean what they say. Grading in linear HDR crushes a night frame.
+    if (!sky) {
+      float key = dot(gl_FragColor.rgb, vec3(.2126, .7152, .0722));
+      vec3 shadowTone = vec3(.945, .975, 1.035), lightTone = vec3(1.045, 1.015, .968);
+      gl_FragColor.rgb *= mix(vec3(1.), mix(shadowTone, lightTone, smoothstep(.06, .78, key)), gradeStrength);
+      gl_FragColor.rgb = mix(vec3(key), gl_FragColor.rgb, 1. + .06 * gradeStrength);
+      gl_FragColor.rgb = clamp((gl_FragColor.rgb - .5) * (1. + .028 * gradeStrength) + .5, 0., 1.);
+      vec2 fromCenter = screenUv - .5;
+      gl_FragColor.rgb *= 1. - dot(fromCenter, fromCenter) * .10 * gradeStrength;
+    }
   }
 `;
 
@@ -117,10 +187,33 @@ export class WorldPostFX {
   private readonly canvasSize = new Vector2();
   private readonly texelSize = new Vector2();
   private readonly clipPlanes = new Vector2();
+  private readonly viewPlane = new Vector2();
+  private readonly cameraPos = new Vector3();
+  private readonly cameraRight = new Vector3();
+  private readonly cameraUp = new Vector3();
+  private readonly cameraForward = new Vector3(0, 0, -1);
+  private readonly sunDir = new Vector3(0, 1, 0);
+  private readonly sunTint = new Color(.86, .80, .70);
+  private readonly hazeColor = new Color(.70, .76, .82);
+  private readonly atmosphere = { fogDensity: { value: 0 }, fogHeight: { value: 0 },
+    fogFalloff: { value: 55 }, grade: { value: 1 }, edge: { value: 1 } };
   private target?: WebGLRenderTarget;
   private pass?: { scene: Scene; camera: Camera; mesh: Mesh<BufferGeometry, ShaderMaterial> };
 
   constructor(private readonly renderer: WebGLRenderer) {}
+
+  /** Air and sky state for the composite, refreshed by the weather system each frame. */
+  setAtmosphere(state: { sunDirection: Vector3; sunTint: Color; haze: Color;
+    density?: number; height?: number; falloff?: number; grade?: number; antialias?: number }) {
+    this.sunDir.copy(state.sunDirection);
+    this.sunTint.copy(state.sunTint);
+    this.hazeColor.copy(state.haze);
+    if (state.density !== undefined) this.atmosphere.fogDensity.value = state.density;
+    if (state.height !== undefined) this.atmosphere.fogHeight.value = state.height;
+    if (state.falloff !== undefined) this.atmosphere.fogFalloff.value = state.falloff;
+    if (state.grade !== undefined) this.atmosphere.grade.value = state.grade;
+    if (state.antialias !== undefined) this.atmosphere.edge.value = state.antialias;
+  }
 
   private createPass() {
     const floatingPoint = this.renderer.extensions.has('EXT_color_buffer_float');
@@ -137,6 +230,13 @@ export class WorldPostFX {
         worldColor: { value: target.texture }, worldDepth: { value: target.depthTexture },
         texelSize: { value: this.texelSize }, clipPlanes: { value: this.clipPlanes },
         brightThreshold: { value: floatingPoint ? .96 : .76 },
+        viewPlane: { value: this.viewPlane },
+        cameraPos: { value: this.cameraPos }, cameraRight: { value: this.cameraRight },
+        cameraUp: { value: this.cameraUp }, cameraForward: { value: this.cameraForward },
+        sunDir: { value: this.sunDir }, sunTint: { value: this.sunTint }, hazeColor: { value: this.hazeColor },
+        fogDensity: this.atmosphere.fogDensity, fogHeight: this.atmosphere.fogHeight,
+        fogFalloff: this.atmosphere.fogFalloff,
+        gradeStrength: this.atmosphere.grade, edgeStrength: this.atmosphere.edge,
       },
       depthTest: false, depthWrite: false, fog: false,
       vertexShader: /* glsl */ `
@@ -167,11 +267,17 @@ export class WorldPostFX {
     const pass = this.pass ??= this.createPass();
     const target = this.target!;
     const size = renderer.getDrawingBufferSize(this.canvasSize);
-    const width = Math.max(1, Math.round(size.x * .87));
-    const height = Math.max(1, Math.round(size.y * .87));
+    const width = Math.max(1, Math.round(size.x));
+    const height = Math.max(1, Math.round(size.y));
     target.setSize(width, height);
     this.texelSize.set(1 / width, 1 / height);
     this.clipPlanes.set(camera.near, camera.far);
+    this.cameraPos.copy(camera.position);
+    this.cameraRight.setFromMatrixColumn(camera.matrixWorld, 0);
+    this.cameraUp.setFromMatrixColumn(camera.matrixWorld, 1);
+    this.cameraForward.setFromMatrixColumn(camera.matrixWorld, 2).negate();
+    const tangent = Math.tan(camera.fov * Math.PI / 360);
+    this.viewPlane.set(tangent * camera.aspect, tangent);
     renderer.setRenderTarget(target);
     try { renderer.render(scene, camera); }
     finally { renderer.setRenderTarget(null); }

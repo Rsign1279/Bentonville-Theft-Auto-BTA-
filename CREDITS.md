@@ -166,3 +166,23 @@ Scanner static and chirps, sirens, horn tones and the search-dog bark use the ga
 synthesized audio. Optional spoken scanner lines use installed local English system
 voices. The previously credited town map guides the in-game patrol routes.
 [Pursuit behavior and comparisons](docs/PURSUIT.md)
+
+## Photographic surface textures
+
+`public/textures/<kind>/albedo.webp` and `detail.webp` are resampled, luminance-neutralised and packed crops of
+CC0 photographs. Each was reduced to 512 or 1024 px, encoded as WebP, and split into a neutral albedo and a
+packed tangent-space normal (OpenGL +Y), roughness and ambient-occlusion map.
+[Pipeline and payload](docs/REALISM-PIPELINE.md) · `node tools/fetch-textures.mjs` regenerates them.
+
+| In-game use | Creator and license | Original source |
+| --- | --- | --- |
+| `public/textures/asphalt/` — roads | ambientCG, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [Asphalt033](https://ambientcg.com/a/Asphalt033) |
+| `public/textures/brick/` — storefront and church walls | Rob Tuytel, Dimitrios Savva, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [brick_wall_001](https://polyhaven.com/a/brick_wall_001) |
+| `public/textures/stone/` — masonry and plinths | Amal Kumar, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [stone_wall_04](https://polyhaven.com/a/stone_wall_04) |
+| `public/textures/paving/` — sidewalks and plaza | ambientCG, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [PavingStones070](https://ambientcg.com/a/PavingStones070) |
+| `public/textures/concrete/` — cast concrete | Dario Barresi, Charlotte Baglioni, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [concrete_wall_008](https://polyhaven.com/a/concrete_wall_008) |
+| `public/textures/plaster/` — painted stucco | Amal Kumar, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [painted_plaster_wall](https://polyhaven.com/a/painted_plaster_wall) |
+| `public/textures/metal/` — painted and brushed metal | Rob Tuytel, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [metal_plate](https://polyhaven.com/a/metal_plate) |
+
+All other surface kinds (`paint`, `marking`) and the software renderer keep the procedural maps generated in
+`src/core/remasterRendering.ts`.
