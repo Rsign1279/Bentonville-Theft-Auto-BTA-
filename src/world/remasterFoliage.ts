@@ -45,10 +45,10 @@ type Form = {lobes:readonly [number,number]; squash:number; waist:number; cards:
   card:number; cross:number};
 
 const FORM: Record<Species,Form> = {
-  oak: {lobes:[12,15],squash:.84,waist:.60,cards:[430,660,900],card:.090,cross:5},
-  elm: {lobes:[11,14],squash:.72,waist:.40,cards:[420,650,890],card:.088,cross:5},
-  maple: {lobes:[10,13],squash:.80,waist:.70,cards:[430,660,910],card:.090,cross:5},
-  ornamental: {lobes:[7,9],squash:.60,waist:.82,cards:[110,170,230],card:.108,cross:5},
+  oak: {lobes:[12,15],squash:.84,waist:.60,cards:[430,660,900],card:.084,cross:5},
+  elm: {lobes:[11,14],squash:.72,waist:.40,cards:[420,650,890],card:.082,cross:5},
+  maple: {lobes:[10,13],squash:.80,waist:.70,cards:[430,660,910],card:.084,cross:5},
+  ornamental: {lobes:[7,9],squash:.60,waist:.82,cards:[110,170,230],card:.100,cross:5},
 };
 
 const TAU=Math.PI*2, ATLAS=1024, CELL=256, COLUMNS=4, ROWS=4, INSET=10, BARK=0x725540;
@@ -316,7 +316,7 @@ function canopyGeometries(){
         const cardDepth=depth*tintJitter*(.9+.12*rng());
         const first=position.length/3;
         for(let o=0;o<4;o++){
-          const cu=quadU[o]*cardHalf,cv=quadV[o]*cardHalf;
+          const cu=quadU[o]*cardHalf,cv=quadV[o]*cardHalf*1.18;
           position.push(
             cardCentreX+ux*cu+vx*cv+face.x*slip,
             cardCentreY+uy*cu+vy*cv+face.y*slip,
