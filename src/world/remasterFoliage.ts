@@ -42,16 +42,18 @@ export const OZARK_CANOPY_ANCHORS: readonly CanopyAnchor[] = [
 ];
 
 type Form = {lobes:readonly [number,number]; squash:number; waist:number; cards:readonly [number,number,number];
-  card:number; cross:number; leaf:readonly [number,number]; notch:number};
+  card:number; cross:number};
 
 const FORM: Record<Species,Form> = {
-  oak: {lobes:[12,15],squash:.84,waist:.60,cards:[430,660,900],card:.150,cross:3,leaf:[.30,.40],notch:.34},
-  elm: {lobes:[11,14],squash:.72,waist:.40,cards:[420,650,890],card:.146,cross:3,leaf:[.20,.27],notch:.46},
-  maple: {lobes:[10,13],squash:.80,waist:.70,cards:[430,660,910],card:.150,cross:2,leaf:[.30,.42],notch:.24},
-  ornamental: {lobes:[7,9],squash:.60,waist:.82,cards:[110,170,230],card:.185,cross:3,leaf:[.24,.34],notch:.40},
+  oak: {lobes:[12,15],squash:.84,waist:.60,cards:[430,660,900],card:.090,cross:5},
+  elm: {lobes:[11,14],squash:.72,waist:.40,cards:[420,650,890],card:.088,cross:5},
+  maple: {lobes:[10,13],squash:.80,waist:.70,cards:[430,660,910],card:.090,cross:5},
+  ornamental: {lobes:[7,9],squash:.60,waist:.82,cards:[110,170,230],card:.108,cross:5},
 };
 
-const TAU=Math.PI*2, ATLAS=1024, CELL=256, INSET=10, BARK=0x725540;
+const TAU=Math.PI*2, ATLAS=1024, CELL=256, COLUMNS=4, ROWS=4, INSET=10, BARK=0x725540;
+const FINE_ROW=2, NEAR_RANGE=22;
+// Cells are [column, coarse row]; the shader adds FINE_ROW for cards inside NEAR_RANGE.
 const SQUARE_CELL:Record<Species,readonly [number,number]>={oak:[0,0],elm:[1,0],maple:[2,0],ornamental:[3,0]};
 const AUTUMN_CELL:Partial<Record<Species,readonly [number,number]>>={oak:[0,1],elm:[1,1],maple:[2,1]};
 const HEDGE_CELL:readonly [number,number]=[3,1];
@@ -84,15 +86,16 @@ function leafPath(c:CanvasRenderingContext2D,length:number,width:number){
   c.closePath();
 }
 
-const ATLAS_INKS=[0,1,0,1,2,2,3,1] as const;
-const ATLAS_DENSITY=[[26,34],[34,44],[24,32],[30,40],[26,34],[34,44],[24,32],[48,62]] as const;
+const ATLAS_INKS=[0,1,0,1,2,2,3,1,0,1,0,1,2,2,3,1] as const;
+const ATLAS_DENSITY=[[12,16],[16,22],[10,14],[14,18],[12,16],[16,22],[10,14],[26,34],
+  [30,40],[40,54],[24,32],[30,40],[30,40],[40,54],[24,32],[52,70]] as const;
 
 function leafSheet(){
   const paint=document.createElement('canvas');
-  paint.width=ATLAS;paint.height=ATLAS/2;
+  paint.width=ATLAS;paint.height=ATLAS;
   const c=paint.getContext('2d');
   if(!c)throw new Error('Ozark foliage requires a 2D canvas context');
-  for(let index=0;index<8;index++){
+  for(let index=0;index<16;index++){
     const cell=leafCell(index),rng=seeded(0x4a17c3+index*7919);
     const inks=INKS[ATLAS_INKS[index]],[low,high]=ATLAS_DENSITY[index];
     const ox=cell[0]*CELL,oy=cell[1]*CELL;
@@ -131,15 +134,7 @@ function leafSheet(){
 }
 
 function leafCell(index:number):readonly [number,number]{
-  return [index%4,Math.floor(index/4)] as const;
-}
-
-function leafUv(cell:readonly [number,number],u:number,v:number,out:T.Vector2){
-  out.set(
-    (cell[0]*CELL+INSET+u*(CELL-INSET*2))/ATLAS,
-    1-(cell[1]*CELL+INSET+(1-v)*(CELL-INSET*2))/(ATLAS*.5),
-  );
-  return out;
+  return [index%COLUMNS,Math.floor(index/COLUMNS)] as const;
 }
 
 const SHEET_MID=new T.Color(0x495738);
@@ -241,11 +236,13 @@ function installTreeRanges(mesh:T.Mesh,{geometry,starts,bounds}:ReturnType<typeo
 }
 
 const quadU=[1,-1,-1,1],quadV=[1,1,-1,-1];
-const uvLocal=new T.Vector2();
 
-/** Alpha-cutout card clusters on the branch skeleton; every tree keeps its quad budget. */
+type CardBuffers={position:number[];normal:number[];uv:number[];color:number[];wind:number[];cell:number[];centre:number[]};
+
+/** Smaller cards, more of them per cluster: no card dominates an arm's-length view. */
 function canopyGeometries(){
-  const position:number[]=[],normal:number[]=[],uv:number[]=[],color:number[]=[],wind:number[]=[];
+  const buffers:CardBuffers={position:[],normal:[],uv:[],color:[],wind:[],cell:[],centre:[]};
+  const {position,normal,uv,color,wind,cell,centre}=buffers;
   const trees:TreePart[][]=[];
 
   OZARK_CANOPY_ANCHORS.forEach((tree,index)=>{
@@ -260,7 +257,7 @@ function canopyGeometries(){
     const t=tone(tree.tint),jitter=1+(rng()-.5)*.06,sway=.9+rng()*.5;
     const heightK=Math.min(1.5,Math.max(.4,(tree.top-tree.base)/7.8));
     const autumn=rng()<(tree.species==='maple'?.82:.09);
-    const cell=autumn?AUTUMN_CELL[tree.species]??SQUARE_CELL[tree.species]:SQUARE_CELL[tree.species];
+    const cell0=autumn?AUTUMN_CELL[tree.species]??SQUARE_CELL[tree.species]:SQUARE_CELL[tree.species];
     const clusters=Math.floor(form.cards[2]/form.cross);
     const tierQuads=[0,0,0];
     let total=0;
@@ -274,7 +271,7 @@ function canopyGeometries(){
       }
       const tilt=rng()*2-1,spin=rng()*TAU,ring=Math.sqrt(1-tilt*tilt);
       dir.set(Math.cos(spin)*ring,tilt,Math.sin(spin)*ring);
-      const inner=rng()<.34,shell=inner?.34+rng()*.42:.92+rng()*.24;
+      const inner=rng()<.18,shell=inner?.38+rng()*.42:.98+rng()*.26;
       const drop=lobe.r*form.squash*.9;
       let px=lobe.x+dir.x*lobe.r*shell;
       let py=lobe.y+dir.y*drop*shell;
@@ -291,38 +288,50 @@ function canopyGeometries(){
       const offX=px-tree.x,offZ=pz-tree.z,offD=Math.hypot(offX,offZ),limit=reach-halfCard*.55;
       if(offD>limit){const k=limit/offD;px=tree.x+offX*k;pz=tree.z+offZ*k}
 
+      const baseRoll=rng()*TAU;
       const radial=clamp01(Math.hypot(px-tree.x,pz-tree.z)/reach);
       const heightAt=clamp01((py-foot)/(tip-foot));
       const exposure=clamp01(.34*radial+.7*heightAt+.24*(shell-.4));
       const depth=(inner?.54:.60)+.40*Math.pow(exposure,1.15);
       const phase=rng(),flutter=rng();
       const flex=(.4+.8*radial*(.55+.45*heightAt))*sway*heightK*(inner?.55:1);
-      const baseRoll=rng()*TAU,slip=.06+rng()*.3;
+      const scatter=halfCard*1.45;
 
       for(let c=0;c<form.cross;c++){
         const quad=i*form.cross+c;
-        const roll=baseRoll+c*Math.PI/form.cross+(rng()-.5)*.26;
+        // Cards fan unevenly about the cluster normal so no viewing heading sees only edges.
+        const roll=baseRoll+(c*rng()*.9+c)*Math.PI/form.cross+(rng()-.5)*.85,halfFace=(rng()-.5)*.34;
         const cr=Math.cos(roll),sr=Math.sin(roll);
         const ux=u.x*cr+v.x*sr,uy=u.y*cr+v.y*sr,uz=u.z*cr+v.z*sr;
         const vx=v.x*cr-u.x*sr,vy=v.y*cr-u.y*sr,vz=v.z*cr-u.z*sr;
-        const cardHalf=halfCard*(c===0?1:.84+rng()*.14);
+        const cardCentreX=px+(rng()-.5)*scatter+face.x*face.y*halfFace;
+        const cardCentreY=py+(rng()-.5)*scatter*.8;
+        const cardCentreZ=pz+(rng()-.5)*scatter+face.z*face.y*halfFace;
+        const cardHalf=halfCard*(.78+rng()*.3);
+        const slip=.06+rng()*.3;
+        const tintJitter=.94+rng()*.12;
+        const windowScale=.90+rng()*.10;
+        const windowU=rng()*(1-windowScale),windowV=rng()*(1-windowScale);
         const flipU=rng()<.5,flipV=rng()<.5;
-        const cardDepth=depth*(.9+.12*rng());
+        const cardDepth=depth*tintJitter*(.9+.12*rng());
         const first=position.length/3;
         for(let o=0;o<4;o++){
           const cu=quadU[o]*cardHalf,cv=quadV[o]*cardHalf;
           position.push(
-            px+ux*cu+vx*cv+face.x*slip,
-            py+uy*cu+vy*cv+face.y*slip,
-            pz+uz*cu+vz*cv+face.z*slip,
+            cardCentreX+ux*cu+vx*cv+face.x*slip,
+            cardCentreY+uy*cu+vy*cv+face.y*slip,
+            cardCentreZ+uz*cu+vz*cv+face.z*slip,
           );
           normal.push(face.x,face.y,face.z);
-          leafUv(cell,(flipU?1:0)+(flipU?-1:1)*(quadU[o]+1)/2,(flipV?1:0)+(flipV?-1:1)*(quadV[o]+1)/2,uvLocal);
-          uv.push(uvLocal.x,uvLocal.y);
+          const localU=(flipU?1:0)+(flipU?-1:1)*(quadU[o]+1)/2;
+          const localV=(flipV?1:0)+(flipV?-1:1)*(quadV[o]+1)/2;
+          uv.push(windowU+windowScale*localU,windowV+windowScale*localV);
+          cell.push(cell0[0],cell0[1]);
+          centre.push(cardCentreX,cardCentreZ);
           const k=cardDepth*(.86+.3*Math.max(0,face.y))*jitter*1.10;
           color.push(t[0]*k,t[1]*k,t[2]*k);
           const tip=.78+.28*quadV[o];
-          wind.push(phase,flex*tip*(c===0?1:.86),flutter+(o&1)*.02);
+          wind.push(phase,flex*tip*(c===0?1:.9),flutter+(o&1)*.02);
         }
         for(let tier=0;tier<3;tier++){
           if(quad<form.cards[tier]){
@@ -335,13 +344,15 @@ function canopyGeometries(){
     parts.forEach((part,tier)=>{part.vertices=tierQuads[tier]*4});
   });
 
-  const hedges=hedgeCards(position,normal,uv,color,wind);
+  const hedges=hedgeCards(buffers);
   const attributes={
     position:new T.Float32BufferAttribute(position,3),
     normal:new T.Float32BufferAttribute(normal,3),
     uv:new T.Float32BufferAttribute(uv,2),
     color:new T.Float32BufferAttribute(color,3),
     aWind:new T.Float32BufferAttribute(wind,3),
+    aCell:new T.Float32BufferAttribute(cell,2),
+    aCentre:new T.Float32BufferAttribute(centre,2),
   };
   return [0,1,2].map(tier=>{
     const geometry=new T.BufferGeometry();
@@ -360,28 +371,31 @@ const SQUARE_BEDS:readonly [number,number,number,number][]=[
   [-12.3,21.2,6.6,1.9],[12.3,21.2,6.6,1.9],
 ];
 
-function hedgeCards(position:number[],normal:number[],uv:number[],color:number[],wind:number[]){
+function hedgeCards({position,normal,uv,color,wind,cell,centre}:CardBuffers){
   const parts:TreePart[]=[0,1,2].map(()=>({indices:[],first:position.length/3,vertices:0}));
   const quadQuads=[0,0,0];
   const plant=(x:number,z:number,size:number,seed:number)=>{
     const rng=seeded(seed),yaw=rng()*TAU,height=size*(.78+rng()*.16),base=.17;
     const tint=new T.Color([0x4c6b34,0x54703a,0x5d7a41][(seed>>>3)%3]).multiplyScalar(.86+rng()*.24);
     const phase=rng();
-    for(let c=0;c<3;c++){
-      const roll=yaw+c*Math.PI/3+(rng()-.5)*.3,lean=(rng()-.5)*.22;
+    for(let c=0;c<5;c++){
+      const roll=yaw+c*Math.PI/5+(rng()-.5)*.2,lean=(rng()-.5)*.22;
       const ax=Math.cos(roll),az=Math.sin(roll);
       const nx=-az,ny=lean,nz=ax,length=Math.hypot(nx,ny,nz);
       const fnx=nx/length,fny=ny/length,fnz=nz/length;
-      const half=size*(c===0?.5:.42+rng()*.1),tall=height*(c===0?1:.86+rng()*.12);
-      const cy=base+tall*.5,cx=x+rng()*.06,cz=z+rng()*.06;
+      const half=size*(c===0?.34:.26+rng()*.07),tall=height*(c===0?1:.78+rng()*.14);
+      const cx=x+rng()*.12,cz=z+rng()*.12,cy=base+tall*.5;
+      const windowScale=.92+rng()*.08,windowU=rng()*(1-windowScale),windowV=rng()*(1-windowScale);
+      const shade=.94+rng()*.12;
       const first=position.length/3;
       for(let o=0;o<4;o++){
         const du=quadU[o]*half,dv=quadV[o]*tall*.5;
         position.push(cx+ax*du,cy+dv,cz+az*du);
         normal.push(fnx,fny,fnz);
-        leafUv(HEDGE_CELL,(quadU[o]+1)/2,(quadV[o]+1)/2,uvLocal);
-        uv.push(uvLocal.x,uvLocal.y);
-        const k=.92+.16*(quadV[o]+1)*.5;
+        uv.push(windowU+windowScale*(quadU[o]+1)/2,windowV+windowScale*(quadV[o]+1)/2);
+        cell.push(HEDGE_CELL[0],HEDGE_CELL[1]);
+        centre.push(cx,cz);
+        const k=shade*(.92+.16*(quadV[o]+1)*.5);
         color.push(tint.r*k,tint.g*k,tint.b*k);
         wind.push(phase,.16*size*(.6+.5*quadV[o]),(quadU[o]+1)*.5);
       }
@@ -536,17 +550,27 @@ export function installOzarkFoliage(scene:T.Scene,software=false):(dt:number,qua
   });
   simpleLeaves.name='bentonville-canopy-leaves-performance';
 
-  const clock={uTime:{value:0},uWind:{value:1}};
+  const clock={uTime:{value:0},uWind:{value:1},uEye:{value:new T.Vector3()}};
   const declare=(shader:T.WebGLProgramParametersWithUniforms)=>{
+    shader.uniforms.uEye=clock.uEye;
     shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
 uniform float uTime;
 uniform float uWind;
-attribute vec3 aWind;`);
+uniform vec3 uEye;
+attribute vec3 aWind;
+attribute vec2 aCell;
+attribute vec2 aCentre;`);
   };
   const wind=(shader:T.WebGLProgramParametersWithUniforms)=>{
     shader.uniforms.uTime=clock.uTime;
     shader.uniforms.uWind=clock.uWind;
     declare(shader);
+    // Cards inside the near range sample the dense spray row, distant cards the coarse one.
+    shader.vertexShader=shader.vertexShader.replace('#include <uv_vertex>',`#include <uv_vertex>
+vMapUv = vec2(
+  (aCell.x + uv.x) / ${COLUMNS.toFixed(1)},
+  1.0 - (aCell.y + ${FINE_ROW.toFixed(1)} * (1.0 - step(${NEAR_RANGE.toFixed(1)}, distance(uEye.xz, aCentre))) + uv.y) / ${ROWS.toFixed(1)}
+);`);
     shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
 {
   float travel=position.x*0.052+position.z*0.041;
@@ -593,6 +617,7 @@ attribute vec3 aWind;`);
     time=(time+(dt>0&&dt<.5?dt:0))%3600;
     clock.uTime.value=time;
     clock.uWind.value=.80+.26*Math.sin(time*.21);
+    if(camera)clock.uEye.value.copy(camera.position);
     grass?.(time,camera,outdoor,quality==='performance'?0:quality==='cinematic'?104:76);
     const next=quality==='performance'?0:quality==='cinematic'?2:1;
     if(next===active)return;

@@ -22,7 +22,7 @@ import { chromium } from 'playwright';
 const output = resolve(process.env.TEXTURE_OUT || 'public/textures/foliage');
 const cache = join(tmpdir(), 'bta-foliage-sources');
 const cell = 256;
-const canopySize = [cell * 4, cell * 2];
+const canopySize = [cell * 4, cell * 4];
 const roadsideSize = [cell * 4, cell * 2];
 const margin = 8;
 
@@ -161,17 +161,17 @@ async function bake(plates, spec) {
 
     // Every species gets a different twig skeleton and leaf rhythm.
     const species = {
-      oak: {leaves: [30, 40], scale: [.13, .19], clusters: 5, twigs: 3, droop: .10},
-      elm: {leaves: [40, 54], scale: [.09, .14], clusters: 4, twigs: 4, droop: .26},
-      maple: {leaves: [26, 34], scale: [.14, .20], clusters: 4, twigs: 3, droop: .07},
-      ornamental: {leaves: [30, 40], scale: [.08, .12], clusters: 4, twigs: 3, droop: .20},
-      hedge: {leaves: [52, 70], scale: [.09, .14], clusters: 6, twigs: 4, droop: .34},
+      oak: {leaves: [30, 40], scale: [.13, .19], clusters: 6, twigs: 5, droop: .10},
+      elm: {leaves: [40, 54], scale: [.09, .14], clusters: 5, twigs: 6, droop: .26},
+      maple: {leaves: [26, 34], scale: [.14, .20], clusters: 5, twigs: 5, droop: .07},
+      ornamental: {leaves: [30, 40], scale: [.08, .12], clusters: 5, twigs: 4, droop: .20},
+      hedge: {leaves: [52, 70], scale: [.09, .14], clusters: 7, twigs: 5, droop: .34},
       pine: {needles: true},
       dogwood: {leaves: [24, 32], scale: [.12, .17], clusters: 4, twigs: 3, droop: .14},
     };
     const sprites = {};
     for (const key of ['leafA', 'leafB', 'leafC']) sprites[key] = await cutout(plates[key], plates[`${key}Mask`]);
-    const build = (name, random, plate, color, shade, cellSize) => {
+    const build = (name, random, plate, color, shade, cellSize, detail) => {
       const form = species[name];
       const {element: surface, context} = surfaceOf(cellSize, cellSize);
       const leaf = tint(sprites[plate], color, shade);
@@ -190,13 +190,13 @@ async function bake(plates, spec) {
         context.quadraticCurveTo(centre + Math.cos(heading) * reach * .5 - Math.sin(heading) * bend,
           centre + Math.sin(heading) * reach * .5 + Math.cos(heading) * bend, tipX, tipY);
         context.stroke();
-        const leaves = form.leaves[0] + Math.round(random() * (form.leaves[1] - form.leaves[0]));
+        const leaves = Math.round((form.leaves[0] + random() * (form.leaves[1] - form.leaves[0])) * detail ** 1.55);
         for (let i = 0; i < leaves; i++) {
           const along = .18 + random() * .86;
           const px = centre + Math.cos(heading) * reach * along - Math.sin(heading) * bend * along * 2 * (1 - along);
           const py = centre + Math.sin(heading) * reach * along + Math.cos(heading) * bend * along * 2 * (1 - along)
             + form.droop * cellSize * along * along * .32;
-          const size = cellSize * (form.scale[0] + random() * (form.scale[1] - form.scale[0]));
+          const size = cellSize * (form.scale[0] + random() * (form.scale[1] - form.scale[0])) * detail ** -.02;
           const angle = heading + Math.PI * .5 + (random() - .5) * 2.4;
           context.save();
           context.translate(px, py);
@@ -208,6 +208,20 @@ async function bake(plates, spec) {
           context.restore();
         }
       }
+      // Loose filler leaves close the holes between twigs so a small card still
+      // masks the sky behind it.
+      const filler = Math.round((10 + random() * 10) * detail);
+      for (let i = 0; i < filler; i++) {
+        const px = cellSize * (.14 + random() * .72), py = cellSize * (.14 + random() * .72);
+        const size = cellSize * (form.scale[0] + random() * (form.scale[1] - form.scale[0])) * .82 * detail ** -.02;
+        context.save();
+        context.translate(px, py);
+        context.rotate(random() * tau);
+        context.scale(size, size * (.8 + random() * .35));
+        context.globalAlpha = .88 + random() * .12;
+        context.drawImage(leaf, -.5, -.5, 1, 1);
+        context.restore();
+      }
       // A few terminal tufts keep the silhouette from reading as a star.
       const clusters = form.clusters;
       for (let cluster = 0; cluster < clusters; cluster++) {
@@ -216,7 +230,7 @@ async function bake(plates, spec) {
         for (let i = 0; i < 4; i++) {
           const px = centre + Math.cos(angle) * radius + (random() - .5) * cellSize * .17;
           const py = centre + Math.sin(angle) * radius + (random() - .5) * cellSize * .17;
-          const size = cellSize * (form.scale[0] + random() * (form.scale[1] - form.scale[0])) * .9;
+          const size = cellSize * (form.scale[0] + random() * (form.scale[1] - form.scale[0])) * .9 * detail ** -.02;
           context.save();
           context.translate(px, py);
           context.rotate(random() * tau);
@@ -263,9 +277,21 @@ async function bake(plates, spec) {
       const column = index % 4, row = Math.floor(index / 4);
       const surface = recipe.needles
         ? needles(recipe.name, random, recipe.needleColor, cell - margin * 2)
-        : build(recipe.name, random, recipe.plate, recipe.color, recipe.shade, cell - margin * 2);
+        : build(recipe.name, random, recipe.plate, recipe.color, recipe.shade, cell - margin * 2,
+          recipe.detail ?? 1);
       context.drawImage(surface, column * cell + margin, row * cell + margin);
     }
+    context.globalCompositeOperation = 'source-atop';
+    context.fillStyle = 'rgba(0,0,0,.09)';
+    context.fillRect(0, 0, spec.size[0], spec.size[1]);
+    context.globalCompositeOperation = 'source-over';
+    // Crisp leaf edges survive alpha testing and mip thinning; the photo plates
+    // carry soft mattes that would otherwise erode every leaf.
+    const frame = context.getImageData(0, 0, spec.size[0], spec.size[1]);
+    for (let i = 3; i < frame.data.length; i += 4) {
+      frame.data[i] = Math.max(0, Math.min(255, (frame.data[i] - 52) * 2.15));
+    }
+    context.putImageData(frame, 0, 0);
     return atlas.toDataURL('image/png');
   };
   return chromium.launch({ headless: true }).then(async browser => {
@@ -278,17 +304,27 @@ async function bake(plates, spec) {
   });
 }
 
+// Rows are green/autumn at coarse detail then green/autumn at fine detail.
+// Cards near the camera sample the fine rows; cards past ~22 m sample coarse.
 const canopyAtlas = {
   size: canopySize,
   entries: [
-    {name: 'oak', plate: 'leafA', color: '#8fb95c', shade: .38},
-    {name: 'elm', plate: 'leafC', color: '#9cc165', shade: .44},
-    {name: 'maple', plate: 'leafB', color: '#92b85a', shade: .46},
-    {name: 'ornamental', plate: 'leafA', color: '#86ab59', shade: .40},
-    {name: 'oak', plate: 'leafA', color: '#d7a24f', shade: .30},
-    {name: 'elm', plate: 'leafC', color: '#dcb05c', shade: .34},
-    {name: 'maple', plate: 'leafB', color: '#cf8046', shade: .28},
-    {name: 'hedge', plate: 'leafC', color: '#79a555', shade: .34},
+    {name: 'oak', plate: 'leafA', color: '#8fb95c', shade: .38, detail: 6},
+    {name: 'elm', plate: 'leafC', color: '#9cc165', shade: .44, detail: 6},
+    {name: 'maple', plate: 'leafB', color: '#92b85a', shade: .46, detail: 6},
+    {name: 'ornamental', plate: 'leafA', color: '#86ab59', shade: .40, detail: 6},
+    {name: 'oak', plate: 'leafA', color: '#d7a24f', shade: .30, detail: 6},
+    {name: 'elm', plate: 'leafC', color: '#dcb05c', shade: .34, detail: 6},
+    {name: 'maple', plate: 'leafB', color: '#cf8046', shade: .28, detail: 6},
+    {name: 'hedge', plate: 'leafC', color: '#79a555', shade: .34, detail: 6},
+    {name: 'oak', plate: 'leafA', color: '#8fb95c', shade: .38, detail: 6},
+    {name: 'elm', plate: 'leafC', color: '#9cc165', shade: .44, detail: 6},
+    {name: 'maple', plate: 'leafB', color: '#92b85a', shade: .46, detail: 6},
+    {name: 'ornamental', plate: 'leafA', color: '#86ab59', shade: .40, detail: 6},
+    {name: 'oak', plate: 'leafA', color: '#d7a24f', shade: .30, detail: 6},
+    {name: 'elm', plate: 'leafC', color: '#dcb05c', shade: .34, detail: 6},
+    {name: 'maple', plate: 'leafB', color: '#cf8046', shade: .28, detail: 6},
+    {name: 'hedge', plate: 'leafC', color: '#79a555', shade: .34, detail: 6},
   ],
 };
 const roadsideAtlas = {
@@ -363,7 +399,7 @@ const manifest = {
   license: 'All sources are CC0 1.0; see CREDITS.md.',
   sources: Object.values(sources).filter(entry => entry.source)
     .map(({name, source, license}) => ({name, source, license})),
-  tiles: {canopy: {cell, grid: [4, 2]}, roadside: {cell, grid: [4, 2]}},
+  tiles: {canopy: {cell, grid: [4, 4]}, roadside: {cell, grid: [4, 2]}},
 };
 await writeFile(join(output, 'sources.json'), JSON.stringify(manifest, null, 2) + '\n');
 console.log(`foliage payload ${(total / 1024).toFixed(0)} kB`);

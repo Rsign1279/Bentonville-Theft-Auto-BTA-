@@ -41,16 +41,31 @@ test('square canopy is alpha-tested card clusters with wind that grows toward ev
   const wind = balanced.geometry.getAttribute('aWind');
   const uv = balanced.geometry.getAttribute('uv');
   const position = balanced.geometry.getAttribute('position');
+  const cell = balanced.geometry.getAttribute('aCell');
+  const centre = balanced.geometry.getAttribute('aCentre');
+  assert.ok(cell && centre, 'every card carries its atlas cell and centre for the near-range switch');
   let tips = 0, roots = 0;
+  const edges = [];
   for (let quad = 0; quad + 3 < position.count; quad += 4) {
     const top = Math.max(wind.getY(quad), wind.getY(quad + 1));
     const bottom = Math.max(wind.getY(quad + 2), wind.getY(quad + 3));
     assert.ok(top > bottom, 'the leaf tips move more than the card roots');
     if (bottom > 0) { tips += top; roots += bottom; }
     assert.ok(wind.getY(quad) < 4, 'wind weight stays inside the shader amplitude');
-    for (let corner = 0; corner < 4; corner++) assert.ok(uv.getX(quad + corner) >= 0 && uv.getX(quad + corner) <= 1);
+    for (let corner = 0; corner < 4; corner++) {
+      assert.ok(uv.getX(quad + corner) >= 0 && uv.getX(quad + corner) <= 1);
+      assert.ok(uv.getY(quad + corner) >= 0 && uv.getY(quad + corner) <= 1);
+      assert.ok(cell.getX(quad + corner) >= 0 && cell.getX(quad + corner) < 4);
+      assert.ok(cell.getY(quad + corner) >= 0 && cell.getY(quad + corner) < 2, 'coarse row; the shader adds the fine row');
+    }
+    const width = Math.hypot(position.getX(quad) - position.getX(quad + 1), position.getY(quad) - position.getY(quad + 1),
+      position.getZ(quad) - position.getZ(quad + 1));
+    assert.ok(width < 2.4, `cards stay under 2.4 m so no leaf reads oversized up close (${width.toFixed(2)})`);
+    edges.push(width);
   }
   assert.ok(tips > roots, 'leaf tips carry the larger sway on every card');
+  const meanEdge = edges.reduce((sum, edge) => sum + edge, 0) / edges.length;
+  assert.ok(meanEdge < 1.85, `the average card is a spray fragment, not a crown (${meanEdge.toFixed(2)} m)`);
 
   const phase = new Set();
   for (let i = 0; i < position.count; i += 4) phase.add(Math.round(wind.getX(i) * 1e4));
@@ -69,4 +84,19 @@ test('the square bed shrubs reuse the card sheet as one merged, alpha-cutout lay
   assert.ok(shrubs > 200, `the hedges add low cards near the beds (${shrubs})`);
   assert.equal(mesh.material.name, 'bentonville-canopy-leaves-performance');
   assert.ok(geometry.boundingSphere.radius > 40);
+});
+
+test('canopy cards sample the fine atlas row inside 22 m and the coarse row beyond it', t => {
+  const scene = stage(t);
+  const mesh = scene.children.find(child => child.name === 'ozark-canopy-mesh-1');
+  const shader = {uniforms: {}, vertexShader: ['#include <common>', '#include <uv_vertex>', '#include <begin_vertex>'].join('\n')};
+  mesh.material.onBeforeCompile(shader);
+  assert.ok(shader.uniforms.uEye, 'the program reads the main camera, not the shadow camera');
+  assert.match(shader.vertexShader, /attribute vec2 aCell;/);
+  assert.match(shader.vertexShader, /attribute vec2 aCentre;/);
+  assert.match(shader.vertexShader, /1\.0 - step\(22\.0, distance\(uEye\.xz, aCentre\)\)/);
+  assert.match(shader.vertexShader, /\(aCell\.x \+ uv\.x\) \/ 4\.0/);
+  const depth = {uniforms: {}, vertexShader: '#include <common>\n#include <uv_vertex>\n#include <begin_vertex>'};
+  mesh.customDepthMaterial.onBeforeCompile(depth);
+  assert.equal(depth.vertexShader.includes('aCell'), true, 'shadows cut the same cells as the colour pass');
 });
