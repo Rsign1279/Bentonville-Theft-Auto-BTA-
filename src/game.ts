@@ -33,6 +33,7 @@ import {addStorefronts} from './world/remasterStorefronts';
 import {addTerryBlock,isTerryBlockFacade} from './world/terryBlock';
 import {installOzarkFoliage} from './world/remasterFoliage';
 import {installRoadLights} from './world/roadLights';
+import {VehicleBeams} from './world/vehicleBeams';
 import {installSquareWinterLights} from './world/squareWinterLights';
 import {Weather} from './systems/weather';
 import {AudioSystem} from './systems/audio';
@@ -144,6 +145,10 @@ const storefronts=addStorefronts(scene,{software:graphics.software,include:b=>Ma
 const terryBlock=addTerryBlock(scene,graphics.software);
 const foliage=installOzarkFoliage(scene,graphics.software);
 const roadLights=graphics.software?undefined:installRoadLights(scene,(x,z)=>city.walkableHeight(x,z,.4),REFLECTION_EXCLUDED_LAYER);
+const vehicleBeams=graphics.software?undefined:new VehicleBeams(scene,REFLECTION_EXCLUDED_LAYER,
+  (x,z,ceiling)=>city.walkableHeight(x,z,ceiling),
+  (x,y,z,toX,toY,toZ)=>worldMotion.cameraFraction(x,y,z,toX,toY,toZ));
+const beamPose={x:0,y:0,z:0,yaw:0,kind:''};
 const winter=installSquareWinterLights(scene);
 const puddles=new WetPuddles(scene,[{x:-19,z:34.9,w:2.3,d:13.4,yaw:Math.PI/2},{x:14,z:37.9,w:2.2,d:11.1,yaw:Math.PI/2},{x:-37,z:-12,w:1.8,d:9.3}]);
 weather.shadows(!!graphics.shadows);city.shadows(!!graphics.shadows);
@@ -1854,7 +1859,16 @@ function draw(dt:number,interpolation:number){
       terryBlock.update(weather.night,weather.wet);
     }
     foliage(dt,quality,camera,outdoor);
-    roadLights?.(camera,weather.night,weather.wet,outdoor&&!legacyGraphicsQuery&&(graphicsPreset==='high'||graphicsPreset==='ultra'));
+    const roadLighting=outdoor&&!legacyGraphicsQuery&&(graphicsPreset==='high'||graphicsPreset==='ultra');
+    roadLights?.(camera,weather.night,weather.wet,roadLighting);
+    if(vehicleBeams){
+      const litCar=roadLighting&&weather.night>.38&&car&&(car.kind!=='Bike'||car.scooter)?car:null;
+      if(litCar){
+        const pose=vehicleMotion.sample(litCar,alpha);
+        beamPose.x=pose.x;beamPose.y=pose.bodyHeight;beamPose.z=pose.z;beamPose.yaw=pose.yaw;beamPose.kind=litCar.kind;
+      }
+      vehicleBeams.update(litCar?beamPose:undefined,weather.night,weather.wet);
+    }
     winter.update(dt,outdoor&&winterEnabled?weather.night:0,graphics.software?'performance':quality,camera);
     applyExposure(renderer,weather.hour,weather.wet);
     const reflectActors=puddles.update(weather.wet,camera,outdoor&&!graphics.software&&quality==='cinematic',cameraCut);

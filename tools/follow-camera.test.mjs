@@ -43,3 +43,17 @@ test('the chase camera retracts immediately and reduced motion leaves field of v
   follow.update(driving, 0, .19, 'Courier', true, false, true, 1 / 60, clear);
   assert.equal(camera.fov, 59);
 });
+
+test('chase framing follows grades and leaves a lower rear view for sports cars', () => {
+  const eye = new PerspectiveCamera(59, 16 / 9);
+  const follow = new FollowCamera(eye);
+  const climbing = {...parked, pitch: -.12, speed: 24};
+  follow.update(climbing, 0, .19, 'Courier', false, false, true, 1 / 60, clear);
+  const regularHeight = eye.position.y, incline = eye.getWorldDirection(eye.up.clone()).y;
+  follow.update(climbing, 0, .19, 'Courier', false, false, true, 1 / 60, clear, true);
+  assert.ok(incline > eye.getWorldDirection(eye.up.clone()).y);
+  follow.update(climbing, 0, .19, 'GT', false, false, true, 1 / 60, clear);
+  assert.ok(regularHeight - eye.position.y > .09);
+  follow.update(climbing, Math.PI, .19, 'GT', false, false, true, 1 / 60, clear);
+  assert.ok(eye.position.z > 6);
+});

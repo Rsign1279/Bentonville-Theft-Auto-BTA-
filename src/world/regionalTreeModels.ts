@@ -112,7 +112,7 @@ function buildModel(tree: Site): Model {
       const v = (leaf - 1.5) * (.09 + random() * .066) * spread
       const ly = tipHeight + (random() - .42) * (pine ? .12 : .21) - (inner ? .08 : 0)
       spray(axisX * length * u - axisZ * v, ly, axisZ * length * u + axisX * v,
-        scale * (.82 + random() * .29), .82 + age * .12 + random() * .21, false)
+        scale * (.82 + random() * .29), .82 + age * .12 + random() * .21, inner)
     }
     for (let leaf = 0; leaf < 3; leaf++) {
       const u = .59 + random() * .52, v = (random() - .5) * (pine ? .44 : .62) * spread
@@ -232,7 +232,7 @@ export function installRegionalTreeModels(scene: T.Scene) {
       }
     }
     candidates.sort((a, b) => a.priority - b.priority || a.site.id - b.site.id)
-    const next = candidates.slice(0, treeBudget).map(({site, distanceSq}) => ({site, grade: distanceSq < 44 ** 2 ? 2 : distanceSq < 65 ** 2 ? 1 : 0}))
+    const next = candidates.slice(0, treeBudget).map(({site, distanceSq}) => ({site, grade: distanceSq < 29 ** 2 ? 2 : distanceSq < 56 ** 2 ? 1 : 0}))
       .sort((a, b) => a.site.id - b.site.id)
     if (next.length === visible.length && next.every((item, i) => item.site.id === visible[i].site.id && item.grade === visible[i].grade)) return active
     if (next.length !== visible.length || next.some(({site}) => !active?.has(site.id))) {
