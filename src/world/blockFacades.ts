@@ -32,6 +32,13 @@ export function blockFacadeMaterial(software:boolean){
       if(exposed){m.fillStyle='#404040';m.fillRect(x,y,w,h)}
     }
     const line=(color:string,x:number,y:number,w:number,h:number)=>rect(color,x,y,w,h,true)
+    // Baked contact shadow: a soft dark band that fades downward from a ledge.
+    // Drawn on the colour canvas only, so the night-window mask stays as it was.
+    const ledgeShadow=(x:number,y:number,w:number,h:number,strength:number)=>{
+      const fade=g.createLinearGradient(0,y,0,y+h)
+      fade.addColorStop(0,`rgba(26,20,16,${strength})`);fade.addColorStop(1,'rgba(26,20,16,0)')
+      g.fillStyle=fade;g.fillRect(x,y,w,h)
+    }
     m.fillStyle='#ffffff';m.fillRect(0,0,cellSize,cellSize)
     rect('#cec1b1',0,0,cellSize,cellSize)
     for(let row=0;row<37;row++)for(let x=-15;x<cellSize;x+=15){
@@ -45,7 +52,7 @@ export function blockFacadeMaterial(software:boolean){
     // Slightly darker mortar below cornices and where the wall meets the sidewalk.
     const age=g.createLinearGradient(0,0,0,cellSize)
     age.addColorStop(0,'rgba(49,32,24,.13)');age.addColorStop(.15,'rgba(93,55,35,0)')
-    age.addColorStop(.78,'rgba(93,55,35,0)');age.addColorStop(1,'rgba(65,50,29,.13)')
+    age.addColorStop(.82,'rgba(93,55,35,0)');age.addColorStop(1,'rgba(45,34,22,.30)')
     g.fillStyle=age;g.fillRect(0,0,cellSize,cellSize)
 
     const pane=(x:number,y:number,w:number,h:number,warm=false)=>{
@@ -87,10 +94,13 @@ export function blockFacadeMaterial(software:boolean){
       line('#ccbea8',x+1,y+(.61*h),w-2,3.4)
       line('#e6d7bc',x-9,y+h,w+18,7)
       line('#776a58',x-6,y+h+7,w+16,3)
+      ledgeShadow(x-7,y+h+10,w+14,9,.22)
+      ledgeShadow(x,y+25,w,9,.30)
     }
     const cornice=(y:number)=>{
       line('#daceba',0,y,cellSize,5);line('#9f927e',0,y+5,cellSize,3)
       for(let x=0;x<cellSize;x+=20)line('#c8bda9',x,y+7,9,6)
+      ledgeShadow(0,y+13,cellSize,10,.24)
     }
 
     if(cell<=facadeCell.goods){

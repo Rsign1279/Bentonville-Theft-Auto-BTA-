@@ -206,11 +206,16 @@ function makeBatches(scene: T.Scene) {
     // undersides) but tilt it toward the sky, so crowns seen from the street read as
     // lit masses instead of random dark and bright boards.
     shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
-      normal = normalize(normal + (viewMatrix * vec4(0.0, 1.2, 0.0, 0.0)).xyz);`)
+      // Daylight only: under moonlight the tilt would frost the crowns.
+      float crownDay = 0.0;
+      #if NUM_DIR_LIGHTS > 0
+      crownDay = smoothstep(.6, 1.6, dot(directionalLights[0].color, vec3(.3, .59, .11)));
+      #endif
+      normal = normalize(normal + (viewMatrix * vec4(0.0, 1.2 * crownDay, 0.0, 0.0)).xyz);`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       // Light bounces around inside a crown and shines through thin leaves, so
       // the shaded side stays green rather than going black.
-      reflectedLight.indirectDiffuse *= 1.3;
+      reflectedLight.indirectDiffuse *= 1.0 + .3 * crownDay;
       #if NUM_DIR_LIGHTS > 0
       {
         float through = pow(max(dot(normalize(vViewPosition), -directionalLights[0].direction), 0.0), 4.0);

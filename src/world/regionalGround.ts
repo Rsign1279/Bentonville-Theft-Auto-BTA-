@@ -61,14 +61,15 @@ export function projectRegionalGround(material: THREE.MeshBasicMaterial | THREE.
   material.onBeforeCompile = shader => {
     shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
       // The 9.4 km ground plane and the cutout lake plane share raw metre axes.
-      vMapUv = position.xy * (1.0 / 24.0);`)
+      // A 3.4 m tile keeps grass blades near their real size; mips handle distance.
+      vMapUv = position.xy * (1.0 / 3.4);`)
     shader.vertexShader = `varying float groundDepth;\n${shader.vertexShader}`.replace('#include <project_vertex>',
       '#include <project_vertex>\n groundDepth = -mvPosition.z;')
-    shader.fragmentShader = `varying float groundDepth;\n${shader.fragmentShader}`.replace('#include <map_fragment>', software ? `
+    shader.fragmentShader = `varying float groundDepth;\nconst vec3 LAWN_MEAN = vec3(.67, .67, .50);\n${shader.fragmentShader}`.replace('#include <map_fragment>', software ? `
         vec3 distantGrass = vec3(.73, .71, .55);
         if (groundDepth < 30.0) {
           float detail = 1.0 - smoothstep(15.0, 30.0, groundDepth);
-          diffuseColor.rgb *= mix(distantGrass, texture2D(map, vMapUv).rgb, detail);
+          diffuseColor.rgb *= mix(distantGrass, mix(LAWN_MEAN, texture2D(map, vMapUv).rgb, .5), detail);
         } else {
           diffuseColor.rgb *= distantGrass;
         }` : `
@@ -79,7 +80,11 @@ export function projectRegionalGround(material: THREE.MeshBasicMaterial | THREE.
         vec3 groundColor = distantGrass;
         if (groundDepth < 104.0) {
           float detail = 1.0 - smoothstep(53.0, 104.0, groundDepth);
-          groundColor = mix(distantGrass, texture2D(map, vMapUv).rgb, detail);
+          // Softened speckle, varied by a broad second sample so the 3.4 m
+          // repeat never lines up into a visible grid.
+          vec3 turf = mix(LAWN_MEAN, texture2D(map, vMapUv).rgb, .8);
+          float broad = texture2D(map, vMapUv * (3.4 / 24.0)).g / LAWN_MEAN.g;
+          groundColor = mix(distantGrass, turf * mix(.72, 1.28, clamp(broad - .5, 0.0, 1.0)), detail);
         }
         diffuseColor.rgb *= groundColor * mix(vec3(.92, .97, .91), vec3(1.11, 1.04, .96), .5 + grain * .5);`)
   }

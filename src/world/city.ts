@@ -132,7 +132,7 @@ export class City{
   private crystalSurfaces?:T.Object3D
   private refineCrystalSurfaces?:(enabled:boolean)=>void
   private random=rand(80303)
-  private terrainColor=new T.Color(0xa5b879)
+  private terrainColor=new T.Color(0x8fa866)
   private flatTerrain=new T.MeshBasicMaterial({color:this.terrainColor})
   private litTerrain=new T.MeshLambertMaterial({color:this.terrainColor})
   // Keep the low, late-drawn ground stable where it meets road and path tiles.
