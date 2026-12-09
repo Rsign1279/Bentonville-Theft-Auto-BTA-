@@ -1,0 +1,47 @@
+{
+  "generated": "node tools/fetch-foliage-textures.mjs",
+  "license": "All sources are CC0 1.0; see CREDITS.md.",
+  "sources": [
+    {
+      "name": "ambientCG Leaf001 (Color)",
+      "source": "https://ambientcg.com/view?id=Leaf001",
+      "license": "CC0 1.0"
+    },
+    {
+      "name": "ambientCG Leaf002 (Color)",
+      "source": "https://ambientcg.com/view?id=Leaf002",
+      "license": "CC0 1.0"
+    },
+    {
+      "name": "ambientCG Leaf003 (Color)",
+      "source": "https://ambientcg.com/view?id=Leaf003",
+      "license": "CC0 1.0"
+    },
+    {
+      "name": "ambientCG Grass004 (Color)",
+      "source": "https://ambientcg.com/view?id=Grass004",
+      "license": "CC0 1.0"
+    },
+    {
+      "name": "Poly Haven bark_willow (Diffuse)",
+      "source": "https://polyhaven.com/a/bark_willow",
+      "license": "CC0 1.0"
+    }
+  ],
+  "tiles": {
+    "canopy": {
+      "cell": 256,
+      "grid": [
+        4,
+        2
+      ]
+    },
+    "roadside": {
+      "cell": 256,
+      "grid": [
+        4,
+        2
+      ]
+    }
+  }
+}
