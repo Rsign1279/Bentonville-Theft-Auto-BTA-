@@ -173,7 +173,7 @@ export class RadioProgram {
   }
 
   private load() {
-    this.media.src = `/radio/${this.clips[this.index].file}.mp3`;
+    this.media.src = `${import.meta.env.BASE_URL}radio/${this.clips[this.index].file}.mp3`;
     this.play();
   }
 
