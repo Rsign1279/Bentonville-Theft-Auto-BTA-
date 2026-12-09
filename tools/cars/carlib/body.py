@@ -14,7 +14,8 @@ def build_hull(hull, d, res):
         return w
     def ydens(y):
         return 1 + 1.4 * np.exp(-((y - d['shoulder']) / .10) ** 2) + .8 * np.exp(-((y - d['floor']) / .12) ** 2) \
-            + .8 * np.exp(-((y - d['sill']) / .08) ** 2)
+            + .8 * np.exp(-((y - d['sill']) / .08) ** 2) \
+            + sum(1.6 * np.exp(-((y - c[0]) / .05) ** 2) for c in d.get('char_lines', ()))
     S, Q, tags = hull.mesh(res['nx'], res['ny'], res['nz'], zdens, ydens,
                            (B - .45, .30, d['core_top'], Lh - .80))
     nx, ny, nz = res['nx'], res['ny'], res['nz']
@@ -93,6 +94,9 @@ def cut_arches(part, hull, d):
     for za in (axle, -axle):
         r = np.hypot(cen[:, 2] - za, cen[:, 1] - yc)
         kill |= (r < Ra) & (np.abs(cen[:, 0]) > B - .40) & (tag != 4) & (cen[:, 1] > d['floor'] - .01)
+        # the floor under the tyre goes too (the wheel passes below the sill line)
+        xin = B - d.get('tub_depth', .34) - (d.get('steer_room', .14) if za > 0 else 0)
+        kill |= (tag == 4) & (np.abs(cen[:, 2] - za) < Ra + .02) & (np.abs(cen[:, 0]) > xin)
     keepT = T[~kill]; keeptag = tag[~kill]
     # boundary edges created by the cut
     def edges(T):
@@ -126,7 +130,7 @@ def cut_arches(part, hull, d):
             dirz, diry = np.cos(a3), np.sin(a3)
             r1 = Ra + .016; r2 = Ra + .026
             P1 = np.stack([P0[:, 0] - sgn * .022, yc + diry * r1, za + dirz * r1], 1)
-            xin = sgn * (B - d.get('tub_depth', .34))
+            xin = sgn * (B - d.get('tub_depth', .34) - (d.get('steer_room', .14) if za > 0 else 0))
             P2 = np.stack([np.full(len(P0), xin), yc + diry * r2, za + dirz * r2], 1)
             P2[:, 1] = np.maximum(P2[:, 1], d['floor'])
             P1[:, 1] = np.maximum(P1[:, 1], d['floor'] + .01)
@@ -153,6 +157,17 @@ def cut_arches(part, hull, d):
             flipw = fw[:, 0] * sgn < 0
             wall.t[flipw] = wall.t[flipw][:, ::-1]
             liners += [lip, wall]
+    # any surviving low vertex still inside an arch circle moves out along z to the circle
+    used = np.unique(keepT)
+    for za in (axle, -axle):
+        for sgn in (1, -1):
+            sel = used[(np.sign(V[used, 0]) == sgn) & (np.abs(V[used, 0]) > B - .40)]
+            dy = V[sel, 1] - yc; dz = V[sel, 2] - za
+            inside = np.hypot(dy, dz) < Ra + .004
+            sel = sel[inside]; dy = dy[inside]; dz = dz[inside]
+            if len(sel):
+                reach = np.sqrt(np.maximum((Ra + .006) ** 2 - dy ** 2, 0))
+                V[sel, 2] = za + np.where(dz >= 0, 1, -1) * reach
     out = Part('hull', V, keepT, 0)
     out.vn = vn
     out.tag = keeptag
@@ -171,7 +186,7 @@ def style_hull(part, d, gh_base):
     inside = (tag == 1) & (np.abs(cen[:, 0]) < wb - .03) & (cen[:, 2] < zf - .02) & (cen[:, 2] > zr + .02)
     st[inside] = STYLE['interior']
     door = np.zeros(len(T), int)
-    dz0, dz1 = d['door_front'], d['door_rear']
+    dz0, dz1 = d['door_front'], d['door_mid']
     side_ok = (np.abs(cen[:, 0]) > d['B'] - .22) & (cen[:, 1] > d['door_bottom']) & (cen[:, 1] < d['belt'] + .04)
     inz = (cen[:, 2] < dz0) & (cen[:, 2] > dz1)
     dside = d.get('door_side', -1)

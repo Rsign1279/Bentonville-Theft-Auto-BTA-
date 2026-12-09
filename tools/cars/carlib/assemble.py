@@ -12,6 +12,29 @@ def flat_patch(hull, front, s0, s1, ylo, yhi, nu, nv, style, lift, skirt=None, d
     return patch_from_grid(P, N, lift, st, name, skirt_style=skirt, skirt_depth=depth)
 
 
+def trap(hull, pc, L0):
+    """A fascia piece between four chart corners (s along the outline, y height).
+
+    pc: front, s=((s0_bottom, s1_bottom), (s0_top, s1_top)), y=(ylo, yhi) numbers
+    or callables of s, style, lift, skirt, depth, n=(nu, nv) at LOD0, mirror."""
+    (a0, b0), (a1, b1) = pc['s']
+    nu, nv = pc.get('n', (8, 2)) if L0 else pc.get('n1', (2, 1))
+    u = np.linspace(0, 1, nu + 1); v = np.linspace(0, 1, nv + 1)
+    sa = a0 + (a1 - a0) * v; sb = b0 + (b1 - b0) * v
+    S = sa[None, :] + (sb - sa)[None, :] * u[:, None]
+    ylo, yhi = pc['y']
+    f = lambda e, x: e(x) if callable(e) else np.full_like(x, e)
+    Y = f(ylo, S[:, :1]) + (f(yhi, S[:, -1:]) - f(ylo, S[:, :1])) * v[None, :]
+    P = hull.end_point(S, np.round(Y, 4), front=pc['front']); N = hull.grad(P)
+    st = pc['style']
+    st = st(u, v) if callable(st) else np.full((nu, nv), st)
+    parts = patch_from_grid(P, N, pc.get('lift', .004), st, pc.get('name', 'fascia'),
+                            skirt_style=pc.get('skirt'), skirt_depth=pc.get('depth', .002))
+    if pc.get('mirror'):
+        parts += [p.mirrored_x() for p in parts]
+    return parts
+
+
 def details(hull, d, lod):
     det = d['det']
     O, G = [], []
@@ -25,72 +48,56 @@ def details(hull, d, lod):
     o, g = lamp(hull, False, t['s0'], t['s1'], t['ylo'], t['yhi'], 14 if L0 else 4, 5 if L0 else 2,
                 t['style'] if L0 else (lambda u, v: np.full(u.shape, STYLE['taillamp'])), name='tail')
     O += o; G += g
-    gr = det['grille']
-    gs0, gs1 = gr['sw']
-    # trapezoid: width at the bottom gs0, at the top gs1
-    def g_lo(s):
-        return gr['ylo'](s / gs1) if callable(gr['ylo']) else gr['ylo']
-    def g_hi(s):
-        return gr['yhi'](s / gs1) if callable(gr['yhi']) else gr['yhi']
-    nu = 14 if L0 else 3; nv = 4 if L0 else 1
-    s = np.linspace(-1, 1, nu + 1); t = np.linspace(0, 1, nv + 1)
-    Y = g_lo(s * gs1)[:, None] + (g_hi(s * gs1) - g_lo(s * gs1))[:, None] * t[None, :]
-    Sg = s[:, None] * (gs0 + (gs1 - gs0) * t[None, :])
-    P = hull.end_point(Sg, np.round(Y, 4), front=True); N = hull.grad(P)
-    O += patch_from_grid(P, N, .006, np.full((nu, nv), STYLE['grille']), 'grille', skirt_style=STYLE['gloss_black'], skirt_depth=.002)
-    if L0:
-        for y in gr['slats']:
-            f = (y - g_lo(0)) / (g_hi(0) - g_lo(0))
-            w = gs0 + (gs1 - gs0) * f - .02
-            ss = np.linspace(-w, w, 18)
-            O.append(end_ribbon(hull, True, ss, np.full_like(ss, y), width=.010, lift=.013, style=STYLE['gloss_black']))
-        # chrome-free signature bar linking the lamps over the grille
-        ss = np.linspace(-det['head']['s0'] - .02, det['head']['s0'] + .02, 20)
-        O.append(end_ribbon(hull, True, ss, np.full_like(ss, float(g_hi(0)) + .022), width=.014, lift=.009, style=STYLE['headlamp']))
-    if det.get('vents'):
-        vt = det['vents']
-        for sgn in (1, -1):
-            pp = flat_patch(hull, True, vt['s0'], vt['s1'], vt['ylo'], vt['yhi'], 4 if L0 else 1, 2 if L0 else 1,
-                            STYLE['grille'], .004, skirt=STYLE['gloss_black'], name='vent')
-            O += pp if sgn > 0 else [q.mirrored_x() for q in pp]
-    it = det['intake']
-    O += flat_patch(hull, True, -it['s'], it['s'], it['ylo'], it['yhi'], 12 if L0 else 3, 2 if L0 else 1,
-                    STYLE['grille'], .005, skirt=STYLE['trim'], name='intake')
-    lp = det['lip_front']
-    O += flat_patch(hull, True, -lp['s'], lp['s'], lp['ylo'], lp['yhi'], 14 if L0 else 4, 1, STYLE['trim'], .003, name='lip')
-    df = det['diffuser']
-    O += flat_patch(hull, False, -df['s'], df['s'], df['ylo'], df['yhi'], 14 if L0 else 4, 2 if L0 else 1, STYLE['trim'], .003, name='diffuser')
-    if L0 and det.get('tail_bar'):
-        ss = np.linspace(-det['tail']['s0'] - .02, det['tail']['s0'] + .02, 20)
-        O.append(end_ribbon(hull, False, ss, np.full_like(ss, det['tail_bar']), width=.016, lift=.007, style=STYLE['taillamp']))
-    if det.get('plate_panel'):
-        pp = det['plate_panel']
-        O += flat_patch(hull, False, -pp['w'], pp['w'], pp['ylo'], pp['yhi'], 6 if L0 else 1, 2 if L0 else 1, STYLE['gloss_black'], .004, name='plate_panel')
-    if L0 and det.get('reflectors'):
-        rf = det['reflectors']
-        for sgn in (1, -1):
-            ss = np.linspace(rf['s0'], rf['s1'], 6) * sgn
-            O.append(end_ribbon(hull, False, ss, np.full_like(ss, rf['y']), width=.022, lift=.006, style=STYLE['taillamp']))
-    for key, front in (('plate_front', True), ('plate_rear', False)):
-        p = det.get(key)
-        if not p:
+    for piece in det.get('fascia', []):
+        if piece.get('kind') == 'ribbon':
+            if L0 or piece.get('lod1'):
+                a, b = piece['s']
+                ss = np.linspace(a, b, piece.get('n', 20))
+                y = piece['y'](ss) if callable(piece['y']) else np.full_like(ss, piece['y'])
+                r = end_ribbon(hull, piece['front'], ss, y, width=piece['width'], lift=piece.get('lift', .007), style=piece['style'])
+                O.append(r)
+                if piece.get('mirror'):
+                    O.append(r.mirrored_x())
             continue
-        O += flat_patch(hull, front, -p['w'], p['w'], p['y'], p['y'] + p['h'] * 2, 4 if L0 else 1, 1, STYLE['plate'], .012 if front else .008,
-                        skirt=STYLE['gloss_black'], name=key)
+        if piece.get('lod0_only') and not L0:
+            continue
+        O += trap(hull, piece, L0)
     # rocker trim between the arches
     za = d['axle'] - d['arch_r'] - .01
     for sgn in (1, -1):
         P, N, Z, Y = side_grid(hull, sgn, -za, za, d['floor'] + .015, d['sill'], 10 if L0 else 3, 2 if L0 else 1)
         O += patch_from_grid(P, N, .003, np.full((P.shape[0] - 1, P.shape[1] - 1), STYLE['trim']), 'rocker')
+    if d.get('arch_trim'):
+        O += arch_trim(hull, d, L0)
+    if d.get('extras'):
+        o, g = d['extras'](hull, d, lod)
+        O += o; G += g
     if L0:
         O += gaps(hull, d)
-        O += mirror_pair(d)
+        O += mirror_pair(d, lod=0)
         O += handles(hull, d)
-        O += underbody_details(d, lod)
+        O += underbody_details(d, lod, hull)
     else:
-        O += mirror_pair(d)
+        O += mirror_pair(d, lod=1)
     O += interior(d, lod)
     return O, G
+
+
+def arch_trim(hull, d, L0):
+    """Unpainted cladding band around each wheel opening (crossover style)."""
+    w = d['arch_trim']; Ra = d['arch_r']; yc = d['wheel_y']; out = []
+    na, nr = (22, 2) if L0 else (8, 1)
+    a = np.linspace(-.12, np.pi + .12, na + 1)
+    r = np.linspace(Ra + .004, Ra + w, nr + 1)
+    for za in (d['axle'], -d['axle']):
+        for sgn in (1, -1):
+            # the band flares out at the bottom ends so it meets the rocker trim
+            Z = za + np.cos(a)[:, None] * r[None, :]
+            Y = np.maximum(yc + np.sin(a)[:, None] * r[None, :], d['floor'] + .02)
+            P = hull.side_point(Z, Y, sgn); N = hull.grad(P)
+            parts = patch_from_grid(P, N, .006, np.full((na, nr), STYLE['trim']), 'arch_trim')
+            out += parts
+    return out
 
 
 def gaps(hull, d):

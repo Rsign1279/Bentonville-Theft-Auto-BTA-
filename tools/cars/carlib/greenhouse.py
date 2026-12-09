@@ -38,14 +38,31 @@ class Greenhouse:
         bowr = lerp(g['bowr'][0], g['bowr'][1], v)
         return y, w, zf, zr, rcf, rcr, bowf, bowr
 
-    def side_breaks(self, v):
-        """z breakpoints along the side piece (front to rear) at level v."""
+    def side_breaks(self, v, zs0=None, zs1=None):
+        """z breakpoints along the side piece (front to rear) at level v.
+
+        A window edge given as a number pair interpolates bottom->top; one given
+        as ('A', w) / ('C', w) sits w behind the front corner / ahead of the rear
+        corner at that level, so the A- and C-pillars keep a constant width."""
         g = self.g
         vv = np.clip((v - g['vb']) / (g['vt'] - g['vb']), 0, 1)
+        def at(e):
+            if isinstance(e[0], str):
+                return (zs0 - e[1]) if e[0] == 'A' else (zs1 + e[1])
+            return lerp(e[0], e[1], vv)
         out = []
         for a, b in g['side']:
-            out.append((lerp(a[0], a[1], vv), lerp(b[0], b[1], vv)))
+            za, zb = at(a), at(b)
+            out.append((za, min(zb, za - .012)))
         return out
+
+    def side_span(self, v):
+        """(zs0, zs1, window breaks) of the side piece at level v."""
+        y, w, zf, zr, rcf, rcr, bowf, bowr = self.ring_params(v)
+        a = w - rcf; b = w - rcr
+        zs0 = zf - bowf * (a / w) ** 2 - rcf
+        zs1 = zr + bowr * (b / w) ** 2 + rcr
+        return zs0, zs1, self.side_breaks(v, zs0, zs1)
 
     def ring(self, v):
         """Plan ring points at level v; returns (pts (N,3), labels list)."""
@@ -76,8 +93,8 @@ class Greenhouse:
         zfe = front_edge_z(-a)
         arc((-a, zfe), (-w, zfe - rcf), (-a, zfe - rcf), nc, 'cfr')
         # right side: front to rear with window breakpoints
-        breaks = self.side_breaks(v)
         zs0 = zfe - rcf; zre = rear_edge_z(-(w - rcr)); zs1 = zre + rcr
+        breaks = self.side_breaks(v, zs0, zs1)
         self._side(pts, lab, -w, y, zs0, zs1, breaks, 'right')
         # rear-right corner
         arc((-w, zs1), (-(w - rcr), zre), (-(w - rcr), zs1), nc, 'crr')
@@ -128,6 +145,16 @@ class Greenhouse:
             p, lab = self.ring(v)
             rings.append(p); labels = lab
         R = np.array(rings)  # (nv, n, 3)
+        # the lower greenhouse widens to meet the body shoulder (no ledge at the haunches)
+        bw = g.get('base_w')
+        if bw is not None:
+            p = g.get('base_follow', 2.5)
+            for i, v in enumerate(vs):
+                x = R[i, :, 0]; z = R[i, :, 2]
+                extra = np.maximum(bw(z) - g['wb'], 0) * (1 - v) ** p
+                # only the sides and corners move; the glass edges across the car keep their plan
+                side = np.abs(x) > .55 * g['wb']
+                R[i, :, 0] = np.where(side, x + np.sign(x) * extra * np.clip((np.abs(x) - .55 * g['wb']) / (.45 * g['wb']), 0, 1), x)
         # wedge: the belt rises toward the rear while the roof edge stays put
         arch = g.get('arch', 0.0)
         if arch:
@@ -139,6 +166,10 @@ class Greenhouse:
             zmid = g.get('wedge_z', 0.0)
             for i, v in enumerate(vs):
                 R[i, :, 1] += wedge * (zmid - R[i, :, 2]) * (1 - v)
+        # bury the bottom ring inside the body so no gap shows where the shoulder rolls off
+        bury = g.get('bury', .06)
+        R[0, :, 1] -= bury
+        R[0, :, 0] *= 1 - .03
         nv, n, _ = R.shape
         # rounding of the roof rail: blend the top rings toward the roof cap
         # roof cap rings
@@ -148,8 +179,12 @@ class Greenhouse:
         for q in r['cap']:
             c = top.copy()
             c[:, 0] = top[:, 0] * (1 - q)
-            c[:, 2] = zc + (top[:, 2] - zc) * (1 - q * .82)
-            c[:, 1] = g['roof'] - (g['roof'] - top[:, 1]) * (1 - q) ** 2.2
+            c[:, 2] = zc + (top[:, 2] - zc) * (1 - q * g.get('cap_pull', .06))
+            # the roof crown also arches front to back (side-view roofline)
+            ra = g.get('roof_arch', 0.0)
+            zm = .5 * (g['zf1'] + g['zr1']); hz = .5 * (g['zf1'] - g['zr1']) + g.get('roof_arch_reach', .25)
+            peak = g['roof'] + ra * (np.clip(1 - ((c[:, 2] - zm - g.get('roof_peak', 0.0)) / hz) ** 2, 0, 1) - 1)
+            c[:, 1] = peak - (peak - top[:, 1]) * (1 - q) ** 2.2
             caps.append(c)
         C = np.array(caps)
         allr = np.concatenate([R, C], 0)
