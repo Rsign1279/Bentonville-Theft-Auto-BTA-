@@ -169,6 +169,28 @@ export function mirrorDriverSide(geometry:T.BufferGeometry){
   return kept;
 }
 
+/** Styles modelled as thin overlays on the paint (shut lines, lamps, grille, trim, plate, mirror glass). */
+const overlayStyles=new Set<number>([Style.trim,Style.headlamp,Style.lampHousing,Style.taillamp,Style.indicator,Style.reverse,
+  Style.grille,Style.plate,Style.gap,Style.mirror]);
+/**
+ * Many overlays lie within 3 mm of the paint under them (shut lines all do;
+ * decimation pushes some of LOD1's into it), which z-fights to speckles once
+ * the car is a few metres away. Lifts them along their normals. Returns the
+ * count of moved vertices.
+ */
+export function liftOverlays(geometry:T.BufferGeometry,metres:number){
+  const p=geometry.getAttribute('position').array as Float32Array;
+  const q=geometry.getAttribute('normal').array as Float32Array;
+  const s=geometry.getAttribute('carStyle').array as Float32Array;
+  let moved=0;
+  for(let i=0;i<p.length/3;i++){
+    if(!overlayStyles.has(Math.round(s[i*4]*255)))continue;
+    p[i*3]+=q[i*3]*metres;p[i*3+1]+=q[i*3+1]*metres;p[i*3+2]+=q[i*3+2]*metres;
+    moved++;
+  }
+  return moved;
+}
+
 /** Paint half-width at the decal line (belt-.15 m) mid-car and the paint roof top. */
 export function decalSurface(body:T.BufferGeometry,belt:number){
   const p=body.getAttribute('position'),s=body.getAttribute('carStyle');
@@ -215,6 +237,7 @@ export async function parseKind(buffer:ArrayBuffer,kind:BodyKind,manifest:Manife
   const body1=bakeMesh(need(found,'body_lod1')),glass1=bakeMesh(need(found,'glass_lod1'));
   for(const geometry of [body0,glass0,body1,glass1])mirrorDriverSide(geometry);
   faceGlassOutward(glass0);faceGlassOutward(glass1);
+  liftOverlays(body0,.002);liftOverlays(body1,.006);
   const lod1=mergeBaked([body1,glass1]);
   body1.dispose();glass1.dispose();
   disposeParsed(gltf.scene);
