@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createHash } from 'node:crypto'
 import { build } from 'esbuild'
-import { PerspectiveCamera, Scene, Vector3, Vector4 } from 'three'
+import { Color, Mesh, PerspectiveCamera, Scene, ShaderMaterial, Texture, Vector3, Vector4 } from 'three'
 
 const { outputFiles: [bundle] } = await build({
   stdin: {
@@ -248,4 +248,69 @@ test('the planar capture mirrors the camera so points on the water land where th
   camera.updateMatrixWorld()
   assert.equal(planar.capture(renderer, new Scene(), camera, level, () => () => {}), false)
   planar.dispose()
+})
+
+test('setDetail takes the game call (RealismTier, LocalProbeHook | null) and reads the probe texture live', () => {
+  lib.waterDetailBus.set(0, null)
+  const scene = new Scene(), camera = new PerspectiveCamera(), water = new lib.RegionalWater()
+  const view = new lib.RegionalWaterView(scene)
+  const fountainScene = new Scene()
+  const fountain = new lib.SquareFountainWater(fountainScene, false)
+  // Shaped like core/realismHooks LocalProbeHook: texture is null until the first face is ready.
+  const cube = { isRenderTargetTexture: true, image: [{ width: 96 }], isTexture: true }
+  let ready = false
+  const hook = { get texture() { return ready ? cube : null }, update() {}, setBudget() {}, stats: () => ({}), dispose() {} }
+  camera.position.set(-416, 2, -1310)
+  for (const tier of [0, 1, 2, 3]) {
+    view.setDetail(tier, tier >= 2 ? hook : null)
+    fountain.setDetail(tier, tier >= 2 ? hook : null)
+    assert.equal(view.detail, tier)
+    assert.equal(fountain.detail, tier)
+  }
+  view.setDetail(2, hook)
+  view.update(camera, water, 3, 1, 0, 0, true, false)
+  const surface = scene.getObjectByName('Lake Bella Vista / water').children[1]
+  assert.equal('WATER_PROBE' in surface.material.defines, false, 'no cube yet: sky only')
+  ready = true
+  view.update(camera, water, 3.1, 1, 0, 0, true, false)
+  assert.equal('WATER_PROBE' in surface.material.defines, true)
+  assert.equal(surface.material.uniforms.probeMap.value, cube)
+  assert.equal(surface.material.uniforms.probeLod.value, Math.log2(96))
+  view.setDetail(0, null)
+  view.update(camera, water, 3.2, 1, 0, 0, true, false)
+  assert.equal(program(surface.material), shippedShaders.top)
+  fountain.dispose()
+})
+
+test('the sky probe is trusted only when it was rebuilt while the water watched', () => {
+  const sky = new ShaderMaterial({ uniforms: { upper: { value: new Color(.1, .2, .5) }, lower: { value: new Color(.5, .6, .7) },
+    solar: { value: new Vector3() }, sunBlend: { value: 0 } } })
+  // A probe that already exists (maybe from another hour) is not trusted.
+  const scene = new Scene()
+  scene.add(new Mesh(undefined, sky))
+  scene.environment = new Texture()
+  lib.waterSky.watch(scene)
+  lib.waterSky.update(scene)
+  assert.equal(lib.waterSky.envTrust.value, 0)
+  assert.equal(lib.waterSky.skyKnown.value, 1)
+  scene.environment = new Texture()
+  lib.waterSky.update(scene)
+  assert.equal(lib.waterSky.envTrust.value, 1)
+  assert.deepEqual(lib.waterSky.envTint.value.toArray(), [1, 1, 1])
+  // The live sky darkens before the next rebuild: the probe is scaled down.
+  sky.uniforms.upper.value.multiplyScalar(.5); sky.uniforms.lower.value.multiplyScalar(.5)
+  lib.waterSky.update(scene)
+  assert.ok(lib.waterSky.envTint.value.x < .6)
+  // Frames without the water watching: a rebuild may be missed.
+  lib.waterSky.idle()
+  scene.environment = new Texture()
+  lib.waterSky.update(scene)
+  assert.equal(lib.waterSky.envTrust.value, 0)
+  // A scene watched from before its first probe trusts that probe.
+  const fresh = new Scene()
+  fresh.add(new Mesh(undefined, sky))
+  lib.waterSky.watch(fresh)
+  fresh.environment = new Texture()
+  lib.waterSky.update(fresh)
+  assert.equal(lib.waterSky.envTrust.value, 1)
 })

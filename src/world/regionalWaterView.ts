@@ -288,6 +288,7 @@ export class RegionalWaterView {
       this.fish.setColorAt(i, new T.Color(i < 2 ? 0xf0e4ad : i % 3 === 0 ? 0xc8a96b : i % 3 === 1 ? 0x9eaa87 : 0x789b88))
     }
     this.root.add(this.dock, this.kayak)
+    waterSky.watch(scene)
     if (this.urlDetail !== null) this.setDetail(this.urlDetail)
     ;(globalThis as {__waterStats?: WaterDetailStats}).__waterStats = this.stats
   }
@@ -301,9 +302,9 @@ export class RegionalWaterView {
    * URL value wins over the tier passed here. The tier and probe are shared
    * with the square fountain through waterDetailBus.
    */
-  setDetail(tier: WaterDetailTier, probe?: WaterReflectionProbe | null) {
+  setDetail(tier: WaterDetailTier, probe: WaterReflectionProbe | null = null) {
     this.requested = waterDetailLevel(tier)
-    if (probe !== undefined) this.probe = probe
+    this.probe = probe
     if (probe?.renderer) this.renderer = probe.renderer
     const level = this.detail
     if (level < 3 && this.planar) {
@@ -477,7 +478,6 @@ export class RegionalWaterView {
     view.surface.geometry = real.geometry
     view.surface.material = real.top
     view.surface.onBeforeRender = this.grabRenderer
-    waterSky.update(this.scene, this.planarFrame + Math.round(time * 60))
     const level = this.detail
     const probe = level >= 2 ? this.probe?.texture ?? null : null
     const planar = level >= 3 && this.planar ? this.planar.target.texture : null
@@ -564,6 +564,9 @@ export class RegionalWaterView {
     }
     this.clock = time
     this.stats.realistic.length = 0
+    // Watch the sky probe every frame so its rebuilds are seen as they happen.
+    if (this.detail > 0 && !software) waterSky.update(this.scene)
+    else waterSky.idle()
     const position = camera.position
     const brightness = 1 - night * .81
     const active = this.bodyFor(water)
