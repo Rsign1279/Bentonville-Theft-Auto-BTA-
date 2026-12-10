@@ -73,13 +73,13 @@ def mirror_pair(d, door_side=-1, lod=0):
     y = g['yb'] + .085
     x = min(g['wb'] + .095, d.get('chassis_w', 9) / 2 + .012 - .10)
     L0 = lod == 0
-    nu, nv = (8, 12) if L0 else (3, 6)
+    nu, nv = (6, 10) if L0 else (3, 6)
     parts = []
     for sgn in (1, -1):
         c = np.array([sgn * x, y, zbase - .04])
         house = superquadric(c, (.10, .058, .055), .45, .45, nu, nv, STYLE['paint'], name='mirror', rot=rot_y(sgn * .12))
-        glassm = superquadric(c + np.array([0, 0, -.05]), (.088, .046, .008), .3, .3, 2 if not L0 else 4, 6 if not L0 else 10, STYLE['mirror'], name='mirror_glass', rot=rot_y(sgn * .12))
-        arm = superquadric(np.array([sgn * (x - .08), y - .026, zbase - .01]), (.042, .02, .045), .4, .4, 2 if not L0 else 4, 4 if not L0 else 8, STYLE['gloss_black'], name='mirror_arm')
+        glassm = superquadric(c + np.array([0, 0, -.05]), (.088, .046, .008), .3, .3, 2 if not L0 else 3, 6 if not L0 else 8, STYLE['mirror'], name='mirror_glass', rot=rot_y(sgn * .12))
+        arm = superquadric(np.array([sgn * (x - .08), y - .026, zbase - .01]), (.042, .02, .045), .4, .4, 2 if not L0 else 3, 4 if not L0 else 6, STYLE['gloss_black'], name='mirror_arm')
         door = 1 if sgn == door_side else 2
         for p in (house, glassm, arm):
             p.door[:] = door
@@ -167,6 +167,6 @@ def underbody_details(d, lod=0, hull=None):
             if hull is not None:
                 # tip just proud of the bumper surface at this x
                 zs = float(hull.trace(np.array([x, y, -Lh + .8]), np.array([x, y, -Lh - .3]))[2])
-            parts.append(tube(np.array([[x, y, zs - .02], [x, y, zs + .25]]), .038, 14, STYLE['chrome'], name='exhaust'))
-            parts.append(tube(np.array([[x, y, zs - .015], [x, y, zs + .05]]), .030, 14, STYLE['underbody'], name='exhaust_in', caps=True))
+            parts.append(tube(np.array([[x, y, zs - .02], [x, y, zs + .25]]), .038, 12, STYLE['chrome'], name='exhaust'))
+            parts.append(tube(np.array([[x, y, zs - .015], [x, y, zs + .05]]), .030, 12, STYLE['underbody'], name='exhaust_in', caps=True))
     return parts
