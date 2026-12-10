@@ -15,6 +15,7 @@ import {appearanceFor,seedFor,type AppearanceRequest} from './appearance';
 import {SlotAssigner,type AssignLimits,type SlotClass} from './assign';
 import {CharacterLoader,type CharacterAssets} from './assets';
 import {createCharacterDepthMaterial} from './material';
+import {createPlayerDriver} from './playerDriver';
 import {Rig,type RigDrive} from './pool';
 import type {PlayerDriver,RagdollController} from './types';
 
@@ -112,6 +113,8 @@ export class SkinnedActors implements SkinnedActorsHook {
   setRagdoll(controller:RagdollController|undefined){this.ragdoll=controller}
   /** Package G attaches the player driver here. */
   setPlayerDriver(driver:PlayerDriver|undefined){this.playerDriver=driver}
+  /** The manifest's bodies once loaded (the player driver re-dresses the player from them). */
+  get variants(){return this.assets?.manifest.variants}
 
   begin(camera:T.Camera,dt:number,frame:number){
     this.dt=Math.max(0,Math.min(.25,dt));
@@ -296,5 +299,7 @@ export class SkinnedActors implements SkinnedActorsHook {
 }
 
 export function createSkinnedActors(context:SkinnedActorsContext):SkinnedActorsHook{
-  return new SkinnedActors(context);
+  const actors=new SkinnedActors(context);
+  actors.setPlayerDriver(createPlayerDriver(()=>actors.variants));
+  return actors;
 }

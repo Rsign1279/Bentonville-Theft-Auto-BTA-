@@ -405,7 +405,8 @@ export class PlayerGait {
       out.y=LERP(f.lastGround,f.ground,alpha)+lift;
       out.yaw=f.lastYaw+angleDelta(f.lastYaw,f.yaw)*alpha;
       out.pitch=LERP(f.lastPitch,f.pitch,alpha);
-      out.planted=!r.airborne&&lift<.004&&!f.stepping&&f.settle===0&&f.catchUp===0;
+      out.planted=!r.airborne&&lift<.004&&!f.stepping&&f.settle===0&&f.catchUp===0&&
+        Math.abs(f.x-f.lastX)+Math.abs(f.z-f.lastZ)<.002;
     }
     r.gesture=street?.kind??null;
     r.gestureAmount=gestureAmount;
