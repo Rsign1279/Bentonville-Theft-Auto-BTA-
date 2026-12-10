@@ -105,3 +105,19 @@ export class LodAssigner {
   held(id:number):LodChoice{return this.assigned.get(id)??-1}
   counts(){return {lod0:this.used[0],lod1:this.used[1]}}
 }
+
+/**
+ * Round three: which street Wagons wear the Pickup body, and which pickups
+ * carry the tailgate bike pad. Pure functions of the vehicle id, so a car
+ * keeps its body for as long as it lives. Pickups are the commonest local
+ * vehicle, so most street Wagons are pickups.
+ */
+const idHash=(id:number,salt:number)=>{
+  let h=Math.imul((id|0)^salt,0x9e3779b1);
+  h^=h>>>15;h=Math.imul(h,0x85ebca6b);h^=h>>>13;
+  return (h>>>0)/4294967296;
+};
+export const pickupShare=.65;
+export const bikePadShare=.3;
+export const pickupFor=(id:number)=>idHash(id,0x51c3)<pickupShare;
+export const bikePadFor=(id:number)=>idHash(id,0x2b7d)<bikePadShare;

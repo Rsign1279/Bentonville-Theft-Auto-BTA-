@@ -67,6 +67,10 @@ vCarLocal = transformed;
   transformed.xz = carState.zw + vec2(carHinge.x * carDoorC + carHinge.y * carDoorS,
     -carHinge.x * carDoorS + carHinge.y * carDoorC);
 #endif
+#ifdef CAR_PAINT
+  // Trim part (style 27) only on instances with the trim bit: else collapse it.
+  if (abs(carStyle.x * 255.0 - 27.0) < 0.5 && mod(floor(carState.y / ${bit('trim')} + 0.001), 2.0) < 0.5) transformed = vec3(0.0);
+#endif
 #ifdef CAR_WHEEL
   transformed.yz = vec2(transformed.y * carSpinC - transformed.z * carSpinS,
     transformed.y * carSpinS + transformed.z * carSpinC);
@@ -206,6 +210,9 @@ if (carS <= 1) {
   carAlbedo = vec3(0.85); carMetal = 1.0; carRough = 0.03;
 } else if (carS == 24) {
   carAlbedo = vec3(0.022); carRough = 0.45;
+} else if (carS == 27) {
+  // Tailgate pad: dark padded canvas.
+  carAlbedo = vec3(0.030, 0.038, 0.052); carRough = 0.92; carSpec = 0.4;
 } else {
   carAlbedo = vec3(0.11, 0.10, 0.09); carRough = 0.9;
 }
@@ -270,7 +277,7 @@ function patch(material:T.MeshPhysicalMaterial,kind:CarMaterialKind){
     }
     shader.fragmentShader=out;
   };
-  material.customProgramCacheKey=()=>`bta-vehicle-${kind}-v1`;
+  material.customProgramCacheKey=()=>`bta-vehicle-${kind}-v2`;
 }
 
 /** The three shared materials. Created before their meshes join the scene, so the cascade patch chains onto them. */
