@@ -42,6 +42,10 @@ export const TETHER_DRIFT=2.5;
 export const CAR_BOUNCE=.3,CAR_BOUNCE_SPEED=1.5;
 /** Upward launch: LIFT_PER m/s for every m/s of strike speed above LIFT_FROM (the hood edge as a fulcrum). */
 export const LIFT_FROM=3,LIFT_PER=.3;
+/** A limp knee: hip-to-ankle is softly held under this share of the straight leg (about 25 degrees of bend), with stiffness KNEE_SOFT per pass. */
+export const KNEE_REST=.975,KNEE_SOFT=.1;
+/** Leg spread: thighs at most LEG_SPREAD radians apart (stiffness SPREAD_SOFT per pass), ankles at most SPLIT_ANKLES leg lengths apart (SPLIT_SOFT). */
+export const LEG_SPREAD=65*Math.PI/180,SPREAD_SOFT=.35,SPLIT_ANKLES=.9,SPLIT_SOFT=.5;
 /** Seconds of the blend from the lying pose to the standing idle (inside the impact cue's get-up). */
 export const RAGDOLL_BLEND=Math.min(.9,GET_UP_SECONDS);
 
@@ -57,7 +61,8 @@ export type PointName=typeof POINTS[number][0];
 export const P=Object.fromEntries(POINTS.map(([name],i)=>[name,i])) as Record<PointName,number>;
 export const POINT_COUNT=POINTS.length;
 
-type Stick={a:number;b:number;min:number;max:number;k:number};
+/** loose: a limp-muscle limit, skipped while both ends rest on the ground (so it never fights the floor's friction). */
+type Stick={a:number;b:number;min:number;max:number;k:number;loose?:boolean};
 /** A hinge: point j must stay on one side (sign) of the line a-b, measured along a body frame's forward. */
 type Hinge={a:number;j:number;b:number;sign:number;slack:number;k:number;frame:'pelvis'|'chest'};
 type Apart={a:number;b:number;min:number};
@@ -74,6 +79,8 @@ export type RagdollCar={
 export type RagdollGround=(x:number,z:number,ceiling?:number)=>number;
 
 const GROUND_MU=.85,CAR_MU=.32,WALL_SLACK=.002;
+/** Below this sliding speed (m/s) a point on the ground sticks. */
+const STATIC_SLIP=.05;
 /** m/s a point may leave the car's surface faster than the surface moves. */
 const POP=2.5;
 
@@ -100,6 +107,8 @@ export class RagdollSolver {
   /** Extra damping, 0 while tumbling freely, rising after RAGDOLL_MAX_TUMBLE. */
   private drag=0;
   private h=RAGDOLL_STEP;
+  /** Once the body settles, the limp-muscle limits (loose sticks, leg spread) let go for good: a lying body must not creep. */
+  private settled=false;
   /** Car contact bookkeeping. */
   carTouch=-1;
   /** Points on the ground after the last step. */
@@ -115,7 +124,7 @@ export class RagdollSolver {
   /** Places the points (world metres) with velocities (m/s) and builds the constraints from this pose. */
   init(points:ArrayLike<number>,velocities:ArrayLike<number>){
     for(let i=0;i<POINT_COUNT*3;i++){this.pos[i]=points[i];this.prev[i]=points[i]-velocities[i]*this.h}
-    this.age=0;this.calm=0;this.drag=0;this.grounded=0;this.carTouch=-1;this.maxSpeed=0;
+    this.age=0;this.calm=0;this.drag=0;this.grounded=0;this.carTouch=-1;this.maxSpeed=0;this.settled=false;
     this.build();
   }
 
@@ -146,10 +155,17 @@ export class RagdollSolver {
       // Elbows and knees do not fold flat: hand-to-shoulder and ankle-to-hip at least a third of the limb.
       s.push({a:sh,b:ha,min:(d(sh,el)+d(el,ha))*.3,max:Infinity,k:.9});
       s.push({a:hi,b:an,min:(d(hi,kn)+d(kn,an))*.36,max:Infinity,k:.9});
+      // A limp knee does not lock straight: a soft pull toward a slight bend (KNEE_REST of full reach).
+      s.push({a:hi,b:an,min:0,max:(d(hi,kn)+d(kn,an))*KNEE_REST,k:KNEE_SOFT,loose:true});
       // Thighs do not swing into the chest.
       s.push({a:kn,b:P.chest,min:.5,max:Infinity,k:.8});
       s.push({a:an,b:P.pelvis,min:.34,max:Infinity,k:.6});
       s.push({a:el,b:P.pelvis,min:.16,max:Infinity,k:.5});
+    }
+    // The legs do not do the splits: ankles stay within a limp spread of each other (the thighs' angle: solveSpread).
+    {
+      const leg=d(P.hipL,P.kneeL)+d(P.kneeL,P.ankleL);
+      s.push({a:P.ankleL,b:P.ankleR,min:0,max:leg*SPLIT_ANKLES,k:SPLIT_SOFT,loose:true});
     }
     // Spine and neck bend within limits; the torso twists a little.
     range(P.pelvis,P.chest,.86,1.005,.8);
@@ -214,6 +230,7 @@ export class RagdollSolver {
         this.solveSticks();
         this.solveHinges();
         this.solveApart();
+        this.solveSpread();
         this.solveTorso();
         if(car)this.collideCar(car,f,1/steps,h,it===ITERATIONS-1);
         this.collideGround(it===ITERATIONS-1);
@@ -226,11 +243,13 @@ export class RagdollSolver {
     let grounded=0;for(let i=0;i<n;i++)if(this.touching[i]===1)grounded++;
     this.grounded=grounded;
     this.calm=fastest<.4&&grounded>=4?this.calm+dt:0;
+    if(this.calm>.1||this.drag>3)this.settled=true;
   }
 
   private solveSticks(){
     const p=this.pos,w=this.invMass;
     for(const s of this.sticks){
+      if(s.loose&&(this.settled||this.touching[s.a]===1&&this.touching[s.b]===1))continue;
       const a=s.a*3,b=s.b*3;
       const dx=p[b]-p[a],dy=p[b+1]-p[a+1],dz=p[b+2]-p[a+2];
       const l=Math.hypot(dx,dy,dz);
@@ -271,6 +290,27 @@ export class RagdollSolver {
     }
   }
 
+  /** The thighs open at most LEG_SPREAD apart: past it both knees swing back toward each other about their hips. */
+  private solveSpread(){
+    // Legs lying on the ground keep where friction holds them (no fight with the floor).
+    if(this.settled||this.touching[P.kneeL]===1&&this.touching[P.kneeR]===1)return;
+    const p=this.pos;
+    const hl=P.hipL*3,kl=P.kneeL*3,hr=P.hipR*3,kr=P.kneeR*3;
+    const ax=p[kl]-p[hl],ay=p[kl+1]-p[hl+1],az=p[kl+2]-p[hl+2],al=Math.hypot(ax,ay,az);
+    const bx=p[kr]-p[hr],by=p[kr+1]-p[hr+1],bz=p[kr+2]-p[hr+2],bl=Math.hypot(bx,by,bz);
+    if(al<1e-6||bl<1e-6)return;
+    const cos=(ax*bx+ay*by+az*bz)/(al*bl),angle=Math.acos(Math.max(-1,Math.min(1,cos)));
+    if(angle<=LEG_SPREAD||angle>Math.PI-1e-3)return;
+    // Each thigh turns by half the excess toward the other, in the plane the two span.
+    const turn=(angle-LEG_SPREAD)*.5*SPREAD_SOFT,sin=Math.sin(angle);
+    for(const [k,h,ux,uy,uz,l,vx,vy,vz] of [[kl,hl,ax/al,ay/al,az/al,al,bx/bl,by/bl,bz/bl],[kr,hr,bx/bl,by/bl,bz/bl,bl,ax/al,ay/al,az/al]] as const){
+      // Unit vector in the plane, perpendicular to u, toward v.
+      const px=(vx-ux*cos)/sin,py=(vy-uy*cos)/sin,pz=(vz-uz*cos)/sin;
+      const c=Math.cos(turn),s=Math.sin(turn);
+      p[k]=p[h]+(ux*c+px*s)*l;p[k+1]=p[h+1]+(uy*c+py*s)*l;p[k+2]=p[h+2]+(uz*c+pz*s)*l;
+    }
+  }
+
   /** Hands, elbows and knees stay out of the torso (a capsule from the pelvis to the chest). */
   private solveTorso(){
     const p=this.pos,w=this.invMass;
@@ -301,8 +341,13 @@ export class RagdollSolver {
       // Coulomb friction against the push-out.
       const dx=p[o]-q[o],dz=p[o+2]-q[o+2],slip=Math.hypot(dx,dz);
       if(slip>1e-9){
-        const cut=Math.min(1,GROUND_MU*(depth+Math.max(0,-vy)*.35)/slip);
-        q[o]+=dx*cut;q[o+2]+=dz*cut;
+        // Static friction (positional): a point barely sliding on the ground stays put, so the
+        // constraint passes cannot walk a lying body across the floor.
+        if(slip<STATIC_SLIP*this.h){p[o]=q[o];p[o+2]=q[o+2]}
+        else{
+          const cut=Math.min(1,GROUND_MU*(depth+Math.max(0,-vy)*.35)/slip);
+          q[o]+=dx*cut;q[o+2]+=dz*cut;
+        }
       }
       if(last)this.touching[i]=1;
     }
