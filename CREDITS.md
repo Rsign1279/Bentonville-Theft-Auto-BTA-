@@ -158,6 +158,13 @@ These additions use the existing Three.js and Rapier dependencies and the
 credited town map. They include no third-party images, models, textures, or
 recordings. [Street activities and side jobs](docs/STREET-JOBS.md)
 
+## Street life and ambient sound
+
+| In-game use | Creator and license | Source |
+| --- | --- | --- |
+| `src/ambience/bed.ts` — the ambient bed: cicadas, crickets, katydids, dawn birds, wind in leaves, the Square fountain, the hourly church bell, highway hum, market murmur and the freewheel tick | Original to Bentonville Getaway 6ix, released with the game's own sound effects | Synthesised at run time with the Web Audio API from generated noise and oscillators; no recordings or sound files are bundled |
+| `src/streetlife/*.ts` — parked-car wheels and footprint shadows, cyclists, mountain bikers, joggers and their bikes | Original to Bentonville Getaway 6ix, released with the game's own art | Procedural geometry and a canvas-drawn footprint; parked bodies reuse the game's own `public/vehicles` models credited below |
+
 ## Free Roam pursuit
 
 Pursuit scanner lines, HUD and radar artwork, the patrol check-in, the road mat,
