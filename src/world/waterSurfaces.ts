@@ -426,10 +426,14 @@ export function waterMaterial(body: WaterBody, floor: boolean, software: boolean
 export type WaterDetailLevel = 0 | 1 | 2 | 3
 export type WaterDetailTier = 'off' | 'low' | 'medium' | 'high' | 'ultra' | number
 
-/** Optional local reflection probe (package E) and renderer handle. */
+/**
+ * The local reflection probe as the game hands it to setDetail. Structurally
+ * a subset of LocalProbeHook (core/realismHooks): only `texture` is read, as
+ * the reflection cube when non-null. The other fields are optional extras.
+ */
 export interface WaterReflectionProbe {
   /** A cube render-target texture with mipmaps, or null while it warms up. */
-  texture?: T.Texture | null
+  readonly texture: T.Texture | null
   /** 0..1 blend of the probe over the sky; default 1. */
   weight?: number
   /** Mip count override; default log2 of the cube face size. */
@@ -469,9 +473,9 @@ export const waterDetailBus = {
 /** Per-water look: detail gain, foam amount, absorption (1/m), in-scatter colour. */
 interface WaterLook { gain: number; foam: number; absorb: T.Vector3; scatter: T.Vector3; swell: number }
 const looks: Record<number, WaterLook> = {
-  0: {gain: 1, foam: .5, absorb: new T.Vector3(.70, .24, .31), scatter: new T.Vector3(.0040, .0125, .0098), swell: 1},
+  0: {gain: 1, foam: .5, absorb: new T.Vector3(.74, .26, .36), scatter: new T.Vector3(.0042, .0118, .0082), swell: 1},
   1: {gain: .72, foam: .4, absorb: new T.Vector3(.82, .31, .42), scatter: new T.Vector3(.0050, .0128, .0072), swell: .7},
-  2: {gain: .62, foam: .45, absorb: new T.Vector3(.50, .15, .19), scatter: new T.Vector3(.0034, .0115, .0094), swell: .55},
+  2: {gain: .62, foam: .45, absorb: new T.Vector3(.34, .12, .15), scatter: new T.Vector3(.0046, .0090, .0066), swell: .55},
   3: {gain: .3, foam: .05, absorb: new T.Vector3(.30, .055, .042), scatter: new T.Vector3(.0045, .026, .036), swell: .25},
 }
 
@@ -597,15 +601,22 @@ const realisticBed = `
     float line=abs(mod(world.x-lane.x+lane.y*.5,lane.y)-lane.y*.5);
     if (world.y<level-.67) color=mix(vec3(.045,.13,.20),color,smoothstep(.047,.063,line));
   }
+  if (kind>1.5 && kind<2.5) {
+    // Creek: rounded pebbles bedded in olive-brown silt.
+    float edge=detailWeb(world.xz*.42+chips.rg*.04);
+    float stone=(1.0-smoothstep(.12,.5,edge))*(.75+.5*texture2D(pattern,world.xz*.9).g);
+    vec3 pebbles=mix(vec3(.36,.32,.25),vec3(.56,.52,.43),chips.r)*mix(vec3(1.0),vec3(.86,.92,.80),chips.b);
+    color=mix(vec3(.15,.13,.09),pebbles,clamp(stone,0.0,1.0));
+  }
   color=mix(color,decoration.rgb,decoration.a);
-  float light=.18+daylight*(.57+.22*sand)*(1.0-.28*wet);
+  float light=.06+.12*daylight+daylight*(.57+.22*sand)*(1.0-.28*wet);
   float column=max(level-world.y,0.0);
   // Caustics: the cellular web sampled twice with different drift, focused
   // where the water is shallow and the sun is up.
   vec2 cuv=world.xz*.19;
   float webA=detailWeb(cuv+vec2(time*.021,-time*.013));
   float webB=detailWeb(rotate2(cuv,.6,.8)*1.31-vec2(time*.017,time*.024));
-  float caustic=pow(max(webA*webB*2.6,0.0),1.6)*sunUp()*daylight*(1.0-.8*wet);
+  float caustic=pow(max(webA*webB*2.6,0.0),1.6)*sunUp()*daylight*(1.0-.8*wet)*(kind>1.5&&kind<2.5?.45:1.0);
   if (beneath) {
     vec2 lightUv=world.xz*.127+vec2(time*.085,-time*.041)+vec2(.14,-.09)*basin.y;
     float bands=texture2D(pattern,lightUv).b;
@@ -621,7 +632,7 @@ const realisticBed = `
     // The basin rim beyond the waterline is wet shore, not water.
     float submerged=smoothstep(0.0,.4,basin.x);
     vec3 lit=color*light*(.84+.24*chips.r)*(1.0+caustic*2.2*exp(-column*.55)*submerged);
-    vec3 under=lit*seen*exp(-absorb*sunPath*.5)+scatterTint*(.25+3.1*daylight*(1.0-.4*wet))*(1.0-seen);
+    vec3 under=lit*seen*exp(-absorb*sunPath*.5)+scatterTint*(.04+3.3*daylight*daylight*(1.0-.4*wet))*(1.0-seen);
     color=mix(lit*.72,under,submerged);
   }
   gl_FragColor=vec4(color,1.0);
@@ -640,8 +651,9 @@ const realisticTop = `
   #ifdef WATER_FLOW
     float speed=length(current);
     float phase0=fract(time*.45), phase1=fract(time*.45+.5);
-    vec2 drift0=detailLayers(world.xz-current*phase0*2.2,time*.35);
-    vec2 drift1=detailLayers(world.xz-current*phase1*2.2+vec2(.43,.71),time*.35);
+    // Creek riffles are shorter than lake chop: sample the map at 1.3x.
+    vec2 drift0=detailLayers(world.xz*1.3-current*phase0*2.2,time*.35);
+    vec2 drift1=detailLayers(world.xz*1.3-current*phase1*2.2+vec2(.43,.71),time*.35);
     float blend=abs(1.0-2.0*phase0);
     slope+=mix(drift0,drift1,blend)*detailGain*(.7+speed*.9)*far*storm;
   #else
@@ -664,10 +676,16 @@ const realisticTop = `
   #ifdef WATER_PLANAR
     if (planarWeight>0.0) {
       vec4 projected=planarMatrix*vec4(world.x,level,world.z,1.0);
-      vec2 mirror=projected.xy/projected.w+normal.xz*(.055/(1.0+range*.02));
+      // Ripples smear the mirror image mostly along the view (vertical
+      // streaks on screen), and less so with distance where the fine
+      // normals alias. A mip floor keeps small dark features (birds, far
+      // foliage) from breaking into speckle at half resolution.
+      vec2 ahead=normalize(-incident.xz+vec2(1e-4,0.0));
+      vec2 bend=vec2(dot(normal.xz,vec2(ahead.y,-ahead.x))*.45,dot(normal.xz,ahead)*1.6);
+      vec2 mirror=projected.xy/projected.w+bend*(.03/(1.0+range*.045));
       vec2 border=min(mirror,1.0-mirror);
       float inside=smoothstep(0.0,.05,min(border.x,border.y))*step(0.0,projected.w);
-      vec3 captured=texture2D(planarMap,mirror,roughness*5.0).rgb;
+      vec3 captured=texture2D(planarMap,mirror,1.1+roughness*4.0).rgb;
       reflection=mix(reflection,captured,inside*planarWeight);
     }
   #endif
@@ -713,11 +731,11 @@ export const waterSkyChunk = `
     uniform sampler2D envMap;
     #include <cube_uv_reflection_fragment>
   #endif
-  uniform float envActive, skyKnown;
+  uniform float envActive, envTrust, skyKnown;
   uniform vec3 envTint, skyHorizon, skyZenith;
   vec3 reflectedSky(vec3 ray, float roughness) {
     #ifdef WATER_ENV
-      if (envActive>.5) return textureCubeUV(envMap,ray,roughness).rgb*envTint;
+      if (envActive>.5 && envTrust>.5) return textureCubeUV(envMap,ray,roughness).rgb*envTint;
     #endif
     if (skyKnown>.5) return mix(skyHorizon,skyZenith,sqrt(clamp(ray.y,0.0,1.0)));
     vec3 horizon=mix(vec3(.030,.050,.075),vec3(.56,.66,.72),daylight);
@@ -750,18 +768,39 @@ const reflectionUniforms = `
 interface SkyColours { upper: {value: T.Color}; lower: {value: T.Color}; solar: {value: T.Vector3} }
 export const waterSky = {
   envTint: {value: new T.Vector3(1, 1, 1)},
+  /** 1 once the sky probe is known to match the live sky; else the analytic sky stands in. */
+  envTrust: {value: 0},
   skyHorizon: {value: new T.Color(.56, .66, .72)},
   skyZenith: {value: new T.Color(.26, .42, .66)},
   skyKnown: {value: 0},
   colours: undefined as SkyColours | null | undefined,
   scene: undefined as T.Scene | undefined,
-  searched: 0,
+  calls: 0,
+  searched: -Infinity,
   env: null as T.Texture | null,
+  /** True while update() ran on every frame since the current probe appeared. */
+  watching: false,
+  trusted: false,
   built: new T.Color(),
-  update(scene: T.Scene, frame: number) {
-    if (this.scene !== scene) { this.scene = scene; this.colours = undefined; this.env = null }
-    if (!this.colours && frame - this.searched > 120) {
-      this.searched = frame
+  live: new T.Color(),
+  /** Start watching a scene whose sky probe may not exist yet (call at construction). */
+  watch(scene: T.Scene) {
+    if (this.scene !== scene) this.reset(scene)
+    if (!scene.environment) { this.env = null; this.watching = true }
+  },
+  /** Frames without update(): a rebuild may go unseen, so stop trusting the record. */
+  idle() { this.watching = false },
+  reset(scene: T.Scene) {
+    this.scene = scene; this.colours = undefined; this.searched = -Infinity
+    this.env = null; this.watching = false; this.trusted = false
+  },
+  update(scene: T.Scene) {
+    if (this.scene !== scene) this.reset(scene)
+    const env = scene.environment
+    const changed = env !== this.env
+    this.calls++
+    if (!this.colours && (changed || this.calls - this.searched > 120)) {
+      this.searched = this.calls
       this.colours = null
       scene.traverse(object => {
         const uniforms = ((object as T.Mesh).material as T.ShaderMaterial | undefined)?.uniforms
@@ -770,12 +809,22 @@ export const waterSky = {
     }
     const colours = this.colours
     this.skyKnown.value = Number(!!colours)
-    if (!colours) return
-    this.skyHorizon.value.copy(colours.lower.value)
-    this.skyZenith.value.copy(colours.upper.value)
-    const live = this.skyHorizon.value.clone().add(this.skyZenith.value)
-    const env = scene.environment
-    if (env !== this.env) { this.env = env; this.built.copy(live) }
+    if (colours) {
+      this.skyHorizon.value.copy(colours.lower.value)
+      this.skyZenith.value.copy(colours.upper.value)
+    }
+    const live = this.live.copy(this.skyHorizon.value).add(this.skyZenith.value)
+    if (changed) {
+      // A probe that appears while we watch was built this frame from the
+      // live sky. One that was already there may be from another hour (after
+      // a jump in time), so the live analytic sky stands in until it rebuilds.
+      this.trusted = this.watching && !!colours
+      this.env = env
+      this.built.copy(live)
+    }
+    this.watching = true
+    this.envTrust.value = Number(this.trusted)
+    if (!this.trusted) return
     const ratio = (a: number, b: number) => Math.min(6, Math.max(.03, (a + .002) / (b + .002)))
     this.envTint.value.set(ratio(live.r, this.built.r), ratio(live.g, this.built.g), ratio(live.b, this.built.b))
   },
@@ -786,6 +835,7 @@ export interface RealisticWaterUniforms {
   envMap: {value: T.Texture | null}
   envActive: {value: number}
   envTint: {value: T.Vector3}
+  envTrust: {value: number}
   skyHorizon: {value: T.Color}
   skyZenith: {value: T.Color}
   skyKnown: {value: number}
@@ -801,7 +851,7 @@ export interface RealisticWaterUniforms {
 export function realisticReflectionUniforms(): RealisticWaterUniforms {
   return {
     envMap: {value: null}, envActive: {value: 0},
-    envTint: waterSky.envTint, skyHorizon: waterSky.skyHorizon, skyZenith: waterSky.skyZenith, skyKnown: waterSky.skyKnown,
+    envTint: waterSky.envTint, envTrust: waterSky.envTrust, skyHorizon: waterSky.skyHorizon, skyZenith: waterSky.skyZenith, skyKnown: waterSky.skyKnown,
     probeMap: {value: null}, probeFlip: {value: 1}, probeLod: {value: 7}, probeWeight: {value: 1},
     planarMap: {value: null}, planarMatrix: {value: new T.Matrix4()}, planarWeight: {value: 0},
   }

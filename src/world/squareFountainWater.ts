@@ -67,15 +67,15 @@ const fountainFragment = `
     float caustic = pow(max(webA*webB*2.6, 0.0), 1.5) * sunUp * daylight;
     vec2 tile = fract(world.xz * 1.6 + slope * .3);
     float grout = smoothstep(.02, .05, min(min(tile.x, 1.0-tile.x), min(tile.y, 1.0-tile.y)));
-    vec3 floorColor = mix(vec3(.22,.26,.26), vec3(.46,.52,.50), grout) * (.16 + .84*daylight) * (1.0 + caustic*2.4);
+    vec3 floorColor = mix(vec3(.22,.26,.26), vec3(.46,.52,.50), grout) * (.05 + .95*daylight*daylight) * (1.0 + caustic*2.4);
     float path = column / max(incident.y, .08);
     vec3 seen = exp(-vec3(.95,.24,.20) * path);
-    vec3 waterTone = floorColor * seen + vec3(.020,.085,.090) * (.25 + 2.6*daylight) * (1.0 - seen);
+    vec3 waterTone = floorColor * seen + vec3(.020,.085,.090) * (.04 + 2.8*daylight*daylight) * (1.0 - seen);
     vec3 rgb = mix(waterTone, reflection, fresnel);
     float webF = detailWeb(world.xz*1.3 + vec2(time*.09, -time*.07) + slope);
     float foam = splash * smoothstep(.3, .85, webF + splash*.35) * .9;
     foam += smoothstep(3.36, 3.54, r) * smoothstep(.35, .8, webF) * .45;
-    rgb = mix(rgb, vec3(.82,.88,.88) * (.14 + .7*daylight), clamp(foam, 0.0, 1.0));
+    rgb = mix(rgb, vec3(.82,.88,.88) * (.06 + .78*daylight), clamp(foam, 0.0, 1.0));
     float sharp = clamp(.07 + range*.0005, .07, .2);
     vec3 glint = sunColor * glintLobe(normal, incident, sunDirection, sharp) * sunUp * daylight * 2.0;
     rgb += min(glint, vec3(16.0));
@@ -180,7 +180,6 @@ export class SquareFountainWater {
   private requested: WaterDetailLevel
   private probe: WaterReflectionProbe | null
   private readonly unlisten: () => void
-  private frame = 0
 
   constructor(private readonly scene: T.Scene, private readonly software: boolean) {
     const geometry = new T.CircleGeometry(3.54, 40).rotateX(-Math.PI / 2)
@@ -258,9 +257,9 @@ export class SquareFountainWater {
    * High and Ultra replace the line jets with soft instanced spray. Software
    * keeps the shipped look. `?water=` overrides the tier.
    */
-  setDetail(tier: WaterDetailTier, probe?: WaterReflectionProbe | null) {
+  setDetail(tier: WaterDetailTier, probe: WaterReflectionProbe | null = null) {
     this.requested = waterDetailLevel(tier)
-    if (probe !== undefined) this.probe = probe
+    this.probe = probe
   }
 
   get detail(): WaterDetailLevel { return this.software ? 0 : this.urlDetail ?? this.requested }
@@ -295,7 +294,7 @@ export class SquareFountainWater {
     if (level > 0 && this.water.visible) {
       const material = this.realisticMaterial()
       this.water.material = material
-      waterSky.update(this.scene, ++this.frame)
+      waterSky.update(this.scene)
       syncWaterReflections(material, this.scene.environment, level >= 2 ? this.probe?.texture ?? null : null, null)
       this.reflections.probeWeight.value = this.probe?.weight ?? 1
       material.uniforms.time.value = time
