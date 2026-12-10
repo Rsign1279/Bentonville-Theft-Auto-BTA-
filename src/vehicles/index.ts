@@ -35,7 +35,7 @@ function occlusionTexture(){
     const u=Math.abs((x+.5)/(w/2)-1),v=Math.abs((y+.5)/(h/2)-1);
     const qx=Math.max(0,(u-.42)/.58),qy=Math.max(0,(v-.62)/.38);
     const d=Math.min(1,Math.hypot(qx,qy));
-    data[(y*w+x)*4+3]=Math.round(Math.pow(1-d,1.6)*.78*255);
+    data[(y*w+x)*4+3]=Math.round(Math.pow(1-d,1.4)*.9*255);
   }
   const texture=new T.DataTexture(data,w,h,T.RGBAFormat);
   texture.magFilter=texture.minFilter=T.LinearFilter;
@@ -231,7 +231,7 @@ export class VehicleBodies implements VehicleBodiesHook {
     if(this.padCount<this.pads.instanceMatrix.count){
       const b=manifest.bounds;
       this.padQuaternion.setFromAxisAngle(VehicleBodies.yAxis,pose.yaw);
-      this.padScale.set((b.max[0]-b.min[0])*.98,1,(b.max[2]-b.min[2])*.97);
+      this.padScale.set((b.max[0]-b.min[0])*1.06,1,(b.max[2]-b.min[2])*1.0);
       this.position.set(pose.x,pose.bodyHeight+.02,pose.z);
       this.padMatrix.compose(this.position,this.padQuaternion,this.padScale);
       this.pads.setMatrixAt(this.padCount++,this.padMatrix);
