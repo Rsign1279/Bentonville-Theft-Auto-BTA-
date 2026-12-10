@@ -105,9 +105,16 @@ vec3 getIBLRadiance( const in vec3 viewDir, const in vec3 normal, const in float
       local *= 1.0 + .5 * puddle;
     #endif
     #ifdef LOCAL_PROBE_SHARP
-      // Clear coats and glass: lift the mirror-sharp lobe so the street reads in
-      // paint and panes beside their diffuse colour (Fresnel alone keeps it faint).
-      local *= 1.0 + LOCAL_PROBE_SHARP * ( 1.0 - smoothstep( .08, .3, probeRoughness ) );
+      // Clear coats and glass: lift the mirror-sharp lobe where Fresnel keeps it
+      // faint (faces turned toward the viewer), so the street reads in paint and
+      // panes beside their diffuse colour; grazing faces are bright enough already.
+      float facing = clamp( dot( probeNormal, viewDir ), 0.0, 1.0 );
+      local *= 1.0 + LOCAL_PROBE_SHARP * facing * ( 1.0 - smoothstep( .08, .3, probeRoughness ) );
+    #endif
+    #ifdef LOCAL_PROBE_UNDER
+      // Vehicle panels: the cube is drawn with the cars hidden, so it holds sunlit
+      // road where a real car sees its own shadow and underbody. Darken downward lookups.
+      local *= mix( 1.0, .3, 1.0 - smoothstep( -.55, -.05, reflectVec.y ) );
     #endif
     return mix( sky, local, weight );
   #else
@@ -118,6 +125,9 @@ vec3 getIBLRadiance( const in vec3 viewDir, const in vec3 normal, const in float
 (ShaderChunk as unknown as Record<string, string>).local_probe_radiance = localProbeChunk;
 ShaderChunk.envmap_physical_pars_fragment =
   '#ifndef SKY_DIFFUSE\n#define SKY_DIFFUSE 1.0\n#endif\n#ifndef SKY_REFLECT\n#define SKY_REFLECT 1.0\n#endif\n' + patchedIbl;
+
+/** Vehicle paint, glazing and sculpted bodies (names set in models.ts). */
+const vehicleSurface = /^(Vehicle |Sculpted vehicle)/;
 
 /** Extra strength of the probe's mirror-sharp lobe on paint and glass (skyReflective materials). */
 export const probeSharpLift = .7;
@@ -158,11 +168,14 @@ function setProbeDefines(material: MeshStandardMaterial, entry: ProbeEntry, on: 
     if (entry.gain) defines.LOCAL_PROBE_GAIN = entry.gain;
     if (entry.surface) defines.LOCAL_PROBE_SURFACE = '';
     if (entry.sharp) defines.LOCAL_PROBE_SHARP = entry.sharp.toFixed(2);
+    // Named at creation in models.ts (after skyReflective), so read when the defines go on.
+    if (vehicleSurface.test(material.name)) defines.LOCAL_PROBE_UNDER = '';
   } else {
     delete defines.LOCAL_PROBE;
     delete defines.LOCAL_PROBE_GAIN;
     delete defines.LOCAL_PROBE_SURFACE;
     delete defines.LOCAL_PROBE_SHARP;
+    delete defines.LOCAL_PROBE_UNDER;
   }
   if (had !== on) material.needsUpdate = true;
 }

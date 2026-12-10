@@ -37,6 +37,9 @@ test('the IBL chunk keeps the sky lookup and adds the probe path only behind LOC
   assert.match(probe, /smoothstep\( \.3, \.74, probeRoughness \)/);
   assert.match(probe, /textureLod\( localProbeMap, lookup, lod \)/);
   assert.match(probe, /#ifdef LOCAL_PROBE_SURFACE[\s\S]*rmWet[\s\S]*vRmWorld/);
+  // Paint and glass lift only faces turned to the viewer; vehicle panels darken downward lookups.
+  assert.match(probe, /#ifdef LOCAL_PROBE_SHARP[\s\S]*dot\( probeNormal, viewDir \)/);
+  assert.match(probe, /#ifdef LOCAL_PROBE_UNDER[\s\S]*reflectVec\.y/);
 });
 
 test('sky-reflective materials take the probe at their authored strength, only while it is live', () => {
@@ -64,10 +67,13 @@ test('sky-reflective materials take the probe at their authored strength, only w
 
 test('a probe budget compiles the probe term up front, so the cube going live recompiles nothing', () => {
   const paint = m.skyReflective(new MeshPhysicalMaterial({envMapIntensity: 1}));
+  paint.name = 'Vehicle enamel';
   m.armLocalProbe(true);
   assert.equal(defines(paint).LOCAL_PROBE, '', 'armed before any cube exists');
+  assert.equal(defines(paint).LOCAL_PROBE_UNDER, '', 'vehicle panels darken the road the probe saw without them');
   const late = m.skyReflective(new MeshPhysicalMaterial());
   assert.equal(defines(late).LOCAL_PROBE, '', 'materials made later start armed');
+  assert.equal(defines(late).LOCAL_PROBE_UNDER, undefined, 'glass and other surfaces keep downward lookups');
   const version = paint.version;
   m.setLocalProbe(new Texture());
   m.setLocalProbe(null);
@@ -75,6 +81,7 @@ test('a probe budget compiles the probe term up front, so the cube going live re
   assert.equal(defines(paint).LOCAL_PROBE, '', 'the budget keeps the term while the cube is away');
   m.armLocalProbe(false);
   assert.equal(defines(paint).LOCAL_PROBE, undefined, 'Low and Medium drop it');
+  assert.equal(defines(paint).LOCAL_PROBE_UNDER, undefined);
   assert.ok(paint.version > version);
 });
 
