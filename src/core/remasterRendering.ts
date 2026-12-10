@@ -937,7 +937,10 @@ export function applyExposure(renderer: THREE.WebGLRenderer, hour: number, wet =
   const changed = activeToneMapping !== hint.toneMapping;
   activeToneMapping = hint.toneMapping;
   renderer.toneMapping = hint.toneMapping;
-  renderer.toneMappingExposure = hint.exposure;
+  // Medium+ night lift (round three, Package B): the night-lights module sets this
+  // factor (1 = unchanged) so an unlit lawn reads dark blue-grey, not black. Low never sets it.
+  const lift = (globalThis as { __btaNightExposure?: number }).__btaNightExposure;
+  renderer.toneMappingExposure = typeof lift === 'number' && lift > 0 ? hint.exposure * lift : hint.exposure;
   if (changed && scene) scene.traverse((object) => {
     const material = (object as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
     for (const m of Array.isArray(material) ? material : material ? [material] : []) m.needsUpdate = true;

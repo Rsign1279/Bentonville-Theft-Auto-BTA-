@@ -1,6 +1,19 @@
 import {
-  AdditiveBlending, BufferAttribute, BufferGeometry, DynamicDrawUsage, Mesh, ShaderMaterial, type Scene,
+  AddEquation, AdditiveBlending, BufferAttribute, BufferGeometry, CustomBlending, DynamicDrawUsage, Mesh,
+  OneFactor, OneMinusDstColorFactor, ShaderMaterial, SrcAlphaFactor, type Scene,
 } from 'three';
+
+/**
+ * Medium+ look for the beam (round three, Package B). Without a style the beam keeps
+ * its original additive look. With one it is screen-blended (it cannot push a pale
+ * surface past white) with soft edges, so it no longer reads as a white card.
+ */
+export type VehicleBeamStyle = {
+  /** Peak light in the hot spot (screen-blended, 0..1). */
+  gain: number;
+};
+let beamStyle: VehicleBeamStyle | null = null;
+export function setVehicleBeamStyle(style: VehicleBeamStyle | null) { beamStyle = style ? {...style} : null; }
 
 type VehicleBeamPose = { x: number; y: number; z: number; yaw: number; kind: string };
 type LightClip = (x: number, y: number, z: number, endX: number, endY: number, endZ: number) => number;
@@ -9,7 +22,8 @@ const columns = 5, rows = 9, reach = 34;
 /** One ground-conforming draw for the active vehicle. It adds no scene lights or shadow maps. */
 export class VehicleBeams {
   private readonly surface = new BufferAttribute(new Float32Array(rows * columns * 3), 3).setUsage(DynamicDrawUsage);
-  private readonly uniforms = { strength: { value: 0 }, wetRoad: { value: 0 } };
+  private readonly uniforms = { strength: { value: 0 }, wetRoad: { value: 0 }, beamMode: { value: 0 } };
+  private styled: VehicleBeamStyle | null = null;
   private readonly mesh: Mesh<BufferGeometry, ShaderMaterial>;
   private readonly lengths = new Float32Array(3);
   private bakedX = Infinity;
@@ -45,10 +59,26 @@ export class VehicleBeams {
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }`,
       fragmentShader: /* glsl */ `
-        uniform float strength, wetRoad;
+        uniform float strength, wetRoad, beamMode;
         varying vec2 beam;
         varying float distanceAhead;
         void main() {
+          if (beamMode > .5) {
+            // Two overlapping low-beam lobes with a soft hot spot, no hard sides,
+            // fading out well before the clipped end so a blocked beam has no edge.
+            float across = abs(beam.x);
+            float side = (across - .28) / .30, middle = beam.x / .42;
+            float lobe = exp(-side * side) * .8 + exp(-middle * middle) * .45;
+            float sides = 1.0 - smoothstep(.55, 1.0, across);
+            float near = smoothstep(2.2, 7.5, distanceAhead);
+            float far = 1.0 - smoothstep(9.0, 30.0, distanceAhead);
+            float end = 1.0 - smoothstep(.45, .98, beam.y);
+            float spot = (distanceAhead - 10.0) / 6.0;
+            float hot = 1.0 + .6 * exp(-spot * spot);
+            float light = strength * lobe * sides * near * far * end * hot * (1.0 + wetRoad * .25);
+            gl_FragColor = vec4(vec3(1.0, .90, .76) * light, 1.0);
+            return;
+          }
           float across = abs(beam.x);
           float lobes = 1.0 - smoothstep(.06, .68, abs(across - .32));
           float spread = lobes * (1.0 - smoothstep(.70, 1.0, across));
@@ -75,7 +105,16 @@ export class VehicleBeams {
       this.kind = '';
       return;
     }
-    this.uniforms.strength.value = Math.min(1, (night - .38) / .50) * .46;
+    if (beamStyle !== this.styled) {
+      this.styled = beamStyle;
+      const material = this.mesh.material;
+      material.blending = beamStyle ? CustomBlending : AdditiveBlending;
+      material.blendEquation = AddEquation;
+      material.blendSrc = beamStyle ? OneMinusDstColorFactor : SrcAlphaFactor;
+      material.blendDst = OneFactor;
+      this.uniforms.beamMode.value = beamStyle ? 1 : 0;
+    }
+    this.uniforms.strength.value = Math.min(1, (night - .38) / .50) * (beamStyle ? beamStyle.gain : .46);
     this.uniforms.wetRoad.value = wet;
     const dx = pose.x - this.bakedX, dz = pose.z - this.bakedZ;
     if (pose.kind !== this.kind || dx * dx + dz * dz > .64 || Math.abs(pose.y - this.bakedY) > .10 ||
