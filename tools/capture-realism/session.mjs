@@ -39,7 +39,15 @@ export class Session {
     const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
     const page = await context.newPage();
     page.setDefaultTimeout(900000); // SwiftShader High/Ultra frames can take minutes on a busy machine
-    await page.addInitScript(force => {
+    await page.addInitScript(({ force, pointerLock }) => {
+      // Headless Chrome answers a held pointer lock with a self-sustaining flood of
+      // synthetic mouse moves (about 50k a second, zero movement, coalesced before the
+      // game sees them). While the page's main thread is blocked (a multi-second
+      // SwiftShader frame or shader compile on Medium and up) every one is queued in the
+      // renderer and tracked in the browser, 70-85 MB/s in each, until the memory cgroup
+      // kills the renderer ("Target crashed"). Captures steer through ?verify hooks and
+      // keys, never the mouse, so pointer lock is off; CAPTURE_POINTER_LOCK=1 keeps it.
+      if (!pointerLock) Element.prototype.requestPointerLock = function () { return Promise.resolve(); };
       // three.js announces its renderer and scenes to this devtools hook.
       const hook = new EventTarget();
       hook.addEventListener('observe', e => { if (e.detail?.isWebGLRenderer) window.__captureRenderer = e.detail; });
@@ -51,7 +59,7 @@ export class Session {
         if (parameter === 0x9246 && /SwiftShader/i.test(String(value))) { window.__captureActualAdapter = value; return 'Full-effects test classification'; }
         return value;
       };
-    }, forceEffects);
+    }, { force: forceEffects, pointerLock: process.env.CAPTURE_POINTER_LOCK === '1' });
     await page.clock.install();
     const session = new Session(context, page, baseUrl, log);
     session.forceEffects = forceEffects; session.preset = preset;
