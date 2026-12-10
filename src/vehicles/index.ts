@@ -1,20 +1,239 @@
 // Glb vehicle bodies (package D). Loaded with import() only when the realism
-// budget has vehicle bodies, so Low never fetches this chunk.
-import type * as T from 'three';
+// budget has vehicle bodies, so Low never fetches this chunk or the models.
+//
+// Each frame: begin(camera), draw() from Vehicle.draw for every visible car
+// (true = the glb drew it, the caller skips the primitive body), finish().
+// Cars beyond the budget's ranges or counts, kinds without a model (bike,
+// scooter, police-marked street cars) and anything drawn before the models
+// arrive stay primitive.
+import * as T from 'three';
 import type {RealismBudget,VehicleBodiesContext,VehicleBodiesHook,VehicleBodiesStats} from '../core/realismHooks';
 import type {Vehicle,VehiclePose} from '../entities/vehicle';
+import {bodyStyles} from '../entities/vehicleShells';
+import {lookControls} from '../core/lookControls';
+import {angleDelta} from '../core/time';
+import {bodyKinds,isBodyKind,parseKind,parseWheel,type BodyKind,type VehicleManifest} from './assets';
+import {LodAssigner} from './assign';
+import {kindCapacity,kindSets,wheelSets,type KindSets,type WheelSet} from './bodies';
+import {lampMask,steerFromYawRate} from './lamps';
+import {createCarMaterial} from './paint';
 
-/** Placeholder until the vehicle bodies land: draws nothing, so every vehicle stays on primitives. */
+/** Patrol livery: the paint Vehicle.draw passes is the light colour; the dark panels are this. */
+const patrolDark=0x263747;
+const wheelRadius=.36;
+const blend=(from:number,to:number,alpha:number)=>from+(to-from)*alpha;
+
+type Track={yaw:number;time:number;steer:number};
+
 export class VehicleBodies implements VehicleBodiesHook {
   private budget:RealismBudget;
-  constructor(context:VehicleBodiesContext){this.budget=context.budget}
-  begin(_camera:T.Camera){}
-  draw(_vehicle:Vehicle,_pose:VehiclePose,_paint:number,_t:number){return false}
-  finish(){}
-  setBudget(budget:RealismBudget){this.budget=budget}
-  setVisible(_visible:boolean){}
-  stats():VehicleBodiesStats{return {ready:false,lod0:0,lod1:0,bytesLoaded:0}}
-  dispose(){}
+  private readonly scene:T.Scene;
+  private readonly baseUrl:string;
+  private readonly materials={body:createCarMaterial('body'),glass:createCarMaterial('glass'),wheel:createCarMaterial('wheel')};
+  private readonly kinds=new Map<BodyKind,KindSets>();
+  private wheels:[WheelSet,WheelSet]|null=null;
+  private readonly assigner=new LodAssigner();
+  private readonly keys=new WeakMap<Vehicle,number>();
+  private nextKey=1;
+  private readonly tracks=new Map<number,Track>();
+  private readonly eye=new T.Vector3();
+  private readonly abort=new AbortController();
+  private shown=true;
+  private disposed=false;
+  private bytes=0;
+  private readonly drawn=[0,0];
+  private failed=false;
+  private readonly body=new T.Matrix4();
+  private readonly local=new T.Matrix4();
+  private readonly wheel=new T.Matrix4();
+  private readonly euler=new T.Euler(0,0,0,'YXZ');
+  private readonly quaternion=new T.Quaternion();
+  private readonly position=new T.Vector3();
+  private readonly unit=new T.Vector3(1,1,1);
+  private readonly paint=new T.Color();
+  private readonly paint2=new T.Color();
+
+  constructor(context:VehicleBodiesContext){
+    this.budget=context.budget;
+    this.scene=context.scene;
+    this.baseUrl=context.baseUrl;
+    this.setBudget(context.budget);
+    void this.load();
+  }
+
+  private async fetchBuffer(file:string){
+    const response=await fetch(this.baseUrl+'vehicles/'+file,{signal:this.abort.signal});
+    if(!response.ok)throw new Error(`vehicles/${file}: HTTP ${response.status}`);
+    const buffer=await response.arrayBuffer();
+    this.bytes+=buffer.byteLength;
+    return buffer;
+  }
+
+  private async load(){
+    try{
+      const response=await fetch(this.baseUrl+'vehicles/manifest.json',{signal:this.abort.signal});
+      if(!response.ok)throw new Error(`vehicles/manifest.json: HTTP ${response.status}`);
+      const text=await response.text();
+      this.bytes+=text.length;
+      const manifest=JSON.parse(text) as VehicleManifest;
+      const wheel=this.fetchBuffer(manifest.wheel.file).then(parseWheel).then(geometry=>{
+        if(this.disposed)return;
+        this.wheels=wheelSets(geometry,this.materials.wheel);
+        for(const set of this.wheels)this.scene.add(set.mesh);
+        this.applyShadows();
+      });
+      const kinds=bodyKinds.map(kind=>{
+        const entry=manifest.kinds[kind];
+        if(!entry)return Promise.resolve();
+        return this.fetchBuffer(entry.file)
+          .then(buffer=>parseKind(buffer,kind,entry,bodyStyles[kind].belt))
+          .then(geometry=>{
+            if(this.disposed)return;
+            const sets=kindSets(geometry,this.materials);
+            this.kinds.set(kind,sets);
+            this.applyShadows();
+            for(const set of sets.lods)for(const mesh of set.meshes)this.scene.add(mesh);
+          })
+          .catch(error=>{if(!this.disposed)console.warn(`Vehicle model ${kind} unavailable`,error)});
+      });
+      await Promise.all([wheel,...kinds]);
+    }catch(error){
+      if(!this.disposed){this.failed=true;console.warn('Vehicle models unavailable; cars stay primitive',error)}
+    }
+  }
+
+  private key(vehicle:Vehicle){
+    let key=this.keys.get(vehicle);
+    if(key===undefined){key=this.nextKey++;this.keys.set(vehicle,key)}
+    return key;
+  }
+
+  begin(camera:T.Camera){
+    camera.getWorldPosition(this.eye);
+    this.assigner.begin();
+    for(const sets of this.kinds.values())for(const set of sets.lods)set.count=0;
+    if(this.wheels)for(const set of this.wheels)set.count=0;
+    const reflections=lookControls.reflections.value;
+    this.materials.body.envMapIntensity=1.05*reflections;
+    this.materials.wheel.envMapIntensity=.9*reflections;
+    this.materials.glass.envMapIntensity=1.5*reflections;
+  }
+
+  draw(vehicle:Vehicle,pose:VehiclePose,paint:number,t:number){
+    const kind=vehicle.kind;
+    if(this.disposed||kind==='Bike'||!isBodyKind(kind)||vehicle.police&&kind!=='Patrol')return false;
+    const sets=this.kinds.get(kind),wheels=this.wheels;
+    const key=this.key(vehicle);
+    const distance=Math.hypot(pose.x-this.eye.x,pose.z-this.eye.z);
+    const lod=this.assigner.request(key,distance,vehicle.occupied?0:1,!!sets&&!!wheels);
+    if(lod===-1||!sets||!wheels)return false;
+    const set=sets.lods[lod];
+    if(set.count>=set.capacity)return false;
+    const manifest=sets.geometry.manifest;
+    const alpha=pose.alpha??1;
+
+    this.euler.set(pose.pitch,pose.yaw,pose.roll,'YXZ');
+    this.quaternion.setFromEuler(this.euler);
+    this.position.set(pose.x,pose.bodyHeight,pose.z);
+    this.body.compose(this.position,this.quaternion,this.unit);
+
+    // Steering: the physics wheel angle for driven cars; for AI cars, the
+    // angle that matches how fast their path turns.
+    let steer=0;
+    const track=this.tracks.get(key);
+    if(!vehicle.occupied){
+      const wheelbase=manifest.wheels[0].position[2]-manifest.wheels[2].position[2];
+      if(track){
+        const dt=t-track.time;
+        if(dt>1e-4&&dt<.5){
+          const target=steerFromYawRate(angleDelta(track.yaw,pose.yaw)/dt,vehicle.speed,wheelbase);
+          track.steer+=(target-track.steer)*(1-Math.exp(-dt*7));
+        }else if(dt>=.5)track.steer=0;
+        track.yaw=pose.yaw;track.time=t;
+        steer=track.steer;
+      }else this.tracks.set(key,{yaw:pose.yaw,time:t,steer:0});
+    }else{
+      if(track)this.tracks.delete(key);
+      const front=vehicle.wheelMotion[1];
+      steer=blend(front.lastAngle,front.angle,alpha);
+    }
+
+    const door=Math.min(vehicle.doorAngle(t),manifest.door.maxAngle);
+    const patrol=kind==='Patrol';
+    const mask=lampMask({night:vehicle.lampNight,braking:vehicle.braking,reverse:vehicle.reverseDrive,steer,
+      speed:vehicle.speed,time:t,id:vehicle.id,patrol,traffic:vehicle.traffic,doorOpen:door>0,wrecked:vehicle.damage>=100});
+    this.paint.setHex(paint);
+    if(patrol)this.paint2.setHex(patrolDark);
+    else this.paint2.copy(this.paint).multiplyScalar(.55);
+    const hinge=sets.geometry.door;
+    set.write(this.body,door*hinge.sign,mask,hinge.hingeX,hinge.hingeZ,this.paint,this.paint2);
+
+    const wheelSet=wheels[lod];
+    const odometerSpin=(pose.odometer??vehicle.odometer)/wheelRadius;
+    for(const placement of manifest.wheels){
+      const left=placement.position[0]>0,frontAxle=placement.position[2]>0;
+      // wheelMotion order: front right, front left, rear right, rear left (the physics controller's).
+      const motion=vehicle.wheelMotion[(frontAxle?0:2)+(left?1:0)];
+      const travel=blend(motion.lastTravel,motion.travel,alpha);
+      const angle=!placement.steers?0:vehicle.occupied?blend(motion.lastAngle,motion.angle,alpha):steer;
+      const spin=vehicle.occupied?motion.lastSpin+angleDelta(motion.lastSpin,motion.spin)*alpha:odometerSpin;
+      this.local.makeRotationY(angle+(placement.flipped?Math.PI:0));
+      this.local.setPosition(placement.position[0],placement.position[1]+travel,placement.position[2]);
+      this.wheel.multiplyMatrices(this.body,this.local);
+      wheelSet.write(this.wheel,placement.flipped?-spin:spin);
+    }
+    return true;
+  }
+
+  finish(){
+    this.assigner.finish();
+    this.drawn[0]=this.drawn[1]=0;
+    for(const sets of this.kinds.values())sets.lods.forEach((set,lod)=>{this.drawn[lod]+=set.count;set.finish(this.shown)});
+    if(this.wheels)for(const set of this.wheels)set.finish(this.shown);
+    if(this.tracks.size>256)this.tracks.clear();
+  }
+
+  /** Ultra: the near (LOD0) cars cast cascade shadows; everything else keeps the contact blobs. */
+  private applyShadows(){
+    const cast=this.budget.vehicles.castShadows;
+    for(const sets of this.kinds.values())sets.lods[0].body.castShadow=cast;
+    if(this.wheels)this.wheels[0].mesh.castShadow=cast;
+  }
+
+  setBudget(budget:RealismBudget){
+    this.budget=budget;
+    this.applyShadows();
+    const v=budget.vehicles;
+    this.assigner.setCaps({lod0:Math.min(v.lod0,kindCapacity[0]),lod0Range:v.lod0Range,
+      lod1:Math.min(v.lod1,kindCapacity[1]),lod1Range:v.lod1Range});
+  }
+
+  setVisible(visible:boolean){
+    this.shown=visible;
+    for(const sets of this.kinds.values())for(const set of sets.lods)set.setShown(visible);
+    if(this.wheels)for(const set of this.wheels)set.setShown(visible);
+  }
+
+  /** The glb paint surface for primitive decals: half-width at the decal line and the roof top. */
+  decalSurface(kind:string){
+    return isBodyKind(kind)?this.kinds.get(kind)?.geometry.decal:undefined;
+  }
+
+  stats():VehicleBodiesStats{
+    return {ready:!this.failed&&!!this.wheels&&this.kinds.size===bodyKinds.length,lod0:this.drawn[0],lod1:this.drawn[1],
+      bytesLoaded:this.bytes};
+  }
+
+  dispose(){
+    if(this.disposed)return;
+    this.disposed=true;
+    this.abort.abort();
+    for(const sets of this.kinds.values())for(const set of sets.lods)set.dispose();
+    this.kinds.clear();
+    if(this.wheels)for(const set of this.wheels)set.dispose();
+    this.wheels=null;
+    for(const material of Object.values(this.materials))material.dispose();
+  }
 }
 
 export function createVehicleBodies(context:VehicleBodiesContext):VehicleBodiesHook{
