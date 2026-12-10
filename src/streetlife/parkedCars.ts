@@ -117,6 +117,8 @@ function footprintTexture(){
 export class ParkedCars {
   private readonly kinds=new Map<string,Kind>();
   private weights:Record<string,number>={};
+  /** Loaded body kinds in manifest order (not load-completion order), so seeded picks match on every run. */
+  private order:string[]=[];
   private readonly material=createCarMaterial('body');
   private readonly shadows:T.InstancedMesh;
   private readonly grid=new PointGrid(parkedSlots,64);
@@ -193,6 +195,7 @@ export class ParkedCars {
           rack:/wagon|pickup/i.test(name)});
       }));
       wheel.dispose();
+      this.order=names.filter(k=>this.kinds.has(k));
       if(!this.kinds.size)throw new Error('no parked body loaded');
     }catch(error){
       if(!this.disposed){this.failed=true;console.warn('Parked cars unavailable',error)}
@@ -208,7 +211,7 @@ export class ParkedCars {
   private placement(slot:ParkedSlot):Placed|undefined{
     let placed=this.placed.get(slot);
     if(placed)return placed;
-    const names=[...this.kinds.keys()];
+    const names=this.order;
     if(!names.length)return undefined;
     const kind=weighted(names,k=>this.weights[k]??0,hash(slot.seed*31+7));
     const paint=weighted(parkedPaints,p=>p.weight,hash(slot.seed*17+11)).hex;
