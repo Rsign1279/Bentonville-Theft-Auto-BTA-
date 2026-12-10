@@ -9,6 +9,7 @@
 import {buildings,edges,nodes} from '../world/mapData';
 import {ground,parkingJunctionClearance,parkingLots,type KeepoutSite,type StreetStrip} from '../world/r3Sites';
 import {sites as placeSites} from '../places/sites';
+import {sites as lampSites} from '../nightlights/sites';
 
 /** One parked car. yaw faces the car's nose (+z local) along (sin yaw, cos yaw). */
 export type ParkedSlot=KeepoutSite&Readonly<{yaw:number;seed:number;street:string}>;
@@ -112,7 +113,10 @@ function streetSlots(street:Street,seedBase:number){
       const yaw=street.axis==='x'?(side<0?0:Math.PI):(side>0?Math.PI/2:-Math.PI/2);
       const jitter=(hash(seed*7+3)-.5)*.05;
       const shift=(hash(seed*13+5)-.5)*.6,lateral=(hash(seed*5+1)-.5)*.16;
-      slots.push({x:street.axis==='x'?x+lateral:x+shift,z:street.axis==='x'?z+shift:z+lateral,
+      const px=street.axis==='x'?x+lateral:x+shift,pz=street.axis==='x'?z+shift:z+lateral;
+      // Package B's kerb-line lamp posts (1.3 m behind the kerb) keep their 0.3 m keep-out gap.
+      if(lampSites.some(l=>Math.hypot(l.x-px,l.z-pz)<l.radius+carRadius+.3))continue;
+      slots.push({x:px,z:pz,
         radius:carRadius,solid:true,zone:'parking',yaw:yaw+jitter,seed,street:street.name,label:`${street.name} parked car`});
     }
   }
