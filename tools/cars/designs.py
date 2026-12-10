@@ -4,7 +4,7 @@ rest is original styling (no real model, badge or grille is reproduced)."""
 
 # Visual roof heights below the gameplay roof (round three): sports bodies sit lower than their
 # collision boxes so they read as low cars. The chassis, wheelbase and wheels do not change.
-VISUAL_ROOF = {'Sprint': 1.34, 'GT': 1.28}
+VISUAL_ROOF = {'Sprint': 1.335, 'GT': 1.265}
 
 
 def courier(s):
@@ -102,7 +102,7 @@ def wagon_fascia():
         dict(front=True, s=((-.42, .42), (-.455, .455)), y=(.488, .745), style=S['gloss_black'], lift=.0045, n=(16, 3), name='grille_bezel'),
         dict(front=True, s=((-.40, .40), (-.435, .435)), y=(.50, .732), style=S['grille'], lift=.008, skirt=S['gloss_black'], depth=.004, n=(16, 4), name='grille'),
         dict(front=True, s=((-.92, .92), (-.95, .95)), y=(.205, .30), style=S['trim'], lift=.003, n=(18, 1), name='lower_trim'),
-        dict(front=True, s=((-.48, .48), (-.56, .56)), y=(.31, .44), style=S['grille'], lift=.006, skirt=S['gloss_black'], n=(14, 2), name='intake'),
+        dict(front=True, s=((-.48, .48), (-.56, .56)), y=(.31, .44), style=S['grille'], lift=.006, skirt=S['gloss_black'], n=(14, 2), name='intake', relief_n=6),
         dict(front=True, s=((-.40, .40), (-.44, .44)), y=(.215, .285), style=S['rim'], lift=.007, skirt=S['trim'], n=(10, 1), name='skid'),
         dict(front=True, s=((.66, .76), (.70, .82)), y=(.34, .50), style=S['grille'], lift=.004, skirt=S['gloss_black'], n=(3, 3), mirror=True, name='curtain'),
         dict(kind='ribbon', front=False, s=(-.40, .40), y=1.012, width=.014, lift=.007, style=S['taillamp']),
@@ -133,7 +133,7 @@ def sprint(s):
     L = s['length']; Lh = L / 2; B = s['chassisWidth'] / 2 - .075
     return common(
         s, name='Sprint', klass='sport hatchback (2-door)',
-        floor=.14, sill=.27, shoulder=.78, belt=.89, ytop=1.0, core_top=.57, arch_r=.398,
+        floor=.14, sill=.27, shoulder=.78, belt=.89, ytop=1.0, core_top=.57, arch_r=.408,
         side_lower=[(.09, .90), (.18, .945), (.26, .97), (.34, .985), (.42, .985), (.50, .99), (.60, .998), (.70, 1.0), (.80, .999)],
         side_upper=[(.80, .999), (.83, .975), (.88, .955), (.95, .92), (1.04, .84)],
         top=[(-Lh, .78), (-Lh + .04, .895), (-Lh + .10, .92), (-1.90, .925), (-1.80, .92), (-1.70, .91),
@@ -188,7 +188,7 @@ def gt(s):
     L = s['length']; Lh = L / 2; B = s['chassisWidth'] / 2 - .075
     return common(
         s, name='GT', klass='sports coupe / grand tourer (2-door)',
-        floor=.13, sill=.25, shoulder=.72, belt=.83, ytop=.95, core_top=.53, arch_r=.398,
+        floor=.13, sill=.25, shoulder=.72, belt=.83, ytop=.95, core_top=.53, arch_r=.412,
         side_lower=[(.08, .89), (.16, .94), (.24, .966), (.32, .982), (.40, .985), (.48, .99), (.57, .998), (.66, 1.0), (.74, .999)],
         side_upper=[(.74, .999), (.77, .972), (.82, .95), (.89, .91), (.98, .82)],
         top=[(-Lh, .76), (-Lh + .04, .86), (-Lh + .10, .885), (-1.95, .89), (-1.85, .88), (-1.75, .865),

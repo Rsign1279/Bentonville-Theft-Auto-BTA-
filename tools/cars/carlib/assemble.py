@@ -89,7 +89,7 @@ def lamp_surround(hull, front, spec, nu, w, style, lift=.009):
     return ring(hull, front, S, Y, lift, style, 'lamp_surround')
 
 
-def grille_relief(hull, pc, nu, style, lip=.02, w=.018, slats=2):
+def grille_relief(hull, pc, nu, style, lip=.011, w=.018, slats=2):
     """Raised lip round a grille opening plus horizontal slats, so the grille reads recessed."""
     (a0, b0), (a1, b1) = pc['s']
     ylo, yhi = pc['y']
