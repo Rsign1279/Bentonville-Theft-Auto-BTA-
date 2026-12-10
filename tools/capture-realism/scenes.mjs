@@ -231,6 +231,9 @@ export const scenes = {
       return { camera: { eye, aim, hour }, shots: [{ name: 'fountain' }] };
     },
   },
+  // Round three (plan section 3.1 item 5): fixed cameras on Bentonville places.
+  ...roundThreeScenes(),
+
   'wet-road-night': {
     group: 'weather',
     dirtiesWeather: true,
@@ -351,6 +354,43 @@ async function carHit(s) {
 }
 
 export const sceneOrder = Object.keys(scenes);
+
+/**
+ * Round-three scenes: a fixed camera (eye -> aim, game hour), traffic cleared,
+ * the player on foot 8 m behind the eye (out of shot). Cameras come from the
+ * round-three planner survey.
+ */
+function roundThreeScenes() {
+  const day = 16.15, night = 21.3;
+  const table = {
+    'momentary-day': [[395, 5, 548], [450, 5, 480], day],
+    'momentary-night': [[395, 5, 548], [450, 5, 480], night],
+    'market-8th': [[400, 2.2, 552], [447, 3, 520], day],
+    'museum-grounds': [[201, 17, -652], [332, 5, -752], day],
+    'museum-arrival': [[428, 2.2, -600], [429, 3, -660], day],
+    greenway: [[150, 1.7, -327], [175, 1.4, -485], day],
+    'coler-trail': [[-963, 1.7, 965], [-1030, 1.2, 984], day],
+    'walton-day': [[-357, 2.6, 20], [-362, 1.6, 140], day],
+    'walton-night': [[-357, 2.6, 20], [-362, 1.6, 140], night],
+    'main-street-south': [[36, 2.2, 110], [36, 2, 300], day],
+    'residential-walk': [[596, 1.7, 232], [640, 1.6, 262], day],
+    compton: [[98, 1.8, -282], [113, 1.4, -325], day],
+    'heist-corner': [[176, 6, 150], [168, .5, 161], day],
+    'five-dime': [[-22, 1.75, 2], [-49, 3.2, 5], day],
+    'ozark-edge': [[-1541, 3, 560], [-1540, 2, 700], day],
+    'region-aerial': [[300, 120, 720], [450, 0, 490], day],
+  };
+  return Object.fromEntries(Object.entries(table).map(([id, [eye, aim, hour]]) => [id, {
+    group: 'round-three',
+    async run(s) {
+      const dx = aim[0] - eye[0], dz = aim[2] - eye[2], length = Math.hypot(dx, dz) || 1;
+      const player = [eye[0] - dx / length * 8, eye[2] - dz / length * 8, Math.atan2(dx, dz)];
+      await view(s, { eye, aim, hour, player });
+      await s.settle();
+      return { camera: { eye, aim, hour, player }, shots: [{ name: id }] };
+    },
+  }]));
+}
 export { TAU };
 
 async function carHitHook(s) {
