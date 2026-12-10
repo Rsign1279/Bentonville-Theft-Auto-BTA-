@@ -21,7 +21,7 @@ import type {LeadAppearance} from '../entities/leadAppearance';
 import type {Player} from '../entities/player';
 import {appearanceFor,seedFor,type VariantInfo} from './appearance';
 import {solveTwoBone} from './ik';
-import {bendBody} from './pose';
+import {bendBody,runArms} from './pose';
 import type {Rig} from './pool';
 import type {PlayerDriver} from './types';
 
@@ -39,6 +39,8 @@ export const leadFoot={
 
 /** Gait speeds (m/s) where the clips hand over, matching PlayerGait's blends. */
 export const gaitBlend={idle:[.08,.75],run:[2.15,4.15]} as const;
+/** Gait speeds (m/s) over which jogging and running arms (bent elbows, curled hands) fade in. */
+export const runArmsBlend=[1.9,3.1] as const;
 /** Seconds of the jump clip mapped onto the game's jump, from its events. */
 export const jumpClip={takeoff:.799,apex:1.0202,touchdown:1.2563} as const;
 export const landClip={touchdown:.2368,settled:.9464} as const;
@@ -138,7 +140,7 @@ export class SkinnedPlayerDriver implements PlayerDriver {
   private readonly weights:DriverWeights={idle:1,walk:0,run:0,air:0,land:0};
   private readonly rootTracks=new Map<T.AnimationClip,T.Interpolant|null>();
   /** Per-frame debug read-out for tests and the verify harness. */
-  readonly debug={drop:0,ikError:0,weights:this.weights,clip:'' as string};
+  readonly debug={drop:0,ikError:0,runArms:0,weights:this.weights,clip:'' as string};
 
   constructor(private readonly variants:()=>readonly VariantInfo[]|undefined=()=>undefined){}
 
@@ -332,6 +334,12 @@ export class SkinnedPlayerDriver implements PlayerDriver {
       }
     }
     this.debug.ikError=error;
+
+    // Jogging and running: elbows bent, hands curled (the run clip's forward hand is open and reaching).
+    const arms=smooth(runArmsBlend[0],runArmsBlend[1],gait.speed)*(1-w.air)*(1-gait.gestureAmount);
+    this.debug.runArms=arms;
+    if(arms>0)g.updateMatrixWorld(true);
+    runArms(g,rig.byName,arms);
 
     // Street gestures reach for the gait's hand targets.
     if(gait.gestureAmount>0){
