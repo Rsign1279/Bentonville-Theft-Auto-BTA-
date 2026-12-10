@@ -313,6 +313,7 @@ const authored:readonly Spec[]=[
   sign('feed-seed',1024,192,'BENTON FEED & SEED',{bg:'#7a3a26',fg:'#f6e8c8',spacing:.05,sub:'FEED · SEED · FENCING · TACK',subFg:'#efd7a5'}),
   sign('hilltop-tire',768,192,'HILLTOP TIRE',{bg:'#1c2a3a',fg:'#f4d04a',spacing:.08,sub:'ALIGNMENT · BRAKES · OIL',subFg:'#d9dde2'}),
   sign('truck-corral',1024,192,'71 TRUCK CORRAL',{bg:'#f4f1e8',fg:'#a6261e',spacing:.05,sub:'QUALITY USED TRUCKS',subFg:'#1c2a3a',border:'#a6261e'}),
+  sign('storage',768,160,'RIDGELINE STORAGE',{bg:'#24343c',fg:'#f2efe6',spacing:.05,sub:'CLIMATE CONTROLLED · BOATS · RV',subFg:'#9fd0c8'}),
   sign('chapel',512,160,'OAK HILL CHAPEL',{bg:'#f2efe6',fg:'#2b3a4a',font:SERIF,weight:'600',sub:'ALL ARE WELCOME',subFg:'#6b5a3a'}),
   welcome,pennants,
   // Main Street
@@ -334,7 +335,7 @@ export function atlasText():string[]{
     'TRAILSIDE TACOS','HOLLER DOGS','CREEKSIDE CREPES','CRYSTAL BRIDGES','MUSEUM  ·  TRAILS  ·  GROUNDS','ART TRAIL',
     'COLER PRESERVE','TRAILHEAD · RIDE · HIKE · RUN','CREEKSIDE COFFEE','RIDE RIGHT','START  ·  FLOW LINE','COLER TRAILS',
     'GREENWAY','Crystal Bridges','Downtown Square','Compton Gardens','8th Street Market','Coler Preserve','BIKE FIX STATION',
-    'TRAIL XING','OZARK FUEL','BENTON FEED & SEED','HILLTOP TIRE','71 TRUCK CORRAL','OAK HILL CHAPEL','WELCOME TO',
+    'TRAIL XING','OZARK FUEL','BENTON FEED & SEED','HILLTOP TIRE','71 TRUCK CORRAL','RIDGELINE STORAGE','CLIMATE CONTROLLED · BOATS · RV','OAK HILL CHAPEL','WELCOME TO',
     'BENTONVILLE','ARKANSAS','DOWNTOWN','HISTORIC','MAIN ST','BIRCH ST','CEDAR ST','PARK AVE','PINE ST',
   ];
 }

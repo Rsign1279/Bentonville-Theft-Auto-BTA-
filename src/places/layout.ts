@@ -126,6 +126,7 @@ export const walton={
   feed:{x:-381.5,z:77.5,w:13,d:19,h:6.4},
   tire:{x:-336,z:82,w:12,d:15,h:5.6},
   corral:{x0:-346,x1:-309,z0:176,z1:218},
+  storage:{x:-383,z:146,w:9,d:20,h:3.3},
   chapel:{x:-338,z:-100,w:11,d:17,h:6.5},
   monument:{x:-345,z:662,yaw:Math.PI},
   poles:[[-371.5,65.5,'ozark-fuel'],[-371.5,90,'feed-seed'],[-345.5,94,'hilltop-tire'],[-346.5,178,'truck-corral']] as const,
@@ -238,6 +239,7 @@ export function placements():Placement[]{
   out.push(P('walton','fuel kiosk',w.fuel.x+awayFromWalton(w.fuel.x)*11,w.fuel.z+1,6,8,3.6));
   out.push(P('walton','feed store',w.feed.x,w.feed.z,w.feed.w,w.feed.d,w.feed.h));
   out.push(P('walton','tire shop',w.tire.x,w.tire.z,w.tire.w,w.tire.d,w.tire.h));
+  out.push(P('walton','self storage',w.storage.x,w.storage.z,w.storage.w,w.storage.d,w.storage.h));
   out.push(P('walton','corral office',-318,224,7,5,3.2));
   out.push(P('walton','chapel',w.chapel.x,w.chapel.z,w.chapel.w,w.chapel.d,w.chapel.h));
   for(const [x,z] of w.poles)out.push(P('walton','pole sign',x,z,.5,.5,9,0,true,1,'cylinder'));

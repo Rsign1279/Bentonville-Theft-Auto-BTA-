@@ -273,7 +273,7 @@ export function buildGreenway(k:Kit,c:BuildContext){
 // Walton Blvd / US-71B strip.
 export function buildWalton(k:Kit,c:BuildContext){
   const g=c.ground;
-  fuelStation(k,c);feedStore(k,c);tireShop(k,c);truckCorral(k,c);chapel(k,c);
+  fuelStation(k,c);feedStore(k,c);tireShop(k,c);truckCorral(k,c);chapel(k,c);storage(k,c);
   for(const [x,z,cell] of walton.poles)poleSign(k,c,x,z,cell);
   // Welcome monument (city name only).
   const m=walton.monument,f=frame(m.x,g(m.x,m.z),m.z,m.yaw);
@@ -383,6 +383,29 @@ function feedStore(k:Kit,c:BuildContext){
     }
     for(const [bx,bz] of [[-W/2-1.6,1.2],[-W/2-1.6,-.4],[-W/2-1.6,.4]] as const)k.bar('matte',lp(f,bx,.75,bz-.75),lp(f,bx,.75,bz+.75),1.5,0xc9a85f,undefined,10);
   });
+}
+
+function storage(k:Kit,c:BuildContext){
+  const s=walton.storage,y=c.ground(s.x,s.z),dir=awayFromWalton(s.x),f=frame(s.x,y,s.z,-dir*Math.PI/2),W=s.d,D=s.w,h=s.h;
+  // local x along the frontage, local +z toward Walton.
+  k.patch(s.x-dir*(D/2+3),s.z,6,W+2,0,0x8f8e8a,c.ground,.05,3);
+  k.box('matte',0,h/2,0,W,h,D,0xd8d4ca,f);
+  k.box('matte',0,h+.18,0,W+.4,.36,D+.4,0x24343c,f);
+  const n=6,bay=W/n;
+  for(let i=0;i<n;i++){
+    const u=-W/2+bay*(i+.5);
+    k.box('matte',u,1.3,D/2+.03,bay-.7,2.6,.06,0x2f7f86,f);
+    k.at(2,()=>{for(let j=1;j<9;j++)k.box('matte',u,j*.29,D/2+.07,bay-.72,.025,.02,0x256a70,f)});
+    k.box('matte',u,2.75,D/2+.04,bay-.5,.12,.08,0xc9c5bb,f);
+    k.at(2,()=>k.box('lit',u,3.0,D/2+.14,.3,.1,.2,0x7a756a,f,{night:warmWhite}));
+  }
+  for(let i=0;i<=n;i++)k.box('matte',-W/2+bay*i,h/2,D/2+.05,.18,h,.1,0xbdb8ad,f);
+  // Sign band on the north end, facing up the boulevard.
+  const e=-dir;// local x sign of the north end
+  k.box('matte',e*(W/2+.06),h-.2,0,.1,1.25,D-1,0x24343c,f);
+  k.panelIn(f,c.atlas.cell('storage'),e*(W/2+.12),h-.2,0,D-1.3,(D-1.3)*.208,e*Math.PI/2,.8);
+  k.box('matte',0,h-.25,D/2+.05,W*.5,.9,.08,0x24343c,f);
+  k.panelIn(f,c.atlas.cell('storage'),0,h-.25,D/2+.1,W*.48,W*.48*.208,0,.8);
 }
 
 function tireShop(k:Kit,c:BuildContext){
