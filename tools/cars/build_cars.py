@@ -201,7 +201,7 @@ def car_facts(d, s):
         wheels=wheels,
         door=dict(side=-1, hinge=[round(hx + .01, 4), 0.0, round(zf, 4)], axis=[0, 1, 0], openSign=1,
                   maxAngle=s['door']['maxAngle'], frontZ=round(zf, 4), rearZ=round(d['door_mid'], 4)),
-        lamps=d.get('lamp_points', {}),
+        **({'lamps': d['lamp_points']} if d.get('lamp_points') else {}),
     )
 
 

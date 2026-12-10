@@ -60,7 +60,7 @@ def materials(paint, paint2, debug=False, night=False):
     M[S['headlamp']] = principled('headlamp', (.95, .95, .95), rough=.2, emission=(1, .97, .9), emit=1.5 + lamp_on * 8, backface_debug=debug)
     M[S['lamp_housing']] = principled('lamp_housing', (.55, .56, .58), metallic=1, rough=.18, backface_debug=debug)
     M[S['lens']] = principled('lens', (1, 1, 1), rough=.01, transmission=1.0, ior=1.49)
-    M[S['taillamp']] = principled('taillamp', (.42, .015, .012), rough=.25, emission=(1, .05, .03), emit=.25 + lamp_on * 3, backface_debug=debug)
+    M[S['taillamp']] = principled('taillamp', (.42, .015, .012), rough=.25, emission=(1, .05, .03), emit=.8 + lamp_on * 3, backface_debug=debug)
     M[S['tail_lens']] = principled('tail_lens', (.8, .05, .04), rough=.02, transmission=.9, ior=1.49)
     M[S['indicator']] = principled('indicator', (.65, .3, .02), rough=.25, backface_debug=debug)
     M[S['reverse']] = principled('reverse', (.85, .85, .85), rough=.15, backface_debug=debug)
@@ -103,7 +103,7 @@ def part_object(name, part, mats, ao_tint=True):
     return ob
 
 
-def world_and_lights(sun_dir=(-.45, -.55, .70), sun_strength=3.2):
+def world_and_lights(sun_dir=(-.45, -.55, .70), sun_strength=2.6):
     sc = bpy.context.scene
     w = bpy.data.worlds.new('studio'); sc.world = w
     w.use_nodes = True
@@ -150,6 +150,20 @@ def world_and_lights(sun_dir=(-.45, -.55, .70), sun_strength=3.2):
     so.rotation_mode = 'XYZ'
     import mathutils
     so.rotation_euler = mathutils.Vector(tuple(-d)).to_track_quat('-Z', 'Y').to_euler()
+    # softboxes: a long overhead strip and two side strips, so paint shows highlight lines
+    import mathutils
+    for nm, loc, size, energy, aim in [('box_top', (0, 0, 6.0), (2.2, 9.0), 260, (0, 0, 0)),
+                                       ('box_l', (6.5, 2.0, 2.4), (1.2, 8.0), 140, (0, 0, .6)),
+                                       ('box_r', (-6.5, -2.5, 2.8), (1.2, 8.0), 90, (0, 0, .6))]:
+        L = bpy.data.lights.new(nm, 'AREA'); L.shape = 'RECTANGLE'
+        L.size, L.size_y = size; L.energy = energy; L.color = (1, .99, .97)
+        o = bpy.data.objects.new(nm, L); sc.collection.objects.link(o)
+        o.location = loc
+        o.rotation_euler = (mathutils.Vector(aim) - mathutils.Vector(loc)).to_track_quat('-Z', 'Y').to_euler()
+        try:
+            o.visible_camera = False
+        except Exception:
+            pass
     # ground: light concrete, large
     me = bpy.data.meshes.new('ground')
     s = 40

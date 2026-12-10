@@ -112,15 +112,15 @@ def wagon_fascia():
 def wagon_extras(hull, d, lod):
     from carlib.prims import tube, superquadric
     g = d['gh']; O = []
-    x = g['wr'] - .07; y = g['yr'] + .055
-    z0 = g['zf1'] - .02; z1 = g['zr1'] + .06
+    x = g['wr'] - .07; y = g['yr'] + .045
+    z0 = g['zf1'] - .13; z1 = g['zr1'] + .13
     for sgn in (1, -1):
         zs = np.linspace(z0, z1, 10 if lod == 0 else 3)
         ys = y + .012 * np.sin(np.linspace(0, np.pi, len(zs)))
         path = np.stack([np.full_like(zs, sgn * x), ys, zs], 1)
         O.append(tube(path, .014, 8 if lod == 0 else 4, STYLE_IDS['gloss_black'], name='rail'))
         for z in (z0 + .06, z1 - .06):
-            O.append(superquadric((sgn * x, y - .028, z), (.016, .03, .05), .5, .5, 3, 6, STYLE_IDS['gloss_black'], name='rail_foot'))
+            O.append(superquadric((sgn * x, y - .024, z), (.016, .03, .05), .5, .5, 3, 6, STYLE_IDS['gloss_black'], name='rail_foot'))
     return O, []
 
 
@@ -148,7 +148,7 @@ def sprint(s):
                 black_pillars=('pillar1',)),
         det=dict(
             head=dict(s0=.36, s1=1.04, ylo=lerp_fn(.36, 1.04, .585, .605, 1.3), yhi=lerp_fn(.36, 1.04, .645, .68), style=head_style_modern),
-            tail=dict(s0=.32, s1=1.10, ylo=lerp_fn(.32, 1.10, .77, .74), yhi=lerp_fn(.32, 1.10, .845, .865, .8), style=tail_style_modern),
+            tail=dict(s0=.30, s1=1.10, ylo=lerp_fn(.30, 1.10, .715, .675), yhi=lerp_fn(.30, 1.10, .855, .875, .8), style=tail_style_modern),
             fascia=sprint_fascia(), trunk_line=.70, hood_x=.17,
         ),
     )
@@ -162,7 +162,7 @@ def sprint_fascia():
         dict(front=True, s=((-.42, .42), (-.56, .56)), y=(.20, .47), style=S['grille'], lift=.008, skirt=S['gloss_black'], depth=.004, n=(20, 4), name='grille'),
         dict(front=True, s=((.64, .80), (.68, .87)), y=(.22, .44), style=S['grille'], lift=.004, skirt=S['gloss_black'], n=(4, 3), mirror=True, name='side_intake'),
         dict(front=True, s=((-.90, .90), (-.93, .93)), y=(.148, .19), style=S['gloss_black'], lift=.006, skirt=S['trim'], n=(18, 1), name='splitter'),
-        dict(kind='ribbon', front=False, s=(-.34, .34), y=.79, width=.014, lift=.007, style=S['taillamp']),
+        dict(kind='ribbon', front=False, s=(-.32, .32), y=.80, width=.022, lift=.007, style=S['taillamp']),
         dict(front=False, s=((-.185, .185), (-.185, .185)), y=(.505, .695), style=S['gloss_black'], lift=.003, n=(4, 2), name='plate_recess'),
         dict(front=False, s=((-.155, .155), (-.155, .155)), y=(.523, .678), style=S['plate'], lift=.008, skirt=S['gloss_black'], n=(4, 1), name='plate'),
         dict(front=False, s=((-.72, .72), (-.82, .82)), y=(.15, .345), style=S['trim'], lift=.004, n=(16, 2), name='diffuser'),
@@ -203,7 +203,7 @@ def gt(s):
                 black_pillars=('pillar1',)),
         det=dict(
             head=dict(s0=.32, s1=1.0, ylo=lerp_fn(.32, 1.0, .54, .56, 1.3), yhi=lerp_fn(.32, 1.0, .585, .625), style=head_style_modern),
-            tail=dict(s0=.56, s1=1.10, ylo=lerp_fn(.56, 1.10, .745, .72), yhi=lerp_fn(.56, 1.10, .79, .80, .8), style=tail_style_modern),
+            tail=dict(s0=.40, s1=1.10, ylo=lerp_fn(.40, 1.10, .70, .665), yhi=lerp_fn(.40, 1.10, .795, .81, .8), style=tail_style_modern),
             fascia=gt_fascia(), trunk_line=.66, hood_x=.15,
         ),
     )
@@ -216,7 +216,7 @@ def gt_fascia():
         dict(front=True, s=((-.50, .50), (-.66, .66)), y=(.18, .40), style=S['grille'], lift=.008, skirt=S['gloss_black'], depth=.004, n=(22, 4), name='grille'),
         dict(front=True, s=((.74, .88), (.78, .96)), y=(.20, .42), style=S['grille'], lift=.004, skirt=S['gloss_black'], n=(4, 3), mirror=True, name='side_intake'),
         dict(front=True, s=((-.90, .90), (-.93, .93)), y=(.135, .172), style=S['gloss_black'], lift=.007, skirt=S['trim'], n=(18, 1), name='splitter'),
-        dict(kind='ribbon', front=False, s=(-.58, .58), y=.772, width=.012, lift=.007, style=S['taillamp'], n=30),
+        dict(kind='ribbon', front=False, s=(-.40, .40), y=.752, width=.018, lift=.007, style=S['taillamp'], n=30),
         dict(front=False, s=((-.185, .185), (-.185, .185)), y=(.475, .665), style=S['gloss_black'], lift=.003, n=(4, 2), name='plate_recess'),
         dict(front=False, s=((-.155, .155), (-.155, .155)), y=(.493, .648), style=S['plate'], lift=.008, skirt=S['gloss_black'], n=(4, 1), name='plate'),
         dict(front=False, s=((-.80, .80), (-.88, .88)), y=(.14, .33), style=S['trim'], lift=.004, n=(16, 2), name='diffuser'),
@@ -317,7 +317,7 @@ def head_style_modern(u, v):
 
 def tail_style_modern(u, v):
     st = _np.full(u.shape, _S['taillamp'])
-    st[(v > .34) & (v < .62) & (u < .80)] = _S['gloss_black']
-    st[(u > .06) & (u < .26) & (v < .30)] = _S['reverse']
-    st[(u > .30) & (u < .45) & (v < .30)] = _S['indicator']
+    st[(v > .44) & (v < .56) & (u < .78)] = _S['gloss_black']
+    st[(u > .08) & (u < .22) & (v < .26)] = _S['reverse']
+    st[(u > .25) & (u < .36) & (v < .26)] = _S['indicator']
     return st
