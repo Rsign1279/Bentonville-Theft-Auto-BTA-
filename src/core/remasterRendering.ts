@@ -631,7 +631,7 @@ export function roadLampStrength() { return roadLamps.strength.value; }
  * neon streaks are added after it. Measured on wet-road-night: wet road stays
  * under 0.8 display luma outside the streak cores.
  */
-export const WET_SPECULAR_KNEE = .04;
+export const WET_SPECULAR_KNEE = .028;
 
 export function setLighting(wet: number, sky?: THREE.Color) {
   lighting.wet.value = Math.max(0, Math.min(1, wet));
@@ -944,7 +944,7 @@ const FRAG_STREET_SURFACE = `#include <map_fragment>
     // The night sky is dark: the film mostly hides the asphalt, it does not light it.
     vec3 rmSheen = rmSky * rmFresnel * ( .1 + .45 * rmWearAt.w ) * rmWetness;
     float rmLuma = dot( rmSheen, vec3( .2126, .7152, .0722 ) );
-    float rmKnee = rmSpecularKnee * .55 * ( 1.0 + 1.4 * rmWearAt.w );
+    float rmKnee = rmSpecularKnee * .79 * ( 1.0 + 1.4 * rmWearAt.w );
     diffuseColor.rgb += rmSheen * ( rmKnee * ( 1.0 - exp( - rmLuma / rmKnee ) ) / max( rmLuma, 1e-5 ) );
     if ( rmNeonStrength > 0.0 ) {
       for ( int i = 0; i < ${NEON_REFLECTION_SITES}; i++ ) {
@@ -1002,6 +1002,9 @@ const FRAG_SHEEN = `#include <lights_fragment_end>
         float along = dot( offset, axis );
         float across = offset.x * axis.y - offset.y * axis.x;
         float streak = exp( -across * across / ( site.z * site.z * 0.18 ) ) * exp( -max( along, 0.0 ) * 0.11 - max( -along, 0.0 ) * 1.6 );
+        #ifdef RM_GROUND
+        streak *= .7;
+        #endif
         reflectedLight.indirectSpecular += rmNeonColor[ i ] * streak * rmNeonStrength * rmGloss * ( 0.25 + rmFresnel ) * rmWetness * 1.6;
       }
     }
