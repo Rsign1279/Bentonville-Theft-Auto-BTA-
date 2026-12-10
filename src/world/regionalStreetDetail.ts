@@ -1,5 +1,6 @@
 import type {MapEdge, Point} from './mapData'
 import type {Fabric} from './props'
+import {breakaway,type BreakawayKind} from './breakaway'
 
 export type RegionalStreetFixture = Pick<MapEdge, 'kind' | 'name' | 'width'> & {
   a: Point
@@ -23,6 +24,14 @@ const arterialFurniture: readonly Furnishing[] = ['hydrant', 'light', 'speedSign
 const localFurniture: readonly Furnishing[] = ['mailbox', 'light', 'hydrant', 'speedSign', 'mailbox', 'bench']
 const priorLit = new Set(['Central Avenue', 'Main Street', 'Walton Blvd / US-71B'])
 const cedar = 0x796547, iron = 0x434d49
+/** Thin furniture that a hard hit knocks flat (breakaway.ts): radius and height of each piece. Lamps stay solid. */
+const breakaways: Partial<Record<Furnishing, Readonly<{kind: BreakawayKind; radius: number; height: number}>>> = {
+  hydrant: {kind: 'hydrant', radius: .24, height: .74},
+  mailbox: {kind: 'mailbox', radius: .3, height: 1.2},
+  speedSign: {kind: 'sign', radius: .24, height: 2.03},
+  waypost: {kind: 'marker', radius: .16, height: 1.3},
+  delineator: {kind: 'delineator', radius: .1, height: .92},
+}
 
 function furnishingAt(f: Fabric, kind: Furnishing, x: number, z: number, yaw: number, right: boolean, dirt: boolean, speed: number, software: boolean) {
   const sin = Math.sin(yaw), cos = Math.cos(yaw)
@@ -32,7 +41,10 @@ function furnishingAt(f: Fabric, kind: Furnishing, x: number, z: number, yaw: nu
       f.box(px, y, pz, w, h, d, tint, 'paint', yaw)
       return
     }
-    if (h >= .07 && y + h / 2 > .16) f.solids?.boxAt(px, y, pz, w, h, d, yaw)
+    if (h >= .07 && y + h / 2 > .16 && f.solids) {
+      f.solids.boxAt(px, y, pz, w, h, d, yaw)
+      breakaway.openPart(px, y, pz)
+    }
     // Coler already draws paint tiles for the trail. Side and seat faces live in that batch.
     for (const side of [-1, 1]) {
       if (w >= d * .60) f.shape('tile', px + sin * d * side / 2, y, pz + cos * d * side / 2, w, 1, h, tint, 'paint', yaw, 0, side * Math.PI / 2)
@@ -134,7 +146,10 @@ function drawStreetFixtures(f: Fabric, fixtures: readonly RegionalStreetFixture[
         const key = `${Math.floor(x / cellSize)},${Math.floor(z / cellSize)}`
         const used = occupancy.get(key) ?? 0
         if (used >= perCell || pointDistance(x, z) < sidewalk + footprint + .20 || canPlace && !canPlace(x, z, footprint)) continue
-        furnishingAt(f, model, x, z, yaw, side > 0, dirt, speed, software)
+        const piece = breakaways[model]
+        // A fabric without break-away support (a test stub) draws the piece as it was.
+        if (piece && f.breakable) f.breakable(piece.kind, x, z, 0, piece.radius, piece.height, () => furnishingAt(f, model, x, z, yaw, side > 0, dirt, speed, software))
+        else furnishingAt(f, model, x, z, yaw, side > 0, dirt, speed, software)
         occupancy.set(key, used + 1)
         break
       }
