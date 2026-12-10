@@ -30,6 +30,13 @@ const sirenWeights = [.5, .33, .24];
 
 export interface SirenCue { distance?: number; intensity?: number }
 
+/**
+ * What hit what. body: a vehicle strikes a person (thump, then hood metal and
+ * windscreen glass as the strike grows). land: a thrown body meets the ground.
+ * wall and traffic: the driven vehicle crashes (thump, crumpling metal, glass when hard).
+ */
+export type ImpactSound = 'body' | 'land' | 'wall' | 'traffic';
+
 interface SirenUnit {
   phase: number;
   rate: number;
@@ -67,6 +74,8 @@ export class AudioSystem {
   private load = 0;
   private power = 0;
   private rand: () => number;
+  private lastImpact: Record<ImpactSound, number> = { body: -1, land: -1, wall: -1, traffic: -1 };
+  private impactCount = 0;
 
   constructor(seed?: number) {
     const clock = typeof performance === 'undefined' ? 0 : performance.now();
@@ -315,6 +324,88 @@ export class AudioSystem {
       voice.onended=()=>{voice.disconnect();if(frequency===415)gain.disconnect()};
       voice.start(start);voice.stop(start+.29);
     }
+  }
+
+  /** Impact sounds started since load (for the ?verify proof). */
+  get impacts() { return this.impactCount; }
+
+  /**
+   * A synthesised impact: a 90 to 45 Hz body thump with a low-passed noise burst, plus
+   * metal and glass layers chosen by kind and strength (0..1). gain (0..1) is the level
+   * after distance; the timbre follows strength alone. Respects mute and pause.
+   */
+  impact(strength: number, kind: ImpactSound = 'body', gain = 1) {
+    const ctx = this.ctx;
+    if (!ctx || this.silent || this.stopped || ctx.state !== 'running') return false;
+    const s = clamp01(strength), level = clamp01(gain) * (kind === 'land' ? .5 : 1) * (.32 + .68 * s);
+    if (level < .01) return false;
+    const now = ctx.currentTime;
+    if (now - this.lastImpact[kind] < .045) return false;
+    this.lastImpact[kind] = now;
+    this.impactCount++;
+    const t = now + .004;
+    const out = this.bus(this.master, 1);
+    const nodes: AudioNode[] = [out];
+    let end = t + .4;
+    const envelope = (node: GainNode, peak: number, attack: number, decay: number, at = t) => {
+      node.gain.setValueAtTime(.0001, at);
+      node.gain.exponentialRampToValueAtTime(Math.max(.0002, peak), at + attack);
+      node.gain.exponentialRampToValueAtTime(.0001, at + attack + decay);
+      end = Math.max(end, at + attack + decay + .02);
+    };
+    const sources: AudioScheduledSourceNode[] = [];
+    const noise = (type: BiquadFilterType, from: number, to: number, q: number, peak: number, decay: number, at = t) => {
+      const src = ctx.createBufferSource(), filter = ctx.createBiquadFilter(), amp = ctx.createGain();
+      src.buffer = this.noise;
+      filter.type = type; filter.Q.value = q;
+      filter.frequency.setValueAtTime(from, at);
+      filter.frequency.exponentialRampToValueAtTime(to, at + decay);
+      envelope(amp, peak, .003, decay, at);
+      src.connect(filter); filter.connect(amp); amp.connect(out);
+      src.start(at, this.rand() * .7, decay + .05);
+      sources.push(src); nodes.push(src, filter, amp);
+    };
+    const tone = (type: OscillatorType, from: number, to: number, peak: number, decay: number, at = t, output: AudioNode = out) => {
+      const osc = ctx.createOscillator(), amp = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(from, at);
+      if (to !== from) osc.frequency.exponentialRampToValueAtTime(to, at + decay * .8);
+      envelope(amp, peak, .004, decay, at);
+      osc.connect(amp); amp.connect(output);
+      osc.start(at); osc.stop(at + decay + .03);
+      sources.push(osc); nodes.push(osc, amp);
+    };
+    const crash = kind === 'wall' || kind === 'traffic';
+    // Body: the low thump everyone hears first.
+    tone('sine', 90 + 30 * s, 45, .62 * level, .2 + .14 * s);
+    noise('lowpass', 1100 + 900 * s, 260, .7, .34 * level, .1 + .08 * s);
+    if (crash || (kind === 'body' && s > .28)) {
+      // Sheet metal: inharmonic partials through a resonant band, plus a gritty crunch.
+      const ring = ctx.createBiquadFilter();
+      ring.type = 'bandpass'; ring.frequency.value = crash ? 1250 : 1650; ring.Q.value = 1.6;
+      ring.connect(out); nodes.push(ring);
+      const metal = (crash ? .32 : .2) * level * (crash ? .5 + .5 * s : (s - .2) * 1.25);
+      for (const partial of [1, 2.37, 4.61]) {
+        const f = (crash ? 360 : 470) * partial * (.94 + this.rand() * .12);
+        tone('triangle', f, f * .93, metal / partial ** .4, .16 + .22 * s / partial, t + this.rand() * .012, ring);
+      }
+      noise('highpass', 2400, 1400, .8, (crash ? .3 : .16) * level * s, .07 + .12 * s);
+    }
+    if ((kind === 'body' && s > .5) || (crash && s > .55)) {
+      // Glass: a sharp crack, then scattered small pings.
+      noise('highpass', 5200, 3600, .9, .22 * level, .05, t + .01);
+      const pings = crash ? 9 : 5;
+      for (let i = 0; i < pings; i++) {
+        const at = t + .03 + this.rand() * (crash ? .42 : .22);
+        tone('sine', 2600 + this.rand() * 4400, 2400 + this.rand() * 3000, (.035 + .03 * this.rand()) * level, .03 + this.rand() * .05, at);
+      }
+    }
+    const last = sources[0];
+    last.onended = () => {
+      // The thump ends first; release the whole graph once the longest layer is done.
+      setTimeout(() => { for (const node of nodes) node.disconnect(); }, Math.max(0, (end - t) * 1000 - 150));
+    };
+    return true;
   }
 
   private chime(time: number, note: number, level: number) {
