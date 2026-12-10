@@ -138,6 +138,8 @@ const visitors:readonly [number,number,number,number][]=[
   [-10,.5,.6,0],[-11.25,1.4,2.3,2],[10,-8,1.5,4],[14,19,-1.6,5],
   [-6,19,-.8,6],[5,11,.35,3],[96,-121,.5,2],[127,-119,-2.4,0],
 ];
+/** Stable rig keys: one Ped instance draws every festival person. */
+const visitorKeys=visitors.map((_,i)=>`festival:${i}`);
 const budgets:Record<Shape,number>={box:450,round:60,lamp:40};
 
 function barrierParts({yaw,kind,w,d}:FestivalBarrier):Part[]{
@@ -215,8 +217,8 @@ export class FestivalDressing {
       if(blockade.kind==='garage'||blockade.kind==='dock'||!this.visible(camera,blockade,Math.max(blockade.w,blockade.d)*.60))continue;
       this.drawBarrier(models,blockade);
     }
-    if(objective&&this.visible(camera,objective,2))this.person(models,objective,elapsed,false,true);
-    if(escort&&this.visible(camera,escort,2))this.person(models,escort,elapsed,true,false);
+    if(objective&&this.visible(camera,objective,2))this.person(models,objective,elapsed,false,true,'festival:objective');
+    if(escort&&this.visible(camera,escort,2))this.person(models,escort,elapsed,true,false,'festival:escort');
     if(tail&&this.visible(camera,tail,3))this.tailCar(models,tail);
 
     for(const cluster of this.clusters){
@@ -225,10 +227,13 @@ export class FestivalDressing {
       for(const part of cluster.parts)this.part(models,part);
     }
     if(day==='fri')return;
-    for(const [x,z,yaw,variant] of visitors){
-      const phase=elapsed*.45+variant*1.21;
-      const pose={x:x+Math.sin(phase)*.72,z:z+Math.cos(phase)*.5,yaw:yaw+.20*Math.sin(phase),variant};
-      if(this.visible(camera,pose,2))this.person(models,pose,elapsed,variant%3===0,false);
+    for(const [index,[x,z,yaw,variant]] of visitors.entries()){
+      const phase=elapsed*.45+variant*1.21,walking=variant%3===0;
+      // Skinned visitors stand still or walk where they face; the primitive sway would read as sliding feet.
+      const pose=!models.skinned?{x:x+Math.sin(phase)*.72,z:z+Math.cos(phase)*.5,yaw:yaw+.20*Math.sin(phase),variant}:
+        walking?{x:x+Math.sin(phase)*.72,z:z+Math.cos(phase)*.5,yaw:Math.atan2(Math.cos(phase)*.72,-Math.sin(phase)*.5),variant}:
+          {x,z,yaw:yaw+.20*Math.sin(phase*.5),variant};
+      if(this.visible(camera,pose,2))this.person(models,pose,elapsed,walking,false,visitorKeys[index]);
     }
   }
 
@@ -247,14 +252,14 @@ export class FestivalDressing {
     models.part(...part);
   }
 
-  private person(models:Models,pose:FestivalPose,elapsed:number,walking:boolean,marker:boolean){
+  private person(models:Models,pose:FestivalPose,elapsed:number,walking:boolean,marker:boolean,key?:string){
     if(this.free.box<28||this.free.round<1)return;
     const {x,z,yaw=0,variant=3}=pose;
     const y=this.groundHeight(x,z),boxes=models.remaining('box'),rounds=models.remaining('round');
     this.actor.variant=variant;
     this.actor.life=elapsed;
     this.actor.draw(models,{x,y,z,yaw,stride:elapsed*4.7,pace:walking?.34:0,palette:detourCastLook(pose.name),
-      detail:this.free.round>=refinedPedestrianRoundParts});
+      detail:this.free.round>=refinedPedestrianRoundParts,key});
     this.free.box-=boxes-models.remaining('box');
     this.free.round-=rounds-models.remaining('round');
     if(marker){

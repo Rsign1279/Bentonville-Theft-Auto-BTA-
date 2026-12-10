@@ -5,7 +5,7 @@ import {drawFace} from '../entities/faces';
 
 type Action = 'walk'|'chat'|'guide'|'stretch';
 type Point = {x:number;z:number};
-type CrowdPose = Point & {y:number;yaw:number;stride:number;pace:number};
+type CrowdPose = Point & {y:number;yaw:number;stride:number;pace:number;key?:string};
 type Visitor = Point & {action:Action;angle:number;phase:number;variant:number;path?:'gardens'|'coler'|'market'};
 type Location = Point & {name:string;opens:number;closes:number;visitors:readonly Visitor[]};
 
@@ -114,6 +114,8 @@ function casualVisitor(models:Models,visit:Visitor,pose:CrowdPose,time:number,de
 export class RegionalCrowds {
   private readonly walkers = jackets.map((_,variant)=>new Ped(variant));
   private readonly pose:CrowdPose={x:0,y:0,z:0,yaw:0,stride:0,pace:0};
+  /** One stable key per visitor, so skinned rigs follow people rather than the shared Ped instances. */
+  private readonly keys=crowdLocations.map(location=>location.visitors.map((_,i)=>`crowd:${location.name}:${i}`));
   private readonly projection=new Matrix4();
   private readonly frustum=new Frustum();
   private readonly bound=new Sphere(undefined,1.45);
@@ -127,15 +129,16 @@ export class RegionalCrowds {
     if(!outdoor)return;
     const eye=camera.position;
     let needsFrustum=true;
-    for(const location of crowdLocations){
+    for(const [place,location] of crowdLocations.entries()){
       if(hour<location.opens||hour>=location.closes||
         (eye.x-location.x)**2+(eye.z-location.z)**2>groupRange**2)continue;
       if(needsFrustum){
         this.frustum.setFromProjectionMatrix(this.projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
         needsFrustum=false;
       }
-      for(const visitor of location.visitors){
+      for(const [index,visitor] of location.visitors.entries()){
         const pose=this.pose;
+        pose.key=this.keys[place][index];
         placeVisitor(visitor,time,pose);
         const rangeSq=(eye.x-pose.x)**2+(eye.z-pose.z)**2;
         if(rangeSq>maxRange**2)continue;
@@ -147,7 +150,8 @@ export class RegionalCrowds {
         const detail=rangeSq<detailRange**2;
         if(detail)this.stats.detailed++;
         if(visitor.action==='walk')this.walkers[visitor.variant].draw(models,pose);
-        else casualVisitor(models,visitor,pose,time,detail,wet);
+        // Standing visitors take a rig when one is free (an idle, not the scripted gesture).
+        else if(!models.skinned?.drawPed(this.walkers[visitor.variant],pose))casualVisitor(models,visitor,pose,time,detail,wet);
       }
     }
   }
