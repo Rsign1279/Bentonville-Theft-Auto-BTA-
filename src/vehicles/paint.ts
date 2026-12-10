@@ -1,0 +1,293 @@
+// Materials for the glb vehicles. Every surface of a car shares one physical
+// material; the per-vertex style id (COLOR_0.r) picks albedo, roughness,
+// metalness, clear coat and lamp emission in the shader, so a whole car is one
+// draw. Paint colours, door angle and lamp state arrive per instance.
+//
+// All three materials go through skyReflective() (and the sun glint), so they
+// read scene.environment: the sky probe today, and the local reflection probe
+// once that package switches it in.
+import * as T from 'three';
+import {skyReflective} from '../core/skyEnvironment';
+import {sunLobe} from '../entities/models';
+import {Lamp} from './lamps';
+
+export type CarMaterialKind='body'|'glass'|'wheel';
+
+const bit=(name:keyof typeof Lamp)=>`${Lamp[name].toFixed(1)}`;
+
+const vertexHead=/* glsl */`
+attribute vec4 carStyle;
+varying vec4 vCarStyle;
+varying vec3 vCarLocal;
+#ifdef CAR_DOOR
+attribute vec4 carState;
+#endif
+#ifdef CAR_PAINT
+attribute vec3 carPaint;
+attribute vec3 carPaint2;
+varying vec3 vCarPaint;
+varying vec3 vCarPaint2;
+varying float vCarMask;
+#endif
+#ifdef CAR_WHEEL
+attribute float wheelSpin;
+#endif
+`;
+
+const vertexNormal=/* glsl */`
+#include <beginnormal_vertex>
+vCarStyle = carStyle;
+#ifdef CAR_DOOR
+  // Driver door: rotate about the vertical hinge axis; + swings out toward -x.
+  float carDoor = carState.x * step(0.5, carStyle.y);
+  float carDoorC = cos(carDoor), carDoorS = sin(carDoor);
+  objectNormal = vec3(objectNormal.x * carDoorC + objectNormal.z * carDoorS, objectNormal.y,
+    -objectNormal.x * carDoorS + objectNormal.z * carDoorC);
+#endif
+#ifdef CAR_WHEEL
+  // Spin about the axle; the caliper (style 19) stays put.
+  float carStyleId = floor(carStyle.x * 255.0 + 0.5);
+  float carSpin = wheelSpin * (1.0 - step(18.5, carStyleId) * step(carStyleId, 19.5));
+  float carSpinC = cos(carSpin), carSpinS = sin(carSpin);
+  objectNormal.yz = vec2(objectNormal.y * carSpinC - objectNormal.z * carSpinS,
+    objectNormal.y * carSpinS + objectNormal.z * carSpinC);
+#endif
+#ifdef CAR_PAINT
+  vCarPaint = carPaint;
+  vCarPaint2 = carPaint2;
+  vCarMask = carState.y;
+#endif
+`;
+
+const vertexPosition=/* glsl */`
+#include <begin_vertex>
+vCarLocal = transformed;
+#ifdef CAR_DOOR
+  vec2 carHinge = transformed.xz - carState.zw;
+  transformed.xz = carState.zw + vec2(carHinge.x * carDoorC + carHinge.y * carDoorS,
+    -carHinge.x * carDoorS + carHinge.y * carDoorC);
+#endif
+#ifdef CAR_WHEEL
+  transformed.yz = vec2(transformed.y * carSpinC - transformed.z * carSpinS,
+    transformed.y * carSpinS + transformed.z * carSpinC);
+#endif
+`;
+
+const fragmentHead=/* glsl */`
+varying vec4 vCarStyle;
+varying vec3 vCarLocal;
+#ifdef CAR_PAINT
+varying vec3 vCarPaint;
+varying vec3 vCarPaint2;
+varying float vCarMask;
+float carLamp(float lampBit) { return mod(floor(vCarMask / lampBit + 0.001), 2.0); }
+#endif
+// Hexagonal grille mesh: 0 inside a cell, 1 on the web between cells.
+float carHoneycomb(vec2 p) {
+  const vec2 r = vec2(1.0, 1.7320508);
+  vec2 a = mod(p, r) - 0.5 * r;
+  vec2 b = mod(p - 0.5 * r, r) - 0.5 * r;
+  vec2 g = dot(a, a) < dot(b, b) ? a : b;
+  vec2 q = abs(g);
+  float d = max(dot(q, vec2(0.5, 0.8660254)), q.x);
+  float w = max(fwidth(d), 1e-4) * 1.2;
+  return smoothstep(0.40 - w, 0.40 + w, d);
+}
+`;
+
+// Fills carAlbedo, carRough, carMetal, carCoat, carSpec, carEmit, carAlpha, carAO.
+const surface=/* glsl */`
+int carS = int(vCarStyle.x * 255.0 + 0.5);
+float carAO = vCarStyle.z;
+vec3 carAlbedo = vec3(0.04);
+float carRough = 0.6, carMetal = 0.0, carCoat = 0.0, carSpec = 1.0, carAlpha = 1.0;
+vec3 carEmit = vec3(0.0);
+#ifdef CAR_PAINT
+  float carNightLit = carLamp(${bit('tail')});
+  // Road grime on the lower body.
+  float carGrime = smoothstep(0.58, 0.16, vCarLocal.y);
+#else
+  float carNightLit = 0.0;
+  float carGrime = 0.0;
+#endif
+if (carS <= 1) {
+#ifdef CAR_PAINT
+  carAlbedo = carS == 0 ? vCarPaint : vCarPaint2;
+#endif
+  carRough = 0.34; carMetal = 0.4; carCoat = 1.0;
+  carAlbedo = mix(carAlbedo, vec3(0.085, 0.072, 0.058), carGrime * 0.32);
+  carRough = mix(carRough, 0.8, carGrime * 0.45);
+  carCoat *= 1.0 - carGrime * 0.4;
+} else if (carS == 2) {
+  carAlbedo = vec3(0.028); carRough = 0.74;
+  carAlbedo = mix(carAlbedo, vec3(0.06, 0.052, 0.045), carGrime * 0.4);
+} else if (carS == 3) {
+  carAlbedo = vec3(0.010); carRough = 0.14; carCoat = 0.9;
+} else if (carS == 4) {
+  carAlbedo = vec3(0.92); carMetal = 1.0; carRough = 0.08;
+} else if (carS == 5) {
+  // Opaque glazing (LOD1 merges the glass into the body).
+  carAlbedo = vec3(0.010, 0.013, 0.015); carRough = 0.04; carCoat = 1.0;
+#ifdef CAR_GLASS
+  carAlpha = 0.5;
+#endif
+} else if (carS == 6) {
+  carAlbedo = vec3(0.80); carRough = 0.12; carMetal = 0.5;
+#ifdef CAR_PAINT
+  carEmit = vec3(1.0, 0.95, 0.86) * (carLamp(${bit('head')}) * 5.5 + carLamp(${bit('drl')}) * 0.7);
+#endif
+} else if (carS == 7) {
+  carAlbedo = vec3(0.80); carMetal = 1.0; carRough = 0.16;
+} else if (carS == 8) {
+#ifdef CAR_GLASS
+  carAlbedo = vec3(0.5); carRough = 0.02; carAlpha = 0.08;
+#else
+  discard;
+#endif
+} else if (carS == 9 || carS == 25) {
+  // Tail lamps. On red paint a bright red lamp vanishes, so the lamp turns
+  // to deep smoked ruby there and keeps a faint glow to read as a lamp.
+  float redness = 0.0;
+#ifdef CAR_PAINT
+  redness = clamp((vCarPaint.r - max(vCarPaint.g, vCarPaint.b)) / max(vCarPaint.r, 1e-3) * 1.6 - 0.35, 0.0, 1.0);
+#endif
+  carAlbedo = mix(vec3(0.36, 0.012, 0.010), vec3(0.075, 0.004, 0.005), redness);
+  carRough = 0.1; carCoat = 1.0;
+  vec3 red = vec3(1.0, 0.035, 0.02);
+  carEmit = red * (0.10 + 0.22 * redness);
+#ifdef CAR_PAINT
+  carEmit += red * (carNightLit * 1.6 + carLamp(${bit('brake')}) * 6.0);
+#endif
+} else if (carS == 10) {
+  carAlbedo = vec3(0.55, 0.24, 0.02); carRough = 0.12; carCoat = 1.0;
+#ifdef CAR_PAINT
+  float left = step(0.0, vCarLocal.x);
+  carEmit = vec3(1.0, 0.42, 0.04) * 5.0 *
+    (left * carLamp(${bit('indicatorLeft')}) + (1.0 - left) * carLamp(${bit('indicatorRight')}));
+#endif
+} else if (carS == 11) {
+  carAlbedo = vec3(0.70); carRough = 0.1; carCoat = 1.0;
+#ifdef CAR_PAINT
+  carEmit = vec3(1.0, 0.97, 0.92) * carLamp(${bit('reverse')}) * 4.0;
+#endif
+} else if (carS == 12) {
+  carAlbedo = vec3(0.030, 0.029, 0.028); carRough = 0.86; carSpec = 0.5;
+} else if (carS == 13) {
+  carAlbedo = vec3(0.032); carRough = 0.78;
+} else if (carS == 14) {
+  carAlbedo = vec3(0.016); carRough = 0.95; carSpec = 0.3;
+} else if (carS == 15) {
+  float web = carHoneycomb(vCarLocal.xy / 0.024);
+  carAlbedo = mix(vec3(0.004), vec3(0.045), web);
+  carRough = mix(0.95, 0.32, web); carCoat = 0.6 * web; carSpec = mix(0.2, 1.0, web);
+  carAO *= mix(0.35, 1.0, web);
+} else if (carS == 16) {
+  carAlbedo = vec3(0.72, 0.72, 0.68); carRough = 0.5;
+} else if (carS == 17) {
+  carAlbedo = vec3(0.58, 0.59, 0.6); carMetal = 1.0; carRough = 0.3;
+} else if (carS == 18) {
+  carAlbedo = vec3(0.30, 0.29, 0.28); carMetal = 1.0; carRough = 0.55;
+} else if (carS == 19) {
+  carAlbedo = vec3(0.34, 0.035, 0.03); carRough = 0.4; carCoat = 0.6;
+} else if (carS == 20) {
+  carAlbedo = vec3(0.30, 0.02, 0.02); carRough = 0.15; carCoat = 1.0;
+#ifdef CAR_PAINT
+  carEmit = vec3(1.0, 0.04, 0.03) * (0.15 + carLamp(${bit('beaconRed')}) * 9.0);
+#endif
+} else if (carS == 21) {
+  carAlbedo = vec3(0.02, 0.05, 0.36); carRough = 0.15; carCoat = 1.0;
+#ifdef CAR_PAINT
+  carEmit = vec3(0.05, 0.18, 1.0) * (0.15 + carLamp(${bit('beaconBlue')}) * 9.0);
+#endif
+} else if (carS == 22) {
+  carAlbedo = vec3(0.003); carRough = 1.0; carSpec = 0.0; carAO *= 0.4;
+} else if (carS == 23) {
+  carAlbedo = vec3(0.85); carMetal = 1.0; carRough = 0.03;
+} else if (carS == 24) {
+  carAlbedo = vec3(0.022); carRough = 0.45;
+} else {
+  carAlbedo = vec3(0.11, 0.10, 0.09); carRough = 0.9;
+}
+diffuseColor.rgb = carAlbedo * mix(1.0, carAO, 0.3);
+`;
+
+const ambientOcclusion=/* glsl */`
+{
+  float ambientOcclusion = mix(1.0, carAO, 0.92);
+  reflectedLight.indirectDiffuse *= ambientOcclusion;
+  reflectedLight.directDiffuse *= mix(1.0, carAO, 0.45);
+  #if defined( USE_CLEARCOAT )
+    clearcoatSpecularIndirect *= ambientOcclusion;
+  #endif
+  #if defined( USE_ENVMAP ) && defined( STANDARD )
+    float carDotNV = saturate( dot( geometryNormal, geometryViewDir ) );
+    reflectedLight.indirectSpecular *= computeSpecularOcclusion( carDotNV, ambientOcclusion, material.roughness );
+  #endif
+}
+`;
+
+function must(source:string,find:string){
+  if(!source.includes(find))throw new Error(`vehicle shader: three chunk ${find} missing`);
+}
+
+function patch(material:T.MeshPhysicalMaterial,kind:CarMaterialKind){
+  const defines:Record<string,string>={CAR_SURFACE:''};
+  if(kind==='body')Object.assign(defines,{CAR_DOOR:'',CAR_PAINT:''});
+  if(kind==='glass')Object.assign(defines,{CAR_DOOR:'',CAR_GLASS:''});
+  if(kind==='wheel')defines.CAR_WHEEL='';
+  const target=material as unknown as {defines?:Record<string,string>};
+  target.defines={...target.defines,...defines};
+  material.onBeforeCompile=shader=>{
+    for(const chunk of ['#include <beginnormal_vertex>','#include <begin_vertex>'])must(shader.vertexShader,chunk);
+    shader.vertexShader=vertexHead+shader.vertexShader
+      .replace('#include <beginnormal_vertex>',vertexNormal)
+      .replace('#include <begin_vertex>',vertexPosition);
+    const fragment=shader.fragmentShader;
+    for(const chunk of ['#include <color_fragment>','#include <roughnessmap_fragment>','#include <metalnessmap_fragment>',
+      '#include <emissivemap_fragment>','#include <lights_physical_fragment>','#include <aomap_fragment>'])must(fragment,chunk);
+    let out=fragmentHead+fragment
+      .replace('#include <color_fragment>','#include <color_fragment>\n'+surface)
+      .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor = carRough;')
+      .replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\nmetalnessFactor = carMetal;')
+      .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance += carEmit;')
+      .replace('#include <lights_physical_fragment>',`#include <lights_physical_fragment>
+        #ifdef USE_CLEARCOAT
+          material.clearcoat *= carCoat;
+        #endif
+        material.specularColor *= carSpec;
+        material.specularF90 *= carSpec;`)
+      .replace('#include <aomap_fragment>',ambientOcclusion);
+    if(kind==='glass'){
+      // Premultiplied output: the tint covers the interior by alpha, while
+      // the reflection stays at full strength (blending is One, 1-SrcAlpha).
+      const mix='vec3 outgoingLight = totalDiffuse + totalSpecular + totalEmissiveRadiance;';
+      must(out,mix);must(out,'#include <opaque_fragment>');
+      out=out.replace(mix,`
+        float carFresnel = pow(1.0 - saturate(dot(normal, geometryViewDir)), 5.0);
+        diffuseColor.a = mix(carAlpha, 1.0, carFresnel * 0.85);
+        vec3 outgoingLight = totalDiffuse * diffuseColor.a + totalSpecular + totalEmissiveRadiance;`);
+    }
+    shader.fragmentShader=out;
+  };
+  material.customProgramCacheKey=()=>`bta-vehicle-${kind}-v1`;
+}
+
+/** The three shared materials. Created before their meshes join the scene, so the cascade patch chains onto them. */
+export function createCarMaterial(kind:CarMaterialKind){
+  const material=new T.MeshPhysicalMaterial({
+    color:0xffffff,roughness:.5,metalness:0,clearcoat:1,clearcoatRoughness:.035,
+  });
+  material.name=`Vehicle ${kind}`;
+  if(kind==='glass'){
+    material.transparent=true;
+    material.depthWrite=false;
+    material.side=T.DoubleSide;
+    material.blending=T.CustomBlending;
+    material.blendSrc=T.OneFactor;
+    material.blendDst=T.OneMinusSrcAlphaFactor;
+    material.blendSrcAlpha=T.OneFactor;
+    material.blendDstAlpha=T.OneMinusSrcAlphaFactor;
+  }
+  patch(material,kind);
+  return skyReflective(sunLobe(material,kind==='glass'?14:9));
+}
