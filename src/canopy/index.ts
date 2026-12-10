@@ -55,7 +55,8 @@ export function createCanopy(context:WorldContext):WorldModule {
   let shrubGrid = new TreeGrid([])
   let shrubLimits = shrubBudget(budget.tier)
 
-  const leafAtlas = makeLeafAtlas(256)
+  // High and Ultra: 512 px sprays (2048x1024), crisp for crowns right overhead.
+  const leafAtlas = makeLeafAtlas(context.budget.tier >= 2 ? 512 : 256)
   const bark = makeBarkTexture(128)
   let impostorAtlas: ImpostorAtlas | undefined
   let impostors: ImpostorBatch | undefined

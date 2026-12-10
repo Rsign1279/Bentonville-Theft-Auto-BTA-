@@ -72,10 +72,15 @@ export function leafMaterial(atlas: T.Texture, time: {value: number}, key: strin
         float through = pow(clamp(dot(normalize(vViewPosition), -directionalLights[0].direction), 0.0, 1.0), 4.0);
         float wrap = clamp(dot(normal, directionalLights[0].direction) * .5 + .5, 0.0, 1.0);
         reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * (vec3(.55, .75, .22) * through * .16 + wrap * .07);
+        // Sun scattered through the crown, and skylight through the leaves for
+        // views from underneath: the canopy overhead reads green, not black.
+        vec3 upView = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+        float lookUp = smoothstep(.05, .75, dot(normalize(-vViewPosition), upView));
+        reflectedLight.indirectDiffuse += diffuseColor.rgb * directionalLights[0].color * (.07 + vec3(.20, .26, .10) * lookUp);
       }
       #endif`)
   }
-  paint.customProgramCacheKey = () => key
+  paint.customProgramCacheKey = () => key + '-v2'
   return paint
 }
 
@@ -106,8 +111,14 @@ export class CardBatch {
       // Bark wraps around the limb and repeats along it at about its girth.
       shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
         vMapUv = vec2(uv.x * 2.0, uv.y * length(instanceMatrix[1].xyz) / max(.15, length(instanceMatrix[0].xyz) * 6.0));`)
+      // Shaded trunks under a closed crown stay grey-brown, not black.
+      // The bark map is a mid-dark grey-brown (about .16 linear): scale it so the
+      // instance colour is the trunk's real tone.
+      shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+        diffuseColor.rgb *= 2.6;`).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        reflectedLight.indirectDiffuse *= 1.4;`)
     }
-    woodMaterial.customProgramCacheKey = () => 'canopy-bark'
+    woodMaterial.customProgramCacheKey = () => 'canopy-bark-v2'
     this.wood = new T.InstancedMesh(woodGeometry, woodMaterial, woodCap)
     this.wood.name = 'Canopy branches'
     for (const mesh of [this.leaves, this.wood]) {
