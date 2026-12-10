@@ -47,6 +47,7 @@ test('sky-reflective materials take the probe at their authored strength, only w
   m.setLocalProbe(cube);
   assert.equal(defines(glass).LOCAL_PROBE, '');
   assert.equal(defines(glass).LOCAL_PROBE_GAIN, '( envMapIntensity * SKY_REFLECT )');
+  assert.equal(defines(glass).LOCAL_PROBE_SHARP, '0.70', 'paint and glass lift the sharp probe lobe');
   assert.ok(glass.version > version, 'the material recompiles once');
   assert.equal(m.localProbeUniforms.localProbeMap.value, cube);
   const shader = {uniforms: {}, fragmentShader: '', vertexShader: ''};
@@ -57,6 +58,7 @@ test('sky-reflective materials take the probe at their authored strength, only w
   m.setLocalProbe(null);
   assert.equal(defines(glass).LOCAL_PROBE, undefined);
   assert.equal(defines(glass).LOCAL_PROBE_GAIN, undefined);
+  assert.equal(defines(glass).LOCAL_PROBE_SHARP, undefined);
   assert.equal(m.localProbeUniforms.localProbeCenter.value.w, 0);
 });
 
@@ -94,6 +96,7 @@ test('adoption covers the lit world materials, marks wet ground and skips foliag
   assert.equal(defines(road).LOCAL_PROBE, '');
   assert.equal(defines(road).LOCAL_PROBE_SURFACE, '', 'world ground gets the standing-water lobe');
   assert.equal(defines(road).LOCAL_PROBE_GAIN, undefined, 'stock materials use the full-strength default gain');
+  assert.equal(defines(road).LOCAL_PROBE_SHARP, undefined, 'world surfaces keep the plain probe lobe');
   assert.equal(defines(metal).LOCAL_PROBE, '');
   assert.equal(defines(metal).LOCAL_PROBE_SURFACE, undefined);
   assert.equal(defines(leaves).LOCAL_PROBE, undefined, 'foliage opted out of sky reflection');
