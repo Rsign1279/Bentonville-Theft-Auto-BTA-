@@ -187,16 +187,16 @@ export function paintRoadDecalAtlas(size = 1024): HTMLCanvasElement {
   }
   const draw: Record<DecalKind, () => void> = {
     patch() {
-      g.fillStyle = grey(.8)
+      g.fillStyle = grey(.74)
       g.beginPath(); g.roundRect(-112, -116, 224, 232, 10); g.fill()
-      speckle(900, .62, .95, .55)
-      g.strokeStyle = grey(.6); g.lineWidth = 7; g.stroke()
+      speckle(900, .58, .92, .55)
+      g.strokeStyle = grey(.5); g.lineWidth = 7; g.stroke()
     },
     patchIrregular() {
       blob(0, 0, 108, 112, 11, .28)
-      g.fillStyle = grey(.76); g.fill()
-      g.save(); g.clip(); speckle(800, .6, .92, .5); g.restore()
-      g.strokeStyle = grey(.58); g.lineWidth = 6; g.stroke()
+      g.fillStyle = grey(.7); g.fill()
+      g.save(); g.clip(); speckle(800, .56, .9, .5); g.restore()
+      g.strokeStyle = grey(.5); g.lineWidth = 6; g.stroke()
     },
     seal() {
       g.strokeStyle = grey(.5); g.lineWidth = 26; g.lineCap = g.lineJoin = 'round'
@@ -253,9 +253,9 @@ export function paintRoadDecalAtlas(size = 1024): HTMLCanvasElement {
     },
     scuff() {
       g.lineCap = 'round'
-      for (let i = 0; i < 7; i++) {
-        const r = 50 + random() * 70, a = random() * Math.PI * 2
-        g.strokeStyle = grey(.58 + random() * .15, .7); g.lineWidth = 7 + random() * 9
+      for (let i = 0; i < 16; i++) {
+        const r = 40 + random() * 80, a = random() * Math.PI * 2
+        g.strokeStyle = grey(.6 + random() * .15, .28); g.lineWidth = 10 + random() * 14
         g.beginPath(); g.arc((random() - .5) * 40, (random() - .5) * 40, r, a, a + .9 + random() * 1.2); g.stroke()
       }
     },
@@ -269,8 +269,8 @@ export function paintRoadDecalAtlas(size = 1024): HTMLCanvasElement {
       for (let i = 0; i < 5; i++) crack((random() - .5) * 180, (random() - .5) * 180, random() * 6.3, 120 + random() * 90, 7 + random() * 4, .48, 1)
     },
     trench() {
-      g.fillStyle = grey(.78); g.fillRect(-90, -124, 180, 248)
-      speckle(700, .6, .94, .5)
+      g.fillStyle = grey(.72); g.fillRect(-90, -124, 180, 248)
+      speckle(700, .56, .9, .5)
       g.strokeStyle = grey(.56); g.lineWidth = 7; g.strokeRect(-90, -124, 180, 248)
     },
     smear() {
@@ -332,7 +332,7 @@ export class RoadDecals {
   private readonly texture: T.CanvasTexture
   private readonly cellAttribute: T.InstancedBufferAttribute
   private readonly strengthAttribute: T.InstancedBufferAttribute
-  private readonly uniforms = {atlas: {value: null as T.Texture | null}, range: {value: 90}, depth: {value: 1}}
+  private readonly uniforms = {atlas: {value: null as T.Texture | null}, range: {value: 90}, depth: {value: 1.3}}
   private readonly last = new T.Vector3(Infinity, 0, 0)
   private lastRange = -1
   private readonly capacity: number

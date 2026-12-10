@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {surfaceMaterial,setLighting,setRoadLamps,type RoadLamp} from '../core/remasterRendering'
+import {surfaceMaterial,streetMarkingMaterial,setLighting,setRoadLamps,type RoadLamp} from '../core/remasterRendering'
 import {realismBudget,type RealismTier} from '../core/graphics'
 import {waterDetailBus} from './waterSurfaces'
 import type {RoadDecals} from './roadDecals'
@@ -212,6 +212,7 @@ export class Fabric {
    */
   private roadTier:RealismTier=0
   private streetRoad?:T.MeshBasicMaterial
+  private streetMarking?:T.MeshLambertMaterial
   private readonly roadLamps:(RoadLamp&{key:string})[]=[]
   private readonly roadLampKeys=new Set<string>()
   private readonly lampView=new T.Vector3(Infinity,0,0)
@@ -265,7 +266,7 @@ export class Fabric {
     const next=(this.software?0:tier) as RealismTier
     if(next===this.roadTier)return
     this.roadTier=next
-    if(next>0)this.streetRoad??=surfaceMaterial('asphalt','street') as T.MeshBasicMaterial
+    if(next>0){this.streetRoad??=surfaceMaterial('asphalt','street') as T.MeshBasicMaterial;this.streetMarking??=streetMarkingMaterial()}
     if(next>0&&!this.decals&&!this.decalsLoading){
       this.decalsLoading=true
       import('./roadDecals').then(m=>{this.decals=new m.RoadDecals(this.scene)},error=>console.warn('Road decals unavailable',error))
@@ -632,6 +633,7 @@ export class Fabric {
     }
     if(b.surface==='road')return this.shadowsOn?(this.isWet&&this.wetRoad?this.wetRoad:this.mat.road):this.roadTier>0&&this.streetRoad?this.streetRoad:this.flatRoad
     if(!this.shadowsOn){
+      if(b.surface==='marking'&&this.roadTier>0&&this.streetMarking)return this.streetMarking
       if(b.surface==='paving'&&b.shape==='tile')return this.flatPaving
       if(b.surface==='brick'||b.surface==='stone'||b.surface==='paving')return this.simpleSurfaces[b.surface]
     }

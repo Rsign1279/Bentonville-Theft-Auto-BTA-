@@ -671,11 +671,7 @@ const VERT_LOW_UV = `
   vRmUv = rmAxis.y >= rmAxis.x && rmAxis.y >= rmAxis.z ? vRmWorld.xz : rmAxis.x >= rmAxis.z ? vRmWorld.zy : vRmWorld.xy;`;
 
 /** Road wear, wet bound and lamp streaks, shared by the Medium street and the PBR ground. */
-const ROAD_PARS = `
-varying vec4 vRmRoad;
-uniform vec4 rmLampSite[ ${ROAD_LAMP_SITES} ];
-uniform vec3 rmLampColor[ ${ROAD_LAMP_SITES} ];
-uniform float rmLampStrength;
+const NOISE_PARS = `
 float rmHash( vec2 p ) {
   p = fract( p * vec2( 123.34, 456.21 ) );
   p += dot( p, p + 45.32 );
@@ -688,6 +684,13 @@ float rmValue( vec2 p ) {
               mix( rmHash( i + vec2( 0.0, 1.0 ) ), rmHash( i + vec2( 1.0, 1.0 ) ), f.x ), f.y );
 }
 float rmFbm( vec2 p ) { return .55 * rmValue( p ) + .3 * rmValue( p * 2.13 + 17.1 ) + .15 * rmValue( p * 4.7 - 9.3 ); }
+`;
+const ROAD_PARS = `
+varying vec4 vRmRoad;
+uniform vec4 rmLampSite[ ${ROAD_LAMP_SITES} ];
+uniform vec3 rmLampColor[ ${ROAD_LAMP_SITES} ];
+uniform float rmLampStrength;
+${NOISE_PARS}
 // A second, rotated and rescaled sample of the same tile, blended in by a
 // 11 m noise, so the 2.5 m photo never lines up into a grid from above.
 float rmAntiTile( sampler2D map, vec2 uv, vec2 world ) {
@@ -698,8 +701,11 @@ float rmAntiTile( sampler2D map, vec2 uv, vec2 world ) {
 // x: albedo multiplier, y: roughness shift, z: gutter (0..1), w: puddle (0..1).
 // vRmRoad holds the slab's own metres: across, along, width, length.
 vec4 rmRoadWear( vec2 p, float wet ) {
-  float tone = ( .9 + .2 * rmFbm( p * .045 ) ) * ( .955 + .09 * rmValue( p * .21 + 3.7 ) );
+  float tone = ( .85 + .28 * rmFbm( p * .045 ) ) * ( .93 + .14 * rmValue( p * .21 + 3.7 ) );
+  // Resurfaced stretches: blocks of newer, darker asphalt with fairly crisp seams.
+  tone *= 1.0 - .11 * smoothstep( .54, .58, rmValue( p * .019 + 41.0 ) );
   float rough = 0.0, gutter = 0.0;
+  float near = 1.0 - smoothstep( 24.0, 46.0, length( cameraPosition.xz - p ) );
   float W = vRmRoad.z, L = vRmRoad.w;
   if ( W > 2.5 && L > 2.5 ) {
     float a = abs( vRmRoad.x ), along = vRmRoad.y;
@@ -714,7 +720,11 @@ vec4 rmRoadWear( vec2 p, float wet ) {
       float drip = smoothstep( .3, .8, rmValue( vec2( along * .13, k * 7.0 + side ) + p * .017 ) );
       float oil = exp( - d * d / .13 ) * inLane * ( .3 + .7 * drip );
       float tracks = exp( - ( abs( d ) - .86 ) * ( abs( d ) - .86 ) / .06 ) * inLane;
-      tone *= 1.0 - .2 * oil - .09 * tracks * ( .6 + .4 * rmValue( p * .7 ) );
+      tone *= 1.0 - .3 * oil - .14 * tracks * ( .6 + .4 * rmValue( p * .7 ) );
+      // Sealed joints between lanes and along the crown: thin tar lines with gaps.
+      float joint = abs( a - ( start + pitch * clamp( floor( ( a - start ) / pitch + .5 ), 0.0, lanes ) ) );
+      float sealed = step( .42, rmValue( vec2( along * .07, k + side * 5.0 ) ) );
+      tone *= 1.0 - .32 * near * sealed * exp( - joint * joint / .0035 ) * ( .7 + .3 * rmValue( p * 9.0 ) );
       rough += .05 * oil - .12 * tracks;
       if ( W >= 11.0 && W < 17.0 && a > 3.7 && a < W * .5 - .5 ) {
         // Parking strip: a stain under most bays.
@@ -724,13 +734,13 @@ vec4 rmRoadWear( vec2 p, float wet ) {
         float stain = 1.0 - smoothstep( .25, 1.0, length( spot * vec2( .62, 1.0 ) ) / ( .55 + .5 * h ) );
         tone *= 1.0 - .3 * stain * step( .3, h ) * ( .7 + .3 * rmValue( p * 3.1 ) );
       }
-      gutter = 1.0 - smoothstep( .05, .8, W * .5 - a );
+      gutter = 1.0 - smoothstep( .05, 1.1, W * .5 - a );
     } else {
       // Junction box: turning wheels scrub rubber over the middle.
       float r = length( vRmRoad.xy ) / ( W * .5 );
       tone *= 1.0 - .1 * ( 1.0 - smoothstep( .15, .95, r ) ) * ( .45 + .55 * rmValue( p * .4 ) );
     }
-    tone *= 1.0 - .22 * gutter * ( .55 + .45 * rmValue( p * .85 ) );
+    tone *= 1.0 - .34 * gutter * ( .55 + .45 * rmValue( p * .85 ) );
     rough += .05 * gutter;
   }
   // Standing water: low spots of a 4-9 m field, more of them as the rain goes on,
@@ -842,6 +852,32 @@ vec4 rmMarkingWear( vec2 p, float wet ) {
 }
 `;
 
+/**
+ * Medium lane paint: the plain Lambert paint, worn through in flakes like the
+ * PBR marking (whole stretches repainted fresh) and dulled by rain. Instance
+ * colours (white, yellow) pass through; one extra program, no extra draw.
+ */
+export function streetMarkingMaterial() {
+  const material = new THREE.MeshLambertMaterial();
+  material.name = 'remaster:marking:street';
+  material.onBeforeCompile = shader => {
+    shader.uniforms.rmWet = lighting.wet;
+    shader.vertexShader = replaceOnce(shader.vertexShader, '#include <common>', '#include <common>\nvarying vec2 vRmMark;')
+      .replace('#include <project_vertex>', `#include <project_vertex>
+  vec4 rmMarkWorld = vec4( transformed, 1.0 );
+  #ifdef USE_INSTANCING
+    rmMarkWorld = instanceMatrix * rmMarkWorld;
+  #endif
+  vRmMark = ( modelMatrix * rmMarkWorld ).xz;`);
+    shader.fragmentShader = replaceOnce(shader.fragmentShader, '#include <common>',
+      `#include <common>\nvarying vec2 vRmMark;\nuniform float rmWet;\n${NOISE_PARS}${MARKING_WEAR}`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+  diffuseColor.rgb *= rmMarkingWear( vRmMark, rmWet ).x * ( 1.0 - .3 * rmWet );`);
+  };
+  material.customProgramCacheKey = () => 'remaster:marking:street:1';
+  return material;
+}
+
 /** String.replace that fails loudly when three's chunk or ours no longer matches. */
 function replaceOnce(text: string, find: string, replacement: string) {
   if (!text.includes(find)) throw new Error('Remaster shader chunk changed');
@@ -906,9 +942,9 @@ const FRAG_STREET_SURFACE = `#include <map_fragment>
     float rmFresnel = .04 + .96 * rmGlance2 * rmGlance2 * rmGlance;
     float rmRough = clamp( mix( .34, .07, rmWearAt.w ) + rmWearAt.y, .04, 1.0 );
     // The night sky is dark: the film mostly hides the asphalt, it does not light it.
-    vec3 rmSheen = rmSky * rmFresnel * ( .16 + .5 * rmWearAt.w ) * rmWetness;
+    vec3 rmSheen = rmSky * rmFresnel * ( .1 + .45 * rmWearAt.w ) * rmWetness;
     float rmLuma = dot( rmSheen, vec3( .2126, .7152, .0722 ) );
-    float rmKnee = rmSpecularKnee * .45 * ( 1.0 + 1.4 * rmWearAt.w );
+    float rmKnee = rmSpecularKnee * .25 * ( 1.0 + 1.4 * rmWearAt.w );
     diffuseColor.rgb += rmSheen * ( rmKnee * ( 1.0 - exp( - rmLuma / rmKnee ) ) / max( rmLuma, 1e-5 ) );
     if ( rmNeonStrength > 0.0 ) {
       for ( int i = 0; i < ${NEON_REFLECTION_SITES}; i++ ) {
