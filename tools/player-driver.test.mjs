@@ -75,6 +75,9 @@ function simulate(ctx,script,render=1/72){
       const reach=gait.hands.left?[['l',gait.hands.left],['r',gait.hands.right]].map(([s,h])=>rig.byName[`hand_${s}`].getWorldPosition(new T.Vector3()).distanceTo(h)):null;
       rows.push({time,gait:{...gait,feet:gait.feet.map(f=>({...f})),hands:{...gait.hands}},clip:driver.debug.clip,drift,feet,reach,
         pelvis:rig.byName.pelvis.getWorldPosition(new T.Vector3()).y-gait.ground,
+        arms:{amount:driver.debug.runArms,hand:rig.byName.hand_l.scale.y,elbow:Math.min(...['l','r'].map(s=>{
+          const a=rig.byName[`upperarm_${s}`].getWorldPosition(new T.Vector3()),b=rig.byName[`lowerarm_${s}`].getWorldPosition(new T.Vector3()),c=rig.byName[`hand_${s}`].getWorldPosition(new T.Vector3());
+          return b.clone().sub(a).angleTo(c.sub(b));}))},
         finite:rig.bones.every(b=>[...b.matrixWorld.elements].every(Number.isFinite))});
       last=feet;frame++;
     }
@@ -125,6 +128,46 @@ test('clips follow the gait: idle standing, walk at walking pace, run when joggi
   assert.ok(locomotionWeights(1.78,0,0,w).walk>.99);
   assert.ok(locomotionWeights(4.15,0,0,w).run>.99);
   assert.equal(locomotionWeights(3,1,0,w).air,1);
+});
+
+test('jogging and sprinting bend the elbows and curl the hands; walking and standing do not', () => {
+  const rows=simulate(setup(),segments.map(([,s,k])=>[s,k]));
+  let i=0;const parts={};
+  for(const [name,seconds] of segments){const n=Math.round(seconds*72);parts[name]=rows.slice(i+Math.round(n*.4),i+n);i+=n}
+  for(const name of ['jog','sprint']){
+    const part=parts[name];
+    assert.ok(part.every(r=>r.arms.amount>.9),`${name}: running arms on`);
+    const elbow=Math.min(...part.map(r=>r.arms.elbow))*180/Math.PI;
+    assert.ok(elbow>75,`${name}: elbows bent at least 75 degrees (${elbow.toFixed(0)})`);
+    assert.ok(part.every(r=>r.arms.hand<.75),`${name}: hands squashed into a fist`);
+  }
+  for(const name of ['stand','walk','stop'])
+    assert.ok(parts[name].every(r=>r.arms.amount===0&&r.arms.hand===1),`${name}: plain arms and open hands`);
+});
+
+test('street people share the running arms: bent elbows and fists at run speed, plain when walking or tumbling', () => {
+  const rig=new Rig(assets,1);
+  rig.bind(appearanceFor({seed:seedFor(7,{variant:7})},manifest.variants),1);
+  const elbow=()=>Math.min(...['l','r'].map(s=>{
+    const a=rig.byName[`upperarm_${s}`].getWorldPosition(new T.Vector3()),b=rig.byName[`lowerarm_${s}`].getWorldPosition(new T.Vector3()),c=rig.byName[`hand_${s}`].getWorldPosition(new T.Vector3());
+    return b.clone().sub(a).angleTo(c.sub(b))*180/Math.PI;}));
+  const run=speed=>{
+    let x=0,worst=180,hand=0;
+    for(let f=0;f<120;f++){
+      x+=speed/60;
+      rig.drive({x,y:0,z:0,yaw:Math.PI/2,pitch:0,roll:0,dt:1/60,time:f/60,sample:true,down:0,downSide:1,fall:0,fallSide:1,ward:0,phone:false,lift:0,spinRoll:0,spinPitch:0,spin:0});
+      rig.group.updateMatrixWorld(true);
+      if(f>60){worst=Math.min(worst,elbow());hand=Math.max(hand,rig.byName.hand_r.scale.y)}
+    }
+    return {worst,hand};
+  };
+  const fast=run(4.4);
+  assert.ok(fast.worst>75,`running elbows bent (${fast.worst.toFixed(0)})`);
+  assert.ok(fast.hand<.75,'running fists');
+  assert.equal(run(1.3).hand,1,'walking hands stay open');
+  run(4.4);rig.ragdoll=true;
+  rig.drive({x:0,y:0,z:0,yaw:0,pitch:0,roll:0,dt:1/60,time:0,sample:true,down:0,downSide:1,fall:0,fallSide:1,ward:0,phone:false,lift:0,spinRoll:0,spinPitch:0,spin:0});
+  assert.equal(rig.byName.hand_l.scale.y,1,'a ragdoll gets open hands back');
 });
 
 test('the gait phase reports left-foot contact at 0, and feet[0] is the left (+x) foot', () => {

@@ -8,7 +8,7 @@ import type {Appearance} from './appearance';
 import type {CharacterAssets} from './assets';
 import {Locomotion,type GaitClips} from './locomotion';
 import {createCharacterMaterial,regionRoughness,type CharacterMaterial} from './material';
-import {phoneCall,slump,ward,type BoneMap} from './pose';
+import {phoneCall,runArms,slump,ward,type BoneMap} from './pose';
 
 /** What the game asks of a person this frame (all world units). */
 export type RigDrive={
@@ -137,7 +137,7 @@ export class Rig {
     g.position.set(d.x,d.y+lift,d.z);
     g.rotation.set(pitch,d.yaw+d.spin,roll,'YXZ');
     g.scale.setScalar(scale);
-    if(this.ragdoll){g.updateMatrixWorld(true);return}
+    if(this.ragdoll){runArms(g,this.byName,0);g.updateMatrixWorld(true);return}
     if(!d.sample&&this.drawnFrame>=0){g.updateMatrixWorld(true);return}
     const w=this.loco.weights;
     const idleName=idleClips[a.idle];
@@ -154,6 +154,9 @@ export class Rig {
     }
     this.mixer.update(0);
     g.updateMatrixWorld(true);
+    // Jogging and running people bend their elbows and curl their hands (shared with the player's driver).
+    const arms=Math.min(1,w.run*1.6)*calm;
+    runArms(g,this.byName,arms);
     if(lying>0)slump(g,this.byName,Math.min(1,lying*1.2),d.down>0?d.downSide:d.fallSide);
     if(d.ward>0)ward(g,this.byName,d.ward);
     if(d.phone)phoneCall(g,this.byName,1);

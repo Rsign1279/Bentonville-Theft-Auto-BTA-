@@ -303,7 +303,8 @@ const tintTolerance = .012;
  * disc and a ring of low facades, lit from the live horizon and sun, with
  * warm windows after dusk. Paint and glass then reflect a dark road and a
  * skyline below the horizon instead of the sky's ridge colour. Low keeps the
- * sky-only probe.
+ * sky-only probe. Away from buildings (lakes, fields, highways) the caller
+ * turns the street off, so open water and country roads reflect open sky.
  */
 const eyeHeight = 1.45;
 const ringRadius = 30;
@@ -390,15 +391,19 @@ export class SkyEnvironment {
     this.pmrem = new PMREMGenerator(renderer);
   }
 
-  /** Match the probe's size, refresh cadence and street horizon to the graphics preset. */
-  configure(preset: ProbePreset) {
+  /**
+   * Match the probe's size, refresh cadence and street horizon to the graphics
+   * preset; `street` false (no buildings around the camera) keeps the horizon off.
+   */
+  configure(preset: ProbePreset, street = true) {
     const budget = probeBudget[preset];
     this.interval = budget.interval;
-    if (budget.city !== this.cityShown) {
-      this.cityShown = budget.city;
+    const shown = budget.city && street;
+    if (shown !== this.cityShown) {
+      this.cityShown = shown;
       const city = this.city ??= cityHorizon();
       for (const mesh of city.meshes) {
-        if (budget.city) this.source.add(mesh);
+        if (shown) this.source.add(mesh);
         else this.source.remove(mesh);
       }
       this.builtAt = -Infinity;

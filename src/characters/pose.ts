@@ -65,3 +65,59 @@ export function phoneCall(group:T.Object3D,bones:BoneMap,amount=1){
   pole.copy(chest).addScaledVector(right,.5).addScaledVector(up,-.5).addScaledVector(forward,-.05);
   solveTwoBone(bones.upperarm_r,bones.lowerarm_r,bones.hand_r,target,pole,amount);
 }
+
+/** Running arms: the elbow bend (radians between upper arm and forearm) jogging arms are lifted to, and the hand's curl toward the palm. */
+export const RUN_ELBOW=1.4,RUN_CURL=.8;
+/** Hand bone scale (x, y along the fingers, z) of the loose fist. */
+export const RUN_FIST=[1.05,.68,1.12] as const;
+const shoulder=new T.Vector3(),elbowAt=new T.Vector3(),wrist=new T.Vector3(),upper=new T.Vector3(),fore=new T.Vector3();
+const hinge=new T.Vector3(),fingers=new T.Vector3(),medial=new T.Vector3(),left=new T.Vector3();
+
+/** Rotates a bone by angle about a world axis (unit), keeping its parent. */
+function turnWorld(bone:T.Bone,worldAxis:T.Vector3,angle:number){
+  bone.getWorldQuaternion(world);
+  q.setFromAxisAngle(worldAxis,angle);
+  world.premultiply(q);
+  if(bone.parent)bone.parent.getWorldQuaternion(parentQ);else parentQ.identity();
+  bone.quaternion.copy(parentQ.invert().multiply(world));
+  bone.updateMatrixWorld(true);
+}
+
+/**
+ * Jogging and running arms (amount 0..1): the elbows bend to about RUN_ELBOW or more, so a
+ * half-blended walk/run never reaches forward with a straight arm, and each hand curls
+ * toward its palm (palms face the body when running) like a loose fist. The baked hands
+ * have no finger joints, so the curl is a wrist flexion. Matrices must be current.
+ */
+export function runArms(group:T.Object3D,bones:BoneMap,amount:number){
+  // The fist's squash is a bone scale the clips never reset: put it back whenever the arms are off.
+  if(amount<=0){
+    for(const s of ['l','r'] as const){const hand=bones[`hand_${s}`];if(hand.scale.y!==1)hand.scale.set(1,1,1)}
+    return;
+  }
+  group.getWorldQuaternion(groupQ);
+  left.set(1,0,0).applyQuaternion(groupQ);
+  for(const s of ['l','r'] as const){
+    const lower=bones[`lowerarm_${s}`],hand=bones[`hand_${s}`];
+    bones[`upperarm_${s}`].getWorldPosition(shoulder);lower.getWorldPosition(elbowAt);hand.getWorldPosition(wrist);
+    upper.subVectors(elbowAt,shoulder);fore.subVectors(wrist,elbowAt);
+    const bend=upper.angleTo(fore);
+    // A soft floor: bends under RUN_ELBOW+0.2 move 80% of the way there, so the swing keeps some play.
+    const floor=RUN_ELBOW+.2;
+    if(bend<floor){
+      hinge.crossVectors(upper,fore);
+      // A straight arm has no hinge plane: bend it forward (about the body's right).
+      if(hinge.lengthSq()<1e-8*upper.lengthSq()*fore.lengthSq())hinge.copy(left).negate();
+      turnWorld(lower,hinge.normalize(),(floor-bend)*.8*amount);
+    }
+    // Fingers (the hand's +Y) fold toward the body's midline, where the palm faces.
+    fingers.set(0,1,0).applyQuaternion(hand.getWorldQuaternion(world));
+    medial.copy(left).multiplyScalar(s==='l'?-1:1);
+    hinge.crossVectors(fingers,medial);
+    if(hinge.lengthSq()>1e-6)turnWorld(hand,hinge.normalize(),Math.min(RUN_CURL,.8*fingers.angleTo(medial))*amount);
+    // The merged fingers fold short: the hand squashes along its length into a loose fist.
+    hand.scale.set(1+(RUN_FIST[0]-1)*amount,1+(RUN_FIST[1]-1)*amount,1+(RUN_FIST[2]-1)*amount);
+    hand.updateMatrixWorld(true);
+  }
+}
+

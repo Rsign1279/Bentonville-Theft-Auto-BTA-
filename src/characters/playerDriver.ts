@@ -21,7 +21,7 @@ import type {LeadAppearance} from '../entities/leadAppearance';
 import type {Player} from '../entities/player';
 import {appearanceFor,seedFor,type VariantInfo} from './appearance';
 import {solveTwoBone} from './ik';
-import {bendBody} from './pose';
+import {bendBody,runArms} from './pose';
 import type {Rig} from './pool';
 import type {PlayerDriver} from './types';
 
@@ -39,6 +39,8 @@ export const leadFoot={
 
 /** Gait speeds (m/s) where the clips hand over, matching PlayerGait's blends. */
 export const gaitBlend={idle:[.08,.75],run:[2.15,4.15]} as const;
+/** Gait speeds (m/s) over which jogging and running arms (bent elbows, curled hands) fade in. */
+export const runArmsBlend=[1.9,3.1] as const;
 /** Seconds of the jump clip mapped onto the game's jump, from its events. */
 export const jumpClip={takeoff:.799,apex:1.0202,touchdown:1.2563} as const;
 export const landClip={touchdown:.2368,settled:.9464} as const;
@@ -138,7 +140,7 @@ export class SkinnedPlayerDriver implements PlayerDriver {
   private readonly weights:DriverWeights={idle:1,walk:0,run:0,air:0,land:0};
   private readonly rootTracks=new Map<T.AnimationClip,T.Interpolant|null>();
   /** Per-frame debug read-out for tests and the verify harness. */
-  readonly debug={drop:0,ikError:0,weights:this.weights,clip:'' as string};
+  readonly debug={drop:0,ikError:0,runArms:0,weights:this.weights,clip:'' as string};
 
   constructor(private readonly variants:()=>readonly VariantInfo[]|undefined=()=>undefined){}
 
@@ -317,7 +319,7 @@ export class SkinnedPlayerDriver implements PlayerDriver {
         // Knees bend over the toes.
         pole.copy(hipPoint).add(target).multiplyScalar(.5);
         pole.x+=Math.sin(plant.yaw)*.6;pole.z+=Math.cos(plant.yaw)*.6;
-        solveBlend(side.thigh,side.calf,side.foot,target,pole,ik);
+        solveTwoBone(side.thigh,side.calf,side.foot,target,pole,ik);
         side.foot.getWorldPosition(v3);
         error=Math.max(error,v3.distanceTo(target)*ik);
         // Foot flat on the plant: its yaw, rolled by the gait's heel-toe pitch.
@@ -333,6 +335,12 @@ export class SkinnedPlayerDriver implements PlayerDriver {
     }
     this.debug.ikError=error;
 
+    // Jogging and running: elbows bent, hands curled (the run clip's forward hand is open and reaching).
+    const arms=smooth(runArmsBlend[0],runArmsBlend[1],gait.speed)*(1-w.air)*(1-gait.gestureAmount);
+    this.debug.runArms=arms;
+    if(arms>0)g.updateMatrixWorld(true);
+    runArms(g,rig.byName,arms);
+
     // Street gestures reach for the gait's hand targets.
     if(gait.gestureAmount>0){
       const forward=v1.set(Math.sin(gait.yaw),0,Math.cos(gait.yaw));
@@ -345,26 +353,10 @@ export class SkinnedPlayerDriver implements PlayerDriver {
         pole.copy(v2).addScaledVector(forward,-.35);
         pole.y-=.5;
         pole.x+=Math.cos(gait.yaw)*.35*s;pole.z-=Math.sin(gait.yaw)*.35*s;
-        solveBlend(b[`upperarm_${l}`],b[`lowerarm_${l}`],b[`hand_${l}`],target,pole,gait.gestureAmount);
+        solveTwoBone(b[`upperarm_${l}`],b[`lowerarm_${l}`],b[`hand_${l}`],target,pole,gait.gestureAmount);
       }
     }
     return true;
-  }
-}
-
-const blendA=new T.Quaternion(),blendB=new T.Quaternion();
-/**
- * solveTwoBone at full weight, then blended back toward the incoming pose here:
- * ik.ts's own weight<1 path slerps a quaternion onto itself and returns the unsolved pose.
- */
-function solveBlend(upper:T.Bone,lower:T.Bone,end:T.Bone,target:T.Vector3,pole:T.Vector3,weight:number){
-  if(weight<=0)return;
-  blendA.copy(upper.quaternion);blendB.copy(lower.quaternion);
-  solveTwoBone(upper,lower,end,target,pole,1);
-  if(weight<1){
-    upper.quaternion.copy(blendA.slerp(upper.quaternion,weight));
-    lower.quaternion.copy(blendB.slerp(lower.quaternion,weight));
-    upper.updateMatrixWorld(true);
   }
 }
 

@@ -41,7 +41,7 @@ const courier = speed => ({kind: 'Courier', x: 0, z: -2.175 + .25, yaw: 0, vx: 0
 const finite = arr => [...arr].every(Number.isFinite);
 
 /** A struck person through the C1 body and the ragdoll, frame by frame as the game runs them (60 Hz). */
-function strike(speed, {react = .45, frames = 60 * 7, freezeFrames = 0} = {}) {
+function strike(speed, {react = .45, frames = 60 * 7, freezeFrames = 0, every = 1, keep = false} = {}) {
   const ped = person(), car = courier(speed), rig = fakeRig();
   const dolls = new R.Ragdolls({ground: () => 0, person: () => ped});
   const strength = cues.impactStrength(speed), hit = {x: 0, y: .5, z: 0, vx: 0, vz: speed, strength};
@@ -49,7 +49,7 @@ function strike(speed, {react = .45, frames = 60 * 7, freezeFrames = 0} = {}) {
   const body = new cues.StruckBody(ped, car, flat, hit);
   ped.impact = body; ped.stun = 3 + 1.4 * strength;
   assert.ok(dolls.start(rig, hit)); rig.ragdoll = true;
-  car.vz *= .85;
+  if (!keep) car.vz *= .85;
   const doll = dolls.dolls.get(rig), s = doll.solver;
   const track = [];
   let t = 0, done = false;
@@ -57,12 +57,15 @@ function strike(speed, {react = .45, frames = 60 * 7, freezeFrames = 0} = {}) {
     t += 1 / 60;
     const frozen = f < freezeFrames;
     if (!frozen) {
-      if (t > react) car.vz = Math.max(0, car.vz - 8 / 60);
+      if (keep) car.vz = Math.max(0, speed - 7 * Math.max(0, t - 1));
+      else if (t > react) car.vz = Math.max(0, car.vz - 8 / 60);
       car.z += car.vz / 60;
       if (ped.stun > 0) { ped.stun -= 1 / 60; body.advance(ped, 1 / 60); }
     }
+    // Rendered frames every `every` ticks (a slow renderer): the ragdoll steps by the whole frame.
+    if ((f + 1) % every) continue;
     rig.group.position.set(ped.x, ped.y, ped.z); rig.group.updateMatrixWorld(true);
-    if (!dolls.step(rig, 1 / 60)) { rig.ragdoll = false; done = true; }
+    if (!dolls.step(rig, every / 60)) { rig.ragdoll = false; done = true; }
     const c = s.centre([0, 0, 0]);
     track.push({t, phase: doll.phase, stretch: s.stretch(), sink: s.sink(), y: [...s.pos].filter((_, i) => i % 3 === 1),
       pts: Float64Array.from(s.pos), centre: c, body: {x: body.x, y: body.y, z: body.z, phase: body.phase}, car: {z: car.z},
@@ -146,6 +149,39 @@ test('faster strikes throw the body higher, and from 12 m/s it goes up over the 
   assert.ok(slow < mid && mid < fast, `${slow.toFixed(2)} < ${mid.toFixed(2)} < ${fast.toFixed(2)}`);
   const hood = cues.carTop(cues.carShape('Courier'), 1.8);
   assert.ok(mid > hood, `12 m/s: centre of mass above the hood (${mid.toFixed(2)} > ${hood.toFixed(2)})`);
+});
+
+test('the throw does not depend on the frame rate: 4 fps throws like 60 fps', () => {
+  // ?verify's hit hook: the car keeps 12 m/s for a second through the person, then brakes.
+  for (const speed of [9, 12]) {
+    const peak = every => Math.max(...strike(speed, {every, keep: true}).track.map(f => f.centre[1]));
+    const smooth = peak(1);
+    for (const every of [4, 6, 15]) {
+      const slow = peak(every);
+      assert.ok(Math.abs(slow - smooth) < .3, `${speed} m/s, a frame every ${every} ticks: peak ${slow.toFixed(2)} m vs ${smooth.toFixed(2)} m at 60 fps`);
+    }
+  }
+});
+
+test('at 9-16 m/s the legs fold limp: no straight leg held up over the hood, no splits', () => {
+  const V = i => f => new THREE.Vector3(f.pts[i * 3], f.pts[i * 3 + 1], f.pts[i * 3 + 2]);
+  const legs = ['L', 'R'].map(s => ({hip: V(R.P[`hip${s}`]), knee: V(R.P[`knee${s}`]), ankle: V(R.P[`ankle${s}`])}));
+  for (const speed of [9, 12, 16]) {
+    const {track} = strike(speed);
+    let stiff = 0, spread = 0;
+    for (const f of track.filter(f => f.t < 1.6)) {
+      const thighs = legs.map(l => l.knee(f).sub(l.hip(f)));
+      spread = Math.max(spread, thighs[0].angleTo(thighs[1]) * 180 / Math.PI);
+      // A leg counts as stiff when the knee is within 25 degrees of straight and the thigh points 35 degrees or more up.
+      const up = legs.some((l, i) => {
+        const shin = l.ankle(f).sub(l.knee(f)), knee = 180 - thighs[i].angleTo(shin) * 180 / Math.PI;
+        return knee > 155 && Math.asin(thighs[i].y / thighs[i].length()) * 180 / Math.PI > 35;
+      });
+      if (up) stiff += 1 / 60;
+    }
+    assert.ok(stiff < .3, `${speed} m/s: a straight leg stays raised ${stiff.toFixed(2)} s`);
+    assert.ok(spread < 75, `${speed} m/s: thighs at most ${spread.toFixed(0)} degrees apart`);
+  }
 });
 
 test('the car box pushes the body out early on: no point stays deep inside the shell', () => {
