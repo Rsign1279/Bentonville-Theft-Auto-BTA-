@@ -26,7 +26,8 @@ function spriteTexture(){
   for(let y=0;y<size;y++)for(let x=0;x<size;x++){
     const dx=(x+.5)/size*2-1,dy=(y+.5)/size*2-1,r=Math.min(1,Math.hypot(dx,dy));
     const a=Math.round(255*Math.pow(Math.max(0,1-r),1.6));
-    const i=(y*size+x)*4;data[i]=data[i+1]=data[i+2]=255;data[i+3]=a;
+    // three's alphaMap reads the green channel, so the falloff goes in RGB as well as A.
+    const i=(y*size+x)*4;data[i]=data[i+1]=data[i+2]=data[i+3]=a;
   }
   const texture=new DataTexture(data,size,size,RGBAFormat);
   texture.magFilter=LinearFilter;texture.minFilter=LinearFilter;texture.needsUpdate=true;
