@@ -115,5 +115,23 @@ float groundNoise(vec2 p) {
           groundColor *= mix(vec3(1.0), vec3(1.1, 1.03, .84), dry * .55);
         }
         diffuseColor.rgb *= groundColor * mix(vec3(.92, .97, .91), vec3(1.11, 1.04, .96), .5 + grain * .5);`)
+    // Round three: past the town fog's far edge the meadow keeps a blue-green
+    // haze that meets the scenery hills (canopy FAR_FOG), not a cream wall.
+    if (!software) shader.fragmentShader = shader.fragmentShader.replace('#include <fog_fragment>', `#ifdef USE_FOG
+      #ifdef FOG_EXP2
+        float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );
+      #else
+        float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );
+      #endif
+      vec3 groundFogColor = fogColor;
+      if (regionalGroundDetail > .5) {
+        float farFog = smoothstep( fogNear, fogFar * 1.9, vFogDepth ) * .82;
+        float reach = smoothstep( fogNear + ( fogFar - fogNear ) * .45, fogFar, vFogDepth );
+        fogFactor = mix( fogFactor, farFog, reach );
+        groundFogColor = mix( fogColor, vec3( dot( fogColor, vec3( .3, .59, .11 ) ) ) * vec3( .64, .76, .80 ), .7 * reach );
+      }
+      gl_FragColor.rgb = mix( gl_FragColor.rgb, groundFogColor, fogFactor );
+      #endif`)
   }
+  material.customProgramCacheKey = () => `regional-ground-${software ? 'software' : 'hardware'}-r3`
 }
