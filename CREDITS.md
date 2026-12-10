@@ -69,6 +69,17 @@ result is 630 kB of derived tiles in `public/textures/foliage/`; the sources are
 The alpha silhouettes, cell layout and the `sources.json` manifest are original to Bentonville
 Getaway 6ix. No real game assets or likenesses are used.
 
+Round three canopy and ground (`src/canopy/`, Medium and up) adds no downloaded files and no
+files in `public/`. Everything is generated in the browser and is original to Bentonville
+Getaway 6ix, released with the game:
+
+| In-game use | Creator and license | Original source |
+| --- | --- | --- |
+| Canvas leaf sprays (oak, maple, shortleaf pine and dogwood, two variants each; 256 px cells on Medium, 512 px on High and Ultra) and canvas bark for forest-stand and card trees | Original procedural canvas, Bentonville Getaway 6ix | `src/canopy/leafAtlas.ts` |
+| Far-tree impostor atlas, baked at start-up from the game's own card-tree models | Original, rendered in the player's browser | `src/canopy/impostors.ts` |
+| Ozark scenery hills, far crown texture, farm (barn, silo, poultry houses, hay bales, board fence) and limestone ledges | Original procedural geometry and canvas | `src/canopy/scenery.ts`, `src/canopy/scenerySites.ts` |
+| Leaf-litter patches under forest stands and the meadow macro variation of the ground | Original procedural shader and canvas work | `src/canopy/litter.ts`, `src/world/regionalGround.ts` |
+
 ## World detail sources
 
 | In-game use | Creator and license | Original source |
