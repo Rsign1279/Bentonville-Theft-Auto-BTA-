@@ -9,7 +9,11 @@ await mkdir(out,{recursive:true});
 const selected=(process.env.PLAY_MISSIONS||'delivery,race,heist').split(',');
 const mode=process.env.VERIFY_RENDERER||(process.platform==='linux'?'swiftshader':'hardware');
 const replayMode=mode==='swiftshader'&&process.env.PLAYTHROUGH_RENDER!=='1';
-const entry=replayMode?new URL('?verify&contractReplay',url).href:url;
+// PLAYTHROUGH_PRESET=medium|high|ultra runs the contracts with that preset forced on
+// SwiftShader (the capture tool's adapter rename), so Medium+ solids are proven clear of
+// the routes. Slow; default runs stay as they were.
+const forcedPreset=['medium','high','ultra'].includes(process.env.PLAYTHROUGH_PRESET)?process.env.PLAYTHROUGH_PRESET:'';
+const entry=replayMode?new URL(`?verify&contractReplay${forcedPreset?`&quality=${forcedPreset}`:''}`,url).href:url;
 const gap=(s,x,z)=>Math.hypot(s.x-x,s.z-z);
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const limits={delivery:180,race:100,heist:300};
@@ -346,6 +350,16 @@ try {
     const page=await browser.newPage({viewport:{width:replayMode?960:1920,height:replayMode?540:1080},deviceScaleFactor:1});
     page.setDefaultTimeout(120000);
     await page.addInitScript(installContractControls,replayMode);
+    if(forcedPreset)await page.addInitScript(()=>{
+      // As tools/capture-realism/session.mjs: no pointer lock (headless mouse floods), and
+      // SwiftShader reported under another name so the game does not pin Low.
+      Element.prototype.requestPointerLock=function(){return Promise.resolve()};
+      const original=WebGL2RenderingContext.prototype.getParameter;
+      WebGL2RenderingContext.prototype.getParameter=function(parameter){
+        const value=original.call(this,parameter);
+        return parameter===0x9246&&/SwiftShader/i.test(String(value))?'Full-effects test classification':value;
+      };
+    });
     const observer=observe(page),driver=new Driver(page,job),report={};
     try{
       await page.goto(entry,{waitUntil:'networkidle'});
