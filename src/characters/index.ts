@@ -16,6 +16,7 @@ import {SlotAssigner,type AssignLimits,type SlotClass} from './assign';
 import {CharacterLoader,type CharacterAssets} from './assets';
 import {createCharacterDepthMaterial} from './material';
 import {Rig,type RigDrive} from './pool';
+import {createRagdolls} from './ragdoll';
 import type {PlayerDriver,RagdollController} from './types';
 
 export type {PlayerDriver,RagdollController} from './types';
@@ -108,6 +109,9 @@ export class SkinnedActors implements SkinnedActorsHook {
     });
   }
 
+  /** The key that owns a rig (a street person is their own key). */
+  ownerOf(rig:Rig){return this.assigner.ownerOf(rig.slot)}
+
   /** Package C attaches its ragdoll here. */
   setRagdoll(controller:RagdollController|undefined){this.ragdoll=controller}
   /** Package G attaches the player driver here. */
@@ -137,10 +141,12 @@ export class SkinnedActors implements SkinnedActorsHook {
   }
 
   drawPed(ped:Ped,pose:PedPose){
-    if(!ped.active||ped.rider||ped.crouch)return false;
+    if(!ped.active||ped.rider)return false;
     const key=pose.key??ped;
     const slot=this.assigner.slotFor(key);
     const tumbling=slot!==undefined&&!!this.rigs[slot]?.ragdoll;
+    // A ragdoll's get-up crouches; it keeps the rig through it.
+    if(ped.crouch&&!tumbling)return false;
     const cls:SlotClass=tumbling?0:ped.hero||ped.cop?1:2;
     const claimed=this.claim(key,pose.x,pose.y,pose.z,cls,{ped,palette:pose.palette});
     if(!claimed)return false;
@@ -296,5 +302,10 @@ export class SkinnedActors implements SkinnedActorsHook {
 }
 
 export function createSkinnedActors(context:SkinnedActorsContext):SkinnedActorsHook{
-  return new SkinnedActors(context);
+  const actors=new SkinnedActors(context);
+  actors.setRagdoll(createRagdolls({ground:(x,z,ceiling)=>context.ground(x,z,ceiling),person:rig=>{
+    const key=actors.ownerOf(rig);
+    return typeof key==='object'&&key!==null&&'stun' in key?key as Ped:undefined;
+  }}));
+  return actors;
 }
