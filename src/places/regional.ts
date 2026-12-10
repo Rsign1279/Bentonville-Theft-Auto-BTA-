@@ -11,7 +11,7 @@ import type {BuildContext} from './arts';
 import {awayFromWalton,beside,coler,greenwayCrossings,greenwayItems,greenwaySpot,mainBlades,mainStreet,museum,walton} from './layout';
 import {bench,bikeRack,bollard,boulder,concrete,darkTimber,galv,lightPole,limestone,picnicTable,planter,steel,timber,warm,warmWhite} from './props';
 
-const dirt=0x8a6b4b,dirtTop=0x9b7a55,corten=0x8b4a2b,stainless=0xc9ced0;
+const dirt=0x9c7a52,dirtTop=0xb08a5e,corten=0x8b4a2b,stainless=0xc9ced0;
 
 // ---------------------------------------------------------------------------
 // Museum entry and art trail.
@@ -104,10 +104,21 @@ export function buildColer(k:Kit,c:BuildContext){
   // Trail features in the band beside the loop (never on its centre line).
   const line=[{x:-963,z:965},{x:-1030,z:984},{x:-1100,z:1040}];
   const feat=(i:number,t:number,off:number)=>{const p=beside(line[i],line[i+1],t,off);return {...p,y:g(p.x,p.z)}};
-  for(const [t,h] of [[.38,.85],[.55,1.0]] as const)k.at(2,()=>tabletop(k,feat(0,t,5.2),h));
+  for(const [t,h] of [[.24,.85],[.4,1.0]] as const)k.at(2,()=>tabletop(k,feat(0,t,5.2),h));
   k.at(2,()=>berm(k,feat(0,.72,5.7)));
-  for(const [i,t,off] of [[0,.2,4.6],[1,.45,5.4]] as const)k.at(3,()=>rockGarden(k,feat(i,t,off),i*7+3));
+  k.at(2,()=>rockGarden(k,feat(0,.56,4.6),3));
+  k.at(3,()=>rockGarden(k,feat(1,.45,5.4),10));
+  k.at(2,()=>skinny(k,feat(0,.3,-5.0),.6));
   for(const [t,off,h] of [[.25,-5.2,.55],[.6,-5.0,.65]] as const)k.at(2,()=>skinny(k,feat(1,t,off),h));
+  // A wayfinding blade where the loop leaves the trailhead, facing riders coming in.
+  {
+    const p=feat(0,.075,3.3),f=frame(p.x,p.y,p.z,p.yaw+Math.PI);
+    k.box('matte',0,1.6,0,.2,3.2,.2,0x4a3524,f);
+    k.box('matte',0,2.35,0,.62,1.15,.08,0x5b3f2a,f);
+    k.panelIn(f,c.atlas.cell('blade-coler'),0,2.35,.045,.58,1.08,0,.25);
+    k.panelIn(f,c.atlas.cell('blade-coler'),0,2.35,-.045,.58,1.08,Math.PI,.25);
+    k.box('matte',0,3.0,0,.7,.08,.14,0x4a3524,f);
+  }
   // Tents by the lot.
   k.at(3,()=>{
     [[-1032,1052,0xd9822b],[-1024,1047,0x3f7a5a],[-1033,1040,0x2f6a8f]].forEach(([x,z,col],i)=>{
@@ -514,8 +525,8 @@ export function buildMainStreet(k:Kit,c:BuildContext){
   }
   // Tree grates (A plants the trees).
   for(const gr of mainStreet.grates){
-    k.patch(gr.x,gr.z,1.6,1.6,0,0x2c2e2e,g,.075,2);
-    k.patch(gr.x,gr.z,1.1,1.1,0,0x3d3328,g,.08,2);
+    k.patch(gr.x,gr.z,1.6,1.6,0,0x55585a,g,.075,2);
+    k.patch(gr.x,gr.z,1.1,1.1,0,0x5c4630,g,.08,2);
   }
   for(const p of mainStreet.planters)k.at(2,()=>planter(k,p.x,g(p.x,p.z),p.z));
   for(const r of mainStreet.racks)k.at(2,()=>bikeRack(k,r.x,g(r.x,r.z),r.z,0));
