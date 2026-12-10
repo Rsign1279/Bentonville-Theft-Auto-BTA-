@@ -188,3 +188,32 @@ test('licence and credits cover every shipped file', () => {
   const credits = readFileSync(new URL('../tools/cars/CREDITS-fragment.md', import.meta.url), 'utf8');
   assert.match(credits, /CC0/);
 });
+
+test('round three: bike.glb holds a road and a mountain bike under 1.2k triangles each, with rider anchors', async () => {
+  const bike = manifest.bike;
+  assert.ok(bike, 'manifest.bike');
+  const bytes = statSync(new URL(bike.file, dir)).size;
+  assert.equal(bike.bytes, bytes);
+  assert.ok(bytes <= 40 * 1024, `bike ${bytes} bytes`);
+  const m = await readMeshes(bike.file);
+  assert.deepEqual(Object.keys(m).sort(), ['crank', 'frame_mountain', 'frame_road', 'wheel_mountain', 'wheel_road']);
+  for (const trim of ['road', 'mountain']) {
+    const t = bike.trims[trim];
+    const total = m[t.frame].tris + 2 * m[t.wheel].tris + m.crank.tris;
+    assert.ok(total <= 1200, `${trim} ${total} triangles`);
+    assert.equal(t.tris.total, total);
+    // seat above the bars' grips height minus a hand span, hands ahead of the seat, wheels on the ground
+    assert.ok(t.seat[1] > .85 && t.seat[1] < 1.0 && t.seat[2] < 0, `${trim} seat`);
+    assert.ok(t.hands.left[0] > 0 && t.hands.right[0] < 0 && t.hands.left[2] > .35, `${trim} hands`);
+    assert.ok(Math.abs(t.wheels.front[2] - t.wheels.rear[2] - (trim === 'road' ? .99 : 1.15)) < .01, `${trim} wheelbase`);
+    let maxR = 0;
+    const {p, n} = m[t.wheel];
+    for (let i = 0; i < n; i++) maxR = Math.max(maxR, Math.hypot(p[i * 3 + 1], p[i * 3 + 2]));
+    assert.ok(Math.abs(maxR - t.radius) < .006, `${trim} wheel radius ${maxR}`);
+    assert.equal(t.wheels.rear[1], t.radius);
+    const known = new Set(manifest.styles.map(s => s.id));
+    for (const name of [t.frame, t.wheel]) for (let i = 0; i < m[name].n; i++) assert.ok(known.has(m[name].c[i * 4]));
+  }
+  const licences = readFileSync(new URL('LICENSES.md', dir), 'utf8');
+  assert.ok(licences.includes('bike.glb'));
+});
