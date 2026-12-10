@@ -212,3 +212,13 @@ test('a heavy signal post met square on still holds the car', async t => {
   const trace = driveInto(rig, vehicle, 3, {throttle: .6, brake: 0, steer: 0, handbrake: false})
   assert.ok(trace.at(-1).z < pz - 1.5, `held in front of the post (z ${trace.at(-1).z.toFixed(2)})`)
 })
+
+test('near() lists pieces within a radius, nearest first, with their state', () => {
+  const registry = new Breakaway()
+  registry.begin('hydrant', 10, 10, 0, .24, .74); registry.part(0, 10, .37, 10); registry.end()
+  registry.begin('sign', 14, 10, 0, .24, 2.03); registry.end()
+  registry.begin('mailbox', 60, 10, 0, .3, 1.2); registry.end()
+  const found = registry.near(13, 10, 20)
+  assert.deepEqual(found.map(p => [p.kind, p.solid, p.down]), [['sign', false, false], ['hydrant', true, false]])
+  assert.ok(Math.abs(found[0].distance - 1) < 1e-9)
+})

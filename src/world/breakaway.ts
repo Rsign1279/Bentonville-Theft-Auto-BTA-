@@ -269,7 +269,24 @@ export class Breakaway {
   stats() {
     return {pieces: this.pieces.length, down: this.fallen.size, breaks: this.breaks, restores: this.restores}
   }
+
+  /** Standing or fallen pieces within `radius` m of (x, z), nearest first (verify and capture use). */
+  near(x: number, z: number, radius = 30) {
+    const found: {id: number; kind: BreakawayKind; x: number; z: number; y: number; solid: boolean; down: boolean; distance: number}[] = []
+    for (let i = Math.floor((x - radius) / cell); i <= Math.floor((x + radius) / cell); i++)
+      for (let j = Math.floor((z - radius) / cell); j <= Math.floor((z + radius) / cell); j++)
+        for (const piece of this.cells.get(i * 65536 + j) ?? []) {
+          const distance = Math.hypot(piece.x - x, piece.z - z)
+          if (distance <= radius) found.push({id: piece.id, kind: piece.kind, x: piece.x, z: piece.z, y: piece.y,
+            solid: piece.parts.length > 0, down: piece.broken, distance})
+        }
+    return found.sort((a, b) => a.distance - b.distance)
+  }
 }
 
 /** The game's one registry. */
 export const breakaway = new Breakaway()
+
+// The ?verify build exposes the registry to test and capture scripts (read and restore only).
+if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('verify'))
+  (globalThis as {__breakaway?: Pick<Breakaway, 'stats' | 'near' | 'restoreAll'>}).__breakaway = breakaway
