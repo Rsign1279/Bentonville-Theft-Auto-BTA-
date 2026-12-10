@@ -16,6 +16,7 @@ They are dedicated to the public domain under
 | sprint.glb | Sprint, sport hatchback: body + glass, LOD0 and LOD1 |
 | gt.glb | GT, sports coupe: body + glass, LOD0 and LOD1 |
 | patrol.glb | Patrol, police sedan with light bar and push bar: body + glass, LOD0 and LOD1 |
+| pickup.glb | Pickup, full-size single-cab short-bed pickup (round three; drawn for some traffic Wagons on the Wagon chassis), with a tailgate bike-pad trim part: body + glass, LOD0 and LOD1 |
 | wheel.glb | Shared road wheel (tyre, alloy rim, disc) and brake caliper, LOD0 and LOD1 |
 | manifest.json | Placement data: axes, wheel centres, door hinge, LOD triangle counts, style-id table |
 

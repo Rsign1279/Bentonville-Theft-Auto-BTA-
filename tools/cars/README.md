@@ -1,6 +1,7 @@
 # Original car models (package D, asset half)
 
-Five original, generic car bodies (Courier, Wagon, Sprint, GT, Patrol) and one shared wheel,
+Six original, generic car bodies (Courier, Wagon, Sprint, GT, Patrol, and the round-three Pickup that
+rides on the Wagon chassis, see `CHASSIS` in `designs.py`) and one shared wheel,
 authored procedurally by a script, licensed CC0. Bike, Scooter and police-flagged non-Patrol
 kinds keep the primitive models in `src/`.
 
@@ -8,7 +9,7 @@ kinds keep the primitive models in `src/`.
 
 1. `node tools/cars/export-specs.mjs` reads the game's own dimensions from `src/` into
    `tools/cars/specs.json` (body styles, wheel placement, physics). Only rerun it when those change.
-2. `/home/claude/bpyenv/bin/python tools/cars/build_cars.py --kinds Courier,Wagon,Sprint,GT,Patrol --export`
+2. `/home/claude/bpyenv/bin/python tools/cars/build_cars.py --kinds Courier,Wagon,Sprint,GT,Patrol,Pickup --export`
    builds both LODs of every body, bakes per-vertex AO and writes raw glTF to `tools/cars/out/`
    (git-ignored), plus `out/kinds.json` (placement facts) and `tools/cars/styles.json`.
    Delete `out/kinds.json` before a full re-export; a partial `--kinds` run merges into it.
@@ -93,3 +94,13 @@ bounds and triangle counts.
 
 LOD0 ≤ 16k triangles and LOD1 ≤ 4.5k per car (body + glass, wheels excluded); ≤ 260 KB per car file
 and ≤ 60 KB for `wheel.glb`. The test enforces all four.
+
+## Round three
+
+- Sprint and GT bodies sit below their gameplay roof (`VISUAL_ROOF` in `designs.py`: 1.335 m and 1.265 m,
+  height/length .314 and .288) with a longer bonnet and more screen rake; collision, wheelbase and wheel
+  radius are unchanged. Rims are 70 % of the tyre diameter.
+- Every body has dark lamp surrounds (`lamp_surround`) so a red tail lamp reads on red paint, and the
+  grille and intake get a raised lip and slats (`grille_relief`).
+- `pickup.glb`: single cab, short bed, 4.78 m, on the Wagon chassis (`CHASSIS`). Style 27 `pad` is the
+  tailgate bike pad, drawn only on instances with the trim bit.
