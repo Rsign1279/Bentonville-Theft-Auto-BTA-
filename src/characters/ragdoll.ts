@@ -666,9 +666,10 @@ export class Ragdolls implements RagdollController {
     const ped=this.context.person(rig);
     const struck=ped?.impact as Struck|undefined;
     const live=!!ped&&!!struck&&typeof struck.age==='number'&&ped.stun>0;
-    // First frame with the car known: the launch follows the car's speed after the strike slowed it.
+    // First frame with the car known: the launch follows the car's speed after the strike (a car that
+    // stopped dead only shoves the person).
     if(live&&!doll.struck&&doll.car&&doll.launchSpeed>.5){
-      const now=Math.hypot(doll.car.vx,doll.car.vz),k=Math.max(.5,Math.min(1,now/doll.launchSpeed));
+      const now=Math.hypot(doll.car.vx,doll.car.vz),k=Math.max(.25,Math.min(1,now/doll.launchSpeed));
       const s=doll.solver;
       for(let i=0;i<POINT_COUNT*3;i++)s.prev[i]=s.pos[i]-(s.pos[i]-s.prev[i])*k;
     }
