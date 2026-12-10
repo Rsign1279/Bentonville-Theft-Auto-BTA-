@@ -7,6 +7,15 @@ from .prims import lathe, superquadric, tube, orient_outward
 from .mesh import quad_grid
 
 
+# Round three: 18.5-inch class rims (bead radius .254, 70 % of the tyre diameter) on a lower-profile tyre.
+RIM_K = .254 / .232
+
+
+def _sidewall(r):
+    """Maps the round-two sidewall radius (bead .232 .. tread .36) onto the bigger rim."""
+    return .254 + (r - .232) * (.36 - .254) / (.36 - .232)
+
+
 def tyre_profile(lod):
     W = .1175
     if lod == 0:
@@ -17,6 +26,7 @@ def tyre_profile(lod):
     else:
         side = [(-.093, .232), (-.113, .272), (-.118, .310), (-.104, .348), (-.088, .358)]
         tread = [(-.06, .36), (.06, .36)]
+    side = [(a, _sidewall(r)) for a, r in side]
     outer = [(-a, r) for a, r in side[::-1]]
     return side + tread + outer
 
@@ -31,6 +41,7 @@ def build_wheel(lod=0):
     rim_prof = [(.093, .232), (.100, .2375), (.1055, .2345), (.1045, .2265), (.097, .2215), (.090, .214),
                 (.060, .212), (-.085, .212), (-.093, .2265), (-.095, .232)] if lod == 0 else \
                [(.093, .232), (.105, .233), (.096, .218), (-.085, .212), (-.095, .232)]
+    rim_prof = [(a, r * RIM_K) for a, r in rim_prof]
     # walking this profile from the outer bead inward, outside (visible) is on the left
     rim = lathe(rim_prof[::-1], segs, STYLE['rim'], smooth_angle=35, name='rim')
     # fix facing: barrel and lip face away from the axle on the visible side
@@ -52,7 +63,7 @@ def build_wheel(lod=0):
             radial = np.array([0, ca, sa]); tang = np.array([0, -sa, ca])
             n_seg = 5 if lod == 0 else 2
             ts = np.linspace(0, 1, n_seg + 1)
-            rr = .066 + (.214 - .066) * ts
+            rr = .066 + (.214 * RIM_K - .066) * ts
             ax = .074 + .018 * ts ** 1.6 + .008 * np.sin(ts * np.pi) * -1
             wid = (.026 - .008 * ts) / 2
             dep = (.030 - .010 * ts) / 2
@@ -81,8 +92,8 @@ def build_wheel(lod=0):
             nut.v = nut.v + c
             parts.append(nut)
     # brake disc (spins with the wheel)
-    disc_prof = [(-.040, .095), (-.040, .168), (-.014, .168), (-.014, .095), (.03, .085), (.03, .05)] if lod == 0 else \
-                [(-.040, .095), (-.040, .168), (-.014, .168), (.03, .05)]
+    disc_prof = [(-.040, .095), (-.040, .180), (-.014, .180), (-.014, .095), (.03, .085), (.03, .05)] if lod == 0 else \
+                [(-.040, .095), (-.040, .180), (-.014, .180), (.03, .05)]
     disc = lathe(disc_prof, 28 if lod == 0 else 12, STYLE['brake_disc'], smooth_angle=30, name='disc')
     parts.append(disc)
     wheel = merge(parts, 'wheel')
@@ -93,7 +104,7 @@ def build_caliper(lod=0):
     """Caliper stays put while the wheel spins: centred behind the axle, upper rear."""
     nu, nv = (6, 10) if lod == 0 else (3, 6)
     ang = np.radians(140)  # measured from +y toward -z (rear)
-    pos_r = .158
+    pos_r = .168
     c = np.array([-.026, np.cos(ang) * pos_r, -np.sin(ang) * pos_r])
     from .prims import rot_x
     cal = superquadric(c, (.030, .040, .062), .35, .35, nu, nv, STYLE['caliper'], name='caliper', rot=rot_x(-ang + np.pi / 2))

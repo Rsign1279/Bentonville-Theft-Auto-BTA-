@@ -11,7 +11,7 @@ from carlib.shape import Hull
 from carlib.greenhouse import Greenhouse
 from carlib.body import build_hull, cut_arches, style_hull
 from carlib.wheel import build_wheel, build_caliper
-from designs import DESIGNS
+from designs import DESIGNS, CHASSIS
 
 RES = {
     0: dict(hull=dict(nx=22, ny=16, nz=58),
@@ -39,7 +39,7 @@ def build_car(kind, spec, lod):
     r = RES[lod]
     hres = dict(r['hull']); hres.update(d.get('hull_res', {}).get(lod, {}))
     # lattice stations on the door shut lines keep the driver-door faces exact at every LOD
-    d['z_breaks'] = [z for z in (d['door_front'], d['door_mid'], d.get('door_rear')) if z is not None]
+    d['z_breaks'] = [z for z in (d['door_front'], d['door_mid'], d.get('door_rear')) if z is not None] + d.get('extra_z_breaks', [])
     hp = build_hull(hull, d, hres)
     hp, liners = cut_arches(hp, hull, d)
     g = d['gh']
@@ -53,7 +53,18 @@ def build_car(kind, spec, lod):
     g['a_base_z'] = gh.side_span(g['vb'])[2][0][0]
     style_hull(hp, d, (g['zf0'] - g['bowf'][0], g['zr0'] + g['bowr'][0], g['wb']))
     from carlib.assemble import details
-    O, G = details(hull, d, lod)
+    dhull = hull
+    if d.get('bed'):
+        # a pickup: the hull stops at the bed floor; walls, lamps and fascia sit on the rail-height body
+        d['_hull_low'] = hull
+        dhull = Hull(dict(d, top=d['bed']['top_full']))
+        # the strip of hull showing under the bed walls shades as the side it continues, not as the
+        # rounded edge of the bed floor hidden behind them
+        V = hp.v; b = d['bed']
+        sel = (V[:, 2] < b['front'] + .03) & (V[:, 1] > b['low'] - .1) & (V[:, 1] < b['floor'] + .04) & \
+              ((np.abs(V[:, 0]) > d['B'] - .3) | (V[:, 2] < -d['length'] / 2 + .3))
+        hp.vn[sel] = dhull.grad(V[sel])
+    O, G = details(dhull, d, lod)
     opaque = [hp, gop] + liners + O
     return d, opaque, [glass] + G
 
@@ -86,7 +97,7 @@ def main():
     import bpy
     for kind in a.kinds.split(','):
         t0 = time.time()
-        d, opaque, glass = build_car(kind, spec['kinds'][kind], a.lod)
+        d, opaque, glass = build_car(kind, spec['kinds'][CHASSIS.get(kind, kind)], a.lod)
         tris = sum(p.tri_count for p in opaque + glass)
         wheel = build_wheel(a.lod); cal = build_caliper(a.lod)
         print(kind, 'tris body', tris, 'wheel', wheel.tri_count, 'build', round(time.time() - t0, 1), 's')
@@ -94,7 +105,7 @@ def main():
             continue
         R.reset()
         paint = {'Courier': (.06, .16, .32), 'Wagon': (.30, .31, .30), 'Sprint': (.55, .03, .03),
-                 'GT': (.62, .63, .64), 'Patrol': (.88, .88, .87)}[kind]
+                 'GT': (.62, .63, .64), 'Patrol': (.88, .88, .87), 'Pickup': (.10, .16, .12)}[kind]
         mats = R.materials(paint, (.02, .03, .05), debug=a.debug)
         R.part_object(kind + '_body', merge(opaque), mats)
         R.part_object(kind + '_glass', merge(glass), mats)
@@ -117,6 +128,8 @@ def main():
             'nose': ((-1.2, 1.0, 6.2), (0, .62, 1.6)),
             'tail': ((1.4, 1.1, -6.2), (0, .70, -1.6)),
             'topq': ((-3.2, 5.2, 3.2), (0, .6, 0)),
+            'tailc': ((-2.3, 1.25, -4.3), (-.6, .8, -2.1)),
+            'nosec': ((-2.0, 1.0, 4.6), (-.3, .55, 2.1)),
         }
         outdir = os.environ.get('CAR_OUT', '/mnt/project-files/bta-redesign/round2/cars')
         for v in a.views.split(','):
@@ -155,7 +168,7 @@ def export(kinds, spec, rays):
         t0 = time.time()
         meshes = []; info = dict(lods=[])
         for lod in (0, 1):
-            d, opaque, glass = build_car(kind, spec['kinds'][kind], lod)
+            d, opaque, glass = build_car(kind, spec['kinds'][CHASSIS.get(kind, kind)], lod)
             O = merge(opaque); G = merge(glass)
             if lod == 0:
                 occ = occluder_bvh([O] + placed_wheels(d, w0, c0) + [ground()])
@@ -166,7 +179,9 @@ def export(kinds, spec, rays):
             meshes += [('body_lod%d' % lod, bo, 'paint'), ('glass_lod%d' % lod, bg, 'glass')]
             info['lods'].append(dict(lod=lod, body='body_lod%d' % lod, glass='glass_lod%d' % lod,
                                      tris=int(O.tri_count + G.tri_count), bodyTris=int(O.tri_count), glassTris=int(G.tri_count)))
-        info.update(car_facts(d, spec['kinds'][kind]))
+        info.update(car_facts(d, spec['kinds'][CHASSIS.get(kind, kind)]))
+        if kind in CHASSIS:
+            info['chassis'] = CHASSIS[kind]
         path = os.path.join(OUT, kind.lower() + '.glb')
         size = write_glb(path, meshes, extras=dict(kind=kind))
         man[kind] = info
