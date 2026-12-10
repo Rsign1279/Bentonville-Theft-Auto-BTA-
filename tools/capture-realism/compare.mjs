@@ -8,6 +8,10 @@
 //   overview-<preset>.png       six telling scenes, one Before | After row each
 //   highlights.png              the pairs named by --highlights, one row each
 //   jpg/                        JPG copies (quality 85, max width 1600) of overviews and highlights
+//
+// Round three adds: --before <dir> and --after <dir> (each holding <preset>/), --out <dir>,
+// --scenes a,b,c (default: the round-two scenes), --overview a,b,c, --tag <file-name prefix
+// for overviews and highlights>, --title <highlights heading>, --before-label, --after-label.
 import { existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import sharp from 'sharp';
@@ -17,17 +21,21 @@ const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, all) =>
   return acc;
 }, []));
 const root = args.root;
-if (!root) { console.error('--root <round2 dir> is required'); process.exit(2); }
+if (!root && !(args.before && args.after && args.out)) { console.error('--root <round2 dir> (or --before, --after and --out) is required'); process.exit(2); }
 const presets = (args.presets || 'default,medium,high,ultra').split(',');
-const out = join(root, 'compare');
+const out = args.out || join(root, 'compare');
+const beforeRoot = args.before || join(root, 'before'), afterRoot = args.after || join(root, 'after');
+const tag = args.tag ? `${args.tag}-` : '';
+const BEFORE_LABEL = args['before-label'] || 'Before', AFTER_LABEL = args['after-label'] || 'After';
 
 export const PRESET_NAMES = { default: 'Default (Low)', low: 'Low', medium: 'Medium', high: 'High', ultra: 'Ultra' };
 // Scenes whose capture is a montage of several frames.
 const MONTAGE = { 'walk-strip': 'walk-strip-montage.png', 'car-hit': 'car-hit-montage.png', 'car-hit-hook': 'car-hit-hook-montage.png' };
-const SCENES = ['square', 'residential', 'night', 'noon', 'golden', 'squarenight', 'ped-closeup', 'walk-strip',
+const ROUND_TWO_SCENES = ['square', 'residential', 'night', 'noon', 'golden', 'squarenight', 'ped-closeup', 'walk-strip',
   'car-closeup-day', 'car-closeup-night', 'car-reflection', 'car-hit', 'water-lake', 'water-pond', 'water-creek',
   'fountain', 'wet-road-night'];
-const OVERVIEW = ['ped-closeup', 'car-closeup-day', 'car-hit', 'water-lake', 'wet-road-night', 'square'];
+const SCENES = args.scenes ? args.scenes.split(',') : ROUND_TWO_SCENES;
+const OVERVIEW = args.overview ? args.overview.split(',') : ['ped-closeup', 'car-closeup-day', 'car-hit', 'water-lake', 'wet-road-night', 'square'];
 
 const BG = '#16181c';
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
@@ -74,8 +82,8 @@ const AFTER_TAG = '#7fd6a0';
 
 // A titled pair. side: cells left/right; stack: before above after.
 async function pair(beforeFile, afterFile, title, { width, stack = false, gap = 12 }) {
-  const b = await cell(beforeFile, width, 'Before', BEFORE_TAG);
-  const a = await cell(afterFile, width, 'After', AFTER_TAG);
+  const b = await cell(beforeFile, width, BEFORE_LABEL, BEFORE_TAG);
+  const a = await cell(afterFile, width, AFTER_LABEL, AFTER_TAG);
   const titleH = 52;
   const w = stack ? width + gap * 2 : width * 2 + gap * 3;
   const h = titleH + (stack ? b.height + a.height + gap * 2 : Math.max(b.height, a.height) + gap);
@@ -110,7 +118,7 @@ async function main() {
   mkdirSync(join(out, 'jpg'), { recursive: true });
   const made = [];
   for (const preset of presets) {
-    const bdir = join(root, 'before', preset), adir = join(root, 'after', preset);
+    const bdir = join(beforeRoot, preset), adir = join(afterRoot, preset);
     if (!existsSync(bdir) || !existsSync(adir)) { console.log(`skip ${preset}: missing before or after`); continue; }
     mkdirSync(join(out, preset), { recursive: true });
     for (const scene of SCENES) {
@@ -128,8 +136,8 @@ async function main() {
       if (b && a) rows.push(await pair(b, a, scene, { width: 800 }));
     }
     if (rows.length) {
-      const f = await column(rows, join(out, `overview-${preset}.png`), `${PRESET_NAMES[preset] || preset}: before | after`);
-      await toJpg(f, join(out, 'jpg', `overview-${preset}.jpg`));
+      const f = await column(rows, join(out, `${tag}overview-${preset}.png`), `${PRESET_NAMES[preset] || preset}: ${BEFORE_LABEL.toLowerCase()} | ${AFTER_LABEL.toLowerCase()}`);
+      await toJpg(f, join(out, 'jpg', `${tag}overview-${preset}.jpg`));
       made.push(f);
     }
   }
@@ -137,12 +145,12 @@ async function main() {
     const rows = [];
     for (const item of args.highlights.split(',')) {
       const [preset, scene] = item.split(':');
-      const b = imageFor(join(root, 'before', preset), scene), a = imageFor(join(root, 'after', preset), scene);
+      const b = imageFor(join(beforeRoot, preset), scene), a = imageFor(join(afterRoot, preset), scene);
       if (!b || !a) { console.log(`highlight ${item}: missing image`); continue; }
       rows.push(await pair(b, a, sceneTitle(preset, scene), { width: 800 }));
     }
-    const f = await column(rows, join(out, 'highlights.png'), 'Round-two realism: before | after highlights');
-    await toJpg(f, join(out, 'jpg', 'highlights.jpg'));
+    const f = await column(rows, join(out, `${tag}highlights.png`), args.title || 'Round-two realism: before | after highlights');
+    await toJpg(f, join(out, 'jpg', `${tag}highlights.jpg`));
     made.push(f);
   }
   console.log(`${made.length} sheets in ${out}`);
