@@ -431,6 +431,7 @@ function reportIncident(kind:ReactionIncident,extra:ReactionObserver[]=[],v=car)
 /** Minor road incidents (bumps, pedestrian scares, speeding) go through witnesses outside contracts; contracts keep the legacy counter. */
 function roadIncident(kind:'minor'|'disturbance',other?:{id:number|string;x:number;z:number}){
   if(safeZones.active)return;
+  lastOffense={kind:`road-${kind}${other?` ${other.id}`:''}`,t,x:player.x,z:player.z};
   if(pursuitEnabled()){
     reportPursuit(pursuitOffenses.report(kind==='minor'?'traffic-impact':'pedestrian-impact',8,false),other);
     return;
