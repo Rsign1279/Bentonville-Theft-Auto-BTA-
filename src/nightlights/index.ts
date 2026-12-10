@@ -9,16 +9,18 @@ import type {SolidHandle,WorldContext,WorldFrame,WorldModule} from '../core/real
 import {sunState} from '../core/sunState';
 import {addRoadLights,setRoadLightStyle} from '../world/roadLights';
 import {setVehicleBeamStyle} from '../world/vehicleBeams';
+import {setFacadeWindowLight} from '../world/blockFacades';
 import {cobraGeometry,haloMesh,poleMaterial,postGeometry} from './poles';
 import {LampGrid,poleBudget,SolidPool} from './selection';
 import {lamps,poleRadius,lampHeight,type LampSite} from './sites';
 import {createSkyLayer} from './sky';
+import {roomWindows} from './rooms';
 
 type Night=Readonly<{exposureLift:number;poolGain:number;beamGain:number;glow:number;halo:number}>;
 /** Medium renders straight to the screen (display-space blending); High and Ultra to a linear HDR target. */
 const looks:Record<'display'|'hdr',Night>={
-  display:{exposureLift:.06,poolGain:.42,beamGain:.36,glow:1.6,halo:.55},
-  hdr:{exposureLift:.08,poolGain:.30,beamGain:.26,glow:3.2,halo:1.1},
+  display:{exposureLift:.06,poolGain:1.0,beamGain:.36,glow:1.6,halo:.55},
+  hdr:{exposureLift:.08,poolGain:3.6,beamGain:.26,glow:3.2,halo:1.1},
 };
 const exposureKey='__btaNightExposure';
 const setExposureLift=(value:number|undefined)=>{(globalThis as Record<string,unknown>)[exposureKey]=value};
@@ -37,6 +39,8 @@ export function createNightLights(context:WorldContext):WorldModule{
   const frustum=new T.Frustum(),viewProjection=new T.Matrix4(),sphere=new T.Sphere(),forward=new T.Vector3();
   const matrix=new T.Matrix4(),rotation=new T.Quaternion(),scale=new T.Vector3(),position=new T.Vector3(),upAxis=new T.Vector3(0,1,0);
   const tint=new T.Color();
+  const rooms=roomWindows();
+  let roomScan=0;
 
   function build(){
     const cobraCap=96,postCap=96;
@@ -163,13 +167,16 @@ export function createNightLights(context:WorldContext):WorldModule{
     u.townDir.value.set(-x/(distance||1),-z/(distance||1),Math.min(1,Math.max(0,(distance-150)/750)));
     u.townGlow.value=.13*(1-.55*Math.min(1,Math.max(0,(distance-300)/2200)));
     setExposureLift(1+look.exposureLift*nightRamp);
+    setFacadeWindowLight(frame.hour,frame.time);
+    // The window batches appear as the city streams in; look for new ones every couple of seconds.
+    if(rooms.count<2&&(roomScan-=frame.dt)<=0){roomScan=2;rooms.apply(scene)}
   }
 
   function setBudget(next:RealismBudget){
     tier=next.tier;
     budget=poleBudget(tier,next.world.lightPoles,next.world.lightPools);
     if(tier<=0){
-      hide();clearSolids();attachLights(false);
+      hide();clearSolids();attachLights(false);rooms.restore();roomScan=0;
       setRoadLightStyle(scene,null);setVehicleBeamStyle(null);setExposureLift(undefined);
       return;
     }
@@ -199,10 +206,10 @@ export function createNightLights(context:WorldContext):WorldModule{
           instance:hit.instanceId};
       });
     },
-    stats:()=>({lamps:lamps.length,poles:drawn.length,halos,pools:budget.pools,solids:solids.size,
+    stats:()=>({lamps:lamps.length,poles:drawn.length,halos,pools:budget.pools,solids:solids.size,roomMaterials:rooms.count,
       moonPhase:Math.round(phase*100)/100,tier}),
     dispose(){
-      clearSolids();attachLights(false);
+      clearSolids();attachLights(false);rooms.restore();
       setRoadLightStyle(scene,null);setVehicleBeamStyle(null);setExposureLift(undefined);
       if(built){
         const b=built;

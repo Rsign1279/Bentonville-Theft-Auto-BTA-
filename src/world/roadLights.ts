@@ -1,5 +1,5 @@
 import {
-  AddEquation, AdditiveBlending, BufferAttribute, BufferGeometry, Color, CustomBlending, OneMinusDstColorFactor, DynamicDrawUsage,
+  AddEquation, AdditiveBlending, BufferAttribute, BufferGeometry, Color, CustomBlending, DstColorFactor, DynamicDrawUsage,
   Frustum, Matrix4, Mesh, OneFactor, ShaderMaterial, Sphere, SrcAlphaFactor, Vector3, type Camera, type Scene,
 } from 'three';
 
@@ -33,7 +33,7 @@ export type RoadLightStyle = {
   extraPools: number;
   /** Distance (m) at which pools fade out completely; the fade starts 70 % of the way. */
   range: number;
-  /** Peak light added at the pool centre, screen-blended (0..1) so pale paving cannot clip to white. */
+  /** Peak lamp-to-ambient ratio at the pool centre: the surface is scaled by (1 + gain), so pale paving keeps its texture. */
   gain: number;
 };
 type Installation = {
@@ -148,15 +148,16 @@ const fShader = /* glsl */ `
     gl_FragColor = vec4(lightTint * wetCore, alpha);
     #include <colorspace_fragment>
     if (lightMode > .5) {
-      // Screen blend (out = dst + src * (1 - dst)): dark asphalt takes the light in
-      // full while pale paving can only approach, never pass, its ceiling, so a pool
-      // cannot clip to white. A cone: a hot centre under the head, a long soft
-      // inverse-square shoulder and a cut-off edge.
-      float cone = pow(1.0 / (1.0 + 2.4 * radial), 1.5);
-      float edge = 1.0 - smoothstep(.55, 1.0, radial);
+      // Light, not paint: blended as dst * (1 + src), so the pool scales what the
+      // surface already shows under the night ambient. Dark asphalt brightens to a
+      // mid grey, pale paving keeps its texture and never turns into a flat white
+      // sheet. A cone: a hot centre under the head, a soft shoulder, no rim.
+      float r = clamp(radial, 0.0, 1.0);
+      float cone = pow(1.0 / (1.0 + 3.2 * r), 1.6);
+      float edge = 1.0 - smoothstep(.45, 1.0, r);
       float far = 1.0 - smoothstep(fadeStart, fadeEnd, eyeDepth);
-      float core = 1.0 + dampRoad * .22 * (1.0 - smoothstep(0.0, .35, radial));
-      vec3 warm = mix(vec3(1.0), lightTint, .78);
+      float core = 1.0 - dampRoad * .35;
+      vec3 warm = mix(vec3(1.0), lightTint, .85);
       gl_FragColor = vec4(warm * (gain * brightness * cone * edge * far * core), 1.0);
     }
   }
@@ -235,7 +236,7 @@ export function installRoadLights(scene: Scene, groundAt: (x: number, z: number)
       styled = style;
       material.blending = style ? CustomBlending : AdditiveBlending;
       material.blendEquation = AddEquation;
-      material.blendSrc = style ? OneMinusDstColorFactor : SrcAlphaFactor;
+      material.blendSrc = style ? DstColorFactor : SrcAlphaFactor;
       material.blendDst = OneFactor;
       lightMode.value = style ? 1 : 0;
       fadeEnd.value = style ? style.range : visibleRange;

@@ -64,19 +64,17 @@ export class VehicleBeams {
         varying float distanceAhead;
         void main() {
           if (beamMode > .5) {
-            // Two overlapping low-beam lobes with a soft hot spot, no hard sides,
-            // fading out well before the clipped end so a blocked beam has no edge.
-            float across = abs(beam.x);
-            float side = (across - .28) / .30, middle = beam.x / .42;
-            float lobe = exp(-side * side) * .8 + exp(-middle * middle) * .45;
-            float sides = 1.0 - smoothstep(.55, 1.0, across);
-            float near = smoothstep(2.2, 7.5, distanceAhead);
-            float far = 1.0 - smoothstep(9.0, 30.0, distanceAhead);
-            float end = 1.0 - smoothstep(.45, .98, beam.y);
-            float spot = (distanceAhead - 10.0) / 6.0;
-            float hot = 1.0 + .6 * exp(-spot * spot);
-            float light = strength * lobe * sides * near * far * end * hot * (1.0 + wetRoad * .25);
-            gl_FragColor = vec4(vec3(1.0, .90, .76) * light, 1.0);
+            // A soft cone, not a card: two overlapping gaussian lobes that reach zero
+            // before the strip's sides, a gradual rise past the bumper, a long
+            // inverse-square tail, and a fade well before the clipped end.
+            float side = (abs(beam.x) - .24) / .30, middle = beam.x / .34;
+            float lobe = exp(-side * side) * .55 + exp(-middle * middle) * .6;
+            float near = smoothstep(1.6, 9.0, distanceAhead);
+            float reachFade = (distanceAhead - 9.0) / 8.5;
+            float tail = 1.0 / (1.0 + reachFade * reachFade * step(0.0, reachFade));
+            float end = 1.0 - smoothstep(.55, .97, beam.y);
+            float light = strength * lobe * near * tail * end * (1.0 + wetRoad * .25);
+            gl_FragColor = vec4(vec3(1.0, .91, .78) * light, 1.0);
             return;
           }
           float across = abs(beam.x);
