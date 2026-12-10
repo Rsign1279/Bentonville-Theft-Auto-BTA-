@@ -98,11 +98,16 @@ test('late lamps join an installed batch, a style raises the cap, removal restor
   const [mesh] = scene.children
   update(camera(), 1, 0, true)
   assert.equal(mesh.geometry.drawRange.count, 24 * 150, 'base cap without a style')
+  assert.equal(scene.children.length, 1, 'no colour pass without a style')
   assert.equal(mesh.material.blending, three.AdditiveBlending)
   const remove = three.addRoadLights(scene, Array.from({length: 30}, (_, i) => ({x: 10, z: -4 - i * 3, height: 9.4, color: 0xffb867})))
-  three.setRoadLightStyle(scene, {extraPools: 24, range: 175, gain: .3})
+  three.setRoadLightStyle(scene, {extraPools: 24, range: 175, gain: .3, lift: .05})
   update(camera(), 1, 0, true)
   assert.equal(mesh.geometry.drawRange.count, 48 * 150, 'style adds pools')
+  const colour = scene.children[1]
+  assert.equal(colour.visible, true, 'a lift adds the warm colour pass')
+  assert.equal(colour.geometry, mesh.geometry, 'the colour pass shares the pool patches')
+  assert.equal(colour.material.blendSrc, three.OneFactor)
   assert.equal(mesh.material.blending, three.CustomBlending)
   assert.equal(mesh.material.blendSrc, three.DstColorFactor, 'pools scale the lit surface, they do not paint over it')
   assert.equal(mesh.material.blendDst, three.OneFactor)
@@ -111,7 +116,8 @@ test('late lamps join an installed batch, a style raises the cap, removal restor
   update(camera(), 1, 0, true)
   assert.equal(mesh.geometry.drawRange.count, 24 * 150)
   assert.equal(mesh.material.blending, three.AdditiveBlending)
-  assert.equal(scene.children.length, 1, 'no new meshes or lights')
+  assert.equal(colour.visible, false, 'Low look is back to one draw')
+  assert.equal(scene.children.length, 2, 'no lights; only the hidden colour pass')
   remove()
 })
 

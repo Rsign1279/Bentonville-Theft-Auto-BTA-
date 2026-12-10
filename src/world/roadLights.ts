@@ -35,6 +35,8 @@ export type RoadLightStyle = {
   range: number;
   /** Peak lamp-to-ambient ratio at the pool centre: the surface is scaled by (1 + gain), so pale paving keeps its texture. */
   gain: number;
+  /** Optional warm light added on top (output units), so a dark road still shows sodium colour under the head. One extra draw. */
+  lift?: number;
 };
 type Installation = {
   cells: Map<string, Patch[]>;
@@ -158,7 +160,7 @@ const vShader = /* glsl */ `
 const fShader = /* glsl */ `
   uniform float brightness;
   uniform float dampRoad;
-  uniform float lightMode, gain, fadeStart, fadeEnd;
+  uniform float lightMode, gain, fadeStart, fadeEnd, lift;
   varying vec2 lightUV;
   varying vec3 lightTint;
   varying float eyeDepth;
@@ -183,6 +185,12 @@ const fShader = /* glsl */ `
       float core = 1.0 - dampRoad * .35;
       vec3 warm = mix(vec3(max(lightTint.r, max(lightTint.g, lightTint.b))), lightTint, .85);
       gl_FragColor = vec4(warm * (gain * brightness * cone * edge * far * core), 1.0);
+      if (lightMode > 1.5) {
+        // The colour pass: a little warm light added under the hot core only, so dark
+        // asphalt turns sodium-orange instead of a brighter blue-grey.
+        float hot = cone * edge;
+        gl_FragColor = vec4(lightTint * (lift * brightness * hot * far * core), 1.0);
+      }
     }
   }
 `;
@@ -224,10 +232,10 @@ export function installRoadLights(scene: Scene, groundAt: (x: number, z: number)
   geometry.setAttribute('bulbTint', tint);
   geometry.setIndex(new BufferAttribute(indices, 1));
   const brightness = {value: 0}, dampRoad = {value: 0};
-  const lightMode = {value: 0}, gain = {value: 0}, fadeStart = {value: 84}, fadeEnd = {value: 118};
+  const lightMode = {value: 0}, gain = {value: 0}, fadeStart = {value: 84}, fadeEnd = {value: 118}, lift = {value: 0};
   const material = new ShaderMaterial({
     name: 'Soft streetlight spill',
-    uniforms: {brightness, dampRoad, lightMode, gain, fadeStart, fadeEnd},
+    uniforms: {brightness, dampRoad, lightMode, gain, fadeStart, fadeEnd, lift},
     vertexShader: vShader,
     fragmentShader: fShader,
     transparent: true,
@@ -244,6 +252,27 @@ export function installRoadLights(scene: Scene, groundAt: (x: number, z: number)
   mesh.visible = false;
   if (reflectionExcludedLayer !== undefined) mesh.layers.set(reflectionExcludedLayer);
   scene.add(mesh);
+  // Styled only, made on first use: the additive colour pass over the same patches
+  // (shares geometry and uniforms), so Low and legacy keep a single mesh.
+  let colour: Mesh | null = null;
+  const showColour = (show: boolean) => {
+    if (show && !colour) {
+      const colourMaterial = material.clone();
+      colourMaterial.name = 'Soft streetlight colour';
+      colourMaterial.uniforms = {...material.uniforms, lightMode: {value: 2}};
+      colourMaterial.blending = CustomBlending;
+      colourMaterial.blendEquation = AddEquation;
+      colourMaterial.blendSrc = OneFactor;
+      colourMaterial.blendDst = OneFactor;
+      colour = new Mesh(geometry, colourMaterial);
+      colour.name = 'Baked streetlight ground colour';
+      colour.frustumCulled = false;
+      colour.renderOrder = 1;
+      if (reflectionExcludedLayer !== undefined) colour.layers.set(reflectionExcludedLayer);
+      scene.add(colour);
+    }
+    if (colour) colour.visible = show;
+  };
 
   const projection = new Matrix4(), frustum = new Frustum(), bounds = new Sphere();
   const direction = new Vector3(), oldDirection = new Vector3();
@@ -253,6 +282,7 @@ export function installRoadLights(scene: Scene, groundAt: (x: number, z: number)
   return (camera: Camera, night: number, wet: number, enabled: boolean) => {
     if (!enabled || night < .04 || camera.position.y > 62) {
       mesh.visible = false;
+      showColour(false);
       return;
     }
     const style = installation.style;
@@ -268,10 +298,12 @@ export function installRoadLights(scene: Scene, groundAt: (x: number, z: number)
       fadeStart.value = style ? style.range * .7 : 84;
     }
     if (style) gain.value = style.gain;
+    lift.value = style?.lift ?? 0;
     const range = style ? style.range : visibleRange, limit = capacity + (style ? style.extraPools : 0);
     brightness.value = Math.min(1, Math.max(0, (night - .04) / .88)) * (style ? 1 : .28);
     dampRoad.value = wet;
     mesh.visible = active.length > 0;
+    showColour(mesh.visible && lift.value > 0);
     const zoom = camera.projectionMatrix.elements[0];
     camera.getWorldDirection(direction);
     if (!installation.dirty && oldPosition.distanceToSquared(camera.position) < 9 && oldDirection.dot(direction) > .9986 &&
@@ -312,6 +344,7 @@ export function installRoadLights(scene: Scene, groundAt: (x: number, z: number)
     }
     active.length = count;
     mesh.visible = count > 0;
+    showColour(mesh.visible && lift.value > 0);
     geometry.setDrawRange(0, count * patchIndexCount);
     if (changed) for (const attribute of [position, tint]) {
       attribute.clearUpdateRanges();
