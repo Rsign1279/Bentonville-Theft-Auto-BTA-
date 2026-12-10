@@ -145,3 +145,27 @@ test('the night exposure lift applies only while the module sets it', () => {
   three.applyExposure(renderer, 21.3)
   assert.equal(renderer.toneMappingExposure, base)
 })
+
+test('with the style, overlapping pools share their light instead of compounding', () => {
+  const scene = new three.Scene()
+  three.registerRoadLight(scene, 0, -20, 5, 0xffffff)
+  three.registerRoadLight(scene, 40, -60, 5, 0xffffff)
+  three.registerRoadLight(scene, 43, -60, 5, 0xffffff)
+  const update = three.installRoadLights(scene, () => 0, 5)
+  const [mesh] = scene.children
+  const peak = () => {
+    const tint = mesh.geometry.attributes.bulbTint, out = []
+    for (let i = 0; i < mesh.geometry.drawRange.count / 150; i++) out.push(tint.getX(i * 36))
+    return out.sort((a, b) => b - a)
+  }
+  update(camera(), 1, 0, true)
+  assert.deepEqual(peak(), [1, 1, 1], 'Low keeps full tint')
+  three.setRoadLightStyle(scene, {extraPools: 0, range: 175, gain: 2})
+  update(camera(), 1, 0, true)
+  const styled = peak()
+  assert.equal(styled[0], 1, 'a lone lamp keeps its full share')
+  assert.ok(styled[1] < .6 && styled[2] < .6, `crowded lamps share: ${styled}`)
+  three.setRoadLightStyle(scene, null)
+  update(camera(), 1, 0, true)
+  assert.deepEqual(peak(), [1, 1, 1])
+})
