@@ -131,6 +131,7 @@ test('Medium lane paint wears only above Low, with its own program key', () => {
 
 test('the lake mirror fades with range so far shores do not float', () => {
   const water = source('src/world/waterSurfaces.ts');
-  assert.match(water, /float planarReach=1\.0-smoothstep\(95\.0,230\.0,range\);/);
-  assert.match(water, /reflection=mix\(reflection,captured,inside\*planarWeight\*planarReach\);/);
+  assert.match(water, /float mirrorReach=kind<\.5\?1\.0-smoothstep\(80\.0,180\.0,range\):1\.0;/);
+  assert.match(water, /reflection=mix\(reflection,probe,probeWeight\*mirrorReach\);/);
+  assert.match(water, /reflection=mix\(reflection,captured,inside\*planarWeight\*mirrorReach\);/);
 });

@@ -674,9 +674,14 @@ const realisticTop = `
   vec3 ray=reflect(-incident,normal);
   ray.y=abs(ray.y);
   vec3 reflection=reflectedSky(ray,roughness);
+  // Far water mirrors the sky alone: past ~100 m the probe and the planar
+  // capture only hold distant tree crowns, which read as dark blobs afloat
+  // on the lake, cut off from their shore by the thin unreflected bank.
+  // Lake Bella Vista only (kind 0); the pond and creek keep their mirrored banks.
+  float mirrorReach=kind<.5?1.0-smoothstep(80.0,180.0,range):1.0;
   #ifdef WATER_PROBE
     vec3 probe=textureLod(probeMap,vec3(probeFlip*ray.x,ray.yz),roughness*probeLod).rgb;
-    reflection=mix(reflection,probe,probeWeight);
+    reflection=mix(reflection,probe,probeWeight*mirrorReach);
   #endif
   #ifdef WATER_PLANAR
     if (planarWeight>0.0) {
@@ -692,11 +697,7 @@ const realisticTop = `
       vec2 mirror=clamp(projected.xy/projected.w+bend*(.03/(1.0+range*.045)),vec2(.002),vec2(.998));
       float inside=step(0.0,projected.w);
       vec3 captured=texture2D(planarMap,mirror,1.1+roughness*4.0).rgb;
-      // Far shores fall back to the sky and probe: there the mirror only
-      // holds distant tree crowns, which read as dark blobs afloat on the
-      // lake once ripples and the half-resolution capture smear them.
-      float planarReach=1.0-smoothstep(95.0,230.0,range);
-      reflection=mix(reflection,captured,inside*planarWeight*planarReach);
+      reflection=mix(reflection,captured,inside*planarWeight*mirrorReach);
     }
   #endif
   // Shore foam laps in and out with a slow travelling swash.
