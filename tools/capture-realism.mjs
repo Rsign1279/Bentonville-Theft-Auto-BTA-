@@ -13,7 +13,12 @@
 //   does not classify it as software; every pixel is still rendered by SwiftShader.
 //
 // Output: DIR/<preset>/<shot>.png and DIR/<preset>/metrics.json (merged per run, so
-// presets and scene subsets can be captured by separate commands).
+// presets and scene subsets can be captured by separate commands). Sequences also get
+// <name>-montage.png (needs sharp). Round-two verify hooks (__game.realism, setWet, hit)
+// are used when the build has them; scenes that need a missing hook fall back or are
+// recorded under "skipped" with the reason, and a failing scene is retried once in a
+// fresh page. The browser is relaunched if a GPU or renderer crash takes it down.
+// Layout and usage notes: /mnt/project-files/bta-redesign/round2/README.md.
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { openBrowser, Session } from './capture-realism/session.mjs';
@@ -65,7 +70,16 @@ async function montage(dir, name, files, columns) {
   return path;
 }
 
-async function capturePreset(browser, preset) {
+// The browser is relaunched when a GPU or renderer crash takes it down.
+let browser = null;
+async function liveBrowser() {
+  if (browser?.isConnected()) return browser;
+  if (browser) { log('browser disconnected; relaunching'); await browser.close().catch(() => {}); }
+  browser = await openBrowser(renderer);
+  return browser;
+}
+
+async function capturePreset(preset) {
   const dir = join(out, preset);
   await mkdir(dir, { recursive: true });
   const metricsPath = join(dir, 'metrics.json');
@@ -74,11 +88,11 @@ async function capturePreset(browser, preset) {
   let session = null, dirty = false;
   const requests = [];
   const fresh = async () => {
-    if (session) { requests.push(...session.requests); await session.close(); }
+    if (session) { requests.push(...session.requests); await session.close().catch(() => {}); session = null; }
     const t = Date.now();
     // Page start can fail on a loaded machine (navigation or first-frame timeouts): retry once.
     for (let attempt = 1; ; attempt++) {
-      try { session = await Session.open(browser, { baseUrl, preset, renderer, viewport, log }); break; }
+      try { session = await Session.open(await liveBrowser(), { baseUrl, preset, renderer, viewport, log }); break; }
       catch (error) { if (attempt >= 2) throw error; log(preset, 'page start failed, retrying:', String(error).split('\n')[0]); }
     }
     dirty = false;
@@ -97,6 +111,7 @@ async function capturePreset(browser, preset) {
         session.file = name => join(dir, `${name}.png`);
         const result = await scene.run(session);
         const files = (result.taken ?? []).map(name => join(dir, `${name}.png`));
+        const probes = {};
         for (const shot of result.shots) {
           if (shot.at !== undefined) {
             const now = await session.clockSeconds();
@@ -106,11 +121,13 @@ async function capturePreset(browser, preset) {
           const file = join(dir, `${shot.name}.png`);
           await session.shot(file);
           files.push(file);
+          if (result.probeImpact) probes[shot.name] = await session.impactStats();
         }
         const metrics = await session.metrics(10, result.before ?? undefined);
         const montagePath = result.montage ? await montage(dir, result.montage, files, 3) : null;
         record.scenes[id] = { group: scene.group, files: files.map(f => f.slice(dir.length + 1)), montage: montagePath?.slice(dir.length + 1),
           shotTimes: [...(result.taken ?? []).map(() => null), ...result.shots.map(s => s.at ?? 0)], camera: result.camera, metrics,
+          ...(result.probeImpact ? { impactPerShot: probes } : {}),
           browserErrors: session.errors.slice(errorsBefore), clockStalls: (session.stalls ?? 0) - stallsBefore, wallSeconds: (Date.now() - started) / 1000 };
         delete record.skipped[id];
         retried = false;
@@ -132,7 +149,7 @@ async function capturePreset(browser, preset) {
       if (scene.dirtiesWeather) dirty = true;
       await writeFile(metricsPath, JSON.stringify(record, null, 2) + '\n');
     }
-    const all = [...requests, ...session.requests];
+    const all = [...requests, ...(session?.requests ?? [])];
     record.requests = { total: all.length,
       characters: all.filter(u => /\/characters\//.test(u)).length,
       vehicles: all.filter(u => /\/vehicles\//.test(u)).length };
@@ -143,10 +160,9 @@ async function capturePreset(browser, preset) {
   return record;
 }
 
-const browser = await openBrowser(renderer);
 try {
   log(`capturing ${selected.length} scenes x ${presets.join(',')} from ${baseUrl} into ${out}`);
-  for (const preset of presets) await capturePreset(browser, preset);
+  for (const preset of presets) await capturePreset(preset);
 } finally {
-  await browser.close();
+  await browser?.close().catch(() => {});
 }

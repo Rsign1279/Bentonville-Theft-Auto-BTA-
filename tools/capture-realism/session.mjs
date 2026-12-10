@@ -38,7 +38,7 @@ export class Session {
     const { query, forceEffects } = presetPlan(preset, renderer);
     const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
     const page = await context.newPage();
-    page.setDefaultTimeout(240000);
+    page.setDefaultTimeout(900000); // SwiftShader High/Ultra frames can take minutes on a busy machine
     await page.addInitScript(force => {
       // three.js announces its renderer and scenes to this devtools hook.
       const hook = new EventTarget();
@@ -68,8 +68,12 @@ export class Session {
   }
 
   async pause(ahead = 3000) {
-    const now = await this.page.evaluate(() => Date.now());
-    await this.page.clock.pauseAt(now + ahead);
+    // While the clock runs in real time a slow round trip can overtake `ahead`; retry further out.
+    for (let attempt = 0; ; attempt++) {
+      const now = await this.page.evaluate(() => Date.now());
+      try { await this.page.clock.pauseAt(now + ahead * (attempt + 1)); return; }
+      catch (error) { if (attempt >= 3 || !/past/.test(String(error))) throw error; }
+    }
   }
 
   hooks() {
@@ -91,6 +95,13 @@ export class Session {
   frames() { return this.page.evaluate(() => window.__game.debug().frames); }
 
   /**
+   * Block until the GPU process has drained queued frames (gl.finish). runFor returns once
+   * the page's JavaScript ran; SwiftShader rasterises later, so without this a long settle
+   * piles up minutes of High/Ultra frames that the next screenshot has to wait for.
+   */
+  finish() { return this.page.evaluate(() => { try { window.__captureRenderer?.getContext().finish(); } catch { /* lost context */ } }); }
+
+  /**
    * Advance the fake clock by `ms` (runFor, or fastForward when `jump`) and check that the
    * game's requestAnimationFrame loop actually ran. Under load the paused fake clock has
    * been seen to stop delivering the loop's frame callback; a short real-time resume and
@@ -99,17 +110,25 @@ export class Session {
   async advance(ms, { jump = false } = {}) {
     const before = await this.frames();
     if (jump) await this.page.clock.fastForward(ms); else await this.page.clock.runFor(ms);
+    // Drain the GPU after every frame: SwiftShader lags the page, and a backlog of queued
+    // High/Ultra or fast-forwarded frames grows the renderer past its heap limit (crash).
+    await this.finish();
     if (await this.frames() > before) return;
     for (let attempt = 1; attempt <= 4; attempt++) {
       this.stalls = (this.stalls ?? 0) + 1;
       this.log?.(this.preset, `frame loop stalled; real-time nudge ${attempt}`);
       await this.page.clock.resume();
       await sleep(250 * attempt);
-      await this.pause(200);
+      await this.pause(1000);
       await this.page.clock.runFor(FRAME_MS);
       if (await this.frames() > before) return;
     }
     throw new Error('game frame loop does not advance under the fake clock');
+  }
+
+  /** realism().impact (hit-stops, camera impulses, particles, ragdolls) or null on builds without it. */
+  impactStats() {
+    return this.page.evaluate(() => { try { return window.__game.realism?.().impact ?? null; } catch (e) { return { error: String(e) }; } });
   }
 
   clockSeconds() { return this.page.evaluate(() => window.__game.clock()); }
@@ -167,7 +186,7 @@ export class Session {
     for (let i = 0; i < frameSamples; i++) {
       if (before) await this.page.evaluate(before.fn, before.arg);
       const t0 = process.hrtime.bigint();
-      await this.advance(FRAME_MS);
+      await this.advance(FRAME_MS); // includes gl.finish
       times.push(Number(process.hrtime.bigint() - t0) / 1e6);
     }
     const sorted = [...times].sort((a, b) => a - b);
@@ -185,7 +204,7 @@ export class Session {
       };
     });
     return { ...page, frameWallMs: { median: sorted[Math.floor(sorted.length / 2)], p90: sorted[Math.floor(sorted.length * .9)], samples: times.length,
-      note: 'wall time of one fake-clock frame incl. CDP round trip; SwiftShader CPU rendering unless --renderer hardware' } };
+      note: 'wall time of one fake-clock frame incl. gl.finish and CDP round trips; SwiftShader CPU rendering unless --renderer hardware; machine load distorts it' } };
   }
 
   async shot(path) {

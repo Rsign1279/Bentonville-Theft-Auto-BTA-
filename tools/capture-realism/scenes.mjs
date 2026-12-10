@@ -287,6 +287,7 @@ async function carHit(s) {
   return {
     camera: { eye, aim, hour, car, ped, speed, via, contactSeconds: contact - t0, preContactShotSeconds: preShot - contact },
     reference: contact, before: null, coarse: true, shots, taken: files, montage: 'car-hit',
+    probeImpact: true,
   };
 }
 
@@ -296,12 +297,13 @@ export { TAU };
 async function carHitHook(s) {
   // Deterministic variant through the round-two verify hook __game.hit(index, speed):
   // the game spawns a Courier 1.2 m behind the pedestrian along its heading and runs the
-  // ordinary pedestrianContact path. Same camera as car-hit; the pedestrian faces west so
-  // the car arrives from screen left like the collision run. Skipped on builds without it.
+  // ordinary pedestrianContact path. Camera like car-hit, 1.4 m further east and 0.7 m further
+  // back; the pedestrian faces west so the car arrives from screen left like the collision run. Skipped on builds without it.
   const hooks = await s.hooks();
   if (!hooks.hit) throw new SkipScene('__game.hit is missing on this build (r2-p0 adds it)');
   const hour = 15.4, speed = 12, pedIndex = 6, ped = { x: 2, z: 37.4 };
-  const eye = v3(ped.x - .5, 1.2, ped.z - 4.7), aim = v3(ped.x - .5, .72, ped.z);
+  // The hook's car ends up just east of the pedestrian (screen left): centre on both.
+  const eye = v3(ped.x + .9, 1.2, ped.z - 5.4), aim = v3(ped.x + .9, .72, ped.z);
   const hold = { fn: a => { if (!window.__captureHitDone) window.__game.stageStreetWalker(a.x, a.z, a.yaw, a.index); },
     arg: { ...ped, yaw: -Math.PI / 2, index: pedIndex } };
   await s.page.evaluate(() => { window.__captureHitDone = false; });
@@ -322,5 +324,6 @@ async function carHitHook(s) {
   return {
     camera: { eye, aim, hour, ped, speed, via: '__game.hit', hitResult: result, impactAtContact: impact },
     reference: contact, before: null, coarse: true, shots, taken: files, montage: 'car-hit-hook',
+    probeImpact: true,
   };
 }
