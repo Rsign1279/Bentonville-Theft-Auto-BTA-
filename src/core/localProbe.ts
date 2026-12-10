@@ -65,6 +65,8 @@ export class LocalProbe implements LocalProbeHook {
   constructor(private readonly context:LocalProbeContext){
     this.budget=context.budget;
     beforeWorld.add(this.capture);
+    // ?verify captures read the cube back to check what the city probe sees.
+    if(/[?&]verify\b/.test(globalThis.location?.search??''))(globalThis as {__localProbe?:LocalProbe}).__localProbe=this;
   }
 
   /** The cube once all six faces hold the city, else null (water and paint keep the sky). */
@@ -198,6 +200,9 @@ export class LocalProbe implements LocalProbeHook {
       this.full=true;
     }
   }
+
+  /** ?verify: the cube render target (null until it exists), for capture diagnostics. */
+  get target():WebGLCubeRenderTarget|null{return this.cube}
 
   stats():LocalProbeDetail{
     const {size,facesPerFrame,far}=this.budget.probe;

@@ -104,6 +104,11 @@ vec3 getIBLRadiance( const in vec3 viewDir, const in vec3 normal, const in float
     #ifdef LOCAL_PROBE_SURFACE
       local *= 1.0 + .5 * puddle;
     #endif
+    #ifdef LOCAL_PROBE_SHARP
+      // Clear coats and glass: lift the mirror-sharp lobe so the street reads in
+      // paint and panes beside their diffuse colour (Fresnel alone keeps it faint).
+      local *= 1.0 + LOCAL_PROBE_SHARP * ( 1.0 - smoothstep( .08, .3, probeRoughness ) );
+    #endif
     return mix( sky, local, weight );
   #else
     return skyIBLRadiance( viewDir, normal, roughness );
@@ -113,6 +118,9 @@ vec3 getIBLRadiance( const in vec3 viewDir, const in vec3 normal, const in float
 (ShaderChunk as unknown as Record<string, string>).local_probe_radiance = localProbeChunk;
 ShaderChunk.envmap_physical_pars_fragment =
   '#ifndef SKY_DIFFUSE\n#define SKY_DIFFUSE 1.0\n#endif\n#ifndef SKY_REFLECT\n#define SKY_REFLECT 1.0\n#endif\n' + patchedIbl;
+
+/** Extra strength of the probe's mirror-sharp lobe on paint and glass (skyReflective materials). */
+export const probeSharpLift = .7;
 
 /** Shared uniforms of every material that may sample the local probe. */
 export const localProbeUniforms = {
@@ -136,11 +144,12 @@ export function addDefines(material: MeshStandardMaterial, defines: Record<strin
  * uses ('' = the default, the probe at full strength outdoors). The defines go
  * on only while a probe is live, so Low and Medium compile exactly as before.
  */
-const probeMaterials = new Map<MeshStandardMaterial, {gain: string; surface: boolean}>();
+type ProbeEntry = {gain: string; surface: boolean; sharp?: number};
+const probeMaterials = new Map<MeshStandardMaterial, ProbeEntry>();
 const probeSkipped = new WeakSet<Material>();
 let probeLive = false;
 
-function setProbeDefines(material: MeshStandardMaterial, entry: {gain: string; surface: boolean}, on: boolean) {
+function setProbeDefines(material: MeshStandardMaterial, entry: ProbeEntry, on: boolean) {
   const target = material as unknown as Defined;
   const defines = target.defines ??= {};
   const had = 'LOCAL_PROBE' in defines;
@@ -148,16 +157,18 @@ function setProbeDefines(material: MeshStandardMaterial, entry: {gain: string; s
     defines.LOCAL_PROBE = '';
     if (entry.gain) defines.LOCAL_PROBE_GAIN = entry.gain;
     if (entry.surface) defines.LOCAL_PROBE_SURFACE = '';
+    if (entry.sharp) defines.LOCAL_PROBE_SHARP = entry.sharp.toFixed(2);
   } else {
     delete defines.LOCAL_PROBE;
     delete defines.LOCAL_PROBE_GAIN;
     delete defines.LOCAL_PROBE_SURFACE;
+    delete defines.LOCAL_PROBE_SHARP;
   }
   if (had !== on) material.needsUpdate = true;
 }
 
-function registerProbeMaterial(material: MeshStandardMaterial, gain: string, surface: boolean) {
-  const entry = {gain, surface};
+function registerProbeMaterial(material: MeshStandardMaterial, gain: string, surface: boolean, sharp = 0) {
+  const entry: ProbeEntry = {gain, surface, sharp};
   probeMaterials.set(material, entry);
   material.addEventListener('dispose', () => probeMaterials.delete(material));
   if (probeLive) setProbeDefines(material, entry, true);
@@ -259,7 +270,7 @@ export function skyReflective<M extends MeshStandardMaterial>(material: M, diffu
     shader.fragmentShader = 'uniform float skyReflect;\n' + shader.fragmentShader;
   };
   material.customProgramCacheKey = () => key() + '|sky-reflect';
-  registerProbeMaterial(material, '( envMapIntensity * SKY_REFLECT )', false);
+  registerProbeMaterial(material, '( envMapIntensity * SKY_REFLECT )', false, probeSharpLift);
   return material;
 }
 
