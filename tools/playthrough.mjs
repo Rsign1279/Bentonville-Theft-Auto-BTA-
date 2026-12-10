@@ -106,7 +106,7 @@ class Driver {
       };
       const tick=()=>{
         const s=window.__game.debug(),now=s.mission.time;
-        start??=now;
+        if(start===null){start=now;progress=now;}
         if(allowResult&&s.screen==='modal'&&s.modal==='result')return finish();
         if(haltForWanted&&s.stars)return finish(i);
         const [x,z,r=4,max=limit]=points[i],d=Math.hypot(s.x-x,s.z-z),final=i===points.length-1;
