@@ -148,7 +148,7 @@ try {
     report[preset] = { shots: [] };
     for (const [name, scene] of Object.entries(scenes)) {
       if (only && !only.split(',').includes(name)) continue;
-      for (let attempt = 1; attempt <= 3; attempt++) {
+      for (let attempt = 1; attempt <= 6; attempt++) {
         log(preset, name, 'attempt', attempt);
         let s = null;
         try {
@@ -162,7 +162,7 @@ try {
           break;
         } catch (error) {
           log(preset, name, 'failed', String(error).split('\n')[0], 'page errors:', s?.errors.slice(-5));
-          if (attempt === 3) report[preset].shots.push({ name, failed: String(error), errors: s?.errors });
+          if (attempt === 6) report[preset].shots.push({ name, failed: String(error), errors: s?.errors });
         } finally { await s?.close().catch(() => {}); }
       }
     }
