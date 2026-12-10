@@ -692,7 +692,11 @@ const realisticTop = `
       vec2 mirror=clamp(projected.xy/projected.w+bend*(.03/(1.0+range*.045)),vec2(.002),vec2(.998));
       float inside=step(0.0,projected.w);
       vec3 captured=texture2D(planarMap,mirror,1.1+roughness*4.0).rgb;
-      reflection=mix(reflection,captured,inside*planarWeight);
+      // Far shores fall back to the sky and probe: there the mirror only
+      // holds distant tree crowns, which read as dark blobs afloat on the
+      // lake once ripples and the half-resolution capture smear them.
+      float planarReach=1.0-smoothstep(95.0,230.0,range);
+      reflection=mix(reflection,captured,inside*planarWeight*planarReach);
     }
   #endif
   // Shore foam laps in and out with a slow travelling swash.
