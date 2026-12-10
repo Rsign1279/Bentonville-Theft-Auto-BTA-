@@ -26,6 +26,18 @@ type HeightTriangle = {
   inverse: number
 }
 
+/**
+ * A static solid added after start-up (round-three world modules). x,y,z is the
+ * centre; w, h, d the size along local x, y, z; a cylinder takes max(w,d) as its
+ * diameter. Runtime solids are obstacles only (never driveable, no height).
+ */
+export type RuntimeSolid = Readonly<{shape: 'box' | 'cylinder'; x: number; y: number; z: number; w: number; h: number; d: number; yaw: number}>
+/** Receives runtime solids as they come and go (the vehicle physics installs one). */
+export interface RuntimeSolidSink {
+  add(solid: RuntimeSolid): void
+  remove(solid: RuntimeSolid): void
+}
+
 const cellSize = 32
 const cellKey = (x: number, z: number) => x * 16384 + z
 const extentEpsilon = .0001
@@ -38,6 +50,36 @@ export class SolidWorld {
   private readonly rotation = new Quaternion()
   private readonly scale = new Vector3()
   private readonly transform = new Matrix4()
+  private readonly runtime = new Set<RuntimeSolid>()
+  private readonly sinks = new Set<RuntimeSolidSink>()
+
+  /** Runtime solids currently present. */
+  get runtimeCount() { return this.runtime.size }
+
+  /**
+   * Adds a static solid after start-up. Every attached sink (the vehicle and
+   * walker collision worlds) gets it now; a sink attached later gets it on
+   * attach. A solid with a non-finite or non-positive size is ignored. remove()
+   * is idempotent.
+   */
+  addRuntime(shape: RuntimeSolid['shape'], x: number, y: number, z: number, w: number, h: number, d: number, yaw = 0) {
+    const values = [x, y, z, w, h, d, yaw]
+    if (!values.every(Number.isFinite) || !(w > 0 && h > 0 && d > 0) || (shape !== 'box' && shape !== 'cylinder')) return {remove() {}}
+    const solid: RuntimeSolid = Object.freeze({shape, x, y, z, w, h, d, yaw})
+    this.runtime.add(solid)
+    for (const sink of this.sinks) sink.add(solid)
+    return {remove: () => {
+      if (!this.runtime.delete(solid)) return
+      for (const sink of this.sinks) sink.remove(solid)
+    }}
+  }
+
+  /** Replays the present runtime solids into sink and keeps it informed. Returns a detach function. */
+  attachRuntime(sink: RuntimeSolidSink) {
+    this.sinks.add(sink)
+    for (const solid of this.runtime) sink.add(solid)
+    return () => { this.sinks.delete(sink) }
+  }
 
   get counts() {
     const result = {boxes: 0, cylinders: 0, meshes: 0, driveable: 0}

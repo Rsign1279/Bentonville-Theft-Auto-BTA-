@@ -2,7 +2,7 @@ import {WORLD_WEST, WORLD_EDGE} from '../world/campuses'
 import RAPIER from '@dimforge/rapier3d-compat';
 import {STEP,clamp} from '../core/time';
 import type {Box} from '../core/spatial';
-import type {SolidWorld} from '../world/solidWorld';
+import type {RuntimeSolid,SolidWorld} from '../world/solidWorld';
 import {bodyStyles, type Vehicle} from './vehicle';
 
 export const remasterKinds=['Courier','Wagon','Sprint','GT','Patrol'] as const;
@@ -133,6 +133,8 @@ export class RemasterVehiclePhysics{
   private readonly trafficByCollider=new Map<number,Vehicle>();
   private readonly obstacleHandles=new Set<number>();
   private readonly extraObstacles:RAPIER.Collider[]=[];
+  private readonly runtimeSolids=new Map<RuntimeSolid,RAPIER.Collider>();
+  private readonly detachRuntime:(()=>void)|undefined;
   private body:RAPIER.RigidBody|null=null;
   private chassis:RAPIER.Collider|null=null;
   private cabin:RAPIER.Collider|null=null;
@@ -176,8 +178,41 @@ export class RemasterVehiclePhysics{
     this.solidWorld?.install(this.sceneWorld, (collider, driveable) => {
       if (driveable) this.sceneRoads.add(collider.handle);
     });
+    this.detachRuntime = this.solidWorld?.attachRuntime({
+      add: solid => this.addStaticSolid(solid),
+      remove: solid => this.removeStaticSolid(solid),
+    });
     // The broad phase is populated by a step, even for a world of only static colliders.
     this.sceneWorld.step();
+  }
+
+  /**
+   * A static obstacle added after start-up (round-three world modules, through
+   * SolidWorld.addRuntime). It joins the town-wide query world, so walkers and
+   * sight see it, and the vehicle solver picks it up at the next area sync.
+   */
+  private addStaticSolid(solid: RuntimeSolid) {
+    if (this.runtimeSolids.has(solid)) return;
+    const shape = solid.shape === 'cylinder' ? RAPIER.ColliderDesc.cylinder(solid.h / 2, Math.max(solid.w, solid.d) / 2)
+      : RAPIER.ColliderDesc.cuboid(solid.w / 2, solid.h / 2, solid.d / 2);
+    const collider = this.sceneWorld.createCollider(shape.setTranslation(solid.x, solid.y, solid.z)
+      .setRotation(qRotation(solid.yaw)).setFriction(.32).setRestitution(.10));
+    this.runtimeSolids.set(solid, collider);
+    this.refreshStreetFixtures();
+  }
+
+  private removeStaticSolid(solid: RuntimeSolid) {
+    const collider = this.runtimeSolids.get(solid);
+    if (!collider) return;
+    this.runtimeSolids.delete(solid);
+    const local = this.localSolids.get(collider.handle);
+    if (local) {
+      this.localSolids.delete(collider.handle);
+      this.obstacleHandles.delete(local.handle);
+      this.world.removeCollider(local, false);
+    }
+    this.sceneWorld.removeCollider(collider, false);
+    this.refreshStreetFixtures();
   }
 
   get queryWorld() { return this.sceneWorld; }
@@ -424,6 +459,8 @@ export class RemasterVehiclePhysics{
   }
 
   dispose(){
+    this.detachRuntime?.();
+    this.runtimeSolids.clear();
     this.detach();
     for(const entry of this.trafficBodies.values())this.world.removeRigidBody(entry.body);
     this.trafficBodies.clear();this.trafficByCollider.clear();

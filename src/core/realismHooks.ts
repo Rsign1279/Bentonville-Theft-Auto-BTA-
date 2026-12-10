@@ -2,7 +2,7 @@
 // characters, glb vehicle bodies, the local reflection probe, water detail and
 // impact cues). This module holds types only, so importing it adds no code.
 import type * as T from 'three';
-import type {RealismBudget,RealismTier} from './graphics';
+import type {RealismBudget,RealismTier,WorldBudget} from './graphics';
 import type {FollowCamera} from './followCamera';
 import type {OzarkPad} from './gamepad';
 import type {AudioSystem} from '../systems/audio';
@@ -10,8 +10,9 @@ import type {Ped,PedPose} from '../entities/ped';
 import type {Player} from '../entities/player';
 import type {Vehicle,VehiclePose} from '../entities/vehicle';
 import type {LeadAppearance} from '../entities/leadAppearance';
+import type {TreeSite} from '../world/city';
 
-export type {RealismBudget,RealismTier};
+export type {RealismBudget,RealismTier,WorldBudget,TreeSite};
 
 /**
  * Identifies one person across frames: `pose.key ?? ped`. Crowds that reuse a
@@ -74,6 +75,26 @@ export interface PlayerRig {
   readonly appearance:LeadAppearance;
 }
 
+/** A rider's root for one frame. speed in m/s; crank 0..1 is the pedal phase (right pedal forward at 0). */
+export type RiderPose=Readonly<{
+  x:number;y:number;z:number;yaw:number;pitch:number;
+  /** Lean into a turn, radians, positive to the rider's right. */
+  roll:number;
+  speed:number;crank:number;
+  /** 'pedal' seated and pedalling, 'coast' seated with still feet, 'stand' out of the saddle, 'stop' one foot down. */
+  mode:'pedal'|'coast'|'stand'|'stop';
+}>;
+/**
+ * World-space contact points on the bike this frame: the seat frame the pelvis
+ * sits on, grip targets for the hands (same shape as PlayerRig.hands) and the
+ * pedal frames the soles rest on (same shape as PlayerRig.feet).
+ */
+export type RiderAnchors=Readonly<{
+  seat:AnchorPose;
+  hands:Readonly<{left:HandTarget;right:HandTarget}>;
+  feet:readonly [FootPlant,FootPlant];
+}>;
+
 export type SkinnedActorsStats=Readonly<{
   ready:boolean;slots:number;claimed:number;lod0:number;lod1:number;ragdolls:number;bytesLoaded:number;
 }>;
@@ -97,6 +118,13 @@ export interface SkinnedActorsHook {
   anchor(key:ActorKey,bone:CharacterBone,out:AnchorPose):boolean;
   /** A vehicle struck the person under key. true when a ragdoll took it. */
   impact(key:ActorKey,hit:ImpactEvent):boolean;
+  /**
+   * Round three (Package D): draws a person riding a bike under key. pose is the
+   * rider's root; anchors put the pelvis on the seat, hands on the grips and feet
+   * on the pedals. true when a rig drew the rider; false falls back to the
+   * primitive rider. Optional until Package D implements it.
+   */
+  drawRider?(key:ActorKey,pose:RiderPose,anchors:RiderAnchors):boolean;
   finish():void;
   setBudget(budget:RealismBudget):void;
   /** Hides every rig, for the reflection probe's passes. */
@@ -181,3 +209,117 @@ export interface ImpactCuesContext extends RealismContext {
   /** Moves an actor-sized capsule from one point to another against the world; returns where it stops. */
   moveActor(x:number,y:number,z:number,toX:number,toY:number,toZ:number):Readonly<{x:number;z:number}>;
 }
+
+// ---------------------------------------------------------------------------
+// Round three: world modules (canopy, night lights, places, street life,
+// ambience). Each lives in its own lazy chunk (src/<name>/index.ts) that is
+// imported only when the realism tier is 1 or more.
+
+/** The five round-three world modules, by the name used in __game.worldModule(name). */
+export type WorldModuleName='canopy'|'nightLights'|'places'|'streetLife'|'ambience';
+
+/** The contract in progress, if any ('race' is the Greenway trail race contract). */
+export type ContractKind='delivery'|'race'|'heist';
+
+/**
+ * What a world module gets once per rendered frame, after the city and the
+ * regional views have updated and before the actor batches begin. The object is
+ * reused between frames: read it during update(), do not keep it.
+ */
+export type WorldFrame=Readonly<{
+  /** Real seconds since the last rendered frame. */
+  dt:number;
+  /** Interpolated simulation seconds (the same clock the city animates with). */
+  time:number;
+  /** Game hour 0..24, night 0..1 and pavement wetness 0..1 from the weather. */
+  hour:number;night:number;wet:number;
+  camera:T.PerspectiveCamera;
+  /** false inside a walk-in interior or a full-screen menu scene: hide everything and stay silent. */
+  outdoor:boolean;
+  /** The interior's id while inside one, else null. */
+  interior:string|null;
+  player:Readonly<{
+    x:number;y:number;z:number;yaw:number;
+    /** Ground speed in m/s (the vehicle's when driving). */
+    speed:number;
+    /** The driven vehicle's kind ('Courier', 'Bike', ...) or null on foot. */
+    vehicle:string|null;
+  }>;
+  mission:Readonly<{
+    contract:ContractKind|null;
+    /** An exhibition race (separate from the race contract) is running. */
+    exhibitionRace:boolean;
+    /** Wanted stars 0..5. */
+    stars:number;
+    /** An online lobby session is running. */
+    online:boolean;
+  }>;
+}>;
+
+/** Static collider shapes a world module may add (Medium and above only). */
+export type SolidShape='box'|'cylinder';
+/**
+ * A solid standing on the ground. x,z is the footprint centre, w (local x) and
+ * d (local z) its size, h its height and yaw its rotation in radians. A cylinder
+ * takes max(w,d) as its diameter. y is the base height; it defaults to the
+ * walkable ground at x,z.
+ */
+export type SolidSpec=Readonly<{x:number;z:number;w:number;d:number;h:number;yaw?:number;shape?:SolidShape;y?:number}>;
+/** remove() takes the collider out of both collision worlds; calling it twice is harmless. */
+export type SolidHandle=Readonly<{remove():void}>;
+
+/**
+ * Free-form per-module numbers for __game.worldStats() and capture metrics,
+ * for example {trees: 84, impostors: 900}. A module that is still fetching or
+ * building its assets reports loading: true; captures wait until it is false.
+ */
+export type WorldModuleStats=Readonly<Record<string,number|boolean|string>>;
+
+export interface WorldModule {
+  /** Once per rendered frame while the budget tier is 1 or more. */
+  update(frame:WorldFrame):void;
+  stats():WorldModuleStats;
+  /**
+   * A new budget. Tier 0 (the player chose Low) means: hide everything, stop
+   * sound and remove your solids; the game disposes the module 30 s later
+   * unless the tier rises again, which arrives as another setBudget().
+   */
+  setBudget(budget:RealismBudget):void;
+  /** Free GPU resources, audio nodes and solids. The game also removes any solid the module left behind. */
+  dispose():void;
+}
+
+/** What the game hands each world module factory. */
+export interface WorldContext extends RealismContext {
+  readonly camera:T.PerspectiveCamera;
+  /** The game's audio. audio.output() is null until the player's first input unlocks sound. */
+  readonly audio:AudioSystem;
+  /**
+   * Adds a static solid to the vehicle and walker collision worlds. The
+   * walker/vehicle colliders exist on Medium and above only, because modules
+   * only load there. The ped steering grid (City.obstacles) is not updated.
+   */
+  addSolid(spec:SolidSpec):SolidHandle;
+  /** Every tree the city planted (read-only). */
+  treeSites():readonly TreeSite[];
+  /** True while an online session runs. */
+  online():boolean;
+}
+
+export type WorldModuleFactory=(context:WorldContext)=>WorldModule;
+
+/** __game.worldStats() (?verify). */
+export type WorldStats=Readonly<{
+  tier:RealismTier;
+  /** Per loaded module, its stats(); a module not loaded is absent. */
+  modules:Readonly<Partial<Record<WorldModuleName,WorldModuleStats>>>;
+  loading:Readonly<Record<WorldModuleName,boolean>>;
+  /** Static solids added through WorldContext.addSolid, by module. */
+  solids:Readonly<Partial<Record<WorldModuleName,number>>>;
+  /** renderer.info of the last rendered frame. */
+  draws:number;triangles:number;
+  /** Textures reachable from scene materials, uniforms, background, environment and shadow maps. */
+  textures:number;
+  /** Sum of w*h*4*1.33 over those textures (cube maps x6), in bytes. */
+  textureBytes:number;
+}>;

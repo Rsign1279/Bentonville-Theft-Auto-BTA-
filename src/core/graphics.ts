@@ -142,14 +142,66 @@ export type RealismBudget=Readonly<{
   ambientOcclusion:boolean;
   /** Lazy download ceiling for characters, vehicles and their textures, in bytes. */
   downloadBytes:number;
+  /** Round-three world additions (canopy, night lights, places, street life, ambience). All zero on Low. */
+  world:WorldBudget;
 }>;
+
+/**
+ * Round-three world detail for one preset (plan section 5). Every count is a
+ * ceiling for what is drawn at once; ranges are metres from the camera.
+ */
+export type WorldBudget=Readonly<{
+  /** Card trees with branches near the camera (count / range). */
+  cardTrees:number;cardRange:number;
+  /** Crossed-quad impostor trees from cardRange out to this range. */
+  impostorRange:number;
+  /** New forest-stand tree instances. */
+  standTrees:number;
+  /** Arterial light poles drawn, and how many of them throw a ground pool. */
+  lightPoles:number;lightPools:number;
+  /** Traffic cars that get a headlight spill (the player's car always has one). */
+  headlightSpills:number;
+  /** 0 none, 1 shells, signs and big props, 2 full, 3 full plus every bulb and small prop. */
+  places:RealismTier;
+  /** Side of the run-time canvas atlas for place text and murals, in pixels; 0 none. */
+  placesAtlas:number;
+  /** Parked cars drawn and their draw range. */
+  parkedCars:number;parkedRange:number;
+  /** Cyclists, mountain bikers and joggers together. */
+  riders:number;
+  /** Crowd visitors across the regional crowd spots; 0 leaves the existing crowd as it is. */
+  crowd:number;
+  /** Road decals out to this range; 0 none. */
+  roadDecalRange:number;
+  /** Synthesised ambient sound bed. */
+  ambience:boolean;
+}>;
+
+export const noWorld:WorldBudget=Object.freeze({
+  cardTrees:0,cardRange:0,impostorRange:0,standTrees:0,lightPoles:0,lightPools:0,headlightSpills:0,
+  places:0,placesAtlas:0,parkedCars:0,parkedRange:0,riders:0,crowd:0,roadDecalRange:0,ambience:false,
+});
+const worldBudgets={
+  medium:Object.freeze({
+    cardTrees:24,cardRange:60,impostorRange:250,standTrees:600,lightPoles:24,lightPools:12,headlightSpills:0,
+    places:1,placesAtlas:1024,parkedCars:6,parkedRange:60,riders:3,crowd:7,roadDecalRange:45,ambience:true,
+  }),
+  high:Object.freeze({
+    cardTrees:90,cardRange:110,impostorRange:265,standTrees:1500,lightPoles:48,lightPools:24,headlightSpills:4,
+    places:2,placesAtlas:2048,parkedCars:12,parkedRange:90,riders:6,crowd:10,roadDecalRange:90,ambience:true,
+  }),
+  ultra:Object.freeze({
+    cardTrees:160,cardRange:150,impostorRange:385,standTrees:2500,lightPoles:80,lightPools:40,headlightSpills:8,
+    places:3,placesAtlas:2048,parkedCars:20,parkedRange:120,riders:9,crowd:14,roadDecalRange:120,ambience:true,
+  }),
+} satisfies Record<Exclude<GraphicsPreset,'low'>,WorldBudget>;
 
 export const noRealism:RealismBudget=Object.freeze({
   tier:0,
   characters:Object.freeze({slots:0,lod0:0,lod0Range:0,lod1Range:0,bones:0,fullRateRange:0,ragdolls:0,castShadows:false}),
   vehicles:Object.freeze({lod0:0,lod0Range:0,lod1:0,lod1Range:0,castShadows:false}),
   probe:Object.freeze({size:0,facesPerFrame:0,far:0}),
-  water:0,impactParticles:0,ambientOcclusion:false,downloadBytes:0,
+  water:0,impactParticles:0,ambientOcclusion:false,downloadBytes:0,world:noWorld,
 });
 
 const realismBudgets:Record<Exclude<GraphicsPreset,'low'>,RealismBudget>={
@@ -158,21 +210,21 @@ const realismBudgets:Record<Exclude<GraphicsPreset,'low'>,RealismBudget>={
     characters:Object.freeze({slots:6,lod0:0,lod0Range:0,lod1Range:20,bones:23,fullRateRange:0,ragdolls:1,castShadows:false}),
     vehicles:Object.freeze({lod0:0,lod0Range:0,lod1:8,lod1Range:45,castShadows:false}),
     probe:Object.freeze({size:0,facesPerFrame:0,far:0}),
-    water:1,impactParticles:48,ambientOcclusion:false,downloadBytes:1.3e6,
+    water:1,impactParticles:48,ambientOcclusion:false,downloadBytes:1.3e6,world:worldBudgets.medium,
   }),
   high:Object.freeze({
     tier:2,
     characters:Object.freeze({slots:12,lod0:3,lod0Range:9,lod1Range:32,bones:23,fullRateRange:10,ragdolls:2,castShadows:false}),
     vehicles:Object.freeze({lod0:3,lod0Range:18,lod1:14,lod1Range:70,castShadows:false}),
     probe:Object.freeze({size:96,facesPerFrame:.5,far:90}),
-    water:2,impactParticles:48,ambientOcclusion:false,downloadBytes:4.5e6,
+    water:2,impactParticles:48,ambientOcclusion:false,downloadBytes:4.5e6,world:worldBudgets.high,
   }),
   ultra:Object.freeze({
     tier:3,
     characters:Object.freeze({slots:18,lod0:5,lod0Range:12,lod1Range:45,bones:23,fullRateRange:16,ragdolls:3,castShadows:true}),
     vehicles:Object.freeze({lod0:5,lod0Range:26,lod1:20,lod1Range:92,castShadows:true}),
     probe:Object.freeze({size:128,facesPerFrame:1,far:140}),
-    water:3,impactParticles:48,ambientOcclusion:true,downloadBytes:4.5e6,
+    water:3,impactParticles:48,ambientOcclusion:true,downloadBytes:4.5e6,world:worldBudgets.ultra,
   }),
 };
 
