@@ -105,6 +105,14 @@ export class AudioSystem {
   get station() { return radioStations[this.channel].name; }
   get nowPlaying() { return this.program?.nowPlaying ?? ''; }
   get muted() { return this.silent; }
+  /**
+   * The AudioContext and master gain for round-three ambience, or null before
+   * the first input unlocks sound. The master gain falls to 0 while the game is
+   * paused; connect a bus into it rather than into the destination.
+   */
+  output(): { context: AudioContext; master: GainNode } | null {
+    return this.ctx ? { context: this.ctx, master: this.master } : null;
+  }
   get sirenState() { return { modes: this.units.map(unit => unit.shape), level: this.power }; }
 
   unlock() {
