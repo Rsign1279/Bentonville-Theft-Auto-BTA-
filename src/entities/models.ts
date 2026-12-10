@@ -7,6 +7,7 @@ import {sunState} from '../core/sunState';
 import {skyReflective} from '../core/skyEnvironment';
 import {pedHeadGeometry,pedTorsoGeometry} from './pedestrianGeometry';
 import {createVehicleShell,type VehicleShellKind} from './vehicleShells';
+import type {SkinnedActorsHook,VehicleBodiesHook} from '../core/realismHooks';
 type Shape='box'|'cloth'|'shell'|'round'|'wheel'|'roadWheel'|'ring'|'lamp'|'coachwork'|'glass'|'sleeve'|'pedHead'|'pedTorso';
 type ActorDetailFrame = Readonly<{
   eye:T.Vector3;range:number;nearbyActors:number;compact?:boolean;regional?:boolean;ultra?:boolean;night?:number;
@@ -49,7 +50,7 @@ function actorMaterial<M extends T.Material>(material:M){
 // A sharp clearcoat glint of the sun, so paint and glazing flash instead of
 // reflecting a uniformly bright sky. The lobe sits after the material's own
 // lighting so it does not double-count the broad sky probe.
-function sunLobe<M extends T.Material>(material:M,intensity:number){
+export function sunLobe<M extends T.Material>(material:M,intensity:number){
   const compile=material.onBeforeCompile;
   material.onBeforeCompile=(shader,renderer)=>{
     compile.call(material,shader,renderer);
@@ -272,6 +273,10 @@ export class Models {
   private direction=new T.Vector3();
   private coachMaterial?:T.MeshPhysicalMaterial;
   private glassMaterial?:T.MeshStandardMaterial;
+  /** Skinned characters, attached by the game only while the realism budget allows them. */
+  skinned?:SkinnedActorsHook;
+  /** Glb vehicle bodies, attached by the game only while the realism budget allows them. */
+  vehicleBodies?:VehicleBodiesHook;
   constructor(private readonly scene:T.Scene,private readonly software=false){
     const wheelSides=software?7:12;
     const wheel=new T.CylinderGeometry(1,1,1,wheelSides);wheel.rotateZ(Math.PI/2);
@@ -444,6 +449,13 @@ export class Models {
     this.color.setHex(tint);
     b.colors.setXYZ(i,this.color.r,this.color.g,this.color.b);
     changed(b.colorChanges,i);
+  }
+  /**
+   * Hides every actor batch for an off-screen pass such as a reflection probe
+   * face, then restores the visibility finish() chose. Call after finish().
+   */
+  setActorsVisible(visible:boolean){
+    for(const {mesh} of this.drawBatches)mesh.visible=visible&&mesh.geometry.instanceCount>0;
   }
   finish(){
     for(const {mesh,transforms,colors,transformChanges,colorChanges} of this.drawBatches){
