@@ -28,6 +28,12 @@ try { sharp = (await import('sharp')).default; } catch { /* crops and montages a
 const start = { x: 9, z: 43.4 };
 
 async function frames(s, n) { for (let i = 0; i < n; i++) await s.advance(FRAME_MS); }
+/** Waits n frames of game time, fast-forwarding 240 ms per rendered frame except the last 12 (the sim still runs 1/60 s ticks). */
+async function wait(s, n) {
+  let left = n - 12;
+  while (left > 0) { const k = Math.min(15, left); await s.advance(k * FRAME_MS, { jump: true }); left -= k; }
+  await frames(s, Math.min(n, 12));
+}
 async function keys(s, list, down) { for (const k of list) await (down ? s.page.keyboard.down(k) : s.page.keyboard.up(k)); }
 async function place(s, x, z, viewYaw, pitch = .22) {
   await s.page.evaluate(a => { const g = window.__game; g.look(a.x, a.z, a.yaw, a.pitch); g.setHour(15.4); }, { x, z, yaw: viewYaw, pitch });
@@ -65,12 +71,12 @@ const scenes = {
     await s.page.evaluate(() => window.__game.look(window.__game.debug().x, window.__game.debug().z, 0, .22));
     // Face the camera three-quarters: a short tap of S and A turns the body.
     await keys(s, ['KeyS', 'KeyD'], true); await frames(s, 5); await keys(s, ['KeyS', 'KeyD'], false);
-    await frames(s, 90);
+    await wait(s, 90);
     const files = [];
     await shot(s, dir, 'idle-0', files);
-    await frames(s, 240);
+    await wait(s, 240);
     await shot(s, dir, 'idle-1', files);
-    await frames(s, 300);
+    await wait(s, 300);
     await shot(s, dir, 'idle-2', files);
     await montage(dir, 'idle', files);
   },
@@ -81,14 +87,14 @@ const scenes = {
   async jump(s, dir) {
     await place(s, start.x, start.z, 0);
     await keys(s, ['KeyD'], true); await frames(s, 4); await keys(s, ['KeyD'], false); // face west, side-on
-    await frames(s, 60);
+    await wait(s, 60);
     const files = [];
     await s.page.keyboard.down('Space'); await s.page.keyboard.up('Space');
     for (const n of [3, 8, 13, 22, 30, 38, 50]) { await frames(s, n - (files.length ? [3, 8, 13, 22, 30, 38, 50][files.length - 1] : 0)); await shot(s, dir, `jump-${n}`, files); }
     await montage(dir, 'jump', files);
     // Running jump.
     await place(s, start.x, start.z, 0);
-    await keys(s, ['KeyD'], true); await frames(s, 60);
+    await keys(s, ['KeyD'], true); await wait(s, 60);
     const run = [];
     await s.page.keyboard.down('Space'); await s.page.keyboard.up('Space');
     for (const n of [6, 12, 12, 12, 10]) { await frames(s, n); await shot(s, dir, `runjump-${run.length}`, run); }
@@ -98,7 +104,7 @@ const scenes = {
   async gesture(s, dir) {
     await place(s, start.x, start.z, 0);
     await keys(s, ['KeyD'], true); await frames(s, 4); await keys(s, ['KeyD'], false);
-    await frames(s, 50);
+    await wait(s, 50);
     for (const [key, name] of [['KeyZ', 'punch'], ['KeyX', 'shove']]) {
       const files = [];
       await s.page.keyboard.down(key); await s.page.keyboard.up(key);
@@ -112,12 +118,12 @@ const scenes = {
 async function strip(s, dir, name, held, warm, every = 3) {
   await place(s, start.x + (name === 'sprint' ? 6 : 0), start.z, 0);
   await keys(s, held, true);
-  await frames(s, warm);
+  await wait(s, warm);
   const files = [];
   for (let i = 0; i < 6; i++) { await shot(s, dir, `${name}-${i}`, files); await frames(s, every); }
   await keys(s, held, false);
   await montage(dir, name, files);
-  await frames(s, 40);
+  await wait(s, 40);
 }
 
 // Same flags as tools/browser.mjs (SwiftShader) plus muted audio: in this headless shell the
