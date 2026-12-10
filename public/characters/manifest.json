@@ -1,0 +1,2812 @@
+{
+ "format": "bta.characters",
+ "version": 2,
+ "licence": "CC0-1.0",
+ "generatedFrom": "CharacterCreator CC0 outputs (see LICENSES.md)",
+ "units": "metres",
+ "up": "+Y",
+ "forward": "+Z",
+ "ground": "y = 0 is the lowest rest-pose vertex (shoe sole) of every variant; place the rig root at the ground point plus variants[i].groundOffset (0).",
+ "scale": "true size: variants[i].height is the rest standing height in metres; scale the rig uniformly to change it",
+ "rig": {
+  "joints": [
+   "Root",
+   "pelvis",
+   "spine_01",
+   "spine_02",
+   "spine_03",
+   "neck_01",
+   "head",
+   "clavicle_l",
+   "upperarm_l",
+   "lowerarm_l",
+   "hand_l",
+   "clavicle_r",
+   "upperarm_r",
+   "lowerarm_r",
+   "hand_r",
+   "thigh_l",
+   "calf_l",
+   "foot_l",
+   "ball_l",
+   "thigh_r",
+   "calf_r",
+   "foot_r",
+   "ball_r"
+  ],
+  "parents": [
+   -1,
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   4,
+   7,
+   8,
+   9,
+   4,
+   11,
+   12,
+   13,
+   1,
+   15,
+   16,
+   17,
+   1,
+   19,
+   20,
+   21
+  ],
+  "root": "Root",
+  "note": "Root has the -90 deg X rest rotation (Z-up source rig) and takes the clips' Root translation in parent (world, +Y up) axes; clips are in place (no forward travel). On rebind set bone.position from variants[i].joints (parent-local, per body) and keep the shared rest rotations of the GLB bones. Fingers are merged into hand_l / hand_r."
+ },
+ "lods": {
+  "lod0": {
+   "maxTris": 7500,
+   "file": "bodies-lod0.glb",
+   "atlas": "atlas2k"
+  },
+  "lod1": {
+   "maxTris": 2400,
+   "file": "bodies-lod1.glb",
+   "atlas": "atlas1k"
+  }
+ },
+ "files": {
+  "lod1": {
+   "file": "bodies-lod1.glb",
+   "bytes": 421080
+  },
+  "lod0": {
+   "file": "bodies-lod0.glb",
+   "bytes": 943136
+  },
+  "anim": {
+   "file": "anim.glb",
+   "bytes": 107452
+  },
+  "atlas1k": {
+   "file": "atlas-1k.webp",
+   "bytes": 218078,
+   "size": 1024
+  },
+  "atlas2k": {
+   "file": "atlas-2k.webp",
+   "bytes": 717952,
+   "size": 2048
+  },
+  "normal1k": {
+   "file": "normal-1k.webp",
+   "bytes": 8000,
+   "size": 1024
+  }
+ },
+ "material": {
+  "regions": {
+   "skin": 0,
+   "top": 1,
+   "bottom": 2,
+   "shoes": 3,
+   "hair": 4,
+   "fixed": 5,
+   "outer": 6
+  },
+  "tintOrder": [
+   "skin",
+   "top",
+   "bottom",
+   "shoes",
+   "hair",
+   "fixed",
+   "outer"
+  ],
+  "regionAttribute": "_REGION",
+  "threeAttributeName": "_region",
+  "alphaRegion": 4,
+  "alphaCutoff": 0.5,
+  "doubleSided": true,
+  "albedo": "linear albedo = tex.rgb * mix(vec3(1), 2.0 * regionTint[region], w); w = clamp(2.0 * tex.a - 1.0, 0.0, 1.0) and alpha = 1 outside the hair region; w = 1 and alpha = tex.a in the hair region (cutout 0.5). Atlas is sRGB; tints are linear. Use white (1,1,1) for the fixed region (eyes).",
+  "roughness": {
+   "skin": 0.55,
+   "top": 0.85,
+   "bottom": 0.85,
+   "shoes": 0.6,
+   "hair": 0.6,
+   "fixed": 0.3,
+   "outer": 0.8
+  },
+  "normal": "normal-1k.webp, tangent space, OpenGL convention (+Y up), material normal scales already folded in; no TANGENT attribute (use derivative tangents). Subtle (pores, weave): optional, Ultra only.",
+  "hairCap": "LOD1 paints the scalp under the hair with a solid hair texel (hair region, opaque), so thinned hair shows hair colour, not skin.",
+  "doubleSidedWhy": "open garments (coat fronts, skirt hems) and hair cards show their back faces."
+ },
+ "clips": [
+  {
+   "name": "idle",
+   "loop": true,
+   "duration": 8,
+   "fps": 15,
+   "keys": 121,
+   "speed": 0,
+   "stride": 0,
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "locomotion": false,
+   "leftContactAt": null,
+   "contacts": null,
+   "next": null,
+   "events": null
+  },
+  {
+   "name": "idle_look",
+   "loop": true,
+   "duration": 10,
+   "fps": 15,
+   "keys": 151,
+   "speed": 0,
+   "stride": 0,
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "locomotion": false,
+   "leftContactAt": null,
+   "contacts": null,
+   "next": null,
+   "events": null
+  },
+  {
+   "name": "idle_fidget",
+   "loop": true,
+   "duration": 9,
+   "fps": 15,
+   "keys": 136,
+   "speed": 0,
+   "stride": 0,
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "locomotion": false,
+   "leftContactAt": null,
+   "contacts": null,
+   "next": null,
+   "events": null
+  },
+  {
+   "name": "walk",
+   "loop": true,
+   "duration": 1,
+   "fps": 30,
+   "keys": 31,
+   "speed": 1.3032,
+   "stride": 1.2985,
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "locomotion": true,
+   "leftContactAt": 0,
+   "contacts": {
+    "left": "1111111111111111111000000000001",
+    "right": "1111000000000001111111111111111"
+   },
+   "next": null,
+   "events": null
+  },
+  {
+   "name": "run",
+   "loop": true,
+   "duration": 0.7167,
+   "fps": 30,
+   "keys": 22,
+   "speed": 2.9141,
+   "stride": 2.0809,
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "locomotion": true,
+   "leftContactAt": 0,
+   "contacts": {
+    "left": "1111111000000000000001",
+    "right": "0000000000011111110000"
+   },
+   "next": null,
+   "events": null
+  },
+  {
+   "name": "walk_back",
+   "loop": true,
+   "duration": 1.05,
+   "fps": 30,
+   "keys": 32,
+   "speed": 0.8669,
+   "stride": 0.9089,
+   "axis": [
+    0,
+    0,
+    -1
+   ],
+   "locomotion": true,
+   "leftContactAt": 0,
+   "contacts": {
+    "left": "11111111111111111111000000000001",
+    "right": "11111000000000001111111111111111"
+   },
+   "next": null,
+   "events": null
+  },
+  {
+   "name": "strafe_left",
+   "loop": true,
+   "duration": 0.9,
+   "fps": 30,
+   "keys": 28,
+   "speed": 0.4457,
+   "stride": 0.401,
+   "axis": [
+    1,
+    0,
+    0
+   ],
+   "locomotion": true,
+   "leftContactAt": 0,
+   "contacts": {
+    "left": "1111111111111111100000000001",
+    "right": "1110000000000011111111111111"
+   },
+   "next": null,
+   "events": null
+  },
+  {
+   "name": "strafe_right",
+   "loop": true,
+   "duration": 0.9,
+   "fps": 30,
+   "keys": 28,
+   "speed": 0.4457,
+   "stride": 0.401,
+   "axis": [
+    -1,
+    0,
+    0
+   ],
+   "locomotion": true,
+   "leftContactAt": 0,
+   "contacts": {
+    "left": "1111111111111111100000000001",
+    "right": "1110000000000011111111111111"
+   },
+   "next": null,
+   "events": null
+  },
+  {
+   "name": "jump",
+   "loop": false,
+   "duration": 2.0833,
+   "fps": 30,
+   "keys": 63,
+   "speed": 0,
+   "stride": 0,
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "locomotion": false,
+   "leftContactAt": null,
+   "contacts": null,
+   "next": "idle",
+   "events": {
+    "takeoff": 0.799,
+    "apex": 1.0202,
+    "touchdown": 1.2563,
+    "settled": 1.9635
+   }
+  },
+  {
+   "name": "fall",
+   "loop": true,
+   "duration": 1.2,
+   "fps": 30,
+   "keys": 37,
+   "speed": 0,
+   "stride": 0,
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "locomotion": false,
+   "leftContactAt": null,
+   "contacts": null,
+   "next": null,
+   "events": null
+  },
+  {
+   "name": "land",
+   "loop": false,
+   "duration": 1.0667,
+   "fps": 30,
+   "keys": 33,
+   "speed": 0,
+   "stride": 0,
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "locomotion": false,
+   "leftContactAt": null,
+   "contacts": null,
+   "next": "idle",
+   "events": {
+    "touchdown": 0.2368,
+    "settled": 0.9464
+   }
+  }
+ ],
+ "variants": [
+  {
+   "id": "m_casual_lead",
+   "index": 0,
+   "roles": [
+    "civilian",
+    "lead"
+   ],
+   "sex": "male",
+   "age": "adult",
+   "outfit": [
+    "tshirt",
+    "jeans",
+    "shoes"
+   ],
+   "hair": "short02",
+   "tints": {
+    "skin": "#b98a6e",
+    "top": "#3c4b5e",
+    "bottom": "#2f4466",
+    "shoes": "#5a3a26",
+    "hair": "#2a1d14",
+    "outer": "#555555"
+   },
+   "hipHeight": 0.9881,
+   "legLength": 0.9848,
+   "eyeHeight": 1.7018,
+   "height": 1.8312,
+   "groundOffset": 0,
+   "footClearanceRest": 0.0174,
+   "tris": {
+    "lod0": 7499,
+    "lod1": 2398
+   },
+   "joints": [
+    [
+     0,
+     0.00066,
+     0.00074
+    ],
+    [
+     0,
+     -0.0022,
+     0.98742
+    ],
+    [
+     0,
+     0.09322,
+     0.00914
+    ],
+    [
+     0,
+     0.07035,
+     -0.00708
+    ],
+    [
+     0,
+     0.06213,
+     -0.01197
+    ],
+    [
+     0,
+     0.34891,
+     0.06773
+    ],
+    [
+     0,
+     0.10511,
+     -0.00366
+    ],
+    [
+     0.02388,
+     0.27051,
+     0.0764
+    ],
+    [
+     0.00295,
+     0.17485,
+     -0.0055
+    ],
+    [
+     0.00243,
+     0.26381,
+     0.00021
+    ],
+    [
+     -0.00484,
+     0.27337,
+     0.01338
+    ],
+    [
+     -0.02388,
+     0.27051,
+     0.0764
+    ],
+    [
+     -0.00295,
+     0.17485,
+     -0.0055
+    ],
+    [
+     -0.00243,
+     0.26381,
+     0.00021
+    ],
+    [
+     0.00484,
+     0.27337,
+     0.01338
+    ],
+    [
+     0.11232,
+     -0.00388,
+     -0.01333
+    ],
+    [
+     -0.00257,
+     0.44274,
+     0.0028
+    ],
+    [
+     0.00205,
+     0.45929,
+     0.00116
+    ],
+    [
+     -0.00199,
+     0.14626,
+     -0.00203
+    ],
+    [
+     -0.11232,
+     -0.00388,
+     -0.01333
+    ],
+    [
+     0.00257,
+     0.44274,
+     0.0028
+    ],
+    [
+     -0.00205,
+     0.45929,
+     0.00116
+    ],
+    [
+     0.00199,
+     0.14626,
+     -0.00203
+    ]
+   ],
+   "gait": {
+    "walk": {
+     "speed": 1.4564,
+     "stride": 1.4564
+    },
+    "run": {
+     "speed": 3.253,
+     "stride": 2.3313
+    },
+    "walk_back": {
+     "speed": 0.9717,
+     "stride": 1.0203
+    },
+    "strafe_left": {
+     "speed": 0.4982,
+     "stride": 0.4484
+    },
+    "strafe_right": {
+     "speed": 0.4982,
+     "stride": 0.4484
+    }
+   },
+   "footDrop": {
+    "idle": -0.0009,
+    "walk": -0.0001,
+    "run": 0.0028,
+    "walk_back": -0.0003,
+    "strafe_left": -0.0002,
+    "land": -0.0012
+   },
+   "groundShift": 0.0088,
+   "sources": [
+    "base_body",
+    "base_body_anim",
+    "clothing_tshirt",
+    "clothing_jeans",
+    "clothing_shoes",
+    "hair_short02"
+   ]
+  },
+  {
+   "id": "f_casual_lead",
+   "index": 1,
+   "roles": [
+    "civilian",
+    "lead"
+   ],
+   "sex": "female",
+   "age": "adult",
+   "outfit": [
+    "shirt",
+    "jeans",
+    "boots"
+   ],
+   "hair": "ponytail01",
+   "tints": {
+    "skin": "#a8765a",
+    "top": "#d8d2c4",
+    "bottom": "#27344d",
+    "shoes": "#3a2a20",
+    "hair": "#1e1510",
+    "outer": "#555555"
+   },
+   "hipHeight": 0.8693,
+   "legLength": 0.862,
+   "eyeHeight": 1.5397,
+   "height": 1.6526,
+   "groundOffset": 0,
+   "footClearanceRest": 0.0176,
+   "tris": {
+    "lod0": 7500,
+    "lod1": 2398
+   },
+   "joints": [
+    [
+     0,
+     0.00011,
+     0
+    ],
+    [
+     0,
+     -0.02335,
+     0.86915
+    ],
+    [
+     0,
+     0.08467,
+     -0.00951
+    ],
+    [
+     0,
+     0.06559,
+     0.00689
+    ],
+    [
+     0,
+     0.09153,
+     0.01006
+    ],
+    [
+     0,
+     0.30065,
+     0.01301
+    ],
+    [
+     0,
+     0.11412,
+     -0.00041
+    ],
+    [
+     0.0235,
+     0.22895,
+     0.03097
+    ],
+    [
+     -0.00624,
+     0.14007,
+     0.00146
+    ],
+    [
+     -0.0027,
+     0.23944,
+     0.0048
+    ],
+    [
+     0.00457,
+     0.21817,
+     -0.01118
+    ],
+    [
+     -0.0235,
+     0.22895,
+     0.03097
+    ],
+    [
+     0.00624,
+     0.14007,
+     0.00146
+    ],
+    [
+     0.0027,
+     0.23944,
+     0.0048
+    ],
+    [
+     -0.00457,
+     0.21817,
+     -0.01118
+    ],
+    [
+     0.09609,
+     -0.00867,
+     -0.01074
+    ],
+    [
+     -0.00077,
+     0.38986,
+     0.00182
+    ],
+    [
+     -0.00294,
+     0.39489,
+     0.00668
+    ],
+    [
+     0.00025,
+     0.12621,
+     0.00208
+    ],
+    [
+     -0.09609,
+     -0.00867,
+     -0.01074
+    ],
+    [
+     0.00077,
+     0.38986,
+     0.00182
+    ],
+    [
+     0.00294,
+     0.39489,
+     0.00668
+    ],
+    [
+     -0.00025,
+     0.12621,
+     0.00208
+    ]
+   ],
+   "gait": {
+    "walk": {
+     "speed": 1.2633,
+     "stride": 1.2633
+    },
+    "run": {
+     "speed": 2.826,
+     "stride": 2.0253
+    },
+    "walk_back": {
+     "speed": 0.8425,
+     "stride": 0.8846
+    },
+    "strafe_left": {
+     "speed": 0.4362,
+     "stride": 0.3926
+    },
+    "strafe_right": {
+     "speed": 0.4362,
+     "stride": 0.3926
+    }
+   },
+   "footDrop": {
+    "idle": -0.0008,
+    "walk": -0.004,
+    "run": -0.0019,
+    "walk_back": -0.0027,
+    "strafe_left": -0.0013,
+    "land": -0.0019
+   },
+   "groundShift": 0.0066,
+   "sources": [
+    "base_body",
+    "base_body_anim",
+    "clothing_shirt",
+    "clothing_jeans",
+    "clothing_boots",
+    "hair_ponytail01"
+   ]
+  },
+  {
+   "id": "m_officer",
+   "index": 2,
+   "roles": [
+    "police"
+   ],
+   "sex": "male",
+   "age": "adult",
+   "outfit": [
+    "shirt",
+    "jeans",
+    "boots"
+   ],
+   "hair": "short04",
+   "tints": {
+    "skin": "#c4977c",
+    "top": "#1d2a44",
+    "bottom": "#161b27",
+    "shoes": "#151515",
+    "hair": "#3a2a1c",
+    "outer": "#1a2236"
+   },
+   "hipHeight": 0.9954,
+   "legLength": 0.9873,
+   "eyeHeight": 1.712,
+   "height": 1.831,
+   "groundOffset": 0,
+   "footClearanceRest": 0.0204,
+   "tris": {
+    "lod0": 7499,
+    "lod1": 2400
+   },
+   "joints": [
+    [
+     0,
+     0.0011,
+     0.00185
+    ],
+    [
+     0,
+     -0.00186,
+     0.99426
+    ],
+    [
+     0,
+     0.0947,
+     0.00949
+    ],
+    [
+     0,
+     0.07258,
+     -0.00742
+    ],
+    [
+     0,
+     0.06377,
+     -0.01592
+    ],
+    [
+     0,
+     0.34883,
+     0.07014
+    ],
+    [
+     0,
+     0.10228,
+     -0.0045
+    ],
+    [
+     0.02379,
+     0.26984,
+     0.08081
+    ],
+    [
+     0.00261,
+     0.169,
+     -0.00911
+    ],
+    [
+     0.00092,
+     0.26433,
+     0.00367
+    ],
+    [
+     -0.00515,
+     0.26776,
+     0.01311
+    ],
+    [
+     -0.02379,
+     0.26984,
+     0.08081
+    ],
+    [
+     -0.00261,
+     0.169,
+     -0.00911
+    ],
+    [
+     -0.00092,
+     0.26433,
+     0.00367
+    ],
+    [
+     0.00515,
+     0.26776,
+     0.01311
+    ],
+    [
+     0.11527,
+     -0.00761,
+     -0.01562
+    ],
+    [
+     -0.00267,
+     0.44254,
+     0.00366
+    ],
+    [
+     -0.00259,
+     0.45887,
+     0.00407
+    ],
+    [
+     -0.00223,
+     0.14822,
+     -0.00299
+    ],
+    [
+     -0.11527,
+     -0.00761,
+     -0.01562
+    ],
+    [
+     0.00267,
+     0.44254,
+     0.00366
+    ],
+    [
+     0.00259,
+     0.45887,
+     0.00407
+    ],
+    [
+     0.00223,
+     0.14822,
+     -0.00299
+    ]
+   ],
+   "gait": {
+    "walk": {
+     "speed": 1.4551,
+     "stride": 1.4551
+    },
+    "run": {
+     "speed": 3.25,
+     "stride": 2.3292
+    },
+    "walk_back": {
+     "speed": 0.9702,
+     "stride": 1.0187
+    },
+    "strafe_left": {
+     "speed": 0.498,
+     "stride": 0.4482
+    },
+    "strafe_right": {
+     "speed": 0.4979,
+     "stride": 0.4481
+    }
+   },
+   "footDrop": {
+    "idle": -0.0014,
+    "walk": 0.0005,
+    "run": 0.0024,
+    "walk_back": 0,
+    "strafe_left": -0.0004,
+    "land": -0.0016
+   },
+   "groundShift": 0.0115,
+   "sources": [
+    "base_body",
+    "base_body_anim",
+    "clothing_shirt",
+    "clothing_jeans",
+    "clothing_boots",
+    "hair_short04"
+   ]
+  },
+  {
+   "id": "m_hoodie",
+   "index": 3,
+   "roles": [
+    "civilian"
+   ],
+   "sex": "male",
+   "age": "adult",
+   "outfit": [
+    "hoodie",
+    "jeans",
+    "shoes"
+   ],
+   "hair": "afro01",
+   "tints": {
+    "skin": "#5e3b2a",
+    "top": "#5d6670",
+    "bottom": "#3b4a63",
+    "shoes": "#d9d6cf",
+    "hair": "#140e0b",
+    "outer": "#555555"
+   },
+   "hipHeight": 0.9427,
+   "legLength": 0.9434,
+   "eyeHeight": 1.6444,
+   "height": 1.7838,
+   "groundOffset": 0,
+   "footClearanceRest": 0.0176,
+   "tris": {
+    "lod0": 7499,
+    "lod1": 2400
+   },
+   "joints": [
+    [
+     0,
+     0.00037,
+     0
+    ],
+    [
+     0,
+     -0.00339,
+     0.94232
+    ],
+    [
+     0,
+     0.0921,
+     0.00926
+    ],
+    [
+     0,
+     0.07063,
+     -0.00692
+    ],
+    [
+     0,
+     0.06104,
+     -0.00979
+    ],
+    [
+     0,
+     0.34117,
+     0.06409
+    ],
+    [
+     0,
+     0.10381,
+     -0.00188
+    ],
+    [
+     0.023,
+     0.26565,
+     0.07074
+    ],
+    [
+     0.00435,
+     0.16691,
+     -0.00289
+    ],
+    [
+     0.0028,
+     0.25453,
+     -0.00284
+    ],
+    [
+     -0.00512,
+     0.26845,
+     0.01309
+    ],
+    [
+     -0.023,
+     0.26565,
+     0.07074
+    ],
+    [
+     -0.00435,
+     0.16691,
+     -0.00289
+    ],
+    [
+     -0.0028,
+     0.25453,
+     -0.00284
+    ],
+    [
+     0.00512,
+     0.26845,
+     0.01309
+    ],
+    [
+     0.10918,
+     -0.0004,
+     -0.01194
+    ],
+    [
+     -0.00084,
+     0.42392,
+     0.00082
+    ],
+    [
+     0.00597,
+     0.438,
+     -0.00335
+    ],
+    [
+     -0.0017,
+     0.14188,
+     -0.00138
+    ],
+    [
+     -0.10918,
+     -0.0004,
+     -0.01194
+    ],
+    [
+     0.00084,
+     0.42392,
+     0.00082
+    ],
+    [
+     -0.00597,
+     0.438,
+     -0.00335
+    ],
+    [
+     0.0017,
+     0.14188,
+     -0.00138
+    ]
+   ],
+   "gait": {
+    "walk": {
+     "speed": 1.3979,
+     "stride": 1.3979
+    },
+    "run": {
+     "speed": 3.128,
+     "stride": 2.2418
+    },
+    "walk_back": {
+     "speed": 0.9319,
+     "stride": 0.9785
+    },
+    "strafe_left": {
+     "speed": 0.4772,
+     "stride": 0.4295
+    },
+    "strafe_right": {
+     "speed": 0.4772,
+     "stride": 0.4295
+    }
+   },
+   "footDrop": {
+    "idle": -0.0009,
+    "walk": -0.0019,
+    "run": -0.0021,
+    "walk_back": -0.0012,
+    "strafe_left": -0.0013,
+    "land": -0.0009
+   },
+   "groundShift": 0.0093,
+   "sources": [
+    "base_body",
+    "base_body_anim",
+    "clothing_hoodie",
+    "clothing_jeans",
+    "clothing_shoes",
+    "hair_afro01"
+   ]
+  },
+  {
+   "id": "m_old_coat",
+   "index": 4,
+   "roles": [
+    "civilian"
+   ],
+   "sex": "male",
+   "age": "old",
+   "outfit": [
+    "shirt",
+    "jeans",
+    "shoes",
+    "trenchcoat"
+   ],
+   "hair": "short02",
+   "tints": {
+    "skin": "#c89b7f",
+    "top": "#e5e2da",
+    "bottom": "#4b4a46",
+    "shoes": "#3b2a1e",
+    "hair": "#9c9894",
+    "outer": "#4a4234"
+   },
+   "hipHeight": 0.8975,
+   "legLength": 0.8775,
+   "eyeHeight": 1.5492,
+   "height": 1.6761,
+   "groundOffset": 0,
+   "footClearanceRest": 0.017,
+   "tris": {
+    "lod0": 7500,
+    "lod1": 2398
+   },
+   "joints": [
+    [
+     0,
+     0.00145,
+     0.00462
+    ],
+    [
+     0,
+     0.0013,
+     0.89609
+    ],
+    [
+     0,
+     0.08937,
+     0.00875
+    ],
+    [
+     0,
+     0.06533,
+     -0.00848
+    ],
+    [
+     0,
+     0.05583,
+     -0.02432
+    ],
+    [
+     0,
+     0.31804,
+     0.07514
+    ],
+    [
+     0,
+     0.08938,
+     -0.00462
+    ],
+    [
+     0.02235,
+     0.24184,
+     0.08535
+    ],
+    [
+     0.00127,
+     0.15663,
+     -0.01272
+    ],
+    [
+     -0.00244,
+     0.23095,
+     0.00938
+    ],
+    [
+     -0.00582,
+     0.22851,
+     0.01007
+    ],
+    [
+     -0.02235,
+     0.24184,
+     0.08535
+    ],
+    [
+     -0.00127,
+     0.15663,
+     -0.01272
+    ],
+    [
+     0.00244,
+     0.23095,
+     0.00938
+    ],
+    [
+     0.00582,
+     0.22851,
+     0.01007
+    ],
+    [
+     0.11276,
+     -0.01779,
+     -0.02003
+    ],
+    [
+     -0.00078,
+     0.35939,
+     -0.00085
+    ],
+    [
+     -0.01585,
+     0.44247,
+     0.00922
+    ],
+    [
+     -0.00257,
+     0.13714,
+     -0.00533
+    ],
+    [
+     -0.11276,
+     -0.01779,
+     -0.02003
+    ],
+    [
+     0.00078,
+     0.35939,
+     -0.00085
+    ],
+    [
+     0.01585,
+     0.44247,
+     0.00922
+    ],
+    [
+     0.00257,
+     0.13714,
+     -0.00533
+    ]
+   ],
+   "gait": {
+    "walk": {
+     "speed": 1.31,
+     "stride": 1.31
+    },
+    "run": {
+     "speed": 2.8862,
+     "stride": 2.0684
+    },
+    "walk_back": {
+     "speed": 0.8729,
+     "stride": 0.9166
+    },
+    "strafe_left": {
+     "speed": 0.4454,
+     "stride": 0.4009
+    },
+    "strafe_right": {
+     "speed": 0.4454,
+     "stride": 0.4009
+    }
+   },
+   "footDrop": {
+    "idle": -0.0021,
+    "walk": -0.0078,
+    "run": -0.0037,
+    "walk_back": -0.0068,
+    "strafe_left": -0.004,
+    "land": -0.0021
+   },
+   "groundShift": 0.008,
+   "sources": [
+    "base_body",
+    "base_body_anim",
+    "clothing_shirt",
+    "clothing_jeans",
+    "clothing_shoes",
+    "clothing_trenchcoat",
+    "hair_short02"
+   ]
+  },
+  {
+   "id": "m_jacket",
+   "index": 5,
+   "roles": [
+    "civilian"
+   ],
+   "sex": "male",
+   "age": "adult",
+   "outfit": [
+    "tshirt",
+    "jeans",
+    "boots",
+    "jacket"
+   ],
+   "hair": "short04",
+   "tints": {
+    "skin": "#d1a084",
+    "top": "#8c8c88",
+    "bottom": "#222a38",
+    "shoes": "#2a1f17",
+    "hair": "#6a4a2c",
+    "outer": "#6e4f32"
+   },
+   "hipHeight": 1.0256,
+   "legLength": 1.016,
+   "eyeHeight": 1.756,
+   "height": 1.8775,
+   "groundOffset": 0,
+   "footClearanceRest": 0.0208,
+   "tris": {
+    "lod0": 7499,
+    "lod1": 2397
+   },
+   "joints": [
+    [
+     0,
+     0.00134,
+     0.00216
+    ],
+    [
+     0,
+     -0.00175,
+     1.02424
+    ],
+    [
+     0,
+     0.09606,
+     0.00963
+    ],
+    [
+     0,
+     0.07434,
+     -0.00815
+    ],
+    [
+     0,
+     0.06597,
+     -0.01685
+    ],
+    [
+     0,
+     0.35534,
+     0.07202
+    ],
+    [
+     0,
+     0.10339,
+     -0.00547
+    ],
+    [
+     0.02425,
+     0.27478,
+     0.08342
+    ],
+    [
+     0.00221,
+     0.17147,
+     -0.01013
+    ],
+    [
+     0.0007,
+     0.27256,
+     0.00539
+    ],
+    [
+     -0.0051,
+     0.27231,
+     0.01342
+    ],
+    [
+     -0.02425,
+     0.27478,
+     0.08342
+    ],
+    [
+     -0.00221,
+     0.17147,
+     -0.01013
+    ],
+    [
+     -0.0007,
+     0.27256,
+     0.00539
+    ],
+    [
+     0.0051,
+     0.27231,
+     0.01342
+    ],
+    [
+     0.11777,
+     -0.00896,
+     -0.01641
+    ],
+    [
+     -0.00345,
+     0.45919,
+     0.00521
+    ],
+    [
+     -0.0039,
+     0.46886,
+     0.00625
+    ],
+    [
+     -0.00239,
+     0.15221,
+     -0.00328
+    ],
+    [
+     -0.11777,
+     -0.00896,
+     -0.01641
+    ],
+    [
+     0.00345,
+     0.45919,
+     0.00521
+    ],
+    [
+     0.0039,
+     0.46886,
+     0.00625
+    ],
+    [
+     0.00239,
+     0.15221,
+     -0.00328
+    ]
+   ],
+   "gait": {
+    "walk": {
+     "speed": 1.4943,
+     "stride": 1.4943
+    },
+    "run": {
+     "speed": 3.3402,
+     "stride": 2.3938
+    },
+    "walk_back": {
+     "speed": 0.9963,
+     "stride": 1.0461
+    },
+    "strafe_left": {
+     "speed": 0.512,
+     "stride": 0.4608
+    },
+    "strafe_right": {
+     "speed": 0.5119,
+     "stride": 0.4608
+    }
+   },
+   "footDrop": {
+    "idle": -0.0014,
+    "walk": 0.001,
+    "run": 0.0033,
+    "walk_back": 0.0003,
+    "strafe_left": -0.0004,
+    "land": -0.0019
+   },
+   "groundShift": 0.0116,
+   "sources": [
+    "base_body",
+    "base_body_anim",
+    "clothing_tshirt",
+    "clothing_jeans",
+    "clothing_boots",
+    "clothing_jacket",
+    "hair_short04"
+   ]
+  },
+  {
+   "id": "m_shorts",
+   "index": 6,
+   "roles": [
+    "civilian"
+   ],
+   "sex": "male",
+   "age": "adult",
+   "outfit": [
+    "tshirt",
+    "shorts",
+    "shoes"
+   ],
+   "hair": "short02",
+   "tints": {
+    "skin": "#9c6c50",
+    "top": "#7a2e2e",
+    "bottom": "#8d7c5a",
+    "shoes": "#e2e0da",
+    "hair": "#120d0a",
+    "outer": "#555555"
+   },
+   "hipHeight": 0.8628,
+   "legLength": 0.8569,
+   "eyeHeight": 1.517,
+   "height": 1.6388,
+   "groundOffset": 0,
+   "footClearanceRest": 0.0181,
+   "tris": {
+    "lod0": 7499,
+    "lod1": 2398
+   },
+   "joints": [
+    [
+     0,
+     0.00076,
+     0.00154
+    ],
+    [
+     0,
+     -0.00182,
+     0.86203
+    ],
+    [
+     0,
+     0.08835,
+     0.00844
+    ],
+    [
+     0,
+     0.06655,
+     -0.00696
+    ],
+    [
+     0,
+     0.05794,
+     -0.01384
+    ],
+    [
+     0,
+     0.31423,
+     0.065
+    ],
+    [
+     0,
+     0.09515,
+     -0.00173
+    ],
+    [
+     0.02175,
+     0.24114,
+     0.07012
+    ],
+    [
+     0.00372,
+     0.15915,
+     -0.00407
+    ],
+    [
+     0.00108,
+     0.23296,
+     0.00086
+    ],
+    [
+     -0.00578,
+     0.23849,
+     0.01007
+    ],
+    [
+     -0.02175,
+     0.24114,
+     0.07012
+    ],
+    [
+     -0.00372,
+     0.15915,
+     -0.00407
+    ],
+    [
+     -0.00108,
+     0.23296,
+     0.00086
+    ],
+    [
+     0.00578,
+     0.23849,
+     0.01007
+    ],
+    [
+     0.1057,
+     -0.0062,
+     -0.01419
+    ],
+    [
+     0.00284,
+     0.35314,
+     -0.00388
+    ],
+    [
+     -0.00123,
+     0.42576,
+     0.00042
+    ],
+    [
+     -0.00202,
+     0.13558,
+     -0.00273
+    ],
+    [
+     -0.1057,
+     -0.0062,
+     -0.01419
+    ],
+    [
+     -0.00284,
+     0.35314,
+     -0.00388
+    ],
+    [
+     0.00123,
+     0.42576,
+     0.00042
+    ],
+    [
+     0.00202,
+     0.13558,
+     -0.00273
+    ]
+   ],
+   "gait": {
+    "walk": {
+     "speed": 1.2826,
+     "stride": 1.2826
+    },
+    "run": {
+     "speed": 2.8395,
+     "stride": 2.035
+    },
+    "walk_back": {
+     "speed": 0.8537,
+     "stride": 0.8964
+    },
+    "strafe_left": {
+     "speed": 0.4331,
+     "stride": 0.3898
+    },
+    "strafe_right": {
+     "speed": 0.4331,
+     "stride": 0.3898
+    }
+   },
+   "footDrop": {
+    "idle": -0.0015,
+    "walk": -0.007,
+    "run": -0.005,
+    "walk_back": -0.0057,
+    "strafe_left": -0.0036,
+    "land": -0.0082
+   },
+   "groundShift": 0.0098,
+   "sources": [
+    "base_body",
+    "base_body_anim",
+    "clothing_tshirt",
+    "clothing_shorts",
+    "clothing_shoes",
+    "hair_short02"
+   ]
+  },
+  {
+   "id": "f_skirt",
+   "index": 7,
+   "roles": [
+    "civilian"
+   ],
+   "sex": "female",
+   "age": "adult",
+   "outfit": [
+    "tshirt",
+    "skirt",
+    "shoes"
+   ],
+   "hair": "long01",
+   "tints": {
+    "skin": "#6e4532",
+    "top": "#c9b27a",
+    "bottom": "#2b2b31",
+    "shoes": "#3a2418",
+    "hair": "#120c09",
+    "outer": "#555555"
+   },
+   "hipHeight": 0.7817,
+   "legLength": 0.7754,
+   "eyeHeight": 1.4178,
+   "height": 1.5279,
+   "groundOffset": 0,
+   "footClearanceRest": 0.0118,
+   "tris": {
+    "lod0": 7499,
+    "lod1": 2399
+   },
+   "joints": [
+    [
+     0,
+     0.00009,
+     0
+    ],
+    [
+     0,
+     -0.02344,
+     0.78157
+    ],
+    [
+     0,
+     0.08203,
+     -0.00909
+    ],
+    [
+     0,
+     0.06441,
+     0.00655
+    ],
+    [
+     0,
+     0.08859,
+     0.00959
+    ],
+    [
+     0,
+     0.27927,
+     0.01171
+    ],
+    [
+     0,
+     0.10845,
+     0.00116
+    ],
+    [
+     0.02202,
+     0.21134,
+     0.02663
+    ],
+    [
+     -0.0053,
+     0.12903,
+     0.00356
+    ],
+    [
+     -0.00321,
+     0.22145,
+     0.00416
+    ],
+    [
+     0.00371,
+     0.19876,
+     -0.01286
+    ],
+    [
+     -0.02202,
+     0.21134,
+     0.02663
+    ],
+    [
+     0.0053,
+     0.12903,
+     0.00356
+    ],
+    [
+     0.00321,
+     0.22145,
+     0.00416
+    ],
+    [
+     -0.00371,
+     0.19876,
+     -0.01286
+    ],
+    [
+     0.0924,
+     -0.0078,
+     -0.01058
+    ],
+    [
+     0.00185,
+     0.33705,
+     -0.00256
+    ],
+    [
+     -0.00172,
+     0.36954,
+     0.00474
+    ],
+    [
+     0.00003,
+     0.12003,
+     0.00224
+    ],
+    [
+     -0.0924,
+     -0.0078,
+     -0.01058
+    ],
+    [
+     -0.00185,
+     0.33705,
+     -0.00256
+    ],
+    [
+     0.00172,
+     0.36954,
+     0.00474
+    ],
+    [
+     -0.00003,
+     0.12003,
+     0.00224
+    ]
+   ],
+   "gait": {
+    "walk": {
+     "speed": 1.1537,
+     "stride": 1.1537
+    },
+    "run": {
+     "speed": 2.572,
+     "stride": 1.8433
+    },
+    "walk_back": {
+     "speed": 0.7677,
+     "stride": 0.806
+    },
+    "strafe_left": {
+     "speed": 0.3948,
+     "stride": 0.3554
+    },
+    "strafe_right": {
+     "speed": 0.3948,
+     "stride": 0.3553
+    }
+   },
+   "footDrop": {
+    "idle": -0.0009,
+    "walk": -0.0094,
+    "run": -0.0067,
+    "walk_back": -0.0075,
+    "strafe_left": -0.0025,
+    "land": -0.0184
+   },
+   "groundShift": 0.0012,
+   "sources": [
+    "base_body",
+    "base_body_anim",
+    "clothing_tshirt",
+    "clothing_skirt",
+    "clothing_shoes",
+    "hair_long01"
+   ]
+  },
+  {
+   "id": "f_dress",
+   "index": 8,
+   "roles": [
+    "civilian"
+   ],
+   "sex": "female",
+   "age": "adult",
+   "outfit": [
+    "dress",
+    "shoes"
+   ],
+   "hair": "bob02",
+   "tints": {
+    "skin": "#d8aa8c",
+    "top": "#2c4d63",
+    "bottom": "#2c4d63",
+    "shoes": "#2a1c16",
+    "hair": "#8a5a32",
+    "outer": "#555555"
+   },
+   "hipHeight": 0.8296,
+   "legLength": 0.8222,
+   "eyeHeight": 1.4845,
+   "height": 1.6043,
+   "groundOffset": 0,
+   "footClearanceRest": 0.0117,
+   "tris": {
+    "lod0": 7500,
+    "lod1": 2399
+   },
+   "joints": [
+    [
+     0,
+     0.00049,
+     0
+    ],
+    [
+     0,
+     -0.02584,
+     0.82913
+    ],
+    [
+     0,
+     0.08416,
+     -0.00961
+    ],
+    [
+     0,
+     0.06594,
+     0.00639
+    ],
+    [
+     0,
+     0.09214,
+     0.00997
+    ],
+    [
+     0,
+     0.28788,
+     0.01992
+    ],
+    [
+     0,
+     0.10734,
+     -0.00077
+    ],
+    [
+     0.02278,
+     0.21722,
+     0.03477
+    ],
+    [
+     -0.00677,
+     0.13231,
+     0.00273
+    ],
+    [
+     -0.00456,
+     0.22786,
+     0.00672
+    ],
+    [
+     0.00226,
+     0.21195,
+     -0.00857
+    ],
+    [
+     -0.02278,
+     0.21722,
+     0.03477
+    ],
+    [
+     0.00677,
+     0.13231,
+     0.00273
+    ],
+    [
+     0.00456,
+     0.22786,
+     0.00672
+    ],
+    [
+     -0.00226,
+     0.21195,
+     -0.00857
+    ],
+    [
+     0.09645,
+     -0.00864,
+     -0.01206
+    ],
+    [
+     -0.00149,
+     0.3713,
+     0.00263
+    ],
+    [
+     0.00508,
+     0.37866,
+     0.00617
+    ],
+    [
+     -0.00293,
+     0.12375,
+     0.004
+    ],
+    [
+     -0.09645,
+     -0.00864,
+     -0.01206
+    ],
+    [
+     0.00149,
+     0.3713,
+     0.00263
+    ],
+    [
+     -0.00508,
+     0.37866,
+     0.00617
+    ],
+    [
+     0.00293,
+     0.12375,
+     0.004
+    ]
+   ],
+   "gait": {
+    "walk": {
+     "speed": 1.2164,
+     "stride": 1.2164
+    },
+    "run": {
+     "speed": 2.7266,
+     "stride": 1.9541
+    },
+    "walk_back": {
+     "speed": 0.81,
+     "stride": 0.8505
+    },
+    "strafe_left": {
+     "speed": 0.4177,
+     "stride": 0.3759
+    },
+    "strafe_right": {
+     "speed": 0.4177,
+     "stride": 0.3759
+    }
+   },
+   "footDrop": {
+    "idle": -0.0012,
+    "walk": -0.0069,
+    "run": -0.0046,
+    "walk_back": -0.0054,
+    "strafe_left": -0.0018,
+    "land": -0.0094
+   },
+   "groundShift": 0.001,
+   "sources": [
+    "base_body",
+    "base_body_anim",
+    "clothing_dress",
+    "clothing_shoes",
+    "hair_bob02"
+   ]
+  },
+  {
+   "id": "f_old",
+   "index": 9,
+   "roles": [
+    "civilian"
+   ],
+   "sex": "female",
+   "age": "old",
+   "outfit": [
+    "shirt",
+    "skirt",
+    "shoes",
+    "jacket"
+   ],
+   "hair": "short02",
+   "tints": {
+    "skin": "#cfa083",
+    "top": "#b9c4cf",
+    "bottom": "#4f4a52",
+    "shoes": "#2e2420",
+    "hair": "#c9c5c0",
+    "outer": "#5c5f4a"
+   },
+   "hipHeight": 0.7419,
+   "legLength": 0.7342,
+   "eyeHeight": 1.3407,
+   "height": 1.4538,
+   "groundOffset": 0,
+   "footClearanceRest": 0.0119,
+   "tris": {
+    "lod0": 7498,
+    "lod1": 2398
+   },
+   "joints": [
+    [
+     0,
+     0.00158,
+     0
+    ],
+    [
+     0,
+     -0.02971,
+     0.74034
+    ],
+    [
+     0,
+     0.08002,
+     -0.00991
+    ],
+    [
+     0,
+     0.06234,
+     0.00502
+    ],
+    [
+     0,
+     0.09098,
+     0.00981
+    ],
+    [
+     0,
+     0.24686,
+     0.0394
+    ],
+    [
+     0,
+     0.09127,
+     -0.00267
+    ],
+    [
+     0.02127,
+     0.17757,
+     0.04444
+    ],
+    [
+     -0.00948,
+     0.12719,
+     0.00781
+    ],
+    [
+     -0.00807,
+     0.2013,
+     0.0131
+    ],
+    [
+     -0.00339,
+     0.19041,
+     -0.00403
+    ],
+    [
+     -0.02127,
+     0.17757,
+     0.04444
+    ],
+    [
+     0.00948,
+     0.12719,
+     0.00781
+    ],
+    [
+     0.00807,
+     0.2013,
+     0.0131
+    ],
+    [
+     0.00339,
+     0.19041,
+     -0.00403
+    ],
+    [
+     0.09523,
+     -0.00995,
+     -0.0149
+    ],
+    [
+     -0.00268,
+     0.29891,
+     0.00145
+    ],
+    [
+     0.02443,
+     0.35906,
+     0.00961
+    ],
+    [
+     -0.01127,
+     0.11948,
+     0.00869
+    ],
+    [
+     -0.09523,
+     -0.00995,
+     -0.0149
+    ],
+    [
+     0.00268,
+     0.29891,
+     0.00145
+    ],
+    [
+     -0.02443,
+     0.35906,
+     0.00961
+    ],
+    [
+     0.01127,
+     0.11948,
+     0.00869
+    ]
+   ],
+   "gait": {
+    "walk": {
+     "speed": 1.1017,
+     "stride": 1.1017
+    },
+    "run": {
+     "speed": 2.4564,
+     "stride": 1.7604
+    },
+    "walk_back": {
+     "speed": 0.7303,
+     "stride": 0.7668
+    },
+    "strafe_left": {
+     "speed": 0.3681,
+     "stride": 0.3313
+    },
+    "strafe_right": {
+     "speed": 0.3681,
+     "stride": 0.3313
+    }
+   },
+   "footDrop": {
+    "idle": -0.0023,
+    "walk": -0.0183,
+    "run": -0.0128,
+    "walk_back": -0.0148,
+    "strafe_left": -0.0078,
+    "land": -0.0292
+   },
+   "groundShift": 0.0022,
+   "sources": [
+    "base_body",
+    "base_body_anim",
+    "clothing_shirt",
+    "clothing_skirt",
+    "clothing_shoes",
+    "clothing_jacket",
+    "hair_short02"
+   ]
+  },
+  {
+   "id": "f_hoodie",
+   "index": 10,
+   "roles": [
+    "civilian"
+   ],
+   "sex": "female",
+   "age": "adult",
+   "outfit": [
+    "hoodie",
+    "jeans",
+    "shoes"
+   ],
+   "hair": "ponytail01",
+   "tints": {
+    "skin": "#d4a586",
+    "top": "#3f5a46",
+    "bottom": "#1e2230",
+    "shoes": "#dedad2",
+    "hair": "#0d0a09",
+    "outer": "#555555"
+   },
+   "hipHeight": 0.8474,
+   "legLength": 0.8407,
+   "eyeHeight": 1.5186,
+   "height": 1.6307,
+   "groundOffset": 0,
+   "footClearanceRest": 0.0122,
+   "tris": {
+    "lod0": 7499,
+    "lod1": 2399
+   },
+   "joints": [
+    [
+     0,
+     0.00001,
+     0
+    ],
+    [
+     0,
+     -0.02337,
+     0.84739
+    ],
+    [
+     0,
+     0.08496,
+     -0.00932
+    ],
+    [
+     0,
+     0.06732,
+     0.00696
+    ],
+    [
+     0,
+     0.09203,
+     0.00985
+    ],
+    [
+     0,
+     0.30053,
+     0.00891
+    ],
+    [
+     0,
+     0.11438,
+     0.00056
+    ],
+    [
+     0.02307,
+     0.2302,
+     0.02746
+    ],
+    [
+     -0.00512,
+     0.1338,
+     0.00115
+    ],
+    [
+     -0.00252,
+     0.23832,
+     0.00367
+    ],
+    [
+     0.00499,
+     0.21472,
+     -0.01242
+    ],
+    [
+     -0.02307,
+     0.2302,
+     0.02746
+    ],
+    [
+     0.00512,
+     0.1338,
+     0.00115
+    ],
+    [
+     0.00252,
+     0.23832,
+     0.00367
+    ],
+    [
+     -0.00499,
+     0.21472,
+     -0.01242
+    ],
+    [
+     0.09591,
+     -0.008,
+     -0.01044
+    ],
+    [
+     0.00033,
+     0.38481,
+     0.00099
+    ],
+    [
+     -0.00511,
+     0.38503,
+     0.00506
+    ],
+    [
+     0.0015,
+     0.12546,
+     0.00139
+    ],
+    [
+     -0.09591,
+     -0.008,
+     -0.01044
+    ],
+    [
+     -0.00033,
+     0.38481,
+     0.00099
+    ],
+    [
+     0.00511,
+     0.38503,
+     0.00506
+    ],
+    [
+     -0.0015,
+     0.12546,
+     0.00139
+    ]
+   ],
+   "gait": {
+    "walk": {
+     "speed": 1.2401,
+     "stride": 1.2401
+    },
+    "run": {
+     "speed": 2.7781,
+     "stride": 1.9909
+    },
+    "walk_back": {
+     "speed": 0.8264,
+     "stride": 0.8678
+    },
+    "strafe_left": {
+     "speed": 0.4285,
+     "stride": 0.3857
+    },
+    "strafe_right": {
+     "speed": 0.4285,
+     "stride": 0.3857
+    }
+   },
+   "footDrop": {
+    "idle": -0.0007,
+    "walk": -0.0042,
+    "run": -0.0023,
+    "walk_back": -0.0029,
+    "strafe_left": -0.0018,
+    "land": -0.005
+   },
+   "groundShift": 0.0012,
+   "sources": [
+    "base_body",
+    "base_body_anim",
+    "clothing_hoodie",
+    "clothing_jeans",
+    "clothing_shoes",
+    "hair_ponytail01"
+   ]
+  },
+  {
+   "id": "f_coat",
+   "index": 11,
+   "roles": [
+    "civilian"
+   ],
+   "sex": "female",
+   "age": "adult",
+   "outfit": [
+    "tshirt",
+    "jeans",
+    "boots",
+    "trenchcoat"
+   ],
+   "hair": "afro01",
+   "tints": {
+    "skin": "#4a2f22",
+    "top": "#e8e4dc",
+    "bottom": "#2a3550",
+    "shoes": "#1c1612",
+    "hair": "#0e0a08",
+    "outer": "#8a7350"
+   },
+   "hipHeight": 0.9176,
+   "legLength": 0.91,
+   "eyeHeight": 1.6118,
+   "height": 1.7497,
+   "groundOffset": 0,
+   "footClearanceRest": 0.0187,
+   "tris": {
+    "lod0": 7500,
+    "lod1": 2399
+   },
+   "joints": [
+    [
+     0,
+     0.00112,
+     0
+    ],
+    [
+     0,
+     -0.02695,
+     0.91652
+    ],
+    [
+     0,
+     0.08827,
+     -0.00873
+    ],
+    [
+     0,
+     0.07106,
+     0.0053
+    ],
+    [
+     0,
+     0.09826,
+     0.00943
+    ],
+    [
+     0,
+     0.30461,
+     0.02653
+    ],
+    [
+     0,
+     0.11048,
+     -0.00332
+    ],
+    [
+     0.02404,
+     0.22967,
+     0.04258
+    ],
+    [
+     -0.00792,
+     0.14044,
+     0.0011
+    ],
+    [
+     -0.00488,
+     0.2506,
+     0.01027
+    ],
+    [
+     0.00168,
+     0.22971,
+     -0.00608
+    ],
+    [
+     -0.02404,
+     0.22967,
+     0.04258
+    ],
+    [
+     0.00792,
+     0.14044,
+     0.0011
+    ],
+    [
+     0.00488,
+     0.2506,
+     0.01027
+    ],
+    [
+     -0.00168,
+     0.22971,
+     -0.00608
+    ],
+    [
+     0.10077,
+     -0.00915,
+     -0.01326
+    ],
+    [
+     -0.00258,
+     0.42197,
+     0.00639
+    ],
+    [
+     0.00894,
+     0.40257,
+     0.01033
+    ],
+    [
+     -0.00471,
+     0.13493,
+     0.0048
+    ],
+    [
+     -0.10077,
+     -0.00915,
+     -0.01326
+    ],
+    [
+     0.00258,
+     0.42197,
+     0.00639
+    ],
+    [
+     -0.00894,
+     0.40257,
+     0.01033
+    ],
+    [
+     0.00471,
+     0.13493,
+     0.0048
+    ]
+   ],
+   "gait": {
+    "walk": {
+     "speed": 1.3284,
+     "stride": 1.3284
+    },
+    "run": {
+     "speed": 2.992,
+     "stride": 2.1443
+    },
+    "walk_back": {
+     "speed": 0.8844,
+     "stride": 0.9286
+    },
+    "strafe_left": {
+     "speed": 0.4567,
+     "stride": 0.411
+    },
+    "strafe_right": {
+     "speed": 0.4567,
+     "stride": 0.411
+    }
+   },
+   "footDrop": {
+    "idle": -0.0017,
+    "walk": -0.0038,
+    "run": -0.0015,
+    "walk_back": -0.0024,
+    "strafe_left": -0.0011,
+    "land": -0.0016
+   },
+   "groundShift": 0.0077,
+   "sources": [
+    "base_body",
+    "base_body_anim",
+    "clothing_tshirt",
+    "clothing_jeans",
+    "clothing_boots",
+    "clothing_trenchcoat",
+    "hair_afro01"
+   ]
+  }
+ ],
+ "sources": [
+  {
+   "id": "base_body",
+   "file": "base_body.glb (+ base_body.joints.json)",
+   "licence": "CC0-1.0",
+   "makehumanAssets": [
+    "young_caucasian_female",
+    "high-poly",
+    "lightblue",
+    "eyebrow001",
+    "eyelashes01"
+   ]
+  },
+  {
+   "id": "base_body_anim",
+   "file": "base_body_anim.glb (+ animations/*.json)",
+   "licence": "CC0-1.0",
+   "makehumanAssets": []
+  },
+  {
+   "id": "clothing_dress",
+   "file": "clothing_dress.glb",
+   "licence": "CC0-1.0",
+   "makehumanAssets": [
+    "female_casualsuit01"
+   ]
+  },
+  {
+   "id": "clothing_shirt",
+   "file": "clothing_shirt.glb",
+   "licence": "CC0-1.0",
+   "makehumanAssets": [
+    "male_casualsuit03"
+   ]
+  },
+  {
+   "id": "clothing_tshirt",
+   "file": "clothing_tshirt.glb",
+   "licence": "CC0-1.0",
+   "makehumanAssets": [
+    "male_casualsuit04"
+   ]
+  },
+  {
+   "id": "clothing_hoodie",
+   "file": "clothing_hoodie.glb",
+   "licence": "CC0-1.0",
+   "makehumanAssets": [
+    "male_casualsuit02"
+   ]
+  },
+  {
+   "id": "clothing_jeans",
+   "file": "clothing_jeans.glb",
+   "licence": "CC0-1.0",
+   "makehumanAssets": [
+    "male_casualsuit04"
+   ]
+  },
+  {
+   "id": "clothing_shorts",
+   "file": "clothing_shorts.glb",
+   "licence": "CC0-1.0",
+   "makehumanAssets": [
+    "male_casualsuit04"
+   ]
+  },
+  {
+   "id": "clothing_skirt",
+   "file": "clothing_skirt.glb",
+   "licence": "CC0-1.0",
+   "makehumanAssets": [
+    "female_elegantsuit01"
+   ]
+  },
+  {
+   "id": "clothing_boots",
+   "file": "clothing_boots.glb",
+   "licence": "CC0-1.0",
+   "makehumanAssets": [
+    "shoes03"
+   ]
+  },
+  {
+   "id": "clothing_shoes",
+   "file": "clothing_shoes.glb",
+   "licence": "CC0-1.0",
+   "makehumanAssets": [
+    "shoes01"
+   ]
+  },
+  {
+   "id": "clothing_jacket",
+   "file": "clothing_jacket.glb",
+   "licence": "CC0-1.0",
+   "makehumanAssets": [
+    "male_casualsuit05"
+   ]
+  },
+  {
+   "id": "clothing_trenchcoat",
+   "file": "clothing_trenchcoat.glb",
+   "licence": "CC0-1.0",
+   "makehumanAssets": [
+    "male_casualsuit05"
+   ]
+  },
+  {
+   "id": "hair_short02",
+   "file": "hair_short02.glb",
+   "licence": "CC0-1.0",
+   "makehumanAssets": [
+    "short02"
+   ]
+  },
+  {
+   "id": "hair_bob02",
+   "file": "hair_bob02.glb",
+   "licence": "CC0-1.0",
+   "makehumanAssets": [
+    "bob02"
+   ]
+  },
+  {
+   "id": "hair_long01",
+   "file": "hair_long01.glb",
+   "licence": "CC0-1.0",
+   "makehumanAssets": [
+    "long01"
+   ]
+  },
+  {
+   "id": "hair_ponytail01",
+   "file": "hair_ponytail01.glb",
+   "licence": "CC0-1.0",
+   "makehumanAssets": [
+    "ponytail01"
+   ]
+  },
+  {
+   "id": "hair_short04",
+   "file": "hair_short04.glb",
+   "licence": "CC0-1.0",
+   "makehumanAssets": [
+    "short04"
+   ]
+  },
+  {
+   "id": "hair_afro01",
+   "file": "hair_afro01.glb",
+   "licence": "CC0-1.0",
+   "makehumanAssets": [
+    "afro01"
+   ]
+  }
+ ]
+}
