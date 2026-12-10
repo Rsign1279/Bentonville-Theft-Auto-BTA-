@@ -51,7 +51,7 @@ async function shot(s, dir, name, files) {
   files.push(path);
   if (sharp) {
     const crop = join(dir, `${name}-crop.png`);
-    await sharp(path).extract({ left: 400, top: 150, width: 480, height: 540 }).resize(720, 810).toFile(crop);
+    await sharp(path).extract({ left: 400, top: 175, width: 480, height: 540 }).resize(720, 810).toFile(crop);
   }
   return path;
 }
