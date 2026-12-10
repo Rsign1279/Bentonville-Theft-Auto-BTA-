@@ -1580,6 +1580,7 @@ function tick(dt:number){
   detour?.syncWorld(!!(activities.active||interior||raceReturn));
   if(!interior&&!raceReturn){
     if(!collisionFixture)traffic.update(dt,player.x,player.z,t);
+    if(stagedHit)advanceStagedHit(dt);
     peds.update(dt,player.x,player.z,t,streetPedMovement)
   }
   if(busRide){
@@ -2108,7 +2109,24 @@ function stageVehicleHit(index:number,speed=12){
   const yaw=p.yaw,v=traffic.offer('Courier',p.x-Math.sin(yaw)*1.2,p.z-Math.cos(yaw)*1.2,yaw);
   v.speed=speed;v.vx=Math.sin(yaw)*speed;v.vz=Math.cos(yaw)*speed;
   pedestrianContact(v);
+  // The staged car is no traffic agent, so nothing would move it: drive it on through the person.
+  stagedHit=p.stun>0?{v,speed,age:0}:null;
   return {hit:p.stun>0,ped:index,vehicle:{x:v.x,z:v.z,yaw,speed:v.speed}};
+}
+/** ?verify: the car of stageVehicleHit keeps the requested speed for STAGED_DRIVE s, then brakes to a stop. */
+const STAGED_DRIVE=1,STAGED_BRAKE=7;
+let stagedHit:{v:Vehicle;speed:number;age:number}|null=null;
+function advanceStagedHit(dt:number){
+  const s=stagedHit!,v=s.v;
+  if(!v.active||v.occupied||v.traffic){stagedHit=null;return}
+  s.age+=dt;
+  const speed=Math.max(0,s.speed-STAGED_BRAKE*Math.max(0,s.age-STAGED_DRIVE));
+  const fx=Math.sin(v.yaw),fz=Math.cos(v.yaw),toX=v.x+fx*speed*dt,toZ=v.z+fz*speed*dt;
+  let fraction=driveableFraction(v,v.x,v.z,toX,toZ,v.yaw);
+  for(const other of traffic.cars)if(other!==v&&other.active)fraction=Math.min(fraction,sweepPassiveVehicle(v,toX,toZ,v.yaw,other,fraction));
+  v.x+=(toX-v.x)*fraction;v.z+=(toZ-v.z)*fraction;
+  v.speed=fraction<1?0:speed;v.vx=fx*v.speed;v.vz=fz*v.speed;v.braking=s.age>STAGED_DRIVE&&v.speed>0;
+  if(!v.speed){v.braking=false;stagedHit=null}
 }
 function pursuitBenchmark(level:number){
   if(!inspect||online?.inLobbySession||!Number.isInteger(level)||level<1||level>6)return false;
