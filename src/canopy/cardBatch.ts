@@ -62,7 +62,17 @@ export function leafMaterial(atlas: T.Texture, time: {value: number}, key: strin
   paint.onBeforeCompile = shader => {
     vertex(shader)
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vCanopyCrown;`).replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+      varying vec3 vCanopyCrown;`).replace('#include <normal_fragment_begin>', `
+      {
+        // Cards right at the lens or seen edge-on up close smear into giant
+        // streaks: dither them out (a crown overhead stays, its nearest sprays go).
+        float canopyDistance = length(vViewPosition);
+        float canopyEdge = abs(dot(normalize(vNormal), normalize(vViewPosition)));
+        float canopyKeep = smoothstep(2.0, 2.7, canopyDistance) *
+          mix(smoothstep(.15, .24, canopyEdge), 1.0, smoothstep(6.0, 9.0, canopyDistance));
+        if (canopyKeep < fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453)) discard;
+      }
+      #include <normal_fragment_begin>
       normal = normalize(mix(normal, vCanopyCrown, .8));`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       // Bounce light inside the crown keeps the shaded side green, not black.
@@ -80,7 +90,7 @@ export function leafMaterial(atlas: T.Texture, time: {value: number}, key: strin
       }
       #endif`)
   }
-  paint.customProgramCacheKey = () => key + '-v2'
+  paint.customProgramCacheKey = () => key + '-v4'
   return paint
 }
 

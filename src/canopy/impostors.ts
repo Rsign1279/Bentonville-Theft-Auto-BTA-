@@ -185,10 +185,14 @@ export class ImpostorBatch {
         vec4 worldPosition = vec4(impostorWorld, 1.0);
         #endif`)
       shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-        reflectedLight.indirectDiffuse *= 1.25;`)
+        reflectedLight.indirectDiffuse *= 1.25;
+        // Sun scattered through the crown, matching the card trees it hands over from.
+        #if NUM_DIR_LIGHTS > 0
+        reflectedLight.indirectDiffuse += diffuseColor.rgb * directionalLights[0].color * .1;
+        #endif`)
       if (far) shader.fragmentShader = shader.fragmentShader.replace('#include <fog_fragment>', FAR_FOG)
     }
-    material.customProgramCacheKey = () => far ? 'canopy-impostor-far' : 'canopy-impostor'
+    material.customProgramCacheKey = () => far ? 'canopy-impostor-far-v2' : 'canopy-impostor-v2'
     this.mesh = new T.InstancedMesh(geometry, material, cap)
     this.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
     this.mesh.instanceColor = new T.InstancedBufferAttribute(new Float32Array(cap * 3), 3).setUsage(T.DynamicDrawUsage)
