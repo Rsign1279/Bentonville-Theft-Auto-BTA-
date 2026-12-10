@@ -26,7 +26,12 @@ import { Reflector } from 'three/addons/objects/Reflector.js';
 import { encodeGrayBc1 } from './surfaceCompression';
 
 export type SurfaceKind = 'asphalt' | 'brick' | 'stone' | 'paving' | 'concrete' | 'plaster' | 'paint' | 'metal' | 'marking';
-export type SurfaceMode = 'lit' | 'wet' | 'lite' | 'flat' | 'pbr';
+/**
+ * `'street'` is the Medium road: the unlit `'flat'` cost class plus road wear,
+ * wet darkening, a bounded sky sheen and lamp and neon streaks. It is never
+ * chosen on Low or the software renderer.
+ */
+export type SurfaceMode = 'lit' | 'wet' | 'lite' | 'flat' | 'street' | 'pbr';
 type ClassicSurface = THREE.MeshLambertMaterial | THREE.MeshPhongMaterial | THREE.MeshBasicMaterial;
 
 export interface SurfaceOptions {
@@ -593,6 +598,41 @@ export function setNeonReflections(signs: readonly NeonReflection[], strength: n
 }
 export function neonReflectionStrength() { return neon.strength.value; }
 
+/**
+ * Street lamps mirrored as streaks on wet ground (Medium and up). The caller
+ * hands the nearest lit bulbs, nearest first: ground position, bulb height
+ * and colour. Strength 0 (dry, daytime, Low) skips the loop.
+ */
+export const ROAD_LAMP_SITES = 8;
+const roadLamps = {
+  sites: { value: Array.from({ length: ROAD_LAMP_SITES }, () => new THREE.Vector4()) },
+  colors: { value: Array.from({ length: ROAD_LAMP_SITES }, () => new THREE.Color(0, 0, 0)) },
+  strength: { value: 0 },
+};
+export interface RoadLamp { x: number; z: number; height: number; color: THREE.Color }
+export function setRoadLamps(lamps: readonly RoadLamp[], strength: number) {
+  roadLamps.strength.value = lamps.length ? Math.max(0, Math.min(1.5, strength)) : 0;
+  for (let i = 0; i < ROAD_LAMP_SITES; i++) {
+    const lamp = lamps[i];
+    if (lamp) {
+      roadLamps.sites.value[i].set(lamp.x, lamp.z, Math.max(.5, lamp.height), 1);
+      roadLamps.colors.value[i].copy(lamp.color);
+    } else {
+      roadLamps.sites.value[i].set(0, 0, 1, 0);
+      roadLamps.colors.value[i].setRGB(0, 0, 0);
+    }
+  }
+}
+export function roadLampStrength() { return roadLamps.strength.value; }
+
+/**
+ * Highest linear luminance that the reflected light on soaked, up-facing
+ * ground keeps (a soft knee, so reflections keep their shape). Lamp and
+ * neon streaks are added after it. Measured on wet-road-night: wet road stays
+ * under 0.8 display luma outside the streak cores.
+ */
+export const WET_SPECULAR_KNEE = .028;
+
 export function setLighting(wet: number, sky?: THREE.Color) {
   lighting.wet.value = Math.max(0, Math.min(1, wet));
   if (sky) lighting.sky.value.copy(sky);
@@ -630,6 +670,122 @@ const VERT_LOW_UV = `
   vec3 rmAxis = abs( vRmNormal );
   vRmUv = rmAxis.y >= rmAxis.x && rmAxis.y >= rmAxis.z ? vRmWorld.xz : rmAxis.x >= rmAxis.z ? vRmWorld.zy : vRmWorld.xy;`;
 
+/** Road wear, wet bound and lamp streaks, shared by the Medium street and the PBR ground. */
+const NOISE_PARS = `
+float rmHash( vec2 p ) {
+  p = fract( p * vec2( 123.34, 456.21 ) );
+  p += dot( p, p + 45.32 );
+  return fract( p.x * p.y );
+}
+float rmValue( vec2 p ) {
+  vec2 i = floor( p ), f = fract( p );
+  f = f * f * ( 3.0 - 2.0 * f );
+  return mix( mix( rmHash( i ), rmHash( i + vec2( 1.0, 0.0 ) ), f.x ),
+              mix( rmHash( i + vec2( 0.0, 1.0 ) ), rmHash( i + vec2( 1.0, 1.0 ) ), f.x ), f.y );
+}
+float rmFbm( vec2 p ) { return .55 * rmValue( p ) + .3 * rmValue( p * 2.13 + 17.1 ) + .15 * rmValue( p * 4.7 - 9.3 ); }
+`;
+const ROAD_PARS = `
+varying vec4 vRmRoad;
+uniform vec4 rmLampSite[ ${ROAD_LAMP_SITES} ];
+uniform vec3 rmLampColor[ ${ROAD_LAMP_SITES} ];
+uniform float rmLampStrength;
+${NOISE_PARS}
+// A second, rotated and rescaled sample of the same tile, blended in by a
+// 11 m noise, so the 2.5 m photo never lines up into a grid from above.
+float rmAntiTile( sampler2D map, vec2 uv, vec2 world ) {
+  float a = texture2D( map, uv ).g;
+  float b = texture2D( map, mat2( .8, .6, -.6, .8 ) * uv * .71 + vec2( .31, .17 ) ).g;
+  return mix( a, b, smoothstep( .32, .68, rmValue( world * .09 + 5.3 ) ) );
+}
+// x: albedo multiplier, y: roughness shift, z: gutter (0..1), w: puddle (0..1).
+// vRmRoad holds the slab's own metres: across, along, width, length.
+vec4 rmRoadWear( vec2 p, float wet ) {
+  float tone = ( .85 + .28 * rmFbm( p * .045 ) ) * ( .93 + .14 * rmValue( p * .21 + 3.7 ) );
+  // Resurfaced stretches: blocks of newer, darker asphalt with fairly crisp seams.
+  tone *= 1.0 - .11 * smoothstep( .54, .58, rmValue( p * .019 + 41.0 ) );
+  float rough = 0.0, gutter = 0.0;
+  float near = 1.0 - smoothstep( 24.0, 46.0, length( cameraPosition.xz - p ) );
+  float W = vRmRoad.z, L = vRmRoad.w;
+  if ( W > 2.5 && L > 2.5 ) {
+    float a = abs( vRmRoad.x ), along = vRmRoad.y;
+    float junction = 1.0 - step( .25, abs( W - L ) );
+    if ( junction < .5 ) {
+      float lanes = W >= 19.0 ? max( 1.0, floor( ( W - 6.2 ) / 7.2 ) ) : W >= 17.0 ? 2.0 : 1.0;
+      float pitch = W >= 19.0 ? 3.6 : 3.5, start = W >= 19.0 ? 1.025 : 0.0;
+      float k = clamp( floor( ( a - start ) / pitch ), 0.0, lanes - 1.0 );
+      float d = a - ( start + pitch * ( k + .5 ) );
+      float inLane = 1.0 - step( start + pitch * lanes, a );
+      float side = vRmRoad.x < 0.0 ? 3.0 : 0.0;
+      float drip = smoothstep( .3, .8, rmValue( vec2( along * .13, k * 7.0 + side ) + p * .017 ) );
+      float oil = exp( - d * d / .13 ) * inLane * ( .3 + .7 * drip );
+      float tracks = exp( - ( abs( d ) - .86 ) * ( abs( d ) - .86 ) / .06 ) * inLane;
+      tone *= ( 1.0 - .32 * oil ) * ( 1.0 + .07 * tracks * ( .4 + .6 * rmValue( p * .7 ) ) );
+      // Sealed joints between lanes and along the crown: thin tar lines with gaps.
+      float joint = abs( a - ( start + pitch * clamp( floor( ( a - start ) / pitch + .5 ), 0.0, lanes ) ) );
+      float sealed = step( .42, rmValue( vec2( along * .07, k + side * 5.0 ) ) );
+      tone *= 1.0 - .32 * near * sealed * exp( - joint * joint / .0035 ) * ( .7 + .3 * rmValue( p * 9.0 ) );
+      rough += .05 * oil - .12 * tracks;
+      if ( W >= 11.0 && W < 17.0 && a > 3.7 && a < W * .5 - .5 ) {
+        // Parking strip: a stain under most bays.
+        float bay = floor( along / 6.4 ) + side * 31.0;
+        float h = rmHash( vec2( bay, floor( p.x * .003 ) + floor( p.y * .003 ) * 7.0 ) );
+        vec2 spot = vec2( along - ( floor( along / 6.4 ) + .5 ) * 6.4 - ( h - .5 ) * 2.2, a - W * .5 + 1.35 );
+        float stain = 1.0 - smoothstep( .25, 1.0, length( spot * vec2( .62, 1.0 ) ) / ( .55 + .5 * h ) );
+        tone *= 1.0 - .3 * stain * step( .3, h ) * ( .7 + .3 * rmValue( p * 3.1 ) );
+      }
+      gutter = 1.0 - smoothstep( .05, 1.1, W * .5 - a );
+    } else {
+      // Junction box: turning wheels scrub rubber over the middle.
+      float r = length( vRmRoad.xy ) / ( W * .5 );
+      tone *= 1.0 - .1 * ( 1.0 - smoothstep( .15, .95, r ) ) * ( .45 + .55 * rmValue( p * .4 ) );
+    }
+    tone *= 1.0 - .34 * gutter * ( .55 + .45 * rmValue( p * .85 ) );
+    rough += .05 * gutter;
+  }
+  // Standing water: low spots of a 4-9 m field, more of them as the rain goes on,
+  // and always along the gutter.
+  float low = rmFbm( p * .16 + 9.1 ) + .28 * gutter;
+  float puddle = wet > .2 ? smoothstep( .86 - .3 * wet, .96 - .3 * wet, low ) : 0.0;
+  return vec4( tone, rough, gutter, puddle );
+}
+// Bulbs mirrored on wet ground. Worked in view angles: the streak is centred
+// on the bulb's mirror image (its elevation below the horizon), as narrow as a
+// fraction of a degree across and stretched down the screen by roughness.
+vec3 rmLampStreaks( vec3 world, float rough ) {
+  vec3 sum = vec3( 0.0 );
+  if ( rmLampStrength <= 0.0 ) return sum;
+  float eye = max( cameraPosition.y - world.y, .3 );
+  vec2 toFrag = world.xz - cameraPosition.xz;
+  float reach = max( length( toFrag ), .05 );
+  float elevation = atan( eye, reach );
+  vec2 view = toFrag / reach;
+  float spreadDown = .025 + .34 * rough, spreadAcross = .005 + .022 * rough;
+  for ( int i = 0; i < ${ROAD_LAMP_SITES}; i++ ) {
+    vec4 site = rmLampSite[ i ];
+    if ( site.w <= 0.0 ) continue;
+    vec2 toLamp = site.xy - cameraPosition.xz;
+    float span = length( toLamp );
+    if ( span < .5 ) continue;
+    vec2 lampView = toLamp / span;
+    if ( dot( view, lampView ) <= 0.0 ) continue;
+    float mirror = atan( site.z + eye, span );
+    float down = ( elevation - mirror ) / spreadDown;
+    float across = ( view.x * lampView.y - view.y * lampView.x ) / spreadAcross;
+    sum += rmLampColor[ i ] * exp( - down * down - across * across ) / ( 1.0 + span * span * .0004 );
+  }
+  return sum * rmLampStrength;
+}
+`;
+
+const VERT_ROAD = `
+  #ifdef USE_INSTANCING
+    vec2 rmSpan = vec2( length( instanceMatrix[ 0 ].xyz ), length( instanceMatrix[ 2 ].xyz ) );
+    vRmRoad = vec4( position.x * rmSpan.x, position.z * rmSpan.y, rmSpan );
+  #else
+    vRmRoad = vec4( 0.0 );
+  #endif`;
+
 const FRAG_PARS = `#include <common>
 uniform sampler2D rmAlbedoMap;
 uniform sampler2D rmDetailMap;
@@ -647,6 +803,7 @@ uniform float rmNeonStrength;
 varying vec3 vRmWorld;
 varying vec3 vRmNormal;
 float rmGloss;
+vec4 rmWearAt = vec4( 1.0, 0.0, 0.0, 0.0 );
 // Low-frequency tone over the world, so one photographed tile does not repeat
 // as a grid across a long road or wall. Wavelengths sit around 7 m and 30 m.
 float rmMacroTone( vec2 p ) {
@@ -672,6 +829,138 @@ const FRAG_SURFACE = `#include <map_fragment>
   float rmCavity = mix( 1.0, rmPacked.a, rmAOStrength );
   rmGloss = 1.0 - mix( rmPacked.b, rmPacked.b * rmWetRoughness, rmWetness );
   diffuseColor.rgb *= texture2D( rmAlbedoMap, rmUv ).g * rmCavity * mix( 1.0, rmWetDarken, rmWetness ) * ( 1.0 + rmMacro * rmMacroTone( vRmWorld.xz ) );`;
+
+/** Sidewalks and plazas: stains, gum and drip spots, grime toward the slab's outer edges. */
+const PAVING_WEAR = `
+vec4 rmPavingWear( vec2 p, float wet ) {
+  float tone = ( .94 + .12 * rmFbm( p * .11 ) ) * ( 1.0 - .13 * smoothstep( .8, .93, rmValue( p * 1.9 + 2.0 ) ) );
+  tone *= 1.0 - .09 * smoothstep( .58, .8, rmFbm( p * .33 + 4.4 ) );
+  float W = vRmRoad.z;
+  if ( W > 2.5 && vRmRoad.w > 2.5 ) tone *= 1.0 - .12 * ( 1.0 - smoothstep( 0.0, .7, W * .5 - abs( vRmRoad.x ) ) );
+  float puddle = wet > .25 ? smoothstep( .9 - .2 * wet, .97 - .2 * wet, rmFbm( p * .3 + 1.7 ) ) : 0.0;
+  return vec4( tone, .04 * ( 1.0 - tone ), 0.0, puddle );
+}
+`;
+
+/** Lane paint: whole street sections repainted, the rest worn through in flakes. */
+const MARKING_WEAR = `
+vec4 rmMarkingWear( vec2 p, float wet ) {
+  float fresh = step( .58, rmValue( p * .021 + 1.3 ) );
+  float flake = .55 * rmValue( p * 6.5 ) + .65 * rmFbm( p * 1.2 + 4.0 );
+  float worn = smoothstep( .56, .86, flake ) * ( 1.0 - .8 * fresh );
+  return vec4( mix( 1.0, .48, worn ), .12 * worn, 0.0, 0.0 );
+}
+`;
+
+/**
+ * Medium lane paint: the plain Lambert paint, worn through in flakes like the
+ * PBR marking (whole stretches repainted fresh) and dulled by rain. Instance
+ * colours (white, yellow) pass through; one extra program, no extra draw.
+ */
+export function streetMarkingMaterial() {
+  const material = new THREE.MeshLambertMaterial();
+  material.name = 'remaster:marking:street';
+  material.onBeforeCompile = shader => {
+    shader.uniforms.rmWet = lighting.wet;
+    shader.vertexShader = replaceOnce(shader.vertexShader, '#include <common>', '#include <common>\nvarying vec2 vRmMark;')
+      .replace('#include <project_vertex>', `#include <project_vertex>
+  vec4 rmMarkWorld = vec4( transformed, 1.0 );
+  #ifdef USE_INSTANCING
+    rmMarkWorld = instanceMatrix * rmMarkWorld;
+  #endif
+  vRmMark = ( modelMatrix * rmMarkWorld ).xz;`);
+    shader.fragmentShader = replaceOnce(shader.fragmentShader, '#include <common>',
+      `#include <common>\nvarying vec2 vRmMark;\nuniform float rmWet;\n${NOISE_PARS}${MARKING_WEAR}`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+  diffuseColor.rgb *= rmMarkingWear( vRmMark, rmWet ).x * ( 1.0 - .3 * rmWet );`);
+  };
+  material.customProgramCacheKey = () => 'remaster:marking:street:1';
+  return material;
+}
+
+/** String.replace that fails loudly when three's chunk or ours no longer matches. */
+function replaceOnce(text: string, find: string, replacement: string) {
+  if (!text.includes(find)) throw new Error('Remaster shader chunk changed');
+  return text.replace(find, replacement);
+}
+
+const GROUND_WEAR: Partial<Record<SurfaceKind, string>> = {
+  asphalt: 'rmRoadWear', paving: 'rmPavingWear', concrete: 'rmPavingWear', marking: 'rmMarkingWear',
+};
+
+/** Replaces the plain albedo and roughness of FRAG_SURFACE on ground kinds. */
+const groundSurface = (wear: string) => replaceOnce(FRAG_SURFACE,
+  `rmGloss = 1.0 - mix( rmPacked.b, rmPacked.b * rmWetRoughness, rmWetness );
+  diffuseColor.rgb *= texture2D( rmAlbedoMap, rmUv ).g`,
+  `rmWearAt = mix( vec4( 1.0, 0.0, 0.0, 0.0 ), ${wear}( vRmWorld.xz, rmWetness ), smoothstep( .8, .95, normalize( vRmNormal ).y ) );
+  float rmRough = clamp( rmPacked.b + rmWearAt.y, 0.0, 1.0 );
+  rmGloss = 1.0 - mix( rmRough, rmRough * rmWetRoughness * ( 1.0 - .72 * rmWearAt.w ), rmWetness );
+  diffuseColor.rgb *= rmAntiTile( rmAlbedoMap, rmUv, vRmWorld.xz ) * rmWearAt.x * mix( 1.0, .8, rmWearAt.w * rmWetness )`);
+
+/**
+ * Soaked ground: the reflected light passes a soft luminance knee (puddles
+ * get more headroom), then the lamp streaks go on top. Runs after the sky
+ * sheen and before the neon streaks in FRAG_SHEEN.
+ */
+const FRAG_GROUND_WET = `
+    float rmSoak = rmWetness * smoothstep( .8, .95, normalize( vRmNormal ).y );
+    if ( rmSoak > 0.0 ) {
+      vec3 rmSpec = reflectedLight.indirectSpecular;
+      float rmLuma = dot( rmSpec, vec3( .2126, .7152, .0722 ) );
+      float rmKnee = rmSpecularKnee * ( 1.0 + 1.1 * rmWearAt.w );
+      float rmKept = rmKnee * ( 1.0 - exp( - rmLuma / rmKnee ) );
+      reflectedLight.indirectSpecular = mix( rmSpec, rmSpec * ( rmKept / max( rmLuma, 1e-5 ) ), rmSoak );
+      reflectedLight.indirectSpecular += rmLampStreaks( vRmWorld, 1.0 - rmGloss ) * rmSoak * ( .35 + .65 * rmFresnel );
+    }`;
+
+/** Medium road: one albedo tap pair, wear, wet darkening, bounded sheen, neon and lamp streaks. No lights. */
+const FRAG_STREET_PARS = `#include <common>
+uniform sampler2D rmAlbedoMap;
+uniform vec2 rmScale;
+uniform float rmWet;
+uniform float rmWetDarken;
+uniform float rmSpecularKnee;
+uniform vec3 rmSky;
+uniform vec4 rmNeonSite[ ${NEON_REFLECTION_SITES} ];
+uniform vec3 rmNeonColor[ ${NEON_REFLECTION_SITES} ];
+uniform float rmNeonStrength;
+varying vec3 vRmWorld;
+varying vec3 vRmNormal;
+varying vec2 vRmUv;
+${ROAD_PARS}`;
+
+const FRAG_STREET_SURFACE = `#include <map_fragment>
+  float rmWetness = rmWet;
+  float rmUpFace = step( .75, vRmNormal.y );
+  vec4 rmWearAt = mix( vec4( 1.0, 0.0, 0.0, 0.0 ), rmRoadWear( vRmWorld.xz, rmWetness ), rmUpFace );
+  diffuseColor.rgb *= rmAntiTile( rmAlbedoMap, vRmUv / rmScale, vRmWorld.xz ) * rmWearAt.x *
+    mix( 1.0, rmWetDarken * mix( 1.0, .78, rmWearAt.w ), rmWetness );
+  if ( rmWetness > 0.035 && rmUpFace > 0.0 ) {
+    vec3 rmEye = cameraPosition - vRmWorld;
+    float rmGlance = clamp( 1.0 - abs( rmEye.y ) / max( length( rmEye ), .001 ), 0.0, 1.0 );
+    float rmGlance2 = rmGlance * rmGlance;
+    float rmFresnel = .04 + .96 * rmGlance2 * rmGlance2 * rmGlance;
+    float rmRough = clamp( mix( .34, .07, rmWearAt.w ) + rmWearAt.y, .04, 1.0 );
+    // The night sky is dark: the film mostly hides the asphalt, it does not light it.
+    vec3 rmSheen = rmSky * rmFresnel * ( .1 + .45 * rmWearAt.w ) * rmWetness;
+    float rmLuma = dot( rmSheen, vec3( .2126, .7152, .0722 ) );
+    float rmKnee = rmSpecularKnee * .79 * ( 1.0 + 1.4 * rmWearAt.w );
+    diffuseColor.rgb += rmSheen * ( rmKnee * ( 1.0 - exp( - rmLuma / rmKnee ) ) / max( rmLuma, 1e-5 ) );
+    if ( rmNeonStrength > 0.0 ) {
+      for ( int i = 0; i < ${NEON_REFLECTION_SITES}; i++ ) {
+        vec4 site = rmNeonSite[ i ];
+        if ( site.w <= 0.0 ) continue;
+        vec2 toEye = cameraPosition.xz - site.xy;
+        vec2 axis = toEye / max( length( toEye ), 0.001 );
+        vec2 offset = vRmWorld.xz - site.xy;
+        float along = dot( offset, axis );
+        float across = offset.x * axis.y - offset.y * axis.x;
+        float streak = exp( -across * across / ( site.z * site.z * 0.18 ) ) * exp( -max( along, 0.0 ) * 0.11 - max( -along, 0.0 ) * 1.6 );
+        diffuseColor.rgb += rmNeonColor[ i ] * streak * rmNeonStrength * ( 0.25 + rmFresnel ) * rmWetness * 1.1;
+      }
+    }
+    diffuseColor.rgb += rmLampStreaks( vRmWorld, rmRough ) * rmWetness * ( .35 + .65 * rmFresnel );
+  }`;
 
 const FRAG_NORMAL = `#include <normal_fragment_maps>
   vec2 rmSlope = rmPacked.rg * 2.0 - 1.0;
@@ -699,6 +988,9 @@ const FRAG_SHEEN = `#include <lights_fragment_end>
     float rmEdge2 = rmEdge * rmEdge;
     float rmFresnel = 0.045 + 0.955 * rmEdge2 * rmEdge2 * rmEdge;
     reflectedLight.indirectSpecular += rmSky * rmFresnel * rmGloss * ( 0.60 + rmWet * 0.94 );
+    #ifdef RM_GROUND
+    ${FRAG_GROUND_WET}
+    #endif
     if ( rmNeonStrength > 0.0 ) {
       // Neon on wet paving: a streak stretched from the sign toward the viewer.
       for ( int i = 0; i < ${NEON_REFLECTION_SITES}; i++ ) {
@@ -710,6 +1002,9 @@ const FRAG_SHEEN = `#include <lights_fragment_end>
         float along = dot( offset, axis );
         float across = offset.x * axis.y - offset.y * axis.x;
         float streak = exp( -across * across / ( site.z * site.z * 0.18 ) ) * exp( -max( along, 0.0 ) * 0.11 - max( -along, 0.0 ) * 1.6 );
+        #ifdef RM_GROUND
+        streak *= .7;
+        #endif
         reflectedLight.indirectSpecular += rmNeonColor[ i ] * streak * rmNeonStrength * rmGloss * ( 0.25 + rmFresnel ) * rmWetness * 1.6;
       }
     }
@@ -781,7 +1076,7 @@ export function surfaceMaterial(
     defined.defines = { ...defined.defines, SKY_DIFFUSE: '0.0' };
   }
   else if (mode === 'wet') material = new THREE.MeshPhongMaterial({ shininess: 40, specular: 0x6d7c7d });
-  else if (mode === 'flat') material = new THREE.MeshBasicMaterial();
+  else if (mode === 'flat' || mode === 'street') material = new THREE.MeshBasicMaterial();
   else material = new THREE.MeshLambertMaterial();
   material.name = `remaster:${kind}:${mode}`;
   const asphalt = kind === 'asphalt';
@@ -805,12 +1100,30 @@ export function surfaceMaterial(
       shader.uniforms.rmMoistureOrigin = moistureOrigin;
       shader.uniforms.rmMoistureBlend = moistureBlend;
     }
-    const low = mode === 'flat' || mode === 'lite';
-    const projection = mode === 'flat' ? VERT_PROJECT_BASIC : mode === 'pbr' ? VERT_PROJECT_PBR : VERT_PROJECT;
+    const street = mode === 'street';
+    const low = mode === 'flat' || mode === 'lite' || street;
+    const wear = mode === 'pbr' ? GROUND_WEAR[kind] : street ? 'rmRoadWear' : undefined;
+    const projection = mode === 'flat' || street ? VERT_PROJECT_BASIC : mode === 'pbr' ? VERT_PROJECT_PBR : VERT_PROJECT;
+    const vertexPars = (low ? `${VERT_B}\nvarying vec2 vRmUv;` : VERT_B) + (wear ? '\nvarying vec4 vRmRoad;' : '');
     shader.vertexShader = shader.vertexShader
-      .replace(VERT_A, low ? `${VERT_B}\nvarying vec2 vRmUv;` : VERT_B)
-      .replace('#include <project_vertex>', low ? projection + VERT_LOW_UV : projection)
+      .replace(VERT_A, vertexPars)
+      .replace('#include <project_vertex>', (low ? projection + VERT_LOW_UV : projection) + (wear ? VERT_ROAD : ''))
       .replace('#include <worldpos_vertex>', '');
+    if (wear) {
+      shader.uniforms.rmLampSite = roadLamps.sites;
+      shader.uniforms.rmLampColor = roadLamps.colors;
+      shader.uniforms.rmLampStrength = roadLamps.strength;
+      shader.uniforms.rmSpecularKnee = { value: WET_SPECULAR_KNEE };
+    }
+    if (street) {
+      // No lights on this path to lose to the water film, so the soak shows as albedo.
+      shader.uniforms.rmWetDarken = { value: 1 - Math.min(.75, profile.wetDarken * 1.55) };
+      shader.fragmentShader = shader.fragmentShader
+        .replace(VERT_A, regional ? FRAG_STREET_PARS + MOISTURE_FRAGMENT : FRAG_STREET_PARS)
+        .replace('#include <map_fragment>', regional
+          ? FRAG_STREET_SURFACE.replace('rmWetness = rmWet', 'rmWetness = localRoadMoisture( vRmWorld.xz )') : FRAG_STREET_SURFACE);
+      return;
+    }
     if (low) {
       const pars = asphalt ? `${FRAG_FLAT}\nuniform vec3 rmSky;` : FRAG_FLAT;
       const surface = asphalt ? FRAG_FLAT_ROAD : FRAG_FLAT_SURFACE;
@@ -826,10 +1139,13 @@ export function surfaceMaterial(
     shader.uniforms.rmWetDarken = { value: 1 - profile.wetDarken };
     shader.uniforms.rmWetRoughness = { value: .38 };
     shader.uniforms.rmMacro = { value: PHOTO[kind]?.macro ?? 0 };
+    const pars = wear
+      ? `#define RM_GROUND\n${FRAG_PARS}\nuniform float rmSpecularKnee;\n${ROAD_PARS}${PAVING_WEAR}${MARKING_WEAR}` : FRAG_PARS;
+    const surface = wear ? groundSurface(wear) : FRAG_SURFACE;
     let fragment = shader.fragmentShader
-      .replace(VERT_A, regional ? FRAG_PARS + MOISTURE_FRAGMENT : FRAG_PARS)
+      .replace(VERT_A, regional ? pars + MOISTURE_FRAGMENT : pars)
       .replace('#include <map_fragment>', regional
-        ? FRAG_SURFACE.replace('rmWetness = rmWet', 'rmWetness = localRoadMoisture( vRmWorld.xz )') : FRAG_SURFACE)
+        ? surface.replace('rmWetness = rmWet', 'rmWetness = localRoadMoisture( vRmWorld.xz )') : surface)
       .replace('#include <normal_fragment_maps>', mode === 'pbr' ? FRAG_PBR_NORMAL : FRAG_NORMAL)
       .replace('#include <lights_fragment_end>', regional
         ? FRAG_SHEEN.replace('rmWet * 0.94', 'rmWetness * 0.94') : FRAG_SHEEN);
