@@ -34,6 +34,36 @@ export const crowdLocations:readonly Location[]=[
   ]},
 ];
 
+/**
+ * Round three (Package D): extra visitors on Medium-and-up presets, added in this
+ * order as the budget's crowd count rises above the seven of the base set
+ * (High +3, Ultra +7). Low never calls setCrowdBudget, so it keeps the base set.
+ */
+export const extraCrowdLocations:readonly Location[]=[
+  {name:'Momentary lawn',x:401,z:478,opens:9,closes:21.5,visitors:[
+    {action:'chat',x:402.2,z:476.4,angle:.62,phase:.3,variant:1},
+    {action:'chat',x:403.3,z:477.9,angle:-2.5,phase:2.4,variant:6},
+    {action:'walk',path:'market',x:398,z:479,angle:.04,phase:1.1,variant:2},
+    {action:'stretch',x:404.6,z:492.8,angle:2.2,phase:.4,variant:0},
+  ]},
+  {name:'Compton Gardens east',x:126,z:-300,opens:7.2,closes:19.7,visitors:[
+    {action:'chat',x:126.4,z:-301.2,angle:-1.9,phase:1.2,variant:2},
+    {action:'chat',x:125.1,z:-302.3,angle:1.25,phase:.2,variant:3},
+  ]},
+  {name:'Coler kiosk',x:-952,z:982,opens:6.7,closes:18.5,visitors:[
+    {action:'guide',x:-951.8,z:982.6,angle:2.7,phase:.9,variant:1},
+  ]},
+];
+const extraVisitorOrder=extraCrowdLocations.flatMap((location,place)=>location.visitors.map((_,index)=>({place,index})));
+/** Base visitors the budget counts against (the budget table's Medium value). */
+const baseCrowd=7;
+let extraVisitors=0;
+/** Package D: the crowd budget (0 leaves the base crowd). Extra visitors are max(0, total - 7). */
+export function setCrowdBudget(total:number){
+  extraVisitors=Math.max(0,Math.min(extraVisitorOrder.length,Math.floor(total)-baseCrowd));
+}
+export const crowdExtraCount=()=>extraVisitors;
+
 const maxRange=79;
 const groupRange=maxRange+37;
 const detailRange=25;
@@ -111,11 +141,17 @@ function casualVisitor(models:Models,visit:Visitor,pose:CrowdPose,time:number,de
   if(guide)models.part('box',0,1.212+Math.sin(phase*.65)*.023,.273,.322,.019,.251,0xe1d4aa,.29);
 }
 
+const allLocations=[...crowdLocations,...extraCrowdLocations];
+const extraShown=(place:number,index:number)=>{
+  for(let i=0;i<extraVisitors;i++){const o=extraVisitorOrder[i];if(o.place===place&&o.index===index)return true}
+  return false;
+};
+
 export class RegionalCrowds {
   private readonly walkers = jackets.map((_,variant)=>new Ped(variant));
   private readonly pose:CrowdPose={x:0,y:0,z:0,yaw:0,stride:0,pace:0};
   /** One stable key per visitor, so skinned rigs follow people rather than the shared Ped instances. */
-  private readonly keys=crowdLocations.map(location=>location.visitors.map((_,i)=>`crowd:${location.name}:${i}`));
+  private readonly keys=[...crowdLocations,...extraCrowdLocations].map(location=>location.visitors.map((_,i)=>`crowd:${location.name}:${i}`));
   private readonly projection=new Matrix4();
   private readonly frustum=new Frustum();
   private readonly bound=new Sphere(undefined,1.45);
@@ -129,7 +165,8 @@ export class RegionalCrowds {
     if(!outdoor)return;
     const eye=camera.position;
     let needsFrustum=true;
-    for(const [place,location] of crowdLocations.entries()){
+    const locations=extraVisitors?allLocations:crowdLocations;
+    for(const [place,location] of locations.entries()){
       if(hour<location.opens||hour>=location.closes||
         (eye.x-location.x)**2+(eye.z-location.z)**2>groupRange**2)continue;
       if(needsFrustum){
@@ -137,6 +174,7 @@ export class RegionalCrowds {
         needsFrustum=false;
       }
       for(const [index,visitor] of location.visitors.entries()){
+        if(place>=crowdLocations.length&&!extraShown(place-crowdLocations.length,index))continue;
         const pose=this.pose;
         pose.key=this.keys[place][index];
         placeVisitor(visitor,time,pose);
