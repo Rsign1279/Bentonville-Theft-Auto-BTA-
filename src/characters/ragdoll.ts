@@ -786,7 +786,7 @@ export class Ragdolls implements RagdollController {
     this.frames(s.pos,pelvisQ,chestQ);
     pelvisQ.multiply(tmpInv.copy(doll.pelvis0).invert());
     chestQ.multiply(tmpInv.copy(doll.chest0).invert());
-    const dir=new T.Vector3(),want=new T.Vector3(),a=new T.Vector3(),b=new T.Vector3();
+    const dir=poseDir,want=poseWant,a=poseA,b=poseB;
     for(const d of drives){
       const delta=doll.delta[d.bone];
       switch(d.kind){
@@ -920,6 +920,7 @@ const tmpSaveP=new T.Vector3(),tmpSaveQ=new T.Quaternion(),tmpTargetP=new T.Vect
 const tmpRootP=new T.Vector3(),tmpRootQ=new T.Quaternion(),tmpPelvisA=new T.Vector3(),tmpPelvisB=new T.Vector3();
 const tmpTargetLocal:T.Quaternion[]=[],tmpBlendLocal:T.Quaternion[]=[];
 const yAxis=new T.Vector3(0,1,0);
+const poseDir=new T.Vector3(),poseWant=new T.Vector3(),poseA=new T.Vector3(),poseB=new T.Vector3();
 const smooth01=(t:number)=>{const u=Math.max(0,Math.min(1,t));return u*u*(3-2*u)};
 
 export function createRagdolls(context:RagdollContext){return new Ragdolls(context)}
