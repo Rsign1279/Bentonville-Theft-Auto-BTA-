@@ -93,12 +93,12 @@ export function greenwaySpot(i:number,t:number,offset:number){return beside(gree
 // Walton Blvd / US-71B strip (lots 13..75 m off x -360). Kerbs at x -369 and -351.
 export const walton={
   fuel:{x:-331,z:80.5,w:15,d:11,h:5.3},
-  feed:{x:-381.5,z:7,w:13,d:19,h:6.4},
+  feed:{x:-381.5,z:77.5,w:13,d:19,h:6.4},
   tire:{x:-381,z:57,w:12,d:15,h:5.6},
   corral:{x0:-346,x1:-309,z0:176,z1:218},
   chapel:{x:-338,z:-100,w:11,d:17,h:6.5},
   monument:{x:-345,z:662,yaw:Math.PI},
-  poles:[[-345.5,92,'ozark-fuel'],[-371.5,24,'feed-seed'],[-371.5,53,'hilltop-tire'],[-346.5,178,'truck-corral']] as const,
+  poles:[[-345.5,92,'ozark-fuel'],[-371.5,90,'feed-seed'],[-371.5,53,'hilltop-tire'],[-346.5,178,'truck-corral']] as const,
 };
 
 // ---------------------------------------------------------------------------
