@@ -603,10 +603,15 @@ const realisticBed = `
   }
   if (kind>1.5 && kind<2.5) {
     // Creek: rounded pebbles bedded in olive-brown silt.
-    float edge=detailWeb(world.xz*.42+chips.rg*.04);
-    float stone=(1.0-smoothstep(.12,.5,edge))*(.75+.5*texture2D(pattern,world.xz*.9).g);
-    vec3 pebbles=mix(vec3(.36,.32,.25),vec3(.56,.52,.43),chips.r)*mix(vec3(1.0),vec3(.86,.92,.80),chips.b);
-    color=mix(vec3(.15,.13,.09),pebbles,clamp(stone,0.0,1.0));
+    // Each Worley cell is a stone, shaded as a dome from its edge distance,
+    // varied in tone, with fine gravel and silt between and a film of algae.
+    float edge=detailWeb(world.xz*.75+chips.rg*.06);
+    float dome=sqrt(clamp(1.0-edge*1.6,0.0,1.0));
+    float tone=texture2D(pattern,world.xz*.31).g;
+    vec3 pebbles=mix(vec3(.30,.27,.21),vec3(.47,.43,.35),tone)*(.62+.38*dome);
+    vec3 gravel=mix(vec3(.20,.18,.13),vec3(.28,.25,.18),chips.r);
+    color=mix(gravel,pebbles,smoothstep(.0,.35,dome)*.85);
+    color=mix(color,color*vec3(.78,.92,.70),.35*chips.b);
   }
   color=mix(color,decoration.rgb,decoration.a);
   float light=.06+.12*daylight+daylight*(.57+.22*sand)*(1.0-.28*wet);
@@ -682,9 +687,10 @@ const realisticTop = `
       // foliage) from breaking into speckle at half resolution.
       vec2 ahead=normalize(-incident.xz+vec2(1e-4,0.0));
       vec2 bend=vec2(dot(normal.xz,vec2(ahead.y,-ahead.x))*.45,dot(normal.xz,ahead)*1.6);
-      vec2 mirror=projected.xy/projected.w+bend*(.03/(1.0+range*.045));
-      vec2 border=min(mirror,1.0-mirror);
-      float inside=smoothstep(0.0,.05,min(border.x,border.y))*step(0.0,projected.w);
+      // Clamp rather than fade at the capture's edges: the edge texels are
+      // the right content there, while the sky behind them is far brighter.
+      vec2 mirror=clamp(projected.xy/projected.w+bend*(.03/(1.0+range*.045)),vec2(.002),vec2(.998));
+      float inside=step(0.0,projected.w);
       vec3 captured=texture2D(planarMap,mirror,1.1+roughness*4.0).rgb;
       reflection=mix(reflection,captured,inside*planarWeight);
     }
