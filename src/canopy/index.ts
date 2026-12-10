@@ -10,7 +10,7 @@ import * as T from 'three'
 import type {RealismBudget, WorldBudget, WorldContext, WorldFrame, WorldModule, SolidHandle} from '../core/realismHooks'
 import {regionalCanopy, setCanopyTakeover, type RegionalShrub} from '../world/regionalTreeModels'
 import {setRegionalGroundDetail} from '../world/regionalGround'
-import {standTrees, type StandSpecies} from './standSites'
+import {standTrees, streetTrees, type StandSpecies} from './standSites'
 import {TreeGrid, nearest, pickCards, pickImpostors} from './selection'
 import {CardBatch} from './cardBatch'
 import {buildCardModel, buildShrubModel, LEAVES_PER_SHRUB, LEAVES_PER_TREE, WOOD_PER_TREE,
@@ -20,7 +20,7 @@ import {ATLAS_COLUMNS, ATLAS_MEAN, canopyForms, makeBarkTexture, makeLeafAtlas, 
 import {Scenery, hillTreeSites} from './scenery'
 import {LeafLitter} from './litter'
 
-type Entry = {tree: CanopyTree; stand: boolean; trunk: number}
+type Entry = {tree: CanopyTree; stand: boolean; trunk: number; street?: boolean}
 type Shrubs = {cap: number; range: number}
 
 const SOLID_POOL = 40
@@ -92,10 +92,9 @@ export function createCanopy(context:WorldContext):WorldModule {
       }})
     }
     const existing = new TreeGrid(list.map(e => e.tree))
-    const want = Math.min(world.standTrees, standTrees.length)
+    const want = world.standTrees > 0 ? [...streetTrees, ...standTrees.slice(0, world.standTrees)] : []
     standIndex = []
-    for (let i = 0; i < want; i++) {
-      const stand = standTrees[i]
+    for (const stand of want) {
       let crowded = false
       existing.near(stand.x, stand.z, Math.max(2.4, stand.spread * .55), () => { crowded = true })
       if (crowded) continue
@@ -104,7 +103,7 @@ export function createCanopy(context:WorldContext):WorldModule {
       if (!Number.isFinite(y) || (y > .25 && y < 1.2)) continue
       const [form, variant] = standForm[stand.species]
       standIndex.push(list.length)
-      list.push({stand: true, trunk: stand.trunk, tree: {
+      list.push({stand: true, street: stand.forest === 'mainStreet', trunk: stand.trunk, tree: {
         x: stand.x, y: Math.max(0, y), z: stand.z, height: stand.height, spread: stand.spread, form, variant,
         tint: jitter(stand.seed, .22), bark: 0x6f5a48, seed: stand.seed,
       }})
@@ -119,7 +118,8 @@ export function createCanopy(context:WorldContext):WorldModule {
     cardSet = new Set()
     shrubSet = new Set()
     impostorSet = new Set()
-    litter?.fill(standIndex.map(i => list[i].tree))
+    // Leaf litter belongs on the forest floor, not on the Main Street sidewalk.
+    litter?.fill(standIndex.filter(i => !list[i].street).map(i => list[i].tree))
     dirty = true
   }
 

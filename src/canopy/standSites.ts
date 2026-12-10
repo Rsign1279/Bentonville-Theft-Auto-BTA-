@@ -3,13 +3,13 @@
 // sites.ts (the keep-out list) and the module share one deterministic layout.
 import {buildingNear, edges, nodes, tireRoadDistance, type MapEdge} from '../world/mapData'
 import {waterBodies, waterMargin} from '../systems/waterBodies'
-import {ground, junctionCornerClearance, type Rect} from '../world/r3Sites'
+import {ground, junctionCornerClearance, treeGrates, type Rect} from '../world/r3Sites'
 
 /** Late-summer Ozark woodland: oak-hickory canopy, dogwood and redbud below, cedar on bluffs and edges. */
 export type StandSpecies = 'oak' | 'hickory' | 'cedar' | 'dogwood' | 'redbud'
 export type StandTree = Readonly<{x: number; z: number; height: number; spread: number; species: StandSpecies; seed: number
   /** Trunk diameter of the solid footprint (h * .048, like the city's trees). */
-  trunk: number; forest: 'museumRavine' | 'colerHollow' | 'compton'}>
+  trunk: number; forest: 'museumRavine' | 'colerHollow' | 'compton' | 'mainStreet'}>
 
 /** Stand trees keep this far (metres) from any carriageway, trail or service road edge. */
 export const STAND_ROAD_CLEARANCE = 3
@@ -72,7 +72,7 @@ function comptonOpen(x: number, z: number) {
 }
 
 type Mix = readonly (readonly [StandSpecies, number])[]
-const mixes: Record<StandTree['forest'], Mix> = {
+const mixes: Record<Exclude<StandTree['forest'], 'mainStreet'>, Mix> = {
   museumRavine: [['oak', .33], ['hickory', .25], ['cedar', .14], ['dogwood', .16], ['redbud', .12]],
   colerHollow: [['oak', .34], ['hickory', .27], ['cedar', .13], ['dogwood', .15], ['redbud', .11]],
   compton: [['oak', .26], ['hickory', .16], ['cedar', .06], ['dogwood', .30], ['redbud', .22]],
@@ -113,7 +113,7 @@ function plant(): StandTree[] {
     return false
   }
   const forests = ground.A.forests
-  for (const [name, rect] of Object.entries(forests) as [StandTree['forest'], Rect][]) {
+  for (const [name, rect] of Object.entries(forests) as [Exclude<StandTree['forest'], 'mainStreet'>, Rect][]) {
     const r = random(name.length * 7919 + Math.round(rect.x0 * 13 + rect.z0 * 7))
     const spacing = name === 'compton' ? 8.5 : 9.5
     for (let gx = rect.x0 + spacing / 2; gx < rect.x1; gx += spacing) for (let gz = rect.z0 + spacing / 2; gz < rect.z1; gz += spacing) {
@@ -145,5 +145,21 @@ function plant(): StandTree[] {
   return out.slice(0, STAND_CAP).map(({order: _, ...tree}) => Object.freeze(tree))
 }
 
+/**
+ * Street trees in the Main Street grates Package C marks (r3Sites.treeGrates): young oaks and
+ * hickories, 7.5 to 9.5 m, crowns kept narrow enough to clear the storefront awnings.
+ */
+function grateTrees(): StandTree[] {
+  return treeGrates.map((g, i) => {
+    const r = random(9001 + i * 31), u = r(), s = r()
+    const species: StandSpecies = u < .6 ? 'oak' : 'hickory'
+    const height = +(7.5 + 2 * s).toFixed(2)
+    return Object.freeze({x: g.x, z: g.z, height, spread: +(height * (species === 'oak' ? .34 : .3)).toFixed(2), species,
+      seed: +s.toFixed(4), trunk: +(height * .048).toFixed(3), forest: 'mainStreet' as const})
+  })
+}
+
 /** Every stand tree, in preset order (Medium draws the first 600, High 1500, Ultra 2500). */
 export const standTrees: readonly StandTree[] = plant()
+/** The Main Street grate trees; every preset that draws stands plants all of them. */
+export const streetTrees: readonly StandTree[] = grateTrees()

@@ -16,6 +16,15 @@ import {registerRoadLight} from './roadLights'
 import {foliageTiles,photographicTile} from './foliageTiles'
 import {breakaway,type BreakawayKind,type BreakawayView} from './breakaway'
 
+/** Lamps added after start-up (round-three street lights) that also cast wet-road streaks. */
+const lateStreakLamps=new Set<readonly RoadLamp[]>()
+let lateStreakVersion=0
+/** Adds lamp heads to the wet-road streak list; returns a function that takes them out again. */
+export function addStreakLamps(list:readonly {x:number;z:number;height:number;color:number}[]){
+  const lamps:readonly RoadLamp[]=list.map(l=>({x:l.x,z:l.z,height:l.height,color:new T.Color(l.color)}))
+  lateStreakLamps.add(lamps);lateStreakVersion++
+  return ()=>{if(lateStreakLamps.delete(lamps))lateStreakVersion++}
+}
 const signalCells={greenNS:0,redNS:1,greenEW:2,redEW:3} as const
 type Signal=keyof typeof signalCells
 type BatchSurface='paint'|'brick'|'stone'|'paving'|'road'|'concrete'|'plaster'|'metal'|'marking'|'turf'|'water'|'glass'|'window'|'churchWindow'|'lamp'|'letter'|'sash'|'sashLit'|'facade'|'envelope'|'signal'
@@ -219,6 +228,7 @@ export class Fabric implements BreakawayView {
   private streetRoad?:T.MeshBasicMaterial
   private streetMarking?:T.MeshLambertMaterial
   private readonly roadLamps:(RoadLamp&{key:string})[]=[]
+  private lampVersion=0
   private readonly roadLampKeys=new Set<string>()
   private readonly lampView=new T.Vector3(Infinity,0,0)
   private readonly lampDir=new T.Vector3()
@@ -296,10 +306,10 @@ export class Fabric implements BreakawayView {
     if(!strength||!camera){if(this.lampStrength!==0){setRoadLamps([],0);this.lampStrength=0}return}
     camera.getWorldDirection(v)
     const p=camera.position
-    if(this.lampStrength===strength&&this.lampView.distanceToSquared(p)<.36&&this.lampDir.dot(v)>.995)return
-    this.lampView.copy(p);this.lampDir.copy(v);this.lampStrength=strength
+    if(this.lampStrength===strength&&this.lampVersion===lateStreakVersion&&this.lampView.distanceToSquared(p)<.36&&this.lampDir.dot(v)>.995)return
+    this.lampView.copy(p);this.lampDir.copy(v);this.lampStrength=strength;this.lampVersion=lateStreakVersion
     const pick=this.lampPick,reach=80*80,scored:[number,RoadLamp][]=[]
-    for(const lamp of this.roadLamps){
+    for(const lamp of lateStreakLamps.size?[...this.roadLamps,...[...lateStreakLamps].flat()]:this.roadLamps){
       const dx=lamp.x-p.x,dz=lamp.z-p.z,distance=dx*dx+dz*dz
       if(distance>reach)continue
       // Behind the camera a lamp's streak still reaches forward when it is near.

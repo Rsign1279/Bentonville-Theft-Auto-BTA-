@@ -394,8 +394,10 @@ function raisePursuit(heat:number,instant:boolean,point=pursuitPoint()){
   if(wanted.stars){regionalPursuit=true;if(changed)uiTimer=1}
   return changed;
 }
+let lastOffense:{kind:string;t:number;x:number;z:number}|null=null;
 function reportPursuit(offense:PursuitOffense|null,source?:{id:number|string;x:number;z:number},police=false){
   if(!offense||!pursuitEnabled())return;
+  lastOffense={kind:offense.kind,t,x:player.x,z:player.z};
   const point=pursuitPoint();
   if(police||wanted.witnesses(point.x,point.z,!!car)||ambientWitness(point)){
     raisePursuit(offense.heat,true,point);
@@ -2139,7 +2141,7 @@ function simulate(dt:number){
   if(hitStopCarry+1e-9>=dt){hitStopCarry-=dt;tick(dt)}
 }
 const loop=new Loop(simulate,(dt,alpha)=>draw(dt,hitStopping?hitStopCarry/STEP:alpha),()=>input.update());
-function debug(){return {screen,modal,frames:loop.frames,avgFrameMs:loop.average,simulationSeconds:t,x:player.x,z:player.z,yaw:player.yaw,viewYaw,inVehicle:!!car,vehicle:car?.kind??'',odometer:car?.odometer??0,speed:car?.speed??0,damage:car?.damage??0,cash,health:player.health,armor:player.armor,stars:wanted.stars,clearTime:wanted.clearTime,arrest:wanted.arrest,police:wanted.units.filter(u=>u.car.police&&u.car.active).length,policeUnits:wanted.units.filter(u=>u.ped.active||u.car.police&&u.car.active).map(u=>({x:u.foot?u.ped.x:u.car.x,z:u.foot?u.ped.z:u.car.z,foot:u.foot})),traffic:traffic.cars.filter(c=>c.active&&c.traffic).length,nearbyTraffic:traffic.cars.filter(c=>c.active&&c.traffic&&Math.hypot(c.x-player.x,c.z-player.z)<130).length,peds:peds.list.length,interior:activities.interior,objective:activities.objective,prompt:activities.prompt,hudPrompt:hud.prompt,target:activities.target,mission:activities.save(),hour:weather.hour,night:weather.night,wet:weather.wet,cockpit,draws:renderer.info.render.calls,triangles:renderer.info.render.triangles,autoResolution,resolution,shadows:renderer.shadowMap.enabled,width:canvas.width,height:canvas.height}}
+function debug(){return {lastOffense,screen,modal,frames:loop.frames,avgFrameMs:loop.average,simulationSeconds:t,x:player.x,z:player.z,yaw:player.yaw,viewYaw,inVehicle:!!car,vehicle:car?.kind??'',odometer:car?.odometer??0,speed:car?.speed??0,damage:car?.damage??0,cash,health:player.health,armor:player.armor,stars:wanted.stars,clearTime:wanted.clearTime,arrest:wanted.arrest,police:wanted.units.filter(u=>u.car.police&&u.car.active).length,policeUnits:wanted.units.filter(u=>u.ped.active||u.car.police&&u.car.active).map(u=>({x:u.foot?u.ped.x:u.car.x,z:u.foot?u.ped.z:u.car.z,foot:u.foot})),traffic:traffic.cars.filter(c=>c.active&&c.traffic).length,nearbyTraffic:traffic.cars.filter(c=>c.active&&c.traffic&&Math.hypot(c.x-player.x,c.z-player.z)<130).length,peds:peds.list.length,interior:activities.interior,objective:activities.objective,prompt:activities.prompt,hudPrompt:hud.prompt,target:activities.target,mission:activities.save(),hour:weather.hour,night:weather.night,wet:weather.wet,cockpit,draws:renderer.info.render.calls,triangles:renderer.info.render.triangles,autoResolution,resolution,shadows:renderer.shadowMap.enabled,width:canvas.width,height:canvas.height}}
 /** ?verify: pins pavement wetness (0..1) for captures; null or a negative value restores the weather's own. */
 function setWet(value:number|null){
   wetOverride=value===null||!Number.isFinite(value)||value<0?null:clamp(value,0,1);needsDraw=true;

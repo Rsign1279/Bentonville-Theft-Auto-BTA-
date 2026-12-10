@@ -12,14 +12,14 @@ const {outputFiles: [bundle]} = await build({
     contents: `export * from './src/canopy/standSites'
       export {edges, nodes, tireRoadDistance, buildingNear} from './src/world/mapData'
       export {waterBodies, waterMargin} from './src/systems/waterBodies'
-      export {ground} from './src/world/r3Sites'
+      export {ground, treeGrates} from './src/world/r3Sites'
       export {bluffs, farm} from './src/canopy/scenerySites'`,
     resolveDir: root,
   },
   bundle: true, platform: 'node', format: 'esm', write: false,
 })
 const m = await import('data:text/javascript;base64,' + Buffer.from(bundle.contents).toString('base64'))
-const {standTrees, STAND_CAP, STAND_ROAD_CLEARANCE, edges, nodes, tireRoadDistance, waterBodies, waterMargin, ground} = m
+const {standTrees, streetTrees, treeGrates, STAND_CAP, STAND_ROAD_CLEARANCE, edges, nodes, tireRoadDistance, waterBodies, waterMargin, ground} = m
 const byId = new Map(nodes.map(n => [n.id, n]))
 const segDistance = (x, z, a, b) => {
   const dx = b.x - a.x, dz = b.z - a.z, t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1)))
@@ -71,5 +71,16 @@ test('no two stand trunks overlap', () => {
     }
     if (!cells.has(key)) cells.set(key, [])
     cells.get(key).push(t)
+  }
+})
+
+test('Main Street street trees stand on the grates Package C marks, clear of the kerb', () => {
+  const trees = streetTrees
+  assert.equal(trees.length, treeGrates.length)
+  for (const t of trees) {
+    assert.ok(treeGrates.some(g => Math.hypot(g.x - t.x, g.z - t.z) < .01), `${t.x},${t.z}`)
+    assert.ok(Math.abs(t.trunk - t.height * .048) < .002)
+    assert.ok(tireRoadDistance(t.x, t.z) - t.trunk / 2 >= .6, `kerb ${t.x},${t.z}`)
+    assert.ok(t.height <= 9.5 && t.height >= 7.5)
   }
 })
