@@ -403,7 +403,7 @@ export class City{
       }
       if(!downtown&&r()>.4){f.tier='items';continue}
       for(const s of [-1,1]){
-        const X=x+s*(w/2+1.05),Z=z+s*(w/2+1.05)
+        const X=x+s*(w/2+1.85),Z=z+s*(w/2+1.85) // 1.85 m back from the kerb corner: a tight turn clears the post
         f.post(X,2.25,Z,.20,4.5,iron)
         f.bar(X,4.2,Z,X-s*2.65,4.2,Z,.13,iron)
         f.box(X-s*2.65,3.90,Z,.45,1.06,.37,0x333831)
