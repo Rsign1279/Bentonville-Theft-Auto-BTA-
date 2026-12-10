@@ -16,11 +16,11 @@ const columns=4,cellSize=256,gutter=8
  */
 export const facadeWindows={lit:{value:.5},time:{value:0}}
 export function setFacadeWindowLight(hour:number,time:number){
-  // Evening peak around 20:00, thinning after 23:00, a few early risers before 06:00.
+  // 35 % in the small hours, about 39 % by day and dawn, 60 % at the evening peak (20:00-22:30).
   const h=((hour%24)+24)%24
   const evening=Math.max(0,Math.min(1,(h-17.5)/2.5))*(1-Math.max(0,Math.min(1,(h-22.5)/2.5)))
-  const night=h>=22.5||h<5.5?1:0
-  facadeWindows.lit.value=.35+.25*evening-.06*night*(h>=1&&h<5?1:0)
+  const small=h>=1&&h<5?1:0
+  facadeWindows.lit.value=.35+.25*evening+.04*(1-small)*(1-evening)
   facadeWindows.time.value=time%3600
 }
 /**
