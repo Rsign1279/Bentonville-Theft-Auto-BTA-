@@ -8,6 +8,7 @@ import type {RealismBudget} from '../core/graphics';
 import type {SolidHandle,WorldContext,WorldFrame,WorldModule} from '../core/realismHooks';
 import {sunState} from '../core/sunState';
 import {addRoadLights,setRoadLightStyle} from '../world/roadLights';
+import {addStreakLamps} from '../world/props';
 import {setVehicleBeamStyle} from '../world/vehicleBeams';
 import {setFacadeWindowLight} from '../world/blockFacades';
 import {cobraGeometry,haloMesh,poleMaterial,postGeometry} from './poles';
@@ -62,7 +63,9 @@ export function createNightLights(context:WorldContext):WorldModule{
 
   function attachLights(on:boolean){
     if(on&&!removeLights){
-      removeLights=addRoadLights(scene,lamps.map(l=>({x:l.headX,z:l.headZ,height:l.headY,color:l.color,yaw:l.yaw})));
+      const heads=lamps.map(l=>({x:l.headX,z:l.headZ,height:l.headY,color:l.color,yaw:l.yaw}));
+      const pools=addRoadLights(scene,heads),streaks=addStreakLamps(heads);
+      removeLights=()=>{pools();streaks()};
     }else if(!on&&removeLights){removeLights();removeLights=null}
   }
 
