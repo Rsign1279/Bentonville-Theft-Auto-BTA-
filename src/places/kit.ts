@@ -223,9 +223,9 @@ function signMaterial(map:T.Texture){
     shader.uniforms.placeNight=placeUniforms.night;
     shader.vertexShader='attribute vec3 glow;\nvarying float vGlow;\n'+shader.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\n  vGlow = glow.x;');
     shader.fragmentShader='uniform float placeNight;\nvarying float vGlow;\n'+shader.fragmentShader.replace('#include <emissivemap_fragment>',
-      '#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * vGlow * clamp(placeNight, 0.0, 1.0) * 0.9;');
+      '#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * (vGlow * clamp(placeNight, 0.0, 1.0) * 0.9 + 0.1 * (1.0 - clamp(placeNight, 0.0, 1.0)));');
   };
-  m.customProgramCacheKey=()=>'places-sign-v1';
+  m.customProgramCacheKey=()=>'places-sign-v2';
   m.polygonOffset=true;m.polygonOffsetFactor=-1;m.polygonOffsetUnits=-1;
   return m;
 }

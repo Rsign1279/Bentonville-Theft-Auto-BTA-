@@ -19,7 +19,7 @@ const P=(place:PlaceId,label:string,x:number,z:number,w:number,d:number,h:number
 
 /** Place centres (for the 320 m show range). */
 export const placeCentres:Readonly<Record<PlaceId,Point&{radius:number}>>={
-  momentary:{x:450,z:480,radius:80},
+  momentary:{x:450,z:480,radius:95},
   market:{x:450,z:535,radius:60},
   museum:{x:420,z:-625,radius:70},
   coler:{x:-1010,z:1020,radius:90},
@@ -40,6 +40,8 @@ export const momentary={
   mast:{x:386,z:494.5},
   stage:{x:512,z:468,w:6.5,d:11,h:1.05},
   green:{x0:488,x1:518,z0:442,z1:500},
+  /** An original light-field installation on the lawn by 8th Street: slender poles with glowing tips. */
+  field:[401,404.3,407.6,410.9].flatMap((x,i)=>[531.5,536,540.5,545,549.5].map((z,j)=>({x:x+((i*7+j*3)%5-2)*.18,z:z+((i*3+j*5)%5-2)*.2,h:1.7+((i*5+j*7)%6)*.28,tone:(i+j)%3}))),
 };
 export const market={
   pergola:{x0:418,x1:478,z0:535,z1:543,h:3.7},
@@ -184,6 +186,7 @@ export function placements():Placement[]{
   out.push(P('momentary','mast sign',m.mast.x,m.mast.z,.5,.5,10.5,0,true,1,'cylinder'));
   out.push(P('momentary','lawn stage',m.stage.x,m.stage.z,m.stage.w,m.stage.d,m.stage.h));
   for(const x of [490,503,516])for(const z of [446,471,496])if(!(x===516&&z===471))out.push(P('momentary','festoon pole',x,z,.24,.24,6.2,0,true,1,'cylinder'));
+  for(const p of m.field)out.push(P('momentary','light-field pole',p.x,p.z,.08,.08,p.h,0,false,1,'cylinder'));
   for(let i=0;i<4;i++)out.push(P('momentary','bike rack',399.8+i*1.4,486.4,.12,.9,.9,0,false,2));
   for(let i=0;i<5;i++)out.push(P('momentary','picnic table',494+(i%3)*6,452+Math.floor(i/3)*7+((i%2)*2),1.9,1.7,.78,.3*i,false,2));
 
@@ -213,8 +216,9 @@ export function placements():Placement[]{
     const p=beside(colerLine[i],colerLine[i+1],t,off);
     out.push(P('coler',label,p.x,p.z,w,d,h,p.yaw,h>.3,level));
   };
-  feat(0,.38,5.2,'tabletop jump',2.2,3.8,.85);feat(0,.55,5.2,'tabletop jump',2.2,3.8,1.0);
-  feat(0,.72,5.7,'berm',1.6,5.5,1.1);feat(0,.2,4.6,'rock garden',2.4,2.4,.35,3);
+  feat(0,.24,5.2,'tabletop jump',2.2,3.8,.85);feat(0,.4,5.2,'tabletop jump',2.2,3.8,1.0);
+  feat(0,.72,5.7,'berm',1.6,5.5,1.1);feat(0,.56,4.6,'rock garden',2.4,2.4,.35);
+  feat(0,.3,-5.0,'skinny',.5,4.6,.6);feat(0,.075,3.3,'trail blade',.7,.25,3.2,1);
   feat(1,.25,-5.2,'skinny',.5,4.6,.55);feat(1,.45,5.4,'rock garden',2.4,2.4,.35,3);feat(1,.6,-5.0,'skinny',.5,4.6,.65);
   for(const [x,z] of [[-1032,1052],[-1024,1047],[-1033,1040]])out.push(P('coler','tent',x,z,2.4,2.6,1.4,.4,false,3));
 

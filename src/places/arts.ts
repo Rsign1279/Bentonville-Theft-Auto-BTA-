@@ -32,6 +32,12 @@ export function buildMomentary(k:Kit,c:BuildContext){
     k.box('lit',0,core+room/2,half-.25,tw-.7,room-.2,.08,0x6b8592,f,{night:glassLit});
     for(let i=0;i<=6;i++)k.box('matte',-half+.35+i*(tw-.7)/6,core+room/2,half-.17,.12,room,.12,frameDark,f);
   }
+  // Corner light strips (steel by day) and two lit stair landings per face, so the tower reads at night.
+  for(const sx of [-1,1])for(const sz of [-1,1])k.box('lit',tx+sx*(half+.06),y0+.6+(core-.6)/2,tz+sz*(half+.06),.12,core-.6,.12,0x7d848a,undefined,{night:0xffe2b0});
+  for(const face of [0,1,2,3]){
+    const f=frame(tx,y0,tz,face*Math.PI/2);
+    for(const [fy,fx] of [[5.5,-2.2],[12.1,2.2]] as const)k.box('lit',fx,fy,half-.16,1.6,2.4,.04,0x4f6878,f,{night:0xc99a5c});
+  }
   k.box('matte',tx,y0+core+.1,tz,tw,.25,tw,frameDark);
   k.box('lit',tx,y0+core+room/2,tz,tw-.9,room-.3,tw-.9,0x3d4a50,undefined,{night:0xf2b56a});
   k.box('matte',tx,y0+core+room+.25,tz,tw+.5,.5,tw+.5,0x2b2e30);
@@ -87,6 +93,13 @@ export function buildMomentary(k:Kit,c:BuildContext){
   for(const s of [-1,1])k.panel(c.atlas.cell('momentary-mast'),mx,my+8.3,mz+s*.19,4.7,1.08,s>0?0:Math.PI,1);
   k.box('lit',mx,my+7.48,mz,4.6,.08,.3,0x8a857a,undefined,{night:warmWhite});
   k.box('matte',mx,my+9.15,mz,5.2,.18,.5,steel);
+
+  // --- Light field: slender dark poles with frosted tips, glowing amber, white and teal at night.
+  for(const p of m.field){
+    const y=g(p.x,p.z);
+    k.cyl('matte',p.x,y,p.z,.035,p.h,0x2a2c2e,undefined,5);
+    k.bulb(p.x,y+p.h+.1,p.z,.14,0xe9e6dc,[0xffb35a,0xfff1d8,0x7fe3d8][p.tone]);
+  }
 
   // --- The Green: lawn stage with a shed roof, back wall sign, speakers and lights.
   buildGreen(k,c);
