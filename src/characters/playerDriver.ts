@@ -317,7 +317,7 @@ export class SkinnedPlayerDriver implements PlayerDriver {
         // Knees bend over the toes.
         pole.copy(hipPoint).add(target).multiplyScalar(.5);
         pole.x+=Math.sin(plant.yaw)*.6;pole.z+=Math.cos(plant.yaw)*.6;
-        solveBlend(side.thigh,side.calf,side.foot,target,pole,ik);
+        solveTwoBone(side.thigh,side.calf,side.foot,target,pole,ik);
         side.foot.getWorldPosition(v3);
         error=Math.max(error,v3.distanceTo(target)*ik);
         // Foot flat on the plant: its yaw, rolled by the gait's heel-toe pitch.
@@ -345,26 +345,10 @@ export class SkinnedPlayerDriver implements PlayerDriver {
         pole.copy(v2).addScaledVector(forward,-.35);
         pole.y-=.5;
         pole.x+=Math.cos(gait.yaw)*.35*s;pole.z-=Math.sin(gait.yaw)*.35*s;
-        solveBlend(b[`upperarm_${l}`],b[`lowerarm_${l}`],b[`hand_${l}`],target,pole,gait.gestureAmount);
+        solveTwoBone(b[`upperarm_${l}`],b[`lowerarm_${l}`],b[`hand_${l}`],target,pole,gait.gestureAmount);
       }
     }
     return true;
-  }
-}
-
-const blendA=new T.Quaternion(),blendB=new T.Quaternion();
-/**
- * solveTwoBone at full weight, then blended back toward the incoming pose here:
- * ik.ts's own weight<1 path slerps a quaternion onto itself and returns the unsolved pose.
- */
-function solveBlend(upper:T.Bone,lower:T.Bone,end:T.Bone,target:T.Vector3,pole:T.Vector3,weight:number){
-  if(weight<=0)return;
-  blendA.copy(upper.quaternion);blendB.copy(lower.quaternion);
-  solveTwoBone(upper,lower,end,target,pole,1);
-  if(weight<1){
-    upper.quaternion.copy(blendA.slerp(upper.quaternion,weight));
-    lower.quaternion.copy(blendB.slerp(lower.quaternion,weight));
-    upper.updateMatrixWorld(true);
   }
 }
 

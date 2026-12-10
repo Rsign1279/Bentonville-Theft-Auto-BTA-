@@ -7,7 +7,7 @@ import * as T from 'three';
 const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3(),goal=new T.Vector3();
 const u=new T.Vector3(),side=new T.Vector3(),elbow=new T.Vector3(),from=new T.Vector3(),to=new T.Vector3();
 const world=new T.Quaternion(),parent=new T.Quaternion(),delta=new T.Quaternion();
-const startA=new T.Quaternion(),startB=new T.Quaternion();
+const startA=new T.Quaternion(),startB=new T.Quaternion(),solvedA=new T.Quaternion(),solvedB=new T.Quaternion();
 
 /** Rotates bone (in world terms) so the direction from its origin to `tip` turns toward `aim`. */
 function aimBone(bone:T.Bone,origin:T.Vector3,tip:T.Vector3,aim:T.Vector3){
@@ -47,8 +47,11 @@ export function solveTwoBone(upper:T.Bone,lower:T.Bone,end:T.Bone,target:T.Vecto
   lower.getWorldPosition(b);end.getWorldPosition(c);
   aimBone(lower,b,c,goal);
   if(weight<1){
-    upper.quaternion.slerpQuaternions(startA,upper.quaternion,weight);
-    lower.quaternion.slerpQuaternions(startB,lower.quaternion,weight);
+    // slerpQuaternions copies its first argument into the target before reading
+    // the second, so the solved rotations must be copied out first.
+    solvedA.copy(upper.quaternion);solvedB.copy(lower.quaternion);
+    upper.quaternion.slerpQuaternions(startA,solvedA,weight);
+    lower.quaternion.slerpQuaternions(startB,solvedB,weight);
     upper.updateMatrixWorld(true);
   }
 }
