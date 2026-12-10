@@ -148,6 +148,27 @@ test('faster strikes throw the body higher, and from 12 m/s it goes up over the 
   assert.ok(mid > hood, `12 m/s: centre of mass above the hood (${mid.toFixed(2)} > ${hood.toFixed(2)})`);
 });
 
+test('at 9-16 m/s the legs fold limp: no straight leg held up over the hood, no splits', () => {
+  const V = i => f => new THREE.Vector3(f.pts[i * 3], f.pts[i * 3 + 1], f.pts[i * 3 + 2]);
+  const legs = ['L', 'R'].map(s => ({hip: V(R.P[`hip${s}`]), knee: V(R.P[`knee${s}`]), ankle: V(R.P[`ankle${s}`])}));
+  for (const speed of [9, 12, 16]) {
+    const {track} = strike(speed);
+    let stiff = 0, spread = 0;
+    for (const f of track.filter(f => f.t < 1.6)) {
+      const thighs = legs.map(l => l.knee(f).sub(l.hip(f)));
+      spread = Math.max(spread, thighs[0].angleTo(thighs[1]) * 180 / Math.PI);
+      // A leg counts as stiff when the knee is within 25 degrees of straight and the thigh points 35 degrees or more up.
+      const up = legs.some((l, i) => {
+        const shin = l.ankle(f).sub(l.knee(f)), knee = 180 - thighs[i].angleTo(shin) * 180 / Math.PI;
+        return knee > 155 && Math.asin(thighs[i].y / thighs[i].length()) * 180 / Math.PI > 35;
+      });
+      if (up) stiff += 1 / 60;
+    }
+    assert.ok(stiff < .3, `${speed} m/s: a straight leg stays raised ${stiff.toFixed(2)} s`);
+    assert.ok(spread < 75, `${speed} m/s: thighs at most ${spread.toFixed(0)} degrees apart`);
+  }
+});
+
 test('the car box pushes the body out early on: no point stays deep inside the shell', () => {
   const shape = cues.carShape('Courier');
   const {track} = strike(12);
