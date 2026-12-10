@@ -48,7 +48,7 @@ function makeStreetLife(context:WorldContext):StreetLifeModule{
       }
       shown=true;
       if(flat>.05){view.x=forward.x/flat;view.z=forward.z/flat}
-      parked?.update(eye,flat>.05?view:null,frame.player,true);
+      parked?.update(eye,flat>.05?view:null,frame.player,true,camera);
       riders?.update(frame,frame.player,eye);
       if(parked&&riders)riders.rackBikes(parked.bikes,camera);
     },
@@ -56,6 +56,7 @@ function makeStreetLife(context:WorldContext):StreetLifeModule{
       return {
         loading:!!parked?.loading,
         parked:parked?.count??0,
+        parkedKept:parked?.kept??0,
         parkedSolids:parked?.solidCount??0,
         parkedTriangles:Math.round(parked?.triangles??0),
         parkedBytes:parked?.bytes??0,
