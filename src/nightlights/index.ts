@@ -19,8 +19,8 @@ import {roomWindows} from './rooms';
 type Night=Readonly<{exposureLift:number;poolGain:number;poolLift:number;beamGain:number;glow:number;halo:number}>;
 /** Medium renders straight to the screen (display-space blending); High and Ultra to a linear HDR target. */
 const looks:Record<'display'|'hdr',Night>={
-  display:{exposureLift:-.08,poolGain:2.0,poolLift:.10,beamGain:.30,glow:1.6,halo:.55},
-  hdr:{exposureLift:-.12,poolGain:7.0,poolLift:.035,beamGain:.19,glow:3.2,halo:1.1},
+  display:{exposureLift:-.08,poolGain:2.0,poolLift:.26,beamGain:.30,glow:1.6,halo:.55},
+  hdr:{exposureLift:-.12,poolGain:7.0,poolLift:.22,beamGain:.19,glow:3.2,halo:1.1},
 };
 const exposureKey='__btaNightExposure';
 const setExposureLift=(value:number|undefined)=>{(globalThis as Record<string,unknown>)[exposureKey]=value};
