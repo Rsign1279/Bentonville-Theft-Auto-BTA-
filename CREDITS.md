@@ -96,6 +96,17 @@ comparison gallery. The museum model continues to use the existing CC0 Charvex c
 and concrete atlas credited above. The sites use the game's established OpenStreetMap
 references and compressed layout. [Landmark guide and comparisons](docs/REFERENCE-LANDMARKS.md)
 
+## Bentonville places
+
+| In-game use | Creator and license | Source |
+| --- | --- | --- |
+| `src/places/atlas.ts` — the places sign, menu, mural, map, banner and wayfinding atlas (drawn at run time on a 2048 or 1024 px canvas) | Original to Bentonville Getaway 6ix, released with the game's own art | Code-drawn text, shapes and gradients; no photographs, fonts or downloaded images are bundled. Business names on it (Ozark Fuel, Benton Feed & Seed, Hilltop Tire, 71 Truck Corral, Oak Hill Chapel, Creekside Coffee, the three food trucks) are fictional |
+| `src/places/*.ts` — the Momentary tower and lawn stage, 8th Street Market patio and food trucks, museum entry and six abstract art-trail sculptures, Coler trailhead, Greenway furniture, Walton Blvd strip and Main Street dressing | Original to Bentonville Getaway 6ix, released with the game's own art | Procedural geometry written for this pass. The sculptures are original abstract forms and copy no real artwork |
+
+The real place names on the signs (The Momentary, Crystal Bridges, Coler Preserve, the Greenway,
+8th Street Market, Compton Gardens, Bentonville) are geographic references only; no logos,
+trade dress or retailer names are reproduced.
+
 ## Vehicle radio
 
 | Station | Track | Artist | License | Source |
