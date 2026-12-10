@@ -118,3 +118,19 @@ test('road shaders keep the round-two shader rules', () => {
   assert.match(rendering, /material\.customProgramCacheKey = \(\) => `remaster:\$\{kind\}:\$\{mode\}/);
   assert.match(rendering, /export type SurfaceMode = 'lit' \| 'wet' \| 'lite' \| 'flat' \| 'street' \| 'pbr';/);
 });
+
+test('Medium lane paint wears only above Low, with its own program key', () => {
+  const props = source('src/world/props.ts');
+  assert.match(props, /if\(b\.surface==='marking'&&this\.roadTier>0&&this\.streetMarking\)return this\.streetMarking/);
+  assert.match(props, /if\(next>0\)\{this\.streetRoad\?\?=[^\n]*this\.streetMarking\?\?=streetMarkingMaterial\(\)\}/);
+  const rendering = source('src/core/remasterRendering.ts');
+  const marking = rendering.slice(rendering.indexOf('export function streetMarkingMaterial'), rendering.indexOf('/** String.replace that fails loudly'));
+  assert.match(marking, /customProgramCacheKey = \(\) => 'remaster:marking:street:1'/);
+  assert.match(marking, /rmMarkingWear\( vRmMark, rmWet \)/);
+});
+
+test('the lake mirror fades with range so far shores do not float', () => {
+  const water = source('src/world/waterSurfaces.ts');
+  assert.match(water, /float planarReach=1\.0-smoothstep\(95\.0,230\.0,range\);/);
+  assert.match(water, /reflection=mix\(reflection,captured,inside\*planarWeight\*planarReach\);/);
+});
