@@ -12,8 +12,10 @@ type Finish = 'roof' | 'standing-seam' | 'glass' | 'roof-rib' | 'cross-glass' | 
 
 const finishes = {roof: 1, 'standing-seam': 2, glass: 3, 'roof-rib': 4, 'cross-glass': 5, omit: 0} satisfies Record<Finish, number>
 
-const bronze = [0x615d59, 0x716359, 0x665e58, 0x75655c, 0x645b54]
-const patina = [0x4a5659, 0x515d5f, 0x4f575a, 0x536365]
+// Weathered copper: warm brown standing seam on the river pavilions, a duller
+// bronze-brown with a hint of verdigris on the patinated bridge roofs.
+const bronze = [0x8a5a3e, 0x7c5039, 0x966648, 0x83563f, 0x74503a]
+const patina = [0x6c5a48, 0x75604b, 0x685846, 0x786650]
 const concrete = [0xbab9b1, 0xcac7bb, 0xd2cfc5, 0xb5b5ae]
 const glass = [0x728b90, 0x879c9c, 0x638188, 0x9caca7, 0x809697]
 const slate = 0x4e5555

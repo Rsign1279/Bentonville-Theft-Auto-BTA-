@@ -84,7 +84,20 @@ export const ground={
 } as const;
 
 /** Lots C marks for D's parked cars (Momentary, market, Walton strip, trailhead). C appends here. */
-export const parkingLots:readonly (Rect&Readonly<{label:string}>)[]=[];
+export const parkingLots:readonly (Rect&Readonly<{label:string}>)[]=[
+  {x0:382,x1:411,z0:498,z1:526,label:'Momentary visitor lot'},
+  {x0:-1003,x1:-969,z0:1026,z1:1048,label:'Coler trailhead lot'},
+  {x0:-346,x1:-309,z0:176,z1:218,label:'71 Truck Corral'},
+];
 
 /** Street-tree grates on Main Street that C hands to A. C appends here; A plants a tree on each. */
-export const treeGrates:readonly Readonly<{x:number;z:number}>[]=[];
+export const treeGrates:readonly Readonly<{x:number;z:number}>[]=[
+  // Main Street, 8.6 m off the centre line (2.6 m behind the kerb), every 16 m, clear of
+  // junctions, the Greenway crossing, 3.5 m from the downtown globe lamps and two close storefronts.
+  {x:27.4,z:74}, {x:27.4,z:202}, {x:27.4,z:266}, {x:27.4,z:282}, {x:27.4,z:298}, {x:27.4,z:314},
+  {x:27.4,z:346}, {x:27.4,z:362}, {x:27.4,z:410}, {x:27.4,z:426}, {x:27.4,z:442}, {x:27.4,z:458},
+  {x:27.4,z:474}, {x:27.4,z:490}, {x:27.4,z:506}, {x:44.6,z:74}, {x:44.6,z:122}, {x:44.6,z:138},
+  {x:44.6,z:186}, {x:44.6,z:202}, {x:44.6,z:266}, {x:44.6,z:282}, {x:44.6,z:314}, {x:44.6,z:330},
+  {x:44.6,z:346}, {x:44.6,z:362}, {x:44.6,z:410}, {x:44.6,z:426}, {x:44.6,z:442}, {x:44.6,z:458},
+  {x:44.6,z:474}, {x:44.6,z:490}, {x:44.6,z:506},
+];
