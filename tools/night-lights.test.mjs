@@ -11,7 +11,7 @@ const load = async contents => {
   return import('data:text/javascript;base64,' + Buffer.from(bundle.contents).toString('base64'))
 }
 const sites = await load(`export * from './src/nightlights/sites'; export * from './src/nightlights/selection'; export {tireRoadDistance} from './src/world/mapData'`)
-const three = await load(`export {PerspectiveCamera, Scene, CustomBlending, AdditiveBlending, OneMinusDstColorFactor} from 'three'
+const three = await load(`export {PerspectiveCamera, Scene, CustomBlending, AdditiveBlending, DstColorFactor, OneFactor} from 'three'
   export {applyExposure, exposureHint} from './src/core/remasterRendering'
   export * from './src/world/roadLights'
   export {VehicleBeams, setVehicleBeamStyle} from './src/world/vehicleBeams'`)
@@ -104,7 +104,8 @@ test('late lamps join an installed batch, a style raises the cap, removal restor
   update(camera(), 1, 0, true)
   assert.equal(mesh.geometry.drawRange.count, 48 * 150, 'style adds pools')
   assert.equal(mesh.material.blending, three.CustomBlending)
-  assert.equal(mesh.material.blendSrc, three.OneMinusDstColorFactor, 'screen blend cannot clip pale paving')
+  assert.equal(mesh.material.blendSrc, three.DstColorFactor, 'pools scale the lit surface, they do not paint over it')
+  assert.equal(mesh.material.blendDst, three.OneFactor)
   remove()
   three.setRoadLightStyle(scene, null)
   update(camera(), 1, 0, true)

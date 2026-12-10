@@ -569,7 +569,8 @@ void main(){
   float d = length(vLocal);
   if (d > 1.0) discard;
   float fall = pow(max(1.0 - d, 0.0), 3.0);
-  float rim = 0.45 * exp(-pow((d - 0.5) * 5.5, 2.0));
+  float ring = (d - 0.5) * 5.5;
+  float rim = 0.45 * exp(-ring * ring);
   gl_FragColor = vec4(vColor * vBright * (fall + rim), 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -862,7 +863,8 @@ export function installSquareWinterLights(scene: T.Scene, options: InstallOption
       light.position.set(position.x, position.y, position.z);
       const distance = Math.hypot(position.x - cx, position.z - cz);
       const fade = clamp((FADE_END[QUALITY_TIER[quality]] - distance) / 15, 0, 1);
-      const target = (options.lightIntensity ?? 26) * fade * night;
+      // Round three: 26 cd washed the pale limestone walks to a flat white sheet; 10 keeps warm pools with texture.
+      const target = (options.lightIntensity ?? 10) * fade * night;
       light.intensity += (target - light.intensity) * 0.5;
     }
   };
