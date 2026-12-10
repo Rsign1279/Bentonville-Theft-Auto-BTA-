@@ -59,18 +59,18 @@ const fountainFragment = `
     #ifdef WATER_PROBE
       reflection = mix(reflection, textureLod(probeMap, vec3(probeFlip*ray.x, ray.yz), roughness*probeLod).rgb, probeWeight);
     #endif
-    // Pale stone floor under ~0.4 m of clear water, with caustics.
-    float column = .26 + .16 * (1.0 - smoothstep(1.2, 3.4, r));
+    // Weathered stone floor (algae-darkened) under ~0.5 m of water, with caustics.
+    float column = .38 + .2 * (1.0 - smoothstep(1.2, 3.4, r));
     vec2 cuv = world.xz * .62 + slope * .8;
     float webA = detailWeb(cuv + vec2(time*.05, -time*.03));
     float webB = detailWeb(rotate2(cuv, .6, .8) * 1.37 - vec2(time*.04, time*.055));
     float caustic = pow(max(webA*webB*2.6, 0.0), 1.5) * sunUp * daylight;
     vec2 tile = fract(world.xz * 1.6 + slope * .3);
-    float grout = smoothstep(.02, .05, min(min(tile.x, 1.0-tile.x), min(tile.y, 1.0-tile.y)));
-    vec3 floorColor = mix(vec3(.22,.26,.26), vec3(.46,.52,.50), grout) * (.05 + .95*daylight*daylight) * (1.0 + caustic*2.4);
+    float grout = mix(.55, 1.0, smoothstep(.02, .06, min(min(tile.x, 1.0-tile.x), min(tile.y, 1.0-tile.y))));
+    vec3 floorColor = mix(vec3(.21,.24,.21), vec3(.13,.16,.13), detailWeb(world.xz * .37)) * grout * (.05 + .95*daylight*daylight) * (1.0 + caustic*1.3);
     float path = column / max(incident.y, .08);
-    vec3 seen = exp(-vec3(.95,.24,.20) * path);
-    vec3 waterTone = floorColor * seen + vec3(.020,.085,.090) * (.04 + 2.8*daylight*daylight) * (1.0 - seen);
+    vec3 seen = exp(-vec3(1.4,.48,.46) * path);
+    vec3 waterTone = floorColor * seen + vec3(.016,.070,.064) * (.04 + 2.8*daylight*daylight) * (1.0 - seen);
     vec3 rgb = mix(waterTone, reflection, fresnel);
     float webF = detailWeb(world.xz*1.3 + vec2(time*.09, -time*.07) + slope);
     float foam = splash * smoothstep(.3, .85, webF + splash*.35) * .9;
