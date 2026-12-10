@@ -10,7 +10,7 @@ import {bikeRack,concrete,galv,lightPole,picnicTable,steel,timber,umbrellaTable,
 
 export type BuildContext=Readonly<{ground:GroundAt;atlas:Atlas;light(x:number,z:number,h:number,color:number):void}>;
 
-const glass=0x4a6170,glassLit=0xffd391,frameDark=0x26292b;
+const glass=0x8fb0c2,glassLit=0xffd391,frameDark=0x3b4045;
 
 export function buildMomentary(k:Kit,c:BuildContext){
   const g=c.ground,m=momentary,{x:tx,z:tz,w:tw,h:th}=m.tower,y0=g(tx,tz);
@@ -25,8 +25,8 @@ export function buildMomentary(k:Kit,c:BuildContext){
     for(let y=3.8;y<core;y+=3.3)k.box('matte',0,y,half-.1,tw,.34,.3,frameDark,f);
     // Diagonal bracing on every face, one X per two floors.
     k.at(2,()=>{for(let y=.8;y+6.6<=core+.2;y+=6.6){
-      k.bar('matte',[-half+.1,y,half+.05],[half-.1,y+6.6,half+.05],.22,0x3a3e41,f,4);
-      k.bar('matte',[half-.1,y,half+.05],[-half+.1,y+6.6,half+.05],.22,0x3a3e41,f,4);
+      k.bar('matte',[-half+.1,y,half+.05],[half-.1,y+6.6,half+.05],.22,0x6c7378,f,4);
+      k.bar('matte',[half-.1,y,half+.05],[-half+.1,y+6.6,half+.05],.22,0x6c7378,f,4);
     }});
     // Top room glazing (lit at night) behind slim mullions.
     k.box('lit',0,core+room/2,half-.25,tw-.7,room-.2,.08,0x6b8592,f,{night:glassLit});
