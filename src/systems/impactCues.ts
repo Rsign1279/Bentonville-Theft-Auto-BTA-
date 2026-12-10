@@ -12,6 +12,7 @@ import type {ImpactSound} from './audio';
 import type {ImpactParticles,ParticleBurst} from '../world/impactParticles';
 import {bodyStyles} from '../entities/vehicleShells';
 import {angleDelta,clamp} from '../core/time';
+import {breakaway,type BreakawayEvent} from '../world/breakaway';
 
 const G=9.81;
 /** 0..1 from the closing speed in m/s: a 3.5 m/s nudge is 0.15, 21.5 m/s (77 km/h) and up is 1. */
@@ -520,12 +521,22 @@ export class ImpactCues implements ImpactCuesHook {
   private playerCooldown=0;private crashCooldown=0;private lastCrash=0;
   private last:{body:StruckBody;speed:number;strength:number;stop:number}|null=null;
   private readonly world:StruckWorld;
+  private readonly unsubscribe:()=>void;
 
   constructor(private readonly context:ImpactCuesContext){
     this.budget=context.budget;
     this.world={ground:(x,z,ceiling)=>context.ground(x,z,ceiling),
       move:(x,y,z,toX,toZ)=>context.moveActor(x,y,z,toX,y,toZ)};
     this.loadParticles();
+    this.unsubscribe=breakaway.onBreak(event=>this.knocked(event));
+  }
+
+  /** Street furniture knocked flat by a car: a clank, a puff of grit at its base, a small jolt. */
+  private knocked(event:BreakawayEvent){
+    const strength=clamp((event.speed-3)/16,.15,.75)*event.clank,gain=this.distanceGain(event.x,event.y,event.z);
+    this.sound(strength,'wall',gain);
+    this.burst('dust',event.x,.2,event.z,event.dirX*event.speed*.35,event.dirZ*event.speed*.35,clamp(event.speed/22,.2,.7));
+    this.shake(event.dirX,event.dirZ,.1+.15*strength*gain);
   }
 
   get timeScale(){return this.stop>0?HIT_STOP_SCALE:1}
@@ -657,5 +668,5 @@ export class ImpactCues implements ImpactCuesHook {
         apex:body.apex,flight:Math.max(body.maxFlight,body.airborne),landings:body.landings,
         travel:body.phase==='done'?body.travel:Math.hypot(body.x-body.startX,body.z-body.startZ)}:null};
   }
-  dispose(){this.particles?.dispose();this.particles=undefined;this.bodies.length=0}
+  dispose(){this.unsubscribe();this.particles?.dispose();this.particles=undefined;this.bodies.length=0}
 }
