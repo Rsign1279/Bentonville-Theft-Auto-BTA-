@@ -57,8 +57,19 @@ export function regionalGroundMap(software: boolean) {
   return software ? map : photographicTile(foliageTiles.lawn, map)
 }
 
+/**
+ * Round three (Package A): 1 while the canopy module runs (Medium and up), which
+ * swaps the regular two-sine grain for broad value-noise meadow patches so the
+ * plane shows no checker from the air. 0 keeps the original output exactly.
+ */
+const groundDetail = {value: 0}
+export function setRegionalGroundDetail(value: number) {
+  groundDetail.value = value
+}
+
 export function projectRegionalGround(material: THREE.MeshBasicMaterial | THREE.MeshLambertMaterial, software: boolean) {
   material.onBeforeCompile = shader => {
+    if (!software) shader.uniforms.regionalGroundDetail = groundDetail
     shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
       // The 9.4 km ground plane and the cutout lake plane share raw metre axes.
       // Hardware: a 3.4 m tile keeps grass blades near their real size, with a broad
@@ -67,7 +78,13 @@ export function projectRegionalGround(material: THREE.MeshBasicMaterial | THREE.
       vMapUv = position.xy * (1.0 / ${software ? '24.0' : '3.4'});`)
     shader.vertexShader = `varying float groundDepth;\n${shader.vertexShader}`.replace('#include <project_vertex>',
       '#include <project_vertex>\n groundDepth = -mvPosition.z;')
-    shader.fragmentShader = `varying float groundDepth;\nconst vec3 LAWN_MEAN = vec3(.67, .67, .50);\n${shader.fragmentShader}`.replace('#include <map_fragment>', software ? `
+    shader.fragmentShader = `varying float groundDepth;\nconst vec3 LAWN_MEAN = vec3(.67, .67, .50);\n${software ? '' : `uniform float regionalGroundDetail;
+float groundHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float groundNoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(groundHash(i), groundHash(i + vec2(1.0, 0.0)), u.x), mix(groundHash(i + vec2(0.0, 1.0)), groundHash(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+`}${shader.fragmentShader}`.replace('#include <map_fragment>', software ? `
         vec3 distantGrass = vec3(.73, .71, .55);
         if (groundDepth < 30.0) {
           float detail = 1.0 - smoothstep(15.0, 30.0, groundDepth);
@@ -87,6 +104,15 @@ export function projectRegionalGround(material: THREE.MeshBasicMaterial | THREE.
           vec3 turf = mix(LAWN_MEAN, texture2D(map, vMapUv).rgb, .8);
           float broad = texture2D(map, vMapUv * (3.4 / 24.0)).g / LAWN_MEAN.g;
           groundColor = mix(distantGrass, turf * mix(.72, 1.28, clamp(broad - .5, 0.0, 1.0)), detail);
+        }
+        if (regionalGroundDetail > .5) {
+          // Meadow patches at three broad scales and drier, sun-bleached swales:
+          // irregular, so the air view shows fields rather than a checkerboard.
+          vec2 groundWorld = vMapUv * 3.4;
+          float patches = groundNoise(groundWorld / 170.0) * .5 + groundNoise(groundWorld / 63.0 + 7.3) * .32 + groundNoise(groundWorld / 21.0 + 3.1) * .18;
+          float dry = smoothstep(.5, .82, groundNoise(groundWorld / 330.0 + 1.7));
+          grain = clamp((patches - .5) * 2.4, -1.0, 1.0);
+          groundColor *= mix(vec3(1.0), vec3(1.1, 1.03, .84), dry * .55);
         }
         diffuseColor.rgb *= groundColor * mix(vec3(.92, .97, .91), vec3(1.11, 1.04, .96), .5 + grain * .5);`)
   }
