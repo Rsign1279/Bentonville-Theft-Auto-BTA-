@@ -21,7 +21,7 @@ import {campusList,lakeBellaVista,onCampusLot,WORLD_EDGE,WORLD_WEST} from './cam
 import {buildCampuses} from './campusView'
 import {regionalVenues} from './regionalVenues'
 import {streetProps} from './streetMischiefView'
-import {drawRegionalTree,drawRegionalUnderstory} from './regionalVegetation'
+import {drawRegionalTree,drawRegionalUnderstory,tagPlainTree,tagShrub} from './regionalVegetation'
 import {installRegionalTreeModels} from './regionalTreeModels'
 import {placeRegionalVergeTrees} from './regionalVergeTrees'
 import {drawRegionalRoadFurnishings,type RegionalStreetFixture} from './regionalStreetDetail'
@@ -1008,14 +1008,14 @@ export class City{
       for(let i=0;i<20;i++){
         const a=tau*r(),rr=Math.sqrt(r())*.95,X=x+Math.cos(a)*rx*rr,Z=z+Math.sin(a)*rz*rr,h=7+r()*5
         const crown=h*(.33+r()*.13),tint=choose(leaves,r),seed=r(),y=(peak+1)*Math.sqrt(1-rr*rr)-1.7
-        tree(f,X,Z,h,crown,tint,seed,y);this.treeSite(X,Z,y,h,crown,seed,'hillside')
+        tagPlainTree(f,X,Z,y,h,crown,tint,seed,()=>tree(f,X,Z,h,crown,tint,seed,y));this.treeSite(X,Z,y,h,crown,seed,'hillside')
       }
     }
     for(let i=0;i<27;i++){
       const a=tau*r(),X=329+Math.cos(a)*155,Z=-751+Math.sin(a)*107
       if(Z>-678&&X>380)continue
       f.shape('hill',X,.1,Z,10+r()*10,1.45+r(),7+r()*5,0x8b996b)
-      for(let j=0;j<3;j++){const xx=X+(r()-.5)*7,zz=Z+(r()-.5)*4;f.shape('crown',xx,1.26,zz,2.5,1.95,2.8,choose(leaves,r))}
+      for(let j=0;j<3;j++){const xx=X+(r()-.5)*7,zz=Z+(r()-.5)*4,tint=choose(leaves,r);tagShrub(f,xx,.35,zz,1.35,1.95,tint,j,()=>f.shape('crown',xx,1.26,zz,2.5,1.95,2.8,tint))}
     }
     // The wooded west slope sits behind the existing Greenway instead of across
     // it. The southern ravine shoulder leaves the plaza and service drives open.
@@ -1027,7 +1027,7 @@ export class City{
         const a=tau*forest(),rr=Math.sqrt(forest())*.87,tx=x+Math.cos(a)*rx*rr,tz=z+Math.sin(a)*rz*rr
         const h=6.2+forest()*6.8, crown=h*(.39+forest()*.10)
         const tint=choose(ravineTint,forest),seed=forest(),y=(peak+1)*Math.sqrt(1-rr*rr)-1.55
-        tree(f,tx,tz,h,crown,tint,seed,y);this.treeSite(tx,tz,y,h,crown,seed,'ravine')
+        tagPlainTree(f,tx,tz,y,h,crown,tint,seed,()=>tree(f,tx,tz,h,crown,tint,seed,y));this.treeSite(tx,tz,y,h,crown,seed,'ravine')
       }
     }
     for(const [x,z,rx,rz] of [[175,-854,18,22],[197,-625,20,16],[286,-619,35,12],[338,-618,19,12],[502,-655,14,17]]){
@@ -1079,7 +1079,7 @@ export class City{
       const x=98+i*3.55,z=-134+j*3.5
       f.post(x,.43,z,.12,.49,0xc3e0d5);f.shape('ball',x,.70,z,.16,.22,.16,0xdeece0)
     }
-    for(let i=0;i<6;i++){bench(f,83+i*9,-114.5,Math.PI);tree(f,81+i*11,-145.5,7.5,3.7,leaves[i],.7);this.treeSite(81+i*11,-145.5,0,7.5,3.7,.7,'plaza')}
+    for(let i=0;i<6;i++){bench(f,83+i*9,-114.5,Math.PI);tagPlainTree(f,81+i*11,-145.5,0,7.5,3.7,leaves[i],.7,()=>tree(f,81+i*11,-145.5,7.5,3.7,leaves[i],.7));this.treeSite(81+i*11,-145.5,0,7.5,3.7,.7,'plaza')}
     f.plaque(110,2.8,-110,12,1.14,0,'LAWRENCE PLAZA');f.box(110,1.45,-110.18,12.2,3.1,.33,0x8e9b82)
     f.shape('circle',100,.055,-314,95,.17,102,0x87996a)
     for(let j=0;j<25;j++){
@@ -1111,7 +1111,7 @@ export class City{
       const leaf=choose(leaves,r)
       if(onCampusLot(x,z,rad))return
       if(Math.hypot(x-tower.x,z-tower.z)<11||buildingNear(x,z,rad*.73,rad*.73))return
-      if(nearSquare(x,z))tree(f,x,z,h,rad,leaf,seed)
+      if(nearSquare(x,z))tagPlainTree(f,x,z,0,h,rad,leaf,seed,()=>tree(f,x,z,h,rad,leaf,seed))
       else drawRegionalTree(f,x,z,h,rad,leaf,seed,this.software)
       this.detailedObstacle({x,z,w:h*.048,d:h*.048})
       this.treeSite(x,z,0,h,rad,seed,nearSquare(x,z)?'square':'regional',true)
