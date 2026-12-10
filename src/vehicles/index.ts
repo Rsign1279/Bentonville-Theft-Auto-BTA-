@@ -12,10 +12,10 @@ import type {Vehicle,VehiclePose} from '../entities/vehicle';
 import {bodyStyles} from '../entities/vehicleShells';
 import {lookControls} from '../core/lookControls';
 import {angleDelta} from '../core/time';
-import {bodyKinds,isBodyKind,parseKind,parseWheel,type BodyKind,type VehicleManifest} from './assets';
-import {LodAssigner} from './assign';
+import {chassisOf,isBodyKind,modelKinds,parseKind,parseWheel,type ModelKind,type VehicleManifest} from './assets';
+import {LodAssigner,bikePadFor,pickupFor} from './assign';
 import {kindCapacity,kindSets,wheelSets,type KindSets,type WheelSet} from './bodies';
-import {lampMask,steerFromYawRate} from './lamps';
+import {Lamp,lampMask,steerFromYawRate} from './lamps';
 import {createCarMaterial} from './paint';
 
 /** Patrol livery: the paint Vehicle.draw passes is the light colour; the dark panels are this. */
@@ -24,13 +24,16 @@ const wheelRadius=.36;
 const blend=(from:number,to:number,alpha:number)=>from+(to-from)*alpha;
 
 type Track={yaw:number;time:number;steer:number};
+/** The body a Wagon wears, fixed while it keeps its paint (a respawn repaints it). */
+type Look={pickup:boolean;color:number};
 
 export class VehicleBodies implements VehicleBodiesHook {
   private budget:RealismBudget;
   private readonly scene:T.Scene;
   private readonly baseUrl:string;
   private readonly materials={body:createCarMaterial('body'),glass:createCarMaterial('glass'),wheel:createCarMaterial('wheel')};
-  private readonly kinds=new Map<BodyKind,KindSets>();
+  private readonly kinds=new Map<ModelKind,KindSets>();
+  private readonly looks=new WeakMap<Vehicle,Look>();
   private wheels:[WheelSet,WheelSet]|null=null;
   private readonly assigner=new LodAssigner();
   private readonly keys=new WeakMap<Vehicle,number>();
@@ -82,11 +85,11 @@ export class VehicleBodies implements VehicleBodiesHook {
         for(const set of this.wheels)this.scene.add(set.mesh);
         this.applyShadows();
       });
-      const kinds=bodyKinds.map(kind=>{
-        const entry=manifest.kinds[kind];
+      const kinds=modelKinds.map(kind=>{
+        const entry=(manifest.kinds as Partial<Record<ModelKind,VehicleManifest['kinds']['Wagon']>>)[kind];
         if(!entry)return Promise.resolve();
         return this.fetchBuffer(entry.file)
-          .then(buffer=>parseKind(buffer,kind,entry,bodyStyles[kind].belt))
+          .then(buffer=>parseKind(buffer,kind,entry,bodyStyles[chassisOf(kind)].belt))
           .then(geometry=>{
             if(this.disposed)return;
             const sets=kindSets(geometry,this.materials);
@@ -119,10 +122,27 @@ export class VehicleBodies implements VehicleBodiesHook {
     this.materials.glass.envMapIntensity=1.5*reflections;
   }
 
+  /**
+   * Street Wagons (spawned as traffic) wear the Pickup body by id; the body
+   * stays when the player takes the car and after they leave it. Mission and
+   * owned cars never spawn as traffic, so they stay Wagons.
+   */
+  private pickup(vehicle:Vehicle){
+    let look=this.looks.get(vehicle);
+    if(look&&look.color!==vehicle.color)look=undefined;
+    if(!look){
+      if(!vehicle.traffic)return false;
+      look={pickup:pickupFor(vehicle.id),color:vehicle.color};
+      this.looks.set(vehicle,look);
+    }
+    return look.pickup;
+  }
+
   draw(vehicle:Vehicle,pose:VehiclePose,paint:number,t:number){
     const kind=vehicle.kind;
     if(this.disposed||kind==='Bike'||!isBodyKind(kind)||vehicle.police&&kind!=='Patrol')return false;
-    const sets=this.kinds.get(kind),wheels=this.wheels;
+    const pickup=kind==='Wagon'&&this.pickup(vehicle)&&this.kinds.has('Pickup');
+    const sets=this.kinds.get(pickup?'Pickup':kind),wheels=this.wheels;
     const key=this.key(vehicle);
     const distance=Math.hypot(pose.x-this.eye.x,pose.z-this.eye.z);
     const lod=this.assigner.request(key,distance,vehicle.occupied?0:1,!!sets&&!!wheels);
@@ -161,7 +181,8 @@ export class VehicleBodies implements VehicleBodiesHook {
     const door=Math.min(vehicle.doorAngle(t),manifest.door.maxAngle);
     const patrol=kind==='Patrol';
     const mask=lampMask({night:vehicle.lampNight,braking:vehicle.braking,reverse:vehicle.reverseDrive,steer,
-      speed:vehicle.speed,time:t,id:vehicle.id,patrol,traffic:vehicle.traffic,doorOpen:door>0,wrecked:vehicle.damage>=100});
+      speed:vehicle.speed,time:t,id:vehicle.id,patrol,traffic:vehicle.traffic,doorOpen:door>0,wrecked:vehicle.damage>=100})
+      |(pickup&&bikePadFor(vehicle.id)?Lamp.trim:0);
     this.paint.setHex(paint);
     if(patrol)this.paint2.setHex(patrolDark);
     else this.paint2.copy(this.paint).multiplyScalar(.55);
@@ -220,7 +241,7 @@ export class VehicleBodies implements VehicleBodiesHook {
   }
 
   stats():VehicleBodiesStats{
-    return {ready:!this.failed&&!!this.wheels&&this.kinds.size===bodyKinds.length,lod0:this.drawn[0],lod1:this.drawn[1],
+    return {ready:!this.failed&&!!this.wheels&&this.kinds.size===modelKinds.length,lod0:this.drawn[0],lod1:this.drawn[1],
       bytesLoaded:this.bytes};
   }
 
