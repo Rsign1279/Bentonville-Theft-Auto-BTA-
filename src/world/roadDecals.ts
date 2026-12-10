@@ -332,7 +332,7 @@ export class RoadDecals {
   private readonly texture: T.CanvasTexture
   private readonly cellAttribute: T.InstancedBufferAttribute
   private readonly strengthAttribute: T.InstancedBufferAttribute
-  private readonly uniforms = {atlas: {value: null as T.Texture | null}, range: {value: 90}, depth: {value: 1.3}}
+  private readonly uniforms = {atlas: {value: null as T.Texture | null}, range: {value: 90}, depth: {value: 1.55}}
   private readonly last = new T.Vector3(Infinity, 0, 0)
   private lastRange = -1
   private readonly capacity: number

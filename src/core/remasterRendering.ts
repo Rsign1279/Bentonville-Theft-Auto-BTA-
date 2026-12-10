@@ -631,7 +631,7 @@ export function roadLampStrength() { return roadLamps.strength.value; }
  * neon streaks are added after it. Measured on wet-road-night: wet road stays
  * under 0.8 display luma outside the streak cores.
  */
-export const WET_SPECULAR_KNEE = .085;
+export const WET_SPECULAR_KNEE = .04;
 
 export function setLighting(wet: number, sky?: THREE.Color) {
   lighting.wet.value = Math.max(0, Math.min(1, wet));
@@ -720,7 +720,7 @@ vec4 rmRoadWear( vec2 p, float wet ) {
       float drip = smoothstep( .3, .8, rmValue( vec2( along * .13, k * 7.0 + side ) + p * .017 ) );
       float oil = exp( - d * d / .13 ) * inLane * ( .3 + .7 * drip );
       float tracks = exp( - ( abs( d ) - .86 ) * ( abs( d ) - .86 ) / .06 ) * inLane;
-      tone *= 1.0 - .3 * oil - .14 * tracks * ( .6 + .4 * rmValue( p * .7 ) );
+      tone *= ( 1.0 - .32 * oil ) * ( 1.0 + .07 * tracks * ( .4 + .6 * rmValue( p * .7 ) ) );
       // Sealed joints between lanes and along the crown: thin tar lines with gaps.
       float joint = abs( a - ( start + pitch * clamp( floor( ( a - start ) / pitch + .5 ), 0.0, lanes ) ) );
       float sealed = step( .42, rmValue( vec2( along * .07, k + side * 5.0 ) ) );
@@ -907,7 +907,7 @@ const FRAG_GROUND_WET = `
     if ( rmSoak > 0.0 ) {
       vec3 rmSpec = reflectedLight.indirectSpecular;
       float rmLuma = dot( rmSpec, vec3( .2126, .7152, .0722 ) );
-      float rmKnee = rmSpecularKnee * ( 1.0 + 1.4 * rmWearAt.w );
+      float rmKnee = rmSpecularKnee * ( 1.0 + 1.1 * rmWearAt.w );
       float rmKept = rmKnee * ( 1.0 - exp( - rmLuma / rmKnee ) );
       reflectedLight.indirectSpecular = mix( rmSpec, rmSpec * ( rmKept / max( rmLuma, 1e-5 ) ), rmSoak );
       reflectedLight.indirectSpecular += rmLampStreaks( vRmWorld, 1.0 - rmGloss ) * rmSoak * ( .35 + .65 * rmFresnel );
@@ -944,7 +944,7 @@ const FRAG_STREET_SURFACE = `#include <map_fragment>
     // The night sky is dark: the film mostly hides the asphalt, it does not light it.
     vec3 rmSheen = rmSky * rmFresnel * ( .1 + .45 * rmWearAt.w ) * rmWetness;
     float rmLuma = dot( rmSheen, vec3( .2126, .7152, .0722 ) );
-    float rmKnee = rmSpecularKnee * .25 * ( 1.0 + 1.4 * rmWearAt.w );
+    float rmKnee = rmSpecularKnee * .55 * ( 1.0 + 1.4 * rmWearAt.w );
     diffuseColor.rgb += rmSheen * ( rmKnee * ( 1.0 - exp( - rmLuma / rmKnee ) ) / max( rmLuma, 1e-5 ) );
     if ( rmNeonStrength > 0.0 ) {
       for ( int i = 0; i < ${NEON_REFLECTION_SITES}; i++ ) {
@@ -1114,7 +1114,7 @@ export function surfaceMaterial(
     }
     if (street) {
       // No lights on this path to lose to the water film, so the soak shows as albedo.
-      shader.uniforms.rmWetDarken = { value: 1 - Math.min(.7, profile.wetDarken * 1.3) };
+      shader.uniforms.rmWetDarken = { value: 1 - Math.min(.75, profile.wetDarken * 1.55) };
       shader.fragmentShader = shader.fragmentShader
         .replace(VERT_A, regional ? FRAG_STREET_PARS + MOISTURE_FRAGMENT : FRAG_STREET_PARS)
         .replace('#include <map_fragment>', regional
