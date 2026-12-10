@@ -554,6 +554,9 @@ class Doll {
   readonly fromLocal:T.Quaternion[];
   readonly fromRoot=new T.Vector3();readonly fromRootQ=new T.Quaternion();
   readonly rootWorld=new T.Vector3();
+  /** The rig's local bone pose before the ragdoll took it (root position too): put back on release. */
+  readonly startLocal:T.Quaternion[];
+  readonly startRoot=new T.Vector3();
   headOffset=.08;handOffset=.05;
   struck?:Struck;
   car?:Vehicle;
@@ -574,6 +577,7 @@ class Doll {
     this.world=Array.from({length:bones},()=>new T.Quaternion());
     this.local=Array.from({length:bones},()=>new T.Quaternion());
     this.fromLocal=Array.from({length:bones},()=>new T.Quaternion());
+    this.startLocal=Array.from({length:bones},()=>new T.Quaternion());
     this.dirs=Array.from({length:bones},()=>new T.Vector3());
   }
 }
@@ -640,7 +644,8 @@ export class Ragdolls implements RagdollController {
     const g=rig.group;
     g.updateMatrixWorld(true);
     const bones=rig.bones,index=this.boneIndex!;
-    for(let i=0;i<bones.length;i++)bones[i].getWorldQuaternion(doll.rest[i]);
+    for(let i=0;i<bones.length;i++){bones[i].getWorldQuaternion(doll.rest[i]);doll.startLocal[i].copy(bones[i].quaternion)}
+    doll.startRoot.copy(bones[0].position);
     // Points on the joints of the pose the person was in a moment ago.
     const pts=new Float64Array(POINT_COUNT*3),pos=tmpV;
     POINTS.forEach(([,bone],i)=>{bones[index.get(bone)!].getWorldPosition(pos);pts[i*3]=pos.x;pts[i*3+1]=pos.y;pts[i*3+2]=pos.z});
@@ -911,6 +916,10 @@ export class Ragdolls implements RagdollController {
     const savedP=tmpSaveP.copy(g.position),savedQ=tmpSaveQ.copy(g.quaternion);
     g.position.set(x,Number.isFinite(y)?y:savedP.y,z);
     g.quaternion.setFromAxisAngle(yAxis,yaw);
+    // The clips do not key the root's rotation: stand on the root rotation the rig had before the
+    // ragdoll, or the target would keep the lying root and the person would 'get up' lying down.
+    const savedRoot=tmpSaveRoot.copy(bones[0].quaternion);
+    bones[0].quaternion.copy(doll.startLocal[0]);
     const idleName=idleClips[rig.appearance?.idle??0];
     for(const name of baseClips){
       const action=rig.action(name);
@@ -938,7 +947,7 @@ export class Ragdolls implements RagdollController {
     targetRoot.y-=curl*.42*scale;
     bones[0].getWorldQuaternion(tmpTargetQ);
     for(let i=1;i<bones.length;i++)(tmpTargetLocal[i]??=new T.Quaternion()).copy(bones[i].quaternion);
-    g.position.copy(savedP);g.quaternion.copy(savedQ);
+    g.position.copy(savedP);g.quaternion.copy(savedQ);bones[0].quaternion.copy(savedRoot);
     g.updateMatrixWorld(true);
     // Limbs gather first; the root follows, rising last.
     const limbs=smooth01(t/.55),turn=smooth01(t/.7),rise=smooth01((t-.15)/.85);
@@ -962,6 +971,11 @@ export class Ragdolls implements RagdollController {
   release(rig:Rig){
     const doll=this.dolls.get(rig);
     if(!doll)return;
+    // The clips key the root's position but not its rotation, so a lying or tumbling root would outlive the ragdoll: whoever
+    // the rig is dressed as next (often another person) would be drawn lying or sunk in the road.
+    const bones=rig.bones;
+    for(let i=0;i<bones.length;i++)bones[i].quaternion.copy(doll.startLocal[i]);
+    bones[0].position.copy(doll.startRoot);
     this.dolls.delete(rig);this.pool.push(doll);this.counters.released++;
   }
 
@@ -972,6 +986,7 @@ export class Ragdolls implements RagdollController {
   }
 }
 
+const tmpSaveRoot=new T.Quaternion();
 const tmpInv=new T.Quaternion(),frameLeft=new T.Vector3(),frameUp=new T.Vector3();
 const tmpSaveP=new T.Vector3(),tmpSaveQ=new T.Quaternion(),tmpTargetP=new T.Vector3(),tmpTargetQ=new T.Quaternion();
 const tmpRootP=new T.Vector3(),tmpRootQ=new T.Quaternion(),tmpPelvisA=new T.Vector3(),tmpPelvisB=new T.Vector3();

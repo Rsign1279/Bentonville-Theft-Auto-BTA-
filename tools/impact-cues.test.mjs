@@ -230,3 +230,15 @@ test('street walkers move with their struck body while the stun lasts', () => {
   ped.impact = {lift: 0, roll: 0, pitch: 0, spin: 0};
   peds.update(1 / 60, 0, 0, 16);
 });
+
+test('impact particle sprites are round: the alphaMap fades in the green channel three reads', async () => {
+  const {Scene} = await import('three');
+  const {ImpactParticles} = await load('src/world/impactParticles.ts');
+  const particles = new ImpactParticles(new Scene(), 8, () => 0);
+  const map = particles.mesh.material.alphaMap;
+  const {data, width, height} = map.image;
+  const green = (x, y) => data[(y * width + x) * 4 + 1];
+  assert.ok(green(width >> 1, height >> 1) > 200, 'centre is opaque');
+  assert.equal(green(0, 0), 0, 'corner is clear, so the card is not a square');
+  assert.ok(green(0, height >> 1) < 8, 'edge is clear');
+});

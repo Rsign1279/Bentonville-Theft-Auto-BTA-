@@ -41,8 +41,13 @@ const courier = speed => ({kind: 'Courier', x: 0, z: -2.175 + .25, yaw: 0, vx: 0
 const finite = arr => [...arr].every(Number.isFinite);
 
 /** A struck person through the C1 body and the ragdoll, frame by frame as the game runs them (60 Hz). */
-function strike(speed, {react = .45, frames = 60 * 7, freezeFrames = 0, every = 1, keep = false} = {}) {
+function strike(speed, {react = .45, frames = 60 * 7, freezeFrames = 0, every = 1, keep = false, rootUnkeyed = false} = {}) {
   const ped = person(), car = courier(speed), rig = fakeRig();
+  if (rootUnkeyed) {
+    // Like the baked clips: the root's position is keyed, its rotation is not.
+    const update = rig.mixer.update, root = rig.bones[0];
+    rig.mixer.update = () => { const kept = root.quaternion.clone(); update(); root.quaternion.copy(kept); };
+  }
   const dolls = new R.Ragdolls({ground: () => 0, person: () => ped});
   const strength = cues.impactStrength(speed), hit = {x: 0, y: .5, z: 0, vx: 0, vz: speed, strength};
   ped.stun = 3;
@@ -220,6 +225,30 @@ test('release hands the rig back at once and the pooled state is reused', () => 
   assert.ok(lone.start(other, {x: 0, y: .5, z: 0, vx: 0, vz: 10, strength: .4}));
   assert.equal(lone.step(other, 1 / 60), false);
   assert.equal(lone.active, 0);
+});
+
+test('release puts the rig back in its start pose (the clips never key the root rotation)', () => {
+  const ped = person(), rig = fakeRig();
+  const before = rig.bones.map(b => [b.position.clone(), b.quaternion.clone()]);
+  const dolls = new R.Ragdolls({ground: () => 0, person: () => ped});
+  ped.stun = 3; ped.impact = {x: 0, y: 1, z: 0, vx: 0, vy: 0, vz: 0, age: 0, phase: 'tumble', standYaw: 0, vehicle: null};
+  assert.ok(dolls.start(rig, {x: 0, y: .5, z: 0, vx: 0, vz: 10, strength: .4}));
+  for (let f = 0; f < 40; f++) { ped.impact.age += 1 / 60; dolls.step(rig, 1 / 60); }
+  assert.ok(rig.bones[0].quaternion.angleTo(before[0][1]) > .3, 'the ragdoll turned the root');
+  dolls.release(rig);
+  rig.bones.forEach((b, i) => {
+    assert.ok(b.quaternion.angleTo(before[i][1]) < 1e-6, `${b.name} rotation restored`);
+  });
+  assert.ok(rig.bones[0].position.distanceTo(before[0][0]) < 1e-9, 'root position restored');
+});
+
+test('the get-up stands the person up although the clips never key the root rotation', () => {
+  const {rig, done} = strike(12, {rootUnkeyed: true});
+  assert.ok(done, 'the ragdoll hands back');
+  const at = name => rig.bones.find(b => b.name === name).getWorldPosition(new THREE.Vector3());
+  rig.group.updateMatrixWorld(true);
+  const rise = at('head').y - at('pelvis').y;
+  assert.ok(rise > .45, `head ${rise.toFixed(2)} m above the pelvis after the get-up (standing, not lying)`);
 });
 
 test('wiring: characters attach the ragdoll, the budget caps it, get-up crouches keep the rig', () => {
