@@ -20,13 +20,15 @@ export const heistRoutes = {
   loop: [[535,-736,3,8],[548,-736,3,8],[556,-725,3,8],[556,-705,3,12],[545,-694,3,8],[534,-693,3,8],[525,-703,3,8],[526,-725,3,11]],
   // NE J Street (x 175) to Cedar Street (z 166): run down the carriageway and
   // turn at the junction itself. The old line [173,152] -> [165,164] cut 6 m
-  // across the north-west kerb corner into the signal post there.
+  // across the north-west kerb corner into the signal post there. The last two legs
+  // crawl at 2.5 m/s (the bot coasts up to 1.25 m/s over a target), under the game's 3.5 m/s pedestrian-contact threshold: people
+  // cross at this corner, and a scare there was a contract-time star that ended the run.
   receiver: [
     [535,-736,3,8],[547,-737,3,8],[560,-728,3,9],[565,-711,4,10],[565,-673,4,14],[551,-646,4,14],[528,-631,4,14],[500,-618,4,13],
     [482,-615,4,10],[467,-620,4,9],[450,-622,4,9],[429,-615,4,9],[428,-594,4,10],[403,-568,5,11],[378,-541,4,8],
     [372.9,-522,4,8],[372.9,-414,4],[372.9,-392,5,7],[372.9,-243,4],[372.9,-219,5,7],[372.9,-94,4],[373.5,-85.5,3,7],
     [366,-85.2,3,7],[200,-85.1,3],[183,-84.8,3,7],[174.2,-83.5,3,7],[173,-72,4,7],[173,-49,4],[173,-26,4,7],[173,27,4],[173,46,5,7],
-    [173,90,4],[173,113,5,7],[175,150,5],[174.5,163,3.5],[163,166.5,4,8],[147,169,4,8],
+    [173,90,4],[173,113,5,7],[175,150,5],[174.5,163,3.5],[163,166.5,4,2.5],[147,169,4,2.5],
   ],
 }
 
