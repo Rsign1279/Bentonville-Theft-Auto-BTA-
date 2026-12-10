@@ -139,7 +139,7 @@ export const scenes = {
       // Golden hour, car parked on Central Avenue beside the square's storefronts.
       // Camera on the north sidewalk so the car's flank faces the storefronts behind it.
       const car = { x: -6, z: 37.8, yaw: -Math.PI / 2 }, hour = 17.8;
-      const eye = v3(-2.4, 1.3, 42.6), aim = v3(-6.6, .7, 37.8);
+      const eye = v3(-3.2, 1.25, 41.2), aim = v3(-6.4, .75, 37.8);
       await view(s, { eye, aim, hour, player: null });
       await s.page.evaluate(c => window.__game.drive(c.x, c.z, c.yaw, 0), car);
       await s.settle();
@@ -148,13 +148,15 @@ export const scenes = {
   },
 
   'car-hit': { group: 'impact', run: carHit },
+  'car-hit-hook': { group: 'impact', run: carHitHook },
 
   'water-lake': {
     group: 'water',
     async run(s) {
-      // Lake Bella Vista from the north beach east of the dock, looking south-west.
-      const eye = v3(-392, 3.4, -1313), aim = v3(-418, 0, -1356), hour = 16.15;
-      await view(s, { eye, aim, hour, player: [-392, -1304, Math.PI] });
+      // Lake Bella Vista (ellipse centre -416,-1490; north shore z -1315) from the beach
+      // east of the dock, looking south-west over open water with the dock at left.
+      const eye = v3(-386, 3.6, -1309), aim = v3(-424, -1.2, -1400), hour = 16.15;
+      await view(s, { eye, aim, hour, player: [-386, -1300, Math.PI] });
       await s.settle();
       return { camera: { eye, aim, hour }, shots: [{ name: 'water-lake' }] };
     },
@@ -162,9 +164,11 @@ export const scenes = {
   'water-pond': {
     group: 'water',
     async run(s) {
-      // Crystal Bridges pond from its west shore, looking east at the museum across the water.
-      const eye = v3(178, 3.4, -770), aim = v3(240, 0, -760), hour = 16.15;
-      await view(s, { eye, aim, hour, player: [170, -770, Math.PI / 2] });
+      // Crystal Bridges pond (ellipse centre 329,-751; west shore x 172.5) from above its
+      // west shore (camera just over the water's edge), pitched down so open water fills the
+      // middle with the museum behind.
+      const eye = v3(191, 5.5, -797), aim = v3(240, -2.4, -771), hour = 16.15;
+      await view(s, { eye, aim, hour, player: [170, -797, Math.PI / 2] });
       await s.settle();
       return { camera: { eye, aim, hour }, shots: [{ name: 'water-pond' }] };
     },
@@ -204,10 +208,10 @@ export const scenes = {
 };
 
 async function carCloseup(s, name, hour) {
-  // Courier parked on the north kerb of Central Avenue, camera 3/4 front, 4.6 m from centre.
+  // Courier parked on the north kerb of Central Avenue, camera 3/4 front, 3.9 m from centre.
   const car = { x: 4, z: 39.4, yaw: -Math.PI / 2 };
   const fwd = [Math.sin(car.yaw), Math.cos(car.yaw)], side = [Math.cos(car.yaw), -Math.sin(car.yaw)];
-  const angle = .62, dist = 4.6; // 35 degrees off the nose toward the street side
+  const angle = .62, dist = 3.9; // 35 degrees off the nose toward the street side
   const dir = [fwd[0] * Math.cos(angle) - side[0] * Math.sin(angle), fwd[1] * Math.cos(angle) - side[1] * Math.sin(angle)];
   const eye = v3(car.x + dir[0] * dist, 1.35, car.z + dir[1] * dist), aim = v3(car.x + fwd[0] * .15, .7, car.z + fwd[1] * .15);
   await view(s, { eye, aim, hour, player: null });
@@ -222,8 +226,9 @@ async function carHit(s) {
   // knock-back zone west of the impact point.
   const hour = 15.4, speed = 12, pedIndex = 6;
   const ped = { x: 2, z: 37.4 }, car = { x: ped.x + 16, z: 37.4, yaw: -Math.PI / 2 };
-  // Screen right is west (-x): aim 2.2 m west of the pedestrian to keep the knock-back zone in frame.
-  const eye = v3(ped.x - 2.2, 1.6, ped.z - 6.5), aim = v3(ped.x - 2.2, .85, ped.z);
+  // Screen right is west (-x): aim .5 m west of the pedestrian, 4.7 m back; the struck body lands near the
+  // contact point and the car runs out to screen right. Low eye keeps the action mid-frame.
+  const eye = v3(ped.x - .5, 1.2, ped.z - 4.7), aim = v3(ped.x - .5, .72, ped.z);
   const hooks = await s.hooks();
   const hold = { fn: a => window.__game.stageStreetWalker(a.x, a.z, a.yaw, a.index), arg: { ...ped, yaw: Math.PI, index: pedIndex } };
   const stage = async () => {
@@ -244,7 +249,7 @@ async function carHit(s) {
   let t0 = await s.clockSeconds(), estimate = null, via = 'collision';
   for (let i = 0; i < 80 && estimate === null; i++) {
     await s.page.evaluate(hold.fn, hold.arg);
-    await s.page.clock.fastForward(48);
+    await s.advance(48, { jump: true });
     if (await struck()) estimate = await s.clockSeconds() - t0;
   }
   if (estimate === null && !hooks.hit) throw new SkipScene('car never reached the pedestrian and __game.hit is missing');
@@ -287,3 +292,35 @@ async function carHit(s) {
 
 export const sceneOrder = Object.keys(scenes);
 export { TAU };
+
+async function carHitHook(s) {
+  // Deterministic variant through the round-two verify hook __game.hit(index, speed):
+  // the game spawns a Courier 1.2 m behind the pedestrian along its heading and runs the
+  // ordinary pedestrianContact path. Same camera as car-hit; the pedestrian faces west so
+  // the car arrives from screen left like the collision run. Skipped on builds without it.
+  const hooks = await s.hooks();
+  if (!hooks.hit) throw new SkipScene('__game.hit is missing on this build (r2-p0 adds it)');
+  const hour = 15.4, speed = 12, pedIndex = 6, ped = { x: 2, z: 37.4 };
+  const eye = v3(ped.x - .5, 1.2, ped.z - 4.7), aim = v3(ped.x - .5, .72, ped.z);
+  const hold = { fn: a => { if (!window.__captureHitDone) window.__game.stageStreetWalker(a.x, a.z, a.yaw, a.index); },
+    arg: { ...ped, yaw: -Math.PI / 2, index: pedIndex } };
+  await s.page.evaluate(() => { window.__captureHitDone = false; });
+  await view(s, { eye, aim, hour, player: [ped.x - 14, ped.z - 9, 0] });
+  await s.settle({ before: hold });
+  const t0 = await s.clockSeconds();
+  await s.stepSeconds(.1, t0, hold);
+  const files = [];
+  await s.shot(s.file('car-hit-hook-m0.10')); files.push('car-hit-hook-m0.10');
+  await s.step(5, hold);
+  const result = await s.page.evaluate(a => {
+    const out = window.__game.hit(a.index, a.speed); window.__captureHitDone = true; return out;
+  }, { index: pedIndex, speed });
+  if (!result || !result.hit) throw new SkipScene(`__game.hit(${pedIndex}, ${speed}) returned ${JSON.stringify(result)}`);
+  const contact = await s.clockSeconds();
+  const impact = await s.page.evaluate(() => { try { return window.__game.realism?.().impact ?? null; } catch { return null; } });
+  const shots = [[.05, 'p0.05'], [.3, 'p0.30'], [.8, 'p0.80'], [2.6, 'p2.60']].map(([at, tag]) => ({ name: `car-hit-hook-${tag}`, at }));
+  return {
+    camera: { eye, aim, hour, ped, speed, via: '__game.hit', hitResult: result, impactAtContact: impact },
+    reference: contact, before: null, coarse: true, shots, taken: files, montage: 'car-hit-hook',
+  };
+}
