@@ -36,6 +36,8 @@ async function stageRoundOne(s, id) {
 async function view(s, { eye, aim, hour, player, isolate = true, wet = false }) {
   await s.page.evaluate(a => {
     const g = window.__game;
+    // A previous car-hit scene's brake ends here.
+    if (window.__captureBrakeStep) { window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyS', key: 's' })); window.__captureBrakeStep = undefined; }
     g.reset();
     if (a.isolate && typeof g.isolateCollisionFixture === 'function') g.isolateCollisionFixture();
     g.landmarkView({ eye: a.eye, aim: a.aim, hour: a.hour });
@@ -80,6 +82,7 @@ function throwTracker({ index, contact, back, eyeY, aimY, lead }) {
       v.eye[0] = v.aim[0] = x;
       v.aim[2] = z; v.eye[2] = z - a.back - 2.7 * out;
       v.eye[1] = a.eyeY + .6 * out; v.aim[1] = a.aimY + .3 * out;
+      window.__captureBrakeStep?.(now);
     },
     arg: { index, contact, back, eyeY, aimY, lead },
   };
@@ -319,13 +322,29 @@ async function carHit(s) {
     }
   }
   if (contact === null) throw new SkipScene('no contact in the capture run although the dry run found one');
-  // After contact the camera follows the throw (west, screen right).
-  await s.page.evaluate(() => { window.__captureTrackAt = undefined; });
+  // After contact the camera follows the throw (west, screen right). The driver reacts:
+  // 0.25 s after contact they hold the brake (S) until the car stops, as a person would.
+  // Without it the coasting car carries the person on its hood for the whole sequence.
+  await s.page.evaluate(at => {
+    window.__captureTrackAt = undefined;
+    let held = false, done = false;
+    // repeat: true holds the key in the game's input without its first-press handler, which would
+    // end the fixed capture view (any fresh key press hands the camera back to the player).
+    const key = (type) => window.dispatchEvent(new KeyboardEvent(type, { code: 'KeyS', key: 's', repeat: true }));
+    window.__captureBrakeStep = now => {
+      if (done || now < at) return;
+      const speed = Math.abs(window.__padProof?.().speed ?? 0);
+      if (!held && speed > .4) { key('keydown'); held = true; }
+      else if (held && speed <= .4) { key('keyup'); held = false; done = true; }
+      else if (!held) done = true;
+    };
+  }, contact + .25);
   const track = throwTracker({ index: pedIndex, contact, back: ped.z - eye[2], eyeY: eye[1], aimY: aim[1], lead: .4 });
   const shots = [[.05, 'p0.05'], [.3, 'p0.30'], [.8, 'p0.80'], [1.4, 'p1.40'], [2.6, 'p2.60']].map(([at, tag]) => ({ name: `car-hit-${tag}`, at }));
   return {
     camera: { eye, aim, hour, car, ped, speed, via, contactSeconds: contact - t0, preContactShotSeconds: preShot - contact,
-      tracking: 'after contact eye/aim follow the person side-on; eye backs off 2.7 m and up 0.6 m in 1 s' },
+      tracking: 'after contact eye/aim follow the person side-on; eye backs off 2.7 m and up 0.6 m in 1 s',
+      driver: 'holds the brake from 0.25 s after contact until the car stops' },
     reference: contact, before: track, coarse: true, shots, taken: files, montage: 'car-hit',
     probeImpact: true,
   };
