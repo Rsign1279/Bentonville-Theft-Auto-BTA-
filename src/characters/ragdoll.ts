@@ -28,6 +28,11 @@ const G=9.81;
 /** Solver substep, seconds. */
 export const RAGDOLL_STEP=1/120;
 const ITERATIONS=10;
+/**
+ * Longest stretch simulated per rendered frame, and the substeps that keep it at RAGDOLL_STEP: at
+ * low frame rates (High/Ultra may run 4-10 fps) the car's sweep and the solver cover the same time.
+ */
+const MAX_FRAME=.25,MAX_STEPS=30;
 /** The striking car pushes the body out of its whole box this long; afterwards only its top (hood, screen, roof) holds it. */
 export const CAR_PUSH_SECONDS=.4;
 /** The car stops being a surface after this long, or once the body has left it. */
@@ -210,7 +215,7 @@ export class RagdollSolver {
     if(!(dt>0))return;
     const n=POINT_COUNT,p=this.pos,q=this.prev;
     for(let i=0;i<n;i++)this.groundY[i]=ground(p[i*3],p[i*3+2],p[i*3+1]+.7);
-    const steps=Math.min(12,Math.max(1,Math.round(dt/RAGDOLL_STEP))),h=dt/steps;
+    const steps=Math.min(MAX_STEPS,Math.max(1,Math.round(dt/RAGDOLL_STEP))),h=dt/steps;
     if(car&&car.age>CAR_SURFACE_SECONDS)car=null;
     for(let s=0;s<steps;s++){
       const scale=h/this.h;this.h=h;
@@ -561,6 +566,8 @@ class Doll {
   launchSpeed=0;
   blend=0;
   lastAge=0;
+  /** The impact cue's body clock when the ragdoll launched: the first frame simulates from there. */
+  startAge=0;
   constructor(bones:number){
     this.rest=Array.from({length:bones},()=>new T.Quaternion());
     this.delta=Array.from({length:bones},()=>new T.Quaternion());
@@ -629,7 +636,7 @@ export class Ragdolls implements RagdollController {
     if(!rig.appearance)return false;
     this.setup(rig);
     const doll=this.pool.pop()??new Doll(rig.bones.length);
-    doll.phase='tumble';doll.simTime=0;doll.blend=0;doll.lastAge=0;doll.struck=undefined;doll.car=undefined;doll.carFrom.set=false;
+    doll.phase='tumble';doll.simTime=0;doll.startAge=0;doll.blend=0;doll.lastAge=0;doll.struck=undefined;doll.car=undefined;doll.carFrom.set=false;
     const g=rig.group;
     g.updateMatrixWorld(true);
     const bones=rig.bones,index=this.boneIndex!;
@@ -653,6 +660,8 @@ export class Ragdolls implements RagdollController {
     // Late contact: if the car's front already overlaps the legs, the whole body starts at the bumper.
     const person=this.context.person(rig);
     const vehicle=(person?.impact as Partial<Struck>|undefined)?.vehicle??undefined;
+    const age=(person?.impact as Partial<Struck>|undefined)?.age;
+    doll.startAge=typeof age==='number'&&Number.isFinite(age)?age:0;
     const groundY=this.context.ground(hit.x,hit.z,hit.y+1.2);
     const speed=Math.hypot(hit.vx,hit.vz);
     const shape=carShape(vehicle?.kind??'Courier');
@@ -724,10 +733,13 @@ export class Ragdolls implements RagdollController {
     if(live){
       if(doll.struck!==struck){
         if(doll.struck&&struck.age<.2)this.rekick(doll,rig,struck);
-        doll.struck=struck;doll.lastAge=struck.age;doll.simTime=struck.age;
+        // The first frame runs the whole time since the launch (the car's sweep below covers that same time),
+        // not one tick: otherwise a long first frame squeezes the car's motion into 1/60 s and over-throws.
+        const first=!doll.struck&&doll.startAge<=struck.age;
+        doll.struck=struck;doll.lastAge=struck.age;doll.simTime=first?doll.startAge:struck.age;
       }
       const target=struck.age,want=Math.max(target-1/60,Math.min(target+1/60,doll.simTime+dt));
-      simDt=Math.max(0,Math.min(.1,want-doll.simTime));doll.simTime+=simDt;
+      simDt=Math.max(0,Math.min(MAX_FRAME,want-doll.simTime));doll.simTime+=simDt;
     }
     doll.idleTime+=dt;
     const solver=doll.solver;
