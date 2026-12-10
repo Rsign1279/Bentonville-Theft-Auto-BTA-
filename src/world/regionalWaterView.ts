@@ -3,7 +3,10 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { clamp } from '../core/time'
 import { lakeWave, northLake, northLakeLaunch, type RegionalWater } from '../systems/regionalWater'
 import { waterBodies, waterBodyAt, waterBottom, waterMargin, waterOutline, type WaterBody, type WaterBodyId } from '../systems/waterBodies'
-import { maxWaterRipples, waterGeometry, waterMaterial, waterMeshOrigin, type WaterRippleUniforms } from './waterSurfaces'
+import { maxWaterRipples, realisticReflectionUniforms, realisticWaterGeometry, realisticWaterMaterial, syncWaterReflections,
+  waterDetailBus, waterDetailLevel, waterSky, waterDetailOverride, waterGeometry, waterMaterial, waterMeshOrigin,
+  type RealisticWaterUniforms, type WaterDetailLevel, type WaterDetailTier, type WaterReflectionProbe, type WaterRippleUniforms } from './waterSurfaces'
+import { WaterPlanarReflection, type WaterPlanarStats } from './waterPlanar'
 
 const TAU = Math.PI * 2
 const radials = 64
@@ -193,6 +196,18 @@ type BasinView = {
   tops: T.BufferGeometry[]
   floors: T.ShaderMaterial[]
   water: T.ShaderMaterial[]
+  /** Realistic tier, built the first time it is shown. */
+  real?: { top: T.ShaderMaterial; bed: T.ShaderMaterial; geometry: T.BufferGeometry; reflections: RealisticWaterUniforms }
+}
+
+/** Planar reflection reaches the nearest body within this many metres. */
+const planarRange = 160
+
+export interface WaterDetailStats {
+  level: WaterDetailLevel
+  realistic: string[]
+  planarBody: WaterBodyId | null
+  planar: WaterPlanarStats | null
 }
 
 export type WaterCameraClip = (x: number, y: number, z: number, toX: number, toY: number, toZ: number) => number
@@ -246,6 +261,16 @@ export class RegionalWaterView {
   private readonly fog = new T.Fog(0x315b60, 1.1, 39)
   private readonly deepDay = new T.Color(0x376b71)
   private readonly deepNight = new T.Color(0x14272e)
+  private readonly urlDetail = waterDetailOverride()
+  private requested: WaterDetailLevel = 0
+  private probe: WaterReflectionProbe | null = null
+  private planar: WaterPlanarReflection | null = null
+  private planarBody: WaterBody | undefined
+  private planarFrame = 0
+  private renderer: T.WebGLRenderer | undefined
+  private readonly grabRenderer = (renderer: T.WebGLRenderer) => { this.renderer = renderer }
+  /** Realistic-tier counters, also published as globalThis.__waterStats for captures. */
+  readonly stats: WaterDetailStats = {level: 0, realistic: [], planarBody: null, planar: null}
 
   constructor(private readonly scene: T.Scene) {
     this.root.name = 'Lake Bella Vista / recreation'
@@ -263,7 +288,34 @@ export class RegionalWaterView {
       this.fish.setColorAt(i, new T.Color(i < 2 ? 0xf0e4ad : i % 3 === 0 ? 0xc8a96b : i % 3 === 1 ? 0x9eaa87 : 0x789b88))
     }
     this.root.add(this.dock, this.kayak)
+    waterSky.watch(scene)
+    if (this.urlDetail !== null) this.setDetail(this.urlDetail)
+    ;(globalThis as {__waterStats?: WaterDetailStats}).__waterStats = this.stats
   }
+
+  /**
+   * Water tier: 'off'/'low'/0 keeps the shipped look (the default until this
+   * is called); 'medium'/1 adds the realistic surface with sky reflection;
+   * 'high'/2 adds the local probe when one is passed; 'ultra'/3 adds a planar
+   * reflection of the nearest body. The software renderer, the museum
+   * overview and the indoor pool always keep the shipped look. A `?water=`
+   * URL value wins over the tier passed here. The tier and probe are shared
+   * with the square fountain through waterDetailBus.
+   */
+  setDetail(tier: WaterDetailTier, probe: WaterReflectionProbe | null = null) {
+    this.requested = waterDetailLevel(tier)
+    this.probe = probe
+    if (probe?.renderer) this.renderer = probe.renderer
+    const level = this.detail
+    if (level < 3 && this.planar) {
+      this.planar.dispose()
+      this.planar = null
+    }
+    this.stats.level = level
+    waterDetailBus.set(level, this.probe)
+  }
+
+  get detail(): WaterDetailLevel { return this.urlDetail ?? this.requested }
 
   private build(body: WaterBody, root = new T.Group()) {
     const beds = [waterGeometry(body,true,false), waterGeometry(body,true,true)]
@@ -392,9 +444,15 @@ export class RegionalWaterView {
       if (basin) basin.root.visible = false
       return
     }
-    const {root,floor,surface,beds,tops,floors,water} = basin ?? this.build(body)
+    const view = basin ?? this.build(body)
+    const {root,floor,surface,beds,tops,floors,water} = view
     root.visible = true
     floor.visible = !overview
+    if (this.detail > 0 && !software && !overview && !body.room) {
+      this.presentRealistic(body,view,time,brightness,wet)
+      return
+    }
+    if (surface.onBeforeRender === this.grabRenderer) surface.onBeforeRender = T.Mesh.prototype.onBeforeRender
     const lod = Number(software)
     floor.geometry = beds[lod]
     floor.material = floors[lod]
@@ -405,6 +463,51 @@ export class RegionalWaterView {
       material.uniforms.daylight.value = brightness
       material.uniforms.wet.value = wet
     }
+  }
+
+  private presentRealistic(body: WaterBody, view: BasinView, time: number, brightness: number, wet: number) {
+    const real = view.real ??= (() => {
+      const reflections = realisticReflectionUniforms()
+      return {
+        reflections, geometry: realisticWaterGeometry(body,false),
+        top: realisticWaterMaterial(body,false,this.rings,reflections), bed: realisticWaterMaterial(body,true,this.rings),
+      }
+    })()
+    view.floor.geometry = view.beds[0]
+    view.floor.material = real.bed
+    view.surface.geometry = real.geometry
+    view.surface.material = real.top
+    view.surface.onBeforeRender = this.grabRenderer
+    const level = this.detail
+    const probe = level >= 2 ? this.probe?.texture ?? null : null
+    const planar = level >= 3 && this.planar ? this.planar.target.texture : null
+    syncWaterReflections(real.top,this.scene.environment,probe,planar)
+    real.reflections.probeWeight.value = this.probe?.weight ?? 1
+    if (this.probe?.maxLod) real.reflections.probeLod.value = this.probe.maxLod
+    if (planar && this.planar) {
+      real.reflections.planarMatrix.value = this.planar.matrix
+      real.reflections.planarWeight.value = this.planarBody === body && this.planar.ready ? 1 : 0
+    }
+    for (const material of [real.bed,real.top]) {
+      material.uniforms.time.value = time
+      material.uniforms.daylight.value = brightness
+      material.uniforms.wet.value = wet
+    }
+    this.stats.realistic.push(body.id)
+  }
+
+  private choosePlanar(camera: T.Camera) {
+    this.planarBody = undefined
+    if (this.detail < 3) return
+    let best = planarRange
+    const {x, y, z} = camera.position
+    for (const body of [waterBodies.northLake, ...views]) {
+      const view = this.basins.get(body.id)
+      if (body.room || !view?.root.visible || view.surface.material !== view.real?.top || y <= body.surface + .05) continue
+      const gap = Math.max(0, -waterMargin(body,x,z))
+      if (gap < best) { best = gap; this.planarBody = body }
+    }
+    if (this.planarBody) this.planar ??= new WaterPlanarReflection()
   }
 
   private fauna(body: WaterBody, eye: T.Vector3, time: number, brightness: number, wet: number, underwater: boolean, software: boolean) {
@@ -460,6 +563,10 @@ export class RegionalWaterView {
       this.climbing = false
     }
     this.clock = time
+    this.stats.realistic.length = 0
+    // Watch the sky probe every frame so its rebuilds are seen as they happen.
+    if (this.detail > 0 && !software) waterSky.update(this.scene)
+    else waterSky.idle()
     const position = camera.position
     const brightness = 1 - night * .81
     const active = this.bodyFor(water)
@@ -471,6 +578,8 @@ export class RegionalWaterView {
       const overview = software && other.id === 'museumPond' && position.y > other.surface + 9
       this.present(other,visible,time,other.room ? .94 : brightness,other.room ? 0 : wet,software,overview)
     }
+    this.choosePlanar(camera)
+    this.stats.planarBody = this.planarBody?.id ?? null
     this.dock.visible = this.root.visible && Math.hypot(position.x-launchX,position.z-launchZ)<145
     this.submerged = active && water.mode!=='kayak' && position.y<active.surface-.08 ? active : undefined
     if (this.submerged) {
@@ -515,7 +624,27 @@ export class RegionalWaterView {
     this.drawSplash(body,position, time, body?.room ? .95 : Math.max(.39,brightness),software)
   }
 
+  /** Ultra: refresh the planar capture on every second frame before the main pass. */
+  private capturePlanar(camera: T.Camera) {
+    const body = this.planarBody, planar = this.planar, renderer = this.renderer
+    if (!body || !planar || !renderer || !(camera as T.PerspectiveCamera).isPerspectiveCamera || this.submerged) return
+    if (planar.ready && this.planarFrame++ % 2 === 1) return
+    const hidden: T.Object3D[] = []
+    const captured = planar.capture(renderer,this.scene,camera as T.PerspectiveCamera,body.surface,() => {
+      for (const view of this.basins.values()) if (view.root.visible) { view.root.visible = false; hidden.push(view.root) }
+      if (this.droplets.visible) { this.droplets.visible = false; hidden.push(this.droplets) }
+      return () => { for (const object of hidden) object.visible = true }
+    })
+    this.stats.planar = planar.stats
+    // The capture is ready now; let this frame's surface use it.
+    if (captured) {
+      const real = this.basins.get(body.id)?.real
+      if (real) real.reflections.planarWeight.value = 1
+    }
+  }
+
   render(camera: T.Camera, draw: () => void) {
+    this.capturePlanar(camera)
     if (!this.submerged || camera.position.y >= this.submerged.surface - .08) {
       draw()
       return
