@@ -33,6 +33,10 @@ const fountainFragment = `
   varying vec3 world;
   ${waterDetailChunk}
   ${waterSkyChunk}
+  #ifdef WATER_PROBE
+    uniform samplerCube probeMap;
+    uniform float probeFlip, probeLod, probeWeight;
+  #endif
   #include <fog_pars_fragment>
   void main() {
     float r = length(basin);
