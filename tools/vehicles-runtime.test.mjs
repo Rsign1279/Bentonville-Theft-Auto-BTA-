@@ -231,6 +231,12 @@ test('glb bodies draw through Vehicle.draw, place wheels, open the door, and fal
   car.x = 500; frame(3);
   assert.equal(mesh('Glb Courier LOD0').count + mesh('Glb Courier LOD1').count, 0);
   assert.equal(mesh('Glb Courier LOD0').visible, false);
+  // Shadows: none on High; Ultra's near cars cast.
+  assert.equal(mesh('Glb Courier LOD0').castShadow, false);
+  bodies.setBudget(realismBudget('ultra', false, false));
+  assert.equal(mesh('Glb Courier LOD0').castShadow, true);
+  assert.equal(mesh('Glb wheels LOD0').castShadow, true);
+  assert.equal(mesh('Glb Courier LOD1').castShadow, false);
   bodies.dispose();
   assert.equal(scene.children.filter(o => o.name.startsWith('Glb')).length, 0);
 });
