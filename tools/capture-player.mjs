@@ -126,9 +126,9 @@ async function strip(s, dir, name, held, warm, every = 3) {
   await wait(s, 40);
 }
 
-// Same flags as tools/browser.mjs (SwiftShader) plus muted audio: in this headless shell the
-// renderer crashes about half a second after the player starts walking (footstep audio) unless
-// audio output is disabled.
+// Same flags as tools/browser.mjs (SwiftShader) plus muted audio. The renderer crashes once
+// blamed on footstep audio were headless pointer-lock mouse floods; Session.open now turns
+// pointer lock off (see tools/capture-realism/session.mjs). Audio stays off for quiet runs.
 const shell = '/home/claude/tools/chrome/chrome-headless-shell/linux-141.0.7390.37/chrome-headless-shell-linux64/chrome-headless-shell';
 const executablePath = process.env.CHROMIUM_PATH || (existsSync(shell) ? shell : undefined);
 const browser = await chromium.launch({ executablePath, headless: true, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
