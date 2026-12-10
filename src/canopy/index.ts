@@ -136,12 +136,12 @@ export function createCanopy(context:WorldContext):WorldModule {
     impostorAtlas.bake(renderer, leafAtlas, bark)
     impostors = new ImpostorBatch(scene, impostorAtlas, 4096)
     const hills = hillTreeSites()
-    hillImpostors = new ImpostorBatch(scene, impostorAtlas, hills.length)
+    hillImpostors = new ImpostorBatch(scene, impostorAtlas, hills.length, true)
     hillCount = hillImpostors.fill(hills.map(site => {
       const pine = site.seed > .8
       return {x: site.x, y: site.y, z: site.z, height: site.height, spread: site.height * (pine ? .2 : .36),
         cell: pine ? ATLAS_COLUMNS + 2 : site.seed > .5 ? ATLAS_COLUMNS : 0, flip: site.seed * 7 % 1 > .5,
-        tint: jitter(site.seed, .3).multiplyScalar(.82)}
+        tint: jitter(site.seed, .3).multiplyScalar(.7)}
     }))
     hillImpostors.mesh.frustumCulled = false
     scenery = new Scenery(scene)
@@ -283,7 +283,7 @@ export function createCanopy(context:WorldContext):WorldModule {
     dirty = true
   }
 
-  return {
+  const module: WorldModule & {debug(): unknown} = {
     /** ?verify debugging: the baked impostor atlas and batches. */
     debug: () => ({atlas: impostorAtlas, impostors, hillImpostors, cards, scenery, renderer}),
     update(frame: WorldFrame) {
@@ -338,4 +338,5 @@ export function createCanopy(context:WorldContext):WorldModule {
       shrubModels.clear()
     },
   }
+  return module
 }

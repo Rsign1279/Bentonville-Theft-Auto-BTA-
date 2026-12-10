@@ -99,6 +99,21 @@ function canopyTexture() {
   return texture
 }
 
+/**
+ * Fog for far scenery: reaches further than the town fog and never fully
+ * whites out; what it does add leans blue-green, the way Ozark ridges fade.
+ */
+export const FAR_FOG = `#ifdef USE_FOG
+      #ifdef FOG_EXP2
+        float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth * .5 );
+      #else
+        float fogFactor = smoothstep( fogNear, fogFar * 1.9, vFogDepth ) * .82;
+      #endif
+      // Distant Ozark woods read blue-green-grey, darker than the town haze.
+      vec3 farFogColor = mix( fogColor, vec3( dot( fogColor, vec3( .3, .59, .11 ) ) ) * vec3( .64, .76, .80 ), .7 );
+      gl_FragColor.rgb = mix( gl_FragColor.rgb, farFogColor, fogFactor );
+      #endif`
+
 /** Lighter, longer haze for far scenery: hills fade to blue-green, not to a white wall. */
 function farHaze(material: T.Material, key: string, crownMap?: T.Texture) {
   material.onBeforeCompile = shader => {
@@ -116,14 +131,7 @@ function farHaze(material: T.Material, key: string, crownMap?: T.Texture) {
       shader.vertexShader = shader.vertexShader.replace('varying vec3 vSceneryWorld;', 'varying vec3 vSceneryWorld;\nattribute float aCrown;\nvarying float vSceneryCrown;')
         .replace('vSceneryWorld = (modelMatrix', 'vSceneryCrown = aCrown;\n        vSceneryWorld = (modelMatrix')
     }
-    shader.fragmentShader = shader.fragmentShader.replace('#include <fog_fragment>', `#ifdef USE_FOG
-      #ifdef FOG_EXP2
-        float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth * .5 );
-      #else
-        float fogFactor = smoothstep( fogNear, fogFar * 1.9, vFogDepth ) * .9;
-      #endif
-      gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );
-      #endif`)
+    shader.fragmentShader = shader.fragmentShader.replace('#include <fog_fragment>', FAR_FOG)
   }
   material.customProgramCacheKey = () => key
 }

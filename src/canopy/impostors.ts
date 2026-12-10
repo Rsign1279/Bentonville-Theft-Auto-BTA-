@@ -7,6 +7,7 @@
 import * as T from 'three'
 import {buildCardModel, type CanopyTree} from './cardModels'
 import {crossedCards, leafVertex} from './cardBatch'
+import {FAR_FOG} from './scenery'
 import {ATLAS_COLUMNS, ATLAS_ROWS, ATLAS_MEAN, canopyForms} from './leafAtlas'
 
 /** Where a baked tree sits in its cell, for a 10 m tall model of the form's typical crown. */
@@ -147,7 +148,7 @@ export class ImpostorBatch {
   readonly mesh: T.InstancedMesh
   private readonly cells: T.InstancedBufferAttribute
   private cap: number
-  constructor(private readonly scene: T.Scene, private readonly atlas: ImpostorAtlas, cap = 2048) {
+  constructor(private readonly scene: T.Scene, private readonly atlas: ImpostorAtlas, cap = 2048, private readonly far = false) {
     this.cap = cap
     const geometry = new T.PlaneGeometry(1, 1).translate(0, .5, 0)
     this.cells = new T.InstancedBufferAttribute(new Float32Array(cap), 1).setUsage(T.DynamicDrawUsage)
@@ -159,9 +160,9 @@ export class ImpostorBatch {
         vec3 impostorRight; vec3 impostorUp; vec3 impostorFacing;
         void impostorFrame(vec3 base) {
           vec3 toCamera = cameraPosition - base;
-          vec3 flat = normalize(vec3(toCamera.x, 0.0, toCamera.z) + vec3(1e-4, 0.0, 0.0));
+          vec3 flatDir = normalize(vec3(toCamera.x, 0.0, toCamera.z) + vec3(1e-4, 0.0, 0.0));
           impostorFacing = normalize(toCamera);
-          impostorRight = normalize(cross(vec3(0.0, 1.0, 0.0), flat));
+          impostorRight = normalize(cross(vec3(0.0, 1.0, 0.0), flatDir));
           // Lean back toward a camera above the tree (aerial views keep a full crown).
           impostorUp = normalize(mix(vec3(0.0, 1.0, 0.0), cross(impostorFacing, impostorRight), .55));
         }`).replace('#include <uv_vertex>', `#include <uv_vertex>
@@ -185,8 +186,9 @@ export class ImpostorBatch {
         #endif`)
       shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         reflectedLight.indirectDiffuse *= 1.25;`)
+      if (far) shader.fragmentShader = shader.fragmentShader.replace('#include <fog_fragment>', FAR_FOG)
     }
-    material.customProgramCacheKey = () => 'canopy-impostor'
+    material.customProgramCacheKey = () => far ? 'canopy-impostor-far' : 'canopy-impostor'
     this.mesh = new T.InstancedMesh(geometry, material, cap)
     this.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
     this.mesh.instanceColor = new T.InstancedBufferAttribute(new Float32Array(cap * 3), 3).setUsage(T.DynamicDrawUsage)
@@ -201,7 +203,7 @@ export class ImpostorBatch {
   fill(sites: readonly ImpostorSite[]) {
     if (sites.length > this.cap) {
       // Grow: a new mesh with room for the larger forest view.
-      const next = new ImpostorBatch(this.scene, this.atlas, 2 ** Math.ceil(Math.log2(sites.length * 1.1)))
+      const next = new ImpostorBatch(this.scene, this.atlas, 2 ** Math.ceil(Math.log2(sites.length * 1.1)), this.far)
       this.dispose()
       Object.assign(this, {mesh: next.mesh, cells: next.cells, cap: next.cap})
     }
