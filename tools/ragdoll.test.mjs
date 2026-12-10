@@ -41,8 +41,13 @@ const courier = speed => ({kind: 'Courier', x: 0, z: -2.175 + .25, yaw: 0, vx: 0
 const finite = arr => [...arr].every(Number.isFinite);
 
 /** A struck person through the C1 body and the ragdoll, frame by frame as the game runs them (60 Hz). */
-function strike(speed, {react = .45, frames = 60 * 7, freezeFrames = 0, every = 1, keep = false} = {}) {
+function strike(speed, {react = .45, frames = 60 * 7, freezeFrames = 0, every = 1, keep = false, rootUnkeyed = false} = {}) {
   const ped = person(), car = courier(speed), rig = fakeRig();
+  if (rootUnkeyed) {
+    // Like the baked clips: the root's position is keyed, its rotation is not.
+    const update = rig.mixer.update, root = rig.bones[0];
+    rig.mixer.update = () => { const kept = root.quaternion.clone(); update(); root.quaternion.copy(kept); };
+  }
   const dolls = new R.Ragdolls({ground: () => 0, person: () => ped});
   const strength = cues.impactStrength(speed), hit = {x: 0, y: .5, z: 0, vx: 0, vz: speed, strength};
   ped.stun = 3;
@@ -235,6 +240,15 @@ test('release puts the rig back in its start pose (the clips never key the root 
     assert.ok(b.quaternion.angleTo(before[i][1]) < 1e-6, `${b.name} rotation restored`);
   });
   assert.ok(rig.bones[0].position.distanceTo(before[0][0]) < 1e-9, 'root position restored');
+});
+
+test('the get-up stands the person up although the clips never key the root rotation', () => {
+  const {rig, done} = strike(12, {rootUnkeyed: true});
+  assert.ok(done, 'the ragdoll hands back');
+  const at = name => rig.bones.find(b => b.name === name).getWorldPosition(new THREE.Vector3());
+  rig.group.updateMatrixWorld(true);
+  const rise = at('head').y - at('pelvis').y;
+  assert.ok(rise > .45, `head ${rise.toFixed(2)} m above the pelvis after the get-up (standing, not lying)`);
 });
 
 test('wiring: characters attach the ragdoll, the budget caps it, get-up crouches keep the rig', () => {
