@@ -136,7 +136,9 @@ const browser = await chromium.launch({ executablePath, headless: true, args: ['
 const report = {};
 // No Web Audio in these sessions: the game then skips sound (audio.ts returns without a constructor).
 const silent = { newContext: async options => { const c = await browser.newContext(options);
-  await c.addInitScript(() => { window.AudioContext = undefined; window.webkitAudioContext = undefined; }); return c; } };
+  await c.addInitScript(() => { window.AudioContext = undefined; window.webkitAudioContext = undefined; });
+  // A killed renderer can leave a pending goto or evaluate waiting out its timeout: close the context so it fails now.
+  c.on('page', page => page.on('crash', () => { log('renderer crashed'); c.close().catch(() => {}); })); return c; } };
 // One session per scene, retried: on a shared machine the memory cgroup OOM-kills whole
 // renderers ("Target crashed" with no page error), so a kill costs one scene, not the preset.
 try {
