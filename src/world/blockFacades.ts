@@ -428,7 +428,18 @@ export function refinedFacadeMaterial() {
     shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>',
       'vec4 architecturalFinish = texture2D(map,vMapUv); diffuseColor.rgb *= architecturalFinish.rgb;')
       .replace('#include <emissivemap_fragment>',
-        'totalEmissiveRadiance *= clamp((1.0 - architecturalFinish.a) * .8, 0., 1.) * architecturalFinish.rgb;')
+        'totalEmissiveRadiance *= clamp((1.0 - architecturalFinish.a) * .8, 0., 1.) * (.45 + .55 * architecturalFinish.rgb) * facadeRoom(vFacadeBay, fract(vMapUv * 4.));')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vFacadeBay;\n' + windowGlowChunk)
+    shader.uniforms.facadeLit = facadeWindows.lit
+    shader.uniforms.facadeTime = facadeWindows.time
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFacadeBay;')
+      .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
+      #ifdef USE_INSTANCING
+        vFacadeBay = (modelMatrix * instanceMatrix * vec4(transformed, 1.)).xyz;
+      #else
+        vFacadeBay = (modelMatrix * vec4(transformed, 1.)).xyz;
+      #endif`)
   }
+  material.customProgramCacheKey = () => 'bta-refined-facade-rooms'
   return material
 }
