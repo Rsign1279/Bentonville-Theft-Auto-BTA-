@@ -20,7 +20,7 @@ type Lamp = {
   yaw: number;
   tint: Color;
 };
-type Patch = Lamp & {positions: Float32Array; bottom: number; top: number; distance: number};
+type Patch = Lamp & {positions: Float32Array; bottom: number; top: number; distance: number; crowd?: number};
 
 const lightsByScene = new WeakMap<Scene, Map<string, Lamp>>();
 
@@ -72,6 +72,7 @@ export function addRoadLights(scene: Scene, list: readonly LateRoadLight[]): () 
     cell.push(patch);
     added.push(patch);
   }
+  forgetCrowding(installation);
   installation.dirty = true;
   let removed = false;
   return () => {
@@ -84,10 +85,33 @@ export function addRoadLights(scene: Scene, list: readonly LateRoadLight[]): () 
         if (kept.length) installation.cells.set(id, kept); else installation.cells.delete(id);
       }
     }
+    forgetCrowding(installation);
     installation.dirty = true;
   };
 }
 const cellKey = (x: number, z: number) => `${x}:${z}`;
+
+function forgetCrowding(installation: Installation) {
+  for (const cell of installation.cells.values()) for (const patch of cell) patch.crowd = undefined;
+}
+/**
+ * How many other pools overlap this one. With the Medium+ style the pools scale the
+ * lit surface, so overlapping pools would multiply; each pool's share is divided
+ * among its neighbours so a row of downtown lamps lights the walk evenly.
+ */
+function crowding(installation: Installation, patch: Patch) {
+  if (patch.crowd !== undefined) return patch.crowd;
+  let crowd = 0;
+  const i0 = Math.floor(patch.x / cellSize), j0 = Math.floor(patch.z / cellSize);
+  for (let i = i0 - 1; i <= i0 + 1; i++) for (let j = j0 - 1; j <= j0 + 1; j++) {
+    for (const other of installation.cells.get(cellKey(i, j)) ?? []) {
+      if (other === patch) continue;
+      const reach = (patch.radius + other.radius) * .8, d = Math.hypot(other.x - patch.x, other.z - patch.z);
+      if (d < reach) crowd += 1 - d / reach;
+    }
+  }
+  return patch.crowd = crowd;
+}
 
 /** Registers original bulb positions while the world is built. */
 export function registerRoadLight(scene: Scene, x: number, z: number, lampHeight: number, color: number, yaw = 0) {
@@ -157,7 +181,7 @@ const fShader = /* glsl */ `
       float edge = 1.0 - smoothstep(.45, 1.0, r);
       float far = 1.0 - smoothstep(fadeStart, fadeEnd, eyeDepth);
       float core = 1.0 - dampRoad * .35;
-      vec3 warm = mix(vec3(1.0), lightTint, .85);
+      vec3 warm = mix(vec3(max(lightTint.r, max(lightTint.g, lightTint.b))), lightTint, .85);
       gl_FragColor = vec4(warm * (gain * brightness * cone * edge * far * core), 1.0);
     }
   }
@@ -239,6 +263,7 @@ export function installRoadLights(scene: Scene, groundAt: (x: number, z: number)
       material.blendSrc = style ? DstColorFactor : SrcAlphaFactor;
       material.blendDst = OneFactor;
       lightMode.value = style ? 1 : 0;
+      active.length = 0;
       fadeEnd.value = style ? style.range : visibleRange;
       fadeStart.value = style ? style.range * .7 : 84;
     }
@@ -282,8 +307,8 @@ export function installRoadLights(scene: Scene, groundAt: (x: number, z: number)
       changed = true;
       const firstPoint = i * pointCount;
       position.array.set(patch.positions, firstPoint * 3);
-      const {r, g, b} = patch.tint;
-      for (let p = firstPoint; p < firstPoint + pointCount; p++) tint.setXYZ(p, r, g, b);
+      const {r, g, b} = patch.tint, share = style ? 1 / (1 + crowding(installation, patch)) : 1;
+      for (let p = firstPoint; p < firstPoint + pointCount; p++) tint.setXYZ(p, r * share, g * share, b * share);
     }
     active.length = count;
     mesh.visible = count > 0;
