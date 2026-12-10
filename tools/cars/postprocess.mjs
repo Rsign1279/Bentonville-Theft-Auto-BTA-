@@ -14,7 +14,7 @@ const outDir = new URL('../../public/vehicles/', here);
 mkdirSync(outDir, {recursive: true});
 
 // Per-file byte caps from the round-two plan.
-export const CAPS = {car: 260 * 1024, wheel: 60 * 1024};
+export const CAPS = {car: 260 * 1024, wheel: 60 * 1024, bike: 40 * 1024};
 
 await MeshoptEncoder.ready;
 await MeshoptDecoder.ready;
@@ -37,7 +37,7 @@ for (const file of files) {
   const target = new URL(file, outDir).pathname;
   await io.write(target, doc);
   const bytes = statSync(target).size;
-  const cap = file === 'wheel.glb' ? CAPS.wheel : CAPS.car;
+  const cap = file === 'wheel.glb' ? CAPS.wheel : file === 'bike.glb' ? CAPS.bike : CAPS.car;
   sizes[file] = bytes;
   console.log(`${file.padEnd(12)} ${(bytes / 1024).toFixed(1).padStart(7)} KB (cap ${cap / 1024} KB)${bytes > cap ? '  OVER CAP' : ''}`);
   if (bytes > cap) process.exitCode = 1;
@@ -75,6 +75,13 @@ const manifest = {
     tris: facts._wheel?.tris,
   },
   lodTriangleCaps: {lod0: 16000, lod1: 4500},
+  ...(facts._bike ? {bike: {
+    file: 'bike.glb', bytes: sizes['bike.glb'],
+    use: 'round three: road and mountain bicycles for riders (not a gameplay kind). Frame nodes sit on the ground under the bottom ' +
+      'bracket; place wheel_<trim> at wheels.rear / wheels.front and spin it about x; place crank at bottomBracket and spin it about x ' +
+      '(the right pedal, on -x, points forward at crank 0). Seat, hand and bottom-bracket anchors are in bike space (+x left, +y up, +z forward).',
+    ...facts._bike,
+  }} : {}),
   styles: STYLE,
   kinds,
 };

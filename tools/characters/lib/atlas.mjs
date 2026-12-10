@@ -141,14 +141,21 @@ export async function bakeAlbedo(piece, w, h) {
 export async function bakeNormal(piece, w, h) {
   const out = Buffer.alloc(w * h * 3);
   if (!piece.normal) {
-    for (let i = 0; i < w * h; i++) { out[i * 3] = 128; out[i * 3 + 1] = 128; out[i * 3 + 2] = 255; }
+    const micro = microDetail(piece, w, h);
+    for (let i = 0; i < w * h; i++) {
+      const x = micro ? micro[i * 2] : 0, y = micro ? micro[i * 2 + 1] : 0, l = Math.hypot(x, y, 1);
+      out[i * 3] = Math.round((x / l * 0.5 + 0.5) * 255); out[i * 3 + 1] = Math.round((y / l * 0.5 + 0.5) * 255); out[i * 3 + 2] = Math.round((1 / l * 0.5 + 0.5) * 255);
+    }
     return out;
   }
   const src = await raw(piece.normal.image, piece.normalRect, w, h, 3);
   const s = piece.normalScale ?? 1;
+  const micro = microDetail(piece, w, h);
   for (let i = 0; i < w * h; i++) {
     let x = (src[i * 3] / 255) * 2 - 1, y = (src[i * 3 + 1] / 255) * 2 - 1, z = (src[i * 3 + 2] / 255) * 2 - 1;
     x *= s; y *= s; z = Math.max(0.05, z);
+    // Whiteout blend of the procedural micro detail (slopes) onto the source normal.
+    if (micro) { x += micro[i * 2] * z; y += micro[i * 2 + 1] * z; }
     const l = Math.hypot(x, y, z);
     out[i * 3] = Math.round(((x / l) * 0.5 + 0.5) * 255);
     out[i * 3 + 1] = Math.round(((y / l) * 0.5 + 0.5) * 255);
@@ -206,3 +213,116 @@ export function fillEmpty(buf, covered, size, channels) {
   const top = levels[0].buf;
   for (let i = 0; i < size * size; i++) if (!cov[i]) for (let k = 0; k < channels; k++) buf[i * channels + k] = Math.round(top[i * channels + k]);
 }
+
+// ---------------------------------------------------------------- round three: micro detail and eyes
+// Procedural, deterministic surface detail baked into the normal atlas: skin micro-relief and pores,
+// cloth weave (twill for denim, knit for fleece, canvas for coats), leather grain on shoes and boots,
+// strands on hair. Periods are in 2k-atlas texels and stay >= 4 so the 1k downsample keeps them.
+
+function hash2(x, y, seed) {
+  let h = (Math.imul(x | 0, 0x27d4eb2d) ^ Math.imul(y | 0, 0x165667b1) ^ Math.imul(seed | 0, 0x9e3779b9)) >>> 0;
+  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b) >>> 0; h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35) >>> 0;
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+/** Smooth value noise in [0, 1]. */
+export function valueNoise(x, y, seed) {
+  const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi;
+  const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+  const a = hash2(xi, yi, seed), b = hash2(xi + 1, yi, seed), c = hash2(xi, yi + 1, seed), d = hash2(xi + 1, yi + 1, seed);
+  return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
+}
+
+/** Which micro-surface a piece gets, from its key. */
+export function microKind(key) {
+  if (key.startsWith('skin_')) return 'skin';
+  if (key.startsWith('cap_') || key === 'eye' || key === 'iris' || key === 'brows' || key === 'lashes') return null;
+  if (key.startsWith('hair_')) return 'hair';
+  const base = key.split('@')[0];
+  if (base === 'jeans' || base === 'shorts') return 'twill';
+  if (base === 'hoodie') return 'knit';
+  if (base === 'jacket' || base === 'trenchcoat' || base === 'skirt') return 'canvas';
+  if (base === 'shoes' || base === 'boots') return 'leather';
+  return 'weave';
+}
+
+const TAU = Math.PI * 2;
+const HEIGHT = {
+  // micro-relief plus sparse pore dimples
+  skin: (x, y) => 0.55 * valueNoise(x / 2.6, y / 2.6, 11) + 0.45 * valueNoise(x / 6, y / 6, 12)
+    - 1.1 * Math.max(0, valueNoise(x / 2.2, y / 2.2, 13) - 0.72),
+  weave: (x, y) => 0.6 * Math.sin(TAU * x / 5) * Math.sin(TAU * y / 5) + 0.25 * valueNoise(x / 3, y / 3, 21) + 0.4 * valueNoise(x / 14, y / 14, 22),
+  twill: (x, y) => 0.7 * Math.sin(TAU * (x + y) / 5.5) + 0.3 * valueNoise(x / 2.5, y / 9, 31) + 0.5 * valueNoise(x / 20, y / 20, 32),
+  knit: (x, y) => 0.7 * Math.abs(Math.sin(Math.PI * x / 5)) * (0.6 + 0.4 * Math.sin(TAU * y / 6)) + 0.3 * valueNoise(x / 3, y / 3, 41),
+  canvas: (x, y) => 0.45 * Math.sin(TAU * x / 4.5) + 0.45 * Math.sin(TAU * y / 6) + 0.4 * valueNoise(x / 3, y / 3, 51) + 0.5 * valueNoise(x / 18, y / 18, 52),
+  leather: (x, y) => 0.6 * valueNoise(x / 3, y / 3, 61) - 0.9 * Math.abs(valueNoise(x / 9, y / 9, 62) - 0.5) + 0.3 * valueNoise(x / 25, y / 25, 63),
+  hair: (x, y) => 0.8 * valueNoise(x / 1.8, y / 16, 71) + 0.4 * valueNoise(x / 4, y / 40, 72),
+};
+/** Slope scale per kind (height units -> normal tilt). */
+const SLOPE = { skin: 0.3, weave: 0.45, twill: 0.48, knit: 0.46, canvas: 0.4, leather: 0.52, hair: 0.6 };
+
+/** Per-texel slopes (dx, dy) for a piece, or null when it keeps the source normal only. */
+export function microDetail(piece, w, h) {
+  const kind = microKind(piece.key);
+  if (!kind) return null;
+  const f = HEIGHT[kind], k = SLOPE[kind];
+  // Detail lives in atlas texels; pieces baked smaller than their source keep the same texel period.
+  const hf = new Float32Array((w + 1) * (h + 1));
+  for (let y = 0; y <= h; y++) for (let x = 0; x <= w; x++) hf[y * (w + 1) + x] = f(x, y);
+  const out = new Float32Array(w * h * 2);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * (w + 1) + x;
+    out[(y * w + x) * 2] = -(hf[i + 1] - hf[i]) * k;
+    out[(y * w + x) * 2 + 1] = -(hf[i + w + 1] - hf[i]) * k;
+  }
+  return out;
+}
+
+/**
+ * Eye finishing on baked albedo (RGBA sRGB bytes, in place). Sclera ('eye'): a soft off-white with a faint
+ * warm edge instead of the source's grey and its white cross under the iris. Iris ('iris'): a dark limbal
+ * ring found from the pupils (each iris is about three pupil radii).
+ */
+export function finishEyeAlbedo(key, buf, w, h) {
+  if (key === 'eye') {
+    const lum = new Float32Array(w * h);
+    for (let i = 0; i < w * h; i++) lum[i] = (LUT[buf[i * 4]] + LUT[buf[i * 4 + 1]] + LUT[buf[i * 4 + 2]]) / 3;
+    let mean = 0; for (const l of lum) mean += l; mean /= w * h;
+    const white = [0.72, 0.68, 0.62], vein = [0.66, 0.5, 0.45];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      const shade = Math.max(0.8, Math.min(1.04, 0.92 + 0.25 * (lum[i] - mean)));
+      const warm = 0.25 * valueNoise(x / 5, y / 5, 81);
+      for (let k = 0; k < 3; k++) buf[i * 4 + k] = Math.round(255 * l2s(Math.min(1, (white[k] * (1 - warm) + vein[k] * warm) * shade)));
+    }
+    return;
+  }
+  if (key !== 'iris') return;
+  const lum = new Float32Array(w * h);
+  let max = 0;
+  for (let i = 0; i < w * h; i++) { lum[i] = 0.2126 * LUT[buf[i * 4]] + 0.7152 * LUT[buf[i * 4 + 1]] + 0.0722 * LUT[buf[i * 4 + 2]]; max = Math.max(max, lum[i]); }
+  const dark = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) dark[i] = lum[i] < max * 0.06 ? 1 : 0;
+  // connected dark blobs = pupils
+  const seen = new Uint8Array(w * h), pupils = [];
+  for (let s0 = 0; s0 < w * h; s0++) {
+    if (!dark[s0] || seen[s0]) continue;
+    const stack = [s0]; seen[s0] = 1; let n = 0, sx = 0, sy = 0;
+    while (stack.length) {
+      const i = stack.pop(); n++; sx += i % w; sy += Math.floor(i / w);
+      for (const j of [i - 1, i + 1, i - w, i + w]) if (j >= 0 && j < w * h && !seen[j] && dark[j] && Math.abs((j % w) - (i % w)) <= 1) { seen[j] = 1; stack.push(j); }
+    }
+    if (n >= 12) pupils.push({ x: sx / n, y: sy / n, r: Math.sqrt(n / Math.PI) });
+  }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let ring = 0;
+    for (const p of pupils) {
+      const d = Math.hypot(x + 0.5 - p.x, y + 0.5 - p.y) / (p.r * 3.05);
+      ring = Math.max(ring, smooth(0.74, 0.96, d) * (1 - smooth(1.02, 1.2, d)));
+    }
+    if (!ring) continue;
+    const i = y * w + x, f = 1 - 0.62 * ring;
+    for (let k = 0; k < 3; k++) buf[i * 4 + k] = Math.round(255 * l2s(LUT[buf[i * 4 + k]] * f));
+  }
+  return pupils.length;
+}
+const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };

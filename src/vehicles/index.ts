@@ -12,25 +12,50 @@ import type {Vehicle,VehiclePose} from '../entities/vehicle';
 import {bodyStyles} from '../entities/vehicleShells';
 import {lookControls} from '../core/lookControls';
 import {angleDelta} from '../core/time';
-import {bodyKinds,isBodyKind,parseKind,parseWheel,type BodyKind,type VehicleManifest} from './assets';
-import {LodAssigner} from './assign';
+import {chassisOf,isBodyKind,modelKinds,parseKind,parseWheel,type ModelKind,type VehicleManifest} from './assets';
+import {LodAssigner,bikePadFor,pickupFor} from './assign';
 import {kindCapacity,kindSets,wheelSets,type KindSets,type WheelSet} from './bodies';
-import {lampMask,steerFromYawRate} from './lamps';
+import {Lamp,lampMask,steerFromYawRate} from './lamps';
 import {createCarMaterial} from './paint';
 
 /** Patrol livery: the paint Vehicle.draw passes is the light colour; the dark panels are this. */
 const patrolDark=0x263747;
+/** Layer the camera draws but reflection passes skip (remasterRendering's REFLECTION_EXCLUDED_LAYER). */
+const noReflectionLayer=1;
+
+/**
+ * Round three: a tight ambient-occlusion pad under each glb car, darkest
+ * between the wheels, so a car sits on the road instead of hovering over the
+ * game's wide soft contact blob. One instanced draw for all cars.
+ */
+function occlusionTexture(){
+  const w=64,h=128,data=new Uint8Array(w*h*4);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    // rounded box distance in the unit square, 0 inside the core, 1 at the edge
+    const u=Math.abs((x+.5)/(w/2)-1),v=Math.abs((y+.5)/(h/2)-1);
+    const qx=Math.max(0,(u-.42)/.58),qy=Math.max(0,(v-.62)/.38);
+    const d=Math.min(1,Math.hypot(qx,qy));
+    data[(y*w+x)*4+3]=Math.round(Math.pow(1-d,1.4)*.9*255);
+  }
+  const texture=new T.DataTexture(data,w,h,T.RGBAFormat);
+  texture.magFilter=texture.minFilter=T.LinearFilter;
+  texture.needsUpdate=true;
+  return texture;
+}
 const wheelRadius=.36;
 const blend=(from:number,to:number,alpha:number)=>from+(to-from)*alpha;
 
 type Track={yaw:number;time:number;steer:number};
+/** The body a Wagon wears, fixed while it keeps its paint (a respawn repaints it). */
+type Look={pickup:boolean;color:number};
 
 export class VehicleBodies implements VehicleBodiesHook {
   private budget:RealismBudget;
   private readonly scene:T.Scene;
   private readonly baseUrl:string;
   private readonly materials={body:createCarMaterial('body'),glass:createCarMaterial('glass'),wheel:createCarMaterial('wheel')};
-  private readonly kinds=new Map<BodyKind,KindSets>();
+  private readonly kinds=new Map<ModelKind,KindSets>();
+  private readonly looks=new WeakMap<Vehicle,Look>();
   private wheels:[WheelSet,WheelSet]|null=null;
   private readonly assigner=new LodAssigner();
   private readonly keys=new WeakMap<Vehicle,number>();
@@ -52,11 +77,28 @@ export class VehicleBodies implements VehicleBodiesHook {
   private readonly unit=new T.Vector3(1,1,1);
   private readonly paint=new T.Color();
   private readonly paint2=new T.Color();
+  private readonly pads:T.InstancedMesh;
+  private padCount=0;
+  private readonly padMatrix=new T.Matrix4();
+  private readonly padQuaternion=new T.Quaternion();
+  private readonly padScale=new T.Vector3();
+  private static readonly yAxis=new T.Vector3(0,1,0);
 
   constructor(context:VehicleBodiesContext){
     this.budget=context.budget;
     this.scene=context.scene;
     this.baseUrl=context.baseUrl;
+    const padMaterial=new T.MeshBasicMaterial({color:0x000000,map:occlusionTexture(),transparent:true,depthWrite:false,
+      polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
+    padMaterial.name='Vehicle ground occlusion';
+    this.pads=new T.InstancedMesh(new T.PlaneGeometry().rotateX(-Math.PI/2),padMaterial,(kindCapacity[0]+kindCapacity[1])*4);
+    this.pads.name='Glb car ground occlusion';
+    this.pads.frustumCulled=false;this.pads.count=0;this.pads.visible=false;
+    this.pads.matrixAutoUpdate=false;
+    this.pads.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    this.pads.layers.set(noReflectionLayer);
+    this.pads.renderOrder=-1;
+    this.scene.add(this.pads);
     this.setBudget(context.budget);
     void this.load();
   }
@@ -82,11 +124,11 @@ export class VehicleBodies implements VehicleBodiesHook {
         for(const set of this.wheels)this.scene.add(set.mesh);
         this.applyShadows();
       });
-      const kinds=bodyKinds.map(kind=>{
-        const entry=manifest.kinds[kind];
+      const kinds=modelKinds.map(kind=>{
+        const entry=(manifest.kinds as Partial<Record<ModelKind,VehicleManifest['kinds']['Wagon']>>)[kind];
         if(!entry)return Promise.resolve();
         return this.fetchBuffer(entry.file)
-          .then(buffer=>parseKind(buffer,kind,entry,bodyStyles[kind].belt))
+          .then(buffer=>parseKind(buffer,kind,entry,bodyStyles[chassisOf(kind)].belt))
           .then(geometry=>{
             if(this.disposed)return;
             const sets=kindSets(geometry,this.materials);
@@ -111,6 +153,7 @@ export class VehicleBodies implements VehicleBodiesHook {
   begin(camera:T.Camera){
     camera.getWorldPosition(this.eye);
     this.assigner.begin();
+    this.padCount=0;
     for(const sets of this.kinds.values())for(const set of sets.lods)set.count=0;
     if(this.wheels)for(const set of this.wheels)set.count=0;
     const reflections=lookControls.reflections.value;
@@ -119,10 +162,27 @@ export class VehicleBodies implements VehicleBodiesHook {
     this.materials.glass.envMapIntensity=1.5*reflections;
   }
 
+  /**
+   * Street Wagons (spawned as traffic) wear the Pickup body by id; the body
+   * stays when the player takes the car and after they leave it. Mission and
+   * owned cars never spawn as traffic, so they stay Wagons.
+   */
+  private pickup(vehicle:Vehicle){
+    let look=this.looks.get(vehicle);
+    if(look&&look.color!==vehicle.color)look=undefined;
+    if(!look){
+      if(!vehicle.traffic)return false;
+      look={pickup:pickupFor(vehicle.id),color:vehicle.color};
+      this.looks.set(vehicle,look);
+    }
+    return look.pickup;
+  }
+
   draw(vehicle:Vehicle,pose:VehiclePose,paint:number,t:number){
     const kind=vehicle.kind;
     if(this.disposed||kind==='Bike'||!isBodyKind(kind)||vehicle.police&&kind!=='Patrol')return false;
-    const sets=this.kinds.get(kind),wheels=this.wheels;
+    const pickup=kind==='Wagon'&&this.pickup(vehicle)&&this.kinds.has('Pickup');
+    const sets=this.kinds.get(pickup?'Pickup':kind),wheels=this.wheels;
     const key=this.key(vehicle);
     const distance=Math.hypot(pose.x-this.eye.x,pose.z-this.eye.z);
     const lod=this.assigner.request(key,distance,vehicle.occupied?0:1,!!sets&&!!wheels);
@@ -161,12 +221,21 @@ export class VehicleBodies implements VehicleBodiesHook {
     const door=Math.min(vehicle.doorAngle(t),manifest.door.maxAngle);
     const patrol=kind==='Patrol';
     const mask=lampMask({night:vehicle.lampNight,braking:vehicle.braking,reverse:vehicle.reverseDrive,steer,
-      speed:vehicle.speed,time:t,id:vehicle.id,patrol,traffic:vehicle.traffic,doorOpen:door>0,wrecked:vehicle.damage>=100});
+      speed:vehicle.speed,time:t,id:vehicle.id,patrol,traffic:vehicle.traffic,doorOpen:door>0,wrecked:vehicle.damage>=100})
+      |(pickup&&bikePadFor(vehicle.id)?Lamp.trim:0);
     this.paint.setHex(paint);
     if(patrol)this.paint2.setHex(patrolDark);
     else this.paint2.copy(this.paint).multiplyScalar(.55);
     const hinge=sets.geometry.door;
     set.write(this.body,door*hinge.sign,mask,hinge.hingeX,hinge.hingeZ,this.paint,this.paint2);
+    if(this.padCount<this.pads.instanceMatrix.count){
+      const b=manifest.bounds;
+      this.padQuaternion.setFromAxisAngle(VehicleBodies.yAxis,pose.yaw);
+      this.padScale.set((b.max[0]-b.min[0])*1.06,1,(b.max[2]-b.min[2])*1.0);
+      this.position.set(pose.x,pose.bodyHeight+.02,pose.z);
+      this.padMatrix.compose(this.position,this.padQuaternion,this.padScale);
+      this.pads.setMatrixAt(this.padCount++,this.padMatrix);
+    }
 
     const wheelSet=wheels[lod];
     const odometerSpin=(pose.odometer??vehicle.odometer)/wheelRadius;
@@ -190,6 +259,13 @@ export class VehicleBodies implements VehicleBodiesHook {
     this.drawn[0]=this.drawn[1]=0;
     for(const sets of this.kinds.values())sets.lods.forEach((set,lod)=>{this.drawn[lod]+=set.count;set.finish(this.shown)});
     if(this.wheels)for(const set of this.wheels)set.finish(this.shown);
+    this.pads.count=this.padCount;
+    this.pads.visible=this.shown&&this.padCount>0;
+    if(this.padCount){
+      this.pads.instanceMatrix.clearUpdateRanges();
+      this.pads.instanceMatrix.addUpdateRange(0,this.padCount*16);
+      this.pads.instanceMatrix.needsUpdate=true;
+    }
     if(this.tracks.size>256)this.tracks.clear();
   }
 
@@ -212,6 +288,7 @@ export class VehicleBodies implements VehicleBodiesHook {
     this.shown=visible;
     for(const sets of this.kinds.values())for(const set of sets.lods)set.setShown(visible);
     if(this.wheels)for(const set of this.wheels)set.setShown(visible);
+    this.pads.visible=visible&&this.padCount>0;
   }
 
   /** The glb paint surface for primitive decals: half-width at the decal line and the roof top. */
@@ -220,7 +297,7 @@ export class VehicleBodies implements VehicleBodiesHook {
   }
 
   stats():VehicleBodiesStats{
-    return {ready:!this.failed&&!!this.wheels&&this.kinds.size===bodyKinds.length,lod0:this.drawn[0],lod1:this.drawn[1],
+    return {ready:!this.failed&&!!this.wheels&&this.kinds.size===modelKinds.length,lod0:this.drawn[0],lod1:this.drawn[1],
       bytesLoaded:this.bytes};
   }
 
@@ -232,6 +309,9 @@ export class VehicleBodies implements VehicleBodiesHook {
     this.kinds.clear();
     if(this.wheels)for(const set of this.wheels)set.dispose();
     this.wheels=null;
+    this.pads.removeFromParent();this.pads.geometry.dispose();
+    const padMaterial=this.pads.material as T.MeshBasicMaterial;
+    padMaterial.map?.dispose();padMaterial.dispose();this.pads.dispose();
     for(const material of Object.values(this.materials))material.dispose();
   }
 }

@@ -189,6 +189,10 @@ def style_hull(part, d, gh_base):
     dz0, dz1 = d['door_front'], d['door_mid']
     side_ok = (np.abs(cen[:, 0]) > d['B'] - .22) & (cen[:, 1] > d['door_bottom']) & (cen[:, 1] < d['belt'] + .04)
     inz = (cen[:, 2] < dz0) & (cen[:, 2] > dz1)
+    if d.get('bed'):
+        # the cab's back wall folds the lattice: keep whole faces inside the door span
+        vz = V[T][:, :, 2]
+        inz &= (vz.max(1) <= dz0 + .005) & (vz.min(1) >= dz1 - .005)
     dside = d.get('door_side', -1)
     door[side_ok & inz & (np.sign(cen[:, 0]) == dside)] = 1
     door[side_ok & inz & (np.sign(cen[:, 0]) == -dside)] = 2

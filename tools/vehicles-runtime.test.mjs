@@ -22,7 +22,7 @@ const {outputFiles: [bundle]} = await build({
   bundle: true, write: false, format: 'esm', platform: 'node',
 });
 const V = await import('data:text/javascript;base64,' + Buffer.from(bundle.contents).toString('base64'));
-const {LodAssigner, Lamp, lampMask, steerFromYawRate, parseKind, parseWheel, faceGlassOutward, bodyKinds, createCarMaterial,
+const {LodAssigner, Lamp, lampMask, steerFromYawRate, parseKind, parseWheel, faceGlassOutward, bodyKinds, modelKinds, chassisOf, pickupFor, bikePadFor, createCarMaterial,
   VehicleBodies, Models, Vehicle, bodyStyles, realismBudget, THREE} = V;
 
 const manifest = JSON.parse(readFileSync(new URL('public/vehicles/manifest.json', root), 'utf8'));
@@ -166,7 +166,7 @@ test('materials patch every chunk they need and keep distinct program keys', () 
 
 async function loadedBodies(scene, preset = 'high') {
   const files = new Map([['manifest.json', readFileSync(new URL('public/vehicles/manifest.json', root))]]);
-  for (const kind of bodyKinds) files.set(manifest.kinds[kind].file, readFileSync(new URL('public/vehicles/' + manifest.kinds[kind].file, root)));
+  for (const kind of modelKinds) files.set(manifest.kinds[kind].file, readFileSync(new URL('public/vehicles/' + manifest.kinds[kind].file, root)));
   files.set('wheel.glb', readFileSync(new URL('public/vehicles/wheel.glb', root)));
   const requests = [];
   const previous = globalThis.fetch;
@@ -247,4 +247,49 @@ test('without the hook Vehicle.draw is the primitive path (Low)', () => {
   models.begin(); car.draw(models, 1, false, car); models.finish();
   assert.ok(models.remaining('shell') < 600);
   assert.equal(models.vehicleBodies, undefined);
+});
+
+test('round three: street Wagons wear the Pickup body by id, with the bike pad as a trim bit', async () => {
+  assert.deepEqual([...modelKinds], [...bodyKinds, 'Pickup']);
+  assert.equal(chassisOf('Pickup'), 'Wagon');
+  let pickups = 0, pads = 0;
+  for (let id = 0; id < 2000; id++) { pickups += pickupFor(id); pads += bikePadFor(id); assert.equal(pickupFor(id), pickupFor(id)); }
+  assert.ok(pickups > 1150 && pickups < 1450, `pickup share ${pickups}`);
+  assert.ok(pads > 450 && pads < 750, `bike pad share ${pads}`);
+  const entry = manifest.kinds.Pickup;
+  const g = await parseKind(asBuffer(entry.file), 'Pickup', entry, bodyStyles.Wagon.belt);
+  const style = g.lod0.body.getAttribute('carStyle');
+  let pad = 0; for (let i = 0; i < style.count; i++) pad += Math.round(style.getX(i) * 255) === 27;
+  assert.ok(pad > 20, 'pickup carries the pad trim part');
+
+  const scene = new THREE.Scene();
+  const {bodies} = await loadedBodies(scene);
+  assert.ok(bodies.stats().ready);
+  const models = new Models(scene, true);
+  models.vehicleBodies = bodies;
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.set(0, 2, -6); camera.updateMatrixWorld();
+  const street = [];
+  for (let id = 0; street.length < 2; id++) {
+    if (!pickupFor(id) || street.some(v => bikePadFor(v.id) === bikePadFor(id))) continue;
+    const v = new Vehicle(id).place('Wagon', street.length * 4, 0, 0); v.traffic = true; street.push(v);
+  }
+  const mission = new Vehicle(street[0].id + 5000).place('Wagon', -4, 0, 0);
+  const mesh = name => scene.children.find(o => o.name === name);
+  const frame = () => {
+    models.begin(); bodies.begin(camera);
+    for (const v of [...street, mission]) v.draw(models, 1, false, v);
+    bodies.finish(); models.finish();
+  };
+  frame();
+  assert.equal(mesh('Glb Pickup LOD0').count, 2, 'street wagons drawn as pickups');
+  assert.equal(mesh('Glb Wagon LOD0').count, 1, 'a car that never spawned as traffic stays a Wagon');
+  const state = mesh('Glb Pickup LOD0').geometry.getAttribute('carState');
+  const trims = [0, 1].map(i => (state.getY(i) & Lamp.trim) !== 0).sort();
+  assert.deepEqual(trims, [false, true]);
+  // The player takes a pickup: it stays a pickup.
+  street[0].occupied = true; street[0].traffic = false;
+  frame();
+  assert.equal(mesh('Glb Pickup LOD0').count, 2);
+  bodies.dispose();
 });
