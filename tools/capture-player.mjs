@@ -134,28 +134,36 @@ const executablePath = process.env.CHROMIUM_PATH || (existsSync(shell) ? shell :
 const browser = await chromium.launch({ executablePath, headless: true, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
   '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--mute-audio', '--disable-audio-output'] });
 const report = {};
+// No Web Audio in these sessions: the game then skips sound (audio.ts returns without a constructor).
+const silent = { newContext: async options => { const c = await browser.newContext(options);
+  await c.addInitScript(() => { window.AudioContext = undefined; window.webkitAudioContext = undefined; }); return c; } };
+// One session per scene, retried: on a shared machine the memory cgroup OOM-kills whole
+// renderers ("Target crashed" with no page error), so a kill costs one scene, not the preset.
 try {
   for (const preset of presets) {
     const dir = join(out, preset);
     await mkdir(dir, { recursive: true });
-    log(preset, 'opening');
-    const s = await Session.open(browser, { baseUrl, preset, renderer: 'swiftshader', viewport, log });
-    try {
-      await s.page.evaluate(() => { const g = window.__game; g.reset(); if (g.isolateCollisionFixture) g.isolateCollisionFixture(); });
-      await place(s, start.x, start.z, 0);
-      log(preset, 'settle', await s.settle({ maxSeconds: 240 }));
-      report[preset] = { before: await state(s), shots: [] };
-      for (const [name, scene] of Object.entries(scenes)) {
-        if (only && !only.split(',').includes(name)) continue;
-        log(preset, name);
-        await scene(s, dir);
-        report[preset].shots.push({ name, ...(await state(s)) });
+    report[preset] = { shots: [] };
+    for (const [name, scene] of Object.entries(scenes)) {
+      if (only && !only.split(',').includes(name)) continue;
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        log(preset, name, 'attempt', attempt);
+        let s = null;
+        try {
+          s = await Session.open(silent, { baseUrl, preset, renderer: 'swiftshader', viewport, log });
+          await s.page.evaluate(() => { const g = window.__game; g.reset(); if (g.isolateCollisionFixture) g.isolateCollisionFixture(); });
+          await place(s, start.x, start.z, 0);
+          await s.settle({ maxSeconds: 240 });
+          await scene(s, dir);
+          report[preset].shots.push({ name, attempt, ...(await state(s)), errors: s.errors });
+          log(preset, name, 'ok');
+          break;
+        } catch (error) {
+          log(preset, name, 'failed', String(error).split('\n')[0], 'page errors:', s?.errors.slice(-5));
+          if (attempt === 3) report[preset].shots.push({ name, failed: String(error), errors: s?.errors });
+        } finally { await s?.close().catch(() => {}); }
       }
-      report[preset].errors = s.errors;
-    } catch (error) {
-      log(preset, 'failed', String(error).split('\n')[0], 'page errors:', s.errors.slice(-5));
-      report[preset] = { ...report[preset], failed: String(error), errors: s.errors };
-    } finally { await s.close().catch(() => {}); }
+    }
   }
 } finally { await browser.close(); }
 await writeFile(join(out, 'report.json'), JSON.stringify(report, null, 2));
