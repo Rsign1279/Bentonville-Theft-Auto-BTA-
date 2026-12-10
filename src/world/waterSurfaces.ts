@@ -673,12 +673,14 @@ const realisticTop = `
   float roughness=clamp(.035+range*.0007+wet*.09,.035,.42);
   vec3 ray=reflect(-incident,normal);
   ray.y=abs(ray.y);
-  vec3 reflection=reflectedSky(ray,roughness);
-  // Far water mirrors the sky alone: past ~100 m the probe and the planar
-  // capture only hold distant tree crowns, which read as dark blobs afloat
-  // on the lake, cut off from their shore by the thin unreflected bank.
+  // Far water mirrors the sky alone: past ~60 m the environment map, the
+  // probe and the planar capture only hold distant tree crowns, which read
+  // as dark blobs afloat on the lake, cut off from their shore by the thin
+  // unreflected bank. The environment is read just above the tree line there.
   // Lake Bella Vista only (kind 0); the pond and creek keep their mirrored banks.
-  float mirrorReach=kind<.5?1.0-smoothstep(80.0,180.0,range):1.0;
+  float mirrorReach=kind<.5?1.0-smoothstep(40.0,90.0,range):1.0;
+  vec3 skyRay=normalize(vec3(ray.x,max(ray.y,.11*(1.0-mirrorReach)),ray.z));
+  vec3 reflection=reflectedSky(skyRay,roughness);
   #ifdef WATER_PROBE
     vec3 probe=textureLod(probeMap,vec3(probeFlip*ray.x,ray.yz),roughness*probeLod).rgb;
     reflection=mix(reflection,probe,probeWeight*mirrorReach);
