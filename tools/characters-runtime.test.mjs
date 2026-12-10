@@ -179,6 +179,9 @@ test('street crowds use many bodies', () => {
   const used=new Set();
   for(let i=0;i<60;i++)used.add(appearanceFor({seed:seedFor(i,{variant:i})},variants).variant);
   assert.ok(used.size>=8,`${used.size} bodies`);
+  let coats=0;
+  for(let i=0;i<2000;i++)if(/coat/.test(variants[appearanceFor({seed:seedFor(i,{variant:i})},variants).variant].id))coats++;
+  assert.ok(coats<2000*.1,`${coats} of 2000 in ankle-length coats`);
   assert.notEqual(seedFor('crowd:a:1',{variant:0}),seedFor('crowd:a:2',{variant:0}));
   assert.equal(seedFor('x',{variant:0}),hashString('x'));
 });

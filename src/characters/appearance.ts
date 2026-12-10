@@ -80,7 +80,11 @@ function pickVariant(request:AppearanceRequest,variants:readonly VariantInfo[]){
   }
   const civilians=ids('civilian');
   const pool=civilians.length?civilians:variants.map((_,i)=>i);
-  return pool[hash32(request.seed)%pool.length];
+  // Ankle-length trench coats flare wide in a stride; keep them an occasional sight, not a sixth of the street each.
+  const weights=pool.map(i=>/coat/.test(variants[i].id)?.35:1);
+  let pick=hash32(request.seed)/4294967296*weights.reduce((a,b)=>a+b,0);
+  for(let i=0;i<pool.length;i++){pick-=weights[i];if(pick<0)return pool[i]}
+  return pool[pool.length-1];
 }
 
 /** Dresses one person. `variants` is the manifest's variant list. */
