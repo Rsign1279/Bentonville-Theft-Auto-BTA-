@@ -34,12 +34,14 @@ export const CAR_PUSH_SECONDS=.4;
 const CAR_SURFACE_SECONDS=3;
 /** Tumbling longer than this is damped harder until the body comes to rest. */
 export const RAGDOLL_MAX_TUMBLE=1.6;
-/** The impact cue's body follows the lying ragdoll (against walls) up to this far (m), over ground within FOLLOW_STEP (m), at up to FOLLOW_SPEED m/s. */
-export const FOLLOW_GAP=12,FOLLOW_STEP=.3,FOLLOW_SPEED=8;
-/** Fastest the tether moves the ragdoll, m/s. */
+/** The impact cue's body follows the ragdoll (against walls) up to this far (m), over ground within FOLLOW_STEP (m), at up to FOLLOW_SPEED m/s. */
+export const FOLLOW_GAP=12,FOLLOW_STEP=.3,FOLLOW_SPEED=40;
+/** Fastest the tether moves the ragdoll back toward the impact cue's body where it cannot follow, m/s. */
 export const TETHER_DRIFT=2.5;
-/** Time constant of the tether between the ragdoll's centre of mass and the impact cue's body while it flies. */
-export const TETHER_SECONDS=.12;
+/** Rebound off the car's shell for strikes faster than CAR_BOUNCE_SPEED m/s. */
+export const CAR_BOUNCE=.3,CAR_BOUNCE_SPEED=1.5;
+/** Upward launch: LIFT_PER m/s for every m/s of strike speed above LIFT_FROM (the hood edge as a fulcrum). */
+export const LIFT_FROM=3,LIFT_PER=.3;
 /** Seconds of the blend from the lying pose to the standing idle (inside the impact cue's get-up). */
 export const RAGDOLL_BLEND=Math.min(.9,GET_UP_SECONDS);
 
@@ -341,15 +343,17 @@ export class RagdollSolver {
       if(depth<=WALL_SLACK)continue;
       // Resolved a few centimetres per pass, so the bones keep up with a deep push.
       depth=Math.min(.035,depth-WALL_SLACK);
+      const had=(p[o]-q[o])*nx+(p[o+1]-q[o+1])*ny+(p[o+2]-q[o+2])*nz;
       p[o]+=nx*depth;p[o+1]+=ny*depth;p[o+2]+=nz*depth;
-      // A deep overlap is resolved without throwing the point: its speed off the surface
-      // stays within a little of the surface's own.
-      const out=(p[o]-q[o])*nx+(p[o+1]-q[o+1])*ny+(p[o+2]-q[o+2])*nz,limit=cdx*nx+cdz*nz+POP*hStep;
+      // A deep overlap is resolved without throwing the point: the push adds at most a little
+      // to its speed off the surface (beyond the surface's own and what it already had).
+      const out=(p[o]-q[o])*nx+(p[o+1]-q[o+1])*ny+(p[o+2]-q[o+2])*nz,limit=Math.max(had,cdx*nx+cdz*nz)+POP*hStep;
       if(out>limit){const e=out-limit;q[o]+=nx*e;q[o+1]+=ny*e;q[o+2]+=nz*e}
       // Friction against the moving surface: the relative slide along it loses speed.
       const rx=p[o]-q[o]-cdx,ry=p[o+1]-q[o+1],rz=p[o+2]-q[o+2]-cdz;
       const rn=rx*nx+ry*ny+rz*nz;
-      if(rn<0){q[o]+=nx*rn*.9;q[o+1]+=ny*rn*.9;q[o+2]+=nz*rn*.9}
+      // A hard strike on the hood or screen rebounds a little (CAR_BOUNCE); a slow touch does not.
+      if(rn<0){const k=rn<-CAR_BOUNCE_SPEED*hStep?1+CAR_BOUNCE:.9;q[o]+=nx*rn*k;q[o+1]+=ny*rn*k;q[o+2]+=nz*rn*k}
       const tx=rx-rn*nx,ty=ry-rn*ny,tz=rz-rn*nz,slip=Math.hypot(tx,ty,tz);
       if(slip>1e-9){
         const cut=Math.min(1,CAR_MU*depth/slip);
@@ -398,15 +402,9 @@ export class RagdollSolver {
     }
   }
 
-  /** Raises the centre of mass toward a target height (never lowers it) and its rise rate; up only. */
-  lift(y:number,vy:number,kp:number,kv:number,maxDrift:number){
-    const c=this.centre(tetherCentre),p=this.pos,q=this.prev,h=this.h;
-    if(y<=c[1])return;
-    let v=0,m=0;
-    for(let i=0;i<POINT_COUNT;i++){const k=1/this.invMass[i];v+=(p[i*3+1]-q[i*3+1])*k;m+=k}
-    v/=m*h;
-    const dy=Math.min(maxDrift,(y-c[1])*kp),ey=Math.max(0,(vy-v)*kv*h);
-    for(let i=0;i<POINT_COUNT;i++){p[i*3+1]+=dy;q[i*3+1]+=dy-ey}
+  /** Moves every point by dx,dz, its previous position kept: what moved toward the push stops. */
+  push(dx:number,dz:number){
+    for(let i=0;i<POINT_COUNT;i++){this.pos[i*3]+=dx;this.pos[i*3+2]+=dz}
   }
 
   /** Moves every point (and its previous position) by dx,dz: a drift that changes no velocity. */
@@ -434,7 +432,7 @@ export class RagdollSolver {
   }
 }
 
-const tetherCentre=[0,0,0],followCentre=[0,0,0];
+const tetherCentre=[0,0,0],followCentre=[0,0,0],wallFrom=[0,0,0],wallTo=[0,0,0];
 
 function angleDelta(from:number,to:number){
   let d=(to-from)%(Math.PI*2);
@@ -450,13 +448,13 @@ export function launchVelocities(points:ArrayLike<number>,groundY:number,hit:Pic
   // Pseudo-random per person: small differences in how arms and the head are thrown.
   let r=(seed*9301+49297)%233280;
   const rand=()=>{r=(r*9301+49297)%233280;return r/233280*2-1};
-  const lift=Math.max(0,speed-3)*.085,sway=rand()*.12;
+  const lift=Math.max(0,speed-LIFT_FROM)*LIFT_PER,sway=rand()*.12;
   for(let i=0;i<POINT_COUNT;i++){
     const h=points[i*3+1]-groundY;
     // Struck at the bumper: what is below it moves with the car, the head lags.
     const share=h<=bumper?1:Math.max(.75,1-(h-bumper)*.24);
-    // The hood edge lifts the hips most.
-    const kick=lift*Math.max(0,1-Math.abs(h-bumper-.35)*1.4)+lift*.25;
+    // The hood edge throws the body up, the hips most.
+    const kick=lift*(.55+.45*Math.max(0,1-Math.abs(h-bumper-.35)*1.4));
     const limb=i===P.handL||i===P.handR||i===P.elbowL||i===P.elbowR?.35:i===P.head?.15:0;
     out[i*3]=hit.vx*share-dz*speed*sway*(h-.5)*.4+rand()*limb*speed*.2;
     out[i*3+1]=kick+rand()*limb*speed*.1;
@@ -688,26 +686,16 @@ export class Ragdolls implements RagdollController {
     doll.idleTime+=dt;
     const solver=doll.solver;
     if(doll.phase==='tumble'&&simDt>0){
+      const from=solver.centre(wallFrom);
       solver.step(simDt,this.context.ground,this.carFor(doll,simDt));
-      // The impact cue's body carries the person (its flight over the car, landings, slide and
-      // where they stand up): the ragdoll's centre of mass is tethered to it, the limbs are free.
-      // Not while it rides the car: the car holds it, and the two bodies part there most.
-      if(struck&&live&&solver.onCar(.25)){
-        // On the car: the impact cue's flight may only lift the body off it (up is always clear of the car).
-        if(struck.phase==='tumble'&&struck.vy>0)solver.lift(struck.y,struck.vy,1-Math.exp(-simDt/.2),1-Math.exp(-simDt/.25),TETHER_DRIFT*simDt);
-      }else if(struck&&live){
-        const moving=struck.phase==='tumble';
-        const aloft=moving&&struck.y-this.context.ground(struck.x,struck.z,struck.y+.3)>.45;
-        if(aloft){
-          // In the air all three axes.
-          solver.tether(struck,1-Math.exp(-simDt/TETHER_SECONDS),1-Math.exp(-simDt/(TETHER_SECONDS*1.25)),true,TETHER_DRIFT*3*simDt);
-        }else if(solver.grounded>=3&&this.follow(struck,solver,simDt)){
-          // Down on the ground the ragdoll leads: the impact cue's body (the person's gameplay spot,
-          // where they stand up) slides to where the ragdoll lies.
-        }else{
-          // Ground the two disagree about (a kerb, a wall between): the ragdoll is steered across it.
-          solver.tether(struck,1-Math.exp(-simDt/(moving?.35:.6)),moving?1-Math.exp(-simDt/.8):0,false,TETHER_DRIFT*simDt);
-        }
+      if(struck&&live){
+        // Walls and buildings, as the impact cue moves its body: the centre of mass may not pass.
+        this.walls(struck,solver,from);
+        // The ragdoll is the body while it runs: the impact cue's body (the person's gameplay spot,
+        // where they stand up) follows it. Where the two disagree about the ground (a ledge between
+        // them), the ragdoll is steered back across instead.
+        if(!this.follow(struck,solver,simDt)&&!solver.onCar(.25))
+          solver.tether(struck,1-Math.exp(-simDt/.35),struck.phase==='tumble'?1-Math.exp(-simDt/.8):0,false,TETHER_DRIFT*simDt);
       }
       const resting=!live||struck!.phase!=='tumble';
       if(solver.calm>(resting?.1:.2)&&solver.age>.6||solver.age>RAGDOLL_MAX_TUMBLE+1.2&&solver.grounded>=4)doll.phase='still';
@@ -730,6 +718,17 @@ export class Ragdolls implements RagdollController {
     return true;
   }
 
+  /** Keeps the centre of mass out of walls: moved back to where the world's actor capsule stops, its speed into the wall removed. */
+  private walls(struck:Struck,solver:RagdollSolver,from:number[]){
+    if(!struck.world)return;
+    const c=solver.centre(wallTo);
+    if(Math.hypot(c[0]-from[0],c[2]-from[2])<1e-4)return;
+    const ground=this.context.ground(from[0],from[2],from[1]+.7);
+    const out=struck.world.move(from[0],ground,from[2],c[0],c[2]);
+    const dx=out.x-c[0],dz=out.z-c[2];
+    if(Math.hypot(dx,dz)>.005)solver.push(dx,dz);
+  }
+
   /**
    * Moves the impact cue's body across the ground toward the ragdoll's centre, when the ground
    * there is the same walkable level (within FOLLOW_STEP). Returns false where it is not.
@@ -741,7 +740,7 @@ export class Ragdolls implements RagdollController {
     if(gap>FOLLOW_GAP)return false;
     const here=this.context.ground(struck.x,struck.z,struck.y+.7),there=this.context.ground(c[0],c[2],c[1]+.7);
     if(Math.abs(here-there)>FOLLOW_STEP)return false;
-    const k=Math.min(1-Math.exp(-dt/.2),FOLLOW_SPEED*dt/gap);
+    const k=Math.min(1,FOLLOW_SPEED*dt/gap);
     let x=struck.x+dx*k,z=struck.z+dz*k;
     // Against the world as the impact cue moves it: a wall or building between the two stops it.
     if(struck.world){
