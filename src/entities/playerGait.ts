@@ -5,8 +5,15 @@ import {BROW,EYE,MOUTH,blink} from './faces';
 import {drawDetailedFace} from './detailedFace';
 import {drawLeadHair,type LeadAppearance} from './leadAppearance';
 import {drawRefinedLeadFace} from './refinedLeadFace';
+import type {FootPlant,HandTarget,PlayerRig} from '../core/realismHooks';
+import type {Player} from './player';
 
 type Root = {x:number;y:number;z:number;yaw:number};
+type Writable<T> = {-readonly [K in keyof T]:T[K]};
+type RigState = Omit<Writable<PlayerRig>,'feet'|'hands'>&{
+  feet:[Writable<FootPlant>,Writable<FootPlant>];
+  hands:{left:Writable<HandTarget>|null;right:Writable<HandTarget>|null};
+};
 type Motion = {
   crouch:number;headBob:number;sway:number;roll:number;pitch:number;swing:number;counterYaw:number;
   hips:number;hipRoll:number;elbow:number;gaze:number;
@@ -38,6 +45,8 @@ const streetGestures={
   recoil:{duration:.44, left:-.96,right:-.96,elbow:.56,lean:-.18,twist:0},
 } as const;
 export type StreetGesture=keyof typeof streetGestures;
+
+const propAnchor={x:0,y:0,z:0,yaw:0,pitch:0,roll:0};
 
 function foot():Foot {
   return {x:0,y:0,z:0,yaw:0,pitch:0,lastX:0,lastY:0,lastZ:0,lastYaw:0,lastPitch:0,
@@ -88,11 +97,21 @@ export class PlayerGait {
   private current = motion();
   private previous = motion();
   private street?:{kind:StreetGesture;age:number;previousAge:number};
+  private previousPhase = .07;
+  private speed = 0;
+  private previousSpeed = 0;
+  private readonly hand = [{x:0,y:0,z:0},{x:0,y:0,z:0}];
+  private readonly rigState:RigState = {
+    x:0,y:0,z:0,yaw:0,ground:0,hip:.928,crouch:0,roll:0,pitch:0,sway:0,counterYaw:0,gaze:0,hipRoll:0,headBob:0,
+    swing:0,elbow:.27,airborne:false,landing:0,phase:0,speed:0,
+    feet:[{x:0,y:0,z:0,yaw:0,pitch:0,planted:true},{x:0,y:0,z:0,yaw:0,pitch:0,planted:true}],
+    hands:{left:null,right:null},gesture:null,gestureAmount:0,appearance:undefined as unknown as LeadAppearance,
+  };
 
   setGroundSampler(ground:(x:number,z:number)=>number){this.ground=ground}
 
   reset(root:Root) {
-    this.phase=.07;this.idleTime=0;this.landing=0;this.replantDelay=this.reverseStep=0;
+    this.phase=this.previousPhase=.07;this.speed=this.previousSpeed=0;this.idleTime=0;this.landing=0;this.replantDelay=this.reverseStep=0;
     this.headingX=this.headingZ=0;this.wasAirborne=this.wasMoving=false;
     this.current=motion();this.previous=motion();
     this.street=undefined;
@@ -114,6 +133,7 @@ export class PlayerGait {
   step(root:Root,dt:number,vx:number,vz:number,crouch:boolean,yawRate:number,forwardAccel:number,floor:number) {
     const motion=this.current;
     Object.assign(this.previous,motion);
+    this.previousPhase=this.phase;this.previousSpeed=this.speed;
     for(const f of this.feet) capture(f);
     if(this.street){
       const street=this.street,duration=streetGestures[street.kind].duration;
@@ -123,6 +143,7 @@ export class PlayerGait {
     }
 
     const speed=Math.hypot(vx,vz),moving=speed>(this.wasMoving?.09:.19),airborne=root.y>.012;
+    this.speed=speed;
     const cs=Math.cos(root.yaw),sn=Math.sin(root.yaw);
     const run=blend(2.15,4.15,speed),sprint=blend(4.15,7.2,speed),pace=blend(0,1.25,speed);
     const filter=1-Math.exp(-dt*12);
@@ -348,7 +369,76 @@ export class PlayerGait {
     out.headBob=LERP(this.previous.headBob,this.current.headBob,alpha);
   }
 
-  draw(m:Models,root:Root&{ground:number},alpha:number,appearance:LeadAppearance) {
+  /**
+   * The gait for one rendered frame, for a skinned body (read-only; the same
+   * object every call). Feet are listed [left, right]: the gait's second foot
+   * walks on the body's left (+x in the body frame).
+   */
+  rig(root:Root&{ground:number},alpha:number,appearance:LeadAppearance):PlayerRig {
+    const a=this.previous,b=this.current,r=this.rigState;
+    r.x=root.x;r.y=root.y;r.z=root.z;r.yaw=root.yaw;r.ground=root.ground;
+    r.hip=LERP(a.hips,b.hips,alpha);
+    r.crouch=LERP(a.crouch,b.crouch,alpha);
+    r.sway=LERP(a.sway,b.sway,alpha);
+    r.roll=LERP(a.roll,b.roll,alpha);
+    r.hipRoll=LERP(a.hipRoll,b.hipRoll,alpha);
+    r.gaze=LERP(a.gaze,b.gaze,alpha);
+    r.headBob=LERP(a.headBob,b.headBob,alpha);
+    r.swing=LERP(a.swing,b.swing,alpha);
+    r.elbow=LERP(a.elbow,b.elbow,alpha);
+    const street=this.street,gesture=street&&streetGestures[street.kind];
+    const progress=street&&gesture?LERP(street.previousAge,street.age,alpha)/gesture.duration:0;
+    const gestureAmount=gesture?blend(0,.31,progress)*(1-blend(.49,1,progress)):0;
+    r.pitch=LERP(a.pitch,b.pitch,alpha)+(gesture?.lean??0)*gestureAmount;
+    r.counterYaw=LERP(a.counterYaw,b.counterYaw,alpha)+(gesture?.twist??0)*gestureAmount;
+    r.airborne=root.y-root.ground>.012;
+    r.landing=clamp(this.landing/.063,0,1);
+    let step=this.phase-this.previousPhase;
+    if(step<-.5)step+=1;
+    const phase=this.previousPhase+step*alpha+.5;
+    r.phase=phase-Math.floor(phase);
+    r.speed=LERP(this.previousSpeed,this.speed,alpha);
+    for(let i=0;i<2;i++){
+      const f=this.feet[i],out=r.feet[1-i];
+      const lift=LERP(f.lastY,f.y,alpha);
+      out.x=LERP(f.lastX,f.x,alpha);out.z=LERP(f.lastZ,f.z,alpha);
+      out.y=LERP(f.lastGround,f.ground,alpha)+lift;
+      out.yaw=f.lastYaw+angleDelta(f.lastYaw,f.yaw)*alpha;
+      out.pitch=LERP(f.lastPitch,f.pitch,alpha);
+      out.planted=!r.airborne&&lift<.004&&!f.stepping&&f.settle===0&&f.catchUp===0&&
+        Math.abs(f.x-f.lastX)+Math.abs(f.z-f.lastZ)<.002;
+    }
+    r.gesture=street?.kind??null;
+    r.gestureAmount=gestureAmount;
+    r.appearance=appearance;
+    if(gesture&&gestureAmount>0){
+      // Hand targets from the same arm the primitive body draws, in world space.
+      const height=appearance.height??1,width=appearance.bodyWidth??1;
+      const lean=r.pitch,twist=r.counterYaw,roll=r.roll,sway=r.sway,swing=r.swing,crouch=r.crouch;
+      const chestX=sway-Math.sin(roll)*.193,chestY=r.hip+.34,chestZ=.017+Math.sin(lean)*.23;
+      const cs=Math.cos(root.yaw),sn=Math.sin(root.yaw);
+      for(let i=0;i<2;i++){
+        const side=i*2-1;
+        const shoulderX=chestX+side*.234,shoulderY=chestY+.135+side*roll*.13,shoulderZ=chestZ+side*twist*.23;
+        const naturalArm=-side*swing-crouch*.23-lean*.20;
+        const arm=LERP(naturalArm,i===0?gesture.left:gesture.right,gestureAmount);
+        const normalBend=r.elbow+Math.abs(swing)*.21+crouch*.17;
+        const bend=arm-LERP(normalBend,gesture.elbow,gestureAmount);
+        const elbowX=shoulderX+side*.036,elbowY=shoulderY-.263*Math.cos(arm),elbowZ=shoulderZ-.263*Math.sin(arm);
+        const x=(elbowX-side*.014)*width,y=(elbowY-.247*Math.cos(bend))*height,z=(elbowZ-.247*Math.sin(bend))*width;
+        const h=this.hand[i];
+        h.x=root.x+x*cs+z*sn;h.y=root.y+y;h.z=root.z-x*sn+z*cs;
+      }
+      r.hands.left=this.hand[1];r.hands.right=this.hand[0];
+    }else r.hands.left=r.hands.right=null;
+    return r;
+  }
+
+  draw(m:Models,root:Root&{ground:number},alpha:number,appearance:LeadAppearance,player?:Player) {
+    if(player&&m.skinned?.drawPlayer(player,this.rig(root,alpha,appearance))){
+      this.drawSkinnedProps(m,player);
+      return;
+    }
     const a=this.previous,b=this.current;
     const crouch=LERP(a.crouch,b.crouch,alpha);
     const hipRoll=LERP(a.hipRoll,b.hipRoll,alpha);
@@ -477,6 +567,15 @@ export class PlayerGait {
         m.part('lamp',handX,handY+.025,handZ+.147,.075,.075,.027,0xfbd275);
       }
     }
+  }
+
+  /** The gesture prop the primitive body holds, at the skinned hand. */
+  private drawSkinnedProps(m:Models,player:Player) {
+    if(this.street?.kind!=='pulse'||this.rigState.gestureAmount<=.35||!m.skinned?.anchor(player,'hand_r',propAnchor))return;
+    const p=propAnchor;
+    m.at(p.x,p.y,p.z,p.yaw,p.roll,p.pitch);
+    m.part('round',0,-.02,.07,.106,.090,.14,0x41c0bc,0,0,.08);
+    m.part('lamp',0,-.019,.142,.075,.075,.027,0xfbd275);
   }
 
   private drawLeg(m:Models,hx:number,hy:number,hz:number,ax:number,ay:number,az:number,pants:number,refined:boolean) {

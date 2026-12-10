@@ -187,6 +187,6 @@ export class Player extends Ped {
       super.draw(m,typeof alphaOrPose==='number'?riderPose:alphaOrPose);
       return;
     }
-    if(this.active) this.gait.draw(m,this.renderPose(alpha),alpha,wetSwimAppearance(this.heroAppearance,wetness));
+    if(this.active) this.gait.draw(m,this.renderPose(alpha),alpha,wetSwimAppearance(this.heroAppearance,wetness),this);
   }
 }
