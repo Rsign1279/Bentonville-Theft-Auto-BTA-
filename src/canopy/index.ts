@@ -215,13 +215,16 @@ export function createCanopy(context:WorldContext):WorldModule {
     frustum.setFromProjectionMatrix(projection)
     const visible = (tree: CanopyTree, radius: number) => {
       const d2 = (tree.x - p.x) ** 2 + (tree.z - p.z) ** 2
-      if (d2 < 196) return true
+      // Near trees stay cards even behind the camera: they cast the shadows that fall into view.
+      if (d2 < 1225) return true
       sphere.center.set(tree.x, tree.y + tree.height * .55, tree.z)
       sphere.radius = radius
       return frustum.intersectsSphere(sphere)
     }
+    // A generous margin keeps the trees just outside the view as cards, so a
+    // turn of the head shows no impostor-to-card swap at the screen edge.
     const nextCards = pickCards(grid, p.x, p.z, world.cardTrees, world.cardRange, cardSet,
-      i => visible(entries[i].tree, Math.max(entries[i].tree.height * .6, entries[i].tree.spread * 1.3)))
+      i => visible(entries[i].tree, Math.max(entries[i].tree.height * .85, entries[i].tree.spread * 2.2)))
     const nextShrubs = pickCards(shrubGrid, p.x, p.z, shrubLimits.cap, shrubLimits.range, shrubSet, i => {
       const s = shrubs[i]
       sphere.center.set(s.x, s.y + s.rise * .5, s.z)
