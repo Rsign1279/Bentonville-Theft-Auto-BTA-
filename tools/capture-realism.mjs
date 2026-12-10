@@ -76,7 +76,11 @@ async function capturePreset(browser, preset) {
   const fresh = async () => {
     if (session) { requests.push(...session.requests); await session.close(); }
     const t = Date.now();
-    session = await Session.open(browser, { baseUrl, preset, renderer, viewport, log });
+    // Page start can fail on a loaded machine (navigation or first-frame timeouts): retry once.
+    for (let attempt = 1; ; attempt++) {
+      try { session = await Session.open(browser, { baseUrl, preset, renderer, viewport, log }); break; }
+      catch (error) { if (attempt >= 2) throw error; log(preset, 'page start failed, retrying:', String(error).split('\n')[0]); }
+    }
     dirty = false;
     log(preset, `page ready in ${((Date.now() - t) / 1000).toFixed(1)} s`);
   };
@@ -84,10 +88,10 @@ async function capturePreset(browser, preset) {
     await fresh();
     const hooks = await session.hooks();
     Object.assign(record, { label, baseUrl, renderer, viewport, preset, hooks, capturedAt: new Date().toISOString() });
-    for (const id of selected) {
-      const scene = scenes[id];
+    for (let index = 0, retried = false; index < selected.length; index++) {
+      const id = selected[index], scene = scenes[id];
       if (dirty) await fresh();
-      const errorsBefore = session.errors.length;
+      const errorsBefore = session.errors.length, stallsBefore = session.stalls ?? 0;
       const started = Date.now();
       try {
         session.file = name => join(dir, `${name}.png`);
@@ -107,11 +111,19 @@ async function capturePreset(browser, preset) {
         const montagePath = result.montage ? await montage(dir, result.montage, files, 3) : null;
         record.scenes[id] = { group: scene.group, files: files.map(f => f.slice(dir.length + 1)), montage: montagePath?.slice(dir.length + 1),
           shotTimes: [...(result.taken ?? []).map(() => null), ...result.shots.map(s => s.at ?? 0)], camera: result.camera, metrics,
-          browserErrors: session.errors.slice(errorsBefore), wallSeconds: (Date.now() - started) / 1000 };
+          browserErrors: session.errors.slice(errorsBefore), clockStalls: (session.stalls ?? 0) - stallsBefore, wallSeconds: (Date.now() - started) / 1000 };
         delete record.skipped[id];
+        retried = false;
         log(preset, id, `${metrics.draws} draws ${metrics.triangles} tris ${metrics.textures} tex ${metrics.programs} prog`, `${record.scenes[id].wallSeconds.toFixed(1)} s`);
       } catch (error) {
         const reason = error instanceof SkipScene ? error.message : `error: ${error.stack || error}`;
+        if (!(error instanceof SkipScene) && !retried) {
+          // A crashed renderer or a stuck page gets one retry in a fresh page.
+          log(preset, id, 'failed, retrying in a fresh page:', reason.split('\n')[0]);
+          retried = true; dirty = true; index--;
+          continue;
+        }
+        retried = false;
         record.skipped[id] = reason;
         delete record.scenes[id];
         log(preset, id, 'SKIPPED', reason.split('\n')[0]);

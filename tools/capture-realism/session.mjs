@@ -55,16 +55,21 @@ export class Session {
     await page.clock.install();
     const session = new Session(context, page, baseUrl, log);
     session.forceEffects = forceEffects; session.preset = preset;
-    await page.goto(new URL(`/${query}`, baseUrl).href, { waitUntil: 'networkidle' });
-    await page.getByRole('button', { name: 'Start new game' }).click();
-    await page.waitForFunction(() => window.__game?.debug().screen === 'playing' && window.__game.debug().frames > 20, null, { polling: 250 });
-    await session.pause();
+    try {
+      await page.goto(new URL(`/${query}`, baseUrl).href, { waitUntil: 'networkidle' });
+      await page.getByRole('button', { name: 'Start new game' }).click();
+      await page.waitForFunction(() => window.__game?.debug().screen === 'playing' && window.__game.debug().frames > 20, null, { polling: 250 });
+      await session.pause();
+    } catch (error) {
+      await context.close().catch(() => {});
+      throw error;
+    }
     return session;
   }
 
-  async pause() {
+  async pause(ahead = 3000) {
     const now = await this.page.evaluate(() => Date.now());
-    await this.page.clock.pauseAt(now + 3000);
+    await this.page.clock.pauseAt(now + ahead);
   }
 
   hooks() {
@@ -79,8 +84,32 @@ export class Session {
   async step(n = 1, before) {
     for (let i = 0; i < n; i++) {
       if (before) await this.page.evaluate(before.fn, before.arg);
-      await this.page.clock.runFor(FRAME_MS);
+      await this.advance(FRAME_MS);
     }
+  }
+
+  frames() { return this.page.evaluate(() => window.__game.debug().frames); }
+
+  /**
+   * Advance the fake clock by `ms` (runFor, or fastForward when `jump`) and check that the
+   * game's requestAnimationFrame loop actually ran. Under load the paused fake clock has
+   * been seen to stop delivering the loop's frame callback; a short real-time resume and
+   * re-pause restarts it. Recoveries are counted in this.stalls.
+   */
+  async advance(ms, { jump = false } = {}) {
+    const before = await this.frames();
+    if (jump) await this.page.clock.fastForward(ms); else await this.page.clock.runFor(ms);
+    if (await this.frames() > before) return;
+    for (let attempt = 1; attempt <= 4; attempt++) {
+      this.stalls = (this.stalls ?? 0) + 1;
+      this.log?.(this.preset, `frame loop stalled; real-time nudge ${attempt}`);
+      await this.page.clock.resume();
+      await sleep(250 * attempt);
+      await this.pause(200);
+      await this.page.clock.runFor(FRAME_MS);
+      if (await this.frames() > before) return;
+    }
+    throw new Error('game frame loop does not advance under the fake clock');
   }
 
   clockSeconds() { return this.page.evaluate(() => window.__game.clock()); }
@@ -99,7 +128,7 @@ export class Session {
       if (coarse && remaining > .2) {
         const ms = Math.min(240, Math.floor((remaining - .15) * 1000 / FRAME_MS) * FRAME_MS);
         if (before) await this.page.evaluate(before.fn, before.arg);
-        await this.page.clock.fastForward(ms);
+        await this.advance(ms, { jump: true });
       } else await this.step(1, before);
     }
     throw new Error('Simulation clock did not advance');
@@ -115,8 +144,11 @@ export class Session {
         const r = window.__captureRenderer, g = window.__game;
         let realism = null;
         try { realism = typeof g.realism === 'function' ? g.realism() : null; } catch (e) { realism = { error: String(e) }; }
+        // realism().loading is { characters, vehicles, probe } booleans on r2-p0; older shapes are tolerated.
+        const loading = realism?.loading;
         const pending = realism && typeof realism === 'object'
-          ? (realism.loading === true || realism.pending > 0 || realism.assetsLoaded === false || realism.loaded === false || realism.ready === false)
+          ? (loading === true || (loading && typeof loading === 'object' && Object.values(loading).some(Boolean))
+            || realism.pending > 0 || realism.assetsLoaded === false || realism.loaded === false || realism.ready === false)
           : false;
         return { programs: r?.info.programs?.length ?? 0, textures: r?.info.memory.textures ?? 0, geometries: r?.info.memory.geometries ?? 0, pending };
       });
@@ -135,7 +167,7 @@ export class Session {
     for (let i = 0; i < frameSamples; i++) {
       if (before) await this.page.evaluate(before.fn, before.arg);
       const t0 = process.hrtime.bigint();
-      await this.page.clock.runFor(FRAME_MS);
+      await this.advance(FRAME_MS);
       times.push(Number(process.hrtime.bigint() - t0) / 1e6);
     }
     const sorted = [...times].sort((a, b) => a - b);
