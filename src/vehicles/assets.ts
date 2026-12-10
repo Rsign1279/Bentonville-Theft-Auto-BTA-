@@ -36,6 +36,8 @@ export type KindGeometry={
   lod1:{body:T.BufferGeometry};
   /** Paint half-width at the decal line and the paint roof top, for primitive decals on the glb body. */
   decal:{halfWidth:number;roof:number};
+  /** Driver door after mirrorDriverSide: hinge on +x, positive door angles swing out toward +x. */
+  door:{hingeX:number;hingeZ:number;sign:number};
   manifest:ManifestKind;
 };
 /** Wheel and caliper merged per level; the caliper keeps style 19 and does not spin. */
@@ -119,6 +121,54 @@ export function faceGlassOutward(geometry:T.BufferGeometry){
   return count;
 }
 
+/**
+ * The models hinge the driver door on -x (right), but the game seats the
+ * driver on +x (cockpit eye x=+.46, exit to +x first), and so does the
+ * modelled steering wheel. Mirrors the car in x so the opening door is on the
+ * driver's side, then puts the parts without a mirror twin in the cabin (the
+ * steering wheel and column) back on +x. Returns the count of kept vertices.
+ */
+export function mirrorDriverSide(geometry:T.BufferGeometry){
+  const p=geometry.getAttribute('position').array as Float32Array;
+  const q=geometry.getAttribute('normal').array as Float32Array;
+  const s=geometry.getAttribute('carStyle').array as Float32Array;
+  const index=geometry.getIndex()!.array;
+  const n=p.length/3;
+  // Connected parts: shared triangles or coincident (split) vertices.
+  const parent=new Int32Array(n);
+  for(let i=0;i<n;i++)parent[i]=i;
+  const root=(i:number)=>{while(parent[i]!==i){parent[i]=parent[parent[i]];i=parent[i]}return i};
+  const join=(a:number,b:number)=>{a=root(a);b=root(b);if(a!==b)parent[a]=b};
+  for(let t=0;t<index.length;t+=3){join(index[t],index[t+1]);join(index[t],index[t+2])}
+  const key=(x:number,i:number)=>`${Math.round(x*2000)},${Math.round(p[i*3+1]*2000)},${Math.round(p[i*3+2]*2000)}`;
+  const at=new Map<string,number>();
+  for(let i=0;i<n;i++){const k=key(p[i*3],i);const j=at.get(k);if(j===undefined)at.set(k,i);else join(i,j)}
+  // A cabin part (interior styles, not on the door) with no mirror twin stays put.
+  const parts=new Map<number,{cabin:boolean;count:number;twins:number}>();
+  for(let i=0;i<n;i++){
+    const r=root(i),style=Math.round(s[i*4]*255);
+    let part=parts.get(r);
+    if(!part)parts.set(r,part={cabin:true,count:0,twins:0});
+    part.cabin&&=(style===Style.interior||style===Style.interiorLight)&&s[i*4+1]<=.5;
+    part.count++;
+    if(at.has(key(-p[i*3],i)))part.twins++;
+  }
+  const keep=new Uint8Array(n);
+  let kept=0;
+  for(let i=0;i<n;i++){
+    const part=parts.get(root(i))!;
+    if(part.cabin&&part.twins<part.count*.5){keep[i]=1;kept++;continue}
+    p[i*3]=-p[i*3];q[i*3]=-q[i*3];
+  }
+  // Mirroring turns the winding; triangles never straddle a kept part.
+  for(let t=0;t<index.length;t+=3){
+    if(keep[index[t]])continue;
+    const b=index[t+1];index[t+1]=index[t+2];index[t+2]=b;
+  }
+  geometry.computeBoundingSphere();
+  return kept;
+}
+
 /** Paint half-width at the decal line (belt-.15 m) mid-car and the paint roof top. */
 export function decalSurface(body:T.BufferGeometry,belt:number){
   const p=body.getAttribute('position'),s=body.getAttribute('carStyle');
@@ -163,11 +213,13 @@ export async function parseKind(buffer:ArrayBuffer,kind:BodyKind,manifest:Manife
   const found=meshes(gltf.scene);
   const body0=bakeMesh(need(found,'body_lod0')),glass0=bakeMesh(need(found,'glass_lod0'));
   const body1=bakeMesh(need(found,'body_lod1')),glass1=bakeMesh(need(found,'glass_lod1'));
+  for(const geometry of [body0,glass0,body1,glass1])mirrorDriverSide(geometry);
   faceGlassOutward(glass0);faceGlassOutward(glass1);
   const lod1=mergeBaked([body1,glass1]);
   body1.dispose();glass1.dispose();
   disposeParsed(gltf.scene);
-  return {kind,lod0:{body:body0,glass:glass0},lod1:{body:lod1},decal:decalSurface(body0,belt),manifest};
+  const door={hingeX:-manifest.door.hinge[0],hingeZ:manifest.door.hinge[2],sign:-1};
+  return {kind,lod0:{body:body0,glass:glass0},lod1:{body:lod1},decal:decalSurface(body0,belt),door,manifest};
 }
 
 export async function parseWheel(buffer:ArrayBuffer):Promise<WheelGeometry>{
