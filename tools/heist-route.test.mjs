@@ -33,7 +33,7 @@ test('every route point is finite with sensible radius and speed', () => {
     assert.ok(to.length >= 2 && to.length <= 4, name)
     assert.ok(to.every(Number.isFinite), name)
     if (to[2] !== undefined) assert.ok(to[2] >= 2 && to[2] <= 7, `${name} radius`)
-    if (to[3] !== undefined) assert.ok(to[3] >= 4 && to[3] <= 20, `${name} speed`)
+    if (to[3] !== undefined) assert.ok(to[3] >= 2.5 && to[3] <= 20, `${name} speed`) // 2.5: the heist's last corner crawls past people
   }
   for (const name of Object.keys(allRoutes)) assert.ok(routeStarts[name], `${name} start`)
 })
