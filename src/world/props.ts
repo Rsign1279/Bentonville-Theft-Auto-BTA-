@@ -1,5 +1,8 @@
 import * as T from 'three'
-import {surfaceMaterial,setLighting} from '../core/remasterRendering'
+import {surfaceMaterial,streetMarkingMaterial,setLighting,setRoadLamps,type RoadLamp} from '../core/remasterRendering'
+import {realismBudget,type RealismTier} from '../core/graphics'
+import {waterDetailBus} from './waterSurfaces'
+import type {RoadDecals} from './roadDecals'
 import {lookControls} from '../core/lookControls'
 import {sunState} from '../core/sunState'
 import {skyReflective} from '../core/skyEnvironment'
@@ -47,6 +50,9 @@ const STONE=0xa79b88, IRON=0x344340
 const dummy=new T.Object3D(),up=new T.Vector3(0,1,0),v=new T.Vector3()
 const breakPose=new T.Matrix4(),breakStep=new T.Matrix4(),breakAxis=new T.Vector3(),breakMatrix=new T.Matrix4()
 const palette=new Map<number,T.Color>()
+const presetByTier=['low','medium','high','ultra'] as const
+/** Road decal range for a realism tier, read from the shared world budget. */
+function decalRange(tier:RealismTier){return realismBudget(presetByTier[tier],false,false).world.roadDecalRange}
 function col(value:number){let c=palette.get(value);if(!c){c=new T.Color(value);palette.set(value,c)}return c}
 function pitchedRoof(){
   const vertices=[-.5,-.5,-.5,.5,-.5,-.5,0,.5,-.5,-.5,-.5,.5,.5,-.5,.5,0,.5,.5]
@@ -204,6 +210,23 @@ export class Fabric implements BreakawayView {
   private refinedTrees?:ReadonlySet<number>
   private refinedBuildings=false
   private isWet=false
+  /**
+   * Round-three road detail: 0 Low (shipped look), 1 Medium, 2 High, 3 Ultra.
+   * game.ts hands the realism tier to the water views (attachRealism), and the
+   * water bus carries it here; the software renderer always stays at 0.
+   */
+  private roadTier:RealismTier=0
+  private streetRoad?:T.MeshBasicMaterial
+  private streetMarking?:T.MeshLambertMaterial
+  private readonly roadLamps:(RoadLamp&{key:string})[]=[]
+  private readonly roadLampKeys=new Set<string>()
+  private readonly lampView=new T.Vector3(Infinity,0,0)
+  private readonly lampDir=new T.Vector3()
+  private readonly lampPick:RoadLamp[]=[]
+  private lampStrength=-1
+  private decals?:RoadDecals
+  private decalsLoading=false
+  private roadCamera?:T.Camera
   tier:Tier='items'
   detail=false
   get hardwareDetail(){return !this.software}
@@ -237,8 +260,57 @@ export class Fabric implements BreakawayView {
     if(software)for(const k of ['paint','brick','stone','paving','window','lamp','facade','sash','sashLit'] as const){
       lightSoftwareWorldVertices(this.mat[k] as T.MeshLambertMaterial)
     }
-    if(software)this.facingBoxes=facingBoxGeometry()
     if(solids)breakaway.attachView(this)
+    if(software)this.facingBoxes=facingBoxGeometry()
+    else{
+      waterDetailBus.listen(level=>this.setRoadTier(level))
+      this.setRoadTier(waterDetailBus.level)
+    }
+  }
+  /** Medium and up: the street road material, wear decals and wet lamp streaks. */
+  setRoadTier(tier:RealismTier){
+    const next=(this.software?0:tier) as RealismTier
+    if(next===this.roadTier)return
+    this.roadTier=next
+    if(next>0){this.streetRoad??=surfaceMaterial('asphalt','street') as T.MeshBasicMaterial;this.streetMarking??=streetMarkingMaterial()}
+    if(next>0&&!this.decals&&!this.decalsLoading){
+      this.decalsLoading=true
+      import('./roadDecals').then(m=>{this.decals=new m.RoadDecals(this.scene)},error=>console.warn('Road decals unavailable',error))
+        .finally(()=>{this.decalsLoading=false})
+    }
+    if(next===0){this.decals?.update(this.roadCamera??new T.Camera(),0,false);setRoadLamps([],0);this.lampStrength=-1}
+    this.lastReach=-1
+    this.refreshSurfaces()
+  }
+  get roadDetail(){return {tier:this.roadTier,lamps:this.roadLamps.length,decals:this.decals?.stats??null,loading:this.decalsLoading}}
+  private addRoadLamp(x:number,z:number,height:number,color:number){
+    const key=`${Math.round(x*2)}:${Math.round(z*2)}`
+    if(this.roadLampKeys.has(key))return
+    this.roadLampKeys.add(key)
+    this.roadLamps.push({x,z,height,color:new T.Color(color),key})
+  }
+  /** The nearest lit bulbs ahead of the camera, nearest first, for the wet streaks. */
+  private updateRoadLamps(night:number,wet:number){
+    const strength=this.roadTier>0&&wet>.14&&night>.12?Math.min(1,(night-.12)/.5):0
+    const camera=this.roadCamera
+    if(!strength||!camera){if(this.lampStrength!==0){setRoadLamps([],0);this.lampStrength=0}return}
+    camera.getWorldDirection(v)
+    const p=camera.position
+    if(this.lampStrength===strength&&this.lampView.distanceToSquared(p)<.36&&this.lampDir.dot(v)>.995)return
+    this.lampView.copy(p);this.lampDir.copy(v);this.lampStrength=strength
+    const pick=this.lampPick,reach=80*80,scored:[number,RoadLamp][]=[]
+    for(const lamp of this.roadLamps){
+      const dx=lamp.x-p.x,dz=lamp.z-p.z,distance=dx*dx+dz*dz
+      if(distance>reach)continue
+      // Behind the camera a lamp's streak still reaches forward when it is near.
+      const ahead=(dx*v.x+dz*v.z)/Math.sqrt(distance+1e-6)
+      if(ahead<-.2&&distance>36)continue
+      scored.push([distance*(ahead<.3?2.5:1),lamp])
+    }
+    scored.sort((a,b)=>a[0]-b[0])
+    pick.length=0
+    for(let i=0;i<Math.min(8,scored.length);i++)pick.push(scored[i][1])
+    setRoadLamps(pick,strength)
   }
   shape(shape:Shape,x:number,y:number,z:number,w:number,h:number,d:number,color:number,surface:Surface='paint',yaw=0,roll=0,pitch=0,cell=-1){
     if(shape==='ball'&&Math.max(w,h,d)<.6)shape='bulb'
@@ -251,6 +323,9 @@ export class Fabric implements BreakawayView {
     if(!this.cosmetic&&!this.premiumDetail&&!alternate)this.recordSolid(shape,x,z,surface)
     if(!this.software&&surface==='lamp'&&dummy.position.y>=2.8&&dummy.position.y<8&&this.solids){
       registerRoadLight(this.scene,x,z,dummy.position.y,color,dummy.rotation.y)
+    }
+    if(!this.software&&surface==='lamp'&&dummy.position.y>=2.8&&dummy.position.y<=14&&this.solids&&Math.max(dummy.scale.x,dummy.scale.z)>=.3){
+      this.addRoadLamp(x,z,dummy.position.y,color)
     }
     if(this.software){
       if(surface==='glass'||surface==='turf'||surface==='concrete'||surface==='plaster'||surface==='metal'||surface==='marking')surface='paint'
@@ -411,6 +486,10 @@ export class Fabric implements BreakawayView {
   }
   stream(x:number,z:number,reach:number,camera?:T.Camera){
     if(this.breakItems.size)breakaway.frame(x,z,camera,performance.now()/1000)
+    if(camera){
+      this.roadCamera=camera
+      if(this.decals)this.decals.update(camera,this.roadTier>0?decalRange(this.roadTier):0,reach>1)
+    }
     const r=Math.min(1500,reach),projection=camera?camera.projectionMatrix.elements[0]:0
     if(camera)camera.getWorldDirection(this.dir)
     const sameProjection=Math.abs(projection-this.lastProjection)<=Math.abs(projection)*.009
@@ -596,8 +675,9 @@ export class Fabric implements BreakawayView {
       }
       return material
     }
-    if(b.surface==='road')return this.shadowsOn?(this.isWet&&this.wetRoad?this.wetRoad:this.mat.road):this.flatRoad
+    if(b.surface==='road')return this.shadowsOn?(this.isWet&&this.wetRoad?this.wetRoad:this.mat.road):this.roadTier>0&&this.streetRoad?this.streetRoad:this.flatRoad
     if(!this.shadowsOn){
+      if(b.surface==='marking'&&this.roadTier>0&&this.streetMarking)return this.streetMarking
       if(b.surface==='paving'&&b.shape==='tile')return this.flatPaving
       if(b.surface==='brick'||b.surface==='stone'||b.surface==='paving')return this.simpleSurfaces[b.surface]
     }
@@ -616,6 +696,7 @@ export class Fabric implements BreakawayView {
   shadows(enabled:boolean){this.shadowsOn=enabled&&!this.software;this.masonryShadows=enabled;this.lastReach=-1;this.refreshSurfaces()}
   updateLight(night:number,wet:number,time:number,groundLight?:T.Color){
     setLighting(wet,groundLight);
+    this.updateRoadLamps(night,wet)
     this.envelopeNight=.68*night
     if(this.envelopeMaterial)this.envelopeMaterial.emissiveIntensity=this.envelopeNight
     ;(this.mat.window as T.MeshLambertMaterial).emissiveIntensity=1.15*night
@@ -627,7 +708,7 @@ export class Fabric implements BreakawayView {
     const showWet=wet>.14
     if(showWet!==this.isWet){this.isWet=showWet;this.refreshSurfaces()}
     this.wetRoad?.color.setRGB(1-.36*wet,1-.32*wet,1-.26*wet)
-    if(groundLight){(this.flatRoad as T.MeshBasicMaterial).color.copy(groundLight);(this.flatPaving as T.MeshBasicMaterial).color.copy(groundLight)}
+    if(groundLight){(this.flatRoad as T.MeshBasicMaterial).color.copy(groundLight);(this.flatPaving as T.MeshBasicMaterial).color.copy(groundLight);this.streetRoad?.color.copy(groundLight)}
     const ns=Math.floor(time/8)%2===0
     if(ns!==this.nsGreen){
       this.nsGreen=ns
