@@ -169,3 +169,31 @@ test('with the style, overlapping pools share their light instead of compounding
   update(camera(), 1, 0, true)
   assert.deepEqual(peak(), [1, 1, 1])
 })
+
+test('room windows patch the lit-window batches and restore them untouched', async () => {
+  const lib = await load(`export {roomWindows} from './src/nightlights/rooms'; export {setFacadeWindowLight, facadeWindows} from './src/world/blockFacades'
+    export {Scene, Mesh, BoxGeometry, MeshLambertMaterial} from 'three'`)
+  const scene = new lib.Scene()
+  const material = new lib.MeshLambertMaterial({emissive: 0xffffff})
+  const original = shader => { shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance *= diffuseColor.rgb;') }
+  material.onBeforeCompile = original
+  const mesh = new lib.Mesh(new lib.BoxGeometry(), material)
+  mesh.name = 'City / face sashLit'
+  const other = new lib.Mesh(new lib.BoxGeometry(), new lib.MeshLambertMaterial())
+  other.name = 'City / box lamp'
+  scene.add(mesh, other)
+  const rooms = lib.roomWindows()
+  assert.equal(rooms.apply(scene), 1)
+  const shader = {uniforms: {}, vertexShader: '#include <common>\n#include <worldpos_vertex>', fragmentShader: '#include <common>\n#include <emissivemap_fragment>'}
+  material.onBeforeCompile(shader)
+  assert.match(shader.fragmentShader, /facadeRoom\(vRoomBay,vRoomPane\)/)
+  assert.ok(shader.uniforms.facadeLit && shader.uniforms.facadeTime)
+  assert.notEqual(material.customProgramCacheKey(), new lib.MeshLambertMaterial().customProgramCacheKey())
+  rooms.restore()
+  assert.equal(material.onBeforeCompile, original)
+  assert.equal(rooms.count, 0)
+  // Lit share follows the evening.
+  lib.setFacadeWindowLight(20.5, 0); const evening = lib.facadeWindows.lit.value
+  lib.setFacadeWindowLight(3.5, 0); const late = lib.facadeWindows.lit.value
+  assert.ok(evening >= .55 && evening <= .6 && late >= .35 && late < evening, `${evening} ${late}`)
+})
