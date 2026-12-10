@@ -10,6 +10,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 const BASE = '/public/characters/';
+const params = new URLSearchParams(location.search);
 const W = 360, H = 560;
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(1);
@@ -36,7 +37,15 @@ const tex = (f, srgb) => new Promise((res) => new THREE.TextureLoader().load(BAS
   t.anisotropy = 8; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; res(t);
 }));
 
+// ?real uses the game's own character material (bundled by face.mjs into /.review/material.js).
+const real = params.has('real') ? await import('/.review/material.js') : null;
 function makeMaterial(map, normalMap, tints) {
+  if (real) {
+    const m = real.createCharacterMaterial([0.55, 0.85, 0.85, 0.6, 0.6, 0.3, 0.8]);
+    m.map = map; m.normalMap = normalMap;
+    m.setTints(tints.map((h) => parseInt(h.replace('#', ''), 16)));
+    return m;
+  }
   const m = new THREE.MeshStandardMaterial({ map, normalMap, roughness: 0.75, metalness: 0, side: THREE.DoubleSide, alphaTest: 0.5 });
   const regionTint = { value: tints.map((h) => new THREE.Color(h)) };
   const rough = { value: [0.55, 0.85, 0.85, 0.6, 0.6, 0.3, 0.8] };
@@ -58,7 +67,6 @@ function makeMaterial(map, normalMap, tints) {
   return m;
 }
 
-const params = new URLSearchParams(location.search);
 const state = {};
 window.__init = async () => {
   state.manifest = await (await fetch(BASE + 'manifest.json')).json();
@@ -122,5 +130,6 @@ window.__shot = (view, height = 1.75, zoom = 1) => {
   return renderer.domElement.toDataURL('image/png');
 };
 window.__height = (vi) => state.manifest.variants[vi].height;
+Object.assign(window, { __THREE: THREE, __scene: scene, __sun: sun, __cam: cam, __renderer: renderer, __current: () => current });
 window.__ready = true;
 </script></body></html>

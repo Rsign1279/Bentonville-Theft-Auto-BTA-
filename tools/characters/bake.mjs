@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { readJson, sourceDir } from './lib/source.mjs';
 import { assembleVariant, prunedSkeleton, KEEP_JOINTS, REGIONS } from './lib/assemble.mjs';
-import { ATLAS, shelfPack, cropFor, bakeAlbedo, bakeNormal, fillEmpty, solidHairColor } from './lib/atlas.mjs';
+import { ATLAS, shelfPack, cropFor, bakeAlbedo, bakeNormal, fillEmpty, solidHairColor, finishEyeAlbedo } from './lib/atlas.mjs';
 import { ready as simplifierReady, simplifyMesh } from './lib/simplify.mjs';
 import { writeBodies, writeAnim, jointWorld } from './lib/write.mjs';
 import { loadClips, LOCOMOTION } from './lib/clips.mjs';
@@ -147,6 +147,7 @@ for (; scale > 0.2; scale *= 0.97) {
   placed = shelfPack(list);
   if (placed) break;
 }
+if (process.env.BAKE_RECTS) fs.writeFileSync(process.env.BAKE_RECTS, JSON.stringify(Object.fromEntries(placed)));
 log('atlas scale', scale.toFixed(3), [...pieces.values()].map((p) => `${p.key}:${p.w}x${p.h}`).join(' '));
 const albedo = Buffer.alloc(ATLAS * ATLAS * 4), normal = Buffer.alloc(ATLAS * ATLAS * 3);
 const covered = new Uint8Array(ATLAS * ATLAS);
@@ -165,6 +166,8 @@ for (const { a } of built) for (const part of a.parts) {
 for (const p of pieces.values()) {
   const r = placed.get(p.key); p.at = r;
   const a = await bakeAlbedo(p, r.w, r.h), nm = await bakeNormal(p, r.w, r.h);
+  const pupils = finishEyeAlbedo(p.key, a, r.w, r.h);
+  if (pupils !== undefined) log('iris pupils', pupils);
   const mask = p.mode === 'solid' ? null : texelMask(p, usedTris.get(p.key) || [], r.w, r.h, 2);
   for (let y = 0; y < r.h; y++) {
     a.copy(albedo, ((r.y + y) * ATLAS + r.x) * 4, y * r.w * 4, (y + 1) * r.w * 4);
@@ -179,7 +182,7 @@ const files = {};
 const save = async (name, buf) => { fs.writeFileSync(path.join(OUT, name), buf); files[name] = buf.length; };
 await save('atlas-2k.webp', await sharp(albedo, rawA).webp({ quality: 92, alphaQuality: 100, effort: 6, smartSubsample: true }).toBuffer());
 await save('atlas-1k.webp', await sharp(albedo, rawA).resize(1024, 1024, { kernel: 'lanczos3' }).webp({ quality: 88, alphaQuality: 100, effort: 6, smartSubsample: true }).toBuffer());
-await save('normal-1k.webp', await sharp(normal, { raw: { width: ATLAS, height: ATLAS, channels: 3 } }).resize(1024, 1024, { kernel: 'lanczos3' }).webp({ quality: 80, effort: 6 }).toBuffer());
+await save('normal-1k.webp', await sharp(normal, { raw: { width: ATLAS, height: ATLAS, channels: 3 } }).resize(1024, 1024, { kernel: 'lanczos3' }).webp({ quality: 92, effort: 6 }).toBuffer());
 
 /** Coverage of a piece's w x h bake by source-UV triangles (flat list u,v x3 per tri), dilated by `grow` px. */
 function texelMask(p, uvs, w, h, grow) {
