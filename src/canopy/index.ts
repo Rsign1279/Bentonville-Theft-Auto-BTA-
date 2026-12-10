@@ -284,6 +284,8 @@ export function createCanopy(context:WorldContext):WorldModule {
   }
 
   return {
+    /** ?verify debugging: the baked impostor atlas and batches. */
+    debug: () => ({atlas: impostorAtlas, impostors, hillImpostors, cards, scenery, renderer}),
     update(frame: WorldFrame) {
       if (budget.tier === 0) return
       if (!ready) {
