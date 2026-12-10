@@ -222,6 +222,21 @@ test('release hands the rig back at once and the pooled state is reused', () => 
   assert.equal(lone.active, 0);
 });
 
+test('release puts the rig back in its start pose (the clips never key the root rotation)', () => {
+  const ped = person(), rig = fakeRig();
+  const before = rig.bones.map(b => [b.position.clone(), b.quaternion.clone()]);
+  const dolls = new R.Ragdolls({ground: () => 0, person: () => ped});
+  ped.stun = 3; ped.impact = {x: 0, y: 1, z: 0, vx: 0, vy: 0, vz: 0, age: 0, phase: 'tumble', standYaw: 0, vehicle: null};
+  assert.ok(dolls.start(rig, {x: 0, y: .5, z: 0, vx: 0, vz: 10, strength: .4}));
+  for (let f = 0; f < 40; f++) { ped.impact.age += 1 / 60; dolls.step(rig, 1 / 60); }
+  assert.ok(rig.bones[0].quaternion.angleTo(before[0][1]) > .3, 'the ragdoll turned the root');
+  dolls.release(rig);
+  rig.bones.forEach((b, i) => {
+    assert.ok(b.quaternion.angleTo(before[i][1]) < 1e-6, `${b.name} rotation restored`);
+  });
+  assert.ok(rig.bones[0].position.distanceTo(before[0][0]) < 1e-9, 'root position restored');
+});
+
 test('wiring: characters attach the ragdoll, the budget caps it, get-up crouches keep the rig', () => {
   const index = readFileSync('src/characters/index.ts', 'utf8');
   assert.match(index, /actors\.setRagdoll\(createRagdolls\(/);
