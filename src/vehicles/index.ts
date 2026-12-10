@@ -163,7 +163,8 @@ export class VehicleBodies implements VehicleBodiesHook {
     this.paint.setHex(paint);
     if(patrol)this.paint2.setHex(patrolDark);
     else this.paint2.copy(this.paint).multiplyScalar(.55);
-    set.write(this.body,door,mask,manifest.door.hinge[0],manifest.door.hinge[2],this.paint,this.paint2);
+    const hinge=sets.geometry.door;
+    set.write(this.body,door*hinge.sign,mask,hinge.hingeX,hinge.hingeZ,this.paint,this.paint2);
 
     const wheelSet=wheels[lod];
     const odometerSpin=(pose.odometer??vehicle.odometer)/wheelRadius;

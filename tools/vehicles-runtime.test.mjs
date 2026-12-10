@@ -121,6 +121,21 @@ test('assets bake into float geometry placed like the manifest says', async () =
     assert.ok(ids.has(0) && ids.has(5), `${kind} LOD1 holds paint and glass`);
     assert.ok(g.decal.halfWidth > bodyStyles[kind].width * .4 && g.decal.halfWidth < bodyStyles[kind].width * .52, `${kind} decal width`);
     assert.ok(Math.abs(g.decal.roof - bodyStyles[kind].roof) < .12, `${kind} roof ${g.decal.roof}`);
+    // Driver door, its glass and the steering wheel all on +x (the game's driver side).
+    const side = (geometry, pick) => {
+      const p = geometry.getAttribute('position'), c = geometry.getAttribute('carStyle');
+      let sum = 0, n = 0;
+      for (let i = 0; i < p.count; i++) if (pick(c, i, p)) { sum += Math.sign(p.getX(i)); n++; }
+      return n ? sum / n : NaN;
+    };
+    const door = (c, i) => c.getY(i) > .5;
+    assert.equal(side(g.lod0.body, door), 1, `${kind} LOD0 door on +x`);
+    assert.equal(side(g.lod0.glass, door), 1, `${kind} LOD0 door glass on +x`);
+    assert.equal(side(g.lod1.body, door), 1, `${kind} LOD1 door on +x`);
+    const wheel = (c, i, p) => Math.round(c.getX(i) * 255) === 13 && c.getY(i) <= .5 && Math.abs(p.getX(i)) > .2
+      && Math.abs(p.getX(i)) < .65 && p.getY(i) > .75 && p.getZ(i) > -.2 && p.getZ(i) < .35;
+    assert.ok(side(g.lod0.body, wheel) > .2, `${kind} steering wheel stays on +x`);
+    assert.equal(g.door.hingeX, -entry.door.hinge[0]);
     // The shipped panes face the cabin; parsing turns them outward, so a second pass flips none.
     assert.equal(faceGlassOutward(g.lod0.glass), 0, `${kind} LOD0 glass faces out`);
     assert.equal(faceGlassOutward(g.lod1.body), 0, `${kind} LOD1 glass faces out`);
@@ -208,8 +223,9 @@ test('glb bodies draw through Vehicle.draw, place wheels, open the door, and fal
   car.beginDriverExit(1); car.braking = true;
   frame(1.5);
   const state = mesh('Glb Courier LOD0').geometry.getAttribute('carState');
-  assert.ok(state.getX(0) > .9 && state.getX(0) <= manifest.kinds.Courier.door.maxAngle);
-  assert.ok(Math.abs(state.getZ(0) - manifest.kinds.Courier.door.hinge[0]) < 1e-6);
+  // Mirrored to the driver's side: hinge on +x, negative angle swings the door out toward +x.
+  assert.ok(-state.getX(0) > .9 && -state.getX(0) <= manifest.kinds.Courier.door.maxAngle);
+  assert.ok(Math.abs(state.getZ(0) + manifest.kinds.Courier.door.hinge[0]) < 1e-6);
   assert.ok((state.getY(0) & Lamp.brake) !== 0);
   // Far away: no glb.
   car.x = 500; frame(3);

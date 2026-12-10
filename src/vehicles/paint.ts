@@ -134,7 +134,7 @@ if (carS <= 1) {
 } else if (carS == 6) {
   carAlbedo = vec3(0.80); carRough = 0.12; carMetal = 0.5;
 #ifdef CAR_PAINT
-  carEmit = vec3(1.0, 0.95, 0.86) * (carLamp(${bit('head')}) * 5.5 + carLamp(${bit('drl')}) * 0.7);
+  carEmit = vec3(1.0, 0.95, 0.86) * (carLamp(${bit('head')}) * 5.5 + carLamp(${bit('drl')}) * 0.4);
 #endif
 } else if (carS == 7) {
   carAlbedo = vec3(0.80); carMetal = 1.0; carRough = 0.16;
@@ -278,10 +278,15 @@ export function createCarMaterial(kind:CarMaterialKind){
     color:0xffffff,roughness:.5,metalness:0,clearcoat:1,clearcoatRoughness:.035,
   });
   material.name=`Vehicle ${kind}`;
+  // The shipped greenhouse (roof skin, pillars, window frames) is wound and lit
+  // facing the cabin. Drawing both sides (three flips the normal on back
+  // faces) shows it lit from outside.
+  material.side=T.DoubleSide;
   if(kind==='glass'){
+    // One pass for both sides: the panes are thin and never write depth.
+    material.forceSinglePass=true;
     material.transparent=true;
     material.depthWrite=false;
-    material.side=T.DoubleSide;
     material.blending=T.CustomBlending;
     material.blendSrc=T.OneFactor;
     material.blendDst=T.OneMinusSrcAlphaFactor;
