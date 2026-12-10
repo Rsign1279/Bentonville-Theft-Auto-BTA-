@@ -9,11 +9,12 @@ import {facadeWindows,windowGlowChunk} from '../world/blockFacades';
 
 type Patched={material:T.Material;onBeforeCompile:T.Material['onBeforeCompile'];cacheKey:T.Material['customProgramCacheKey']};
 
-/** Mesh names of the batches whose lit panes get rooms, with the emission scale for each. */
-const targets:Record<string,{key:string;gain:number}>={
-  'City / face sashLit':{key:'sash',gain:.78},
-  'City / box window':{key:'window',gain:.72},
+/** Batches whose lit panes get rooms ('City / <shape> <surface>'), with the emission scale for each surface. */
+const surfaces:Record<string,{key:string;gain:number}>={
+  sashLit:{key:'sash',gain:.78},
+  window:{key:'window',gain:.72},
 };
+const targetOf=(name:string)=>name.startsWith('City / ')?surfaces[name.slice(name.lastIndexOf(' ')+1)]:undefined;
 
 export function roomWindows(){
   const patched=new Map<T.Material,Patched>();
@@ -47,7 +48,7 @@ export function roomWindows(){
     apply(scene:T.Scene){
       for(const child of scene.children)scan(child);
       function scan(object:T.Object3D){
-        const target=targets[object.name];
+        const target=targetOf(object.name);
         if(target){
           const material=(object as T.Mesh).material as T.Material|T.Material[];
           for(const m of Array.isArray(material)?material:[material])patch(m,target.key,target.gain);
