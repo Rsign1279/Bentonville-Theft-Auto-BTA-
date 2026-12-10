@@ -134,10 +134,16 @@ export class ParkedCars {
   private readonly up=new T.Vector3(0,1,0);
   private readonly paint=new T.Color();
   private readonly paint2=new T.Color();
+  private readonly frustum=new T.Frustum();
+  private readonly projection=new T.Matrix4();
+  /** Bounds of a parked car (half its 4.6 m length) with room for its shadow at the frame edge. */
+  private readonly sphere=new T.Sphere(new T.Vector3(),3.4);
   private cap=0;range=0;shadowCast=false;
   private disposed=false;
   loading=true;failed=false;bytes=0;
+  /** Cars drawn this frame (in view); kept counts the selected set, in view or not. */
   count=0;solidCount=0;triangles=0;
+  get kept(){return this.drawn.size}
   /** Roof-rack bikes this frame: x,y,z,yaw,seed (drawn by the rider batch). */
   readonly bikes:number[]=[];
 
@@ -221,13 +227,22 @@ export class ParkedCars {
     return placed;
   }
 
-  update(eye:Readonly<{x:number;z:number}>,view:Readonly<{x:number;z:number}>|null,player:Readonly<{x:number;z:number}>,shown:boolean){
+  /**
+   * Picks the cars to keep (the cap nearest, view first) and writes only those inside
+   * the camera frustum into the batches: a kept car behind the camera costs nothing to
+   * draw but stays selected (and solid near the player) so turning round never pops it.
+   */
+  update(eye:Readonly<{x:number;z:number}>,view:Readonly<{x:number;z:number}>|null,player:Readonly<{x:number;z:number}>,shown:boolean,camera?:T.Camera){
     this.bikes.length=0;
     for(const kind of this.kinds.values())kind.set.count=0;
     this.count=0;this.triangles=0;
     if(!shown||!this.kinds.size||this.cap<=0){this.finish(false);this.syncSolids(player,false);return}
     pickParked(this.grid,eye,view,this.cap,this.range,18,this.drawn,this.pick);
     this.drawn.clear();
+    if(camera){
+      camera.updateMatrixWorld();
+      this.frustum.setFromProjectionMatrix(this.projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    }
     let shadow=0;
     for(const slot of this.pick){
       const placed=this.placement(slot);
@@ -235,6 +250,9 @@ export class ParkedCars {
       const kind=this.kinds.get(placed.kind)!;
       if(kind.set.count>=kind.set.capacity)continue;
       const y=this.context.ground(slot.x,slot.z);
+      this.drawn.add(slot);
+      this.sphere.center.set(slot.x,y+.8,slot.z);
+      if(camera&&!this.frustum.intersectsSphere(this.sphere))continue;
       this.quaternion.setFromAxisAngle(this.up,placed.yaw);
       this.position.set(slot.x,y,slot.z);
       this.matrix.compose(this.position,this.quaternion,this.scale);
@@ -248,7 +266,6 @@ export class ParkedCars {
       this.scale.set(1,1,1);
       this.shadows.setMatrixAt(shadow++,this.matrix);
       if(placed.bike)this.bikes.push(slot.x,y+kind.roof+.08,slot.z,placed.yaw,slot.seed);
-      this.drawn.add(slot);
       this.count++;
     }
     this.shadows.count=shadow;
