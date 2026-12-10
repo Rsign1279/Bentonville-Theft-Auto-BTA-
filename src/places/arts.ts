@@ -98,7 +98,7 @@ export function buildMomentary(k:Kit,c:BuildContext){
   for(const p of m.field){
     const y=g(p.x,p.z);
     k.cyl('matte',p.x,y,p.z,.035,p.h,0x2a2c2e,undefined,5);
-    k.bulb(p.x,y+p.h+.1,p.z,.14,0xe9e6dc,[0xffb35a,0xfff1d8,0x7fe3d8][p.tone]);
+    k.bulb(p.x,y+p.h+.12,p.z,.17,0xe9e6dc,[0xffb35a,0xfff1d8,0x7fe3d8][p.tone]);
   }
 
   // --- The Green: lawn stage with a shed roof, back wall sign, speakers and lights.

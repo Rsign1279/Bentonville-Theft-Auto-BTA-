@@ -41,7 +41,7 @@ export const momentary={
   stage:{x:512,z:468,w:6.5,d:11,h:1.05},
   green:{x0:488,x1:518,z0:442,z1:500},
   /** An original light-field installation on the lawn by 8th Street: slender poles with glowing tips. */
-  field:[401,404.3,407.6,410.9].flatMap((x,i)=>[531.5,536,540.5,545,549.5].map((z,j)=>({x:x+((i*7+j*3)%5-2)*.18,z:z+((i*3+j*5)%5-2)*.2,h:1.7+((i*5+j*7)%6)*.28,tone:(i+j)%3}))),
+  field:[401.5,404,406.5,409,411.5].flatMap((x,i)=>[530.5,533.5,536.5].map((z,j)=>({x:x+((i*7+j*3)%5-2)*.15,z:z+((i*3+j*5)%5-2)*.15+Math.sin(i*.9)*.6,h:.95+((i*5+j*7)%6)*.12,tone:(i+j)%3}))),
 };
 export const market={
   pergola:{x0:418,x1:478,z0:535,z1:543,h:3.7},
@@ -54,8 +54,8 @@ export const market={
 // ---------------------------------------------------------------------------
 // Museum entry lawn (C's museumEntry x 360..500, z -720..-585).
 export const museum={
-  stone:{x:418.6,z:-618.5,yaw:.3},
-  bollards:[[421,-598],[421,-604],[421,-610],[421,-628],[437,-600],[437,-606]] as const,
+  stone:{x:419.4,z:-625,yaw:.26},
+  bollards:[[421,-598],[421,-604],[421,-610],[421,-616],[421,-633],[437,-600],[437,-606]] as const,
   sculptures:[
     {x:409,z:-627,kind:'loop'},{x:397,z:-611,kind:'cairn'},{x:401,z:-643,kind:'spheres'},
     {x:445,z:-604,kind:'arch'},{x:461,z:-606,kind:'blades'},{x:389,z:-627,kind:'knot'},
@@ -84,7 +84,7 @@ const colerLine:Point[]=[{x:-963,z:965},{x:-1030,z:984},{x:-1100,z:1040}];
 // Greenway furniture: [segment index into greenwayPoints, t, offset, kind].
 export type GreenwayKind='blade'|'bench'|'repair'|'mural'|'mile'|'beacon';
 export const greenwayItems:readonly (readonly [number,number,number,GreenwayKind,string?])[]=[
-  [9,.065,3.7,'blade','blade-north'],[9,.16,-4.3,'bench'],[9,.235,3.5,'repair'],[9,.31,-6.1,'mural','mural-wheels'],
+  [9,.13,3.7,'blade','blade-north'],[9,.19,-4.3,'bench'],[9,.235,3.5,'repair'],[9,.31,-6.1,'mural','mural-wheels'],
   [9,.405,3.4,'beacon'],[9,.522,-3.4,'beacon'],[9,.6,-4.2,'bench'],[9,.72,-3.1,'mile','mile-2'],[9,.86,-4.3,'bench'],
   [8,.3,3.7,'blade','blade-south'],[8,.55,-4.3,'bench'],[8,.8,3.2,'mile','mile-1'],
   [12,.3,-3.6,'repair'],[11,.4,4.3,'bench'],[12,.5,3.2,'mile','mile-3'],

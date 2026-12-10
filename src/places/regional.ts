@@ -90,7 +90,7 @@ export function buildColer(k:Kit,c:BuildContext){
   // Wayfinding blade and the lot's P sign.
   {
     const b=coler.blade,f=frame(b.x,g(b.x,b.z),b.z,b.yaw);
-    k.box('matte',0,1.6,0,.2,3.2,.2,0x4a3524,f);
+    k.box('matte',0,1.6,0,.2,3.2,.2,0x6b4c32,f);
     k.box('matte',0,2.35,0,.62,1.15,.08,0x5b3f2a,f);
     k.panelIn(f,c.atlas.cell('blade-coler'),0,2.35,.045,.58,1.08,0,.25);
     k.panelIn(f,c.atlas.cell('blade-coler'),0,2.35,-.045,.58,1.08,Math.PI,.25);
@@ -113,7 +113,7 @@ export function buildColer(k:Kit,c:BuildContext){
   // A wayfinding blade where the loop leaves the trailhead, facing riders coming in.
   {
     const p=feat(0,.075,3.3),f=frame(p.x,p.y,p.z,p.yaw+Math.PI);
-    k.box('matte',0,1.6,0,.2,3.2,.2,0x4a3524,f);
+    k.box('matte',0,1.6,0,.2,3.2,.2,0x6b4c32,f);
     k.box('matte',0,2.35,0,.62,1.15,.08,0x5b3f2a,f);
     k.panelIn(f,c.atlas.cell('blade-coler'),0,2.35,.045,.58,1.08,0,.25);
     k.panelIn(f,c.atlas.cell('blade-coler'),0,2.35,-.045,.58,1.08,Math.PI,.25);
@@ -234,7 +234,7 @@ export function buildGreenway(k:Kit,c:BuildContext){
     const p=greenwaySpot(i,t,off),y=g(p.x,p.z),face=p.yaw+Math.sign(off)*Math.PI/2;
     if(kind==='blade'){
       const f=frame(p.x,y,p.z,p.yaw+Math.PI);
-      k.box('matte',0,1.6,0,.2,3.2,.2,0x4a3524,f);
+      k.box('matte',0,1.6,0,.2,3.2,.2,0x6b4c32,f);
       k.box('matte',0,2.35,0,.62,1.15,.08,0x5b3f2a,f);
       k.panelIn(f,c.atlas.cell(cell!),0,2.35,.045,.58,1.08,0,.25);
       k.panelIn(f,c.atlas.cell(cell!),0,2.35,-.045,.58,1.08,Math.PI,.25);
