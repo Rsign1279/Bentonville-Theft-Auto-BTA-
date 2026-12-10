@@ -8,7 +8,7 @@
 // lamp banners, plaques, a mural).
 import {frame,type Frame,type Kit,type Vec3} from './kit';
 import type {BuildContext} from './arts';
-import {awayFromWalton,beside,coler,greenwayItems,greenwaySpot,mainBlades,mainStreet,museum,walton} from './layout';
+import {awayFromWalton,beside,coler,greenwayCrossings,greenwayItems,greenwaySpot,mainBlades,mainStreet,museum,walton} from './layout';
 import {bench,bikeRack,bollard,boulder,concrete,darkTimber,galv,lightPole,limestone,picnicTable,planter,steel,timber,warm,warmWhite} from './props';
 
 const dirt=0x8a6b4b,dirtTop=0x9b7a55,corten=0x8b4a2b,stainless=0xc9ced0;
@@ -210,6 +210,15 @@ function skinny(k:Kit,p:{x:number;z:number;y:number;yaw:number},h:number){
 // Greenway furniture.
 export function buildGreenway(k:Kit,c:BuildContext){
   const g=c.ground;
+  // Zebra bands where the trail crosses a street: bars along the street, spaced across it.
+  for(const x of greenwayCrossings){
+    const nx=-x.uz,nz=x.ux,across=x.tx*nx+x.tz*nz,yaw=Math.atan2(x.ux,x.uz);
+    if(Math.abs(across)<.35)continue;
+    for(let s=-x.width/2+.55;s<=x.width/2-.5;s+=1.05){
+      const t=s/across,px=x.x+x.tx*t,pz=x.z+x.tz*t;
+      k.patch(px,pz,.5,4.2,yaw,0xe9e4d6,g,.035,6);
+    }
+  }
   for(const [i,t,off,kind,cell] of greenwayItems){
     const p=greenwaySpot(i,t,off),y=g(p.x,p.z),face=p.yaw+Math.sign(off)*Math.PI/2;
     if(kind==='blade'){

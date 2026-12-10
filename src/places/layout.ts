@@ -1,7 +1,7 @@
 // Round three, Package C: where every place puts things, as plain data (no
 // three.js), shared by the builders (index.ts) and the keep-out list (sites.ts).
 // World metres, x east, z south. Original names only (plan section 2.3).
-import {greenwayPoints,type Point} from '../world/mapData';
+import {edges,greenwayDetour,greenwayPoints,type Point} from '../world/mapData';
 
 export type PlaceId='momentary'|'market'|'museum'|'coler'|'greenway'|'walton'|'mainStreet';
 
@@ -89,6 +89,34 @@ export const greenwayItems:readonly (readonly [number,number,number,GreenwayKind
   [5,.3,3.7,'blade','blade-south'],[5,.5,4.3,'bench'],
 ];
 export function greenwaySpot(i:number,t:number,offset:number){return beside(greenwayPoints[i],greenwayPoints[i+1],t,offset)}
+
+/**
+ * Where the Greenway crosses a street: the crossing point, the street's unit
+ * direction (ux,uz), its width and the trail's unit direction. Zebra paint only
+ * (no solids), so it may sit on the carriageway.
+ */
+export const greenwayCrossings:readonly {x:number;z:number;ux:number;uz:number;width:number;tx:number;tz:number}[]=(()=>{
+  const line=[...greenwayPoints.slice(0,6),...greenwayDetour,...greenwayPoints.slice(8)];
+  const at=(id:string)=>{const [x,z]=id.split(':').map(Number);return {x,z}};
+  const out:{x:number;z:number;ux:number;uz:number;width:number;tx:number;tz:number}[]=[];
+  for(const e of edges){
+    if(e.kind==='trail')continue;
+    const a=at(e.a),b=at(e.b),ex=b.x-a.x,ez=b.z-a.z;
+    for(let i=1;i<line.length;i++){
+      const p=line[i-1],q=line[i],dx=q.x-p.x,dz=q.z-p.z,den=dx*ez-dz*ex;
+      if(Math.abs(den)<1e-6)continue;
+      const t=((a.x-p.x)*ez-(a.z-p.z)*ex)/den,u=((a.x-p.x)*dz-(a.z-p.z)*dx)/den;
+      if(t<0||t>1||u<0||u>1)continue;
+      const el=Math.hypot(ex,ez),tl=Math.hypot(dx,dz);
+      // Skip crossings at a junction (the junction box has its own markings).
+      if(u*el<e.width||(1-u)*el<e.width)continue;
+      const X=p.x+dx*t,Z=p.z+dz*t;
+      if(out.some(o=>Math.hypot(o.x-X,o.z-Z)<1))continue;
+      out.push({x:X,z:Z,ux:ex/el,uz:ez/el,width:e.width,tx:dx/tl,tz:dz/tl});
+    }
+  }
+  return out;
+})();
 
 // ---------------------------------------------------------------------------
 // Walton Blvd / US-71B strip (lots 13..75 m off x -360). Kerbs at x -369 and -351.
