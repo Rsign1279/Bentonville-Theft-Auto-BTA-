@@ -1959,7 +1959,7 @@ function draw(dt:number,interpolation:number){
       skyLight.update(weather.sunDirection,weather.horizonColor,outdoor?skyEnvironmentIntensity:0,renderTime);
       worldPostFX.setAtmosphere({sunDirection:weather.sunDirection,sunTint:weather.sunColor,haze:weather.fogColor,
         density:outdoor?.45*(1-.72*weather.night)*(1-.5*weather.wet)/Math.max(240,haze.far):0,height:0,falloff:62,
-        grade:outdoor?1-.95*weather.night:0,antialias:1});
+        grade:outdoor?1-.95*weather.night:0,antialias:1,wet:weather.wet,realism});
     }
     const reflectActors=puddles.update(weather.wet,camera,outdoor&&!graphics.software&&quality==='cinematic',cameraCut);
     frustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
