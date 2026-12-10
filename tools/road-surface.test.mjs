@@ -131,7 +131,10 @@ test('Medium lane paint wears only above Low, with its own program key', () => {
 
 test('the lake mirror fades with range so far shores do not float', () => {
   const water = source('src/world/waterSurfaces.ts');
-  assert.match(water, /float mirrorReach=kind<\.5\?1\.0-smoothstep\(80\.0,180\.0,range\):1\.0;/);
+  assert.match(water, /float mirrorReach=kind<\.5\?1\.0-smoothstep\(40\.0,90\.0,range\):1\.0;/);
   assert.match(water, /reflection=mix\(reflection,probe,probeWeight\*mirrorReach\);/);
   assert.match(water, /reflection=mix\(reflection,captured,inside\*planarWeight\*mirrorReach\);/);
+  // The environment map holds the far tree line too: far lake water reads it from above.
+  assert.match(water, /max\(ray\.y,\.11\*\(1\.0-mirrorReach\)\)/);
+  assert.match(water, /vec3 reflection=reflectedSky\(skyRay,roughness\);/);
 });
