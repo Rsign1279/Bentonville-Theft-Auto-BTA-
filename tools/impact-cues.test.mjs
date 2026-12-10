@@ -25,7 +25,7 @@ function throwPerson(speed, world = flat, {offset = 0, brake = 8} = {}) {
   const strength = cues.impactStrength(speed);
   const contacts = [];
   const body = new cues.StruckBody(ped, car, world, {x: 0, y: .5, z: 0, vx: 0, vz: speed, strength}, (kind, x, y, z, s) => contacts.push({kind, s}));
-  ped.impact = body; ped.stun = 3 + 1.1 * strength;
+  ped.impact = body; ped.stun = 3 + 1.4 * strength;
   car.vz *= .85;
   const track = [];
   for (let t = 0; ped.stun > 0 && t < 8; t += 1 / 60) {
@@ -94,6 +94,25 @@ test('walls stop a thrown body and off-centre strikes throw it wide', () => {
   assert.ok(contacts.some(c => c.kind === 'wall'));
   const wide = throwPerson(9, flat, {offset: .75});
   assert.ok(wide.ped.x < -.2, `thrown toward the open side: ${wide.ped.x}`);
+});
+
+test('a driver who keeps going sheds the body: over the roof at speed, off the side or swept aside when slow', () => {
+  const inside = (track, car) => track.filter(s => Math.abs(s.x - s.carX) < .9 && Math.abs(s.z - s.carZ) < 2 && s.y < .7).length;
+  for (const speed of [4.5, 9, 13, 19.5]) {
+    const ped = person(), car = courier(speed), track = [];
+    const body = new cues.StruckBody(ped, car, flat, {x: 0, y: .5, z: 0, vx: 0, vz: speed, strength: cues.impactStrength(speed)});
+    ped.impact = body; ped.stun = 3 + 1.4 * cues.impactStrength(speed); car.vz *= .85;
+    let lastOnCar = 0;
+    for (let t = 0; ped.stun > 0 && t < 8; t += 1 / 60) {
+      car.z += car.vz / 60; ped.stun -= 1 / 60; body.advance(ped, 1 / 60);
+      const u = body.z - car.z;
+      if (Math.abs(u) < 2.2 && Math.abs(body.x - car.x) < 1 && body.y > 1) lastOnCar = t;
+      track.push({x: body.x, z: body.z, y: body.y, carX: car.x, carZ: car.z});
+    }
+    assert.ok(lastOnCar < 1.4, `${speed} m/s: carried for ${lastOnCar.toFixed(2)} s`);
+    assert.ok(inside(track) < 24, `${speed} m/s: ${inside(track)} frames inside the moving car`);
+    assert.equal(body.phase, 'done');
+  }
 });
 
 function context(overrides = {}) {

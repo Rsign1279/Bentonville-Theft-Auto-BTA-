@@ -66,9 +66,9 @@ const COM=.98;                       // centre of mass above the soles at height
 const SPHERE_Y=[-.78,-.05,.68] as const;
 const SPHERE_R=[.13,.17,.15] as const;
 const INV_IXX=1/12.5,INV_IYY=1/1.3;  // about a horizontal axis / about the spine
-const GROUND_E=.16,GROUND_MU=.82,CAR_E=.12,CAR_MU=.25,WALL_E=.25;
+const GROUND_E=.16,GROUND_MU=.82,CAR_E=.12,CAR_MU=.15,WALL_E=.25;
 /** After this many seconds the striking vehicle stops being a surface once the body has left it. */
-const CAR_CONTACT_TIME=1.2;
+const CAR_CONTACT_TIME=.5;
 /** A body still riding the vehicle after CAR_CONTACT_TIME slides off its nearer side; never later than this. */
 const CAR_CONTACT_LIMIT=3;
 /** Seconds of the stand-up blend at the end of the stun. */
@@ -110,6 +110,7 @@ export class StruckBody implements PedImpactPose {
   standYaw=0;
   private still=0;private flail=0;private readonly sprawl:number;
   private readonly groundAt=[0,0,0];
+  private sweepX=0;private sweepZ=0;private sweepSeen=false;
   private carX=0;private carZ=0;private carVX=0;private carVZ=0;private carValid=false;private carTouch=0;
   private readonly shape:CarShape;
   private readonly cooldown={ground:0,car:0,wall:0};
@@ -234,6 +235,7 @@ export class StruckBody implements PedImpactPose {
       this.groundAt[i]=this.world.ground(this.x+p[0],this.z+p[2],this.y+p[1]+.6);
     }
     const fromX=this.x,fromZ=this.z;
+    this.sweep(dt);
     if(this.phase==='tumble'){
       const fast=Math.hypot(this.vx,this.vy,this.vz)+Math.hypot(this.wx,this.wy,this.wz)*.8;
       const steps=clamp(Math.ceil(fast*dt/.05),3,10),h=dt/steps;
@@ -243,6 +245,29 @@ export class StruckBody implements PedImpactPose {
       this.settle(dt,grounded);
     }else this.rest(dt);
     this.writePose(ped,dt);
+  }
+
+  /** A person down in a moving vehicle's path is swept toward its nearer side and rolled, not driven through. */
+  private sweep(dt:number){
+    const v=this.vehicle;
+    if(!v)return;
+    const moved=this.sweepSeen;this.sweepSeen=true;
+    const cvx=(v.x-this.sweepX)/dt,cvz=(v.z-this.sweepZ)/dt;this.sweepX=v.x;this.sweepZ=v.z;
+    if(!moved||!v.active||this.age<.3||this.y-this.startY>.75)return;
+    const fx=Math.sin(v.yaw),fz=Math.cos(v.yaw),sx=fz,sz=-fx,shape=this.shape;
+    const dx=this.x-v.x,dz=this.z-v.z,u=dx*fx+dz*fz,w=dx*sx+dz*sz;
+    if(u<-shape.length/2||u>shape.length/2+.55||Math.abs(w)>shape.width/2+.25)return;
+    const closing=(cvx-this.vx)*fx+(cvz-this.vz)*fz;
+    if(closing<.6)return;
+    const side=Math.sign(w)||(this.ped.variant%2?1:-1),lateral=(this.vx*sx+this.vz*sz)*side;
+    const want=Math.min(3.4,1+closing*.55),gain=1-Math.exp(-14*dt);
+    if(lateral<want){const add=(want-lateral)*gain;this.vx+=sx*side*add;this.vz+=sz*side*add}
+    // Carried a little along, and rolled over toward the open side.
+    const along=this.vx*fx+this.vz*fz,carAlong=cvx*fx+cvz*fz;
+    if(along<carAlong*.35){const add=(carAlong*.35-along)*gain;this.vx+=fx*add;this.vz+=fz*add}
+    const roll=lateral/.2;
+    this.wx+=(sz*side*roll-this.wx)*gain*.5;this.wz+=(-sx*side*roll-this.wz)*gain*.5;
+    if(this.phase==='rest'){this.phase='tumble';this.still=0}
   }
 
   private trackCar(dt:number){
@@ -268,7 +293,7 @@ export class StruckBody implements PedImpactPose {
       // Riding the hood: the car's sway works the body off the nearer side.
       const v=this.vehicle,sx=Math.cos(v.yaw),sz=-Math.sin(v.yaw);
       const side=Math.sign((this.x-v.x)*sx+(this.z-v.z)*sz)||(this.ped.variant%2?1:-1);
-      const push=4.5*h*clamp((this.age-CAR_CONTACT_TIME*.8)/.4,0,1);
+      const push=12*h*clamp((this.age-CAR_CONTACT_TIME*.8)/.25,0,1);
       this.vx+=sx*side*push;this.vz+=sz*side*push;
     }
     let grounded=false,groundHit=0,carHit=0,hitX=0,hitY=0,hitZ=0,carX=0,carY=0,carZ=0;
@@ -293,7 +318,7 @@ export class StruckBody implements PedImpactPose {
     }
     if(grounded){
       // Rolling resistance: a person does not roll like a log for long.
-      const roll=Math.exp(-2.4*h);this.wx*=roll;this.wy*=roll;this.wz*=roll;
+      const roll=Math.exp(-3.4*h);this.wx*=roll;this.wy*=roll;this.wz*=roll;
       const axis=this.rotate(0,1,0,false,p),along=this.wx*axis[0]+this.wy*axis[1]+this.wz*axis[2];
       const extra=along*(1-Math.exp(-6*h));
       this.wx-=axis[0]*extra;this.wy-=axis[1]*extra;this.wz-=axis[2]*extra;
@@ -561,7 +586,7 @@ export class ImpactCues implements ImpactCuesHook {
       (kind,x,y,z,closing)=>this.bodyContact(kind,x,y,z,closing,body));
     ped.impact=body;
     // Harder strikes keep the person down a little longer; 3 s stays the floor.
-    ped.stun=Math.max(ped.stun,3+1.1*strength);
+    ped.stun=Math.max(ped.stun,3+1.4*strength);
     this.bodies.push(body);
     this.counters.strikes++;
     const stop=this.hitStop(speed);
