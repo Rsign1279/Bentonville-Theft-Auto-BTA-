@@ -12,7 +12,11 @@ export type StreetLifeModule=WorldModule&{
   stageRiders():void;
 };
 
-export function createStreetLife(context:WorldContext):StreetLifeModule{
+export function createStreetLife(context:WorldContext):WorldModule{
+  return makeStreetLife(context);
+}
+
+function makeStreetLife(context:WorldContext):StreetLifeModule{
   let budget:RealismBudget=context.budget;
   let parked:ParkedCars|undefined;
   let riders:Riders|undefined;

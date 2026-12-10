@@ -34,7 +34,7 @@ const capacity={pills:200,frames:40,wheels:80};
 
 /** Unit capsule: radius .5, total height 2 (y -1..1). */
 function capsule(){
-  const g=new T.CapsuleGeometry(.5,1,3,8);
+  const g=new T.CapsuleGeometry(.5,1,2,8);
   g.deleteAttribute('uv');
   return g;
 }
@@ -83,9 +83,9 @@ function frameGeometry(){
 }
 function wheelGeometry(){
   const parts:T.BufferGeometry[]=[];
-  const tyre=new T.TorusGeometry(bike.wheel-.02,.02,6,24);tyre.deleteAttribute('uv');tyre.rotateY(Math.PI/2);
+  const tyre=new T.TorusGeometry(bike.wheel-.02,.02,5,20);tyre.deleteAttribute('uv');tyre.rotateY(Math.PI/2);
   parts.push(paint(tyre,0x1b1c1e));
-  const rim=new T.TorusGeometry(bike.wheel-.045,.011,4,24);rim.deleteAttribute('uv');rim.rotateY(Math.PI/2);
+  const rim=new T.TorusGeometry(bike.wheel-.045,.011,3,20);rim.deleteAttribute('uv');rim.rotateY(Math.PI/2);
   parts.push(paint(rim,0x9ea3a8));
   for(let i=0;i<4;i++){
     const spoke=new T.BoxGeometry(.004,(bike.wheel-.05)*2,.006);spoke.deleteAttribute('uv');spoke.rotateX(i*Math.PI/4);
@@ -133,6 +133,7 @@ export class Riders {
   private readonly projection=new T.Matrix4();
   private readonly sphere=new T.Sphere(new T.Vector3(),1.4);
   private staged=new Set<PathName>();
+  private readonly lastEye=new T.Vector3(1e9,0,0);
   private time=0;
   readonly counts={riders:0,joggers:0,drawn:0,down:0};
 
@@ -226,24 +227,35 @@ export class Riders {
       const far=Math.hypot(lead.x-eye.x,lead.z-eye.z)>260&&lead.x!==0;
       if(!w||far){this.groups.splice(i,1);continue}
     }
+    // A camera cut (teleport, cutscene, capture) re-stages the trails in view.
+    const jumped=this.lastEye.distanceTo(eye)>40;
+    this.lastEye.copy(eye);
     for(const w of want){
+      const stage=this.forceStage||jumped||!this.staged.has(w.path.name);
+      if(stage)for(let i=this.groups.length-1;i>=0;i--)if(this.groups[i].path===w.path)this.groups.splice(i,1);
       let have=this.groups.filter(g=>g.path===w.path).reduce((n,g)=>n+g.members.length,0);
       const at=nearestOnPath(w.path,eye.x,eye.z).s;
-      const first=this.forceStage||!this.staged.has(w.path.name);
-      let tries=0;
+      const forward=this.forwardAlong(w.path,at,frame.camera);
+      let tries=0,placed=0;
       while(have<w.count&&tries++<8){
-        const left=w.count-have;
+        const left=w.count-have,id=this.nextId;
         const kind:TravellerKind=w.path.name==='square'?'jog':
-          (w.path.name==='greenway'?(hash(this.nextId*7+3)<.3?'jog':'road'):(hash(this.nextId*7+3)<.25?'jog':'mtb'));
-        const size=kind==='road'?Math.min(left,hash(this.nextId)<.55?2:3):kind==='jog'?Math.min(left,hash(this.nextId+5)<.3?2:1):1;
-        const dir:1|-1=w.path.loop&&w.path.name==='coler'?(kind==='jog'?-1:1):(hash(this.nextId*3)<.5?1:-1);
-        // First sight of a trail: put people in view now. Later: out past the view, along the path.
-        const forward=this.forwardAlong(w.path,at,frame.camera);
-        const offset=first?forward*(14+tries*13+hash(this.nextId)*9):(hash(this.nextId*5)<.5?1:-1)*(150+hash(this.nextId*9)*60);
-        // Spawn so that the group travels toward the camera half the time.
-        const s=at+offset;
-        const towardCamera=Math.sign(at-s)||1;
-        const d:1|-1=w.path.name==='coler'||w.path.name==='square'?dir:(hash(this.nextId*11)<.6?towardCamera as 1|-1:dir);
+          (w.path.name==='greenway'?(hash(id*7+3)<.3?'jog':'road'):(hash(id*7+3)<.25?'jog':'mtb'));
+        const size=Math.min(left,kind==='road'?(hash(id)<.55?2:3):kind==='jog'?(hash(id+5)<.3?2:1):(hash(id+2)<.45?2:1));
+        let s:number,d:1|-1;
+        if(stage){
+          // In view now: the nearest group rides away from the camera, the next comes toward it, and so on.
+          const ahead=[10,22,36,52,70][Math.min(4,placed)]+hash(id*3)*5;
+          s=at+forward*ahead;
+          d=(placed%2===0?forward:-forward) as 1|-1;
+        }else{
+          // Out past the view along the path; most groups head toward the camera.
+          s=at+(hash(id*5)<.5?1:-1)*(150+hash(id*9)*60);
+          d=(hash(id*11)<.65?Math.sign(at-s)||1:Math.sign(s-at)||1) as 1|-1;
+        }
+        if(w.path.name==='coler')d=kind==='jog'?-1:1;
+        if(w.path.name==='square')d=1;
+        placed++;
         if(!w.path.loop&&(s<5||s>w.path.length-5)){have+=size;continue}
         this.spawn(w.path,s,d,kind,size);
         have+=size;

@@ -44,13 +44,46 @@ function simpleWheel(radius:number,width:number){
       const a=ring[i*2],b=ring[i*2+1],d=ring[i*2+2],e=ring[i*2+3];
       if(side>0)index.push(a,b,d,b,e,d);else index.push(a,d,b,b,d,e);
     }
-    const centre=vertex(side*half*.55,0,0,side,0,0,side>0?Style.rim:Style.underbody,1);
-    const disc:number[]=[];
-    for(let i=0;i<=segments;i++){
-      const a=i/segments*Math.PI*2;
-      disc.push(vertex(side*half*.9,Math.cos(a)*rim,Math.sin(a)*rim,side,0,0,side>0?Style.rim:Style.underbody,.85));
+    if(side<0){
+      const back=vertex(-half*.6,0,0,-1,0,0,Style.underbody,1),disc:number[]=[];
+      for(let i=0;i<=segments;i++){const a=i/segments*Math.PI*2;disc.push(vertex(-half*.9,Math.cos(a)*rim,Math.sin(a)*rim,-1,0,0,Style.underbody,.85))}
+      for(let i=0;i<segments;i++)index.push(back,disc[i+1],disc[i]);
+      continue;
     }
-    for(let i=0;i<segments;i++){if(side>0)index.push(centre,disc[i],disc[i+1]);else index.push(centre,disc[i+1],disc[i])}
+    // Outer face: a bright rim lip, a dark recess (brake shadow) and five spokes to a centre cap.
+    const lip=rim*.86,x0=half*.9,x1=half*.62;
+    const outer:number[]=[],inner:number[]=[],recess:number[]=[];
+    for(let i=0;i<=segments;i++){
+      const a=i/segments*Math.PI*2,cy=Math.cos(a),sz=Math.sin(a);
+      outer.push(vertex(x0,cy*rim,sz*rim,1,0,0,Style.rim,.9));
+      inner.push(vertex(x0,cy*lip,sz*lip,.6,-cy*.8,-sz*.8,Style.rim,.75));
+      recess.push(vertex(x1,cy*lip,sz*lip,1,0,0,Style.underbody,.35));
+    }
+    for(let i=0;i<segments;i++){
+      index.push(outer[i],outer[i+1],inner[i],inner[i],outer[i+1],inner[i+1]);
+      index.push(inner[i],inner[i+1],recess[i],recess[i],inner[i+1],recess[i+1]);
+    }
+    const hub=vertex(x1,0,0,1,0,0,Style.underbody,.3);
+    for(let i=0;i<segments;i++)index.push(hub,recess[i],recess[i+1]);
+    // Spokes: thin wedges from a cap at the centre out to the lip, standing proud of the recess.
+    const spokeX=half*.84;
+    for(let k=0;k<5;k++){
+      const a=k/5*Math.PI*2+.3,w=.16;
+      const p=[[a-w*.55,rim*.2],[a+w*.55,rim*.2],[a+w*.32,lip*.98],[a-w*.32,lip*.98]].map(([b,r])=>
+        vertex(spokeX,Math.cos(b)*r,Math.sin(b)*r,1,0,0,Style.rim,.95));
+      index.push(p[0],p[1],p[2],p[0],p[2],p[3]);
+    }
+    const capRing:number[]=[];
+    const cap=vertex(half*.88,0,0,1,0,0,Style.chrome,1);
+    for(let i=0;i<=8;i++){const a=i/8*Math.PI*2;capRing.push(vertex(spokeX,Math.cos(a)*rim*.24,Math.sin(a)*rim*.24,1,0,0,Style.rim,.95))}
+    for(let i=0;i<8;i++)index.push(cap,capRing[i],capRing[i+1]);
+  }
+  // Wind every triangle to face its vertex normals (the body material lights back faces flipped).
+  for(let t=0;t<index.length;t+=3){
+    const a=index[t]*3,b=index[t+1]*3,c=index[t+2]*3;
+    const ux=p[b]-p[a],uy=p[b+1]-p[a+1],uz=p[b+2]-p[a+2],vx=p[c]-p[a],vy=p[c+1]-p[a+1],vz=p[c+2]-p[a+2];
+    const fx=uy*vz-uz*vy,fy=uz*vx-ux*vz,fz=ux*vy-uy*vx;
+    if(fx*(n[a]+n[b]+n[c])+fy*(n[a+1]+n[b+1]+n[c+1])+fz*(n[a+2]+n[b+2]+n[c+2])<0){const k=index[t+1];index[t+1]=index[t+2];index[t+2]=k}
   }
   const g=new T.BufferGeometry();
   g.setAttribute('position',new T.Float32BufferAttribute(p,3));
