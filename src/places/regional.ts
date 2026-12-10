@@ -8,7 +8,7 @@
 // lamp banners, plaques, a mural).
 import {frame,type Frame,type Kit,type Vec3} from './kit';
 import type {BuildContext} from './arts';
-import {beside,coler,greenwayItems,greenwaySpot,mainStreet,museum,walton} from './layout';
+import {awayFromWalton,beside,coler,greenwayItems,greenwaySpot,mainBlades,mainStreet,museum,walton} from './layout';
 import {bench,bikeRack,bollard,boulder,concrete,darkTimber,galv,lightPole,limestone,picnicTable,planter,steel,timber,warm,warmWhite} from './props';
 
 const dirt=0x8a6b4b,dirtTop=0x9b7a55,corten=0x8b4a2b,stainless=0xc9ced0;
@@ -21,11 +21,11 @@ export function buildMuseum(k:Kit,c:BuildContext){
   k.box('matte',0,.85,0,5.2,1.3,1.0,limestone,f,{top:0xd9d0bc});
   for(let i=0;i<4;i++)k.box('matte',-2.6+i*1.73,.85,.505,.02,1.3,.02,0xb3a991,f);
   k.panelIn(f,c.atlas.cell('museum-stone'),0,.88,.515,4.9,1.22,0,.35);
-  k.patch(s.x,s.z+1.6,6.4,1.8,s.yaw,0x4a3a2c,g,.06,3);
-  for(let i=0;i<7;i++){const [x,,z]=[s.x-2.7+i*.9,0,s.z+1.6+((i*5)%3-1)*.25];k.sphere('matte',x,g(x,z)+.25,z,.36+((i*3)%4)*.05,[0x55703f,0x6a7f44,0x4e6a3c][i%3],4,7,.75)}
-  for(const sx of [-1.8,1.8])k.box('lit',s.x+sx,g(s.x,s.z)+.08,s.z+2.4,.3,.12,.2,0x6c6a64,undefined,{night:warmWhite});
+  {const [bx,,bz]=lp(f,0,0,1.6);k.patch(bx,bz,6.4,1.8,s.yaw,0x4a3a2c,g,.06,3)}
+  for(let i=0;i<7;i++){const [x,,z]=lp(f,-2.7+i*.9,0,1.6+((i*5)%3-1)*.25);k.sphere('matte',x,g(x,z)+.25,z,.36+((i*3)%4)*.05,[0x55703f,0x6a7f44,0x4e6a3c][i%3],4,7,.75)}
+  for(const sx of [-1.8,1.8]){const [x,,z]=lp(f,sx,0,2.4);k.box('lit',x,g(x,z)+.08,z,.3,.12,.2,0x6c6a64,undefined,{night:warmWhite})}
   // Lit bollards along the entry walks.
-  k.at(2,()=>{for(const [x,z] of [[420.5,-600],[420.5,-606],[420.5,-618],[420.5,-624],[437,-600],[437,-606]] as const)bollard(k,x,g(x,z),z)});
+  k.at(2,()=>{for(const [x,z] of museum.bollards)bollard(k,x,g(x,z),z)});
   // The art trail: six original abstract pieces on concrete plinths.
   for(const sc of museum.sculptures)k.at(2,()=>sculpture(k,c,sc.x,sc.z,sc.kind));
 }
@@ -292,9 +292,10 @@ function poleSign(k:Kit,c:BuildContext,x:number,z:number,cell:string){
 }
 
 function fuelStation(k:Kit,c:BuildContext){
-  const g=c.ground,s=walton.fuel,y=g(s.x,s.z);
-  k.patch(s.x+4,s.z+1,40,26,0,0x9b9a95,g,.05,4);
-  k.patch(-347,s.z+1,8,14,0,0x8f8e8a,g,.05,4);
+  const g=c.ground,s=walton.fuel,y=g(s.x,s.z),dir=awayFromWalton(s.x);
+  // Forecourt from the kerb (x -369 west, -351 east) out past the kiosk.
+  const kerb=dir<0?-369:-351,far=s.x+dir*15,fx=(kerb+far)/2;
+  k.patch(fx,s.z+.5,Math.abs(far-kerb),25,0,0x9b9a95,g,.05,4);
   for(const sx of [-1,1])for(const sz of [-1,1]){
     const x=s.x+sx*5.2,z=s.z+sz*3.4;
     k.box('matte',x,y+s.h/2,z,.45,s.h,.45,0xe8e6e0);
@@ -305,7 +306,7 @@ function fuelStation(k:Kit,c:BuildContext){
   k.box('matte',s.x,top+.45,s.z,s.w,.9,s.d,0xf2f0ea,undefined,{top:0xd8d6d0});
   k.box('matte',s.x,top+.2,s.z,s.w+.04,.22,s.d+.04,0x1e4a3c);
   k.box('lit',s.x,top-.02,s.z,s.w-.6,.04,s.d-.6,0xd9d8d2,undefined,{night:0xfff4dc});
-  k.panel(c.atlas.cell('ozark-fuel'),s.x-s.w/2-.03,top+.55,s.z,3.4,.85,-Math.PI/2,1);
+  k.panel(c.atlas.cell('ozark-fuel'),s.x-dir*(s.w/2+.03),top+.55,s.z,3.4,.85,-dir*Math.PI/2,1);
   k.panel(c.atlas.cell('ozark-fuel'),s.x,top+.55,s.z+s.d/2+.03,3.4,.85,0,1);
   k.panel(c.atlas.cell('ozark-fuel'),s.x,top+.55,s.z-s.d/2-.03,3.4,.85,Math.PI,1);
   c.light(s.x-2.6,s.z,s.h,0xfff1d6);c.light(s.x+2.6,s.z,s.h,0xfff1d6);
@@ -324,16 +325,17 @@ function fuelStation(k:Kit,c:BuildContext){
     for(const sz of [-1,1])k.cyl('matte',x,y+.2,s.z+sz*2.05,.09,.95,0xf0c419,undefined,6);
   }
   // Kiosk shop with a glass front toward the pumps.
-  const kx=s.x+11,kz=s.z+1;
+  // Kiosk shop behind the pumps, glass front toward them (toward Walton).
+  const kx=s.x+dir*11,kz=s.z+1,fr=kx-dir*3;
   k.box('matte',kx,y+1.8,kz,6,3.6,8,0xd9d2c3);
   k.box('matte',kx,y+3.75,kz,6.4,.3,8.4,0x1e4a3c);
-  k.box('lit',kx-3.02,y+1.5,kz,.06,2.2,6,0x3a4a50,undefined,{night:0xfff0cf});
-  for(let i=0;i<5;i++)k.box('matte',kx-3.06,y+1.5,kz-3+i*1.5,.06,2.3,.08,0x2a2c2d);
-  k.box('matte',kx-3.08,y+3.1,kz,.08,.6,5.6,0x1e4a3c);
-  k.panel(c.atlas.cell('ozark-fuel'),kx-3.13,y+3.1,kz,2.3,.58,-Math.PI/2,1);
+  k.box('lit',fr-dir*.02,y+1.5,kz,.06,2.2,6,0x3a4a50,undefined,{night:0xfff0cf});
+  for(let i=0;i<5;i++)k.box('matte',fr-dir*.06,y+1.5,kz-3+i*1.5,.06,2.3,.08,0x2a2c2d);
+  k.box('matte',fr-dir*.08,y+3.1,kz,.08,.6,5.6,0x1e4a3c);
+  k.panel(c.atlas.cell('ozark-fuel'),fr-dir*.13,y+3.1,kz,2.3,.58,-dir*Math.PI/2,1);
   k.at(2,()=>{
-    k.box('matte',kx-3.6,y+.5,kz+3.4,.9,1,.7,0x2f5aa8);
-    k.box('matte',kx-3.6,y+.6,kz-3.3,.7,1.2,.7,0xd9d8d2);
+    k.box('matte',fr-dir*.6,y+.5,kz+3.4,.9,1,.7,0x2f5aa8);
+    k.box('matte',fr-dir*.6,y+.6,kz-3.3,.7,1.2,.7,0xd9d8d2);
   });
 }
 
@@ -359,6 +361,8 @@ function feedStore(k:Kit,c:BuildContext){
   for(const sx of [-W/2+.4,-1.5,W/2-.4])k.box('matte',sx,1.8,D/2+3.1,.16,3.6,.16,darkTimber,f);
   k.box('matte',0,wall+.65,D/2+.25,9.4,1.65,.12,0x5a2618,f);
   k.panelIn(f,c.atlas.cell('feed-seed'),0,wall+.65,D/2+.32,9.0,1.6,0,.7);
+  // Painted wall sign on both gable ends (seen up and down the boulevard).
+  for(const e of [-1,1])k.panelIn(f,c.atlas.cell('feed-seed'),e*(W/2+.03),2.55,0,D*.82,D*.82*.1875,e*Math.PI/2,.2);
   k.box('lit',3,3.2,D/2+.1,.4,.2,.3,0x7a756a,f,{night:warmWhite});
   c.light(s.x+8,s.z,4,warm);
   k.at(2,()=>{
@@ -373,8 +377,8 @@ function feedStore(k:Kit,c:BuildContext){
 }
 
 function tireShop(k:Kit,c:BuildContext){
-  const s=walton.tire,y=c.ground(s.x,s.z),f=frame(s.x,y,s.z,Math.PI/2),W=s.d,D=s.w,h=s.h;
-  k.patch(s.x+5.2,s.z,8,s.d+3,0,0x8f8e8a,c.ground,.05,3);
+  const s=walton.tire,y=c.ground(s.x,s.z),dir=awayFromWalton(s.x),f=frame(s.x,y,s.z,-dir*Math.PI/2),W=s.d,D=s.w,h=s.h;
+  k.patch(s.x-dir*(D/2+4),s.z,8,s.d+3,0,0x8f8e8a,c.ground,.05,3);
   k.box('matte',0,h/2,0,W,h,D,0xd3cfc4,f);
   k.box('matte',0,h+.25,0,W+.3,.5,D+.3,0x1c2a3a,f);
   for(const bx of [-3.6,.6]){
@@ -496,6 +500,17 @@ export function buildMainStreet(k:Kit,c:BuildContext){
     k.panel(cell,x+toward*.46,y+3.45,z,.55,1.32,0,0);
     k.panel(cell,x+toward*.46,y+3.45,z,.55,1.32,Math.PI,0);
   });
+  // Green street-name blades: MAIN ST along Main Street, the cross street across it.
+  for(const b of mainBlades){
+    const y=g(b.x,b.z);
+    k.cyl('matte',b.x,y,b.z,.055,3.35,0x5d6366,undefined,6);
+    k.box('matte',b.x,y+3.38,b.z,.14,.06,.14,0x5d6366);
+    for(const [cell,h,along] of [[`street-main`,3.05,true],[`street-${b.cross}`,3.3,false]] as const){
+      const yaw=along?Math.PI/2:0;
+      k.box('matte',b.x,y+h,b.z,along?.03:1.16,.25,along?1.16:.03,0x1f6a45);
+      for(const sd of [-1,1])k.panel(c.atlas.cell(cell),b.x+(along?sd*.02:0),y+h,b.z+(along?0:sd*.02),1.12,.245,yaw+(sd>0?0:Math.PI),.15);
+    }
+  }
   // Mural on the blank north side wall facing Main Street.
   const m=mainStreet.mural,my=g(m.x,m.z);
   k.panel(c.atlas.cell('mural-hills'),m.x,my+m.y+m.h/2,m.z,m.w,m.h*1.0,m.yaw,0);

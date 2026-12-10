@@ -52,7 +52,8 @@ export const market={
 // ---------------------------------------------------------------------------
 // Museum entry lawn (C's museumEntry x 360..500, z -720..-585).
 export const museum={
-  stone:{x:416.5,z:-612,yaw:.06},
+  stone:{x:418.6,z:-618.5,yaw:.3},
+  bollards:[[421,-598],[421,-604],[421,-610],[421,-628],[437,-600],[437,-606]] as const,
   sculptures:[
     {x:409,z:-627,kind:'loop'},{x:397,z:-611,kind:'cairn'},{x:401,z:-643,kind:'spheres'},
     {x:445,z:-604,kind:'arch'},{x:461,z:-606,kind:'blades'},{x:389,z:-627,kind:'knot'},
@@ -92,13 +93,14 @@ export function greenwaySpot(i:number,t:number,offset:number){return beside(gree
 // ---------------------------------------------------------------------------
 // Walton Blvd / US-71B strip (lots 13..75 m off x -360). Kerbs at x -369 and -351.
 export const walton={
-  fuel:{x:-331,z:80.5,w:15,d:11,h:5.3},
+  // Corner fuel station on the west side, just past the Central Avenue junction.
+  fuel:{x:-378,z:54.5,w:15,d:11,h:5.3},
   feed:{x:-381.5,z:77.5,w:13,d:19,h:6.4},
-  tire:{x:-381,z:57,w:12,d:15,h:5.6},
+  tire:{x:-336,z:82,w:12,d:15,h:5.6},
   corral:{x0:-346,x1:-309,z0:176,z1:218},
   chapel:{x:-338,z:-100,w:11,d:17,h:6.5},
   monument:{x:-345,z:662,yaw:Math.PI},
-  poles:[[-345.5,92,'ozark-fuel'],[-371.5,90,'feed-seed'],[-371.5,53,'hilltop-tire'],[-346.5,178,'truck-corral']] as const,
+  poles:[[-371.5,65.5,'ozark-fuel'],[-371.5,90,'feed-seed'],[-345.5,94,'hilltop-tire'],[-346.5,178,'truck-corral']] as const,
 };
 
 // ---------------------------------------------------------------------------
@@ -136,6 +138,13 @@ export const mainStreet={
   for(const [x,z] of [[44.6,112],[27.4,175],[44.6,250],[27.4,318],[44.6,398],[27.4,450]] as const)mainStreet.racks.push({x,z});
 }
 
+/** Street-name blades on the two corners of each Main Street junction that carry no signal post. */
+export const mainBlades:readonly {x:number;z:number;cross:string}[]=([[103,'birch'],[166,'cedar'],[240,'park'],[388,'pine']] as const)
+  .flatMap(([z,cross])=>[-1,1].map(s=>({x:36+s*7.05,z:z-s*7.05,cross})));
+
+/** +1 when x is east of Walton Blvd's centre line (x -360), -1 when west: the direction away from the road. */
+export const awayFromWalton=(x:number)=>x>-360?1:-1;
+
 /** Every placement, by place. */
 export function placements():Placement[]{
   const out:Placement[]=[];
@@ -161,7 +170,7 @@ export function placements():Placement[]{
   const s=museum.stone;
   out.push(P('museum','entry stone',s.x,s.z,5.2,1.1,1.55,s.yaw));
   for(const sc of museum.sculptures)out.push(P('museum',`sculpture ${sc.kind}`,sc.x,sc.z,2.4,2.4,1,0,true,2));
-  for(const [x,z] of [[420.5,-600],[420.5,-606],[420.5,-618],[420.5,-624],[437,-600],[437,-606]])out.push(P('museum','bollard light',x,z,.24,.24,.95,0,true,2,'cylinder'));
+  for(const [x,z] of museum.bollards)out.push(P('museum','bollard light',x,z,.24,.24,.95,0,true,2,'cylinder'));
 
   const c=coler;
   out.push(P('coler','kiosk',c.kiosk.x,c.kiosk.z,3.4,1.6,3.3,c.kiosk.yaw));
@@ -198,7 +207,7 @@ export function placements():Placement[]{
   // The fuel canopy roof stands on four columns; cars pass under it.
   for(const sx of [-1,1])for(const sz of [-1,1])out.push(P('walton','fuel canopy column',w.fuel.x+sx*5.2,w.fuel.z+sz*3.4,.45,.45,w.fuel.h,0,true,1));
   for(const sx of [-1,1])out.push(P('walton','pump island',w.fuel.x+sx*2.6,w.fuel.z,1.2,4.4,1.7));
-  out.push(P('walton','fuel kiosk',w.fuel.x+11,w.fuel.z+1,6,8,3.6));
+  out.push(P('walton','fuel kiosk',w.fuel.x+awayFromWalton(w.fuel.x)*11,w.fuel.z+1,6,8,3.6));
   out.push(P('walton','feed store',w.feed.x,w.feed.z,w.feed.w,w.feed.d,w.feed.h));
   out.push(P('walton','tire shop',w.tire.x,w.tire.z,w.tire.w,w.tire.d,w.tire.h));
   out.push(P('walton','corral office',-318,224,7,5,3.2));
@@ -209,6 +218,7 @@ export function placements():Placement[]{
   for(const g of mainStreet.planters)out.push(P('mainStreet','limestone planter',g.x,g.z,1.3,1.3,.75,0,true,2));
   for(const r of mainStreet.racks)out.push(P('mainStreet','bike rack',r.x,r.z,.9,.12,.9,0,false,2));
   for(const q of mainStreet.plaques)out.push(P('mainStreet','historic plaque',q.x,q.z,.5,.2,1.6,0,false,2));
+  for(const b of mainBlades)out.push(P('mainStreet','street blade',b.x,b.z,.12,.12,3.3,0,false,1,'cylinder'));
   return out;
 }
 

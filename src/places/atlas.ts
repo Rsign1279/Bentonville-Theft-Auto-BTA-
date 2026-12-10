@@ -260,6 +260,21 @@ const pennants:Spec={id:'pennants',w:512,h:64,draw:(g,W,H)=>{
   for(let i=0;i<16;i++){g.fillStyle=cols[i%3];g.beginPath();g.moveTo(i*W/16,0);g.lineTo((i+1)*W/16,0);g.lineTo((i+.5)*W/16,H*.95);g.closePath();g.fill()}
 }};
 
+/** Green street-name blade (white border, white type), as on signalised corners. */
+function streetBlade(text:string):Spec{
+  return {id:`street-${text.split(' ')[0].toLowerCase()}`,w:512,h:112,draw:(g,W,H)=>{
+    g.fillStyle='#1f6a45';rounded(g,0,0,W,H,H*.1);g.fill();
+    g.strokeStyle='#f4f4ee';g.lineWidth=H*.05;rounded(g,H*.08,H*.08,W-H*.16,H-H*.16,H*.08);g.stroke();
+    g.fillStyle='#f7f7f2';g.textBaseline='middle';
+    const [name,kind]=text.split(' ');
+    const s=fit(g,name,H*.62,W*.62,'700',SANS,H*.02);g.font=`700 ${s}px ${SANS}`;
+    const nw=g.measureText(name).width,kw=(g.font=`700 ${s*.5}px ${SANS}`,g.measureText(kind).width);
+    const x0=(W-nw-kw-H*.15)/2;
+    g.textAlign='left';g.font=`700 ${s}px ${SANS}`;g.fillText(name,x0,H*.55);
+    g.font=`700 ${s*.5}px ${SANS}`;g.fillText(kind,x0+nw+H*.15,H*.42);
+  }};
+}
+
 /** Cells as authored, before the fit scale below. */
 const authored:readonly Spec[]=[
   // Momentary
@@ -302,6 +317,7 @@ const authored:readonly Spec[]=[
   welcome,pennants,
   // Main Street
   banner('banner-green','#2f5a45'),banner('banner-blue','#2b4f6e'),historic,
+  ...(['MAIN ST','BIRCH ST','CEDAR ST','PARK AVE','PINE ST'] as const).map(t=>streetBlade(t)),
   // Murals
   muralHills,muralWheels,
 ];
@@ -319,7 +335,7 @@ export function atlasText():string[]{
     'COLER PRESERVE','TRAILHEAD · RIDE · HIKE · RUN','CREEKSIDE COFFEE','RIDE RIGHT','START  ·  FLOW LINE','COLER TRAILS',
     'GREENWAY','Crystal Bridges','Downtown Square','Compton Gardens','8th Street Market','Coler Preserve','BIKE FIX STATION',
     'TRAIL XING','OZARK FUEL','BENTON FEED & SEED','HILLTOP TIRE','71 TRUCK CORRAL','OAK HILL CHAPEL','WELCOME TO',
-    'BENTONVILLE','ARKANSAS','DOWNTOWN','HISTORIC',
+    'BENTONVILLE','ARKANSAS','DOWNTOWN','HISTORIC','MAIN ST','BIRCH ST','CEDAR ST','PARK AVE','PINE ST',
   ];
 }
 
