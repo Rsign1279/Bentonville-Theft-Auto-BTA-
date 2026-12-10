@@ -11,6 +11,7 @@ import type {VisitStaticShadowPool} from '../core/staticShadowBatches'
 import type {SolidWorld} from './solidWorld'
 import {registerRoadLight} from './roadLights'
 import {foliageTiles,photographicTile} from './foliageTiles'
+import {breakaway,type BreakawayKind,type BreakawayView} from './breakaway'
 
 const signalCells={greenNS:0,redNS:1,greenEW:2,redEW:3} as const
 type Signal=keyof typeof signalCells
@@ -39,11 +40,12 @@ function sunGlass<M extends T.Material>(material: M) {
 }
 type Bucket={shape:Shape;surface:BatchSurface;pool?:T.InstancedMesh;items:Item[];next:Item[];cap:number;boxFaces?:{view:T.Vector3;ortho:boolean};faces?:Int8Array}
 type ModelVariant=number|{x:number;z:number;distanceSq:number;refined:boolean}
-type Item={b:Bucket;m:Float32Array;c:T.Color;cell:number;radius:number;variant?:ModelVariant}
+type Item={b:Bucket;m:Float32Array;c:T.Color;cell:number;radius:number;variant?:ModelVariant;base?:Float32Array}
 type Tier='items'|'detail'|'mid'|'proxy'
 type Chunk={x:number;z:number;items:Item[];detail:Item[];mid:Item[];proxy:Item[];bounds:T.Box3}
 const STONE=0xa79b88, IRON=0x344340
 const dummy=new T.Object3D(),up=new T.Vector3(0,1,0),v=new T.Vector3()
+const breakPose=new T.Matrix4(),breakStep=new T.Matrix4(),breakAxis=new T.Vector3(),breakMatrix=new T.Matrix4()
 const palette=new Map<number,T.Color>()
 function col(value:number){let c=palette.get(value);if(!c){c=new T.Color(value);palette.set(value,c)}return c}
 function pitchedRoof(){
@@ -164,7 +166,7 @@ class Letterpress {
     g.restore();this.map.needsUpdate=true;return n
   }
 }
-export class Fabric {
+export class Fabric implements BreakawayView {
   chunks=new Map<string,Chunk>()
   private readonly premiumChunks=new Map<string,Chunk>()
   private readonly refinedChunks=new Map<string,Chunk>()
@@ -192,6 +194,9 @@ export class Fabric {
   private readonly signalColors=[0x76e6ad,0x412d29,0x1c3933,0xff7764].map(color=>new T.Color(color))
   private nsGreen=true
   private shadowsOn=false
+  /** Break-away piece being drawn (-1: none) and the instances of each piece. */
+  private breakGroup=-1
+  private readonly breakItems=new Map<number,Item[]>()
   private physicalSurfaces=false
   private cosmetic=false
   private premiumDetail=false
@@ -233,6 +238,7 @@ export class Fabric {
       lightSoftwareWorldVertices(this.mat[k] as T.MeshLambertMaterial)
     }
     if(software)this.facingBoxes=facingBoxGeometry()
+    if(solids)breakaway.attachView(this)
   }
   shape(shape:Shape,x:number,y:number,z:number,w:number,h:number,d:number,color:number,surface:Surface='paint',yaw=0,roll=0,pitch=0,cell=-1){
     if(shape==='ball'&&Math.max(w,h,d)<.6)shape='bulb'
@@ -266,6 +272,11 @@ export class Fabric {
     c.bounds.expandByPoint(v.set(x-rx,m[13]-ry,z-rz));c.bounds.expandByPoint(v.set(x+rx,m[13]+ry,z+rz))
     const item:Item={b,m:new Float32Array(m),c:col(color),cell,radius:Math.hypot(rx-5,ry-3,rz-5)}
     if(this.modelVariant!==undefined)item.variant=this.modelVariant
+    if(this.breakGroup>=0){
+      item.base=item.m.slice()
+      const group=this.breakItems.get(this.breakGroup)
+      if(group)group.push(item);else this.breakItems.set(this.breakGroup,[item])
+    }
     c[this.detail?'detail':this.tier].push(item)
   }
   private recordSolid(shape:Shape,x:number,z:number,surface:Surface){
@@ -286,6 +297,7 @@ export class Fabric {
     const m=matrix.elements
     const halfY=(Math.abs(m[1])+Math.abs(m[5])+Math.abs(m[9]))/2,top=m[13]+halfY
     if(top<.16||m[13]-halfY>11||w*h*d<.016||Math.min(w,h,d)<.039)return
+    if(this.breakGroup>=0)breakaway.part(this.breakGroup,m[12],m[13],m[14])
     if(shape==='taper'){
       solids.cylinder(matrix)
     }else if(shape==='post'){
@@ -320,6 +332,37 @@ export class Fabric {
   }
   refinedRoof(x:number,y:number,z:number,w:number,h:number,d:number,yaw:number,cell:number,tint:number){
     this.shape('houseGable',x,y,z,w,h,d,tint,'envelope',yaw,0,0,cell)
+  }
+  /**
+   * Draws one piece of street furniture that a hard hit knocks flat (breakaway.ts).
+   * Its instances and colliders are remembered; a piece that does not qualify is drawn as usual.
+   */
+  breakable(kind:BreakawayKind,x:number,z:number,y:number,radius:number,height:number,draw:()=>void){
+    const previous=this.breakGroup
+    this.breakGroup=breakaway.begin(kind,x,z,y,radius,height)
+    try{draw()}finally{breakaway.end();this.breakGroup=previous}
+  }
+  /** Lays a break-away piece over about its base (or stands it back up) and uploads only its instances. */
+  poseBreakable(id:number,pose:Parameters<BreakawayView['poseBreakable']>[1]){
+    const items=this.breakItems.get(id)
+    if(!items)return
+    if(pose){
+      const {x,y,z,dirX,dirZ,angle,slide,lift,spin}=pose
+      breakAxis.set(dirZ,0,-dirX).normalize()
+      breakPose.makeTranslation(x+dirX*slide,y+lift,z+dirZ*slide)
+        .multiply(breakStep.makeRotationY(spin)).multiply(breakStep.makeRotationAxis(breakAxis,angle))
+        .multiply(breakStep.makeTranslation(-x,-y,-z))
+    }
+    for(const item of items){
+      if(pose)item.m.set(breakMatrix.fromArray(item.base!).premultiply(breakPose).elements)
+      else item.m.set(item.base!)
+      const b=item.b,pool=b.pool,index=pool?b.items.indexOf(item):-1
+      if(!pool||index<0||index>=pool.count)continue
+      ;(pool.instanceMatrix.array as Float32Array).set(item.m,index*16)
+      pool.instanceMatrix.addUpdateRange(index*16,16)
+      pool.instanceMatrix.needsUpdate=true
+      if(b.faces){b.faces[index]=-1;b.boxFaces!.view.x=NaN}
+    }
   }
   /** Cosmetics apart from the shared, collision-bearing structure. */
   withPremiumDetail(draw:()=>void){
@@ -367,6 +410,7 @@ export class Fabric {
     this.shape('gothic',x,y,z,w,h,1,color,surface,yaw)
   }
   stream(x:number,z:number,reach:number,camera?:T.Camera){
+    if(this.breakItems.size)breakaway.frame(x,z,camera,performance.now()/1000)
     const r=Math.min(1500,reach),projection=camera?camera.projectionMatrix.elements[0]:0
     if(camera)camera.getWorldDirection(this.dir)
     const sameProjection=Math.abs(projection-this.lastProjection)<=Math.abs(projection)*.009

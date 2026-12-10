@@ -4,6 +4,7 @@ import {STEP,clamp} from '../core/time';
 import type {Box} from '../core/spatial';
 import type {RuntimeSolid,SolidWorld} from '../world/solidWorld';
 import {bodyStyles, type Vehicle} from './vehicle';
+import {breakaway, glance} from '../world/breakaway';
 
 export const remasterKinds=['Courier','Wagon','Sprint','GT','Patrol'] as const;
 export type RemasterKind=typeof remasterKinds[number];
@@ -135,6 +136,8 @@ export class RemasterVehiclePhysics{
   private readonly extraObstacles:RAPIER.Collider[]=[];
   private readonly runtimeSolids=new Map<RuntimeSolid,RAPIER.Collider>();
   private readonly detachRuntime:(()=>void)|undefined;
+  private readonly detachBreakaway:()=>void;
+  private readonly breakableSolids=new Map<string,RAPIER.Collider[]>();
   private body:RAPIER.RigidBody|null=null;
   private chassis:RAPIER.Collider|null=null;
   private cabin:RAPIER.Collider|null=null;
@@ -184,6 +187,33 @@ export class RemasterVehiclePhysics{
     });
     // The broad phase is populated by a step, even for a world of only static colliders.
     this.sceneWorld.step();
+    this.detachBreakaway = breakaway.attachPhysics({setBreakableSolids: (parts, enabled) => this.setBreakableSolids(parts, enabled)});
+  }
+
+  /**
+   * Break-away furniture (breakaway.ts): switch the fixed colliders centred on
+   * these points off when a piece falls and back on when it is stood up. The
+   * car's own copy goes with it, so the step that follows drives through.
+   */
+  private setBreakableSolids(parts: readonly Readonly<{x: number; y: number; z: number}>[], enabled: boolean) {
+    for (const {x, y, z} of parts) {
+      const key = `${x.toFixed(3)},${y.toFixed(3)},${z.toFixed(3)}`;
+      let found = this.breakableSolids.get(key);
+      if (!found) {
+        found = [];
+        this.sceneWorld.collidersWithAabbIntersectingAabb({x, y, z}, {x: .02, y: .02, z: .02}, collider => {
+          const t = collider.translation();
+          if (!this.sceneRoads.has(collider.handle) && Math.abs(t.x - x) + Math.abs(t.y - y) + Math.abs(t.z - z) < .01) found!.push(collider);
+          return true;
+        });
+        this.breakableSolids.set(key, found);
+      }
+      for (const collider of found) {
+        collider.setEnabled(enabled);
+        this.localSolids.get(collider.handle)?.setEnabled(enabled);
+      }
+    }
+    this.refreshStreetFixtures();
   }
 
   /**
@@ -282,6 +312,7 @@ export class RemasterVehiclePhysics{
       const desc = new RAPIER.ColliderDesc(source.shape).setTranslation(x,y,z).setRotation(source.rotation())
         .setFriction(source.friction()).setRestitution(source.restitution());
       const local = this.world.createCollider(desc);
+      if (!source.isEnabled()) local.setEnabled(false);
       this.localSolids.set(source.handle, local);
       if (this.sceneRoads.has(source.handle)) {
         this.roadSurfaces.add(local.handle);
@@ -407,6 +438,8 @@ export class RemasterVehiclePhysics{
 
   place(x:number,z:number,yaw:number){
     if (!this.body || !this.profile) return;
+    // A teleport (mission reset, restored save) stands knocked furniture back up.
+    if (this.vehicle && Math.hypot(x - this.vehicle.x, z - this.vehicle.z) > 30) breakaway.restoreAll();
     if (this.syncDrivingArea(x,z,0,0)) {
       // Populate the new area's query tree without integrating the chassis at its old pose.
       this.body.setEnabled(false);
@@ -460,6 +493,7 @@ export class RemasterVehiclePhysics{
 
   dispose(){
     this.detachRuntime?.();
+    this.detachBreakaway();
     this.runtimeSolids.clear();
     this.detach();
     for(const entry of this.trafficBodies.values())this.world.removeRigidBody(entry.body);
@@ -486,6 +520,9 @@ export class RemasterVehiclePhysics{
     const v = this.vehicle!, spec = this.profile!, body = this.body!, controller = this.controller!, chassis = this.chassis!;
     this.syncDrivingArea(v.x,v.z,v.vx,v.vz);
     this.syncTraffic(v);
+    // Thin furniture ahead falls before the step instead of holding the car; the hit costs some speed.
+    const keep = breakaway.strike({x: v.x, z: v.z, yaw: v.yaw, vx: v.vx, vz: v.vz, halfWidth: spec.width / 2, halfLength: spec.length / 2}, dt);
+    if (keep < 1) { const lv = body.linvel(); body.setLinvel({x: lv.x * keep, y: lv.y, z: lv.z * keep}, true); this.sync(); }
     v.impact = 0;
     v.cooldown = Math.max(0, v.cooldown - dt);
     const vel = body.linvel(), yaw = v.yaw, sx = Math.sin(yaw), cz = Math.cos(yaw);
@@ -564,9 +601,11 @@ export class RemasterVehiclePhysics{
       ? this.sweepWall(body, this.cabin, velocity, chassisSweep?.seconds ?? dt, true) : null;
     const wallSweep = cabinSweep ?? chassisSweep;
     const sweep = this.sweepMovingTraffic(body, chassis, velocity, wallSweep?.seconds ?? dt) ?? wallSweep;
+    const approach = velocity.x * sx + velocity.z * cz;
     this.world.step();
     this.measure(v, chassis, sweep, dt);
     this.sync();
+    this.glancePoles(v, spec, body, chassis, approach, dt);
     const x = ramp(v.x, WORLD_WEST, WORLD_EDGE), z = ramp(v.z, -1980, 1980);
     if (x !== v.x || z !== v.z) {
       body.setTranslation({x, y: body.translation().y, z}, true);
@@ -588,6 +627,22 @@ export class RemasterVehiclePhysics{
       }
     }
     return {impact: this.lastImpact, wall: this.lastWall, traffic: this.lastTraffic};
+  }
+
+  /** Heavy round poles (signal masts, lamp and utility poles, trunks) met off centre turn the car aside: breakaway.ts glance(). */
+  private glancePoles(v: Vehicle, spec: Profile, body: RAPIER.RigidBody, chassis: RAPIER.Collider, approach: number, dt: number) {
+    let turned = false;
+    this.world.contactPairsWith(chassis, other => {
+      if (turned || !this.obstacleHandles.has(other.handle) || other.shapeType() !== RAPIER.ShapeType.Cylinder) return;
+      const p = other.translation(), lv = body.linvel(), spin = body.angvel();
+      const turn = glance({x: v.x, z: v.z, yaw: v.yaw, vx: lv.x, vz: lv.z, halfWidth: spec.width / 2, halfLength: spec.length / 2},
+        p.x, p.z, (other.shape as RAPIER.Cylinder).radius, spin.y, approach, dt);
+      if (!turn) return;
+      body.setLinvel({x: turn.vx, y: lv.y, z: turn.vz}, true);
+      body.setAngvel({x: spin.x, y: turn.spin, z: spin.z}, true);
+      turned = true;
+    });
+    if (turned) this.sync();
   }
 
   private lastImpact:RemasterImpact|null=null;
