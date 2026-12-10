@@ -916,6 +916,10 @@ export class Ragdolls implements RagdollController {
     const savedP=tmpSaveP.copy(g.position),savedQ=tmpSaveQ.copy(g.quaternion);
     g.position.set(x,Number.isFinite(y)?y:savedP.y,z);
     g.quaternion.setFromAxisAngle(yAxis,yaw);
+    // The clips do not key the root's rotation: stand on the root rotation the rig had before the
+    // ragdoll, or the target would keep the lying root and the person would 'get up' lying down.
+    const savedRoot=tmpSaveRoot.copy(bones[0].quaternion);
+    bones[0].quaternion.copy(doll.startLocal[0]);
     const idleName=idleClips[rig.appearance?.idle??0];
     for(const name of baseClips){
       const action=rig.action(name);
@@ -943,7 +947,7 @@ export class Ragdolls implements RagdollController {
     targetRoot.y-=curl*.42*scale;
     bones[0].getWorldQuaternion(tmpTargetQ);
     for(let i=1;i<bones.length;i++)(tmpTargetLocal[i]??=new T.Quaternion()).copy(bones[i].quaternion);
-    g.position.copy(savedP);g.quaternion.copy(savedQ);
+    g.position.copy(savedP);g.quaternion.copy(savedQ);bones[0].quaternion.copy(savedRoot);
     g.updateMatrixWorld(true);
     // Limbs gather first; the root follows, rising last.
     const limbs=smooth01(t/.55),turn=smooth01(t/.7),rise=smooth01((t-.15)/.85);
@@ -982,6 +986,7 @@ export class Ragdolls implements RagdollController {
   }
 }
 
+const tmpSaveRoot=new T.Quaternion();
 const tmpInv=new T.Quaternion(),frameLeft=new T.Vector3(),frameUp=new T.Vector3();
 const tmpSaveP=new T.Vector3(),tmpSaveQ=new T.Quaternion(),tmpTargetP=new T.Vector3(),tmpTargetQ=new T.Quaternion();
 const tmpRootP=new T.Vector3(),tmpRootQ=new T.Quaternion(),tmpPelvisA=new T.Vector3(),tmpPelvisB=new T.Vector3();
