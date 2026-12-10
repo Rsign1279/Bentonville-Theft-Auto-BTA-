@@ -175,7 +175,7 @@
  "kinds": {
   "Courier": {
    "file": "courier.glb",
-   "bytes": 133052,
+   "bytes": 132996,
    "lods": [
     {
      "lod": 0,
@@ -265,12 +265,11 @@
     "maxAngle": 1.02,
     "frontZ": 0.8561,
     "rearZ": -0.12
-   },
-   "lamps": {}
+   }
   },
   "Wagon": {
    "file": "wagon.glb",
-   "bytes": 140132,
+   "bytes": 140024,
    "lods": [
     {
      "lod": 0,
@@ -297,7 +296,7 @@
     ],
     "max": [
      1.0413,
-     1.7008,
+     1.6908,
      2.283
     ]
    },
@@ -360,12 +359,11 @@
     "maxAngle": 1.02,
     "frontZ": 0.9173,
     "rearZ": -0.1
-   },
-   "lamps": {}
+   }
   },
   "Sprint": {
    "file": "sprint.glb",
-   "bytes": 134588,
+   "bytes": 134744,
    "lods": [
     {
      "lod": 0,
@@ -455,12 +453,11 @@
     "maxAngle": 1.02,
     "frontZ": 0.8255,
     "rearZ": -0.3
-   },
-   "lamps": {}
+   }
   },
   "GT": {
    "file": "gt.glb",
-   "bytes": 137576,
+   "bytes": 137792,
    "lods": [
     {
      "lod": 0,
@@ -550,12 +547,11 @@
     "maxAngle": 1.02,
     "frontZ": 0.84,
     "rearZ": -0.42
-   },
-   "lamps": {}
+   }
   },
   "Patrol": {
    "file": "patrol.glb",
-   "bytes": 138292,
+   "bytes": 138256,
    "lods": [
     {
      "lod": 0,
@@ -645,8 +641,7 @@
     "maxAngle": 1.02,
     "frontZ": 0.8775,
     "rearZ": -0.11
-   },
-   "lamps": {}
+   }
   }
  }
 }
