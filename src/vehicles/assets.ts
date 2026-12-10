@@ -8,6 +8,13 @@ import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 export const bodyKinds=['Courier','Wagon','Sprint','GT','Patrol'] as const;
 export type BodyKind=typeof bodyKinds[number];
 export const isBodyKind=(kind:string):kind is BodyKind=>(bodyKinds as readonly string[]).includes(kind);
+/** Visual bodies that ride on a gameplay kind's chassis (round three): the Pickup on the Wagon. */
+export const extraBodies={Pickup:'Wagon'} as const satisfies Record<string,BodyKind>;
+export type ExtraBody=keyof typeof extraBodies;
+export type ModelKind=BodyKind|ExtraBody;
+export const modelKinds:readonly ModelKind[]=[...bodyKinds,...Object.keys(extraBodies) as ExtraBody[]];
+/** The gameplay kind whose chassis (belt, wheel centres) a model uses. */
+export const chassisOf=(kind:ModelKind):BodyKind=>kind in extraBodies?extraBodies[kind as ExtraBody]:kind as BodyKind;
 
 export type ManifestWheel=Readonly<{name:string;position:readonly [number,number,number];flipped:boolean;steers:boolean}>;
 export type ManifestKind=Readonly<{
@@ -19,19 +26,19 @@ export type ManifestKind=Readonly<{
 export type VehicleManifest=Readonly<{
   version:number;
   wheel:Readonly<{file:string;bytes:number;radius:number}>;
-  kinds:Readonly<Record<BodyKind,ManifestKind>>;
+  kinds:Readonly<Record<BodyKind,ManifestKind>&Partial<Record<ExtraBody,ManifestKind>>>;
 }>;
 
 /** Style ids from the manifest (COLOR_0.r × 255). */
 export const Style={
   paint:0,paint2:1,trim:2,glossBlack:3,chrome:4,glass:5,headlamp:6,lampHousing:7,lens:8,taillamp:9,
   indicator:10,reverse:11,rubber:12,interior:13,underbody:14,grille:15,plate:16,rim:17,disc:18,caliper:19,
-  beaconRed:20,beaconBlue:21,gap:22,mirror:23,beaconBase:24,tailLens:25,interiorLight:26,
+  beaconRed:20,beaconBlue:21,gap:22,mirror:23,beaconBase:24,tailLens:25,interiorLight:26,pad:27,
 } as const;
 
 /** One kind's geometry. LOD1 glass is merged into the LOD1 body (drawn opaque). */
 export type KindGeometry={
-  kind:BodyKind;
+  kind:ModelKind;
   lod0:{body:T.BufferGeometry;glass:T.BufferGeometry};
   lod1:{body:T.BufferGeometry};
   /** Paint half-width at the decal line and the paint roof top, for primitive decals on the glb body. */
@@ -233,7 +240,7 @@ function disposeParsed(root:T.Object3D){
   });
 }
 
-export async function parseKind(buffer:ArrayBuffer,kind:BodyKind,manifest:ManifestKind,belt:number):Promise<KindGeometry>{
+export async function parseKind(buffer:ArrayBuffer,kind:ModelKind,manifest:ManifestKind,belt:number):Promise<KindGeometry>{
   const loader=new GLTFLoader();loader.setMeshoptDecoder(MeshoptDecoder);
   const gltf=await parse(loader,buffer);
   const found=meshes(gltf.scene);

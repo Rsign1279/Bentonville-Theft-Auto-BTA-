@@ -78,6 +78,7 @@ def materials(paint, paint2, debug=False, night=False):
     M[S['gap']] = principled('gap', (.004, .004, .004), rough=.9, backface_debug=debug)
     M[S['mirror']] = principled('mirror', (.9, .9, .9), metallic=1, rough=.02, backface_debug=debug)
     M[S['beacon_base']] = principled('beacon_base', (.02, .02, .022), rough=.4, backface_debug=debug)
+    M[S['pad']] = principled('pad', (.035, .045, .06), rough=.9, backface_debug=debug)
     return M
 
 

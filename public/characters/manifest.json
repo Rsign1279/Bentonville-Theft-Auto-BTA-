@@ -89,17 +89,17 @@
   },
   "atlas1k": {
    "file": "atlas-1k.webp",
-   "bytes": 218078,
+   "bytes": 217724,
    "size": 1024
   },
   "atlas2k": {
    "file": "atlas-2k.webp",
-   "bytes": 717952,
+   "bytes": 716542,
    "size": 2048
   },
   "normal1k": {
    "file": "normal-1k.webp",
-   "bytes": 8000,
+   "bytes": 142510,
    "size": 1024
   }
  },

@@ -3,6 +3,8 @@
 /** Bits of the per-instance lamp mask read by the body shader. */
 export const Lamp={
   head:1,tail:2,brake:4,reverse:8,indicatorLeft:16,indicatorRight:32,beaconRed:64,beaconBlue:128,drl:256,
+  /** Not a lamp: shows the body's trim part (style 27, the Pickup's tailgate bike pad). */
+  trim:512,
 } as const;
 
 export type LampInput=Readonly<{

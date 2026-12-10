@@ -11,10 +11,11 @@ STYLE = {
     'reverse': 11, 'rubber': 12, 'interior': 13, 'underbody': 14, 'grille': 15,
     'plate': 16, 'rim': 17, 'brake_disc': 18, 'caliper': 19, 'beacon_red': 20,
     'beacon_blue': 21, 'gap': 22, 'mirror': 23, 'beacon_base': 24, 'tail_lens': 25,
-    'interior_light': 26,
+    'interior_light': 26, 'pad': 27,
 }
 # What each style id means; the runtime picks material response by id (manifest.styles).
 STYLE_INFO = {
+    'pad': 'pickup tailgate bike pad (trim part: drawn only on instances with the trim bit)',
     'paint': 'body colour (per-instance paint), clear-coated metallic',
     'paint2': 'second livery colour (Patrol dark panels; else a darker shade of paint)',
     'trim': 'unpainted textured black plastic (rockers, lips, diffusers, cladding)',

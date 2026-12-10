@@ -48,8 +48,9 @@ function blobTexture(){
   canvas.width=canvas.height=64;
   const g=canvas.getContext('2d')!;
   const gradient=g.createRadialGradient(32,32,1,32,32,32);
-  gradient.addColorStop(0,'rgba(0,0,0,.5)');
-  gradient.addColorStop(.45,'rgba(0,0,0,.32)');
+  gradient.addColorStop(0,'rgba(0,0,0,.66)');
+  gradient.addColorStop(.4,'rgba(0,0,0,.44)');
+  gradient.addColorStop(.75,'rgba(0,0,0,.12)');
   gradient.addColorStop(1,'rgba(0,0,0,0)');
   g.fillStyle=gradient;g.fillRect(0,0,64,64);
   return new T.CanvasTexture(canvas);
@@ -191,7 +192,7 @@ export class SkinnedActors implements SkinnedActorsHook {
     const moving=Math.min(1,rig.loco.speed/1.5);
     blobPosition.set(x,y+.016,z);
     blobRotation.setFromAxisAngle(up,yaw);
-    blobScale.set(.62*s*spread,1,(.7+.25*moving)*s*spread);
+    blobScale.set(.7*s*spread,1,(.8+.25*moving)*s*spread);
     blobMatrix.compose(blobPosition,blobRotation,blobScale);
     this.blobs.setMatrixAt(this.blobCount++,blobMatrix);
   }
