@@ -124,9 +124,14 @@ function build():LampSite[]{
     for(let s=Math.ceil(lo/45)*45;s<=hi;s+=45){
       if(!parts.some(p=>alongX?s>=Math.min(p.a.x,p.b.x)&&s<=Math.max(p.a.x,p.b.x):s>=Math.min(p.a.z,p.b.z)&&s<=Math.max(p.a.z,p.b.z)))continue;
       const first=(Math.round(s/45)%2+2)%2?1:-1;
-      for(const side of [first,-first]){
-        const x=alongX?s:at+side*offset,z=alongX?at+side*offset:s;
-        if(push('cobra',name,x,z,alongX?0:side,alongX?side:0))break;
+      // Near a junction the slot slides along the street (up to 14 m) before giving up.
+      placing:for(const shift of [0,8,-8,14,-14]){
+        const at2=s+shift;
+        if(!parts.some(p=>alongX?at2>=Math.min(p.a.x,p.b.x)&&at2<=Math.max(p.a.x,p.b.x):at2>=Math.min(p.a.z,p.b.z)&&at2<=Math.max(p.a.z,p.b.z)))continue;
+        for(const side of [first,-first]){
+          const x=alongX?at2:at+side*offset,z=alongX?at+side*offset:at2;
+          if(push('cobra',name,x,z,alongX?0:side,alongX?side:0))break placing;
+        }
       }
     }
   }

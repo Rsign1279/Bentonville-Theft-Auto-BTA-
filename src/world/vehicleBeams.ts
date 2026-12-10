@@ -70,7 +70,7 @@ export class VehicleBeams {
             float side = (abs(beam.x) - .24) / .30, middle = beam.x / .34;
             float lobe = exp(-side * side) * .55 + exp(-middle * middle) * .6;
             float near = smoothstep(1.6, 9.0, distanceAhead);
-            float reachFade = (distanceAhead - 9.0) / 8.5;
+            float reachFade = (distanceAhead - 9.0) / 13.0;
             float tail = 1.0 / (1.0 + reachFade * reachFade * step(0.0, reachFade));
             float end = 1.0 - smoothstep(.55, .97, beam.y);
             float light = strength * lobe * near * tail * end * (1.0 + wetRoad * .25);
