@@ -50,6 +50,41 @@ async function view(s, { eye, aim, hour, player, isolate = true, wet = false }) 
   }, { eye, aim, hour, player, isolate, wet });
 }
 
+/**
+ * Makes the scene's fixed camera movable: landmarkView keeps the view object it is given,
+ * so a capture-side `before` can move window.__captureView. (landmarkView also walks the
+ * player to the eye; the caller puts them where the scene wants them.)
+ */
+async function adoptView(s, { eye, aim, hour }) {
+  await s.page.evaluate(a => {
+    window.__captureView = { eye: [...a.eye], aim: [...a.aim], hour: a.hour };
+    window.__game.landmarkView(window.__captureView);
+  }, { eye, aim, hour });
+}
+
+/**
+ * A side-on camera south of the road that follows a struck person (peds()[index]) after
+ * contact: eases toward them (time constant 0.2 s of simulation), keeps `lead` m to their
+ * travel side, and over the first second backs off by 2.7 m and rises 0.6 m (aim 0.3 m),
+ * so contact, hood ride, landing and rest stay in frame.
+ */
+function throwTracker({ index, contact, back, eyeY, aimY, lead }) {
+  return {
+    fn: a => {
+      const g = window.__game, v = window.__captureView, p = g.peds()[a.index], now = g.clock();
+      if (!v || !p) return;
+      const last = window.__captureTrackAt ?? a.contact, dt = Math.max(0, now - last);
+      window.__captureTrackAt = now;
+      const k = 1 - Math.exp(-dt / .2), x = v.eye[0] + (p.x + a.lead - v.eye[0]) * k, z = v.aim[2] + (p.z - v.aim[2]) * k;
+      const out = Math.min(1, Math.max(0, now - a.contact));
+      v.eye[0] = v.aim[0] = x;
+      v.aim[2] = z; v.eye[2] = z - a.back - 2.7 * out;
+      v.eye[1] = a.eyeY + .6 * out; v.aim[1] = a.aimY + .3 * out;
+    },
+    arg: { index, contact, back, eyeY, aimY, lead },
+  };
+}
+
 /** Places pedestrians each frame: pos = base + dir * speed * (clock - tShot). */
 const walkers = {
   fn: a => {
@@ -233,6 +268,7 @@ async function carHit(s) {
   const hold = { fn: a => window.__game.stageStreetWalker(a.x, a.z, a.yaw, a.index), arg: { ...ped, yaw: Math.PI, index: pedIndex } };
   const stage = async () => {
     await view(s, { eye, aim, hour, player: null });
+    await adoptView(s, { eye, aim, hour });
     await s.page.evaluate(c => window.__game.drive(c.x, c.z, c.yaw, 0), car);
     await s.settle({ before: hold });
     // drive() leaves the parked settle car behind; isolateCollisionFixture() removes it.
@@ -283,10 +319,14 @@ async function carHit(s) {
     }
   }
   if (contact === null) throw new SkipScene('no contact in the capture run although the dry run found one');
-  const shots = [[.05, 'p0.05'], [.3, 'p0.30'], [.8, 'p0.80'], [2.6, 'p2.60']].map(([at, tag]) => ({ name: `car-hit-${tag}`, at }));
+  // After contact the camera follows the throw (west, screen right).
+  await s.page.evaluate(() => { window.__captureTrackAt = undefined; });
+  const track = throwTracker({ index: pedIndex, contact, back: ped.z - eye[2], eyeY: eye[1], aimY: aim[1], lead: .4 });
+  const shots = [[.05, 'p0.05'], [.3, 'p0.30'], [.8, 'p0.80'], [1.4, 'p1.40'], [2.6, 'p2.60']].map(([at, tag]) => ({ name: `car-hit-${tag}`, at }));
   return {
-    camera: { eye, aim, hour, car, ped, speed, via, contactSeconds: contact - t0, preContactShotSeconds: preShot - contact },
-    reference: contact, before: null, coarse: true, shots, taken: files, montage: 'car-hit',
+    camera: { eye, aim, hour, car, ped, speed, via, contactSeconds: contact - t0, preContactShotSeconds: preShot - contact,
+      tracking: 'after contact eye/aim follow the person side-on; eye backs off 2.7 m and up 0.6 m in 1 s' },
+    reference: contact, before: track, coarse: true, shots, taken: files, montage: 'car-hit',
     probeImpact: true,
   };
 }
@@ -297,17 +337,25 @@ export { TAU };
 async function carHitHook(s) {
   // Deterministic variant through the round-two verify hook __game.hit(index, speed):
   // the game spawns a Courier 1.2 m behind the pedestrian along its heading and runs the
-  // ordinary pedestrianContact path. Camera like car-hit, 1.4 m further east and 0.7 m further
-  // back; the pedestrian faces west so the car arrives from screen left like the collision run. Skipped on builds without it.
+  // ordinary pedestrianContact path; the car keeps driving 1 s, then brakes. The pedestrian
+  // faces east so the car arrives from screen right (driving east keeps the throw clear of
+  // Central Avenue west of x 0, where SwiftShader's renderer memory blow-up is triggered on
+  // Medium and up). The camera starts side-on south of the contact (both car and person in
+  // frame) and then tracks the person east along the throw,
+  // pulling back a little, so contact, hood ride, landing and rest are all framed.
+  // Skipped on builds without the hook.
   const hooks = await s.hooks();
   if (!hooks.hit) throw new SkipScene('__game.hit is missing on this build (r2-p0 adds it)');
   const hour = 15.4, speed = 12, pedIndex = 6, ped = { x: 2, z: 37.4 };
-  // The hook's car ends up just east of the pedestrian (screen left): centre on both.
-  const eye = v3(ped.x + .9, 1.2, ped.z - 5.4), aim = v3(ped.x + .9, .72, ped.z);
+  // Start framing: centred between the car's spawn (1.2 m west) and the person.
+  const start = { x: ped.x - .6, back: 5.8, eyeY: 1.35, aimY: .8 };
+  const eye = v3(start.x, start.eyeY, ped.z - start.back), aim = v3(start.x, start.aimY, ped.z);
   const hold = { fn: a => { if (!window.__captureHitDone) window.__game.stageStreetWalker(a.x, a.z, a.yaw, a.index); },
-    arg: { ...ped, yaw: -Math.PI / 2, index: pedIndex } };
+    arg: { ...ped, yaw: Math.PI / 2, index: pedIndex } };
   await s.page.evaluate(() => { window.__captureHitDone = false; });
-  await view(s, { eye, aim, hour, player: [ped.x - 14, ped.z - 9, 0] });
+  await view(s, { eye, aim, hour, player: [ped.x + 14, ped.z - 9, 0] });
+  await adoptView(s, { eye, aim, hour });
+  await s.page.evaluate(a => window.__game.travel(a[0], a[1], 0), [ped.x + 14, ped.z - 9]);
   await s.settle({ before: hold });
   const t0 = await s.clockSeconds();
   await s.stepSeconds(.1, t0, hold);
@@ -320,10 +368,13 @@ async function carHitHook(s) {
   if (!result || !result.hit) throw new SkipScene(`__game.hit(${pedIndex}, ${speed}) returned ${JSON.stringify(result)}`);
   const contact = await s.clockSeconds();
   const impact = await s.page.evaluate(() => { try { return window.__game.realism?.().impact ?? null; } catch { return null; } });
-  const shots = [[.05, 'p0.05'], [.3, 'p0.30'], [.8, 'p0.80'], [2.6, 'p2.60']].map(([at, tag]) => ({ name: `car-hit-hook-${tag}`, at }));
+  const track = throwTracker({ index: pedIndex, contact, back: start.back, eyeY: start.eyeY, aimY: start.aimY, lead: -.4 });
+  await s.page.evaluate(() => { window.__captureTrackAt = undefined; });
+  const shots = [[.05, 'p0.05'], [.3, 'p0.30'], [.8, 'p0.80'], [1.4, 'p1.40'], [2.6, 'p2.60']]
+    .map(([at, tag]) => ({ name: `car-hit-hook-${tag}`, at }));
   return {
-    camera: { eye, aim, hour, ped, speed, via: '__game.hit', hitResult: result, impactAtContact: impact },
-    reference: contact, before: null, coarse: true, shots, taken: files, montage: 'car-hit-hook',
+    camera: { eye, aim, hour, ped, speed, via: '__game.hit', tracking: 'after contact eye/aim follow the person side-on; eye backs off 5.8 -> 8.5 m and up 0.6 m in 1 s', hitResult: result, impactAtContact: impact },
+    reference: contact, before: track, coarse: true, shots, taken: files, montage: 'car-hit-hook',
     probeImpact: true,
   };
 }
