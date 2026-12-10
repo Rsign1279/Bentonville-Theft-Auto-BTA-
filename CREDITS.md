@@ -187,6 +187,11 @@ packed tangent-space normal (OpenGL +Y), roughness and ambient-occlusion map.
 All other surface kinds (`paint`, `marking`) and the software renderer keep the procedural maps generated in
 `src/core/remasterRendering.ts`.
 
+Road wear (round three, Medium and up only): the decal atlas of patches, crack seal, utility covers, oil,
+skid marks and scuffs is painted at run time from original vector shapes in `src/world/roadDecals.ts`, and
+the asphalt, paving and lane-paint wear is shader noise in `src/core/remasterRendering.ts`. No file is
+downloaded or shipped for either; both are original work of this repository under the game's own licence.
+
 ## Characters
 
 The skinned street characters in `public/characters/` (12 adult bodies, their clothes, hair and shared
