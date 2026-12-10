@@ -104,3 +104,6 @@ and ≤ 60 KB for `wheel.glb`. The test enforces all four.
   grille and intake get a raised lip and slats (`grille_relief`).
 - `pickup.glb`: single cab, short bed, 4.78 m, on the Wagon chassis (`CHASSIS`). Style 27 `pad` is the
   tailgate bike pad, drawn only on instances with the trim bit.
+- `bike.glb` (`tools/cars/bike.py`, run after `build_cars.py --export`, then `postprocess.mjs`): a road and a
+  hardtail mountain bike, each at most 1.2k triangles with both wheels and the crank. Not a gameplay kind;
+  `manifest.bike` carries the seat, hand, bottom-bracket and wheel anchors for riders.

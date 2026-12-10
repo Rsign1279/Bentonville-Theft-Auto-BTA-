@@ -35,6 +35,130 @@
   "lod0": 16000,
   "lod1": 4500
  },
+ "bike": {
+  "file": "bike.glb",
+  "bytes": 24860,
+  "use": "round three: road and mountain bicycles for riders (not a gameplay kind). Frame nodes sit on the ground under the bottom bracket; place wheel_<trim> at wheels.rear / wheels.front and spin it about x; place crank at bottomBracket and spin it about x (the right pedal, on -x, points forward at crank 0). Seat, hand and bottom-bracket anchors are in bike space (+x left, +y up, +z forward).",
+  "trims": {
+   "road": {
+    "frame": "frame_road",
+    "wheel": "wheel_road",
+    "radius": 0.34,
+    "tris": {
+     "frame": 560,
+     "wheel": 240,
+     "total": 1146
+    },
+    "seat": [
+     0,
+     0.96,
+     -0.225
+    ],
+    "hands": {
+     "left": [
+      0.205,
+      0.885,
+      0.56
+     ],
+     "right": [
+      -0.205,
+      0.885,
+      0.56
+     ]
+    },
+    "bottomBracket": [
+     0,
+     0.27,
+     0
+    ],
+    "wheels": {
+     "rear": [
+      0,
+      0.34,
+      -0.41
+     ],
+     "front": [
+      0,
+      0.34,
+      0.58
+     ]
+    },
+    "steerAxis": {
+     "top": [
+      0,
+      0.8,
+      0.415
+     ],
+     "bottom": [
+      0,
+      0.34,
+      0.58
+     ]
+    }
+   },
+   "mountain": {
+    "frame": "frame_mountain",
+    "wheel": "wheel_mountain",
+    "radius": 0.37,
+    "tris": {
+     "frame": 444,
+     "wheel": 240,
+     "total": 1030
+    },
+    "seat": [
+     0,
+     0.955,
+     -0.245
+    ],
+    "hands": {
+     "left": [
+      0.32,
+      0.95,
+      0.485
+     ],
+     "right": [
+      -0.32,
+      0.95,
+      0.485
+     ]
+    },
+    "bottomBracket": [
+     0,
+     0.31,
+     0
+    ],
+    "wheels": {
+     "rear": [
+      0,
+      0.37,
+      -0.44
+     ],
+     "front": [
+      0,
+      0.37,
+      0.71
+     ]
+    },
+    "steerAxis": {
+     "top": [
+      0,
+      0.87,
+      0.455
+     ],
+     "bottom": [
+      0,
+      0.37,
+      0.71
+     ]
+    }
+   }
+  },
+  "crank": {
+   "radius": 0.17,
+   "pedalOffset": 0.125,
+   "node": "crank"
+  }
+ },
  "styles": [
   {
    "id": 0,
