@@ -80,6 +80,7 @@ export class VehicleBodies implements VehicleBodiesHook {
         if(this.disposed)return;
         this.wheels=wheelSets(geometry,this.materials.wheel);
         for(const set of this.wheels)this.scene.add(set.mesh);
+        this.applyShadows();
       });
       const kinds=bodyKinds.map(kind=>{
         const entry=manifest.kinds[kind];
@@ -90,6 +91,7 @@ export class VehicleBodies implements VehicleBodiesHook {
             if(this.disposed)return;
             const sets=kindSets(geometry,this.materials);
             this.kinds.set(kind,sets);
+            this.applyShadows();
             for(const set of sets.lods)for(const mesh of set.meshes)this.scene.add(mesh);
           })
           .catch(error=>{if(!this.disposed)console.warn(`Vehicle model ${kind} unavailable`,error)});
@@ -191,8 +193,16 @@ export class VehicleBodies implements VehicleBodiesHook {
     if(this.tracks.size>256)this.tracks.clear();
   }
 
+  /** Ultra: the near (LOD0) cars cast cascade shadows; everything else keeps the contact blobs. */
+  private applyShadows(){
+    const cast=this.budget.vehicles.castShadows;
+    for(const sets of this.kinds.values())sets.lods[0].body.castShadow=cast;
+    if(this.wheels)this.wheels[0].mesh.castShadow=cast;
+  }
+
   setBudget(budget:RealismBudget){
     this.budget=budget;
+    this.applyShadows();
     const v=budget.vehicles;
     this.assigner.setCaps({lod0:Math.min(v.lod0,kindCapacity[0]),lod0Range:v.lod0Range,
       lod1:Math.min(v.lod1,kindCapacity[1]),lod1Range:v.lod1Range});
