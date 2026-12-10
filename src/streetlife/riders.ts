@@ -344,7 +344,7 @@ export class Riders {
     this.frustum.setFromProjectionMatrix(this.projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     for(const g of this.groups)for(const m of g.members){
       this.sphere.center.set(m.x,m.y+1,m.z);
-      if(!this.frustum.intersectsSphere(this.sphere)||camera.position.distanceTo(this.sphere.center)>200)continue;
+      if(!this.frustum.intersectsSphere(this.sphere)||camera.position.distanceTo(this.sphere.center)>160)continue;
       this.counts.drawn++;
       if(m.kind==='jog')this.drawJogger(m,g.speed);
       else this.drawRider(m,g.speed,this.time<g.coastUntil);
