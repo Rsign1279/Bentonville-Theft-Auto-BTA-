@@ -18,9 +18,9 @@ const solidRange=70;
 type Kind={geometry:KindGeometry;set:BodySet;width:number;length:number;roof:number;rack:boolean};
 type Placed={kind:string;paint:number;yaw:number;bike:boolean};
 
-/** A plain tyre and rim (about 120 triangles), style-coded like the glb wheel, axle along x, outer face toward +x. */
+/** A plain tyre and spoked rim (162 triangles), style-coded like the glb wheel, axle along x, outer face toward +x. */
 function simpleWheel(radius:number,width:number){
-  const segments=16;
+  const segments=12;
   const p:number[]=[],n:number[]=[],c:number[]=[],index:number[]=[];
   const vertex=(x:number,y:number,z:number,nx:number,ny:number,nz:number,style:number,ao:number)=>{
     p.push(x,y,z);n.push(nx,ny,nz);c.push(style/255,0,ao,1);return p.length/3-1;
