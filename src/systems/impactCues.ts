@@ -119,7 +119,7 @@ export class StruckBody implements PedImpactPose {
   private readonly y0:number;private readonly yaw0:number;
   private readonly tmp=[0,0,0];private readonly tmp2=[0,0,0];private readonly tmp3=[0,0,0];
 
-  constructor(readonly ped:Ped,private readonly vehicle:Vehicle|null,private readonly world:StruckWorld,
+  constructor(readonly ped:Ped,readonly vehicle:Vehicle|null,readonly world:StruckWorld,
     readonly event:ImpactEvent,private readonly onContact?:StruckContact){
     this.y0=ped.y;this.yaw0=ped.yaw;
     this.shape=carShape(vehicle?.kind??'Courier');
@@ -580,11 +580,11 @@ export class ImpactCues implements ImpactCuesHook {
     if(Math.hypot(vx,vz)<1e-3){vx=Math.sin(vehicle.yaw)*vehicle.speed;vz=Math.cos(vehicle.yaw)*vehicle.speed}
     const speed=Math.hypot(vx,vz),strength=impactStrength(speed);
     const event:ImpactEvent={x:ped.x,y:ped.y+.5,z:ped.z,vx,vz,strength};
-    // A ragdoll (package C2) may take the visuals; the body still carries the person's position.
-    this.context.skinned()?.impact(ped,event);
     const body:StruckBody=new StruckBody(ped,vehicle,this.world,event,
       (kind,x,y,z,closing)=>this.bodyContact(kind,x,y,z,closing,body));
     ped.impact=body;
+    // A ragdoll (package C2) may take the visuals; the body still carries the person's position.
+    this.context.skinned()?.impact(ped,event);
     // Harder strikes keep the person down a little longer; 3 s stays the floor.
     ped.stun=Math.max(ped.stun,3+1.4*strength);
     this.bodies.push(body);
