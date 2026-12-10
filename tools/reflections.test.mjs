@@ -280,6 +280,22 @@ test('the sky probe gains a street horizon on Medium and up, never on Low', () =
   assert.equal(source.children.length, 1);
 });
 
+test('away from buildings the sky probe drops its street horizon, so lakes reflect open sky', () => {
+  const sky = new Mesh(new BoxGeometry(), new MeshStandardMaterial());
+  const env = new m.SkyEnvironment({compile() {}}, new Scene(), sky);
+  const probeScene = env.source;
+  env.configure('high', true);
+  assert.equal(probeScene.children.length, 3, 'in town: skyline and ground');
+  env.configure('high', false);
+  assert.equal(probeScene.children.length, 1, 'open country: sky only');
+  env.configure('medium', true);
+  assert.equal(probeScene.children.length, 3);
+  // The game asks for the street only where buildings stand near the camera, with hysteresis.
+  const game = source('src/game.ts');
+  assert.match(game, /skyLight\.configure\(graphicsPreset,streetAround\(camera\.position\.x,camera\.position\.z\)\)/);
+  assert.match(game, /streetHorizon=buildingNear\(x,z,streetHorizon\?140:80\)/);
+});
+
 test('game wiring hands the post chain the wetness and the budget, and the probe stays lazy', () => {
   const game = source('src/game.ts');
   assert.match(game, /antialias:1,wet:weather\.wet,realism\}\)/);
