@@ -129,7 +129,8 @@ if (carS <= 1) {
   // Opaque glazing (LOD1 merges the glass into the body).
   carAlbedo = vec3(0.010, 0.013, 0.015); carRough = 0.04; carCoat = 1.0;
 #ifdef CAR_GLASS
-  carAlpha = 0.5;
+  // Tinted: the cabin shows through, darker than the sky it reflects.
+  carAlpha = 0.7;
 #endif
 } else if (carS == 6) {
   carAlbedo = vec3(0.80); carRough = 0.12; carMetal = 0.5;
