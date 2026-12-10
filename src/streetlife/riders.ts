@@ -83,9 +83,9 @@ function frameGeometry(){
 }
 function wheelGeometry(){
   const parts:T.BufferGeometry[]=[];
-  const tyre=new T.TorusGeometry(bike.wheel-.02,.02,5,20);tyre.deleteAttribute('uv');tyre.rotateY(Math.PI/2);
+  const tyre=new T.TorusGeometry(bike.wheel-.02,.02,5,16);tyre.deleteAttribute('uv');tyre.rotateY(Math.PI/2);
   parts.push(paint(tyre,0x1b1c1e));
-  const rim=new T.TorusGeometry(bike.wheel-.045,.011,3,20);rim.deleteAttribute('uv');rim.rotateY(Math.PI/2);
+  const rim=new T.TorusGeometry(bike.wheel-.045,.011,3,16);rim.deleteAttribute('uv');rim.rotateY(Math.PI/2);
   parts.push(paint(rim,0x9ea3a8));
   for(let i=0;i<4;i++){
     const spoke=new T.BoxGeometry(.004,(bike.wheel-.05)*2,.006);spoke.deleteAttribute('uv');spoke.rotateX(i*Math.PI/4);
@@ -357,7 +357,8 @@ export class Riders {
     if(!this.frames.visible&&!list.length)return;
     for(let i=0;i<list.length;i+=5){
       const x=list[i],y=list[i+1],z=list[i+2],yaw=list[i+3],seed=list[i+4];
-      if(camera.position.distanceToSquared(tmpA.set(x,y,z))>80*80)continue;
+      // Roof bikes read only up close; past 50 m they are a few pixels.
+      if(camera.position.distanceToSquared(tmpA.set(x,y,z))>50*50)continue;
       // Upright in a roof tray, facing forward, lowered so the wheels sit in the tray.
       this.euler.set(0,yaw,0,'YXZ');
       this.quaternion.setFromEuler(this.euler);
