@@ -103,7 +103,7 @@ test('landing gives at the knees in proportion to the fall, and much less when r
 
 test('street people keep their stance feet planted at every walking and running speed',()=>{
   for(const kind of ['primitive','refined'])for(const speed of [1.05,1.37,1.69,2.7,4.8]){
-    if(kind==='refined'&&speed>3)continue;
+    // Round five: the refined (Medium) body is held to it at 4.8 m/s too (it slid 7% there).
     const p=new Ped(0);let z=0,last=null,slid=0,n=0;
     for(let f=0;f<300;f++){
       p.animate(1/60,speed);z+=speed/60;if(f<60)continue;

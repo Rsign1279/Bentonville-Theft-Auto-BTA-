@@ -6,6 +6,7 @@ import * as T from 'three';
 import type {AnchorPose,CharacterBone} from '../core/realismHooks';
 import type {Appearance} from './appearance';
 import type {CharacterAssets} from './assets';
+import {FootLock,contactAt} from './footLock';
 import {Locomotion,type GaitClips} from './locomotion';
 import {createCharacterMaterial,regionRoughness,type CharacterMaterial} from './material';
 import {phoneCall,runArms,slump,ward,type BoneMap} from './pose';
@@ -28,6 +29,8 @@ export type RigDrive={
   phone:boolean;
   /** Extra root motion from impact cues. */
   lift:number;spinRoll:number;spinPitch:number;spin:number;
+  /** Pin planted feet (footLock.ts); default true. Off for far people posed every other frame. */
+  lockFeet?:boolean;
 };
 
 const idleClips=['idle','idle_look','idle_fidget'] as const;
@@ -43,7 +46,11 @@ export class Rig {
   readonly mixer:T.AnimationMixer;
   private readonly actions=new Map<string,T.AnimationAction>();
   private readonly restInverse:T.Quaternion[];
+  /** Baked foot contacts of the walk, run and walk-back clips (footLock.ts). */
+  private readonly contacts:{walk?:{left:string;right:string};run?:{left:string;right:string};back?:{left:string;right:string}};
   readonly loco=new Locomotion();
+  /** Pins planted feet while walking or running (see footLock.ts). */
+  readonly footLock=new FootLock();
   variant=-1;lod:0|1=1;
   appearance?:Appearance;
   gait:GaitClips={walkSpeed:1.3,walkStride:1.3,runSpeed:2.9,runStride:2.08,backSpeed:.87,backStride:.91};
@@ -76,6 +83,8 @@ export class Rig {
     this.group.name=`Character rig ${slot}`;
     this.group.visible=false;
     this.mixer=new T.AnimationMixer(this.group);
+    const contactsOf=(name:string)=>manifest.clips.find(c=>c.name===name)?.contacts??undefined;
+    this.contacts={walk:contactsOf('walk'),run:contactsOf('run'),back:contactsOf('walk_back')};
     for(const name of [...idleClips,'walk','run','walk_back']){
       const clip=assets.clips.get(name);
       if(!clip)continue;
@@ -117,6 +126,7 @@ export class Rig {
     this.material.setTints(appearance.tints);
     for(const action of this.extra.values())action.setEffectiveWeight(0);
     this.variant=appearance.variant;this.lod=useLod;this.appearance=appearance;
+    this.footLock.reset();
     const g=v.gait;
     this.gait={walkSpeed:g.walk?.speed??1.3,walkStride:g.walk?.stride??1.3,runSpeed:g.run?.speed??2.9,
       runStride:g.run?.stride??2.08,backSpeed:g.walk_back?.speed??.87,backStride:g.walk_back?.stride??.91};
@@ -127,7 +137,7 @@ export class Rig {
   drive(d:RigDrive){
     const a=this.appearance!;
     const scale=a.scale;
-    this.loco.update(d.x,d.z,d.yaw,d.dt,this.gait,scale,a.stride);
+    this.loco.update(d.x,d.z,d.yaw,d.dt,this.gait,scale);
     const lying=Math.max(d.down,d.fall);
     const g=this.group;
     const lean=this.loco.lean*(1-lying);
@@ -154,6 +164,14 @@ export class Rig {
     }
     this.mixer.update(0);
     g.updateMatrixWorld(true);
+    const lock=calm*Math.max(0,1-Math.abs(d.spinRoll)-Math.abs(d.spinPitch)-d.ward-d.lift*10);
+    if(d.dt>0&&lock>0&&w.idle<1&&d.lockFeet!==false){
+      const c=this.contacts,p=this.loco.phase;
+      // Contact as a share of the stepping clips (a slow walk is partly the idle pose, still planted).
+      const stepping=Math.max(1e-3,w.walk+w.run+w.back);
+      const foot=(side:'left'|'right')=>(w.walk*contactAt(c.walk?.[side],p)+w.run*contactAt(c.run?.[side],p)+w.back*contactAt(c.back?.[side],p))/stepping*lock;
+      this.footLock.apply(g,this.byName,d.dt,this.loco.speed,foot('left'),foot('right'));
+    }else this.footLock.reset();
     // Jogging and running people bend their elbows and curl their hands (shared with the player's driver).
     const arms=Math.min(1,w.run*1.6)*calm;
     runArms(g,this.byName,arms);

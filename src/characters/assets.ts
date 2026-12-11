@@ -8,7 +8,9 @@ import {MeshoptDecoder} from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import type {CharacterBone} from '../core/realismHooks';
 import type {VariantInfo} from './appearance';
 
-export type ClipInfo=Readonly<{name:string;duration:number;speed:number;stride:number;loop:boolean}>;
+export type ClipInfo=Readonly<{name:string;duration:number;speed:number;stride:number;loop:boolean;
+  /** Per-key ground contact of each foot ('1' planted), for locomotion clips. */
+  contacts?:Readonly<{left:string;right:string}>|null}>;
 export type ManifestVariant=VariantInfo&Readonly<{
   index:number;hipHeight:number;groundOffset:number;
   joints:readonly (readonly [number,number,number])[];
