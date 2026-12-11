@@ -162,6 +162,7 @@ export class SkinnedActors implements SkinnedActorsHook {
     d.dt=continuing?this.dt:0;
     d.time=this.time;
     d.sample=!continuing||distance<=this.limits.fullRateRange||((this.frame+rig.slot)&1)===0;
+    d.lockFeet=distance<=this.limits.fullRateRange;
     const fall=ped.streetFall,down=ped.stun>0&&fall===0?1:0;
     const side=ped.variant%2?-1:1;
     d.down=down;d.downSide=side;

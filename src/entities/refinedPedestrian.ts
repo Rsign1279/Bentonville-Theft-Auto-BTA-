@@ -15,9 +15,12 @@ const ankleAtRest=.103;
 export function refinedPedestrianStride(phase:number,pace:number,side:number,speed?:number){
   const effort=clamp(pace*2.5,0,1);
   const matched=speed!==undefined;
-  const stanceFraction=matched?pedestrianStance(speed)+.01:defaultStance;
   const run=matched?clamp((speed-1.9)/1.3,0,1):0;
   const hipHeight=idleHipHeight+(walkingHipHeight-idleHipHeight)*effort;
+  // A fast stride sweeps further than the leg reaches along the ground (4.8 m/s: 0.51 m against
+  // 0.44 m), and the clamped foot slid at 7% of the speed: shorten the stance to what the leg covers.
+  const groundReach=Math.sqrt(Math.max(0,(upperLeg+lowerLeg-.002)**2-(ankleAtRest-.016*effort-hipHeight)**2));
+  const stanceFraction=matched?Math.min(pedestrianStance(speed)+.01,1.96*groundReach/pedestrianCycle(speed)):defaultStance;
   const time=phase/cycleLength+(side>0?.5:0);
   const cycle=time-Math.floor(time);
   const swing=clamp((cycle-stanceFraction)/(1-stanceFraction),0,1);

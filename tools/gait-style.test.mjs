@@ -57,9 +57,13 @@ for(const [name,minHeel,maxForward,overshoot] of [['jog',.24,.56,.14],['sprint',
 }
 
 test('walking keeps its low, even swing (the running heel kick fades in only when running)',()=>{
-  let peak=0;
-  run([[4,paces.walk]],(p,g,frame)=>{if(frame>150)peak=Math.max(peak,g.feet[0].y)});
-  assert.ok(peak>.06&&peak<.11,`walking foot lift ${peak.toFixed(3)} m`);
+  // Round five: the swing starts from the heel-off roll (the ankle already up on the ball), so the
+  // lift is measured mid-swing; over the whole swing the ankle stays below a running heel.
+  let peak=0,mid=0;
+  run([[4,paces.walk]],(p,g,frame)=>{if(frame<=150)return;const f=g.feet[0];peak=Math.max(peak,f.y);
+    if(f.stepping&&f.swingProgress>.4&&f.swingProgress<.6)mid=Math.max(mid,f.y)});
+  assert.ok(mid>.06&&mid<.11,`walking foot lift mid-swing ${mid.toFixed(3)} m`);
+  assert.ok(peak<.16,`walking ankle peak ${peak.toFixed(3)} m`);
 });
 
 for(const name of ['jog','sprint']){
@@ -103,7 +107,7 @@ test('landing gives at the knees in proportion to the fall, and much less when r
 
 test('street people keep their stance feet planted at every walking and running speed',()=>{
   for(const kind of ['primitive','refined'])for(const speed of [1.05,1.37,1.69,2.7,4.8]){
-    if(kind==='refined'&&speed>3)continue;
+    // Round five: the refined (Medium) body is held to it at 4.8 m/s too (it slid 7% there).
     const p=new Ped(0);let z=0,last=null,slid=0,n=0;
     for(let f=0;f<300;f++){
       p.animate(1/60,speed);z+=speed/60;if(f<60)continue;

@@ -63,6 +63,8 @@ export interface PlayerRig {
   readonly landing:number;
   /** 0 for a standing jump or a fall, 1 for a running leap (lead leg forward); eased in over takeoff. */
   readonly leap:number;
+  /** Pelvis dip (m, lead body at scale 1) of a jump's push-off: deepest on the takeoff frame, gone in 0.13 s. */
+  readonly launch:number;
   /** Gait cycle phase 0..1 with left-foot contact at 0. */
   readonly phase:number;
   /** Ground speed in m/s. */

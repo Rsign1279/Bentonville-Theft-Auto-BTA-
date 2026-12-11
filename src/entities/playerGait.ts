@@ -16,7 +16,7 @@ type RigState = Omit<Writable<PlayerRig>,'feet'|'hands'>&{
 };
 type Motion = {
   crouch:number;headBob:number;sway:number;roll:number;pitch:number;swing:number;counterYaw:number;
-  hips:number;hipRoll:number;elbow:number;gaze:number;leap:number;
+  hips:number;hipRoll:number;elbow:number;gaze:number;leap:number;launch:number;
 };
 type Foot = {
   x:number;y:number;z:number;yaw:number;pitch:number;
@@ -36,6 +36,33 @@ const LANDING_GIVE = 13;
 const ANKLE = .105;
 const THIGH = .443;
 const SHIN = .435;
+/**
+ * The primitive body's hip sockets sit this far above the gait's hip point, inside the pelvis
+ * block. Hung from the hip point itself, the legs (0.878 m) could not reach straight down to the
+ * ankles of a body standing at 0.928 m, so the knees stayed bent about 40 degrees: from the side
+ * the walk looked like sitting back on the heels.
+ */
+const SOCKET = .045;
+/** Running keeps the legs hung from the hip point (round four's running stride was tuned that way). */
+const socket = (speed:number) => SOCKET*(1-blend(2.15,4.15,speed));
+/** Forward carriage (rad) of the primitive body's chest and head once walking. */
+const WALK_CARRIAGE = .055;
+/**
+ * Where a stride's touchdown lands, as a share of the stance sweep ahead of the hips. Walking
+ * puts the foot down a little closer (more of the stance is spent behind the body).
+ */
+const STRIDE_LEAD = .47, WALK_LEAD_BACK = .08;
+/**
+ * Jump push-off. The jump leaves the ground on the key press (no wind-up delay), so the body shows
+ * the end of the push instead: on the takeoff frame the pelvis is down (LAUNCH_DIP standing, less
+ * out of a stride) and springs up over LAUNCH_TIME seconds while the pushing feet stay on the
+ * ground until the legs are straight, toes last. Hidden in the rise; physics and timing unchanged.
+ */
+const LAUNCH_DIP = .13, LAUNCH_TIME = .13, PUSH_TIME = .1;
+/** Forward lean (rad per metre of dip) of the push-off: chest over the toes. */
+const LAUNCH_LEAN = 1.9;
+/** Straight-leg reach from the hip socket to the ankle, a little short of full length. */
+const LEG_REACH = THIGH+SHIN-.012;
 const LERP = (a:number,b:number,t:number) => a+(b-a)*t;
 const smooth = (t:number) => t*t*(3-2*t);
 const ease = (t:number) => t*t*t*(t*(t*6-15)+10);
@@ -60,7 +87,20 @@ function foot():Foot {
 function capture(f:Foot) {
   f.lastX=f.x;f.lastY=f.y;f.lastZ=f.z;f.lastYaw=f.yaw;f.lastPitch=f.pitch;f.lastGround=f.ground;
 }
+/**
+ * A foot rolled onto its ball (or heel) is drawn about that contact point while on the ground and
+ * about its ankle in the air. At lift-off, move the foot to where the rolled ankle already is, so the
+ * ankle does not drop and slide back as the contact pivot fades (5-9 cm with a walking heel-off).
+ */
+function rollOff(f:Foot) {
+  const weight=1-blend(0,.043,f.y);
+  if(weight<=0||f.pitch===0)return;
+  const pivot=f.pitch>=0?.195:-.081,c=Math.cos(f.pitch),s=Math.sin(f.pitch);
+  const up=(ANKLE*(c-1)+pivot*s)*weight,ahead=(pivot*(1-c)+ANKLE*s)*weight;
+  f.y+=up;f.x+=Math.sin(f.yaw)*ahead;f.z+=Math.cos(f.yaw)*ahead;
+}
 function captureSwing(f:Foot) {
+  rollOff(f);
   f.fromX=f.x;f.fromY=f.y;f.fromZ=f.z;f.fromYaw=f.yaw;f.fromPitch=f.pitch;f.fromGround=f.ground;
   f.targetReady=false;
 }
@@ -78,7 +118,10 @@ function moveSwing(f:Foot,t:number,lift:number,liftOff=0,landingPitch=-.11,kick=
   const arc=t>=1?0:Math.sin(Math.PI*rise),height=arc*arc;
   f.x=LERP(f.fromX,f.toX,travel);
   f.z=LERP(f.fromZ,f.toZ,travel);
-  f.y=LERP(f.fromY,0,travel)+lift*height;
+  // A foot that lifts off already raised (heel-off roll, a step started in the air) settles from that
+  // height into the arc instead of stacking the arc on top of it.
+  const settle=LERP(f.fromY,0,travel),arch=lift*height;
+  f.y=Math.max(settle,arch)+.25*Math.min(settle,arch);
   f.ground=LERP(f.fromGround,f.toGround,travel);
   f.yaw=f.fromYaw+angleDelta(f.fromYaw,f.toYaw)*travel;
   f.pitch=LERP(f.fromPitch,landingPitch,smooth(t))+.25*arc*Math.cos(Math.PI*t)+kick*.85*height*(1-smooth(t));
@@ -104,7 +147,7 @@ function limitSwingReach(f:Foot,x:number,z:number,limit:number) {
   f.y=Math.max(f.y,.035);
 }
 function motion():Motion {
-  return {crouch:0,headBob:0,sway:0,roll:0,pitch:0,swing:0,counterYaw:0,hips:.928,hipRoll:0,elbow:.27,gaze:0,leap:0};
+  return {crouch:0,headBob:0,sway:0,roll:0,pitch:0,swing:0,counterYaw:0,hips:.928,hipRoll:0,elbow:.27,gaze:0,leap:0,launch:0};
 }
 
 export class PlayerGait {
@@ -121,6 +164,10 @@ export class PlayerGait {
   private descent = 0;
   /** The foot that reaches forward for the landing of a running jump (-1 for a standing jump). */
   private airLead = -1;
+  /** Seconds since a jump left the ground (Infinity when none is in its push-off), and its dip (m). */
+  private launchAge = Infinity;
+  private launchPeak = 0;
+  private pushTime = PUSH_TIME;
   private replantDelay = 0;
   private reverseStep = 0;
   private headingX = 0;
@@ -142,7 +189,7 @@ export class PlayerGait {
   private readonly hand = [{x:0,y:0,z:0},{x:0,y:0,z:0}];
   private readonly rigState:RigState = {
     x:0,y:0,z:0,yaw:0,ground:0,hip:.928,crouch:0,roll:0,pitch:0,sway:0,counterYaw:0,gaze:0,hipRoll:0,headBob:0,
-    swing:0,elbow:.27,airborne:false,landing:0,leap:0,phase:0,speed:0,
+    swing:0,elbow:.27,airborne:false,landing:0,leap:0,launch:0,phase:0,speed:0,
     feet:[{x:0,y:0,z:0,yaw:0,pitch:0,planted:true},{x:0,y:0,z:0,yaw:0,pitch:0,planted:true}],
     hands:{left:null,right:null},gesture:null,gestureAmount:0,appearance:undefined as unknown as LeadAppearance,
   };
@@ -150,7 +197,7 @@ export class PlayerGait {
   setGroundSampler(ground:(x:number,z:number)=>number){this.ground=ground}
 
   reset(root:Root) {
-    this.phase=this.previousPhase=this.shown=this.previousShown=.07;this.speed=this.previousSpeed=0;this.idleTime=0;this.landing=this.landingPeak=this.landingAge=this.lastHeight=this.descent=0;this.replantDelay=this.reverseStep=0;
+    this.phase=this.previousPhase=this.shown=this.previousShown=.07;this.speed=this.previousSpeed=0;this.idleTime=0;this.landing=this.landingPeak=this.landingAge=this.lastHeight=this.descent=0;this.launchAge=Infinity;this.launchPeak=0;this.replantDelay=this.reverseStep=0;
     this.headingX=this.headingZ=0;this.wasAirborne=this.wasMoving=false;
     this.current=motion();this.previous=motion();
     this.street=undefined;
@@ -215,7 +262,11 @@ export class PlayerGait {
           const dx=f.x-root.x,dz=f.z-root.z;
           f.airF=dx*sn+dz*cs;f.airS=dx*cs-dz*sn;
         }
-      }
+        this.launchAge=0;this.launchPeak=LAUNCH_DIP*(1-.55*pace)*(1-motion.crouch);
+        // Out of a stride the stance foot is already near the end of its push.
+        this.pushTime=PUSH_TIME*(1-.45*pace);
+      }else this.launchAge+=dt;
+      const launch=this.launchDip();
       const tuck=1-Math.exp(-dt*10);
       for(let i=0;i<2;i++){
         const f=this.feet[i],side=i*2-1;
@@ -226,10 +277,12 @@ export class PlayerGait {
         f.airF=LERP(f.airF,forward,tuck);f.airS=LERP(f.airS,side*HALF_STANCE,tuck);
         f.x=root.x+cs*f.airS+sn*f.airF;
         f.z=root.z-sn*f.airS+cs*f.airF;
-        f.y=LERP(f.y,lift,filter);
+        // A trailing foot just off its push kicks its heel up quickly behind.
+        f.y=LERP(f.y,lift,lead<0&&this.launchAge<this.pushTime+.2?1-Math.exp(-dt*24):filter);
         f.ground=LERP(f.ground,this.ground(root.x,root.z),filter);
         f.yaw=root.yaw+angleDelta(root.yaw,f.yaw)*(1-tuck)+side*.105*tuck;
         f.pitch=LERP(f.pitch,LERP(.36,lead>0?-.06:lead<0?.5:.36,pace),tuck);
+        if(this.launchAge<this.pushTime&&lead<=0)this.pushOff(f,root,cs,sn,motion.hips-launch,speed);
         f.stepping=f.replanted=false;
         f.settle=f.catchUp=0;
       }
@@ -318,7 +371,7 @@ export class PlayerGait {
           const progress=clamp((phase-f.swingStart)/Math.max(.001,1-f.swingStart),0,1);
           f.swingProgress=progress;
           const remaining=Math.min(.42,(1-phase)/frequency);
-          const lead=Math.min(.48,stride*stance*.47);
+          const lead=Math.min(.48,stride*stance*(STRIDE_LEAD-WALK_LEAD_BACK*(1-run)));
           this.targetFoot(f,root,dt,vx,vz,side*width,remaining,lead,.105-.06*sprint,yawRate,progress);
           const height=moveSwing(f,progress,lift*pace,-.16*run-.2*sprint,-.11+.06*run,run);
           tuckSwing(f,root,cs,sn,height*(.42*run+.12*sprint));
@@ -328,7 +381,10 @@ export class PlayerGait {
           f.y=LERP(f.y,0,filter);
           const contact=phase<stance?phase/stance:0;
           const heel=(1-blend(0,.24,contact))*.12*(1-.75*run);
-          const toe=blend(.72,1,contact)*(.23+.15*run);
+          // Heel-off: a walking heel peels up through the last part of stance, so the trailing leg
+          // is short enough at double support that the pelvis need not sink (it used to rise only
+          // 0.23 rad, right at the end, and the hips dropped about 12 cm between steps).
+          const toe=blend(LERP(.5,.72,run),1,contact)*LERP(.75,.38,run);
           f.pitch=LERP(f.pitch,(toe-heel)*pace,filter);
         }
       }
@@ -406,23 +462,54 @@ export class PlayerGait {
     motion.counterYaw=LERP(motion.counterYaw,motion.swing*(.42-.095*sprint),filter);
     motion.gaze=LERP(motion.gaze,clamp(yawRate*.036,-.26,.26)+shift*.041,filter);
 
+    if(!airborne)this.launchAge=Infinity;
+    motion.launch=this.launchDip();
     const pelvis=.928-motion.crouch*.217-run*.029-sprint*.048+bob-this.landing+breathing*.003;
     let reachLimit=Infinity;
     const width=.109;
     for(let i=0;i<2;i++){
       const f=this.feet[i],side=i*2-1,dx=f.x-root.x,dz=f.z-root.z;
       const lateral=dx*cs-dz*sn-side*width-motion.sway;
-      const forward=dx*sn+dz*cs+side*Math.sin(motion.counterYaw)*width;
       const pivot=f.pitch>=0?.195:-.081;
       const planted=1-blend(0,.043,f.y);
+      // The ankle rolls forward with the heel as it peels up (as drawn), shortening the reach back.
+      const forward=dx*sn+dz*cs+side*Math.sin(motion.counterYaw)*width
+        +(pivot*(1-Math.cos(f.pitch))+ANKLE*Math.sin(f.pitch))*planted;
       const ankle=ANKLE+f.y+f.ground-floor
         +(ANKLE*(Math.cos(f.pitch)-1)+pivot*Math.sin(f.pitch))*planted;
       const reach=(THIGH+SHIN-.008)**2-lateral*lateral-forward*forward;
-      reachLimit=Math.min(reachLimit,ankle+Math.sqrt(Math.max(.32,reach))-side*Math.sin(motion.hipRoll)*width);
+      reachLimit=Math.min(reachLimit,ankle+Math.sqrt(Math.max(.32,reach))-side*Math.sin(motion.hipRoll)*width-socket(speed)+motion.launch);
     }
     const height=Math.min(pelvis,reachLimit);
     const verticalResponse=height<motion.hips?18:12;
     motion.hips=Math.min(reachLimit+.042,LERP(motion.hips,height,-Math.expm1(-dt*verticalResponse)));
+  }
+
+  /** The push-off's pelvis dip (m): deepest on the takeoff frame, gone by LAUNCH_TIME. */
+  private launchDip(){
+    if(!(this.launchAge<LAUNCH_TIME))return 0;
+    const t=1-this.launchAge/LAUNCH_TIME;
+    return this.launchPeak*t*t;
+  }
+
+  /**
+   * A pushing foot stays where it stood (on its ball) until the leg, hung from the dipped pelvis,
+   * is straight; then it rides up with the body. hips is the drawn hip height above the root.
+   */
+  private pushOff(f:Foot,root:Root,cs:number,sn:number,hips:number,speed:number) {
+    const toes=.62*blend(0,this.pushTime,this.launchAge+.03);
+    f.pitch=Math.max(f.pitch,toes);
+    // The foot rolls onto its ball: the ankle rises and comes forward over the toes.
+    const rollUp=ANKLE*(Math.cos(f.pitch)-1)+.195*Math.sin(f.pitch);
+    const floor=-root.y;
+    const straight=hips+socket(speed)-ANKLE-LEG_REACH-rollUp;
+    f.y=Math.min(f.y,Math.max(floor,straight));
+    if(f.y<=floor+1e-4){
+      // Still on the ground: it keeps its place on the pavement while the body moves on.
+      f.x=f.lastX;f.z=f.lastZ;
+    }
+    const dx=f.x-root.x,dz=f.z-root.z;
+    f.airF=dx*sn+dz*cs;f.airS=dx*cs-dz*sn;
   }
 
   private targetFoot(f:Foot,root:Root,dt:number,vx:number,vz:number,stanceOffset:number,remaining:number,
@@ -491,7 +578,8 @@ export class PlayerGait {
   rig(root:Root&{ground:number},alpha:number,appearance:LeadAppearance):PlayerRig {
     const a=this.previous,b=this.current,r=this.rigState;
     r.x=root.x;r.y=root.y;r.z=root.z;r.yaw=root.yaw;r.ground=root.ground;
-    r.hip=LERP(a.hips,b.hips,alpha);
+    r.launch=LERP(a.launch,b.launch,alpha);
+    r.hip=LERP(a.hips,b.hips,alpha)-r.launch;
     r.crouch=LERP(a.crouch,b.crouch,alpha);
     r.sway=LERP(a.sway,b.sway,alpha);
     r.roll=LERP(a.roll,b.roll,alpha);
@@ -503,7 +591,7 @@ export class PlayerGait {
     const street=this.street,gesture=street&&streetGestures[street.kind];
     const progress=street&&gesture?LERP(street.previousAge,street.age,alpha)/gesture.duration:0;
     const gestureAmount=gesture?blend(0,.31,progress)*(1-blend(.49,1,progress)):0;
-    r.pitch=LERP(a.pitch,b.pitch,alpha)+(gesture?.lean??0)*gestureAmount;
+    r.pitch=LERP(a.pitch,b.pitch,alpha)+LAUNCH_LEAN*LERP(a.launch,b.launch,alpha)+(gesture?.lean??0)*gestureAmount;
     r.counterYaw=LERP(a.counterYaw,b.counterYaw,alpha)+(gesture?.twist??0)*gestureAmount;
     r.airborne=root.y-root.ground>.012;
     r.landing=clamp(this.landing/.063,0,2.4);
@@ -565,7 +653,9 @@ export class PlayerGait {
     const street=this.street,gesture=street&&streetGestures[street.kind];
     const progress=street&&gesture?LERP(street.previousAge,street.age,alpha)/gesture.duration:0;
     const gestureAmount=gesture?blend(0,.31,progress)*(1-blend(.49,1,progress)):0;
-    const lean=LERP(a.pitch,b.pitch,alpha)+(gesture?.lean??0)*gestureAmount;
+    // A walker carries the chest and head slightly ahead of the hips (the skinned clips have their own).
+    const pace=LERP(this.previousSpeed,this.speed,alpha),carriage=WALK_CARRIAGE*blend(.15,1.1,pace)*(1-crouch);
+    const lean=LERP(a.pitch,b.pitch,alpha)+carriage+LAUNCH_LEAN*LERP(a.launch,b.launch,alpha)+(gesture?.lean??0)*gestureAmount;
     const swing=LERP(a.swing,b.swing,alpha);
     const twist=LERP(a.counterYaw,b.counterYaw,alpha)+(gesture?.twist??0)*gestureAmount;
     const elbowFlex=LERP(a.elbow,b.elbow,alpha);
@@ -580,7 +670,7 @@ export class PlayerGait {
       m.remaining('pedTorso')>0&&m.remaining('pedHead')>0&&m.remaining('sleeve')>=8&&m.remaining('round')>=32;
     const detail=!refined&&m.claimFaceDetail?.(root.x,headHeight,root.z,true);
 
-    const hip=LERP(a.hips,b.hips,alpha);
+    const hip=LERP(a.hips,b.hips,alpha)-LERP(a.launch,b.launch,alpha);
 
     m.at(root.x,root.y,root.z,root.yaw,0,0,height,width);
     m.part('cloth',sway,hip+.055,-.01,.348,.217,.254,pants,lean*.36,twist,hipRoll);
@@ -635,7 +725,7 @@ export class PlayerGait {
       const ground=LERP(f.lastGround,f.ground,alpha);
       const y=height===1?ANKLE+lift+ground-root.ground:ANKLE+lift+(ground-root.ground)/height;
       const legX=sway+side*.109*Math.cos(twist);
-      const legY=hip+side*.109*Math.sin(hipRoll);
+      const legY=hip+socket(pace)+side*.109*Math.sin(hipRoll);
       const legZ=-side*.109*Math.sin(twist);
       const footYaw=angleDelta(root.yaw,f.lastYaw+angleDelta(f.lastYaw,f.yaw)*alpha);
       const pitch=LERP(f.lastPitch,f.pitch,alpha);
