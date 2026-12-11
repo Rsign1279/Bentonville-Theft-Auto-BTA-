@@ -101,6 +101,11 @@ const scenes = {
     await keys(s, ['KeyD'], false);
     await montage(dir, 'runjump', run);
   },
+  // Round four: a jump out of each pace, filmed through the air, the touchdown and the strides
+  // after it (the walk after a landing was where the stride used to break).
+  walkjump: (s, dir) => paceJump(s, dir, 'walkjump', ['KeyD', 'AltLeft']),
+  jogjump: (s, dir) => paceJump(s, dir, 'jogjump', ['KeyD']),
+  sprintjump: (s, dir) => paceJump(s, dir, 'sprintjump', ['KeyD', 'ShiftLeft']),
   async gesture(s, dir) {
     await place(s, start.x, start.z, 0);
     await keys(s, ['KeyD'], true); await frames(s, 4); await keys(s, ['KeyD'], false);
@@ -114,6 +119,28 @@ const scenes = {
     }
   },
 };
+
+/**
+ * Jump out of a steady pace: takeoff, rise, apex, fall, touchdown and the first steps after it
+ * (<name>-air montage), then a strip of the stride 1.2-2 s after landing (<name>-after montage).
+ * The jump lasts about 48 frames (vy 3.96 m/s); frame numbers count from the key press.
+ */
+async function paceJump(s, dir, name, held) {
+  const sprint = held.includes('ShiftLeft');
+  await place(s, start.x + (sprint ? 14 : held.includes('AltLeft') ? -2 : 6), start.z, 0);
+  await keys(s, held, true);
+  await wait(s, sprint ? 80 : 70);
+  await s.page.keyboard.down('Space'); await s.page.keyboard.up('Space');
+  const air = [], at = [4, 14, 25, 38, 47, 51, 57, 66];
+  let done = 0;
+  for (const n of at) { await frames(s, n - done); done = n; await shot(s, dir, `${name}-${n}`, air); }
+  await montage(dir, `${name}-air`, air);
+  const after = [];
+  await frames(s, 140 - done);
+  for (let i = 0; i < 6; i++) { await shot(s, dir, `${name}-after-${i}`, after); await frames(s, sprint ? 2 : 3); }
+  await keys(s, held, false);
+  await montage(dir, `${name}-after`, after);
+}
 
 async function strip(s, dir, name, held, warm, every = 3) {
   await place(s, start.x + (name === 'sprint' ? 6 : 0), start.z, 0);
