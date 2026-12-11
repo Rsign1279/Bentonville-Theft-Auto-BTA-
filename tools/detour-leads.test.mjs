@@ -45,11 +45,12 @@ function walkGait() {
 }
 
 test('Rowan and Drew retain their original walking and seated render batches', () => {
-  // Captured from 45b161d before introducing campaign looks.
+  // Captured from 45b161d before introducing campaign looks; gait buffers re-captured after the
+  // round-four running swing changes (heel recovery, shorter reach). Seated buffers are unchanged.
   const expected = {
-    rowan: ['c107b99a31e3e60775e2960d8003b5c20042298278284852c0bbdce02eddc833',
+    rowan: ['2174b6d3d2ff966533647a0febf9659efaba074102d6c074247b2f24b999601d',
       '2078d7f9fbf19943d22418969a41c364387adc4d7ff95591f5709f358eb8f349'],
-    drew: ['f760548dd6d254d95ae4058a962864d93191299a00c53a402e56cc34ac927684',
+    drew: ['bb45dfc76ddbef3bb0867455fca44610bce15005b88be4fabab762aa2a7991e3',
       'ec40f5c0ea0c9c807d4fbd2f020b7c5e2ff52ecff008b1ce50530f11850a7d60'],
   };
   for (const look of Object.values(regionalLeads)) {
