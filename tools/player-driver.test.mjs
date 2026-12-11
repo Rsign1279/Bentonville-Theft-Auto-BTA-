@@ -254,3 +254,31 @@ test('the primitive player is unchanged without a skinned hook, and the driver o
   const parts=models.batches?Object.values(models.batches).reduce((n,b)=>n+b.mesh.geometry.instanceCount,0):1;
   assert.ok(parts>20,'primitive body drawn');
 });
+
+test('a running jump leaps: stride clips and leg IK on the gait air plants, and the landing rolls on into the stride', () => {
+  for(const keys of [['KeyW'],['KeyW','ShiftLeft']]){
+    const ctx=setup();
+    const rows=simulate(ctx,[[2.5,keys],[.05,keys,'jump'],[1.6,keys]]);
+    const air=rows.filter(r=>r.gait.airborne);
+    const high=air.filter(r=>r.gait.leap>.9);
+    assert.ok(high.length>30,`${high.length} frames in a full leap`);
+    assert.ok(high.every(r=>r.clip==='leap'),'leap clip label');
+    // Legs follow the gait's air plants (lead foot forward, trailing heel up) rather than the standing-jump clip.
+    const reach=Math.max(...high.map(r=>Math.max(...r.feet.map((f,i)=>{
+      const target=ankleTarget(r.gait.feet[i],1,ctx.rig.hip/leadFoot.hip,new T.Vector3());
+      return f.ankle.distanceTo(target)}))));
+    assert.ok(reach<.12,`air ankles within ${(reach*100).toFixed(1)} cm of the leap plants (80% IK)`);
+    const mid=high[Math.floor(high.length/2)],ahead=f=>(f.x-mid.gait.x)*Math.sin(mid.gait.yaw)+(f.z-mid.gait.z)*Math.cos(mid.gait.yaw);
+    assert.ok(Math.abs(ahead(mid.gait.feet[0])-ahead(mid.gait.feet[1]))>.4,'legs split in the air');
+    const after=rows.slice(rows.indexOf(air.at(-1))+1);
+    assert.ok(after.slice(0,40).every(r=>r.clip==='run'),'no stand-still landing clip on the move: '+[...new Set(after.slice(0,40).map(r=>r.clip))]);
+    assert.ok(Math.max(...after.map(r=>r.gait.landing))<.6,'a running landing gives less than a standing one');
+    assert.ok(Math.max(...after.slice(20).flatMap(r=>r.drift))<.01,'planted feet stay put after the landing');
+    assert.ok(rows.every(r=>r.finite));
+  }
+  const w={};
+  locomotionWeights(4,1,0,w,1);
+  assert.ok(Math.abs(w.idle+w.walk+w.run+w.air+w.land-1)<1e-9);
+  assert.ok(w.run>.8&&w.air<.2,'a leap keeps the stride clip in the air');
+  assert.ok(locomotionWeights(4,0,1,w).land<.11,'landing clip only a trace when moving');
+});
