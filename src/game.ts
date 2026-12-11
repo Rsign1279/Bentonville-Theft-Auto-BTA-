@@ -1,10 +1,13 @@
+import './core/shadowFilter';
 import * as T from 'three';
 import {Input} from './core/input';
 import {Loop} from './core/loop';
 import {FollowCamera,type CameraSubject} from './core/followCamera';
 import {RenderMotion} from './core/renderMotion';
 import {ContactShadows} from './core/contactShadows';
-import {AdaptiveResolution,getGraphicsProfile,graphicsDefaults,isGraphicsPreset,saveGraphicsPreset,type GraphicsPreset,type Quality} from './core/graphics';
+import {AdaptiveResolution,getGraphicsProfile,graphicsDefaults,isGraphicsPreset,realismBudget,saveGraphicsPreset,type GraphicsPreset,type Quality,type RealismBudget} from './core/graphics';
+import type {ContractKind,LocalProbeHook,RealismContext,SkinnedActorsHook,SolidSpec,VehicleBodiesHook,WaterDetailTarget,
+  WorldContext,WorldModule,WorldModuleFactory,WorldModuleName,WorldStats} from './core/realismHooks';
 import {RenderTiming} from './core/renderTiming';
 import {ShadowRefresh} from './core/shadowRefresh';
 import {attachStaticShadowBatches} from './core/staticShadowBatches';
@@ -24,7 +27,7 @@ import {Vehicle,bodyStyles,paints} from './entities/vehicle';
 import {sweepPassiveVehicle} from './entities/passiveVehicleSweep';
 import {RemasterVehiclePhysics} from './entities/remasterVehiclePhysics';
 import {RoadGraph} from './world/roadGraph';
-import {buildings,districtAt,landmarks,views,doors,tireRoadDistance,squareVehicleSurfaces} from './world/mapData';
+import {buildingNear,buildings,districtAt,landmarks,views,doors,tireRoadDistance,squareVehicleSurfaces} from './world/mapData';
 import {verifyGraft} from './world/osmGraft';
 import {City} from './world/city';
 import {WorldMotion} from './world/worldMotion';
@@ -43,6 +46,7 @@ import {AudioSystem} from './systems/audio';
 import {Traffic, streetBikeLocation, streetScooterLocation} from './systems/traffic';
 import {auditTraffic} from './systems/trafficAudit';
 import {Peds} from './systems/peds';
+import {ImpactCues} from './systems/impactCues';
 import {Wanted} from './systems/wanted';
 import {PursuitOffenses,type PursuitOffense} from './systems/pursuitOffenses';
 import {PursuitReports,type PursuitPoint} from './systems/pursuitReports';
@@ -117,6 +121,9 @@ renderer.shadowMap.needsUpdate=!!graphics.shadows;
 const weather=new Weather(scene,REFLECTION_EXCLUDED_LAYER,graphics.software);
 const worldPostFX=new WorldPostFX(renderer),cascadeSun=new CascadedSun(renderer,scene,camera,weather.directionalSun);
 const skyLight=graphics.software||graphics.legacyQuery?null:new SkyEnvironment(renderer,scene,weather.skyMesh);
+// The sky probe's street horizon (Medium+) only where buildings stand within ~40 m; it stays until none is within ~70 m.
+let streetHorizon=true;
+const streetAround=(x:number,z:number)=>streetHorizon=buildingNear(x,z,streetHorizon?140:80);
 const city=new City(scene,graphics.software),grid=new SpatialHash(city.obstacles),graph=new RoadGraph(),traffic=new Traffic(graph),peds=new Peds(graph),wanted=new Wanted(traffic.cars,grid);
 city.surfaceQuality(!graphics.legacyQuery&&(graphics.preset==='high'||graphics.preset==='ultra'));
 const pursuitOffenses=new PursuitOffenses(),pursuitReports=new PursuitReports(),pursuitScanner=new PursuitScanner();
@@ -324,7 +331,7 @@ const api:ActivityAPI={
     modalOpen('result');ui.result(a,b,c)
   },garage:()=>{modalOpen('garage');ui.garage(cash,player.armor)},autosave:()=>{if(!sessionOutcome)store()},
   venue:(room,station)=>visitVenue(room,station),safeZone:()=>safeZones.active,
-  contractEvent:(job,outcome,reason)=>{phone.missionResult(job,outcome,reason);if(outcome==='complete')encounters.reward(job);regionalStory.contract(job,outcome)}
+  contractEvent:(job,outcome,reason)=>{contractKind=outcome==='start'?job:null;phone.missionResult(job,outcome,reason);if(outcome==='complete')encounters.reward(job);regionalStory.contract(job,outcome)}
 };
 // Campus safe zones and activities (src/systems/landmarks.ts).
 const safeZones=new SafeZones(),landmarkFun=new LandmarkActivities();
@@ -387,8 +394,10 @@ function raisePursuit(heat:number,instant:boolean,point=pursuitPoint()){
   if(wanted.stars){regionalPursuit=true;if(changed)uiTimer=1}
   return changed;
 }
+let lastOffense:{kind:string;t:number;x:number;z:number}|null=null;
 function reportPursuit(offense:PursuitOffense|null,source?:{id:number|string;x:number;z:number},police=false){
   if(!offense||!pursuitEnabled())return;
+  lastOffense={kind:offense.kind,t,x:player.x,z:player.z};
   const point=pursuitPoint();
   if(police||wanted.witnesses(point.x,point.z,!!car)||ambientWitness(point)){
     raisePursuit(offense.heat,true,point);
@@ -422,6 +431,7 @@ function reportIncident(kind:ReactionIncident,extra:ReactionObserver[]=[],v=car)
 /** Minor road incidents (bumps, pedestrian scares, speeding) go through witnesses outside contracts; contracts keep the legacy counter. */
 function roadIncident(kind:'minor'|'disturbance',other?:{id:number|string;x:number;z:number}){
   if(safeZones.active)return;
+  lastOffense={kind:`road-${kind}${other?` ${other.id}`:''}`,t,x:player.x,z:player.z};
   if(pursuitEnabled()){
     reportPursuit(pursuitOffenses.report(kind==='minor'?'traffic-impact':'pedestrian-impact',8,false),other);
     return;
@@ -785,6 +795,113 @@ phone.subscribe(event=>{
   if(event.type==='call-end'&&event.outcome==='completed'&&regionalStory.bond('call',event.duration,event.contact.id as BondContact))store();
 });
 const input=new Input(canvas,key,()=>screen==='playing');
+// Realism systems. Low, the software renderer and the legacy quality query get
+// a zero budget, so the character, vehicle and probe chunks are never fetched.
+let realism:RealismBudget=realismBudget(graphics.preset,graphics.software,graphics.legacyQuery);
+let skinnedActors:SkinnedActorsHook|undefined,vehicleBodies:VehicleBodiesHook|undefined,localProbe:LocalProbeHook|undefined;
+let realismFrame=0,wetOverride:number|null=null;
+const probeFocus={x:0,y:0,z:0};
+const realismContext=():RealismContext=>({scene,renderer,budget:realism,baseUrl:import.meta.env.BASE_URL,
+  ground:(x,z,ceiling)=>city.walkableHeight(x,z,ceiling),reducedMotion:()=>storyReducedMotion.matches});
+const impactCues=new ImpactCues({...realismContext(),camera:followCamera,audio,pad:input.pad,
+  online:()=>!!online?.inLobbySession,skinned:()=>models.skinned,
+  moveActor:(x,y,z,toX,toY,toZ)=>worldMotion.moveActor(x,y,z,toX,toY,toZ)});
+function hideRealismActors(hidden:boolean){
+  models.setActorsVisible(!hidden);
+  const shown=!hidden&&realism.tier>0;
+  skinnedActors?.setVisible(shown);vehicleBodies?.setVisible(shown);impactCues.setVisible(!hidden);
+}
+type RealismSystem={name:string;needed:(budget:RealismBudget)=>boolean;load:()=>Promise<void>;hook:()=>{dispose():void}|undefined;
+  drop:()=>void;loading:boolean;failed:boolean;idleSince:number};
+// Round-three world modules (canopy, night lights, places, street life,
+// ambience): one lazy chunk each, loaded at tier 1 and up like the systems below.
+const worldModules=new Map<WorldModuleName,WorldModule>();
+const worldSolids=new Map<WorldModuleName,Set<{remove():void}>>();
+function worldContext(name:WorldModuleName):WorldContext{
+  const solids=new Set<{remove():void}>();
+  worldSolids.set(name,solids);
+  return {...realismContext(),camera,audio,online:()=>!!online?.inLobbySession,treeSites:()=>city.treeSites(),
+    addSolid:(spec:SolidSpec)=>{
+      const yaw=spec.yaw??0,base=spec.y??city.walkableHeight(spec.x,spec.z);
+      const solid=city.solidWorld.addRuntime(spec.shape??'box',spec.x,base+spec.h/2,spec.z,spec.w,spec.h,spec.d,yaw);
+      const handle={remove:()=>{solid.remove();solids.delete(handle)}};
+      solids.add(handle);
+      return handle;
+    }};
+}
+function worldSystem(name:WorldModuleName,load:()=>Promise<WorldModuleFactory>):RealismSystem{
+  return {name,needed:b=>b.tier>0,hook:()=>worldModules.get(name),
+    drop:()=>{worldModules.delete(name);for(const solid of [...worldSolids.get(name)??[]])solid.remove();worldSolids.delete(name)},
+    load:()=>load().then(create=>{worldModules.set(name,create(worldContext(name)))}),loading:false,failed:false,idleSince:0};
+}
+const realismSystems:RealismSystem[]=[
+  {name:'characters',needed:b=>b.characters.slots>0,hook:()=>skinnedActors,drop:()=>{skinnedActors=undefined},
+    load:()=>import('./characters').then(m=>{skinnedActors=m.createSkinnedActors(realismContext())}),loading:false,failed:false,idleSince:0},
+  {name:'vehicles',needed:b=>b.vehicles.lod1>0,hook:()=>vehicleBodies,drop:()=>{vehicleBodies=undefined},
+    load:()=>import('./vehicles').then(m=>{vehicleBodies=m.createVehicleBodies(realismContext())}),loading:false,failed:false,idleSince:0},
+  {name:'probe',needed:b=>b.probe.size>0,hook:()=>localProbe,drop:()=>{localProbe=undefined},
+    load:()=>import('./core/localProbe').then(m=>{localProbe=m.createLocalProbe({...realismContext(),hideActors:hideRealismActors})}),
+    loading:false,failed:false,idleSince:0},
+  worldSystem('canopy',()=>import('./canopy').then(m=>m.createCanopy)),
+  worldSystem('nightLights',()=>import('./nightlights').then(m=>m.createNightLights)),
+  worldSystem('places',()=>import('./places').then(m=>m.createPlaces)),
+  worldSystem('streetLife',()=>import('./streetlife').then(m=>m.createStreetLife)),
+  worldSystem('ambience',()=>import('./ambience').then(m=>m.createAmbience)),
+];
+const worldFrame={dt:0,time:0,hour:0,night:0,wet:0,camera,outdoor:true,interior:null as string|null,
+  player:{x:0,y:0,z:0,yaw:0,speed:0,vehicle:null as string|null},
+  mission:{contract:null as ContractKind|null,exhibitionRace:false,stars:0,online:false}};
+let contractKind:ContractKind|null=null;
+/** Hands the frame to every loaded world module (tier 1 and up only). */
+function updateWorldModules(dt:number,time:number,outdoor:boolean){
+  if(realism.tier===0||!worldModules.size)return;
+  const f=worldFrame,p=f.player,m=f.mission;
+  f.dt=dt;f.time=time;f.hour=weather.hour;f.night=weather.night;f.wet=weather.wet;f.outdoor=outdoor;
+  f.interior=activities.interior||null;
+  if(car){p.x=car.x;p.y=car.bodyHeight;p.z=car.z;p.yaw=car.yaw;p.speed=Math.abs(car.speed);p.vehicle=car.kind}
+  else{p.x=player.x;p.y=player.y;p.z=player.z;p.yaw=player.yaw;p.speed=Math.hypot(player.x-player.previousX,player.z-player.previousZ)/STEP;p.vehicle=null}
+  if(!activities.active)contractKind=null;
+  else if(!contractKind)contractKind=(activities.save() as {job?:ContractKind|null}).job??null;
+  m.contract=contractKind;m.exhibitionRace=!!raceReturn;m.stars=wanted.stars;m.online=!!online?.inLobbySession;
+  for(const module of worldModules.values())module.update(f);
+}
+const waterDetail=(view:unknown)=>view as WaterDetailTarget;
+/** Hands the current budget to every loaded system and attaches the hooks the budget allows. */
+function attachRealism(){
+  const on=realism.tier>0;
+  models.skinned=on?skinnedActors:undefined;
+  models.vehicleBodies=on?vehicleBodies:undefined;
+  for(const hook of [skinnedActors,vehicleBodies]){hook?.setBudget(realism);hook?.setVisible(on)}
+  localProbe?.setBudget(realism);
+  for(const module of worldModules.values())module.setBudget(realism);
+  const probe=realism.probe.size>0?localProbe??null:null;
+  waterDetail(waterView).setDetail?.(realism.water,probe);
+  waterDetail(city['fountain']).setDetail?.(realism.water,probe);
+}
+function applyRealism(next:RealismBudget){
+  realism=next;
+  // Low keeps no round-three solid, even during the 30 s before the modules are disposed.
+  if(next.tier===0)for(const set of worldSolids.values())for(const solid of [...set])solid.remove();
+  impactCues.setBudget(next);
+  attachRealism();
+}
+/** Starts lazy loads the budget needs; disposes systems left unused for 30 s. Nothing happens on Low. */
+function updateRealismSystems(now:number){
+  for(const system of realismSystems){
+    const hook=system.hook();
+    if(system.needed(realism)){
+      system.idleSince=0;
+      if(hook||system.loading||system.failed)continue;
+      system.loading=true;
+      system.load().then(attachRealism,error=>{system.failed=true;console.warn('Realism module unavailable',error)})
+        .finally(()=>{system.loading=false});
+    }else if(hook){
+      if(!system.idleSince)system.idleSince=now;
+      else if(now-system.idleSince>30000){system.idleSince=0;hook.dispose();system.drop();attachRealism()}
+    }
+  }
+}
+if(realism.tier>0)attachRealism();
 const raceCar=new Vehicle(traffic.cars.length);
 const detourCar=new Vehicle(traffic.cars.length+1);
 const streetJobCar=new Vehicle(traffic.cars.length+2);
@@ -1251,6 +1368,7 @@ function action(a:string,v?:number|string){
     const profile=getGraphicsProfile(v,graphics.software),enabled=!!profile.shadows;
     quality=profile.quality;autoResolution=false;resolution=profile.resolution;distance=profile.distance;
     city.surfaceQuality(v==='high'||v==='ultra');
+    applyRealism(realismBudget(v,graphics.software,false));
     setShadows(enabled);ui.setGraphicsSettings(resolution,distance,enabled);resize();return
   }
   if(a==='shadows'){setShadows(Boolean(Number(v)));return}
@@ -1456,7 +1574,7 @@ function pedestrianContact(v:Vehicle){
   if(Math.abs(v.speed)<=3.5)return;
   for(const p of peds.list){
     if(p.stun>0||!vehicleContains(v,p.x,p.z,.28))continue;
-    p.stun=3;roadIncident('disturbance');
+    p.stun=3;roadIncident('disturbance');impactCues.pedHit(p,v);
     if(physics.attached===v)physics.slow(.85);else{v.vx*=.85;v.vz*=.85;v.speed*=.85}
   }
 }
@@ -1515,6 +1633,7 @@ function tick(dt:number){
   detour?.syncWorld(!!(activities.active||interior||raceReturn));
   if(!interior&&!raceReturn){
     if(!collisionFixture)traffic.update(dt,player.x,player.z,t);
+    if(stagedHit)advanceStagedHit(dt);
     peds.update(dt,player.x,player.z,t,streetPedMovement)
   }
   if(busRide){
@@ -1567,7 +1686,7 @@ function tick(dt:number){
     const strength=Math.max(wall,car.impact);
     if(strength>3){
       const reason=wall>=strength?'wall':'traffic';
-      padImpact={reason,strength,at:performance.now()};padImpactCount++;input.pad.impact(strength,reason);
+      padImpact={reason,strength,at:performance.now()};padImpactCount++;input.pad.impact(strength,reason);impactCues.crash(strength,reason);
     }
     car.x=clamp(car.x,WORLD_WEST,WORLD_EDGE);car.z=clamp(car.z,-WORLD_EDGE,WORLD_EDGE);if(car.impact>6){player.applyDamage((car.impact-5)*.55);car.impact=0}
     player.x=car.x;player.z=car.z;player.yaw=car.yaw;player.y=car.kind==='Bike'?.24:0;player.animate(dt,Math.min(3.5,Math.abs(car.speed)*.5));player.crouch=false;
@@ -1603,7 +1722,7 @@ function tick(dt:number){
       for(const v of traffic.cars){
         if(!v.active||!player.contactVehicle(v))continue;
         pushed=true;
-        if(Math.abs(v.speed)>6){player.applyDamage(Math.abs(v.speed)*.35);v.speed*=.65}
+        if(Math.abs(v.speed)>6){impactCues.playerHit(v);player.applyDamage(Math.abs(v.speed)*.35);v.speed*=.65}
       }
       if(pushed){
         const height=city.walkableHeight(player.previousX,player.previousZ,footCeiling)+player.y;
@@ -1840,6 +1959,7 @@ const renderBase=()=>worldPostFX.render(scene,camera,regionalPostFX);
 const renderWorld=()=>cascadeSun.render(regionalCascades,renderBase);
 const renderScene=()=>waterView.render(camera,renderWorld);
 function draw(dt:number,interpolation:number){
+  updateRealismSystems(performance.now());
   const safePhone=(screen==='phone'||screen==='playing')&&canUseGear()&&(!car||Math.abs(car.speed)<=2.5);
   if(phoneUI.el.inert===safePhone){
     phoneUI.el.inert=!safePhone;phoneUI.el.classList.toggle('phone-unavailable',!safePhone);
@@ -1852,11 +1972,12 @@ function draw(dt:number,interpolation:number){
     const renderTime=Math.max(0,t-STEP*(1-alpha));
     cameraFrame(dt,alpha,renderTime);camera.updateMatrixWorld();
     const outdoor=!activities.interior||screen==='main';
+    if(wetOverride!==null)weather.wet=wetOverride;
     const ultraGraphics=!graphics.software&&!legacyGraphicsQuery&&graphicsPreset==='ultra';
     const lookFX=!graphics.software&&!legacyGraphicsQuery&&(graphicsPreset==='high'||ultraGraphics);
-    lookControls.ao.value=lookControls.lock.ao??(lookFX?1:0);lookControls.reflections.value=lookControls.lock.reflections??(lookFX?1:0);
+    lookControls.ao.value=lookControls.lock.ao??(lookFX?1:0);lookControls.reflections.value=lookControls.lock.reflections??(lookFX?1:!graphics.software&&!legacyGraphicsQuery?.6:0);
     weather.prepareFrame(camera,quality,graphics.software,outdoor,STEP*(1-alpha));
-    city.update(camera.position.x,camera.position.z,outdoor?distance:1,weather.night,weather.wet,renderTime,camera,weather.groundLight,t,ultraGraphics);
+    city.update(camera.position.x,camera.position.z,outdoor?distance:1,weather.night,weather.wet,renderTime,camera,weather.groundLight,t,realism.tier);
     regionalLife.update(weather.hour,renderTime,camera.position.x,camera.position.z,outdoor);
     trainingView.update(camera,training,outdoor);
     waterView.update(camera,water,renderTime,alpha,weather.night,weather.wet,outdoor,graphics.software,{room:activities.interior});
@@ -1872,10 +1993,11 @@ function draw(dt:number,interpolation:number){
       terryBlock.update(weather.night,weather.wet);
     }
     foliage(dt,quality,camera,outdoor);
-    const roadLighting=outdoor&&!legacyGraphicsQuery&&(graphicsPreset==='high'||graphicsPreset==='ultra');
+    const roadLighting=outdoor&&!legacyGraphicsQuery&&!graphics.software;
+    const beamLighting=roadLighting&&graphicsPreset!=='low';
     roadLights?.(camera,weather.night,weather.wet,roadLighting);
     if(vehicleBeams){
-      const litCar=roadLighting&&weather.night>.38&&car&&(car.kind!=='Bike'||car.scooter)?car:null;
+      const litCar=beamLighting&&weather.night>.38&&car&&(car.kind!=='Bike'||car.scooter)?car:null;
       if(litCar){
         const pose=vehicleMotion.sample(litCar,alpha);
         beamPose.x=pose.x;beamPose.y=pose.bodyHeight;beamPose.z=pose.z;beamPose.yaw=pose.yaw;beamPose.kind=litCar.kind;
@@ -1883,14 +2005,16 @@ function draw(dt:number,interpolation:number){
       vehicleBeams.update(litCar?beamPose:undefined,weather.night,weather.wet);
     }
     winter.update(dt,outdoor&&winterEnabled?weather.night:0,graphics.software?'performance':quality,camera);
+    updateWorldModules(dt,renderTime,outdoor);
     applyExposure(renderer,weather.hour,weather.wet);
     setSunState(weather.sunDirection,weather.sunColor);
     if(skyLight){
       const haze=weather.fogRange;
+      skyLight.configure(graphicsPreset,streetAround(camera.position.x,camera.position.z));
       skyLight.update(weather.sunDirection,weather.horizonColor,outdoor?skyEnvironmentIntensity:0,renderTime);
       worldPostFX.setAtmosphere({sunDirection:weather.sunDirection,sunTint:weather.sunColor,haze:weather.fogColor,
-        density:outdoor?.85*(1-.72*weather.night)*(1-.5*weather.wet)/Math.max(240,haze.far):0,height:0,falloff:62,
-        grade:outdoor?1-.95*weather.night:0,antialias:1});
+        density:outdoor?.45*(1-.72*weather.night)*(1-.5*weather.wet)/Math.max(240,haze.far):0,height:0,falloff:62,
+        grade:outdoor?1-.95*weather.night:0,antialias:1,wet:weather.wet,realism});
     }
     const reflectActors=puddles.update(weather.wet,camera,outdoor&&!graphics.software&&quality==='cinematic',cameraCut);
     frustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
@@ -1900,6 +2024,10 @@ function draw(dt:number,interpolation:number){
     models.begin(reflectActors?undefined:camera.position,{eye:camera.position,
       range:lowActorDetail?8:quality==='cinematic'?24:16,nearbyActors:lowActorDetail?2:6,
       compact:lowActorDetail,night:weather.night,regional:!legacyGraphicsQuery,ultra:ultraGraphics});
+    realismFrame++;
+    models.skinned?.begin(camera,dt,realismFrame);
+    models.vehicleBodies?.begin(camera);
+    impactCues.frame(dt,camera);
     contactShadows.begin();
     if(outdoor){
       const detailRange=graphics.software?36:92;
@@ -1974,7 +2102,14 @@ function draw(dt:number,interpolation:number){
       }
     }
     if(!outdoor)activities.prepareInteriorView(models,camera,renderTime,visible);
+    models.skinned?.finish();models.vehicleBodies?.finish();
     contactShadows.finish();models.finish();
+    if(localProbe&&realism.probe.size>0){
+      const focus=car?vehicleMotion.sample(car,alpha):null;
+      if(focus){probeFocus.x=focus.x;probeFocus.y=focus.bodyHeight+1.1;probeFocus.z=focus.z}
+      else{probeFocus.x=camera.position.x;probeFocus.y=camera.position.y;probeFocus.z=camera.position.z}
+      localProbe.update(renderer,scene,probeFocus);
+    }
     const shadows=renderer.shadowMap;
     regionalPostFX=lookFX;
     regionalCascades=regionalPostFX&&outdoor&&shadows.enabled;
@@ -1996,8 +2131,104 @@ function draw(dt:number,interpolation:number){
   }
   uiTimer+=dt;if(uiTimer>=.10){uiTimer=0;refreshHud()}
 }
-const loop=new Loop(tick,draw,()=>input.update());
-function debug(){return {screen,modal,frames:loop.frames,avgFrameMs:loop.average,simulationSeconds:t,x:player.x,z:player.z,yaw:player.yaw,viewYaw,inVehicle:!!car,vehicle:car?.kind??'',odometer:car?.odometer??0,speed:car?.speed??0,damage:car?.damage??0,cash,health:player.health,armor:player.armor,stars:wanted.stars,clearTime:wanted.clearTime,arrest:wanted.arrest,police:wanted.units.filter(u=>u.car.police&&u.car.active).length,policeUnits:wanted.units.filter(u=>u.ped.active||u.car.police&&u.car.active).map(u=>({x:u.foot?u.ped.x:u.car.x,z:u.foot?u.ped.z:u.car.z,foot:u.foot})),traffic:traffic.cars.filter(c=>c.active&&c.traffic).length,nearbyTraffic:traffic.cars.filter(c=>c.active&&c.traffic&&Math.hypot(c.x-player.x,c.z-player.z)<130).length,peds:peds.list.length,interior:activities.interior,objective:activities.objective,prompt:activities.prompt,hudPrompt:hud.prompt,target:activities.target,mission:activities.save(),hour:weather.hour,night:weather.night,wet:weather.wet,cockpit,draws:renderer.info.render.calls,triangles:renderer.info.render.triangles,autoResolution,resolution,shadows:renderer.shadowMap.enabled,width:canvas.width,height:canvas.height}}
+// A hit-stop slows the simulation by skipping whole fixed steps, so every
+// step keeps its length; the render alpha follows the slowed clock meanwhile.
+let hitStopCarry=0,hitStopping=false;
+function simulate(dt:number){
+  impactCues.update(dt);
+  const scale=impactCues.timeScale;
+  if(scale>=1){hitStopping=false;hitStopCarry=0;tick(dt);return}
+  hitStopping=true;hitStopCarry+=dt*scale;
+  if(hitStopCarry+1e-9>=dt){hitStopCarry-=dt;tick(dt)}
+}
+const loop=new Loop(simulate,(dt,alpha)=>draw(dt,hitStopping?hitStopCarry/STEP:alpha),()=>input.update());
+function debug(){return {lastOffense,screen,modal,frames:loop.frames,avgFrameMs:loop.average,simulationSeconds:t,x:player.x,z:player.z,yaw:player.yaw,viewYaw,inVehicle:!!car,vehicle:car?.kind??'',odometer:car?.odometer??0,speed:car?.speed??0,damage:car?.damage??0,cash,health:player.health,armor:player.armor,stars:wanted.stars,clearTime:wanted.clearTime,arrest:wanted.arrest,police:wanted.units.filter(u=>u.car.police&&u.car.active).length,policeUnits:wanted.units.filter(u=>u.ped.active||u.car.police&&u.car.active).map(u=>({x:u.foot?u.ped.x:u.car.x,z:u.foot?u.ped.z:u.car.z,foot:u.foot})),traffic:traffic.cars.filter(c=>c.active&&c.traffic).length,nearbyTraffic:traffic.cars.filter(c=>c.active&&c.traffic&&Math.hypot(c.x-player.x,c.z-player.z)<130).length,peds:peds.list.length,interior:activities.interior,objective:activities.objective,prompt:activities.prompt,hudPrompt:hud.prompt,target:activities.target,mission:activities.save(),hour:weather.hour,night:weather.night,wet:weather.wet,cockpit,draws:renderer.info.render.calls,triangles:renderer.info.render.triangles,autoResolution,resolution,shadows:renderer.shadowMap.enabled,width:canvas.width,height:canvas.height}}
+/** ?verify: pins pavement wetness (0..1) for captures; null or a negative value restores the weather's own. */
+function setWet(value:number|null){
+  wetOverride=value===null||!Number.isFinite(value)||value<0?null:clamp(value,0,1);needsDraw=true;
+  return wetOverride;
+}
+/** ?verify: the realism budget and what each lazily loaded system reports. */
+function realismProof(){
+  const characters=skinnedActors?.stats()??null,vehicles=vehicleBodies?.stats()??null;
+  const world=worldStats();
+  // A world module still building its assets (stats().loading) counts as loading, so captures wait for it.
+  const loading=Object.fromEntries(realismSystems.map(system=>[system.name,system.loading||
+    world.modules[system.name as WorldModuleName]?.loading===true]));
+  return {budget:realism,attached:{characters:!!models.skinned,vehicles:!!models.vehicleBodies},loading,
+    characters,vehicles,probe:localProbe?.stats()??null,impact:impactCues.stats(),
+    bytesLoaded:(characters?.bytesLoaded??0)+(vehicles?.bytesLoaded??0),world};
+}
+const textureTally={key:'',textures:0,bytes:0};
+/** Textures reachable from the scene (materials, uniforms, background, environment, shadow maps): count and w*h*4*1.33 bytes. Cached until the renderer's texture count changes. */
+function sceneTextures(){
+  const key=`${renderer.info.memory.textures}:${Math.floor(realismFrame/120)}`;
+  if(key===textureTally.key)return textureTally;
+  const seen=new Set<T.Texture>();
+  const visit=(value:unknown)=>{
+    if(value instanceof T.Texture)seen.add(value);
+    else if(value instanceof T.WebGLRenderTarget)for(const texture of value.textures)seen.add(texture);
+  };
+  visit(scene.background);visit(scene.environment);
+  scene.traverse(object=>{
+    const light=object as T.Light;
+    if(light.isLight&&light.shadow?.map)visit(light.shadow.map);
+    const mesh=object as T.Mesh;
+    if(!mesh.material)return;
+    for(const material of Array.isArray(mesh.material)?mesh.material:[mesh.material]){
+      for(const value of Object.values(material))visit(value);
+      const uniforms=(material as T.ShaderMaterial).uniforms;
+      if(uniforms)for(const uniform of Object.values(uniforms))visit(uniform?.value);
+    }
+  });
+  let bytes=0;
+  for(const texture of seen){
+    const image=texture.image as {width?:number;height?:number;depth?:number}|{width?:number;height?:number}[]|null;
+    const faces=Array.isArray(image)?image:[image];
+    for(const face of faces){
+      const w=Number(face?.width)||0,h=Number(face?.height)||0,depth=Number((face as {depth?:number}|null)?.depth)||1;
+      bytes+=w*h*depth*4*1.33;
+    }
+  }
+  Object.assign(textureTally,{key,textures:seen.size,bytes:Math.round(bytes)});
+  return textureTally;
+}
+/** ?verify: round-three world modules, draw counts and texture memory. */
+function worldStats():WorldStats{
+  const names:WorldModuleName[]=['canopy','nightLights','places','streetLife','ambience'];
+  const textures=sceneTextures();
+  return {tier:realism.tier,
+    modules:Object.fromEntries([...worldModules].map(([name,module])=>[name,module.stats()])),
+    loading:Object.fromEntries(names.map(name=>[name,realismSystems.find(system=>system.name===name)?.loading??false])) as Record<WorldModuleName,boolean>,
+    solids:Object.fromEntries([...worldSolids].map(([name,set])=>[name,set.size])),
+    draws:renderer.info.render.calls,triangles:renderer.info.render.triangles,textures:textures.textures,textureBytes:textures.bytes};
+}
+/** ?verify: drives a car into street person `index` at `speed` m/s through the ordinary contact path. */
+function stageVehicleHit(index:number,speed=12){
+  const p=peds.list[index];
+  if(!p?.active||p.stun>0||!Number.isFinite(speed)||speed<=3.5)return false;
+  const yaw=p.yaw,v=traffic.offer('Courier',p.x-Math.sin(yaw)*1.2,p.z-Math.cos(yaw)*1.2,yaw);
+  v.speed=speed;v.vx=Math.sin(yaw)*speed;v.vz=Math.cos(yaw)*speed;
+  pedestrianContact(v);
+  // The staged car is no traffic agent, so nothing would move it: drive it on through the person.
+  stagedHit=p.stun>0?{v,speed,age:0}:null;
+  return {hit:p.stun>0,ped:index,vehicle:{x:v.x,z:v.z,yaw,speed:v.speed}};
+}
+/** ?verify: the car of stageVehicleHit keeps the requested speed for STAGED_DRIVE s, then brakes to a stop. */
+const STAGED_DRIVE=1,STAGED_BRAKE=7;
+let stagedHit:{v:Vehicle;speed:number;age:number}|null=null;
+function advanceStagedHit(dt:number){
+  const s=stagedHit!,v=s.v;
+  if(!v.active||v.occupied||v.traffic){stagedHit=null;return}
+  s.age+=dt;
+  const speed=Math.max(0,s.speed-STAGED_BRAKE*Math.max(0,s.age-STAGED_DRIVE));
+  const fx=Math.sin(v.yaw),fz=Math.cos(v.yaw),toX=v.x+fx*speed*dt,toZ=v.z+fz*speed*dt;
+  let fraction=driveableFraction(v,v.x,v.z,toX,toZ,v.yaw);
+  for(const other of traffic.cars)if(other!==v&&other.active)fraction=Math.min(fraction,sweepPassiveVehicle(v,toX,toZ,v.yaw,other,fraction));
+  v.x+=(toX-v.x)*fraction;v.z+=(toZ-v.z)*fraction;
+  v.speed=fraction<1?0:speed;v.vx=fx*v.speed;v.vz=fz*v.speed;v.braking=s.age>STAGED_DRIVE&&v.speed>0;
+  if(!v.speed){v.braking=false;stagedHit=null}
+}
 function pursuitBenchmark(level:number){
   if(!inspect||online?.inLobbySession||!Number.isInteger(level)||level<1||level>6)return false;
   wanted.restorePursuit(level,{...pursuitPoint(),riding:!!car});regionalPursuit=true;uiTimer=1;
@@ -2126,7 +2357,7 @@ function streetProof(){
     vehicle:car?{id:car.id,scooter:car.scooter,doorOpen:car.doorAngle(t)}:null,
     driverExitCount:traffic.activeDriverExits,street:peds.list.map((_,index)=>peds.streetMood(index))};
 }
-Object.assign(window,{__game:{debug:()=>({...debug(),quality,graphicsPreset,softwareRenderer:graphics.software,adapter:graphics.adapter,drawDistance:distance,renderTiming:renderTiming?.stats,...(inspect?{vehicleStyle:car?{paint:car.paintOverride,decal:car.decal}:null}:{}),...(renderTiming?{rainSegments:weather.rainSegments,puddles:puddles.stats}:{})}),trafficAround,...(inspect?{fx:lookControls,vantage,landmarkView,stress,pursuitBenchmark,pursuitProof,clock:()=>t,solidProof,waterProof,streetProof,stageStreetDriver,stageStreetWalker,hudProof:()=>ui.hudProof(),isolateCollisionFixture,collisionSample,collisionTrace:()=>collisionTrace,auditTraffic:()=>auditTraffic(graph),auditOsm:verifyGraft,travel:foot,relayPanel:()=>{const s=planningSites;foot(s.panel.x,s.panel.z);const a=planningActor();planning.advance({...a,x:s.casing.x,z:s.casing.z});if(!planning.view(a).assist)planning.inviteAssist();return planning.advance(planningActor())?.kind??null},relayView:()=>{const v=planning.view(planningActor());return {stage:v.stage,assist:v.assist,board:v.board}},doors,save:store,reset:()=>start(false,false),setHour:(h:number)=>{weather.hour=h},race:()=>races.hud,suspension:()=>({vehicle:physics.kind,grounded:physics.grounded}),fieldFixture,look:(x:number,z:number,yaw:number,p=.3)=>{foot(x,z,yaw);viewYaw=yaw;pitch=p;snap=true;weather.hour=15.2},landmarks:()=>({safe:safeZones.label,campus:safeZones.current?.id??'',combat:combatOK(),gearVisible,district:hud.district,...landmarkFun.save()}),phone:()=>phone.state,gear:()=>gear.snapshot(),waypoint:()=>ui.waypoint,regional:()=>({lead:regionalStory.lead.id,story:regionalStory.save(player.health),plan:planning.view(planningActor()),training:{...training.view(trainingActor()),targets:training.targets,clears:training.clears},water:water.mode,air:air.mode,airStage:air.stage}),lights:()=>({...winter.stats,visible:winter.group.visible}),rain:()=>weather.captureRain(player.x,player.z),wanted:(n:number)=>wanted.set(n),kit:()=>encounters.save(),drive:(x:number,z:number,yaw:number,speed:number)=>{foot(x,z,yaw);const v=traffic.offer('Courier',x,z,yaw);v.speed=speed;v.vx=Math.sin(yaw)*speed;v.vz=Math.cos(yaw)*speed;ride(v)},peds:()=>peds.list.map((p,i)=>({i,x:p.x,z:p.z,active:p.active,cop:!!p.cop,mood:encounters.moodOf(i)}))}: {})}});
+Object.assign(window,{__game:{debug:()=>({...debug(),quality,graphicsPreset,softwareRenderer:graphics.software,adapter:graphics.adapter,drawDistance:distance,renderTiming:renderTiming?.stats,...(inspect?{vehicleStyle:car?{paint:car.paintOverride,decal:car.decal}:null}:{}),...(renderTiming?{rainSegments:weather.rainSegments,puddles:puddles.stats}:{})}),trafficAround,...(inspect?{fx:lookControls,vantage,landmarkView,stress,pursuitBenchmark,pursuitProof,clock:()=>t,solidProof,waterProof,streetProof,stageStreetDriver,stageStreetWalker,hudProof:()=>ui.hudProof(),isolateCollisionFixture,collisionSample,collisionTrace:()=>collisionTrace,auditTraffic:()=>auditTraffic(graph),auditOsm:verifyGraft,travel:foot,relayPanel:()=>{const s=planningSites;foot(s.panel.x,s.panel.z);const a=planningActor();planning.advance({...a,x:s.casing.x,z:s.casing.z});if(!planning.view(a).assist)planning.inviteAssist();return planning.advance(planningActor())?.kind??null},relayView:()=>{const v=planning.view(planningActor());return {stage:v.stage,assist:v.assist,board:v.board}},doors,save:store,reset:()=>start(false,false),setHour:(h:number)=>{weather.hour=h},race:()=>races.hud,suspension:()=>({vehicle:physics.kind,grounded:physics.grounded}),fieldFixture,look:(x:number,z:number,yaw:number,p=.3)=>{foot(x,z,yaw);viewYaw=yaw;pitch=p;snap=true;weather.hour=15.2},landmarks:()=>({safe:safeZones.label,campus:safeZones.current?.id??'',combat:combatOK(),gearVisible,district:hud.district,...landmarkFun.save()}),phone:()=>phone.state,gear:()=>gear.snapshot(),waypoint:()=>ui.waypoint,regional:()=>({lead:regionalStory.lead.id,story:regionalStory.save(player.health),plan:planning.view(planningActor()),training:{...training.view(trainingActor()),targets:training.targets,clears:training.clears},water:water.mode,air:air.mode,airStage:air.stage}),lights:()=>({...winter.stats,visible:winter.group.visible}),rain:()=>weather.captureRain(player.x,player.z),wanted:(n:number)=>wanted.set(n),kit:()=>encounters.save(),drive:(x:number,z:number,yaw:number,speed:number)=>{foot(x,z,yaw);const v=traffic.offer('Courier',x,z,yaw);v.speed=speed;v.vx=Math.sin(yaw)*speed;v.vz=Math.cos(yaw)*speed;ride(v)},peds:()=>peds.list.map((p,i)=>({i,x:p.x,z:p.z,active:p.active,cop:!!p.cop,mood:encounters.moodOf(i)})),setWet,realism:realismProof,hit:stageVehicleHit,worldStats,worldModule:(name:WorldModuleName)=>worldModules.get(name)}: {})}});
 if(parameters.has('padverify'))Object.assign(window,{__padProof:()=>({
   product:'bta-6ix',screen,vehicle:car?.kind??'',x:player.x,z:player.z,yaw:player.yaw,speed:car?.speed??0,
   input:{...input.driving,scheme:input.pad.scheme,profile:input.pad.name,lookX:input.pad.lookX,lookY:input.pad.lookY},

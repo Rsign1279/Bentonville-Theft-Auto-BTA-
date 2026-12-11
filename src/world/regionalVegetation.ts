@@ -3,7 +3,7 @@ import type {Scene} from 'three'
 import {WORLD_EDGE, WORLD_WEST} from './campuses'
 import {edges, nodes, roadDistance, trailCenterline} from './mapData'
 import {addGrassPatch, type GrassGround} from './regionalGrass'
-import {registerRegionalTree} from './regionalTreeModels'
+import {registerRegionalShrub, registerRegionalTree} from './regionalTreeModels'
 
 type Biome = 'upland' | 'shore' | 'town' | 'meadow'
 type NativeTree = 'oak' | 'maple' | 'shortleaf pine' | 'flowering dogwood'
@@ -118,6 +118,30 @@ export function drawRegionalTree(f: Fabric, x: number, z: number, height: number
 
 type CanPlace = (x: number, z: number, radius: number) => boolean
 
+/**
+ * Tags a plain city tree (square, plaza, museum hills) on hardware so the
+ * round-three canopy can redraw it with leaf cards. Software draws it untagged,
+ * exactly as before; the drawn shapes and their collision never change.
+ */
+export function tagPlainTree(f: Fabric, x: number, z: number, y: number, height: number, radius: number, tint: number, seed: number, draw: () => void) {
+  if (!f.hardwareDetail || !f.scene) {
+    draw()
+    return
+  }
+  const species: NativeTree = seed > .87 ? 'shortleaf pine' : height < 9 && seed > .45 && seed < .63 ? 'flowering dogwood' : seed > .34 && seed < .71 ? 'maple' : 'oak'
+  const tag = registerRegionalTree(f.scene, {x, z, y, height, spread: radius, species, tint, bark: 0x725540, seed})
+  f.withTreeModel(tag, draw)
+}
+
+/** Tags a blob-crown shrub on hardware; see tagPlainTree. */
+export function tagShrub(f: Fabric, x: number, y: number, z: number, size: number, rise: number, tint: number, yaw: number, draw: () => void) {
+  if (!f.hardwareDetail || !f.scene) {
+    draw()
+    return
+  }
+  f.withTreeModel(registerRegionalShrub(f.scene, {x, y, z, size, rise, tint, yaw}), draw)
+}
+
 function cellRandom(x: number, z: number) {
   let state = (Math.imul(x, 0x9e3779b1) ^ Math.imul(z, 0x85ebca77) ^ 0x4ae763b7) >>> 0
   return () => {
@@ -149,10 +173,12 @@ export function drawRegionalUnderstory(f: Fabric, canPlace: CanPlace, software: 
       const roadside = biome === 'town' && roadDistance(x, z) < 18
       const rise = size * (biome === 'shore' ? .36 : biome === 'town' ? .34 : .30)
       const spread = roadside ? 1.70 : 1.45
-      f.shape('crown', x, rise * .39, z, size * spread, rise, size * 1.24, first, 'paint', yaw, .12)
-      f.shape('crown', x + Math.cos(yaw) * size * .45, rise * .35, z + Math.sin(yaw) * size * .45, size * .86, rise * .80, size, profile.undergrowth[1], 'paint', yaw + .4, -.14)
+      tagShrub(f, x, 0, z, size * spread * .5, rise, first, yaw, () => {
+        f.shape('crown', x, rise * .39, z, size * spread, rise, size * 1.24, first, 'paint', yaw, .12)
+        f.shape('crown', x + Math.cos(yaw) * size * .45, rise * .35, z + Math.sin(yaw) * size * .45, size * .86, rise * .80, size, profile.undergrowth[1], 'paint', yaw + .4, -.14)
+        if (!software) f.shape('crown', x - Math.cos(yaw) * size * .40, rise * .46, z - Math.sin(yaw) * size * .40, size * .65, rise * .70, size * .70, mix(first, profile.accent, .47), 'paint', yaw + .8, .19)
+      })
       if (!software) {
-        f.shape('crown', x - Math.cos(yaw) * size * .40, rise * .46, z - Math.sin(yaw) * size * .40, size * .65, rise * .70, size * .70, mix(first, profile.accent, .47), 'paint', yaw + .8, .19)
         const height = .70 + r() * .46
         if (grassScene) addGrassPatch(grassScene, x, z, yaw, size, height, first, groundAt)
       }

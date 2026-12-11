@@ -24,6 +24,12 @@ const strikeMotion:Record<StreetStrike,{range:number;daze:number;push:number}>={
   pulse:{range:8,daze:2.55,push:1.2},
 };
 const smooth=(t:number)=>t*t*(3-2*t);
+/** A struck person's motion (impact cues set it as ped.impact); it moves the person while the stun lasts. */
+type StunMotion={advance(ped:Ped,dt:number):void};
+const stunMotion=(ped:Ped)=>{
+  const motion=ped.impact as Partial<StunMotion>|undefined;
+  return typeof motion?.advance==='function'?motion as StunMotion:undefined;
+};
 
 export class Peds {
   list:Ped[]=[];private rng=new Rng(86);
@@ -121,12 +127,12 @@ export class Peds {
   }
 
   private spawn(i:number,x:number,z:number){const a=this.routes[i],p=this.list[i],ang=this.rng.next()*Math.PI*2,dist=15+this.rng.next()*100,n=this.graph.nearest(x+Math.sin(ang)*dist,z+Math.cos(ang)*dist,this.rng,true);
-    a.l=n.lane;a.s=clamp(n.s,2,Math.max(2,n.lane.len-2));a.cross=0;a.side=1;a.street=undefined;p.stun=p.streetFall=p.streetWard=0;p.streetDizzy=false;const l=a.l,w=l.width*.5+1.6;p.x=l.x+l.dx*a.s-l.dz*w;p.z=l.z+l.dz*a.s+l.dx*w;p.yaw=Math.atan2(l.dx,l.dz);
+    a.l=n.lane;a.s=clamp(n.s,2,Math.max(2,n.lane.len-2));a.cross=0;a.side=1;a.street=undefined;p.stun=p.streetFall=p.streetWard=0;p.streetDizzy=false;p.impact=undefined;p.crouch=false;const l=a.l,w=l.width*.5+1.6;p.x=l.x+l.dx*a.s-l.dz*w;p.z=l.z+l.dz*a.s+l.dx*w;p.yaw=Math.atan2(l.dx,l.dz);
   }
   update(dt:number,x:number,z:number,time:number,street?:StreetOptions){for(let i=0;i<this.list.length;i++){const p=this.list[i],a=this.routes[i];
     if(Math.hypot(p.x-x,p.z-z)>170){this.spawn(i,x,z);continue}
     if(a.street){if(this.respond(i,p,a.street,dt,x,z,street))continue;a.street=undefined}
-    if(p.stun>0){p.stun-=dt;p.animate(dt,0);continue}
+    if(p.stun>0){p.stun-=dt;p.animate(dt,0);stunMotion(p)?.advance(p,dt);continue}
     const speed=1.05+(i%5)*.16;let l=a.l;
     if(a.cross!==0){
       if(Math.floor(time/8)%2===(Math.abs(l.dz)>Math.abs(l.dx)?0:1)){p.animate(dt,0);continue}

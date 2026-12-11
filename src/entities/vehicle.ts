@@ -19,7 +19,13 @@ export interface VehiclePose {
 }
 
 const sides = [-1, 1] as const;
-type BodyStyle = typeof bodyStyles[keyof typeof bodyStyles];
+type BodyStyle = {readonly [K in keyof typeof bodyStyles.Courier]: number};
+type DecalSurface = {decalSurface?(kind: string): {halfWidth: number; roof: number} | undefined};
+/** Decals keep their primitive boxes on a glb body, moved onto its paint surface. */
+function glbDecalStyle(bodies: object, kind: string, style: BodyStyle): BodyStyle {
+  const surface = (bodies as DecalSurface).decalSurface?.(kind);
+  return surface && surface.halfWidth > 0 ? {...style, width: surface.halfWidth * 2 - .002, roof: surface.roof - .06} : style;
+}
 const isRefinedShell=(kind:string):kind is VehicleShellKind=>vehicleShellKinds.some(candidate=>candidate===kind);
 
 // Order matches the decal presets after Plain. Coordinates are local to each surface.
@@ -70,6 +76,8 @@ export class Vehicle {
   /** Equipped online cosmetics are render state. The factory color still belongs to the fleet. */
   paintOverride: number | null = null;
   decal = 0;
+  /** Road night (0..1) seen by the last draw; the glb body lights its lamps from it. */
+  lampNight = 0;
   bodyHeight = 0;
   pitch = 0;
   braking = false;
@@ -215,6 +223,14 @@ export class Vehicle {
     const lower = patrol ? wagon ? 0x2a4653 : sprint ? 0x223544 : 0x263747 : c;
     const style = bodyStyles[this.kind as keyof typeof bodyStyles] ?? bodyStyles.Courier;
     const open = this.doorAngle(t);
+    const bodies = m.vehicleBodies;
+    if (bodies && !inside && (!this.police || stockPatrol)) {
+      this.lampNight = m.roadNight ?? 0;
+      if (bodies.draw(this, pose, c, t)) {
+        if (!patrol && this.decal) this.drawDecal(m, cosmeticBoxReserve, glbDecalStyle(bodies, this.kind, style));
+        return;
+      }
+    }
     if(m.refinedActors&&!inside&&!open&&(!patrol||stockPatrol)&&!simplified&&!this.decal){
       const shellKind=isRefinedShell(this.kind)?this.kind:'Courier';
       if(m.refinedVehicle(shellKind,c,this.occupied,pose.x,pose.bodyHeight,pose.z)){
