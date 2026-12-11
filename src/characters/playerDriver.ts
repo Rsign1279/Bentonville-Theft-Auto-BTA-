@@ -54,13 +54,20 @@ const approach=(value:number,target:number,rate:number,dt:number)=>value+(target
 
 /** Clip weights for one frame (pure; unit tested). They sum to 1. */
 export type DriverWeights={idle:number;walk:number;run:number;air:number;land:number};
-export function locomotionWeights(speed:number,air:number,land:number,out:DriverWeights){
+/** Share of a running leap's air time posed from the stride clips (the rest is the jump clip). */
+export const leapStride=.85;
+/**
+ * leap (0..1): a running jump keeps the stride clips in the air, frozen by the gait at the lead
+ * foot's reach, so it reads as a leap rather than a standing jump's tuck. A landing on the move
+ * plays only a trace of the stand-still landing clip: it rolls on into the stride.
+ */
+export function locomotionWeights(speed:number,air:number,land:number,out:DriverWeights,leap=0){
   const moving=smooth(gaitBlend.idle[0],gaitBlend.idle[1],speed);
   const run=smooth(gaitBlend.run[0],gaitBlend.run[1],speed);
-  const grounded=1-air;
-  const landing=Math.min(1,land)*(1-.75*moving)*grounded;
-  const rest=grounded-landing;
-  out.air=air;out.land=landing;
+  const grounded=1-air,stride=air*leapStride*Math.max(0,Math.min(1,leap));
+  const landing=Math.min(1,land)*(1-.9*moving)*grounded;
+  const rest=grounded-landing+stride;
+  out.air=air-stride;out.land=landing;
   out.idle=rest*(1-moving);out.walk=rest*moving*(1-run);out.run=rest*moving*run;
   return out;
 }
@@ -212,9 +219,11 @@ export class SkinnedPlayerDriver implements PlayerDriver {
     if(this.airborne&&gait.airborne&&this.airTime<.05&&gait.y>this.lastY)this.rising=true;
     this.airborne=gait.airborne;this.lastY=gait.y;
     this.air=gait.airborne?approach(this.air,1,30,dt||1):approach(this.air,0,40,dt||1);
-    this.ik=gait.airborne?approach(this.ik,0,25,dt||1):approach(this.ik,1,30,dt||1);
+    // A standing jump shows the jump clip's legs; a running leap keeps most of the leg IK on the
+    // gait's air plants (lead foot reaching, trailing heel up), so the legs carry the stride through.
+    this.ik=gait.airborne?approach(this.ik,.8*gait.leap,25,dt||1):approach(this.ik,1,30,dt||1);
     const landing=this.landTime<landClip.settled-landClip.touchdown?1-smooth(.3,landClip.settled-landClip.touchdown,this.landTime):0;
-    const w=locomotionWeights(gait.speed,this.air,landing,this.weights);
+    const w=locomotionWeights(gait.speed,this.air,landing,this.weights,gait.leap);
 
     // Idles take turns while standing, crossfading.
     if(w.idle>.5&&gait.speed<.05)this.still+=dt;else{this.still=0;this.idleIndex=0;this.idleStart=time;this.previousIdle=-1;this.idleFade=1}
@@ -254,7 +263,7 @@ export class SkinnedPlayerDriver implements PlayerDriver {
     set('jump',w.air*(1-longAir),jumpT);
     set('fall',w.air*longAir,fallT);
     set('land',w.land,Math.min(landClip.settled,landClip.touchdown+(Number.isFinite(this.landTime)?this.landTime:0)));
-    this.debug.clip=w.air>.5?(longAir>.5?'fall':'jump'):w.land>.3?'land':w.run>w.walk&&w.run>w.idle?'run':w.walk>w.idle?'walk':idleName;
+    this.debug.clip=gait.airborne&&gait.leap>.5?'leap':w.air>.5?(longAir>.5?'fall':'jump'):w.land>.3?'land':w.run>w.walk&&w.run>w.idle?'run':w.walk>w.idle?'walk':idleName;
     rig.mixer.update(0);
 
     // Pelvis height: the clips' own bob, less any jump lift, crouched by the gait.
@@ -265,7 +274,11 @@ export class SkinnedPlayerDriver implements PlayerDriver {
     }
     const hipWorld=rig.hip;
     const crouchDrop=gait.crouch*.217*hipWorld/.928*(1-w.air);
-    root.position.y-=crouchDrop/scale;
+    // A landing on the move gives at the knees (the gait's give, scaled by the fall); a stand-still
+    // landing gets its give from the landing clip instead.
+    const onTheMove=smooth(gaitBlend.idle[0],gaitBlend.idle[1],gait.speed);
+    const landingDrop=.063*gait.landing*onTheMove*hipWorld/.928*(1-w.air);
+    root.position.y-=(crouchDrop+landingDrop)/scale;
     g.updateMatrixWorld(true);
 
     // Lean: crouch, sprint and acceleration (the run clip carries its own lean).
