@@ -1,23 +1,32 @@
 import {clamp} from '../core/time';
 import {faceMotion} from './detailedFace';
 import type {Models} from './models';
+import {pedestrianCycle,pedestrianStance} from './pedestrianMotion';
 
-const cycleLength=2*Math.PI,stanceFraction=.64;
+const cycleLength=2*Math.PI,defaultStance=.64;
 const idleHipHeight=.995,walkingHipHeight=.902,upperLeg=.464,lowerLeg=.451;
 const ankleAtRest=.103;
 
-export function refinedPedestrianStride(phase:number,pace:number,side:number){
+/**
+ * One leg of the nearby walk. With speed (m/s; the phase then turns once per pedestrianCycle
+ * metres, see Ped.animate) a stance foot sweeps back exactly as far as the body moves, so it
+ * stays planted; without it the older fixed stride (poses driven by time alone).
+ */
+export function refinedPedestrianStride(phase:number,pace:number,side:number,speed?:number){
   const effort=clamp(pace*2.5,0,1);
+  const matched=speed!==undefined;
+  const stanceFraction=matched?pedestrianStance(speed)+.01:defaultStance;
+  const run=matched?clamp((speed-1.9)/1.3,0,1):0;
   const hipHeight=idleHipHeight+(walkingHipHeight-idleHipHeight)*effort;
   const time=phase/cycleLength+(side>0?.5:0);
   const cycle=time-Math.floor(time);
   const swing=clamp((cycle-stanceFraction)/(1-stanceFraction),0,1);
   const swingArc=Math.sin(Math.PI*swing);
-  const reach=.483*effort;
+  const reach=(matched?stanceFraction*pedestrianCycle(speed)/2:.483)*effort;
   const bob=(1-Math.cos(phase*2))*.008*effort;
   const travel=cycle<stanceFraction ? 1-2*cycle/stanceFraction :
     -1+2*swing*swing*(3-2*swing)-2*(1-stanceFraction)/stanceFraction*swing*(1-swing)*(1-2*swing);
-  const ankleY=ankleAtRest-bob+.137*effort*swingArc*swingArc;
+  const ankleY=ankleAtRest-bob+(.137+.12*run)*effort*swingArc*swingArc;
   const dy=ankleY-hipHeight;
   const maxForward=Math.sqrt(Math.max(0,(upperLeg+lowerLeg-.002)**2-dy**2));
   const ankleZ=clamp(reach*travel,-maxForward,maxForward);
@@ -32,7 +41,9 @@ export function refinedPedestrianStride(phase:number,pace:number,side:number){
 
 type WalkPose={x:number;y:number;z:number;yaw:number;roll?:number;pitch?:number};
 type WalkStyle={shirt:number;pants:number;skin:number;hair:number;shoe:number;trim:number;sleeves?:number;
-  height:number;width:number;variant:number;life:number;phase:number;pace:number;idleSway:number};
+  height:number;width:number;variant:number;life:number;phase:number;pace:number;idleSway:number;
+  /** Ground speed the phase was advanced for (Ped.animate); omit for a time-driven pose. */
+  speed?:number};
 
 function shade(color:number,gain:number){
   const r=Math.min(255,Math.round((color>>16)*gain));
@@ -44,7 +55,7 @@ function shade(color:number,gain:number){
 /** Everyday silhouettes with no callbacks into ambient or story behavior. */
 export function drawRefinedPedestrian(m:Models,pose:WalkPose,style:WalkStyle){
   const {shirt,pants,skin,hair,shoe,trim,sleeves,height,width,variant,life,phase,pace,idleSway}=style;
-  const left=refinedPedestrianStride(phase,pace,-1),right=refinedPedestrianStride(phase,pace,1);
+  const left=refinedPedestrianStride(phase,pace,-1,style.speed),right=refinedPedestrianStride(phase,pace,1,style.speed);
   const armSwing=Math.cos(phase)*Math.min(1,pace*1.7);
   const hips=idleSway+armSwing*.011,shoulders=-hips*.49;
   const type=variant%5,sole=shade(shoe,type===4?1.25:.58);

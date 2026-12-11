@@ -8,6 +8,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import type {WorldContext,WorldFrame} from '../core/realismHooks';
 import {streetBeacon} from './beacon';
 import {hash} from './sites';
+import {pedestrianCycle,pedestrianStance,pedestrianStep} from '../entities/pedestrianMotion';
 import {nearestOnPath,paths,samplePath,type PathName,type TrailPath} from './paths';
 
 export type TravellerKind='road'|'mtb'|'jog';
@@ -323,7 +324,8 @@ export class Riders {
       m.x=sample.x;m.z=sample.z;m.yaw=yaw;
       m.y=this.context.ground(m.x,m.z);
       if(m.kind==='jog'){
-        m.phase+=dt*g.speed*.47;
+        // One stride cycle per pedestrianCycle metres, so the stance foot keeps pace with the trail.
+        m.phase+=dt*g.speed/(pedestrianCycle(g.speed)*m.scale*.93/.9);
       }else{
         if(!coasting||g.speed<.4)m.crank+=dt*(g.speed/g.cruise)*1.45*(g.speed<.4?0:1);
         m.spin+=dt*g.speed/bike.wheel;
@@ -466,26 +468,29 @@ export class Riders {
   private drawJogger(m:Member,speed:number){
     const s=m.scale,run=Math.min(1,speed/2.8);
     const phase=m.phase*Math.PI*2;
-    const bob=Math.abs(Math.cos(phase))*.05*run;
+    // The street people's running step (src/entities/pedestrianMotion.ts): planted feet stay put,
+    // the swinging heel comes up behind, and the body is lowest over the supporting foot.
+    const stance=pedestrianStance(speed),fly=Math.min(1,Math.max(0,(speed-1.9)/1.3));
+    const mid=Math.abs(Math.cos(phase-Math.PI*stance));
+    const bob=((mid+(1-2*mid)*fly)*.025-.012-.045*fly)*run;
     this.euler.set(.1*run,m.yaw,0,'YXZ');
     this.quaternion.setFromEuler(this.euler);
-    this.bikeMatrix.compose(tmpA.set(m.x,m.y+bob,m.z),this.quaternion,tmpB.set(1,1,1));
+    this.bikeMatrix.compose(tmpA.set(m.x,m.y+bob*s,m.z),this.quaternion,tmpB.set(1,1,1));
     const M=this.bikeMatrix;
     const v=(x:number,y:number,z:number)=>new T.Vector3(x,y,z);
-    const hipY=.93*s,thigh=.45*s,shin=.45*s;
+    const hipY=.93*s;
+    const reach=Math.max(.05,stance*pedestrianCycle(speed)/2);
+    const legSwing=[0,0];
     for(const side of [-1,1]){
-      const p=phase+(side<0?Math.PI:0);
-      const swing=.55*Math.sin(p)*run;
-      const flex=(.25+1.15*Math.max(0,-Math.sin(p+.7)))*run;
+      const step=pedestrianStep(phase,run,bob,side,speed);
+      legSwing[side<0?0:1]=step.ankleZ/reach;
+      const k=s*.93/step.hipHeight;
       const hip=v(side*.09,hipY,0);
-      const knee=v(side*.09,hipY-Math.cos(swing)*thigh,Math.sin(swing)*thigh);
-      const shinAngle=swing-flex;
-      const ankle=v(side*.09,knee.y-Math.cos(shinAngle)*shin,knee.z+Math.sin(shinAngle)*shin);
-      const ground=-bob;
-      if(ankle.y<ground+.07)ankle.y=ground+.07;
+      const knee=v(side*.09,step.kneeY*k,step.kneeZ*k);
+      const ankle=v(side*.09,step.ankleY*k,step.ankleZ*k);
       this.pill(M,hip,knee,.072*s,m.shorts);
       this.pill(M,knee,ankle,.052*s,m.skin);
-      this.pill(M,ankle,v(ankle.x,ankle.y-.04,ankle.z+.16),.045,m.shoe);
+      this.pill(M,ankle,v(ankle.x,ankle.y-.04-Math.sin(step.pitch)*.16,ankle.z+Math.cos(step.pitch)*.16),.045,m.shoe);
     }
     const chest=v(0,1.4*s,.03);
     this.pill(M,v(-.1,hipY,0),v(.1,hipY,0),.095*s,m.shorts);
@@ -496,8 +501,8 @@ export class Riders {
     // Hair or a running cap.
     this.pill(M,v(0,head.y+.02,head.z-.03),v(0,head.y+.07,head.z-.01),.105,m.helmet,1,1.1);
     for(const side of [-1,1]){
-      const p=phase+(side<0?0:Math.PI);
-      const swing=.5*Math.sin(p)*run;
+      // Each arm swings against the leg on its own side.
+      const swing=-.5*legSwing[side<0?0:1]*run;
       const shoulder=v(side*.19*s,chest.y-.03,chest.z-.02);
       const elbow=v(side*.22*s,shoulder.y-Math.cos(swing)*.27*s,shoulder.z+Math.sin(swing)*.27*s);
       const lift=swing+1.35;

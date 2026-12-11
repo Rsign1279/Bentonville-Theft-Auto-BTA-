@@ -2,7 +2,7 @@ import {Models} from './models';
 import {drawFace,idleShift} from './faces';
 import {drawDetailedFace} from './detailedFace';
 import {defaultLeadAppearance,drawLeadHair,type LeadAppearance} from './leadAppearance';
-import {pedestrianStep} from './pedestrianMotion';
+import {pedestrianCycle,pedestrianStance,pedestrianStep} from './pedestrianMotion';
 import {drawRefinedPedestrian} from './refinedPedestrian';
 import type {AnchorPose,PedImpactPose} from '../core/realismHooks';
 export const jackets=[0xe5933b,0xb8aaa0,0x456e70,0x995b50,0x7b8171,0xd0a568,0x69819a];
@@ -42,7 +42,19 @@ export class Ped {
   impact?:PedImpactPose;
   protected heroAppearance:LeadAppearance=defaultLeadAppearance;
   constructor(public variant=0){}
-  animate(dt:number,speed:number){this.life+=dt;this.stride+=dt*speed*(this.rider?2:3.9);this.pace+=((Math.min(1,speed/2.4))-this.pace)*Math.min(1,dt*14)}
+  /** Smoothed ground speed (m/s) the walking cycle is sized for. */
+  gaitSpeed=0;
+  /**
+   * Advances the walking cycle by distance: one cycle per pedestrianCycle(speed) metres, so the
+   * feet keep pace with the ground at any speed (riders pedal at a fixed 2 rad per metre).
+   */
+  animate(dt:number,speed:number){
+    this.life+=dt;
+    const blend=Math.min(1,dt*14);
+    this.gaitSpeed+=(speed-this.gaitSpeed)*blend;
+    this.stride+=dt*speed*(this.rider?2:2*Math.PI/pedestrianCycle(Math.max(speed,this.gaitSpeed)));
+    this.pace+=((Math.min(1,speed/2.4))-this.pace)*blend;
+  }
   draw(m:Models,pose:PedPose=this){
     if(!this.active)return;
     if(m.skinned?.drawPed(this,pose)){
@@ -54,7 +66,19 @@ export class Ped {
     const near=m.hasActorDetail?.(pose.x,pose.y+1,pose.z,17);
     const phase=pose.stride??this.stride,pace=pose.pace??this.pace;
     const grounded=near&&pace>.025&&!this.rider&&!this.crouch&&this.stun<=0&&this.streetFall===0&&m.remaining('sleeve')>=8;
-    const swing=Math.sin(phase)*pace,bob=Math.abs(Math.cos(phase))*pace*(grounded?.025:.045);
+    // A person walking under their own steam (not a pose driven by time) steps in time with the ground.
+    const matched=pose.stride===undefined&&!this.rider?this.gaitSpeed:undefined;
+    const swing=Math.sin(phase)*pace;
+    let bob=Math.abs(Math.cos(phase))*pace*(grounded?.025:.045);
+    if(matched!==undefined&&grounded){
+      // Highest over the supporting foot when walking (vaulting over a straight leg), lowest
+      // there when running (the body flies between steps).
+      const mid=Math.abs(Math.cos(phase-Math.PI*pedestrianStance(matched)));
+      const run=Math.min(1,Math.max(0,(matched-1.9)/1.3));
+      // Sit a little lower into a long walking step, and lower again running, so the legs reach
+      // a full stride on the ground (the stance ankle stays at the pavement: see pedestrianStep).
+      bob=((mid+(1-2*mid)*run)*.025-.012-.045*run)*pace;
+    }
     const outfit=this.heroAppearance;
     const named=this.hero||this.cop?undefined:pose.palette;
     const wardrobe=m.regionalActors&&!this.hero&&!this.cop&&!named?streetWardrobes[this.variant%streetWardrobes.length]:undefined;
@@ -78,7 +102,7 @@ export class Ped {
       m.claimPedestrianDetail?.(pose.x,pose.y+1,pose.z)){
       drawRefinedPedestrian(m,pose,{shirt,pants,skin,hair:hairTint,shoe,height,width,
         trim:named?.trim??wardrobe?.trim??0x323c40,sleeves:named?.sleeves,
-        variant:this.variant,life:time,phase,pace,idleSway:shift.hip});
+        variant:this.variant,life:time,phase,pace,idleSway:shift.hip,speed:matched});
       return;
     }
     const detail=this.stun<=0&&pose.detail!==false&&m.claimFaceDetail?.(pose.x,pose.y+drop+1.67*height,pose.z);
@@ -121,7 +145,7 @@ export class Ped {
     let phone:PhoneProp|undefined;
     for(let s=-1;s<=1;s+=2){
       if(grounded){
-        const step=pedestrianStep(phase,pace,bob,s),x=s*.106;
+        const step=pedestrianStep(phase,pace,bob,s,matched),x=s*.106;
         m.segment('sleeve',x,step.hipHeight,0,x,step.kneeY,step.kneeZ,.173,.194,pants);
         m.segment('sleeve',x,step.kneeY,step.kneeZ,x,step.ankleY,step.ankleZ,.147,.157,pants);
         m.part('box',x,step.ankleY-.045,step.ankleZ+.052,.16,.115,.268,shoe,step.pitch,s*.071);
