@@ -9,6 +9,63 @@ export const facadeCell={
 
 const columns=4,cellSize=256,gutter=8
 
+/**
+ * Round three, Package B: lit windows that read as rooms, not white cards. Shared
+ * state for the hardware facade shaders; the night-lights module sets the share of
+ * lit windows by hour (35-60 %). Software (Low) materials never use it.
+ */
+export const facadeWindows={lit:{value:.5},time:{value:0}}
+export function setFacadeWindowLight(hour:number,time:number){
+  // 35 % in the small hours, about 39 % by day and dawn, 60 % at the evening peak (20:00-22:30).
+  const h=((hour%24)+24)%24
+  const evening=Math.max(0,Math.min(1,(h-17.5)/2.5))*(1-Math.max(0,Math.min(1,(h-22.5)/2.5)))
+  const small=h>=1&&h<5?1:0
+  facadeWindows.lit.value=.35+.25*evening+.04*(1-small)*(1-evening)
+  facadeWindows.time.value=time%3600
+}
+/**
+ * GLSL: the light behind one window bay. `bay` is a world-space position on the
+ * facade, `pane` a 0..1 coordinate inside the facade texture cell. Returns a
+ * colour multiplier (0 = an unlit room). Kinds: warm lamp room, blinds, drawn
+ * curtains, shop shelving, a cool screen glow; each with a soft falloff so no
+ * pane is a flat white rectangle.
+ */
+export const windowGlowChunk=/* glsl */`
+  uniform float facadeLit, facadeTime;
+  float facadeHash(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
+  vec3 facadeRoom(vec3 bay,vec2 pane){
+    vec3 cell=floor(vec3(bay.x/2.6,bay.y/3.1,bay.z/2.6));
+    float pick=facadeHash(cell+vec3(.37,1.9,4.1));
+    if(pick>facadeLit)return vec3(0.);
+    float kind=facadeHash(cell+vec3(7.3,2.1,.6));
+    float across=fract((bay.x+bay.z)/2.6),up=fract(bay.y/3.1);
+    // A ceiling lamp: brighter up the middle of the room, darker in the corners.
+    float room=.55+.45*exp(-pow(abs(across-.5)*2.4,2.))*(.7+.3*up);
+    vec3 warm=mix(vec3(1.,.70,.42),vec3(1.,.82,.58),facadeHash(cell+3.3));
+    if(kind<.38)return warm*room;
+    if(kind<.62){
+      // Venetian blinds: bright slats with dark gaps.
+      float slat=.62+.38*smoothstep(.2,.55,fract(pane.y*58.));
+      return mix(warm,vec3(.96,.88,.74),.4)*room*slat*.85;
+    }
+    if(kind<.80){
+      // Drawn curtains: deep warm cloth, folds, a lit gap in the middle.
+      float folds=.78+.22*sin(across*44.+kind*30.);
+      float gap=smoothstep(.06,.0,abs(across-.5));
+      return vec3(.92,.48,.26)*(.42*folds+.55*gap);
+    }
+    if(kind<.92){
+      // Shelving or a bookcase seen through the glass.
+      float shelf=.55+.45*step(.18,fract(pane.y*14.));
+      float books=.75+.25*step(.5,fract(pane.x*31.+floor(pane.y*14.)*.37));
+      return warm*room*shelf*books*.8;
+    }
+    // A screen in a dark room: cool and slowly changing.
+    float flicker=.78+.22*sin(facadeTime*1.7+kind*40.)*sin(facadeTime*.63+kind*11.);
+    return vec3(.42,.58,.92)*flicker*(.5+.5*room);
+  }
+`
+
 export function blockFacadeMaterial(software:boolean){
   const canvas=document.createElement('canvas')
   const size=software?128:256
@@ -32,6 +89,13 @@ export function blockFacadeMaterial(software:boolean){
       if(exposed){m.fillStyle='#404040';m.fillRect(x,y,w,h)}
     }
     const line=(color:string,x:number,y:number,w:number,h:number)=>rect(color,x,y,w,h,true)
+    // Baked contact shadow: a soft dark band that fades downward from a ledge.
+    // Drawn on the colour canvas only, so the night-window mask stays as it was.
+    const ledgeShadow=(x:number,y:number,w:number,h:number,strength:number)=>{
+      const fade=g.createLinearGradient(0,y,0,y+h)
+      fade.addColorStop(0,`rgba(26,20,16,${strength})`);fade.addColorStop(1,'rgba(26,20,16,0)')
+      g.fillStyle=fade;g.fillRect(x,y,w,h)
+    }
     m.fillStyle='#ffffff';m.fillRect(0,0,cellSize,cellSize)
     rect('#cec1b1',0,0,cellSize,cellSize)
     for(let row=0;row<37;row++)for(let x=-15;x<cellSize;x+=15){
@@ -45,7 +109,7 @@ export function blockFacadeMaterial(software:boolean){
     // Slightly darker mortar below cornices and where the wall meets the sidewalk.
     const age=g.createLinearGradient(0,0,0,cellSize)
     age.addColorStop(0,'rgba(49,32,24,.13)');age.addColorStop(.15,'rgba(93,55,35,0)')
-    age.addColorStop(.78,'rgba(93,55,35,0)');age.addColorStop(1,'rgba(65,50,29,.13)')
+    age.addColorStop(.82,'rgba(93,55,35,0)');age.addColorStop(1,'rgba(45,34,22,.30)')
     g.fillStyle=age;g.fillRect(0,0,cellSize,cellSize)
 
     const pane=(x:number,y:number,w:number,h:number,warm=false)=>{
@@ -87,10 +151,13 @@ export function blockFacadeMaterial(software:boolean){
       line('#ccbea8',x+1,y+(.61*h),w-2,3.4)
       line('#e6d7bc',x-9,y+h,w+18,7)
       line('#776a58',x-6,y+h+7,w+16,3)
+      ledgeShadow(x-7,y+h+10,w+14,9,.22)
+      ledgeShadow(x,y+25,w,9,.30)
     }
     const cornice=(y:number)=>{
       line('#daceba',0,y,cellSize,5);line('#9f927e',0,y+5,cellSize,3)
       for(let x=0;x<cellSize;x+=20)line('#c8bda9',x,y+7,9,6)
+      ledgeShadow(0,y+13,cellSize,10,.24)
     }
 
     if(cell<=facadeCell.goods){
@@ -181,8 +248,21 @@ export function blockFacadeMaterial(software:boolean){
       vec4 facadeTexel=texture2D(map,vMapUv);
       diffuseColor.rgb*=facadeTexel.rgb*mix(vec3(1.),vColor,clamp((facadeTexel.a-.251)/.749,0.,1.));`)
       .replace('#include <color_fragment>','')
-      .replace('#include <emissivemap_fragment>','totalEmissiveRadiance *= clamp((.25-facadeTexel.a)*7.5,0.,1.);')
+      .replace('#include <emissivemap_fragment>',software?'totalEmissiveRadiance *= clamp((.25-facadeTexel.a)*7.5,0.,1.);':
+        'totalEmissiveRadiance *= clamp((.25-facadeTexel.a)*7.5,0.,1.)*facadeRoom(vFacadeBay,fract(vMapUv*4.));')
+    if(software)return
+    shader.uniforms.facadeLit=facadeWindows.lit
+    shader.uniforms.facadeTime=facadeWindows.time
+    shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vFacadeBay;')
+      .replace('#include <worldpos_vertex>',`#include <worldpos_vertex>
+      #ifdef USE_INSTANCING
+        vFacadeBay=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;
+      #else
+        vFacadeBay=(modelMatrix*vec4(transformed,1.)).xyz;
+      #endif`)
+    shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vFacadeBay;\n'+windowGlowChunk)
   }
+  material.customProgramCacheKey=()=>software?'bta-block-facade-sw':'bta-block-facade-rooms'
   return material
 }
 
@@ -348,7 +428,18 @@ export function refinedFacadeMaterial() {
     shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>',
       'vec4 architecturalFinish = texture2D(map,vMapUv); diffuseColor.rgb *= architecturalFinish.rgb;')
       .replace('#include <emissivemap_fragment>',
-        'totalEmissiveRadiance *= clamp((1.0 - architecturalFinish.a) * .8, 0., 1.) * architecturalFinish.rgb;')
+        'totalEmissiveRadiance *= clamp((1.0 - architecturalFinish.a) * .8, 0., 1.) * (.45 + .55 * architecturalFinish.rgb) * facadeRoom(vFacadeBay, fract(vMapUv * 4.));')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vFacadeBay;\n' + windowGlowChunk)
+    shader.uniforms.facadeLit = facadeWindows.lit
+    shader.uniforms.facadeTime = facadeWindows.time
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFacadeBay;')
+      .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
+      #ifdef USE_INSTANCING
+        vFacadeBay = (modelMatrix * instanceMatrix * vec4(transformed, 1.)).xyz;
+      #else
+        vFacadeBay = (modelMatrix * vec4(transformed, 1.)).xyz;
+      #endif`)
   }
+  material.customProgramCacheKey = () => 'bta-refined-facade-rooms'
   return material
 }

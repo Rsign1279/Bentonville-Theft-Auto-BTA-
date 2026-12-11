@@ -5,6 +5,8 @@ import {foliageRandom, makeRegionalBarkMap, makeRegionalLeafAtlas, regionalTreeS
 type Tree = {
   x: number
   z: number
+  /** Trunk base height; 0 on the flat plane, raised on the museum hills. */
+  y?: number
   height: number
   spread: number
   species: RegionalTreeSpecies
@@ -13,6 +15,10 @@ type Tree = {
   seed: number
 }
 type Site = Tree & {id: number; bounds: T.Sphere}
+/** A low visual-only shrub drawn with blob crowns on Low (round-three canopy redraws it). */
+export type RegionalShrub = Readonly<{id: number; x: number; y: number; z: number; size: number; rise: number; tint: number; yaw: number}>
+/** A registered tree as the round-three canopy module reads it. */
+export type RegionalTreeSite = Readonly<Tree & {id: number}>
 type Candidate = {site: Site; distanceSq: number; priority: number}
 type VisibleTree = {site: Site; grade: number}
 type Part = {matrix: T.Matrix4; color: T.Color}
@@ -28,20 +34,57 @@ const leafBudgetPerTree = 63
 const cachedModels = 84
 const goldenAngle = 2.39996323
 const tau = Math.PI * 2
-const registries = new WeakMap<T.Scene, {cells: Map<string, Site[]>; count: number}>()
+type Registry = {cells: Map<string, Site[]>; count: number; trees: Site[]; shrubs: RegionalShrub[]}
+const registries = new WeakMap<T.Scene, Registry>()
 const cell = (x: number, z: number) => `${x}:${z}`
+const registryOf = (scene: T.Scene) => {
+  let registry = registries.get(scene)
+  if (!registry) registries.set(scene, registry = {cells: new Map(), count: 0, trees: [], shrubs: []})
+  return registry
+}
 
 export function registerRegionalTree(scene: T.Scene, tree: Tree) {
-  let registry = registries.get(scene)
-  if (!registry) registries.set(scene, registry = {cells: new Map(), count: 0})
+  const registry = registryOf(scene)
   const budgetRadius = Math.hypot(tree.spread * 1.45, tree.height * .57) + .45
   const site = {...tree, id: registry.count++,
-    bounds: new T.Sphere(new T.Vector3(tree.x, tree.height * .5, tree.z), budgetRadius)}
+    bounds: new T.Sphere(new T.Vector3(tree.x, (tree.y ?? 0) + tree.height * .5, tree.z), budgetRadius)}
   const key = cell(Math.floor(tree.x / cellSize), Math.floor(tree.z / cellSize))
   let sites = registry.cells.get(key)
   if (!sites) registry.cells.set(key, sites = [])
   sites.push(site)
+  registry.trees.push(site)
   return site.id
+}
+
+/** Tags a low shrub so the round-three canopy can hide its blob crowns and redraw it with leaf cards. */
+export function registerRegionalShrub(scene: T.Scene, shrub: Omit<RegionalShrub, 'id'>) {
+  const registry = registryOf(scene)
+  const id = registry.count++
+  registry.shrubs.push(Object.freeze({...shrub, id}))
+  return id
+}
+
+/** Every tagged tree and shrub of a scene, in planting order (round-three canopy). */
+export function regionalCanopy(scene: T.Scene): {trees: readonly RegionalTreeSite[]; shrubs: readonly RegionalShrub[]} | undefined {
+  const registry = registries.get(scene)
+  return registry && {trees: registry.trees, shrubs: registry.shrubs}
+}
+
+/** A tag mask that hides every tagged tree and shrub crown in the city batches. */
+class EveryTag extends Set<number> {
+  override has() { return true }
+}
+const everyTag: ReadonlySet<number> = new EveryTag()
+const takeovers = new WeakSet<T.Scene>()
+
+/**
+ * While the round-three canopy module draws the trees (Medium and up), the city
+ * hides every tagged blob crown and this module's own Ultra cards stay off.
+ * Collision is untouched: it never depended on the drawn crowns.
+ */
+export function setCanopyTakeover(scene: T.Scene, active: boolean) {
+  if (active) takeovers.add(scene)
+  else takeovers.delete(scene)
 }
 
 const up = new T.Vector3(0, 1, 0)
@@ -200,7 +243,30 @@ function makeBatches(scene: T.Scene) {
   const depth = new T.MeshDepthMaterial({map: atlas, alphaTest: .31, side: T.DoubleSide, depthPacking: T.RGBADepthPacking})
   const treeTime = {value: 0}
   const useAtlas = sprayLeafShader(treeTime)
-  paint.onBeforeCompile = useAtlas
+  paint.onBeforeCompile = shader => {
+    useAtlas(shader)
+    // Keep each card's facing (so a crown seen from below still shows its darker
+    // undersides) but tilt it toward the sky, so crowns seen from the street read as
+    // lit masses instead of random dark and bright boards.
+    shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+      // Daylight only: under moonlight the tilt would frost the crowns.
+      float crownDay = 0.0;
+      #if NUM_DIR_LIGHTS > 0
+      crownDay = smoothstep(.6, 1.6, dot(directionalLights[0].color, vec3(.3, .59, .11)));
+      #endif
+      normal = normalize(normal + (viewMatrix * vec4(0.0, 1.2 * crownDay, 0.0, 0.0)).xyz);`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      // Light bounces around inside a crown and shines through thin leaves, so
+      // the shaded side stays green rather than going black.
+      reflectedLight.indirectDiffuse *= 1.0 + .3 * crownDay;
+      #if NUM_DIR_LIGHTS > 0
+      {
+        float through = pow(max(dot(normalize(vViewPosition), -directionalLights[0].direction), 0.0), 4.0);
+        reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * vec3(.55, .72, .2) * through * .12;
+      }
+      #endif`)
+  }
+  paint.customProgramCacheKey = () => 'regional-spray-crown-light'
   depth.onBeforeCompile = useAtlas
   const canopy = new T.InstancedMesh(leaves, paint, leafCount)
   canopy.customDepthMaterial = depth
@@ -237,6 +303,13 @@ export function installRegionalTreeModels(scene: T.Scene) {
   let projectionX = 0, projectionY = 0
 
   return (camera: T.Camera, enabled: boolean, elapsed: number) => {
+    if (takeovers.has(scene)) {
+      if (batches) batches.canopy.visible = batches.wood.visible = false
+      last.set(Infinity, Infinity, Infinity)
+      active = undefined
+      visible = []
+      return everyTag
+    }
     if (!enabled || !registry || !registry.count || camera.position.y > 48) {
       if (active) {
         if (batches) batches.canopy.visible = batches.wood.visible = false
@@ -268,6 +341,8 @@ export function installRegionalTreeModels(scene: T.Scene) {
         const sites = registry.cells.get(cell(i, j))
         if (!sites) continue
         for (const site of sites) {
+          // Hill trees stand on raised ground; only the round-three canopy places them.
+          if (site.y) continue
           const wasVisible = active?.has(site.id)
           const distanceSq = (site.x - x) ** 2 + (site.z - z) ** 2
           if (distanceSq > (wasVisible ? holdRange : range) ** 2 || !frustum.intersectsSphere(site.bounds)) continue

@@ -1,11 +1,15 @@
 import {Texture, TextureLoader} from 'three'
 
 /** Baked CC0 tiles from tools/fetch-foliage-textures.mjs, served from the game origin. */
+// Relative to the app's base path, so a build served from a sub-folder still finds them.
+// Node tests load this module without Vite's env, where the root is right.
+const base = import.meta.env?.BASE_URL ?? '/'
+
 export const foliageTiles = {
-  canopy: '/textures/foliage/canopy-atlas.png',
-  roadside: '/textures/foliage/roadside-atlas.png',
-  bark: '/textures/foliage/bark.jpg',
-  lawn: '/textures/foliage/lawn.jpg',
+  canopy: `${base}textures/foliage/canopy-atlas.png`,
+  roadside: `${base}textures/foliage/roadside-atlas.png`,
+  bark: `${base}textures/foliage/bark.jpg`,
+  lawn: `${base}textures/foliage/lawn.jpg`,
 } as const
 
 const loads = new Map<string, Texture>()

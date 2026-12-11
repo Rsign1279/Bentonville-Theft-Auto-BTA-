@@ -5,6 +5,9 @@ import {
   Vector2, Vector3, WebGLRenderer, WebGLRenderTarget,
 } from 'three';
 import { CSM } from 'three/addons/csm/CSM.js';
+import type { RealismBudget } from './graphics';
+import { adoptProbeMaterials, armLocalProbe, localProbeArmed } from './skyEnvironment';
+import type { GroundTruthOcclusion } from './streetOcclusion';
 import { lookControls } from './lookControls';
 
 // All of our cascade lights have the same color and direction. Accumulate
@@ -52,6 +55,12 @@ const fragmentShader = /* glsl */ `
   uniform float brightThreshold, fogDensity, fogHeight, fogFalloff, gradeStrength, edgeStrength, aoStrength;
   uniform vec3 cameraPos, cameraRight, cameraUp, cameraForward, sunDir, sunTint, hazeColor;
   varying vec2 screenUv;
+  #ifdef GTAO
+    uniform sampler2D gtaoMap;
+  #endif
+  #ifdef WET_SSR
+    uniform float wetness;
+  #endif
 
   float depthAt(vec2 uv) {
     float z = texture2D(worldDepth, uv).r;
@@ -106,7 +115,7 @@ const fragmentShader = /* glsl */ `
   float ambientOcclusion(vec2 uv, float depth) {
     vec3 point = pointAt(uv);
     vec3 normal = normalAt(uv);
-    float radius = .9;
+    float radius = 1.4;
     float spin = fract(sin(dot(uv * texelSize.yx, vec2(12.9898, 78.233))) * 43758.5453) * 6.2831853;
     float scale = .5 / (depth * viewPlane.y);
     float occlusion = 0.;
@@ -121,7 +130,7 @@ const fragmentShader = /* glsl */ `
           (1. - smoothstep(.15 * radius, radius, reach));
       }
     }
-    return clamp(1. - occlusion * aoStrength * .85, .3, 1.);
+    return clamp(1. - occlusion * aoStrength * 1.1, .24, 1.);
   }
 
   /**
@@ -136,6 +145,92 @@ const fragmentShader = /* glsl */ `
     return abs(coarseDepth - depth) < max(.08, depth * .025) && coarseDepth < clipPlanes.y * .995
       ? ambientOcclusion(coarse, coarseDepth) : ambientOcclusion(screenUv, depth);
   }
+
+  #ifdef GTAO
+  /**
+   * Ground-truth AO (three's GTAO, normals rebuilt from depth) at half
+   * resolution after a Poisson denoise. A depth-checked upsample keeps the
+   * half-resolution field off thin silhouettes.
+   */
+  float groundTruthAmbient(float depth) {
+    vec2 half_ = texelSize * 2.;
+    float sum = 0., weight = 0.;
+    for (int i = 0; i < 4; i++) {
+      vec2 offset = (vec2(float(i - (i / 2) * 2), float(i / 2)) - .5) * half_;
+      vec2 uv = screenUv + offset;
+      float w = 1. / (1e-3 + abs(depthAt(uv) - depth) / max(depth, 1.) * 40.);
+      sum += texture2D(gtaoMap, uv).r * w;
+      weight += w;
+    }
+    float ao = sum / weight;
+    return clamp(mix(1., ao, aoStrength * .92), .2, 1.);
+  }
+  #endif
+
+  #ifdef WET_SSR
+  /** Same standing-water field as the ground materials' probe lobe (skyEnvironment). */
+  float puddleAt(vec2 p) {
+    float field = sin(p.x * .31 + sin(p.y * .19) * 1.9) * sin(p.y * .37 - sin(p.x * .17) * 1.4)
+      + .55 * sin(p.x * 1.13 + p.y * .71) * sin(p.y * .97 - p.x * .59)
+      + .25 * sin(p.x * 3.7 - p.y * 2.3) * sin(p.y * 3.1 + p.x * 1.9);
+    float level = 1. - .52 * smoothstep(.04, 1., wetness);
+    return smoothstep(level, level + .16, field * .28 + .5);
+  }
+
+  vec3 screenOf(vec3 world) {
+    vec3 rel = world - cameraPos;
+    float z = dot(rel, cameraForward);
+    return vec3(vec2(dot(rel, cameraRight) / (z * viewPlane.x), dot(rel, cameraUp) / (z * viewPlane.y)) * .5 + .5, z);
+  }
+
+  /**
+   * Screen-space mirror for standing water: march the reflected ray through
+   * the depth buffer (22 growing steps, 4 refinements) and fetch the world
+   * colour where it passes behind a surface. alpha is the confidence.
+   */
+  vec4 traceMirror(vec3 point, vec3 dir) {
+    float t = .2, previous = 0.;
+    for (int i = 0; i < 22; i++) {
+      vec3 hit = screenOf(point + dir * t);
+      if (hit.z < clipPlanes.x || hit.x < 0. || hit.x > 1. || hit.y < 0. || hit.y > 1.) break;
+      float gap = hit.z - depthAt(hit.xy);
+      if (gap > 0. && gap < .3 + t * .09) {
+        float lo = previous, hi = t;
+        for (int j = 0; j < 4; j++) {
+          float mid = (lo + hi) * .5;
+          vec3 probe = screenOf(point + dir * mid);
+          if (probe.z - depthAt(probe.xy) > 0.) hi = mid; else lo = mid;
+        }
+        hit = screenOf(point + dir * hi);
+        vec2 edge = min(hit.xy, 1. - hit.xy);
+        float fade = smoothstep(0., .07, min(edge.x, edge.y)) * (1. - smoothstep(30., 60., hi));
+        if (depthAt(hit.xy) > clipPlanes.y * .995) fade = 0.;
+        // A vertical smear stands in for the ripples of real standing water.
+        vec2 smear = vec2(0., texelSize.y * (1.5 + hi * .15));
+        vec3 color = (texture2D(worldColor, hit.xy).rgb * 2. + texture2D(worldColor, hit.xy + smear).rgb +
+          texture2D(worldColor, hit.xy - smear).rgb) * .25;
+        return vec4(color, fade);
+      }
+      previous = t;
+      t = t * 1.24 + .14;
+    }
+    return vec4(0.);
+  }
+
+  vec3 wetMirror(vec3 color, float depth) {
+    if (wetness <= .04 || depth > 70.) return color;
+    vec3 point = pointAt(screenUv);
+    if (point.y > cameraPos.y - .45 || normalAt(screenUv).y < .94) return color;
+    float puddle = puddleAt(point.xz);
+    vec3 dir = normalize(point - cameraPos);
+    float cosine = max(-dir.y, 0.);
+    float fresnel = .02 + .98 * pow(1. - cosine, 5.);
+    float strength = fresnel * smoothstep(.04, .5, wetness) * mix(.22, .9, puddle);
+    if (strength < .01) return color;
+    vec4 mirror = traceMirror(point + vec3(0., .02, 0.), vec3(dir.x, -dir.y, dir.z));
+    return mix(color, mirror.rgb, strength * mirror.a * (1. - smoothstep(45., 70., depth)));
+  }
+  #endif
 
   /** Optical depth through exponential height fog along a slanted ray. */
   float airMass(vec3 dir, float distance) {
@@ -180,6 +275,9 @@ const fragmentShader = /* glsl */ `
     float depth = depthAt(screenUv);
     bool sky = depth > clipPlanes.y * .995;
     if (!sky) {
+      #ifdef WET_SSR
+        center = wetMirror(center, depth);
+      #endif
       vec3 dir = viewRay(screenUv * 2. - 1.);
       float distance = depth / max(dot(dir, cameraForward), .15);
       // Aerial perspective: exponential height fog plus forward scattering
@@ -190,7 +288,11 @@ const fragmentShader = /* glsl */ `
       ca = mix(ca, airTint, air); cb = mix(cb, airTint, air);
       cc = mix(cc, airTint, air); cd = mix(cd, airTint, air);
       float da = depthAt(a), db = depthAt(b), dc = depthAt(c), dd = depthAt(d);
-      if (aoStrength > 0.) center *= contactAmbient(depth);
+      #ifdef GTAO
+        if (aoStrength > 0.) center *= groundTruthAmbient(depth);
+      #else
+        if (aoStrength > 0.) center *= contactAmbient(depth);
+      #endif
       if (depth < 92.0) {
         float occlusion = contact(depth, da) + contact(depth, db) + contact(depth, dc) + contact(depth, dd);
         center *= 1.0 - occlusion * .052 * (1.0 - smoothstep(31.0, 92.0, depth));
@@ -214,7 +316,7 @@ const fragmentShader = /* glsl */ `
       float dither = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
       center *= 1. + (dither - .5) * .012;
     }
-    vec3 color = center + (glow(ca) + glow(cb) + glow(cc) + glow(cd)) * .034;
+    vec3 color = center + (glow(ca) + glow(cb) + glow(cc) + glow(cd)) * .05;
     // Anti-alias after the display curve so bright lights are filtered the way
     // the eye resolves them, instead of being averaged down in HDR.
     vec3 display = antialias(screenUv, toDisplay(color, sky), toDisplay(left, sky),
@@ -225,15 +327,22 @@ const fragmentShader = /* glsl */ `
     // mean what they say. Grading in linear HDR crushes a night frame.
     if (!sky) {
       float key = dot(gl_FragColor.rgb, vec3(.2126, .7152, .0722));
-      vec3 shadowTone = vec3(.945, .975, 1.035), lightTone = vec3(1.045, 1.015, .968);
+      vec3 shadowTone = vec3(.93, .97, 1.05), lightTone = vec3(1.05, 1.02, .955);
       gl_FragColor.rgb *= mix(vec3(1.), mix(shadowTone, lightTone, smoothstep(.06, .78, key)), gradeStrength);
-      gl_FragColor.rgb = mix(vec3(key), gl_FragColor.rgb, 1. + .06 * gradeStrength);
-      gl_FragColor.rgb = clamp((gl_FragColor.rgb - .5) * (1. + .028 * gradeStrength) + .5, 0., 1.);
+      gl_FragColor.rgb = mix(vec3(key), gl_FragColor.rgb, 1. + .12 * gradeStrength);
+      gl_FragColor.rgb = clamp((gl_FragColor.rgb - .5) * (1. + .06 * gradeStrength) + .5, 0., 1.);
       vec2 fromCenter = screenUv - .5;
       gl_FragColor.rgb *= 1. - dot(fromCenter, fromCenter) * .10 * gradeStrength;
     }
   }
 `;
+
+/**
+ * Passes that must render inside the frame's light setup (the cascades are
+ * live) just before the world pass, such as the local reflection probe's
+ * faces. Empty unless a realism system registers one, so Low is untouched.
+ */
+export const beforeWorld = new Set<(renderer: WebGLRenderer, scene: Scene) => void>();
 
 /** The three subtle effects share the same four neighbours and one fullscreen triangle. */
 export class WorldPostFX {
@@ -251,14 +360,35 @@ export class WorldPostFX {
   private readonly atmosphere = { fogDensity: { value: 0 }, fogHeight: { value: 0 },
     fogFalloff: { value: 55 }, grade: { value: 1 }, edge: { value: 1 } };
   private readonly aoStrength = { value: 0 };
+  private readonly wetness = { value: 0 };
+  /** GTAO samples per pixel (0 keeps the composite's own contact AO): High 8, Ultra 16. */
+  private occlusionSamples = 0;
+  /** Ultra: screen-space mirror on standing water while it rains. */
+  private wetMirror = false;
   private target?: WebGLRenderTarget;
   private pass?: { scene: Scene; camera: Camera; mesh: Mesh<BufferGeometry, ShaderMaterial> };
+  private occlusion?: GroundTruthOcclusion;
+  /** The GTAO module loads on first use (High/Ultra); until then the contact AO stands in. */
+  private occlusionLoad?: Promise<void>;
+  private occlusionFailed = false;
+  private probeSweep = 0;
+  private probeSweeps = 0;
 
   constructor(private readonly renderer: WebGLRenderer) {}
 
   /** Air and sky state for the composite, refreshed by the weather system each frame. */
   setAtmosphere(state: { sunDirection: Vector3; sunTint: Color; haze: Color;
-    density?: number; height?: number; falloff?: number; grade?: number; antialias?: number }) {
+    density?: number; height?: number; falloff?: number; grade?: number; antialias?: number;
+    wet?: number; realism?: RealismBudget }) {
+    if (state.wet !== undefined) this.wetness.value = Math.max(0, Math.min(1, state.wet));
+    if (state.realism) {
+      const tier = state.realism.tier;
+      this.occlusionSamples = state.realism.ambientOcclusion ? 16 : tier >= 2 ? 8 : 0;
+      this.wetMirror = tier >= 3;
+      // High/Ultra: the world's materials compile with the local probe term
+      // from the start (weight 0 until the cube is ready).
+      armLocalProbe(state.realism.probe.size > 0);
+    }
     this.sunDir.copy(state.sunDirection);
     this.sunTint.copy(state.sunTint);
     this.hazeColor.copy(state.haze);
@@ -292,6 +422,7 @@ export class WorldPostFX {
         fogFalloff: this.atmosphere.fogFalloff,
         gradeStrength: this.atmosphere.grade, edgeStrength: this.atmosphere.edge,
         aoStrength: this.aoStrength,
+        gtaoMap: { value: null }, wetness: this.wetness,
       },
       depthTest: false, depthWrite: false, fog: false,
       vertexShader: /* glsl */ `
@@ -313,6 +444,10 @@ export class WorldPostFX {
 
   render(scene: Scene, camera: PerspectiveCamera, enabled: boolean) {
     const renderer = this.renderer;
+    // Materials streamed in later take the probe term before (or soon after) their first compile.
+    // Often while the world streams in after a start or a teleport, rarely after.
+    if (localProbeArmed() && this.probeSweep-- <= 0) { this.probeSweep = this.probeSweeps++ < 40 ? 8 : 60; adoptProbeMaterials(scene); }
+    if (beforeWorld.size && !renderer.getRenderTarget()) for (const pass of beforeWorld) pass(renderer, scene);
     if (!enabled || renderer.getRenderTarget()) {
       if (!enabled) this.dispose();
       renderer.render(scene, camera);
@@ -322,6 +457,14 @@ export class WorldPostFX {
     this.aoStrength.value = lookControls.ao.value;
     const pass = this.pass ??= this.createPass();
     const target = this.target!;
+    const occlusion = this.occlusionSamples > 0 && this.aoStrength.value > 0 && this.loadOcclusion();
+    const mirror = this.wetMirror && this.wetness.value > .04;
+    const material = pass.mesh.material, defines = material.defines;
+    if (('GTAO' in defines) !== occlusion || ('WET_SSR' in defines) !== mirror) {
+      if (occlusion) defines.GTAO = ''; else delete defines.GTAO;
+      if (mirror) defines.WET_SSR = ''; else delete defines.WET_SSR;
+      material.needsUpdate = true;
+    }
     const size = renderer.getDrawingBufferSize(this.canvasSize);
     const width = Math.max(1, Math.round(size.x));
     const height = Math.max(1, Math.round(size.y));
@@ -341,11 +484,29 @@ export class WorldPostFX {
     // Keep the world pass in renderer.info for the frame's draw audit.
     const autoReset = renderer.info.autoReset;
     renderer.info.autoReset = false;
-    try { renderer.render(pass.scene, pass.camera); }
+    try {
+      if (occlusion) {
+        material.uniforms.gtaoMap.value = this.occlusion!.render(target.depthTexture!, camera, width, height, this.occlusionSamples);
+      }
+      renderer.render(pass.scene, pass.camera);
+    }
     finally { renderer.info.autoReset = autoReset; }
   }
 
+  /** true once the GTAO pass exists; starts its import the first time it is asked for. */
+  private loadOcclusion() {
+    if (this.occlusion) return true;
+    if (this.occlusionFailed) return false;
+    this.occlusionLoad ??= import('./streetOcclusion').then(
+      module => { this.occlusion = new module.GroundTruthOcclusion(this.renderer); },
+      () => { this.occlusionFailed = true; },
+    ).finally(() => { this.occlusionLoad = undefined; });
+    return false;
+  }
+
   dispose() {
+    this.occlusion?.dispose();
+    this.occlusion = undefined;
     if (!this.pass) return;
     this.target?.dispose();
     this.pass.mesh.geometry.dispose();

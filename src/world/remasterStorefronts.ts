@@ -5,6 +5,7 @@ import {buildings, type Footprint} from './mapData'
 import {NeonSigns} from './neonSigns'
 import {lookControls} from '../core/lookControls'
 import {sunState} from '../core/sunState'
+import {skyReflective} from '../core/skyEnvironment'
 
 type Item = {m: Float32Array; color: T.Color; cell: number; detail: boolean}
 type Batch = {geometry: T.BufferGeometry; material: T.Material; cells: boolean; mesh?: T.InstancedMesh; items: Item[]; next: Item[]}
@@ -227,10 +228,11 @@ export class Storefronts {
         shader.fragmentShader = 'uniform vec3 sunDirection, sunColor;\n' + shader.fragmentShader.replace(
           '#include <emissivemap_fragment>', `#include <emissivemap_fragment>
           vec3 sunView = normalize((viewMatrix * vec4(sunDirection, 0.0)).xyz);
-          float paneGlint = pow(max(dot(normal, normalize(normalize(vViewPosition) + sunView)), 0.0), 140.0) * smoothstep(-0.02, 0.10, sunDirection.y);
-          totalEmissiveRadiance += sunColor * paneGlint * 260.0;`)
+          float paneGlint = pow(max(dot(normal, normalize(normalize(vViewPosition) + sunView)), 0.0), 420.0) * smoothstep(-0.02, 0.10, sunDirection.y);
+          totalEmissiveRadiance += sunColor * paneGlint * 60.0;`)
       }
       this.glassMat.customProgramCacheKey = () => 'storefront-sun-glint'
+      skyReflective(this.glassMat)
     }
     this.glowMat = new T.MeshLambertMaterial({emissive: 0xffffff, emissiveIntensity: .1})
     this.glowMat.onBeforeCompile = s => {
@@ -497,7 +499,7 @@ export class Storefronts {
     if (this.glassMat instanceof T.MeshPhongMaterial) {
       this.glassMat.specular.setRGB(.78 + .12 * w, .85 + .08 * w, .84 + .08 * w)
     } else {
-      this.glassMat.envMapIntensity = (2.6 + .8 * w) * lookControls.reflections.value
+      this.glassMat.envMapIntensity = (1.8 + .6 * w) * lookControls.reflections.value
     }
     this.spillMat.opacity = .025 + .34 * n + .12 * w
   }

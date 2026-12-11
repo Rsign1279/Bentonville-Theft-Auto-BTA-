@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {addDefines} from '../core/skyEnvironment';
 import {sunState} from '../core/sunState';
 import {installRegionalGrass} from './regionalGrass';
 import {makeRegionalBarkMap} from './regionalLeafAtlas';
@@ -180,7 +181,7 @@ function buildLobes(form:Form,reach:number,half:number,rng:()=>number):Lobe[]{
   return lobes;
 }
 
-const dir=new T.Vector3(),face=new T.Vector3(),u=new T.Vector3(),v=new T.Vector3();
+const dir=new T.Vector3(),face=new T.Vector3(),u=new T.Vector3(),v=new T.Vector3(),cardNormal=new T.Vector3();
 const corner=[0,1,2,3].map(()=>new T.Vector3());
 
 type TreePart={indices:number[];first:number;vertices:number};
@@ -315,6 +316,10 @@ function canopyGeometries(){
         const windowU=rng()*(1-windowScale),windowV=rng()*(1-windowScale);
         const flipU=rng()<.5,flipV=rng()<.5;
         const cardDepth=depth*tintJitter*(.9+.12*rng());
+        // Light the card as part of a rounded crown, not by its own random facing,
+        // so a canopy reads as one lit mass with a shaded underside.
+        cardNormal.set(cardCentreX-tree.x,cardCentreY-centerY+.35*reach,cardCentreZ-tree.z).normalize()
+          .multiplyScalar(.65).addScaledVector(face,.35).normalize();
         const first=position.length/3;
         for(let o=0;o<4;o++){
           const cu=quadU[o]*cardHalf,cv=quadV[o]*cardHalf*1.18;
@@ -323,7 +328,7 @@ function canopyGeometries(){
             cardCentreY+uy*cu+vy*cv+face.y*slip,
             cardCentreZ+uz*cu+vz*cv+face.z*slip,
           );
-          normal.push(face.x,face.y,face.z);
+          normal.push(cardNormal.x,cardNormal.y,cardNormal.z);
           const localU=(flipU?1:0)+(flipU?-1:1)*(quadU[o]+1)/2;
           const localV=(flipV?1:0)+(flipV?-1:1)*(quadV[o]+1)/2;
           uv.push(windowU+windowScale*localU,windowV+windowScale*localV);
@@ -542,6 +547,8 @@ export function installOzarkFoliage(scene:T.Scene,software=false):(dt:number,qua
     envMapIntensity:0,
   });
   material.name='ozark-canopy-leaves';
+  // The canopy is authored without sky reflection; keep it that way under the shared probe.
+  addDefines(material,{SKY_REFLECT:'0.0'});
 
   const simpleLeaves=new T.MeshLambertMaterial({
     map:atlas,
@@ -595,6 +602,9 @@ vMapUv = vec2(
   vec3 sunView = normalize((viewMatrix * vec4(sunDirection, 0.0)).xyz);
   float leafGlint = pow(max(dot(normal, normalize(geometryViewDir + sunView)), 0.0), 46.0) * smoothstep(-0.02, 0.10, sunDirection.y);
   reflectedLight.directSpecular += sunColor * sunColor * leafGlint * 2.6;
+  // Sunlight through thin leaves when the crown is between the eye and the sun.
+  float through = pow(max(dot(-normalize(geometryViewDir), sunView), 0.0), 5.0) * smoothstep(-0.02, 0.10, sunDirection.y);
+  reflectedLight.directDiffuse += diffuseColor.rgb * sunColor * vec3(0.62, 0.80, 0.22) * through * 0.45;
 }`);
   };
   simpleLeaves.onBeforeCompile=wind;

@@ -4,8 +4,10 @@ import {mergeGeometries,mergeVertices} from 'three/addons/utils/BufferGeometryUt
 import {boxFacing,orientBox} from '../core/facingBox';
 import {lookControls} from '../core/lookControls';
 import {sunState} from '../core/sunState';
+import {skyReflective} from '../core/skyEnvironment';
 import {pedHeadGeometry,pedTorsoGeometry} from './pedestrianGeometry';
 import {createVehicleShell,type VehicleShellKind} from './vehicleShells';
+import type {SkinnedActorsHook,VehicleBodiesHook} from '../core/realismHooks';
 type Shape='box'|'cloth'|'shell'|'round'|'wheel'|'roadWheel'|'ring'|'lamp'|'coachwork'|'glass'|'sleeve'|'pedHead'|'pedTorso';
 type ActorDetailFrame = Readonly<{
   eye:T.Vector3;range:number;nearbyActors:number;compact?:boolean;regional?:boolean;ultra?:boolean;night?:number;
@@ -48,7 +50,7 @@ function actorMaterial<M extends T.Material>(material:M){
 // A sharp clearcoat glint of the sun, so paint and glazing flash instead of
 // reflecting a uniformly bright sky. The lobe sits after the material's own
 // lighting so it does not double-count the broad sky probe.
-function sunLobe<M extends T.Material>(material:M,intensity:number){
+export function sunLobe<M extends T.Material>(material:M,intensity:number){
   const compile=material.onBeforeCompile;
   material.onBeforeCompile=(shader,renderer)=>{
     compile.call(material,shader,renderer);
@@ -58,14 +60,14 @@ function sunLobe<M extends T.Material>(material:M,intensity:number){
       '#include <lights_fragment_end>',`#include <lights_fragment_end>
       {
         vec3 sunView=normalize((viewMatrix*vec4(sunDirection,0.0)).xyz);
-        float sunGlint=pow(max(dot(normal,normalize(geometryViewDir+sunView)),0.0),140.0)*smoothstep(-0.02,0.10,sunDirection.y);
+        float sunGlint=pow(max(dot(normal,normalize(geometryViewDir+sunView)),0.0),420.0)*smoothstep(-0.02,0.10,sunDirection.y);
         reflectedLight.directSpecular+=sunColor*sunGlint*${intensity.toFixed(1)};
       }`);
   };
   return material;
 }
 const paint=actorMaterial(new T.MeshLambertMaterial({color:0xffffff}));
-const enamel=sunLobe(actorMaterial(new T.MeshPhysicalMaterial({color:0xffffff,roughness:.3,metalness:.22,clearcoat:1,clearcoatRoughness:.03})),42);
+const enamel=skyReflective(sunLobe(actorMaterial(new T.MeshPhysicalMaterial({color:0xffffff,roughness:.42,metalness:.1,clearcoat:1,clearcoatRoughness:.05})),9));
 enamel.name='Vehicle enamel';
 const glow=actorMaterial(new T.MeshBasicMaterial({color:0xffffff}));
 const rubberAndAlloy=actorMaterial(new T.MeshLambertMaterial({vertexColors:true}));
@@ -85,8 +87,8 @@ const refinedVehicleLimit=3;
 // world, so a highlight moves with the sun instead of a fixed cubemap.
 function roadGlass(){
   const material=sunLobe(actorMaterial(new T.MeshPhysicalMaterial({
-    color:0xffffff,roughness:.06,metalness:.08,clearcoat:1,clearcoatRoughness:.02,emissive:0x25313b,
-  })),58);
+    color:0xffffff,roughness:.05,metalness:0,clearcoat:1,clearcoatRoughness:.03,emissive:0x25313b,
+  })),14);
   material.name='Vehicle glazing';
   const compile=material.onBeforeCompile;
   material.onBeforeCompile=(shader,renderer)=>{
@@ -99,15 +101,15 @@ function roadGlass(){
       #include <opaque_fragment>
     `);
   };
-  return material;
+  return skyReflective(material);
 }
 
 // The modeled paint, windows and fittings share one surface-indexed shell.
 // This keeps one draw per visible model kind and uses a single specular lobe.
 function refinedVehicleMaterial(){
   const material=sunLobe(actorMaterial(new T.MeshPhysicalMaterial({
-    color:0xffffff,roughness:.24,metalness:.34,clearcoat:1,clearcoatRoughness:.02,
-  })),42);
+    color:0xffffff,roughness:.34,metalness:.45,clearcoat:1,clearcoatRoughness:.04,
+  })),9);
   material.name='Sculpted vehicle materials';
   const compile=material.onBeforeCompile;
   material.onBeforeCompile=(shader,renderer)=>{
@@ -144,7 +146,7 @@ function refinedVehicleMaterial(){
         #include <opaque_fragment>
       `);
   };
-  return material;
+  return skyReflective(material);
 }
 
 function batch(source:T.BufferGeometry,material:T.Material,capacity:number):PartBatch{
@@ -271,6 +273,10 @@ export class Models {
   private direction=new T.Vector3();
   private coachMaterial?:T.MeshPhysicalMaterial;
   private glassMaterial?:T.MeshStandardMaterial;
+  /** Skinned characters, attached by the game only while the realism budget allows them. */
+  skinned?:SkinnedActorsHook;
+  /** Glb vehicle bodies, attached by the game only while the realism budget allows them. */
+  vehicleBodies?:VehicleBodiesHook;
   constructor(private readonly scene:T.Scene,private readonly software=false){
     const wheelSides=software?7:12;
     const wheel=new T.CylinderGeometry(1,1,1,wheelSides);wheel.rotateZ(Math.PI/2);
@@ -297,9 +303,9 @@ export class Models {
     for(const {mesh} of this.drawBatches)scene.add(mesh);
   }
   private prepareRegionalBatches(){
-    this.coachMaterial=sunLobe(actorMaterial(new T.MeshPhysicalMaterial({
-      color:0xffffff,roughness:.3,metalness:.34,clearcoat:1,clearcoatRoughness:.02,
-    })),42);
+    this.coachMaterial=skyReflective(sunLobe(actorMaterial(new T.MeshPhysicalMaterial({
+      color:0xffffff,roughness:.34,metalness:.45,clearcoat:1,clearcoatRoughness:.04,
+    })),9));
     this.coachMaterial.name='Vehicle paint';
     this.glassMaterial=roadGlass();
     this.batches.coachwork=batch(carShell(false),this.coachMaterial,240);
@@ -337,7 +343,7 @@ export class Models {
       this.refinedPedestrians=this.refinedVehicles=0;
       this.refinedDriver=false;
     }
-    enamel.envMapIntensity=1.4*lookControls.reflections.value;
+    enamel.envMapIntensity=1.0*lookControls.reflections.value;
     for(const {mesh} of this.drawBatches)mesh.geometry.instanceCount=0;
     const start=boxEye?boxIndexCount:0,count=boxEye?facingBoxIndexCount:boxIndexCount;
     this.batches.box.mesh.geometry.setDrawRange(start,count);
@@ -345,10 +351,10 @@ export class Models {
     if(this.regionalEnabled&&this.coachMaterial&&this.glassMaterial){
       this.batches.glass.mesh.geometry.setDrawRange(start,count);
       const night=actorDetail?.night??0,probe=lookControls.reflections.value*(1-.55*night);
-      this.coachMaterial.envMapIntensity=1.5*probe;
-      this.glassMaterial.envMapIntensity=2*probe;
+      this.coachMaterial.envMapIntensity=1.05*probe;
+      this.glassMaterial.envMapIntensity=1.6*probe;
       this.glassMaterial.emissiveIntensity=.32-.21*night;
-      if(this.refinedVehicleMaterial)this.refinedVehicleMaterial.envMapIntensity=1.5*probe;
+      if(this.refinedVehicleMaterial)this.refinedVehicleMaterial.envMapIntensity=1.05*probe;
     }
   }
   get regionalActors(){return this.regionalEnabled;}
@@ -372,7 +378,7 @@ export class Models {
     let shell=this.refinedVehicleBatches.get(kind);
     if(!shell){
       const material=this.refinedVehicleMaterial??=refinedVehicleMaterial();
-      material.envMapIntensity=1.3*lookControls.reflections.value*(1-.55*(this.actorDetail?.night??0));
+      material.envMapIntensity=1.05*lookControls.reflections.value*(1-.55*(this.actorDetail?.night??0));
       shell=batch(createVehicleShell(kind),material,refinedVehicleLimit+1);
       shell.mesh.name=`Sculpted ${kind}`;
       this.refinedVehicleBatches.set(kind,shell);
@@ -443,6 +449,13 @@ export class Models {
     this.color.setHex(tint);
     b.colors.setXYZ(i,this.color.r,this.color.g,this.color.b);
     changed(b.colorChanges,i);
+  }
+  /**
+   * Hides every actor batch for an off-screen pass such as a reflection probe
+   * face, then restores the visibility finish() chose. Call after finish().
+   */
+  setActorsVisible(visible:boolean){
+    for(const {mesh} of this.drawBatches)mesh.visible=visible&&mesh.geometry.instanceCount>0;
   }
   finish(){
     for(const {mesh,transforms,colors,transformChanges,colorChanges} of this.drawBatches){

@@ -18,6 +18,16 @@ type CameraPoint = readonly [number, number, number];
 
 const damp = (rate: number, dt: number) => -Math.expm1(-rate * dt);
 
+/** Largest camera displacement an impact may cause, in metres. */
+export const IMPULSE_MAX_OFFSET = .18;
+/** Largest roll an impact may cause, in radians (1.2 degrees). */
+export const IMPULSE_MAX_ROLL = 1.2 * Math.PI / 180;
+/** Largest field-of-view kick, in degrees. */
+export const IMPULSE_MAX_FOV = 1.5;
+// Critically damped springs: the offset returns in about a quarter second, roll and
+// field of view a little faster. The shake on top is a decaying 17 Hz wobble.
+const SPRING = 150, ROLL_SPRING = 220, SHAKE_DECAY = 11, SHAKE_HZ = 17;
+
 export class FollowCamera {
   private readonly baseFov: number;
   private readonly eye = new Vector3();
@@ -29,6 +39,13 @@ export class FollowCamera {
   private orbitPitch = .19;
   private boom = 0;
   private freeBoom = 0;
+  // Impact impulse state (world offset spring, roll spring, field-of-view kick, shake).
+  private kickX = 0; private kickY = 0; private kickZ = 0;
+  private kickVX = 0; private kickVY = 0; private kickVZ = 0;
+  private kickRoll = 0; private kickRollV = 0;
+  private kickFov = 0; private appliedFov = 0;
+  private shake = 0; private shakeTime = 0; private shakeSeed = 0;
+  private readonly shakeAxis = new Vector3();
 
   constructor(private readonly camera: PerspectiveCamera) {
     this.baseFov = camera.fov;
@@ -44,7 +61,92 @@ export class FollowCamera {
     this.camera.updateProjectionMatrix();
   }
 
+  /**
+   * Pushes the camera along the world direction (dx, dz) with strength 0..1 and lets it
+   * spring back: at most 0.18 m, 1.2 degrees of roll and 1.5 degrees of field of view.
+   * Applied by update(); nothing under reduced motion or in fixed() shots.
+   */
+  impulse(dx: number, dz: number, strength: number) {
+    const s = clamp(Number.isFinite(strength) ? strength : 0, 0, 1);
+    if (s <= 0) return;
+    const length = Math.hypot(dx, dz);
+    const nx = length > 1e-6 ? dx / length : 0, nz = length > 1e-6 ? dz / length : 0;
+    // Velocity that peaks the critically damped spring near the requested displacement.
+    const peak = IMPULSE_MAX_OFFSET * s * Math.E * Math.sqrt(SPRING);
+    this.kickVX += nx * peak; this.kickVZ += nz * peak; this.kickVY -= peak * .35;
+    const side = (this.shakeSeed++ & 1) ? 1 : -1;
+    this.kickRollV += side * IMPULSE_MAX_ROLL * s * Math.E * Math.sqrt(ROLL_SPRING);
+    this.kickFov = Math.min(IMPULSE_MAX_FOV, this.kickFov + IMPULSE_MAX_FOV * s);
+    this.shake = Math.min(1, this.shake + s); this.shakeTime = 0;
+  }
+
+  /** True while an impact still moves the camera. */
+  get shaking() {
+    return this.kickFov > 1e-3 || this.shake > 1e-3 || Math.abs(this.kickRoll) > 1e-5 ||
+      Math.hypot(this.kickX, this.kickY, this.kickZ, this.kickVX, this.kickVY, this.kickVZ) > 1e-4;
+  }
+
+  private clearImpulse() {
+    this.kickX = this.kickY = this.kickZ = this.kickVX = this.kickVY = this.kickVZ = 0;
+    this.kickRoll = this.kickRollV = this.kickFov = this.shake = 0;
+  }
+
+  private stepImpulse(dt: number) {
+    const h = Math.min(dt, 1 / 20), k = SPRING, c = 2 * Math.sqrt(SPRING);
+    // Semi-implicit Euler in two halves keeps the stiff spring stable at 20 fps.
+    for (let i = 0; i < 2; i++) {
+      const s = h / 2;
+      this.kickVX += (-k * this.kickX - c * this.kickVX) * s; this.kickX += this.kickVX * s;
+      this.kickVY += (-k * this.kickY - c * this.kickVY) * s; this.kickY += this.kickVY * s;
+      this.kickVZ += (-k * this.kickZ - c * this.kickVZ) * s; this.kickZ += this.kickVZ * s;
+      this.kickRollV += (-ROLL_SPRING * this.kickRoll - 2 * Math.sqrt(ROLL_SPRING) * this.kickRollV) * s;
+      this.kickRoll += this.kickRollV * s;
+    }
+    const length = Math.hypot(this.kickX, this.kickY, this.kickZ);
+    if (length > IMPULSE_MAX_OFFSET) {
+      const scale = IMPULSE_MAX_OFFSET / length;
+      this.kickX *= scale; this.kickY *= scale; this.kickZ *= scale;
+    }
+    this.kickRoll = clamp(this.kickRoll, -IMPULSE_MAX_ROLL, IMPULSE_MAX_ROLL);
+    this.kickFov *= Math.exp(-9 * h);
+    this.shakeTime += h;
+    this.shake *= Math.exp(-SHAKE_DECAY * h);
+    if (this.kickFov < 1e-3) this.kickFov = 0;
+    if (this.shake < 1e-3) this.shake = 0;
+  }
+
+  /** Adds the impulse to the pose update() just set; cockpit views move less so the eye stays inside. */
+  private applyImpulse(dt: number, reduceMotion: boolean, cockpit: boolean) {
+    if (reduceMotion) this.clearImpulse();
+    else if (this.shaking) this.stepImpulse(dt);
+    const fov = this.kickFov;
+    if (fov !== this.appliedFov) {
+      this.camera.fov += fov - this.appliedFov;
+      this.appliedFov = fov;
+      this.camera.updateProjectionMatrix();
+    }
+    if (reduceMotion || !this.shaking) return;
+    const reach = cockpit ? .3 : 1;
+    const wobble = this.shake * Math.sin(this.shakeTime * SHAKE_HZ * Math.PI * 2) * .035 * reach;
+    const axis = this.shakeAxis.set(Math.sin(this.shakeSeed * 2.4), .6, Math.cos(this.shakeSeed * 2.4)).normalize();
+    this.camera.position.set(this.camera.position.x + this.kickX * reach + axis.x * wobble,
+      this.camera.position.y + this.kickY * reach + axis.y * wobble,
+      this.camera.position.z + this.kickZ * reach + axis.z * wobble);
+    this.camera.lookAt(this.target);
+    if (this.kickRoll !== 0) this.camera.rotateZ(this.kickRoll);
+  }
+
+  /** The field of view without the impact kick, so the chase easing never integrates the kick. */
+  private removeKick() {
+    if (this.appliedFov === 0) return;
+    this.camera.fov -= this.appliedFov;
+    this.appliedFov = 0;
+    this.camera.updateProjectionMatrix();
+  }
+
   fixed(eye: CameraPoint, aim: CameraPoint) {
+    this.clearImpulse();
+    this.removeKick();
     this.resetFov();
     this.camera.position.set(...eye);
     this.target.set(...aim);
@@ -54,6 +156,13 @@ export class FollowCamera {
 
   update(subject: CameraSubject, yaw: number, pitch: number, kind: string, cockpit: boolean,
     interior: boolean, snap: boolean, dt: number, clip: CameraClip, reduceMotion = false) {
+    this.removeKick();
+    this.place(subject, yaw, pitch, kind, cockpit, interior, snap, dt, clip, reduceMotion);
+    this.applyImpulse(dt, reduceMotion, cockpit);
+  }
+
+  private place(subject: CameraSubject, yaw: number, pitch: number, kind: string, cockpit: boolean,
+    interior: boolean, snap: boolean, dt: number, clip: CameraClip, reduceMotion: boolean) {
     const driving = kind !== '';
     const chase = driving && !cockpit;
     const speed = Math.abs(subject.speed);

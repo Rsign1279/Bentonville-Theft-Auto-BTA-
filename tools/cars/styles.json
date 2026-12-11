@@ -1,0 +1,142 @@
+[
+ {
+  "id": 0,
+  "name": "paint",
+  "use": "body colour (per-instance paint), clear-coated metallic"
+ },
+ {
+  "id": 1,
+  "name": "paint2",
+  "use": "second livery colour (Patrol dark panels; else a darker shade of paint)"
+ },
+ {
+  "id": 2,
+  "name": "trim",
+  "use": "unpainted textured black plastic (rockers, lips, diffusers, cladding)"
+ },
+ {
+  "id": 3,
+  "name": "gloss_black",
+  "use": "piano-black trim (window frames, pillars, bezels)"
+ },
+ {
+  "id": 4,
+  "name": "chrome",
+  "use": "bright metal (exhaust tips, accents)"
+ },
+ {
+  "id": 5,
+  "name": "glass",
+  "use": "tinted automotive glass (glass mesh only)"
+ },
+ {
+  "id": 6,
+  "name": "headlamp",
+  "use": "headlamp emitter / LED signature, emissive when lamps are on"
+ },
+ {
+  "id": 7,
+  "name": "lamp_housing",
+  "use": "reflector chrome inside lamp units"
+ },
+ {
+  "id": 8,
+  "name": "lens",
+  "use": "clear lamp lens (glass mesh only)"
+ },
+ {
+  "id": 9,
+  "name": "taillamp",
+  "use": "tail / brake lamp red, emissive with lamps or braking"
+ },
+ {
+  "id": 10,
+  "name": "indicator",
+  "use": "amber turn signal, emissive when blinking"
+ },
+ {
+  "id": 11,
+  "name": "reverse",
+  "use": "white reversing lamp, emissive in reverse"
+ },
+ {
+  "id": 12,
+  "name": "rubber",
+  "use": "tyre rubber"
+ },
+ {
+  "id": 13,
+  "name": "interior",
+  "use": "dark cabin plastics (dash, door cards, tub)"
+ },
+ {
+  "id": 14,
+  "name": "underbody",
+  "use": "underbody, arch liners, tubs: near-black matte"
+ },
+ {
+  "id": 15,
+  "name": "grille",
+  "use": "grille mesh: dark, suits a procedural honeycomb in the shader"
+ },
+ {
+  "id": 16,
+  "name": "plate",
+  "use": "licence plate blank (light, matte)"
+ },
+ {
+  "id": 17,
+  "name": "rim",
+  "use": "alloy wheel metal"
+ },
+ {
+  "id": 18,
+  "name": "brake_disc",
+  "use": "brake disc steel"
+ },
+ {
+  "id": 19,
+  "name": "caliper",
+  "use": "brake caliper (painted)"
+ },
+ {
+  "id": 20,
+  "name": "beacon_red",
+  "use": "Patrol light bar red, emissive when lit"
+ },
+ {
+  "id": 21,
+  "name": "beacon_blue",
+  "use": "Patrol light bar blue, emissive when lit"
+ },
+ {
+  "id": 22,
+  "name": "gap",
+  "use": "panel shut-line (near-black, no reflection)"
+ },
+ {
+  "id": 23,
+  "name": "mirror",
+  "use": "mirror glass (bright, sharp reflection)"
+ },
+ {
+  "id": 24,
+  "name": "beacon_base",
+  "use": "light bar housing"
+ },
+ {
+  "id": 25,
+  "name": "tail_lens",
+  "use": "red tail lamp lens (glass mesh only)"
+ },
+ {
+  "id": 26,
+  "name": "interior_light",
+  "use": "lighter cabin fabric (seats)"
+ },
+ {
+  "id": 27,
+  "name": "pad",
+  "use": "pickup tailgate bike pad (trim part: drawn only on instances with the trim bit)"
+ }
+]

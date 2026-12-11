@@ -69,6 +69,17 @@ result is 630 kB of derived tiles in `public/textures/foliage/`; the sources are
 The alpha silhouettes, cell layout and the `sources.json` manifest are original to Bentonville
 Getaway 6ix. No real game assets or likenesses are used.
 
+Round three canopy and ground (`src/canopy/`, Medium and up) adds no downloaded files and no
+files in `public/`. Everything is generated in the browser and is original to Bentonville
+Getaway 6ix, released with the game:
+
+| In-game use | Creator and license | Original source |
+| --- | --- | --- |
+| Canvas leaf sprays (oak, maple, shortleaf pine and dogwood, two variants each; 256 px cells on Medium, 512 px on High and Ultra) and canvas bark for forest-stand and card trees | Original procedural canvas, Bentonville Getaway 6ix | `src/canopy/leafAtlas.ts` |
+| Far-tree impostor atlas, baked at start-up from the game's own card-tree models | Original, rendered in the player's browser | `src/canopy/impostors.ts` |
+| Ozark scenery hills, far crown texture, farm (barn, silo, poultry houses, hay bales, board fence) and limestone ledges | Original procedural geometry and canvas | `src/canopy/scenery.ts`, `src/canopy/scenerySites.ts` |
+| Leaf-litter patches under forest stands and the meadow macro variation of the ground | Original procedural shader and canvas work | `src/canopy/litter.ts`, `src/world/regionalGround.ts` |
+
 ## World detail sources
 
 | In-game use | Creator and license | Original source |
@@ -95,6 +106,17 @@ the shapes, colors and site layout. Their pixels are absent from the shipped ass
 comparison gallery. The museum model continues to use the existing CC0 Charvex copper
 and concrete atlas credited above. The sites use the game's established OpenStreetMap
 references and compressed layout. [Landmark guide and comparisons](docs/REFERENCE-LANDMARKS.md)
+
+## Bentonville places
+
+| In-game use | Creator and license | Source |
+| --- | --- | --- |
+| `src/places/atlas.ts` — the places sign, menu, mural, map, banner and wayfinding atlas (drawn at run time on a 2048 or 1024 px canvas) | Original to Bentonville Getaway 6ix, released with the game's own art | Code-drawn text, shapes and gradients; no photographs, fonts or downloaded images are bundled. Business names on it (Ozark Fuel, Benton Feed & Seed, Hilltop Tire, 71 Truck Corral, Oak Hill Chapel, Creekside Coffee, the three food trucks) are fictional |
+| `src/places/*.ts` — the Momentary tower and lawn stage, 8th Street Market patio and food trucks, museum entry and six abstract art-trail sculptures, Coler trailhead, Greenway furniture, Walton Blvd strip and Main Street dressing | Original to Bentonville Getaway 6ix, released with the game's own art | Procedural geometry written for this pass. The sculptures are original abstract forms and copy no real artwork |
+
+The real place names on the signs (The Momentary, Crystal Bridges, Coler Preserve, the Greenway,
+8th Street Market, Compton Gardens, Bentonville) are geographic references only; no logos,
+trade dress or retailer names are reproduced.
 
 ## Vehicle radio
 
@@ -158,6 +180,13 @@ These additions use the existing Three.js and Rapier dependencies and the
 credited town map. They include no third-party images, models, textures, or
 recordings. [Street activities and side jobs](docs/STREET-JOBS.md)
 
+## Street life and ambient sound
+
+| In-game use | Creator and license | Source |
+| --- | --- | --- |
+| `src/ambience/bed.ts` — the ambient bed: cicadas, crickets, katydids, dawn birds, wind in leaves, the Square fountain, the hourly church bell, highway hum, market murmur and the freewheel tick | Original to Bentonville Getaway 6ix, released with the game's own sound effects | Synthesised at run time with the Web Audio API from generated noise and oscillators; no recordings or sound files are bundled |
+| `src/streetlife/*.ts` — parked-car wheels and footprint shadows, cyclists, mountain bikers, joggers and their bikes | Original to Bentonville Getaway 6ix, released with the game's own art | Procedural geometry and a canvas-drawn footprint; parked bodies reuse the game's own `public/vehicles` models credited below |
+
 ## Free Roam pursuit
 
 Pursuit scanner lines, HUD and radar artwork, the patrol check-in, the road mat,
@@ -186,3 +215,35 @@ packed tangent-space normal (OpenGL +Y), roughness and ambient-occlusion map.
 
 All other surface kinds (`paint`, `marking`) and the software renderer keep the procedural maps generated in
 `src/core/remasterRendering.ts`.
+
+Road wear (round three, Medium and up only): the decal atlas of patches, crack seal, utility covers, oil,
+skid marks and scuffs is painted at run time from original vector shapes in `src/world/roadDecals.ts`, and
+the asphalt, paving and lane-paint wear is shader noise in `src/core/remasterRendering.ts`. No file is
+downloaded or shipped for either; both are original work of this repository under the game's own licence.
+
+## Characters
+
+The skinned street characters in `public/characters/` (12 adult bodies, their clothes, hair and shared
+walk, run, idle and jump clips) are baked by `tools/characters/bake.mjs` from the generated CC0 output of
+CharacterCreator by Kasper Olesen. Those files derive from the MakeHuman "system assets" pack
+(makehuman_system, <http://www.makehumancommunity.org>), released as CC0 in September 2020, plus
+CharacterCreator's own generated data (coat and dress skirts, hood, belts, procedural cloth textures and the
+animation clips), which its owner also released as CC0. CharacterCreator's code is GPL-3.0-or-later and is
+not part of this game; the bake only reads its output files. Every baked file is CC0-1.0.
+[Character licences and sources](public/characters/LICENSES.md) · [Bake notes](tools/characters/README.md)
+
+## Vehicles
+
+| Asset | Author / source | Licence |
+|---|---|---|
+| public/vehicles/{courier,wagon,sprint,gt,patrol,pickup,bike}.glb, wheel.glb, manifest.json | Original generic car designs generated by this repository's tools/cars/build_cars.py (Blender bpy + numpy) and tools/cars/postprocess.mjs; no third-party models, textures, badges, logos or brand shapes | CC0 1.0 (public/vehicles/LICENSES.md) |
+
+The models are compressed with [meshoptimizer](https://github.com/zeux/meshoptimizer) by Arseny Kapoulkine (MIT), whose decoder ships in the game bundle.
+
+## Night lights and sky (round three)
+
+| In-game use | Creator and license | Original source |
+| --- | --- | --- |
+| `src/nightlights/poles.ts` — cobra-head and post lamp meshes, lamp halos | Original procedural geometry for Bentonville Getaway 6ix, same licence as the game | Authored in code; no downloaded models |
+| `src/nightlights/sky.ts` — moon with phase, stars, town glow and lit cumulus | Original procedural shader for Bentonville Getaway 6ix, same licence as the game | Authored in code; no textures or photographs |
+| `src/nightlights/rooms.ts`, `src/world/blockFacades.ts` — lit room, blind, curtain and shelf windows | Original procedural shader for Bentonville Getaway 6ix, same licence as the game | Authored in code; no textures |

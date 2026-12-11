@@ -1,0 +1,871 @@
+{
+ "version": 1,
+ "license": "CC0-1.0 (see LICENSES.md)",
+ "generator": "tools/cars/build_cars.py + tools/cars/postprocess.mjs",
+ "axes": "+x = vehicle left (driver door is on -x), +y = up, +z = forward; metres; right-handed (glTF)",
+ "origin": "ground plane (tyre contact, y=0) under the body centre; wheel centres at y=0.37 like the gameplay chassis",
+ "compression": "KHR_mesh_quantization + EXT_meshopt_compression: load with GLTFLoader.setMeshoptDecoder; quantized meshes carry a node transform (scale/translation), so bake node.matrixWorld into the geometry before instancing",
+ "nodes": "per car: body_lod0, glass_lod0, body_lod1, glass_lod1; wheel.glb: wheel_lod0, caliper_lod0, wheel_lod1, caliper_lod1",
+ "color0": {
+  "r": "surface style id = round(R*255), see styles",
+  "g": "driver-door weight: 1 on the driver door skin, its glass, frame, mirror and handle",
+  "b": "baked ambient occlusion, 1 = open",
+  "a": "reserved (1)"
+ },
+ "door": "rotate vertices with G>0.5 about the vertical axis through door.hinge by +openAngle radians (right-handed about +y); positive angles swing the door out toward -x, matching Vehicle.draw",
+ "wheel": {
+  "file": "wheel.glb",
+  "bytes": 47476,
+  "radius": 0.36,
+  "width": 0.235,
+  "axis": "axle along x, outer (styled) face toward +x, centre at the origin; spin about x; right-side wheels (flipped: true) are rotated 180 deg about y so the outer face points to -x; their spin sign flips",
+  "caliper": "caliper_lodN stays fixed (does not spin) but steers with the wheel",
+  "tris": {
+   "0": {
+    "wheel": 4852,
+    "caliper": 116
+   },
+   "1": {
+    "wheel": 988,
+    "caliper": 32
+   }
+  }
+ },
+ "lodTriangleCaps": {
+  "lod0": 16000,
+  "lod1": 4500
+ },
+ "bike": {
+  "file": "bike.glb",
+  "bytes": 24860,
+  "use": "round three: road and mountain bicycles for riders (not a gameplay kind). Frame nodes sit on the ground under the bottom bracket; place wheel_<trim> at wheels.rear / wheels.front and spin it about x; place crank at bottomBracket and spin it about x (the right pedal, on -x, points forward at crank 0). Seat, hand and bottom-bracket anchors are in bike space (+x left, +y up, +z forward).",
+  "trims": {
+   "road": {
+    "frame": "frame_road",
+    "wheel": "wheel_road",
+    "radius": 0.34,
+    "tris": {
+     "frame": 560,
+     "wheel": 240,
+     "total": 1146
+    },
+    "seat": [
+     0,
+     0.96,
+     -0.225
+    ],
+    "hands": {
+     "left": [
+      0.205,
+      0.885,
+      0.56
+     ],
+     "right": [
+      -0.205,
+      0.885,
+      0.56
+     ]
+    },
+    "bottomBracket": [
+     0,
+     0.27,
+     0
+    ],
+    "wheels": {
+     "rear": [
+      0,
+      0.34,
+      -0.41
+     ],
+     "front": [
+      0,
+      0.34,
+      0.58
+     ]
+    },
+    "steerAxis": {
+     "top": [
+      0,
+      0.8,
+      0.415
+     ],
+     "bottom": [
+      0,
+      0.34,
+      0.58
+     ]
+    }
+   },
+   "mountain": {
+    "frame": "frame_mountain",
+    "wheel": "wheel_mountain",
+    "radius": 0.37,
+    "tris": {
+     "frame": 444,
+     "wheel": 240,
+     "total": 1030
+    },
+    "seat": [
+     0,
+     0.955,
+     -0.245
+    ],
+    "hands": {
+     "left": [
+      0.32,
+      0.95,
+      0.485
+     ],
+     "right": [
+      -0.32,
+      0.95,
+      0.485
+     ]
+    },
+    "bottomBracket": [
+     0,
+     0.31,
+     0
+    ],
+    "wheels": {
+     "rear": [
+      0,
+      0.37,
+      -0.44
+     ],
+     "front": [
+      0,
+      0.37,
+      0.71
+     ]
+    },
+    "steerAxis": {
+     "top": [
+      0,
+      0.87,
+      0.455
+     ],
+     "bottom": [
+      0,
+      0.37,
+      0.71
+     ]
+    }
+   }
+  },
+  "crank": {
+   "radius": 0.17,
+   "pedalOffset": 0.125,
+   "node": "crank"
+  }
+ },
+ "styles": [
+  {
+   "id": 0,
+   "name": "paint",
+   "use": "body colour (per-instance paint), clear-coated metallic"
+  },
+  {
+   "id": 1,
+   "name": "paint2",
+   "use": "second livery colour (Patrol dark panels; else a darker shade of paint)"
+  },
+  {
+   "id": 2,
+   "name": "trim",
+   "use": "unpainted textured black plastic (rockers, lips, diffusers, cladding)"
+  },
+  {
+   "id": 3,
+   "name": "gloss_black",
+   "use": "piano-black trim (window frames, pillars, bezels)"
+  },
+  {
+   "id": 4,
+   "name": "chrome",
+   "use": "bright metal (exhaust tips, accents)"
+  },
+  {
+   "id": 5,
+   "name": "glass",
+   "use": "tinted automotive glass (glass mesh only)"
+  },
+  {
+   "id": 6,
+   "name": "headlamp",
+   "use": "headlamp emitter / LED signature, emissive when lamps are on"
+  },
+  {
+   "id": 7,
+   "name": "lamp_housing",
+   "use": "reflector chrome inside lamp units"
+  },
+  {
+   "id": 8,
+   "name": "lens",
+   "use": "clear lamp lens (glass mesh only)"
+  },
+  {
+   "id": 9,
+   "name": "taillamp",
+   "use": "tail / brake lamp red, emissive with lamps or braking"
+  },
+  {
+   "id": 10,
+   "name": "indicator",
+   "use": "amber turn signal, emissive when blinking"
+  },
+  {
+   "id": 11,
+   "name": "reverse",
+   "use": "white reversing lamp, emissive in reverse"
+  },
+  {
+   "id": 12,
+   "name": "rubber",
+   "use": "tyre rubber"
+  },
+  {
+   "id": 13,
+   "name": "interior",
+   "use": "dark cabin plastics (dash, door cards, tub)"
+  },
+  {
+   "id": 14,
+   "name": "underbody",
+   "use": "underbody, arch liners, tubs: near-black matte"
+  },
+  {
+   "id": 15,
+   "name": "grille",
+   "use": "grille mesh: dark, suits a procedural honeycomb in the shader"
+  },
+  {
+   "id": 16,
+   "name": "plate",
+   "use": "licence plate blank (light, matte)"
+  },
+  {
+   "id": 17,
+   "name": "rim",
+   "use": "alloy wheel metal"
+  },
+  {
+   "id": 18,
+   "name": "brake_disc",
+   "use": "brake disc steel"
+  },
+  {
+   "id": 19,
+   "name": "caliper",
+   "use": "brake caliper (painted)"
+  },
+  {
+   "id": 20,
+   "name": "beacon_red",
+   "use": "Patrol light bar red, emissive when lit"
+  },
+  {
+   "id": 21,
+   "name": "beacon_blue",
+   "use": "Patrol light bar blue, emissive when lit"
+  },
+  {
+   "id": 22,
+   "name": "gap",
+   "use": "panel shut-line (near-black, no reflection)"
+  },
+  {
+   "id": 23,
+   "name": "mirror",
+   "use": "mirror glass (bright, sharp reflection)"
+  },
+  {
+   "id": 24,
+   "name": "beacon_base",
+   "use": "light bar housing"
+  },
+  {
+   "id": 25,
+   "name": "tail_lens",
+   "use": "red tail lamp lens (glass mesh only)"
+  },
+  {
+   "id": 26,
+   "name": "interior_light",
+   "use": "lighter cabin fabric (seats)"
+  },
+  {
+   "id": 27,
+   "name": "pad",
+   "use": "pickup tailgate bike pad (trim part: drawn only on instances with the trim bit)"
+  }
+ ],
+ "kinds": {
+  "Courier": {
+   "file": "courier.glb",
+   "bytes": 133964,
+   "lods": [
+    {
+     "lod": 0,
+     "body": "body_lod0",
+     "glass": "glass_lod0",
+     "tris": 15193,
+     "bodyTris": 14041,
+     "glassTris": 1152
+    },
+    {
+     "lod": 1,
+     "body": "body_lod1",
+     "glass": "glass_lod1",
+     "tris": 3747,
+     "bodyTris": 3583,
+     "glassTris": 164
+    }
+   ],
+   "bounds": {
+    "min": [
+     -1.0213,
+     0.165,
+     -2.183
+    ],
+    "max": [
+     1.0213,
+     1.5453,
+     2.1851
+    ]
+   },
+   "klass": "compact sedan",
+   "wheels": [
+    {
+     "name": "frontLeft",
+     "position": [
+      0.7975,
+      0.37,
+      1.3311
+     ],
+     "flipped": false,
+     "steers": true
+    },
+    {
+     "name": "frontRight",
+     "position": [
+      -0.7975,
+      0.37,
+      1.3311
+     ],
+     "flipped": true,
+     "steers": true
+    },
+    {
+     "name": "rearLeft",
+     "position": [
+      0.7975,
+      0.37,
+      -1.3311
+     ],
+     "flipped": false,
+     "steers": false
+    },
+    {
+     "name": "rearRight",
+     "position": [
+      -0.7975,
+      0.37,
+      -1.3311
+     ],
+     "flipped": true,
+     "steers": false
+    }
+   ],
+   "door": {
+    "side": -1,
+    "hinge": [
+     -0.8909,
+     0,
+     0.8561
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "openSign": 1,
+    "maxAngle": 1.02,
+    "frontZ": 0.8561,
+    "rearZ": -0.12
+   }
+  },
+  "Wagon": {
+   "file": "wagon.glb",
+   "bytes": 141876,
+   "lods": [
+    {
+     "lod": 0,
+     "body": "body_lod0",
+     "glass": "glass_lod0",
+     "tris": 15967,
+     "bodyTris": 14719,
+     "glassTris": 1248
+    },
+    {
+     "lod": 1,
+     "body": "body_lod1",
+     "glass": "glass_lod1",
+     "tris": 4093,
+     "bodyTris": 3913,
+     "glassTris": 180
+    }
+   ],
+   "bounds": {
+    "min": [
+     -1.0413,
+     0.2,
+     -2.283
+    ],
+    "max": [
+     1.0413,
+     1.6889,
+     2.285
+    ]
+   },
+   "klass": "compact crossover (5-door)",
+   "wheels": [
+    {
+     "name": "frontLeft",
+     "position": [
+      0.8175,
+      0.37,
+      1.3923
+     ],
+     "flipped": false,
+     "steers": true
+    },
+    {
+     "name": "frontRight",
+     "position": [
+      -0.8175,
+      0.37,
+      1.3923
+     ],
+     "flipped": true,
+     "steers": true
+    },
+    {
+     "name": "rearLeft",
+     "position": [
+      0.8175,
+      0.37,
+      -1.3923
+     ],
+     "flipped": false,
+     "steers": false
+    },
+    {
+     "name": "rearRight",
+     "position": [
+      -0.8175,
+      0.37,
+      -1.3923
+     ],
+     "flipped": true,
+     "steers": false
+    }
+   ],
+   "door": {
+    "side": -1,
+    "hinge": [
+     -0.9277,
+     0,
+     0.9173
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "openSign": 1,
+    "maxAngle": 1.02,
+    "frontZ": 0.9173,
+    "rearZ": -0.1
+   }
+  },
+  "Sprint": {
+   "file": "sprint.glb",
+   "bytes": 136792,
+   "lods": [
+    {
+     "lod": 0,
+     "body": "body_lod0",
+     "glass": "glass_lod0",
+     "tris": 15189,
+     "bodyTris": 14037,
+     "glassTris": 1152
+    },
+    {
+     "lod": 1,
+     "body": "body_lod1",
+     "glass": "glass_lod1",
+     "tris": 3719,
+     "bodyTris": 3555,
+     "glassTris": 164
+    }
+   ],
+   "bounds": {
+    "min": [
+     -1.0013,
+     0.14,
+     -2.133
+    ],
+    "max": [
+     1.0013,
+     1.3335,
+     2.1329
+    ]
+   },
+   "klass": "sport hatchback (2-door)",
+   "wheels": [
+    {
+     "name": "frontLeft",
+     "position": [
+      0.7775,
+      0.37,
+      1.3005
+     ],
+     "flipped": false,
+     "steers": true
+    },
+    {
+     "name": "frontRight",
+     "position": [
+      -0.7775,
+      0.37,
+      1.3005
+     ],
+     "flipped": true,
+     "steers": true
+    },
+    {
+     "name": "rearLeft",
+     "position": [
+      0.7775,
+      0.37,
+      -1.3005
+     ],
+     "flipped": false,
+     "steers": false
+    },
+    {
+     "name": "rearRight",
+     "position": [
+      -0.7775,
+      0.37,
+      -1.3005
+     ],
+     "flipped": true,
+     "steers": false
+    }
+   ],
+   "door": {
+    "side": -1,
+    "hinge": [
+     -0.9141,
+     0,
+     0.8325
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "openSign": 1,
+    "maxAngle": 1.02,
+    "frontZ": 0.8325,
+    "rearZ": -0.43
+   }
+  },
+  "GT": {
+   "file": "gt.glb",
+   "bytes": 138032,
+   "lods": [
+    {
+     "lod": 0,
+     "body": "body_lod0",
+     "glass": "glass_lod0",
+     "tris": 15311,
+     "bodyTris": 14159,
+     "glassTris": 1152
+    },
+    {
+     "lod": 1,
+     "body": "body_lod1",
+     "glass": "glass_lod1",
+     "tris": 3761,
+     "bodyTris": 3597,
+     "glassTris": 164
+    }
+   ],
+   "bounds": {
+    "min": [
+     -1.0363,
+     0.1283,
+     -2.208
+    ],
+    "max": [
+     1.0363,
+     1.2638,
+     2.2096
+    ]
+   },
+   "klass": "sports coupe / grand tourer (2-door)",
+   "wheels": [
+    {
+     "name": "frontLeft",
+     "position": [
+      0.8125,
+      0.37,
+      1.3464
+     ],
+     "flipped": false,
+     "steers": true
+    },
+    {
+     "name": "frontRight",
+     "position": [
+      -0.8125,
+      0.37,
+      1.3464
+     ],
+     "flipped": true,
+     "steers": true
+    },
+    {
+     "name": "rearLeft",
+     "position": [
+      0.8125,
+      0.37,
+      -1.3464
+     ],
+     "flipped": false,
+     "steers": false
+    },
+    {
+     "name": "rearRight",
+     "position": [
+      -0.8125,
+      0.37,
+      -1.3464
+     ],
+     "flipped": true,
+     "steers": false
+    }
+   ],
+   "door": {
+    "side": -1,
+    "hinge": [
+     -0.9537,
+     0,
+     0.84
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "openSign": 1,
+    "maxAngle": 1.02,
+    "frontZ": 0.84,
+    "rearZ": -0.62
+   }
+  },
+  "Patrol": {
+   "file": "patrol.glb",
+   "bytes": 140780,
+   "lods": [
+    {
+     "lod": 0,
+     "body": "body_lod0",
+     "glass": "glass_lod0",
+     "tris": 15587,
+     "bodyTris": 14435,
+     "glassTris": 1152
+    },
+    {
+     "lod": 1,
+     "body": "body_lod1",
+     "glass": "glass_lod1",
+     "tris": 3933,
+     "bodyTris": 3769,
+     "glassTris": 164
+    }
+   ],
+   "bounds": {
+    "min": [
+     -1.0313,
+     0.17,
+     -2.183
+    ],
+    "max": [
+     1.0313,
+     1.566,
+     2.2433
+    ]
+   },
+   "klass": "full-size police sedan",
+   "wheels": [
+    {
+     "name": "frontLeft",
+     "position": [
+      0.8075,
+      0.37,
+      1.3525
+     ],
+     "flipped": false,
+     "steers": true
+    },
+    {
+     "name": "frontRight",
+     "position": [
+      -0.8075,
+      0.37,
+      1.3525
+     ],
+     "flipped": true,
+     "steers": true
+    },
+    {
+     "name": "rearLeft",
+     "position": [
+      0.8075,
+      0.37,
+      -1.3525
+     ],
+     "flipped": false,
+     "steers": false
+    },
+    {
+     "name": "rearRight",
+     "position": [
+      -0.8075,
+      0.37,
+      -1.3525
+     ],
+     "flipped": true,
+     "steers": false
+    }
+   ],
+   "door": {
+    "side": -1,
+    "hinge": [
+     -0.9055,
+     0,
+     0.8775
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "openSign": 1,
+    "maxAngle": 1.02,
+    "frontZ": 0.8775,
+    "rearZ": -0.11
+   }
+  },
+  "Pickup": {
+   "file": "pickup.glb",
+   "bytes": 126496,
+   "lods": [
+    {
+     "lod": 0,
+     "body": "body_lod0",
+     "glass": "glass_lod0",
+     "tris": 14793,
+     "bodyTris": 13809,
+     "glassTris": 984
+    },
+    {
+     "lod": 1,
+     "body": "body_lod1",
+     "glass": "glass_lod1",
+     "tris": 3727,
+     "bodyTris": 3587,
+     "glassTris": 140
+    }
+   ],
+   "bounds": {
+    "min": [
+     -1.0413,
+     0.22,
+     -2.4073
+    ],
+    "max": [
+     1.0413,
+     1.686,
+     2.406
+    ]
+   },
+   "klass": "full-size pickup (single cab, short bed)",
+   "wheels": [
+    {
+     "name": "frontLeft",
+     "position": [
+      0.8175,
+      0.37,
+      1.3923
+     ],
+     "flipped": false,
+     "steers": true
+    },
+    {
+     "name": "frontRight",
+     "position": [
+      -0.8175,
+      0.37,
+      1.3923
+     ],
+     "flipped": true,
+     "steers": true
+    },
+    {
+     "name": "rearLeft",
+     "position": [
+      0.8175,
+      0.37,
+      -1.3923
+     ],
+     "flipped": false,
+     "steers": false
+    },
+    {
+     "name": "rearRight",
+     "position": [
+      -0.8175,
+      0.37,
+      -1.3923
+     ],
+     "flipped": true,
+     "steers": false
+    }
+   ],
+   "door": {
+    "side": -1,
+    "hinge": [
+     -0.9373,
+     0,
+     0.9173
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "openSign": 1,
+    "maxAngle": 1.02,
+    "frontZ": 0.9173,
+    "rearZ": -0.36
+   },
+   "chassis": "Wagon"
+  }
+ }
+}

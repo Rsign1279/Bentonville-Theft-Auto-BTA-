@@ -21,7 +21,7 @@ import {campusList,lakeBellaVista,onCampusLot,WORLD_EDGE,WORLD_WEST} from './cam
 import {buildCampuses} from './campusView'
 import {regionalVenues} from './regionalVenues'
 import {streetProps} from './streetMischiefView'
-import {drawRegionalTree,drawRegionalUnderstory} from './regionalVegetation'
+import {drawRegionalTree,drawRegionalUnderstory,tagPlainTree,tagShrub} from './regionalVegetation'
 import {installRegionalTreeModels} from './regionalTreeModels'
 import {placeRegionalVergeTrees} from './regionalVergeTrees'
 import {drawRegionalRoadFurnishings,type RegionalStreetFixture} from './regionalStreetDetail'
@@ -118,6 +118,14 @@ function paintHighwayCorridor(clearStreet:StreetClearance,f:Fabric,at:(t:number,
   f.box(cx,6.1,cz,width*.6,1.7,.12,0x1f6b45,'paint',yaw)
 }
 
+/**
+ * One tree the city planted, for later packages that refine trees (read-only).
+ * y is the trunk base (0 on flat ground, raised on the museum hills); solid trees
+ * carry the collision footprint height*.048 in the city obstacles.
+ */
+export type TreeSite=Readonly<{x:number;z:number;y:number;height:number;radius:number;seed:number;
+  source:'square'|'plaza'|'hillside'|'ravine'|'museum'|'regional'|'verge';solid:boolean}>
+
 export class City{
   obstacles:Obstacle[]=[]
   readonly solidWorld=new SolidWorld()
@@ -125,6 +133,7 @@ export class City{
   private readonly detailedObstacles=new Set<Obstacle>()
   private readonly walkable=new WalkableSurface()
   private readonly refinedTrees?:ReturnType<typeof installRegionalTreeModels>
+  private readonly trees:TreeSite[]=[]
   private f:Fabric
   private landmarks:DowntownLandmarks
   private fountain:SquareFountainWater
@@ -132,7 +141,7 @@ export class City{
   private crystalSurfaces?:T.Object3D
   private refineCrystalSurfaces?:(enabled:boolean)=>void
   private random=rand(80303)
-  private terrainColor=new T.Color(0xa5b879)
+  private terrainColor=new T.Color(0x8fa866)
   private flatTerrain=new T.MeshBasicMaterial({color:this.terrainColor})
   private litTerrain=new T.MeshLambertMaterial({color:this.terrainColor})
   // Keep the low, late-drawn ground stable where it meets road and path tiles.
@@ -171,6 +180,11 @@ export class City{
     this.installGround()
     this.fountain=new SquareFountainWater(scene,software)
   }
+  /** Every tree the city planted, in planting order. Read-only; the list never changes after start-up. */
+  treeSites():readonly TreeSite[]{return this.trees}
+  private treeSite(x:number,z:number,y:number,height:number,radius:number,seed:number,source:TreeSite['source'],solid=false){
+    this.trees.push(Object.freeze({x,z,y,height,radius,seed,source,solid}))
+  }
   get physicsObstacles(){return this.obstacles.filter(obstacle=>!this.detailedObstacles.has(obstacle))}
   walkableHeight(x:number,z:number,ceiling=Infinity){return this.solidWorld.height(x,z,this.walkable.height(x,z,ceiling),ceiling)}
   private detailedObstacle(obstacle:Obstacle){
@@ -198,8 +212,12 @@ export class City{
   forShadowPool(visit:Parameters<Fabric['forShadowPool']>[0]){this.f.forShadowPool(visit)}
   surfaceQuality(enabled:boolean){this.f.setSurfaceQuality(enabled)}
   shadows(enabled:boolean){this.terrain.material=enabled?this.litTerrain:this.flatTerrain;this.f.shadows(enabled)}
-  update(x:number,z:number,reach:number,night:number,wet:number,time:number,camera?:T.Camera,groundLight?:T.Color,signalTime=time,refinement=false){
-    const refineExterior=refinement&&reach>1
+  /**
+   * treeTier is the realism tier (0 Low, 1 Medium, 2 High, 3 Ultra). Today
+   * refined buildings, card trees and the museum surfaces switch on at 3 only.
+   */
+  update(x:number,z:number,reach:number,night:number,wet:number,time:number,camera?:T.Camera,groundLight?:T.Color,signalTime=time,treeTier:0|1|2|3=0){
+    const refineExterior=treeTier>=3&&reach>1
     if(this.refinedTrees){
       this.f.setRefinedBuildings(refineExterior)
       this.f.setRefinedTrees(camera?this.refinedTrees(camera,refineExterior,time):undefined)
@@ -385,7 +403,7 @@ export class City{
       }
       if(!downtown&&r()>.4){f.tier='items';continue}
       for(const s of [-1,1]){
-        const X=x+s*(w/2+1.05),Z=z+s*(w/2+1.05)
+        const X=x+s*(w/2+1.85),Z=z+s*(w/2+1.85) // 1.85 m back from the kerb corner: a tight turn clears the post
         f.post(X,2.25,Z,.20,4.5,iron)
         f.bar(X,4.2,Z,X-s*2.65,4.2,Z,.13,iron)
         f.box(X-s*2.65,3.90,Z,.45,1.06,.37,0x333831)
@@ -949,7 +967,7 @@ export class City{
     f.plaque(8.5,.56,19.24,5.02,.45,0,'BENTONVILLE CITY SQUARE','#465b4d','#f3e5bd')
     for(const [x,z,yaw] of [[-44,12,Math.PI/2],[14,45.1,Math.PI],[-7.5,45.1,Math.PI],[-42.4,-19,Math.PI/2],[45,15,-Math.PI/2]])seat(x,z,yaw)
     for(const [x,z] of [[-24,44.8],[.1,45.3],[25.9,45.1],[-44,24.6],[-44,-8.4],[44.2,-23]]){
-      f.box(x,.48,z,1.25,.84,1.25,0x8a8577);tree(f,x,z,4.25,1.55,0x748852,.68,0,false)
+      f.box(x,.48,z,1.25,.84,1.25,0x8a8577);tree(f,x,z,4.25,1.55,0x748852,.68,0,false);this.treeSite(x,z,0,4.25,1.55,.68,'square')
     }
     f.box(-43.66,.051,9.1,3.26,.028,37.7,0xb87860,'brick')
     f.box(-41.97,.052,9.1,.16,.025,37.7,0xc8ad94,'paving')
@@ -989,14 +1007,15 @@ export class City{
       this.impactExamples.push({kind:'hill',x,z,w:rx*2,d:rz*2})
       for(let i=0;i<20;i++){
         const a=tau*r(),rr=Math.sqrt(r())*.95,X=x+Math.cos(a)*rx*rr,Z=z+Math.sin(a)*rz*rr,h=7+r()*5
-        tree(f,X,Z,h,h*(.33+r()*.13),choose(leaves,r),r(),(peak+1)*Math.sqrt(1-rr*rr)-1.7)
+        const crown=h*(.33+r()*.13),tint=choose(leaves,r),seed=r(),y=(peak+1)*Math.sqrt(1-rr*rr)-1.7
+        tagPlainTree(f,X,Z,y,h,crown,tint,seed,()=>tree(f,X,Z,h,crown,tint,seed,y));this.treeSite(X,Z,y,h,crown,seed,'hillside')
       }
     }
     for(let i=0;i<27;i++){
       const a=tau*r(),X=329+Math.cos(a)*155,Z=-751+Math.sin(a)*107
       if(Z>-678&&X>380)continue
       f.shape('hill',X,.1,Z,10+r()*10,1.45+r(),7+r()*5,0x8b996b)
-      for(let j=0;j<3;j++){const xx=X+(r()-.5)*7,zz=Z+(r()-.5)*4;f.shape('crown',xx,1.26,zz,2.5,1.95,2.8,choose(leaves,r))}
+      for(let j=0;j<3;j++){const xx=X+(r()-.5)*7,zz=Z+(r()-.5)*4,tint=choose(leaves,r);tagShrub(f,xx,.35,zz,1.35,1.95,tint,j,()=>f.shape('crown',xx,1.26,zz,2.5,1.95,2.8,tint))}
     }
     // The wooded west slope sits behind the existing Greenway instead of across
     // it. The southern ravine shoulder leaves the plaza and service drives open.
@@ -1007,7 +1026,8 @@ export class City{
       for(let i=0;i<(this.software?10:16);i++){
         const a=tau*forest(),rr=Math.sqrt(forest())*.87,tx=x+Math.cos(a)*rx*rr,tz=z+Math.sin(a)*rz*rr
         const h=6.2+forest()*6.8, crown=h*(.39+forest()*.10)
-        tree(f,tx,tz,h,crown,choose(ravineTint,forest),forest(),(peak+1)*Math.sqrt(1-rr*rr)-1.55)
+        const tint=choose(ravineTint,forest),seed=forest(),y=(peak+1)*Math.sqrt(1-rr*rr)-1.55
+        tagPlainTree(f,tx,tz,y,h,crown,tint,seed,()=>tree(f,tx,tz,h,crown,tint,seed,y));this.treeSite(tx,tz,y,h,crown,seed,'ravine')
       }
     }
     for(const [x,z,rx,rz] of [[175,-854,18,22],[197,-625,20,16],[286,-619,35,12],[338,-618,19,12],[502,-655,14,17]]){
@@ -1019,6 +1039,7 @@ export class City{
         if(routeDistance(tx,tz)<4.4)continue
         if(this.software)tree(f,tx,tz,h,h*.43,tint,seed,.025)
         else drawRegionalTree(f,tx,tz,h,h*.43,tint,seed,false)
+        this.treeSite(tx,tz,this.software?.025:0,h,h*.43,seed,'museum')
       }
     }
     f.box(206,.72,-657,19.5,.35,3.8,0xb29e7d,'paint',-.35)
@@ -1058,7 +1079,7 @@ export class City{
       const x=98+i*3.55,z=-134+j*3.5
       f.post(x,.43,z,.12,.49,0xc3e0d5);f.shape('ball',x,.70,z,.16,.22,.16,0xdeece0)
     }
-    for(let i=0;i<6;i++){bench(f,83+i*9,-114.5,Math.PI);tree(f,81+i*11,-145.5,7.5,3.7,leaves[i],.7)}
+    for(let i=0;i<6;i++){bench(f,83+i*9,-114.5,Math.PI);tagPlainTree(f,81+i*11,-145.5,0,7.5,3.7,leaves[i],.7,()=>tree(f,81+i*11,-145.5,7.5,3.7,leaves[i],.7));this.treeSite(81+i*11,-145.5,0,7.5,3.7,.7,'plaza')}
     f.plaque(110,2.8,-110,12,1.14,0,'LAWRENCE PLAZA');f.box(110,1.45,-110.18,12.2,3.1,.33,0x8e9b82)
     f.shape('circle',100,.055,-314,95,.17,102,0x87996a)
     for(let j=0;j<25;j++){
@@ -1090,9 +1111,10 @@ export class City{
       const leaf=choose(leaves,r)
       if(onCampusLot(x,z,rad))return
       if(Math.hypot(x-tower.x,z-tower.z)<11||buildingNear(x,z,rad*.73,rad*.73))return
-      if(nearSquare(x,z))tree(f,x,z,h,rad,leaf,seed)
+      if(nearSquare(x,z))tagPlainTree(f,x,z,0,h,rad,leaf,seed,()=>tree(f,x,z,h,rad,leaf,seed))
       else drawRegionalTree(f,x,z,h,rad,leaf,seed,this.software)
       this.detailedObstacle({x,z,w:h*.048,d:h*.048})
+      this.treeSite(x,z,0,h,rad,seed,nearSquare(x,z)?'square':'regional',true)
       if(this.impactExamples.length<350)this.impactExamples.push({kind:'tree',x,z,w:h*.054,d:h*.057})
     }
     for(let i=0;i<6900;i++){
@@ -1122,6 +1144,7 @@ export class City{
     ({x,z,height,radius,seed})=>{
       drawRegionalTree(f,x,z,height,radius,leaves[Math.floor(seed*leaves.length)],seed,this.software)
       this.detailedObstacle({x,z,w:height*.048,d:height*.048})
+      this.treeSite(x,z,0,height,radius,seed,'verge',true)
     })
     drawRegionalUnderstory(f,(x,z,radius)=>clearRegionalDetail(x,z,radius,3),this.software,f.scene,(x,z)=>this.walkableHeight(x,z))
     // Far-side ridgelines extend the view past the driveable boundary. Visual

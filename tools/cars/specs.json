@@ -1,0 +1,163 @@
+{
+  "source": "src/entities/vehicleShells.ts bodyStyles + vehicle.ts + remasterVehiclePhysics.ts",
+  "wheel": {
+    "radius": 0.36,
+    "centreY": 0.37,
+    "axleFactor": 0.306,
+    "legacyXFactor": 0.944,
+    "legacyWidth": 0.248,
+    "width": 0.235
+  },
+  "kinds": {
+    "Courier": {
+      "width": 1.98,
+      "length": 4.35,
+      "roof": 1.54,
+      "belt": 0.97,
+      "front": 0.48,
+      "rear": -0.85,
+      "screen": 1.01,
+      "deck": -1.57,
+      "chassisWidth": 2.02,
+      "physics": {
+        "wheelbase": 2.66,
+        "radius": 0.34,
+        "track": 1.8867,
+        "length": 4.35
+      },
+      "wheel": {
+        "radius": 0.36,
+        "width": 0.235,
+        "centreY": 0.37,
+        "centreZ": 1.3311,
+        "legacyCentreX": 0.9346
+      },
+      "door": {
+        "side": -1,
+        "hingeZ": 0.63,
+        "rearZ": -0.39,
+        "maxAngle": 1.02
+      }
+    },
+    "Wagon": {
+      "width": 2.04,
+      "length": 4.55,
+      "roof": 1.68,
+      "belt": 1.02,
+      "front": 0.52,
+      "rear": -1.63,
+      "screen": 1.04,
+      "deck": -2.03,
+      "chassisWidth": 2.06,
+      "physics": {
+        "wheelbase": 2.74,
+        "radius": 0.35,
+        "track": 1.924,
+        "length": 4.55
+      },
+      "wheel": {
+        "radius": 0.36,
+        "width": 0.235,
+        "centreY": 0.37,
+        "centreZ": 1.3923,
+        "legacyCentreX": 0.9629
+      },
+      "door": {
+        "side": -1,
+        "hingeZ": 0.67,
+        "rearZ": -0.35,
+        "maxAngle": 1.02
+      }
+    },
+    "Sprint": {
+      "width": 1.97,
+      "length": 4.25,
+      "roof": 1.39,
+      "belt": 0.9,
+      "front": 0.45,
+      "rear": -0.75,
+      "screen": 1.01,
+      "deck": -1.53,
+      "chassisWidth": 1.98,
+      "physics": {
+        "wheelbase": 2.58,
+        "radius": 0.33,
+        "track": 1.8493,
+        "length": 4.25
+      },
+      "wheel": {
+        "radius": 0.36,
+        "width": 0.235,
+        "centreY": 0.37,
+        "centreZ": 1.3005,
+        "legacyCentreX": 0.9298
+      },
+      "door": {
+        "side": -1,
+        "hingeZ": 0.6,
+        "rearZ": -0.42,
+        "maxAngle": 1.02
+      }
+    },
+    "GT": {
+      "width": 2.02,
+      "length": 4.4,
+      "roof": 1.37,
+      "belt": 0.89,
+      "front": 0.2,
+      "rear": -0.91,
+      "screen": 0.88,
+      "deck": -1.65,
+      "chassisWidth": 2.05,
+      "physics": {
+        "wheelbase": 2.64,
+        "radius": 0.34,
+        "track": 1.9147,
+        "length": 4.4
+      },
+      "wheel": {
+        "radius": 0.36,
+        "width": 0.235,
+        "centreY": 0.37,
+        "centreZ": 1.3464,
+        "legacyCentreX": 0.9534
+      },
+      "door": {
+        "side": -1,
+        "hingeZ": 0.35,
+        "rearZ": -0.67,
+        "maxAngle": 1.02
+      }
+    },
+    "Patrol": {
+      "width": 2.02,
+      "length": 4.42,
+      "roof": 1.56,
+      "belt": 0.98,
+      "front": 0.48,
+      "rear": -0.94,
+      "screen": 1,
+      "deck": -1.58,
+      "chassisWidth": 2.04,
+      "physics": {
+        "wheelbase": 2.66,
+        "radius": 0.35,
+        "track": 1.9054,
+        "length": 4.42
+      },
+      "wheel": {
+        "radius": 0.36,
+        "width": 0.235,
+        "centreY": 0.37,
+        "centreZ": 1.3525,
+        "legacyCentreX": 0.9534
+      },
+      "door": {
+        "side": -1,
+        "hingeZ": 0.63,
+        "rearZ": -0.39,
+        "maxAngle": 1.02
+      }
+    }
+  }
+}

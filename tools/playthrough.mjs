@@ -2,17 +2,24 @@ import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {adapter,launch,observe,state,url} from './browser.mjs';
+import {deliveryRoutes,heistRoutes,raceRoutes} from './contract-routes.mjs';
 
 const out=resolve(process.env.OUTPUT_DIR||'artifacts');
 await mkdir(out,{recursive:true});
 const selected=(process.env.PLAY_MISSIONS||'delivery,race,heist').split(',');
 const mode=process.env.VERIFY_RENDERER||(process.platform==='linux'?'swiftshader':'hardware');
 const replayMode=mode==='swiftshader'&&process.env.PLAYTHROUGH_RENDER!=='1';
-const entry=replayMode?new URL('?verify&contractReplay',url).href:url;
+// PLAYTHROUGH_PRESET=medium|high|ultra runs the contracts with that preset forced on
+// SwiftShader (the capture tool's adapter rename), so Medium+ solids are proven clear of
+// the routes. Slow; default runs stay as they were.
+const forcedPreset=['medium','high','ultra'].includes(process.env.PLAYTHROUGH_PRESET)?process.env.PLAYTHROUGH_PRESET:'';
+const entry=replayMode?new URL(`?verify&contractReplay${forcedPreset?`&quality=${forcedPreset}`:''}`,url).href:url;
 const gap=(s,x,z)=>Math.hypot(s.x-x,s.z-z);
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const limits={delivery:180,race:100,heist:300};
 const stashes=[35,30,45,45,40,65,65,50,85,75];
+// Bot driving caps. A leg fails when one fires; the failure text names it.
+const caps={legSeconds:180,noProgressSeconds:18.5,recoveries:3};
 
 class Driver {
   held=new Set();
@@ -87,8 +94,12 @@ class Driver {
     const result=await this.page.evaluate(options=>new Promise((resolve,reject)=>{
       if(window.__replayClock)window.__replayClock.fast=true;
       const slow=()=>{if(window.__replayClock)window.__replayClock.fast=false};
-      const {points,limit,stop,allowResult,watchEscape,cautious,haltForWanted}=options;
-      let i=0,best=Infinity,progress=0,reverseUntil=0,origin=null,escapedInCar=null,start=null,firstPursuit=null;
+      const {points,limit,stop,allowResult,watchEscape,cautious,haltForWanted,caps}=options;
+      let i=0,progress=0,reverseUntil=0,origin=null,escapedInCar=null,start=null,firstPursuit=null;
+      // Progress: at least 0.5 m closer to the waypoint over a 2 s window.
+      // Recovery: throttle held under 0.4 m/s for 2.5 s backs off 1.2 s with
+      // the opposite lock, at most caps.recoveries times per leg.
+      let windowAt=null,windowDistance=Infinity,stallSince=null,recoveries=0,recoverSteer=null,lastSteer=null;
       const route=[];
       const change=window.__contractKeys();
       const finish=(interrupted)=>{change([]);slow();resolve({route,interrupted,escapedInCar});};
@@ -99,7 +110,7 @@ class Driver {
       };
       const tick=()=>{
         const s=window.__game.debug(),now=s.mission.time;
-        start??=now;
+        if(start===null){start=now;progress=now;}
         if(allowResult&&s.screen==='modal'&&s.modal==='result')return finish();
         if(haltForWanted&&s.stars)return finish(i);
         const [x,z,r=4,max=limit]=points[i],d=Math.hypot(s.x-x,s.z-z),final=i===points.length-1;
@@ -109,13 +120,15 @@ class Driver {
           escapedInCar={x:s.x,z:s.z,vehicle:s.vehicle,speed:s.speed,odometer:s.odometer};
         }
         if(d<r&&(!final||!stop||Math.abs(s.speed)<1.15)){
-          origin=[x,z];progress=now;best=Infinity;
+          origin=[x,z];progress=now;windowAt=null;stallSince=null;
           route.push({waypoint:++i,x:s.x,z:s.z,damage:s.damage,stars:s.stars});
           if(i===points.length)return finish();
           return void requestAnimationFrame(tick);
         }
-        if(d<best-.35){best=d;progress=now;}
-        if(now-start>180||now-progress>18.5)return fail(`Stuck on waypoint ${i+1}/${points.length} (${x},${z}): ${JSON.stringify(s)}`);
+        if(windowAt===null){windowAt=now;windowDistance=d;}
+        else if(now-windowAt>=2){if(windowDistance-d>=.5)progress=now;windowAt=now;windowDistance=d;}
+        const cap=now-start>caps.legSeconds?`leg time cap ${caps.legSeconds} s`:now-progress>caps.noProgressSeconds?`no-progress cap ${caps.noProgressSeconds} s`:'';
+        if(cap)return fail(`Stuck on waypoint ${i+1}/${points.length} (${x},${z}), ${cap} fired after ${recoveries} recoveries: ${JSON.stringify(s)}`);
         let tx=x,tz=z;
         if(cautious){
           origin??=[s.x,s.z];const dx=x-origin[0],dz=z-origin[1],len=Math.hypot(dx,dz);
@@ -123,7 +136,14 @@ class Driver {
         }
         const difference=Math.atan2(tx-s.x,tz-s.z)-s.yaw;
         const angle=Math.atan2(Math.sin(difference),Math.cos(difference)),abs=Math.abs(angle),keys=[];
-        if(i>0&&d>r&&abs>2.35&&Math.abs(s.speed)<3.5&&now-progress>2.4&&now>reverseUntil+.9)reverseUntil=now+1.05;
+        if(i>0&&d>r&&abs>2.35&&Math.abs(s.speed)<3.5&&now-progress>2.4&&now>reverseUntil+.9){reverseUntil=now+1.05;recoverSteer=null;}
+        if(now>=reverseUntil&&lastSteer!==null&&lastSteer.throttle&&Math.abs(s.speed)<.4)stallSince??=now;else if(now>=reverseUntil)stallSince=null;
+        if(stallSince!==null&&now-stallSince>=2.5){
+          if(recoveries>=caps.recoveries)return fail(`Stuck on waypoint ${i+1}/${points.length} (${x},${z}), recovery cap ${caps.recoveries} reversals fired: ${JSON.stringify(s)}`);
+          recoveries++;stallSince=null;reverseUntil=now+1.2;
+          // Back off with the wheel turned the other way from the lock that wedged the car.
+          recoverSteer=lastSteer.steer==='KeyA'?'KeyD':lastSteer.steer==='KeyD'?'KeyA':(angle>0?'KeyD':'KeyA');
+        }
         const reversing=now<reverseUntil;
         let target=final&&stop&&d<r?0:Math.min(max,abs>1.2?4.2:abs>.62?6.5:abs>.28?9.8:max,
           final&&stop?Math.sqrt(Math.max(0,d-r*.72)*12):Infinity);
@@ -150,12 +170,15 @@ class Driver {
         if(reversing)keys.push('KeyS');
         else if(s.speed>target+(s.vehicle==='Bike'?2.6:1.25))keys.push(s.vehicle==='Bike'&&target>=1?'Space':'KeyS');
         else if(s.speed<target-.25)keys.push(target>0?'KeyW':s.speed>.55?'KeyS':'Space');
-        if(abs>.085&&target>0)keys.push((angle>0)!==reversing?'KeyA':'KeyD');
+        if(reversing&&recoverSteer)keys.push(recoverSteer);
+        else if(abs>.085&&target>0)keys.push((angle>0)!==reversing?'KeyA':'KeyD');
+        if(!reversing)recoverSteer=null;
+        lastSteer={throttle:keys.includes('KeyW'),steer:keys.find(k=>k==='KeyA'||k==='KeyD')??null};
         change(keys);
         requestAnimationFrame(tick);
       };
       tick();
-    }),{points,limit,stop,allowResult,watchEscape,cautious,haltForWanted});
+    }),{points,limit,stop,allowResult,watchEscape,cautious,haltForWanted,caps});
     for(const w of result.route)console.log(this.job,'waypoint',w.waypoint,`(${w.x.toFixed(1)},${w.z.toFixed(1)})`,`${w.stars}★`,`${w.damage.toFixed(0)} dmg`);
     this.escapedInCar??=result.escapedInCar;
     if(typeof result.interrupted==='number')return result.interrupted;
@@ -195,11 +218,10 @@ async function delivery(d){
   await d.foot(12,32.8,{r:2.2});await d.mount('Courier');
   await d.wait(s=>s.mission.phase==='route','secured dispatch cargo');
   await d.event('Courier mounted');
-  await d.ride([[23,36.5,2.5,6],[49,38.8,4,9],[95,38.8,4,13]],{limit:13});
+  await d.ride(deliveryRoutes.dispatch,{limit:13});
   const saved=await d.saveMid();
   const cash=await d.state();
-  await d.ride([[260,38.6,7],[363,38.6,5,7],[372,47,4,7],[372.8,147,7],[372.8,260,7],[372.8,430,7],
-    [372.8,545,4,7],[373,555.5,2.6,5],[382,561,5,6],[421,561,6],[446,559.5,4,6]],{limit:12,cautious:true,allowResult:true});
+  await d.ride(deliveryRoutes.market,{limit:12,cautious:true,allowResult:true});
   return {saved,result:await d.result('Market Express complete',cash,360,/Market order delivered/)};
 }
 
@@ -208,10 +230,10 @@ async function race(d){
   await d.act(s=>s.mission.job==='race','started Greenway Sprint');
   await d.foot(75,74,{r:2});await d.mount('Bike');
   await d.wait(s=>s.mission.phase==='route','started cycling');
-  await d.ride([[74,41,3,8],[48,32,3,6],[46.6,-29,3,8],[75,-35,3,6],[76,-55,4]],{limit:11});
+  await d.ride(raceRoutes.first,{limit:11});
   await d.wait(s=>s.mission.step===1,'first gate registered');
   const saved=await d.saveMid(),cash=await d.state();
-  await d.ride([[119,-175,3.6],[150,-327,3.6],[169,-439,3.3],[177.7,-464,2.4],[178,-485,3.6]],{limit:13,stop:false,allowResult:true});
+  await d.ride(raceRoutes.second,{limit:13,stop:false,allowResult:true});
   return {saved,result:await d.result('Greenway Sprint complete',cash,460,/All four trail gates cleared/)};
 }
 
@@ -244,8 +266,8 @@ async function heist(d){
   assert.equal(mounted.stars,2,'mounted the getaway Wagon under pursuit');
   await d.event('Wagon mounted under two stars');
   const escape={limit:23,stop:false,watchEscape:true};
-  await d.ride([[438,-638,3,8],[478,-644,5],[510,-661,5,18],[523,-674,3,9],[526,-700,3,15],[526,-725,3,14]],escape);
-  const loop=[[535,-736,3,8],[548,-736,3,8],[556,-725,3,8],[556,-705,3,12],[545,-694,3,8],[534,-693,3,8],[525,-703,3,8],[526,-725,3,11]];
+  await d.ride(heistRoutes.escape,escape);
+  const loop=heistRoutes.loop;
   for(let lap=0;lap<3&&(await d.state()).stars;lap++){
     await d.ride(loop,escape);await d.event('drove behind cover');
   }
@@ -254,13 +276,7 @@ async function heist(d){
   assert.equal(d.escapedInCar?.vehicle,'Wagon','lost the wanted level while moving in the Wagon');
   assert.ok(d.escapedInCar.odometer>30,'escape involved driving');
   await d.wait(s=>s.objective.includes('Museum Way'),'museum return guidance appeared after pursuit cleared');
-  const receiver=[
-    [535,-736,3,8],[547,-737,3,8],[560,-728,3,9],[565,-711,4,10],[565,-673,4,14],[551,-646,4,14],[528,-631,4,14],[500,-618,4,13],
-    [482,-615,4,10],[467,-620,4,9],[450,-622,4,9],[429,-615,4,9],[428,-594,4,10],[403,-568,5,11],[378,-541,4,8],
-    [372.9,-522,4,8],[372.9,-414,4],[372.9,-392,5,7],[372.9,-243,4],[372.9,-219,5,7],[372.9,-94,4],
-    [365,-85.2,3,7],[200,-85.1,3],[183,-84.8,3,7],[173,-72,4,7],[173,-49,4],[173,-26,4,7],[173,27,4],[173,46,5,7],
-    [173,90,4],[173,113,5,7],[173,152,5],[165,164,4,8],[147,169,4,8],
-  ];
+  const receiver=heistRoutes.receiver;
   const interrupted=await d.ride(receiver,{limit:13,allowResult:true,cautious:true,haltForWanted:true});
   let receiverMode='Wagon';
   if(typeof interrupted==='number'){
@@ -334,6 +350,16 @@ try {
     const page=await browser.newPage({viewport:{width:replayMode?960:1920,height:replayMode?540:1080},deviceScaleFactor:1});
     page.setDefaultTimeout(120000);
     await page.addInitScript(installContractControls,replayMode);
+    if(forcedPreset)await page.addInitScript(()=>{
+      // As tools/capture-realism/session.mjs: no pointer lock (headless mouse floods), and
+      // SwiftShader reported under another name so the game does not pin Low.
+      Element.prototype.requestPointerLock=function(){return Promise.resolve()};
+      const original=WebGL2RenderingContext.prototype.getParameter;
+      WebGL2RenderingContext.prototype.getParameter=function(parameter){
+        const value=original.call(this,parameter);
+        return parameter===0x9246&&/SwiftShader/i.test(String(value))?'Full-effects test classification':value;
+      };
+    });
     const observer=observe(page),driver=new Driver(page,job),report={};
     try{
       await page.goto(entry,{waitUntil:'networkidle'});

@@ -1,0 +1,186 @@
+// One rebindable skinned rig: a Group with the 23 bones, one SkinnedMesh and
+// one AnimationMixer. A rig is handed from person to person: rebinding swaps
+// the variant's geometry and inverse binds, moves the bones to that body's
+// joint positions and retints the material. No allocation per frame.
+import * as T from 'three';
+import type {AnchorPose,CharacterBone} from '../core/realismHooks';
+import type {Appearance} from './appearance';
+import type {CharacterAssets} from './assets';
+import {Locomotion,type GaitClips} from './locomotion';
+import {createCharacterMaterial,regionRoughness,type CharacterMaterial} from './material';
+import {phoneCall,runArms,slump,ward,type BoneMap} from './pose';
+
+/** What the game asks of a person this frame (all world units). */
+export type RigDrive={
+  x:number;y:number;z:number;yaw:number;pitch:number;roll:number;
+  /** Real seconds since the last rendered frame. */
+  dt:number;
+  /** Seconds of wall time, for idles. */
+  time:number;
+  /** Pose this frame (false: keep last frame's bones, move the root only). */
+  sample:boolean;
+  /** 0..1 lying after a hit (non-ragdoll stun), signed side. */
+  down:number;downSide:number;
+  /** 0..1 street stumble (Ped.streetFall). */
+  fall:number;fallSide:number;
+  /** 0..1 arms up (Ped.streetWard). */
+  ward:number;
+  phone:boolean;
+  /** Extra root motion from impact cues. */
+  lift:number;spinRoll:number;spinPitch:number;spin:number;
+};
+
+const idleClips=['idle','idle_look','idle_fidget'] as const;
+const euler=new T.Euler(0,0,0,'YXZ');
+const position=new T.Vector3(),quaternion=new T.Quaternion(),scaleV=new T.Vector3();
+
+export class Rig {
+  readonly group=new T.Group();
+  readonly bones:T.Bone[];
+  readonly byName:BoneMap;
+  readonly mesh:T.SkinnedMesh;
+  readonly material:CharacterMaterial;
+  readonly mixer:T.AnimationMixer;
+  private readonly actions=new Map<string,T.AnimationAction>();
+  private readonly restInverse:T.Quaternion[];
+  readonly loco=new Locomotion();
+  variant=-1;lod:0|1=1;
+  appearance?:Appearance;
+  gait:GaitClips={walkSpeed:1.3,walkStride:1.3,runSpeed:2.9,runStride:2.08,backSpeed:.87,backStride:.91};
+  /** Frame this rig was last drawn, and whether a ragdoll owns its bones. */
+  drawnFrame=-1;
+  ragdoll=false;
+  private hipHeight=1;
+
+  constructor(private readonly assets:CharacterAssets,readonly slot:number){
+    const {manifest,rest}=assets;
+    this.bones=manifest.rig.joints.map((name,i)=>{
+      const bone=new T.Bone();bone.name=name;bone.quaternion.copy(rest[i]);
+      bone.position.fromArray(manifest.variants[0].joints[i]);
+      return bone;
+    });
+    manifest.rig.parents.forEach((p,i)=>{if(p>=0)this.bones[p].add(this.bones[i])});
+    this.byName=Object.fromEntries(this.bones.map(b=>[b.name,b]));
+    this.group.add(this.bones[0]);
+    this.group.updateMatrixWorld(true);
+    // Rest frames, so anchors read in the character's own axes at rest.
+    this.restInverse=this.bones.map(b=>b.getWorldQuaternion(new T.Quaternion()).invert());
+    this.material=createCharacterMaterial(regionRoughness(manifest.material.roughness));
+    const body=assets.lod1[0];
+    this.mesh=new T.SkinnedMesh(body.geometry,this.material);
+    this.mesh.name='Skinned character';
+    this.mesh.frustumCulled=false;
+    this.mesh.receiveShadow=true;
+    this.group.add(this.mesh);
+    this.mesh.bind(new T.Skeleton(this.bones,body.inverses.map(m=>m.clone())),new T.Matrix4());
+    this.group.name=`Character rig ${slot}`;
+    this.group.visible=false;
+    this.mixer=new T.AnimationMixer(this.group);
+    for(const name of [...idleClips,'walk','run','walk_back']){
+      const clip=assets.clips.get(name);
+      if(!clip)continue;
+      const action=this.mixer.clipAction(clip);
+      action.setEffectiveWeight(0);action.play();
+      this.actions.set(name,action);
+    }
+  }
+
+  /** A clip action of this rig (created on first use, weight 0), for drivers and ragdoll recovery. */
+  action(name:string){
+    let action=this.actions.get(name)??this.extra.get(name);
+    if(!action){
+      const clip=this.assets.clips.get(name);
+      if(!clip)return undefined;
+      action=this.mixer.clipAction(clip);action.setEffectiveWeight(0);action.play();
+      this.extra.set(name,action);
+    }
+    return action;
+  }
+  private readonly extra=new Map<string,T.AnimationAction>();
+
+  /** Dresses the rig as a person in a LOD. */
+  bind(appearance:Appearance,lod:0|1){
+    const assets=this.assets,useLod:0|1=lod===0&&assets.lod0?0:1;
+    const v=assets.manifest.variants[appearance.variant];
+    const body=(useLod===0?assets.lod0!:assets.lod1)[appearance.variant];
+    if(this.variant!==appearance.variant||this.lod!==useLod){
+      this.mesh.geometry=body.geometry;
+      const inverses=this.mesh.skeleton.boneInverses;
+      for(let i=0;i<inverses.length;i++)inverses[i].copy(body.inverses[i]);
+      for(let i=0;i<this.bones.length;i++)this.bones[i].position.fromArray(v.joints[i]);
+    }
+    const map=useLod===0?assets.atlas2k!:assets.atlas1k;
+    const normal=useLod===0?assets.normal??null:null;
+    if(this.material.map!==map)this.material.map=map;
+    if((this.material.normalMap===null)!==(normal===null))this.material.needsUpdate=true;
+    this.material.normalMap=normal;
+    this.material.setTints(appearance.tints);
+    for(const action of this.extra.values())action.setEffectiveWeight(0);
+    this.variant=appearance.variant;this.lod=useLod;this.appearance=appearance;
+    const g=v.gait;
+    this.gait={walkSpeed:g.walk?.speed??1.3,walkStride:g.walk?.stride??1.3,runSpeed:g.run?.speed??2.9,
+      runStride:g.run?.stride??2.08,backSpeed:g.walk_back?.speed??.87,backStride:g.walk_back?.stride??.91};
+    this.hipHeight=v.hipHeight;
+  }
+
+  /** Places, animates and poses the rig for this frame. */
+  drive(d:RigDrive){
+    const a=this.appearance!;
+    const scale=a.scale;
+    this.loco.update(d.x,d.z,d.yaw,d.dt,this.gait,scale,a.stride);
+    const lying=Math.max(d.down,d.fall);
+    const g=this.group;
+    const lean=this.loco.lean*(1-lying);
+    const roll=d.roll+lean+d.fall*d.fallSide*1.44+d.down*d.downSide*1.48+d.spinRoll;
+    const pitch=d.pitch+d.spinPitch;
+    const lift=d.lift+d.down*.13*scale-d.fall*.03;
+    g.position.set(d.x,d.y+lift,d.z);
+    g.rotation.set(pitch,d.yaw+d.spin,roll,'YXZ');
+    g.scale.setScalar(scale);
+    if(this.ragdoll){runArms(g,this.byName,0);g.updateMatrixWorld(true);return}
+    if(!d.sample&&this.drawnFrame>=0){g.updateMatrixWorld(true);return}
+    const w=this.loco.weights;
+    const idleName=idleClips[a.idle];
+    const calm=1-lying;
+    for(const [name,action] of this.actions){
+      let weight=0,time=0;
+      const duration=action.getClip().duration;
+      if(name===idleName){weight=w.idle*calm+lying;const t=d.time/duration+a.idleOffset;time=(t-Math.floor(t))*duration}
+      else if(name==='walk'){weight=w.walk*calm;time=this.loco.phase*duration}
+      else if(name==='run'){weight=w.run*calm;time=this.loco.phase*duration}
+      else if(name==='walk_back'){weight=w.back*calm;time=this.loco.phase*duration}
+      action.setEffectiveWeight(weight);
+      action.time=time;
+    }
+    this.mixer.update(0);
+    g.updateMatrixWorld(true);
+    // Jogging and running people bend their elbows and curl their hands (shared with the player's driver).
+    const arms=Math.min(1,w.run*1.6)*calm;
+    runArms(g,this.byName,arms);
+    if(lying>0)slump(g,this.byName,Math.min(1,lying*1.2),d.down>0?d.downSide:d.fallSide);
+    if(d.ward>0)ward(g,this.byName,d.ward);
+    if(d.phone)phoneCall(g,this.byName,1);
+  }
+
+  /** World frame of a bone, in the character's rest axes. */
+  anchor(bone:CharacterBone,out:AnchorPose){
+    const i=this.bones.findIndex(b=>b.name===bone);
+    if(i<0)return false;
+    this.bones[i].matrixWorld.decompose(position,quaternion,scaleV);
+    quaternion.multiply(this.restInverse[i]);
+    euler.setFromQuaternion(quaternion,'YXZ');
+    out.x=position.x;out.y=position.y;out.z=position.z;
+    out.yaw=euler.y;out.pitch=euler.x;out.roll=euler.z;
+    return true;
+  }
+
+  get hip(){return this.hipHeight*(this.appearance?.scale??1)}
+
+  dispose(){
+    this.mixer.stopAllAction();
+    this.mixer.uncacheRoot(this.group);
+    this.material.dispose();
+    this.mesh.skeleton.dispose();
+    this.group.removeFromParent();
+  }
+}

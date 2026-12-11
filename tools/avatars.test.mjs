@@ -97,15 +97,18 @@ function captures(look) {
 }
 
 test('all four existing leads retain their Phase 3 walking and seated render buffers', () => {
-  // Transforms and tints captured from 5228c5e before the avatar renderer changes.
+  // Transforms and tints captured from 5228c5e before the avatar renderer changes; walking
+  // buffers re-captured after the gait recovery fix (a recovery step now restarts the stride),
+  // and again after the round-four running swing and recovery-step changes; seated
+  // buffers are unchanged.
   const expected = {
-    rowan: ['9a03a84b92a68ffdbd0d642604440faaf437f5eda64e27aa7d3ad1c33623ce91',
+    rowan: ['416a6afa9150b54fb7730cc96e2d5e39b57e2bd29ec036b520570b54c8ca4fcf',
       '2078d7f9fbf19943d22418969a41c364387adc4d7ff95591f5709f358eb8f349'],
-    drew: ['4e2a678d2f2b1a2b1a066d228ba1595b0d25c071677c7592a86b7ca0be22c153',
+    drew: ['371a649b16ddf00466d50d45110195cda0548ef04f6c1a49c62820b27b4fd2ef',
       'ec40f5c0ea0c9c807d4fbd2f020b7c5e2ff52ecff008b1ce50530f11850a7d60'],
-    raul: ['7382c729447759eff5258e86367e4301c053896dc1b0231689b3c5a8fee09ac7',
+    raul: ['93d3cccdb1c65ef82efc69d53e46c541495ed687d711ebe6756ffacc38cabbed',
       'd9ca159cb0f2bac3e8de9a3e3c5c7d1591883629235cc6c284a7ae5670815cfc'],
-    samantha: ['485339e519e6d57516d656c511e49bef7e7f8bdd5da9b96daf33b6e5d7fe3515',
+    samantha: ['efe2b59f950b5248aeadaa580865a99ac8c3efa573a8aeb2cad58877c4086ce5',
       'c10deb9907cf60b9dc7dced4423353f14e7df4de46a0138155b5b6ec597c3a3b'],
   };
   for (const look of Object.values({...regionalLeads, ...leadLooks})) {
