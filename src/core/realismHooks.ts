@@ -59,8 +59,10 @@ export interface PlayerRig {
   readonly counterYaw:number;readonly gaze:number;readonly hipRoll:number;readonly headBob:number;
   readonly swing:number;readonly elbow:number;
   readonly airborne:boolean;
-  /** 0..1 landing recovery, 0 when settled. */
+  /** Landing give of the pelvis in units of 6.3 cm (0 settled; about 1 for a standing jump, up to 2.4 for a long fall). */
   readonly landing:number;
+  /** 0 for a standing jump or a fall, 1 for a running leap (lead leg forward); eased in over takeoff. */
+  readonly leap:number;
   /** Gait cycle phase 0..1 with left-foot contact at 0. */
   readonly phase:number;
   /** Ground speed in m/s. */
