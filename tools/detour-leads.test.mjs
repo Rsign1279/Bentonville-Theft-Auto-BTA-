@@ -47,9 +47,9 @@ function walkGait() {
 test('Rowan and Drew retain their original walking and seated render batches', () => {
   // Captured from 45b161d before introducing campaign looks.
   const expected = {
-    rowan: ['9a03a84b92a68ffdbd0d642604440faaf437f5eda64e27aa7d3ad1c33623ce91',
+    rowan: ['c107b99a31e3e60775e2960d8003b5c20042298278284852c0bbdce02eddc833',
       '2078d7f9fbf19943d22418969a41c364387adc4d7ff95591f5709f358eb8f349'],
-    drew: ['4e2a678d2f2b1a2b1a066d228ba1595b0d25c071677c7592a86b7ca0be22c153',
+    drew: ['f760548dd6d254d95ae4058a962864d93191299a00c53a402e56cc34ac927684',
       'ec40f5c0ea0c9c807d4fbd2f020b7c5e2ff52ecff008b1ce50530f11850a7d60'],
   };
   for (const look of Object.values(regionalLeads)) {

@@ -25,6 +25,8 @@ type Foot = {
   fromX:number;fromY:number;fromZ:number;fromYaw:number;fromPitch:number;
   toX:number;toZ:number;toYaw:number;
   phase:number;swingStart:number;swingProgress:number;settle:number;catchUp:number;stepping:boolean;replanted:boolean;targetReady:boolean;
+  /** Body-relative foot position while airborne (forward, lateral), so the legs move with the body and never snap. */
+  airF:number;airS:number;
 };
 
 const TAU = Math.PI*2;
@@ -51,7 +53,7 @@ const propAnchor={x:0,y:0,z:0,yaw:0,pitch:0,roll:0};
 function foot():Foot {
   return {x:0,y:0,z:0,yaw:0,pitch:0,lastX:0,lastY:0,lastZ:0,lastYaw:0,lastPitch:0,
     fromX:0,fromY:0,fromZ:0,fromYaw:0,fromPitch:0,toX:0,toZ:0,toYaw:0,ground:0,lastGround:0,fromGround:0,toGround:0,
-    phase:0,swingStart:0,swingProgress:0,settle:0,catchUp:0,stepping:false,replanted:false,targetReady:false};
+    phase:0,swingStart:0,swingProgress:0,settle:0,catchUp:0,stepping:false,replanted:false,targetReady:false,airF:0,airS:0};
 }
 function capture(f:Foot) {
   f.lastX=f.x;f.lastY=f.y;f.lastZ=f.z;f.lastYaw=f.yaw;f.lastPitch=f.pitch;f.lastGround=f.ground;
@@ -88,6 +90,8 @@ export class PlayerGait {
   private phase = .07;
   private idleTime = 0;
   private landing = 0;
+  /** The foot that reaches forward for the landing of a running jump (-1 for a standing jump). */
+  private airLead = -1;
   private replantDelay = 0;
   private reverseStep = 0;
   private headingX = 0;
@@ -98,6 +102,12 @@ export class PlayerGait {
   private previous = motion();
   private street?:{kind:StreetGesture;age:number;previousAge:number};
   private previousPhase = .07;
+  /**
+   * The phase the body shows (clips, bob, arm swing). It follows the stepping phase, but eases
+   * across a re-sync instead of jumping, so a corrective step never pops the arms.
+   */
+  private shown = .07;
+  private previousShown = .07;
   private speed = 0;
   private previousSpeed = 0;
   private readonly hand = [{x:0,y:0,z:0},{x:0,y:0,z:0}];
@@ -111,7 +121,7 @@ export class PlayerGait {
   setGroundSampler(ground:(x:number,z:number)=>number){this.ground=ground}
 
   reset(root:Root) {
-    this.phase=this.previousPhase=.07;this.speed=this.previousSpeed=0;this.idleTime=0;this.landing=0;this.replantDelay=this.reverseStep=0;
+    this.phase=this.previousPhase=this.shown=this.previousShown=.07;this.speed=this.previousSpeed=0;this.idleTime=0;this.landing=0;this.replantDelay=this.reverseStep=0;
     this.headingX=this.headingZ=0;this.wasAirborne=this.wasMoving=false;
     this.current=motion();this.previous=motion();
     this.street=undefined;
@@ -133,7 +143,7 @@ export class PlayerGait {
   step(root:Root,dt:number,vx:number,vz:number,crouch:boolean,yawRate:number,forwardAccel:number,floor:number) {
     const motion=this.current;
     Object.assign(this.previous,motion);
-    this.previousPhase=this.phase;this.previousSpeed=this.speed;
+    this.previousPhase=this.phase;this.previousShown=this.shown;this.previousSpeed=this.speed;
     for(const f of this.feet) capture(f);
     if(this.street){
       const street=this.street,duration=streetGestures[street.kind].duration;
@@ -164,24 +174,58 @@ export class PlayerGait {
       this.headingX=hx;this.headingZ=hz;
     }
     if(airborne){
+      if(!this.wasAirborne){
+        // Take off from where the feet are: the swinging (or rear) foot reaches forward for the landing.
+        this.airLead=-1;
+        if(this.wasMoving&&speed>.5){
+          const ahead=this.feet.map(f=>(f.x-root.x)*sn+(f.z-root.z)*cs);
+          const swinging=this.feet.findIndex(f=>f.stepping||f.catchUp>0);
+          this.airLead=swinging>=0?swinging:ahead[0]<ahead[1]?0:1;
+        }
+        for(const f of this.feet){
+          const dx=f.x-root.x,dz=f.z-root.z;
+          f.airF=dx*sn+dz*cs;f.airS=dx*cs-dz*sn;
+        }
+      }
+      const tuck=1-Math.exp(-dt*10);
       for(let i=0;i<2;i++){
-        const f=this.feet[i],side=i*2-1,offset=side*.105-.092;
-        f.x=root.x+cs*side*HALF_STANCE+sn*offset;
-        f.z=root.z-sn*side*HALF_STANCE+cs*offset;
-        f.y=LERP(f.y,.166+side*.064,filter);
+        const f=this.feet[i],side=i*2-1;
+        const lead=this.airLead<0?0:i===this.airLead?1:-1;
+        const reach=Math.min(.42,stride*stance*.47);
+        const forward=LERP(side*.105-.092,lead>0?reach:lead<0?-.2-.12*run:side*.105-.092,pace);
+        const lift=LERP(.166+side*.064,lead>0?.11:lead<0?.24:.166+side*.064,pace);
+        f.airF=LERP(f.airF,forward,tuck);f.airS=LERP(f.airS,side*HALF_STANCE,tuck);
+        f.x=root.x+cs*f.airS+sn*f.airF;
+        f.z=root.z-sn*f.airS+cs*f.airF;
+        f.y=LERP(f.y,lift,filter);
         f.ground=LERP(f.ground,this.ground(root.x,root.z),filter);
-        f.yaw=root.yaw+side*.105;
-        f.pitch=.36;
+        f.yaw=root.yaw+angleDelta(root.yaw,f.yaw)*(1-tuck)+side*.105*tuck;
+        f.pitch=LERP(f.pitch,LERP(.36,lead>0?-.06:lead<0?.5:.36,pace),tuck);
         f.stepping=f.replanted=false;
         f.settle=f.catchUp=0;
       }
     } else if(moving) {
-      if(!this.wasMoving||this.wasAirborne){
+      if(this.wasAirborne&&this.airLead>=0){
+        // A running landing: the reaching foot touches down at the start of its stance and the
+        // other swings through, so the stride carries on instead of restarting from a standstill
+        // (a standing-start phase here left one leg stuck in recovery steps until the player stopped).
+        this.phase=this.airLead===0?0:.5;
+        const lead=this.feet[this.airLead];
+        lead.toX=lead.x;lead.toZ=lead.z;lead.toYaw=lead.yaw;lead.toGround=this.soleGround(lead.x,lead.z,lead.yaw);
+        for(const f of this.feet){f.phase=0;f.replanted=false;f.stepping=false;f.catchUp=0}
+      } else if(!this.wasMoving||this.wasAirborne){
         // Use the rear foot for the first step, leaving the foot already in front to support the body.
         const along=(this.feet[1].x-this.feet[0].x)*vx+(this.feet[1].z-this.feet[0].z)*vz;
         this.phase=(stance+.10+(along<0?.5:0))%1;
       }
+      const startFromRest=!this.wasMoving;
       this.phase=(this.phase+dt*frequency)%1;
+      if(startFromRest)this.shown=this.phase;
+      else{
+        let gap=this.phase-((this.shown+dt*frequency)%1);
+        gap-=Math.round(gap);
+        this.shown=(((this.shown+dt*frequency+gap*(1-Math.exp(-dt*7)))%1)+1)%1;
+      }
       const width=HALF_STANCE+.02*motion.crouch;
       const turnDemand=blend(.8,3.6,Math.abs(yawRate));
       const envelope=.535+run*.062+sprint*.071-motion.crouch*.061-turnDemand*.071;
@@ -194,7 +238,9 @@ export class PlayerGait {
         f.phase=phase;
         const hipX=root.x+cs*side*width,hipZ=root.z-sn*side*width;
         const reach=Math.hypot(f.x-hipX,f.z-hipZ);
-        const hazard=reach>envelope+.047;
+        // Past mid-stride a far-back foot simply lifts into its normal swing; a recovery step is for a
+        // supporting foot that the body has left behind.
+        const hazard=reach>envelope+.047&&!(phase>=stance&&!f.replanted);
         const late=phase>=stance&&(1-phase)/frequency<.11;
         if(!f.stepping&&(hazard||i===replant||late&&!f.replanted)){
           if(hazard||i===replant||reach>.25){
@@ -206,14 +252,24 @@ export class PlayerGait {
           // Use a short recovery step when a sudden change would stretch a supporting leg too far.
           const duration=.248-sprint*.035;
           const progress=clamp(f.catchUp/duration,0,1);
-          const lead=Math.min(.35,speed*.062);
+          // It lands where a normal stride would, since its stance starts there (see below).
+          const lead=Math.min(.48,stride*stance*.47);
           f.swingProgress=progress;
           this.targetFoot(f,root,dt,vx,vz,side*width,(1-progress)*duration,lead,.082,yawRate,progress);
           moveSwing(f,progress,.082+run*.106,.18,-.08);
           limitSwingReach(f,hipX,hipZ,envelope+.088);
           this.clearSole(f);
           f.catchUp+=dt;
-          if(progress>=1){f.catchUp=0;f.stepping=false;f.replanted=true}
+          if(progress>=1){
+            f.catchUp=0;f.stepping=false;f.replanted=false;
+            // The foot has just touched down: start its stance here, so the next step is a normal
+            // stride. (Left at the old phase, the foot sat out its swing, fell behind the body and
+            // needed another recovery step every cycle: a lasting shuffle after a reverse, a sharp
+            // turn, a sudden stop or a change of pace.)
+            this.phase=(1-i*.5)%1;
+            for(let j=0;j<2;j++)this.feet[j].phase=(this.phase+j*.5)%1;
+            f.phase=0;
+          }
           continue;
         }
         if(f.stepping&&phase<f.swingStart){
@@ -273,7 +329,8 @@ export class PlayerGait {
     this.landing*=Math.exp(-dt*15);
     if(this.wasAirborne&&!airborne) this.landing=.063;
     this.wasAirborne=airborne;this.wasMoving=moving;
-    const cycle=this.phase*TAU;
+    if(!moving)this.shown=this.phase;
+    const cycle=this.shown*TAU;
     const breathing=(Math.sin(this.idleTime*2.55)+.16*Math.sin(this.idleTime*1.41))*(1-pace);
     const rise=(.017+run*.014+sprint*.011)*(1-motion.crouch*.48)*pace;
     const bob=airborne?0:-Math.cos(cycle*2)*rise;
@@ -393,9 +450,9 @@ export class PlayerGait {
     r.counterYaw=LERP(a.counterYaw,b.counterYaw,alpha)+(gesture?.twist??0)*gestureAmount;
     r.airborne=root.y-root.ground>.012;
     r.landing=clamp(this.landing/.063,0,1);
-    let step=this.phase-this.previousPhase;
-    if(step<-.5)step+=1;
-    const phase=this.previousPhase+step*alpha+.5;
+    let step=this.shown-this.previousShown;
+    step-=Math.round(step);
+    const phase=this.previousShown+step*alpha+.5;
     r.phase=phase-Math.floor(phase);
     r.speed=LERP(this.previousSpeed,this.speed,alpha);
     for(let i=0;i<2;i++){
