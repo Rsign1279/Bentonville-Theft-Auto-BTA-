@@ -30,7 +30,10 @@ export type Appearance={
   scale:number;
   /** 0..3 idle clip choice and 0..1 time offset, for crowd variety. */
   idle:number;idleOffset:number;
-  /** Small walking-speed personality (stride scale multiplier around 1). */
+  /**
+   * Small stride personality (multiplier around 1). Rig.drive no longer scales the stride by it: a
+   * stride other than the clip's own made each planted foot slide by the difference (up to 4%).
+   */
   stride:number;
 };
 

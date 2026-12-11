@@ -44,8 +44,8 @@ export class Locomotion {
   }
 
   /**
-   * One rendered frame. scale is the rig's uniform scale, strideScale a small
-   * per-person variation. Returns the distance moved (0 on a teleport).
+   * One rendered frame. scale is the rig's uniform scale, strideScale a small per-person variation
+   * (Rig passes none; see Appearance.stride). Returns the distance moved (0 on a teleport).
    */
   update(x:number,z:number,yaw:number,dt:number,clips:GaitClips,scale=1,strideScale=1){
     if(!this.started){this.reset(x,z,yaw,this.phase);return 0}
