@@ -57,9 +57,13 @@ for(const [name,minHeel,maxForward,overshoot] of [['jog',.24,.56,.14],['sprint',
 }
 
 test('walking keeps its low, even swing (the running heel kick fades in only when running)',()=>{
-  let peak=0;
-  run([[4,paces.walk]],(p,g,frame)=>{if(frame>150)peak=Math.max(peak,g.feet[0].y)});
-  assert.ok(peak>.06&&peak<.11,`walking foot lift ${peak.toFixed(3)} m`);
+  // Round five: the swing starts from the heel-off roll (the ankle already up on the ball), so the
+  // lift is measured mid-swing; over the whole swing the ankle stays below a running heel.
+  let peak=0,mid=0;
+  run([[4,paces.walk]],(p,g,frame)=>{if(frame<=150)return;const f=g.feet[0];peak=Math.max(peak,f.y);
+    if(f.stepping&&f.swingProgress>.4&&f.swingProgress<.6)mid=Math.max(mid,f.y)});
+  assert.ok(mid>.06&&mid<.11,`walking foot lift mid-swing ${mid.toFixed(3)} m`);
+  assert.ok(peak<.16,`walking ankle peak ${peak.toFixed(3)} m`);
 });
 
 for(const name of ['jog','sprint']){
