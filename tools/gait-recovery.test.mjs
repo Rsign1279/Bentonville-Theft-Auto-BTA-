@@ -61,3 +61,26 @@ for(const [name,script] of Object.entries(changes)){
     assert.equal(recoveries.filter(t=>t>time-2.2).length,0);
   });
 }
+
+test('a recovery step that lands while the other foot is in the air lets that foot finish its swing',()=>{
+  // Restarting the stride on a recovery touchdown used to put a foot that was still swinging
+  // straight down at its target, a jump of up to 0.66 m in one frame (walking reverse).
+  const limits={walking:.145,jogging:.23,sprinting:.35};
+  for(const [name,keys] of [['walking',['KeyW','AltLeft']],['jogging',['KeyW']],['sprinting',['KeyW','ShiftLeft']]]){
+    const mode=keys.slice(1);
+    for(const turn of ['KeyS','KeyD'])for(let delay=0;delay<.9;delay+=1/15){
+      const player=new Player(),gait=player.gait;
+      const script=[[2.3+delay,keys],[1.5,[turn,...mode]],[1,[]]];
+      for(const [seconds,held] of script){
+        const input=keyboard(held);
+        for(let t=0;t<seconds-1e-9;t+=1/60){
+          player.walk(1/60,input,0);player.finishWalk(1/60);
+          for(const f of gait.feet){
+            const move=Math.hypot(f.x-f.lastX,f.z-f.lastZ);
+            assert.ok(move<limits[name],`${name} ${turn} +${delay.toFixed(2)} s: foot moved ${move.toFixed(3)} m in one frame`);
+          }
+        }
+      }
+    }
+  }
+});
