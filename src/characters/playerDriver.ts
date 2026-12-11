@@ -221,7 +221,8 @@ export class SkinnedPlayerDriver implements PlayerDriver {
     this.air=gait.airborne?approach(this.air,1,30,dt||1):approach(this.air,0,40,dt||1);
     // A standing jump shows the jump clip's legs; a running leap keeps most of the leg IK on the
     // gait's air plants (lead foot reaching, trailing heel up), so the legs carry the stride through.
-    this.ik=gait.airborne?approach(this.ik,.8*gait.leap,25,dt||1):approach(this.ik,1,30,dt||1);
+    // During a jump's push-off the pushing feet are still on the pavement: keep the legs on them.
+    this.ik=gait.airborne?(gait.launch>0?1:approach(this.ik,.8*gait.leap,25,dt||1)):approach(this.ik,1,30,dt||1);
     const landing=this.landTime<landClip.settled-landClip.touchdown?1-smooth(.3,landClip.settled-landClip.touchdown,this.landTime):0;
     const w=locomotionWeights(gait.speed,this.air,landing,this.weights,gait.leap);
 
@@ -278,7 +279,9 @@ export class SkinnedPlayerDriver implements PlayerDriver {
     // landing gets its give from the landing clip instead.
     const onTheMove=smooth(gaitBlend.idle[0],gaitBlend.idle[1],gait.speed);
     const landingDrop=.063*gait.landing*onTheMove*hipWorld/.928*(1-w.air);
-    root.position.y-=(crouchDrop+landingDrop)/scale;
+    // A jump's push-off: the pelvis springs up from a dip over the first frames of the rise.
+    const launchDrop=gait.launch*hipWorld/.928;
+    root.position.y-=(crouchDrop+landingDrop+launchDrop)/scale;
     g.updateMatrixWorld(true);
 
     // Lean: crouch, sprint and acceleration (the run clip carries its own lean).
