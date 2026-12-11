@@ -106,6 +106,23 @@ const scenes = {
   walkjump: (s, dir) => paceJump(s, dir, 'walkjump', ['KeyD', 'AltLeft']),
   jogjump: (s, dir) => paceJump(s, dir, 'jogjump', ['KeyD']),
   sprintjump: (s, dir) => paceJump(s, dir, 'sprintjump', ['KeyD', 'ShiftLeft']),
+  // Round five: the take-off itself, frame by frame (the push-off happens in the first ~8 frames).
+  async takeoff(s, dir) {
+    for (const [name, held, dx] of [['takeoff', [], 0], ['jogtakeoff', ['KeyD'], 6]]) {
+      await place(s, start.x + dx, start.z, 0);
+      // Standing: walk a few steps west first so the body faces west, side-on to the camera.
+      await keys(s, ['KeyD'], true); await frames(s, held.length ? 4 : 20);
+      if (!held.length) { await keys(s, ['KeyD'], false); await wait(s, 60); } else await wait(s, 70);
+      const files = [];
+      await shot(s, dir, `${name}-0`, files);
+      await s.page.keyboard.down('Space'); await s.page.keyboard.up('Space');
+      let done = 0;
+      for (const n of [1, 2, 4, 6, 9]) { await frames(s, n - done); done = n; await shot(s, dir, `${name}-${n}`, files); }
+      await keys(s, held, false);
+      await montage(dir, name, files);
+      await frames(s, 60);
+    }
+  },
   async gesture(s, dir) {
     await place(s, start.x, start.z, 0);
     await keys(s, ['KeyD'], true); await frames(s, 4); await keys(s, ['KeyD'], false);
