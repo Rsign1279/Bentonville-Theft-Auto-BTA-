@@ -263,7 +263,8 @@ export class PlayerGait {
       for(let i=0;i<2;i++){
         const f=this.feet[i],side=i*2-1,phase=(this.phase+i*.5)%1;
         f.settle=0;
-        if(phase<f.phase) f.replanted=false;
+        const wrapped=phase<f.phase;
+        if(wrapped) f.replanted=false;
         f.phase=phase;
         const hipX=root.x+cs*side*width,hipZ=root.z-sn*side*width;
         const reach=Math.hypot(f.x-hipX,f.z-hipZ);
@@ -279,7 +280,7 @@ export class PlayerGait {
         }
         if(f.catchUp>0){
           // Use a short recovery step when a sudden change would stretch a supporting leg too far.
-          const duration=.248-sprint*.035;
+          const duration=.3-.03*run-.04*sprint;
           const progress=clamp(f.catchUp/duration,0,1);
           // It lands where a normal stride would, since its stance starts there (see below).
           const lead=Math.min(.48,stride*stance*.47);
@@ -298,10 +299,15 @@ export class PlayerGait {
             this.phase=(1-i*.5)%1;
             for(let j=0;j<2;j++)this.feet[j].phase=(this.phase+j*.5)%1;
             f.phase=0;
+            // A foot still in the air carries on from where its swing is in the new cycle (it used to
+            // be put down at its target in one frame, a jump of up to 0.66 m).
+            const other=this.feet[1-i];
+            if(other.stepping&&other.swingProgress<1)
+              other.swingStart=(other.phase-other.swingProgress)/(1-other.swingProgress);
           }
           continue;
         }
-        if(f.stepping&&phase<f.swingStart){
+        if(f.stepping&&(wrapped||phase<f.swingStart)){
           moveSwing(f,1,0);
           f.stepping=false;
         }
