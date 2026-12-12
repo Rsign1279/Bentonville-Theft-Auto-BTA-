@@ -11,13 +11,13 @@ import {FestivalDressing} from '../../world/detourFestival'
 import type {DetourGame, GroundPose} from './bridge'
 import {DetourCampaign} from './campaign'
 import {DetourCinematics} from './cinematics'
-import {DETOUR_INTRO, DETOUR_MEET_UP_TALK, DETOUR_NAMES, DETOUR_PHONE_CALL_STEPS, DETOUR_STORY_TEXTS} from './dialogue'
+import {DETOUR_DIALOGUE, DETOUR_INTRO, DETOUR_MEET_UP_TALK, DETOUR_NAMES, DETOUR_PHONE_CALL_STEPS, DETOUR_STORY_TEXTS} from './dialogue'
 import {decodeDetourSnapshot, encodeDetourSnapshot} from './net'
 import {DETOUR_PLACES, DETOUR_STAFF_ZONES} from './places'
 import {freshDetour, missionsFor} from './save'
 import type {DetourStoryId} from './storyCatalog'
 import type {DetourActor, DetourDialogueView, DetourEvent, DetourState, DetourView, LeadId} from './types'
-import {DetourVoices} from './voices'
+import {DetourVoices, detourVoiceCueId} from './voices'
 
 const otherLead = (lead: LeadId): LeadId => lead === 'raul' ? 'samantha' : 'raul'
 const nameOf = (lead: LeadId) => lead === 'raul' ? 'Raul' : 'Samantha'
@@ -324,6 +324,7 @@ export class DetourRuntime {
     const line = DETOUR_INTRO[index]
     const speak = () => this.voices.speak({...line,id:`intro-${index + 1}`})
     const last = index === DETOUR_INTRO.length - 1
+    if (!last) this.game.prefetchVoice?.(`intro-${index + 2}`)
     this.cinematics.setBeat(index, line.speaker, line.shot)
     this.game.modal(true)
     this.panel.show(line.speaker, line.text, [last ? 'Play Last Pickup' : 'Continue', 'Skip intro'], choice => {
@@ -367,7 +368,11 @@ export class DetourRuntime {
       this.game.save()
     }, false, this.game.presentation ? {kind:cinematic?'scene':undefined, kicker:caller ? `Call · ${caller}` : view?.missionName,
       replay:this.voices.canReplay?()=>this.voices.speak(line):undefined} : undefined)
-    if (this.game.presentation) this.voices.speak(line)
+    if (this.game.presentation) {
+      this.voices.speak(line)
+      const next = nextDialogueLine(line)
+      if (next) this.game.prefetchVoice?.(detourVoiceCueId(next))
+    }
   }
 
   private missionResult(event: Extract<DetourEvent, {type:'result'}>, events: readonly DetourEvent[]) {
@@ -580,3 +585,12 @@ export class DetourRuntime {
 }
 
 export function createDetour(game: DetourGame) { return new DetourRuntime(game) }
+
+/** The authored line after this one in its conversation, if any (to load its recording early). */
+function nextDialogueLine(line: {speaker: string; text: string}) {
+  for (const nodes of Object.values(DETOUR_DIALOGUE)) {
+    const index = nodes.findIndex(node => node.speaker === line.speaker && node.text === line.text)
+    if (index >= 0) return nodes[index + 1]
+  }
+  return undefined
+}

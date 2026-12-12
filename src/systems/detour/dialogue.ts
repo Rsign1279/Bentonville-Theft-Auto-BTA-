@@ -1,4 +1,5 @@
 import type {DialogueChoice, DialogueNode} from './types'
+import {detourVoiceCueId} from './voices'
 
 export const DETOUR_NAMES = {
   raul: 'Raul',
@@ -320,3 +321,12 @@ export const DETOUR_MEET_UP_TALK = [
   'Samantha: The festival’s loud tonight. I’m glad we found a quiet table.',
   'Raul: How far to breakfast?',
 ] as const
+
+/** Every line the story speaks aloud, with the cue id the voice director and the recorded catalog share. */
+export function detourSpokenLines(): readonly {readonly id: string; readonly speaker: string; readonly text: string}[] {
+  const lines: {id: string; speaker: string; text: string}[] =
+    DETOUR_INTRO.map(({speaker, text}, index) => ({id: `intro-${index + 1}`, speaker, text}))
+  for (const nodes of Object.values(DETOUR_DIALOGUE))
+    for (const {speaker, text} of nodes) lines.push({id: detourVoiceCueId({speaker, text}), speaker, text})
+  return lines
+}

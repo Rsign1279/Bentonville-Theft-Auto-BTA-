@@ -23,7 +23,7 @@ the horn while driving.
 | **Police searching** | The patrol is checking the last reported area. The search meter shows progress toward losing the current star. |
 | **Patrol lost** | The pursuit has ended. |
 | Capture meter | Nearby officers are closing in while you are stopped or moving slowly. |
-| Scanner | Captions for the current game-generated dispatch or patrol call. Local speech availability depends on your browser and device. |
+| Scanner | Captions for the current dispatch or patrol call, played as a recorded radio clip (browser speech is the fallback). |
 
 The radar shows ground units and their viewing cones. While patrols are searching, it
 marks the last-known area. A helicopter or an active road mat gets its own marker.

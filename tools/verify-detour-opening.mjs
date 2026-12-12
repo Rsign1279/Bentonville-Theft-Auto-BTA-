@@ -30,8 +30,9 @@ async function shot(page, name) {
   report.screenshots.push(name)
 }
 
-async function visit(path = '/') {
+async function visit(path = '/', { blockRecordings = false } = {}) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 })
+  if (blockRecordings) await page.route('**/voices/*.mp3', route => route.abort())
   page.setDefaultTimeout(45_000)
   const observer = observe(page)
   const webSockets = []
@@ -45,8 +46,18 @@ async function visit(path = '/') {
       { name: 'Local English One', lang: 'en-US', localService: true },
       { name: 'Local English Two', lang: 'en-GB', localService: true },
     ]
-    const trace = { calls: [], cancelled: 0 }
+    const trace = { calls: [], cancelled: 0, clips: [], paused: 0 }
     Object.defineProperty(window, '__storyVoiceTrace', { value: trace })
+    // Recorded clips stream through media elements; record which ones were asked to play.
+    const play = HTMLMediaElement.prototype.play, pause = HTMLMediaElement.prototype.pause
+    HTMLMediaElement.prototype.play = function () {
+      if (/\/voices\/[^/]+\.mp3$/.test(this.src)) trace.clips.push(this.src.replace(/^.*\/voices\//, ''))
+      return play.call(this)
+    }
+    HTMLMediaElement.prototype.pause = function () {
+      if (this.src) trace.paused++
+      return pause.call(this)
+    }
     Object.defineProperty(window, 'speechSynthesis', { configurable: true, value: {
       getVoices: () => voices,
       speak(utterance) {
@@ -119,22 +130,21 @@ async function defaultCampaign() {
     assert.equal(new URL(page.url()).search, '', 'The primary case must use the normal production address')
     await openIntro(page)
     assert.equal(await page.evaluate(() => typeof window.__detour), 'undefined', 'No story fixture is present on the production address')
-    await page.waitForFunction(() => window.__storyVoiceTrace.calls.length >= 1)
+    await page.waitForFunction(() => window.__storyVoiceTrace.clips.length >= 1)
     await shot(page, 'intro-square')
     await button(panel(page), 'Continue').press('Enter')
     assert.match(await panel(page).innerText(), /Raul[\s\S]*One case from the Square/)
-    await page.waitForFunction(() => window.__storyVoiceTrace.calls.length >= 2)
+    await page.waitForFunction(() => window.__storyVoiceTrace.clips.length >= 2)
     const portrait = await page.evaluate(() => window.__storyVoiceTrace)
-    assert.match(portrait.calls[0].text, /Look at the Square/)
-    assert.match(portrait.calls[1].text, /One case from the Square/)
-    assert.ok(portrait.calls.every(call => call.local && /^en-/i.test(call.lang)))
-    assert.notEqual(portrait.calls[0].pitch, portrait.calls[1].pitch)
-    assert.ok(portrait.cancelled > 0, 'Advancing a caption cancels its previous speech')
+    assert.notEqual(portrait.clips[0], portrait.clips[1], 'Each intro line plays its own recording')
+    assert.equal(portrait.calls.length, 0, 'Recorded lines do not also use browser speech')
+    assert.ok(portrait.paused > 0, 'Advancing a caption stops its previous recording')
     await button(panel(page), 'Replay voice').click()
-    await page.waitForFunction(() => window.__storyVoiceTrace.calls.length >= 3)
+    await page.waitForFunction(() => window.__storyVoiceTrace.clips.length >= 3)
+    assert.equal((await page.evaluate(() => window.__storyVoiceTrace)).clips[2], portrait.clips[1])
     assert.match(await panel(page).innerText(), /Raul[\s\S]*One case from the Square/)
     await shot(page, 'intro-outside-the-shop')
-    pass('At the normal production address, Start new game opens the captioned intro with local voice playback')
+    pass('At the normal production address, Start new game opens the captioned intro with recorded voices')
 
     await skipIntro(page)
     const { hudPrompt } = await state(page)
@@ -249,6 +259,8 @@ async function playUnskippedIntro() {
     assert.ok(captions.some(text => /borrow the van/.test(text)))
     assert.equal((await page.evaluate(() => window.__storyVoiceTrace.calls)).length, 0,
       'Story voices Off leaves the full captioned intro playable without calling speech synthesis')
+    assert.equal((await page.evaluate(() => window.__storyVoiceTrace.clips)).length, 0,
+      'Story voices Off plays no recordings')
     await panel(page).waitFor({ state: 'hidden' })
     await waitForScreen(page, 'playing')
     assert.equal((await readJournal(page)).regional.detour.mission, 0)
@@ -399,8 +411,27 @@ async function checkpointsAndEndings() {
   }
 }
 
+async function speechFallback() {
+  const { page } = await visit('/', { blockRecordings: true })
+  try {
+    await openIntro(page)
+    await page.waitForFunction(() => window.__storyVoiceTrace.calls.length >= 1)
+    await button(panel(page), 'Continue').press('Enter')
+    await page.waitForFunction(() => window.__storyVoiceTrace.calls.length >= 2)
+    const trace = await page.evaluate(() => window.__storyVoiceTrace)
+    assert.match(trace.calls[0].text, /Look at the Square/)
+    assert.match(trace.calls[1].text, /One case from the Square/)
+    assert.ok(trace.calls.every(call => call.local && /^en-/i.test(call.lang)))
+    assert.notEqual(trace.calls[0].pitch, trace.calls[1].pitch)
+    pass('When recordings cannot load, the intro falls back to local browser voices')
+  } finally {
+    await page.close()
+  }
+}
+
 try {
   await defaultCampaign()
+  await speechFallback()
   await playUnskippedIntro()
   await checkpointsAndEndings()
   pass('All story sessions completed offline without browser errors, unexpected requests, or WebSockets')

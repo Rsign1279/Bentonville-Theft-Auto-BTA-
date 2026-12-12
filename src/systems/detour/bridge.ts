@@ -16,6 +16,8 @@ export interface DetourGame {
   readonly verify: boolean
   readonly presentation: boolean
   readonly recordedVoice?: DetourRecordingPlayer
+  /** Start loading the recorded clip for a cue that is likely to play next. */
+  readonly prefetchVoice?: (id: string) => void
   storyVoiceEnabled(): boolean
   actor(): DetourActor
   ground(x: number, z: number): number

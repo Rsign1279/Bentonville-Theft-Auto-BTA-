@@ -51,6 +51,8 @@ import {Wanted} from './systems/wanted';
 import {PursuitOffenses,type PursuitOffense} from './systems/pursuitOffenses';
 import {PursuitReports,type PursuitPoint} from './systems/pursuitReports';
 import {PursuitScanner} from './systems/pursuitScanner';
+import {RecordedVoices} from './systems/recordedVoice';
+import {VOICE_FILES} from './systems/voiceManifest';
 import {defaultPursuitDifficulty,pursuitDifficulties,pursuitDifficultyKey,pursuitTuning,type PursuitDifficulty} from './systems/pursuitConfig';
 import {pursuitRoadObservation} from './world/pursuitRoadRules';
 import {PursuitRoutes} from './world/pursuitRoutes';
@@ -126,7 +128,9 @@ let streetHorizon=true;
 const streetAround=(x:number,z:number)=>streetHorizon=buildingNear(x,z,streetHorizon?140:80);
 const city=new City(scene,graphics.software),grid=new SpatialHash(city.obstacles),graph=new RoadGraph(),traffic=new Traffic(graph),peds=new Peds(graph),wanted=new Wanted(traffic.cars,grid);
 city.surfaceQuality(!graphics.legacyQuery&&(graphics.preset==='high'||graphics.preset==='ultra'));
-const pursuitOffenses=new PursuitOffenses(),pursuitReports=new PursuitReports(),pursuitScanner=new PursuitScanner();
+const recordedVoices=new RecordedVoices({files:VOICE_FILES,base:`${import.meta.env.BASE_URL}voices/`,
+  prefetch:!(navigator as Navigator&{connection?:{saveData?:boolean}}).connection?.saveData});
+const pursuitOffenses=new PursuitOffenses(),pursuitReports=new PursuitReports(),pursuitScanner=new PursuitScanner({recorded:recordedVoices});
 let pursuitDifficulty=defaultPursuitDifficulty as PursuitDifficulty,pursuitSampleTime=0,paintBaySeen=false,insidePaintBay=false,pitAt=-Infinity;
 let scannerCaption='',scannerTime=0,escapeNotice=0;
 let hornQueued=false,ambientSees=false,pullOverUntil=0;
@@ -2405,6 +2409,7 @@ function openDetour(resume:boolean,id:DetourStoryId='detour',restoring=false){
 const detourGame:DetourGame={
   graph,get physics(){return physics},car:detourCar,software:graphics.software,verify:inspect,presentation:storyPresentation,
   storyVoiceEnabled:()=>storyVoiceEnabled,
+  recordedVoice:recordedVoices.playStory,prefetchVoice:id=>recordedVoices.prefetch(id),
   actor:detourActor,
   ground:(x,z)=>city.walkableHeight(x,z),
   move:(x,z,toX,toZ)=>{
