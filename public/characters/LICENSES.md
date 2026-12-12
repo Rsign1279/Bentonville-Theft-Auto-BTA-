@@ -8,6 +8,7 @@ They are baked by `tools/characters/bake.mjs` (this repository) from the generat
 CharacterCreator (Kasper Olesen). Its owner released those generated files as CC0-1.0 where all their sources are
 CC0 (its LICENSE-NOTES.md, "Generated files", 2026-10-03). CharacterCreator's program code is GPL-3.0-or-later;
 none of it is copied here: the bake only reads its output data (GLB, JSON).
+The face shading in `atlas-2k.webp` and `atlas-1k.webp` (ambient occlusion, brow and lash shading, lips, sclera, grey iris for the per-person eye colour) is baked on top by `tools/characters/faces/` (this repository) from these same shipped CC0 files; it is CC0-1.0 as well.
 
 The meshes, morph targets, skin weights and textures derive from the MakeHuman "system assets" CC0 pack
 (author `makehuman_system`, <http://www.makehumancommunity.org>), released as CC0 in September 2020. Parts that
