@@ -5,6 +5,24 @@ from .shape import Hull, spacing
 from .prims import orient_outward
 
 
+def line_mid(c):
+    """Mean height of a character line (a sloped line rises by c[6] per metre from z1 toward z0)."""
+    if len(c) > 6 and c[6]:
+        return c[0] + c[6] * (c[5] - c[4]) / 2
+    return c[0]
+
+
+def arch_at(d, za):
+    """(radius, centre height) of the wheel opening on the axle at za: optional per-axle radius
+    (arch_r front, arch_r_rear) and centre raise (arch_raise=(front, rear)) above the wheel centre."""
+    front = za > 0
+    Ra = d['arch_r'] if front else d.get('arch_r_rear', d['arch_r'])
+    yc = d['wheel_y']
+    if d.get('arch_raise'):
+        yc = yc + d['arch_raise'][0 if front else 1]
+    return Ra, yc
+
+
 def build_hull(hull, d, res):
     B = hull.B; Lh = hull.Lh
     axle = d['axle']; Ra = d['arch_r']; yc = d['wheel_y']
@@ -15,9 +33,19 @@ def build_hull(hull, d, res):
     def ydens(y):
         return 1 + 1.4 * np.exp(-((y - d['shoulder']) / .10) ** 2) + .8 * np.exp(-((y - d['floor']) / .12) ** 2) \
             + .8 * np.exp(-((y - d['sill']) / .08) ** 2) \
-            + sum(1.6 * np.exp(-((y - c[0]) / .05) ** 2) for c in d.get('char_lines', ()))
+            + sum(1.6 * np.exp(-((y - line_mid(c)) / .05) ** 2) for c in d.get('char_lines', ()))
+    sloped = [c for c in d.get('char_lines', ()) if len(c) > 6 and c[6]]
+    ywarp = None
+    if sloped:
+        def ywarp(y, z):
+            out = y.copy()
+            for c in sloped:
+                yl, z0, z1 = c[0], c[4], c[5]
+                shift = c[6] * (z1 - np.clip(z, z0, z1)) - c[6] * (z1 - z0) / 2
+                out = out + shift * np.exp(-((y - line_mid(c)) / .11) ** 2)
+            return out
     S, Q, tags = hull.mesh(res['nx'], res['ny'], res['nz'], zdens, ydens,
-                           (B - .45, .30, d['core_top'], Lh - .80))
+                           (B - .45, .30, d['core_top'], Lh - .80), ywarp=ywarp)
     nx, ny, nz = res['nx'], res['ny'], res['nz']
     # rebuild the lattice key map to find bottom ring vertices
     # (mesh() created verts in a deterministic order; recover via positions instead)
@@ -80,6 +108,7 @@ def build_hull(hull, d, res):
     T[flip] = T[flip][:, ::-1]
     part.t = T
     part.vn = hull.grad(V)
+    part.res = res
     return part
 
 
@@ -88,10 +117,11 @@ def cut_arches(part, hull, d):
     V, T = part.v, part.t
     tag = part.tag
     B = hull.B
-    Ra = d['arch_r']; yc = d['wheel_y']; axle = d['axle']
+    axle = d['axle']
     cen = V[T].mean(1)
     kill = np.zeros(len(T), bool)
     for za in (axle, -axle):
+        Ra, yc = arch_at(d, za)
         r = np.hypot(cen[:, 2] - za, cen[:, 1] - yc)
         kill |= (r < Ra) & (np.abs(cen[:, 0]) > B - .40) & (tag != 4) & (cen[:, 1] > d['floor'] - .01)
         # the floor under the tyre goes too (the wheel passes below the sill line)
@@ -108,7 +138,12 @@ def cut_arches(part, hull, d):
     bverts = np.unique(bed)
     liners = []
     V = V.copy(); vn = part.vn.copy()
+    # hull_res may switch the rolled lip off for a LOD (hull_res={1: dict(arch_lip=False)})
+    # arch_fit (opt-in): low rim vertices slide along the floor line instead of under the tyre,
+    # and the inner liner stays below the bonnet/deck surface
+    lip_roll = d.get('arch_lip') if getattr(part, 'res', {}).get('arch_lip', True) else None
     for za in (axle, -axle):
+        Ra, yc = arch_at(d, za)
         for sgn in (1, -1):
             sel = bverts[(np.sign(V[bverts, 0]) == sgn) & (np.abs(V[bverts, 2] - za) < Ra + .15)]
             if len(sel) == 0:
@@ -118,7 +153,14 @@ def cut_arches(part, hull, d):
             up = V[sel, 1] > d['floor'] + .012
             s2 = sel[up]; a2 = ang[up]
             zz = za + Ra * np.cos(a2); yy = yc + Ra * np.sin(a2)
-            yy = np.maximum(yy, d['floor'] + .02)
+            yfl = d['floor'] + .02
+            low = yy < yfl
+            if low.any() and d.get('arch_fit'):
+                # a rim vertex the circle would put below the floor slides along the floor line to
+                # where the circle meets it, never under the tyre
+                reach = np.sqrt(max(Ra ** 2 - (yfl - yc) ** 2, 0.0))
+                zz = np.where(low, za + np.where(np.cos(a2) >= 0, 1, -1) * reach, zz)
+            yy = np.maximum(yy, yfl)
             pts = hull.side_point(zz, yy, sgn)
             V[s2] = pts; vn[s2] = hull.grad(pts)
             # order along the arch (front to rear, i.e. angle 0 -> pi)
@@ -134,10 +176,33 @@ def cut_arches(part, hull, d):
             P2 = np.stack([np.full(len(P0), xin), yc + diry * r2, za + dirz * r2], 1)
             P2[:, 1] = np.maximum(P2[:, 1], d['floor'])
             P1[:, 1] = np.maximum(P1[:, 1], d['floor'] + .01)
+            if d.get('arch_fit'):
+                # a liner never pokes up through a low bonnet or deck
+                cap = hull.top(P2[:, 0], P2[:, 2]) - .025
+                P2[:, 1] = np.where(P2[:, 1] > cap, cap, P2[:, 1])
             from .mesh import quad_grid
-            G = np.stack([P0, P1, P2], 1)
-            Vg, Tg = quad_grid(G)
-            st = np.concatenate([np.tile([STYLE['paint'], STYLE['underbody']], len(P0) - 1)] * 2)
+            if lip_roll:
+                # rolled lip: the rim stands proud by `out` and curls round over `w` before the liner
+                w, out = lip_roll
+                fade = np.clip((P0[:, 1] - d['floor']) / .12, 0, 1)
+                P0 = P0 + np.array([sgn * out, 0, 0]) * fade[:, None]
+                V[chain] = P0
+                if w > 0:
+                    rad = np.stack([np.zeros(len(P0)), diry, dirz], 1)
+                    Pr = P0 + rad * (.35 * w) - np.array([sgn * .75 * w, 0, 0])
+                    Pr[:, 1] = np.maximum(Pr[:, 1], d['floor'] + .01)
+                    G = np.stack([P0, Pr, P1, P2], 1)
+                    Vg, Tg = quad_grid(G)
+                    st = np.concatenate([np.tile([STYLE['paint'], STYLE['paint'], STYLE['underbody']], len(P0) - 1)] * 2)
+                else:
+                    # w = 0: the flared rim alone, no extra ring
+                    G = np.stack([P0, P1, P2], 1)
+                    Vg, Tg = quad_grid(G)
+                    st = np.concatenate([np.tile([STYLE['paint'], STYLE['underbody']], len(P0) - 1)] * 2)
+            else:
+                G = np.stack([P0, P1, P2], 1)
+                Vg, Tg = quad_grid(G)
+                st = np.concatenate([np.tile([STYLE['paint'], STYLE['underbody']], len(P0) - 1)] * 2)
             # quad order is (u=chain index, v=ring) -> per-row style alternates by v index
             lip = Part('arch', Vg, Tg, st, smooth_angle=55)
             # inner wall: fan at x = xin
@@ -160,6 +225,7 @@ def cut_arches(part, hull, d):
     # any surviving low vertex still inside an arch circle moves out along z to the circle
     used = np.unique(keepT)
     for za in (axle, -axle):
+        Ra, yc = arch_at(d, za)
         for sgn in (1, -1):
             sel = used[(np.sign(V[used, 0]) == sgn) & (np.abs(V[used, 0]) > B - .40)]
             dy = V[sel, 1] - yc; dz = V[sel, 2] - za

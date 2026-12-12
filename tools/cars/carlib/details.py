@@ -167,6 +167,7 @@ def underbody_details(d, lod=0, hull=None):
             if hull is not None:
                 # tip just proud of the bumper surface at this x
                 zs = float(hull.trace(np.array([x, y, -Lh + .8]), np.array([x, y, -Lh - .3]))[2])
-            parts.append(tube(np.array([[x, y, zs - .02], [x, y, zs + .25]]), .038, 12, STYLE['chrome'], name='exhaust'))
-            parts.append(tube(np.array([[x, y, zs - .015], [x, y, zs + .05]]), .030, 12, STYLE['underbody'], name='exhaust_in', caps=True))
+            ns = d.get('exhaust_sides', 12)
+            parts.append(tube(np.array([[x, y, zs - .02], [x, y, zs + .25]]), .038, ns, STYLE['chrome'], name='exhaust'))
+            parts.append(tube(np.array([[x, y, zs - .015], [x, y, zs + .05]]), .030, ns, STYLE['underbody'], name='exhaust_in', caps=True))
     return parts
