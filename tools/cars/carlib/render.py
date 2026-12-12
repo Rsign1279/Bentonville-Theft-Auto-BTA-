@@ -1,9 +1,15 @@
-"""Cycles turntable renders of the assembled car (Blender is Z-up; game is Y-up)."""
+"""Cycles turntable renders of the assembled car (Blender is Z-up; game is Y-up).
+
+Baked AO: parts may carry `ao` (one value per triangle corner, as exported in COLOR_0.B). part_object stores it
+as the corner attribute `ao` (1 where a part has none, like the wheels), and materials(ao=True) darkens the
+base colour by mix(1, ao, AO_WEIGHT) so previews show what the game's baked occlusion does.
+ao_only_materials() shows the attribute itself as flat grey (render with setup_render(flat=True))."""
 import numpy as np
 import bpy
 from .mesh import STYLE, corner_normals
 
 INV = {v: k for k, v in STYLE.items()}
+AO_WEIGHT = .75
 
 
 def to_blender(v):
@@ -15,8 +21,8 @@ def reset():
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
 
-def principled(name, base, metallic=0.0, rough=.5, coat=0.0, coat_rough=.03, emission=None, emit=0.0,
-               transmission=0.0, alpha=1.0, ior=1.45, backface_debug=False):
+def _principled(name, base, metallic=0.0, rough=.5, coat=0.0, coat_rough=.03, emission=None, emit=0.0,
+               transmission=0.0, alpha=1.0, ior=1.45, backface_debug=False, ao=False):
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     nt = m.node_tree
@@ -35,6 +41,16 @@ def principled(name, base, metallic=0.0, rough=.5, coat=0.0, coat_rough=.03, emi
         bsdf.inputs['Emission Strength'].default_value = emit
     if alpha < 1:
         bsdf.inputs['Alpha'].default_value = alpha
+    if ao:
+        # base * mix(1, ao, AO_WEIGHT) = base * (1 - w + w * ao)
+        attr = nt.nodes.new('ShaderNodeAttribute'); attr.attribute_name = 'ao'
+        k = nt.nodes.new('ShaderNodeMath'); k.operation = 'MULTIPLY_ADD'
+        nt.links.new(attr.outputs['Fac'], k.inputs[0])
+        k.inputs[1].default_value = AO_WEIGHT; k.inputs[2].default_value = 1 - AO_WEIGHT
+        mul = nt.nodes.new('ShaderNodeVectorMath'); mul.operation = 'MULTIPLY'
+        mul.inputs[0].default_value = base
+        nt.links.new(k.outputs['Value'], mul.inputs[1])
+        nt.links.new(mul.outputs['Vector'], bsdf.inputs['Base Color'])
     if backface_debug:
         geo = nt.nodes.new('ShaderNodeNewGeometry')
         mix = nt.nodes.new('ShaderNodeMixShader')
@@ -47,10 +63,12 @@ def principled(name, base, metallic=0.0, rough=.5, coat=0.0, coat_rough=.03, emi
     return m
 
 
-def materials(paint, paint2, debug=False, night=False):
+def materials(paint, paint2, debug=False, night=False, ao=True):
     lamp_on = 3.0 if night else .0
     M = {}
     S = STYLE
+    def principled(*args, **kw):
+        return _principled(*args, ao=ao, **kw)
     M[S['paint']] = principled('paint', paint, metallic=.45, rough=.34, coat=1.0, coat_rough=.025, backface_debug=debug)
     M[S['paint2']] = principled('paint2', paint2, metallic=.4, rough=.34, coat=1.0, coat_rough=.03, backface_debug=debug)
     M[S['trim']] = principled('trim', (.028, .029, .03), rough=.62, backface_debug=debug)
@@ -82,7 +100,20 @@ def materials(paint, paint2, debug=False, night=False):
     return M
 
 
-def part_object(name, part, mats, ao_tint=True):
+def ao_only_materials():
+    """One unlit material for every style: emission = the baked AO attribute (view with setup_render(flat=True))."""
+    m = bpy.data.materials.new('ao_only')
+    m.use_nodes = True
+    nt = m.node_tree; nt.nodes.clear()
+    out = nt.nodes.new('ShaderNodeOutputMaterial')
+    attr = nt.nodes.new('ShaderNodeAttribute'); attr.attribute_name = 'ao'
+    em = nt.nodes.new('ShaderNodeEmission'); em.inputs['Strength'].default_value = 1.0
+    nt.links.new(attr.outputs['Fac'], em.inputs['Color'])
+    nt.links.new(em.outputs['Emission'], out.inputs['Surface'])
+    return {sid: m for sid in STYLE.values()}
+
+
+def part_object(name, part, mats):
     v = to_blender(part.v)
     t = part.t
     me = bpy.data.meshes.new(name)
@@ -99,6 +130,9 @@ def part_object(name, part, mats, ao_tint=True):
     cn = corner_normals(part)  # (F,3,3) game space
     cnb = to_blender(cn.reshape(-1, 3))
     me.normals_split_custom_set([tuple(x) for x in cnb])
+    ao = getattr(part, 'ao', None)
+    att = me.attributes.new('ao', 'FLOAT', 'CORNER')
+    att.data.foreach_set('value', (np.ones(3 * len(t)) if ao is None else np.asarray(ao, float)).astype(np.float32))
     ob = bpy.data.objects.new(name, me)
     bpy.context.scene.collection.objects.link(ob)
     return ob
@@ -188,7 +222,8 @@ def camera(name, eye_game, target_game, lens=50):
     return co
 
 
-def setup_render(w=1000, h=560, samples=48):
+def setup_render(w=1000, h=560, samples=48, flat=False):
+    """flat: raw view transform, so an emission of v renders as pixel value v (for ao_only_materials)."""
     sc = bpy.context.scene
     sc.render.engine = 'CYCLES'
     sc.cycles.device = 'CPU'
@@ -206,6 +241,10 @@ def setup_render(w=1000, h=560, samples=48):
         sc.view_settings.look = 'AgX - Medium High Contrast'
     except Exception:
         pass
+    if flat:
+        sc.view_settings.view_transform = 'Raw'
+        sc.view_settings.look = 'None'
+        sc.cycles.use_denoising = False
     sc.render.image_settings.file_format = 'PNG'
 
 

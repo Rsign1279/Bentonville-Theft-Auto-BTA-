@@ -1,12 +1,13 @@
 """Author the original car bodies in Blender's Python module.
 
 Usage: /home/claude/bpyenv/bin/python tools/cars/build_cars.py [--kinds Courier,GT] [--render tag] [--export]
+       [--rays 96] [--views chase,side --lod 1 --ao-only]
 """
 import argparse, json, os, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import numpy as np
-from carlib.mesh import Part, merge, STYLE
+from carlib.mesh import Part, merge, STYLE, drop_degenerate
 from carlib.shape import Hull
 from carlib.greenhouse import Greenhouse
 from carlib.body import build_hull, cut_arches, style_hull
@@ -49,7 +50,10 @@ def build_car(kind, spec, lod):
     ghres = dict(r['gh']); ghres['v_levels'] = v_levels(g, lod)
     ghres['nwin'] = ghres['nwin'][:len(g['side'])]
     gh = Greenhouse(g, ghres)
-    gop, glass, _, _, _ = gh.build(door_side=-1)
+    gop, glass, _, labels, _ = gh.build(door_side=-1)
+    # Greenhouse.build winds the cabin and its panes facing into the cabin; turn them outward so the
+    # corner normals (and the AO rays shot along them) point out of the car like the hull's.
+    gop, glass = untangle(gop.flipped(), glass.flipped(), labels)
     g['a_base_z'] = gh.side_span(g['vb'])[2][0][0]
     style_hull(hp, d, (g['zf0'] - g['bowf'][0], g['zr0'] + g['bowr'][0], g['wb']))
     from carlib.assemble import details
@@ -69,13 +73,59 @@ def build_car(kind, spec, lod):
     return d, opaque, [glass] + G
 
 
+def untangle(gop, glass, labels, fold_min=.001, fold_max=.03):
+    """Collapse the places where a cabin ring doubles back on itself.
+
+    Each ring runs from the front centre rearward down one side to the rear centre and forward up the
+    other, so z must fall, then rise. Where a segment ends ahead of where it starts (the GT's C-pillar
+    meets the roof 1.6 cm "behind" its own front edge, rows above the glass and the whole roof cap behind
+    them) the strip between is a fold: three overlapping layers, the middle one facing into the car, which
+    shades and bakes as a dark line across the roof. Each such vertex is merged into the column it folded
+    back over, so the strip has no area and is dropped (in the cabin and, by index, in the glass).
+    Only steps back of more than fold_min, onto a vertex within fold_max, count: a flat panel's sub-millimetre
+    wobble (the Pickup's cab back) is left alone. Rings without a fold come back unchanged."""
+    n = len(labels)
+    mid = lambda name: [j for j, l in enumerate(labels) if l[0] == name][sum(l[0] == name for l in labels) // 2]
+    fc, rc = mid('front'), mid('rear')
+    # both sides walked from the front centre rearward, so they are treated alike
+    sides = ([j % n for j in range(fc, fc + n + 1)][:(rc - fc) % n + 1],
+             [j % n for j in range(fc, fc - n - 1, -1)][:(fc - rc) % n + 1])
+    rows = len(gop.v) // n
+    remap = np.arange(len(gop.v))
+    for r in range(rows):
+        P = gop.v[r * n:(r + 1) * n]
+        for seq in sides:
+            src = seq[0]
+            for j in seq[1:]:
+                back = P[j, 2] - P[src, 2]
+                if back <= 0:
+                    src = j
+                elif back > fold_min and np.linalg.norm(P[j] - P[src]) < fold_max:
+                    remap[r * n + j] = r * n + src
+    if (remap == np.arange(len(remap))).all():
+        return gop, glass
+    out = []
+    for p in (gop, glass):
+        p = p.copy()
+        p.v[remap != np.arange(len(remap))] = p.v[remap[remap != np.arange(len(remap))]]
+        p.t = remap[p.t]
+        out.append(drop_degenerate(p))
+    return out
+
+
 def wheel_instances(d):
+    """Wheel centres and side signs. d['wheel_x'] = (front, rear) sets each axle's |x| (default: track
+    from the body half-width, the same on both axles)."""
     out = []
     xw = d['B'] - .02 - .1175
-    for z in (d['axle'], -d['axle']):
+    xf, xr = d.get('wheel_x', (xw, xw))
+    for z, xw in ((d['axle'], xf), (-d['axle'], xr)):
         for sgn in (1, -1):
             out.append((np.array([sgn * xw, d['wheel_y'], z]), sgn))
     return out
+
+
+GLASS_RAYS = 16
 
 
 def main():
@@ -88,7 +138,9 @@ def main():
     ap.add_argument('--lod', type=int, default=0)
     ap.add_argument('--size', default='1000x560')
     ap.add_argument('--export', action='store_true')
-    ap.add_argument('--rays', type=int, default=32)
+    ap.add_argument('--rays', type=int, default=96, help='AO rays per vertex, LOD0 and LOD1 (glass uses %d)' % GLASS_RAYS)
+    ap.add_argument('--ao-only', action='store_true', help='render the baked AO as flat grey (no lighting)')
+    ap.add_argument('--no-ao', action='store_true', help='render without baked AO (old preview look)')
     a = ap.parse_args()
     spec = json.load(open(os.path.join(HERE, 'specs.json')))
     if a.export:
@@ -104,11 +156,18 @@ def main():
         if not a.render:
             continue
         R.reset()
+        O, G = merge(opaque), merge(glass)
+        if not a.no_ao:
+            t1 = time.time()
+            preview_ao(kind, spec, a.lod, d, O, G, a.rays)
+            print(kind, 'ao bake', round(time.time() - t1, 1), 's')
         paint = {'Courier': (.06, .16, .32), 'Wagon': (.30, .31, .30), 'Sprint': (.55, .03, .03),
                  'GT': (.62, .63, .64), 'Patrol': (.88, .88, .87), 'Pickup': (.10, .16, .12)}[kind]
-        mats = R.materials(paint, (.02, .03, .05), debug=a.debug)
-        R.part_object(kind + '_body', merge(opaque), mats)
-        R.part_object(kind + '_glass', merge(glass), mats)
+        mats = R.materials(paint, (.02, .03, .05), debug=a.debug, ao=not a.no_ao)
+        if a.ao_only:
+            mats = R.ao_only_materials()
+        R.part_object(kind + '_body', O, mats)
+        R.part_object(kind + '_glass', G, mats)
         for i, (pos, sgn) in enumerate(wheel_instances(d)):
             w = wheel.copy(); c = cal.copy()
             if sgn < 0:
@@ -117,7 +176,7 @@ def main():
             R.part_object('wheel%d' % i, w, mats); R.part_object('cal%d' % i, c, mats)
         R.world_and_lights()
         rw, rh = map(int, a.size.split('x'))
-        R.setup_render(w=rw, h=rh, samples=a.samples)
+        R.setup_render(w=rw, h=rh, samples=a.samples, flat=a.ao_only)
         L = d['length']
         views = {
             'front': ((-4.6, 1.45, 5.6), (0, .62, .25)),
@@ -130,17 +189,35 @@ def main():
             'topq': ((-3.2, 5.2, 3.2), (0, .6, 0)),
             'tailc': ((-2.3, 1.25, -4.3), (-.6, .8, -2.1)),
             'nosec': ((-2.0, 1.0, 4.6), (-.3, .55, 2.1)),
+            # the game's follow camera: 6.04 m behind, 2.26 m up, aimed at 1.1 m, 18 mm lens
+            'chase': ((0.0, 2.26, -6.04), (0, 1.1, 0)),
+            'chase25': ((-6.04 * np.sin(np.radians(25)), 2.26, -6.04 * np.cos(np.radians(25))), (0, 1.1, 0)),
+            # a pedestrian's eye on a parked car 20 m away (the distance LOD1 is drawn at); render with --lod 1
+            'street': ((-20 * np.sin(np.radians(40)), 1.6, 20 * np.cos(np.radians(40))), (0, .7, 0)),
         }
+        lens = {'top': 35, 'chase': 18, 'chase25': 18}
+        tag = a.render + ('_lod%d' % a.lod if a.lod and 'lod' not in a.render else '') + ('_ao' if a.ao_only else '')
         outdir = os.environ.get('CAR_OUT', '/mnt/project-files/bta-redesign/round2/cars')
         for v in a.views.split(','):
             eye, tgt = views[v]
-            cam = R.camera(v, eye, tgt, lens=50 if v != 'top' else 35)
-            path = os.path.join(outdir, f'{kind.lower()}_{a.render}_{v}.png')
+            cam = R.camera(v, eye, tgt, lens=lens.get(v, 50))
+            path = os.path.join(outdir, f'{kind.lower()}_{tag}_{v}.png')
             R.render_to(cam, path)
             print('wrote', path)
 
 
 OUT = os.path.join(HERE, 'out')
+
+
+def preview_ao(kind, spec, lod, d, O, G, rays):
+    """Bake AO exactly as --export does (LOD0 body, wheels and ground as occluders, smoothing, 8-bit) and
+    attach it per corner to the merged body O and glass G for the preview material."""
+    import bpy  # noqa: F401  (makes mathutils importable)
+    from carlib.export import bake, occluder_bvh
+    O0 = O if lod == 0 else merge(build_car(kind, spec['kinds'][CHASSIS.get(kind, kind)], 0)[1])
+    occ = occluder_bvh([O0] + placed_wheels(d, build_wheel(0), build_caliper(0)) + [ground()])
+    O.ao = bake(O, occ, rays=rays)['corner_ao']
+    G.ao = bake(G, occ, rays=GLASS_RAYS)['corner_ao']
 
 
 def placed_wheels(d, wheel, cal):
@@ -174,8 +251,8 @@ def export(kinds, spec, rays):
                 occ = occluder_bvh([O] + placed_wheels(d, w0, c0) + [ground()])
                 bounds = np.concatenate([O.v, G.v])
                 info['bounds'] = dict(min=[round(float(x), 4) for x in bounds.min(0)], max=[round(float(x), 4) for x in bounds.max(0)])
-            bo = bake(O, occ, rays=rays if lod == 0 else max(8, rays // 2))
-            bg = bake(G, occ, rays=8)
+            bo = bake(O, occ, rays=rays)
+            bg = bake(G, occ, rays=GLASS_RAYS)
             meshes += [('body_lod%d' % lod, bo, 'paint'), ('glass_lod%d' % lod, bg, 'glass')]
             info['lods'].append(dict(lod=lod, body='body_lod%d' % lod, glass='glass_lod%d' % lod,
                                      tris=int(O.tri_count + G.tri_count), bodyTris=int(O.tri_count), glassTris=int(G.tri_count)))
