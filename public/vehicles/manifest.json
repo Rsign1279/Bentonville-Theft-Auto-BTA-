@@ -492,22 +492,22 @@
   },
   "Sprint": {
    "file": "sprint.glb",
-   "bytes": 135668,
+   "bytes": 131848,
    "lods": [
     {
      "lod": 0,
      "body": "body_lod0",
      "glass": "glass_lod0",
-     "tris": 15189,
-     "bodyTris": 14037,
-     "glassTris": 1152
+     "tris": 14915,
+     "bodyTris": 13987,
+     "glassTris": 928
     },
     {
      "lod": 1,
      "body": "body_lod1",
      "glass": "glass_lod1",
-     "tris": 3719,
-     "bodyTris": 3555,
+     "tris": 3715,
+     "bodyTris": 3551,
      "glassTris": 164
     }
    ],
@@ -515,11 +515,11 @@
     "min": [
      -1.0013,
      0.14,
-     -2.133
+     -2.1261
     ],
     "max": [
      1.0013,
-     1.3335,
+     1.3337,
      2.1329
     ]
    },
@@ -528,7 +528,7 @@
     {
      "name": "frontLeft",
      "position": [
-      0.7775,
+      0.83,
       0.37,
       1.3005
      ],
@@ -538,7 +538,7 @@
     {
      "name": "frontRight",
      "position": [
-      -0.7775,
+      -0.83,
       0.37,
       1.3005
      ],
@@ -548,7 +548,7 @@
     {
      "name": "rearLeft",
      "position": [
-      0.7775,
+      0.867,
       0.37,
       -1.3005
      ],
@@ -558,7 +558,7 @@
     {
      "name": "rearRight",
      "position": [
-      -0.7775,
+      -0.867,
       0.37,
       -1.3005
      ],
@@ -569,9 +569,9 @@
    "door": {
     "side": -1,
     "hinge": [
-     -0.9141,
+     -0.9351,
      0,
-     0.8325
+     0.8285
     ],
     "axis": [
      0,
@@ -580,28 +580,28 @@
     ],
     "openSign": 1,
     "maxAngle": 1.02,
-    "frontZ": 0.8325,
+    "frontZ": 0.8285,
     "rearZ": -0.43
    }
   },
   "GT": {
    "file": "gt.glb",
-   "bytes": 136148,
+   "bytes": 133816,
    "lods": [
     {
      "lod": 0,
      "body": "body_lod0",
      "glass": "glass_lod0",
-     "tris": 15239,
-     "bodyTris": 14087,
-     "glassTris": 1152
+     "tris": 14983,
+     "bodyTris": 14055,
+     "glassTris": 928
     },
     {
      "lod": 1,
      "body": "body_lod1",
      "glass": "glass_lod1",
-     "tris": 3745,
-     "bodyTris": 3581,
+     "tris": 3691,
+     "bodyTris": 3527,
      "glassTris": 164
     }
    ],
@@ -613,7 +613,7 @@
     ],
     "max": [
      1.0363,
-     1.2638,
+     1.2637,
      2.2096
     ]
    },
@@ -622,7 +622,7 @@
     {
      "name": "frontLeft",
      "position": [
-      0.8125,
+      0.87,
       0.37,
       1.3464
      ],
@@ -632,7 +632,7 @@
     {
      "name": "frontRight",
      "position": [
-      -0.8125,
+      -0.87,
       0.37,
       1.3464
      ],
@@ -642,7 +642,7 @@
     {
      "name": "rearLeft",
      "position": [
-      0.8125,
+      0.8925,
       0.37,
       -1.3464
      ],
@@ -652,7 +652,7 @@
     {
      "name": "rearRight",
      "position": [
-      -0.8125,
+      -0.8925,
       0.37,
       -1.3464
      ],
@@ -663,7 +663,7 @@
    "door": {
     "side": -1,
     "hinge": [
-     -0.9537,
+     -0.973,
      0,
      0.84
     ],
