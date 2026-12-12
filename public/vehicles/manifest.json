@@ -304,7 +304,7 @@
  "kinds": {
   "Courier": {
    "file": "courier.glb",
-   "bytes": 133964,
+   "bytes": 132520,
    "lods": [
     {
      "lod": 0,
@@ -398,7 +398,7 @@
   },
   "Wagon": {
    "file": "wagon.glb",
-   "bytes": 141876,
+   "bytes": 141192,
    "lods": [
     {
      "lod": 0,
@@ -492,7 +492,7 @@
   },
   "Sprint": {
    "file": "sprint.glb",
-   "bytes": 136792,
+   "bytes": 135668,
    "lods": [
     {
      "lod": 0,
@@ -586,22 +586,22 @@
   },
   "GT": {
    "file": "gt.glb",
-   "bytes": 138032,
+   "bytes": 136148,
    "lods": [
     {
      "lod": 0,
      "body": "body_lod0",
      "glass": "glass_lod0",
-     "tris": 15311,
-     "bodyTris": 14159,
+     "tris": 15239,
+     "bodyTris": 14087,
      "glassTris": 1152
     },
     {
      "lod": 1,
      "body": "body_lod1",
      "glass": "glass_lod1",
-     "tris": 3761,
-     "bodyTris": 3597,
+     "tris": 3745,
+     "bodyTris": 3581,
      "glassTris": 164
     }
    ],
@@ -680,7 +680,7 @@
   },
   "Patrol": {
    "file": "patrol.glb",
-   "bytes": 140780,
+   "bytes": 139412,
    "lods": [
     {
      "lod": 0,
@@ -774,7 +774,7 @@
   },
   "Pickup": {
    "file": "pickup.glb",
-   "bytes": 126496,
+   "bytes": 125252,
    "lods": [
     {
      "lod": 0,
