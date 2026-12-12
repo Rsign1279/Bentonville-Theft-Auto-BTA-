@@ -62,6 +62,14 @@ in game. `--ao-only` renders the baked AO alone as flat grey (raw view transform
   Against a 1024-ray reference (same occluders), the per-corner RMS error is .013-.015 at both LODs for
   every kind; round five's 16 shared rays on LOD1 (32 on LOD0, one sample set for every vertex) gave
   .053-.055 (.027-.030).
+  When a design switches a form feature off for LOD1 (`hull_res[1]`, e.g. the GT's and Sprint's
+  `arch_lip=False`), LOD1 is baked against a LOD0 body built with the same switch (`occluder_body`):
+  LOD1's rim otherwise sits just inside LOD0's 8 mm proud rim and bakes a dark ring round every arch
+  (LOD1 roughness 9.2 -> 5.2-5.4). Kinds without such switches use the plain LOD0 body as before.
+- Details that sit on the cabin can read the finished cabin skin and its roof-edge ring from
+  `d['gh']['_cabin']` / `d['gh']['_roof_ring']`; the Sprint's roof spoiler is swept along that edge and
+  rests on the roof skin (a blade overlapping the roof buried roof faces under it: roof AO .78, cabin
+  outward share .94).
 - The greenhouse is lofted facing into the cabin; `build_car` flips it and its glass (`Part.flipped`) so
   normals and AO rays point out of the car (round five baked the roof and pillars from inside the cabin:
   roof AO about .3). `untangle` then collapses the one place a cabin ring doubles back on itself (the GT's

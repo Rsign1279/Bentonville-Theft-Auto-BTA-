@@ -183,13 +183,60 @@ def sprint_fascia():
 
 
 def sprint_extras(hull, d, lod):
-    from carlib.prims import superquadric, rot_x
-    g = d['gh']
-    # roof spoiler lip over the hatch glass header, trailing edge at z -1.30
-    z = -1.225; y = 1.287
-    sp = superquadric((0, y, z), (g['wr'] - .08, .010, .075), .35, .25, 4 if lod == 0 else 2, 12 if lod == 0 else 4,
-                      STYLE_IDS['gloss_black'], name='spoiler', rot=rot_x(-.10))
-    return [sp], []
+    return [roof_spoiler(d['gh'], lod)], []
+
+
+def roof_spoiler(g, lod, half=.58, reach=.062):
+    """Roof spoiler lip carrying the roof line rearward past the hatch glass header.
+
+    Swept along the roof's rear edge (the cabin's v = 1 ring, which bows forward at the sides): the
+    leading edge lies on the roof skin just ahead of the edge, the blade stands ~1 cm proud over it and
+    trails `reach` behind it with a slight kick-up; the ends taper to a point in plan. It sits on the
+    roof rather than in it, so no roof skin is buried under it (a blade overlapping the roof shaded the
+    roof behind the apex black in the baked AO and left its underside facing into the cabin)."""
+    from carlib.mesh import Part, quad_grid, drop_degenerate
+    ring, labels = g['_roof_ring']
+    rear = np.array([ring[j] for j, l in enumerate(labels) if l[0] == 'rear'])
+    rear = rear[np.argsort(rear[:, 0])]
+    cab = g['_cabin']; T = cab.v[cab.t]
+
+    def roof_y(x, z):
+        # highest cabin-skin hit of a vertical ray at (x, z)
+        o = np.array([x, 5.0, z]); dvec = np.array([0, -1.0, 0])
+        e1 = T[:, 1] - T[:, 0]; e2 = T[:, 2] - T[:, 0]
+        p = np.cross(dvec, e2); det = (e1 * p).sum(1)
+        ok = np.abs(det) > 1e-12; inv = np.where(ok, 1 / np.where(ok, det, 1), 0)
+        s = o - T[:, 0]; u = (s * p).sum(1) * inv
+        q = np.cross(s, e1); v = (q * dvec).sum(1) * inv; t = (q * e2).sum(1) * inv
+        hit = ok & (u >= 0) & (u <= 1) & (v >= 0) & (u + v <= 1) & (t > 0)
+        return 5.0 - t[hit].min()
+
+    ns = 11 if lod == 0 else 4
+    xs = half * np.sin(np.linspace(-np.pi / 2, np.pi / 2, ns))
+    # section (dz, dy) from the edge point, leading edge -> top -> trailing tip -> underside
+    if lod == 0:
+        sec = [None, (-.015, .011), (-reach, .013), (-reach + .006, .006), (-.008, .0)]
+    else:
+        sec = [None, (-reach, .013), (-reach + .006, .006), (-.008, .0)]
+    rows = []
+    for x in xs:
+        ze = np.interp(x, rear[:, 0], rear[:, 2]); ye = np.interp(x, rear[:, 0], rear[:, 1])
+        za = ze + .03
+        pts = [(za, roof_y(x, za) + .002)] + [(ze + dz, ye + dy) for dz, dy in sec[1:]]
+        P = np.array([(x, y, z) for z, y in pts])
+        # ends taper to a point in plan and section
+        f = np.sqrt(max(1 - (x / half) ** 4, 0.0))
+        c = P.mean(0)
+        rows.append(c + (P - c) * f)
+    V, Tq = quad_grid(np.array(rows), closed_v=True)
+    sp = drop_degenerate(Part('spoiler', V, Tq, STYLE_IDS['gloss_black'], smooth_angle=50))
+    # wind outward: each face away from the blade's own centre line
+    cen = V[sp.t].mean(1); fn = np.cross(V[sp.t[:, 1]] - V[sp.t[:, 0]], V[sp.t[:, 2]] - V[sp.t[:, 0]])
+    axis = np.array([r.mean(0) for r in rows])
+    mid = np.stack([cen[:, 0], np.interp(cen[:, 0], axis[:, 0], axis[:, 1]), np.interp(cen[:, 0], axis[:, 0], axis[:, 2])], 1)
+    flip = np.einsum('ij,ij->i', fn, cen - mid) < 0
+    sp.t[flip] = sp.t[flip][:, ::-1]
+    return sp
 
 
 def gt(s):

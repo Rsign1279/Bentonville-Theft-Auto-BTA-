@@ -32,13 +32,24 @@ def v_levels(g, lod):
     return sorted(set([0.0, vb - fb, vb, (vb + vt) / 2, vt, vt + ft, 1.0]))
 
 
-def build_car(kind, spec, lod):
+LATTICE = ('nx', 'ny', 'nz')
+
+
+def form_flags(d, lod):
+    """The hull_res switches for a LOD that change form (e.g. arch_lip), not lattice resolution."""
+    return {k: v for k, v in d.get('hull_res', {}).get(lod, {}).items() if k not in LATTICE}
+
+
+def build_car(kind, spec, lod, form_lod=None):
+    """form_lod: build at `lod`'s resolution with another LOD's form switches (an AO occluder for that LOD)."""
     d = DESIGNS[kind](spec)
     # the front door's leading edge stays behind the front wheel opening
     d['door_front'] = min(d['door_front'], d['axle'] - d['arch_r'] - .06)
     hull = Hull(d)
     r = RES[lod]
     hres = dict(r['hull']); hres.update(d.get('hull_res', {}).get(lod, {}))
+    if form_lod is not None:
+        hres.update(form_flags(d, form_lod))
     # lattice stations on the door shut lines keep the driver-door faces exact at every LOD
     d['z_breaks'] = [z for z in (d['door_front'], d['door_mid'], d.get('door_rear')) if z is not None] + d.get('extra_z_breaks', [])
     hp = build_hull(hull, d, hres)
@@ -50,10 +61,14 @@ def build_car(kind, spec, lod):
     ghres = dict(r['gh']); ghres['v_levels'] = v_levels(g, lod)
     ghres['nwin'] = ghres['nwin'][:len(g['side'])]
     gh = Greenhouse(g, ghres)
-    gop, glass, _, labels, _ = gh.build(door_side=-1)
+    gop, glass, GV, labels, gvs = gh.build(door_side=-1)
     # Greenhouse.build winds the cabin and its panes facing into the cabin; turn them outward so the
     # corner normals (and the AO rays shot along them) point out of the car like the hull's.
     gop, glass = untangle(gop.flipped(), glass.flipped(), labels)
+    # for details that sit on the cabin (a roof spoiler): the finished cabin skin and its roof-edge ring
+    n = len(labels)
+    g['_cabin'] = gop
+    g['_roof_ring'] = (GV[(len(gvs) - 1) * n:len(gvs) * n].copy(), labels)
     g['a_base_z'] = gh.side_span(g['vb'])[2][0][0]
     style_hull(hp, d, (g['zf0'] - g['bowf'][0], g['zr0'] + g['bowr'][0], g['wb']))
     from carlib.assemble import details
@@ -215,9 +230,19 @@ def preview_ao(kind, spec, lod, d, O, G, rays):
     import bpy  # noqa: F401  (makes mathutils importable)
     from carlib.export import bake, occluder_bvh
     O0 = O if lod == 0 else merge(build_car(kind, spec['kinds'][CHASSIS.get(kind, kind)], 0)[1])
-    occ = occluder_bvh([O0] + placed_wheels(d, build_wheel(0), build_caliper(0)) + [ground()])
+    occ = occluder_bvh([occluder_body(kind, spec, lod, d, O0)] + placed_wheels(d, build_wheel(0), build_caliper(0)) + [ground()])
     O.ao = bake(O, occ, rays=rays)['corner_ao']
     G.ao = bake(G, occ, rays=GLASS_RAYS)['corner_ao']
+
+
+def occluder_body(kind, spec, lod, d, O0):
+    """The LOD0 body that occludes `lod`'s AO rays. When the LOD switches a form feature off (hull_res,
+    e.g. the GT's and Sprint's LOD1 arch rims without the 8 mm flare), the occluder is the LOD0 body with
+    the same switch: otherwise LOD1's rim vertices sit just inside LOD0's proud rim, every ray from them
+    hits it, and LOD1 bakes a dark ring round each arch that it does not have."""
+    if lod == 0 or form_flags(d, lod) == form_flags(d, 0):
+        return O0
+    return merge(build_car(kind, spec['kinds'][CHASSIS.get(kind, kind)], 0, form_lod=lod)[1])
 
 
 def placed_wheels(d, wheel, cal):
@@ -248,9 +273,10 @@ def export(kinds, spec, rays):
             d, opaque, glass = build_car(kind, spec['kinds'][CHASSIS.get(kind, kind)], lod)
             O = merge(opaque); G = merge(glass)
             if lod == 0:
-                occ = occluder_bvh([O] + placed_wheels(d, w0, c0) + [ground()])
+                O0 = O
                 bounds = np.concatenate([O.v, G.v])
                 info['bounds'] = dict(min=[round(float(x), 4) for x in bounds.min(0)], max=[round(float(x), 4) for x in bounds.max(0)])
+            occ = occluder_bvh([occluder_body(kind, spec, lod, d, O0)] + placed_wheels(d, w0, c0) + [ground()])
             bo = bake(O, occ, rays=rays)
             bg = bake(G, occ, rays=GLASS_RAYS)
             meshes += [('body_lod%d' % lod, bo, 'paint'), ('glass_lod%d' % lod, bg, 'glass')]
