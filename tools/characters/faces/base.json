@@ -1,0 +1,30 @@
+{
+ "commit": "39789d6",
+ "note": "Every face-bake step reads the shipped character files as they were at this commit, so reruns never stack edits.",
+ "pristine": {
+  "atlas-2k.webp": {
+   "bytes": 716542,
+   "sha256": "1021797cab73fc3cfe6007a7daf2e6b4442524fa34af43d3975eea785244bf20"
+  },
+  "atlas-1k.webp": {
+   "bytes": 217724,
+   "sha256": "5dbbcb6868b3a653e862394e3e49fb7dc03084af76b82da55dc48ccb7ca3ae19"
+  }
+ },
+ "encode": {
+  "atlas-2k.webp": {
+   "quality": 92,
+   "alphaQuality": 100,
+   "effort": 6,
+   "smartSubsample": false
+  },
+  "atlas-1k.webp": {
+   "quality": 88,
+   "alphaQuality": 100,
+   "effort": 6,
+   "smartSubsample": false,
+   "from": "pristine 1k plus the composited 2k edit (delta), downsampled"
+  },
+  "note": "The bake's settings except smartSubsample: re-encoding the decoded atlas with sharp YUV costs about 2 KB more than the size ceilings allow once the face edits are in; plain chroma subsampling fits with room (about 1 dB lower PSNR against the source, still far above the gates)."
+ }
+}
