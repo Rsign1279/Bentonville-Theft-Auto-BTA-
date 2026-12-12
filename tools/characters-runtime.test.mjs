@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {SlotAssigner,hysteresis} from '../src/characters/assign.ts';
 import {Locomotion,strideLength,advancePhase,idleToWalk,walkToRun} from '../src/characters/locomotion.ts';
-import {appearanceFor,seedFor,hashString,regionOrder} from '../src/characters/appearance.ts';
+import {appearanceFor,seedFor,hashString,regionOrder,eyeColors} from '../src/characters/appearance.ts';
 
 const manifest=JSON.parse(readFileSync(new URL('../public/characters/manifest.json',import.meta.url),'utf8'));
 const variants=manifest.variants;
@@ -164,7 +164,8 @@ test('appearance is deterministic, police wear the officer, leads wear a lead bo
     assert.deepEqual(a,b);
     assert.ok(variants[a.variant].roles.includes('civilian'));
     assert.equal(a.tints.length,regionOrder.length);
-    assert.equal(a.tints[regionOrder.indexOf('fixed')],0xffffff);
+    // the fixed region's tint is the iris colour (the atlas tints only the grey iris texels)
+    assert.ok(eyeColors.some(([c])=>c===a.tints[regionOrder.indexOf('fixed')]));
     const h=variants[a.variant].height*a.scale;
     assert.ok(h>1.5&&h<1.96,`height ${h}`);
     assert.equal(appearanceFor({seed,cop:true},variants).variant,officer);

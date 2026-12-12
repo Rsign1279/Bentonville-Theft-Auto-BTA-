@@ -24,7 +24,10 @@ export const regionOrder=['skin','top','bottom','shoes','hair','fixed','outer'] 
 
 export type Appearance={
   variant:number;
-  /** sRGB 0xRRGGBB per region in regionOrder; fixed is always white. */
+  /**
+   * sRGB 0xRRGGBB per region in regionOrder. The fixed region (eyes) takes the iris colour: the atlas keeps
+   * sclera and pupils untinted (alpha 128) and tints only the grey iris texels (alpha 255) with it.
+   */
   tints:number[];
   /** Uniform rig scale applied to the variant's true size. */
   scale:number;
@@ -60,6 +63,13 @@ const shoes=[0x2a1f17,0x151515,0xd9d6cf,0x3a2a20,0x55504a,0x1c1612,0x6a4a30];
 // Natural skin tones (sRGB) from deep to light; the atlas carries the detail. The deepest sit a little
 // above measured albedo so faces keep their features in shade under the game's tone mapping.
 const skinTones=[0x573626,0x65402d,0x724834,0x8d5a40,0x9c6c50,0xa8765a,0xb98a6e,0xc4977c,0xcfa083,0xd8aa8c];
+// Iris albedo (sRGB): the atlas iris is neutral grey at half brightness, so this is the iris's mean colour.
+/** The look of every person no palette pick reaches (leads, cast palettes): the round-five baked brown. */
+export const defaultEyeColor=0x452c17;
+/** Eye colours with their share of the street (deep skin tones draw from the browns only). */
+export const eyeColors:readonly (readonly [color:number,weight:number])[]=[
+  [defaultEyeColor,.42],[0x5a3a1e,.2],[0x6e5a30,.1],[0x7a5228,.05],[0x56663a,.06],[0x546e88,.12],[0x6c777e,.05],
+];
 const hairs=[0x0e0a08,0x140e0b,0x2a1d14,0x3a2a1c,0x4f3824,0x6a4a2c,0x8a5a32,0x9c9894,0x1b1715];
 
 /** Moves a game palette colour a little toward a muted real-world fabric value. */
@@ -68,6 +78,15 @@ export function mute(color:number,amount=.22){
   const grey=(r*.3+g*.59+b*.11);
   const f=(c:number)=>Math.max(0,Math.min(255,Math.round(c+(grey-c)*amount)));
   return f(r)<<16|f(g)<<8|f(b);
+}
+
+/** A weighted, seeded iris colour; light eyes only with the lighter half of the skin tones. */
+export function eyeColorFor(seed:number,skin:number){
+  const light=skinTones.indexOf(skin)>=skinTones.length/2;
+  const list=light?eyeColors:eyeColors.slice(0,2);
+  let pick=unit(seed,41)*list.reduce((sum,[,w])=>sum+w,0);
+  for(const [color,weight] of list){pick-=weight;if(pick<0)return color}
+  return list[list.length-1][0];
 }
 
 function pickVariant(request:AppearanceRequest,variants:readonly VariantInfo[]){
@@ -97,12 +116,13 @@ export function appearanceFor(request:AppearanceRequest,variants:readonly Varian
   const info=variants[variant];
   const seed=request.seed;
   const base=(region:string,fallback:number)=>info.tints[region]?hexColor(info.tints[region]):fallback;
-  const tints=regionOrder.map(r=>r==='fixed'?0xffffff:base(r,0x808080));
+  const tints=regionOrder.map(r=>r==='fixed'?defaultEyeColor:base(r,0x808080));
   const choose=<T,>(list:readonly T[],salt:number)=>list[Math.floor(unit(seed,salt)*list.length)%list.length];
   const lead=request.lead,palette=request.palette;
   if(request.cop){
     // Uniform stays the officer's own; only skin and hair vary.
     tints[0]=choose(skinTones,1);tints[4]=choose(hairs,5);
+    tints[5]=eyeColorFor(seed,tints[0]);
   }else if(lead){
     tints[1]=mute(lead.jacket,.12);tints[2]=mute(lead.trousers,.12);
     if(lead.skin!==undefined)tints[0]=lead.skin;
@@ -117,6 +137,7 @@ export function appearanceFor(request:AppearanceRequest,variants:readonly Varian
     if(unit(seed,13)>.35)tints[6]=choose(outers,4);
     if(unit(seed,14)>.6)tints[3]=choose(shoes,6);
     tints[0]=choose(skinTones,1);
+    tints[5]=eyeColorFor(seed,tints[0]);
     const old=info.age==='old';
     if(!old)tints[4]=choose(hairs.slice(0,7),5);
   }

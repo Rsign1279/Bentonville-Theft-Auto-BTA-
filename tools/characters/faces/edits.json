@@ -1,0 +1,77 @@
+{
+ "note": "Written by composite.mjs. Rects are [x0, y0, x1, y1) in 2k atlas texels; the 1k rects are these halved and grown by 2.",
+ "base": "39789d6",
+ "edited2k": [
+  [
+   4,
+   4,
+   522,
+   983
+  ],
+  [
+   1908,
+   1644,
+   2012,
+   1747
+  ],
+  [
+   1612,
+   1874,
+   1662,
+   1925
+  ],
+  [
+   1700,
+   1789,
+   1750,
+   1839
+  ]
+ ],
+ "irisRects2k": [
+  [
+   1612,
+   1874,
+   1662,
+   1925
+  ],
+  [
+   1700,
+   1789,
+   1750,
+   1839
+  ]
+ ],
+ "irisDiscs2k": [
+  [
+   1637.15,
+   1899.48,
+   22.75
+  ],
+  [
+   1724.93,
+   1814.47,
+   22.5
+  ]
+ ],
+ "defaultEyeLinear": [
+  0.0596,
+  0.0249,
+  0.0088
+ ],
+ "pristineAlphaDigest": {
+  "atlas-2k.webp": "ff3d1ae47422537143d338d1ff4b59cf6eeb8dff8085279f9f9f2250ab2c04f9",
+  "atlas-1k.webp": "03e612b661a6f5af9dc4651b0ba4b7594cf317b619f5513fa35d99b1517e39f4"
+ },
+ "shipped": {
+  "atlas-2k.webp": {
+   "bytes": 712764,
+   "sha256": "e0650e156f705e84185d6bd9c6e49b7fa8c5525cb6bc3104a21bc88ef23c50a4",
+   "psnrOutsideEdits": 52.31
+  },
+  "atlas-1k.webp": {
+   "bytes": 216296,
+   "sha256": "28b7744c3d8795a270d60b79c497e61b1f8af8942529d7fffe6dbe64124c8561",
+   "psnrOutsideEdits": 46.83
+  }
+ }
+}
