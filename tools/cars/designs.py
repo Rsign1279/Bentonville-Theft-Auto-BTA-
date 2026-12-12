@@ -133,29 +133,36 @@ def sprint(s):
     L = s['length']; Lh = L / 2; B = s['chassisWidth'] / 2 - .075
     return common(
         s, name='Sprint', klass='sport hatchback (2-door)',
-        floor=.14, sill=.27, shoulder=.78, belt=.89, ytop=1.0, core_top=.57, arch_r=.408,
-        side_lower=[(.09, .90), (.18, .945), (.26, .97), (.34, .985), (.42, .985), (.50, .99), (.60, .998), (.70, 1.0), (.80, .999)],
-        side_upper=[(.80, .999), (.83, .975), (.88, .955), (.95, .92), (1.04, .84)],
-        top=[(-Lh, .78), (-Lh + .04, .895), (-Lh + .10, .92), (-1.90, .925), (-1.80, .92), (-1.70, .91),
-             (.84, .88), (1.00, .855), (1.25, .815), (1.52, .77), (1.78, .725), (1.98, .685), (Lh - .03, .65), (Lh, .615)],
+        floor=.14, sill=.32, shoulder=.79, belt=.89, ytop=1.0, core_top=.57, arch_r=.412,
+        # round six: a sport hatchback on a wide track: flared haunches, rising crease and rocker
+        arch_r_rear=.398, arch_raise=(.006, .012), arch_lip=(0, .008), arch_fit=True, wheel_x=(.83, .867),
+        rocker_top=(.32, .35), hull_res={1: dict(ny=8, nz=28, arch_lip=False)},
+        side_lower=[(.09, .86), (.18, .90), (.26, .925), (.34, .945), (.42, .965), (.50, .985), (.60, .997), (.70, 1.0), (.79, .999)],
+        side_upper=[(.79, .999), (.82, .978), (.87, .952), (.94, .91), (1.04, .82)],
+        top=[(-Lh, .80), (-Lh + .03, .875), (-Lh + .08, .90), (-1.95, .915), (-1.80, .93), (-1.70, .935),
+             (.84, .90), (1.00, .875), (1.25, .835), (1.52, .785), (1.78, .735), (1.98, .69), (Lh - .03, .65), (Lh, .615)],
         lean_front=[(.05, .14), (.15, .09), (.23, .04), (.31, .005), (.42, .0), (.52, .012), (.58, .04), (.63, .085), (.68, .15)],
-        lean_rear=[(.05, .15), (.15, .10), (.24, .04), (.32, .01), (.45, .0), (.66, .0), (.76, .02), (.85, .06), (.92, .11), (.97, .18)],
-        char_lines=[(.52, .012, .28, .045, -1.85, 1.7)],
-        bow_front=.25, bow_rear=.14, corner_front=.28, corner_rear=.26, roll_top=.034,
-        crown=.06, fender_peak=(.085, .03, .74, .55), hood_crease=(.42, .014, 1.1, 1.95), flare_front=.02, flare_rear=.04, taper_front=.05, taper_rear=.035,
+        # raked tail: the rear face leans forward ~9 deg from the valance to the hatch
+        lean_rear=[(.05, .15), (.15, .09), (.24, .035), (.32, .006), (.40, .012), (.50, .028), (.60, .044), (.70, .060), (.78, .074),
+                   (.84, .088), (.89, .11), (.94, .15), (.99, .21)],
+        char_lines=[(.74, .012, .24, .035, -1.85, 1.7, .0169), (.47, -.014, .11, .03, -1.0, .80, .025)],
+        bow_front=.25, bow_rear=.14, corner_front=.28, corner_rear=.24, roll_top=.034,
+        crown=.06, fender_peak=(.07, .05, .74, .55), hood_crease=(.42, .012, 1.1, 1.95), flare_front=.04, flare_rear=.057, taper_front=.05, taper_rear=.03,
         door_front=.92, door_mid=-.43, door_rear=None, door_bottom=.25, rear_doors=False,
-        seat_z=-.10, rear_seat_z=-.86, exhaust_x=(-.10, .10),
-        gh=dict(yb=.88, yr=1.285, roof=VISUAL_ROOF['Sprint'], roof_arch=.06, roof_peak=.12, wb=B - .05, wr=.63, tumble=1.55,
-                zf0=.90, zf1=.02, zr0=-1.74, zr1=-.98, kf=-.16, kr=-.12, wedge=.012, wedge_z=.9, arch=.08,
-                bowf=(.16, .10), bowr=(.18, .12), rcf=(.05, .07), rcr=(.10, .16),
+        seat_z=-.10, rear_seat_z=-.86, exhaust_x=(-.10, .10), exhaust_sides=8,
+        gh=dict(yb=.853, yr=1.30, roof=VISUAL_ROOF['Sprint'], roof_arch=.05, roof_peak=.42, wb=B - .03, wr=.70, tumble=1.55,
+                zf0=.88, zf1=.20, zr0=-1.76, zr1=-1.24, kf=-.16, kr=-.08, wedge=.032, wedge_z=.9, arch=.04,
+                bowf=(.16, .10), bowr=(.12, .06), rcf=(.05, .07), rcr=(.10, .10),
                 vb=.08, vt=.92, frame_b=.03, frame_t=.045,
-                side=[(('A', .07), (-.40, -.42)), ((-.50, -.51), ('C', .26))],
+                side=[(('A', .07), (-.40, -.42)), ((-.50, -.51), ('C', .30, .10))],
                 black_pillars=('pillar1',)),
         det=dict(
             head=dict(s0=.36, s1=1.04, ylo=lerp_fn(.36, 1.04, .585, .605, 1.3), yhi=lerp_fn(.36, 1.04, .645, .68), style=head_style_modern),
-            tail=dict(s0=.30, s1=1.10, ylo=lerp_fn(.30, 1.10, .715, .675), yhi=lerp_fn(.30, 1.10, .855, .875, .8), style=tail_style_modern),
-            fascia=sprint_fascia(), trunk_line=.70, hood_x=.17,
+            # thin, wide tail lamps high on the raked tail
+            tail=dict(s0=.22, s1=1.06, ylo=lerp_fn(.22, 1.06, .805, .80), yhi=lerp_fn(.22, 1.06, .875, .87, .8), style=tail_style_modern),
+            fascia=sprint_fascia(), trunk_line=.70, hood_x=.17, lamp_n=(8, 4),
         ),
+        extras=sprint_extras,
     )
 
 
@@ -167,10 +174,10 @@ def sprint_fascia():
         dict(front=True, s=((-.42, .42), (-.56, .56)), y=(.20, .47), style=S['grille'], lift=.008, skirt=S['gloss_black'], depth=.004, n=(20, 4), name='grille'),
         dict(front=True, s=((.64, .80), (.68, .87)), y=(.22, .44), style=S['grille'], lift=.004, skirt=S['gloss_black'], n=(4, 3), mirror=True, name='side_intake'),
         dict(front=True, s=((-.90, .90), (-.93, .93)), y=(.148, .19), style=S['gloss_black'], lift=.006, skirt=S['trim'], n=(18, 1), name='splitter'),
-        dict(kind='ribbon', front=False, s=(-.32, .32), y=.80, width=.022, lift=.007, style=S['taillamp']),
+        dict(kind='ribbon', front=False, s=(-.24, .24), y=.838, width=.014, lift=.007, style=S['taillamp']),
         dict(front=False, s=((-.185, .185), (-.185, .185)), y=(.505, .695), style=S['gloss_black'], lift=.003, n=(4, 2), name='plate_recess'),
         dict(front=False, s=((-.155, .155), (-.155, .155)), y=(.523, .678), style=S['plate'], lift=.008, skirt=S['gloss_black'], n=(4, 1), name='plate'),
-        dict(front=False, s=((-.72, .72), (-.82, .82)), y=(.15, .345), style=S['trim'], lift=.004, n=(16, 2), name='diffuser'),
+        dict(front=False, s=((-.72, .72), (-.82, .82)), y=(.15, .345), style=S['trim'], lift=.008, n=(16, 2), n1=(4, 3), name='diffuser'),
         dict(kind='ribbon', front=False, s=(.60, .80), y=.37, width=.02, lift=.006, style=S['taillamp'], n=6, mirror=True),
     ]
 
@@ -178,9 +185,10 @@ def sprint_fascia():
 def sprint_extras(hull, d, lod):
     from carlib.prims import superquadric, rot_x
     g = d['gh']
-    z = g['zr1'] - .05; y = g['yr'] + .012
-    sp = superquadric((0, y, z), (g['wr'] - .04, .012, .11), .35, .25, 4 if lod == 0 else 2, 12 if lod == 0 else 6,
-                      STYLE_IDS['gloss_black'], name='spoiler', rot=rot_x(-.14))
+    # roof spoiler lip over the hatch glass header, trailing edge at z -1.30
+    z = -1.225; y = 1.287
+    sp = superquadric((0, y, z), (g['wr'] - .08, .010, .075), .35, .25, 4 if lod == 0 else 2, 12 if lod == 0 else 4,
+                      STYLE_IDS['gloss_black'], name='spoiler', rot=rot_x(-.10))
     return [sp], []
 
 
