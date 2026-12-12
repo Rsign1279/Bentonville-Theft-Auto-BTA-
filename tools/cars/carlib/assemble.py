@@ -118,11 +118,12 @@ def details(hull, d, lod):
     L0 = lod == 0
     Lh = d['length'] / 2; B = d['B']
     h = det['head']
-    o, g = lamp(hull, True, h['s0'], h['s1'], h['ylo'], h['yhi'], 12 if L0 else 4, 5 if L0 else 2,
+    lnu, lnv = det.get('lamp_n', (12, 5)) if L0 else (4, 2)
+    o, g = lamp(hull, True, h['s0'], h['s1'], h['ylo'], h['yhi'], lnu, lnv,
                 h['style'] if L0 else (lambda u, v: np.where(v > .6, STYLE['headlamp'], STYLE['lamp_housing'])), name='head')
     O += o; G += g
     t = det['tail']
-    o, g = lamp(hull, False, t['s0'], t['s1'], t['ylo'], t['yhi'], 12 if L0 else 4, 5 if L0 else 2,
+    o, g = lamp(hull, False, t['s0'], t['s1'], t['ylo'], t['yhi'], lnu, lnv,
                 t['style'] if L0 else (lambda u, v: np.full(u.shape, STYLE['taillamp'])), name='tail')
     O += o; G += g
     # round three: dark surrounds so the clusters read as housings, and a tail lamp reads on red paint
@@ -146,9 +147,17 @@ def details(hull, d, lod):
             O += grille_relief(hull, piece, piece.get('relief_n', 8), det.get('grille_lip', STYLE['gloss_black']),
                                slats=piece.get('slats', 2 if piece.get('name') == 'grille' else 1))
     # rocker trim between the arches
+    from .body import arch_at
     za = d['axle'] - d['arch_r'] - .01
+    zr = d['axle'] - arch_at(d, -d['axle'])[0] - .01
+    rk = d.get('rocker_top')
+    if rk:
+        # the dark rocker rises toward the rear: rk = (top at the front arch, top at the rear arch)
+        ytop = lambda z: rk[1] + (rk[0] - rk[1]) * np.clip((z + zr) / (za + zr), 0, 1)
+    else:
+        ytop = d['sill']
     for sgn in (1, -1):
-        P, N, Z, Y = side_grid(hull, sgn, -za, za, d['floor'] + .015, d['sill'], 10 if L0 else 3, 2 if L0 else 1)
+        P, N, Z, Y = side_grid(hull, sgn, -zr, za, d['floor'] + .015, ytop, 10 if L0 else 3, 2 if L0 else 1)
         O += patch_from_grid(P, N, .003, np.full((P.shape[0] - 1, P.shape[1] - 1), STYLE['trim']), 'rocker')
     if d.get('arch_trim'):
         O += arch_trim(hull, d, L0)
@@ -168,11 +177,13 @@ def details(hull, d, lod):
 
 def arch_trim(hull, d, L0):
     """Unpainted cladding band around each wheel opening (crossover style)."""
-    w = d['arch_trim']; Ra = d['arch_r']; yc = d['wheel_y']; out = []
+    from .body import arch_at
+    w = d['arch_trim']; out = []
     na, nr = (22, 2) if L0 else (8, 1)
     a = np.linspace(-.12, np.pi + .12, na + 1)
-    r = np.linspace(Ra + .004, Ra + w, nr + 1)
     for za in (d['axle'], -d['axle']):
+        Ra, yc = arch_at(d, za)
+        r = np.linspace(Ra + .004, Ra + w, nr + 1)
         for sgn in (1, -1):
             # the band flares out at the bottom ends so it meets the rocker trim
             Z = za + np.cos(a)[:, None] * r[None, :]

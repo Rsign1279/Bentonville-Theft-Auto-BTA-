@@ -71,7 +71,12 @@ class Hull:
             band = smoothstep(.30, .52, y) * (1 - smoothstep(self.shoulder - .02, self.shoulder + .10, y))
             w = w + amp * np.exp(-((z - za) / spread) ** 2) * band
         # crisp horizontal character lines: lit ridge above, shadowed undercut below
-        for (yl, amp, su, sd, z0, z1) in d.get('char_lines', ()):
+        for line in d.get('char_lines', ()):
+            yl, amp, su, sd, z0, z1 = line[:6]
+            if len(line) > 6 and line[6]:
+                # sloped line: height yl at the front end z1, rising by line[6] per metre toward z0
+                yl = yl + line[6] * (z1 - np.clip(z, z0, z1))
+            # a negative amp cuts a scallop (soft upper edge, crisp lower lip) instead of a ridge
             dy = y - yl
             ridge = np.where(dy >= 0, np.clip(1 - dy / su, 0, 1), np.clip(1 + dy / sd, 0, 1) ** 2)
             span = smoothstep(z0 - .25, z0 + .1, z) * (1 - smoothstep(z1 - .1, z1 + .25, z))
@@ -176,7 +181,7 @@ class Hull:
         return res.reshape(shp + (3,))
 
     # -- lattice mesher -------------------------------------------------------
-    def mesh(self, nx, ny, nz, zdens, ydens, core):
+    def mesh(self, nx, ny, nz, zdens, ydens, core, ywarp=None):
         d = self.d; Lh = self.Lh; B = self.B
         x0, x1 = -B - .08, B + .08
         y0, y1 = d['floor'] - .06, d['ytop'] + .06
@@ -213,6 +218,9 @@ class Hull:
                 quads.append((vid(i, j, nz), vid(i + 1, j, nz), vid(i + 1, j + 1, nz), vid(i, j + 1, nz))); tags.append(2)
                 quads.append((vid(i, j, 0), vid(i, j + 1, 0), vid(i + 1, j + 1, 0), vid(i + 1, j, 0))); tags.append(3)
         P = np.array(pts)
+        if ywarp is not None:
+            # lattice rows bend to follow sloped character lines
+            P[:, 1] = ywarp(P[:, 1], P[:, 2])
         cx, cy0, cy1, cz = core
         O = np.stack([np.clip(P[:, 0], -cx, cx), np.clip(P[:, 1], cy0, cy1), np.clip(P[:, 2], -cz, cz)], -1)
         S = self.trace(O, P)

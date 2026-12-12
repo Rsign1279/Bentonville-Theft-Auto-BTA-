@@ -48,7 +48,9 @@ class Greenhouse:
         vv = np.clip((v - g['vb']) / (g['vt'] - g['vb']), 0, 1)
         def at(e):
             if isinstance(e[0], str):
-                return (zs0 - e[1]) if e[0] == 'A' else (zs1 + e[1])
+                # ('A', w) / ('C', w): constant pillar width; ('A', w_bottom, w_top) tapers it
+                w = e[1] if len(e) < 3 else lerp(e[1], e[2], vv)
+                return (zs0 - w) if e[0] == 'A' else (zs1 + w)
             return lerp(e[0], e[1], vv)
         out = []
         for a, b in g['side']:
