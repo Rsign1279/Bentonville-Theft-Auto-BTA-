@@ -54,8 +54,10 @@ in-world calls use authored dialogue.
 ### Voices and subtitles
 
 **Story voices** in Settings controls campaign speech independently of the vehicle radio.
-Each scripted exchange has on-screen text. The voice director reads the same lines with
-locally installed English speech voices where the browser allows playback. Use **Replay voice**
+Each scripted exchange has on-screen text. Every spoken line has a recorded clip (one small MP3
+per line in `public/voices/`, loaded only when the line plays, with the next line loaded early).
+Where a clip is missing or cannot play, the voice director falls back to locally installed
+English speech voices where the browser allows playback. Use **Replay voice**
 if the browser asks for a direct tap or click. Captions stay available on devices without
 a local English voice. The director uses
 different speaking rates and pitches for the cast. Available voices depend on the device.

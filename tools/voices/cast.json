@@ -1,0 +1,91 @@
+{
+  "_note": "Kokoro-82M voice and speed per speaker key (lowercased speaker name). Edit and rerun npm run bake:voices; only changed lines are re-recorded if you delete their files.",
+  "raul": {
+    "voice": "am_michael",
+    "speed": 0.97
+  },
+  "samantha": {
+    "voice": "af_heart",
+    "speed": 1.03
+  },
+  "maya torres": {
+    "voice": "af_kore",
+    "speed": 0.98
+  },
+  "nora whitfield": {
+    "voice": "bf_emma",
+    "speed": 0.95
+  },
+  "theo park": {
+    "voice": "am_puck",
+    "speed": 1.06
+  },
+  "jules avery": {
+    "voice": "af_river",
+    "speed": 0.97
+  },
+  "rosa delgado": {
+    "voice": "af_bella",
+    "speed": 0.98
+  },
+  "ada hollis": {
+    "voice": "bf_isabella",
+    "speed": 0.92
+  },
+  "wes carter": {
+    "voice": "am_fenrir",
+    "speed": 0.98
+  },
+  "eli mercer": {
+    "voice": "am_onyx",
+    "speed": 0.92
+  },
+  "inez flores": {
+    "voice": "af_aoede",
+    "speed": 1.0
+  },
+  "willa boone": {
+    "voice": "af_sky",
+    "speed": 1.04
+  },
+  "cal moreno": {
+    "voice": "am_eric",
+    "speed": 0.94
+  },
+  "leah webb": {
+    "voice": "af_jessica",
+    "speed": 1.04
+  },
+  "ben ortiz": {
+    "voice": "am_liam",
+    "speed": 0.98
+  },
+  "priya shah": {
+    "voice": "af_nova",
+    "speed": 1.06
+  },
+  "devon mills": {
+    "voice": "am_echo",
+    "speed": 0.97
+  },
+  "marisol keene": {
+    "voice": "af_sarah",
+    "speed": 0.92
+  },
+  "emerson vega": {
+    "voice": "af_alloy",
+    "speed": 1.04
+  },
+  "narrator": {
+    "voice": "bm_george",
+    "speed": 0.92
+  },
+  "dispatch": {
+    "voice": "af_sarah",
+    "speed": 1.05
+  },
+  "patrol": {
+    "voice": "am_fenrir",
+    "speed": 1.02
+  }
+}

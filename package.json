@@ -20,7 +20,8 @@
     "load:online": "node tools/online-load.mjs",
     "verify:online": "node tools/verify-online.mjs",
     "bake:characters": "node tools/characters/bake.mjs",
-    "bake:cars": "node tools/cars/build.mjs"
+    "bake:cars": "node tools/cars/build.mjs",
+    "bake:voices": "python3 -I tools/voices/generate.py"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.19.3",
