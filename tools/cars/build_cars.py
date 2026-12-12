@@ -72,9 +72,10 @@ def build_car(kind, spec, lod):
 def wheel_instances(d):
     out = []
     xw = d['B'] - .02 - .1175
-    for z in (d['axle'], -d['axle']):
+    xf, xr = d.get('wheel_x', (xw, xw))
+    for z, x in ((d['axle'], xf), (-d['axle'], xr)):
         for sgn in (1, -1):
-            out.append((np.array([sgn * xw, d['wheel_y'], z]), sgn))
+            out.append((np.array([sgn * x, d['wheel_y'], z]), sgn))
     return out
 
 
