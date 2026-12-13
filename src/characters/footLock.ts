@@ -12,7 +12,6 @@
 // more (a fast stride, a long gap between poses) is drawn in to the leg's reach instead of
 // leaving the foot short of it.
 import * as T from 'three';
-import {solveTwoBone} from './ik';
 import type {BoneMap} from './pose';
 
 /** A pin is let go when the clip's foot has moved this far from it (a turn on the spot, a shove). */
@@ -24,7 +23,8 @@ export const maxPinOffset=.25;
 export const settleSpeed=[.35,.3] as const;
 
 const ball=new T.Vector3(),ankle=new T.Vector3(),knee=new T.Vector3(),hip=new T.Vector3(),target=new T.Vector3(),pole=new T.Vector3();
-const footWorld=new T.Quaternion(),parentWorld=new T.Quaternion();
+const u=new T.Vector3(),side=new T.Vector3(),bend=new T.Vector3(),from=new T.Vector3(),to=new T.Vector3(),scale=new T.Vector3();
+const thighWorld=new T.Quaternion(),calfWorld=new T.Quaternion(),footWorld=new T.Quaternion(),turn=new T.Quaternion(),q=new T.Quaternion();
 
 type Pin={pinned:boolean;released:boolean;x:number;z:number;lastX:number;lastZ:number;hold:number};
 
@@ -60,7 +60,7 @@ export class FootLock {
       const s=i===0?'l':'r',pin=this.pins[i],weight=i===0?left:right;
       const thigh=bones[`thigh_${s}`],calf=bones[`calf_${s}`],foot=bones[`foot_${s}`],toe=bones[`ball_${s}`];
       if(!thigh||!calf||!foot||!toe)return;
-      toe.getWorldPosition(ball);
+      ball.setFromMatrixPosition(toe.matrixWorld);
       const groundSpeed=Math.hypot(ball.x-pin.lastX,ball.z-pin.lastZ)/Math.max(dt,1e-4);
       pin.lastX=ball.x;pin.lastZ=ball.z;
       if(weight<.5){pin.pinned=pin.released=false;continue}
@@ -85,7 +85,7 @@ export class FootLock {
       if(!pin.pinned)continue;
       const thigh=bones[`thigh_${s}`],calf=bones[`calf_${s}`],foot=bones[`foot_${s}`],toe=bones[`ball_${s}`];
       if(!thigh||!calf||!foot||!toe)return;
-      toe.getWorldPosition(ball);
+      ball.setFromMatrixPosition(toe.matrixWorld);
       this.bend(group,thigh,calf,foot,pin,false);
     }
   }
@@ -98,13 +98,16 @@ export class FootLock {
     if(posed&&dx*dx+dz*dz>maxPinOffset*maxPinOffset){pin.pinned=false;pin.released=true;return}
     if(dx*dx+dz*dz<1e-8)return;
     const hold=pin.hold;
-    foot.getWorldPosition(ankle);
-    calf.getWorldPosition(knee);
-    thigh.getWorldPosition(hip);
+    // World matrices are current here (the rig updates them before the lock), so read them
+    // directly rather than walking the parent chain for every joint (round seven: half the
+    // cost of the lock).
+    ankle.setFromMatrixPosition(foot.matrixWorld);
+    knee.setFromMatrixPosition(calf.matrixWorld);
+    hip.setFromMatrixPosition(thigh.matrixWorld);
     target.set(ankle.x+dx*hold,ankle.y,ankle.z+dz*hold);
     // Keep the pin within the leg's reach: drawn in towards the hip, it creeps with the body
     // rather than the foot stopping short of it.
-    const reach=(hip.distanceTo(knee)+knee.distanceTo(ankle))*.999;
+    const upper=hip.distanceTo(knee),lower=knee.distanceTo(ankle),reach=(upper+lower)*.999;
     const hx=target.x-hip.x,hy=target.y-hip.y,hz=target.z-hip.z,flat=hx*hx+hz*hz;
     if(flat+hy*hy>reach*reach&&reach*reach>hy*hy&&flat>1e-8){
       const scale=Math.sqrt((reach*reach-hy*hy)/flat);
@@ -114,10 +117,46 @@ export class FootLock {
     }
     // Keep the knee bending the way the clip bends it: pole ahead of the knee, in the body's forward.
     pole.set(0,0,1).applyQuaternion(group.quaternion).add(knee);
-    foot.getWorldQuaternion(footWorld);
-    solveTwoBone(thigh,calf,foot,target,pole,1);
-    calf.getWorldQuaternion(parentWorld);
-    foot.quaternion.copy(parentWorld.invert().multiply(footWorld));
-    foot.updateMatrixWorld(true);
+    solveLeg(thigh,calf,foot,upper,lower,target,pole);
   }
+}
+
+/**
+ * Two-bone IK of a leg (ik.ts solveTwoBone at full weight, for a chain whose world matrices are
+ * current, with hip, knee and ankle already read): the knee goes on the circle the two lengths
+ * allow, on the pole's side, each bone turns by the smallest rotation, and the foot keeps its
+ * world orientation. One matrix decompose and one subtree update per leg.
+ */
+function solveLeg(thigh:T.Bone,calf:T.Bone,foot:T.Bone,upper:number,lower:number,goal:T.Vector3,pole:T.Vector3){
+  if(upper<1e-5||lower<1e-5)return;
+  u.subVectors(goal,hip);
+  if(u.lengthSq()<1e-10)return;
+  const reach=Math.max(Math.abs(upper-lower)+1e-4,Math.min(u.length(),(upper+lower)*.999));
+  u.normalize();
+  side.subVectors(pole,hip);side.addScaledVector(u,-side.dot(u));
+  if(side.lengthSq()<1e-10){side.subVectors(knee,hip);side.addScaledVector(u,-side.dot(u))}
+  if(side.lengthSq()<1e-10)return;
+  side.normalize();
+  const cos=Math.max(-1,Math.min(1,(upper*upper+reach*reach-lower*lower)/(2*upper*reach)));
+  bend.copy(hip).addScaledVector(u,upper*cos).addScaledVector(side,upper*Math.sqrt(1-cos*cos));
+  // World rotations from the thigh's (uniform scale): child = parent * local.
+  thigh.matrixWorld.decompose(to,thighWorld,scale);
+  calfWorld.multiplyQuaternions(thighWorld,calf.quaternion);
+  footWorld.multiplyQuaternions(calfWorld,foot.quaternion);
+  const parentWorld=q.copy(thigh.quaternion).invert().premultiply(thighWorld);
+  // Thigh: knee onto the bend point. The ankle turns with it about the hip.
+  from.subVectors(knee,hip).normalize();to.subVectors(bend,hip).normalize();
+  turn.setFromUnitVectors(from,to);
+  thighWorld.premultiply(turn);calfWorld.premultiply(turn);
+  ankle.sub(hip).applyQuaternion(turn).add(hip);
+  thigh.quaternion.copy(parentWorld).invert().multiply(thighWorld);
+  // Calf: ankle onto the goal along the solved reach.
+  from.subVectors(ankle,bend);to.copy(hip).addScaledVector(u,reach).sub(bend);
+  if(from.lengthSq()>1e-12&&to.lengthSq()>1e-12){
+    turn.setFromUnitVectors(from.normalize(),to.normalize());
+    calfWorld.premultiply(turn);
+  }
+  calf.quaternion.copy(thighWorld).invert().multiply(calfWorld);
+  foot.quaternion.copy(calfWorld).invert().multiply(footWorld);
+  thigh.updateMatrixWorld(true);
 }
