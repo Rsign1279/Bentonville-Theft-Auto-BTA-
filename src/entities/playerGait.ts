@@ -17,6 +17,8 @@ type RigState = Omit<Writable<PlayerRig>,'feet'|'hands'>&{
 type Motion = {
   crouch:number;headBob:number;sway:number;roll:number;pitch:number;swing:number;counterYaw:number;
   hips:number;hipRoll:number;elbow:number;gaze:number;leap:number;launch:number;
+  /** Push-off arm swing (rad, positive back), primitive body only. */
+  arms:number;
 };
 type Foot = {
   x:number;y:number;z:number;yaw:number;pitch:number;
@@ -45,6 +47,18 @@ const SHIN = .435;
 const SOCKET = .045;
 /** Running keeps the legs hung from the hip point (round four's running stride was tuned that way). */
 const socket = (speed:number) => SOCKET*(1-blend(2.15,4.15,speed));
+/** How much of an unhurried upright walk the gait is in: 0 standing, jogging or crouched, 1 at a walk. */
+const walking = (speed:number,crouch:number) => blend(.2,1.1,speed)*(1-blend(1.93,3.85,speed))*(1-crouch);
+/**
+ * Round seven: the walk still sat on bent knees at mid-stance (about 44 degrees on the stance leg,
+ * 29 on average). The legs reach straight at mid-stance, but the pelvis was held down there by the
+ * other foot, just lifted off far behind, and then climbed back too slowly. While walking, that
+ * foot now folds up (rises) instead of pulling the pelvis down (up to WALK_FOLD m), the pelvis
+ * rises faster (WALK_RISE more per second), and the stance is a little shorter (WALK_STANCE of the
+ * cycle), so the trailing foot is not as far back when it lifts. A higher hip socket was tried and
+ * changes nothing: the pelvis is reach-limited there, so it only sinks by the same amount.
+ */
+const WALK_FOLD = .1, WALK_RISE = 16, WALK_STANCE = .03;
 /** Forward carriage (rad) of the primitive body's chest and head once walking. */
 const WALK_CARRIAGE = .055;
 /**
@@ -58,7 +72,18 @@ const STRIDE_LEAD = .47, WALK_LEAD_BACK = .08;
  * out of a stride) and springs up over LAUNCH_TIME seconds while the pushing feet stay on the
  * ground until the legs are straight, toes last. Hidden in the rise; physics and timing unchanged.
  */
-const LAUNCH_DIP = .13, LAUNCH_TIME = .13, PUSH_TIME = .1;
+const LAUNCH_DIP = .17, LAUNCH_TIME = .18, PUSH_TIME = .1;
+/**
+ * The arms of the push-off (rad, positive swings them back): back behind the hips on the takeoff
+ * frame, then up and forward through the rise (round seven; it read as a stiff accent before).
+ * Scaled like the dip, so a running jump keeps most of its stride arms.
+ */
+const LAUNCH_ARMS_BACK = .55, LAUNCH_ARMS_UP = -1.25;
+function launchArms(age:number){
+  if(!(age<.7))return 0;
+  const up=smooth(clamp((age-.03)/.17,0,1)),settle=smooth(clamp((age-.28)/.4,0,1));
+  return LAUNCH_ARMS_BACK*(1-up)+LAUNCH_ARMS_UP*up*(1-settle);
+}
 /** Forward lean (rad per metre of dip) of the push-off: chest over the toes. */
 const LAUNCH_LEAN = 1.9;
 /** Straight-leg reach from the hip socket to the ankle, a little short of full length. */
@@ -147,7 +172,7 @@ function limitSwingReach(f:Foot,x:number,z:number,limit:number) {
   f.y=Math.max(f.y,.035);
 }
 function motion():Motion {
-  return {crouch:0,headBob:0,sway:0,roll:0,pitch:0,swing:0,counterYaw:0,hips:.928,hipRoll:0,elbow:.27,gaze:0,leap:0,launch:0};
+  return {crouch:0,headBob:0,sway:0,roll:0,pitch:0,swing:0,counterYaw:0,hips:.928,hipRoll:0,elbow:.27,gaze:0,leap:0,launch:0,arms:0};
 }
 
 export class PlayerGait {
@@ -186,6 +211,8 @@ export class PlayerGait {
   private previousShown = .07;
   private speed = 0;
   private previousSpeed = 0;
+  /** Per foot, the pelvis height its leg reaches straight while it folds (Infinity otherwise; scratch). */
+  private readonly fold = [0,0];
   private readonly hand = [{x:0,y:0,z:0},{x:0,y:0,z:0}];
   private readonly rigState:RigState = {
     x:0,y:0,z:0,yaw:0,ground:0,hip:.928,crouch:0,roll:0,pitch:0,sway:0,counterYaw:0,gaze:0,hipRoll:0,headBob:0,
@@ -236,7 +263,7 @@ export class PlayerGait {
     motion.crouch=LERP(motion.crouch,+crouch,filter);
     const brisk=blend(1.93,3.85,speed);
     const stride=LERP(.74+.435*speed,.69+.43*speed-.34*sprint,brisk)*(1-.18*motion.crouch);
-    const stance=.612-run*.218-sprint*.115+motion.crouch*.065;
+    const stance=.612-run*.218-sprint*.115+motion.crouch*.065-WALK_STANCE*walking(speed,motion.crouch);
     const frequency=moving?speed/stride:0;
     this.idleTime+=dt;
     this.replantDelay=Math.max(0,this.replantDelay-dt);
@@ -464,9 +491,11 @@ export class PlayerGait {
 
     if(!airborne)this.launchAge=Infinity;
     motion.launch=this.launchDip();
+    // A short hop that lands mid-swing lets the arms settle instead of snapping back.
+    motion.arms=airborne?launchArms(this.launchAge)*this.launchPeak/LAUNCH_DIP:LERP(motion.arms,0,filter);
     const pelvis=.928-motion.crouch*.217-run*.029-sprint*.048+bob-this.landing+breathing*.003;
     let reachLimit=Infinity;
-    const width=.109;
+    const width=.109,walk=walking(speed,motion.crouch);
     for(let i=0;i<2;i++){
       const f=this.feet[i],side=i*2-1,dx=f.x-root.x,dz=f.z-root.z;
       const lateral=dx*cs-dz*sn-side*width-motion.sway;
@@ -478,18 +507,30 @@ export class PlayerGait {
       const ankle=ANKLE+f.y+f.ground-floor
         +(ANKLE*(Math.cos(f.pitch)-1)+pivot*Math.sin(f.pitch))*planted;
       const reach=(THIGH+SHIN-.008)**2-lateral*lateral-forward*forward;
-      reachLimit=Math.min(reachLimit,ankle+Math.sqrt(Math.max(.32,reach))-side*Math.sin(motion.hipRoll)*width-socket(speed)+motion.launch);
+      const limit=ankle+Math.sqrt(Math.max(.32,reach))-side*Math.sin(motion.hipRoll)*width-socket(speed)+motion.launch;
+      // A walking foot that has just lifted off behind the body folds up at the knee (below) rather
+      // than holding the pelvis down on the stance leg's bent knee.
+      const folding=!airborne&&f.stepping&&f.catchUp===0&&forward<0?walk:0;
+      this.fold[i]=folding>0?limit:Infinity;
+      reachLimit=Math.min(reachLimit,limit+folding*WALK_FOLD);
     }
     const height=Math.min(pelvis,reachLimit);
-    const verticalResponse=height<motion.hips?18:12;
+    const verticalResponse=height<motion.hips?18:12+WALK_RISE*walk;
     motion.hips=Math.min(reachLimit+.042,LERP(motion.hips,height,-Math.expm1(-dt*verticalResponse)));
+    if(walk>0)for(let i=0;i<2;i++){
+      const f=this.feet[i],short=motion.hips-this.fold[i];
+      if(short>0)f.y+=Math.min(short,WALK_FOLD*walk);
+    }
   }
 
-  /** The push-off's pelvis dip (m): deepest on the takeoff frame, gone by LAUNCH_TIME. */
+  /**
+   * The push-off's pelvis dip (m): deepest on the takeoff frame, gone by LAUNCH_TIME. It eases out
+   * (held low over the first frames, then springing up) rather than falling away at once, so the
+   * crouch shows for a few frames even though the body is already rising.
+   */
   private launchDip(){
     if(!(this.launchAge<LAUNCH_TIME))return 0;
-    const t=1-this.launchAge/LAUNCH_TIME;
-    return this.launchPeak*t*t;
+    return this.launchPeak*(1-smooth(this.launchAge/LAUNCH_TIME));
   }
 
   /**
@@ -659,6 +700,7 @@ export class PlayerGait {
     const swing=LERP(a.swing,b.swing,alpha);
     const twist=LERP(a.counterYaw,b.counterYaw,alpha)+(gesture?.twist??0)*gestureAmount;
     const elbowFlex=LERP(a.elbow,b.elbow,alpha);
+    const launchSwing=LERP(a.arms,b.arms,alpha);
     const cs=Math.cos(root.yaw),sn=Math.sin(root.yaw);
     const {trousers:pants,jacket:shirt,pack:bag,cap,trim:jacketShade}=appearance;
     const skin=appearance.skin??skins[appearance.variant%skins.length],lining=0xdeb88c,shoe=0x393b37;
@@ -755,7 +797,7 @@ export class PlayerGait {
       if(appearance.backpack!==false)m.part('cloth',chestX+side*.135,chestY+.041,chestZ+.145,.04,.298,.017,bag,lean,-twist,roll);
       const shoulderX=chestX+side*.234,shoulderY=chestY+.135+side*roll*.13;
       const shoulderZ=chestZ+side*twist*.23;
-      const naturalArm=-side*swing-crouch*.23-lean*.20;
+      const naturalArm=-side*swing-crouch*.23-lean*.20+launchSwing;
       const arm=gesture?LERP(naturalArm,i===0?gesture.left:gesture.right,gestureAmount):naturalArm;
       const normalBend=elbowFlex+Math.abs(swing)*.21+crouch*.17;
       const bend=arm-(gesture?LERP(normalBend,gesture.elbow,gestureAmount):normalBend);

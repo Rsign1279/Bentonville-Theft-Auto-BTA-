@@ -100,16 +100,17 @@ test('all four existing leads retain their Phase 3 walking and seated render buf
   // Transforms and tints captured from 5228c5e before the avatar renderer changes; walking
   // buffers re-captured after the gait recovery fix (a recovery step now restarts the stride),
   // and again after the round-four running swing and recovery-step changes, and again in round
-  // five for the upright walk (raised hip sockets, forward carriage, earlier heel-off); seated
-  // buffers are unchanged.
+  // five for the upright walk (raised hip sockets, forward carriage, earlier heel-off), and again
+  // in round seven for the straighter walking stance leg (trailing foot folds, pelvis rises
+  // faster, shorter stance; intentional walk pose change only); seated buffers are unchanged.
   const expected = {
-    rowan: ['ee27ae76309095692e8a9cb90fae9fcb88346f4d6c93549b4de6bcf87a2c4783',
+    rowan: ['969483977209bfda5bff8ef31290de9af623a7dac15f52a5cd2543da3a79ace8',
       '2078d7f9fbf19943d22418969a41c364387adc4d7ff95591f5709f358eb8f349'],
-    drew: ['84de2a7523d00ba7eee43a75bb715c6c4dd0efa347aadf07eb075015fcb249ac',
+    drew: ['dafe4b8b2fd0c7ad5632df2f409e488429d9b4f00eefddda5290595c79024b03',
       'ec40f5c0ea0c9c807d4fbd2f020b7c5e2ff52ecff008b1ce50530f11850a7d60'],
-    raul: ['1cd6529dab4fa7b5be4c2eb1a72ad1e8089b10adfae125f345c11fed1b73df1a',
+    raul: ['78f0c3dc18b0c4bc63749617cd1236413be3ba466b493d5c8114ac0575de9b4e',
       'd9ca159cb0f2bac3e8de9a3e3c5c7d1591883629235cc6c284a7ae5670815cfc'],
-    samantha: ['e02d1ea372e4ec4b48893347e2156239f70ec960825cf8cbb5a8f642e1e12c2a',
+    samantha: ['ca2a17b245e04248cb0f52d1cae10823e220016f1be153bb41e7a6b293baf8ba',
       'c10deb9907cf60b9dc7dced4423353f14e7df4de46a0138155b5b6ec597c3a3b'],
   };
   for (const look of Object.values({...regionalLeads, ...leadLooks})) {
