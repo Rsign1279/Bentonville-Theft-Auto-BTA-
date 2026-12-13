@@ -56,7 +56,9 @@ type Item={b:Bucket;m:Float32Array;c:T.Color;cell:number;radius:number;variant?:
 type Tier='items'|'detail'|'mid'|'proxy'
 type Chunk={x:number;z:number;items:Item[];detail:Item[];mid:Item[];proxy:Item[];bounds:T.Box3}
 /** Packed copy of a chunk list for Fabric.stream: position, facing axis, radius, flags and bucket per item. */
-type StreamPack={n:number;pos:Float32Array;radius:Float64Array;flags:Uint8Array;owner:Uint16Array}
+type StreamPack={n:number;pos:Float32Array;radius:Float64Array;flags:Uint8Array;owner:Uint16Array
+  /** Per bucket present in the list: its index, a box holding all its items there, and whether any can move. */
+  spanOwner:Uint16Array;span:Float64Array;spanLive:Uint8Array}
 /** Fabric chunks by cell (stream): layers base and premium; cell (i,j) at (i-i0)*h+j-j0. */
 type ChunkGrid={i0:number;i1:number;j0:number;j1:number;h:number;sizes:number[];layers:[(Chunk|undefined)[],(Chunk|undefined)[]]}
 const PACK_FACADE=1,PACK_TILE=2,PACK_FLAT=4,PACK_VARIANT=8,PACK_LIVE=16
@@ -229,6 +231,21 @@ export class Fabric implements BreakawayView {
   private readonly packs=new WeakMap<Item[],StreamPack>()
   private readonly packOwners:Bucket[]=[]
   private readonly packOwnerIndex=new Map<Bucket,number>()
+  /**
+   * Per pack owner, boxes around everything the last reselect could have put in its pool
+   * (min xyz, max xyz; spanBox from spanStart[u] to spanStart[u+1]) and whether it holds a
+   * break-away piece (which moves without a reselect). Renders from other cameras than
+   * the streaming one skip pools whose boxes are all outside their view (passCull).
+   */
+  private spanStart=new Int32Array(0)
+  private spanFill=new Int32Array(0)
+  private spanBox=new Float64Array(0)
+  private ownerOpen=new Uint8Array(0)
+  private streamCamera?:T.Camera
+  private passCullInstalled=false
+  private readonly passHidden:T.InstancedMesh[]=[]
+  private readonly passFrustum=new T.Frustum()
+  private readonly passMatrix=new T.Matrix4()
   private readonly wetRoad?: T.MeshPhongMaterial
   private readonly flatRoad: T.MeshBasicMaterial
   private readonly flatPaving: T.MeshBasicMaterial
@@ -564,12 +581,107 @@ export class Fabric implements BreakawayView {
       flags[k]=(facade?PACK_FACADE:0)|(tile?PACK_TILE:0)|(tile&&Math.abs(m[5])<.001?PACK_FLAT:0)|
         (i.variant!==undefined?PACK_VARIANT:0)|(i.base?PACK_LIVE:0)
     }
-    const pack={n,pos,radius,flags,owner}
+    // Bucket boxes for passCull: each item's centre and radius bound its shape (every
+    // Fabric shape lies within +-.6 of its axes, and radius is built from that).
+    const index=new Map<number,number>(),spans:number[]=[],box:number[]=[],live:number[]=[]
+    for(let k=0;k<n;k++){
+      const o=k*6,r=radius[k],u=owner[k]
+      let at=index.get(u)
+      if(at===undefined){at=spans.length;index.set(u,at);spans.push(u);live.push(0);box.push(Infinity,Infinity,Infinity,-Infinity,-Infinity,-Infinity)}
+      if(flags[k]&PACK_LIVE)live[at]=1
+      const b=at*6
+      box[b]=Math.min(box[b],pos[o]-r);box[b+1]=Math.min(box[b+1],pos[o+1]-r);box[b+2]=Math.min(box[b+2],pos[o+2]-r)
+      box[b+3]=Math.max(box[b+3],pos[o]+r);box[b+4]=Math.max(box[b+4],pos[o+1]+r);box[b+5]=Math.max(box[b+5],pos[o+2]+r)
+    }
+    const pack={n,pos,radius,flags,owner,spanOwner:Uint16Array.from(spans),span:Float64Array.from(box),spanLive:Uint8Array.from(live)}
     this.packs.set(list,pack)
     return pack
   }
+  /**
+   * After a reselect: per pool, the boxes (one per selected chunk list holding its
+   * bucket) that together hold everything the reselect could have put in it, grouped by
+   * pack owner, and whether it holds a break-away piece (which moves without a reselect).
+   */
+  private boundOwners(selected:readonly Item[][]){
+    const n=this.packOwners.length
+    if(this.spanStart.length<n+1){this.spanStart=new Int32Array(n*2+2);this.ownerOpen=new Uint8Array(n*2+1)}
+    const start=this.spanStart,open=this.ownerOpen
+    start.fill(0);open.fill(0)
+    let total=0
+    for(const list of selected){
+      const pack=this.packs.get(list)!,spans=pack.spanOwner,live=pack.spanLive
+      for(let t=0;t<spans.length;t++){start[spans[t]+1]++;if(live[t])open[spans[t]]=1}
+      total+=spans.length
+    }
+    for(let u=0;u<n;u++)start[u+1]+=start[u]
+    for(let u=n+1;u<start.length;u++)start[u]=start[n]
+    if(this.spanBox.length<total*6)this.spanBox=new Float64Array(total*12)
+    const box=this.spanBox,fill=this.spanFill.length<n?(this.spanFill=new Int32Array(n*2)):this.spanFill
+    for(let u=0;u<n;u++)fill[u]=start[u]
+    for(const list of selected){
+      const pack=this.packs.get(list)!,spans=pack.spanOwner,span=pack.span
+      for(let t=0;t<spans.length;t++){
+        const at=fill[spans[t]]++*6,from=t*6
+        for(let e=0;e<6;e++)box[at+e]=span[from+e]
+      }
+    }
+  }
+  /**
+   * Draw-call saving for renders from other cameras than the streaming one (on High and
+   * Ultra, the local reflection probe's cube faces): a pool none of whose instances can
+   * be in that camera's view is hidden for that render only. Its box holds every
+   * instance, so the image is the same; the main camera keeps the previous behaviour.
+   * Skipped when the render would also redraw shadow maps, which use other frusta.
+   */
+  private installPassCull(){
+    this.passCullInstalled=true
+    const scene=this.scene,fabric=this
+    if(!(scene as {isScene?:boolean}).isScene)return
+    const before=scene.onBeforeRender,after=scene.onAfterRender
+    scene.onBeforeRender=function(this:T.Scene,...args:Parameters<T.Scene['onBeforeRender']>){
+      fabric.passRestore()
+      fabric.passCull(args[0],args[2])
+      before.apply(this,args)
+    }
+    scene.onAfterRender=function(this:T.Scene,...args:Parameters<T.Scene['onAfterRender']>){
+      after.apply(this,args)
+      fabric.passRestore()
+    }
+  }
+  private passCull(renderer:T.WebGLRenderer,camera:T.Camera){
+    if(!this.streamCamera||camera===this.streamCamera||!(camera as {isCamera?:boolean}).isCamera)return
+    const shadows=renderer.shadowMap
+    if(shadows.enabled&&(shadows.autoUpdate||shadows.needsUpdate))return
+    this.passMatrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
+    this.passFrustum.setFromProjectionMatrix(this.passMatrix,T.WebGLCoordinateSystem,(camera as {reversedDepth?:boolean}).reversedDepth)
+    const planes=this.passFrustum.planes,owners=this.packOwners,start=this.spanStart,open=this.ownerOpen,box=this.spanBox
+    for(let u=0;u<owners.length&&u+1<start.length;u++){
+      const pool=owners[u].pool
+      if(!pool?.visible||open[u]||start[u]===start[u+1])continue
+      // Frustum.intersectsBox on each of the pool's boxes until one is in view.
+      let seen=false
+      for(let e=start[u];e<start[u+1]&&!seen;e++){
+        const b=e*6
+        seen=true
+        for(let q=0;q<6;q++){
+          const {normal:nv,constant}=planes[q]
+          if(nv.x*(nv.x>0?box[b+3]:box[b])+nv.y*(nv.y>0?box[b+4]:box[b+1])+nv.z*(nv.z>0?box[b+5]:box[b+2])+constant<0){seen=false;break}
+        }
+      }
+      if(seen)continue
+      pool.visible=false
+      this.passHidden.push(pool)
+    }
+  }
+  private passRestore(){
+    const hidden=this.passHidden
+    for(let k=0;k<hidden.length;k++)hidden[k].visible=true
+    hidden.length=0
+  }
   stream(x:number,z:number,reach:number,camera?:T.Camera){
     if(this.breakItems.size)breakaway.frame(x,z,camera,performance.now()/1000)
+    this.streamCamera=camera
+    if(!this.passCullInstalled)this.installPassCull()
     if(camera){
       this.roadCamera=camera
       if(this.decals)this.decals.update(camera,this.roadTier>0?decalRange(this.roadTier):0,reach>1)
@@ -696,6 +808,7 @@ export class Fabric implements BreakawayView {
         owners[owner[k]].next.push(arr[k])
       }
     }
+    this.boundOwners(selected)
     for(const b of this.buckets.values()){
       const items=b.next,previous=b.items,count=items.length,previousCount=previous.length
       // A moving view selects new instances independently in each batch.
