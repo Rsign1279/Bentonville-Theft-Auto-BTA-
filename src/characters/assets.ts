@@ -2,7 +2,13 @@
 // contract, see tools/characters/README.md). LOD1, the animations and the 1k
 // atlas come first; LOD0, the 2k atlas and the normal map follow on High and
 // Ultra. Every byte fetched is counted against the budget's download ceiling.
+// Round seven: a texture whose manifest entry has a ktx2 copy loads that instead
+// when core/compressedTextures.ts allows it (High and Ultra with a block format) and
+// the copy plus the one-time transcoder fit the ceiling; on any failure it falls back
+// to the WebP.
 import * as T from 'three';
+import {compressedTextures,KTX2_TRANSCODER_BYTES} from '../core/compressedTextures';
+import type {Ktx2Runtime} from '../core/ktx2';
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type {CharacterBone} from '../core/realismHooks';
@@ -16,10 +22,13 @@ export type ManifestVariant=VariantInfo&Readonly<{
   joints:readonly (readonly [number,number,number])[];
   gait:Readonly<Record<string,Readonly<{speed:number;stride:number}>>>;
 }>;
+/** One file of the set; textures may carry a block-compressed .ktx2 copy (tools/textures/encode-ktx2.mjs). */
+export type ManifestFile=Readonly<{file:string;bytes:number;size?:number;
+  ktx2?:Readonly<{file:string;bytes:number;mode:'uastc'|'etc1s';psnr:number}>}>;
 export type CharacterManifest=Readonly<{
   version:number;
   rig:Readonly<{joints:readonly CharacterBone[];parents:readonly number[]}>;
-  files:Readonly<Record<string,Readonly<{file:string;bytes:number}>>>;
+  files:Readonly<Record<string,ManifestFile>>;
   material:Readonly<{alphaRegion:number;alphaCutoff:number;roughness:Readonly<Record<string,number>>}>;
   clips:readonly ClipInfo[];
   variants:readonly ManifestVariant[];
@@ -46,6 +55,7 @@ export class CharacterLoader {
   failed=false;
   private detailRequested=false;
   private disposed=false;
+  private transcoderCounted=false;
   private readonly loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 
   constructor(private readonly base:string,private ceiling:number){}
@@ -63,18 +73,33 @@ export class CharacterLoader {
     const buffer=await this.fetchBytes(file);
     return this.loader.parseAsync(buffer,this.base);
   }
-  private async texture(file:string,srgb:boolean){
-    const buffer=await this.fetchBytes(file);
+  /**
+   * Bytes a set of files will add, and whether their ktx2 copies are used: only when the
+   * runtime is there and the copies plus the transcoder (once) fit under the ceiling.
+   */
+  private plan(files:CharacterManifest['files'],keys:readonly string[],textures:readonly string[],runtime:Ktx2Runtime|null){
+    const plain=keys.reduce((sum,k)=>sum+(files[k]?.bytes??0),0);
+    const swapped=textures.filter(k=>files[k]?.ktx2);
+    if(!runtime||!swapped.length)return {need:plain,ktx2:false};
+    const need=plain+swapped.reduce((sum,k)=>sum+files[k].ktx2!.bytes-files[k].bytes,0)+(this.transcoderCounted?0:KTX2_TRANSCODER_BYTES);
+    return this.bytes+need<=this.ceiling?{need,ktx2:true}:{need:plain,ktx2:false};
+  }
+  private async texture(entry:ManifestFile,srgb:boolean,runtime:Ktx2Runtime|null){
+    if(runtime&&entry.ktx2){
+      try{
+        const buffer=await this.fetchBytes(entry.ktx2.file);
+        if(!this.transcoderCounted){this.transcoderCounted=true;this.bytes+=KTX2_TRANSCODER_BYTES}
+        return configure(await runtime.parse(buffer),srgb);
+      }catch(error){
+        console.warn(`Character texture ${entry.ktx2.file} unavailable, using ${entry.file}`,error);
+      }
+    }
+    const buffer=await this.fetchBytes(entry.file);
     const bitmap=await createImageBitmap(new Blob([buffer],{type:'image/webp'}),{imageOrientation:'none',premultiplyAlpha:'none',colorSpaceConversion:'none'});
     const texture=new T.Texture(bitmap as unknown as HTMLImageElement);
     texture.flipY=false;
-    texture.colorSpace=srgb?T.SRGBColorSpace:T.NoColorSpace;
     texture.generateMipmaps=true;
-    texture.minFilter=T.LinearMipmapLinearFilter;
-    texture.magFilter=T.LinearFilter;
-    texture.anisotropy=4;
-    texture.needsUpdate=true;
-    return texture;
+    return configure(texture,srgb);
   }
   private bodies(gltf:{scene:T.Object3D},manifest:CharacterManifest):BodyLod[]{
     const byName=new Map<string,T.SkinnedMesh>();
@@ -90,12 +115,14 @@ export class CharacterLoader {
 
   /** Manifest, LOD1, clips and the 1k atlas. Resolves with the usable assets. */
   async loadBase(){
+    const ktx2=compressedTextures();
     const manifestBuffer=await this.fetchBytes('manifest.json');
     const manifest=JSON.parse(new TextDecoder().decode(manifestBuffer)) as CharacterManifest;
-    const need=['lod1','anim','atlas1k'].reduce((sum,k)=>sum+(manifest.files[k]?.bytes??0),0);
-    if(this.bytes+need>this.ceiling)throw new Error('character download over budget');
+    const plan=this.plan(manifest.files,['lod1','anim','atlas1k'],['atlas1k'],await ktx2);
+    if(this.bytes+plan.need>this.ceiling)throw new Error('character download over budget');
+    const runtime=plan.ktx2?await ktx2:null;
     const [body,anim,atlas]=await Promise.all([this.gltf(manifest.files.lod1.file),this.gltf(manifest.files.anim.file),
-      this.texture(manifest.files.atlas1k.file,true)]);
+      this.texture(manifest.files.atlas1k,true,runtime)]);
     if(this.disposed){atlas.dispose();throw new Error('disposed')}
     let source:T.SkinnedMesh|undefined;
     body.scene.traverse(o=>{if(!source&&(o as T.SkinnedMesh).isSkinnedMesh)source=o as T.SkinnedMesh});
@@ -113,11 +140,13 @@ export class CharacterLoader {
     if(!assets||this.detailRequested)return;
     this.detailRequested=true;
     const files=assets.manifest.files;
-    const need=['lod0','atlas2k','normal1k'].reduce((sum,k)=>sum+(files[k]?.bytes??0),0);
-    if(this.bytes+need>this.ceiling){this.detailRequested=false;return}
+    const ktx2=await compressedTextures();
+    const plan=this.plan(files,['lod0','atlas2k','normal1k'],['atlas2k','normal1k'],ktx2);
+    if(this.bytes+plan.need>this.ceiling){this.detailRequested=false;return}
+    const runtime=plan.ktx2?ktx2:null;
     try{
-      const [body,atlas,normal]=await Promise.all([this.gltf(files.lod0.file),this.texture(files.atlas2k.file,true),
-        files.normal1k?this.texture(files.normal1k.file,false):Promise.resolve(undefined)]);
+      const [body,atlas,normal]=await Promise.all([this.gltf(files.lod0.file),this.texture(files.atlas2k,true,runtime),
+        files.normal1k?this.texture(files.normal1k,false,runtime):Promise.resolve(undefined)]);
       if(this.disposed){atlas.dispose();normal?.dispose();return}
       assets.lod0=this.bodies(body,assets.manifest);
       assets.atlas2k=atlas;assets.normal=normal;
@@ -138,4 +167,14 @@ export class CharacterLoader {
     }
     this.assets=undefined;
   }
+}
+
+/** Sampling shared by the WebP and KTX2 paths (both are stored top row first, flipY false). */
+function configure<X extends T.Texture>(texture:X,srgb:boolean){
+  texture.colorSpace=srgb?T.SRGBColorSpace:T.NoColorSpace;
+  texture.minFilter=texture.mipmaps?.length===1?T.LinearFilter:T.LinearMipmapLinearFilter;
+  texture.magFilter=T.LinearFilter;
+  texture.anisotropy=4;
+  texture.needsUpdate=true;
+  return texture;
 }

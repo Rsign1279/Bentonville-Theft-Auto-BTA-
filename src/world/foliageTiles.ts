@@ -1,4 +1,5 @@
-import {Texture, TextureLoader} from 'three'
+import {Texture, TextureLoader, type CompressedTexture} from 'three'
+import {compressedTextures, compressedTexturesEnabled} from '../core/compressedTextures'
 
 /** Baked CC0 tiles from tools/fetch-foliage-textures.mjs, served from the game origin. */
 // Relative to the app's base path, so a build served from a sub-folder still finds them.
@@ -12,18 +13,59 @@ export const foliageTiles = {
   lawn: `${base}textures/foliage/lawn.jpg`,
 } as const
 
-const loads = new Map<string, Texture>()
+/**
+ * Tiles with a block-compressed copy (tools/textures/encode-ktx2.mjs, stored bottom row
+ * first because the canvas textures they replace upload with flipY). The copy's file name
+ * lives in core/ktx2.ts, so no compressed URL sits in the start-up graph. Used only while
+ * core/compressedTextures.ts has its gate open (High and Ultra with a block format); Low,
+ * software and Medium never request them.
+ */
+export const compressedFoliageTiles: ReadonlySet<string> = new Set([foliageTiles.canopy, foliageTiles.roadside])
 
-/** Keeps the procedural tile until the photographic one decodes, then updates it in place. */
-export function photographicTile(url: string, texture: Texture) {
-  const cached = loads.get(url)
-  if (cached) return Object.assign(texture, {image: cached.image, needsUpdate: true})
-  if (typeof Image === 'undefined') return texture
+const loads = new Map<string, Texture>()
+const compressedLoads = new Map<string, Promise<CompressedTexture | null>>()
+
+function loadPhoto(url: string, texture: Texture) {
   new TextureLoader().load(url, loaded => {
     if (!loaded.image) return
     loads.set(url, loaded)
     texture.image = loaded.image
     texture.needsUpdate = true
   }, undefined, () => undefined)
+}
+
+/** One fetch and transcode per tile; null when the runtime or the file is unavailable. */
+function loadCompressed(url: string) {
+  let pending = compressedLoads.get(url)
+  if (!pending) {
+    pending = compressedTextures().then(async runtime => {
+      if (!runtime) return null
+      const file = runtime.copyOf(url)
+      const response = await fetch(file)
+      if (!response.ok) throw new Error(`${file}: ${response.status}`)
+      return runtime.parse(await response.arrayBuffer())
+    }).catch(error => {
+      console.warn(`Compressed copy of ${url} unavailable, using the PNG`, error)
+      return null
+    })
+    compressedLoads.set(url, pending)
+  }
+  return pending
+}
+
+/** Keeps the procedural tile until the photographic one decodes, then updates it in place. */
+export function photographicTile(url: string, texture: Texture) {
+  const cached = loads.get(url)
+  if (cached) return Object.assign(texture, {image: cached.image, needsUpdate: true})
+  if (typeof Image === 'undefined') return texture
+  if (compressedFoliageTiles.has(url) && compressedTexturesEnabled()) {
+    void loadCompressed(url).then(async source => {
+      const runtime = source && await compressedTextures()
+      if (source && runtime) runtime.adopt(texture, source)
+      else loadPhoto(url, texture)
+    })
+    return texture
+  }
+  loadPhoto(url, texture)
   return texture
 }
