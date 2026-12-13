@@ -55,6 +55,11 @@ type ModelVariant=number|{x:number;z:number;distanceSq:number;refined:boolean}
 type Item={b:Bucket;m:Float32Array;c:T.Color;cell:number;radius:number;variant?:ModelVariant;base?:Float32Array}
 type Tier='items'|'detail'|'mid'|'proxy'
 type Chunk={x:number;z:number;items:Item[];detail:Item[];mid:Item[];proxy:Item[];bounds:T.Box3}
+/** Packed copy of a chunk list for Fabric.stream: position, facing axis, radius, flags and bucket per item. */
+type StreamPack={n:number;pos:Float32Array;radius:Float64Array;flags:Uint8Array;owner:Uint16Array}
+/** Fabric chunks by cell (stream): layers base and premium; cell (i,j) at (i-i0)*h+j-j0. */
+type ChunkGrid={i0:number;i1:number;j0:number;j1:number;h:number;sizes:number[];layers:[(Chunk|undefined)[],(Chunk|undefined)[]]}
+const PACK_FACADE=1,PACK_TILE=2,PACK_FLAT=4,PACK_VARIANT=8,PACK_LIVE=16
 const STONE=0xa79b88, IRON=0x344340
 const dummy=new T.Object3D(),up=new T.Vector3(0,1,0),v=new T.Vector3()
 const breakPose=new T.Matrix4(),breakStep=new T.Matrix4(),breakAxis=new T.Vector3(),breakMatrix=new T.Matrix4()
@@ -62,6 +67,26 @@ const palette=new Map<number,T.Color>()
 const presetByTier=['low','medium','high','ultra'] as const
 /** Road decal range for a realism tier, read from the shared world budget. */
 function decalRange(tier:RealismTier){return realismBudget(presetByTier[tier],false,false).world.roadDecalRange}
+/**
+ * Frustum.intersectsBox with the same arithmetic (-1 when it would return false), and
+ * 1 when the box is also inside every plane by more than a centimetre (else 0).
+ */
+function classifyBox(planes:readonly T.Plane[],box:T.Box3){
+  const lo=box.min,hi=box.max
+  let whole=1
+  for(let k=0;k<6;k++){
+    const p=planes[k],n=p.normal
+    if(n.x*(n.x>0?hi.x:lo.x)+n.y*(n.y>0?hi.y:lo.y)+n.z*(n.z>0?hi.z:lo.z)+p.constant<0)return -1
+    if(whole&&n.x*(n.x>0?lo.x:hi.x)+n.y*(n.y>0?lo.y:hi.y)+n.z*(n.z>0?lo.z:hi.z)+p.constant<=.01)whole=0
+  }
+  return whole
+}
+/** Box3.distanceToPoint with the same arithmetic, without the scratch vector. */
+function boxDistance(box:T.Box3,x:number,y:number,z:number){
+  const lo=box.min,hi=box.max
+  const dx=Math.max(lo.x,Math.min(hi.x,x))-x,dy=Math.max(lo.y,Math.min(hi.y,y))-y,dz=Math.max(lo.z,Math.min(hi.z,z))-z
+  return Math.sqrt(dx*dx+dy*dy+dz*dz)
+}
 function col(value:number){let c=palette.get(value);if(!c){c=new T.Color(value);palette.set(value,c)}return c}
 function pitchedRoof(){
   const vertices=[-.5,-.5,-.5,.5,-.5,-.5,0,.5,-.5,-.5,-.5,.5,.5,-.5,.5,0,.5,.5]
@@ -196,6 +221,14 @@ export class Fabric implements BreakawayView {
   private prevDir=new T.Vector3()
   private lastProjection=0
   private active:Item[][]=[]
+  /** Per entry of active: its chunk box lies wholly inside the view (stream). */
+  private readonly activeInside:boolean[]=[]
+  /** The base and premium chunk maps as one dense cell grid (stream), rebuilt when a map has grown. */
+  private grid?:ChunkGrid
+  /** Per chunk list, the values stream reads for each item, packed side by side (see streamPack). */
+  private readonly packs=new WeakMap<Item[],StreamPack>()
+  private readonly packOwners:Bucket[]=[]
+  private readonly packOwnerIndex=new Map<Bucket,number>()
   private readonly wetRoad?: T.MeshPhongMaterial
   private readonly flatRoad: T.MeshBasicMaterial
   private readonly flatPaving: T.MeshBasicMaterial
@@ -494,6 +527,47 @@ export class Fabric implements BreakawayView {
   gothic(x:number,y:number,z:number,w:number,h:number,yaw:number,color:number,surface:'stone'|'churchWindow'){
     this.shape('gothic',x,y,z,w,h,1,color,surface,yaw)
   }
+  private chunkGrid(){
+    const maps=[this.chunks,this.premiumChunks,this.refinedChunks],known=this.grid
+    if(known&&maps.every((map,k)=>map.size===known.sizes[k]))return known
+    let i0=Infinity,i1=-Infinity,j0=Infinity,j1=-Infinity
+    for(const map of maps)for(const c of map.values()){i0=Math.min(i0,c.x);i1=Math.max(i1,c.x);j0=Math.min(j0,c.z);j1=Math.max(j1,c.z)}
+    if(i0>i1)i0=i1=j0=j1=0
+    const h=j1-j0+1,size=(i1-i0+1)*h
+    // Refined shells stay in their map (looked up near the camera only); they still widen the grid.
+    const layers=maps.slice(0,2).map(map=>{
+      const cells:(Chunk|undefined)[]=new Array(size).fill(undefined)
+      for(const c of map.values())cells[(c.x-i0)*h+c.z-j0]=c
+      return cells
+    }) as ChunkGrid['layers']
+    return this.grid={i0,i1,j0,j1,h,sizes:maps.map(map=>map.size),layers}
+  }
+  /**
+   * The per-item values stream tests, copied out of the items into typed arrays so a
+   * reselect walks contiguous memory: matrix entries are float32 already, so the copies
+   * are exact. Rebuilt when the list has grown (lists only grow, while the city builds).
+   * About 35 bytes per item, made lazily for the lists a reselect visits.
+   */
+  private streamPack(list:Item[]){
+    const known=this.packs.get(list)
+    if(known&&known.n===list.length)return known
+    const n=list.length,pos=new Float32Array(n*6),radius=new Float64Array(n),flags=new Uint8Array(n),owner=new Uint16Array(n)
+    for(let k=0;k<n;k++){
+      const i=list[k],m=i.m,b=i.b,o=k*6
+      let index=this.packOwnerIndex.get(b)
+      if(index===undefined){index=this.packOwners.length;this.packOwners.push(b);this.packOwnerIndex.set(b,index)}
+      owner[k]=index
+      radius[k]=i.radius
+      const facade=b.shape==='face'&&(b.surface==='facade'||b.surface==='envelope'),tile=b.shape==='tile'
+      pos[o]=m[12];pos[o+1]=m[13];pos[o+2]=m[14]
+      if(facade){pos[o+3]=m[8];pos[o+4]=m[9];pos[o+5]=m[10]}else{pos[o+3]=m[4];pos[o+4]=m[6]}
+      flags[k]=(facade?PACK_FACADE:0)|(tile?PACK_TILE:0)|(tile&&Math.abs(m[5])<.001?PACK_FLAT:0)|
+        (i.variant!==undefined?PACK_VARIANT:0)|(i.base?PACK_LIVE:0)
+    }
+    const pack={n,pos,radius,flags,owner}
+    this.packs.set(list,pack)
+    return pack
+  }
   stream(x:number,z:number,reach:number,camera?:T.Camera){
     if(this.breakItems.size)breakaway.frame(x,z,camera,performance.now()/1000)
     if(camera){
@@ -513,63 +587,114 @@ export class Fabric implements BreakawayView {
       this.frustum.setFromProjectionMatrix(this.vp)
       for(let i=0;i<4;i++)this.frustum.planes[i].constant+=3.5
     }
-    const selected=this.active;selected.length=0
+    // Selection (round seven): the same instances in the same order as before, cheaper.
+    // Chunks come from a dense cell grid instead of string keys, each chunk box is
+    // classified against the frustum once, items are read from packed typed arrays, and
+    // items of a box that lies wholly inside skip the six plane tests (an item's centre
+    // is inside its chunk's box by 3 m or more, so those tests could not reject it;
+    // break-away items can move out of their box, so they read their live matrix and
+    // always test).
+    // tools/stream-equivalence.test.mjs checks the lists against the previous code.
+    const selected=this.active,inside=this.activeInside;selected.length=0;inside.length=0
     const compact=!this.shadowsOn&&r<=180
     const radius=r+36,detailRadius=Math.min(r+24,this.software?54:compact?76:102),midRadius=Math.min(r+24,this.software?114:compact?154:210)
-    const refined=this.refinedBuildings?this.refinedChunks:undefined
-    if(r>3)for(let i=Math.floor((x-radius-96)/32);i<=Math.floor((x+radius+96)/32);i++)for(let j=Math.floor((z-radius-96)/32);j<=Math.floor((z+radius+96)/32);j++){
-      const id=`${i}:${j}`
-      const c=this.chunks.get(id),premium=this.physicalSurfaces?this.premiumChunks.get(id):undefined
+    const grid=this.chunkGrid(),gh=grid.h
+    const base=grid.layers[0],premiumCells=this.physicalSurfaces?grid.layers[1]:undefined,refined=this.refinedBuildings?this.refinedChunks:undefined
+    const planes=this.frustum.planes
+    // Cells outside the grid hold no chunk in any map, so the scan is clamped to it.
+    const iFrom=Math.max(grid.i0,Math.floor((x-radius-96)/32)),iTo=Math.min(grid.i1,Math.floor((x+radius+96)/32))
+    const jFrom=Math.max(grid.j0,Math.floor((z-radius-96)/32)),jTo=Math.min(grid.j1,Math.floor((z+radius+96)/32))
+    if(r>3)for(let i=iFrom;i<=iTo;i++)for(let j=jFrom;j<=jTo;j++){
+      const id=(i-grid.i0)*gh+j-grid.j0
+      const c=base[id],premium=premiumCells?.[id]
       if(!c&&!premium&&!refined)continue
       const dx=i*32+16-x,dz=j*32+16-z,dist=dx*dx+dz*dz
-      const alternate=refined&&dist<midRadius*midRadius?refined.get(id):undefined
+      // Refined shells are looked up in their map (as before), only near the camera at Ultra.
+      const alternate=refined&&dist<midRadius*midRadius?this.refinedChunks.get(`${i}:${j}`):undefined
       if(!c&&!premium&&!alternate)continue
-      if(c&&(dist<=radius*radius||c.bounds.distanceToPoint(v.set(x,5,z))<=r)&&(!camera||this.frustum.intersectsBox(c.bounds))){
-        selected.push(c.items)
-        if(dist<detailRadius*detailRadius)selected.push(c.detail);else selected.push(c.proxy)
-        if(dist<midRadius*midRadius)selected.push(c.mid)
+      if(c&&(dist<=radius*radius||boxDistance(c.bounds,x,5,z)<=r)){
+        const seen=camera?classifyBox(planes,c.bounds):1
+        if(seen>=0){
+          const whole=seen>0
+          selected.push(c.items);inside.push(whole)
+          if(dist<detailRadius*detailRadius)selected.push(c.detail);else selected.push(c.proxy)
+          inside.push(whole)
+          if(dist<midRadius*midRadius){selected.push(c.mid);inside.push(whole)}
+        }
       }
-      if(premium&&dist<midRadius*midRadius&&(!camera||this.frustum.intersectsBox(premium.bounds))){
-        selected.push(premium.mid)
-        if(dist<detailRadius*detailRadius)selected.push(premium.detail)
+      if(premium&&dist<midRadius*midRadius){
+        const seen=camera?classifyBox(planes,premium.bounds):1
+        if(seen>=0){
+          selected.push(premium.mid);inside.push(seen>0)
+          if(dist<detailRadius*detailRadius){selected.push(premium.detail);inside.push(seen>0)}
+        }
       }
-      if(alternate&&(!camera||this.frustum.intersectsBox(alternate.bounds))){
-        selected.push(alternate.items,alternate.mid)
-        if(dist<(detailRadius+18)**2)selected.push(alternate.detail)
+      if(alternate){
+        const seen=camera?classifyBox(planes,alternate.bounds):1
+        if(seen>=0){
+          selected.push(alternate.items,alternate.mid);inside.push(seen>0,seen>0)
+          if(dist<(detailRadius+18)**2){selected.push(alternate.detail);inside.push(seen>0)}
+        }
       }
     }
     for(const b of this.buckets.values())b.next.length=0
-    for(const arr of selected)for(const i of arr){
-      if(this.refinedTrees||refined){
-        const variant=i.variant
-        if(typeof variant==='number'){
-          if(this.refinedTrees?.has(variant))continue
-        }else if(variant){
-          const showRefined=!!refined&&(variant.x-x)**2+(variant.z-z)**2<variant.distanceSq
-          if(variant.refined!==showRefined)continue
+    const refinedTrees=this.refinedTrees,variants=!!(refinedTrees||refined)
+    const detailMode=this.software?2:compact?1:0,softwareTiles=this.software
+    const p0=planes[0],p1=planes[1],p2=planes[2],p3=planes[3],p4=planes[4],p5=planes[5]
+    const n0=p0.normal,n1=p1.normal,n2=p2.normal,n3=p3.normal,n4=p4.normal,n5=p5.normal
+    const ex=camera?camera.position.x:0,ey=camera?camera.position.y:0,ez=camera?camera.position.z:0
+    const owners=this.packOwners
+    for(let s=0;s<selected.length;s++){
+      const arr=selected[s],skipPlanes=inside[s],pack=this.streamPack(arr)
+      const pos=pack.pos,radii=pack.radius,flags=pack.flags,owner=pack.owner
+      for(let k=0;k<arr.length;k++){
+        const flag=flags[k]
+        if(flag&PACK_VARIANT&&variants){
+          const variant=arr[k].variant
+          if(typeof variant==='number'){
+            if(refinedTrees?.has(variant))continue
+          }else if(variant){
+            const showRefined=!!refined&&(variant.x-x)**2+(variant.z-z)**2<variant.distanceSq
+            if(variant.refined!==showRefined)continue
+          }
         }
+        let px:number,py:number,pz:number,fa:number,fb:number,fc:number,flat:boolean
+        if(flag&PACK_LIVE){
+          // A break-away piece moves: read its live matrix.
+          const m=arr[k].m
+          px=m[12];py=m[13];pz=m[14]
+          flat=!!(flag&PACK_TILE)&&Math.abs(m[5])<.001
+          if(flag&PACK_FACADE){fa=m[8];fb=m[9];fc=m[10]}else{fa=m[4];fb=m[6];fc=0}
+        }else{
+          const o=k*6
+          px=pos[o];py=pos[o+1];pz=pos[o+2];fa=pos[o+3];fb=pos[o+4];fc=pos[o+5]
+          flat=!!(flag&PACK_FLAT)
+        }
+        const dist=Math.abs(px-x)+Math.abs(pz-z)
+        // Keep near field detail crisp and discard decorations smaller than a
+        // few pixels earlier at the lower render budget.
+        const detailThreshold=detailMode===2?.0034+Math.min(.0042,Math.max(0,(dist-24)*.000075)):detailMode===1?.0034+Math.min(.0016,Math.max(0,(dist-36)*.00004)):.0034
+        const itemRadius=radii[k]
+        if(itemRadius<dist*detailThreshold)continue
+        if(camera){
+          if(flag&PACK_FACADE){
+            const facing=(ex-px)*fa+(ey-py)*fb+(ez-pz)*fc
+            if(facing < -7)continue
+          }
+          if(softwareTiles&&flat){
+            const facing=(ex-px)*fa+(ez-pz)*fb
+            if(facing < -.15)continue
+          }
+          if(!skipPlanes||flag&PACK_LIVE){
+            // Plane.distanceToPoint, term for term, so the results are bit-identical.
+            const radius=-(itemRadius+dist*.036)
+            if(n0.x*px+n0.y*py+n0.z*pz+p0.constant<radius||n1.x*px+n1.y*py+n1.z*pz+p1.constant<radius||
+              n2.x*px+n2.y*py+n2.z*pz+p2.constant<radius||n3.x*px+n3.y*py+n3.z*pz+p3.constant<radius||
+              n4.x*px+n4.y*py+n4.z*pz+p4.constant<radius||n5.x*px+n5.y*py+n5.z*pz+p5.constant<radius)continue
+          }
+        }
+        owners[owner[k]].next.push(arr[k])
       }
-      const m=i.m,dist=Math.abs(m[12]-x)+Math.abs(m[14]-z)
-      // Keep near field detail crisp and discard decorations smaller than a
-      // few pixels earlier at the lower render budget.
-      const detailThreshold=this.software?.0034+Math.min(.0042,Math.max(0,(dist-24)*.000075)):compact?.0034+Math.min(.0016,Math.max(0,(dist-36)*.00004)):.0034
-      if(i.radius<dist*detailThreshold)continue
-      if(camera){
-        if(i.b.shape==='face'&&(i.b.surface==='facade'||i.b.surface==='envelope')){
-          const facing=(camera.position.x-m[12])*m[8]+(camera.position.y-m[13])*m[9]+(camera.position.z-m[14])*m[10]
-          if(facing < -7)continue
-        }
-        if(this.software&&i.b.shape==='tile'&&Math.abs(m[5])<.001){
-          const facing=(camera.position.x-m[12])*m[4]+(camera.position.z-m[14])*m[6]
-          if(facing < -.15)continue
-        }
-        v.set(m[12],m[13],m[14])
-        const radius=i.radius+dist*.036
-        let outside=false
-        for(let j=0;j<6;j++)if(this.frustum.planes[j].distanceToPoint(v)<-radius){outside=true;break}
-        if(outside)continue
-      }
-      i.b.next.push(i)
     }
     for(const b of this.buckets.values()){
       const items=b.next,previous=b.items,count=items.length,previousCount=previous.length
