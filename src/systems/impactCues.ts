@@ -13,6 +13,7 @@ import type {ImpactParticles,ParticleBurst} from '../world/impactParticles';
 import {bodyStyles} from '../entities/vehicleShells';
 import {angleDelta,clamp} from '../core/time';
 import {breakaway,type BreakawayEvent} from '../world/breakaway';
+import {StruckLimbs} from '../entities/struckLimbs';
 
 const G=9.81;
 /** 0..1 from the closing speed in m/s: a 3.5 m/s nudge is 0.15, 21.5 m/s (77 km/h) and up is 1. */
@@ -96,6 +97,8 @@ export class StruckBody implements PedImpactPose {
   qx=0;qy=0;qz=0;qw=1;
   wx=0;wy=0;wz=0;
   phase:StruckPhase='tumble';
+  /** Loose arms, legs, head and upper body hanging off this body (drawn by Ped.draw; they never move the body). */
+  readonly limbs:StruckLimbs;
   /** Seconds since the strike, simulation time. */
   age=0;
   /** Seconds in the air in a row, and the longest flight so far. */
@@ -131,6 +134,8 @@ export class StruckBody implements PedImpactPose {
     const half=this.yaw0/2;this.qy=Math.sin(half);this.qw=Math.cos(half);
     this.standYaw=this.yaw0;
     if(vehicle){this.carX=vehicle.x;this.carZ=vehicle.z;this.carValid=true}
+    // Made before the strike, so the limbs feel it as the body's first change of motion.
+    this.limbs=new StruckLimbs(ped.variant);
     this.strike(event);
   }
 
@@ -245,6 +250,7 @@ export class StruckBody implements PedImpactPose {
       this.walls(fromX,fromZ);
       this.settle(dt,grounded);
     }else this.rest(dt);
+    if(!this.limbs.skip)this.limbs.step(dt,this,this.y-Math.min(this.groundAt[0],this.groundAt[1],this.groundAt[2]),this.phase==='rest',COM);
     this.writePose(ped,dt);
   }
 
@@ -443,6 +449,7 @@ export class StruckBody implements PedImpactPose {
     this.qx=a*rise.qx;this.qy=a*rise.qy+b*uy*sign;this.qz=a*rise.qz;this.qw=a*rise.qw+b*uw*sign;
     const n=1/Math.hypot(this.qx,this.qy,this.qz,this.qw);this.qx*=n;this.qy*=n;this.qz*=n;this.qw*=n;
     ped.crouch=s<.88;
+    this.limbs.release(s);
     const rootX=rise.fromX+(rise.x-rise.fromX)*turn,rootZ=rise.fromZ+(rise.z-rise.fromZ)*turn;
     const rootY=rise.fromY+(rise.ground-.22*(1-stand)-rise.fromY)*turn;
     const r=this.rotate(0,COM,0,false,this.tmp);

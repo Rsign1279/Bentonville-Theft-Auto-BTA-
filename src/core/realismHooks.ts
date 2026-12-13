@@ -42,6 +42,12 @@ export type PedImpactPose={
   lift:number;
   /** Radians added to the lean (roll), the pitch and the yaw. */
   roll:number;pitch:number;spin:number;
+  /**
+   * Loose limbs (src/entities/struckLimbs.ts), radians, per limb in the order arm -x, arm +x,
+   * leg -x, leg +x, head, upper body: pitch about the body's x axis, splay about its z axis
+   * (at the joint, before pitch), elbow or knee flex; weight (0..1) scales them all.
+   */
+  limbs?:Readonly<{pitch:ArrayLike<number>;splay:ArrayLike<number>;flex:ArrayLike<number>;weight:number}>;
 };
 
 export type FootPlant=Readonly<{x:number;y:number;z:number;yaw:number;pitch:number;planted:boolean}>;
