@@ -18,7 +18,10 @@ export type RigDrive={
   dt:number;
   /** Seconds of wall time, for idles. */
   time:number;
-  /** Pose this frame (false: keep last frame's bones, move the root only). */
+  /**
+   * Pose this frame (false: keep last frame's bones and move the root; planted feet are still held
+   * on their pins when lockFeet is on).
+   */
   sample:boolean;
   /** 0..1 lying after a hit (non-ragdoll stun), signed side. */
   down:number;downSide:number;
@@ -29,7 +32,7 @@ export type RigDrive={
   phone:boolean;
   /** Extra root motion from impact cues. */
   lift:number;spinRoll:number;spinPitch:number;spin:number;
-  /** Pin planted feet (footLock.ts); default true. Off for far people posed every other frame. */
+  /** Pin planted feet (footLock.ts); default true. Off for people out of view (their pins are dropped). */
   lockFeet?:boolean;
 };
 
@@ -57,7 +60,12 @@ export class Rig {
   /** Frame this rig was last drawn, and whether a ragdoll owns its bones. */
   drawnFrame=-1;
   ragdoll=false;
+  /** Whether the person's claim was in the camera's view when last drawn (characters/index.ts). */
+  wasInView=false;
   private hipHeight=1;
+  /** Seconds since the bones were last posed (the foot lock reads contacts over that span). */
+  private sincePose=0;
+  private framesSincePose=0;
 
   constructor(private readonly assets:CharacterAssets,readonly slot:number){
     const {manifest,rest}=assets;
@@ -138,6 +146,8 @@ export class Rig {
     const a=this.appearance!;
     const scale=a.scale;
     this.loco.update(d.x,d.z,d.yaw,d.dt,this.gait,scale);
+    this.sincePose=d.dt>0?this.sincePose+d.dt:0;
+    this.framesSincePose=d.dt>0?this.framesSincePose+1:0;
     const lying=Math.max(d.down,d.fall);
     const g=this.group;
     const lean=this.loco.lean*(1-lying);
@@ -148,7 +158,14 @@ export class Rig {
     g.rotation.set(pitch,d.yaw+d.spin,roll,'YXZ');
     g.scale.setScalar(scale);
     if(this.ragdoll){runArms(g,this.byName,0);g.updateMatrixWorld(true);return}
-    if(!d.sample&&this.drawnFrame>=0){g.updateMatrixWorld(true);return}
+    if(!d.sample&&this.drawnFrame>=0){
+      g.updateMatrixWorld(true);
+      if(d.lockFeet===false||d.dt<=0)this.footLock.reset();
+      else if(this.footLock.pinned)this.footLock.hold(g,this.byName);
+      return;
+    }
+    const since=this.sincePose,frames=this.framesSincePose;
+    this.sincePose=this.framesSincePose=0;
     const w=this.loco.weights;
     const idleName=idleClips[a.idle];
     const calm=1-lying;
@@ -165,12 +182,12 @@ export class Rig {
     this.mixer.update(0);
     g.updateMatrixWorld(true);
     const lock=calm*Math.max(0,1-Math.abs(d.spinRoll)-Math.abs(d.spinPitch)-d.ward-d.lift*10);
-    if(d.dt>0&&lock>0&&w.idle<1&&d.lockFeet!==false){
+    if(since>0&&lock>0&&w.idle<1&&d.lockFeet!==false){
       const c=this.contacts,p=this.loco.phase;
       // Contact as a share of the stepping clips (a slow walk is partly the idle pose, still planted).
       const stepping=Math.max(1e-3,w.walk+w.run+w.back);
       const foot=(side:'left'|'right')=>(w.walk*contactAt(c.walk?.[side],p)+w.run*contactAt(c.run?.[side],p)+w.back*contactAt(c.back?.[side],p))/stepping*lock;
-      this.footLock.apply(g,this.byName,d.dt,this.loco.speed,foot('left'),foot('right'));
+      this.footLock.apply(g,this.byName,since,this.loco.speed,foot('left'),foot('right'),frames);
     }else this.footLock.reset();
     // Jogging and running people bend their elbows and curl their hands (shared with the player's driver).
     const arms=Math.min(1,w.run*1.6)*calm;
