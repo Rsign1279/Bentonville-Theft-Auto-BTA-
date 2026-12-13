@@ -700,7 +700,7 @@ export class Fabric implements BreakawayView {
       const items=b.next,previous=b.items,count=items.length,previousCount=previous.length
       // A moving view selects new instances independently in each batch.
       // Leave the remaining buffers resident without repacking or uploading.
-      let first=0,last=count
+      let first=0,last=count,refilled=false
       while(first<Math.min(count,previousCount)&&items[first]===previous[first])first++
       if(first===count&&count===previousCount)continue
       if(count===previousCount)while(last>first&&items[last-1]===previous[last-1])last--
@@ -728,20 +728,22 @@ export class Fabric implements BreakawayView {
         b.pool.castShadow=['paint','brick','glass','plaster','envelope'].includes(b.surface)&&!['circle','face'].includes(b.shape)
         b.pool.receiveShadow=!['letter','lamp','window'].includes(b.surface)
         b.pool.frustumCulled=false;this.scene.add(b.pool)
-        first=0
+        first=0;refilled=true
       }
       const pool=b.pool!
       pool.count=count;pool.visible=count>0
       if(first===last)continue
       const matrices=pool.instanceMatrix.array as Float32Array
       const cells=pool.geometry.attributes.plaqueCell as T.InstancedBufferAttribute|undefined
-      if(b.faces){
-        b.faces.fill(-1,first,last)
-        // Uploads can introduce new box planes even with a fixed camera.
-        b.boxFaces!.view.x=NaN
-      }
+      if(b.faces)b.boxFaces!.view.x=NaN // Uploads can introduce new box planes even with a fixed camera.
+      // An index still holding the same item already holds its matrix (break-away poses are
+      // written in place), colour, plaque cell and facing state, so only changed slots are
+      // rewritten; the upload range is unchanged.
+      const keep=refilled?0:Math.min(last,previousCount)
       for(let idx=first;idx<last;idx++){
         const item=items[idx]
+        if(idx<keep&&item===previous[idx])continue
+        if(b.faces)b.faces[idx]=-1
         matrices.set(item.m,idx*16)
         pool.setColorAt(idx,item.c)
         cells?.setX(idx,item.cell)

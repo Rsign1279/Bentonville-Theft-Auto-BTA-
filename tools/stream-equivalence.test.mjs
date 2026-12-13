@@ -93,7 +93,7 @@ for(const preset of ['low-software','low','medium','ultra']){
       const first=f.breakItems.get(pieceId)[0].base;
       f.poseBreakable(pieceId,{x:first[12],y:first[13],z:first[14],dirX:1,dirZ:0,angle:1.4,slide:45,lift:6,spin:.4});
     }
-    let reselects=0,items=0,mismatches=0;
+    let reselects=0,items=0,mismatches=0,buffers=0;
     const detail=[];
     for(const path of invariantPaths()){
       for(let i=0;i<600;i++){
@@ -110,9 +110,24 @@ for(const preset of ['low-software','low','medium','ultra']){
           let same=got.length===list.length;
           for(let k=0;same&&k<list.length;k++)same=got[k]===list[k];
           if(!same){mismatches++;if(detail.length<5)detail.push(`${path.name} step ${i} ${b.shape}/${b.surface}: ${got.length} vs ${list.length}`)}
+          // The upload skips slots that already hold their item: the instance buffers must
+          // still read back each item's matrix (unless a facing box re-oriented it) and colour.
+          const pool=b.pool;
+          if(!pool||!list.length)continue;
+          const matrices=pool.instanceMatrix.array,colors=pool.instanceColor.array,cells=pool.geometry.attributes.plaqueCell?.array;
+          for(let k=0;k<got.length;k++){
+            const item=got[k],m=item.m;
+            let ok=!(b.faces&&b.faces[k]>0);
+            for(let e=0;ok&&e<16;e++)ok=Object.is(matrices[k*16+e],m[e]);
+            if(b.faces&&b.faces[k]>0)ok=true;
+            ok&&=Math.fround(item.c.r)===colors[k*3]&&Math.fround(item.c.g)===colors[k*3+1]&&Math.fround(item.c.b)===colors[k*3+2];
+            if(cells)ok&&=Math.fround(item.cell)===cells[k];
+            if(!ok){buffers++;if(detail.length<5)detail.push(`${path.name} step ${i} ${b.shape}/${b.surface} slot ${k}: stale buffer`);break}
+          }
         }
       }
     }
+    assert.equal(buffers,0,`${preset}: instance buffers out of date: ${detail.join('; ')}`);
     assert.ok(reselects>50,`${preset}: ${reselects} reselects`);
     assert.ok(items>reselects*100,`${preset}: ${items} selected instances over ${reselects} reselects`);
     assert.equal(mismatches,0,`${preset}: bucket lists differ from the previous code: ${detail.join('; ')}`);
