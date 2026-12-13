@@ -1320,6 +1320,7 @@ const streetPedMovement={
     return streetActivityAllowed(toX,toZ)&&Math.hypot(pose.x-toX,pose.z-toZ)<.03;
   },
   pushback:()=>{if(!car&&streetAvailable())player.streetGesture('recoil')},
+  vehicles:traffic.cars,
 };
 function action(a:string,v?:number|string){
   if(a==='reload'){location.reload();return}

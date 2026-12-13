@@ -7,7 +7,9 @@ export type StreetStrike='punch'|'shove'|'pulse';
 type StreetActor={x:number;z:number;yaw:number};
 type StreetTarget={ped:Ped;index:number};
 type StreetMove=(fromX:number,fromZ:number,toX:number,toZ:number)=>boolean;
-type StreetOptions={canMove:StreetMove;pushback?:(index:number)=>void};
+/** A vehicle the walkers look out for at the kerb (traffic.cars, the player's car among them). */
+type StreetVehicle={x:number;z:number;vx:number;vz:number;active:boolean};
+type StreetOptions={canMove:StreetMove;pushback?:(index:number)=>void;vehicles?:readonly StreetVehicle[]};
 type StreetMood='calm'|'dazed'|'rising'|'fleeing'|'pushback';
 type StreetResponse={
   age:number;daze:number;push:number;dx:number;dz:number;ward:boolean;warded:boolean;mood:StreetMood;
@@ -24,6 +26,20 @@ const strikeMotion:Record<StreetStrike,{range:number;daze:number;push:number}>={
   pulse:{range:8,daze:2.55,push:1.2},
 };
 const smooth=(t:number)=>t*t*(3-2*t);
+/**
+ * Round seven: a walker about to step off the kerb waits while a vehicle within KERB_LOOK m is
+ * moving toward their crossing at under KERB_SLOW m/s (a car creeping up to the corner). Before,
+ * they stepped out into it and the brush started a road incident. Faster traffic is unchanged.
+ */
+const KERB_LOOK=6,KERB_SLOW=6,KERB_MOVING=.2;
+/** Whether a vehicle is closing on the crossing from (ax,az) to (bx,bz) slowly and nearby. */
+function vehicleApproaching(v:StreetVehicle,ax:number,az:number,bx:number,bz:number){
+  const speed=Math.hypot(v.vx,v.vz);
+  if(!v.active||speed<KERB_MOVING||speed>=KERB_SLOW)return false;
+  const ex=bx-ax,ez=bz-az,t=clamp(((v.x-ax)*ex+(v.z-az)*ez)/Math.max(1e-6,ex*ex+ez*ez),0,1);
+  const rx=ax+ex*t-v.x,rz=az+ez*t-v.z;
+  return Math.hypot(rx,rz)<KERB_LOOK&&v.vx*rx+v.vz*rz>0;
+}
 /** A struck person's motion (impact cues set it as ped.impact); it moves the person while the stun lasts. */
 type StunMotion={advance(ped:Ped,dt:number):void};
 const stunMotion=(ped:Ped)=>{
@@ -126,6 +142,13 @@ export class Peds {
     return true;
   }
 
+  /** A vehicle is creeping toward the crossing of lane l at s (both kerbs' walking lines). */
+  private kerbWait(l:Lane,s:number,vehicles:readonly StreetVehicle[]){
+    const w=l.width*.5+1.45,cx=l.x+l.dx*s,cz=l.z+l.dz*s;
+    for(const v of vehicles)if(vehicleApproaching(v,cx+l.dz*w,cz-l.dx*w,cx-l.dz*w,cz+l.dx*w))return true;
+    return false;
+  }
+
   private spawn(i:number,x:number,z:number){const a=this.routes[i],p=this.list[i],ang=this.rng.next()*Math.PI*2,dist=15+this.rng.next()*100,n=this.graph.nearest(x+Math.sin(ang)*dist,z+Math.cos(ang)*dist,this.rng,true);
     a.l=n.lane;a.s=clamp(n.s,2,Math.max(2,n.lane.len-2));a.cross=0;a.side=1;a.street=undefined;p.stun=p.streetFall=p.streetWard=0;p.streetDizzy=false;p.impact=undefined;p.crouch=false;const l=a.l,w=l.width*.5+1.6;p.x=l.x+l.dx*a.s-l.dz*w;p.z=l.z+l.dz*a.s+l.dx*w;p.yaw=Math.atan2(l.dx,l.dz);
   }
@@ -136,6 +159,7 @@ export class Peds {
     const speed=1.05+(i%5)*.16;let l=a.l;
     if(a.cross!==0){
       if(Math.floor(time/8)%2===(Math.abs(l.dz)>Math.abs(l.dx)?0:1)){p.animate(dt,0);continue}
+      if(Math.abs(a.side)>=1&&street?.vehicles&&this.kerbWait(l,a.s,street.vehicles)){p.animate(dt,0);continue}
       a.side+=a.cross*dt*speed*2/(l.width+3.2);if(Math.abs(a.side)>=1){a.side=Math.sign(a.side);a.cross=0;a.s+=.3}
     }else{
       a.s+=dt*speed;const stop=l.len-l.width*.6;
