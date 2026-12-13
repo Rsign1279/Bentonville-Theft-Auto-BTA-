@@ -3,6 +3,7 @@ import {mkdir,writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {adapter,launch,observe,state,url} from './browser.mjs';
 import {deliveryRoutes,heistRoutes,raceRoutes} from './contract-routes.mjs';
+import {createRideSource} from './contract-bot.mjs';
 
 const out=resolve(process.env.OUTPUT_DIR||'artifacts');
 await mkdir(out,{recursive:true});
@@ -91,94 +92,23 @@ class Driver {
   }
   async ride(points,{limit=22,stop=true,allowResult=false,watchEscape=false,cautious=false,haltForWanted=false}={}){
     await this.keys();
-    const result=await this.page.evaluate(options=>new Promise((resolve,reject)=>{
+    // The steering law lives in tools/contract-bot.mjs (shared with tools/heist-drive.test.mjs);
+    // its source is rebuilt in the page so it still runs once per animation frame there.
+    const result=await this.page.evaluate(({source,options})=>new Promise((resolve,reject)=>{
       if(window.__replayClock)window.__replayClock.fast=true;
       const slow=()=>{if(window.__replayClock)window.__replayClock.fast=false};
-      const {points,limit,stop,allowResult,watchEscape,cautious,haltForWanted,caps}=options;
-      let i=0,progress=0,reverseUntil=0,origin=null,escapedInCar=null,start=null,firstPursuit=null;
-      // Progress: at least 0.5 m closer to the waypoint over a 2 s window.
-      // Recovery: throttle held under 0.4 m/s for 2.5 s backs off 1.2 s with
-      // the opposite lock, at most caps.recoveries times per leg.
-      let windowAt=null,windowDistance=Infinity,stallSince=null,recoveries=0,recoverSteer=null,lastSteer=null;
-      const route=[];
+      const bot=new Function(`return (${source})`)()(options);
       const change=window.__contractKeys();
-      const finish=(interrupted)=>{change([]);slow();resolve({route,interrupted,escapedInCar});};
-      const fail=message=>{
-        change([]);slow();
-        const pursuit=firstPursuit?' First pursuit state '+JSON.stringify(firstPursuit):'';
-        reject(Error(message+pursuit));
-      };
+      const around=()=>window.__game.trafficAround?.();
       const tick=()=>{
-        const s=window.__game.debug(),now=s.mission.time;
-        if(start===null){start=now;progress=now;}
-        if(allowResult&&s.screen==='modal'&&s.modal==='result')return finish();
-        if(haltForWanted&&s.stars)return finish(i);
-        const [x,z,r=4,max=limit]=points[i],d=Math.hypot(s.x-x,s.z-z),final=i===points.length-1;
-        if(s.screen!=='playing'||!s.vehicle||s.damage>=100)return fail(`Interrupted driving to ${x},${z}: ${JSON.stringify(s)}`);
-        if(s.stars&&!firstPursuit)firstPursuit={x:s.x,z:s.z,speed:s.speed,damage:s.damage,stars:s.stars};
-        if(watchEscape&&!escapedInCar&&s.stars===0&&Math.abs(s.speed)>.5){
-          escapedInCar={x:s.x,z:s.z,vehicle:s.vehicle,speed:s.speed,odometer:s.odometer};
-        }
-        if(d<r&&(!final||!stop||Math.abs(s.speed)<1.15)){
-          origin=[x,z];progress=now;windowAt=null;stallSince=null;
-          route.push({waypoint:++i,x:s.x,z:s.z,damage:s.damage,stars:s.stars});
-          if(i===points.length)return finish();
-          return void requestAnimationFrame(tick);
-        }
-        if(windowAt===null){windowAt=now;windowDistance=d;}
-        else if(now-windowAt>=2){if(windowDistance-d>=.5)progress=now;windowAt=now;windowDistance=d;}
-        const cap=now-start>caps.legSeconds?`leg time cap ${caps.legSeconds} s`:now-progress>caps.noProgressSeconds?`no-progress cap ${caps.noProgressSeconds} s`:'';
-        if(cap)return fail(`Stuck on waypoint ${i+1}/${points.length} (${x},${z}), ${cap} fired after ${recoveries} recoveries: ${JSON.stringify(s)}`);
-        let tx=x,tz=z;
-        if(cautious){
-          origin??=[s.x,s.z];const dx=x-origin[0],dz=z-origin[1],len=Math.hypot(dx,dz);
-          if(len>10){const t=Math.min(1,Math.max(0,((s.x-origin[0])*dx+(s.z-origin[1])*dz)/(len*len))+9/len);tx=origin[0]+dx*t;tz=origin[1]+dz*t;}
-        }
-        const difference=Math.atan2(tx-s.x,tz-s.z)-s.yaw;
-        const angle=Math.atan2(Math.sin(difference),Math.cos(difference)),abs=Math.abs(angle),keys=[];
-        if(i>0&&d>r&&abs>2.35&&Math.abs(s.speed)<3.5&&now-progress>2.4&&now>reverseUntil+.9){reverseUntil=now+1.05;recoverSteer=null;}
-        if(now>=reverseUntil&&lastSteer!==null&&lastSteer.throttle&&Math.abs(s.speed)<.4)stallSince??=now;else if(now>=reverseUntil)stallSince=null;
-        if(stallSince!==null&&now-stallSince>=2.5){
-          if(recoveries>=caps.recoveries)return fail(`Stuck on waypoint ${i+1}/${points.length} (${x},${z}), recovery cap ${caps.recoveries} reversals fired: ${JSON.stringify(s)}`);
-          recoveries++;stallSince=null;reverseUntil=now+1.2;
-          // Back off with the wheel turned the other way from the lock that wedged the car.
-          recoverSteer=lastSteer.steer==='KeyA'?'KeyD':lastSteer.steer==='KeyD'?'KeyA':(angle>0?'KeyD':'KeyA');
-        }
-        const reversing=now<reverseUntil;
-        let target=final&&stop&&d<r?0:Math.min(max,abs>1.2?4.2:abs>.62?6.5:abs>.28?9.8:max,
-          final&&stop?Math.sqrt(Math.max(0,d-r*.72)*12):Infinity);
-        const sn=Math.sin(s.yaw),cs=Math.cos(s.yaw),speed=Math.abs(s.speed);
-        const neighbors=window.__game.trafficAround?.();
-        for(const v of neighbors?.vehicles??[]){
-          const dx=v.x-s.x,dz=v.z-s.z,ahead=dx*sn+dz*cs,side=dx*cs-dz*sn,along=v.vx*sn+v.vz*cs,cross=v.vx*cs-v.vz*sn;
-          const futureSide=side+cross*Math.min(cautious?1.55:.60,Math.max(0,ahead)/Math.max(4,speed));
-          if(ahead>0&&ahead<Math.max(cautious?16:10,speed*.62+6)&&(Math.abs(side)<(s.vehicle==='Bike'?1.7:2.15)||Math.abs(futureSide)<2.05))
-            target=Math.min(target,Math.max(0,Math.min(along,12)+Math.max(0,ahead-4.8)*1.15));
-          if(cautious&&Math.abs(cross)>.8){
-            const crossing=-side/cross;
-            if(crossing>0&&crossing<2.2&&Math.abs(ahead+(along-speed)*crossing)<5)
-              target=Math.min(target,Math.max(0,(ahead-4.8)*1.15));
-          }
-        }
-        for(const p of neighbors?.pedestrians??[]){
-          const dx=p.x-s.x,dz=p.z-s.z,ahead=dx*sn+dz*cs;
-          if(cautious&&ahead>0&&ahead<speed*.82+6&&Math.abs(dx*cs-dz*sn)<2.55)
-            target=Math.min(target,Math.max(0,(ahead-3.1)*1.35));
-          else if(ahead>0&&ahead<Math.max(5,speed*.52+2)&&Math.abs(dx*cs-dz*sn)<1.82)
-            target=Math.min(target,Math.max(0,(ahead-1.95)*1.7));
-        }
-        if(reversing)keys.push('KeyS');
-        else if(s.speed>target+(s.vehicle==='Bike'?2.6:1.25))keys.push(s.vehicle==='Bike'&&target>=1?'Space':'KeyS');
-        else if(s.speed<target-.25)keys.push(target>0?'KeyW':s.speed>.55?'KeyS':'Space');
-        if(reversing&&recoverSteer)keys.push(recoverSteer);
-        else if(abs>.085&&target>0)keys.push((angle>0)!==reversing?'KeyA':'KeyD');
-        if(!reversing)recoverSteer=null;
-        lastSteer={throttle:keys.includes('KeyW'),steer:keys.find(k=>k==='KeyA'||k==='KeyD')??null};
-        change(keys);
+        const out=bot.step(window.__game.debug(),around);
+        if(out.fail){change([]);slow();reject(Error(out.fail));return}
+        if(out.done){change([]);slow();resolve({route:bot.route,interrupted:out.interrupted,escapedInCar:bot.escapedInCar});return}
+        if(out.keys)change(out.keys);
         requestAnimationFrame(tick);
       };
       tick();
-    }),{points,limit,stop,allowResult,watchEscape,cautious,haltForWanted,caps});
+    }),{source:createRideSource,options:{points,limit,stop,allowResult,watchEscape,cautious,haltForWanted,caps}});
     for(const w of result.route)console.log(this.job,'waypoint',w.waypoint,`(${w.x.toFixed(1)},${w.z.toFixed(1)})`,`${w.stars}★`,`${w.damage.toFixed(0)} dmg`);
     this.escapedInCar??=result.escapedInCar;
     if(typeof result.interrupted==='number')return result.interrupted;

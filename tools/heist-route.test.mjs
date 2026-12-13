@@ -106,7 +106,10 @@ test('the playthrough bot drives only these routes and has a recovery', () => {
   const source = readFileSync(new URL('./playthrough.mjs', import.meta.url), 'utf8')
   assert.match(source, /from '\.\/contract-routes\.mjs'/)
   assert.doesNotMatch(source, /\.ride\(\[\[/, 'no inline route literals')
-  assert.match(source, /recovery cap/)
-  assert.match(source, /no-progress cap/)
-  assert.match(source, /leg time cap/)
+  // Round seven: the steering law moved to contract-bot.mjs, which playthrough.mjs imports.
+  assert.match(source, /from '\.\/contract-bot\.mjs'/)
+  const bot = readFileSync(new URL('./contract-bot.mjs', import.meta.url), 'utf8')
+  assert.match(bot, /recovery cap/)
+  assert.match(bot, /no-progress cap/)
+  assert.match(bot, /leg time cap/)
 })
