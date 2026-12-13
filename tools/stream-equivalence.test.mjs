@@ -93,6 +93,13 @@ for(const preset of ['low-software','low','medium','ultra']){
       const first=f.breakItems.get(pieceId)[0].base;
       f.poseBreakable(pieceId,{x:first[12],y:first[13],z:first[14],dirX:1,dirZ:0,angle:1.4,slide:45,lift:6,spin:.4});
     }
+    // Refined trees: hide every third tagged tree's stand-in, as the regional tree models do
+    // near the camera (pinned: City.update would otherwise hand over its own set each frame).
+    const tags=new Set();
+    for(const map of [f.chunks,f.premiumChunks])for(const c of map.values())for(const list of [c.items,c.detail,c.mid,c.proxy])
+      for(const item of list)if(typeof item.variant==='number'&&item.variant%3===0)tags.add(item.variant);
+    if(!f.software)assert.ok(tags.size>100,`${preset}: ${tags.size} tree tags`);
+    f.setRefinedTrees(tags);f.setRefinedTrees=()=>{};
     let reselects=0,items=0,mismatches=0,buffers=0;
     const detail=[];
     for(const path of invariantPaths()){

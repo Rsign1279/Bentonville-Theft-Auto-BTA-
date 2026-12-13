@@ -57,11 +57,13 @@ type Tier='items'|'detail'|'mid'|'proxy'
 type Chunk={x:number;z:number;items:Item[];detail:Item[];mid:Item[];proxy:Item[];bounds:T.Box3}
 /** Packed copy of a chunk list for Fabric.stream: position, facing axis, radius, flags and bucket per item. */
 type StreamPack={n:number;pos:Float32Array;radius:Float64Array;flags:Uint8Array;owner:Uint16Array
+  /** Model variants, 3 per item: a tree tag, or a refined swap's x, z and distanceSq (empty when the list has none). */
+  variant:Float64Array
   /** Per bucket present in the list: its index, a box holding all its items there, and whether any can move. */
   spanOwner:Uint16Array;span:Float64Array;spanLive:Uint8Array}
 /** Fabric chunks by cell (stream): layers base and premium; cell (i,j) at (i-i0)*h+j-j0. */
-type ChunkGrid={i0:number;i1:number;j0:number;j1:number;h:number;sizes:number[];layers:[(Chunk|undefined)[],(Chunk|undefined)[]]}
-const PACK_FACADE=1,PACK_TILE=2,PACK_FLAT=4,PACK_VARIANT=8,PACK_LIVE=16
+type ChunkGrid={i0:number;i1:number;j0:number;j1:number;h:number;sizes:number[];layers:[(Chunk|undefined)[],(Chunk|undefined)[]];refined:Uint8Array}
+const PACK_FACADE=1,PACK_TILE=2,PACK_FLAT=4,PACK_VARIANT=8,PACK_LIVE=16,PACK_TREE=32,PACK_REFINED=64
 const STONE=0xa79b88, IRON=0x344340
 const dummy=new T.Object3D(),up=new T.Vector3(0,1,0),v=new T.Vector3()
 const breakPose=new T.Matrix4(),breakStep=new T.Matrix4(),breakAxis=new T.Vector3(),breakMatrix=new T.Matrix4()
@@ -69,6 +71,7 @@ const palette=new Map<number,T.Color>()
 const presetByTier=['low','medium','high','ultra'] as const
 /** Road decal range for a realism tier, read from the shared world budget. */
 function decalRange(tier:RealismTier){return realismBudget(presetByTier[tier],false,false).world.roadDecalRange}
+const emptyVariants=new Float64Array(0)
 /**
  * Frustum.intersectsBox with the same arithmetic (-1 when it would return false), and
  * 1 when the box is also inside every plane by more than a centimetre (else 0).
@@ -241,6 +244,9 @@ export class Fabric implements BreakawayView {
   private spanFill=new Int32Array(0)
   private spanBox=new Float64Array(0)
   private ownerOpen=new Uint8Array(0)
+  private spansStale=false
+  /** streamPack scratch: per pack owner, its span slot in the list being packed (-1 when none). */
+  private spanSlot=new Int32Array(0)
   private streamCamera?:T.Camera
   private passCullInstalled=false
   private readonly passHidden:T.InstancedMesh[]=[]
@@ -551,13 +557,16 @@ export class Fabric implements BreakawayView {
     for(const map of maps)for(const c of map.values()){i0=Math.min(i0,c.x);i1=Math.max(i1,c.x);j0=Math.min(j0,c.z);j1=Math.max(j1,c.z)}
     if(i0>i1)i0=i1=j0=j1=0
     const h=j1-j0+1,size=(i1-i0+1)*h
-    // Refined shells stay in their map (looked up near the camera only); they still widen the grid.
+    // Refined shells stay in their map (looked up near the camera only, where the grid
+    // marks one); they still widen the grid.
     const layers=maps.slice(0,2).map(map=>{
       const cells:(Chunk|undefined)[]=new Array(size).fill(undefined)
       for(const c of map.values())cells[(c.x-i0)*h+c.z-j0]=c
       return cells
     }) as ChunkGrid['layers']
-    return this.grid={i0,i1,j0,j1,h,sizes:maps.map(map=>map.size),layers}
+    const refined=new Uint8Array(size)
+    for(const c of this.refinedChunks.values())refined[(c.x-i0)*h+c.z-j0]=1
+    return this.grid={i0,i1,j0,j1,h,sizes:maps.map(map=>map.size),layers,refined}
   }
   /**
    * The per-item values stream tests, copied out of the items into typed arrays so a
@@ -569,6 +578,7 @@ export class Fabric implements BreakawayView {
     const known=this.packs.get(list)
     if(known&&known.n===list.length)return known
     const n=list.length,pos=new Float32Array(n*6),radius=new Float64Array(n),flags=new Uint8Array(n),owner=new Uint16Array(n)
+    let variant=emptyVariants
     for(let k=0;k<n;k++){
       const i=list[k],m=i.m,b=i.b,o=k*6
       let index=this.packOwnerIndex.get(b)
@@ -580,20 +590,29 @@ export class Fabric implements BreakawayView {
       if(facade){pos[o+3]=m[8];pos[o+4]=m[9];pos[o+5]=m[10]}else{pos[o+3]=m[4];pos[o+4]=m[6]}
       flags[k]=(facade?PACK_FACADE:0)|(tile?PACK_TILE:0)|(tile&&Math.abs(m[5])<.001?PACK_FLAT:0)|
         (i.variant!==undefined?PACK_VARIANT:0)|(i.base?PACK_LIVE:0)
+      const v=i.variant
+      if(v!==undefined){
+        // Variant tags and swap spots never change once drawn, so they pack like positions.
+        if(!variant.length)variant=new Float64Array(n*3)
+        if(typeof v==='number'){variant[k*3]=v;flags[k]|=PACK_TREE}
+        else{variant[k*3]=v.x;variant[k*3+1]=v.z;variant[k*3+2]=v.distanceSq;if(v.refined)flags[k]|=PACK_REFINED}
+      }
     }
     // Bucket boxes for passCull: each item's centre and radius bound its shape (every
     // Fabric shape lies within +-.6 of its axes, and radius is built from that).
-    const index=new Map<number,number>(),spans:number[]=[],box:number[]=[],live:number[]=[]
+    if(this.spanSlot.length<this.packOwners.length)this.spanSlot=new Int32Array(this.packOwners.length*2).fill(-1)
+    const slot=this.spanSlot,spans:number[]=[],box:number[]=[],live:number[]=[]
     for(let k=0;k<n;k++){
       const o=k*6,r=radius[k],u=owner[k]
-      let at=index.get(u)
-      if(at===undefined){at=spans.length;index.set(u,at);spans.push(u);live.push(0);box.push(Infinity,Infinity,Infinity,-Infinity,-Infinity,-Infinity)}
+      let at=slot[u]
+      if(at<0){at=slot[u]=spans.length;spans.push(u);live.push(0);box.push(Infinity,Infinity,Infinity,-Infinity,-Infinity,-Infinity)}
       if(flags[k]&PACK_LIVE)live[at]=1
-      const b=at*6
-      box[b]=Math.min(box[b],pos[o]-r);box[b+1]=Math.min(box[b+1],pos[o+1]-r);box[b+2]=Math.min(box[b+2],pos[o+2]-r)
-      box[b+3]=Math.max(box[b+3],pos[o]+r);box[b+4]=Math.max(box[b+4],pos[o+1]+r);box[b+5]=Math.max(box[b+5],pos[o+2]+r)
+      const b=at*6,px=pos[o],py=pos[o+1],pz=pos[o+2]
+      if(px-r<box[b])box[b]=px-r;if(py-r<box[b+1])box[b+1]=py-r;if(pz-r<box[b+2])box[b+2]=pz-r
+      if(px+r>box[b+3])box[b+3]=px+r;if(py+r>box[b+4])box[b+4]=py+r;if(pz+r>box[b+5])box[b+5]=pz+r
     }
-    const pack={n,pos,radius,flags,owner,spanOwner:Uint16Array.from(spans),span:Float64Array.from(box),spanLive:Uint8Array.from(live)}
+    for(const u of spans)slot[u]=-1
+    const pack={n,pos,radius,flags,owner,variant,spanOwner:new Uint16Array(spans),span:new Float64Array(box),spanLive:new Uint8Array(live)}
     this.packs.set(list,pack)
     return pack
   }
@@ -654,6 +673,7 @@ export class Fabric implements BreakawayView {
     if(shadows.enabled&&(shadows.autoUpdate||shadows.needsUpdate))return
     this.passMatrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
     this.passFrustum.setFromProjectionMatrix(this.passMatrix,T.WebGLCoordinateSystem,(camera as {reversedDepth?:boolean}).reversedDepth)
+    if(this.spansStale){this.spansStale=false;this.boundOwners(this.active)}
     const planes=this.passFrustum.planes,owners=this.packOwners,start=this.spanStart,open=this.ownerOpen,box=this.spanBox
     for(let u=0;u<owners.length&&u+1<start.length;u++){
       const pool=owners[u].pool
@@ -718,11 +738,11 @@ export class Fabric implements BreakawayView {
     const jFrom=Math.max(grid.j0,Math.floor((z-radius-96)/32)),jTo=Math.min(grid.j1,Math.floor((z+radius+96)/32))
     if(r>3)for(let i=iFrom;i<=iTo;i++)for(let j=jFrom;j<=jTo;j++){
       const id=(i-grid.i0)*gh+j-grid.j0
-      const c=base[id],premium=premiumCells?.[id]
-      if(!c&&!premium&&!refined)continue
+      const c=base[id],premium=premiumCells?.[id],shell=refined&&grid.refined[id]
+      if(!c&&!premium&&!shell)continue
       const dx=i*32+16-x,dz=j*32+16-z,dist=dx*dx+dz*dz
       // Refined shells are looked up in their map (as before), only near the camera at Ultra.
-      const alternate=refined&&dist<midRadius*midRadius?this.refinedChunks.get(`${i}:${j}`):undefined
+      const alternate=shell&&dist<midRadius*midRadius?this.refinedChunks.get(`${i}:${j}`):undefined
       if(!c&&!premium&&!alternate)continue
       if(c&&(dist<=radius*radius||boxDistance(c.bounds,x,5,z)<=r)){
         const seen=camera?classifyBox(planes,c.bounds):1
@@ -758,16 +778,16 @@ export class Fabric implements BreakawayView {
     const owners=this.packOwners
     for(let s=0;s<selected.length;s++){
       const arr=selected[s],skipPlanes=inside[s],pack=this.streamPack(arr)
-      const pos=pack.pos,radii=pack.radius,flags=pack.flags,owner=pack.owner
+      const pos=pack.pos,radii=pack.radius,flags=pack.flags,owner=pack.owner,tags=pack.variant
       for(let k=0;k<arr.length;k++){
         const flag=flags[k]
         if(flag&PACK_VARIANT&&variants){
-          const variant=arr[k].variant
-          if(typeof variant==='number'){
-            if(refinedTrees?.has(variant))continue
-          }else if(variant){
-            const showRefined=!!refined&&(variant.x-x)**2+(variant.z-z)**2<variant.distanceSq
-            if(variant.refined!==showRefined)continue
+          const v=k*3
+          if(flag&PACK_TREE){
+            if(refinedTrees?.has(tags[v]))continue
+          }else{
+            const showRefined=!!refined&&(tags[v]-x)**2+(tags[v+1]-z)**2<tags[v+2]
+            if(!!(flag&PACK_REFINED)!==showRefined)continue
           }
         }
         let px:number,py:number,pz:number,fa:number,fb:number,fc:number,flat:boolean
@@ -808,7 +828,8 @@ export class Fabric implements BreakawayView {
         owners[owner[k]].next.push(arr[k])
       }
     }
-    this.boundOwners(selected)
+    // passCull's boxes are gathered on the first other-camera render after this reselect.
+    this.spansStale=true
     for(const b of this.buckets.values()){
       const items=b.next,previous=b.items,count=items.length,previousCount=previous.length
       // A moving view selects new instances independently in each batch.
