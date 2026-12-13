@@ -11,6 +11,7 @@
     "verify": "node tools/verify.mjs",
     "verify:contracts": "node tools/playthrough.mjs",
     "verify:gpu": "node tools/perf.mjs",
+    "bench": "node --expose-gc tools/cpu-bench.mjs",
     "test:online": "node --test tools/online-*.test.mjs",
     "server:install": "npm ci --prefix server",
     "server:dev": "npm run dev --prefix server",

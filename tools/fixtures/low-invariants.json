@@ -1,0 +1,167 @@
+{
+ "note": "plan-round7 section D: Low and software Low draws, triangles and bucket hashes. Later packages must reproduce these exactly; regenerate only with a reason (npm run bench -- --preset low-software,low --write-fixture).",
+ "low-software": {
+  "views": {
+   "map-square": {
+    "draws": 42,
+    "triangles": 22298,
+    "buckets": "a610bfa1"
+   },
+   "map-museum": {
+    "draws": 9,
+    "triangles": 9384,
+    "buckets": "f3ed40bd"
+   },
+   "r1-square": {
+    "draws": 39,
+    "triangles": 20156,
+    "buckets": "5543f6b1"
+   },
+   "r1-residential": {
+    "draws": 11,
+    "triangles": 2342,
+    "buckets": "bbf4c832"
+   },
+   "r1-night": {
+    "draws": 13,
+    "triangles": 2518,
+    "buckets": "fd5b4a00"
+   },
+   "r1-noon": {
+    "draws": 29,
+    "triangles": 16972,
+    "buckets": "fd5929ab"
+   },
+   "r1-golden": {
+    "draws": 10,
+    "triangles": 1996,
+    "buckets": "a819e6aa"
+   },
+   "r1-squarenight": {
+    "draws": 43,
+    "triangles": 20642,
+    "buckets": "5543f6b1"
+   },
+   "street-square": {
+    "draws": 44,
+    "triangles": 24354,
+    "buckets": "e8857c2c"
+   },
+   "heist-corner": {
+    "draws": 17,
+    "triangles": 4296,
+    "buckets": "ad7d4420"
+   },
+   "museum-lawn": {
+    "draws": 10,
+    "triangles": 11253,
+    "buckets": "31ca48b0"
+   },
+   "lake-shore": {
+    "draws": 12,
+    "triangles": 5462,
+    "buckets": "e91f9380"
+   }
+  },
+  "paths": {
+   "drive-straight": {
+    "steps": 600,
+    "hash": "0d9b0375"
+   },
+   "turn-square": {
+    "steps": 600,
+    "hash": "85a66c39"
+   },
+   "walk-look": {
+    "steps": 600,
+    "hash": "40b2adea"
+   },
+   "heist-approach": {
+    "steps": 600,
+    "hash": "5481cf92"
+   }
+  }
+ },
+ "low": {
+  "views": {
+   "map-square": {
+    "draws": 49,
+    "triangles": 46818,
+    "buckets": "69dccaf7"
+   },
+   "map-museum": {
+    "draws": 13,
+    "triangles": 19072,
+    "buckets": "53ed2c0c"
+   },
+   "r1-square": {
+    "draws": 48,
+    "triangles": 41299,
+    "buckets": "1825f58a"
+   },
+   "r1-residential": {
+    "draws": 13,
+    "triangles": 4294,
+    "buckets": "e962cbba"
+   },
+   "r1-night": {
+    "draws": 17,
+    "triangles": 3568,
+    "buckets": "543ec076"
+   },
+   "r1-noon": {
+    "draws": 37,
+    "triangles": 39737,
+    "buckets": "126db0c8"
+   },
+   "r1-golden": {
+    "draws": 15,
+    "triangles": 2964,
+    "buckets": "6f37dd5e"
+   },
+   "r1-squarenight": {
+    "draws": 54,
+    "triangles": 43417,
+    "buckets": "1825f58a"
+   },
+   "street-square": {
+    "draws": 53,
+    "triangles": 53530,
+    "buckets": "5306f9f6"
+   },
+   "heist-corner": {
+    "draws": 26,
+    "triangles": 10648,
+    "buckets": "721860fc"
+   },
+   "museum-lawn": {
+    "draws": 12,
+    "triangles": 19070,
+    "buckets": "419e9775"
+   },
+   "lake-shore": {
+    "draws": 12,
+    "triangles": 7228,
+    "buckets": "35c91b6a"
+   }
+  },
+  "paths": {
+   "drive-straight": {
+    "steps": 600,
+    "hash": "2be430a5"
+   },
+   "turn-square": {
+    "steps": 600,
+    "hash": "da91e0f7"
+   },
+   "walk-look": {
+    "steps": 600,
+    "hash": "b792cf06"
+   },
+   "heist-approach": {
+    "steps": 600,
+    "hash": "4d766901"
+   }
+  }
+ }
+}
