@@ -14,8 +14,9 @@ const {outputFiles}=await build({stdin:{contents:`
   export {appearanceFor,seedFor} from './src/characters/appearance';
   export {contactAt} from './src/characters/footLock';
   export {Player} from './src/entities/player';
+  export {jumpTime,jumpArmTime,jumpArmDelay,jumpClip} from './src/characters/playerDriver';
 `,resolveDir:root,loader:'ts'},bundle:true,platform:'node',format:'esm',write:false});
-const {T,GLTFLoader,MeshoptDecoder,Rig,appearanceFor,seedFor,contactAt,Player}=
+const {T,GLTFLoader,MeshoptDecoder,Rig,appearanceFor,seedFor,contactAt,Player,jumpTime,jumpArmTime,jumpArmDelay,jumpClip}=
   await import('data:text/javascript;base64,'+Buffer.from(outputFiles[0].text).toString('base64'));
 
 const keyboard=keys=>({down:c=>keys.includes(c),pad:{scheme:'keyboard',walk:0,steer:0}});
@@ -28,7 +29,7 @@ function recorder(){const calls=[];return {calls,refinedActors:false,hasActorDet
   segment(t,x,y,z,ex,ey,ez){calls.push({k:'seg',t,x,y,z,ex,ey,ez})}};}
 /** Averages knee flex, torso pitch and where the feet are under the hips over a steady gait. */
 function posture(keys){
-  const p=new Player(),m=recorder(),rows=[];
+  const p=new Player(),m=recorder(),rows=[],stance=[];
   for(let i=0;i<360;i++){
     step(p,keys);if(i<200)continue;
     p.draw(m,1);
@@ -37,14 +38,18 @@ function posture(keys){
       if(c.k!=='seg'||c.y-hip<=-.03||c.y-hip>=.08)return;
       const s=m.calls[j+2],a=[c.ex-c.x,c.ey-c.y,c.ez-c.z],b=[s.ex-s.x,s.ey-s.y,s.ez-s.z];
       const cos=(a[0]*b[0]+a[1]*b[1]+a[2]*b[2])/Math.hypot(...a)/Math.hypot(...b);
-      legs.push({flex:Math.acos(Math.min(1,cos))*180/Math.PI,ankle:s.ez,knee:c.ez});
+      legs.push({flex:Math.acos(Math.min(1,cos))*180/Math.PI,ankle:s.ez,knee:c.ez,low:s.ey});
     });
     assert.equal(legs.length,2,'two legs drawn');
+    // Mid-stance: the lower (weight-bearing) foot passing under the hips.
+    const support=legs[0].low<legs[1].low?legs[0]:legs[1];
+    if(Math.abs(support.ankle)<.08)stance.push(support.flex);
     rows.push({flex:(legs[0].flex+legs[1].flex)/2,lean:chest.rx*180/Math.PI,feet:(legs[0].ankle+legs[1].ankle)/2,
       front:Math.max(legs[0].ankle,legs[1].ankle),knees:(legs[0].knee+legs[1].knee)/2,hip});
   }
   const avg=k=>rows.reduce((a,r)=>a+r[k],0)/rows.length;
-  return {flex:avg('flex'),lean:avg('lean'),feet:avg('feet'),front:avg('front'),knees:avg('knees'),hip:avg('hip')};
+  return {flex:avg('flex'),lean:avg('lean'),feet:avg('feet'),front:avg('front'),knees:avg('knees'),hip:avg('hip'),
+    midStance:stance.reduce((a,b)=>a+b,0)/Math.max(1,stance.length)};
 }
 
 test('the walk stands upright with a slight forward carriage, not sitting back on bent knees',()=>{
@@ -52,7 +57,10 @@ test('the walk stands upright with a slight forward carriage, not sitting back o
   // hips, the torso dead upright and the front foot landing 24 cm ahead, which read as leaning back.
   const stand=posture(paces.stand),walk=posture(paces.walk);
   assert.ok(stand.flex<25,`standing knee bend ${stand.flex.toFixed(0)}°`);
-  assert.ok(walk.flex<33,`walking knee bend ${walk.flex.toFixed(0)}°`);
+  // Round seven: the walk still read as bent-kneed (29° on average, 44° on the stance leg as it
+  // passed under the hips). Now about 21° and 19°.
+  assert.ok(walk.flex<=22,`walking knee bend ${walk.flex.toFixed(1)}°`);
+  assert.ok(walk.midStance<=22,`mid-stance knee bend ${walk.midStance.toFixed(1)}°`);
   assert.ok(walk.knees<.08,`walking knees ${walk.knees.toFixed(3)} m ahead of the hips`);
   assert.ok(walk.lean>2&&walk.lean<5,`walking torso carried ${walk.lean.toFixed(1)}° forward`);
   assert.ok(walk.feet<-.06,`feet average ${walk.feet.toFixed(3)} m behind the hips (body ahead of its feet)`);
@@ -84,6 +92,16 @@ test('a jump pushes off visually: feet stay down and the pelvis dips on the firs
         assert.ok(r.launch>.03,`${name}: pelvis dips ${r.launch.toFixed(3)} m on take-off`);
         dipped=p.y+r.hip<standing-.02||name!=='stand';
       }
+      if(name==='stand'){
+        // Round seven: a visible anticipation crouch, about 17 cm held over ~0.18 s (was 13 cm
+        // falling away over 0.13 s, too quick to read).
+        if(i===0){
+          assert.ok(Math.abs(r.launch-.17)<.01,`stand: dip ${r.launch.toFixed(3)} m`);
+          assert.ok(p.y+r.hip<standing-.08,`stand: pelvis ${(p.y+r.hip-standing).toFixed(3)} m below standing`);
+        }
+        if(i===3)assert.ok(r.launch>.12,`stand: still crouched ${r.launch.toFixed(3)} m at 50 ms`);
+        if(i===8)assert.ok(r.launch>.01,`stand: the crouch springs out over ~0.18 s (${r.launch.toFixed(3)} m at 133 ms)`);
+      }
       const lowest=Math.min(...r.feet.map(f=>f.y)); // rig feet are world heights
       if(stillDown&&lowest<.005)down++;else stillDown=false;
       if(i>12)assert.equal(r.launch,0,'the dip is over in a few frames');
@@ -95,6 +113,24 @@ test('a jump pushes off visually: feet stay down and the pelvis dips on the firs
     assert.ok(Math.abs(peak-.7992)<1e-4,`${name}: peak ${peak.toFixed(4)} m`);
     assert.equal(air,48,`${name}: frames in the air`);
   }
+});
+
+test('the push-off swings the arms back on takeoff, then up and forward through the rise (Low)',()=>{
+  // Upper-arm angle from straight down, positive behind the body.
+  const armAngle=m=>{
+    const chest=m.calls.filter(c=>c.k==='part')[1],upper=m.calls.find(c=>c.k==='seg'&&c.y>chest.y+.05);
+    return Math.atan2(-(upper.ez-upper.z),-(upper.ey-upper.y))*180/Math.PI;
+  };
+  const p=new Player(),m=recorder();
+  for(let i=0;i<150;i++)step(p,paces.stand);
+  p.draw(m,1);const rest=armAngle(m);
+  p.jump();
+  const angles=[];
+  for(let i=0;i<40;i++){step(p,paces.stand);p.draw(m,1);angles.push(armAngle(m))}
+  assert.ok(angles[0]>rest+15,`arms back on takeoff: ${angles[0].toFixed(0)}° (rest ${rest.toFixed(0)}°)`);
+  assert.ok(angles[2]>rest+15,`arms still back 33 ms in: ${angles[2].toFixed(0)}°`);
+  assert.ok(angles[12]<rest-45,`arms up and forward 200 ms in: ${angles[12].toFixed(0)}°`);
+  assert.ok(Math.min(...angles.slice(0,6))>angles[12],'back first, then up');
 });
 
 // Skinned street people (Medium and up).
@@ -109,15 +145,16 @@ const assets={manifest,rest:manifest.rig.joints.map(n=>first.skeleton.bones.find
   clips:new Map(anim.animations.map(c=>[c.name,c])),
   lod1:manifest.variants.map(v=>{const mesh=meshes.get('variant_'+v.id),order=manifest.rig.joints.map(n=>mesh.skeleton.bones.findIndex(b=>b.name===n));
     return {geometry:mesh.geometry,inverses:order.map(i=>mesh.skeleton.boneInverses[i].clone())}}),atlas1k:new T.Texture()};
-const drive=(x,f,lockFeet)=>({x,y:0,z:0,yaw:Math.PI/2,pitch:0,roll:0,dt:1/60,time:f/60,sample:true,down:0,downSide:1,fall:0,fallSide:1,
+const drive=(x,f,lockFeet,sample=true)=>({x,y:0,z:0,yaw:Math.PI/2,pitch:0,roll:0,dt:1/60,time:f/60,sample,down:0,downSide:1,fall:0,fallSide:1,
   ward:0,phone:false,lift:0,spinRoll:0,spinPitch:0,spin:0,lockFeet});
 
 /** Walks a skinned person along +x; returns the planted-foot slide as a share of speed and the worst foot jump per frame. */
-function walkRig(seed,speed,lockFeet,appearance){
+function walkRig(seed,speed,lockFeet,appearance,rate=1){
   const rig=new Rig(assets,1);rig.bind(appearance??appearanceFor({seed:seedFor(seed,{variant:seed})},manifest.variants),1);
   const trail={l:[],r:[]};let x=0,jump=0;
   for(let f=0;f<300;f++){
-    x+=speed/60;rig.drive(drive(x,f,lockFeet));rig.group.updateMatrixWorld(true);
+    // rate>1: posed every second or third frame, like people beyond the full-rate range.
+    x+=speed/60;rig.drive(drive(x,f,lockFeet,f%rate===0));rig.drawnFrame=f;rig.group.updateMatrixWorld(true);
     if(f>60)for(const s of ['l','r'])trail[s].push(rig.byName[`ball_${s}`].getWorldPosition(new T.Vector3()));
   }
   const slides=[];
@@ -143,6 +180,50 @@ test('skinned street people keep planted feet still from a stroll to a run (foot
   }
   const unlocked=walkRig(7,4.8,false);
   assert.ok(unlocked.median>.03,`without the lock the clip slides ${(unlocked.median*100).toFixed(1)}% at 4.8 m/s`);
+});
+
+test('people posed every second or third frame keep planted feet still too (round seven)',()=>{
+  // Before round seven, half-rate people walked without the lock and their bones rode along with
+  // the root on skipped frames: the planted foot slid 100% of walking speed on those frames.
+  for(const rate of [2,3])for(const seed of [7,31])for(const speed of [.6,1.05,1.69,2.7,4.8]){
+    const {median,jump}=walkRig(seed,speed,true,undefined,rate);
+    assert.ok(median<.02,`1/${rate} rate, seed ${seed} at ${speed} m/s: planted foot slides ${(median*100).toFixed(1)}% of speed`);
+    assert.ok(jump<(rate*2.8+.5)*speed/60+.01,`1/${rate} rate, seed ${seed} at ${speed} m/s: a foot jumped ${(jump*100).toFixed(1)} cm`);
+  }
+});
+
+test('a pinned foot is never held beyond the leg\'s reach',()=>{
+  const rig=new Rig(assets,1);rig.bind(appearanceFor({seed:seedFor(7,{variant:7})},manifest.variants),1);
+  const v=new T.Vector3(),hip=new T.Vector3();let x=0,worst=0,reach=0;
+  for(let f=0;f<300;f++){
+    x+=4.8/60;rig.drive(drive(x,f,true,f%3===0));rig.drawnFrame=f;rig.group.updateMatrixWorld(true);
+    rig.footLock.pins.forEach((p,i)=>{
+      if(!p.pinned||p.hold<1)return;
+      const s=i?'r':'l';rig.byName['ball_'+s].getWorldPosition(v);
+      worst=Math.max(worst,Math.hypot(v.x-p.x,v.z-p.z));
+      rig.byName['thigh_'+s].getWorldPosition(hip);reach=Math.max(reach,hip.distanceTo(v));
+    });
+  }
+  // Before: the foot fell up to 18 cm short of its pin at a third of the frame rate.
+  assert.ok(worst<.01,`foot ${(worst*100).toFixed(1)} cm from its pin`);
+  assert.ok(reach>0&&reach<1.2,`hip to ball ${reach.toFixed(2)} m`);
+});
+
+test('the High jump clip\'s arms run 80 ms behind the body: back at takeoff, up through the rise',()=>{
+  assert.equal(jumpArmDelay,.08);
+  for(const t of [.08,.15,.3,.5,.8])assert.ok(Math.abs(jumpArmTime(t)-jumpTime(t-.08))<1e-9,`arm time at ${t}s`);
+  assert.ok(Math.abs(jumpArmTime(0)-(jumpClip.takeoff-.08))<1e-9,'takeoff shows the wind-up 80 ms before the clip\'s takeoff');
+  for(let t=0;t<.8;t+=1/60)assert.ok(jumpArmTime(t+1/60)>jumpArmTime(t),'arm time never runs backwards');
+  // On the clip itself: at takeoff the hand is still swinging up from beside the hip (the clip had
+  // it already thrown out level in front), and it rises through the jump.
+  const rig=new Rig(assets,0);rig.bind(appearanceFor({seed:seedFor(3,{variant:3})},manifest.variants),1);
+  const jump=rig.action('jump');for(const a of rig.mixer._actions)a.setEffectiveWeight(0);jump.setEffectiveWeight(1);
+  const hand=time=>{jump.time=time;rig.mixer.update(0);rig.group.updateMatrixWorld(true);
+    return rig.byName.hand_l.getWorldPosition(new T.Vector3()).sub(rig.byName.upperarm_l.getWorldPosition(new T.Vector3()))};
+  const delayed=hand(jumpArmTime(0)),undelayed=hand(jumpTime(0)),risen=hand(jumpArmTime(.25));
+  assert.ok(delayed.y<undelayed.y-.2,`hand ${delayed.y.toFixed(2)} m vs ${undelayed.y.toFixed(2)} m below the shoulder at takeoff`);
+  assert.ok(delayed.z<undelayed.z-.05,`hand ${delayed.z.toFixed(2)} m vs ${undelayed.z.toFixed(2)} m forward at takeoff`);
+  assert.ok(risen.y>delayed.y+.2,`arms swing up through the rise (${risen.y.toFixed(2)} m)`);
 });
 
 test('a person\'s stride personality no longer stretches the clip stride (it made feet slide)',()=>{
