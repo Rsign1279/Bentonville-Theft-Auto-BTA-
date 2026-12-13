@@ -90,7 +90,13 @@
   "atlas1k": {
    "file": "atlas-1k.webp",
    "bytes": 216296,
-   "size": 1024
+   "size": 1024,
+   "ktx2": {
+    "file": "atlas-1k.ktx2",
+    "bytes": 225868,
+    "mode": "etc1s",
+    "psnr": 36.52
+   }
   },
   "atlas2k": {
    "file": "atlas-2k.webp",
@@ -100,7 +106,13 @@
   "normal1k": {
    "file": "normal-1k.webp",
    "bytes": 142510,
-   "size": 1024
+   "size": 1024,
+   "ktx2": {
+    "file": "normal-1k.ktx2",
+    "bytes": 139061,
+    "mode": "etc1s",
+    "psnr": 40.71
+   }
   }
  },
  "material": {
