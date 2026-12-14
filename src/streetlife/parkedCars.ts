@@ -14,6 +14,19 @@ import {hash,parkedSlots,type ParkedSlot} from './sites';
 const capacity=20;
 /** Drawn cars within this range of the player also get a solid. */
 const solidRange=70;
+/**
+ * On foot, solid changes for cars at least this far from the player are paced (see
+ * farInterval). Each runtime solid added or removed on foot re-steps the town-wide Rapier
+ * query world (remasterVehiclePhysics refreshScene, about 3 ms in Node for its 36,600
+ * colliders), and turning the view swaps far cars in and out of the parked cap, which
+ * used to cost one step per swap, several per frame. A car this far away is out of reach
+ * on foot, and a swap that turns back before its turn costs nothing. Nearer changes, and
+ * every change while driving (the vehicle physics then folds them into one sync per
+ * step), still apply at once.
+ */
+const urgentRange=24;
+/** On foot, at most one far solid change per this many updates (half a second at 60 fps). */
+const farInterval=30;
 
 type Kind={geometry:KindGeometry;set:BodySet;width:number;length:number;roof:number;rack:boolean};
 type Placed={kind:string;paint:number;yaw:number;bike:boolean};
@@ -143,6 +156,8 @@ export class ParkedCars {
   loading=true;failed=false;bytes=0;
   /** Cars drawn this frame (in view); kept counts the selected set, in view or not. */
   count=0;solidCount=0;triangles=0;
+  /** Updates left before the next far solid change on foot. */
+  private farWait=0;
   get kept(){return this.drawn.size}
   /** Roof-rack bikes this frame: x,y,z,yaw,seed (drawn by the rider batch). */
   readonly bikes:number[]=[];
@@ -232,7 +247,7 @@ export class ParkedCars {
    * the camera frustum into the batches: a kept car behind the camera costs nothing to
    * draw but stays selected (and solid near the player) so turning round never pops it.
    */
-  update(eye:Readonly<{x:number;z:number}>,view:Readonly<{x:number;z:number}>|null,player:Readonly<{x:number;z:number}>,shown:boolean,camera?:T.Camera){
+  update(eye:Readonly<{x:number;z:number}>,view:Readonly<{x:number;z:number}>|null,player:Readonly<{x:number;z:number;vehicle?:string|null}>,shown:boolean,camera?:T.Camera){
     this.bikes.length=0;
     for(const kind of this.kinds.values())kind.set.count=0;
     this.count=0;this.triangles=0;
@@ -283,19 +298,50 @@ export class ParkedCars {
     }
   }
 
-  /** Every drawn car within solidRange of the player is solid; nothing else is. */
-  private syncSolids(player:Readonly<{x:number;z:number}>,shown:boolean){
+  /**
+   * Every drawn (kept) car within solidRange of the player is solid. On foot, from
+   * urgentRange out, a car the cap drops keeps its solid until it is past solidRange+8
+   * (the car is still parked there, only not drawn, and the player cannot reach it), and
+   * the remaining far changes go one at a time, nearest first, farInterval apart. Nearer
+   * than urgentRange, and while driving, it is exact every frame.
+   */
+  private syncSolids(player:Readonly<{x:number;z:number;vehicle?:string|null}>,shown:boolean){
+    const spread=shown&&!player.vehicle;
+    if(this.farWait>0)this.farWait--;
+    let pendingSlot:ParkedSlot|undefined,pendingDistance=Infinity,pendingAdd=false;
     for(const [slot,handle] of this.solids){
-      if(shown&&this.drawn.has(slot)&&Math.hypot(slot.x-player.x,slot.z-player.z)<solidRange+8)continue;
+      const distance=Math.hypot(slot.x-player.x,slot.z-player.z);
+      if(shown&&this.drawn.has(slot)&&distance<solidRange+8)continue;
+      // On foot, a car still parked out of reach keeps its solid when the cap drops it.
+      if(spread&&distance>=urgentRange&&distance<solidRange+8)continue;
+      if(spread&&distance>=urgentRange){
+        if(distance<pendingDistance){pendingSlot=slot;pendingDistance=distance;pendingAdd=false}
+        continue;
+      }
       handle.remove();this.solids.delete(slot);
     }
     if(shown)for(const slot of this.drawn){
-      if(this.solids.has(slot)||Math.hypot(slot.x-player.x,slot.z-player.z)>solidRange)continue;
-      const kind=this.kinds.get(this.placed.get(slot)!.kind)!;
-      this.solids.set(slot,this.context.addSolid({x:slot.x,z:slot.z,w:kind.width-.06,d:kind.length-.1,h:Math.min(1.55,kind.roof),
-        yaw:slot.yaw}));
+      if(this.solids.has(slot))continue;
+      const distance=Math.hypot(slot.x-player.x,slot.z-player.z);
+      if(distance>solidRange)continue;
+      if(spread&&distance>=urgentRange){
+        if(distance<pendingDistance){pendingSlot=slot;pendingDistance=distance;pendingAdd=true}
+        continue;
+      }
+      this.addSolid(slot);
+    }
+    if(pendingSlot&&this.farWait<=0){
+      this.farWait=farInterval;
+      if(pendingAdd)this.addSolid(pendingSlot);
+      else{this.solids.get(pendingSlot)!.remove();this.solids.delete(pendingSlot)}
     }
     this.solidCount=this.solids.size;
+  }
+
+  private addSolid(slot:ParkedSlot){
+    const kind=this.kinds.get(this.placed.get(slot)!.kind)!;
+    this.solids.set(slot,this.context.addSolid({x:slot.x,z:slot.z,w:kind.width-.06,d:kind.length-.1,h:Math.min(1.55,kind.roof),
+      yaw:slot.yaw}));
   }
 
   hide(){
