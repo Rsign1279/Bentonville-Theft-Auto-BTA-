@@ -488,7 +488,7 @@ export class Models {
     }
     return modeled;
   }
-  async prewarmReplicaRoadBodies(renderer:T.WebGLRenderer,camera:T.Camera){
+  async prewarmReplicaLowShaders(renderer:T.WebGLRenderer,camera:T.Camera,trainingProps?:T.Group){
     for(const kind of vehicleShellKinds)this.prepareCompactRoadBody(kind);
     // All compact bodies share the same material and attribute layout. Finish
     // Three's existing link diagnostics and uniform reflection before play.
@@ -496,6 +496,7 @@ export class Models {
     if(context.isContextLost())return;
     const previous=new Set(renderer.info.programs??[]);
     renderer.compile(this.prepareCompactRoadBody('Courier').mesh,camera,this.scene);
+    if(trainingProps)renderer.compile(trainingProps,camera,this.scene);
     const parallel=context.getExtension('KHR_parallel_shader_compile');
     if(!parallel)return;
     const programs=(renderer.info.programs??[]).filter(program=>!previous.has(program));

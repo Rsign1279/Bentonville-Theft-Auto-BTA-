@@ -102,7 +102,12 @@ async function observeStalls(page){
       Context.prototype.shaderSource=function(shader,source){
         const prefix=source.slice(0,3500);
         const label=prefix.match(/^#define SHADER_NAME (.+)$/m)?.[1]?.trim()||prefix.match(/^#define SHADER_TYPE (.+)$/m)?.[1]?.trim();
-        if(label)shaderNames.set(shader,label);
+        let hash=2166136261;
+        for(let i=0;i<source.length;i++)hash=Math.imul(hash^source.charCodeAt(i),16777619);
+        const layout=source.includes('actorMatrix()')?'actor':source.includes('plantCentreWorld')?'woodland impostor':
+          source.includes('replicaWindTime')?'woodland detail or crossed':'other';
+        shaderNames.set(shader,{shader:label,hash:(hash>>>0).toString(16),layout,
+          defines:prefix.match(/^#define (?:USE_|DOUBLE_SIDED|TONE_MAPPING|NUM_DIR_LIGHTS|NUM_HEMI_LIGHTS)[^\n]*/gm)??[]});
         return Reflect.apply(shaderSource,this,[shader,source]);
       };
       for(const name of ['compileShader','linkProgram','getProgramInfoLog','getShaderInfoLog','getProgramParameter','getShaderParameter','getActiveAttrib','getActiveUniform']){
@@ -111,7 +116,7 @@ async function observeStalls(page){
           const at=performance.now();
           const value=Reflect.apply(call,this,args);
           const ms=performance.now()-at;
-          if(name==='compileShader'||name==='linkProgram'||ms>3)graphics.push({name,at,ms,shader:shaderNames.get(args[0])});
+          if(name==='compileShader'||name==='linkProgram'||ms>3)graphics.push({name,at,ms,...shaderNames.get(args[0])});
           return value;
         };
       }
@@ -145,9 +150,13 @@ async function compare(browser,which,url,map){
     address.searchParams.set('map',map);
     if(preset==='auto')address.searchParams.delete('quality');
     else address.searchParams.set('quality',preset);
+    const navigationStart=performance.now();
     await page.goto(address.href,{waitUntil:'domcontentloaded',timeout:120_000});
+    const domReady=performance.now();
     await page.locator('[data-action=new]').click({timeout:120_000});
     await page.waitForFunction(()=>window.__game.debug().screen==='playing',null,{timeout:120_000});
+    const playing=performance.now();
+    const startup={navigationToPlayingMs:playing-navigationStart,titleToPlayingMs:playing-domReady};
     const isReplica=map==='replica';
     if(isReplica){
       await page.waitForFunction(()=>window.__game.replicaProof()?.resident.some(tile=>tile.colliders>0),null,{timeout:120_000});
@@ -203,7 +212,7 @@ async function compare(browser,which,url,map){
     assert.ok(end.odometer>initial.odometer+.65,'car travelled under real throttle input');
     assert.deepEqual(errors,[]);
     if(isReplica&&drive.graphicsPreset==='low')assert.equal(richAssetRequests.length,0,'low driving skips rich replica assets');
-    return {walk,drive,metres:end.odometer-initial.odometer,richAssetRequests};
+    return {startup,walk,drive,metres:end.odometer-initial.odometer,richAssetRequests};
   } finally {await page.close();}
 }
 

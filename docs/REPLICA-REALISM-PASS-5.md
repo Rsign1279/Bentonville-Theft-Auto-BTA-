@@ -35,9 +35,14 @@ Pass 4's slow drive began with a 33.3 ms interval. Long intervals then recurred 
 | Resource and WebGL event collection | 76.6 / 150.0 ms | 137.1 / 233.3 ms |
 | Chrome and JavaScript CPU tracing under other render load | 568.5 / 1,349.9 ms | 225.0 / 433.3 ms |
 
-Both control pages retained the same tile and six collision groups with zero tile or navigation downloads during the route. The Chrome trace caught a late `GetShaderiv` request waiting 344.8 ms with 4.2 ms of RendererMain thread CPU, followed by a 93.0 ms `GetProgramiv` wait. The JavaScript profile caught a compact road body being built in that callback. A tagged follow-up identified the late program around 60–63 m as a separate generic Lambert variant. Graphics synchronization contributed to the observed hitch, and CPU quota pressure amplified it. [Raw control samples](../gallery/realism-pass-5/performance/diagnostics/)
+Both control pages retained the same tile and six collision groups with zero tile or navigation downloads during the route. The Chrome trace caught a late `GetShaderiv` request waiting 344.8 ms with 4.2 ms of RendererMain thread CPU, followed by a 93.0 ms `GetProgramiv` wait. The JavaScript profile caught a compact road body being built in that callback. A tagged pilot identified the late program around 60–63 m as a separate Lambert variant. The follow-up source fingerprint matched native instancing and per-instance color on the Juniper Trail Skills practice view. Graphics synchronization contributed to the observed hitch, and CPU quota pressure amplified it. [Raw control and diagnostic samples](../gallery/realism-pass-5/performance/diagnostics/)
 
-Replica software Low now prepares all five existing compact chassis, compiles their shared shader with the current scene lighting, and performs Three.js's standard shader checks and uniform setup during startup. It also clips opaque scenery in 24 m subcells inside the original distance bands. The render resolution, original physics, and high-tier scenery paths are preserved.
+| Additional diagnostic drive | Main mean / p95 | Candidate mean / p95 |
+| --- | ---: | ---: |
+| Early chassis prewarm pilot | 96.6 / 183.3 ms | 87.1 / 149.9 ms |
+| Single Main shader-fingerprint drive under other render load | 520.3 / 1,750.0 ms | Only Main ran |
+
+Replica software Low now prepares all five existing compact chassis and the two course meshes, compiles their shader variants with the current scene lighting, and performs Three.js's standard shader checks and uniform setup during startup. One 1.5 s poll deadline bounds the asynchronous wait. It also clips opaque scenery in 24 m subcells inside the original distance bands. The render resolution, original physics, and high-tier scenery paths are preserved.
 
 ## Public release
 

@@ -115,14 +115,13 @@ test('prewarmed software road shells keep their existing positions, style and hi
     getContext:()=>({isContextLost:()=>false,getExtension:()=>({COMPLETION_STATUS_KHR:0x91B1}),
       getProgramParameter:()=>++polls>=2}),
     compile(mesh,eye,targetScene){
-      assert.equal(mesh,scene.getObjectByName('Street body Courier'));
       assert.equal(eye,camera);
       assert.equal(targetScene,scene);
       assert.equal(mesh.visible,false);
-      this.info.programs.push(program);
+      if(mesh===scene.getObjectByName('Street body Courier'))this.info.programs.push(program);
     },
   };
-  await models.prewarmReplicaRoadBodies(renderer,camera);
+  await models.prewarmReplicaLowShaders(renderer,camera);
   assert.equal(checked,1);
   assert.equal(polls,2);
   const representative=scene.getObjectByName('Street body Courier');
@@ -152,7 +151,7 @@ test('vehicle warm-up releases the startup path when the graphics context is los
       getProgramParameter:()=>{contextLost=true;return false;}}),
     compile(){this.info.programs.push({getUniforms(){assert.fail('a lost shader is never queried');}});},
   };
-  await models.prewarmReplicaRoadBodies(renderer,{});
+  await models.prewarmReplicaLowShaders(renderer,{});
   assert.equal(contextLost,true);
 });
 
