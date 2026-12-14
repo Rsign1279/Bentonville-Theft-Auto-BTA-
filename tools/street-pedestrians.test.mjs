@@ -131,3 +131,54 @@ test('the player gesture uses a bright fictional pulse prop and leaves health an
   player.draw(model);
   assert.ok(!parts.some(part => part[0] === 'lamp' && part[7] === 0xfbd275));
 });
+
+test('a walker at the kerb waits for a car creeping toward the crossing, and only for that (round seven)', () => {
+  // Before round seven a walker stepped out in front of a slow car turning into the corner; the
+  // brush started a road incident (the heist drive's flake at the receiver corner).
+  const graph = new RoadGraph();
+  const lane = graph.lanes.find(l => l.len > 30 && l.width > 5);
+  const at = 15, cx = lane.x + lane.dx * at, cz = lane.z + lane.dz * at;
+  const go = Math.abs(lane.dz) > Math.abs(lane.dx) ? 8 : 0; // the crossing's walk phase
+  function crossing(vehicle) {
+    const peds = new Peds(graph);
+    for (const ped of peds.list) ped.active = false;
+    const ped = peds.list[0], route = peds.routes[0], w = lane.width * .5 + 1.45;
+    Object.assign(route, { l: lane, s: at, cross: -1, side: 1, street: undefined });
+    Object.assign(ped, { active: true, x: cx - lane.dz * w, z: cz + lane.dx * w, stun: 0 });
+    const options = { canMove: () => true, vehicles: vehicle ? [vehicle] : undefined };
+    for (let i = 0; i < 60; i++) {
+      if (vehicle) { vehicle.x += vehicle.vx / 60; vehicle.z += vehicle.vz / 60; }
+      // Hold a creeping car where it is, still rolling toward the line (it is braking for the walker).
+      if (vehicle?.hold) { vehicle.x -= vehicle.vx / 60; vehicle.z -= vehicle.vz / 60; }
+      peds.update(1 / 60, cx, cz, go, options);
+    }
+    return route.side;
+  }
+  const car = (back, speed, toward = true, hold = true) => ({
+    x: cx - lane.dx * back, z: cz - lane.dz * back, active: true, hold,
+    vx: lane.dx * speed * (toward ? 1 : -1), vz: lane.dz * speed * (toward ? 1 : -1),
+  });
+  assert.ok(crossing() < 1, 'with no car the walker crosses on the walk phase');
+  assert.equal(crossing(car(5, 3)), 1, 'a car 5 m back creeping in at 3 m/s holds the walker at the kerb');
+  assert.equal(crossing(car(-5, 3, false)), 1, 'from the other side too');
+  assert.ok(crossing(car(5, 8, true, false)) < 1, 'faster traffic: unchanged, the walker goes');
+  assert.ok(crossing(car(5, 3, false)) < 1, 'a car moving away does not hold them');
+  assert.ok(crossing(car(9, 3)) < 1, 'nor one further than 6 m');
+  assert.ok(crossing({ ...car(5, 3), active: false }) < 1, 'nor a parked-away (inactive) car');
+  assert.ok(crossing({ ...car(5, 0) }) < 1, 'nor a stopped car');
+});
+
+test('a walker already in the road keeps crossing when a slow car approaches', () => {
+  const graph = new RoadGraph();
+  const lane = graph.lanes.find(l => l.len > 30 && l.width > 5);
+  const at = 15, cx = lane.x + lane.dx * at, cz = lane.z + lane.dz * at;
+  const go = Math.abs(lane.dz) > Math.abs(lane.dx) ? 8 : 0;
+  const peds = new Peds(graph);
+  for (const ped of peds.list) ped.active = false;
+  const route = peds.routes[0];
+  Object.assign(route, { l: lane, s: at, cross: -1, side: .4, street: undefined });
+  Object.assign(peds.list[0], { active: true, x: cx, z: cz, stun: 0 });
+  const vehicle = { x: cx - lane.dx * 5, z: cz - lane.dz * 5, vx: lane.dx * 3, vz: lane.dz * 3, active: true };
+  peds.update(1 / 60, cx, cz, go, { canMove: () => true, vehicles: [vehicle] });
+  assert.ok(route.side < .4, 'no freezing mid-road');
+});

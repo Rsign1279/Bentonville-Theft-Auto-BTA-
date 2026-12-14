@@ -80,6 +80,23 @@ export function jumpTime(airTime:number){
 }
 
 /**
+ * The standing-jump clip throws its arms forward from its takeoff frame on, which read as the arms
+ * leading the body off the ground. Its arm channels run this long (s) behind the rest of the clip,
+ * so at takeoff they still show the clip's wind-up (arms back) and swing up through the rise.
+ */
+export const jumpArmDelay=.08;
+/**
+ * Jump clip time for the arm channels (pure; unit tested). In the first jumpArmDelay seconds they
+ * play the end of the clip's wind-up at its own speed (arms swinging forward from behind the hips).
+ */
+export function jumpArmTime(airTime:number){
+  const t=airTime-jumpArmDelay;
+  return t>=0?jumpTime(t):Math.max(0,jumpClip.takeoff+t);
+}
+/** Bones whose jump clip channels are delayed. */
+export const jumpArmBones=['clavicle_l','upperarm_l','lowerarm_l','hand_l','clavicle_r','upperarm_r','lowerarm_r','hand_r'] as const;
+
+/**
  * Where the ankle joint goes for a foot plant (world), rolling the foot about
  * the ball (heel up, pitch > 0) or the heel (toe up, pitch < 0) while it is on
  * the ground, and about the ankle in the air. k scales the lead foot to the body.
@@ -146,6 +163,7 @@ export class SkinnedPlayerDriver implements PlayerDriver {
   private drop=0;
   private readonly weights:DriverWeights={idle:1,walk:0,run:0,air:0,land:0};
   private readonly rootTracks=new Map<T.AnimationClip,T.Interpolant|null>();
+  private readonly armTracks=new Map<T.AnimationClip,(T.Interpolant|null)[]>();
   /** Per-frame debug read-out for tests and the verify harness. */
   readonly debug={drop:0,ikError:0,runArms:0,weights:this.weights,clip:'' as string};
 
@@ -177,6 +195,29 @@ export class SkinnedPlayerDriver implements PlayerDriver {
     }
     if(!entry)return 0;
     return Math.max(0,entry.evaluate(time)[1]);
+  }
+
+  /**
+   * Moves the arm bones from the jump clip at time now to the same clip at time late, by the jump
+   * clip's weight (the other clips' share of each arm is kept).
+   */
+  private delayJumpArms(rig:Rig,clip:T.AnimationClip,now:number,late:number,weight:number){
+    let tracks=this.armTracks.get(clip);
+    if(!tracks){
+      tracks=jumpArmBones.map(name=>{
+        const track=clip.tracks.find(t=>t.name===`${name}.quaternion`);
+        return track?new T.QuaternionLinearInterpolant(track.times,track.values,4,new Float32Array(4)):null;
+      });
+      this.armTracks.set(clip,tracks);
+    }
+    for(let i=0;i<jumpArmBones.length;i++){
+      const track=tracks[i],bone=rig.byName[jumpArmBones[i]];
+      if(!track||!bone)continue;
+      q1.fromArray(track.evaluate(now)).invert();
+      q2.fromArray(track.evaluate(late));
+      q3.identity().slerp(q1.multiply(q2),weight);
+      bone.quaternion.multiply(q3);
+    }
   }
 
   /** Re-dresses the rig when the player's look changes (a new lead, wet clothes). */
@@ -266,6 +307,11 @@ export class SkinnedPlayerDriver implements PlayerDriver {
     set('land',w.land,Math.min(landClip.settled,landClip.touchdown+(Number.isFinite(this.landTime)?this.landTime:0)));
     this.debug.clip=gait.airborne&&gait.leap>.5?'leap':w.air>.5?(longAir>.5?'fall':'jump'):w.land>.3?'land':w.run>w.walk&&w.run>w.idle?'run':w.walk>w.idle?'walk':idleName;
     rig.mixer.update(0);
+    const jumpWeight=w.air*(1-longAir);
+    if(jumpWeight>0){
+      const jump=rig.action('jump');
+      if(jump)this.delayJumpArms(rig,jump.getClip(),jumpT,jumpArmTime(this.airTime),jumpWeight);
+    }
 
     // Pelvis height: the clips' own bob, less any jump lift, crouched by the gait.
     const root=rig.byName.Root;

@@ -36,6 +36,24 @@ export function characterLimits(budget:RealismBudget):AssignLimits&{fullRateRang
   };
 }
 
+/**
+ * Round seven: how often a street person's rig is posed. Within fullRateRange every frame (1), out
+ * to twice that every other frame (2), beyond it every third (3). The player is posed every frame
+ * by the player driver and never comes through here.
+ */
+export function rigRate(distance:number,fullRateRange:number):1|2|3{
+  return distance<=fullRateRange?1:distance<=2*fullRateRange?2:3;
+}
+/**
+ * Whether a rig runs its mixer and foot IK this frame (otherwise it keeps its last pose and only
+ * moves). Staggered by slot so the rigs on one rate share the frames out. A claim out of view is
+ * never posed, except when its rig is new or was not drawn last frame; one coming back into view
+ * is posed at once.
+ */
+export function posesThisFrame(rate:1|2|3,frame:number,slot:number,continuing:boolean,inView:boolean,wasInView:boolean){
+  return !continuing||inView&&(!wasInView||rate===1||(frame+slot)%rate===0);
+}
+
 type Pending={ped:Ped;palette?:PedPose['palette']};
 type Heroic=Ped&{heroAppearance?:LeadAppearance};
 
@@ -137,11 +155,12 @@ export class SkinnedActors implements SkinnedActorsHook {
     const distance=Math.hypot(x-this.eye.x,y+1-this.eye.y,z-this.eye.z);
     if(cls!==0&&distance>this.limits.lod1Range*1.25)return undefined;
     sphere.center.set(x,y+.9,z);
-    const slot=this.assigner.claim(key,distance,cls,this.frustum.intersectsSphere(sphere),data);
+    const inView=this.frustum.intersectsSphere(sphere);
+    const slot=this.assigner.claim(key,distance,cls,inView,data);
     if(slot<0)return undefined;
     const rig=this.rigs[slot];
     if(!rig?.appearance)return undefined;
-    return {rig,distance};
+    return {rig,distance,inView};
   }
 
   drawPed(ped:Ped,pose:PedPose){
@@ -154,15 +173,17 @@ export class SkinnedActors implements SkinnedActorsHook {
     const cls:SlotClass=tumbling?0:ped.hero||ped.cop?1:2;
     const claimed=this.claim(key,pose.x,pose.y,pose.z,cls,{ped,palette:pose.palette});
     if(!claimed)return false;
-    const {rig,distance}=claimed;
+    const {rig,distance,inView}=claimed;
     const d=this.drive;
     d.x=pose.x;d.z=pose.z;d.yaw=pose.yaw;d.pitch=pose.pitch??0;d.roll=pose.roll??0;
     d.y=this.groundAt(rig,pose.x,pose.y,pose.z);
     const continuing=rig.drawnFrame===this.frame-1;
     d.dt=continuing?this.dt:0;
     d.time=this.time;
-    d.sample=!continuing||distance<=this.limits.fullRateRange||((this.frame+rig.slot)&1)===0;
-    d.lockFeet=distance<=this.limits.fullRateRange;
+    d.sample=posesThisFrame(rigRate(distance,this.limits.fullRateRange),this.frame,rig.slot,continuing,inView,rig.wasInView);
+    // Planted feet stay locked at every rate; a person out of view drops their pins.
+    d.lockFeet=inView;
+    rig.wasInView=inView;
     const fall=ped.streetFall,down=ped.stun>0&&fall===0?1:0;
     const side=ped.variant%2?-1:1;
     d.down=down;d.downSide=side;
