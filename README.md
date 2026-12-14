@@ -122,3 +122,5 @@ onto the dock or a public pool deck. [Controls, tests and screenshots](docs/SOLI
 ### Bentonville replica
 
 The branch includes a replica mode using Rahul Viswanath's pinned Bentonville-3d streaming release. After staging the verified package, choose **Settings → World map → Bentonville replica**, or open the local game with `?map=replica`. The two maps have separate saves. Use **F** to enter and leave buildings and **E** to board vehicles. In replica cars, **X** requests takeoff or landing. Aircraft and flying cars use **W/S** for throttle and brake, **A/D** to steer, **Space** to climb, and **Shift** to descend. [Package setup and source rights](docs/REPLICA-PACKAGE.md)
+
+Replica flight streams a longer visual horizon around aircraft. Sidewalk activity is generated in walkable neighborhoods, and graphics presets set the cost of the new native trees, exterior finishes and lights. The full archive is currently staged for local tests. [Realism validation](docs/REPLICA-REALISM-VALIDATION.md) · [Public release status](docs/REPLICA-PUBLIC-RELEASE.md)

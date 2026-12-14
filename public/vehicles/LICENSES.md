@@ -23,3 +23,9 @@ They are dedicated to the public domain under
 
 The generator code in `tools/cars/` is part of the game's source and follows the
 repository's licence; the generated assets above are CC0.
+
+The original Blue Kestrel light aircraft meshes generated at runtime by
+`src/entities/aircraftGeometry.ts` for BTA 6ix are also dedicated to the public domain
+under [CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/).
+No third-party meshes, textures, aircraft manufacturer marks, or aircraft models
+were used.

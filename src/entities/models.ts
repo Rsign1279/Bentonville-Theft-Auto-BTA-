@@ -6,7 +6,8 @@ import {lookControls} from '../core/lookControls';
 import {sunState} from '../core/sunState';
 import {skyReflective} from '../core/skyEnvironment';
 import {pedHeadGeometry,pedTorsoGeometry} from './pedestrianGeometry';
-import {createVehicleShell,type VehicleShellKind} from './vehicleShells';
+import {createCompactVehicleShell,createVehicleShell,type VehicleShellKind} from './vehicleShells';
+import {createAircraftGeometry,type AirframeLevel} from './aircraftGeometry';
 import type {SkinnedActorsHook,VehicleBodiesHook} from '../core/realismHooks';
 type Shape='box'|'cloth'|'shell'|'round'|'wheel'|'roadWheel'|'ring'|'lamp'|'coachwork'|'glass'|'sleeve'|'pedHead'|'pedTorso';
 type ActorDetailFrame = Readonly<{
@@ -149,6 +150,47 @@ function refinedVehicleMaterial(){
   return skyReflective(material);
 }
 
+/** Compact painted shells select finish in one batch without per-panel draw calls. */
+function moldedTransportMaterial(software:boolean,airframe:boolean){
+  const standard=!software?new T.MeshStandardMaterial({roughness:.35,metalness:.2}):undefined;
+  const material=actorMaterial(standard??new T.MeshLambertMaterial());
+  material.name=airframe?'Airframe enamel and glazing':'Compact road body';
+  const previous=material.onBeforeCompile;
+  material.onBeforeCompile=(shader,renderer)=>{
+    previous.call(material,shader,renderer);
+    shader.vertexShader=('attribute float surfaceStyle;\nvarying float vTransportSurface;\n'+shader.vertexShader)
+      .replace('#include <begin_vertex>','#include <begin_vertex>\nvTransportSurface = surfaceStyle;');
+    shader.fragmentShader=('varying float vTransportSurface;\n'+shader.fragmentShader).replace('#include <color_fragment>',`
+      #include <color_fragment>
+      float glass = 1.0 - step(0.5, abs(vTransportSurface - 1.0));
+      float rubber = 1.0 - step(0.5, abs(vTransportSurface - 2.0));
+      float trim = 1.0 - step(0.5, abs(vTransportSurface - 3.0));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.026, 0.045, 0.059), glass);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.034, 0.038, 0.041), rubber);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.4, 0.44, 0.45), trim);
+      ${airframe?`
+        float ivory = 1.0 - step(0.5, abs(vTransportSurface - 5.0));
+        float portLight = 1.0 - step(0.5, abs(vTransportSurface - 6.0));
+        float starboardLight = 1.0 - step(0.5, abs(vTransportSurface - 7.0));
+        float cockpit = 1.0 - step(0.5, abs(vTransportSurface - 8.0));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.72, 0.75, 0.71), ivory);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.96, 0.05, 0.028), portLight);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.055, 0.73, 0.26), starboardLight);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.063, 0.073, 0.074), cockpit);
+      `:''}
+    `);
+    if(standard)shader.fragmentShader=shader.fragmentShader
+      .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor += -.19 * glass + .47 * rubber - .08 * trim;')
+      .replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\nmetalnessFactor += .56 * trim - .15 * rubber;');
+    if(airframe)shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+      outgoingLight += vec3(0.85, 0.024, 0.014) * portLight + vec3(0.037, 0.45, 0.14) * starboardLight;
+      #include <opaque_fragment>
+    `);
+  };
+  material.customProgramCacheKey=()=>`molded-transport-${software}-${airframe}`;
+  return standard?skyReflective(standard):material;
+}
+
 function batch(source:T.BufferGeometry,material:T.Material,capacity:number):PartBatch{
   const geometry=new T.InstancedBufferGeometry();
   geometry.setIndex(source.getIndex());
@@ -263,6 +305,11 @@ export class Models {
   private readonly refinedBatches:PartBatch[]=[];
   private readonly refinedVehicleBatches=new Map<VehicleShellKind,PartBatch>();
   private refinedVehicleMaterial?:T.MeshStandardMaterial;
+  private readonly transportBatches:PartBatch[]=[];
+  private readonly airframes=new Map<AirframeLevel,PartBatch>();
+  private readonly compactRoadBodies=new Map<VehicleShellKind,PartBatch>();
+  private airframeMaterial?:T.Material;
+  private compactRoadMaterial?:T.Material;
   private boxEye?:T.Vector3;
   private actorDetail?:ActorDetailFrame;
   private detailedNeighbors=0;
@@ -277,7 +324,7 @@ export class Models {
   skinned?:SkinnedActorsHook;
   /** Glb vehicle bodies, attached by the game only while the realism budget allows them. */
   vehicleBodies?:VehicleBodiesHook;
-  constructor(private readonly scene:T.Scene,private readonly software=false){
+  constructor(private readonly scene:T.Scene,private readonly software=false,private readonly replica=false){
     const wheelSides=software?7:12;
     const wheel=new T.CylinderGeometry(1,1,1,wheelSides);wheel.rotateZ(Math.PI/2);
     const boxes=boxBatch(paint,3200);
@@ -331,6 +378,7 @@ export class Models {
     }
     this.drawBatches=regional?this.standardBatches.concat(this.regionalBatches!):this.standardBatches;
     if(refined)this.drawBatches=this.drawBatches.concat(this.refinedBatches);
+    if(this.transportBatches.length)this.drawBatches=this.drawBatches.concat(this.transportBatches);
   }
   /** An eye can be supplied when this frame has no secondary actor view. */
   begin(boxEye?:T.Vector3,actorDetail?:ActorDetailFrame){
@@ -392,6 +440,45 @@ export class Models {
     this.writePart(shell,paint);
     return true;
   }
+  private transportBatch(geometry:T.BufferGeometry,material:T.Material,capacity:number,name:string){
+    const modeled=batch(geometry,material,capacity);
+    modeled.mesh.name=name;
+    this.transportBatches.push(modeled);
+    this.drawBatches=[...this.drawBatches,modeled];
+    this.scene.add(modeled.mesh);
+    return modeled;
+  }
+  airframe(tint:number,simplified:boolean,cockpit:boolean){
+    const {x,y,z}=this.root.position,eye=this.actorDetail?.eye;
+    const distance=eye?Math.hypot(eye.x-x,eye.y-y,eye.z-z):0;
+    const level:AirframeLevel=cockpit?'cockpit':distance>96?'far':this.software||simplified||distance>35?'medium':'near';
+    let modeled=this.airframes.get(level);
+    if(!modeled){
+      const material=this.airframeMaterial??=moldedTransportMaterial(this.software,true);
+      modeled=this.transportBatch(createAircraftGeometry(level),material,32,`Airframe ${level}`);
+      this.airframes.set(level,modeled);
+    }
+    if(modeled.mesh.geometry.instanceCount>=modeled.transforms.count)return;
+    this.mx.copy(this.root.matrix);
+    this.writePart(modeled,tint);
+    return level;
+  }
+  compactRoadBody(kind:VehicleShellKind,tint:number,occupied:boolean){
+    if(!this.replica)return false;
+    const eye=this.actorDetail?.eye;
+    if(eye&&!occupied&&eye.distanceToSquared(this.root.position)>(this.software?34**2:73**2))return false;
+    let modeled=this.compactRoadBodies.get(kind);
+    if(!modeled){
+      const material=this.compactRoadMaterial??=moldedTransportMaterial(this.software,false);
+      modeled=this.transportBatch(createCompactVehicleShell(kind),material,48,`Street body ${kind}`);
+      this.compactRoadBodies.set(kind,modeled);
+    }
+    if(modeled.mesh.geometry.instanceCount>=modeled.transforms.count)return false;
+    this.mx.copy(this.root.matrix);
+    this.writePart(modeled,tint);
+    return true;
+  }
+  get transportNight(){return this.actorDetail?.night??0;}
   claimFaceDetail(x:number,y:number,z:number,local=false){
     const detail=this.actorDetail;
     if(!detail||(!local&&this.detailedNeighbors>=detail.nearbyActors))return false;

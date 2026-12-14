@@ -308,6 +308,13 @@ export class RemasterVehiclePhysics{
     return collider;
   }
 
+  removeStreetFixture(collider: RAPIER.Collider) {
+    if (!this.sceneFixtures.delete(collider)) return;
+    this.sceneWorld.removeCollider(collider, false);
+    this.sceneTopologyDirty = true;
+    this.sceneDirty = true;
+  }
+
   refreshStreetFixtures() {
     this.sceneDirty = true;
     if (!this.body) this.refreshScene();

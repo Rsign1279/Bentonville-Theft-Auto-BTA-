@@ -1,0 +1,395 @@
+import {
+  BufferAttribute, BufferGeometry, Color, DataTexture, Group, InstancedMesh,
+  LinearFilter, LinearMipmapLinearFilter, Mesh, MeshStandardMaterial,
+  RepeatWrapping, RGBAFormat, Texture, Vector3, type Material,
+} from 'three';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+
+export type ReplicaGroundKind = 'asphalt' | 'concrete' | 'curb' | 'grass' | 'dirt' | 'gravel' | 'terrain' | 'paint';
+type DetailKind = Exclude<ReplicaGroundKind,'curb'|'terrain'>;
+type GroundMesh = Mesh<BufferGeometry,MeshStandardMaterial>;
+
+const roadNames:Readonly<Record<string, ReplicaGroundKind>> = {
+  'Street pavement':'asphalt',
+  'Bicycle path':'asphalt',
+  'Walk and sidewalk':'concrete',
+  'Sidewalk curb face':'curb',
+  'Pavement edge':'gravel',
+  'Natural trail':'dirt',
+  'Clarendon access paving':'asphalt',
+  'Clarendon driveway apron':'concrete',
+  'Clarendon pavement foundation':'gravel',
+  'Clarendon raised walk edge':'curb',
+  'Clarendon sidewalk':'concrete',
+  'Parking surface':'asphalt',
+  'Plaza concrete':'concrete',
+  'Curb edge':'curb',
+  'Grass bed':'grass',
+  'Island soil':'dirt',
+  'bcc · BCC lawn':'grass',
+  'bcc · BCC pine mulch':'dirt',
+  'bcc · BCC plaza stone':'concrete',
+  'bcc · BCC painted curb':'curb',
+  'bhs · Lawn':'grass',
+  'bhs · Pavement':'asphalt',
+  'bhs · Parking paint':'paint',
+  'bhs · Accessibility':'paint',
+  'bhs · Fire lane':'paint',
+  'crystal · Ballast':'gravel',
+  'crystal · Planted embankment':'grass',
+  'west · paving':'concrete',
+  'west · tar':'asphalt',
+  'west · turf':'grass',
+  'west · stripe':'paint',
+  'west · yellow':'paint',
+};
+const surfaceGroups = new Set(['paving','landings','clarendon_roads','bcc_site','campus']);
+const paintGroups = new Set(['markings','corridors','bcc_site']);
+const baseRoughness:Readonly<Record<ReplicaGroundKind,number>> = {
+  asphalt:.89,concrete:.84,curb:.86,grass:.94,dirt:.91,gravel:.94,terrain:.93,paint:.78,
+};
+const textureMetres:Readonly<Record<ReplicaGroundKind,number>> = {
+  asphalt:2.7,concrete:1.05,curb:.78,grass:1.7,dirt:2.6,gravel:1.42,terrain:2.55,paint:1.5,
+};
+
+/** Classify exported material slots without treating a similarly named roof or a car as pavement. */
+export function replicaGroundKind(group:string,name:string):ReplicaGroundKind|undefined {
+  if(group==='terrain'||group==='west_ground')return 'terrain';
+  if(paintGroups.has(group)&&name.startsWith('Crossing • '))return name==='Crossing • pavers'?'concrete':'paint';
+  if(surfaceGroups.has(group)&&Object.hasOwn(roadNames,name))return roadNames[name];
+}
+
+function hash(x:number,z:number){
+  let bits=Math.imul(x,0x45d9f3b)^Math.imul(z,0x119de1f3);
+  bits=Math.imul(bits^(bits>>>16),0x45d9f3b);
+  return ((bits^(bits>>>16))>>>0)/4294967295;
+}
+const blend = (a:number,b:number,t:number)=>a+(b-a)*t;
+const smooth = (x:number)=>x*x*(3-2*x);
+const wrap = (x:number,period:number)=>((x%period)+period)%period;
+const clamp01 = (value:number)=>Math.min(1,Math.max(0,value));
+
+function periodicNoise(x:number,z:number,period:number,seed:number){
+  const ix=Math.floor(x),iz=Math.floor(z);
+  const u=smooth(x-ix),v=smooth(z-iz);
+  const xa=wrap(ix,period)+seed,xb=wrap(ix+1,period)+seed,za=wrap(iz,period),zb=wrap(iz+1,period);
+  return blend(blend(hash(xa,za),hash(xb,za),u),blend(hash(xa,zb),hash(xb,zb),u),v);
+}
+
+function stoneCells(x:number,z:number,period:number){
+  const ix=Math.floor(x),iz=Math.floor(z);
+  let first=Infinity,second=Infinity;
+  for(let dz=-1;dz<=1;dz++)for(let dx=-1;dx<=1;dx++){
+    const a=ix+dx,b=iz+dz,seedX=wrap(a,period),seedZ=wrap(b,period);
+    const offsetX=a+.15+.7*hash(seedX+232,seedZ),offsetZ=b+.15+.7*hash(seedX+687,seedZ);
+    const distance=(x-offsetX)**2+(z-offsetZ)**2;
+    if(distance<first){second=first;first=distance;}
+    else if(distance<second)second=distance;
+  }
+  return Math.sqrt(second)-Math.sqrt(first);
+}
+
+/** Original periodic albedo, tangent slopes, and cavity occlusion in one small texture. */
+export function makeReplicaGroundDetail(kind:DetailKind,size=128){
+  const height=new Float32Array(size*size);
+  const tone=new Float32Array(height.length);
+  const cavity=new Float32Array(height.length);
+  const sample=(x:number,z:number,frequency:number,seed:number)=>periodicNoise(x*frequency/size,z*frequency/size,frequency,seed);
+  for(let z=0;z<size;z++)for(let x=0;x<size;x++){
+    const i=z*size+x;
+    const fine=sample(x,z,54,173), medium=sample(x,z,21,927), broad=sample(x,z,5,163);
+    let h=0,t=0,c=0;
+    if(kind==='asphalt'){
+      const crack=1-smooth(clamp01(stoneCells(x*5/size,z*5/size,5)*19));
+      const seam=crack*smooth(clamp01((broad-.46)*2.5));
+      h=.36*fine+.25*medium-.14*seam;
+      t=.42*fine+.24*medium+.27*broad-.22*seam;
+      c=.15*(1-fine)+.24*seam;
+    }else if(kind==='concrete'){
+      h=.31*fine+.10*medium;
+      t=.55+(.17*fine+.14*medium+.10*broad)-.21*Math.pow(1-fine,4);
+      c=.23*Math.pow(1-fine,3);
+    }else if(kind==='paint'){
+      const wear=sample(x,z,13,971);
+      h=.13*fine;
+      t=.37*fine+.63*wear;
+      c=.14*(1-fine);
+    }else if(kind==='grass'){
+      const tuft=.43*sample(x,z,43,524)+.57*sample(x+1.4,z,37,399);
+      h=.37*tuft+.34*medium;
+      t=.52*tuft+.24*medium+.27*broad;
+      c=.24*(1-tuft);
+    }else if(kind==='dirt'){
+      h=.41*fine+.18*medium;
+      t=.32*fine+.28*medium+.37*broad;
+      c=.21*(1-fine);
+    }else{
+      const cut=smooth(clamp01(stoneCells(x*33/size,z*33/size,33)*5));
+      h=.60*cut+.17*fine;
+      t=.48*cut+.23*fine+.24*broad;
+      c=.32*(1-cut);
+    }
+    height[i]=h;
+    tone[i]=clamp01(t);
+    cavity[i]=clamp01(1-c);
+  }
+  const data=new Uint8Array(height.length*4);
+  for(let z=0;z<size;z++)for(let x=0;x<size;x++){
+    const i=z*size+x;
+    const dx=height[z*size+(x+1)%size]-height[z*size+(x+size-1)%size];
+    const dz=height[((z+1)%size)*size+x]-height[((z+size-1)%size)*size+x];
+    data[4*i]=Math.round(tone[i]*255);
+    data[4*i+1]=Math.round(clamp01(.5+dx*.58)*255);
+    data[4*i+2]=Math.round(clamp01(.5+dz*.58)*255);
+    data[4*i+3]=Math.round(cavity[i]*255);
+  }
+  const texture=new DataTexture(data,size,size,RGBAFormat);
+  texture.name=`Replica original packed ground · ${kind}`;
+  texture.wrapS=texture.wrapT=RepeatWrapping;
+  texture.minFilter=LinearMipmapLinearFilter;
+  texture.magFilter=LinearFilter;
+  texture.generateMipmaps=true;
+  texture.needsUpdate=true;
+  return texture;
+}
+
+type Uniform = {value:number};
+
+function patchGroundMaterial(material:MeshStandardMaterial,kind:ReplicaGroundKind,detail:Texture,software:boolean,tier:Uniform,wet:Uniform,keepBaseMap:boolean){
+  const surface=kind!=='terrain'&&kind!=='paint';
+  const paving=kind==='asphalt'||kind==='concrete'||kind==='curb';
+  const mean=baseRoughness[kind].toFixed(2);
+  material.roughness=baseRoughness[kind];
+  material.metalness=0;
+  material.customProgramCacheKey=()=>`replica-ground-v1:${kind}:${software?'lite':'pbr'}:${keepBaseMap?'baked':'projected'}`;
+  material.onBeforeCompile=shader=>{
+    shader.uniforms.replicaGroundTexture={value:detail};
+    shader.uniforms.replicaGroundTier=tier;
+    shader.uniforms.replicaGroundWet=wet;
+    shader.vertexShader=shader.vertexShader
+      .replace('#include <common>','#include <common>\n varying vec3 vReplicaGroundWorld;')
+      .replace('#include <project_vertex>','#include <project_vertex>\n vReplicaGroundWorld = (modelMatrix * vec4(transformed,1.0)).xyz;');
+    const weathering=kind==='asphalt'&&!software? `
+      if (replicaGroundDepth < 54.0 && replicaGroundTier >= 1.0) {
+        vec2 roadCell = floor(replicaGroundPoint / 19.0);
+        vec2 offset = fract(roadCell * .613 + roadCell.yx * .387 + vec2(.17,.49));
+        vec2 local = (fract(replicaGroundPoint / 19.0) - .22 - offset * .56) * 19.0;
+        float grate = 1.0 - smoothstep(.34,.41,length(local));
+        float lid = 1.0 - smoothstep(.28,.31,length(local));
+        float ribs = .85 + .15 * cos(local.y * 54.0);
+        diffuseColor.rgb *= mix(1.0, mix(.57,.77,lid*ribs), grate * replicaMicro);
+        float stain = 1.0-smoothstep(.32,.9,length(local*vec2(.55,1.27) + vec2(.7,1.2)));
+        diffuseColor.rgb *= 1.0 - stain * (.15 + .11 * replicaColor) * replicaMicro;
+      }` : '';
+    const joints=kind==='concrete'? `
+      vec2 grout = abs(fract(replicaGroundPoint / vec2(1.53,1.17)) - .5);
+      vec2 blade = min(fwidth(replicaGroundPoint) / vec2(1.53,1.17), vec2(.038));
+      float joint = min(smoothstep(.004,.007+blade.x,grout.x),smoothstep(.004,.007+blade.y,grout.y));
+      diffuseColor.rgb *= mix(1.0,mix(.66,1.0,joint),replicaMicro);` : '';
+    const tone = kind==='paint'?'.79 + .28 * smoothstep(.24,.49,replicaColor)':
+      kind==='terrain'?'mix(.84,1.15,replicaColor)':
+      kind==='grass'?'mix(.74,1.25,replicaColor)':'mix(.73,1.24,replicaColor)';
+    shader.fragmentShader=shader.fragmentShader
+      .replace('#include <common>',`#include <common>
+        uniform sampler2D replicaGroundTexture;
+        uniform float replicaGroundTier;
+        uniform float replicaGroundWet;
+        varying vec3 vReplicaGroundWorld;`)
+      .replace('#include <map_fragment>',`
+        ${keepBaseMap?'#include <map_fragment>':''}
+        vec2 replicaGroundPoint = vReplicaGroundWorld.xz;
+        float replicaGroundDepth = vViewPosition.z;
+        float replicaMicro = 1.0 - smoothstep(${software?'18.0,63.0':'46.0,146.0'}, replicaGroundDepth);
+        vec2 replicaLocal = mat2(.96,.28,-.28,.96) * (replicaGroundPoint${kind==='curb'?'+ vec2(.18,.64)*vReplicaGroundWorld.y':''});
+        vec4 replicaDetail = vec4(.5,.5,.5,1.0);
+        if (replicaMicro > 0.0) replicaDetail = texture2D(replicaGroundTexture, replicaLocal * ${(1/textureMetres[kind]).toFixed(6)});
+        float replicaColor = replicaDetail.r;
+        diffuseColor.rgb *= mix(1.0,${tone},replicaMicro);
+        ${!software && surface?`
+          float replicaMottling = texture2D(replicaGroundTexture, replicaGroundPoint * .025).r;
+          diffuseColor.rgb *= mix(.88,1.14,replicaMottling);
+        `:''}
+        ${paving?'diffuseColor.rgb *= mix(1.0,.72,replicaGroundWet);':''}
+        ${joints}${weathering}`)
+      .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+        roughnessFactor = clamp(${mean} + (replicaColor-.5)*.20*replicaMicro${paving?' - .44*replicaGroundWet':''},.28,1.0);`)
+      .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+        ${software?'':`if (replicaMicro > .001 && replicaGroundTier >= 1.0) {
+          vec2 grit = (replicaDetail.gb-.5) * (.73 + .21 * replicaGroundTier) * replicaMicro;
+          vec3 grainNormal = mat3(viewMatrix) * vec3(-grit.x,0.0,-grit.y);
+          normal = normalize(normal + grainNormal - dot(grainNormal,normal) * normal);
+        }`}`)
+      .replace('#include <aomap_fragment>',`#include <aomap_fragment>
+        reflectedLight.indirectDiffuse *= mix(1.0,replicaDetail.a,replicaMicro*.85);`);
+  };
+}
+
+function detailKind(kind:ReplicaGroundKind):DetailKind {
+  if(kind==='terrain')return 'grass';
+  if(kind==='curb')return 'concrete';
+  return kind;
+}
+
+function eligible(mesh:Mesh):mesh is GroundMesh{
+  const m=mesh.material;
+  return m instanceof MeshStandardMaterial && !(mesh instanceof InstancedMesh) &&
+    !m.transparent && m.alphaTest===0 && !m.wireframe && m.depthWrite && !m.polygonOffset;
+}
+
+function batchable(mesh:GroundMesh,kind:ReplicaGroundKind){
+  return kind!=='terrain' && kind!=='paint' &&
+    !['markings','streetscape','parked','bcc_site'].includes(mesh.userData.group) &&
+    mesh.children.length===0 && !mesh.geometry.groups.length && !mesh.geometry.morphAttributes.position?.length &&
+    !!mesh.geometry.getAttribute('normal') && mesh.matrixWorld.determinant()>0;
+}
+
+function varyingColor(position:Vector3){
+  const x=position.x/25,z=position.z/25,a=Math.floor(x),b=Math.floor(z);
+  const u=smooth(x-a),v=smooth(z-b);
+  return .82+.29*blend(blend(hash(a,b),hash(a+1,b),u),blend(hash(a,b+1),hash(a+1,b+1),u),v);
+}
+
+function packedGround(mesh:GroundMesh){
+  const source=mesh.geometry;
+  const geometry=new BufferGeometry();
+  const p=source.getAttribute('position');
+  const n=source.getAttribute('normal');
+  const old=mesh.material.vertexColors?source.getAttribute('color'):undefined;
+  const positions=new Float32Array(p.count*3),normals=new Float32Array(p.count*3),colors=new Float32Array(p.count*3);
+  const normal=new Vector3(),world=new Vector3(),tint=new Color();
+  for(let i=0;i<p.count;i++){
+    const index=3*i;
+    world.fromBufferAttribute(p,i);
+    world.toArray(positions,index);
+    world.applyMatrix4(mesh.matrixWorld);
+    normal.fromBufferAttribute(n,i).toArray(normals,index);
+    tint.copy(mesh.material.color);
+    if(old){tint.r*=old.getX(i);tint.g*=old.getY(i);tint.b*=old.getZ(i);}
+    tint.multiplyScalar(varyingColor(world)).toArray(colors,index);
+  }
+  geometry.setAttribute('position',new BufferAttribute(positions,3));
+  geometry.setAttribute('normal',new BufferAttribute(normals,3));
+  geometry.setAttribute('color',new BufferAttribute(colors,3));
+  const indices=source.index?Uint32Array.from(source.index.array):Uint32Array.from({length:p.count},(_,i)=>i);
+  geometry.setIndex(new BufferAttribute(indices,1));
+  return geometry.applyMatrix4(mesh.matrixWorld);
+}
+
+function releaseReplaced(scene:Group,oldGeometries:Set<BufferGeometry>,oldMaterials:Set<Material>){
+  const retainedTextures=new Set<Texture>();
+  scene.traverse(node=>{
+    if(!(node instanceof Mesh))return;
+    oldGeometries.delete(node.geometry);
+    for(const material of [node.material].flat()){
+      oldMaterials.delete(material);
+      for(const value of Object.values(material))if(value instanceof Texture)retainedTextures.add(value);
+    }
+  });
+  const staleTextures=new Set<Texture>();
+  for(const material of oldMaterials){
+    for(const value of Object.values(material))if(value instanceof Texture&&!retainedTextures.has(value))staleTextures.add(value);
+    material.dispose();
+  }
+  const retainedSources=new Set([...retainedTextures].map(texture=>texture.source));
+  const closedSources=new Set<unknown>();
+  for(const texture of staleTextures){
+    if(!retainedSources.has(texture.source)&&!closedSources.has(texture.source)){
+      texture.image?.close?.();
+      closedSources.add(texture.source);
+    }
+    texture.dispose();
+  }
+  for(const geometry of oldGeometries)geometry.dispose();
+}
+
+/** The asset archive remains untouched. Nearby compatible pavement can merge without losing original widths, curbs, or paint. */
+export class ReplicaGroundMaterials {
+  private readonly textures=new Map<DetailKind,Texture>();
+  private readonly tier:Uniform={value:0};
+  private readonly wet:Uniform={value:0};
+
+  constructor(private readonly software=false){}
+
+  private texture(kind:ReplicaGroundKind){
+    const type=detailKind(kind);
+    let texture=this.textures.get(type);
+    if(!texture){texture=makeReplicaGroundDetail(type);this.textures.set(type,texture);}
+    return texture;
+  }
+
+  prepare(scene:Group,lod:'near'|'far'){
+    if(lod!=='near')return;
+    const oldGeometries=new Set<BufferGeometry>(),oldMaterials=new Set<Material>();
+    const groups=new Map<string,{kind:ReplicaGroundKind;meshes:GroundMesh[]}>();
+    const individual:{mesh:GroundMesh;kind:ReplicaGroundKind}[]=[];
+    const center=new Vector3();
+    scene.updateMatrixWorld(true);
+    scene.traverse(node=>{
+      if(!(node instanceof Mesh)||!eligible(node))return;
+      const kind=replicaGroundKind(node.userData.group??'',node.material.name);
+      if(!kind)return;
+      if(!batchable(node,kind)){individual.push({mesh:node,kind});return;}
+      node.geometry.computeBoundingSphere();
+      center.copy(node.geometry.boundingSphere!.center).applyMatrix4(node.matrixWorld);
+      const m=node.material;
+      const key=[kind,Math.floor(center.x/384),Math.floor(center.z/384),node.layers.mask,node.renderOrder,node.castShadow,
+        node.receiveShadow,m.side,m.shadowSide,m.depthFunc,m.fog,m.toneMapped,m.dithering,m.blending].join('|');
+      const group=groups.get(key)??{kind,meshes:[]};
+      group.meshes.push(node);
+      groups.set(key,group);
+    });
+
+    for(const {kind,meshes} of groups.values()){
+      if(meshes.length<2){individual.push({mesh:meshes[0],kind});continue;}
+      const parts=meshes.map(packedGround);
+      const geometry=mergeGeometries(parts);
+      for(const part of parts)part.dispose();
+      if(!geometry){for(const mesh of meshes)individual.push({mesh,kind});continue;}
+      const example=meshes[0],m=example.material;
+      const material=new MeshStandardMaterial({
+        vertexColors:true,side:m.side,shadowSide:m.shadowSide,depthFunc:m.depthFunc,
+        fog:m.fog,toneMapped:m.toneMapped,dithering:m.dithering,blending:m.blending,
+      });
+      const detail=this.texture(kind);
+      // A shared source with per-material texture handles avoids unlinking live tile maps when a tile retires.
+      material.map=detail.clone();
+      patchGroundMaterial(material,kind,material.map,this.software,this.tier,this.wet,false);
+      material.name=`Replica ${kind}`;
+      const batch=new Mesh(geometry,material);
+      batch.name=`Replica ground · ${kind}`;
+      batch.userData.group='paving';
+      batch.layers.mask=example.layers.mask;
+      batch.renderOrder=example.renderOrder;
+      batch.castShadow=example.castShadow;
+      batch.receiveShadow=example.receiveShadow||!this.software;
+      scene.add(batch);
+      for(const mesh of meshes){
+        oldGeometries.add(mesh.geometry);
+        oldMaterials.add(mesh.material);
+        mesh.removeFromParent();
+      }
+    }
+    for(const {mesh,kind} of individual){
+      const source=mesh.material;
+      const m=source.clone(),detail=this.texture(kind);
+      const keepBase=kind==='terrain'||kind==='paint';
+      if(!keepBase||!m.map)m.map=detail.clone();
+      if(!keepBase){m.roughnessMap=null;m.metalnessMap=null;m.normalMap=null;m.aoMap=null;}
+      patchGroundMaterial(m,kind,keepBase?detail:m.map!,this.software,this.tier,this.wet,keepBase&&!!source.map);
+      mesh.material=m;
+      mesh.receiveShadow ||= !this.software && kind!=='paint';
+      oldMaterials.add(source);
+    }
+    releaseReplaced(scene,oldGeometries,oldMaterials);
+  }
+
+  update(tier:0|1|2|3,wet:number){
+    this.tier.value=tier;
+    this.wet.value=clamp01(wet);
+  }
+
+  dispose(){
+    for(const texture of this.textures.values())texture.dispose();
+    this.textures.clear();
+  }
+}

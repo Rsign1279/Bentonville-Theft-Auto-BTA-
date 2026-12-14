@@ -1,0 +1,49 @@
+{
+  "street": {
+    "pickup": {
+      "id": "replica-street/blaster/4823",
+      "kind": "blaster",
+      "name": "Prism Wave blaster",
+      "x": 485.61054352391636,
+      "z": -934.6693346363552,
+      "cash": 0
+    },
+    "shop": {
+      "id": "replica-street/shop/5188",
+      "kind": "shop",
+      "name": "Hearthseed Seed Cart",
+      "x": -1825.6410138627075,
+      "z": -139.78536651892514,
+      "cash": 3
+    },
+    "wallets": [
+      {
+        "x": -1804.1136505346342,
+        "z": -154.10436701536102,
+        "cash": 12
+      },
+      {
+        "x": 890.3739914525577,
+        "z": -604.0994964569455,
+        "cash": 20
+      }
+    ],
+    "walletReceiptAreas": 2
+  },
+  "flight": {
+    "plane": {
+      "taxiSpeed": 7.646666666666668,
+      "turnRadians": 0.5703333333333349,
+      "reverseRadians": -0.43266666666666787,
+      "maximumHeight": 54.51543912845189,
+      "landed": true,
+      "backgroundTiles": 19
+    },
+    "flyingCar": {
+      "roadSpeed": 4.071929931640625,
+      "turnRadians": -0.6240000000000002,
+      "maximumHeight": 57.57001472665053,
+      "landed": true
+    }
+  }
+}

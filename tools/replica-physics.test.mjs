@@ -242,3 +242,25 @@ test('software scenery compacts distant indices without changing close geometry 
   assert.equal(mesh.geometry.drawRange.count, block.index.count);
   assert.ok(mesh.geometry.index.getX(0) >= block.getAttribute('position').count, 'the other exact block enters the draw range');
 });
+
+test('an aerial look loads a remote GLB without its navigation or collision',async t=>{
+  const manifest=await fixture(t);
+  const city=new ReplicaWorld(new Scene(),true);
+  const physics=await RemasterVehiclePhysics.boot({
+    obstacles:[],includeFlatGround:false,solidWorld:city.solidWorld,...city.physicsOptions(),
+  });
+  t.after(()=>{city.dispose();physics.dispose()});
+  await city.open(physics,manifest);
+  assert.equal(city.stream.tiles.has('3_0'),false);
+  assert.ok(await city.stream.update(20,20,'0_0',{radius:4000,forwardX:1,forwardZ:0,tileLimit:1}));
+  for(let i=0;i<100&&!city.stream.tiles.has('3_0');i++)await new Promise(resolve=>setTimeout(resolve,10));
+  const far=city.stream.tiles.get('3_0');
+  assert.equal(far?.lod,'far');
+  assert.equal(far?.data,undefined);
+  assert.equal(far?.colliders.size,0);
+  assert.equal(city.collisionReady(3090,20),false);
+  assert.equal(city.groundAt(3090,20),undefined);
+  assert.ok(await city.warm(3090,20));
+  assert.equal(city.stream.tiles.get('3_0').lod,'near');
+  assert.ok(city.collisionReady(3090,20));
+});

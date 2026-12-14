@@ -245,6 +245,11 @@ export class Vehicle {
         return;
       }
     }
+    if (!inside && !open && m.compactRoadBody?.(isRefinedShell(this.kind)?this.kind:'Courier',c,this.occupied)) {
+      this.drawCompactRoadTrim(m, t, style, patrol, alpha, pose, cosmeticBoxReserve);
+      if (!patrol) this.drawDecal(m, cosmeticBoxReserve, style);
+      return;
+    }
     if (simplified && !inside && !open) {
       this.drawSilhouette(m, t, style, c, lower, patrol);
       if (!patrol) this.drawDecal(m, cosmeticBoxReserve, style);
@@ -467,6 +472,34 @@ export class Vehicle {
         m.part('box', part.u, style.roof + .064 + .004 * index, center + part.v,
           part.w, .008, part.h, part.tint, 0, part.angle);
       }
+    }
+  }
+
+  private drawCompactRoadTrim(m:Models, time:number, style:BodyStyle, patrol:boolean, alpha:number, pose:VehiclePose, cosmeticBoxReserve:number) {
+    const {width,length,belt,roof,screen}=style;
+    const kind=isRefinedShell(this.kind)?this.kind:'Courier';
+    const head=(m.transportNight??0)>.38?0xffecd2:0xb7c2c1;
+    const tail=this.braking?0xff4b38:0x8d2828;
+    const polished=m.remaining('roadWheel')>=4;
+    for(const side of sides){
+      const x=width*.5*side,lampX=x*.70;
+      if(polished)this.drawRoadWheels(m,pose,side,x,length,alpha,true);
+      else if(m.remaining('wheel')>=2)for(const axle of sides)m.part('wheel',x*.956,.36,axle*length*.306,.24,.36,.36,0x232729);
+      if(m.remaining('lamp')>=2){
+        m.part('lamp',lampX,belt-.176,vehicleFasciaDepth(kind,lampX,true)+.019,.38,.066,.042,head,0,side*.16);
+        m.part('lamp',lampX,belt-.178,vehicleFasciaDepth(kind,lampX,false)-.016,.37,.083,.039,tail,0,-side*.16);
+      }
+      if(this.occupied||m.hasActorDetail?.(pose.x,pose.bodyHeight,pose.z,22)){
+        m.part('shell',x*1.004,belt+.078,screen-.24,.17,.084,.151,0x344148,0,-side*.13);
+      }
+    }
+    if(patrol&&m.remaining('lamp')>=2){
+      const pulse=Math.sin(time*15+this.id)>0;
+      m.part('lamp',.28,roof+.095,-.12,.46,.109,.21,pulse?0xf52c35:0x761519);
+      m.part('lamp',-.28,roof+.095,-.12,.46,.109,.21,pulse?0x324f98:0x598cff);
+    }
+    if(this.damage>35&&m.remaining('box')>cosmeticBoxReserve){
+      m.part('box',.55,belt-.01,screen+.42,.34,.017,.39,0x655952,-.07,.27);
     }
   }
 

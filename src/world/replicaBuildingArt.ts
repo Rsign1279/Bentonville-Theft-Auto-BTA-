@@ -1,0 +1,500 @@
+import {
+  BoxGeometry, BufferAttribute, BufferGeometry, Color, DataTexture, Euler, Group, InstancedMesh,
+  LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, MeshStandardMaterial, Quaternion, RepeatWrapping,
+  RGBAFormat, SRGBColorSpace, Texture, UnsignedByteType, Vector3,
+} from 'three';
+
+type Finish = 'siding'|'brick'|'metal'|'concrete'|'glass'|'timber'|'membrane'|'shingles'|'gravel'|'copper'|'limestone';
+type Aperture = readonly [number,number,number,number,number];
+type Sheet = { color:DataTexture; normal?:DataTexture; finish?:DataTexture };
+const wallApertures = {
+  siding:[.27,.25,.73,.72,2], brick:[.27,.25,.73,.72,3], timber:[.27,.25,.73,.72,2],
+  metal:[.12,.25,.88,.72,4], concrete:[.13,.25,.87,.72,3], glass:[.04,.08,.96,.88,3],
+} as const satisfies Partial<Record<Finish,Aperture>>;
+const detailBudget=32;
+const walls = new Set(['buildings','infill','landmarks','clarendon','west','bcc_shell']);
+const roofNodes = new Set(['buildings','infill','landmarks','new_shells','clarendon','west','bcc_shell']);
+const sheets = new Map<string, Sheet>();
+const windowLight={value:0};
+const f=(x:number)=>x-Math.floor(x);
+const clamp=(x:number)=>Math.max(0,Math.min(1,x));
+const noise=(x:number,y:number)=>f(Math.sin(x*23.427+y*71.872)*41471.435);
+const distanceToEdge=(x:number)=>Math.min(f(x),1-f(x));
+
+export function setReplicaFacadeNight(night:number){windowLight.value=clamp(night);}
+
+function classify(group:string,material:MeshStandardMaterial):Finish|undefined{
+  const name=material.name.toLowerCase();
+  if(roofNodes.has(group)){
+    if(group==='buildings'&&name.startsWith('ortho '))return 'membrane';
+    if(/^(?:roof seam sheet|roof_white|roof_grey|roof membrane|survey roof)/.test(name))return 'membrane';
+    if(/^(?:roof_dark|roof_peel|roof shingles)/.test(name))return 'shingles';
+    if(name==='roof_gravel')return 'gravel';
+    if(name==='roof_copper'||name==='roof_silver')return 'copper';
+  }
+  if(!walls.has(group)||(!material.map&&name!=='infill walls'))return;
+  // Leave registered illustrations and facade geometry as authored. Repeating
+  // wall sheets have repeating UVs and a repeat sampler, both absent from the illustrated fronts.
+  if(name==='walmart_museum'||name==='courthouse'||material.map?.wrapS!==RepeatWrapping)return;
+  const palette=material.color;
+  if(palette.r<.24&&palette.b>palette.r*1.06)return 'glass';
+  if(palette.b>palette.r*1.12)return 'metal';
+  if(palette.r>palette.g*1.34&&palette.r>palette.b*1.6)return 'brick';
+  if(palette.r>.62)return 'siding';
+  if(palette.r>palette.g*1.24)return 'timber';
+  return 'concrete';
+}
+
+function atlasSample(kind:Finish,u:number,v:number){
+  const grit=noise(Math.floor(u*256),Math.floor(v*256))-.5;
+  const mottled=Math.sin(u*18.8496)*Math.cos(v*25.1327)*.06+Math.sin((u+v)*43.9823)*.03;
+  let tone=.84+mottled+grit*.09, rough=.81, height=.58, ao=1;
+  let tint:readonly [number,number,number]=[1,.98,.95];
+  if(kind==='brick'||kind==='shingles'){
+    const courses=kind==='brick'?33:13;
+    const row=Math.floor(v*courses), along=u*18+row%2*.5;
+    const edge=Math.min(distanceToEdge(along),distanceToEdge(v*courses));
+    const joint=clamp((.075-edge)*28);
+    const fired=noise(Math.floor(along)%18,row);
+    tone=(.69+.24*fired+mottled+grit*.13)*(1-.12*joint)+joint*.14;
+    rough=.78+.16*joint;
+    height=.35+.29*(1-joint)+grit*.028;
+    ao=1-.16*joint;
+    tint=kind==='brick'?[1,.96,.89]:[.94,.96,1];
+  }else if(kind==='siding'||kind==='metal'||kind==='timber'){
+    const cut=kind==='siding'?f(v*19):f(u*(kind==='metal'?15:19));
+    const lip=clamp(cut*8);
+    tone=.65+.29*lip+mottled+grit*.06;
+    rough=kind==='metal'?.47:.68;
+    height=.3+.32*lip;
+    ao=.79+.21*lip;
+  }else if(kind==='membrane'||kind==='concrete'||kind==='copper'){
+    const seam=kind==='concrete'?Math.min(distanceToEdge(u*2),distanceToEdge(v*3)):
+      distanceToEdge(u*(kind==='copper'?5:3));
+    const inset=clamp((.021-seam)*45);
+    tone-=inset*.24;
+    height+=inset*(kind==='copper'?.24:-.12);
+    rough=kind==='copper'?.48:.89;
+    tint=kind==='copper'?[.88,1,.97]:[1,.99,.96];
+  }else if(kind==='limestone'){
+    const course=distanceToEdge(v*5);
+    const breakJoint=distanceToEdge(u*2+Math.floor(v*5)%2*.33);
+    const joint=clamp((.018-Math.min(course,breakJoint))*58);
+    const stone=noise(Math.floor(u*2+Math.floor(v*5)%2*.33),Math.floor(v*5));
+    tone=.87+mottled+grit*.075+(stone-.5)*.09-joint*.25;
+    height=.52+grit*.035-joint*.16;
+    rough=.88+joint*.08;
+    ao=1-joint*.19;
+    tint=[1,.983,.941];
+  }else if(kind==='gravel'){
+    height+=grit*.23;
+    tone+=grit*.24;
+    rough=.93;
+  }
+
+  let rgb=tint.map(c=>tone*c);
+  let pane=0;
+  const window=(wallApertures as Partial<Record<Finish,Aperture>>)[kind];
+  if(window){
+    const [left,top,right,bottom,mullions]=window;
+    const edge=Math.min(u-left,right-u,v-top,bottom-v);
+    if(edge>-.032){
+      const bevel=clamp((-edge+.003)*48);
+      const sill=v>bottom&&v<bottom+.024;
+      rgb=[(.73+mottled)*(1-.24*bevel),(.71+mottled)*(1-.24*bevel),(.67+mottled)*(1-.24*bevel)];
+      height=sill?.85:.79;
+      rough=.61;
+      ao=.92;
+    }
+    if(edge>0){
+      const across=(u-left)/(right-left);
+      const down=(v-top)/(bottom-top);
+      const bar=Math.min(distanceToEdge(across*mullions),Math.abs(down-.38)*1.9);
+      if(bar>.024&&edge>.007){
+        const reflection=clamp(1-v)*.18+.05*Math.sin(u*19+v*5)+grit*.018;
+        const curtains=.022*Math.cos(u*97)+.012*Math.cos(v*204);
+        const shade=.51+.49*clamp(edge*37);
+        rgb=[(.16+reflection+curtains)*shade,(.219+reflection+curtains)*shade,(.25+reflection*1.14+curtains)*shade];
+        ao=.66+shade*.23;
+        height=.26;
+        rough=.24+curtains;
+        pane=clamp(edge*100);
+      }else{
+        rgb=[.37,.41,.43];
+        height=.74;
+        rough=.43;
+        ao=.9;
+      }
+    }
+  }
+  return {rgb,rough,height,ao,pane};
+}
+
+function sheetTexture(bytes:Uint8Array,size:number,srgb=false){
+  const tex=new DataTexture(bytes,size,size,RGBAFormat,UnsignedByteType);
+  if(srgb)tex.colorSpace=SRGBColorSpace;
+  tex.wrapS=tex.wrapT=RepeatWrapping;
+  tex.generateMipmaps=true;
+  tex.magFilter=LinearFilter;
+  tex.minFilter=LinearMipmapLinearFilter;
+  tex.needsUpdate=true;
+  return tex;
+}
+
+function sheetsFor(kind:Finish,software:boolean){
+  const key=kind+(software?'-low':'-detail');
+  const prior=sheets.get(key);
+  if(prior)return prior;
+  const size=software?128:256,count=size*size;
+  const base=new Uint8Array(count*4);
+  const heights=software?undefined:new Float32Array(count);
+  const packed=software?undefined:new Uint8Array(count*4);
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+    const index=x+y*size, p=index*4;
+    const {rgb,rough,height,ao,pane}=atlasSample(kind,(x+.5)/size,(y+.5)/size);
+    for(let c=0;c<3;c++)base[p+c]=Math.round(clamp(rgb[c])*255);
+    base[p+3]=255;
+    if(heights&&packed){
+      heights[index]=height;
+      packed[p]=Math.round(clamp(ao)*255);
+      packed[p+1]=Math.round(clamp(rough)*255);
+      packed[p+2]=kind==='copper'||kind==='metal'?148:0;
+      packed[p+3]=Math.round(pane*255);
+    }
+  }
+  const sheet:Sheet={color:sheetTexture(base,size,true)};
+  if(heights&&packed){
+    const normal=new Uint8Array(count*4);
+    for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+      const dx=heights[(x+1)%size+y*size]-heights[(x+size-1)%size+y*size];
+      const dy=heights[x+(y+1)%size*size]-heights[x+(y+size-1)%size*size];
+      const len=Math.hypot(dx,dy,.37), p=(x+y*size)*4;
+      normal[p]=Math.round((.5-.5*dx/len)*255);
+      normal[p+1]=Math.round((.5-.5*dy/len)*255);
+      normal[p+2]=Math.round((.5+.185/len)*255);
+      normal[p+3]=255;
+    }
+    sheet.normal=sheetTexture(normal,size);
+    sheet.finish=sheetTexture(packed,size);
+  }
+  sheets.set(key,sheet);
+  return sheet;
+}
+
+/** Clone a texture handle per streamed model. Three retains its shared pixel source
+ * until the last handle is evicted, so the ordinary tile cleanup stays valid. */
+function tileSheet(kind:Finish,software:boolean):Sheet{
+  const {color,normal,finish}=sheetsFor(kind,software);
+  return {color:color.clone(),normal:normal?.clone(),finish:finish?.clone()};
+}
+
+function withRoomDepth(material:MeshStandardMaterial, finish:DataTexture){
+  material.customProgramCacheKey=()=> 'replica-window-depth-v1';
+  material.onBeforeCompile=shader=>{
+    shader.uniforms.replicaAperture={value:finish};
+    shader.uniforms.replicaWindowNight=windowLight;
+    shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
+      uniform sampler2D replicaAperture;
+      uniform float replicaWindowNight;
+      float replicaPane = 0.0;
+      float replicaRoom = 0.0;`)
+      .replace('#include <map_fragment>',`
+      vec2 replicaUV = vMapUv;
+      replicaPane = texture2D(replicaAperture, replicaUV).a;
+      vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
+      vec2 tx = dFdx(replicaUV), ty = dFdy(replicaUV);
+      if (replicaPane > .15) {
+        float jacobian = tx.x * ty.y - tx.y * ty.x;
+        vec3 N = normalize(cross(sx, sy));
+        float face = max(.35, abs(dot(normalize(vViewPosition),N)));
+        vec3 T = normalize((sx * ty.y - sy * tx.y) * sign(jacobian) + vec3(.00001));
+        vec3 B = normalize((sy * tx.x - sx * ty.x) * sign(jacobian) + vec3(.00001));
+        vec2 shift = vec2(dot(normalize(vViewPosition),T),dot(normalize(vViewPosition),B));
+        vec2 deepUV = replicaUV + clamp(shift * .052 / face,vec2(-.085),vec2(.085));
+        vec2 room = fract(deepUV);
+        float interior = .65 + .28 * smoothstep(.17,.31,room.y);
+        float shade = .75 + .25 * smoothstep(.08,.13,fract(room.x * 7.0));
+        replicaRoom = interior * shade;
+        replicaUV = mix(replicaUV,deepUV,replicaPane * texture2D(replicaAperture,deepUV).a * .58);
+      }
+      vec4 sampledDiffuseColor = texture2D(map,replicaUV);
+      sampledDiffuseColor.rgb *= mix(1.0,.7 + replicaRoom * .45,replicaPane);
+      diffuseColor *= sampledDiffuseColor;`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        float lightSwitch = step(.68,fract(sin(dot(floor(vMapUv),vec2(23.23,29.7))) * 7438.324));
+        totalEmissiveRadiance += vec3(1.0,.54,.19) * replicaPane * replicaRoom * lightSwitch * replicaWindowNight * .75;`);
+  };
+}
+
+function replaceFinishCoordinates(mesh:Mesh,kind:Finish){
+  const old=mesh.geometry,pos=old.getAttribute('position'),normal=old.getAttribute('normal');
+  const uv=new Float32Array(pos.count*2), period=kind==='shingles'?3.6:kind==='copper'?5:7;
+  for(let i=0;i<pos.count;i++){
+    const x=pos.getX(i), z=pos.getZ(i);
+    if(kind==='limestone'&&Math.abs(normal?.getY(i)??0)<.7){
+      uv[i*2]=(x*.62+z*.78)/4;
+      uv[i*2+1]=-pos.getY(i)/2.25;
+    }else{
+      uv[i*2]=(x*.934-z*.357)/period;
+      uv[i*2+1]=(z*.934+x*.357)/period;
+    }
+  }
+  const geometry=new BufferGeometry();
+  for(const [name,attribute] of Object.entries(old.attributes))geometry.setAttribute(name,attribute);
+  geometry.setIndex(old.index);
+  geometry.setAttribute('uv',new BufferAttribute(uv,2));
+  geometry.boundingBox=old.boundingBox?.clone()??null;
+  geometry.boundingSphere=old.boundingSphere?.clone()??null;
+  if(!geometry.getAttribute('normal'))geometry.computeVertexNormals();
+  mesh.geometry=geometry;
+  return old;
+}
+
+type BuildingDetail = {
+  position:Vector3;
+  scale:Vector3;
+  yaw:number;
+  tilt:number;
+  color:number;
+  rank:number;
+  kind:'window'|'roof';
+};
+
+function keepDetail(details:BuildingDetail[],detail:BuildingDetail){
+  let seen=0,worst=-1;
+  for(let i=0;i<details.length;i++){
+    const prior=details[i];
+    if(prior.kind!==detail.kind)continue;
+    if(prior.position.distanceToSquared(detail.position)<.38)return;
+    seen++;
+    if(worst<0||prior.rank<details[worst].rank)worst=i;
+  }
+  if(seen<detailBudget/2)details.push(detail);
+  else if(worst>=0&&detail.rank>details[worst].rank)details[worst]=detail;
+}
+
+function collectWindowSills(mesh:Mesh,finish:Finish,details:BuildingDetail[]){
+  const aperture=(wallApertures as Partial<Record<Finish,Aperture>>)[finish];
+  if(!aperture)return;
+  const {geometry}=mesh;
+  const pos=geometry.getAttribute('position'),uv=geometry.getAttribute('uv');
+  const index=geometry.index;
+  const count=index?.count??pos.count;
+  const a=new Vector3(), edge1=new Vector3(), edge2=new Vector3(), normal=new Vector3(), tangent=new Vector3();
+  for(let i=0;i<count;i+=3){
+    const ia=index?.getX(i)??i,ib=index?.getX(i+1)??i+1,ic=index?.getX(i+2)??i+2;
+    const u0=uv.getX(ia),v0=uv.getY(ia),u1=uv.getX(ib),v1=uv.getY(ib),u2=uv.getX(ic),v2=uv.getY(ic);
+    const minU=Math.min(u0,u1,u2),maxU=Math.max(u0,u1,u2);
+    const minV=Math.min(v0,v1,v2),maxV=Math.max(v0,v1,v2);
+    if(maxU-minU<aperture[2]-aperture[0]||maxV-minV<.55||maxU-minU>14||maxV-minV>12)continue;
+    const du1=u1-u0,du2=u2-u0,dv1=v1-v0,dv2=v2-v0;
+    const determinant=du1*dv2-du2*dv1;
+    if(Math.abs(determinant)<.01)continue;
+    a.fromBufferAttribute(pos,ia).applyMatrix4(mesh.matrixWorld);
+    edge1.fromBufferAttribute(pos,ib).applyMatrix4(mesh.matrixWorld).sub(a);
+    edge2.fromBufferAttribute(pos,ic).applyMatrix4(mesh.matrixWorld).sub(a);
+    normal.crossVectors(edge1,edge2).normalize();
+    if(Math.abs(normal.y)>.16)continue;
+    tangent.copy(edge1).multiplyScalar(dv2).addScaledVector(edge2,-dv1).divideScalar(determinant);
+    const width=tangent.length()*(aperture[2]-aperture[0]+.04);
+    if(width<.65||width>4)continue;
+    const uCenter=(aperture[0]+aperture[2])/2;
+    const yaw=Math.atan2(-tangent.z,tangent.x);
+    for(let v=Math.floor(minV);v<=Math.floor(maxV);v++)for(let u=Math.floor(minU);u<=Math.floor(maxU);u++){
+      if(u+aperture[0]-.012<minU||u+aperture[2]+.012>maxU)continue;
+      const du=u+uCenter-u0,dv=v+aperture[3]+.013-v0;
+      const wb=(du*dv2-du2*dv)/determinant,wc=(du1*dv-du*dv1)/determinant;
+      if(wb<0||wc<0||wb+wc>1)continue;
+      const position=a.clone().addScaledVector(edge1,wb).addScaledVector(edge2,wc).addScaledVector(normal,.045);
+      const rank=noise(Math.floor(position.x*3),Math.floor(position.z*3)+Math.floor(position.y*3));
+      if(rank<.91)continue;
+      keepDetail(details,{position,scale:new Vector3(width,.07,.15),yaw,tilt:0,
+        color:finish==='siding'?0xc0b8a4:0xa9a69d,rank,kind:'window'});
+    }
+  }
+}
+
+function collectRooftopDetails(mesh:Mesh,details:BuildingDetail[]){
+  const {geometry}=mesh,index=geometry.index,pos=geometry.getAttribute('position');
+  const a=new Vector3(),b=new Vector3(),c=new Vector3(),ab=new Vector3(),ac=new Vector3(),n=new Vector3();
+  for(let i=0;i<(index?.count??pos.count);i+=3){
+    a.fromBufferAttribute(pos,index?.getX(i)??i).applyMatrix4(mesh.matrixWorld);
+    b.fromBufferAttribute(pos,index?.getX(i+1)??i+1).applyMatrix4(mesh.matrixWorld);
+    c.fromBufferAttribute(pos,index?.getX(i+2)??i+2).applyMatrix4(mesh.matrixWorld);
+    ab.subVectors(b,a);ac.subVectors(c,a);
+    n.crossVectors(ab,ac);
+    const area=n.length();
+    if(area<36||n.y/area<.97)continue;
+    const inradius=area/(ab.length()+ac.length()+b.distanceTo(c));
+    if(inradius<1.65)continue;
+    const position=a.clone().add(b).add(c).multiplyScalar(1/3);
+    const rank=noise(Math.floor(position.x*.39),Math.floor(position.z*.39));
+    if(rank<.88)continue;
+    const solar=rank<.925;
+    const yaw=Math.atan2(-ab.z,ab.x);
+    position.y+=solar?.23:.29;
+    keepDetail(details,{position,scale:new Vector3(solar?1.8:1.3,solar?.1:.58,solar?1.14:.85),
+      yaw,tilt:solar?.21:0,color:solar?0x2d4958:0x999d92,rank,kind:'roof'});
+  }
+}
+
+const softwareRoofDetails=new WeakMap<Group,InstancedMesh|null>();
+
+function addBuildingDetails(scene:Group,details:BuildingDetail[]){
+  if(!details.length)return null;
+  const mesh=new InstancedMesh(new BoxGeometry(),new MeshStandardMaterial({roughness:.68,metalness:.12}),details.length);
+  const scale=new Matrix4(),quat=new Quaternion(),rotation=new Euler(),color=new Color();
+  const inverse=new Matrix4().copy(scene.matrixWorld).invert();
+  for(const [i,detail] of details.entries()){
+    quat.setFromEuler(rotation.set(detail.tilt,detail.yaw,0,'YXZ'));
+    mesh.setMatrixAt(i,scale.compose(detail.position,quat,detail.scale).premultiply(inverse));
+    mesh.setColorAt(i,color.set(detail.color));
+  }
+  mesh.receiveShadow=true;
+  mesh.name='Replica sills and rooftop equipment';
+  mesh.computeBoundingSphere();
+  scene.add(mesh);
+  return mesh;
+}
+
+/** Enable the optional software Ultra rooftop draw on previously resident tiles. */
+export function showReplicaRoofDetail(scene:Group,enabled:boolean){
+  const current=softwareRoofDetails.get(scene);
+  if(current!==undefined){
+    if(current)current.visible=enabled;
+    return;
+  }
+  if(!enabled)return;
+  const details:BuildingDetail[]=[];
+  scene.updateMatrixWorld(true);
+  scene.traverse(node=>{
+    if(!(node instanceof Mesh)||!(node.material instanceof MeshStandardMaterial))return;
+    const group=node.userData.group as unknown;
+    if(typeof group!=='string'||group==='landmarks'||classify(group,node.material)!=='membrane')return;
+    collectRooftopDetails(node,details);
+  });
+  softwareRoofDetails.set(scene,addBuildingDetails(scene,details));
+}
+
+const remodeledMesh=new WeakSet<Mesh>();
+
+/** Refine visual materials only. The streamed shell vertices, navigation,
+ * interior anchors, and Rapier geometry retain their surveyed positions. */
+export function enhanceReplicaBuildings(scene:Group,lod:'near'|'far',software:boolean,detailedSoftware=false){
+  if(lod!=='near')return;
+  const materials=new Map<MeshStandardMaterial,Map<Finish,MeshStandardMaterial>>();
+  const tileSheets=new Map<Finish,Sheet>();
+  const releasedGeometry=new Set<BufferGeometry>();
+  const releasedTextures=new Set<Texture>();
+  const details:BuildingDetail[]=[];
+  scene.updateMatrixWorld(true);
+  scene.traverse(node=>{
+    if(!(node instanceof Mesh)||!(node.material instanceof MeshStandardMaterial)||remodeledMesh.has(node))return;
+    const group=node.userData.group as unknown;
+    if(typeof group!=='string')return;
+    const source=node.material;
+    const kind=classify(group,source);
+    if(!kind)return;
+    const wall=Object.hasOwn(wallApertures,kind);
+    const roof=!wall;
+    if(wall&&!node.geometry.getAttribute('uv'))return;
+
+    const variant=materials.get(source)??new Map<Finish,MeshStandardMaterial>();
+    let material=variant.get(kind);
+    if(!material){
+      const sheet=tileSheets.get(kind)??tileSheet(kind,software);
+      tileSheets.set(kind,sheet);
+      material=source.clone();
+      if(roof&&source.color.r>.9&&source.color.g>.9&&source.color.b>.9&&!source.vertexColors){
+        material.color.set(kind==='shingles'?0x67717a:0xb6b4a9);
+      }
+      material.map=sheet.color;
+      material.aoMap=sheet.finish??null;
+      material.roughnessMap=sheet.finish??null;
+      material.metalnessMap=sheet.finish??null;
+      material.normalMap=sheet.normal??null;
+      material.normalScale.set(.58,.58);
+      material.roughness=software?.9:1;
+      material.metalness=software?0:1;
+      if(wall&&sheet.finish){
+        withRoomDepth(material,sheet.finish);
+        material.userData.replicaWindow=true;
+      }
+      variant.set(kind,material);
+      materials.set(source,variant);
+      for(const value of Object.values(source))if(value instanceof Texture)releasedTextures.add(value);
+    }
+
+    node.material=material;
+    if(roof)releasedGeometry.add(replaceFinishCoordinates(node,kind));
+    if(group!=='landmarks'){
+      if(wall&&!software)collectWindowSills(node,kind,details);
+      if(roof&&kind==='membrane'&&(!software||detailedSoftware))collectRooftopDetails(node,details);
+    }
+    remodeledMesh.add(node);
+  });
+  if(materials.size){
+    scene.traverse(node=>{
+      if(!(node instanceof Mesh))return;
+      releasedGeometry.delete(node.geometry);
+      for(const material of [node.material].flat()){
+        if(material instanceof MeshStandardMaterial)materials.delete(material);
+        for(const value of Object.values(material))if(value instanceof Texture)releasedTextures.delete(value);
+      }
+    });
+    for(const geometry of releasedGeometry)geometry.dispose();
+    for(const source of materials.keys())source.dispose();
+    // Source image bitmaps can be shared by untouched terrain materials.
+    for(const texture of releasedTextures)texture.dispose();
+  }
+  const batch=addBuildingDetails(scene,details);
+  if(software&&detailedSoftware&&!softwareRoofDetails.has(scene))softwareRoofDetails.set(scene,batch);
+}
+
+const crystalFinish = new Map<string,{finish:Finish;tint:number}>([
+  ['crystal · gallery concrete',{finish:'limestone',tint:0xc6c5bb}],
+  ['crystal · ozark limestone',{finish:'limestone',tint:0xdfd5bd}],
+  ['crystal · weathered copper',{finish:'copper',tint:0x655b59}],
+  ['crystal · copper standing seam',{finish:'copper',tint:0x917067}],
+]);
+
+/** Apply surveyed material cues before the generic opaque batch. The museum's
+ * distinct roofs, stone volumes, glazing, metal supports and ribs stay modeled. */
+export function enhanceReplicaCrystalCampus(scene:Group,lod:'near'|'far',software:boolean,detailedSoftware=false){
+  if(lod!=='near'||(software&&!detailedSoftware))return;
+  const finishes=new Map<Finish,Sheet>();
+  const oldGeometries=new Set<BufferGeometry>();
+  const materials=new Map<MeshStandardMaterial,MeshStandardMaterial>();
+  scene.traverse(node=>{
+    if(!(node instanceof Mesh)||!(node.material instanceof MeshStandardMaterial)||node.userData.group!=='campus')return;
+    const source=node.material;
+    const style=crystalFinish.get(source.name.toLowerCase());
+    if(!style||source.userData.refinishedCrystal)return;
+    let material=materials.get(source);
+    if(!material){
+      const sheet=finishes.get(style.finish)??tileSheet(style.finish,software);
+      finishes.set(style.finish,sheet);
+      material=source.clone();
+      material.map=sheet.color;
+      material.normalMap=sheet.normal??null;
+      material.normalScale.set(.41,.41);
+      material.aoMap=sheet.finish??null;
+      material.roughnessMap=sheet.finish??null;
+      material.color.set(style.tint);
+      material.roughness=software?source.roughness:1;
+      material.metalness=style.finish==='copper'?.36:0;
+      material.userData.refinishedCrystal=true;
+      materials.set(source,material);
+    }
+    node.material=material;
+    oldGeometries.add(replaceFinishCoordinates(node,style.finish));
+  });
+  if(!materials.size)return;
+  scene.traverse(node=>{
+    if(!(node instanceof Mesh))return;
+    oldGeometries.delete(node.geometry);
+    for(const material of [node.material].flat())if(material instanceof MeshStandardMaterial)materials.delete(material);
+  });
+  for(const geometry of oldGeometries)geometry.dispose();
+  for(const material of materials.keys())material.dispose();
+}

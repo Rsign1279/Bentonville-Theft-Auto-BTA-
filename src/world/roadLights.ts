@@ -40,8 +40,9 @@ export type RoadLightStyle = {
 };
 type Installation = {
   cells: Map<string, Patch[]>;
-  groundAt: (x: number, z: number) => number;
+  groundAt: (x: number, z: number) => number | undefined;
   style: RoadLightStyle | null;
+  streamed: boolean;
   /** Forces the next update to reselect pools. */
   dirty: boolean;
 };
@@ -55,7 +56,7 @@ export function setRoadLightStyle(scene: Scene, style: RoadLightStyle | null) {
   installation.dirty = true;
 }
 
-export type LateRoadLight = {x: number; z: number; height: number; color: number; yaw?: number};
+export type LateRoadLight = {x: number; z: number; height: number; color: number; yaw?: number; fallbackGround?: number};
 /**
  * Adds lamps to a batch that is already installed (world modules load after the
  * city). Returns a function that removes them again. A no-op before install.
@@ -65,9 +66,9 @@ export function addRoadLights(scene: Scene, list: readonly LateRoadLight[]): () 
   if (!installation) return () => {};
   const added: Patch[] = [];
   for (const light of list) {
-    if (light.height < 2.8 || light.height > 14) continue;
+    if (light.height < (installation.streamed ? .8 : 2.8) || light.height > 14) continue;
     const patch = bakePatch({x: light.x, z: light.z, height: light.height, radius: Math.min(12.4, light.height * 1.42),
-      yaw: light.yaw ?? 0, tint: new Color(light.color)}, installation.groundAt);
+      yaw: light.yaw ?? 0, tint: new Color(light.color)}, (x,z) => installation.groundAt(x,z) ?? light.fallbackGround ?? 0);
     const id = cellKey(Math.floor(light.x / cellSize), Math.floor(light.z / cellSize));
     let cell = installation.cells.get(id);
     if (!cell) installation.cells.set(id, cell = []);
@@ -196,17 +197,18 @@ const fShader = /* glsl */ `
 `;
 
 /** Streams one additive ground batch. No lights are added to the world light array. */
-export function installRoadLights(scene: Scene, groundAt: (x: number, z: number) => number, reflectionExcludedLayer?: number) {
+export function installRoadLights(scene: Scene, groundAt: Installation['groundAt'], reflectionExcludedLayer?: number,
+  streamed = false) {
   const lamps = lightsByScene.get(scene);
-  if (!lamps?.size) return undefined;
+  if (!lamps?.size && !streamed) return undefined;
   const cells = new Map<string, Patch[]>();
-  const installation: Installation = {cells, groundAt, style: null, dirty: false};
+  const installation: Installation = {cells, groundAt, style: null, dirty: false, streamed};
   installations.set(scene, installation);
-  for (const lamp of lamps.values()) {
+  for (const lamp of lamps?.values() ?? []) {
     const id = cellKey(Math.floor(lamp.x / cellSize), Math.floor(lamp.z / cellSize));
     let cell = cells.get(id);
     if (!cell) cells.set(id, cell = []);
-    cell.push(bakePatch(lamp, groundAt));
+    cell.push(bakePatch(lamp, (x,z) => groundAt(x,z) ?? 0));
   }
   const room = capacity + maxExtraPools;
   const position = new BufferAttribute(new Float32Array(room * pointCount * 3), 3).setUsage(DynamicDrawUsage);
@@ -254,7 +256,7 @@ export function installRoadLights(scene: Scene, groundAt: (x: number, z: number)
   scene.add(mesh);
   // Styled only, made on first use: the additive colour pass over the same patches
   // (shares geometry and uniforms), so Low and legacy keep a single mesh.
-  let colour: Mesh | null = null;
+  let colour: Mesh<BufferGeometry, ShaderMaterial> | null = null;
   const showColour = (show: boolean) => {
     if (show && !colour) {
       const colourMaterial = material.clone();
@@ -279,8 +281,8 @@ export function installRoadLights(scene: Scene, groundAt: (x: number, z: number)
   const oldPosition = new Vector3(Infinity, Infinity, Infinity);
   const candidates: Patch[] = [], active: Patch[] = [];
   let previousProjection = 0, styled: RoadLightStyle | null = null;
-  return (camera: Camera, night: number, wet: number, enabled: boolean) => {
-    if (!enabled || night < .04 || camera.position.y > 62) {
+  const update = (camera: Camera, night: number, wet: number, enabled: boolean) => {
+    if (!enabled || night < .04 || (!streamed && camera.position.y > 62)) {
       mesh.visible = false;
       showColour(false);
       return;
@@ -352,4 +354,14 @@ export function installRoadLights(scene: Scene, groundAt: (x: number, z: number)
       attribute.needsUpdate = true;
     }
   };
+  return Object.assign(update, {
+    dispose() {
+      mesh.removeFromParent();
+      material.dispose();
+      geometry.dispose();
+      colour?.removeFromParent();
+      colour?.material.dispose();
+      if (installations.get(scene) === installation) installations.delete(scene);
+    },
+  });
 }

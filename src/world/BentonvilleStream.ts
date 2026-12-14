@@ -1,3 +1,4 @@
+import {selectAerialTiles,type AerialView} from './replicaAerial';
 /** Self-contained Three.js + Rapier adapter. The host owns both worlds and the fixed tick. */
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
@@ -166,6 +167,13 @@ type Work = {
 export class BentonvilleStream {
   private readonly live=new Map<string,Resident>();
   readonly tiles:ReadonlyMap<string,Resident>=this.live;
+  get streaming(){return this.pending.size;}
+  get retryDue(){
+    const now=performance.now();
+    for(const {at} of this.retries.values())if(at<=now)return true;
+    return false;
+  }
+  tileVersion=0;
   private readonly surfaces=new Map<number,'terrain'|'roads'>();
   private readonly waterCells=new WeakMap<Navigation,WaterCells>();
   private showWaterBeds=false;
@@ -175,6 +183,7 @@ export class BentonvilleStream {
   /** The survey terrain carries water surface films. Roads and bridge meshes remain solid while swimming. */
   readonly supportsTerrain=(c:RAPIER.Collider)=>this.surfaces.get(c.handle)==='terrain';
   private readonly pending=new Map<string,Work>();
+  private readonly retries=new Map<string,{count:number;at:number}>();
   private readonly queue:Work[]=[];
   private revision=0;
   private running=0;
@@ -376,6 +385,7 @@ export class BentonvilleStream {
     }catch(err){ this.release(current); throw err; }
     const old=this.live.get(t.id);
     this.live.set(t.id,current);
+    this.tileVersion++;
     if(old)this.release(old);
     if(current.colliders.size || old?.colliders.size)this.options.onCollidersChanged?.();
   }
@@ -394,10 +404,18 @@ export class BentonvilleStream {
     let done!:()=>void,fail!:(reason:unknown)=>void;
     const promise=new Promise<void>((resolve,reject)=>{ done=resolve; fail=reject; });
     const work:Work={id:t.id,lod,controller,promise,done,run:async()=>{
-      try{ await this.load(t,lod,controller.signal); done(); }
+      try{
+        await this.load(t,lod,controller.signal);
+        if(!controller.signal.aborted)this.retries.delete(t.id);
+        done();
+      }
       catch(err){
         if(controller.signal.aborted)done();
-        else{ controller.abort(); fail(err); }
+        else{
+          const count=(this.retries.get(t.id)?.count??0)+1;
+          this.retries.set(t.id,{count,at:performance.now()+Math.min(12000,700*2**Math.min(5,count-1))});
+          controller.abort(); fail(err);
+        }
       }finally{
         if(this.pending.get(t.id)===work)this.pending.delete(t.id);
       }
@@ -408,34 +426,45 @@ export class BentonvilleStream {
   }
 
   /** Latest focus wins. A superseded update resolves false. Retain old LOD through a failed swap. */
-  async update(x:number,z:number,requiredTile?:string){
+  async update(x:number,z:number,requiredTile?:string,aerial?:AerialView){
     if(this.closed || !Number.isFinite(x+z))throw Error('Invalid stream update');
     const revision=++this.revision;
     const wants=new Map<string,Resident['lod']>();
-    const ordered=this.manifest.tiles.map(t=>{
+    const distances=this.manifest.tiles.map(t=>{
       const b=t.bounds;
       const d=Math.hypot(Math.max(0,b[0]-x,x-b[3]),Math.max(0,b[2]-z,z-b[5]));
       const old=this.live.get(t.id);
-      if(d<=this.near+(old?.lod==='near'?this.margin:0))wants.set(t.id,'near');
+      if(t.id===requiredTile||d<=this.near+(old?.lod==='near'?this.margin:0))wants.set(t.id,'near');
       else if(d<=this.far+(old?this.margin:0))wants.set(t.id,'far');
       return {t,d};
-    }).filter(({t})=>wants.has(t.id)).sort((a,b)=>a.d-b.d);
+    });
+    if(aerial){
+      const horizon=selectAerialTiles(distances.filter(({t})=>!wants.has(t.id)).map(({t,d})=>({tile:t,distance:d})),x,z,aerial);
+      for(const id of horizon)wants.set(id,'far');
+    }
+    const ordered=distances.filter(({t})=>wants.has(t.id)).sort((a,b)=>
+      Number(wants.get(a.t.id)==='far')-Number(wants.get(b.t.id)==='far')||a.d-b.d);
+    const priority=new Map(ordered.map(({t},index)=>[t.id,index]));
     for(const [id,work] of this.pending)if(wants.get(id)!==work.lod){
       this.pending.delete(id);
       work.controller.abort();
     }
+    for(const id of this.retries.keys())if(!wants.has(id))this.retries.delete(id);
     let evictedColliders=false;
     for(const [id,tile] of this.live)if(!wants.has(id)){
       this.live.delete(id);
+      this.tileVersion++;
       this.release(tile);
       if(tile.colliders.size)evictedColliders=true;
     }
     if(evictedColliders)this.options.onCollidersChanged?.();
     const jobs:Work[]=[];
+    const now=performance.now();
     for(const {t} of ordered){
       const lod=wants.get(t.id)!;
-      if(this.live.get(t.id)?.lod!==lod)jobs.push(this.pending.get(t.id)??this.schedule(t,lod));
+      if(this.live.get(t.id)?.lod!==lod&&(this.retries.get(t.id)?.at??0)<=now)jobs.push(this.pending.get(t.id)??this.schedule(t,lod));
     }
+    this.queue.sort((a,b)=>(priority.get(a.id)??Number.MAX_SAFE_INTEGER)-(priority.get(b.id)??Number.MAX_SAFE_INTEGER));
     this.pump();
     const required=requiredTile===undefined?jobs:jobs.filter(w=>w.id===requiredTile);
     if(requiredTile!==undefined){
@@ -444,7 +473,8 @@ export class BentonvilleStream {
       for(const work of jobs)if(work.id!==requiredTile)void work.promise.catch(()=>{});
     }
     await Promise.all(required.map(w=>w.promise));
-    return !this.closed && revision===this.revision && required.every(w=>!w.controller.signal.aborted);
+    return !this.closed && revision===this.revision && required.every(w=>!w.controller.signal.aborted) &&
+      (!requiredTile||this.live.get(requiredTile)?.lod==='near');
   }
 
   /** Use after the host has refreshed its Rapier query world with world.step(). */

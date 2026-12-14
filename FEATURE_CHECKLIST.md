@@ -222,3 +222,13 @@ The driving presentation adds terrain-following headlights, a chase camera that 
 | Interiors and water | Exported entrance templates, authored procedural rooms and furnishings, usable floors, stairs, occupants, collision, reversible doors, shoreline and indoor pool sampling | Artifact audit counts 19,367 entrances for 19,365 buildings. Procedural room paths and sampled public venues are exercised separately. |
 | Vehicles and street actions | Road vehicles, arcade planes at two mapped airfields and an original XNA airfield, flight-capable cars, pursuit, cash side jobs and stun-only glow blaster | The exact archive includes some baked scenery vehicles with merged fixtures. Drivable coverage is verified for live traffic and the aircraft fleet. |
 | Progression and invite-only play | Replica road map and radar, native story and contract anchors, save separation, map negotiation, quick-chat, and room-specific online visibility | Existing contracts and the latest story have separate regression checks. Full unassisted replay of every replica story and race is a release gate. |
+
+## Replica flight, street activity and realism
+
+| Area | Current scope |
+| --- | --- |
+| Flight | Bounded camera-facing horizon tiles, farther atmospheric sightlines, original non-landable XNA countryside, and immediate throttle, brake and steering at the 60 Hz physics tick. |
+| Street activity | Preserved original pickup route plus deterministic, local sidewalk placements for fictional carts, blasters and street furniture. Arcade wallet receipts persist per neighborhood. Safe zones and online restrictions apply. |
+| World art | Five native tree models across three LODs, original procedural exterior and ground materials, roof details, shaped vehicle shells, and geographic daylight with bounded nighttime lamp pools. Surveyed building volumes and archived collisions remain the source of navigation and physics. |
+| Verification | Ten matched street and aerial viewpoints, camera scores, and frame-time measurements. [Validation report](docs/REPLICA-REALISM-VALIDATION.md) |
+| Public release | Original map remains the public default. Full release needs cleared rights for the pinned archive or a complete independent bake. The open downtown vectors are an intermediate rebuild. [Public release status](docs/REPLICA-PUBLIC-RELEASE.md) |

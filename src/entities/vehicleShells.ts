@@ -70,14 +70,15 @@ const bodyContour = [
   [0,0], [-.75,0], [-.920,.062], [-.978,.218], [-1,.433], [-.985,.667], [-.929,.837], [-.78,.955], [-.51,.991],
 ] as const;
 
-function body(mesh:ShellMesh, kind:VehicleShellKind) {
+function body(mesh:ShellMesh, kind:VehicleShellKind, compact=false) {
   const {belt, width,length,screen,deck}=bodyStyles[kind];
   const {nose,tail,flare,rearShoulder}=hood[kind];
   const end=length/2, axle=length*.306;
   const stations=[-end,-end+.11,-end+.22,deck,-.75,0,.73,screen,end-.22,end-.11,end];
-  for(const center of [-axle,axle]) for(const u of [-1,-.84,-.53,0,.53,.84,1]) stations.push(center+.411*u);
+  for(const center of [-axle,axle]) for(const u of compact?[-1,0,1]:[-1,-.84,-.53,0,.53,.84,1]) stations.push(center+.411*u);
   stations.sort((a,b)=>a-b);
-  const section=bodyContour.length;
+  const profileContour=compact?bodyContour.filter((_,index)=>index%2===0):bodyContour;
+  const section=profileContour.length;
   for(const z of stations) {
     const nearWheel=Math.abs(Math.abs(z)-axle);
     const arch=Math.sqrt(Math.max(0,.411**2-nearWheel**2));
@@ -88,7 +89,7 @@ function body(mesh:ShellMesh, kind:VehicleShellKind) {
     const halfWidth=width*.5*(rearTaper-.112*frontBlend)+wheelFlare;
     const top=belt+.023-(nose*frontBlend+tail*backBlend);
     const lower=.315+.101*(backBlend+frontBlend);
-    for(const [x,profile] of bodyContour) {
+    for(const [x,profile] of profileContour) {
       const atWheel=smooth((Math.abs(x)-.71)/.275);
       const lip=arch*atWheel;
       const lift=Math.max(0,.37+lip-lower)*smooth(lip/.12);
@@ -151,7 +152,7 @@ function insetWindow(mesh:ShellMesh, surface:Surface, columns:number, rows:numbe
   mesh.strip((u,v)=>surface(...glass(u,v)),columns,rows,1,reverse,(u,v)=>normal(...glass(u,v)));
 }
 
-function cabin(mesh: ShellMesh, kind:VehicleShellKind) {
+function cabin(mesh: ShellMesh, kind:VehicleShellKind, compact=false) {
   const {width,roof,belt,front,rear,screen,deck}=bodyStyles[kind];
   const {camber,roofWidth}=hood[kind];
   const half=width*.5;
@@ -164,7 +165,7 @@ function cabin(mesh: ShellMesh, kind:VehicleShellKind) {
       lerp(rear,front,v)+(1-2*v)*cross*.081];
   };
   // The roof's length samples match both side window rims at the pillars.
-  mesh.strip((u,v)=>roofPoint(u,v<=.5?rearDoor*2*v:lerp(rearDoor,1,2*v-1)),6,8,0);
+  mesh.strip((u,v)=>roofPoint(u,v<=.5?rearDoor*2*v:lerp(rearDoor,1,2*v-1)),compact?3:6,compact?4:8,0);
   for(const rearEnd of [true,false]) {
     const end=rearEnd?0:1, z=rearEnd?deck:screen;
     const windshield:Surface=(u,v)=>{
@@ -176,7 +177,7 @@ function cabin(mesh: ShellMesh, kind:VehicleShellKind) {
       const bulge=Math.sin(v*Math.PI)*bow;
       return [lerp(lowerX,x,v),lerp(lowerY,y,v)+.029*bulge,lerp(lowerZ,upperZ,v)+(rearEnd?-1:1)*.066*bulge];
     };
-    insetWindow(mesh,windshield,6,4,!rearEnd);
+    insetWindow(mesh,windshield,compact?3:6,compact?2:4,!rearEnd);
   }
   for (const side of [-1,1]) {
     const sideGlass:Surface=(u,v)=>{
@@ -188,7 +189,7 @@ function cabin(mesh: ShellMesh, kind:VehicleShellKind) {
         lerp(belt-.036,y,v),lerp(lowerZ,z,v)];
     };
     for(const [from,to] of [[0,rearDoor],[rearDoor,1]]) {
-      insetWindow(mesh,(u,v)=>sideGlass(lerp(from,to,u),v),4,3,side===-1,true);
+      insetWindow(mesh,(u,v)=>sideGlass(lerp(from,to,u),v),compact?2:4,compact?2:3,side===-1,true);
     }
   }
 }
@@ -198,6 +199,15 @@ export function createVehicleShell(kind:VehicleShellKind) {
   const mesh=new ShellMesh();
   body(mesh,kind);
   cabin(mesh,kind);
+  return mesh.finish();
+}
+
+// Reuse the original proportions at the software distances, with fewer side
+// sections and recessed glazing panels. Lamps and moving wheels remain separate.
+export function createCompactVehicleShell(kind:VehicleShellKind) {
+  const mesh=new ShellMesh();
+  body(mesh,kind,true);
+  cabin(mesh,kind,true);
   return mesh.finish();
 }
 

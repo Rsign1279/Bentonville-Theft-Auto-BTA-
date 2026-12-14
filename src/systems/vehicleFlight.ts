@@ -112,6 +112,10 @@ export class AircraftCollision {
   };
 }
 
+const flightTuning = {
+  plane: { thrust: 17, turn: 1.18, taxiTurn: 1.08, liftRate: 10, bankRate: 12 },
+  car: { thrust: 19, turn: 1.44, taxiTurn: 1.26, liftRate: 11, bankRate: 14 },
+};
 const ease = (rate: number, dt: number) => -Math.expm1(-rate * dt);
 export const VEHICLE_FLIGHT_HINT = 'W/S · throttle and brake    A/D · steer    Space · climb    Shift · descend';
 
@@ -154,6 +158,7 @@ export class VehicleFlight {
   step(dt: number, vehicle: Vehicle, controls: FlightControls, world: FlightWorld) {
     const { current, next } = this;
     const plane = vehicle.kind === 'Plane';
+    const tune = plane ? flightTuning.plane : flightTuning.car;
     const h = clamp(dt, 0, .05);
     current.x = vehicle.x; current.y = vehicle.bodyHeight; current.z = vehicle.z;
     current.yaw = vehicle.yaw; current.pitch = vehicle.pitch; current.roll = vehicle.roll;
@@ -165,14 +170,14 @@ export class VehicleFlight {
     const steer = clamp(controls.steer, -1, 1);
     const speed = vehicle.speed;
     const braking = brake > .03 && speed > .1;
-    const raw = speed + h * (thrust * (plane ? 14 : 15) - brake * (braking ? 28 : 8));
+    const raw = speed + h * (thrust * tune.thrust - brake * (braking ? 31 : 8));
     const driven = Math.sign(raw) * Math.max(0, Math.abs(raw) - h * (flying ? .35 : 1.6));
     let forward = clamp(driven, flying ? 0 : -5.5, plane ? flying ? 58 : 26 : 42);
     if (this.landing) forward = Math.max(0, forward - h * 4);
 
-    const canSteer = flying ? 1 : clamp(Math.abs(forward) * .22, 0, 1);
+    const canSteer = flying ? 1 : clamp(Math.abs(forward) * .30, 0, 1);
     const direction = flying || forward >= 0 ? 1 : -1;
-    next.yaw = current.yaw + h * steer * (flying ? 1.02 : .92) * canSteer * direction;
+    next.yaw = current.yaw + h * steer * (flying ? tune.turn : tune.taxiTurn) * canSteer * direction;
     const heading = current.yaw + angleDelta(current.yaw, next.yaw) * .5;
     next.x = current.x + Math.sin(heading) * forward * h;
     next.z = current.z + Math.cos(heading) * forward * h;
@@ -189,7 +194,7 @@ export class VehicleFlight {
       if (controls.climb) this.landing = false;
       const climb = controls.climb ? 1 : 0, descend = controls.descend || this.landing ? 1 : 0;
       const wantsVertical = (climb - descend) * (plane ? 10 : 12) - (plane && forward < 7 && !climb ? 2.1 : 0);
-      this.vertical += (wantsVertical - this.vertical) * ease(7.5, h);
+      this.vertical += (wantsVertical - this.vertical) * ease(tune.liftRate, h);
       next.y = Math.min(maximumAltitude, current.y + this.vertical * h);
       const minimum = world.minimumAltitude?.(next.x, next.z);
       if (minimum !== undefined && next.y < minimum && this.vertical < 0) {
@@ -201,8 +206,8 @@ export class VehicleFlight {
       // Do not pitch the nose up far enough to put the rear of the craft
       // through the runway during its transition to flight.
       const airborneClearance = floor === undefined ? 1 : clamp((current.y - floor - .45) * .5, 0, 1);
-      next.pitch = (current.pitch + (-this.vertical * .018 - current.pitch) * ease(9, h)) * airborneClearance;
-      next.roll = (current.roll + (-steer * .33 - current.roll) * ease(9, h)) * airborneClearance;
+      next.pitch = (current.pitch + (-this.vertical * .018 - current.pitch) * ease(tune.bankRate, h)) * airborneClearance;
+      next.roll = (current.roll + (-steer * .33 - current.roll) * ease(tune.bankRate, h)) * airborneClearance;
     } else {
       if (floor === undefined || Math.abs(floor - current.y) > .48 || world.landable?.(next.x, next.z, floor) === false) {
         vehicle.speed = vehicle.vx = vehicle.vz = 0;

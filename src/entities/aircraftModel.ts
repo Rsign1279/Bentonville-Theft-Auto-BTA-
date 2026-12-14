@@ -16,37 +16,26 @@ export const aircraftParts: readonly AircraftPart[] = [
   { shape: new RAPIER.RoundCuboid(.56, .29, 1.1, .035), x: 0, y: 1.54, z: .55 },
 ];
 
-/** Lightweight original prop aircraft, drawn through the existing actor batches. */
+/** Instruments and the rotating prop use the same shared actor batches as lamps. */
 export function drawAircraft(model: Models, paint: number, speed: number, seconds: number, simplified: boolean, running: boolean,
   cockpit: boolean) {
-  const body = 0xe0e8dd, dark = 0x303a3d, glazing = 0x496477;
-  model.part('round', 0, .95, .98, .70, .60, 2.65, body);
-  model.part('round', 0, .87, -2.08, .40, .30, 1.88, body, .075);
-  if (cockpit) {
-    model.part('box', 0, 1.28, 1.46, 1.05, .2, .20, dark);
-    for (const offset of [-.31, -.105, .105, .31]) {
-      model.part('lamp', offset, 1.30, 1.35, .13, .1, .026, 0x85c3bc, -.2);
-    }
-    for (const side of [-1, 1]) {
-      model.part('box', side * .48, 1.47, 1.18, .046, .49, .08, dark, -.35, 0, side * .18);
-    }
-  } else model.part('round', 0, 1.43, .55, .53, .39, 1.13, glazing);
-  model.part('box', 0, .99, .36, 10.71, .16, 1.60, body);
-  model.part('box', 0, 1.16, -3.6, 3.45, .14, .88, body);
-  model.part('box', 0, 1.68, -3.54, .17, 1.16, .90, paint, -.13);
-  model.part('round', 0, .94, 3.60, .40, .34, .24, paint);
-  for (const side of [-1, 1]) {
-    model.part('box', side * .55, .94, 1.27, .27, .17, 3.16, paint);
-    model.part('box', side * 5.12, 1, .36, .48, .18, 1.58, paint);
-    model.part('wheel', side * 1.21, .24, .50, .18, .24, .24, dark);
-    if (!simplified) {
-      model.part('box', side * 1.21, .53, .50, .095, .48, .15, dark, 0, 0, -side * .18);
-      model.part('lamp', side * 5.36, 1.04, .80, .10, .10, .15, side === 1 ? 0x80f4b3 : 0xff7d70);
-    }
+  const level = model.airframe?.(paint, simplified, cockpit);
+  if (!level || level==='far') return;
+  const blade=running?seconds*(6+speed*.6):.62;
+  model.part('box',0,.93,3.76,.075,1.68,.042,0x23282b,0,0,blade);
+  for(const direction of [-1,1]){
+    model.part('box',-direction*Math.sin(blade)*.78,.93+direction*Math.cos(blade)*.78,3.758,.082,.115,.049,0xdddfce,0,0,blade);
   }
-  if (!simplified) {
-    if (!cockpit) model.part('box', 0, 1.50, 1.02, 1.01, .055, .095, dark);
-    model.part('wheel', 0, .11, -2.78, .11, .11, .11, dark);
-    model.part('box', 0, .94, 3.84, .10, 1.58, .055, dark, 0, 0, running ? seconds * (2 + speed * .9) : .58);
+  if (!cockpit) return;
+  model.part('shell',0,1.315,1.176,1.025,.248,.226,0x29343a,-.16);
+  for(const y of [1.27,1.365])for(const x of [-.382,-.198,.162,.342]){
+    model.part('wheel',x,y,1.037,.030,.071,.071,0x505859,0,Math.PI/2);
+    model.part('wheel',x,y,1.013,.017,.059,.059,0x151e22,0,Math.PI/2);
+    model.part('lamp',x,y,1.003,.010,.043,.012,0xd7ede7,0,0,-.22+(x+.2)*2);
   }
+  model.part('shell',-.035,1.325,1.030,.169,.112,.026,0x172d30);
+  for(const y of [1.299,1.322,1.346])model.part('lamp',-.035,y,1.012,.11,.008,.011,0x9fc4b5);
+  model.part('ring',0,1.15,.695,.257,.149,.062,0x20282a);
+  model.part('box',0,1.16,.728,.395,.051,.079,0x303d42);
+  model.part('shell',0,1.144,.852,.13,.075,.284,0x333b3d);
 }

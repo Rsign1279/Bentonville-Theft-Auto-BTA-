@@ -555,7 +555,8 @@ export class CascadedSun {
       return `${key}|regional-cascades-light-once`;
     };
     material.needsUpdate = true;
-    this.restore.set(material, () => {
+    const restore = () => {
+      material.removeEventListener('dispose', release);
       const defines = (material as Material & { defines?: Record<string, unknown> }).defines;
       if (defines) {
         delete defines.USE_CSM;
@@ -565,7 +566,14 @@ export class CascadedSun {
       material.onBeforeCompile = previousCompile;
       material.customProgramCacheKey = previousKey;
       material.needsUpdate = true;
-    });
+    };
+    const release = () => {
+      restore();
+      this.restore.delete(material);
+      this.csm?.shaders.delete(material);
+    };
+    material.addEventListener('dispose', release);
+    this.restore.set(material, restore);
   }
 
   private createCascades() {
