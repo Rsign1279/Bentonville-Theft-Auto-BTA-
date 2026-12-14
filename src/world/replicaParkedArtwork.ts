@@ -4,12 +4,13 @@ import {
 } from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {sunState} from '../core/sunState';
-import {bodyStyles,createCompactVehicleShell,vehicleFasciaDepth,type VehicleShellKind} from '../entities/vehicleShells';
+import {bodyStyles,createCompactVehicleShell,createCurbVehicleShell,vehicleFasciaDepth,type VehicleShellKind} from '../entities/vehicleShells';
 import type {ParkedActor} from './replicaParked';
 
 const variants=['Courier','Wagon','Sprint'] as const;
 type BodyKind=typeof variants[number];
 const clusterSide=46;
+export type ParkedAppearance=Pick<ParkedActor,'id'|'x'|'y'|'z'|'yaw'|'color'>;
 
 function surface(geometry:BufferGeometry,style:number){
   const n=geometry.getAttribute('position').count;
@@ -33,7 +34,7 @@ function wheelSpoke(gauge:number){
 export function parkedCarGeometry(kind:VehicleShellKind,detailed=true){
   const style=bodyStyles[kind];
   const {width,length,belt}=style;
-  const parts=[createCompactVehicleShell(kind)];
+  const parts=[detailed?createCurbVehicleShell(kind):createCompactVehicleShell(kind)];
   const box=(w:number,h:number,d:number,x:number,y:number,z:number,s:number,turn=0)=>
     parts.push(surface(new BoxGeometry(w,h,d).rotateY(turn).translate(x,y,z),s));
   const fascia=(x:number,front:boolean)=>vehicleFasciaDepth(kind,x,front);
@@ -95,7 +96,7 @@ function parkedFinish(){
   const material=new MeshPhysicalMaterial({color:0xffffff,roughness:.33,metalness:.18,
     clearcoat:.68,clearcoatRoughness:.13,envMapIntensity:.55});
   material.name='Replica parked coachwork, glazing and lamps';
-  material.customProgramCacheKey=()=> 'replica-parked-finish-v2';
+  material.customProgramCacheKey=()=> 'replica-parked-finish-v3';
   material.onBeforeCompile=shader=>{
     shader.uniforms.parkedSunDirection=sunState.direction;
     shader.uniforms.parkedSunColor=sunState.color;
@@ -125,13 +126,16 @@ function parkedFinish(){
           abs(vParkedLocal.z + (1.02 - .07*sin(vParkedLocal.y*10.0)))));
         float parkedJoint = (1.0-smoothstep(.004,.016,parkedPanel))*parkedSide*parkedPaint*parkedDoorHeight;
         float parkedRocker = (1.0-smoothstep(.012,.052,abs(vParkedLocal.y-.435)))*parkedSide;
+        vec2 parkedGrillePattern = abs(fract(vParkedLocal.xy * vec2(29.0,37.0))-.5);
+        float parkedMesh = smoothstep(.15,.31,max(parkedGrillePattern.x,parkedGrillePattern.y));
+        float parkedLampCells = sin(vParkedLocal.x*98.0)*sin(vParkedLocal.y*58.0);
         diffuseColor.rgb *= 1.0 - .47*parkedJoint - .13*parkedRocker*parkedPaint;
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.021,.032,.038), parkedGlass);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.028,.031,.035), parkedTire);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.49,.56,.57), parkedRim);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.041,.045,.049), parkedGrille);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.49,.61,.66), parkedLens);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.45,.036,.026), parkedTail);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.037,.041,.047)*(.53+.47*parkedMesh), parkedGrille);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.49,.61,.66)*(.88+.12*parkedLampCells), parkedLens);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.45,.036,.026)*(.88+.12*parkedLampCells), parkedTail);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.56,.26,.055), parkedAmber);
       `)
       .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
@@ -153,8 +157,12 @@ function parkedFinish(){
         float parkedDay = smoothstep(-.10,.35,parkedSunDirection.y);
         float parkedSkyBand = 1.0-smoothstep(.014,.077,abs(parkedReflection.y-.11));
         vec3 parkedSkyLight = mix(vec3(.071,.081,.076),vec3(.26,.36,.46),parkedSky);
+        float parkedCloud = smoothstep(.26,.70,
+          sin(dot(parkedReflection,vec3(2.9,4.1,1.4)))*sin(dot(parkedReflection,vec3(4.0,2.2,-3.1))))
+          *smoothstep(.06,.47,parkedReflection.y);
         outgoingLight += parkedSkyLight * parkedDay * (parkedGlass*(.28+.36*parkedRimLight) +
           parkedPaint*(.049+.23*parkedRimLight) + parkedRim*.10 + parkedLens*.18);
+        outgoingLight += parkedCloud*parkedDay*vec3(.33,.37,.40)*(.24*parkedGlass+.032*parkedPaint);
         outgoingLight += vec3(.27,.32,.35)*parkedSkyBand*parkedDay*(.12*parkedGlass+.069*parkedPaint);
         outgoingLight += parkedSunColor * parkedSun * parkedDay *
           (.30*parkedPaint + .42*parkedGlass + .16*parkedRim);
@@ -183,12 +191,12 @@ function contactShadows(count:number){
 }
 
 type Cluster={
-  mesh:InstancedMesh; actors:readonly ParkedActor[]; kind:BodyKind;
+  mesh:InstancedMesh; actors:readonly ParkedAppearance[]; kind:BodyKind;
   near:BufferGeometry; medium:BufferGeometry; center:Vector3;
 };
 
 /** One instanced draw per body variant and small curb-side cluster. */
-export class ReplicaParkedArtwork {
+export class ReplicaParkedArtwork<T extends ParkedAppearance=ParkedActor> {
   readonly root=new Group();
   private readonly clusters:Cluster[]=[];
   private readonly geometries:BufferGeometry[]=[];
@@ -198,9 +206,9 @@ export class ReplicaParkedArtwork {
   private readonly scale=new Vector3();
   private readonly shadows: ReturnType<typeof contactShadows>;
 
-  constructor(readonly actors:readonly ParkedActor[]){
+  constructor(readonly actors:readonly T[]){
     this.root.name='Parked car artwork';
-    const buckets=new Map<string,{actors:ParkedActor[];kind:BodyKind}>();
+    const buckets=new Map<string,{actors:ParkedAppearance[];kind:BodyKind}>();
     for(const actor of actors){
       const kind=variants[(actor.id*7+Math.floor(actor.id/9))%variants.length];
       const key=`${kind}:${Math.floor(actor.x/clusterSide)}:${Math.floor(actor.z/clusterSide)}`;

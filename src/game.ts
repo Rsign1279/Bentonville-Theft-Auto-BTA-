@@ -717,7 +717,9 @@ function replicaProof(){
   if(!replica?.stream)return null;
   return {
     id:replica.stream.manifest.id,spawn:replica.spawn,room:replicaRooms?.active?.id??null,
-    roomIndex:replicaRooms?.roomIndex,streaming:replica.stream.streaming,horizon:replicaHorizon,water:water.mode,depth:water.depth,breath:water.breath,
+    roomIndex:replicaRooms?.roomIndex,streaming:replica.stream.streaming,groundArtPending:replica.pendingGroundArt,
+    groundDetailTiles:replica.attachedGroundDetail,
+    horizon:replicaHorizon,water:water.mode,depth:water.depth,breath:water.breath,
     resident:[...replica.stream.tiles.entries()].map(([id,tile])=>({id,lod:tile.lod,colliders:tile.colliders.size})),
     clearance:city.walkableHeight(player.x,player.z,car?car.bodyHeight+.46:footCeiling),height:car?.bodyHeight??player.renderPose(1).y,
     airborne:car?.airborne??false,
@@ -2990,7 +2992,7 @@ physicsReady.then(async ready=>{
     const assetBase=new URL('replica/v1/',new URL(import.meta.env.BASE_URL,document.baseURI));
     void replicaParked?.load(stream,new URL('parked-actors.json',assetBase));
     const mapView=new ReplicaMapView(stream.manifest,()=>stream.tiles,new URL('atlas-roads.bin',assetBase));
-    replica.setGroundOverview(()=>mapView.overviewRoads());
+    replica.setGroundOverview(()=>mapView.overviewRoads(),new URL('ortho-detail/index.json',assetBase));
     mapView.landmarks.push(...replicaAirfields.map(({x,z,name})=>({x,z,name})),replicaLakeLaunch,replicaAirClub.field,...regionalLife.stops,REPLICA_TRAINING_SITE,{...REPLICA_GEAR_SITE,name:'Fresh Paint Practice'});
     ui.setReplicaMap(mapView);
     replicaSafe=new ReplicaSafeAreas(stream);

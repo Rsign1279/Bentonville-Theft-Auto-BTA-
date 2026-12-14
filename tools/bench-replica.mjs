@@ -43,7 +43,12 @@ const sampleRoute=(page,metres)=>page.evaluate(metres=>new Promise((resolve,reje
 async function compare(browser,which,url,map){
   const page=await browser.newPage({viewport,deviceScaleFactor:1});
   const errors=[];
+  const richAssetRequests=[];
   page.on('pageerror',error=>errors.push(error.message));
+  page.on('request',request=>{
+    const {pathname}=new URL(request.url());
+    if(/\/(?:vehicles|characters|ortho-detail)\//.test(pathname))richAssetRequests.push(pathname);
+  });
     page.on('console',message=>{
       if(message.type()==='error'&&/THREE\.WebGLProgram|GLSL|Shader Error/i.test(message.text()))errors.push(message.text());
     });
@@ -69,6 +74,7 @@ async function compare(browser,which,url,map){
       return {...loop,draws,triangles,adapter,graphicsPreset,softwareRenderer,width,height};
     };
     const walk=await read('square');
+    if(isReplica&&walk.graphicsPreset==='low')assert.equal(richAssetRequests.length,0,'Low skips rich replica assets');
     if(isReplica){
       const position=await page.evaluate(()=>window.__game.replicaProof());
       const nearest=position.vehicles.filter(vehicle=>vehicle.kind==='Courier'&&vehicle.id===12)[0];
@@ -92,7 +98,8 @@ async function compare(browser,which,url,map){
     if(route)await page.screenshot({path:resolve(out,`${which}-driving.jpg`),quality:87,timeout:90_000});
     assert.ok(end.odometer>initial.odometer+.65,'car travelled under real throttle input');
     assert.deepEqual(errors,[]);
-    return {walk,drive,metres:end.odometer-initial.odometer};
+    if(isReplica&&drive.graphicsPreset==='low')assert.equal(richAssetRequests.length,0,'low driving skips rich replica assets');
+    return {walk,drive,metres:end.odometer-initial.odometer,richAssetRequests};
   } finally {await page.close();}
 }
 

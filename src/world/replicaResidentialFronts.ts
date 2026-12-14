@@ -5,12 +5,18 @@ import type {Door} from './BentonvilleStream';
 export type HomeEdge={a:Vector3;b:Vector3};
 
 export const homeStyles=[
-  {wall:0x955641,trim:0xc6b69b,door:0x493328,roof:0x52433c,finish:1,eave:.25,pitch:.69,hip:.37},
-  {wall:0x657c85,trim:0xe2decb,door:0x50372c,roof:0x3c4042,finish:2,eave:.37,pitch:.76,hip:0},
-  {wall:0xa99b75,trim:0xeee5ca,door:0x5d5945,roof:0x686858,finish:3,eave:.31,pitch:.57,hip:.23},
-  {wall:0xb0beb7,trim:0xede7d7,door:0x744233,roof:0x554941,finish:2,eave:.42,pitch:.80,hip:0},
-  {wall:0x8f8c7d,trim:0xc8bfa9,door:0x585143,roof:0x6c756c,finish:4,eave:.28,pitch:.58,hip:.39},
+  {wall:0x945a49,trim:0xb8a78d,door:0x493328,roof:0x504540,finish:1,eave:.27,pitch:.66,hip:.37,
+    windows:'picture',garage:'carriage',cover:'hip',cladding:'masonry'},
+  {wall:0x647e89,trim:0xe4dfce,door:0x50372c,roof:0x373e44,finish:2,eave:.44,pitch:.70,hip:0,
+    windows:'craftsman',garage:'sectional',cover:'gable',cladding:'wainscot'},
+  {wall:0xa69a78,trim:0xe3d8b9,door:0x3f4842,roof:0x666353,finish:3,eave:.32,pitch:.50,hip:.23,
+    windows:'shutters',garage:'vertical',cover:'shed',cladding:'framed'},
+  {wall:0xb0bcb4,trim:0xe9e4d6,door:0x744233,roof:0x605048,finish:2,eave:.36,pitch:.67,hip:0,
+    windows:'sash',garage:'paneled',cover:'gable',cladding:'banded'},
+  {wall:0xab9d89,trim:0xd1c6b4,door:0x545a52,roof:0x545a55,finish:4,eave:.43,pitch:.45,hip:.39,
+    windows:'ribbon',garage:'flush',cover:'shed',cladding:'corner'},
 ] as const;
+type HomeStyle=typeof homeStyles[number];
 
 type Wall={a:Vector3;tx:number;tz:number;nx:number;nz:number;length:number};
 type Aperture={left:number;right:number;bottom:number;top:number;kind:'door'|'garage'|'window'};
@@ -78,6 +84,11 @@ function asWall({a,b}:HomeEdge):Wall{
 const offset=(wall:Wall,x:number,z:number)=>(x-wall.a.x)*wall.tx+(z-wall.a.z)*wall.tz;
 const detachedFronts=new WeakMap<Group, Group>();
 
+function wallTint(style:HomeStyle,id:number){
+  const variation=((Math.imul(id+17,7310429)>>>9)&15)/15;
+  return new Color(style.wall).multiplyScalar(.87+variation*.24).getHex();
+}
+
 export function setResidentialDetail(scene:Group,enabled:boolean){
   const mesh=detachedFronts.get(scene);
   if(mesh)mesh.visible=enabled;
@@ -108,11 +119,12 @@ export class ResidentialFronts {
   home(edges:readonly HomeEdge[],roof:number,door:Door){
     const [x,y,z]=door.point,[nx,nz]=door.normal;
     const walls=edges.map(asWall).filter(({length})=>length>=2.8);
-    const front=walls.find(wall=>{
+    const front=walls.filter(wall=>{
       const u=offset(wall,x,z);
-      return wall.nx*nx+wall.nz*nz>=.90&&u>=.33&&u<=wall.length-.33&&
-        Math.abs((x-wall.a.x)*wall.nx+(z-wall.a.z)*wall.nz)<.4;
-    });
+      return wall.nx*nx+wall.nz*nz>=.89&&u>=.33&&u<=wall.length-.33&&
+        Math.abs((x-wall.a.x)*wall.nx+(z-wall.a.z)*wall.nz)<.47;
+    }).sort((a,b)=>
+      Math.abs((x-a.a.x)*a.nx+(z-a.a.z)*a.nz)-Math.abs((x-b.a.x)*b.nx+(z-b.a.z)*b.nz))[0];
     if(!front)return false;
     const style=homeStyles[door.id%homeStyles.length];
     const wallSet=walls.length<=8?walls:[front,...walls.filter(wall=>wall!==front&&wall.length>=5).slice(0,4)];
@@ -133,22 +145,24 @@ export class ResidentialFronts {
           garageByDoor.set(door,{x:wall.a.x+wall.tx*position,z:wall.a.z+wall.tz*position,nx:wall.nx,nz:wall.nz});
         }
       }
-      const count=Math.max(1,Math.min(5,Math.floor(length/2.65)));
+      const wide=style.windows==='picture'||style.windows==='ribbon';
+      const street=wall===front;
+      const count=Math.max(1,Math.min(5,Math.floor(length/(street&&wide?3.65:2.65))));
       const floors=height>4.85?2:1;
       for(let floor=0;floor<floors;floor++)for(let i=0;i<count;i++){
         const center=length*(i+.58)/(count+.16);
-        const halfWidth=Math.min(entrance!==undefined?.57:.52,length/(count*3.4));
-        const bottom=y+.76+floor*2.37;
-        const window:Aperture={left:center-halfWidth,right:center+halfWidth,bottom,top:Math.min(top-.17,bottom+1.18),kind:'window'};
+        const picture=street&&wide&&floor===0;
+        const halfWidth=Math.min(picture?1.08:style.windows==='sash'?.44:.57,length/(count*3.3));
+        const windowHeight=style.windows==='sash'?1.40:style.windows==='ribbon'?1.02:1.23;
+        const bottom=y+(style.windows==='ribbon'?.96:.76)+floor*2.37;
+        const window:Aperture={left:center-halfWidth,right:center+halfWidth,bottom,top:Math.min(top-.17,bottom+windowHeight),kind:'window'};
         if(window.top-window.bottom>.50&&features.every(opening=>window.right+.22<opening.left||window.left-.22>opening.right||window.bottom>.17+opening.top))features.push(window);
       }
-      this.pane(wall,0,length,ground,top,.025,style.finish,style.wall);
-      this.pane(wall,0,length,ground-.035,ground+.27,.032,4,0x81796e);
-      this.pane(wall,0,length,ground+.27,ground+.31,.040,0,style.trim);
-      this.pane(wall,0,length,top-.17,top,.043,0,style.trim);
+      this.clad(wall,ground,top,style,door.id);
       for(const aperture of features){
         if(aperture.kind!=='door'){
-          this.aperture(wall,aperture,style);
+          this.aperture(wall,aperture,style,street&&features.some(opening=>opening.kind!=='window'&&
+            (Math.abs(aperture.left-opening.right)<.42||Math.abs(aperture.right-opening.left)<.42)));
           continue;
         }
         // The archive already puts the solid painted joinery in front of
@@ -161,29 +175,37 @@ export class ResidentialFronts {
     return true;
   }
 
-  private aperture(wall:Wall,feature:Aperture,style:typeof homeStyles[number]){
+  private clad(wall:Wall,ground:number,top:number,style:HomeStyle,id:number){
+    const {length}=wall;
+    const tint=wallTint(style,id);
+    this.pane(wall,0,length,ground,top,.025,style.finish,tint);
+    this.pane(wall,0,length,ground-.035,ground+.27,.032,4,0x7d776d);
+    this.pane(wall,0,length,ground+.27,ground+.31,.040,0,style.trim);
+    this.pane(wall,0,length,top-.166,top,.043,0,style.trim);
+    if(style.cladding==='wainscot'){
+      this.pane(wall,0,length,ground+.31,ground+.76,.032,1,0x9b8271);
+      this.pane(wall,0,length,ground+.745,ground+.785,.042,0,0xb1a498);
+    }
+    if(style.cladding==='banded'&&top-ground>4.5){
+      this.pane(wall,0,length,ground+2.6,top-.166,.032,3,tint);
+      this.pane(wall,0,length,ground+2.53,ground+2.62,.047,0,style.trim);
+    }
+    if(style.cladding==='framed'||style.cladding==='banded'||style.cladding==='corner'){
+      const width=style.cladding==='corner'?.14:.10;
+      for(const x of [0,length-width])this.pane(wall,x,x+width,ground+.31,top-.15,.043,0,style.trim);
+    }
+  }
+
+  private aperture(wall:Wall,feature:Aperture,style:HomeStyle,tight=false){
     const {left,right,bottom,top,kind}=feature;
     this.pane(wall,left-.085,right+.085,bottom-.07,top+.075,.041,0,0x413d34);
     this.pane(wall,left-.045,right+.045,bottom-.025,top+.043,.052,0,style.trim);
     if(kind==='window'){
-      this.pane(wall,left+.032,right-.032,bottom+.044,top-.035,.063,5,0x7290a1);
-      this.pane(wall,left-.072,right+.072,bottom-.048,bottom+.015,.080,0,style.trim);
-      const mid=(left+right)*.5;
-      this.pane(wall,mid-.018,mid+.018,bottom+.045,top-.032,.073,0,style.trim);
-      this.pane(wall,left+.034,right-.034,bottom+.57,bottom+.598,.073,0,style.trim);
+      this.window(wall,feature,style,tight);
       return;
     }
     if(kind==='garage'){
-      this.pane(wall,left+.024,right-.024,bottom+.014,top-.016,.061,0,0x4d514e);
-      const height=(top-bottom-.085)/5;
-      for(let i=0;i<5;i++){
-        const y=bottom+.036+i*height;
-        this.pane(wall,left+.058,right-.058,y,y+height-.018,.067,0,style.trim);
-      }
-      for(let i=0;i<4;i++){
-        const x=left+.15+(right-left-.30)*i/4;
-        this.pane(wall,x,x+(right-left-.30)*.213,top-.312,top-.168,.074,5,0x45616c);
-      }
+      this.garage(wall,feature,style);
       return;
     }
     this.pane(wall,left+.04,right-.04,bottom+.033,top-.032,.064,3,style.door);
@@ -201,6 +223,65 @@ export class ResidentialFronts {
       this.pane(wall,a+.022,b-.022,bottom+.22,bottom+.84,.079,3,style.door);
     }
     this.pane(wall,right-.18,right-.11,bottom+.99,bottom+1.047,.089,0,0xbba570);
+  }
+
+  private window(wall:Wall,{left,right,bottom,top}:Aperture,style:HomeStyle,tight:boolean){
+    this.pane(wall,left+.035,right-.035,bottom+.04,top-.035,.063,5,0x6c8490);
+    this.pane(wall,left-.078,right+.078,bottom-.048,bottom+.015,.080,0,style.trim);
+    const width=right-left;
+    const mullions=width>1.42||style.windows==='craftsman'?2:style.windows==='sash'?0:1;
+    const base=style.windows==='craftsman'?top-.44:bottom+.045;
+    for(let i=1;i<=mullions;i++){
+      const x=left+(right-left)*i/(mullions+1);
+      this.pane(wall,x-.018,x+.018,base,top-.03,.073,0,style.trim);
+    }
+    if(style.windows!=='ribbon'){
+      const y=style.windows==='craftsman'?top-.44:bottom+(top-bottom)*.48;
+      this.pane(wall,left+.035,right-.035,y-.015,y+.015,.074,0,style.trim);
+    }
+    if(style.windows==='shutters'&&!tight&&left>.28&&right<wall.length-.28){
+      for(const [a,b] of [[left-.24,left-.065],[right+.065,right+.24]]){
+        this.pane(wall,a,b,bottom+.02,top-.025,.068,3,style.door);
+        this.pane(wall,a,b,bottom+.37,bottom+.408,.074,0,style.door);
+      }
+    }
+    if(style.cladding==='masonry'){
+      this.pane(wall,left-.070,right+.070,top+.052,top+.14,.059,4,0xb0a08c);
+    }
+  }
+
+  private garage(wall:Wall,{left,right,bottom,top}:Aperture,style:HomeStyle){
+    const carriage=style.garage==='carriage'||style.garage==='vertical';
+    const width=right-left;
+    this.pane(wall,left+.024,right-.024,bottom+.014,top-.016,.061,0,0x4d514e);
+    if(carriage){
+      const center=(left+right)*.5;
+      const brickCottage=style.garage==='carriage';
+      const finish=brickCottage?0x826b55:0x797566;
+      for(const [a,b] of [[left+.055,center-.015],[center+.015,right-.055]]){
+        this.pane(wall,a,b,bottom+.039,top-.039,.068,3,finish);
+        this.pane(wall,a+.080,b-.080,bottom+.15,top-.12,.071,3,brickCottage?0x735b46:style.door);
+        this.pane(wall,a+.13,b-.13,top-.46,top-.23,.075,5,0x56717a);
+        this.pane(wall,a+.078,b-.078,bottom+.67,bottom+.711,.079,0,finish);
+      }
+      for(const x of [center-.093,center+.065])this.pane(wall,x,x+.032,bottom+.94,bottom+1.043,.080,0,0xa39373);
+      return;
+    }
+    const rows=style.garage==='flush'?3:4;
+    const rail=style.garage==='flush'?0x717976:style.trim;
+    const height=(top-bottom-.085)/rows;
+    for(let i=0;i<rows;i++){
+      const y=bottom+.036+i*height;
+      this.pane(wall,left+.054,right-.054,y,y+height-.018,.067,0,rail);
+      if(style.garage==='paneled')for(const side of [.11,.56]){
+        const x=left+side*width;
+        this.pane(wall,x,x+width*.33,y+.08,y+height-.12,.071,2,0xb4b0a0);
+      }
+    }
+    if(style.garage==='sectional')for(let i=0;i<4;i++){
+      const x=left+.15+(width-.30)*i/4;
+      this.pane(wall,x,x+(width-.30)*.213,top-.325,top-.165,.074,5,0x45616c);
+    }
   }
 
   mount(scene:Group){

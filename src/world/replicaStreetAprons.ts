@@ -100,19 +100,27 @@ export function replicaApronGeometry(nav:Navigation,groundAt:(x:number,z:number)
 
 export function replicaStreetAprons(geometry:BufferGeometry){
   const material=new MeshStandardMaterial({vertexColors:true,roughness:.91});
-  material.customProgramCacheKey=()=> 'replica-street-apron';
+  material.customProgramCacheKey=()=> 'replica-street-apron-v2';
   material.onBeforeCompile=shader=>{
     shader.vertexShader=shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vApron;')
       .replace('#include <begin_vertex>','#include <begin_vertex>\nvApron = uv;');
     shader.fragmentShader=shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vApron;')
       .replace('#include <color_fragment>',`#include <color_fragment>
-        vec2 rack = fract(vec2(vApron.x/1.26,(vApron.y+.24)/1.08));
-        vec2 lip = min(rack, 1.0-rack);
-        float joint = min(lip.x,lip.y);
-        float grain = fract(52.9829189*fract(dot(floor(vApron*171.0),vec2(.06711056,.00583715))));
-        float variation = sin(vApron.x*1.84+2.0*sin(vApron.y*3.5+vApron.x*.9));
-        diffuseColor.rgb *= (.92 + .08*smoothstep(0.002,.014,joint)) *
-          (1.0 + .026*(grain-.5) + .027*variation);
+        vec2 apronGrid = vec2(vApron.x/.95,(vApron.y+.24)/.68);
+        apronGrid.x += mod(floor(apronGrid.y),2.0)*.5;
+        vec2 apronCell = floor(apronGrid);
+        vec2 apronLip = min(fract(apronGrid), 1.0-fract(apronGrid));
+        float apronJoint = min(apronLip.x*.95,apronLip.y*.68);
+        float apronAa = min(.035,fwidth(apronJoint));
+        float apronGrain = fract(52.9829189*fract(dot(floor(vApron*143.0),vec2(.06711056,.00583715))));
+        float apronAggregate = fract(52.9829189*fract(dot(floor(vApron*37.0),vec2(.06711056,.00583715))));
+        float apronSlab = fract(52.9829189*fract(dot(apronCell,vec2(.06711056,.00583715))));
+        float apronWear = .035*sin(vApron.x*1.64+2.0*sin(vApron.y*2.2+vApron.x*.8));
+        float apronGrit = .19*(apronGrain-.5)+.08*(apronAggregate-.5);
+        float apronFlush = 1.0-smoothstep(.48,1.25,abs(vApron.y));
+        float apronChamfer = smoothstep(.010,.027+apronAa,apronJoint)-smoothstep(.035,.051+apronAa,apronJoint);
+        diffuseColor.rgb *= (.69 + .31*smoothstep(.005,.017+apronAa,apronJoint)) *
+          (1.02 + apronGrit + .12*(apronSlab-.5) + apronWear + apronChamfer*.12 + apronFlush*.12);
       `);
   };
   const mesh=new Mesh(geometry,material);

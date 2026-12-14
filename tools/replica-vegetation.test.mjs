@@ -217,7 +217,7 @@ test('higher software quality replaces Crystal shrub proxies in place with one b
   assert.deepEqual(unpackPosition(compact,0),[x,y,z]);
 });
 
-test('open native crowns use branching silhouettes, alpha openings and a matching shadow mask',()=>{
+test('full native crowns retain actual alpha openings and a matching shadow mask',()=>{
   const compact=replicaTreeAtlas(), open=replicaOpenTreeAtlas();
   const coverage=(atlas,cell)=>{
     const {width,data}=atlas.image, size=width/8;
@@ -229,9 +229,12 @@ test('open native crowns use branching silhouettes, alpha openings and a matchin
     return leaves/(size-16)**2;
   };
   for(let species=0;species<treeSpecies.length;species++){
-    assert.ok(coverage(open,species)<coverage(compact,species)*.8,treeSpecies[species]);
-    assert.ok(coverage(open,species)>.18,treeSpecies[species]);
-    assert.ok(coverage(open,species+8)>.11,treeSpecies[species]);
+    assert.ok(coverage(open,species)>=coverage(compact,species),treeSpecies[species]);
+    assert.ok(coverage(open,species)<.85,'card interiors keep visible alpha openings');
+    const directions = [8+species,25+species,species<2?30+species:19+species,16+species];
+    for(const cell of directions){
+      assert.ok(coverage(open,cell)>=coverage(compact,cell),`${treeSpecies[species]}, atlas cell ${cell}`);
+    }
     const geometry=woodlandDetailedGeometry(species,false);
     assert.ok(geometry.index.count/3<670,'near branch forks stay in the instance triangle budget');
     geometry.dispose();
@@ -256,4 +259,62 @@ test('open native crowns use branching silhouettes, alpha openings and a matchin
   assert.equal(basic.castShadow,false);
   compact.dispose();
   open.dispose();
+});
+
+function projectedLeafPixels(geometry,{width,height,data},azimuth,elevation,alpha){
+  const {position,uv,treeSheet}=geometry.attributes, index=geometry.index;
+  const resolution=160, scale=resolution/2.8, half=resolution*.5;
+  const cx=Math.cos(azimuth),cz=Math.sin(azimuth),sin=Math.sin(elevation),cos=Math.cos(elevation);
+  const points=Array.from({length:position.count},(_,i)=>{
+    const x=position.getX(i), y=position.getY(i)-.55, z=position.getZ(i);
+    return [half+(x*cx-z*cz)*scale,half+(y*cos-(x*cz+z*cx)*sin)*scale,uv.getX(i),uv.getY(i)];
+  });
+  const mask=new Uint8Array(resolution*resolution);
+  for(let i=0;i<index.count;i+=3){
+    if(!treeSheet.getX(index.getX(i)))continue;
+    const [a,b,c]=[points[index.getX(i)],points[index.getX(i+1)],points[index.getX(i+2)]];
+    const abx=b[0]-a[0],aby=b[1]-a[1],acx=c[0]-a[0],acy=c[1]-a[1];
+    const cross=abx*acy-aby*acx;
+    if(Math.abs(cross)<1e-5)continue;
+    const minX=Math.max(0,Math.floor(Math.min(a[0],b[0],c[0])));
+    const maxX=Math.min(resolution-1,Math.floor(Math.max(a[0],b[0],c[0])));
+    const minY=Math.max(0,Math.floor(Math.min(a[1],b[1],c[1])));
+    const maxY=Math.min(resolution-1,Math.floor(Math.max(a[1],b[1],c[1])));
+    for(let y=minY;y<=maxY;y++)for(let x=minX;x<=maxX;x++){
+      const dx=x+.5-a[0],dy=y+.5-a[1],u=(dx*acy-dy*acx)/cross,v=(abx*dy-aby*dx)/cross;
+      if(u<0||v<0||u+v>1)continue;
+      const s=Math.floor((a[2]+u*(b[2]-a[2])+v*(c[2]-a[2]))*width);
+      const t=Math.floor((a[3]+u*(b[3]-a[3])+v*(c[3]-a[3]))*height);
+      if(data[(t*width+s)*4+3]>=alpha*255)mask[y*resolution+x]=1;
+    }
+  }
+  return mask.reduce((sum,selected)=>sum+selected,0);
+}
+
+test('all five native crowns meet the Pass 2 projected leaf-coverage floor',()=>{
+  // Leaf-only pixel counts from de4f9f2's rich geometry and .37 alpha test.
+  // Orthographic projections use the same world extent for both revisions.
+  const reference=[
+    [3613,3880,3580,7337],
+    [3235,3271,3278,5176],
+    [3832,3536,3622,7628],
+    [2809,2693,2748,4180],
+    [2821,2796,2650,4746],
+  ];
+  const angles=[[0,0],[Math.PI/3,0],[Math.PI*2/3,0],[Math.PI/5,Math.PI/2]];
+  const {scene}=grove('Forest white oak',[[0,0,8]]);
+  const groups=clusterReplicaFoliage(scene,{natural:true,software:true,detailed:true});
+  updateReplicaFoliage(groups,0,0,0,3,undefined,120,4);
+  const [near]=visible(scene).filter(mesh=>mesh.name.endsWith('detail'));
+  const atlas=replicaOpenTreeAtlas();
+  for(const [species,label] of treeSpecies.entries()){
+    const geometry=woodlandDetailedGeometry(species,false);
+    for(const [view,[azimuth,elevation]] of angles.entries()){
+      const coverage=projectedLeafPixels(geometry,atlas.image,azimuth,elevation,near.material.alphaTest);
+      assert.ok(coverage>=reference[species][view],`${label}, view ${view}: ${coverage} leaf pixels`);
+    }
+    geometry.dispose();
+  }
+  atlas.dispose();
+  setReplicaFoliageDetail(groups,false);
 });

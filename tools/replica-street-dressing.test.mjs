@@ -5,7 +5,7 @@ import {fileURLToPath} from 'node:url';
 import {build} from 'esbuild';
 import {Scene} from 'three';
 
-const entries = ['replicaStreetDressing','replicaStreetFurnitureArt','replicaStreetAprons'];
+const entries = ['replicaStreetDressing','replicaStreetFurnitureArt','replicaStreetAprons','replicaMarketParking'];
 const {outputFiles:[bundle]} = await build({
   stdin:{contents:entries.map(path=>`export * from './src/world/${path}'`).join(';'),
     resolveDir:fileURLToPath(new URL('..',import.meta.url))},
@@ -14,7 +14,8 @@ const {outputFiles:[bundle]} = await build({
     build.onResolve({filter:/^three(?:\/.*)?$/},({path})=>({path:import.meta.resolve(path),external:true}));
   }}],
 });
-const {replicaStreetDressingSites,ReplicaStreetDressing,replicaFurnitureGeometry,replicaDressingKinds,replicaApronGeometry}=
+const {replicaStreetDressingSites,ReplicaStreetDressing,replicaFurnitureGeometry,replicaDressingKinds,replicaApronGeometry,
+  replicaMarketParking,marketVehicleWidth,marketVehicleLength}=
   await import('data:text/javascript;base64,'+Buffer.from(bundle.contents).toString('base64'));
 
 const tile={id:'0_0',i:0,j:0};
@@ -132,4 +133,42 @@ test('downtown sidewalk aprons stay on mapped links and off lanes, crossings and
   }
   assert.equal(replicaApronGeometry({...nav,sidewalks:[{...path,id:6}]},()=>5,()=>true),undefined);
   apron.dispose();
+});
+
+test('documented 8th Street lot fills only clear stalls and unloads its colliders when switching to Low',async t=>{
+  const base=new URL('../public/replica/v1/',import.meta.url);
+  let manifest;
+  try{manifest=JSON.parse(await readFile(new URL('manifest.json',base),'utf8'));}
+  catch(error){if(error.code==='ENOENT')return t.skip('Replica archive not staged');throw error;}
+  const market=manifest.tiles.find(tile=>tile.id==='1_0');
+  const nav=JSON.parse(await readFile(new URL(market.data,base),'utf8'));
+  const eye={x:1350,z:-20}, floor=()=>43;
+  const clear=(x,z)=>x>1390&&z<-45;
+  const actors=replicaMarketParking(nav,eye,floor,clear);
+  assert.equal(actors.length,11);
+  assert.deepEqual(replicaMarketParking(nav,eye,floor,clear),actors);
+  assert.equal(replicaMarketParking(nav,eye,floor,()=>false).length,0,'never occupies blocked or flooded support');
+  const nextToActor={x:actors[0].x,z:actors[0].z};
+  const safe=replicaMarketParking(nav,nextToActor,floor,clear);
+  assert.ok(safe.every(car=>dist(car,nextToActor.x,nextToActor.z)>=6),'never spawns a car on player focus');
+  const scene=new Scene();
+  const contacts=new Set();
+  const physics={
+    addStreetFixture(size,position){const token={size,position};contacts.add(token);return token;},
+    removeStreetFixture(token){assert.ok(contacts.delete(token));},
+    refreshStreetFixtures(){},
+  };
+  const stream={manifest,tiles:new Map([[nav.id,{data:nav}]]),tileVersion:0};
+  const dressing=new ReplicaStreetDressing(scene,stream,floor,clear);
+  dressing.attachCollisions(physics);
+  const blocked=[];
+  dressing.update(eye,3,blocked);
+  assert.ok(scene.getObjectByName('8th Street Market stationary vehicles'));
+  const parked=[...contacts].filter(({size})=>size.x===marketVehicleWidth&&size.z===marketVehicleLength);
+  assert.equal(parked.length,actors.length,'each rendered vehicle owns a fixed query collider');
+  for(const {position} of parked)assert.ok(actors.some(actor=>dist(actor,position.x,position.z)<.001));
+  dressing.update(eye,0,blocked);
+  assert.equal(contacts.size,0);
+  assert.equal(scene.children.length,0);
+  dressing.dispose();
 });

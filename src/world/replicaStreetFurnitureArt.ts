@@ -6,14 +6,14 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 
 export const replicaDressingKinds = [
   'lamp', 'sign', 'hydrant', 'bench', 'bin', 'pole', 'mailbox', 'fence', 'planter', 'bicycle',
-  'verge', 'flowerpot', 'bollard',
+  'verge', 'shrub', 'flowerpot', 'bollard',
 ] as const
 export type DressingKind = typeof replicaDressingKinds[number]
 export type DressingSize = readonly [width:number, depth:number, height:number]
 export const replicaDressingSizes: Readonly<Record<DressingKind, DressingSize>> = {
   lamp: [.32,.32,3.75], sign: [.65,.35,1.68], hydrant: [.42,.45,.79], bench: [1.75,.62,.84],
   bin: [.48,.48,.83], pole: [.38,.38,6.8], mailbox: [.32,.43,1.2], fence: [2.3,.18,.98],
-  planter: [1.34,.72,.45], bicycle: [1.78,.56,1.12], verge: [3.26,1.26,.72],
+  planter: [1.34,.72,.45], bicycle: [1.78,.56,1.12], verge: [3.26,1.26,.72], shrub: [3.2,1.8,.77],
   flowerpot: [.64,.66,.67], bollard: [.24,.24,.84],
 }
 
@@ -221,6 +221,39 @@ function verge(p:ShapeParts){
   }
 }
 
+function shrub(p:ShapeParts){
+  const shades=[0x566638,0x424c2e,0x61754a,0x6f7b40,0x48593a] as const;
+  // Irregular branches and broad leaves join the grass clumps into a low planting bed.
+  for(let stem=0;stem<6;stem++){
+    const a=stem*2.399, radius=Math.sqrt(stem/6);
+    const x=Math.cos(a)*radius*1.31,z=Math.sin(a)*radius*.64;
+    const height=.34+.24*Math.sin(stem*2.87+.5)**2;
+    const size=.72+.26*Math.sin(stem*.81)**2;
+    for(let spray=0;spray<4;spray++){
+      const b=spray*2.399+a, rise=height*(.52+.48*Math.sin(b)**2);
+      const u=Math.cos(b),v=Math.sin(b),run=(.18+.08*Math.sin(b*3.1)**2)*size;
+      p.bar([x,.012,z],[x+u*run,rise,z+v*run],.009,0x615741,4);
+      for(let leaf=0;leaf<5;leaf++){
+        const t=.31+leaf*.157,angle=b+(leaf%2?1.04:-1.24);
+        blade(p,x+u*run*t,rise*t,z+v*run*t,angle,.037+.054*Math.sin(angle)**2,.042*size,.14*size,
+          shades[(stem+leaf+spray)%shades.length]);
+      }
+      if((stem+spray)%6===0){
+        const px=x+u*run,py=rise+.024,pz=z+v*run;
+        for(let flower=0;flower<5;flower++){
+          const angle=flower*2*Math.PI/5;
+          blade(p,px,py,pz,angle,.014,.017,.048,0xc7ae87);
+        }
+        p.bulb(px,py+.015,pz,.043,.039,.043,0x92764a,5,3);
+      }
+    }
+  }
+  for(let i=0;i<6;i++){
+    const a=i*2.399+.9;
+    clump(p,Math.cos(a)*(1.01+.17*Math.sin(i*1.4)),.006,Math.sin(a)*.615,i+3,.43);
+  }
+}
+
 function flowerpot(p:ShapeParts){
   p.drum(0,.225,0,.202,.303,.45,0x69574a,12);
   p.drum(0,.453,0,.301,.307,.034,0x806451,12);
@@ -262,7 +295,7 @@ function bicycle(p:ShapeParts){
 }
 
 const make:Readonly<Record<DressingKind,(parts:ShapeParts)=>void>> = {
-  lamp,sign,hydrant,bench,bin,pole,mailbox,fence,planter,bicycle,verge,flowerpot,bollard,
+  lamp,sign,hydrant,bench,bin,pole,mailbox,fence,planter,bicycle,verge,shrub,flowerpot,bollard,
 }
 
 export function replicaFurnitureGeometry(kind:DressingKind){

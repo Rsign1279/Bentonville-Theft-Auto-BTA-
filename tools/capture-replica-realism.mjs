@@ -56,14 +56,18 @@ try{
     },view);
     const frame=(await state(page)).frames;
     await page.waitForFunction(frame=>window.__game.debug().frames>=frame+8,frame,{timeout:90_000});
-    // Keep the fixed camera active until the bounded background queue settles.
-    await page.waitForFunction(()=>!window.__game.replicaProof()?.streaming,null,{timeout:90_000});
+    // Keep the fixed camera active until the scene and its optional detail maps settle.
+    await page.waitForFunction(()=>{
+      const world=window.__game.replicaProof();
+      return !world?.streaming&&!world?.groundArtPending;
+    },null,{timeout:90_000});
     const name=`${view.name}.jpg`;
     await page.screenshot({path:resolve(folder,name),quality:89,timeout:90_000});
     const current=await state(page);
-    const {resident}=await page.evaluate(()=>window.__game.replicaProof());
+    const {resident,groundDetailTiles}=await page.evaluate(()=>window.__game.replicaProof());
     results.push({...view,file:name,draws:current.draws,triangles:current.triangles,
-      software:current.softwareRenderer,internal:[current.width,current.height],resident:resident.length});
+      software:current.softwareRenderer,internal:[current.width,current.height],resident:resident.length,
+      ...(groundDetailTiles===undefined?{}:{groundDetailTiles})});
     await writeFile(resolve(folder,'cameras.json'),JSON.stringify(results,null,2)+'\n');
     console.log(pass,view.name,`${current.draws} draws, ${current.triangles} triangles, ${resident.length} tiles`);
   }

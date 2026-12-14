@@ -69,15 +69,17 @@ const bodyContour = [
   [0,1], [.51,.991], [.78,.955], [.929,.837], [.985,.667], [1,.433], [.978,.218], [.920,.062], [.75,0],
   [0,0], [-.75,0], [-.920,.062], [-.978,.218], [-1,.433], [-.985,.667], [-.929,.837], [-.78,.955], [-.51,.991],
 ] as const;
+const curbContour = new Set([0,2,3,4,6,7,9,11,12,14,15,16]);
 
-function body(mesh:ShellMesh, kind:VehicleShellKind, compact=false) {
+function body(mesh:ShellMesh, kind:VehicleShellKind, compact=false, curb=false) {
   const {belt, width,length,screen,deck}=bodyStyles[kind];
   const {nose,tail,flare,rearShoulder}=hood[kind];
   const end=length/2, axle=length*.306;
   const stations=[-end,-end+.11,-end+.22,deck,-.75,0,.73,screen,end-.22,end-.11,end];
   for(const center of [-axle,axle]) for(const u of compact?[-1,0,1]:[-1,-.84,-.53,0,.53,.84,1]) stations.push(center+.411*u);
   stations.sort((a,b)=>a-b);
-  const profileContour=compact?bodyContour.filter((_,index)=>index%2===0):bodyContour;
+  const profileContour=curb?bodyContour.filter((_,index)=>curbContour.has(index)):
+    compact?bodyContour.filter((_,index)=>index%2===0):bodyContour;
   const section=profileContour.length;
   for(const z of stations) {
     const nearWheel=Math.abs(Math.abs(z)-axle);
@@ -152,7 +154,7 @@ function insetWindow(mesh:ShellMesh, surface:Surface, columns:number, rows:numbe
   mesh.strip((u,v)=>surface(...glass(u,v)),columns,rows,1,reverse,(u,v)=>normal(...glass(u,v)));
 }
 
-function cabin(mesh: ShellMesh, kind:VehicleShellKind, compact=false) {
+function cabin(mesh: ShellMesh, kind:VehicleShellKind, compact=false, curb=false) {
   const {width,roof,belt,front,rear,screen,deck}=bodyStyles[kind];
   const {camber,roofWidth}=hood[kind];
   const half=width*.5;
@@ -165,7 +167,7 @@ function cabin(mesh: ShellMesh, kind:VehicleShellKind, compact=false) {
       lerp(rear,front,v)+(1-2*v)*cross*.081];
   };
   // The roof's length samples match both side window rims at the pillars.
-  mesh.strip((u,v)=>roofPoint(u,v<=.5?rearDoor*2*v:lerp(rearDoor,1,2*v-1)),compact?3:6,compact?4:8,0);
+  mesh.strip((u,v)=>roofPoint(u,v<=.5?rearDoor*2*v:lerp(rearDoor,1,2*v-1)),curb?4:compact?3:6,compact?4:8,0);
   for(const rearEnd of [true,false]) {
     const end=rearEnd?0:1, z=rearEnd?deck:screen;
     const windshield:Surface=(u,v)=>{
@@ -177,7 +179,7 @@ function cabin(mesh: ShellMesh, kind:VehicleShellKind, compact=false) {
       const bulge=Math.sin(v*Math.PI)*bow;
       return [lerp(lowerX,x,v),lerp(lowerY,y,v)+.029*bulge,lerp(lowerZ,upperZ,v)+(rearEnd?-1:1)*.066*bulge];
     };
-    insetWindow(mesh,windshield,compact?3:6,compact?2:4,!rearEnd);
+    insetWindow(mesh,windshield,curb?4:compact?3:6,compact?2:4,!rearEnd);
   }
   for (const side of [-1,1]) {
     const sideGlass:Surface=(u,v)=>{
@@ -208,6 +210,14 @@ export function createCompactVehicleShell(kind:VehicleShellKind) {
   const mesh=new ShellMesh();
   body(mesh,kind,true);
   cabin(mesh,kind,true);
+  return mesh.finish();
+}
+
+/** Smooth the close curb silhouette while keeping the lightweight wheel-arch stations. */
+export function createCurbVehicleShell(kind:VehicleShellKind) {
+  const mesh=new ShellMesh();
+  body(mesh,kind,true,true);
+  cabin(mesh,kind,true,true);
   return mesh.finish();
 }
 

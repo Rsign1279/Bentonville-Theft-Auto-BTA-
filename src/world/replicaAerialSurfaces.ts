@@ -1,5 +1,7 @@
-import { CanvasTexture, LinearFilter, LinearMipmapLinearFilter } from 'three';
+import { CanvasTexture, Group, LinearFilter, LinearMipmapLinearFilter, Mesh, Vector3 } from 'three';
 import type { MapBounds, MapRoad } from '../ui/replicaMapView';
+import type { Navigation, XZ } from './BentonvilleStream';
+import { mappedGroundAreas, type GroundAreaKind } from './replicaGroundAreasData';
 import { mappedParking } from './replicaMappedParkingData';
 import { mappedParkingAisles } from './replicaParkingAislesData';
 
@@ -7,6 +9,66 @@ type PaintSegment = { ax:number; az:number; bx:number; bz:number; width:number }
 const atlasResolution=512;
 
 const sectionWidth={highway:15.5,street:7.2,trail:2.8} as const;
+
+const insideBounds=(ring:readonly XZ[],bounds:MapBounds,pad=0)=>
+  !ring.every(([x])=>x<bounds.minX-pad)&&!ring.every(([x])=>x>bounds.maxX+pad)&&
+  !ring.every(([,z])=>z<bounds.minZ-pad)&&!ring.every(([,z])=>z>bounds.maxZ+pad);
+
+const materialInk:Record<GroundAreaKind,string>={
+  garden:'#00e845',lawn:'#00ff00',soil:'#002060',asphalt:'#ff0800',concrete:'#ffc900',
+  court:'#ffdb30',track:'#fba85a',parking:'#ff2400',gravel:'#0000ff',
+};
+
+function ringPath(ring:readonly XZ[]){
+  const path=new Path2D();
+  path.moveTo(...ring[0]);
+  for(let i=1;i<ring.length;i++)path.lineTo(...ring[i]);
+  path.closePath();
+  return path;
+}
+
+export function aerialParkingEnvelopes(lines:ReadonlyArray<readonly XZ[]>){
+  const connected: XZ[][]=[];
+  const owner=new Map<string,XZ[]>();
+  const key=([x,z]:XZ)=>`${x},${z}`;
+  for(const line of lines){
+    const shared=new Set(line.map(point=>owner.get(key(point))).filter((points):points is XZ[]=>!!points));
+    const first=[...shared][0]??[];
+    if(!shared.size)connected.push(first);
+    for(const group of shared){
+      if(group===first)continue;
+      for(const point of group)owner.set(key(point),first);
+      first.push(...group);
+      connected.splice(connected.indexOf(group),1);
+    }
+    for(const point of line){
+      if(owner.get(key(point))!==first)first.push(point);
+      owner.set(key(point),first);
+    }
+  }
+  const hulls:XZ[][]=[];
+  const cross=(a:XZ,b:XZ,c:XZ)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+  for(const group of connected){
+    if(group.length<4)continue;
+    const points=group.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+    if(points.at(-1)![0]-points[0][0]>200||Math.max(...points.map(p=>p[1]))-Math.min(...points.map(p=>p[1]))>200)continue;
+    const build=(list:readonly XZ[])=>{
+      const hull:XZ[]=[];
+      for(const point of list){
+        while(hull.length>=2&&cross(hull.at(-2)!,hull.at(-1)!,point)<=0)hull.pop();
+        hull.push(point);
+      }
+      return hull.slice(0,-1);
+    };
+    const hull=[...build(points),...build(points.slice().reverse())];
+    const area=Math.abs(hull.reduce((sum,[x,z],i)=>{
+      const [nx,nz]=hull[(i+1)%hull.length];
+      return sum+x*nz-z*nx;
+    },0))*.5;
+    if(area>=160&&area<=18000)hulls.push(hull);
+  }
+  return hulls;
+}
 
 function surfaceAt(road:MapRoad,bounds:MapBounds):PaintSegment|undefined {
   const {a,b}=road, width=sectionWidth[road.kind];
@@ -17,32 +79,43 @@ function surfaceAt(road:MapRoad,bounds:MapBounds):PaintSegment|undefined {
 }
 
 /** Makes a local classification mask, with transparent pixels outside known features. */
-export function atlasSurfaceMask(bounds:MapBounds,roads:readonly MapRoad[],near=false){
+export function atlasSurfaceMask(bounds:MapBounds,roads:readonly MapRoad[],near=false,data?:Navigation){
   if(typeof document==='undefined')return;
   const segments=roads.map(road=>surfaceAt(road,bounds)).filter((paint):paint is PaintSegment=>!!paint);
-  const lots=mappedParking.filter(([, , ring])=>
-    !ring.every(([x])=>x<bounds.minX)&&!ring.every(([x])=>x>bounds.maxX)&&
-    !ring.every(([, z])=>z<bounds.minZ)&&!ring.every(([, z])=>z>bounds.maxZ));
-  const aisles=near?mappedParkingAisles.filter(([,line])=>
-    !line.every(([x])=>x<bounds.minX-10)&&!line.every(([x])=>x>bounds.maxX+10)&&
-    !line.every(([,z])=>z<bounds.minZ-10)&&!line.every(([,z])=>z>bounds.maxZ+10)):[];
-  if(!segments.length&&!lots.length&&!aisles.length)return;
-  const scaleX=atlasResolution/(bounds.maxX-bounds.minX),scaleZ=atlasResolution/(bounds.maxZ-bounds.minZ);
+  const lots=mappedParking.filter(([, , ring])=>insideBounds(ring,bounds));
+  const areas=mappedGroundAreas.filter(([, , ring])=>insideBounds(ring,bounds));
+  const aisles=mappedParkingAisles.filter(([,line])=>insideBounds(line,bounds,10));
+  const localRoads=data?.roads.filter(road=>insideBounds([road.a,road.b],bounds,road.width))??[];
+  const localWalks=data?.sidewalks.filter(walk=>insideBounds([walk.a,walk.b],bounds,walk.width))??[];
+  if(!segments.length&&!lots.length&&!aisles.length&&!areas.length&&!localRoads.length&&!localWalks.length)return;
+  const resolution=near&&Math.max(bounds.maxX-bounds.minX,bounds.maxZ-bounds.minZ)>300?1024:atlasResolution;
+  const scaleX=resolution/(bounds.maxX-bounds.minX),scaleZ=resolution/(bounds.maxZ-bounds.minZ);
   const canvas=document.createElement('canvas');
-  canvas.width=canvas.height=atlasResolution;
+  canvas.width=canvas.height=resolution;
   const layer=canvas.getContext('2d');
   if(!layer)return;
   layer.setTransform(scaleX,0,0,scaleZ,-bounds.minX*scaleX,-bounds.minZ*scaleZ);
   layer.lineJoin=layer.lineCap='round';
 
-  for(const [,type,ring] of lots){
-    const path=new Path2D();
-    path.moveTo(...ring[0]);
-    for(const point of ring.slice(1))path.lineTo(...point);
-    path.closePath();
-    layer.fillStyle=type==='gravel'?'#0000ff':'#ff2400';
+  if(typeof Path2D!=='undefined'){
+    for(const [,type,ring] of areas){
+      if(type==='parking')continue;
+      layer.fillStyle=materialInk[type];
+      layer.fill(ringPath(ring));
+    }
+    // Ground color keeps photographed tree islands inside aisle envelopes.
+    for(const ring of aerialParkingEnvelopes(aisles.map(([,line])=>line))){
+      layer.fillStyle='#ff9900';
+      layer.fill(ringPath(ring));
+    }
+  }
+
+  const parkingLot=(ring:readonly XZ[],type:'surface'|'street_side'|'gravel')=>{
+    if(typeof Path2D==='undefined')return;
+    const path=ringPath(ring);
+    layer.fillStyle=type==='gravel'?materialInk.gravel:materialInk.parking;
     layer.fill(path);
-    if(type!=='surface')continue;
+    if(type!=='surface')return;
     // Stall markings are an illustration within the mapped parking boundary.
     let longest=0,heading=0;
     for(let i=0;i<ring.length;i++){
@@ -61,7 +134,7 @@ export function atlasSurfaceMask(bounds:MapBounds,roads:readonly MapRoad[],near=
     layer.translate(x,z);
     layer.rotate(heading);
     layer.strokeStyle='#ff24ff';
-    layer.lineWidth=.45;
+    layer.lineWidth=.58;
     layer.beginPath();
     for(let v=top+2;v+4.6<bottom-2;v+=14.5){
       for(let u=left+1;u<right-1;u+=2.7){
@@ -71,7 +144,9 @@ export function atlasSurfaceMask(bounds:MapBounds,roads:readonly MapRoad[],near=
     }
     layer.stroke();
     layer.restore();
-  }
+  };
+  for(const [,type,ring] of lots)parkingLot(ring,type);
+  for(const [,type,ring] of areas)if(type==='parking')parkingLot(ring,'surface');
 
   const stroke=(road:PaintSegment,width:number,color:string)=>{
     layer.strokeStyle=color;
@@ -92,7 +167,7 @@ export function atlasSurfaceMask(bounds:MapBounds,roads:readonly MapRoad[],near=
         const x=ax+vx*along,z=az+vz*along;
         for(const side of [-1,1]){
           stroke({ax:x-vz*3.65*side,az:z+vx*3.65*side,
-            bx:x-vz*7.25*side,bz:z+vx*7.25*side,width},.36,'#ff99ff');
+            bx:x-vz*7.25*side,bz:z+vx*7.25*side,width},.55,'#ff99ff');
         }
       }
     }
@@ -106,11 +181,71 @@ export function atlasSurfaceMask(bounds:MapBounds,roads:readonly MapRoad[],near=
     stroke(road,.43,'#ff88a0');
     layer.setLineDash([]);
   }
+  for(const road of localRoads){
+    const [ax,az]=road.a,[bx,bz]=road.b;
+    stroke({ax,az,bx,bz,width:road.width},road.width+.25,materialInk.asphalt);
+  }
+  for(const walk of localWalks){
+    const [ax,az]=walk.a,[bx,bz]=walk.b;
+    stroke({ax,az,bx,bz,width:walk.width},walk.width,walk.kind==='trail'?materialInk.soil:materialInk.concrete);
+  }
   const mask=new CanvasTexture(canvas);
   mask.name='Local replica aerial surface classes';
   mask.flipY=false;
   mask.minFilter=LinearMipmapLinearFilter;
   mask.magFilter=LinearFilter;
   mask.anisotropy=4;
+  return mask;
+}
+
+const contactGroups=new Set(['buildings','skyline','new_shells','infill','landmarks','campus']);
+
+/** Contact halos project from the streamed building silhouettes, including far tiles. */
+export function aerialBuildingContact(scene:Group,bounds:MapBounds){
+  if(typeof document==='undefined'||typeof Path2D==='undefined')return;
+  const meshes:Mesh[]=[];
+  scene.traverse(node=>{
+    if(node instanceof Mesh&&node.visible&&contactGroups.has(node.userData.group)&&node.geometry?.getAttribute('position'))meshes.push(node);
+  });
+  if(!meshes.length)return;
+  const size=256,canvas=document.createElement('canvas');
+  canvas.width=canvas.height=size;
+  const layer=canvas.getContext('2d');
+  if(!layer)return;
+  const scaleX=size/(bounds.maxX-bounds.minX),scaleZ=size/(bounds.maxZ-bounds.minZ);
+  const path=new Path2D();
+  const a=new Vector3(),b=new Vector3(),c=new Vector3();
+  let drawn=0;
+  for(const mesh of meshes){
+    const vertices=mesh.geometry.getAttribute('position'),indices=mesh.geometry.index;
+    mesh.updateWorldMatrix(true,false);
+    const count=indices?.count??vertices.count;
+    for(let offset=0;offset+2<count&&drawn<18000;offset+=3){
+      a.fromBufferAttribute(vertices,indices?.getX(offset)??offset).applyMatrix4(mesh.matrixWorld);
+      b.fromBufferAttribute(vertices,indices?.getX(offset+1)??offset+1).applyMatrix4(mesh.matrixWorld);
+      c.fromBufferAttribute(vertices,indices?.getX(offset+2)??offset+2).applyMatrix4(mesh.matrixWorld);
+      const projected=(b.x-a.x)*(c.z-a.z)-(b.z-a.z)*(c.x-a.x);
+      if(Math.abs(projected)<2||
+         Math.max(a.x,b.x,c.x)<bounds.minX-8||Math.min(a.x,b.x,c.x)>bounds.maxX+8||
+         Math.max(a.z,b.z,c.z)<bounds.minZ-8||Math.min(a.z,b.z,c.z)>bounds.maxZ+8)continue;
+      // Consistent winding avoids cancellation where archived roof parts overlap.
+      const start=projected>0?b:c,end=projected>0?c:b;
+      path.moveTo((a.x-bounds.minX)*scaleX,(a.z-bounds.minZ)*scaleZ);
+      path.lineTo((start.x-bounds.minX)*scaleX,(start.z-bounds.minZ)*scaleZ);
+      path.lineTo((end.x-bounds.minX)*scaleX,(end.z-bounds.minZ)*scaleZ);
+      path.closePath();
+      drawn++;
+    }
+  }
+  if(!drawn)return;
+  layer.fillStyle='#000';
+  layer.shadowColor='rgba(0,0,0,.87)';
+  layer.shadowBlur=Math.max(1.4,Math.min(7,10*Math.max(scaleX,scaleZ)));
+  layer.fill(path);
+  const mask=new CanvasTexture(canvas);
+  mask.name='Replica streamed building contact halos';
+  mask.flipY=false;
+  mask.minFilter=LinearMipmapLinearFilter;
+  mask.magFilter=LinearFilter;
   return mask;
 }

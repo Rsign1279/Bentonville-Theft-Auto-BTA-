@@ -11,7 +11,7 @@ const {outputFiles:[module]}=await build({
     bundle.onResolve({filter:/^three$/},()=>({path:import.meta.resolve('three'),external:true}));
   }}],
 });
-const {describeReplicaRoofs,finishRoofProgram,showRoofEquipment,roofProfileAttribute}=await import(
+const {describeReplicaRoofs,finishRoofProgram,showRoofEquipment,roofProfileAttribute,roofFinishAttribute}=await import(
   `data:text/javascript;base64,${Buffer.from(module.contents).toString('base64')}`
 );
 
@@ -46,10 +46,32 @@ test('roof finish uses footprint alignment and anti-aliased seams at both aerial
     finishRoofProgram(shader,far);
     assert.match(shader.vertexShader,/vReplicaRoofProfile = replicaRoofProfile/);
     assert.match(shader.fragmentShader,/dot\(roofPoint,roofAxis\)/);
-    assert.match(shader.fragmentShader,/fwidth\(coord\)/);
+    assert.match(shader.fragmentShader,/roofPixel = fwidth\(roofMeters\)/);
+    assert.match(shader.fragmentShader,/replicaRoofSeam\(lay,\.052,roofPixel\.y\*4\.8\)/);
     assert.match(shader.fragmentShader,/colorAge/);
     assert.match(shader.fragmentShader,far?/roofMask\*1\.0/:/roofMask\*\.93/);
   }
+});
+
+test('large flat and compact roof pieces cover different finish families while a labeled civic roof keeps its intended finish',()=>{
+  const geometry=new BufferGeometry();
+  const positions=[];
+  for(let i=0;i<40;i++){
+    const x=47*i,y=20,z=-570-i*9,w=i<20?27:9,d=i<20?26:8;
+    positions.push(x,y,z,x,y,z+d,x+w,y,z,x+w,y,z,x,y,z+d,x+w,y,z+d);
+  }
+  geometry.setAttribute('position',new Float32BufferAttribute(positions,3));
+  const survey=new Mesh(geometry,new MeshStandardMaterial());
+  const roofs=describeReplicaRoofs(survey);
+  const finish=geometry.getAttribute(roofFinishAttribute);
+  assert.equal(roofs.length,40);
+  assert.equal(finish.count,240);
+  assert.deepEqual(new Set(roofs.map(roof=>roof.finish)),new Set([1,2,3,4,5]));
+  assert.ok(roofs.slice(0,20).every(roof=>roof.finish!==1));
+  assert.equal(new Set(Array.from({length:6},(_,i)=>finish.getZ(i))).size,1);
+  const landmark=new Mesh(new PlaneGeometry(32,27).rotateX(-Math.PI/2),new MeshStandardMaterial());
+  assert.equal(describeReplicaRoofs(landmark,true,'reflective')[0].finish,3);
+  assert.equal(landmark.geometry.getAttribute(roofFinishAttribute).getW(0),1);
 });
 
 test('capped equipment and coping stay inside the surveyed rooftop and disappear on Low',()=>{

@@ -63,6 +63,38 @@ test('fresh Low retains the compact caps and leaves the detailed frontage disabl
   for(let i=0;i<positions.count;i++)assert.ok(Math.abs(positions.getX(i))<=6&&Math.abs(positions.getZ(i))<=4);
 });
 
+test('the residential barn-roof profile adds a real slope break while retaining its registered frontage',()=>{
+  const tile=new Group(),{shell,door}=home(tile,1268,0);
+  const collision=residentialRoofs(tile,[shell],[door],new MeshStandardMaterial(),true);
+  const roof=tile.getObjectByName(roofName);
+  const facade=tile.getObjectByName(facadeName);
+  const position=roof.geometry.attributes.position;
+  const levels=new Set();
+  for(let i=0;i<position.count;i++){
+    if(position.getY(i)>6.24)levels.add(position.getY(i).toFixed(2));
+  }
+  assert.ok(levels.size>=2,'the roof includes an intermediate pitch break below the ridge');
+  assert.deepEqual(Array.from(position.array),Array.from(collision.points));
+  assert.ok(Array.from(facade.geometry.attributes.homeFinish.array).includes(3),'upper facade uses separate vertical cladding');
+  assert.ok(residentialGarage(door));
+});
+
+test('rich architecture reaches verified homes beyond the compact tile cap',()=>{
+  const tile=new Group();
+  const homes=Array.from({length:151},(_,i)=>home(tile,4000+i,i*22));
+  const doors=homes.map(({door})=>door);
+  const roofs=homes.map(({shell})=>shell);
+  const compact=new Group(),rich=new Group();
+  residentialRoofs(compact,roofs,doors,new MeshStandardMaterial(),false);
+  residentialRoofs(rich,roofs,doors,new MeshStandardMaterial(),true);
+  const compactBounds=compact.getObjectByName(roofName).geometry;
+  const richBounds=rich.getObjectByName(facadeName).geometry;
+  compactBounds.computeBoundingBox();
+  richBounds.computeBoundingBox();
+  assert.ok(compactBounds.boundingBox.max.x<149*22);
+  assert.ok(richBounds.boundingBox.max.x>150*22,'the added shells retain fitted cladding');
+});
+
 test('driveway paving starts in line with the built garage and ends outside the road lanes',()=>{
   const tile=new Group(),{shell,door}=home(tile,1266,0);
   residentialRoofs(tile,[shell],[door],new MeshStandardMaterial(),true);
