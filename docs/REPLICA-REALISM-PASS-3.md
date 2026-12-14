@@ -23,7 +23,7 @@ The twelve camera positions, aim points and hours are unchanged. Both sides run 
 ```sh
 export CHROMIUM_PATH=/usr/bin/chromium
 export BASELINE_URL=http://127.0.0.1:4570
-export REPLICA_URL=http://127.0.0.1:4573
+export REPLICA_URL=http://127.0.0.1:4574
 GALLERY_PASS=before node tools/capture-replica-realism.mjs
 GALLERY_PASS=after node tools/capture-replica-realism.mjs
 BASELINE_MAP=replica REPLICA_PRESET=auto REPLICA_BENCH_METRES=70 REPLICA_BENCH_FRAMES=48 node tools/bench-replica.mjs
@@ -31,6 +31,49 @@ BASELINE_MAP=replica REPLICA_PRESET=auto REPLICA_BENCH_METRES=70 REPLICA_BENCH_F
 ```
 
 The driving benchmark holds `W` in the starter Courier for a 70 m odometer interval. The viewport is 960 × 540 and Auto Low uses 384 × 216 internally. The 92 ms mean ceiling and the matched main p95 are both part of the budget.
+
+| Run order | Main mean | Pass 3 mean | Main p95 | Pass 3 p95 |
+| --- | ---: | ---: | ---: | ---: |
+| Main first | 91.2 ms | 64.1 ms | 333.2 ms | 116.7 ms |
+| Pass 3 first | 59.8 ms | 58.4 ms | 100.0 ms | 100.0 ms |
+
+Both Pass 3 runs met the mean ceiling and stayed at or below their paired Main p95. The Main-first run recorded several long frames on Main. The reversed order had an equal tail and a small mean difference. Both runs and all sampled frame intervals are included. Measurements apply to SwiftShader on this route. [Main-first samples](../gallery/realism-pass-3/performance/main-first.json) · [Pass-3-first samples](../gallery/realism-pass-3/performance/pass-3-first.json)
+
+## Independent visual scores
+
+The reviewer rated both sets against a modern realistic open-world game, with five equally weighted criteria scored out of 20. These cover geometry and scale, materials, landscape structure, lighting and atmosphere, and occupancy and authenticity. Using this rubric, Main scored **55.5** on average and Pass 3 scored **61.1**. Final scores ran from **53 to 71**, with **zero of twelve reaching 80**. The pass 2 report used a different rating anchor.
+
+| Camera | Main | Pass 3 | Assessment |
+| --- | ---: | ---: | --- |
+| Square street | 60 | 63 | Neutral concrete, readable branches, spaced clouds. The apron reads as a flat slab. |
+| 8th Street | 54 | 59 | Planted verge, framed glazing and more open trees. The intersection is sparsely occupied. |
+| Crystal Bridges street | 56 | 58 | Clearer sky and foliage. The printed-looking slope and shallow campus geometry still dominate. |
+| Walmart Museum street | 67 | 71 | Branches, storefronts, parked vehicles, and twilight lighting read together. Some silhouettes remain stylized. |
+| Neighborhood street | 52 | 64 | Eaves, garages, shaded entries and siding break up the street. The yards are sparse. |
+| Square aerial | 55 | 59 | Distinct roofing and clearer roads and masonry. Far parcels remain flat. |
+| 8th Street aerial | 49 | 53 | Sharper foreground roads and roof detail. Large background lots still look blurred. |
+| Crystal Bridges aerial | 59 | 63 | Darker reflective pools and clearer wooded banks. Bright distant trees still repeat. |
+| Neighborhood aerial | 49 | 55 | Varied roofs and more legible parcel edges. The far blocks still smear together. |
+| XNA aerial | 50 | 58 | Crop rows, planted edges and apron wear. The hangars remain simple and the horizon has pale gaps. |
+| Downtown storefront row | 59 | 64 | Neutral paving, visible vehicle detail and a rigged walker. Some pavement still reads as a large panel. |
+| Residential driveway | 56 | 66 | Human-scale masonry, eaves, sheltered entry, garage and the fitted drive. Several adjacent houses still have similar massing. |
+
+The first iteration exposed repeating bands in the clouds and soft ground around the 8th Street Market. The later builds broke the clouds into separate formations, refined the named homes and sidewalks, used the documented parking aisles for targeted pavement, and corrected distant tree impostors. The new ground data covers available mapped routes and select lots. Unmodeled background parcels still rely on broad land-cover classification. [Review the matched images](../gallery/realism-pass-3/README.md)
+
+## Verification
+
+| Check | Result |
+| --- | --- |
+| Client typecheck, production build, Worker typecheck | Passed |
+| Full test suite with Chromium closed | 1,009 passed, 0 failed, 0 skipped |
+| `npm run test:online` | 122 passed |
+| Pinned archive and parking data | 155 tiles, 310 GLBs, 632 collision groups, 19,367 doors, 61,087 room entries, and 43 reproducible paved aisle centerlines |
+| Archived parked vehicles | 233 registrations with quality switching, vehicle takeover, tile eviction, and reset exercised |
+| Replica play and water in Chromium | Street pickups and shop, wallet receipts in two districts, two flights with landing, and a lake entry, swim, dive, ascent, and dry exit |
+| Two local browsers and Worker | 8 checks covering invite-only joins, movement, preset chat, room transitions, and host removal |
+| Matched Ultra gallery | 24 JPEGs across 12 matching camera pairs, with the same resident tile counts and no shader or page exceptions recorded |
+
+An earlier run caught a software ground shader falling outside the fast lighting path. Restoring that path passed the existing shader test. The CPU-only limb timing check exceeded its limit during concurrent Chromium captures and passed in isolation and in the quiet full run. Its code and threshold stayed unchanged.
 
 ## Public release
 
