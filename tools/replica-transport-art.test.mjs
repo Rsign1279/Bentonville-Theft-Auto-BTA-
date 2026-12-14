@@ -155,6 +155,18 @@ test('vehicle warm-up releases the startup path when the graphics context is los
   assert.equal(contextLost,true);
 });
 
+test('startup also checks both new programs on renderers without parallel compilation',async()=>{
+  const models=new Models(new Scene(),true,true),training=new Group(),primed=[];
+  const renderer={
+    info:{programs:[]},
+    getContext:()=>({isContextLost:()=>false,getExtension:()=>null}),
+    compile(object){this.info.programs.push({getUniforms(){primed.push(object.name);}});},
+  };
+  training.name='Training props';
+  await models.prewarmReplicaLowShaders(renderer,{},training);
+  assert.deepEqual(primed,['Street body Courier','Training props']);
+});
+
 test('parked vehicle finish updates keep stream suppression indices and unrelated finishes intact', () => {
   const shared = new BoxGeometry();
   const paint = new MeshStandardMaterial({ name: 'Vehicle cranberry', roughness: .84 });

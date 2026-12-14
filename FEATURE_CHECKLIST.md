@@ -255,3 +255,4 @@ The driving presentation adds terrain-following headlights, a chase camera that 
 ## Replica realism pass 5
 
 - Illustrated XNA airport and fields, sharper mapped aerial terrain, façade joinery, refined vehicles and ambient actor rendering, 8th Street fill, and more dimensional Crystal Bridges water. [Pass 5 validation](docs/REPLICA-REALISM-PASS-5.md)
+- [ ] Reach 80/100 on each of the 12 reference cameras. The fresh review averaged 65.3/100 in Pass 5. [Per-camera scores](docs/REPLICA-REALISM-PASS-5.md#independent-visual-scores)

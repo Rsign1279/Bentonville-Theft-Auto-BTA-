@@ -1,0 +1,2394 @@
+{
+  "renderer": "swiftshader",
+  "preset": "auto",
+  "viewport": {
+    "width": 960,
+    "height": 540
+  },
+  "baselineMap": "replica",
+  "order": "baseline-first",
+  "routeMetres": 70,
+  "baseline": {
+    "startup": {
+      "navigationToPlayingMs": 11632.693952000001,
+      "titleToPlayingMs": 8026.657148000001
+    },
+    "walk": {
+      "frames": 48,
+      "averageMs": 226.72708333333335,
+      "p95Ms": 483.2999999999993,
+      "maxMs": 1066.5,
+      "draws": 66,
+      "triangles": 72893,
+      "adapter": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "graphicsPreset": "low",
+      "softwareRenderer": true,
+      "width": 384,
+      "height": 216
+    },
+    "drive": {
+      "frames": 20,
+      "averageMs": 281.65999999999985,
+      "p95Ms": 466.70000000000437,
+      "maxMs": 483.3999999999942,
+      "start": [
+        560.0421142578125,
+        -904.6141357421875
+      ],
+      "end": [
+        559.0949096679688,
+        -831.495849609375
+      ],
+      "metres": 73.10277855305647,
+      "intervalsMs": [
+        200.09999999999854,
+        199.90000000000146,
+        183.39999999999418,
+        233.3000000000029,
+        316.59999999999854,
+        166.59999999999854,
+        166.8000000000029,
+        233.1999999999971,
+        283.3000000000029,
+        300.09999999999854,
+        466.70000000000437,
+        133.1999999999971,
+        400,
+        266.59999999999854,
+        400.09999999999854,
+        316.6000000000058,
+        483.3999999999942,
+        333.3000000000029,
+        233.3000000000029,
+        316.6999999999971
+      ],
+      "renderTiming": {
+        "frames": 96,
+        "prepareMs": 4.022222222346398,
+        "submitMs": 10.171111111094554,
+        "gpuMs": null,
+        "gpuSamples": 0,
+        "shadowPasses": 0
+      },
+      "trace": [
+        {
+          "at": 33530.8,
+          "frame": 82,
+          "simulationSeconds": 14.016666666666943,
+          "odometer": 1.6715633391859053,
+          "draws": 65,
+          "triangles": 72079
+        },
+        {
+          "at": 33730.9,
+          "frame": 83,
+          "simulationSeconds": 14.216666666666953,
+          "odometer": 2.7162663966126734,
+          "draws": 63,
+          "triangles": 72065
+        },
+        {
+          "at": 33930.8,
+          "frame": 84,
+          "simulationSeconds": 14.416666666666963,
+          "odometer": 4.007215090824336,
+          "draws": 63,
+          "triangles": 72014
+        },
+        {
+          "at": 34114.2,
+          "frame": 85,
+          "simulationSeconds": 14.600000000000305,
+          "odometer": 5.400906942989294,
+          "draws": 63,
+          "triangles": 71860
+        },
+        {
+          "at": 34347.5,
+          "frame": 86,
+          "simulationSeconds": 14.83333333333365,
+          "odometer": 7.456980549536212,
+          "draws": 63,
+          "triangles": 71836
+        },
+        {
+          "at": 34664.1,
+          "frame": 87,
+          "simulationSeconds": 15.083333333333663,
+          "odometer": 9.998949867743134,
+          "draws": 63,
+          "triangles": 71754
+        },
+        {
+          "at": 34830.7,
+          "frame": 88,
+          "simulationSeconds": 15.250000000000338,
+          "odometer": 11.881714207547358,
+          "draws": 63,
+          "triangles": 71721
+        },
+        {
+          "at": 34997.5,
+          "frame": 89,
+          "simulationSeconds": 15.416666666667012,
+          "odometer": 13.910226409806105,
+          "draws": 63,
+          "triangles": 71640
+        },
+        {
+          "at": 35230.7,
+          "frame": 90,
+          "simulationSeconds": 15.650000000000357,
+          "odometer": 16.987663166827843,
+          "draws": 63,
+          "triangles": 71018
+        },
+        {
+          "at": 35514,
+          "frame": 91,
+          "simulationSeconds": 15.90000000000037,
+          "odometer": 20.581809932539283,
+          "draws": 63,
+          "triangles": 71079
+        },
+        {
+          "at": 35814.1,
+          "frame": 92,
+          "simulationSeconds": 16.150000000000365,
+          "odometer": 24.47096199320317,
+          "draws": 64,
+          "triangles": 71024
+        },
+        {
+          "at": 36280.8,
+          "frame": 93,
+          "simulationSeconds": 16.40000000000035,
+          "odometer": 28.643207456147593,
+          "draws": 64,
+          "triangles": 70980
+        },
+        {
+          "at": 36414,
+          "frame": 94,
+          "simulationSeconds": 16.533333333333676,
+          "odometer": 30.980147450667065,
+          "draws": 60,
+          "triangles": 70272
+        },
+        {
+          "at": 36814,
+          "frame": 95,
+          "simulationSeconds": 16.783333333333662,
+          "odometer": 35.564084115090694,
+          "draws": 60,
+          "triangles": 70356
+        },
+        {
+          "at": 37080.6,
+          "frame": 96,
+          "simulationSeconds": 17.033333333333648,
+          "odometer": 40.402389914905285,
+          "draws": 60,
+          "triangles": 70160
+        },
+        {
+          "at": 37480.7,
+          "frame": 97,
+          "simulationSeconds": 17.283333333333633,
+          "odometer": 45.48539983172419,
+          "draws": 60,
+          "triangles": 70066
+        },
+        {
+          "at": 37797.3,
+          "frame": 98,
+          "simulationSeconds": 17.53333333333362,
+          "odometer": 50.80511516626932,
+          "draws": 58,
+          "triangles": 69343
+        },
+        {
+          "at": 38280.7,
+          "frame": 99,
+          "simulationSeconds": 17.783333333333605,
+          "odometer": 56.35069245445546,
+          "draws": 57,
+          "triangles": 68456
+        },
+        {
+          "at": 38614,
+          "frame": 100,
+          "simulationSeconds": 18.03333333333359,
+          "odometer": 62.11162704486574,
+          "draws": 55,
+          "triangles": 68080
+        },
+        {
+          "at": 38847.3,
+          "frame": 101,
+          "simulationSeconds": 18.26666666666691,
+          "odometer": 67.6743853879406,
+          "draws": 55,
+          "triangles": 68169
+        },
+        {
+          "at": 39164,
+          "frame": 102,
+          "simulationSeconds": 18.516666666666897,
+          "odometer": 73.82493861686459,
+          "draws": 55,
+          "triangles": 68166
+        }
+      ],
+      "window": [
+        33394.099999997765,
+        39322.699999999255
+      ],
+      "draws": 55,
+      "triangles": 68166,
+      "adapter": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "graphicsPreset": "low",
+      "softwareRenderer": true,
+      "width": 384,
+      "height": 216,
+      "diagnostics": {
+        "tasks": [
+          {
+            "at": 33547.699999999255,
+            "ms": 57
+          },
+          {
+            "at": 35008.800000000745,
+            "ms": 114
+          },
+          {
+            "at": 35246.89999999851,
+            "ms": 104
+          },
+          {
+            "at": 35525.599999997765,
+            "ms": 112
+          },
+          {
+            "at": 35816.099999997765,
+            "ms": 92
+          },
+          {
+            "at": 36290.300000000745,
+            "ms": 93
+          },
+          {
+            "at": 36420.39999999851,
+            "ms": 91
+          },
+          {
+            "at": 36819.699999999255,
+            "ms": 228
+          },
+          {
+            "at": 37090.300000000745,
+            "ms": 331
+          },
+          {
+            "at": 37486,
+            "ms": 288
+          },
+          {
+            "at": 37835.599999997765,
+            "ms": 267
+          },
+          {
+            "at": 38303.800000000745,
+            "ms": 146
+          },
+          {
+            "at": 38634.599999997765,
+            "ms": 225
+          },
+          {
+            "at": 38859.89999999851,
+            "ms": 135
+          },
+          {
+            "at": 39178.300000000745,
+            "ms": 165
+          }
+        ],
+        "graphics": [
+          {
+            "name": "compileShader",
+            "at": 38783.599999997765,
+            "ms": 0,
+            "shader": "MeshLambertMaterial",
+            "hash": "fc592fcb",
+            "layout": "other",
+            "defines": [
+              "#define USE_INSTANCING",
+              "#define USE_INSTANCING_COLOR",
+              "#define USE_FOG"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 38784.300000000745,
+            "ms": 0,
+            "shader": "MeshLambertMaterial",
+            "hash": "7728adba",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_COLOR",
+              "#define TONE_MAPPING"
+            ]
+          },
+          {
+            "name": "linkProgram",
+            "at": 38784.39999999851,
+            "ms": 0.30000000074505806
+          },
+          {
+            "name": "getProgramInfoLog",
+            "at": 38784.800000000745,
+            "ms": 44.29999999701977
+          },
+          {
+            "name": "getShaderInfoLog",
+            "at": 38829.099999997765,
+            "ms": 7.700000002980232,
+            "shader": "MeshLambertMaterial",
+            "hash": "fc592fcb",
+            "layout": "other",
+            "defines": [
+              "#define USE_INSTANCING",
+              "#define USE_INSTANCING_COLOR",
+              "#define USE_FOG"
+            ]
+          },
+          {
+            "name": "getProgramParameter",
+            "at": 38837.300000000745,
+            "ms": 5.399999998509884
+          }
+        ],
+        "resources": [
+          {
+            "path": "/radio/americana.mp3",
+            "at": 37442.5,
+            "ms": 70.89999999850988,
+            "bytes": 1441095
+          }
+        ],
+        "shadersBeforeDrive": [
+          {
+            "name": "compileShader",
+            "at": 7222.599999997765,
+            "ms": 0,
+            "shader": "MeshLambertMaterial",
+            "hash": "8baab07f",
+            "layout": "actor",
+            "defines": [
+              "#define USE_FOG"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7226.89999999851,
+            "ms": 0,
+            "shader": "MeshLambertMaterial",
+            "hash": "761bcc2f",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define TONE_MAPPING"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7403.099999997765,
+            "ms": 0,
+            "shader": "MeshLambertMaterial",
+            "hash": "c7508ac6",
+            "layout": "other",
+            "defines": [
+              "#define USE_INSTANCING",
+              "#define USE_FOG",
+              "#define USE_COLOR"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7403.599999997765,
+            "ms": 0,
+            "shader": "MeshLambertMaterial",
+            "hash": "7728adba",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_COLOR",
+              "#define TONE_MAPPING"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7458.800000000745,
+            "ms": 0,
+            "shader": "MeshBasicMaterial",
+            "hash": "3cc24fde",
+            "layout": "other",
+            "defines": [
+              "#define USE_INSTANCING",
+              "#define USE_INSTANCING_COLOR",
+              "#define USE_FOG"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7459,
+            "ms": 0,
+            "shader": "MeshBasicMaterial",
+            "hash": "748bf53e",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_COLOR"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7506.099999997765,
+            "ms": 0,
+            "shader": "Black housing",
+            "hash": "5c18b943",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7507.89999999851,
+            "ms": 0,
+            "shader": "Black housing",
+            "hash": "22035fd1",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define TONE_MAPPING"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7570,
+            "ms": 0,
+            "shader": "Painted joinery",
+            "hash": "e30469cf",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_COLOR",
+              "#define USE_COLOR_ALPHA"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7571.39999999851,
+            "ms": 0,
+            "shader": "Painted joinery",
+            "hash": "43b67f79",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_COLOR",
+              "#define USE_COLOR_ALPHA",
+              "#define TONE_MAPPING"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7608,
+            "ms": 0,
+            "shader": "Coupe trim",
+            "hash": "d2fcceef",
+            "layout": "other",
+            "defines": [
+              "#define USE_INSTANCING",
+              "#define USE_FOG",
+              "#define USE_COLOR",
+              "#define USE_COLOR_ALPHA"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7609.699999999255,
+            "ms": 0.19999999925494194,
+            "shader": "Coupe trim",
+            "hash": "212ad25b",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_COLOR",
+              "#define USE_COLOR_ALPHA",
+              "#define TONE_MAPPING"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7665.39999999851,
+            "ms": 0,
+            "shader": "Powder coat",
+            "hash": "cdc879c7",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_MAP",
+              "#define USE_AOMAP",
+              "#define USE_NORMALMAP",
+              "#define USE_NORMALMAP_TANGENTSPACE",
+              "#define USE_ROUGHNESSMAP",
+              "#define USE_METALNESSMAP"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7666.5,
+            "ms": 0,
+            "shader": "Powder coat",
+            "hash": "11c625b9",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_MAP",
+              "#define USE_AOMAP",
+              "#define USE_NORMALMAP",
+              "#define USE_NORMALMAP_TANGENTSPACE",
+              "#define USE_ROUGHNESSMAP",
+              "#define USE_METALNESSMAP",
+              "#define TONE_MAPPING"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7706.800000000745,
+            "ms": 0,
+            "shader": "Striped canvas",
+            "hash": "50325c99",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_MAP"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7707.800000000745,
+            "ms": 0,
+            "shader": "Striped canvas",
+            "hash": "3b270b38",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_MAP",
+              "#define TONE_MAPPING"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7749.699999999255,
+            "ms": 0,
+            "shader": "Ortho 391168 E 4025344 N",
+            "hash": "29ea0a85",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_MAP"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7750.39999999851,
+            "ms": 0,
+            "shader": "Ortho 391168 E 4025344 N",
+            "hash": "d3b7afe5",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_MAP",
+              "#define TONE_MAPPING"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7793.5,
+            "ms": 0,
+            "shader": "Street pavement",
+            "hash": "d88e4730",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_MAP"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7794.5,
+            "ms": 0,
+            "shader": "Street pavement",
+            "hash": "194ab7f",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_MAP",
+              "#define TONE_MAPPING"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7869.099999997765,
+            "ms": 0.10000000149011612,
+            "shader": "Pavement edge",
+            "hash": "2830b7b0",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_MAP"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7870.199999999255,
+            "ms": 0,
+            "shader": "Pavement edge",
+            "hash": "23c1b1e2",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_MAP",
+              "#define TONE_MAPPING"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7908.89999999851,
+            "ms": 0,
+            "shader": "Walk and sidewalk",
+            "hash": "137884b3",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_MAP"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7910,
+            "ms": 0,
+            "shader": "Walk and sidewalk",
+            "hash": "2d9c78fa",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_MAP",
+              "#define TONE_MAPPING"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7946.39999999851,
+            "ms": 0,
+            "shader": "Sidewalk curb face",
+            "hash": "befbfaaa",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_MAP"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7947.39999999851,
+            "ms": 0,
+            "shader": "Sidewalk curb face",
+            "hash": "4f9544a6",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_MAP",
+              "#define TONE_MAPPING"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7997.300000000745,
+            "ms": 0,
+            "shader": "Natural trail",
+            "hash": "9be9957a",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_MAP"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 8000.800000000745,
+            "ms": 0,
+            "shader": "Natural trail",
+            "hash": "e82aa963",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_MAP",
+              "#define TONE_MAPPING"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 8038.39999999851,
+            "ms": 0,
+            "shader": "Crossing • thermoplastic",
+            "hash": "8871b45e",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_MAP"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 8041.099999997765,
+            "ms": 0,
+            "shader": "Crossing • thermoplastic",
+            "hash": "7be9bc5a",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_MAP",
+              "#define TONE_MAPPING"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 8097.800000000745,
+            "ms": 0,
+            "shader": "roof_white",
+            "hash": "361d7df2",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_MAP"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 8098.39999999851,
+            "ms": 0,
+            "shader": "roof_white",
+            "hash": "2cdc3a77",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_MAP",
+              "#define TONE_MAPPING"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 8239.89999999851,
+            "ms": 0,
+            "shader": "Roof shingles",
+            "hash": "40ddc07e",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_MAP",
+              "#define USE_COLOR",
+              "#define USE_COLOR_ALPHA"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 8244.800000000745,
+            "ms": 0,
+            "shader": "Roof shingles",
+            "hash": "64cddad9",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_MAP",
+              "#define USE_COLOR",
+              "#define USE_COLOR_ALPHA",
+              "#define TONE_MAPPING"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 8277.099999997765,
+            "ms": 0,
+            "shader": "MeshLambertMaterial",
+            "hash": "a9987e96",
+            "layout": "woodland detail or crossed",
+            "defines": [
+              "#define USE_INSTANCING",
+              "#define USE_INSTANCING_COLOR",
+              "#define USE_FOG",
+              "#define USE_MAP",
+              "#define DOUBLE_SIDED"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 8277.599999997765,
+            "ms": 0,
+            "shader": "MeshLambertMaterial",
+            "hash": "ce717a8b",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_MAP",
+              "#define USE_ALPHATEST",
+              "#define USE_COLOR",
+              "#define DOUBLE_SIDED",
+              "#define TONE_MAPPING"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 8297.599999997765,
+            "ms": 0,
+            "shader": "MeshLambertMaterial",
+            "hash": "5c516095",
+            "layout": "woodland impostor",
+            "defines": [
+              "#define USE_INSTANCING",
+              "#define USE_INSTANCING_COLOR",
+              "#define USE_FOG",
+              "#define USE_MAP",
+              "#define DOUBLE_SIDED"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 8299,
+            "ms": 0,
+            "shader": "MeshLambertMaterial",
+            "hash": "ce717a8b",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_MAP",
+              "#define USE_ALPHATEST",
+              "#define USE_COLOR",
+              "#define DOUBLE_SIDED",
+              "#define TONE_MAPPING"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 8324.099999997765,
+            "ms": 0,
+            "shader": "ShaderMaterial",
+            "hash": "b8ac6522",
+            "layout": "other",
+            "defines": []
+          },
+          {
+            "name": "compileShader",
+            "at": 8324.300000000745,
+            "ms": 0,
+            "shader": "ShaderMaterial",
+            "hash": "4ccaf0b4",
+            "layout": "other",
+            "defines": []
+          },
+          {
+            "name": "compileShader",
+            "at": 8345.89999999851,
+            "ms": 0,
+            "shader": "MeshBasicMaterial",
+            "hash": "3275f2f3",
+            "layout": "other",
+            "defines": [
+              "#define USE_INSTANCING",
+              "#define USE_FOG",
+              "#define USE_MAP"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 8346.199999999255,
+            "ms": 0,
+            "shader": "MeshBasicMaterial",
+            "hash": "f236a45e",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_MAP",
+              "#define TONE_MAPPING"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 8404.5,
+            "ms": 0,
+            "shader": "Creek surface",
+            "hash": "7fc0440b",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 8406,
+            "ms": 0,
+            "shader": "Creek surface",
+            "hash": "3b548b6c",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define TONE_MAPPING"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 10486,
+            "ms": 0,
+            "shader": "MeshBasicMaterial",
+            "hash": "8ff18e06",
+            "layout": "actor",
+            "defines": [
+              "#define USE_FOG"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 10486.300000000745,
+            "ms": 0,
+            "shader": "MeshBasicMaterial",
+            "hash": "e5753b13",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define TONE_MAPPING"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 10559.199999999255,
+            "ms": 0,
+            "shader": "MeshLambertMaterial",
+            "hash": "870d630c",
+            "layout": "actor",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_COLOR"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 10559.800000000745,
+            "ms": 0,
+            "shader": "MeshLambertMaterial",
+            "hash": "cd2b4814",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_COLOR",
+              "#define TONE_MAPPING"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 10672.39999999851,
+            "ms": 0,
+            "shader": "MeshBasicMaterial",
+            "hash": "c8162e12",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 10674.300000000745,
+            "ms": 0,
+            "shader": "MeshBasicMaterial",
+            "hash": "cc9de5f5",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 10742.89999999851,
+            "ms": 0,
+            "shader": "MeshBasicMaterial",
+            "hash": "b86a601a",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_MAP",
+              "#define DOUBLE_SIDED"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 10743,
+            "ms": 0,
+            "shader": "MeshBasicMaterial",
+            "hash": "fb95d682",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_MAP",
+              "#define DOUBLE_SIDED"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 10769.099999997765,
+            "ms": 0,
+            "shader": "Compact road body",
+            "hash": "808c6c2c",
+            "layout": "actor",
+            "defines": [
+              "#define USE_FOG"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 10770.099999997765,
+            "ms": 0,
+            "shader": "Compact road body",
+            "hash": "5bc5b698",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define TONE_MAPPING"
+            ]
+          }
+        ],
+        "cpu": {
+          "usage_usec": 27128112,
+          "user_usec": 22002014,
+          "system_usec": 5126098,
+          "nice_usec": 0,
+          "nr_periods": 84,
+          "nr_throttled": 17,
+          "throttled_usec": 215623,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        },
+        "residentBefore": {
+          "streaming": 0,
+          "resident": [
+            {
+              "id": "0_-1",
+              "lod": "near",
+              "colliders": 6
+            }
+          ]
+        },
+        "residentAfter": {
+          "streaming": 0,
+          "resident": [
+            {
+              "id": "0_-1",
+              "lod": "near",
+              "colliders": 6
+            }
+          ]
+        }
+      }
+    },
+    "metres": 73.81994407771441,
+    "richAssetRequests": []
+  },
+  "replica": {
+    "startup": {
+      "navigationToPlayingMs": 11030.268542999998,
+      "titleToPlayingMs": 8285.910962000002
+    },
+    "walk": {
+      "frames": 48,
+      "averageMs": 130.55208333333334,
+      "p95Ms": 266.7000000000007,
+      "maxMs": 366.59999999999854,
+      "draws": 66,
+      "triangles": 72644,
+      "adapter": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "graphicsPreset": "low",
+      "softwareRenderer": true,
+      "width": 384,
+      "height": 216
+    },
+    "drive": {
+      "frames": 43,
+      "averageMs": 105.03488372093024,
+      "p95Ms": 233.3000000000029,
+      "maxMs": 250.09999999999854,
+      "start": [
+        560.0419311523438,
+        -904.6177978515625
+      ],
+      "end": [
+        559.1220092773438,
+        -833.98828125
+      ],
+      "metres": 70.6156612591041,
+      "intervalsMs": [
+        166.70000000000073,
+        249.90000000000146,
+        250.09999999999854,
+        166.60000000000218,
+        133.29999999999927,
+        116.70000000000073,
+        233.29999999999927,
+        199.89999999999782,
+        183.5,
+        100,
+        16.600000000002183,
+        83.29999999999927,
+        50,
+        50,
+        66.70000000000073,
+        50,
+        99.89999999999782,
+        116.70000000000073,
+        116.70000000000073,
+        100,
+        83.40000000000146,
+        100,
+        116.59999999999854,
+        83.29999999999927,
+        50,
+        66.70000000000073,
+        66.59999999999854,
+        150.10000000000218,
+        66.59999999999854,
+        16.700000000000728,
+        49.900000000001455,
+        50.099999999998545,
+        66.59999999999854,
+        66.70000000000073,
+        83.29999999999927,
+        66.70000000000073,
+        66.60000000000218,
+        66.69999999999709,
+        66.70000000000073,
+        116.60000000000218,
+        116.69999999999709,
+        233.3000000000029,
+        116.69999999999709
+      ],
+      "renderTiming": {
+        "frames": 118,
+        "prepareMs": 4.1711111111359465,
+        "submitMs": 5.188888888599144,
+        "gpuMs": null,
+        "gpuSamples": 0,
+        "shadowPasses": 0
+      },
+      "trace": [
+        {
+          "at": 22364.1,
+          "frame": 79,
+          "simulationSeconds": 10.400000000000096,
+          "odometer": 1.175911392303207,
+          "draws": 66,
+          "triangles": 71790
+        },
+        {
+          "at": 22530.8,
+          "frame": 80,
+          "simulationSeconds": 10.566666666666771,
+          "odometer": 1.90630987814232,
+          "draws": 64,
+          "triangles": 71626
+        },
+        {
+          "at": 22780.7,
+          "frame": 81,
+          "simulationSeconds": 10.816666666666784,
+          "odometer": 3.328172553503545,
+          "draws": 63,
+          "triangles": 71551
+        },
+        {
+          "at": 23030.8,
+          "frame": 82,
+          "simulationSeconds": 11.066666666666796,
+          "odometer": 5.129309352903106,
+          "draws": 63,
+          "triangles": 71339
+        },
+        {
+          "at": 23197.4,
+          "frame": 83,
+          "simulationSeconds": 11.233333333333471,
+          "odometer": 6.534042469652135,
+          "draws": 63,
+          "triangles": 71297
+        },
+        {
+          "at": 23330.7,
+          "frame": 84,
+          "simulationSeconds": 11.366666666666811,
+          "odometer": 7.772137476500102,
+          "draws": 63,
+          "triangles": 71292
+        },
+        {
+          "at": 23447.4,
+          "frame": 85,
+          "simulationSeconds": 11.483333333333483,
+          "odometer": 8.93701407015478,
+          "draws": 63,
+          "triangles": 71130
+        },
+        {
+          "at": 23680.7,
+          "frame": 86,
+          "simulationSeconds": 11.716666666666828,
+          "odometer": 11.489242004828476,
+          "draws": 63,
+          "triangles": 71179
+        },
+        {
+          "at": 23880.6,
+          "frame": 87,
+          "simulationSeconds": 11.916666666666838,
+          "odometer": 13.905914201048823,
+          "draws": 63,
+          "triangles": 70962
+        },
+        {
+          "at": 24064.1,
+          "frame": 88,
+          "simulationSeconds": 12.10000000000018,
+          "odometer": 16.300844006580206,
+          "draws": 63,
+          "triangles": 70383
+        },
+        {
+          "at": 24164.1,
+          "frame": 89,
+          "simulationSeconds": 12.200000000000186,
+          "odometer": 17.677739050335394,
+          "draws": 63,
+          "triangles": 70310
+        },
+        {
+          "at": 24180.7,
+          "frame": 90,
+          "simulationSeconds": 12.216666666666853,
+          "odometer": 17.911985856244545,
+          "draws": 63,
+          "triangles": 70310
+        },
+        {
+          "at": 24264,
+          "frame": 91,
+          "simulationSeconds": 12.30000000000019,
+          "odometer": 19.10341899168858,
+          "draws": 63,
+          "triangles": 70355
+        },
+        {
+          "at": 24314,
+          "frame": 92,
+          "simulationSeconds": 12.350000000000193,
+          "odometer": 19.83430087515277,
+          "draws": 63,
+          "triangles": 70335
+        },
+        {
+          "at": 24364,
+          "frame": 93,
+          "simulationSeconds": 12.400000000000196,
+          "odometer": 20.577078007209856,
+          "draws": 63,
+          "triangles": 70515
+        },
+        {
+          "at": 24430.7,
+          "frame": 94,
+          "simulationSeconds": 12.466666666666866,
+          "odometer": 21.585784125025416,
+          "draws": 63,
+          "triangles": 70540
+        },
+        {
+          "at": 24480.7,
+          "frame": 95,
+          "simulationSeconds": 12.516666666666868,
+          "odometer": 22.35594177009004,
+          "draws": 63,
+          "triangles": 70563
+        },
+        {
+          "at": 24580.6,
+          "frame": 96,
+          "simulationSeconds": 12.616666666666873,
+          "odometer": 23.9308871858801,
+          "draws": 64,
+          "triangles": 70535
+        },
+        {
+          "at": 24697.3,
+          "frame": 97,
+          "simulationSeconds": 12.733333333333546,
+          "odometer": 25.825832507302504,
+          "draws": 64,
+          "triangles": 70380
+        },
+        {
+          "at": 24814,
+          "frame": 98,
+          "simulationSeconds": 12.850000000000218,
+          "odometer": 27.78157945672837,
+          "draws": 64,
+          "triangles": 70326
+        },
+        {
+          "at": 24914,
+          "frame": 99,
+          "simulationSeconds": 12.950000000000223,
+          "odometer": 29.505436152426636,
+          "draws": 63,
+          "triangles": 69992
+        },
+        {
+          "at": 24997.4,
+          "frame": 100,
+          "simulationSeconds": 13.03333333333356,
+          "odometer": 30.97491859764791,
+          "draws": 60,
+          "triangles": 69748
+        },
+        {
+          "at": 25097.4,
+          "frame": 101,
+          "simulationSeconds": 13.133333333333566,
+          "odometer": 32.777193063344384,
+          "draws": 60,
+          "triangles": 69655
+        },
+        {
+          "at": 25214,
+          "frame": 102,
+          "simulationSeconds": 13.250000000000238,
+          "odometer": 34.93257091213023,
+          "draws": 60,
+          "triangles": 69696
+        },
+        {
+          "at": 25297.3,
+          "frame": 103,
+          "simulationSeconds": 13.333333333333576,
+          "odometer": 36.506298781963565,
+          "draws": 60,
+          "triangles": 69725
+        },
+        {
+          "at": 25347.3,
+          "frame": 104,
+          "simulationSeconds": 13.383333333333578,
+          "odometer": 37.46400981004188,
+          "draws": 60,
+          "triangles": 69720
+        },
+        {
+          "at": 25414,
+          "frame": 105,
+          "simulationSeconds": 13.450000000000248,
+          "odometer": 38.75649782422809,
+          "draws": 60,
+          "triangles": 69720
+        },
+        {
+          "at": 25480.6,
+          "frame": 106,
+          "simulationSeconds": 13.516666666666918,
+          "odometer": 40.066562767556896,
+          "draws": 60,
+          "triangles": 69720
+        },
+        {
+          "at": 25630.7,
+          "frame": 107,
+          "simulationSeconds": 13.666666666666925,
+          "odometer": 43.0776818529658,
+          "draws": 60,
+          "triangles": 69684
+        },
+        {
+          "at": 25697.3,
+          "frame": 108,
+          "simulationSeconds": 13.733333333333595,
+          "odometer": 44.443865309238895,
+          "draws": 60,
+          "triangles": 69644
+        },
+        {
+          "at": 25714,
+          "frame": 109,
+          "simulationSeconds": 13.750000000000263,
+          "odometer": 44.788069322066114,
+          "draws": 60,
+          "triangles": 69630
+        },
+        {
+          "at": 25763.9,
+          "frame": 110,
+          "simulationSeconds": 13.800000000000265,
+          "odometer": 45.82702971943963,
+          "draws": 60,
+          "triangles": 69711
+        },
+        {
+          "at": 25814,
+          "frame": 111,
+          "simulationSeconds": 13.850000000000268,
+          "odometer": 46.87545188749719,
+          "draws": 60,
+          "triangles": 69700
+        },
+        {
+          "at": 25880.6,
+          "frame": 112,
+          "simulationSeconds": 13.916666666666938,
+          "odometer": 48.28792845679129,
+          "draws": 60,
+          "triangles": 69696
+        },
+        {
+          "at": 25947.3,
+          "frame": 113,
+          "simulationSeconds": 13.983333333333608,
+          "odometer": 49.716854443660964,
+          "draws": 59,
+          "triangles": 69488
+        },
+        {
+          "at": 26030.6,
+          "frame": 114,
+          "simulationSeconds": 14.066666666666945,
+          "odometer": 51.52580452888394,
+          "draws": 59,
+          "triangles": 69475
+        },
+        {
+          "at": 26097.3,
+          "frame": 115,
+          "simulationSeconds": 14.133333333333615,
+          "odometer": 52.99091036441546,
+          "draws": 58,
+          "triangles": 68993
+        },
+        {
+          "at": 26163.9,
+          "frame": 116,
+          "simulationSeconds": 14.200000000000285,
+          "odometer": 54.4717500747334,
+          "draws": 57,
+          "triangles": 68301
+        },
+        {
+          "at": 26230.6,
+          "frame": 117,
+          "simulationSeconds": 14.266666666666955,
+          "odometer": 55.96813382752715,
+          "draws": 57,
+          "triangles": 68198
+        },
+        {
+          "at": 26297.3,
+          "frame": 118,
+          "simulationSeconds": 14.333333333333625,
+          "odometer": 57.479875451947315,
+          "draws": 56,
+          "triangles": 68972
+        },
+        {
+          "at": 26413.9,
+          "frame": 119,
+          "simulationSeconds": 14.450000000000298,
+          "odometer": 60.16182742598372,
+          "draws": 56,
+          "triangles": 68906
+        },
+        {
+          "at": 26530.6,
+          "frame": 120,
+          "simulationSeconds": 14.56666666666697,
+          "odometer": 62.889283352315395,
+          "draws": 55,
+          "triangles": 67828
+        },
+        {
+          "at": 26763.9,
+          "frame": 121,
+          "simulationSeconds": 14.800000000000315,
+          "odometer": 68.47690590800862,
+          "draws": 55,
+          "triangles": 67851
+        },
+        {
+          "at": 26880.6,
+          "frame": 122,
+          "simulationSeconds": 14.916666666666988,
+          "odometer": 71.33520909260113,
+          "draws": 55,
+          "triangles": 67919
+        }
+      ],
+      "window": [
+        22280.39999999851,
+        26928.39999999851
+      ],
+      "draws": 55,
+      "triangles": 67919,
+      "adapter": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "graphicsPreset": "low",
+      "softwareRenderer": true,
+      "width": 384,
+      "height": 216,
+      "diagnostics": {
+        "tasks": [
+          {
+            "at": 22365.39999999851,
+            "ms": 130
+          },
+          {
+            "at": 22537.79999999702,
+            "ms": 176
+          },
+          {
+            "at": 22782.699999999255,
+            "ms": 259
+          },
+          {
+            "at": 23042.89999999851,
+            "ms": 162
+          },
+          {
+            "at": 23205.79999999702,
+            "ms": 125
+          },
+          {
+            "at": 23332.199999999255,
+            "ms": 100
+          },
+          {
+            "at": 23459.099999997765,
+            "ms": 129
+          },
+          {
+            "at": 23686.699999999255,
+            "ms": 189
+          },
+          {
+            "at": 23895,
+            "ms": 172
+          },
+          {
+            "at": 24068.699999999255,
+            "ms": 83
+          },
+          {
+            "at": 25631.29999999702,
+            "ms": 54
+          },
+          {
+            "at": 26415.099999997765,
+            "ms": 126
+          },
+          {
+            "at": 26773,
+            "ms": 89
+          }
+        ],
+        "graphics": [
+          {
+            "name": "getProgramInfoLog",
+            "at": 26450.39999999851,
+            "ms": 16.699999999254942
+          },
+          {
+            "name": "getShaderInfoLog",
+            "at": 26467.099999997765,
+            "ms": 67.80000000074506,
+            "shader": "MeshLambertMaterial",
+            "hash": "fc592fcb",
+            "layout": "other",
+            "defines": [
+              "#define USE_INSTANCING",
+              "#define USE_INSTANCING_COLOR",
+              "#define USE_FOG"
+            ]
+          }
+        ],
+        "resources": [
+          {
+            "path": "/radio/americana.mp3",
+            "at": 26263.199999999255,
+            "ms": 25.099999997764826,
+            "bytes": 1441095
+          }
+        ],
+        "shadersBeforeDrive": [
+          {
+            "name": "compileShader",
+            "at": 6991.699999999255,
+            "ms": 0,
+            "shader": "Compact road body",
+            "hash": "808c6c2c",
+            "layout": "actor",
+            "defines": [
+              "#define USE_FOG"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 6994.599999997765,
+            "ms": 0,
+            "shader": "Compact road body",
+            "hash": "5bc5b698",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define TONE_MAPPING"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 6998.599999997765,
+            "ms": 0,
+            "shader": "MeshLambertMaterial",
+            "hash": "fc592fcb",
+            "layout": "other",
+            "defines": [
+              "#define USE_INSTANCING",
+              "#define USE_INSTANCING_COLOR",
+              "#define USE_FOG"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 6999.29999999702,
+            "ms": 0,
+            "shader": "MeshLambertMaterial",
+            "hash": "7728adba",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_COLOR",
+              "#define TONE_MAPPING"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7069.89999999851,
+            "ms": 0,
+            "shader": "MeshLambertMaterial",
+            "hash": "8baab07f",
+            "layout": "actor",
+            "defines": [
+              "#define USE_FOG"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7071,
+            "ms": 0.09999999776482582,
+            "shader": "MeshLambertMaterial",
+            "hash": "761bcc2f",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define TONE_MAPPING"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7109.29999999702,
+            "ms": 0,
+            "shader": "MeshLambertMaterial",
+            "hash": "c7508ac6",
+            "layout": "other",
+            "defines": [
+              "#define USE_INSTANCING",
+              "#define USE_FOG",
+              "#define USE_COLOR"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7109.79999999702,
+            "ms": 0,
+            "shader": "MeshLambertMaterial",
+            "hash": "7728adba",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_COLOR",
+              "#define TONE_MAPPING"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7137,
+            "ms": 0,
+            "shader": "MeshBasicMaterial",
+            "hash": "3cc24fde",
+            "layout": "other",
+            "defines": [
+              "#define USE_INSTANCING",
+              "#define USE_INSTANCING_COLOR",
+              "#define USE_FOG"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7137.199999999255,
+            "ms": 0,
+            "shader": "MeshBasicMaterial",
+            "hash": "748bf53e",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_COLOR"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7165.099999997765,
+            "ms": 0,
+            "shader": "Black housing",
+            "hash": "5c18b943",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7168.599999997765,
+            "ms": 0,
+            "shader": "Black housing",
+            "hash": "22035fd1",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define TONE_MAPPING"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7184.29999999702,
+            "ms": 0,
+            "shader": "Painted joinery",
+            "hash": "e30469cf",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_COLOR",
+              "#define USE_COLOR_ALPHA"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7185,
+            "ms": 0,
+            "shader": "Painted joinery",
+            "hash": "43b67f79",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_COLOR",
+              "#define USE_COLOR_ALPHA",
+              "#define TONE_MAPPING"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7210.79999999702,
+            "ms": 0,
+            "shader": "Coupe trim",
+            "hash": "d2fcceef",
+            "layout": "other",
+            "defines": [
+              "#define USE_INSTANCING",
+              "#define USE_FOG",
+              "#define USE_COLOR",
+              "#define USE_COLOR_ALPHA"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7211.5,
+            "ms": 0,
+            "shader": "Coupe trim",
+            "hash": "212ad25b",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_COLOR",
+              "#define USE_COLOR_ALPHA",
+              "#define TONE_MAPPING"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7239.199999999255,
+            "ms": 0,
+            "shader": "walmart_museum",
+            "hash": "8d976f41",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_MAP"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7239.89999999851,
+            "ms": 0,
+            "shader": "walmart_museum",
+            "hash": "cf5d6848",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_MAP",
+              "#define TONE_MAPPING"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7321,
+            "ms": 0,
+            "shader": "Limestone",
+            "hash": "6eab16c1",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_MAP",
+              "#define USE_AOMAP",
+              "#define USE_NORMALMAP",
+              "#define USE_NORMALMAP_TANGENTSPACE",
+              "#define USE_ROUGHNESSMAP",
+              "#define USE_METALNESSMAP"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7322.099999997765,
+            "ms": 0,
+            "shader": "Limestone",
+            "hash": "b8590a6b",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_MAP",
+              "#define USE_AOMAP",
+              "#define USE_NORMALMAP",
+              "#define USE_NORMALMAP_TANGENTSPACE",
+              "#define USE_ROUGHNESSMAP",
+              "#define USE_METALNESSMAP",
+              "#define TONE_MAPPING"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7406.39999999851,
+            "ms": 0,
+            "shader": "Ortho 391168 E 4025344 N",
+            "hash": "29ea0a85",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_MAP"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7409.39999999851,
+            "ms": 0.10000000149011612,
+            "shader": "Ortho 391168 E 4025344 N",
+            "hash": "d3b7afe5",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_MAP",
+              "#define TONE_MAPPING"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7445,
+            "ms": 0,
+            "shader": "Street pavement",
+            "hash": "d88e4730",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_MAP"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7445.89999999851,
+            "ms": 0,
+            "shader": "Street pavement",
+            "hash": "194ab7f",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_MAP",
+              "#define TONE_MAPPING"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7472.39999999851,
+            "ms": 0,
+            "shader": "Pavement edge",
+            "hash": "2830b7b0",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_MAP"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7473.199999999255,
+            "ms": 0,
+            "shader": "Pavement edge",
+            "hash": "23c1b1e2",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_MAP",
+              "#define TONE_MAPPING"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7508.89999999851,
+            "ms": 0,
+            "shader": "Walk and sidewalk",
+            "hash": "137884b3",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_MAP"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7509.79999999702,
+            "ms": 0,
+            "shader": "Walk and sidewalk",
+            "hash": "2d9c78fa",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_MAP",
+              "#define TONE_MAPPING"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7554.5,
+            "ms": 0,
+            "shader": "Sidewalk curb face",
+            "hash": "befbfaaa",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_MAP"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7557.39999999851,
+            "ms": 0,
+            "shader": "Sidewalk curb face",
+            "hash": "4f9544a6",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_MAP",
+              "#define TONE_MAPPING"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7591.89999999851,
+            "ms": 0,
+            "shader": "Natural trail",
+            "hash": "9be9957a",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_MAP"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7593.29999999702,
+            "ms": 0,
+            "shader": "Natural trail",
+            "hash": "e82aa963",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_MAP",
+              "#define TONE_MAPPING"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7633.599999997765,
+            "ms": 0,
+            "shader": "Crossing • thermoplastic",
+            "hash": "8871b45e",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_MAP"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7635.39999999851,
+            "ms": 0,
+            "shader": "Crossing • thermoplastic",
+            "hash": "7be9bc5a",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_MAP",
+              "#define TONE_MAPPING"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7669.099999997765,
+            "ms": 0,
+            "shader": "roof_white",
+            "hash": "361d7df2",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_MAP"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7670.099999997765,
+            "ms": 0,
+            "shader": "roof_white",
+            "hash": "2cdc3a77",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_MAP",
+              "#define TONE_MAPPING"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7702.199999999255,
+            "ms": 0,
+            "shader": "Roof shingles",
+            "hash": "40ddc07e",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_MAP",
+              "#define USE_COLOR",
+              "#define USE_COLOR_ALPHA"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7703.29999999702,
+            "ms": 0,
+            "shader": "Roof shingles",
+            "hash": "64cddad9",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_MAP",
+              "#define USE_COLOR",
+              "#define USE_COLOR_ALPHA",
+              "#define TONE_MAPPING"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7719.89999999851,
+            "ms": 0,
+            "shader": "MeshLambertMaterial",
+            "hash": "a9987e96",
+            "layout": "woodland detail or crossed",
+            "defines": [
+              "#define USE_INSTANCING",
+              "#define USE_INSTANCING_COLOR",
+              "#define USE_FOG",
+              "#define USE_MAP",
+              "#define DOUBLE_SIDED"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7722.099999997765,
+            "ms": 0,
+            "shader": "MeshLambertMaterial",
+            "hash": "ce717a8b",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_MAP",
+              "#define USE_ALPHATEST",
+              "#define USE_COLOR",
+              "#define DOUBLE_SIDED",
+              "#define TONE_MAPPING"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7735.29999999702,
+            "ms": 0,
+            "shader": "MeshLambertMaterial",
+            "hash": "5c516095",
+            "layout": "woodland impostor",
+            "defines": [
+              "#define USE_INSTANCING",
+              "#define USE_INSTANCING_COLOR",
+              "#define USE_FOG",
+              "#define USE_MAP",
+              "#define DOUBLE_SIDED"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7735.79999999702,
+            "ms": 0,
+            "shader": "MeshLambertMaterial",
+            "hash": "ce717a8b",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_MAP",
+              "#define USE_ALPHATEST",
+              "#define USE_COLOR",
+              "#define DOUBLE_SIDED",
+              "#define TONE_MAPPING"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7758,
+            "ms": 0,
+            "shader": "ShaderMaterial",
+            "hash": "b8ac6522",
+            "layout": "other",
+            "defines": []
+          },
+          {
+            "name": "compileShader",
+            "at": 7758.099999997765,
+            "ms": 0,
+            "shader": "ShaderMaterial",
+            "hash": "4ccaf0b4",
+            "layout": "other",
+            "defines": []
+          },
+          {
+            "name": "compileShader",
+            "at": 7781.89999999851,
+            "ms": 0,
+            "shader": "MeshBasicMaterial",
+            "hash": "3275f2f3",
+            "layout": "other",
+            "defines": [
+              "#define USE_INSTANCING",
+              "#define USE_FOG",
+              "#define USE_MAP"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7782.29999999702,
+            "ms": 0,
+            "shader": "MeshBasicMaterial",
+            "hash": "f236a45e",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_MAP",
+              "#define TONE_MAPPING"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7802.29999999702,
+            "ms": 0,
+            "shader": "Creek surface",
+            "hash": "7fc0440b",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 7803.099999997765,
+            "ms": 0,
+            "shader": "Creek surface",
+            "hash": "3b548b6c",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define TONE_MAPPING"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 9712.39999999851,
+            "ms": 0,
+            "shader": "MeshBasicMaterial",
+            "hash": "8ff18e06",
+            "layout": "actor",
+            "defines": [
+              "#define USE_FOG"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 9712.599999997765,
+            "ms": 0,
+            "shader": "MeshBasicMaterial",
+            "hash": "e5753b13",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define TONE_MAPPING"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 9778.199999999255,
+            "ms": 0.09999999776482582,
+            "shader": "MeshLambertMaterial",
+            "hash": "870d630c",
+            "layout": "actor",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_COLOR"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 9778.89999999851,
+            "ms": 0,
+            "shader": "MeshLambertMaterial",
+            "hash": "cd2b4814",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_COLOR",
+              "#define TONE_MAPPING"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 9840.099999997765,
+            "ms": 0,
+            "shader": "MeshBasicMaterial",
+            "hash": "c8162e12",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 9840.29999999702,
+            "ms": 0,
+            "shader": "MeshBasicMaterial",
+            "hash": "cc9de5f5",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 9898.199999999255,
+            "ms": 0,
+            "shader": "MeshBasicMaterial",
+            "hash": "b86a601a",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_MAP",
+              "#define DOUBLE_SIDED"
+            ]
+          },
+          {
+            "name": "compileShader",
+            "at": 9898.39999999851,
+            "ms": 0,
+            "shader": "MeshBasicMaterial",
+            "hash": "fb95d682",
+            "layout": "other",
+            "defines": [
+              "#define USE_FOG",
+              "#define USE_MAP",
+              "#define DOUBLE_SIDED"
+            ]
+          }
+        ],
+        "cpu": {
+          "usage_usec": 19519904,
+          "user_usec": 16958616,
+          "system_usec": 2561288,
+          "nice_usec": 0,
+          "nr_periods": 52,
+          "nr_throttled": 28,
+          "throttled_usec": 1077774,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        },
+        "residentBefore": {
+          "streaming": 0,
+          "resident": [
+            {
+              "id": "0_-1",
+              "lod": "near",
+              "colliders": 6
+            }
+          ]
+        },
+        "residentAfter": {
+          "streaming": 0,
+          "resident": [
+            {
+              "id": "0_-1",
+              "lod": "near",
+              "colliders": 6
+            }
+          ]
+        }
+      }
+    },
+    "metres": 71.32985378510227,
+    "richAssetRequests": []
+  }
+}

@@ -497,17 +497,18 @@ export class Models {
     const previous=new Set(renderer.info.programs??[]);
     renderer.compile(this.prepareCompactRoadBody('Courier').mesh,camera,this.scene);
     if(trainingProps)renderer.compile(trainingProps,camera,this.scene);
-    const parallel=context.getExtension('KHR_parallel_shader_compile');
-    if(!parallel)return;
     const programs=(renderer.info.programs??[]).filter(program=>!previous.has(program));
-    const deadline=performance.now()+1500;
-    while(!context.isContextLost()&&performance.now()<deadline){
-      if(programs.every(program=>context.getProgramParameter(program.program,parallel.COMPLETION_STATUS_KHR))){
-        for(const program of programs)program.getUniforms();
-        return;
+    const parallel=context.getExtension('KHR_parallel_shader_compile');
+    if(parallel){
+      const deadline=performance.now()+1500;
+      while(!context.isContextLost()&&!programs.every(program=>context.getProgramParameter(program.program,parallel.COMPLETION_STATUS_KHR))){
+        if(performance.now()>=deadline)return;
+        await new Promise<void>(resolve=>setTimeout(resolve,16));
       }
-      await new Promise<void>(resolve=>setTimeout(resolve,16));
     }
+    // SwiftShader does not offer parallel completion. Run its usual
+    // first-use queries during startup instead of stalling in a drive frame.
+    if(!context.isContextLost())for(const program of programs)program.getUniforms();
   }
   compactRoadBody(kind:VehicleShellKind,tint:number,occupied:boolean){
     if(!this.replica)return false;

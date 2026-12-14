@@ -76,14 +76,45 @@ Both control pages retained the same tile and six collision groups with zero til
 | Early chassis prewarm pilot | 96.6 / 183.3 ms | 87.1 / 149.9 ms |
 | Single Main shader-fingerprint drive under other render load | 520.3 / 1,750.0 ms | Only Main ran |
 
-Replica software Low now prepares all five existing compact chassis and the two course meshes, compiles their shader variants with the current scene lighting, and performs Three.js's standard shader checks and uniform setup during startup. One 1.5 s poll deadline bounds the asynchronous wait. It also clips opaque scenery in 24 m subcells inside the original distance bands. The render resolution, original physics, and high-tier scenery paths are preserved.
+Replica software Low prepares all five existing compact chassis and the two course meshes, compiles their shader variants with the current scene lighting, and performs Three.js's standard shader checks and uniform setup during startup. One 1.5 s poll deadline bounds the asynchronous wait when parallel compilation is supported. This SwiftShader configuration lacked the extension, so the final revision primes the already-started shaders synchronously before play. It also clips opaque scenery in 24 m subcells inside the original distance bands.
+
+The single-resident-tile ground lookup casts directly against an enabled terrain and optional road collider when those make up the complete ground set. Other tile configurations use the filtered Rapier world query. An independent probe returned identical results for 13,000 pinned-tile rays, and a streamed fixture checks the same result above and between surfaces, at misses, and after loading a second tile. Resolution, physics queries outside this shortcut, and Ultra artwork retain their existing behavior.
+
+## Matched Auto Low drive
+
+Both builds ran unpinned through the SwiftShader starter Courier route. Each drive measured 70 m at a 960 × 540 viewport and 384 × 216 internal resolution. The requested limits are 92 ms mean and a p95 at or below the matched Main. The diagnostic pairs add WebGL and long-task collection to the same route.
+
+### First candidate
+
+| Trial | Main mean / p95 | Pass 5 mean / p95 |
+| --- | ---: | ---: |
+| Main first, run 1 | 73.1 / 133.3 ms | 79.2 / 166.7 ms |
+| Pass 5 first, run 1 | 113.6 / 233.3 ms | 74.6 / 116.7 ms |
+| Main first, run 2 | 97.8 / 200.0 ms | 140.2 / 216.7 ms |
+| Pass 5 first, run 2 | 121.7 / 250.0 ms | 115.4 / 233.4 ms |
+| Diagnostic pair | 281.7 / 466.7 ms | 105.0 / 233.3 ms |
+
+The four plain runs pooled to 98.3 ms mean and 200.0 ms p95 on Main, and 96.2 ms mean and 200.0 ms p95 on the first Pass 5 candidate. Median DOM-ready-to-playing time was 5.84 s on Main and 5.99 s on the candidate. The diagnostic verified zero in-drive compile and link calls in Pass 5 and saw a 67.8 ms shader info-log wait during the drive. That wait motivated the no-extension startup fallback. [Every first-candidate run](../gallery/realism-pass-5/performance/first-candidate/)
+
+### Revised candidate
+
+| Trial | Main mean / p95 | Pass 5 mean / p95 |
+| --- | ---: | ---: |
+| Main first | 70.0 / 116.6 ms | 77.4 / 166.7 ms |
+| Pass 5 first | 81.1 / 199.9 ms | 91.7 / 149.9 ms |
+| Both plain runs pooled | **75.3 / 150.0 ms** | **83.9 / 149.9 ms** |
+| Diagnostic pair | 73.8 / 116.8 ms | 84.0 / 150.0 ms |
+
+All three revised candidate drives meet the 92 ms mean budget. The first plain drive and the diagnostic drive exceed their paired Main p95. The pooled plain tails are within 0.1 ms. Median DOM-ready-to-playing time in the plain runs was 6.07 s on Main and 4.60 s on the candidate. Auto Low requested zero rich character, vehicle or terrain assets. [Every revised-candidate run](../gallery/realism-pass-5/performance/revised-candidate/)
+
+The final diagnostic logged the skills-course shader compile before driving. During the revised drive it recorded zero shader compile, link or log queries. Main linked the same vertex fingerprint `fc592fcb` on the route and waited 70.6 ms for the program log and 39.4 ms for the vertex shader log. The targeted first-use stall is gone in the revised diagnostic, while the broader p95 budget still varies by run. [Final diagnostic receipt](../gallery/realism-pass-5/performance/revised-candidate/diagnostics.json)
 
 ## Verification
 
 | Check | Result |
 | --- | --- |
 | Client typecheck, production build, Worker typecheck | Passed. |
-| All unit tests | 1,037 unique tests passed. The nine struck-limbs tests ran with browsers closed for their CPU timing check. The final training-layout regression was also checked in its focused suite. |
+| All unit tests | 1,039 unique tests passed across the full suite and focused reruns for the late performance changes. The nine struck-limbs tests ran with browsers closed for their CPU timing check. |
 | `npm run test:online` | 122 unit tests passed, included in the total. |
 | Replica package | Verified the pinned archive, its 155 tiles, 632 collision groups and 19,367 entrances. |
 | Street gameplay and flight | Picked up the existing blaster, took and saved wallets in two districts and used a shop. Took off, steered and landed the plane and flying car. The flyover loaded 19 visual-only horizon tiles. |

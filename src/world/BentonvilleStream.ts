@@ -564,6 +564,18 @@ export class BentonvilleStream {
   groundAt(x:number,z:number,ceiling=200){
     if(this.closed || !Number.isFinite(x+z+ceiling))return;
     const ray=new RAPIER.Ray({x,y:ceiling,z},{x:0,y:-1,z:0});
+    const single=this.live.size===1?this.live.values().next().value:undefined;
+    if(single?.lod==='near'){
+      const terrain=single.colliders.get('terrain'),roads=single.colliders.get('roads');
+      // With only this tile's enabled ground shapes resident, the nearest of
+      // their native ray hits is the same as a filtered whole-world query.
+      if(terrain?.isEnabled()&&(!roads||roads.isEnabled())&&this.surfaces.size===(roads?2:1)){
+        const ground=terrain.castRay(ray,500,false);
+        const road=roads?.castRay(ray,ground<0?500:ground,false)??-1;
+        const hit=road<0?ground:road;
+        return hit<0?undefined:ceiling-hit;
+      }
+    }
     const hit=this.options.world.castRay(ray,500,false,undefined,undefined,undefined,undefined,this.supportsGround);
     return hit ? ceiling-hit.timeOfImpact : undefined;
   }
