@@ -1,10 +1,17 @@
-import { Frustum, Group, Matrix4, type Camera, type Color, type Scene } from 'three';
+import { Frustum, Group, Matrix4, type Camera, type Color, type Scene, type Vector3 } from 'three';
 import type { BentonvilleStream, Spawn, Tile } from './BentonvilleStream';
 import { SolidWorld } from './solidWorld';
 import { WorldMotion } from './worldMotion';
 import { clusterReplicaFoliage, updateReplicaFoliage } from './replicaFoliage';
 import { batchReplicaScenery } from './replicaSceneryBatches';
 import { ReplicaSoftwareScenery } from './replicaSoftwareScenery';
+import {prepareReplicaSoftwareMaterials,setReplicaSoftwareLight} from './replicaSoftwareMaterials';
+import {aerialReach,type AerialView} from './replicaAerial';
+import {ReplicaGroundMaterials} from './replicaGroundMaterials';
+import {enhanceReplicaBuildings,enhanceReplicaCrystalCampus,setReplicaFacadeNight,showReplicaRoofDetail} from './replicaBuildingArt';
+import {prepareReplicaShadows,prepareReplicaLights,setReplicaNightLighting,updateReplicaLights,ReplicaLampPools} from './replicaLighting';
+import {prepareReplicaMappedProps} from './replicaMappedProps';
+import {applyReplicaParkedFinishes} from './replicaVehicleAppearance';
 import type { City, TreeSite } from './city';
 import type { RemasterPhysicsOptions, RemasterVehiclePhysics } from '../entities/remasterVehiclePhysics';
 
@@ -12,7 +19,7 @@ const focusStride = 48;
 const lookAheadSeconds = 1.1;
 const maximumLookAhead = 128;
 type Bounds = { minX: number; maxX: number; minZ: number; maxZ: number };
-type Focus = { x: number; z: number; running: boolean };
+type Focus = { x: number; z: number; running: boolean; aerial?:AerialView };
 type GroundPatch = Bounds & { height: number };
 const includes = (bounds: Bounds, x: number, z: number, margin = 0) =>
   x >= bounds.minX + margin && x <= bounds.maxX - margin && z >= bounds.minZ + margin && z <= bounds.maxZ - margin;
@@ -33,15 +40,21 @@ export class ReplicaWorld {
   private readonly forestFrustum = new Frustum();
   private readonly forestClip = new Matrix4();
   private readonly scenery: ReplicaSoftwareScenery | null;
+  private readonly groundMaterials: ReplicaGroundMaterials;
+  private readonly lampPools: ReplicaLampPools;
+  private modelVersion = -1;
+  private models: Group[] = [];
   private focus: Focus | null = null;
   private failures = 0;
   private retryAfter = 0;
   private scene: Scene;
   private disposed = false;
 
-  constructor(scene: Scene, software = false) {
+  constructor(scene: Scene, software = false, private detailedSoftware = false, lampLayer = 0, private fastSoftware = software && !detailedSoftware) {
     this.scene = scene;
     this.scenery = software ? new ReplicaSoftwareScenery() : null;
+    this.groundMaterials = new ReplicaGroundMaterials(software&&!detailedSoftware);
+    this.lampPools = new ReplicaLampPools(scene,(x,z)=>this.groundAt(x,z),lampLayer);
     this.root.name = 'Streamed Bentonville replica';
   }
 
@@ -73,11 +86,19 @@ export class ReplicaWorld {
       root: this.root, world: physics.queryWorld, near: this.scenery ? 175 : 220, far: this.scenery ? 340 : 720, margin: 45, concurrency: 2,
       onCollidersChanged: () => physics.refreshStreamedScene(),
       prepareModel: (scene, lod) => {
-        if (lod === 'near') {
+        prepareReplicaShadows(scene,lod,!!this.scenery);
+        this.groundMaterials.prepare(scene,lod);
+        this.forest.set(scene,clusterReplicaFoliage(scene,{natural:true,software:!!this.scenery&&!this.detailedSoftware,far:lod==='far'}));
+        if (lod === 'near'){
+          applyReplicaParkedFinishes(scene);
+          prepareReplicaMappedProps(scene,lod,!this.scenery||this.detailedSoftware);
+          enhanceReplicaCrystalCampus(scene,lod,!!this.scenery,this.detailedSoftware);
           batchReplicaScenery(scene);
-          this.forest.set(scene, clusterReplicaFoliage(scene));
-          this.scenery?.prepare(scene);
         }
+        enhanceReplicaBuildings(scene,lod,!!this.scenery,this.detailedSoftware);
+        prepareReplicaLights(scene,lod);
+        if (lod === 'near') this.scenery?.prepare(scene);
+        if (this.fastSoftware) prepareReplicaSoftwareMaterials(scene,lod);
       },
     });
     if (this.disposed) { stream.dispose(); throw Error('Replica closed during start-up'); }
@@ -158,16 +179,27 @@ export class ReplicaWorld {
   walkableHeight(x: number, z: number, ceiling?: number) { return this.groundAt(x, z, ceiling) ?? this.spawn?.y ?? 0; }
 
   /** Call in the host's fixed tick. Ahead-of-vehicle focus keeps the destination resident. */
-  follow(x: number, z: number, vx = 0, vz = 0, airborne = false) {
+  viewReach(height:number,x:number,z:number,airborne:boolean){
+    const originalApron=this.groundPatches.some(patch=>includes(patch,x,z,-180));
+    const clearance=height-(originalApron?this.groundPatches[0]?.height??35:this.spawn?.y??40);
+    return airborne||originalApron||clearance>55?aerialReach(clearance,!!this.scenery):0;
+  }
+
+  follow(x: number, z: number, vx = 0, vz = 0, airborne = false, aerial?:AerialView) {
     const bounds = this.bounds;
-    const canFocus = (x: number, z: number) => airborne && bounds ? includes(bounds, x, z, -128) : this.contains(x, z);
+    const canFocus = (x: number, z: number) => (airborne||aerial) && bounds ? includes(bounds, x, z, -128) : this.contains(x, z);
     if (!this.stream || !canFocus(x, z) || performance.now() < this.retryAfter) return;
     const horizon = Math.min(lookAheadSeconds, maximumLookAhead / Math.max(1, Math.hypot(vx, vz)));
     let frontX = x + vx * horizon, frontZ = z + vz * horizon;
     if (!canFocus(frontX, frontZ)) { frontX = x; frontZ = z; }
-    if (this.focus && (this.focus.running || this.failures === 0) &&
-      Math.hypot(frontX - this.focus.x, frontZ - this.focus.z) < focusStride) return;
-    void this.request(frontX, frontZ);
+    const prior=this.focus?.aerial;
+    const stableView=(!aerial&&!prior)||(aerial&&prior&&aerial.radius===prior.radius&&
+      aerial.forwardX*prior.forwardX+aerial.forwardZ*prior.forwardZ>.91);
+    if (this.focus && stableView && !this.stream.retryDue && (this.focus.running || this.failures === 0) &&
+      Math.hypot(frontX - this.focus.x, frontZ - this.focus.z) < (aerial?74:focusStride)) return;
+    // Require the aircraft's actual tile, even when projection points ahead of it.
+    const required=this.insideTile(x,z)?this.tileKey(x,z):'';
+    void this.request(frontX,frontZ,required,aerial);
   }
 
   /** A mission, save or interior may only place the player after this resolves. */
@@ -177,12 +209,12 @@ export class ReplicaWorld {
     return await this.request(x, z, this.insideTile(x,z) ? this.tileKey(x,z) : '') || this.collisionReady(x, z);
   }
 
-  private request(x: number, z: number, requiredTile?: string): Promise<boolean> {
+  private request(x: number, z: number, requiredTile?: string, aerial?:AerialView): Promise<boolean> {
     const stream = this.stream;
     if (!stream) return Promise.resolve(false);
-    const focus: Focus = { x, z, running: true };
+    const focus: Focus = { x, z, running: true,aerial };
     this.focus = focus;
-    return stream.update(x, z, requiredTile).then(loaded => {
+    return stream.update(x, z, requiredTile,aerial).then(loaded => {
       if (loaded && this.focus === focus) { this.failures = 0; this.retryAfter = 0; }
       return loaded && this.collisionReady(x, z);
     }).catch(error => {
@@ -199,24 +231,43 @@ export class ReplicaWorld {
   treeSites(): readonly TreeSite[] { return []; }
   forShadowPool(_visit: Parameters<City['forShadowPool']>[0]) {}
   surfaceQuality(_enabled: boolean) {}
+  softwareQuality(low: boolean, detailed: boolean) {
+    if(!this.scenery)return;
+    const lightChanged=this.fastSoftware!==low,detailChanged=this.detailedSoftware!==detailed;
+    this.fastSoftware=low;
+    this.detailedSoftware=detailed;
+    for(const {scene,lod} of this.stream?.tiles.values()??[]){
+      if(lightChanged)prepareReplicaSoftwareMaterials(scene,lod,low);
+      if(lod==='near'&&detailChanged)showReplicaRoofDetail(scene,detailed);
+    }
+  }
   shadows(_enabled: boolean) {}
   update(x: number, z: number, reach: number, _night: number, _wet: number, _time: number,
-    camera?: Camera, _groundLight?: Color, _signalTime?: number, tier: 0 | 1 | 2 | 3 = 2) {
+    camera?: Camera, _groundLight?: Color, _signalTime?: number, tier: 0 | 1 | 2 | 3 = 2, airReach = 0, sun?: Vector3) {
     this.root.visible = reach > 1;
+    if (camera&&this.stream) this.lampPools.update(camera,this.stream,_night,_wet,this.root.visible);
     if (!this.root.visible || !this.stream) return;
+    this.groundMaterials.update(tier,_wet);
+    if(this.fastSoftware)setReplicaSoftwareLight(_groundLight,_night,sun);
+    setReplicaFacadeNight(_night);
+    setReplicaNightLighting(_night);
     if (camera && this.scenery) {
-      const models = [...this.stream.tiles.values()].map(tile => tile.scene);
-      this.scenery.update(camera, models, reach);
+      if (this.modelVersion !== this.stream.tileVersion) {
+        this.modelVersion = this.stream.tileVersion;
+        this.models = [...this.stream.tiles.values()].filter(tile=>tile.lod==='near').map(tile => tile.scene);
+      }
+      this.scenery.update(camera, this.models, reach);
     }
     if (camera) {
       camera.updateMatrixWorld();
       this.forestClip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
       this.forestFrustum.setFromProjectionMatrix(this.forestClip);
     }
-    for (const {scene} of this.stream.tiles.values()) {
+    for (const {scene,lod} of this.stream.tiles.values()) {
+      updateReplicaLights(scene);
       const trees = this.forest.get(scene);
       if (trees?.length) updateReplicaFoliage(trees, x, camera?.position.y ?? 0, z, tier,
-        camera ? this.forestFrustum : undefined, reach + (this.scenery ? 55 : 260));
+        camera ? this.forestFrustum : undefined, (lod==='far'&&airReach?airReach:reach) + (this.scenery ? 55 : 260),_time);
     }
   }
 
@@ -226,6 +277,9 @@ export class ReplicaWorld {
     this.focus = null;
     this.stream?.dispose();
     this.stream = null;
+    this.models = [];
+    this.groundMaterials.dispose();
+    this.lampPools.dispose();
     this.root.removeFromParent();
   }
 }

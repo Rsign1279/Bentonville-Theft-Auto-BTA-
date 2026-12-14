@@ -69,16 +69,17 @@ export class ReplicaSoftwareScenery {
     this.clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this.clip);
     this.cameraPoint.copy(camera.position);
-    const detail = Math.max(165, reach);
+    const detail = Math.max(120, reach * .76);
     for (const tile of scenes) {
       for (const { mesh, cells, index, drawIndices } of this.tiles.get(tile) ?? []) {
         let changed = false;
         let count = 0;
         for (const cell of cells) {
           const { min, max } = cell.bounds;
-          const distance = Math.hypot(Math.max(0, min.x - this.cameraPoint.x, this.cameraPoint.x - max.x),
-            Math.max(0, min.z - this.cameraPoint.z, this.cameraPoint.z - max.z));
-          const visible = distance <= detail + (cell.visible ? 12 : 0) && this.frustum.intersectsBox(cell.bounds);
+          const dx = Math.max(0, min.x - this.cameraPoint.x, this.cameraPoint.x - max.x);
+          const dz = Math.max(0, min.z - this.cameraPoint.z, this.cameraPoint.z - max.z);
+          const limit = detail + (cell.visible ? 12 : 0);
+          const visible = dx * dx + dz * dz <= limit * limit && this.frustum.intersectsBox(cell.bounds);
           changed ||= cell.visible !== visible;
           cell.visible = visible;
           if (visible) count += cell.indices.length;

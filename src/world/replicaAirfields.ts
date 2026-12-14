@@ -85,8 +85,9 @@ export function buildXnaApron(): Group {
   const { x, z, surfaceY: y, bounds } = xnaApron;
   const geometry = new BoxGeometry();
   const matrix = new Matrix4();
-  const fill = (color: number, pieces: readonly Primitive[], emissive = 0x000000) => {
-    const material = new MeshStandardMaterial({ color, roughness: .93, emissive, emissiveIntensity: .35 });
+  const fill = (color: number, pieces: readonly Primitive[], emissive = 0x000000, depth = 0) => {
+    const material = new MeshStandardMaterial({ color, roughness: .93, emissive, emissiveIntensity: .35,
+      polygonOffset:depth!==0,polygonOffsetFactor:depth,polygonOffsetUnits:depth });
     const mesh = new InstancedMesh(geometry, material, pieces.length);
     for (const [index, [px, py, pz, width, height, length]] of pieces.entries()) {
       matrix.makeScale(width, height, length).setPosition(px, py, pz);
@@ -97,8 +98,8 @@ export function buildXnaApron(): Group {
   };
 
   fill(0x758054, [[x, y - 3, z, bounds.maxX - bounds.minX, 6, bounds.maxZ - bounds.minZ]]);
-  fill(0x3f4545, [[x, y + .004, z - 39, 401, .008, 30]]);
-  fill(0x575c5a, [[x - 29, y + .004, z + 57, 190, .008, 93], [x - 112, y + .004, z - 1, 18, .008, 45]]);
+  fill(0x3f4545, [[x, y + .004, z - 39, 401, .008, 30]],0,-4);
+  fill(0x575c5a, [[x - 29, y + .004, z + 57, 190, .008, 93], [x - 112, y + .004, z - 1, 18, .008, 45]],0,-4);
   const white: Primitive[] = [], amber: Primitive[] = [], lamps: Primitive[] = [];
   for (let i = -9; i <= 9; i++) {
     white.push([x + i * 19, y + .012, z - 39, 8, .008, .36]);
@@ -112,8 +113,8 @@ export function buildXnaApron(): Group {
       amber.push([sx + 8, y + .012, sz + offset * 4.4, .2, .008, 4]);
     }
   }
-  fill(0xdedbd1, white);
-  fill(0xd6ac48, amber);
+  fill(0xdedbd1, white,0,-8);
+  fill(0xd6ac48, amber,0,-8);
   fill(0x99c8d9, lamps, 0x64aabe);
   return group;
 }

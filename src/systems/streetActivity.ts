@@ -50,10 +50,10 @@ export class StreetActivity {
 
   get used(): ReadonlySet<string> { return this.taken }
 
-  load(raw: unknown, ids: ReadonlySet<string>) {
+  load(raw: unknown, ids: Pick<ReadonlySet<string>, 'has' | 'size'>) {
     const value = raw && typeof raw === 'object' ? raw as Record<string, unknown> : {}
     this.taken.clear()
-    if (Array.isArray(value.used)) for (const id of value.used.slice(0, ids.size)) {
+    if (Array.isArray(value.used)) for (const id of value.used.slice(0, Math.min(16384, ids.size))) {
       if (typeof id === 'string' && ids.has(id)) this.taken.add(id)
     }
     this.usableAt = 0

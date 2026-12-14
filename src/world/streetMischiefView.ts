@@ -176,6 +176,15 @@ function kioskSign(prop: StreetProp) {
 
 const batches: readonly Batch[] = ['bench', 'bin', 'blaster', 'shop', 'stock', 'mailbox']
 const geometryByKind = {bench, bin, blaster, shop, stock, mailbox}
+const propGeometries = new Map<Batch, THREE.BufferGeometry>()
+function propGeometry(kind: Batch) {
+  let geometry = propGeometries.get(kind)
+  if (!geometry) {
+    geometry = makeGeometry(geometryByKind[kind])
+    propGeometries.set(kind, geometry)
+  }
+  return geometry
+}
 
 /** Draws only the nearby batches. Stable props require no matrix uploads. */
 export class StreetMischiefView {
@@ -210,7 +219,7 @@ export class StreetMischiefView {
     this.root.matrixAutoUpdate = false
     const sceneMesh = (kind: Batch) => {
       const count = props.filter(prop => prop.kind === (kind === 'stock' ? 'shop' : kind)).length
-      const mesh = new THREE.InstancedMesh(makeGeometry(geometryByKind[kind]), material, count)
+      const mesh = new THREE.InstancedMesh(propGeometry(kind), material, count)
       mesh.count = 0
       mesh.frustumCulled = false
       mesh.updateMatrix()
@@ -242,7 +251,7 @@ export class StreetMischiefView {
     scene.add(this.pulse)
   }
 
-  attachCollisions(physics: RemasterVehiclePhysics) {
+  attachCollisions(physics: RemasterVehiclePhysics, refresh = true) {
     if (this.colliderWorld) return
     this.colliderWorld = physics
     for (const entry of this.entries) {
@@ -262,7 +271,28 @@ export class StreetMischiefView {
         entry.colliders.push({part, collider})
       }
     }
-    physics.refreshStreetFixtures()
+    if (refresh) physics.refreshStreetFixtures()
+  }
+
+  dispose(refresh = true) {
+    const physics = this.colliderWorld
+    for (const entry of this.entries) {
+      for (const {collider} of entry.colliders) physics?.removeStreetFixture(collider)
+      entry.colliders.length = 0
+      const sign = entry.sign
+      if (sign && sign.material instanceof THREE.MeshBasicMaterial) {
+        sign.material.map?.dispose()
+        sign.material.dispose()
+        sign.geometry.dispose()
+      }
+    }
+    if (refresh) physics?.refreshStreetFixtures()
+    this.colliderWorld = null
+    this.root.removeFromParent()
+    for (const mesh of Object.values(this.meshes)) mesh.dispose()
+    this.pulse.removeFromParent()
+    this.pulse.geometry.dispose()
+    this.pulse.material.dispose()
   }
 
   reset(used: ReadonlySet<string> = emptyUsed) {

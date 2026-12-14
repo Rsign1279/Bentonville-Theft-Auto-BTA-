@@ -100,6 +100,8 @@ import {replicaAirClub,replicaLakeLaunch} from './world/replicaOutdoors';
 import {RegionalCrowds} from './world/regionalCrowds';
 import {nearestStreetProp, streetProps, StreetMischiefView, type StreetProp} from './world/streetMischiefView';
 import {StreetJobMarker} from './world/streetJobMarker';
+import {buildArcadeAirfieldLandscape,type AerialView} from './world/replicaAerial';
+import {ReplicaStreetNetwork,replicaStreetSaveIds} from './world/replicaStreetNetwork';
 import {StreetActivity, streetActivityAllowed, streetInteractionClear} from './systems/streetActivity';
 import {StreetJobs, streetJobs as streetJobCatalog, type StreetJobChange} from './systems/streetJobs';
 import {streetControlKeys} from './core/gamepad';
@@ -141,13 +143,13 @@ renderer.shadowMap.type=softShadows?T.PCFSoftShadowMap:T.PCFShadowMap;
 renderer.shadowMap.enabled=!!graphics.shadows;
 renderer.shadowMap.autoUpdate=false;
 renderer.shadowMap.needsUpdate=!!graphics.shadows;
-const weather=new Weather(scene,REFLECTION_EXCLUDED_LAYER,graphics.software);
+const weather=new Weather(scene,REFLECTION_EXCLUDED_LAYER,graphics.software,replicaMode);
 const worldPostFX=new WorldPostFX(renderer),cascadeSun=new CascadedSun(renderer,scene,camera,weather.directionalSun);
 const skyLight=graphics.software||graphics.legacyQuery?null:new SkyEnvironment(renderer,scene,weather.skyMesh);
 // The sky probe's street horizon (Medium+) only where buildings stand within ~40 m; it stays until none is within ~70 m.
 let streetHorizon=true;
 const streetAround=(x:number,z:number)=>streetHorizon=buildingNear(x,z,streetHorizon?140:80);
-const replica=replicaMode?new ReplicaWorld(scene,graphics.software):null;
+const replica=replicaMode?new ReplicaWorld(scene,graphics.software,!graphics.legacyQuery&&(graphics.preset==='high'||graphics.preset==='ultra'),REFLECTION_EXCLUDED_LAYER,graphics.software&&graphics.preset==='low'):null;
 const replicaRooms=replica?new ReplicaInteriors(scene):null;
 if(replica){replica.addGroundPatch(xnaApron.bounds,xnaApron.surfaceY);replica.root.add(buildXnaApron());}
 let replicaSafe:ReplicaSafeAreas|null=null;
@@ -212,9 +214,9 @@ const mappedStreetProps:readonly StreetProp[]=replica?[
   {id:'replica-bench',kind:'bench',name:'Cedar street bench',x:917,z:-618.6,yaw:0},
   {id:'replica-bin',kind:'bin',name:'Cedar litter bin',x:935.83,z:-617.64,yaw:0},
 ]:streetProps;
-let streetView=replica?null!:new StreetMischiefView(scene,(x,z)=>city.walkableHeight(x,z),mappedStreetProps);
+let streetView:StreetMischiefView|ReplicaStreetNetwork=replica?null!:new StreetMischiefView(scene,(x,z)=>city.walkableHeight(x,z),mappedStreetProps);
 const streetMarker=new StreetJobMarker(scene,(x,z)=>city.walkableHeight(x,z));
-const streetPropIds=new Set(mappedStreetProps.map(prop=>prop.id));
+const streetPropIds=replica?replicaStreetSaveIds(mappedStreetProps):new Set(mappedStreetProps.map(prop=>prop.id));
 if(!graphics.software)attachStaticShadowBatches(renderer,scene,camera,visit=>city.forShadowPool(visit));
 for(const body of replica?[]:Object.values(waterBodies)){
   const bed=waterGeometry(body,true,graphics.software);
@@ -243,7 +245,7 @@ const beamPose={x:0,y:0,z:0,yaw:0,kind:''};
 const winter=replica?null:installSquareWinterLights(scene);
 const puddles=new WetPuddles(scene,replica?[]:[{x:-19,z:34.9,w:2.3,d:13.4,yaw:Math.PI/2},{x:14,z:37.9,w:2.2,d:11.1,yaw:Math.PI/2},{x:-37,z:-12,w:1.8,d:9.3}]);
 weather.shadows(!!graphics.shadows);city.shadows(!!graphics.shadows);
-const models=new Models(scene,graphics.software),player=new Player(),audio=new AudioSystem();
+const models=new Models(scene,graphics.software,replicaMode),player=new Player(),audio=new AudioSystem();
 let footCeiling=Infinity;
 player.setGroundSampler((x,z)=>replicaRooms?.active?replicaRooms.groundAt(x,z):city.walkableHeight(x,z,footCeiling));
 const phone=new Phone(replica?{saveKey:`${phoneSaveKey}.${REPLICA_ONLINE_MAP}`}:undefined);
@@ -270,6 +272,8 @@ let pendingStreetSeat:{vehicle:Vehicle;at:number;value:number}|null=null;
 let distance=graphics.distance,resolution=graphics.resolution||1,modal='',hasSession=false,snap=true,manual=0,fixedView:''|'square'|'museum'|'chase'='',savedInterior='';
 type LandmarkReview={eye:[number,number,number];aim:[number,number,number];hour:number};
 let landmarkReview:LandmarkReview|null=null;
+let replicaHorizon:AerialView|undefined;
+const replicaViewDirection=new T.Vector3();
 let quality:Quality=graphics.quality;
 let graphicsPreset:GraphicsPreset=graphics.preset;
 let legacyGraphicsQuery=graphics.legacyQuery;
@@ -704,13 +708,14 @@ function replicaProof(){
   if(!replica?.stream)return null;
   return {
     id:replica.stream.manifest.id,spawn:replica.spawn,room:replicaRooms?.active?.id??null,
-    roomIndex:replicaRooms?.roomIndex,water:water.mode,depth:water.depth,breath:water.breath,
+    roomIndex:replicaRooms?.roomIndex,streaming:replica.stream.streaming,horizon:replicaHorizon,water:water.mode,depth:water.depth,breath:water.breath,
     resident:[...replica.stream.tiles.entries()].map(([id,tile])=>({id,lod:tile.lod,colliders:tile.colliders.size})),
     clearance:city.walkableHeight(player.x,player.z,car?car.bodyHeight+.46:footCeiling),height:car?.bodyHeight??player.renderPose(1).y,
     airborne:car?.airborne??false,
     planes:traffic.cars.filter(v=>v.active&&v.kind==='Plane').map(v=>({x:v.x,z:v.z,y:v.bodyHeight,yaw:v.yaw})),
     vehicles:traffic.cars.filter(v=>v.active&&!v.police).map(v=>({id:v.id,x:v.x,z:v.z,y:v.bodyHeight,yaw:v.yaw,kind:v.kind})),
     doors:[...replica.stream.tiles.values()].flatMap(tile=>tile.data?.doors??[]).filter(door=>Math.hypot(door.point[0]-player.x,door.point[2]-player.z)<150),
+    streetProps:streetView instanceof ReplicaStreetNetwork?streetView.props:[],
     airfields:replicaAirfields,credits:replica.stream.manifest.id,
   };
 }
@@ -1176,7 +1181,7 @@ function store(){if(!hasSession||raceReturn)return;
       planning:planning.save(),reactions:reactions.save(),training:training.save(),outdoors:air.save(),landmarks:landmarkFun.save(),wardrobe:{alternateJacket,soloCrew},regionalPursuit,
       ...(wanted.pursuit?{activePursuit:true,pursuit:wanted.savePursuit(),...(atPaintBay()?{paintBayWatched:!insidePaintBay||paintBaySeen}:{})}:{}),
       ...(reports?{pursuitReports:reports}:{}),
-      streetJobs:streetJobs.save(),street:{...street.save(peds.walletMask),parkedReceipts:traffic.parkedStreetReceipts,...(isJobRide?{
+      streetJobs:streetJobs.save(),street:{...street.save(peds.walletMask),...(replica?{walletAreas:peds.walletAreas}:{}),parkedReceipts:traffic.parkedStreetReceipts,...(isJobRide?{
         jobRide:{id:streetJobId,x:streetJobCar.x,z:streetJobCar.z,yaw:streetJobCar.yaw,damage:streetJobCar.damage,odometer:streetJobCar.odometer},
       }:{})}}});
 }
@@ -1247,8 +1252,8 @@ function start(load:boolean,lock=true,restoreDetour=true,opening?:{story:DetourR
   encounters.load(data?.regional?.outfitter);encounters.resetMoods();fleet.load(data?.regional?.fleet);if(data)reconcileCargo(gear,fleet);gear.setStowedSupplies(fleet.view(null).trunk);sharedDrive=0;
   planning.load(data?.regional?.planning);reactions.load(data?.regional?.reactions);reactions.setEnabled(true);
   training.load(data?.regional?.training);landmarkFun.load(data?.regional?.landmarks);safeZones.reset();air.load(data?.regional?.outdoors);water.reset();patrol.reset();
-  const streetSave=data?.regional?.street as {walletMask?:unknown;parkedReceipts?:unknown;jobRide?:unknown}|undefined;
-  street.load(streetSave,streetPropIds);peds.restoreWallets(streetSave?.walletMask);
+  const streetSave=data?.regional?.street as {walletMask?:unknown;walletAreas?:unknown;parkedReceipts?:unknown;jobRide?:unknown}|undefined;
+  street.load(streetSave,streetPropIds);peds.restoreWallets(streetSave?.walletMask,streetSave?.walletAreas,data??undefined);
   traffic.restoreParkedStreetReceipts(streetSave?.parkedReceipts);
   streetJobs.load(data?.regional?.streetJobs);streetJobCarFor='';streetView.reset(street.used);
   padImpact=null;padImpactCount=0;
@@ -1503,7 +1508,8 @@ const streetPropPrompt=(prop:StreetProp)=>prop.kind==='blaster'?`Pick up ${prop.
   `Take ${prop.item??'small item'} · $${prop.value??0}`:prop.kind==='bench'?'Tip the bench':prop.kind==='mailbox'?'Tip the post box':'Knock over the bin';
 function findStreetProp(allowed=streetAvailable()){
   if(car||!allowed)return null;
-  const prop=nearestStreetProp(player.x,player.z,street.used,2.4,mappedStreetProps);
+  const prop=streetView instanceof ReplicaStreetNetwork?
+    streetView.nearest(player.x,player.z,street.used):nearestStreetProp(player.x,player.z,street.used,2.4,mappedStreetProps);
   return prop&&streetClear(player.x,player.z,prop.x,prop.z)?prop:null;
 }
 function takeStreetProp(prop:StreetProp){
@@ -1646,6 +1652,7 @@ function action(a:string,v?:number|string){
     const profile=getGraphicsProfile(v,graphics.software),enabled=!!profile.shadows;
     quality=profile.quality;autoResolution=false;resolution=profile.resolution;distance=profile.distance;
     city.surfaceQuality(v==='high'||v==='ultra');
+    replica?.softwareQuality(v==='low',v==='high'||v==='ultra');
     applyRealism(realismBudget(v,graphics.software,false));
     setShadows(enabled);ui.setGraphicsSettings(resolution,distance,enabled);resize();return
   }
@@ -1934,7 +1941,7 @@ function tick(dt:number){
   detour?.syncWorld(!!(activities.active||interior||raceReturn));
   if(replica){
     const focus=replicaRooms?.outside??player;
-    replica.follow(focus.x,focus.z,car?.vx,car?.vz,car?.airborne);
+    replica.follow(focus.x,focus.z,car?.vx,car?.vz,car?.airborne,interior?undefined:replicaHorizon);
     if(replica.stream)graph.syncReplica(replica.stream.tiles,focus);
     if(flightWorld)replicaAircraft?.refresh({...flightWorld,loaded:(x,z)=>replica?.collisionReady(x,z)??false});
   }
@@ -2324,12 +2331,35 @@ function draw(dt:number,interpolation:number){
     const lookFX=!graphics.software&&!legacyGraphicsQuery&&(graphicsPreset==='high'||ultraGraphics);
     lookControls.ao.value=lookControls.lock.ao??(lookFX?1:0);lookControls.reflections.value=lookControls.lock.reflections??(lookFX?1:!graphics.software&&!legacyGraphicsQuery?.6:0);
     weather.prepareFrame(camera,quality,graphics.software,outdoor,STEP*(1-alpha));
-    city.update(camera.position.x,camera.position.z,outdoor?distance:1,weather.night,weather.wet,renderTime,camera,weather.groundLight,t,realism.tier);
+    const airborne=!!car?.airborne||!!air.mode;
+    const airReach=replica&&outdoor?replica.viewReach(camera.position.y,camera.position.x,camera.position.z,airborne):0;
+    if(replica){
+      const far=airReach||2400;
+      const aerialCamera=!!airReach&&camera.position.y>(replica.spawn?.y??38)+55;
+      const near=aerialCamera&&!cockpit ? .58 : .07;
+      if(camera.far!==far||camera.near!==near){
+        camera.far=far;camera.near=near;camera.updateProjectionMatrix();
+      }
+      replicaHorizon=undefined;
+      if(airReach){
+        camera.getWorldDirection(replicaViewDirection);
+        const {x,z}=replicaViewDirection,length=Math.hypot(x,z);
+        replicaHorizon={radius:airReach,forwardX:length>.03?x/length:Math.sin(viewYaw),
+          forwardZ:length>.03?z/length:Math.cos(viewYaw),tileLimit:graphics.software?19:36};
+        if(landmarkReview)replica.follow(player.x,player.z,0,0,false,replicaHorizon);
+      }
+      weather.prepareReplicaFrame(camera,airReach,airborne||aerialCamera,undefined,outdoor);
+      const artTier=legacyGraphicsQuery?0:graphicsPreset==='ultra'?3:graphicsPreset==='high'?2:graphicsPreset==='medium'?1:0;
+      replica.update(camera.position.x,camera.position.z,outdoor?distance:1,weather.night,weather.wet,renderTime,camera,weather.groundLight,t,artTier,airReach,weather.sunDirection);
+    }else city.update(camera.position.x,camera.position.z,outdoor?distance:1,weather.night,weather.wet,renderTime,camera,weather.groundLight,t,realism.tier);
+
     regionalLife.update(weather.hour,renderTime,camera.position.x,camera.position.z,outdoor);
     trainingView.update(camera,training,outdoor);
     if(replica)waterView.updateReplica(camera,water,alpha,weather.night,weather.wet);
     else waterView.update(camera,water,renderTime,alpha,weather.night,weather.wet,outdoor,graphics.software,{room:activities.interior});
-    streetView.update(camera,outdoor,street.used,renderTime);
+    if(streetView instanceof ReplicaStreetNetwork)
+      streetView.update(camera,outdoor&&!airborne,street.used,renderTime,player);
+    else streetView.update(camera,outdoor,street.used,renderTime);
     const jobAt=outdoor&&!activities.active&&!detour?.lead&&!raceReturn&&!online?.inLobbySession?streetJobs.active:null;
     streetMarker.update(jobAt?.target??(outdoor&&screen==='playing'?campaignMarker:null),camera,renderTime,jobAt?.stage.kind==='collect');
     airView.update(camera,air,alpha,outdoor,regionalStory.lead.id==='drew');
@@ -2903,6 +2933,8 @@ physicsReady.then(async ready=>{
     await replica.open(ready,new URL('replica/v1/manifest.json',new URL(import.meta.env.BASE_URL,document.baseURI)));
     const stream=replica.stream!;
     if(stream.manifest.id!==REPLICA_ONLINE_MAP)throw new Error(`Unexpected replica revision ${stream.manifest.id}`);
+    replica.root.add(buildArcadeAirfieldLandscape(xnaApron.x,xnaApron.z,xnaApron.surfaceY,xnaApron.bounds,
+      stream.manifest.tiles.map(tile=>tile.bounds)));
     const assetBase=new URL('replica/v1/',new URL(import.meta.env.BASE_URL,document.baseURI));
     void replicaParked?.load(stream,new URL('parked-actors.json',assetBase));
     const mapView=new ReplicaMapView(stream.manifest,()=>stream.tiles,new URL('atlas-roads.bin',assetBase));
@@ -2925,7 +2957,10 @@ physicsReady.then(async ready=>{
       sweep,
       landable:(x,z,floor)=>{const wet=stream.waterAt(x,z);return !wet||wet.surface<floor+.07},
     };
-    streetView=new StreetMischiefView(scene,(x,z)=>city.walkableHeight(x,z),mappedStreetProps);
+    streetView=new ReplicaStreetNetwork(scene,stream,(x,z)=>city.walkableHeight(x,z),streetAllowed,mappedStreetProps,(x,z)=>{
+      const floor=replica.groundAt(x,z);
+      return floor!==undefined&&!stream.waterAt(x,z)&&worldMotion.canStand(x,floor,z);
+    });
   }
   streetView.attachCollisions(physics);
   traffic.setMotionGuard(driveableFraction);

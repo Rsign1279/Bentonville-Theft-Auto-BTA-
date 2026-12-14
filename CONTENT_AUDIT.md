@@ -239,3 +239,9 @@ The driving presentation uses original headlight, camera and scenery effects. Th
 - Vehicle taking and cash side jobs act on game vehicles and fictional fixtures. The glow blaster applies a short physical stumble and recovery. The new flight controls are simplified game inputs. The supplemental XNA airfield is an original game layout.
 - The replica online protocol requires an exact map revision before it accepts gameplay poses. It retains invite-only rooms, the preset quick-chat inventory, moderation, and earned-only customization.
 - The exact source archive is locally staged. Its municipal data derivatives remain on the redistribution checklist. No archive assets or reference images are committed. [Replica source and access notes](docs/REPLICA-PACKAGE.md)
+
+## Replica realism follow-up
+
+- Original native tree art, ground finishes, façade and roof materials, and aircraft details add no external reference images or extracted artwork. The game screenshots show the locally staged replica with the pinned project’s visible attribution. [Credits](CREDITS.md)
+- Interactive carts have fictional names and stock, with payout in game currency. Protected landmarks and campuses retain their outdoor boundaries. Walking activities remain unavailable indoors, in restricted scenes, or during online lobby play. Glow pulses use the existing sci-fi and non-injuring reactions.
+- The public game stays on its existing map. The mixed-source Pass 6 package stays outside Git and Vercel while redistribution terms remain unresolved. [Release notes](docs/REPLICA-PUBLIC-RELEASE.md)

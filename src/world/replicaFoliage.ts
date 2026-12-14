@@ -1,14 +1,16 @@
 import {
-  BufferAttribute, Color, CylinderGeometry, DynamicDrawUsage, type Frustum, Group, IcosahedronGeometry, InstancedMesh, Matrix4,
+  BufferAttribute, BufferGeometry, Color, CylinderGeometry, DynamicDrawUsage, type Frustum, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh,
   MeshStandardMaterial, Sphere, Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { ReplicaNaturalFoliage, type NaturalFoliageOptions } from './replicaNaturalFoliage';
 
 type ForestCell = {
   x: number; y: number; z: number;
   near: InstancedMesh; worldBounds: Sphere; midVisible: boolean;
 };
 type ForestSpecies = { cells: ForestCell[]; mid: InstancedMesh };
+type ForestGroup = ForestSpecies | ReplicaNaturalFoliage;
 const cellWidth = 64;
 const detailRadius = [35, 62, 100, 142] as const;
 const forestMaterials = [
@@ -17,12 +19,77 @@ const forestMaterials = [
   { name: /oak/i, color: 0x405641, crownHeight: .44, width: .78 },
 ] as const;
 
+function removeCrystalCrownOverlays(scene:Group) {
+  const foliage:Mesh<BufferGeometry,MeshStandardMaterial>[]=[];
+  scene.traverse(node=>{
+    if(node instanceof Mesh&&node.userData.group==='campus'&&node.material instanceof MeshStandardMaterial&&
+        /^crystal · Canopy [0-5]$/.test(node.material.name)&&node.geometry.index)
+      foliage.push(node as Mesh<BufferGeometry,MeshStandardMaterial>);
+  });
+  // The archive's canopy triangles include low path shrubs as well as
+  // separate polygon crowns layered onto the surveyed native trees.
+  for (const mesh of foliage) {
+    const source=mesh.geometry,position=source.getAttribute('position'),index=source.index!;
+    const parents=new Uint32Array(position.count);
+    const samePosition=new Map<string,number>();
+    const root=(index:number):number=>{
+      while(parents[index]!==index){
+        parents[index]=parents[parents[index]];
+        index=parents[index];
+      }
+      return index;
+    };
+    const unite=(a:number,b:number)=>{parents[root(b)]=root(a)};
+    for(let i=0;i<position.count;i++){
+      parents[i]=i;
+      const key=`${Math.round(position.getX(i)*1000)}_${Math.round(position.getY(i)*1000)}_${Math.round(position.getZ(i)*1000)}`;
+      const prior=samePosition.get(key);
+      if(prior===undefined)samePosition.set(key,i);
+      else unite(prior,i);
+    }
+    for(let i=0;i<index.count;i+=3){
+      const a=index.getX(i);
+      unite(a,index.getX(i+1));
+      unite(a,index.getX(i+2));
+    }
+    const bounds=new Map<number,[number,number,number,number,number,number]>();
+    for(let i=0;i<position.count;i++){
+      const id=root(i),x=position.getX(i),y=position.getY(i),z=position.getZ(i);
+      const box=bounds.get(id);
+      if(!box){bounds.set(id,[x,y,z,x,y,z]);continue;}
+      box[0]=Math.min(box[0],x);box[1]=Math.min(box[1],y);box[2]=Math.min(box[2],z);
+      box[3]=Math.max(box[3],x);box[4]=Math.max(box[4],y);box[5]=Math.max(box[5],z);
+    }
+    const crowns=new Set([...bounds].filter(([,b])=>Math.max(b[3]-b[0],b[4]-b[1],b[5]-b[2])>1.9).map(([id])=>id));
+    const kept:number[]=[];
+    for(let i=0;i<index.count;i+=3){
+      const a=index.getX(i);
+      if(!crowns.has(root(a)))kept.push(a,index.getX(i+1),index.getX(i+2));
+    }
+    if(kept.length===index.count)continue;
+    // Keep the source positions, shaders, and placement. Only shaded crown
+    // components more than 1.9 m across are suppressed.
+    const geometry=source.clone();
+    geometry.setIndex(kept);
+    mesh.geometry=geometry;
+    let retained=false;
+    scene.traverse(other=>{if(other instanceof Mesh&&other.geometry===source)retained=true;});
+    if(!retained)source.dispose();
+  }
+}
+
 /** Split the exported kilometre-wide batches without changing tree positions or full-detail geometry. */
-export function clusterReplicaFoliage(scene: Group) {
+export function clusterReplicaFoliage(scene: Group, options?: NaturalFoliageOptions): ForestGroup[] {
   const forest: InstancedMesh[] = [];
   scene.traverse(node => {
-    if (node instanceof InstancedMesh && /^Forest[ _]/i.test(node.name)) forest.push(node);
+    const pattern=options?.far?/^Distant crowns/i:/^Forest[ _]/i;
+    if (node instanceof InstancedMesh && pattern.test(node.name)) forest.push(node);
   });
+  if(options?.natural){
+    if(!options.far&&forest.length)removeCrystalCrownOverlays(scene);
+    scene.updateWorldMatrix(true,true);
+    return forest.length?[new ReplicaNaturalFoliage(scene,forest,options)]:[];
+  }
   const species: ForestSpecies[] = [];
   const matrix = new Matrix4(), point = new Vector3(), tint = new Color();
   for (const source of forest) {
@@ -100,10 +167,12 @@ export function clusterReplicaFoliage(scene: Group) {
   return species;
 }
 
-export function updateReplicaFoliage(species: readonly ForestSpecies[], x: number, y: number, z: number,
-  tier: 0 | 1 | 2 | 3, frustum?: Frustum, reach = Infinity) {
+export function updateReplicaFoliage(species: readonly ForestGroup[], x: number, y: number, z: number,
+  tier: 0 | 1 | 2 | 3, frustum?: Frustum, reach = Infinity, time = performance.now() / 1000) {
   const radius = detailRadius[tier];
-  for (const { cells, mid } of species) {
+  for (const group of species) {
+    if(group instanceof ReplicaNaturalFoliage){group.update(x,y,z,tier,frustum,reach,time);continue;}
+    const {cells,mid}=group;
     let changed = false;
     for (const cell of cells) {
       const dx = cell.x - x, dy = cell.y - y, dz = cell.z - z;

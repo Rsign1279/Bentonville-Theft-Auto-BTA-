@@ -202,3 +202,24 @@ test('authored airfields park once on clear source collision or original apron',
     assert.equal(plane.x, replicaAirfields[0].stands[0][0]);
   } finally { world.free(); }
 });
+
+test('both aircraft react on the first 60 Hz control tick and quickly reverse steer or brake', () => {
+  const openAir={ ...ground, groundAt: () => -50 };
+  for(const [kind,minimumTurn] of [['Plane',1.17],['Courier',1.43]]) {
+    const vehicle=new Vehicle(0).place(kind,0,0,0);
+    const flight=new VehicleFlight();
+    flight.toggle(vehicle,ground);
+    vehicle.speed=24;
+    advance(flight,vehicle,{throttle:1,climb:true},1,openAir);
+    assert.equal(vehicle.airborne,true);
+    assert.ok(vehicle.speed>24.26);
+    const startYaw=vehicle.yaw;
+    advance(flight,vehicle,{steer:1,throttle:1},1,openAir);
+    assert.ok(vehicle.yaw>=startYaw+minimumTurn/60);
+    assert.ok(vehicle.roll<-.05);
+    const priorYaw=vehicle.yaw,priorSpeed=vehicle.speed;
+    advance(flight,vehicle,{steer:-1,brake:1},1,openAir);
+    assert.ok(vehicle.yaw<=priorYaw-minimumTurn/60);
+    assert.ok(vehicle.speed<priorSpeed-.5);
+  }
+});

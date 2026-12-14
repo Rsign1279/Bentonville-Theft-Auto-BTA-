@@ -15,8 +15,11 @@ type StreetMood='calm'|'dazed'|'rising'|'fleeing'|'pushback';
 type StreetResponse={
   age:number;daze:number;push:number;dx:number;dz:number;ward:boolean;warded:boolean;mood:StreetMood;
 };
-type WalkerRoute={l:Lane|undefined;s:number;cross:number;side:number;retry:number;street?:StreetResponse};
+type WalkerRoute={l:Lane|undefined;s:number;cross:number;side:number;retry:number;street?:StreetResponse; walletArea?:string};
 const pedestrianCount=14;
+const walletArea=(x:number,z:number)=>`${Math.floor(x/150)}:${Math.floor(z/150)}`;
+const validWalletBits=(mask:unknown):mask is number=>
+  typeof mask==='number'&&Number.isInteger(mask)&&mask>=0&&mask<=walletBits;
 const walletBits=(1<<pedestrianCount)-1;
 const fallTime=.24;
 const riseTime=.36;
@@ -54,13 +57,28 @@ export class Peds {
   private routes:WalkerRoute[]=[];
   private replicaSupport?:ReplicaSupport;
   private takenWallets=0;
+  private readonly replicaWallets=new Map<string,number>();
   constructor(private graph:RoadGraph){for(let i=0;i<pedestrianCount;i++){this.list.push(new Ped(i));this.routes.push({l:graph.lanes[0],s:0,cross:0,side:1,retry:0})}this.reset(7,33)}
   setReplicaSupport(support:ReplicaSupport){this.replicaSupport=support}
-  reset(x:number,z:number){this.rng=new Rng(86);this.takenWallets=0;for(let i=0;i<this.list.length;i++){this.list[i].stride=this.list[i].pace=0;this.spawn(i,x,z)}}
+  reset(x:number,z:number){this.rng=new Rng(86);this.takenWallets=0;this.replicaWallets.clear();for(let i=0;i<this.list.length;i++){this.list[i].stride=this.list[i].pace=0;this.spawn(i,x,z)}}
 
   get walletMask(){return this.takenWallets}
-  restoreWallets(raw:unknown){
-    this.takenWallets=typeof raw==='number'&&Number.isInteger(raw)&&raw>=0&&raw<=walletBits?raw:0;
+  get walletAreas(){return [...this.replicaWallets]}
+  restoreWallets(raw:unknown,areas?:unknown,legacyAt?:{x:number;z:number}){
+    this.takenWallets=validWalletBits(raw)?raw:0;
+    this.replicaWallets.clear();
+    if(!this.graph.replica)return;
+    if(!Array.isArray(areas)){
+      if(this.takenWallets&&legacyAt&&Number.isFinite(legacyAt.x+legacyAt.z))
+        this.replicaWallets.set(walletArea(legacyAt.x,legacyAt.z),this.takenWallets);
+      return;
+    }
+    for(const record of areas.slice(0,8192)){
+      if(!Array.isArray(record))continue;
+      const [area,mask]=record;
+      if(typeof area==='string'&&/^-?\d{1,3}:-?\d{1,3}$/.test(area)&&validWalletBits(mask)&&mask)
+        this.replicaWallets.set(area,mask);
+    }
   }
   streetMood(index:number):StreetMood{return this.routes[index]?.street?.mood??'calm'}
 
@@ -82,9 +100,15 @@ export class Peds {
 
   /** Wallet value is game currency. A saved walker slot pays at most once. */
   wallet(actor:StreetActor,allowed:(x:number,z:number)=>boolean,blocked:StreetMove){
-    const result=this.target(actor,1.4,allowed,blocked,index=>!(this.takenWallets&(1<<index)));
+    const maskAt=(index:number)=>{
+      const area=this.routes[index].walletArea;
+      return this.graph.replica&&area?(this.replicaWallets.get(area)??0):this.takenWallets;
+    };
+    const result=this.target(actor,1.4,allowed,blocked,index=>!(maskAt(index)&(1<<index)));
     if(!result)return null;
-    this.takenWallets|=1<<result.index;
+    const area=this.routes[result.index].walletArea,mask=maskAt(result.index)|(1<<result.index);
+    if(this.graph.replica&&area)this.replicaWallets.set(area,mask);
+    else this.takenWallets=mask;
     return {...result,value:8+(result.index%5)*4};
   }
 
@@ -175,6 +199,7 @@ export class Peds {
     p.active=!l.replica||y!==undefined;
     if(!p.active)return;
     if(y!==undefined)p.y=y;
+    a.walletArea=this.graph.replica?walletArea(px,pz):undefined;
     p.x=px;p.z=pz;p.yaw=Math.atan2(l.dx,l.dz);
   }
 

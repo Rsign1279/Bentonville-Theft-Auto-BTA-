@@ -111,7 +111,20 @@ function horizonArt() {
   return art;
 }
 
-function makeSky(software: boolean) {
+/**
+ * Keep a distant LOD ring legible from flight while fading its last edge into
+ * the humid Ozark horizon. Ground cameras retain more local contrast.
+ */
+export function replicaAtmosphere(reach: number, clearance: number, cloud: number, airborne: boolean) {
+  const humidity = THREE.MathUtils.clamp(cloud, 0, 1);
+  const loft = airborne ? smooth(clearance, 12, 240) : 0;
+  if (!airborne) return {near: 185 - 116 * humidity, far: 1240 - 770 * humidity, loft};
+  const radius = Math.max(420, reach);
+  return {near: radius * (.26 + .12 * loft - .17 * humidity),
+    far: radius * (.97 - .25 * humidity), loft};
+}
+
+function makeSky(software: boolean, replica: boolean) {
   const uniforms = {
     art: { value: horizonArt() }, upper: { value: new THREE.Color() },
     lower: { value: new THREE.Color() }, distant: { value: new THREE.Color() },
@@ -122,6 +135,7 @@ function makeSky(software: boolean) {
     sunBlend: { value: 1 }, moonBlend: { value: 0 }, horizonBlend: { value: .18 },
     cloudSun: { value: .53 }, cloudOpacity: { value: .93 }, drift: { value: 0 },
     observer: {value: new THREE.Vector3()},
+    aerialLoft: {value: 0}, aerialHaze: {value: new THREE.Color()},
   };
   if (software) uniforms.art.value.minFilter = THREE.LinearMipmapNearestFilter;
   const material = new THREE.ShaderMaterial({
@@ -143,6 +157,7 @@ function makeSky(software: boolean) {
       uniform sampler2D art;
       uniform vec3 upper, lower, distant, middleRidge, ridge, cloud, cloudBase, solar, sunlight, moonlight;
       uniform float sunBlend, moonBlend, horizonBlend, cloudSun, cloudOpacity, drift;
+      ${replica ? 'uniform float aerialLoft; uniform vec3 aerialHaze;' : ''}
       varying vec3 ray;
       varying vec2 st;
       varying vec2 terrainSt;
@@ -156,7 +171,14 @@ function makeSky(software: boolean) {
         float bandPad = .004 + 2.*(4.*footprint.x+footprint.y);
         float lo = terrainSt.y-bandPad;
         float hi = st.y+bandPad;
-        if (terrainSt.y+bandPad < .455) return ridge;
+        if (terrainSt.y+bandPad < .455) {
+          ${replica ? `
+          // Beyond the streamed seam, a humid horizon turns into the same
+          // warm/cool dust as the geometry fog, even under a banking camera.
+          float below = 1.-smoothstep(.28,.454,terrainSt.y);
+          return mix(aerialHaze, ridge, below*(1.-.86*aerialLoft));
+          ` : 'return ridge;'}
+        }
 
         ${software ? `
         // The interpolated sphere ray is already close to unit length.
@@ -192,9 +214,15 @@ function makeSky(software: boolean) {
         }
         if (lo < .564) {
           vec4 marks = texture2DGradEXT(art,terrainSt,dx,dy);
+          ${replica ? `
+          ink = mix(ink,mix(distant,aerialHaze,.42+.44*aerialLoft),marks.r);
+          ink = mix(ink,mix(middleRidge,aerialHaze,.35+.52*aerialLoft),marks.g);
+          ink = mix(ink,mix(ridge,aerialHaze,.27+.65*aerialLoft),marks.a);
+          ` : `
           ink = mix(ink,distant,marks.r);
           ink = mix(ink,middleRidge,marks.g);
           ink = mix(ink,ridge,marks.a);
+          `}
         }
         return ink;
       }
@@ -321,8 +349,8 @@ export class Weather {
   private daylight = 1;
   private activeRainSegments = 0;
 
-  constructor(scene: THREE.Scene, cameraLayer: number, software = false) {
-    this.sky = makeSky(software);
+  constructor(scene: THREE.Scene, cameraLayer: number, software = false, private readonly replica = false) {
+    this.sky = makeSky(software, replica);
     this.rain.mesh.layers.set(cameraLayer);
     scene.add(this.sky.mesh, this.rain.mesh, this.hemi, this.sun, this.sun.target);
     scene.fog = this.fog;
@@ -431,6 +459,16 @@ export class Weather {
     );
   }
 
+  /** Match the weather sightline to the active flyover ring, independently of physics streaming. */
+  prepareReplicaFrame(camera: THREE.Camera, reach: number, airborne: boolean, groundY = 38, outdoor = true) {
+    if (!this.replica || !outdoor) return;
+    const {near, far, loft} = replicaAtmosphere(reach, camera.position.y - groundY, this.airCover, airborne);
+    this.fog.near = near;
+    this.fog.far = far;
+    this.sky.uniforms.aerialLoft.value = loft;
+    this.sky.uniforms.aerialHaze.value.copy(this.fog.color);
+  }
+
   private tint(target: THREE.Color, palette: THREE.Color[]) {
     target.copy(palette[0]).lerp(palette[1], this.twilight).lerp(palette[2], this.night)
       .lerp(palette[3], this.airCover * (.65 * this.daylight + .065));
@@ -447,8 +485,8 @@ export class Weather {
     const ordinaryHours = dt / 33;
     const hours = this.regionalBlend ? THREE.MathUtils.lerp(ordinaryHours, dt * 24 / regionalDaySeconds, this.regionalBlend) : ordinaryHours;
     this.hour = wrapHour(this.hour + hours);
-    const az = (this.hour - 6) * TAU / 24, altitude = Math.sin(az);
     ozarkSun(this.hour, this.solar);
+    const altitude = this.replica ? this.solar.y : Math.sin((this.hour - 6) * TAU / 24);
     this.night = 1 - smooth(altitude, -.26, .08);
     this.twilight = 1 - smooth(altitude, .04, .48);
     this.daylight = 1 - this.night;
@@ -494,11 +532,21 @@ export class Weather {
     this.fog.far = 1500 - this.airCover * 980;
     this.tint(this.hemi.color, dome);
     this.tint(this.hemi.groundColor, ground);
-    this.hemi.intensity = 1.00 + this.night * .30 + this.airCover * .25;
+    this.hemi.intensity = this.replica
+      ? .80 - this.night * .36 + this.airCover * .48
+      : 1.00 + this.night * .30 + this.airCover * .25;
     this.tint(this.sun.color, direct);
     if (glow > 0) this.sun.color.lerp(goldenSun, glow * .42);
     const horizonFade = smooth(Math.abs(altitude + .16), .012, .14);
-    this.sun.intensity = (3.60 - this.night * 3.15) * (1 - this.airCover * .80) * horizonFade;
+    let solarEnergy = (3.60 - this.night * 3.15) * horizonFade;
+    if (this.replica) {
+      // Lower sunlight travels through a longer column of air. The softened
+      // horizon cutoff covers the last of the visible disc through twilight.
+      const airmass = 1 / (.11 + Math.max(0, altitude));
+      const transmittance = Math.exp(-.20 * (airmass - 1));
+      solarEnergy = .22 * this.night + 3.58 * transmittance * smooth(altitude, -.022, .068);
+    }
+    this.sun.intensity = solarEnergy * (1 - this.airCover * .80);
     const side = altitude < -.16 ? -1 : 1;
     this.sun.position.copy(this.solar).multiplyScalar(side * 123);
     this.sun.position.y = Math.max(this.sun.position.y, shadowSunFloor(this.golden));

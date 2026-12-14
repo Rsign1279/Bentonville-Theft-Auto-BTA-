@@ -1,0 +1,132 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
+import { Group, Mesh, MeshStandardMaterial, PlaneGeometry, ShaderLib, Texture, Vector3 } from 'three';
+
+const { outputFiles: [bundle] } = await build({
+  entryPoints: [fileURLToPath(new URL('../src/world/replicaGroundMaterials.ts',import.meta.url))],
+  bundle:true, platform:'node', format:'esm', write:false,
+  plugins:[{name:'share-three',setup(build){
+    build.onResolve({filter:/^three(?:\/.*)?$/},({path})=>({path:import.meta.resolve(path),external:true}));
+  }}],
+});
+const {ReplicaGroundMaterials,makeReplicaGroundDetail,replicaGroundKind}
+  =await import('data:text/javascript;base64,'+Buffer.from(bundle.contents).toString('base64'));
+
+function primitive(group,name,{color=0x697272,map}={}){
+  const geometry=new PlaneGeometry(5,2,2,2);
+  geometry.rotateX(-Math.PI/2);
+  const material=new MeshStandardMaterial({color,map:map??null});
+  material.name=name;
+  const mesh=new Mesh(geometry,material);
+  mesh.userData.group=group;
+  return mesh;
+}
+
+function shaderFor(mesh){
+  const shader={uniforms:{},vertexShader:ShaderLib.standard.vertexShader,fragmentShader:ShaderLib.standard.fragmentShader};
+  mesh.material.onBeforeCompile(shader,{});
+  return shader;
+}
+
+test('pavement classification distinguishes installed ground from cars, water and facade finishes',()=>{
+  assert.equal(replicaGroundKind('paving','Street pavement'),'asphalt');
+  assert.equal(replicaGroundKind('paving','Walk and sidewalk'),'concrete');
+  assert.equal(replicaGroundKind('paving','Sidewalk curb face'),'curb');
+  assert.equal(replicaGroundKind('paving','Natural trail'),'dirt');
+  assert.equal(replicaGroundKind('paving','Pavement edge'),'gravel');
+  assert.equal(replicaGroundKind('campus','west · turf'),'grass');
+  assert.equal(replicaGroundKind('markings','Crossing • thermoplastic'),'paint');
+  assert.equal(replicaGroundKind('markings','Crossing • pavers'),'concrete');
+  assert.equal(replicaGroundKind('markings','Vehicle glazing'),undefined);
+  assert.equal(replicaGroundKind('streetscape','Vehicle silver'),undefined);
+  assert.equal(replicaGroundKind('buildings','Ortho 391168 E 4025344 N'),undefined);
+  assert.equal(replicaGroundKind('terrain','Ortho 391168 E 4025344 N'),'terrain');
+  assert.equal(replicaGroundKind('water','Water bank'),undefined);
+});
+
+test('packed maps are original, deterministic, filterable and contain useful variation in all channels',()=>{
+  const a=makeReplicaGroundDetail('asphalt');
+  const b=makeReplicaGroundDetail('asphalt');
+  const concrete=makeReplicaGroundDetail('concrete');
+  assert.equal(a.image.width,128);
+  assert.equal(a.image.data.length,128*128*4);
+  assert.ok(a.generateMipmaps);
+  assert.deepEqual(a.image.data,b.image.data);
+  assert.notDeepEqual(a.image.data,concrete.image.data);
+  for(let component=0;component<4;component++){
+    const unique=new Set(a.image.data.filter((_,i)=>i%4===component));
+    assert.ok(unique.size>8,`non-flat channel ${component}`);
+  }
+  a.dispose();b.dispose();concrete.dispose();
+});
+
+test('compatible road meshes reduce draw count without moving a point or touching editable parking',()=>{
+  const root=new Group(),tile=new Group();
+  tile.position.set(8,36,-11);
+  root.add(tile);
+  const roads=[primitive('paving','Street pavement'),primitive('paving','Street pavement')];
+  roads[1].position.set(10,.03,3);
+  const pavement=primitive('paving','Walk and sidewalk');
+  const paint=primitive('markings','Crossing • thermoplastic');
+  const car=primitive('markings','Vehicle glazing');
+  const ortho=new Texture();
+  const terrain=primitive('terrain','Ortho 391168 E 4025344 N',{map:ortho});
+  tile.add(...roads,pavement,car,paint,terrain);
+  const attributes=roads.map(mesh=>mesh.geometry.getAttribute('position'));
+  root.updateMatrixWorld(true);
+  const original=roads.map((mesh,i)=>new Vector3().fromBufferAttribute(attributes[i],0).applyMatrix4(mesh.matrixWorld));
+  const ground = new ReplicaGroundMaterials(true);
+  ground.prepare(root,'near');
+  const batch=root.children.find(node=>node.name==='Replica ground · asphalt');
+  assert.ok(batch);
+  const position=batch.geometry.getAttribute('position');
+  assert.equal(position.count,attributes[0].count+attributes[1].count);
+  const submitted=[0,attributes[0].count].map(index=>new Vector3().fromBufferAttribute(position,index));
+  submitted.forEach((actual,i)=>assert.ok(actual.distanceTo(original[i])<1e-4));
+  assert.deepEqual(tile.children,[pavement,car,paint,terrain]);
+  assert.equal(car.material.name,'Vehicle glazing','original takeover registry node stays present');
+  assert.equal(terrain.material.map,ortho,'the ground keeps its baked geographic colors');
+  assert.doesNotMatch(shaderFor(batch).fragmentShader,/float grate/,'the software path omits distance decals');
+  assert.match(shaderFor(pavement).fragmentShader,/float joint/,'concrete retains the paving joints');
+  ground.dispose();
+});
+
+test('quality and rain adjust hardware ground uniforms without replacing materials or distant geometry',()=>{
+  const root=new Group(),far=new Group();
+  const asphalt=primitive('paving','Street pavement');
+  const farGround=primitive('terrain','Ortho');
+  root.add(asphalt);far.add(farGround);
+  const material=farGround.material;
+  const ground=new ReplicaGroundMaterials();
+  ground.prepare(root,'near');
+  ground.prepare(far,'far');
+  const shader=shaderFor(asphalt);
+  assert.equal(farGround.material,material);
+  assert.match(shader.fragmentShader,/float grate/);
+  assert.match(shader.fragmentShader,/float stain/);
+  assert.match(shader.fragmentShader,/vec3 grainNormal/);
+  assert.match(shader.fragmentShader,/reflectedLight.indirectDiffuse \*= mix/);
+  ground.update(3,.65);
+  assert.equal(shader.uniforms.replicaGroundTier.value,3);
+  assert.equal(shader.uniforms.replicaGroundWet.value,.65);
+  ground.dispose();
+});
+
+test('archived Square materials cover roads, curbs, sidewalks and painted crossings',async t=>{
+  let file;
+  try{file=await readFile(new URL('../public/replica/v1/tiles/0_-1.glb',import.meta.url));}
+  catch(error){if(error.code==='ENOENT')return t.skip('Stage the hashed replica for the archived mapping check');throw error;}
+  const json=JSON.parse(file.subarray(20,20+file.readUInt32LE(12)).toString());
+  const kinds=new Set();
+  for(const node of json.nodes){
+    if(node.mesh===undefined)continue;
+    for(const surface of json.meshes[node.mesh].primitives){
+      const material=json.materials[surface.material];
+      if(material)kinds.add(replicaGroundKind(node.extras?.group??'',material.name??''));
+    }
+  }
+  for(const expected of ['terrain','asphalt','concrete','curb','gravel','dirt','paint'])assert.ok(kinds.has(expected),expected);
+});

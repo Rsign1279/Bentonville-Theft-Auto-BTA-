@@ -3,6 +3,7 @@ import {
   MeshStandardMaterial, Texture, Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { replicaFixtureBaseGlow, replicaFixtureKind, replicaNightLighting } from './replicaLighting';
 
 type Candidate = Mesh<BufferGeometry, MeshStandardMaterial>;
 
@@ -25,9 +26,10 @@ function packedGeometry(mesh: Candidate) {
   const localColor = material.vertexColors ? source.getAttribute('color') : undefined;
   const count = localPosition.count;
   const positions = new Float32Array(count * 3), normals = new Float32Array(count * 3);
-  const colors = new Float32Array(count * 3), emission = new Float32Array(count * 3);
+  const colors = new Float32Array(count * 3), emission = new Float32Array(count * 4);
   const finish = new Float32Array(count * 2);
-  const tint = new Color(), emissive = material.emissive.clone().multiplyScalar(material.emissiveIntensity);
+  const fixture = mesh.userData.group === 'parked' ? 0 : replicaFixtureKind(material);
+  const tint = new Color(), emissive = material.emissive.clone().multiplyScalar(material.emissiveIntensity*(fixture ? replicaFixtureBaseGlow(material) : 1));
   for (let i = 0; i < count; i++) {
     const index = 3 * i;
     positions[index] = localPosition.getX(i);
@@ -39,7 +41,8 @@ function packedGeometry(mesh: Candidate) {
     if (localColor) tint.setRGB(localColor.getX(i), localColor.getY(i), localColor.getZ(i)).multiply(material.color);
     else tint.copy(material.color);
     tint.toArray(colors, index);
-    emissive.toArray(emission, index);
+    emissive.toArray(emission, 4 * i);
+    emission[4 * i + 3] = fixture;
     finish[2 * i] = material.roughness;
     finish[2 * i + 1] = material.metalness;
   }
@@ -47,7 +50,7 @@ function packedGeometry(mesh: Candidate) {
   geometry.setAttribute('normal', new BufferAttribute(normals, 3));
   geometry.setAttribute('color', new BufferAttribute(colors, 3));
   geometry.setAttribute('replicaSurfaceFinish', new BufferAttribute(finish, 2));
-  geometry.setAttribute('replicaSurfaceEmission', new BufferAttribute(emission, 3));
+  geometry.setAttribute('replicaSurfaceEmission', new BufferAttribute(emission, 4));
   // A uniform index representation also handles the few unindexed source meshes.
   geometry.setIndex(source.index?.clone() ?? new BufferAttribute(Uint32Array.from({ length: count }, (_, i) => i), 1));
   geometry.applyMatrix4(mesh.matrixWorld);
@@ -61,19 +64,27 @@ function packedMaterial(source: MeshStandardMaterial) {
   });
   material.customProgramCacheKey = () => 'replica-opaque-material-batch';
   material.onBeforeCompile = shader => {
-    const varyings = 'varying vec2 vReplicaFinish; varying vec3 vReplicaEmission;';
+    shader.uniforms.replicaNightLighting = replicaNightLighting;
+    const varyings = 'varying vec2 vReplicaFinish; varying vec4 vReplicaEmission;';
     shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>
       attribute vec2 replicaSurfaceFinish;
-      attribute vec3 replicaSurfaceEmission;
+      attribute vec4 replicaSurfaceEmission;
       ${varyings}`);
     shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       vReplicaFinish = replicaSurfaceFinish;
       vReplicaEmission = replicaSurfaceEmission;`);
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${varyings}`);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
+      ${varyings}
+      uniform float replicaNightLighting;`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vReplicaFinish.x;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vReplicaFinish.y;')
-      .replace('vec3 totalEmissiveRadiance = emissive;', 'vec3 totalEmissiveRadiance = vReplicaEmission;');
+      .replace('vec3 totalEmissiveRadiance = emissive;', `
+        vec3 totalEmissiveRadiance = vReplicaEmission.rgb;
+        if (replicaNightLighting > .0 && vReplicaEmission.a > .5) {
+          vec3 glow = vReplicaEmission.a > 1.5 ? vec3(1.7,1.22,.86) : vec3(.47,.27,.12);
+          totalEmissiveRadiance += glow * replicaNightLighting;
+        }`);
   };
   return material;
 }
