@@ -102,9 +102,17 @@ test('both practice clearings provide safe ground and clear player approaches in
         training.targets.forEach(available);
         training.cover.forEach(available);
       }
-      for(const [walk,site] of [[12451,REPLICA_GEAR_SITE],[12449,REPLICA_TRAINING_SITE]]){
-        const {b:[x,z]}=nav.sidewalks.find(item=>item.id===walk);
-        for(let offset=0;offset<=1;offset+=.1)available({x:x+(site.x-x)*offset,z:z+(site.z-z)*offset});
+      for(const [walk,along,site] of [[4821,.8,REPLICA_GEAR_SITE],[12180,.8,REPLICA_TRAINING_SITE]]){
+        const {a,b}=nav.sidewalks.find(item=>item.id===walk);
+        const x=a[0]+(b[0]-a[0])*along,z=a[1]+(b[1]-a[1])*along;
+        const steps=Math.ceil(Math.hypot(site.x-x,site.z-z)*2);
+        let lastFloor;
+        for(let step=0;step<=steps;step++){
+          const offset=step/steps;
+          const floor=available({x:x+(site.x-x)*offset,z:z+(site.z-z)*offset});
+          if(lastFloor!==undefined)assert.ok(Math.abs(floor-lastFloor)<.28,'walkable rise along approach');
+          lastFloor=floor;
+        }
       }
     }finally{world.free()}
   });

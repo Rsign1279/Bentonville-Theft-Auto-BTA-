@@ -26,3 +26,5 @@ The optional parked car index compares the 182 streetscape sedan proxies and 51 
 ## Local recreation
 
 Walton Link uses four walk-up stops around the Square and the pinned archive's directed driving lanes. Boarding keeps the dry sidewalk checkpoint for saves. The Trail Club uses the Lake Bentonville shore for swimming, scuba and kayaking. Its glider and skydiving practice area sits on the original XNA game airfield. `node --test tools/replica-services.test.mjs` verifies the route, hull and sidewalk clearance, lake entry and practice launch. The two archive geometry checks run when the package is staged.
+
+A fresh checkout can build and test the original map directly. Archive-dependent assertions run after staging, alongside the source checks that use synthetic data.

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {existsSync} from 'node:fs';
 import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 import {fileURLToPath} from 'node:url';
@@ -23,8 +24,11 @@ const welcome = (id) => ({t: 'welcome', v: m.protocolForMap(id), you: 1, code: '
   max: 16, players: [], world: null, ...(id ? {map: id} : {})});
 const pose = {x: 553.48, y: 45, z: -905.43, r: 0, k: 0, a: 0, l: 0};
 
-test('the wire bounds match the staged release at centimetre precision', async () => {
-  const manifest = JSON.parse(await readFile(new URL('../public/replica/v1/manifest.json', import.meta.url), 'utf8'));
+const manifestUrl = new URL('../public/replica/v1/manifest.json', import.meta.url);
+test('the wire bounds match the staged release at centimetre precision', {
+  skip: !existsSync(manifestUrl) && 'stage the pinned replica package to compare wire bounds',
+}, async () => {
+  const manifest = JSON.parse(await readFile(manifestUrl, 'utf8'));
   const bounds = manifest.tiles.map(tile => tile.bounds);
   assert.equal(manifest.id, map);
   assert.deepEqual(m.boundsForMap(map), {
