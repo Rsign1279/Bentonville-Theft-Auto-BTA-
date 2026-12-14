@@ -31,6 +31,7 @@ export interface RaceRoute {
   color: string
 }
 export interface RaceHost {
+  ground?(x: number,z: number): number
   teleport?(x: number, z: number, yaw?: number): void
   offerVehicle?(kind: string, x: number, z: number, yaw: number): unknown
   releaseVehicle?(vehicle: unknown): void
@@ -257,7 +258,7 @@ export class Races {
     this.group.visible = true
     route.points.forEach((p, i) => {
       const root = new THREE.Group()
-      root.position.set(p.x, 0, p.z)
+      root.position.set(p.x, this.host.ground?.(p.x,p.z)??0, p.z)
       const next = route.points[i + 1], prev = route.points[i - 1]
       root.rotation.y = next ? Math.atan2(next.x - p.x, next.z - p.z)
         : prev ? Math.atan2(p.x - prev.x, p.z - prev.z) : 0
@@ -303,13 +304,14 @@ export class Races {
     for (let i = 0; i < this.views.length; i++) {
       const v = this.views[i], active = i === this.gate
       v.root.visible = active || i === (this.gate + 1) % route.points.length
+      if(v.root.visible&&this.host.ground)v.root.position.y=this.host.ground(v.root.position.x,v.root.position.z)
       v.mat.opacity = active ? .95 : .3
       v.floor.scale.setScalar(v.radius * (active ? 1 + Math.sin(t * 4) * .05 : 1))
     }
     const p = route.points[this.gate]
     if (p) {
       this.pointer.visible = true
-      this.pointer.position.set(p.x, 4.3 + Math.sin(t * 3) * .18, p.z)
+      this.pointer.position.set(p.x, (this.host.ground?.(p.x,p.z)??0) + 4.3 + Math.sin(t * 3) * .18, p.z)
       this.pointer.rotation.y = t * 1.6
     } else this.pointer.visible = false
   }

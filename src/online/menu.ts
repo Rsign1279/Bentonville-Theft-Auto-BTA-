@@ -118,6 +118,7 @@ export function endedMessage(reason: string) {
     case 'full': return 'That lobby is full. Try again later or host your own.'
     case 'not-found': return "We couldn't find a lobby with that code. Check it and try again."
     case 'version': return 'Your game needs an update. Refresh the page and try again.'
+    case 'map': return 'This lobby needs a matching map version. Open the host’s invite link or choose the same map.'
     case 'rate': return 'Whoa, slow down! You were disconnected for sending too much.'
     case 'replaced': return 'You joined this lobby from another tab, so this one left.'
     case 'bad-message': return 'Something went wrong talking to the server. Try joining again.'
@@ -253,7 +254,7 @@ export class OnlineMenu {
       }
       case 'copyCode': case 'copyLink': {
         if (!s?.code) return
-        const text = action === 'copyCode' ? s.code : `${location.origin}${location.pathname}?join=${s.code}`
+        const text = action === 'copyCode' ? s.code : `${location.origin}${location.pathname}?map=${s.map ? 'replica' : 'legacy'}&join=${s.code}`
         navigator.clipboard?.writeText(text).catch(() => {})
         this.copied = action
         break

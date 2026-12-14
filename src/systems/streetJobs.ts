@@ -130,8 +130,7 @@ export const streetJobs = [
 ] as const satisfies readonly JobDefinition[]
 
 export type StreetJobId = typeof streetJobs[number]['id']
-type StreetJob = JobDefinition & { readonly id: StreetJobId }
-const jobsById = new Map<string, StreetJob>(streetJobs.map(job => [job.id, job]))
+export type StreetJob = JobDefinition & { readonly id: StreetJobId }
 const twoWheelKinds = new Set(['Bike', 'Scooter'])
 const motorKinds = new Set(['Courier', 'Wagon', 'Sprint', 'GT', 'Patrol'])
 
@@ -203,12 +202,19 @@ function newRun(id: StreetJobId): Progress {
 
 export class StreetJobs {
   private readonly completed = new Set<StreetJobId>()
+  private readonly jobsById: ReadonlyMap<string, StreetJob>
   private progress: Progress | null = null
+
+  constructor(private readonly catalog: readonly StreetJob[] = streetJobs) {
+    this.jobsById = new Map(catalog.map(job => [job.id, job]))
+  }
+
+  definition(id: string) { return this.jobsById.get(id) }
 
   get active(): StreetJobRun | null {
     const state = this.progress
     if (!state) return null
-    const job = jobsById.get(state.id)!
+    const job = this.jobsById.get(state.id)!
     const stage = job.stages[state.stage]
     const timeLeft = state.timeLeft === null ? null : Math.ceil(state.timeLeft)
     return {
@@ -220,7 +226,7 @@ export class StreetJobs {
 
   view(): StreetJobsView {
     const active = this.active
-    const rows = streetJobs.map((job: StreetJob): StreetJobRow => {
+    const rows = this.catalog.map((job): StreetJobRow => {
       const status = this.completed.has(job.id) ? 'completed' : active?.id === job.id ? 'active' : 'available'
       return {
         id: job.id, name: job.name, category: job.category, description: job.description,
@@ -232,7 +238,7 @@ export class StreetJobs {
   }
 
   start(id: string) {
-    const job = jobsById.get(id)
+    const job = this.jobsById.get(id)
     if (!job || this.progress || this.completed.has(job.id)) return false
     this.progress = newRun(job.id)
     return true
@@ -247,13 +253,13 @@ export class StreetJobs {
   interrupt(): StreetJobChange | null {
     const state = this.progress
     if (!state?.stage) return null
-    const job = jobsById.get(state.id)!
+    const job = this.jobsById.get(state.id)!
     return needsEscape(job) || job.timeLimit ? this.fail(job.id) : null
   }
 
   approach(actor: StreetJobActor) {
     const state = this.progress
-    const stage = state && jobsById.get(state.id)!.stages[state.stage]
+    const stage = state && this.jobsById.get(state.id)!.stages[state.stage]
     if (!stage || (stage.kind !== 'interact' && stage.kind !== 'collect') || !atCheckpoint(actor, stage)) return ''
     return stage.prompt ?? ''
   }
@@ -261,7 +267,7 @@ export class StreetJobs {
   update(dt: number, actor: StreetJobActor): StreetJobChange | null {
     const state = this.progress
     if (!state || !Number.isFinite(actor.x) || !Number.isFinite(actor.z)) return null
-    const job = jobsById.get(state.id)!
+    const job = this.jobsById.get(state.id)!
     const stage = job.stages[state.stage]
     if (state.timeLeft !== null && Number.isFinite(dt) && dt > 0) {
       state.timeLeft -= dt
@@ -296,10 +302,10 @@ export class StreetJobs {
     const data = record(raw)
     if (data?.version !== 1) return
     if (Array.isArray(data.completed)) {
-      for (const job of streetJobs) if (data.completed.includes(job.id)) this.completed.add(job.id)
+      for (const job of this.catalog) if (data.completed.includes(job.id)) this.completed.add(job.id)
     }
     const saved = record(data.active)
-    const job = typeof saved?.id === 'string' && jobsById.get(saved.id)
+    const job = typeof saved?.id === 'string' && this.jobsById.get(saved.id)
     if (!saved || !job || this.completed.has(job.id)) return
     const stage = saved.stage
     if (typeof stage !== 'number' || !Number.isInteger(stage) || stage < 0 || stage >= job.stages.length) return

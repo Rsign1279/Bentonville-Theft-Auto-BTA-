@@ -10,10 +10,12 @@ import type { VehicleTelemetry } from './vehicleTelemetry'
 import { GAME_TITLE } from '../core/branding'
 import { graphicsLabels, isGraphicsPreset, type GraphicsPreset } from '../core/graphics'
 import { missionPins } from '../systems/missions'
+import type { ReplicaMapView } from './replicaMapView'
 import { raceModes } from '../systems/remasterRaces'
 import { radioStations } from '../systems/radio'
 import { onlineConfigured } from '../online/config'
 import { readSave } from '../systems/save'
+import { REPLICA_ONLINE_MAP } from '../online/mapIdentity'
 import { streetJobCategory, streetJobPayout, streetJobStatus, streetJobValue, type StreetJobCard } from './streetJobCards'
 const SAFE_PREFIX = 'Safe zone · '
 // Menu display face (Barlow Condensed, OFL, 22 KB, public/fonts). Added to the page's font set, so the browser only
@@ -113,7 +115,7 @@ export class UI {
   private settings: Record<string, number>
   private quality: GraphicsPreset
   private timer = 0
-  constructor(private callback: (action: string, value?: number | string) => void, initial: {shadows:number;resolution:number;distance:number;preset:GraphicsPreset}) {
+  constructor(private callback: (action: string, value?: number | string) => void, initial: {shadows:number;resolution:number;distance:number;preset:GraphicsPreset},private mapChoice:'legacy'|'replica'='legacy') {
     this.settings={shadows:initial.shadows,resolution:initial.resolution,distance:initial.distance}
     this.quality=initial.preset
     this.root.className = 'oz-ui'
@@ -192,7 +194,7 @@ export class UI {
       if (!button) return
       const a = button.dataset.action!
       if (a === 'online' && !onlineConfigured) { this.page = 'online'; this.showPage(); this.focus(this.nodes.page); return }
-      if (a === 'detour-start' && readSave()?.regional?.detour) { this.page = 'detour-confirm'; this.showPage(); this.focus(this.nodes.page); return }
+      if (a === 'detour-start' && readSave(this.mapChoice==='replica'?REPLICA_ONLINE_MAP:undefined)?.regional?.detour) { this.page = 'detour-confirm'; this.showPage(); this.focus(this.nodes.page); return }
       if (a === 'characters' && this.mode === 'pause' && !this.racing) {
         this.page = 'characters'
         this.showPage()
@@ -208,7 +210,7 @@ export class UI {
       if (['controls', 'settings', 'home', 'confirm', 'races', 'credits', 'detour'].includes(a)) { this.page = a; this.showPage(); this.focus(this.nodes.page); return }
       if (a === 'zoomIn' || a === 'zoomOut') { this.atlas.scale(a === 'zoomIn' ? 1.45 : 1 / 1.45); return }
       if (a === 'locate') { this.atlas.locate(); return }
-      if (a === 'markContract') { const p = missionPins[Number(button.dataset.index)]; if (p) this.atlas.markContract(p); return }
+      if (a === 'markContract') { const p = (this.state?.missions??missionPins)[Number(button.dataset.index)]; if (p) this.atlas.markContract({...p,name:p.name??'Contract'}); return }
       if (a === 'markStreetJob') {
         const job = this.streetJobs[Number(button.dataset.index)]
         if (job) this.atlas.markContract({ ...job.location, name: job.name })
@@ -219,6 +221,7 @@ export class UI {
     this.root.addEventListener('change', e => {
       const select = e.target as HTMLSelectElement, name = select.dataset.setting
       if (!name) return
+      if(name==='world-map'){this.callback(name,select.value);return}
       if(name==='quality'){
         if (isGraphicsPreset(select.value)) {
           this.quality=select.value
@@ -254,6 +257,7 @@ export class UI {
     })
     this.menu('main', false)
   }
+  setReplicaMap(map:ReplicaMapView){this.atlas.setReplicaMap(map);this.radar.setReplicaMap(map)}
   setGraphicsSettings(resolution: number, distance: number, shadows: boolean) {
     Object.assign(this.settings, { resolution, distance, shadows: Number(shadows) })
     for (const key of ['resolution', 'distance', 'shadows']) {
@@ -275,7 +279,7 @@ export class UI {
   private showCharacterProfiles(page: HTMLElement) {
     const selectedId = this.characterProfile
     if (this.renderCharacterProfiles) {
-      this.renderCharacterProfiles(page, readSave()?.regional?.detour, selectedId)
+      this.renderCharacterProfiles(page, readSave(this.mapChoice==='replica'?REPLICA_ONLINE_MAP:undefined)?.regional?.detour, selectedId)
       return
     }
     const request = ++this.characterPageRequest
@@ -289,7 +293,7 @@ export class UI {
       const active = document.activeElement
       const restoreFocus = page.contains(active)
       const backFocused = active?.matches('[data-action="home"]')
-      renderDetourProfiles(page, readSave()?.regional?.detour, selectedId)
+      renderDetourProfiles(page, readSave(this.mapChoice==='replica'?REPLICA_ONLINE_MAP:undefined)?.regional?.detour, selectedId)
       if (!restoreFocus) return
       if (backFocused) page.querySelector<HTMLButtonElement>('[data-action="home"]')?.focus()
       else this.focusCharacterProfile()
@@ -351,6 +355,7 @@ export class UI {
       const difficultyOptions = Object.entries(pursuitDifficulties).map(([value, label]) =>
         `<option value="${value}"${this.pursuitDifficulty === value ? ' selected' : ''}>${label}</option>`).join('')
       p.innerHTML = `${back()}<h2>Settings</h2>
+        <label class="oz-pair"><span>World map</span><select class="oz-value" data-setting="world-map"><option value="legacy"${this.mapChoice==='legacy'?' selected':''}>Original Bentonville</option><option value="replica"${this.mapChoice==='replica'?' selected':''}>Bentonville replica</option></select></label>
         <label class="oz-pair"><span>Graphics preset</span><select class="oz-value" data-setting="quality">${Object.entries(graphicsLabels).map(([value, label])=>`<option value="${value}"${this.quality===value?' selected':''}>${label}</option>`).join('')}</select></label>
         ${Object.entries(settings).map(([name, opts], i) => `<label class="oz-pair"><span>${['Dynamic shadows', 'Render resolution', 'View distance'][i]}</span><select class="oz-value" data-setting="${name}">${opts.map(([value, label]) => `<option value="${value}"${this.settings[name] === value ? ' selected' : ''}>${label}</option>`).join('')}</select></label>`).join('')}
         <label class="oz-pair"><span>Police pursuit difficulty</span><select class="oz-value" data-setting="pursuit-difficulty">${difficultyOptions}</select></label>
@@ -362,6 +367,7 @@ export class UI {
       const rows = (items: string[][]) => items.map(([key, use]) =>
         `<div class="oz-pair"><span>${use}</span><kbd class="oz-key">${key}</kbd></div>`).join('')
       p.innerHTML = `${back()}<h2>Controls</h2><div class="oz-controls">${rows(controls)}</div>
+        ${this.mapChoice==='replica'?'<h3 class="oz-controls-title">Flight</h3><p class="oz-desc">Use W and S for throttle and brake, A and D to steer, Space to climb, and Shift to descend. In a car, X engages flight or requests a landing. Land before stepping out.</p>':''}
         <h3 class="oz-controls-title">Street actions</h3><div class="oz-controls">${rows(streetControls)}</div>
         <p class="oz-desc">Street actions are available in solo free roam away from protected places.</p>
         <p class="oz-desc">Xbox controls use the left stick to move or steer and the right stick to look. RT accelerates, LT brakes, LB enters or exits, B interacts, A jumps or handbrakes, and Menu pauses. X and D-pad down tune the radio. Hold RB and press B for wallet, A for punch, X for shove, or Y for glow pulse. In the Detour, hold D-pad right to open crew choices.</p>
@@ -372,6 +378,7 @@ export class UI {
         <div class="oz-radio-credits">${radioStations.map(station => `<section><h3>${station.name}</h3><p>${station.format}</p>
           <ul>${station.tracks.map(track => `<li><a href="${track.source}" target="_blank" rel="noopener noreferrer">${track.title}</a>
             <span>${track.artist} · <a href="${track.license.url}" target="_blank" rel="noopener noreferrer">${track.license.name}</a></span></li>`).join('')}</ul></section>`).join('')}</div>
+        ${this.mapChoice==='replica'?'<p class="oz-desc">Bentonville replica by Rahul Viswanath. <a href="./replica/v1/CREDITS.md">Replica credits</a> · <a href="./replica/v1/SOURCES.md">Data sources and licenses</a>.</p>':''}
         <p class="oz-desc">Tracks were loudness-normalized and encoded as MP3. Americana plays as a shortened excerpt with a fade-out. DJ spots, jingles, and fictional ads were made for the game.</p>
         <p class="oz-desc">The square street data comes from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>.</p>`; return
     }
@@ -380,7 +387,7 @@ export class UI {
     }
     if (this.page === 'detour') {
       const ready = this.startup === 'ready'
-      const progress = readSave()?.regional?.detour
+      const progress = readSave(this.mapChoice==='replica'?REPLICA_ONLINE_MAP:undefined)?.regional?.detour
       p.innerHTML = `${back()}<div class="oz-kicker">Story</div><h2>The Bentonville Detour</h2><p class="oz-desc">Raul and Samantha have one festival weekend to find out who rerouted their delivery.</p><div class="oz-list">${row('detour-continue', 'Continue story', '', progress ? 'oz-row-primary' : '', !ready || !progress)}${row('detour-start', 'Start story', '', progress ? '' : 'oz-row-primary', !ready)}</div>`; return
     }
     if (this.page === 'races') {

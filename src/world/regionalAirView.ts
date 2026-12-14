@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
-import {airfield,airTarget,type RegionalAir} from '../systems/regionalAir'
+import {airTarget,originalAirSite,type AirSite,type RegionalAir} from '../systems/regionalAir'
 
 const material=new T.MeshLambertMaterial({vertexColors:true,emissive:0x121411,emissiveIntensity:.45,side:T.DoubleSide})
 type Part=T.BufferGeometry
@@ -95,15 +95,15 @@ export class RegionalAirView {
   private readonly actors=[this.diveRowan,this.diveDrew,this.canopyRowan,this.canopyDrew,this.glider]
   private readonly aim=new T.Vector3()
 
-  constructor(scene:T.Scene){
-    this.field.position.set(airfield.x,0,airfield.z)
+  constructor(scene:T.Scene,private readonly site:AirSite=originalAirSite){
+    this.field.position.set(site.field.x,site.height,site.field.z)
     this.field.matrixAutoUpdate=false;this.field.updateMatrix()
     scene.add(this.field,...this.actors)
   }
 
   update(camera:T.Camera,air:RegionalAir,alpha:number,outdoor:boolean,drew=false){
     const {x,y,z}=camera.position
-    this.field.visible=outdoor&&(x-airfield.x)**2+(z-airfield.z)**2+y*y*.18<150**2
+    this.field.visible=outdoor&&(x-this.site.field.x)**2+(z-this.site.field.z)**2+(y-this.site.height)**2*.18<150**2
     for(const actor of this.actors)actor.visible=false
     if(!outdoor||!air.stage)return
     const model=air.stage==='glide'?this.glider:air.stage==='canopy'?(drew?this.canopyDrew:this.canopyRowan):(drew?this.diveDrew:this.diveRowan)

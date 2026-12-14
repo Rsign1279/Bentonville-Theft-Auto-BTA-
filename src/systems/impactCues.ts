@@ -593,6 +593,18 @@ export class ImpactCues implements ImpactCuesHook {
     this.context.camera.impulse(dx,dz,strength);this.counters.cameraImpulses++;
   }
 
+  glowHit(ped:Ped,yaw:number){
+    const vx=Math.sin(yaw)*5.6,vz=Math.cos(yaw)*5.6,strength=.36;
+    const event:ImpactEvent={x:ped.x,y:ped.y+.8,z:ped.z,vx,vz,strength};
+    const body=new StruckBody(ped,null,this.world,event);
+    ped.stun=2.95;
+    ped.streetFall=0;
+    ped.impact=body;
+    this.bodies.push(body);
+    this.context.skinned()?.impact(ped,event);
+    this.counters.strikes++;
+  }
+
   pedHit(ped:Ped,vehicle:Vehicle){
     let vx=vehicle.vx,vz=vehicle.vz;
     if(Math.hypot(vx,vz)<1e-3){vx=Math.sin(vehicle.yaw)*vehicle.speed;vz=Math.cos(vehicle.yaw)*vehicle.speed}

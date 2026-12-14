@@ -13,7 +13,7 @@ import {DetourCampaign} from './campaign'
 import {DetourCinematics} from './cinematics'
 import {DETOUR_DIALOGUE, DETOUR_INTRO, DETOUR_MEET_UP_TALK, DETOUR_NAMES, DETOUR_PHONE_CALL_STEPS, DETOUR_STORY_TEXTS} from './dialogue'
 import {decodeDetourSnapshot, encodeDetourSnapshot} from './net'
-import {DETOUR_PLACES, DETOUR_STAFF_ZONES} from './places'
+import {DETOUR_STAFF_ZONES} from './places'
 import {freshDetour, missionsFor} from './save'
 import type {DetourStoryId} from './storyCatalog'
 import type {DetourActor, DetourDialogueView, DetourEvent, DetourState, DetourView, LeadId} from './types'
@@ -54,9 +54,9 @@ export class DetourRuntime {
   legacyHealth: number | undefined
 
   constructor(private readonly game: DetourGame) {
-    this.barriers = new DetourBarriers(game.graph, game.physics)
-    this.dressing = new FestivalDressing(game.software, game.ground)
-    this.cinematics = new DetourCinematics(game.ground)
+    this.barriers = new DetourBarriers(game.graph, game.physics, game.map, game.ground)
+    this.dressing = new FestivalDressing(game.software, game.ground, game.map)
+    this.cinematics = new DetourCinematics(game.ground, game.map)
     this.voices = new DetourVoices({recorded: game.recordedVoice, enabled: game.storyVoiceEnabled()})
     this.panel.onCancel = () => this.closeDialog()
     if (game.verify) Object.assign(window, {__detour: {
@@ -88,10 +88,10 @@ export class DetourRuntime {
     this.crew = hosted ? 'host' : null
     this.transient = !!recovery || id !== 'detour'
     if (recovery) {
-      const current = freshDetour(id), progress = decodeDetourSnapshot(recovery), actor = this.game.actor()
+      const current = freshDetour(id,this.game.map), progress = decodeDetourSnapshot(recovery), actor = this.game.actor()
       Object.assign(current.leads[progress.active], {x:actor.x,z:actor.z,yaw:actor.yaw??0,health:actor.health??100})
-      this.campaign = new DetourCampaign({...current,...progress,mode:'on',van:{...current.van,...progress.van}},id)
-    } else this.campaign = new DetourCampaign(resume ? raw : undefined, id)
+      this.campaign = new DetourCampaign({...current,...progress,mode:'on',van:{...current.van,...progress.van}},id,this.game.map)
+    } else this.campaign = new DetourCampaign(resume ? raw : undefined, id, this.game.map)
     this.apply(this.campaign.start(this.actor()))
     this.restoreVehicle()
     this.refreshLead(true)
@@ -131,7 +131,7 @@ export class DetourRuntime {
     const actor = this.game.actor()
     return {
       ...actor, lead: this.lead ?? undefined,
-      staffZone: DETOUR_STAFF_ZONES.some(zone => Math.hypot(zone.x - actor.x, zone.z - actor.z) <= zone.radius),
+      staffZone: (this.game.map?.staffZones ?? DETOUR_STAFF_ZONES).some(zone => Math.hypot(zone.x - actor.x, zone.z - actor.z) <= zone.radius),
       tailDistance: this.tail ? Math.hypot(actor.x - this.tail.x, actor.z - this.tail.z) : undefined,
     }
   }
@@ -506,7 +506,7 @@ export class DetourRuntime {
     if(entering){
       const prior=this.save()??raw, actor=this.guestReturn??this.game.actor(), health=this.legacyHealth??actor.health
       this.reset(); this.keptSave=prior; this.legacyHealth=health; this.guestReturn=actor
-      this.campaign=new DetourCampaign(undefined,payload.story)
+      this.campaign=new DetourCampaign(undefined,payload.story,this.game.map)
       this.crew='guest'; this.guestRun=s.run; this.transient=true
     }
     const c=this.campaign!
@@ -571,7 +571,7 @@ export class DetourRuntime {
   }
 
   private fixture(mission: number, step?: string | number, values?: Partial<DetourState>) {
-    if(this.campaign?.state.story!=='detour')this.open(freshDetour('detour'),'detour',true)
+    if(this.campaign?.state.story!=='detour')this.open(freshDetour('detour',this.game.map),'detour',true)
     if (this.introIndex !== null) this.finishIntro(false)
     const c=this.campaign!, stepId=typeof step==='number'?missionsFor('detour')[mission]?.steps[step]?.id:step
     this.previousDamage=0

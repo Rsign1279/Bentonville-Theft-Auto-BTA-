@@ -10,7 +10,7 @@ function freshBuffers(): ShapeBuffers { return {xyz: [], data: [], tint: [], ind
 
 export function waterMeshOrigin(body: WaterBody) {
   const shape = body.shape
-  return shape.kind === 'ribbon' ? shape.points[0] : shape
+  return shape.kind === 'sampled' ? {x:0,z:0} : shape.kind === 'ribbon' ? shape.points[0] : shape
 }
 
 function vertex(buffer: ShapeBuffers, body: WaterBody, x: number, y: number, z: number, tint?: T.Color) {
@@ -114,7 +114,7 @@ function streambed(buffer: ShapeBuffers, body: WaterBody, software: boolean) {
     -.03, .42, .07, .12, .43, .13, .28, .91, .18,
   ], 3))
   const stone = new T.Color(0x77766a), bark = new T.Color(0x78573a), grass = new T.Color(0x577344)
-  for (const object of waterBedObstacles[body.id] ?? []) {
+  for (const object of (body.id==='replicaWater'?[]:waterBedObstacles[body.id]) ?? []) {
     transform.position.set(object.x - origin.x, (object.bottom + object.top) / 2, object.z - origin.z)
     transform.scale.set(object.w, object.top - object.bottom, object.d)
     transform.rotation.set(0, 0, 0)
@@ -152,7 +152,7 @@ export function waterGeometry(body: WaterBody, floor: boolean, software: boolean
   if (body.shape.kind === 'ellipse') ellipse(buffer, body, floor,
     profile?.length ?? (floor ? (software ? 9 : 17) : (software ? 6 : 11)), 64, profile)
   else if (body.shape.kind === 'rect') rectangle(buffer, body, floor)
-  else ribbon(buffer, body, floor)
+  else if(body.shape.kind==='ribbon') ribbon(buffer, body, floor)
   if (floor) streambed(buffer, body, software)
   const geometry = new T.BufferGeometry()
   geometry.setAttribute('position', new T.Float32BufferAttribute(buffer.xyz, 3))

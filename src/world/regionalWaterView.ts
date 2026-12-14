@@ -398,8 +398,7 @@ export class RegionalWaterView {
   }
 
   private bodyFor(water: RegionalWater) {
-    const id = water.bodyId
-    return water.mode ? id ? waterBodies[id] : waterBodies.northLake : undefined
+    return water.mode ? water.currentBody ?? waterBodies.northLake : undefined
   }
 
   camera(camera: T.PerspectiveCamera, water: RegionalWater, time: number, alpha: number, yaw: number, pitch: number,
@@ -410,7 +409,8 @@ export class RegionalWaterView {
     const wave = visualWave(body,pose.x,pose.z,time)
     const beneath = !!water.mode && water.mode !== 'kayak' && pose.y < level - .38
     const craft = water.mode === 'kayak'
-    const back = beneath ? .19 : craft ? 4.8 : body.room ? 2.75 : 3.4
+    const underwaterBoom = body.id==='replicaWater'&&!body.room ? .73 : .19
+    const back = beneath ? underwaterBoom : craft ? 4.8 : body.room ? 2.75 : 3.4
     const sin = Math.sin(yaw), cos = Math.cos(yaw)
     const ceiling = level - .19
     const floor = Math.min(ceiling,waterBottom(body,pose.x,pose.z)+.29)
@@ -624,6 +624,23 @@ export class RegionalWaterView {
     this.drawSplash(body,position, time, body?.room ? .95 : Math.max(.39,brightness),software)
   }
 
+  /** Replica water surfaces are streamed. Reuse the original recreational kayak and underwater fog. */
+  updateReplica(camera:T.Camera,water:RegionalWater,alpha:number,night:number,wet:number){
+    const body=water.currentBody??undefined
+    this.submerged=water.submerged&&body&&camera.position.y<body.surface-.08?body:undefined
+    if(this.submerged){
+      const light=this.submerged.room? .85 : (1-night*.75)*(1-wet*.43)
+      this.fog.color.copy(this.deepNight).lerp(this.deepDay,light)
+      this.fog.far=this.submerged.room?31:39
+    }
+    this.kayak.visible=water.mode==='kayak'
+    if(!this.kayak.visible)return
+    if(this.kayak.parent!==this.scene)this.scene.add(this.kayak)
+    const pose=water.sample(alpha)
+    this.kayak.position.set(pose.x,pose.y+.12,pose.z)
+    this.kayak.rotation.set(0,pose.yaw,pose.roll,'YXZ')
+  }
+
   /** Ultra: refresh the planar capture on every second frame before the main pass. */
   private capturePlanar(camera: T.Camera) {
     const body = this.planarBody, planar = this.planar, renderer = this.renderer
@@ -649,8 +666,12 @@ export class RegionalWaterView {
       draw()
       return
     }
-    const originalFog = this.scene.fog
+    const originalFog = this.scene.fog, originalBackground = this.scene.background
     this.scene.fog = this.fog
-    try { draw() } finally { this.scene.fog = originalFog }
+    if (this.submerged.id === 'replicaWater' && !this.submerged.room) this.scene.background = this.fog.color
+    try { draw() } finally {
+      this.scene.fog = originalFog
+      this.scene.background = originalBackground
+    }
   }
 }

@@ -10,12 +10,14 @@ const {outputFiles: [bundle]} = await build({
       export {Player} from './src/entities/player';
       export {Vehicle} from './src/entities/vehicle';
       export {avatarAppearance, encodeAvatar} from './src/entities/avatars';
+      export {REPLICA_ONLINE_MAP, REPLICA_ROOM_ORIGIN, replicaRoom} from './src/online/mapIdentity';
       export {RemoteView} from './src/online/remoteView';`,
     resolveDir: fileURLToPath(new URL('..', import.meta.url)),
   },
   bundle: true, format: 'esm', write: false,
 });
-const {Scene, PerspectiveCamera, Models, Player, Vehicle, avatarAppearance, encodeAvatar, RemoteView} =
+const {Scene, PerspectiveCamera, Models, Player, Vehicle, avatarAppearance, encodeAvatar, RemoteView,
+  REPLICA_ONLINE_MAP, REPLICA_ROOM_ORIGIN, replicaRoom} =
   await import(`data:text/javascript;base64,${Buffer.from(bundle.text).toString('base64')}`);
 
 function testElement() {
@@ -123,4 +125,26 @@ test('a generated nameplate updates when the next occupant reuses a seat between
   render(context, new Map([[1, {...player(1), name: 'Silver Heron 22'}]]));
   assert.equal(body.children[0].children[0], plate, 'no extra DOM slot is created');
   assert.equal(plate.textContent, 'Silver Heron 22');
+});
+
+test('replica room rendering uses room-local poses and hides peers in other scopes', t => {
+  const {body, camera, models, view} = renderer(t);
+  const room = replicaRoom(10, 0);
+  const origin = REPLICA_ROOM_ORIGIN;
+  camera.position.set(origin, 1.9, origin + 6);
+  camera.lookAt(origin, 1.6, origin - 2);
+  camera.updateMatrixWorld();
+  const neighbors = new Map([
+    [1, {...player(1), b: room, pose: {x: 0, y: .1, z: 2, r: 0}}],
+    [2, {...player(2), b: replicaRoom(10, 1)}],
+    [3, {...player(3), b: 0}],
+  ]);
+  const checked = [];
+  models.begin();
+  view.draw(models, camera, neighbors, (x, z, y) => { checked.push({x, z, y}); return true; }, new Set(), {w: 960, h: 600}, REPLICA_ONLINE_MAP, room);
+  const plates = body.children[0].children;
+  assert.deepEqual(checked, [{x: origin, z: origin + 2, y: 1.1}]);
+  assert.equal(plates.length, 1);
+  assert.equal(plates[0].hidden, false);
+  assert.match(plates[0].style.transform, /^translate\(/);
 });

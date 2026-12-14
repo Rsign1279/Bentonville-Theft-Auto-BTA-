@@ -87,3 +87,12 @@ export const DETOUR_STAFF_ZONES = [
   {x: 116, z: -122, radius: 42},
   {x: -477, z: 380, radius: 26},
 ] as const
+
+export interface DetourMap {
+  readonly places: Readonly<Record<string, DetourPlace>>
+  readonly staffZones: ReadonlyArray<Readonly<Point & {radius: number}>>
+  readonly closuresByDay: Readonly<Record<Day, readonly string[]>>
+  readonly overview: typeof import('../../world/mapData').views.square
+  readonly project: <T extends Point>(point: T) => T
+  readonly saveBounds?: readonly [minX: number, maxX: number, minZ: number, maxZ: number]
+}

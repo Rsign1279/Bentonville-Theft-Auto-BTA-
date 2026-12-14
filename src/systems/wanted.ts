@@ -41,6 +41,7 @@ export class Wanted {
   private hasSight=false;
   private lastKnown:LastKnown|null=null;
   private readonly plans:UnitPlan[]=[];
+  private readonly retiredPatrols:Vehicle[]=[];
   private motionGuard?:MotionGuard;
   private spawnSupport?:SpawnSupport;
   private sightGuard?:SightGuard;
@@ -57,6 +58,25 @@ export class Wanted {
   setPursuitRoute(route?:PursuitRoute,walk?:OfficerMotion){this.route=route;this.officerMotion=walk}
   /** Reserve the remaining three cruisers before shared render pools are sized. */
   prepareResponseSlots(){this.ensureUnits(pursuitTuning.unitCount[6])}
+  /** A stolen cruiser becomes the player's ride while its response slot gets a fresh car. */
+  releasePatrol(vehicle:Vehicle){
+    const index=this.units.findIndex(unit=>unit.car===vehicle);
+    if(index<0)return false;
+    const reusable=this.retiredPatrols.findIndex(car=>!car.active);
+    const recycled=reusable>=0?reusable:this.retiredPatrols.length>=this.units.length?0:-1;
+    const replacement=recycled>=0?this.retiredPatrols.splice(recycled,1)[0]:new Vehicle(this.cars.length);
+    if(recycled<0)this.cars.push(replacement);
+    replacement.active=replacement.occupied=replacement.police=false;
+    const unit=this.units[index];
+    unit.car=replacement;
+    unit.clear();
+    vehicle.police=false;
+    this.retiredPatrols.push(vehicle);
+    const plan=this.plans[index];
+    plan.route=null;plan.routeIn=plan.spawnIn=plan.blockedFor=plan.avoidFor=0;
+    if(this.screen?.index===index){this.screen=null;this.screenRetry=0}
+    return true;
+  }
   get captureProgress(){return Math.min(1,this.arrest/ARREST_LIMIT)}
   get nearestSiren(){return this.siren}
   get hasRegionalPressure(){return this.regional}
@@ -147,6 +167,8 @@ export class Wanted {
   }
   private applyLevel(n:number){this.stars=Math.min(this.regional?6:3,Math.max(0,n));this.clearTime=0;this.arrest=0;this.freeTime=0;this.surrounded=0;this.escaping=false;this.siren=0;if(!n){this.regional=false;for(const c of this.units)c.clear()}}
   crime(){if(this.grace<=0){if(this.advanced)this.recordOffense(pursuitTuning.heatPerStar,true);else this.applyLevel(this.stars+1);this.grace=4.5}}
+  private captureGuard?:(observerY:number)=>boolean;
+  setCaptureGuard(guard:(observerY:number)=>boolean){this.captureGuard=guard}
   update(dt:number,x:number,z:number,yaw:number,speed:number,riding:boolean,interior:boolean,support?:Support){
     this.grace=Math.max(0,this.grace-dt);
     if(!this.stars){
@@ -174,7 +196,7 @@ export class Wanted {
         const shift=i===1?2.5:i===2?-2.5:0,lead=i?Math.min(8,Math.abs(speed)*.45):0;
         this.steerPatrol(c,x+Math.sin(yaw)*lead+Math.cos(yaw)*shift,z+Math.cos(yaw)*lead-Math.sin(yaw)*shift,patrolSpeed(d,speed,this.stars===1&&riding),dt);
       }
-      if(d<(riding?4.1:2.2)&&Math.abs(speed)<HOLD_SPEED)held++;
+      if(d<(riding?4.1:2.2)&&Math.abs(speed)<HOLD_SPEED&&this.captureGuard?.(u.foot?p.y:c.bodyHeight)!==false)held++;
     }
     this.surrounded=held;this.siren=sirenLevel(near);
     const step=stepArrest({arrest:this.arrest,free:this.freeTime},held,speed,dt);
@@ -184,6 +206,7 @@ export class Wanted {
     return step.captured;
   }
   private inSight(unit:Cop,x:number,z:number,riding:boolean,level:number){
+    if(unit.foot&&unit.ped.stun>0)return false;
     const observer=unit.foot?unit.ped:unit.car;
     const dx=x-observer.x,dz=z-observer.z,d2=dx*dx+dz*dz;
     const vision=pursuitDifficulties[this.difficulty].vision;
@@ -228,11 +251,18 @@ export class Wanted {
         if(!this.spawnPatrol(car,i,known.x,known.z,known.yaw,kind))continue;
         plan.routeIn=i*.043;
       }
+      if(unit.foot&&ped.stun>0){
+        ped.stun=Math.max(0,ped.stun-dt);
+        const motion=ped.impact as {advance?(ped:Ped,dt:number):void}|undefined;
+        motion?.advance?.(ped,dt);
+        ped.animate(dt,0);
+        continue;
+      }
       const observer=unit.foot?ped:car;
       const distance=Math.hypot(observer.x-x,observer.z-z);
       near=Math.min(near,distance);
       const proximity=riding?4.1:2.2;
-      if(distance<proximity&&Math.abs(speed)<HOLD_SPEED&&this.inSight(unit,x,z,riding,this.stars))held++;
+      if(distance<proximity&&Math.abs(speed)<HOLD_SPEED&&this.captureGuard?.(unit.foot?ped.y:car.bodyHeight)!==false&&this.inSight(unit,x,z,riding,this.stars))held++;
       const knownRiding=known.riding===true;
       if(screen?.index===i){this.drivePursuit(car,plan,screen.post,0,dt,knownRiding,screen.post.yaw);continue}
       const target=this.patrolTarget(known,i,knownRiding);

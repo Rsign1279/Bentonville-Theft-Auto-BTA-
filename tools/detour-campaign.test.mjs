@@ -5,14 +5,14 @@ import {build} from 'esbuild';
 
 const {outputFiles: [bundle]} = await build({
   stdin: {
-    contents: `export * from './src/systems/detour/campaign'; export * from './src/systems/detour/save'; export * from './src/systems/detour/missions'; export * from './src/systems/detour/places'; export * from './src/systems/detour/dialogue';`,
+    contents: `export * from './src/systems/detour/campaign'; export * from './src/systems/detour/save'; export * from './src/systems/detour/missions'; export * from './src/systems/detour/places'; export * from './src/systems/detour/dialogue'; export * from './src/world/replicaAnchors';`,
     resolveDir: fileURLToPath(new URL('..', import.meta.url)),
   },
   bundle: true,
   format: 'esm',
   write: false,
 });
-const {DetourCampaign, decodeDetour, freshDetour, detourEnding, DETOUR_MISSIONS, DETOUR_STORIES, DETOUR_PLACES, DETOUR_DIALOGUE} =
+const {DetourCampaign, decodeDetour, freshDetour, detourEnding, DETOUR_MISSIONS, DETOUR_STORIES, DETOUR_PLACES, DETOUR_DIALOGUE, REPLICA_DETOUR_MAP} =
   await import(`data:text/javascript;base64,${Buffer.from(bundle.text).toString('base64')}`);
 
 function at(view, fallback = DETOUR_PLACES.garage) {
@@ -21,9 +21,9 @@ function at(view, fallback = DETOUR_PLACES.garage) {
   return {x: target.x, z: target.z, yaw: 0, health: 100, vehicle};
 }
 
-function advance(campaign, preferences = {}) {
+function advance(campaign, preferences = {}, fallback) {
   const view = campaign.view();
-  const actor = at(view);
+  const actor = at(view, fallback);
   if (view.options.length) {
     const wanted = preferences[view.stepId];
     const index = wanted ? view.options.findIndex(option => option === wanted) : 0;
@@ -37,9 +37,9 @@ function advance(campaign, preferences = {}) {
   assert.fail(`no action for ${view.missionName} / ${view.stepId} / ${view.kind} with ${view.lead}`);
 }
 
-function play(campaign, options = {}) {
+function play(campaign, options = {}, fallback) {
   const events = [];
-  for (let turns = 0; turns < 450 && campaign.view().kind !== 'complete'; turns++) events.push(...advance(campaign, options));
+  for (let turns = 0; turns < 450 && campaign.view().kind !== 'complete'; turns++) events.push(...advance(campaign, options, fallback));
   assert.equal(campaign.view().kind, 'complete', 'campaign reaches its finish without fixture jumps');
   return events;
 }
@@ -56,6 +56,27 @@ function opening(campaign, id) {
 }
 
 const service = {'lot-choice': 'Take the service exit', 'van-check': 'Let Maya check the van'};
+
+test('replica coordinates run the main campaign and both crew stories, with replica saves retaining world metres', () => {
+  const map = REPLICA_DETOUR_MAP;
+  assert.deepEqual(Object.keys(map.places).sort(), Object.keys(DETOUR_PLACES).sort());
+  for (const story of ['detour', ...Object.keys(DETOUR_STORIES)]) {
+    const campaign = new DetourCampaign(undefined, story, map);
+    campaign.start();
+    const events = play(campaign, {}, map.places.garage);
+    assert.equal(events.filter(event => event.type === 'cash').length, story === 'detour' ? 9 : DETOUR_STORIES[story].length);
+    if (story === 'detour') assert.equal(campaign.state.ending, 'keys');
+    const save = campaign.save();
+    save.leads.raul = {...save.leads.raul, x: -7336, z: -1587};
+    const restored = new DetourCampaign(save, story, map);
+    assert.equal(restored.state.leads.raul.x, -7336);
+    assert.equal(restored.state.leads.raul.z, -1587);
+  }
+  const campaign = new DetourCampaign(undefined, 'detour', map);
+  campaign.start();
+  play(campaign, service, map.places.garage);
+  assert.equal(campaign.state.ending, 'bill');
+});
 
 test('all nine missions, Friday rewind, and the keys ending use authored progression', () => {
   const campaign = new DetourCampaign();

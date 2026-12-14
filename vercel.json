@@ -15,6 +15,14 @@
     {
       "source": "/assets/(.*)",
       "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
+    },
+    {
+      "source": "/replica/v1/tiles/:file.glb",
+      "headers": [{ "key": "Content-Type", "value": "model/gltf-binary" }]
+    },
+    {
+      "source": "/replica/v1/tiles/:file.col",
+      "headers": [{ "key": "Content-Type", "value": "application/octet-stream" }]
     }
   ]
 }

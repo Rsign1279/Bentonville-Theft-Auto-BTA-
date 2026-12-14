@@ -16,6 +16,7 @@ export const planningSites = {
   exchange: {name: 'Motor Works Play Desk', x: 157, z: 174},
 } as const
 type Site = keyof typeof planningSites
+export type PlanningSites = Readonly<Record<Site, Point & {name: string}>>
 type Stage = Site | 'finished'
 export type PlanningIntent = {type: 'advance'} | {type: 'symbol'; symbol: PlanSymbol}
 type ResultKind = 'step' | 'blocked' | 'board' | 'finish' | 'vehicle' | 'shop'
@@ -84,6 +85,8 @@ export class RegionalPlanning {
   private claim: Claim | null = null
   private tracker: Tracker | null = null
 
+  constructor(readonly sites: PlanningSites = planningSites) {}
+
   get claimView() {
     const c = this.claim
     if (!c) return null
@@ -91,7 +94,7 @@ export class RegionalPlanning {
   }
 
   view(actor: PlanningActor) {
-    const site = this.stage === 'finished' ? null : planningSites[this.stage]
+    const site = this.stage === 'finished' ? null : this.sites[this.stage]
     return {
       title:'The Lantern Relay', stage:this.stage, started:this.stage !== 'casing', complete:this.stage === 'finished',
       site, prompt:site && actor.onFoot && close(actor,site,3.4) ? prompts[this.stage as Site] : '',
@@ -121,7 +124,7 @@ export class RegionalPlanning {
   }
 
   advance(actor: PlanningActor): PlanningResult | null {
-    if (this.stage === 'finished' || !actor.onFoot || !close(actor,planningSites[this.stage],3.4)) return null
+    if (this.stage === 'finished' || !actor.onFoot || !close(actor,this.sites[this.stage],3.4)) return null
     if (this.stage === 'exchange') {
       if (actor.stars > 0) return response('blocked','Clear the pursuit before exchanging the marked play cash.')
       this.stage = 'finished'
@@ -149,7 +152,7 @@ export class RegionalPlanning {
     if (!planSymbols.includes(symbol)) return null
     if (this.claim) return this.pressClaim(symbol,actor,car)
     const board = this.board
-    if (this.stage !== 'panel' || !board || !actor.onFoot || !close(actor,planningSites.panel,3.4)) return null
+    if (this.stage !== 'panel' || !board || !actor.onFoot || !close(actor,this.sites.panel,3.4)) return null
     if ((actor.lead !== 'drew' && !this.assist) || actor.stars > 0) return response('blocked','Check in again with the crew before matching a cue.')
     if (board.assistantSeconds > 0) return response('blocked','Your partner is confirming the last cue.')
     if (symbol !== relaySymbols[board.cursor]) {

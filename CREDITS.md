@@ -247,3 +247,9 @@ The models are compressed with [meshoptimizer](https://github.com/zeux/meshoptim
 | `src/nightlights/poles.ts` — cobra-head and post lamp meshes, lamp halos | Original procedural geometry for Bentonville Getaway 6ix, same licence as the game | Authored in code; no downloaded models |
 | `src/nightlights/sky.ts` — moon with phase, stars, town glow and lit cumulus | Original procedural shader for Bentonville Getaway 6ix, same licence as the game | Authored in code; no textures or photographs |
 | `src/nightlights/rooms.ts`, `src/world/blockFacades.ts` — lit room, blind, curtain and shelf windows | Original procedural shader for Bentonville Getaway 6ix, same licence as the game | Authored in code; no textures |
+
+## Streamed Bentonville replica
+
+Rahul Viswanath created the Bentonville 3D replica. This integration reads pinned release `bta6-1c53c2cf925054341eb0` and includes its runtime adapter. The locally staged archive preserves the upstream credits and full geographic source ledger, including © OpenStreetMap contributors under ODbL 1.0, Microsoft footprint data under CDLA, the CC BY 4.0 canopy source, USGS and USDA public-domain sources, and the Arkansas imagery program. The upstream ledger records unresolved terms for some municipal-derived layers. [Replica credits](https://github.com/Rsign1279/Bentonville-3d/blob/41f67bf0161a3237450b7c4dbdb34364d307ca04/CREDITS.md) · [Source ledger](https://github.com/Rsign1279/Bentonville-3d/blob/41f67bf0161a3237450b7c4dbdb34364d307ca04/SOURCES.md)
+
+The furnished room templates, Blue Kestrel Courier Wing aircraft, and supplemental XNA arcade airfield are original game art. OurAirports contributors provide public-domain airfield locations used for map registration. The XNA layout and plane controls are game designs. [OurAirports public-domain data](https://ourairports.com/data/) · [Game setup](docs/REPLICA-PACKAGE.md)

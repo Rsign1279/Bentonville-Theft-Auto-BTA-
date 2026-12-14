@@ -2,16 +2,18 @@
  * The Durable Object (lobby.ts) owns sockets and storage and forwards everything here. */
 import {
   CLOSE_CODES, DEFAULT_MAX_PLAYERS, FAR_HZ, FAR_UPDATE_MS, MAX_PLAYERS_LIMIT, MIN_PLAYERS_LIMIT, MOVE_BURST_SECONDS, MOVE_SLACK, NEAR_ENTER, NEAR_EXIT,
-  PROTOCOL_VERSION, REPORT_REASONS, SEND_HZ, STYLE_FAILURES, STYLE_KINDS, displayName, encode, hash53, speedLimit, HEIGHT_MAX, HEIGHT_MIN, WORLD_LIMIT,
+  REPORT_REASONS, SEND_HZ, STYLE_FAILURES, STYLE_KINDS, boundsForMap, displayName, encode, hash53, heightCeiling, protocolForMap, speedLimit, HEIGHT_MIN,
   type ClientMessage, type ErrorCode, type LeaveReason, type PlayerDelta, type PlayerFields, type PlayerWire, type ServerMessage,
   type StyleFailure, type StylePreset, type WorldState,
 } from '../../src/online/protocol'
 import {RATE, RATE_STRIKES, bucket, take, type Bucket} from '../../src/online/tokenBucket'
 import {isAvatarId} from '../../src/entities/avatars'
 import {getCosmetic, isCosmeticPreset, type CosmeticKind} from '../../src/core/customization'
+import {REPLICA_ONLINE_SPAWN, type OnlineMapId} from '../../src/online/mapIdentity'
 
 export type LobbyMeta = {
   code: string; max: number; locked: boolean; host: number; blocked: string[]; world: WorldState | null; created: number
+  map?: OnlineMapId
   /** When the shared clock was last written (so a woken lobby does not write it again early). */
   worldAt?: number
   /** The lobby's first player has been credited with hosting (only ever one creator). */
@@ -94,15 +96,16 @@ const EARN_MIN_METERS_PER_SECOND = .65
 const MS_PER_DAY = 86_400_000
 const SEAT_UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/
 
-export function newMeta(code: string, max = DEFAULT_MAX_PLAYERS, now = Date.now()): LobbyMeta {
+export function newMeta(code: string, max = DEFAULT_MAX_PLAYERS, now = Date.now(), map?: OnlineMapId): LobbyMeta {
   const m = Number.isFinite(max) ? Math.round(max) : DEFAULT_MAX_PLAYERS
-  return {code, max: Math.min(MAX_PLAYERS_LIMIT, Math.max(MIN_PLAYERS_LIMIT, m)), locked: false, host: 0, blocked: [], world: null, created: now}
+  return {code, max: Math.min(MAX_PLAYERS_LIMIT, Math.max(MIN_PLAYERS_LIMIT, m)), locked: false, host: 0, blocked: [], world: null, created: now, ...(map ? {map} : {})}
 }
 
 const wire = (r: PlayerRecord): PlayerWire => ({p: r.pid, n: r.name, x: r.x, y: r.y, z: r.z, r: r.r, k: r.k, a: r.a, l: r.l,
+  ...(r.b === undefined ? {} : {b: r.b}),
   ...(r.av ? {av: r.av} : {}), ...(r.paint ? {paint: r.paint} : {}), ...(r.decal ? {decal: r.decal} : {})})
 const full = (r: PlayerRecord): ServerMessage => ({t: 'd', p: r.pid, x: r.x, y: r.y, z: r.z, r: r.r, k: r.k, a: r.a, l: r.l,
-  ...(r.avatarSeen ? {av: r.av} : {})})
+  ...(r.b === undefined ? {} : {b: r.b}), ...(r.avatarSeen ? {av: r.av} : {})})
 const FIELDS = ['x', 'y', 'z', 'r', 'k', 'a', 'l'] as const
 const without = (list: number[], pid: number) => { const i = list.indexOf(pid); if (i >= 0) list.splice(i, 1); return i >= 0 }
 
@@ -183,7 +186,8 @@ export class LobbyCore {
   /** Admits a socket that said hello. On success the welcome snapshot has been sent.
    * `profile` must already be verified by the caller. `busy` means the server-wide player cap is
    * reached: new players are refused, but a seat this browser holds (or just dropped) is not. */
-  join(sid: string, conn: string, now: number, profile?: ProfileRef, busy = false): {pid: number} | {error: ErrorCode} {
+  join(sid: string, conn: string, now: number, profile?: ProfileRef, busy = false, map?: OnlineMapId): {pid: number} | {error: ErrorCode} {
+    if (map !== this.meta.map) return {error: 'map'}
     const key = this.sidKey(sid)
     if (this.meta.blocked.includes(key)) return {error: 'blocked'}
     const existing = this.bySid(key)
@@ -226,7 +230,7 @@ export class LobbyCore {
     if (creator) this.meta.creatorCredited = true
     const record: PlayerRecord = {
       pid, conn, sid: key, name: displayName(seed), joined: now, placed: false, moveAt: now, budget: 0, strikes: 0,
-      x: 0, y: 0, z: 0, r: 0, k: 0, a: 0, l: 0, av: 0,
+      ...(map ? {...REPLICA_ONLINE_SPAWN, b: 0} : {x: 0, y: 0, z: 0, r: 0}), k: 0, a: 0, l: 0, av: 0,
       buckets: Object.fromEntries(rules.map(k => [k, bucket(RATE[k], now)])) as PlayerRecord['buckets'],
       near: [], farAt: 0, farPend: false, pace: SEND_HZ, pendSeconds: 0, pendMeters: 0, lastSt: 0, counted: false, hosted: creator, active: 0,
       ...(SEAT_UUID.test(conn) ? {earnSeat: conn} : {}),
@@ -289,8 +293,9 @@ export class LobbyCore {
 
   private welcome(r: PlayerRecord) {
     this.sink.send(r.conn, {
-      t: 'welcome', v: PROTOCOL_VERSION, you: r.pid, code: this.meta.code, host: this.meta.host, locked: this.meta.locked, max: this.meta.max,
+      t: 'welcome', v: protocolForMap(this.meta.map), you: r.pid, code: this.meta.code, host: this.meta.host, locked: this.meta.locked, max: this.meta.max,
       players: [...this.players.values()].map(wire), world: this.meta.world, ...(r.profile ? {pf: 1 as const} : {}),
+      ...(this.meta.map ? {map: this.meta.map} : {}),
       ...(this.meta.theme ? {theme: this.meta.theme} : {}),
     })
     if (r.pace !== SEND_HZ) this.sink.send(r.conn, {t: 'pace', hz: r.pace})
@@ -412,7 +417,7 @@ export class LobbyCore {
         const host = this.conn(this.meta.host)
         if (!host) return
         this.sink.send(host, {t: 'story', p: pid, m: m.m,
-          q: r.placed ? [Math.round(r.x * 100), Math.round(r.z * 100), r.k] : null,
+          q: r.placed && !r.b ? [Math.round(r.x * 100), Math.round(r.z * 100), r.k] : null,
         })
         return
       }
@@ -483,12 +488,23 @@ export class LobbyCore {
     })
   }
 
+  private correctPosition(r: PlayerRecord) {
+    this.sink.send(r.conn, {t: 'fix', x: r.x, y: r.y, z: r.z})
+  }
+
   /** Authoritative sanity check: positions may only move as fast as the player could.
    * Then interest management: players near the mover get the delta at full rate, players far
    * away get one full update per FAR_UPDATE_MS (enough for the minimap). */
   private move(r: PlayerRecord, m: Extract<ClientMessage, {t: 'st'}>, now: number) {
     const next: PlayerDelta = {}
     for (const f of FIELDS) if (m[f] !== undefined && m[f] !== r[f]) next[f] = m[f]
+    const room = m.b ?? r.b ?? 0
+    const roomChanged = m.b !== undefined && m.b !== r.b
+    const {west, east, north, south} = boundsForMap(this.meta.map, room)
+    const tx = next.x ?? r.x, ty = next.y ?? r.y, tz = next.z ?? r.z
+    if (roomChanged && (!m.w || m.x === undefined || m.y === undefined || m.z === undefined)) return this.correctPosition(r)
+    if (room && (tx < west || tx > east || tz < north || tz > south)) return this.correctPosition(r)
+    if (roomChanged) next.b = room
     // The campaign leads keep their original looks, even for clients that send a preset.
     const avatar = (next.l ?? r.l) < 2 ? m.av : 0
     if (r.placed && m.av !== undefined && !Object.keys(next).length) {
@@ -501,6 +517,8 @@ export class LobbyCore {
       }
       return
     }
+    const warped = !r.placed || (m.w === 1 && take(r.buckets.warp, RATE.warp, now))
+    if (roomChanged && !warped) return this.correctPosition(r)
     if (avatar !== undefined && avatar !== r.av) {
       next.av = avatar
       r.avatarSeen = 1
@@ -510,7 +528,6 @@ export class LobbyCore {
     // Active play time: gaps longer than ACTIVE_GAP_MS (standing still, tabbed away) do not count.
     if (r.lastSt && now - r.lastSt <= ACTIVE_GAP_MS) { const s = (now - r.lastSt) / 1000; r.pendSeconds += s; r.active += s }
     r.lastSt = now
-    const tx = next.x ?? r.x, ty = next.y ?? r.y, tz = next.z ?? r.z
     const k = next.k ?? r.k, a = next.a ?? r.a
     const limit = Math.max(speedLimit(k, a), speedLimit(r.k, r.a))
     const dt = Math.max(0, now - r.moveAt) / 1000
@@ -524,12 +541,12 @@ export class LobbyCore {
     // idle wake uses the standard budget because the checkpoint timer already ran.
     const recoveryBudget = restored && dt < HIBERNATION_IDLE_SECONDS
       ? Math.min(limit * POSITION_SAVE_MS / 1000, earned - r.budget) : 0
-    const dx = tx - r.x, dz = tz - r.z, dist = Math.hypot(dx, dz)
+    const dx = tx - r.x, dz = tz - r.z, dy = this.meta.map ? ty - r.y : 0
+    const dist = dy ? Math.hypot(dx, dz, dy) : Math.hypot(dx, dz)
     const placing = !r.placed
-    let fixed = false, warped = false
-    if (!r.placed || (m.w === 1 && take(r.buckets.warp, RATE.warp, now))) {
+    let fixed = false
+    if (warped) {
       r.placed = true
-      warped = true
       r.budget = maxBudget
       this.dirty.add(r.pid)
     } else if (dist > r.budget + recoveryBudget) {
@@ -537,12 +554,13 @@ export class LobbyCore {
       const s = (r.budget + recoveryBudget) / dist
       next.x = Math.round((r.x + dx * s) * 100) / 100
       next.z = Math.round((r.z + dz * s) * 100) / 100
+      if (dy) next.y = Math.round((r.y + dy * s) * 100) / 100
       r.budget = 0
       fixed = true
     } else r.budget = Math.max(0, r.budget - dist)
-    if (next.y !== undefined) next.y = Math.min(HEIGHT_MAX, Math.max(HEIGHT_MIN, next.y))
-    if (next.x !== undefined) next.x = Math.min(WORLD_LIMIT, Math.max(-WORLD_LIMIT, next.x))
-    if (next.z !== undefined) next.z = Math.min(WORLD_LIMIT, Math.max(-WORLD_LIMIT, next.z))
+    if (next.y !== undefined) next.y = Math.min(heightCeiling(this.meta.map), Math.max(HEIGHT_MIN, next.y))
+    if (next.x !== undefined) next.x = Math.min(east, Math.max(west, next.x))
+    if (next.z !== undefined) next.z = Math.min(south, Math.max(north, next.z))
     const fromX = r.x, fromZ = r.z
     Object.assign(r, next)
     if (!warped) {
@@ -550,7 +568,7 @@ export class LobbyCore {
       r.pendMeters += traveled
       if (!fixed && !restored && m.w !== 1) this.earnTravel(r, dt, traveled, now)
     }
-    if (fixed) this.sink.send(r.conn, {t: 'fix', x: r.x, y: r.y, z: r.z})
+    if (fixed) this.correctPosition(r)
     if (r.profile && r.pendSeconds >= CREDIT_EVERY_SECONDS) this.credit(r)
     const changed = Object.keys(next).length > 0
     // A first position equal to the defaults still places the player (interest and pace change).
@@ -565,7 +583,7 @@ export class LobbyCore {
       if (o.pid === r.pid) continue
       const wasNear = r.near.includes(o.pid)
       const d = Math.hypot(r.x - o.x, r.z - o.z)
-      const isNear = !r.placed || !o.placed || d <= (wasNear ? NEAR_EXIT : NEAR_ENTER)
+      const isNear = !r.placed || !o.placed || ((r.b ?? 0) === (o.b ?? 0) && d <= (wasNear ? NEAR_EXIT : NEAR_ENTER))
       if (isNear !== wasNear) {
         if (isNear) { r.near.push(o.pid); o.near.push(r.pid) } else { without(r.near, o.pid); without(o.near, r.pid) }
         this.dirty.add(r.pid)
@@ -576,8 +594,8 @@ export class LobbyCore {
         sendFull(o.conn)
         this.sink.send(r.conn, full(o))
       } else if (!changed) continue
+      else if (roomChanged || (farDue && !isNear)) (sendFull ??= this.fanout(full(r)))(o.conn)
       else if (isNear) (sendDelta ??= this.fanout({t: 'd', p: r.pid, ...next}))(o.conn)
-      else if (farDue) (sendFull ??= this.fanout(full(r)))(o.conn)
       else farMissed = true
     }
     // Far players must still get the final position after the mover stops (flushFar).

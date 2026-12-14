@@ -1,0 +1,244 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { createServer } from 'node:http';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
+import { BoxGeometry, Group, Matrix4, Mesh, MeshStandardMaterial, InstancedMesh, PerspectiveCamera, Scene, SphereGeometry, Texture } from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+const { outputFiles: [bundle] } = await build({
+  stdin: {
+    contents: `
+      export { ReplicaWorld } from './src/world/replicaWorld';
+      export { WorldMotion } from './src/world/worldMotion';
+      export { clusterReplicaFoliage, updateReplicaFoliage } from './src/world/replicaFoliage';
+      export { batchReplicaScenery } from './src/world/replicaSceneryBatches';
+      export { ReplicaSoftwareScenery } from './src/world/replicaSoftwareScenery';
+      export { RemasterVehiclePhysics } from './src/entities/remasterVehiclePhysics';
+      export { Vehicle } from './src/entities/vehicle';
+    `,
+    resolveDir: fileURLToPath(new URL('..', import.meta.url)),
+  },
+  bundle: true, platform: 'node', format: 'esm', write: false,
+  plugins: [{
+    name: 'shared-libraries',
+    setup(build) {
+      build.onResolve({ filter: /^(three(?:\/.*)?|@dimforge\/rapier3d-compat)$/ }, ({ path }) => ({
+        path: import.meta.resolve(path), external: true,
+      }));
+    },
+  }],
+});
+const { ReplicaWorld, WorldMotion, RemasterVehiclePhysics, Vehicle, clusterReplicaFoliage, updateReplicaFoliage,
+  batchReplicaScenery, ReplicaSoftwareScenery } =
+  await import('data:text/javascript;base64,' + Buffer.from(bundle.contents).toString('base64'));
+
+const hash = bytes => createHash('sha256').update(bytes).digest('hex');
+
+function emptyGlb() {
+  let json = JSON.stringify({ asset: { version: '2.0' }, scene: 0, scenes: [{}] });
+  json = json.padEnd(Math.ceil(json.length / 4) * 4, ' ');
+  const bytes = Buffer.alloc(20 + json.length);
+  bytes.writeUInt32LE(0x46546c67, 0);
+  bytes.writeUInt32LE(2, 4);
+  bytes.writeUInt32LE(bytes.length, 8);
+  bytes.writeUInt32LE(json.length, 12);
+  bytes.writeUInt32LE(0x4e4f534a, 16);
+  bytes.write(json, 20);
+  return bytes;
+}
+
+function collision(x, wall) {
+  const vertices = [x, 40, 0, x, 40, 140, x + 110, 40, 0, x + 110, 40, 140];
+  const triangles = [0, 1, 2, 2, 1, 3];
+  if (wall) {
+    vertices.push(x + 10, 40, 75, x + 36, 40, 75, x + 10, 44, 75, x + 36, 44, 75);
+    triangles.push(4, 6, 5, 6, 7, 5);
+  }
+  const bytes = Buffer.alloc(8 + 4 * (vertices.length + triangles.length));
+  bytes.writeUInt32LE(vertices.length / 3, 0);
+  bytes.writeUInt32LE(triangles.length / 3, 4);
+  vertices.forEach((value, i) => bytes.writeFloatLE(value, 8 + 4 * i));
+  triangles.forEach((value, i) => bytes.writeUInt32LE(value, 8 + 4 * (vertices.length + i)));
+  return bytes;
+}
+
+async function fixture(t) {
+  const resources = new Map();
+  const near = emptyGlb();
+  const tiles = [[0, true], [3, false]].map(([i, wall]) => {
+    const id = `${i}_0`, x = i * 1024;
+    const data = Buffer.from(JSON.stringify({ id, roads: [], lanes: [], sidewalks: [], controls: [], doors: [], water: [] }));
+    const paths = {};
+    const sizes = {};
+    const hashes = {};
+    for (const [key, bytes] of Object.entries({ near, far: near, collision: collision(x, wall), data })) {
+      paths[key] = `${id}-${key}`;
+      sizes[key] = bytes.byteLength;
+      hashes[key] = hash(bytes);
+      resources.set('/' + paths[key], bytes);
+    }
+    return { ...paths, id, i, j: 0, bounds: [x, 40, 0, x + 110, 44, 140], bytes: sizes, sha256: hashes,
+      ranges: wall ? { terrain: [0, 2], buildings: [2, 2] } : { terrain: [0, 2] } };
+  });
+  resources.set('/manifest.json', Buffer.from(JSON.stringify({
+    schema: 'bentonville-stream/1', size: 1024, origin: [0, 0], tiles,
+    spawns: [{ id: 'square', kind: 'walk', at: [20, 20], y: 40, yaw: 0 }],
+  })));
+  const assets = createServer((request, response) => {
+    const data = resources.get(request.url);
+    if (!data) response.writeHead(404);
+    response.end(data);
+  });
+  await new Promise(resolve => assets.listen(0, '127.0.0.1', resolve));
+  t.after(() => assets.close());
+  return new URL(`http://127.0.0.1:${assets.address().port}/manifest.json`);
+}
+
+test('streamed collision supports walkers and vehicle wheels, then leaves no stale walls after eviction', async t => {
+  const manifest = await fixture(t);
+  const world = new ReplicaWorld(new Scene());
+  world.addGroundPatch({ minX: 5000, maxX: 5250, minZ: 20, maxZ: 200 }, 52);
+  const physics = await RemasterVehiclePhysics.boot({
+    obstacles: [], includeFlatGround: false, solidWorld: world.solidWorld, ...world.physicsOptions(),
+  });
+  t.after(() => { world.dispose(); physics.dispose(); });
+  const motion = new WorldMotion(physics.queryWorld);
+  const spawn = await world.open(physics, manifest);
+  assert.ok(Math.abs(spawn.y - 40) < .001);
+  assert.equal(world.groundAt(20, 20, 39.9), undefined);
+  assert.equal(world.containsArchive(900, 20), false, 'a partial tile is not a full square of walkable land');
+  assert.equal(world.collisionReady(3092, 20), false);
+  assert.ok(motion.cameraFraction(20, 41, 60, 20, 41, 100) < .4);
+  assert.ok(motion.moveActor(20, 40, 60, 20, 40, 100).z < 75);
+  assert.equal(world.containsArchive(5100, 50), false);
+  assert.equal(world.groundAt(5100, 50), 52);
+  assert.equal(motion.canStand(5100, 52, 50), true);
+
+  const car = new Vehicle(1).place('GT', 20, 20, 0);
+  assert.equal(physics.mount(car), true);
+  let maximumSpeed = 0, contacted = false;
+  for (let step = 0; step < 420; step++) {
+    const impact = physics.step(1 / 60, { throttle: 1, brake: 0, steer: 0, handbrake: false });
+    maximumSpeed = Math.max(maximumSpeed, car.speed);
+    contacted ||= impact.wall > 0;
+    assert.ok(car.z < 75, `the vehicle may never travel through the streamed wall (step ${step}, x ${car.x}, z ${car.z}, height ${car.bodyHeight}, speed ${car.speed})`);
+  }
+  assert.ok(maximumSpeed > 20, 'the vehicle was driven at speed into the wall');
+  assert.ok(contacted, 'the solver reports a collision response');
+  assert.equal(await world.warm(3092, 20), true);
+  assert.equal(world.collisionReady(20, 20), false);
+  assert.equal(motion.cameraFraction(20, 41, 60, 20, 41, 100), 1);
+  assert.ok(Math.abs(world.groundAt(3092, 20) - 40) < .001);
+  physics.place(3092, 20, 0);
+  for (let step = 0; step < 380; step++) physics.step(1 / 60, { throttle: 1, brake: 0, steer: 0, handbrake: false });
+  assert.ok(car.z > 75 && car.z < 140, 'the second tile has usable ground, no retained wall, and a bounded edge');
+  physics.detach();
+  assert.equal(await world.warm(5100, 50), true);
+  car.place('GT', 5100, 50, 0);
+  car.bodyHeight = 52;
+  assert.equal(physics.mount(car), true);
+  physics.step(1 / 60, { throttle: 1, brake: 0, steer: 0, handbrake: false });
+  physics.detach();
+  car.x = 5210; car.z = 140; car.bodyHeight = 52;
+  assert.equal(physics.mount(car), true, 'landing restores the chassis on the previously detached apron');
+  for (let step = 0; step < 12; step++) physics.step(1 / 60, { throttle: 1, brake: 0, steer: 0, handbrake: false });
+  assert.ok(car.z > 140);
+});
+
+test('walking and camera sweeps use the parked plane wings without filling empty space around the tail', async t => {
+  const physics = await RemasterVehiclePhysics.boot({ obstacles: [] });
+  t.after(() => physics.dispose());
+  const motion = new WorldMotion(physics.queryWorld);
+  const plane = new Vehicle(2).place('Plane', 0, 0, 0);
+  assert.ok(motion.cameraFraction(4.5, .97, 3, 4.5, .97, -3, [plane]) < .45);
+  assert.ok(motion.moveActor(4.5, 0, 3, 4.5, 0, -3, [plane]).z > 1);
+  assert.equal(motion.cameraFraction(4.5, .97, -1, 4.5, .97, -5, [plane]), 1);
+});
+
+test('forest cells preserve tree instances and switch away from distant detailed geometry', () => {
+  const scene = new Group();
+  const forest = new InstancedMesh(new SphereGeometry(1, 16, 12), new MeshStandardMaterial(), 3);
+  forest.name = 'Forest_Red_maple';
+  forest.setMatrixAt(0, new Matrix4().makeTranslation(9, 40, 15));
+  forest.setMatrixAt(1, new Matrix4().makeTranslation(11, 40, 13));
+  forest.setMatrixAt(2, new Matrix4().makeTranslation(240, 46, 10));
+  scene.add(forest);
+  const species = clusterReplicaFoliage(scene);
+  assert.equal(species.length, 1);
+  const [{cells, mid}] = species;
+  assert.equal(forest.parent, null);
+  assert.equal(cells.length, 2);
+  assert.equal(cells.reduce((total, cell) => total + cell.near.count, 0), 3);
+  const [roadside, distant] = cells;
+  const nearMatrix = new Matrix4(), midMatrix = new Matrix4();
+  distant.near.getMatrixAt(0, nearMatrix);
+  updateReplicaFoliage(species, 10, 41, 14, 0);
+  mid.getMatrixAt(0, midMatrix);
+  assert.deepEqual(nearMatrix.toArray(), midMatrix.toArray());
+  assert.ok(mid.geometry.getAttribute('position').count / 3 < distant.near.geometry.index.count / 3);
+  assert.equal(roadside.near.visible, true);
+  assert.equal(mid.count, 1);
+  updateReplicaFoliage(species, 240, 46, 10, 0);
+  assert.equal(mid.count, 2);
+  assert.equal(distant.near.visible, true);
+});
+
+test('opaque scenery batches preserve the source PBR properties and leave editable parking meshes alone', () => {
+  const scene = new Group();
+  const authored = new Group();
+  scene.add(authored);
+  authored.position.set(10, 15, 20);
+  const geometry = new BoxGeometry();
+  const paint = [0xde2f10, 0x3a9fcb, 0x1a544f];
+  for (const [i, color] of paint.entries()) {
+    const material = new MeshStandardMaterial({ color, roughness: .28 * i, metalness: .2 * i,
+      emissive: color, emissiveIntensity: i });
+    const mesh = new Mesh(geometry, material);
+    mesh.position.set(i * 4, 0, 0);
+    authored.add(mesh);
+  }
+  const parking = new Mesh(geometry, new MeshStandardMaterial());
+  parking.userData.group = 'streetscape';
+  const textured = new Mesh(geometry, new MeshStandardMaterial({ map: new Texture() }));
+  authored.add(parking, textured);
+  batchReplicaScenery(scene);
+  assert.deepEqual(authored.children, [parking, textured]);
+  const batch = scene.children.find(node => node instanceof Mesh);
+  assert.ok(batch);
+  const batchPositions = batch.geometry.getAttribute('position');
+  const batchFinish = batch.geometry.getAttribute('replicaSurfaceFinish');
+  const batchEmission = batch.geometry.getAttribute('replicaSurfaceEmission');
+  const authorVertexCount = geometry.getAttribute('position').count;
+  assert.equal(batchPositions.count, authorVertexCount * 3);
+  assert.equal(batchPositions.getX(authorVertexCount) - batchPositions.getX(0), 4);
+  assert.ok(Math.abs(batchFinish.getX(authorVertexCount) - .28) < 1e-6);
+  assert.ok(Math.abs(batchFinish.getY(authorVertexCount) - .2) < 1e-6);
+  assert.ok(batchEmission.getZ(authorVertexCount) > 0);
+});
+
+test('software scenery compacts distant indices without changing close geometry or continuous terrain', () => {
+  const scene = new Group();
+  const block = new BoxGeometry(2, 2, 2, 8, 8, 8);
+  const terrain = new Mesh(new BoxGeometry(500, .5, 500, 8, 8, 8), new MeshStandardMaterial());
+  terrain.userData.group = 'terrain';
+  const mesh = new Mesh(mergeGeometries([block.clone().translate(4, 40, -15), block.clone().translate(350, 40, -15),
+    block.clone().translate(4, 40, 30)]), new MeshStandardMaterial());
+  const originalPositions = mesh.geometry.getAttribute('position');
+  scene.add(mesh, terrain);
+  const camera = new PerspectiveCamera(45, 1, .07, 1000);
+  camera.position.set(4, 41, 0);
+  camera.lookAt(4, 41, -15);
+  const renderer = new ReplicaSoftwareScenery();
+  renderer.prepare(scene);
+  renderer.update(camera, [scene], 180);
+  assert.equal(mesh.geometry.drawRange.count, block.index.count, 'only the in-view close block is submitted');
+  assert.equal(mesh.geometry.getAttribute('position'), originalPositions, 'near positions and triangles remain exact');
+  assert.equal(terrain.geometry.drawRange.count, Infinity);
+  camera.position.x = 350;
+  camera.lookAt(350, 41, -15);
+  renderer.update(camera, [scene], 180);
+  assert.equal(mesh.geometry.drawRange.count, block.index.count);
+  assert.ok(mesh.geometry.index.getX(0) >= block.getAttribute('position').count, 'the other exact block enters the draw range');
+});

@@ -10,10 +10,12 @@ type StreetMove=(fromX:number,fromZ:number,toX:number,toZ:number)=>boolean;
 /** A vehicle the walkers look out for at the kerb (traffic.cars, the player's car among them). */
 type StreetVehicle={x:number;z:number;vx:number;vz:number;active:boolean};
 type StreetOptions={canMove:StreetMove;pushback?:(index:number)=>void;vehicles?:readonly StreetVehicle[]};
+type ReplicaSupport=(x:number,z:number,ceiling?:number)=>number|undefined;
 type StreetMood='calm'|'dazed'|'rising'|'fleeing'|'pushback';
 type StreetResponse={
   age:number;daze:number;push:number;dx:number;dz:number;ward:boolean;warded:boolean;mood:StreetMood;
 };
+type WalkerRoute={l:Lane|undefined;s:number;cross:number;side:number;retry:number;street?:StreetResponse};
 const pedestrianCount=14;
 const walletBits=(1<<pedestrianCount)-1;
 const fallTime=.24;
@@ -49,9 +51,11 @@ const stunMotion=(ped:Ped)=>{
 
 export class Peds {
   list:Ped[]=[];private rng=new Rng(86);
-  private routes:{l:Lane,s:number,cross:number,side:number;street?:StreetResponse}[]=[];
+  private routes:WalkerRoute[]=[];
+  private replicaSupport?:ReplicaSupport;
   private takenWallets=0;
-  constructor(private graph:RoadGraph){for(let i=0;i<pedestrianCount;i++){this.list.push(new Ped(i));this.routes.push({l:graph.lanes[0],s:0,cross:0,side:1})}this.reset(7,33)}
+  constructor(private graph:RoadGraph){for(let i=0;i<pedestrianCount;i++){this.list.push(new Ped(i));this.routes.push({l:graph.lanes[0],s:0,cross:0,side:1,retry:0})}this.reset(7,33)}
+  setReplicaSupport(support:ReplicaSupport){this.replicaSupport=support}
   reset(x:number,z:number){this.rng=new Rng(86);this.takenWallets=0;for(let i=0;i<this.list.length;i++){this.list[i].stride=this.list[i].pace=0;this.spawn(i,x,z)}}
 
   get walletMask(){return this.takenWallets}
@@ -84,6 +88,10 @@ export class Peds {
     return {...result,value:8+(result.index%5)*4};
   }
 
+  glowTarget(actor:StreetActor,allowed:(x:number,z:number)=>boolean,blocked:StreetMove){
+    return this.target(actor,strikeMotion.pulse.range,allowed,blocked,()=>true)?.ped;
+  }
+
   /** Only existing ambient walkers react. Scripted characters and officers use separate pools. */
   strike(actor:StreetActor,kind:StreetStrike,allowed:(x:number,z:number)=>boolean,blocked:StreetMove){
     const {range,daze,push}=strikeMotion[kind],result=this.target(actor,range,allowed,blocked,()=>true);
@@ -100,6 +108,11 @@ export class Peds {
   private moveResponse(ped:Ped,dx:number,dz:number,options?:StreetOptions){
     const x=ped.x+dx,z=ped.z+dz;
     if(options&&!options.canMove(ped.x,ped.z,x,z))return false;
+    if(this.graph.replica){
+      const y=this.replicaSupport?.(x,z,ped.y+.35);
+      if(y===undefined||Math.abs(y-ped.y)>.35)return false;
+      ped.y=y;
+    }
     ped.x=x;ped.z=z;return true;
   }
 
@@ -149,14 +162,50 @@ export class Peds {
     return false;
   }
 
-  private spawn(i:number,x:number,z:number){const a=this.routes[i],p=this.list[i],ang=this.rng.next()*Math.PI*2,dist=15+this.rng.next()*100,n=this.graph.nearest(x+Math.sin(ang)*dist,z+Math.cos(ang)*dist,this.rng,true);
-    a.l=n.lane;a.s=clamp(n.s,2,Math.max(2,n.lane.len-2));a.cross=0;a.side=1;a.street=undefined;p.stun=p.streetFall=p.streetWard=0;p.streetDizzy=false;p.impact=undefined;p.crouch=false;const l=a.l,w=l.width*.5+1.6;p.x=l.x+l.dx*a.s-l.dz*w;p.z=l.z+l.dz*a.s+l.dx*w;p.yaw=Math.atan2(l.dx,l.dz);
+  private spawn(i:number,x:number,z:number){
+    const a=this.routes[i],p=this.list[i],ang=this.rng.next()*Math.PI*2,dist=15+this.rng.next()*100;
+    const n=this.graph.nearest(x+Math.sin(ang)*dist,z+Math.cos(ang)*dist,this.rng,true);
+    a.retry=this.graph.replica ? .35+i*.025 : 0;
+    if(!n){a.l=undefined;p.active=false;return}
+    const l=n.lane,inset=l.replica?Math.min(.5,l.len*.24):2;
+    a.l=l;a.s=clamp(n.s,inset,Math.max(inset,l.len-inset));a.cross=0;a.side=1;a.street=undefined;
+    p.stun=p.streetFall=p.streetWard=0;p.streetDizzy=false;p.impact=undefined;p.crouch=false;
+    const w=l.replica?0:l.width*.5+1.6,px=l.x+l.dx*a.s-l.dz*w,pz=l.z+l.dz*a.s+l.dx*w;
+    const y=l.replica?this.replicaSupport?.(px,pz):undefined;
+    p.active=!l.replica||y!==undefined;
+    if(!p.active)return;
+    if(y!==undefined)p.y=y;
+    p.x=px;p.z=pz;p.yaw=Math.atan2(l.dx,l.dz);
+  }
+
+  private walkReplica(p:Ped,a:WalkerRoute,l:Lane,dt:number,speed:number,time:number,street?:StreetOptions){
+    let goal=Math.min(l.len,a.s+speed*dt);
+    if(a.s>=l.len&&Math.hypot(l.x+l.dx*l.len-p.x,l.z+l.dz*l.len-p.z)<.55){
+      const next=this.graph.next(l,this.rng);
+      if(!next){p.animate(dt,0);return}
+      if(next.replica?.crossing){
+        const signal=next.control;
+        const blocked=signal?.kind==='signal'&&Math.floor(time/8)%2===(signal.northSouth?1:0)||
+          street?.vehicles?.some(v=>vehicleApproaching(v,next.x,next.z,next.x+next.dx*next.len,next.z+next.dz*next.len));
+        if(blocked){p.animate(dt,0);return}
+      }
+      a.l=l=next;a.s=0;goal=Math.min(l.len,speed*dt);
+    }
+    const dx=l.x+l.dx*goal-p.x,dz=l.z+l.dz*goal-p.z,len=Math.hypot(dx,dz),move=Math.min(len,dt*speed*1.1);
+    if(len<=.001){a.s=goal;p.animate(dt,0);return}
+    const moved=this.moveResponse(p,dx/len*move,dz/len*move,street);
+    if(moved){a.s=goal;p.yaw+=angleDelta(p.yaw,Math.atan2(dx,dz))*Math.min(1,dt*8)}
+    p.animate(dt,moved?move/dt:0);
   }
   update(dt:number,x:number,z:number,time:number,street?:StreetOptions){for(let i=0;i<this.list.length;i++){const p=this.list[i],a=this.routes[i];
-    if(Math.hypot(p.x-x,p.z-z)>170){this.spawn(i,x,z);continue}
+    if(!a.l||a.l.replica?.resident===false||this.graph.replica&&!p.active||Math.hypot(p.x-x,p.z-z)>170){
+      if(this.graph.replica){p.active=false;a.retry=Math.max(0,a.retry-dt);if(a.retry>0)continue}
+      this.spawn(i,x,z);continue;
+    }
     if(a.street){if(this.respond(i,p,a.street,dt,x,z,street))continue;a.street=undefined}
     if(p.stun>0){p.stun-=dt;p.animate(dt,0);stunMotion(p)?.advance(p,dt);continue}
     const speed=1.05+(i%5)*.16;let l=a.l;
+    if(l.replica){this.walkReplica(p,a,l,dt,speed,time,street);continue}
     if(a.cross!==0){
       if(Math.floor(time/8)%2===(Math.abs(l.dz)>Math.abs(l.dx)?0:1)){p.animate(dt,0);continue}
       if(Math.abs(a.side)>=1&&street?.vehicles&&this.kerbWait(l,a.s,street.vehicles)){p.animate(dt,0);continue}
@@ -164,7 +213,7 @@ export class Peds {
     }else{
       a.s+=dt*speed;const stop=l.len-l.width*.6;
       if(i%3===0&&a.s>=stop&&a.s<stop+dt*speed&&l.end.length>=3){a.cross=-Math.sign(a.side)}
-      if(a.s>=l.len){a.s-=l.len;let choice=this.graph.next(l,this.rng);if(choice.highway)choice=l.reverse;a.l=l=choice}
+      if(a.s>=l.len){a.s-=l.len;let choice=this.graph.next(l,this.rng);if(choice?.highway)choice=l.reverse;if(choice)a.l=l=choice}
     }
     const w=(l.width*.5+1.45)*a.side,tx=l.x+l.dx*a.s-l.dz*w,tz=l.z+l.dz*a.s+l.dx*w,dx=tx-p.x,dz=tz-p.z,len=Math.hypot(dx,dz),mv=Math.min(len,dt*speed*1.1);
     if(len>.001){p.x+=dx/len*mv;p.z+=dz/len*mv;p.yaw+=angleDelta(p.yaw,Math.atan2(dx,dz))*Math.min(1,dt*8)}

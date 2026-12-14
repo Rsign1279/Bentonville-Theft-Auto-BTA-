@@ -1,10 +1,12 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { transitStops, type TransitStop } from './regionalPlaces'
+import { replicaTransit, type TransitPoint } from './replicaTransit'
+import type { Navigation } from './BentonvilleStream'
 
 type Position = { x: number; z: number }
 type Pose = Position & { y: number; yaw: number; pitch: number; roll: number }
-type TimePoint = Position & { stop?: number }
+type TimePoint = TransitPoint
 
 const dayMinutes = 24 * 60
 const firstRun = 6 * 60
@@ -61,8 +63,12 @@ function makeRoute() {
     }
   }
   append(trace[0])
+  return timetable(trace,reaches,transitStops)
+}
+
+function timetable(trace:(Position&{distance:number})[],reaches:number[],stops:readonly TransitStop[]){
   const length = trace.at(-1)!.distance
-  const visits = transitStops.map((stop, index) => {
+  const visits = stops.map((stop, index) => {
     const distance = reaches[index], endDistance = reaches[index + 1] ?? length
     // Quantized departures produce a stable printable timetable.
     const travelMinutes = Math.ceil((endDistance - distance) / 28) * 5
@@ -76,15 +82,30 @@ function makeRoute() {
   return { trace, visits, totalMinutes: arrival }
 }
 
+function makeReplicaRoute(points:readonly TransitPoint[],stops:readonly TransitStop[]){
+  const trace:(Position&{distance:number})[]=[]
+  const reaches:number[]=[]
+  for(const point of [...points,points[0]]){
+    const previous=trace.at(-1)
+    const gap=previous?Math.hypot(point.x-previous.x,point.z-previous.z):0
+    if(!previous||gap>epsilon)trace.push({x:point.x,z:point.z,distance:(previous?.distance??0)+gap})
+    if(point.stop!==undefined&&reaches[point.stop]===undefined)reaches[point.stop]=trace.at(-1)!.distance
+  }
+  return timetable(trace,reaches,stops)
+}
+
 const route = makeRoute()
-const transitBounds = route.trace.reduce((bounds, point) => ({
+type Route = typeof route
+const boundsFor = (route:Route) => route.trace.reduce((bounds, point) => ({
   minX: Math.min(bounds.minX, point.x),
   maxX: Math.max(bounds.maxX, point.x),
   minZ: Math.min(bounds.minZ, point.z),
   maxZ: Math.max(bounds.maxZ, point.z),
 }), { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity })
 
-function positionAt(distance: number): Pose {
+const transitBounds = boundsFor(route)
+
+function positionAt(distance: number, route:Route): Pose {
   const index = route.trace.findIndex((point, i) => i > 0 && point.distance >= distance)
   const end = index > 0 ? index : route.trace.length - 1
   const a = route.trace[end - 1], b = route.trace[end], span = b.distance - a.distance
@@ -92,20 +113,21 @@ function positionAt(distance: number): Pose {
   return { x: a.x + (b.x - a.x) * t, y: 0, z: a.z + (b.z - a.z) * t, yaw: Math.atan2(b.x - a.x, b.z - a.z), pitch: 0, roll: 0 }
 }
 
-function routePose(phase: number): Pose {
+function routePose(phase: number, route:Route): Pose {
   let index = 0
   while (index < route.visits.length - 1 && route.visits[index + 1].arrival <= phase) index++
   const visit = route.visits[index]
   const progress = clamp((phase - visit.arrival - dwell) / visit.travelMinutes, 0, 1)
   const travel = progress * progress * (3 - 2 * progress)
-  return positionAt(visit.distance + travel * (visit.endDistance - visit.distance))
+  return positionAt(visit.distance + travel * (visit.endDistance - visit.distance), route)
 }
 
-export function transitStopAt(x: number, z: number): TransitStop | undefined {
-  return transitStops.find(stop => (x - stop.x) ** 2 + (z - stop.z) ** 2 <= 5 ** 2)
+export function transitStopAt(x: number, z: number, stops:readonly TransitStop[]=transitStops): TransitStop | undefined {
+  return stops.find(stop => (x - stop.x) ** 2 + (z - stop.z) ** 2 <= 5 ** 2)
 }
 
-export function transitDeparture(hour: number, stopId: string) {
+export function transitDeparture(hour: number, stopId: string, routePlan:Route=route) {
+  const route=routePlan
   const index = route.visits.findIndex(visit => visit.stop.id === stopId)
   if (index < 0 || !Number.isFinite(hour)) return undefined
   const visit = route.visits[index], now = clockMinute(hour)
@@ -115,7 +137,7 @@ export function transitDeparture(hour: number, stopId: string) {
   const runStart = today <= lastRun ? today : firstRun + dayMinutes
   const leavesAt = runStart + offset
   return {
-    runStart, leavesAt, destination: transitStops[(index + 1) % transitStops.length],
+    runStart, leavesAt, destination: route.visits[(index + 1) % route.visits.length].stop,
     arrivalAt: leavesAt + visit.travelMinutes,
     boarding: now >= leavesAt - dwell - epsilon && now <= leavesAt + epsilon,
     minutes: Math.max(0, Math.ceil(leavesAt - now - epsilon)),
@@ -124,27 +146,27 @@ export function transitDeparture(hour: number, stopId: string) {
 
 export type TransitRide = { runStart: number; leavesAt: number; arrivalAt: number; destination: TransitStop }
 
-export function boardTransit(hour: number, x: number, z: number): TransitRide | undefined {
-  const stop = transitStopAt(x, z)
+export function boardTransit(hour: number, x: number, z: number, routePlan:Route=route, stops:readonly TransitStop[]=transitStops): TransitRide | undefined {
+  const stop = transitStopAt(x, z, stops)
   if (!stop) return undefined
-  const departure = transitDeparture(hour, stop.id)
+  const departure = transitDeparture(hour, stop.id, routePlan)
   if (departure?.boarding) return departure
 }
 
-export function transitPassenger(hour: number, ride: TransitRide) {
+export function transitPassenger(hour: number, ride: TransitRide, routePlan:Route=route) {
   const initially = clockMinute(hour)
   const minute = ride.runStart - initially > dayMinutes / 2 ? initially + dayMinutes : initially
   if (minute >= ride.arrivalAt - epsilon) return { arrived: true as const, ...ride.destination }
-  const pose = routePose(clamp(minute, ride.leavesAt - dwell, ride.arrivalAt) - ride.runStart)
+  const pose = routePose(clamp(minute, ride.leavesAt - dwell, ride.arrivalAt) - ride.runStart,routePlan)
   return { arrived: false as const, ...pose, y: 1.25 }
 }
 
-export function activeTransit(hour: number) {
+export function activeTransit(hour: number, routePlan:Route=route) {
   if (!Number.isFinite(hour)) return []
   const now = clockMinute(hour)
   const buses: Pose[] = []
   for (let start = firstRun; start <= lastRun; start += headway) {
-    if (now >= start && now < start + route.totalMinutes) buses.push(routePose(now - start))
+    if (now >= start && now < start + routePlan.totalMinutes) buses.push(routePose(now - start,routePlan))
   }
   return buses
 }
@@ -173,8 +195,19 @@ const habitats = [
   { kind: 'fish', x: -414, z: -1331, span: 5.8, phase: 4.2 },
 ] as const satisfies readonly Habitat[]
 
-export function wildlifePoses(time: number, x: number, z: number, daylight: boolean, sample: (kind: Species, pose: Pose) => void) {
-  for (const { kind, x: originX, z: originZ, span, phase } of habitats) {
+const replicaHabitats = [
+  {kind:'birds',x:-251,z:1331,span:28,phase:.4},
+  {kind:'birds',x:-286,z:1304,span:24,phase:.9},
+  {kind:'deer',x:-296,z:1320,span:4,phase:1.1},
+  {kind:'squirrels',x:-277,z:1305,span:2.5,phase:2.1},
+  {kind:'fish',x:-261,z:1320,span:4.3,phase:1.1},
+  {kind:'fish',x:-253,z:1325,span:5.2,phase:2.1},
+  {kind:'fish',x:-250,z:1316,span:3.4,phase:4.2},
+] as const satisfies readonly Habitat[]
+
+export function wildlifePoses(time: number, x: number, z: number, daylight: boolean,
+  sample: (kind: Species, pose: Pose) => void, locations:readonly Habitat[]=habitats) {
+  for (const { kind, x: originX, z: originZ, span, phase } of locations) {
     // Distant groups never construct instance matrices.
     const radius = span + (kind === 'birds' ? 95 : kind === 'fish' ? 25 : 61)
     if ((x - originX) ** 2 + (z - originZ) ** 2 > radius ** 2 || !daylight && (kind === 'birds' || kind === 'squirrels')) continue
@@ -261,6 +294,12 @@ function wildlifeGeometry(kind: Species) {
   }
 }
 
+export type ReplicaTransitOptions = {
+  navigation():Navigation|undefined
+  ground(x:number,z:number):number|undefined
+  water?(x:number,z:number):number|undefined
+}
+
 export class RegionalLife {
   private readonly buses: T.InstancedMesh
   private readonly signs: T.InstancedMesh
@@ -268,8 +307,10 @@ export class RegionalLife {
   private readonly batches: T.InstancedMesh[]
   private readonly transform = new T.Object3D()
   readonly stats = { buses: 0, stops: 0, wildlife: 0 }
+  private replicaRoute?:Route
+  private replicaBounds?:ReturnType<typeof boundsFor>
 
-  constructor(scene: T.Scene) {
+  constructor(scene: T.Scene, private readonly replica?:ReplicaTransitOptions) {
     this.buses = this.batch(scene, busGeometry(), 1 + Math.floor(route.totalMinutes / headway), 'Walton Link shuttles')
     this.signs = this.batch(scene, geometry([
       [0x364c51, 0, 1.15, 0, .10, 2.3, .1],
@@ -288,23 +329,55 @@ export class RegionalLife {
     this.batches = [this.buses, this.signs, ...Object.values(this.wildlife)]
   }
 
-  stopAt = transitStopAt
-  departure = transitDeparture
-  board = boardTransit
-  passenger = transitPassenger
+  private get route(){
+    if(!this.replica)return route
+    if(!this.replicaRoute){
+      const navigation=this.replica.navigation()
+      const registered=navigation&&replicaTransit(navigation)
+      if(registered){
+        this.replicaRoute=makeReplicaRoute(registered.points,registered.stops)
+        this.replicaBounds=boundsFor(this.replicaRoute)
+      }
+    }
+    return this.replicaRoute
+  }
+
+  get stops():readonly TransitStop[]{return this.replica?this.route?.visits.map(visit=>visit.stop)??[]:transitStops}
+  stopAt(x:number,z:number){return transitStopAt(x,z,this.stops)}
+  departure(hour:number,stopId:string){const route=this.route;return route?transitDeparture(hour,stopId,route):undefined}
+  board(hour:number,x:number,z:number){const route=this.route;return route?boardTransit(hour,x,z,route,this.stops):undefined}
+  passenger(hour:number,ride:TransitRide){return transitPassenger(hour,ride,this.route)}
 
   update(hour: number, time: number, x: number, z: number, outdoor: boolean) {
     for (const mesh of this.batches) mesh.count = 0
     if (outdoor) {
-      const reach = 145
-      if (x >= transitBounds.minX - reach && x <= transitBounds.maxX + reach &&
-        z >= transitBounds.minZ - reach && z <= transitBounds.maxZ + reach) {
-        for (const pose of activeTransit(hour)) if ((pose.x - x) ** 2 + (pose.z - z) ** 2 < reach ** 2) this.place(this.buses, pose)
-        for (const stop of transitStops) if ((stop.x - x) ** 2 + (stop.z - z) ** 2 < 90 ** 2) {
-          this.place(this.signs, { x: stop.x, y: .03, z: stop.z, yaw: 0, pitch: 0, roll: 0 })
+      const reach = 145, route=this.route
+      const bounds=this.replica?this.replicaBounds:transitBounds
+      if (route&&bounds&&x >= bounds.minX - reach && x <= bounds.maxX + reach &&
+        z >= bounds.minZ - reach && z <= bounds.maxZ + reach) {
+        for (const pose of activeTransit(hour,route)) if ((pose.x - x) ** 2 + (pose.z - z) ** 2 < reach ** 2) {
+          const y=this.replica?this.replica.ground(pose.x,pose.z):0
+          if(y!==undefined)this.place(this.buses,{...pose,y})
+        }
+        for (const stop of this.stops) if ((stop.x - x) ** 2 + (stop.z - z) ** 2 < 90 ** 2) {
+          const y=this.replica?this.replica.ground(stop.x,stop.z):0
+          if(y!==undefined)this.place(this.signs, { x: stop.x, y: y+.03, z: stop.z, yaw: 0, pitch: 0, roll: 0 })
         }
       }
-      wildlifePoses(time, x, z, hour > 5.5 && hour < 20.5, (kind, pose) => this.place(this.wildlife[kind], pose))
+      const availability=this.replica
+      wildlifePoses(time,x,z,hour>5.5&&hour<20.5,(kind,pose)=>{
+        if(!availability){this.place(this.wildlife[kind],pose);return}
+        const surface=availability.water?.(pose.x,pose.z)
+        const ground=availability.ground(pose.x,pose.z)
+        if(kind==='fish'){
+          if(surface===undefined)return
+          pose.y+=surface-1.1
+        }else{
+          if(ground===undefined||(kind!=='birds'&&surface!==undefined&&surface+.05>ground))return
+          pose.y+=ground
+        }
+        this.place(this.wildlife[kind],pose)
+      },availability?replicaHabitats:undefined)
     }
     for (const mesh of this.batches) {
       mesh.visible = mesh.count > 0

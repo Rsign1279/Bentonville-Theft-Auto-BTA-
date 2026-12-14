@@ -11,7 +11,8 @@ import {readAvatarSelection, writeAvatarSelection} from './avatarSelection'
 import {WebSocketCoopTransport, boardKey} from './coopTransport'
 import {OnlineMenu, endedMessage} from './menu'
 import {ProfileClient} from './profile'
-import {ANIMS, LEADS, QUICK_CHAT, VEHICLE_KINDS, WORLD_SYNC_SECONDS, type CoopSymbol, type PlayerFields, type StyleFailure} from './protocol'
+import {REPLICA_ROOM_ORIGIN, replicaRoom} from './mapIdentity'
+import {ANIMS, LEADS, QUICK_CHAT, WORLD_SYNC_SECONDS, vehicleKindsForMap, type CoopSymbol, type PlayerFields, type StyleFailure} from './protocol'
 import {RemoteView} from './remoteView'
 import {OnlineSession, createLobby, sessionId, wsUrl} from './session'
 import {StoryLink, type MissionAct} from './storyLink'
@@ -105,14 +106,16 @@ class Runtime implements OnlineRuntime {
     this.ended = ''
     this.menu.render(true)
     try {
-      const code = await createLobby(ONLINE_URL)
+      const map = this.game.map?.()
+      const code = await createLobby(ONLINE_URL, fetch, undefined, map)
       // Cancelled while waiting for the server.
       if (!this.busy || this.session) return
+      if (map !== this.game.map?.()) throw new Error('map')
       this.connect(code)
     } catch (error) {
       this.busy = ''
       const reason = error instanceof Error ? error.message : ''
-      this.ended = endedMessage(['busy', 'off', 'create-rate'].includes(reason) ? reason : 'unreachable')
+      this.ended = endedMessage(['busy', 'off', 'create-rate', 'map'].includes(reason) ? reason : 'unreachable')
       this.menu.render(true)
     }
   }
@@ -140,7 +143,7 @@ class Runtime implements OnlineRuntime {
       welcomed: () => { this.storyLink?.welcomed(); this.applyAvatar(); this.applyCosmetics() },
       joined: () => this.storyLink?.joined(),
       left: (pid, pose) => this.storyLink?.left(pid, pose),
-    }, {profileToken: () => this.profiles.token()})
+    }, {map: this.game.map?.(), profileToken: () => this.profiles.token()})
     this.session = session
     this.worldPlayers = 0
     this.worldRegional = null
@@ -176,12 +179,16 @@ class Runtime implements OnlineRuntime {
     s.leave()
   }
 
-  private meetUp() {
+  private async meetUp() {
     const s = this.session
     if (!s) return
-    const target = s.players.get(s.host) ?? s.players.values().next().value
-    if (target) this.game.teleport(target.pose.x + 2, target.pose.z + 2)
-    if (this.game.started()) this.game.resume()
+    const host = s.players.get(s.host)
+    const target = host && !host.b ? host : [...s.players.values()].find(peer => !peer.b)
+    if (!target && s.players.size) { this.game.toast('Meet up outside after the other players leave their rooms.'); return }
+    try {
+      if (target) await this.game.teleport(target.pose.x + 2, target.pose.z + 2)
+      if (this.session === s && this.game.started()) this.game.resume()
+    } catch { this.game.toast('Could not reach that meet-up point. Try again nearby.') }
   }
 
   private chat(id: number) {
@@ -339,8 +346,11 @@ class Runtime implements OnlineRuntime {
   private readPose() {
     const p = this.game.pose()
     const l = this.local
-    l.x = p.x; l.y = p.y; l.z = p.z; l.r = p.yaw
-    l.k = Math.max(0, VEHICLE_KINDS.indexOf(p.vehicle as typeof VEHICLE_KINDS[number]))
+    const map = this.session?.map
+    l.b = map && p.room ? replicaRoom(p.room.door, p.room.index) : 0
+    const offset = l.b ? REPLICA_ROOM_ORIGIN : 0
+    l.x = p.x - offset; l.y = p.y; l.z = p.z - offset; l.r = p.yaw
+    l.k = Math.max(0, vehicleKindsForMap(map).findIndex(kind => kind === p.vehicle))
     if (p.vehicle && !l.k) l.k = 1
     l.a = Math.max(0, ANIMS.indexOf(p.anim))
     l.l = Math.max(0, LEADS.indexOf(p.lead as typeof LEADS[number]))
@@ -395,17 +405,17 @@ class Runtime implements OnlineRuntime {
     }
   }
 
-  draw(models: Models, camera: T.Camera, visible: (x: number, z: number) => boolean) {
+  draw(models: Models, camera: T.Camera, visible: (x: number, z: number, y?: number) => boolean) {
     const s = this.session
     if (!s) return
     if (!this.game.playing()) { this.view.hideAll(); return }
-    this.view.draw(models, camera, s.players, visible, s.muted, {w: innerWidth, h: innerHeight})
+    this.view.draw(models, camera, s.players, visible, s.muted, {w: innerWidth, h: innerHeight}, s.map, this.local.b)
   }
 
   dots() {
     const s = this.session
-    if (!s) return []
-    return [...s.players.values()].map(p => ({x: p.pose.x, z: p.pose.z}))
+    if (!s || this.local.b) return []
+    return [...s.players.values()].filter(p => !p.b).map(p => ({x: p.pose.x, z: p.pose.z}))
   }
 
   private debug() {
@@ -415,7 +425,7 @@ class Runtime implements OnlineRuntime {
       isHost: !!s?.isHost, locked: !!s?.locked, sent: s?.sentStates ?? 0, muted: [...(s?.muted ?? [])], avatarId: this.avatarId,
       // welcome.pf: the server recognised this browser's anonymous profile. sendHz follows `pace`.
       profile: !!s?.profile, sendHz: s?.sendHz ?? 0, profilePanel: this.menu.profileDebug(),
-      players: [...(s?.players.values() ?? [])].map(p => ({p: p.p, name: p.name, x: p.pose.x, z: p.pose.z, k: VEHICLE_KINDS[p.k],
+      players: [...(s?.players.values() ?? [])].map(p => ({p: p.p, name: p.name, x: p.pose.x, y: p.pose.y, z: p.pose.z, k: vehicleKindsForMap(s?.map)[p.k], b: p.b,
         lead: LEADS[p.l], av: p.av, paint: p.paint, decal: p.decal, samples: p.buffer.length})),
       lobbyTheme: s?.theme ?? 0, cosmeticSelection: this.cosmeticSelection(),
       chat: [...(s?.chatLog ?? [])], board: this.guestBoard, hostRelay: this.hostRelay, panel: this.menu.panelOpen,

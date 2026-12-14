@@ -231,3 +231,11 @@ and online moderation are part of the Phase 6 regression runs. [Realism review](
 | Artwork | The model and material additions use locally generated geometry and textures alongside the existing credited Crystal Bridges atlas. [Credits](CREDITS.md#ultra-model-refinement) |
 
 The driving presentation uses original headlight, camera and scenery effects. The camera keeps its collision clip and reduced-motion support. [Driving presentation](docs/DRIVING-PRESENTATION.md)
+
+## Streamed replica integration
+
+- The aircraft, runway supplement, and furnished interiors use original geometry and procedural materials. The room plans represent fictional gameplay spaces based on exported use templates, with first names on story characters only.
+- Schools, the community center, civic venues, and other registered public areas use the replica coordinates for safe-zone and street-action guards. Existing campus activity and stand-down rules continue to apply. The indoor templates include civilian activities and no non-player combat encounters.
+- Vehicle taking and cash side jobs act on game vehicles and fictional fixtures. The glow blaster applies a short physical stumble and recovery. The new flight controls are simplified game inputs. The supplemental XNA airfield is an original game layout.
+- The replica online protocol requires an exact map revision before it accepts gameplay poses. It retains invite-only rooms, the preset quick-chat inventory, moderation, and earned-only customization.
+- The exact source archive is locally staged. Its municipal data derivatives remain on the redistribution checklist. No archive assets or reference images are committed. [Replica source and access notes](docs/REPLICA-PACKAGE.md)

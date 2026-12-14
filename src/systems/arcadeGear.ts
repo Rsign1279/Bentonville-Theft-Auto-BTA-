@@ -63,6 +63,7 @@ export const gearSaveKey = 'ozark-after-hours.arcade-gear.v1'
 export interface LayeredPoint { x: number; z: number }
 
 export const gearSite: LayeredPoint = { x: -78, z: 6 }
+export type GearSite = LayeredPoint & { y: number }
 
 export const gearStations: Record<GearKind, LayeredPoint> = {
   tagger: { x: gearSite.x - 6, z: gearSite.z + 5 },
@@ -82,6 +83,8 @@ export const practiceTargets: LayeredPoint[] = [
 
 export interface ArcadeGearOptions {
   storage?: Pick<Storage, 'getItem' | 'setItem'> | null
+  site?: GearSite
+  saveKey?: string
   health?: () => number
   heal?: (amount: number) => void
   vehicleDamage?: () => number
@@ -401,6 +404,7 @@ function memoryStorage(): Pick<Storage, 'getItem' | 'setItem'> | null {
 
 export class ArcadeGear {
   readonly root = new THREE.Group()
+  readonly site: GearSite
   private api: ArcadeGearOptions
   private storage: Pick<Storage, 'getItem' | 'setItem'> | null
   private counts: GearCounts = { ...EMPTY_COUNTS }
@@ -419,6 +423,8 @@ export class ArcadeGear {
 
   constructor(scene: THREE.Scene | null, options: ArcadeGearOptions = {}) {
     this.api = options
+    this.site = options.site ?? {...gearSite, y: 0}
+    this.root.position.set(this.site.x - gearSite.x, this.site.y, this.site.z - gearSite.z)
     this.storage = options.storage === undefined ? memoryStorage() : options.storage
     this.load()
     this.root.name = 'arcade-gear'
@@ -481,7 +487,7 @@ export class ArcadeGear {
   private load() {
     if (!this.storage) return
     try {
-      const raw = this.storage.getItem(gearSaveKey)
+      const raw = this.storage.getItem(this.api.saveKey ?? gearSaveKey)
       if (!raw) return
       const save = sanitizeGearSave(JSON.parse(raw))
       this.counts = save.counts as GearCounts
@@ -495,7 +501,7 @@ export class ArcadeGear {
     if (!this.storage) return
     const data: GearSaveData = { version: 1, counts: { ...this.counts }, cleared: this.cleared, best: this.best,
       ...(this.journal ? { transfer: { ...this.journal } } : {}) }
-    try { this.storage.setItem(gearSaveKey, JSON.stringify(data)) } catch { /* storage can be full or blocked */ }
+    try { this.storage.setItem(this.api.saveKey ?? gearSaveKey, JSON.stringify(data)) } catch { /* storage can be full or blocked */ }
   }
 
   private syncPickups() {
@@ -642,8 +648,14 @@ export class ArcadeGear {
     return { kind: 'tag', text: `${gearCatalog[tool].name} · ${left} left`, item: tool, scored: 1 }
   }
 
+  private setActor(actor: LayeredPoint | undefined) {
+    if (actor) this.actor = this.api.site
+      ? {x:actor.x - this.root.position.x,z:actor.z - this.root.position.z}
+      : actor
+  }
+
   interact(actor?: LayeredPoint): GearInteraction {
-    if (actor) this.actor = actor
+    this.setActor(actor)
     if (this.session) {
       const board = this.nearestBoard(2.5)
       if (board >= 0) return this.useToolAt(board)
@@ -709,7 +721,7 @@ export class ArcadeGear {
   }
 
   prompt(actor?: LayeredPoint): string {
-    if (actor) this.actor = actor
+    this.setActor(actor)
     if (this.session) {
       if (this.nearestBoard(2.5) >= 0) {
         const tool = this.toolWithCharges()
@@ -741,7 +753,7 @@ export class ArcadeGear {
   }
 
   update(dt: number, actor?: LayeredPoint) {
-    if (actor) this.actor = actor
+    this.setActor(actor)
     this.time += dt
     if (this.session) {
       this.session.left -= dt

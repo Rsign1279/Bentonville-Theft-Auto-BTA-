@@ -9,7 +9,8 @@ import {regionalLeads} from '../systems/regionalStory'
 import type {LeadAppearance} from '../entities/leadAppearance'
 import {leadLooks} from '../entities/leadLooks'
 import {avatarAppearance} from '../entities/avatars'
-import {ANIMS, LEADS, VEHICLE_KINDS} from './protocol'
+import {REPLICA_ROOM_ORIGIN, type OnlineMapId} from './mapIdentity'
+import {ANIMS, LEADS, vehicleKindsForMap} from './protocol'
 import type {RemotePlayer} from './session'
 
 class RemotePed extends Ped {
@@ -77,17 +78,26 @@ export class RemoteView {
     for (const [p, s] of this.slots) if (!players.has(p)) { s.plate.remove(); this.slots.delete(p) }
   }
 
-  draw(models: Models, camera: T.Camera, players: Map<number, RemotePlayer>, visible: (x: number, z: number) => boolean, muted: Set<number>, size: {w: number; h: number}) {
+  draw(models: Models, camera: T.Camera, players: Map<number, RemotePlayer>, visible: (x: number, z: number, y?: number) => boolean, muted: Set<number>,
+    size: {w: number; h: number}, map?: OnlineMapId, room = 0) {
     this.sync(players)
     const cam = camera.position
     const localRounds = models.refinedActors ? localActorRoundReserve : localActorFallbackRoundReserve
+    const kinds = vehicleKindsForMap(map)
+    const offset = room ? REPLICA_ROOM_ORIGIN : 0
     for (const p of players.values()) {
+      if ((p.b ?? 0) !== room) {
+        const otherRoom = this.slots.get(p.p)
+        if (otherRoom) otherRoom.plate.hidden = true
+        continue
+      }
       const s = this.slot(p)
       if (s.plate.textContent !== p.name) s.plate.textContent = p.name
-      const {x, y, z, r} = p.pose
+      const {y, r} = p.pose
+      const x = p.pose.x + offset, z = p.pose.z + offset
       const d = Math.hypot(x - cam.x, z - cam.z)
-      const shown = d < DRAW_RANGE && visible(x, z)
-      const kind = VEHICLE_KINDS[p.k] || ''
+      const shown = d < DRAW_RANGE && visible(x, z, y + 1)
+      const kind = kinds[p.k] || ''
       const anim = ANIMS[p.a] ?? 'idle'
       if (shown) {
         s.ped.wear(remotePlayerLook(p))

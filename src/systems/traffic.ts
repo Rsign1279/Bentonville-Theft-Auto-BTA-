@@ -9,7 +9,10 @@ import {clamp,angleDelta} from '../core/time';
 
 type MotionGuard = (vehicle:Vehicle,fromX:number,fromZ:number,toX:number,toZ:number,toYaw:number) => number;
 type DriverStep = (driver:Ped,toX:number,toZ:number,vehicle:Vehicle) => {x:number;z:number;y?:number};
-type TrafficAgent = {lane:Lane;s:number;car:Vehicle;blockedFor:number;retreat:number;junction:Lane|null;retry:number};
+type ReplicaSupport = (x:number,z:number,ceiling?:number) => number|undefined;
+type ReplicaParking = (kind:string,x:number,y:number,z:number,yaw:number) => boolean;
+type TrafficAgent = {lane:Lane|undefined;s:number;car:Vehicle;blockedFor:number;retreat:number;junction:Lane|null;retry:number;
+  spawnDelay:number;stopTime:number};
 type DriverExit = {driver:Ped;vehicle:Vehicle|null;time:number;awayX:number;awayZ:number};
 type SignalStop = {position:number;northSouth:boolean};
 type StreetFilter = boolean | ((vehicle:Vehicle) => boolean);
@@ -21,7 +24,7 @@ export const streetScooterLocation = {x:-227,z:45,yaw:Math.PI/2} as const;
 export const streetBikeLocation = {x:-183,z:26,yaw:-Math.PI/2} as const;
 const scooterSlot=23,streetBikeSlot=24;
 const streetBikeReceipt=1,scooterReceipt=2;
-const streetValues = {Courier:65,Wagon:78,Sprint:92,GT:115,Bike:16,Scooter:29} as const;
+const streetValues = {Courier:65,Wagon:78,Sprint:92,GT:115,Bike:16,Scooter:29,Patrol:95,Plane:160} as const;
 const canTakeMovingAt = 3.4;
 const driverExitDuration = 5;
 const stopLineBuffer = 2.65;
@@ -44,6 +47,10 @@ export class Traffic {
   cars:Vehicle[]=[];private agents:TrafficAgent[]=[];private rng=new Rng(391);
   private motionGuard?:MotionGuard;
   private driverStep?:DriverStep;
+  private replicaSupport?:ReplicaSupport;
+  private replicaParking?:ReplicaParking;
+  private replicaStarterAttempt=-1;
+  private readonly replicaParked=new Set<Vehicle>();
   private streetJob:Vehicle|null=null;
   private readonly drivers:DriverExit[]=Array.from({length:3},(_,index)=>({
     driver:new Ped(index+3),vehicle:null,time:0,awayX:0,awayZ:0,
@@ -59,11 +66,13 @@ export class Traffic {
       if(stop)this.signalStops.set(lane,stop);
     }
     for(let i=0;i<=streetBikeSlot;i++)this.cars.push(new Vehicle(i));
-    for(let i=0;i<12;i++)this.agents.push({lane:graph.lanes[0],s:0,car:this.cars[i],blockedFor:0,retreat:0,junction:null,retry:0});
+    for(let i=0;i<12;i++)this.agents.push({lane:graph.lanes[0],s:0,car:this.cars[i],blockedFor:0,retreat:0,junction:null,retry:0,spawnDelay:0,stopTime:0});
     this.reset(7,33);
   }
   setMotionGuard(guard:MotionGuard){this.motionGuard=guard}
   setDriverStep(step:DriverStep){this.driverStep=step}
+  setReplicaSupport(ground:ReplicaSupport,parking?:ReplicaParking){this.replicaSupport=ground;this.replicaParking=parking}
+  registerReplicaParked(vehicle:Vehicle){this.replicaParked.add(vehicle)}
   /** The caller also registers this preallocated slot in cars for all existing world queries. */
   setStreetJobVehicle(vehicle:Vehicle){this.streetJob=vehicle}
 
@@ -88,50 +97,89 @@ export class Traffic {
   reset(x:number,z:number){this.rng=new Rng(391);this.junctions.clear();for(const c of this.cars){c.active=c.occupied=false}for(let i=0;i<this.agents.length;i++)this.spawn(i,x,z);
     this.driverCount=0;
     for(const exit of this.drivers)exit.vehicle=null;
+    if(this.graph.replica){
+      this.replicaStarterAttempt=-1;
+      this.replicaStarters(x,z);
+      return;
+    }
     this.cars[12].place('Courier',2,33,-Math.PI/2).color=paints[1];this.cars[13].place('Bike',10,27,-Math.PI/2);
     const scooter=streetScooterLocation,bike=streetBikeLocation;
     this.cars[scooterSlot].place('Scooter',scooter.x,scooter.z,scooter.yaw).color=0x67afa3;
     this.cars[streetBikeSlot].place('Bike',bike.x,bike.z,bike.yaw);
   }
   offer(kind:string,x:number,z:number,yaw:number){let c=this.cars[14];for(let i=14;i<20;i++){const a=this.cars[i];if(!a.active){c=a;break}if(!a.occupied&&(c.occupied||Math.hypot(a.x-x,a.z-z)>Math.hypot(c.x-x,c.z-z)))c=a}
-    c.place(kind,x,z,yaw).color=paints[this.rng.int(paints.length)];return c;
+    c.place(kind,x,z,yaw).color=paints[this.rng.int(paints.length)];
+    if(this.graph.replica)c.bodyHeight=this.replicaSupport?.(x,z)??0;
+    return c;
+  }
+
+  private replicaStarters(x:number,z:number){
+    const revision=this.graph.replicaRevision;
+    if(revision===this.replicaStarterAttempt||!this.replicaSupport)return;
+    this.replicaStarterAttempt=revision;
+    const car=this.cars[12],bike=this.cars[13];
+    if(car.active&&bike.active)return;
+    const candidates=[...this.graph.replicaRoadsWithin(x,z,30)].filter(l=>l.routable&&!l.closed);
+    candidates.sort((a,b)=>Math.hypot(a.x-x,a.z-z)-Math.hypot(b.x-x,b.z-z));
+    for(const [vehicle,kind,offset] of [[car,'Courier',0],[bike,'Bike',1.4]] as const){
+      if(vehicle.active)continue;
+      for(const lane of candidates.slice(0,12)){
+        const along=(x-lane.x)*lane.dx+(z-lane.z)*lane.dz+(offset?5:0);
+        const s=clamp(along,Math.min(lane.len*.3,3),lane.len*.8);
+        const pose=lanePose(lane,s,0);
+        pose.x-=lane.dz*offset;pose.z+=lane.dx*offset;
+        const y=this.replicaSupport(pose.x,pose.z),hull={...pose,kind,bodyHeight:y??0};
+        if(y===undefined||this.replicaParking&&!this.replicaParking(kind,pose.x,y,pose.z,pose.yaw)||
+          this.cars.some(other=>other.active&&sweepPassiveVehicle(hull,pose.x,pose.z,pose.yaw,other)<1))continue;
+        vehicle.place(kind,pose.x,pose.z,pose.yaw).color=paints[1];vehicle.bodyHeight=y;
+        break;
+      }
+    }
   }
   private spawn(i:number,x:number,z:number){
     const a=this.agents[i],c=a.car;
     this.releaseJunction(a);
+    a.spawnDelay=this.graph.replica ? .45+i*.04 : 0;
     for(let attempt=0;attempt<12;attempt++){
       const ang=this.rng.next()*Math.PI*2,dist=42+this.rng.next()*110;
       const p=this.graph.nearest(x+Math.sin(ang)*dist,z+Math.cos(ang)*dist,this.rng);
-      const l=p.lane,s=clamp(p.s,4,Math.max(4,l.len-4)),pose=lanePose(l,s,l.width*.23);
+      if(!p)continue;
+      const l=p.lane,inset=l.replica?Math.min(4,l.len*.24):4,s=clamp(p.s,inset,Math.max(inset,l.len-inset)),pose=lanePose(l,s,l.width*.23);
       const kind=types[this.rng.int(4)],paint=paints[this.rng.int(paints.length)];
-      const hull={...pose,kind,bodyHeight:0};
+      const ground=l.replica?this.replicaSupport?.(pose.x,pose.z):0;
+      if(ground===undefined||l.replica&&this.replicaParking&&!this.replicaParking(kind,pose.x,ground,pose.z,pose.yaw))continue;
+      const hull={...pose,kind,bodyHeight:ground};
       if(this.cars.some(other=>other!==c&&other.active&&sweepPassiveVehicle(hull,pose.x,pose.z,pose.yaw,other)<1))continue;
-      a.lane=l;a.s=s;a.blockedFor=a.retreat=a.retry=0;
+      a.lane=l;a.s=s;a.blockedFor=a.retreat=a.retry=a.stopTime=0;
       c.place(kind,pose.x,pose.z,pose.yaw).color=paint;
+      c.bodyHeight=ground;
       c.traffic=true;c.speed=l.limit*.52;
       return;
     }
-    c.active=false;
+    c.active=false;a.lane=undefined;
   }
   stage(i:number,l:Lane,s:number){
-    const a=this.agents[i],c=a.car;a.lane=l;a.s=s;a.blockedFor=a.retreat=a.retry=0;
+    const a=this.agents[i],c=a.car;a.lane=l;a.s=s;a.blockedFor=a.retreat=a.retry=a.stopTime=0;
     this.releaseJunction(a);
     const p=lanePose(l,s,l.width*.23);
     c.place(types[i%types.length],p.x,p.z,p.yaw).color=paints[i%paints.length];
     c.traffic=true;c.speed=l.limit*.48;
   }
-  terminalTraffic(){return this.agents.filter(a=>a.car.active&&a.car.traffic&&!a.lane.routable).length}
+  terminalTraffic(){return this.agents.filter(a=>a.car.active&&a.car.traffic&&!a.lane?.routable).length}
 
   private releaseJunction(a:TrafficAgent){
     if(a.junction&&this.junctions.get(a.junction.to)===a)this.junctions.delete(a.junction.to);
     a.junction=null;
   }
   private stopLine(a:TrafficAgent,nsGreen:boolean,dt:number){
-    const l=a.lane,c=a.car;
-    const signal=this.signalStops.get(l);
-    const position=signal?.position??Math.max(0,l.len-Math.max(junctionClearance,l.width*.62));
+    const l=a.lane!,c=a.car;
+    const signal=l.replica?l.control:this.signalStops.get(l);
+    const position=signal?.position??Math.max(0,l.len-Math.min(l.replica?l.len*.25:Infinity,Math.max(junctionClearance,l.width*.62)));
     const remaining=position-a.s;
-    const red=!!signal&&signal.northSouth!==nsGreen&&remaining>=-.15;
+    const stopSign=l.control?.kind==='stop';
+    if(stopSign&&remaining<.4&&c.speed<.25)a.stopTime+=dt;
+    const red=!!signal&&remaining>=-.15&&(stopSign?a.stopTime<.38:signal.northSouth!==nsGreen);
+    if(l.replica&&!this.graph.hasNext(l))return Math.max(position,l.len-Math.min(1,l.len*.15));
     a.retry=Math.max(0,a.retry-dt);
     if(a.junction===l){
       if(!red&&(a.blockedFor<2||remaining<1))return l.len;
@@ -160,9 +208,15 @@ export class Traffic {
   }
 
   private worldFraction(c:Vehicle,toX:number,toZ:number,toYaw:number){
+    if(this.graph.replica&&this.replicaSupport&&this.supportNear(c,toX,toZ)===undefined)return 0;
     if(!this.motionGuard||c.x===toX&&c.z===toZ)return 1;
     const fraction=this.motionGuard(c,c.x,c.z,toX,toZ,toYaw);
     return Number.isFinite(fraction)?clamp(fraction,0,1):0;
+  }
+
+  private supportNear(c:Vehicle,x:number,z:number){
+    const y=this.replicaSupport?.(x,z,c.bodyHeight+.65);
+    return y!==undefined&&Math.abs(y-c.bodyHeight)<=.65?y:undefined;
   }
   private move(a:TrafficAgent,toX:number,toZ:number,toYaw:number,dt:number){
     const c=a.car;
@@ -206,9 +260,14 @@ export class Traffic {
 
   update(dt:number,x:number,z:number,t:number){
     if(this.driverCount)this.updateDrivers(dt);
+    if(this.graph.replica)this.replicaStarters(x,z);
     const nsGreen=northSouthSignalGreen(t);
     for(let i=0;i<this.agents.length;i++){const a=this.agents[i],c=a.car;if(c.occupied){this.releaseJunction(a);continue}
-      if(!c.active||Math.hypot(c.x-x,c.z-z)>260){this.spawn(i,x,z);continue}
+      if(this.graph.replica&&c.active&&!c.traffic){this.releaseJunction(a);continue}
+      if(!c.active||!a.lane||a.lane.replica?.resident===false||Math.hypot(c.x-x,c.z-z)>260){
+        if(this.graph.replica){c.active=false;a.spawnDelay=Math.max(0,a.spawnDelay-dt);if(a.spawnDelay>0)continue}
+        this.spawn(i,x,z);continue;
+      }
       if(!c.traffic){this.releaseJunction(a);continue}
       if(a.lane.closed){this.spawn(i,x,z);continue}
       let l=a.lane;let target=Math.min(33,l.limit)*(.66+(i%4)*.07);
@@ -221,13 +280,18 @@ export class Traffic {
       c.speed+=clamp(target-c.speed,-12*dt,3.8*dt);
       const progress=stop<l.len?Math.min(c.speed*dt,Math.max(0,stop-a.s)):c.speed*dt;
       a.s+=progress;
-      if(a.s>=l.len){a.s-=l.len;l=a.lane=this.graph.next(l,this.rng,true)}
+      if(a.s>=l.len){
+        const next=this.graph.next(l,this.rng,true);
+        if(next){a.s=Math.min(a.s-l.len,next.len);l=a.lane=next;a.stopTime=0}
+        else{a.s=l.len;c.braking=true;c.speed=c.vx=c.vz=0;continue}
+      }
       const {x:nx,z:nz}=lanePose(l,a.s,l.width*.23);
       const ex=nx-c.x,ez=nz-c.z,len=Math.hypot(ex,ez),move=Math.min(len,c.speed*dt*1.3);
       if(move>.00001){
         c.vx=ex/len*c.speed;c.vz=ez/len*c.speed;
         const yaw=c.yaw+angleDelta(c.yaw,Math.atan2(ex,ez))*Math.min(1,dt*6);
         const fraction=this.move(a,c.x+ex/len*move,c.z+ez/len*move,yaw,dt);
+        if(l.replica)c.bodyHeight=this.supportNear(c,c.x,c.z)??c.bodyHeight;
         a.s=Math.max(0,a.s-progress*(1-fraction));
         c.speed*=fraction;c.odometer+=move*fraction;
       }else c.vx=c.vz=0;
@@ -237,6 +301,7 @@ export class Traffic {
 
   /** Lent starter rides and vehicles issued by the fleet or story keep their normal enter action. */
   isStreetVehicle(vehicle:Vehicle){
+    if(this.graph.replica&&(vehicle.kind==='Plane'||vehicle.police||this.replicaParked.has(vehicle)))return true;
     return !vehicle.police&&(vehicle===this.streetJob||vehicle===this.cars[scooterSlot]||vehicle===this.cars[streetBikeSlot]||
       this.agents[vehicle.id]?.car===vehicle&&vehicle.traffic);
   }
@@ -244,7 +309,7 @@ export class Traffic {
   approach(x:number,z:number,allowStreet:StreetFilter=true):TrafficSeat|null{
     let best:TrafficSeat|null=null,nearest=5.2**2;
     for(const vehicle of this.cars){
-      if(!vehicle.active||vehicle.occupied||vehicle.police)continue;
+      if(!vehicle.active||vehicle.occupied||vehicle.police&&!this.graph.replica)continue;
       const range=(vehicle.x-x)**2+(vehicle.z-z)**2;
       if(range>=nearest)continue;
       const taking=this.isStreetVehicle(vehicle)&&!vehicle.takenFromStreet;
@@ -256,7 +321,7 @@ export class Traffic {
   }
 
   takeSeat(vehicle:Vehicle,x:number,z:number,t:number):TrafficSeatResult|null{
-    if(!vehicle.active||vehicle.occupied||vehicle.police||
+    if(!vehicle.active||vehicle.occupied||vehicle.police&&!this.graph.replica||
       (vehicle.x-x)**2+(vehicle.z-z)**2>=5.2**2||!this.cars.includes(vehicle))return null;
     const taking=this.isStreetVehicle(vehicle)&&!vehicle.takenFromStreet;
     const label=this.seatLabel(vehicle,taking);
@@ -292,6 +357,7 @@ export class Traffic {
   }
 
   private seatLabel(vehicle:Vehicle,taking:boolean){
+    if(vehicle.kind==='Plane')return taking?'Take plane':'Board plane';
     if(vehicle.scooter)return taking?'Take electric scooter':'Mount electric scooter';
     if(vehicle.kind==='Bike')return taking?'Take trail bike':'Mount trail bike';
     return taking?(vehicle.traffic?'Open driver door':`Take ${vehicle.kind}`):`Enter ${vehicle.kind}`;

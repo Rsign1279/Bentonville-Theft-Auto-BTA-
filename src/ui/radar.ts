@@ -3,6 +3,7 @@ import { doors, edges, landmarks, museumServiceRoads, nodes, trailCenterline } f
 import { registeredCenterline } from '../world/osmGraft'
 import { regionalLandmarks } from '../world/regionalPlaces'
 import { regionalVenues } from '../world/regionalVenues'
+import type { ReplicaMapView } from './replicaMapView'
 
 export type RadarPoint = { x: number; z: number }
 export type RadarPolice = RadarPoint & { yaw: number; foot?: boolean; range?: number; halfAngle?: number }
@@ -105,8 +106,18 @@ function tilesAround(x: number, z: number): RadarTiles {
   return { left: tileAt(x - reach), right: tileAt(x + reach), top: tileAt(z - reach), bottom: tileAt(z + reach) }
 }
 
-function localPaths(bounds: RadarTiles) {
+function worldBounds(bounds: RadarTiles) {
+  return { minX: bounds.left * tileSide, maxX: (bounds.right + 1) * tileSide,
+    minZ: bounds.top * tileSide, maxZ: (bounds.bottom + 1) * tileSide }
+}
+
+function localPaths(bounds: RadarTiles, replica?: ReplicaMapView) {
   const paths = { street: new Path2D(), trail: new Path2D(), highway: new Path2D() }
+  if (replica) {
+    const segments = replica.roads(worldBounds(bounds))
+    for (const { a, b, kind } of segments) { paths[kind].moveTo(a.x, a.z); paths[kind].lineTo(b.x, b.z) }
+    return { paths, segments }
+  }
   const seen = new Set<RoadSegment>()
   for (let x = bounds.left; x <= bounds.right; x++) for (let z = bounds.top; z <= bounds.bottom; z++) {
     for (const road of roadTiles.get(tileKey(x, z)) ?? []) {
@@ -298,6 +309,9 @@ export class Radar {
   private paths: RoadPaths | null = null
   private segments: readonly RoadSegment[] = []
   private raster?: MapRaster | null
+  private replica?: ReplicaMapView
+  private mapRevision = -1
+  private replicaPlaces: readonly RadarPlace[] = []
   private frame = { x: 0, z: 0, shops: 0, pois: 0, missions: 0, police: 0, cones: 0, searchArea: false, air: false, beam: false, roadblock: false }
   private signature = ''
 
@@ -311,6 +325,10 @@ export class Radar {
         }
       }).observe(canvas)
     }
+  }
+
+  setReplicaMap(map?: ReplicaMapView) {
+    this.replica = map; this.bounds = null; this.signature = ''; this.mapRevision = -1
   }
 
   get lastFrame(): RadarFrame {
@@ -345,11 +363,12 @@ export class Radar {
     const beam = air && pursuit?.beam
     const roadblock = stars > 0 ? pursuit?.roadblock : undefined
     const phase = police.length && !this.reducedMotion.matches ? Math.floor(now / 500) % 2 : 0
+    const revision = this.replica?.revision ?? 0
     const signature = [
       w, h, dpr, health, armor, Math.round(x * 2), Math.round(z * 2), Math.round(yaw * 90), Math.round(playerHeading * 90),
       target?.x, target?.z, waypoint?.x, waypoint?.z, markerKey(missions), markerKey(players), phase,
       markerKey(police), police.map(p => `${Math.round(p.yaw * 40)}:${Number(p.foot ?? false)}:${p.range ?? ''}:${p.halfAngle ?? ''}`).join('/'),
-      areaKey(search), air?.x, air?.z, areaKey(beam), roadblock?.x, roadblock?.z,
+      areaKey(search), air?.x, air?.z, areaKey(beam), roadblock?.x, roadblock?.z, revision,
     ].join('|')
     if (!resized && signature === this.signature) return
     this.signature = signature
@@ -360,7 +379,7 @@ export class Radar {
     ctx.save()
     ctx.translate(w / 2, h / 2)
     ctx.beginPath(); ctx.arc(0, 0, radius, 0, tau); ctx.clip()
-    this.drawMap(ctx, x, z, yaw - Math.PI, scale, dpr)
+    this.drawMap(ctx, x, z, yaw - Math.PI, scale, dpr, revision)
     const offset = (p: RadarPoint) => radarOffset(p.x - x, p.z - z, yaw, scale)
     const searchArea = !!search && paintRadarArea(ctx, offset(search), search.radius * scale, radius, areaInk.search)
     const beamArea = !!beam && paintRadarArea(ctx, offset(beam), beam.radius * scale, radius, areaInk.beam)
@@ -372,7 +391,7 @@ export class Radar {
 
     const occupied: CanvasPoint[] = []
     let shops = 0, pois = 0, missionCount = 0
-    for (const p of places) {
+    for (const p of this.replica ? this.replicaPlaces : places) {
       const point = offset(p)
       if (Math.hypot(point.x, point.y) > radius - 8 ||
           occupied.some(other => Math.hypot(point.x - other.x, point.y - other.y) < 10)) continue
@@ -424,14 +443,16 @@ export class Radar {
       air: !!airPoint, beam: beamArea, roadblock: visibleRoadblock }
   }
 
-  private drawMap(ctx: CanvasRenderingContext2D, x: number, z: number, bearing: number, scale: number, dpr: number) {
+  private drawMap(ctx: CanvasRenderingContext2D, x: number, z: number, bearing: number, scale: number, dpr: number, revision: number) {
     const bounds = tilesAround(x, z), prev = this.bounds
     if (!prev || prev.left !== bounds.left || prev.right !== bounds.right ||
-        prev.top !== bounds.top || prev.bottom !== bounds.bottom) {
+        prev.top !== bounds.top || prev.bottom !== bounds.bottom || revision !== this.mapRevision) {
       this.bounds = bounds
-      const { paths, segments } = localPaths(bounds)
+      this.mapRevision = revision
+      const { paths, segments } = localPaths(bounds, this.replica)
       this.paths = paths
       this.segments = segments
+      if (this.replica) this.replicaPlaces = this.replica.places(worldBounds(bounds))
     }
     ctx.save()
     ctx.rotate(bearing); ctx.scale(scale, scale); ctx.translate(-x, -z)
@@ -455,8 +476,7 @@ export class Radar {
     }
     const raster = this.raster, bounds = this.bounds!
     if (raster && (raster.bounds !== bounds || raster.scale !== scale || raster.dpr !== dpr)) {
-      const minX = bounds.left * tileSide, maxX = (bounds.right + 1) * tileSide
-      const minZ = bounds.top * tileSide, maxZ = (bounds.bottom + 1) * tileSide
+      const { minX, maxX, minZ, maxZ } = worldBounds(bounds)
       const pixelsPerMeter = scale * dpr
       raster.canvas.width = Math.ceil((maxX - minX) * pixelsPerMeter)
       raster.canvas.height = Math.ceil((maxZ - minZ) * pixelsPerMeter)
@@ -470,7 +490,13 @@ export class Radar {
   }
 
   private paintMap(ctx: CanvasRenderingContext2D, scale: number, bounds: WorldBounds) {
-    for (const shore of shores) {
+    if (this.replica) {
+      const water = new Path2D()
+      for (const [a, b, c] of this.replica.water(bounds)) {
+        water.moveTo(a.x, a.z); water.lineTo(b.x, b.z); water.lineTo(c.x, c.z); water.closePath()
+      }
+      ctx.fillStyle = '#294e52'; ctx.fill(water)
+    } else for (const shore of shores) {
       if (bounds.maxX < shore.minX || bounds.minX > shore.maxX ||
           bounds.maxZ < shore.minZ || bounds.minZ > shore.maxZ) continue
       ctx.beginPath()

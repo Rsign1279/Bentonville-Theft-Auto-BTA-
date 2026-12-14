@@ -276,3 +276,6 @@
 .oz-phone-job-value strong { color: var(--ph-green); }
 .oz-phone-job-value span { color: var(--ph-muted); }
 .oz-phone-job-actions button { min-height: 44px; }
+
+.oz-phone[inert],
+.oz-phone[inert] .oz-phone-shell{pointer-events:none}

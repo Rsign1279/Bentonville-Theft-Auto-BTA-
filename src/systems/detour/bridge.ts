@@ -2,6 +2,7 @@ import type {LeadAppearance} from '../../entities/leadAppearance'
 import type {RemasterVehiclePhysics} from '../../entities/remasterVehiclePhysics'
 import type {Vehicle} from '../../entities/vehicle'
 import type {RoadGraph} from '../../world/roadGraph'
+import type {DetourMap} from './places'
 import type {DetourActor} from './types'
 import type {DetourRecordingPlayer} from './voices'
 
@@ -9,6 +10,7 @@ export type GroundPose = {x: number; z: number; yaw: number}
 export type StoryPose = GroundPose & {health?: number; inVan?: boolean}
 
 export interface DetourGame {
+  readonly map?: DetourMap
   readonly graph: RoadGraph
   readonly physics: RemasterVehiclePhysics
   readonly car: Vehicle

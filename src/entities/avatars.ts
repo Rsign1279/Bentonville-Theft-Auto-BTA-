@@ -1,4 +1,4 @@
-import type {LeadAppearance} from './leadAppearance';
+import type {LeadAppearance} from './leadAppearanceType';
 
 /** Option order is part of the numeric wire format. Add new presets at the end. */
 export const avatarChoices = {

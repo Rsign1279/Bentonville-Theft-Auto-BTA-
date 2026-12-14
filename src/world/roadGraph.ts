@@ -2,9 +2,18 @@ import {edges,nodes,type Point} from './mapData';
 import {registeredCenterline} from './osmGraft';
 import {Rng} from '../core/rng';
 import {clamp} from '../core/time';
-export interface Lane {x:number;z:number;dx:number;dz:number;len:number;width:number;limit:number;from:string;to:string;end:Lane[];through:Lane[];routable:boolean;reverse:Lane;highway:boolean;line:Point[]|null;closed?:boolean;}
+import {ReplicaRoadIndex} from './replicaRoadIndex';
+import type {Resident} from './BentonvilleStream';
+
+export interface Lane {
+  x:number;z:number;dx:number;dz:number;len:number;width:number;limit:number;from:string;to:string;
+  end:Lane[];through:Lane[];routable:boolean;reverse?:Lane;highway:boolean;line:Point[]|null;closed?:boolean;
+  replica?:{key:string; road?:number; crossing:boolean; trail?:boolean; resident:boolean};
+  control?:{position:number;northSouth:boolean;kind:'signal'|'stop'};
+}
 export function lanePose(lane:Lane,s:number,side:number){
   const {x,z,dx,dz,line}=lane;
+  if(lane.replica)side=0;
   if(line&&line.length>2)for(let i=1;i<line.length;i++){
     const a=line[i-1],b=line[i],t0=(a.x-x)*dx+(a.z-z)*dz,t1=(b.x-x)*dx+(b.z-z)*dz;
     if((s<=t1||i===line.length-1)&&t1>t0){
@@ -17,7 +26,14 @@ export function lanePose(lane:Lane,s:number,side:number){
 export class RoadGraph {
   lanes:Lane[]=[];private near={lane:null as unknown as Lane,s:0};
   terminalNodes:string[]=[];
-  constructor(){const byId=new Map(nodes.map(n=>[n.id,n])),out=new Map<string,Lane[]>();
+  readonly replica:boolean;
+  private readonly replicaIndex?:ReplicaRoadIndex;
+  private closureKeys:readonly string[]=[];
+
+  constructor({replica=false}:{replica?:boolean}={}){
+    this.replica=replica;
+    if(replica){this.replicaIndex=new ReplicaRoadIndex();return}
+    const byId=new Map(nodes.map(n=>[n.id,n])),out=new Map<string,Lane[]>();
     for(const e of edges){if(e.kind==='trail')continue;const a=byId.get(e.a),b=byId.get(e.b);if(!a||!b)continue;
       const len=Math.hypot(b.x-a.x,b.z-a.z);if(len<.01)continue;
       const line=e.kind==='street'?registeredCenterline(e.a,e.b):null;
@@ -41,15 +57,42 @@ export class RoadGraph {
     }
     for(const l of this.lanes)l.through=l.end.filter(n=>n.routable);
   }
+
+  get replicaRevision(){return this.replicaIndex?.revision??0}
+  syncReplica(tiles:ReadonlyMap<string,Pick<Resident,'data'>>,focus?:Point){
+    if(!this.replicaIndex?.sync(tiles,focus))return false;
+    this.lanes=this.replicaIndex.roads;
+    this.terminalNodes=this.replicaIndex.terminalNodes;
+    if(this.closureKeys.length)this.setClosed(this.closureKeys);
+    return true;
+  }
+
+  replicaRoadsWithin(x:number,z:number,radius:number){
+    return this.replicaIndex?.within(x,z,radius,false)??[];
+  }
+
+  replicaRoadObservation(x:number,z:number,yaw:number,seconds:number){
+    return this.replicaIndex?.observe(x,z,yaw,seconds);
+  }
+
   /** Festival closures apply to both carriageway directions. Sidewalk routes remain open. */
   setClosed(edgeKeys: readonly string[]){
+    this.closureKeys=edgeKeys;
     const closed=new Set(edgeKeys);
+    if(this.replica){
+      for(const lane of this.lanes)lane.closed=closed.has(`${lane.from}>${lane.to}`)||closed.has(`${lane.to}>${lane.from}`);
+      return;
+    }
     for(let i=0;i<this.lanes.length;i+=2){
       const lane=this.lanes[i];
-      lane.closed=lane.reverse.closed=closed.has(`${lane.from}>${lane.to}`)||closed.has(`${lane.to}>${lane.from}`);
+      lane.closed=lane.reverse!.closed=closed.has(`${lane.from}>${lane.to}`)||closed.has(`${lane.to}>${lane.from}`);
     }
   }
+
+  hasNext(lane:Lane){return lane.through.some(next=>!next.closed)}
+
   next(l:Lane,r:Rng,traffic=false){
+    if(l.replica&&!l.replica.resident)return;
     const candidates=traffic?l.through:l.end;
     if(candidates.length===1&&!(traffic&&candidates[0].closed))return candidates[0];
     const offset=r.int(candidates.length);
@@ -57,14 +100,19 @@ export class RoadGraph {
       const n=candidates[(i+offset)%candidates.length];
       if(n!==l.reverse&&!(traffic&&n.closed))return n;
     }
+    // Vehicle lane successors in the export are authoritative. A real
+    // opposite lane is kept for matching and patrols, never a fabricated U-turn.
+    if(l.replica&&traffic)return;
     return l.reverse;
   }
   nearest(x:number,z:number,rng:Rng,ped=false){
+    if(this.replicaIndex)return this.replicaIndex.nearest(x,z,ped,rng);
     let best=Infinity;for(let i=0;i<this.lanes.length;i+=2){const a=this.lanes[i];if(ped?a.highway:!a.routable||a.closed)continue;
       const s=clamp((x-a.x)*a.dx+(z-a.z)*a.dz,0,a.len),d=(a.x+s*a.dx-x)**2+(a.z+s*a.dz-z)**2;
       if(d<best){best=d;this.near.s=s;this.near.lane=a}
     }
-    if(rng.next()>.5){this.near.lane=this.near.lane.reverse;this.near.s=this.near.lane.len-this.near.s}
+    if(!Number.isFinite(best))return;
+    if(rng.next()>.5&&this.near.lane.reverse){this.near.lane=this.near.lane.reverse;this.near.s=this.near.lane.len-this.near.s}
     return this.near;
   }
 }

@@ -1,13 +1,15 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import {Euler, Quaternion, Vector3} from 'three'
 import {angleDelta} from '../core/time'
+import {aircraftParts} from '../entities/aircraftModel'
 import {bodyStyles, type Vehicle, type VehiclePose} from '../entities/vehicle'
 import type {AirPose, AirStage} from '../systems/regionalAir'
 
 type Point = {x:number; y:number; z:number}
 export type CameraVehiclePose = Pick<VehiclePose, 'x' | 'z' | 'yaw' | 'bodyHeight' | 'pitch' | 'roll'>
 type PoseFor = (vehicle: Vehicle) => CameraVehiclePose
-type VehiclePart = {shape: RAPIER.Shape; y: number; z: number}
+type CollisionFilter = (collider: RAPIER.Collider) => boolean
+type VehiclePart = {shape: RAPIER.Shape; x?: number; y: number; z: number}
 const orientation = {x:0,y:0,z:0,w:1}
 const stationary = {x:0,y:0,z:0}
 const actorRadius = .31
@@ -46,13 +48,14 @@ function vehicleBody(width: number, length: number, belt: number, roof: number,
 
 // Chassis and cabin profiles follow the vehicle draw geometry, including the
 // lower hood behind a chase camera and the thinner silhouette of a bicycle.
-const vehicleParts: Record<string, VehiclePart[]> = {
+const vehicleParts: Record<string, readonly VehiclePart[]> = {
   Courier: vehicleBody(1.98, 4.35, .97, 1.54, 1.01, -1.57, .48, -.85),
   Wagon: vehicleBody(2.04, 4.55, 1.02, 1.68, 1.04, -2.03, .52, -1.63, true),
   Sprint: vehicleBody(1.97, 4.25, .90, 1.39, 1.01, -1.53, .45, -.75),
   GT: vehicleBody(2.02, 4.40, .89, 1.37, .88, -1.65, .20, -.91),
   Patrol: [...vehicleBody(2.02, 4.42, .98, 1.56, 1, -1.58, .48, -.94),
     {shape: new RAPIER.Cuboid(.555, .073, .13), y: 1.70, z: -.12}],
+  Plane: aircraftParts,
   Bike: [
     {shape: new RAPIER.RoundCuboid(.09, .34, .95, .035), y: .37, z: 0},
     {shape: new RAPIER.RoundCuboid(.10, .23, .46, .025), y: .84, z: .08},
@@ -105,12 +108,14 @@ export class WorldMotion {
 
   constructor(private readonly world:RAPIER.World) {}
 
-  private cast(shape:RAPIER.Shape, radiusPadding:number, rotation=orientation){
-    return this.world.castShape(this.origin,rotation,this.delta,shape,radiusPadding,1,false,fixed)
+  private cast(shape:RAPIER.Shape, radiusPadding:number, rotation=orientation, filter?:CollisionFilter){
+    return this.world.castShape(this.origin,rotation,this.delta,shape,radiusPadding,1,false,
+      fixed,undefined,undefined,undefined,filter)
   }
 
-  private contact(shape: RAPIER.Shape, vehicles?: readonly Vehicle[], ignored?: Vehicle | null, poseFor?: PoseFor) {
-    let hit: RAPIER.ShapeCastHit | null = this.cast(shape, skin)
+  private contact(shape: RAPIER.Shape, vehicles?: readonly Vehicle[], ignored?: Vehicle | null, poseFor?: PoseFor,
+    filter?: CollisionFilter) {
+    let hit: RAPIER.ShapeCastHit | null = this.cast(shape,skin,orientation,filter)
     if (!vehicles?.length || hit?.time_of_impact === 0) return hit
 
     const {origin, delta, vehicleEuler, vehicleRotation, vehiclePartOrigin} = this
@@ -123,11 +128,13 @@ export class WorldMotion {
       if (!v.active || v === ignored) continue
       const pose = poseFor ? poseFor(v) : v
       const {x, bodyHeight, z, yaw, pitch, roll} = pose
-      if (x < minX || x > maxX || bodyHeight < minY || bodyHeight > maxY || z < minZ || z > maxZ) continue
+      const padding = v.kind === 'Plane' ? 3 : 0
+      if (x < minX - padding || x > maxX + padding || bodyHeight < minY - padding || bodyHeight > maxY + padding ||
+          z < minZ - padding || z > maxZ + padding) continue
       vehicleRotation.setFromEuler(vehicleEuler.set(pitch, yaw, roll))
       const parts = v.kind === 'Bike' && v.scooter ? scooterParts : vehicleParts[v.kind] ?? vehicleParts.Courier
       for (const part of parts) {
-        vehiclePartOrigin.set(0, part.y, part.z).applyQuaternion(vehicleRotation)
+        vehiclePartOrigin.set(part.x ?? 0, part.y, part.z).applyQuaternion(vehicleRotation)
         vehiclePartOrigin.x += x
         vehiclePartOrigin.y += bodyHeight
         vehiclePartOrigin.z += z
@@ -169,22 +176,22 @@ export class WorldMotion {
   }
 
   cameraFraction(x:number,y:number,z:number,toX:number,toY:number,toZ:number,
-    vehicles?: readonly Vehicle[], ignored?: Vehicle | null, poseFor?: PoseFor){
+    vehicles?: readonly Vehicle[], ignored?: Vehicle | null, poseFor?: PoseFor, filter?:CollisionFilter){
     const {origin,delta}=this
     origin.x=x; origin.y=y; origin.z=z
     delta.x=toX-x; delta.y=toY-y; delta.z=toZ-z
     if(Math.hypot(delta.x,delta.y,delta.z)<1e-5)return 1
-    const hit=this.contact(this.camera,vehicles,ignored,poseFor)
+    const hit=this.contact(this.camera,vehicles,ignored,poseFor,filter)
     return hit?Math.max(0,hit.time_of_impact-.013):1
   }
 
-  swimFraction(x:number,y:number,z:number,toX:number,toY:number,toZ:number,vehicles:readonly Vehicle[]){
+  swimFraction(x:number,y:number,z:number,toX:number,toY:number,toZ:number,vehicles:readonly Vehicle[],filter?:CollisionFilter){
     const {origin,delta}=this
     origin.x=x; origin.y=y+.06; origin.z=z
     delta.x=toX-x; delta.y=toY-y; delta.z=toZ-z
     const length=Math.hypot(delta.x,delta.y,delta.z)
     if(length<1e-5)return 1
-    const hit=this.contact(this.swimmer,vehicles)
+    const hit=this.contact(this.swimmer,vehicles,undefined,undefined,filter)
     return hit?Math.max(0,hit.time_of_impact-.001/length):1
   }
 
@@ -196,8 +203,10 @@ export class WorldMotion {
 
   canPark(kind:string,x:number,y:number,z:number,yaw:number){
     const rotation={x:0,y:Math.sin(yaw/2),z:0,w:Math.cos(yaw/2)}
+    const sin = Math.sin(yaw), cos = Math.cos(yaw)
     for(const part of vehicleParts[kind]??vehicleParts.Courier){
-      this.origin.x=x+Math.sin(yaw)*part.z; this.origin.y=y+part.y+.035; this.origin.z=z+Math.cos(yaw)*part.z
+      const lateral = part.x ?? 0
+      this.origin.x=x+sin*part.z+cos*lateral; this.origin.y=y+part.y+.035; this.origin.z=z+cos*part.z-sin*lateral
       if(this.world.intersectionWithShape(this.origin,rotation,part.shape,fixed))return false
     }
     return true
@@ -230,6 +239,30 @@ export class WorldMotion {
     // Rapier's cast is linear. Bound each angular segment at its midpoint
     // so a turning corner cannot slip past a pole between sampled poses.
     const segments = Math.ceil(Math.abs(turn) / .08) || 1
+    if (vehicle.kind === 'Plane') {
+      const {vehicleRotation, vehicleEuler, vehiclePartOrigin} = this
+      delta.x=dx/segments; delta.y=dy/segments; delta.z=dz/segments
+      for (let segment=0; segment<segments; segment++) {
+        const start = segment / segments
+        vehicleRotation.setFromEuler(vehicleEuler.set(0,vehicle.yaw+turn*(start+.5/segments),0))
+        let earliest = 1
+        for (const part of aircraftParts) {
+          vehiclePartOrigin.set(part.x,part.y,part.z).applyQuaternion(vehicleRotation)
+          origin.x=x+dx*start+vehiclePartOrigin.x
+          origin.y=y+dy*start+vehiclePartOrigin.y
+          origin.z=z+dz*start+vehiclePartOrigin.z
+          const margin = skin + 5.7 * Math.abs(turn) / (2 * segments)
+          if (moving) {
+            const hit = this.cast(part.shape,margin,vehicleRotation)
+            if (hit) earliest = Math.min(earliest,hit.time_of_impact)
+          } else if (this.world.intersectionWithShape(origin,vehicleRotation,part.shape,fixed)) {
+            return Math.max(0,start-.004)
+          }
+        }
+        if (earliest < 1) return Math.max(0,(segment+earliest)/segments-.004)
+      }
+      return 1
+    }
     const hull = passiveSweeps.get(vehicle.kind) ?? sedanSweep
     const {x:halfWidth, y:halfHeight, z:halfLength} = hull.halfExtents
     const turnMargin = Math.hypot(halfWidth, halfLength) * Math.abs(turn) / (2 * segments)

@@ -3,6 +3,7 @@ import { registeredCenterline } from '../world/osmGraft'
 import { regionalLandmarks } from '../world/regionalPlaces'
 import { campusList, lakeBellaVista, stadiumParts } from '../world/campuses'
 import type { StreetJobCard } from './streetJobCards'
+import type { MapRoad, ReplicaMapView } from './replicaMapView'
 
 type Point = { x: number; z: number }
 type Person = Point & { yaw: number; target: Point | null; missions?: (Point & { name?: string })[]; players?: readonly Point[] }
@@ -21,12 +22,15 @@ export class Atlas {
   private drag: { x: number; y: number; cx: number; cz: number; moved: boolean } | null = null
   private state?: Person
   private streetJobs: readonly StreetJobCard[] = []
+  private replica?: ReplicaMapView
+  private replicaRoads: readonly MapRoad[] = []
+  private mapRevision = -1
+  private overviewRequested = false
   constructor(private full: HTMLCanvasElement, private notify: (text: string) => void) {
     const pts = [...nodes, ...mapLandmarks]
     const xs = pts.map(p => p.x), zs = pts.map(p => p.z)
     const l = Math.min(-50, ...xs), r = Math.max(50, ...xs), t = Math.min(-50, ...zs), b = Math.max(50, ...zs)
-    this.span = Math.max(r - l, b - t) + 140
-    this.left = (l + r - this.span) / 2; this.top = (t + b - this.span) / 2
+    this.setBounds(l, t, r, b)
     this.reset()
     full.addEventListener('pointerdown', e => {
       if (e.button !== 0) return
@@ -55,6 +59,28 @@ export class Atlas {
     full.addEventListener('wheel', e => { e.preventDefault(); this.scale(e.deltaY < 0 ? 1.25 : .8) }, { passive: false })
     new ResizeObserver(() => { if (full.clientWidth) this.render() }).observe(full)
   }
+
+  setReplicaMap(map?: ReplicaMapView) {
+    if (this.replica === map) return
+    this.replica = map; this.sheet = undefined; this.waypoint = null
+    this.replicaRoads = []; this.overviewRequested = false; this.mapRevision = -1
+    if (map) {
+      const { minX, minZ, maxX, maxZ } = map.bounds
+      this.setBounds(minX, minZ, maxX, maxZ)
+    } else {
+      const pts = [...nodes, ...mapLandmarks]
+      this.setBounds(Math.min(-50, ...pts.map(p => p.x)), Math.min(-50, ...pts.map(p => p.z)),
+        Math.max(50, ...pts.map(p => p.x)), Math.max(50, ...pts.map(p => p.z)))
+    }
+    this.reset()
+  }
+
+  private setBounds(left: number, top: number, right: number, bottom: number) {
+    this.span = Math.max(right - left, bottom - top) + 140
+    this.left = (left + right - this.span) / 2
+    this.top = (top + bottom - this.span) / 2
+  }
+
   private build() {
     const size = 2304
     const sheet = document.createElement('canvas')
@@ -63,6 +89,24 @@ export class Atlas {
     const k = size / this.span
     c.fillStyle = '#2c4239'; c.fillRect(0, 0, size, size)
     c.setTransform(k, 0, 0, k, -this.left * k, -this.top * k)
+    if (this.replica) {
+      const map = this.replica, bounds = map.bounds
+      const water = new Path2D()
+      for (const [a, b, d] of map.water(bounds)) {
+        water.moveTo(a.x, a.z); water.lineTo(b.x, b.z); water.lineTo(d.x, d.z); water.closePath()
+      }
+      c.fillStyle = '#38605e'; c.fill(water)
+      const roads = this.replicaRoads.length ? this.replicaRoads : map.roads(bounds)
+      const paths = { street: new Path2D(), trail: new Path2D(), highway: new Path2D() }
+      for (const { a, b, kind } of roads) {
+        paths[kind].moveTo(a.x, a.z); paths[kind].lineTo(b.x, b.z)
+      }
+      c.lineCap = c.lineJoin = 'round'
+      c.strokeStyle = '#a7aa90'; c.lineWidth = .75 / k; c.stroke(paths.street)
+      c.strokeStyle = '#8bb778'; c.lineWidth = .8 / k; c.stroke(paths.trail)
+      c.strokeStyle = '#ddaa73'; c.lineWidth = 1.4 / k; c.stroke(paths.highway)
+      return sheet
+    }
     c.strokeStyle = '#384d41'; c.lineWidth = 1.5 / k;c.beginPath()
     for (let i = Math.floor(this.left / 150) * 150; i <= this.left + this.span; i += 150) { c.moveTo(i, this.top); c.lineTo(i, this.top + this.span) }
     for (let i = Math.floor(this.top / 150) * 150; i <= this.top + this.span; i += 150) { c.moveTo(this.left, i); c.lineTo(this.left + this.span, i) }
@@ -116,6 +160,17 @@ export class Atlas {
   render() {
     const el = this.full, w = el.clientWidth, h = el.clientHeight
     if (!w || !h) return
+    if (this.replica) {
+      const map = this.replica, revision = map.revision
+      if (revision !== this.mapRevision) { this.mapRevision = revision; this.sheet = undefined }
+      if (!this.overviewRequested) {
+        this.overviewRequested = true
+        void map.overviewRoads().then(roads => {
+          if (this.replica !== map || !roads.length) return
+          this.replicaRoads = roads; this.sheet = undefined; this.render()
+        })
+      }
+    }
     const sheet = this.sheet ??= this.build()
     const dpr = Math.min(window.devicePixelRatio || 1, 2)
     const resized = el.width !== Math.round(w * dpr) || el.height !== Math.round(h * dpr)
@@ -129,7 +184,7 @@ export class Atlas {
     c.drawImage(sheet, x(this.left), y(this.top), this.span * k, this.span * k)
     const used: { l: number; t: number; r: number; b: number }[] = []
     c.font = '600 11px Arial'; c.textBaseline = 'middle'
-    for (const p of mapLandmarks) {
+    for (const p of this.replica?.landmarks ?? mapLandmarks) {
       const ax = x(p.x), ay = y(p.z)
       if (ax < 0 || ax > w || ay < 0 || ay > h) continue
       const tw = c.measureText(p.name).width

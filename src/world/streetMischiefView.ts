@@ -44,9 +44,9 @@ const streetClusters: readonly StreetProp[][] = [
 ]
 export const streetProps: readonly StreetProp[] = streetClusters.flat()
 
-export function nearestStreetProp(x: number, z: number, used: ReadonlySet<string>, range = 2.4): StreetProp | null {
+export function nearestStreetProp(x: number, z: number, used: ReadonlySet<string>, range = 2.4, props:readonly StreetProp[]=streetProps): StreetProp | null {
   let found: StreetProp | null = null, distance = range * range
-  for (const prop of streetProps) {
+  for (const prop of props) {
     if (used.has(prop.id)) continue
     const square = (x - prop.x) ** 2 + (z - prop.z) ** 2
     if (square >= distance) continue
@@ -200,14 +200,16 @@ export class StreetMischiefView {
   private shown = 0
   private usedBits = 0
   private hasAnimation = false
+  private readonly viewingAreas:readonly (readonly [number,number,number,number])[]
 
-  constructor(private readonly scene: THREE.Scene, private readonly groundAt: (x: number, z: number) => number) {
+  constructor(private readonly scene: THREE.Scene, private readonly groundAt: (x: number, z: number) => number, props:readonly StreetProp[]=streetProps) {
+    this.viewingAreas=props===streetProps?viewingAreas:props.map(({x,z})=>[x-viewReach,x+viewReach,z-viewReach,z+viewReach]);
     this.root.name = 'Side-street furniture and carts'
     this.root.visible = false
     this.root.updateMatrix()
     this.root.matrixAutoUpdate = false
     const sceneMesh = (kind: Batch) => {
-      const count = streetProps.filter(prop => prop.kind === (kind === 'stock' ? 'shop' : kind)).length
+      const count = props.filter(prop => prop.kind === (kind === 'stock' ? 'shop' : kind)).length
       const mesh = new THREE.InstancedMesh(makeGeometry(geometryByKind[kind]), material, count)
       mesh.count = 0
       mesh.frustumCulled = false
@@ -219,7 +221,7 @@ export class StreetMischiefView {
     }
     this.meshes = {bench: sceneMesh('bench'), bin: sceneMesh('bin'), blaster: sceneMesh('blaster'),
       shop: sceneMesh('shop'), stock: sceneMesh('stock'), mailbox: sceneMesh('mailbox')}
-    this.entries = streetProps.map(prop => {
+    this.entries = props.map(prop => {
       const ground = groundAt(prop.x, prop.z)
       const sign = prop.kind === 'shop' ? kioskSign(prop) : null
       if (sign) {
@@ -330,7 +332,7 @@ export class StreetMischiefView {
 
     const {x, z} = camera.position
     let nearby = false
-    if (outdoor) for (const [minX, maxX, minZ, maxZ] of viewingAreas) {
+    if (outdoor) for (const [minX, maxX, minZ, maxZ] of this.viewingAreas) {
       if (x >= minX && x <= maxX && z >= minZ && z <= maxZ) {
         nearby = true
         break

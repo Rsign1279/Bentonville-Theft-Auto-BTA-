@@ -1,5 +1,5 @@
 import {DETOUR_DIALOGUE} from './dialogue';
-import {DETOUR_PLACES, DETOUR_STAFF_ZONES} from './places';
+import {DETOUR_PLACES, DETOUR_STAFF_ZONES, type DetourMap} from './places';
 import {decodeDetour, missionsFor} from './save';
 import type {DetourStoryId} from './storyCatalog';
 import {
@@ -17,10 +17,6 @@ const pair = <T>(value: T): LeadValues<T> => ({raul: value, samantha: value});
 const bounds = (value: number, min = 0, max = 100) => Math.max(min, Math.min(max, value));
 const near = (actor: {x: number; z: number}, target: {x: number; z: number}, radius: number) =>
   Math.hypot(actor.x - target.x, actor.z - target.z) <= radius;
-const targetAt = (id: string, radius?: number): DetourTarget | null => {
-  const place = DETOUR_PLACES[id];
-  return place ? {id, x: place.x, z: place.z, radius: radius ?? place.radius ?? 4} : null;
-};
 const findStep = (steps: readonly Step[], id: string | undefined, fallback: number) => {
   const found = id === undefined ? -1 : steps.findIndex(step => step.id === id);
   return found < 0 ? fallback : found;
@@ -37,7 +33,9 @@ export class DetourCampaign {
   private guestLead: LeadId | null = null;
   private mirrorLead: LeadId | null = null;
 
-  constructor(raw?: unknown, story: DetourStoryId = 'detour') { this.state = decodeDetour(raw, story); }
+  constructor(raw?: unknown, story: DetourStoryId = 'detour', private readonly map?: DetourMap) {
+    this.state = decodeDetour(raw, story, map);
+  }
   get controlledLead(): LeadId {
     return this.mirrorLead ?? (this.guestLead ? other(this.guestLead) : this.state.active);
   }
@@ -45,7 +43,7 @@ export class DetourCampaign {
   private get outer(): Step | undefined { return this.mission?.steps[this.state.step]; }
   get switchUnlocked() { return this.state.story === 'detour' && this.state.completed.includes(2); }
 
-  load(raw: unknown) { this.state = decodeDetour(raw, this.state.story); }
+  load(raw: unknown) { this.state = decodeDetour(raw, this.state.story, this.map); }
   save(): DetourState { return structuredClone(this.state); }
 
   start(_actor?: DetourActor): DetourEvent[] {
@@ -118,9 +116,14 @@ export class DetourCampaign {
     return DETOUR_LEADS.every(id => this.state.cursor[id] < outer[id].length);
   }
 
+  private targetAt(id: string, radius?: number): DetourTarget | null {
+    const place = (this.map?.places ?? DETOUR_PLACES)[id];
+    return place ? {id, x: place.x, z: place.z, radius: radius ?? place.radius ?? 4} : null;
+  }
+
   private objectiveTarget(step: Step, lead: LeadId): DetourTarget | null {
-    if (step.kind === 'goto' || step.kind === 'talk') return targetAt(step.place, step.kind === 'goto' ? step.radius : undefined);
-    if (step.kind === 'walk' || step.kind === 'drive') return targetAt(step.route[this.state.route[lead]], step.kind === 'drive' ? 12 : undefined);
+    if (step.kind === 'goto' || step.kind === 'talk') return this.targetAt(step.place, step.kind === 'goto' ? step.radius : undefined);
+    if (step.kind === 'walk' || step.kind === 'drive') return this.targetAt(step.route[this.state.route[lead]], step.kind === 'drive' ? 12 : undefined);
     return null;
   }
 
@@ -153,7 +156,7 @@ export class DetourCampaign {
     if (!mission) return {...base, kind: 'complete', objective: 'The weekend is yours to explore.'};
     if (!this.state.running) {
       const first = mission.steps[findStep(mission.steps, mission.start, 0)];
-      const target = mission.startAt ? targetAt(mission.startAt, 9) : first ? this.objectiveTarget(first, lead) : null;
+      const target = mission.startAt ? this.targetAt(mission.startAt, 9) : first ? this.objectiveTarget(first, lead) : null;
       return {...base, kind: 'start', objective: `Next up · ${mission.title}`, prompt: 'Start next mission', target};
     }
     const step = this.stepFor(lead);
@@ -326,7 +329,7 @@ export class DetourCampaign {
 
   onRecognitionTick(dt: number, actor: DetourActor): DetourEvent[] {
     if (this.state.mode === 'off' || this.state.story !== 'detour' || this.state.mission < 2 || this.mirrorLead || !Number.isFinite(dt) || dt <= 0) return [];
-    const zone = actor.staffZone ?? Object.values(DETOUR_STAFF_ZONES).some(place => near(actor, place, place.radius));
+    const zone = actor.staffZone ?? (this.map?.staffZones ?? DETOUR_STAFF_ZONES).some(place => near(actor, place, place.radius));
     const driving = actor.vehicle === 'van' && (actor.speed === undefined || actor.speed > .5);
     const old = this.state.recognition;
     if (zone && driving && this.controlledLead === 'raul') this.state.recognition = bounds(old + dt * (this.state.flags.includes('loanVerified') ? 3 : 6));
@@ -346,7 +349,7 @@ export class DetourCampaign {
       if (this.state.vanAway >= 60) events.push(...this.loseVan());
     }
     if (!this.state.running) {
-      const reconnect = DETOUR_PLACES.trailReconnect;
+      const reconnect = (this.map?.places ?? DETOUR_PLACES).trailReconnect;
       if (this.switchUnlocked && reconnect && near(actor, reconnect, 10) && !this.state.flags.includes('scoutedReconnect')) {
         this.addFlag('scoutedReconnect');
         events.push({type: 'toast', text: 'Trail shortcut noted.'});
@@ -404,7 +407,7 @@ export class DetourCampaign {
     const previousStep = this.stepFor(lead)?.id;
     const previousNode = prior.nodes[lead];
     this.mirrorLead = lead;
-    this.state = decodeDetour({...prior, ...snapshot, mode: 'on', van: {...prior.van, ...snapshot.van}}, snapshot.story);
+    this.state = decodeDetour({...prior, ...snapshot, mode: 'on', van: {...prior.van, ...snapshot.van}}, snapshot.story, this.map);
     if (actor) this.remember(lead, actor);
     const events: DetourEvent[] = [];
     if (changedMission || changedLead) {
@@ -449,7 +452,7 @@ export class DetourCampaign {
     const mission = missionsFor(this.state.story)[missionIndex];
     if (!mission) return [];
     this.state = decodeDetour({...this.state, mode: 'on', mission: missionIndex, step: 0, active: mission.lead,
-      day: mission.day, hour: mission.hour, running: false, ending: '', ...values}, this.state.story);
+      day: mission.day, hour: mission.hour, running: false, ending: '', ...values}, this.state.story, this.map);
     const events = this.startMission();
     if (stepId !== undefined) this.go(findStep(mission.steps, stepId, this.state.step), events);
     return events;
@@ -478,7 +481,7 @@ export class DetourCampaign {
   }
 
   private placeLead(lead: LeadId, at: string, events: DetourEvent[]) {
-    const place = DETOUR_PLACES[at];
+    const place = (this.map?.places ?? DETOUR_PLACES)[at];
     if (!place) return;
     Object.assign(this.state.leads[lead], {x: place.x, z: place.z, yaw: place.yaw ?? 0, inVan: false});
     events.push(this.teleport(lead));
@@ -486,7 +489,7 @@ export class DetourCampaign {
 
   private spawn(vehicle: StoryVehicle, at: string, events: DetourEvent[]) {
     if (vehicle === 'van' && this.state.van.lost) return;
-    const place = DETOUR_PLACES[at];
+    const place = (this.map?.places ?? DETOUR_PLACES)[at];
     if (!place) return;
     const yaw = place.yaw ?? 0;
     Object.assign(this.state.van, {kind: vehicle, x: place.x, z: place.z, yaw});

@@ -32,9 +32,9 @@ export class SafeZones {
   current: Campus | null = null
   dwell = 0
   /** Updates the zone from the player position or campus room; returns entry/stand-down events. */
-  update(dt: number, x: number, z: number, interior: string) {
+  update(dt: number, x: number, z: number, interior: string, streamedZone?:Campus|null) {
     const room = interior ? campusForVenue(interior) : null
-    const zone = interior ? (room?.safe === false ? null : room) : campusAt(x, z)
+    const zone = streamedZone!==undefined?streamedZone:interior ? (room?.safe === false ? null : room) : campusAt(x, z)
     const entered = !!zone && zone !== this.current
     this.dwell = zone ? (entered ? 0 : this.dwell + dt) : 0
     const standDown = !!zone && this.dwell >= STAND_DOWN && this.dwell - dt < STAND_DOWN

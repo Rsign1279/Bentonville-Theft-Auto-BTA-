@@ -53,6 +53,25 @@ const museumServiceRoute = [
   {x: 429, z: -615}, {x: 428, z: -594},
 ]
 const gates = greenwayPoints.slice(7, 11)
+export interface ActivityMap {
+  starts:Readonly<Record<Job,Point>>
+  board:Point
+  carPark:Point
+  bikePark:Point
+  market:Point
+  receiver:Point
+  getawayPark:Point
+  gates:readonly Point[]
+  parking:Point
+  doors:Partial<Record<Room,Point>>
+  ground:(x:number,z:number)=>number
+  survey?:(point:Point)=>Point
+}
+const originalMap={starts,board,carPark,bikePark,market,receiver,getawayPark,gates,
+  parking:{x:doors.garage.x+3,z:169},ground:()=>0,
+  doors:Object.fromEntries(roomIds.map(room=>[room,doorFor(room)])) as ActivityMap['doors']
+} satisfies ActivityMap
+
 const total = { delivery: 180, race: 100, heist: 300 }
 const reward = { delivery: 360, race: 460, heist: 920 }
 const exits = {} as Record<Room, Point>, counters = {} as Record<Room, Point>
@@ -121,10 +140,13 @@ export class Activities {
   private posts: THREE.Group
   private displayTick = -1
   private action = ''
-  constructor(scene: THREE.Scene, api: ActivityAPI, software = false) {
-    this.api = api; this.rooms = new Interiors(scene, software); this.economy = new Economy(scene, api)
-    this.markers = jobs.map((k, i) => station(scene, starts[k], `DISPATCH   /   0${i + 1}`, ['Market Express', 'Greenway Sprint', 'Closing Bell'][i], color[k]))
-    this.markers.push(station(scene, board, 'SQUARE   /   JOB BOARD', 'Dispatch routes', '#cee3d8'))
+  private layout:ActivityMap
+  get pins(){return jobs.map(job=>({name:names[job],...this.layout.starts[job],color:color[job]}))}
+  constructor(scene: THREE.Scene, api: ActivityAPI, software = false,layout:ActivityMap=originalMap) {
+    this.layout=layout
+    this.api = api; this.rooms = new Interiors(scene, software); this.economy = new Economy(scene, api,layout.survey,layout.ground)
+    this.markers = jobs.map((k, i) => station(scene, this.layout.starts[k], `DISPATCH   /   0${i + 1}`, ['Market Express', 'Greenway Sprint', 'Closing Bell'][i], color[k]))
+    this.markers.push(station(scene, this.layout.board, 'SQUARE   /   JOB BOARD', 'Dispatch routes', '#cee3d8'))
     const landing = new THREE.Mesh(ring, this.pinMat)
     landing.rotation.x = -Math.PI / 2; landing.position.y = .12
     this.pointer = new THREE.Mesh(new THREE.OctahedronGeometry(.37), this.pinMat)
@@ -158,14 +180,14 @@ export class Activities {
     const k = this.interior
     if (!k) return
     this.setInterior('')
-    const p = isRegionalVenue(k) ? regionalVenues[k].door : anchors[k]
+    const p = this.layout===originalMap?(isRegionalVenue(k) ? regionalVenues[k].door : anchors[k]):this.layout.doors[k]!
     const yaw = isRegionalVenue(k) ? regionalVenues[k].yaw : k === 'shop' ? Math.PI / 2 : k === 'garage' ? Math.PI : 0
     this.api.teleport(p.x, p.z, yaw)
     if (k === 'museum' && this.job === 'heist') {
       if (this.phase === 'collect') this.phase = 'enter'
       else if (this.phase === 'leave') {
         this.phase = 'escape'; this.api.wanted(2)
-        this.api.offerVehicle('Wagon', getawayPark.x, getawayPark.z, 0)
+        this.api.offerVehicle('Wagon', this.layout.getawayPark.x, this.layout.getawayPark.z, 0)
         this.api.toast('Scheduled alarm drill · Let patrol clear and meet the gallery courier at Motor Works.')
         this.api.autosave()
       }
@@ -174,12 +196,12 @@ export class Activities {
   }
   private begin(k: Job, retry: boolean) {
     if (retry) {
-      this.setInterior(''); this.api.teleport(starts[k].x, starts[k].z, k === 'delivery' ? Math.PI / 2 : Math.PI)
+      this.setInterior(''); this.api.teleport(this.layout.starts[k].x, this.layout.starts[k].z, k === 'delivery' ? Math.PI / 2 : Math.PI)
     }
     this.job = k; this.previous = k; this.pending = false; this.phase = k === 'heist' ? 'enter' : 'mount'
     this.left = total[k]; this.step = 0; this.offRide = 0; this.exposure = 0; this.taken = false
-    if (k === 'delivery') { this.api.offerVehicle('Courier', carPark.x, carPark.z, Math.PI / 2); this.api.toast('Dispatch 01 • Take the Courier to the 8th Street Market loading zone.') }
-    if (k === 'race') { this.api.offerVehicle('Bike', bikePark.x, bikePark.z, Math.PI); this.api.toast('Dispatch 02 • Four trail gates. Follow the green marker north.') }
+    if (k === 'delivery') { this.api.offerVehicle('Courier', this.layout.carPark.x, this.layout.carPark.z, Math.PI / 2); this.api.toast('Dispatch 01 • Take the Courier to the 8th Street Market loading zone.') }
+    if (k === 'race') { this.api.offerVehicle('Bike', this.layout.bikePark.x, this.layout.bikePark.z, Math.PI); this.api.toast('Dispatch 02 • Four trail gates. Follow the green marker north.') }
     if (k === 'heist') this.api.toast('Dispatch 03 · Authorized gallery drill. Collect the Pond at Dusk training copy in Gallery 02.')
     this.displayTick = -1; this.refresh(); this.api.contractEvent?.(k,'start'); this.api.autosave()
   }
@@ -204,7 +226,7 @@ export class Activities {
     if (this.interior !== 'garage' || !this.in(counters.garage, 3.5)) { this.api.toast('Visit the counter inside Motor Works.'); return }
     const kind = this.economy.order(index)
     if (!kind) return
-    this.goOut(); this.api.offerVehicle(kind, doors.garage.x + 3, 169, Math.PI / 2); this.api.autosave(); this.refresh()
+    this.goOut(); this.api.offerVehicle(kind,this.layout.parking.x,this.layout.parking.z,Math.PI / 2); this.api.autosave(); this.refresh()
   }
   interact() {
     if (this.pending) return false
@@ -255,10 +277,13 @@ export class Activities {
       }
       return
     }
-    for (const r of roomIds) if (this.in(doorFor(r), 3.25)) { this.action = r; this.prompt = `Enter ${labelFor(r)}`; return }
+    for (const r of roomIds) {
+      const at=this.layout.doors[r]
+      if(at&&this.in(at,3.25)){this.action=r;this.prompt=`Enter ${labelFor(r)}`;return}
+    }
     if (!this.job) {
-      for (const id of jobs) if (this.in(starts[id], 3.25)) { this.action = id; this.prompt = `Start ${names[id]}`; return }
-      if (this.in(board, 3.25)) { this.action = 'board'; this.prompt = `Mark ${names[jobs[(this.tracked + 1) % jobs.length]]}` }
+      for (const id of jobs) if (this.in(this.layout.starts[id], 3.25)) { this.action = id; this.prompt = `Start ${names[id]}`; return }
+      if (this.in(this.layout.board, 3.25)) { this.action = 'board'; this.prompt = `Mark ${names[jobs[(this.tracked + 1) % jobs.length]]}` }
     }
   }
   private refresh() {
@@ -272,22 +297,22 @@ export class Activities {
         target = counters[room]
         text = isRegionalVenue(room) ? `${regionalVenues[room].name} · ${regionalVenues[room].service}` :
           room === 'shop' ? 'Five & Dime · Ask about contract cover' : room === 'garage' ? 'Motor Works · Visit the sales desk' : 'Gallery 02 · View the Ozark Studies'
-      } else { target = starts[jobs[this.tracked]]; text = `${names[jobs[this.tracked]]} · Visit the dispatch marker` }
+      } else { target = this.layout.starts[jobs[this.tracked]]; text = `${names[jobs[this.tracked]]} · Visit the dispatch marker` }
     } else {
       if (k === 'delivery') {
-        if (p === 'mount') { target = carPark; text = 'Collect the marked Courier' }
-        else { target = market; text = this.api.vehicle !== 'Courier' ? 'Return to a Courier' : this.in(market, 9) ? 'Brake to unload the delivery' : 'Deliver to 8th Street Market' }
+        if (p === 'mount') { target = this.layout.carPark; text = 'Collect the marked Courier' }
+        else { target = this.layout.market; text = this.api.vehicle !== 'Courier' ? 'Return to a Courier' : this.in(this.layout.market, 9) ? 'Brake to unload the delivery' : 'Deliver to 8th Street Market' }
       } else if (k === 'race') {
-        if (p === 'mount') { target = bikePark; text = 'Mount the trail bike' }
-        else { target = gates[this.step]; text = this.api.vehicle !== 'Bike' ? 'Remount your bike' : this.step===0 ? `Greenway · Follow the marked trail past the courthouse · Gate 1/${gates.length}` : `Greenway · Gate ${this.step + 1}/${gates.length}` }
-      } else if (p === 'enter') { target = doors.museum; text = 'Enter Crystal Bridges on foot · Authorized handling drill' }
+        if (p === 'mount') { target = this.layout.bikePark; text = 'Mount the trail bike' }
+        else { target = this.layout.gates[this.step]; text = this.api.vehicle !== 'Bike' ? 'Remount your bike' : this.step===0 ? `Greenway · Follow the marked trail past the courthouse · Gate 1/${this.layout.gates.length}` : `Greenway · Gate ${this.step + 1}/${this.layout.gates.length}` }
+      } else if (p === 'enter') { target = this.layout.doors.museum??null; text = 'Enter Crystal Bridges on foot · Authorized handling drill' }
       else if (p === 'collect') {
         target = counters.museum; text = this.exposure > .1 ? 'You are in sight! Move out of the amber cone' : 'Sneak to Pond at Dusk · Training copy · Avoid amber sightlines'
       } else if (p === 'leave') { target = exits.museum; text = 'Carry the training print to the street exit' }
-      else if (this.api.stars > 0) { target = receiver; text = 'Let patrol clear before meeting the gallery courier · Scheduled drill' }
+      else if (this.api.stars > 0) { target = this.layout.receiver; text = 'Let patrol clear before meeting the gallery courier · Scheduled drill' }
       else {
-        const egress = museumEgress(this.api)
-        target = egress ?? receiver
+        const egress = this.layout===originalMap?museumEgress(this.api):null
+        target = egress ?? this.layout.receiver
         text = egress ? 'Rejoin Museum Way for Motor Works' : 'Meet the gallery courier at Motor Works'
       }
       if (this.interior && !(k === 'heist' && this.interior === 'museum' && (p === 'collect' || p === 'leave'))) {
@@ -299,7 +324,7 @@ export class Activities {
     this.target = target; this.objective = text
     this.pin.visible = Boolean(target && (k || this.interior))
     if (target && this.pin.visible) {
-      this.pin.position.set(target.x, 0, target.z)
+      this.pin.position.set(target.x,this.interior?0:this.layout.ground(target.x,target.z),target.z)
       this.pinMat.color.set(k ? color[k] : '#f3cf88')
       this.posts.visible = k === 'race' && p === 'route' && !this.interior
       const radius = this.posts.visible ? 2.75 : k === 'delivery' && p === 'route' ? 3.4 : 1.25
@@ -323,25 +348,26 @@ export class Activities {
           this.offRide = correct ? 0 : this.offRide + dt
           if (this.offRide >= 18) this.fail(`The ${kind} was abandoned.`)
           else if (correct && !this.interior) {
-            if (k === 'race' && this.in(gates[this.step], 6.5)) {
+            if (k === 'race' && this.in(this.layout.gates[this.step], 6.5)) {
               this.step++
-              if (this.step === gates.length) this.finish(true, 'All four trail gates cleared.')
-              else this.api.toast(`Gate ${this.step}/${gates.length} • Keep north.`)
-            } else if (k === 'delivery' && this.in(market, 7) && Math.abs(this.api.speed) < 2) this.finish(true, 'Market order delivered intact.')
+              if (this.step === this.layout.gates.length) this.finish(true, 'All four trail gates cleared.')
+              else this.api.toast(`Gate ${this.step}/${this.layout.gates.length} • Keep north.`)
+            } else if (k === 'delivery' && this.in(this.layout.market, 7) && Math.abs(this.api.speed) < 2) this.finish(true, 'Market order delivered intact.')
           }
         }
       } else if ((p === 'collect' || p === 'leave') && this.interior === 'museum') {
         this.exposure = this.rooms.spotted(this.api.x, this.api.z, this.api.sneaking) ? this.exposure + dt : Math.max(0, this.exposure - dt * 2)
         if (this.exposure >= .85) this.fail('The gallery patrol identified you.')
-      } else if (p === 'escape' && !this.interior && this.api.stars === 0 && this.in(receiver, 7) && Math.abs(this.api.speed) < 2)
+      } else if (p === 'escape' && !this.interior && this.api.stars === 0 && this.in(this.layout.receiver, 7) && Math.abs(this.api.speed) < 2)
         this.finish(true, 'The gallery courier signed for the print. Drill complete.')
     }
     const tick = Math.floor(this.time * 8)
     if (tick !== this.displayTick || k !== this.job || p !== this.phase) {
       this.displayTick = tick; this.refresh()
       for (let i = 0; i < this.markers.length; i++) {
-        const m = this.markers[i], pos = i === 3 ? board : starts[jobs[i]]
+        const m = this.markers[i], pos = i === 3 ? this.layout.board : this.layout.starts[jobs[i]]
         m.visible = !this.interior && !this.job && this.in(pos, 120)
+        if(m.visible)m.position.y=this.layout.ground(pos.x,pos.z)
         if (m.visible) m.rotation.y = Math.atan2(this.api.x - pos.x, this.api.z - pos.z)
       }
     }
@@ -369,14 +395,14 @@ export class Activities {
     if (validJob(k)) {
       this.previous = this.job = k
       this.phase = k === 'heist' ? (d.phase === 'escape' || d.phase === 'collect' || d.phase === 'leave' ? d.phase : 'enter') : d.phase === 'route' ? 'route' : 'mount'
-      this.left = finite(d.left, total[k], 0, total[k]); this.step = Math.floor(finite(d.step, 0, 0, gates.length - 1))
+      this.left = finite(d.left, total[k], 0, total[k]); this.step = Math.floor(finite(d.step, 0, 0, this.layout.gates.length - 1))
       this.offRide = finite(d.offRide, 0, 0, 18); this.exposure = finite(d.exposure, 0, 0, .85)
       this.taken = k === 'heist' && (this.phase === 'leave' || this.phase === 'escape')
       if (this.phase === 'mount') {
-        const point = k === 'race' ? bikePark : carPark
+        const point = k === 'race' ? this.layout.bikePark : this.layout.carPark
         this.api.offerVehicle(k === 'race' ? 'Bike' : 'Courier', point.x, point.z, k === 'race' ? Math.PI : Math.PI / 2)
-      } else if (k === 'heist' && this.phase === 'escape' && !this.interior && !hasSavedVehicle && this.in(getawayPark, 30)) {
-        this.api.offerVehicle('Wagon', getawayPark.x, getawayPark.z, 0)
+      } else if (k === 'heist' && this.phase === 'escape' && !this.interior && !hasSavedVehicle && this.in(this.layout.getawayPark, 30)) {
+        this.api.offerVehicle('Wagon', this.layout.getawayPark.x, this.layout.getawayPark.z, 0)
       }
     }
     this.rooms.update(this.time, this.api.sneaking, this.taken); this.refresh()

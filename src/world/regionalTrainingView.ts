@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import {regionalTrainingSite, type RegionalTraining} from '../systems/regionalTraining'
+import type {RegionalTraining} from '../systems/regionalTraining'
 
 const crateMaterial = new THREE.MeshLambertMaterial()
 const indicatorMaterial = new THREE.MeshLambertMaterial({emissive: 0x7a8f87, emissiveIntensity: .32})
@@ -49,14 +49,14 @@ export class RegionalTrainingView {
   }
 
   update(camera: CameraLocation, training: RegionalTraining, outdoor: boolean) {
-    const dx = regionalTrainingSite.x - camera.position.x
-    const dz = regionalTrainingSite.z - camera.position.z
+    const dx = training.site.x - camera.position.x
+    const dz = training.site.z - camera.position.z
     this.root.visible = outdoor && dx * dx + dz * dz < 74 * 74
     if (!this.root.visible) return
 
     this.hitCounts.frames = 0
     this.hitCounts.panels = 0
-    const {x, z} = regionalTrainingSite
+    const {x, z} = training.site
     const y = this.groundAt(x, z)
     this.instance('frames', colors.canvas, x, y + .34, z, 1.25, .68, .87)
     this.instance('frames', colors.cream, x, y + .72, z, 1.34, .12, .94)
