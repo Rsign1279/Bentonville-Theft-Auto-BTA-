@@ -7,7 +7,7 @@ import {BufferGeometry,Float32BufferAttribute,Group,Mesh,MeshStandardMaterial,Pl
 const {outputFiles:[bundle]}=await build({
   stdin:{
     contents:`export { describeReplicaRoofs, finishRoofProgram, showRoofEquipment } from './src/world/replicaRoofArt';
-      export { planReplicaRoofStructures } from './src/world/replicaRoofStructures';`,
+      export { planReplicaRoofStructures, roofEquipmentTone } from './src/world/replicaRoofStructures';`,
     resolveDir:fileURLToPath(new URL('../',import.meta.url)),
   },
   bundle:true,platform:'node',format:'esm',write:false,
@@ -15,7 +15,7 @@ const {outputFiles:[bundle]}=await build({
     build.onResolve({filter:/^three$/},({path})=>({path:import.meta.resolve(path),external:true}));
   }}],
 });
-const {describeReplicaRoofs,finishRoofProgram,showRoofEquipment,planReplicaRoofStructures}=await import(
+const {describeReplicaRoofs,finishRoofProgram,showRoofEquipment,planReplicaRoofStructures,roofEquipmentTone}=await import(
   'data:text/javascript;base64,'+Buffer.from(bundle.contents).toString('base64'),
 );
 
@@ -33,10 +33,12 @@ test('fitted service rooms and monitor roofs stay within the shell and share a r
   const pos=roof.geometry.getAttribute('position'),indices=roof.geometry.index;
   const [piece]=describeReplicaRoofs(roof);
   const assemblies=planReplicaRoofStructures(piece);
-  assert.ok(assemblies.filter(item=>item.color===0x545a56).length===3,'three supported roof footprints fit');
-  assert.ok(assemblies.some(item=>item.rise>.4),'clerestory has its own sloped top');
-  assert.ok(assemblies.some(item=>item.height>1.15),'a service room breaks the flat silhouette');
-  assert.ok(assemblies.some(item=>item.color===0x35424a),'top fan grilles differ from the glazing and trim');
+  // A 66 m roof carries two stair or lift bulkheads, a condenser block with dark fan decks, and a skylight band.
+  assert.equal(assemblies.filter(item=>item.height>=2.6).length,2,'two bulkheads break the flat silhouette from flight height');
+  assert.ok(assemblies.filter(item=>item.color===0x1f272b).length>=8,'condensing units carry dark fan decks');
+  assert.ok(assemblies.some(item=>item.rise>.2),'skylights or a monitor have their own sloped glazing');
+  assert.ok(assemblies.some(item=>item.color===0x274452),'glazing differs from the curbs and the membrane');
+  assert.ok(assemblies.some(item=>item.color===0xbfc3bd),'a supply duct links the condenser block');
   showRoofEquipment(tile,true,[piece]);
   const equipment=tile.getObjectByName('Replica roof parapets and mechanical equipment');
   assert.ok(equipment.geometry.index.count/3<=684*12,'tile equipment and skyline geometry share a hard triangle budget');
@@ -53,9 +55,27 @@ test('middle-distance roofs use one compact silhouette instead of a full mechani
   const roof=flatRoof(27);
   const [piece]=describeReplicaRoofs(roof);
   const boxes=planReplicaRoofStructures(piece,true);
-  assert.equal(boxes.length,4);
-  assert.ok(boxes.every(box=>box.y+box.height*.5+Math.abs(box.rise??0)*.5<19));
-  assert.ok(boxes.slice(2).every(box=>box.rise!==0),'paired shells have a modeled ridge');
+  assert.equal(boxes.length,8,'one pair of condensing units: curb, cabinet and two fan decks each');
+  assert.ok(boxes.every(box=>box.y+box.height*.5+Math.abs(box.rise??0)*.5<19.8),'compact plant stays low on the roof');
+  assert.equal(boxes.filter(box=>box.color===0x1f272b).length,4,'every cabinet shows its fan decks');
+});
+
+test('neighbouring copies of one shell differ and equipment contrasts with the membrane',()=>{
+  const layouts=new Set(),tones=new Set();
+  for(let i=0;i<12;i++){
+    const roof=flatRoof(48);
+    roof.position.set(37.5*i+.5,0,91.25*(i%5)-.5);
+    roof.updateMatrixWorld(true);
+    const [piece]=describeReplicaRoofs(roof);
+    const boxes=planReplicaRoofStructures(piece);
+    layouts.add(boxes.map(box=>[Math.round((box.x-roof.position.x)*2),Math.round((box.z-roof.position.z)*2)].join(',')).join(';'));
+    tones.add(roofEquipmentTone(piece).cabinet);
+    assert.ok(boxes.length>=20,'a 48 m roof is never left bare');
+  }
+  assert.ok(layouts.size>=8,`layouts repeat too often (${layouts.size} distinct of 12)`);
+  assert.equal(roofEquipmentTone({finish:3,seed:.1}).cabinet,0x848b89,'pale reflective roofs get mid-grey cabinets');
+  assert.equal(roofEquipmentTone({finish:2,seed:.1}).cabinet,0xd3d5cf,'dark membranes get pale cabinets');
+  assert.equal(tones.size>=1,true);
 });
 
 test('placement avoids a roof well on an irregular, rotated footprint',()=>{

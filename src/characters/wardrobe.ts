@@ -60,7 +60,9 @@ export class ReplicaWardrobe {
   private readonly euler=new T.Euler(0,0,0,'YXZ');
   private readonly rotation=new T.Quaternion();
   private readonly tint=new T.Color();
-  private cap?:ReturnType<typeof leadCap>;
+  /** The player's and one other lead's caps (companion, remote or cinematic lead). */
+  private readonly caps:ReturnType<typeof leadCap>[]=[];
+  private capCount=0;
   private count=0;
 
   constructor(){
@@ -72,7 +74,7 @@ export class ReplicaWardrobe {
     this.mesh.count=0;
   }
 
-  begin(){this.count=0;if(this.cap)this.cap.visible=false}
+  begin(){this.count=0;this.capCount=0;for(const cap of this.caps)cap.visible=false}
 
   add(anchor:AnchorPose,scale:number,seed:number,color=colors[seed%colors.length]){
     const index=this.count;
@@ -87,8 +89,10 @@ export class ReplicaWardrobe {
   }
 
   addLeadCap(anchor:AnchorPose,scale:number,color:number){
-    if(!this.cap){this.cap=leadCap();this.mesh.add(this.cap)}
-    const cap=this.cap;
+    if(this.capCount>=2)return;
+    let cap=this.caps[this.capCount];
+    if(!cap){cap=leadCap();this.caps.push(cap);this.mesh.add(cap)}
+    this.capCount++;
     cap.position.set(anchor.x,anchor.y,anchor.z);
     cap.rotation.set(anchor.pitch,anchor.yaw,anchor.roll,'YXZ');
     cap.scale.setScalar(scale);
@@ -98,7 +102,7 @@ export class ReplicaWardrobe {
 
   finish(){
     this.mesh.count=this.count;
-    this.mesh.visible=this.count>0||this.cap?.visible===true;
+    this.mesh.visible=this.count>0||this.capCount>0;
     if(!this.count)return;
     this.mesh.instanceMatrix.clearUpdateRanges();
     this.mesh.instanceMatrix.addUpdateRange(0,this.count*16);
@@ -111,8 +115,7 @@ export class ReplicaWardrobe {
   }
 
   dispose(){
-    this.cap?.geometry.dispose();
-    this.cap?.material.dispose();
+    for(const cap of this.caps){cap.geometry.dispose();cap.material.dispose()}
     this.mesh.removeFromParent();
     this.mesh.geometry.dispose();
     this.mesh.material.dispose();

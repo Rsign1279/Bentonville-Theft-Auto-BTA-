@@ -1,0 +1,92 @@
+// Pass 8: on the replica's software Ultra path the companion, other leads and officers wear the
+// baked rigs (with their own pack and cap) instead of the box-built primitive body. Every avatar
+// hair style maps to a baked body. Runs the real SkinnedActors on the baked assets in Node.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {build} from 'esbuild';
+import {install,settle} from './bench/stubs.mjs';
+
+install();
+const root=new URL('..',import.meta.url).pathname;
+const {outputFiles}=await build({stdin:{contents:`
+  export * as T from 'three';
+  export {createSkinnedActors,softwareRigAllowed} from './src/characters/index';
+  export {appearanceFor} from './src/characters/appearance';
+  export {characterBudget,realismBudget} from './src/core/graphics';
+  export {Ped} from './src/entities/ped';
+  export {Player} from './src/entities/player';
+  export {Companion} from './src/entities/companion';
+  export {leadLooks} from './src/entities/leadLooks';
+  export {avatarAppearance,encodeAvatar} from './src/entities/avatars';
+`,resolveDir:root,loader:'ts'},bundle:true,platform:'node',format:'esm',write:false,
+define:{'import.meta.env.BASE_URL':'"/"'}});
+const {T,createSkinnedActors,softwareRigAllowed,appearanceFor,characterBudget,realismBudget,Ped,Player,Companion,leadLooks,avatarAppearance,encodeAvatar}=
+  await import('data:text/javascript;base64,'+Buffer.from(outputFiles[0].text).toString('base64'));
+const variants=JSON.parse(readFileSync(new URL('../public/characters/manifest.json',import.meta.url),'utf8')).variants;
+
+test('software rigs: ambient walkers always, leads and officers only with the lead budget, never while knocked down',()=>{
+  const ped=(fields={})=>Object.assign(new Ped(1),fields);
+  assert.equal(softwareRigAllowed(ped(),false),true);
+  assert.equal(softwareRigAllowed(ped({hero:true}),false),false);
+  assert.equal(softwareRigAllowed(ped({cop:true}),false),false);
+  assert.equal(softwareRigAllowed(ped({hero:true}),true),true);
+  assert.equal(softwareRigAllowed(ped({cop:true}),true),true);
+  for(const down of [{stun:1},{streetFall:.5},{streetDizzy:true},{impact:{lift:0,roll:0,pitch:0,spin:0}}]){
+    assert.equal(softwareRigAllowed(ped({hero:true,...down}),true),false);
+    assert.equal(softwareRigAllowed(ped(down),true),false);
+  }
+});
+
+test('every avatar hair style dresses a baked body; rounded curls wear the curly body',()=>{
+  const id=hair=>variants[appearanceFor({seed:5,lead:{jacket:0x385968,trousers:0x314259,hairStyle:hair}},variants).variant];
+  assert.equal(id('short').id,'m_casual_lead');
+  assert.equal(id(undefined).id,'m_casual_lead');
+  assert.equal(id('long').id,'f_casual_lead');
+  assert.equal(id('tied').id,'f_casual_lead');
+  assert.match(id('curly').hair,/afro/);
+  assert.equal(id('curly').sex,'male');
+});
+
+test('the replica software Ultra crowd draws the companion, an officer and a curly-haired player on rigs',async()=>{
+  const budget=characterBudget(realismBudget('ultra',true,false),'ultra',true,false,true);
+  assert.ok(budget.characters.playerRig);
+  const scene=new T.Scene();
+  const actors=createSkinnedActors({scene,renderer:null,budget,baseUrl:'/',ground:()=>0,reducedMotion:()=>false,
+    ambientOnly:true,replica:true});
+  for(let i=0;i<200&&!actors.stats().ready;i++){await settle();await new Promise(r=>setTimeout(r,5))}
+  assert.ok(actors.stats().ready,'assets loaded headless');
+  const camera=new T.PerspectiveCamera(60,16/9,.1,500);
+  camera.position.set(0,1.6,0);camera.lookAt(0,1.6,10);camera.updateMatrixWorld(true);
+  const companion=new Companion({...leadLooks.samantha});
+  Object.assign(companion,{x:1,z:6,yaw:0});
+  const capped=new Companion({...avatarAppearance(encodeAvatar({body:1,face:0,hair:0,skin:2,outfit:0}))});
+  Object.assign(capped,{x:-1,z:7,yaw:0});
+  const officer=Object.assign(new Ped(3),{cop:true,x:-2,z:9,yaw:0});
+  const behind=Object.assign(new Companion({...leadLooks.raul}),{x:0,z:-8,yaw:0});
+  const knocked=Object.assign(new Companion({...leadLooks.raul}),{x:2,z:5,yaw:0,stun:2});
+  const player=new Player();
+  player.setAppearance?.(avatarAppearance(encodeAvatar({body:1,face:0,hair:3,skin:2,outfit:3})));
+  player.x=0;player.z=3;
+  const counts=new Map();
+  const wardrobe=scene.getObjectByName('Replica canvas day packs');
+  assert.ok(wardrobe,'the replica wardrobe batch exists');
+  let packs=0,caps=0;
+  try{
+    for(let f=0;f<20;f++){
+      actors.begin(camera,1/60,f);
+      for(const [name,ped] of Object.entries({companion,capped,officer,behind,knocked})){
+        if(actors.drawPed(ped,{x:ped.x,y:0,z:ped.z,yaw:0,key:ped}))counts.set(name,(counts.get(name)??0)+1);
+      }
+      const rig=player.gait.rig({x:player.x,y:0,z:player.z,yaw:0,ground:0},1,player.appearance);
+      if(actors.drawPlayer(player,rig))counts.set('player',(counts.get('player')??0)+1);
+      actors.finish();
+      packs=wardrobe.count;caps=wardrobe.children.filter(c=>c.visible).length;
+    }
+  }finally{actors.dispose()}
+  for(const name of ['companion','capped','officer','player'])assert.ok((counts.get(name)??0)>15,`${name} drawn on a rig (${counts.get(name)??0})`);
+  assert.equal(counts.get('behind')??0,0,'a lead out of view keeps no software rig');
+  assert.equal(counts.get('knocked')??0,0,'a knocked-out lead keeps the scripted tumble');
+  assert.ok(caps>=1,`the capped lead wears the trail cap (${caps})`);
+  assert.ok(packs>=1,`a lead with a backpack wears it (${packs})`);
+});

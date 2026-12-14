@@ -17,7 +17,50 @@ export const homeStyles=[
   {wall:0xab9d89,trim:0xd1c6b4,door:0x545a52,roof:0x545a55,finish:4,eave:.43,pitch:.45,hip:.39,
     windows:'ribbon',garage:'flush',cover:'shed',cladding:'corner'},
 ] as const;
-type HomeStyle=typeof homeStyles[number];
+type BaseStyle=typeof homeStyles[number];
+type HomeStyle=Omit<BaseStyle,'wall'|'trim'|'door'|'roof'>&{
+  wall:number;trim:number;door:number;roof:number;shutters:boolean;planting:boolean;
+};
+
+// Repeated survey shells share five structural types. Paint, roofing, doors
+// and shutters are chosen separately so neighbouring copies read as distinct
+// homes from the street and from above.
+const brickWalls=[0x945a49,0x8a4f3f,0xa0705a,0x7d5546,0xb08a6e,0x9c6650,0x84604f] as const;
+const sidingWalls=[0x647e89,0xa69a78,0xb0bcb4,0xab9d89,0xd8d2c0,0x8c9a7c,0x6f7f6a,0xc9b48a,
+  0x5d6b78,0xe3dfd2,0x9a7b62,0x7a8f96,0xb7a58f,0xa9b7a0,0x8e6f5e,0xc4c8c2] as const;
+const lightTrims=[0xe9e4d6,0xe3d8b9,0xf0ede4,0xd1c6b4] as const;
+const darkTrims=[0x3e3f3c,0x4d4a43,0x5d554a] as const;
+const frontDoors=[0x493328,0x50372c,0x3f4842,0x744233,0x2f3d52,0x7a2e2a,0x2f4a3a,0x2a2a2a,0x5a6a70] as const;
+const roofings=[0x373e44,0x504540,0x605048,0x545a55,0x666353,0x3d3a37,0x6a5a4c,0x5a6168,0x7a6e60,0x46504a] as const;
+const homeLooks=new Map<number,HomeStyle>();
+const lookHash=(id:number,salt:number)=>{
+  let v=Math.imul(id+salt*977+13,0x45d9f3b);
+  v=Math.imul(v^v>>>16,0x45d9f3b);
+  return (v^v>>>16)>>>0;
+};
+const luminance=(hex:number)=>((hex>>16&255)*.299+(hex>>8&255)*.587+(hex&255)*.114)/255;
+
+/** Stable per-home finishes on top of the shared structural style. */
+export function homeStyle(door:Pick<Door,'id'>):HomeStyle{
+  const known=homeLooks.get(door.id);
+  if(known)return known;
+  const base=homeStyles[door.id%homeStyles.length];
+  const pick=<T>(list:readonly T[],salt:number)=>list[lookHash(door.id,salt)%list.length];
+  // Keep about one in five on the authored base finish.
+  const authored=lookHash(door.id,1)%5===0;
+  const wall=authored?base.wall:pick(base.cladding==='masonry'?brickWalls:sidingWalls,2);
+  const light=luminance(wall)>.62;
+  const trim=authored?base.trim:light&&lookHash(door.id,3)%3===0?pick(darkTrims,4):
+    base.cladding==='masonry'?pick([base.trim,0xd1c6b4,0xe3d8b9],4):pick(lightTrims,4);
+  const look:HomeStyle={...base,wall,trim,
+    door:authored?base.door:pick(frontDoors,5),
+    roof:authored?base.roof:pick(roofings,6),
+    shutters:base.windows==='shutters'||
+      (base.windows!=='picture'&&base.windows!=='ribbon'&&lookHash(door.id,7)%3===0),
+    planting:lookHash(door.id,8)%4!==0};
+  homeLooks.set(door.id,look);
+  return look;
+}
 
 type Wall={a:Vector3;tx:number;tz:number;nx:number;nz:number;length:number};
 type Aperture={left:number;right:number;bottom:number;top:number;kind:'door'|'garage'|'window'};
@@ -156,7 +199,7 @@ export class ResidentialFronts {
     }).sort((a,b)=>
       Math.abs((x-a.a.x)*a.nx+(z-a.a.z)*a.nz)-Math.abs((x-b.a.x)*b.nx+(z-b.a.z)*b.nz))[0];
     if(!front)return false;
-    const style=homeStyles[door.id%homeStyles.length];
+    const style=homeStyle(door);
     const wallSet=walls.length<=8?walls:[front,...walls.filter(wall=>wall!==front&&wall.length>=5).slice(0,4)];
     const ground=y-.03;
     const height=roof-y;
@@ -189,6 +232,7 @@ export class ResidentialFronts {
         if(window.top-window.bottom>.50&&features.every(opening=>window.right+.22<opening.left||window.left-.22>opening.right||window.bottom>.17+opening.top))features.push(window);
       }
       this.clad(wall,ground,top,style,door.id,features);
+      if(street&&style.planting)this.planting(wall,ground,features,door.id);
       for(const aperture of features){
         if(aperture.kind!=='door'){
           this.aperture(wall,aperture,style,street&&features.some(opening=>opening.kind!=='window'&&
@@ -235,6 +279,53 @@ export class ResidentialFronts {
     if(style.cladding==='framed'||style.cladding==='banded'||style.cladding==='corner'){
       const width=style.cladding==='corner'?.19:.13;
       for(const x of [0,length-width])this.pane(wall,x,x+width,ground+.31,top-.15,jambDepth+.018,0,style.trim);
+    }
+  }
+
+  /** Foundation beds: mulch strip and a bumpy row of evergreen shrubs along
+   * the street wall, clear of the entry, porch posts and garage apron. They
+   * share the facade draw and stay below the window sills. */
+  private planting(wall:Wall,ground:number,features:readonly Aperture[],id:number){
+    const {length}=wall;
+    const blocked=features.filter(({kind})=>kind!=='window')
+      .map(({left,right,kind})=>kind==='door'?[left-1.35,right+1.35]:[left-.55,right+.55]);
+    const sill=Math.min(...features.filter(({kind})=>kind==='window').map(({bottom})=>bottom),ground+1.1);
+    const runs:[number,number][]=[];
+    let start=.35;
+    for(const [left,right] of blocked.sort((a,b)=>a[0]-b[0])){
+      if(left-start>1.1)runs.push([start,left]);
+      start=Math.max(start,right);
+    }
+    if(length-.35-start>1.1)runs.push([start,length-.35]);
+    const greens=[0x3a5530,0x46653a,0x2f4a2b,0x56703f,0x3f5d3d];
+    for(const [from,to] of runs){
+      const bed=1.05+(lookHash(id,11)%3)*.12;
+      // Dark mulch reads as a bed line at street distance.
+      this.face(wall,[[from-.05,ground+.035,faceDepth],[from-.05,ground+.035,bed+.12],
+        [to+.05,ground+.035,bed+.12],[to+.05,ground+.035,faceDepth]],4,0x4a3b2e);
+      const count=Math.max(1,Math.round((to-from)/1.05));
+      const pitch=(to-from)/count;
+      for(let i=0;i<count;i++){
+        const seed=lookHash(id*31+i,12);
+        const a=from+i*pitch+.04,b=from+(i+1)*pitch-.04;
+        const height=Math.min(sill-.05-ground,.52+(seed%5)*.07);
+        if(height<.3)continue;
+        const y0=ground-.3,y1=ground+height,shoulder=ground+height*.58;
+        const front=bed-.06*(seed%3),back=faceDepth+.02;
+        const color=greens[seed%greens.length];
+        const inset=Math.min(.16,(b-a)*.18);
+        // Lower skirt, rounded upper shoulder, top and both ends.
+        this.face(wall,[[a,y0,front],[b,y0,front],[b,shoulder,front],[a,shoulder,front]],4,color);
+        this.face(wall,[[a,shoulder,front],[b,shoulder,front],[b-inset,y1,front-.28],[a+inset,y1,front-.28]],4,color);
+        this.face(wall,[[a+inset,y1,front-.28],[b-inset,y1,front-.28],[b-inset,y1,back],[a+inset,y1,back]],4,color);
+        for(const [edge,lip] of [[a,inset],[b,-inset]] as const){
+          const outline:[number,number,number][]=[[edge,y0,back],[edge,y0,front],[edge,shoulder,front],[edge+lip,y1,front-.28],[edge+lip,y1,back]];
+          // Two quads keep the end cap as indexed faces in the shared batch.
+          const pts=edge===a?outline:outline.slice().reverse();
+          this.face(wall,[pts[0],pts[1],pts[2],pts[4]],4,color);
+          this.face(wall,[pts[2],pts[3],pts[4],pts[4]],4,color);
+        }
+      }
     }
   }
 
@@ -297,7 +388,7 @@ export class ResidentialFronts {
       const y=style.windows==='craftsman'?top-.44:bottom+(top-bottom)*.48;
       this.pane(wall,left+.035,right-.035,y-.015,y+.015,.074,0,style.trim);
     }
-    if(style.windows==='shutters'&&!tight&&left>.28&&right<wall.length-.28){
+    if(style.shutters&&!tight&&left>.28&&right<wall.length-.28){
       for(const [a,b] of [[left-.24,left-.065],[right+.065,right+.24]]){
         this.pane(wall,a,b,bottom+.02,top-.025,faceDepth+.02,3,style.door);
         this.pane(wall,a,b,bottom+.37,bottom+.408,jambDepth-.005,0,style.door);

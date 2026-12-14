@@ -55,6 +55,17 @@ export function posesThisFrame(rate:1|2|3,frame:number,slot:number,continuing:bo
   return !continuing||inView&&(!wasInView||rate===1||(frame+slot)%rate===0);
 }
 
+/**
+ * Whether the software (SwiftShader) path may put this person on a rig. Ambient walkers always may.
+ * With the replica's lead rig budget, the companion, remote leads, cinematic leads and officers do too,
+ * instead of falling back to the box-built primitive body; knocked-down or struck people keep the
+ * scripted primitive tumble because software rigs carry no ragdoll.
+ */
+export function softwareRigAllowed(ped:Pick<Ped,'hero'|'cop'|'stun'|'streetFall'|'streetDizzy'|'impact'>,leads:boolean){
+  if(ped.stun>0||ped.streetFall||ped.streetDizzy||ped.impact)return false;
+  return leads||!ped.hero&&!ped.cop;
+}
+
 type Pending={ped:Ped;palette?:PedPose['palette']};
 type Heroic=Ped&{heroAppearance?:LeadAppearance};
 
@@ -176,14 +187,16 @@ export class SkinnedActors implements SkinnedActorsHook {
 
   drawPed(ped:Ped,pose:PedPose){
     if(!ped.active||ped.rider)return false;
-    if(this.context.ambientOnly&&(ped.hero||ped.cop||ped.stun>0||ped.streetFall||ped.streetDizzy||ped.impact))return false;
+    const software=!!this.context.ambientOnly;
+    if(software&&!softwareRigAllowed(ped,!!this.budget.characters.playerRig))return false;
     const key=pose.key??ped;
     const slot=this.assigner.slotFor(key);
     const tumbling=slot!==undefined&&!!this.rigs[slot]?.ragdoll;
     // A ragdoll's get-up crouches; it keeps the rig through it.
     if(ped.crouch&&!tumbling)return false;
     const cls:SlotClass=tumbling?0:ped.hero||ped.cop?1:2;
-    const claimed=this.claim(key,pose.x,pose.y,pose.z,cls,{ped,palette:pose.palette});
+    // On software a lead or officer holds a rig only while on screen, like the player.
+    const claimed=this.claim(key,pose.x,pose.y,pose.z,cls,{ped,palette:pose.palette},software&&cls===1);
     if(!claimed)return false;
     const {rig,distance,inView}=claimed;
     const d=this.drive;
@@ -207,10 +220,14 @@ export class SkinnedActors implements SkinnedActorsHook {
     if(rig.ragdoll&&this.ragdoll&&!this.ragdoll.step(rig,this.dt))rig.ragdoll=false;
     rig.drawnFrame=this.frame;
     this.blob(rig,pose.x,d.y,pose.z,pose.yaw,down||fall>0?1.45:1);
-    if(this.wardrobe&&inView&&distance<28&&!ped.cop&&!ped.hero&&!down&&!fall&&!rig.ragdoll){
-      const seed=seedFor(key,ped);
-      if(seed%5<3&&rig.anchor('spine_03',this.wardrobeAnchor))
-        this.wardrobe.add(this.wardrobeAnchor,rig.appearance?.scale??1,seed);
+    if(this.wardrobe&&inView&&distance<28&&!ped.cop&&!down&&!fall&&!rig.ragdoll){
+      const scale=rig.appearance?.scale??1;
+      const look=ped.hero?(ped as Heroic).heroAppearance:undefined;
+      if(look)this.dressLead(rig,look,scale);
+      else{
+        const seed=seedFor(key,ped);
+        if(seed%5<3&&rig.anchor('spine_03',this.wardrobeAnchor))this.wardrobe.add(this.wardrobeAnchor,scale,seed);
+      }
     }
     return true;
   }
@@ -242,24 +259,26 @@ export class SkinnedActors implements SkinnedActorsHook {
     const software=!!this.context.ambientOnly;
     if(software&&!this.budget.characters.playerRig)return false;
     const look=gait.appearance;
-    // The baked leads cover short and long hair. Keep the styled primitive
-    // silhouettes for custom avatar curls or tied hair on the software path.
-    if(software&&(look.hairStyle==='curly'||look.hairStyle==='tied'))return false;
+    // Every avatar hair style has a baked body: short cut and cap (male lead), long and tied
+    // (the ponytail lead), rounded curls (the afro body; see appearance.ts).
     const claimed=this.claim(player,gait.x,gait.y,gait.z,0,{ped:player},software);
     if(!claimed)return false;
     const {rig}=claimed;
     const drawn=driver.draw(rig,player,gait,rig.drawnFrame===this.frame-1?this.dt:0,this.time);
     if(drawn){
       rig.drawnFrame=this.frame;this.playerDrawn=true;
-      if(this.wardrobe){
-        const scale=rig.appearance?.scale??1;
-        if(look.backpack!==false&&rig.anchor('spine_03',this.wardrobeAnchor))
-          this.wardrobe.add(this.wardrobeAnchor,scale,0,look.pack);
-        if((look.hairStyle===undefined||look.hairStyle==='cap')&&rig.anchor('head',this.wardrobeAnchor))
-          this.wardrobe.addLeadCap(this.wardrobeAnchor,scale,look.cap);
-      }
+      if(this.wardrobe)this.dressLead(rig,look,rig.appearance?.scale??1);
     }
     return drawn;
+  }
+
+  /** A lead's own day pack and trail cap ride the animated spine and head. */
+  private dressLead(rig:Rig,look:LeadAppearance,scale:number){
+    const wardrobe=this.wardrobe!;
+    if(look.backpack!==false&&rig.anchor('spine_03',this.wardrobeAnchor))
+      wardrobe.add(this.wardrobeAnchor,scale,0,look.pack);
+    if((look.hairStyle===undefined||look.hairStyle==='cap')&&rig.anchor('head',this.wardrobeAnchor))
+      wardrobe.addLeadCap(this.wardrobeAnchor,scale,look.cap);
   }
 
   anchor(key:ActorKey,bone:CharacterBone,out:AnchorPose){

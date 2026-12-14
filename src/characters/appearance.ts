@@ -5,6 +5,8 @@
 /** The fields of one manifest variant that appearance needs. */
 export type VariantInfo=Readonly<{
   id:string;roles:readonly string[];sex:string;age:string;height:number;
+  /** The baked hair mesh (short02, ponytail01, afro01...). */
+  hair?:string;
   /** sRGB hex strings by region name: skin, top, bottom, shoes, hair, outer. */
   tints:Readonly<Record<string,string>>;
 }>;
@@ -97,6 +99,12 @@ function pickVariant(request:AppearanceRequest,variants:readonly VariantInfo[]){
   }
   if(request.lead){
     const style=request.lead.hairStyle;
+    // Rounded curls wear the baked afro body (its top and trousers take the lead's colours);
+    // the lead bodies only carry a short cut and a ponytail.
+    if(style==='curly'){
+      const curls=variants.findIndex(v=>v.sex==='male'&&/afro/.test(v.hair??''));
+      if(curls>=0)return curls;
+    }
     const female=style==='long'||style==='tied';
     const leads=ids('lead').filter(i=>(variants[i].sex==='female')===female);
     if(leads.length)return leads[0];
