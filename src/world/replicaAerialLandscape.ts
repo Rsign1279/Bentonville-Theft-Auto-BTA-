@@ -296,6 +296,7 @@ export function buildArcadeAirfieldLandscape(x:number,z:number,ground:number,apr
       return Math.hypot(gx-rx,gz-rz)<width*.5+6.5;
     }))return;
     const species=Math.floor(variant()*5),angle=variant()*Math.PI;
+    scale*=.8+((Math.imul(Math.round(gx*7.3),73856093)^Math.imul(Math.round(gz*7.3),19349663))>>>0)%1000/1000*.5;
     const y=meshHeight(gx,gz);
     card(gx,y,gz,scale,species,angle,false);
     card(gx,y,gz,scale,species,angle+Math.PI*.5,false);

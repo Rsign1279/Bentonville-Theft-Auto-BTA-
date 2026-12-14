@@ -293,7 +293,7 @@ const terrainGrade = (hasPhoto:boolean) => `
     asphalt=mix(asphalt,mix(vec3(.047,.047,.045),vec3(.098,.094,.086),patchiness*.42+region*.58),coverLift);
     concrete=mix(concrete,mix(vec3(.129,.134,.119),vec3(.204,.189,.152),region*.77+patchiness*.23),coverLift);
     gravel=mix(gravel,mix(vec3(.128,.089,.058),vec3(.186,.141,.095),patchiness),coverLift);
-    turf=mix(turf,mix(vec3(.060,.109,.038),vec3(.139,.175,.062),region*.65+surfaceLight*.35),coverLift);
+    turf=mix(turf,mix(vec3(.082,.150,.036),vec3(.170,.236,.058),region*.45+surfaceLight*.35+patchiness*.20),coverLift);
     turf=mix(turf,mix(vec3(.039,.066,.024),vec3(.094,.099,.031),patchiness),understory*.68);
     vec3 mineral = mix(asphalt,concrete,mix(smoothstep(.14,.53,orthoLight),pavedSignal,coverLift*.86));
     diffuseColor.rgb = mix(mix(mineral,gravel,soil),turf,liveGrass);
@@ -410,11 +410,13 @@ function surfaceColor(near:boolean){return `
   vec3 mineralEdge=mix(roadside,gravel,smoothstep(.58,.84,surfaces.b));
   mineralEdge=mix(mineralEdge,gravel*.87,mappedSoil);
   vec3 mapped=mix(mix(mineralEdge,garden,planted),paved,surfaces.r);
-  vec3 managedGrass=turf*(.94+.10*region+.09*patchiness+mow*.066*grainView);
+  float turfFine=mix(.5,coverNoise(replicaGroundPoint*.53+3.7),1.0-smoothstep(.9,3.2,pixelMetres));
+  vec3 managedGrass=turf*(.97+.04*region+.035*patchiness+.035*turfFine+mow*.05*grainView);
+  managedGrass*=vec3(.98,1.04,.93);
   float wornYard=smoothstep(.70,.80,coverNoise(replicaGroundPoint*.085+7.0))*coverLift;
-  managedGrass=mix(managedGrass,mix(vec3(.205,.158,.098),vec3(.150,.118,.074),patchiness),wornYard*.74);
+  managedGrass=mix(managedGrass,mix(vec3(.205,.158,.098),vec3(.150,.118,.074),patchiness),wornYard*.30);
   float shadeBand=smoothstep(.05,.30,surfaces.b)*yard;
-  managedGrass*=1.0+coverLift*(.16*smoothstep(.55,.9,patchiness)-.26*shadeBand);
+  managedGrass*=1.0+coverLift*(.05*smoothstep(.55,.9,patchiness)-.10*shadeBand);
   managedGrass=mix(managedGrass,vec3(.085,.068,.040),yardFence*.88);
   mapped=mix(mapped,managedGrass,yard);
   vec3 accessPaving=mix(paved,max(concrete,vec3(.285,.262,.222)),step(.61,surfaces.g));
@@ -594,7 +596,7 @@ function patchGroundMaterial(material:MeshStandardMaterial,kind:ReplicaGroundKin
     }[kind];
     const macroScale=kind==='terrain'?'.091':'.064';
     const macroTint=kind==='terrain'? `
-        float parcelTones = mix(.88,1.12,replicaMottle);
+        float parcelTones = mix(.955,1.045,replicaMottle);
         diffuseColor.rgb *= mix(mix(.97,1.04,replicaMottle),parcelTones,liveGrass);` : `
         diffuseColor.rgb *= mix(.79,1.17,replicaMottle);`;
     const photoScale=kind==='asphalt'?'.40':kind==='concrete'||kind==='curb'?'.32':'.52';
