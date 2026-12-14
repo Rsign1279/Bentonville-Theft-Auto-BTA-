@@ -5,6 +5,7 @@ import {defaultLeadAppearance,drawLeadHair,type LeadAppearance} from './leadAppe
 import {pedestrianCycle,pedestrianStance,pedestrianStep} from './pedestrianMotion';
 import {drawRefinedPedestrian} from './refinedPedestrian';
 import type {AnchorPose,PedImpactPose} from '../core/realismHooks';
+import {HEAD,WAIST,limbIndex} from './struckLimbs';
 export const jackets=[0xe5933b,0xb8aaa0,0x456e70,0x995b50,0x7b8171,0xd0a568,0x69819a];
 export const skins=[0xb98260,0xdca783,0x966247,0xe3ba92,0xa16c4e];
 // A hero's curls, head and hands can consume eight round parts without face detail.
@@ -68,6 +69,9 @@ export class Ped {
     const grounded=near&&pace>.025&&!this.rider&&!this.crouch&&this.stun<=0&&this.streetFall===0&&m.remaining('sleeve')>=8;
     // A person walking under their own steam (not a pose driven by time) steps in time with the ground.
     const matched=pose.stride===undefined&&!this.rider?this.gaitSpeed:undefined;
+    // A struck person's loose limbs (impactCues StruckBody): they take over from the windmill.
+    const struck=this.impact,loose=struck?.limbs&&struck.limbs.weight>0?struck.limbs:undefined,lw=loose?loose.weight:0;
+    const wind=1-.7*lw;
     const swing=Math.sin(phase)*pace;
     let bob=Math.abs(Math.cos(phase))*pace*(grounded?.025:.045);
     if(matched!==undefined&&grounded){
@@ -107,11 +111,20 @@ export class Ped {
     }
     const detail=this.stun<=0&&pose.detail!==false&&m.claimFaceDetail?.(pose.x,pose.y+drop+1.67*height,pose.z);
     const lean=fall>0?(this.variant%2?-1:1)*fall*1.44:this.stun>0?1.15:(pose.roll??0)+shift.roll;
-    const struck=this.impact;
-    if(struck)m.at(pose.x+Math.cos(pose.yaw)*shift.hip,pose.y+drop+bob+struck.lift,pose.z-Math.sin(pose.yaw)*shift.hip,
-      pose.yaw+struck.spin,lean+struck.roll,(pose.pitch??0)+struck.pitch,height,width);
+    if(struck){
+      const bx=pose.x+Math.cos(pose.yaw)*shift.hip,by=pose.y+drop+bob+struck.lift,bz=pose.z-Math.sin(pose.yaw)*shift.hip;
+      const yaw=pose.yaw+struck.spin,roll=lean+struck.roll,pitch=(pose.pitch??0)+struck.pitch;
+      m.at(bx,by,bz,yaw,roll,pitch,height,width);
+      if(loose){
+        // The upper body bends over the hips and the head on the neck: their parts are drawn in those frames.
+        euler(bodyFrame,bx,by,bz,yaw,roll,pitch);
+        child(waistFrame,bodyFrame,0,1.1,0,height,width,loose.pitch[WAIST]*lw,loose.splay[WAIST]*lw);
+        child(headFrame,waistFrame,0,1.56,.02,height,width,loose.pitch[HEAD]*lw,loose.splay[HEAD]*lw);
+      }
+    }
     else m.at(pose.x+Math.cos(pose.yaw)*shift.hip,pose.y+drop+bob,pose.z-Math.sin(pose.yaw)*shift.hip,pose.yaw,lean,pose.pitch??0,height,width);
     m.part('box',0,.99,0,.35,.28,.24,pants);
+    if(loose)place(m,waistFrame,height,width);
     m.part('box',0,1.29,.007,.43,.46,.29,shirt,this.crouch?.24:0);
     if(detail&&!m.compactFaceDetail){
       for(let side=-1;side<=1;side+=2)m.part('round',side*.222,1.44,.007,.079,.090,.083,sleeveTint,0,0,side*.2);
@@ -127,6 +140,7 @@ export class Ped {
       m.part('box',.116,1.37,.154,.085,.021,.014,outfit.trim);
     }
     m.part('box',0,1.53,.025,.135,.1,.13,skin);
+    if(loose)place(m,headFrame,height,width);
     const bareHead=detail&&!this.hero&&!this.cop;
     if(detail)drawDetailedFace(m,{x:0,y:1.685,z:.04,yaw:0,roll:0,width:faceWidth,length:faceLength,
       skin,hair:looseHair?outfit.hair:bareHead?hairTint:undefined,bareHead,seed:this.variant,time,pace});
@@ -140,6 +154,7 @@ export class Ped {
       m.part('box',0,1.675,.165,.062,.065,.045,skin);
       drawFace(m,0,1.71,.174,(faceWidth+faceLength)/2,seed,this.stun>0?0:time);
     }
+    if(loose)place(m,waistFrame,height,width);
     if(this.hero&&outfit.backpack!==false){m.part('box',0,1.31,-.175,.325,.34,.14,outfit.pack);m.part('box',-.134,1.37,.147,.044,.32,.018,0x365155);m.part('box',.134,1.37,.147,.044,.32,.018,0x365155);m.part('box',0,1.36,-.253,.16,.055,.014,0xe6bd76)}
     if(this.cop)m.part('lamp',.12,1.395,.157,.052,.068,.012,0xf4c15b);
     let phone:PhoneProp|undefined;
@@ -150,15 +165,25 @@ export class Ped {
         m.segment('sleeve',x,step.kneeY,step.kneeZ,x,step.ankleY,step.ankleZ,.147,.157,pants);
         m.part('box',x,step.ankleY-.045,step.ankleZ+.052,.16,.115,.268,shoe,step.pitch,s*.071);
       }else{
-        const hip=this.rider?-.88+swing*s*.38:-s*swing*(this.crouch?.35:.72)-(this.crouch?.65:0),knee=this.rider?1.34:this.crouch?1.1:Math.max(0,-s*Math.cos(phase))*.94*pace;
+        let hip=this.rider?-.88+swing*s*.38:-s*swing*(this.crouch?.35:.72)*wind-(this.crouch?.65:0),knee=this.rider?1.34:this.crouch?1.1:Math.max(0,-s*Math.cos(phase))*.94*pace*wind;
+        if(loose){
+          const i=limbIndex('leg',s);
+          child(limbFrame,bodyFrame,s*.108,.92,0,height,width,0,loose.splay[i]*lw);place(m,limbFrame,height,width);
+          hip+=loose.pitch[i]*lw;knee+=loose.flex[i]*lw;
+        }
         const z1=-Math.sin(hip)*.39,y1=.92-Math.cos(hip)*.39,z2=z1-Math.sin(hip+knee)*.39,y2=y1-Math.cos(hip+knee)*.39;
         m.part('box',s*.108,(.92+y1)/2,z1/2,.17,.405,.195,pants,hip);
         m.part('box',s*.108,(y1+y2)/2,(z1+z2)/2,.14,.4,.155,pants,hip+knee);
         m.part('box',s*.109,y2-.045,z2+.052,.17,.115,.283,shoe);
       }
       const calling=pose.phone&&s===1;
-      const arm=calling?-1.13:this.rider?-1.04:s*swing*.62-(this.crouch?.4:.08)-ward*.99-fall*.36;
-      const bend=calling?-2.55:arm-(this.rider?.32:.33+pace*.49)-ward*.25,ay=1.447-Math.cos(arm)*.255,az=-Math.sin(arm)*.255;
+      let arm=calling?-1.13:this.rider?-1.04:s*swing*.62*wind-(this.crouch?.4:.08)-ward*.99-fall*.36,flex=0;
+      if(loose){
+        const i=limbIndex('arm',s);
+        child(limbFrame,waistFrame,s*.271,1.447,0,height,width,0,loose.splay[i]*lw);place(m,limbFrame,height,width);
+        arm+=loose.pitch[i]*lw;flex=loose.flex[i]*lw;
+      }
+      const bend=calling?-2.55:arm-(this.rider?.32:.33+pace*.49)-ward*.25-flex,ay=1.447-Math.cos(arm)*.255,az=-Math.sin(arm)*.255;
       const armShape=grounded?'sleeve':'box';
       m.part(armShape,s*.271,(1.447+ay)/2,az/2,.142,.27,.159,sleeveTint,arm);
       if(sleeves!==undefined){
@@ -181,4 +206,46 @@ export class Ped {
       }
     }
   }
+}
+
+/** A drawing frame for Models.at(): position and rotation (body to world, as a quaternion). */
+type Frame={x:number;y:number;z:number;qx:number;qy:number;qz:number;qw:number};
+const frame=():Frame=>({x:0,y:0,z:0,qx:0,qy:0,qz:0,qw:1});
+const bodyFrame=frame(),waistFrame=frame(),headFrame=frame(),limbFrame=frame();
+/** Sets f from Models.at()'s position and Euler angles (order YXZ: yaw, then pitch, then lean). */
+function euler(f:Frame,x:number,y:number,z:number,yaw:number,lean:number,pitch:number){
+  const c1=Math.cos(pitch/2),s1=Math.sin(pitch/2),c2=Math.cos(yaw/2),s2=Math.sin(yaw/2),c3=Math.cos(lean/2),s3=Math.sin(lean/2);
+  f.x=x;f.y=y;f.z=z;
+  f.qx=s1*c2*c3+c1*s2*s3;f.qy=c1*s2*c3-s1*c2*s3;f.qz=c1*c2*s3-s1*s2*c3;f.qw=c1*c2*c3+s1*s2*s3;
+}
+/** Rotates (x,y,z) by q into out. */
+function rotate(q:Frame,x:number,y:number,z:number,out:number[]){
+  const tx=2*(q.qy*z-q.qz*y),ty=2*(q.qz*x-q.qx*z),tz=2*(q.qx*y-q.qy*x);
+  out[0]=x+q.qw*tx+q.qy*tz-q.qz*ty;out[1]=y+q.qw*ty+q.qz*tx-q.qx*tz;out[2]=z+q.qw*tz+q.qx*ty-q.qy*tx;
+  return out;
+}
+const local=frame(),offset=[0,0,0];
+/**
+ * out = parent turned about the joint at (px,py,pz) (parent frame, before its scale) by
+ * Rz(splay)·Rx(pitch). The scale stays the parent's (sy up, sxz across): exact for an even
+ * scale, and the people's widths differ from their heights by a few per cent at most.
+ */
+function child(out:Frame,parent:Frame,px:number,py:number,pz:number,sy:number,sxz:number,pitch:number,splay:number){
+  const sx=Math.sin(pitch/2),cx=Math.cos(pitch/2),sz=Math.sin(splay/2),cz=Math.cos(splay/2);
+  local.qx=cz*sx;local.qy=sz*sx;local.qz=sz*cx;local.qw=cz*cx;
+  const jx=px*sxz,jy=py*sy,jz=pz*sxz,r=rotate(local,jx,jy,jz,offset);
+  const w=rotate(parent,jx-r[0],jy-r[1],jz-r[2],offset);
+  out.x=parent.x+w[0];out.y=parent.y+w[1];out.z=parent.z+w[2];
+  const {qx:ax,qy:ay,qz:az,qw:aw}=parent,{qx:bx,qy:by,qz:bz,qw:bw}=local;
+  out.qx=aw*bx+ax*bw+ay*bz-az*by;out.qy=aw*by-ax*bz+ay*bw+az*bx;out.qz=aw*bz+ax*by-ay*bx+az*bw;out.qw=aw*bw-ax*bx-ay*by-az*bz;
+}
+/** Makes f the frame the next parts are drawn in. */
+function place(m:Models,f:Frame,sy:number,sxz:number){
+  const {qx:x,qy:y,qz:z,qw:w}=f;
+  const m13=2*(x*z+y*w),m23=2*(y*z-x*w),m33=1-2*(x*x+y*y),m21=2*(x*y+z*w),m22=1-2*(x*x+z*z),m31=2*(x*z-y*w),m11=1-2*(y*y+z*z);
+  const pitch=Math.asin(-Math.max(-1,Math.min(1,m23)));
+  let yaw:number,lean:number;
+  if(Math.abs(m23)<.9999999){yaw=Math.atan2(m13,m33);lean=Math.atan2(m21,m22)}
+  else{yaw=Math.atan2(-m31,m11);lean=0}
+  m.at(f.x,f.y,f.z,yaw,lean,pitch,sy,sxz);
 }

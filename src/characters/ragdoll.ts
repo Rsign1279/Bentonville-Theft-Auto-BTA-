@@ -51,6 +51,8 @@ export const LIFT_FROM=3,LIFT_PER=.3;
 export const KNEE_REST=.975,KNEE_SOFT=.1;
 /** Leg spread: thighs at most LEG_SPREAD radians apart (stiffness SPREAD_SOFT per pass), ankles at most SPLIT_ANKLES leg lengths apart (SPLIT_SOFT). */
 export const LEG_SPREAD=65*Math.PI/180,SPREAD_SOFT=.35,SPLIT_ANKLES=.9,SPLIT_SOFT=.5;
+/** Asleep, the bones are rewritten only once the rig group's matrix has moved by more than this since they were (1 mm, or about 0.06 degrees). */
+export const SLEEP_DRIFT=1e-3;
 /** Seconds of the blend from the lying pose to the standing idle (inside the impact cue's get-up). */
 export const RAGDOLL_BLEND=Math.min(.9,GET_UP_SECONDS);
 
@@ -527,7 +529,9 @@ const baseClips=['idle','idle_look','idle_fidget','walk','run','walk_back'] as c
 type Struck={x:number;readonly y:number;z:number;readonly vx:number;readonly vy:number;readonly vz:number;readonly age:number;readonly phase:string;
   readonly standYaw:number;readonly vehicle?:Vehicle|null;
   /** The impact cue's world: capsule moves against walls and buildings. */
-  readonly world?:{move(x:number,y:number,z:number,toX:number,toZ:number):Readonly<{x:number;z:number}>}};
+  readonly world?:{move(x:number,y:number,z:number,toX:number,toZ:number):Readonly<{x:number;z:number}>};
+  /** Low's loose limbs (struckLimbs.ts): not stepped while a ragdoll draws the person. */
+  readonly limbs?:{skip:boolean}};
 
 export type RagdollContext={
   /** Walkable height below an optional ceiling. */
@@ -571,6 +575,16 @@ class Doll {
   lastAge=0;
   /** The impact cue's body clock when the ragdoll launched: the first frame simulates from there. */
   startAge=0;
+  /** Solver age when the striking car last started counting as a solid (0, or a wake from rest). */
+  carStart=0;
+  /** The impact cue body's phase last frame: a lying body thrown again by the car ('rest' to 'tumble') wakes the doll. */
+  bodyPhase='';
+  /**
+   * Asleep (phase 'still'): the rig group's world matrix the bones were last written under.
+   * While it and the points are unchanged the bones already hold the pose, so nothing is solved or written.
+   */
+  readonly posedUnder=new Float64Array(16);
+  posed=false;
   constructor(bones:number){
     this.rest=Array.from({length:bones},()=>new T.Quaternion());
     this.delta=Array.from({length:bones},()=>new T.Quaternion());
@@ -602,6 +616,8 @@ export class Ragdolls implements RagdollController {
   private boneIndex?:Map<string,number>;
   /** Totals for the verify API and tests. */
   readonly counters={started:0,finished:0,released:0};
+  /** Lying dolls woken from their rest sleep by the striking car (for tests). */
+  wakes=0;
 
   constructor(private readonly context:RagdollContext){}
 
@@ -641,6 +657,7 @@ export class Ragdolls implements RagdollController {
     this.setup(rig);
     const doll=this.pool.pop()??new Doll(rig.bones.length);
     doll.phase='tumble';doll.simTime=0;doll.startAge=0;doll.blend=0;doll.lastAge=0;doll.struck=undefined;doll.car=undefined;doll.carFrom.set=false;
+    doll.carStart=0;doll.bodyPhase='';doll.posed=false;
     const g=rig.group;
     g.updateMatrixWorld(true);
     const bones=rig.bones,index=this.boneIndex!;
@@ -741,6 +758,7 @@ export class Ragdolls implements RagdollController {
         // The first frame runs the whole time since the launch (the car's sweep below covers that same time),
         // not one tick: otherwise a long first frame squeezes the car's motion into 1/60 s and over-throws.
         const first=!doll.struck&&doll.startAge<=struck.age;
+        if(struck.limbs)struck.limbs.skip=true;
         doll.struck=struck;doll.lastAge=struck.age;doll.simTime=first?doll.startAge:struck.age;
       }
       const target=struck.age,want=Math.max(target-1/60,Math.min(target+1/60,doll.simTime+dt));
@@ -748,6 +766,13 @@ export class Ragdolls implements RagdollController {
     }
     doll.idleTime+=dt;
     const solver=doll.solver;
+    // Rest sleep: a doll lying still runs no solver substeps (phase 'still'). It wakes when the
+    // striking car moves into the body and throws it again (the impact cue's body goes from
+    // 'rest' back to 'tumble'), on a new strike (rekick) and for the get-up (the blend below).
+    if(live){
+      if(doll.phase==='still'&&doll.bodyPhase==='rest'&&struck!.phase==='tumble')this.wake(doll,struck!);
+      doll.bodyPhase=struck!.phase;
+    }
     if(doll.phase==='tumble'&&simDt>0){
       const from=solver.centre(wallFrom);
       solver.step(simDt,this.context.ground,this.carFor(doll,simDt));
@@ -770,6 +795,16 @@ export class Ragdolls implements RagdollController {
       this.pose(rig,doll);
       this.beginBlend(rig,doll);
     }
+    if(doll.phase==='still'){
+      // Asleep: the bones still hold the last pose unless the rig itself has moved by more than SLEEP_DRIFT since
+      // (the impact cue's body closing in); its slow easing into the lying pose is rewritten a few times, not every frame.
+      const e=rig.group.matrixWorld.elements,under=doll.posedUnder;
+      let same=doll.posed;
+      for(let i=0;i<16&&same;i++)same=Math.abs(under[i]-e[i])<=SLEEP_DRIFT;
+      if(!same){this.pose(rig,doll);for(let i=0;i<16;i++)under[i]=e[i];doll.posed=true}
+      return true;
+    }
+    doll.posed=false;
     if(doll.phase==='blend'){
       const t=live?Math.min(1,1-ped!.stun/RAGDOLL_BLEND):1;
       doll.blend=Math.max(doll.blend,t);
@@ -814,6 +849,14 @@ export class Ragdolls implements RagdollController {
     return true;
   }
 
+  /** A lying doll the striking car runs into again: solved once more, with the car a solid for another CAR_SURFACE_SECONDS. */
+  private wake(doll:Doll,struck:Struck){
+    doll.phase='tumble';doll.solver.calm=0;doll.posed=false;
+    const v=struck.vehicle;
+    if(v&&v.active){doll.car=v;doll.carShape=carShape(v.kind);doll.carFrom.set=false;doll.carStart=doll.solver.age}
+    this.wakes++;
+  }
+
   /** A second strike while the body is down: throw it again from the new car. */
   private rekick(doll:Doll,rig:Rig,struck:Struck){
     const v=struck.vehicle;
@@ -823,7 +866,7 @@ export class Ragdolls implements RagdollController {
     const shape=carShape(v.kind);
     launchVelocities(pts,this.context.ground(struck.x,struck.z,struck.y+1),{vx:v.vx,vz:v.vz},shape.bike?.55:.5,rig.slot+11,vel);
     doll.solver.init(pts,vel);
-    doll.car=v;doll.carShape=shape;doll.carFrom.set=false;doll.phase='tumble';
+    doll.car=v;doll.carShape=shape;doll.carFrom.set=false;doll.phase='tumble';doll.carStart=0;doll.posed=false;
   }
 
   private carFor(doll:Doll,dt:number):RagdollCar|null{
@@ -835,7 +878,7 @@ export class Ragdolls implements RagdollController {
       from.x=v.x-v.vx*dt;from.z=v.z-v.vz*dt;from.yaw=v.yaw;from.base=v.bodyHeight;from.set=true;
     }
     const car:RagdollCar={x:v.x,z:v.z,yaw:v.yaw,base:v.bodyHeight,fromX:from.x,fromZ:from.z,fromYaw:from.yaw,fromBase:from.base,
-      shape:doll.carShape,age:doll.solver.age+dt};
+      shape:doll.carShape,age:doll.solver.age+dt-doll.carStart};
     from.x=v.x;from.z=v.z;from.yaw=v.yaw;from.base=v.bodyHeight;
     if(Math.hypot(v.x-doll.solver.pos[0],v.z-doll.solver.pos[2])>8)doll.car=undefined;
     return car;
@@ -976,6 +1019,8 @@ export class Ragdolls implements RagdollController {
     const bones=rig.bones;
     for(let i=0;i<bones.length;i++)bones[i].quaternion.copy(doll.startLocal[i]);
     bones[0].position.copy(doll.startRoot);
+    // Drawn as a primitive person again: its loose limbs take over.
+    if(doll.struck?.limbs)doll.struck.limbs.skip=false;
     this.dolls.delete(rig);this.pool.push(doll);this.counters.released++;
   }
 
