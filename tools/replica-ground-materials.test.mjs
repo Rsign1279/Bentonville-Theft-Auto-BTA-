@@ -195,3 +195,76 @@ test('resident and future terrain follow repeated settings changes without rebui
   assert.deepEqual([road.geometry,road.material,road.material.map],submitted);
   app.dispose();
 });
+
+test('aerial atlas surfaces start only at rich presets and share the original draw',async()=>{
+  const app=new ReplicaGroundMaterials(true),world=new Group(),tile=new Group(),photo=new Texture();
+  const mesh=primitive('terrain','Local NAIP map',{map:photo});
+  tile.add(mesh);world.add(tile);
+  const hits=[];
+  const canvas={getContext:()=>({setTransform(...args){hits.push(args);},beginPath(){},moveTo(){},lineTo(){},
+    stroke(){hits.push('paint');},setLineDash(){}})};
+  const priorDocument=globalThis.document;
+  globalThis.document={createElement:()=>canvas};
+  let requested=0;
+  try{
+    app.prepare(tile,'far');
+    app.setOverview(async()=>{
+      requested++;
+      return [{a:{x:-2,z:0},b:{x:2,z:0},kind:'street'}];
+    },[tile]);
+    assert.equal(requested,0);
+    assert.equal(shaderFor(mesh).uniforms.replicaSurfaceMask,undefined);
+    app.setSoftwareProfile(false,[tile]);
+    await new Promise(resolve=>setImmediate(resolve));
+    const shader=shaderFor(mesh);
+    assert.equal(requested,1);
+    assert.equal(shader.uniforms.replicaSurfaceReady.value,1);
+    assert.equal(shader.uniforms.replicaSurfaceMask.value.image.width,512);
+    assert.equal(shader.uniforms.replicaSurfaceMask.value.flipY,false);
+    assert.equal(hits.filter(hit=>hit==='paint').length,2);
+    assert.deepEqual(tile.children,[mesh]);
+    assert.equal(mesh.material.map,photo);
+    assert.match(shader.fragmentShader,/waterInk/);
+    app.setSoftwareProfile(true,[tile]);
+    assert.equal(shaderFor(mesh).uniforms.replicaSurfaceMask,undefined);
+    assert.deepEqual(tile.children,[mesh]);
+  }finally{
+    if(priorDocument===undefined)delete globalThis.document;
+    else globalThis.document=priorDocument;
+    app.dispose();
+  }
+});
+
+test('paved Market aisles project on near terrain at rich presets without moving pavement or water',()=>{
+  const app=new ReplicaGroundMaterials(true),tile=new Group(),photo=new Texture();
+  const terrain=primitive('terrain','Local NAIP map',{map:photo});
+  terrain.position.set(1415,40,-116);
+  terrain.scale.set(24,1,80);
+  const water=primitive('water','Natural creek');
+  tile.add(terrain,water);
+  const ink=[];
+  const context={setTransform(){},beginPath(){},moveTo(){},lineTo(){},
+    stroke(){ink.push(this.strokeStyle);}};
+  const priorDocument=globalThis.document;
+  globalThis.document={createElement:()=>({getContext:()=>context})};
+  try{
+    app.prepare(tile,'near');
+    assert.equal(ink.length,0);
+    assert.equal(shaderFor(terrain).uniforms.replicaSurfaceMask,undefined);
+    app.setSoftwareProfile(false,[tile]);
+    const shader=shaderFor(terrain);
+    assert.ok(ink.includes('#ff4400'),'verified asphalt centerlines are present');
+    assert.ok(ink.includes('#ff99ff'),'illustrative stalls are narrower than the paved influence');
+    assert.equal(shader.uniforms.replicaSurfaceReady.value,1);
+    assert.match(shader.fragmentShader,/lawnLimit/);
+    assert.equal(shaderFor(water).uniforms.replicaSurfaceMask,undefined);
+    assert.deepEqual(tile.children,[terrain,water]);
+    assert.equal(terrain.material.map,photo);
+    app.setSoftwareProfile(true,[tile]);
+    assert.equal(shaderFor(terrain).uniforms.replicaSurfaceMask,undefined);
+  }finally{
+    if(priorDocument===undefined)delete globalThis.document;
+    else globalThis.document=priorDocument;
+    app.dispose();
+  }
+});

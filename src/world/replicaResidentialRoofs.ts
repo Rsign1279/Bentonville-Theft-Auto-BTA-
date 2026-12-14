@@ -1,5 +1,6 @@
 import { BufferGeometry, Color, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, Vector3 } from 'three';
 import type { Door } from './BentonvilleStream';
+import { ResidentialFronts, homeStyles, type HomeEdge } from './replicaResidentialFronts';
 
 export type ReplicaRoofCollision = { points: Float32Array; faces: Uint32Array };
 
@@ -207,6 +208,106 @@ function addRoof(builder:RoofGeometry,site:Footprint,door:Door){
   }
 }
 
+function rectangularRoof(builder:RoofGeometry,site:Footprint,door:Door,sites:readonly Footprint[]){
+  if(site.faces.length!==2||site.edges.length!==4)return false;
+  let long=site.edges[0];
+  for(const edge of site.edges){
+    if(site.vertices[edge[0]].distanceToSquared(site.vertices[edge[1]])>
+       site.vertices[long[0]].distanceToSquared(site.vertices[long[1]]))long=edge;
+  }
+  const first=site.vertices[long[0]],last=site.vertices[long[1]];
+  const length=Math.hypot(last.x-first.x,last.z-first.z);
+  const along={x:(last.x-first.x)/length,z:(last.z-first.z)/length};
+  const across={x:-along.z,z:along.x};
+  const footprint=site.edges.map(([id])=>{
+    const point=site.vertices[id];
+    return {u:(point.x-first.x)*along.x+(point.z-first.z)*along.z,
+      v:(point.x-first.x)*across.x+(point.z-first.z)*across.z};
+  });
+  const u0=Math.min(...footprint.map(point=>point.u)),u1=Math.max(...footprint.map(point=>point.u));
+  const v0=Math.min(...footprint.map(point=>point.v)),v1=Math.max(...footprint.map(point=>point.v));
+  const span=v1-v0;
+  const area=site.faces.reduce((sum,[a,b,c])=>sum+Math.abs(signedArea(site.vertices[a],site.vertices[b],site.vertices[c]))*.5,0);
+  if(span<4.35||span>17||area<.93*(u1-u0)*span||
+    footprint.some(({u,v})=>Math.min(u-u0,u1-u)>.66||Math.min(v-v0,v1-v)>.66))return false;
+  const room=sites.every(other=>other===site||Math.abs(other.base-site.base)>3||
+    other.x1<site.x0-.7||other.x0>site.x1+.7||other.z1<site.z0-.7||other.z0>site.z1+.7);
+  const style=homeStyles[door.id%homeStyles.length];
+  const overhang=room?style.eave:.02;
+  const low=site.base+.02;
+  const high=low+Math.min(3.7,span*style.pitch*.5);
+  const mid=(v0+v1)*.5;
+  const hip=Math.min((u1-u0)*.39,span*style.hip);
+  const at=(u:number,y:number,v:number)=>new Vector3(first.x+u*along.x+v*across.x,y,first.z+u*along.z+v*across.z);
+  const a=at(u0-overhang,low,v0-overhang),b=at(u0-overhang,low,v1+overhang);
+  const c=at(u1+overhang,low,v1+overhang),d=at(u1+overhang,low,v0-overhang);
+  const ridgeA=at(u0+hip-(hip?0:overhang),high,mid),ridgeB=at(u1-hip+(hip?0:overhang),high,mid);
+  builder.color.set(style.roof);
+  builder.roofPolygon([a,ridgeA,ridgeB,d],along);
+  builder.color.multiplyScalar(.86);
+  builder.roofPolygon([b,c,ridgeB,ridgeA],along);
+  if(hip){
+    builder.color.set(style.roof).multiplyScalar(.94);
+    builder.roofPolygon([a,b,ridgeA],along);
+    builder.color.multiplyScalar(.92);
+    builder.roofPolygon([d,ridgeB,c],along);
+  }else{
+    // The gable ends sit on the wall line, behind the rake trim.
+    const p=at(u0,low,v0),q=at(u0,low,v1),r=at(u1,low,v0),s=at(u1,low,v1);
+    builder.color.set(style.wall);
+    builder.fascia([p,q,at(u0,high-.035,mid)],along);
+    builder.fascia([r,at(u1,high-.035,mid),s],along);
+  }
+  const strip=(from:Vector3,to:Vector3)=>{
+    const below=(p:Vector3)=>p.clone().add(new Vector3(0,-.15,0));
+    builder.color.set(style.trim).multiplyScalar(.84);
+    builder.fascia([from,to,below(to),below(from)],along);
+  };
+  strip(a,d);strip(c,b);
+  if(hip){strip(b,a);strip(d,c);}
+  else{strip(b,ridgeA);strip(ridgeA,a);strip(d,ridgeB);strip(ridgeB,c);}
+  if(overhang>.05){
+    builder.color.set(style.trim).multiplyScalar(.64);
+    builder.fascia([a,d,at(u1,low-.11,v0),at(u0,low-.11,v0)],along);
+    builder.fascia([c,b,at(u0,low-.11,v1),at(u1,low-.11,v1)],along);
+  }
+  return true;
+}
+
+function exteriorEdges(site:Footprint):HomeEdge[]{
+  return site.edges.map(([a,b])=>({a:site.vertices[a],b:site.vertices[b]}));
+}
+
+function addPorchCover(builder:RoofGeometry,site:Footprint,door:Door,sites:readonly Footprint[]){
+  const [x,y,z]=door.point;
+  const [nx,nz]=door.normal;
+  const tangent={x:-nz,z:nx};
+  const style=homeStyles[door.id%homeStyles.length];
+  if(site.base-y<2.84||style.hip>0&&door.id%3===0)return;
+  const half=Math.max(1.18,door.width*.65);
+  const width=half+.13;
+  const outward=.85;
+  const at=(t:number,v:number,d:number)=>new Vector3(x+t*tangent.x+d*nx,y+v,z+t*tangent.z+d*nz);
+  const attaches=(side:number)=>contains(site,at(side,0,-.28))&&!contains(site,at(side,0,.14));
+  if(!attaches(-width)||!attaches(width))return;
+  const pads=[at(-width,0,outward),at(width,0,outward),at(0,0,outward)];
+  if(sites.some(other=>other!==site&&Math.abs(other.base-site.base)<4&&pads.some(p=>contains(other,p))))return;
+  const upperLeft=at(-width,2.69,-.06),upperRight=at(width,2.69,-.06);
+  const lowerLeft=at(-width,2.44,outward),lowerRight=at(width,2.44,outward);
+  builder.color.set(style.roof);
+  builder.roofPolygon([upperLeft,upperRight,lowerRight,lowerLeft],tangent);
+  builder.color.set(style.trim);
+  builder.fascia([lowerLeft,lowerRight,at(width,2.30,outward),at(-width,2.30,outward)],tangent);
+  builder.color.multiplyScalar(.78);
+  builder.fascia([at(-width,2.57,-.06),at(-width,2.30,outward),at(width,2.30,outward),at(width,2.57,-.06)],tangent);
+  for(const side of [-1,1]){
+    const inner=side*half-.045,outer=side*half+.045;
+    const a=at(inner,.01,.65),b=at(outer,.01,.65),c=at(outer,.01,.78),d=at(inner,.01,.78);
+    const top=(p:Vector3)=>new Vector3(p.x,y+2.43,p.z);
+    for(const [from,to] of [[a,b],[b,c],[c,d],[d,a]])builder.fascia([from,to,top(to),top(from)],tangent);
+  }
+}
+
 function addEntryTrim(builder:RoofGeometry,site:Footprint,door:Door){
   const [x,y,z]=door.point;
   const [nx,nz]=door.normal;
@@ -262,18 +363,23 @@ function addEntryTrim(builder:RoofGeometry,site:Footprint,door:Door){
   }
 }
 
-/** The closed roof overlays stay within the surveyed building perimeter. Only
- * plain residential shells with a matching mapped entrance receive a cap. */
+/** Fit roof caps to surveyed residential shells with mapped entrances. Rich
+ * eaves and porch parts share the tile collision mesh with their roof. */
 export function residentialRoofs(scene:Group,source:readonly RoofSource[],doors:readonly Door[],material:MeshStandardMaterial,detailed=false):ReplicaRoofCollision|undefined{
   if(!source.length||!doors.some(door=>door.kind==='home'))return;
-  const sites=attachHomes(readFootprints(source),doors);
+  const footprints=readFootprints(source);
+  const sites=attachHomes(footprints,doors);
   const roofs=new RoofGeometry();
+  const fronts=detailed?new ResidentialFronts():undefined;
   const available=sites.slice(0,maxRoofs);
   const rebuilt:{site:Footprint;door:Door}[]=[];
   for(const {site,door} of available){
     const before=roofs.faces.length;
-    addRoof(roofs,site,door);
-    if(roofs.faces.length>before)rebuilt.push({site,door});
+    if(!detailed||!rectangularRoof(roofs,site,door,footprints))addRoof(roofs,site,door);
+    if(fronts&&roofs.faces.length>before){
+      if(fronts.home(exteriorEdges(site),site.base,door))addPorchCover(roofs,site,door,footprints);
+      else rebuilt.push({site,door});
+    }
   }
   if(!roofs.faces.length)return;
   const points=new Float32Array(roofs.positions);
@@ -295,5 +401,6 @@ export function residentialRoofs(scene:Group,source:readonly RoofSource[],doors:
   batch.userData.group='buildings';
   batch.castShadow=batch.receiveShadow=true;
   scene.add(batch);
+  fronts?.mount(scene);
   return {points,faces};
 }

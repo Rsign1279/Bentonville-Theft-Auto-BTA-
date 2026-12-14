@@ -6,7 +6,7 @@ import {FollowCamera,type CameraSubject} from './core/followCamera';
 import {RenderMotion} from './core/renderMotion';
 import {ContactShadows} from './core/contactShadows';
 import {setCompressedTextures} from './core/compressedTextures';
-import {AdaptiveResolution,getGraphicsProfile,graphicsDefaults,isGraphicsPreset,realismBudget,saveGraphicsPreset,type GraphicsPreset,type Quality,type RealismBudget} from './core/graphics';
+import {AdaptiveResolution,characterBudget,getGraphicsProfile,graphicsDefaults,isGraphicsPreset,realismBudget,saveGraphicsPreset,type GraphicsPreset,type Quality,type RealismBudget} from './core/graphics';
 import type {ContractKind,LocalProbeHook,RealismContext,SkinnedActorsHook,SolidSpec,VehicleBodiesHook,WaterDetailTarget,
   WorldContext,WorldModule,WorldModuleFactory,WorldModuleName,WorldStats} from './core/realismHooks';
 import {RenderTiming} from './core/renderTiming';
@@ -990,21 +990,22 @@ phone.subscribe(event=>{
   if(event.type==='call-end'&&event.outcome==='completed'&&regionalStory.bond('call',event.duration,event.contact.id as BondContact))store();
 });
 const input=new Input(canvas,key,()=>screen==='playing');
-// Realism systems. Low, the software renderer and the legacy quality query get
-// a zero budget, so the character, vehicle and probe chunks are never fetched.
+// Auto Low keeps the optional character, vehicle and probe chunks out of its workload.
 let realism:RealismBudget=realismBudget(graphics.preset,graphics.software,graphics.legacyQuery);
 let skinnedActors:SkinnedActorsHook|undefined,vehicleBodies:VehicleBodiesHook|undefined,localProbe:LocalProbeHook|undefined;
 let realismFrame=0,wetOverride:number|null=null;
 const probeFocus={x:0,y:0,z:0};
 const realismContext=():RealismContext=>({scene,renderer,budget:realism,baseUrl:import.meta.env.BASE_URL,
   ground:(x,z,ceiling)=>city.walkableHeight(x,z,ceiling),reducedMotion:()=>storyReducedMotion.matches});
+const currentCharacterBudget=()=>characterBudget(realism,graphicsPreset,graphics.software,legacyGraphicsQuery,!!replica);
 const impactCues=new ImpactCues({...realismContext(),camera:followCamera,audio,pad:input.pad,
   online:()=>!!online?.inLobbySession,skinned:()=>models.skinned,
   moveActor:(x,y,z,toX,toY,toZ)=>worldMotion.moveActor(x,y,z,toX,toY,toZ)});
 function hideRealismActors(hidden:boolean){
   models.setActorsVisible(!hidden);
   const shown=!hidden&&realism.tier>0;
-  skinnedActors?.setVisible(shown);vehicleBodies?.setVisible(shown);impactCues.setVisible(!hidden);
+  skinnedActors?.setVisible(!hidden&&currentCharacterBudget().characters.slots>0);
+  vehicleBodies?.setVisible(shown);impactCues.setVisible(!hidden);
 }
 type RealismSystem={name:string;needed:(budget:RealismBudget)=>boolean;load:()=>Promise<void>;hook:()=>{dispose():void}|undefined;
   drop:()=>void;loading:boolean;failed:boolean;idleSince:number};
@@ -1030,8 +1031,11 @@ function worldSystem(name:WorldModuleName,load:()=>Promise<WorldModuleFactory>):
     load:()=>load().then(create=>{worldModules.set(name,create(worldContext(name)))}),loading:false,failed:false,idleSince:0};
 }
 const realismSystems:RealismSystem[]=[
-  {name:'characters',needed:b=>b.characters.slots>0,hook:()=>skinnedActors,drop:()=>{skinnedActors=undefined},
-    load:()=>import('./characters').then(m=>{skinnedActors=m.createSkinnedActors(realismContext())}),loading:false,failed:false,idleSince:0},
+  {name:'characters',needed:()=>currentCharacterBudget().characters.slots>0,hook:()=>skinnedActors,drop:()=>{skinnedActors=undefined},
+    load:()=>import('./characters').then(m=>{
+      const budget=currentCharacterBudget();
+      if(budget.characters.slots)skinnedActors=m.createSkinnedActors({...realismContext(),budget,ambientOnly:graphics.software});
+    }),loading:false,failed:false,idleSince:0},
   {name:'vehicles',needed:b=>b.vehicles.lod1>0,hook:()=>vehicleBodies,drop:()=>{vehicleBodies=undefined},
     load:()=>import('./vehicles').then(m=>{vehicleBodies=m.createVehicleBodies(realismContext())}),loading:false,failed:false,idleSince:0},
   {name:'probe',needed:b=>b.probe.size>0,hook:()=>localProbe,drop:()=>{localProbe=undefined},
@@ -1066,9 +1070,11 @@ const waterDetail=(view:unknown)=>view as WaterDetailTarget;
 /** Hands the current budget to every loaded system and attaches the hooks the budget allows. */
 function attachRealism(){
   const on=realism.tier>0;
-  models.skinned=on?skinnedActors:undefined;
+  const crowd=currentCharacterBudget(),crowdOn=crowd.characters.slots>0;
+  models.skinned=crowdOn?skinnedActors:undefined;
   models.vehicleBodies=on?vehicleBodies:undefined;
-  for(const hook of [skinnedActors,vehicleBodies]){hook?.setBudget(realism);hook?.setVisible(on)}
+  skinnedActors?.setBudget(crowd);skinnedActors?.setVisible(crowdOn);
+  vehicleBodies?.setBudget(realism);vehicleBodies?.setVisible(on);
   localProbe?.setBudget(realism);
   for(const module of worldModules.values())module.setBudget(realism);
   const probe=realism.probe.size>0?localProbe??null:null;
@@ -2965,6 +2971,7 @@ physicsReady.then(async ready=>{
     const assetBase=new URL('replica/v1/',new URL(import.meta.env.BASE_URL,document.baseURI));
     void replicaParked?.load(stream,new URL('parked-actors.json',assetBase));
     const mapView=new ReplicaMapView(stream.manifest,()=>stream.tiles,new URL('atlas-roads.bin',assetBase));
+    replica.setGroundOverview(()=>mapView.overviewRoads());
     mapView.landmarks.push(...replicaAirfields.map(({x,z,name})=>({x,z,name})),replicaLakeLaunch,replicaAirClub.field,...regionalLife.stops,REPLICA_TRAINING_SITE,{...REPLICA_GEAR_SITE,name:'Fresh Paint Practice'});
     ui.setReplicaMap(mapView);
     replicaSafe=new ReplicaSafeAreas(stream);

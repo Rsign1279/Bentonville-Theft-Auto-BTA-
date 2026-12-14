@@ -32,7 +32,8 @@ const sampleRoute=(page,metres)=>page.evaluate(metres=>new Promise((resolve,reje
       const sorted=samples.toSorted((a,b)=>a-b);
       resolve({frames:samples.length,averageMs:samples.reduce((total,ms)=>total+ms,0)/samples.length,
         p95Ms:sorted[Math.ceil(samples.length*.95)-1],maxMs:sorted.at(-1),
-        start:[start.x,start.z],end:[current.x,current.z],metres:current.odometer-start.odometer});
+        start:[start.x,start.z],end:[current.x,current.z],metres:current.odometer-start.odometer,
+        intervalsMs:samples,renderTiming:current.renderTiming});
     }else if(now-first>90000)reject(new Error('The courier did not finish the measured route'));
     else requestAnimationFrame(step);
   }

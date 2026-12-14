@@ -125,4 +125,6 @@ The branch includes a replica mode using Rahul Viswanath's pinned Bentonville-3d
 
 The replica now includes layered native canopy, higher-detail ground and building finishes, parked vehicle upgrades, and updated lighting. High and Ultra enable the richer art. Auto Low uses compact software render settings. [Matched views, scores, and performance](docs/REPLICA-REALISM-PASS-2.md) · [Public release status](docs/REPLICA-PUBLIC-RELEASE.md)
 
+Realism pass 3 adds projected aerial road and parking surfaces, varied roofs, fitted house fronts, neutral sidewalks, and updated sky, water and trees. [Twelve matched views and driving mean and p95](docs/REPLICA-REALISM-PASS-3.md)
+
 Replica flight streams a longer visual horizon around aircraft. Sidewalk activity is generated in walkable neighborhoods, and graphics presets set the cost of the new native trees, exterior finishes and lights. The full archive is currently staged for local tests. [Realism validation](docs/REPLICA-REALISM-VALIDATION.md) · [Public release status](docs/REPLICA-PUBLIC-RELEASE.md)

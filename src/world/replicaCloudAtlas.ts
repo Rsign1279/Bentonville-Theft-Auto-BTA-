@@ -84,3 +84,36 @@ export function replicaCloudBytes(width = 1024, height = 288) {
   }
   return bytes;
 }
+
+export const replicaCloudVolumeSize = [64, 32, 64] as const;
+
+function cloudLattice(size: number, seed: number) {
+  const noise = new Float32Array(size ** 3);
+  for (let z = 0; z < size; z++) for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    noise[(z * size + y) * size + x] = noiseHash(x + z * 29, y - z * 131, seed);
+  }
+  return (u: number, v: number, w: number) => {
+    const x = u * size, y = v * size, z = w * size;
+    const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z);
+    const a = soft(0, 1, x - i), b = soft(0, 1, y - j), c = soft(0, 1, z - k);
+    const at = (dx: number, dy: number, dz: number) => noise[(((k + dz) % size * size) + (j + dy) % size) * size + (i + dx) % size];
+    const slice = (dz: number) => mix(mix(at(0, 0, dz), at(1, 0, dz), a), mix(at(0, 1, dz), at(1, 1, dz), a), b);
+    return mix(slice(0), slice(1), c);
+  };
+}
+
+/** Periodic original density and erosion fields for sample-based sun transmission. */
+export function replicaCloudVolumeBytes(width = 64, height = 32, depth = 64) {
+  const bytes = new Uint8Array(width * height * depth * 2);
+  const fronts = cloudLattice(7, 4171);
+  const billows = cloudLattice(17, 9271);
+  const erosion = cloudLattice(31, 3427);
+  for (let z = 0; z < depth; z++) for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const u = (x + .5) / width, v = (y + .5) / height, w = (z + .5) / depth;
+    const broad = fronts(u, v, w), lumps = billows(u, v, w), fine = erosion(u, v, w);
+    const offset = ((z * height + y) * width + x) * 2;
+    bytes[offset] = Math.round(clamp(broad * .70 + lumps * .24 + fine * .06) * 255);
+    bytes[offset + 1] = Math.round(clamp(lumps * .36 + fine * .64) * 255);
+  }
+  return bytes;
+}

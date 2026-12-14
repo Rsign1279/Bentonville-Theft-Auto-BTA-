@@ -1,6 +1,6 @@
 import {
-  BoxGeometry, BufferGeometry, Color, CylinderGeometry, Float32BufferAttribute, Group, InstancedMesh,
-  LatheGeometry, Matrix4, MeshPhysicalMaterial, Vector2, Vector3,
+  BoxGeometry, BufferGeometry, Color, CylinderGeometry, DataTexture, Float32BufferAttribute, Group, InstancedMesh,
+  LatheGeometry, LinearFilter, Matrix4, MeshBasicMaterial, MeshPhysicalMaterial, PlaneGeometry, Vector2, Vector3,
 } from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {sunState} from '../core/sunState';
@@ -18,6 +18,17 @@ function surface(geometry:BufferGeometry,style:number){
   return geometry;
 }
 
+function wheelSpoke(gauge:number){
+  const geometry=new BufferGeometry();
+  geometry.setIndex([0,1,3,0,3,2,0,4,1,1,4,5,2,3,4,3,5,4,0,2,4,1,5,3]);
+  geometry.setAttribute('position',new Float32BufferAttribute([
+    .011,.071,-.021,.011,.071,.017,.002,.224,gauge-.012,.002,.224,gauge+.012,
+    -.017,.157,-.016,-.017,.146,.018,
+  ],3));
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
 /** Original CC0 street-car fittings, merged into the curved existing shell. */
 export function parkedCarGeometry(kind:VehicleShellKind,detailed=true){
   const style=bodyStyles[kind];
@@ -30,7 +41,8 @@ export function parkedCarGeometry(kind:VehicleShellKind,detailed=true){
   const center=width*.489;
   box(width*.62,.13,.045,0,belt-.32,fascia(0,true)+.005,4);
   if(detailed)for(let i=-1;i<=1;i++)box(width*.168,.015,.03,i*.34,belt-.31,fascia(i*.34,true)+.029,3);
-  box(.29,.095,.023,0,belt-.305,fascia(0,false)-.019,3);
+  box(.30,.105,.023,0,belt-.305,fascia(0,false)-.019,4);
+  if(detailed)box(.253,.070,.013,0,belt-.306,fascia(0,false)-.035,3);
   box(width*.74,.052,.041,0,belt-.334,fascia(0,false)+.003,2);
   for(const side of [-1,1]){
     const turn=side*.13;
@@ -43,19 +55,19 @@ export function parkedCarGeometry(kind:VehicleShellKind,detailed=true){
       box(.25,.024,.033,lensX,belt-.247,fascia(lensX,false)-.015,6,-turn);
       box(.066,.041,.043,side*width*.441,belt-.22,fascia(lensX,true)-.031,7,turn);
     }
-    box(.23,.107,.19,side*width*.514,belt+.076,style.front+.15,0,side*.11);
+    box(.19,.091,.155,side*width*.501,belt+.076,style.front+.15,0,side*.20);
     if(detailed){
-      box(.164,.07,.021,side*width*.52,belt+.077,style.front+.05,3,side*.11);
-      for(const z of [.29,-.62]) box(.027,.027,.129,side*width*.505,belt-.128,z,3);
+      box(.139,.064,.021,side*width*.505,belt+.077,style.front+.069,3,side*.20);
+      box(.016,.018,.139,side*width*.505,belt-.084,.29,3);
+      box(.016,.018,.139,side*width*.505,belt-.084,-.68,3);
     }
     // Tread shoulders are bevelled under the slightly recessed hub. Rib/wheel
     // sections remain round when a camera is close to the curb.
-    const tread=detailed?[new Vector2(.234,-.115),new Vector2(.292,-.123),new Vector2(.339,-.095),
-      new Vector2(.351,-.065),new Vector2(.351,.065),new Vector2(.339,.095),
-      new Vector2(.290,.123),new Vector2(.234,.115)]:
+    const tread=detailed?[new Vector2(.234,-.112),new Vector2(.326,-.119),new Vector2(.351,-.074),
+      new Vector2(.351,.074),new Vector2(.326,.119),new Vector2(.234,.112)]:
       [new Vector2(.241,-.111),new Vector2(.346,-.081),new Vector2(.346,.081),new Vector2(.241,.111)];
     for(const axle of [-length*.306,length*.306]){
-      parts.push(surface(new LatheGeometry(tread,detailed?10:7).rotateZ(Math.PI/2).translate(side*center,.351,axle),2));
+      parts.push(surface(new LatheGeometry(tread,detailed?12:7).rotateZ(Math.PI/2).translate(side*center,.352,axle),2));
       parts.push(surface(new CylinderGeometry(.225,.225,.028,detailed?10:7).rotateZ(Math.PI/2)
         .translate(side*(center+.101),.351,axle),detailed?4:3));
       if(!detailed)continue;
@@ -63,12 +75,12 @@ export function parkedCarGeometry(kind:VehicleShellKind,detailed=true){
         .translate(side*(center+.128),.351,axle),3));
       for(let i=0;i<5;i++){
         const angle=i*2*Math.PI/5;
-        const spoke=new BoxGeometry(.018,.154,.042).translate(0,.120,0).rotateX(angle)
-          .translate(side*(center+.118),.351,axle);
+        const spoke=wheelSpoke((kind==='Courier'?.037:kind==='Wagon'?-.024:.018)*side)
+          .rotateY(side<0?Math.PI:0).rotateX(angle).translate(side*(center+.118),.351,axle);
         parts.push(surface(spoke,3));
       }
       const lip=[new Vector2(.212,-.009),new Vector2(.231,-.007),new Vector2(.241,.006),new Vector2(.235,.015)];
-      parts.push(surface(new LatheGeometry(lip,10).rotateZ(side*Math.PI/2)
+      parts.push(surface(new LatheGeometry(lip,12).rotateZ(side*Math.PI/2)
         .translate(side*(center+.109),.351,axle),3));
     }
   }
@@ -83,18 +95,20 @@ function parkedFinish(){
   const material=new MeshPhysicalMaterial({color:0xffffff,roughness:.33,metalness:.18,
     clearcoat:.68,clearcoatRoughness:.13,envMapIntensity:.55});
   material.name='Replica parked coachwork, glazing and lamps';
-  material.customProgramCacheKey=()=> 'replica-parked-finish';
+  material.customProgramCacheKey=()=> 'replica-parked-finish-v2';
   material.onBeforeCompile=shader=>{
     shader.uniforms.parkedSunDirection=sunState.direction;
     shader.uniforms.parkedSunColor=sunState.color;
     shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
       attribute float surfaceStyle;
-      varying float vParkedFinish;`)
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvParkedFinish = surfaceStyle;');
+      varying float vParkedFinish;
+      varying vec3 vParkedLocal;`)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvParkedFinish = surfaceStyle; vParkedLocal = position;');
     shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
       uniform vec3 parkedSunDirection;
       uniform vec3 parkedSunColor;
-      varying float vParkedFinish;`)
+      varying float vParkedFinish;
+      varying vec3 vParkedLocal;`)
       .replace('#include <color_fragment>',`#include <color_fragment>
         float parkedGlass = 1.0 - step(.5, abs(vParkedFinish - 1.0));
         float parkedTire = 1.0 - step(.5, abs(vParkedFinish - 2.0));
@@ -104,8 +118,16 @@ function parkedFinish(){
         float parkedTail = 1.0 - step(.5, abs(vParkedFinish - 6.0));
         float parkedAmber = 1.0 - step(.5, abs(vParkedFinish - 7.0));
         float parkedPaint = 1.0 - step(.5, abs(vParkedFinish));
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.042,.066,.079), parkedGlass);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.053,.058,.059), parkedTire);
+        float parkedSide = smoothstep(.78,.94,abs(vParkedLocal.x));
+        float parkedDoorHeight = smoothstep(.42,.53,vParkedLocal.y)*(1.0-smoothstep(.91,.99,vParkedLocal.y));
+        float parkedPanel = min(abs(vParkedLocal.z + .15), min(
+          abs(vParkedLocal.z - (.68 + .05*sin(vParkedLocal.y*8.0))),
+          abs(vParkedLocal.z + (1.02 - .07*sin(vParkedLocal.y*10.0)))));
+        float parkedJoint = (1.0-smoothstep(.004,.016,parkedPanel))*parkedSide*parkedPaint*parkedDoorHeight;
+        float parkedRocker = (1.0-smoothstep(.012,.052,abs(vParkedLocal.y-.435)))*parkedSide;
+        diffuseColor.rgb *= 1.0 - .47*parkedJoint - .13*parkedRocker*parkedPaint;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.021,.032,.038), parkedGlass);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.028,.031,.035), parkedTire);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.49,.56,.57), parkedRim);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.041,.045,.049), parkedGrille);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.49,.61,.66), parkedLens);
@@ -129,15 +151,35 @@ function parkedFinish(){
         float parkedRimLight = pow(1.0 - max(.0, dot(parkedView, normal)), 3.0);
         float parkedSun = pow(max(.0, dot(parkedSunDirection, parkedReflection)), 42.0);
         float parkedDay = smoothstep(-.10,.35,parkedSunDirection.y);
-        vec3 parkedSkyLight = mix(vec3(.079,.093,.103),vec3(.28,.42,.59),parkedSky);
-        outgoingLight += parkedSkyLight * parkedDay * (parkedGlass*(.30+.30*parkedRimLight) +
-          parkedPaint*(.045+.20*parkedRimLight) + parkedRim*.10 + parkedLens*.18);
+        float parkedSkyBand = 1.0-smoothstep(.014,.077,abs(parkedReflection.y-.11));
+        vec3 parkedSkyLight = mix(vec3(.071,.081,.076),vec3(.26,.36,.46),parkedSky);
+        outgoingLight += parkedSkyLight * parkedDay * (parkedGlass*(.28+.36*parkedRimLight) +
+          parkedPaint*(.049+.23*parkedRimLight) + parkedRim*.10 + parkedLens*.18);
+        outgoingLight += vec3(.27,.32,.35)*parkedSkyBand*parkedDay*(.12*parkedGlass+.069*parkedPaint);
         outgoingLight += parkedSunColor * parkedSun * parkedDay *
           (.30*parkedPaint + .42*parkedGlass + .16*parkedRim);
         #include <opaque_fragment>
       `);
   };
   return material;
+}
+
+function contactShadows(count:number){
+  const size=24, data=new Uint8Array(size*size*4);
+  for(let i=0;i<size*size;i++){
+    const x=Math.abs((i%size+.5)/size*2-1),z=Math.abs((Math.floor(i/size)+.5)/size*2-1);
+    const feather=Math.max(0,1-x**4-z**5);
+    data.fill(Math.round(feather**2*255),i*4,i*4+4);
+  }
+  const map=new DataTexture(data,size,size);
+  map.minFilter=map.magFilter=LinearFilter;
+  map.needsUpdate=true;
+  const material=new MeshBasicMaterial({color:0x211e1a,alphaMap:map,opacity:.42,
+    transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2});
+  const mesh=new InstancedMesh(new PlaneGeometry(1,1).rotateX(-Math.PI/2),material,count);
+  mesh.name='Parked vehicle underbody shade';
+  mesh.count=0;
+  return mesh;
 }
 
 type Cluster={
@@ -154,6 +196,7 @@ export class ReplicaParkedArtwork {
   private readonly matrix=new Matrix4();
   private readonly tint=new Color();
   private readonly scale=new Vector3();
+  private readonly shadows: ReturnType<typeof contactShadows>;
 
   constructor(readonly actors:readonly ParkedActor[]){
     this.root.name='Parked car artwork';
@@ -185,11 +228,14 @@ export class ReplicaParkedArtwork {
         this.clusters.push({actors,kind,mesh,near,medium,center});
       }
     }
+    this.shadows=contactShadows(actors.length);
+    this.root.add(new Group().add(this.shadows));
   }
 
   update(absent:ReadonlyMap<number,unknown>,visible:boolean){
     this.root.visible=visible;
     if(!visible)return;
+    this.shadows.count=0;
     for(const {mesh,actors,kind} of this.clusters){
       const shape=bodyStyles[kind];
       let count=0;
@@ -203,6 +249,9 @@ export class ReplicaParkedArtwork {
         mesh.setMatrixAt(count,this.matrix);
         this.tint.setHex(actor.color);
         mesh.setColorAt(count,this.tint);
+        this.matrix.makeRotationY(actor.yaw).scale(this.scale.set(width*1.25,1,length*1.1))
+          .setPosition(actor.x,actor.y+.026,actor.z);
+        this.shadows.setMatrixAt(this.shadows.count++,this.matrix);
         count++;
       }
       mesh.count=count;
@@ -211,10 +260,15 @@ export class ReplicaParkedArtwork {
       if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
       if(count>0)mesh.computeBoundingSphere();
     }
+    this.shadows.visible=this.shadows.count>0;
+    this.shadows.instanceMatrix.needsUpdate=true;
+    if(this.shadows.count)this.shadows.computeBoundingSphere();
   }
 
   view(x:number,y:number,z:number){
     if(!this.root.visible)return;
+    const center=this.shadows.boundingSphere?.center;
+    this.shadows.visible=this.shadows.count>0&&!!center&&Math.abs(y-center.y)<36;
     for(const {mesh,center,near,medium} of this.clusters){
       const dx=x-center.x,dy=y-center.y,dz=z-center.z;
       const limit=mesh.geometry===near?48:40;
@@ -228,5 +282,9 @@ export class ReplicaParkedArtwork {
     for(const {mesh} of this.clusters)mesh.dispose();
     for(const geometry of this.geometries)geometry.dispose();
     this.finish.dispose();
+    this.shadows.dispose();
+    this.shadows.geometry.dispose();
+    this.shadows.material.alphaMap?.dispose();
+    this.shadows.material.dispose();
   }
 }

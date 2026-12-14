@@ -103,9 +103,8 @@ export class AdaptiveResolution {
 
 /**
  * Realism additions over the base renderer for one preset. Low, the software
- * renderer and the legacy `?quality=` query get `noRealism`: no new module is
- * imported and no new asset is fetched. High and Ultra values are floors that
- * later passes may raise.
+ * renderer and the legacy `?quality=` query get `noRealism`. The replica can
+ * opt into a separate, bounded crowd budget on software Ultra.
  */
 export type RealismTier=0|1|2|3;
 export type RealismBudget=Readonly<{
@@ -203,6 +202,17 @@ export const noRealism:RealismBudget=Object.freeze({
   probe:Object.freeze({size:0,facesPerFrame:0,far:0}),
   water:0,impactParticles:0,ambientOcclusion:false,downloadBytes:0,world:noWorld,
 });
+
+const replicaSoftwareCrowd:RealismBudget=Object.freeze({
+  ...noRealism,
+  characters:Object.freeze({slots:5,lod0:2,lod0Range:14,lod1Range:30,bones:23,fullRateRange:8,
+    ragdolls:0,castShadows:false}),
+  downloadBytes:2.8e6,
+});
+
+export function characterBudget(base:RealismBudget,preset:GraphicsPreset,software:boolean,legacy:boolean,replica:boolean){
+  return replica&&software&&!legacy&&preset==='ultra'?replicaSoftwareCrowd:base;
+}
 
 const realismBudgets:Record<Exclude<GraphicsPreset,'low'>,RealismBudget>={
   medium:Object.freeze({

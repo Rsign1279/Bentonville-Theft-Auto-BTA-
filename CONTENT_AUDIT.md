@@ -249,3 +249,7 @@ The driving presentation uses original headlight, camera and scenery effects. Th
 ## Replica realism pass 2
 
 The pass adds generic parked vehicle art, clothing, site detail, vegetation and lighting. Decorative placement avoids traffic lanes, entrances and protected action spaces. The original interaction and save rules still govern archived parking and street jobs. Materials are original procedural work or previously credited CC0 textures. The local replica archive remains under the existing release review. [Credits](CREDITS.md) · [Release status](docs/REPLICA-PUBLIC-RELEASE.md)
+
+## Replica realism pass 3
+
+Original environment art and licensed ambient character models update the presentation. Street landscaping uses nearby road, entrance and water checks. The optional software crowd pool applies to ambient walking and idle poses. Existing protected locations, blaster rules, knocked-out reactions and player saves use their existing gameplay paths. The archive requires local staging and explicit replica selection. [Art attribution](CREDITS.md#replica-realism-pass-3) · [Public archive permissions](docs/REPLICA-PUBLIC-RELEASE.md)

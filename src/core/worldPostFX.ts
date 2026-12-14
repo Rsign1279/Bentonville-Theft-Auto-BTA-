@@ -81,6 +81,17 @@ const fragmentShader = /* glsl */ `
     return smoothstep(.045, .28, separation) * (1.0 - smoothstep(.38, 1.7, separation));
   }
 
+  float cornerContact(float depth, vec2 axis) {
+    float foreground = depthAt(screenUv - axis);
+    float background = depthAt(screenUv + axis);
+    // Inverse depth is linear across one projected wall or road. Positive
+    // curvature reveals a nearer perpendicular surface, as at a wall base.
+    // Discard the sample when it crosses between a silhouette and the sky.
+    float jump = max(abs(foreground - depth), abs(background - depth));
+    float curvature = (.5 / foreground + .5 / background - 1. / depth) * depth * depth;
+    return smoothstep(.065, .46, curvature) * (1. - smoothstep(.68, 1.9, jump));
+  }
+
   float luma(vec3 color) { return dot(color, vec3(.2126, .7152, .0722)); }
 
   vec3 toDisplay(vec3 color, bool sky) {
@@ -296,6 +307,12 @@ const fragmentShader = /* glsl */ `
       if (depth < 92.0) {
         float occlusion = contact(depth, da) + contact(depth, db) + contact(depth, dc) + contact(depth, dd);
         center *= 1.0 - min(.44, occlusion * .052 * contactBoost) * (1.0 - smoothstep(31.0, 92.0, depth));
+      }
+      if (contactBoost > 1.25 && depth < 80.) {
+        float pixels = clamp(.69 / (depth * viewPlane.y * texelSize.y), 2.2, 13.);
+        float corners = cornerContact(depth, vec2(pixels * texelSize.x, 0.)) +
+          cornerContact(depth, vec2(0., pixels * texelSize.y));
+        center *= 1. - min(.31, corners * .215) * (1. - smoothstep(33., 80., depth));
       }
 
       // The player and the next junction stay sharp. Blend distant samples

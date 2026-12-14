@@ -248,6 +248,31 @@ test('software scenery compacts distant indices without changing close geometry 
   assert.ok(mesh.geometry.index.getX(0) >= block.getAttribute('position').count, 'the other exact block enters the draw range');
 });
 
+test('Auto Low culls off-camera landmark cells and restores the complete landmark for higher tiers',()=>{
+  const scene=new Group();
+  const block=new BoxGeometry(2,2,2,8,8,8);
+  const landmark=new Mesh(mergeGeometries([block.clone().translate(0,40,-90),block.clone().translate(0,40,90)]),
+    new MeshStandardMaterial());
+  landmark.userData.group='landmarks';
+  scene.add(landmark);
+  const camera=new PerspectiveCamera(45,1,.07,1000);
+  camera.position.set(0,41,0);
+  camera.lookAt(0,41,-90);
+  const renderer=new ReplicaSoftwareScenery(),tiles=[scene];
+  renderer.prepare(scene);
+  renderer.update(camera,tiles,180,true);
+  assert.equal(landmark.geometry.drawRange.count,block.index.count);
+  const version=landmark.geometry.index.version;
+  camera.position.z=-.5;
+  renderer.update(camera,tiles,180,true);
+  assert.equal(landmark.geometry.index.version,version);
+  camera.lookAt(0,41,90);
+  renderer.update(camera,tiles,180,true);
+  assert.ok(landmark.geometry.index.getX(0)>=block.getAttribute('position').count);
+  renderer.update(camera,tiles,180,false);
+  assert.equal(landmark.geometry.drawRange.count,2*block.index.count);
+});
+
 test('an aerial look loads a remote GLB without its navigation or collision',async t=>{
   const manifest=await fixture(t);
   const city=new ReplicaWorld(new Scene(),true);

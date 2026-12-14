@@ -5,8 +5,8 @@ import {
   RGBADepthPacking, Sphere, SphereGeometry, Texture, Vector3, type WebGLProgramParametersWithUniforms,
   BufferGeometry, Float32BufferAttribute,
 } from 'three';
-import { replicaTreeAtlas, replicaTreeBarkNormal, treeAtlasColumns, treeAtlasRows } from './replicaTreeAtlas';
-import { treeRandom, treeSpecies, woodlandSpecimens } from './replicaTreeCrown';
+import { replicaOpenTreeAtlas, replicaTreeAtlas, replicaTreeBarkNormal, treeAtlasColumns, treeAtlasRows } from './replicaTreeAtlas';
+import { openWoodlandSpecimens, treeRandom, treeSpecies, woodlandSpecimens } from './replicaTreeCrown';
 
 export type NaturalFoliageOptions = { natural: true; software?: boolean; detailed?: boolean; far?: boolean; contactShadows?: boolean };
 export type CampusShrub = {
@@ -92,31 +92,23 @@ class TreeGeometry {
 }
 
 export function woodlandDetailedGeometry(species: number, software: boolean) {
+  if (!software) return openWoodlandGeometry(species);
   const {form, crown, leanX, leanZ} = woodlandSpecimens[species];
   const rng = treeRandom(94883 + species * 293), geometry = new TreeGeometry();
-  const root = new Vector3(0, -.025, 0), buttress = new Vector3(-leanX * .2, .14, leanZ * .18);
+  const root = new Vector3(0, -.025, 0);
   const fork = new Vector3(leanX * .54, form.base, leanZ * .6);
   const leader = new Vector3(leanX, form.height, leanZ);
-  if (software) {
-    geometry.branch(root, fork, form.trunk, form.trunk * .49, 5);
-    geometry.branch(fork, leader, form.trunk * .5, .011, 4);
-  } else {
-    geometry.branch(root, buttress, form.trunk * 1.21, form.trunk * .82, 9);
-    geometry.branch(buttress, fork, form.trunk * .85, form.trunk * .50, 8);
-    geometry.branch(fork, leader, form.trunk * .53, .011, 6);
-  }
-  const stride = software ? 2 : 1;
-  for (let i = 0; i < crown.length; i += stride) {
+  geometry.branch(root, fork, form.trunk, form.trunk * .49, 5);
+  geometry.branch(fork, leader, form.trunk * .5, .011, 4);
+  const amount=3;
+  for (let i = 0; i < crown.length; i += 2) {
     const bough = crown[i], {x,y,z,azimuth} = bough;
-    const amount = software ? 3 : 6;
     const radius = Math.hypot(x, z);
     const collar = new Vector3(leanX * .6, bough.collar, leanZ * .59);
     const elbow = new Vector3(x * .56, bough.collar + (y - bough.collar) * .82, z * .58);
-    const tip = new Vector3(x, y, z);
-    if (radius > .16 && (!software || i % 4 === 0)) {
+    if (radius > .16 && i % 4 === 0) {
       const thickness = (1 - y * .64) * form.trunk * .51;
-      geometry.branch(collar, elbow, thickness, thickness * .57, software ? 3 : 5);
-      if (!software) geometry.branch(elbow, tip, thickness * .58, .004, 4);
+      geometry.branch(collar, elbow, thickness, thickness * .57, 3);
     }
     for (let j = 0; j < amount; j++) {
       const angle = azimuth + j * 2.39996323 + (rng() - .5) * .69;
@@ -126,7 +118,59 @@ export function woodlandDetailedGeometry(species: number, software: boolean) {
       // Alternate their slope so the same bough has several real planes.
       geometry.spray(x + Math.cos(angle) * distance, y + (rng() - .53) * bough.depth * 1.45,
         z + Math.sin(angle) * distance, size, size * (species === 3 ? .67 : .81), angle,
-        (j % 2 ? 1 : -1) * (.28 + rng() * 1.12), species, software ? 1 : .48 + rng() * .52, !software);
+        (j % 2 ? 1 : -1) * (.28 + rng() * 1.12), species, 1, false);
+    }
+  }
+  return geometry.build();
+}
+
+function openWoodlandGeometry(species: number) {
+  const {form,crown,leanX,leanZ}=openWoodlandSpecimens[species], rng=treeRandom(33739+593*species);
+  const geometry=new TreeGeometry();
+  const ground=new Vector3(0,-.025,0), lower=new Vector3(-leanX*.36,.18,-leanZ*.25);
+  const fork=new Vector3(leanX*.28,form.base-.09,leanZ*.35);
+  const upper=new Vector3(leanX*.64,Math.max(.71,form.base+.13),leanZ*.67);
+  const leader=new Vector3(leanX,form.height,leanZ);
+  geometry.branch(ground,lower,form.trunk*1.25,form.trunk*.78,8);
+  geometry.branch(lower,fork,form.trunk*.79,form.trunk*.64,8);
+  geometry.branch(fork,upper,form.trunk*.65,form.trunk*.39,7);
+  geometry.branch(upper,leader,form.trunk*.40,.013,6);
+  for(let i=0;i<3;i++){
+    const angle=i*tau/3+rng()*.49;
+    const flare=new Vector3(Math.cos(angle)*form.trunk*1.72,.004,Math.sin(angle)*form.trunk*1.72);
+    geometry.branch(new Vector3(0,.09,0),flare,form.trunk*.62,.012,4);
+  }
+  for(let i=0;i<crown.length;i++){
+    const {x,y,z,azimuth,collar,spread,depth}=crown[i];
+    const root=new Vector3(leanX*collar,collar,leanZ*collar);
+    const elbow=new Vector3(x*.56,collar+(y-collar)*.68,z*.58);
+    const tip=new Vector3(x,y,z);
+    const length=Math.hypot(x,z), oldBranch=i<3&&species===0;
+    const thickness=form.trunk*(1.0-y*.64)*(oldBranch?.93:.62);
+    if(length>.17){
+      geometry.branch(root,elbow,thickness,thickness*.54,oldBranch?6:5);
+      geometry.branch(elbow,tip,thickness*.58,.005,4);
+      if(i%2===0){
+        const side=azimuth+(i%4===0?.82:-.82);
+        const offshoot=new Vector3(x*.82+Math.cos(side)*spread*.82,y+depth*.64,z*.82+Math.sin(side)*spread*.82);
+        geometry.branch(elbow,offshoot,thickness*.47,.004,4);
+      }
+    }
+    const cards=species===3?4:3;
+    for(let j=0;j<cards;j++){
+      const angle=azimuth+j*2.39996323+(rng()-.5)*.68;
+      const distance=spread*(.26+.34*rng());
+      const width=spread*(1.28+.82*rng());
+      const position=j===0?.89:1;
+      const pitch=species===2?.77+rng()*.61:.28+rng()*1.17;
+      geometry.spray(x*position+Math.cos(angle)*distance,y+(rng()-.5)*depth*1.38,
+        z*position+Math.sin(angle)*distance,width,width*(species>=3?.72:.90),angle,
+        (j%2?1:-1)*pitch,species,.59+rng()*.4,true);
+    }
+    // Leaf tips smooth out the aircraft view while the lower bough stays open.
+    if(i%3!==1){
+      const cap=spread*(1.42+(i%4)*.075), tilt=1.26+(i%5)*.055;
+      geometry.spray(x*.96,y+depth*.51,z*.96,cap,cap*.92,azimuth+.42,tilt,species,.78,true);
     }
   }
   return geometry.build();
@@ -142,28 +186,31 @@ function treeCards(planes: number, width = 1.89) {
 
 export function woodlandMiddleGeometry() {
   const tree = new TreeGeometry();
-  tree.branch(new Vector3(0, -.025, 0), new Vector3(.035, .78, -.027), .074, .016, 5);
+  tree.branch(new Vector3(0, -.025, 0), new Vector3(.035, .89, -.027), .091, .022, 5);
   for (let i = 0; i < 9; i++) {
     const t = i / 8, angle = i * 2.39996323;
-    const radius = .61 * Math.sin(Math.PI * (.21 + t * .72));
-    const size = .73 - t * .27;
-    tree.spray(Math.cos(angle) * radius, .52 + t * .47, Math.sin(angle) * radius,
-      size, size * .79, angle + .33, i % 2 ? -.94 : .53, 0, .96, true, false);
+    const radius = .7 * Math.sin(Math.PI * (.21 + t * .73))*(i%3===0?.83:1);
+    const size = .64 - t * .23;
+    tree.spray(Math.cos(angle) * radius, .57 + t * .42, Math.sin(angle) * radius,
+      size, size * .86, angle + .33, i % 2 ? -1.16 : .67, 0, .96, true, false);
   }
   return tree.build();
 }
 
 function plantShader(time: {value: number}, kind: 'detail' | 'crossed' | 'impostor', rich: boolean, hasNormal = false,
-  spreadCrown = true) {
+  spreadCrown = true, openAtlas?: Texture) {
   return (shader: WebGLProgramParametersWithUniforms) => {
     shader.uniforms.replicaWindTime = time;
+    if (openAtlas) shader.uniforms.replicaOpenLeaves = {value:openAtlas};
     shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>
       attribute float treeFlex;
       attribute float treeSheet;
       uniform float replicaWindTime;
       ${kind === 'detail' ? '' : 'attribute float plantSpecies;'}
-      ${hasNormal ? 'varying float woodlandBark;' : ''}`)
+      ${hasNormal ? 'varying float woodlandBark;' : ''}
+      ${openAtlas ? 'varying float woodlandLeaf;' : ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
+      ${openAtlas ? 'woodlandLeaf = step(0.5, treeSheet);' : ''}
       #ifdef USE_INSTANCING
         float treePhase = dot(instanceMatrix[3].xz, vec2(.054, .083));
         float treeWind = sin(replicaWindTime * 1.7 + treePhase) * .024
@@ -173,6 +220,12 @@ function plantShader(time: {value: number}, kind: 'detail' | 'crossed' | 'impost
           float radiusRatio = length(instanceMatrix[0].xyz) / max(0.01, length(instanceMatrix[1].xyz));
           float crownWidth = 1.0 + .39 * (1.0 - smoothstep(.14, .31, radiusRatio));
           transformed.xz *= mix(1.0, crownWidth, step(.35, treeFlex));
+          ${kind === 'crossed' ? `
+            if (treeSheet > 0.5 && plantSpecies > 2.5) {
+              bool cedar = plantSpecies < 3.5;
+              transformed.xz *= cedar ? .96 - .40 * smoothstep(.55, 1.0, position.y) : .78;
+              transformed.y = cedar ? transformed.y * 1.28 - .31 : transformed.y * .74 + .245;
+            }` : ''}
         ` : ''}
       #endif`);
     if (kind !== 'detail') shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
@@ -209,6 +262,17 @@ function plantShader(time: {value: number}, kind: 'detail' | 'crossed' | 'impost
           #include <normal_fragment_maps>
           normal = normalize(mix(leafNormal, normal, woodlandBark));`);
     }
+    if (openAtlas) {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>',`#include <common>
+        uniform sampler2D replicaOpenLeaves;
+        varying float woodlandLeaf;`)
+        .replace('#include <map_fragment>', 'diffuseColor *= texture2D(replicaOpenLeaves, vMapUv);')
+        .replace('#include <opaque_fragment>', `
+          // Let bounced daylight lift leaf edges without an emissive night tint.
+          float leafBounce = min(.087,length(reflectedLight.indirectDiffuse) * .29);
+          outgoingLight += diffuseColor.rgb * woodlandLeaf * leafBounce;
+          #include <opaque_fragment>`);
+    }
     if (kind === 'impostor') shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `
       vec3 plantCentreWorld = (modelMatrix * instanceMatrix * vec4(0.0,0.5,0.0,1.0)).xyz;
       vec3 plantView = normalize(cameraPosition - plantCentreWorld + vec3(0.0001,0.0,0.0001));
@@ -235,11 +299,13 @@ function plantShader(time: {value: number}, kind: 'detail' | 'crossed' | 'impost
 
 function newPool(scene: Group, geometry: BufferGeometry, atlas: Texture, capacity: number,
   kind: 'detail' | 'crossed' | 'impostor', rich: boolean, time: {value: number}, bark: Texture | null = null, shadows = false, spreadCrown = true) {
-  const opts = {map: atlas, side: DoubleSide, alphaTest: rich ? .37 : .43};
+  const openAtlas=rich&&spreadCrown ? replicaOpenTreeAtlas() : undefined;
+  const opts = {map: atlas, side: DoubleSide, alphaTest: openAtlas ? .31 : rich ? .37 : .43};
   const material = bark ? new MeshStandardMaterial({...opts, normalMap: bark, roughness: .92}) : new MeshLambertMaterial(opts);
-  const bind = plantShader(time, kind, rich, Boolean(bark), spreadCrown);
+  if(openAtlas)material.addEventListener('dispose',()=>openAtlas.dispose());
+  const bind = plantShader(time, kind, rich, Boolean(bark), spreadCrown, openAtlas);
   material.onBeforeCompile = bind;
-  const programKey = () => `replica-woodland-${kind}-${rich}-${Boolean(bark)}-${spreadCrown}`;
+  const programKey = () => `replica-woodland-${kind}-${rich}-${Boolean(bark)}-${spreadCrown}-${Boolean(openAtlas)}`;
   material.customProgramCacheKey = programKey;
   const mesh = new InstancedMesh(geometry, material, capacity);
   mesh.name = `Replica trees ${kind}`;
@@ -254,7 +320,7 @@ function newPool(scene: Group, geometry: BufferGeometry, atlas: Texture, capacit
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     const depth = new MeshDepthMaterial({...opts, depthPacking: RGBADepthPacking});
-    depth.onBeforeCompile = plantShader(time, kind, rich, false, spreadCrown);
+    depth.onBeforeCompile = plantShader(time, kind, rich, false, spreadCrown, openAtlas);
     depth.customProgramCacheKey = () => `${programKey()}-depth`;
     mesh.customDepthMaterial = depth;
     geometry.addEventListener('dispose', () => depth.dispose());
@@ -307,7 +373,7 @@ function campusShrubBatch(scene: Group, atlas: Texture, sites: readonly CampusSh
 }
 
 function newContactShadows(scene:Group){
-  const material=new MeshBasicMaterial({color:0x131810,opacity:.43,transparent:true,depthWrite:false,
+  const material=new MeshBasicMaterial({color:0x121710,opacity:.49,transparent:true,depthWrite:false,
     polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,toneMapped:false});
   material.onBeforeCompile=shader=>{
     shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 stampUV;')
@@ -317,7 +383,9 @@ function newContactShadows(scene:Group){
       vec2 shadowUV = stampUV * 2.0 - 1.0;
       float d = dot(shadowUV, shadowUV);
       float fray = sin(shadowUV.x * 19.0 + shadowUV.y * 12.0) * sin(shadowUV.y * 24.0 - shadowUV.x * 14.0);
-      diffuseColor.a *= (1.0 - smoothstep(0.035, 0.94, d + fray * .12)) * (.76 + .19 * fray);`);
+      float roots = 1.0 - smoothstep(.005, .11, d);
+      float canopy = (1.0 - smoothstep(.06, .94, d + fray * .17)) * (.59 + .32 * fray);
+      diffuseColor.a *= min(1.0, roots * .74 + canopy * .51);`);
   };
   material.customProgramCacheKey=()=> 'replica-woodland-contact-shadows';
   const geometry=new PlaneGeometry(2,2).rotateX(-Math.PI/2);
@@ -450,7 +518,7 @@ export class ReplicaNaturalFoliage {
     const rich = !this.software;
     this.near = counts.map((count, species) => this.far || !count ? null : newPool(scene,
       woodlandDetailedGeometry(species, this.software), atlas, Math.min(count, rich ? 38 : 10),
-      'detail', rich, time, bark, !this.actualSoftware));
+      'detail', rich, time, bark, !this.actualSoftware || rich&&contactShadows));
     this.middle = this.far ? null : newPool(scene, rich ? woodlandMiddleGeometry() : treeCards(2),
       atlas, total, 'crossed', rich, time);
     this.distant = newPool(scene, treeCards(1, rich ? 2.13 : 1.89), atlas, total, 'impostor', rich, time);
