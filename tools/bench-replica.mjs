@@ -90,7 +90,7 @@ async function startChromiumTrace(page){
 
 async function observeStalls(page){
   await page.addInitScript(()=>{
-    const tasks=[],graphics=[];
+    const tasks=[],graphics=[],uploads=[];
     if(PerformanceObserver.supportedEntryTypes.includes('longtask')){
       new PerformanceObserver(list=>{
         for(const entry of list.getEntries())tasks.push({at:entry.startTime,ms:entry.duration});
@@ -120,10 +120,28 @@ async function observeStalls(page){
           return value;
         };
       }
+      for(const name of ['bufferData','bufferSubData','texImage2D','texSubImage2D','texStorage2D',
+        'compressedTexImage2D','compressedTexSubImage2D','copyTexImage2D','copyTexSubImage2D',
+        'texImage3D','texSubImage3D','texStorage3D','compressedTexImage3D','compressedTexSubImage3D','copyTexSubImage3D']){
+        const call=Context.prototype[name];
+        if(!call)continue;
+        Context.prototype[name]=function(...args){
+          const at=performance.now(),value=Reflect.apply(call,this,args);
+          uploads.push({name,at,ms:performance.now()-at});
+          return value;
+        };
+      }
     }
     window.replicaBenchEvents=(start,end)=>({
       tasks:tasks.filter(event=>event.at<end&&event.at+event.ms>=start),
       graphics:graphics.filter(event=>event.at<end&&event.at+event.ms>=start),
+      uploads:uploads.filter(event=>event.at<end&&event.at+event.ms>=start).reduce((summary,event)=>{
+        const info=summary[event.name]??={calls:0,totalMs:0,maxMs:0,peakAt:0};
+        info.calls++;
+        info.totalMs+=event.ms;
+        if(event.ms>info.maxMs){info.maxMs=event.ms;info.peakAt=event.at}
+        return summary;
+      },{}),
       resources:performance.getEntriesByType('resource')
         .filter(entry=>entry.startTime<end&&entry.responseEnd>=start)
         .map(entry=>({path:new URL(entry.name).pathname,at:entry.startTime,ms:entry.duration,bytes:entry.transferSize})),

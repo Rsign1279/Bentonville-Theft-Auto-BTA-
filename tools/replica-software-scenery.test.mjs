@@ -1,0 +1,115 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
+import { BufferGeometry, Float32BufferAttribute, Frustum, Group, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, Vector3 } from 'three';
+
+const { outputFiles: [bundle] } = await build({
+  stdin: { contents: "export {ReplicaSoftwareScenery} from './src/world/replicaSoftwareScenery';",
+    resolveDir: fileURLToPath(new URL('..', import.meta.url)) },
+  bundle: true, platform: 'node', format: 'esm', write: false,
+  plugins: [{ name: 'share-three', setup(bundler) {
+    bundler.onResolve({ filter: /^three$/ }, ({path}) => ({path: import.meta.resolve(path), external: true}));
+  } }],
+});
+const { ReplicaSoftwareScenery } = await import('data:text/javascript;base64,' + Buffer.from(bundle.contents).toString('base64'));
+
+function broadSurface(group, options = {}) {
+  const geometry = new BufferGeometry();
+  // The far patch matters even when the normal building-detail radius ends
+  // before it. The two offscreen patches must contribute zero draw indices.
+  geometry.setAttribute('position', new Float32BufferAttribute([
+    -1, 0, -351, 1, 0, -351, 0, 0, -350,
+    349, 0, -101, 351, 0, -101, 350, 0, -100,
+    -1, 0, 50, 1, 0, 50, 0, 0, 51,
+  ], 3));
+  const indices = [];
+  for (let triangle = 0; triangle < 3; triangle++) {
+    for (let repeat = 0; repeat < 80; repeat++) indices.push(triangle * 3, triangle * 3 + 1, triangle * 3 + 2);
+  }
+  geometry.setIndex(indices);
+  const mesh = new Mesh(geometry, new MeshStandardMaterial(options));
+  mesh.userData.group = group;
+  return mesh;
+}
+
+test('software Low clips wide opaque surface batches without shortening draw distance', () => {
+  const mesh = broadSurface('markings'), tile = new Group();
+  tile.add(mesh);
+  const indices = Array.from(mesh.geometry.index.array);
+  const scenery = new ReplicaSoftwareScenery(), camera = new PerspectiveCamera(55, 1, .07, 2400);
+  camera.position.y = 3;
+  scenery.prepare(tile);
+
+  scenery.update(camera, [tile], 180, true);
+  assert.equal(mesh.geometry.drawRange.count, 240);
+  assert.deepEqual(Array.from(mesh.geometry.index.array.slice(0, 240)), indices.slice(0, 240));
+
+  scenery.update(camera, [tile], 180, false);
+  assert.equal(mesh.geometry.drawRange.count, Infinity);
+  assert.deepEqual(Array.from(mesh.geometry.index.array), indices);
+});
+
+test('water and transparent furniture remain on their original render paths', () => {
+  const scenery = new ReplicaSoftwareScenery(), tile = new Group();
+  const meshes = [broadSurface('water'), broadSurface('streetscape', {transparent:true})];
+  const original = meshes.map(mesh => mesh.geometry);
+  tile.add(...meshes);
+  scenery.prepare(tile);
+  scenery.update(new PerspectiveCamera(55, 1, .07, 2400), [tile], 180, true);
+  assert.deepEqual(meshes.map(mesh => mesh.geometry), original);
+});
+
+test('entering software Low prepares the viewport once and leaving restores the original range', () => {
+  const tile = new Group(), mesh = broadSurface('terrain'), scenery = new ReplicaSoftwareScenery();
+  const fallback = new Mesh(mesh.geometry, mesh.material);
+  fallback.visible = false;
+  tile.add(mesh, fallback);
+  const source = mesh.geometry, sourceOrder = source.index.array.slice();
+  const camera = new PerspectiveCamera(55, 1, .07, 2400), tiles = [tile];
+  let disposed = false;
+  source.addEventListener('dispose', () => { disposed = true; });
+  scenery.prepare(tile, false);
+  scenery.update(camera, tiles, 180);
+  assert.equal(mesh.geometry, source);
+
+  scenery.prepareViewport(tile);
+  scenery.update(camera, tiles, 180, true);
+  const compact = mesh.geometry;
+  assert.notEqual(compact, source);
+  assert.equal(compact.drawRange.count, 240);
+  assert.equal(disposed, false);
+  assert.deepEqual(fallback.geometry.index.array, sourceOrder);
+
+  scenery.update(camera, tiles, 180);
+  assert.equal(compact.drawRange.count, Infinity);
+  assert.deepEqual(compact.index.array, sourceOrder);
+  scenery.prepareViewport(tile);
+  scenery.update(camera, tiles, 180, true);
+  assert.equal(mesh.geometry, compact);
+  assert.equal(compact.drawRange.count, 240);
+});
+
+test('the viewport guard retains distant markings through a cached portrait camera turn', () => {
+  const tile = new Group(), mesh = broadSurface('markings'), scenery = new ReplicaSoftwareScenery();
+  const camera = new PerspectiveCamera(55, .3, .07, 2400), marker = new Vector3(249.6, 0, -1400);
+  const position = mesh.geometry.getAttribute('position');
+  position.setXYZ(0, marker.x, 0, marker.z);
+  position.setXYZ(1, 252, 0, -1400);
+  position.setXYZ(2, 250, 0, -1401);
+  tile.add(mesh);
+  const view = () => {
+    camera.updateMatrixWorld();
+    return new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  };
+  assert.equal(view().containsPoint(marker), false);
+  scenery.prepare(tile);
+  const tiles = [tile];
+  scenery.update(camera, tiles, 180, true);
+
+  camera.rotation.y = -1.247 * Math.PI / 180;
+  assert.equal(view().containsPoint(marker), true);
+  scenery.update(camera, tiles, 180, true);
+  assert.equal(mesh.geometry.drawRange.count, 240);
+  assert.equal(mesh.geometry.index.getX(0), 0);
+});

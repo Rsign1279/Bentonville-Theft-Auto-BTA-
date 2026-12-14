@@ -269,7 +269,7 @@ const trainingView=new RegionalTrainingView(scene,(x,z)=>city.walkableHeight(x,z
 const patrol=new RegionalPatrol(),patrolView=new RegionalPatrolView(scene,(x,z)=>city.walkableHeight(x,z));
 const water=new RegionalWater(replica?replicaWaterBody:undefined),waterView=new RegionalWaterView(scene);
 const air=new RegionalAir(replica?replicaAirClub:undefined),airView=new RegionalAirView(scene,air.site);
-const crowds=new RegionalCrowds((x,z)=>city.walkableHeight(x,z));
+const crowds=new RegionalCrowds((x,z)=>city.walkableHeight(x,z),!!replica);
 const contactsAt=[
   {id:'maren',name:'Maren Voss',x:4,z:27,variant:0},
   {id:'tobias',name:'Tobias Rell',x:73,z:81,variant:2},
@@ -282,7 +282,7 @@ let distance=graphics.distance,resolution=graphics.resolution||1,modal='',hasSes
 type LandmarkReview={eye:[number,number,number];aim:[number,number,number];hour:number};
 let landmarkReview:LandmarkReview|null=null;
 let replicaHorizon:AerialView|undefined;
-let xnaBackdropReady=false;
+let xnaBackdrop:T.Group|undefined;
 const replicaViewDirection=new T.Vector3();
 let quality:Quality=graphics.quality;
 let graphicsPreset:GraphicsPreset=graphics.preset;
@@ -720,7 +720,7 @@ function replicaProof(){
   return {
     id:replica.stream.manifest.id,spawn:replica.spawn,room:replicaRooms?.active?.id??null,
     roomIndex:replicaRooms?.roomIndex,streaming:replica.stream.streaming,groundArtPending:replica.pendingGroundArt,
-    groundDetailTiles:replica.attachedGroundDetail,
+    groundDetailTiles:replica.attachedGroundDetail,xnaTerrainReady:xnaBackdrop?.userData.terrainDetailReady===true,
     horizon:replicaHorizon,water:water.mode,depth:water.depth,breath:water.breath,
     resident:[...replica.stream.tiles.entries()].map(([id,tile])=>({id,lod:tile.lod,colliders:tile.colliders.size})),
     clearance:city.walkableHeight(player.x,player.z,car?car.bodyHeight+.46:footCeiling),height:car?.bodyHeight??player.renderPose(1).y,
@@ -1046,7 +1046,7 @@ const realismSystems:RealismSystem[]=[
   {name:'characters',needed:()=>currentCharacterBudget().characters.slots>0,hook:()=>skinnedActors,drop:()=>{skinnedActors=undefined},
     load:()=>import('./characters').then(m=>{
       const budget=currentCharacterBudget();
-      if(budget.characters.slots)skinnedActors=m.createSkinnedActors({...realismContext(),budget,ambientOnly:graphics.software});
+      if(budget.characters.slots)skinnedActors=m.createSkinnedActors({...realismContext(),budget,ambientOnly:graphics.software,replica:!!replica});
     }),loading:false,failed:false,idleSince:0},
   {name:'vehicles',needed:()=>currentVehicleBudget().vehicles.lod1>0,hook:()=>vehicleBodies,drop:()=>{vehicleBodies=undefined},
     load:()=>import('./vehicles').then(m=>{
@@ -1056,7 +1056,7 @@ const realismSystems:RealismSystem[]=[
         horizon:()=>weather.horizonColor,zenith:()=>weather.zenithColor,ground:weather.groundLight,
         sun:weather.sunDirection,night:()=>weather.night,
       }:undefined;
-      vehicleBodies=m.createVehicleBodies({...realismContext(),budget,softwareLighting});
+      vehicleBodies=m.createVehicleBodies({...realismContext(),budget,softwareLighting,replica:!!replica});
     }),loading:false,failed:false,idleSince:0},
   {name:'probe',needed:b=>b.probe.size>0,hook:()=>localProbe,drop:()=>{localProbe=undefined},
     load:()=>import('./core/localProbe').then(m=>{
@@ -1626,8 +1626,13 @@ function streetPeopleAction(kind:'wallet'|'punch'|'shove'|'pulse'){
   store();uiTimer=1;
 }
 const streetPedMovement={
-  canMove:(x:number,z:number,toX:number,toZ:number)=>{
-    const y=city.walkableHeight(x,z),end=city.walkableHeight(toX,toZ,y+.31);
+  canMove:(x:number,z:number,toX:number,toZ:number,support?:number,supportCeiling?:number)=>{
+    const y=city.walkableHeight(x,z),ceiling=y+.31;
+    // The highest surface below the tested ceiling is also the highest
+    // below a lower ceiling that still clears it. Raised decks and ledges
+    // outside that interval keep the separate capsule endpoint query.
+    const end=support!==undefined&&supportCeiling!==undefined&&
+      support+.001<=ceiling&&ceiling<=supportCeiling?support:city.walkableHeight(toX,toZ,ceiling);
     const pose=worldMotion.moveActor(x,y,z,toX,end,toZ,traffic.cars);
     return streetAllowed(toX,toZ)&&Math.hypot(pose.x-toX,pose.z-toZ)<.03;
   },
@@ -2382,11 +2387,11 @@ function draw(dt:number,interpolation:number){
     const airborne=!!car?.airborne||!!air.mode;
     const airReach=replica&&outdoor?replica.viewReach(camera.position.y,camera.position.x,camera.position.z,airborne):0;
     if(replica){
-      if(!xnaBackdropReady&&outdoor&&replica.stream&&
+      if(!xnaBackdrop&&outdoor&&replica.stream&&
          (camera.position.x-xnaApron.x)**2+(camera.position.z-xnaApron.z)**2<6000**2){
-        xnaBackdropReady=true;
-        replica.root.add(buildArcadeAirfieldLandscape(xnaApron.x,xnaApron.z,xnaApron.surfaceY,xnaApron.bounds,
-          replica.stream.manifest.tiles.map(tile=>tile.bounds)));
+        xnaBackdrop=buildArcadeAirfieldLandscape(xnaApron.x,xnaApron.z,xnaApron.surfaceY,xnaApron.bounds,
+          replica.stream.manifest.tiles.map(tile=>tile.bounds));
+        replica.root.add(xnaBackdrop);
       }
       const far=airReach||2400;
       const aerialCamera=!!airReach&&camera.position.y>(replica.spawn?.y??38)+55;

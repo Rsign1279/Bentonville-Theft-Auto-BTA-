@@ -7,19 +7,20 @@ import type { Door } from './BentonvilleStream';
 type Face = { corners: readonly [number, number, number]; area: number; slope: number };
 type Edge = { a:number; b:number; inside:number; length:number; count:number };
 type Roof = { center:Vector3; area:number; slope:number; seed:number; angle:number; faces:Face[];
-  edges:Edge[]; points:Vector3[]; width:number; depth:number; span:number; finish:RoofFinish };
+  edges:Edge[]; points:Vector3[]; width:number; depth:number; span:number; finish:RoofFinish; preserve:boolean; market:boolean };
 type RoofFinish = 1|2|3|4|5;
-type RoofHint = 'shingles'|'gravel'|'copper'|'reflective';
+type RoofHint = 'shingles'|'gravel'|'copper'|'reflective'|'market';
 
 export const roofProfileAttribute = 'replicaRoofProfile';
 export const roofFinishAttribute = 'replicaRoofFinish';
+const roofBoundsAttribute = 'replicaRoofBounds';
 const pieces = new WeakMap<Mesh, Roof[]>();
 const frac = (x:number) => x-Math.floor(x);
 const hash = (x:number,z:number) => frac(Math.sin(x*12.9898+z*78.233)*43758.5453);
 
 /** Roof faces weld across duplicate UV vertices without changing the loaded mesh or its indices. */
 function roofFinish(area:number,slope:number,seed:number,hint?:RoofHint):RoofFinish{
-  if(hint==='reflective')return 3;
+  if(hint==='reflective'||hint==='market')return 3;
   if(hint==='gravel')return 4;
   if(hint==='copper')return 5;
   if(hint==='shingles')return 1;
@@ -69,9 +70,11 @@ export function describeReplicaRoofs(mesh:Mesh, retain=true,hint?:RoofHint):Roof
     islands.set(key,island);
   }
 
-  const profiles=new Float32Array(position.count*4), finishes=new Float32Array(position.count*4), roofs:Roof[]=[];
+  const profiles=new Float32Array(position.count*4), finishes=new Float32Array(position.count*4);
+  const bounds=new Float32Array(position.count*4), roofs:Roof[]=[];
   const profilesByPoint=new Map<number,readonly [number,number,number,number]>();
   const finishesByPoint=new Map<number,readonly [number,number,number,number]>();
+  const boundsByPoint=new Map<number,readonly [number,number,number,number]>();
   for(const island of islands.values()){
     const center=new Vector3(), edgeUses=new Map<string,Edge>();
     let area=0,slope=0;
@@ -103,22 +106,39 @@ export function describeReplicaRoofs(mesh:Mesh, retain=true,hint?:RoofHint):Roof
     const seed=.01+.98*hash(Math.round(center.x*2),Math.round(center.z*2));
     const isLarge=area>150&&slope>.955;
     const finish=roofFinish(area,slope,seed,hint);
+    const market=hint==='market';
+    const preserve=hint==='reflective'||market;
     const values=[seed,angle,isLarge?1:0,slope] as const;
-    const design=[center.x,center.z,finish,hint==='reflective'?1:0] as const;
+    const design=[center.x,center.z,finish,market?2:preserve?1:0] as const;
+    const cos=Math.cos(angle),sin=Math.sin(angle);
+    let left=Infinity,right=-Infinity,front=Infinity,back=-Infinity;
+    for(const {a,b} of edges)for(const id of [a,b]){
+      const x=points[id].x-center.x,z=points[id].z-center.z;
+      const u=x*cos+z*sin,v=z*cos-x*sin;
+      left=Math.min(left,u);right=Math.max(right,u);front=Math.min(front,v);back=Math.max(back,v);
+    }
+    // A simple perimeter is only painted for mostly rectangular roofs.
+    // Irregular roofs keep the surveyed edge zone and fitted equipment.
+    const outline=area>(right-left)*(back-front)*.79&&slope>.955&&finish!==1&&(!preserve||market)
+      ? [left,front,right,back] as const : undefined;
     for(const face of island)for(const id of face.corners){
       profilesByPoint.set(id,values);
       finishesByPoint.set(id,design);
+      if(outline)boundsByPoint.set(id,outline);
     }
-    roofs.push({center,area,slope,seed,angle,faces:island,edges,points,width:maxX-minX,depth:maxZ-minZ,span:maxY-minY,finish});
+    roofs.push({center,area,slope,seed,angle,faces:island,edges,points,width:maxX-minX,depth:maxZ-minZ,span:maxY-minY,finish,preserve,market});
   }
   for(let i=0;i<pointIds.length;i++){
     const values=profilesByPoint.get(pointIds[i]);
     if(values)profiles.set(values,i*4);
     const design=finishesByPoint.get(pointIds[i]);
     if(design)finishes.set(design,i*4);
+    const outline=boundsByPoint.get(pointIds[i]);
+    if(outline)bounds.set(outline,i*4);
   }
   geometry.setAttribute(roofProfileAttribute,new Float32BufferAttribute(profiles,4));
   geometry.setAttribute(roofFinishAttribute,new Float32BufferAttribute(finishes,4));
+  geometry.setAttribute(roofBoundsAttribute,new Float32BufferAttribute(bounds,4));
   if(retain)pieces.set(mesh,roofs);
   return roofs;
 }
@@ -128,16 +148,20 @@ export function finishRoofProgram(shader:WebGLProgramParametersWithUniforms,far:
   shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
     attribute vec4 replicaRoofProfile;
     attribute vec4 replicaRoofFinish;
+    attribute vec4 replicaRoofBounds;
     varying vec4 vReplicaRoofProfile;
     varying vec4 vReplicaRoofFinish;
+    varying vec4 vReplicaRoofBounds;
     varying vec3 vReplicaMassingPosition;`)
     .replace('#include <begin_vertex>',`#include <begin_vertex>
     vReplicaRoofProfile = replicaRoofProfile;
     vReplicaRoofFinish = replicaRoofFinish;
+    vReplicaRoofBounds = replicaRoofBounds;
     vReplicaMassingPosition = (modelMatrix*vec4(position,1.0)).xyz;`);
   shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
     varying vec4 vReplicaRoofProfile;
     varying vec4 vReplicaRoofFinish;
+    varying vec4 vReplicaRoofBounds;
     varying vec3 vReplicaMassingPosition;
     float replicaRoofSeam(float coord, float width, float footprint) {
       float pixel = max(footprint, .006);
@@ -185,17 +209,28 @@ export function finishRoofProgram(shader:WebGLProgramParametersWithUniforms,far:
         roofColor *= 1.0-lap*.25-tab*.11+(granules-.5)*.19+roofWear*.12+roofGrain*.13;
       } else if (roofFamily < 2.5) {
         roofColor = mix(vec3(.038,.042,.041),vec3(.121,.109,.092),colorAge);
-        float lap = replicaRoofSeam(roofMeters.y*.89,.038,roofPixel.y*.89);
+        float lap = replicaRoofSeam(roofMeters.y*.89,.069,roofPixel.y*.89);
         float resurfaced = smoothstep(.26,.50,replicaRoofMottle(roofMeters*.15+17.4));
-        roofColor *= 1.0-lap*.24+resurfaced*.13+roofWear*.16+roofMark*.23+roofGrain*.09;
+        float lapEnd = replicaRoofSeam(roofMeters.x*.29+.5*mod(floor(roofMeters.y*.89),2.0),.061,roofPixel.x*.29);
+        roofColor *= 1.0-lap*.32-lapEnd*.17+resurfaced*.15+roofWear*.13+roofMark*.21+roofGrain*.09;
       } else if (roofFamily < 3.5) {
         vec3 older = mix(vec3(.286,.302,.298),vec3(.627,.614,.540),colorAge);
-        roofColor = mix(older,vec3(.63,.617,.568),vReplicaRoofFinish.w*.64);
+        roofColor = mix(older,vec3(.63,.617,.568),min(vReplicaRoofFinish.w,1.0)*.64);
         float weld = replicaRoofSeam(roofMeters.y*.39,.015,roofPixel.y*.39);
+        float weldShoulder = replicaRoofSeam(roofMeters.y*.39+.034,.037,roofPixel.y*.39);
         float service = smoothstep(.27,.45,replicaRoofMottle(roofMeters*.253+29.3));
         float run = replicaRoofMottle(vec2(roofMeters.x*2.2,roofMeters.y*.18)+roofSeed*33.1);
-        roofColor *= 1.0-weld*.18-service*.12+roofWear*.11+roofMark*.16-(run-.5)*.09+roofGrain*.07;
+        roofColor *= 1.0-weld*.24+weldShoulder*.08-service*.15+roofWear*.11+roofMark*.16-(run-.5)*.09+roofGrain*.07;
         roofRoughness = .79+roofWear*.12;
+        if (vReplicaRoofFinish.w > 1.5) {
+          float steelCourse = roofMeters.y * .62;
+          float standingSeam = replicaRoofSeam(steelCourse,.082,roofPixel.y*.62);
+          float raisedLip = replicaRoofSeam(steelCourse+.09,.030,roofPixel.y*.62);
+          float runout = replicaRoofMottle(vec2(roofMeters.x*.049,roofMeters.y*.58)+17.43)-.5;
+          vec3 coatedSteel = vec3(.61,.634,.629) * (1.0-standingSeam*.34+raisedLip*.13+runout*.22);
+          roofColor = mix(roofColor,coatedSteel,.88);
+          roofRoughness = .64+roofWear*.14;
+        }
       } else if (roofFamily < 4.5) {
         roofColor = mix(vec3(.162,.142,.119),vec3(.355,.319,.242),colorAge);
         float drainage = replicaRoofMottle(roofMeters*.41+31.7)-.5;
@@ -211,6 +246,15 @@ export function finishRoofProgram(shader:WebGLProgramParametersWithUniforms,far:
         float oilCan = (replicaRoofHash(vec2(floor(panel),0.0))-.5)*(1.0-smoothstep(.11,.45,roofPixel.y*1.48));
         roofColor *= 1.0-rib*.31+bevel*.31-drip*.11+roofWear*.10+roofMark*.12+oilCan*.15;
         roofRoughness = .49+colorAge*.19;
+      }
+      if (vReplicaRoofBounds.z > vReplicaRoofBounds.x) {
+        vec2 edge = min(roofMeters-vReplicaRoofBounds.xy,vReplicaRoofBounds.zw-roofMeters);
+        float margin = min(edge.x,edge.y);
+        float feather = max(.035,min(.50,grainWidth));
+        float flashing = 1.0-smoothstep(.16,.30+feather,margin);
+        float apron = smoothstep(.20,.33+feather,margin)*(1.0-smoothstep(.62,.85+feather,margin));
+        roofColor = mix(roofColor,roofColor*.65+vec3(.075,.080,.074),flashing*.83);
+        roofColor *= 1.0-apron*.28;
       }
       diffuseColor.rgb = mix(diffuseColor.rgb,roofColor,roofMask*${far?'1.0':'.93'});
     }`).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
@@ -249,7 +293,34 @@ export function showRoofEquipment(scene:Group, enabled:boolean, roofs:readonly R
   if(existing!==undefined){if(existing)existing.visible=enabled;return;}
   if(!enabled)return;
   const boxes:Box[]=[];
-  const eligible=roofs.filter(roof=>roof.area>135&&roof.slope>.966&&roof.span<Math.min(2.1,.8+Math.sqrt(roof.area)*.027)&&roof.edges.length<=80&&
+  // The market's scan has a few large level facets among many narrow ones.
+  // An inscribed circle on a single facet keeps each whole service unit above
+  // solid roof, away from the adjacent skylights and survey seams.
+  let marketUnits=0;
+  for(const roof of roofs.filter(roof=>roof.market)){
+    for(const face of roof.faces){
+      if(face.slope<.996||marketUnits>=4)continue;
+      const [a,b,c]=face.corners.map(index=>roof.points[index]);
+      const bc=b.distanceTo(c),ca=c.distanceTo(a),ab=a.distanceTo(b),perimeter=bc+ca+ab;
+      const radius=2*face.area/perimeter;
+      if(radius<1.25)continue;
+      const center=a.clone().multiplyScalar(bc).addScaledVector(b,ca).addScaledVector(c,ab).divideScalar(perimeter);
+      const {angle}=roof;
+      for(const along of radius>4?[-2.65,0,2.65]:[0]){
+        const x=center.x+Math.cos(angle)*along,z=center.z+Math.sin(angle)*along,y=center.y;
+        const width=radius>4?2.30:1.49,depth=radius>4?1.82:1.24;
+        boxes.push({x,y:y+.10,z,width:width+.20,height:.20,depth:depth+.22,angle,color:0x505b59},
+          {x,y:y+.51,z,width,height:.76,depth,angle,color:0x8b9591},
+          {x,y:y+.93,z,width:width+.07,height:.12,depth:depth+.07,angle,color:0xb4bbb2});
+        for(const offset of [-.23,.23]){
+          boxes.push({x:x+Math.cos(angle)*width*offset,z:z+Math.sin(angle)*width*offset,
+            y:y+1.009,width:width*.31,height:.051,depth:depth*.59,angle,color:0x39484c});
+        }
+        if(++marketUnits>=4)break;
+      }
+    }
+  }
+  const eligible=roofs.filter(roof=>!roof.market&&roof.area>125&&roof.slope>.952&&roof.span<Math.min(2.65,1.12+Math.sqrt(roof.area)*.036)&&roof.edges.length<=80&&
     !doors.some(door=>door.kind==='home'&&Math.abs(door.point[0]-roof.center.x)<roof.width*.66+3&&
       Math.abs(door.point[2]-roof.center.z)<roof.depth*.66+3));
   eligible.sort((a,b)=>Math.min(b.area,2800)+b.seed*390-Math.min(a.area,2800)-a.seed*390);
@@ -262,7 +333,7 @@ export function showRoofEquipment(scene:Group, enabled:boolean, roofs:readonly R
     rooftopsPerBlock.set(block,prior+1);
     const {edges,points,seed,faces}=roof;
     const coping=roof.finish===3?0x8f8d7b:roof.finish===4?0x706964:0x444c4e;
-    const height=.24+.51*seed;
+    const height=.30+.59*seed;
     // Use the triangle's interior side so the cap follows the footprint without protruding.
     for(const {a,b,inside,length} of edges){
       if(length<.95||boxes.length+2>=boxBudget)continue;
@@ -275,15 +346,16 @@ export function showRoofEquipment(scene:Group, enabled:boolean, roofs:readonly R
       const x=(p.x+q.x)*.5-dz*inverse*side*.17,z=(p.z+q.z)*.5+dx*inverse*side*.17;
       const angle=Math.atan2(dz,dx),y=(p.y+q.y)*.5;
       boxes.push({x,y:y+height*.49,z,width:width+.10,height,depth:.30,angle,color:coping,rise},
-        {x,y:y+height,z,width:width+.20,height:.11,depth:.41,angle,color:roof.finish===3?0xb8b6a5:0x747871,rise});
+        {x,y:y+height,z,width:width+.20,height:.13,depth:.42,angle,color:roof.finish===3?0xc6c4b3:0x969b93,rise});
     }
     let installed=0;
     for(const face of [...faces].sort((a,b)=>b.area-a.area)){
-      if(face.area<10||boxes.length+12>=boxBudget||installed>=(roof.area>450?2:1))break;
+      const units=roof.area>940 ? 3:roof.area>450 ? 2:1;
+      if(face.area<10||boxes.length+12>=boxBudget||installed>=units)break;
       const [a,b,c]=face.corners.map(index=>points[index]);
       const perimeter=a.distanceTo(b)+b.distanceTo(c)+c.distanceTo(a);
       const radius=2*face.area/perimeter;
-      if(radius<1.45||face.slope<.996)continue;
+      if(radius<1.45||face.slope<.986)continue;
       // The triangle incenter puts all four corners and their support on the roof.
       const position=a.clone().multiplyScalar(b.distanceTo(c)).addScaledVector(b,a.distanceTo(c))
         .addScaledVector(c,a.distanceTo(b)).divideScalar(perimeter);
@@ -307,6 +379,25 @@ export function showRoofEquipment(scene:Group, enabled:boolean, roofs:readonly R
             {...at(width*offset,0),y:y+.52,width:width*.43,height:.064,depth:depth*.71,angle,color:0xa9ad9f});
           for(const slat of [-.21,0,.21])boxes.push({...at(width*offset,depth*slat),y:y+.56,
             width:width*.32,height:.024,depth:.043,angle,color:0x454e4e});
+        }
+      }else if(style<.51&&!roof.preserve){
+        // Low solar racks have actual support feet, sloped glazing, frame and
+        // visible bands between panels. The incenter keeps the rack on the pad.
+        for(const offset of [-.33,.33]){
+          const barHeight=offset<0?.18:.36;
+          boxes.push({...at(width*offset,0),y:y+barHeight*.5+.05,
+            width:.10,height:barHeight,depth:depth*.83,angle,color:0x879695});
+        }
+        const tilt=.27;
+        boxes.push({x,y:y+.355,z,width,height:.069,depth,angle,color:0x9ea8a2,rise:tilt},
+          {x,y:y+.399,z,width:width-.12,height:.016,depth:depth-.11,angle,color:0x23404e,rise:tilt});
+        for(const stripe of [-.31,0,.31]){
+          boxes.push({...at(0,depth*stripe),y:y+.410,
+            width:width*.92,height:.013,depth:.024,angle,color:0x758d90,rise:tilt*.92});
+        }
+        for(const seam of [-.25,.25]){
+          boxes.push({...at(width*seam,0),y:y+.411+tilt*seam,
+            width:.023,height:.015,depth:depth*.93,angle,color:0x638490});
         }
       }else{
         boxes.push({x,y:y+.435,z,width,height:.65,depth,angle,color:style<.5?0x888e8b:0x98998f},

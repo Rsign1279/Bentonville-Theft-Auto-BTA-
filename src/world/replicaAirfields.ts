@@ -2,6 +2,7 @@ import { BoxGeometry, Group, InstancedMesh, Matrix4, MeshStandardMaterial } from
 import { aircraftFootprint } from '../entities/aircraftModel';
 import { Vehicle } from '../entities/vehicle';
 import type { FlightWorld } from '../systems/vehicleFlight';
+import { buildReplicaAirfieldParked } from './replicaAirfieldParked';
 
 type Stand = readonly [x: number, z: number, yaw: number];
 type Airfield = { id: string; name: string; x: number; z: number; stands: readonly Stand[] };
@@ -153,7 +154,9 @@ export function buildXnaApron(): Group {
     group.add(mesh);
   };
 
-  fill(0x75834e, [[x, y - 3, z, bounds.maxX - bounds.minX, 6, bounds.maxZ - bounds.minZ]],0,0,'mown verge');
+  // The continuous countryside mesh covers this lower fallback when it
+  // streams in. The collision plane and playable runway stay at surfaceY.
+  fill(0x75834e, [[x, y - 3.36, z, bounds.maxX - bounds.minX, 6, bounds.maxZ - bounds.minZ]],0,0,'mown verge');
   fill(0x494d4a, [[x, y + .004, z - 39, 401, .008, 30]],0,-4,'runway asphalt');
   fill(0x7a7c74, [[x - 29, y + .004, z + 57, 190, .008, 93], [x - 112, y + .004, z - 1, 18, .008, 45]],0,-4,'apron concrete');
   const white: Primitive[] = [], amber: Primitive[] = [], lamps: Primitive[] = [];
@@ -172,5 +175,6 @@ export function buildXnaApron(): Group {
   fill(0xdedbd1, white,0,-8);
   fill(0xd6ac48, amber,0,-8);
   fill(0x99c8d9, lamps, 0x64aabe);
+  group.add(buildReplicaAirfieldParked(x,y,z));
   return group;
 }

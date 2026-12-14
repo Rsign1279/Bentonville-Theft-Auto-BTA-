@@ -287,3 +287,8 @@ The independent downtown layer rebuild uses the tracked OpenStreetMap snapshot, 
 ### Replica realism pass 6
 
 - BTA 6ix contributors authored the procedural atmospheric radiance, cloud lighting and depth-based contact shadows. The renderer generates the HDR sky texture in memory and takes reflection samples from the credited in-game scene. Three.js provides environment prefiltering and GTAO. [Three.js MIT license](public/licenses/three.txt) · [Replica source ledger](https://github.com/Rsign1279/Bentonville-3d/blob/41f67bf0161a3237450b7c4dbdb34364d307ca04/SOURCES.md)
+
+### Replica realism pass 7
+
+- BTA 6ix contributors created the Crystal Bridges masonry, glazing and sills, garden grass, limestone banks, housing details, downtown displays, sidewalk and parking treatments, aerial surface finishes, and the XNA countryside and airside details. The new art uses original procedural geometry and textures fitted to the credited local replica. [CC0 1.0 art dedication](https://creativecommons.org/publicdomain/zero/1.0/) · [Replica source ledger](https://github.com/Rsign1279/Bentonville-3d/blob/41f67bf0161a3237450b7c4dbdb34364d307ca04/SOURCES.md)
+- The close parked-car batches reuse the credited Courier, Wagon, Sprint, and wheel models. Ambient sidewalk visitors reuse the credited everyday MakeHuman characters and motion pack, with original procedural bags and clothing accessories. [Vehicle licenses](public/vehicles/LICENSES.md) · [Character licenses](public/characters/LICENSES.md)

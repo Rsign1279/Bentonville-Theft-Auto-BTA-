@@ -6,7 +6,7 @@ const game=readFileSync(new URL('../src/game.ts',import.meta.url),'utf8');
 
 test('regional crowds are wired into the batched actor pass',()=>{
   assert.match(game,/import \{RegionalCrowds\} from '\.\/world\/regionalCrowds'/);
-  assert.match(game,/new RegionalCrowds\(\(x,z\)=>city\.walkableHeight\(x,z\)\)/);
+  assert.match(game,/new RegionalCrowds\(\(x,z\)=>city\.walkableHeight\(x,z\),!!replica\)/);
   const begin=game.indexOf('models.begin(');
   const call=game.indexOf('crowds.draw(models,camera,renderTime,weather.hour,weather.wet,outdoor)');
   assert.ok(begin>0&&call>begin,'crowds submit through shared Models batches after begin');

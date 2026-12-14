@@ -179,6 +179,7 @@ export class BentonvilleStream {
   }
   tileVersion=0;
   private readonly surfaces=new Map<number,'terrain'|'roads'>();
+  private readonly groundRay=new RAPIER.Ray({x:0,y:0,z:0},{x:0,y:-1,z:0});
   private readonly waterCells=new WeakMap<Navigation,WaterCells>();
   private showWaterBeds=false;
   private readonly parkedTiles=new WeakMap<Resident,ParkedTile>();
@@ -563,7 +564,8 @@ export class BentonvilleStream {
   /** Use after the host has refreshed its Rapier query world with world.step(). */
   groundAt(x:number,z:number,ceiling=200){
     if(this.closed || !Number.isFinite(x+z+ceiling))return;
-    const ray=new RAPIER.Ray({x,y:ceiling,z},{x:0,y:-1,z:0});
+    const ray=this.groundRay;
+    ray.origin.x=x;ray.origin.y=ceiling;ray.origin.z=z;
     const single=this.live.size===1?this.live.values().next().value:undefined;
     if(single?.lod==='near'){
       const terrain=single.colliders.get('terrain'),roads=single.colliders.get('roads');

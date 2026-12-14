@@ -8,16 +8,38 @@ import {bodyStyles,createCompactVehicleShell,createCurbVehicleShell,vehicleFasci
 import type {ParkedActor} from './replicaParked';
 
 const variants=['Courier','Wagon','Sprint'] as const;
-type BodyKind=typeof variants[number];
+export type ParkedBodyKind=typeof variants[number];
+type BodyKind=ParkedBodyKind;
 const clusterSide=46;
 export type ParkedAppearance=Pick<ParkedActor,'id'|'x'|'y'|'z'|'yaw'|'color'>;
 type GroundSupport=(x:number,z:number,ceiling:number)=>number|undefined;
+
+type DetailedShell = { build:()=>BufferGeometry; geometry?:BufferGeometry };
+const detailedShells=new Map<BodyKind,DetailedShell>();
+
+/** The lazy vehicle asset loader lends its existing authored models to nearby parked cars. */
+export function registerDetailedParkedShell(kind:BodyKind,build:()=>BufferGeometry){
+  const entry:DetailedShell={build};
+  detailedShells.set(kind,entry);
+  return ()=>{
+    if(detailedShells.get(kind)===entry)detailedShells.delete(kind);
+    entry.geometry?.dispose();
+  };
+}
+
+function addFinish(geometry:BufferGeometry){
+  const n=geometry.getAttribute('position').count;
+  const finish=new Float32Array(n*2);
+  for(let i=0;i<n;i++)finish[i*2]=1;
+  geometry.setAttribute('surfaceFinish',new Float32BufferAttribute(finish,2));
+  return geometry;
+}
 
 function surface(geometry:BufferGeometry,style:number){
   const n=geometry.getAttribute('position').count;
   geometry.deleteAttribute('uv');
   geometry.setAttribute('surfaceStyle',new Float32BufferAttribute(new Float32Array(n).fill(style),1));
-  return geometry;
+  return addFinish(geometry);
 }
 
 function wheelSpoke(gauge:number){
@@ -35,7 +57,7 @@ function wheelSpoke(gauge:number){
 export function parkedCarGeometry(kind:VehicleShellKind,detailed=true){
   const style=bodyStyles[kind];
   const {width,length,belt}=style;
-  const parts=[detailed?createCurbVehicleShell(kind):createCompactVehicleShell(kind)];
+  const parts=[addFinish(detailed?createCurbVehicleShell(kind):createCompactVehicleShell(kind))];
   const box=(w:number,h:number,d:number,x:number,y:number,z:number,s:number,turn=0)=>
     parts.push(surface(new BoxGeometry(w,h,d).rotateY(turn).translate(x,y,z),s));
   const fascia=(x:number,front:boolean)=>vehicleFasciaDepth(kind,x,front);
@@ -97,19 +119,22 @@ function parkedFinish(){
   const material=new MeshPhysicalMaterial({color:0xffffff,roughness:.33,metalness:.18,
     clearcoat:.68,clearcoatRoughness:.13,envMapIntensity:.55});
   material.name='Replica parked coachwork, glazing and lamps';
-  material.customProgramCacheKey=()=> 'replica-parked-finish-v3';
+  material.customProgramCacheKey=()=> 'replica-parked-finish-v5';
   material.onBeforeCompile=shader=>{
     shader.uniforms.parkedSunDirection=sunState.direction;
     shader.uniforms.parkedSunColor=sunState.color;
     shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
       attribute float surfaceStyle;
+      attribute vec2 surfaceFinish;
       varying float vParkedFinish;
+      varying vec2 vParkedSurface;
       varying vec3 vParkedLocal;`)
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvParkedFinish = surfaceStyle; vParkedLocal = position;');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvParkedFinish = surfaceStyle; vParkedSurface = surfaceFinish; vParkedLocal = position;');
     shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
       uniform vec3 parkedSunDirection;
       uniform vec3 parkedSunColor;
       varying float vParkedFinish;
+      varying vec2 vParkedSurface;
       varying vec3 vParkedLocal;`)
       .replace('#include <color_fragment>',`#include <color_fragment>
         float parkedGlass = 1.0 - step(.5, abs(vParkedFinish - 1.0));
@@ -119,33 +144,53 @@ function parkedFinish(){
         float parkedLens = 1.0 - step(.5, abs(vParkedFinish - 5.0));
         float parkedTail = 1.0 - step(.5, abs(vParkedFinish - 6.0));
         float parkedAmber = 1.0 - step(.5, abs(vParkedFinish - 7.0));
+        float parkedTrim = 1.0 - step(.5, abs(vParkedFinish - 8.0));
+        float parkedGap = 1.0 - step(.5, abs(vParkedFinish - 9.0));
+        float parkedPlate = 1.0 - step(.5, abs(vParkedFinish - 10.0));
+        float parkedMirror = 1.0 - step(.5, abs(vParkedFinish - 11.0));
+        float parkedAccent = 1.0 - step(.5, abs(vParkedFinish - 12.0));
+        float parkedRotor = 1.0 - step(.5, abs(vParkedFinish - 13.0));
         float parkedPaint = 1.0 - step(.5, abs(vParkedFinish));
         float parkedSide = smoothstep(.78,.94,abs(vParkedLocal.x));
         float parkedDoorHeight = smoothstep(.42,.53,vParkedLocal.y)*(1.0-smoothstep(.91,.99,vParkedLocal.y));
         float parkedPanel = min(abs(vParkedLocal.z + .15), min(
           abs(vParkedLocal.z - (.68 + .05*sin(vParkedLocal.y*8.0))),
           abs(vParkedLocal.z + (1.02 - .07*sin(vParkedLocal.y*10.0)))));
-        float parkedJoint = (1.0-smoothstep(.004,.016,parkedPanel))*parkedSide*parkedPaint*parkedDoorHeight;
+        float parkedJoint = (1.0-smoothstep(.004,.016,parkedPanel))*parkedSide*parkedPaint*parkedDoorHeight*(1.0-vParkedSurface.y);
         float parkedRocker = (1.0-smoothstep(.012,.052,abs(vParkedLocal.y-.435)))*parkedSide;
         vec2 parkedGrillePattern = abs(fract(vParkedLocal.xy * vec2(29.0,37.0))-.5);
         float parkedMesh = smoothstep(.15,.31,max(parkedGrillePattern.x,parkedGrillePattern.y));
         float parkedLampCells = sin(vParkedLocal.x*98.0)*sin(vParkedLocal.y*58.0);
         diffuseColor.rgb *= 1.0 - .47*parkedJoint - .13*parkedRocker*parkedPaint;
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.021,.032,.038), parkedGlass);
+        vec3 glassTint = mix(vec3(.021,.032,.038),vec3(.011,.018,.022),vParkedSurface.y);
+        diffuseColor.rgb = mix(diffuseColor.rgb, glassTint, parkedGlass);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.028,.031,.035), parkedTire);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.49,.56,.57), parkedRim);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.037,.041,.047)*(.53+.47*parkedMesh), parkedGrille);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.49,.61,.66)*(.88+.12*parkedLampCells), parkedLens);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.45,.036,.026)*(.88+.12*parkedLampCells), parkedTail);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.56,.26,.055), parkedAmber);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.034,.036,.039), parkedTrim);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.011,.012,.014), parkedGap);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.49,.55,.53), parkedPlate);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.26,.35,.40), parkedMirror);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.080,.085,.091), parkedRotor);
+        diffuseColor.rgb *= (1.0-.34*parkedAccent) * mix(.50,1.0,vParkedSurface.x);
       `)
       .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
         roughnessFactor = clamp(roughnessFactor - .16 * parkedGlass - .18 * parkedLens
-          + .51 * parkedTire + .28 * parkedGrille + .14 * parkedRim, .10, .94);
+          - .19 * parkedMirror + .51 * parkedTire + .28 * parkedGrille + .14 * parkedRim
+          + .37 * (parkedTrim + parkedRotor), .10, .94);
       `)
       .replace('#include <metalnessmap_fragment>',`#include <metalnessmap_fragment>
         metalnessFactor = clamp(metalnessFactor + .50 * parkedRim
           - .16 * (parkedGlass + parkedGrille + parkedTire), .0, .7);
+      `)
+      .replace('#include <lights_physical_fragment>',`#include <lights_physical_fragment>
+        #ifdef USE_CLEARCOAT
+          material.clearcoat *= parkedPaint + parkedAccent + parkedGlass + .30*parkedRim +
+            .22*(parkedLens + parkedTail + parkedMirror);
+        #endif
       `)
       .replace('#include <opaque_fragment>',`
         // A directional, horizon-weighted highlight still works on renderers
@@ -158,15 +203,19 @@ function parkedFinish(){
         float parkedDay = smoothstep(-.10,.35,parkedSunDirection.y);
         float parkedSkyBand = 1.0-smoothstep(.014,.077,abs(parkedReflection.y-.11));
         vec3 parkedSkyLight = mix(vec3(.071,.081,.076),vec3(.26,.36,.46),parkedSky);
+        // A cabin-facing ray has less sky in it than a grazing ray along the
+        // gasket. On the authored glass this leaves room for the live probe.
+        float parkedGlassSky = mix(1.0,.31+.43*parkedRimLight,vParkedSurface.y);
         float parkedCloud = smoothstep(.26,.70,
           sin(dot(parkedReflection,vec3(2.9,4.1,1.4)))*sin(dot(parkedReflection,vec3(4.0,2.2,-3.1))))
           *smoothstep(.06,.47,parkedReflection.y);
-        outgoingLight += parkedSkyLight * parkedDay * (parkedGlass*(.28+.36*parkedRimLight) +
+        outgoingLight += parkedSkyLight * parkedDay * (parkedGlass*parkedGlassSky*(.28+.36*parkedRimLight) +
           parkedPaint*(.049+.23*parkedRimLight) + parkedRim*.10 + parkedLens*.18);
-        outgoingLight += parkedCloud*parkedDay*vec3(.33,.37,.40)*(.24*parkedGlass+.032*parkedPaint);
-        outgoingLight += vec3(.27,.32,.35)*parkedSkyBand*parkedDay*(.12*parkedGlass+.069*parkedPaint);
+        outgoingLight += parkedCloud*parkedDay*vec3(.33,.37,.40)*(.24*parkedGlass*parkedGlassSky+.032*parkedPaint);
+        outgoingLight += vec3(.27,.32,.35)*parkedSkyBand*parkedDay*(.12*parkedGlass*parkedGlassSky+.069*parkedPaint);
         outgoingLight += parkedSunColor * parkedSun * parkedDay *
-          (.30*parkedPaint + .42*parkedGlass + .16*parkedRim);
+          (.30*parkedPaint + .42*parkedGlass*parkedGlassSky + .16*parkedRim);
+        outgoingLight *= mix(1.0,.72+.20*parkedRimLight,parkedGlass*vParkedSurface.y);
         #include <opaque_fragment>
       `);
   };
@@ -307,10 +356,19 @@ export class ReplicaParkedArtwork<T extends ParkedAppearance=ParkedActor> {
     if(!this.root.visible)return;
     const center=this.shadows.boundingSphere?.center;
     this.shadows.visible=this.shadows.count>0&&!!center&&Math.abs(y-center.y)<36;
-    for(const {mesh,center,near,medium} of this.clusters){
+    for(const {mesh,actors,kind,center,near,medium} of this.clusters){
       const dx=x-center.x,dy=y-center.y,dz=z-center.z;
-      const limit=mesh.geometry===near?48:40;
-      const selected=dx*dx+dy*dy+dz*dz<limit*limit?near:medium;
+      const entry=detailedShells.get(kind),rangeSquared=dx*dx+dy*dy+dz*dz;
+      // Individual cars close to the eye receive the actual body, wheels and
+      // modelled trim. A higher aerial eye and neighborhoods behind them use
+      // the same bounded procedural LODs as before.
+      const detailLimit=entry?.geometry===mesh.geometry?30:25;
+      const nearLimit=mesh.geometry===near?48:40;
+      const detailSquared=detailLimit*detailLimit;
+      const close=entry&&(rangeSquared<detailSquared||(rangeSquared<54**2&&
+        actors.some(actor=>(x-actor.x)**2+(y-actor.y)**2+(z-actor.z)**2<detailSquared)));
+      const selected=entry&&close?
+        (entry.geometry??=entry.build()):rangeSquared<nearLimit*nearLimit?near:medium;
       if(mesh.geometry!==selected)mesh.geometry=selected;
     }
   }

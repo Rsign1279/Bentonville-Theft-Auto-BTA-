@@ -9,7 +9,10 @@ type StreetTarget={ped:Ped;index:number};
 type StreetMove=(fromX:number,fromZ:number,toX:number,toZ:number)=>boolean;
 /** A vehicle the walkers look out for at the kerb (traffic.cars, the player's car among them). */
 type StreetVehicle={x:number;z:number;vx:number;vz:number;active:boolean};
-type StreetOptions={canMove:StreetMove;pushback?:(index:number)=>void;vehicles?:readonly StreetVehicle[]};
+type StreetOptions={
+  canMove(fromX:number,fromZ:number,toX:number,toZ:number,support?:number,supportCeiling?:number):boolean;
+  pushback?:(index:number)=>void;vehicles?:readonly StreetVehicle[];
+};
 type ReplicaSupport=(x:number,z:number,ceiling?:number)=>number|undefined;
 type StreetMood='calm'|'dazed'|'rising'|'fleeing'|'pushback';
 type StreetResponse={
@@ -131,12 +134,13 @@ export class Peds {
 
   private moveResponse(ped:Ped,dx:number,dz:number,options?:StreetOptions){
     const x=ped.x+dx,z=ped.z+dz;
-    if(options&&!options.canMove(ped.x,ped.z,x,z))return false;
     if(this.graph.replica){
-      const y=this.replicaSupport?.(x,z,ped.y+.35);
+      const ceiling=ped.y+.35;
+      const y=this.replicaSupport?.(x,z,ceiling);
       if(y===undefined||Math.abs(y-ped.y)>.35)return false;
+      if(options&&!options.canMove(ped.x,ped.z,x,z,y,ceiling))return false;
       ped.y=y;
-    }
+    }else if(options&&!options.canMove(ped.x,ped.z,x,z))return false;
     ped.x=x;ped.z=z;return true;
   }
 

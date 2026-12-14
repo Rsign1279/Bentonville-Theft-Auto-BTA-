@@ -14,6 +14,7 @@ import {prepareReplicaMappedProps} from './replicaMappedProps';
 import {ReplicaResidentialPaving} from './replicaResidentialPaving';
 import {ReplicaMappedParking} from './replicaMappedParking';
 import {refineCrystalLanterns} from './replicaLanterns';
+import {prepareReplicaCrystalExteriors,setReplicaCrystalDetail} from './replicaCrystalExteriors';
 import {ReplicaWaterOptics} from './replicaWaterOptics';
 import {applyReplicaParkedFinishes} from './replicaVehicleAppearance';
 import type { City, TreeSite } from './city';
@@ -97,6 +98,7 @@ export class ReplicaWorld {
       prepareModel: (scene, lod, data, tileId) => {
         prepareReplicaShadows(scene,lod,!!this.scenery,true);
         if(lod==='near'&&this.detailedSoftware)refineCrystalLanterns(scene);
+        if(lod==='near'&&tileId==='0_-2')prepareReplicaCrystalExteriors(scene,!this.scenery||this.detailedSoftware);
         this.groundMaterials.prepare(scene,lod,data,tileId);
         this.waterOptics.prepare(scene,lod);
         this.forest.set(scene,clusterReplicaFoliage(scene,{natural:true,software:!!this.scenery,
@@ -109,7 +111,7 @@ export class ReplicaWorld {
         }
         const roof=enhanceReplicaBuildings(scene,lod,!!this.scenery,this.detailedSoftware,data?.doors);
         prepareReplicaLights(scene,lod);
-        if (lod === 'near') this.scenery?.prepare(scene);
+        if (lod === 'near') this.scenery?.prepare(scene, this.fastSoftware);
         if (this.fastSoftware) prepareReplicaSoftwareMaterials(scene,lod);
         return roof;
       },
@@ -265,7 +267,9 @@ export class ReplicaWorld {
       Array.from(this.stream?.tiles.values()??[],({scene})=>scene));
     for(const {scene,lod} of this.stream?.tiles.values()??[]){
       if(lod==='near'&&detailChanged)setReplicaBuildingDetail(scene,detailed);
+      if(lod==='near'&&detailChanged)setReplicaCrystalDetail(scene,!this.scenery||detailed);
       if(lod==='far'&&detailChanged)setReplicaFarBuildingDetail(scene,detailed);
+      if(lod==='near'&&lightChanged&&fast)this.scenery?.prepareViewport(scene);
       if(lightChanged)prepareReplicaSoftwareMaterials(scene,lod,fast);
       if(lod==='near'&&detailChanged)showReplicaRoofDetail(scene,detailed);
       if(detailChanged)setReplicaFoliageDetail(this.forest.get(scene),detailed);

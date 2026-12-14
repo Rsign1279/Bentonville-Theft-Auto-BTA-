@@ -11,6 +11,8 @@ const {outputFiles: [bundle]} = await build({
   stdin: {contents: `export * from './src/vehicles/assign';
     export * from './src/vehicles/lamps';
     export * from './src/vehicles/assets';
+    export {parkedModelGeometry} from './src/vehicles/parked';
+    export {registerDetailedParkedShell,ReplicaParkedArtwork} from './src/world/replicaParkedArtwork';
     export {createCarMaterial} from './src/vehicles/paint';
     export {VehicleBodies} from './src/vehicles/index';
     export {Models} from './src/entities/models';
@@ -30,6 +32,53 @@ const asBuffer = file => {
   const b = readFileSync(new URL('public/vehicles/' + file, root));
   return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
 };
+
+test('authored stationary cars merge panel fittings and all wheels into one grounded LOD', async () => {
+  const entry = manifest.kinds.Courier;
+  const [car, wheels] = await Promise.all([
+    parseKind(asBuffer(entry.file), 'Courier', entry, bodyStyles.Courier.belt),
+    parseWheel(asBuffer(manifest.wheel.file)),
+  ]);
+  const parts = [car.lod0.body, car.lod0.glass, car.lod1.body, wheels.lod0, wheels.lod1];
+  const parked = V.parkedModelGeometry(car, wheels.lod1);
+  try {
+    assert.equal(parked.getIndex().count, car.lod1.body.getIndex().count + 4 * wheels.lod1.getIndex().count);
+    assert.equal(parked.boundingBox.min.y, 0, 'all the tread rests on the support');
+    assert.equal(parked.getAttribute('surfaceFinish').count, parked.getAttribute('position').count);
+    const styles = new Set(parked.getAttribute('surfaceStyle').array);
+    for (const id of [0, 1, 2, 3, 5, 6, 9, 10, 11, 13]) assert.ok(styles.has(id), `missing stationary fitting ${id}`);
+  } finally {
+    parked.dispose();
+    for (const part of parts) part.dispose();
+  }
+});
+
+test('curb batches prepare authored geometry only nearby, keep one instance draw and retain distant fallback', () => {
+  const actor = {id: 0, x: 18, y: 0, z: 0, yaw: 0, color: 0x797067};
+  const parking = new V.ReplicaParkedArtwork([actor]);
+  const authored = new THREE.BoxGeometry(2, 1, 4);
+  let built = 0;
+  const unregister = V.registerDetailedParkedShell('Courier', () => { built++; return authored; });
+  try {
+    parking.update(new Map(), true);
+    const mesh = parking.root.children[0];
+    parking.view(0, 45, 0);
+    assert.equal(built, 0, 'aerial views do not initialize the curb model');
+    assert.equal(mesh.count, 1);
+    parking.view(6, 1.6, 0);
+    assert.equal(mesh.geometry, authored);
+    assert.equal(built, 1);
+    assert.equal(mesh.count, 1);
+    parking.view(-70, 1.6, 0);
+    assert.notEqual(mesh.geometry, authored);
+    parking.view(6, 1.6, 0);
+    assert.equal(mesh.geometry, authored);
+    assert.equal(built, 1);
+  } finally {
+    parking.dispose();
+    unregister();
+  }
+});
 
 test('level of detail: nearest cars win, newcomers take free slots, the driven car ranks first', () => {
   const a = new LodAssigner();

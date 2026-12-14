@@ -58,9 +58,12 @@ function classify(group:string,material:MeshStandardMaterial,rich:boolean):Finis
   return 'concrete';
 }
 
-function roofFinishHint(group:string,kind:Finish){
+function roofFinishHint(group:string,kind:Finish,mesh:Mesh){
   if(kind==='shingles'||kind==='gravel'||kind==='copper')return kind;
-  if(group==='landmarks'&&kind==='membrane')return 'reflective';
+  if(group==='landmarks'&&kind==='membrane'){
+    if(mesh.name.replace(/[^a-z0-9]/gi,'').toLowerCase().startsWith('8thstreetmarket'))return 'market';
+    return 'reflective';
+  }
 }
 
 function atlasSample(kind:Finish,u:number,v:number){
@@ -668,7 +671,7 @@ export function showReplicaRoofDetail(scene:Group,enabled:boolean){
     const kind=classify(group,node.material,true);
     if(kind==='membrane'){
       if(group!=='landmarks')collectRooftopDetails(node,details);
-      roofPieces.push(...describeReplicaRoofs(node,true,roofFinishHint(group,kind)));
+      roofPieces.push(...describeReplicaRoofs(node,true,roofFinishHint(group,kind,node)));
     }
     else if(group!=='landmarks'&&kind&&node.geometry.getAttribute('uv')&&Object.hasOwn(wallApertures,kind)){
       collectWindowSills(node,kind,details);
@@ -721,7 +724,7 @@ function applyExteriorProfile(material:MeshStandardMaterial,kind:Finish,wall:boo
   material.roughnessMap=sheet.finish??null;
   material.metalnessMap=sheet.finish??null;
   material.normalMap=sheet.normal??null;
-  material.normalScale.setScalar(rich&&diverseRoof?0:.58);
+  material.normalScale.setScalar(rich && diverseRoof ? 0 : rich && wall ? .83 : .58);
   material.roughness=rich?1:.9;
   material.metalness=rich?1:0;
   if(wall&&sheet.finish){
@@ -750,7 +753,7 @@ export function setReplicaBuildingDetail(scene:Group,enabled:boolean){
         attachEaveChart(mesh);
         attachCommercialFronts(mesh,exteriors.doors);
       }
-      if(variant.diverseRoof&&enabled)describeReplicaRoofs(mesh,true,roofFinishHint(mesh.userData.group,variant.kind));
+      if(variant.diverseRoof&&enabled)describeReplicaRoofs(mesh,true,roofFinishHint(mesh.userData.group,variant.kind,mesh));
       mesh.material=material;
     }
     const dormant=variant[other];
@@ -818,7 +821,7 @@ export function enhanceReplicaBuildings(scene:Group,lod:'near'|'far',software:bo
     exteriors.variants.get(material)?.members.push(node);
     if(roof)releasedGeometry.add(replaceFinishCoordinates(node,kind));
     if(diverseRoof&&rich){
-      const pieces=describeReplicaRoofs(node,true,roofFinishHint(group,kind));
+      const pieces=describeReplicaRoofs(node,true,roofFinishHint(group,kind,node));
       if(kind==='membrane')roofPieces.push(...pieces);
     }
     if(roof&&(group==='buildings'||group==='infill'))roofSources.push(node);

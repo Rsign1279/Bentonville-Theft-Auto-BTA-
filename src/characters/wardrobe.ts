@@ -1,0 +1,94 @@
+import * as T from 'three';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
+import type {AnchorPose} from '../core/realismHooks';
+
+const colors=[0x8d6843,0x5f7667,0x62566b,0x8b5849,0x3c5270];
+
+/** Hand-drawn fabric pack, zipped outer pocket, rolled carry handle and shoulder webbing. */
+function dayPackGeometry(){
+  const parts:T.BufferGeometry[]=[];
+  function piece(w:number,h:number,d:number,radius:number,tone:number){
+    const mesh=new RoundedBoxGeometry(w,h,d,1,radius);
+    const tint=new T.Color(tone);
+    const data=new Float32Array(mesh.getAttribute('position').count*3);
+    for(let index=0;index<data.length;index+=3){
+      data[index]=tint.r;data[index+1]=tint.g;data[index+2]=tint.b;
+    }
+    mesh.setAttribute('color',new T.BufferAttribute(data,3));
+    parts.push(mesh);
+    return mesh;
+  }
+  piece(.268,.315,.142,.051,0xffffff).translate(0,-.099,-.176);
+  piece(.216,.138,.043,.018,0xe3ddd3).translate(0,-.152,-.257);
+  piece(.185,.012,.011,.005,0x777b79).translate(0,-.110,-.281);
+  piece(.030,.007,.012,.003,0xe2e4df).translate(.065,-.116,-.285);
+  piece(.076,.022,.026,.008,0xa9a39a).translate(0,.073,-.173);
+  piece(.081,.035,.007,.003,0xdcd6c6).translate(.031,-.172,-.281);
+  for(const side of [-1,1]){
+    piece(.041,.034,.166,.010,0xd5d7d4).rotateX(-.17).translate(side*.089,.087,-.030);
+    piece(.037,.234,.025,.009,0xb7bcb8).rotateX(-.12).rotateZ(side*.076).translate(side*.095,-.018,.120);
+    piece(.033,.042,.018,.006,0x949d96).rotateZ(side*.076).translate(side*.089,-.052,.134);
+  }
+  const geometry=mergeGeometries(parts)!;
+  for(const part of parts)part.dispose();
+  return geometry;
+}
+
+/** One bounded apparel batch follows the animated torso joints. */
+export class ReplicaWardrobe {
+  readonly mesh=new T.InstancedMesh(dayPackGeometry(),new T.MeshStandardMaterial({
+    color:0xffffff,vertexColors:true,roughness:.88,metalness:.01,
+  }),8);
+  private readonly matrix=new T.Matrix4();
+  private readonly position=new T.Vector3();
+  private readonly scale=new T.Vector3();
+  private readonly euler=new T.Euler(0,0,0,'YXZ');
+  private readonly rotation=new T.Quaternion();
+  private readonly tint=new T.Color();
+  private count=0;
+
+  constructor(){
+    this.mesh.name='Replica canvas day packs';
+    this.mesh.frustumCulled=false;
+    this.mesh.receiveShadow=true;
+    this.mesh.matrixAutoUpdate=false;
+    this.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    this.mesh.count=0;
+  }
+
+  begin(){this.count=0}
+
+  add(anchor:AnchorPose,scale:number,seed:number){
+    const index=this.count;
+    if(index>=this.mesh.instanceMatrix.count)return;
+    this.position.set(anchor.x,anchor.y,anchor.z);
+    this.scale.setScalar(scale);
+    this.rotation.setFromEuler(this.euler.set(anchor.pitch,anchor.yaw,anchor.roll));
+    this.mesh.setMatrixAt(index,this.matrix.compose(this.position,this.rotation,this.scale));
+    this.tint.setHex(colors[seed%colors.length]);
+    this.mesh.setColorAt(index,this.tint);
+    this.count++;
+  }
+
+  finish(){
+    this.mesh.count=this.count;
+    this.mesh.visible=this.count>0;
+    if(!this.count)return;
+    this.mesh.instanceMatrix.clearUpdateRanges();
+    this.mesh.instanceMatrix.addUpdateRange(0,this.count*16);
+    this.mesh.instanceMatrix.needsUpdate=true;
+    if(this.mesh.instanceColor){
+      this.mesh.instanceColor.clearUpdateRanges();
+      this.mesh.instanceColor.addUpdateRange(0,this.count*3);
+      this.mesh.instanceColor.needsUpdate=true;
+    }
+  }
+
+  dispose(){
+    this.mesh.removeFromParent();
+    this.mesh.geometry.dispose();
+    this.mesh.material.dispose();
+    this.mesh.dispose();
+  }
+}

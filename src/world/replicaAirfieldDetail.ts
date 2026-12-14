@@ -2,6 +2,7 @@ import {
   BoxGeometry, Color, Euler, Group, InstancedMesh, Matrix4, MeshStandardMaterial, Vector3,
 } from 'three';
 import type { SolidWorld } from './solidWorld';
+import { reserveStands } from './replicaAirfieldParked';
 
 type Part = {
   x: number; y: number; z: number;
@@ -154,8 +155,8 @@ export function buildReplicaAirfieldDetail(solids: SolidWorld, x: number, level:
         const span=Math.hypot(depth*.5+.34,ridgeHeight);
         const pz=bz+sign*(depth*.25+.03),py=roof+ridgeHeight*.5;
         solid(metal,bx,py,pz,width+.55,.25,span,i===1?0x687a7e:0xa0a6a3,0,angle);
-        for(let rib=0;rib<12;rib++)
-          place(metal,bx-width*.47+rib*width*.085,py+.14,pz,.076,.06,span-.16,0xc1c4b9,0,angle);
+        for(let rib=0;rib<9;rib++)
+          place(metal,bx-width*.46+rib*width*.115,py+.14,pz,.076,.06,span-.16,0xc1c4b9,0,angle);
       }
       place(metal,bx,roof+ridgeHeight+.13,bz,width+.47,.13,.26,charcoal);
       place(structure,bx,3.31,rear,width*.81,5.91,.20,charcoal);
@@ -214,6 +215,44 @@ export function buildReplicaAirfieldDetail(solids: SolidWorld, x: number, level:
   };
   pave(taxi,13,.035,0x555b58,0xd3ab41);
   pave(publicDrive,8,.037,0x494f51,0xdad3a9);
+  place(surface,131,.027,30,91,.028,25,0x767b75);
+  for(const {x:px,z:pz,scale,yaw} of reserveStands){
+    const wing=4.95*scale;
+    solids.boxAt(x+px,level+.94*scale,z+pz,1.1*scale,1.21*scale,8.3*scale,yaw);
+    solids.boxAt(x+px,level+.79*scale,z+pz,wing*2,.31*scale,1.8*scale,yaw);
+    run(paint,px,pz+15,px,pz+6,.16,.064,0xd7b55d);
+    for(const side of [-1,1])
+      run(paint,px+side*8.2,pz-7.1,px+side*8.2,pz+6.6,.095,.065,0xb7b6a1);
+  }
+  // A short general-aviation hangar row and concrete forecourt sit opposite
+  // the commercial terminal, beyond the runway's north clearance.
+  place(surface,159,.024,-78,110,.029,30,0x626966);
+  for(const [px,pz,width,depth,wall,roof] of [
+    [116,-102,31,22,0xb4b3a5,0x859496],
+    [202,-98,36,29,0xc3c4b9,0x81918e],
+  ]){
+    solid(structure,px,3.64,pz,width,7.28,depth,wall);
+    const roofSlope=Math.atan(1.65/(depth*.5)),span=Math.hypot(depth*.5,1.65);
+    for(const side of [-1,1]){
+      solid(metal,px,8.10,pz+side*depth*.25,width+.85,.20,span+.32,roof,0,side*roofSlope);
+      place(metal,px,7.3,pz+side*(depth*.5+.12),width+.42,.17,.21,trim);
+    }
+    const doorZ=pz+depth*.5+.04;
+    place(metal,px,3.60,doorZ,width*.73,5.51,.24,charcoal);
+    place(metal,px,3.61,doorZ+.14,width*.68,5.27,.075,0x84999a);
+    for(let slat=1;slat<6;slat++)
+      place(metal,px,1.0+slat*.85,doorZ+.19,width*.68,.071,.065,0xafbbb5);
+    for(const side of [-1,1]){
+      place(windows,px+side*width*.215,6.32,doorZ,width*.17,.51,.08,0x5f8589);
+      place(metal,px+side*width*.37,.49,doorZ+1.1,.21,.94,.21,0xbc9b50);
+    }
+  }
+  for(const [gateX,gateZ] of [[97,-73],[136,-73],[174,-69],[218,-68]]){
+    const length=gateX===218?9:12;
+    place(metal,gateX,1.02,gateZ,.14,2.05,.14,0x687673);
+    place(metal,gateX+length,1.02,gateZ,.14,2.05,.14,0x687673);
+    run(metal,gateX,gateZ,gateX+length,gateZ,.051,1.95,0x73817c,.051);
+  }
   for(const dz of [7,16]){
     run(surface,75,100+dz,171,100+dz,1.2,.053,0xa6a598);
     for(let n=0;n<8;n++)place(paint,65+n*.72,.078,100+dz,.31,.017,3.4,0xeae3cb);
@@ -244,6 +283,7 @@ export function buildReplicaAirfieldDetail(solids: SolidWorld, x: number, level:
     [43,68,.4,0xe2d8b0,0], [29,68,-.18,0xcc9b43,1], [48,56,1.62,0xe0dfd1,0],
     [73,111,Math.PI/2,0x637980,0], [86,110,Math.PI/2,0xa5564d,0], [107,110,Math.PI/2,0xb6b6a8,0],
     [126,110,Math.PI/2,0x6d8587,0], [145,110,Math.PI/2,0xc4c3ba,0], [170,93,1.56,0xd9a750,1],
+    [128,-75,Math.PI*.5,0xe4d7a9,0], [186,-75,Math.PI,0xd9b35c,1],
   ];
   for(const [px,pz,yaw,body,equipment] of serviceFleet){
     const size=equipment?3.05:4.75,w=equipment?1.55:1.92;
@@ -268,9 +308,6 @@ export function buildReplicaAirfieldDetail(solids: SolidWorld, x: number, level:
     solids.boxAt(x+(ax+bx)*.5,level+1.13,z+(az+bz)*.5,.105,2.26,length,yaw);
     for(let n=0;n<=posts;n++)place(metal,ax+dx*n/posts,1.16,az+dz*n/posts,.077,2.32,.077,0x656f6e);
     for(const py of [.31,1.20,2.21])run(metal,ax,az,bx,bz,.055,py,0x75817d,.058);
-    const thinPickets=posts*2;
-    for(let n=1;n<thinPickets;n+=2)
-      place(metal,ax+dx*n/thinPickets,1.26,az+dz*n/thinPickets,.029,1.83,.029,0x76817d);
   }
 
   const geometry = new BoxGeometry();

@@ -249,7 +249,7 @@ const terrainGrade = (hasPhoto:boolean) => `
     vec3 softArchive = archiveColor;
     ${hasPhoto?`#ifdef USE_MAP
       if(coverLift>.025) {
-        classColor=mix(classColor,texture2D(map,vMapUv,-.69).rgb,coverLift*.86);
+        classColor=mix(classColor,texture2D(map,vMapUv,-.91).rgb,coverLift*.86);
         softArchive=texture2D(map,vMapUv,1.84).rgb;
       }
     #endif`:''}
@@ -294,7 +294,8 @@ const terrainGrade = (hasPhoto:boolean) => `
     // current lighting separate from the original photograph's color cast.
     ${hasPhoto?`float fineSurvey = clamp(photoDetail / max(.095,softLight),-.54,.57);
     float broadSurvey = clamp((softLight-.20)*1.52,-.27,.28);
-    diffuseColor.rgb *= 1.0 + coverLift * (fineSurvey*.59 + broadSurvey*.27);`:''}
+    float surveyContrast = mix(.57,.88,1.0-smoothstep(.68,3.4,pixelMetres));
+    diffuseColor.rgb *= 1.0 + coverLift * (fineSurvey*surveyContrast + broadSurvey*.27);`:''}
     float grainView = 1.0-smoothstep(1.7,5.4,pixelMetres);
     float cutShape = coverNoise(mat2(.83,-.56,.56,.83)*replicaGroundPoint*.43);
     float looseSoil = mix(.76,1.28,smoothstep(.24,.78,cutShape));
@@ -350,10 +351,26 @@ function surfaceColor(near:boolean){return `
   float lot = smoothstep(.095,.16,surfaces.g)*(1.0-hardscape)*surfaces.r;
   paved*=1.0+lot*coverLift*grainView*(.24*cutShape+.19*grit-.20);
   paved+=photoDetail*coverLift*(.05+.42*lot);
+  if (coverLift > .04 && surfaces.a > .08) {
+    // Tonal breaks at patch and expansion-joint scale give the documented
+    // lots and plazas their own surface. Thin features fade by projected size.
+    vec2 pavingPoint = mat2(.905,-.425,.425,.905)*replicaGroundPoint;
+    vec2 field = pavingPoint / vec2(7.8,12.4);
+    vec2 parcelEdge = min(fract(field),1.-fract(field));
+    float resurfaced = smoothstep(.68,.86,coverNoise(floor(field)*.67)) *
+      smoothstep(.04,.16,min(parcelEdge.x,parcelEdge.y));
+    vec2 slab = pavingPoint / vec2(3.4,4.1);
+    vec2 joints = abs(fract(slab)-.5);
+    float jointsAtHeight = 1.-smoothstep(.025,.035+clamp(pixelMetres*.11,0.,.11),min(joints.x,joints.y));
+    float resolved = 1.-smoothstep(.41,2.75,pixelMetres);
+    paved *= 1. - lot*coverLift*(resurfaced*.16+resolved*.11*grit) -
+      hardscape*coverLift*resolved*jointsAtHeight*.14;
+    garden *= 1. + mow*.044*coverLift*(1.-smoothstep(1.0,3.6,pixelMetres));
+  }
   vec3 mineralEdge=mix(roadside,gravel,smoothstep(.58,.84,surfaces.b));
   mineralEdge=mix(mineralEdge,gravel*.87,mappedSoil);
   vec3 mapped=mix(mix(mineralEdge,garden,planted),paved,surfaces.r);
-  float stripe=smoothstep(.22,.68,surfaces.b)*surfaces.r*(1.0-hardscape*.83);
+  float stripe=smoothstep(.18,.64,surfaces.b)*surfaces.r*(1.0-hardscape*.83);
   mapped=mix(mapped,vec3(.59,.554,.456),stripe);
   // Parking shoulders and loop interiors are illustrative. The photographed
   // vegetation inside them still has priority over inferred pavement.

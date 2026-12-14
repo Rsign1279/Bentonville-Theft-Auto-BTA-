@@ -6,7 +6,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 
 export const replicaDressingKinds = [
   'lamp', 'sign', 'hydrant', 'bench', 'bin', 'pole', 'mailbox', 'fence', 'planter', 'bicycle',
-  'verge', 'shrub', 'flowerpot', 'bollard', 'trailboard', 'marketbed',
+  'verge', 'shrub', 'flowerpot', 'bollard', 'trailboard', 'marketbed', 'stonePlanter', 'hedge', 'bikeStand',
 ] as const
 export type DressingKind = typeof replicaDressingKinds[number]
 export type DressingSize = readonly [width:number, depth:number, height:number]
@@ -15,6 +15,7 @@ export const replicaDressingSizes: Readonly<Record<DressingKind, DressingSize>> 
   bin: [.48,.48,.83], pole: [.38,.38,6.8], mailbox: [.32,.43,1.2], fence: [2.3,.18,.98],
   planter: [1.34,.72,.45], bicycle: [1.78,.56,1.12], verge: [3.26,1.26,.72], shrub: [3.2,1.8,.77],
   flowerpot: [.64,.66,.67], bollard: [.24,.24,.84], trailboard: [1.54,.47,1.96], marketbed:[3.23,1.22,.7],
+  stonePlanter: [2.86,1.53,.53], hedge: [2.28,.94,.72], bikeStand: [1.92,1.35,1.06],
 }
 
 const dark = 0x2e3535, gray = 0x6b746f, metal = 0xa2a398, timber = 0x81634b
@@ -352,8 +353,65 @@ function bicycle(p:ShapeParts){
   p.box(-.10,.329,.15,.131,.025,.076,dark)
 }
 
+function stonePlanter(p:ShapeParts){
+  const buff=[0xa5a090,0xa49a84,0xb4a78c,0x978c7b,0xb4ad9e];
+  p.box(0,.062,0,2.79,.124,1.38,0x858071);
+  p.box(0,.217,0,2.64,.12,1.19,0x473729);
+  for(const side of [-1,1]){
+    for(let i=0;i<6;i++){
+      const x=-1.15+i*.458;
+      p.box(x,.225,side*.64,.445,.23,.19,buff[(i+(side>0?1:0))%buff.length]);
+    }
+    for(let i=0;i<3;i++)p.box(side*1.32,.225,-.385+i*.387,.19,.23,.376,buff[(i+2)%buff.length]);
+  }
+  const leaves=[0x3f633e,0x50743e,0x567747,0x638453,0x426c43];
+  const flowers=[0xb75a51,0xd08f59,0xd7bf69,0xc098a3,0x938aaa];
+  for(let i=0;i<8;i++){
+    const a=i*2.399,x=1.11*Math.cos(a)*Math.sqrt(i/8),z=.49*Math.sin(a)*Math.sqrt(i/8);
+    const y=.52+.22*Math.sin(i*1.45)**2;
+    p.bar([x,.253,z],[x+.06,y,z+.02],.012,0x4f6239,4);
+    p.bulb(x,.39,z,.28,.25,.22,leaves[i%leaves.length],6,4);
+    for(let leaf=0;leaf<3;leaf++){
+      blade(p,x,.37,z,leaf*2.09+a,.085,.057,.167,leaves[(i+leaf+1)%leaves.length]);
+    }
+    for(let k=0;k<6;k++){
+      const angle=k*Math.PI/3+a;
+      p.bulb(x+.06+Math.cos(angle)*.052,y,z+.02+Math.sin(angle)*.052,.085,.043,.078,
+        flowers[i%flowers.length],5,3);
+    }
+    p.bulb(x+.06,y+.021,z+.02,.058,.045,.056,0x8f643e,6,3);
+  }
+}
+
+function hedge(p:ShapeParts){
+  const greens=[0x4b5936,0x556747,0x657854,0x718253,0x39492e,0x7a803f];
+  for(let i=0;i<9;i++){
+    const x=-.90+i*.222, a=i*2.399;
+    p.bulb(x,.32+.05*Math.sin(a),.08*Math.cos(a),.53,.55,.76,greens[i%greens.length],7,5);
+    for(let k=0;k<10;k++){
+      const turn=k*2.399+a, reach=.24+.091*Math.sin(k*1.43)**2, y=.27+.30*(1-k/12);
+      blade(p,x+Math.cos(turn)*reach,y,Math.sin(turn)*reach,turn,.055,.04,.13,greens[(i+2*k)%greens.length]);
+    }
+  }
+}
+
+function bikeStand(p:ShapeParts){
+  for(const z of [-.36,.3,.57]){
+    for(const x of [-.27,.27])p.drum(x,.018,z,.075,.075,.036,gray);
+    p.bar([-.27,.025,z],[-.27,.57,z],.025,dark);
+    p.bar([.27,.025,z],[.27,.57,z],.025,dark);
+    for(let i=0;i<7;i++){
+      const a=i*Math.PI/7,b=(i+1)*Math.PI/7;
+      p.bar([-.27*Math.cos(a),.57+.27*Math.sin(a),z],
+        [-.27*Math.cos(b),.57+.27*Math.sin(b),z],.025,dark,5);
+    }
+  }
+  bicycle(p);
+}
+
 const make:Readonly<Record<DressingKind,(parts:ShapeParts)=>void>> = {
   lamp,sign,hydrant,bench,bin,pole,mailbox,fence,planter,bicycle,verge,shrub,flowerpot,bollard,trailboard,marketbed,
+  stonePlanter,hedge,bikeStand,
 }
 
 export function replicaFurnitureGeometry(kind:DressingKind){
