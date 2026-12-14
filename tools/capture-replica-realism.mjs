@@ -25,6 +25,7 @@ const viewport={width:Number(process.env.VIEW_WIDTH||1280),height:Number(process
 const preset=process.env.REPLICA_PRESET||'ultra';
 const folder=resolve(process.env.OUTPUT_DIR||'gallery/realism-pass-4',pass);
 const filter=process.env.GALLERY_CAMERAS?.split(',');
+const requireOrthoDetail=process.env.GALLERY_REQUIRE_ORTHO_DETAIL==='1';
 assert.ok(addresses[pass]);
 await mkdir(folder,{recursive:true});
 
@@ -65,6 +66,9 @@ try{
     await page.screenshot({path:resolve(folder,name),quality:89,timeout:90_000});
     const current=await state(page);
     const {resident,groundDetailTiles}=await page.evaluate(()=>window.__game.replicaProof());
+    if(requireOrthoDetail&&view.name.startsWith('aerial-')){
+      assert.ok(groundDetailTiles>0,`${view.name} uses verified local terrain detail`);
+    }
     results.push({...view,file:name,draws:current.draws,triangles:current.triangles,
       software:current.softwareRenderer,internal:[current.width,current.height],resident:resident.length,
       ...(groundDetailTiles===undefined?{}:{groundDetailTiles})});
