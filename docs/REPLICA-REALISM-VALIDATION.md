@@ -25,18 +25,29 @@ BASELINE_URL=http://127.0.0.1:4450 REPLICA_URL=http://127.0.0.1:4451 \
   node tools/bench-replica.mjs
 ```
 
-The command compares the same replica route on both builds. The script also supports `BASELINE_MAP=legacy` to track the earlier driving performance target, with differences in the geometry across maps. Report actual drive distance alongside frame time. Repeat with `REPLICA_PRESET=low`, `medium`, `high` or `ultra` to compare scaling under the same renderer. Record the selected preset and internal dimensions because render scaling can differ from the browser viewport.
+The command compares the same replica route on both builds. The script also supports `BASELINE_MAP=legacy` to track the earlier driving performance target, with differences in the geometry across maps. Report actual drive distance alongside frame time. Repeat with `REPLICA_PRESET=low`, `medium`, `high` or `ultra` to compare scaling under the same renderer. Record the selected preset and internal dimensions because render scaling can differ from the browser viewport. Set `REPLICA_BENCH_ORDER=candidate-first` to repeat the test in reverse order.
 
 ## Measured frame times
 
-Chromium 156.0.8078.79 ran with SwiftShader. Auto chose Low at 384 × 216 internal resolution in a 960 × 540 viewport. The matched replica test used runner `c2cc81f` as the baseline, 72 fixed on-foot samples, and a 70 m odometer interval for driving.
+Chromium 156.0.8078.79 ran with SwiftShader in a 960 × 540 viewport. All comparisons below use the same replica archive and the same starter Courier route. Driving samples end on the first observed frame after the 70 m odometer threshold. The raw measurements include the actual sampled endpoints.
 
-| Matched Auto Low | Replica on `c2cc81f` mean / p95 | Replica on candidate mean / p95 | Mean change |
+| Driving preset and run order | Internal dimensions | Main replica mean / p95 | Candidate replica mean / p95 |
 | --- | ---: | ---: | ---: |
-| Square on foot | 95.60 / 166.60 ms | 68.52 / 166.60 ms | −28.3% |
-| 70 m Courier drive | 86.79 / 183.20 ms | 71.54 / 133.30 ms | −17.6% |
+| Auto Low, main first | 384 × 216 | 73.77 / 133.30 ms | 81.94 / 149.90 ms |
+| Auto Low, candidate first | 384 × 216 | 78.73 / 133.40 ms | 68.72 / 150.00 ms |
+| Medium | 384 × 216 | 102.27 / 200.00 ms | 77.40 / 150.00 ms |
+| High | 528 × 297 | 112.82 / 183.30 ms | 118.42 / 216.60 ms |
+| Ultra | 672 × 378 | 139.57 / 250.00 ms | 130.47 / 216.70 ms |
 
-The two driving runs started near `(560.04, −904.57)` and finished near `(559.12, −834.41)`. Each covered 70.15 m. SwiftShader presented 53 measured intervals before and 65 after. The matched route records the average across each set of intervals. [Raw performance samples](../gallery/realism-before-after/performance/auto-matched.json)
+| On foot at the Square | Main replica mean | Candidate replica mean |
+| --- | ---: | ---: |
+| Auto Low, main first | 69.44 ms | 55.55 ms |
+| Auto Low, candidate first | 72.91 ms | 64.58 ms |
+| Medium | 85.18 ms | 65.28 ms |
+| High | 109.72 ms | 95.36 ms |
+| Ultra | 140.27 ms | 122.68 ms |
+
+The final Auto Low drives both averaged below the originally reported 92 ms legacy target. One final same-map run improved and one regressed, and p95 rose in both. The earlier integration build averaged 86.79 ms before and 71.54 ms after on the same route. The log records the run order, draw calls, and sample count for each run. [Raw benchmark results](../gallery/realism-before-after/performance/)
 
 The separate baseline-only 90-frame run compares each map's native starter road. It puts the earlier legacy target in context. This is a cross-map check and the scene geometry and traveled distance differ.
 
@@ -45,7 +56,11 @@ The separate baseline-only 90-frame run compares each map's native starter road.
 | Square on foot | 135.00 / 450.0 ms | 154.07 / 300.0 ms |
 | Native starter drive | 97.77 / 250.0 ms | 104.44 / 266.7 ms |
 
-The baseline throttle run traveled 279.96 m in the legacy city and 148.54 m in the replica. End-of-sample driving counts were 18 draws and 4,300 triangles in the legacy city and 64 draws and 48,998 triangles in the replica. This machine has no native GPU available.
+The baseline throttle run traveled 279.96 m in the legacy city and 148.54 m in the replica. End-of-sample driving counts were 18 draws and 4,300 triangles in the legacy city and 64 draws and 48,998 triangles in the replica.
+
+The final cross-map 70 m rerun measured **116.66 / 250.00 ms** on the main legacy starter road and **84.87 / 183.30 ms** on the candidate replica starter road (mean / p95). Each route covered about 71 m, in different cities. [Cross-map run](../gallery/realism-before-after/performance/auto-final-legacy-target.json)
+
+This machine has no native GPU available.
 
 ## Gameplay checks
 
@@ -66,7 +81,7 @@ Bentonville uses its existing native-GPU lighting and post-processing where the 
 
 ## Visual scores by camera
 
-Each score weights building form, ground materials, vegetation, lighting, and site composition equally. The images use the same fixed cameras, simulated hour, internal dimensions, and SwiftShader renderer. By this rubric, the current pass falls short of the 80 target in all ten views. [Matched gallery](../gallery/realism-before-after/README.md)
+Each score weights building form, ground materials, vegetation, lighting, and site composition equally. The average rose from 42.6 to 55.2 out of 100. The images use the same fixed cameras, simulated hour, internal dimensions, and SwiftShader renderer. By this rubric, the current pass falls short of the 80 target in all ten views. [Matched gallery](../gallery/realism-before-after/README.md)
 
 | View | Before | After | What changed and what limits the score |
 | --- | ---: | ---: | --- |

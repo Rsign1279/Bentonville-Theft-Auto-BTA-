@@ -7,6 +7,7 @@ import { launch,sample,state } from './browser.mjs';
 const before=process.env.BASELINE_URL||'http://127.0.0.1:4389';
 const after=process.env.REPLICA_URL||'http://127.0.0.1:4391';
 const baselineMap=process.env.BASELINE_MAP||'legacy';
+const candidateFirst=process.env.REPLICA_BENCH_ORDER==='candidate-first';
 const preset=process.env.REPLICA_PRESET||'low';
 const mode=process.env.VERIFY_RENDERER||'swiftshader';
 const viewport={width:Number(process.env.VIEW_WIDTH||960),height:Number(process.env.VIEW_HEIGHT||540)};
@@ -96,11 +97,15 @@ async function compare(browser,which,url,map){
 
 const browser=await launch(mode);
 try{
-  const results={
-    renderer:mode,preset,viewport,baselineMap,...(route?{routeMetres:route}:{}),
-    baseline:await compare(browser,'before',before,baselineMap),
-    replica:await compare(browser,'after',after,'replica'),
+  const tests={
+    baseline:()=>compare(browser,'before',before,baselineMap),
+    replica:()=>compare(browser,'after',after,'replica'),
   };
+  const results={
+    renderer:mode,preset,viewport,baselineMap,order:candidateFirst?'candidate-first':'baseline-first',
+    ...(route?{routeMetres:route}:{}),
+  };
+  for(const key of candidateFirst?['replica','baseline']:['baseline','replica'])results[key]=await tests[key]();
   assert.equal(results.baseline.walk.adapter,results.replica.walk.adapter);
   assert.equal(results.baseline.walk.width,results.replica.walk.width);
   assert.equal(results.baseline.walk.height,results.replica.walk.height);
