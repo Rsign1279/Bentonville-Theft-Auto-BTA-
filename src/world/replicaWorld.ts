@@ -88,7 +88,8 @@ export class ReplicaWorld {
       prepareModel: (scene, lod) => {
         prepareReplicaShadows(scene,lod,!!this.scenery);
         this.groundMaterials.prepare(scene,lod);
-        this.forest.set(scene,clusterReplicaFoliage(scene,{natural:true,software:!!this.scenery&&!this.detailedSoftware,far:lod==='far'}));
+        this.forest.set(scene,clusterReplicaFoliage(scene,{natural:true,software:!!this.scenery,
+          detailed:this.detailedSoftware,far:lod==='far',contactShadows:this.detailedSoftware}));
         if (lod === 'near'){
           applyReplicaParkedFinishes(scene);
           prepareReplicaMappedProps(scene,lod,!this.scenery||this.detailedSoftware);

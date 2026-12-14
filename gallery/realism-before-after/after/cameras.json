@@ -1,0 +1,232 @@
+[
+  {
+    "name": "street-square",
+    "eye": [
+      553.48,
+      46.45,
+      -905.43
+    ],
+    "aim": [
+      569,
+      47,
+      -950
+    ],
+    "hour": 15.4,
+    "file": "street-square.jpg",
+    "draws": 111,
+    "triangles": 115927,
+    "software": true,
+    "internal": [
+      896,
+      503
+    ],
+    "resident": 1
+  },
+  {
+    "name": "street-eighth",
+    "eye": [
+      1350,
+      45.42,
+      -20
+    ],
+    "aim": [
+      1417,
+      45.1,
+      -3
+    ],
+    "hour": 14.8,
+    "file": "street-eighth.jpg",
+    "draws": 93,
+    "triangles": 140872,
+    "software": true,
+    "internal": [
+      896,
+      503
+    ],
+    "resident": 4
+  },
+  {
+    "name": "street-crystal",
+    "eye": [
+      1032.4,
+      8.98,
+      -2161
+    ],
+    "aim": [
+      1052,
+      15,
+      -2120
+    ],
+    "hour": 16.7,
+    "file": "street-crystal.jpg",
+    "draws": 163,
+    "triangles": 141184,
+    "software": true,
+    "internal": [
+      896,
+      503
+    ],
+    "resident": 4
+  },
+  {
+    "name": "street-museum",
+    "eye": [
+      579,
+      47.35,
+      -939.8
+    ],
+    "aim": [
+      553,
+      49.4,
+      -944.9
+    ],
+    "hour": 17.3,
+    "file": "street-museum.jpg",
+    "draws": 90,
+    "triangles": 92434,
+    "software": true,
+    "internal": [
+      896,
+      503
+    ],
+    "resident": 1
+  },
+  {
+    "name": "street-neighborhood",
+    "eye": [
+      -809,
+      36.08,
+      -1178
+    ],
+    "aim": [
+      -812,
+      35.2,
+      -1248
+    ],
+    "hour": 15.9,
+    "file": "street-neighborhood.jpg",
+    "draws": 117,
+    "triangles": 74946,
+    "software": true,
+    "internal": [
+      896,
+      503
+    ],
+    "resident": 4
+  },
+  {
+    "name": "aerial-square",
+    "eye": [
+      525,
+      125,
+      -861
+    ],
+    "aim": [
+      584,
+      44,
+      -959
+    ],
+    "hour": 16.1,
+    "file": "aerial-square.jpg",
+    "draws": 166,
+    "triangles": 546944,
+    "software": true,
+    "internal": [
+      896,
+      503
+    ],
+    "resident": 21
+  },
+  {
+    "name": "aerial-eighth",
+    "eye": [
+      1268,
+      124,
+      93
+    ],
+    "aim": [
+      1378,
+      43,
+      -6
+    ],
+    "hour": 15.2,
+    "file": "aerial-eighth.jpg",
+    "draws": 158,
+    "triangles": 447581,
+    "software": true,
+    "internal": [
+      896,
+      503
+    ],
+    "resident": 21
+  },
+  {
+    "name": "aerial-crystal",
+    "eye": [
+      1057.5,
+      119,
+      -2184
+    ],
+    "aim": [
+      1135,
+      21,
+      -1984
+    ],
+    "hour": 17.4,
+    "file": "aerial-crystal.jpg",
+    "draws": 208,
+    "triangles": 396652,
+    "software": true,
+    "internal": [
+      896,
+      503
+    ],
+    "resident": 23
+  },
+  {
+    "name": "aerial-neighborhood",
+    "eye": [
+      -955,
+      133,
+      -1091
+    ],
+    "aim": [
+      -804,
+      35,
+      -1200
+    ],
+    "hour": 14.6,
+    "file": "aerial-neighborhood.jpg",
+    "draws": 127,
+    "triangles": 435854,
+    "software": true,
+    "internal": [
+      896,
+      503
+    ],
+    "resident": 23
+  },
+  {
+    "name": "aerial-xna",
+    "eye": [
+      -8410,
+      265,
+      9333
+    ],
+    "aim": [
+      -8080,
+      40,
+      9020
+    ],
+    "hour": 16.1,
+    "file": "aerial-xna.jpg",
+    "draws": 73,
+    "triangles": 186937,
+    "software": true,
+    "internal": [
+      896,
+      503
+    ],
+    "resident": 19
+  }
+]

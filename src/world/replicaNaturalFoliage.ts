@@ -1,12 +1,13 @@
 import {
   Color, CylinderGeometry, DoubleSide, DynamicDrawUsage, type Frustum, type Group, InstancedBufferAttribute,
-  InstancedMesh, Matrix4, Mesh, MeshDepthMaterial, MeshLambertMaterial, MeshStandardMaterial, Quaternion,
+  InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshDepthMaterial, MeshLambertMaterial, MeshStandardMaterial,
+  PlaneGeometry, Quaternion,
   RGBADepthPacking, Sphere, Texture, Vector3, type WebGLProgramParametersWithUniforms,
   BufferGeometry, Float32BufferAttribute,
 } from 'three';
 import { replicaTreeAtlas, treeRandom, treeSpecies } from './replicaTreeAtlas';
 
-export type NaturalFoliageOptions = { natural: true; software?: boolean; far?: boolean };
+export type NaturalFoliageOptions = { natural: true; software?: boolean; detailed?: boolean; far?: boolean; contactShadows?: boolean };
 type Plant = { transform: Matrix4; x: number; y: number; z: number; species: number; seed: number; detail: number };
 type Cell = { plants: Plant[]; bounds: Sphere; accepted: boolean };
 const siteStep=64, tau=Math.PI*2;
@@ -191,6 +192,31 @@ function newPool(scene:Group,geometry:BufferGeometry,atlas:Texture,capacity:numb
   return mesh;
 }
 
+function newContactShadows(scene:Group){
+  const material=new MeshBasicMaterial({color:0x131810,opacity:.43,transparent:true,depthWrite:false,
+    polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,toneMapped:false});
+  material.onBeforeCompile=shader=>{
+    shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 stampUV;')
+      .replace('#include <uv_vertex>','#include <uv_vertex>\nstampUV = uv;');
+    shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec2 stampUV;')
+      .replace('#include <color_fragment>',`#include <color_fragment>
+      vec2 shadowUV = stampUV * 2.0 - 1.0;
+      float d = dot(shadowUV, shadowUV);
+      float fray = sin(shadowUV.x * 19.0 + shadowUV.y * 12.0) * sin(shadowUV.y * 24.0 - shadowUV.x * 14.0);
+      diffuseColor.a *= (1.0 - smoothstep(0.035, 0.94, d + fray * .12)) * (.76 + .19 * fray);`);
+  };
+  material.customProgramCacheKey=()=> 'replica-woodland-contact-shadows';
+  const geometry=new PlaneGeometry(2,2).rotateX(-Math.PI/2);
+  const batch=new InstancedMesh(geometry,material,24);
+  batch.name='Replica woodland contact shadows';
+  batch.frustumCulled=false;
+  batch.visible=false;
+  batch.count=0;
+  batch.instanceMatrix.setUsage(DynamicDrawUsage);
+  scene.add(batch);
+  return batch;
+}
+
 const byName=(name:string)=>/maple/i.test(name)?1:/dogwood/i.test(name)?2:/cedar/i.test(name)?3:/pine/i.test(name)?4:0;
 function logicalSpecies(name:string,seed:number,far:boolean){
   if(far||!/^forest/i.test(name)){
@@ -212,13 +238,14 @@ export class ReplicaNaturalFoliage {
   private readonly middle:InstancedMesh|null;
   private readonly distant:InstancedMesh;
   private readonly undergrowth:InstancedMesh|null;
+  private readonly contactShadows:InstancedMesh|null;
   private readonly rank: {plant:Plant; distance:number}[]=[];
   private readonly far:boolean;
   private readonly software:boolean;
 
   constructor(scene:Group,sources:readonly InstancedMesh[],options:NaturalFoliageOptions) {
     this.far=!!options.far;
-    this.software=!!options.software;
+    this.software=!!options.software&&!options.detailed;
     const atlas=replicaTreeAtlas();
     const inverse=scene.matrixWorld.clone().invert();
     const buckets=new Map<string,Cell>(), bounding=new Vector3();
@@ -275,6 +302,7 @@ export class ReplicaNaturalFoliage {
     this.middle=this.far?null:newPool(scene,treeCards(this.software?2:3),atlas,total,'crossed',this.software,this.time);
     this.distant=newPool(scene,treeCards(1),atlas,total,'impostor',this.software,this.time);
     this.undergrowth=this.far||this.software?null:newPool(scene,treeCards(2),atlas,42,'crossed',false,this.time);
+    this.contactShadows=options.software&&!this.far&&options.contactShadows?newContactShadows(scene):null;
   }
 
   update(x:number,y:number,z:number,tier:0|1|2|3,frustum:Frustum|undefined,reach:number,time:number) {
@@ -346,6 +374,25 @@ export class ReplicaNaturalFoliage {
         localPos.z-=Math.cos(angle)*1.5;
         copyMatrix.makeScale(1.9*grassScale,grassScale,1.9*grassScale).setPosition(localPos);
         this.stamp(this.undergrowth,plant,copyMatrix,5);
+      }
+    }
+    if(this.contactShadows){
+      const pool=this.contactShadows;
+      pool.count=0;
+      for(const {plant} of this.rank){
+        if(pool.count>=pool.instanceMatrix.count)break;
+        localPos.setFromMatrixPosition(plant.transform);
+        localScale.setFromMatrixScale(plant.transform);
+        const radius=Math.max(.75,Math.min(4.2,Math.sqrt(localScale.x*localScale.z)*.72));
+        localPos.y+=.045;
+        copyMatrix.makeScale(radius,1,radius*.88).setPosition(localPos);
+        pool.setMatrixAt(pool.count++,copyMatrix);
+      }
+      pool.visible=pool.count>0;
+      if(pool.count){
+        pool.instanceMatrix.clearUpdateRanges();
+        pool.instanceMatrix.addUpdateRange(0,pool.count*16);
+        pool.instanceMatrix.needsUpdate=true;
       }
     }
     for(const pool of pools)if(pool)this.upload(pool);

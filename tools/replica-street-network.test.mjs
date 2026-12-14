@@ -161,5 +161,11 @@ test('staged replica navigation distributes fictional carts and pickups beyond t
     assert.ok(props.some(prop=>prop.kind==='blaster'),`${id}: blaster pickup`);
     assert.ok(props.some(prop=>prop.kind==='shop'),`${id}: fictional shop`);
     assert.ok(props.every(prop=>replicaStreetSaveIds([]).has(prop.id)),`${id}: all props can persist on reload`);
+    if(id==='0_-1'){
+      const options=replicaStreetCells(navigation,manifest.origin,tile,manifest.size,true).get('5_-3');
+      const pickups=options.filter(prop=>prop.kind==='blaster');
+      assert.equal(pickups[0].id,'replica-street/blaster/14077');
+      assert.equal(pickups.length,4,'8th Street retains its original first choice and has three additional sidewalks');
+    }
   }
 });

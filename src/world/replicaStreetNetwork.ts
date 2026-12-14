@@ -142,14 +142,21 @@ export function replicaStreetCells(navigation: Navigation, origin: XZ, owner: Pi
     }
     const alternates: StreetProp[] = []
     if (reserveAlternatives) for (const kind of fixtureKinds) {
+      const primary = placed.find(prop => prop.kind === kind)
+      const spare: StreetProp[] = [], shared: StreetProp[] = []
       let count = 0
       for (const item of items) {
-        if (placedIds.has(item.id)) continue
         const prop = placement(kind,item)
-        if (placed.some(other => other.kind !== kind && squareDistance(prop.x,prop.z,other) < minimumFixtureSpacingSquared)) continue
-        alternates.push(prop)
-        if (++count === alternativesPerKind) break
+        if (prop.id === primary?.id) continue
+        if (placedIds.has(item.id) || placed.some(other => other.kind !== kind &&
+            squareDistance(prop.x,prop.z,other) < minimumFixtureSpacingSquared)) {
+          if (shared.length < alternativesPerKind) shared.push(prop)
+        } else {
+          spare.push(prop)
+          if (++count === alternativesPerKind) break
+        }
       }
+      alternates.push(...spare,...shared.slice(0,alternativesPerKind-count))
     }
     cells.set(key,[...placed,...alternates])
   }

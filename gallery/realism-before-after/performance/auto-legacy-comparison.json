@@ -1,0 +1,67 @@
+{
+  "renderer": "swiftshader",
+  "preset": "auto",
+  "viewport": {
+    "width": 960,
+    "height": 540
+  },
+  "baselineMap": "legacy",
+  "baseline": {
+    "walk": {
+      "frames": 90,
+      "averageMs": 134.99555555555557,
+      "p95Ms": 450,
+      "maxMs": 1149.8999999999978,
+      "draws": 49,
+      "triangles": 22604,
+      "adapter": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "graphicsPreset": "low",
+      "softwareRenderer": true,
+      "width": 384,
+      "height": 216
+    },
+    "drive": {
+      "frames": 90,
+      "averageMs": 97.7744444444445,
+      "p95Ms": 250,
+      "maxMs": 650,
+      "draws": 18,
+      "triangles": 4300,
+      "adapter": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "graphicsPreset": "low",
+      "softwareRenderer": true,
+      "width": 384,
+      "height": 216
+    },
+    "metres": 279.9649155837953
+  },
+  "replica": {
+    "walk": {
+      "frames": 90,
+      "averageMs": 154.06888888888886,
+      "p95Ms": 300,
+      "maxMs": 483.3000000000029,
+      "draws": 83,
+      "triangles": 77579,
+      "adapter": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "graphicsPreset": "low",
+      "softwareRenderer": true,
+      "width": 384,
+      "height": 216
+    },
+    "drive": {
+      "frames": 90,
+      "averageMs": 104.43999999999998,
+      "p95Ms": 266.70000000000437,
+      "maxMs": 433.2999999999993,
+      "draws": 64,
+      "triangles": 48998,
+      "adapter": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "graphicsPreset": "low",
+      "softwareRenderer": true,
+      "width": 384,
+      "height": 216
+    },
+    "metres": 148.53836688381733
+  }
+}

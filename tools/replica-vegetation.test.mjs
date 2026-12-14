@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {fileURLToPath} from 'node:url';
 import {build} from 'esbuild';
-import {Frustum, Group, InstancedMesh, Matrix4, MeshStandardMaterial, PerspectiveCamera, SphereGeometry, Vector3} from 'three';
+import {Frustum, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, SphereGeometry, Vector3} from 'three';
+
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
 const {outputFiles:[bundle]}=await build({
   stdin:{contents:`export * from './src/world/replicaFoliage';
@@ -79,4 +81,49 @@ test('distant woods use a single atlas draw and omit out-of-frustum tiles',()=>{
   const frustum=new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
   updateReplicaFoliage(trees,-25,30,0,0,frustum,450,3);
   assert.equal(visible(scene).length,0);
+});
+
+test('detailed software contact shades use one bounded batch at surveyed tree bases',()=>{
+  const sites=Array.from({length:31},(_,i)=>[i*1.1,46,4]);
+  for(const options of [
+    {software:true}, {software:false,contactShadows:true}, {software:true,far:true,contactShadows:true},
+  ]){
+    const {scene}=grove(options.far?'Distant crowns':'Forest red maple',sites);
+    const trees=clusterReplicaFoliage(scene,{natural:true,...options});
+    updateReplicaFoliage(trees,0,46,0,3,undefined,250,2);
+    assert.equal(scene.getObjectByName('Replica woodland contact shadows'),undefined);
+  }
+  const {scene}=grove('Forest red maple',sites);
+  const trees=clusterReplicaFoliage(scene,{natural:true,software:true,detailed:true,contactShadows:true});
+  updateReplicaFoliage(trees,0,46,0,3,undefined,250,2);
+  const shadow=scene.getObjectByName('Replica woodland contact shadows');
+  assert.equal(shadow.count,24);
+  const [x,y,z]=unpackPosition(shadow,0);
+  assert.equal(x,0);
+  assert.equal(z,4);
+  assert.ok(y>46&&y<46.1);
+  assert.equal(shadow.material.depthWrite,false);
+  assert.equal(shadow.material.depthTest,true);
+  updateReplicaFoliage(trees,1000,46,0,3,undefined,250,3);
+  assert.equal(shadow.visible,false);
+});
+
+test('Crystal Bridges keeps path shrubs when the native trees replace oversized crown overlays',()=>{
+  const {scene}=grove('Forest White oak',[[0,0,-16]]);
+  const shrubs=new SphereGeometry(.5,8,6).translate(3,.5,-2);
+  const polygonCrown=new SphereGeometry(2.3,8,6).translate(7,8,-9);
+  const merged=mergeGeometries([shrubs,polygonCrown]);
+  const m=new MeshStandardMaterial();
+  m.name='crystal · Canopy 1';
+  const overlay=new Mesh(merged,m);
+  overlay.userData.group='campus';
+  scene.add(overlay);
+  const architecture=new Mesh(new SphereGeometry(2.7,8,6),new MeshStandardMaterial());
+  architecture.material.name='crystal · Covered court';
+  architecture.userData.group='campus';
+  const oldGeometry=architecture.geometry;
+  scene.add(architecture);
+  clusterReplicaFoliage(scene,{natural:true,software:true});
+  assert.equal(overlay.geometry.index.count,shrubs.index.count);
+  assert.equal(architecture.geometry,oldGeometry);
 });
