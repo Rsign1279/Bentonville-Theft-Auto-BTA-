@@ -83,8 +83,8 @@ test('quality budgets cap batches and colliders and remove them with the details
   layout.update(eye,1,blocked);
   assert.equal(physics.refreshes,prior);
   layout.update(eye,3,blocked);
-  assert.ok(layout.count>0&&layout.count<=38);
-  assert.equal(installed.size,layout.count);
+  assert.ok(layout.count>0&&layout.count<=52);
+  assert.ok(installed.size>0&&installed.size<=layout.count,"soft planting kinds carry no collider");
   assert.equal(scene.getObjectByName('Streetscape soft contacts').count,layout.count);
   layout.update(eye,0,blocked);
   assert.equal(installed.size,0);
@@ -355,4 +355,32 @@ test('the staged 8th Street and Central Avenue survey walls receive visible fasc
       mesh.material.dispose();
     }
   }
+});
+
+test('local streets get a tier-2 fill pass with poles, bins and hedges that stays off the lanes',()=>{
+  const sites=replicaStreetDressingSites(neighborhood,[0,0],tile,1024);
+  const fill=sites.filter(site=>/^r110\/3\d\d$/.test(site.key));
+  assert.ok(fill.length>=6,`${fill.length} fill sites`);
+  assert.ok(fill.every(site=>site.tier===2&&Math.abs(site.z-20)>4.4));
+  assert.ok(new Set(fill.map(site=>site.kind)).size>=3);
+});
+
+test('residential fronts bake yard props into the shared facade batch',async()=>{
+  const {ResidentialFronts}=await import('data:text/javascript;base64,'+Buffer.from((await build({
+    stdin:{contents:"export {ResidentialFronts} from './src/world/replicaResidentialFronts'",
+      resolveDir:fileURLToPath(new URL('..',import.meta.url))},
+    bundle:true,platform:'node',format:'esm',write:false,
+    plugins:[{name:'share-three',setup(b){b.onResolve({filter:/^three(?:\/.*)?$/},({path})=>({path:import.meta.resolve(path),external:true}));}}],
+  })).outputFiles[0].contents).toString('base64'));
+  const edge=(ax,az,bx,bz)=>({a:new Vector3(ax,0,az),b:new Vector3(bx,0,bz)});
+  const grow=id=>{
+    const fronts=new ResidentialFronts();
+    const door={id,point:[6,0,0],normal:[0,1],width:1.6,kind:'home'};
+    const edges=[edge(0,0,18,0),edge(18,0,18,-9),edge(18,-9,0,-9),edge(0,-9,0,0)];
+    assert.ok(fronts.home(edges,3,door));
+    return fronts.siding.positions.length/3;
+  };
+  const counts=Array.from({length:24},(_,i)=>grow(100+i*7));
+  assert.ok(Math.max(...counts)-Math.min(...counts)>60,'yard objects vary vertex counts per home');
+  assert.ok(Math.max(...counts)<4000,'bounded geometry per home');
 });

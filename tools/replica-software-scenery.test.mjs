@@ -190,3 +190,39 @@ test('a cached compact turn retains geometry that enters the GPU depth range', (
   scenery.update(camera,tiles,180,true);
   assert.equal(mesh.geometry.drawRange.count,240);
 });
+
+test('a 70 m Low drive submits a fraction of a street grid and uploads the index only when the visible set changes', () => {
+  // 40 x 40 cells of 10 m terrain quads (3,200 triangles, 9,600 indices) laid out like a tile at the downtown start.
+  const side = 40, cell = 10, positions = [], indices = [];
+  for (let i = 0; i <= side; i++) for (let j = 0; j <= side; j++) positions.push(-200 + i * cell, 0, -200 + j * cell);
+  for (let i = 0; i < side; i++) for (let j = 0; j < side; j++) {
+    const a = i * (side + 1) + j, b = a + 1, c = a + side + 1, d = c + 1;
+    indices.push(a, b, c, b, d, c);
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  const mesh = new Mesh(geometry, new MeshStandardMaterial());
+  mesh.userData.group = 'terrain';
+  const tile = new Group();
+  tile.add(mesh);
+  const scenery = new ReplicaSoftwareScenery(), camera = new PerspectiveCamera(60, 16 / 9, .1, 400);
+  camera.position.set(-60, 3, 0);
+  camera.rotation.y = -Math.PI / 2; // looking along +x
+  scenery.prepare(tile);
+  const tiles = [tile]; // the world keeps one stable list between tile changes
+  scenery.update(camera, tiles, 180, true);
+  const total = indices.length, start = mesh.geometry.drawRange.count;
+  assert.ok(start < total * .5, `view cone should drop most of the grid, drew ${start} of ${total}`);
+  const version = mesh.geometry.index.version;
+  let worst = start;
+  // 60 fps steps at 15 m/s: 0.25 m. The cached view must absorb most of them.
+  for (let step = 0; step < 280; step++) {
+    camera.position.x += .25;
+    scenery.update(camera, tiles, 180, true);
+    worst = Math.max(worst, mesh.geometry.drawRange.count);
+  }
+  const uploads = mesh.geometry.index.version - version;
+  assert.ok(worst < total * .6, `drive never submits more than 60% of the grid, peak ${worst} of ${total}`);
+  assert.ok(uploads <= 70, `index uploads per 280 frames stay bounded, saw ${uploads}`);
+});

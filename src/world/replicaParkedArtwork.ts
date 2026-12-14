@@ -113,6 +113,9 @@ export function parkedCarGeometry(kind:BodyKind,detailed=true){
       box(.066,.041,.043,side*width*.441,belt-.22,fascia(lensX,true)-.031,7,turn);
     }
     box(.19,.091,.155,side*width*.501,belt+.076,style.front+.15,0,side*.20);
+    // Dark door pulls and a roof rail read as short bold lines on the paint at street distance.
+    for(const z of pickup?[.5]:[.5,-.3])box(.05,.045,.17,side*width*.481,belt-.19,z,9);
+    if(kind==='Wagon')box(.06,.065,1.55,side*width*.36,style.roof+.02,-.55,3);
     if(detailed){
       box(.139,.064,.021,side*width*.505,belt+.077,style.front+.069,3,side*.20);
       box(.016,.018,.139,side*width*.505,belt-.084,.29,3);
@@ -152,7 +155,7 @@ function parkedFinish(){
   const material=new MeshPhysicalMaterial({color:0xffffff,roughness:.33,metalness:.18,
     clearcoat:.68,clearcoatRoughness:.13,envMapIntensity:.55});
   material.name='Replica parked coachwork, glazing and lamps';
-  material.customProgramCacheKey=()=> 'replica-parked-finish-v5';
+  material.customProgramCacheKey=()=> 'replica-parked-finish-v6';
   material.onBeforeCompile=shader=>{
     shader.uniforms.parkedSunDirection=sunState.direction;
     shader.uniforms.parkedSunColor=sunState.color;
@@ -194,8 +197,20 @@ function parkedFinish(){
         vec2 parkedGrillePattern = abs(fract(vParkedLocal.xy * vec2(29.0,37.0))-.5);
         float parkedMesh = smoothstep(.15,.31,max(parkedGrillePattern.x,parkedGrillePattern.y));
         float parkedLampCells = sin(vParkedLocal.x*98.0)*sin(vParkedLocal.y*58.0);
-        diffuseColor.rgb *= 1.0 - .47*parkedJoint - .13*parkedRocker*parkedPaint;
+        // Wheel wells: the cut-out and a flare band round it go near-black so every tyre sits in a
+        // visible dark arch, and tinted glass varies car to car by hashing the instance paint.
+        float parkedArch = length(vec2(abs(vParkedLocal.z) - 1.345, vParkedLocal.y - .352));
+        float parkedWell = (1.0 - smoothstep(.43,.50,parkedArch)) * smoothstep(.45,.62,abs(vParkedLocal.x)) * parkedPaint;
+        float parkedFlare = (1.0 - smoothstep(.50,.60,parkedArch)) * parkedSide * parkedPaint;
+        diffuseColor.rgb *= (1.0 - .47*parkedJoint - .13*parkedRocker*parkedPaint) * (1.0 - .62*parkedFlare);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.012,.012,.014), parkedWell);
+        #ifdef USE_INSTANCING_COLOR
+          float parkedTintHash = fract(dot(vColor.rgb, vec3(7.13,13.37,3.71)) * 3.0);
+        #else
+          float parkedTintHash = .5;
+        #endif
         vec3 glassTint = mix(vec3(.021,.032,.038),vec3(.011,.018,.022),vParkedSurface.y);
+        glassTint *= mix(.55, 1.9, parkedTintHash) * mix(vec3(1.0), vec3(.7,1.0,1.25), step(.7, parkedTintHash));
         diffuseColor.rgb = mix(diffuseColor.rgb, glassTint, parkedGlass);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.028,.031,.035), parkedTire);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.49,.56,.57), parkedRim);

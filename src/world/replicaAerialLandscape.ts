@@ -1,11 +1,11 @@
 import {
   BufferGeometry, Color, DataTexture, DoubleSide, Float32BufferAttribute, Group, LinearFilter,
-  LinearMipmapLinearFilter, Mesh, MeshLambertMaterial, RGBAFormat, SRGBColorSpace, Vector2,
+  LinearMipmapLinearFilter, Mesh, MeshLambertMaterial, NearestFilter, RGBAFormat, SRGBColorSpace, Vector2,
 } from 'three';
 import type { Tile } from './BentonvilleStream';
 import { replicaTreeAtlas, treeRandom } from './replicaTreeAtlas';
 
-import { bakeLandCover, clamp, creekAt, edgeOf, extent, feather, fieldHedgeTrees, fieldNoise, landCoverSize, wooded,
+import { bakeLandCover, clamp, creekAt, edgeOf, extent, farmsteads, feather, fieldHedgeTrees, fieldNoise, landCoverSize, wooded,
   type Area } from './replicaAerialLandCover';
 
 type Bounds = Readonly<Tile['bounds']>;
@@ -17,7 +17,17 @@ function countrysideMap(data:Uint8Array,size:number){
   map.magFilter=LinearFilter;
   map.minFilter=LinearMipmapLinearFilter;
   map.generateMipmaps=true;
-  map.anisotropy=4;
+  map.anisotropy=8;
+  map.needsUpdate=true;
+  return map;
+}
+
+/** Per-texel crop-row parameters (angle, width, curve phase, strength), sampled nearest. */
+function rowsMap(data:Uint8Array,size:number){
+  const map=new DataTexture(data,size,size,RGBAFormat);
+  map.name='Original crop row parameters';
+  map.magFilter=map.minFilter=NearestFilter;
+  map.generateMipmaps=false;
   map.needsUpdate=true;
   return map;
 }
@@ -25,7 +35,8 @@ function countrysideMap(data:Uint8Array,size:number){
 function prepareCountrysideTexture(group:Group,x:number,z:number,apron:Area){
   const fallbackSize=128;
   const fallback=countrysideMap(bakeLandCover(x,z,apron,fallbackSize),fallbackSize);
-  const material=countrysideMaterial(fallback,x,z);
+  const rows={value:rowsMap(new Uint8Array(4),1)};
+  const material=countrysideMaterial(fallback,x,z,rows);
   if(typeof Worker!=='function')return material;
   const worker=new Worker(new URL('./replicaAerialLandCoverWorker.ts',import.meta.url),{type:'module'});
   const stop=()=>worker.terminate();
@@ -33,8 +44,10 @@ function prepareCountrysideTexture(group:Group,x:number,z:number,apron:Area){
     stop();
     material.map?.dispose();
   });
-  worker.onmessage=(event:MessageEvent<ArrayBuffer>)=>{
-    material.map=countrysideMap(new Uint8Array(event.data),landCoverSize);
+  worker.onmessage=(event:MessageEvent<{map:ArrayBuffer;rows:ArrayBuffer}>)=>{
+    material.map=countrysideMap(new Uint8Array(event.data.map),landCoverSize);
+    rows.value.dispose();
+    rows.value=rowsMap(new Uint8Array(event.data.rows),landCoverSize);
     fallback.dispose();
     group.userData.terrainDetailReady=true;
     stop();
@@ -44,11 +57,12 @@ function prepareCountrysideTexture(group:Group,x:number,z:number,apron:Area){
   return material;
 }
 
-function countrysideMaterial(map:DataTexture,x:number,z:number){
+function countrysideMaterial(map:DataTexture,x:number,z:number,rows:{value:DataTexture}){
   const material=new MeshLambertMaterial({map});
-  material.customProgramCacheKey=()=> 'replica-continuous-airfield-meadow-v3';
+  material.customProgramCacheKey=()=> 'replica-continuous-airfield-meadow-v4';
   material.onBeforeCompile=shader=>{
     shader.uniforms.countrysideOrigin={value:new Vector2(x,z)};
+    shader.uniforms.countryRows=rows;
     shader.vertexShader=shader.vertexShader
       .replace('#include <common>','#include <common>\nvarying vec2 vCountrysideMeters;')
       .replace('#include <project_vertex>',`#include <project_vertex>
@@ -57,6 +71,7 @@ function countrysideMaterial(map:DataTexture,x:number,z:number){
       .replace('#include <common>',`#include <common>
         varying vec2 vCountrysideMeters;
         uniform vec2 countrysideOrigin;
+        uniform sampler2D countryRows;
         float countryGrain(vec2 cell){
           vec3 q=fract(cell.xyx*vec3(.1031,.1137,.0973));
           q+=dot(q,q.yzx+33.33);
@@ -74,6 +89,18 @@ function countrysideMaterial(map:DataTexture,x:number,z:number){
         vec2 uv=.5+.5*sign(coordinate)*sqrt(abs(coordinate));
         diffuseColor*=texture2D(map,uv);
         float pixel=max(fwidth(p.x),fwidth(p.y));
+        // Crop rows are evaluated per fragment in world space so they never tile, and fade by
+        // their own screen-space frequency so distant fields keep their value, not moire.
+        vec4 rowData=texture2D(countryRows,uv);
+        float rowAngle=rowData.r*3.14159265;
+        vec2 rowNormal=vec2(cos(rowAngle),sin(rowAngle));
+        float rowAlong=dot(p,vec2(-rowNormal.y,rowNormal.x));
+        float rowPhase=rowData.b*6.2832;
+        float rowBand=(dot(p,rowNormal)+9.0*sin(rowAlong*.0072+rowPhase)+2.5*sin(rowAlong*.029+rowPhase*1.7))
+          /(4.0+rowData.g*24.0);
+        float rowVisible=1.0-smoothstep(.17,.46,fwidth(rowBand));
+        float rowWave=smoothstep(-.55,.55,cos(6.2832*rowBand))*2.0-1.0;
+        diffuseColor.rgb*=1.0+rowData.a*rowVisible*.32*rowWave;
         float flightGrain=mix(.5,countryCover(p*.165),1.0-smoothstep(2.1,9.2,pixel));
         float grassGrain=mix(.5,countryGrain(floor(p*5.0)),1.0-smoothstep(.09,.49,pixel));
         float pasture=smoothstep(.021,.082,diffuseColor.g-diffuseColor.r);
@@ -203,6 +230,41 @@ export function buildArcadeAirfieldLandscape(x:number,z:number,ground:number,apr
       fenceQuad(ax-.136,az-.136,ax+.136,az+.136,.09,1.64,postInk);
       fenceQuad(ax,az,bx,bz,.72,.80,fenceInk);
       fenceQuad(ax,az,bx,bz,1.27,1.34,fenceInk);
+    }
+  }
+  // Farmsteads: a red barn with a grey gable roof and tall pale silos, matching the baked yards.
+  const wall=new Color(0x8f3f32),roof=new Color(0x777c7d),silo=new Color(0xd2d3cb),cap=new Color(0x59605f);
+  for(const {x:fx,z:fz,yaw,silos} of farmsteads()){
+    const gx=x+fx,gz=z+fz;
+    if(!clearFarmEdge(gx,gz,75))continue;
+    const c=Math.cos(yaw),s=Math.sin(yaw),base=meshHeight(gx,gz);
+    const at=(a:number,b:number,up:number)=>{
+      roadPoints.push(gx+a*c-b*s,base+up,gz+a*s+b*c);
+    };
+    const quad=(corners:readonly (readonly [number,number,number])[],color:Color)=>{
+      const face=roadPoints.length/3;
+      for(const [a,b,up] of corners){at(a,b,up);color.toArray(roadColors,roadColors.length);}
+      roadFaces.push(face,face+1,face+2,face,face+2,face+3);
+    };
+    const x0=-19,x1=7,z0=-8,z1=8,eave=6.5,ridge=11;
+    quad([[x0,z0,0],[x1,z0,0],[x1,z0,eave],[x0,z0,eave]],wall);
+    quad([[x1,z1,0],[x0,z1,0],[x0,z1,eave],[x1,z1,eave]],wall);
+    quad([[x1,z0,0],[x1,z1,0],[x1,z1,eave],[x1,z0,eave]],wall);
+    quad([[x0,z1,0],[x0,z0,0],[x0,z0,eave],[x0,z1,eave]],wall);
+    quad([[x0,z0,eave],[x1,z0,eave],[x1,0,ridge],[x0,0,ridge]],roof);
+    quad([[x0,z1,eave],[x0,0,ridge],[x1,0,ridge],[x1,z1,eave]],roof);
+    for(let k=0;k<silos;k++){
+      const a=14+k*8.5,b=k%2?6:-6,r=3.7,top=14+k*1.6,sides=8;
+      for(let j=0;j<sides;j++){
+        const t0=j/sides*Math.PI*2,t1=(j+1)/sides*Math.PI*2;
+        const p0=[a+Math.cos(t0)*r,b+Math.sin(t0)*r] as const,p1=[a+Math.cos(t1)*r,b+Math.sin(t1)*r] as const;
+        quad([[p0[0],p0[1],0],[p1[0],p1[1],0],[p1[0],p1[1],top],[p0[0],p0[1],top]],silo);
+        const f=roadPoints.length/3;
+        for(const [pa,pb,up] of [[p0[0],p0[1],top],[p1[0],p1[1],top],[a,b,top+3.4]] as const){
+          at(pa,pb,up);cap.toArray(roadColors,roadColors.length);
+        }
+        roadFaces.push(f,f+1,f+2);
+      }
     }
   }
   const road=new Mesh(geometry(roadPoints,roadFaces,undefined,roadColors),new MeshLambertMaterial({vertexColors:true,side:DoubleSide,

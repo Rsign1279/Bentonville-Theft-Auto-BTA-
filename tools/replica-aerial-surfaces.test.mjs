@@ -83,7 +83,7 @@ test('the aerial mask paints mapped Crystal Bridges drives and high-contrast Mar
     assert.ok(strokes.some(([ink,width])=>ink==='#ff4818'&&width===3.15));
     const market=atlasSurfaceMask({minX:1310,minZ:-190,maxX:1485,maxZ:20},[]);
     assert.ok(market);
-    assert.ok(strokes.some(([ink,width])=>ink==='#ff99ff'&&width>=.31&&width<=.72));
+    assert.ok(strokes.some(([ink,width])=>ink==='#ff99ff'&&width>=.31&&width<=1.05));
     assert.ok(strokes.some(([ink,width])=>ink==='#6d7724'&&width>16));
     market.dispose();
     crystal.dispose();

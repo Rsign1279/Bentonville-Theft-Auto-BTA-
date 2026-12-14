@@ -90,3 +90,16 @@ test('the replica software Ultra crowd draws the companion, an officer and a cur
   assert.ok(caps>=1,`the capped lead wears the trail cap (${caps})`);
   assert.ok(packs>=1,`a lead with a backpack wears it (${packs})`);
 });
+
+test('street people keep torso and trousers apart in value and vary in hair and height',()=>{
+  const luma=c=>(c>>16&255)*.3+(c>>8&255)*.59+(c&255)*.11;
+  const hairs=new Set(),scales=[];
+  for(let seed=1;seed<400;seed++){
+    const a=appearanceFor({seed},variants);
+    if(!variants[a.variant].roles.includes('police')&&!/coat|dress/.test(variants[a.variant].id))
+      assert.ok(Math.abs(luma(a.tints[1])-luma(a.tints[2]))>=30,`seed ${seed} blends top into trousers`);
+    hairs.add(a.tints[4]);scales.push(a.scale*variants[a.variant].height);
+  }
+  assert.ok(hairs.size>=8);
+  assert.ok(Math.max(...scales)-Math.min(...scales)>.2);
+});

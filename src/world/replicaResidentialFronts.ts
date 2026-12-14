@@ -233,6 +233,7 @@ export class ResidentialFronts {
       }
       this.clad(wall,ground,top,style,door.id,features);
       if(street&&style.planting)this.planting(wall,ground,features,door.id);
+      if(street)this.yard(wall,ground,features,door.id);
       for(const aperture of features){
         if(aperture.kind!=='door'){
           this.aperture(wall,aperture,style,street&&features.some(opening=>opening.kind!=='window'&&
@@ -326,6 +327,107 @@ export class ResidentialFronts {
           this.face(wall,[pts[2],pts[3],pts[4],pts[4]],4,color);
         }
       }
+    }
+  }
+
+  /** Axis-aligned box in wall space (u along the wall, d outward). Back and
+   * bottom faces are never visible, so only four faces are emitted. */
+  private block(wall:Wall,u0:number,u1:number,y0:number,y1:number,d0:number,d1:number,color:number){
+    this.face(wall,[[u0,y0,d1],[u1,y0,d1],[u1,y1,d1],[u0,y1,d1]],0,color);
+    this.face(wall,[[u0,y1,d1],[u1,y1,d1],[u1,y1,d0],[u0,y1,d0]],0,color);
+    this.tint.set(color).multiplyScalar(.82);
+    const side=this.tint.getHex();
+    this.face(wall,[[u1,y0,d0],[u1,y1,d0],[u1,y1,d1],[u1,y0,d1]],0,side);
+    this.face(wall,[[u0,y0,d1],[u0,y1,d1],[u0,y1,d0],[u0,y0,d0]],0,side);
+  }
+
+  /** Yard objects that read from the street at 20-120 m: porch lamp, wheelie
+   * bins, a basketball hoop and one large lawn object per home. They are baked
+   * into the facade batch so they cost no extra draws. */
+  private yard(wall:Wall,ground:number,features:readonly Aperture[],id:number){
+    const {length}=wall;
+    const door=features.find(({kind})=>kind==='door');
+    if(!door)return;
+    const garage=features.find(({kind})=>kind==='garage');
+    const roll=(salt:number)=>lookHash(id,30+salt);
+    const low=ground-.3;
+    // Warm porch lamp beside the door on the open side.
+    const lampSide=garage&&garage.left>door.right?-1:1;
+    const lampU=lampSide>0?door.right+.34:door.left-.34;
+    this.block(wall,lampU-.08,lampU+.08,ground+1.72,ground+2.08,faceDepth+.01,faceDepth+.15,0xf1d595);
+    this.block(wall,lampU-.1,lampU+.1,ground+2.08,ground+2.13,faceDepth+.01,faceDepth+.17,0x2c2a28);
+    const taken:[number,number][]=[[door.left-1.5,door.right+1.5]];
+    if(garage)taken.push([garage.left-.5,garage.right+(garage.left>door.right?2.1:.5)]);
+    const runs:[number,number][]=[];
+    let start=.4;
+    for(const [from,to] of taken.sort((a,b)=>a[0]-b[0])){
+      if(from-start>.9)runs.push([start,from]);
+      start=Math.max(start,to);
+    }
+    if(length-.4-start>.9)runs.push([start,length-.4]);
+    // Roll-out bins stand at the garage corner or the end of the wall.
+    const binColors=[0x2f5d3a,0x2d4f7a,0x3b3d3f,0x5a2f2a];
+    const run=runs.find(([a,b])=>b-a>=1.3);
+    if(run&&roll(1)%4!==0){
+      const fromRight=garage?garage.left>door.right:roll(2)%2===0;
+      const count=roll(3)%2+1;
+      for(let i=0;i<count;i++){
+        const u=fromRight?run[1]-.3-i*.66:run[0]+.3+i*.66;
+        const c=i===0?binColors[roll(4)%binColors.length]:0x2d5f93;
+        this.block(wall,u-.28,u+.28,low,ground+.98,faceDepth+.28,faceDepth+.88,c);
+        this.block(wall,u-.31,u+.31,ground+.98,ground+1.06,faceDepth+.24,faceDepth+.92,0x1e2022);
+      }
+    }
+    // Basketball hoop at the drive edge, board facing the street.
+    if(garage&&roll(5)%3===0){
+      const u=garage.left>door.right?garage.right+.55:garage.left-.55;
+      const d=faceDepth+4.3;
+      this.block(wall,u-.07,u+.07,low,ground+3.15,d-.07,d+.07,0x3b3f44);
+      this.block(wall,u-.55,u+.55,ground+2.75,ground+3.58,d+.07,d+.12,0xe9ebea);
+      this.block(wall,u-.2,u+.2,ground+2.98,ground+3.03,d-.38,d+.07,0xd8571e);
+    }
+    // One bold lawn object on the widest open run.
+    const open=runs.filter(([a,b])=>b-a>=3.1).sort((a,b)=>b[1]-b[0]-(a[1]-a[0]))[0];
+    const kind=roll(6)%7;
+    if(!open||kind>=5)return;
+    const middle=(open[0]+open[1])*.5,d=faceDepth+3.6+roll(7)%3*.55;
+    if(kind===0){
+      // Trampoline: dark mat, blue pad ring and short legs.
+      const h=1.4;
+      this.block(wall,middle-h+.2,middle+h-.2,low,ground+.5,d-h+.2,d+h-.2,0x202326);
+      this.block(wall,middle-h,middle+h,ground+.5,ground+.6,d-h,d+h,0x17191b);
+      for(const [a,b,c,e] of [[-h,h,-h,-h+.28],[-h,h,h-.28,h],[-h,-h+.28,-h,h],[h-.28,h,-h,h]])
+        this.block(wall,middle+a,middle+b,ground+.6,ground+.72,d+c,d+e,0x2e58a6);
+    }else if(kind===1){
+      // Inflatable wading pool.
+      this.block(wall,middle-1.0,middle+1.0,low,ground+.34,d-1.0,d+1.0,[0xd9564a,0x3d9bd6,0xe8c64a][roll(8)%3]);
+      this.block(wall,middle-.8,middle+.8,ground+.30,ground+.37,d-.8,d+.8,0x7fcbea);
+    }else if(kind===2){
+      // Swing set: two frames, top beam and two seats.
+      const wood=[0x9c4a32,0x6f4a2e,0x2f6a58][roll(8)%3];
+      for(const u of [middle-1.5,middle+1.5])for(const z of [-.62,.62])
+        this.block(wall,u-.06,u+.06,low,ground+2.2,d+z-.06,d+z+.06,wood);
+      this.block(wall,middle-1.6,middle+1.6,ground+2.1,ground+2.24,d-.07,d+.07,wood);
+      for(const u of [middle-.6,middle+.6]){
+        this.block(wall,u-.02,u+.02,ground+.5,ground+2.1,d-.02,d+.02,0x30343a);
+        this.block(wall,u-.22,u+.22,ground+.42,ground+.5,d-.1,d+.1,0xd2b04a);
+      }
+    }else if(kind===3){
+      // Cut flower bed with mulch and bright blooms.
+      this.block(wall,middle-1.4,middle+1.4,low,ground+.16,d-.7,d+.7,0x4a3b2e);
+      const blooms=[0xd24a5e,0xe8c23c,0x8c5bb4,0xf0eae0,0xe27a3a];
+      for(let i=0;i<9;i++){
+        const seed=roll(10+i),u=middle-1.15+(i%5)*.58+(seed%5)*.03,z=(i<5?-.3:.27)+(seed%7-3)*.03;
+        this.block(wall,u-.2,u+.2,ground+.1,ground+.46+(seed%3)*.07,d+z-.2,d+z+.2,blooms[seed%blooms.length]);
+      }
+    }else{
+      // Patio set: table, benches and a grill.
+      this.block(wall,middle-.8,middle+.8,ground+.7,ground+.78,d-.45,d+.45,0x8a6a4a);
+      for(const z of [-.5,.5])this.block(wall,middle-.8,middle+.8,ground+.4,ground+.46,d+z-.12,d+z+.12,0x7a5b3f);
+      this.block(wall,middle-.58,middle-.5,low,ground+.7,d-.05,d+.05,0x33363a);
+      this.block(wall,middle+.5,middle+.58,low,ground+.7,d-.05,d+.05,0x33363a);
+      this.block(wall,middle+1.2,middle+1.75,ground+.62,ground+1.06,d-.3,d+.3,0x1f2123);
+      this.block(wall,middle+1.4,middle+1.55,low,ground+.62,d-.05,d+.05,0x3a3a3a);
     }
   }
 

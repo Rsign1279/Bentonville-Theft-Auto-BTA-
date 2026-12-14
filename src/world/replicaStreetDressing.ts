@@ -30,8 +30,8 @@ type PublicBlock = {
   parking?: ReplicaParkedArtwork<ParkedAppearance>;
   colliders: ReturnType<RemasterVehiclePhysics['addStreetFixture']>[];
 }
-const layoutsPerTier=[0,14,26,38] as const
-const radiusPerTier=[0,60,90,112] as const
+const layoutsPerTier=[0,14,30,52] as const
+const radiusPerTier=[0,60,100,140] as const
 const extendedPerTier=[0,0,7,12] as const
 const extendedReach=185
 const poolSize=layoutsPerTier[3]+extendedPerTier[3]
@@ -40,6 +40,8 @@ const northNeighborhoodRoads=new Set([7445,5837,5840])
 const downtownVergePaths=new Set([12354,12355,12391,12392,12431,12436,12458])
 const primaryKinds = ['lamp','planter','bin','hydrant','bench','sign','bicycle','planter'] as const
 const residentialKinds = ['mailbox','fence','hydrant','pole','planter','mailbox','pole'] as const
+// Extra mid-distance fill on local streets: High and Ultra only (tier 2).
+const fillKinds = ['hedge','pole','bin','shrub','hedge','mailbox','shrub','pole'] as const
 const pathKinds = ['lamp','planter','bench','planter','bin'] as const
 const spacing = 11
 const minSeparationSquared = 4.15 ** 2
@@ -300,6 +302,20 @@ export function replicaStreetDressingSites(nav:Navigation, origin:XZ, tile:Pick<
         const setback=road.width*.5+4.22;
         place(road,true,90+i,{x:center.x+a*side*setback,z:center.z+b*side*setback},a*side,b*side,
           'hedge',side,road.name,true);
+      }
+    }
+    // Denser second pass: street-edge utility poles at a steady rhythm plus bins, hedges and
+    // shrub beds on alternating sides so far blocks stop reading as bare nature strips.
+    const fill=Math.min(20,Math.max(2,Math.round(length/11)))
+    for(let i=0;i<fill;i++){
+      const t=(i+.5+((hash(road.id+i*7)%9)-4)*.03)/fill
+      const center={x:road.a[0]+dx*t,z:road.a[1]+dz*t}
+      const side=(i+hash(road.id))%2===0?1:-1
+      const kind=fillKinds[(i+hash(road.id+3))%fillKinds.length]
+      const tall=kind==='hedge'||kind==='shrub'
+      const offset=road.width*.5+(kind==='pole'?2.9:kind==='bin'?1.5:tall?4.6:2.7)
+      for(const edge of [side,-side]){
+        if(place(road,true,300+i,{x:center.x+a*edge*offset,z:center.z+b*edge*offset},a*edge,b*edge,kind,edge,road.name,true))break
       }
     }
   }

@@ -169,6 +169,7 @@ test('flight-height material preserves local photo contours and leaves Low shade
     assert.ok(shader.indexOf('unchartedGround')<shader.indexOf('float aerialInk'),'explicit surfaces override blended survey ground');
     assert.match(shader,/grainView/);
     assert.match(shader,/photoDetail\*coverLift/);
+    assert.match(shader,/lotColor/);assert.match(shader,/aisleLane/);assert.match(shader,/wornYard/);
     assert.deepEqual(tile.children,[ground]);
   }
   app.setSoftwareProfile(true,tiles.map(({tile})=>tile));

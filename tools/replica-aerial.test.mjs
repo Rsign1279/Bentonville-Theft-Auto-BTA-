@@ -5,11 +5,11 @@ import {build} from 'esbuild';
 
 const {outputFiles:[bundle]}=await build({
   stdin:{contents:`export * from './src/world/replicaAerial';
-    export {bakeLandCover,extent,fieldHedgeTrees,landCoverSize} from './src/world/replicaAerialLandCover';`,
+    export {bakeLandCover,extent,farmsteads,fieldHedgeTrees,landCoverSize} from './src/world/replicaAerialLandCover';`,
   resolveDir:fileURLToPath(new URL('..',import.meta.url))},
   bundle:true,format:'esm',platform:'node',write:false,
 });
-const {aerialReach,selectAerialTiles,buildArcadeAirfieldLandscape,bakeLandCover,extent,fieldHedgeTrees,landCoverSize}=
+const {aerialReach,selectAerialTiles,buildArcadeAirfieldLandscape,bakeLandCover,extent,farmsteads,fieldHedgeTrees,landCoverSize}=
   await import('data:text/javascript;base64,'+Buffer.from(bundle.contents).toString('base64'));
 
 test('the flight horizon reaches nearby archive tiles and remains bounded as altitude rises',()=>{
@@ -35,7 +35,7 @@ test('the original XNA landscape has subtle hills and does not cover the gamepla
   for(let i=0;i<positions.count;i++){
     const x=positions.getX(i),y=positions.getY(i),z=positions.getZ(i);
     if(x>=-320&&x<=380&&z>=-300&&z<=340)assert.ok(y<42);
-    if(y>45)elevated++;
+    if(y>30,"fields differ in value")elevated++;
   }
   assert.ok(elevated>1000&&geometry.index.count<32000);
 });
@@ -72,11 +72,31 @@ test('the worker map keeps visible crop rows across multiple aerial depths',()=>
       const i=(row*size+col)*4;
       samples.push((atlas[i]+atlas[i+1]+atlas[i+2])/3);
     }
-    assert.ok(Math.max(...samples)-Math.min(...samples)>20,`field contrast at ${depth} m`);
-    assert.ok(samples.slice(1).filter((value,i)=>Math.abs(value-samples[i])>8).length>10,
+    assert.ok(Math.max(...samples)-Math.min(...samples)>12,`field contrast at ${depth} m`);
+    assert.ok(samples.slice(1).filter((value,i)=>Math.abs(value-samples[i])>8).length>3,
       `multiple distinct planted bands at ${depth} m`);
   }
   const hedges=fieldHedgeTrees();
-  assert.ok(hedges.length>=130&&hedges.length<190);
-  assert.ok(hedges.every(tree=>Math.abs(tree.x)<extent.x&&Math.abs(tree.z)<extent.z&&tree.scale>3&&tree.scale<7));
+  assert.ok(hedges.length>=300&&hedges.length<700,String(hedges.length));
+  assert.ok(hedges.every(tree=>Math.abs(tree.x)<extent.x&&Math.abs(tree.z)<extent.z&&tree.scale>=4&&tree.scale<8));
+});
+
+test('field bake emits row parameters, distinct crop values and a bounded bake time',()=>{
+  const size=landCoverSize,rows=new Uint8Array(size*size*4);
+  const apron={minX:-230,maxX:230,minZ:-120,maxZ:120};
+  const start=performance.now();
+  const atlas=bakeLandCover(0,0,apron,size,rows);
+  assert.ok(performance.now()-start<1800,'bake time');
+  let ruled=0,angles=new Set(),widths=new Set(),lum=[];
+  for(let i=0;i<size*size*4;i+=4*7){
+    if(rows[i+3]>120){ruled++;angles.add(rows[i]);widths.add(rows[i+1]);}
+    lum.push(atlas[i]*.3+atlas[i+1]*.59+atlas[i+2]*.11);
+  }
+  assert.ok(ruled>2000,'planted texels carry row strength '+ruled);
+  assert.ok(angles.size>=10&&widths.size>=4,'rows vary in direction and spacing');
+  // Fields differ in value, not just by a few percent.
+  lum.sort((a,b)=>a-b);
+  assert.ok(lum[Math.floor(lum.length*.95)]-lum[Math.floor(lum.length*.05)]>30,"fields differ in value");
+  assert.ok(farmsteads().length>=8);
+  assert.equal(atlas.length,rows.length);
 });

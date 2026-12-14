@@ -28,11 +28,15 @@ export function wooded(x:number,z:number){
   return clamp(woodland*.64+riparian*.80)*feather(240,515,Math.hypot(x*.76,z));
 }
 
-type Crop = Readonly<{color:readonly [number,number,number]; rowWidth:number; strength:number}>;
-const pasture:Crop = {color:[107,132,78],rowWidth:19,strength:4};
-const maize:Crop = {color:[132,145,72],rowWidth:10.6,strength:31};
-const hay:Crop = {color:[151,152,92],rowWidth:15.4,strength:24};
-const soil:Crop = {color:[149,116,81],rowWidth:12.8,strength:22};
+/** `row` is the on-screen detail scale used by the fragment shader (metres, contrast 0..1). */
+type Crop = Readonly<{color:readonly [number,number,number]; rowWidth:number; strength:number;
+  row:number; contrast:number}>;
+const pasture:Crop = {color:[84,114,60],rowWidth:19,strength:2,row:22,contrast:.42};
+const maize:Crop = {color:[92,146,52],rowWidth:10.6,strength:19,row:7.5,contrast:.95};
+const hay:Crop = {color:[184,164,84],rowWidth:15.4,strength:15,row:10,contrast:.72};
+const soil:Crop = {color:[140,98,68],rowWidth:12.8,strength:14,row:8.5,contrast:1};
+const stubble:Crop = {color:[178,152,106],rowWidth:11,strength:14,row:6.5,contrast:.80};
+const meadow:Crop = {color:[122,152,80],rowWidth:19,strength:2,row:19,contrast:.5};
 
 // Adjacent farms use individually composed arcs on the terrain. Their grass
 // buffers overlap, so the land carries through culverts and boundary curves.
@@ -62,13 +66,20 @@ const holdings = [
 ] as const;
 
 const hedges = new Map([[1,-1],[3,1],[7,-1],[9,1],[14,1],[16,-1],[19,-1],
-  [24,1],[28,-1],[34,-1],[38,1],[40,-1],[41,1]]);
+  [24,1],[28,-1],[34,-1],[38,1],[40,-1],[41,1],
+  [0,1],[2,-1],[5,1],[10,-1],[12,1],[17,-1],[21,1],[25,-1],[29,1],[31,-1],[36,1],[43,-1]]);
+/** Crops are re-dressed per farm so neighbouring fields differ in hue and 10-25% in value. */
+const dressed=(crop:Crop,index:number):Crop=>
+  crop===hay&&index%2===1?stubble:crop===pasture&&index%4===0?meadow:crop;
 const farms=holdings.map(([x,z,width,depth,yaw,crop],index)=>({
-  x,z,width,depth,crop,cos:Math.cos(yaw),sin:Math.sin(yaw),
+  x,z,width,depth,crop:dressed(crop,index),cos:Math.cos(yaw),sin:Math.sin(yaw),yaw,index,
   reach:Math.hypot(width,depth)+61,
   curve:(index%3===0?-.00031:.00036)+(index%5-2)*.000055,
   phase:index*2.4,
   hedge:hedges.get(index),
+  tone:.80+hash(index,7)*.40,
+  tint:(hash(index,13)-.5)*14,
+  edge:index%3===1?0:index%5===0?2:1,
 }));
 
 type Farm = typeof farms[number];
@@ -83,20 +94,33 @@ export function fieldHedgeTrees(){
   for(const farm of farms){
     if(farm.hedge===undefined)continue;
     const length=farm.depth-19;
-    for(let j=0,v=-length;v<length;j++,v+=12+hash(j,farm.x)*12){
+    for(let j=0,v=-length;v<length;j++,v+=8+hash(j,farm.x)*8){
       if(hash(j+81,farm.z)<.10)continue;
       const u=(farm.width+3+hash(j+72,farm.x)*3)*farm.hedge-bend(farm,v);
       trees.push({x:farm.x+u*farm.cos-v*farm.sin,z:farm.z+v*farm.cos+u*farm.sin,
-        scale:3.2+hash(j+9,farm.z)*3.4});
+        scale:4+hash(j+9,farm.z)*3.8});
     }
   }
   return trees;
 }
 
+/** Farmsteads sit just outside field corners: a yard, a barn with silos, and sometimes a pond. */
+export function farmsteads(){
+  const result:{x:number;z:number;yaw:number;pond:number;silos:number}[]=[];
+  for(const farm of farms){
+    if(farm.index%4!==3)continue;
+    const u=(farm.width+34)*(farm.index%8<4?1:-1),v=(farm.depth*.45)*(farm.index%3-1);
+    result.push({x:farm.x+u*farm.cos-v*farm.sin,z:farm.z+v*farm.cos+u*farm.sin,
+      yaw:farm.yaw+(farm.index%2?Math.PI*.5:0),pond:farm.index%8<4?0:1,silos:1+farm.index%3});
+  }
+  return result;
+}
+const yards=farmsteads();
+
 /** Bake one non-tiling terrain map. Take advantage of the curved sampling
  * grid to reserve texels for near fields while keeping the full flight horizon. */
 export const landCoverSize = 1152;
-export function bakeLandCover(x:number,z:number,apron:Area,size:number){
+export function bakeLandCover(x:number,z:number,apron:Area,size:number,rows?:Uint8Array){
   const data=new Uint8Array(size*size*4);
   const cellCoordinate=(cell:number,span:number)=>{
     const normalized=2*(cell+.5)/size-1;
@@ -117,7 +141,7 @@ export function bakeLandCover(x:number,z:number,apron:Area,size:number){
       let red=111+groundTone*.84+dry*10-floodplain*8;
       let green=132+groundTone*.77-dry*5-floodplain*3;
       let blue=82+groundTone*.64+floodplain*4;
-      let fieldHedge=0;
+      let fieldHedge=0,rowWeight=0,rowCode=0,rowShape=0,rowPhase=0,rowAmp=0;
       for(const farm of rowFarms){
         const sx=dx-farm.x,sz=dz-farm.z;
         if(Math.abs(sx)>farm.reach)continue;
@@ -135,12 +159,13 @@ export function bakeLandCover(x:number,z:number,apron:Area,size:number){
         const fallow=(1-floodplain*.90)*zone;
         if(farm.hedge!==undefined&&Math.abs(across)<farm.depth+5){
           const distance=Math.abs(along-farm.hedge*(farm.width+5));
-          const strip=(1-feather(3,13,distance))*(1-feather(farm.depth-17,farm.depth+5,Math.abs(across)));
+          const strip=(1-feather(4,15,distance))*(1-feather(farm.depth-17,farm.depth+5,Math.abs(across)));
           fieldHedge=Math.max(fieldHedge,strip*fallow);
         }
         const weight=(1-feather(-7,11,margin))*fallow;
         if(weight<.002)continue;
         const {color,rowWidth,strength}=farm.crop;
+        const {tone,tint}=farm;
         const band=(along+(warp-.53)*5+3.5*Math.sin(v*.008+farm.phase))/rowWidth;
         const row=feather(.12,.87,.5+.5*Math.cos(band*Math.PI*2))-.46;
         const beds=Math.sin(band*Math.PI*.67)*.20;
@@ -151,20 +176,51 @@ export function bakeLandCover(x:number,z:number,apron:Area,size:number){
         const wear=groundTone*.44+(warp-.5)*7+rows*headland;
         // Tractor turning strips separate the planted rows from their grass margins.
         const turning=4*feather(3,11,-margin)*(1-headland);
-        red+=(color[0]+wear+turning-red)*weight;
-        green+=(color[1]+wear-turning*.8-green)*weight;
-        blue+=(color[2]+wear*.63+turning*.32-blue)*weight;
+        // Boundary: a dark hedge/fence line, a pale farm lane, or a cool drainage ditch.
+        const seam=1-feather(2.6,6.8,Math.abs(margin-1));
+        const lane=farm.edge===2?seam:0,ditch=farm.edge===1?seam*feather(-.2,.5,Math.sin(v*.021+farm.phase)):0;
+        const line=(farm.edge===0?0:seam)*fallow;
+        const drop=1-.30*line*(farm.edge===1?1:.3)-.38*ditch*fallow;
+        red+=((color[0]*tone+tint*.8+wear*(tone*.7)+turning)*drop+lane*44*fallow-red)*weight;
+        green+=((color[1]*tone+tint*.2+wear*(tone*.7)-turning*.8)*drop+lane*36*fallow-ditch*4-green)*weight;
+        blue+=((color[2]*tone-tint*.9+wear*.63*tone+turning*.32)*drop+lane*20*fallow+ditch*5-blue)*weight;
+        const mask=weight*feather(5,17,-margin);
+        if(mask>rowWeight){
+          rowWeight=mask;
+          const angle=((farm.yaw%Math.PI)+Math.PI)%Math.PI;
+          rowCode=Math.round(angle/Math.PI*255);
+          rowShape=Math.round((farm.crop.row-4)/24*255);
+          rowPhase=Math.round(hash(farm.index,31)*255);
+          rowAmp=farm.crop.contrast*mask;
+        }
       }
       // Drained ground at the apron grows into the surrounding meadow; the
       // lines along the runway are maintenance bands, fading past the lights.
       const shoulder=(1-feather(16,105,Math.abs(dz+39)))*(1-feather(160,275,Math.abs(dx)));
       const mow=Math.sin((dz+39)*.327+(macro-.5)*2)*6.8*shoulder;
       const lime=(1-zone)*4;
-      const canopy=clamp(wooded(dx,dz)*zone*.76+fieldHedge*.53);
+      const canopy=clamp(wooded(dx,dz)*zone*.76+fieldHedge*.70);
       const forest=fieldNoise(dx-74,dz+341,22)*16+fieldNoise(dx+74,dz,9)*10;
       const wet=(1-feather(1.3,8.2,drainage))*feather(50,94,edge);
       const fine=(hash(row+19,col-75)-.5)*4.2;
+      let yard=0,pond=0,barn=0;
+      for(const stead of yards){
+        const ex=dx-stead.x,ez=dz-stead.z;
+        if(Math.abs(ex)>70||Math.abs(ez)>70)continue;
+        const c=Math.cos(stead.yaw),s=Math.sin(stead.yaw),a=ex*c+ez*s,b=ez*c-ex*s;
+        yard=Math.max(yard,1-feather(16,28,Math.max(Math.abs(a)/1.4,Math.abs(b))));
+        barn=Math.max(barn,Math.abs(a+6)<13&&Math.abs(b)<8?1:0);
+        if(stead.pond)pond=Math.max(pond,1-feather(13,21,Math.hypot(a-34,b+38)));
+      }
+      const yardMix=yard*(1-barn)*(1-canopy)*zone,pondMix=pond*zone;
+      red+=(160-red)*yardMix*.8;green+=(146-green)*yardMix*.8;blue+=(118-blue)*yardMix*.8;
+      red+=(122-red)*barn*zone;green+=(58-green)*barn*zone;blue+=(46-blue)*barn*zone;
+      red+=(58-red)*pondMix;green+=(88-green)*pondMix;blue+=(98-blue)*pondMix;
       const i=(row*size+col)*4;
+      if(rows){
+        rows[i]=rowCode;rows[i+1]=rowShape;rows[i+2]=rowPhase;
+        rows[i+3]=Math.round(clamp(rowAmp*(1-canopy)*(1-barn)*(1-yard))*255);
+      }
       data[i]=red*(1-canopy)+(52+forest)*canopy + (mow+lime+fine)*(1-canopy)-wet*37;
       data[i+1]=green*(1-canopy)+(78+forest)*canopy + (mow+fine)*(1-canopy)-wet*39;
       data[i+2]=blue*(1-canopy)+(47+forest*.57)*canopy + (mow*.32+fine)*(1-canopy)-wet*17;

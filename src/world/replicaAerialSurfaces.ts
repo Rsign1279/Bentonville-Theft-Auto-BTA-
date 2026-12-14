@@ -96,7 +96,7 @@ export function atlasSurfaceMask(bounds:MapBounds,roads:readonly MapRoad[],near=
   const detailed=near||lots.length+aisles.length>=3;
   const resolution=detailed&&Math.max(bounds.maxX-bounds.minX,bounds.maxZ-bounds.minZ)>300?1024:atlasResolution;
   const scaleX=resolution/(bounds.maxX-bounds.minX),scaleZ=resolution/(bounds.maxZ-bounds.minZ);
-  const stallWidth=Math.max(.31,Math.min(.72,.64/Math.min(scaleX,scaleZ)));
+  const stallWidth=Math.max(.31,Math.min(1.05,.95/Math.min(scaleX,scaleZ)));
   const canvas=document.createElement('canvas');
   canvas.width=canvas.height=resolution;
   const layer=canvas.getContext('2d');
@@ -110,7 +110,7 @@ export function atlasSurfaceMask(bounds:MapBounds,roads:readonly MapRoad[],near=
       layer.fill(ringPath(boundary));
       if(!edged)continue;
       layer.strokeStyle='#0089d7';
-      layer.lineWidth=.91;
+      layer.lineWidth=1.55;
       layer.beginPath();
       layer.moveTo(...boundary[0]);
       for(const point of boundary.slice(1))layer.lineTo(...point);

@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {fileURLToPath} from 'node:url';
+import {build} from 'esbuild';
+import {BufferGeometry, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, PlaneGeometry, ShaderLib} from 'three';
+
+const {outputFiles:[bundle]} = await build({
+  stdin:{contents:"export * from './src/world/replicaCrystalExteriors';export {pathEdgeStrips} from './src/world/replicaCrystalGrounds';",
+    resolveDir:fileURLToPath(new URL('..',import.meta.url))},
+  bundle:true,platform:'node',format:'esm',write:false,
+  plugins:[{name:'share-three',setup(build){
+    build.onResolve({filter:/^three$/},()=>({path:import.meta.resolve('three'),external:true}));
+  }}],
+});
+const {prepareReplicaCrystalExteriors,pathEdgeStrips} = await import(
+  'data:text/javascript;base64,'+Buffer.from(bundle.contents).toString('base64'));
+
+function site() {
+  const scene=new Group();
+  const lawn=new Mesh(new PlaneGeometry(60,60,30,30).rotateX(-Math.PI/2).translate(1050,6.4,-2160),
+    new MeshStandardMaterial({name:'crystal · Planted embankment'}));
+  const path=new Mesh(new PlaneGeometry(2.4,16).rotateX(-Math.PI/2).translate(1035,6.5,-2160),
+    new MeshStandardMaterial({name:'crystal · Ozark limestone'}));
+  const corners=[[1074.37,-2118],[1074.835,-2125.92],[1079.49,-2161.875],[1084.152,-2182.509]];
+  const positions=[],indices=[];
+  for(let i=0;i+1<corners.length;i++){
+    const [x,z]=corners[i],[u,w]=corners[i+1],o=positions.length/3;
+    positions.push(x,2.715,z,x,21.444,z,u,21.444,w,u,2.715,w);
+    indices.push(o,o+1,o+2,o,o+2,o+3);
+  }
+  const shell=new Mesh(new BufferGeometry(),new MeshStandardMaterial({name:'Running bond brick'}));
+  shell.geometry.setAttribute('position',new Float32BufferAttribute(positions,3));
+  shell.geometry.setIndex(indices);
+  for(const m of [lawn,path,shell]) m.userData.group=m===shell?'new_shells':'campus';
+  scene.add(lawn,path,shell);
+  return {scene,lawn};
+}
+
+test('lawn shader has multi-scale sun, shade, clover and two-direction mow bands',()=>{
+  const {scene,lawn}=site();
+  prepareReplicaCrystalExteriors(scene,false);
+  const shader={vertexShader:ShaderLib.standard.vertexShader,fragmentShader:ShaderLib.standard.fragmentShader,uniforms:{}};
+  lawn.material.onBeforeCompile(shader);
+  for(const token of ['float broad=','float shade=','float clover=','float thin=','bandA','bandB','mix(bandA.x,bandB.x,panel)'])
+    assert.ok(shader.fragmentShader.includes(token),token);
+});
+
+test('path edge strips follow boundary edges only and lie outside the path',()=>{
+  const v=(x,y,z)=>({x,y,z});
+  // Two triangles forming a 2x4 rectangle; the shared diagonal must not get a strip.
+  const A=v(0,0,0),B=v(2,0,0),C=v(2,0,4),D=v(0,0,4);
+  const {positions,colors}=pathEdgeStrips([[A,B,C],[A,C,D]],.2);
+  assert.equal(positions.length,4*6*3);
+  assert.equal(colors.length,positions.length);
+  for(let i=0;i<positions.length;i+=3) {
+    const x=positions[i],z=positions[i+2];
+    assert.ok(x<=2.2+1e-9&&x>=-.2-1e-9&&z<=4.2+1e-9&&z>=-.2-1e-9);
+  }
+});
+
+test('detailed grounds add boulders, clumps, curb lines and stay hidden on Low',()=>{
+  const {scene}=site();
+  prepareReplicaCrystalExteriors(scene,true);
+  const names=['Limestone boulders scattered on the museum lawn','Ornamental grass clumps on the museum lawn',
+    'Limestone curb lines along the museum walks'];
+  for(const name of names) assert.ok(scene.getObjectByName(name),name);
+  assert.ok(scene.getObjectByName(names[0]).count>5);
+  const boulders=scene.getObjectByName(names[0]);
+  assert.equal(boulders.parent.parent.visible,true);
+});

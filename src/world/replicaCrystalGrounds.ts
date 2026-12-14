@@ -1,8 +1,9 @@
 import {
-  BufferAttribute, BufferGeometry, Color, DataTexture, DoubleSide, Group, IcosahedronGeometry, InstancedMesh,
+  BoxGeometry, BufferAttribute, BufferGeometry, Color, DataTexture, DoubleSide, Group, IcosahedronGeometry, InstancedMesh,
   LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, MeshStandardMaterial, Quaternion, RepeatWrapping,
   RGBAFormat, SRGBColorSpace, Vector3,
 } from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { isReplicaWaterSurface } from './replicaWaterOptics';
 
 const up = new Vector3(0,1,0);
@@ -71,7 +72,7 @@ const surfaceNoise = `
 
 function meadowMaterial(detail: {value:number}) {
   const material = new MeshStandardMaterial({
-    name:'Museum garden fescue', map:groundMap('meadow'), roughness:.91, emissive:0x524637, emissiveIntensity:.13,
+    name:'Museum garden fescue', map:groundMap('meadow'), roughness:.91, emissive:0x5a5038, emissiveIntensity:.16,
   });
   material.customProgramCacheKey = () => 'replica-museum-mapped-meadow';
   material.onBeforeCompile = shader => {
@@ -87,11 +88,28 @@ function meadowMaterial(detail: {value:number}) {
           float drainage=museumVariation(swardPoint*.16);
           float coarse=museumVariation(swardPoint*.058);
           float tussock=museumVariation(swardPoint*.51);
+          float broad=museumVariation(swardPoint*.021+vec2(7.3,2.1));
           float mixGrain=1.-smoothstep(.035,.31,foot);
-          float dry=smoothstep(.37,.75,.51*coarse+.29*drainage+.20*tussock);
-          vec3 turf=mix(vec3(.118,.217,.071),vec3(.290,.328,.104), dry);
-          turf *= .76+.37*drainage+.31*tussock;
-          turf *= mix(vec3(1.),(cut*.52+tuft*.48)/vec3(.227,.301,.106),mixGrain*.72);
+          // Warm sun-baked swales, cool shaded hollows and clover or thin patches stay readable from 120 m.
+          float dry=smoothstep(.34,.72,.46*coarse+.26*drainage+.14*tussock+.14*broad);
+          float shade=smoothstep(.56,.8,1.-.55*broad-.45*coarse);
+          vec3 turf=mix(vec3(.150,.270,.085),vec3(.400,.420,.125),dry);
+          turf=mix(turf,vec3(.095,.190,.075),shade*.7);
+          float clover=smoothstep(.66,.82,museumVariation(swardPoint*.33+vec2(3.1,9.7)));
+          turf=mix(turf,vec3(.225,.355,.105),clover*.55);
+          float thin=smoothstep(.78,.9,museumVariation(swardPoint*.12+vec2(11.,4.)));
+          turf=mix(turf,vec3(.360,.300,.150),thin*.5);
+          turf *= .84+.30*drainage+.26*tussock;
+          // Mown bands run in two directions, fading between large lawn panels.
+          vec2 bandA=mat2(.94,.34,-.34,.94)*swardPoint, bandB=mat2(.34,-.94,.94,.34)*swardPoint;
+          float panel=smoothstep(.42,.58,broad);
+          float bandPhase=mix(bandA.x,bandB.x,panel)/3.1;
+          float mown=abs(fract(bandPhase)-.5)*2.;
+          float bandSoft=max(fwidth(bandPhase)*3.,.04);
+          turf *= 1.+.2*(smoothstep(.5-bandSoft,.5+bandSoft,mown)-.5);
+          // Rank grass beside the museum ponds, darker and rougher than the mown lawn.
+          turf *= mix(vec3(1.),vec3(.78,.9,.72),smoothstep(.62,.84,museumVariation(swardPoint*.085+vec2(5.,1.))));
+          turf *= mix(vec3(1.),(cut*.52+tuft*.48)/vec3(.227,.301,.106),mixGrain*.62);
           float bed=clamp(${bedMasks},0.,1.);
           vec3 mulch=mix(vec3(.112,.073,.039),vec3(.217,.143,.076),tuft.r*2.);
           diffuseColor.rgb*=mix(turf,mulch,bed);
@@ -117,10 +135,10 @@ function pathMaterial() {
         slab.x+=mod(floor(slab.y),2.)*.5;
         vec2 fringe=min(fract(slab),1.-fract(slab));
         vec2 width=fwidth(slab);
-        float gap=min(smoothstep(.015,.028+width.x,fringe.x),smoothstep(.018,.036+width.y,fringe.y));
-        float tone=.78+.19*museumHash(floor(slab))+.19*weather;
+        float gap=min(smoothstep(.018,.034+width.x,fringe.x),smoothstep(.022,.044+width.y,fringe.y));
+        float tone=.74+.26*museumHash(floor(slab))+.24*weather;
         vec3 face=texture2D(map,local/2.11).rgb*vec3(1.10,1.05,.99);
-        diffuseColor.rgb*=face*tone*mix(.52,1.,max(gap,smoothstep(.06,.22,max(width.x,width.y))));
+        diffuseColor.rgb*=face*tone*mix(.36,1.,max(gap,smoothstep(.06,.22,max(width.x,width.y))));
       `);
   };
   return material;
@@ -244,6 +262,150 @@ function gardenPlantings(faces: Face[], paths: Face[]) {
   return group;
 }
 
+/** Boundary edges of the surveyed path triangles, used to give walks a visible curb line. */
+export function pathEdgeStrips(paths: Face[], width=.17) {
+  const positions:number[]=[], colors:number[]=[];
+  const dir=new Vector3(), tint=new Color();
+  for(const {a,b,inner} of shoreEdges(paths)) {
+    const length=Math.hypot(b.x-a.x,b.z-a.z);
+    if(length<.3) continue;
+    dir.set(b.x-a.x,0,b.z-a.z).divideScalar(length);
+    let nx=-dir.z,nz=dir.x;
+    if((inner.x-a.x)*nx+(inner.z-a.z)*nz>0){nx=-nx;nz=-nz;}
+    const shade=.8+.35*sampleNoise(Math.floor(a.x*1.3),Math.floor(a.z*1.3));
+    tint.setHex(0xcfc7b2).multiplyScalar(shade);
+    const y=.035;
+    const q=[[a.x,a.y,a.z],[b.x,b.y,b.z],[b.x+nx*width,b.y,b.z+nz*width],[a.x+nx*width,a.y,a.z+nz*width]];
+    for(const i of [0,1,2,0,2,3]){
+      positions.push(q[i][0],q[i][1]+y,q[i][2]);
+      colors.push(tint.r,tint.g,tint.b);
+    }
+  }
+  return {positions,colors};
+}
+
+function benchGeometry() {
+  const part=(w:number,h:number,d:number,x:number,y:number,z:number,rgb:number[])=>{
+    const g=new BoxGeometry(w,h,d).toNonIndexed();
+    g.translate(x,y,z);
+    g.setAttribute('color',new BufferAttribute(Float32Array.from({length:g.getAttribute('position').count*3},(_,i)=>rgb[i%3]),3));
+    return g;
+  };
+  const wood=[.55,.36,.2], steel=[.18,.19,.2];
+  return mergeGeometries([
+    part(1.9,.07,.5,0,.46,0,wood), part(1.9,.4,.06,0,.75,-.24,wood),
+    part(.07,.46,.5,-.82,.23,0,steel), part(.07,.46,.5,.82,.23,0,steel),
+  ])!;
+}
+
+function pickLawnSpots(lawn: Face[], paths: Face[], count: number, seedBase: number, bounds=[1025,1096,-2241,-2118]) {
+  const spots:{x:number;y:number;z:number;seed:number}[]=[];
+  for(let i=0;i<count*14 && spots.length<count;i++) {
+    const u=sampleNoise(i,seedBase), v=sampleNoise(i+9157,seedBase+5);
+    const x=bounds[0]+u*(bounds[1]-bounds[0]), z=bounds[2]+v*(bounds[3]-bounds[2]);
+    const y=terrainHeight(lawn,x,z);
+    if(y===undefined || y>9.6 || y<3.15) continue;
+    const walk=terrainHeight(paths,x,z);
+    if(walk!==undefined && walk>=y-.05) continue;
+    // Keep spots clear of nearby path centre-lines.
+    if([[.9,0],[-.9,0],[0,.9],[0,-.9]].some(([ox,oz])=>terrainHeight(paths,x+ox,z+oz)!==undefined)) continue;
+    spots.push({x,y,z,seed:sampleNoise(i,seedBase+11)});
+  }
+  return spots;
+}
+
+function lawnFurniture(lawn: Face[], paths: Face[]) {
+  const group=new Group();
+  const matrix=new Matrix4(),pos=new Vector3(),size=new Vector3(),rotation=new Quaternion(),tint=new Color();
+  const boulderSpots=pickLawnSpots(lawn,paths,70,401);
+  const boulders=new InstancedMesh(new IcosahedronGeometry(1,1),new MeshStandardMaterial({roughness:.93,flatShading:true}),boulderSpots.length*2);
+  boulders.name='Limestone boulders scattered on the museum lawn';
+  let n=0;
+  for(const {x,y,z,seed} of boulderSpots) {
+    const r=.45+seed*.7;
+    for(let j=0;j<(seed>.45?2:1);j++) {
+      const rr=j?r*.55:r, ox=j?r*.95:0;
+      pos.set(x+ox,y+rr*.12,z+(j?r*.3:0));
+      rotation.setFromAxisAngle(up,seed*7+j);
+      size.set(rr*1.3,rr*.62,rr);
+      boulders.setMatrixAt(n,matrix.compose(pos,rotation,size));
+      boulders.setColorAt(n++,tint.setHex(seed>.5?0xbdb199:0x8d8272).multiplyScalar(.9+seed*.2));
+    }
+  }
+  boulders.count=n;
+  // Grass and flower clumps clustered around a handful of centres, enlarged to read from a distance.
+  const centres=pickLawnSpots(lawn,paths,16,977);
+  const clumpGrass=new InstancedMesh(plantedStems(false),new MeshStandardMaterial({color:0xffffff,vertexColors:true,side:DoubleSide,roughness:.94}),centres.length*12);
+  clumpGrass.name='Ornamental grass clumps on the museum lawn';
+  const clumpBloom=new InstancedMesh(plantedStems(true),clumpGrass.material,centres.length*5);
+  clumpBloom.name='Perennial colour clumps on the museum lawn';
+  let g=0,b=0;
+  for(const {x,y,z,seed} of centres) for(let i=0;i<14;i++) {
+    const k=sampleNoise(i,Math.floor(seed*1e4)), a=k*Math.PI*2, d=Math.sqrt(sampleNoise(i+40,Math.floor(seed*1e4)))*1.6;
+    const px=x+Math.cos(a)*d, pz=z+Math.sin(a)*d;
+    const py=terrainHeight(lawn,px,pz);
+    if(py===undefined || terrainHeight(paths,px,pz)!==undefined) continue;
+    const bloom=i%3===0, mesh=bloom?clumpBloom:clumpGrass;
+    const slot=bloom?b:g;
+    if(slot>=mesh.count) continue;
+    pos.set(px,py-.02,pz);
+    rotation.setFromAxisAngle(up,k*9);
+    const s=1.5+k*1.1;
+    size.set(s,s*(1.1+k*.5),s);
+    mesh.setMatrixAt(slot,matrix.compose(pos,rotation,size));
+    mesh.setColorAt(slot,tint.setHex(bloom ? [0xe7b84a,0xd77a9a,0xb58ad8][Math.min(2,Math.floor(k*3))] : k<.4 ? 0xb4b878 : 0x7b9a56));
+    if(bloom) b++; else g++;
+  }
+  clumpGrass.count=g; clumpBloom.count=b;
+  for(const mesh of [boulders,clumpGrass,clumpBloom]) {
+    mesh.receiveShadow=true;
+    if(mesh.count) mesh.computeBoundingSphere();
+    group.add(mesh);
+  }
+  return group;
+}
+
+function pathFurniture(paths: Face[], lawn: Face[]) {
+  const group=new Group();
+  const strip=pathEdgeStrips(paths);
+  if(strip.positions.length) {
+    const geo=new BufferGeometry();
+    geo.setAttribute('position',new BufferAttribute(Float32Array.from(strip.positions),3));
+    geo.setAttribute('color',new BufferAttribute(Float32Array.from(strip.colors),3));
+    geo.computeVertexNormals();
+    const edge=new Mesh(geo,new MeshStandardMaterial({vertexColors:true,roughness:.9,side:DoubleSide,polygonOffset:true,polygonOffsetFactor:-.6,polygonOffsetUnits:-1}));
+    edge.name='Limestone curb lines along the museum walks';
+    edge.receiveShadow=true;
+    group.add(edge);
+  }
+  // A few timber benches facing the long straight path edges.
+  const benches=new InstancedMesh(benchGeometry(),new MeshStandardMaterial({vertexColors:true,roughness:.8}),8);
+  benches.name='Park benches beside the museum walks';
+  const matrix=new Matrix4(),pos=new Vector3(),rotation=new Quaternion(),size=new Vector3(1,1,1);
+  let n=0;
+  const used:Vector3[]=[];
+  for(const {a,b,inner} of shoreEdges(paths)) {
+    if(n>=benches.count) break;
+    const length=Math.hypot(b.x-a.x,b.z-a.z);
+    if(length<3.5) continue;
+    const mx=(a.x+b.x)/2,mz=(a.z+b.z)/2;
+    if(sampleNoise(Math.floor(mx),Math.floor(mz))>.12) continue;
+    if(used.some(p=>Math.hypot(p.x-mx,p.z-mz)<14)) continue;
+    let nx=-(b.z-a.z)/length,nz=(b.x-a.x)/length;
+    if((inner.x-a.x)*nx+(inner.z-a.z)*nz>0){nx=-nx;nz=-nz;}
+    const px=mx+nx*.7,pz=mz+nz*.7,py=terrainHeight(lawn,px,pz);
+    if(py===undefined || terrainHeight(paths,px,pz)!==undefined) continue;
+    pos.set(px,py,pz);
+    rotation.setFromAxisAngle(up,Math.atan2(-nx,-nz));
+    benches.setMatrixAt(n++,matrix.compose(pos,rotation,size));
+    used.push(pos.clone());
+  }
+  benches.count=n;
+  benches.castShadow=benches.receiveShadow=true;
+  if(n) {benches.computeBoundingSphere(); group.add(benches);}
+  return group;
+}
+
 function shoreEdges(faces: Face[]) {
   const edges = new Map<string,{a:Vector3;b:Vector3;inner:Vector3;count:number}>();
   const key = (p:Vector3) => Math.round(p.x*40)+':'+Math.round(p.z*40);
@@ -258,11 +420,11 @@ function shoreEdges(faces: Face[]) {
 }
 
 function shoreline(source: Mesh) {
-  const stones = new InstancedMesh(new IcosahedronGeometry(1,0), new MeshStandardMaterial({roughness:.92,flatShading:true}),220);
+  const stones = new InstancedMesh(new IcosahedronGeometry(1,1), new MeshStandardMaterial({roughness:.92,flatShading:true}),520);
   stones.name = 'Limestone and river gravel at the museum waterline';
   const reeds = new InstancedMesh(plantedStems(false), new MeshStandardMaterial({
     roughness:.94,side:DoubleSide,vertexColors:true,
-  }),142);
+  }),360);
   reeds.name = 'Short sedge pockets at the museum waterline';
   const gravelVertices:number[] = [], gravelColors:number[] = [];
   const matrix = new Matrix4(), pos=new Vector3(), size=new Vector3(), rotation=new Quaternion(), color=new Color();
@@ -278,7 +440,7 @@ function shoreline(source: Mesh) {
     dx.subVectors(b,a);
     const cross=((c.x-a.x)*dx.z-(c.z-a.z)*dx.x)/length;
     if(Math.abs(cross)<.14) continue;
-    const segments=Math.max(1,Math.ceil(length/1.27));
+    const segments=Math.max(1,Math.ceil(length/.95));
     for(let i=0;i<segments;i++) {
       const t0=i/segments,t1=(i+1)/segments;
       sample.lerpVectors(a,b,(t0+t1)*.5);
@@ -291,17 +453,17 @@ function shoreline(source: Mesh) {
       if (patches<.19 || seed<.15) continue;
       const inland=Math.min(.46,(.65+patches*1.16)/Math.abs(cross));
       coast.lerpVectors(a,b,t0+.07/segments); inner.copy(coast).lerp(c,inland);
-      gravelVertex(coast,0x9c8e72,seed);
-      gravelVertex(inner,0x5a5442,seed*.6);
+      gravelVertex(coast,0x6a604c,seed);
+      gravelVertex(inner,0xb6a888,seed*.6);
       coast.lerpVectors(a,b,t1-.07/segments); inner.copy(coast).lerp(c,inland*.75);
-      gravelVertex(inner,0x625541,patches);
-      gravelVertex(coast,0x92846a,patches);
+      gravelVertex(inner,0xa89a7c,patches);
+      gravelVertex(coast,0x6a604c,patches);
       // Two triangles share the outer start and inner end.
       for (const data of [gravelVertices,gravelColors]) {
         const base=data.length-12;
         data.push(data[base],data[base+1],data[base+2],data[base+6],data[base+7],data[base+8]);
       }
-      const radius=.28+seed*(patches>.53 ? .73 : .42);
+      const radius=.4+seed*(patches>.53 ? 1.05 : .55);
       const landward=Math.min(.18,.44/Math.abs(cross));
       pos.copy(sample).lerp(c,landward*(.42+seed*.58));
       pos.y+=.09;
@@ -311,13 +473,24 @@ function shoreline(source: Mesh) {
         stones.setMatrixAt(stoneCount,matrix.compose(pos,rotation,size));
         stones.setColorAt(stoneCount++,color.setHex(seed>.52 ? 0xb1a48c : 0x857968).multiplyScalar(.83+patches*.24));
       }
+      // Riprap clusters: two smaller companions tumbled beside the main boulder.
+      if(patches>.4) for(let j=0;j<2 && stoneCount<stones.count;j++) {
+        const k=sampleNoise(Math.floor(sample.x*7.1)+j,Math.floor(sample.z*7.1)), r=radius*(.38+k*.3);
+        const along=(j?1:-1)*(radius*.9+r)/length;
+        pos.copy(sample).addScaledVector(dx,along).lerp(c,landward*(.3+k*.7));
+        pos.y+=.05+r*.2;
+        rotation.setFromAxisAngle(up,k*6.1);
+        size.set(r*1.3,r*(.6+k*.3),r*.95);
+        stones.setMatrixAt(stoneCount,matrix.compose(pos,rotation,size));
+        stones.setColorAt(stoneCount++,color.setHex(k>.5 ? 0xc2b69c : 0x756a5a).multiplyScalar(.85+k*.25));
+      }
       if(patches>.46 && seed>.36 && reedCount+2<=reeds.count) for(let j=0;j<2;j++) {
         pos.copy(sample).lerp(c,landward*(.24+j*.35));
         pos.y+=.10;
         rotation.setFromAxisAngle(up,j+seed*6.2);
-        size.set(.9+seed*.64,1.05+patches*.46,1.05);
+        size.set(1.5+seed*.9,2.3+patches*1.5,1.5);
         reeds.setMatrixAt(reedCount,matrix.compose(pos,rotation,size));
-        reeds.setColorAt(reedCount++,color.setHex(j===0 ? 0x819760 : 0x9ea46c));
+        reeds.setColorAt(reedCount++,color.setHex(j===0 ? 0x6f8a4c : seed>.6 ? 0xb59a58 : 0x9ea46c));
       }
     }
   }
@@ -374,8 +547,13 @@ export function registerReplicaCrystalGrounds(scene:Group, accents:Group) {
       for(const source of water) accents.add(shoreline(source));
       const path=refacePaths(paths);
       if(path) accents.add(path);
-      const beds=gardenPlantings(lawns.flatMap(surfaceFaces),paths);
+      const lawnFaces=lawns.flatMap(surfaceFaces);
+      const beds=gardenPlantings(lawnFaces,paths);
       if(beds) accents.add(beds);
+      if(lawnFaces.length) {
+        accents.add(lawnFurniture(lawnFaces,paths));
+        if(paths.length) accents.add(pathFurniture(paths,lawnFaces));
+      }
     }
     accents.visible=detailed;
   };

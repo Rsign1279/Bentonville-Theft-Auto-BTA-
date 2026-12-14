@@ -227,6 +227,8 @@ export class SkinnedActors implements SkinnedActorsHook {
       else{
         const seed=seedFor(key,ped);
         if(seed%5<3&&rig.anchor('spine_03',this.wardrobeAnchor))this.wardrobe.add(this.wardrobeAnchor,scale,seed);
+        // About one passer-by in four wears a cap: a bold colour block above the shoulders.
+        if((seed>>>3)%4===0&&rig.anchor('head',this.wardrobeAnchor))this.wardrobe.addHat(this.wardrobeAnchor,scale,seed>>>6);
       }
     }
     return true;

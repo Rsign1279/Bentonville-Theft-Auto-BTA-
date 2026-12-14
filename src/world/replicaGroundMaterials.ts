@@ -290,7 +290,7 @@ const terrainGrade = (hasPhoto:boolean) => `
     vec3 turf = mix(vec3(.039,.073,.027),vec3(.151,.215,.064),clamp(.52*region+.32*surfaceLight+.16*patchiness,0.0,1.0));
     // Neutral dark pixels are a paving candidate, but the photo does not dictate the lighting.
     float pavedSignal = smoothstep(.202,.287,classLight);
-    asphalt=mix(asphalt,mix(vec3(.042,.048,.052),vec3(.089,.096,.101),patchiness*.42+region*.58),coverLift);
+    asphalt=mix(asphalt,mix(vec3(.047,.047,.045),vec3(.098,.094,.086),patchiness*.42+region*.58),coverLift);
     concrete=mix(concrete,mix(vec3(.129,.134,.119),vec3(.204,.189,.152),region*.77+patchiness*.23),coverLift);
     gravel=mix(gravel,mix(vec3(.128,.089,.058),vec3(.186,.141,.095),patchiness),coverLift);
     turf=mix(turf,mix(vec3(.060,.109,.038),vec3(.139,.175,.062),region*.65+surfaceLight*.35),coverLift);
@@ -365,7 +365,7 @@ function surfaceColor(near:boolean){return `
   garden*=.87+.17*patchiness+mow*.071*step(surfaces.b,.10)*coverLift*grainView;
   garden=mix(garden,garden*mix(.71,1.28,cutShape),coverLift*grainView*.55);
   garden+=photoDetail*coverLift*.29;
-  vec3 paved=mix(asphalt,vec3(.066,.074,.082),.38+.18*surfaces.g);
+  vec3 paved=mix(asphalt,vec3(.078,.076,.071),.38+.18*surfaces.g);
   float hardscape=step(.64,surfaces.g);
   paved=mix(paved,mix(concrete,vec3(.23,.216,.188),.26),hardscape);
   paved=mix(paved,vec3(.18,.105,.075),hardscape*step(.30,surfaces.b));
@@ -376,6 +376,21 @@ function surfaceColor(near:boolean){return `
   paved=mix(paved,agedAsphalt,lot*coverLift*.79);
   paved*=1.0+lot*coverLift*grainView*(.29*cutShape+.11*grit-.20);
   paved+=photoDetail*coverLift*(.05+.28*lot);
+  // Flight-height lot character: each repaved rectangle gets its own value
+  // (fresh black, tan-grey, patched), with worn tyre lanes down the aisles.
+  // World-space cells at irregular size keep the result free of visible tiling.
+  vec2 lotPoint=mat2(.866,-.5,.5,.866)*replicaGroundPoint;
+  float lotCell=coverNoise(floor(lotPoint/vec2(27.0,19.0))*.73+11.0);
+  float lotBlock=coverNoise(floor(lotPoint/vec2(61.0,53.0))*.57+3.0);
+  vec3 freshLot=vec3(.052,.054,.055);
+  vec3 oldLot=vec3(.150,.138,.117);
+  vec3 lotColor=mix(mix(freshLot,oldLot,smoothstep(.30,.72,lotBlock)),oldLot*1.12,step(.78,lotCell)*.65);
+  lotColor*=mix(.86,1.16,coverNoise(lotPoint*.17));
+  float lotLook=lot*coverLift*(1.0-hardscape);
+  paved=mix(paved,lotColor,lotLook*.62);
+  float aisleLane=smoothstep(.20,.235,surfaces.g)*(1.0-smoothstep(.31,.345,surfaces.g))*surfaces.r;
+  float wearBands=smoothstep(.35,.8,coverNoise(vec2(lotPoint.x*.8,lotPoint.y*.07)));
+  paved*=1.0-aisleLane*coverLift*(.34+.2*wearBands);
   if (coverLift > .04 && surfaces.a > .08) {
     // Tonal breaks at patch and expansion-joint scale give the documented
     // lots and plazas their own surface. Thin features fade by projected size.
@@ -396,13 +411,17 @@ function surfaceColor(near:boolean){return `
   mineralEdge=mix(mineralEdge,gravel*.87,mappedSoil);
   vec3 mapped=mix(mix(mineralEdge,garden,planted),paved,surfaces.r);
   vec3 managedGrass=turf*(.94+.10*region+.09*patchiness+mow*.066*grainView);
-  managedGrass=mix(managedGrass,vec3(.135,.110,.068),yardFence*.82);
+  float wornYard=smoothstep(.70,.80,coverNoise(replicaGroundPoint*.085+7.0))*coverLift;
+  managedGrass=mix(managedGrass,mix(vec3(.205,.158,.098),vec3(.150,.118,.074),patchiness),wornYard*.74);
+  float shadeBand=smoothstep(.05,.30,surfaces.b)*yard;
+  managedGrass*=1.0+coverLift*(.16*smoothstep(.55,.9,patchiness)-.26*shadeBand);
+  managedGrass=mix(managedGrass,vec3(.085,.068,.040),yardFence*.88);
   mapped=mix(mapped,managedGrass,yard);
-  vec3 accessPaving=mix(paved,max(concrete,vec3(.188,.165,.130)),step(.61,surfaces.g));
+  vec3 accessPaving=mix(paved,max(concrete,vec3(.285,.262,.222)),step(.61,surfaces.g));
   mapped=mix(mapped,accessPaving,serviceHard);
   mapped=mix(mapped,gravel*.93,serviceGravel);
   float stripe=smoothstep(.105,.53,surfaces.b)*surfaces.r*(1.0-hardscape*.92);
-  mapped=mix(mapped,mix(vec3(.63,.59,.49),vec3(.73,.71,.62),coverLift),stripe);
+  mapped=mix(mapped,mix(vec3(.63,.59,.49),vec3(.90,.86,.70),coverLift),stripe);
   // Parking shoulders and loop interiors are illustrative. The photographed
   // vegetation inside them still has priority over inferred pavement.
   float inferred=surfaces.r*smoothstep(.42,.59,surfaces.g)*(1.0-step(.635,surfaces.g));
@@ -412,7 +431,7 @@ function surfaceColor(near:boolean){return `
   diffuseColor.rgb=mix(diffuseColor.rgb,mapped,mapStrength*(.94+.095*grit));
   if(replicaContactReady>.5){
     float contact=texture2D(replicaContactMask,surfaceUV).a;
-    diffuseColor.rgb*=1.0-contact*coverLift*(1.0-waterInk)*${near?'.37':'.46'};
+    diffuseColor.rgb*=1.0-contact*coverLift*(1.0-waterInk)*${near?'.45':'.54'};
   }`;
 }
 
@@ -427,7 +446,7 @@ function installSurfaceUniforms(shader:Parameters<MeshStandardMaterial['onBefore
 
 function patchFarGround(material:MeshStandardMaterial,software:()=>boolean,surface:AerialSurface){
   const compile=material.onBeforeCompile;
-  material.customProgramCacheKey=()=>software()?'replica-ground-v4:aerial-grade:lite':'replica-ground-v5:aerial-grade:full';
+  material.customProgramCacheKey=()=>software()?'replica-ground-v4:aerial-grade:lite':'replica-ground-v6:aerial-grade:full';
   material.onBeforeCompile=function(shader,renderer){
     compile.call(this,shader,renderer);
     if(software()){
@@ -513,7 +532,7 @@ function patchGroundMaterial(material:MeshStandardMaterial,kind:ReplicaGroundKin
   material.metalnessMap=null;
   material.customProgramCacheKey=()=>{
     const {software,photo}=profile();
-    const version=kind==='terrain'&&!software?5:4;
+    const version=kind==='terrain'&&!software?6:4;
     return `replica-ground-v${version}:${kind}:${software?'lite':'pbr'}:${keepBaseMap?'baked':'projected'}:surface-detail:${photo?.detail?'pbr-photo':photo?'photo':'procedural'}:${!software&&surface?'mask':'plain'}`;
   };
   material.onBeforeCompile=shader=>{

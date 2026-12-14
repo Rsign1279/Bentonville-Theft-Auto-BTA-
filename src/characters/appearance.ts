@@ -72,7 +72,9 @@ export const defaultEyeColor=0x452c17;
 export const eyeColors:readonly (readonly [color:number,weight:number])[]=[
   [defaultEyeColor,.42],[0x5a3a1e,.2],[0x6e5a30,.1],[0x7a5228,.05],[0x56663a,.06],[0x546e88,.12],[0x6c777e,.05],
 ];
-const hairs=[0x0e0a08,0x140e0b,0x2a1d14,0x3a2a1c,0x4f3824,0x6a4a2c,0x8a5a32,0x9c9894,0x1b1715];
+const hairs=[0x0e0a08,0x140e0b,0x2a1d14,0x3a2a1c,0x4f3824,0x6a4a2c,0x8a5a32,0x9c9894,0x1b1715,0xb48a4c,0x8a3a22];
+
+const luma=(c:number)=>(c>>16&255)*.3+(c>>8&255)*.59+(c&255)*.11;
 
 /** Moves a game palette colour a little toward a muted real-world fabric value. */
 export function mute(color:number,amount=.22){
@@ -145,15 +147,17 @@ export function appearanceFor(request:AppearanceRequest,variants:readonly Varian
     if(unit(seed,12)>.35)tints[2]=choose(bottoms,3);
     if(unit(seed,13)>.35)tints[6]=choose(outers,4);
     if(unit(seed,14)>.6)tints[3]=choose(shoes,6);
+    // Keep top and trousers apart in value so the torso/leg split reads at distance.
+    if(Math.abs(luma(tints[1])-luma(tints[2]))<38)tints[1]=luma(tints[2])>110?0x1f1f22:0xe8e6e0;
     tints[0]=choose(skinTones,1);
     tints[5]=eyeColorFor(seed,tints[0]);
     const old=info.age==='old';
-    if(!old)tints[4]=choose(hairs.slice(0,7),5);
+    if(!old)tints[4]=choose(hairs.filter((_,i)=>i!==7),5);
   }
   // Real heights, gently drawn toward the middle so nobody reads as a child or a giant.
   let target=Math.max(1.56,Math.min(1.9,info.height));
   if(lead)target=(info.sex==='female'?1.68:1.8)*Math.max(.85,Math.min(1.15,lead.height??1));
-  target*=1+(unit(seed,21)-.5)*.05;
+  target*=1+(unit(seed,21)-.5)*.09;
   return {
     variant,tints,scale:target/info.height,
     idle:Math.floor(unit(seed,31)*3)%3,idleOffset:unit(seed,32),
