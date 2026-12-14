@@ -212,3 +212,13 @@ Same projection; Crystal Bridges (real ~1.1 km N, game (429, -670)) sets the nor
 | Render budget | Ultra streams nearby architectural variants from separate spatial chunks and caps the vehicle, actor and foliage batches. Each shadow cascade batches its own opaque static casters. [Matched captures and timings](docs/ULTRA-REFINEMENT.md) |
 
 The driving presentation adds terrain-following headlights, a chase camera that leads into turns and grades, and distance-based ground and canopy shading. [Driving presentation and performance](docs/DRIVING-PRESENTATION.md)
+
+## Streamed Bentonville replica
+
+| Area | Integrated | Release verification |
+| --- | --- | --- |
+| Map selection and private staging | Versioned replica selector, signed-invite map identity, separate revisioned saves, reproducible LFS assembly, checksummed per-tile assets | Asset verification uses the pinned upstream archive. Public default still uses the original map while redistribution and full acceptance are pending. |
+| Collision, roads and terrain | Streamed Rapier terrain and fixtures, near/far LODs, tree clusters, exact directed lane successors, sidewalk navigation and original supplemental runway | Focused streamed collider, lane, and flight tests. Whole-map collision behavior has sampling coverage. |
+| Interiors and water | Exported entrance templates, authored procedural rooms and furnishings, usable floors, stairs, occupants, collision, reversible doors, shoreline and indoor pool sampling | Artifact audit counts 19,367 entrances for 19,365 buildings. Procedural room paths and sampled public venues are exercised separately. |
+| Vehicles and street actions | Road vehicles, arcade planes at two mapped airfields and an original XNA airfield, flight-capable cars, pursuit, cash side jobs and stun-only glow blaster | The exact archive includes some baked scenery vehicles with merged fixtures. Drivable coverage is verified for live traffic and the aircraft fleet. |
+| Progression and invite-only play | Replica road map and radar, native story and contract anchors, save separation, map negotiation, quick-chat, and room-specific online visibility | Existing contracts and the latest story have separate regression checks. Full unassisted replay of every replica story and race is a release gate. |

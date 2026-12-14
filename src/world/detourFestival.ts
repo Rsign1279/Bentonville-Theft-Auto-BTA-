@@ -2,7 +2,7 @@ import {Frustum,Matrix4,Sphere,type Camera} from 'three';
 import {localActorFallbackRoundReserve,localActorRoundReserve,refinedPedestrianRoundParts,type Models} from '../entities/models';
 import {fallbackHeroRoundParts,Ped} from '../entities/ped';
 import {detourCastLook} from '../systems/detour/castLooks';
-import {DETOUR_PLACES} from '../systems/detour/places';
+import {DETOUR_PLACES,type DetourMap} from '../systems/detour/places';
 import type {FestivalBarrier,FestivalDay} from './detourBarriers';
 
 type Shape='box'|'round'|'lamp';
@@ -113,18 +113,25 @@ function stringLights():Part[]{
   return parts;
 }
 
-function makeClusters():Cluster[]{
-  const p=DETOUR_PLACES;
+function festivalPoint(point:Point,map?:DetourMap){
+  if(!map)return point;
+  const region=point.z< -70?'plaza':'square';
+  const old=DETOUR_PLACES[region],fresh=map.places[region];
+  return {x:point.x+fresh.x-old.x,z:point.z+fresh.z-old.z};
+}
+
+function makeClusters(map?:DetourMap):Cluster[]{
+  const p=map?.places??DETOUR_PLACES;
   const cluster=(at:Point,radius:number,parts:readonly Part[],yaw=0,days?:readonly FestivalDay[]):Cluster=>({x:at.x,z:at.z,yaw,radius,parts,days});
   return [
     cluster({x:p.rosaStall.x-1.0,z:p.rosaStall.z-2.1},3,marketStall(copper,0xd26457),0,market),
     cluster({x:p.adaStall.x,z:p.adaStall.z-2.2},3,marketStall(yellow,0xffd67d),0,market),
     cluster({x:p.wesStall.x+2.2,z:p.wesStall.z},3,marketStall(teal,0xc47943),-Math.PI/2,market),
-    cluster(squareFood,3.7,foodCart(0x956071),Math.PI/2,market),
-    cluster(plazaFood,3.7,foodCart(teal),-.13),
-    cluster({x:12,z:25},8,stringLights(),0,['fri','sun']),
-    cluster({x:-7,z:-24},8,stringLights(),0,['fri','sun']),
-    cluster({x:103,z:-117},8,stringLights(),0,['fri','sun']),
+    cluster(festivalPoint(squareFood,map),3.7,foodCart(0x956071),Math.PI/2,market),
+    cluster(festivalPoint(plazaFood,map),3.7,foodCart(teal),-.13),
+    cluster(festivalPoint({x:12,z:25},map),8,stringLights(),0,['fri','sun']),
+    cluster(festivalPoint({x:-7,z:-24},map),8,stringLights(),0,['fri','sun']),
+    cluster(festivalPoint({x:103,z:-117},map),8,stringLights(),0,['fri','sun']),
     cluster({x:p.checkIn.x-2,z:p.checkIn.z-2.4},4,desk(teal,true)),
     cluster({x:p.dispatchTent.x,z:p.dispatchTent.z+2.2},4,desk(blue),Math.PI),
     cluster({x:p.stage.x,z:p.stage.z-4.8},8,stage()),
@@ -187,7 +194,9 @@ const tailCarParts=tailParts();
 
 /** Festival scenery and actors share the existing frame's actor batches. */
 export class FestivalDressing {
-  private readonly clusters=makeClusters();
+  private readonly clusters:Cluster[];
+  private readonly visitors:typeof visitors;
+  private readonly food:readonly Point[];
   private readonly range:number;
   private readonly frustum=new Frustum();
   private readonly projection=new Matrix4();
@@ -196,12 +205,18 @@ export class FestivalDressing {
   private readonly blockerModels=new WeakMap<FestivalBarrier,Part[]>();
   private readonly free={box:0,round:0,lamp:0};
 
-  constructor(software:boolean,private readonly groundHeight:(x:number,z:number)=>number=()=>0){
+  constructor(software:boolean,private readonly groundHeight:(x:number,z:number)=>number=()=>0,private readonly map?:DetourMap){
     this.range=software?90:140;
+    this.clusters=makeClusters(map);
+    this.food=[festivalPoint(squareFood,map),festivalPoint(plazaFood,map)];
+    this.visitors=map?visitors.map(([x,z,yaw,variant])=>{
+      const at=festivalPoint({x,z},map);
+      return [at.x,at.z,yaw,variant];
+    }):visitors;
   }
 
   nearFood(x:number,z:number){
-    return Math.hypot(x-squareFood.x,z-squareFood.z)<=5.5||Math.hypot(x-plazaFood.x,z-plazaFood.z)<=5.5;
+    return this.food.some(at=>Math.hypot(x-at.x,z-at.z)<=5.5);
   }
 
   draw(models:Models,camera:Camera,day:FestivalDay|null,{barriers,elapsed,tail,escort,objective}:FestivalFrame){
@@ -227,7 +242,7 @@ export class FestivalDressing {
       for(const part of cluster.parts)this.part(models,part);
     }
     if(day==='fri')return;
-    for(const [index,[x,z,yaw,variant]] of visitors.entries()){
+    for(const [index,[x,z,yaw,variant]] of this.visitors.entries()){
       const phase=elapsed*.45+variant*1.21,walking=variant%3===0;
       // Skinned visitors stand still or walk where they face; the primitive sway would read as sliding feet.
       const pose=!models.skinned?{x:x+Math.sin(phase)*.72,z:z+Math.cos(phase)*.5,yaw:yaw+.20*Math.sin(phase),variant}:
@@ -240,7 +255,7 @@ export class FestivalDressing {
   private visible(camera:Camera,{x,z}:Point,radius:number){
     const range=this.range+radius,dx=x-camera.position.x,dz=z-camera.position.z;
     if(dx*dx+dz*dz>range*range)return false;
-    this.bounds.center.set(x,Math.min(2,radius*.60),z);
+    this.bounds.center.set(x,(this.map?this.groundHeight(x,z):0)+Math.min(2,radius*.60),z);
     this.bounds.radius=radius;
     return this.frustum.intersectsSphere(this.bounds);
   }

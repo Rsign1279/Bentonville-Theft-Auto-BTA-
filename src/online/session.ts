@@ -3,6 +3,7 @@
  * 2 Hz while the server says nobody is near). */
 import {Connection, type ConnectionOptions, type ConnectionStatus} from './connection'
 import {InterpolationBuffer, type Pose} from './interpolation'
+import type {OnlineMapId} from './mapIdentity'
 import {isCosmeticPreset, type CosmeticKind} from '../core/customization'
 import {
   FAR_HZ, INTERPOLATION_DELAY, MAX_PLAYERS_LIMIT, QUICK_CHAT, SEND_HZ, STYLE_FAILURES, STYLE_KINDS, VEHICLE_SPEED_MAX, isShareCode,
@@ -12,7 +13,7 @@ import {
 import {RATE, bucket, take} from './tokenBucket'
 
 export type RemotePlayer = {
-  p: number; name: string; k: number; a: number; l: number; av: number; paint: number; decal: number
+  p: number; name: string; k: number; a: number; l: number; av: number; paint: number; decal: number; b: number
   buffer: InterpolationBuffer; pose: Pose; speed: number; stride: number
 }
 export type ChatLine = {p: number; name: string; text: string; self: boolean}
@@ -39,7 +40,7 @@ export const warpDistance = (hz: number) => Math.max(WARP_DISTANCE, VEHICLE_SPEE
  * interval at `hz` and one slow-rate interval (a long pause must not hide a real teleport). */
 export const warpDistanceAfter = (elapsed: number, hz: number) =>
   warpDistance(1 / Math.min(1 / FAR_HZ, Math.max(1 / Math.max(1, hz), Number.isFinite(elapsed) ? elapsed : 0)))
-const FIELDS = ['x', 'y', 'z', 'r', 'k', 'a', 'l', 'av'] as const
+const FIELDS = ['x', 'y', 'z', 'r', 'k', 'a', 'l', 'av', 'b'] as const
 const STATE_REFRESH_SECONDS = 2
 const q = (v: number, step: number) => Math.round(v / step) * step
 
@@ -48,23 +49,24 @@ export function wsUrl(base: string, code: string) {
 }
 
 /** Why a lobby could not be made; menu.ts turns each into a friendly message. */
-export type CreateError = 'busy' | 'off' | 'create-rate' | 'unreachable'
+export type CreateError = 'busy' | 'off' | 'create-rate' | 'unreachable' | 'map'
 
-/** Asks the server for a new lobby. Returns its share code, or throws an Error whose message is
- * a CreateError: 503 {error:'busy'|'off'} -> busy/off, 429 -> create-rate, anything else -> unreachable. */
-export async function createLobby(base: string, fetcher: typeof fetch = fetch, max?: number) {
+/** Asks the server for a share code tied to this map revision. */
+export async function createLobby(base: string, fetcher: typeof fetch = fetch, max?: number, map?: OnlineMapId) {
   let response: Response
   try {
-    response = await fetcher(`${base}/lobbies`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(max ? {max} : {})})
+    response = await fetcher(`${base}/lobbies`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({...(max ? {max} : {}), ...(map ? {map} : {})})})
   } catch { throw new Error('unreachable' satisfies CreateError) }
-  const body = await response.json().catch(() => null) as {code?: unknown; error?: unknown} | null
+  const body = await response.json().catch(() => null) as {code?: unknown; error?: unknown; map?: unknown} | null
   if (!response.ok) {
     const reason: CreateError = response.status === 429 ? 'create-rate'
+      : response.status === 400 && body?.error === 'map' ? 'map'
       : response.status === 503 && body?.error === 'off' ? 'off'
       : response.status === 503 ? 'busy' : 'unreachable'
     throw new Error(reason)
   }
   if (typeof body?.code !== 'string' || !isShareCode(body.code)) throw new Error('unreachable' satisfies CreateError)
+  if (body.map !== map) throw new Error('map' satisfies CreateError)
   return body.code
 }
 
@@ -91,6 +93,7 @@ export class OnlineSession {
   private readonly mutedNames = new Set<string>()
   readonly chatLog: ChatLine[] = []
   readonly conn: Connection
+  readonly map?: OnlineMapId
   status: ConnectionStatus = 'closed'
   ended: ErrorCode | 'unreachable' | 'left' | null = null
   sentStates = 0
@@ -111,6 +114,7 @@ export class OnlineSession {
 
   constructor(url: string, sid: string, private readonly events: SessionEvents, options: Partial<ConnectionOptions> & {now?: () => number} = {}) {
     this.now = options.now ?? (() => performance.now() / 1000)
+    this.map = options.map
     this.conn = new Connection({
       ...options, url, sid,
       onMessage: m => this.handle(m),
@@ -136,7 +140,7 @@ export class OnlineSession {
     const buffer = new InterpolationBuffer()
     buffer.push(t, {x: w.x, y: w.y, z: w.z, r: w.r})
     if (this.mutedNames.has(w.n)) this.muted.add(w.p); else this.muted.delete(w.p)
-    this.players.set(w.p, {p: w.p, name: w.n, k: w.k, a: w.a, l: w.l, av: w.av ?? 0,
+    this.players.set(w.p, {p: w.p, name: w.n, k: w.k, a: w.a, l: w.l, av: w.av ?? 0, b: w.b ?? 0,
       paint: w.paint ?? 0, decal: w.decal ?? 0,
       buffer, pose: {x: w.x, y: w.y, z: w.z, r: w.r}, speed: 0, stride: 0})
   }
@@ -161,7 +165,7 @@ export class OnlineSession {
       case 'leave': {
         const peer = this.players.get(m.p), pose = peer?.buffer.newest
         this.players.delete(m.p); this.muted.delete(m.p)
-        this.events.left?.(m.p, peer && pose ? {x: pose.x, z: pose.z, k: peer.k} : undefined)
+        this.events.left?.(m.p, peer && pose && !peer.b ? {x: pose.x, z: pose.z, k: peer.k} : undefined)
         break
       }
       case 'd': {
@@ -172,8 +176,17 @@ export class OnlineSession {
         if (m.a !== undefined) r.a = m.a
         if (m.l !== undefined) r.l = m.l
         if (m.av !== undefined) r.av = m.av
-        if (m.x !== undefined || m.y !== undefined || m.z !== undefined || m.r !== undefined)
-          r.buffer.push(t, {x: m.x ?? last.x, y: m.y ?? last.y, z: m.z ?? last.z, r: m.r ?? last.r})
+        const roomChanged = m.b !== undefined && m.b !== r.b
+        if (roomChanged || m.x !== undefined || m.y !== undefined || m.z !== undefined || m.r !== undefined) {
+          const pose = {x: m.x ?? last.x, y: m.y ?? last.y, z: m.z ?? last.z, r: m.r ?? last.r}
+          if (roomChanged) {
+            r.b = m.b!
+            r.buffer = new InterpolationBuffer()
+            r.pose = pose
+            r.speed = r.stride = 0
+          }
+          r.buffer.push(t, pose)
+        }
         return
       }
       case 'host': this.host = m.p; break
@@ -236,7 +249,7 @@ export class OnlineSession {
   /** A periodic full payload rides on the next changed update to repair stale checkpoint fields. */
   sendState(local: PlayerFields) {
     const now: PlayerFields = {x: q(local.x, .01), y: q(local.y, .01), z: q(local.z, .01), r: q(local.r, .001), k: local.k, a: local.a, l: local.l,
-      ...(local.av === undefined ? {} : {av: local.av})}
+      ...(local.av === undefined ? {} : {av: local.av}), ...(this.map ? {b: local.b ?? 0} : {})}
     const prev = this.lastSent
     const delta: PlayerDelta = {}
     for (const f of FIELDS) {
@@ -247,9 +260,10 @@ export class OnlineSession {
     }
     if (!Object.keys(delta).length) return false
     const at = this.now()
-    const full = !prev || at - this.lastFullAt >= STATE_REFRESH_SECONDS
+    const roomChanged = now.b !== prev?.b
+    const full = !prev || roomChanged || at - this.lastFullAt >= STATE_REFRESH_SECONDS
     const fields = full ? now : delta
-    const warp = !prev || Math.hypot(now.x - prev.x, now.z - prev.z) > warpDistanceAfter(at - this.lastSentAt, this.sendHz)
+    const warp = !prev || roomChanged || Math.hypot(now.x - prev.x, now.z - prev.z) > warpDistanceAfter(at - this.lastSentAt, this.sendHz)
     if (!this.conn.send({t: 'st', s: ++this.seq, ...fields, ...(warp ? {w: 1 as const} : {})})) return false
     this.lastSentAt = at
     if (full) this.lastFullAt = at

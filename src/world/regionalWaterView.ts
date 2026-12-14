@@ -398,8 +398,7 @@ export class RegionalWaterView {
   }
 
   private bodyFor(water: RegionalWater) {
-    const id = water.bodyId
-    return water.mode ? id ? waterBodies[id] : waterBodies.northLake : undefined
+    return water.mode ? water.currentBody ?? waterBodies.northLake : undefined
   }
 
   camera(camera: T.PerspectiveCamera, water: RegionalWater, time: number, alpha: number, yaw: number, pitch: number,

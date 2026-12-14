@@ -1,6 +1,7 @@
 import {clamp} from '../core/time'
 
-export type WaterBodyId = 'northLake' | 'museumPond' | 'colerCreek' | 'memorialPool' | 'commonsPool'
+type LegacyWaterBodyId = 'northLake' | 'museumPond' | 'colerCreek' | 'memorialPool' | 'commonsPool'
+export type WaterBodyId = LegacyWaterBodyId | 'replicaWater'
 export type WaterPoint = {x: number; z: number}
 export type WaterAccess = WaterPoint & {yaw: number}
 export type WaterLadder = {rungs: WaterPoint; exit: WaterAccess; deckHeight?: number}
@@ -9,6 +10,7 @@ type CreekPoint = WaterPoint & {halfWidth: number}
 export type WaterFootprint =
   | {kind: 'ellipse'; x: number; z: number; radiusX: number; radiusZ: number}
   | {kind: 'rect'; x: number; z: number; halfWidth: number; halfDepth: number}
+  | {kind: 'sampled'; margin(x:number,z:number):number; bottom(x:number,z:number):number}
   | {kind: 'ribbon'; points: readonly CreekPoint[]; banks: readonly WaterPoint[]}
 
 export interface WaterBody {
@@ -18,7 +20,7 @@ export interface WaterBody {
   minDepth: number
   maxDepth: number
   shape: WaterFootprint
-  room?: 'commons'
+  room?: 'commons' | 'replica'
   exits?: readonly WaterAccess[]
   ladders?: readonly WaterLadder[]
 }
@@ -69,7 +71,7 @@ const memorialLadders: readonly WaterLadder[] = [-413, -397].map(z => ({
   deckHeight: memorialPoolDeckHeight,
 }))
 
-export const waterBodies: Readonly<Record<WaterBodyId, WaterBody>> = {
+export const waterBodies: Readonly<Record<LegacyWaterBodyId, WaterBody>> = {
   northLake: {
     id: 'northLake', name: 'Lake Bella Vista', surface: .195, minDepth: .24, maxDepth: 10.74,
     shape: {kind: 'ellipse', x: -416, z: -1490, radiusX: 198.5, radiusZ: 175},
@@ -104,6 +106,7 @@ const outdoorBodies = [waterBodies.northLake, waterBodies.museumPond, waterBodie
 /** Positive in the water. Ellipse distances use the shorter radius as their scale. */
 export function waterMargin(body: WaterBody, x: number, z: number) {
   const shape = body.shape
+  if (shape.kind === 'sampled') return shape.margin(x,z)
   if (shape.kind === 'ellipse') {
     const radius = Math.hypot((x - shape.x) / shape.radiusX, (z - shape.z) / shape.radiusZ)
     return (1 - radius) * Math.min(shape.radiusX, shape.radiusZ)
@@ -131,6 +134,7 @@ export function waterBodyAt(x: number, z: number, room?: string) {
 }
 
 export function waterBottom(body: WaterBody, x: number, z: number) {
+  if (body.shape.kind === 'sampled') return body.shape.bottom(x,z)
   const margin = waterMargin(body, x, z)
   if (body.id === 'northLake') return body.surface - (.24 + 10.5 * clamp(margin / (175 * .43), 0, 1) ** .87)
   const gradient = body.id === 'museumPond' ? 36 : body.id === 'colerCreek' ? 2.5 : 6
@@ -138,7 +142,7 @@ export function waterBottom(body: WaterBody, x: number, z: number) {
   return body.surface - depth
 }
 
-const bedObject = (id: WaterBodyId, kind: WaterBedObstacle['kind'], x: number, z: number, w: number, d: number, h: number) => {
+const bedObject = (id: LegacyWaterBodyId, kind: WaterBedObstacle['kind'], x: number, z: number, w: number, d: number, h: number) => {
   const bottom = waterBottom(waterBodies[id], x, z) - .12
   return {kind, x, z, w, d, bottom, top: bottom + h}
 }
@@ -162,6 +166,7 @@ export const waterBedObstacles: Readonly<Partial<Record<WaterBodyId, readonly Wa
 
 export function waterOutline(body: WaterBody, radials = 64): readonly WaterPoint[] {
   const shape = body.shape
+  if (shape.kind === 'sampled') return []
   if (shape.kind === 'ribbon') return shape.banks
   if (shape.kind === 'rect') {
     const {x, z, halfWidth: w, halfDepth: d} = shape

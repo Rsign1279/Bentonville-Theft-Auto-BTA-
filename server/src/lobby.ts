@@ -6,7 +6,8 @@
  * Hibernation: heartbeats are auto-answered, idle players send nothing and the host's clock
  * sync is every 30 s, so a lobby where nobody is moving sleeps and costs no duration. */
 import {DurableObject} from 'cloudflare:workers'
-import {CLOSE_CODES, HEARTBEAT, MAX_CLIENT_BYTES, PROTOCOL_VERSION, encode, parseClientMessage, type ErrorCode, type ServerMessage} from '../../src/online/protocol'
+import {CLOSE_CODES, HEARTBEAT, MAX_CLIENT_BYTES, encode, parseClientMessage, protocolForMap, type ErrorCode, type ServerMessage} from '../../src/online/protocol'
+import {isOnlineMapId} from '../../src/online/mapIdentity'
 import {LobbyCore, POSITION_SAVE_MS, newMeta, type LobbyMeta, type LobbySink, type PlayerRecord, type ProfileRef, type RecentSeats} from './lobbyCore'
 import {creditProfile, profileCurrent, secretOk, verifyToken} from './profiles'
 import {readWallet} from './wallet'
@@ -114,9 +115,9 @@ export class Lobby extends DurableObject<Env> {
     const url = new URL(request.url)
     if (url.pathname === '/init' && request.method === 'POST') {
       if (this.core) return new Response('exists', {status: 409})
-      const body = await request.json().catch(() => ({})) as {code?: string; max?: number}
-      if (typeof body.code !== 'string') return new Response('bad request', {status: 400})
-      const meta = newMeta(body.code, body.max ?? Number(this.env.MAX_PLAYERS || 16))
+      const body = await request.json().catch(() => ({})) as {code?: string; max?: number; map?: unknown}
+      if (typeof body.code !== 'string' || (body.map !== undefined && !isOnlineMapId(body.map))) return new Response('bad request', {status: 400})
+      const meta = newMeta(body.code, body.max ?? Number(this.env.MAX_PLAYERS || 16), Date.now(), body.map)
       await this.ctx.storage.put('meta', meta)
       this.build(meta)
       await this.schedule()
@@ -164,11 +165,12 @@ export class Lobby extends DurableObject<Env> {
     if (!('pid' in a) && a.checking) return
     const now = Date.now()
     const tooBig = typeof data !== 'string' || data.length > MAX_CLIENT_BYTES
-    const message = tooBig ? null : parseClientMessage(data)
+    const message = tooBig ? null : parseClientMessage(data, this.core.meta.map)
     if (!('pid' in a)) {
       // First message must be hello with the current protocol version.
       if (!message || message.t !== 'hello') return this.refuse(ws, a.conn, 'bad-message')
-      if (message.v !== PROTOCOL_VERSION) return this.refuse(ws, a.conn, 'version')
+      if (message.v !== protocolForMap(message.map)) return this.refuse(ws, a.conn, 'version')
+      if (message.map !== this.core.meta.map) return this.refuse(ws, a.conn, message.map ? 'map' : 'version')
       if (onlineOff(this.env)) return this.refuse(ws, a.conn, 'off')
       a.checking = true
       let profile: ProfileRef | undefined
@@ -177,7 +179,7 @@ export class Lobby extends DurableObject<Env> {
       if (this.socketRefs.get(ws) !== a) return
       // The lobby may have been cleaned up while the token was checked.
       if (!core) return this.refuse(ws, a.conn, 'not-found')
-      const result = core.join(message.sid, a.conn, Date.now(), profile, a.busy === 1)
+      const result = core.join(message.sid, a.conn, Date.now(), profile, a.busy === 1, message.map)
       if ('error' in result) return this.refuse(ws, a.conn, result.error)
       this.socketRefs.set(ws, {conn: a.conn, pid: result.pid})
       this.flush()

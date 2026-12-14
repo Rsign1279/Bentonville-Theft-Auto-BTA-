@@ -106,6 +106,7 @@ function nearestDryBank(body: WaterBody, x: number, z: number, clear?: DryPoint)
 }
 
 export class RegionalWater {
+  constructor(private readonly sampleBody: (x:number,z:number,room?:string)=>WaterBody|undefined = waterBodyAt) {}
   mode: WaterMode | null = null
   readonly pose: WaterPose = launchPose()
   private readonly previous = launchPose()
@@ -122,6 +123,7 @@ export class RegionalWater {
   private vy = 0
 
   get safeExit() { return this.resume }
+  get currentBody() { return this.body }
   get bodyId() { return this.body?.id ?? null }
   get surface() { return this.body?.surface ?? northLake.surface }
   get depth() { return Math.max(0, this.surface - this.pose.y) }
@@ -142,7 +144,7 @@ export class RegionalWater {
   }
 
   nearShore(x: number, z: number, room = '') {
-    return !!waterBodyAt(x, z, room)
+    return !!this.sampleBody(x, z, room)
   }
 
   enter(mode: WaterMode, x: number, z: number) {
@@ -151,9 +153,9 @@ export class RegionalWater {
     return true
   }
 
-  enterShore(x: number, z: number, yaw: number, room = '', clear?: DryPoint) {
+  enterShore(x: number, z: number, yaw: number, room = '', clear?: DryPoint, selected?: WaterBody) {
     if (this.mode || !Number.isFinite(x) || !Number.isFinite(z)) return false
-    const body = waterBodyAt(x, z, room)
+    const body = selected ?? this.sampleBody(x, z, room)
     if (!body) return false
     const resume = body.room ? body.exits?.at(-1) : nearestDryBank(body, x, z, clear) ?? body.exits?.at(-1)
     if (!resume) return false
@@ -324,7 +326,14 @@ export class RegionalWater {
     const drag = damp(craft ? 1.55 : 3.4, dt)
     this.vx += (targetX - this.vx) * drag
     this.vz += (targetZ - this.vz) * drag
+    const fromX=pose.x,fromZ=pose.z
     this.moveAcross(dt, sweep)
+    if(body.shape.kind==='sampled'&&waterMargin(body,pose.x,pose.z)<0){
+      // A rendered triangle edge may join another triangle, or bound the whole body.
+      // Return to the previous wet point if the stroke crossed the true shoreline.
+      pose.x=fromX
+      pose.z=fromZ
+    }
 
     if (craft) {
       const radius = lakeRadius(pose.x, pose.z)

@@ -5,7 +5,8 @@ import {lanePose, type Lane, type RoadGraph} from './roadGraph'
 type RouteClearance = (fromX: number, fromZ: number, toX: number, toZ: number, yaw: number, width?: number) => boolean
 type LaneMatch = { lane: Lane; along: number; distance: number }
 type Plan = { lane: Lane; along: number; next?: Lane; target?: number }
-type Visit = Plan & { node: string; cost: number; rank: number; outgoing: Lane[] }
+type Visit = Plan & { node: string | Lane; cost: number; rank: number; outgoing: Lane[] }
+type PursuitGraph = Pick<RoadGraph, 'lanes'> & Partial<Pick<RoadGraph, 'replica' | 'replicaRoadsWithin'>>
 export type RoadblockSite = Point & { yaw: number; width: number }
 
 const cellSize = 96
@@ -47,10 +48,11 @@ const laneOffset = (lane: Lane) => lane.width * .23
 export class PursuitRoutes {
   private readonly cells = new Map<string, Lane[]>()
 
-  constructor(graph: Pick<RoadGraph, 'lanes'>, private readonly clear?: RouteClearance) {
+  constructor(private readonly graph: PursuitGraph, private readonly clear?: RouteClearance) {
+    if (graph.replica) return
     for (const lane of graph.lanes) {
       if (lane.from > lane.to || lane.len < 4) continue
-      const points = lane.line ?? [lane, lane.reverse]
+      const points = lane.line ?? [lane, lanePose(lane, lane.len, 0)]
       const xs = points.map(point => point.x), zs = points.map(point => point.z)
       for (let x = Math.floor((Math.min(...xs) - interceptReach) / cellSize); x <= Math.floor((Math.max(...xs) + interceptReach) / cellSize); x++) {
         for (let z = Math.floor((Math.min(...zs) - interceptReach) / cellSize); z <= Math.floor((Math.max(...zs) + interceptReach) / cellSize); z++) {
@@ -62,9 +64,13 @@ export class PursuitRoutes {
     }
   }
 
+  private nearby(x: number, z: number, radius: number) {
+    return this.graph.replica ? this.graph.replicaRoadsWithin?.(x, z, radius) ?? [] : this.cells.get(key(x, z)) ?? []
+  }
+
   private nearest(x: number, z: number, allowClosed = false) {
     let best: LaneMatch | undefined
-    for (const lane of this.cells.get(key(x, z)) ?? []) {
+    for (const lane of this.nearby(x, z, roadReach)) {
       if (!allowClosed && lane.closed) continue
       const match = project(lane, x, z)
       if (!best || match.distance < best.distance) best = match
@@ -109,27 +115,30 @@ export class PursuitRoutes {
 
   private find(start: LaneMatch, end: LaneMatch, yaw: number): Plan | undefined {
     const target = lanePose(end.lane, end.along, 0)
-    const agenda: Visit[] = [], known = new Map<string, number>()
+    const agenda: Visit[] = [], known = new Map<string | Lane, number>()
     let result: Plan | undefined, total = Infinity
     const consider = (cost: number, plan: Plan) => {
       if (cost < total) { total = cost; result = plan }
     }
     const enqueue = (cost: number, arrived: Lane, plan: Plan) => {
-      if (cost >= (known.get(arrived.to) ?? Infinity)) return
-      const pos = arrived.reverse
+      const node = arrived.replica ? arrived : arrived.to
+      if (cost >= (known.get(node) ?? Infinity)) return
+      const pos = lanePose(arrived, arrived.len, 0)
       const rank = cost + Math.hypot(pos.x - target.x, pos.z - target.z)
       if (rank >= total) return
-      known.set(arrived.to, cost)
-      agenda.push({...plan, node: arrived.to, cost, rank, outgoing: arrived.end})
+      known.set(node, cost)
+      agenda.push({...plan, node, cost, rank, outgoing: arrived.end})
     }
 
     for (const lane of [start.lane, start.lane.reverse]) {
-      const along = lane === start.lane ? start.along : lane.len - start.along
+      if (!lane || lane.closed) continue
+      const startPose = lanePose(start.lane, start.along, 0)
+      const along = lane === start.lane ? start.along : lane.replica ? project(lane, startPose.x, startPose.z).along : lane.len - start.along
       const turn = Math.abs(angleDelta(yaw, lanePose(lane, along, 0).yaw))
       const cost = turn * 7
       const plan = {lane, along}
       if (lane === end.lane || lane === end.lane.reverse) {
-        const s = lane === end.lane ? end.along : lane.len - end.along
+        const s = lane === end.lane ? end.along : lane.replica ? project(lane, target.x, target.z).along : lane.len - end.along
         if (s >= along) consider(cost + s - along, {...plan, target: s})
       }
       enqueue(cost + lane.len - along, lane, plan)
@@ -148,7 +157,7 @@ export class PursuitRoutes {
         const plan: Plan = {lane: visit.lane, along: visit.along, next: visit.next ?? lane}
         const atGoal = lane === end.lane || lane === end.lane.reverse
         if (atGoal) {
-          const s = lane === end.lane ? end.along : lane.len - end.along
+          const s = lane === end.lane ? end.along : lane.replica ? project(lane, target.x, target.z).along : lane.len - end.along
           consider(visit.cost + s, plan)
         } else enqueue(visit.cost + lane.len, lane, plan)
       }
@@ -160,7 +169,7 @@ export class PursuitRoutes {
     if (![x, z, yaw].every(Number.isFinite)) return null
     let best: RoadblockSite | null = null, score = Infinity
     const aheadX = Math.sin(yaw), aheadZ = Math.cos(yaw)
-    for (const span of this.cells.get(key(x, z)) ?? []) {
+    for (const span of this.nearby(x, z, interceptReach)) {
       if (span.closed) continue
       const edge = Math.max(10, span.width * .66)
       if (span.len <= edge * 2 + 2) continue
@@ -170,6 +179,7 @@ export class PursuitRoutes {
       const approach = controlledApproaches.get(segmentKey(span.from, span.to)) ??
         controlledApproaches.get(segmentKey(span.to, span.from)) ?? 0
       const lane = Math.abs(angleDelta(yaw, lanePose(span, basis.along, 0).yaw)) <= Math.PI / 2 ? span : span.reverse
+      if (!lane || lane.closed) continue
       const along = lane === span ? basis.along : lane.len - basis.along
       for (const shift of [0, 12, -12, 24]) {
         const s = clamp(along + shift, edge, lane.len - edge)

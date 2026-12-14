@@ -25,19 +25,22 @@ export class Economy {
   private mesh: THREE.InstancedMesh
   private temp = new THREE.Object3D()
   private lastTick = -1
-  constructor(scene: THREE.Scene, private api: ActivityAPI) {
-    this.mesh = new THREE.InstancedMesh(box, new THREE.MeshBasicMaterial({ toneMapped: false }), stashes.length * shapes.length)
+  private stashes:readonly number[][]
+  constructor(scene: THREE.Scene, private api: ActivityAPI,
+    survey?:(point:{x:number;z:number})=>{x:number;z:number},private ground=(x:number,z:number)=>0) {
+    this.stashes=survey?stashes.map(([x,z,amount])=>{const point=survey({x,z});return [point.x,point.z,amount]}):stashes
+    this.mesh = new THREE.InstancedMesh(box, new THREE.MeshBasicMaterial({ toneMapped: false }), this.stashes.length * shapes.length)
     const c = new THREE.Color()
     for (let i = 0; i < this.mesh.count; i++) this.mesh.setColorAt(i, c.setHex(shapes[i % shapes.length][6]))
     this.mesh.frustumCulled = false
     this.place(0); scene.add(this.mesh)
   }
   private place(t: number) {
-    for (let i = 0; i < stashes.length; i++) {
-      const [x, z] = stashes[i], a = t + i * .9
+    for (let i = 0; i < this.stashes.length; i++) {
+      const [x, z] = this.stashes[i], a = t + i * .9
       for (let j = 0; j < shapes.length; j++) {
         const s = shapes[j], o = this.temp
-        o.position.set(x + s[0], .85 + .12 * Math.sin(a * 2) + s[1], z + s[2]); o.rotation.y = a
+        o.position.set(x + s[0], .85 + this.ground(x,z) + .12 * Math.sin(a * 2) + s[1], z + s[2]); o.rotation.y = a
         if (this.collected & (1 << i)) o.scale.setScalar(0)
         else o.scale.set(s[3], s[4], s[5])
         o.updateMatrix(); this.mesh.setMatrixAt(i * shapes.length + j, o.matrix)
@@ -50,9 +53,9 @@ export class Economy {
     if (inside) return
     const tick = Math.floor(t * 12)
     if (tick !== this.lastTick) { this.place(t); this.lastTick = tick }
-    for (let i = 0; i < stashes.length; i++) {
+    for (let i = 0; i < this.stashes.length; i++) {
       if (this.collected & (1 << i)) continue
-      const [x, z, amount] = stashes[i]
+      const [x, z, amount] = this.stashes[i]
       if ((x - this.api.x) ** 2 + (z - this.api.z) ** 2 > 2.3 ** 2) continue
       this.collected |= 1 << i
       this.api.changeCash(amount); this.api.toast(`Found cash roll  +$${amount}`); this.api.autosave()
@@ -81,7 +84,7 @@ export class Economy {
   save() { return { owned: this.owned, collected: this.collected, insured: this.insured } }
   load(v?: unknown) {
     const d = v as Partial<ReturnType<Economy['save']>> | undefined
-    this.owned = (Number(d?.owned) | 0) & 15; this.collected = (Number(d?.collected) | 0) & ((1 << stashes.length) - 1)
+    this.owned = (Number(d?.owned) | 0) & 15; this.collected = (Number(d?.collected) | 0) & ((1 << this.stashes.length) - 1)
     this.insured = d?.insured === true; this.place(0)
   }
 }

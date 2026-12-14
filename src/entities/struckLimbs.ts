@@ -152,24 +152,27 @@ export class StruckLimbs {
     }
     const gx=-n[0]*G,gy=-n[1]*G,gz=-n[2]*G;
     const steps=Math.min(4,Math.max(1,Math.ceil(dt*120))),h=dt/steps;
-    const spin=Math.hypot(wx,wy,wz);
+    const spin=Math.hypot(wx,wy,wz),w2=spin*spin;
+    const down=resting||height<.45&&Math.hypot(body.vx,body.vz)<1.5;
+    const cap=SMOOTH*dt,contactDamping=Math.exp(-14*h),flexEase=1-Math.exp(-(down?5:10)*dt);
+    const dragX=dvx-gx*dt,dragY=dvy-gy*dt,dragZ=dvz-gz*dt;
     let fastest=0;
     for(let i=0;i<LIMB_COUNT;i++){
       const spec=LIMBS[i],up=spec.up,L=spec.length;
       let th=this.pitch[i],ph=this.splay[i],vt=this.pitchRate[i],vp=this.splayRate[i];
+      let st=Math.sin(th),ct=Math.cos(th),sp=Math.sin(ph),cp=Math.cos(ph);
       // A sudden change of the body's motion: the limb keeps its own for a moment (the body
       // moves out from under it), so it swings the other way relative to the trunk.
       {
-        const st=Math.sin(th),ct=Math.cos(th),sp=Math.sin(ph),cp=Math.cos(ph);
         const dx=-up*ct*sp,dy=up*ct*cp,dz=up*st;
         const rx=spec.px+L*dx,ry=spec.py+L*dy-com,rz=spec.pz+L*dz;
         // Velocity change of the limb's centre as part of the rigid body (dv + dw × r), less
         // what gravity gave it: in flight that is nothing (limbs float with the body), lying
         // down it is the ground holding the body up (limbs fall onto the ground).
-        let ux=dvx-gx*dt+dwy*rz-dwz*ry,uy=dvy-gy*dt+dwz*rx-dwx*rz,uz=dvz-gz*dt+dwx*ry-dwy*rx;
+        let ux=dragX+dwy*rz-dwz*ry,uy=dragY+dwz*rx-dwx*rz,uz=dragZ+dwx*ry-dwy*rx;
         // Up to SMOOTH m/s² is followed like a pendulum would; a sharper jolt (the strike, a
         // landing) mostly passes into the trunk, and the loose share (give) whips the limb.
-        const jolt=Math.hypot(ux,uy,uz),cap=SMOOTH*dt;
+        const jolt=Math.hypot(ux,uy,uz);
         if(jolt>cap){const k=(cap+(jolt-cap)*spec.give)/jolt;ux*=k;uy*=k;uz*=k}
         const etx=up*st*sp,ety=-up*st*cp,etz=up*ct,epx=-up*ct*cp,epy=-up*ct*sp;
         const c2=Math.max(.25,ct*ct);
@@ -179,15 +182,13 @@ export class StruckLimbs {
       // Down, the pull toward the sprawl is critically damped: the limbs settle without wobbling.
       const k=resting?spec.held:spec.limp,damp=resting?Math.max(spec.damp,2*Math.sqrt(spec.held)):spec.damp;
       // Once down (or sliding slowly on the ground) the limbs fall toward the sprawl; in the air they hang limp.
-      const down=resting||height<.45&&Math.hypot(body.vx,body.vz)<1.5;
       const tp=down?this.sprawl[i*3]:0,ts=down?this.sprawl[i*3+1]:0;
       let touching=false;
       for(let s=0;s<steps;s++){
-        const st=Math.sin(th),ct=Math.cos(th),sp=Math.sin(ph),cp=Math.cos(ph);
         const dx=-up*ct*sp,dy=up*ct*cp,dz=up*st;
         const etx=up*st*sp,ety=-up*st*cp,etz=up*ct,epx=-up*ct*cp,epy=-up*ct*sp;
         // The fling of the body's spin (ω²r - (ω·r)ω) at the limb's centre.
-        const rx=spec.px+L*dx,ry=spec.py+L*dy-com,rz=spec.pz+L*dz,wr=wx*rx+wy*ry+wz*rz,w2=spin*spin;
+        const rx=spec.px+L*dx,ry=spec.py+L*dy-com,rz=spec.pz+L*dz,wr=wx*rx+wy*ry+wz*rz;
         const ax=w2*rx-wr*wx,ay=w2*ry-wr*wy,az=w2*rz-wr*wz;
         const c2=Math.max(.25,ct*ct);
         vt+=((ax*etx+ay*ety+az*etz)/L-k*(th-tp)-damp*vt)*h;
@@ -199,23 +200,24 @@ export class StruckLimbs {
         let bt=0,bp=0;
         if(th<spec.pitch[0]||th>spec.pitch[1])bt=-vt*BOUNCE;
         if(ph<spec.splay[0]||ph>spec.splay[1])bp=-vp*BOUNCE;
-        [th,ph]=this.limit(spec,th,ph);
+        th=clamp(th,spec.pitch[0],spec.pitch[1]);ph=clamp(ph,spec.splay[0],spec.splay[1]);
         // The far end stays above the ground.
         if(this.ground(spec,th,ph,height,com,this.flex[i],h)){th=this.d[0];ph=this.d[1];touching=true}
         // Rates from what the constraints let through: nothing keeps pushing into a stop or the ground.
         vt=clamp(bt||(th-t0)/h,-LIMB_RATE,LIMB_RATE);vp=clamp(bp||(ph-p0)/h,-LIMB_RATE,LIMB_RATE);
         if(touching){
-          const f=Math.exp(-14*h);vt*=f;vp*=f;
+          vt*=contactDamping;vp*=contactDamping;
           // A limb lying on the ground stays where it fell unless something throws it (static friction).
           if(down&&Math.hypot(vt,vp)<STICK&&this.clear(spec,t0,p0,height,com,this.flex[i])>=0){th=t0;ph=p0;vt=vp=0}
         }
+        if(s+1<steps){st=Math.sin(th);ct=Math.cos(th);sp=Math.sin(ph);cp=Math.cos(ph)}
       }
       this.pitch[i]=th;this.splay[i]=ph;this.pitchRate[i]=vt;this.splayRate[i]=vp;
       fastest=Math.max(fastest,Math.abs(vt),Math.abs(vp));
       // Elbows and knees: thrown open by a fast swing, folding to the sprawl's bend once down.
       if(spec.flex>0){
         const want=down?this.sprawl[i*3+2]:Math.min(spec.flex,.2+Math.hypot(vt,vp)*.07);
-        this.flex[i]+=(want-this.flex[i])*(1-Math.exp(-(down?5:10)*dt));
+        this.flex[i]+=(want-this.flex[i])*flexEase;
       }
     }
     this.calm=resting&&fastest<SLEEP_RATE?this.calm+dt:0;
@@ -223,11 +225,6 @@ export class StruckLimbs {
       this.pitchRate.fill(0);this.splayRate.fill(0);
       this.asleep=true;this.sleepN[0]=n[0];this.sleepN[1]=n[1];this.sleepN[2]=n[2];this.sleepH=height;
     }
-  }
-
-  /** Clamps to the joint's range (returns the clamped pitch and splay). */
-  private limit(spec:LimbSpec,th:number,ph:number):[number,number]{
-    return [clamp(th,spec.pitch[0],spec.pitch[1]),clamp(ph,spec.splay[0],spec.splay[1])];
   }
 
   /**
@@ -252,13 +249,14 @@ export class StruckLimbs {
    * the bend, and reaches less far.
    */
   private ground(spec:LimbSpec,th:number,ph:number,height:number,com:number,flex:number,h:number){
-    const now=this.clear(spec,th,ph,height,com,flex);
-    if(now>=0)return false;
     const e=spec.elbow+flex,off=spec.bend*e/2;
     const n=this.n,up=spec.up,R=spec.reach*Math.cos(e/2),te=th+off;
-    const st0=Math.sin(te),front=spec.depth&&Math.abs(st0*Math.sin(ph)*n[0]-st0*Math.cos(ph)*n[1]+Math.cos(te)*n[2])*spec.depth;
+    const st=Math.sin(te),ct=Math.cos(te),sp=Math.sin(ph),cp=Math.cos(ph);
+    const front=spec.depth&&Math.abs(st*sp*n[0]-st*cp*n[1]+ct*n[2])*spec.depth;
     const need=(spec.radius+front-(height+n[0]*spec.px+n[1]*(spec.py-com)+n[2]*spec.pz))/R;
-    let dx=-up*Math.cos(te)*Math.sin(ph),dy=up*Math.cos(te)*Math.cos(ph),dz=up*Math.sin(te);
+    const now=up*(-ct*sp*n[0]+ct*cp*n[1]+st*n[2])-need;
+    if(now>=0)return false;
+    let dx=-up*ct*sp,dy=up*ct*cp,dz=up*st;
     for(let it=0;it<2;it++){
       const a=dx*n[0]+dy*n[1]+dz*n[2],push=Math.max(0,Math.min(1,need)-a)+1e-4;
       dx+=n[0]*push;dy+=n[1]*push;dz+=n[2]*push;

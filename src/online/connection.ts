@@ -1,8 +1,9 @@
 /** WebSocket connection manager: hello handshake, heartbeat, silence detection and
  * reconnect with exponential backoff and jitter. Timers and the socket class are
  * injectable so unit tests can drive it without a network. */
-import {FATAL_ERRORS, HEARTBEAT, HEARTBEAT_SECONDS, MAX_CLIENT_BYTES, PROFILE_TOKEN_PATTERN, PROTOCOL_VERSION, encode, errorForClose, parseServerMessage, utf8Length,
+import {FATAL_ERRORS, HEARTBEAT, HEARTBEAT_SECONDS, MAX_CLIENT_BYTES, PROFILE_TOKEN_PATTERN, encode, errorForClose, parseServerMessage, protocolForMap, utf8Length,
   type ClientMessage, type ErrorCode, type ServerMessage} from './protocol'
+import type {OnlineMapId} from './mapIdentity'
 
 export type ConnectionStatus = 'connecting' | 'open' | 'reconnecting' | 'closed'
 export type SocketLike = {
@@ -22,6 +23,7 @@ export type Timers = {
 export type ConnectionOptions = {
   url: string
   sid: string
+  map?: OnlineMapId
   /** Optional anonymous profile token, read at every hello (so a deleted profile is not sent on
    * a reconnect). Sent only when it is well formed. */
   profileToken?: () => string | null | undefined
@@ -111,11 +113,20 @@ export class Connection {
       if (this.socket !== socket) return
       this.lastHeard = this.timers.now()
       if (ev.data === HEARTBEAT) return
-      const message = parseServerMessage(ev.data)
+      const message = parseServerMessage(ev.data, this.options.map)
       if (!message) return
       this.received++
-      if (message.t === 'welcome') { this.welcomed = this.joined = true; this.refusal = null; this.attempts = 0; this.setStatus('open') }
+      if (message.t === 'welcome') {
+        if (this.welcomed) return
+        if (message.map !== this.options.map) { this.finish('map'); return }
+        if (message.v !== protocolForMap(this.options.map)) { this.finish('version'); return }
+        this.welcomed = this.joined = true
+        this.refusal = null
+        this.attempts = 0
+        this.setStatus('open')
+      }
       if (message.t === 'err' && this.fatal(message.code)) { this.finish(message.code); return }
+      if (!this.welcomed && message.t !== 'err') return
       this.options.onMessage(message)
     }
     socket.onclose = ev => {
@@ -132,9 +143,9 @@ export class Connection {
   private hello(): ClientMessage {
     let pt: string | null | undefined
     try { pt = this.options.profileToken?.() } catch { pt = null }
-    return typeof pt === 'string' && PROFILE_TOKEN_PATTERN.test(pt)
-      ? {t: 'hello', v: PROTOCOL_VERSION, sid: this.options.sid, pt}
-      : {t: 'hello', v: PROTOCOL_VERSION, sid: this.options.sid}
+    const {map, sid} = this.options
+    return {t: 'hello', v: protocolForMap(map), sid, ...(map ? {map} : {}),
+      ...(typeof pt === 'string' && PROFILE_TOKEN_PATTERN.test(pt) ? {pt} : {})}
   }
 
   private scheduleRetry() {

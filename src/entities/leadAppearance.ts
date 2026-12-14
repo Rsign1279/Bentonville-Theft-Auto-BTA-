@@ -1,23 +1,6 @@
 import type {Models} from './models';
-
-export interface LeadAppearance {
-  readonly variant: number;
-  readonly jacket: number;
-  readonly trousers: number;
-  readonly trim: number;
-  readonly cap: number;
-  readonly pack: number;
-  readonly skin?: number;
-  readonly hair?: number;
-  readonly hairStyle?: 'cap' | 'short' | 'long' | 'curly' | 'tied';
-  readonly hairLength?: number;
-  readonly height?: number;
-  readonly bodyWidth?: number;
-  readonly faceWidth?: number;
-  readonly faceLength?: number;
-  readonly sleeves?: number;
-  readonly backpack?: boolean;
-}
+import type {LeadAppearance} from './leadAppearanceType';
+export type {LeadAppearance} from './leadAppearanceType';
 
 export const defaultLeadAppearance = {
   variant: 1,

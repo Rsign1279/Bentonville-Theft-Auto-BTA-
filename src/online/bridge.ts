@@ -6,9 +6,11 @@ import type {PartnerBoardView, PartnerTarget} from '../systems/coop'
 import type {PlanningActor, PlanningResult} from '../systems/regionalPlanning'
 import type {DetourStoryId} from '../systems/detour/storyCatalog'
 import type {AnimName, StoryAct, StoryLead, StoryPose, StorySnapshot, StorySnapshotBody} from './protocol'
+import type {OnlineMapId} from './mapIdentity'
 import type * as T from 'three'
 
-export type LocalPose = {x: number; y: number; z: number; yaw: number; vehicle: string; anim: AnimName; lead: string}
+export type LocalPose = {x: number; y: number; z: number; yaw: number; vehicle: string; anim: AnimName; lead: string;
+  room?: {door: number; index: number}}
 export type CoopContext = {board: PartnerBoardView; target: PartnerTarget; actor: PlanningActor; result(r: PlanningResult | null): void}
 
 export interface OnlineStoryBridge {
@@ -22,6 +24,8 @@ export interface OnlineStoryBridge {
 }
 
 export interface GameBridge {
+  /** Omit for the legacy map. Replica lobbies require this exact manifest revision. */
+  map?(): OnlineMapId | undefined
   pose(): LocalPose
   world(): {hour: number; regional: boolean}
   setWorld(hour: number, regional: boolean): void
@@ -33,7 +37,7 @@ export interface GameBridge {
   play(): void
   /** Returns to the game from the online panel. */
   resume(): void
-  teleport(x: number, z: number): void
+  teleport(x: number, z: number): void | Promise<void>
   toast(text: string): void
   releasePointer(): void
   ground(x: number, z: number): number
@@ -50,7 +54,7 @@ export interface OnlineRuntime {
   /** Fixed-step update from the game loop. */
   tick(dt: number): void
   /** Adds remote players to the existing actor batches. */
-  draw(models: Models, camera: T.Camera, visible: (x: number, z: number) => boolean): void
+  draw(models: Models, camera: T.Camera, visible: (x: number, z: number, y?: number) => boolean): void
   /** Remote players for the minimap. */
   dots(): {x: number; z: number}[]
   /** Guest-only action. The transport attaches the current story, mission, and server-recorded pose. */

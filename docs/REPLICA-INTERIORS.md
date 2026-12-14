@@ -1,0 +1,9 @@
+# Entering buildings in the replica
+
+Use the interaction control at a street entrance. Indoor signs identify the street exit and passages to adjacent rooms. Walk up the stair hall to reach upper floors. The Community Center's Aquatics room supports swimming, diving, and climbing onto the deck. Schools and the Community Center retain their safe-zone rules. Marked spots offer activities such as reviewing class notes, practicing free throws, reading the exhibition guide and checking the aquatics event calendar.
+
+The replica exports 19,367 unique entrance IDs and 35 furnished-room template names. Each entrance uses its exported rooms and floor heights, sequenced through the ground floor, stairs, and upper floor. The game builds original, illustrated furnishings for those templates when the player enters. These playable room studies use the exported programs and proportions. They omit private floor plans and present adjacent rooms as signed transitions. The school palettes distinguish Bentonville High and Bentonville West.
+
+The game keeps one indoor scene and one static Rapier collision world active at a time. Furniture, walls, ceilings, pool basin and stairs participate in collision queries. Furniture and people are instanced. The street tiles stay anchored to the recorded entrance for a clear return, and saves use the corresponding safe street position. Online players see each other indoors when they visit the same building and room.
+
+After staging the replica data, run `node --test tools/replica-interiors.test.mjs` for the room checks and `node tools/verify-replica-portals.mjs` to sweep the exported collision geometry at every entrance. With the game running, run `VERIFY_URL=http://127.0.0.1:4173 node tools/verify-replica-interiors.mjs` to exercise doors and swimming in Chromium and capture screenshots. See [the source release credits](../public/replica/v1/CREDITS.md) for template and survey provenance.

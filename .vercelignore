@@ -1,6 +1,7 @@
 .git
 .vercel
 .env*
+public/replica/v1
 artifacts
 bentonville-racer
 dist

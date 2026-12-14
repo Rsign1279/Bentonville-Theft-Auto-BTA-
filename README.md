@@ -118,3 +118,7 @@ The 60 Hz loop in `src/core/loop.ts` drives `src/game.ts`, which coordinates inp
 Roadside objects, landforms and the world boundary have physical collision shapes. Swim
 from the banks or use the marked lake launch, explore below the surface, and climb out
 onto the dock or a public pool deck. [Controls, tests and screenshots](docs/SOLID-WORLD-WATER.md)
+
+### Bentonville replica
+
+The branch includes a replica mode using Rahul Viswanath's pinned Bentonville-3d streaming release. After staging the verified package, choose **Settings → World map → Bentonville replica**, or open the local game with `?map=replica`. The two maps have separate saves. Use **F** to enter and leave buildings and **E** to board vehicles. In replica cars, **X** requests takeoff or landing. Aircraft and flying cars use **W/S** for throttle and brake, **A/D** to steer, **Space** to climb, and **Shift** to descend. [Package setup and source rights](docs/REPLICA-PACKAGE.md)

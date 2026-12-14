@@ -20,7 +20,7 @@ without a lobby or a profile. [Parent setup](#going-live-for-a-parent-or-guardia
    (only if VITE_ONLINE_URL is set, loaded with       POST /lobbies          -> new share code
     import() the first time "Play online" is used)    GET  /lobbies/CODE/ws  -> that lobby's Durable Object
          │                                                                    │
-         │  WebSocket, compact JSON, protocol v3                              ▼
+         │  WebSocket, compact JSON, protocol v3 or v4                        ▼
          └──────────────────────────────────────────>  server/src/lobby.ts (one Durable Object per lobby)
                                                         WebSocket Hibernation API, SQLite-backed storage
                                                         └─ server/src/lobbyCore.ts (rules; no Cloudflare deps)
@@ -37,6 +37,10 @@ without a lobby or a profile. [Parent setup](#going-live-for-a-parent-or-guardia
   player leaves (or 2 minutes after creation if nobody joins).
 * **Shared code.** `src/online/protocol.ts` and `src/online/tokenBucket.ts` are imported by
   both the browser and the Worker, so both sides validate with the same rules.
+* **Two map selections.** Legacy lobbies continue to use protocol v3. Replica lobbies use v4
+  and require map revision `bta6-1c53c2cf925054341eb0` at creation, hello and welcome.
+  Invite links select that map before joining. A mismatched map is refused before assigning
+  a seat. A Worker that only supports v3 must be updated before it can host replica lobbies.
 
 ### Client files (`src/online/`)
 
@@ -45,6 +49,7 @@ without a lobby or a profile. [Parent setup](#going-live-for-a-parent-or-guardia
 | `config.ts` | Reads `VITE_ONLINE_URL` in the base game and controls access to the lobby runtime. |
 | `bridge.ts` | Types for the game ↔ online seam (`GameBridge`, `OnlineRuntime`). |
 | `protocol.ts` | Message types, validators, size limits, preset appearance and style IDs, share codes, names, and the quick-chat list. |
+| `mapIdentity.ts` | Pinned replica revision, authoritative position limits and room identifiers. |
 | `tokenBucket.ts` | Rate limiting (server limits; client chat cooldown). |
 | `connection.ts` | WebSocket manager: hello, 10 s heartbeat, silence detection, reconnect with exponential backoff + jitter, no retry on fatal errors (kicked, blocked, full, locked, unknown code, old version). |
 | `session.ts` | Lobby state, 15 Hz delta sender, warp flag, chat, mute, report, host actions. |
@@ -73,6 +78,12 @@ without a lobby or a profile. [Parent setup](#going-live-for-a-parent-or-guardia
 * **Remote players** are drawn ~100 ms in the past between two received samples. They reuse
   the existing actor batches (`Models`), so they add instances, not draw calls. Nameplates are
   small DOM labels.
+* **Replica presence.** The Worker validates outdoor positions against the pinned release
+  bounds. Replica plateaus, swimming depth and airspace share a vertical range of −100 to
+  421 metres. Aircraft are a replica vehicle preset. The client retains each remote player's
+  pose independently of which landscape tiles are loaded. Enterable rooms use a separate
+  identifier and local position, so an avatar appears only to players in the same building
+  room. Room changes snap the interpolation to that room. Meet Up targets outside players.
 * **Shared world.** The host sends the time and regional-weather setting every 30 s, when a
   player joins and when the setting changes. Ambient traffic, pedestrians and police stay local.
   Wanted stars stay per-player and safe zones apply exactly as offline.
@@ -87,7 +98,7 @@ without a lobby or a profile. [Parent setup](#going-live-for-a-parent-or-guardia
   to 8 tries). A player who reconnects within 60 s keeps the same seat and name, even if the
   lobby was locked meanwhile.
 
-## Protocol (v3)
+## Protocol (v3 legacy, v4 replica)
 
 Every message is a JSON object with a short `t` tag. Clients may send at most 1024 bytes per
 message; the server sends at most 16 KiB (a full welcome snapshot). Unknown tags and fields are
@@ -98,8 +109,8 @@ Client → server
 
 | `t` | Fields | Notes |
 | --- | --- | --- |
-| `hello` | `v`, `sid`, optional `pt` | First message. `sid` = random anonymous hex id (kept in localStorage). `pt` = optional signed anonymous profile token (phase 2); a malformed one is dropped and the player joins without a profile. |
-| `st` | `s` seq, any of `x y z r k a l av`, optional `w:1` | Delta of own state; `w` = warp (respawn / fast travel). `l` identifies a built-in lead. `av` is a validated numeric avatar ID, with `0` for the original look. |
+| `hello` | `v`, `sid`, optional `pt`, replica `map` | First message. `sid` is a random anonymous hex ID stored in localStorage. `pt` is an optional signed anonymous profile token. A malformed token is dropped. Replica lobbies require the exact map revision. |
+| `st` | `s` seq, any of `x y z r k a l av`, optional `w:1`, replica `b` | Delta of own state. `w` marks a respawn, fast travel or room transition. `l` identifies a built-in lead and `av` is a numeric avatar preset. `b` is the replica room ID and is zero outside. |
 | `chat` | `id` | Index into the preset quick-chat list. There is no text field. |
 | `host` | `a`: `kick`/`block`/`lock`/`unlock`, `p` | Host only. |
 | `rep` | `p`, `r` | Report player `p` for reason `r` (enum). |
@@ -112,12 +123,14 @@ Client → server
 Server → client: `welcome` (you, code, host, locked, max, all players, world), `join`, `leave`
 (`left`/`kicked`/`blocked`/`dropped`), `d` (delta for one player), `host`, `lock`, `chat`, `world`,
 `coop`, `story`, `style`, `fix`, `pace` (send rate: 15 Hz while someone is near you, 2 Hz when nobody is),
-`ack`, `err`, `hb`. `welcome` carries `pf:1` when the server recognised your profile.
+`ack`, `err`, `hb`. `welcome` carries `pf:1` when the server recognised your profile and
+`map` for replica lobbies. Replica player snapshots and room transitions carry `b`.
 Player snapshots and deltas carry the selected avatar ID so players who join later can see it.
 The welcome snapshot also carries the applied lobby theme and equipped vehicle styles for late arrivals.
 
 Close codes: 4001 version · 4002 bad message · 4003 kicked · 4004 locked · 4005 full ·
-4006 blocked · 4008 rate limited · 4009 replaced by another tab · 4010 timeout · 4011 server busy · 4012 online turned off · 4404 unknown code.
+4006 blocked · 4008 rate limited · 4009 replaced by another tab · 4010 timeout · 4011 server busy ·
+4012 online turned off · 4013 map mismatch · 4404 unknown code.
 
 Rate limits per connection (token buckets): 30 messages/s (burst 60) overall, quick chat
 1 per 2 s (burst 3), reports 1 per 20 s (burst 3), host actions 1/s, relay 5/s, crew story

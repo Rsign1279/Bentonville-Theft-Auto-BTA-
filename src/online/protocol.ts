@@ -1,4 +1,4 @@
-/** Online protocol v3, shared by the browser client and the Cloudflare Worker.
+/** Online protocol shared by the browser client and the Cloudflare Worker.
  *
  * Compact JSON: every message is an object with a one-word `t` tag and short keys.
  * Both sides validate every message they receive with the parse functions below:
@@ -9,8 +9,9 @@
 import {STORY_ACTS, VEHICLE_KINDS} from '../core/crewPresets'
 import {cosmeticKinds, isCosmeticPreset, type CosmeticKind} from '../core/customization'
 import {isAvatarId} from '../entities/avatars'
+import {REPLICA_ONLINE_BOUNDS, REPLICA_ONLINE_CEILING, REPLICA_ROOM_RANGE, isOnlineMapId, isReplicaRoom, type OnlineMapId} from './mapIdentity'
 export {STORY_ACTS, VEHICLE_KINDS}
-export {PROTOCOL_VERSION} from './version'
+export {PROTOCOL_VERSION, protocolForMap} from './version'
 /** Largest message a client may send. Anything bigger is rejected unread. */
 export const MAX_CLIENT_BYTES = 1024
 /** Largest message the server sends (a welcome snapshot of a full lobby). */
@@ -72,6 +73,13 @@ export const NAME_PATTERN = /^[A-Z][a-z]+ [A-Z][a-z]+ [1-9][0-9]$/
 /** World limits used to clamp positions (metres). */
 export const WORLD_LIMIT = 6000
 export const HEIGHT_MIN = -100, HEIGHT_MAX = 3000
+const LEGACY_BOUNDS = Object.freeze({west: -WORLD_LIMIT, east: WORLD_LIMIT, north: -WORLD_LIMIT, south: WORLD_LIMIT})
+const ROOM_BOUNDS = Object.freeze({west: -REPLICA_ROOM_RANGE, east: REPLICA_ROOM_RANGE, north: -REPLICA_ROOM_RANGE, south: REPLICA_ROOM_RANGE})
+export const boundsForMap = (map?: OnlineMapId, room = 0) => map === undefined ? LEGACY_BOUNDS : room ? ROOM_BOUNDS : REPLICA_ONLINE_BOUNDS
+export const heightCeiling = (map?: OnlineMapId) => map === undefined ? HEIGHT_MAX : REPLICA_ONLINE_CEILING
+const REPLICA_VEHICLE_KINDS = [...VEHICLE_KINDS, 'Plane'] as const
+export const vehicleKindsForMap = (map?: OnlineMapId): readonly typeof REPLICA_VEHICLE_KINDS[number][] =>
+  map === undefined ? VEHICLE_KINDS : REPLICA_VEHICLE_KINDS
 /** Movement sanity limits (metres per second, horizontal). */
 export const FOOT_SPEED_MAX = 14
 export const VEHICLE_SPEED_MAX = 90
@@ -79,7 +87,7 @@ export const VEHICLE_SPEED_MAX = 90
 export const MOVE_BURST_SECONDS = 1.5
 export const MOVE_SLACK = 3
 
-export type PlayerFields = {x: number; y: number; z: number; r: number; k: number; a: number; l: number; av?: number}
+export type PlayerFields = {x: number; y: number; z: number; r: number; k: number; a: number; l: number; av?: number; b?: number}
 export type PlayerDelta = Partial<PlayerFields>
 export type WorldState = {h: number; rw: 0 | 1}
 export type HostAction = 'kick' | 'block' | 'lock' | 'unlock'
@@ -113,7 +121,7 @@ export type StylePreset = {k: number; v: number}
 export const PROFILE_TOKEN_PATTERN = /^p1\.[A-Za-z0-9_-]{22}\.[1-9][0-9]{0,8}\.[A-Za-z0-9_-]{43}$/
 
 export type ClientMessage =
-  | {t: 'hello'; v: number; sid: string; pt?: string}
+  | {t: 'hello'; v: number; sid: string; pt?: string; map?: OnlineMapId}
   | ({t: 'st'; s: number; w?: 1} & PlayerDelta)
   | {t: 'chat'; id: number}
   | {t: 'host'; a: HostAction; p?: number}
@@ -126,10 +134,10 @@ export type ClientMessage =
   | {t: 'bye'}
 
 export type PlayerWire = PlayerFields & {p: number; n: string; paint?: number; decal?: number}
-export type ErrorCode = 'version' | 'full' | 'locked' | 'blocked' | 'kicked' | 'not-found' | 'rate' | 'bad-message' | 'replaced' | 'timeout' | 'busy' | 'off'
+export type ErrorCode = 'version' | 'map' | 'full' | 'locked' | 'blocked' | 'kicked' | 'not-found' | 'rate' | 'bad-message' | 'replaced' | 'timeout' | 'busy' | 'off'
 export type LeaveReason = 'left' | 'kicked' | 'blocked' | 'dropped'
 export type ServerMessage =
-  | {t: 'welcome'; v: number; you: number; code: string; host: number; locked: boolean; max: number; players: PlayerWire[]; world: WorldState | null; pf?: 1; theme?: number}
+  | {t: 'welcome'; v: number; you: number; code: string; host: number; locked: boolean; max: number; players: PlayerWire[]; world: WorldState | null; pf?: 1; theme?: number; map?: OnlineMapId}
   | {t: 'join'; pl: PlayerWire}
   | {t: 'leave'; p: number; why: LeaveReason}
   | ({t: 'd'; p: number} & PlayerDelta)
@@ -149,10 +157,10 @@ export type ServerMessage =
 /** WebSocket close codes for errors that end a connection. */
 export const CLOSE_CODES: Record<ErrorCode, number> = {
   version: 4001, 'bad-message': 4002, kicked: 4003, locked: 4004, full: 4005, blocked: 4006, 'not-found': 4404, rate: 4008, replaced: 4009, timeout: 4010,
-  busy: 4011, off: 4012,
+  busy: 4011, off: 4012, map: 4013,
 }
 /** Errors after which the client must not reconnect on its own. */
-export const FATAL_ERRORS: readonly ErrorCode[] = ['version', 'kicked', 'locked', 'full', 'blocked', 'not-found', 'replaced', 'bad-message', 'busy', 'off']
+export const FATAL_ERRORS: readonly ErrorCode[] = ['version', 'map', 'kicked', 'locked', 'full', 'blocked', 'not-found', 'replaced', 'bad-message', 'busy', 'off']
 export const errorForClose = (code: number): ErrorCode | null =>
   (Object.keys(CLOSE_CODES) as ErrorCode[]).find(k => CLOSE_CODES[k] === code) ?? null
 
@@ -189,10 +197,15 @@ function parseJson(raw: unknown, limit: number): Obj | null {
 }
 
 /** Reads player fields that are present and valid. Invalid present fields fail the whole message. */
-function readFields(o: Obj, out: PlayerDelta): boolean {
+function readFields(o: Obj, out: PlayerDelta, map?: OnlineMapId): boolean {
+  if ('b' in o) {
+    if (!map || !isReplicaRoom(o.b)) return false
+    out.b = o.b
+  }
+  const {west, east, north, south} = boundsForMap(map, out.b)
   const spec: [keyof PlayerFields, number, number, boolean][] = [
-    ['x', -WORLD_LIMIT, WORLD_LIMIT, false], ['y', HEIGHT_MIN, HEIGHT_MAX, false], ['z', -WORLD_LIMIT, WORLD_LIMIT, false],
-    ['r', -TAU * 4, TAU * 4, false], ['k', 0, VEHICLE_KINDS.length - 1, true], ['a', 0, ANIMS.length - 1, true], ['l', 0, LEADS.length - 1, true],
+    ['x', west, east, false], ['y', HEIGHT_MIN, heightCeiling(map), false], ['z', north, south, false],
+    ['r', -TAU * 4, TAU * 4, false], ['k', 0, vehicleKindsForMap(map).length - 1, true], ['a', 0, ANIMS.length - 1, true], ['l', 0, LEADS.length - 1, true],
   ]
   for (const [key, min, max, whole] of spec) {
     if (!(key in o)) continue
@@ -276,11 +289,12 @@ function parseStory(value: unknown): StoryWire | null {
   return {...(body as StorySnapshotBody), k: 'snap', s, run, seat}
 }
 
-function parseStoryPose(value: unknown): StoryPoseWire | null {
+function parseStoryPose(value: unknown, map?: OnlineMapId): StoryPoseWire | null {
   if (!Array.isArray(value) || value.length !== 3) return null
-  const x = int(value[0], -WORLD_LIMIT * 100, WORLD_LIMIT * 100)
-  const z = int(value[1], -WORLD_LIMIT * 100, WORLD_LIMIT * 100)
-  const k = int(value[2], 0, VEHICLE_KINDS.length - 1)
+  const {west, east, north, south} = boundsForMap(map)
+  const x = int(value[0], Math.round(west * 100), Math.round(east * 100))
+  const z = int(value[1], Math.round(north * 100), Math.round(south * 100))
+  const k = int(value[2], 0, vehicleKindsForMap(map).length - 1)
   return x === undefined || z === undefined || k === undefined ? null : [x, z, k]
 }
 
@@ -297,21 +311,22 @@ function parseStyle(o: Obj): StylePreset | null {
 }
 
 /** Validates a message from a client. Returns a fresh object holding only known, valid fields. */
-export function parseClientMessage(raw: unknown): ClientMessage | null {
+export function parseClientMessage(raw: unknown, map?: OnlineMapId): ClientMessage | null {
   const o = parseJson(raw, MAX_CLIENT_BYTES)
   if (!o) return null
   switch (o.t) {
     case 'hello': {
       const v = int(o.v, 0, 1e6), sid = typeof o.sid === 'string' && /^[a-f0-9]{16,64}$/.test(o.sid) ? o.sid : undefined
-      if (v === undefined || sid === undefined) return null
+      if (v === undefined || sid === undefined || ('map' in o && !isOnlineMapId(o.map))) return null
       // A malformed profile token is dropped (the player simply plays without a profile).
-      return typeof o.pt === 'string' && PROFILE_TOKEN_PATTERN.test(o.pt) ? {t: 'hello', v, sid, pt: o.pt} : {t: 'hello', v, sid}
+      return {t: 'hello', v, sid, ...(isOnlineMapId(o.map) ? {map: o.map} : {}),
+        ...(typeof o.pt === 'string' && PROFILE_TOKEN_PATTERN.test(o.pt) ? {pt: o.pt} : {})}
     }
     case 'st': {
       const s = int(o.s, 0, 2 ** 31)
       if (s === undefined) return null
       const out: {t: 'st'; s: number; w?: 1} & PlayerDelta = {t: 'st', s}
-      if (!readFields(o, out)) return null
+      if (!readFields(o, out, map)) return null
       if (o.w === 1) out.w = 1
       return out
     }
@@ -340,24 +355,25 @@ export function parseClientMessage(raw: unknown): ClientMessage | null {
   }
 }
 
-function parsePlayer(v: unknown): PlayerWire | null {
+function parsePlayer(v: unknown, map?: OnlineMapId): PlayerWire | null {
   if (!isObj(v)) return null
   const p = int(v.p, 1, 255), n = typeof v.n === 'string' && NAME_PATTERN.test(v.n) ? v.n : undefined
   if (p === undefined || n === undefined) return null
   const f: PlayerDelta = {}
-  if (!readFields(v, f)) return null
+  if (!readFields(v, f, map)) return null
   const paint = 'paint' in v ? readPreset('paint', v.paint) : undefined
   const decal = 'decal' in v ? readPreset('decal', v.decal) : undefined
   if (paint === null || decal === null) return null
   return {p, n, x: f.x ?? 0, y: f.y ?? 0, z: f.z ?? 0, r: f.r ?? 0, k: f.k ?? 0, a: f.a ?? 0, l: f.l ?? 0,
-    ...(f.av === undefined ? {} : {av: f.av}), ...(paint === undefined ? {} : {paint}), ...(decal === undefined ? {} : {decal})}
+    ...(f.av === undefined ? {} : {av: f.av}), ...(f.b === undefined ? {} : {b: f.b}),
+    ...(paint === undefined ? {} : {paint}), ...(decal === undefined ? {} : {decal})}
 }
 
 const ERRORS = Object.keys(CLOSE_CODES) as ErrorCode[]
 const LEAVES: readonly LeaveReason[] = ['left', 'kicked', 'blocked', 'dropped']
 
 /** Validates a message from the server on the client. */
-export function parseServerMessage(raw: unknown): ServerMessage | null {
+export function parseServerMessage(raw: unknown, map?: OnlineMapId): ServerMessage | null {
   const o = parseJson(raw, MAX_SERVER_BYTES)
   if (!o) return null
   switch (o.t) {
@@ -365,16 +381,18 @@ export function parseServerMessage(raw: unknown): ServerMessage | null {
       const v = int(o.v, 0, 1e6), you = int(o.you, 1, 255), host = int(o.host, 0, 255), max = int(o.max, MIN_PLAYERS_LIMIT, MAX_PLAYERS_LIMIT)
       const code = typeof o.code === 'string' && isShareCode(o.code) ? o.code : undefined
       if (v === undefined || you === undefined || host === undefined || max === undefined || code === undefined || !Array.isArray(o.players) || o.players.length > MAX_PLAYERS_LIMIT) return null
+      if ('map' in o && !isOnlineMapId(o.map)) return null
+      const lobbyMap = isOnlineMapId(o.map) ? o.map : undefined
       const players: PlayerWire[] = []
-      for (const raw of o.players) { const p = parsePlayer(raw); if (!p) return null; players.push(p) }
+      for (const raw of o.players) { const p = parsePlayer(raw, lobbyMap); if (!p) return null; players.push(p) }
       const world = o.world === null || o.world === undefined ? null : parseWorld(o.world)
       if (world === undefined) return null
       const theme = 'theme' in o ? readPreset('theme', o.theme) : undefined
       if (theme === null) return null
       return {t: 'welcome', v, you, code, host, locked: o.locked === true, max, players, world,
-        ...(o.pf === 1 ? {pf: 1 as const} : {}), ...(theme === undefined ? {} : {theme})}
+        ...(o.pf === 1 ? {pf: 1 as const} : {}), ...(theme === undefined ? {} : {theme}), ...(lobbyMap ? {map: lobbyMap} : {})}
     }
-    case 'join': { const pl = parsePlayer(o.pl); return pl ? {t: 'join', pl} : null }
+    case 'join': { const pl = parsePlayer(o.pl, map); return pl ? {t: 'join', pl} : null }
     case 'leave': {
       const p = int(o.p, 1, 255)
       return p === undefined || !LEAVES.includes(o.why as LeaveReason) ? null : {t: 'leave', p, why: o.why as LeaveReason}
@@ -383,7 +401,7 @@ export function parseServerMessage(raw: unknown): ServerMessage | null {
       const p = int(o.p, 1, 255)
       if (p === undefined) return null
       const out: {t: 'd'; p: number} & PlayerDelta = {t: 'd', p}
-      return readFields(o, out) ? out : null
+      return readFields(o, out, map) ? out : null
     }
     case 'host': { const p = int(o.p, 1, 255); return p === undefined ? null : {t: 'host', p} }
     case 'lock': return typeof o.on === 'boolean' ? {t: 'lock', on: o.on} : null
@@ -401,7 +419,7 @@ export function parseServerMessage(raw: unknown): ServerMessage | null {
       if (p === undefined || !m) return null
       if (m.k !== 'act') return {t: 'story', p, m}
       if (o.q === null) return {t: 'story', p, m, q: null}
-      const q = parseStoryPose(o.q)
+      const q = parseStoryPose(o.q, map)
       return q ? {t: 'story', p, m, q} : null
     }
     case 'style': {
@@ -413,7 +431,7 @@ export function parseServerMessage(raw: unknown): ServerMessage | null {
     }
     case 'fix': {
       const f: PlayerDelta = {}
-      if (!readFields(o, f) || f.x === undefined || f.y === undefined || f.z === undefined) return null
+      if (!readFields(o, f, map) || f.x === undefined || f.y === undefined || f.z === undefined) return null
       return {t: 'fix', x: f.x, y: f.y, z: f.z}
     }
     case 'ack': return o.what === 'report' ? {t: 'ack', what: 'report'} : null

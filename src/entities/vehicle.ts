@@ -3,6 +3,7 @@ import {clamp,angleDelta} from '../core/time';
 import {SpatialHash} from '../core/spatial';
 import type {Models} from './models';
 import {drawBike,drawBikeSilhouette} from './bike';
+import {drawAircraft} from './aircraftModel';
 import {bodyStyles,vehicleFasciaDepth,vehicleShellKinds,type VehicleShellKind} from './vehicleShells';
 export {bodyStyles} from './vehicleShells';
 export const paints=[0xe8aa50,0x2c777c,0x9c5042,0x607766,0xe1dac3,0x546587,0xc68059];
@@ -79,6 +80,7 @@ export class Vehicle {
   /** Road night (0..1) seen by the last draw; the glb body lights its lamps from it. */
   lampNight = 0;
   bodyHeight = 0;
+  airborne = false;
   pitch = 0;
   braking = false;
   reverseDrive = false;
@@ -95,6 +97,7 @@ export class Vehicle {
     this.scooter=kind==='Scooter';
     this.kind=this.scooter?'Bike':kind;this.x=x;this.z=z;this.yaw=yaw;
     this.takenFromStreet=false;this.driverExitAt=-Infinity;
+    this.airborne=false;
     this.paintOverride=null;this.decal=0;
     this.vx=this.vz=this.speed=this.steer=this.roll=this.damage=this.odometer=this.cooldown=this.impact=0;
     this.resetRideMotion();
@@ -208,6 +211,10 @@ export class Vehicle {
     if (!this.active) return;
     m.at(pose.x, pose.bodyHeight, pose.z, pose.yaw, pose.roll, pose.pitch);
     const alpha = pose.alpha ?? 1;
+    if (this.kind === 'Plane') {
+      drawAircraft(m, this.paintOverride ?? this.color, Math.abs(this.speed), t, simplified, this.occupied || this.airborne, inside);
+      return;
+    }
     if (this.kind === 'Bike') {
       const wheel = this.wheelMotion[0];
       const angle=blend(wheel.lastAngle,wheel.angle,alpha),spin=blendSpin(wheel.lastSpin,wheel.spin,alpha);

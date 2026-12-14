@@ -2,6 +2,7 @@
  * anonymous profiles and a counts-only health endpoint.
  * There is no endpoint that lists lobbies: you can only join with a share code. */
 import {CLOSE_CODES, MAX_PLAYERS_LIMIT, MIN_PLAYERS_LIMIT, encode, generateShareCode, isShareCode, type ErrorCode} from '../../src/online/protocol'
+import {isOnlineMapId} from '../../src/online/mapIdentity'
 import type {Env} from './env'
 import {BUSY_HEADER, onlineOff} from './lobby'
 import {cleanupProfiles, createProfile, dayNumber, deleteProfile, readProfile, restoreProfile, secretOk, verifyToken} from './profiles'
@@ -171,14 +172,16 @@ export default {
       const t = await totals(env)
       if (t && (t.lobbies >= numberVar(env.MAX_LOBBIES, MAX_LOBBIES) || t.players >= numberVar(env.MAX_ONLINE_PLAYERS, MAX_ONLINE_PLAYERS))) return json({error: 'busy'}, 503, headers)
       const body = await smallJson(request)
+      if (body.map !== undefined && !isOnlineMapId(body.map)) return json({error: 'map'}, 400, headers)
+      const map = isOnlineMapId(body.map) ? {map: body.map} : {}
       const requested = typeof body.max === 'number' && Number.isFinite(body.max) ? body.max : Number(env.MAX_PLAYERS || 16)
       const max = Math.min(MAX_PLAYERS_LIMIT, Math.max(MIN_PLAYERS_LIMIT, Math.round(requested) || 16))
       try {
         for (let attempt = 0; attempt < 8; attempt++) {
           const code = generateShareCode(random32)
           const stub = env.LOBBY.get(env.LOBBY.idFromName(code))
-          const made = await stub.fetch('https://lobby/init', {method: 'POST', body: JSON.stringify({code, max})})
-          if (made.status === 201) return json({code, max}, 201, headers)
+          const made = await stub.fetch('https://lobby/init', {method: 'POST', body: JSON.stringify({code, max, ...map})})
+          if (made.status === 201) return json({code, max, ...map}, 201, headers)
         }
       } catch { /* Durable Objects overloaded or the daily free allowance is used up */ }
       return json({error: 'busy'}, 503, headers)

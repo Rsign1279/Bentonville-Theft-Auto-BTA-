@@ -4,7 +4,7 @@ import type { Models } from '../../entities/models'
 import { Ped } from '../../entities/ped'
 import { views } from '../../world/mapData'
 import { detourMayaLook } from './castLooks'
-import { DETOUR_PLACES } from './places'
+import { DETOUR_PLACES, type DetourMap } from './places'
 import type { LeadId } from './types'
 
 type Point = readonly [x: number, y: number, z: number]
@@ -77,7 +77,7 @@ export class DetourCinematics {
   private loanLead: LeadId = 'raul'
   private cast: Record<CastId, StagedActor> | null = null
 
-  constructor(private readonly ground: Floor) {}
+  constructor(private readonly ground: Floor, private readonly map?: DetourMap) {}
 
   get active() { return this.mode !== null }
   get intro() { return this.mode === 'intro' }
@@ -101,8 +101,9 @@ export class DetourCinematics {
     if (actor.vehicle || !Number.isFinite(actor.x) || !Number.isFinite(actor.z)) return false
 
     const listedSpeaker = castId(speaker)
-    if (shop && target && Math.hypot(target.x - garageX, target.z - garageZ) < 1 &&
-        Math.hypot(actor.x - garageX, actor.z - garageZ) <= 5) {
+    const garage = this.map?.places.garage ?? DETOUR_PLACES.garage
+    if (shop && target && Math.hypot(target.x - garage.x, target.z - garage.z) < 1 &&
+        Math.hypot(actor.x - garage.x, actor.z - garage.z) <= 5) {
       this.loanLead = actor.lead ?? 'raul'
       this.speaker = listedSpeaker
       this.mode = 'loan'
@@ -170,7 +171,8 @@ export class DetourCinematics {
 
     if (this.introCoverage === 'square') {
       // The established title camera is already a clear, elevated view of the Square.
-      setCamera(views.square.eye, views.square.look)
+      const overview = this.map?.overview ?? views.square
+      setCamera(overview.eye, overview.look)
       return true
     }
 
@@ -199,6 +201,12 @@ export class DetourCinematics {
   }
 
   private authoredCamera(setCamera: CameraPose, clearance: Clearance, shot: Shot, wide: Shot, reduced: boolean, aspect: number) {
+    if (this.map) {
+      const garage = this.map.places.garage
+      const translate = ([x,y,z]: Point): Point => [x+garage.x-garageX,y+this.ground(garage.x,garage.z),z+garage.z-garageZ]
+      shot = {...shot,eye:translate(shot.eye),aim:translate(shot.aim)}
+      wide = {...wide,eye:translate(wide.eye),aim:translate(wide.aim)}
+    }
     const drift = shot.drift
     const progress = reduced ? 0 : smooth(Math.min(1, this.time / 3.2))
     const moved = fixed(shot.eye[0] + drift[0] * progress, shot.eye[1] + drift[1] * progress, shot.eye[2] + drift[2] * progress)
@@ -222,6 +230,10 @@ export class DetourCinematics {
   private drawActor(models: Models, id: CastId, shadow?: Shadow, mark = castMarks[id]) {
     if (models.remaining('box') < 32 || models.remaining('round') < 12) return
     const actor = this.cast![id]
+    if(this.map){
+      const garage=this.map.places.garage
+      mark={...mark,x:mark.x+garage.x-garageX,z:mark.z+garage.z-garageZ}
+    }
     const y = this.ground(mark.x, mark.z)
     if (!Number.isFinite(y)) return
     const focus = this.speaker === 'maya' && id !== 'maya' ? .13 : 0

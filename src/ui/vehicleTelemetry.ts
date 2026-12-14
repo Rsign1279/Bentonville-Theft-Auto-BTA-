@@ -10,6 +10,7 @@ const makes = {
   GT: 'Switchgrass',
   Patrol: 'Prairie Forge',
   Bike: 'Briarwheel',
+  Plane: 'Blue Kestrel',
 } as const
 
 const mphPerMetrePerSecond = 2.23694
@@ -52,10 +53,10 @@ export function readVehicleTelemetry(vehicle: Pick<Vehicle, 'kind' | 'speed' | '
   const bike = kind === 'Bike'
   const scooter = bike && vehicle.scooter
   const make = scooter ? 'Mossline' : makes[kind]
-  const model = scooter ? 'Skipper' : kind
+  const model = scooter ? 'Skipper' : kind==='Plane'?'Courier Wing':kind
   const speed = Number.isFinite(vehicle.speed) ? vehicle.speed : 0
   const bodyCondition = vehicleConditionPercent(vehicle.damage)
-  const profile = scooter ? scooterDriveProfile : bike ? bikeDriveProfile : nominalDriveProfile(kind)
+  const profile = kind==='Plane'?{top:58,acceleration:14,grip:.92,braking:28}:scooter ? scooterDriveProfile : bike ? bikeDriveProfile : nominalDriveProfile(kind)
   const reversing = speed < -.35 || (vehicle.reverseDrive && (!bike || speed < 0))
   const gear = reversing ? 'R' : bike ? '1' : forwardGears[forwardGearIndex(speed)]
   const track = radio.track === 'Press R to tune' || radio.track === 'Station unavailable' ? '' : radio.track
