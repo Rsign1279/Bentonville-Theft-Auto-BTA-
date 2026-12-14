@@ -289,7 +289,8 @@ export class ReplicaWorld {
         this.modelVersion = this.stream.tileVersion;
         this.models = [...this.stream.tiles.values()].filter(tile=>tile.lod==='near').map(tile => tile.scene);
       }
-      this.scenery.update(camera, this.models, reach, this.fastSoftware&&!airReach&&!this.shadowsEnabled);
+      this.scenery.update(camera, this.models, reach, this.fastSoftware&&!airReach&&!this.shadowsEnabled,
+        !!airReach&&tier>=2);
     }
     if (camera) {
       camera.updateMatrixWorld();

@@ -72,7 +72,7 @@ export class ReplicaSoftwareScenery {
     this.tiles.set(scene, prepared);
   }
 
-  update(camera: Camera, scenes: Iterable<Group>, reach: number, compactLow = false) {
+  update(camera: Camera, scenes: Iterable<Group>, reach: number, compactLow = false, aerial = false) {
     camera.updateMatrixWorld();
     const previous = this.lastTransform.elements, current = camera.matrixWorld.elements;
     if (compactLow && scenes===this.lastScenes && reach===this.lastReach &&
@@ -98,7 +98,9 @@ export class ReplicaSoftwareScenery {
           const { min, max } = cell.bounds;
           const dx = Math.max(0, min.x - this.cameraPoint.x, this.cameraPoint.x - max.x);
           const dz = Math.max(0, min.z - this.cameraPoint.z, this.cameraPoint.z - max.z);
-          const limit = detail + (cell.visible ? 12 : 0);
+          // High and Ultra flyovers still use frustum culling. The street
+          // radius would slice large roofs that remain visible from above.
+          const limit = aerial ? Infinity : detail + (cell.visible ? 12 : 0);
           const visible = landmark ? !compactLow||this.frustum.intersectsBox(cell.bounds) :
             dx * dx + dz * dz <= limit * limit && this.frustum.intersectsBox(cell.bounds);
           changed ||= cell.visible !== visible;
