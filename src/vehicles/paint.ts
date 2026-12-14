@@ -240,6 +240,7 @@ function must(source:string,find:string){
 }
 
 const softwareReflection=/* glsl */`
+  #ifndef USE_ENVMAP
   float carGlass = 1.0 - step(.5, abs(float(carS) - 5.0));
   float carEnamel = 1.0 - step(1.5, float(carS));
   float carChrome = max(1.0 - step(.5, abs(float(carS) - 4.0)), 1.0 - step(.5, abs(float(carS) - 23.0)));
@@ -261,6 +262,7 @@ const softwareReflection=/* glsl */`
   float finish = dot(vec3(carGlass, carEnamel, carChrome), vec3(.65,.43,.74));
   reflectedLight.indirectSpecular += reflectedLocal * finishTint * finish *
     mix(.33,1.0,edge) * (1.0 - .45*carRough) * mix(1.0,.42,carSkyNight);
+  #endif
 `;
 
 function patch(material:T.MeshPhysicalMaterial,kind:CarMaterialKind,light?:VehicleBodiesContext['softwareLighting']){

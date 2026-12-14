@@ -2,7 +2,7 @@ import {
   BufferAttribute, BufferGeometry, Camera, Color, DepthTexture, DirectionalLight, HalfFloatType,
   LinearFilter, Material, Mesh, MeshLambertMaterial, MeshPhongMaterial, MeshStandardMaterial,
   MeshToonMaterial, Object3D, PerspectiveCamera, Scene, ShaderChunk, ShaderMaterial, UnsignedByteType, UnsignedIntType,
-  Vector2, Vector3, WebGLRenderer, WebGLRenderTarget,
+  Vector2, Vector3, WebGLRenderer, WebGLRenderTarget, type Texture,
 } from 'three';
 import { CSM } from 'three/addons/csm/CSM.js';
 import type { RealismBudget } from './graphics';
@@ -55,6 +55,9 @@ const fragmentShader = /* glsl */ `
   uniform float brightThreshold, fogDensity, fogHeight, fogFalloff, gradeStrength, edgeStrength, aoStrength, contactBoost;
   uniform vec3 cameraPos, cameraRight, cameraUp, cameraForward, sunDir, sunTint, hazeColor;
   varying vec2 screenUv;
+  #ifdef REPLICA_RADIANCE
+    uniform sampler2D skyRadiance;
+  #endif
   #ifdef GTAO
     uniform sampler2D gtaoMap;
   #endif
@@ -117,6 +120,38 @@ const fragmentShader = /* glsl */ `
     vec3 origin = pointAt(uv);
     return normalize(cross(pointAt(uv + vec2(gap.x, 0.)) - origin, pointAt(uv + vec2(0., gap.y)) - origin));
   }
+
+  #ifdef REPLICA_RADIANCE
+  /** Screen-depth ray towards the same sun as the shadow map. Short rays
+   * reinforce sheltered joints and thin objects below shadow-map resolution. */
+  float solarContact(float depth, vec3 ray) {
+    float strength = smoothstep(.08, .30, sunDir.y) * (1. - smoothstep(34., 78., depth));
+    if (strength <= .001) return 1.;
+    vec3 origin = ray * (depth / max(dot(ray, cameraForward), .15));
+    vec3 start = vec3(dot(origin, cameraRight), dot(origin, cameraUp), depth);
+    vec3 lead = vec3(dot(sunDir, cameraRight), dot(sunDir, cameraUp), dot(sunDir, cameraForward));
+    vec2 hitUV = screenUv;
+    float shadow = 0.;
+    // Scale the starting offset to the depth precision. Six growing steps
+    // cover the first metre without depending on a horizontal ground plane.
+    float reach = max(.055, depth * .003);
+    for (int i = 0; i < 6; i++) {
+      vec3 probe = start + lead * reach;
+      if (probe.z <= clipPlanes.x) break;
+      hitUV = .5 + probe.xy / (2. * probe.z * viewPlane);
+      if (any(lessThan(hitUV, texelSize)) || any(greaterThan(hitUV, 1. - texelSize))) break;
+      float gap = probe.z - depthAt(hitUV);
+      float thickness = min(.38, .08 + reach * .23);
+      float separated = smoothstep(.018 + .003 * depth, .037 + .003 * depth, gap);
+      float hit = separated * (1. - smoothstep(.50 * thickness, thickness, gap));
+      shadow = max(shadow, hit * (1. - .65 * smoothstep(.14, 1.25, reach)));
+      reach = reach * 1.55 + .032;
+    }
+    vec2 border = min(hitUV, 1. - hitUV);
+    float edge = smoothstep(.0, .044, min(border.x, border.y));
+    return 1. - strength * edge * shadow * .37;
+  }
+  #endif
 
   /**
    * Horizon-style occlusion in a 0.8 m contact shell. A spun six-direction
@@ -254,8 +289,16 @@ const fragmentShader = /* glsl */ `
   }
 
   vec3 haze(vec3 dir) {
+    #ifdef REPLICA_RADIANCE
+      vec2 uv = vec2(.5 + atan(dir.z, dir.x) * .159154943,
+        .5 + asin(clamp(dir.y, .0, 1.)) * .318309886);
+      vec3 air = texture2D(skyRadiance, uv).rgb;
+      air /= 1. + .48 * max(max(air.r, air.g), air.b);
+      return mix(hazeColor, air, .61);
+    #else
     float toward = max(dot(dir, sunDir), 0.);
     return hazeColor + sunTint * (.55 * pow(toward, 6.) + .9 * pow(toward, 42.));
+    #endif
   }
 
   /** Edge-directed four-tap filter for the aliased silhouette detail. */
@@ -291,6 +334,9 @@ const fragmentShader = /* glsl */ `
       #endif
       vec3 dir = viewRay(screenUv * 2. - 1.);
       float distance = depth / max(dot(dir, cameraForward), .15);
+      #ifdef REPLICA_RADIANCE
+        center *= solarContact(depth, dir);
+      #endif
       // Aerial perspective: exponential height fog plus forward scattering
       // toward the sun, so the horizon reads as air rather than a wash.
       float air = 1. - exp(-airMass(dir, distance));
@@ -315,14 +361,16 @@ const fragmentShader = /* glsl */ `
         center *= 1. - min(.31, corners * .215) * (1. - smoothstep(33., 80., depth));
       }
 
-      // The player and the next junction stay sharp. Blend distant samples
-      // within their own depth band to keep thin silhouettes and HUD safe.
+      // The replica already filters surfaces at the material level. Keep
+      // lane paint, roof edges and foliage sharp through the aerial composite.
+      #ifndef REPLICA_RADIANCE
       if (depth > 58.0) {
         vec4 weights = 1. - smoothstep(1.0, min(12.0, 1.1 + depth * .095), abs(vec4(da, db, dc, dd) - depth));
         vec3 softened = (center + ca * weights.x + cb * weights.y + cc * weights.z + cd * weights.w) /
           (1.0 + dot(weights, vec4(1.0)));
         center = mix(center, softened, smoothstep(58.0, 195.0, depth) * .31);
       }
+      #endif
 
       float grey = dot(center, vec3(.2126, .7152, .0722));
       float highlights = smoothstep(.19, .86, grey);
@@ -388,6 +436,7 @@ export class WorldPostFX {
   /** The GTAO module loads on first use (High/Ultra); until then the contact AO stands in. */
   private occlusionLoad?: Promise<void>;
   private occlusionFailed = false;
+  private replicaRadiance?: Texture;
   private probeSweep = 0;
   private probeSweeps = 0;
 
@@ -396,11 +445,12 @@ export class WorldPostFX {
   /** Air and sky state for the composite, refreshed by the weather system each frame. */
   setAtmosphere(state: { sunDirection: Vector3; sunTint: Color; haze: Color;
     density?: number; height?: number; falloff?: number; grade?: number; antialias?: number; contact?: number;
-    wet?: number; realism?: RealismBudget }) {
+    wet?: number; realism?: RealismBudget; replicaRadiance?: Texture; softwareOcclusion?: number }) {
+    this.replicaRadiance = state.replicaRadiance;
     if (state.wet !== undefined) this.wetness.value = Math.max(0, Math.min(1, state.wet));
     if (state.realism) {
       const tier = state.realism.tier;
-      this.occlusionSamples = state.realism.ambientOcclusion ? 16 : tier >= 2 ? 8 : 0;
+      this.occlusionSamples = state.softwareOcclusion ?? (state.realism.ambientOcclusion ? 16 : tier >= 2 ? 8 : 0);
       this.wetMirror = tier >= 3;
       // High/Ultra: the world's materials compile with the local probe term
       // from the start (weight 0 until the cube is ready).
@@ -442,6 +492,7 @@ export class WorldPostFX {
         aoStrength: this.aoStrength,
         contactBoost: this.atmosphere.contact,
         gtaoMap: { value: null }, wetness: this.wetness,
+        skyRadiance: { value: null },
       },
       depthTest: false, depthWrite: false, fog: false,
       vertexShader: /* glsl */ `
@@ -479,11 +530,15 @@ export class WorldPostFX {
     const occlusion = this.occlusionSamples > 0 && this.aoStrength.value > 0 && this.loadOcclusion();
     const mirror = this.wetMirror && this.wetness.value > .04;
     const material = pass.mesh.material, defines = material.defines;
-    if (('GTAO' in defines) !== occlusion || ('WET_SSR' in defines) !== mirror) {
+    const radiance = this.replicaRadiance;
+    if (('GTAO' in defines) !== occlusion || ('WET_SSR' in defines) !== mirror ||
+        ('REPLICA_RADIANCE' in defines) !== !!radiance) {
       if (occlusion) defines.GTAO = ''; else delete defines.GTAO;
       if (mirror) defines.WET_SSR = ''; else delete defines.WET_SSR;
+      if (radiance) defines.REPLICA_RADIANCE = ''; else delete defines.REPLICA_RADIANCE;
       material.needsUpdate = true;
     }
+    material.uniforms.skyRadiance.value = radiance ?? null;
     const size = renderer.getDrawingBufferSize(this.canvasSize);
     const width = Math.max(1, Math.round(size.x));
     const height = Math.max(1, Math.round(size.y));

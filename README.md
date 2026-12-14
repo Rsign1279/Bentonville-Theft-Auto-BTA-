@@ -123,7 +123,7 @@ onto the dock or a public pool deck. [Controls, tests and screenshots](docs/SOLI
 
 The branch includes a replica mode using Rahul Viswanath's pinned Bentonville-3d streaming release. After staging the verified package, choose **Settings → World map → Bentonville replica**, or open the local game with `?map=replica`. The two maps have separate saves. Use **F** to enter and leave buildings and **E** to board vehicles. In replica cars, **X** requests takeoff or landing. Aircraft and flying cars use **W/S** for throttle and brake, **A/D** to steer, **Space** to climb, and **Shift** to descend. [Package setup and source rights](docs/REPLICA-PACKAGE.md)
 
-The replica now includes layered native canopy, higher-detail ground and building finishes, parked vehicle upgrades, and updated lighting. High and Ultra enable the richer art. Auto Low uses compact software render settings. [Matched views, scores, and performance](docs/REPLICA-REALISM-PASS-2.md) · [Public release status](docs/REPLICA-PUBLIC-RELEASE.md)
+The replica includes layered native canopy, higher-detail ground and building finishes, and detailed parked vehicles. High and Ultra use the procedural HDR atmosphere for the sky and reflections. Auto Low uses compact software rendering. [Matched views, scores, and performance](docs/REPLICA-REALISM-PASS-6.md) · [Public release status](docs/REPLICA-PUBLIC-RELEASE.md)
 
 Realism pass 3 adds projected aerial road and parking surfaces, varied roofs, fitted house fronts, neutral sidewalks, and updated sky, water and trees. [Twelve matched views and driving mean and p95](docs/REPLICA-REALISM-PASS-3.md)
 
