@@ -90,6 +90,7 @@ export class SkinnedActors implements SkinnedActorsHook {
   private frame=0;
   private visible=true;
   private disposed=false;
+  private playerDrawn=false;
   private readonly blobs:T.InstancedMesh;
   private readonly wardrobe?:ReplicaWardrobe;
   private readonly wardrobeAnchor:AnchorPose={x:0,y:0,z:0,yaw:0,pitch:0,roll:0};
@@ -153,17 +154,19 @@ export class SkinnedActors implements SkinnedActorsHook {
     this.eye.setFromMatrixPosition(camera.matrixWorld);
     this.frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     this.assigner.begin();
+    this.playerDrawn=false;
     this.blobCount=0;
     this.wardrobe?.begin();
   }
 
   /** Records a candidate for key; returns its rig when this person owns one this frame. */
-  private claim(key:ActorKey,x:number,y:number,z:number,cls:SlotClass,data:Pending|undefined){
+  private claim(key:ActorKey,x:number,y:number,z:number,cls:SlotClass,data:Pending|undefined,visibleOnly=false){
     if(!this.assets||!this.visible)return undefined;
     const distance=Math.hypot(x-this.eye.x,y+1-this.eye.y,z-this.eye.z);
-    if(cls!==0&&distance>this.limits.lod1Range*1.25)return undefined;
+    if((cls!==0||visibleOnly)&&distance>this.limits.lod1Range*1.25)return undefined;
     sphere.center.set(x,y+.9,z);
     const inView=this.frustum.intersectsSphere(sphere);
+    if(visibleOnly&&!inView)return undefined;
     const slot=this.assigner.claim(key,distance,cls,inView,data);
     if(slot<0)return undefined;
     const rig=this.rigs[slot];
@@ -236,11 +239,26 @@ export class SkinnedActors implements SkinnedActorsHook {
   drawPlayer(player:Player,gait:PlayerRig){
     const driver=this.playerDriver;
     if(!driver||!player.active||player.rider)return false;
-    const claimed=this.claim(player,gait.x,gait.y,gait.z,0,{ped:player});
+    const software=!!this.context.ambientOnly;
+    if(software&&!this.budget.characters.playerRig)return false;
+    const look=gait.appearance;
+    // The baked leads cover short and long hair. Keep the styled primitive
+    // silhouettes for custom avatar curls or tied hair on the software path.
+    if(software&&(look.hairStyle==='curly'||look.hairStyle==='tied'))return false;
+    const claimed=this.claim(player,gait.x,gait.y,gait.z,0,{ped:player},software);
     if(!claimed)return false;
     const {rig}=claimed;
     const drawn=driver.draw(rig,player,gait,rig.drawnFrame===this.frame-1?this.dt:0,this.time);
-    if(drawn)rig.drawnFrame=this.frame;
+    if(drawn){
+      rig.drawnFrame=this.frame;this.playerDrawn=true;
+      if(this.wardrobe){
+        const scale=rig.appearance?.scale??1;
+        if(look.backpack!==false&&rig.anchor('spine_03',this.wardrobeAnchor))
+          this.wardrobe.add(this.wardrobeAnchor,scale,0,look.pack);
+        if((look.hairStyle===undefined||look.hairStyle==='cap')&&rig.anchor('head',this.wardrobeAnchor))
+          this.wardrobe.addLeadCap(this.wardrobeAnchor,scale,look.cap);
+      }
+    }
     return drawn;
   }
 
@@ -323,7 +341,7 @@ export class SkinnedActors implements SkinnedActorsHook {
   stats():SkinnedActorsStats{
     let lod0=0,lod1=0;
     for(const rig of this.rigs)if(rig?.group.visible){if(rig.lod===0)lod0++;else lod1++}
-    return {ready:!!this.assets,slots:this.limits.slots,claimed:lod0+lod1,lod0,lod1,
+    return {ready:!!this.assets,slots:this.limits.slots,claimed:lod0+lod1,lod0,lod1,player:this.visible&&this.playerDrawn,
       ragdolls:this.ragdoll?.active??0,bytesLoaded:this.loader.bytes};
   }
 
@@ -345,11 +363,10 @@ export class SkinnedActors implements SkinnedActorsHook {
 
 export function createSkinnedActors(context:SkinnedActorsContext):SkinnedActorsHook{
   const actors=new SkinnedActors(context);
-  if(context.ambientOnly)return actors;
-  actors.setRagdoll(createRagdolls({ground:(x,z,ceiling)=>context.ground(x,z,ceiling),person:rig=>{
+  if(!context.ambientOnly)actors.setRagdoll(createRagdolls({ground:(x,z,ceiling)=>context.ground(x,z,ceiling),person:rig=>{
     const key=actors.ownerOf(rig);
     return typeof key==='object'&&key!==null&&'stun' in key?key as Ped:undefined;
   }}));
-  actors.setPlayerDriver(createPlayerDriver(()=>actors.variants));
+  if(context.replica||!context.ambientOnly)actors.setPlayerDriver(createPlayerDriver(()=>actors.variants));
   return actors;
 }

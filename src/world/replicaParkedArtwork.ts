@@ -4,15 +4,38 @@ import {
 } from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {sunState} from '../core/sunState';
-import {bodyStyles,createCompactVehicleShell,createCurbVehicleShell,vehicleFasciaDepth,type VehicleShellKind} from '../entities/vehicleShells';
+import type {Vehicle} from '../entities/vehicle';
+import {bodyStyles,createCompactPickupShell,createCompactVehicleShell,createCurbVehicleShell,vehicleFasciaDepth} from '../entities/vehicleShells';
 import type {ParkedActor} from './replicaParked';
 
-const variants=['Courier','Wagon','Sprint'] as const;
+const streetBodies=['Courier','Wagon','Sprint'] as const;
+const variants=[...streetBodies,'GT','Pickup'] as const;
 export type ParkedBodyKind=typeof variants[number];
 type BodyKind=ParkedBodyKind;
 const clusterSide=46;
 export type ParkedAppearance=Pick<ParkedActor,'id'|'x'|'y'|'z'|'yaw'|'color'>;
 type GroundSupport=(x:number,z:number,ceiling:number)=>number|undefined;
+
+function shapeFor(kind:BodyKind){return bodyStyles[kind==='Pickup'?'Wagon':kind]}
+
+function parkedKind(id:number):BodyKind{
+  const body=streetBodies[(id*7+Math.floor(id/9))%streetBodies.length];
+  // Keep most of the original mix. Replace a consistent share of wagons and
+  // sports saloons with short-cab utility trucks and lower two-door cars.
+  if(body==='Wagon'&&id%4===0)return 'Pickup';
+  if(body==='Sprint'&&id%4===1)return 'GT';
+  return body;
+}
+
+const leasedBodies=new WeakMap<Vehicle,BodyKind>();
+
+/** The active lease can reuse the stationary body without changing its chassis. */
+export function setParkedVehicleBody(vehicle:Vehicle,id?:number){
+  if(id===undefined)leasedBodies.delete(vehicle);
+  else leasedBodies.set(vehicle,parkedKind(id));
+}
+
+export const parkedVehicleBody=(vehicle:Vehicle)=>leasedBodies.get(vehicle);
 
 type DetailedShell = { build:()=>BufferGeometry; geometry?:BufferGeometry };
 const detailedShells=new Map<BodyKind,DetailedShell>();
@@ -54,13 +77,15 @@ function wheelSpoke(gauge:number){
 }
 
 /** Original CC0 street-car fittings, merged into the curved existing shell. */
-export function parkedCarGeometry(kind:VehicleShellKind,detailed=true){
-  const style=bodyStyles[kind];
+export function parkedCarGeometry(kind:BodyKind,detailed=true){
+  const pickup=kind==='Pickup';
+  const style=shapeFor(kind);
   const {width,length,belt}=style;
-  const parts=[addFinish(detailed?createCurbVehicleShell(kind):createCompactVehicleShell(kind))];
+  const parts=[addFinish(pickup?createCompactPickupShell(detailed):
+    detailed?createCurbVehicleShell(kind):createCompactVehicleShell(kind))];
   const box=(w:number,h:number,d:number,x:number,y:number,z:number,s:number,turn=0)=>
     parts.push(surface(new BoxGeometry(w,h,d).rotateY(turn).translate(x,y,z),s));
-  const fascia=(x:number,front:boolean)=>vehicleFasciaDepth(kind,x,front);
+  const fascia=(x:number,front:boolean)=>vehicleFasciaDepth(pickup?'Wagon':kind,x,front);
   const corner=width*.328;
   const center=width*.489;
   box(width*.62,.13,.045,0,belt-.32,fascia(0,true)+.005,4);
@@ -68,6 +93,14 @@ export function parkedCarGeometry(kind:VehicleShellKind,detailed=true){
   box(.30,.105,.023,0,belt-.305,fascia(0,false)-.019,4);
   if(detailed)box(.253,.070,.013,0,belt-.306,fascia(0,false)-.035,3);
   box(width*.74,.052,.041,0,belt-.334,fascia(0,false)+.003,2);
+  if(pickup){
+    // The lower-polygon model carries a dark ribbed load bed between raised
+    // painted sides, so it remains identifiable from along the road or above.
+    parts.push(surface(new PlaneGeometry(width*.69,1.30).rotateX(-Math.PI/2).translate(0,belt+.056,-1.425),8));
+    for(const side of [-1,1])box(.098,.15,1.39,side*width*.374,belt+.066,-1.44,0);
+    box(width*.805,.139,.079,0,belt+.071,-2.14,0);
+    if(detailed)for(const x of [-.49,-.29,-.10,.10,.29,.49])box(.031,.007,1.235,x,belt+.061,-1.44,2);
+  }
   for(const side of [-1,1]){
     const turn=side*.13;
     const lensX=side*corner;
@@ -284,7 +317,7 @@ export class ReplicaParkedArtwork<T extends ParkedAppearance=ParkedActor> {
         const pose=parkedGroundPose(actor,1.72+(actor.id%5)*.026,4.12+(actor.id%4)*.062,support);
         if(pose)this.grounded.set(actor.id,pose);
       }
-      const kind=variants[(actor.id*7+Math.floor(actor.id/9))%variants.length];
+      const kind=parkedKind(actor.id);
       const key=`${kind}:${Math.floor(actor.x/clusterSide)}:${Math.floor(actor.z/clusterSide)}`;
       const bucket=buckets.get(key)??{actors:[],kind};
       bucket.actors.push(actor);
@@ -319,12 +352,12 @@ export class ReplicaParkedArtwork<T extends ParkedAppearance=ParkedActor> {
     if(!visible)return;
     this.shadows.count=0;
     for(const {mesh,actors,kind} of this.clusters){
-      const shape=bodyStyles[kind];
+      const shape=shapeFor(kind);
       let count=0;
       for(const actor of actors){
         if(absent.has(actor.id))continue;
         const length=4.12+(actor.id%4)*.062;
-        const height=kind==='Wagon'?.98:1.01;
+        const height=(kind==='Wagon'||kind==='Pickup')?.98:1.01;
         const width=1.72+(actor.id%5)*.026;
         const parked=this.grounded.get(actor.id);
         if(parked)this.matrix.copy(parked);
@@ -359,13 +392,12 @@ export class ReplicaParkedArtwork<T extends ParkedAppearance=ParkedActor> {
     for(const {mesh,actors,kind,center,near,medium} of this.clusters){
       const dx=x-center.x,dy=y-center.y,dz=z-center.z;
       const entry=detailedShells.get(kind),rangeSquared=dx*dx+dy*dy+dz*dz;
-      // Individual cars close to the eye receive the actual body, wheels and
-      // modelled trim. A higher aerial eye and neighborhoods behind them use
-      // the same bounded procedural LODs as before.
-      const detailLimit=entry?.geometry===mesh.geometry?30:25;
-      const nearLimit=mesh.geometry===near?48:40;
+      // Cars along the nearest part of the block receive the actual body,
+      // wheels and trim. Flyovers and farther streets use the compact shells.
+      const detailLimit=entry?.geometry===mesh.geometry?36:31;
+      const nearLimit=mesh.geometry===near?60:52;
       const detailSquared=detailLimit*detailLimit;
-      const close=entry&&(rangeSquared<detailSquared||(rangeSquared<54**2&&
+      const close=entry&&Math.abs(dy)<24&&(rangeSquared<detailSquared||(rangeSquared<48**2&&
         actors.some(actor=>(x-actor.x)**2+(y-actor.y)**2+(z-actor.z)**2<detailSquared)));
       const selected=entry&&close?
         (entry.geometry??=entry.build()):rangeSquared<nearLimit*nearLimit?near:medium;

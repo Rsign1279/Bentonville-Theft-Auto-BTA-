@@ -3,9 +3,11 @@ import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 import {fileURLToPath} from 'node:url';
 import {build} from 'esbuild';
-import {Scene} from 'three';
+import {BufferGeometry, Float32BufferAttribute, Group, Matrix4, Mesh, MeshStandardMaterial,
+  PlaneGeometry, Scene, Vector3} from 'three';
 
-const entries = ['replicaStreetDressing','replicaStreetFurnitureArt','replicaStreetAprons','replicaMarketParking','replicaPublicRealm'];
+const entries = ['replicaStreetDressing','replicaStreetFurnitureArt','replicaStreetAprons','replicaMarketParking',
+  'replicaPublicRealm','replicaCorridorFacades'];
 const {outputFiles:[bundle]} = await build({
   stdin:{contents:entries.map(path=>`export * from './src/world/${path}'`).join(';'),
     resolveDir:fileURLToPath(new URL('..',import.meta.url))},
@@ -15,7 +17,8 @@ const {outputFiles:[bundle]} = await build({
   }}],
 });
 const {replicaStreetDressingSites,ReplicaStreetDressing,replicaFurnitureGeometry,replicaDressingKinds,replicaApronGeometry,
-  replicaMarketParking,replicaMarketFrontage,marketVehicleWidth,marketVehicleLength,replicaPublicRealm}=
+  replicaMarketParking,replicaMarketFrontage,marketVehicleWidth,marketVehicleLength,replicaPublicRealm,
+  buildReplicaCorridorFacades}=
   await import('data:text/javascript;base64,'+Buffer.from(bundle.contents).toString('base64'));
 
 const tile={id:'0_0',i:0,j:0};
@@ -225,5 +228,131 @@ test('new public walks, curbs and parking stay outside both corridors’ motor l
     assert.equal(replicaPublicRealm(nav,realm,focus,()=>43,()=>false),undefined);
     block.geometry.dispose();
     away.geometry.dispose();
+  }
+});
+
+test('additional corridor blocks use side space and preserve the original foreground layouts',async t=>{
+  const base=new URL('../public/replica/v1/',import.meta.url);
+  const layouts=[
+    ['1_0','marketOpposite',{x:1350,z:-20},[1400,13]],
+    ['-1_-1','neighborhoodNorth',{x:-809,z:-1178},[-808,-1321]],
+    ['0_-1','downtownEast',{x:553.48,z:-905.43},[590,-980]],
+  ];
+  let manifest;
+  try{manifest=JSON.parse(await readFile(new URL('manifest.json',base),'utf8'));}
+  catch(error){if(error.code==='ENOENT')return t.skip('Replica archive not staged');throw error;}
+  for(const [id,realm,eye,focus] of layouts){
+    const tile=manifest.tiles.find(candidate=>candidate.id===id), nav=JSON.parse(await readFile(new URL(tile.data,base),'utf8'));
+    const marks=replicaPublicRealm(nav,realm,eye,()=>43,()=>true);
+    assert.ok(marks&&marks.geometry.index.count>96,realm);
+    assert.ok(marks.geometry.index.count<7000,realm);
+    const streets=nav.roads.filter(road=>[road.a,road.b].some(([x,z])=>dist({x,z},...focus)<180));
+    const positions=marks.geometry.getAttribute('position');
+    for(let i=0;i<positions.count;i++)for(const {a:[ax,az],b:[bx,bz],width} of streets){
+      const x=positions.getX(i), z=positions.getZ(i);
+      const dx=bx-ax,dz=bz-az;
+      const u=Math.min(1,Math.max(0,((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz||1)));
+      assert.ok(Math.hypot(x-ax-u*dx,z-az-u*dz)>width*.5,realm+' lane clearance');
+    }
+    const sites=replicaStreetDressingSites(nav,manifest.origin,tile,manifest.size).filter(site=>site.extended);
+    assert.ok(sites.length>=4,realm);
+    assert.ok(sites.every(site=>site.tier===2),realm+' skips Low');
+    marks.geometry.dispose();
+  }
+});
+
+test('mid-block façade batches retain survey faces and leave registered storefront entrances open',()=>{
+  const scene=new Group();
+  const geometry=new PlaneGeometry(24,3.8);
+  const wall=new Mesh(geometry,new MeshStandardMaterial());
+  wall.userData.group='buildings';
+  wall.position.set(1408,45.8,20.7);
+  wall.rotation.y=Math.PI;
+  scene.add(wall);
+  scene.updateMatrixWorld(true);
+  const coordinates=Array.from(geometry.getAttribute('position').array), indices=Array.from(geometry.index.array);
+  const sources=[{mesh:wall,finish:'metal'}];
+  const clear=buildReplicaCorridorFacades(scene,sources,[]);
+  const frames=clear.getObjectByName('Modulated glass on 8th Street');
+  const transform=new Matrix4(), center=new Vector3();
+  frames.getMatrixAt(0,transform);
+  center.setFromMatrixPosition(transform);
+  assert.ok(center.z<20.7&&center.z>20.3,'glass sits outboard of the survey facade');
+  const entrance={point:[center.x,44,20.7],width:1.16};
+  const reserved=buildReplicaCorridorFacades(scene,sources,[entrance]);
+  const panes=reserved.getObjectByName('Modulated glass on 8th Street');
+  assert.ok(panes.count<frames.count,'door-width space has no pane');
+  for(let i=0;i<panes.count;i++){
+    panes.getMatrixAt(i,transform);
+    assert.ok(Math.abs(new Vector3().setFromMatrixPosition(transform).x-center.x)>1.5);
+  }
+  assert.deepEqual(Array.from(wall.geometry.getAttribute('position').array),coordinates);
+  assert.deepEqual(Array.from(wall.geometry.index.array),indices);
+  wall.userData.group='landmarks';
+  assert.equal(buildReplicaCorridorFacades(scene,sources,[]),undefined,'preserves registered landmark fixes');
+  for(const group of [clear,reserved])for(const mesh of group.children){
+    mesh.geometry.dispose();
+    mesh.material.dispose();
+  }
+  geometry.dispose();
+  wall.material.dispose();
+});
+
+test('the staged 8th Street and Central Avenue survey walls receive visible fascia on a two-draw budget',async t=>{
+  const archive=new URL('../public/replica/v1/',import.meta.url);
+  for(const [id,name] of [['1_0','Buildings 120'],['0_-1','Buildings 111']]){
+    let bytes;
+    try{bytes=await readFile(new URL('tiles/'+id+'.glb',archive));}
+    catch(error){if(error.code==='ENOENT')return t.skip('Replica archive not staged');throw error;}
+    const jsonLength=bytes.readUInt32LE(12), dataAt=28+jsonLength;
+    const document=JSON.parse(bytes.subarray(20,20+jsonLength));
+    const values=(index,columns)=>{
+      const a=document.accessors[index],v=document.bufferViews[a.bufferView];
+      const base=dataAt+(v.byteOffset??0)+(a.byteOffset??0), width=a.componentType===5123?2:4;
+      const stride=v.byteStride??columns*width;
+      const load=a.componentType===5123?'readUInt16LE':a.componentType===5125?'readUInt32LE':'readFloatLE';
+      return Array.from({length:a.count*columns},(_,i)=>bytes[load](
+        base+Math.floor(i/columns)*stride+i%columns*width));
+    };
+    const world=new Group(), sources=[];
+    for(const node of document.nodes.filter(node=>node.mesh!==undefined&&
+      (node.name===name&&node.extras?.group==='buildings'||id==='1_0'&&node.extras?.group==='new_shells'))){
+      for(const p of document.meshes[node.mesh].primitives){
+        const materialName=document.materials[p.material].name, source=node.extras.group;
+        if(source==='buildings'?materialName!=='Facade and footing':!['Painted lap siding','Running bond brick'].includes(materialName))continue;
+        const geometry=new BufferGeometry();
+        geometry.setAttribute('position',new Float32BufferAttribute(values(p.attributes.POSITION,3),3));
+        geometry.setIndex(values(p.indices,1));
+        const mesh=new Mesh(geometry,new MeshStandardMaterial());
+        mesh.userData.group=source;
+        mesh.material.name=materialName;
+        world.add(mesh);
+        if(source==='buildings')sources.push({mesh,finish:'brick'});
+      }
+    }
+    world.updateMatrixWorld(true);
+    const {doors}=JSON.parse(await readFile(new URL('navigation/'+id+'.json',archive),'utf8'));
+    const installed=buildReplicaCorridorFacades(world,sources,doors);
+    assert.ok(installed&&installed.children.length<=(id==='1_0'?2:1),id);
+    assert.ok(installed.children[0].count>=12&&installed.children[0].count<700,id);
+    if(id==='1_0'){
+      assert.ok(installed.getObjectByName('Modulated glass on 8th Street').count>=8);
+      const frames=installed.children[0], matrix=new Matrix4(), position=new Vector3(), scale=new Vector3();
+      let headers=0;
+      for(let i=0;i<frames.count;i++){
+        frames.getMatrixAt(i,matrix);
+        position.setFromMatrixPosition(matrix);
+        scale.setFromMatrixScale(matrix);
+        if(position.x>1398&&position.x<1422&&position.z<-40&&position.z>-58&&scale.z>.8){
+          assert.ok(position.y-scale.y*.5>45.7,'the mounted canopy leaves headroom on the Market walk');
+          headers++;
+        }
+      }
+      assert.ok(headers>=3,'the left service-lane façade receives its own visible canopy');
+    }
+    for(const mesh of [...world.children,...installed.children]){
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+    }
   }
 });

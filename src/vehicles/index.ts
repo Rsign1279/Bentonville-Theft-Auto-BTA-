@@ -18,7 +18,7 @@ import {kindCapacity,kindSets,wheelSets,type KindSets,type WheelSet} from './bod
 import {Lamp,lampMask,steerFromYawRate} from './lamps';
 import {createCarMaterial} from './paint';
 import {parkedModelGeometry} from './parked';
-import {registerDetailedParkedShell} from '../world/replicaParkedArtwork';
+import {parkedVehicleBody,registerDetailedParkedShell} from '../world/replicaParkedArtwork';
 
 /** Patrol livery: the paint Vehicle.draw passes is the light colour; the dark panels are this. */
 const patrolDark=0x263747;
@@ -76,7 +76,7 @@ export class VehicleBodies implements VehicleBodiesHook {
   private readonly euler=new T.Euler(0,0,0,'YXZ');
   private readonly quaternion=new T.Quaternion();
   private readonly position=new T.Vector3();
-  private readonly unit=new T.Vector3(1,1,1);
+  private readonly bodyScale=new T.Vector3(1,1,1);
   private readonly paint=new T.Color();
   private readonly paint2=new T.Color();
   private readonly pads:T.InstancedMesh;
@@ -146,7 +146,7 @@ export class VehicleBodies implements VehicleBodiesHook {
       await Promise.all([wheel,...kinds]);
       const tyres=this.wheels?.[1].mesh.geometry;
       if(this.replica&&!this.disposed&&tyres){
-        for(const kind of ['Courier','Wagon','Sprint'] as const){
+        for(const kind of ['Courier','Wagon','Sprint','GT','Pickup'] as const){
           const body=this.kinds.get(kind)?.geometry;
           if(body)this.parkedCleanup.push(registerDetailedParkedShell(kind,()=>parkedModelGeometry(body,tyres)));
         }
@@ -194,7 +194,10 @@ export class VehicleBodies implements VehicleBodiesHook {
     const kind=vehicle.kind;
     if(this.disposed||kind==='Bike'||!isBodyKind(kind)||vehicle.police&&kind!=='Patrol')return false;
     const pickup=kind==='Wagon'&&this.pickup(vehicle)&&this.kinds.has('Pickup');
-    const sets=this.kinds.get(pickup?'Pickup':kind),wheels=this.wheels;
+    const parked=this.replica?parkedVehicleBody(vehicle):undefined;
+    const wearingParkedBody=parked!==undefined&&this.kinds.has(parked);
+    const model=wearingParkedBody?parked:pickup?'Pickup':kind;
+    const sets=this.kinds.get(model),wheels=this.wheels;
     const key=this.key(vehicle);
     const distance=Math.hypot(pose.x-this.eye.x,pose.z-this.eye.z);
     const lod=this.assigner.request(key,distance,vehicle.occupied?0:1,!!sets&&!!wheels);
@@ -207,7 +210,12 @@ export class VehicleBodies implements VehicleBodiesHook {
     this.euler.set(pose.pitch,pose.yaw,pose.roll,'YXZ');
     this.quaternion.setFromEuler(this.euler);
     this.position.set(pose.x,pose.bodyHeight,pose.z);
-    this.body.compose(this.position,this.quaternion,this.unit);
+    this.bodyScale.set(1,1,1);
+    if(wearingParkedBody&&model!==kind){
+      const chassis=bodyStyles[kind],body=bodyStyles[chassisOf(model)];
+      this.bodyScale.set(chassis.width/body.width,1,chassis.length/body.length);
+    }
+    this.body.compose(this.position,this.quaternion,this.bodyScale);
 
     // Steering: the physics wheel angle for driven cars; for AI cars, the
     // angle that matches how fast their path turns.
@@ -243,7 +251,7 @@ export class VehicleBodies implements VehicleBodiesHook {
     if(this.padCount<this.pads.instanceMatrix.count){
       const b=manifest.bounds;
       this.padQuaternion.setFromAxisAngle(VehicleBodies.yAxis,pose.yaw);
-      this.padScale.set((b.max[0]-b.min[0])*1.06,1,(b.max[2]-b.min[2])*1.0);
+      this.padScale.set((b.max[0]-b.min[0])*1.06*this.bodyScale.x,1,(b.max[2]-b.min[2])*this.bodyScale.z);
       this.position.set(pose.x,pose.bodyHeight+.02,pose.z);
       this.padMatrix.compose(this.position,this.padQuaternion,this.padScale);
       this.pads.setMatrixAt(this.padCount++,this.padMatrix);

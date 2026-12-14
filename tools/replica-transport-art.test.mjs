@@ -206,6 +206,26 @@ test('curved parked models have turned rims, textured-finish channels and compac
   }
 });
 
+test('a compact parked pickup has a short cab and a distinct open dark bed',()=>{
+  const pickup=parkedCarGeometry('Pickup',false),wagon=parkedCarGeometry('Wagon',false);
+  const roofAtRear=geometry=>{
+    const positions=geometry.getAttribute('position');
+    let max=-Infinity;
+    for(let i=0;i<positions.count;i++)if(positions.getZ(i)<-1.25&&Math.abs(positions.getX(i))<.65)
+      max=Math.max(max,positions.getY(i));
+    return max;
+  };
+  try {
+    assert.ok(roofAtRear(wagon)-roofAtRear(pickup)>.40);
+    assert.ok(pickup.getAttribute('surfaceStyle').array.includes(8),'the bed has its own dark material band');
+    assert.ok(pickup.index.count<wagon.index.count+144,'compact bed hardware stays bounded');
+    assert.ok(pickup.boundingBox.min.y>=0);
+  } finally {
+    pickup.dispose();
+    wagon.dispose();
+  }
+});
+
 test('parked artwork keeps a surveyed position through LOD swaps and leases',()=>{
   const car={id:19,x:210,y:44,z:-180,yaw:Math.PI/2,color:0x99abaa};
   const art=new ReplicaParkedArtwork([car]);

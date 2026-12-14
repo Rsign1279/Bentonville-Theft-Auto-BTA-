@@ -106,7 +106,7 @@ export type RiderAnchors=Readonly<{
 }>;
 
 export type SkinnedActorsStats=Readonly<{
-  ready:boolean;slots:number;claimed:number;lod0:number;lod1:number;ragdolls:number;bytesLoaded:number;
+  ready:boolean;slots:number;claimed:number;lod0:number;lod1:number;player:boolean;ragdolls:number;bytesLoaded:number;
 }>;
 export type VehicleBodiesStats=Readonly<{ready:boolean;lod0:number;lod1:number;bytesLoaded:number}>;
 export type LocalProbeStats=Readonly<{size:number;facesPerFrame:number;far:number;facesRendered:number}>;

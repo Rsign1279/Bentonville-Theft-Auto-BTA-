@@ -5,7 +5,7 @@ import {
 import type { Tile } from './BentonvilleStream';
 import { replicaTreeAtlas, treeRandom } from './replicaTreeAtlas';
 
-import { bakeLandCover, clamp, creekAt, edgeOf, extent, feather, fieldNoise, landCoverSize, wooded,
+import { bakeLandCover, clamp, creekAt, edgeOf, extent, feather, fieldHedgeTrees, fieldNoise, landCoverSize, wooded,
   type Area } from './replicaAerialLandCover';
 
 type Bounds = Readonly<Tile['bounds']>;
@@ -46,7 +46,7 @@ function prepareCountrysideTexture(group:Group,x:number,z:number,apron:Area){
 
 function countrysideMaterial(map:DataTexture,x:number,z:number){
   const material=new MeshLambertMaterial({map});
-  material.customProgramCacheKey=()=> 'replica-continuous-airfield-meadow-v2';
+  material.customProgramCacheKey=()=> 'replica-continuous-airfield-meadow-v3';
   material.onBeforeCompile=shader=>{
     shader.uniforms.countrysideOrigin={value:new Vector2(x,z)};
     shader.vertexShader=shader.vertexShader
@@ -74,7 +74,7 @@ function countrysideMaterial(map:DataTexture,x:number,z:number){
         vec2 uv=.5+.5*sign(coordinate)*sqrt(abs(coordinate));
         diffuseColor*=texture2D(map,uv);
         float pixel=max(fwidth(p.x),fwidth(p.y));
-        float flightGrain=mix(.5,countryCover(p*.31),1.0-smoothstep(.9,5.2,pixel));
+        float flightGrain=mix(.5,countryCover(p*.165),1.0-smoothstep(2.1,9.2,pixel));
         float grassGrain=mix(.5,countryGrain(floor(p*5.0)),1.0-smoothstep(.09,.49,pixel));
         float pasture=smoothstep(.021,.082,diffuseColor.g-diffuseColor.r);
         diffuseColor.rgb*= (.90+.16*flightGrain+.10*grassGrain);
@@ -225,7 +225,7 @@ export function buildArcadeAirfieldLandscape(x:number,z:number,ground:number,apr
     treeUvs.push(u0,v0,u1,v0,u1,v1,u0,v1);
     treeFaces.push(a,a+1,a+2,a,a+2,a+3);
   };
-  const plant=(gx:number,gz:number,scale:number)=>{
+  const plant=(gx:number,gz:number,scale:number,variant=random)=>{
     if(treeFaces.length+18>woodlandBudget*3||!clearFarmEdge(gx,gz,75))return;
     if(roads.some(({point,width,span,station})=>{
       const s=station(gx,gz);
@@ -233,7 +233,7 @@ export function buildArcadeAirfieldLandscape(x:number,z:number,ground:number,apr
       const [rx,rz]=point(s);
       return Math.hypot(gx-rx,gz-rz)<width*.5+6.5;
     }))return;
-    const species=Math.floor(random()*5),angle=random()*Math.PI;
+    const species=Math.floor(variant()*5),angle=variant()*Math.PI;
     const y=meshHeight(gx,gz);
     card(gx,y,gz,scale,species,angle,false);
     card(gx,y,gz,scale,species,angle+Math.PI*.5,false);
@@ -258,6 +258,8 @@ export function buildArcadeAirfieldLandscape(x:number,z:number,ground:number,apr
     plant(x+creekAt(vz)+drift,z+vz,4+random()*3.5);
     if(random()>.46)plant(x+creekAt(vz)-drift,z+vz+6,4.7+random()*4.3);
   }
+  const rowVariants=treeRandom(89921);
+  for(const tree of fieldHedgeTrees())plant(x+tree.x,z+tree.z,tree.scale,rowVariants);
   for(let dz=-extent.z+39;dz<extent.z;dz+=52)for(let dx=-extent.x+39;dx<extent.x;dx+=52){
     const cover=wooded(dx,dz);
     const hedge=Math.abs(dx-creekAt(dz))<34&&fieldNoise(dx-711,dz,115)>.47;

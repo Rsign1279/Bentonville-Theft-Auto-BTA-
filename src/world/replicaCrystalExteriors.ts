@@ -1,16 +1,17 @@
 import {
-  BoxGeometry, BufferAttribute, BufferGeometry, Color, DataTexture, DoubleSide, Group, IcosahedronGeometry,
+  BoxGeometry, BufferAttribute, BufferGeometry, Color, DataTexture, Group,
   InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, MeshPhysicalMaterial,
   MeshStandardMaterial, PlaneGeometry, Quaternion, RepeatWrapping, RGBAFormat, SRGBColorSpace,
   Vector3,
 } from 'three';
-import { isReplicaWaterSurface } from './replicaWaterOptics';
+import { registerReplicaCrystalGrounds } from './replicaCrystalGrounds';
+import { setReplicaCopperWeathering } from './replicaCrystalCopper';
 
 const lowerWall = 2.715;
 const upperWall = 21.444;
 const windowFloors = [10.532, 13.962, 17.392];
 const worldUp = new Vector3(0, 1, 0);
-const campusArt = new WeakMap<Group, Group>();
+const campusArt = new WeakMap<Group, (detailed: boolean) => void>();
 
 // Endpoints of the three surveyed brick wall runs facing the museum gardens.
 const brickRuns = [
@@ -71,37 +72,6 @@ function brickMaterial() {
     out[at] = out[at + 1] = out[at + 2] = value;
   });
   return new MeshStandardMaterial({name:'Museum fired-clay masonry', map, bumpMap, bumpScale:.021, roughness:.89});
-}
-
-function grassMaterial() {
-  const size = 256;
-  const map = texture(size, size, true, (x, y, out, at) => {
-    // Offset blades and small soil flecks filter down to a fine sward.
-    const blade = grain(x + Math.floor(y / 7), Math.floor(y / 3));
-    const drift = Math.sin(x * .196 + Math.sin(y * .122) * .8);
-    const field = (grain(x, y) - .5) * 13 + (blade - .5) * 49 + drift * 6;
-    out[at] = 110 + field;
-    out[at + 1] = 138 + field;
-    out[at + 2] = 72 + field * .81;
-  });
-  const material = new MeshStandardMaterial({
-    name:'Museum garden fescue', map, roughness:.97, emissive:0x465b34, emissiveIntensity:.24,
-  });
-  material.customProgramCacheKey = () => 'replica-museum-sward';
-  material.onBeforeCompile = shader => {
-    shader.vertexShader = 'varying vec2 swardPoint;\n' + shader.vertexShader.replace('#include <begin_vertex>',
-      '#include <begin_vertex>\n swardPoint = (modelMatrix * vec4(position, 1.)).xz;');
-    shader.fragmentShader = 'varying vec2 swardPoint;\n' + shader.fragmentShader.replace('#include <map_fragment>', [
-      'vec2 lawn = mat2(.954,.30,-.30,.954) * swardPoint;',
-      'vec3 blades = texture2D(map, lawn / 1.82).rgb;',
-      'float pitch = max(length(dFdx(lawn)), length(dFdy(lawn)));',
-      'float rows = cos(lawn.x * 1.13 + sin(lawn.y * .20) * .20);',
-      'float moisture = sin(lawn.x * .49 + lawn.y * .37) * cos(lawn.y * .61);',
-      'diffuseColor.rgb *= mix(blades, vec3(.156,.253,.071), smoothstep(.026,.15,pitch))',
-      '  * (1. + rows * .132 + moisture * .083);',
-    ].join('\n'));
-  };
-  return material;
 }
 
 function onRun(point: Vector3, run: typeof brickRuns[number], tolerance: number) {
@@ -227,98 +197,20 @@ function windowWall() {
   return group;
 }
 
-function bankDetail(source: Mesh) {
-  const positions = source.geometry.getAttribute('position'), index = source.geometry.getIndex();
-  const point = (i: number) => new Vector3().fromBufferAttribute(positions, i).applyMatrix4(source.matrixWorld);
-  const edges = new Map<string, { a:Vector3; b:Vector3; count:number }>();
-  const key = (v: Vector3) => Math.round(v.x * 40) + ':' + Math.round(v.z * 40);
-  for (let i = 0, count = index?.count ?? positions.count; i + 2 < count; i += 3) {
-    const corners = [0, 1, 2].map(offset => point(index?.getX(i + offset) ?? i + offset));
-    for (let j = 0; j < 3; j++) {
-      const a = corners[j], b = corners[(j + 1) % 3];
-      const id = [key(a), key(b)].sort().join('|');
-      const previous = edges.get(id);
-      if (previous) previous.count++;
-      else edges.set(id, {a, b, count:1});
-    }
-  }
-  const stones = new InstancedMesh(new IcosahedronGeometry(1, 0), new MeshStandardMaterial({
-    color:0xffffff, roughness:.90, flatShading:true,
-  }), 124);
-  stones.name = 'Limestone and river gravel at the museum waterline';
-  const reedGeometry = new BufferGeometry();
-  reedGeometry.setAttribute('position', new BufferAttribute(new Float32Array([
-    -.018, 0, 0, .031, .39, .046, .16, .67, .071, .022, 0, .02,
-    -.008, .0, -.028, -.070, .29, -.015, -.195, .56, .011, .023, 0, .010,
-  ]), 3));
-  reedGeometry.setIndex([0,1,3,1,2,3,4,6,5,4,7,6]);
-  reedGeometry.computeVertexNormals();
-  const reeds = new InstancedMesh(reedGeometry, new MeshStandardMaterial({roughness:.95, side:DoubleSide}), 126);
-  reeds.name = 'Short sedge pockets at the museum waterline';
-  const mat = new Matrix4(), place = new Vector3(), scale = new Vector3(), rotation = new Quaternion(), tint = new Color();
-  let count = 0, reedCount = 0;
-  for (const {a, b, count:seen} of edges.values()) {
-    if (seen !== 1) continue;
-    const segments = Math.floor(a.distanceTo(b) / .98);
-    for (let i = 0; i < segments && count < stones.count; i++) {
-      place.lerpVectors(a, b, (i + .5) / segments);
-      if (place.x < 1033 || place.x > 1077 || place.z < -2184 || place.z > -2111 || place.y > 7.8) continue;
-      const seed = grain(Math.floor(place.x * 7), Math.floor(place.z * 11));
-      if (seed < .2) continue;
-      const radius = .15 + seed * .34;
-      place.y += .05;
-      rotation.setFromAxisAngle(worldUp, seed * Math.PI * 2);
-      stones.setMatrixAt(count, mat.compose(place, rotation, scale.set(radius * 1.38, radius * .62, radius)));
-      stones.setColorAt(count++, tint.setHex(seed > .55 ? 0x988c74 : 0x6b6355).multiplyScalar(.82 + .24 * seed));
-      if (seed > .66 && reedCount + 4 <= reeds.count) {
-        for (let tuft = 0; tuft < 4; tuft++) {
-          const turn = seed * Math.PI * 2 + tuft * 2.4;
-          const start = new Vector3(place.x + Math.sin(turn) * .18, place.y - .08, place.z + Math.cos(turn) * .18);
-          rotation.setFromAxisAngle(worldUp, turn);
-          scale.set(.68 + seed * .29, .65 + tuft * .18, .8);
-          reeds.setMatrixAt(reedCount, mat.compose(start, rotation, scale));
-          reeds.setColorAt(reedCount++, tint.setHex(tuft % 2 ? 0x607244 : 0x83965c));
-        }
-      }
-    }
-  }
-  stones.count = count;
-  stones.receiveShadow = true;
-  if (count) stones.computeBoundingSphere();
-  reeds.count = reedCount;
-  reeds.receiveShadow = true;
-  if (reedCount) reeds.computeBoundingSphere();
-  const group = new Group();
-  group.add(stones, reeds);
-  return group;
-}
-
 /** Upgrade an archived site while preserving its collision and mapped water. */
 export function prepareReplicaCrystalExteriors(scene: Group, detailed: boolean) {
   scene.updateMatrixWorld(true);
   if (!trimArchive(scene)) return;
   const art = windowWall(), accents = new Group();
-  const old = new Set<MeshStandardMaterial>();
-  let lawn: MeshStandardMaterial | undefined;
-  scene.traverse(object => {
-    if (!(object instanceof Mesh)) return;
-    if (object.userData.group === 'campus' && object.material instanceof MeshStandardMaterial &&
-        object.material.name === 'crystal · Planted embankment') {
-      old.add(object.material);
-      object.material = lawn ??= grassMaterial();
-    }
-    if (isReplicaWaterSurface(object) && object.material.name === 'Water tone 6') accents.add(bankDetail(object));
-  });
-  scene.traverse(object => { if (object instanceof Mesh && object.material instanceof MeshStandardMaterial) old.delete(object.material); });
-  for (const material of old) material.dispose();
+  const showGrounds = registerReplicaCrystalGrounds(scene, accents);
   art.applyMatrix4(scene.matrixWorld.clone().invert());
-  accents.visible = detailed;
   art.add(accents);
   scene.add(art);
-  campusArt.set(scene, accents);
+  showGrounds(detailed);
+  campusArt.set(scene, showGrounds);
 }
 
 export function setReplicaCrystalDetail(scene: Group, detailed: boolean) {
-  const accents = campusArt.get(scene);
-  if (accents) accents.visible = detailed;
+  campusArt.get(scene)?.(detailed);
+  setReplicaCopperWeathering(scene,detailed);
 }

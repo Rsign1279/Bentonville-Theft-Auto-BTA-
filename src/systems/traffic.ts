@@ -7,7 +7,8 @@ import {northSouthSignalGreen,trafficSignalApproach} from '../world/pursuitRoadR
 import {Rng} from '../core/rng';
 import {clamp,angleDelta} from '../core/time';
 
-type MotionGuard = (vehicle:Vehicle,fromX:number,fromZ:number,toX:number,toZ:number,toYaw:number) => number;
+type MotionGuard = (vehicle:Vehicle,fromX:number,fromZ:number,toX:number,toZ:number,toYaw:number,
+  support?:number,supportCeiling?:number) => number;
 type DriverStep = (driver:Ped,toX:number,toZ:number,vehicle:Vehicle) => {x:number;z:number;y?:number};
 type ReplicaSupport = (x:number,z:number,ceiling?:number) => number|undefined;
 type ReplicaParking = (kind:string,x:number,y:number,z:number,yaw:number) => boolean;
@@ -28,6 +29,7 @@ const streetValues = {Courier:65,Wagon:78,Sprint:92,GT:115,Bike:16,Scooter:29,Pa
 const canTakeMovingAt = 3.4;
 const driverExitDuration = 5;
 const stopLineBuffer = 2.65;
+const supportRange=.65;
 
 function signalStop(lane:Lane):SignalStop|undefined {
   const signal=trafficSignalApproach(lane.from,lane.to);
@@ -210,13 +212,13 @@ export class Traffic {
   private worldFraction(c:Vehicle,toX:number,toZ:number,toYaw:number,ground:number|undefined){
     if(this.graph.replica&&this.replicaSupport&&ground===undefined)return 0;
     if(!this.motionGuard||c.x===toX&&c.z===toZ)return 1;
-    const fraction=this.motionGuard(c,c.x,c.z,toX,toZ,toYaw);
+    const fraction=this.motionGuard(c,c.x,c.z,toX,toZ,toYaw,ground,c.bodyHeight+supportRange);
     return Number.isFinite(fraction)?clamp(fraction,0,1):0;
   }
 
   private supportNear(c:Vehicle,x:number,z:number){
-    const y=this.replicaSupport?.(x,z,c.bodyHeight+.65);
-    return y!==undefined&&Math.abs(y-c.bodyHeight)<=.65?y:undefined;
+    const y=this.replicaSupport?.(x,z,c.bodyHeight+supportRange);
+    return y!==undefined&&Math.abs(y-c.bodyHeight)<=supportRange?y:undefined;
   }
   private move(a:TrafficAgent,toX:number,toZ:number,toYaw:number,dt:number){
     const c=a.car;

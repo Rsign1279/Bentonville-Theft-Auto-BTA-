@@ -127,6 +127,7 @@ export function appearanceFor(request:AppearanceRequest,variants:readonly Varian
     tints[1]=mute(lead.jacket,.12);tints[2]=mute(lead.trousers,.12);
     if(lead.skin!==undefined)tints[0]=lead.skin;
     if(lead.hair!==undefined)tints[4]=lead.hair;
+    if(lead.sleeves!==undefined)tints[6]=mute(lead.sleeves,.12);
   }else if(palette){
     tints[1]=mute(palette.jacket);tints[2]=mute(palette.trousers);tints[0]=palette.skin;tints[4]=palette.hair;
     if(palette.sleeves!==undefined)tints[6]=mute(palette.sleeves);

@@ -4,6 +4,8 @@ import type { Navigation, XZ } from './BentonvilleStream';
 import { mappedGroundAreas, type GroundAreaKind } from './replicaGroundAreasData';
 import { mappedParking } from './replicaMappedParkingData';
 import { mappedParkingAisles } from './replicaParkingAislesData';
+import { mappedServicePaths } from './replicaDrivewaysData';
+import { aerialResidentialParcels } from './replicaResidentialPaving';
 
 type PaintSegment = { ax:number; az:number; bx:number; bz:number; width:number };
 const atlasResolution=512;
@@ -18,6 +20,7 @@ const materialInk:Record<GroundAreaKind,string>={
   garden:'#00e845',lawn:'#00ff00',soil:'#002060',asphalt:'#ff0800',concrete:'#ffc900',
   court:'#ffdb30',track:'#fba85a',parking:'#ff2400',gravel:'#0000ff',
 };
+const serviceInk={asphalt:'#ff4818',concrete:'#ffb618',gravel:'#0028e8'} as const;
 
 function ringPath(ring:readonly XZ[]){
   const path=new Path2D();
@@ -85,12 +88,15 @@ export function atlasSurfaceMask(bounds:MapBounds,roads:readonly MapRoad[],near=
   const lots=mappedParking.filter(([, , ring])=>insideBounds(ring,bounds));
   const areas=mappedGroundAreas.filter(([, , ring])=>insideBounds(ring,bounds));
   const aisles=mappedParkingAisles.filter(([,line])=>insideBounds(line,bounds,10));
+  const service=mappedServicePaths.filter(([, , width,line])=>insideBounds(line,bounds,width));
   const localRoads=data?.roads.filter(road=>insideBounds([road.a,road.b],bounds,road.width))??[];
   const localWalks=data?.sidewalks.filter(walk=>insideBounds([walk.a,walk.b],bounds,walk.width))??[];
-  if(!segments.length&&!lots.length&&!aisles.length&&!areas.length&&!localRoads.length&&!localWalks.length)return;
-  const resolution=near&&Math.max(bounds.maxX-bounds.minX,bounds.maxZ-bounds.minZ)>300?1024:atlasResolution;
+  const parcels=data?.doors?.length?aerialResidentialParcels(data).filter(({boundary})=>insideBounds(boundary,bounds)):[];
+  if(!segments.length&&!lots.length&&!aisles.length&&!areas.length&&!localRoads.length&&!localWalks.length&&!service.length&&!parcels.length)return;
+  const detailed=near||lots.length+aisles.length>=3;
+  const resolution=detailed&&Math.max(bounds.maxX-bounds.minX,bounds.maxZ-bounds.minZ)>300?1024:atlasResolution;
   const scaleX=resolution/(bounds.maxX-bounds.minX),scaleZ=resolution/(bounds.maxZ-bounds.minZ);
-  const stallWidth=Math.max(.43,Math.min(.92,.79/Math.min(scaleX,scaleZ)));
+  const stallWidth=Math.max(.31,Math.min(.72,.64/Math.min(scaleX,scaleZ)));
   const canvas=document.createElement('canvas');
   canvas.width=canvas.height=resolution;
   const layer=canvas.getContext('2d');
@@ -99,6 +105,17 @@ export function atlasSurfaceMask(bounds:MapBounds,roads:readonly MapRoad[],near=
   layer.lineJoin=layer.lineCap='round';
 
   if(typeof Path2D!=='undefined'){
+    for(const {boundary,edged} of parcels){
+      layer.fillStyle='#009900';
+      layer.fill(ringPath(boundary));
+      if(!edged)continue;
+      layer.strokeStyle='#0089d7';
+      layer.lineWidth=.91;
+      layer.beginPath();
+      layer.moveTo(...boundary[0]);
+      for(const point of boundary.slice(1))layer.lineTo(...point);
+      layer.stroke();
+    }
     for(const [,type,ring] of areas){
       if(type==='parking')continue;
       layer.fillStyle=materialInk[type];
@@ -118,7 +135,7 @@ export function atlasSurfaceMask(bounds:MapBounds,roads:readonly MapRoad[],near=
       // A narrow verge follows the verified outline. Roads and walks are
       // drawn later, so this cannot displace the surveyed paved entries.
       layer.strokeStyle='#9b662b';
-      layer.lineWidth=2.4;
+      layer.lineWidth=2.85;
       layer.stroke(path);
     }
     layer.fillStyle=type==='gravel'?materialInk.gravel:materialInk.parking;
@@ -144,10 +161,15 @@ export function atlasSurfaceMask(bounds:MapBounds,roads:readonly MapRoad[],near=
     layer.strokeStyle='#ff24ff';
     layer.lineWidth=stallWidth;
     layer.beginPath();
-    for(let v=top+2;v+4.6<bottom-2;v+=14.5){
+    for(let v=top+2;v+4.6<bottom-2;v+=15.2){
+      const pair=v+9.2<bottom-2;
       for(let u=left+1;u<right-1;u+=2.7){
         layer.moveTo(u,v);
-        layer.lineTo(u,v+4.6);
+        layer.lineTo(u,v+(pair?9.2:4.6));
+      }
+      if(pair){
+        layer.moveTo(left+1,v+4.6);
+        layer.lineTo(right-1,v+4.6);
       }
     }
     layer.stroke();
@@ -164,10 +186,27 @@ export function atlasSurfaceMask(bounds:MapBounds,roads:readonly MapRoad[],near=
     layer.lineTo(road.bx,road.bz);
     layer.stroke();
   };
+  for(const [,kind,width,line] of service){
+    layer.strokeStyle=serviceInk[kind];
+    layer.lineWidth=width;
+    layer.beginPath();
+    layer.moveTo(...line[0]);
+    for(const point of line.slice(1))layer.lineTo(...point);
+    layer.stroke();
+  }
+  for(const {paths} of parcels){
+    for(const {start,end,width,driveway} of paths){
+      const way={ax:start.x,az:start.z,bx:end.x,bz:end.z,width};
+      const brief=(driveway?2.0:.9);
+      stroke(way,width+brief,'#009900');
+      stroke(way,width,serviceInk.concrete);
+    }
+  }
   for(const [,line] of aisles){
     for(let i=1;i<line.length;i++){
       const [ax,az]=line[i-1],[bx,bz]=line[i],length=Math.hypot(bx-ax,bz-az),width=15.4;
       if(length<1)continue;
+      stroke({ax,az,bx,bz,width},width+1.65,'#6d7724');
       stroke({ax,az,bx,bz,width},width,'#ff9900');
       stroke({ax,az,bx,bz,width},6.2,'#ff4400');
       const vx=(bx-ax)/length,vz=(bz-az)/length;
@@ -180,6 +219,10 @@ export function atlasSurfaceMask(bounds:MapBounds,roads:readonly MapRoad[],near=
           layer.moveTo(x-vz*3.65*side,z+vx*3.65*side);
           layer.lineTo(x-vz*7.25*side,z+vx*7.25*side);
         }
+      }
+      for(const side of [-1,1]){
+        layer.moveTo(ax-vz*7.25*side,az+vx*7.25*side);
+        layer.lineTo(bx-vz*7.25*side,bz+vx*7.25*side);
       }
       layer.stroke();
     }

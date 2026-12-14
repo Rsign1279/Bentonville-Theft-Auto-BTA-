@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { readFile } from 'node:fs/promises';
 import { build } from 'esbuild';
 import { Group, Mesh, MeshStandardMaterial, PlaneGeometry } from 'three';
 
 const { outputFiles:[bundle] }=await build({
   stdin:{contents:`export * from './src/world/replicaAerialSurfaces';
+    export * from './src/world/replicaResidentialPaving';
+    export * from './src/world/replicaDrivewaysData';
     export * from './src/world/replicaGroundAreasData';
     export * from './src/world/replicaParkingAislesData';`,
     resolveDir:fileURLToPath(new URL('..',import.meta.url))},
@@ -14,7 +17,10 @@ const { outputFiles:[bundle] }=await build({
     build.onResolve({filter:/^three$/},({path})=>({path:import.meta.resolve(path),external:true}));
   }}],
 });
-const { aerialParkingEnvelopes, atlasSurfaceMask, aerialBuildingContact, mappedParkingAisles, mappedGroundAreas }
+const {
+  aerialParkingEnvelopes, atlasSurfaceMask, aerialBuildingContact, mappedParkingAisles, mappedGroundAreas,
+  mappedServicePaths, aerialResidentialParcels,
+}
   =await import('data:text/javascript;base64,'+Buffer.from(bundle.contents).toString('base64'));
 
 test('a closed aisle network provides directional paving inside mapped Market ways',()=>{
@@ -57,6 +63,56 @@ test('the local terrain mask draws archived road and pedestrian widths in world 
     for(const [name,value] of Object.entries(prior)){
       if(value===undefined)delete globalThis[name];else globalThis[name]=value;
     }
+  }
+});
+
+test('the aerial mask paints mapped Crystal Bridges drives and high-contrast Market stall bands',()=>{
+  const prior={document:globalThis.document,Path2D:globalThis.Path2D};
+  const strokes=[];
+  const layer={
+    setTransform(){},beginPath(){},moveTo(){},lineTo(){},setLineDash(){},fill(){},save(){},restore(){},
+    clip(){},translate(){},rotate(){},
+    stroke(){strokes.push([this.strokeStyle,this.lineWidth]);},
+  };
+  globalThis.document={createElement:()=>({getContext:()=>layer})};
+  globalThis.Path2D=class{moveTo(){} lineTo(){} closePath(){}};
+  try {
+    assert.ok(mappedServicePaths.some(([id,kind])=>id===582392668&&kind==='asphalt'));
+    const crystal=atlasSurfaceMask({minX:1045,minZ:-1930,maxX:1195,maxZ:-1820},[]);
+    assert.ok(crystal);
+    assert.ok(strokes.some(([ink,width])=>ink==='#ff4818'&&width===3.15));
+    const market=atlasSurfaceMask({minX:1310,minZ:-190,maxX:1485,maxZ:20},[]);
+    assert.ok(market);
+    assert.ok(strokes.some(([ink,width])=>ink==='#ff99ff'&&width>=.31&&width<=.72));
+    assert.ok(strokes.some(([ink,width])=>ink==='#6d7724'&&width>16));
+    market.dispose();
+    crystal.dispose();
+  } finally {
+    for(const [name,value] of Object.entries(prior)){
+      if(value===undefined)delete globalThis[name];else globalThis[name]=value;
+    }
+  }
+});
+
+test('aerial residential yards derive from registered frontages and keep access through their open side',async t=>{
+  const source=new URL('../public/replica/v1/navigation/-1_-1.json',import.meta.url);
+  const evidence=await readFile(source,'utf8').catch(error=>{
+    if(error.code!=='ENOENT')throw error;
+  });
+  if(!evidence)return t.skip('Replica archive not staged');
+  const navigation=JSON.parse(evidence);
+  const parcels=aerialResidentialParcels(navigation).filter(({boundary})=>
+    boundary.some(([x,z])=>x>-1000&&x<-650&&z>-1340&&z<-1060));
+  assert.ok(parcels.length>=12);
+  assert.ok(parcels.some(({edged})=>edged)&&parcels.some(({edged})=>!edged));
+  for(const {boundary,paths} of parcels){
+    assert.equal(boundary.length,4);
+    assert.ok(boundary.every(([x,z])=>Number.isFinite(x+z)));
+    assert.ok(paths.some(path=>!path.driveway&&path.width===1.26));
+    const front=boundary[3].map((value,i)=>(value+boundary[0][i])*.5);
+    const back=boundary[2].map((value,i)=>(value+boundary[1][i])*.5);
+    const walk=paths.at(-1);
+    assert.ok((front[0]-back[0])*(walk.end.x-walk.start.x)+(front[1]-back[1])*(walk.end.z-walk.start.z)>0);
   }
 });
 

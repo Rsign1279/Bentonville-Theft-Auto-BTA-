@@ -125,6 +125,10 @@ test('single-tile native ground rays match filtered Rapier heights and keep the 
   const previous=filtered.mock.callCount();
   assert.deepEqual(points.map(args=>stream.groundAt(...args)),expected);
   assert.equal(filtered.mock.callCount()-previous,points.length);
+  assert.deepEqual(points.map(args=>stream.groundAt(...args)),expected);
+  assert.equal(filtered.mock.callCount()-previous,points.length,'unchanged inputs reuse cached native results');
+  assert.equal(stream.groundAt(20,70,39.991),undefined);
+  assert.equal(filtered.mock.callCount()-previous,points.length+1,'a nearby ceiling with the same cache slot still needs a ray');
 });
 
 test('streamed collision supports walkers and vehicle wheels, then leaves no stale walls after eviction', async t => {

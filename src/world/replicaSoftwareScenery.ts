@@ -1,20 +1,25 @@
 import { Box3, BufferAttribute, BufferGeometry, Camera, DynamicDrawUsage, Frustum, Group, InstancedMesh, Matrix4, Mesh, Vector3 } from 'three';
 
 const cellWidth = 48;
-const clipCellWidth = cellWidth / 2;
+const clipSubdivisions = 4;
+const clipCellWidth = cellWidth / clipSubdivisions;
 const largeMesh = 192;
 const retainedGroups = new Set(['water', 'parked']);
 const viewportGroups = new Set(['terrain', 'streetscape', 'markings']);
 const reuseTravelSquared = 1.25 ** 2;
-const reuseHeadingCosine = Math.cos(Math.PI / 144);
+const clipPadding = 1.38;
+const reuseRotationTrace = 1 + 2*Math.cos(Math.PI / 144);
+const reuseLensAngle = .009;
 const guardAngle = .04;
 const guardScale = (scale: number) => {
   const halfAngle = Math.atan(1 / Math.abs(scale));
   return 1 / (Math.tan(Math.min(Math.PI / 2 - .001, halfAngle + guardAngle)) * Math.abs(scale));
 };
+const widerProjection = (scale:number, angle:number) =>
+  1 / Math.tan(Math.min(Math.PI / 2 - .001, Math.atan(1 / Math.abs(scale)) + angle));
 type Indices = Uint8Array | Uint16Array | Uint32Array;
 type ClipCell = { bounds: Box3; indices: Indices; visible: boolean };
-type Cell = ClipCell & { clips?: ClipCell[] };
+type Cell = ClipCell & { clips?: ClipCell[]; partial: boolean };
 type GeometryCell = { bounds: Box3; entries: number[] };
 type GeometryParent = GeometryCell & { clips?: Map<number,GeometryCell> };
 type VisibleMesh = {
@@ -25,6 +30,18 @@ type VisibleMesh = {
   drawIndices: Indices;
   landmark: boolean;
 };
+
+/** Return -1 outside, 0 intersecting an edge, and 1 wholly inside. */
+function frustumRelation(view: Frustum, bounds: Box3) {
+  const { min, max } = bounds;
+  let outsideEdge = false;
+  for (const plane of view.planes) {
+    const {x,y,z} = plane.normal;
+    if (x*(x>=0?max.x:min.x)+y*(y>=0?max.y:min.y)+z*(z>=0?max.z:min.z)+plane.constant < 0) return -1;
+    if (x*(x>=0?min.x:max.x)+y*(y>=0?min.y:max.y)+z*(z>=0?min.z:max.z)+plane.constant < 0) outsideEdge = true;
+  }
+  return outsideEdge ? 0 : 1;
+}
 
 /** Compact only the index buffers of the software renderer's visible scene. */
 export class ReplicaSoftwareScenery {
@@ -38,6 +55,8 @@ export class ReplicaSoftwareScenery {
   private readonly lastProjection = new Matrix4();
   private lastScenes?: Iterable<Group>;
   private lastReach = 0;
+  private minimumScaleX=0;
+  private minimumScaleY=0;
 
   prepare(scene: Group, includeViewport = true) {
     this.tiles.set(scene, this.partition(scene, true, includeViewport));
@@ -68,7 +87,7 @@ export class ReplicaSoftwareScenery {
       const indices = sourceIndex.array;
       if (!(indices instanceof Uint8Array || indices instanceof Uint16Array || indices instanceof Uint32Array)) return;
       const landmark=node.userData.group==='landmarks';
-      const clipOpaque=!landmark && (Array.isArray(node.material)?node.material:[node.material])
+      const clipOpaque=(Array.isArray(node.material)?node.material:[node.material])
         .every(material=>!material.transparent && material.depthWrite && material.depthTest);
       if(viewportOnly&&!clipOpaque)return;
       const cells = new Map<string,GeometryParent>();
@@ -84,7 +103,9 @@ export class ReplicaSoftwareScenery {
         cell.bounds.expandByPoint(pointA).expandByPoint(pointB).expandByPoint(pointC);
         cell.entries.push(a, b, c);
         if(clipOpaque){
-          const quadrant=(Math.floor(sumX/(3*clipCellWidth))-2*x)*2+Math.floor(sumZ/(3*clipCellWidth))-2*z;
+          const localX=Math.floor(sumX/(3*clipCellWidth))-clipSubdivisions*x;
+          const localZ=Math.floor(sumZ/(3*clipCellWidth))-clipSubdivisions*z;
+          const quadrant=localX*clipSubdivisions+localZ;
           const clips=cell.clips??=new Map();
           const clip=clips.get(quadrant)??{bounds:new Box3(),entries:[]};
           clip.bounds.expandByPoint(pointA).expandByPoint(pointB).expandByPoint(pointC);
@@ -93,12 +114,12 @@ export class ReplicaSoftwareScenery {
         }
         cells.set(key, cell);
       }
-      if (cells.size <= 1) return;
+      if (cells.size <= 1 && (cells.values().next().value?.clips?.size ?? 0) <= 1) return;
       const arrayType = indices.constructor as Uint32ArrayConstructor | Uint16ArrayConstructor | Uint8ArrayConstructor;
       const cellBuffers = [...cells.values()].map(({ bounds, entries, clips }) => ({
-        bounds: bounds.expandByScalar(landmark?12:6), indices: new arrayType(entries), visible: true,
-        ...(clips&&clips.size>1?{clips:[...clips.values()].map(clip=>({
-          bounds:clip.bounds.expandByScalar(6),indices:new arrayType(clip.entries),visible:true,
+        bounds: bounds.expandByScalar(landmark?12:6), indices: new arrayType(entries), visible: true, partial:false,
+        ...(clips?{clips:[...clips.values()].map(clip=>({
+          bounds:clip.bounds.expandByScalar(clipPadding),indices:new arrayType(clip.entries),visible:true,
         }))}:{}),
       }));
       const drawIndices = indices.slice();
@@ -125,16 +146,19 @@ export class ReplicaSoftwareScenery {
     camera.updateMatrixWorld();
     const previous = this.lastTransform.elements, current = camera.matrixWorld.elements;
     if (compactLow && scenes===this.lastScenes && reach===this.lastReach &&
-        this.lastProjection.equals(camera.projectionMatrix) &&
+        this.projectionFits(camera.projectionMatrix) &&
         (current[12]-previous[12])**2+(current[13]-previous[13])**2+(current[14]-previous[14])**2<reuseTravelSquared &&
-        current[8]*previous[8]+current[9]*previous[9]+current[10]*previous[10]>reuseHeadingCosine &&
-        current[4]*previous[4]+current[5]*previous[5]+current[6]*previous[6]>reuseHeadingCosine) return;
+        current[0]*previous[0]+current[1]*previous[1]+current[2]*previous[2]+
+        current[4]*previous[4]+current[5]*previous[5]+current[6]*previous[6]+
+        current[8]*previous[8]+current[9]*previous[9]+current[10]*previous[10]>reuseRotationTrace) return;
     const clipModeChanged=!!this.lastScenes!==compactLow;
     this.lastScenes=compactLow?scenes:undefined;
     this.lastReach=reach;
     if(compactLow){
       this.lastProjection.copy(camera.projectionMatrix);
       this.lastTransform.copy(camera.matrixWorld);
+      this.minimumScaleX=widerProjection(camera.projectionMatrix.elements[0],reuseLensAngle);
+      this.minimumScaleY=widerProjection(camera.projectionMatrix.elements[5],reuseLensAngle);
     }
     this.clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this.clip);
@@ -150,6 +174,10 @@ export class ReplicaSoftwareScenery {
       }
       this.clip.multiply(camera.matrixWorldInverse);
       this.guardedFrustum.setFromProjectionMatrix(this.clip);
+      // A cached turn can move an edge through an old depth plane. The
+      // side guard still holds, and the current GPU projection clips depth.
+      this.guardedFrustum.planes[4].constant=Infinity;
+      this.guardedFrustum.planes[5].constant=Infinity;
     }
     this.cameraPoint.copy(camera.position);
     const detail = compactLow ? Math.max(108, reach*.65) : Math.max(120, reach*.76);
@@ -165,7 +193,7 @@ export class ReplicaSoftwareScenery {
           }
           continue;
         }
-        const view=sourceOrder?this.guardedFrustum:this.frustum;
+        const view=compactLow?this.guardedFrustum:this.frustum;
         let changed = clipModeChanged;
         let count = 0;
         for (const cell of cells) {
@@ -175,15 +203,21 @@ export class ReplicaSoftwareScenery {
           // High and Ultra flyovers still use frustum culling. The street
           // radius would slice large roofs that remain visible from above.
           const limit = aerial||sourceOrder ? Infinity : detail + (cell.visible ? 12 : 0);
-          const visible = landmark ? !compactLow||view.intersectsBox(cell.bounds) :
-            dx * dx + dz * dz <= limit * limit && view.intersectsBox(cell.bounds);
+          const clips=compactLow?cell.clips:undefined;
+          const inRange=landmark||dx * dx + dz * dz <= limit * limit;
+          const relation=!inRange?-1:landmark&&!compactLow?1:clips?frustumRelation(view,cell.bounds):
+            view.intersectsBox(cell.bounds)?1:-1;
+          const visible=relation>=0;
           changed ||= cell.visible !== visible;
           cell.visible = visible;
           if (!visible) continue;
-          if(compactLow&&cell.clips){
-            // The parent still selects the original reach. Tight bounds below
-            // it only reject triangles wholly outside the low camera frustum.
-            for (const clip of cell.clips) {
+          const partial=!!clips&&relation===0;
+          changed ||= cell.partial!==partial;
+          cell.partial=partial;
+          if(partial&&clips){
+            // Full cells can use the original index order without testing
+            // their smaller bounds. Edge cells reject offscreen subcells.
+            for (const clip of clips) {
               const inView=view.intersectsBox(clip.bounds);
               changed ||= clip.visible!==inView;
               clip.visible=inView;
@@ -198,7 +232,7 @@ export class ReplicaSoftwareScenery {
         let offset = 0;
         for (const cell of cells) {
           if (!cell.visible) continue;
-          if(compactLow&&cell.clips){
+          if(cell.partial&&cell.clips){
             for(const clip of cell.clips){
               if(!clip.visible)continue;
               drawIndices.set(clip.indices,offset);
@@ -214,5 +248,14 @@ export class ReplicaSoftwareScenery {
         index.needsUpdate = true;
       }
     }
+  }
+
+  private projectionFits(projection:Matrix4){
+    const previous=this.lastProjection.elements, current=projection.elements;
+    // Use the guard angle for modest symmetric chase-camera FOV changes as
+    // well as camera motion. Depth clips and asymmetric projections remain exact.
+    for(let i=0;i<16;i++)if(i!==0&&i!==5&&current[i]!==previous[i])return false;
+    if(current[8]||current[9]||current[11]!==-1)return current[0]===previous[0]&&current[5]===previous[5];
+    return Math.abs(current[0])>=this.minimumScaleX&&Math.abs(current[5])>=this.minimumScaleY;
   }
 }

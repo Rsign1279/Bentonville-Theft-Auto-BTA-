@@ -24,6 +24,7 @@ export interface Navigation {
   id:string; roads:Road[]; lanes:Lane[]; sidewalks:Sidewalk[]; controls:Control[]; doors:Door[]; water:Water[];
 }
 const waterCellSize=24;
+const groundCacheSize=1024;
 type WaterCells=Map<number,Map<number,Water[]>>;
 function indexWater(waters:readonly Water[]):WaterCells{
   const cells:WaterCells=new Map();
@@ -180,6 +181,9 @@ export class BentonvilleStream {
   tileVersion=0;
   private readonly surfaces=new Map<number,'terrain'|'roads'>();
   private readonly groundRay=new RAPIER.Ray({x:0,y:0,z:0},{x:0,y:-1,z:0});
+  private readonly groundCacheKeys=new Float64Array(groundCacheSize*3);
+  private readonly groundCacheHeight=new Float64Array(groundCacheSize);
+  private readonly groundCacheVersion=new Uint32Array(groundCacheSize);
   private readonly waterCells=new WeakMap<Navigation,WaterCells>();
   private showWaterBeds=false;
   private readonly parkedTiles=new WeakMap<Resident,ParkedTile>();
@@ -564,6 +568,26 @@ export class BentonvilleStream {
   /** Use after the host has refreshed its Rapier query world with world.step(). */
   groundAt(x:number,z:number,ceiling=200){
     if(this.closed || !Number.isFinite(x+z+ceiling))return;
+    // The same stationary points are queried by car proxies, contact patches
+    // and interaction poses. The hash picks a slot; matches require exact
+    // coordinates and ceiling. The streamed ground is static within a version.
+    const slot=(Math.imul(x*128,0x9e3779b1)^Math.imul(z*128,0x85ebca6b)^Math.imul(ceiling*128,0xc2b2ae35))&(groundCacheSize-1);
+    const key=slot*3, version=this.tileVersion+1;
+    if(this.groundCacheVersion[slot]===version&&this.groundCacheKeys[key]===x&&
+      this.groundCacheKeys[key+1]===z&&this.groundCacheKeys[key+2]===ceiling){
+      const height=this.groundCacheHeight[slot];
+      return Number.isNaN(height)?undefined:height;
+    }
+    const height=this.castGround(x,z,ceiling);
+    this.groundCacheVersion[slot]=version;
+    this.groundCacheKeys[key]=x;
+    this.groundCacheKeys[key+1]=z;
+    this.groundCacheKeys[key+2]=ceiling;
+    this.groundCacheHeight[slot]=height??NaN;
+    return height;
+  }
+
+  private castGround(x:number,z:number,ceiling:number){
     const ray=this.groundRay;
     ray.origin.x=x;ray.origin.y=ceiling;ray.origin.z=z;
     const single=this.live.size===1?this.live.values().next().value:undefined;

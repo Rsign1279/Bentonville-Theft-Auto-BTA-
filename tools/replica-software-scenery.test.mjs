@@ -113,3 +113,80 @@ test('the viewport guard retains distant markings through a cached portrait came
   assert.equal(mesh.geometry.drawRange.count, 240);
   assert.equal(mesh.geometry.index.getX(0), 0);
 });
+
+test('an opaque landmark edge clips offscreen subcells without dropping nearby geometry', () => {
+  const tile = new Group(), mesh = broadSurface('landmarks'), scenery = new ReplicaSoftwareScenery();
+  const position = mesh.geometry.getAttribute('position');
+  // The first two patches share a 48 m cell but sit on different sides of the view.
+  position.setXYZ(0, 4, 0, -36);
+  position.setXYZ(1, 6, 0, -36);
+  position.setXYZ(2, 5, 0, -37);
+  position.setXYZ(3, 35, 0, -36);
+  position.setXYZ(4, 37, 0, -36);
+  position.setXYZ(5, 36, 0, -37);
+  tile.add(mesh);
+  const camera = new PerspectiveCamera(55, 1, .07, 2400);
+  camera.position.y = 3;
+  const tiles = [tile];
+
+  scenery.prepare(tile);
+  scenery.update(camera, tiles, 180, true);
+  assert.equal(mesh.geometry.drawRange.count, 240);
+  assert.ok(mesh.geometry.index.array.slice(0, 240).every(index => index < 3));
+
+  camera.lookAt(36, 0, -36);
+  scenery.update(camera, tiles, 180, true);
+  assert.equal(mesh.geometry.drawRange.count, 240);
+  assert.ok(mesh.geometry.index.array.slice(0, 240).every(index => index >= 3 && index < 6));
+
+  scenery.update(camera, tiles, 180);
+  assert.equal(mesh.geometry.drawRange.count, 720);
+});
+
+test('small chase-camera lens changes fit the existing guard and depth changes invalidate it', t => {
+  const tile = new Group(), scenery = new ReplicaSoftwareScenery();
+  const camera = new PerspectiveCamera(55, 1, .07, 2400);
+  const projections = t.mock.method(Frustum.prototype, 'setFromProjectionMatrix');
+  tile.add(broadSurface('markings'));
+  scenery.prepare(tile);
+  const tiles = [tile];
+  scenery.update(camera, tiles, 180, true);
+  const initial = projections.mock.callCount();
+  assert.ok(initial > 0);
+
+  camera.fov += .35;
+  camera.updateProjectionMatrix();
+  scenery.update(camera, tiles, 180, true);
+  assert.equal(projections.mock.callCount(), initial);
+
+  camera.near = .09;
+  camera.updateProjectionMatrix();
+  scenery.update(camera, tiles, 180, true);
+  assert.ok(projections.mock.callCount() > initial);
+});
+
+test('a cached compact turn retains geometry that enters the GPU depth range', () => {
+  const tile = new Group(), mesh = broadSurface('terrain'), scenery = new ReplicaSoftwareScenery();
+  const marker = new Vector3(95,0,-201.65);
+  const camera = new PerspectiveCamera(50,1.4,.07,200);
+  const actual = new Frustum(), clip = new Matrix4();
+  const position = mesh.geometry.getAttribute('position');
+  position.setXYZ(0,marker.x,0,marker.z);
+  position.setXYZ(1,marker.x+.2,0,marker.z);
+  position.setXYZ(2,marker.x,0,marker.z-.4);
+  tile.add(mesh);
+  scenery.prepare(tile);
+  const tiles = [tile];
+  const markerInView = () => {
+    camera.updateMatrixWorld();
+    return actual.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+      .containsPoint(marker);
+  };
+
+  assert.equal(markerInView(),false);
+  scenery.update(camera,tiles,180,true);
+  camera.rotation.y=.0205;
+  assert.equal(markerInView(),true);
+  scenery.update(camera,tiles,180,true);
+  assert.equal(mesh.geometry.drawRange.count,240);
+});

@@ -689,10 +689,13 @@ function solveOutdoorWalk(){
   return move;
 }
 
-function driveableFraction(vehicle:Vehicle,fromX:number,fromZ:number,toX:number,toZ:number,toYaw=vehicle.yaw){
+function driveableFraction(vehicle:Vehicle,fromX:number,fromZ:number,toX:number,toZ:number,toYaw=vehicle.yaw,
+  support?:number,supportCeiling?:number){
   if(replica&&!replica.collisionReady(toX,toZ))return 0;
   const y=city.walkableHeight(fromX,fromZ,replica?vehicle.bodyHeight+.55:vehicle===car&&vehicle.kind==='Bike'?vehicle.bodyHeight+.29:Infinity);
-  const toY=city.walkableHeight(toX,toZ,y+.29);
+  const ceiling=y+.29;
+  const toY=support!==undefined&&supportCeiling!==undefined&&support+.001<=ceiling&&ceiling<=supportCeiling?
+    support:city.walkableHeight(toX,toZ,ceiling);
   return worldMotion.vehicleFraction(vehicle,fromX,y,fromZ,toX,toY,toZ,toYaw);
 }
 
@@ -2518,9 +2521,14 @@ function draw(dt:number,interpolation:number){
       }
       traffic.drawDrivers(models,visible);
       if(!raceReturn){
-        for(const [i,p] of peds.list.entries())if(visible(p.x,p.z)){
-          const id=`walker-${i}`,pose=pedMotion.sample(p,alpha),reaction=reactions.reaction(id);
-          const grounded=(ultraGraphics||!!replica&&artTier>=2)&&p.active&&models.hasActorDetail(pose.x,pose.y,pose.z,44);
+        for(const [i,p] of peds.list.entries()){
+          if(!p.active)continue;
+          const pose=pedMotion.sample(p,alpha);
+          // The replica pose already carries the walker's selected deck.
+          // An unrestricted ground ray could hit a roof above that deck.
+          if(!(replica?visible(pose.x,pose.z,pose.y+1):visible(p.x,p.z)))continue;
+          const id=`walker-${i}`,reaction=reactions.reaction(id);
+          const grounded=(ultraGraphics||!!replica&&artTier>=2)&&models.hasActorDetail(pose.x,pose.y,pose.z,44);
           const call=pursuitReports.onPhone(id);
           if(reaction||call){
             const look=call??reaction!.lookAt, retreat=call?0:reaction!.retreat;
@@ -2534,9 +2542,14 @@ function draw(dt:number,interpolation:number){
           }
         }
         if(!regionalPursuit)crowds.draw(models,camera,renderTime,weather.hour,weather.wet,outdoor);
-        for(const u of wanted.units)if(visible(u.ped.x,u.ped.z))u.ped.draw(models,pedMotion.sample(u.ped,alpha));
+        for(const {ped} of wanted.units){
+          if(!ped.active)continue;
+          const pose=pedMotion.sample(ped,alpha);
+          if(replica?visible(pose.x,pose.z,pose.y+1):visible(ped.x,ped.z))ped.draw(models,pose);
+        }
         if(!wanted.stars&&pursuitEnabled())for(const guard of ambientPatrols){
-          if((guard.x-camera.position.x)**2+(guard.z-camera.position.z)**2<86**2&&visible(guard.x,guard.z))guard.draw(models);
+          if((guard.x-camera.position.x)**2+(guard.z-camera.position.z)**2<86**2&&
+            visible(guard.x,guard.z,replica?guard.y+1:undefined))guard.draw(models);
         }
         for(const person of contactsAt)if(visible(person.x,person.z)){
           person.ped.yaw=Math.atan2(player.x-person.x,player.z-person.z);

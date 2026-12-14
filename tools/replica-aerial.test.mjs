@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {fileURLToPath} from 'node:url';
 import {build} from 'esbuild';
 
 const {outputFiles:[bundle]}=await build({
-  entryPoints:['src/world/replicaAerial.ts'],bundle:true,format:'esm',platform:'node',write:false,
+  stdin:{contents:`export * from './src/world/replicaAerial';
+    export {bakeLandCover,extent,fieldHedgeTrees,landCoverSize} from './src/world/replicaAerialLandCover';`,
+  resolveDir:fileURLToPath(new URL('..',import.meta.url))},
+  bundle:true,format:'esm',platform:'node',write:false,
 });
-const {aerialReach,selectAerialTiles,buildArcadeAirfieldLandscape}=
+const {aerialReach,selectAerialTiles,buildArcadeAirfieldLandscape,bakeLandCover,extent,fieldHedgeTrees,landCoverSize}=
   await import('data:text/javascript;base64,'+Buffer.from(bundle.contents).toString('base64'));
 
 test('the flight horizon reaches nearby archive tiles and remains bounded as altitude rises',()=>{
@@ -55,4 +59,24 @@ test('the original airfield backdrop meets distant survey bounds without overlay
     assert.ok(y<survey[1]);
   }
   assert.ok(inside>40);
+});
+
+test('the worker map keeps visible crop rows across multiple aerial depths',()=>{
+  const size=landCoverSize;
+  const atlas=bakeLandCover(0,0,{minX:-230,maxX:230,minZ:-120,maxZ:120},size);
+  const pixel=(point,span)=>Math.floor(size*(.5+.5*Math.sign(point)*Math.sqrt(Math.abs(point)/span)));
+  for(const [depth,from,to] of [[-250,487,648],[-620,481,618],[-1210,404,596]]){
+    const row=pixel(depth,extent.z);
+    const samples=[];
+    for(let col=pixel(from,extent.x);col<pixel(to,extent.x);col++){
+      const i=(row*size+col)*4;
+      samples.push((atlas[i]+atlas[i+1]+atlas[i+2])/3);
+    }
+    assert.ok(Math.max(...samples)-Math.min(...samples)>20,`field contrast at ${depth} m`);
+    assert.ok(samples.slice(1).filter((value,i)=>Math.abs(value-samples[i])>8).length>10,
+      `multiple distinct planted bands at ${depth} m`);
+  }
+  const hedges=fieldHedgeTrees();
+  assert.ok(hedges.length>=130&&hedges.length<190);
+  assert.ok(hedges.every(tree=>Math.abs(tree.x)<extent.x&&Math.abs(tree.z)<extent.z&&tree.scale>3&&tree.scale<7));
 });

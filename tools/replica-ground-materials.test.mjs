@@ -158,12 +158,15 @@ test('flight-height material preserves local photo contours and leaves Low shade
     return {tile,ground};
   });
   const low=tiles.map(({ground})=>({key:ground.material.customProgramCacheKey(),source:shaderFor(ground).fragmentShader}));
-  assert.ok(low.every(({source,key})=>!source.includes('fineSurvey')&&key.startsWith('replica-ground-v4')));
+  assert.ok(low.every(({source,key})=>!source.includes('fineSurvey')&&
+    !source.includes('unchartedGround')&&key.startsWith('replica-ground-v4')));
   app.setSoftwareProfile(false,tiles.map(({tile})=>tile));
   for(const {ground,tile} of tiles){
     const shader=shaderFor(ground).fragmentShader;
     assert.match(shader,/classLight-softLight/);
     assert.match(shader,/diffuseColor\.rgb \*= 1\.0 \+ coverLift \* \(fineSurvey/);
+    assert.match(shader,/mix\(diffuseColor\.rgb,unchartedGround,coverLift\*\.86\)/);
+    assert.ok(shader.indexOf('unchartedGround')<shader.indexOf('float aerialInk'),'explicit surfaces override blended survey ground');
     assert.match(shader,/grainView/);
     assert.match(shader,/photoDetail\*coverLift/);
     assert.deepEqual(tile.children,[ground]);
