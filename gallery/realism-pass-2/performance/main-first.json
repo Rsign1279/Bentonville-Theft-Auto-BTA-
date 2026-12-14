@@ -1,0 +1,87 @@
+{
+  "renderer": "swiftshader",
+  "preset": "auto",
+  "viewport": {
+    "width": 960,
+    "height": 540
+  },
+  "baselineMap": "replica",
+  "order": "baseline-first",
+  "routeMetres": 70,
+  "baseline": {
+    "walk": {
+      "frames": 48,
+      "averageMs": 54.510416666666664,
+      "p95Ms": 83.30000000000109,
+      "maxMs": 100,
+      "draws": 81,
+      "triangles": 73605,
+      "adapter": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "graphicsPreset": "low",
+      "softwareRenderer": true,
+      "width": 384,
+      "height": 216
+    },
+    "drive": {
+      "frames": 71,
+      "averageMs": 64.55211267605632,
+      "p95Ms": 100.10000000000218,
+      "maxMs": 166.70000000000073,
+      "start": [
+        560.0397338867188,
+        -904.4639892578125
+      ],
+      "end": [
+        559.1139526367188,
+        -833.589111328125
+      ],
+      "metres": 70.86145734567762,
+      "draws": 72,
+      "triangles": 69041,
+      "adapter": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "graphicsPreset": "low",
+      "softwareRenderer": true,
+      "width": 384,
+      "height": 216
+    },
+    "metres": 71.7316060676212
+  },
+  "replica": {
+    "walk": {
+      "frames": 48,
+      "averageMs": 56.59374999999998,
+      "p95Ms": 100,
+      "maxMs": 116.60000000000036,
+      "draws": 66,
+      "triangles": 73055,
+      "adapter": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "graphicsPreset": "low",
+      "softwareRenderer": true,
+      "width": 384,
+      "height": 216
+    },
+    "drive": {
+      "frames": 71,
+      "averageMs": 65.02112676056338,
+      "p95Ms": 116.59999999999854,
+      "maxMs": 183.29999999999927,
+      "start": [
+        560.0426635742188,
+        -904.6702880859375
+      ],
+      "end": [
+        559.1198120117188,
+        -833.999755859375
+      ],
+      "metres": 70.6570428895502,
+      "draws": 55,
+      "triangles": 68147,
+      "adapter": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "graphicsPreset": "low",
+      "softwareRenderer": true,
+      "width": 384,
+      "height": 216
+    },
+    "metres": 71.32080985400081
+  }
+}
