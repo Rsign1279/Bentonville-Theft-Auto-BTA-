@@ -203,25 +203,37 @@ export const noRealism:RealismBudget=Object.freeze({
   water:0,impactParticles:0,ambientOcclusion:false,downloadBytes:0,world:noWorld,
 });
 
-const replicaSoftwareCrowd:RealismBudget=Object.freeze({
+const replicaSoftwareCrowdHigh:RealismBudget=Object.freeze({
   ...noRealism,
-  characters:Object.freeze({slots:5,lod0:2,lod0Range:21,lod1Range:42,bones:23,fullRateRange:11,
+  characters:Object.freeze({slots:5,lod0:2,lod0Range:22,lod1Range:46,bones:23,fullRateRange:12,
     ragdolls:0,castShadows:false}),
   downloadBytes:2.8e6,
 });
+const replicaSoftwareCrowdUltra:RealismBudget=Object.freeze({
+  ...replicaSoftwareCrowdHigh,
+  characters:Object.freeze({...replicaSoftwareCrowdHigh.characters,slots:8,lod0:4,lod0Range:32,lod1Range:62}),
+});
 
 export function characterBudget(base:RealismBudget,preset:GraphicsPreset,software:boolean,legacy:boolean,replica:boolean){
-  return replica&&software&&!legacy&&preset==='ultra'?replicaSoftwareCrowd:base;
+  if(!replica||!software||legacy)return base;
+  if(preset==='ultra')return replicaSoftwareCrowdUltra;
+  return preset==='high'?replicaSoftwareCrowdHigh:base;
 }
 
-const replicaSoftwareVehicles:RealismBudget=Object.freeze({
+const replicaSoftwareVehiclesHigh:RealismBudget=Object.freeze({
   ...noRealism,
   vehicles:Object.freeze({lod0:2,lod0Range:24,lod1:8,lod1Range:64,castShadows:false}),
   downloadBytes:1.2e6,
 });
+const replicaSoftwareVehiclesUltra:RealismBudget=Object.freeze({
+  ...replicaSoftwareVehiclesHigh,
+  vehicles:Object.freeze({...replicaSoftwareVehiclesHigh.vehicles,lod0:4,lod0Range:37,lod1:10,lod1Range:93}),
+});
 
 export function vehicleBudget(base:RealismBudget,preset:GraphicsPreset,software:boolean,legacy:boolean,replica:boolean){
-  return replica&&software&&!legacy&&(preset==='high'||preset==='ultra')?replicaSoftwareVehicles:base;
+  if(!replica||!software||legacy)return base;
+  if(preset==='ultra')return replicaSoftwareVehiclesUltra;
+  return preset==='high'?replicaSoftwareVehiclesHigh:base;
 }
 
 const realismBudgets:Record<Exclude<GraphicsPreset,'low'>,RealismBudget>={

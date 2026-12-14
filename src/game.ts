@@ -1045,7 +1045,8 @@ const realismSystems:RealismSystem[]=[
       const budget=currentVehicleBudget();
       if(!budget.vehicles.lod1)return;
       const softwareLighting=graphics.software?{
-        horizon:()=>weather.horizonColor,ground:weather.groundLight,night:()=>weather.night,
+        horizon:()=>weather.horizonColor,zenith:()=>weather.zenithColor,ground:weather.groundLight,
+        sun:weather.sunDirection,night:()=>weather.night,
       }:undefined;
       vehicleBodies=m.createVehicleBodies({...realismContext(),budget,softwareLighting});
     }),loading:false,failed:false,idleSince:0},

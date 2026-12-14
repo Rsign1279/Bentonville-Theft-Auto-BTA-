@@ -165,16 +165,21 @@ test('materials patch every chunk they need and keep distinct program keys', () 
 });
 
 test('replica moving glazing reflects the current software sky and keeps the hardware shader independent',()=>{
-  const horizon=new THREE.Color('#799abe'),ground=new THREE.Color('#465434');
+  const horizon=new THREE.Color('#799abe'),zenith=new THREE.Color('#547fab'),ground=new THREE.Color('#465434');
+  const sun=new THREE.Vector3(.3,.8,.4);
   let night=0;
-  const material=createCarMaterial('glass',{horizon:()=>horizon,ground,night:()=>night});
+  const material=createCarMaterial('glass',{horizon:()=>horizon,zenith:()=>zenith,ground,sun,night:()=>night});
   const shader={vertexShader:THREE.ShaderLib.physical.vertexShader,fragmentShader:THREE.ShaderLib.physical.fragmentShader,
     uniforms:{},defines:{}};
   material.onBeforeCompile(shader,{});
   assert.match(shader.fragmentShader,/carReflected = inverseTransformDirection\(reflect/);
   assert.match(shader.fragmentShader,/reflectedLight\.indirectSpecular \+= reflectedLocal/);
+  assert.match(shader.fragmentShader,/dot\(carReflected, carSkySun\)/);
+  assert.match(shader.fragmentShader,/horizonWidth = \.026 \+ carRough \* \.16/);
   assert.equal(shader.uniforms.carSkyHorizon.value,horizon);
+  assert.equal(shader.uniforms.carSkyZenith.value,zenith);
   assert.equal(shader.uniforms.carSkyGround.value,ground);
+  assert.equal(shader.uniforms.carSkySun.value,sun);
   night=.8;
   assert.equal(shader.uniforms.carSkyNight.value,.8);
   assert.notEqual(material.customProgramCacheKey(),createCarMaterial('glass').customProgramCacheKey());
@@ -219,6 +224,11 @@ test('glb bodies draw through Vehicle.draw, place wheels, open the door, and fal
   };
   frame();
   const mesh = name => scene.children.find(o => o.name === name);
+  const {data,width,height}=mesh('Glb car ground occlusion').material.map.image;
+  const occlusion=(u,v)=>data[(Math.floor((v+1)*height*.5)*width+Math.floor((u+1)*width*.5))*4+3];
+  for(const side of [-1,1])for(const axle of [-1,1]){
+    assert.ok(occlusion(side*.78,axle*.61)>occlusion(side*.78,0),'tire casts a tighter contact than the rocker panel');
+  }
   assert.equal(mesh('Glb Courier LOD0').count, 1);
   assert.equal(mesh('Glb Courier LOD0 glass').count, 1);
   assert.equal(mesh('Glb wheels LOD0').count, 4);
