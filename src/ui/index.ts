@@ -1,4 +1,5 @@
 import './style.css'
+import './frontPage.css'
 import './outcome.css'
 import './hud.css'
 import './streetJobs.css'
@@ -15,6 +16,13 @@ import { onlineConfigured } from '../online/config'
 import { readSave } from '../systems/save'
 import { streetJobCategory, streetJobPayout, streetJobStatus, streetJobValue, type StreetJobCard } from './streetJobCards'
 const SAFE_PREFIX = 'Safe zone · '
+// Menu display face (Barlow Condensed, OFL, 22 KB, public/fonts). Added to the page's font set, so the browser only
+// fetches it once menu text asks for it; system condensed faces stand in until then or if it fails.
+if (typeof FontFace !== 'undefined' && typeof document !== 'undefined' && document.fonts) {
+  try {
+    document.fonts.add(new FontFace('Barlow Condensed', `url("${import.meta.env?.BASE_URL ?? '/'}fonts/barlow-condensed-700.woff2") format("woff2")`, { weight: '600 800', display: 'swap' }))
+  } catch { /* the fallback stack covers it */ }
+}
 import type { EvidenceBadge, EvidenceKind } from '../systems/regionalReactions'
 
 type Point = { x: number; z: number }
@@ -43,6 +51,10 @@ const mountain = `<svg viewBox="0 0 46 36" fill="none" aria-hidden="true"><path 
 const arrow = `<svg viewBox="0 0 22 14" fill="none" aria-hidden="true"><path d="M1 7h18m-6-6 6 6-6 6" stroke="currentColor" stroke-width="1.8"/></svg>`
 const primary = (id: string, text: string, disabled = false) => `<button type="button" class="oz-button" data-action="${id}"${disabled ? ' disabled' : ''}>${text}${arrow}</button>`
 const link = (id: string, text: string) => `<button type="button" class="oz-link" data-action="${id}">${text}</button>`
+/** One line of the front-page menu. The hint is decoration, so it stays out of the button's accessible name. */
+const row = (id: string, text: string, hint = '', cls = '', disabled = false) =>
+  `<button type="button" class="oz-row${cls ? ' ' + cls : ''}" data-action="${id}"${disabled ? ' disabled' : ''}><span>${text}</span>${hint ? `<small aria-hidden="true">${hint}</small>` : ''}</button>`
+const back = (id = 'home', text = '← Back') => `<div class="oz-back">${link(id, text)}</div>`
 const controls = [
   ['W A S D', 'Move / drive'], ['Mouse', 'Look around'], ['Shift', 'Sprint / handbrake'], ['Space', 'Jump / handbrake'],
   ['Ctrl', 'Sneak'], ['E', 'Mount / exit'], ['F', 'Interact'], ['C', 'Camera'], ['V / D-pad ←', 'Vehicle horn'], ['R / ↓', 'Next / previous station'], ['J / I', 'Switch leads / Meet Up'], ['H', 'Detour crew choices'], ['M', 'Field map'], ['U', 'Phone'], ['Esc / P', 'Pause'],
@@ -107,10 +119,9 @@ export class UI {
     this.root.className = 'oz-ui'
     this.root.innerHTML = `
       <section class="oz-menu" data-ui="menu" aria-label="Game menu">
-        <header class="oz-top"><div class="oz-brand">${mountain}<div><b>BENTONVILLE, AR</b></div></div></header>
+        <header class="oz-top"><div class="oz-brand">${mountain}<b>Bentonville</b><span>Northwest Arkansas</span></div></header>
         <div class="oz-body"><div data-ui="page"></div></div>
-        <aside class="oz-caption"><div><small>FIELD LOCATION &nbsp;01</small><b>Bentonville, Arkansas</b></div><span class="oz-cross">⌖</span></aside>
-        <footer class="oz-foot"><span class="oz-foot-label">Northwest Arkansas</span><span><b class="oz-foot-idx">36°22′ N</b>094°12′ W</span></footer>
+        <footer class="oz-foot"><span class="oz-hint-keys"><kbd>↑</kbd><kbd>↓</kbd> Select <kbd>Enter</kbd> Choose <kbd>Esc</kbd> Back</span><span class="oz-hint-pad"><kbd>D-pad</kbd> Select <kbd>A</kbd> Choose <kbd>B</kbd> Back</span></footer>
       </section>
       <section class="oz-hud" data-ui="hud" aria-label="Field information" hidden>
         <div class="oz-task" data-ui="task"><small>FIELD OBJECTIVE</small><b data-ui="objective"></b></div>
@@ -240,7 +251,11 @@ export class UI {
       if (field) field.value = String(this.settings[key])
     }
   }
-  private focus(el: HTMLElement) { el.querySelector<HTMLElement>('button:not([disabled]), select')?.focus({ preventScroll: true }) }
+  /** Lands on a page's main choice when it has a safe one, otherwise on its first control (usually Back). */
+  private focus(el: HTMLElement) {
+    const target = el.querySelector<HTMLElement>('.oz-row-primary:not([disabled]):not(.oz-row-warn)') ?? el.querySelector<HTMLElement>('button:not([disabled]), select')
+    target?.focus({ preventScroll: true })
+  }
   private focusCharacterProfile() {
     const page = this.nodes.page
     const selected = page.querySelector<HTMLButtonElement>('[data-action="character-profile"][aria-pressed="true"]')
@@ -311,9 +326,10 @@ export class UI {
   }
   private showPage() {
     const p = this.nodes.page; p.className = this.page === 'home' ? 'oz-main' : 'oz-page'
-    this.nodes.menu.querySelector<HTMLElement>('.oz-caption')!.hidden = this.page !== 'home'
+    this.nodes.menu.dataset.page = this.page
     if (this.storyLoading && this.mode === 'main') {
-      p.innerHTML = `<div class="oz-eyebrow oz-kicker"><i></i> The Bentonville Detour</div><h2>Opening the story</h2>${primary('loading', 'Loading the campaign…', true)}`; return
+      p.className = 'oz-page'; this.nodes.menu.dataset.page = 'story-loading'
+      p.innerHTML = `<div class="oz-kicker">The Bentonville Detour</div><h2>Opening the story</h2>${row('loading', 'Loading the campaign…', '', 'oz-row-primary', true)}`; return
     }
     if (this.page === 'characters') {
       this.showCharacterProfiles(p)
@@ -322,26 +338,25 @@ export class UI {
     if (this.page === 'settings') {
       const difficultyOptions = Object.entries(pursuitDifficulties).map(([value, label]) =>
         `<option value="${value}"${this.pursuitDifficulty === value ? ' selected' : ''}>${label}</option>`).join('')
-      p.innerHTML = `<div class="oz-eyebrow oz-kicker"><i></i> Field manual / 02</div><h2>Settings</h2>
+      p.innerHTML = `${back()}<h2>Settings</h2>
         <label class="oz-pair"><span>Graphics preset</span><select class="oz-value" data-setting="quality">${Object.entries(graphicsLabels).map(([value, label])=>`<option value="${value}"${this.quality===value?' selected':''}>${label}</option>`).join('')}</select></label>
         ${Object.entries(settings).map(([name, opts], i) => `<label class="oz-pair"><span>${['Dynamic shadows', 'Render resolution', 'View distance'][i]}</span><select class="oz-value" data-setting="${name}">${opts.map(([value, label]) => `<option value="${value}"${this.settings[name] === value ? ' selected' : ''}>${label}</option>`).join('')}</select></label>`).join('')}
         <label class="oz-pair"><span>Police pursuit difficulty</span><select class="oz-value" data-setting="pursuit-difficulty">${difficultyOptions}</select></label>
         <label class="oz-pair"><span>Square holiday lights</span><select class="oz-value" data-setting="winter"><option value="1"${this.winterLights?' selected':''}>On at night</option><option value="0"${this.winterLights?'':' selected'}>Off</option></select></label>
         <label class="oz-pair"><span>Vehicle radio</span><select class="oz-value" data-setting="mute" aria-label="Vehicle radio"><option value="0"${this.audioMuted?'':' selected'}>On</option><option value="1"${this.audioMuted?' selected':''}>Muted</option></select></label>
-        <label class="oz-pair"><span>Story voices</span><select class="oz-value" data-setting="story-voice" aria-label="Story voices"><option value="1"${this.storyVoiceEnabled?' selected':''}>On</option><option value="0"${this.storyVoiceEnabled?'':' selected'}>Off</option></select></label>
-        <div class="oz-links">${link('home', '← Back')}</div>`; return
+        <label class="oz-pair"><span>Story voices</span><select class="oz-value" data-setting="story-voice" aria-label="Story voices"><option value="1"${this.storyVoiceEnabled?' selected':''}>On</option><option value="0"${this.storyVoiceEnabled?'':' selected'}>Off</option></select></label>`; return
     }
     if (this.page === 'controls') {
       const rows = (items: string[][]) => items.map(([key, use]) =>
         `<div class="oz-pair"><span>${use}</span><kbd class="oz-key">${key}</kbd></div>`).join('')
-      p.innerHTML = `<div class="oz-eyebrow oz-kicker"><i></i> Field manual / 01</div><h2>In the field</h2><div class="oz-controls">${rows(controls)}</div>
+      p.innerHTML = `${back()}<h2>Controls</h2><div class="oz-controls">${rows(controls)}</div>
         <h3 class="oz-controls-title">Street actions</h3><div class="oz-controls">${rows(streetControls)}</div>
         <p class="oz-desc">Street actions are available in solo free roam away from protected places.</p>
         <p class="oz-desc">Xbox controls use the left stick to move or steer and the right stick to look. RT accelerates, LT brakes, LB enters or exits, B interacts, A jumps or handbrakes, and Menu pauses. X and D-pad down tune the radio. Hold RB and press B for wallet, A for punch, X for shove, or Y for glow pulse. In the Detour, hold D-pad right to open crew choices.</p>
-        <div class="oz-links">${link('home', '← Back')}<a class="oz-link" href="./pad-check.html" target="_blank" rel="noopener">Controller checker ↗</a></div>`; return
+        <div class="oz-links"><a class="oz-link" href="./pad-check.html" target="_blank" rel="noopener">Controller checker ↗</a></div>`; return
     }
     if (this.page === 'credits') {
-      p.innerHTML = `<h2>Credits</h2><div class="oz-links">${link('home', '← Back')}</div>
+      p.innerHTML = `${back()}<h2>Credits</h2>
         <div class="oz-radio-credits">${radioStations.map(station => `<section><h3>${station.name}</h3><p>${station.format}</p>
           <ul>${station.tracks.map(track => `<li><a href="${track.source}" target="_blank" rel="noopener noreferrer">${track.title}</a>
             <span>${track.artist} · <a href="${track.license.url}" target="_blank" rel="noopener noreferrer">${track.license.name}</a></span></li>`).join('')}</ul></section>`).join('')}</div>
@@ -349,29 +364,39 @@ export class UI {
         <p class="oz-desc">The square street data comes from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>.</p>`; return
     }
     if (this.page === 'online') {
-      p.innerHTML = `<div class="oz-eyebrow oz-kicker"><i></i> Play online</div><h2>Online play is not set up yet</h2><p class="oz-desc">Playing with friends needs an online server that isn't switched on yet. Everything else works as usual.</p><div class="oz-links">${link('home', '← Back')}</div>`; return
+      p.innerHTML = `${back()}<div class="oz-kicker">Play online</div><h2>Online play is not set up yet</h2><p class="oz-desc">Playing with friends needs an online server that isn't switched on yet. Everything else works as usual.</p>`; return
     }
     if (this.page === 'detour') {
       const ready = this.startup === 'ready'
       const progress = readSave()?.regional?.detour
-      p.innerHTML = `<h2>The Bentonville Detour</h2><p class="oz-desc">Raul and Samantha have one festival weekend to find out who rerouted their delivery.</p>${primary('detour-continue', 'Continue story', !ready || !progress)}${primary('detour-start', 'Start story', !ready)}<div class="oz-links">${link('home', '← Back')}</div>`; return
+      p.innerHTML = `${back()}<div class="oz-kicker">Story</div><h2>The Bentonville Detour</h2><p class="oz-desc">Raul and Samantha have one festival weekend to find out who rerouted their delivery.</p><div class="oz-list">${row('detour-continue', 'Continue story', '', progress ? 'oz-row-primary' : '', !ready || !progress)}${row('detour-start', 'Start story', '', progress ? '' : 'oz-row-primary', !ready)}</div>`; return
     }
     if (this.page === 'races') {
-      p.innerHTML = `<div class="oz-eyebrow oz-kicker"><i></i> Exhibition races</div><h2>Race Bentonville</h2><p class="oz-desc">Loaner vehicles only. Race results do not change your contracts, cash, or saved game.</p><div class="oz-catalog">${raceModes.map(m=>`<button type="button" data-action="race-${m.id}" title="${m.tagline}"><strong>${m.name}</strong>${m.vehicle} →</button>`).join('')}</div><div class="oz-links">${link('home', '← Back')}</div>`; return
+      p.innerHTML = `${back()}<div class="oz-kicker">Exhibition races</div><h2>Race Bentonville</h2><p class="oz-desc">Loaner vehicles only. Race results do not change your contracts, cash, or saved game.</p><div class="oz-catalog">${raceModes.map(m=>`<button type="button" data-action="race-${m.id}" title="${m.tagline}"><strong>${m.name}</strong>${m.vehicle} →</button>`).join('')}</div>`; return
     }
     if (this.page === 'confirm' || this.page === 'detour-confirm') {
       const story = this.page === 'detour-confirm'
-      p.innerHTML = `<div class="oz-eyebrow oz-kicker"><i></i> Field journal</div><h2>Start the story again?</h2><p class="oz-desc">Begin Raul and Samantha’s festival weekend from the first delivery. ${story ? 'This replaces your saved Detour progress.' : 'This replaces your saved session in Bentonville.'}</p>${primary(story ? 'detour-restart' : 'new', story ? 'Restart story' : 'Start new game')}<div class="oz-links">${link(story ? 'detour' : 'home', '← Keep my save')}</div>`; return
+      p.innerHTML = `${back(story ? 'detour' : 'home', '← Keep my save')}<h2>Start the story again?</h2><p class="oz-desc">Begin Raul and Samantha’s festival weekend from the first delivery. ${story ? 'This replaces your saved Detour progress.' : 'This replaces your saved session in Bentonville.'}</p><div class="oz-list">${row(story ? 'detour-restart' : 'new', story ? 'Restart story' : 'Start new game', '', 'oz-row-primary oz-row-warn')}</div>`; return
     }
-    const paused = this.mode === 'pause'
-    const play = this.startup === 'loading' ? primary('loading', 'Loading Bentonville…', true)
-      : this.startup === 'failed' ? primary('reload', 'Reload game')
-      : primary(paused ? 'resume' : this.save ? 'continue' : 'new', paused ? 'Resume game' : this.save ? 'Continue game' : 'Start new game')
-    p.innerHTML = `<div class="oz-eyebrow oz-kicker"><i></i>${paused ? 'Field journal / Session paused' : 'An open-world field guide'}</div>
-      <h1 class="oz-wordmark" aria-label="${GAME_TITLE}"><strong>Getaway 6ix:</strong> <em>Bentonville</em></h1>
-      <p class="oz-desc">${this.racing ? 'Your field journal is unchanged while racing.' : paused ? 'Your place in Bentonville is saved.' : 'Raul and Samantha take one last delivery before the festival. By sunrise, the whole town wants answers.'}</p>
-      ${play}
-      <nav class="oz-links" aria-label="Field guide menu">${link('online', 'Play online')}${this.racing ? '' : link('detour', 'The Bentonville Detour')}${!paused && this.startup === 'ready' ? link('free-roam', 'Explore in free roam') : ''}${paused && !this.racing ? link('characters', 'Characters') : ''}${link('controls', 'Controls')}${link('settings', 'Settings')}${link('credits', 'Credits')}${this.racing ? link('endRace', 'Leave race') : `${link('races', 'Exhibition races')}${paused ? link('quit', 'Save & quit') : this.save ? link('confirm', 'New game') : ''}`}</nav>`
+    const paused = this.mode === 'pause', ready = this.startup === 'ready'
+    const play = this.startup === 'loading' ? row('loading', 'Loading Bentonville…', '', 'oz-row-primary', true)
+      : this.startup === 'failed' ? row('reload', 'Reload game', '', 'oz-row-primary')
+      : row(paused ? 'resume' : this.save ? 'continue' : 'new', paused ? 'Resume game' : this.save ? 'Continue game' : 'Start new game', '', 'oz-row-primary')
+    const items = [
+      play,
+      this.racing ? '' : row('detour', 'The Bentonville Detour', 'Story'),
+      !paused && ready ? row('free-roam', 'Explore in free roam', 'Open town') : '',
+      paused && !this.racing ? row('characters', 'Characters', 'Cast') : '',
+      this.racing ? '' : row('races', 'Exhibition races', 'Loaners'),
+      row('online', 'Play online', 'With friends'),
+      row('controls', 'Controls'), row('settings', 'Settings'), row('credits', 'Credits'),
+      this.racing ? row('endRace', 'Leave race', '', 'oz-row-end') : paused ? row('quit', 'Save & quit', '', 'oz-row-end') : this.save ? row('confirm', 'New game', '', 'oz-row-end') : '',
+    ].join('')
+    const status = this.racing ? 'Exhibition race' : paused ? 'Paused' : ''
+    p.innerHTML = `<div class="oz-hero">${status ? `<div class="oz-kicker oz-status-chip">${status}</div>` : ''}
+      <h1 class="oz-wordmark" aria-label="${GAME_TITLE}"><span class="oz-wm-main">Getaway <b>6</b>ix</span><span class="oz-wm-sub">Bentonville</span></h1>
+      <p class="oz-desc">${this.racing ? 'Your field journal is unchanged while racing.' : paused ? 'Your place in Bentonville is saved.' : 'Raul and Samantha take one last delivery before the festival. By sunrise, the whole town wants answers.'}</p></div>
+      <nav class="oz-list" aria-label="Main menu">${items}</nav>`
   }
   completeStartup(success: boolean, hasSave: boolean) {
     this.startup = success ? 'ready' : 'failed'
