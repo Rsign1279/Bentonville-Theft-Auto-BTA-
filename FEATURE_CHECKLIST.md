@@ -262,3 +262,11 @@ The driving presentation adds terrain-following headlights, a chase camera that 
 - [x] Use one linear HDR atmosphere for the visible sky and sky reflections. Add depth-based solar contact shadows and retain distant surface detail on High and Ultra. [Rendering changes](docs/REPLICA-REALISM-PASS-6.md)
 - [x] Capture nearby street reflections on software Ultra without drawing six faces on a camera cut.
 - [ ] Reach 80/100 on every reference camera. The Pass 6 matched self-review averaged 66.2/100. [All twelve scores](docs/REPLICA-REALISM-PASS-6.md#visual-review)
+
+## Replica realism pass 7
+
+- [x] Recessed Crystal Bridges windows, fescue and waterline stones. Continuous XNA fields, apron service detail and a worker-built terrain texture.
+- [x] Modeled residential fronts and roof fixtures, close parked vehicles, detailed pedestrians, and new downtown shop displays and street furniture.
+- [x] Aerial surface detail, and conservative software Low clipping of off-camera geometry. [Pass 7 validation](docs/REPLICA-REALISM-PASS-7.md)
+- [ ] Reach 80/100 on every reference camera. The matched Pass 7 review averaged 62.7/100 and the best view scored 69/100. [Pass 7 visual review](docs/REPLICA-REALISM-PASS-7.md#visual-review)
+- [ ] Meet the Auto Low frame-time budgets in every matched run. The plain default-affinity run still exceeded the paired Main p95, and the traced run exceeded the 92 ms mean budget. [All measured runs](docs/REPLICA-REALISM-PASS-7-PERFORMANCE.md#integrated-pass-7-trials)

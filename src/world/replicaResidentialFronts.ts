@@ -1,6 +1,7 @@
 import {BufferGeometry, Color, DataTexture, Float32BufferAttribute, Group, LinearFilter,
   LinearMipmapLinearFilter, Mesh, MeshStandardMaterial, RGBAFormat, SRGBColorSpace, Vector3} from 'three';
 import type {Door} from './BentonvilleStream';
+import {skyReflective} from '../core/skyEnvironment';
 
 export type HomeEdge={a:Vector3;b:Vector3};
 
@@ -25,6 +26,8 @@ const garageByDoor=new WeakMap<Door,Garage>();
 export const residentialGarage=(door:Door)=>garageByDoor.get(door);
 const finishCount=6;
 const textureCell=64;
+const faceDepth=.126;
+const jambDepth=faceDepth+.045;
 let surfacePixels:Uint8Array<ArrayBuffer>|undefined;
 
 function surfaces(){
@@ -38,8 +41,8 @@ function surfaces(){
       const head=(x+(Math.floor(y/16)%2)*16)%32;
       const grain=6*Math.sin(x*.38+y*.028)+4*Math.cos(x*.16+y*.016);
       const value=[240,
-        joint<2||head<2?164:225+fleck*.64+6*Math.sin(Math.floor(y/16)+Math.floor(x/32)*3),
-        joint<2?164:231+fleck*.25+(joint===2?15:4*Math.sin(y*.7)),
+        joint<2||head<2?156:225+fleck*.64+13*Math.sin(Math.floor(y/16)+Math.floor(x/32)*3),
+        joint<2?149:231+fleck*.25+(joint===2?16:4*Math.sin(y*.7)),
         x%16<2?172:227+grain+fleck*.28,
         229+fleck*.58,
         143+83*y/(textureCell-1)+Math.max(0,Math.sin((x-y*.45)*.23))*15,
@@ -56,7 +59,7 @@ function surfaces(){
   map.needsUpdate=true;
   const result=new MeshStandardMaterial({map,vertexColors:true,roughness:.77,
     polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
-  result.customProgramCacheKey=()=> 'replica-residential-fronts-v3';
+  result.customProgramCacheKey=()=> 'replica-residential-fronts-v4';
   result.onBeforeCompile=shader=>{
     shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
       attribute float homeFinish; varying float vHomeFinish; varying vec2 vHomeSurface;`)
@@ -76,6 +79,27 @@ function surfaces(){
   return result;
 }
 
+function smokedGlass(){
+  const material=new MeshStandardMaterial({vertexColors:true,color:0xdbe5e5,roughness:.22,metalness:.36,
+    envMapIntensity:.72});
+  // The opaque backing belongs to the original house shell. Double glazing
+  // reflects the street here, with soft room and curtain shapes in the base.
+  material.onBeforeCompile=shader=>{
+    shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 vRoomWindow;')
+      .replace('#include <begin_vertex>','#include <begin_vertex>\nvRoomWindow=uv;');
+    shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec2 vRoomWindow;')
+      .replace('#include <color_fragment>',`#include <color_fragment>
+      float sill = smoothstep(.08,.25,vRoomWindow.y);
+      float gathers = .79+.14*cos(vRoomWindow.x*56.0);
+      float drape = 1.0-smoothstep(.10,.22,min(vRoomWindow.x,1.0-vRoomWindow.x));
+      diffuseColor.rgb *= mix(.50,.96,sill);
+      diffuseColor.rgb = mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.24,1.06,.81)*gathers,drape*.68);
+    `);
+  };
+  material.customProgramCacheKey=()=> 'replica-residential-glass-v1';
+  return skyReflective(material);
+}
+
 function asWall({a,b}:HomeEdge):Wall{
   const dx=b.x-a.x,dz=b.z-a.z,length=Math.hypot(dx,dz);
   return {a,length,tx:dx/length,tz:dz/length,nx:-dz/length,nz:dx/length};
@@ -83,6 +107,7 @@ function asWall({a,b}:HomeEdge):Wall{
 
 const offset=(wall:Wall,x:number,z:number)=>(x-wall.a.x)*wall.tx+(z-wall.a.z)*wall.tz;
 const detachedFronts=new WeakMap<Group, Group>();
+const faceBatch=()=>({positions:[] as number[],colors:[] as number[],uvs:[] as number[],indices:[] as number[]});
 
 function wallTint(style:HomeStyle,id:number){
   const variation=((Math.imul(id+17,7310429)>>>9)&15)/15;
@@ -96,24 +121,29 @@ export function setResidentialDetail(scene:Group,enabled:boolean){
 
 /** A shared draw for street-facing cladding and trim fitted to the actual shell edges. */
 export class ResidentialFronts {
-  private positions:number[]=[];
-  private colors:number[]=[];
-  private uvs:number[]=[];
+  private readonly siding=faceBatch();
   private finishes:number[]=[];
-  private indices:number[]=[];
+  private readonly glazing=faceBatch();
   private tint=new Color();
+
+  private face(wall:Wall,points:readonly [number,number,number][],finish:number,color:number,window=false){
+    const {positions,colors,uvs,indices}=window?this.glazing:this.siding;
+    const id=positions.length/3;
+    this.tint.set(color);
+    for(let i=0;i<points.length;i++){
+      const [u,y,depth]=points[i];
+      positions.push(wall.a.x+wall.tx*u+wall.nx*depth,y,wall.a.z+wall.tz*u+wall.nz*depth);
+      colors.push(this.tint.r,this.tint.g,this.tint.b);
+      if(window||finish===5)uvs.push(i===1||i===2 ? .99:.01,i>=2 ? .99:.01);
+      else uvs.push(u,y);
+      if(!window)this.finishes.push(finish);
+    }
+    indices.push(id,id+1,id+2,id,id+2,id+3);
+  }
 
   private pane(wall:Wall,start:number,end:number,bottom:number,top:number,depth:number,finish:number,color:number){
     if(end-start<.025||top-bottom<.025)return;
-    const id=this.positions.length/3;
-    this.tint.set(color);
-    for(const [u,y] of [[start,bottom],[end,bottom],[end,top],[start,top]]){
-      this.positions.push(wall.a.x+wall.tx*u+wall.nx*depth,y,wall.a.z+wall.tz*u+wall.nz*depth);
-      this.colors.push(this.tint.r,this.tint.g,this.tint.b);
-      this.uvs.push(finish===5?(u-start)/(end-start)*.98+.01:u,finish===5?(y-bottom)/(top-bottom)*.98+.01:y);
-      this.finishes.push(finish);
-    }
-    this.indices.push(id,id+1,id+2,id,id+2,id+3);
+    this.face(wall,[[start,bottom,depth],[end,bottom,depth],[end,top,depth],[start,top,depth]],finish,color);
   }
 
   home(edges:readonly HomeEdge[],roof:number,door:Door){
@@ -158,7 +188,7 @@ export class ResidentialFronts {
         const window:Aperture={left:center-halfWidth,right:center+halfWidth,bottom,top:Math.min(top-.17,bottom+windowHeight),kind:'window'};
         if(window.top-window.bottom>.50&&features.every(opening=>window.right+.22<opening.left||window.left-.22>opening.right||window.bottom>.17+opening.top))features.push(window);
       }
-      this.clad(wall,ground,top,style,door.id);
+      this.clad(wall,ground,top,style,door.id,features);
       for(const aperture of features){
         if(aperture.kind!=='door'){
           this.aperture(wall,aperture,style,street&&features.some(opening=>opening.kind!=='window'&&
@@ -175,36 +205,60 @@ export class ResidentialFronts {
     return true;
   }
 
-  private clad(wall:Wall,ground:number,top:number,style:HomeStyle,id:number){
+  private clad(wall:Wall,ground:number,top:number,style:HomeStyle,id:number,features:readonly Aperture[]){
     const {length}=wall;
     const tint=wallTint(style,id);
-    this.pane(wall,0,length,ground,top,.025,style.finish,tint);
-    this.pane(wall,0,length,ground-.035,ground+.27,.032,4,0x7d776d);
-    this.pane(wall,0,length,ground+.27,ground+.31,.040,0,style.trim);
-    this.pane(wall,0,length,top-.166,top,.043,0,style.trim);
-    if(style.cladding==='wainscot'){
-      this.pane(wall,0,length,ground+.31,ground+.76,.032,1,0x9b8271);
-      this.pane(wall,0,length,ground+.745,ground+.785,.042,0,0xb1a498);
-    }
-    if(style.cladding==='banded'&&top-ground>4.5){
-      this.pane(wall,0,length,ground+2.6,top-.166,.032,3,tint);
-      this.pane(wall,0,length,ground+2.53,ground+2.62,.047,0,style.trim);
+    const courses=[{y:ground+.31,edge:ground+.23,finish:4,color:0x897c69},
+      ...(style.cladding==='wainscot'?[{y:ground+.80,edge:ground+.72,finish:1,color:0x9b8271}]:[]),
+      ...(style.cladding==='banded'&&top-ground>4.5?[{y:ground+2.62,edge:ground+2.55,finish:style.finish,color:tint}]:[]),
+      {y:top,edge:top-.166,finish:style.cladding==='banded'&&top-ground>4.5?3:style.finish,color:tint}];
+    // Course edges are actual siding, cap and foundation edges. Cut through
+    // the cladding at the openings, leaving each original collision shell.
+    const cuts=[ground-.035,...courses.flatMap(course=>[course.edge,course.y]),
+      ...features.flatMap(({bottom,top})=>[bottom,top])].sort((a,b)=>a-b);
+    for(let i=1;i<cuts.length;i++){
+      const low=cuts[i-1],high=cuts[i];
+      if(high-low<.012)continue;
+      const mid=(low+high)*.5;
+      const course=courses.find(({y})=>mid<y);
+      if(!course)continue;
+      const trim=mid>=course.edge;
+      const openings=features.filter(({bottom,top})=>mid>bottom&&mid<top).sort((a,b)=>a.left-b.left);
+      const depth=trim?faceDepth+.046:faceDepth;
+      let start=0;
+      for(const {left,right} of openings){
+        this.pane(wall,start,left,low,high,depth,trim?0:course.finish,trim?style.trim:course.color);
+        start=right;
+      }
+      this.pane(wall,start,length,low,high,depth,trim?0:course.finish,trim?style.trim:course.color);
     }
     if(style.cladding==='framed'||style.cladding==='banded'||style.cladding==='corner'){
-      const width=style.cladding==='corner'?.14:.10;
-      for(const x of [0,length-width])this.pane(wall,x,x+width,ground+.31,top-.15,.043,0,style.trim);
+      const width=style.cladding==='corner'?.19:.13;
+      for(const x of [0,length-width])this.pane(wall,x,x+width,ground+.31,top-.15,jambDepth+.018,0,style.trim);
     }
+  }
+
+  private reveal(wall:Wall,{left,right,bottom,top}:Aperture,style:HomeStyle,inner:number){
+    const outer=jambDepth;
+    const corner=style.cladding==='masonry'?0x947967:style.trim;
+    this.face(wall,[[left,bottom,outer],[left,bottom,inner],[left,top,inner],[left,top,outer]],4,corner);
+    this.face(wall,[[right,bottom,inner],[right,bottom,outer],[right,top,outer],[right,top,inner]],4,corner);
+    this.face(wall,[[left,bottom,outer],[right,bottom,outer],[right,bottom,inner],[left,bottom,inner]],4,style.trim);
+    this.face(wall,[[left,top,inner],[right,top,inner],[right,top,outer],[left,top,outer]],4,corner);
+    this.pane(wall,left-.070,left+.018,bottom-.038,top+.045,outer,0,style.trim);
+    this.pane(wall,right-.018,right+.070,bottom-.038,top+.045,outer,0,style.trim);
+    this.pane(wall,left-.026,right+.026,top-.012,top+.084,outer+.011,4,style.trim);
+    this.pane(wall,left-.106,right+.106,bottom-.062,bottom+.014,outer+.022,4,style.trim);
   }
 
   private aperture(wall:Wall,feature:Aperture,style:HomeStyle,tight=false){
     const {left,right,bottom,top,kind}=feature;
-    this.pane(wall,left-.085,right+.085,bottom-.07,top+.075,.041,0,0x413d34);
-    this.pane(wall,left-.045,right+.045,bottom-.025,top+.043,.052,0,style.trim);
     if(kind==='window'){
       this.window(wall,feature,style,tight);
       return;
     }
     if(kind==='garage'){
+      this.reveal(wall,feature,style,.064);
       this.garage(wall,feature,style);
       return;
     }
@@ -226,8 +280,12 @@ export class ResidentialFronts {
   }
 
   private window(wall:Wall,{left,right,bottom,top}:Aperture,style:HomeStyle,tight:boolean){
-    this.pane(wall,left+.035,right-.035,bottom+.04,top-.035,.063,5,0x6c8490);
-    this.pane(wall,left-.078,right+.078,bottom-.048,bottom+.015,.080,0,style.trim);
+    const glass=.040;
+    this.reveal(wall,{left,right,bottom,top,kind:'window'},style,glass);
+    this.face(wall,[[left,bottom,glass],[right,bottom,glass],[right,top,glass],[left,top,glass]],0,0x526970,true);
+    this.pane(wall,left+.015,left+.052,bottom+.024,top-.024,.061,0,0x736e66);
+    this.pane(wall,right-.052,right-.015,bottom+.024,top-.024,.061,0,0x736e66);
+    this.pane(wall,left+.046,right-.046,top-.075,top-.027,.059,0,0x8e887b);
     const width=right-left;
     const mullions=width>1.42||style.windows==='craftsman'?2:style.windows==='sash'?0:1;
     const base=style.windows==='craftsman'?top-.44:bottom+.045;
@@ -241,12 +299,12 @@ export class ResidentialFronts {
     }
     if(style.windows==='shutters'&&!tight&&left>.28&&right<wall.length-.28){
       for(const [a,b] of [[left-.24,left-.065],[right+.065,right+.24]]){
-        this.pane(wall,a,b,bottom+.02,top-.025,.068,3,style.door);
-        this.pane(wall,a,b,bottom+.37,bottom+.408,.074,0,style.door);
+        this.pane(wall,a,b,bottom+.02,top-.025,faceDepth+.02,3,style.door);
+        this.pane(wall,a,b,bottom+.37,bottom+.408,jambDepth-.005,0,style.door);
       }
     }
     if(style.cladding==='masonry'){
-      this.pane(wall,left-.070,right+.070,top+.052,top+.14,.059,4,0xb0a08c);
+      this.pane(wall,left-.070,right+.070,top+.075,top+.172,jambDepth-.010,4,0xb0a08c);
     }
   }
 
@@ -285,13 +343,14 @@ export class ResidentialFronts {
   }
 
   mount(scene:Group){
-    if(!this.positions.length)return;
+    const {positions,uvs,colors,indices}=this.siding;
+    if(!positions.length)return;
     const geometry=new BufferGeometry();
-    geometry.setAttribute('position',new Float32BufferAttribute(this.positions,3));
-    geometry.setAttribute('uv',new Float32BufferAttribute(this.uvs,2));
-    geometry.setAttribute('color',new Float32BufferAttribute(this.colors,3));
+    geometry.setAttribute('position',new Float32BufferAttribute(positions,3));
+    geometry.setAttribute('uv',new Float32BufferAttribute(uvs,2));
+    geometry.setAttribute('color',new Float32BufferAttribute(colors,3));
     geometry.setAttribute('homeFinish',new Float32BufferAttribute(this.finishes,1));
-    geometry.setIndex(this.indices);
+    geometry.setIndex(indices);
     geometry.computeVertexNormals();
     geometry.applyMatrix4(scene.matrixWorld.clone().invert());
     geometry.computeBoundingSphere();
@@ -300,7 +359,22 @@ export class ResidentialFronts {
     mesh.name='Residential facade architecture';
     const layer=new Group();
     layer.add(mesh);
+    if(this.glazing.positions.length){
+      const glass=new BufferGeometry();
+      glass.setAttribute('position',new Float32BufferAttribute(this.glazing.positions,3));
+      glass.setAttribute('color',new Float32BufferAttribute(this.glazing.colors,3));
+      glass.setAttribute('uv',new Float32BufferAttribute(this.glazing.uvs,2));
+      glass.setIndex(this.glazing.indices);
+      glass.computeVertexNormals();
+      glass.applyMatrix4(scene.matrixWorld.clone().invert());
+      glass.computeBoundingSphere();
+      const glazed=new Mesh(glass,smokedGlass());
+      glazed.name='Recessed residential glass';
+      glazed.receiveShadow=true;
+      layer.add(glazed);
+    }
     scene.add(layer);
     detachedFronts.set(scene,layer);
+    return layer;
   }
 }

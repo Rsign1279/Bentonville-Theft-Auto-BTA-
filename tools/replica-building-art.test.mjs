@@ -206,6 +206,45 @@ test('rich façade joinery fits complete wall apertures behind raised sills and 
   assert.equal(group.visible,true);
 });
 
+test('downtown display furnishings sit behind the glass and remain outside the mapped doorway',()=>{
+  const tile=new Group(),chart=new PlaneGeometry(8,8);
+  const uv=chart.getAttribute('uv');
+  for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*2,1.2-uv.getY(i)*2.4);
+  const wall=tileSurface('buildings','Facade and footing',repeatMap(),0xcaa171,chart);
+  wall.position.set(553,49,-920);
+  tile.add(wall);
+  const door={id:701,kind:'shop',point:[551,45,-919.87],normal:[0,1],width:1.10};
+  enhanceReplicaBuildings(tile,'near',true,false,[door]);
+  assert.equal(tile.getObjectByName('Dimensional downtown displays'),undefined);
+  setReplicaBuildingDetail(tile,true);
+  const displays=tile.getObjectByName('Dimensional downtown displays');
+  const panes=displays.getObjectByName('Clear recessed storefront glazing');
+  const fittings=displays.getObjectByName('Storefront joinery and display fittings');
+  const canopies=displays.getObjectByName('Projected fabric awnings');
+  assert.ok(panes.material.transparent&&panes.material.opacity<.4);
+  assert.equal(panes.material.depthWrite,false);
+  const matrix=new Matrix4();
+  const groundPanes=Array.from({length:panes.count},(_,i)=>{
+    panes.getMatrixAt(i,matrix);
+    return matrix.elements.slice(12,15);
+  }).filter(([,y])=>y<49);
+  assert.equal(groundPanes.length,1);
+  const [[x,,z]]=groundPanes;
+  assert.ok(x>554&&Math.abs(z+919.597)<.001);
+  assert.ok(fittings.count>=20);
+  assert.ok(canopies.count>=2);
+  const depths=Array.from({length:fittings.count},(_,i)=>{
+    fittings.getMatrixAt(i,matrix);
+    return matrix.elements[14];
+  });
+  assert.ok(depths.some(depth=>depth<z-.2),'the display furniture is behind the glass');
+  assert.ok(depths.some(depth=>depth>z),'the outer frame projects forward of the pane');
+  setReplicaBuildingDetail(tile,false);
+  assert.equal(displays.parent.visible,false);
+  setReplicaBuildingDetail(tile,true);
+  assert.equal(tile.getObjectByName('Dimensional downtown displays'),displays);
+});
+
 test('pinned Square tile contains the mapped roof, repeat wall and preserved authored fronts',async t=>{
   let file;
   try{file=await readFile(new URL('../public/replica/v1/tiles/0_-1.glb',import.meta.url));}
@@ -434,6 +473,24 @@ test('pinned western neighborhood identifies a sizeable set of roofs and the hom
     if(x>-850&&x<-775&&z>-1277&&z<-1130&&y>34)nearStreet++;
   }
   assert.ok(nearStreet>65,`pitches visibly cover the photographed street, found ${nearStreet} vertices`);
+});
+
+test('the named Market membrane keeps its surveyed vertices and uses its own steel finish',()=>{
+  const tile=new Group();
+  const roof=new PlaneGeometry(31,27).rotateX(-Math.PI/2).translate(0,15,0);
+  const market=tileSurface('landmarks','roof_white',null,0xc7c7ba,roof);
+  market.name='8th_Street_Market';
+  const civic=tileSurface('landmarks','roof_white',null,0xc7c7ba,roof);
+  civic.name='Nearby Civic Hall';
+  civic.position.x=60;
+  tile.add(market,civic);
+  const original=Array.from(roof.attributes.position.array);
+  enhanceReplicaBuildings(tile,'near',true,true);
+  assert.deepEqual(Array.from(market.geometry.attributes.position.array),original);
+  assert.equal(market.geometry.getAttribute('replicaRoofFinish').getW(0),2);
+  assert.equal(civic.geometry.getAttribute('replicaRoofFinish').getW(0),1);
+  const equipment=tile.getObjectByName('Replica roof parapets and mechanical equipment');
+  assert.ok(equipment?.geometry.index.count>0);
 });
 
 test('the pinned Square retains its named reflective roofs alongside several generic rooftop finishes',async t=>{

@@ -5,7 +5,7 @@ import {fileURLToPath} from 'node:url';
 import {build} from 'esbuild';
 import {Scene} from 'three';
 
-const entries = ['replicaStreetDressing','replicaStreetFurnitureArt','replicaStreetAprons','replicaMarketParking'];
+const entries = ['replicaStreetDressing','replicaStreetFurnitureArt','replicaStreetAprons','replicaMarketParking','replicaPublicRealm'];
 const {outputFiles:[bundle]} = await build({
   stdin:{contents:entries.map(path=>`export * from './src/world/${path}'`).join(';'),
     resolveDir:fileURLToPath(new URL('..',import.meta.url))},
@@ -15,7 +15,7 @@ const {outputFiles:[bundle]} = await build({
   }}],
 });
 const {replicaStreetDressingSites,ReplicaStreetDressing,replicaFurnitureGeometry,replicaDressingKinds,replicaApronGeometry,
-  replicaMarketParking,replicaMarketFrontage,marketVehicleWidth,marketVehicleLength}=
+  replicaMarketParking,replicaMarketFrontage,marketVehicleWidth,marketVehicleLength,replicaPublicRealm}=
   await import('data:text/javascript;base64,'+Buffer.from(bundle.contents).toString('base64'));
 
 const tile={id:'0_0',i:0,j:0};
@@ -195,4 +195,35 @@ test('Market frontage uses the original walk, avoids occupied space and adds a l
   assert.ok(away.cars.every(car=>dist(car,occupied.x,occupied.z)>=6));
   sampled.geometry.dispose();
   away.geometry.dispose();
+});
+
+test('new public walks, curbs and parking stay outside both corridors’ motor lanes',async t=>{
+  const base=new URL('../public/replica/v1/',import.meta.url);
+  const areas=[['1_0','market',{x:1350,z:-20}],['-1_-1','neighborhood',{x:-809,z:-1178}]];
+  for(const [id,realm,focus] of areas){
+    let nav;
+    try{nav=JSON.parse(await readFile(new URL('navigation/'+id+'.json',base),'utf8'));}
+    catch(error){if(error.code==='ENOENT')return t.skip('Replica archive not staged');throw error;}
+    const block=replicaPublicRealm(nav,realm,focus,()=>43,()=>true);
+    assert.ok(block);
+    assert.ok(block.geometry.index.count<4000);
+    const {position,groundStyle}=block.geometry.attributes;
+    assert.ok(block.parking.length>=2&&block.parking.length<=8);
+    assert.ok(new Set(groundStyle.array).size>=(realm==='market'?5:4));
+    const roads=nav.roads.filter(({a,b})=>[a,b].some(([x,z])=>Math.hypot(x-focus.x,z-focus.z)<220));
+    for(let i=0;i<position.count;i++){
+      const x=position.getX(i),z=position.getZ(i);
+      for(const {a:[ax,az],b:[bx,bz],width} of roads){
+        const dx=bx-ax,dz=bz-az;
+        const u=Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz||1)));
+        assert.ok(Math.hypot(x-ax-u*dx,z-az-u*dz)>width*.5,realm+' motor lane stays clear');
+      }
+      assert.ok(Math.abs(position.getY(i)-43.05)<.06);
+    }
+    const occupied=block.parking[0],away=replicaPublicRealm(nav,realm,occupied,()=>43,()=>true);
+    assert.ok(away.parking.every(car=>dist(car,occupied.x,occupied.z)>6.8));
+    assert.equal(replicaPublicRealm(nav,realm,focus,()=>43,()=>false),undefined);
+    block.geometry.dispose();
+    away.geometry.dispose();
+  }
 });

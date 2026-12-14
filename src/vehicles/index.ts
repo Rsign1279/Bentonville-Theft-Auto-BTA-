@@ -17,6 +17,8 @@ import {LodAssigner,bikePadFor,pickupFor} from './assign';
 import {kindCapacity,kindSets,wheelSets,type KindSets,type WheelSet} from './bodies';
 import {Lamp,lampMask,steerFromYawRate} from './lamps';
 import {createCarMaterial} from './paint';
+import {parkedModelGeometry} from './parked';
+import {registerDetailedParkedShell} from '../world/replicaParkedArtwork';
 
 /** Patrol livery: the paint Vehicle.draw passes is the light colour; the dark panels are this. */
 const patrolDark=0x263747;
@@ -61,6 +63,8 @@ export class VehicleBodies implements VehicleBodiesHook {
   private readonly tracks=new Map<number,Track>();
   private readonly eye=new T.Vector3();
   private readonly abort=new AbortController();
+  private readonly parkedCleanup:(()=>void)[]=[];
+  private readonly replica:boolean;
   private shown=true;
   private disposed=false;
   private bytes=0;
@@ -86,6 +90,7 @@ export class VehicleBodies implements VehicleBodiesHook {
     this.budget=context.budget;
     this.scene=context.scene;
     this.baseUrl=context.baseUrl;
+    this.replica=!!context.replica;
     this.materials={body:createCarMaterial('body',context.softwareLighting),glass:createCarMaterial('glass',context.softwareLighting),
       wheel:createCarMaterial('wheel',context.softwareLighting)};
     const padMaterial=new T.MeshBasicMaterial({color:0x000000,map:occlusionTexture(),transparent:true,depthWrite:false,
@@ -139,6 +144,13 @@ export class VehicleBodies implements VehicleBodiesHook {
           .catch(error=>{if(!this.disposed)console.warn(`Vehicle model ${kind} unavailable`,error)});
       });
       await Promise.all([wheel,...kinds]);
+      const tyres=this.wheels?.[1].mesh.geometry;
+      if(this.replica&&!this.disposed&&tyres){
+        for(const kind of ['Courier','Wagon','Sprint'] as const){
+          const body=this.kinds.get(kind)?.geometry;
+          if(body)this.parkedCleanup.push(registerDetailedParkedShell(kind,()=>parkedModelGeometry(body,tyres)));
+        }
+      }
     }catch(error){
       if(!this.disposed){this.failed=true;console.warn('Vehicle models unavailable; cars stay primitive',error)}
     }
@@ -305,6 +317,8 @@ export class VehicleBodies implements VehicleBodiesHook {
     if(this.disposed)return;
     this.disposed=true;
     this.abort.abort();
+    for(const cleanup of this.parkedCleanup)cleanup();
+    this.parkedCleanup.length=0;
     for(const sets of this.kinds.values())for(const set of sets.lods)set.dispose();
     this.kinds.clear();
     if(this.wheels)for(const set of this.wheels)set.dispose();

@@ -6,7 +6,7 @@ import {drawFace} from '../entities/faces';
 type Action = 'walk'|'chat'|'guide'|'stretch';
 type Point = {x:number;z:number};
 type CrowdPose = Point & {y:number;yaw:number;stride:number;pace:number;key?:string};
-type Visitor = Point & {action:Action;angle:number;phase:number;variant:number;path?:'gardens'|'coler'|'market'};
+type Visitor = Point & {action:Action;angle:number;phase:number;variant:number;path?:'gardens'|'coler'|'market';destination?:Point};
 type Location = Point & {name:string;opens:number;closes:number;visitors:readonly Visitor[]};
 
 export const crowdLocations:readonly Location[]=[
@@ -71,12 +71,45 @@ const trailRadian=Math.atan2(-67,19);
 const plantedPants=0x41494c;
 const shoes=0x333438;
 
+// Nearby people follow the sidewalk spans of the replica dressing. These
+// visitors are visual activity only, like the park groups above.
+const replicaStreetLocations:readonly Location[]=[
+  {name:'8th Street sidewalk',x:1375,z:-14,opens:8,closes:20,visitors:[
+    // Keep the nearer walker on the continuous 11158/11157 sidewalk.
+    {action:'walk',x:1358.9,z:-14.63,destination:{x:1366.4,z:-14.30},angle:1.53,phase:.64,variant:5},
+    {action:'walk',x:1367.7,z:-14.02,destination:{x:1382.5,z:-13.36},angle:1.53,phase:.60,variant:1},
+    {action:'chat',x:1385.0,z:-13.15,angle:1.69,phase:1.4,variant:4},
+    {action:'chat',x:1386.1,z:-13.30,angle:-1.46,phase:2.5,variant:6},
+  ]},
+  {name:'Northwest J sidewalks',x:-805,z:-1215,opens:8,closes:20.5,visitors:[
+    // Along both sides of the sidewalk addition beside surveyed road 5823.
+    {action:'walk',x:-811.7,z:-1194,destination:{x:-811.35,z:-1218},angle:3.1,phase:1.32,variant:2},
+    {action:'walk',x:-812.0,z:-1192,destination:{x:-811.61,z:-1215},angle:3.1,phase:1.28,variant:3},
+    {action:'walk',x:-797.9,z:-1222,destination:{x:-797.7,z:-1235},angle:3.1,phase:1.25,variant:1},
+  ]},
+  {name:'Downtown storefront sidewalk',x:557.5,z:-953,opens:8.3,closes:20.7,visitors:[
+    // Archive sidewalk 4829, keeping clear of the intersection ends.
+    {action:'walk',x:557.22,z:-943.5,destination:{x:557.57,z:-962},angle:3.1,phase:.64,variant:4},
+    {action:'walk',x:557.76,z:-972,destination:{x:557.61,z:-964},angle:0,phase:.87,variant:6},
+  ]},
+];
+
 /** Fixed regional visits use absolute time so culling never resets a walk or gesture. */
 function placeVisitor(visit:Visitor,time:number,pose:CrowdPose){
   pose.x=visit.x;pose.z=visit.z;pose.yaw=visit.angle;
   pose.stride=time*4.5+visit.phase;
   pose.pace=0;
   if(visit.action!=='walk')return;
+  if(visit.destination){
+    const dx=visit.destination.x-visit.x,dz=visit.destination.z-visit.z;
+    const cycle=time*2.25/Math.hypot(dx,dz)+visit.phase;
+    const along=.5-.5*Math.cos(cycle);
+    const direction=Math.sin(cycle);
+    pose.x+=dx*along;pose.z+=dz*along;
+    pose.yaw=Math.atan2(dx*direction,dz*direction);
+    pose.pace=.47*Math.abs(direction);
+    return;
+  }
   if(visit.path==='gardens'){
     const cycle=time*.034+visit.phase;
     pose.x+=Math.cos(cycle)*32;pose.z+=Math.sin(cycle)*34;
@@ -157,7 +190,7 @@ export class RegionalCrowds {
   private readonly bound=new Sphere(undefined,1.45);
   readonly stats={visible:0,detailed:0};
 
-  constructor(private readonly ground:(x:number,z:number)=>number){}
+  constructor(private readonly ground:(x:number,z:number)=>number,private readonly replica=false){}
 
   /** Submits existing actor shapes only, with no standalone mesh, light or shadow pass. */
   draw(models:Models,camera:Camera,time:number,hour:number,wet:number,outdoor:boolean){
@@ -190,6 +223,23 @@ export class RegionalCrowds {
         if(visitor.action==='walk')this.walkers[visitor.variant].draw(models,pose);
         // Standing visitors take a rig when one is free (an idle, not the scripted gesture).
         else if(!models.skinned?.drawPed(this.walkers[visitor.variant],pose))casualVisitor(models,visitor,pose,time,detail,wet);
+      }
+    }
+    if(this.replica&&models.replicaActorDetail&&models.skinned){
+      if(needsFrustum)this.frustum.setFromProjectionMatrix(this.projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+      for(const location of replicaStreetLocations){
+        if(hour<location.opens||hour>=location.closes||(eye.x-location.x)**2+(eye.z-location.z)**2>groupRange**2)continue;
+        for(const [index,visitor] of location.visitors.entries()){
+          const pose=this.pose;
+          pose.key=`replica-crowd:${location.name}:${index}`;
+          placeVisitor(visitor,time,pose);
+          if((eye.x-pose.x)**2+(eye.z-pose.z)**2>50**2)continue;
+          pose.y=this.ground(pose.x,pose.z);
+          this.bound.center.set(pose.x,pose.y+.89,pose.z);
+          if(!this.frustum.intersectsSphere(this.bound))continue;
+          this.stats.visible++;
+          if(models.skinned.drawPed(this.walkers[visitor.variant],pose))this.stats.detailed++;
+        }
       }
     }
   }

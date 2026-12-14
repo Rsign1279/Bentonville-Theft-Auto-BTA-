@@ -18,6 +18,7 @@ import {createCharacterDepthMaterial} from './material';
 import {createPlayerDriver} from './playerDriver';
 import {Rig,type RigDrive} from './pool';
 import {createRagdolls} from './ragdoll';
+import {ReplicaWardrobe} from './wardrobe';
 import type {PlayerDriver,RagdollController} from './types';
 
 export type {PlayerDriver,RagdollController} from './types';
@@ -90,6 +91,8 @@ export class SkinnedActors implements SkinnedActorsHook {
   private visible=true;
   private disposed=false;
   private readonly blobs:T.InstancedMesh;
+  private readonly wardrobe?:ReplicaWardrobe;
+  private readonly wardrobeAnchor:AnchorPose={x:0,y:0,z:0,yaw:0,pitch:0,roll:0};
   private blobCount=0;
   private readonly depth=new Map<T.Texture,T.MeshDepthMaterial>();
   private ragdoll?:RagdollController;
@@ -104,6 +107,10 @@ export class SkinnedActors implements SkinnedActorsHook {
     this.assigner=new SlotAssigner(this.limits);
     this.container.name='Skinned characters';
     context.scene.add(this.container);
+    if(context.replica){
+      this.wardrobe=new ReplicaWardrobe();
+      this.container.add(this.wardrobe.mesh);
+    }
     const material=new T.MeshBasicMaterial({map:blobTexture(),transparent:true,depthWrite:false,
       polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
     this.blobs=new T.InstancedMesh(new T.PlaneGeometry().rotateX(-Math.PI/2),material,32);
@@ -147,6 +154,7 @@ export class SkinnedActors implements SkinnedActorsHook {
     this.frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     this.assigner.begin();
     this.blobCount=0;
+    this.wardrobe?.begin();
   }
 
   /** Records a candidate for key; returns its rig when this person owns one this frame. */
@@ -196,6 +204,11 @@ export class SkinnedActors implements SkinnedActorsHook {
     if(rig.ragdoll&&this.ragdoll&&!this.ragdoll.step(rig,this.dt))rig.ragdoll=false;
     rig.drawnFrame=this.frame;
     this.blob(rig,pose.x,d.y,pose.z,pose.yaw,down||fall>0?1.45:1);
+    if(this.wardrobe&&inView&&distance<28&&!ped.cop&&!ped.hero&&!down&&!fall&&!rig.ragdoll){
+      const seed=seedFor(key,ped);
+      if(seed%5<3&&rig.anchor('spine_03',this.wardrobeAnchor))
+        this.wardrobe.add(this.wardrobeAnchor,rig.appearance?.scale??1,seed);
+    }
     return true;
   }
 
@@ -278,6 +291,7 @@ export class SkinnedActors implements SkinnedActorsHook {
       if(!owned&&rig.ragdoll){this.ragdoll?.release(rig);rig.ragdoll=false}
     }
     this.blobs.count=this.blobCount;
+    this.wardrobe?.finish();
     if(this.blobCount){
       this.blobs.instanceMatrix.clearUpdateRanges();
       this.blobs.instanceMatrix.addUpdateRange(0,this.blobCount*16);
@@ -323,6 +337,7 @@ export class SkinnedActors implements SkinnedActorsHook {
     const material=this.blobs.material as T.MeshBasicMaterial;
     material.map?.dispose();material.dispose();
     this.blobs.dispose();
+    this.wardrobe?.dispose();
     this.container.removeFromParent();
     this.loader.dispose();
   }

@@ -207,8 +207,8 @@ export class Traffic {
     return position;
   }
 
-  private worldFraction(c:Vehicle,toX:number,toZ:number,toYaw:number){
-    if(this.graph.replica&&this.replicaSupport&&this.supportNear(c,toX,toZ)===undefined)return 0;
+  private worldFraction(c:Vehicle,toX:number,toZ:number,toYaw:number,ground:number|undefined){
+    if(this.graph.replica&&this.replicaSupport&&ground===undefined)return 0;
     if(!this.motionGuard||c.x===toX&&c.z===toZ)return 1;
     const fraction=this.motionGuard(c,c.x,c.z,toX,toZ,toYaw);
     return Number.isFinite(fraction)?clamp(fraction,0,1):0;
@@ -229,7 +229,10 @@ export class Traffic {
       blocker=other;
       if(!fraction)break;
     }
-    const wall=this.worldFraction(c,c.x+(toX-c.x)*fraction,c.z+(toZ-c.z)*fraction,c.yaw+angleDelta(c.yaw,toYaw)*fraction);
+    const supported=this.graph.replica&&this.replicaSupport;
+    const endX=c.x+(toX-c.x)*fraction,endZ=c.z+(toZ-c.z)*fraction;
+    const ground=supported?this.supportNear(c,endX,endZ):undefined;
+    const wall=this.worldFraction(c,endX,endZ,c.yaw+angleDelta(c.yaw,toYaw)*fraction,ground);
     if(wall<1){fraction*=wall;blocker=undefined}
     if(fraction>.14)a.blockedFor=0;
     else a.blockedFor+=dt;
@@ -239,12 +242,14 @@ export class Traffic {
     if(a.blockedFor>.8&&blocker&&otherAgent&&otherAgent.lane!==a.lane&&blocker.id<c.id)a.retreat=1.6;
     if(a.retreat>0){
       const back=Math.min(a.retreat,1.5*dt),bx=c.x-Math.sin(c.yaw)*back,bz=c.z-Math.cos(c.yaw)*back;
-      let retreat=this.worldFraction(c,bx,bz,c.yaw);
+      const retreatGround=supported?this.supportNear(c,bx,bz):undefined;
+      let retreat=this.worldFraction(c,bx,bz,c.yaw,retreatGround);
       for(const other of this.cars)if(retreat&&c!==other&&other.active){
         retreat=sweepPassiveVehicle(c,bx,bz,c.yaw,other,retreat);
       }
       if(retreat){
         c.x+=(bx-c.x)*retreat;c.z+=(bz-c.z)*retreat;
+        if(a.lane?.replica)c.bodyHeight=(retreat===1?retreatGround:this.supportNear(c,c.x,c.z))??c.bodyHeight;
         c.odometer+=back*retreat;a.s=Math.max(0,a.s-back*retreat);
         a.retreat-=back*retreat;a.blockedFor=0;
         c.vx=-Math.sin(c.yaw)*back*retreat/dt;c.vz=-Math.cos(c.yaw)*back*retreat/dt;
@@ -253,6 +258,9 @@ export class Traffic {
       a.retreat=0;
     }
     c.x+=(toX-c.x)*fraction;c.z+=(toZ-c.z)*fraction;
+    // Reuse the guard's support when the swept endpoint is accepted. A wall
+    // hit can change that endpoint, so its clipped position gets a fresh ray.
+    if(a.lane?.replica)c.bodyHeight=(wall===1?ground:this.supportNear(c,c.x,c.z))??c.bodyHeight;
     c.yaw+=angleDelta(c.yaw,toYaw)*fraction;
     c.vx*=fraction;c.vz*=fraction;
     return fraction;
@@ -291,7 +299,6 @@ export class Traffic {
         c.vx=ex/len*c.speed;c.vz=ez/len*c.speed;
         const yaw=c.yaw+angleDelta(c.yaw,Math.atan2(ex,ez))*Math.min(1,dt*6);
         const fraction=this.move(a,c.x+ex/len*move,c.z+ez/len*move,yaw,dt);
-        if(l.replica)c.bodyHeight=this.supportNear(c,c.x,c.z)??c.bodyHeight;
         a.s=Math.max(0,a.s-progress*(1-fraction));
         c.speed*=fraction;c.odometer+=move*fraction;
       }else c.vx=c.vz=0;

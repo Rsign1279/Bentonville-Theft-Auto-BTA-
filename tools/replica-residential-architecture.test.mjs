@@ -3,7 +3,7 @@ import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 import {fileURLToPath} from 'node:url';
 import {build} from 'esbuild';
-import {BufferGeometry,Float32BufferAttribute,Group,Mesh,MeshStandardMaterial,PlaneGeometry,ShaderLib} from 'three';
+import {BufferGeometry,Float32BufferAttribute,Group,Mesh,MeshStandardMaterial,PlaneGeometry,Raycaster,ShaderLib,Vector3} from 'three';
 
 const {outputFiles:[bundle]}=await build({
   stdin:{contents:`export {residentialRoofs} from './src/world/replicaResidentialRoofs';
@@ -61,6 +61,26 @@ test('fresh Low retains the compact caps and leaves the detailed frontage disabl
   assert.equal(tile.getObjectByName(facadeName),undefined);
   const positions=tile.getObjectByName(roofName).geometry.attributes.position;
   for(let i=0;i<positions.count;i++)assert.ok(Math.abs(positions.getX(i))<=6&&Math.abs(positions.getZ(i))<=4);
+});
+
+test('the casings project in front of glass and the opening has no cladding across it',()=>{
+  const tile=new Group(),{shell,door}=home(tile,1265,0);
+  residentialRoofs(tile,[shell],[door],new MeshStandardMaterial(),true);
+  tile.updateMatrixWorld(true);
+  const facade=tile.getObjectByName(facadeName);
+  const windows=tile.getObjectByName('Recessed residential glass');
+  const {position,normal}=windows.geometry.attributes;
+  const middle=new Vector3(),sample=new Vector3();
+  for(let i=0;i<4;i++)middle.addScaledVector(sample.fromBufferAttribute(position,i),.25);
+  const outward=new Vector3().fromBufferAttribute(normal,0);
+  const ray=new Raycaster(middle.clone().add(outward),outward.clone().negate());
+  const frame=facade.geometry.attributes.position;
+  const projection=(i,attribute)=>sample.fromBufferAttribute(attribute,i).sub(middle).dot(outward);
+  assert.ok(Array.from({length:frame.count},(_,i)=>projection(i,frame)).some(depth=>depth>.13));
+  assert.ok(Math.abs(ray.intersectObject(windows)[0].distance-1)<1e-5,'glass is hit at the registered aperture');
+  const across=sample.fromBufferAttribute(position,1).sub(new Vector3().fromBufferAttribute(position,0));
+  ray.ray.origin.addScaledVector(across,.26).add(new Vector3(0,.14,0));
+  assert.ok(ray.intersectObject(facade).every(hit=>hit.distance>=1),'the newly cut cladding leaves a clear view of the recessed pane');
 });
 
 test('the residential barn-roof profile adds a real slope break while retaining its registered frontage',()=>{

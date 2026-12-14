@@ -114,6 +114,37 @@ test('replica pedestrians wait for local navigation and start at the provided wa
   assert.ok(walking.every(ped => ped.y === 7 && (ped.x === 8 || ped.x === 15)))
 })
 
+test('replica traffic reuses support for the accepted endpoint and resamples a clipped move', () => {
+  const {tiles, follow} = fixtures(), graph = new RoadGraph({replica: true})
+  tiles.set('far', {data: follow})
+  graph.syncReplica(tiles)
+  const traffic = new Traffic(graph), car = traffic.cars[0]
+  for (const other of traffic.cars.slice(1, 12)) other.occupied = true
+  traffic.cars[12].place('Courier', 100, 100, 0)
+  traffic.cars[13].place('Bike', 100, 100, 0)
+  const rays = []
+  const surface = z => 7 + z * .01
+  traffic.setReplicaSupport((x, z) => { rays.push([x, z]); return surface(z) })
+  traffic.stage(0, graph.lanes[0], 12)
+  car.bodyHeight = surface(car.z)
+  let factor = 1, guarded
+  traffic.setMotionGuard((vehicle, x, z, toX, toZ) => {
+    assert.equal(vehicle, car)
+    guarded = [toX, toZ]
+    return factor
+  })
+  traffic.update(1 / 60, 0, 12, 1)
+  assert.deepEqual(rays, [guarded])
+  assert.equal(car.bodyHeight, surface(car.z))
+
+  rays.length = 0
+  factor = .5
+  traffic.update(1 / 60, 0, 12, 1)
+  assert.deepEqual(rays, [guarded, [car.x, car.z]])
+  assert.notDeepEqual(guarded, [car.x, car.z])
+  assert.equal(car.bodyHeight, surface(car.z))
+})
+
 test('stealing a replica plane or patrol remains a game action and never hands a driven car to Wanted', () => {
   const traffic = new Traffic(new RoadGraph({replica: true})), wanted = new Wanted(traffic.cars, new SpatialHash([]))
   wanted.prepareResponseSlots()

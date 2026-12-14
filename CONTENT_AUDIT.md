@@ -265,3 +265,7 @@ The fictional airfield scenery, terrain treatments, joinery, vehicle finish and 
 ## Replica realism pass 6
 
 Sky radiance comes from the new atmospheric renderer. Street reflections sample the game's existing scenery and omit characters and moving vehicles. Underlying assets retain their existing credits. Safe zones, saves, blaster and ragdoll behavior, and the invite-only preset chat follow their existing gameplay paths. Local staging and replica opt-in remain required. [Art attribution](CREDITS.md#replica-realism-pass-6) · [Public archive permissions](docs/REPLICA-PUBLIC-RELEASE.md)
+
+## Replica realism pass 7
+
+The new displays depict ordinary daytime shops, homes and museum spaces. Decorative sidewalk visitors use the credited everyday adult clothing and walk cycles. Existing saved positions, protected spaces, the non-injuring blaster and ragdoll rules, and invite-only preset chat follow their existing gameplay paths. The replica requires local staging and explicit map selection. [Art attribution](CREDITS.md#replica-realism-pass-7) · [Public archive permissions](docs/REPLICA-PUBLIC-RELEASE.md)

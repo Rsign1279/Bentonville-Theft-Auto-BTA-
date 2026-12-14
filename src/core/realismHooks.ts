@@ -202,8 +202,9 @@ export interface RealismContext {
   ground(x:number,z:number,ceiling?:number):number;
   reducedMotion():boolean;
 }
-export type SkinnedActorsContext=RealismContext&{ambientOnly?:boolean};
+export type SkinnedActorsContext=RealismContext&{ambientOnly?:boolean;replica?:boolean};
 export type VehicleBodiesContext=RealismContext&{
+  replica?:boolean;
   softwareLighting?:{horizon():T.Color;zenith():T.Color;ground:T.Color;sun:T.Vector3;night():number};
 };
 export interface LocalProbeContext extends RealismContext {

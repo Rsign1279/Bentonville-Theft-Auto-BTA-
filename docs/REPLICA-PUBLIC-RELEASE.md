@@ -37,6 +37,8 @@ Realism pass 3 carries forward that recorded access block. The renderer uses pro
 
 Realism pass 4 uses the same staged archive and the checked-in ODbL snapshot. The earlier full-area download results remain the basis for the access status. The additional mapped area finishes and original scenery work run on the local, opt-in replica. Its optional terrain detail sidecar is extracted from locally verified NAIP imagery and stays under the ignored archive directory. Written permission for redistribution must cover rendered geometry, derived navigation and collision, and browser delivery. [Permission contacts and layers](#what-a-parent-or-project-owner-would-need-to-confirm)
 
+Realism pass 7 uses the same verified local archive and sidecar for the comparison. The XNA surroundings are original procedural scenery. The permission requirements and opt-in setup still apply to the replica. [Pass 7 comparison](REPLICA-REALISM-PASS-7.md)
+
 ## What a parent or project owner would need to confirm
 
 | Confirmation | Who can provide it |

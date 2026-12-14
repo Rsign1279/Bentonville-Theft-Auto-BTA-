@@ -3,11 +3,13 @@ import {
   MeshStandardMaterial, PlaneGeometry, Quaternion, Vector3,
 } from 'three';
 import type { Door } from './BentonvilleStream';
+import { buildDowntownStorefronts, downtownDisplayDistance, type DowntownBay } from './replicaDowntownStorefronts';
 
 type Finish = 'siding'|'brick'|'metal'|'concrete'|'glass'|'timber'|'survey-glass';
 export type ReplicaFacadeSource = {mesh: Mesh;finish: Finish};
 type Point = readonly [number, number];
-type Bay = {center:Vector3; normal:Vector3; width:number; height:number; finish:Finish; commercial:boolean};
+type Bay = DowntownBay & {finish:Finish; commercial:boolean};
+type Cornice = { center:Vector3; normal:Vector3; width:number; slope:number; finish:Finish };
 const framesByTile=new WeakMap<Group,Group|null>();
 const paneLimit=320;
 // The archival downtown, Market and museum districts retain close-up joinery
@@ -42,7 +44,7 @@ function doorOverlap(bay:Bay,doors:readonly Door[]){
 
 /** Read complete planar GLB wall charts. No placement survives an unsupported
  * corner or overlaps an existing room entrance. Collision uses the source shell. */
-function collect({mesh,finish}:ReplicaFacadeSource,doors:readonly Door[],save:(bay:Bay)=>void){
+function collect({mesh,finish}:ReplicaFacadeSource,doors:readonly Door[],save:(bay:Bay)=>void,saveCornice:(cornice:Cornice)=>void){
   const {geometry}=mesh,index=geometry.index,positions=geometry.getAttribute('position');
   const uv=geometry.getAttribute('uv'),commercial=geometry.getAttribute('replicaCommercial');
   const eaves=geometry.getAttribute('replicaEaveUv');
@@ -63,11 +65,11 @@ function collect({mesh,finish}:ReplicaFacadeSource,doors:readonly Door[],save:(b
     normal.crossVectors(ab.subVectors(b,a),ac.subVectors(c,a)).normalize();
     if(Math.abs(normal.y)>.11||Math.abs(normal.dot(run.subVectors(d,a)))>.047||normal.lengthSq()<.99)continue;
     normal.y=0; normal.normalize();
-    const submit=(center:Vector3,width:number,height:number,isCommercial:boolean)=>{
+    const submit=(center:Vector3,width:number,height:number,isCommercial:boolean,ground:boolean)=>{
       if(width<.51||width>4.6||height<.51||height>3.26)return;
       const key=`${Math.round(center.x*7)}:${Math.round(center.y*7)}:${Math.round(center.z*7)}`;
       if(seen.has(key))return;
-      const bay={center,normal:normal.clone(),width,height,finish,commercial:isCommercial};
+      const bay={center,normal:normal.clone(),width,height,finish,commercial:isCommercial,ground};
       if(doorOverlap(bay,doors))return;
       seen.add(key);save(bay);
     };
@@ -76,7 +78,8 @@ function collect({mesh,finish}:ReplicaFacadeSource,doors:readonly Door[],save:(b
       const heights=corners.map(p=>p.y);
       const width=Math.max(...along)-Math.min(...along),height=Math.max(...heights)-Math.min(...heights);
       if(new Set(along.map(v=>Math.round(v*50))).size!==2||new Set(heights.map(v=>Math.round(v*50))).size!==2)continue;
-      submit(a.clone().add(b).add(c).add(d).multiplyScalar(.25),width,height,width>1.65);
+      const center=a.clone().add(b).add(c).add(d).multiplyScalar(.25);
+      submit(center,width,height,width>1.65,center.y>=45.4&&center.y<=48.25);
       continue;
     }
     const point=(i:number):Point=>[uv.getX(i),uv.getY(i)];
@@ -84,6 +87,17 @@ function collect({mesh,finish}:ReplicaFacadeSource,doors:readonly Door[],save:(b
     const us=[...p,...q].map(uv=>uv[0]),vs=[...p,...q].map(uv=>uv[1]);
     const minU=Math.min(...us),maxU=Math.max(...us),minV=Math.min(...vs),maxV=Math.max(...vs);
     if(maxU-minU<.47||maxU-minU>24||maxV-minV<.55||maxV-minV>11)continue;
+    if(Math.hypot(a.x-551,a.z+951)<54){
+      const [upperLeft,upperRight]=[a,b,c,d].sort((left,right)=>right.y-left.y).slice(0,2)
+        .sort((left,right)=>(left.x-right.x)*normal.z-(left.z-right.z)*normal.x);
+      const roofCenter=upperLeft.clone().lerp(upperRight,.5);
+      const roofWidth=Math.hypot(upperRight.x-upperLeft.x,upperRight.z-upperLeft.z);
+      if(roofCenter.y>=50&&roofCenter.y<=64&&roofWidth>2.45&&roofWidth<12&&Math.abs(upperRight.y-upperLeft.y)<.28&&
+        Math.hypot(roofCenter.x-551,roofCenter.z+951)<47){
+        saveCornice({center:roofCenter,normal:normal.clone(),width:roofWidth,finish,
+          slope:Math.atan2(upperRight.y-upperLeft.y,roofWidth)});
+      }
+    }
     const du1=p[1][0]-p[0][0],dv1=p[1][1]-p[0][1],du2=p[2][0]-p[0][0],dv2=p[2][1]-p[0][1];
     const determinant=du1*dv2-du2*dv1;
     if(Math.abs(determinant)<.001)continue;
@@ -101,12 +115,39 @@ function collect({mesh,finish}:ReplicaFacadeSource,doors:readonly Door[],save:(b
       const targets:Point[]=[[left,lo],[left,hi],[right,lo],[right,hi]];
       if(!targets.every(pane=>inside(pane,p[0],p[1],p[2])||inside(pane,q[0],q[1],q[2])))continue;
       const center=a.clone().addScaledVector(run,u+.5-p[0][0]).addScaledVector(rise,v+(low+high)*.5-p[0][1]);
-      submit(center,run.length()*(right-left),rise.length()*(hi-lo),shop);
+      submit(center,run.length()*(right-left),rise.length()*(hi-lo),shop,v===0);
     }
   }
 }
 
 const yAxis=new Vector3(0,1,0);
+
+/** Apertures on the east Terry Block façade, registered to its existing public
+ * ground-floor mullions and the modeled upper-floor stone surrounds. */
+function museumDisplays(scene:Group,doors:readonly Door[]):DowntownBay[]{
+  if(!doors.some(door=>door.key==='w211198877'))return [];
+  const found=scene.getObjectsByProperty('isMesh',true).some(object=>{
+    const mesh=object as Mesh;
+    return mesh.userData.group==='landmarks'&&
+      [mesh.material].flat().some(material=>material.name==='walmart_museum');
+  });
+  if(!found)return [];
+  const normal=new Vector3(.99997355,0,-.00727253),bays:DowntownBay[]=[];
+  const add=(y:number,z:number,width:number,height:number,ground:boolean)=>{
+    const center=new Vector3(553.83+(z+936.38)*.00727253,y,z);
+    const bay={center,normal,width,height,ground,museum:true};
+    if(!doorOverlap({...bay,finish:'survey-glass',commercial:ground},doors))bays.push(bay);
+  };
+  for(const z of [-937.69,-938.85,-940.16,-943,-944.13,-945.45,-946.68])
+    add(46.98,z,1.05,2.40,true);
+  // The illustrated sash bands register to horizontal courses on the east
+  // wall. Place new glazing inside the painted cream jamb and sill.
+  for(const [i,z] of [-938.07,-940.08,-942.13,-944.19,-946.23].entries()){
+    add(56.46+i*.012,z,.94,1.84,false);
+    add(52.91-i*.014,z-.06,.99,1.80,false);
+  }
+  return bays;
+}
 
 /** Daylight sky reflection and parallax behind the outer wooden or metal frame. */
 function windowMaterial(night:{value:number}){
@@ -164,6 +205,7 @@ export function showReplicaFacadeJoinery(scene:Group,enabled:boolean,sources:rea
   if(!enabled)return;
   scene.updateMatrixWorld(true);
   const regions=new Map<string,Bay[]>();
+  const cornices=new Map<string,Cornice>();
   const add=(bay:Bay)=>{
     const {x,z}=bay.center,region=`${Math.floor(x/30)}:${Math.floor(z/30)}`;
     const block=regions.get(region);
@@ -171,7 +213,11 @@ export function showReplicaFacadeJoinery(scene:Group,enabled:boolean,sources:rea
     else regions.set(region,[bay]);
   };
   for(const source of [...sources].sort((a,b)=>Number(b.finish==='survey-glass')-Number(a.finish==='survey-glass')))
-    collect(source,doors,add);
+    collect(source,doors,add,cornice=>{
+      if(cornices.size===42)return;
+      const {x,y,z}=cornice.center;
+      cornices.set([Math.round(x*5),Math.round(y*5),Math.round(z*5)].join(':'),cornice);
+    });
   const distance=(bay:Bay)=>Math.min(...detailedDistricts.map(([x,z])=>Math.hypot(bay.center.x-x,bay.center.z-z)));
   const commercial=Array.from(regions.values()).flat().filter(bay=>distance(bay)<90)
     .sort((a,b)=>distance(a)-distance(b));
@@ -180,17 +226,31 @@ export function showReplicaFacadeJoinery(scene:Group,enabled:boolean,sources:rea
   for(let layer=0;layer<23&&bays.length<paneLimit;layer++)for(const block of blocks){
     if(block[layer]&&bays.length<paneLimit)bays.push(block[layer]);
   }
-  if(!bays.length){framesByTile.set(scene,null);return;}
+  const museum=museumDisplays(scene,doors);
+  if(museum.length) for(const [y,endA,endB] of [[59.62,-936.55,-948.06],[58.09,-948.53,-951.72],[55.15,-952.24,-961.75]]){
+    const z=(endA+endB)*.5;
+    cornices.set(String(z),{center:new Vector3(553.83+(z+936.38)*.00727253,y,z),
+      normal:new Vector3(.99997355,0,-.00727253),width:Math.abs(endB-endA),slope:0,finish:'concrete'});
+  }
+  if(!bays.length&&!museum.length){framesByTile.set(scene,null);return;}
   const group=new Group();
   group.name='Replica facade joinery';
-  const trim=new InstancedMesh(new BoxGeometry(),new MeshStandardMaterial({roughness:.67,metalness:.12}),bays.length*8);
+  const trim=new InstancedMesh(new BoxGeometry(),new MeshStandardMaterial({roughness:.67,metalness:.12}),bays.length*8+cornices.size*3);
   trim.name='Recessed sashes, lintels and projecting sills';
   const panes=new InstancedMesh(new PlaneGeometry(),windowMaterial(night),bays.length);
   panes.name='Reflective inset facade panes';
   const inverse=scene.matrixWorld.clone().invert(),transform=new Matrix4(),quat=new Quaternion();
   const point=new Vector3(),scale=new Vector3(),side=new Vector3(),tint=new Color();
-  let count=0;
-  for(const [i,bay] of bays.entries()){
+  const byCloseness=(a:Bay,b:Bay)=>downtownDisplayDistance(a)-downtownDisplayDistance(b);
+  const shopfronts=bays.filter(bay=>bay.ground&&bay.width>1.12&&bay.center.y>=45.3&&bay.center.y<=48.35&&downtownDisplayDistance(bay)<33)
+    .sort(byCloseness).slice(0,30);
+  const upperStoreys=bays.filter(bay=>!bay.ground&&bay.width>1.05&&bay.center.y>=49&&bay.center.y<=53.7&&downtownDisplayDistance(bay)<19)
+    .sort(byCloseness).slice(0,15);
+  const active=[...shopfronts,...upperStoreys];
+  const replaced=new Set(active);
+  let count=0,paneCount=0;
+  for(const bay of bays){
+    if(replaced.has(bay))continue;
     const {center,normal,width,height,finish,commercial}=bay;
     const yaw=Math.atan2(normal.x,normal.z);
     quat.setFromAxisAngle(yAxis,yaw);
@@ -204,7 +264,7 @@ export function showReplicaFacadeJoinery(scene:Group,enabled:boolean,sources:rea
       mesh.setMatrixAt(index,transform.compose(point,quat,scale.set(w,h,d)).premultiply(inverse));
     };
     // Glass lies behind the outer frame face and in front of the existing shell.
-    place(panes,i,0,0,.027,width,height,1);
+    place(panes,paneCount++,0,0,.027,width,height,1);
     const part=(x:number,y:number,z:number,w:number,h:number,d:number,shade=1)=>{
       place(trim,count,x,y,z,w,h,d);trim.setColorAt(count++,tint.setHex(color).multiplyScalar(shade));
     };
@@ -220,7 +280,25 @@ export function showReplicaFacadeJoinery(scene:Group,enabled:boolean,sources:rea
       part(width*.25,0,reveal*.33,thickness*.56,height,thickness*1.15,.57);
     }
   }
+  const slopeAxis=new Vector3(0,0,1),pitch=new Quaternion();
+  for(const cornice of cornices.values()){
+    const {center,normal,width,slope,finish}=cornice;
+    quat.setFromAxisAngle(yAxis,Math.atan2(normal.x,normal.z)).multiply(pitch.setFromAxisAngle(slopeAxis,slope));
+    const color=finish==='brick'?0xb4977f:0xc3bbac;
+    for(const [y,z,size,height,depth,shade] of [
+      [-.25,.08,width,.084,.24,.88],[-.135,.125,width+.022,.114,.32,.94],[-.025,.17,width+.034,.077,.4,1.04],
+    ]){
+      point.copy(center).addScaledVector(normal,z);point.y+=y;
+      trim.setMatrixAt(count,transform.compose(point,quat,scale.set(size,height,depth)).premultiply(inverse));
+      trim.setColorAt(count++,tint.setHex(color).multiplyScalar(shade));
+    }
+  }
   trim.count=count;
-  trim.computeBoundingSphere();panes.computeBoundingSphere();
-  group.add(trim,panes);scene.add(group);framesByTile.set(scene,group);
+  panes.count=paneCount;
+  if(count){trim.computeBoundingSphere();group.add(trim);}
+  else{trim.geometry.dispose();(trim.material as MeshStandardMaterial).dispose();}
+  if(paneCount){panes.computeBoundingSphere();group.add(panes);}
+  else{panes.geometry.dispose();(panes.material as MeshBasicMaterial).dispose();}
+  if(active.length||museum.length)group.add(buildDowntownStorefronts([...active,...museum],inverse));
+  scene.add(group);framesByTile.set(scene,group);
 }
