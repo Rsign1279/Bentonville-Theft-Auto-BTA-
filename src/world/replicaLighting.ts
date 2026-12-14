@@ -31,10 +31,10 @@ export function replicaFixtureKind(material: MeshStandardMaterial): number {
 }
 
 /** Record native lamp heads before batching, then distinguish receivers from casters. */
-export function prepareReplicaShadows(scene: Group, lod: LOD, software: boolean) {
+export function prepareReplicaShadows(scene: Group, lod: LOD, software: boolean, allowSoftwareSun = false) {
   if (lod !== 'near') return;
   collectLampHeads(scene);
-  if (software) return;
+  if (software && !allowSoftwareSun) return;
   scene.traverse(node => {
     if (!(node instanceof Mesh)) return;
     const group = node.userData.group as string;

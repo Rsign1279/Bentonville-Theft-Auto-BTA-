@@ -5,19 +5,25 @@ import { build } from 'esbuild';
 const bundle = await build({
   stdin: {
     contents: `
-      export { BoxGeometry, Group, Mesh, MeshStandardMaterial, PerspectiveCamera, Scene } from 'three';
+      export { BoxGeometry, Color, Group, Mesh, MeshStandardMaterial, PerspectiveCamera, Scene, Vector3 } from 'three';
       export { replicaAtmosphere } from './src/systems/weather';
       export * from './src/world/replicaLighting';
       export { batchReplicaScenery } from './src/world/replicaSceneryBatches';
+      export { replicaCloudBytes } from './src/world/replicaCloudAtlas';
+      export { ReplicaWaterOptics, isReplicaWaterSurface } from './src/world/replicaWaterOptics';
+      export { refineCrystalLanterns } from './src/world/replicaLanterns';
+      export { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
     `,
     resolveDir: new URL('..', import.meta.url).pathname,
   },
   bundle: true, format: 'esm', write: false,
 });
 const {
-  BoxGeometry, Group, Mesh, MeshStandardMaterial, PerspectiveCamera, Scene,
+  BoxGeometry, Color, Group, Mesh, MeshStandardMaterial, PerspectiveCamera, Scene, Vector3,
   replicaAtmosphere, replicaFixtureKind, prepareReplicaShadows, prepareReplicaLights,
   setReplicaNightLighting, updateReplicaLights, batchReplicaScenery, ReplicaLampPools,
+  replicaCloudBytes, ReplicaWaterOptics, isReplicaWaterSurface,
+  refineCrystalLanterns, mergeGeometries,
 } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].contents).toString('base64')}`);
 
 function panel(name, group = 'frontages') {
@@ -106,4 +112,89 @@ test('streamed lamp pools are night-only and release with streamed bulbs', () =>
   assert.equal(pool.visible, false);
   lighting.dispose();
   assert.equal(scene.children.length, 0);
+});
+
+test('detailed software shadows give survey walls, roofs and pavement the same cast/receive relationships as native rendering', () => {
+  const tile = new Group();
+  const wall = panel('Masonry', 'buildings');
+  const asphalt = panel('Asphalt', 'paving');
+  const water = panel('Water tone 3', 'water');
+  tile.add(wall, asphalt, water);
+  prepareReplicaShadows(tile, 'near', true, true);
+  assert.equal(wall.castShadow, true);
+  assert.equal(asphalt.receiveShadow, true);
+  assert.equal(asphalt.castShadow, false);
+  assert.equal(water.castShadow, false);
+  assert.equal(water.receiveShadow, false);
+});
+
+test('the generated sky atlas has transparent clear stretches, cloud slopes and distinct high cirrus', () => {
+  const dimensions = [192, 80];
+  const bytes = replicaCloudBytes(...dimensions);
+  assert.deepEqual(bytes, replicaCloudBytes(...dimensions));
+  let clear = 0, puffs = 0, shape = 0, ice = 0, seam = 0;
+  for (let i = 0; i < bytes.length; i += 4) {
+    clear += Number(bytes[i] < 6);
+    puffs += Number(bytes[i] > 160);
+    shape += Number(bytes[i + 1] > 137 || bytes[i + 1] < 118 || bytes[i + 2] > 137 || bytes[i + 2] < 118);
+    ice += Number(bytes[i + 3] > 32);
+    if (i % (dimensions[0] * 4) === 0) seam += Math.abs(bytes[i] - bytes[i + (dimensions[0] - 1) * 4]);
+  }
+  const cells = bytes.length / 4;
+  assert.ok(clear > cells * .48 && puffs > cells * .07);
+  assert.ok(shape > cells * .12 && ice > cells * .03);
+  assert.ok(seam / dimensions[1] < 25, `angular join averages ${seam / dimensions[1]} samples`);
+});
+
+test('water optics preserve the stocked mesh, turn off in Low and never replace banks or museum glazing', () => {
+  const tile = new Group();
+  const pool = panel('Water tone 3','water');
+  const bank = panel('Water bank','water');
+  const glass = panel('Pond glazing','places');
+  const ripple = panel('Water · basin2','basins');
+  ripple.name = 'Surface ripples';
+  ripple.material.opacity = .43;
+  tile.add(pool, bank, glass, ripple);
+  const bakedGeometry = pool.geometry, originalMaterial = pool.material, stock = pool.material.onBeforeCompile;
+  const optics = new ReplicaWaterOptics();
+  optics.prepare(tile,'near');
+  const camera = new PerspectiveCamera();
+  const weather = { sunDirection:new Vector3(0,1,0), sunColor:new Color(0xffffff), horizonColor:new Color(0xffffff), zenithColor:new Color(0x698bbc), night:0, wet:.2 };
+  const residents = [{scene:tile}];
+  assert.equal(isReplicaWaterSurface(pool),true);
+  assert.equal(isReplicaWaterSurface(bank),false);
+  assert.equal(isReplicaWaterSurface(glass),false);
+  optics.update(residents,1,camera,0,12,weather,true);
+  assert.equal(pool.material.onBeforeCompile,stock);
+  optics.update(residents,1,camera,1,12,weather,true);
+  const shader = { vertexShader:'#include <common>\n#include <worldpos_vertex>', fragmentShader:'#include <common>\n#include <opaque_fragment>', uniforms:{} };
+  pool.material.onBeforeCompile(shader);
+  assert.match(shader.fragmentShader,/fresnel/);
+  assert.match(shader.fragmentShader,/shadeReplicaWater\(diffuseColor.rgb\)/);
+  assert.equal(ripple.material.opacity,.43 * .20);
+  assert.equal(pool.geometry,bakedGeometry);
+  assert.equal(pool.material,originalMaterial);
+  optics.update(residents,1,camera,0,12,weather,true);
+  assert.equal(pool.material.onBeforeCompile,stock);
+  assert.equal(ripple.material.opacity,.43);
+  optics.dispose();
+});
+
+test('Crystal lantern refinish preserves named poles and replaces the existing head in one draw', () => {
+  const tile = new Group();
+  const pole = new BoxGeometry(.09,.88,.09).translate(1,.44,2);
+  const head = new BoxGeometry(.27,.30,.26).translate(1,1.07,2);
+  const source = new Mesh(mergeGeometries([pole,head]),new MeshStandardMaterial());
+  source.userData.group = 'campus';
+  source.material.name = 'crystal · Path lanterns';
+  const other = panel('Gallery glazing','campus');
+  tile.add(source,other);
+  refineCrystalLanterns(tile);
+  assert.equal(source.geometry.index.count,pole.index.count);
+  assert.equal(tile.children[1],other);
+  const fixture = tile.children[2];
+  assert.equal(fixture.isInstancedMesh,true);
+  assert.equal(fixture.count,1);
+  const position = fixture.instanceMatrix.array.slice(12,15);
+  assert.ok(new Vector3(...position).distanceTo(new Vector3(1,1.07,2)) < .001);
 });

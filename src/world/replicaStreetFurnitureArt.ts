@@ -1,0 +1,199 @@
+import {
+  BoxGeometry, BufferGeometry, Color, CylinderGeometry, Float32BufferAttribute, Quaternion,
+  SphereGeometry, TorusGeometry, Vector3,
+} from 'three'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
+
+export const replicaDressingKinds = [
+  'lamp', 'sign', 'hydrant', 'bench', 'bin', 'pole', 'mailbox', 'fence', 'planter', 'bicycle',
+] as const
+export type DressingKind = typeof replicaDressingKinds[number]
+export type DressingSize = readonly [width:number, depth:number, height:number]
+export const replicaDressingSizes: Readonly<Record<DressingKind, DressingSize>> = {
+  lamp: [.32,.32,3.75], sign: [.65,.35,1.68], hydrant: [.42,.45,.79], bench: [1.75,.62,.84],
+  bin: [.48,.48,.83], pole: [.38,.38,6.8], mailbox: [.32,.43,1.2], fence: [2.3,.18,.98],
+  planter: [1.34,.72,.45], bicycle: [1.78,.56,1.12],
+}
+
+const dark = 0x2e3535, gray = 0x6b746f, metal = 0xa2a398, timber = 0x81634b
+const brass = 0x8e7753, steel = 0x6c655e, brick = 0x92745b, paint = 0xc8c5a7
+type ShapeParts = ReturnType<typeof builder>
+
+function builder(){
+  const parts: BufferGeometry[] = []
+  const put = (geometry:BufferGeometry, color:number) => {
+    const c = new Color(color), amount = geometry.getAttribute('position').count
+    const colors = new Float32Array(amount * 3)
+    for(let i=0; i<amount; i++) c.toArray(colors,i*3)
+    geometry.setAttribute('color',new Float32BufferAttribute(colors,3))
+    parts.push(geometry)
+  }
+  const box = (x:number,y:number,z:number,w:number,h:number,d:number,color:number) =>
+    put(new BoxGeometry(w,h,d).translate(x,y,z),color)
+  const drum = (x:number,y:number,z:number,base:number,top:number,h:number,color:number,sides=8) =>
+    put(new CylinderGeometry(top,base,h,sides).translate(x,y,z),color)
+  const bulb = (x:number,y:number,z:number,w:number,h:number,d:number,color:number,segments=7,rows=4) =>
+    put(new SphereGeometry(.5,segments,rows).scale(w,h,d).translate(x,y,z),color)
+  const bar = (a:readonly [number,number,number],b:readonly [number,number,number],r:number,color:number,sides=6) => {
+    const start=new Vector3(...a),end=new Vector3(...b),delta=end.clone().sub(start)
+    const rotation=new Quaternion().setFromUnitVectors(new Vector3(0,1,0),delta.clone().normalize())
+    const center=start.lerp(end,.5)
+    put(new CylinderGeometry(r,r,delta.length(),sides).applyQuaternion(rotation).translate(center.x,center.y,center.z),color)
+  }
+  return {put,box,drum,bulb,bar,finish:()=>{
+    const merged=mergeGeometries(parts)
+    for(const part of parts)part.dispose()
+    if(!merged)throw new Error('Could not assemble streetscape geometry')
+    return merged
+  }}
+}
+
+function lamp(p:ShapeParts){
+  p.drum(0,.04,0,.16,.15,.08,brick)
+  p.drum(0,.16,0,.095,.085,.21,dark)
+  p.drum(0,1.80,0,.058,.044,3.19,dark)
+  p.drum(0,.42,0,.076,.068,.06,steel)
+  p.drum(0,3.42,0,.09,.082,.11,gray)
+  p.drum(0,3.57,0,.13,.155,.24,0xe6d1a1,6)
+  p.drum(0,3.74,0,.172,.042,.16,dark,6)
+  p.bulb(0,3.86,0,.07,.10,.07,brass)
+  for(let i=0;i<6;i++){
+    const a=i*Math.PI/3
+    p.bar([Math.cos(a)*.119,3.46,Math.sin(a)*.119],[Math.cos(a)*.143,3.68,Math.sin(a)*.143],.011,dark,4)
+  }
+}
+
+function sign(p:ShapeParts){
+  p.box(0,.03,0,.18,.06,.16,brick)
+  p.box(0,.84,0,.044,1.68,.052,metal)
+  for(const [y,x] of [[1.36,.04],[1.55,-.04]] as const){
+    p.box(x,y,0,.52,.164,.036,dark)
+    p.box(x,y,.019,.47,.124,.008,0x547367)
+    for(const s of [-1,1])p.box(x+s*.207,y,.025,.018,.09,.008,paint)
+    p.box(x-.039,y,.025,.165,.019,.006,paint)
+    p.bar([x+.055,y-.035,.026],[x+.11,y,.026],.010,paint,4)
+    p.bar([x+.055,y+.035,.026],[x+.11,y,.026],.010,paint,4)
+  }
+}
+
+function hydrant(p:ShapeParts){
+  const oxide=0x9b4741, hip=0xb55a4b
+  p.drum(0,.05,0,.16,.17,.10,oxide,8)
+  p.drum(0,.34,0,.111,.103,.59,hip,10)
+  p.drum(0,.51,0,.122,.128,.055,oxide,8)
+  p.drum(0,.655,0,.124,.082,.11,hip,8)
+  p.drum(0,.731,0,.040,.031,.07,dark,6)
+  p.bar([-.187,.43,0],[.187,.43,0],.063,oxide,8)
+  p.bar([0,.42,.04],[0,.42,.14],.083,oxide,8)
+  p.bar([0,.42,.143],[0,.42,.17],.049,metal,6)
+}
+
+function bench(p:ShapeParts){
+  for(const x of [-.69,.69]){
+    p.bar([x,0,-.20],[x,.45,-.15],.033,dark)
+    p.bar([x,0,.21],[x,.44,.18],.033,dark)
+    p.bar([x,.45,.18],[x,.86,.25],.024,dark)
+    p.bar([x,.58,-.13],[x,.59,.22],.025,steel)
+  }
+  for(let i=0;i<5;i++)p.box(0,.45,(i-2)*.087,1.72,.037,.079,i%2?timber:0x987e5b)
+  for(let i=0;i<3;i++)p.box(0,.59+i*.098,.223+i*.009,1.72,.082,.029,i%2?timber:0x987e5b)
+}
+
+function bin(p:ShapeParts){
+  p.drum(0,.389,0,.196,.217,.74,0x383f3b,9)
+  for(let i=0;i<12;i++){
+    const a=i*Math.PI/6
+    p.bar([Math.cos(a)*.184,.055,Math.sin(a)*.184],[Math.cos(a)*.206,.72,Math.sin(a)*.206],.016,gray)
+  }
+  p.drum(0,.75,0,.226,.223,.067,dark,10)
+  p.drum(0,.799,0,.171,.164,.05,gray)
+  p.box(0,.828,0,.20,.013,.132,0x262821)
+}
+
+function pole(p:ShapeParts){
+  p.drum(0,3.39,0,.159,.095,6.78,0x756557)
+  p.drum(0,.24,0,.174,.167,.48,0x6c6153)
+  p.box(0,6.45,0,1.43,.10,.102,0x887767)
+  for(const x of [-.61,-.30,.30,.61])p.drum(x,6.565,0,.06,.047,.17,0x596667)
+  p.bar([-.62,6.44,0],[0,5.96,0],.024,steel)
+  p.bar([.62,6.44,0],[0,5.96,0],.024,steel)
+  p.drum(.16,5.78,0,.112,.108,.46,gray)
+  p.bar([.15,6,0],[.62,6.57,0],.013,dark)
+}
+
+function mailbox(p:ShapeParts){
+  p.box(0,.445,0,.087,.89,.088,timber)
+  p.box(0,.916,0,.31,.035,.412,brass)
+  p.box(0,1.02,0,.316,.195,.43,0x53666a)
+  p.put(new CylinderGeometry(.158,.158,.432,9,1,false,0,Math.PI)
+    .rotateX(Math.PI/2).rotateZ(Math.PI/2).translate(0,1.07,0),0x607477)
+  p.box(.169,1.105,-.058,.019,.151,.022,0xa15349)
+  p.box(.169,1.179,-.009,.021,.024,.108,0xa15349)
+  p.box(0,1.005,-.218,.26,.167,.017,0x435256)
+  p.box(0,1.067,-.229,.097,.023,.019,metal)
+}
+
+function fence(p:ShapeParts){
+  const white=0xb9b5a3
+  for(const x of [-1.085,1.085]){
+    p.box(x,.476,0,.137,.952,.132,white)
+    p.box(x,.971,0,.154,.043,.143,gray)
+  }
+  for(const h of [.27,.65])p.box(0,h,.014,2.15,.086,.067,white)
+  for(let i=-6;i<=6;i++){
+    const x=i*.157
+    p.box(x,.495,-.038,.069,.72,.051,i%2?white:0xc8c3ae)
+    p.bar([x,.826,-.038],[x,.891,-.038],.035,white,4)
+  }
+}
+
+function planter(p:ShapeParts){
+  p.box(0,.094,0,1.32,.188,.72,0x9d8066)
+  p.box(0,.204,0,1.26,.052,.68,brick)
+  p.box(0,.234,0,1.13,.035,.56,0x514638)
+  for(let i=0;i<15;i++){
+    const x=((i%5)-2)*.215+Math.cos(i*1.61)*.035, z=(Math.floor(i/5)-1)*.16+Math.sin(i*1.27)*.025
+    const h=.29+Math.sin(i*1.1)**2*.19
+    p.bulb(x,h-.04,z,.27,.24,.26,i%3===1?0x657b46:0x475d3a)
+    if(i%2!==0)continue
+    const flower=i%8===0?0xc69d65:i%3===0?0xdbbd7e:0xb9877f
+    for(let k=0;k<5;k++){
+      const a=k*Math.PI*2/5
+      p.bulb(x+Math.cos(a)*.037,h+.104,z+Math.sin(a)*.037,.066,.042,.066,flower,5,3)
+    }
+    p.bulb(x,h+.12,z,.043,.035,.043,brass,5,3)
+  }
+}
+
+function bicycle(p:ShapeParts){
+  for(const x of [-.62,.62]){
+    p.put(new TorusGeometry(.31,.027,5,14).translate(x,.338,0),0x292c2a)
+    p.put(new TorusGeometry(.285,.014,4,14).translate(x,.338,0),metal)
+    p.bar([x,.338,-.046],[x,.338,.046],.027,steel)
+    for(let i=0;i<7;i++){
+      const a=i*Math.PI*2/7
+      p.bar([x,.338,0],[x+Math.cos(a)*.279,.338+Math.sin(a)*.279,0],.006,metal,4)
+    }
+  }
+  const frame=0x44716f, rear=[-.62,.338,0] as const, seat=[-.24,.73,0] as const
+  const crank=[-.10,.329,0] as const, fork=[.415,.735,0] as const
+  p.bar(rear,seat,.019,frame);p.bar(rear,crank,.018,frame);p.bar(seat,crank,.023,frame)
+  p.bar(seat,fork,.020,frame);p.bar(crank,fork,.023,frame)
+  for(const z of [-.043,.043])p.bar([.415,.735,z],[.62,.338,z],.024,frame)
+  p.bar([-.24,.73,0],[-.286,.914,0],.019,steel)
+  p.box(-.318,.931,0,.22,.06,.12,dark)
+  p.bar(fork,[.372,1.007,0],.024,steel)
+  p.bar([.374,1.013,-.27],[.374,1.013,.27],.022,dark)
+  p.bar([-.10,.329,-.11],[-.1,.329,.11],.020,metal)
+  p.box(-.10,.329,.15,.131,.025,.076,dark)
+}
+
+const make:Readonly<Record<DressingKind,(parts:ShapeParts)=>void>> = {
+  lamp,sign,hydrant,bench,bin,pole,mailbox,fence,planter,bicycle,
+}
+
+export function replicaFurnitureGeometry(kind:DressingKind){
+  const parts=builder()
+  make[kind](parts)
+  return parts.finish()
+}

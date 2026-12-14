@@ -32,6 +32,7 @@ ROAD_WIDTHS = {
 PATH_WIDTHS = {
     'footway': 1.8, 'pedestrian': 3, 'path': 1.5, 'cycleway': 2.4, 'steps': 1.5,
 }
+LAND_USE = {'allotments', 'commercial', 'farmland', 'forest', 'grass', 'industrial', 'meadow', 'recreation_ground', 'residential', 'retail'}
 PROPS = {
     'amenity': {'bench', 'bicycle_parking', 'drinking_water', 'waste_basket'},
     'emergency': {'fire_hydrant'},
@@ -77,6 +78,7 @@ def open_layers(elements):
     nodes = [element for element in elements if element['type'] == 'node']
     points = project_nodes(nodes)
     roads, paths, buildings, props = [], [], [], []
+    water_areas, land_use, linear_fixtures = [], [], []
     incomplete_ways = 0
 
     for way in elements:
@@ -85,7 +87,16 @@ def open_layers(elements):
         tags = way.get('tags', {})
         highway = tags.get('highway', '')
         building = tags.get('building')
-        if not highway and not building:
+        natural = tags.get('natural')
+        water = tags.get('water', 'unclassified') if natural == 'water' else None
+        if tags.get('waterway') == 'riverbank':
+            water = 'river'
+        use = tags.get('landuse')
+        cover = use if use in LAND_USE else 'woodland' if natural == 'wood' else 'park' if tags.get('leisure') == 'park' else None
+        fixture = 'fence' if tags.get('barrier') == 'fence' else tags.get('power')
+        if fixture not in ('fence', 'line', 'minor_line'):
+            fixture = None
+        if not (highway or building or water or cover or fixture):
             continue
         if any(node not in points for node in way['nodes']):
             incomplete_ways += 1
@@ -110,15 +121,24 @@ def open_layers(elements):
             path.update({'highway': highway, 'footway': tags.get('footway')})
             paths.append(path)
 
-        if building and building != 'no' and len(line) >= 4 and line[0] == line[-1]:
-            # Keep hand-tagged height and levels independent of any downstream estimate.
-            area = abs(sum(a[0] * b[1] - a[1] * b[0] for a, b in zip(line, line[1:]))) / 2
-            if area > 0.5:
-                buildings.append({
-                    'osmWay': way['id'], 'outline': line, 'building': building,
-                    'name': tags.get('name'), 'heightM': tag_length(tags.get('height', '')),
-                    'levels': tags.get('building:levels'),
-                })
+        if fixture:
+            linear_fixtures.append({'osmWay': way['id'], 'points': line, 'kind': fixture})
+
+        if len(line) < 4 or line[0] != line[-1]:
+            continue
+        area = abs(sum(a[0] * b[1] - a[1] * b[0] for a, b in zip(line, line[1:]))) / 2
+        if area <= 0.5:
+            continue
+        if building and building != 'no':
+            buildings.append({
+                'osmWay': way['id'], 'outline': line, 'building': building,
+                'name': tags.get('name'), 'heightM': tag_length(tags.get('height', '')),
+                'levels': tags.get('building:levels'),
+            })
+        if water:
+            water_areas.append({'osmWay': way['id'], 'outline': line, 'kind': water})
+        if cover:
+            land_use.append({'osmWay': way['id'], 'outline': line, 'kind': cover})
 
     for node in nodes:
         tags = node.get('tags', {})
@@ -126,7 +146,10 @@ def open_layers(elements):
             if tags.get(key) in allowed:
                 props.append({'osmNode': node['id'], 'position': points[node['id']], 'type': tags[key]})
 
-    layers = {'roadCenterlines': roads, 'pedestrianPaths': paths, 'buildingOutlines': buildings, 'mappedProps': props}
+    layers = {
+        'roadCenterlines': roads, 'pedestrianPaths': paths, 'buildingOutlines': buildings, 'mappedProps': props,
+        'waterAreas': water_areas, 'landUse': land_use, 'mappedLinearFixtures': linear_fixtures,
+    }
     return layers, incomplete_ways
 
 

@@ -3,6 +3,9 @@ import {
   LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, MeshStandardMaterial, Quaternion, RepeatWrapping,
   RGBAFormat, SRGBColorSpace, Texture, UnsignedByteType, Vector3,
 } from 'three';
+import type { Door } from './BentonvilleStream';
+import { residentialRoofs, type ReplicaRoofCollision } from './replicaResidentialRoofs';
+export type { ReplicaRoofCollision } from './replicaResidentialRoofs';
 
 type Finish = 'siding'|'brick'|'metal'|'concrete'|'glass'|'timber'|'membrane'|'shingles'|'gravel'|'copper'|'limestone';
 type Aperture = readonly [number,number,number,number,number];
@@ -23,10 +26,12 @@ const distanceToEdge=(x:number)=>Math.min(f(x),1-f(x));
 
 export function setReplicaFacadeNight(night:number){windowLight.value=clamp(night);}
 
-function classify(group:string,material:MeshStandardMaterial):Finish|undefined{
+function classify(group:string,material:MeshStandardMaterial,rich:boolean):Finish|undefined{
   const name=material.name.toLowerCase();
   if(roofNodes.has(group)){
     if(group==='buildings'&&name.startsWith('ortho '))return 'membrane';
+    // The West survey uses the same image for its separate roof and ground primitives.
+    if(rich&&group==='west'&&name.startsWith('west campus · usda naip'))return 'membrane';
     if(/^(?:roof seam sheet|roof_white|roof_grey|roof membrane|survey roof)/.test(name))return 'membrane';
     if(/^(?:roof_dark|roof_peel|roof shingles)/.test(name))return 'shingles';
     if(name==='roof_gravel')return 'gravel';
@@ -226,6 +231,132 @@ function withRoomDepth(material:MeshStandardMaterial, finish:DataTexture){
   };
 }
 
+/** Share the column's highest chart ordinate across that wall. This leaves
+ * partial storeys and the space immediately below a roof edge free of glazing. */
+function attachEaveChart(mesh:Mesh) {
+  const {geometry}=mesh;
+  if(geometry.hasAttribute('replicaEaveUv'))return;
+  const position=geometry.getAttribute('position'),uv=geometry.getAttribute('uv');
+  const columns=new Map<string,{low:number; high:number; topV:number}>();
+  const key=(i:number)=>`${Math.round(position.getX(i)*100)}:${Math.round(position.getZ(i)*100)}`;
+  // The GLB groups corners from several buildings in one primitive. Use the
+  // indexed walls only, leaving unused corner values outside the chart.
+  const chart=new Float32Array(position.count).fill(-30);
+  const index=geometry.index;
+  const indices=index?new Set(index.array):new Set(Array.from({length:position.count},(_,i)=>i));
+  for(const i of indices){
+    const k=key(i),y=position.getY(i),column=columns.get(k);
+    if(!column){columns.set(k,{low:y,high:y,topV:uv.getY(i)});continue;}
+    column.low=Math.min(column.low,y);
+    if(y>column.high){column.high=y;column.topV=uv.getY(i);}
+  }
+  for(const i of indices){
+    const column=columns.get(key(i));
+    if(column&&column.high-column.low>1.5)chart[i]=column.topV;
+  }
+  geometry.setAttribute('replicaEaveUv',new BufferAttribute(chart,1));
+}
+
+function finishExterior(material:MeshStandardMaterial,kind:Finish,wall:boolean){
+  const prior=material.onBeforeCompile;
+  material.customProgramCacheKey=()=> `replica-exterior-p2-${kind}-${material.normalMap?'normal':'flat'}`;
+  material.onBeforeCompile=(shader,renderer)=>{
+    prior(shader,renderer);
+    shader.uniforms.replicaBuildingNight=windowLight;
+    shader.vertexShader=shader.vertexShader
+      .replace('#include <common>',`#include <common>
+        varying vec3 vReplicaBuilding;
+        ${wall?'attribute float replicaEaveUv; varying float vReplicaEaveUv;':''}`)
+      .replace('#include <begin_vertex>',`#include <begin_vertex>
+        vReplicaBuilding=(modelMatrix*vec4(position,1.0)).xyz;
+        ${wall?'vReplicaEaveUv=replicaEaveUv;':''}`);
+    const variety=`float marks = sin(vReplicaBuilding.x * .24 + vReplicaBuilding.z * .09)
+        * cos(vReplicaBuilding.z * .27 - vReplicaBuilding.x * .11 + vReplicaBuilding.y * .32);
+      float runoff = sin(vReplicaBuilding.x * 3.1 + vReplicaBuilding.z * 2.8);
+      diffuseColor.rgb *= (.84 + marks * .10 + runoff * .035);`;
+    const wallFinish=wall?`
+      vec2 facade = fract(vMapUv);
+      float panel = fract(sin(dot(floor(vMapUv),vec2(36.29,71.73))) * 26519.23);
+      float edgeFoot = max(0.0, 1.0 - abs(facade.y - .92) * 12.0);
+      diffuseColor.rgb *= 1.0 - edgeFoot * .22;
+      float frameH = ${kind==='siding'?'.73':'.78'};
+      float frameW = ${kind==='siding'?'.251':'.346'};
+      float inside = min(frameW - abs(facade.x - .5), min(facade.y - .22, frameH - facade.y));
+      ${kind==='brick'?`
+        float groundBand = step(0.0,vMapUv.y)*step(vMapUv.y,.99);
+        float showcase = min(.381 - abs(facade.x - .5),min(facade.y-.17,.83-facade.y));
+        inside=mix(inside,max(inside,showcase),groundBand*step(.20,panel));`:''}
+      float fullBay = step(vReplicaEaveUv + .019, floor(vMapUv.y) + .223);
+      if (fullBay < .5 && inside > -.045) {
+        vec3 strip = texture2D(map, vec2(.020,facade.y)).rgb;
+        vec3 tileInk = texture2D(map, vMapUv).rgb;
+        diffuseColor.rgb *= min(vec3(3.7), strip / max(vec3(.055),tileInk));
+      }
+      float panes = step(.015,inside)*fullBay;
+      float reveal = smoothstep(.0,.041,inside);
+      float steep = normalize(vViewPosition).y;
+      float softCloud = .045 * sin(facade.x * 7.0 - facade.y * 4.0 + steep * 4.8);
+      vec3 glazing = mix(vec3(.018,.028,.039),vec3(.088,.132,.158),
+        smoothstep(.13,.7,facade.y) * (.5 + panel * .5) + softCloud);
+      float mullion = max(1.0-smoothstep(.010,.019,abs(facade.x-.5)),
+        (1.0-smoothstep(.009,.016,abs(facade.y-.48))) * .76);
+      vec3 casing = mix(vec3(.22,.215,.199),vec3(.42,.39,.33),panel);
+      vec3 roomColour = mix(glazing*mix(.44,1.0,reveal),casing,mullion);
+      diffuseColor.rgb = mix(diffuseColor.rgb,roomColour,panes*.93);
+      float crease = max(0.0,1.0-abs(inside-.008)*98.0)*.16;
+      diffuseColor.rgb *= 1.0-crease;
+      `:'';
+    // Running this after map processing preserves the packed roughness and parallax hooks.
+    shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
+        varying vec3 vReplicaBuilding;
+        uniform float replicaBuildingNight;
+        ${wall?'varying float vReplicaEaveUv;':''}`)
+      .replace('replicaPane = texture2D(replicaAperture, replicaUV).a;',`
+        replicaPane = texture2D(replicaAperture,replicaUV).a *
+          step(vReplicaEaveUv + .019, floor(replicaUV.y) + .223);`)
+      .replace('#include <color_fragment>',`#include <color_fragment>
+        ${variety}
+        ${wallFinish}`)
+      .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+        ${wall?'roughnessFactor = mix(roughnessFactor, .23, panes*(1.0-mullion));':''}`)
+      .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+        ${wall?`totalEmissiveRadiance += panes*(1.0-mullion)*reveal *
+          step(.67,panel)*replicaBuildingNight*vec3(.43,.245,.10);`:''}`);
+  };
+}
+
+function improveFarBuildings(scene:Group){
+  scene.traverse(node=>{
+    if(!(node instanceof Mesh)||!(node.material instanceof MeshStandardMaterial)||
+      node.userData.group!=='skyline'||!node.geometry.hasAttribute('color'))return;
+    const material=node.material;
+    material.customProgramCacheKey=()=> 'replica-far-massing-p2-seams';
+    material.onBeforeCompile=shader=>{
+      shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
+        varying vec3 vReplicaMassingPosition;`)
+      .replace('#include <begin_vertex>',`#include <begin_vertex>
+        vReplicaMassingPosition=(modelMatrix*vec4(position,1.0)).xyz;`);
+      shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
+        varying vec3 vReplicaMassingPosition;`)
+        .replace('#include <color_fragment>',`#include <color_fragment>
+          vec3 roofFace = cross(dFdx(vReplicaMassingPosition),dFdy(vReplicaMassingPosition));
+          float roofMask = smoothstep(.57,.89,abs(roofFace.y)*inversesqrt(max(dot(roofFace,roofFace),1e-8)));
+          vec2 roofMeters = vReplicaMassingPosition.xz;
+          float lotTone = sin(dot(roofMeters,vec2(.16,.038))) * sin(dot(roofMeters,vec2(-.071,.11)));
+          // The archive stores lower vertex values for homes and higher ones for institutional roofs.
+          float membrane = smoothstep(.185,.285,diffuseColor.g);
+          vec3 shingleColor = mix(vec3(.067,.083,.10),vec3(.168,.131,.105),.52+.38*lotTone);
+          vec3 membraneColor = mix(vec3(.216,.226,.229),vec3(.335,.319,.276),.53+.37*lotTone);
+          float seamCoord = dot(roofMeters,vec2(.41,.10));
+          float seamPixel = max(fwidth(seamCoord),.012);
+          float seam = (1.0-smoothstep(.026,.026+seamPixel,abs(fract(seamCoord)-.5))) *
+            (1.0-smoothstep(.16,.40,seamPixel));
+          vec3 roofColor = mix(shingleColor,membraneColor,membrane)*(1.0-seam*mix(.08,.21,membrane));
+          diffuseColor.rgb = mix(diffuseColor.rgb*(.67+lotTone*.10),roofColor,roofMask);`);
+    };
+  });
+}
+
 function replaceFinishCoordinates(mesh:Mesh,kind:Finish){
   const old=mesh.geometry,pos=old.getAttribute('position'),normal=old.getAttribute('normal');
   const uv=new Float32Array(pos.count*2), period=kind==='shingles'?3.6:kind==='copper'?5:7;
@@ -257,7 +388,7 @@ type BuildingDetail = {
   tilt:number;
   color:number;
   rank:number;
-  kind:'window'|'roof';
+  kind:'window'|'roof'|'awning';
 };
 
 function keepDetail(details:BuildingDetail[],detail:BuildingDetail){
@@ -269,7 +400,7 @@ function keepDetail(details:BuildingDetail[],detail:BuildingDetail){
     seen++;
     if(worst<0||prior.rank<details[worst].rank)worst=i;
   }
-  if(seen<detailBudget/2)details.push(detail);
+  if(seen<(detail.kind==='awning'?12:detailBudget/2))details.push(detail);
   else if(worst>=0&&detail.rank>details[worst].rank)details[worst]=detail;
 }
 
@@ -307,9 +438,17 @@ function collectWindowSills(mesh:Mesh,finish:Finish,details:BuildingDetail[]){
       if(wb<0||wc<0||wb+wc>1)continue;
       const position=a.clone().addScaledVector(edge1,wb).addScaledVector(edge2,wc).addScaledVector(normal,.045);
       const rank=noise(Math.floor(position.x*3),Math.floor(position.z*3)+Math.floor(position.y*3));
-      if(rank<.91)continue;
-      keepDetail(details,{position,scale:new Vector3(width,.07,.15),yaw,tilt:0,
-        color:finish==='siding'?0xc0b8a4:0xa9a69d,rank,kind:'window'});
+      if(rank>.69){
+        const pale=finish==='siding'||finish==='concrete';
+        keepDetail(details,{position:position.clone(),scale:new Vector3(width+.11,.065,.19),yaw,tilt:0,
+          color:pale?0xe1dccd:0xb0aba0,rank,kind:'window'});
+      }
+      if(finish==='brick'&&v===0&&rank>.6){
+        const canopy=position.clone().addScaledVector(normal,.23);
+        canopy.y+=1.48;
+        keepDetail(details,{position:canopy,scale:new Vector3(width+.52,.085,.63),yaw,tilt:.10,
+          color:rank>.8?0x345451:rank>.71?0x806343:0x393d47,rank,kind:'awning'});
+      }
     }
   }
 }
@@ -351,7 +490,8 @@ function addBuildingDetails(scene:Group,details:BuildingDetail[]){
     mesh.setColorAt(i,color.set(detail.color));
   }
   mesh.receiveShadow=true;
-  mesh.name='Replica sills and rooftop equipment';
+  mesh.name='Replica sills, storefront awnings and rooftop equipment';
+  mesh.castShadow=true;
   mesh.computeBoundingSphere();
   scene.add(mesh);
   return mesh;
@@ -370,20 +510,90 @@ export function showReplicaRoofDetail(scene:Group,enabled:boolean){
   scene.traverse(node=>{
     if(!(node instanceof Mesh)||!(node.material instanceof MeshStandardMaterial))return;
     const group=node.userData.group as unknown;
-    if(typeof group!=='string'||group==='landmarks'||classify(group,node.material)!=='membrane')return;
-    collectRooftopDetails(node,details);
+    if(typeof group!=='string'||group==='landmarks')return;
+    const kind=classify(group,node.material,true);
+    if(kind==='membrane')collectRooftopDetails(node,details);
+    else if(kind&&node.geometry.getAttribute('uv')&&Object.hasOwn(wallApertures,kind))collectWindowSills(node,kind,details);
   });
   softwareRoofDetails.set(scene,addBuildingDetails(scene,details));
 }
 
 const remodeledMesh=new WeakSet<Mesh>();
+type ExteriorVariant = {
+  kind:Finish;
+  wall:boolean;
+  members:Mesh[];
+  compact?:MeshStandardMaterial;
+  detailed?:MeshStandardMaterial;
+};
+type TileExteriors = {
+  detailed:boolean;
+  sheets:Map<string,Sheet>;
+  variants:Map<MeshStandardMaterial,ExteriorVariant>;
+  inventory?:Mesh<BufferGeometry,MeshStandardMaterial[]>;
+};
+const exteriorByScene=new WeakMap<Group,TileExteriors>();
 
-/** Refine visual materials only. The streamed shell vertices, navigation,
- * interior anchors, and Rapier geometry retain their surveyed positions. */
-export function enhanceReplicaBuildings(scene:Group,lod:'near'|'far',software:boolean,detailedSoftware=false){
-  if(lod!=='near')return;
+function applyExteriorProfile(material:MeshStandardMaterial,kind:Finish,wall:boolean,rich:boolean,exteriors:TileExteriors){
+  const key=`${kind}:${rich}`;
+  const sheet=exteriors.sheets.get(key)??tileSheet(kind,!rich);
+  exteriors.sheets.set(key,sheet);
+  material.map=sheet.color;
+  material.aoMap=sheet.finish??null;
+  material.roughnessMap=sheet.finish??null;
+  material.metalnessMap=sheet.finish??null;
+  material.normalMap=sheet.normal??null;
+  material.normalScale.set(.58,.58);
+  material.roughness=rich?1:.9;
+  material.metalness=rich?1:0;
+  if(wall&&sheet.finish){
+    withRoomDepth(material,sheet.finish);
+    material.userData.replicaWindow=true;
+  }else{
+    delete material.userData.replicaWindow;
+  }
+  if(rich)finishExterior(material,kind,wall);
+  return material;
+}
+
+/** Swap only material handles on resident exterior meshes. The inactive
+ * handles stay in the tile's disposal traversal without adding a render pass. */
+export function setReplicaBuildingDetail(scene:Group,enabled:boolean){
+  const exteriors=exteriorByScene.get(scene);
+  if(!exteriors||exteriors.detailed===enabled)return;
+  exteriors.detailed=enabled;
+  const profile=enabled?'detailed':'compact',other=enabled?'compact':'detailed';
+  const inactive:MeshStandardMaterial[]=[];
+  for(const [source,variant] of exteriors.variants){
+    const material=variant[profile]??=applyExteriorProfile(source.clone(),variant.kind,variant.wall,enabled,exteriors);
+    for(const mesh of variant.members){
+      if(variant.wall&&enabled)attachEaveChart(mesh);
+      mesh.material=material;
+    }
+    const dormant=variant[other];
+    if(dormant)inactive.push(dormant);
+  }
+  if(exteriors.inventory)exteriors.inventory.material=inactive;
+  else if(inactive.length){
+    const inventory=new Mesh(new BufferGeometry(),inactive);
+    inventory.name='Resident replica exterior materials';
+    inventory.visible=false;
+    scene.add(inventory);
+    exteriors.inventory=inventory;
+  }
+}
+
+/** Refinish surveyed shells and add collidable pitch above verified flat residential roofs. */
+export function enhanceReplicaBuildings(scene:Group,lod:'near'|'far',software:boolean,detailedSoftware=false,doors:readonly Door[]=[]):ReplicaRoofCollision|undefined{
+  const rich=!software||detailedSoftware;
+  if(lod==='far'){
+    if(rich)improveFarBuildings(scene);
+    return;
+  }
+  const roofSources:Mesh[]=[];
   const materials=new Map<MeshStandardMaterial,Map<Finish,MeshStandardMaterial>>();
-  const tileSheets=new Map<Finish,Sheet>();
+  const exteriors:TileExteriors={detailed:rich,sheets:new Map(),variants:new Map()};
+  exteriorByScene.set(scene,exteriors);
   const releasedGeometry=new Set<BufferGeometry>();
   const releasedTextures=new Set<Texture>();
   const details:BuildingDetail[]=[];
@@ -393,43 +603,34 @@ export function enhanceReplicaBuildings(scene:Group,lod:'near'|'far',software:bo
     const group=node.userData.group as unknown;
     if(typeof group!=='string')return;
     const source=node.material;
-    const kind=classify(group,source);
+    const kind=classify(group,source,rich);
     if(!kind)return;
     const wall=Object.hasOwn(wallApertures,kind);
     const roof=!wall;
     if(wall&&!node.geometry.getAttribute('uv'))return;
+    if(wall&&rich)attachEaveChart(node);
 
     const variant=materials.get(source)??new Map<Finish,MeshStandardMaterial>();
     let material=variant.get(kind);
     if(!material){
-      const sheet=tileSheets.get(kind)??tileSheet(kind,software);
-      tileSheets.set(kind,sheet);
       material=source.clone();
       if(roof&&source.color.r>.9&&source.color.g>.9&&source.color.b>.9&&!source.vertexColors){
         material.color.set(kind==='shingles'?0x67717a:0xb6b4a9);
       }
-      material.map=sheet.color;
-      material.aoMap=sheet.finish??null;
-      material.roughnessMap=sheet.finish??null;
-      material.metalnessMap=sheet.finish??null;
-      material.normalMap=sheet.normal??null;
-      material.normalScale.set(.58,.58);
-      material.roughness=software?.9:1;
-      material.metalness=software?0:1;
-      if(wall&&sheet.finish){
-        withRoomDepth(material,sheet.finish);
-        material.userData.replicaWindow=true;
-      }
+      applyExteriorProfile(material,kind,wall,rich,exteriors);
+      exteriors.variants.set(material,{kind,wall,members:[],[rich?'detailed':'compact']:material});
       variant.set(kind,material);
       materials.set(source,variant);
       for(const value of Object.values(source))if(value instanceof Texture)releasedTextures.add(value);
     }
 
     node.material=material;
+    exteriors.variants.get(material)?.members.push(node);
     if(roof)releasedGeometry.add(replaceFinishCoordinates(node,kind));
+    if(roof&&(group==='buildings'||group==='infill'))roofSources.push(node);
     if(group!=='landmarks'){
-      if(wall&&!software)collectWindowSills(node,kind,details);
-      if(roof&&kind==='membrane'&&(!software||detailedSoftware))collectRooftopDetails(node,details);
+      if(wall&&rich)collectWindowSills(node,kind,details);
+      if(roof&&kind==='membrane'&&rich)collectRooftopDetails(node,details);
     }
     remodeledMesh.add(node);
   });
@@ -449,6 +650,15 @@ export function enhanceReplicaBuildings(scene:Group,lod:'near'|'far',software:bo
   }
   const batch=addBuildingDetails(scene,details);
   if(software&&detailedSoftware&&!softwareRoofDetails.has(scene))softwareRoofDetails.set(scene,batch);
+  if(!roofSources.length||!doors.some(door=>door.kind==='home'))return;
+  const roofMaterial=applyExteriorProfile(new MeshStandardMaterial({vertexColors:true}),'shingles',false,rich,exteriors);
+  const result=residentialRoofs(scene,roofSources,doors,roofMaterial,rich);
+  if(!result)roofMaterial.dispose();
+  else{
+    const mesh=scene.children.find(child=>child instanceof Mesh&&child.material===roofMaterial);
+    if(mesh instanceof Mesh)exteriors.variants.set(roofMaterial,{kind:'shingles',wall:false,members:[mesh],[rich?'detailed':'compact']:roofMaterial});
+  }
+  return result;
 }
 
 const crystalFinish = new Map<string,{finish:Finish;tint:number}>([
@@ -472,7 +682,7 @@ export function enhanceReplicaCrystalCampus(scene:Group,lod:'near'|'far',softwar
     if(!style||source.userData.refinishedCrystal)return;
     let material=materials.get(source);
     if(!material){
-      const sheet=finishes.get(style.finish)??tileSheet(style.finish,software);
+      const sheet=finishes.get(style.finish)??tileSheet(style.finish,false);
       finishes.set(style.finish,sheet);
       material=source.clone();
       material.map=sheet.color;
@@ -481,7 +691,7 @@ export function enhanceReplicaCrystalCampus(scene:Group,lod:'near'|'far',softwar
       material.aoMap=sheet.finish??null;
       material.roughnessMap=sheet.finish??null;
       material.color.set(style.tint);
-      material.roughness=software?source.roughness:1;
+      material.roughness=1;
       material.metalness=style.finish==='copper'?.36:0;
       material.userData.refinishedCrystal=true;
       materials.set(source,material);

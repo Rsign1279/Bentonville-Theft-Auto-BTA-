@@ -1,9 +1,11 @@
 import {
-  BufferAttribute, BufferGeometry, Color, DataTexture, Group, InstancedMesh,
+  BufferAttribute, BufferGeometry, CanvasTexture, Color, DataTexture, Group, InstancedMesh,
   LinearFilter, LinearMipmapLinearFilter, Mesh, MeshStandardMaterial,
-  RepeatWrapping, RGBAFormat, Texture, Vector3, type Material,
+  RepeatWrapping, RGBAFormat, SRGBColorSpace, Texture, Vector3, type Material,
 } from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {surfaceMaps} from '../core/remasterRendering';
+import {foliageTiles,photographicTile} from './foliageTiles';
 
 export type ReplicaGroundKind = 'asphalt' | 'concrete' | 'curb' | 'grass' | 'dirt' | 'gravel' | 'terrain' | 'paint';
 type DetailKind = Exclude<ReplicaGroundKind,'curb'|'terrain'>;
@@ -21,6 +23,7 @@ const roadNames:Readonly<Record<string, ReplicaGroundKind>> = {
   'Clarendon pavement foundation':'gravel',
   'Clarendon raised walk edge':'curb',
   'Clarendon sidewalk':'concrete',
+  'bhs · Concrete':'concrete',
   'Parking surface':'asphalt',
   'Plaza concrete':'concrete',
   'Curb edge':'curb',
@@ -49,7 +52,7 @@ const baseRoughness:Readonly<Record<ReplicaGroundKind,number>> = {
   asphalt:.89,concrete:.84,curb:.86,grass:.94,dirt:.91,gravel:.94,terrain:.93,paint:.78,
 };
 const textureMetres:Readonly<Record<ReplicaGroundKind,number>> = {
-  asphalt:2.7,concrete:1.05,curb:.78,grass:1.7,dirt:2.6,gravel:1.42,terrain:2.55,paint:1.5,
+  asphalt:3.35,concrete:1.45,curb:.82,grass:1.82,dirt:2.74,gravel:1.38,terrain:2.15,paint:1.38,
 };
 
 /** Classify exported material slots without treating a similarly named roof or a car as pavement. */
@@ -89,45 +92,108 @@ function stoneCells(x:number,z:number,period:number){
   return Math.sqrt(second)-Math.sqrt(first);
 }
 
+function grassBlades(size:number){
+  const blades=new Float32Array(size*size);
+  const count=Math.floor(size*size/18);
+  for(let i=0;i<count;i++){
+    const x=hash(i,567)*size,z=hash(i,418)*size;
+    const length=2+hash(i,443)*size*.044;
+    const curl=(hash(i,182)-.5)*.92;
+    const angle=hash(i,672)*Math.PI*2;
+    const dx=Math.cos(angle),dz=Math.sin(angle);
+    const value=.29+.66*hash(i,327);
+    for(let step=0;step<length;step+=.55){
+      const t=step/length;
+      const curve=step*t*curl;
+      const px=Math.floor(x+dx*step-dz*curve),pz=Math.floor(z+dz*step+dx*curve);
+      const index=wrap(pz,size)*size+wrap(px,size);
+      const blade=value*(.54+.46*Math.sin(t*Math.PI*.9));
+      blades[index]=Math.max(blades[index],blade);
+    }
+  }
+  return blades;
+}
+
+function grassClumps(size:number){
+  const blades=new Float32Array(size*size);
+  const count=Math.floor(size*size/142);
+  for(let i=0;i<count;i++){
+    const x=hash(i,701)*size,z=hash(i,534)*size;
+    const wind=hash(i,773)*Math.PI*2;
+    for(let j=0;j<8;j++){
+      const seed=i*8+j;
+      const angle=wind+(hash(seed,312)-.5)*3.8;
+      const length=(.012+.039*hash(seed,774))*size;
+      const stemX=x+(hash(seed,214)-.5)*4,stemZ=z+(hash(seed,607)-.5)*4;
+      const curl=(hash(seed,272)-.5)*.82;
+      const vx=Math.cos(angle),vz=Math.sin(angle);
+      const tone=.36+.58*hash(seed,713);
+      for(let step=0;step<length;step+=.57){
+        const t=step/length,curve=step*t*curl;
+        const px=stemX+vx*step-vz*curve,pz=stemZ+vz*step+vx*curve;
+        const ax=Math.floor(px),az=Math.floor(pz),fx=px-ax,fz=pz-az;
+        const tip=tone*(.43+.57*t);
+        for(let dy=0;dy<2;dy++)for(let dx=0;dx<2;dx++){
+          const coverage=(dx?fx:1-fx)*(dy?fz:1-fz);
+          const index=wrap(az+dy,size)*size+wrap(ax+dx,size);
+          blades[index]=Math.max(blades[index],tip*Math.sqrt(coverage));
+        }
+      }
+    }
+  }
+  return blades;
+}
+
 /** Original periodic albedo, tangent slopes, and cavity occlusion in one small texture. */
 export function makeReplicaGroundDetail(kind:DetailKind,size=128){
   const height=new Float32Array(size*size);
   const tone=new Float32Array(height.length);
   const cavity=new Float32Array(height.length);
+  const blades=kind==='grass'?(size>128?grassClumps(size):grassBlades(size)):undefined;
   const sample=(x:number,z:number,frequency:number,seed:number)=>periodicNoise(x*frequency/size,z*frequency/size,frequency,seed);
   for(let z=0;z<size;z++)for(let x=0;x<size;x++){
     const i=z*size+x;
-    const fine=sample(x,z,54,173), medium=sample(x,z,21,927), broad=sample(x,z,5,163);
+    const fine=sample(x,z,Math.max(2,Math.floor(size*.43)),173);
+    const medium=sample(x,z,Math.max(2,Math.floor(size*.17)),927);
+    const broad=sample(x,z,5,163);
     let h=0,t=0,c=0;
     if(kind==='asphalt'){
-      const crack=1-smooth(clamp01(stoneCells(x*5/size,z*5/size,5)*19));
-      const seam=crack*smooth(clamp01((broad-.46)*2.5));
-      h=.36*fine+.25*medium-.14*seam;
-      t=.42*fine+.24*medium+.27*broad-.22*seam;
-      c=.15*(1-fine)+.24*seam;
+      const warpX=sample(x,z,11,527)-.5,warpZ=sample(x,z,12,987)-.5;
+      const crackEdge=stoneCells(x*5/size+warpX*.52,z*5/size+warpZ*.52,5);
+      const crack=1-smooth(clamp01(crackEdge*27));
+      const seam=crack*smooth(clamp01((broad-.31)*4));
+      const aggregate=smooth(clamp01((fine-.24)*2.08));
+      h=.38*aggregate+.18*medium-.24*seam;
+      t=.22+.49*aggregate+.20*medium+.15*broad-.41*seam;
+      c=.24*(1-aggregate)+.29*seam;
     }else if(kind==='concrete'){
-      h=.31*fine+.10*medium;
-      t=.55+(.17*fine+.14*medium+.10*broad)-.21*Math.pow(1-fine,4);
-      c=.23*Math.pow(1-fine,3);
+      const pits=Math.pow(1-fine,3),stain=sample(x,z,3,488)*broad;
+      h=.26*fine+.12*medium-.15*pits;
+      t=.46+.21*fine+.18*medium+.19*broad-.38*stain-.2*pits;
+      c=.22*pits+.13*stain;
     }else if(kind==='paint'){
       const wear=sample(x,z,13,971);
-      h=.13*fine;
-      t=.37*fine+.63*wear;
-      c=.14*(1-fine);
+      const chips=sample(x,z,24,741)*sample(x,z,9,428);
+      h=.18*fine;
+      t=.45*fine+.55*wear-.35*chips;
+      c=.24*(1-fine);
     }else if(kind==='grass'){
-      const tuft=.43*sample(x,z,43,524)+.57*sample(x+1.4,z,37,399);
-      h=.37*tuft+.34*medium;
-      t=.52*tuft+.24*medium+.27*broad;
-      c=.24*(1-tuft);
+      const blade=blades![i],tuft=.43*sample(x,z,43,524)+.57*sample(x+1.4,z,37,399);
+      const active=size>128?Math.min(1,blade*1.68):blade;
+      h=.42*active+.24*tuft+.20*medium;
+      t=.20+.44*active+.23*tuft+.31*broad;
+      c=.29*(1-active)+.19*(1-tuft);
     }else if(kind==='dirt'){
-      h=.41*fine+.18*medium;
-      t=.32*fine+.28*medium+.37*broad;
-      c=.21*(1-fine);
+      const bed=sample(x,z,9,707), grit=sample(x,z,39,775);
+      h=.31*fine+.22*medium+.18*grit;
+      t=.19+.29*fine+.18*medium+.34*bed;
+      c=.28*(1-fine)+.17*(1-bed);
     }else{
-      const cut=smooth(clamp01(stoneCells(x*33/size,z*33/size,33)*5));
-      h=.60*cut+.17*fine;
-      t=.48*cut+.23*fine+.24*broad;
-      c=.32*(1-cut);
+      const stones=24;
+      const cut=smooth(clamp01(stoneCells(x*stones/size,z*stones/size,stones)*6.5));
+      h=.69*cut+.19*fine;
+      t=.15+.49*cut+.26*fine+.15*broad;
+      c=.37*(1-cut);
     }
     height[i]=h;
     tone[i]=clamp01(t);
@@ -154,44 +220,141 @@ export function makeReplicaGroundDetail(kind:DetailKind,size=128){
 }
 
 type Uniform = {value:number};
+type GroundPhoto = {albedo:Texture;detail?:Texture};
+type GroundProfile = {software:boolean;detail:Texture;photo?:GroundPhoto};
 
-function patchGroundMaterial(material:MeshStandardMaterial,kind:ReplicaGroundKind,detail:Texture,software:boolean,tier:Uniform,wet:Uniform,keepBaseMap:boolean){
-  const surface=kind!=='terrain'&&kind!=='paint';
+const terrainGrade = `
+    vec3 archiveColor = diffuseColor.rgb;
+    float orthoLight = dot(archiveColor, vec3(.2126,.7152,.0722));
+    float warmGreen = max(0.0, archiveColor.g - archiveColor.b);
+    float liveGrass = smoothstep(.021,.129,warmGreen) *
+      smoothstep(-.105,.021,archiveColor.g-archiveColor.r);
+    float grassTone = clamp((orthoLight-.017)*2.27,0.0,1.0);
+    vec3 grazedColors = mix(vec3(.024,.042,.012),vec3(.127,.193,.056),grassTone);
+    vec3 plantedColors = mix(grazedColors,archiveColor*vec3(.57,.70,.50),.19);
+    float paleFalloff = .79 - .18*smoothstep(.34,.78,orthoLight);
+    diffuseColor.rgb = mix(archiveColor*paleFalloff,plantedColors,liveGrass*.87);
+`;
+
+const terrainGradeLow = `
+    float liveGrass = smoothstep(.025,.14,diffuseColor.g-diffuseColor.b);
+    diffuseColor.rgb *= mix(vec3(.79),vec3(.55,.71,.46),liveGrass);
+`;
+
+function patchFarGround(material:MeshStandardMaterial,software:()=>boolean){
+  const compile=material.onBeforeCompile;
+  material.customProgramCacheKey=()=>`replica-ground-v1:aerial-grade:${software()?'lite':'full'}`;
+  material.onBeforeCompile=function(shader,renderer){
+    compile.call(this,shader,renderer);
+    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+      ${software()?terrainGradeLow:terrainGrade}`);
+  };
+}
+
+const streetWear = `
+  if (replicaGroundDepth < 76.0 && replicaGroundTier >= 1.0) {
+    vec2 roadCell = floor(replicaGroundPoint / 14.72);
+    vec2 jitter = fract(roadCell * .613 + roadCell.yx * .387 + vec2(.17,.49));
+    vec2 cellPos = (fract(replicaGroundPoint / 14.72) - .22 - jitter * .56) * 14.72;
+    float lidDist = length(cellPos);
+    float grate = 1.0 - smoothstep(.305,.333,lidDist);
+    float lid = 1.0 - smoothstep(.251,.270,lidDist);
+    float ribs = .67 + .32 * abs(sin(cellPos.x * 59.0) * sin(cellPos.y * 65.0));
+    float decalDistance = 1.0 - smoothstep(43.0,76.0,replicaGroundDepth);
+    diffuseColor.rgb *= 1.0 - grate * mix(.59,.27 + .32 * ribs,lid) * decalDistance;
+    float edge = smoothstep(.284,.309,lidDist) - smoothstep(.312,.342,lidDist);
+    diffuseColor.rgb += vec3(.012,.010,.009) * edge * decalDistance;
+
+    vec2 patchLocal = mat2(.96,.28,-.28,.96) * (cellPos + vec2(2.7,1.7));
+    vec2 box = abs(patchLocal) - vec2(.78 + .78*jitter.x,.42 + .51*jitter.y);
+    float patchDistance = max(box.x,box.y) + (replicaColor-.5)*.055;
+    float repair = 1.0 - smoothstep(-.075,-.012,patchDistance);
+    float tarLine = smoothstep(-.056,-.015,patchDistance) - smoothstep(.025,.061,patchDistance);
+    float hasPatch = smoothstep(.24,.53,jitter.x);
+    diffuseColor.rgb *= 1.0 - hasPatch*mix(.23,.31,jitter.y) * repair * decalDistance;
+    diffuseColor.rgb *= 1.0 - hasPatch*.31 * tarLine * decalDistance;
+    float stain = 1.0 - smoothstep(.24,1.08,length((cellPos + vec2(-1.03,2.2))*vec2(.67,1.45)));
+    diffuseColor.rgb *= 1.0 - stain * (.25 + .15 * replicaColor) * decalDistance;
+  }`;
+
+function patchGroundMaterial(material:MeshStandardMaterial,kind:ReplicaGroundKind,profile:()=>GroundProfile,tier:Uniform,wet:Uniform,keepBaseMap:boolean){
   const paving=kind==='asphalt'||kind==='concrete'||kind==='curb';
   const mean=baseRoughness[kind].toFixed(2);
   material.roughness=baseRoughness[kind];
   material.metalness=0;
-  material.customProgramCacheKey=()=>`replica-ground-v1:${kind}:${software?'lite':'pbr'}:${keepBaseMap?'baked':'projected'}`;
+  material.roughnessMap=null;
+  material.metalnessMap=null;
+  material.customProgramCacheKey=()=>{
+    const {software,photo}=profile();
+    return `replica-ground-v1:${kind}:${software?'lite':'pbr'}:${keepBaseMap?'baked':'projected'}:surface-detail:${photo?.detail?'pbr-photo':photo?'photo':'procedural'}`;
+  };
   material.onBeforeCompile=shader=>{
+    const {software,detail,photo}=profile();
     shader.uniforms.replicaGroundTexture={value:detail};
     shader.uniforms.replicaGroundTier=tier;
     shader.uniforms.replicaGroundWet=wet;
+    if(photo) shader.uniforms.replicaGroundAlbedo={value:photo.albedo};
+    if(photo?.detail) shader.uniforms.replicaGroundPhotoPBR={value:photo.detail};
     shader.vertexShader=shader.vertexShader
       .replace('#include <common>','#include <common>\n varying vec3 vReplicaGroundWorld;')
       .replace('#include <project_vertex>','#include <project_vertex>\n vReplicaGroundWorld = (modelMatrix * vec4(transformed,1.0)).xyz;');
-    const weathering=kind==='asphalt'&&!software? `
-      if (replicaGroundDepth < 54.0 && replicaGroundTier >= 1.0) {
-        vec2 roadCell = floor(replicaGroundPoint / 19.0);
-        vec2 offset = fract(roadCell * .613 + roadCell.yx * .387 + vec2(.17,.49));
-        vec2 local = (fract(replicaGroundPoint / 19.0) - .22 - offset * .56) * 19.0;
-        float grate = 1.0 - smoothstep(.34,.41,length(local));
-        float lid = 1.0 - smoothstep(.28,.31,length(local));
-        float ribs = .85 + .15 * cos(local.y * 54.0);
-        diffuseColor.rgb *= mix(1.0, mix(.57,.77,lid*ribs), grate * replicaMicro);
-        float stain = 1.0-smoothstep(.32,.9,length(local*vec2(.55,1.27) + vec2(.7,1.2)));
-        diffuseColor.rgb *= 1.0 - stain * (.15 + .11 * replicaColor) * replicaMicro;
-      }` : '';
     const joints=kind==='concrete'? `
-      vec2 grout = abs(fract(replicaGroundPoint / vec2(1.53,1.17)) - .5);
-      vec2 blade = min(fwidth(replicaGroundPoint) / vec2(1.53,1.17), vec2(.038));
-      float joint = min(smoothstep(.004,.007+blade.x,grout.x),smoothstep(.004,.007+blade.y,grout.y));
-      diffuseColor.rgb *= mix(1.0,mix(.66,1.0,joint),replicaMicro);` : '';
-    const tone = kind==='paint'?'.79 + .28 * smoothstep(.24,.49,replicaColor)':
-      kind==='terrain'?'mix(.84,1.15,replicaColor)':
-      kind==='grass'?'mix(.74,1.25,replicaColor)':'mix(.73,1.24,replicaColor)';
+      vec2 panels = replicaGroundPoint / vec2(1.49,1.18);
+      vec2 grout = abs(fract(panels) - .5);
+      vec2 blade = min(fwidth(panels),vec2(.040));
+      float joint = min(smoothstep(.006,.011+blade.x,grout.x),smoothstep(.007,.012+blade.y,grout.y));
+      float panelWear = fract(dot(floor(panels+.5),vec2(.719,.316)));
+      diffuseColor.rgb *= mix(1.0,mix(.39,mix(.89,1.04,panelWear),joint),replicaMicro);` : '';
+    const turfBlades=!software&&(kind==='terrain'||kind==='grass')? `
+      if (replicaGroundTier >= 2.0 && replicaGroundDepth < 28.0) {
+        float bladeWeight = ${kind==='terrain'?'liveGrass':'1.0'};
+        if (bladeWeight > .07) {
+          vec2 closeUV = mat2(.96,-.28,.28,.96) * replicaLocal * .74 + vec2(.18,.37);
+          vec4 closeBlade = texture2D(replicaGroundTexture,closeUV);
+          float stripe = mix(replicaDetail.r, closeBlade.r, .49);
+          float warmTip = smoothstep(.43,.73,stripe);
+          float bladeWell = 1.0 - smoothstep(.27,.51,stripe + (closeBlade.g-.5)*.15);
+          vec3 canopyTint = vec3(1.0) - bladeWell * vec3(.27,.22,.13) + warmTip * vec3(.32,.23,.10);
+          diffuseColor.rgb *= mix(vec3(1.0),canopyTint,bladeWeight * (1.0-smoothstep(10.0,28.0,replicaGroundDepth)));
+        }
+      }` : '';
+    const neutralConcrete = software?
+      'diffuseColor.rgb *= vec3(.74,.71,.65);' : `
+      float slabLight = dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));
+      diffuseColor.rgb = mix(diffuseColor.rgb * vec3(.70,.72,.74),vec3(slabLight) * vec3(.72,.714,.70),.78);`;
+    const tone = {
+      asphalt:'mix(vec3(.45,.47,.51),vec3(1.36,1.30,1.24),replicaColor)',
+      concrete:software?'mix(vec3(.64,.60,.52),vec3(1.21,1.16,1.09),replicaColor)':
+        'mix(vec3(.63,.65,.67),vec3(1.22,1.20,1.18),replicaColor)',
+      curb:'vec3(mix(.64,1.20,replicaColor))',
+      grass:'mix(vec3(.31,.48,.19),vec3(1.23,1.38,.91),replicaColor)',
+      dirt:'mix(vec3(.44,.36,.31),vec3(1.31,1.19,1.06),replicaColor)',
+      gravel:'mix(vec3(.40,.39,.37),vec3(1.40,1.37,1.30),replicaColor)',
+      terrain:'mix(vec3(.72),mix(vec3(1.16),vec3(1.30,1.41,1.22),liveGrass),replicaColor)',
+      paint:'vec3(.53 + .61 * smoothstep(.21,.66,replicaColor))',
+    }[kind];
+    const baseTone = {
+      asphalt:'diffuseColor.rgb *= vec3(.70,.77,.81);',
+      concrete:neutralConcrete,
+      curb:'diffuseColor.rgb *= vec3(.82,.77,.69);',
+      terrain:software?terrainGradeLow:terrainGrade,
+      grass:'diffuseColor.rgb *= vec3(.70,.81,.48);',
+      dirt:'diffuseColor.rgb *= vec3(.88,.79,.69);',
+      gravel:'diffuseColor.rgb *= vec3(.78,.73,.68);',
+      paint:'',
+    }[kind];
+    const macroScale=kind==='terrain'?'.091':'.064';
+    const macroTint=kind==='terrain'? `
+        float parcelTones = mix(.88,1.12,replicaMottle);
+        diffuseColor.rgb *= mix(mix(.97,1.04,replicaMottle),parcelTones,liveGrass);` : `
+        diffuseColor.rgb *= mix(.79,1.17,replicaMottle);`;
+    const photoScale=kind==='asphalt'?'.40':kind==='concrete'||kind==='curb'?'.32':'.52';
+    const photoTone=kind==='terrain'?'.54 * liveGrass':kind==='grass'?'.75':'.72';
     shader.fragmentShader=shader.fragmentShader
       .replace('#include <common>',`#include <common>
         uniform sampler2D replicaGroundTexture;
+        ${photo?'uniform sampler2D replicaGroundAlbedo;':''}
+        ${photo?.detail?'uniform sampler2D replicaGroundPhotoPBR;':''}
         uniform float replicaGroundTier;
         uniform float replicaGroundWet;
         varying vec3 vReplicaGroundWorld;`)
@@ -199,28 +362,40 @@ function patchGroundMaterial(material:MeshStandardMaterial,kind:ReplicaGroundKin
         ${keepBaseMap?'#include <map_fragment>':''}
         vec2 replicaGroundPoint = vReplicaGroundWorld.xz;
         float replicaGroundDepth = vViewPosition.z;
-        float replicaMicro = 1.0 - smoothstep(${software?'18.0,63.0':'46.0,146.0'}, replicaGroundDepth);
+        float replicaMicro = 1.0 - smoothstep(${software?'18.0,61.0':'35.0,119.0'}, replicaGroundDepth);
         vec2 replicaLocal = mat2(.96,.28,-.28,.96) * (replicaGroundPoint${kind==='curb'?'+ vec2(.18,.64)*vReplicaGroundWorld.y':''});
         vec4 replicaDetail = vec4(.5,.5,.5,1.0);
         if (replicaMicro > 0.0) replicaDetail = texture2D(replicaGroundTexture, replicaLocal * ${(1/textureMetres[kind]).toFixed(6)});
         float replicaColor = replicaDetail.r;
-        diffuseColor.rgb *= mix(1.0,${tone},replicaMicro);
-        ${!software && surface?`
-          float replicaMottling = texture2D(replicaGroundTexture, replicaGroundPoint * .025).r;
-          diffuseColor.rgb *= mix(.88,1.14,replicaMottling);
-        `:''}
-        ${paving?'diffuseColor.rgb *= mix(1.0,.72,replicaGroundWet);':''}
-        ${joints}${weathering}`)
+        ${baseTone}
+        diffuseColor.rgb *= mix(vec3(1.0),${tone},replicaMicro);
+        ${photo?`
+          ${photo.detail?'vec4 replicaPhotoPBR = vec4(.5,.5,.89,1.0);':''}
+          if (replicaGroundTier >= 2.0 && replicaMicro > .001) {
+            vec2 replicaPhotoUV = replicaLocal * ${photoScale};
+            vec3 groundAlbedo = texture2D(replicaGroundAlbedo,replicaPhotoUV).rgb;
+            diffuseColor.rgb *= mix(vec3(1.0),clamp(groundAlbedo * 1.19,.53,1.21),replicaMicro * ${photoTone});
+            ${photo.detail?'replicaPhotoPBR = texture2D(replicaGroundPhotoPBR,replicaPhotoUV);':''}
+          }`:''}
+        ${!software&&kind!=='paint'?`if (replicaGroundTier >= 1.0) {
+          float replicaMottle = texture2D(replicaGroundTexture, replicaGroundPoint * ${macroScale}).r;
+          ${macroTint}
+        }`:''}
+        ${paving?'diffuseColor.rgb *= mix(1.0,.67,replicaGroundWet);':''}
+        ${joints}${turfBlades}${kind==='asphalt'&&!software?streetWear:''}`)
       .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-        roughnessFactor = clamp(${mean} + (replicaColor-.5)*.20*replicaMicro${paving?' - .44*replicaGroundWet':''},.28,1.0);`)
+        roughnessFactor = clamp(${mean} + (replicaColor-.5)*.25*replicaMicro${photo?.detail?' + (replicaPhotoPBR.b-.89)*replicaMicro*.56':''}${paving?' - .51*replicaGroundWet':''},.22,1.0);`)
       .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
         ${software?'':`if (replicaMicro > .001 && replicaGroundTier >= 1.0) {
-          vec2 grit = (replicaDetail.gb-.5) * (.73 + .21 * replicaGroundTier) * replicaMicro;
+          vec2 grit = (replicaDetail.gb-.5) * (1.03 + .23 * replicaGroundTier);
+          ${photo?.detail?'grit += (replicaPhotoPBR.rg-.5)*.94;':''}
+          grit = mat2(.96,-.28,.28,.96) * grit * replicaMicro;
           vec3 grainNormal = mat3(viewMatrix) * vec3(-grit.x,0.0,-grit.y);
           normal = normalize(normal + grainNormal - dot(grainNormal,normal) * normal);
         }`}`)
       .replace('#include <aomap_fragment>',`#include <aomap_fragment>
-        reflectedLight.indirectDiffuse *= mix(1.0,replicaDetail.a,replicaMicro*.85);`);
+        reflectedLight.indirectDiffuse *= mix(1.0,replicaDetail.a,replicaMicro*.85);
+        ${photo?.detail?'reflectedLight.indirectDiffuse *= mix(1.0,replicaPhotoPBR.a,replicaMicro*.72);':''}`);
   };
 }
 
@@ -304,21 +479,65 @@ function releaseReplaced(scene:Group,oldGeometries:Set<BufferGeometry>,oldMateri
 
 /** The asset archive remains untouched. Nearby compatible pavement can merge without losing original widths, curbs, or paint. */
 export class ReplicaGroundMaterials {
-  private readonly textures=new Map<DetailKind,Texture>();
+  private readonly textures=[new Map<DetailKind,Texture>(),new Map<DetailKind,Texture>()] as const;
+  private readonly profiles=[new Map<ReplicaGroundKind,GroundProfile>(),new Map<ReplicaGroundKind,GroundProfile>()] as const;
+  private readonly prepared=new WeakMap<Group,Set<MeshStandardMaterial>>();
   private readonly tier:Uniform={value:0};
   private readonly wet:Uniform={value:0};
+  private turfPhoto?:CanvasTexture;
 
-  constructor(private readonly software=false){}
+  constructor(private software=false){}
 
-  private texture(kind:ReplicaGroundKind){
-    const type=detailKind(kind);
-    let texture=this.textures.get(type);
-    if(!texture){texture=makeReplicaGroundDetail(type);this.textures.set(type,texture);}
-    return texture;
+  private profile(kind:ReplicaGroundKind):GroundProfile {
+    const level=this.software?0:1,profiles=this.profiles[level];
+    const cached=profiles.get(kind);
+    if(cached)return cached;
+
+    const type=detailKind(kind),textures=this.textures[level];
+    let detail=textures.get(type);
+    if(!detail){
+      detail=makeReplicaGroundDetail(type,this.software?128:256);
+      detail.anisotropy=this.software?1:4;
+      textures.set(type,detail);
+    }
+    const profile={software:this.software,detail,photo:this.photo(kind)};
+    profiles.set(kind,profile);
+    return profile;
+  }
+
+  private photo(kind:ReplicaGroundKind):GroundPhoto|undefined {
+    if(this.software||typeof document==='undefined'||typeof Image==='undefined')return;
+    if(kind==='asphalt'||kind==='concrete'||kind==='curb'){
+      // Shared CC0 texture sets and loaders are also used by the legacy map.
+      return surfaceMaps(kind==='asphalt'?'asphalt':'concrete',{resolution:512});
+    }
+    if(kind!=='grass'&&kind!=='terrain')return;
+    if(!this.turfPhoto){
+      const tile=document.createElement('canvas');
+      tile.width=tile.height=2;
+      const context=tile.getContext('2d');
+      if(!context)return;
+      context.fillStyle='#efefef';
+      context.fillRect(0,0,2,2);
+      this.turfPhoto=new CanvasTexture(tile);
+      this.turfPhoto.wrapS=this.turfPhoto.wrapT=RepeatWrapping;
+      this.turfPhoto.colorSpace=SRGBColorSpace;
+      photographicTile(foliageTiles.lawn,this.turfPhoto);
+    }
+    return {albedo:this.turfPhoto};
   }
 
   prepare(scene:Group,lod:'near'|'far'){
-    if(lod!=='near')return;
+    const materials=new Set<MeshStandardMaterial>();
+    this.prepared.set(scene,materials);
+    if(lod==='far'){
+      scene.traverse(node=>{
+        if(!(node instanceof Mesh)||!eligible(node)||node.userData.group!=='terrain'||!node.material.map||materials.has(node.material))return;
+        materials.add(node.material);
+        patchFarGround(node.material,()=>this.software);
+      });
+      return;
+    }
     const oldGeometries=new Set<BufferGeometry>(),oldMaterials=new Set<Material>();
     const groups=new Map<string,{kind:ReplicaGroundKind;meshes:GroundMesh[]}>();
     const individual:{mesh:GroundMesh;kind:ReplicaGroundKind}[]=[];
@@ -350,10 +569,10 @@ export class ReplicaGroundMaterials {
         vertexColors:true,side:m.side,shadowSide:m.shadowSide,depthFunc:m.depthFunc,
         fog:m.fog,toneMapped:m.toneMapped,dithering:m.dithering,blending:m.blending,
       });
-      const detail=this.texture(kind);
-      // A shared source with per-material texture handles avoids unlinking live tile maps when a tile retires.
-      material.map=detail.clone();
-      patchGroundMaterial(material,kind,material.map,this.software,this.tier,this.wet,false);
+      // Independent map handles keep the scenery batcher from replacing these projected materials.
+      material.map=this.profile(kind).detail.clone();
+      patchGroundMaterial(material,kind,()=>this.profile(kind),this.tier,this.wet,false);
+      materials.add(material);
       material.name=`Replica ${kind}`;
       const batch=new Mesh(geometry,material);
       batch.name=`Replica ground · ${kind}`;
@@ -371,16 +590,28 @@ export class ReplicaGroundMaterials {
     }
     for(const {mesh,kind} of individual){
       const source=mesh.material;
-      const m=source.clone(),detail=this.texture(kind);
+      const m=source.clone();
       const keepBase=kind==='terrain'||kind==='paint';
-      if(!keepBase||!m.map)m.map=detail.clone();
+      if(!keepBase||!m.map)m.map=this.profile(kind).detail.clone();
       if(!keepBase){m.roughnessMap=null;m.metalnessMap=null;m.normalMap=null;m.aoMap=null;}
-      patchGroundMaterial(m,kind,keepBase?detail:m.map!,this.software,this.tier,this.wet,keepBase&&!!source.map);
+      patchGroundMaterial(m,kind,()=>this.profile(kind),this.tier,this.wet,keepBase&&!!source.map);
+      materials.add(m);
       mesh.material=m;
       mesh.receiveShadow ||= !this.software && kind!=='paint';
       oldMaterials.add(source);
     }
     releaseReplaced(scene,oldGeometries,oldMaterials);
+  }
+
+  /** Changes only program selection. The tile owns the same buffers and map handles. */
+  setSoftwareProfile(software:boolean,scenes:Iterable<Group>){
+    if(this.software===software)return;
+    this.software=software;
+    for(const scene of scenes){
+      const materials=this.prepared.get(scene);
+      if(!materials)continue;
+      for(const material of materials)material.needsUpdate=true;
+    }
   }
 
   update(tier:0|1|2|3,wet:number){
@@ -389,7 +620,12 @@ export class ReplicaGroundMaterials {
   }
 
   dispose(){
-    for(const texture of this.textures.values())texture.dispose();
-    this.textures.clear();
+    for(const bank of this.textures){
+      for(const texture of bank.values())texture.dispose();
+      bank.clear();
+    }
+    for(const bank of this.profiles)bank.clear();
+    this.turfPhoto?.dispose();
+    this.turfPhoto=undefined;
   }
 }

@@ -3,7 +3,7 @@ import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import RAPIER from '@dimforge/rapier3d-compat';
 import {build} from 'esbuild';
-import {Group} from 'three';
+import {Group,InstancedMesh,Matrix4,Vector3} from 'three';
 
 const {outputFiles:[bundle]} = await build({
   stdin:{contents:`export {BentonvilleStream} from './src/world/BentonvilleStream';
@@ -50,6 +50,20 @@ function roof(car){
   return results.some(height=>height>=0&&height<2.45);
 }
 
+function artworkContains(car){
+  const stamped=new Matrix4(),position=new Vector3();
+  const candidates=car.slices.map(({tile})=>stream.tiles.get(tile)?.scene.getObjectByName('Parked car artwork'));
+  return candidates.some(group=>group?.visible&&group.children.some(mesh=>{
+    if(!(mesh instanceof InstancedMesh)||!mesh.visible)return false;
+    for(let i=0;i<mesh.count;i++){
+      mesh.getMatrixAt(i,stamped);
+      position.setFromMatrixPosition(stamped);
+      if(Math.hypot(position.x-car.x,position.z-car.z)<.005)return true;
+    }
+    return false;
+  }));
+}
+
 try{
   for(const id of [0,182]){
     const car=catalog.cars[id];
@@ -58,18 +72,30 @@ try{
     const candidate=fleet.nearby(car.x,car.y,car.z);
     assert.equal(candidate?.id,id);
     assert.ok(roof(car),`Parked car ${id} initially blocks its roof ray`);
+    const before=car.slices.map(({tile})=>stream.tiles.get(tile)?.colliders.get('fixtures'));
+    assert.equal(artworkContains(car),false,'Auto Low keeps the archive draw ranges');
+    stream.setParkedArtworkEnabled(true);
+    assert.ok(artworkContains(car),'Detailed parked artwork uses the scanned parking location');
+    assert.deepEqual(car.slices.map(({tile})=>stream.tiles.get(tile)?.colliders.get('fixtures')),before,
+      'A quality switch leaves the original fixed physics handles in place');
     const vehicle=fleet.take(candidate);
     assert.equal(vehicle?.kind,'Courier');
     assert.ok(traffic.takeSeat(vehicle,car.x+1.5,car.z,0)?.stolenValue>0);
     assert.equal(fleet.nearby(car.x,car.y,car.z)?.id===id,false);
     assert.equal(roof(car),false,`Parked car ${id} no longer blocks its roof ray`);
+    assert.equal(artworkContains(car),false,'The proxy disappears as the car becomes driveable');
     assert.ok(await stream.update(car.x+4000,car.z-4000));
     assert.ok(await stream.update(car.x,car.z));
     assert.equal(roof(car),false,`Parked car ${id} stays removed after tile eviction`);
+    assert.equal(artworkContains(car),false,'Reloading the terrain does not duplicate the leased car');
     fleet.reset();
     assert.ok(roof(car),`Parked car ${id} returns with the fresh session`);
+    assert.ok(artworkContains(car),'Reset restores the original parking placement and appearance');
+    stream.setParkedArtworkEnabled(false);
+    assert.equal(artworkContains(car),false,'Switching to Low removes the high-detail draw');
+    assert.ok(roof(car),'The fixed roof remains collidable after switching off the artwork');
   }
-  console.log('PASS 233 matched parked vehicles · both sources support taking, tile eviction and reset');
+  console.log('PASS 233 mapped parked vehicles · both sources support quality switches, taking, tile eviction and reset');
 }finally{
   stream.dispose();physics.free();globalThis.fetch=network;
 }

@@ -4,10 +4,12 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { replicaFixtureBaseGlow, replicaFixtureKind, replicaNightLighting } from './replicaLighting';
+import { isReplicaWaterSurface } from './replicaWaterOptics';
 
 type Candidate = Mesh<BufferGeometry, MeshStandardMaterial>;
 
 function canBake(mesh: Mesh): mesh is Candidate {
+  if (isReplicaWaterSurface(mesh)) return false;
   const material = mesh.material;
   if (!(material instanceof MeshStandardMaterial) || mesh.children.length || mesh instanceof InstancedMesh ||
       material.transparent || material.alphaTest || material.opacity !== 1 || material.wireframe ||

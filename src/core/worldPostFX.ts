@@ -52,7 +52,7 @@ const singleSunlight = /* glsl */ `#if defined( USE_SHADOWMAP ) && defined( CSM_
 const fragmentShader = /* glsl */ `
   uniform sampler2D worldColor, worldDepth;
   uniform vec2 texelSize, clipPlanes, viewPlane;
-  uniform float brightThreshold, fogDensity, fogHeight, fogFalloff, gradeStrength, edgeStrength, aoStrength;
+  uniform float brightThreshold, fogDensity, fogHeight, fogFalloff, gradeStrength, edgeStrength, aoStrength, contactBoost;
   uniform vec3 cameraPos, cameraRight, cameraUp, cameraForward, sunDir, sunTint, hazeColor;
   varying vec2 screenUv;
   #ifdef GTAO
@@ -295,7 +295,7 @@ const fragmentShader = /* glsl */ `
       #endif
       if (depth < 92.0) {
         float occlusion = contact(depth, da) + contact(depth, db) + contact(depth, dc) + contact(depth, dd);
-        center *= 1.0 - occlusion * .052 * (1.0 - smoothstep(31.0, 92.0, depth));
+        center *= 1.0 - min(.44, occlusion * .052 * contactBoost) * (1.0 - smoothstep(31.0, 92.0, depth));
       }
 
       // The player and the next junction stay sharp. Blend distant samples
@@ -358,7 +358,7 @@ export class WorldPostFX {
   private readonly sunTint = new Color(.86, .80, .70);
   private readonly hazeColor = new Color(.70, .76, .82);
   private readonly atmosphere = { fogDensity: { value: 0 }, fogHeight: { value: 0 },
-    fogFalloff: { value: 55 }, grade: { value: 1 }, edge: { value: 1 } };
+    fogFalloff: { value: 55 }, grade: { value: 1 }, edge: { value: 1 }, contact: { value: 1 } };
   private readonly aoStrength = { value: 0 };
   private readonly wetness = { value: 0 };
   /** GTAO samples per pixel (0 keeps the composite's own contact AO): High 8, Ultra 16. */
@@ -378,7 +378,7 @@ export class WorldPostFX {
 
   /** Air and sky state for the composite, refreshed by the weather system each frame. */
   setAtmosphere(state: { sunDirection: Vector3; sunTint: Color; haze: Color;
-    density?: number; height?: number; falloff?: number; grade?: number; antialias?: number;
+    density?: number; height?: number; falloff?: number; grade?: number; antialias?: number; contact?: number;
     wet?: number; realism?: RealismBudget }) {
     if (state.wet !== undefined) this.wetness.value = Math.max(0, Math.min(1, state.wet));
     if (state.realism) {
@@ -397,6 +397,7 @@ export class WorldPostFX {
     if (state.falloff !== undefined) this.atmosphere.fogFalloff.value = state.falloff;
     if (state.grade !== undefined) this.atmosphere.grade.value = state.grade;
     if (state.antialias !== undefined) this.atmosphere.edge.value = state.antialias;
+    this.atmosphere.contact.value = state.contact ?? 1;
   }
 
   private createPass() {
@@ -422,6 +423,7 @@ export class WorldPostFX {
         fogFalloff: this.atmosphere.fogFalloff,
         gradeStrength: this.atmosphere.grade, edgeStrength: this.atmosphere.edge,
         aoStrength: this.aoStrength,
+        contactBoost: this.atmosphere.contact,
         gtaoMap: { value: null }, wetness: this.wetness,
       },
       depthTest: false, depthWrite: false, fog: false,

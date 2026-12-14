@@ -245,3 +245,7 @@ The driving presentation uses original headlight, camera and scenery effects. Th
 - Original native tree art, ground finishes, façade and roof materials, and aircraft details add no external reference images or extracted artwork. The game screenshots show the locally staged replica with the pinned project’s visible attribution. [Credits](CREDITS.md)
 - Interactive carts have fictional names and stock, with payout in game currency. Protected landmarks and campuses retain their outdoor boundaries. Walking activities remain unavailable indoors, in restricted scenes, or during online lobby play. Glow pulses use the existing sci-fi and non-injuring reactions.
 - The public game stays on its existing map. The mixed-source Pass 6 package stays outside Git and Vercel while redistribution terms remain unresolved. [Release notes](docs/REPLICA-PUBLIC-RELEASE.md)
+
+## Replica realism pass 2
+
+The pass adds generic parked vehicle art, clothing, site detail, vegetation and lighting. Decorative placement avoids traffic lanes, entrances and protected action spaces. The original interaction and save rules still govern archived parking and street jobs. Materials are original procedural work or previously credited CC0 textures. The local replica archive remains under the existing release review. [Credits](CREDITS.md) · [Release status](docs/REPLICA-PUBLIC-RELEASE.md)

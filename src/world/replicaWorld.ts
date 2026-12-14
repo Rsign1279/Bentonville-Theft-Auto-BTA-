@@ -2,15 +2,19 @@ import { Frustum, Group, Matrix4, type Camera, type Color, type Scene, type Vect
 import type { BentonvilleStream, Spawn, Tile } from './BentonvilleStream';
 import { SolidWorld } from './solidWorld';
 import { WorldMotion } from './worldMotion';
-import { clusterReplicaFoliage, updateReplicaFoliage } from './replicaFoliage';
+import { clusterReplicaFoliage, updateReplicaFoliage, setReplicaFoliageDetail } from './replicaFoliage';
 import { batchReplicaScenery } from './replicaSceneryBatches';
 import { ReplicaSoftwareScenery } from './replicaSoftwareScenery';
 import {prepareReplicaSoftwareMaterials,setReplicaSoftwareLight} from './replicaSoftwareMaterials';
 import {aerialReach,type AerialView} from './replicaAerial';
 import {ReplicaGroundMaterials} from './replicaGroundMaterials';
-import {enhanceReplicaBuildings,enhanceReplicaCrystalCampus,setReplicaFacadeNight,showReplicaRoofDetail} from './replicaBuildingArt';
+import {enhanceReplicaBuildings,enhanceReplicaCrystalCampus,setReplicaFacadeNight,showReplicaRoofDetail,setReplicaBuildingDetail} from './replicaBuildingArt';
 import {prepareReplicaShadows,prepareReplicaLights,setReplicaNightLighting,updateReplicaLights,ReplicaLampPools} from './replicaLighting';
 import {prepareReplicaMappedProps} from './replicaMappedProps';
+import {ReplicaResidentialPaving} from './replicaResidentialPaving';
+import {ReplicaMappedParking} from './replicaMappedParking';
+import {refineCrystalLanterns} from './replicaLanterns';
+import {ReplicaWaterOptics} from './replicaWaterOptics';
 import {applyReplicaParkedFinishes} from './replicaVehicleAppearance';
 import type { City, TreeSite } from './city';
 import type { RemasterPhysicsOptions, RemasterVehiclePhysics } from '../entities/remasterVehiclePhysics';
@@ -30,11 +34,14 @@ export class ReplicaWorld {
   readonly physicsObstacles: City['physicsObstacles'] = [];
   readonly impactExamples: City['impactExamples'] = [];
   readonly solidWorld = new SolidWorld();
+  readonly waterOptics = new ReplicaWaterOptics();
   readonly root = new Group();
   stream: BentonvilleStream | null = null;
   spawn: Spawn | null = null;
   bounds: Bounds | null = null;
   private knownTiles: ReadonlyMap<string, Tile> = new Map();
+  private residentialPaving?: ReplicaResidentialPaving;
+  private mappedParking?: ReplicaMappedParking;
   private readonly groundPatches: GroundPatch[] = [];
   private readonly forest = new WeakMap<Group, ReturnType<typeof clusterReplicaFoliage>>();
   private readonly forestFrustum = new Frustum();
@@ -85,9 +92,11 @@ export class ReplicaWorld {
     const stream = await BentonvilleStream.open(manifestUrl, {
       root: this.root, world: physics.queryWorld, near: this.scenery ? 175 : 220, far: this.scenery ? 340 : 720, margin: 45, concurrency: 2,
       onCollidersChanged: () => physics.refreshStreamedScene(),
-      prepareModel: (scene, lod) => {
-        prepareReplicaShadows(scene,lod,!!this.scenery);
+      prepareModel: (scene, lod, data) => {
+        prepareReplicaShadows(scene,lod,!!this.scenery,true);
+        if(lod==='near'&&this.detailedSoftware)refineCrystalLanterns(scene);
         this.groundMaterials.prepare(scene,lod);
+        this.waterOptics.prepare(scene,lod);
         this.forest.set(scene,clusterReplicaFoliage(scene,{natural:true,software:!!this.scenery,
           detailed:this.detailedSoftware,far:lod==='far',contactShadows:this.detailedSoftware}));
         if (lod === 'near'){
@@ -96,14 +105,16 @@ export class ReplicaWorld {
           enhanceReplicaCrystalCampus(scene,lod,!!this.scenery,this.detailedSoftware);
           batchReplicaScenery(scene);
         }
-        enhanceReplicaBuildings(scene,lod,!!this.scenery,this.detailedSoftware);
+        const roof=enhanceReplicaBuildings(scene,lod,!!this.scenery,this.detailedSoftware,data?.doors);
         prepareReplicaLights(scene,lod);
         if (lod === 'near') this.scenery?.prepare(scene);
         if (this.fastSoftware) prepareReplicaSoftwareMaterials(scene,lod);
+        return roof;
       },
     });
     if (this.disposed) { stream.dispose(); throw Error('Replica closed during start-up'); }
     this.stream = stream;
+    stream.setParkedArtworkEnabled(this.detailedSoftware);
     this.knownTiles = new Map(stream.manifest.tiles.map(tile => [tile.id, tile]));
     this.bounds = stream.manifest.tiles.reduce<Bounds>((bounds, { bounds: tile }) => ({
       minX: Math.min(bounds.minX, tile[0]), maxX: Math.max(bounds.maxX, tile[3]),
@@ -118,6 +129,11 @@ export class ReplicaWorld {
     this.scene.add(this.root);
     try {
       const collision = new WorldMotion(physics.queryWorld);
+      this.residentialPaving = new ReplicaResidentialPaving((x,z,ceiling)=>this.groundAt(x,z,ceiling),
+        (x,y,z)=>collision.canStand(x,y,z),(x,z)=>!!stream.waterAt(x,z));
+      this.mappedParking = new ReplicaMappedParking((x,z)=>this.groundAt(x,z),
+        (x,y,z)=>collision.canStand(x,y,z),(x,z)=>!!stream.waterAt(x,z),stream.manifest);
+      this.root.add(this.residentialPaving.root,this.mappedParking.root);
       const ordered = stream.manifest.spawns.filter(spawn => spawn.kind === 'walk')
         .sort((a, b) => Number(b.id === 'square') - Number(a.id === 'square'));
       for (const spawn of ordered) {
@@ -233,13 +249,18 @@ export class ReplicaWorld {
   forShadowPool(_visit: Parameters<City['forShadowPool']>[0]) {}
   surfaceQuality(_enabled: boolean) {}
   softwareQuality(low: boolean, detailed: boolean) {
-    if(!this.scenery)return;
-    const lightChanged=this.fastSoftware!==low,detailChanged=this.detailedSoftware!==detailed;
-    this.fastSoftware=low;
+    const fast=!!this.scenery&&low;
+    const lightChanged=this.fastSoftware!==fast,detailChanged=this.detailedSoftware!==detailed;
+    this.fastSoftware=fast;
     this.detailedSoftware=detailed;
+    this.stream?.setParkedArtworkEnabled(detailed);
+    if(detailChanged)this.groundMaterials.setSoftwareProfile(!!this.scenery&&!detailed,
+      Array.from(this.stream?.tiles.values()??[],({scene})=>scene));
     for(const {scene,lod} of this.stream?.tiles.values()??[]){
-      if(lightChanged)prepareReplicaSoftwareMaterials(scene,lod,low);
+      if(lod==='near'&&detailChanged)setReplicaBuildingDetail(scene,detailed);
+      if(lightChanged)prepareReplicaSoftwareMaterials(scene,lod,fast);
       if(lod==='near'&&detailChanged)showReplicaRoofDetail(scene,detailed);
+      if(detailChanged)setReplicaFoliageDetail(this.forest.get(scene),detailed);
     }
   }
   shadows(_enabled: boolean) {}
@@ -248,6 +269,9 @@ export class ReplicaWorld {
     this.root.visible = reach > 1;
     if (camera&&this.stream) this.lampPools.update(camera,this.stream,_night,_wet,this.root.visible);
     if (!this.root.visible || !this.stream) return;
+    this.stream.updateParkedArtworkView(x,camera?.position.y??0,z);
+    this.residentialPaving?.update(x,z,this.stream.tiles,this.stream.tileVersion,tier>=2&&!airReach);
+    this.mappedParking?.update(x,z,this.stream.tiles,this.stream.tileVersion,tier>=2);
     this.groundMaterials.update(tier,_wet);
     if(this.fastSoftware)setReplicaSoftwareLight(_groundLight,_night,sun);
     setReplicaFacadeNight(_night);
@@ -257,7 +281,7 @@ export class ReplicaWorld {
         this.modelVersion = this.stream.tileVersion;
         this.models = [...this.stream.tiles.values()].filter(tile=>tile.lod==='near').map(tile => tile.scene);
       }
-      this.scenery.update(camera, this.models, reach);
+      this.scenery.update(camera, this.models, reach, this.fastSoftware&&!airReach);
     }
     if (camera) {
       camera.updateMatrixWorld();
@@ -280,6 +304,9 @@ export class ReplicaWorld {
     this.stream = null;
     this.models = [];
     this.groundMaterials.dispose();
+    this.waterOptics.dispose();
+    this.residentialPaving?.dispose();
+    this.mappedParking?.dispose();
     this.lampPools.dispose();
     this.root.removeFromParent();
   }

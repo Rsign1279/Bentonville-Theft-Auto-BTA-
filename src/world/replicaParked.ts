@@ -61,6 +61,7 @@ export class ReplicaParkedFleet {
         const k=key(cell(car.x),cell(car.z)),bucket=this.buckets.get(k)??[];
         bucket.push(car);this.buckets.set(k,bucket);
       }
+      stream.registerParkedArtwork(index.cars);
       return true;
     }catch{return false;}
   }

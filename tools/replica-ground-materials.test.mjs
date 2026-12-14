@@ -130,3 +130,68 @@ test('archived Square materials cover roads, curbs, sidewalks and painted crossi
   }
   for(const expected of ['terrain','asphalt','concrete','curb','gravel','dirt','paint'])assert.ok(kinds.has(expected),expected);
 });
+
+test('aerial ground grades the source map in place without new samplers or draw calls',()=>{
+  const root=new Group();
+  const photo=new Texture();
+  const ground=primitive('terrain','Ortho 391168 E 4025344 N',{map:photo});
+  const water=primitive('water','Lake water');
+  const colors=ground.geometry.getAttribute('uv');
+  root.add(ground,water);
+
+  const materials=new ReplicaGroundMaterials();
+  materials.prepare(root,'far');
+  assert.deepEqual(root.children,[ground,water]);
+  assert.equal(ground.geometry.getAttribute('uv'),colors);
+  assert.equal(ground.material.map,photo);
+  assert.match(shaderFor(ground).fragmentShader,/float liveGrass/);
+  assert.doesNotMatch(shaderFor(ground).fragmentShader,/uniform sampler2D replicaGround/);
+  assert.doesNotMatch(shaderFor(water).fragmentShader,/float liveGrass/);
+  materials.dispose();
+});
+
+test('the richer asphalt material uses a larger atlas and distance-fades repairs and utility covers',()=>{
+  const sample=software=>{
+    const scene=new Group(),road=primitive('paving','Street pavement');
+    scene.add(road);
+    new ReplicaGroundMaterials(software).prepare(scene,'near');
+    return shaderFor(road);
+  };
+  const low=sample(true),high=sample(false);
+  assert.equal(low.uniforms.replicaGroundTexture.value.image.width,128);
+  assert.equal(high.uniforms.replicaGroundTexture.value.image.width,256);
+  assert.match(high.fragmentShader,/float repair/);
+  assert.match(high.fragmentShader,/float tarLine/);
+  assert.match(high.fragmentShader,/decalDistance/);
+  assert.doesNotMatch(low.fragmentShader,/float repair|float tarLine|decalDistance/);
+});
+
+test('resident and future terrain follow repeated settings changes without rebuilding their meshes',()=>{
+  const app=new ReplicaGroundMaterials(true),tile=new Group(),far=new Group();
+  const road=primitive('paving','Street pavement');
+  const ortho=primitive('terrain','Ortho 391168 E 4025344 N',{map:new Texture()});
+  tile.add(road);far.add(ortho);
+  app.prepare(tile,'near');
+  app.prepare(far,'far');
+  const submitted=[road.geometry,road.material,road.material.map];
+  const shader=()=>shaderFor(road);
+  assert.equal(shader().uniforms.replicaGroundTexture.value.image.width,128);
+  assert.match(shaderFor(ortho).fragmentShader,/diffuseColor\.rgb \*= mix\(vec3\(\.79\)/);
+
+  app.setSoftwareProfile(false,[tile,far]);
+  app.update(3,0);
+  assert.equal(shader().uniforms.replicaGroundTexture.value.image.width,256);
+  assert.match(shader().fragmentShader,/float repair/);
+  assert.match(shaderFor(ortho).fragmentShader,/float orthoLight/);
+  const later=new Group(),soil=primitive('paving','Natural trail');
+  later.add(soil);
+  app.prepare(later,'near');
+  assert.equal(shaderFor(soil).uniforms.replicaGroundTexture.value.image.width,256);
+
+  app.setSoftwareProfile(true,[tile,later,far]);
+  assert.equal(shader().uniforms.replicaGroundTexture.value.image.width,128);
+  assert.doesNotMatch(shader().fragmentShader,/float repair/);
+  assert.equal(shaderFor(soil).uniforms.replicaGroundTexture.value.image.width,128);
+  assert.deepEqual([road.geometry,road.material,road.material.map],submitted);
+  app.dispose();
+});

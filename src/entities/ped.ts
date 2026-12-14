@@ -29,7 +29,7 @@ export type PedPalette={
   readonly sleeves?:number;
 };
 /** Where and how to draw a person this frame. key identifies a visitor when one Ped instance draws several people. */
-export type PedPose={x:number;y:number;z:number;yaw:number;stride?:number;pace?:number;roll?:number;pitch?:number;
+export type PedPose={x:number;y:number;z:number;yaw:number;stride?:number;pace?:number;roll?:number;pitch?:number;alpha?:number;
   palette?:PedPalette;phone?:boolean;detail?:boolean;key?:number|string};
 type PhoneProp={x:number;y:number;z:number};
 const handAnchor:AnchorPose={x:0,y:0,z:0,yaw:0,pitch:0,roll:0};
@@ -104,9 +104,13 @@ export class Ped {
     const shift=still?idleShift(time,seed,pace):{hip:0,roll:0};
     if(m.refinedActors&&still&&!this.hero&&!this.cop&&!fall&&!ward&&!this.streetDizzy&&!pose.phone&&pose.detail!==false&&
       m.claimPedestrianDetail?.(pose.x,pose.y+1,pose.z)){
+      const replicaDetail=m.replicaActorDetail&&!named;
+      // RenderMotion supplies an interpolated phase for ambient walkers. Its
+      // phase is already distance-driven by animate(), unlike authored poses.
+      const groundSpeed=replicaDetail&&pose.alpha!==undefined?this.gaitSpeed:matched;
       drawRefinedPedestrian(m,pose,{shirt,pants,skin,hair:hairTint,shoe,height,width,
         trim:named?.trim??wardrobe?.trim??0x323c40,sleeves:named?.sleeves,
-        variant:this.variant,life:time,phase,pace,idleSway:shift.hip,speed:matched});
+        variant:this.variant,life:time,phase,pace,idleSway:shift.hip,speed:groundSpeed,replicaDetail});
       return;
     }
     const detail=this.stun<=0&&pose.detail!==false&&m.claimFaceDetail?.(pose.x,pose.y+drop+1.67*height,pose.z);

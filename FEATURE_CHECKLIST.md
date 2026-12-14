@@ -232,3 +232,10 @@ The driving presentation adds terrain-following headlights, a chase camera that 
 | World art | Five native tree models across three LODs, original procedural exterior and ground materials, roof details, shaped vehicle shells, and geographic daylight with bounded nighttime lamp pools. Surveyed building volumes and archived collisions remain the source of navigation and physics. |
 | Verification | Ten matched street and aerial viewpoints, camera scores, and frame-time measurements. [Validation report](docs/REPLICA-REALISM-VALIDATION.md) |
 | Public release | Original map remains the public default. Full release needs cleared rights for the pinned archive or a complete independent bake. The open downtown vectors are an intermediate rebuild. [Public release status](docs/REPLICA-PUBLIC-RELEASE.md) |
+
+## Replica realism pass 2
+
+- Detailed canopy models, surveyed positions retained, foliage LODs, and richer grass, asphalt and sidewalk materials.
+- Collision-backed pitched roofs on identified homes, deeper cladding, scoped residential paths and driveways, and details on verified parked cars.
+- New original roadside fixtures, mapped parking surfaces, ambient walker outfit variants, shadows and contact lighting, cloud detail, and visible water reflections.
+- Twelve matched software-rendered camera pairs, route benchmarks and release notes. [Realism pass 2 validation](docs/REPLICA-REALISM-PASS-2.md)

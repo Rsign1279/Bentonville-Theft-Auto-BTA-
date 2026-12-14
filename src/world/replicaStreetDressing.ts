@@ -1,0 +1,392 @@
+import {
+  BufferGeometry, CatmullRomCurve3, DataTexture, DynamicDrawUsage, Group, InstancedMesh, LinearFilter,
+  Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, Quaternion, Sphere, TubeGeometry,
+  Vector3, type Scene,
+} from 'three'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
+import type {RemasterVehiclePhysics} from '../entities/remasterVehiclePhysics'
+import type {BentonvilleStream, Navigation, Road, Sidewalk, Tile, XZ} from './BentonvilleStream'
+import {replicaDressingSizes, replicaFurnitureGeometry, type DressingKind} from './replicaStreetFurnitureArt'
+import {replicaMappedFurniture} from './replicaMappedProps'
+
+type Point = {x:number; z:number}
+type Path = Pick<Sidewalk,'a'|'b'|'id'|'width'>
+type Quality = 0 | 1 | 2 | 3
+export type ReplicaDressingSite = Point & {
+  key:string; kind:DressingKind; yaw:number; side:number; corridor:string; tier:1|2|3
+}
+type Placement = {site:ReplicaDressingSite; y:number; collider?:ReturnType<RemasterVehiclePhysics['addStreetFixture']>}
+type PlaceCheck = (x:number,z:number)=>boolean
+const layoutsPerTier=[0,14,26,38] as const
+const radiusPerTier=[0,60,90,112] as const
+const primaryKinds = ['lamp','planter','bin','hydrant','bench','sign','bicycle','planter'] as const
+const residentialKinds = ['mailbox','fence','hydrant','pole','planter','mailbox','pole'] as const
+const pathKinds = ['lamp','planter','bench','planter','bin'] as const
+const spacing = 11
+const minSeparationSquared = 4.15 ** 2
+const roadsExcluded = new Set(['motorway','motorway_link','trunk','trunk_link','proposed','construction','service','track'])
+const pathsIncluded = new Set(['sidewalk','walk','residential'])
+const pointKey = (x:number,z:number)=>`${x}:${z}`
+const squareDistance = (a:Point,b:Point)=>(a.x-b.x)**2+(a.z-b.z)**2
+
+function hash(value:number){
+  let v=Math.imul(value^value>>>16,0x45d9f3b)
+  v=Math.imul(v^v>>>16,0x45d9f3b)
+  return (v^v>>>16)>>>0
+}
+
+function closest(path:Path,p:Point){
+  const [x,z]=path.a, dx=path.b[0]-x, dz=path.b[1]-z
+  const t=Math.max(0,Math.min(1,((p.x-x)*dx+(p.z-z)*dz)/(dx*dx+dz*dz||1)))
+  return {x:x+t*dx,z:z+t*dz,t}
+}
+
+export function replicaStreetDressingSites(nav:Navigation, origin:XZ, tile:Pick<Tile,'i'|'j'>, size:number){
+  const roads = new Map<string, Road[]>(), paths = new Map<string, Sidewalk[]>(), exclusions = new Map<string, (Point & {r:number})[]>()
+  const block=42
+  function addArea<T>(grid:Map<string,T[]>,minX:number,minZ:number,maxX:number,maxZ:number,value:T){
+    for(let x=Math.floor(minX/block);x<=Math.floor(maxX/block);x++)for(let z=Math.floor(minZ/block);z<=Math.floor(maxZ/block);z++){
+      const key=pointKey(x,z), group=grid.get(key)
+      if(group)group.push(value)
+      else grid.set(key,[value])
+    }
+  }
+  function addPath<T extends Path>(grid:Map<string,T[]>,path:T,r:number){
+    addArea(grid,Math.min(path.a[0],path.b[0])-r,Math.min(path.a[1],path.b[1])-r,
+      Math.max(path.a[0],path.b[0])+r,Math.max(path.a[1],path.b[1])+r,path)
+  }
+  function nearby<T>(grid:Map<string,T[]>,p:Point):readonly T[]{
+    return grid.get(pointKey(Math.floor(p.x/block),Math.floor(p.z/block)))??[]
+  }
+  function avoid(x:number,z:number,r:number){addArea(exclusions,x-r,z-r,x+r,z+r,{x,z,r})}
+  for(const road of nav.roads)addPath(roads,road,39)
+  for(const path of nav.sidewalks)addPath(paths,path,path.kind==='crossing'?8:14)
+  for(const node of nav.controls)avoid(node.at[0],node.at[1],7.8)
+  for(const {point,width} of nav.doors)avoid(point[0],point[2],Math.max(4.1,width+2.6))
+  for(const point of replicaMappedFurniture)avoid(point.x,point.z,4)
+  const output:ReplicaDressingSite[]=[]
+  const visited=new Set<string>()
+  const minX=origin[0]+tile.i*size, minZ=origin[1]+tile.j*size
+
+  function place(path:Path,isRoad:boolean,index:number,p:Point,nx:number,nz:number,kind:DressingKind,side:number,corridor:string){
+    const [width,depth]=replicaDressingSizes[kind], margin=Math.max(depth*.56,width*.24)+.32
+    if(p.x<minX||p.z<minZ||p.x>=minX+size||p.z>=minZ+size)return false
+    const yaw=Math.atan2(nx,nz)
+    // Check the center and both ends so a bench or fence cannot intrude into a crossing.
+    for(const t of width>1 ? [0,-.48,.48] : [0]){
+      const q={x:p.x+nz*width*t,z:p.z-nx*width*t}
+      if(nearby(exclusions,q).some(area=>squareDistance(q,area)<(area.r+margin)**2))return false
+      if(nearby(roads,q).some(road=>squareDistance(q,closest(road,q))<(road.width*.5+margin)**2))return false
+      if(nearby(paths,q).some(link=>squareDistance(q,closest(link,q))<
+        (link.kind==='crossing'?4.1+margin:link.width*.5+margin+.38)**2))return false
+    }
+    const key=`${isRoad?'r':'p'}${path.id}/${index}`
+    if(visited.has(key))return false
+    visited.add(key)
+    const tier=kind==='fence'||kind==='bicycle'?2:1
+    output.push({...p,key,kind,yaw,side,corridor,tier})
+    return true
+  }
+
+  for(const path of nav.sidewalks){
+    if(!pathsIncluded.has(path.kind))continue
+    const dx=path.b[0]-path.a[0],dz=path.b[1]-path.a[1],length=Math.hypot(dx,dz)
+    if(length<7.5)continue
+    const count=Math.min(9,Math.max(1,Math.round(length/18)))
+    for(let i=0;i<count;i++){
+      const t=(i+.43+(hash(path.id+i)%11)*.013)/count
+      const center={x:path.a[0]+dx*t,z:path.a[1]+dz*t}
+      const a=dz/length,b=-dx/length
+      let street:Road|undefined,streetDistance=25**2
+      for(const road of nearby(roads,center)){
+        if(roadsExcluded.has(road.kind))continue
+        const distance=squareDistance(center,closest(road,center))
+        if(distance<streetDistance){streetDistance=distance;street=road}
+      }
+      const mix=street?primaryKinds:pathKinds
+      const kind=mix[(hash(path.id+i*103+21)+i)%mix.length]
+      const nearest=street?closest(street,center):null
+      const defaultSide=(hash(path.id+i)%2?1:-1)
+      const outer=nearest?((center.x-nearest.x)*a+(center.z-nearest.z)*b>=0?1:-1):defaultSide
+      const offset=path.width*.5+(kind==='planter'||kind==='bicycle'?1.32:1.0)
+      // An open strip next to a sidewalk is checked on both sides before abandoning it.
+      for(const [side,extra] of [[outer,0],[-outer,0],[outer,.63],[-outer,.63]]){
+        if(place(path,false,i,{x:center.x+a*side*(offset+extra),z:center.z+b*side*(offset+extra)},
+          a*side,b*side,kind,side,street?.name??''))break
+      }
+    }
+  }
+
+  for(const road of nav.roads){
+    if(road.kind!=='residential'&&road.kind!=='living_street'&&road.kind!=='unclassified')continue
+    const dx=road.b[0]-road.a[0],dz=road.b[1]-road.a[1],length=Math.hypot(dx,dz)
+    if(length<16)continue
+    const count=Math.min(14,Math.max(1,Math.round(length/16)))
+    const a=dz/length,b=-dx/length
+    for(let i=0;i<count;i++){
+      const t=(i+.5)/count
+      const center={x:road.a[0]+dx*t,z:road.a[1]+dz*t}
+      const side=i%2===0?1:-1
+      const kind=residentialKinds[(i+hash(road.id))%residentialKinds.length]
+      const offset=road.width*.5+(kind==='mailbox'||kind==='hydrant'?1.44:2.62)
+      for(const edge of [side,-side]){
+        if(place(road,true,i,{x:center.x+a*edge*offset,z:center.z+b*edge*offset},a*edge,b*edge,kind,edge,road.name))break
+      }
+    }
+  }
+  return output
+}
+
+const up=new Vector3(0,1,0)
+const streetIdentity=new Quaternion()
+
+function contactStamp(){
+  const size=32, mask=new Uint8Array(size*size*4)
+  for(let i=0;i<mask.length;i+=4){
+    const u=(i/4%size+.5)/size*2-1, v=(Math.floor(i/4/size)+.5)/size*2-1
+    const fade=Math.max(0,1-u*u-v*v)
+    mask[i]=mask[i+1]=mask[i+2]=255
+    mask[i+3]=Math.round(255*fade**2.1)
+  }
+  const map=new DataTexture(mask,size,size)
+  map.minFilter=map.magFilter=LinearFilter
+  map.needsUpdate=true
+  const geometry=new PlaneGeometry(1,1).rotateX(-Math.PI/2)
+  const material=new MeshBasicMaterial({color:0x342d26,map,transparent:true,depthWrite:false,opacity:.18,
+    polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1})
+  const batch=new InstancedMesh(geometry,material,layoutsPerTier[3])
+  batch.name='Streetscape soft contacts'
+  batch.instanceMatrix.setUsage(DynamicDrawUsage)
+  batch.count=0
+  return batch
+}
+
+/** The existing street network owns interaction. These streamed fixtures never create save IDs. */
+export class ReplicaStreetDressing {
+  private readonly root=new Group()
+  private readonly source=new WeakMap<Navigation,readonly ReplicaDressingSite[]>()
+  private readonly pools=new Map<DressingKind,InstancedMesh>()
+  private readonly material=new MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:.75,metalness:.09})
+  private readonly wireMaterial=new MeshStandardMaterial({color:0x4c4c47,roughness:.88,metalness:.05})
+  private wires:Mesh|undefined
+  private contacts: ReturnType<typeof contactStamp> | undefined
+  private placed=new Map<string,Placement>()
+  private physics:RemasterVehiclePhysics|null=null
+  private refreshKey=''
+  private priorQuality:Quality=0
+  private readonly tileById:ReadonlyMap<string,Tile>
+  private lastBlocked:readonly Point[]|undefined
+
+  constructor(private readonly scene:Scene,private readonly stream:BentonvilleStream,
+    private readonly groundAt:(x:number,z:number)=>number,private readonly canPlace:PlaceCheck){
+    this.tileById=new Map(stream.manifest.tiles.map(tile=>[tile.id,tile]))
+    this.root.name='Original replica streetscape dressing'
+    this.root.matrixAutoUpdate=false
+  }
+
+  get count(){return this.placed.size}
+
+  attachCollisions(physics:RemasterVehiclePhysics){
+    this.physics=physics
+    for(const placement of this.placed.values())this.install(placement)
+  }
+
+  update(focus:Point, quality:Quality, blocked:readonly Point[]){
+    if(!quality){
+      if(this.placed.size)this.clear()
+      return
+    }
+    const refreshKey=`${this.stream.tileVersion}/${Math.floor(focus.x/spacing)}/${Math.floor(focus.z/spacing)}/${quality}`
+    if(refreshKey===this.refreshKey&&blocked===this.lastBlocked)return
+    this.refreshKey=refreshKey
+    this.lastBlocked=blocked
+    const radius=radiusPerTier[quality]
+    const candidates: {site:ReplicaDressingSite;distance:number}[]=[]
+    for(const tile of this.stream.tiles.values()){
+      const nav=tile.data
+      if(!nav)continue
+      const meta=this.tileById.get(nav.id), {origin,size}=this.stream.manifest
+      if(!meta)continue
+      let sites=this.source.get(nav)
+      if(!sites){sites=replicaStreetDressingSites(nav,origin,meta,size);this.source.set(nav,sites)}
+      for(const site of sites){
+        const distance=squareDistance(focus,site)
+        const reach=radius+(this.placed.has(site.key)?8:0)
+        if(site.tier>quality||distance>reach**2||blocked.some(prop=>squareDistance(site,prop)<3.3**2))continue
+        candidates.push({site,distance})
+      }
+    }
+    candidates.sort((a,b)=>a.distance-b.distance||a.site.key.localeCompare(b.site.key))
+    const next=new Map<string,Placement>()
+    const chosen:ReplicaDressingSite[]=[]
+    for(const {site,distance} of candidates){
+      if(chosen.length>=layoutsPerTier[quality])break
+      if(chosen.some(other=>squareDistance(site,other)<minSeparationSquared))continue
+      let existing=this.placed.get(site.key)
+      if(!existing){
+        // Do not spawn a solid prop on the actor after a graphics or tile change.
+        if(distance<3.9**2||!this.clearFootprint(site))continue
+        const y=this.groundAt(site.x,site.z)
+        if(!Number.isFinite(y))continue
+        existing={site,y}
+      }
+      next.set(site.key,existing)
+      chosen.push(site)
+    }
+    let changed=this.placed.size!==next.size
+    for(const [key,placement] of this.placed)if(!next.has(key)){
+      changed=true
+      if(placement.collider)this.physics?.removeStreetFixture(placement.collider)
+    }
+    for(const [key,placement] of next)if(!this.placed.has(key)){
+      changed=true
+      this.install(placement)
+    }
+    this.placed=next
+    // A graphics change also refreshes the optional high wire geometry even if no site moved.
+    if(changed||quality!==this.priorQuality)this.draw(quality)
+    this.priorQuality=quality
+    if(changed)this.physics?.refreshStreetFixtures()
+  }
+
+  private clearFootprint(site:ReplicaDressingSite){
+    if(!this.canPlace(site.x,site.z))return false
+    const [width]=replicaDressingSizes[site.kind]
+    if(width<1.1)return true
+    const dx=Math.cos(site.yaw)*width*.46,dz=-Math.sin(site.yaw)*width*.46
+    const a={x:site.x+dx,z:site.z+dz},b={x:site.x-dx,z:site.z-dz}
+    return this.canPlace(a.x,a.z)&&this.canPlace(b.x,b.z)&&
+      Math.abs(this.groundAt(a.x,a.z)-this.groundAt(b.x,b.z))<.26
+  }
+
+  private install(placement:Placement){
+    if(!this.physics||placement.collider)return
+    const {site,y}=placement
+    const [width,depth,height]=replicaDressingSizes[site.kind]
+    const round=site.kind==='lamp'||site.kind==='hydrant'||site.kind==='bin'||site.kind==='pole'
+    const rotation=round?streetIdentity:new Quaternion().setFromAxisAngle(up,site.yaw)
+    placement.collider=this.physics.addStreetFixture({x:width,y:height,z:depth},{x:site.x,y:y+height*.5,z:site.z},rotation,round)
+  }
+
+  private draw(quality:Quality){
+    for(const pool of this.pools.values())pool.count=0
+    const position=new Vector3(),rotation=new Quaternion(),scale=new Vector3(1,1,1),matrix=new Matrix4()
+    for(const {site,y} of this.placed.values()){
+      let pool=this.pools.get(site.kind)
+      if(!pool){
+        pool=new InstancedMesh(replicaFurnitureGeometry(site.kind),this.material,layoutsPerTier[3])
+        pool.name=`Replica streetscape ${site.kind}`
+        pool.count=0
+        pool.instanceMatrix.setUsage(DynamicDrawUsage)
+        pool.castShadow=pool.receiveShadow=true
+        this.root.add(pool)
+        this.pools.set(site.kind,pool)
+      }
+      position.set(site.x,y,site.z)
+      rotation.setFromAxisAngle(up,site.yaw)
+      pool.setMatrixAt(pool.count++,matrix.compose(position,rotation,scale))
+    }
+    for(const pool of this.pools.values()){
+      pool.visible=pool.count>0
+      if(!pool.count)continue
+      pool.instanceMatrix.needsUpdate=true
+      pool.boundingSphere??=new Sphere()
+      pool.computeBoundingSphere()
+    }
+    this.contactShadows(quality)
+    this.removeWires()
+    if(quality>=3)this.addWires()
+    if(this.placed.size&&!this.root.parent)this.scene.add(this.root)
+    else if(!this.placed.size)this.root.removeFromParent()
+  }
+
+  private contactShadows(quality:Quality){
+    if(quality<2){
+      if(this.contacts)this.contacts.visible=false
+      return
+    }
+    if(!this.contacts){
+      this.contacts=contactStamp()
+      this.root.add(this.contacts)
+    }
+    const mesh=this.contacts
+    mesh.count=0
+    mesh.visible=this.placed.size>0
+    mesh.material.opacity=quality===3?.14:.20
+    const matrix=new Matrix4(),orientation=new Quaternion(),size=new Vector3(),center=new Vector3()
+    for(const {site,y} of this.placed.values()){
+      const [width,depth]=replicaDressingSizes[site.kind]
+      orientation.setFromAxisAngle(up,site.yaw)
+      size.set(width*1.7+.24,1,depth*1.85+.22)
+      center.set(site.x,y+.025,site.z)
+      mesh.setMatrixAt(mesh.count++,matrix.compose(center,orientation,size))
+    }
+    if(mesh.count){
+      mesh.instanceMatrix.needsUpdate=true
+      mesh.computeBoundingSphere()
+    }
+  }
+
+  private addWires(){
+    const lanes=new Map<string,Placement[]>()
+    for(const p of this.placed.values()){
+      if(p.site.kind!=='pole'||!p.site.corridor)continue
+      const key=p.site.corridor+':'+p.site.side
+      const lane=lanes.get(key)
+      if(lane)lane.push(p)
+      else lanes.set(key,[p])
+    }
+    const segments:BufferGeometry[]=[]
+    for(const lane of lanes.values()){
+      lane.sort((a,b)=>a.site.x+a.site.z*.67-b.site.x-b.site.z*.67)
+      for(let i=1;i<lane.length;i++){
+        const a=lane[i-1],b=lane[i],d=Math.sqrt(squareDistance(a.site,b.site))
+        if(d<10||d>45||Math.abs(a.y-b.y)>4||Math.cos(a.site.yaw-b.site.yaw)<.92)continue
+        for(const sign of [-1,1]){
+          const end=(p:Placement)=>new Vector3(p.site.x+Math.cos(p.site.yaw)*.6*sign,
+            p.y+6.62,p.site.z-Math.sin(p.site.yaw)*.6*sign)
+          const from=end(a),to=end(b),mid=from.clone().lerp(to,.5)
+          mid.y-=Math.min(.86,d*.022)
+          segments.push(new TubeGeometry(new CatmullRomCurve3([from,mid,to]),6,.012,3,false))
+        }
+      }
+    }
+    if(!segments.length)return
+    const geometry=mergeGeometries(segments)
+    for(const segment of segments)segment.dispose()
+    if(!geometry)return
+    this.wires=new Mesh(geometry,this.wireMaterial)
+    this.wires.name='Replica utility wire spans'
+    this.root.add(this.wires)
+  }
+
+  private removeWires(){
+    this.wires?.removeFromParent()
+    this.wires?.geometry.dispose()
+    this.wires=undefined
+  }
+
+  private clear(){
+    for(const {collider} of this.placed.values())if(collider)this.physics?.removeStreetFixture(collider)
+    this.physics?.refreshStreetFixtures()
+    this.placed.clear()
+    this.removeWires()
+    this.root.removeFromParent()
+    this.refreshKey=''
+    this.priorQuality=0
+  }
+
+  dispose(){
+    this.clear()
+    for(const pool of this.pools.values()){pool.dispose();pool.geometry.dispose()}
+    this.pools.clear()
+    if(this.contacts){
+      this.contacts.dispose()
+      this.contacts.geometry.dispose()
+      this.contacts.material.map?.dispose()
+      this.contacts.material.dispose()
+    }
+    this.material.dispose()
+    this.wireMaterial.dispose()
+  }
+}

@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { Group, Mesh, MeshStandardMaterial, PlaneGeometry, RepeatWrapping, ShaderLib, Texture } from 'three';
+import { BufferGeometry, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, PlaneGeometry, RepeatWrapping, ShaderLib, Texture } from 'three';
 
 const { outputFiles:[bundle] }=await build({
   entryPoints:[fileURLToPath(new URL('../src/world/replicaBuildingArt.ts',import.meta.url))],
@@ -12,7 +12,7 @@ const { outputFiles:[bundle] }=await build({
     build.onResolve({filter:/^three$/},({path})=>({path:import.meta.resolve(path),external:true}));
   }}],
 });
-const { enhanceReplicaBuildings,enhanceReplicaCrystalCampus,showReplicaRoofDetail,setReplicaFacadeNight }=await import(
+const { enhanceReplicaBuildings,enhanceReplicaCrystalCampus,showReplicaRoofDetail,setReplicaBuildingDetail,setReplicaFacadeNight }=await import(
   'data:text/javascript;base64,'+Buffer.from(bundle.contents).toString('base64')
 );
 
@@ -83,7 +83,7 @@ test('retains hand-shaped roofs and enables original PBR materials and parallax 
   assert.ok(tile.children.length<=3,'detail meshes share one tile draw');
 });
 
-test('explicit software Ultra adds one rooftop batch without enabling expensive shaders',()=>{
+test('explicit software Ultra keeps one rooftop equipment batch and adds packed roof materials',()=>{
   const tile=new Group();
   for(let n=0;n<24;n++){
     const roof=new PlaneGeometry(20,20).rotateX(-Math.PI/2);
@@ -96,8 +96,10 @@ test('explicit software Ultra adds one rooftop batch without enabling expensive 
   const extras=tile.children.filter(mesh=>mesh.isInstancedMesh);
   assert.equal(extras.length,1);
   assert.ok(extras[0].count>0&&extras[0].count<=16);
-  assert.equal(roof.material.normalMap,null);
-  assert.equal(roof.material.map.image.width,128);
+  assert.equal(roof.material.normalMap.image.width,256);
+  assert.equal(roof.material.roughnessMap.image.width,256);
+  assert.equal(roof.material.map.image.width,256);
+  assert.ok(roof.material.customProgramCacheKey().includes('replica-exterior-p2'));
 });
 
 test('switching software Ultra on and off reuses the rooftop geometry and keeps the original texture handles',()=>{
@@ -177,4 +179,153 @@ test('pinned Square tile contains the mapped roof, repeat wall and preserved aut
   }
   for(const entry of ['buildings:Ortho','buildings:Roof seam sheet 1','buildings:Facade and footing',
     'landmarks:walmart_museum','landmarks:courthouse','landmarks:roof_white'])assert.ok(entries.has(entry),entry);
+});
+
+
+test('fits a collidable roof pitch over a verified detached home without moving the building or its entrance',()=>{
+  const tile=new Group();
+  const footprint=new PlaneGeometry(8,12).rotateX(-Math.PI/2);
+  const roof=tileSurface('buildings','Ortho synthetic',new Texture(),0xffffff,footprint);
+  roof.position.set(-10,6,23);
+  tile.add(roof);
+  const unmapped=tileSurface('buildings','Ortho civic',new Texture(),0xffffff,
+    new PlaneGeometry(10,12).rotateX(-Math.PI/2));
+  unmapped.position.set(30,6,23);
+  tile.add(unmapped);
+  const doors=[
+    {id:34,kind:'home',point:[-6,2,23],normal:[1,0]},
+    {id:35,kind:'school',point:[35,2,23],normal:[1,0]},
+  ];
+  const snapshot=structuredClone(doors);
+  const collision=enhanceReplicaBuildings(tile,'near',true,false,doors);
+  assert.ok(collision.points instanceof Float32Array);
+  assert.ok(collision.faces instanceof Uint32Array);
+  assert.deepEqual(doors,snapshot);
+  assert.equal(roof.geometry.getAttribute('position'),footprint.getAttribute('position'));
+  assert.equal(roof.position.y,6);
+  const batch=tile.children.find(node=>node.name==='Residential roof pitches and gables');
+  assert.ok(batch,'the visible addition belongs to the same near tile as its collider');
+  const positions=batch.geometry.getAttribute('position');
+  const renderVertices=[];
+  for(let i=0;i<positions.count;i++)renderVertices.push(positions.getX(i),positions.getY(i),positions.getZ(i));
+  assert.deepEqual(renderVertices,Array.from(collision.points));
+  assert.ok(renderVertices.some((value,i)=>i%3===1&&value>7),'the cap has a silhouette above its flat eaves');
+  for(let i=0;i<positions.count;i++){
+    assert.ok(positions.getX(i)>=-14&&positions.getX(i)<=-6,'the roof never projects over the entrance');
+    assert.ok(positions.getZ(i)>=17&&positions.getZ(i)<=29,'the roof preserves the mapped footprint');
+  }
+});
+
+test('gives the distant skyline an independent roof palette while retaining its authored triangles',()=>{
+  const tile=new Group();
+  const skyline=tileSurface('skyline','Roof and wall tones',null);
+  const group=skyline.geometry;
+  group.setAttribute('color',new Float32BufferAttribute(new Float32Array(12).fill(.4),3));
+  tile.add(skyline);
+  const original=group.getAttribute('position');
+  const mat=skyline.material;
+  const compactKey=mat.customProgramCacheKey();
+  enhanceReplicaBuildings(tile,'far',true);
+  assert.equal(mat.customProgramCacheKey(),compactKey,'Auto Low keeps the archive skyline shader');
+  const result=enhanceReplicaBuildings(tile,'far',true,true);
+  assert.equal(result,undefined);
+  assert.equal(group.getAttribute('position'),original);
+  assert.equal(skyline.material,mat);
+  assert.equal(tile.children.length,1);
+  const shader={uniforms:{},vertexShader:ShaderLib.standard.vertexShader,fragmentShader:ShaderLib.standard.fragmentShader};
+  mat.onBeforeCompile(shader,{});
+  assert.match(shader.fragmentShader,/roofColor/);
+  assert.match(shader.fragmentShader,/cross\(dFdx\(vReplicaMassingPosition\),dFdy\(vReplicaMassingPosition\)\)/);
+  assert.match(shader.fragmentShader,/fwidth\(seamCoord\)/);
+  assert.match(shader.fragmentShader,/mix\(shingleColor,membraneColor,membrane\)/);
+  assert.match(shader.vertexShader,/vReplicaMassingPosition/);
+});
+
+test('rich tiers refinish the surveyed West roof without resurfacing its shared ground raster',()=>{
+  const tile=new Group(),ortho=new Texture();
+  const label='West campus · USDA NAIP 2025';
+  const ground=tileSurface('west_ground',label,ortho);
+  const roof=tileSurface('west',label,ortho,0xffffff,new PlaneGeometry(32,32).rotateX(-Math.PI/2));
+  const original=ground.material;
+  roof.material=original;
+  roof.position.y=9;
+  tile.add(ground,roof);
+  enhanceReplicaBuildings(tile,'near',true);
+  assert.equal(roof.material,original);
+  const positions=roof.geometry.getAttribute('position');
+  enhanceReplicaBuildings(tile,'near',true,true);
+  assert.equal(ground.material,original);
+  assert.equal(ground.material.map,ortho);
+  assert.equal(roof.geometry.getAttribute('position'),positions);
+  assert.notEqual(roof.material.map,ortho);
+  assert.equal(roof.material.normalMap.image.width,256);
+});
+
+test('pinned western neighborhood identifies a sizeable set of roofs and the homes on Northwest J Street',async t=>{
+  let bytes,nav;
+  try{
+    const path=new URL('../public/replica/v1/',import.meta.url);
+    bytes=await readFile(new URL('tiles/-1_-1.glb',path));
+    nav=JSON.parse(await readFile(new URL('navigation/-1_-1.json',path),'utf8'));
+  }catch(error){if(error.code==='ENOENT')return t.skip('Stage the replica archive for real neighborhood coverage');throw error;}
+  const jsonLength=bytes.readUInt32LE(12);
+  const asset=JSON.parse(bytes.subarray(20,20+jsonLength).toString());
+  const dataAt=28+jsonLength;
+  const read=index=>{
+    const accessor=asset.accessors[index], view=asset.bufferViews[accessor.bufferView];
+    const start=dataAt+(view.byteOffset??0)+(accessor.byteOffset??0);
+    const size=accessor.type==='VEC3'?3:1;
+    const stride=accessor.componentType===5123?2:4;
+    const load=accessor.componentType===5123?'readUInt16LE':accessor.componentType===5125?'readUInt32LE':'readFloatLE';
+    return Array.from({length:accessor.count*size},(_,i)=>bytes[load](start+i*stride));
+  };
+  const tile=new Group();
+  for(const node of asset.nodes){
+    if(node.extras?.group!=='buildings'||node.mesh===undefined)continue;
+    for(const {attributes,indices,material} of asset.meshes[node.mesh].primitives){
+      const name=asset.materials[material]?.name;
+      if(!/^(?:Ortho |Roof seam sheet)/.test(name??''))continue;
+      const roof=new BufferGeometry();
+      roof.setAttribute('position',new Float32BufferAttribute(read(attributes.POSITION),3));
+      roof.setIndex(read(indices));
+      tile.add(tileSurface('buildings',name,new Texture(),0xffffff,roof));
+    }
+  }
+  const result=enhanceReplicaBuildings(tile,'near',true,true,nav.doors);
+  assert.ok(result.faces.length>600&&result.faces.length<18000);
+  let nearStreet=0;
+  for(let i=0;i<result.points.length;i+=3){
+    const [x,y,z]=result.points.slice(i,i+3);
+    if(x>-850&&x<-775&&z>-1277&&z<-1130&&y>34)nearStreet++;
+  }
+  assert.ok(nearStreet>65,`pitches visibly cover the photographed street, found ${nearStreet} vertices`);
+});
+
+
+test('resident software presets swap packed façade maps without moving geometry or losing disposal handles',()=>{
+  const tile=new Group();
+  const wall=tileSurface('buildings','Facade and footing',repeatMap(),0xd29b7d);
+  tile.add(wall);
+  enhanceReplicaBuildings(tile,'near',true);
+  const geometry=wall.geometry,compact=wall.material,compactPixels=compact.map;
+  assert.equal(compactPixels.image.width,128);
+  assert.equal(compact.normalMap,null);
+  setReplicaBuildingDetail(tile,true);
+  const detail=wall.material;
+  assert.equal(detail.map.image.width,256);
+  assert.equal(detail.normalMap.image.width,256);
+  assert.equal(wall.geometry,geometry);
+  assert.equal(wall.geometry.getAttribute('replicaEaveUv').count,geometry.getAttribute('position').count);
+  const shader={uniforms:{},vertexShader:ShaderLib.standard.vertexShader,fragmentShader:ShaderLib.standard.fragmentShader};
+  detail.onBeforeCompile(shader,{});
+  assert.match(shader.fragmentShader,/replicaRoom/);
+  const retained=tile.children[1];
+  assert.ok(!retained.visible&&retained.material.includes(compact),'inactive shader remains owned by the tile without a draw');
+  setReplicaBuildingDetail(tile,false);
+  assert.equal(wall.material,compact);
+  assert.equal(wall.material.map,compactPixels);
+  assert.deepEqual(retained.material,[detail]);
+  setReplicaBuildingDetail(tile,true);
+  assert.equal(wall.material,detail);
+  assert.equal(wall.geometry,geometry);
 });

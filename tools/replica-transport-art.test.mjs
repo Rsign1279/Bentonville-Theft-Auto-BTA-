@@ -5,18 +5,19 @@ import { build } from 'esbuild';
 const { outputFiles: [bundle] } = await build({
   stdin: {
     contents: `
-      export { BoxGeometry, Group, Mesh, MeshStandardMaterial, Scene, Vector3 } from 'three';
+      export { BoxGeometry, Group, Matrix4, Mesh, MeshStandardMaterial, Scene, Vector3 } from 'three';
       export { createAircraftGeometry } from './src/entities/aircraftGeometry';
       export { Models } from './src/entities/models';
       export { createCompactVehicleShell, createVehicleShell, vehicleShellKinds } from './src/entities/vehicleShells';
-      export { applyReplicaParkedFinishes } from './src/world/replicaVehicleAppearance';`,
+      export { applyReplicaParkedFinishes } from './src/world/replicaVehicleAppearance';
+      export { parkedCarGeometry, ReplicaParkedArtwork } from './src/world/replicaParkedArtwork';`,
     resolveDir: new URL('..', import.meta.url).pathname,
   },
   bundle: true, write: false, platform: 'node', format: 'esm',
 });
 const {
-  BoxGeometry, Group, Mesh, MeshStandardMaterial, Scene, Vector3, Models,
-  createAircraftGeometry, createCompactVehicleShell, createVehicleShell, vehicleShellKinds, applyReplicaParkedFinishes,
+  BoxGeometry, Group, Matrix4, Mesh, MeshStandardMaterial, Scene, Vector3, Models,
+  createAircraftGeometry, createCompactVehicleShell, createVehicleShell, vehicleShellKinds, applyReplicaParkedFinishes, parkedCarGeometry, ReplicaParkedArtwork,
 } = await import(`data:text/javascript;base64,${Buffer.from(bundle.contents).toString('base64')}`);
 
 test('airframe LODs preserve the wing, nose and tail envelope within their triangle budgets', () => {
@@ -104,4 +105,66 @@ test('parked vehicle finish updates keep stream suppression indices and unrelate
   assert.equal(unrelatedPaint.roughness, .84);
   assert.equal(shared.index.array, faces);
   assert.equal(parked.geometry, shared);
+});
+
+
+test('curved parked models have turned rims, textured-finish channels and compact flyover silhouettes',()=>{
+  for(const kind of ['Courier','Wagon','Sprint']){
+    const near=parkedCarGeometry(kind);
+    const medium=parkedCarGeometry(kind,false);
+    assert.ok(near.index.count/3<=2300&&medium.index.count<near.index.count*.56,kind);
+    assert.deepEqual(new Set(near.attributes.surfaceStyle.array),new Set([0,1,2,3,4,5,6,7]),kind);
+    for(const geometry of [near,medium]){
+      const {position,normal,surfaceStyle}=geometry.attributes;
+      assert.equal(normal.count,position.count,kind);
+      assert.equal(surfaceStyle.count,position.count,kind);
+      assert.ok(normal.array.every(Number.isFinite),kind);
+      assert.ok(geometry.boundingBox.min.y>=0&&geometry.boundingBox.max.y<1.8,kind);
+    }
+    near.dispose();
+    medium.dispose();
+  }
+});
+
+test('parked artwork keeps a surveyed position through LOD swaps and leases',()=>{
+  const car={id:19,x:210,y:44,z:-180,yaw:Math.PI/2,color:0x99abaa};
+  const art=new ReplicaParkedArtwork([car]);
+  art.update(new Map(),true);
+  const mesh=art.root.children[0],medium=mesh.geometry;
+  const matrix=new Matrix4();
+  mesh.getMatrixAt(0,matrix);
+  assert.ok(new Vector3().setFromMatrixPosition(matrix).distanceTo(new Vector3(car.x,car.y-.014,car.z))<1e-4);
+  art.view(car.x,car.y+120,car.z);
+  assert.equal(mesh.geometry,medium,'height suppresses near detail on aerial views');
+  art.view(car.x,car.y+2,car.z);
+  assert.ok(mesh.geometry.index.count>medium.index.count);
+  art.update(new Map([[car.id,car]]),true);
+  assert.equal(mesh.count,0);
+  assert.equal(mesh.visible,false);
+  art.update(new Map(),true);
+  assert.equal(mesh.count,1);
+  assert.equal(mesh.visible,true);
+  art.update(new Map(),false);
+  assert.equal(art.root.visible,false);
+  art.dispose();
+});
+
+test('sculpted cars and people unlock only for explicitly detailed replica software views',()=>{
+  const eye=new Vector3();
+  const models=new Models(new Scene(),true,true);
+  const compact={eye,range:8,nearbyActors:2,compact:true,regional:true};
+  models.begin(eye,compact);
+  assert.equal(models.refinedActors,false);
+  const rich={...compact,replicaDetail:true};
+  models.begin(eye,rich);
+  assert.equal(models.refinedActors,true);
+  assert.equal(models.claimPedestrianDetail(0,1,14),true);
+  models.at(15,0,0,0);
+  assert.equal(models.refinedVehicle('GT',0xa93238,false,15,0,0),true);
+  assert.equal(models.claimFaceDetail(0,1,15),true);
+  models.begin(eye,compact);
+  assert.equal(models.refinedActors,false);
+  const legacy=new Models(new Scene(),true);
+  legacy.begin(eye,rich);
+  assert.equal(legacy.refinedActors,false);
 });

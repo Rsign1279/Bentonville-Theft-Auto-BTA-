@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import type {Quality} from '../core/graphics';
+import type {Quality, RealismTier} from '../core/graphics';
 import {disableRoadMoistureMap, updateRoadMoistureMap} from '../core/remasterRendering';
 import {RegionalWeather, regionalDaySeconds, type Pavement, type RegionalWeatherReading} from './regionalWeather';
 import {ozarkCrest, ozarkSun} from '../world/ozarkAtmosphere';
+import {replicaCloudBytes} from '../world/replicaCloudAtlas';
 
 const TAU = Math.PI * 2;
 const SHADOW_SPAN = 110;
@@ -111,6 +112,17 @@ function horizonArt() {
   return art;
 }
 
+function replicaCloudArt() {
+  const clouds = new THREE.DataTexture(replicaCloudBytes(), 1024, 288, THREE.RGBAFormat);
+  clouds.name = 'Original Ozark cumulus and cirrus relief';
+  clouds.wrapS = THREE.RepeatWrapping;
+  clouds.magFilter = THREE.LinearFilter;
+  clouds.minFilter = THREE.LinearMipmapLinearFilter;
+  clouds.generateMipmaps = true;
+  clouds.needsUpdate = true;
+  return clouds;
+}
+
 /**
  * Keep a distant LOD ring legible from flight while fading its last edge into
  * the humid Ozark horizon. Ground cameras retain more local contrast.
@@ -136,6 +148,7 @@ function makeSky(software: boolean, replica: boolean) {
     cloudSun: { value: .53 }, cloudOpacity: { value: .93 }, drift: { value: 0 },
     observer: {value: new THREE.Vector3()},
     aerialLoft: {value: 0}, aerialHaze: {value: new THREE.Color()},
+    cloudRelief: {value: null as THREE.Texture | null}, canopyHumidity: {value: 0},
   };
   if (software) uniforms.art.value.minFilter = THREE.LinearMipmapNearestFilter;
   const material = new THREE.ShaderMaterial({
@@ -157,6 +170,10 @@ function makeSky(software: boolean, replica: boolean) {
       uniform sampler2D art;
       uniform vec3 upper, lower, distant, middleRidge, ridge, cloud, cloudBase, solar, sunlight, moonlight;
       uniform float sunBlend, moonBlend, horizonBlend, cloudSun, cloudOpacity, drift;
+      #ifdef REPLICA_CLOUD_RELIEF
+        uniform sampler2D cloudRelief;
+        uniform float canopyHumidity;
+      #endif
       ${replica ? 'uniform float aerialLoft; uniform vec3 aerialHaze;' : ''}
       varying vec3 ray;
       varying vec2 st;
@@ -207,11 +224,34 @@ function makeSky(software: boolean, replica: boolean) {
           ink = mix(ink,moonlight,moon*moonBlend);
         }
         // Shifted clouds and fixed ridges only share a narrow horizon band.
+        #ifdef REPLICA_CLOUD_RELIEF
+        if (height > .007) {
+          // Cloud banks are painted into angular elevation bands. Their
+          // packed slopes change from sunny silver edges to blue ambient
+          // bowls with the same sun that lights the terrain.
+          vec2 uv = vec2(st.x + drift * .53, clamp(height / .61, 0., 1.));
+          vec4 body = texture2D(cloudRelief, uv);
+          vec2 slope = (body.gb - .5) * 1.9;
+          vec3 tangent = vec3(dir.z, 0., -dir.x);
+          vec2 sunward = uv + vec2(dot(tangent, solar)*.004, max(.019,solar.y*.043));
+          float ceiling = texture2D(cloudRelief,sunward).r;
+          float incidence = clamp(.65 + slope.x * dot(tangent, solar) * .46 + slope.y * solar.y * .29
+            + (body.r - ceiling) * .39,.28,1.);
+          float cover = smoothstep(.044,.91, body.r);
+          float scatter = smoothstep(.12,.59,body.r) * (1. - smoothstep(.65,.95,body.r)) * pow(max(0.,sunlightDot), 6.);
+          vec3 shaded = mix(cloudBase * .73, cloud * .92, incidence * (1. - canopyHumidity*.38));
+          shaded = mix(shaded, sunlight, scatter * sunBlend * .20);
+          float cloudRim = smoothstep(.013,.104,height);
+          ink = mix(ink, mix(cloudBase, cloud, .73), body.a * cloudRim * .19);
+          ink = mix(ink, shaded, cover * cloudRim * (.92 + .06 * canopyHumidity));
+        }
+        #else
         if (hi > .493) {
           float cloudInk = texture2DGradEXT(art,vec2(st.x+drift,st.y),dx,dy).b;
           vec3 cloudColor = mix(cloudBase,mix(cloud,sunlight,horizonGlow*cloudSun),smoothstep(.10,.64,cloudInk));
           ink = mix(ink,cloudColor,cloudInk*cloudOpacity);
         }
+        #endif
         if (lo < .564) {
           vec4 marks = texture2DGradEXT(art,terrainSt,dx,dy);
           ${replica ? `
@@ -317,6 +357,9 @@ const goldenSun = new THREE.Color('#ffa65e');
 const goldenHorizon = new THREE.Color('#ffa77a');
 const goldenCloud = new THREE.Color('#ffc39a');
 const stormCloudBase = new THREE.Color('#647285');
+const replicaZenith = new THREE.Color('#2b609e');
+const replicaHorizon = new THREE.Color('#cbdce9');
+const replicaSkylight = new THREE.Color('#dbe6ef');
 
 export class Weather {
   hour = 16.15;
@@ -348,6 +391,8 @@ export class Weather {
   private windDrift = 0;
   private daylight = 1;
   private activeRainSegments = 0;
+  private replicaTier: RealismTier = 0;
+  private shortSunMap = false;
 
   constructor(scene: THREE.Scene, cameraLayer: number, software = false, private readonly replica = false) {
     this.sky = makeSky(software, replica);
@@ -368,6 +413,39 @@ export class Weather {
     this.sun.castShadow = enabled;
   }
 
+  /** One small, cached map for the explicit Ultra software preset. */
+  softwareReplicaShadows(enabled: boolean) {
+    const small = this.replica && enabled;
+    if (small === this.shortSunMap) return;
+    this.shortSunMap = small;
+    const sun = this.sun.shadow;
+    const size = small ? 512 : SHADOW_SIZE;
+    const half = (small ? 96 : SHADOW_SPAN) * .5;
+    sun.map?.dispose();
+    sun.map = null;
+    sun.mapSize.set(size, size);
+    Object.assign(sun.camera, {left: -half, right: half, top: half, bottom: -half});
+    sun.camera.updateProjectionMatrix();
+    sun.normalBias = small ? .045 : .048;
+    sun.bias = small ? -.00070 : -.00045;
+    sun.radius = small ? 1.65 : 1;
+    sun.intensity = small ? .81 : 1;
+  }
+
+  setReplicaArtTier(tier: RealismTier) {
+    if (!this.replica || tier === this.replicaTier) return;
+    const detailed = tier >= 2;
+    const changed = detailed !== (this.replicaTier >= 2);
+    this.replicaTier = tier;
+    if (!changed) return;
+    const mat = this.sky.mesh.material;
+    if (detailed) {
+      this.sky.uniforms.cloudRelief.value ??= replicaCloudArt();
+      mat.defines.REPLICA_CLOUD_RELIEF = 1;
+    } else delete mat.defines.REPLICA_CLOUD_RELIEF;
+    mat.needsUpdate = true;
+  }
+
   get directionalSun() { return this.sun; }
 
   /** The visible sky sphere, shared so an environment probe can render it alone. */
@@ -375,6 +453,7 @@ export class Weather {
   get sunDirection() { return this.solar; }
   get sunColor() { return this.sun.color; }
   get horizonColor() { return this.sky.uniforms.lower.value; }
+  get zenithColor() { return this.sky.uniforms.upper.value; }
   get hazeColor() { return this.sky.uniforms.distant.value; }
   get fogRange() { return { near: this.fog.near, far: this.fog.far }; }
   get fogColor() { return this.fog.color; }
@@ -467,6 +546,28 @@ export class Weather {
     this.fog.far = far;
     this.sky.uniforms.aerialLoft.value = loft;
     this.sky.uniforms.aerialHaze.value.copy(this.fog.color);
+    if (this.shortSunMap && this.replicaTier >= 2) {
+      // A small orthographic shadow map still covers visible rooftops on a
+      // flyover. Quantize the footprint so banking does not resize the map.
+      const clearance = Math.max(0,camera.position.y-groundY);
+      const span = airborne ? Math.min(384,96+Math.round(clearance/24)*32) : 96;
+      const shadowCamera = this.sun.shadow.camera;
+      const half = span*.5;
+      if(shadowCamera.right!==half){
+        Object.assign(shadowCamera,{left:-half,right:half,top:half,bottom:-half});
+        shadowCamera.updateProjectionMatrix();
+      }
+      const view=camera.matrixWorld.elements;
+      const ahead=airborne&&view[9]>.16?Math.min(310,clearance/view[9]):0;
+      const texel=span/this.sun.shadow.mapSize.x;
+      const x=Math.round((camera.position.x-view[8]*ahead)/texel)*texel;
+      const z=Math.round((camera.position.z-view[10]*ahead)/texel)*texel;
+      const target=this.sun.target.position;
+      this.sun.position.x+=x-target.x;
+      this.sun.position.y+=groundY-target.y;
+      this.sun.position.z+=z-target.z;
+      target.set(x,groundY,z);
+    }
   }
 
   private tint(target: THREE.Color, palette: THREE.Color[]) {
@@ -500,12 +601,18 @@ export class Weather {
     this.airCover = local ? THREE.MathUtils.lerp(ordinaryWet, local.cloud, this.regionalBlend) : ordinaryWet;
 
     const s = this.sky.uniforms;
+    const detailed = this.replicaTier >= 2;
     this.tint(s.upper.value, top);
     this.tint(s.lower.value, bottom);
     this.tint(s.distant.value, far);
     this.tint(s.middleRidge.value, middle);
     this.tint(s.ridge.value, near);
     this.tint(s.cloud.value, vapor);
+    if (detailed) {
+      s.upper.value.lerp(replicaZenith, .26 * this.daylight * (1 - this.airCover));
+      s.lower.value.lerp(replicaHorizon, .25 * this.daylight * (1 - this.airCover));
+      s.canopyHumidity.value = this.airCover;
+    }
     s.cloudBase.value.copy(s.upper.value).lerp(s.lower.value,.66)
       .lerp(stormCloudBase, this.airCover * (.27 + .20 * this.daylight));
     s.solar.value.copy(this.solar);
@@ -532,8 +639,9 @@ export class Weather {
     this.fog.far = 1500 - this.airCover * 980;
     this.tint(this.hemi.color, dome);
     this.tint(this.hemi.groundColor, ground);
+    if (detailed) this.hemi.color.lerp(replicaSkylight, this.daylight * .71);
     this.hemi.intensity = this.replica
-      ? .80 - this.night * .36 + this.airCover * .48
+      ? (detailed ? 1.09 : .80) - this.night * .36 + this.airCover * .48
       : 1.00 + this.night * .30 + this.airCover * .25;
     this.tint(this.sun.color, direct);
     if (glow > 0) this.sun.color.lerp(goldenSun, glow * .42);
@@ -544,14 +652,14 @@ export class Weather {
       // horizon cutoff covers the last of the visible disc through twilight.
       const airmass = 1 / (.11 + Math.max(0, altitude));
       const transmittance = Math.exp(-.20 * (airmass - 1));
-      solarEnergy = .22 * this.night + 3.58 * transmittance * smooth(altitude, -.022, .068);
+      solarEnergy = .22 * this.night + (detailed ? 4.1 : 3.58) * transmittance * smooth(altitude, -.022, .068);
     }
     this.sun.intensity = solarEnergy * (1 - this.airCover * .80);
     const side = altitude < -.16 ? -1 : 1;
     this.sun.position.copy(this.solar).multiplyScalar(side * 123);
     this.sun.position.y = Math.max(this.sun.position.y, shadowSunFloor(this.golden));
     // Keep the moving shadow projection aligned to its own texels.
-    const texel = SHADOW_SPAN / SHADOW_SIZE;
+    const texel = this.shortSunMap ? 96 / 512 : SHADOW_SPAN / SHADOW_SIZE;
     const target = this.sun.target.position.set(x, 0, z);
     this.lightRight.crossVectors(this.sun.up, this.sun.position).normalize();
     this.lightUp.crossVectors(this.sun.position, this.lightRight).normalize();
