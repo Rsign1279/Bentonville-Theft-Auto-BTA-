@@ -251,3 +251,7 @@ The driving presentation adds terrain-following headlights, a chase camera that 
 - Canopy density measured against pass 2, verified mapped aerial surfaces, roof and neighborhood variation, street fill, and basin-specific reflections.
 - Twelve matching camera pairs, absolute realism scores, and Auto Low mean and p95. [Pass 4 validation](docs/REPLICA-REALISM-PASS-4.md)
 - [ ] Reach at least 80/100 in each fixed camera review. The pass 4 review averaged 62.3/100. [Per-camera results](docs/REPLICA-REALISM-PASS-4.md#independent-visual-scores)
+
+## Replica realism pass 5
+
+- Illustrated XNA airport and fields, sharper mapped aerial terrain, façade joinery, refined vehicles and ambient actor rendering, 8th Street fill, and more dimensional Crystal Bridges water. [Pass 5 validation](docs/REPLICA-REALISM-PASS-5.md)

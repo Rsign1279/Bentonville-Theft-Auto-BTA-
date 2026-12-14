@@ -257,3 +257,7 @@ Original environment art and licensed ambient character models update the presen
 ## Replica realism pass 4
 
 The pass adds original foliage, buildings and streetscape finishes and reuses the credited vehicle and ambient character models. Street additions use placement and clearance checks. Existing interaction, save, blaster and ragdoll behavior is preserved. The replica requires local staging and explicit map selection. [Art attribution](CREDITS.md#replica-realism-pass-4) · [Public archive permissions](docs/REPLICA-PUBLIC-RELEASE.md)
+
+## Replica realism pass 5
+
+The fictional airfield scenery, terrain treatments, joinery, vehicle finish and shoreline details use original art and the credited local sources. Rich pedestrian rigs reuse the everyday clothing and existing walk animation. The pass preserves the protected areas, non-injuring blasters, knocked-out reactions, saves, and the preset quick-chat invite flow. [Art attribution](CREDITS.md#replica-realism-pass-5) · [Public archive permissions](docs/REPLICA-PUBLIC-RELEASE.md)

@@ -1,0 +1,799 @@
+{
+  "renderer": "swiftshader",
+  "preset": "auto",
+  "viewport": {
+    "width": 960,
+    "height": 540
+  },
+  "baselineMap": "replica",
+  "order": "baseline-first",
+  "routeMetres": 70,
+  "baseline": {
+    "walk": {
+      "frames": 48,
+      "averageMs": 193.39583333333334,
+      "p95Ms": 383.2999999999993,
+      "maxMs": 716.7000000000007,
+      "draws": 66,
+      "triangles": 73055,
+      "adapter": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "graphicsPreset": "low",
+      "softwareRenderer": true,
+      "width": 384,
+      "height": 216
+    },
+    "drive": {
+      "frames": 18,
+      "averageMs": 568.4888888888886,
+      "p95Ms": 1349.8999999999942,
+      "maxMs": 1349.8999999999942,
+      "start": [
+        560.0419311523438,
+        -904.6170043945312
+      ],
+      "end": [
+        559.0912475585938,
+        -831.5009155273438
+      ],
+      "metres": 73.10039479409498,
+      "intervalsMs": [
+        1349.8999999999942,
+        1116.6000000000058,
+        583.2999999999956,
+        500,
+        283.3000000000029,
+        333.29999999999563,
+        566.6000000000058,
+        333.3999999999942,
+        466.70000000000437,
+        766.5,
+        350.09999999999854,
+        299.90000000000146,
+        933.4000000000015,
+        566.5999999999985,
+        283.29999999999563,
+        316.70000000000437,
+        649.9000000000015,
+        533.2999999999956
+      ],
+      "renderTiming": {
+        "frames": 90,
+        "prepareMs": 8.337777777781916,
+        "submitMs": 40.691111111309795,
+        "gpuMs": null,
+        "gpuSamples": 0,
+        "shadowPasses": 0
+      },
+      "trace": [
+        {
+          "at": 36809.8,
+          "frame": 81,
+          "simulationSeconds": 13.116666666666898,
+          "odometer": 1.66918067009968,
+          "draws": 65,
+          "triangles": 72079
+        },
+        {
+          "at": 38159.7,
+          "frame": 82,
+          "simulationSeconds": 13.36666666666691,
+          "odometer": 3.0136432016584025,
+          "draws": 63,
+          "triangles": 72065
+        },
+        {
+          "at": 39276.3,
+          "frame": 83,
+          "simulationSeconds": 13.616666666666923,
+          "odometer": 4.7401227119195575,
+          "draws": 63,
+          "triangles": 71860
+        },
+        {
+          "at": 39859.6,
+          "frame": 84,
+          "simulationSeconds": 13.866666666666935,
+          "odometer": 6.834963792484574,
+          "draws": 63,
+          "triangles": 71860
+        },
+        {
+          "at": 40359.6,
+          "frame": 85,
+          "simulationSeconds": 14.116666666666948,
+          "odometer": 9.284530429580515,
+          "draws": 63,
+          "triangles": 71674
+        },
+        {
+          "at": 40642.9,
+          "frame": 86,
+          "simulationSeconds": 14.36666666666696,
+          "odometer": 12.07490785912527,
+          "draws": 63,
+          "triangles": 71721
+        },
+        {
+          "at": 40976.2,
+          "frame": 87,
+          "simulationSeconds": 14.616666666666973,
+          "odometer": 15.192369928005272,
+          "draws": 62,
+          "triangles": 70959
+        },
+        {
+          "at": 41542.8,
+          "frame": 88,
+          "simulationSeconds": 14.866666666666985,
+          "odometer": 18.62399986378124,
+          "draws": 63,
+          "triangles": 70842
+        },
+        {
+          "at": 41876.2,
+          "frame": 89,
+          "simulationSeconds": 15.116666666666998,
+          "odometer": 22.357200964906458,
+          "draws": 63,
+          "triangles": 71180
+        },
+        {
+          "at": 42342.9,
+          "frame": 90,
+          "simulationSeconds": 15.36666666666701,
+          "odometer": 26.379800179407113,
+          "draws": 64,
+          "triangles": 70980
+        },
+        {
+          "at": 43109.4,
+          "frame": 91,
+          "simulationSeconds": 15.616666666667022,
+          "odometer": 30.680054913926973,
+          "draws": 60,
+          "triangles": 70272
+        },
+        {
+          "at": 43459.5,
+          "frame": 92,
+          "simulationSeconds": 15.866666666667035,
+          "odometer": 35.24652813223494,
+          "draws": 60,
+          "triangles": 70356
+        },
+        {
+          "at": 43759.4,
+          "frame": 93,
+          "simulationSeconds": 16.116666666667033,
+          "odometer": 40.06809893988386,
+          "draws": 60,
+          "triangles": 70160
+        },
+        {
+          "at": 44692.8,
+          "frame": 94,
+          "simulationSeconds": 16.36666666666702,
+          "odometer": 45.134930890048715,
+          "draws": 60,
+          "triangles": 70111
+        },
+        {
+          "at": 45259.4,
+          "frame": 95,
+          "simulationSeconds": 16.616666666667005,
+          "odometer": 50.43907579122239,
+          "draws": 59,
+          "triangles": 69953
+        },
+        {
+          "at": 45542.7,
+          "frame": 96,
+          "simulationSeconds": 16.86666666666699,
+          "odometer": 55.969853295299515,
+          "draws": 57,
+          "triangles": 68456
+        },
+        {
+          "at": 45859.4,
+          "frame": 97,
+          "simulationSeconds": 17.116666666666976,
+          "odometer": 61.71664076888584,
+          "draws": 55,
+          "triangles": 68060
+        },
+        {
+          "at": 46509.3,
+          "frame": 98,
+          "simulationSeconds": 17.366666666666962,
+          "odometer": 67.66988248898541,
+          "draws": 55,
+          "triangles": 68169
+        },
+        {
+          "at": 47042.6,
+          "frame": 99,
+          "simulationSeconds": 17.616666666666948,
+          "odometer": 73.8203519344283,
+          "draws": 55,
+          "triangles": 68166
+        }
+      ],
+      "window": [
+        36283.09999999963,
+        47269
+      ],
+      "draws": 55,
+      "triangles": 68166,
+      "adapter": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "graphicsPreset": "low",
+      "softwareRenderer": true,
+      "width": 384,
+      "height": 216,
+      "diagnostics": {
+        "tasks": [
+          {
+            "at": 36673.59999999963,
+            "ms": 87
+          },
+          {
+            "at": 36814.699999999255,
+            "ms": 77
+          },
+          {
+            "at": 38167.40000000037,
+            "ms": 248
+          },
+          {
+            "at": 39282.09999999963,
+            "ms": 279
+          },
+          {
+            "at": 39886.5,
+            "ms": 213
+          },
+          {
+            "at": 40361.79999999888,
+            "ms": 220
+          },
+          {
+            "at": 40649.5,
+            "ms": 163
+          },
+          {
+            "at": 40983.59999999963,
+            "ms": 186
+          },
+          {
+            "at": 41549.5,
+            "ms": 148
+          },
+          {
+            "at": 41885.09999999963,
+            "ms": 175
+          },
+          {
+            "at": 42389.5,
+            "ms": 218
+          },
+          {
+            "at": 43116.5,
+            "ms": 101
+          },
+          {
+            "at": 43473.40000000037,
+            "ms": 103
+          },
+          {
+            "at": 43768.199999999255,
+            "ms": 199
+          },
+          {
+            "at": 44694.40000000037,
+            "ms": 385
+          },
+          {
+            "at": 45261.59999999963,
+            "ms": 204
+          },
+          {
+            "at": 45557.199999999255,
+            "ms": 259
+          },
+          {
+            "at": 45862.40000000037,
+            "ms": 659
+          },
+          {
+            "at": 46521.90000000037,
+            "ms": 348
+          },
+          {
+            "at": 47050.40000000037,
+            "ms": 230
+          }
+        ],
+        "graphics": [
+          {
+            "name": "compileShader",
+            "at": 46058.29999999888,
+            "ms": 0
+          },
+          {
+            "name": "compileShader",
+            "at": 46065.5,
+            "ms": 0
+          },
+          {
+            "name": "linkProgram",
+            "at": 46065.59999999963,
+            "ms": 0
+          }
+        ],
+        "resources": [
+          {
+            "path": "/radio/americana.mp3",
+            "at": 37105.90000000037,
+            "ms": 151.89999999850988,
+            "bytes": 1441095
+          }
+        ],
+        "cpu": {
+          "usage_usec": 63785895,
+          "user_usec": 51087775,
+          "system_usec": 12698120,
+          "nice_usec": 0,
+          "nr_periods": 159,
+          "nr_throttled": 158,
+          "throttled_usec": 14417271,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        },
+        "residentBefore": {
+          "streaming": 0,
+          "resident": [
+            {
+              "id": "0_-1",
+              "lod": "near",
+              "colliders": 6
+            }
+          ]
+        },
+        "residentAfter": {
+          "streaming": 0,
+          "resident": [
+            {
+              "id": "0_-1",
+              "lod": "near",
+              "colliders": 6
+            }
+          ]
+        }
+      }
+    },
+    "metres": 73.81480350649439,
+    "richAssetRequests": []
+  },
+  "replica": {
+    "walk": {
+      "frames": 48,
+      "averageMs": 253.8083333333333,
+      "p95Ms": 549.9000000000015,
+      "maxMs": 849.8999999999978,
+      "draws": 66,
+      "triangles": 73223,
+      "adapter": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "graphicsPreset": "low",
+      "softwareRenderer": true,
+      "width": 384,
+      "height": 216
+    },
+    "drive": {
+      "frames": 24,
+      "averageMs": 224.98750000000018,
+      "p95Ms": 433.3000000000029,
+      "maxMs": 599.9000000000015,
+      "start": [
+        560.0377197265625,
+        -904.2825927734375
+      ],
+      "end": [
+        559.0953979492188,
+        -831.501708984375
+      ],
+      "metres": 72.76676257509745,
+      "intervalsMs": [
+        166.60000000000582,
+        133.29999999999563,
+        366.70000000000437,
+        150,
+        149.89999999999418,
+        133.40000000000146,
+        166.70000000000437,
+        116.59999999999854,
+        133.40000000000146,
+        183.1999999999971,
+        216.6999999999971,
+        150,
+        350,
+        433.3000000000029,
+        233.40000000000146,
+        316.59999999999854,
+        300,
+        166.59999999999854,
+        150,
+        183.40000000000146,
+        166.59999999999854,
+        166.70000000000437,
+        266.6999999999971,
+        599.9000000000015
+      ],
+      "renderTiming": {
+        "frames": 103,
+        "prepareMs": 4.636666666695641,
+        "submitMs": 9.567777777856422,
+        "gpuMs": null,
+        "gpuSamples": 0,
+        "shadowPasses": 0
+      },
+      "trace": [
+        {
+          "at": 42988.2,
+          "frame": 84,
+          "simulationSeconds": 14.583333333333638,
+          "odometer": 1.5953467462971587,
+          "draws": 65,
+          "triangles": 72079
+        },
+        {
+          "at": 43154.8,
+          "frame": 85,
+          "simulationSeconds": 14.750000000000313,
+          "odometer": 2.4310224383875063,
+          "draws": 63,
+          "triangles": 72065
+        },
+        {
+          "at": 43288.1,
+          "frame": 86,
+          "simulationSeconds": 14.883333333333653,
+          "odometer": 3.2237681635982023,
+          "draws": 63,
+          "triangles": 72014
+        },
+        {
+          "at": 43654.8,
+          "frame": 87,
+          "simulationSeconds": 15.133333333333665,
+          "odometer": 5.0000062484500996,
+          "draws": 63,
+          "triangles": 71860
+        },
+        {
+          "at": 43804.8,
+          "frame": 88,
+          "simulationSeconds": 15.283333333333672,
+          "odometer": 6.242562255260012,
+          "draws": 63,
+          "triangles": 71860
+        },
+        {
+          "at": 43954.7,
+          "frame": 89,
+          "simulationSeconds": 15.43333333333368,
+          "odometer": 7.614154730979824,
+          "draws": 63,
+          "triangles": 71674
+        },
+        {
+          "at": 44088.1,
+          "frame": 90,
+          "simulationSeconds": 15.56666666666702,
+          "odometer": 8.939247226072444,
+          "draws": 63,
+          "triangles": 71674
+        },
+        {
+          "at": 44254.8,
+          "frame": 91,
+          "simulationSeconds": 15.733333333333695,
+          "odometer": 10.732451170587018,
+          "draws": 63,
+          "triangles": 71731
+        },
+        {
+          "at": 44371.4,
+          "frame": 92,
+          "simulationSeconds": 15.850000000000367,
+          "odometer": 12.076091329668394,
+          "draws": 63,
+          "triangles": 71721
+        },
+        {
+          "at": 44504.8,
+          "frame": 93,
+          "simulationSeconds": 15.983333333333707,
+          "odometer": 13.69880559664068,
+          "draws": 63,
+          "triangles": 71640
+        },
+        {
+          "at": 44688,
+          "frame": 94,
+          "simulationSeconds": 16.16666666666703,
+          "odometer": 16.07830881013081,
+          "draws": 63,
+          "triangles": 71008
+        },
+        {
+          "at": 44904.7,
+          "frame": 95,
+          "simulationSeconds": 16.383333333333685,
+          "odometer": 19.105538723381716,
+          "draws": 63,
+          "triangles": 70894
+        },
+        {
+          "at": 45054.7,
+          "frame": 96,
+          "simulationSeconds": 16.533333333333676,
+          "odometer": 21.33375391428442,
+          "draws": 63,
+          "triangles": 71087
+        },
+        {
+          "at": 45404.7,
+          "frame": 97,
+          "simulationSeconds": 16.783333333333662,
+          "odometer": 25.280232253804293,
+          "draws": 64,
+          "triangles": 71048
+        },
+        {
+          "at": 45838,
+          "frame": 98,
+          "simulationSeconds": 17.033333333333648,
+          "odometer": 29.507473155614253,
+          "draws": 63,
+          "triangles": 70504
+        },
+        {
+          "at": 46071.4,
+          "frame": 99,
+          "simulationSeconds": 17.266666666666968,
+          "odometer": 33.696040648575824,
+          "draws": 60,
+          "triangles": 70246
+        },
+        {
+          "at": 46388,
+          "frame": 100,
+          "simulationSeconds": 17.516666666666953,
+          "odometer": 38.43369729722144,
+          "draws": 60,
+          "triangles": 70303
+        },
+        {
+          "at": 46688,
+          "frame": 101,
+          "simulationSeconds": 17.76666666666694,
+          "odometer": 43.41957729198149,
+          "draws": 60,
+          "triangles": 70119
+        },
+        {
+          "at": 46854.6,
+          "frame": 102,
+          "simulationSeconds": 17.933333333333596,
+          "odometer": 46.87738217778884,
+          "draws": 59,
+          "triangles": 69512
+        },
+        {
+          "at": 47004.6,
+          "frame": 103,
+          "simulationSeconds": 18.083333333333588,
+          "odometer": 50.07854636958491,
+          "draws": 58,
+          "triangles": 69278
+        },
+        {
+          "at": 47188,
+          "frame": 104,
+          "simulationSeconds": 18.26666666666691,
+          "odometer": 54.10197636584556,
+          "draws": 57,
+          "triangles": 68789
+        },
+        {
+          "at": 47354.6,
+          "frame": 105,
+          "simulationSeconds": 18.433333333333568,
+          "odometer": 57.86207595199084,
+          "draws": 56,
+          "triangles": 69230
+        },
+        {
+          "at": 47521.3,
+          "frame": 106,
+          "simulationSeconds": 18.600000000000225,
+          "odometer": 61.71673622104049,
+          "draws": 55,
+          "triangles": 68060
+        },
+        {
+          "at": 47788,
+          "frame": 107,
+          "simulationSeconds": 18.85000000000021,
+          "odometer": 67.66990154514059,
+          "draws": 55,
+          "triangles": 68169
+        },
+        {
+          "at": 48387.9,
+          "frame": 108,
+          "simulationSeconds": 19.100000000000197,
+          "odometer": 73.8202985380249,
+          "draws": 55,
+          "triangles": 68166
+        }
+      ],
+      "window": [
+        42919.39999999851,
+        48568.5
+      ],
+      "draws": 55,
+      "triangles": 63391,
+      "adapter": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "graphicsPreset": "low",
+      "softwareRenderer": true,
+      "width": 384,
+      "height": 216,
+      "diagnostics": {
+        "tasks": [
+          {
+            "at": 43004.59999999963,
+            "ms": 55
+          },
+          {
+            "at": 43168.59999999963,
+            "ms": 65
+          },
+          {
+            "at": 43289.29999999888,
+            "ms": 73
+          },
+          {
+            "at": 43668.699999999255,
+            "ms": 55
+          },
+          {
+            "at": 43810.699999999255,
+            "ms": 58
+          },
+          {
+            "at": 44521.79999999888,
+            "ms": 57
+          },
+          {
+            "at": 44690.5,
+            "ms": 97
+          },
+          {
+            "at": 44907.79999999888,
+            "ms": 161
+          },
+          {
+            "at": 45069.79999999888,
+            "ms": 89
+          },
+          {
+            "at": 45422.699999999255,
+            "ms": 62
+          },
+          {
+            "at": 45869.39999999851,
+            "ms": 189
+          },
+          {
+            "at": 46081.39999999851,
+            "ms": 154
+          },
+          {
+            "at": 46405.39999999851,
+            "ms": 193
+          },
+          {
+            "at": 46698.09999999963,
+            "ms": 136
+          },
+          {
+            "at": 46869.199999999255,
+            "ms": 113
+          },
+          {
+            "at": 47024,
+            "ms": 97
+          },
+          {
+            "at": 47203.59999999963,
+            "ms": 90
+          },
+          {
+            "at": 47362.5,
+            "ms": 98
+          },
+          {
+            "at": 47531.29999999888,
+            "ms": 267
+          },
+          {
+            "at": 47806.59999999963,
+            "ms": 461
+          },
+          {
+            "at": 48401,
+            "ms": 180
+          }
+        ],
+        "graphics": [
+          {
+            "name": "compileShader",
+            "at": 47606.699999999255,
+            "ms": 0
+          },
+          {
+            "name": "compileShader",
+            "at": 47608.09999999963,
+            "ms": 0
+          },
+          {
+            "name": "linkProgram",
+            "at": 47608.09999999963,
+            "ms": 0
+          }
+        ],
+        "resources": [
+          {
+            "path": "/radio/americana.mp3",
+            "at": 47500.09999999963,
+            "ms": 92.59999999962747,
+            "bytes": 1441095
+          }
+        ],
+        "cpu": {
+          "usage_usec": 28532123,
+          "user_usec": 23129128,
+          "system_usec": 5402994,
+          "nice_usec": 0,
+          "nr_periods": 71,
+          "nr_throttled": 70,
+          "throttled_usec": 6069162,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        },
+        "residentBefore": {
+          "streaming": 0,
+          "resident": [
+            {
+              "id": "0_-1",
+              "lod": "near",
+              "colliders": 6
+            }
+          ]
+        },
+        "residentAfter": {
+          "streaming": 0,
+          "resident": [
+            {
+              "id": "0_-1",
+              "lod": "near",
+              "colliders": 6
+            }
+          ]
+        }
+      }
+    },
+    "metres": 81.52799901588946,
+    "richAssetRequests": []
+  }
+}
