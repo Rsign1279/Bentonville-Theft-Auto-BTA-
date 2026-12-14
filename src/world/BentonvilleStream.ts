@@ -299,7 +299,16 @@ export class BentonvilleStream {
     if(this.parkedArtworkEnabled&&!state.artwork){
       const actors=this.parkedArtworkIndex.get(id)?.filter(actor=>this.canHideParked(state,actor.slices[0]));
       if(actors?.length){
-        state.artwork=new ReplicaParkedArtwork(actors);
+        const surfaces=[tile.colliders.get('terrain'),tile.colliders.get('roads')];
+        state.artwork=new ReplicaParkedArtwork(actors,(x,z,ceiling)=>{
+          const ray=new RAPIER.Ray({x,y:ceiling,z},{x:0,y:-1,z:0});
+          let distance=Infinity;
+          for(const surface of surfaces){
+            const hit=surface?.castRay(ray,.64,false)??-1;
+            if(hit>=0)distance=Math.min(distance,hit);
+          }
+          return Number.isFinite(distance)?ceiling-distance:undefined;
+        });
         tile.scene.add(state.artwork.root);
       }
     }

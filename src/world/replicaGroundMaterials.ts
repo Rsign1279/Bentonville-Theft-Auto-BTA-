@@ -256,8 +256,8 @@ const terrainGrade = (hasPhoto:boolean) => `
     vec3 terrainLuma = vec3(.2126,.7152,.0722);
     float orthoLight = dot(archiveColor,terrainLuma);
     float classLight = dot(classColor,terrainLuma);
-    vec3 photoContour = clamp(classColor-softArchive,vec3(-.12),vec3(.14));
-    float photoDetail = dot(photoContour,terrainLuma);
+    float softLight = dot(softArchive,terrainLuma);
+    float photoDetail = clamp(classLight-softLight,-.12,.14);
     float yellow = (classColor.g-classColor.b)/max(.13,classLight);
     float redBias = (classColor.r-classColor.g)/max(.13,classLight);
     float region = coverNoise(replicaGroundPoint*.035);
@@ -290,12 +290,11 @@ const terrainGrade = (hasPhoto:boolean) => `
     turf=mix(turf,mix(vec3(.048,.090,.025),vec3(.158,.196,.057),region*.62+patchiness*.38),coverLift);
     vec3 mineral = mix(asphalt,concrete,mix(smoothstep(.14,.53,orthoLight),pavedSignal,coverLift*.86));
     diffuseColor.rgb = mix(mix(mineral,gravel,soil),turf,liveGrass);
-    // Compress broad photographic lighting while preserving actual row and
-    // parcel edges (including surfaces absent from the map's vector layers).
-    ${hasPhoto?`vec3 surveyAlbedo = classColor * mix(vec3(.87,.90,.93),vec3(.85,1.01,.77),liveGrass);
-    surveyAlbedo += photoContour * (.43+.22*(1.0-liveGrass));
-    surveyAlbedo = clamp(surveyAlbedo,vec3(.017,.025,.011),vec3(.49,.49,.43));
-    diffuseColor.rgb=mix(diffuseColor.rgb,surveyAlbedo,coverLift*(.64+.11*(1.0-liveGrass)));`:''}
+    // Transfer edges as neutral contrast, keeping the material palette and
+    // current lighting separate from the original photograph's color cast.
+    ${hasPhoto?`float fineSurvey = clamp(photoDetail / max(.095,softLight),-.54,.57);
+    float broadSurvey = clamp((softLight-.20)*1.52,-.27,.28);
+    diffuseColor.rgb *= 1.0 + coverLift * (fineSurvey*.59 + broadSurvey*.27);`:''}
     float grainView = 1.0-smoothstep(1.7,5.4,pixelMetres);
     float cutShape = coverNoise(mat2(.83,-.56,.56,.83)*replicaGroundPoint*.43);
     float looseSoil = mix(.76,1.28,smoothstep(.24,.78,cutShape));

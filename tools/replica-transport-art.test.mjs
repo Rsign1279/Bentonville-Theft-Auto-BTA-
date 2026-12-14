@@ -10,15 +10,33 @@ const { outputFiles: [bundle] } = await build({
       export { Models } from './src/entities/models';
       export { createCompactVehicleShell, createVehicleShell, vehicleShellKinds } from './src/entities/vehicleShells';
       export { applyReplicaParkedFinishes } from './src/world/replicaVehicleAppearance';
-      export { parkedCarGeometry, ReplicaParkedArtwork } from './src/world/replicaParkedArtwork';`,
+      export { parkedCarGeometry, parkedGroundPose, ReplicaParkedArtwork } from './src/world/replicaParkedArtwork';`,
     resolveDir: new URL('..', import.meta.url).pathname,
   },
   bundle: true, write: false, platform: 'node', format: 'esm',
 });
 const {
   BoxGeometry, Group, Matrix4, Mesh, MeshStandardMaterial, Scene, Vector3, Models,
-  createAircraftGeometry, createCompactVehicleShell, createVehicleShell, vehicleShellKinds, applyReplicaParkedFinishes, parkedCarGeometry, ReplicaParkedArtwork,
+  createAircraftGeometry, createCompactVehicleShell, createVehicleShell, vehicleShellKinds, applyReplicaParkedFinishes,
+  parkedCarGeometry, parkedGroundPose, ReplicaParkedArtwork,
 } = await import(`data:text/javascript;base64,${Buffer.from(bundle.contents).toString('base64')}`);
+
+test('parked street cars follow the support at all four wheel points and keep their authored position',()=>{
+  const actor={id:21,x:50,y:4.2,z:-14,yaw:.68,color:0x234567};
+  const floor=(x,z)=>actor.y-.28+(x-actor.x)*.017+(z-actor.z)*.032;
+  const width=1.78,length=4.19;
+  const pose=parkedGroundPose(actor,width,length,floor);
+  assert.ok(pose);
+  assert.equal(pose.elements[12],actor.x);
+  assert.equal(pose.elements[14],actor.z);
+  for(const side of [-1,1])for(const end of [-1,1]){
+    const world=new Vector3(side*.47*width,.004,end*.306*length).applyMatrix4(pose);
+    assert.ok(Math.abs(world.y-floor(world.x,world.z))<.003);
+  }
+  assert.equal(parkedGroundPose(actor,width,length,()=>undefined),undefined);
+  assert.equal(parkedGroundPose(actor,width,length,()=>actor.y+.35),undefined);
+  assert.equal(parkedGroundPose(actor,width,length,()=>actor.y-.41),undefined);
+});
 
 test('airframe LODs preserve the wing, nose and tail envelope within their triangle budgets', () => {
   const counts = new Map();
