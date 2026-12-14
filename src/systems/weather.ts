@@ -310,6 +310,11 @@ function makeSky(software: boolean, replica: boolean) {
         // Compress the visible solar halo without clipping its channels. The
         // uncompressed values still light the scene through the environment.
         ink = radiance / (1. + .48 * max(max(radiance.r, radiance.g), radiance.b));
+        // At flight height, the line of sight grazes the hazy boundary layer.
+        // Match its lower sky tint to the haze used by the distant ridges.
+        float flightHorizon = smoothstep(.02, .15, aerialLoft) *
+          (1. - smoothstep(.008, .15, direction.y));
+        ink = mix(ink, mix(lower, aerialHaze, .28), flightHorizon * .85);
         #endif
         float horizonGlow = 0.;
         if (sunBlend > 0.) {

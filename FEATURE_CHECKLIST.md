@@ -261,4 +261,4 @@ The driving presentation adds terrain-following headlights, a chase camera that 
 
 - [x] Use one linear HDR atmosphere for the visible sky and sky reflections. Add depth-based solar contact shadows and retain distant surface detail on High and Ultra. [Rendering changes](docs/REPLICA-REALISM-PASS-6.md)
 - [x] Capture nearby street reflections on software Ultra without drawing six faces on a camera cut.
-- [ ] Reach 80/100 on every reference camera.
+- [ ] Reach 80/100 on every reference camera. The Pass 6 matched self-review averaged 66.2/100. [All twelve scores](docs/REPLICA-REALISM-PASS-6.md#visual-review)
