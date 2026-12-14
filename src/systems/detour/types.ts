@@ -57,7 +57,7 @@ export type DetourState = {
   cursor: LeadValues<number>; route: LeadValues<number>; nodes: LeadValues<number>; node: number; completed: number[];
   active: LeadId; leads: LeadValues<LeadPose>; companion: 'follow' | 'stay'; day: Day; hour: number;
   trust: number; van: VanState; recognition: number; flags: Flag[]; ending: Ending; timer: number; elapsed: number;
-  vanAway: number; tailTime: number;
+  vanAway: number; tailTime: number; hooks: string[];
 };
 export type DetourSnapshot = Pick<DetourState,
   'story' | 'mission' | 'step' | 'cursor' | 'route' | 'nodes' | 'node' | 'active' | 'running' | 'day' |

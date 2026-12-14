@@ -1,5 +1,6 @@
 import {DETOUR_DIALOGUE} from './dialogue';
 import {DETOUR_PLACES, DETOUR_STAFF_ZONES, type DetourMap} from './places';
+import {CHAPTER_HOOK_IDS} from './chapterHooks';
 import {decodeDetour, missionsFor} from './save';
 import type {DetourStoryId} from './storyCatalog';
 import {
@@ -604,7 +605,10 @@ export class DetourCampaign {
     if (!mission) return;
     const index = this.state.mission;
     const finale = this.state.story === 'detour' && index === 8;
-    if (finale) this.state.ending ||= detourEnding(this.state);
+    if (finale) {
+      this.state.ending ||= detourEnding(this.state);
+      this.state.hooks = [...CHAPTER_HOOK_IDS];
+    }
     if (!this.state.completed.includes(index)) {
       this.state.completed.push(index);
       if (mission.reward) events.push({type: 'cash', mission: index, amount: mission.reward});
