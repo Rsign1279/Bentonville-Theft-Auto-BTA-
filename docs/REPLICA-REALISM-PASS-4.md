@@ -29,6 +29,16 @@ BASELINE_MAP=replica REPLICA_PRESET=auto REPLICA_BENCH_METRES=70 REPLICA_BENCH_F
 
 The frame-time test holds `W` in the starter Courier across a 70 m odometer interval. Auto Low uses the 960 × 540 viewport at 384 × 216 internally. The budget is at most 92 ms mean and at most the matched Main p95.
 
+| Unpinned SwiftShader run | Main mean | Pass 4 mean | Main p95 | Pass 4 p95 |
+| --- | ---: | ---: | ---: | ---: |
+| Main first, initial | 131.5 ms | 74.6 ms | 383.3 ms | 133.3 ms |
+| Pass 4 first, initial | 85.8 ms | 167.2 ms | 200.0 ms | 316.7 ms |
+| Pass 4 first, repeat | 97.5 ms | 74.0 ms | 233.3 ms | 183.3 ms |
+| Main first, repeat | 71.1 ms | 69.2 ms | 116.7 ms | 116.6 ms |
+| All frame intervals pooled | **92.2 ms** | **85.3 ms** | **216.6 ms** | **200.1 ms** |
+
+The pooled comparison meets both budgets. Three of four paired runs also meet both. The initial Pass 4-first run exceeded the mean limit and the paired Main p95, so the result varies between runs. The pooled row uses every sampled frame interval from all four runs. All runs used the same software renderer and route, with the capture browsers closed. Auto Low requested zero richer vehicle, character or terrain assets. [Raw samples from all four runs](../gallery/realism-pass-4/performance/)
+
 ## Foliage verification
 
 An independent reviewer compared the four matched falloff-sensitive street cameras with pass 2. A fixed-crop chroma count provides a scene-level cross-check, and a geometry test rasterizes the five species from four directions at a consistent scale to check the projected leaf-coverage floor. [Pass 2, Main and Pass 4 side by side](../gallery/realism-pass-4/canopies.md)
