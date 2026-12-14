@@ -207,6 +207,8 @@ export type VehicleBodiesContext=RealismContext&{
   softwareLighting?:{horizon():T.Color;zenith():T.Color;ground:T.Color;sun:T.Vector3;night():number};
 };
 export interface LocalProbeContext extends RealismContext {
+  /** Limit software rendering to one capture face per frame, including camera cuts. */
+  readonly staggered?: boolean;
   /** Hides or restores every actor batch, rig, glb body and particle, for probe faces. */
   hideActors(hidden:boolean):void;
 }

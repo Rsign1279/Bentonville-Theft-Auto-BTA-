@@ -261,3 +261,7 @@ The pass adds original foliage, buildings and streetscape finishes and reuses th
 ## Replica realism pass 5
 
 The fictional airfield scenery, terrain treatments, joinery, vehicle finish and shoreline details use original art and the credited local sources. Rich pedestrian rigs reuse the everyday clothing and existing walk animation. The pass preserves the protected areas, non-injuring blasters, knocked-out reactions, saves, and the preset quick-chat invite flow. [Art attribution](CREDITS.md#replica-realism-pass-5) · [Public archive permissions](docs/REPLICA-PUBLIC-RELEASE.md)
+
+## Replica realism pass 6
+
+Sky radiance comes from the new atmospheric renderer. Street reflections sample the game's existing scenery and omit characters and moving vehicles. Underlying assets retain their existing credits. Safe zones, saves, blaster and ragdoll behavior, and the invite-only preset chat follow their existing gameplay paths. Local staging and replica opt-in remain required. [Art attribution](CREDITS.md#replica-realism-pass-6) · [Public archive permissions](docs/REPLICA-PUBLIC-RELEASE.md)

@@ -47,6 +47,10 @@ export type LocalProbeDetail=LocalProbeStats&Readonly<{
 export class LocalProbe implements LocalProbeHook {
   private budget:RealismBudget;
   private cube:WebGLCubeRenderTarget|null=null;
+  private stagedCube:WebGLCubeRenderTarget|null=null;
+  private readonly captureCenter=new Vector3();
+  private remainingFaces=0;
+  private completedAt=-Infinity;
   private scratch:WebGLRenderTarget|null=null;
   private cameras:CubeCamera|null=null;
   private copy:{scene:Scene;camera:Camera;material:ShaderMaterial}|null=null;
@@ -81,6 +85,10 @@ export class LocalProbe implements LocalProbeHook {
     if(size<=0||facesPerFrame<=0){this.pending=0;return}
     this.ensureTargets(renderer,size);
     this.focus.set(focus.x,focus.y,focus.z);
+    if(this.context.staggered){
+      this.scheduleStaggered(facesPerFrame);
+      return;
+    }
     const moved=this.placed?this.focus.distanceTo(this.center):Infinity;
     if(moved>probeJump||!this.ready){
       if(this.ready)this.counters.fullRefreshes++;
@@ -97,13 +105,35 @@ export class LocalProbe implements LocalProbeHook {
     this.pending=this.full?6:Math.floor(this.credit);
   }
 
+  private scheduleStaggered(facesPerFrame:number){
+    const now=performance.now();
+    const cut=this.focus.distanceToSquared(this.captureCenter)>probeJump*probeJump;
+    const stale=this.remainingFaces===0&&
+      (this.focus.distanceToSquared(this.center)>9*9||now-this.completedAt>7800);
+    if(!this.placed||cut||stale){
+      this.placed=true;
+      this.captureCenter.copy(this.focus);
+      this.cameras!.position.copy(this.captureCenter);
+      this.cameras!.updateMatrixWorld(true);
+      this.remainingFaces=probeFaceOrder.length;
+      this.next=0;
+      if(this.ready)this.counters.recentres++;
+    }
+    this.credit=Math.min(1,this.credit+facesPerFrame);
+    this.pending=this.remainingFaces>0?Math.floor(this.credit):0;
+  }
+
   private place(at:Vector3){
-    this.center.copy(at);
     this.placed=true;
+    this.publishCenter(at);
+    if(this.cameras){this.cameras.position.copy(at);this.cameras.updateMatrixWorld(true)}
+  }
+
+  private publishCenter(at:Vector3){
+    this.center.copy(at);
     const floor=Math.max(.6,at.y-this.context.ground(at.x,at.z,at.y+.5));
     localProbeUniforms.localProbeCenter.value.set(at.x,at.y,at.z,this.ready?1:0);
     localProbeUniforms.localProbeBox.value.set(boxHalfWidth,floor,boxCeiling,Math.log2(this.budget.probe.size)-1);
-    if(this.cameras){this.cameras.position.copy(at);this.cameras.updateMatrixWorld(true)}
   }
 
   private ensureTargets(renderer:WebGLRenderer,size:number){
@@ -113,6 +143,7 @@ export class LocalProbe implements LocalProbeHook {
     this.cube=new WebGLCubeRenderTarget(size,{type,format:RGBAFormat,generateMipmaps:true,
       minFilter:LinearMipmapLinearFilter,magFilter:LinearFilter,depthBuffer:false});
     this.cube.texture.name='Local reflection probe';
+    if(this.context.staggered)this.stagedCube=this.cube.clone();
     this.scratch=new WebGLRenderTarget(size,size,{type,format:RGBAFormat,generateMipmaps:false,
       minFilter:LinearFilter,magFilter:LinearFilter,depthBuffer:true});
     this.cameras=new CubeCamera(near,this.budget.probe.far,this.cube);
@@ -154,7 +185,7 @@ export class LocalProbe implements LocalProbeHook {
         draws+=info.render.calls;triangles+=info.render.triangles;
         // World matrices are current after the first face.
         scene.matrixWorldAutoUpdate=false;
-        renderer.setRenderTarget(this.cube,face);
+        renderer.setRenderTarget(this.stagedCube??this.cube,face);
         renderer.render(this.copy.scene,this.copy.camera);
         this.counters.facesRendered++;
       }
@@ -166,6 +197,20 @@ export class LocalProbe implements LocalProbeHook {
     }
     this.counters.faceDraws=Math.round(draws/count);
     this.counters.faceTriangles=Math.round(triangles/count);
+    if(this.stagedCube){
+      this.credit-=count;
+      this.remainingFaces-=count;
+      if(this.remainingFaces===0){
+        const old=this.cube;
+        this.cube=this.stagedCube;
+        this.stagedCube=old;
+        this.ready=true;
+        this.completedAt=performance.now();
+        this.publishCenter(this.captureCenter);
+        setLocalProbe(this.cube.texture);
+      }
+      return;
+    }
     if(this.full){this.full=false;this.credit=0}
     else this.credit-=count;
     if(!this.ready){
@@ -212,8 +257,9 @@ export class LocalProbe implements LocalProbeHook {
 
   private releaseTargets(){
     if(this.cube)setLocalProbe(null);
-    this.cube?.dispose();this.scratch?.dispose();
+    this.cube?.dispose();this.stagedCube?.dispose();this.scratch?.dispose();
     this.cube=null;this.scratch=null;this.cameras=null;
+    this.stagedCube=null;this.remainingFaces=0;
     this.ready=false;this.placed=false;this.full=false;this.pending=0;
   }
 

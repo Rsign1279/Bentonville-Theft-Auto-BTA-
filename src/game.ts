@@ -141,13 +141,15 @@ const renderTiming=inspect||parameters.has('profile')?new RenderTiming(renderer.
 const adaptiveResolution=new AdaptiveResolution(graphics.software ? .25 : .60,graphics.software ? .55 : 1);
 const softShadows=!graphics.software&&!graphics.legacyQuery&&(graphics.preset==='high'||graphics.preset==='ultra');
 renderer.shadowMap.type=softShadows?T.PCFSoftShadowMap:T.PCFShadowMap;
-const initialReplicaSun=replicaMode&&graphics.software&&!graphics.legacyQuery&&graphics.preset==='ultra';
+const initialReplicaSun=replicaMode&&graphics.software&&!graphics.legacyQuery&&
+  (graphics.preset==='high'||graphics.preset==='ultra');
 renderer.shadowMap.enabled=!!graphics.shadows||initialReplicaSun;
 renderer.shadowMap.autoUpdate=false;
 renderer.shadowMap.needsUpdate=renderer.shadowMap.enabled;
 const weather=new Weather(scene,REFLECTION_EXCLUDED_LAYER,graphics.software,replicaMode);
 const worldPostFX=new WorldPostFX(renderer),cascadeSun=new CascadedSun(renderer,scene,camera,weather.directionalSun);
 const skyLight=graphics.software||graphics.legacyQuery?null:new SkyEnvironment(renderer,scene,weather.skyMesh);
+let replicaSkyLight:SkyEnvironment|undefined;
 // The sky probe's street horizon (Medium+) only where buildings stand within ~40 m; it stays until none is within ~70 m.
 let streetHorizon=true;
 const streetAround=(x:number,z:number)=>streetHorizon=buildingNear(x,z,streetHorizon?140:80);
@@ -994,7 +996,13 @@ phone.subscribe(event=>{
 });
 const input=new Input(canvas,key,()=>screen==='playing');
 // Auto Low keeps the optional character, vehicle and probe chunks out of its workload.
-let realism:RealismBudget=realismBudget(graphics.preset,graphics.software,graphics.legacyQuery);
+function configuredRealism(preset:GraphicsPreset,legacy:boolean):RealismBudget{
+  const budget=realismBudget(preset,graphics.software,legacy);
+  if(replicaMode&&graphics.software&&!legacy&&preset==='ultra')
+    return {...budget,probe:{size:64,facesPerFrame:.5,far:82}};
+  return budget;
+}
+let realism:RealismBudget=configuredRealism(graphics.preset,graphics.legacyQuery);
 let skinnedActors:SkinnedActorsHook|undefined,vehicleBodies:VehicleBodiesHook|undefined,localProbe:LocalProbeHook|undefined;
 let realismFrame=0,wetOverride:number|null=null;
 const probeFocus={x:0,y:0,z:0};
@@ -1051,7 +1059,9 @@ const realismSystems:RealismSystem[]=[
       vehicleBodies=m.createVehicleBodies({...realismContext(),budget,softwareLighting});
     }),loading:false,failed:false,idleSince:0},
   {name:'probe',needed:b=>b.probe.size>0,hook:()=>localProbe,drop:()=>{localProbe=undefined},
-    load:()=>import('./core/localProbe').then(m=>{localProbe=m.createLocalProbe({...realismContext(),hideActors:hideRealismActors})}),
+    load:()=>import('./core/localProbe').then(m=>{
+      localProbe=m.createLocalProbe({...realismContext(),hideActors:hideRealismActors,staggered:graphics.software});
+    }),
     loading:false,failed:false,idleSince:0},
   ...(replica?[]:[
     worldSystem('canopy',()=>import('./canopy').then(m=>m.createCanopy)),
@@ -1676,13 +1686,13 @@ function action(a:string,v?:number|string){
       for(const material of Array.isArray(mesh.material)?mesh.material:[mesh.material])if(material)material.needsUpdate=true;
     });
     const profile=getGraphicsProfile(v,graphics.software);
-    const replicaSun=replicaMode&&graphics.software&&v==='ultra';
+    const replicaSun=replicaMode&&graphics.software&&(v==='high'||v==='ultra');
     const enabled=!!profile.shadows||replicaSun;
     weather.softwareReplicaShadows(replicaSun);
     quality=profile.quality;autoResolution=false;resolution=profile.resolution;distance=profile.distance;
     city.surfaceQuality(v==='high'||v==='ultra');
     replica?.softwareQuality(v==='low',v==='high'||v==='ultra');
-    applyRealism(realismBudget(v,graphics.software,false));
+    applyRealism(configuredRealism(v,false));
     setShadows(enabled);ui.setGraphicsSettings(resolution,distance,enabled);resize();return
   }
   if(a==='shadows'){setShadows(Boolean(Number(v)));return}
@@ -2364,7 +2374,10 @@ function draw(dt:number,interpolation:number){
     if(replicaMode)weather.setReplicaArtTier(artTier);
     const ultraGraphics=!graphics.software&&!legacyGraphicsQuery&&graphicsPreset==='ultra';
     const lookFX=!graphics.software&&!legacyGraphicsQuery&&(graphicsPreset==='high'||ultraGraphics);
-    lookControls.ao.value=lookControls.lock.ao??(lookFX?1:0);lookControls.reflections.value=lookControls.lock.reflections??(lookFX?1:!graphics.software&&!legacyGraphicsQuery?.6:0);
+    lookControls.ao.value=lookControls.lock.ao??(lookFX||replicaSoftwareLook?1:0);
+    const reflectionsAvailable=replicaSoftwareLook||(!graphics.software&&!legacyGraphicsQuery);
+    const reflectionStrength=lookFX?1:reflectionsAvailable ? .6 : 0;
+    lookControls.reflections.value=lookControls.lock.reflections??reflectionStrength;
     weather.prepareFrame(camera,quality,graphics.software,outdoor,STEP*(1-alpha));
     const airborne=!!car?.airborne||!!air.mode;
     const airReach=replica&&outdoor?replica.viewReach(camera.position.y,camera.position.x,camera.position.z,airborne):0;
@@ -2390,7 +2403,7 @@ function draw(dt:number,interpolation:number){
         if(landmarkReview)replica.follow(player.x,player.z,0,0,false,replicaHorizon);
       }
       const groundY=replicaSoftwareLook&&!aerialCamera?camera.position.y-2:undefined;
-      weather.prepareReplicaFrame(camera,airReach,airborne||aerialCamera,groundY,outdoor);
+      weather.prepareReplicaFrame(camera,airReach,airborne||aerialCamera,groundY,outdoor,renderTime);
       if(replica.stream)
         replica.waterOptics.update(replica.stream.tiles.values(),replica.stream.tileVersion,camera,artTier,renderTime,weather,outdoor);
       replica.update(camera.position.x,camera.position.z,outdoor?distance:1,weather.night,weather.wet,renderTime,camera,weather.groundLight,t,artTier,airReach,weather.sunDirection);
@@ -2429,15 +2442,24 @@ function draw(dt:number,interpolation:number){
     if(!replica)updateWorldModules(dt,renderTime,outdoor);
     applyExposure(renderer,weather.hour,weather.wet);
     setSunState(weather.sunDirection,weather.sunColor);
-    if(skyLight){
+    const radiance=weather.replicaRadianceTexture;
+    if(radiance){
+      const probe=skyLight??(replicaSkyLight??=new SkyEnvironment(renderer,scene,weather.skyMesh));
+      if(outdoor)probe.useRadiance(radiance,.46);
+      else scene.environmentIntensity=0;
+    }else if(skyLight){
       skyLight.configure(graphicsPreset,streetAround(camera.position.x,camera.position.z));
       skyLight.update(weather.sunDirection,weather.horizonColor,outdoor?skyEnvironmentIntensity:0,renderTime);
+    }else if(replicaSkyLight){
+      replicaSkyLight.dispose();
+      replicaSkyLight=undefined;
     }
     if(skyLight||replicaSoftwareLook){
       const haze=weather.fogRange;
       worldPostFX.setAtmosphere({sunDirection:weather.sunDirection,sunTint:weather.sunColor,haze:weather.fogColor,
         density:outdoor?.45*(1-.72*weather.night)*(1-.5*weather.wet)/Math.max(240,haze.far):0,height:0,falloff:62,
-        grade:outdoor?1-.95*weather.night:0,contact:replicaSoftwareLook?1.55:undefined,
+        grade:outdoor?(radiance ? .78 : 1)*(1-.95*weather.night):0,contact:replicaSoftwareLook?1.20:undefined,
+        replicaRadiance:outdoor?radiance:undefined,softwareOcclusion:replicaSoftwareLook?(artTier===3?8:0):undefined,
         antialias:1,wet:weather.wet,realism});
     }
     const reflectActors=puddles.update(weather.wet,camera,outdoor&&!graphics.software&&quality==='cinematic',cameraCut);
@@ -2540,7 +2562,7 @@ function draw(dt:number,interpolation:number){
     if(!outdoor&&!replicaRooms?.active)activities.prepareInteriorView(models,camera,renderTime,visible);
     models.skinned?.finish();models.vehicleBodies?.finish();
     contactShadows.finish();models.finish();
-    if(localProbe&&realism.probe.size>0){
+    if(localProbe&&realism.probe.size>0&&(!replica||(outdoor&&!airReach))){
       const focus=car?vehicleMotion.sample(car,alpha):null;
       if(focus){probeFocus.x=focus.x;probeFocus.y=focus.bodyHeight+1.1;probeFocus.z=focus.z}
       else{probeFocus.x=camera.position.x;probeFocus.y=camera.position.y;probeFocus.z=camera.position.z}

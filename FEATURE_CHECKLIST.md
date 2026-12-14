@@ -256,3 +256,9 @@ The driving presentation adds terrain-following headlights, a chase camera that 
 
 - Illustrated XNA airport and fields, sharper mapped aerial terrain, façade joinery, refined vehicles and ambient actor rendering, 8th Street fill, and more dimensional Crystal Bridges water. [Pass 5 validation](docs/REPLICA-REALISM-PASS-5.md)
 - [ ] Reach 80/100 on each of the 12 reference cameras. The fresh review averaged 65.3/100 in Pass 5. [Per-camera scores](docs/REPLICA-REALISM-PASS-5.md#independent-visual-scores)
+
+## Replica realism pass 6
+
+- [x] Use one linear HDR atmosphere for the visible sky and sky reflections. Add depth-based solar contact shadows and retain distant surface detail on High and Ultra. [Rendering changes](docs/REPLICA-REALISM-PASS-6.md)
+- [x] Capture nearby street reflections on software Ultra without drawing six faces on a camera cut.
+- [ ] Reach 80/100 on every reference camera. The Pass 6 matched self-review averaged 66.2/100. [All twelve scores](docs/REPLICA-REALISM-PASS-6.md#visual-review)

@@ -283,3 +283,7 @@ The independent downtown layer rebuild uses the tracked OpenStreetMap snapshot, 
 
 - BTA 6ix contributors authored the illustrated XNA airport and fields, the façade joins and glazing, the street fixtures and parking finish, and the shoreline and vehicle material changes. Original new art is dedicated to CC0 1.0. [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
 - The aerial terrain finish preserves fine detail in the already staged USDA NAIP imagery. The 8th Street placement uses the existing credited survey and OpenStreetMap geometry. Vehicles and ambient characters use the existing licensed models and textures. [Replica source ledger](https://github.com/Rsign1279/Bentonville-3d/blob/41f67bf0161a3237450b7c4dbdb34364d307ca04/SOURCES.md) · [OpenStreetMap terms](https://www.openstreetmap.org/copyright) · [Vehicle licenses](public/vehicles/LICENSES.md) · [Character licenses](public/characters/LICENSES.md)
+
+### Replica realism pass 6
+
+- BTA 6ix contributors authored the procedural atmospheric radiance, cloud lighting and depth-based contact shadows. The renderer generates the HDR sky texture in memory and takes reflection samples from the credited in-game scene. Three.js provides environment prefiltering and GTAO. [Three.js MIT license](public/licenses/three.txt) · [Replica source ledger](https://github.com/Rsign1279/Bentonville-3d/blob/41f67bf0161a3237450b7c4dbdb34364d307ca04/SOURCES.md)

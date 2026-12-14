@@ -269,6 +269,19 @@ function plantShader(time: {value: number}, kind: 'detail' | 'crossed' | 'impost
           // Multiple scattering through thin leaves lifts shade using the
           // current sky light. Bark and the ground-facing shadow stay solid.
           outgoingLight += reflectedLight.indirectDiffuse * (woodlandLeaf * ${scattering});
+          ${kind !== 'impostor' ? `
+            #if NUM_DIR_LIGHTS > 0
+            vec3 leafSun = directionalLights[0].direction;
+            float back = max(0.0, -dot(normal, leafSun));
+            float towardSun = max(0.0, dot(-geometryViewDir, leafSun));
+            // Leaf tissue filters the direct beam. Limit the energy against
+            // the diffuse field so foliage behind a wall does not glow.
+            vec3 tissue = vec3(.76, 1.0, .48) * diffuseColor.rgb * directionalLights[0].color;
+            vec3 transmitted = tissue * back * (.17 + .25 * towardSun * towardSun);
+            vec3 limit = reflectedLight.indirectDiffuse * 1.35 + reflectedLight.directDiffuse * .38;
+            outgoingLight += min(transmitted, limit) * woodlandLeaf;
+            #endif
+          ` : ''}
           #include <opaque_fragment>`);
     }
     if (kind === 'impostor') shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `

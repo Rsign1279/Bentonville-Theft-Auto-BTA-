@@ -62,14 +62,22 @@ try{
       const world=window.__game.replicaProof();
       return !world?.streaming&&!world?.groundArtPending;
     },null,{timeout:90_000});
+    if(view.name.startsWith('street-')){
+      await page.waitForFunction(({eye})=>{
+        const {probe,loading}=window.__game.realism();
+        return !loading.probe&&(!probe||probe.size!==64||
+          (probe.ready&&Math.hypot(...probe.center.map((axis,i)=>axis-eye[i]))<9));
+      },view,{timeout:90_000});
+    }
     const name=`${view.name}.jpg`;
     await page.screenshot({path:resolve(folder,name),quality:89,timeout:90_000});
     const current=await state(page);
-    const {resident,groundDetailTiles,actors,aircraft}=await page.evaluate(({name,eye})=>{
+    const {resident,groundDetailTiles,actors,aircraft,probe}=await page.evaluate(({name,eye})=>{
       const game=window.__game;
       const {resident,groundDetailTiles,planes}=game.replicaProof();
-      const {characters,vehicles}=game.realism();
+      const {characters,vehicles,probe}=game.realism();
       return {resident,groundDetailTiles,actors:name.startsWith('street-')?{characters,vehicles}:undefined,
+        probe:probe?.size===64?{ready:probe.ready,faces:probe.facesRendered,center:probe.center}:undefined,
         aircraft:name==='aerial-xna'?planes.filter(({x,z})=>Math.hypot(x-eye[0],z-eye[2])<490):undefined};
     },view);
     if(requireOrthoDetail&&view.name.startsWith('aerial-')){
@@ -77,7 +85,7 @@ try{
     }
     results.push({...view,file:name,draws:current.draws,triangles:current.triangles,
       software:current.softwareRenderer,internal:[current.width,current.height],resident:resident.length,
-      ...(groundDetailTiles===undefined?{}:{groundDetailTiles}),actors,aircraft});
+      ...(groundDetailTiles===undefined?{}:{groundDetailTiles}),actors,aircraft,probe});
     await writeFile(resolve(folder,'cameras.json'),JSON.stringify(results,null,2)+'\n');
     console.log(pass,view.name,`${current.draws} draws, ${current.triangles} triangles, ${resident.length} tiles`);
   }

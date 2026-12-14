@@ -92,12 +92,15 @@ vec3 getIBLRadiance( const in vec3 viewDir, const in vec3 normal, const in float
       probeRoughness = mix( roughness, .03, puddle );
     #endif
     vec3 sky = skyIBLRadiance( viewDir, probeNormal, probeRoughness );
-    float weight = localProbeCenter.w * ( 1.0 - smoothstep( .3, .74, probeRoughness ) );
+    vec3 world = cameraPosition + ( vec4( - vViewPosition, 0.0 ) * viewMatrix ).xyz;
+    vec3 relative = abs( world - localProbeCenter.xyz );
+    float reach = max( max( relative.x, relative.z ), relative.y * .8 ) / localProbeBox.x;
+    float weight = localProbeCenter.w * ( 1.0 - smoothstep( .3, .74, probeRoughness ) ) *
+      ( 1.0 - smoothstep( .78, 2.35, reach ) );
     if ( weight <= 0.0 ) return sky;
     vec3 reflectVec = reflect( - viewDir, probeNormal );
     reflectVec = normalize( mix( reflectVec, probeNormal, probeRoughness * probeRoughness ) );
     reflectVec = inverseTransformDirection( reflectVec, viewMatrix );
-    vec3 world = cameraPosition + ( vec4( - vViewPosition, 0.0 ) * viewMatrix ).xyz;
     vec3 lookup = localProbeLookup( world, reflectVec );
     float lod = localProbeBox.w * min( 1.0, probeRoughness * 1.3 );
     vec3 local = textureLod( localProbeMap, lookup, lod ).rgb * LOCAL_PROBE_GAIN;
@@ -379,6 +382,8 @@ export class SkyEnvironment {
   private size: number = probeBudget.medium.size;
   private interval: number = probeBudget.medium.interval;
   private target: ReturnType<PMREMGenerator['fromScene']> | null = null;
+  private radianceTarget: ReturnType<PMREMGenerator['fromEquirectangular']> | null = null;
+  private radianceVersion = -1;
   private builtAt = -Infinity;
   private city: ReturnType<typeof cityHorizon> | null = null;
   private cityShown = false;
@@ -447,6 +452,17 @@ export class SkyEnvironment {
       this.horizon.copy(horizon);
       this.builtAt = now;
     }
+    if (this.target) this.world.environment = this.target.texture;
+    this.world.environmentIntensity = intensity;
+  }
+
+  /** Filter the shared HDR atmosphere without rendering six cloud raymarches. */
+  useRadiance(texture: Texture, intensity: number) {
+    if (this.radianceVersion !== texture.version) {
+      this.radianceTarget = this.pmrem.fromEquirectangular(texture, this.radianceTarget ?? undefined);
+      this.radianceVersion = texture.version;
+    }
+    this.world.environment = this.radianceTarget!.texture;
     this.world.environmentIntensity = intensity;
   }
 
@@ -454,6 +470,9 @@ export class SkyEnvironment {
   dispose() {
     this.target?.dispose();
     this.target = null;
+    this.radianceTarget?.dispose();
+    this.radianceTarget = null;
+    this.radianceVersion = -1;
     this.world.environment = null;
     this.pmrem.dispose();
     for (const mesh of this.city?.meshes ?? []) {

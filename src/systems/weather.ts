@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type {Quality, RealismTier} from '../core/graphics';
 import {disableRoadMoistureMap, updateRoadMoistureMap} from '../core/remasterRendering';
+import {ReplicaRadiance} from '../core/replicaRadiance';
 import {RegionalWeather, regionalDaySeconds, type Pavement, type RegionalWeatherReading} from './regionalWeather';
 import {ozarkCrest, ozarkSun} from '../world/ozarkAtmosphere';
 import {replicaCloudBytes, replicaCloudVolumeBytes, replicaCloudVolumeSize} from '../world/replicaCloudAtlas';
@@ -164,6 +165,7 @@ function makeSky(software: boolean, replica: boolean) {
     aerialLoft: {value: 0}, aerialHaze: {value: new THREE.Color()},
     cloudRelief: {value: null as THREE.Texture | null}, canopyHumidity: {value: 0},
     cloudVolume: {value: null as THREE.Data3DTexture | null},
+    atmosphere: {value: null as THREE.Texture | null},
   };
   if (software) uniforms.art.value.minFilter = THREE.LinearMipmapNearestFilter;
   const material = new THREE.ShaderMaterial({
@@ -187,6 +189,7 @@ function makeSky(software: boolean, replica: boolean) {
       uniform float sunBlend, moonBlend, horizonBlend, cloudSun, cloudOpacity, drift;
       #ifdef REPLICA_CLOUD_VOLUME
         uniform sampler3D cloudVolume;
+        uniform sampler2D atmosphere;
         uniform float canopyHumidity;
       #elif defined(REPLICA_CLOUD_RELIEF)
         uniform sampler2D cloudRelief;
@@ -244,8 +247,12 @@ function makeSky(software: boolean, replica: boolean) {
         vec3 p = cameraPosition + dir * (first + mix(.24,.76,phase) * segment);
         vec3 color = vec3(0.);
         float transmission = 1.;
-        float silver = pow(max(0., sunDot) * .92 + .08, 10.);
-        vec3 skylight = mix(cloudBase * .58, cloud * .70, .60);
+        // A broad forward lobe lights the silver rim while the back of the
+        // cloud receives blue atmospheric light and a small ground bounce.
+        float spread = 1.38 - 1.22 * sunDot;
+        float forward = .49 * inversesqrt(spread * spread * spread);
+        vec3 blueSky = texture2D(atmosphere, vec2(.5, .84)).rgb;
+        vec3 skylight = mix(cloudBase * .47, blueSky, .31) + cloud * .18;
         float distanceDensity = 1. - smoothstep(760.,2350.,first);
         float level = min(1.35, log2(1. + first * .00065));
         for (int i = 0; i < 28; i++) {
@@ -257,7 +264,7 @@ function makeSky(software: boolean, replica: boolean) {
             float transmittedSun = exp(-sunDepth) * sunBlend;
             float extinction = exp(-opticalDepth);
             float haze = smoothstep(470., 3500., first + float(i) * segment);
-            vec3 lit = skylight + sunlight * transmittedSun * (.53 + silver * .35);
+            vec3 lit = skylight + sunlight * transmittedSun * (.49 + min(1.1, forward) * .45);
             color += transmission * (1. - extinction) * mix(lit, clearSky, haze * .72);
             transmission *= extinction;
             if (transmission < .018) break;
@@ -295,6 +302,20 @@ function makeSky(software: boolean, replica: boolean) {
         ${software ? 'if (abs(sunlightDot) > .99) sunlightDot = dot(normalize(ray), solar);' : ''}
         float altitude = min(height*1.46,1.);
         vec3 ink = mix(lower, upper, mix(sqrt(altitude),altitude,.45));
+        #ifdef REPLICA_CLOUD_VOLUME
+        vec3 direction = normalize(ray);
+        vec2 airUv = vec2(.5 + atan(direction.z, direction.x) * .159154943,
+          .5 + asin(clamp(direction.y, -.015, 1.)) * .318309886);
+        vec3 radiance = texture2D(atmosphere, airUv).rgb;
+        // Compress the visible solar halo without clipping its channels. The
+        // uncompressed values still light the scene through the environment.
+        ink = radiance / (1. + .48 * max(max(radiance.r, radiance.g), radiance.b));
+        // At flight height, the line of sight grazes the hazy boundary layer.
+        // Match its lower sky tint to the haze used by the distant ridges.
+        float flightHorizon = smoothstep(.02, .15, aerialLoft) *
+          (1. - smoothstep(.008, .15, direction.y));
+        ink = mix(ink, mix(lower, aerialHaze, .28), flightHorizon * .85);
+        #endif
         float horizonGlow = 0.;
         if (sunBlend > 0.) {
           float glow = max(0.,sunlightDot);
@@ -306,7 +327,11 @@ function makeSky(software: boolean, replica: boolean) {
           // quarter-degree-radius solar disc without HDR textures or raymarches.
           float aureole = glow8*glow8*glow2;
           float disc = smoothstep(.999975,.999992,sunlightDot);
+          #ifdef REPLICA_CLOUD_VOLUME
+          ink = mix(ink,sunlight,disc * sunBlend);
+          #else
           ink = mix(ink,sunlight,min(1.,aureole*.30 + horizonGlow*horizonBlend + disc)*sunBlend);
+          #endif
         }
         if (moonBlend > 0.) {
           float moon = smoothstep(.99994,.999976,-sunlightDot);
@@ -483,6 +508,7 @@ export class Weather {
   private daylight = 1;
   private activeRainSegments = 0;
   private replicaTier: RealismTier = 0;
+  private radiance?: ReplicaRadiance;
   private shortSunMap = false;
 
   constructor(scene: THREE.Scene, cameraLayer: number, software = false, private readonly replica = false) {
@@ -504,7 +530,7 @@ export class Weather {
     this.sun.castShadow = enabled;
   }
 
-  /** One small, cached map for the explicit Ultra software preset. */
+  /** One small, cached map for the explicit High and Ultra software presets. */
   softwareReplicaShadows(enabled: boolean) {
     const small = this.replica && enabled;
     if (small === this.shortSunMap) return;
@@ -533,6 +559,8 @@ export class Weather {
     delete mat.defines.REPLICA_CLOUD_RELIEF;
     if (tier >= 2) {
       this.sky.uniforms.cloudVolume.value ??= replicaCloudVolume();
+      this.radiance ??= new ReplicaRadiance();
+      this.sky.uniforms.atmosphere.value = this.radiance.texture;
       mat.defines.REPLICA_CLOUD_VOLUME = 1;
     } else if (tier === 1) {
       this.sky.uniforms.cloudRelief.value ??= replicaCloudArt();
@@ -547,6 +575,7 @@ export class Weather {
   get skyMesh() { return this.sky.mesh; }
   get sunDirection() { return this.solar; }
   get sunColor() { return this.sun.color; }
+  get replicaRadianceTexture() { return this.replicaTier >= 2 ? this.radiance?.texture : undefined; }
   get horizonColor() { return this.sky.uniforms.lower.value; }
   get zenithColor() { return this.sky.uniforms.upper.value; }
   get hazeColor() { return this.sky.uniforms.distant.value; }
@@ -634,11 +663,19 @@ export class Weather {
   }
 
   /** Match the weather sightline to the active flyover ring, independently of physics streaming. */
-  prepareReplicaFrame(camera: THREE.Camera, reach: number, airborne: boolean, groundY = 38, outdoor = true) {
-    if (!this.replica || !outdoor) return;
+  prepareReplicaFrame(camera: THREE.Camera, reach: number, airborne: boolean, groundY = 38, outdoor = true, time = this.elapsed) {
+    if (!this.replica) return;
+    if (this.replicaTier >= 2 && this.radiance && (outdoor || this.radiance.texture.version === 0)) {
+      this.radiance.update(this.solar, this.airCover, (outdoor ? camera.position.y : groundY) + 260, time);
+    }
+    if (!outdoor) return;
     const {near, far, loft} = replicaAtmosphere(reach, camera.position.y - groundY, this.airCover, airborne);
     this.fog.near = near;
     this.fog.far = far;
+    if (this.replicaTier >= 2 && this.radiance) {
+      this.fog.color.copy(this.sky.uniforms.lower.value).lerp(this.sky.uniforms.distant.value, .55 + this.night * .10);
+      this.fog.color.lerp(this.radiance.horizon, .33 - .22 * this.night);
+    }
     this.sky.uniforms.aerialLoft.value = loft;
     this.sky.uniforms.aerialHaze.value.copy(this.fog.color);
     if (this.shortSunMap && this.replicaTier >= 2) {
@@ -736,7 +773,7 @@ export class Weather {
     this.tint(this.hemi.groundColor, ground);
     if (detailed) this.hemi.color.lerp(replicaSkylight, this.daylight * .71);
     this.hemi.intensity = this.replica
-      ? (detailed ? .83 : .80) - this.night * .36 + this.airCover * .48
+      ? (detailed ? .66 : .80) - this.night * (detailed ? .28 : .36) + this.airCover * .48
       : 1.00 + this.night * .30 + this.airCover * .25;
     this.tint(this.sun.color, direct);
     if (glow > 0) this.sun.color.lerp(goldenSun, glow * .42);
@@ -747,7 +784,7 @@ export class Weather {
       // horizon cutoff covers the last of the visible disc through twilight.
       const airmass = 1 / (.11 + Math.max(0, altitude));
       const transmittance = Math.exp(-.20 * (airmass - 1));
-      solarEnergy = .22 * this.night + (detailed ? 4.36 : 3.58) * transmittance * smooth(altitude, -.022, .068);
+      solarEnergy = .22 * this.night + (detailed ? 4.55 : 3.58) * transmittance * smooth(altitude, -.022, .068);
     }
     this.sun.intensity = solarEnergy * (1 - this.airCover * .80);
     const side = altitude < -.16 ? -1 : 1;

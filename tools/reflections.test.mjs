@@ -134,10 +134,10 @@ function fakeRenderer() {
   };
 }
 
-function probeRig(budget) {
+function probeRig(budget, staggered = false) {
   const hides = [];
   const context = {scene: new Scene(), budget, baseUrl: '/', ground: () => 0, reducedMotion: () => false,
-    hideActors: hidden => hides.push(hidden)};
+    hideActors: hidden => hides.push(hidden), staggered};
   const probe = new m.LocalProbe(context);
   return {probe, hides, context};
 }
@@ -197,6 +197,33 @@ test('the capture point holds within its radius, follows past it and refreshes f
   assert.equal(probe.stats().fullRefreshes, 1);
   assert.equal(renderer.calls.filter(call => call.camera.isPerspectiveCamera).length, 6, 'a teleport redraws the whole cube');
   probe.dispose();
+});
+
+test('software captures one face per frame and publishes a complete cube after every cut', () => {
+  const base = m.realismBudget('ultra', true, false);
+  const {probe} = probeRig({...base, probe: {size: 64, facesPerFrame: .5, far: 82}}, true);
+  const renderer = fakeRenderer(), scene = new Scene();
+  function capture(x, previous) {
+    for (let frame = 0; frame < 12; frame++) {
+      renderer.calls.length = 0;
+      probe.update(renderer, scene, {x, y: 1.5, z: 0});
+      for (const pass of m.beforeWorld) pass(renderer, scene);
+      const copies = renderer.calls.filter(call => call.target?.isWebGLCubeRenderTarget);
+      assert.equal(copies.length, frame % 2);
+      assert.ok(copies.every(call => call.target.texture !== previous));
+      if (frame < 11) assert.equal(probe.texture, previous);
+    }
+    assert.notEqual(probe.texture, previous);
+    assert.equal(probe.texture.image[0].width, 64);
+    assert.deepEqual(probe.stats().center, [x, 1.5, 0]);
+  }
+  try {
+    capture(0, null);
+    capture(200, probe.texture);
+    assert.equal(probe.stats().facesRendered, 12);
+  } finally {
+    probe.dispose();
+  }
 });
 
 test('probe faces look along the cube axes and hide planar reflectors', () => {
