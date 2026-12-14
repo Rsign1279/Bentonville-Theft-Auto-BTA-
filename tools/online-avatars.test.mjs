@@ -31,7 +31,7 @@ test('v3 accepts only valid packed avatar integers on moves, deltas and player s
     assert.deepEqual(received({t: 'join', pl: {...player, av}}), {t: 'join', pl: {...player, av}});
   }
   assert.deepEqual(received({t: 'join', pl: player}), {t: 'join', pl: player});
-  for (const av of [-1, 1.5, '1', null, {}, 4, 1 << 13, (1 << 13) + 1]) {
+  for (const av of [-1, 1.5, '1', null, {}, 4, 1 << 14, (1 << 14) + 1]) {
     assert.equal(client({t: 'st', s: 1, av}), null, JSON.stringify(av));
     assert.equal(received({t: 'd', p: 2, av}), null, JSON.stringify(av));
     assert.equal(received({t: 'join', pl: {...player, av}}), null, JSON.stringify(av));

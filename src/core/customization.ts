@@ -1,3 +1,5 @@
+import {avatarChoices, FIRST_SHOP_OUTFIT} from '../entities/avatars'
+
 /** Preset ordering is part of the protocol and stored inventory. Append future choices. */
 export const cosmeticKinds = ['theme', 'paint', 'decal'] as const
 export type CosmeticKind = typeof cosmeticKinds[number]
@@ -39,3 +41,18 @@ export const cosmeticBySku = (sku: unknown) => customizationCatalog.find(item =>
 export const getCosmetic = (kind: CosmeticKind, preset: number) => customizationCatalog.find(item => item.kind === kind && item.preset === preset)
 export const isCosmeticPreset = (kind: CosmeticKind, value: unknown): value is number =>
   value === 0 || (typeof value === 'number' && Number.isInteger(value) && !!getCosmetic(kind, value))
+
+/** Town Shop avatar outfits. They are not a protocol "style": they travel in the avatar ID the
+ * movement packets already carry, and `preset` is the outfit index inside that ID. Skus are
+ * stored inventory, so append only. Earned currency only; there is no real-money path. */
+export type OutfitItem = {sku: number; name: string; kind: 'outfit'; preset: number; currency: Currency; cost: number}
+const outfitPrices: readonly [Currency, number][] = [
+  ['tickets', 40], ['tickets', 40], ['stamps', 4], ['tickets', 60], ['stamps', 5], ['stamps', 6],
+]
+export const outfitCatalog: readonly OutfitItem[] = outfitPrices.map(([currency, cost], i) => ({
+  sku: 101 + i, name: avatarChoices.outfit[FIRST_SHOP_OUTFIT + i].label, kind: 'outfit' as const,
+  preset: FIRST_SHOP_OUTFIT + i, currency, cost,
+}))
+export type ShopItem = CosmeticItem | OutfitItem
+export const shopItemBySku = (sku: unknown): ShopItem | undefined => cosmeticBySku(sku) ?? outfitCatalog.find(item => item.sku === sku)
+export const outfitByPreset = (preset: unknown) => outfitCatalog.find(item => item.preset === preset)

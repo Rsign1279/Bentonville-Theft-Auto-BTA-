@@ -2,8 +2,8 @@
  * online menu, so single-player never downloads or runs any of this. */
 import type * as T from 'three'
 import type {Models} from '../entities/models'
-import {avatarAppearance, isAvatarId} from '../entities/avatars'
-import {cosmeticBySku, getCosmetic, isCosmeticPreset, vehiclePaints, type CosmeticKind, type WalletView} from '../core/customization'
+import {avatarAppearance, avatarOutfit, freeAvatar, isAvatarId, isShopOutfit, withAvatarOutfit} from '../entities/avatars'
+import {shopItemBySku, getCosmetic, outfitByPreset, isCosmeticPreset, vehiclePaints, type CosmeticKind, type WalletView} from '../core/customization'
 import {CoopHeist, type PartnerBoardView} from '../systems/coop'
 import type {GameBridge, OnlineRuntime} from './bridge'
 import {ONLINE_URL} from './config'
@@ -140,7 +140,10 @@ class Runtime implements OnlineRuntime {
       coop: (_from, m) => this.transport?.deliver(m),
       story: m => this.storyLink?.deliver(m),
       style: (pid, kind, preset, failure) => this.styleChanged(pid, kind, preset, failure),
-      welcomed: () => { this.storyLink?.welcomed(); this.applyAvatar(); this.applyCosmetics() },
+      welcomed: () => {
+        this.storyLink?.welcomed(); this.applyAvatar(); this.applyCosmetics()
+        if (!this.wallet && isShopOutfit(avatarOutfit(this.avatarId)) && this.profiles.has) void this.refreshWallet()
+      },
       joined: () => this.storyLink?.joined(),
       left: (pid, pose) => this.storyLink?.left(pid, pose),
     }, {map: this.game.map?.(), profileToken: () => this.profiles.token()})
@@ -202,16 +205,26 @@ class Runtime implements OnlineRuntime {
     this.heist.session.sendIntent('me', {type: 'symbol', symbol})
   }
 
-  private applyAvatar() { this.game.avatar?.(avatarAppearance(this.avatarId)) }
+  /** A Town Shop outfit is worn only while the loaded wallet shows it owned (the server checks too). */
+  private effectiveAvatar() {
+    const outfit = avatarOutfit(this.avatarId), item = outfitByPreset(outfit)
+    return !isShopOutfit(outfit) || (item && this.profiles.has && this.wallet?.owned.includes(item.sku)) ? this.avatarId : freeAvatar(this.avatarId)
+  }
+
+  private applyAvatar() { this.game.avatar?.(avatarAppearance(this.effectiveAvatar())) }
+
+  private syncAvatar() {
+    if (!this.session?.open) return
+    this.applyAvatar()
+    this.session.sendState(this.readPose())
+  }
 
   private selectAvatar(id: number) {
     if (!isAvatarId(id)) return
     writeAvatarSelection(safeStorage(), id)
     if (id === this.avatarId) return
     this.avatarId = id
-    if (!this.session?.open) return
-    this.applyAvatar()
-    this.session.sendState(this.readPose())
+    this.syncAvatar()
   }
 
   private cosmeticSelection() {
@@ -234,7 +247,19 @@ class Runtime implements OnlineRuntime {
     }
   }
 
-  private equipCosmetic(kind: CosmeticKind, preset: number) {
+  private wearOutfit(preset: number) {
+    const item = outfitByPreset(preset)
+    if (preset !== 0 && !item) return false
+    if (item && !this.wallet?.owned.includes(item.sku)) { this.shopNotice = styleErrors.owned; return false }
+    const id = withAvatarOutfit(this.avatarId, preset)
+    if (id === null) return false
+    this.selectAvatar(id)
+    this.shopNotice = item ? `${item.name} outfit applied.` : 'Original outfit restored.'
+    return true
+  }
+
+  private equipCosmetic(kind: CosmeticKind | 'outfit', preset: number) {
+    if (kind === 'outfit') return this.wearOutfit(preset)
     const s = this.session, item = getCosmetic(kind, preset)
     if (!isCosmeticPreset(kind, preset)) return false
     if (!s?.open) this.shopNotice = 'Join a lobby to apply a style.'
@@ -248,7 +273,7 @@ class Runtime implements OnlineRuntime {
 
   private async refreshWallet(sku?: number) {
     if (this.shopBusy) return
-    const item = cosmeticBySku(sku)
+    const item = shopItemBySku(sku)
     if (sku !== undefined && !item) return
     const token = this.profiles.token()
     if (!token) {
@@ -269,6 +294,7 @@ class Runtime implements OnlineRuntime {
       }
       if (result.ok) {
         this.wallet = result.wallet
+        this.syncAvatar()
         if (item) this.shopNotice = `${item.name} is yours.`
       } else this.shopNotice = result.message
     } catch { this.shopNotice = 'The shop is temporarily unavailable. Try again in a moment.' }
@@ -354,7 +380,7 @@ class Runtime implements OnlineRuntime {
     if (p.vehicle && !l.k) l.k = 1
     l.a = Math.max(0, ANIMS.indexOf(p.anim))
     l.l = Math.max(0, LEADS.indexOf(p.lead as typeof LEADS[number]))
-    l.av = l.l < 2 ? this.avatarId : 0
+    l.av = l.l < 2 ? this.effectiveAvatar() : 0
     return l
   }
 

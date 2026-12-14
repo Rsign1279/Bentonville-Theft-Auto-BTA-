@@ -1,4 +1,4 @@
-import {cosmeticBySku, type WalletView} from '../../src/core/customization'
+import {shopItemBySku, type WalletView} from '../../src/core/customization'
 import type {Credit, ProfileRef} from './lobbyCore'
 import type {Db, DbStatement} from './profiles'
 
@@ -17,14 +17,14 @@ export async function readWallet(db: Db, who: ProfileRef): Promise<WalletView | 
     + 'FROM profiles p LEFT JOIN profile_wallets w ON w.profile_id = p.id WHERE p.id = ?1 AND p.tv = ?2',
   ).bind(who.id, who.tv).first<WalletRow>()
   if (!row) return null
-  const owned = (JSON.parse(row.owned) as unknown[]).flatMap(sku => cosmeticBySku(sku)?.sku ?? []).sort((a, b) => a - b)
+  const owned = (JSON.parse(row.owned) as unknown[]).flatMap(sku => shopItemBySku(sku)?.sku ?? []).sort((a, b) => a - b)
   return {tickets: row.tickets, stamps: row.stamps, owned}
 }
 
 /** Identity, affordability and ownership are checked by the write itself. The trigger debits
  * only on a new purchase, in the same SQLite statement, even when requests race or retry. */
 export async function purchaseCosmetic(db: Db, who: ProfileRef, sku: unknown): Promise<PurchaseResult> {
-  const item = cosmeticBySku(sku)
+  const item = shopItemBySku(sku)
   if (!item) return {error: 'invalid-sku'}
   const tickets = item.currency === 'tickets' ? item.cost : 0
   const stamps = item.currency === 'stamps' ? item.cost : 0

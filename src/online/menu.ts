@@ -3,9 +3,9 @@
  * Every string shown to players is either written here or a server-generated name; nothing
  * typed by another player is ever shown. */
 import './online.css'
-import {avatarChoices, decodeAvatar, defaultAvatarOptions, encodeAvatar, type AvatarOptions} from '../entities/avatars'
+import {avatarChoices, decodeAvatar, defaultAvatarOptions, encodeAvatar, isShopOutfit, type AvatarOptions} from '../entities/avatars'
 import {
-  cosmeticBySku, cosmeticKinds, customizationCatalog, isCosmeticPreset, lobbyThemes, vehicleDecals, vehiclePaints,
+  shopItemBySku, cosmeticKinds, outfitByPreset, outfitCatalog, type OutfitItem, customizationCatalog, isCosmeticPreset, lobbyThemes, vehicleDecals, vehiclePaints,
   type CosmeticItem, type CosmeticKind, type Currency, type WalletView,
 } from '../core/customization'
 import type {ProfileClient, ProfileView} from './profile'
@@ -29,7 +29,7 @@ export type MenuActions = {
   avatar(id: number): void
   openShop(): void
   cosmeticBuy(sku: number): void
-  cosmeticEquip(kind: CosmeticKind, preset: number): void
+  cosmeticEquip(kind: CosmeticKind | 'outfit', preset: number): void
   storyStart?(index: number, recover?: boolean): void
   storySeat?(lead: number): void
   storyRelease?(): void
@@ -69,13 +69,22 @@ const shopGroups = [
   {kind: 'theme', heading: 'Lobby themes', name: lobbyThemes[0].name},
   {kind: 'paint', heading: 'Vehicle paints', name: vehiclePaints[0].name},
   {kind: 'decal', heading: 'Vehicle decals', name: vehicleDecals[0].name},
+  {kind: 'outfit', heading: 'Avatar outfits', name: avatarChoices.outfit[0].label},
 ] as const
-type ShopItem = CosmeticItem | {name: string; kind: CosmeticKind; preset: 0}
+type ShopRow = CosmeticItem | OutfitItem | {name: string; kind: CosmeticKind | 'outfit'; preset: 0}
+const ownsOutfit = (wallet: WalletView | null, outfit: number) => {
+  const item = outfitByPreset(outfit)
+  return !isShopOutfit(outfit) || (!!item && !!wallet?.owned.includes(item.sku))
+}
 
 const hex = (color: number) => `#${color.toString(16).padStart(6, '0')}`
 
-function shopSample({kind, preset}: ShopItem) {
+function shopSample({kind, preset}: ShopRow) {
   let colors = ''
+  if (kind === 'outfit') {
+    const outfit = avatarChoices.outfit[preset] ?? avatarChoices.outfit[0]
+    colors = `--bta-sample-color:${hex(outfit.jacket)};--bta-sample-accent:${hex(outfit.cap)}`
+  }
   if (kind === 'theme') {
     const theme = lobbyThemes[preset] ?? lobbyThemes[0]
     colors = `--bta-sample-color:${theme.surface};--bta-sample-accent:${theme.accent}`
@@ -182,7 +191,7 @@ export class OnlineMenu {
       const field = avatarFields.find(([key]) => key === control.dataset.avatarField)?.[0]
       if (!field) return
       const draft = {...this.avatarDraft, [field]: Number(control.value)}
-      if (encodeAvatar(draft) === null) return
+      if (encodeAvatar(draft) === null || !ownsOutfit(this.profiles?.has ? this.view().wallet : null, draft.outfit)) return
       this.avatarDraft = draft
       const preview = this.root.querySelector('[data-avatar-preview]')
       if (preview) preview.innerHTML = avatarPreview(draft)
@@ -217,12 +226,14 @@ export class OnlineMenu {
         const code = this.root.querySelector<HTMLInputElement>('input[name="code"]')
         if (code) this.prefill = code.value
         this.avatarDraft = {...(decodeAvatar(this.view().avatarId) ?? defaultAvatarOptions)}
+        // Owned Town Shop outfits unlock in the editor once the wallet is known.
+        if (!this.view().wallet && this.profiles?.has) this.actions.openShop()
         this.render(true)
         this.root.querySelector<HTMLElement>('[data-avatar-field]')?.focus({preventScroll: true})
         return
       }
       case 'avatarApply': {
-        const id = this.avatarDraft && encodeAvatar(this.avatarDraft)
+        const id = this.avatarDraft && ownsOutfit(this.profiles?.has ? this.view().wallet : null, this.avatarDraft.outfit) ? encodeAvatar(this.avatarDraft) : null
         if (id !== null) this.finishAvatar(id)
         return
       }
@@ -240,12 +251,17 @@ export class OnlineMenu {
       case 'shopClose': this.cancelShop(); return
       case 'cosmeticBuy': {
         const sku = Number(el?.dataset.shopBuy)
-        if (this.shopOpen && cosmeticBySku(sku)) this.actions.cosmeticBuy(sku)
+        if (this.shopOpen && shopItemBySku(sku)) this.actions.cosmeticBuy(sku)
         return
       }
       case 'cosmeticEquip': {
-        const kind = cosmeticKinds.find(choice => choice === el?.dataset.shopEquip)
         const preset = Number(el?.dataset.preset)
+        if (this.shopOpen && el?.dataset.shopEquip === 'outfit' && (preset === 0 || outfitByPreset(preset))) {
+          this.actions.cosmeticEquip('outfit', preset)
+          this.render()
+          return
+        }
+        const kind = cosmeticKinds.find(choice => choice === el?.dataset.shopEquip)
         if (this.shopOpen && kind && isCosmeticPreset(kind, preset)) {
           this.actions.cosmeticEquip(kind, preset)
           this.render()
@@ -484,12 +500,13 @@ export class OnlineMenu {
     return `${heading}<b>${esc(title)}${status}</b>${controls}</section>`
   }
 
-  private avatarHtml(head: string, draft: AvatarOptions) {
+  private avatarHtml(head: string, draft: AvatarOptions, wallet: WalletView | null) {
     const fields = avatarFields.map(([key, label]) => {
       const id = `bta-avatar-${key}`
-      const options = avatarChoices[key].map((choice, index) =>
-        `<option value="${index}"${draft[key] === index ? ' selected' : ''}>${esc(choice.label)}</option>`,
-      ).join('')
+      const options = avatarChoices[key].map((choice, index) => {
+        const locked = key === 'outfit' && !ownsOutfit(wallet, index)
+        return `<option value="${index}"${draft[key] === index ? ' selected' : ''}${locked ? ' disabled' : ''}>${esc(choice.label)}${locked ? ' (Town Shop)' : ''}</option>`
+      }).join('')
       return `<label for="${id}">${label}<select id="${id}" data-avatar-field="${key}">${options}</select></label>`
     }).join('')
     return `${head}<section data-avatar-editor>
@@ -503,12 +520,13 @@ export class OnlineMenu {
     </section></div>`
   }
 
-  private shopItem(item: ShopItem, v: MenuView, wallet: WalletView | null) {
+  private shopItem(item: ShopRow, v: MenuView, wallet: WalletView | null) {
     const id = `bta-shop-${item.kind}-${item.preset}`
     const earnable = 'sku' in item
     const owned = !earnable || !!wallet?.owned.includes(item.sku)
     const liveTheme = !!v.session?.open && item.kind === 'theme'
-    const selected = liveTheme ? v.lobbyTheme === item.preset
+    const selected = item.kind === 'outfit' ? (decodeAvatar(v.avatarId)?.outfit ?? 0) === item.preset
+      : liveTheme ? v.lobbyTheme === item.preset
       : item.kind !== 'theme' && v.cosmeticSelection[item.kind] === item.preset
     const status = selected ? (liveTheme ? 'Current lobby theme' : 'Equipped')
       : owned ? (earnable ? 'Owned' : 'Included') : ''
@@ -518,6 +536,8 @@ export class OnlineMenu {
     if (earnable && !owned) {
       const disabled = busy || !wallet || wallet[item.currency] < item.cost
       control = button('cosmeticBuy', 'Buy', ` id="${id}-action" aria-label="Buy ${esc(item.name)}" data-shop-buy="${item.sku}"${disabled ? ' disabled' : ''}`)
+    } else if (!selected && item.kind === 'outfit') {
+      control = button('cosmeticEquip', 'Wear', ` id="${id}-action" aria-label="Wear ${esc(item.name)}" data-shop-equip="outfit" data-preset="${item.preset}"${busy ? ' disabled' : ''}`)
     } else if (!selected && v.session?.open && (!earnable || v.session.profile) && (item.kind !== 'theme' || v.session.isHost)) {
       const verb = item.kind === 'theme' ? 'Apply' : 'Equip'
       control = button('cosmeticEquip', verb, ` id="${id}-action" aria-label="${verb} ${esc(item.name)}" data-shop-equip="${item.kind}" data-preset="${item.preset}"${busy ? ' disabled' : ''}`)
@@ -533,7 +553,7 @@ export class OnlineMenu {
       `<div><dt>${currencies[currency].many}</dt><dd data-shop-balance="${currency}">${wallet?.[currency] ?? '—'}</dd></div>`,
     ).join('')
     const groups = shopGroups.map(({kind, heading, name}) => {
-      const items: ShopItem[] = [{kind, name, preset: 0}, ...customizationCatalog.filter(item => item.kind === kind)]
+      const items: ShopRow[] = [{kind, name, preset: 0}, ...(kind === 'outfit' ? outfitCatalog : customizationCatalog.filter(item => item.kind === kind))]
       return `<section class="bta-shop-group"><h3>${heading}</h3>${kind === 'theme' && !v.session?.isHost
         ? '<p class="bta-profile-small">The host can apply an owned theme to the lobby.</p>' : ''}
         <ul>${items.map(item => this.shopItem(item, v, wallet)).join('')}</ul></section>`
@@ -561,7 +581,7 @@ export class OnlineMenu {
       style="--bta-lobby-accent:${theme.accent};--bta-lobby-surface:${theme.surface};--bta-lobby-highlight:${theme.highlight}"` : ''
     const head = `<div class="bta-online-card"${themeAttrs}><div class="bta-kicker">Play online</div>`
     if (this.recovery) return this.recoveryHtml(head, this.recovery)
-    if (this.avatarDraft) return this.avatarHtml(head, this.avatarDraft)
+    if (this.avatarDraft) return this.avatarHtml(head, this.avatarDraft, this.profiles?.has ? v.wallet : null)
     if (this.shopOpen) return this.shopHtml(head, v)
     if (v.busy) return `${head}<h2>${esc(v.busy)}</h2><p>Hang tight…</p>${button('back', 'Cancel')}</div>`
     if (!s || !s.open && s.status === 'closed') {

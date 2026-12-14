@@ -26,7 +26,7 @@ test('avatar IDs pack stable fields and round trip exactly across the full numer
   assert.equal(decodeAvatar(0), null);
 
   const nonzero = new Set();
-  for (let id = 1; id <= 8192; id++) {
+  for (let id = 1; id <= 16384; id++) {
     const selection = decodeAvatar(id);
     assert.equal(isAvatarId(id), !!selection);
     if (!selection) continue;
@@ -38,14 +38,14 @@ test('avatar IDs pack stable fields and round trip exactly across the full numer
 });
 
 test('avatar codec rejects non-integers, unknown bits, and unassigned preset indexes', () => {
-  const fields = [['body', 0, 2], ['face', 2, 2], ['hair', 4, 3], ['skin', 7, 3], ['outfit', 10, 3]];
+  const fields = [['body', 0, 2], ['face', 2, 2], ['hair', 4, 3], ['skin', 7, 3], ['outfit', 10, 4]];
   for (const [name, bit, width] of fields) {
     for (let option = avatarChoices[name].length; option < (1 << width); option++) {
       assert.equal(isAvatarId(1 + (option << bit)), false, name + ' unused bits');
       assert.equal(encodeAvatar({...defaultAvatarOptions, [name]: option}), null, name + ' unknown option');
     }
   }
-  for (const id of [-1, .5, 8193, 2 ** 32 + 1, Infinity, NaN, '258', true, null, undefined, {}, [258]]) {
+  for (const id of [-1, .5, 16385, 2 ** 32 + 1, Infinity, NaN, '258', true, null, undefined, {}, [258]]) {
     assert.equal(isAvatarId(id), false);
     assert.equal(avatarAppearance(id), null);
   }
