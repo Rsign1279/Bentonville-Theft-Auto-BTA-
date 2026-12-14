@@ -163,6 +163,13 @@ export class RegionalWater {
     return true
   }
 
+  /** Launch the gear modes on a body supplied by the streamed replica. */
+  launchAt(mode:WaterMode,body:WaterBody|undefined,water:WaterAccess,resume:WaterAccess){
+    if(this.mode||!body||body.room||waterMargin(body,water.x,water.z)<=0)return false
+    this.begin(mode,body,{...water,y:body.surface,speed:0,stroke:0,roll:0,freestyle:0},resume)
+    return true
+  }
+
   private begin(mode: WaterMode, body: WaterBody, pose: WaterPose, resume: WaterAccess) {
     this.mode = mode
     this.body = body
@@ -336,7 +343,7 @@ export class RegionalWater {
     }
 
     if (craft) {
-      const radius = lakeRadius(pose.x, pose.z)
+      const radius = body.shape.kind==='sampled'?0:lakeRadius(pose.x, pose.z)
       if (radius > craftMargin) {
         pose.x = northLake.x + (pose.x - northLake.x) * craftMargin / radius
         pose.z = northLake.z + (pose.z - northLake.z) * craftMargin / radius

@@ -35,3 +35,28 @@ node tools/verify-replica-parked.mjs
 ```
 
 Candidate release requires distributable sources, full browser acceptance for both maps and native-GPU performance evidence. The current archive is local because the original municipal-derivative license is unconfirmed. Remaining practical checks include full manual replay of every replica exhibition race and campaign checkpoint and a complete high-altitude traversal across the sparse edge tiles.
+
+## Measured performance
+
+One sequential Chromium pass used SwiftShader, the Low preset, a 960 × 540 viewport, and 384 × 216 internal rendering. The sample used 72 animation frames per scene. The baseline was `f5ea15f`. Each build used the Square spawn and a normal throttle-driven run from its own starter Courier. The two streets have different geometry and the cars traveled 166 m on main and 115 m on the replica during the sampling runs.
+
+| Scene | Main mean / p95 | Replica mean / p95 | End-of-sample draws and triangles, main → replica |
+| --- | ---: | ---: | ---: |
+| Square on foot | 218.7 / 583.2 ms | 83.1 / 233.3 ms | 49 / 22,758 → 81 / 76,647 |
+| Square driving | 91.7 / 200.1 ms | 116.2 / 266.7 ms | 24 / 5,998 → 63 / 48,226 |
+
+The replica's drive averaged 24.5 ms slower and had a p95 66.6 ms higher in that software run. These measurements include software-driver and scheduler overhead. Native GPU WebGL could not initialize on the test machine. Separately, the three fixed-camera forest geometry estimates reduced approximately 1.51–1.53 million submitted triangles to 72,504–95,693 with pooled foliage LOD and software cell culling.
+
+The original-map CPU harness completed its full preset run on main and its Low-software run on the integration worktree. That harness exercises the original authored map with mock GL. It supplements the Chromium samples above.
+
+## Verification coverage
+
+| Check | Result |
+| --- | --- |
+| Package integrity and entrance approaches | SHA-256 and tile hashes verified. The portal sweep found clear approaches at all 19,367 exported entries. |
+| Flight in Chromium | XNA and Thaden parking, takeover, taxi, takeoff, landing and exit. The flying Courier returned to road drive after landing with the final X binding. |
+| Interiors in Chromium | Both high school classrooms, pool access and pool swimming. The separate archived lake run reached 1.17 m below the surface and returned to dry ground. |
+| Replica street input and mapped jobs | Chromium collected the blaster and a glow pulse triggered one wanted star. A rendered parked takeover paid $65 and triggered one star. Native checks covered all 22 checkpoints across nine side jobs. |
+| Invite-only multiplayer | 122 online source checks and eight Chromium/Workerd checks. Matching-room visuals, generated peer labels, exterior isolation, quick chat and removal passed. |
+| Original map | 16 Chromium smoke checks and successful legacy delivery, Greenway Sprint and supervised gallery drill, including contract save/continue. |
+| Renderer and CPU tools | `verify:gpu` ran its software path. Native WebGL did not initialize. The original-map CPU harness completed. |

@@ -23,7 +23,7 @@ export function projectReplicaPoint<T extends Point>(point:T):T {
 // Driving checkpoints follow exported lanes. The festival uses the Square and plaza,
 // with original dressing in surveyed open spaces for the fictional repair shop and dock.
 const detourCoordinates = {
-  garageCenter:[390,-683], garage:[390,-690,0], vanBay:[390,-695,-Math.PI/2],
+  garageCenter:[390,-683], garage:[390,-690,0], vanBay:[390,-695,Math.PI/4],
   garageRoad:[430.99,-670.03], finish:[396,-695], casePickup:[555,-909],
   reroute:[794,-917.97], deliveryTurn:[968.07,-609.61], loadingBay:[1465,-53],
   loadingApron:[1465,-46], dockRoad:[1438.01,-1.06], southMarket:[1205.01,-13.5],

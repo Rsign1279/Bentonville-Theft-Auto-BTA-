@@ -69,7 +69,8 @@ export interface Options {
   prepareModel?:(scene:THREE.Group,lod:Resident['lod'])=>void;
 }
 export type Resident = {
-  lod:'near'|'far'; scene:THREE.Group; data?:Navigation; colliders:Map<string,RAPIER.Collider>; bed?:THREE.Mesh;
+  lod:'near'|'far'; scene:THREE.Group; data?:Navigation; colliders:Map<string,RAPIER.Collider>; bed?:THREE.Group;
+  sourceSurfaceNodes?:[THREE.Object3D,boolean][];
 };
 type ParkedTile = {
   points:Float32Array;
@@ -352,9 +353,15 @@ export class BentonvilleStream {
       }
       this.options.prepareModel?.(scene,lod);
       if(data){
-        const bed=buildReplicaWaterBed(data.water);
-        if(bed){bed.visible=this.showWaterBeds;scene.add(bed);current.bed=bed;}
+        const bed=buildReplicaWaterBed(data.water,this.manifest.origin,this.manifest.size);
+        if(bed){scene.add(bed);current.bed=bed;}
       }
+      current.sourceSurfaceNodes=[];
+      scene.traverse(node=>{
+        if(/^(?:Terrain(?:[ _]|$)|water[ _]\d+(?:[ _]|$)|Surface[ _]ripples(?:[ _]|$))/i.test(node.name))
+          current.sourceSurfaceNodes!.push([node,node.visible]);
+      });
+      this.showBed(current,this.showWaterBeds);
       for(const [kind,{points,faces}] of meshes??[]){
         const desc=RAPIER.ColliderDesc.trimesh(points,faces,
           RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES | RAPIER.TriMeshFlags.DELETE_DEGENERATE_TRIANGLES);
@@ -481,7 +488,12 @@ export class BentonvilleStream {
   setWaterBedsVisible(visible:boolean){
     if(visible===this.showWaterBeds)return;
     this.showWaterBeds=visible;
-    for(const tile of this.live.values())if(tile.bed)tile.bed.visible=visible;
+    for(const tile of this.live.values())this.showBed(tile,visible);
+  }
+
+  private showBed(tile:Resident,submerged:boolean){
+    if(tile.bed)tile.bed.visible=submerged;
+    for(const [node,visible] of tile.sourceSurfaceNodes??[])node.visible=visible&&!submerged;
   }
 
   waterAt(x:number,z:number,interior?:number){

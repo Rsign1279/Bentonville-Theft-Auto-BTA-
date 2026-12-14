@@ -22,7 +22,7 @@ async function compare(browser,which,url,map){
     address.searchParams.set('verify','');
     address.searchParams.set('map',map);
     address.searchParams.set('quality',preset);
-    await page.goto(address,{waitUntil:'domcontentloaded',timeout:120_000});
+    await page.goto(address.href,{waitUntil:'domcontentloaded',timeout:120_000});
     await page.locator('[data-action=new]').click({timeout:120_000});
     await page.waitForFunction(()=>window.__game.debug().screen==='playing',null,{timeout:120_000});
     const isReplica=map==='replica';

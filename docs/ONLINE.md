@@ -290,6 +290,18 @@ earn currency by themselves. Deleting the anonymous profile removes the wallet a
 
 ## Run it locally
 
+From the game repository root, run the replica browser smoke after installing the game
+and Worker dependencies and staging the replica package.
+
+```sh
+node tools/verify-replica-online.mjs
+```
+
+The command checks the pinned package, starts Vite and a local Miniflare Worker, and opens
+two isolated Chromium contexts. It checks the invite, walking, preset chat, shared and
+separate room visibility, and host removal. Set `CHROMIUM_PATH` to use a system Chromium.
+The check uses a local in-memory Worker without profiles or production credentials.
+
 ```bash
 npm ci                      # game
 npm run server:install      # server (wrangler + workers types; local only, no account)

@@ -102,6 +102,7 @@ export type PhoneStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
 export interface PhoneOptions {
   storage?: PhoneStorage | null
+  saveKey?: string
   introDelay?: number
   ringSeconds?: number
 }
@@ -173,8 +174,10 @@ export class Phone {
   private elapsed = 0
   private sequence = 0
   private hour = 16.15
+  private readonly saveKey: string
 
   constructor(options: PhoneOptions = {}) {
+    this.saveKey=options.saveKey??phoneSaveKey
     this.storage = options.storage === undefined
       ? (typeof localStorage === 'undefined' ? null : localStorage)
       : options.storage
@@ -249,7 +252,7 @@ export class Phone {
         objective: this.data.objective, complete: this.data.flags.has('story.complete'),
         log: this.data.journal.map(j => ({ ...j })),
       },
-      saveKey: phoneSaveKey,
+      saveKey: this.saveKey,
     }
   }
 
@@ -288,7 +291,7 @@ export class Phone {
     this.elapsed = 0
     this.sequence = 0
     if (options.clearSave !== false) {
-      try { this.storage?.removeItem(phoneSaveKey) } catch { /* storage can be unavailable */ }
+      try { this.storage?.removeItem(this.saveKey) } catch { /* storage can be unavailable */ }
     }
     if (options.ring !== false) this.schedule(introScript, this.introDelay)
     this.emit({ type: 'change' })
@@ -541,7 +544,7 @@ export class Phone {
   persist(): boolean {
     if (!this.storage) return false
     try {
-      this.storage.setItem(phoneSaveKey, JSON.stringify(this.save()))
+      this.storage.setItem(this.saveKey, JSON.stringify(this.save()))
       return true
     } catch { return false }
   }
@@ -557,7 +560,7 @@ export class Phone {
   private read(): PhoneSave | null {
     if (!this.storage) return null
     try {
-      const raw = this.storage.getItem(phoneSaveKey)
+      const raw = this.storage.getItem(this.saveKey)
       return raw ? this.validate(JSON.parse(raw)) : null
     } catch { return null }
   }

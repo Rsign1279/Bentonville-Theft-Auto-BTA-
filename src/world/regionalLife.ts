@@ -195,8 +195,19 @@ const habitats = [
   { kind: 'fish', x: -414, z: -1331, span: 5.8, phase: 4.2 },
 ] as const satisfies readonly Habitat[]
 
-export function wildlifePoses(time: number, x: number, z: number, daylight: boolean, sample: (kind: Species, pose: Pose) => void) {
-  for (const { kind, x: originX, z: originZ, span, phase } of habitats) {
+const replicaHabitats = [
+  {kind:'birds',x:-251,z:1331,span:28,phase:.4},
+  {kind:'birds',x:-286,z:1304,span:24,phase:.9},
+  {kind:'deer',x:-296,z:1320,span:4,phase:1.1},
+  {kind:'squirrels',x:-277,z:1305,span:2.5,phase:2.1},
+  {kind:'fish',x:-261,z:1320,span:4.3,phase:1.1},
+  {kind:'fish',x:-253,z:1325,span:5.2,phase:2.1},
+  {kind:'fish',x:-250,z:1316,span:3.4,phase:4.2},
+] as const satisfies readonly Habitat[]
+
+export function wildlifePoses(time: number, x: number, z: number, daylight: boolean,
+  sample: (kind: Species, pose: Pose) => void, locations:readonly Habitat[]=habitats) {
+  for (const { kind, x: originX, z: originZ, span, phase } of locations) {
     // Distant groups never construct instance matrices.
     const radius = span + (kind === 'birds' ? 95 : kind === 'fish' ? 25 : 61)
     if ((x - originX) ** 2 + (z - originZ) ** 2 > radius ** 2 || !daylight && (kind === 'birds' || kind === 'squirrels')) continue
@@ -286,6 +297,7 @@ function wildlifeGeometry(kind: Species) {
 export type ReplicaTransitOptions = {
   navigation():Navigation|undefined
   ground(x:number,z:number):number|undefined
+  water?(x:number,z:number):number|undefined
 }
 
 export class RegionalLife {
@@ -352,7 +364,20 @@ export class RegionalLife {
           if(y!==undefined)this.place(this.signs, { x: stop.x, y: y+.03, z: stop.z, yaw: 0, pitch: 0, roll: 0 })
         }
       }
-      if(!this.replica)wildlifePoses(time, x, z, hour > 5.5 && hour < 20.5, (kind, pose) => this.place(this.wildlife[kind], pose))
+      const availability=this.replica
+      wildlifePoses(time,x,z,hour>5.5&&hour<20.5,(kind,pose)=>{
+        if(!availability){this.place(this.wildlife[kind],pose);return}
+        const surface=availability.water?.(pose.x,pose.z)
+        const ground=availability.ground(pose.x,pose.z)
+        if(kind==='fish'){
+          if(surface===undefined)return
+          pose.y+=surface-1.1
+        }else{
+          if(ground===undefined||(kind!=='birds'&&surface!==undefined&&surface+.05>ground))return
+          pose.y+=ground
+        }
+        this.place(this.wildlife[kind],pose)
+      },availability?replicaHabitats:undefined)
     }
     for (const mesh of this.batches) {
       mesh.visible = mesh.count > 0

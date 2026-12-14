@@ -1,8 +1,8 @@
 export type TrainingPoint = {x: number; z: number}
 export type TrainingActor = TrainingPoint & {yaw: number; onFoot: boolean; aiming: boolean; quiet: boolean}
 
-export const regionalTrainingSite = {name: 'Coler Trail Skills', x: -895, z: 982}
-const centre = {x: -895, z: 970}
+export type TrainingSite = TrainingPoint & {name: string}
+export const regionalTrainingSite:TrainingSite = {name: 'Coler Trail Skills', x: -895, z: 982}
 const duration = 50
 const arenaRadius = 25
 const rewards = 115
@@ -49,10 +49,10 @@ const sq = (n: number) => n * n
 const distance = (a: TrainingPoint, b: TrainingPoint) => Math.hypot(a.x - b.x, a.z - b.z)
 const usable = (actor: TrainingActor) => actor.quiet && actor.onFoot &&
   Number.isFinite(actor.x) && Number.isFinite(actor.z) && Number.isFinite(actor.yaw)
-const inside = (actor: TrainingActor) => usable(actor) && distance(actor, centre) <= arenaRadius
+const inside = (actor: TrainingActor, centre: TrainingPoint) => usable(actor) && distance(actor, centre) <= arenaRadius
 const finiteCount = (n: unknown, max: number) =>
   typeof n === 'number' && Number.isFinite(n) ? Math.max(0, Math.min(max, Math.floor(n))) : 0
-const roverLocation = (rover: Rover, course: typeof courses[number]) => {
+const roverLocation = (rover: Rover, course: typeof courses[number], centre: TrainingPoint) => {
   rover.x = centre.x + course.x + Math.sin(rover.elapsed * course.pace + course.delay) * course.width
   rover.z = centre.z + course.z + Math.sin(rover.elapsed * course.pace * .84 + course.delay) * .8
   return rover
@@ -75,12 +75,12 @@ function intersects(from: TrainingPoint, to: TrainingPoint, block: TrainingCover
   return Math.max(startX, startZ, 0) <= Math.min(endX, endZ, 1)
 }
 
-function sessionState(): Session {
+function sessionState(centre: TrainingPoint): Session {
   return {
     elapsed: 0, motion: 0, focus: 1, pulseCooldown: 0, tagCooldown: 0, scored: 0,
     rovers: courses.map(course => roverLocation({
       elapsed: 0, pause: 0, retreat: 0, status: 'ready', x: 0, z: 0,
-    }, course)),
+    }, course, centre)),
     cover: [
       {x: centre.x - 5.6, z: centre.z - 1.7, width: 2.5, depth: 1.2},
       {x: centre.x + 5.4, z: centre.z - 1, width: 2.5, depth: 1.2},
@@ -92,8 +92,11 @@ function sessionState(): Session {
 export class RegionalTraining {
   private progress = fresh()
   private session: Session | null = null
+  private readonly centre: TrainingPoint
 
-  constructor(private readonly api: TrainingAPI = {}) {}
+  constructor(private readonly api: TrainingAPI = {}, readonly site: TrainingSite = regionalTrainingSite) {
+    this.centre={x:site.x,z:site.z-12}
+  }
 
   get active() { return this.session !== null }
   get cover(): readonly TrainingCover[] { return this.session?.cover ?? emptyCover }
@@ -120,7 +123,7 @@ export class RegionalTraining {
     if (!session) {
       return {
         active: false, secondsLeft: 0, focus: 0, inCover: false, objective: '', target: null,
-        prompt: usable(actor) && distance(actor, regionalTrainingSite) < 3.1 ? 'Start Coler Trail Skills' : '',
+        prompt: usable(actor) && distance(actor, this.site) < 3.1 ? `Start ${this.site.name}` : '',
       }
     }
     const next = this.select(actor, reach, false)
@@ -129,12 +132,12 @@ export class RegionalTraining {
     const secondsLeft = Math.max(0, Math.ceil(this.progressTime(session)))
     const focus = Math.round(session.focus * 100)
     const prompt = next >= 0 ? `Tap ${courses[next].name}'s panel` :
-      distance(actor, regionalTrainingSite) < 2.7 ? 'Leave Coler Trail Skills' :
+      distance(actor, this.site) < 2.7 ? `Leave ${this.site.name}` :
       lastStage ? 'Get close to Circuit and tap its panel' : 'X · Focus   V · Tag   G · Pause a rover'
     return {
       active: true, secondsLeft, focus, inCover, prompt,
       target: this.nextTarget(actor),
-      objective: `Coler Trail Skills · ${session.scored}/4 · ${secondsLeft}s · Focus ${focus}%${inCover ? ' · In cover' : ''}`,
+      objective: `${this.site.name} · ${session.scored}/4 · ${secondsLeft}s · Focus ${focus}%${inCover ? ' · In cover' : ''}`,
     }
   }
 
@@ -162,7 +165,7 @@ export class RegionalTraining {
 
   private select(actor: TrainingActor, range: number, aimed: boolean, allowCover = false) {
     const session = this.session
-    if (!session || !inside(actor)) return -1
+    if (!session || !inside(actor,this.centre)) return -1
     let chosen = -1, best = Infinity
     for (const [i, target] of session.rovers.entries()) {
       if (target.status !== 'ready' && target.status !== 'paused') continue
@@ -180,19 +183,19 @@ export class RegionalTraining {
   interact(actor: TrainingActor): TrainingResult {
     if (!usable(actor)) return blank()
     if (!this.session) {
-      if (distance(actor, regionalTrainingSite) >= 3.1) return blank()
-      this.session = sessionState()
-      return this.report('start', 'Coler Trail Skills · Tap or foam-tag three practice rovers, then reach Circuit.')
+      if (distance(actor, this.site) >= 3.1) return blank()
+      this.session = sessionState(this.centre)
+      return this.report('start', `${this.site.name} · Tap or foam-tag three practice rovers, then reach Circuit.`)
     }
     const next = this.select(actor, reach, false)
     if (next >= 0) return this.score(next)
-    if (distance(actor, regionalTrainingSite) < 2.7) return this.leave()
+    if (distance(actor, this.site) < 2.7) return this.leave()
     return this.report('idle', 'Step up to a practice rover to tap its panel.')
   }
 
   tag(actor: TrainingActor): TrainingResult {
     const session = this.session
-    if (!session || !inside(actor) || session.tagCooldown > 0) return blank()
+    if (!session || !inside(actor,this.centre) || session.tagCooldown > 0) return blank()
     session.tagCooldown = .45
     if (!actor.aiming || session.focus < .03) return this.report('idle', 'Hold X to steady the practice marker.')
     const next = this.select(actor, targetRange, true)
@@ -202,7 +205,7 @@ export class RegionalTraining {
 
   pulse(actor: TrainingActor): TrainingResult {
     const session = this.session
-    if (!session || !inside(actor) || session.pulseCooldown > 0) return blank()
+    if (!session || !inside(actor,this.centre) || session.pulseCooldown > 0) return blank()
     const next = this.select(actor, 8, false)
     if (next < 0) return this.report('idle', 'Move closer to a practice rover with a clear line.')
     session.pulseCooldown = 4.5
@@ -225,10 +228,10 @@ export class RegionalTraining {
     this.progress.clears = Math.min(9999, this.progress.clears + 1)
     this.session = null
     this.api.reward?.(first ? rewards : 0)
-    return this.report('complete', first ? `Coler Trail Skills cleared · +$${rewards}` : 'Coler Trail Skills cleared.')
+    return this.report('complete', first ? `${this.site.name} cleared · +$${rewards}` : `${this.site.name} cleared.`)
   }
 
-  leave(text = 'Coler Trail Skills ended · no payout.'): TrainingResult {
+  leave(text = `${this.site.name} ended · no payout.`): TrainingResult {
     if (!this.session) return blank()
     this.progress.best = Math.max(this.progress.best, this.session.scored)
     this.session = null
@@ -238,16 +241,16 @@ export class RegionalTraining {
   update(dt: number, actor: TrainingActor) {
     const session = this.session
     if (!session || !Number.isFinite(dt) || dt <= 0) return
-    if (!inside(actor)) { this.leave(); return }
+    if (!inside(actor,this.centre)) { this.leave(); return }
     session.elapsed += dt
-    if (this.progressTime(session) <= 1e-7) { this.leave('Coler Trail Skills time is up.'); return }
+    if (this.progressTime(session) <= 1e-7) { this.leave(`${this.site.name} time is up.`); return }
     const cost = actor.aiming && this.inCover(actor) ? .24 : .43
     const effective = actor.aiming ? Math.min(dt, session.focus / cost) : 0
     const change = actor.aiming ? -effective * cost : dt * .38
     session.focus = Math.max(0, Math.min(1, session.focus + change))
     const motion = dt - effective * .61
     session.motion += motion
-    session.cover[2].x = centre.x + Math.sin(session.motion * .65) * 2.4
+    session.cover[2].x = this.centre.x + Math.sin(session.motion * .65) * 2.4
     session.pulseCooldown = Math.max(0, session.pulseCooldown - dt)
     session.tagCooldown = Math.max(0, session.tagCooldown - dt)
     for (const [i, rover] of session.rovers.entries()) {
@@ -263,7 +266,7 @@ export class RegionalTraining {
       rover.pause = Math.max(0, rover.pause - dt)
       rover.status = rover.pause ? 'paused' : 'ready'
       rover.elapsed += movingTime
-      roverLocation(rover, course)
+      roverLocation(rover, course, this.centre)
     }
   }
 

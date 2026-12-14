@@ -2,6 +2,13 @@ import {angleDelta,clamp} from '../core/time'
 
 export const airfield = {name:'Orchard Air Club',x:1118,z:977,yaw:Math.PI/2} as const
 export const airTarget = {x:1124,z:983,radius:12} as const
+export type AirSite = {
+  field:{name:string;x:number;z:number;yaw:number}
+  target:{x:number;z:number;radius:number}
+  height:number
+  heading:number
+}
+export const originalAirSite:AirSite = {field:airfield,target:airTarget,height:0,heading:0}
 export type AirMode = 'skydive' | 'glider'
 export type AirStage = 'freefall' | 'canopy' | 'glide'
 export interface AirPose {
@@ -15,15 +22,15 @@ type Wind = {x:number;z:number}
 const modes = ['skydive','glider'] as const
 const maxRadius = 188
 const maxSeconds = 80
-const initialPose = ():AirPose => ({x:airfield.x,y:0,z:airfield.z,yaw:airfield.yaw,pitch:0,roll:0,speed:0})
+const initialPose=(site:AirSite):AirPose=>({x:site.field.x,y:site.height,z:site.field.z,yaw:site.field.yaw,pitch:0,roll:0,speed:0})
 const finite = (value:number,limit:number) => Number.isFinite(value) ? clamp(value,-limit,limit) : 0
 const mix = (a:number,b:number,t:number) => a+(b-a)*t
 const approach = (from:number,to:number,rate:number,dt:number) => mix(from,to,-Math.expm1(-rate*dt))
 
 export class RegionalAir {
-  private readonly current = initialPose()
-  private readonly previous = initialPose()
-  private readonly interpolated = initialPose()
+  private readonly current:AirPose
+  private readonly previous:AirPose
+  private readonly interpolated:AirPose
   private activeMode:AirMode|null = null
   private flightStage:AirStage|null = null
   private descent = 0
@@ -31,12 +38,18 @@ export class RegionalAir {
   private best:AirSave['best'] = {skydive:0,glider:0}
   private paid:AirSave['paid'] = {skydive:false,glider:false}
 
+  constructor(readonly site:AirSite=originalAirSite){
+    this.current=initialPose(site)
+    this.previous=initialPose(site)
+    this.interpolated=initialPose(site)
+  }
+
   get mode() {return this.activeMode}
   get stage() {return this.flightStage}
   get pose():Readonly<AirPose> {return this.current}
-  get safeExit() {return {x:airfield.x,z:airfield.z,yaw:airfield.yaw}}
+  get safeExit() {return {x:this.site.field.x,z:this.site.field.z,yaw:this.site.field.yaw}}
 
-  near(x:number,z:number) {return (x-airfield.x)**2+(z-airfield.z)**2<=6.5**2}
+  near(x:number,z:number) {return (x-this.site.field.x)**2+(z-this.site.field.z)**2<=6.5**2}
 
   launch(mode:AirMode,x:number,z:number) {
     if(this.activeMode||!this.near(x,z)||!modes.includes(mode))return false
@@ -45,7 +58,11 @@ export class RegionalAir {
     this.flightStage=dive?'freefall':'glide'
     this.elapsed=0
     this.descent=dive?-8:-2.7
-    Object.assign(this.current,{x:airTarget.x,y:dive?126:59,z:airTarget.z-(dive?114:162),yaw:0,pitch:0,roll:0,speed:dive?13:21})
+    const {heading:yaw,height,target}=this.site, distance=dive?114:162
+    Object.assign(this.current,{
+      x:target.x-Math.sin(yaw)*distance,y:height+(dive?126:59),z:target.z-Math.cos(yaw)*distance,
+      yaw,pitch:0,roll:0,speed:dive?13:21,
+    })
     Object.assign(this.previous,this.current)
     return true
   }
@@ -76,7 +93,7 @@ export class RegionalAir {
     Object.assign(this.previous,this.current)
     this.elapsed+=dt
     const p=this.current
-    if(this.flightStage==='freefall'&&p.y<=29)this.deploy()
+    if(this.flightStage==='freefall'&&p.y-this.site.height<=29)this.deploy()
     const canopy=this.flightStage==='canopy',freefall=this.flightStage==='freefall'
     const steer=finite(input.steer,1),trim=finite(input.trim,1)
     const turnRate=canopy?1.03:freefall?.74:.65
@@ -87,7 +104,7 @@ export class RegionalAir {
     const sink=canopy?-3.85+1.2*trim:freefall?-26+3.5*trim:-4.7+4.8*trim
     p.speed=approach(p.speed,speed,canopy?2.9:2.3,dt)
     this.descent=approach(this.descent,sink,canopy?4.8:2.6,dt)
-    if(p.y>133)this.descent=Math.min(this.descent,-1.0)
+    if(p.y-this.site.height>133)this.descent=Math.min(this.descent,-1.0)
     const drift=canopy?.68:freefall?.25:.44
     p.x+=(Math.sin(p.yaw)*p.speed+finite(wind.x,16)*drift)*dt
     p.z+=(Math.cos(p.yaw)*p.speed+finite(wind.z,16)*drift)*dt
@@ -100,19 +117,19 @@ export class RegionalAir {
       p.x=mix(this.previous.x,p.x,fraction);p.y=mix(this.previous.y,p.y,fraction);p.z=mix(this.previous.z,p.z,fraction)
       return this.finish(hit.landable&&descending&&this.canLand(p,canLand)?'landed':'assisted')
     }
-    if(this.elapsed>=maxSeconds||(p.x-airfield.x)**2+(p.z-airfield.z)**2>maxRadius**2)return this.finish('assisted')
-    if(collide||p.y>.45)return null
+    if(this.elapsed>=maxSeconds||(p.x-this.site.field.x)**2+(p.z-this.site.field.z)**2>maxRadius**2)return this.finish('assisted')
+    if(collide||p.y-this.site.height>.45)return null
     return this.finish(this.canLand(p,canLand)?'landed':'assisted')
   }
 
   private canLand(p:AirPose,check?:(x:number,z:number,y:number)=>boolean) {
-    return check?.(p.x,p.z,p.y)??Math.hypot(p.x-airTarget.x,p.z-airTarget.z)<30
+    return check?.(p.x,p.z,p.y)??Math.hypot(p.x-this.site.target.x,p.z-this.site.target.z)<30
   }
 
   private finish(reason:AirResult['reason']):AirResult {
     const {x,z,yaw}=this.current,mode=this.activeMode!
-    const distance=Math.hypot(x-airTarget.x,z-airTarget.z)
-    const score=reason==='landed'?Math.max(0,Math.round(100-distance*(100/(2.2*airTarget.radius)))):0
+    const distance=Math.hypot(x-this.site.target.x,z-this.site.target.z)
+    const score=reason==='landed'?Math.max(0,Math.round(100-distance*(100/(2.2*this.site.target.radius)))):0
     const cash=score>=55&&!this.paid[mode]?(mode==='skydive'?62:76):0
     this.best[mode]=Math.max(score,this.best[mode])
     if(cash)this.paid[mode]=true

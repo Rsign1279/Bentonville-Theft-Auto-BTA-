@@ -30,7 +30,7 @@ try {
   await frames(page,5);
   const shore=await state(page);
   assert.ok(Math.hypot(shore.x-approach.x,shore.z-approach.z)<.45);
-  assert.equal((await swim()).mode,'');
+  assert.equal((await swim()).mode,null);
   await page.screenshot({path:resolve(output,'replica-lake-shore.jpg'),type:'jpeg',quality:92});
   console.log('Entered archived lake shore tile');
 
@@ -53,7 +53,7 @@ try {
       return p.submerged&&p.y<p.surface-1.05;
     });
     underwater=await swim();
-    assert.ok(underwater.breath<100);
+    assert.ok(underwater.breath<surface.breath);
     assert.ok(underwater.y>underwater.bottom+.3);
     await page.screenshot({path:resolve(output,'replica-lake-underwater.jpg'),type:'jpeg',quality:92});
   } finally {await page.keyboard.up('c');}

@@ -36,6 +36,14 @@ export const fleetStops = {
 export const fleetCrewBay = {name: 'Motor Works Crew Bay', x: 156, z: 159, yaw: Math.PI / 2} as const
 export const fleetBuyer = {name: 'Market Trade Desk', x: 440, z: 547} as const
 
+type FleetStop = Place & Readonly<{name: string}>
+export interface FleetLocations {
+  readonly stops: Readonly<Record<keyof typeof fleetStops, FleetStop>>
+  readonly crewBay: FleetStop & Readonly<{yaw: number}>
+  readonly buyer: FleetStop
+}
+const originalFleetLocations: FleetLocations = {stops: fleetStops, crewBay: fleetCrewBay, buyer: fleetBuyer}
+
 const vehicleCatalog = {
   Courier: {tank: 48, perMetre: .00009, booking: 25, payout: 90},
   Wagon: {tank: 58, perMetre: .000116, booking: 35, payout: 120},
@@ -55,6 +63,7 @@ export interface FleetVehicle extends Place {
   readonly speed: number
   readonly active: boolean
   readonly police: boolean
+  readonly airborne?: boolean
   damage: number
 }
 
@@ -94,7 +103,7 @@ const fuelSpec = (kind: string) => isModel(kind) ? vehicleCatalog[kind] : kind =
 const near = (a: Place, b: Place, radius: number) => (a.x-b.x)**2 + (a.z-b.z)**2 <= radius*radius
 const numberWithin = (value: unknown, min: number, max: number, fallback = min) =>
   typeof value === 'number' && Number.isFinite(value) ? Math.max(min,Math.min(max,value)) : fallback
-const stopped = (vehicle: FleetVehicle) => vehicle.active && Math.abs(vehicle.speed) <= 1.15
+const stopped = (vehicle: FleetVehicle) => vehicle.active && !vehicle.airborne && Math.abs(vehicle.speed) <= 1.15
 export const vehicleConditionPercent = (damage: unknown) => Math.round(100 - numberWithin(damage, 0, 100))
 
 export class RegionalFleet {
@@ -105,9 +114,13 @@ export class RegionalFleet {
   private completed = new Set<FleetModel>()
   private order: Order | null = null
   private readonly api: FleetAPI
+  readonly locations: FleetLocations
   notice = ''
 
-  constructor(api: FleetAPI) { this.api = api }
+  constructor(api: FleetAPI, locations: FleetLocations = originalFleetLocations) {
+    this.api = api
+    this.locations = locations
+  }
 
   private report(text: string): false {
     this.notice = text
@@ -184,7 +197,7 @@ export class RegionalFleet {
   }
 
   serviceAt(x: number, z: number) {
-    return Object.values(fleetStops).find(stop => near({x,z},stop,7)) ?? null
+    return Object.values(this.locations.stops).find(stop => near({x,z},stop,7)) ?? null
   }
 
   service(vehicle: FleetVehicle, type: 'refuel' | 'repair' | 'rescue') {
@@ -198,7 +211,7 @@ export class RegionalFleet {
       return true
     }
     const repair = type === 'repair'
-    if (!this.serviceAt(vehicle.x,vehicle.z) && !(repair && near(vehicle,fleetCrewBay,8)))
+    if (!this.serviceAt(vehicle.x,vehicle.z) && !(repair && near(vehicle,this.locations.crewBay,8)))
       return this.report('Visit a fuel stop or the Motor Works crew bay.')
     const available = Math.floor(numberWithin(this.api.cash(),0,1e9))
     if (repair) {
@@ -251,16 +264,16 @@ export class RegionalFleet {
     if (numberWithin(this.api.cash(),0,1e9)<fee) return this.report(`The ${kind} booking costs $${fee}.`)
     this.api.changeCash(-fee)
     this.order = {kind,left:bookingSeconds}
-    this.notice = `${kind} booked. Pick it up at Motor Works Crew Bay.`
+    this.notice = `${kind} booked. Pick it up at ${this.locations.crewBay.name}.`
     this.api.autosave()
     return true
   }
 
   claimDelivery<T extends FleetVehicle>(at: Place, offer: (kind: FleetModel, x: number, z: number, yaw: number) => T | null): T | false {
-    const order = this.order
-    if (!order || !near(at,fleetCrewBay,5)) return this.report('Visit the Motor Works Crew Bay to collect a booking.')
+    const order = this.order, bay = this.locations.crewBay
+    if (!order || !near(at,bay,5)) return this.report(`Visit the ${bay.name} to collect a booking.`)
     if (order.left > .001) return this.report(`The crew vehicle arrives in ${Math.ceil(order.left)} seconds.`)
-    const vehicle = offer(order.kind,fleetCrewBay.x,fleetCrewBay.z,fleetCrewBay.yaw)
+    const vehicle = offer(order.kind,bay.x,bay.z,bay.yaw)
     if (!vehicle || vehicle.kind !== order.kind || !vehicle.active) return this.report('The crew bay is busy. Try again.')
     const spec = vehicleCatalog[order.kind]
     this.rides.set(vehicle,{kind:order.kind,color:vehicle.color,fuel:spec.tank,odometer:numberWithin(vehicle.odometer,0,1e9),loan:order.kind})
@@ -271,8 +284,8 @@ export class RegionalFleet {
   }
 
   handoff(vehicle: FleetVehicle, wanted = 0) {
-    if (!stopped(vehicle) || !near(vehicle,fleetBuyer,handoffRadius) || wanted > 0)
-      return this.report('Park at the Market Trade Desk while clear of pursuit.')
+    if (!stopped(vehicle) || !near(vehicle,this.locations.buyer,handoffRadius) || wanted > 0)
+      return this.report(`Park at the ${this.locations.buyer.name} while clear of pursuit.`)
     const ride = this.vehicleRide(vehicle), kind = ride?.loan
     if (!kind) return this.report('The trade desk only accepts booked crew cars.')
     if (this.completed.has(kind)) return this.report(`The ${kind} request is already complete.`)

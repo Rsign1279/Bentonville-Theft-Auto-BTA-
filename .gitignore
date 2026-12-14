@@ -6,3 +6,4 @@ artifacts/
 .vercel/
 .env*
 /public/replica/v1/
+/public/replica/.replica-stage-*/
