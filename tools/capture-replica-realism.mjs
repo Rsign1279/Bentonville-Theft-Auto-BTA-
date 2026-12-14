@@ -23,7 +23,7 @@ const addresses={before:process.env.BASELINE_URL||'http://127.0.0.1:4450',after:
 const pass=process.env.GALLERY_PASS||'after';
 const viewport={width:Number(process.env.VIEW_WIDTH||1280),height:Number(process.env.VIEW_HEIGHT||720)};
 const preset=process.env.REPLICA_PRESET||'ultra';
-const folder=resolve(process.env.OUTPUT_DIR||'gallery/realism-pass-3',pass);
+const folder=resolve(process.env.OUTPUT_DIR||'gallery/realism-pass-4',pass);
 const filter=process.env.GALLERY_CAMERAS?.split(',');
 assert.ok(addresses[pass]);
 await mkdir(folder,{recursive:true});

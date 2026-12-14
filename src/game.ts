@@ -6,7 +6,7 @@ import {FollowCamera,type CameraSubject} from './core/followCamera';
 import {RenderMotion} from './core/renderMotion';
 import {ContactShadows} from './core/contactShadows';
 import {setCompressedTextures} from './core/compressedTextures';
-import {AdaptiveResolution,characterBudget,getGraphicsProfile,graphicsDefaults,isGraphicsPreset,realismBudget,saveGraphicsPreset,type GraphicsPreset,type Quality,type RealismBudget} from './core/graphics';
+import {AdaptiveResolution,characterBudget,getGraphicsProfile,graphicsDefaults,isGraphicsPreset,realismBudget,saveGraphicsPreset,vehicleBudget,type GraphicsPreset,type Quality,type RealismBudget} from './core/graphics';
 import type {ContractKind,LocalProbeHook,RealismContext,SkinnedActorsHook,SolidSpec,VehicleBodiesHook,WaterDetailTarget,
   WorldContext,WorldModule,WorldModuleFactory,WorldModuleName,WorldStats} from './core/realismHooks';
 import {RenderTiming} from './core/renderTiming';
@@ -339,6 +339,7 @@ const swimCollision=(x:number,y:number,z:number,endX:number,endY:number,endZ:num
 const flightCollision=(from:Readonly<AirPose>,to:Readonly<AirPose>,stage:AirStage)=>
   worldMotion.flightContact(from,to,stage,physics.supportsSceneQuery);
 const frustum=new T.Frustum(), viewProjection=new T.Matrix4(), sphere=new T.Sphere(new T.Vector3(),3);
+const aircraftViewSphere=new T.Sphere(new T.Vector3(),6.2);
 const occlusion=new WorldOcclusion(opaqueBuildingBoxes(buildings,[...Object.values(doors),...Object.values(regionalVenues).map(venue=>venue.door)]));
 const occlusionDirection=new T.Vector3();
 function visible(x:number,z:number,y?:number){sphere.center.set(x,y??(replica?replica.walkableHeight(x,z)+1:1),z);return frustum.intersectsSphere(sphere)}
@@ -998,14 +999,15 @@ const probeFocus={x:0,y:0,z:0};
 const realismContext=():RealismContext=>({scene,renderer,budget:realism,baseUrl:import.meta.env.BASE_URL,
   ground:(x,z,ceiling)=>city.walkableHeight(x,z,ceiling),reducedMotion:()=>storyReducedMotion.matches});
 const currentCharacterBudget=()=>characterBudget(realism,graphicsPreset,graphics.software,legacyGraphicsQuery,!!replica);
+const currentVehicleBudget=()=>vehicleBudget(realism,graphicsPreset,graphics.software,legacyGraphicsQuery,!!replica);
 const impactCues=new ImpactCues({...realismContext(),camera:followCamera,audio,pad:input.pad,
   online:()=>!!online?.inLobbySession,skinned:()=>models.skinned,
   moveActor:(x,y,z,toX,toY,toZ)=>worldMotion.moveActor(x,y,z,toX,toY,toZ)});
 function hideRealismActors(hidden:boolean){
   models.setActorsVisible(!hidden);
-  const shown=!hidden&&realism.tier>0;
   skinnedActors?.setVisible(!hidden&&currentCharacterBudget().characters.slots>0);
-  vehicleBodies?.setVisible(shown);impactCues.setVisible(!hidden);
+  vehicleBodies?.setVisible(!hidden&&currentVehicleBudget().vehicles.lod1>0);
+  impactCues.setVisible(!hidden);
 }
 type RealismSystem={name:string;needed:(budget:RealismBudget)=>boolean;load:()=>Promise<void>;hook:()=>{dispose():void}|undefined;
   drop:()=>void;loading:boolean;failed:boolean;idleSince:number};
@@ -1036,8 +1038,15 @@ const realismSystems:RealismSystem[]=[
       const budget=currentCharacterBudget();
       if(budget.characters.slots)skinnedActors=m.createSkinnedActors({...realismContext(),budget,ambientOnly:graphics.software});
     }),loading:false,failed:false,idleSince:0},
-  {name:'vehicles',needed:b=>b.vehicles.lod1>0,hook:()=>vehicleBodies,drop:()=>{vehicleBodies=undefined},
-    load:()=>import('./vehicles').then(m=>{vehicleBodies=m.createVehicleBodies(realismContext())}),loading:false,failed:false,idleSince:0},
+  {name:'vehicles',needed:()=>currentVehicleBudget().vehicles.lod1>0,hook:()=>vehicleBodies,drop:()=>{vehicleBodies=undefined},
+    load:()=>import('./vehicles').then(m=>{
+      const budget=currentVehicleBudget();
+      if(!budget.vehicles.lod1)return;
+      const softwareLighting=graphics.software?{
+        horizon:()=>weather.horizonColor,ground:weather.groundLight,night:()=>weather.night,
+      }:undefined;
+      vehicleBodies=m.createVehicleBodies({...realismContext(),budget,softwareLighting});
+    }),loading:false,failed:false,idleSince:0},
   {name:'probe',needed:b=>b.probe.size>0,hook:()=>localProbe,drop:()=>{localProbe=undefined},
     load:()=>import('./core/localProbe').then(m=>{localProbe=m.createLocalProbe({...realismContext(),hideActors:hideRealismActors})}),
     loading:false,failed:false,idleSince:0},
@@ -1069,12 +1078,12 @@ function updateWorldModules(dt:number,time:number,outdoor:boolean){
 const waterDetail=(view:unknown)=>view as WaterDetailTarget;
 /** Hands the current budget to every loaded system and attaches the hooks the budget allows. */
 function attachRealism(){
-  const on=realism.tier>0;
   const crowd=currentCharacterBudget(),crowdOn=crowd.characters.slots>0;
+  const fleet=currentVehicleBudget(),fleetOn=fleet.vehicles.lod1>0;
   models.skinned=crowdOn?skinnedActors:undefined;
-  models.vehicleBodies=on?vehicleBodies:undefined;
+  models.vehicleBodies=fleetOn?vehicleBodies:undefined;
   skinnedActors?.setBudget(crowd);skinnedActors?.setVisible(crowdOn);
-  vehicleBodies?.setBudget(realism);vehicleBodies?.setVisible(on);
+  vehicleBodies?.setBudget(fleet);vehicleBodies?.setVisible(fleetOn);
   localProbe?.setBudget(realism);
   for(const module of worldModules.values())module.setBudget(realism);
   const probe=realism.probe.size>0?localProbe??null:null;
@@ -2445,6 +2454,7 @@ function draw(dt:number,interpolation:number){
     if(replicaRooms?.active)online?.draw(models,camera,visible);
     if(outdoor){
       const detailRange=graphics.software?36:92;
+      const flyoverTraffic=!!airReach&&artTier>=2&&camera.position.y>(replica?.spawn?.y??38)+55;
       const view=camera.matrixWorldInverse.elements;
       let occlusionPrepared=false;
       // Roundoff in bevels stays below one resolution-scaled pixel at this depth.
@@ -2452,20 +2462,29 @@ function draw(dt:number,interpolation:number){
       for(const v of traffic.cars){
         if(!v.active)continue;
         const dx=v.x-camera.position.x,dz=v.z-camera.position.z,rangeSq=dx*dx+dz*dz;
-        if(v!==car&&(rangeSq>150*150||!visible(v.x,v.z,v.bodyHeight+1)))continue;
+        const aircraft=flyoverTraffic&&v.kind==='Plane';
+        const viewRange=aircraft?490:flyoverTraffic?230:150;
+        if(v!==car){
+          if(rangeSq>viewRange*viewRange)continue;
+          if(aircraft){
+            aircraftViewSphere.center.set(v.x,v.bodyHeight+1,v.z);
+            if(!frustum.intersectsSphere(aircraftViewSphere))continue;
+          }else if(!visible(v.x,v.z,v.bodyHeight+1))continue;
+        }
         const pose=vehicleMotion.sample(v,alpha),bike=v.kind==='Bike';
         if(!reflectActors&&v!==car&&v.traffic&&!v.police&&rangeSq>75*75){
           if(!occlusionPrepared){occlusion.prepare(camera.position,camera.getWorldDirection(occlusionDirection));occlusionPrepared=true}
           if(occlusion.hidden(pose.x,pose.bodyHeight+1.15,pose.z,3.3,1.4))continue;
         }
-        const castsContactShadow=rangeSq<72*72;
+        const castsContactShadow=rangeSq<72*72||aircraft&&!v.airborne&&rangeSq<235*235;
         const ground=castsContactShadow||bike&&v!==car?city.walkableHeight(pose.x,pose.z):pose.bodyHeight;
         const nearbyDetail=v.police&&graphics.software?19:detailRange;
         const simplified=v!==car&&rangeSq>nearbyDetail*nearbyDetail;
         if(bike&&v!==car)pose.bodyHeight=ground;
         const depth=-(view[2]*pose.x+view[6]*(pose.bodyHeight+1)+view[10]*pose.z+view[14]);
         v.draw(models,renderTime,v===car&&cockpit,pose,simplified,graphics.software||v===car||depth<=bevelDepth);
-        if(castsContactShadow)contactShadows.add(pose.x,ground,pose.z,pose.yaw,bike?.86:2.65,bike?2.35:5.05);
+        if(castsContactShadow)contactShadows.add(pose.x,ground,pose.z,pose.yaw,
+          aircraft?10.2:bike?.86:2.65,aircraft?6.5:bike?2.35:5.05);
       }
       traffic.drawDrivers(models,visible);
       if(!raceReturn){

@@ -10,6 +10,7 @@ import * as T from 'three';
 import {skyReflective} from '../core/skyEnvironment';
 import {sunLobe} from '../entities/models';
 import {Lamp} from './lamps';
+import type {VehicleBodiesContext} from '../core/realismHooks';
 
 export type CarMaterialKind='body'|'glass'|'wheel';
 
@@ -238,7 +239,25 @@ function must(source:string,find:string){
   if(!source.includes(find))throw new Error(`vehicle shader: three chunk ${find} missing`);
 }
 
-function patch(material:T.MeshPhysicalMaterial,kind:CarMaterialKind){
+const softwareReflection=/* glsl */`
+  float carGlass = 1.0 - step(.5, abs(float(carS) - 5.0));
+  float carEnamel = 1.0 - step(1.5, float(carS));
+  float carChrome = max(1.0 - step(.5, abs(float(carS) - 4.0)), 1.0 - step(.5, abs(float(carS) - 23.0)));
+  vec3 carReflected = inverseTransformDirection(reflect(-geometryViewDir, normal), viewMatrix);
+  float skyCoverage = smoothstep(-.09, .25, carReflected.y);
+  float skyAngle = clamp(carReflected.y, 0.0, 1.0);
+  vec3 reflectedSky = mix(carSkyHorizon, carSkyHorizon * vec3(.57,.71,.96), skyAngle);
+  float skyline = 1.0 - smoothstep(.01, .16 + carRough * .3, abs(carReflected.y + .035));
+  vec3 reflectedLocal = mix(carSkyGround * vec3(.13,.16,.15), reflectedSky, skyCoverage);
+  reflectedLocal *= 1.0 - skyline * .28;
+  float edge = pow(1.0 - clamp(dot(geometryViewDir, normal), 0.0, 1.0), 4.0);
+  vec3 finishTint = mix(vec3(1.0), mix(carAlbedo, vec3(.66), .52), carEnamel);
+  float finish = dot(vec3(carGlass, carEnamel, carChrome), vec3(.49,.37,.65));
+  reflectedLight.indirectSpecular += reflectedLocal * finishTint * finish *
+    mix(.29,1.0,edge) * (1.0 - .45*carRough) * mix(1.0,.42,carSkyNight);
+`;
+
+function patch(material:T.MeshPhysicalMaterial,kind:CarMaterialKind,light?:VehicleBodiesContext['softwareLighting']){
   const defines:Record<string,string>={CAR_SURFACE:''};
   if(kind==='body')Object.assign(defines,{CAR_DOOR:'',CAR_PAINT:''});
   if(kind==='glass')Object.assign(defines,{CAR_DOOR:'',CAR_GLASS:''});
@@ -264,7 +283,13 @@ function patch(material:T.MeshPhysicalMaterial,kind:CarMaterialKind){
         #endif
         material.specularColor *= carSpec;
         material.specularF90 *= carSpec;`)
-      .replace('#include <aomap_fragment>',ambientOcclusion);
+      .replace('#include <aomap_fragment>',(light?softwareReflection:'')+ambientOcclusion);
+    if(light){
+      shader.uniforms.carSkyHorizon={get value(){return light.horizon();}};
+      shader.uniforms.carSkyGround={value:light.ground};
+      shader.uniforms.carSkyNight={get value(){return light.night();}};
+      out='uniform vec3 carSkyHorizon, carSkyGround;\nuniform float carSkyNight;\n'+out;
+    }
     if(kind==='glass'){
       // Premultiplied output: the tint covers the interior by alpha, while
       // the reflection stays at full strength (blending is One, 1-SrcAlpha).
@@ -277,11 +302,11 @@ function patch(material:T.MeshPhysicalMaterial,kind:CarMaterialKind){
     }
     shader.fragmentShader=out;
   };
-  material.customProgramCacheKey=()=>`bta-vehicle-${kind}-v2`;
+  material.customProgramCacheKey=()=>`bta-vehicle-${kind}-v2${light?'-hemisphere':''}`;
 }
 
 /** The three shared materials. Created before their meshes join the scene, so the cascade patch chains onto them. */
-export function createCarMaterial(kind:CarMaterialKind){
+export function createCarMaterial(kind:CarMaterialKind,light?:VehicleBodiesContext['softwareLighting']){
   const material=new T.MeshPhysicalMaterial({
     color:0xffffff,roughness:.5,metalness:0,clearcoat:1,clearcoatRoughness:.035,
   });
@@ -301,6 +326,6 @@ export function createCarMaterial(kind:CarMaterialKind){
     material.blendSrcAlpha=T.OneFactor;
     material.blendDstAlpha=T.OneMinusSrcAlphaFactor;
   }
-  patch(material,kind);
+  patch(material,kind,light);
   return skyReflective(sunLobe(material,kind==='glass'?14:9));
 }

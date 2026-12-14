@@ -205,13 +205,23 @@ export const noRealism:RealismBudget=Object.freeze({
 
 const replicaSoftwareCrowd:RealismBudget=Object.freeze({
   ...noRealism,
-  characters:Object.freeze({slots:5,lod0:2,lod0Range:14,lod1Range:30,bones:23,fullRateRange:8,
+  characters:Object.freeze({slots:5,lod0:2,lod0Range:21,lod1Range:42,bones:23,fullRateRange:11,
     ragdolls:0,castShadows:false}),
   downloadBytes:2.8e6,
 });
 
 export function characterBudget(base:RealismBudget,preset:GraphicsPreset,software:boolean,legacy:boolean,replica:boolean){
   return replica&&software&&!legacy&&preset==='ultra'?replicaSoftwareCrowd:base;
+}
+
+const replicaSoftwareVehicles:RealismBudget=Object.freeze({
+  ...noRealism,
+  vehicles:Object.freeze({lod0:2,lod0Range:24,lod1:8,lod1Range:64,castShadows:false}),
+  downloadBytes:1.2e6,
+});
+
+export function vehicleBudget(base:RealismBudget,preset:GraphicsPreset,software:boolean,legacy:boolean,replica:boolean){
+  return replica&&software&&!legacy&&(preset==='high'||preset==='ultra')?replicaSoftwareVehicles:base;
 }
 
 const realismBudgets:Record<Exclude<GraphicsPreset,'low'>,RealismBudget>={

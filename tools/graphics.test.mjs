@@ -6,7 +6,7 @@ import { build } from 'esbuild';
 const { outputFiles: [module] } = await build({
   stdin: {
     contents: `
-      export { AdaptiveResolution, characterBudget, realismBudget } from './src/core/graphics';
+      export { AdaptiveResolution, characterBudget, realismBudget, vehicleBudget } from './src/core/graphics';
       export { RenderTiming } from './src/core/renderTiming';
       export { REFLECTION_EXCLUDED_LAYER, WetPuddles } from './src/core/remasterRendering';
       export { PerspectiveCamera, Scene, Vector4 } from 'three';
@@ -15,7 +15,7 @@ const { outputFiles: [module] } = await build({
   },
   bundle: true, format: 'esm', write: false,
 });
-const { AdaptiveResolution, characterBudget, realismBudget, RenderTiming, PerspectiveCamera, Scene, Vector4, REFLECTION_EXCLUDED_LAYER, WetPuddles } =
+const { AdaptiveResolution, characterBudget, realismBudget, vehicleBudget, RenderTiming, PerspectiveCamera, Scene, Vector4, REFLECTION_EXCLUDED_LAYER, WetPuddles } =
   await import('data:text/javascript;base64,' + Buffer.from(module.contents).toString('base64'));
 
 function frames(adaptive, scale, elapsed, count) {
@@ -58,6 +58,22 @@ test('replica software Ultra gets a small ambient rig pool while Auto Low and le
   assert.equal(characterBudget(software,'ultra',true,false,false),software);
   const hardware=realismBudget('ultra',false,false);
   assert.equal(characterBudget(hardware,'ultra',false,false,true),hardware);
+});
+
+test('replica software High and Ultra permit a bounded moving fleet without changing Auto Low or hardware budgets',()=>{
+  const software=realismBudget('high',true,false);
+  const fleet=vehicleBudget(software,'high',true,false,true);
+  assert.equal(fleet.vehicles.lod0,2);
+  assert.equal(fleet.vehicles.lod1,8);
+  assert.equal(fleet.vehicles.castShadows,false);
+  assert.equal(fleet.probe.size,0);
+  assert.equal(vehicleBudget(software,'ultra',true,false,true),fleet);
+  assert.equal(vehicleBudget(software,'medium',true,false,true),software);
+  assert.equal(vehicleBudget(software,'low',true,false,true),software);
+  assert.equal(vehicleBudget(software,'ultra',true,true,true),software);
+  assert.equal(vehicleBudget(software,'ultra',true,false,false),software);
+  const hardware=realismBudget('ultra',false,false);
+  assert.equal(vehicleBudget(hardware,'ultra',false,false,true),hardware);
 });
 
 test('timing never reads a pending GPU result and makes software-only metrics explicit', () => {
