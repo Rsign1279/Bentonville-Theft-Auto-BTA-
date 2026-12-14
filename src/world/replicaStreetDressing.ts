@@ -9,8 +9,11 @@ import type {BentonvilleStream, Navigation, Road, Sidewalk, Tile, XZ} from './Be
 import {replicaDressingSizes, replicaFurnitureGeometry, type DressingKind} from './replicaStreetFurnitureArt'
 import {replicaMappedFurniture} from './replicaMappedProps'
 import {replicaApronGeometry,replicaStreetAprons} from './replicaStreetAprons'
+import {marketVehicleLength,marketVehicleWidth,replicaMarketParking} from './replicaMarketParking'
+import {ReplicaParkedArtwork,type ParkedAppearance} from './replicaParkedArtwork'
 
 type Point = {x:number; z:number}
+type ViewPoint = Point & {y?:number}
 type Path = Pick<Sidewalk,'a'|'b'|'id'|'width'>
 type Quality = 0 | 1 | 2 | 3
 export type ReplicaDressingSite = Point & {
@@ -124,6 +127,31 @@ export function replicaStreetDressingSites(nav:Navigation, origin:XZ, tile:Pick<
     }
     if(path.kind!=='sidewalk'||length<13)continue
     const a=dz/length,b=-dx/length,countAccent=Math.min(12,Math.ceil(length/7.6));
+    if(nav.id==='0_-1'&&path.id===12257){
+      // Two narrow curb appointments fit the mapped apron beside the storefront walk.
+      for(const [i,t,kind] of [[0,.305,'flowerpot'],[1,.64,'bollard']] as const){
+        const center={x:path.a[0]+t*dx,z:path.a[1]+t*dz};
+        const street=nearbyStreet(center);
+        if(!street)continue;
+        const nearest=closest(street,center);
+        const side=(nearest.x-center.x)*a+(nearest.z-center.z)*b>=0?1:-1;
+        const setback=path.width*.5+1.53;
+        place(path,false,300+i,{x:center.x+a*side*setback,z:center.z+b*side*setback},
+          -a*side,-b*side,kind,side,street.name,true);
+      }
+    }
+    if(nav.id==='1_0'&&path.id===11158){
+      // This mapped sidewalk has a deep lawn before the next crossing.
+      // Keep the low planting beyond its normal street-furniture shoulder.
+      const center={x:path.a[0]+.058*dx,z:path.a[1]+.058*dz};
+      const street=nearbyStreet(center);
+      if(street?.name==='Southeast 8th Street'){
+        const nearest=closest(street,center);
+        const side=(center.x-nearest.x)*a+(center.z-nearest.z)*b>=0?1:-1;
+        place(path,false,302,{x:center.x+a*side*7.59,z:center.z+b*side*7.59},
+          a*side,b*side,'shrub',side,street.name,true);
+      }
+    }
     for(let i=0;i<countAccent;i++){
       const u=(i+.62)/countAccent;
       const center={x:path.a[0]+u*dx,z:path.a[1]+u*dz};
@@ -144,6 +172,16 @@ export function replicaStreetDressingSites(nav:Navigation, origin:XZ, tile:Pick<
             a*side,b*side,kind,side,street.name,true))break;
         }
         if(visited.has(`p${path.id}/${120+i}`))break;
+      }
+      if(eighth&&i%3===1){
+        const setback=path.width*.5+4.25;
+        place(path,false,250+i,{x:center.x+a*outer*setback,z:center.z+b*outer*setback},
+          a*outer,b*outer,'shrub',outer,street.name,true);
+      }
+      if(square&&i%3===2){
+        const setback=path.width*.5+1.58;
+        place(path,false,250+i,{x:center.x+a*outer*setback,z:center.z+b*outer*setback},
+          a*outer,b*outer,'bench',outer,street.name,true);
       }
     }
   }
@@ -203,6 +241,9 @@ export class ReplicaStreetDressing {
   private contacts: ReturnType<typeof contactStamp> | undefined
   private aprons: ReturnType<typeof replicaStreetAprons> | undefined
   private apronNav: Navigation | undefined
+  private parking:ReplicaParkedArtwork<ParkedAppearance>|undefined
+  private parkingNav:Navigation|undefined
+  private parkingColliders:ReturnType<RemasterVehiclePhysics['addStreetFixture']>[]=[]
   private placed=new Map<string,Placement>()
   private physics:RemasterVehiclePhysics|null=null
   private refreshKey=''
@@ -222,18 +263,24 @@ export class ReplicaStreetDressing {
   attachCollisions(physics:RemasterVehiclePhysics){
     this.physics=physics
     for(const placement of this.placed.values())this.install(placement)
+    this.installParking()
   }
 
-  update(focus:Point, quality:Quality, blocked:readonly Point[]){
+  update(focus:Point, quality:Quality, blocked:readonly Point[], camera:ViewPoint=focus){
     if(!quality){
-      if(this.placed.size||this.apronNav)this.clear()
+      if(this.placed.size||this.apronNav||this.parkingNav)this.clear()
       return
     }
-    const refreshKey=`${this.stream.tileVersion}/${Math.floor(focus.x/spacing)}/${Math.floor(focus.z/spacing)}/${quality}`
-    if(refreshKey===this.refreshKey&&blocked===this.lastBlocked)return
+    const marketVisible=quality>=2&&Math.hypot(camera.x-1418,camera.z+78)<235;
+    const refreshKey=`${this.stream.tileVersion}/${Math.floor(focus.x/spacing)}/${Math.floor(focus.z/spacing)}/${quality}/${marketVisible}`
+    if(refreshKey===this.refreshKey&&blocked===this.lastBlocked){
+      this.viewParking(camera);
+      return;
+    }
     this.refreshKey=refreshKey
     this.lastBlocked=blocked
     this.refreshAprons(quality>=2&&Math.hypot(focus.x-558,focus.z+948)<155)
+    this.refreshParking(marketVisible,focus)
     const radius=radiusPerTier[quality]
     const candidates: {site:ReplicaDressingSite;distance:number}[]=[]
     for(const tile of this.stream.tiles.values()){
@@ -250,7 +297,7 @@ export class ReplicaStreetDressing {
         candidates.push({site,distance})
       }
     }
-    const weight=(candidate:typeof candidates[number])=>candidate.distance*(candidate.site.accent?.76:1)
+    const weight=(candidate:typeof candidates[number])=>candidate.distance*(candidate.site.accent?.69:1)
     candidates.sort((a,b)=>weight(a)-weight(b)||a.site.key.localeCompare(b.site.key))
     const next=new Map<string,Placement>()
     const chosen:ReplicaDressingSite[]=[]
@@ -280,10 +327,11 @@ export class ReplicaStreetDressing {
     this.placed=next
     // A graphics change also refreshes the optional high wire geometry even if no site moved.
     if(changed||quality!==this.priorQuality)this.draw(quality)
-    if((this.placed.size||this.aprons)&&!this.root.parent)this.scene.add(this.root)
-    else if(!this.placed.size&&!this.aprons)this.root.removeFromParent()
+    if((this.placed.size||this.aprons||this.parking)&&!this.root.parent)this.scene.add(this.root)
+    else if(!this.placed.size&&!this.aprons&&!this.parking)this.root.removeFromParent()
     this.priorQuality=quality
     if(changed)this.physics?.refreshStreetFixtures()
+    this.viewParking(camera);
   }
 
   private clearFootprint(site:ReplicaDressingSite){
@@ -292,7 +340,7 @@ export class ReplicaStreetDressing {
     if(width<1.1)return true
     const dx=Math.cos(site.yaw)*width*.46,dz=-Math.sin(site.yaw)*width*.46
     const a={x:site.x+dx,z:site.z+dz},b={x:site.x-dx,z:site.z-dz}
-    if(site.kind==='verge'){
+    if(site.kind==='verge'||site.kind==='shrub'){
       const bx=Math.sin(site.yaw)*depth*.44,bz=Math.cos(site.yaw)*depth*.44;
       const y=this.groundAt(site.x,site.z);
       return [a,b].every(p=>[-1,1].every(s=>{
@@ -307,7 +355,7 @@ export class ReplicaStreetDressing {
   private install(placement:Placement){
     if(!this.physics||placement.collider)return
     const {site,y}=placement
-    if(site.kind==='verge')return
+    if(site.kind==='verge'||site.kind==='shrub')return
     const [width,depth,height]=replicaDressingSizes[site.kind]
     const round=site.kind==='lamp'||site.kind==='hydrant'||site.kind==='bin'||site.kind==='pole'||site.kind==='flowerpot'||site.kind==='bollard'
     const rotation=round?streetIdentity:new Quaternion().setFromAxisAngle(up,site.yaw)
@@ -357,6 +405,47 @@ export class ReplicaStreetDressing {
     if(!geometry)return;
     this.aprons=replicaStreetAprons(geometry);
     this.root.add(this.aprons);
+  }
+
+  private refreshParking(visible:boolean,focus:Point){
+    const nav=visible?this.stream.tiles.get('1_0')?.data:undefined;
+    if(nav!==this.parkingNav){
+      this.parkingNav=nav;
+      this.clearParking();
+      if(nav){
+        const actors=replicaMarketParking(nav,focus,this.groundAt,this.canPlace);
+        if(actors.length){
+          this.parking=new ReplicaParkedArtwork(actors);
+          this.parking.root.name='8th Street Market stationary vehicles';
+          this.parking.update(new Map(),true);
+          this.root.add(this.parking.root);
+          this.installParking();
+        }
+      }
+    }
+  }
+
+  private installParking(){
+    if(!this.physics||!this.parking||this.parkingColliders.length)return;
+    for(const {x,y,z,yaw} of this.parking.actors){
+      const collider=this.physics.addStreetFixture({x:marketVehicleWidth,y:1.42,z:marketVehicleLength},
+        {x,y:y+.71,z},new Quaternion().setFromAxisAngle(up,yaw));
+      this.parkingColliders.push(collider);
+    }
+    this.physics.refreshStreetFixtures();
+  }
+
+  private viewParking(camera:ViewPoint){
+    if(this.parking)this.parking.view(camera.x,camera.y??this.parking.actors[0].y+1.7,camera.z);
+  }
+
+  private clearParking(){
+    this.parking?.dispose();
+    this.parking=undefined;
+    if(!this.parkingColliders.length)return;
+    for(const collider of this.parkingColliders)this.physics?.removeStreetFixture(collider);
+    this.parkingColliders.length=0;
+    this.physics?.refreshStreetFixtures();
   }
 
   private contactShadows(quality:Quality){
@@ -430,6 +519,8 @@ export class ReplicaStreetDressing {
     this.physics?.refreshStreetFixtures()
     this.placed.clear()
     this.refreshAprons(false)
+    this.parkingNav=undefined;
+    this.clearParking();
     this.removeWires()
     this.root.removeFromParent()
     this.refreshKey=''

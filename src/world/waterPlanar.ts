@@ -37,9 +37,9 @@ export class WaterPlanarReflection {
   private readonly size = new T.Vector2()
   private captured = false
 
-  constructor(private readonly scale = .5, private readonly clipBias = .003) {
+  constructor(private readonly scale = .5, private readonly clipBias = .003, type: T.TextureDataType = T.HalfFloatType) {
     this.target = new T.WebGLRenderTarget(2, 2, {
-      type: T.HalfFloatType, samples: 0, depthBuffer: true,
+      type, samples: 0, depthBuffer: true,
       minFilter: T.LinearMipmapLinearFilter, magFilter: T.LinearFilter, generateMipmaps: true,
     })
     this.target.texture.name = 'Water planar reflection'

@@ -164,6 +164,22 @@ test('materials patch every chunk they need and keep distinct program keys', () 
   assert.equal(keys.size, 3);
 });
 
+test('replica moving glazing reflects the current software sky and keeps the hardware shader independent',()=>{
+  const horizon=new THREE.Color('#799abe'),ground=new THREE.Color('#465434');
+  let night=0;
+  const material=createCarMaterial('glass',{horizon:()=>horizon,ground,night:()=>night});
+  const shader={vertexShader:THREE.ShaderLib.physical.vertexShader,fragmentShader:THREE.ShaderLib.physical.fragmentShader,
+    uniforms:{},defines:{}};
+  material.onBeforeCompile(shader,{});
+  assert.match(shader.fragmentShader,/carReflected = inverseTransformDirection\(reflect/);
+  assert.match(shader.fragmentShader,/reflectedLight\.indirectSpecular \+= reflectedLocal/);
+  assert.equal(shader.uniforms.carSkyHorizon.value,horizon);
+  assert.equal(shader.uniforms.carSkyGround.value,ground);
+  night=.8;
+  assert.equal(shader.uniforms.carSkyNight.value,.8);
+  assert.notEqual(material.customProgramCacheKey(),createCarMaterial('glass').customProgramCacheKey());
+});
+
 async function loadedBodies(scene, preset = 'high') {
   const files = new Map([['manifest.json', readFileSync(new URL('public/vehicles/manifest.json', root))]]);
   for (const kind of modelKinds) files.set(manifest.kinds[kind].file, readFileSync(new URL('public/vehicles/' + manifest.kinds[kind].file, root)));

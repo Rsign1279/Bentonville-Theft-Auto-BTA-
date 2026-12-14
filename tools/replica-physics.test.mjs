@@ -273,6 +273,25 @@ test('Auto Low culls off-camera landmark cells and restores the complete landmar
   assert.equal(landmark.geometry.drawRange.count,2*block.index.count);
 });
 
+test('rich aerial views keep visible roof cells beyond the street scenery radius',()=>{
+  const scene=new Group();
+  const block=new BoxGeometry(2,2,2,8,8,8);
+  const roofs=new Mesh(mergeGeometries([block.clone().translate(0,40,-100),block.clone().translate(0,40,-215),
+    block.clone().translate(300,40,-215)]),new MeshStandardMaterial());
+  scene.add(roofs);
+  const camera=new PerspectiveCamera(45,1,.58,1500);
+  camera.position.set(0,125,0);
+  camera.lookAt(0,40,-215);
+  const renderer=new ReplicaSoftwareScenery(),tiles=[scene];
+  renderer.prepare(scene);
+  renderer.update(camera,tiles,180,true);
+  assert.equal(roofs.geometry.drawRange.count,block.index.count);
+  renderer.update(camera,tiles,180,false,true);
+  assert.equal(roofs.geometry.drawRange.count,2*block.index.count,'keep both visible blocks and still cull the offscreen block');
+  renderer.update(camera,tiles,180,true);
+  assert.equal(roofs.geometry.drawRange.count,block.index.count,'returning to Auto Low restores its range');
+});
+
 test('an aerial look loads a remote GLB without its navigation or collision',async t=>{
   const manifest=await fixture(t);
   const city=new ReplicaWorld(new Scene(),true);

@@ -94,10 +94,10 @@ export class ReplicaWorld {
     const stream = await BentonvilleStream.open(manifestUrl, {
       root: this.root, world: physics.queryWorld, near: this.scenery ? 175 : 220, far: this.scenery ? 340 : 720, margin: 45, concurrency: 2,
       onCollidersChanged: () => physics.refreshStreamedScene(),
-      prepareModel: (scene, lod, data) => {
+      prepareModel: (scene, lod, data, tileId) => {
         prepareReplicaShadows(scene,lod,!!this.scenery,true);
         if(lod==='near'&&this.detailedSoftware)refineCrystalLanterns(scene);
-        this.groundMaterials.prepare(scene,lod);
+        this.groundMaterials.prepare(scene,lod,data,tileId);
         this.waterOptics.prepare(scene,lod);
         this.forest.set(scene,clusterReplicaFoliage(scene,{natural:true,software:!!this.scenery,
           detailed:this.detailedSoftware,far:lod==='far',contactShadows:this.detailedSoftware}));
@@ -250,9 +250,11 @@ export class ReplicaWorld {
   treeSites(): readonly TreeSite[] { return []; }
   forShadowPool(_visit: Parameters<City['forShadowPool']>[0]) {}
   surfaceQuality(_enabled: boolean) {}
-  setGroundOverview(load:()=>Promise<MapRoad[]>){
-    this.groundMaterials.setOverview(load,Array.from(this.stream?.tiles.values()??[],({scene})=>scene));
+  setGroundOverview(load:()=>Promise<MapRoad[]>,detailManifest?:URL){
+    this.groundMaterials.setOverview(load,Array.from(this.stream?.tiles.values()??[],({scene})=>scene),detailManifest);
   }
+  get pendingGroundArt(){return this.groundMaterials.pendingOrthoDetail;}
+  get attachedGroundDetail(){return this.groundMaterials.attachedOrthoDetail;}
   softwareQuality(low: boolean, detailed: boolean) {
     const fast=!!this.scenery&&low;
     const lightChanged=this.fastSoftware!==fast,detailChanged=this.detailedSoftware!==detailed;
@@ -287,7 +289,8 @@ export class ReplicaWorld {
         this.modelVersion = this.stream.tileVersion;
         this.models = [...this.stream.tiles.values()].filter(tile=>tile.lod==='near').map(tile => tile.scene);
       }
-      this.scenery.update(camera, this.models, reach, this.fastSoftware&&!airReach&&!this.shadowsEnabled);
+      this.scenery.update(camera, this.models, reach, this.fastSoftware&&!airReach&&!this.shadowsEnabled,
+        !!airReach&&tier>=2);
     }
     if (camera) {
       camera.updateMatrixWorld();

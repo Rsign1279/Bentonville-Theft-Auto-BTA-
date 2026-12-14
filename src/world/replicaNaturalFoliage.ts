@@ -6,7 +6,7 @@ import {
   BufferGeometry, Float32BufferAttribute,
 } from 'three';
 import { replicaOpenTreeAtlas, replicaTreeAtlas, replicaTreeBarkNormal, treeAtlasColumns, treeAtlasRows } from './replicaTreeAtlas';
-import { openWoodlandSpecimens, treeRandom, treeSpecies, woodlandSpecimens } from './replicaTreeCrown';
+import { treeRandom, treeSpecies, woodlandSpecimens } from './replicaTreeCrown';
 
 export type NaturalFoliageOptions = { natural: true; software?: boolean; detailed?: boolean; far?: boolean; contactShadows?: boolean };
 export type CampusShrub = {
@@ -92,7 +92,7 @@ class TreeGeometry {
 }
 
 export function woodlandDetailedGeometry(species: number, software: boolean) {
-  if (!software) return openWoodlandGeometry(species);
+  if (!software) return fullWoodlandGeometry(species);
   const {form, crown, leanX, leanZ} = woodlandSpecimens[species];
   const rng = treeRandom(94883 + species * 293), geometry = new TreeGeometry();
   const root = new Vector3(0, -.025, 0);
@@ -124,8 +124,9 @@ export function woodlandDetailedGeometry(species: number, software: boolean) {
   return geometry.build();
 }
 
-function openWoodlandGeometry(species: number) {
-  const {form,crown,leanX,leanZ}=openWoodlandSpecimens[species], rng=treeRandom(33739+593*species);
+function fullWoodlandGeometry(species: number) {
+  const {form,crown,leanX,leanZ}=woodlandSpecimens[species], rng=treeRandom(94883+species*293);
+  const roots=treeRandom(33739+593*species);
   const geometry=new TreeGeometry();
   const ground=new Vector3(0,-.025,0), lower=new Vector3(-leanX*.36,.18,-leanZ*.25);
   const fork=new Vector3(leanX*.28,form.base-.09,leanZ*.35);
@@ -136,7 +137,7 @@ function openWoodlandGeometry(species: number) {
   geometry.branch(fork,upper,form.trunk*.65,form.trunk*.39,7);
   geometry.branch(upper,leader,form.trunk*.40,.013,6);
   for(let i=0;i<3;i++){
-    const angle=i*tau/3+rng()*.49;
+    const angle=i*tau/3+roots()*.49;
     const flare=new Vector3(Math.cos(angle)*form.trunk*1.72,.004,Math.sin(angle)*form.trunk*1.72);
     geometry.branch(new Vector3(0,.09,0),flare,form.trunk*.62,.012,4);
   }
@@ -147,30 +148,26 @@ function openWoodlandGeometry(species: number) {
     const tip=new Vector3(x,y,z);
     const length=Math.hypot(x,z), oldBranch=i<3&&species===0;
     const thickness=form.trunk*(1.0-y*.64)*(oldBranch?.93:.62);
-    if(length>.17){
-      geometry.branch(root,elbow,thickness,thickness*.54,oldBranch?6:5);
-      geometry.branch(elbow,tip,thickness*.58,.005,4);
-      if(i%2===0){
-        const side=azimuth+(i%4===0?.82:-.82);
+    if(length>.18&&(i<3||i%3===1)){
+      geometry.branch(root,elbow,thickness,thickness*.54,oldBranch?6:4);
+      geometry.branch(elbow,tip,thickness*.58,.005,3);
+      if(i<3){
+        const side=azimuth+(i%2===0?.82:-.82);
         const offshoot=new Vector3(x*.82+Math.cos(side)*spread*.82,y+depth*.64,z*.82+Math.sin(side)*spread*.82);
-        geometry.branch(elbow,offshoot,thickness*.47,.004,4);
+        geometry.branch(elbow,offshoot,thickness*.47,.004,3);
       }
     }
-    const cards=species===3?4:3;
-    for(let j=0;j<cards;j++){
-      const angle=azimuth+j*2.39996323+(rng()-.5)*.68;
-      const distance=spread*(.26+.34*rng());
-      const width=spread*(1.28+.82*rng());
-      const position=j===0?.89:1;
-      const pitch=species===2?.77+rng()*.61:.28+rng()*1.17;
-      geometry.spray(x*position+Math.cos(angle)*distance,y+(rng()-.5)*depth*1.38,
-        z*position+Math.sin(angle)*distance,width,width*(species>=3?.72:.90),angle,
-        (j%2?1:-1)*pitch,species,.59+rng()*.4,true);
-    }
-    // Leaf tips smooth out the aircraft view while the lower bough stays open.
-    if(i%3!==1){
-      const cap=spread*(1.42+(i%4)*.075), tilt=1.26+(i%5)*.055;
-      geometry.spray(x*.96,y+depth*.51,z*.96,cap,cap*.92,azimuth+.42,tilt,species,.78,true);
+    // Layer the measured outside envelope and the interior boughs. Partial
+    // openings between sprays keep the wood visible below the leafy crown.
+    for(let j=0;j<6;j++){
+      const angle=azimuth+j*2.39996323+(rng()-.5)*.69;
+      const distance=spread*(6-j)/6*(.53+rng()*.47);
+      const size=spread*(1.42+rng()*.94);
+      const cy=y+(rng()-.53)*depth*1.45;
+      const tilt=(j%2?1:-1)*(.28+rng()*1.12);
+      const wind=.48+rng()*.52;
+      geometry.spray(x+Math.cos(angle)*distance,cy,z+Math.sin(angle)*distance,
+        size,size*(species===3?.72:.87),angle,tilt,species,wind,j%2===0);
     }
   }
   return geometry.build();
@@ -189,10 +186,10 @@ export function woodlandMiddleGeometry() {
   tree.branch(new Vector3(0, -.025, 0), new Vector3(.035, .89, -.027), .091, .022, 5);
   for (let i = 0; i < 9; i++) {
     const t = i / 8, angle = i * 2.39996323;
-    const radius = .7 * Math.sin(Math.PI * (.21 + t * .73))*(i%3===0?.83:1);
-    const size = .64 - t * .23;
-    tree.spray(Math.cos(angle) * radius, .57 + t * .42, Math.sin(angle) * radius,
-      size, size * .86, angle + .33, i % 2 ? -1.16 : .67, 0, .96, true, false);
+    const radius = .65 * Math.sin(Math.PI * (.21 + t * .72));
+    const size = .75 - t * .25;
+    tree.spray(Math.cos(angle) * radius, .52 + t * .47, Math.sin(angle) * radius,
+      size, size * .85, angle + .33, i % 2 ? -.94 : .55, 0, .96, true, false);
   }
   return tree.build();
 }
@@ -223,7 +220,7 @@ function plantShader(time: {value: number}, kind: 'detail' | 'crossed' | 'impost
           ${kind === 'crossed' ? `
             if (treeSheet > 0.5 && plantSpecies > 2.5) {
               bool cedar = plantSpecies < 3.5;
-              transformed.xz *= cedar ? .96 - .40 * smoothstep(.55, 1.0, position.y) : .78;
+              transformed.xz *= cedar ? 1.07 - .24 * smoothstep(.55, 1.0, position.y) : .95;
               transformed.y = cedar ? transformed.y * 1.28 - .31 : transformed.y * .74 + .245;
             }` : ''}
         ` : ''}
@@ -263,14 +260,15 @@ function plantShader(time: {value: number}, kind: 'detail' | 'crossed' | 'impost
           normal = normalize(mix(leafNormal, normal, woodlandBark));`);
     }
     if (openAtlas) {
+      const scattering = kind === 'detail' ? '.69' : kind === 'crossed' ? '.47' : '.27';
       shader.fragmentShader = shader.fragmentShader.replace('#include <common>',`#include <common>
         uniform sampler2D replicaOpenLeaves;
         varying float woodlandLeaf;`)
         .replace('#include <map_fragment>', 'diffuseColor *= texture2D(replicaOpenLeaves, vMapUv);')
         .replace('#include <opaque_fragment>', `
-          // Let bounced daylight lift leaf edges without an emissive night tint.
-          float leafBounce = min(.087,length(reflectedLight.indirectDiffuse) * .29);
-          outgoingLight += diffuseColor.rgb * woodlandLeaf * leafBounce;
+          // Multiple scattering through thin leaves lifts shade using the
+          // current sky light. Bark and the ground-facing shadow stay solid.
+          outgoingLight += reflectedLight.indirectDiffuse * (woodlandLeaf * ${scattering});
           #include <opaque_fragment>`);
     }
     if (kind === 'impostor') shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `

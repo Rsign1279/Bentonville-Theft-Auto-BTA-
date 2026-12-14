@@ -5,12 +5,13 @@ import { build } from 'esbuild';
 const bundle = await build({
   stdin: {
     contents: `
-      export { BoxGeometry, Color, Group, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Scene, Vector3 } from 'three';
+      export { Box3, BoxGeometry, Color, Group, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Scene, Vector3 } from 'three';
       export { replicaAtmosphere } from './src/systems/weather';
       export * from './src/world/replicaLighting';
       export { batchReplicaScenery } from './src/world/replicaSceneryBatches';
       export { replicaCloudBytes, replicaCloudVolumeBytes, replicaCloudVolumeSize } from './src/world/replicaCloudAtlas';
       export { ReplicaWaterOptics, isReplicaWaterSurface } from './src/world/replicaWaterOptics';
+      export { replicaWaterShore } from './src/world/replicaWaterShore';
       export { refineCrystalLanterns } from './src/world/replicaLanterns';
       export { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
     `,
@@ -19,11 +20,11 @@ const bundle = await build({
   bundle: true, format: 'esm', write: false,
 });
 const {
-  BoxGeometry, Color, Group, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Scene, Vector3,
+  Box3, BoxGeometry, Color, Group, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Scene, Vector3,
   replicaAtmosphere, replicaFixtureKind, prepareReplicaShadows, prepareReplicaLights,
   setReplicaNightLighting, updateReplicaLights, batchReplicaScenery, ReplicaLampPools,
   replicaCloudBytes, replicaCloudVolumeBytes, replicaCloudVolumeSize, ReplicaWaterOptics, isReplicaWaterSurface,
-  refineCrystalLanterns, mergeGeometries,
+  refineCrystalLanterns, mergeGeometries, replicaWaterShore,
 } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].contents).toString('base64')}`);
 
 function panel(name, group = 'frontages') {
@@ -240,6 +241,71 @@ test('Ultra mirrors a mapped pool from a flyover without refreshing shadows or d
   assert.equal(water.visible, true);
   assert.equal(renderer.shadowMap.needsUpdate, true);
   assert.equal(target, null);
+  optics.dispose();
+});
+
+test('shore distance follows the archived outline and fades across the basin', () => {
+  const pool = new Mesh(new PlaneGeometry(20, 26, 2, 2).rotateX(-Math.PI / 2));
+  pool.position.set(1030, 7, -2110);
+  const {map,transform} = replicaWaterShore(pool, new Box3().setFromObject(pool));
+  const { width, data } = map.image;
+  const sample = (x,z) => data[Math.floor((z-transform.y)*transform.w*width) * width
+    + Math.floor((x-transform.x)*transform.z*width)];
+  assert.ok(sample(1030,-2110) > 110);
+  assert.ok(sample(1020.4,-2110) < 18);
+  assert.equal(sample(1019.7,-2110),0);
+  map.dispose();
+});
+
+test('Crystal-type stepped basins use independent mirrors across a flyover', t => {
+  let now = 5000;
+  t.mock.method(performance, 'now', () => now);
+  const scene = new Scene(), tile = new Group();
+  const water = (x,y,z,width,depth) => {
+    const material = new MeshStandardMaterial();
+    material.name = 'Water tone 5';
+    const surface=new Mesh(new PlaneGeometry(width,depth,4,4).rotateX(-Math.PI/2),material);
+    surface.userData.group = 'water';
+    surface.position.set(x,y,z);
+    tile.add(surface);
+    return surface;
+  };
+  const lower = water(1042,11,-2056,62,87), upper = water(976,15,-1902,168,208);
+  const clipped = water(1056,6,-2131,60,81);
+  scene.add(tile);
+  const camera = new PerspectiveCamera(54,1.76,.2,920);
+  camera.position.set(1057.5,119,-2184);
+  camera.lookAt(1135,21,-1984);
+  let target = null;
+  const levels = [];
+  const renderer = {
+    extensions: {has: () => false}, xr: {enabled:false}, autoClear:true,
+    info:{autoReset:true,render:{calls:0,triangles:0}},shadowMap:{needsUpdate:false,autoUpdate:false},
+    state:{buffers:{depth:{setMask(){}}}},getRenderTarget:()=>target,setRenderTarget(value){target=value;},
+    getDrawingBufferSize: size=>size.set(896,503),
+    render(_scene, mirror){levels.push((mirror.position.y+camera.position.y)/2);},
+  };
+  const appearance = {sunDirection:new Vector3(0,1,0),sunColor:new Color('white'),horizonColor:new Color('white'),zenithColor:new Color('#7aabff'),night:0,wet:0};
+  const optics = new ReplicaWaterOptics();
+  optics.prepare(tile,'near');
+  optics.update([{scene:tile}],1,camera,3,6,appearance,true);
+  optics.capture(renderer,scene,camera);
+  now += 83;
+  optics.capture(renderer,scene,camera);
+  assert.deepEqual(levels.sort((a,b)=>a-b),[11,15]);
+  const shaderFor = mesh => {
+    const shader = {vertexShader:'#include <common>\n#include <worldpos_vertex>',fragmentShader:'#include <common>\n#include <opaque_fragment>',uniforms:{}};
+    mesh.material.onBeforeCompile(shader);
+    return shader.uniforms;
+  };
+  const low = shaderFor(lower), high = shaderFor(upper);
+  assert.notEqual(low.replicaWaterMirrorId.value,high.replicaWaterMirrorId.value);
+  assert.equal(shaderFor(clipped).replicaWaterMirrorId.value,0,'a nearer sliver does not replace a visible basin');
+  assert.equal(low.replicaWaterHasShore.value,1);
+  assert.equal(high.replicaWaterHasShore.value,1);
+  optics.update([{scene:tile}],1,camera,0,8,appearance,true);
+  assert.equal(low.replicaWaterMirror0.value,null);
+  assert.equal(low.replicaWaterMirror1.value,null);
   optics.dispose();
 });
 

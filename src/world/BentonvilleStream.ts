@@ -70,7 +70,7 @@ export interface Options {
   fetch?:typeof fetch;
   /** Called after fixed colliders are added or removed. */
   onCollidersChanged?:()=>void;
-  prepareModel?:(scene:THREE.Group,lod:Resident['lod'],data?:Navigation)=>ReplicaRoofCollision|void;
+  prepareModel?:(scene:THREE.Group,lod:Resident['lod'],data?:Navigation,tileId?:string)=>ReplicaRoofCollision|void;
 }
 export type Resident = {
   lod:'near'|'far'; scene:THREE.Group; data?:Navigation; colliders:Map<string,RAPIER.Collider>; bed?:THREE.Group;
@@ -425,7 +425,7 @@ export class BentonvilleStream {
         });
         if(nodes.size)this.parkedTiles.set(current,{...fixtures,nodes,original:new Map(),instances:new Map(),checked:new WeakSet()});
       }
-      const roof=this.options.prepareModel?.(scene,lod,data);
+      const roof=this.options.prepareModel?.(scene,lod,data,t.id);
       if(data){
         const bed=buildReplicaWaterBed(data.water,this.manifest.origin,this.manifest.size);
         if(bed){scene.add(bed);current.bed=bed;}

@@ -253,3 +253,7 @@ The pass adds generic parked vehicle art, clothing, site detail, vegetation and 
 ## Replica realism pass 3
 
 Original environment art and licensed ambient character models update the presentation. Street landscaping uses nearby road, entrance and water checks. The optional software crowd pool applies to ambient walking and idle poses. Existing protected locations, blaster rules, knocked-out reactions and player saves use their existing gameplay paths. The archive requires local staging and explicit replica selection. [Art attribution](CREDITS.md#replica-realism-pass-3) · [Public archive permissions](docs/REPLICA-PUBLIC-RELEASE.md)
+
+## Replica realism pass 4
+
+The pass adds original foliage, buildings and streetscape finishes and reuses the credited vehicle and ambient character models. Street additions use placement and clearance checks. Existing interaction, save, blaster and ragdoll behavior is preserved. The replica requires local staging and explicit map selection. [Art attribution](CREDITS.md#replica-realism-pass-4) · [Public archive permissions](docs/REPLICA-PUBLIC-RELEASE.md)

@@ -239,8 +239,11 @@ test('gives the distant skyline an independent roof palette while retaining its 
   mat.onBeforeCompile(shader,{});
   assert.match(shader.fragmentShader,/roofColor/);
   assert.match(shader.fragmentShader,/cross\(dFdx\(vReplicaMassingPosition\),dFdy\(vReplicaMassingPosition\)\)/);
-  assert.match(shader.fragmentShader,/fwidth\(seamCoord\)/);
-  assert.match(shader.fragmentShader,/mix\(shingleColor,membraneColor,membrane\)/);
+  assert.match(shader.fragmentShader,/roofPixel = fwidth\(roofMeters\)/);
+  assert.match(shader.fragmentShader,/replicaRoofSeam\(lay,\.052,roofPixel\.y\*4\.8\)/);
+  assert.match(shader.fragmentShader,/replicaRoofSeam\(roofMeters\.y\*\.39,\.015,roofPixel\.y\*\.39\)/);
+  assert.match(shader.fragmentShader,/roughnessFactor = mix\(roughnessFactor,roofRoughness,roofMask\)/);
+  assert.match(shader.fragmentShader,/metalnessFactor = mix\(metalnessFactor,step\(4\.5,roofFamily\)\*\.24,roofMask\)/);
   assert.match(shader.vertexShader,/vReplicaMassingPosition/);
 });
 
@@ -322,6 +325,36 @@ test('rich tiers refinish the surveyed West roof without resurfacing its shared 
   assert.equal(roof.material.normalMap.image.width,256);
 });
 
+test('survey brick and window inserts get a reversible rich finish on their original geometry',()=>{
+  const tile=new Group();
+  const brick=tileSurface('new_shells','Running bond brick',null);
+  const glass=tileSurface('frontages','Window glass',null);
+  const paintedDoor=tileSurface('frontages','Painted joinery',null);
+  for(const mesh of [brick,glass,paintedDoor]){
+    mesh.material.vertexColors=true;
+    mesh.geometry.setAttribute('color',new Float32BufferAttribute(new Float32Array(mesh.geometry.attributes.position.count*3).fill(.6),3));
+  }
+  tile.add(brick,glass,paintedDoor);
+  const geometry=[brick.geometry,glass.geometry],paint=paintedDoor.material;
+  const materials=[brick.material,glass.material];
+  enhanceReplicaBuildings(tile,'near',true);
+  const compact=[brick.material,glass.material];
+  assert.ok(compact.every((mat,i)=>mat.customProgramCacheKey()===materials[i].customProgramCacheKey()));
+  setReplicaBuildingDetail(tile,true);
+  assert.deepEqual([brick.geometry,glass.geometry],geometry);
+  assert.equal(paintedDoor.material,paint);
+  const make=()=>({uniforms:{},vertexShader:ShaderLib.standard.vertexShader,fragmentShader:ShaderLib.standard.fragmentShader});
+  const brickShader=make(),glassShader=make();
+  brick.material.onBeforeCompile(brickShader,{});
+  glass.material.onBeforeCompile(glassShader,{});
+  assert.match(brickShader.fragmentShader,/surveyMasonry/);
+  assert.match(brickShader.fragmentShader,/surveyFootprint = fwidth\(surveyMasonry\)/);
+  assert.match(glassShader.fragmentShader,/surveyEyeFace/);
+  assert.match(glassShader.fragmentShader,/surveyReflection/);
+  setReplicaBuildingDetail(tile,false);
+  assert.deepEqual([brick.material,glass.material],compact);
+});
+
 test('pinned western neighborhood identifies a sizeable set of roofs and the homes on Northwest J Street',async t=>{
   let bytes,nav;
   try{
@@ -360,6 +393,53 @@ test('pinned western neighborhood identifies a sizeable set of roofs and the hom
     if(x>-850&&x<-775&&z>-1277&&z<-1130&&y>34)nearStreet++;
   }
   assert.ok(nearStreet>65,`pitches visibly cover the photographed street, found ${nearStreet} vertices`);
+});
+
+test('the pinned Square retains its named reflective roofs alongside several generic rooftop finishes',async t=>{
+  let bytes;
+  try{bytes=await readFile(new URL('../public/replica/v1/tiles/0_-1.glb',import.meta.url));}
+  catch(error){if(error.code==='ENOENT')return t.skip('Stage the replica archive for Square roof coverage');throw error;}
+  const jsonLength=bytes.readUInt32LE(12);
+  const asset=JSON.parse(bytes.subarray(20,20+jsonLength).toString());
+  const dataAt=28+jsonLength;
+  const read=(index,components)=>{
+    const accessor=asset.accessors[index],view=asset.bufferViews[accessor.bufferView];
+    const start=dataAt+(view.byteOffset??0)+(accessor.byteOffset??0);
+    const bytesPerValue=accessor.componentType===5123?2:4;
+    const stride=view.byteStride??components*bytesPerValue;
+    const load=accessor.componentType===5123?'readUInt16LE':accessor.componentType===5125?'readUInt32LE':'readFloatLE';
+    return Array.from({length:accessor.count*components},(_,i)=>
+      bytes[load](start+Math.floor(i/components)*stride+(i%components)*bytesPerValue));
+  };
+  const tile=new Group(),generic=[],civic=[];
+  for(const node of asset.nodes){
+    const group=node.extras?.group;
+    if((group!=='buildings'&&group!=='landmarks')||node.mesh===undefined)continue;
+    for(const {attributes,indices,material} of asset.meshes[node.mesh].primitives){
+      const name=asset.materials[material]?.name;
+      if(!(group==='landmarks'?name==='roof_white':name?.startsWith('Ortho ')))continue;
+      const roof=new BufferGeometry();
+      roof.setAttribute('position',new Float32BufferAttribute(read(attributes.POSITION,3),3));
+      roof.setIndex(read(indices,1));
+      const mesh=tileSurface(group,name,new Texture(),0xffffff,roof);
+      (group==='landmarks'?civic:generic).push(mesh);
+      tile.add(mesh);
+    }
+  }
+  enhanceReplicaBuildings(tile,'near',true);
+  assert.ok(tile.children.every(mesh=>!mesh.geometry.hasAttribute('replicaRoofFinish')));
+  setReplicaBuildingDetail(tile,true);
+  const visibleFinishes=new Set();
+  for(const mesh of generic){
+    const {position,replicaRoofFinish:finish}=mesh.geometry.attributes;
+    for(let i=0;i<position.count;i++){
+      if(position.getX(i)<410||position.getX(i)>840||position.getZ(i)<-1170||position.getZ(i)>-800)continue;
+      if(finish.getZ(i)>0)visibleFinishes.add(finish.getZ(i));
+    }
+  }
+  assert.ok(civic.length>=4);
+  assert.ok(civic.every(mesh=>mesh.geometry.getAttribute('replicaRoofFinish').array.some((value,i)=>i%4===3&&value===1)));
+  assert.ok(visibleFinishes.size>=4,`Square coverage contains ${[...visibleFinishes].join(', ')} finish families`);
 });
 
 

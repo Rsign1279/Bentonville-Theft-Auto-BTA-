@@ -9,7 +9,8 @@ import { setResidentialDetail } from './replicaResidentialFronts';
 import { describeReplicaRoofs, finishRoofProgram, showRoofEquipment } from './replicaRoofArt';
 export type { ReplicaRoofCollision } from './replicaResidentialRoofs';
 
-type Finish = 'siding'|'brick'|'metal'|'concrete'|'glass'|'timber'|'membrane'|'shingles'|'gravel'|'copper'|'limestone';
+type SurveyFinish = 'survey-brick'|'survey-glass';
+type Finish = 'siding'|'brick'|'metal'|'concrete'|'glass'|'timber'|'membrane'|'shingles'|'gravel'|'copper'|'limestone'|SurveyFinish;
 type Aperture = readonly [number,number,number,number,number];
 type Sheet = { color:DataTexture; normal?:DataTexture; finish?:DataTexture };
 const wallApertures = {
@@ -30,6 +31,10 @@ export function setReplicaFacadeNight(night:number){windowLight.value=clamp(nigh
 
 function classify(group:string,material:MeshStandardMaterial,rich:boolean):Finish|undefined{
   const name=material.name.toLowerCase();
+  if(material.vertexColors&&!material.map){
+    if(group==='new_shells'&&name==='running bond brick')return 'survey-brick';
+    if(group==='frontages'&&name==='window glass')return 'survey-glass';
+  }
   if(roofNodes.has(group)){
     if(group==='buildings'&&name.startsWith('ortho '))return 'membrane';
     // The West survey uses the same image for its separate roof and ground primitives.
@@ -50,6 +55,11 @@ function classify(group:string,material:MeshStandardMaterial,rich:boolean):Finis
   if(palette.r>.62)return 'siding';
   if(palette.r>palette.g*1.24)return 'timber';
   return 'concrete';
+}
+
+function roofFinishHint(group:string,kind:Finish){
+  if(kind==='shingles'||kind==='gravel'||kind==='copper')return kind;
+  if(group==='landmarks'&&kind==='membrane')return 'reflective';
 }
 
 function atlasSample(kind:Finish,u:number,v:number){
@@ -233,6 +243,45 @@ function withRoomDepth(material:MeshStandardMaterial, finish:DataTexture){
   };
 }
 
+/** Shade the survey's already-modeled masonry and window inserts in place. Their
+ * original vertex colors, openings, and glass extents remain the base layer. */
+function finishSurveyedExterior(material:MeshStandardMaterial,kind:SurveyFinish){
+  material.customProgramCacheKey=()=>`replica-${kind}-p4`;
+  material.onBeforeCompile=shader=>{
+    shader.vertexShader=shader.vertexShader
+      .replace('#include <common>','#include <common>\n varying vec3 vReplicaSurveyWorld;')
+      .replace('#include <begin_vertex>',`#include <begin_vertex>
+        vReplicaSurveyWorld = (modelMatrix * vec4(position,1.0)).xyz;`);
+    shader.uniforms.replicaSurveyNight=windowLight;
+    shader.fragmentShader=shader.fragmentShader
+      .replace('#include <common>',`#include <common>
+        varying vec3 vReplicaSurveyWorld;
+        uniform float replicaSurveyNight;`)
+      .replace('#include <color_fragment>',`#include <color_fragment>
+        vec3 surveyFace = cross(dFdx(vReplicaSurveyWorld),dFdy(vReplicaSurveyWorld));
+        float surveySide = abs(surveyFace.x)>abs(surveyFace.z) ? vReplicaSurveyWorld.z : vReplicaSurveyWorld.x;
+        ${kind==='survey-brick'?`
+          vec2 surveyMasonry = vec2(surveySide/.226, vReplicaSurveyWorld.y/.076);
+          vec2 surveyFootprint = fwidth(surveyMasonry);
+          vec2 surveyCourse = surveyMasonry + vec2(mod(floor(surveyMasonry.y),2.0)*.5,0.0);
+          vec2 surveyEdge = .5-abs(fract(surveyCourse)-.5);
+          vec2 surveyJoint = 1.0-smoothstep(vec2(.018,.041),vec2(.028,.060)+surveyFootprint,surveyEdge);
+          float surveyDetail = 1.0-smoothstep(.20,.80,max(surveyFootprint.x,surveyFootprint.y));
+          vec2 surveyUnit = floor(surveyCourse);
+          float surveyKiln = fract(sin(dot(surveyUnit,vec2(22.15,41.73)))*24634.634);
+          float surveyAge = sin(surveySide*.53+vReplicaSurveyWorld.y*.26)*.05;
+          vec3 surveyBrick = diffuseColor.rgb*vec3(.64,.73,.77)*(.94+surveyAge+(surveyKiln-.5)*.16*surveyDetail);
+          diffuseColor.rgb = mix(surveyBrick,vec3(.232,.194,.158),max(surveyJoint.x,surveyJoint.y)*surveyDetail*.83);`
+        :`
+          vec3 surveyEyeFace = normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)));
+          float surveyReflection = pow(1.0-clamp(abs(dot(surveyEyeFace,normalize(vViewPosition))),0.0,1.0),2.5);
+          float surveySky = clamp(.41-.49*normalize(vViewPosition).y+.13*sin(surveySide*.61+vReplicaSurveyWorld.y*.27),0.0,1.0);
+          vec3 surveyTint = mix(vec3(.034,.056,.064),vec3(.125,.206,.249),surveySky);
+          float surveyDay = 1.0-replicaSurveyNight*.86;
+          diffuseColor.rgb = mix(diffuseColor.rgb,surveyTint*surveyDay,.31+.53*surveyReflection);`}`);
+  };
+}
+
 /** Share the column's highest chart ordinate across that wall. This leaves
  * partial storeys and the space immediately below a roof edge free of glazing. */
 function attachEaveChart(mesh:Mesh) {
@@ -336,7 +385,7 @@ function finishExterior(material:MeshStandardMaterial,kind:Finish,wall:boolean,d
       .replace('#include <begin_vertex>',`#include <begin_vertex>
         vReplicaBuilding=(modelMatrix*vec4(position,1.0)).xyz;
         ${wall?'vReplicaEaveUv=replicaEaveUv; vReplicaCommercial=replicaCommercial;':''}`);
-    const variety=`float marks = sin(vReplicaBuilding.x * .24 + vReplicaBuilding.z * .09)
+    const variety=diverseRoof?'':`float marks = sin(vReplicaBuilding.x * .24 + vReplicaBuilding.z * .09)
         * cos(vReplicaBuilding.z * .27 - vReplicaBuilding.x * .11 + vReplicaBuilding.y * .32);
       float runoff = sin(vReplicaBuilding.x * 3.1 + vReplicaBuilding.z * 2.8);
       diffuseColor.rgb *= (.84 + marks * .10 + runoff * .035);`;
@@ -597,13 +646,13 @@ export function showReplicaRoofDetail(scene:Group,enabled:boolean){
   scene.traverse(node=>{
     if(!(node instanceof Mesh)||!(node.material instanceof MeshStandardMaterial))return;
     const group=node.userData.group as unknown;
-    if(typeof group!=='string'||group==='landmarks')return;
+    if(typeof group!=='string')return;
     const kind=classify(group,node.material,true);
     if(kind==='membrane'){
-      collectRooftopDetails(node,details);
-      roofPieces.push(...describeReplicaRoofs(node));
+      if(group!=='landmarks')collectRooftopDetails(node,details);
+      roofPieces.push(...describeReplicaRoofs(node,true,roofFinishHint(group,kind)));
     }
-    else if(kind&&node.geometry.getAttribute('uv')&&Object.hasOwn(wallApertures,kind)){
+    else if(group!=='landmarks'&&kind&&node.geometry.getAttribute('uv')&&Object.hasOwn(wallApertures,kind)){
       collectWindowSills(node,kind,details);
       for(const trim of attachCommercialFronts(node,exteriorByScene.get(scene)?.doors??[]))keepDetail(details,trim);
     }
@@ -631,6 +680,10 @@ type TileExteriors = {
 const exteriorByScene=new WeakMap<Group,TileExteriors>();
 
 function applyExteriorProfile(material:MeshStandardMaterial,kind:Finish,wall:boolean,rich:boolean,exteriors:TileExteriors,diverseRoof=false){
+  if(kind==='survey-brick'||kind==='survey-glass'){
+    if(rich)finishSurveyedExterior(material,kind);
+    return material;
+  }
   const key=`${kind}:${rich}`;
   const sheet=exteriors.sheets.get(key)??tileSheet(kind,!rich);
   exteriors.sheets.set(key,sheet);
@@ -639,7 +692,7 @@ function applyExteriorProfile(material:MeshStandardMaterial,kind:Finish,wall:boo
   material.roughnessMap=sheet.finish??null;
   material.metalnessMap=sheet.finish??null;
   material.normalMap=sheet.normal??null;
-  material.normalScale.set(.58,.58);
+  material.normalScale.setScalar(rich&&diverseRoof?0:.58);
   material.roughness=rich?1:.9;
   material.metalness=rich?1:0;
   if(wall&&sheet.finish){
@@ -668,7 +721,7 @@ export function setReplicaBuildingDetail(scene:Group,enabled:boolean){
         attachEaveChart(mesh);
         attachCommercialFronts(mesh,exteriors.doors);
       }
-      if(variant.diverseRoof&&enabled)describeReplicaRoofs(mesh);
+      if(variant.diverseRoof&&enabled)describeReplicaRoofs(mesh,true,roofFinishHint(mesh.userData.group,variant.kind));
       mesh.material=material;
     }
     const dormant=variant[other];
@@ -708,8 +761,8 @@ export function enhanceReplicaBuildings(scene:Group,lod:'near'|'far',software:bo
     const kind=classify(group,source,rich);
     if(!kind)return;
     const wall=Object.hasOwn(wallApertures,kind);
-    const roof=!wall;
-    const diverseRoof=roof&&group!=='landmarks';
+    const roof=!wall&&kind!=='survey-brick'&&kind!=='survey-glass';
+    const diverseRoof=roof&&(group!=='landmarks'||kind!=='copper');
     if(wall&&!node.geometry.getAttribute('uv'))return;
     if(wall&&rich){
       attachEaveChart(node);
@@ -735,7 +788,7 @@ export function enhanceReplicaBuildings(scene:Group,lod:'near'|'far',software:bo
     exteriors.variants.get(material)?.members.push(node);
     if(roof)releasedGeometry.add(replaceFinishCoordinates(node,kind));
     if(diverseRoof&&rich){
-      const pieces=describeReplicaRoofs(node);
+      const pieces=describeReplicaRoofs(node,true,roofFinishHint(group,kind));
       if(kind==='membrane')roofPieces.push(...pieces);
     }
     if(roof&&(group==='buildings'||group==='infill'))roofSources.push(node);

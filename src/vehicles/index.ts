@@ -53,7 +53,7 @@ export class VehicleBodies implements VehicleBodiesHook {
   private budget:RealismBudget;
   private readonly scene:T.Scene;
   private readonly baseUrl:string;
-  private readonly materials={body:createCarMaterial('body'),glass:createCarMaterial('glass'),wheel:createCarMaterial('wheel')};
+  private readonly materials:Record<'body'|'glass'|'wheel',T.MeshPhysicalMaterial>;
   private readonly kinds=new Map<ModelKind,KindSets>();
   private readonly looks=new WeakMap<Vehicle,Look>();
   private wheels:[WheelSet,WheelSet]|null=null;
@@ -88,6 +88,8 @@ export class VehicleBodies implements VehicleBodiesHook {
     this.budget=context.budget;
     this.scene=context.scene;
     this.baseUrl=context.baseUrl;
+    this.materials={body:createCarMaterial('body',context.softwareLighting),glass:createCarMaterial('glass',context.softwareLighting),
+      wheel:createCarMaterial('wheel',context.softwareLighting)};
     const padMaterial=new T.MeshBasicMaterial({color:0x000000,map:occlusionTexture(),transparent:true,depthWrite:false,
       polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
     padMaterial.name='Vehicle ground occlusion';

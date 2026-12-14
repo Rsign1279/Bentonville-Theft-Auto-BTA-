@@ -1,5 +1,5 @@
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, RGBAFormat, SRGBColorSpace } from 'three';
-import { openWoodlandSpecimens, treeRandom, treeSpecies, woodlandSpecimens } from './replicaTreeCrown';
+import { treeRandom, treeSpecies, woodlandSpecimens } from './replicaTreeCrown';
 export { treeRandom, treeSpecies } from './replicaTreeCrown';
 
 export const treeAtlasColumns = 8, treeAtlasRows = 4;
@@ -15,11 +15,11 @@ const palettes: readonly (readonly [Color, Color, Color])[] = [
   [[33, 50, 35], [63, 89, 53], [112, 125, 70]],
 ];
 const openPalettes: typeof palettes = [
-  [[44,60,34],[91,112,54],[147,157,85]],
-  [[35,61,31],[82,113,52],[141,166,79]],
-  [[49,68,35],[103,127,59],[163,176,95]],
-  [[26,53,43],[58,91,67],[107,133,91]],
-  [[38,60,36],[79,106,62],[135,144,89]],
+  [[34,52,29],[73,97,44],[129,149,72]],
+  [[29,51,31],[65,94,46],[128,153,74]],
+  [[43,64,35],[88,112,56],[149,165,91]],
+  [[25,47,38],[52,79,57],[92,116,82]],
+  [[34,53,35],[69,95,56],[120,138,83]],
 ];
 
 class WoodlandAtlas extends DataTexture {
@@ -121,32 +121,11 @@ function foliageBytes(open = false) {
 
   for (let species = 0; species < treeSpecies.length; species++) {
     const rng = treeRandom(348163 + species * 3571), evergreen = species >= 3;
+    const broadPetals = species === 2;
+    const widthScale = open ? (broadPetals ? 1.20 : 1.10) : 1;
+    const bakeWidthScale = open ? (broadPetals ? 1.24 : 1.14) : 1;
     setCell(species);
-    if (open) {
-      // Draw connected petioles and individual leaves in a radial spray.
-      // Open space between the sprays survives reduction at street distance.
-      const stems = species === 3 ? 7 : species === 4 ? 5 : 6;
-      for(let stem=0;stem<stems;stem++){
-        const angle=tau*stem/stems+(rng()-.5)*.41;
-        const dx=Math.cos(angle), dy=Math.sin(angle), span=38+rng()*16;
-        const cx=61+(rng()-.5)*14,cy=62+(rng()-.5)*11;
-        stroke(cx,cy,cx+dx*span,cy+dy*span,.89,.27);
-        const pairs=evergreen?8:4;
-        for(let i=0;i<pairs;i++)for(const side of [-1,1]){
-          const t=(i+1)/pairs,run=(species===4?8:6)+rng()*8;
-          const x=cx+dx*span*t,y=cy+dy*span*t;
-          const arm=angle+side*(.54+rng()*.69);
-          const ax=Math.cos(arm),ay=Math.sin(arm);
-          const tipX=x+ax*run,tipY=y+ay*run;
-          stroke(x,y,tipX,tipY,.39,.16);
-          const length=evergreen?4+rng()*6:5+rng()*5;
-          const width=evergreen?1.06+rng()*.84:length*(species===2?.52:.42);
-          const light=.32+.49*rng()+.14*t;
-          leaf(tipX,tipY,length,width,arm,species,light,i);
-          if(evergreen)leaf(tipX-ax*3,tipY-ay*3,length*.84,width*.85,arm+side*.42,species,light*.87,stem);
-        }
-      }
-    } else for (let branch = 0; branch < 7; branch++) {
+    for (let branch = 0; branch < 7; branch++) {
       const angle = tau * branch / 7 + (rng() - .5) * .32;
       const extent = 40 + rng() * 12, dx = Math.cos(angle), dy = Math.sin(angle);
       const cx = 63 + (rng() - .5) * 22, cy = 63 + (rng() - .5) * 16;
@@ -160,21 +139,22 @@ function foliageBytes(open = false) {
         const length = (evergreen ? 4.4 : 4.8) + rng() * 5.1;
         const width = evergreen ? 1.25 + rng() * 1.35 : length * (species === 2 ? .60 : .52);
         const light = Math.min(1, .19 + .60 * rng() + .26 * (y / size));
-        leaf(x, y, length, width, angle + side * (.24 + rng()), species, light, i);
+        leaf(x, y, length, width * widthScale, angle + side * (.24 + rng()), species, light, i);
       }
     }
 
-    const {form, crown, leanX, leanZ} = (open ? openWoodlandSpecimens : woodlandSpecimens)[species];
+    const {form, crown, leanX, leanZ} = woodlandSpecimens[species];
     const leaves: { x: number; y: number; z: number; size: number; width: number; angle: number; light: number; seed: number }[] = [];
     for (const bough of crown) {
-      const amount = open ? (species===3 ? 44 : 32) : 66;
-      for (let i = 0; i < amount; i++) {
+      for (let i = 0; i < 66; i++) {
         const angle = rng() * tau, reach = Math.sqrt(rng()) * bough.spread;
         const y = bough.y + (rng() - .49) * bough.depth * 1.8;
         const x = bough.x + Math.cos(angle) * reach * .99;
         const z = bough.z + Math.sin(angle) * reach;
         const lit = .18 + .42 * rng() + .29 * (y / form.height);
-        leaves.push({x,y,z,size:(open?1.6:1.2)+rng()*3.1,width:evergreen?.88+rng()*.48:1.12+rng()*1.48,
+        const length = 1.2+rng()*3.1;
+        const width = evergreen ? .88+rng()*.48 : 1.12+rng()*1.48;
+        leaves.push({x,y,z,size:length*(open?1.08:1),width:width*bakeWidthScale,
           angle,light:lit+(open?.07:0),seed:i});
       }
     }

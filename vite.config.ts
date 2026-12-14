@@ -3,7 +3,7 @@ import {resolve} from 'node:path';
 import {defineConfig, type Connect, type Plugin} from 'vite';
 
 function replicaAssets(): Plugin {
-  const tile = /^(?:tiles\/-?\d+_-?\d+(?:(?:\.far)?\.glb|\.col)|navigation\/-?\d+_-?\d+\.json|manifest\.json|parked-actors\.json|atlas-roads\.bin|(?:BTA6|CREDITS|SOURCES)\.md)$/;
+  const tile = /^(?:tiles\/-?\d+_-?\d+(?:(?:\.far)?\.glb|\.col)|navigation\/-?\d+_-?\d+\.json|ortho-detail\/(?:index\.json|-?\d+_-?\d+\.(?:jpg|png))|manifest\.json|parked-actors\.json|atlas-roads\.bin|(?:BTA6|CREDITS|SOURCES)\.md)$/;
   const guard = (root: string, base: string): Connect.NextHandleFunction => {
     const prefix = `${base}replica/`;
     return (request, response, next) => {

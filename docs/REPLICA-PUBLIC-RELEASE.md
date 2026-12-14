@@ -35,6 +35,8 @@ I retried the Geofabrik Arkansas PBF, OpenStreetMap Map API, Overpass, a BBBike 
 
 Realism pass 3 carries forward that recorded access block. The renderer uses procedurally authored finishes with mapped coordinates from the verified local archive and the bundled ODbL parking subset. The local terrain classifier can use the archive's credited USDA NAIP imagery. The derived archive, including its state elevation and municipal layers, remains outside the public build. The replica map requires an opt-in and a locally staged archive. [Pinned imagery and elevation provenance](https://github.com/Rsign1279/Bentonville-3d/blob/41f67bf0161a3237450b7c4dbdb34364d307ca04/SOURCES.md)
 
+Realism pass 4 uses the same staged archive and the checked-in ODbL snapshot. The earlier full-area download results remain the basis for the access status. The additional mapped area finishes and original scenery work run on the local, opt-in replica. Its optional terrain detail sidecar is extracted from locally verified NAIP imagery and stays under the ignored archive directory. Written permission for redistribution must cover rendered geometry, derived navigation and collision, and browser delivery. [Permission contacts and layers](#what-a-parent-or-project-owner-would-need-to-confirm)
+
 ## What a parent or project owner would need to confirm
 
 | Confirmation | Who can provide it |

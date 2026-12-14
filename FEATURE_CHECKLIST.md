@@ -245,3 +245,9 @@ The driving presentation adds terrain-following headlights, a chase camera that 
 - Aerial surface assignments and projected road edges, original XNA crop and field treatment, roof variations, fitted residential fronts and corrected downtown sidewalks.
 - Thinner leaf coverage with visible branches, additional street fixtures and parked vehicle detailing, depth-shaded clouds and updated water optics, and a bounded ambient rig pool on software Ultra.
 - Twelve repeated camera pairs and matched Auto Low driving mean and p95. [Pass 3 validation](docs/REPLICA-REALISM-PASS-3.md)
+
+## Replica realism pass 4
+
+- Canopy density measured against pass 2, verified mapped aerial surfaces, roof and neighborhood variation, street fill, and basin-specific reflections.
+- Twelve matching camera pairs, absolute realism scores, and Auto Low mean and p95. [Pass 4 validation](docs/REPLICA-REALISM-PASS-4.md)
+- [ ] Reach at least 80/100 in each fixed camera review. The pass 4 review averaged 62.3/100. [Per-camera results](docs/REPLICA-REALISM-PASS-4.md#independent-visual-scores)

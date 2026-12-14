@@ -5,7 +5,7 @@ import type {BentonvilleStream, Navigation, Road, Sidewalk, Tile, XZ} from './Be
 import {nearestStreetProp, StreetMischiefView, type StreetProp, type StreetPropKind} from './streetMischiefView'
 
 type Point = {x: number; z: number}
-type CameraPosition = {position: Point}
+type CameraPosition = {position: Point & {y?:number}}
 type PlaceAllowed = (x: number, z: number) => boolean
 const cellSize = 128
 const streetReach = 74
@@ -248,7 +248,7 @@ export class ReplicaStreetNetwork {
       this.dressing = new ReplicaStreetDressing(this.scene,this.stream,this.groundAt,this.canPlace)
       if (this.physics) this.dressing.attachCollisions(this.physics)
     }
-    this.dressing?.update(focus,outdoor?quality:0,this.shown)
+    this.dressing?.update(focus,outdoor?quality:0,this.shown,camera.position)
   }
 
   dispose() {
