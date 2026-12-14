@@ -239,3 +239,9 @@ The driving presentation adds terrain-following headlights, a chase camera that 
 - Collision-backed pitched roofs on identified homes, deeper cladding, scoped residential paths and driveways, and details on verified parked cars.
 - New original roadside fixtures, mapped parking surfaces, ambient walker outfit variants, shadows and contact lighting, cloud detail, and visible water reflections.
 - Twelve matched software-rendered camera pairs, route benchmarks and release notes. [Realism pass 2 validation](docs/REPLICA-REALISM-PASS-2.md)
+
+## Replica realism pass 3
+
+- Aerial surface assignments and projected road edges, original XNA crop and field treatment, roof variations, fitted residential fronts and corrected downtown sidewalks.
+- Thinner leaf coverage with visible branches, additional street fixtures and parked vehicle detailing, depth-shaded clouds and updated water optics, and a bounded ambient rig pool on software Ultra.
+- Twelve repeated camera pairs and matched Auto Low driving mean and p95. [Pass 3 validation](docs/REPLICA-REALISM-PASS-3.md)

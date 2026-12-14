@@ -165,6 +165,7 @@ export class SkinnedActors implements SkinnedActorsHook {
 
   drawPed(ped:Ped,pose:PedPose){
     if(!ped.active||ped.rider)return false;
+    if(this.context.ambientOnly&&(ped.hero||ped.cop||ped.stun>0||ped.streetFall||ped.streetDizzy||ped.impact))return false;
     const key=pose.key??ped;
     const slot=this.assigner.slotFor(key);
     const tumbling=slot!==undefined&&!!this.rigs[slot]?.ragdoll;
@@ -329,6 +330,7 @@ export class SkinnedActors implements SkinnedActorsHook {
 
 export function createSkinnedActors(context:SkinnedActorsContext):SkinnedActorsHook{
   const actors=new SkinnedActors(context);
+  if(context.ambientOnly)return actors;
   actors.setRagdoll(createRagdolls({ground:(x,z,ceiling)=>context.ground(x,z,ceiling),person:rig=>{
     const key=actors.ownerOf(rig);
     return typeof key==='object'&&key!==null&&'stun' in key?key as Ped:undefined;

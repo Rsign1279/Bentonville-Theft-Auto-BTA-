@@ -1,5 +1,5 @@
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, RGBAFormat, SRGBColorSpace } from 'three';
-import { treeRandom, treeSpecies, woodlandSpecimens } from './replicaTreeCrown';
+import { openWoodlandSpecimens, treeRandom, treeSpecies, woodlandSpecimens } from './replicaTreeCrown';
 export { treeRandom, treeSpecies } from './replicaTreeCrown';
 
 export const treeAtlasColumns = 8, treeAtlasRows = 4;
@@ -13,6 +13,13 @@ const palettes: readonly (readonly [Color, Color, Color])[] = [
   [[42, 61, 34], [80, 106, 51], [149, 155, 84]],
   [[26, 49, 39], [55, 78, 55], [87, 108, 68]],
   [[33, 50, 35], [63, 89, 53], [112, 125, 70]],
+];
+const openPalettes: typeof palettes = [
+  [[44,60,34],[91,112,54],[147,157,85]],
+  [[35,61,31],[82,113,52],[141,166,79]],
+  [[49,68,35],[103,127,59],[163,176,95]],
+  [[26,53,43],[58,91,67],[107,133,91]],
+  [[38,60,36],[79,106,62],[135,144,89]],
 ];
 
 class WoodlandAtlas extends DataTexture {
@@ -29,6 +36,7 @@ class WoodlandAtlas extends DataTexture {
 }
 
 let atlas: WoodlandAtlas | undefined;
+let openAtlas: WoodlandAtlas | undefined;
 let barkNormal: WoodlandAtlas | undefined;
 
 // The first side and the overhead retain the original layout used by the
@@ -52,7 +60,7 @@ function barkHeight(u: number, v: number) {
   return .54 + .155 * ridges + .088 * grain + .092 * scale - furrow;
 }
 
-function foliageBytes() {
+function foliageBytes(open = false) {
   const bytes = new Uint8Array(pixelWidth * pixelHeight * 4);
   let originX = 0, originY = 0;
   const setCell = (cell: number) => {
@@ -86,7 +94,7 @@ function foliageBytes() {
   const leaf = (x: number, y: number, length: number, width: number, angle: number, species: number, light: number, seed: number) => {
     const c = Math.cos(angle), s = Math.sin(angle);
     const max = Math.ceil(Math.max(length, width)) + 1;
-    const inks = palettes[species], shade = Math.min(1.999, Math.max(0, light * 1.99));
+    const inks = (open ? openPalettes : palettes)[species], shade = Math.min(1.999, Math.max(0, light * 1.99));
     const floor = Math.floor(shade), mix = shade - floor;
     const aColor = inks[floor], bColor = inks[floor + 1];
     const r = aColor[0] + (bColor[0] - aColor[0]) * mix;
@@ -98,7 +106,8 @@ function foliageBytes() {
         const u = (dx * c + dy * s) / length, v = (-dx * s + dy * c) / width;
         if (Math.abs(u) > 1 || Math.abs(v) > 1.3) continue;
         const serration = species === 0 ? .78 + .21 * Math.sin((u + 1) * 12)
-          : species === 1 ? .83 + .16 * Math.cos((u + 1) * 15) : 1;
+          : species === 1 ? .83 + .16 * Math.cos((u + 1) * 15)
+          : open && species === 2 ? .91 - .09 * u : 1;
         const edge = Math.sqrt(1 - u * u) * serration;
         const alpha = (edge - Math.abs(v)) * width + .64;
         if (alpha <= 0) continue;
@@ -113,7 +122,31 @@ function foliageBytes() {
   for (let species = 0; species < treeSpecies.length; species++) {
     const rng = treeRandom(348163 + species * 3571), evergreen = species >= 3;
     setCell(species);
-    for (let branch = 0; branch < 7; branch++) {
+    if (open) {
+      // Draw connected petioles and individual leaves in a radial spray.
+      // Open space between the sprays survives reduction at street distance.
+      const stems = species === 3 ? 7 : species === 4 ? 5 : 6;
+      for(let stem=0;stem<stems;stem++){
+        const angle=tau*stem/stems+(rng()-.5)*.41;
+        const dx=Math.cos(angle), dy=Math.sin(angle), span=38+rng()*16;
+        const cx=61+(rng()-.5)*14,cy=62+(rng()-.5)*11;
+        stroke(cx,cy,cx+dx*span,cy+dy*span,.89,.27);
+        const pairs=evergreen?8:4;
+        for(let i=0;i<pairs;i++)for(const side of [-1,1]){
+          const t=(i+1)/pairs,run=(species===4?8:6)+rng()*8;
+          const x=cx+dx*span*t,y=cy+dy*span*t;
+          const arm=angle+side*(.54+rng()*.69);
+          const ax=Math.cos(arm),ay=Math.sin(arm);
+          const tipX=x+ax*run,tipY=y+ay*run;
+          stroke(x,y,tipX,tipY,.39,.16);
+          const length=evergreen?4+rng()*6:5+rng()*5;
+          const width=evergreen?1.06+rng()*.84:length*(species===2?.52:.42);
+          const light=.32+.49*rng()+.14*t;
+          leaf(tipX,tipY,length,width,arm,species,light,i);
+          if(evergreen)leaf(tipX-ax*3,tipY-ay*3,length*.84,width*.85,arm+side*.42,species,light*.87,stem);
+        }
+      }
+    } else for (let branch = 0; branch < 7; branch++) {
       const angle = tau * branch / 7 + (rng() - .5) * .32;
       const extent = 40 + rng() * 12, dx = Math.cos(angle), dy = Math.sin(angle);
       const cx = 63 + (rng() - .5) * 22, cy = 63 + (rng() - .5) * 16;
@@ -131,16 +164,18 @@ function foliageBytes() {
       }
     }
 
-    const {form, crown, leanX, leanZ} = woodlandSpecimens[species];
+    const {form, crown, leanX, leanZ} = (open ? openWoodlandSpecimens : woodlandSpecimens)[species];
     const leaves: { x: number; y: number; z: number; size: number; width: number; angle: number; light: number; seed: number }[] = [];
     for (const bough of crown) {
-      for (let i = 0; i < 66; i++) {
+      const amount = open ? (species===3 ? 44 : 32) : 66;
+      for (let i = 0; i < amount; i++) {
         const angle = rng() * tau, reach = Math.sqrt(rng()) * bough.spread;
         const y = bough.y + (rng() - .49) * bough.depth * 1.8;
         const x = bough.x + Math.cos(angle) * reach * .99;
         const z = bough.z + Math.sin(angle) * reach;
         const lit = .18 + .42 * rng() + .29 * (y / form.height);
-        leaves.push({x,y,z,size:1.2+rng()*3.1,width:evergreen?.88+rng()*.48:1.12+rng()*1.48,angle,light:lit,seed:i});
+        leaves.push({x,y,z,size:(open?1.6:1.2)+rng()*3.1,width:evergreen?.88+rng()*.48:1.12+rng()*1.48,
+          angle,light:lit+(open?.07:0),seed:i});
       }
     }
 
@@ -152,10 +187,15 @@ function foliageBytes() {
       const c = Math.cos(azimuth), s = Math.sin(azimuth);
       if (!overhead) {
         const x = 64 + (leanX * c + leanZ * s) * 47;
-        stroke(64, 9, x, 91, 3.7, 1.15);
+        stroke(64, 9, x, open ? 9+form.height*96 : 91, open ? form.trunk*47 : 3.7, 1.15);
         for (const bough of crown) {
           const side = (bough.x * c + bough.z * s) * 47;
-          stroke(x, 9 + bough.collar * 96, side + 64, 9 + bough.y * 96, 1.39, .35);
+          if(open){
+            const elbow=x+(side+64-x)*.55;
+            const middle=9+(bough.collar+(bough.y-bough.collar)*.75)*96;
+            stroke(x,9+bough.collar*96,elbow,middle,1.86,.98);
+            stroke(elbow,middle,side+64,9+bough.y*96,1.03,.35);
+          }else stroke(x, 9 + bough.collar * 96, side + 64, 9 + bough.y * 96, 1.39, .35);
         }
       }
       const depth = ({x,y,z}: {x:number;y:number;z:number}) => overhead ? y : z * c - x * s;
@@ -246,6 +286,15 @@ export function replicaTreeAtlas() {
     atlas.colorSpace = SRGBColorSpace;
   }
   return atlas.retain();
+}
+
+/** Rich cards share a separate alpha atlas so the compact path keeps its coverage. */
+export function replicaOpenTreeAtlas() {
+  if (!openAtlas) {
+    openAtlas=configure(new WoodlandAtlas(foliageBytes(true),pixelWidth,pixelHeight,RGBAFormat));
+    openAtlas.colorSpace=SRGBColorSpace;
+  }
+  return openAtlas.retain();
 }
 
 export function replicaTreeBarkNormal() {

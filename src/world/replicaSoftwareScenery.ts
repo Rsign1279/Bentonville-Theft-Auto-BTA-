@@ -2,7 +2,9 @@ import { Box3, BufferAttribute, BufferGeometry, Camera, DynamicDrawUsage, Frustu
 
 const cellWidth = 48;
 const largeMesh = 192;
-const retainedGroups = new Set(['terrain', 'water', 'landmarks', 'streetscape', 'markings', 'parked']);
+const retainedGroups = new Set(['terrain', 'water', 'streetscape', 'markings', 'parked']);
+const reuseTravelSquared = 1.25 ** 2;
+const reuseHeadingCosine = Math.cos(Math.PI / 144);
 type Indices = Uint8Array | Uint16Array | Uint32Array;
 type Cell = { bounds: Box3; indices: Indices; visible: boolean };
 type VisibleMesh = {
@@ -10,6 +12,7 @@ type VisibleMesh = {
   cells: Cell[];
   index: BufferAttribute;
   drawIndices: Indices;
+  landmark: boolean;
 };
 
 /** Compact only the index buffers of the software renderer's visible scene. */
@@ -18,6 +21,10 @@ export class ReplicaSoftwareScenery {
   private readonly frustum = new Frustum();
   private readonly clip = new Matrix4();
   private readonly cameraPoint = new Vector3();
+  private readonly lastTransform = new Matrix4();
+  private readonly lastProjection = new Matrix4();
+  private lastScenes?: Iterable<Group>;
+  private lastReach = 0;
 
   prepare(scene: Group) {
     scene.updateMatrixWorld(true);
@@ -48,8 +55,9 @@ export class ReplicaSoftwareScenery {
       }
       if (cells.size <= 1) return;
       const arrayType = indices.constructor as Uint32ArrayConstructor | Uint16ArrayConstructor | Uint8ArrayConstructor;
+      const landmark=node.userData.group==='landmarks';
       const cellBuffers = [...cells.values()].map(({ bounds, entries }) => ({
-        bounds: bounds.expandByScalar(6), indices: new arrayType(entries), visible: true,
+        bounds: bounds.expandByScalar(landmark?12:6), indices: new arrayType(entries), visible: true,
       }));
       const drawIndices = indices.slice();
       const index = new BufferAttribute(drawIndices, 1).setUsage(DynamicDrawUsage);
@@ -59,19 +67,31 @@ export class ReplicaSoftwareScenery {
       geometry.boundingSphere = source.boundingSphere?.clone() ?? null;
       geometry.setIndex(index);
       node.geometry = geometry;
-      prepared.push({ mesh: node, cells: cellBuffers, index, drawIndices });
+      prepared.push({ mesh: node, cells: cellBuffers, index, drawIndices, landmark });
     });
     this.tiles.set(scene, prepared);
   }
 
   update(camera: Camera, scenes: Iterable<Group>, reach: number, compactLow = false) {
     camera.updateMatrixWorld();
+    const previous = this.lastTransform.elements, current = camera.matrixWorld.elements;
+    if (compactLow && scenes===this.lastScenes && reach===this.lastReach &&
+        this.lastProjection.equals(camera.projectionMatrix) &&
+        (current[12]-previous[12])**2+(current[13]-previous[13])**2+(current[14]-previous[14])**2<reuseTravelSquared &&
+        current[8]*previous[8]+current[9]*previous[9]+current[10]*previous[10]>reuseHeadingCosine &&
+        current[4]*previous[4]+current[5]*previous[5]+current[6]*previous[6]>reuseHeadingCosine) return;
+    this.lastScenes=compactLow?scenes:undefined;
+    this.lastReach=reach;
+    if(compactLow){
+      this.lastProjection.copy(camera.projectionMatrix);
+      this.lastTransform.copy(camera.matrixWorld);
+    }
     this.clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this.clip);
     this.cameraPoint.copy(camera.position);
     const detail = compactLow ? Math.max(108, reach*.65) : Math.max(120, reach*.76);
     for (const tile of scenes) {
-      for (const { mesh, cells, index, drawIndices } of this.tiles.get(tile) ?? []) {
+      for (const { mesh, cells, index, drawIndices, landmark } of this.tiles.get(tile) ?? []) {
         let changed = false;
         let count = 0;
         for (const cell of cells) {
@@ -79,7 +99,8 @@ export class ReplicaSoftwareScenery {
           const dx = Math.max(0, min.x - this.cameraPoint.x, this.cameraPoint.x - max.x);
           const dz = Math.max(0, min.z - this.cameraPoint.z, this.cameraPoint.z - max.z);
           const limit = detail + (cell.visible ? 12 : 0);
-          const visible = dx * dx + dz * dz <= limit * limit && this.frustum.intersectsBox(cell.bounds);
+          const visible = landmark ? !compactLow||this.frustum.intersectsBox(cell.bounds) :
+            dx * dx + dz * dz <= limit * limit && this.frustum.intersectsBox(cell.bounds);
           changed ||= cell.visible !== visible;
           cell.visible = visible;
           if (visible) count += cell.indices.length;

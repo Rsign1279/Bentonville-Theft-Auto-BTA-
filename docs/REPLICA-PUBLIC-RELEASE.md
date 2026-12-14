@@ -33,6 +33,8 @@ The bundled snapshot spans `-94.2255,36.3585,-94.1910,36.3863`. It covers approx
 
 I retried the Geofabrik Arkansas PBF, OpenStreetMap Map API, Overpass, a BBBike extract endpoint, both Microsoft footprint tiles listed in the source ledger, and the USGS 3DEP raster and National Map catalog. Each download attempt returned Cloud proxy `CONNECT 403`. GitHub still served the pinned source ledger. The survey footprint spans roughly 15.5 km east–west by 20.1 km north–south, compared with approximately 3 km by 3 km for the staged downtown vectors. The updated converter stages the available open vectors independently of the pinned archive. [Arkansas OSM extracts](https://download.geofabrik.de/north-america/us/arkansas.html) · [Microsoft footprint files and terms](https://github.com/Rsign1279/Bentonville-3d/blob/41f67bf0161a3237450b7c4dbdb34364d307ca04/docs/buildings.md) · [USGS 3DEP raster and documentation](https://github.com/Rsign1279/Bentonville-3d/blob/41f67bf0161a3237450b7c4dbdb34364d307ca04/docs/elevation.md)
 
+Realism pass 3 carries forward that recorded access block. The renderer uses procedurally authored finishes with mapped coordinates from the verified local archive and the bundled ODbL parking subset. The local terrain classifier can use the archive's credited USDA NAIP imagery. The derived archive, including its state elevation and municipal layers, remains outside the public build. The replica map requires an opt-in and a locally staged archive. [Pinned imagery and elevation provenance](https://github.com/Rsign1279/Bentonville-3d/blob/41f67bf0161a3237450b7c4dbdb34364d307ca04/SOURCES.md)
+
 ## What a parent or project owner would need to confirm
 
 | Confirmation | Who can provide it |

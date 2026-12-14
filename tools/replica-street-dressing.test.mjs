@@ -5,7 +5,7 @@ import {fileURLToPath} from 'node:url';
 import {build} from 'esbuild';
 import {Scene} from 'three';
 
-const entries = ['replicaStreetDressing','replicaStreetFurnitureArt'];
+const entries = ['replicaStreetDressing','replicaStreetFurnitureArt','replicaStreetAprons'];
 const {outputFiles:[bundle]} = await build({
   stdin:{contents:entries.map(path=>`export * from './src/world/${path}'`).join(';'),
     resolveDir:fileURLToPath(new URL('..',import.meta.url))},
@@ -14,7 +14,7 @@ const {outputFiles:[bundle]} = await build({
     build.onResolve({filter:/^three(?:\/.*)?$/},({path})=>({path:import.meta.resolve(path),external:true}));
   }}],
 });
-const {replicaStreetDressingSites,ReplicaStreetDressing,replicaFurnitureGeometry,replicaDressingKinds}=
+const {replicaStreetDressingSites,ReplicaStreetDressing,replicaFurnitureGeometry,replicaDressingKinds,replicaApronGeometry}=
   await import('data:text/javascript;base64,'+Buffer.from(bundle.contents).toString('base64'));
 
 const tile={id:'0_0',i:0,j:0};
@@ -103,5 +103,33 @@ test('staged navigation yields plausible fixture variety at the Square, 8th Stre
     const visible=replicaStreetDressingSites(nav,manifest.origin,data,manifest.size).filter(p=>dist(p,x,z)<88);
     assert.ok(visible.length>=9,`${id}: ${visible.length} fixture sites within 88 m`);
     assert.ok(new Set(visible.map(p=>p.kind)).size>=4,`${id}: varied styles`);
+    if(id==='1_0'){
+      const beds=visible.filter(p=>p.kind==='verge'&&p.accent);
+      assert.ok(beds.length>=6,'distinct native beds populate 8th Street verges');
+      assert.ok(beds.every(bed=>bed.tier===2&&bed.corridor==='Southeast 8th Street'));
+    }
+    if(id==='0_-1'){
+      const accents=visible.filter(p=>p.accent);
+      assert.ok(accents.some(p=>p.kind==='flowerpot')&&accents.some(p=>p.kind==='bollard'));
+    }
   }
+});
+
+test('downtown sidewalk aprons stay on mapped links and off lanes, crossings and blocked frontage',()=>{
+  const path={id:4829,way:17,a:[0,0],b:[30,0],width:1.2,kind:'sidewalk'};
+  const road={id:13,way:14,name:'Main',a:[0,4],b:[30,4],width:4,oneWay:false,limit:9,kind:'tertiary'};
+  const cross={id:19,way:19,a:[12,0],b:[12,4],width:1.4,kind:'crossing'};
+  const nav={...neighborhood,roads:[road],sidewalks:[path,cross]};
+  const apron=replicaApronGeometry(nav,(x,z)=>5+x*.012+z*.013,(x,z)=>x<22||z>0);
+  assert.ok(apron.index.count>350&&apron.index.count<2500);
+  const p=apron.attributes.position,n=apron.attributes.normal;
+  for(let i=0;i<p.count;i++){
+    assert.ok(p.getZ(i)<1.84,'keeps clear of traffic lanes');
+    assert.ok(Math.hypot(p.getX(i)-12,Math.min(p.getZ(i),0))>1.049,'crosswalk stays visible');
+    assert.ok(p.getY(i)-(5+p.getX(i)*.012+p.getZ(i)*.013)<.15,'low apron follows existing ground height');
+    assert.ok(p.getX(i)<22.7||p.getZ(i)>0,'leaves blocked frontage clear');
+    assert.ok(n.getY(i)>.9,'exposed face points upward');
+  }
+  assert.equal(replicaApronGeometry({...nav,sidewalks:[{...path,id:6}]},()=>5,()=>true),undefined);
+  apron.dispose();
 });

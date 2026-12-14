@@ -39,7 +39,7 @@ function needFastHook(mesh: Mesh, material: MeshStandardMaterial, group: unknown
       !mesh.geometry.hasAttribute('normal')) return false;
   const cacheKey = material.customProgramCacheKey();
   return material.onBeforeCompile === Material.prototype.onBeforeCompile ||
-    cacheKey.startsWith('replica-ground-v1:') || cacheKey === 'replica-opaque-material-batch';
+    cacheKey.startsWith('replica-ground-') || cacheKey === 'replica-opaque-material-batch';
 }
 
 function fastHook(material: MeshStandardMaterial, standard: MaterialHook): MaterialHook {

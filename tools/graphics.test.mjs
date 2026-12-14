@@ -6,7 +6,7 @@ import { build } from 'esbuild';
 const { outputFiles: [module] } = await build({
   stdin: {
     contents: `
-      export { AdaptiveResolution } from './src/core/graphics';
+      export { AdaptiveResolution, characterBudget, realismBudget } from './src/core/graphics';
       export { RenderTiming } from './src/core/renderTiming';
       export { REFLECTION_EXCLUDED_LAYER, WetPuddles } from './src/core/remasterRendering';
       export { PerspectiveCamera, Scene, Vector4 } from 'three';
@@ -15,7 +15,7 @@ const { outputFiles: [module] } = await build({
   },
   bundle: true, format: 'esm', write: false,
 });
-const { AdaptiveResolution, RenderTiming, PerspectiveCamera, Scene, Vector4, REFLECTION_EXCLUDED_LAYER, WetPuddles } =
+const { AdaptiveResolution, characterBudget, realismBudget, RenderTiming, PerspectiveCamera, Scene, Vector4, REFLECTION_EXCLUDED_LAYER, WetPuddles } =
   await import('data:text/javascript;base64,' + Buffer.from(module.contents).toString('base64'));
 
 function frames(adaptive, scale, elapsed, count) {
@@ -41,6 +41,23 @@ test('software adaptive resolution begins with the current scale and stays in it
   assert.equal(frames(adaptive, .4, .18, 24), .25);
   assert.equal(frames(adaptive, .25, .016, 2_000), .55);
   assert.equal(adaptive.reset(1), .55);
+});
+
+test('replica software Ultra gets a small ambient rig pool while Auto Low and legacy get no assets',()=>{
+  const software=realismBudget('ultra',true,false);
+  const crowd=characterBudget(software,'ultra',true,false,true);
+  assert.equal(crowd.characters.slots,5);
+  assert.equal(crowd.characters.lod0,2);
+  assert.equal(crowd.characters.ragdolls,0);
+  assert.equal(crowd.characters.castShadows,false);
+  assert.equal(crowd.probe.size,0);
+  assert.equal(crowd.vehicles.lod1,0);
+  assert.equal(characterBudget(software,'low',true,false,true),software);
+  assert.equal(characterBudget(software,'high',true,false,true),software);
+  assert.equal(characterBudget(software,'ultra',true,true,true),software);
+  assert.equal(characterBudget(software,'ultra',true,false,false),software);
+  const hardware=realismBudget('ultra',false,false);
+  assert.equal(characterBudget(hardware,'ultra',false,false,true),hardware);
 });
 
 test('timing never reads a pending GPU result and makes software-only metrics explicit', () => {

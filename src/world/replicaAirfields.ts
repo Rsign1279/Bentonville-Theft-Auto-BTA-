@@ -78,6 +78,51 @@ export class ReplicaAircraftFleet {
 }
 
 type Primitive = readonly [x: number, y: number, z: number, width: number, height: number, length: number];
+type AirfieldFinish = 'mown verge' | 'runway asphalt' | 'apron concrete';
+
+function finishApron(material:MeshStandardMaterial,finish:AirfieldFinish){
+  const regions={
+    'mown verge':`float stripes=.97+.055*cos(p.x*.36+sin(p.y*.041)*.42);
+      float dryGrass=(1.0-smoothstep(12.4,22.0,abs(p.y+39.0)))*.35;
+      diffuseColor.rgb*=stripes*(.84+.29*grade+.12*wear);
+      diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.28,1.06,.78),dryGrass);`,
+    'runway asphalt':`float traffic=1.0-smoothstep(2.1,9.2,abs(p.y+39.0+(wear-.5)*.36));
+      float touchdown=smoothstep(80.0,165.0,abs(p.x));
+      float joint=airfieldJoint(p.x,26.0,.025);
+      diffuseColor.rgb*= (.88+.14*grade+.13*wear)*(1.0-.23*traffic*touchdown)*(1.0-joint*.19);`,
+    'apron concrete':`vec2 slab=floor((p+vec2(1.4,3.1))/vec2(6.2,7.5));
+      float variation=airfieldHash(slab);
+      float joint=max(airfieldJoint(p.x+1.4,6.2,.041),airfieldJoint(p.y+3.1,7.5,.038));
+      float taxiWear=1.0-smoothstep(2.2,5.8,abs(p.x+111.0+sin(p.y*.22)*1.6));
+      diffuseColor.rgb*=(.87+.18*variation+.08*grade+.10*wear)*(1.0-.28*joint-.12*taxiWear);`,
+  };
+  material.customProgramCacheKey=()=>`replica-xna-finish:${finish}`;
+  material.onBeforeCompile=shader=>{
+    shader.vertexShader=shader.vertexShader
+      .replace('#include <common>','#include <common>\nvarying vec2 vAirfieldPosition;')
+      .replace('#include <project_vertex>',`#include <project_vertex>
+        vAirfieldPosition=(modelMatrix*instanceMatrix*vec4(transformed,1.0)).xz-vec2(${xnaApron.x.toFixed(1)},${xnaApron.z.toFixed(1)});`);
+    shader.fragmentShader=shader.fragmentShader
+      .replace('#include <common>',`#include <common>
+        varying vec2 vAirfieldPosition;
+        float airfieldHash(vec2 p){
+          vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
+          q+=dot(q,q.yzx+33.33);
+          return fract((q.x+q.y)*q.z);
+        }
+        float airfieldJoint(float p,float span,float width){
+          float edge=abs(fract(p/span+.5)-.5)*span;
+          float pixel=max(.01,fwidth(p));
+          return (1.0-smoothstep(width,width+pixel,edge))*min(1.0,width/pixel);
+        }`)
+      .replace('#include <map_fragment>',`#include <map_fragment>
+        vec2 p=vAirfieldPosition;
+        float pixel=max(fwidth(p.x),fwidth(p.y));
+        float grade=.5+.29*sin(p.x*.071+p.y*.083)+.18*sin(p.x*.137-p.y*.034);
+        float wear=mix(.5,airfieldHash(floor(p*3.4)),1.0-smoothstep(.10,.49,pixel));
+        ${regions[finish]}`);
+  };
+}
 
 export function buildXnaApron(): Group {
   const group = new Group();
@@ -85,9 +130,10 @@ export function buildXnaApron(): Group {
   const { x, z, surfaceY: y, bounds } = xnaApron;
   const geometry = new BoxGeometry();
   const matrix = new Matrix4();
-  const fill = (color: number, pieces: readonly Primitive[], emissive = 0x000000, depth = 0) => {
+  const fill = (color: number, pieces: readonly Primitive[], emissive = 0x000000, depth = 0, finish?:AirfieldFinish) => {
     const material = new MeshStandardMaterial({ color, roughness: .93, emissive, emissiveIntensity: .35,
       polygonOffset:depth!==0,polygonOffsetFactor:depth,polygonOffsetUnits:depth });
+    if(finish)finishApron(material,finish);
     const mesh = new InstancedMesh(geometry, material, pieces.length);
     for (const [index, [px, py, pz, width, height, length]] of pieces.entries()) {
       matrix.makeScale(width, height, length).setPosition(px, py, pz);
@@ -97,9 +143,9 @@ export function buildXnaApron(): Group {
     group.add(mesh);
   };
 
-  fill(0x758054, [[x, y - 3, z, bounds.maxX - bounds.minX, 6, bounds.maxZ - bounds.minZ]]);
-  fill(0x3f4545, [[x, y + .004, z - 39, 401, .008, 30]],0,-4);
-  fill(0x575c5a, [[x - 29, y + .004, z + 57, 190, .008, 93], [x - 112, y + .004, z - 1, 18, .008, 45]],0,-4);
+  fill(0x75834e, [[x, y - 3, z, bounds.maxX - bounds.minX, 6, bounds.maxZ - bounds.minZ]],0,0,'mown verge');
+  fill(0x494d4a, [[x, y + .004, z - 39, 401, .008, 30]],0,-4,'runway asphalt');
+  fill(0x7a7c74, [[x - 29, y + .004, z + 57, 190, .008, 93], [x - 112, y + .004, z - 1, 18, .008, 45]],0,-4,'apron concrete');
   const white: Primitive[] = [], amber: Primitive[] = [], lamps: Primitive[] = [];
   for (let i = -9; i <= 9; i++) {
     white.push([x + i * 19, y + .012, z - 39, 8, .008, .36]);

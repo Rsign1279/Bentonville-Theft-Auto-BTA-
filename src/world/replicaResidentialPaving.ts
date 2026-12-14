@@ -1,6 +1,7 @@
 import { BufferGeometry, Color, DataTexture, Float32BufferAttribute, Group, LinearFilter,
   LinearMipmapLinearFilter, Mesh, MeshStandardMaterial, RepeatWrapping, RGBAFormat, SRGBColorSpace } from 'three';
 import type { Door, Navigation, Resident, Road, Sidewalk } from './BentonvilleStream';
+import { residentialGarage } from './replicaResidentialFronts';
 
 type Point={x:number;z:number};
 type Path={start:Point; end:Point; width:number; color:number; driveway?:boolean};
@@ -93,10 +94,12 @@ function pathsForDoor(door:Door,roads:Road[],nav:Navigation,crossing:readonly Si
   const seed=Math.imul(29,door.id+23)>>>0;
   const color=pavingColors[seed%pavingColors.length];
   const base:Path={start:{x:x+nx*.78,z:z+nz*.78},end:found.end,width:1.26,color};
-  if(found.alignment<.84||(seed%5>1&&!(seed%5===2&&found.distance<=16.5)))return [base];
+  const garage=residentialGarage(door);
+  if(found.alignment<.84||(!garage&&seed%5>1&&!(seed%5===2&&found.distance<=16.5)))return [base];
   // Project the wider approach back onto its road after offsetting into the yard.
   const shift=seed%2?1.55:-1.55;
-  const start={x:x+nx*1.43-nz*shift,z:z+nz*1.43+nx*shift};
+  const start=garage?{x:garage.x+garage.nx*1.25,z:garage.z+garage.nz*1.25}:
+    {x:x+nx*1.43-nz*shift,z:z+nz*1.43+nx*shift};
   const center=roadPosition(found.road,start.x,start.z);
   if(!center||center.along<2.6||center.along>center.length-2.6)return [base];
   const outward=Math.hypot(start.x-center.x,start.z-center.z);

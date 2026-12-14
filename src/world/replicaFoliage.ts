@@ -108,8 +108,9 @@ function removeCrystalCrownOverlays(scene:Group, decorate: boolean): CampusShrub
 /** Split the exported kilometre-wide batches without changing tree positions or full-detail geometry. */
 export function clusterReplicaFoliage(scene: Group, options?: NaturalFoliageOptions): ForestGroup[] {
   const forest: InstancedMesh[] = [];
+  // GLTFLoader replaces spaces in archive node names with underscores.
+  const pattern=options?.far?/^Distant[ _]crowns\b/i:/^Forest[ _]/i;
   scene.traverse(node => {
-    const pattern=options?.far?/^Distant crowns/i:/^Forest[ _]/i;
     if (node instanceof InstancedMesh && pattern.test(node.name)) forest.push(node);
   });
   if(options?.natural){

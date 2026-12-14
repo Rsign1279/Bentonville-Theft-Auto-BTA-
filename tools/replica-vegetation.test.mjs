@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {fileURLToPath} from 'node:url';
 import {build} from 'esbuild';
-import {Frustum, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, SphereGeometry, Vector3} from 'three';
+import {Frustum, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PropertyBinding, ShaderLib, SphereGeometry, Vector3} from 'three';
 
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -16,7 +16,7 @@ const imports=bundle.text.replace(/from "three([^"]*)"/g,(_,sub)=>{
   const path=sub?`../node_modules/three/examples/jsm${sub.replace('/addons','')}`:'../node_modules/three/build/three.module.js';
   return `from "${new URL(path,import.meta.url)}"`;
 });
-const {clusterReplicaFoliage,updateReplicaFoliage,setReplicaFoliageDetail,replicaTreeAtlas,replicaTreeBarkNormal,treeSpecies,woodlandDetailedGeometry,woodlandMiddleGeometry}=await import(
+const {clusterReplicaFoliage,updateReplicaFoliage,setReplicaFoliageDetail,replicaOpenTreeAtlas,replicaTreeAtlas,replicaTreeBarkNormal,treeSpecies,woodlandDetailedGeometry,woodlandMiddleGeometry}=await import(
   `data:text/javascript;base64,${Buffer.from(imports).toString('base64')}`,
 );
 
@@ -81,6 +81,17 @@ test('distant woods use a single atlas draw and omit out-of-frustum tiles',()=>{
   const frustum=new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
   updateReplicaFoliage(trees,-25,30,0,0,frustum,450,3);
   assert.equal(visible(scene).length,0);
+});
+
+test('actual GLTF node names for distant crowns select the alpha-card LOD',()=>{
+  const {scene,stock}=grove(PropertyBinding.sanitizeNodeName('Distant crowns'),[[100,20,1],[120,24,0]]);
+  const plants=clusterReplicaFoliage(scene,{natural:true,software:true,far:true});
+  updateReplicaFoliage(plants,0,60,0,0,undefined,450,1);
+  assert.equal(stock.parent,null);
+  const [mesh]=visible(scene);
+  assert.equal(mesh.count,2);
+  assert.equal(triangleCount(mesh),2);
+  assert.deepEqual([unpackPosition(mesh,0),unpackPosition(mesh,1)],[[100,20,1],[120,24,0]]);
 });
 
 test('detailed software contact shades use one bounded batch at surveyed tree bases',()=>{
@@ -204,4 +215,45 @@ test('higher software quality replaces Crystal shrub proxies in place with one b
   const compact=scene.getObjectByName('Crystal Bridges path shrubs');
   assert.equal(compact.count,1);
   assert.deepEqual(unpackPosition(compact,0),[x,y,z]);
+});
+
+test('open native crowns use branching silhouettes, alpha openings and a matching shadow mask',()=>{
+  const compact=replicaTreeAtlas(), open=replicaOpenTreeAtlas();
+  const coverage=(atlas,cell)=>{
+    const {width,data}=atlas.image, size=width/8;
+    let leaves=0;
+    for(let y=8;y<size-8;y++)for(let x=8;x<size-8;x++){
+      const i=((Math.floor(cell/8)*size+y)*width+(cell%8)*size+x)*4;
+      if(data[i+3]>90)leaves++;
+    }
+    return leaves/(size-16)**2;
+  };
+  for(let species=0;species<treeSpecies.length;species++){
+    assert.ok(coverage(open,species)<coverage(compact,species)*.8,treeSpecies[species]);
+    assert.ok(coverage(open,species)>.18,treeSpecies[species]);
+    assert.ok(coverage(open,species+8)>.11,treeSpecies[species]);
+    const geometry=woodlandDetailedGeometry(species,false);
+    assert.ok(geometry.index.count/3<670,'near branch forks stay in the instance triangle budget');
+    geometry.dispose();
+  }
+  const {scene}=grove('Forest red maple',[[0,0,8]]);
+  const groups=clusterReplicaFoliage(scene,{natural:true,software:true,detailed:true,contactShadows:true});
+  updateReplicaFoliage(groups,0,0,0,3,undefined,120,4);
+  const [full]=visible(scene).filter(mesh=>mesh.name.endsWith('detail'));
+  assert.ok(full.castShadow);
+  for(const [material,program] of [[full.material,ShaderLib.lambert],[full.customDepthMaterial,ShaderLib.depth]]){
+    const shader={uniforms:{},vertexShader:program.vertexShader,fragmentShader:program.fragmentShader};
+    material.onBeforeCompile(shader);
+    assert.equal(shader.uniforms.replicaOpenLeaves.value,open);
+    assert.match(shader.fragmentShader,/texture2D\(replicaOpenLeaves, vMapUv\)/);
+  }
+  setReplicaFoliageDetail(groups,false);
+  updateReplicaFoliage(groups,0,0,0,0,undefined,120,4);
+  const [basic]=visible(scene).filter(mesh=>mesh.name.endsWith('detail'));
+  const shader={uniforms:{},vertexShader:ShaderLib.lambert.vertexShader,fragmentShader:ShaderLib.lambert.fragmentShader};
+  basic.material.onBeforeCompile(shader);
+  assert.equal(shader.uniforms.replicaOpenLeaves,undefined);
+  assert.equal(basic.castShadow,false);
+  compact.dispose();
+  open.dispose();
 });

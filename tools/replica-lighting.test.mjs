@@ -5,11 +5,11 @@ import { build } from 'esbuild';
 const bundle = await build({
   stdin: {
     contents: `
-      export { BoxGeometry, Color, Group, Mesh, MeshStandardMaterial, PerspectiveCamera, Scene, Vector3 } from 'three';
+      export { BoxGeometry, Color, Group, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Scene, Vector3 } from 'three';
       export { replicaAtmosphere } from './src/systems/weather';
       export * from './src/world/replicaLighting';
       export { batchReplicaScenery } from './src/world/replicaSceneryBatches';
-      export { replicaCloudBytes } from './src/world/replicaCloudAtlas';
+      export { replicaCloudBytes, replicaCloudVolumeBytes, replicaCloudVolumeSize } from './src/world/replicaCloudAtlas';
       export { ReplicaWaterOptics, isReplicaWaterSurface } from './src/world/replicaWaterOptics';
       export { refineCrystalLanterns } from './src/world/replicaLanterns';
       export { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -19,10 +19,10 @@ const bundle = await build({
   bundle: true, format: 'esm', write: false,
 });
 const {
-  BoxGeometry, Color, Group, Mesh, MeshStandardMaterial, PerspectiveCamera, Scene, Vector3,
+  BoxGeometry, Color, Group, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Scene, Vector3,
   replicaAtmosphere, replicaFixtureKind, prepareReplicaShadows, prepareReplicaLights,
   setReplicaNightLighting, updateReplicaLights, batchReplicaScenery, ReplicaLampPools,
-  replicaCloudBytes, ReplicaWaterOptics, isReplicaWaterSurface,
+  replicaCloudBytes, replicaCloudVolumeBytes, replicaCloudVolumeSize, ReplicaWaterOptics, isReplicaWaterSurface,
   refineCrystalLanterns, mergeGeometries,
 } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].contents).toString('base64')}`);
 
@@ -146,6 +146,27 @@ test('the generated sky atlas has transparent clear stretches, cloud slopes and 
   assert.ok(seam / dimensions[1] < 25, `angular join averages ${seam / dimensions[1]} samples`);
 });
 
+test('the weather volume has deterministic shape and erosion with a periodic horizontal seam', () => {
+  const [width, height, depth] = replicaCloudVolumeSize;
+  const bytes = replicaCloudVolumeBytes();
+  assert.equal(bytes.length, 2 * width * height * depth);
+  assert.deepEqual(bytes, replicaCloudVolumeBytes());
+  let clear = 0, dense = 0, eroded = 0;
+  for (let i = 0; i < bytes.length; i += 2) {
+    clear += Number(bytes[i] < 105);
+    dense += Number(bytes[i] > 150);
+    eroded += Number(Math.abs(bytes[i] - bytes[i+1]) > 45);
+  }
+  const voxels = width * height * depth;
+  assert.ok(clear > voxels * .1 && dense > voxels * .15 && eroded > voxels * .12);
+  let seam = 0;
+  for (let y = 0; y < height; y++) for (let z = 0; z < depth; z++) {
+    const first = (z * height + y) * width * 2;
+    seam += Math.abs(bytes[first] - bytes[first + (width - 1) * 2]);
+  }
+  assert.ok(seam / (height * depth) < 13, 'the volume covers a repeat without a visible hard density step');
+});
+
 test('water optics preserve the stocked mesh, turn off in Low and never replace banks or museum glazing', () => {
   const tile = new Group();
   const pool = panel('Water tone 3','water');
@@ -177,6 +198,48 @@ test('water optics preserve the stocked mesh, turn off in Low and never replace 
   optics.update(residents,1,camera,0,12,weather,true);
   assert.equal(pool.material.onBeforeCompile,stock);
   assert.equal(ripple.material.opacity,.43);
+  optics.dispose();
+});
+
+test('Ultra mirrors a mapped pool from a flyover without refreshing shadows or drawing the target water', () => {
+  const scene = new Scene(), tile = new Group();
+  const material = new MeshStandardMaterial();
+  material.name = 'Water tone 3';
+  const water = new Mesh(new PlaneGeometry(60, 74, 8, 9).rotateX(-Math.PI / 2), material);
+  water.userData.group = 'water';
+  water.position.set(0, 11, -170);
+  tile.add(water);
+  scene.add(tile);
+  const camera = new PerspectiveCamera(54, 1.76, .2, 920);
+  camera.position.set(0, 119, 0);
+  camera.lookAt(water.position);
+  camera.updateMatrixWorld(true);
+  let captures = 0, target = null;
+  const renderer = {
+    extensions: {has: () => true}, xr: {enabled: false}, autoClear: true,
+    info: {autoReset: true, render: {calls: 0, triangles: 0}},
+    shadowMap: {needsUpdate: true, autoUpdate: false},
+    state: {buffers: {depth: {setMask() {}}}},
+    getRenderTarget: () => target, setRenderTarget(value) { target = value; },
+    getDrawingBufferSize(size) { return size.set(896, 503); },
+    render(rendered, mirror) {
+      captures++;
+      assert.equal(rendered, scene);
+      assert.equal(mirror.position.y, 2 * water.position.y - camera.position.y);
+      assert.equal(water.visible, false);
+      assert.equal(this.shadowMap.needsUpdate, false);
+    },
+  };
+  const appearance = { sunDirection:new Vector3(0,1,0), sunColor:new Color(0xffffff), horizonColor:new Color(0xffffff), zenithColor:new Color(0x698bbc), night:0, wet:0 };
+  const optics = new ReplicaWaterOptics();
+  optics.prepare(tile, 'near');
+  optics.update([{scene:tile}], 1, camera, 3, 12, appearance, true);
+  optics.capture(renderer, scene, camera);
+  optics.capture(renderer, scene, camera);
+  assert.equal(captures, 1, 'the otherwise static flyover reuses the first capture');
+  assert.equal(water.visible, true);
+  assert.equal(renderer.shadowMap.needsUpdate, true);
+  assert.equal(target, null);
   optics.dispose();
 });
 

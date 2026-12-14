@@ -8,12 +8,13 @@ import type {RemasterVehiclePhysics} from '../entities/remasterVehiclePhysics'
 import type {BentonvilleStream, Navigation, Road, Sidewalk, Tile, XZ} from './BentonvilleStream'
 import {replicaDressingSizes, replicaFurnitureGeometry, type DressingKind} from './replicaStreetFurnitureArt'
 import {replicaMappedFurniture} from './replicaMappedProps'
+import {replicaApronGeometry,replicaStreetAprons} from './replicaStreetAprons'
 
 type Point = {x:number; z:number}
 type Path = Pick<Sidewalk,'a'|'b'|'id'|'width'>
 type Quality = 0 | 1 | 2 | 3
 export type ReplicaDressingSite = Point & {
-  key:string; kind:DressingKind; yaw:number; side:number; corridor:string; tier:1|2|3
+  key:string; kind:DressingKind; yaw:number; side:number; corridor:string; tier:1|2|3; accent?:boolean
 }
 type Placement = {site:ReplicaDressingSite; y:number; collider?:ReturnType<RemasterVehiclePhysics['addStreetFixture']>}
 type PlaceCheck = (x:number,z:number)=>boolean
@@ -26,6 +27,7 @@ const spacing = 11
 const minSeparationSquared = 4.15 ** 2
 const roadsExcluded = new Set(['motorway','motorway_link','trunk','trunk_link','proposed','construction','service','track'])
 const pathsIncluded = new Set(['sidewalk','walk','residential'])
+const downtown = new Set(['North Main Street','South Main Street','East Central Avenue','West Central Avenue'])
 const pointKey = (x:number,z:number)=>`${x}:${z}`
 const squareDistance = (a:Point,b:Point)=>(a.x-b.x)**2+(a.z-b.z)**2
 
@@ -68,7 +70,7 @@ export function replicaStreetDressingSites(nav:Navigation, origin:XZ, tile:Pick<
   const visited=new Set<string>()
   const minX=origin[0]+tile.i*size, minZ=origin[1]+tile.j*size
 
-  function place(path:Path,isRoad:boolean,index:number,p:Point,nx:number,nz:number,kind:DressingKind,side:number,corridor:string){
+  function place(path:Path,isRoad:boolean,index:number,p:Point,nx:number,nz:number,kind:DressingKind,side:number,corridor:string,accent=false){
     const [width,depth]=replicaDressingSizes[kind], margin=Math.max(depth*.56,width*.24)+.32
     if(p.x<minX||p.z<minZ||p.x>=minX+size||p.z>=minZ+size)return false
     const yaw=Math.atan2(nx,nz)
@@ -83,9 +85,19 @@ export function replicaStreetDressingSites(nav:Navigation, origin:XZ, tile:Pick<
     const key=`${isRoad?'r':'p'}${path.id}/${index}`
     if(visited.has(key))return false
     visited.add(key)
-    const tier=kind==='fence'||kind==='bicycle'?2:1
-    output.push({...p,key,kind,yaw,side,corridor,tier})
+    const tier=kind==='fence'||kind==='bicycle'||accent?2:1
+    output.push({...p,key,kind,yaw,side,corridor,tier,accent})
     return true
+  }
+
+  function nearbyStreet(center:Point){
+    let street:Road|undefined,streetDistance=25**2
+    for(const road of nearby(roads,center)){
+      if(roadsExcluded.has(road.kind))continue
+      const distance=squareDistance(center,closest(road,center))
+      if(distance<streetDistance){streetDistance=distance;street=road}
+    }
+    return street
   }
 
   for(const path of nav.sidewalks){
@@ -97,12 +109,7 @@ export function replicaStreetDressingSites(nav:Navigation, origin:XZ, tile:Pick<
       const t=(i+.43+(hash(path.id+i)%11)*.013)/count
       const center={x:path.a[0]+dx*t,z:path.a[1]+dz*t}
       const a=dz/length,b=-dx/length
-      let street:Road|undefined,streetDistance=25**2
-      for(const road of nearby(roads,center)){
-        if(roadsExcluded.has(road.kind))continue
-        const distance=squareDistance(center,closest(road,center))
-        if(distance<streetDistance){streetDistance=distance;street=road}
-      }
+      const street=nearbyStreet(center)
       const mix=street?primaryKinds:pathKinds
       const kind=mix[(hash(path.id+i*103+21)+i)%mix.length]
       const nearest=street?closest(street,center):null
@@ -113,6 +120,30 @@ export function replicaStreetDressingSites(nav:Navigation, origin:XZ, tile:Pick<
       for(const [side,extra] of [[outer,0],[-outer,0],[outer,.63],[-outer,.63]]){
         if(place(path,false,i,{x:center.x+a*side*(offset+extra),z:center.z+b*side*(offset+extra)},
           a*side,b*side,kind,side,street?.name??''))break
+      }
+    }
+    if(path.kind!=='sidewalk'||length<13)continue
+    const a=dz/length,b=-dx/length,countAccent=Math.min(12,Math.ceil(length/7.6));
+    for(let i=0;i<countAccent;i++){
+      const u=(i+.62)/countAccent;
+      const center={x:path.a[0]+u*dx,z:path.a[1]+u*dz};
+      const street=nearbyStreet(center);
+      if(!street)continue;
+      const eighth=street.name==='Southeast 8th Street';
+      const square=downtown.has(street.name)&&center.x>=540&&center.x<=614&&center.z>=-989&&center.z<=-892;
+      if(!eighth&&!square)continue;
+      const nearest=closest(street,center);
+      const outer=(center.x-nearest.x)*a+(center.z-nearest.z)*b>=0?1:-1;
+      const kind=eighth?(['verge','verge','bench','verge','lamp','verge','bin'] as const)[i%7]:
+        (['flowerpot','bollard','lamp','bicycle','flowerpot'] as const)[i%5];
+      const offset=path.width*.5+(eighth?(kind==='verge'?2.75+(i%2)*.67:1.15):1.12);
+      const sides=eighth?[outer]:[outer,-outer];
+      for(const side of sides){
+        for(const gap of [0,.55]){
+          if(place(path,false,120+i,{x:center.x+a*side*(offset+gap),z:center.z+b*side*(offset+gap)},
+            a*side,b*side,kind,side,street.name,true))break;
+        }
+        if(visited.has(`p${path.id}/${120+i}`))break;
       }
     }
   }
@@ -170,6 +201,8 @@ export class ReplicaStreetDressing {
   private readonly wireMaterial=new MeshStandardMaterial({color:0x4c4c47,roughness:.88,metalness:.05})
   private wires:Mesh|undefined
   private contacts: ReturnType<typeof contactStamp> | undefined
+  private aprons: ReturnType<typeof replicaStreetAprons> | undefined
+  private apronNav: Navigation | undefined
   private placed=new Map<string,Placement>()
   private physics:RemasterVehiclePhysics|null=null
   private refreshKey=''
@@ -193,13 +226,14 @@ export class ReplicaStreetDressing {
 
   update(focus:Point, quality:Quality, blocked:readonly Point[]){
     if(!quality){
-      if(this.placed.size)this.clear()
+      if(this.placed.size||this.apronNav)this.clear()
       return
     }
     const refreshKey=`${this.stream.tileVersion}/${Math.floor(focus.x/spacing)}/${Math.floor(focus.z/spacing)}/${quality}`
     if(refreshKey===this.refreshKey&&blocked===this.lastBlocked)return
     this.refreshKey=refreshKey
     this.lastBlocked=blocked
+    this.refreshAprons(quality>=2&&Math.hypot(focus.x-558,focus.z+948)<155)
     const radius=radiusPerTier[quality]
     const candidates: {site:ReplicaDressingSite;distance:number}[]=[]
     for(const tile of this.stream.tiles.values()){
@@ -216,7 +250,8 @@ export class ReplicaStreetDressing {
         candidates.push({site,distance})
       }
     }
-    candidates.sort((a,b)=>a.distance-b.distance||a.site.key.localeCompare(b.site.key))
+    const weight=(candidate:typeof candidates[number])=>candidate.distance*(candidate.site.accent?.76:1)
+    candidates.sort((a,b)=>weight(a)-weight(b)||a.site.key.localeCompare(b.site.key))
     const next=new Map<string,Placement>()
     const chosen:ReplicaDressingSite[]=[]
     for(const {site,distance} of candidates){
@@ -245,16 +280,26 @@ export class ReplicaStreetDressing {
     this.placed=next
     // A graphics change also refreshes the optional high wire geometry even if no site moved.
     if(changed||quality!==this.priorQuality)this.draw(quality)
+    if((this.placed.size||this.aprons)&&!this.root.parent)this.scene.add(this.root)
+    else if(!this.placed.size&&!this.aprons)this.root.removeFromParent()
     this.priorQuality=quality
     if(changed)this.physics?.refreshStreetFixtures()
   }
 
   private clearFootprint(site:ReplicaDressingSite){
     if(!this.canPlace(site.x,site.z))return false
-    const [width]=replicaDressingSizes[site.kind]
+    const [width,depth]=replicaDressingSizes[site.kind]
     if(width<1.1)return true
     const dx=Math.cos(site.yaw)*width*.46,dz=-Math.sin(site.yaw)*width*.46
     const a={x:site.x+dx,z:site.z+dz},b={x:site.x-dx,z:site.z-dz}
+    if(site.kind==='verge'){
+      const bx=Math.sin(site.yaw)*depth*.44,bz=Math.cos(site.yaw)*depth*.44;
+      const y=this.groundAt(site.x,site.z);
+      return [a,b].every(p=>[-1,1].every(s=>{
+        const x=p.x+s*bx,z=p.z+s*bz;
+        return this.canPlace(x,z)&&Math.abs(this.groundAt(x,z)-y)<.08;
+      }));
+    }
     return this.canPlace(a.x,a.z)&&this.canPlace(b.x,b.z)&&
       Math.abs(this.groundAt(a.x,a.z)-this.groundAt(b.x,b.z))<.26
   }
@@ -262,8 +307,9 @@ export class ReplicaStreetDressing {
   private install(placement:Placement){
     if(!this.physics||placement.collider)return
     const {site,y}=placement
+    if(site.kind==='verge')return
     const [width,depth,height]=replicaDressingSizes[site.kind]
-    const round=site.kind==='lamp'||site.kind==='hydrant'||site.kind==='bin'||site.kind==='pole'
+    const round=site.kind==='lamp'||site.kind==='hydrant'||site.kind==='bin'||site.kind==='pole'||site.kind==='flowerpot'||site.kind==='bollard'
     const rotation=round?streetIdentity:new Quaternion().setFromAxisAngle(up,site.yaw)
     placement.collider=this.physics.addStreetFixture({x:width,y:height,z:depth},{x:site.x,y:y+height*.5,z:site.z},rotation,round)
   }
@@ -296,8 +342,21 @@ export class ReplicaStreetDressing {
     this.contactShadows(quality)
     this.removeWires()
     if(quality>=3)this.addWires()
-    if(this.placed.size&&!this.root.parent)this.scene.add(this.root)
-    else if(!this.placed.size)this.root.removeFromParent()
+  }
+
+  private refreshAprons(visible:boolean){
+    const nav=visible?this.stream.tiles.get('0_-1')?.data:undefined;
+    if(nav===this.apronNav)return;
+    this.apronNav=nav;
+    this.aprons?.removeFromParent();
+    this.aprons?.geometry.dispose();
+    this.aprons?.material.dispose();
+    this.aprons=undefined;
+    if(!nav)return;
+    const geometry=replicaApronGeometry(nav,this.groundAt,this.canPlace);
+    if(!geometry)return;
+    this.aprons=replicaStreetAprons(geometry);
+    this.root.add(this.aprons);
   }
 
   private contactShadows(quality:Quality){
@@ -370,6 +429,7 @@ export class ReplicaStreetDressing {
     for(const {collider} of this.placed.values())if(collider)this.physics?.removeStreetFixture(collider)
     this.physics?.refreshStreetFixtures()
     this.placed.clear()
+    this.refreshAprons(false)
     this.removeWires()
     this.root.removeFromParent()
     this.refreshKey=''

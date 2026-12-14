@@ -33,21 +33,22 @@ const worldCode = `
     vec3 sight = eye / max(distance, .01);
     vec2 location = vReplicaWaterPoint.xz;
     float seconds = replicaWaterTime;
-    float longWave = cos(dot(location, vec2(.69, 1.09)) + seconds * .92);
-    float chop = cos(dot(location, vec2(2.27, -1.18)) - seconds * 1.38 + longWave * .28);
-    float shortWave = cos(dot(location, vec2(4.06, 6.45)) + seconds * 1.8);
+    float wind = sin(dot(location, vec2(.031, -.059)) + seconds * .16);
+    float longWave = cos(dot(location, vec2(.57, .81)) + seconds * .76 + wind * 1.19);
+    float chop = cos(dot(location, vec2(2.27, -1.18)) - seconds * 1.38 + longWave * .48);
+    float shortWave = cos(dot(location, vec2(4.06, 6.45)) + seconds * 1.8 + chop * .54);
     float close = 1. - smoothstep(7., 72., distance);
     float waveStrength = mix(.76, 1.76, replicaWaterRain);
-    float waveDetail = 1. - smoothstep(60., 190., distance);
-    vec2 slope = .038 * longWave * vec2(.67,.81) + (.005 + .024 * waveDetail) * chop * vec2(.84,-.53);
+    float waveDetail = 1. - smoothstep(.28, 1.14, length(fwidth(location)));
+    vec2 slope = (.041 + wind * .015) * longWave * vec2(.67,.81) + (.006 + .025 * waveDetail) * chop * vec2(.84,-.53);
     if (replicaWaterDetail > 1.) slope += .021 * shortWave * close * vec2(.65,.74);
     slope *= waveStrength;
     vec3 normal = normalize(vec3(slope.x, 1., slope.y));
     float cosine = max(dot(sight, normal), 0.);
-    float fresnel = .026 + .974 * pow(1. - cosine, 4.9);
+    float fresnel = .0204 + .9796 * pow(1. - cosine, 5.);
     vec3 reflected = reflect(-sight, normal);
     vec3 reflection = mix(replicaWaterLower, replicaWaterUpper, smoothstep(-.03, .73, reflected.y) * .87);
-    vec3 plantBank = vec3(.068,.105,.077) * (1. - .75 * replicaWaterDark);
+    vec3 plantBank = vec3(.027,.052,.029) * (1. - .75 * replicaWaterDark);
     reflection = mix(reflection, plantBank, 1. - smoothstep(.004,.11, reflected.y));
 
     // On the closest Ultra basin, a small mirrored camera adds real bridges,
@@ -55,24 +56,29 @@ const worldCode = `
     if (replicaWaterMirrorWeight > .001 && abs(vReplicaWaterPoint.y - replicaWaterMirrorLevel) < 1.0) {
       vec4 projection = replicaWaterMirrorMatrix * vec4(vReplicaWaterPoint, 1.);
       vec2 st = projection.xy / max(projection.w, .001);
-      st += slope * (.135 + .075 * replicaWaterRain) * (1. - .38 * close);
+      st += slope * (.108 + .078 * replicaWaterRain) * (1. - .41 * close);
       vec2 edge = min(st, 1. - st);
       float mask = smoothstep(.015, .115, min(edge.x, edge.y));
-      float blend = replicaWaterMirrorWeight * mask * (1. - smoothstep(110.,155.,distance));
+      float blend = replicaWaterMirrorWeight * mask * (1. - smoothstep(167.,273.,distance));
       vec3 boatside = texture2D(replicaWaterSkyMirror, clamp(st,0.,1.)).rgb;
-      reflection = mix(reflection, boatside * vec3(.83,.92,.87), blend);
+      reflection = mix(reflection, boatside * vec3(.81,.89,.85), blend);
     }
 
     float halfAngle = max(dot(normalize(sight + replicaWaterSun), normal), 0.);
     float glitter = pow(halfAngle, mix(118., 53., replicaWaterRain)) * .78 + pow(halfAngle, 34.) * .13;
     glitter *= max(replicaWaterSun.y * 1.8, 0.) * (1. - replicaWaterDark);
-    // The source tints encode distinct pools and depths. Keep that identity
-    // with a mineral-green absorption color instead of the bright painted film.
-    vec3 deep = vec3(.018, .063, .068);
-    vec3 bottom = mix(deep, clamp(source,0.,.34), .26 + .16 * cosine);
+    // Oblique light has a longer path through the water column. Source
+    // luminance distinguishes archive depth bands without carrying the cyan.
+    float bedTone = dot(clamp(source, 0., 1.), vec3(.2126,.7152,.0722));
+    float path = (.65 + .90 * (1. - bedTone)) / max(.44, cosine);
+    vec3 transmittedBed = vec3(.066,.085,.057) * exp(-path * vec3(1.28,.72,.79));
+    vec3 bottom = (vec3(.006,.014,.013) + transmittedBed) * (.92 + .085 * wind + .038 * longWave);
     float daylight = 1. - replicaWaterDark * .77;
-    vec3 caustic = .012 * vec3(.74,1.,.88) * (close * cosine * cosine * max(0., chop * shortWave));
-    float reflectionWeight = min(.96, .073 + .877 * fresnel + .065 * replicaWaterMirrorWeight);
+    vec3 caustic = .008 * vec3(.66,1.,.75) * (close * cosine * cosine * max(0., chop * shortWave));
+    float reflectionWeight = min(.96, .020 + .939 * fresnel + .035 * replicaWaterMirrorWeight * (1. - cosine * .72));
+    // River banks and the rough surface scatter the brightest grazing rays.
+    // In particular this softens the archive's inclined near-shore triangles.
+    reflection = mix(reflection, plantBank, .29 * (1. - smoothstep(.07,.39,cosine)));
     return mix((bottom + caustic) * daylight, reflection, reflectionWeight) + replicaWaterSunColor * glitter;
   }
 `;
@@ -162,7 +168,7 @@ export class ReplicaWaterOptics {
       if (enabled === yes) return;
       enabled = yes;
       material.onBeforeCompile = yes ? compile : original;
-      material.customProgramCacheKey = yes ? () => `${originalKey.call(material)}|replica-water-optics-v2` : originalKey;
+      material.customProgramCacheKey = yes ? () => `${originalKey.call(material)}|replica-water-optics-v3` : originalKey;
       material.needsUpdate = true;
     } };
   }
@@ -179,7 +185,7 @@ export class ReplicaWaterOptics {
         if (!entry) continue;
         this.active.push(entry);
         for (const patch of entry.patches) patch.enable(tier > 0);
-        for (const [ripple, opacity] of entry.ripples) ripple.opacity = tier > 0 ? opacity * .20 : opacity;
+        for (const [ripple, opacity] of entry.ripples) ripple.opacity = opacity * (tier >= 2 ? .075 : tier === 1 ? .20 : 1);
       }
       if (tier < 3) {
         this.planar?.dispose();
@@ -211,10 +217,10 @@ export class ReplicaWaterOptics {
     for (const {planes} of this.active) for (const plane of planes) {
       if (!plane.source.visible || !plane.source.parent || !this.frustum.intersectsBox(plane.bounds)) continue;
       const height = camera.position.y - plane.point.y;
-      if (height < .26 || height > 60) continue;
+      if (height < .26 || height > 150) continue;
       const nearest = plane.bounds.clampPoint(camera.position, this.center);
       const distance = nearest.distanceToSquared(camera.position);
-      if (distance > 117 ** 2) continue;
+      if (distance > 268 ** 2) continue;
       const direction = this.center.copy(plane.point).sub(camera.position);
       const cosine = direction.normalize().dot(this.forward);
       const score = distance + (1 - cosine) * 390 + height * 3;
@@ -238,8 +244,8 @@ export class ReplicaWaterOptics {
     const level = plane.point.y;
     const changed = Math.abs(u.replicaWaterMirrorLevel.value - level) > .38;
     if (this.planar?.ready && !changed && (now < this.nextFrame || (!moved && !turned && now - this.nextFrame < 650))) return;
-    this.nextFrame = now + 115;
-    const planar = this.planar ??= new WaterPlanarReflection(.34);
+    this.nextFrame = now + 175;
+    const planar = this.planar ??= new WaterPlanarReflection(.35);
     const ok = planar.capture(renderer, scene, camera, level, () => {
       const hidden: WaterSource[] = [];
       for (const {sources} of this.active) for (const source of sources) if (source.visible) {

@@ -6,13 +6,15 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 
 export const replicaDressingKinds = [
   'lamp', 'sign', 'hydrant', 'bench', 'bin', 'pole', 'mailbox', 'fence', 'planter', 'bicycle',
+  'verge', 'flowerpot', 'bollard',
 ] as const
 export type DressingKind = typeof replicaDressingKinds[number]
 export type DressingSize = readonly [width:number, depth:number, height:number]
 export const replicaDressingSizes: Readonly<Record<DressingKind, DressingSize>> = {
   lamp: [.32,.32,3.75], sign: [.65,.35,1.68], hydrant: [.42,.45,.79], bench: [1.75,.62,.84],
   bin: [.48,.48,.83], pole: [.38,.38,6.8], mailbox: [.32,.43,1.2], fence: [2.3,.18,.98],
-  planter: [1.34,.72,.45], bicycle: [1.78,.56,1.12],
+  planter: [1.34,.72,.45], bicycle: [1.78,.56,1.12], verge: [3.26,1.26,.72],
+  flowerpot: [.64,.66,.67], bollard: [.24,.24,.84],
 }
 
 const dark = 0x2e3535, gray = 0x6b746f, metal = 0xa2a398, timber = 0x81634b
@@ -165,6 +167,77 @@ function planter(p:ShapeParts){
   }
 }
 
+/** Thin, bent blades stand out from the soil and leave openings between stems. */
+function blade(p:ShapeParts,x:number,y:number,z:number,a:number,height:number,width:number,bend:number,color:number){
+  const ex=Math.cos(a),ez=Math.sin(a),ux=-ez*width,uz=ex*width;
+  const geometry=new BufferGeometry();
+  geometry.setIndex([0,1,2,1,3,2,2,3,4,0,2,1,1,2,3,2,4,3]);
+  geometry.setAttribute('position',new Float32BufferAttribute([
+    x-ux,y,z-uz,x+ux,y,z+uz,
+    x+ex*bend*.24-ux*.69,y+height*.65,z+ez*bend*.24-uz*.69,
+    x+ex*bend*.24+ux*.69,y+height*.62,z+ez*bend*.24+uz*.69,
+    x+ex*bend,y+height,z+ez*bend,
+  ],3));
+  geometry.setAttribute('uv',new Float32BufferAttribute([0,0,1,0,0,.6,1,.6,.5,1],2));
+  // Explicit blade normals retain sunlight when the second side reverses the face.
+  geometry.setAttribute('normal',new Float32BufferAttribute([
+    ex,.48,ez,ex,.48,ez,ex,.52,ez,ex,.52,ez,ex,.70,ez,
+  ],3));
+  p.put(geometry,color);
+}
+
+function clump(p:ShapeParts,x:number,y:number,z:number,seed:number,scale:number){
+  const hues=[0x65713f,0x767b42,0x4b6535,0x365638,0x92915b] as const;
+  for(let i=0;i<11;i++){
+    const a=seed*1.63+i*2.399;
+    const spread=.052+.022*Math.cos(seed+i*3.17);
+    blade(p,x+Math.cos(a)*spread,y,z+Math.sin(a)*spread,a,
+      (.18+.32*Math.sin(i*1.97+seed)**2)*scale,.013+.010*Math.sin(seed+i)**2,
+      (.10+.16*Math.sin(i*2.33)**2)*scale,hues[(i+seed)%hues.length]);
+  }
+  if(seed%3!==0)return;
+  for(let i=0;i<3;i++){
+    const a=i*2.399+seed,dx=Math.cos(a)*(.055+i*.033),dz=Math.sin(a)*(.055+i*.033),h=y+(.49+i*.019)*scale;
+    p.bar([x,y+.04,z],[x+dx,h,z+dz],.006,0x666446,4);
+    for(let k=0;k<4;k++){
+      const turn=k*Math.PI*.5+a, shade=seed%2?0xc19d63:0xb7a78b;
+      blade(p,x+dx,h-.012,z+dz,turn,.039,.012,.052,shade);
+    }
+    p.bulb(x+dx,h+.014,z+dz,.033,.026,.032,0x987141,5,3);
+  }
+}
+
+function verge(p:ShapeParts){
+  // Break the edge into return-grown offshoots and let the terrain show between them.
+  for(let i=0;i<15;i++){
+    const a=i*2.399, r=Math.sqrt(i/15);
+    const x=Math.cos(a)*r*1.56, z=Math.sin(a)*r*.54;
+    const scale=.44+.46*(1-.57*r)+.2*Math.sin(i*1.87)**2;
+    clump(p,x,.01,z,i,scale);
+    if(i%2===0){
+      p.put(new SphereGeometry(.5,6,3).scale(.147,.034,.094).rotateY(a)
+        .translate(x+.105,.017,z-.042),i%4===0?0x827463:0x716756);
+    }
+  }
+}
+
+function flowerpot(p:ShapeParts){
+  p.drum(0,.225,0,.202,.303,.45,0x69574a,12);
+  p.drum(0,.453,0,.301,.307,.034,0x806451,12);
+  p.drum(0,.472,0,.265,.262,.018,0x4b4233,10);
+  for(let i=0;i<4;i++){
+    const a=i*2.399;
+    clump(p,Math.cos(a)*.113,.478,Math.sin(a)*.113,i+1,.43);
+  }
+}
+
+function bollard(p:ShapeParts){
+  p.drum(0,.02,0,.117,.116,.04,steel,10);
+  p.drum(0,.42,0,.071,.071,.79,dark,10);
+  p.drum(0,.728,0,.072,.072,.026,0xaea995,10);
+  p.drum(0,.816,0,.071,.052,.065,dark,10);
+}
+
 function bicycle(p:ShapeParts){
   for(const x of [-.62,.62]){
     p.put(new TorusGeometry(.31,.027,5,14).translate(x,.338,0),0x292c2a)
@@ -189,7 +262,7 @@ function bicycle(p:ShapeParts){
 }
 
 const make:Readonly<Record<DressingKind,(parts:ShapeParts)=>void>> = {
-  lamp,sign,hydrant,bench,bin,pole,mailbox,fence,planter,bicycle,
+  lamp,sign,hydrant,bench,bin,pole,mailbox,fence,planter,bicycle,verge,flowerpot,bollard,
 }
 
 export function replicaFurnitureGeometry(kind:DressingKind){

@@ -8,7 +8,7 @@ import { ReplicaSoftwareScenery } from './replicaSoftwareScenery';
 import {prepareReplicaSoftwareMaterials,setReplicaSoftwareLight} from './replicaSoftwareMaterials';
 import {aerialReach,type AerialView} from './replicaAerial';
 import {ReplicaGroundMaterials} from './replicaGroundMaterials';
-import {enhanceReplicaBuildings,enhanceReplicaCrystalCampus,setReplicaFacadeNight,showReplicaRoofDetail,setReplicaBuildingDetail} from './replicaBuildingArt';
+import {enhanceReplicaBuildings,enhanceReplicaCrystalCampus,setReplicaFacadeNight,showReplicaRoofDetail,setReplicaBuildingDetail,setReplicaFarBuildingDetail} from './replicaBuildingArt';
 import {prepareReplicaShadows,prepareReplicaLights,setReplicaNightLighting,updateReplicaLights,ReplicaLampPools} from './replicaLighting';
 import {prepareReplicaMappedProps} from './replicaMappedProps';
 import {ReplicaResidentialPaving} from './replicaResidentialPaving';
@@ -18,6 +18,7 @@ import {ReplicaWaterOptics} from './replicaWaterOptics';
 import {applyReplicaParkedFinishes} from './replicaVehicleAppearance';
 import type { City, TreeSite } from './city';
 import type { RemasterPhysicsOptions, RemasterVehiclePhysics } from '../entities/remasterVehiclePhysics';
+import type { MapRoad } from '../ui/replicaMapView';
 
 const focusStride = 48;
 const lookAheadSeconds = 1.1;
@@ -50,6 +51,7 @@ export class ReplicaWorld {
   private readonly groundMaterials: ReplicaGroundMaterials;
   private readonly lampPools: ReplicaLampPools;
   private modelVersion = -1;
+  private shadowsEnabled = false;
   private models: Group[] = [];
   private focus: Focus | null = null;
   private failures = 0;
@@ -248,6 +250,9 @@ export class ReplicaWorld {
   treeSites(): readonly TreeSite[] { return []; }
   forShadowPool(_visit: Parameters<City['forShadowPool']>[0]) {}
   surfaceQuality(_enabled: boolean) {}
+  setGroundOverview(load:()=>Promise<MapRoad[]>){
+    this.groundMaterials.setOverview(load,Array.from(this.stream?.tiles.values()??[],({scene})=>scene));
+  }
   softwareQuality(low: boolean, detailed: boolean) {
     const fast=!!this.scenery&&low;
     const lightChanged=this.fastSoftware!==fast,detailChanged=this.detailedSoftware!==detailed;
@@ -258,12 +263,13 @@ export class ReplicaWorld {
       Array.from(this.stream?.tiles.values()??[],({scene})=>scene));
     for(const {scene,lod} of this.stream?.tiles.values()??[]){
       if(lod==='near'&&detailChanged)setReplicaBuildingDetail(scene,detailed);
+      if(lod==='far'&&detailChanged)setReplicaFarBuildingDetail(scene,detailed);
       if(lightChanged)prepareReplicaSoftwareMaterials(scene,lod,fast);
       if(lod==='near'&&detailChanged)showReplicaRoofDetail(scene,detailed);
       if(detailChanged)setReplicaFoliageDetail(this.forest.get(scene),detailed);
     }
   }
-  shadows(_enabled: boolean) {}
+  shadows(enabled: boolean) { this.shadowsEnabled=enabled; }
   update(x: number, z: number, reach: number, _night: number, _wet: number, _time: number,
     camera?: Camera, _groundLight?: Color, _signalTime?: number, tier: 0 | 1 | 2 | 3 = 2, airReach = 0, sun?: Vector3) {
     this.root.visible = reach > 1;
@@ -281,7 +287,7 @@ export class ReplicaWorld {
         this.modelVersion = this.stream.tileVersion;
         this.models = [...this.stream.tiles.values()].filter(tile=>tile.lod==='near').map(tile => tile.scene);
       }
-      this.scenery.update(camera, this.models, reach, this.fastSoftware&&!airReach);
+      this.scenery.update(camera, this.models, reach, this.fastSoftware&&!airReach&&!this.shadowsEnabled);
     }
     if (camera) {
       camera.updateMatrixWorld();

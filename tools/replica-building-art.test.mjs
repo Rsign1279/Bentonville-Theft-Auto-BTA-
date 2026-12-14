@@ -6,13 +6,16 @@ import { build } from 'esbuild';
 import { BufferGeometry, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, PlaneGeometry, RepeatWrapping, ShaderLib, Texture } from 'three';
 
 const { outputFiles:[bundle] }=await build({
-  entryPoints:[fileURLToPath(new URL('../src/world/replicaBuildingArt.ts',import.meta.url))],
+  stdin:{contents:`export * from './src/world/replicaBuildingArt.ts';
+    export { prepareReplicaSoftwareMaterials } from './src/world/replicaSoftwareMaterials.ts';`,
+    resolveDir:fileURLToPath(new URL('../',import.meta.url))},
   bundle:true,platform:'node',format:'esm',write:false,
   plugins:[{name:'share-three',setup(build){
     build.onResolve({filter:/^three$/},({path})=>({path:import.meta.resolve(path),external:true}));
   }}],
 });
-const { enhanceReplicaBuildings,enhanceReplicaCrystalCampus,showReplicaRoofDetail,setReplicaBuildingDetail,setReplicaFacadeNight }=await import(
+const { enhanceReplicaBuildings,enhanceReplicaCrystalCampus,showReplicaRoofDetail,setReplicaBuildingDetail,
+  setReplicaFarBuildingDetail,setReplicaFacadeNight,prepareReplicaSoftwareMaterials }=await import(
   'data:text/javascript;base64,'+Buffer.from(bundle.contents).toString('base64')
 );
 
@@ -239,6 +242,64 @@ test('gives the distant skyline an independent roof palette while retaining its 
   assert.match(shader.fragmentShader,/fwidth\(seamCoord\)/);
   assert.match(shader.fragmentShader,/mix\(shingleColor,membraneColor,membrane\)/);
   assert.match(shader.vertexShader,/vReplicaMassingPosition/);
+});
+
+test('reuses distinct far roof handles across the resident Auto Low and Ultra shader switch',()=>{
+  const tile=new Group();
+  const geometry=new PlaneGeometry(18,16).rotateX(-Math.PI/2);
+  geometry.setAttribute('color',new Float32BufferAttribute(new Float32Array(12).fill(.44),3));
+  const skyline=tileSurface('skyline','Roof and wall tones',null,0xffffff,geometry);
+  tile.add(skyline);
+  const compact=skyline.material;
+  enhanceReplicaBuildings(tile,'far',true);
+  prepareReplicaSoftwareMaterials(tile,'far',true);
+  assert.match(compact.customProgramCacheKey(),/replica-vertex-lit/);
+  assert.equal(geometry.hasAttribute('replicaRoofProfile'),false);
+
+  setReplicaFarBuildingDetail(tile,true);
+  prepareReplicaSoftwareMaterials(tile,'far',false);
+  const detailed=skyline.material;
+  assert.notEqual(compact,detailed);
+  assert.match(detailed.customProgramCacheKey(),/p3-roof-forms/);
+  assert.ok(geometry.hasAttribute('replicaRoofProfile'));
+
+  setReplicaFarBuildingDetail(tile,false);
+  prepareReplicaSoftwareMaterials(tile,'far',true);
+  assert.equal(skyline.material,compact);
+  assert.match(compact.customProgramCacheKey(),/replica-vertex-lit/);
+  setReplicaFarBuildingDetail(tile,true);
+  prepareReplicaSoftwareMaterials(tile,'far',false);
+  assert.equal(skyline.material,detailed);
+  assert.match(detailed.customProgramCacheKey(),/p3-roof-forms/);
+  assert.equal(tile.children.filter(node=>node.visible).length,1);
+});
+
+test('only surveyed commercial wall bays get tall glazing and doorway trim stays outside the trigger',()=>{
+  const tile=new Group();
+  const wall=tileSurface('buildings','Facade and footing',repeatMap(),0xeee4d0,new PlaneGeometry(18,4));
+  const home=tileSurface('buildings','Facade and footing',repeatMap(),0xeee4d0,new PlaneGeometry(18,4));
+  wall.position.y=home.position.y=2;
+  home.position.x=27;
+  tile.add(wall,home);
+  const doors=[{id:69,point:[0,0,.15],normal:[0,1],width:1.14,kind:'work'},
+    {id:84,point:[27,0,.15],normal:[0,1],width:1.14,kind:'home'}];
+  const saved=structuredClone(doors);
+  enhanceReplicaBuildings(tile,'near',true,false,doors);
+  assert.equal(wall.geometry.hasAttribute('replicaCommercial'),false);
+  setReplicaBuildingDetail(tile,true);
+  showReplicaRoofDetail(tile,true);
+  assert.ok(wall.geometry.attributes.replicaCommercial.array.every(value=>value>.8));
+  assert.ok(home.geometry.attributes.replicaCommercial.array.every(value=>value===0));
+  assert.deepEqual(doors,saved);
+  const trim=tile.children.find(child=>child.isInstancedMesh);
+  assert.ok(trim?.count>=3);
+  const vertices=trim.instanceMatrix.array;
+  for(let i=0;i<vertices.length;i+=16){
+    const [along,y]=[vertices[i+12],vertices[i+13]];
+    assert.ok(Math.abs(along)>.75||y>2.4,'the doorway approach stays clear');
+  }
+  showReplicaRoofDetail(tile,false);
+  assert.equal(trim.visible,false);
 });
 
 test('rich tiers refinish the surveyed West roof without resurfacing its shared ground raster',()=>{

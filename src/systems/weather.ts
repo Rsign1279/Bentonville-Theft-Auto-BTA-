@@ -3,7 +3,7 @@ import type {Quality, RealismTier} from '../core/graphics';
 import {disableRoadMoistureMap, updateRoadMoistureMap} from '../core/remasterRendering';
 import {RegionalWeather, regionalDaySeconds, type Pavement, type RegionalWeatherReading} from './regionalWeather';
 import {ozarkCrest, ozarkSun} from '../world/ozarkAtmosphere';
-import {replicaCloudBytes} from '../world/replicaCloudAtlas';
+import {replicaCloudBytes, replicaCloudVolumeBytes, replicaCloudVolumeSize} from '../world/replicaCloudAtlas';
 
 const TAU = Math.PI * 2;
 const SHADOW_SPAN = 110;
@@ -123,6 +123,20 @@ function replicaCloudArt() {
   return clouds;
 }
 
+function replicaCloudVolume() {
+  const clouds = new THREE.Data3DTexture(replicaCloudVolumeBytes(), ...replicaCloudVolumeSize);
+  clouds.name = 'Original Ozark cloud density and erosion';
+  clouds.format = THREE.RGFormat;
+  clouds.wrapS = THREE.RepeatWrapping;
+  clouds.wrapT = THREE.RepeatWrapping;
+  clouds.wrapR = THREE.RepeatWrapping;
+  clouds.magFilter = THREE.LinearFilter;
+  clouds.minFilter = THREE.LinearMipmapLinearFilter;
+  clouds.generateMipmaps = true;
+  clouds.needsUpdate = true;
+  return clouds;
+}
+
 /**
  * Keep a distant LOD ring legible from flight while fading its last edge into
  * the humid Ozark horizon. Ground cameras retain more local contrast.
@@ -149,6 +163,7 @@ function makeSky(software: boolean, replica: boolean) {
     observer: {value: new THREE.Vector3()},
     aerialLoft: {value: 0}, aerialHaze: {value: new THREE.Color()},
     cloudRelief: {value: null as THREE.Texture | null}, canopyHumidity: {value: 0},
+    cloudVolume: {value: null as THREE.Data3DTexture | null},
   };
   if (software) uniforms.art.value.minFilter = THREE.LinearMipmapNearestFilter;
   const material = new THREE.ShaderMaterial({
@@ -170,7 +185,10 @@ function makeSky(software: boolean, replica: boolean) {
       uniform sampler2D art;
       uniform vec3 upper, lower, distant, middleRidge, ridge, cloud, cloudBase, solar, sunlight, moonlight;
       uniform float sunBlend, moonBlend, horizonBlend, cloudSun, cloudOpacity, drift;
-      #ifdef REPLICA_CLOUD_RELIEF
+      #ifdef REPLICA_CLOUD_VOLUME
+        uniform sampler3D cloudVolume;
+        uniform float canopyHumidity;
+      #elif defined(REPLICA_CLOUD_RELIEF)
         uniform sampler2D cloudRelief;
         uniform float canopyHumidity;
       #endif
@@ -178,6 +196,77 @@ function makeSky(software: boolean, replica: boolean) {
       varying vec3 ray;
       varying vec2 st;
       varying vec2 terrainSt;
+
+      #ifdef REPLICA_CLOUD_VOLUME
+      // The volume is in world metres so a banking aircraft sees parallax.
+      // View-ray extinction and sun-ray extinction share the same density.
+      const float cloudFloor = 315.;
+      const float cloudCeiling = 602.;
+      float cloudDensity(vec3 p, float level) {
+        float layer = (p.y - cloudFloor) / (cloudCeiling - cloudFloor);
+        if (layer <= 0. || layer >= 1.) return 0.;
+        vec2 location = p.xz + vec2(drift * 1400., -drift * 130.);
+        // The rotated macro grid selects independent detached banks, with
+        // clear air between them. Cell edges always sample zero density.
+        vec2 bankSpace = mat2(.81, -.59, .59, .81) * location / 620.;
+        vec2 base = floor(bankSpace);
+        vec2 character = textureLod(cloudVolume, vec3(base.x * .073 + .17, .19, base.y * .067 + .21), 0.).rg;
+        float selection = fract(dot(character, vec2(14.57, 12.31)));
+        if (selection < .50 - .38 * canopyHumidity) return 0.;
+        vec2 shift = (character - .5) * .30;
+        vec2 radius = vec2(.27,.23) + character * .11;
+        vec2 within = fract(bankSpace);
+        vec2 displacement = (within - .5 - shift) / radius;
+        float horizontal = dot(displacement, displacement);
+        if (horizontal > 2.1) return 0.;
+        vec3 texturePoint = vec3(location.x * .0019, .13 + layer * .49 + character.y * .31, location.y * .0019);
+        vec2 field = textureLod(cloudVolume, texturePoint, level).rg;
+        float shell = (layer - (.30 + character.y * .19)) / (.31 + character.x * .17);
+        vec2 branch = displacement * 1.62 - vec2(selection > .69 ? .92 : -.99, character.x - .35);
+        float lobe = .90 - dot(branch, branch) - (shell-.27) * (shell-.27) * 1.40;
+        float profile = max(lobe, 1. - horizontal - shell * shell) + (field.x - .58) * 1.9;
+        float edge = smoothstep(.03, .74, profile - (.55 - field.y) * .32);
+        vec2 seam = min(within, 1. - within);
+        return edge * smoothstep(.015,.095,min(seam.x,seam.y)) * smoothstep(.025, .18, layer) * (1. - smoothstep(.72, 1., layer));
+      }
+
+      vec3 integrateReplicaClouds(vec3 clearSky, vec3 dir, float sunDot) {
+        float vertical = dir.y;
+        if (abs(vertical) < .018) return clearSky;
+        float start = (cloudFloor - cameraPosition.y) / vertical;
+        float end = (cloudCeiling - cameraPosition.y) / vertical;
+        float first = max(0., min(start, end)), last = min(2350., max(start, end));
+        if (last <= first) return clearSky;
+        float segment = (last - first) / 28.;
+        // Shift the integration grid by a stable sub-pixel phase so oblique
+        // rays cannot resolve the fixed sample planes as cloud stripes.
+        float phase = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898,78.233))) * 43758.5453);
+        vec3 p = cameraPosition + dir * (first + mix(.24,.76,phase) * segment);
+        vec3 color = vec3(0.);
+        float transmission = 1.;
+        float silver = pow(max(0., sunDot) * .92 + .08, 10.);
+        vec3 skylight = mix(cloudBase * .58, cloud * .70, .60);
+        float distanceDensity = 1. - smoothstep(760.,2350.,first);
+        float level = min(1.35, log2(1. + first * .00065));
+        for (int i = 0; i < 28; i++) {
+          float density = cloudDensity(p, level);
+          if (density > .011) {
+            float opticalDepth = density * .034 * segment * distanceDensity;
+            float sunDepth = cloudDensity(p + solar * 39., level + .18) * .76
+              + cloudDensity(p + solar * 91., level + .26) * 1.36;
+            float transmittedSun = exp(-sunDepth) * sunBlend;
+            float extinction = exp(-opticalDepth);
+            float haze = smoothstep(470., 3500., first + float(i) * segment);
+            vec3 lit = skylight + sunlight * transmittedSun * (.53 + silver * .35);
+            color += transmission * (1. - extinction) * mix(lit, clearSky, haze * .72);
+            transmission *= extinction;
+            if (transmission < .018) break;
+          }
+          p += dir * segment;
+        }
+        return clearSky * transmission + color;
+      }
+      #endif
 
       vec3 shadeSky() {
         // The atlas is four times wider than tall. Guard the band limits by
@@ -224,7 +313,9 @@ function makeSky(software: boolean, replica: boolean) {
           ink = mix(ink,moonlight,moon*moonBlend);
         }
         // Shifted clouds and fixed ridges only share a narrow horizon band.
-        #ifdef REPLICA_CLOUD_RELIEF
+        #ifdef REPLICA_CLOUD_VOLUME
+        ink = integrateReplicaClouds(ink, dir, sunlightDot);
+        #elif defined(REPLICA_CLOUD_RELIEF)
         if (height > .007) {
           // Cloud banks are painted into angular elevation bands. Their
           // packed slopes change from sunny silver edges to blue ambient
@@ -419,30 +510,34 @@ export class Weather {
     if (small === this.shortSunMap) return;
     this.shortSunMap = small;
     const sun = this.sun.shadow;
-    const size = small ? 512 : SHADOW_SIZE;
-    const half = (small ? 96 : SHADOW_SPAN) * .5;
+    const size = small ? 768 : SHADOW_SIZE;
+    const half = (small ? 110 : SHADOW_SPAN) * .5;
     sun.map?.dispose();
     sun.map = null;
     sun.mapSize.set(size, size);
     Object.assign(sun.camera, {left: -half, right: half, top: half, bottom: -half});
     sun.camera.updateProjectionMatrix();
-    sun.normalBias = small ? .045 : .048;
-    sun.bias = small ? -.00070 : -.00045;
-    sun.radius = small ? 1.65 : 1;
-    sun.intensity = small ? .81 : 1;
+    sun.normalBias = small ? .035 : .048;
+    sun.bias = small ? -.00055 : -.00045;
+    sun.radius = small ? 1.38 : 1;
+    sun.intensity = small ? .95 : 1;
   }
 
   setReplicaArtTier(tier: RealismTier) {
     if (!this.replica || tier === this.replicaTier) return;
-    const detailed = tier >= 2;
-    const changed = detailed !== (this.replicaTier >= 2);
+    const changed = Math.min(tier, 2) !== Math.min(this.replicaTier, 2);
     this.replicaTier = tier;
     if (!changed) return;
     const mat = this.sky.mesh.material;
-    if (detailed) {
+    delete mat.defines.REPLICA_CLOUD_VOLUME;
+    delete mat.defines.REPLICA_CLOUD_RELIEF;
+    if (tier >= 2) {
+      this.sky.uniforms.cloudVolume.value ??= replicaCloudVolume();
+      mat.defines.REPLICA_CLOUD_VOLUME = 1;
+    } else if (tier === 1) {
       this.sky.uniforms.cloudRelief.value ??= replicaCloudArt();
       mat.defines.REPLICA_CLOUD_RELIEF = 1;
-    } else delete mat.defines.REPLICA_CLOUD_RELIEF;
+    }
     mat.needsUpdate = true;
   }
 
@@ -550,7 +645,7 @@ export class Weather {
       // A small orthographic shadow map still covers visible rooftops on a
       // flyover. Quantize the footprint so banking does not resize the map.
       const clearance = Math.max(0,camera.position.y-groundY);
-      const span = airborne ? Math.min(384,96+Math.round(clearance/24)*32) : 96;
+      const span = airborne ? Math.min(450,110+Math.round(clearance/24)*34) : 110;
       const shadowCamera = this.sun.shadow.camera;
       const half = span*.5;
       if(shadowCamera.right!==half){
@@ -608,10 +703,10 @@ export class Weather {
     this.tint(s.middleRidge.value, middle);
     this.tint(s.ridge.value, near);
     this.tint(s.cloud.value, vapor);
+    if (this.replicaTier > 0) s.canopyHumidity.value = this.airCover;
     if (detailed) {
       s.upper.value.lerp(replicaZenith, .26 * this.daylight * (1 - this.airCover));
       s.lower.value.lerp(replicaHorizon, .25 * this.daylight * (1 - this.airCover));
-      s.canopyHumidity.value = this.airCover;
     }
     s.cloudBase.value.copy(s.upper.value).lerp(s.lower.value,.66)
       .lerp(stormCloudBase, this.airCover * (.27 + .20 * this.daylight));
@@ -641,7 +736,7 @@ export class Weather {
     this.tint(this.hemi.groundColor, ground);
     if (detailed) this.hemi.color.lerp(replicaSkylight, this.daylight * .71);
     this.hemi.intensity = this.replica
-      ? (detailed ? 1.09 : .80) - this.night * .36 + this.airCover * .48
+      ? (detailed ? .83 : .80) - this.night * .36 + this.airCover * .48
       : 1.00 + this.night * .30 + this.airCover * .25;
     this.tint(this.sun.color, direct);
     if (glow > 0) this.sun.color.lerp(goldenSun, glow * .42);
@@ -652,14 +747,14 @@ export class Weather {
       // horizon cutoff covers the last of the visible disc through twilight.
       const airmass = 1 / (.11 + Math.max(0, altitude));
       const transmittance = Math.exp(-.20 * (airmass - 1));
-      solarEnergy = .22 * this.night + (detailed ? 4.1 : 3.58) * transmittance * smooth(altitude, -.022, .068);
+      solarEnergy = .22 * this.night + (detailed ? 4.36 : 3.58) * transmittance * smooth(altitude, -.022, .068);
     }
     this.sun.intensity = solarEnergy * (1 - this.airCover * .80);
     const side = altitude < -.16 ? -1 : 1;
     this.sun.position.copy(this.solar).multiplyScalar(side * 123);
     this.sun.position.y = Math.max(this.sun.position.y, shadowSunFloor(this.golden));
     // Keep the moving shadow projection aligned to its own texels.
-    const texel = this.shortSunMap ? 96 / 512 : SHADOW_SPAN / SHADOW_SIZE;
+    const texel = this.shortSunMap ? 110 / 768 : SHADOW_SPAN / SHADOW_SIZE;
     const target = this.sun.target.position.set(x, 0, z);
     this.lightRight.crossVectors(this.sun.up, this.sun.position).normalize();
     this.lightUp.crossVectors(this.sun.position, this.lightRight).normalize();
