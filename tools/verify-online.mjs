@@ -139,7 +139,8 @@ try {
     ), {tickets, stamps});
   }
   async function newWalletProfile(page) {
-    await page.getByRole('button', {name: 'Make an online profile'}).click();
+    try { await page.getByRole('button', {name: 'Make an online profile'}).click({timeout: 60000}); }
+    catch (e) { console.log('PAGE TEXT', (await page.locator('body').innerText()).slice(0, 1500)); await shot(page, 'profile-button-missing'); throw e; }
     await page.getByRole('button', {name: 'Done, I saved it'}).click();
     return page.evaluate(() => localStorage.getItem('bta6ix.online.profile'));
   }
