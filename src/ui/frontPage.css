@@ -100,6 +100,20 @@
 }
 @media (max-width:420px){.oz-menu .oz-row small{display:none}}
 
+/* Laptop-height screens (720p, 768p): tighten the title and rows so every menu row, New game included, fits above the hint bar */
+@media (max-height:820px){
+  .oz-menu .oz-top{height:52px}
+  .oz-menu .oz-foot{height:44px}
+  .oz-menu .oz-body{padding:10px 0}
+  .oz-menu[data-page="home"] .oz-body{padding-bottom:12px}
+  .oz-menu .oz-wm-main{font-size:clamp(44px,min(8vw,11vh),112px)}
+  .oz-menu .oz-wm-sub{font-size:clamp(14px,min(2vw,2.9vh),28px)}
+  .oz-menu .oz-desc{max-width:46ch;margin:10px 0 12px!important}
+  .oz-menu .oz-row{min-height:40px;font-size:20px}
+  .oz-menu .oz-row-primary{min-height:50px;font-size:23px}
+  .oz-menu .oz-row-end{margin-top:6px}
+}
+
 /* Short landscape screens: title on the left, menu on the right */
 @media (max-height:525px){
   .oz-menu .oz-top{height:40px}
@@ -116,7 +130,13 @@
   .oz-menu .oz-pair{min-height:36px}
   .oz-menu .oz-status-chip{margin-bottom:8px}
 }
-@media (max-height:525px) and (min-width:661px){
+/* Phone landscape (about 390px tall): one more notch so New game sits above the hint bar too */
+@media (max-height:420px){
+  .oz-menu .oz-row{min-height:30px;font-size:16px}
+  .oz-menu .oz-row-primary{min-height:38px;font-size:18px}
+  .oz-menu .oz-row-end{margin-top:2px}
+}
+@media (max-height:660px) and (min-width:661px){
   .oz-menu .oz-main{width:min(900px,100%);display:grid;grid-template-columns:minmax(0,.95fr) minmax(0,1fr);gap:0 clamp(20px,4vw,48px);align-items:end}
 }
 @media (prefers-reduced-motion:reduce){.oz-menu .oz-main{animation:none}.oz-menu .oz-row span,.oz-menu .oz-row::before{transition:none}}

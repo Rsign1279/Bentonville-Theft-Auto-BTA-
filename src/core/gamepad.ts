@@ -94,7 +94,13 @@ export class OzarkPad{
         }
       }
       if(edges.includes(0))(at>=0?buttons[at]:buttons[0])?.click();
-      if(edges.includes(1)||edges.includes(9))this.action('KeyP');
+      // B steps back from a menu sub-page (Settings, Controls…) the way Esc does; on the top page it keeps pausing/resuming.
+      const page=typeof root?.matches==='function'&&root.matches('.oz-menu')?root.dataset?.page:undefined,subPage=!!page&&page!=='home';
+      if(edges.includes(1)&&subPage){
+        const target=root!.contains(document.activeElement)?document.activeElement as HTMLElement:root!;
+        target.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',bubbles:true,cancelable:true}));
+      }else if(edges.includes(1)||edges.includes(9))this.action('KeyP');
+      if(edges.includes(9)&&edges.includes(1)&&subPage)this.action('KeyP');
       return;
     }
     this.water.dive=!!pressed[3];

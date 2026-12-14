@@ -113,3 +113,28 @@ test('D-pad Left still sounds the horn during play', t => {
   press(14);
   assert.deepEqual(actions, ['KeyV', 'KeyV']);
 });
+
+test('B steps back from a menu sub-page like Esc, and still pauses or resumes from the top page', t => {
+  const { actions, press } = controller(t, false);
+  const sent = [];
+  const back = { getClientRects: () => [1], focus() {}, dispatchEvent(e) { sent.push(e.key); return false; } };
+  const menu = {
+    dataset: { page: 'settings' }, matches: s => s === '.oz-menu', contains: el => el === back,
+    querySelectorAll: () => [back], dispatchEvent(e) { sent.push('root:' + e.key); return false; },
+  };
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  const originalEvent = globalThis.KeyboardEvent;
+  globalThis.KeyboardEvent = class { constructor(type, init) { Object.assign(this, { type }, init); } };
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: { activeElement: back, querySelector: s => (s.includes('oz-phone') ? null : menu) } });
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'document', original); else delete globalThis.document;
+    globalThis.KeyboardEvent = originalEvent;
+  });
+  press(1); press(1, 0);
+  assert.deepEqual(sent, ['Escape']);
+  assert.deepEqual(actions, []);
+  menu.dataset.page = 'home';
+  press(1); press(1, 0);
+  assert.deepEqual(actions, ['KeyP']);
+  assert.deepEqual(sent, ['Escape']);
+});

@@ -240,6 +240,16 @@ export class UI {
     this.root.addEventListener('keydown', e => {
       if (e.key === 'Escape' && this.mode !== 'playing' && this.page !== 'home') {
         e.preventDefault(); e.stopPropagation(); this.page = 'home'; this.showPage(); this.focus(this.nodes.page)
+        return
+      }
+      // The hint bar promises ↑ ↓ Select: walk the menu page's controls. A focused select keeps its own arrow keys.
+      if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && this.mode !== 'playing' && !this.nodes.menu.hidden && this.nodes.menu.contains(e.target as Node)
+        && !(e.target instanceof HTMLSelectElement) && !e.altKey && !e.ctrlKey && !e.metaKey) {
+        const items = Array.from(this.nodes.page.querySelectorAll<HTMLElement>('button:not([disabled]), select:not([disabled]), a[href]')).filter(el => el.getClientRects().length)
+        if (!items.length) return
+        e.preventDefault(); e.stopPropagation()
+        const at = items.indexOf(document.activeElement as HTMLElement), step = e.key === 'ArrowDown' ? 1 : -1
+        items[at < 0 ? (step > 0 ? 0 : items.length - 1) : (at + step + items.length) % items.length].focus()
       }
     })
     this.menu('main', false)
@@ -327,6 +337,8 @@ export class UI {
   private showPage() {
     const p = this.nodes.page; p.className = this.page === 'home' ? 'oz-main' : 'oz-page'
     this.nodes.menu.dataset.page = this.page
+    // A new page opens at its top, not at the scroll position the last page was left at.
+    const body = p.parentElement; if (body) body.scrollTop = 0
     if (this.storyLoading && this.mode === 'main') {
       p.className = 'oz-page'; this.nodes.menu.dataset.page = 'story-loading'
       p.innerHTML = `<div class="oz-kicker">The Bentonville Detour</div><h2>Opening the story</h2>${row('loading', 'Loading the campaign…', '', 'oz-row-primary', true)}`; return
