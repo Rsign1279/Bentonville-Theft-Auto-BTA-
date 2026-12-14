@@ -183,3 +183,23 @@ test('the renderer contributes two non-shadow instanced draws locally and zero i
   view.update(camera, arena, true)
   assert.deepEqual(view.root.children.map(mesh => mesh.count), [23, 9])
 })
+
+test('preparing the practice shader layout leaves the hidden site and its first visible frame intact', () => {
+  const scene = new Scene(), arena = new RegionalTraining()
+  const before = new RegionalTrainingView(scene), after = new RegionalTrainingView(scene)
+  assert.equal(after.prepareShaderMeshes(), after.root)
+  assert.equal(after.root.visible, false)
+  assert.deepEqual(after.root.children.map(mesh => mesh.count), [0, 0])
+  assert.ok(after.root.children.every(mesh => mesh.instanceColor !== null))
+
+  const camera = {position: {...regionalTrainingSite}}
+  before.update(camera, arena, true)
+  after.update(camera, arena, true)
+  assert.equal(after.root.visible, before.root.visible)
+  for (const [index, mesh] of after.root.children.entries()) {
+    const original = before.root.children[index]
+    assert.equal(mesh.count, original.count)
+    assert.deepEqual(mesh.instanceMatrix.array, original.instanceMatrix.array)
+    assert.deepEqual(mesh.instanceColor.array, original.instanceColor.array)
+  }
+})
