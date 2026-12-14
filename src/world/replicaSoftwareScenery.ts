@@ -24,7 +24,7 @@ export class ReplicaSoftwareScenery {
     const prepared: VisibleMesh[] = [];
     const pointA = new Vector3(), pointB = new Vector3(), pointC = new Vector3();
     scene.traverse(node => {
-      if (!(node instanceof Mesh) || node instanceof InstancedMesh || retainedGroups.has(node.userData.group)) return;
+      if (!(node instanceof Mesh) || node instanceof InstancedMesh || !node.visible || retainedGroups.has(node.userData.group)) return;
       const source: BufferGeometry = node.geometry;
       const sourceIndex = source.getIndex();
       const positions = source.getAttribute('position');
@@ -64,12 +64,12 @@ export class ReplicaSoftwareScenery {
     this.tiles.set(scene, prepared);
   }
 
-  update(camera: Camera, scenes: Iterable<Group>, reach: number) {
+  update(camera: Camera, scenes: Iterable<Group>, reach: number, compactLow = false) {
     camera.updateMatrixWorld();
     this.clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this.clip);
     this.cameraPoint.copy(camera.position);
-    const detail = Math.max(120, reach * .76);
+    const detail = compactLow ? Math.max(108, reach*.65) : Math.max(120, reach*.76);
     for (const tile of scenes) {
       for (const { mesh, cells, index, drawIndices } of this.tiles.get(tile) ?? []) {
         let changed = false;
@@ -86,6 +86,7 @@ export class ReplicaSoftwareScenery {
         }
         if (!changed) continue;
         mesh.geometry.setDrawRange(0, count);
+        mesh.visible = count > 0;
         if (!count) continue;
         let offset = 0;
         for (const cell of cells) {

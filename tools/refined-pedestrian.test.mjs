@@ -129,3 +129,43 @@ test('fringe and face cues remain visible on the sculpted head without extra par
     }
   }
 });
+
+test('replica pedestrians change outerwear silhouettes without exceeding the shared limb budget',()=>{
+  const uniforms={shirt:0x527f49,pants:0x5a4e2e,skin:0xb19177,hair:0x342a25,shoe:0x4a4651,
+    trim:0x6a6b57,height:1,width:1,life:0,phase:0,pace:0,idleSway:0};
+  const at={x:0,y:0,z:0,yaw:0};
+  const draw=(variant,life)=>{
+    const parts=[];
+    const model={at(){},remaining:()=>180,part(...args){parts.push(args);},segment(...args){parts.push(args);}};
+    drawRefinedPedestrian(model,at,{...uniforms,variant,life,replicaDetail:true});
+    return parts;
+  };
+  for(let i=0;i<30;i++){
+    const parts=draw(i,0);
+    assert.ok(parts.filter(([shape])=>shape==='round').length<=26);
+    assert.equal(parts.filter(([shape])=>shape==='sleeve').length,8);
+    assert.ok(parts.filter(([shape])=>shape==='box').length<=5);
+    const soles=parts.filter(([shape,,y,,,h])=>shape==='round'&&y<.03&&h===.014);
+    assert.equal(soles.length,2);
+    assert.ok(soles.every(([, ,y])=>Math.abs(y-.014)<1e-8),'heel stays on the sidewalk');
+  }
+  const packs=draw(1,0).filter(([shape,,,z])=>shape==='round'&&z<-.16);
+  assert.equal(packs.length,1);
+  const shoulder=parts=>parts.find(([shape])=>shape==='pedTorso');
+  assert.notEqual(shoulder(draw(1,0))[2],shoulder(draw(1,.5))[2],'the coat moves with idle breathing');
+});
+
+test('an interpolated replica pedestrian pose retains the distance-matched stride',()=>{
+  const pedestrian=new Ped(2);
+  for(let i=0;i<90;i++)pedestrian.animate(1/60,1.38);
+  const pose={x:2,y:0,z:4,yaw:0,alpha:.5,stride:pedestrian.stride,pace:pedestrian.pace};
+  function shoeDepth(pose,replicaActorDetail){
+    const records=[];
+    const models={regionalActors:true,refinedActors:true,replicaActorDetail,claimPedestrianDetail:()=>true,
+      hasActorDetail:()=>true,remaining:()=>512,at(){},part(){},segment(...args){records.push(args);}};
+    pedestrian.draw(models,pose);
+    return records[1][6];
+  }
+  assert.equal(shoeDepth(pose,true),shoeDepth({...pose,stride:undefined},true));
+  assert.notEqual(shoeDepth(pose,false),shoeDepth({...pose,stride:undefined},false));
+});

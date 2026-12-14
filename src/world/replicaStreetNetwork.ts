@@ -1,4 +1,5 @@
 import type {Scene} from 'three'
+import {ReplicaStreetDressing} from './replicaStreetDressing'
 import type {RemasterVehiclePhysics} from '../entities/remasterVehiclePhysics'
 import type {BentonvilleStream, Navigation, Road, Sidewalk, Tile, XZ} from './BentonvilleStream'
 import {nearestStreetProp, StreetMischiefView, type StreetProp, type StreetPropKind} from './streetMischiefView'
@@ -178,6 +179,7 @@ export class ReplicaStreetNetwork {
   private readonly source = new WeakMap<Navigation, ReturnType<typeof replicaStreetCells>>()
   private readonly tiles = new Map<string, Tile>()
   private physics: RemasterVehiclePhysics | null = null
+  private dressing: ReplicaStreetDressing | undefined
   private scanVersion = -1
   private scanX = Infinity
   private scanZ = Infinity
@@ -198,6 +200,7 @@ export class ReplicaStreetNetwork {
     if (this.physics || this.destroyed) return
     this.physics = physics
     this.base.attachCollisions(physics,false)
+    this.dressing?.attachCollisions(physics)
     for (const {view} of this.cells.values()) view?.attachCollisions(physics,false)
     physics.refreshStreetFixtures()
   }
@@ -227,7 +230,7 @@ export class ReplicaStreetNetwork {
 
   emitPulse(...args: Parameters<StreetMischiefView['emitPulse']>) {this.base.emitPulse(...args)}
 
-  update(camera: CameraPosition, outdoor: boolean, used: ReadonlySet<string>, now: number, focus = camera.position) {
+  update(camera: CameraPosition, outdoor: boolean, used: ReadonlySet<string>, now: number, focus = camera.position, quality: 0 | 1 | 2 | 3 = 0) {
     if (this.destroyed) return
     this.base.update(camera,outdoor,used,now)
     if (outdoor) {
@@ -241,6 +244,11 @@ export class ReplicaStreetNetwork {
       this.scanVersion = -1
     }
     for (const {view} of this.cells.values()) view?.update(camera,outdoor,used,now)
+    if (outdoor && quality && !this.dressing) {
+      this.dressing = new ReplicaStreetDressing(this.scene,this.stream,this.groundAt,this.canPlace)
+      if (this.physics) this.dressing.attachCollisions(this.physics)
+    }
+    this.dressing?.update(focus,outdoor?quality:0,this.shown)
   }
 
   dispose() {
@@ -248,6 +256,7 @@ export class ReplicaStreetNetwork {
     this.destroyed = true
     this.dropCells(false)
     this.base.dispose(false)
+    this.dressing?.dispose()
     this.physics?.refreshStreetFixtures()
     this.physics = null
   }

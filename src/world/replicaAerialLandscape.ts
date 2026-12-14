@@ -35,31 +35,51 @@ function wooded(x:number,z:number){
     +.75*(1-feather(39,130,runoff))*feather(390,790,Math.abs(z));
 }
 
-const pasture = [[116,123,71],[125,134,82],[149,146,92],[105,121,69],[131,133,75],[144,137,93]];
+const pasture = [[106,123,76],[119,140,87],[144,141,99],[93,116,72],[130,121,85],[147,151,107]];
+const fieldWidth=214;
 
-/** One low-cost, original land-class atlas for the airfield's illustrative surroundings. */
+/** Cropland, pasture, windbreaks and gullies around the fictional XNA apron. */
 function landCover(x:number,z:number,apron:Area){
   const size=1024, data=new Uint8Array(size*size*4);
+  const min=-26,max=27,stride=max-min+1;
+  const seeds=Array.from({length:stride*stride},(_,i)=>{
+    const cellX=i%stride+min,cellZ=Math.floor(i/stride)+min;
+    const rank=hash(cellX+18,cellZ-90);
+    const heading=(hash(cellX+206,cellZ+23)-.5)*Math.PI;
+    return {
+      x:(cellX+.25+hash(cellX-19,cellZ+92)*.5)*fieldWidth,
+      z:(cellZ+.25+hash(cellX+73,cellZ-61)*.5)*fieldWidth,
+      tint:pasture[Math.min(pasture.length-1,Math.floor(rank*pasture.length))],
+      furrowX:Math.cos(heading),furrowZ:Math.sin(heading),rank,
+    };
+  });
   for(let row=0;row<size;row++)for(let col=0;col<size;col++){
     const dx=(col/(size-1)*2-1)*extent.x,dz=(row/(size-1)*2-1)*extent.z;
     const edge=edgeOf(x+dx,z+dz,apron);
-    const u=dx*.966+dz*.26+Math.sin(dz*.00612)*27,v=dz*.966-dx*.26;
-    const strip=Math.floor(u/177),line=Math.floor((v+(strip%5)*41)/235);
-    const field=hash(strip,line);
-    const [pr,pg,pb]=pasture[Math.min(pasture.length-1,Math.floor(field*pasture.length))];
-    const fieldEdge=Math.min(Math.abs(u%177),177-Math.abs(u%177));
-    const margin=(1-feather(3,12,fieldEdge))*.48;
-    const rows=field>.58?Math.sin((u+v*.1)*.22)*2.4:0;
-    const macro=(fieldNoise(dx-330,dz+800,246)-.5)*18;
-    const dust=(hash(row,col)-.5)*6;
-    const forest=clamp(wooded(dx,dz))*feather(105,390,edge);
-    const gap=macro+rows+dust;
-    const canopy=fieldNoise(dx+245,dz,42)*14+hash(row+85,col-91)*15;
-    const treeline=clamp(forest+margin*(1-feather(.1,.5,forest)));
+    const u=dx*.955+dz*.30+Math.sin(dz*.0039)*38,v=dz*.955-dx*.3+Math.sin(dx*.005)*23;
+    const i0=Math.floor(u/fieldWidth)-min,j0=Math.floor(v/fieldWidth)-min;
+    let distance=Infinity, second=Infinity, field=seeds[j0*stride+i0];
+    for(let j=j0-1;j<=j0+1;j++)for(let i=i0-1;i<=i0+1;i++){
+      const candidate=seeds[j*stride+i], gap=(candidate.x-u)**2+(candidate.z-v)**2;
+      if(gap<distance){second=distance;distance=gap;field=candidate;}
+      else if(gap<second){second=gap;}
+    }
+    const [pr,pg,pb]=field.tint;
+    const lineGap=Math.sqrt(second)-Math.sqrt(distance);
+    const windbreak=(1-feather(2,23,lineGap))*(.20+.6*fieldNoise(dx+497,dz,230));
+    const furrow=field.rank>.56 ? Math.sin((dx*field.furrowX+dz*field.furrowZ)*.25)*4*(1-windbreak) : 0;
+    const macro=(fieldNoise(dx-330,dz+800,146)-.5)*23;
+    const damp=1-feather(28,140,Math.abs(dx+160+Math.cos((dz+280)*.0022)*230));
+    const fine=(hash(row,col)-.5)*10;
+    const forest=clamp(wooded(dx,dz)*1.2)*feather(92,330,edge);
+    const bare=field.rank<.13?7:0;
+    const tone=macro+furrow+fine-damp*8;
+    const canopy=fieldNoise(dx+245,dz,42)*22+hash(row+85,col-91)*13;
+    const plants=clamp(forest+windbreak*(1-feather(.18,.7,forest)));
     const i=(row*size+col)*4;
-    data[i]=(pr+gap)*(1-treeline)+(52+canopy)*treeline;
-    data[i+1]=(pg+gap)*(1-treeline)+(70+canopy)*treeline;
-    data[i+2]=(pb+gap*.65)*(1-treeline)+(39+canopy*.55)*treeline;
+    data[i]=(pr+tone+bare)*(1-plants)+(42+canopy)*plants;
+    data[i+1]=(pg+tone-bare*.4)*(1-plants)+(67+canopy)*plants;
+    data[i+2]=(pb+tone*.65-bare*.8)*(1-plants)+(43+canopy*.58)*plants;
     data[i+3]=255;
   }
   const map=new DataTexture(data,size,size,RGBAFormat);
@@ -182,7 +202,7 @@ export function buildArcadeAirfieldLandscape(x:number,z:number,ground:number,apr
     treeFaces.push(a,a+1,a+2,a,a+2,a+3);
   };
   for(let dz=-extent.z+39;dz<extent.z;dz+=64)for(let dx=-extent.x+39;dx<extent.x;dx+=64){
-    if(treeFaces.length>=woodlandBudget*3||wooded(dx,dz)<.32+random()*.43)continue;
+    if(treeFaces.length>=woodlandBudget*3||wooded(dx,dz)<.24+random()*.41)continue;
     const gx=x+dx+(random()-.5)*49,gz=z+dz+(random()-.5)*49;
     if(edgeOf(gx,gz,apron)<75||inArchive(gx,gz,24))continue;
     if(roads.some(({point,width},i)=>{

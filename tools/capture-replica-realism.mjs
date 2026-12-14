@@ -16,12 +16,14 @@ const cameras = [
   {name:'aerial-crystal',eye:[1057.5,119,-2184],aim:[1135,21,-1984],hour:17.4},
   {name:'aerial-neighborhood',eye:[-955,133,-1091],aim:[-804,35,-1200],hour:14.6},
   {name:'aerial-xna',eye:[-8410,265,9333],aim:[-8080,40,9020],hour:16.1},
+  {name:'street-storefront-row',eye:[558.2,46.7,-976.1],aim:[549,47.4,-947],hour:15.85},
+  {name:'street-residential-driveway',eye:[-803,35.25,-1225.4],aim:[-789,35.75,-1232],hour:15.35},
 ];
 const addresses={before:process.env.BASELINE_URL||'http://127.0.0.1:4450',after:process.env.REPLICA_URL||'http://127.0.0.1:4451'};
 const pass=process.env.GALLERY_PASS||'after';
 const viewport={width:Number(process.env.VIEW_WIDTH||1280),height:Number(process.env.VIEW_HEIGHT||720)};
 const preset=process.env.REPLICA_PRESET||'ultra';
-const folder=resolve(process.env.OUTPUT_DIR||'gallery/realism-before-after',pass);
+const folder=resolve(process.env.OUTPUT_DIR||'gallery/realism-pass-2',pass);
 const filter=process.env.GALLERY_CAMERAS?.split(',');
 assert.ok(addresses[pass]);
 await mkdir(folder,{recursive:true});

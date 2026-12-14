@@ -69,6 +69,18 @@ test('projected asphalt retains its packed ground texture, wet variation and cav
   assert.match(shader.fragmentShader, /texture2D\(replicaGroundTexture,/);
   assert.match(shader.fragmentShader, /diffuseColor\.rgb \*= mix\(1\.0,replicaDetail\.a,replicaMicro\*\.85\)/);
   assert.equal(shader.uniforms.replicaGroundWet.value, .65);
+  const lowProgram=mesh.material.customProgramCacheKey();
+
+  ground.setSoftwareProfile(false,[tile]);
+  prepareReplicaSoftwareMaterials(tile,'near',false);
+  assert.match(shaderFor(mesh.material).fragmentShader,/float repair/);
+  assert.notEqual(mesh.material.customProgramCacheKey(),lowProgram);
+
+  ground.setSoftwareProfile(true,[tile]);
+  prepareReplicaSoftwareMaterials(tile,'near');
+  assert.doesNotMatch(shaderFor(mesh.material).fragmentShader,/float repair/);
+  assert.match(shaderFor(mesh.material).fragmentShader,/diffuseColor.rgb \* vReplicaFastLight/);
+  assert.equal(mesh.material.customProgramCacheKey(),lowProgram);
 });
 
 test('opaque scene batches retain night fixtures and shared protected surfaces retain standard lighting', () => {

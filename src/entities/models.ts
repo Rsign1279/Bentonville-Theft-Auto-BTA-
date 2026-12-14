@@ -11,7 +11,7 @@ import {createAircraftGeometry,type AirframeLevel} from './aircraftGeometry';
 import type {SkinnedActorsHook,VehicleBodiesHook} from '../core/realismHooks';
 type Shape='box'|'cloth'|'shell'|'round'|'wheel'|'roadWheel'|'ring'|'lamp'|'coachwork'|'glass'|'sleeve'|'pedHead'|'pedTorso';
 type ActorDetailFrame = Readonly<{
-  eye:T.Vector3;range:number;nearbyActors:number;compact?:boolean;regional?:boolean;ultra?:boolean;night?:number;
+  eye:T.Vector3;range:number;nearbyActors:number;compact?:boolean;regional?:boolean;ultra?:boolean;night?:number;replicaDetail?:boolean;
 }>;
 type UpdateSpan={first:number;end:number};
 type PartBatch={
@@ -107,7 +107,7 @@ function roadGlass(){
 
 // The modeled paint, windows and fittings share one surface-indexed shell.
 // This keeps one draw per visible model kind and uses a single specular lobe.
-function refinedVehicleMaterial(){
+function refinedVehicleMaterial(softwareSky=false){
   const material=sunLobe(actorMaterial(new T.MeshPhysicalMaterial({
     color:0xffffff,roughness:.34,metalness:.45,clearcoat:1,clearcoatRoughness:.04,
   })),9);
@@ -119,7 +119,8 @@ function refinedVehicleMaterial(){
       'attribute float surfaceStyle;\nvarying float vehicleSurfaceStyle;\n'+shader.vertexShader
     ).replace('#include <begin_vertex>',
       '#include <begin_vertex>\nvehicleSurfaceStyle = surfaceStyle;');
-    shader.fragmentShader=('varying float vehicleSurfaceStyle;\n'+shader.fragmentShader)
+    if(softwareSky)shader.uniforms.replicaRoadSun=sunState.direction;
+    shader.fragmentShader=(`${softwareSky?'uniform vec3 replicaRoadSun;\n':''}varying float vehicleSurfaceStyle;\n`+shader.fragmentShader)
       .replace('#include <color_fragment>',`
         #include <color_fragment>
         float glazing = 1.0 - step(0.5, abs(vehicleSurfaceStyle - 1.0));
@@ -144,9 +145,21 @@ function refinedVehicleMaterial(){
         float glassLight = dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722));
         vec3 glassTone = glassLight * mix(vec3(0.84, 0.96, 1.10), vec3(1.0), smoothstep(0.16, 0.72, glassLight));
         outgoingLight = mix(outgoingLight, glassTone, glazing);
+        ${softwareSky?`
+          vec3 carReflect = inverseTransformDirection(reflect(-normalize(vViewPosition), normal), viewMatrix);
+          float skyBand = smoothstep(-.12,.50,carReflect.y);
+          float spec = pow(max(0.0,dot(replicaRoadSun,carReflect)),62.0);
+          float day = smoothstep(-.12,.34,replicaRoadSun.y);
+          vec3 reflectedSky = mix(vec3(.08,.10,.12),vec3(.26,.38,.51),skyBand);
+          float carFresnel = pow(1.0 - max(0.0, dot(normalize(vViewPosition),normal)),3.0);
+          float paint = 1.0 - glazing - polymer - alloy;
+          outgoingLight += reflectedSky * day * (glazing*(.29+.31*carFresnel) + paint*(.04+.19*carFresnel));
+          outgoingLight += vec3(1.0,.81,.57) * day * spec * (glazing*.49+paint*.33);
+        `:''}
         #include <opaque_fragment>
       `);
   };
+  material.customProgramCacheKey=()=>`replica-refined-car-${softwareSky}`;
   return skyReflective(material);
 }
 
@@ -383,9 +396,11 @@ export class Models {
   /** An eye can be supplied when this frame has no secondary actor view. */
   begin(boxEye?:T.Vector3,actorDetail?:ActorDetailFrame){
     this.boxEye=boxEye;
-    this.actorDetail=actorDetail;
-    const regional=!this.software&&actorDetail?.regional===true&&!actorDetail.compact;
-    this.setActorQuality(regional,regional&&actorDetail?.ultra===true);
+    const detailedSoftware=this.replica&&this.software&&actorDetail?.replicaDetail===true;
+    this.actorDetail=detailedSoftware?{...actorDetail,compact:false,range:Math.max(20,actorDetail.range),
+      nearbyActors:Math.max(5,actorDetail.nearbyActors)}:actorDetail;
+    const regional=detailedSoftware||(!this.software&&actorDetail?.regional===true&&!actorDetail.compact);
+    this.setActorQuality(regional,regional&&(detailedSoftware||actorDetail?.ultra===true));
     this.detailedNeighbors=0;
     if(this.refinedEnabled){
       this.refinedPedestrians=this.refinedVehicles=0;
@@ -407,6 +422,7 @@ export class Models {
   }
   get regionalActors(){return this.regionalEnabled;}
   get refinedActors(){return this.refinedEnabled;}
+  get replicaActorDetail(){return this.replica&&this.actorDetail?.replicaDetail===true;}
   get roadNight(){return this.regionalEnabled?this.actorDetail?.night??0:undefined;}
   hasActorDetail(x:number,y:number,z:number,range:number){
     if(!this.regionalEnabled||!this.actorDetail)return false;
@@ -425,7 +441,7 @@ export class Models {
       !this.hasActorDetail(x,y,z,occupied?48:28))return false;
     let shell=this.refinedVehicleBatches.get(kind);
     if(!shell){
-      const material=this.refinedVehicleMaterial??=refinedVehicleMaterial();
+      const material=this.refinedVehicleMaterial??=refinedVehicleMaterial(this.software);
       material.envMapIntensity=1.05*lookControls.reflections.value*(1-.55*(this.actorDetail?.night??0));
       shell=batch(createVehicleShell(kind),material,refinedVehicleLimit+1);
       shell.mesh.name=`Sculpted ${kind}`;

@@ -16,7 +16,7 @@ const imports=bundle.text.replace(/from "three([^"]*)"/g,(_,sub)=>{
   const path=sub?`../node_modules/three/examples/jsm${sub.replace('/addons','')}`:'../node_modules/three/build/three.module.js';
   return `from "${new URL(path,import.meta.url)}"`;
 });
-const {clusterReplicaFoliage,updateReplicaFoliage,replicaTreeAtlas,treeSpecies,woodlandDetailedGeometry}=await import(
+const {clusterReplicaFoliage,updateReplicaFoliage,setReplicaFoliageDetail,replicaTreeAtlas,replicaTreeBarkNormal,treeSpecies,woodlandDetailedGeometry,woodlandMiddleGeometry}=await import(
   `data:text/javascript;base64,${Buffer.from(imports).toString('base64')}`,
 );
 
@@ -126,4 +126,82 @@ test('Crystal Bridges keeps path shrubs when the native trees replace oversized 
   clusterReplicaFoliage(scene,{natural:true,software:true});
   assert.equal(overlay.geometry.index.count,shrubs.index.count);
   assert.equal(architecture.geometry,oldGeometry);
+});
+
+test('folded volumetric cards and view-specific masks share the atlas without adding Low bark samples',()=>{
+  const atlas=replicaTreeAtlas();
+  const {width,height,data}=atlas.image;
+  assert.equal(width/8,height/4);
+  const size=width/8;
+  const alphaMask=cell=>Array.from({length:size*size},(_,i)=>{
+    const x=cell%8*size+i%size,y=Math.floor(cell/8)*size+Math.floor(i/size);
+    return data[(y*width+x)*4+3] > 95;
+  });
+  const front=alphaMask(8), side=alphaMask(25), overhead=alphaMask(16);
+  assert.ok(front.filter(Boolean).length > size*size*.25,'the side crown keeps continuous coverage');
+  assert.ok(front.some((pixel,i)=>side[i]!==pixel));
+  assert.ok(front.some((pixel,i)=>overhead[i]!==pixel));
+  atlas.dispose();
+
+  const bark=replicaTreeBarkNormal();
+  const normalBytes=bark.image.data;
+  assert.ok(normalBytes.some((value,index)=>index%4===0&&value<75));
+  assert.ok(normalBytes.some((value,index)=>index%4===0&&value>180));
+  assert.ok(normalBytes.every((value,index)=>index%4!==3||value===255));
+  bark.dispose();
+
+  const middle=woodlandMiddleGeometry(), sheets=middle.getAttribute('treeSheet').array;
+  assert.ok(sheets.includes(0)&&sheets.includes(1),'the mid LOD has a 3D trunk and separate canopy planes');
+  assert.ok(middle.index.count/3<=46);
+  const {scene}=grove('Forest white oak',[[0,40,8]]);
+  const low=clusterReplicaFoliage(scene,{natural:true,software:true});
+  updateReplicaFoliage(low,0,40,0,0,undefined,120,4);
+  const [detailed]=visible(scene).filter(mesh=>mesh.name.endsWith('detail'));
+  assert.equal(detailed.material.normalMap,null);
+});
+
+test('changing software presets upgrades resident tree pools without moving archived anchors',()=>{
+  const {scene}=grove('Forest red maple',[[0,40,8]]);
+  const groups=clusterReplicaFoliage(scene,{natural:true,software:true});
+  const render=()=>{
+    updateReplicaFoliage(groups,0,40,0,2,undefined,190,4);
+    return visible(scene).find(mesh=>mesh.name.endsWith('detail'));
+  };
+  const low=render(), sharedAtlas=low.material.map;
+  const lowCount=triangleCount(low);
+  setReplicaFoliageDetail(groups,true);
+  const high=render();
+  assert.ok(triangleCount(high)>lowCount);
+  assert.equal(high.material.map,sharedAtlas);
+  assert.deepEqual(unpackPosition(high,0),[0,40,8]);
+  assert.equal(low.parent,null);
+  assert.ok(scene.getObjectByName('Replica woodland contact shadows'));
+  setReplicaFoliageDetail(groups,false);
+  assert.equal(triangleCount(render()),lowCount);
+  assert.equal(scene.getObjectByName('Replica woodland contact shadows'),undefined);
+});
+
+test('higher software quality replaces Crystal shrub proxies in place with one bounded batch',()=>{
+  const {scene}=grove('Forest White oak',[[0,0,-16]]);
+  const shrub=new SphereGeometry(.64,8,6).scale(.55,1,1).translate(3,.64,-2);
+  const crown=new SphereGeometry(2.4,8,6).translate(9,10,-11);
+  const material=new MeshStandardMaterial({color:0x748946});
+  material.name='crystal · Canopy 1';
+  const original=new Mesh(mergeGeometries([shrub,crown]),material);
+  original.userData.group='campus';
+  scene.add(original);
+  const plants=clusterReplicaFoliage(scene,{natural:true,software:true,detailed:true});
+  assert.equal(original.visible,false);
+  const batch=scene.getObjectByName('Crystal Bridges path shrubs');
+  assert.equal(batch.count,1);
+  assert.ok(triangleCount(batch)<=32);
+  const [x,y,z]=unpackPosition(batch,0);
+  assert.equal(x,3);
+  assert.ok(Math.abs(y)<.0001);
+  assert.equal(z,-2);
+  assert.equal(batch.geometry.getAttribute('plantSpecies').getX(0),14);
+  setReplicaFoliageDetail(plants,false);
+  const compact=scene.getObjectByName('Crystal Bridges path shrubs');
+  assert.equal(compact.count,1);
+  assert.deepEqual(unpackPosition(compact,0),[x,y,z]);
 });

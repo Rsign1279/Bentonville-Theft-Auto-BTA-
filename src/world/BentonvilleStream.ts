@@ -4,7 +4,8 @@ import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import RAPIER from '@dimforge/rapier3d-compat';
 import {buildReplicaWaterBed} from './replicaWaterBed';
-import type {ParkedSlice} from './replicaParked';
+import type {ParkedActor,ParkedSlice} from './replicaParked';
+import {ReplicaParkedArtwork} from './replicaParkedArtwork';
 
 export type XZ = [x:number, z:number];
 export type XYZ = [x:number, y:number, z:number];
@@ -57,6 +58,8 @@ export interface Manifest {
   landmarks:{id:number;name:string;point:XYZ}[]; rooms:number;
   counts:Record<Exclude<keyof Navigation,'id'>,number>;
 }
+export type ReplicaRoofCollision = {points:Float32Array;faces:Uint32Array};
+
 export interface Options {
   root:THREE.Object3D;
   world:RAPIER.World;
@@ -67,7 +70,7 @@ export interface Options {
   fetch?:typeof fetch;
   /** Called after fixed colliders are added or removed. */
   onCollidersChanged?:()=>void;
-  prepareModel?:(scene:THREE.Group,lod:Resident['lod'])=>void;
+  prepareModel?:(scene:THREE.Group,lod:Resident['lod'],data?:Navigation)=>ReplicaRoofCollision|void;
 }
 export type Resident = {
   lod:'near'|'far'; scene:THREE.Group; data?:Navigation; colliders:Map<string,RAPIER.Collider>; bed?:THREE.Group;
@@ -80,6 +83,7 @@ type ParkedTile = {
   original:Map<number,Uint16Array|Uint32Array>;
   instances:Map<number,Map<number,THREE.Matrix4>>;
   checked:WeakSet<ParkedSlice>;
+  artwork?:ReplicaParkedArtwork;
 };
 
 function parkedGeometry<T extends Uint16Array|Uint32Array>(faces:T,removed:ReadonlySet<number>){
@@ -179,6 +183,8 @@ export class BentonvilleStream {
   private showWaterBeds=false;
   private readonly parkedTiles=new WeakMap<Resident,ParkedTile>();
   private readonly absentCars=new Map<number,readonly ParkedSlice[]>();
+  private readonly parkedArtworkIndex=new Map<string,ParkedActor[]>();
+  private parkedArtworkEnabled=false;
   readonly supportsGround=(c:RAPIER.Collider)=>this.surfaces.has(c.handle);
   /** The survey terrain carries water surface films. Roads and bridge meshes remain solid while swimming. */
   readonly supportsTerrain=(c:RAPIER.Collider)=>this.surfaces.get(c.handle)==='terrain';
@@ -242,11 +248,67 @@ export class BentonvilleStream {
   }
 
   private release(tile:Resident){
+    this.parkedTiles.get(tile)?.artwork?.dispose();
     for(const c of tile.colliders.values()){
       this.surfaces.delete(c.handle);
       this.options.world.removeCollider(c,false);
     }
     freeModel(tile.scene);
+  }
+
+  /** The fleet registers source artwork only after validating the package identity. */
+  registerParkedArtwork(actors:readonly ParkedActor[]){
+    if(this.closed)return;
+    this.parkedArtworkIndex.clear();
+    for(const actor of actors){
+      // Artwork is owned by one resident tile. The ordinary stock path can
+      // still lease multi-tile parked actors if a future release has them.
+      if(actor.slices.length!==1)continue;
+      const {tile}=actor.slices[0],bucket=this.parkedArtworkIndex.get(tile)??[];
+      bucket.push(actor);
+      this.parkedArtworkIndex.set(tile,bucket);
+    }
+    for(const [id,resident] of this.live){
+      const state=this.parkedTiles.get(resident);
+      if(!state||!this.parkedArtworkEnabled&&!state.artwork)continue;
+      state.artwork?.dispose();
+      state.artwork=undefined;
+      this.refreshParkedArtwork(id,resident,state);
+    }
+  }
+
+  setParkedArtworkEnabled(enabled:boolean){
+    if(this.closed||enabled===this.parkedArtworkEnabled)return;
+    this.parkedArtworkEnabled=enabled;
+    for(const [id,resident] of this.live){
+      const state=this.parkedTiles.get(resident);
+      if(state)this.refreshParkedArtwork(id,resident,state);
+    }
+  }
+
+  updateParkedArtworkView(x:number,y:number,z:number){
+    if(!this.parkedArtworkEnabled)return;
+    for(const tile of this.live.values())this.parkedTiles.get(tile)?.artwork?.view(x,y,z);
+  }
+
+  private removedParkedSlices(id:string,state:ParkedTile){
+    return [...this.absentCars.values()].flatMap(slices=>slices.filter(slice=>slice.tile===id&&this.canHideParked(state,slice)));
+  }
+
+  private refreshParkedArtwork(id:string,tile:Resident,state:ParkedTile){
+    if(this.parkedArtworkEnabled&&!state.artwork){
+      const actors=this.parkedArtworkIndex.get(id)?.filter(actor=>this.canHideParked(state,actor.slices[0]));
+      if(actors?.length){
+        state.artwork=new ReplicaParkedArtwork(actors);
+        tile.scene.add(state.artwork.root);
+      }
+    }
+    const hidden=this.removedParkedSlices(id,state);
+    if(state.artwork){
+      state.artwork.update(this.absentCars,this.parkedArtworkEnabled);
+      if(this.parkedArtworkEnabled)for(const actor of state.artwork.actors)hidden.push(actor.slices[0]);
+    }
+    this.applyParkedMeshCuts(state,hidden);
   }
 
   /** Only source nodes and collider triangles proven identical by the package tool may be suppressed. */
@@ -290,8 +352,19 @@ export class BentonvilleStream {
   private refreshParked(id:string,tile:Resident){
     const state=this.parkedTiles.get(tile);
     if(!state)return false;
-    const hidden=[...this.absentCars.values()].flatMap(slices=>slices.filter(slice=>slice.tile===id&&this.canHideParked(state,slice)));
-    const colliderFaces=new Set(hidden.flatMap(slice=>slice.faces));
+    this.refreshParkedArtwork(id,tile,state);
+    const colliderFaces=new Set(this.removedParkedSlices(id,state).flatMap(slice=>slice.faces));
+    const old=tile.colliders.get('fixtures');
+    const faces=colliderFaces.size?parkedGeometry(state.faces,colliderFaces):state.faces;
+    if(faces.length){
+      const flags=RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES|RAPIER.TriMeshFlags.DELETE_DEGENERATE_TRIANGLES;
+      tile.colliders.set('fixtures',this.options.world.createCollider(RAPIER.ColliderDesc.trimesh(state.points,faces,flags).setFriction(.32)));
+    }else tile.colliders.delete('fixtures');
+    if(old)this.options.world.removeCollider(old,false);
+    return true;
+  }
+
+  private applyParkedMeshCuts(state:ParkedTile,hidden:readonly ParkedSlice[]){
     const meshFaces=new Map<number,Set<number>>(),instanceIds=new Map<number,Set<number>>();
     for(const slice of hidden){
       for(const [key,faces] of Object.entries(slice.meshes)){
@@ -328,14 +401,6 @@ export class BentonvilleStream {
       array.set(kept);index.needsUpdate=true;
       mesh.geometry.setDrawRange(0,kept.length);
     }
-    const old=tile.colliders.get('fixtures');
-    const faces=colliderFaces.size?parkedGeometry(state.faces,colliderFaces):state.faces;
-    if(faces.length){
-      const flags=RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES|RAPIER.TriMeshFlags.DELETE_DEGENERATE_TRIANGLES;
-      tile.colliders.set('fixtures',this.options.world.createCollider(RAPIER.ColliderDesc.trimesh(state.points,faces,flags).setFriction(.32)));
-    }else tile.colliders.delete('fixtures');
-    if(old)this.options.world.removeCollider(old,false);
-    return true;
   }
 
   private async load(t:Tile,lod:Resident['lod'],signal:AbortSignal){
@@ -360,7 +425,7 @@ export class BentonvilleStream {
         });
         if(nodes.size)this.parkedTiles.set(current,{...fixtures,nodes,original:new Map(),instances:new Map(),checked:new WeakSet()});
       }
-      this.options.prepareModel?.(scene,lod);
+      const roof=this.options.prepareModel?.(scene,lod,data);
       if(data){
         const bed=buildReplicaWaterBed(data.water,this.manifest.origin,this.manifest.size);
         if(bed){scene.add(bed);current.bed=bed;}
@@ -380,7 +445,16 @@ export class BentonvilleStream {
         if(kind==='terrain'||kind==='roads')this.surfaces.set(c.handle,kind);
         current.colliders.set(kind,c);
       }
+      if(lod==='near'&&roof&&roof.faces.length){
+        const flags=RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES|RAPIER.TriMeshFlags.DELETE_DEGENERATE_TRIANGLES;
+        current.colliders.set('roof-detail',this.options.world.createCollider(
+          RAPIER.ColliderDesc.trimesh(roof.points,roof.faces,flags).setFriction(.75)));
+      }
       if([...this.absentCars.values()].some(slices=>slices.some(slice=>slice.tile===t.id)))this.refreshParked(t.id,current);
+      else if(this.parkedArtworkEnabled){
+        const parked=this.parkedTiles.get(current);
+        if(parked)this.refreshParkedArtwork(t.id,current,parked);
+      }
       this.options.root.add(scene);
     }catch(err){ this.release(current); throw err; }
     const old=this.live.get(t.id);

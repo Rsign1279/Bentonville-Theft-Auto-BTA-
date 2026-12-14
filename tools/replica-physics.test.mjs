@@ -236,10 +236,15 @@ test('software scenery compacts distant indices without changing close geometry 
   assert.equal(mesh.geometry.drawRange.count, block.index.count, 'only the in-view close block is submitted');
   assert.equal(mesh.geometry.getAttribute('position'), originalPositions, 'near positions and triangles remain exact');
   assert.equal(terrain.geometry.drawRange.count, Infinity);
+  camera.lookAt(90,41,0);
+  renderer.update(camera,[scene],180,true);
+  assert.equal(mesh.geometry.drawRange.count,0);
+  assert.equal(mesh.visible,false);
   camera.position.x = 350;
   camera.lookAt(350, 41, -15);
   renderer.update(camera, [scene], 180);
   assert.equal(mesh.geometry.drawRange.count, block.index.count);
+  assert.equal(mesh.visible,true);
   assert.ok(mesh.geometry.index.getX(0) >= block.getAttribute('position').count, 'the other exact block enters the draw range');
 });
 
