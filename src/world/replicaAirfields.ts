@@ -82,19 +82,26 @@ type AirfieldFinish = 'mown verge' | 'runway asphalt' | 'apron concrete';
 
 function finishApron(material:MeshStandardMaterial,finish:AirfieldFinish){
   const regions={
-    'mown verge':`float stripes=.97+.055*cos(p.x*.36+sin(p.y*.041)*.42);
-      float dryGrass=(1.0-smoothstep(12.4,22.0,abs(p.y+39.0)))*.35;
-      diffuseColor.rgb*=stripes*(.84+.29*grade+.12*wear);
-      diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.28,1.06,.78),dryGrass);`,
-    'runway asphalt':`float traffic=1.0-smoothstep(2.1,9.2,abs(p.y+39.0+(wear-.5)*.36));
-      float touchdown=smoothstep(80.0,165.0,abs(p.x));
-      float joint=airfieldJoint(p.x,26.0,.025);
-      diffuseColor.rgb*= (.88+.14*grade+.13*wear)*(1.0-.23*traffic*touchdown)*(1.0-joint*.19);`,
+    'mown verge':`float stripes=.96+.077*cos(p.x*.38+sin(p.y*.041)*.27);
+      float dryGrass=(1.0-smoothstep(13.3,22.0,abs(p.y+39.0)))*.47;
+      float erosion=smoothstep(.36,.77,grade)*smoothstep(.38,.70,aged);
+      diffuseColor.rgb*=stripes*(.78+.28*grade+.19*wear+.19*aged);
+      diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.30,1.05,.72),dryGrass+erosion*.27);`,
+    'runway asphalt':`float y=p.y+39.0;
+      float lateral=abs(abs(y)-2.67+.11*sin(p.x*.143));
+      float traffic=1.0-smoothstep(.28,1.24,lateral);
+      float touchdown=smoothstep(58.0,125.0,abs(p.x))*(1.0-smoothstep(168.0,195.0,abs(p.x)));
+      float joint=airfieldJoint(p.x+.24*sin(p.y*.68),24.1,.041);
+      float reclaimed=smoothstep(.47,.75,aged)*smoothstep(.3,.73,grade);
+      diffuseColor.rgb*= (.81+.14*grade+.16*wear+.14*reclaimed)*(1.0-.32*traffic*touchdown)*(1.0-joint*.25);`,
     'apron concrete':`vec2 slab=floor((p+vec2(1.4,3.1))/vec2(6.2,7.5));
       float variation=airfieldHash(slab);
-      float joint=max(airfieldJoint(p.x+1.4,6.2,.041),airfieldJoint(p.y+3.1,7.5,.038));
+      float joint=max(airfieldJoint(p.x+1.4,6.2,.057),airfieldJoint(p.y+3.1,7.5,.047));
       float taxiWear=1.0-smoothstep(2.2,5.8,abs(p.x+111.0+sin(p.y*.22)*1.6));
-      diffuseColor.rgb*=(.87+.18*variation+.08*grade+.10*wear)*(1.0-.28*joint-.12*taxiWear);`,
+      vec2 stainCenter=vec2(airfieldHash(slab+7.0),airfieldHash(slab.yx-4.0))*.48+.26;
+      vec2 stain=(fract((p+vec2(1.4,3.1))/vec2(6.2,7.5))-stainCenter)*vec2(1.8,2.9);
+      float oil=(1.0-smoothstep(.13,.54,length(stain)))*smoothstep(.29,.86,variation);
+      diffuseColor.rgb*=(.78+.19*variation+.07*grade+.11*wear+.12*aged)*(1.0-.31*joint-.15*taxiWear-.31*oil);`,
   };
   material.customProgramCacheKey=()=>`replica-xna-finish:${finish}`;
   material.onBeforeCompile=shader=>{
@@ -120,6 +127,7 @@ function finishApron(material:MeshStandardMaterial,finish:AirfieldFinish){
         float pixel=max(fwidth(p.x),fwidth(p.y));
         float grade=.5+.29*sin(p.x*.071+p.y*.083)+.18*sin(p.x*.137-p.y*.034);
         float wear=mix(.5,airfieldHash(floor(p*3.4)),1.0-smoothstep(.10,.49,pixel));
+        float aged=.5+.27*sin(p.x*.42+p.y*.32)+.21*cos(p.x*.69-p.y*.48);
         ${regions[finish]}`);
   };
 }

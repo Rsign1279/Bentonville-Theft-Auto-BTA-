@@ -240,17 +240,24 @@ float coverNoise(vec2 p) {
     mix(coverHash(cell+vec2(0.0,1.0)),coverHash(cell+vec2(1.0,1.0)),t.x),t.y);
 }`;
 
-// USDA NAIP guides broad land-cover classes. Its photographic brightness is
-// mixed out at altitude so low-frequency shadows don't become painted parcels.
-const terrainGrade = `
+// Retain the shape and tonal contrast of the archived orthophoto at flight
+// height. The color classes supply a material finish over the recorded image.
+const terrainGrade = (hasPhoto:boolean) => `
     vec3 archiveColor = diffuseColor.rgb;
     float coverLift = smoothstep(16.0,57.0,cameraPosition.y-terrainWorldHeight);
     vec3 classColor = archiveColor;
-    #ifdef USE_MAP
-      if(coverLift>.025) classColor=mix(classColor,texture2D(map,vMapUv,-.86).rgb,coverLift*.76);
-    #endif
-    float orthoLight = dot(archiveColor, vec3(.2126,.7152,.0722));
-    float classLight = dot(classColor,vec3(.2126,.7152,.0722));
+    vec3 softArchive = archiveColor;
+    ${hasPhoto?`#ifdef USE_MAP
+      if(coverLift>.025) {
+        classColor=mix(classColor,texture2D(map,vMapUv,-.69).rgb,coverLift*.86);
+        softArchive=texture2D(map,vMapUv,1.84).rgb;
+      }
+    #endif`:''}
+    vec3 terrainLuma = vec3(.2126,.7152,.0722);
+    float orthoLight = dot(archiveColor,terrainLuma);
+    float classLight = dot(classColor,terrainLuma);
+    vec3 photoContour = clamp(classColor-softArchive,vec3(-.12),vec3(.14));
+    float photoDetail = dot(photoContour,terrainLuma);
     float yellow = (classColor.g-classColor.b)/max(.13,classLight);
     float redBias = (classColor.r-classColor.g)/max(.13,classLight);
     float region = coverNoise(replicaGroundPoint*.035);
@@ -262,7 +269,11 @@ const terrainGrade = `
     float grassSignal = yellow - max(0.0,redBias)*.81;
     float classEdge = clamp(fwidth(grassSignal)*.61,.014,.058);
     float definiteGrass = smoothstep(.145-classEdge,.145+classEdge,grassSignal);
-    float liveGrass = mix(sourceGrass,definiteGrass,coverLift*.90);
+    // Cool, dense shade with a weak green and yellow signal is common below
+    // the tree canopy. Keeping some green there avoids sudden asphalt islands.
+    float leafShade = (1.0-smoothstep(.10,.23,classLight)) *
+      smoothstep(.012,.079,yellow) * (1.0-smoothstep(.039,.121,abs(redBias)));
+    float liveGrass = mix(sourceGrass,max(definiteGrass,leafShade*.63),coverLift*.66);
     float sourceSoil = smoothstep(.04,.265,redBias)*smoothstep(.10,.48,yellow);
     float definiteSoil = smoothstep(.075,.192,redBias)*smoothstep(.122,.25,yellow);
     float soil = mix(sourceSoil,definiteSoil,coverLift*.86);
@@ -279,8 +290,18 @@ const terrainGrade = `
     turf=mix(turf,mix(vec3(.048,.090,.025),vec3(.158,.196,.057),region*.62+patchiness*.38),coverLift);
     vec3 mineral = mix(asphalt,concrete,mix(smoothstep(.14,.53,orthoLight),pavedSignal,coverLift*.86));
     diffuseColor.rgb = mix(mix(mineral,gravel,soil),turf,liveGrass);
-    float cutShape = mix(.5,coverNoise(replicaGroundPoint*.46),1.0-smoothstep(1.8,4.7,pixelMetres));
-    diffuseColor.rgb *= (.90+.18*patchiness) * (.84+.32*grit) * mix(1.0,.87+.23*cutShape,coverLift);
+    // Compress broad photographic lighting while preserving actual row and
+    // parcel edges (including surfaces absent from the map's vector layers).
+    ${hasPhoto?`vec3 surveyAlbedo = classColor * mix(vec3(.87,.90,.93),vec3(.85,1.01,.77),liveGrass);
+    surveyAlbedo += photoContour * (.43+.22*(1.0-liveGrass));
+    surveyAlbedo = clamp(surveyAlbedo,vec3(.017,.025,.011),vec3(.49,.49,.43));
+    diffuseColor.rgb=mix(diffuseColor.rgb,surveyAlbedo,coverLift*(.64+.11*(1.0-liveGrass)));`:''}
+    float grainView = 1.0-smoothstep(1.7,5.4,pixelMetres);
+    float cutShape = coverNoise(mat2(.83,-.56,.56,.83)*replicaGroundPoint*.43);
+    float looseSoil = mix(.76,1.28,smoothstep(.24,.78,cutShape));
+    float cutGrass = mix(.84,1.18,smoothstep(.22,.77,cutShape*.76+patchiness*.24));
+    float finish = mix(mix(.91+.19*cutShape,looseSoil,soil),cutGrass,liveGrass);
+    diffuseColor.rgb *= (.93+.13*patchiness) * (.86+.28*grit) * mix(1.0,finish,coverLift*grainView);
 `;
 
 const terrainGradeLow = `
@@ -317,12 +338,19 @@ function surfaceColor(near:boolean){return `
   float mappedSoil=(1.0-step(.30,surfaces.g))*step(.21,surfaces.b)*step(surfaces.b,.64)*step(surfaces.r,.15);
   float parkBed=planted*step(.22,surfaces.b);
   vec3 garden=mix(turf,gravel,parkBed*(1.0-liveGrass)*.66);
-  float mow=sin(dot(replicaGroundPoint,vec2(.79,.24))) * (1.0-smoothstep(1.2,3.6,pixelMetres));
-  garden*=.93+.10*patchiness+mow*.035*step(surfaces.b,.10);
+  float mow=sin(dot(replicaGroundPoint,vec2(.89,.30))+.29*cutShape);
+  garden*=.87+.17*patchiness+mow*.071*step(surfaces.b,.10)*coverLift*grainView;
+  garden=mix(garden,garden*mix(.71,1.28,cutShape),coverLift*grainView*.55);
+  garden+=photoDetail*coverLift*.29;
   vec3 paved=mix(asphalt,vec3(.076,.085,.089),.34+.18*surfaces.g);
   float hardscape=step(.64,surfaces.g);
   paved=mix(paved,mix(concrete,vec3(.23,.216,.188),.26),hardscape);
   paved=mix(paved,vec3(.18,.105,.075),hardscape*step(.30,surfaces.b));
+  // Parking carries more recorded striping and asphalt wear than the road
+  // overlay. Keep the road at its mapped width and leave its lane ink intact.
+  float lot = smoothstep(.095,.16,surfaces.g)*(1.0-hardscape)*surfaces.r;
+  paved*=1.0+lot*coverLift*grainView*(.24*cutShape+.19*grit-.20);
+  paved+=photoDetail*coverLift*(.05+.42*lot);
   vec3 mineralEdge=mix(roadside,gravel,smoothstep(.58,.84,surfaces.b));
   mineralEdge=mix(mineralEdge,gravel*.87,mappedSoil);
   vec3 mapped=mix(mix(mineralEdge,garden,planted),paved,surfaces.r);
@@ -351,7 +379,7 @@ function installSurfaceUniforms(shader:Parameters<MeshStandardMaterial['onBefore
 
 function patchFarGround(material:MeshStandardMaterial,software:()=>boolean,surface:AerialSurface){
   const compile=material.onBeforeCompile;
-  material.customProgramCacheKey=()=>`replica-ground-v4:aerial-grade:${software()?'lite':'full'}`;
+  material.customProgramCacheKey=()=>software()?'replica-ground-v4:aerial-grade:lite':'replica-ground-v5:aerial-grade:full';
   material.onBeforeCompile=function(shader,renderer){
     compile.call(this,shader,renderer);
     if(software()){
@@ -370,7 +398,7 @@ function patchFarGround(material:MeshStandardMaterial,software:()=>boolean,surfa
       .replace('#include <map_fragment>',`#include <map_fragment>
         vec2 replicaGroundPoint=vReplicaAerialSurface.xz;
         float terrainWorldHeight=vReplicaAerialSurface.y;
-        ${terrainGrade}
+        ${terrainGrade(true)}
         ${surfaceColor(false)}`);
   };
 }
@@ -410,7 +438,8 @@ function patchGroundMaterial(material:MeshStandardMaterial,kind:ReplicaGroundKin
   material.metalnessMap=null;
   material.customProgramCacheKey=()=>{
     const {software,photo}=profile();
-    return `replica-ground-v4:${kind}:${software?'lite':'pbr'}:${keepBaseMap?'baked':'projected'}:surface-detail:${photo?.detail?'pbr-photo':photo?'photo':'procedural'}:${!software&&surface?'mask':'plain'}`;
+    const version=kind==='terrain'&&!software?5:4;
+    return `replica-ground-v${version}:${kind}:${software?'lite':'pbr'}:${keepBaseMap?'baked':'projected'}:surface-detail:${photo?.detail?'pbr-photo':photo?'photo':'procedural'}:${!software&&surface?'mask':'plain'}`;
   };
   material.onBeforeCompile=shader=>{
     const {software,detail,photo}=profile();
@@ -463,7 +492,7 @@ function patchGroundMaterial(material:MeshStandardMaterial,kind:ReplicaGroundKin
       asphalt:'diffuseColor.rgb *= vec3(.70,.77,.81);',
       concrete:neutralConcrete,
       curb:'diffuseColor.rgb *= vec3(.82,.77,.69);',
-      terrain:software?terrainGradeLow:'float terrainWorldHeight=vReplicaGroundWorld.y;'+terrainGrade+(footprint?surfaceColor(true):''),
+      terrain:software?terrainGradeLow:'float terrainWorldHeight=vReplicaGroundWorld.y;'+terrainGrade(keepBaseMap)+(footprint?surfaceColor(true):''),
       grass:'diffuseColor.rgb *= vec3(.70,.81,.48);',
       dirt:'diffuseColor.rgb *= vec3(.88,.79,.69);',
       gravel:'diffuseColor.rgb *= vec3(.78,.73,.68);',

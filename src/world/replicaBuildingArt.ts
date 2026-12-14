@@ -7,6 +7,7 @@ import type { Door } from './BentonvilleStream';
 import { residentialRoofs, type ReplicaRoofCollision } from './replicaResidentialRoofs';
 import { setResidentialDetail } from './replicaResidentialFronts';
 import { describeReplicaRoofs, finishRoofProgram, showRoofEquipment } from './replicaRoofArt';
+import { showReplicaFacadeJoinery, type ReplicaFacadeSource } from './replicaFacadeJoinery';
 export type { ReplicaRoofCollision } from './replicaResidentialRoofs';
 
 type SurveyFinish = 'survey-brick'|'survey-glass';
@@ -420,8 +421,13 @@ function finishExterior(material:MeshStandardMaterial,kind:Finish,wall:boolean,d
       float reveal = smoothstep(.0,.041,inside);
       float steep = normalize(vViewPosition).y;
       float softCloud = .045 * sin(facade.x * 7.0 - facade.y * 4.0 + steep * 4.8);
-      vec3 glazing = mix(vec3(.018,.028,.039),vec3(.088,.132,.158),
-        smoothstep(.13,.7,facade.y) * (.5 + panel * .5) + softCloud);
+      vec3 wallNormal=normalize(cross(dFdx(vReplicaBuilding),dFdy(vReplicaBuilding)));
+      vec3 viewRay=normalize(cameraPosition-vReplicaBuilding);
+      vec3 reflection=reflect(-viewRay,wallNormal);
+      float fresnel=.28+.62*pow(1.0-abs(dot(viewRay,wallNormal)),2.0);
+      float skyLine=smoothstep(-.18,.52,reflection.y);
+      vec3 glazing=mix(vec3(.056,.053,.044),vec3(.174,.248,.296),skyLine);
+      glazing=(glazing+softCloud*.42)*(.57+fresnel*.48)*(1.0-replicaBuildingNight*.75);
       glazing += commercial*vec3(.025,.043,.049)*pow(max(0.0,facade.y),1.7);
       float mullion = max(1.0-smoothstep(.010,.019,abs(facade.x-.5)),
         (1.0-smoothstep(.009,.016,abs(facade.y-.48))) * .76);
@@ -430,6 +436,18 @@ function finishExterior(material:MeshStandardMaterial,kind:Finish,wall:boolean,d
       diffuseColor.rgb = mix(diffuseColor.rgb,roomColour,panes*.93);
       float crease = max(0.0,1.0-abs(inside-.008)*98.0)*.16;
       diffuseColor.rgb *= 1.0-crease;
+      ${kind==='brick'?`
+        float brickRun=abs(wallNormal.x)>abs(wallNormal.z)?vReplicaBuilding.z:vReplicaBuilding.x;
+        vec2 brickCoord=vec2(brickRun/.233,vReplicaBuilding.y/.075);
+        vec2 brickPixel=fwidth(brickCoord);
+        brickCoord.x+=mod(floor(brickCoord.y),2.0)*.5;
+        vec2 brickEdge=.5-abs(fract(brickCoord)-.5);
+        vec2 grout=1.0-smoothstep(vec2(.015,.046),vec2(.03,.074)+brickPixel,brickEdge);
+        float mortar=max(grout.x,grout.y)*(1.0-smoothstep(.30,.94,max(brickPixel.x,brickPixel.y)));
+        float kiln=fract(sin(dot(floor(brickCoord),vec2(64.49,38.87)))*18753.779);
+        float wallOnly=(1.0-panes)*(1.0-smoothstep(-.045,.004,inside));
+        diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*(.93+.17*kiln),wallOnly*.64);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.195,.165,.144),mortar*.66*wallOnly);`:''}
       `:'';
     // Running this after map processing preserves the packed roughness and parallax hooks.
     shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
@@ -679,6 +697,17 @@ type TileExteriors = {
 };
 const exteriorByScene=new WeakMap<Group,TileExteriors>();
 
+function updateFacadeJoinery(scene:Group,enabled:boolean,exteriors:TileExteriors){
+  const sources:ReplicaFacadeSource[]=[];
+  if(enabled)for(const {kind,members} of exteriors.variants.values()){
+    if(kind==='survey-brick'||kind==='membrane'||kind==='shingles'||kind==='gravel'||kind==='copper'||kind==='limestone')continue;
+    for(const mesh of members){
+      if(mesh.userData.group!=='landmarks')sources.push({mesh,finish:kind});
+    }
+  }
+  showReplicaFacadeJoinery(scene,enabled,sources,exteriors.doors,windowLight);
+}
+
 function applyExteriorProfile(material:MeshStandardMaterial,kind:Finish,wall:boolean,rich:boolean,exteriors:TileExteriors,diverseRoof=false){
   if(kind==='survey-brick'||kind==='survey-glass'){
     if(rich)finishSurveyedExterior(material,kind);
@@ -727,6 +756,7 @@ export function setReplicaBuildingDetail(scene:Group,enabled:boolean){
     const dormant=variant[other];
     if(dormant)inactive.push(dormant);
   }
+  updateFacadeJoinery(scene,enabled,exteriors);
   if(exteriors.inventory)exteriors.inventory.material=inactive;
   else if(inactive.length){
     const inventory=new Mesh(new BufferGeometry(),inactive);
@@ -813,6 +843,7 @@ export function enhanceReplicaBuildings(scene:Group,lod:'near'|'far',software:bo
     for(const texture of releasedTextures)texture.dispose();
   }
   const batch=addBuildingDetails(scene,details);
+  if(rich)updateFacadeJoinery(scene,true,exteriors);
   if(rich)showRoofEquipment(scene,true,roofPieces,doors);
   if(software&&detailedSoftware&&!softwareRoofDetails.has(scene))softwareRoofDetails.set(scene,batch);
   if(!roofSources.length||!doors.some(door=>door.kind==='home'))return;
@@ -833,6 +864,39 @@ const crystalFinish = new Map<string,{finish:Finish;tint:number}>([
   ['crystal · copper standing seam',{finish:'copper',tint:0x917067}],
 ]);
 
+function finishCrystalGlazing(material:MeshStandardMaterial){
+  material.customProgramCacheKey=()=> 'replica-crystal-glazing';
+  // Keep the gallery's material and glass-normal shader independent of opaque packing.
+  material.polygonOffset=true;
+  material.polygonOffsetFactor=-.5;
+  material.polygonOffsetUnits=-.5;
+  material.roughness=.29;
+  material.onBeforeCompile=shader=>{
+    shader.uniforms.replicaGalleryNight=windowLight;
+    shader.vertexShader=shader.vertexShader
+      .replace('#include <common>','#include <common>\n varying vec3 replicaGalleryWorld;')
+      .replace('#include <begin_vertex>',`#include <begin_vertex>
+        replicaGalleryWorld=(modelMatrix*vec4(position,1.0)).xyz;`);
+    shader.fragmentShader=shader.fragmentShader
+      .replace('#include <common>',`#include <common>
+        varying vec3 replicaGalleryWorld;
+        uniform float replicaGalleryNight;`)
+      .replace('#include <color_fragment>',`#include <color_fragment>
+        vec3 paneNormal=normalize(cross(dFdx(replicaGalleryWorld),dFdy(replicaGalleryWorld)));
+        vec3 paneEye=normalize(cameraPosition-replicaGalleryWorld);
+        vec3 canopyReflection=reflect(-paneEye,paneNormal);
+        float reflectivity=.25+.55*pow(1.0-abs(dot(paneEye,paneNormal)),2.3);
+        float glassSky=smoothstep(-.04,.46,canopyReflection.y);
+        float treeline=smoothstep(-.10,.09,canopyReflection.y
+          + sin(canopyReflection.x*15.6+canopyReflection.z*8.1)*.054)*(1.0-smoothstep(.01,.34,canopyReflection.y));
+        vec3 exterior=mix(vec3(.091,.115,.084),vec3(.204,.305,.394),glassSky);
+        exterior=mix(exterior,vec3(.058,.076,.050),treeline*.58);
+        float heightMask=smoothstep(.18,.9,fract(replicaGalleryWorld.y/4.0));
+        float galleryDepth=.68+.30*heightMask;
+        diffuseColor.rgb=mix(diffuseColor.rgb*galleryDepth,exterior*(1.0-replicaGalleryNight*.72),reflectivity);`);
+  };
+}
+
 /** Apply surveyed material cues before the generic opaque batch. The museum's
  * distinct roofs, stone volumes, glazing, metal supports and ribs stay modeled. */
 export function enhanceReplicaCrystalCampus(scene:Group,lod:'near'|'far',software:boolean,detailedSoftware=false){
@@ -843,13 +907,21 @@ export function enhanceReplicaCrystalCampus(scene:Group,lod:'near'|'far',softwar
   scene.traverse(node=>{
     if(!(node instanceof Mesh)||!(node.material instanceof MeshStandardMaterial)||node.userData.group!=='campus')return;
     const source=node.material;
-    const style=crystalFinish.get(source.name.toLowerCase());
-    if(!style||source.userData.refinishedCrystal)return;
+    const name=source.name.toLowerCase();
+    const glass=name.startsWith('crystal · gallery glass');
+    const style=crystalFinish.get(name);
+    if(source.userData.refinishedCrystal)return;
+    if(glass){
+      finishCrystalGlazing(source);
+      source.userData.refinishedCrystal=true;
+      return;
+    }
+    if(!style)return;
     let material=materials.get(source);
     if(!material){
+      material=source.clone();
       const sheet=finishes.get(style.finish)??tileSheet(style.finish,false);
       finishes.set(style.finish,sheet);
-      material=source.clone();
       material.map=sheet.color;
       material.normalMap=sheet.normal??null;
       material.normalScale.set(.41,.41);

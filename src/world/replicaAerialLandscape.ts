@@ -36,9 +36,9 @@ function wooded(x:number,z:number){
 }
 
 const fieldSeed=[
-  {color:[116,129,77],crop:.13}, {color:[111,130,66],crop:.64},
-  {color:[151,138,95],crop:.42}, {color:[89,114,62],crop:.06},
-  {color:[138,113,76],crop:.58}, {color:[142,153,89],crop:.32},
+  {color:[111,124,79],crop:.10}, {color:[112,133,74],crop:.67},
+  {color:[144,123,86],crop:.47}, {color:[87,112,68],crop:.08},
+  {color:[132,115,81],crop:.60}, {color:[131,148,86],crop:.30},
 ];
 const scaleU=246,scaleV=281;
 const boundary=(cell:number)=>cell*scaleV+(hash(cell,63)-.5)*73;
@@ -69,18 +69,24 @@ function landCover(x:number,z:number,apron:Area){
     const dx=(col/(size-1)*2-1)*extent.x,dz=(row/(size-1)*2-1)*extent.z;
     const edge=edgeOf(x+dx,z+dz,apron);
     const cell=fieldCoordinates(dx,dz),field=fieldAt(cell.i,cell.j);
-    const neighbor=cell.across<cell.along?fieldAt(cell.iSide,cell.j):fieldAt(cell.i,cell.jSide);
-    const toneBlend=feather(0,21,cell.boundary)*.50+.50;
     const hedges=fieldNoise(dx+497,dz,109);
-    const windbreak=(1-feather(1.7,13.1,cell.boundary))*feather(.13,.69,hedges);
-    const turfBelt=1-feather(3,25,cell.boundary);
+    const boundaryDrift=(hedges-.51)*14;
+    const acrossBlend=(1-feather(0,27+boundaryDrift,cell.across))*.5;
+    const alongBlend=(1-feather(0,28+boundaryDrift,cell.along))*.5;
+    const side=fieldAt(cell.iSide,cell.j), end=fieldAt(cell.i,cell.jSide), corner=fieldAt(cell.iSide,cell.jSide);
+    const tint=(i:0|1|2)=>(1-alongBlend)*((1-acrossBlend)*field.color[i]+acrossBlend*side.color[i])
+      +alongBlend*((1-acrossBlend)*end.color[i]+acrossBlend*corner.color[i]);
+    const windbreak=(1-feather(2.4,10.8+boundaryDrift,cell.boundary))*feather(.33,.75,hedges);
+    const turfBelt=1-feather(2,13.5+boundaryDrift,cell.boundary);
     // The ground atlas represents visible bands of planted rows and machinery tramlines.
-    const stripeWidth=12.8+hash(cell.i+121,cell.j)*2.8;
+    const stripeWidth=10.3+hash(cell.i+121,cell.j)*4.8;
     const heading=(hash(cell.i,cell.j+12)-.5)*.58;
     const furrowPosition=(cell.u+cell.v*heading+Math.sin(cell.v*.0143)*2.8)/stripeWidth;
-    const rows=Math.cos(furrowPosition*Math.PI*2)*field.crop*18*feather(10,32,cell.boundary);
-    const wheelLines=(1-feather(.04,.116,Math.abs(furrowPosition*.25-Math.round(furrowPosition*.25))))*field.crop*8;
-    const macro=(fieldNoise(dx-330,dz+800,123)-.5)*24;
+    const fieldRows=feather(8+boundaryDrift,32+boundaryDrift,cell.boundary);
+    const rowAmplitude=(.53+hedges*.47)*field.crop*18;
+    const rows=Math.cos(furrowPosition*Math.PI*2)*rowAmplitude*fieldRows;
+    const wheelLines=(1-feather(.035,.13,Math.abs(furrowPosition*.25-Math.round(furrowPosition*.25))))*field.crop*11*fieldRows;
+    const macro=(fieldNoise(dx-330,dz+800,123)-.5)*28+(hedges-.5)*8;
     const damp=1-feather(28,140,Math.abs(dx+160+Math.cos((dz+280)*.0022)*230));
     const fine=(hash(row,col)-.5)*7.8;
     const forest=clamp(wooded(dx,dz)*1.2)*feather(92,330,edge);
@@ -88,9 +94,9 @@ function landCover(x:number,z:number,apron:Area){
     const canopy=fieldNoise(dx+245,dz,26)*22+hash(row+85,col-91)*17;
     const plants=clamp(forest+windbreak*(1-feather(.18,.7,forest)));
     const i=(row*size+col)*4;
-    const red=(field.color[0]-neighbor.color[0])*toneBlend+neighbor.color[0]+tone-turfBelt*9;
-    const green=(field.color[1]-neighbor.color[1])*toneBlend+neighbor.color[1]+tone+turfBelt*9;
-    const blue=(field.color[2]-neighbor.color[2])*toneBlend+neighbor.color[2]+tone*.62-turfBelt*7;
+    const red=tint(0)+tone-turfBelt*7;
+    const green=tint(1)+tone+turfBelt*8;
+    const blue=tint(2)+tone*.62-turfBelt*3;
     const apronTransition=1-feather(0,88,edge);
     data[i]=(red*(1-plants)+(42+canopy)*plants)*(1-apronTransition)+(117+.26*macro)*apronTransition;
     data[i+1]=(green*(1-plants)+(67+canopy)*plants)*(1-apronTransition)+(131+.29*macro)*apronTransition;
@@ -106,6 +112,40 @@ function landCover(x:number,z:number,apron:Area){
   map.anisotropy=4;
   map.needsUpdate=true;
   return map;
+}
+
+function countrysideMaterial(map:DataTexture){
+  const material=new MeshLambertMaterial({map});
+  material.customProgramCacheKey=()=> 'replica-countryside-world-grain-v1';
+  material.onBeforeCompile=shader=>{
+    shader.vertexShader=shader.vertexShader
+      .replace('#include <common>','#include <common>\nvarying vec2 vCountrysideMeters;')
+      .replace('#include <project_vertex>',`#include <project_vertex>
+        vCountrysideMeters=(modelMatrix*vec4(transformed,1.0)).xz;`);
+    shader.fragmentShader=shader.fragmentShader
+      .replace('#include <common>',`#include <common>
+        varying vec2 vCountrysideMeters;
+        float countryGrain(vec2 cell){
+          vec3 q=fract(cell.xyx*vec3(.1031,.1137,.0973));
+          q+=dot(q,q.yzx+33.33);
+          return fract((q.x+q.y)*q.z);
+        }
+        float countryCover(vec2 p){
+          vec2 cell=floor(p),f=fract(p);
+          f=f*f*(3.0-2.0*f);
+          return mix(mix(countryGrain(cell),countryGrain(cell+vec2(1.0,0.0)),f.x),
+            mix(countryGrain(cell+vec2(0.0,1.0)),countryGrain(cell+vec2(1.0,1.0)),f.x),f.y);
+        }`)
+      .replace('#include <map_fragment>',`#include <map_fragment>
+        vec2 p=vCountrysideMeters;
+        float pixel=max(fwidth(p.x),fwidth(p.y));
+        float flightGrain=mix(.5,countryCover(p*.26),1.0-smoothstep(2.2,8.5,pixel));
+        float grassGrain=mix(.5,countryGrain(floor(p*5.0)),1.0-smoothstep(.09,.49,pixel));
+        float pasture=smoothstep(.021,.082,diffuseColor.g-diffuseColor.r);
+        diffuseColor.rgb*= (.88+.20*flightGrain+.14*grassGrain);
+        diffuseColor.rgb += vec3(.009,.011,.004)*pasture*(flightGrain-.35);`);
+  };
+  return material;
 }
 
 function geometry(positions:number[],indices:number[],uv?:number[],colors?:number[]){
@@ -157,7 +197,7 @@ export function buildArcadeAirfieldLandscape(x:number,z:number,ground:number,apr
     const a=row*(cells+1)+col,b=a+cells+1;
     indices.push(a,b,a+1,a+1,b,b+1);
   }
-  group.add(new Mesh(geometry(positions,indices,uv),new MeshLambertMaterial({map:landCover(x,z,apron)})));
+  group.add(new Mesh(geometry(positions,indices,uv),countrysideMaterial(landCover(x,z,apron))));
 
   const meshHeight=(gx:number,gz:number)=>{
     const u=clamp((gx-x+extent.x)/(2*extent.x))*cells;
@@ -173,10 +213,12 @@ export function buildArcadeAirfieldLandscape(x:number,z:number,ground:number,apr
     roadPoints.push(gx,meshHeight(gx,gz)+offset,gz);
     color.toArray(roadColors,roadColors.length);
   };
-  const roads=[{span:3050,width:6.8,color:asphalt,
+  const roads=[{span:3050,width:6.8,color:asphalt,apronMargin:34,
     point:(s:number)=>[x+475+Math.sin(s*.00213)*123+s*.21,z+s] as const},
-  {span:3130,width:5.1,color:gravel,
-    point:(s:number)=>[x+s,z-470+Math.sin(s*.00179+.4)*154+s*.17] as const}];
+  {span:3130,width:5.1,color:gravel,apronMargin:34,
+    point:(s:number)=>[x+s,z-470+Math.sin(s*.00179+.4)*154+s*.17] as const},
+  {span:350,width:7.5,color:asphalt,apronMargin:0,
+    point:(s:number)=>[x+230+(s+350)*.8,z-22+Math.sin((s+350)*.0061)*(s+350)*.15] as const}];
   const clearFarmEdge=(gx:number,gz:number,padding:number)=>edgeOf(gx,gz,apron)>padding&&!inArchive(gx,gz,padding*.35);
   const fenceRuns=[{road:0,start:-1480,end:260,side:-1},{road:1,start:-680,end:1470,side:-1}];
   const fenceInk=new Color(0x696451),postInk=new Color(0x806c4b);
@@ -191,13 +233,13 @@ export function buildArcadeAirfieldLandscape(x:number,z:number,ground:number,apr
     pushRoad(ax,az,top,color);pushRoad(bx,bz,top,color);
     roadFaces.push(face,face+1,face+2,face+1,face+3,face+2);
   };
-  for(const {span,width,color,point} of roads){
+  for(const {span,width,color,apronMargin,point} of roads){
     const lanes=[{lane:0,wide:width+4.2,ink:new Color(verge),y:.64,dash:false},
       {lane:0,wide:width,ink:new Color(color),y:.75,dash:false}];
     if(color===asphalt)lanes.push({lane:0,wide:.18,ink:new Color(stripe),y:.82,dash:true});
     for(let s=-span;s<span;s+=12){
       const [ax,az]=point(s),[bx,bz]=point(s+12);
-      if(inArchive(ax,az,8)||inArchive(bx,bz,8)||edgeOf(ax,az,apron)<34)continue;
+      if(inArchive(ax,az,8)||inArchive(bx,bz,8)||edgeOf(ax,az,apron)<apronMargin)continue;
       const distance=Math.hypot(bx-ax,bz-az);
       const nx=(az-bz)/distance,nz=(bx-ax)/distance;
       for(const {lane,wide,ink,y,dash} of lanes){
@@ -243,8 +285,10 @@ export function buildArcadeAirfieldLandscape(x:number,z:number,ground:number,apr
   };
   const plant=(gx:number,gz:number,scale:number)=>{
     if(treeFaces.length+18>woodlandBudget*3||!clearFarmEdge(gx,gz,75))return;
-    if(roads.some(({point,width},i)=>{
-      const [rx,rz]=point(i===0?gz-z:gx-x);
+    if(roads.some(({point,width,span},i)=>{
+      const s=i===0?gz-z:i===1?gx-x:(gx-x-230)/.8-350;
+      if(Math.abs(s)>span)return false;
+      const [rx,rz]=point(s);
       return Math.hypot(gx-rx,gz-rz)<width*.5+6.5;
     }))return;
     const species=Math.floor(random()*5),angle=random()*Math.PI;
@@ -259,6 +303,12 @@ export function buildArcadeAirfieldLandscape(x:number,z:number,ground:number,apr
       const [gx,gz]=fencePoint(road,s,side,5+random()*8);
       plant(gx,gz,3.4+random()*3.8);
     }
+  }
+  // Aerial canopies follow irregular fence-side rows well outside the clear zone.
+  for(let s=-325;s<330;s+=17){
+    if(random()<.17)continue;
+    const [gx,gz]=roads[2].point(s);
+    plant(gx+(random()-.5)*9,gz+11+random()*7,3.5+random()*3.7);
   }
   for(let dz=-extent.z+39;dz<extent.z;dz+=52)for(let dx=-extent.x+39;dx<extent.x;dx+=52){
     const cover=wooded(dx,dz),field=fieldCoordinates(dx,dz);

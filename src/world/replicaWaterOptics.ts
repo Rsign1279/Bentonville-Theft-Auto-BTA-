@@ -14,6 +14,7 @@ type Profile = {
   source: WaterSource;
   near: boolean;
   plane?: { point: Vector3; bounds: Box3 };
+  shorePrepared: boolean;
   uniforms: {
     replicaWaterMirrorId: {value: number};
     replicaWaterShoreMap: {value: Texture | null};
@@ -47,13 +48,54 @@ const worldCode = `
   uniform float replicaWaterMirrorId, replicaWaterHasShore;
   varying vec3 vReplicaWaterPoint;
 
+  float replicaBedHash(vec2 cell) {
+    vec3 p = fract(vec3(cell.xyx) * vec3(.1031,.1030,.0973));
+    p += dot(p, p.yzx + 33.33);
+    return fract((p.x + p.y) * p.z);
+  }
+
+  vec3 shadeReplicaShelf(vec2 location, float shore, float cosine, vec2 slope,
+      float waveFootprint, float seconds, float daylight, float soil) {
+    // A gently sloping visual shelf follows the surveyed edge into a deeper
+    // water column. Scene geometry and swimming depth remain archive-owned.
+    float metres = shore * 18.;
+    float bedDepth = .14 + 3.85 * pow(smoothstep(0.,9.5,metres),.81);
+    float lightPath = bedDepth / max(.29, cosine);
+    vec2 bedPoint = location + slope * min(2., bedDepth) * 1.1;
+    float contours = .52 + .26 * sin(dot(bedPoint, vec2(.19,.32)))
+      + .22 * sin(dot(bedPoint, vec2(-.49,.23)) + sin(bedPoint.y * .43));
+    vec3 silt = mix(vec3(.124,.109,.073),vec3(.219,.176,.105), contours * (.6 + .4 * soil));
+    vec3 submerged = vec3(.014,.035,.026);
+    if (metres < 7.2) {
+      // Pebbles are drawn in world space and aggregate to gravel at a distance.
+      vec2 grain = bedPoint * vec2(3.1, 3.7);
+      vec2 cell = floor(grain);
+      float seed = replicaBedHash(cell);
+      vec2 stonePoint = fract(grain) - vec2(.41 + .17 * seed, .43 + .16 * replicaBedHash(cell + 9.));
+      float pebble = 1. - smoothstep(.12, .32 + .12 * waveFootprint, length(stonePoint));
+      float visibleGrain = (1. - smoothstep(.11,.56,waveFootprint)) * (.31 + .69 * cosine);
+      silt = mix(silt, mix(vec3(.076,.085,.069),vec3(.233,.215,.151),seed), pebble * visibleGrain);
+      silt -= vec3(.044,.036,.019) * smoothstep(.61,.94,contours);
+
+      // Two refracted capillary systems bend the moving caustic filaments.
+      float ray1 = sin(dot(bedPoint,vec2(5.7,-4.1)) + .98 * seconds + .73 * sin(bedPoint.y * 4.4));
+      float ray2 = sin(dot(bedPoint,vec2(3.1,6.4)) - .84 * seconds + .61 * cos(bedPoint.x * 3.7));
+      float caustic = pow(max(0.,.58 + .31 * ray1 + .25 * ray2), 5.);
+      float shaft = (1. - smoothstep(.10, .53, waveFootprint)) * (1. - .76 * replicaWaterRain);
+      silt += vec3(.073,.081,.052) * caustic * shaft;
+    }
+    vec3 transmission = exp(-lightPath * vec3(.92,.59,.78));
+    return (submerged * (1. - transmission) + silt * transmission) * daylight;
+  }
+
   vec3 shadeReplicaWater(vec3 source) {
     vec3 eye = cameraPosition - vReplicaWaterPoint;
     float distance = length(eye);
     vec3 sight = eye / max(distance, .01);
     vec2 location = vReplicaWaterPoint.xz;
     float seconds = replicaWaterTime;
-    float nearWave = 1. - smoothstep(.18, .85, length(fwidth(location)));
+    float waveFootprint = length(fwidth(location));
+    float nearWave = 1. - smoothstep(.18, .85, waveFootprint);
     float fetch = sin(dot(location, vec2(.041, -.067)) + seconds * .19)
       + cos(dot(location, vec2(.084, .027)) - seconds * .13);
     float rippleX = sin(dot(location, vec2(.76, .59)) - seconds * .67 + fetch * .89);
@@ -64,7 +106,15 @@ const worldCode = `
       float fineY = sin(dot(location, vec2(4.37, 1.57)) - seconds * 1.6 + rippleX * 1.3);
       slope += vec2(fineX, fineY) * (.047 * nearWave);
     }
-    slope *= mix(.88, 1.62, replicaWaterRain);
+    bool hasShelf = replicaWaterHasShore > .5 && replicaWaterDetail > 1.;
+    float shore = 1.;
+    if (hasShelf) {
+      vec2 groundUV = (location - replicaWaterShoreBounds.xy) * replicaWaterShoreBounds.zw;
+      shore = texture2D(replicaWaterShoreMap, clamp(groundUV,0.,1.)).r;
+    }
+    // Banks shorten the prevailing wave fetch. Keep rain roughness even in sheltered areas.
+    float shelter = hasShelf ? mix(.62,1.,smoothstep(.02,.29,shore)) : 1.;
+    slope *= mix(.88 * shelter, 1.62, replicaWaterRain);
     vec3 normal = normalize(vec3(slope.x, 1., slope.y));
     float cosine = max(dot(sight, normal), 0.);
     float fresnel = .0204 + .9796 * pow(1. - cosine, 4.3);
@@ -80,14 +130,14 @@ const worldCode = `
       mat4 mirrorMatrix = first ? replicaWaterMirrorMatrix0 : replicaWaterMirrorMatrix1;
       vec4 projection = mirrorMatrix * vec4(vReplicaWaterPoint.x, level, vReplicaWaterPoint.z, 1.);
       vec2 st = projection.xy / max(projection.w, .001);
-      st += slope * (.24 + .12 * replicaWaterRain) / (.56 + cosine);
+      st += slope * (.125 + .15 * replicaWaterRain) / (.63 + cosine);
       vec2 edge = min(st, 1. - st);
       mirrorAmount = (first ? replicaWaterMirrorWeight0 : replicaWaterMirrorWeight1)
         * smoothstep(.015, .12, min(edge.x, edge.y)) * step(.001, projection.w)
         * (1. - smoothstep(223., 316., distance));
       if (mirrorAmount > .001) {
         vec2 lookup = clamp(st, .004, .996);
-        float mip = .28 + .93 * replicaWaterRain + .44 * (1. - nearWave);
+        float mip = .15 + .93 * replicaWaterRain + .31 * (1. - nearWave);
         vec3 mirrorColor = first ? texture2D(replicaWaterMirror0, lookup, mip).rgb
           : texture2D(replicaWaterMirror1, lookup, mip).rgb;
         reflection = mix(reflection, mirrorColor * vec3(.63,.76,.66), mirrorAmount);
@@ -100,24 +150,22 @@ const worldCode = `
     float glitter = pow(halfAngle, mix(124., 58., replicaWaterRain)) * .60 + pow(halfAngle, 36.) * .12;
     glitter *= max(replicaWaterSun.y * 1.8, 0.) * (1. - replicaWaterDark);
 
-    // The terrain survey supplies each basin's real shoreline silhouette.
-    float shore = 1.;
-    if (replicaWaterHasShore > .5 && replicaWaterDetail > 1.) {
-      vec2 groundUV = (location - replicaWaterShoreBounds.xy) * replicaWaterShoreBounds.zw;
-      shore = texture2D(replicaWaterShoreMap, clamp(groundUV,0.,1.)).r;
-    }
-    float abraded = sin(dot(location, vec2(.33,.42)) + .6 * sin(location.x * .71));
     float soil = clamp(dot(source, vec3(.2126,.7152,.0722)), 0., 1.);
-    float depth = clamp(shore * 1.55, 0., 1.);
-    float path = (.18 + depth * (1.25 + .62 * (1. - soil))) / max(.41, cosine);
+    float daylight = 1. - replicaWaterDark * .81;
+    float reflective = min(.94, .055 + .866 * fresnel + mirrorAmount * (.24 + .16 * (1. - cosine)));
+    float path = (1.43 + .62 * (1. - soil)) / max(.41, cosine);
     vec3 sediment = mix(vec3(.102,.082,.042), vec3(.143,.128,.066), soil);
     vec3 column = sediment * exp(-path * vec3(1.35,.87,1.08));
-    vec3 bottom = vec3(.009,.022,.015) + column * (.96 + .09 * fetch + .083 * abraded);
-    float shallows = (1. - smoothstep(.02,.30,shore)) * nearWave * cosine;
-    bottom += vec3(.038,.043,.025) * shallows * pow(max(0., rippleX * rippleY), 3.);
-    float reflective = min(.94, .055 + .866 * fresnel + mirrorAmount * (.24 + .16 * (1. - cosine)));
-    float daylight = 1. - replicaWaterDark * .81;
-    return mix(bottom * daylight, reflection, reflective) + replicaWaterSunColor * glitter;
+    vec3 bottom = (vec3(.009,.022,.015) + column * (.96 + .09 * fetch)) * daylight;
+    if (hasShelf) {
+      bottom = shadeReplicaShelf(location, shore, cosine, slope, waveFootprint, seconds, daylight, soil);
+      // A broken, low wet-edge glint follows the actual outline and falls away at altitude.
+      float lip = smoothstep(.005,.019,shore) * (1. - smoothstep(.024,.049,shore));
+      float edgeBreak = smoothstep(-.54,.77, sin(dot(location,vec2(1.11,.94)) + .53 * seconds + fetch));
+      bottom = mix(bottom, vec3(.172,.165,.111) * daylight, lip * edgeBreak * nearWave * .37);
+      reflective *= mix(.76,1.,smoothstep(.025,.42,shore));
+    }
+    return mix(bottom, reflection, reflective) + replicaWaterSunColor * glitter;
   }
 `;
 
@@ -205,19 +253,18 @@ export class ReplicaWaterOptics {
       shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${worldCode}`)
         .replace('#include <opaque_fragment>', 'outgoingLight = shadeReplicaWater(diffuseColor.rgb);\n#include <opaque_fragment>');
     };
-    return {source, near, uniforms, enable: yes => {
+    return {source, near, uniforms, shorePrepared: false, enable: yes => {
       if (enabled === yes) return;
       enabled = yes;
       material.onBeforeCompile = yes ? compile : original;
-      material.customProgramCacheKey = yes ? () => `${originalKey.call(material)}|replica-water-optics-v4` : originalKey;
+      material.customProgramCacheKey = yes ? () => `${originalKey.call(material)}|replica-water-optics-v5` : originalKey;
       material.needsUpdate = true;
     }};
   }
 
-  private prepareShore(profile: Profile) {
-    if (!profile.near || profile.plane) return;
-    const plane = profile.plane = reflectionPlane(profile.source);
-    if (!plane) return;
+  private prepareShore(profile: Profile, plane: NonNullable<Profile['plane']>) {
+    if (profile.shorePrepared) return;
+    profile.shorePrepared = true;
     const shore = replicaWaterShore(profile.source, plane.bounds);
     if (!shore) return;
     profile.uniforms.replicaWaterShoreMap.value = shore.map;
@@ -294,9 +341,9 @@ export class ReplicaWaterOptics {
     for (const {profiles} of this.active) for (const profile of profiles) {
       const {source} = profile;
       if (!profile.near || !source.visible || !source.parent) continue;
-      this.prepareShore(profile);
-      const plane = profile.plane;
+      const plane = profile.plane ??= reflectionPlane(source);
       if (!plane || !this.frustum.intersectsBox(plane.bounds)) continue;
+      this.prepareShore(profile, plane);
       const height = camera.position.y - plane.point.y;
       if (height < .26 || height > 160) continue;
       const distance = plane.bounds.clampPoint(camera.position, this.center).distanceToSquared(camera.position);
