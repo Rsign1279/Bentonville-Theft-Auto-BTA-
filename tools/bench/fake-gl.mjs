@@ -52,9 +52,13 @@ export function fakeGL(canvas){
     drawingBufferColorSpace:'srgb',unpackColorSpace:'srgb',
     getContextAttributes:()=>({alpha:false,antialias:false,depth:true,stencil:false,premultipliedAlpha:true,preserveDrawingBuffer:false,powerPreference:'high-performance'}),
     isContextLost:()=>false,
+    // EXT_texture_compression_bptc: a desktop GPU's block format, so High/Ultra take the KTX2 path
+    // (round seven package C); BC7 ids as WebGL defines them.
     getExtension:n=>/EXT_color_buffer_float|EXT_color_buffer_half_float|OES_texture_float_linear|EXT_texture_filter_anisotropic/.test(n)?
-      {MAX_TEXTURE_MAX_ANISOTROPY_EXT:GLC.MAX_TEXTURE_MAX_ANISOTROPY_EXT,TEXTURE_MAX_ANISOTROPY_EXT:GLC.TEXTURE_MAX_ANISOTROPY_EXT}:null,
-    getSupportedExtensions:()=>['EXT_color_buffer_float','EXT_color_buffer_half_float','OES_texture_float_linear','EXT_texture_filter_anisotropic'],
+      {MAX_TEXTURE_MAX_ANISOTROPY_EXT:GLC.MAX_TEXTURE_MAX_ANISOTROPY_EXT,TEXTURE_MAX_ANISOTROPY_EXT:GLC.TEXTURE_MAX_ANISOTROPY_EXT}:
+      n==='EXT_texture_compression_bptc'?{COMPRESSED_RGBA_BPTC_UNORM_EXT:0x8E8C,COMPRESSED_SRGB_ALPHA_BPTC_UNORM_EXT:0x8E8D,
+        COMPRESSED_RGB_BPTC_SIGNED_FLOAT_EXT:0x8E8E,COMPRESSED_RGB_BPTC_UNSIGNED_FLOAT_EXT:0x8E8F}:null,
+    getSupportedExtensions:()=>['EXT_color_buffer_float','EXT_color_buffer_half_float','OES_texture_float_linear','EXT_texture_filter_anisotropic','EXT_texture_compression_bptc'],
     getParameter(p){
       switch(p){
         case GLC.VERSION:return 'WebGL 2.0 (bench fake)';

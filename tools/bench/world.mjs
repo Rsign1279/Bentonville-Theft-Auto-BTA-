@@ -47,6 +47,8 @@ export async function buildWorld(name,{seed=0x6b7a,realismModules=true}={}){
   const renderer=step('WebGLRenderer',()=>new T.WebGLRenderer({canvas,context:gl,antialias:false,alpha:false,powerPreference:'high-performance'}));
   renderer.debug.checkShaderErrors=false;
   renderer.info.autoReset=false;
+  // game.ts:110 (round seven): High/Ultra may load .ktx2 file textures.
+  m.setCompressedTextures(renderer,s.realism,'/');
   // game.ts:121-126
   const softShadows=!s.software&&(s.preset==='high'||s.preset==='ultra');
   renderer.shadowMap.type=softShadows?T.PCFSoftShadowMap:T.PCFShadowMap;

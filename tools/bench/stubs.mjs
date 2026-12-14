@@ -92,6 +92,7 @@ export function seedRandom(seed=0x6b7a){
 export const fetched=[];
 
 function resolvePublic(url){
+  if(url&&typeof url==='object'&&!(url instanceof URL)&&typeof url.url==='string')url=url.url; // a fetch Request (three's FileLoader)
   let path=String(url instanceof URL?url.pathname:url);
   path=path.replace(/^https?:\/\/[^/]+/,'').split('?')[0].split('#')[0];
   const file=join(publicDir,decodeURIComponent(path).replace(/^\/+/,''));
@@ -134,5 +135,40 @@ export function install(){
     return {width:meta.width,height:meta.height,close(){},isBenchBitmap:true};
   };
   if(typeof g.ImageBitmap==='undefined')g.ImageBitmap=class{};
-  g.URL.createObjectURL??=()=>'blob:bench';g.URL.revokeObjectURL??=()=>{};
+  g.URL.createObjectURL=blob=>{const url=`blob:bench/${++blobCount}`;blobs.set(url,blob);return url};
+  g.URL.revokeObjectURL=url=>{blobs.delete(url)};
+  g.Worker=BenchWorker;
+  g.ProgressEvent??=class ProgressEvent extends Event{constructor(type,init={}){super(type);Object.assign(this,init)}}; // three's FileLoader
+}
+
+// Round seven, package C: an in-process Web Worker for three's KTX2Loader. The worker
+// source (a Blob URL) runs in its own function scope with a worker-like self; messages
+// are delivered on later macrotasks, and every outstanding transcode is tracked so
+// settle() waits for it. Same code as the browser's worker, run on this thread.
+const blobs=new Map();
+let blobCount=0;
+class BenchWorker{
+  constructor(url){
+    this._listeners={};this.onmessage=null;this.onerror=null;this._waiting=[];
+    const inside=[];
+    const scope={location:{href:'http://bench.local/'},addEventListener:(kind,fn)=>{if(kind==='message')inside.push(fn)},removeEventListener(){},
+      postMessage:data=>setImmediate(()=>{this._emit('message',{data});this._waiting.shift()?.()})};
+    scope.self=scope;
+    this._ready=track((async()=>{
+      const blob=blobs.get(url);
+      if(!blob)throw new Error(`Worker: unknown script ${url}`);
+      const source=await blob.text();
+      new Function('self','importScripts','process','require','module','exports','define','window','document',source)
+        (scope,()=>{},undefined,undefined,undefined,undefined,undefined,undefined,undefined);
+      this._deliver=data=>{for(const fn of inside)fn({data})};
+    })());
+  }
+  postMessage(data){
+    if(data?.type&&data.type!=='init')track(new Promise(resolve=>this._waiting.push(resolve)));
+    this._ready.then(()=>setImmediate(()=>this._deliver(data)));
+  }
+  addEventListener(kind,fn){(this._listeners[kind]??=[]).push(fn)}
+  removeEventListener(kind,fn){const list=this._listeners[kind];if(list)this._listeners[kind]=list.filter(f=>f!==fn)}
+  terminate(){}
+  _emit(kind,event){for(const fn of this._listeners[kind]??[])fn(event);this['on'+kind]?.(event)}
 }

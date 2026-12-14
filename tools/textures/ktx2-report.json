@@ -1,0 +1,344 @@
+{
+ "generated": "node tools/textures/encode-ktx2.mjs",
+ "encoder": {
+  "tool": "basisu",
+  "version": "Basis Universal LDR/HDR GPU Texture Compression and Transcoding System v1.60.0",
+  "tag": "v1_60",
+  "commit": "323239a6a5ffa57d6570cfc403be99156e33a8b0",
+  "licence": "Apache-2.0"
+ },
+ "transcoder": "three/examples/jsm/libs/basis (served from public/basis/)",
+ "rules": {
+  "gpuRatio": 0.25,
+  "fileRatio": 1.25,
+  "psnr": {
+   "uastc": 38,
+   "etc1s": 36
+  }
+ },
+ "textures": {
+  "atlas1k": {
+   "source": "public/characters/atlas-1k.webp",
+   "output": "public/characters/atlas-1k.ktx2",
+   "colour": "srgb",
+   "flipY": false,
+   "shipped": true,
+   "chosen": "ETC1S q 255, comp level 5",
+   "reason": null,
+   "tried": [
+    {
+     "label": "UASTC level 2, RDO lambda 1, zstd 19",
+     "command": "basisu -uastc -uastc_level 2 -uastc_rdo_l 1 -uastc_rdo_m -ktx2_zstandard_level 19 -ktx2 -mipmap -mip_clamp -mip_filter box -file <public/characters/atlas-1k.webp as PNG> -output_file public/characters/atlas-1k.ktx2",
+     "encodeMs": 7924,
+     "mode": "uastc",
+     "bytes": 694761,
+     "sourceBytes": 216296,
+     "fileRatio": 3.212084365868994,
+     "psnr": 40.46594035026801,
+     "channels": 4,
+     "levels": 11,
+     "srgb": true,
+     "gpuBytesLevel0": {
+      "rgba8": 4194304,
+      "bc7": 1048576,
+      "astc4x4": 1048576
+     },
+     "gpuBytesWithMips": {
+      "rgba8": 5592405,
+      "compressed": 1398101
+     },
+     "checks": {
+      "container": true,
+      "size": true,
+      "mips": true,
+      "colour": true,
+      "gpu": true,
+      "file": false,
+      "psnr": true
+     },
+     "pass": false
+    },
+    {
+     "label": "UASTC level 2, RDO lambda 3, zstd 19",
+     "skipped": "an earlier UASTC encode was over twice the size rule"
+    },
+    {
+     "label": "ETC1S q 255, comp level 5",
+     "command": "basisu -q 255 -comp_level 5 -ktx2 -mipmap -mip_clamp -mip_filter box -file <public/characters/atlas-1k.webp as PNG> -output_file public/characters/atlas-1k.ktx2",
+     "encodeMs": 19302,
+     "mode": "etc1s",
+     "bytes": 225868,
+     "sourceBytes": 216296,
+     "fileRatio": 1.044254170211192,
+     "psnr": 36.522817731795996,
+     "channels": 4,
+     "levels": 11,
+     "srgb": true,
+     "gpuBytesLevel0": {
+      "rgba8": 4194304,
+      "bc7": 1048576,
+      "astc4x4": 1048576
+     },
+     "gpuBytesWithMips": {
+      "rgba8": 5592405,
+      "compressed": 1398101
+     },
+     "checks": {
+      "container": true,
+      "size": true,
+      "mips": true,
+      "colour": true,
+      "gpu": true,
+      "file": true,
+      "psnr": true
+     },
+     "pass": true
+    }
+   ]
+  },
+  "atlas2k": {
+   "source": "public/characters/atlas-2k.webp",
+   "output": "public/characters/atlas-2k.ktx2",
+   "colour": "srgb",
+   "flipY": false,
+   "shipped": false,
+   "chosen": null,
+   "reason": "no candidate met every rule; the current file stays",
+   "tried": [
+    {
+     "label": "UASTC level 2, RDO lambda 1, zstd 19",
+     "command": "basisu -uastc -uastc_level 2 -uastc_rdo_l 1 -uastc_rdo_m -ktx2_zstandard_level 19 -ktx2 -mipmap -mip_clamp -mip_filter box -file <public/characters/atlas-2k.webp as PNG> -output_file public/characters/atlas-2k.ktx2",
+     "encodeMs": 31772,
+     "mode": "uastc",
+     "bytes": 2206627,
+     "sourceBytes": 712764,
+     "fileRatio": 3.095873248368324,
+     "psnr": 42.22339611120296,
+     "channels": 4,
+     "levels": 12,
+     "srgb": true,
+     "gpuBytesLevel0": {
+      "rgba8": 16777216,
+      "bc7": 4194304,
+      "astc4x4": 4194304
+     },
+     "gpuBytesWithMips": {
+      "rgba8": 22369621,
+      "compressed": 5592405
+     },
+     "checks": {
+      "container": true,
+      "size": true,
+      "mips": true,
+      "colour": true,
+      "gpu": true,
+      "file": false,
+      "psnr": true
+     },
+     "pass": false
+    },
+    {
+     "label": "UASTC level 2, RDO lambda 3, zstd 19",
+     "skipped": "an earlier UASTC encode was over twice the size rule"
+    },
+    {
+     "label": "ETC1S q 255, comp level 5",
+     "command": "basisu -q 255 -comp_level 5 -ktx2 -mipmap -mip_clamp -mip_filter box -file <public/characters/atlas-2k.webp as PNG> -output_file public/characters/atlas-2k.ktx2",
+     "encodeMs": 87704,
+     "mode": "etc1s",
+     "bytes": 603384,
+     "sourceBytes": 712764,
+     "fileRatio": 0.8465410710978669,
+     "psnr": 35.86072771164441,
+     "channels": 4,
+     "levels": 12,
+     "srgb": true,
+     "gpuBytesLevel0": {
+      "rgba8": 16777216,
+      "bc7": 4194304,
+      "astc4x4": 4194304
+     },
+     "gpuBytesWithMips": {
+      "rgba8": 22369621,
+      "compressed": 5592405
+     },
+     "checks": {
+      "container": true,
+      "size": true,
+      "mips": true,
+      "colour": true,
+      "gpu": true,
+      "file": true,
+      "psnr": false
+     },
+     "pass": false
+    }
+   ]
+  },
+  "normal1k": {
+   "source": "public/characters/normal-1k.webp",
+   "output": "public/characters/normal-1k.ktx2",
+   "colour": "linear",
+   "flipY": false,
+   "shipped": true,
+   "chosen": "ETC1S q 255, comp level 5",
+   "reason": null,
+   "tried": [
+    {
+     "label": "UASTC level 2, RDO lambda 1, zstd 19",
+     "command": "basisu -uastc -uastc_level 2 -uastc_rdo_l 1 -uastc_rdo_m -ktx2_zstandard_level 19 -ktx2 -mipmap -mip_clamp -mip_filter box -linear -normal_map -file <public/characters/normal-1k.webp as PNG> -output_file public/characters/normal-1k.ktx2",
+     "encodeMs": 10317,
+     "mode": "uastc",
+     "bytes": 572181,
+     "sourceBytes": 142510,
+     "fileRatio": 4.015023507122307,
+     "psnr": 44.14486282025771,
+     "channels": 3,
+     "levels": 11,
+     "srgb": false,
+     "gpuBytesLevel0": {
+      "rgba8": 4194304,
+      "bc7": 1048576,
+      "astc4x4": 1048576
+     },
+     "gpuBytesWithMips": {
+      "rgba8": 5592405,
+      "compressed": 1398101
+     },
+     "checks": {
+      "container": true,
+      "size": true,
+      "mips": true,
+      "colour": true,
+      "gpu": true,
+      "file": false,
+      "psnr": true
+     },
+     "pass": false
+    },
+    {
+     "label": "UASTC level 2, RDO lambda 3, zstd 19",
+     "skipped": "an earlier UASTC encode was over twice the size rule"
+    },
+    {
+     "label": "ETC1S q 255, comp level 5",
+     "command": "basisu -q 255 -comp_level 5 -ktx2 -mipmap -mip_clamp -mip_filter box -linear -normal_map -file <public/characters/normal-1k.webp as PNG> -output_file public/characters/normal-1k.ktx2",
+     "encodeMs": 5171,
+     "mode": "etc1s",
+     "bytes": 139061,
+     "sourceBytes": 142510,
+     "fileRatio": 0.9757981896007297,
+     "psnr": 40.71108034322855,
+     "channels": 3,
+     "levels": 11,
+     "srgb": false,
+     "gpuBytesLevel0": {
+      "rgba8": 4194304,
+      "bc7": 1048576,
+      "astc4x4": 1048576
+     },
+     "gpuBytesWithMips": {
+      "rgba8": 5592405,
+      "compressed": 1398101
+     },
+     "checks": {
+      "container": true,
+      "size": true,
+      "mips": true,
+      "colour": true,
+      "gpu": true,
+      "file": true,
+      "psnr": true
+     },
+     "pass": true
+    }
+   ]
+  },
+  "canopy": {
+   "source": "public/textures/foliage/canopy-atlas.png",
+   "output": "public/textures/foliage/canopy-atlas.ktx2",
+   "colour": "srgb",
+   "flipY": true,
+   "shipped": true,
+   "chosen": "UASTC level 2, RDO lambda 1, zstd 19",
+   "reason": null,
+   "tried": [
+    {
+     "label": "UASTC level 2, RDO lambda 1, zstd 19",
+     "command": "basisu -uastc -uastc_level 2 -uastc_rdo_l 1 -uastc_rdo_m -ktx2_zstandard_level 19 -ktx2 -mipmap -mip_clamp -mip_filter box -y_flip -file <public/textures/foliage/canopy-atlas.png as PNG> -output_file public/textures/foliage/canopy-atlas.ktx2",
+     "encodeMs": 8735,
+     "mode": "uastc",
+     "bytes": 531278,
+     "sourceBytes": 813800,
+     "fileRatio": 0.6528360776603588,
+     "psnr": 46.815405175355316,
+     "channels": 4,
+     "levels": 11,
+     "srgb": true,
+     "gpuBytesLevel0": {
+      "rgba8": 4194304,
+      "bc7": 1048576,
+      "astc4x4": 1048576
+     },
+     "gpuBytesWithMips": {
+      "rgba8": 5592405,
+      "compressed": 1398101
+     },
+     "checks": {
+      "container": true,
+      "size": true,
+      "mips": true,
+      "colour": true,
+      "gpu": true,
+      "file": true,
+      "psnr": true
+     },
+     "pass": true
+    }
+   ]
+  },
+  "roadside": {
+   "source": "public/textures/foliage/roadside-atlas.png",
+   "output": "public/textures/foliage/roadside-atlas.ktx2",
+   "colour": "srgb",
+   "flipY": true,
+   "shipped": true,
+   "chosen": "UASTC level 2, RDO lambda 1, zstd 19",
+   "reason": null,
+   "tried": [
+    {
+     "label": "UASTC level 2, RDO lambda 1, zstd 19",
+     "command": "basisu -uastc -uastc_level 2 -uastc_rdo_l 1 -uastc_rdo_m -ktx2_zstandard_level 19 -ktx2 -mipmap -mip_clamp -mip_filter box -y_flip -file <public/textures/foliage/roadside-atlas.png as PNG> -output_file public/textures/foliage/roadside-atlas.ktx2",
+     "encodeMs": 3272,
+     "mode": "uastc",
+     "bytes": 194365,
+     "sourceBytes": 277971,
+     "fileRatio": 0.6992276172694274,
+     "psnr": 46.78639383866496,
+     "channels": 4,
+     "levels": 11,
+     "srgb": true,
+     "gpuBytesLevel0": {
+      "rgba8": 2097152,
+      "bc7": 524288,
+      "astc4x4": 524288
+     },
+     "gpuBytesWithMips": {
+      "rgba8": 2796203,
+      "compressed": 699051
+     },
+     "checks": {
+      "container": true,
+      "size": true,
+      "mips": true,
+      "colour": true,
+      "gpu": true,
+      "file": true,
+      "psnr": true
+     },
+     "pass": true
+    }
+   ]
+  }
+ }
+}

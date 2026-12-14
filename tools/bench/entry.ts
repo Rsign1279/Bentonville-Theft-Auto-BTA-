@@ -29,6 +29,7 @@ export {VehicleBeams} from '../../src/world/vehicleBeams';
 export {installSquareWinterLights} from '../../src/world/squareWinterLights';
 export {applyExposure,REFLECTION_EXCLUDED_LAYER,WetPuddles} from '../../src/core/remasterRendering';
 export {getGraphicsProfile,realismBudget} from '../../src/core/graphics';
+export {setCompressedTextures} from '../../src/core/compressedTextures';
 export {waterBodies,waterBodyAt} from '../../src/systems/waterBodies';
 export {waterGeometry,waterMeshOrigin} from '../../src/world/waterSurfaces';
 export {RegionalLife} from '../../src/world/regionalLife';

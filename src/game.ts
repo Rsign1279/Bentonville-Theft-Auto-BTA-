@@ -5,6 +5,7 @@ import {Loop} from './core/loop';
 import {FollowCamera,type CameraSubject} from './core/followCamera';
 import {RenderMotion} from './core/renderMotion';
 import {ContactShadows} from './core/contactShadows';
+import {setCompressedTextures} from './core/compressedTextures';
 import {AdaptiveResolution,getGraphicsProfile,graphicsDefaults,isGraphicsPreset,realismBudget,saveGraphicsPreset,type GraphicsPreset,type Quality,type RealismBudget} from './core/graphics';
 import type {ContractKind,LocalProbeHook,RealismContext,SkinnedActorsHook,SolidSpec,VehicleBodiesHook,WaterDetailTarget,
   WorldContext,WorldModule,WorldModuleFactory,WorldModuleName,WorldStats} from './core/realismHooks';
@@ -105,6 +106,8 @@ const scene=new T.Scene(),camera=new T.PerspectiveCamera(59,1,.07,2400);
 camera.layers.enable(REFLECTION_EXCLUDED_LAYER);
 const renderer=new T.WebGLRenderer({canvas,antialias:false,alpha:false,powerPreference:'high-performance'});
 const graphics=graphicsDefaults(renderer.getContext());
+// Round seven: High/Ultra may load .ktx2 file textures; decided before the world builds its foliage.
+setCompressedTextures(renderer,realismBudget(graphics.preset,graphics.software,graphics.legacyQuery),import.meta.env.BASE_URL);
 const parameters=new URLSearchParams(location.search);
 const contractReplay=parameters.has('contractReplay');
 const inspect=parameters.has('verify')&&!contractReplay;
@@ -884,6 +887,7 @@ function attachRealism(){
 }
 function applyRealism(next:RealismBudget){
   realism=next;
+  setCompressedTextures(renderer,next,import.meta.env.BASE_URL);
   // Low keeps no round-three solid, even during the 30 s before the modules are disposed.
   if(next.tier===0)for(const set of worldSolids.values())for(const solid of [...set])solid.remove();
   impactCues.setBudget(next);
