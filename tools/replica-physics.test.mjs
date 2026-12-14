@@ -273,6 +273,27 @@ test('Auto Low culls off-camera landmark cells and restores the complete landmar
   assert.equal(landmark.geometry.drawRange.count,2*block.index.count);
 });
 
+test('Auto Low skips fully offscreen triangles inside a shared building cell',()=>{
+  const scene=new Group();
+  const block=new BoxGeometry(2,2,2,8,8,8);
+  const mesh=new Mesh(mergeGeometries([
+    block.clone().translate(8,40,-31),block.clone().translate(33,40,-31),block.clone().translate(8,40,-84),
+  ]),new MeshStandardMaterial());
+  scene.add(mesh);
+  const camera=new PerspectiveCamera(35,1,.07,1000);
+  camera.position.set(8,41,0);camera.lookAt(8,41,-84);
+  const renderer=new ReplicaSoftwareScenery(),tiles=[scene];
+  renderer.prepare(scene);
+  renderer.update(camera,tiles,180,true);
+  assert.equal(mesh.geometry.drawRange.count,2*block.index.count);
+  for(let i=0;i<mesh.geometry.drawRange.count;i++){
+    const vertex=mesh.geometry.index.getX(i);
+    assert.ok(mesh.geometry.attributes.position.getX(vertex)<10,'the in-frame geometry stays intact');
+  }
+  renderer.update(camera,tiles,180,false);
+  assert.equal(mesh.geometry.drawRange.count,3*block.index.count,'richer presets retain their original cell contents');
+});
+
 test('rich aerial views keep visible roof cells beyond the street scenery radius',()=>{
   const scene=new Group();
   const block=new BoxGeometry(2,2,2,8,8,8);

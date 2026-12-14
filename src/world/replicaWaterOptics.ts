@@ -368,38 +368,42 @@ export class ReplicaWaterOptics {
     if (!(camera instanceof PerspectiveCamera)) return;
     const now = performance.now();
     if (now < this.nextFrame) return;
+    let next: Mirror | undefined;
     for (const mirror of this.mirrors) {
-      const plane = mirror.profile?.plane;
-      if (!plane) continue;
+      if (!mirror.profile?.plane) continue;
       const moved = mirror.eye.distanceToSquared(camera.position) > 1.2 ** 2;
       const turned = mirror.forward.dot(this.forward) < .992;
       if (mirror.weight.value > 0 && (now < mirror.nextCapture || (!moved && !turned && now - mirror.nextCapture < 760))) continue;
-      this.nextFrame = now + 70;
-      mirror.nextCapture = now + (this.tier === 3 ? 215 : 305);
-      const type = renderer.extensions.has('EXT_color_buffer_float') ? HalfFloatType : UnsignedByteType;
-      const planar = mirror.planar ??= new WaterPlanarReflection(this.tier === 3 ? .37 : .28, .003, type);
-      const ok = planar.capture(renderer, scene, camera, plane.point.y, () => {
-        const hidden: Mesh[] = [];
-        for (const {submergedSurfaces} of this.active) for (const source of submergedSurfaces) if (source.visible) {
-          source.visible = false;
-          hidden.push(source);
-        }
-        const refresh = renderer.shadowMap.needsUpdate;
-        renderer.shadowMap.needsUpdate = false;
-        return () => {
-          for (const source of hidden) source.visible = true;
-          renderer.shadowMap.needsUpdate = refresh;
-        };
-      });
-      if (ok) {
-        mirror.eye.copy(camera.position);
-        mirror.forward.copy(this.forward);
-        mirror.texture.value = planar.target.texture;
-        mirror.matrix.value.copy(planar.matrix);
-        mirror.level.value = plane.point.y;
-        mirror.weight.value = .96;
+      // A slow frame can make both planes due again. Serve the one waiting
+      // longest so the first basin does not repeatedly starve the second.
+      if (!next || mirror.nextCapture < next.nextCapture) next = mirror;
+    }
+    const plane = next?.profile?.plane;
+    if (!next || !plane) return;
+    this.nextFrame = now + 70;
+    next.nextCapture = now + (this.tier === 3 ? 215 : 305);
+    const type = renderer.extensions.has('EXT_color_buffer_float') ? HalfFloatType : UnsignedByteType;
+    const planar = next.planar ??= new WaterPlanarReflection(this.tier === 3 ? .37 : .28, .003, type);
+    const ok = planar.capture(renderer, scene, camera, plane.point.y, () => {
+      const hidden: Mesh[] = [];
+      for (const {submergedSurfaces} of this.active) for (const source of submergedSurfaces) if (source.visible) {
+        source.visible = false;
+        hidden.push(source);
       }
-      break;
+      const refresh = renderer.shadowMap.needsUpdate;
+      renderer.shadowMap.needsUpdate = false;
+      return () => {
+        for (const source of hidden) source.visible = true;
+        renderer.shadowMap.needsUpdate = refresh;
+      };
+    });
+    if (ok) {
+      next.eye.copy(camera.position);
+      next.forward.copy(this.forward);
+      next.texture.value = planar.target.texture;
+      next.matrix.value.copy(planar.matrix);
+      next.level.value = plane.point.y;
+      next.weight.value = .96;
     }
   }
 

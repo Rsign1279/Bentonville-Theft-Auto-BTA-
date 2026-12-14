@@ -139,8 +139,10 @@ export function buildXnaApron(): Group {
   const geometry = new BoxGeometry();
   const matrix = new Matrix4();
   const fill = (color: number, pieces: readonly Primitive[], emissive = 0x000000, depth = 0, finish?:AirfieldFinish) => {
+    // Use constant depth units to order paint above pavement without
+    // pulling the sloped camera projection forward into parked planes.
     const material = new MeshStandardMaterial({ color, roughness: .93, emissive, emissiveIntensity: .35,
-      polygonOffset:depth!==0,polygonOffsetFactor:depth,polygonOffsetUnits:depth });
+      polygonOffset:depth!==0,polygonOffsetUnits:depth });
     if(finish)finishApron(material,finish);
     const mesh = new InstancedMesh(geometry, material, pieces.length);
     for (const [index, [px, py, pz, width, height, length]] of pieces.entries()) {

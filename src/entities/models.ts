@@ -6,7 +6,7 @@ import {lookControls} from '../core/lookControls';
 import {sunState} from '../core/sunState';
 import {skyReflective} from '../core/skyEnvironment';
 import {pedHeadGeometry,pedTorsoGeometry} from './pedestrianGeometry';
-import {createCompactVehicleShell,createVehicleShell,type VehicleShellKind} from './vehicleShells';
+import {createCompactVehicleShell,createVehicleShell,vehicleShellKinds,type VehicleShellKind} from './vehicleShells';
 import {createAircraftGeometry,type AirframeLevel} from './aircraftGeometry';
 import type {SkinnedActorsHook,VehicleBodiesHook} from '../core/realismHooks';
 type Shape='box'|'cloth'|'shell'|'round'|'wheel'|'roadWheel'|'ring'|'lamp'|'coachwork'|'glass'|'sleeve'|'pedHead'|'pedTorso';
@@ -479,16 +479,40 @@ export class Models {
     this.writePart(modeled,tint);
     return level;
   }
-  compactRoadBody(kind:VehicleShellKind,tint:number,occupied:boolean){
-    if(!this.replica)return false;
-    const eye=this.actorDetail?.eye;
-    if(eye&&!occupied&&eye.distanceToSquared(this.root.position)>(this.software?34**2:73**2))return false;
+  private prepareCompactRoadBody(kind:VehicleShellKind){
     let modeled=this.compactRoadBodies.get(kind);
     if(!modeled){
       const material=this.compactRoadMaterial??=moldedTransportMaterial(this.software,false);
       modeled=this.transportBatch(createCompactVehicleShell(kind),material,48,`Street body ${kind}`);
       this.compactRoadBodies.set(kind,modeled);
     }
+    return modeled;
+  }
+  async prewarmReplicaRoadBodies(renderer:T.WebGLRenderer,camera:T.Camera){
+    for(const kind of vehicleShellKinds)this.prepareCompactRoadBody(kind);
+    // All compact bodies share the same material and attribute layout. Finish
+    // Three's existing link diagnostics and uniform reflection before play.
+    const context=renderer.getContext();
+    if(context.isContextLost())return;
+    const previous=new Set(renderer.info.programs??[]);
+    renderer.compile(this.prepareCompactRoadBody('Courier').mesh,camera,this.scene);
+    const parallel=context.getExtension('KHR_parallel_shader_compile');
+    if(!parallel)return;
+    const programs=(renderer.info.programs??[]).filter(program=>!previous.has(program));
+    const deadline=performance.now()+1500;
+    while(!context.isContextLost()&&performance.now()<deadline){
+      if(programs.every(program=>context.getProgramParameter(program.program,parallel.COMPLETION_STATUS_KHR))){
+        for(const program of programs)program.getUniforms();
+        return;
+      }
+      await new Promise<void>(resolve=>setTimeout(resolve,16));
+    }
+  }
+  compactRoadBody(kind:VehicleShellKind,tint:number,occupied:boolean){
+    if(!this.replica)return false;
+    const eye=this.actorDetail?.eye;
+    if(eye&&!occupied&&eye.distanceToSquared(this.root.position)>(this.software?34**2:73**2))return false;
+    const modeled=this.prepareCompactRoadBody(kind);
     if(modeled.mesh.geometry.instanceCount>=modeled.transforms.count)return false;
     this.mx.copy(this.root.matrix);
     this.writePart(modeled,tint);

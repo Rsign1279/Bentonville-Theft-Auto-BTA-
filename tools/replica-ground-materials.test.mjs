@@ -158,12 +158,12 @@ test('flight-height material preserves local photo contours and leaves Low shade
     return {tile,ground};
   });
   const low=tiles.map(({ground})=>({key:ground.material.customProgramCacheKey(),source:shaderFor(ground).fragmentShader}));
-  assert.ok(low.every(({source,key})=>!source.includes('photoContour')&&key.startsWith('replica-ground-v4')));
+  assert.ok(low.every(({source,key})=>!source.includes('fineSurvey')&&key.startsWith('replica-ground-v4')));
   app.setSoftwareProfile(false,tiles.map(({tile})=>tile));
   for(const {ground,tile} of tiles){
     const shader=shaderFor(ground).fragmentShader;
-    assert.match(shader,/classColor-softArchive/);
-    assert.match(shader,/surveyAlbedo,coverLift/);
+    assert.match(shader,/classLight-softLight/);
+    assert.match(shader,/diffuseColor\.rgb \*= 1\.0 \+ coverLift \* \(fineSurvey/);
     assert.match(shader,/grainView/);
     assert.match(shader,/photoDetail\*coverLift/);
     assert.deepEqual(tile.children,[ground]);
@@ -174,7 +174,7 @@ test('flight-height material preserves local photo contours and leaves Low shade
   proceduralTile.add(procedural);
   app.prepare(proceduralTile,'near');
   app.setSoftwareProfile(false,[proceduralTile]);
-  assert.doesNotMatch(shaderFor(procedural).fragmentShader,/surveyAlbedo|vMapUv,1\.84/);
+  assert.doesNotMatch(shaderFor(procedural).fragmentShader,/fineSurvey|vMapUv,1\.84/);
   app.dispose();
 });
 

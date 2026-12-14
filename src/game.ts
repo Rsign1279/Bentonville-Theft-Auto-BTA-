@@ -3041,6 +3041,11 @@ physicsReady.then(async ready=>{
     return {x:next.x,y:city.walkableHeight(next.x,next.z,y+.31),z:next.z};
   });
   for(const guard of ambientPatrols)guard.y=city.walkableHeight(guard.x,guard.z);
+  if(replica&&graphics.software&&graphicsPreset==='low'){
+    applyExposure(renderer,weather.hour,weather.wet);
+    await models.prewarmReplicaRoadBodies(renderer,camera)
+      .catch(error=>console.warn('Could not prepare replica vehicle shaders before play',error));
+  }
   ui.completeStartup(true,!!readSave());loop.start();
   const join=joinCodeFromLocation(location.search);
   if(join&&onlineConfigured)openOnline(join);

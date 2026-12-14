@@ -312,9 +312,14 @@ test('Crystal-type stepped basins use independent mirrors across a flyover', t =
   optics.prepare(tile,'near');
   optics.update([{scene:tile}],1,camera,3,6,appearance,true);
   optics.capture(renderer,scene,camera);
-  now += 83;
+  now += 1200;
   optics.capture(renderer,scene,camera);
-  assert.deepEqual(levels.sort((a,b)=>a-b),[11,15]);
+  assert.deepEqual([...levels].sort((a,b)=>a-b),[11,15],'the first reflection cannot starve the second on slow frames');
+  now += 1200;
+  optics.capture(renderer,scene,camera);
+  now += 1200;
+  optics.capture(renderer,scene,camera);
+  assert.deepEqual(levels.slice(2),levels.slice(0,2),'oldest capture goes first when both reflections are stale');
   const shaderFor = mesh => {
     const shader = {vertexShader:'#include <common>\n#include <worldpos_vertex>',fragmentShader:'#include <common>\n#include <opaque_fragment>',uniforms:{}};
     mesh.material.onBeforeCompile(shader);

@@ -105,6 +105,57 @@ test('two planes at the same distance share one batch and compact road models st
   assert.equal(new Models(new Scene(), true).compactRoadBody('GT', 0x481c12, true), false);
 });
 
+test('prewarmed software road shells keep their existing positions, style and hidden state',async()=>{
+  const scene=new Scene(),models=new Models(scene,true,true),camera={};
+  let checked=0,polls=0;
+  const previous={getUniforms(){assert.fail('only the new program needs its first-use checks');}};
+  const program={getUniforms(){checked++;}};
+  const renderer={
+    info:{programs:[previous]},
+    getContext:()=>({isContextLost:()=>false,getExtension:()=>({COMPLETION_STATUS_KHR:0x91B1}),
+      getProgramParameter:()=>++polls>=2}),
+    compile(mesh,eye,targetScene){
+      assert.equal(mesh,scene.getObjectByName('Street body Courier'));
+      assert.equal(eye,camera);
+      assert.equal(targetScene,scene);
+      assert.equal(mesh.visible,false);
+      this.info.programs.push(program);
+    },
+  };
+  await models.prewarmReplicaRoadBodies(renderer,camera);
+  assert.equal(checked,1);
+  assert.equal(polls,2);
+  const representative=scene.getObjectByName('Street body Courier');
+  for(const kind of vehicleShellKinds){
+    const mesh=scene.getObjectByName(`Street body ${kind}`), source=createCompactVehicleShell(kind);
+    assert.equal(mesh.material,representative.material);
+    assert.deepEqual(Object.keys(mesh.geometry.attributes),Object.keys(representative.geometry.attributes));
+    assert.equal(mesh.visible,false);
+    assert.equal(mesh.geometry.instanceCount,0);
+    assert.deepEqual(mesh.geometry.attributes.position.array,source.attributes.position.array);
+    assert.deepEqual(mesh.geometry.attributes.surfaceStyle.array,source.attributes.surfaceStyle.array);
+    assert.deepEqual(mesh.geometry.index.array,source.index.array);
+    source.dispose();
+  }
+  models.begin();models.at(10,0,0,0);
+  assert.equal(models.compactRoadBody('GT',0x481c12,true),true);
+  models.finish();
+  assert.equal(scene.getObjectByName('Street body GT').geometry.instanceCount,1);
+});
+
+test('vehicle warm-up releases the startup path when the graphics context is lost',async()=>{
+  const models=new Models(new Scene(),true,true);
+  let contextLost=false;
+  const renderer={
+    info:{programs:[]},
+    getContext:()=>({isContextLost:()=>contextLost,getExtension:()=>({COMPLETION_STATUS_KHR:0x91B1}),
+      getProgramParameter:()=>{contextLost=true;return false;}}),
+    compile(){this.info.programs.push({getUniforms(){assert.fail('a lost shader is never queried');}});},
+  };
+  await models.prewarmReplicaRoadBodies(renderer,{});
+  assert.equal(contextLost,true);
+});
+
 test('parked vehicle finish updates keep stream suppression indices and unrelated finishes intact', () => {
   const shared = new BoxGeometry();
   const paint = new MeshStandardMaterial({ name: 'Vehicle cranberry', roughness: .84 });

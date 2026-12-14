@@ -1,12 +1,16 @@
 import { Box3, BufferAttribute, BufferGeometry, Camera, DynamicDrawUsage, Frustum, Group, InstancedMesh, Matrix4, Mesh, Vector3 } from 'three';
 
 const cellWidth = 48;
+const clipCellWidth = cellWidth / 2;
 const largeMesh = 192;
 const retainedGroups = new Set(['terrain', 'water', 'streetscape', 'markings', 'parked']);
 const reuseTravelSquared = 1.25 ** 2;
 const reuseHeadingCosine = Math.cos(Math.PI / 144);
 type Indices = Uint8Array | Uint16Array | Uint32Array;
-type Cell = { bounds: Box3; indices: Indices; visible: boolean };
+type ClipCell = { bounds: Box3; indices: Indices; visible: boolean };
+type Cell = ClipCell & { clips?: ClipCell[] };
+type GeometryCell = { bounds: Box3; entries: number[] };
+type GeometryParent = GeometryCell & { clips?: Map<number,GeometryCell> };
 type VisibleMesh = {
   mesh: Mesh;
   cells: Cell[];
@@ -39,25 +43,38 @@ export class ReplicaSoftwareScenery {
           source.drawRange.start !== 0 || source.drawRange.count !== Infinity) return;
       const indices = sourceIndex.array;
       if (!(indices instanceof Uint8Array || indices instanceof Uint16Array || indices instanceof Uint32Array)) return;
-      const cells = new Map<string, { bounds: Box3; entries: number[] }>();
+      const landmark=node.userData.group==='landmarks';
+      const clipOpaque=!landmark && (Array.isArray(node.material)?node.material:[node.material])
+        .every(material=>!material.transparent && material.depthWrite);
+      const cells = new Map<string,GeometryParent>();
       for (let i = 0; i < indices.length; i += 3) {
         const a = indices[i], b = indices[i + 1], c = indices[i + 2];
         pointA.fromBufferAttribute(positions, a).applyMatrix4(node.matrixWorld);
         pointB.fromBufferAttribute(positions, b).applyMatrix4(node.matrixWorld);
         pointC.fromBufferAttribute(positions, c).applyMatrix4(node.matrixWorld);
-        const x = Math.floor((pointA.x + pointB.x + pointC.x) / (3 * cellWidth));
-        const z = Math.floor((pointA.z + pointB.z + pointC.z) / (3 * cellWidth));
+        const sumX=pointA.x+pointB.x+pointC.x, sumZ=pointA.z+pointB.z+pointC.z;
+        const x=Math.floor(sumX/(3*cellWidth)), z=Math.floor(sumZ/(3*cellWidth));
         const key = `${x}_${z}`;
-        const cell = cells.get(key) ?? { bounds: new Box3(), entries: [] };
+        const cell:GeometryParent = cells.get(key) ?? { bounds: new Box3(), entries: [] };
         cell.bounds.expandByPoint(pointA).expandByPoint(pointB).expandByPoint(pointC);
         cell.entries.push(a, b, c);
+        if(clipOpaque){
+          const quadrant=(Math.floor(sumX/(3*clipCellWidth))-2*x)*2+Math.floor(sumZ/(3*clipCellWidth))-2*z;
+          const clips=cell.clips??=new Map();
+          const clip=clips.get(quadrant)??{bounds:new Box3(),entries:[]};
+          clip.bounds.expandByPoint(pointA).expandByPoint(pointB).expandByPoint(pointC);
+          clip.entries.push(a,b,c);
+          clips.set(quadrant,clip);
+        }
         cells.set(key, cell);
       }
       if (cells.size <= 1) return;
       const arrayType = indices.constructor as Uint32ArrayConstructor | Uint16ArrayConstructor | Uint8ArrayConstructor;
-      const landmark=node.userData.group==='landmarks';
-      const cellBuffers = [...cells.values()].map(({ bounds, entries }) => ({
+      const cellBuffers = [...cells.values()].map(({ bounds, entries, clips }) => ({
         bounds: bounds.expandByScalar(landmark?12:6), indices: new arrayType(entries), visible: true,
+        ...(clips&&clips.size>1?{clips:[...clips.values()].map(clip=>({
+          bounds:clip.bounds.expandByScalar(6),indices:new arrayType(clip.entries),visible:true,
+        }))}:{}),
       }));
       const drawIndices = indices.slice();
       const index = new BufferAttribute(drawIndices, 1).setUsage(DynamicDrawUsage);
@@ -80,6 +97,7 @@ export class ReplicaSoftwareScenery {
         (current[12]-previous[12])**2+(current[13]-previous[13])**2+(current[14]-previous[14])**2<reuseTravelSquared &&
         current[8]*previous[8]+current[9]*previous[9]+current[10]*previous[10]>reuseHeadingCosine &&
         current[4]*previous[4]+current[5]*previous[5]+current[6]*previous[6]>reuseHeadingCosine) return;
+    const clipModeChanged=!!this.lastScenes!==compactLow;
     this.lastScenes=compactLow?scenes:undefined;
     this.lastReach=reach;
     if(compactLow){
@@ -92,7 +110,7 @@ export class ReplicaSoftwareScenery {
     const detail = compactLow ? Math.max(108, reach*.65) : Math.max(120, reach*.76);
     for (const tile of scenes) {
       for (const { mesh, cells, index, drawIndices, landmark } of this.tiles.get(tile) ?? []) {
-        let changed = false;
+        let changed = clipModeChanged;
         let count = 0;
         for (const cell of cells) {
           const { min, max } = cell.bounds;
@@ -105,7 +123,17 @@ export class ReplicaSoftwareScenery {
             dx * dx + dz * dz <= limit * limit && this.frustum.intersectsBox(cell.bounds);
           changed ||= cell.visible !== visible;
           cell.visible = visible;
-          if (visible) count += cell.indices.length;
+          if (!visible) continue;
+          if(compactLow&&cell.clips){
+            // The parent still selects the original reach. Tight bounds below
+            // it only reject triangles wholly outside the low camera frustum.
+            for (const clip of cell.clips) {
+              const inView=this.frustum.intersectsBox(clip.bounds);
+              changed ||= clip.visible!==inView;
+              clip.visible=inView;
+              if(inView)count+=clip.indices.length;
+            }
+          } else count += cell.indices.length;
         }
         if (!changed) continue;
         mesh.geometry.setDrawRange(0, count);
@@ -114,8 +142,16 @@ export class ReplicaSoftwareScenery {
         let offset = 0;
         for (const cell of cells) {
           if (!cell.visible) continue;
-          drawIndices.set(cell.indices, offset);
-          offset += cell.indices.length;
+          if(compactLow&&cell.clips){
+            for(const clip of cell.clips){
+              if(!clip.visible)continue;
+              drawIndices.set(clip.indices,offset);
+              offset+=clip.indices.length;
+            }
+          }else{
+            drawIndices.set(cell.indices, offset);
+            offset += cell.indices.length;
+          }
         }
         index.clearUpdateRanges();
         index.addUpdateRange(0, count);

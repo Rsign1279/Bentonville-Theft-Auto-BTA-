@@ -8,11 +8,11 @@ const {outputFiles:[bundle]}=await build({
     export {default as RAPIER} from '@dimforge/rapier3d-compat';
     export {SolidWorld} from './src/world/solidWorld';
     export {buildReplicaAirfieldDetail,airsideBuildings} from './src/world/replicaAirfieldDetail';
-    export {xnaApron,replicaAirfields,ReplicaAircraftFleet} from './src/world/replicaAirfields';
+    export {xnaApron,replicaAirfields,ReplicaAircraftFleet,buildXnaApron} from './src/world/replicaAirfields';
     export {AircraftCollision} from './src/systems/vehicleFlight';`,resolveDir:fileURLToPath(new URL('../',import.meta.url))},
   bundle:true,format:'esm',platform:'node',write:false,
 });
-const {RAPIER,SolidWorld,buildReplicaAirfieldDetail,airsideBuildings,xnaApron,replicaAirfields,ReplicaAircraftFleet,AircraftCollision}=
+const {RAPIER,SolidWorld,buildReplicaAirfieldDetail,airsideBuildings,xnaApron,replicaAirfields,ReplicaAircraftFleet,AircraftCollision,buildXnaApron}=
   await import('data:text/javascript;base64,'+Buffer.from(bundle.contents).toString('base64'));
 await RAPIER.init();
 
@@ -23,6 +23,10 @@ test('fictional XNA buildings and canopy are solid while the existing runway and
   assert.equal(group.children.length,5,'the original terminal and markings share five material batches');
   assert.ok(group.children.reduce((total,mesh)=>total+mesh.count,0)<950,'airport detail stays in the instanced triangle budget');
   assert.ok(group.getObjectByName('Airfield tinted glazing').count>60,'airside and landside glass are both represented');
+  const layeredSurfaces=[...group.children,...buildXnaApron().children].map(mesh=>mesh.material).filter(material=>material.polygonOffset);
+  assert.ok(layeredSurfaces.length>0);
+  assert.ok(layeredSurfaces.every(material=>material.depthTest&&material.polygonOffsetFactor===0&&material.polygonOffsetUnits<0),
+    'layered apron materials order surfaces without a slope bias that can mask aircraft');
   assert.ok(solids.counts.boxes>=12);
   assert.equal(solids.counts.driveable,0);
   const physics=new RAPIER.World({x:0,y:-9.81,z:0});

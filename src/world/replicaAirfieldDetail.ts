@@ -277,8 +277,10 @@ export function buildReplicaAirfieldDetail(solids: SolidWorld, x: number, level:
   const color = new Color();
   const batch = (label: string, parts: readonly Part[], roughness: number, metalness: number, depth = 0) => {
     if (!parts.length) return;
+    // Bias the coplanar markings by fixed depth units. A slope-based bias
+    // pulls pavement in front of aircraft at steep flyover angles.
     const material = new MeshStandardMaterial({roughness,metalness,polygonOffset:depth!==0,
-      polygonOffsetFactor:depth,polygonOffsetUnits:depth});
+      polygonOffsetUnits:depth});
     if(parts===surface) apronWeathering(material);
     const mesh = new InstancedMesh(geometry,material,parts.length);
     mesh.name = label;
