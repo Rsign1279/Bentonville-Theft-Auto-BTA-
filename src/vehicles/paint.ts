@@ -244,17 +244,23 @@ const softwareReflection=/* glsl */`
   float carEnamel = 1.0 - step(1.5, float(carS));
   float carChrome = max(1.0 - step(.5, abs(float(carS) - 4.0)), 1.0 - step(.5, abs(float(carS) - 23.0)));
   vec3 carReflected = inverseTransformDirection(reflect(-geometryViewDir, normal), viewMatrix);
-  float skyCoverage = smoothstep(-.09, .25, carReflected.y);
-  float skyAngle = clamp(carReflected.y, 0.0, 1.0);
-  vec3 reflectedSky = mix(carSkyHorizon, carSkyHorizon * vec3(.57,.71,.96), skyAngle);
-  float skyline = 1.0 - smoothstep(.01, .16 + carRough * .3, abs(carReflected.y + .035));
-  vec3 reflectedLocal = mix(carSkyGround * vec3(.13,.16,.15), reflectedSky, skyCoverage);
-  reflectedLocal *= 1.0 - skyline * .28;
-  float edge = pow(1.0 - clamp(dot(geometryViewDir, normal), 0.0, 1.0), 4.0);
-  vec3 finishTint = mix(vec3(1.0), mix(carAlbedo, vec3(.66), .52), carEnamel);
-  float finish = dot(vec3(carGlass, carEnamel, carChrome), vec3(.49,.37,.65));
+  float skyAngle = sqrt(max(0.0, carReflected.y));
+  vec3 reflectedSky = mix(carSkyHorizon, carSkyZenith, skyAngle * .92);
+  float carFacingSun = max(0.0, dot(carReflected, carSkySun));
+  float carGlint = pow(carFacingSun, mix(91.0, 7.5, carRough)) * (1.0 - carSkyNight);
+  reflectedSky += vec3(1.0, .82, .55) * carGlint * .64;
+  // Road and tree tones meet the sky at a broken, roughness-filtered horizon.
+  float crownHeight = .015 + .045 * sin(carReflected.x * 20.0 + carReflected.z * 8.0)
+    + .021 * cos(carReflected.z * 33.0);
+  float horizonWidth = .026 + carRough * .16;
+  float skyCoverage = smoothstep(crownHeight - horizonWidth, crownHeight + horizonWidth, carReflected.y);
+  vec3 roadBounce = carSkyGround * mix(vec3(.17,.17,.16),vec3(.135,.20,.124),smoothstep(-.50,.0,carReflected.y));
+  vec3 reflectedLocal = mix(roadBounce, reflectedSky, skyCoverage);
+  float edge = pow(1.0 - saturate(dot(geometryViewDir, normal)), 5.0);
+  vec3 finishTint = mix(vec3(1.0), mix(carAlbedo, vec3(.83), .57), carEnamel);
+  float finish = dot(vec3(carGlass, carEnamel, carChrome), vec3(.65,.43,.74));
   reflectedLight.indirectSpecular += reflectedLocal * finishTint * finish *
-    mix(.29,1.0,edge) * (1.0 - .45*carRough) * mix(1.0,.42,carSkyNight);
+    mix(.33,1.0,edge) * (1.0 - .45*carRough) * mix(1.0,.42,carSkyNight);
 `;
 
 function patch(material:T.MeshPhysicalMaterial,kind:CarMaterialKind,light?:VehicleBodiesContext['softwareLighting']){
@@ -286,9 +292,11 @@ function patch(material:T.MeshPhysicalMaterial,kind:CarMaterialKind,light?:Vehic
       .replace('#include <aomap_fragment>',(light?softwareReflection:'')+ambientOcclusion);
     if(light){
       shader.uniforms.carSkyHorizon={get value(){return light.horizon();}};
+      shader.uniforms.carSkyZenith={get value(){return light.zenith();}};
       shader.uniforms.carSkyGround={value:light.ground};
+      shader.uniforms.carSkySun={value:light.sun};
       shader.uniforms.carSkyNight={get value(){return light.night();}};
-      out='uniform vec3 carSkyHorizon, carSkyGround;\nuniform float carSkyNight;\n'+out;
+      out='uniform vec3 carSkyHorizon, carSkyZenith, carSkyGround, carSkySun;\nuniform float carSkyNight;\n'+out;
     }
     if(kind==='glass'){
       // Premultiplied output: the tint covers the interior by alpha, while
@@ -302,7 +310,7 @@ function patch(material:T.MeshPhysicalMaterial,kind:CarMaterialKind,light?:Vehic
     }
     shader.fragmentShader=out;
   };
-  material.customProgramCacheKey=()=>`bta-vehicle-${kind}-v2${light?'-hemisphere':''}`;
+  material.customProgramCacheKey=()=>`bta-vehicle-${kind}-v2${light?'-directional-sky':''}`;
 }
 
 /** The three shared materials. Created before their meshes join the scene, so the cascade patch chains onto them. */

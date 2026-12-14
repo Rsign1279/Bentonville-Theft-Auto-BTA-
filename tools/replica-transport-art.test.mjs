@@ -10,15 +10,33 @@ const { outputFiles: [bundle] } = await build({
       export { Models } from './src/entities/models';
       export { createCompactVehicleShell, createVehicleShell, vehicleShellKinds } from './src/entities/vehicleShells';
       export { applyReplicaParkedFinishes } from './src/world/replicaVehicleAppearance';
-      export { parkedCarGeometry, ReplicaParkedArtwork } from './src/world/replicaParkedArtwork';`,
+      export { parkedCarGeometry, parkedGroundPose, ReplicaParkedArtwork } from './src/world/replicaParkedArtwork';`,
     resolveDir: new URL('..', import.meta.url).pathname,
   },
   bundle: true, write: false, platform: 'node', format: 'esm',
 });
 const {
   BoxGeometry, Group, Matrix4, Mesh, MeshStandardMaterial, Scene, Vector3, Models,
-  createAircraftGeometry, createCompactVehicleShell, createVehicleShell, vehicleShellKinds, applyReplicaParkedFinishes, parkedCarGeometry, ReplicaParkedArtwork,
+  createAircraftGeometry, createCompactVehicleShell, createVehicleShell, vehicleShellKinds, applyReplicaParkedFinishes,
+  parkedCarGeometry, parkedGroundPose, ReplicaParkedArtwork,
 } = await import(`data:text/javascript;base64,${Buffer.from(bundle.contents).toString('base64')}`);
+
+test('parked street cars follow the support at all four wheel points and keep their authored position',()=>{
+  const actor={id:21,x:50,y:4.2,z:-14,yaw:.68,color:0x234567};
+  const floor=(x,z)=>actor.y-.28+(x-actor.x)*.017+(z-actor.z)*.032;
+  const width=1.78,length=4.19;
+  const pose=parkedGroundPose(actor,width,length,floor);
+  assert.ok(pose);
+  assert.equal(pose.elements[12],actor.x);
+  assert.equal(pose.elements[14],actor.z);
+  for(const side of [-1,1])for(const end of [-1,1]){
+    const world=new Vector3(side*.47*width,.004,end*.306*length).applyMatrix4(pose);
+    assert.ok(Math.abs(world.y-floor(world.x,world.z))<.003);
+  }
+  assert.equal(parkedGroundPose(actor,width,length,()=>undefined),undefined);
+  assert.equal(parkedGroundPose(actor,width,length,()=>actor.y+.35),undefined);
+  assert.equal(parkedGroundPose(actor,width,length,()=>actor.y-.41),undefined);
+});
 
 test('airframe LODs preserve the wing, nose and tail envelope within their triangle budgets', () => {
   const counts = new Map();
@@ -85,6 +103,68 @@ test('two planes at the same distance share one batch and compact road models st
   assert.equal(scene.getObjectByName('Street body GT').visible, false);
   assert.equal(scene.getObjectByName('Airframe medium').visible, false);
   assert.equal(new Models(new Scene(), true).compactRoadBody('GT', 0x481c12, true), false);
+});
+
+test('prewarmed software road shells keep their existing positions, style and hidden state',async()=>{
+  const scene=new Scene(),models=new Models(scene,true,true),camera={};
+  let checked=0,polls=0;
+  const previous={getUniforms(){assert.fail('only the new program needs its first-use checks');}};
+  const program={getUniforms(){checked++;}};
+  const renderer={
+    info:{programs:[previous]},
+    getContext:()=>({isContextLost:()=>false,getExtension:()=>({COMPLETION_STATUS_KHR:0x91B1}),
+      getProgramParameter:()=>++polls>=2}),
+    compile(mesh,eye,targetScene){
+      assert.equal(eye,camera);
+      assert.equal(targetScene,scene);
+      assert.equal(mesh.visible,false);
+      if(mesh===scene.getObjectByName('Street body Courier'))this.info.programs.push(program);
+    },
+  };
+  await models.prewarmReplicaLowShaders(renderer,camera);
+  assert.equal(checked,1);
+  assert.equal(polls,2);
+  const representative=scene.getObjectByName('Street body Courier');
+  for(const kind of vehicleShellKinds){
+    const mesh=scene.getObjectByName(`Street body ${kind}`), source=createCompactVehicleShell(kind);
+    assert.equal(mesh.material,representative.material);
+    assert.deepEqual(Object.keys(mesh.geometry.attributes),Object.keys(representative.geometry.attributes));
+    assert.equal(mesh.visible,false);
+    assert.equal(mesh.geometry.instanceCount,0);
+    assert.deepEqual(mesh.geometry.attributes.position.array,source.attributes.position.array);
+    assert.deepEqual(mesh.geometry.attributes.surfaceStyle.array,source.attributes.surfaceStyle.array);
+    assert.deepEqual(mesh.geometry.index.array,source.index.array);
+    source.dispose();
+  }
+  models.begin();models.at(10,0,0,0);
+  assert.equal(models.compactRoadBody('GT',0x481c12,true),true);
+  models.finish();
+  assert.equal(scene.getObjectByName('Street body GT').geometry.instanceCount,1);
+});
+
+test('vehicle warm-up releases the startup path when the graphics context is lost',async()=>{
+  const models=new Models(new Scene(),true,true);
+  let contextLost=false;
+  const renderer={
+    info:{programs:[]},
+    getContext:()=>({isContextLost:()=>contextLost,getExtension:()=>({COMPLETION_STATUS_KHR:0x91B1}),
+      getProgramParameter:()=>{contextLost=true;return false;}}),
+    compile(){this.info.programs.push({getUniforms(){assert.fail('a lost shader is never queried');}});},
+  };
+  await models.prewarmReplicaLowShaders(renderer,{});
+  assert.equal(contextLost,true);
+});
+
+test('startup also checks both new programs on renderers without parallel compilation',async()=>{
+  const models=new Models(new Scene(),true,true),training=new Group(),primed=[];
+  const renderer={
+    info:{programs:[]},
+    getContext:()=>({isContextLost:()=>false,getExtension:()=>null}),
+    compile(object){this.info.programs.push({getUniforms(){primed.push(object.name);}});},
+  };
+  training.name='Training props';
+  await models.prewarmReplicaLowShaders(renderer,{},training);
+  assert.deepEqual(primed,['Street body Courier','Training props']);
 });
 
 test('parked vehicle finish updates keep stream suppression indices and unrelated finishes intact', () => {

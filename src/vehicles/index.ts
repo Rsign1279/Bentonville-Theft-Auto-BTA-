@@ -23,19 +23,17 @@ const patrolDark=0x263747;
 /** Layer the camera draws but reflection passes skip (remasterRendering's REFLECTION_EXCLUDED_LAYER). */
 const noReflectionLayer=1;
 
-/**
- * Round three: a tight ambient-occlusion pad under each glb car, darkest
- * between the wheels, so a car sits on the road instead of hovering over the
- * game's wide soft contact blob. One instanced draw for all cars.
- */
+/** Underbody occlusion and the four tire contacts share an instanced footprint. */
 function occlusionTexture(){
   const w=64,h=128,data=new Uint8Array(w*h*4);
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){
-    // rounded box distance in the unit square, 0 inside the core, 1 at the edge
     const u=Math.abs((x+.5)/(w/2)-1),v=Math.abs((y+.5)/(h/2)-1);
-    const qx=Math.max(0,(u-.42)/.58),qy=Math.max(0,(v-.62)/.38);
+    const qx=Math.max(0,(u-.32)/.68),qy=Math.max(0,(v-.53)/.47);
     const d=Math.min(1,Math.hypot(qx,qy));
-    data[(y*w+x)*4+3]=Math.round(Math.pow(1-d,1.4)*.9*255);
+    const body=Math.pow(1-d,1.6)*.71;
+    const dx=(u-.78)/.16,dy=(v-.61)/.17;
+    const contact=.86*Math.max(0,1-dx*dx-dy*dy)**2;
+    data[(y*w+x)*4+3]=Math.round(Math.max(body,contact)*255);
   }
   const texture=new T.DataTexture(data,w,h,T.RGBAFormat);
   texture.magFilter=texture.minFilter=T.LinearFilter;

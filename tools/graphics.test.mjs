@@ -43,17 +43,22 @@ test('software adaptive resolution begins with the current scale and stays in it
   assert.equal(adaptive.reset(1), .55);
 });
 
-test('replica software Ultra gets a small ambient rig pool while Auto Low and legacy get no assets',()=>{
+test('replica software High and Ultra get bounded ambient rigs while Auto Low and legacy get no assets',()=>{
   const software=realismBudget('ultra',true,false);
   const crowd=characterBudget(software,'ultra',true,false,true);
-  assert.equal(crowd.characters.slots,5);
-  assert.equal(crowd.characters.lod0,2);
+  assert.equal(crowd.characters.slots,8);
+  assert.equal(crowd.characters.lod0,4);
+  assert.equal(crowd.characters.lod1Range,62);
   assert.equal(crowd.characters.ragdolls,0);
   assert.equal(crowd.characters.castShadows,false);
   assert.equal(crowd.probe.size,0);
   assert.equal(crowd.vehicles.lod1,0);
   assert.equal(characterBudget(software,'low',true,false,true),software);
-  assert.equal(characterBudget(software,'high',true,false,true),software);
+  assert.equal(characterBudget(software,'medium',true,false,true),software);
+  const high=characterBudget(software,'high',true,false,true);
+  assert.equal(high.characters.slots,5);
+  assert.equal(high.characters.lod0,2);
+  assert.equal(high.characters.ragdolls,0);
   assert.equal(characterBudget(software,'ultra',true,true,true),software);
   assert.equal(characterBudget(software,'ultra',true,false,false),software);
   const hardware=realismBudget('ultra',false,false);
@@ -67,7 +72,12 @@ test('replica software High and Ultra permit a bounded moving fleet without chan
   assert.equal(fleet.vehicles.lod1,8);
   assert.equal(fleet.vehicles.castShadows,false);
   assert.equal(fleet.probe.size,0);
-  assert.equal(vehicleBudget(software,'ultra',true,false,true),fleet);
+  const ultra=vehicleBudget(software,'ultra',true,false,true);
+  assert.equal(ultra.vehicles.lod0,4);
+  assert.equal(ultra.vehicles.lod0Range,37);
+  assert.equal(ultra.vehicles.lod1,10);
+  assert.equal(ultra.vehicles.castShadows,false);
+  assert.equal(ultra.probe.size,0);
   assert.equal(vehicleBudget(software,'medium',true,false,true),software);
   assert.equal(vehicleBudget(software,'low',true,false,true),software);
   assert.equal(vehicleBudget(software,'ultra',true,true,true),software);

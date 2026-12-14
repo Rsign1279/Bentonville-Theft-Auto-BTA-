@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { BufferGeometry, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, PlaneGeometry, RepeatWrapping, ShaderLib, Texture } from 'three';
+import { BufferGeometry, Float32BufferAttribute, Group, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, RepeatWrapping, ShaderLib, Texture } from 'three';
 
 const { outputFiles:[bundle] }=await build({
   stdin:{contents:`export * from './src/world/replicaBuildingArt.ts';
@@ -162,7 +162,48 @@ test('Crystal Bridges keeps its glass and modeled profiles when masonry and copp
   assert.equal(base.geometry.getAttribute('position'),wallPositions);
   assert.equal(roof.geometry.getAttribute('position'),roofPositions);
   assert.equal(glass.material,glazing);
+  const shader={uniforms:{},vertexShader:ShaderLib.standard.vertexShader,fragmentShader:ShaderLib.standard.fragmentShader};
+  glass.material.onBeforeCompile(shader,{});
+  assert.match(shader.fragmentShader,/canopyReflection/);
+  assert.equal(glass.material.roughness,.29);
   assert.equal(unrelated.material.map,null);
+});
+
+test('rich façade joinery fits complete wall apertures behind raised sills and clears mapped doors',()=>{
+  const tile=new Group(),chart=new PlaneGeometry(8,6);
+  const uv=chart.getAttribute('uv');
+  for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*2,(1-uv.getY(i))*2);
+  const wall=tileSurface('buildings','Facade and footing',repeatMap(),0xcaa171,chart);
+  wall.position.y=3;
+  tile.add(wall);
+  const original=wall.geometry.getAttribute('position');
+  const doors=[{id:700,kind:'shop',point:[-2,0,.13],normal:[0,1],width:1.10}];
+  enhanceReplicaBuildings(tile,'near',true,false,doors);
+  assert.equal(tile.getObjectByName('Replica facade joinery'),undefined);
+  setReplicaBuildingDetail(tile,true);
+  const group=tile.getObjectByName('Replica facade joinery');
+  const [frames,panes]=group.children;
+  assert.equal(panes.count,3,'complete supported bays survive outside the mapped ground-floor door');
+  assert.ok(frames.count>=panes.count*5&&frames.count<=panes.count*8);
+  assert.equal(wall.geometry.getAttribute('position'),original);
+  const mat=new Matrix4();
+  for(let i=0;i<panes.count;i++){
+    panes.getMatrixAt(i,mat);
+    const [x,y,z]=mat.elements.slice(12,15);
+    assert.ok(Math.abs(z-.027)<.001);
+    assert.ok(Math.abs(x+2)>1||y>3,'pane stays off the ground-floor door');
+  }
+  frames.getMatrixAt(3,mat);
+  assert.ok(mat.elements[14]>.075,'the sill projects beyond the pane');
+  const shader={uniforms:{},vertexShader:ShaderLib.basic.vertexShader,fragmentShader:ShaderLib.basic.fragmentShader};
+  panes.material.onBeforeCompile(shader,{});
+  assert.match(shader.fragmentShader,/reflect\(-view,replicaWindowNormal\)/);
+  assert.match(shader.fragmentShader,/replicaPaneUV-clamp/);
+  setReplicaBuildingDetail(tile,false);
+  assert.equal(group.visible,false);
+  setReplicaBuildingDetail(tile,true);
+  assert.equal(tile.getObjectByName('Replica facade joinery'),group);
+  assert.equal(group.visible,true);
 });
 
 test('pinned Square tile contains the mapped roof, repeat wall and preserved authored fronts',async t=>{

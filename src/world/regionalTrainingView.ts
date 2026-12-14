@@ -37,6 +37,14 @@ export class RegionalTrainingView {
     scene.add(this.root)
   }
 
+  /** Allocate the eventual color attribute without activating the practice site. */
+  prepareShaderMeshes() {
+    for (const mesh of [this.frames, this.panels]) {
+      if (!mesh.instanceColor) mesh.setColorAt(0, this.color.setHex(0xffffff))
+    }
+    return this.root
+  }
+
   private instance(group: keyof RegionalTrainingView['hitCounts'], color: number, x: number, y: number, z: number,
                    width: number, height: number, depth: number, vertical = false) {
     const mesh = this[group]

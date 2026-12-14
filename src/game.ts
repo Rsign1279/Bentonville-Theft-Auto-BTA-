@@ -1045,7 +1045,8 @@ const realismSystems:RealismSystem[]=[
       const budget=currentVehicleBudget();
       if(!budget.vehicles.lod1)return;
       const softwareLighting=graphics.software?{
-        horizon:()=>weather.horizonColor,ground:weather.groundLight,night:()=>weather.night,
+        horizon:()=>weather.horizonColor,zenith:()=>weather.zenithColor,ground:weather.groundLight,
+        sun:weather.sunDirection,night:()=>weather.night,
       }:undefined;
       vehicleBodies=m.createVehicleBodies({...realismContext(),budget,softwareLighting});
     }),loading:false,failed:false,idleSince:0},
@@ -3040,6 +3041,11 @@ physicsReady.then(async ready=>{
     return {x:next.x,y:city.walkableHeight(next.x,next.z,y+.31),z:next.z};
   });
   for(const guard of ambientPatrols)guard.y=city.walkableHeight(guard.x,guard.z);
+  if(replica&&graphics.software&&graphicsPreset==='low'){
+    applyExposure(renderer,weather.hour,weather.wet);
+    await models.prewarmReplicaLowShaders(renderer,camera,trainingView.prepareShaderMeshes())
+      .catch(error=>console.warn('Could not prepare replica shaders before play',error));
+  }
   ui.completeStartup(true,!!readSave());loop.start();
   const join=joinCodeFromLocation(location.search);
   if(join&&onlineConfigured)openOnline(join);

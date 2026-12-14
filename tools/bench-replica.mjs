@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { strict as assert } from 'node:assert';
-import { mkdir,writeFile } from 'node:fs/promises';
+import { mkdir,readFile,writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { launch,sample,state } from './browser.mjs';
 
@@ -13,37 +13,129 @@ const mode=process.env.VERIFY_RENDERER||'swiftshader';
 const viewport={width:Number(process.env.VIEW_WIDTH||960),height:Number(process.env.VIEW_HEIGHT||540)};
 const count=Number(process.env.REPLICA_BENCH_FRAMES||90);
 const route=Number(process.env.REPLICA_BENCH_METRES||0);
+const diagnostics=process.env.REPLICA_BENCH_DIAGNOSTICS==='1';
+const browserTrace=process.env.REPLICA_BENCH_CHROMIUM_TRACE==='1';
 const out=resolve(process.env.OUTPUT_DIR||'artifacts/replica-performance');
 assert.ok(baselineMap==='legacy'||baselineMap==='replica','BASELINE_MAP must be legacy or replica');
 await mkdir(out,{recursive:true});
 
 // In route mode both builds cover the same odometer interval. The different
 // number of animation frames between those endpoints is part of the result.
-const sampleRoute=(page,metres)=>page.evaluate(metres=>new Promise((resolve,reject)=>{
+const sampleRoute=(page,metres)=>page.evaluate(({metres,diagnostics,browserTrace})=>new Promise((resolve,reject)=>{
   const samples=[];
+  const trace=[];
   const start=window.__game.debug();
   const first=performance.now();
+  if(browserTrace)performance.mark('replica-route-start');
   let prior=0;
   function step(now){
     if(prior)samples.push(now-prior);
     prior=now;
     const current=window.__game.debug();
+    if(diagnostics)trace.push({at:now,frame:current.frames,simulationSeconds:current.simulationSeconds,
+      odometer:current.odometer,draws:current.draws,triangles:current.triangles});
     if(current.odometer-start.odometer>=metres){
+      if(browserTrace)performance.mark('replica-route-finish');
       const sorted=samples.toSorted((a,b)=>a-b);
       resolve({frames:samples.length,averageMs:samples.reduce((total,ms)=>total+ms,0)/samples.length,
         p95Ms:sorted[Math.ceil(samples.length*.95)-1],maxMs:sorted.at(-1),
         start:[start.x,start.z],end:[current.x,current.z],metres:current.odometer-start.odometer,
-        intervalsMs:samples,renderTiming:current.renderTiming});
+        intervalsMs:samples,renderTiming:current.renderTiming,
+        ...(diagnostics?{trace,window:[first,performance.now()]}:{})});
     }else if(now-first>90000)reject(new Error('The courier did not finish the measured route'));
     else requestAnimationFrame(step);
   }
   requestAnimationFrame(step);
-}),metres);
+}),{metres,diagnostics,browserTrace});
+
+async function cpuCounters(){
+  try{
+    const stat=await readFile('/sys/fs/cgroup/cpu.stat','utf8');
+    return Object.fromEntries(stat.trim().split('\n').map(row=>{
+      const [key,value]=row.split(' ');
+      return [key,Number(value)];
+    }));
+  }catch(error){
+    if(['ENOENT','EACCES','EPERM'].includes(error.code))return null;
+    throw error;
+  }
+}
+
+async function startChromiumTrace(page){
+  const session=await page.context().newCDPSession(page);
+  await session.send('Profiler.enable');
+  await session.send('Profiler.setSamplingInterval',{interval:1000});
+  await session.send('Tracing.start',{transferMode:'ReturnAsStream',categories:
+    'blink.user_timing,devtools.timeline,gpu,benchmark,cc,v8,disabled-by-default-v8.gc'});
+  await session.send('Profiler.start');
+  return async which=>{
+    const { profile }=await session.send('Profiler.stop');
+    const complete=new Promise(resolve=>session.once('Tracing.tracingComplete',resolve));
+    await session.send('Tracing.end');
+    const { stream }=await complete;
+    const chunks=[];
+    for(;;){
+      const { data,eof,base64Encoded }=await session.send('IO.read',{handle:stream});
+      chunks.push(Buffer.from(data,base64Encoded?'base64':'utf8'));
+      if(eof)break;
+    }
+    await session.send('IO.close',{handle:stream});
+    await session.detach();
+    await Promise.all([
+      writeFile(resolve(out,`${which}.trace.json`),Buffer.concat(chunks)),
+      writeFile(resolve(out,`${which}.cpuprofile`),JSON.stringify(profile)),
+    ]);
+  };
+}
+
+async function observeStalls(page){
+  await page.addInitScript(()=>{
+    const tasks=[],graphics=[];
+    if(PerformanceObserver.supportedEntryTypes.includes('longtask')){
+      new PerformanceObserver(list=>{
+        for(const entry of list.getEntries())tasks.push({at:entry.startTime,ms:entry.duration});
+      }).observe({type:'longtask',buffered:true});
+    }
+    for(const Context of [WebGLRenderingContext,WebGL2RenderingContext]){
+      const shaderNames=new WeakMap();
+      const shaderSource=Context.prototype.shaderSource;
+      Context.prototype.shaderSource=function(shader,source){
+        const prefix=source.slice(0,3500);
+        const label=prefix.match(/^#define SHADER_NAME (.+)$/m)?.[1]?.trim()||prefix.match(/^#define SHADER_TYPE (.+)$/m)?.[1]?.trim();
+        let hash=2166136261;
+        for(let i=0;i<source.length;i++)hash=Math.imul(hash^source.charCodeAt(i),16777619);
+        const layout=source.includes('actorMatrix()')?'actor':source.includes('plantCentreWorld')?'woodland impostor':
+          source.includes('replicaWindTime')?'woodland detail or crossed':'other';
+        shaderNames.set(shader,{shader:label,hash:(hash>>>0).toString(16),layout,
+          defines:prefix.match(/^#define (?:USE_|DOUBLE_SIDED|TONE_MAPPING|NUM_DIR_LIGHTS|NUM_HEMI_LIGHTS)[^\n]*/gm)??[]});
+        return Reflect.apply(shaderSource,this,[shader,source]);
+      };
+      for(const name of ['compileShader','linkProgram','getProgramInfoLog','getShaderInfoLog','getProgramParameter','getShaderParameter','getActiveAttrib','getActiveUniform']){
+        const call=Context.prototype[name];
+        Context.prototype[name]=function(...args){
+          const at=performance.now();
+          const value=Reflect.apply(call,this,args);
+          const ms=performance.now()-at;
+          if(name==='compileShader'||name==='linkProgram'||ms>3)graphics.push({name,at,ms,...shaderNames.get(args[0])});
+          return value;
+        };
+      }
+    }
+    window.replicaBenchEvents=(start,end)=>({
+      tasks:tasks.filter(event=>event.at<end&&event.at+event.ms>=start),
+      graphics:graphics.filter(event=>event.at<end&&event.at+event.ms>=start),
+      resources:performance.getEntriesByType('resource')
+        .filter(entry=>entry.startTime<end&&entry.responseEnd>=start)
+        .map(entry=>({path:new URL(entry.name).pathname,at:entry.startTime,ms:entry.duration,bytes:entry.transferSize})),
+    });
+  });
+}
 
 async function compare(browser,which,url,map){
   const page=await browser.newPage({viewport,deviceScaleFactor:1});
   const errors=[];
   const richAssetRequests=[];
+  if(diagnostics)await observeStalls(page);
   page.on('pageerror',error=>errors.push(error.message));
   page.on('request',request=>{
     const {pathname}=new URL(request.url());
@@ -58,9 +150,13 @@ async function compare(browser,which,url,map){
     address.searchParams.set('map',map);
     if(preset==='auto')address.searchParams.delete('quality');
     else address.searchParams.set('quality',preset);
+    const navigationStart=performance.now();
     await page.goto(address.href,{waitUntil:'domcontentloaded',timeout:120_000});
+    const domReady=performance.now();
     await page.locator('[data-action=new]').click({timeout:120_000});
     await page.waitForFunction(()=>window.__game.debug().screen==='playing',null,{timeout:120_000});
+    const playing=performance.now();
+    const startup={navigationToPlayingMs:playing-navigationStart,titleToPlayingMs:playing-domReady};
     const isReplica=map==='replica';
     if(isReplica){
       await page.waitForFunction(()=>window.__game.replicaProof()?.resident.some(tile=>tile.colliders>0),null,{timeout:120_000});
@@ -84,6 +180,13 @@ async function compare(browser,which,url,map){
     await page.keyboard.press('e');
     await page.waitForFunction(()=>window.__game.debug().inVehicle,null,{timeout:25_000});
     const initial=await state(page);
+    const residency=()=>page.evaluate(()=>{
+      const proof=window.__game.replicaProof();
+      return proof?{streaming:proof.streaming,resident:proof.resident}:null;
+    });
+    const residentBefore=diagnostics&&isReplica?await residency():null;
+    const cpuBefore=diagnostics?await cpuCounters():null;
+    const stopChromiumTrace=browserTrace&&route?await startChromiumTrace(page):null;
     await page.keyboard.down('w');
     let drive;
     try{
@@ -95,11 +198,21 @@ async function compare(browser,which,url,map){
       }else drive=await read('driving');
     }finally{await page.keyboard.up('w')}
     const end=await state(page);
+    if(diagnostics&&route){
+      const cpuAfter=await cpuCounters();
+      const cpu=cpuBefore&&cpuAfter?Object.fromEntries(Object.entries(cpuAfter).map(([key,value])=>[key,value-cpuBefore[key]])):null;
+      const events=await page.evaluate(([start,end])=>({
+        ...window.replicaBenchEvents(start,end),
+        shadersBeforeDrive:window.replicaBenchEvents(0,start).graphics.filter(event=>event.name==='compileShader'),
+      }),drive.window);
+      drive.diagnostics={...events,cpu,residentBefore,residentAfter:isReplica?await residency():null};
+    }
+    await stopChromiumTrace?.(which);
     if(route)await page.screenshot({path:resolve(out,`${which}-driving.jpg`),quality:87,timeout:90_000});
     assert.ok(end.odometer>initial.odometer+.65,'car travelled under real throttle input');
     assert.deepEqual(errors,[]);
     if(isReplica&&drive.graphicsPreset==='low')assert.equal(richAssetRequests.length,0,'low driving skips rich replica assets');
-    return {walk,drive,metres:end.odometer-initial.odometer,richAssetRequests};
+    return {startup,walk,drive,metres:end.odometer-initial.odometer,richAssetRequests};
   } finally {await page.close();}
 }
 

@@ -196,6 +196,7 @@ test('water optics preserve the stocked mesh, turn off in Low and never replace 
   assert.equal(ripple.material.opacity,.43 * .20);
   assert.equal(pool.geometry,bakedGeometry);
   assert.equal(pool.material,originalMaterial);
+  assert.equal(shader.uniforms.replicaWaterShoreMap.value,null,'Medium skips shoreline texture allocation');
   optics.update(residents,1,camera,0,12,weather,true);
   assert.equal(pool.material.onBeforeCompile,stock);
   assert.equal(ripple.material.opacity,.43);
@@ -257,6 +258,27 @@ test('shore distance follows the archived outline and fades across the basin', (
   map.dispose();
 });
 
+test('wide shore masks resolve individual shallows and retain dry islands', () => {
+  const positions = mergeGeometries([
+    new PlaneGeometry(120, 52).rotateX(-Math.PI / 2).translate(0,0,34),
+    new PlaneGeometry(120, 52).rotateX(-Math.PI / 2).translate(0,0,-34),
+    new PlaneGeometry(52, 16).rotateX(-Math.PI / 2).translate(34,0,0),
+    new PlaneGeometry(52, 16).rotateX(-Math.PI / 2).translate(-34,0,0),
+  ]);
+  const pool = new Mesh(positions);
+  const {map,transform} = replicaWaterShore(pool, new Box3().setFromObject(pool));
+  const { width, data } = map.image;
+  const sample = (x,z) => data[Math.floor((z-transform.y)*transform.w*width) * width
+    + Math.floor((x-transform.x)*transform.z*width)];
+  assert.equal(width,192);
+  assert.equal(sample(0,0),0,'the dry island does not become water');
+  assert.ok(sample(8.8,0)>0 && sample(8.8,0)<30,'the inner bank forms a shallow shell');
+  assert.ok(sample(10.7,0)>sample(8.8,0),'the shelf deepens away from the bank');
+  assert.ok(sample(43,43)>180,'open water retains a deeper shelf');
+  map.dispose();
+  positions.dispose();
+});
+
 test('Crystal-type stepped basins use independent mirrors across a flyover', t => {
   let now = 5000;
   t.mock.method(performance, 'now', () => now);
@@ -290,9 +312,14 @@ test('Crystal-type stepped basins use independent mirrors across a flyover', t =
   optics.prepare(tile,'near');
   optics.update([{scene:tile}],1,camera,3,6,appearance,true);
   optics.capture(renderer,scene,camera);
-  now += 83;
+  now += 1200;
   optics.capture(renderer,scene,camera);
-  assert.deepEqual(levels.sort((a,b)=>a-b),[11,15]);
+  assert.deepEqual([...levels].sort((a,b)=>a-b),[11,15],'the first reflection cannot starve the second on slow frames');
+  now += 1200;
+  optics.capture(renderer,scene,camera);
+  now += 1200;
+  optics.capture(renderer,scene,camera);
+  assert.deepEqual(levels.slice(2),levels.slice(0,2),'oldest capture goes first when both reflections are stale');
   const shaderFor = mesh => {
     const shader = {vertexShader:'#include <common>\n#include <worldpos_vertex>',fragmentShader:'#include <common>\n#include <opaque_fragment>',uniforms:{}};
     mesh.material.onBeforeCompile(shader);

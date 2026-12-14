@@ -1,5 +1,5 @@
 import {
-  BoxGeometry, Color, Group, InstancedMesh, Matrix4, MeshStandardMaterial,
+  BoxGeometry, Color, Euler, Group, InstancedMesh, Matrix4, MeshStandardMaterial, Vector3,
 } from 'three';
 import type { SolidWorld } from './solidWorld';
 
@@ -7,6 +7,7 @@ type Part = {
   x: number; y: number; z: number;
   width: number; height: number; length: number;
   color: number; yaw?: number;
+  slope?: number;
 };
 type AirsideBay = { x: number; z: number; width: number; depth: number; height: number; color: number };
 
@@ -19,20 +20,63 @@ export const airsideBuildings: readonly AirsideBay[] = [
   { x:165, z:-83, width:32, depth:22, height:5.5, color:0xb6aca0 },
 ];
 
+function apronWeathering(material:MeshStandardMaterial){
+  material.customProgramCacheKey=()=> 'replica-airfield-service-pavement-v2';
+  material.onBeforeCompile=shader=>{
+    shader.vertexShader=shader.vertexShader
+      .replace('#include <common>','#include <common>\nvarying vec2 vXnaPavement;')
+      .replace('#include <project_vertex>',`#include <project_vertex>
+        vXnaPavement=(modelMatrix*instanceMatrix*vec4(transformed,1.0)).xz;`);
+    shader.fragmentShader=shader.fragmentShader
+      .replace('#include <common>',`#include <common>
+        varying vec2 vXnaPavement;
+        float xnaGrain(vec2 p){
+          vec3 q=fract(p.xyx*vec3(.1031,.1137,.0973));
+          q+=dot(q,q.yzx+33.33);
+          return fract((q.x+q.y)*q.z);
+        }`)
+      .replace('#include <map_fragment>',`#include <map_fragment>
+        vec2 p=vXnaPavement;
+        float pixel=max(fwidth(p.x),fwidth(p.y));
+        float aggregate=mix(.5,xnaGrain(floor(p*6.0)),1.0-smoothstep(.09,.44,pixel));
+        vec2 cell=floor(p/vec2(6.8,9.6));
+        vec2 center=vec2(xnaGrain(cell),xnaGrain(cell.yx+31.0))*.42+.29;
+        vec2 stain=(fract(p/vec2(6.8,9.6))-center)*vec2(1.8,3.1);
+        float oil=(1.0-smoothstep(.13,.51,length(stain)))*smoothstep(.36,.94,xnaGrain(cell+13.0));
+        float old=.5+.27*cos(p.x*.119+p.y*.057)+.18*cos(p.x*.081-p.y*.094);
+        diffuseColor.rgb*= (.80+.22*old+.17*aggregate)*(1.0-oil*.33);`);
+  };
+}
+
 export function buildReplicaAirfieldDetail(solids: SolidWorld, x: number, level: number, z: number) {
   const group = new Group();
   group.name = 'XNA arcade terminal and service aprons';
   const structure: Part[] = [], metal: Part[] = [], windows: Part[] = [], surface: Part[] = [], paint: Part[] = [];
+  const trim = 0xb5b4a7, charcoal = 0x424b4b, silver = 0x798b8a;
   const place = (parts: Part[], x: number, y: number, z: number,
-    width: number, height: number, length: number, color: number, yaw = 0) =>
-    parts.push({x,y,z,width,height,length,color,yaw});
+    width: number, height: number, length: number, color: number, yaw = 0, slope = 0) =>
+    parts.push({x,y,z,width,height,length,color,yaw,slope});
+  const rotation=new Euler(0,0,0,'YXZ'), matrix=new Matrix4(), dimensions=new Vector3();
+  const makeTransform=(part:Part) => matrix.makeRotationFromEuler(rotation.set(part.slope??0,part.yaw??0,0))
+    .scale(dimensions.set(part.width,part.height,part.length)).setPosition(x+part.x,level+part.y,z+part.z);
+  const solid = (parts:Part[], px:number, py:number, pz:number, w:number, h:number, d:number, color:number, yaw=0, slope=0) => {
+    place(parts,px,py,pz,w,h,d,color,yaw,slope);
+    solids.box(makeTransform(parts.at(-1)!));
+  };
+
+  // Segment length drives both armature and paint, so turning aprons read as
+  // connected paved routes from the ground and from the fixed flyover.
+  const run=(parts:Part[], ax:number,az:number,bx:number,bz:number, width:number, y:number, color:number, height=.014) => {
+    const dx=bx-ax,dz=bz-az;
+    place(parts,(ax+bx)/2,y,(az+bz)/2,width,height,Math.hypot(dx,dz)+.06,color,Math.atan2(dx,dz));
+  };
 
   for (const [i, bay] of airsideBuildings.entries()) {
     const {x: bx,z: bz,width,depth,height,color} = bay;
     const roof = height + .32;
     solids.boxAt(x + bx, level + roof * .5, z + bz, width, roof, depth);
     place(structure,bx,height*.5,bz,width,height,depth,color);
-    place(metal,bx,height+.12,bz,width+.40,.24,depth+.40,0x424f50);
+    place(metal,bx,height+.12,bz,width+.40,.24,depth+.40,0x566164);
     for (const sign of [-1,1]) {
       place(metal,bx,height+.36,bz+sign*(depth*.5-.08),width+.48,.30,.24,0xaab3ad);
     }
@@ -40,11 +84,12 @@ export function buildReplicaAirfieldDetail(solids: SolidWorld, x: number, level:
       const offset = (panel-1) * width * .24;
       place(metal,bx+offset,roof+.28,bz+1.6,width*.14,.46,3.6,0x9c9d8c);
       place(metal,bx+offset,roof+.54,bz+1.6,width*.14,.07,3.7,0xaaa99e);
-      for (let vent = -2; vent <= 2; vent++)
-        place(metal,bx+offset+vent*.42,roof+.59,bz+1.5,.26,.04,2.8,0x52615b);
+      for (let vent = -1; vent <= 1; vent++)
+        place(metal,bx+offset+vent*.64,roof+.59,bz+1.5,.28,.04,2.8,0x52615b);
     }
 
     const front = bz-depth*.5-.035;
+    const rear = bz+depth*.5+.045;
     const bayCount = i === 0 ? 10 : 4;
     for (let n = 0; n < bayCount; n++) {
       const border = width*.12;
@@ -67,10 +112,62 @@ export function buildReplicaAirfieldDetail(solids: SolidWorld, x: number, level:
         solids.boxAt(x+px,level+2.29,z+canopy-2.08,.35,4.58,.35);
         place(structure,px,2.29,canopy-2.08,.35,4.58,.35,0xc2bda8);
       }
+      // The landside terminal is glazed to the parking apron, with a raised
+      // clerestory and a long layered canopy visible from the southwest.
+      solid(structure,bx-5,height+.86,bz-1,width*.54,1.36,depth*.44,0x919b94);
+      solid(metal,bx-5,height+1.64,bz-1,width*.57,.22,depth*.50,0xa5a8a0);
+      for(let n=0;n<=13;n++){
+        const px=bx-29+n*4.45;
+        if(n<13){
+          place(windows,px+2.22,3.46,rear,4.29,4.37,.13,n%4===1?0x678a8d:0x44666d);
+          place(windows,px+2.22,5.89,rear-.018,4.29,.44,.12,n%3===0?0x98b8b1:0x6c9393);
+        }
+        place(metal,px,3.71,rear+.19,.16,5.21,.39,trim);
+      }
+      for (const py of [1.22,2.82,5.63,6.14]) place(metal,bx,py,rear+.17,59,.16,.40,0x9ca7a1);
+      for(let n=0;n<6;n++){
+        const pz=bz-9.7+n*3.83,wx=bx-width*.5-.081;
+        place(windows,wx,3.72,pz,.14,4.45,3.66,n%2===0?0x557980:0x688a8a);
+        place(metal,wx-.15,3.70,pz+1.85,.34,4.83,.16,trim);
+      }
+      solid(metal,bx,4.92,rear+3.42,58,.46,6.95,0x889797);
+      place(metal,bx,4.69,rear+6.80,58,.37,.27,charcoal);
+      for(let n=0;n<8;n++){
+        const px=bx-26+n*7.41;
+        solid(structure,px,2.30,rear+6.36,.39,4.60,.44,0xb1b0a0);
+        place(metal,px,4.53,rear+3.55,.28,.13,6.75,charcoal);
+        place(windows,px+3.57,4.65,rear+3.39,2.59,.06,.24,0xd9d6ab);
+      }
+      for(let n=0;n<7;n++){
+        const px=bx-19+n*4.65;
+        place(windows,px,height+.91,bz+4.35,4.42,.69,.11,0x6f969c);
+        place(metal,px-2.27,height+.91,bz+4.43,.21,.72,.13,silver);
+      }
     } else {
       place(metal,bx,2.02,front-.10,width*.64,3.85,.12,0x7c8b89);
       for(let slat=1;slat<=7;slat++)
         place(metal,bx,.47+slat*.46,front-.17,width*.64,.045,.035,0xaeb5ad);
+      // Deep ribbed roof skins and a recessed hangar door with a visible head beam.
+      const ridgeHeight=i===2?1.24:1.58;
+      for(const sign of [-1,1]){
+        const angle=sign*Math.atan(ridgeHeight/(depth*.5));
+        const span=Math.hypot(depth*.5+.34,ridgeHeight);
+        const pz=bz+sign*(depth*.25+.03),py=roof+ridgeHeight*.5;
+        solid(metal,bx,py,pz,width+.55,.25,span,i===1?0x687a7e:0xa0a6a3,0,angle);
+        for(let rib=0;rib<12;rib++)
+          place(metal,bx-width*.47+rib*width*.085,py+.14,pz,.076,.06,span-.16,0xc1c4b9,0,angle);
+      }
+      place(metal,bx,roof+ridgeHeight+.13,bz,width+.47,.13,.26,charcoal);
+      place(structure,bx,3.31,rear,width*.81,5.91,.20,charcoal);
+      place(metal,bx,3.41,rear+.12,width*.75,5.64,.14,i===1?0x7d9498:0x929789);
+      for(let n=0;n<7;n++){
+        const px=bx+width*.76*(n-3)/7;
+        place(metal,px,3.41,rear+.217,.095,5.56,.07,0x596668);
+        place(windows,px,5.18,rear+.22,width*.091,.65,.06,0x4c747d);
+      }
+      for(let n=0;n<8;n++)
+        place(metal,bx,.99+n*.676,rear+.23,width*.75,.05,.056,0xaeb6ad);
+      place(structure,bx,6.37,rear+.23,width*.83,.47,.42,trim);
     }
   }
 
@@ -103,23 +200,92 @@ export function buildReplicaAirfieldDetail(solids: SolidWorld, x: number, level:
     place(metal,lamp,7.82,109.65,1.35,.23,.55,0x80918c);
   }
 
+  // Connect the runway and the apron with a visibly separate taxilane and
+  // looped landside road. Paint and tire marks sit just above the pavement.
+  const taxi:readonly (readonly [number,number])[]=[[-132,-24],[-132,-3],[-129,7],[-120,15],[-105,23],[-88,27],[-58,28],[-29,32],[6,37],[32,43],[65,43],[88,43]];
+  const publicDrive:readonly (readonly [number,number])[]=[[229,-22],[215,-15],[207,-4],[206,21],[210,62],[209,86],[198,105],[175,113],[145,113],[104,113],[67,112],[53,106],[34,103]];
+  const pave=(points:typeof taxi,width:number,y:number,ink:number,stripe:number)=>{
+    for(let i=1;i<points.length;i++){
+      const [ax,az]=points[i-1],[bx,bz]=points[i];
+      run(surface,ax,az,bx,bz,width,y,ink,.020);
+      place(surface,ax,y-.001,az,width*.80,.020,width*.80,ink);
+      run(paint,ax,az,bx,bz,.16,y+.028,stripe);
+    }
+  };
+  pave(taxi,13,.035,0x555b58,0xd3ab41);
+  pave(publicDrive,8,.037,0x494f51,0xdad3a9);
+  for(const dz of [7,16]){
+    run(surface,75,100+dz,171,100+dz,1.2,.053,0xa6a598);
+    for(let n=0;n<8;n++)place(paint,65+n*.72,.078,100+dz,.31,.017,3.4,0xeae3cb);
+  }
+  for(const [i,[px,pz]] of taxi.entries()){
+    if(i===0||i===taxi.length-1)continue;
+    const next=taxi[i+1],dx=next[0]-px,dz=next[1]-pz,distance=Math.hypot(dx,dz);
+    for(const side of [-1,1]){
+      const vx=px+side*6.19*dz/distance,vz=pz-side*6.19*dx/distance;
+      place(metal,vx,.14,vz,.12,.26,.12,0x465160);
+      place(windows,vx,.29,vz,.23,.085,.23,0x517fc2);
+    }
+  }
+  // The east–west strip's 09/27 numbers share the existing paint batch.
+  const digitBars:Record<number,readonly number[]>={0:[0,1,2,3,4,5],2:[0,1,6,4,3],7:[0,1,2],9:[0,1,2,3,5,6]};
+  const digitSegments=[[0,-1.65,1.80,.23],[.92,-.84,.23,1.48],[.92,.84,.23,1.48],
+    [0,1.65,1.80,.23],[-.92,.84,.23,1.48],[-.92,-.84,.23,1.48],[0,0,1.80,.23]];
+  for(const direction of [-1,1]){
+    const yaw=direction===1?Math.PI*.5:-Math.PI*.5;
+    for(const [i,digit] of (direction===1?[2,7]:[0,9]).entries())for(const segment of digitBars[digit]){
+      const [u,v,w,d]=digitSegments[segment];
+      place(paint,direction*154+Math.sin(yaw)*v*1.8,.075,-39-Math.sin(yaw)*(u+(i-.5)*2.65)*1.8,w*1.8,.018,d*1.8,0xeae6d9,yaw);
+    }
+  }
+  // Light service vehicles and ground support equipment are parked well
+  // behind the marked operational area. Their bodies block players and cars.
+  const serviceFleet:readonly (readonly [number,number,number,number,number])[]=[
+    [43,68,.4,0xe2d8b0,0], [29,68,-.18,0xcc9b43,1], [48,56,1.62,0xe0dfd1,0],
+    [73,111,Math.PI/2,0x637980,0], [86,110,Math.PI/2,0xa5564d,0], [107,110,Math.PI/2,0xb6b6a8,0],
+    [126,110,Math.PI/2,0x6d8587,0], [145,110,Math.PI/2,0xc4c3ba,0], [170,93,1.56,0xd9a750,1],
+  ];
+  for(const [px,pz,yaw,body,equipment] of serviceFleet){
+    const size=equipment?3.05:4.75,w=equipment?1.55:1.92;
+    const local=(parts:Part[], lx:number, y:number,lz:number,width:number,height:number,depth:number,color:number)=>{
+      place(parts,px+lx*Math.cos(yaw)+lz*Math.sin(yaw),y,pz-lx*Math.sin(yaw)+lz*Math.cos(yaw),width,height,depth,color,yaw);
+    };
+    solids.boxAt(x+px,level+.73,z+pz,w,1.42,size,yaw);
+    local(structure,0,.72,0,w,.68,size,body);
+    local(metal,0,.48,0,w+.026,.18,size+.13,charcoal);
+    local(windows,0,1.24,.26,w*.87,.68,equipment?.99:1.88,0x36535a);
+    local(structure,0,1.61,.25,w*.85,.18,equipment?1.02:1.86,body);
+    local(metal,0,1.14,-size*.26,w*.9,.14,size*.27,0x949488);
+    for(const side of [-1,1]){
+      for(const end of [-1,1])local(metal,side*w*.47,.35,end*size*.31,.23,.53,.56,0x262b29);
+      local(windows,side*w*.34,.76,size*.505,.26,.17,.06,0xe8e3b9);
+      local(windows,side*w*.34,.76,-size*.505,.26,.15,.06,0xb65144);
+    }
+  }
+  // Short security fence runs skip the apron and the aircraft movement path.
+  for(const [ax,az,bx,bz] of [[75,-72,131,-72],[183,-68,226,-68],[225,73,225,115],[55,118,166,118]]){
+    const dx=bx-ax,dz=bz-az,length=Math.hypot(dx,dz),yaw=Math.atan2(dx,dz),posts=Math.ceil(length/3.35);
+    solids.boxAt(x+(ax+bx)*.5,level+1.13,z+(az+bz)*.5,.105,2.26,length,yaw);
+    for(let n=0;n<=posts;n++)place(metal,ax+dx*n/posts,1.16,az+dz*n/posts,.077,2.32,.077,0x656f6e);
+    for(const py of [.31,1.20,2.21])run(metal,ax,az,bx,bz,.055,py,0x75817d,.058);
+    const thinPickets=posts*2;
+    for(let n=1;n<thinPickets;n+=2)
+      place(metal,ax+dx*n/thinPickets,1.26,az+dz*n/thinPickets,.029,1.83,.029,0x76817d);
+  }
+
   const geometry = new BoxGeometry();
-  const matrix = new Matrix4(), color = new Color();
+  const color = new Color();
   const batch = (label: string, parts: readonly Part[], roughness: number, metalness: number, depth = 0) => {
     if (!parts.length) return;
+    // Bias the coplanar markings by fixed depth units. A slope-based bias
+    // pulls pavement in front of aircraft at steep flyover angles.
     const material = new MeshStandardMaterial({roughness,metalness,polygonOffset:depth!==0,
-      polygonOffsetFactor:depth,polygonOffsetUnits:depth});
+      polygonOffsetUnits:depth});
+    if(parts===surface) apronWeathering(material);
     const mesh = new InstancedMesh(geometry,material,parts.length);
     mesh.name = label;
     parts.forEach((part,i)=>{
-      matrix.makeRotationY(part.yaw??0);
-      matrix.elements[0]*=part.width;
-      matrix.elements[2]*=part.width;
-      matrix.elements[5]=part.height;
-      matrix.elements[8]*=part.length;
-      matrix.elements[10]*=part.length;
-      matrix.setPosition(x+part.x,level+part.y,z+part.z);
-      mesh.setMatrixAt(i,matrix);
+      mesh.setMatrixAt(i,makeTransform(part));
       mesh.setColorAt(i,color.setHex(part.color));
     });
     mesh.castShadow = parts === structure || parts === metal;

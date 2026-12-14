@@ -6,7 +6,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 
 export const replicaDressingKinds = [
   'lamp', 'sign', 'hydrant', 'bench', 'bin', 'pole', 'mailbox', 'fence', 'planter', 'bicycle',
-  'verge', 'shrub', 'flowerpot', 'bollard',
+  'verge', 'shrub', 'flowerpot', 'bollard', 'trailboard', 'marketbed',
 ] as const
 export type DressingKind = typeof replicaDressingKinds[number]
 export type DressingSize = readonly [width:number, depth:number, height:number]
@@ -14,7 +14,7 @@ export const replicaDressingSizes: Readonly<Record<DressingKind, DressingSize>> 
   lamp: [.32,.32,3.75], sign: [.65,.35,1.68], hydrant: [.42,.45,.79], bench: [1.75,.62,.84],
   bin: [.48,.48,.83], pole: [.38,.38,6.8], mailbox: [.32,.43,1.2], fence: [2.3,.18,.98],
   planter: [1.34,.72,.45], bicycle: [1.78,.56,1.12], verge: [3.26,1.26,.72], shrub: [3.2,1.8,.77],
-  flowerpot: [.64,.66,.67], bollard: [.24,.24,.84],
+  flowerpot: [.64,.66,.67], bollard: [.24,.24,.84], trailboard: [1.54,.47,1.96], marketbed:[3.23,1.22,.7],
 }
 
 const dark = 0x2e3535, gray = 0x6b746f, metal = 0xa2a398, timber = 0x81634b
@@ -75,6 +75,35 @@ function sign(p:ShapeParts){
     p.box(x-.039,y,.025,.165,.019,.006,paint)
     p.bar([x+.055,y-.035,.026],[x+.11,y,.026],.010,paint,4)
     p.bar([x+.055,y+.035,.026],[x+.11,y,.026],.010,paint,4)
+  }
+}
+
+function trailboard(p:ShapeParts){
+  const green=0x365b51, panel=0xc5cab0, route=0x77875b, creek=0x638f93;
+  for(const x of [-.64,.64]){
+    p.box(x,.058,0,.24,.116,.26,0x9e9a81);
+    p.box(x,.96,0,.106,1.75,.111,green);
+    p.drum(x,1.822,0,.07,.072,.027,gray);
+  }
+  p.box(0,1.31,0,1.29,.99,.088,green);
+  p.box(0,1.78,0,1.46,.081,.43,dark);
+  p.box(0,1.83,0,1.35,.055,.38,0x77847a);
+  for(const side of [-1,1]){
+    const z=side*.048;
+    p.box(0,1.308,z,1.137,.774,.015,panel);
+    p.box(0,1.610,z*1.23,1.12,.139,.012,0x557261);
+    // Small physical plaques and a two-tone trail map are readable from both paths.
+    for(const [x,w] of [[-.23,.30],[.12,.24],[.35,.12]]){
+      p.box(x,1.615,z*1.39,w,.021,.004,0xd7d5ae);
+    }
+    for(const [x,y,w,h] of [[-.35,1.40,.23,.103],[-.21,1.09,.32,.119],[.13,1.42,.18,.093],
+      [.35,1.22,.23,.207],[.025,1.17,.17,.13]])p.box(x,y,z*1.26,w,h,.006,0xa3b18d);
+    const line=(coords:readonly (readonly [number,number])[],color:number)=>{
+      for(let i=1;i<coords.length;i++)p.bar([...coords[i-1],z*1.4],[...coords[i],z*1.4],.012,color,4);
+    };
+    line([[-.47,.982],[-.28,1.12],[-.17,1.23],[.06,1.20],[.23,1.31],[.48,1.33]],creek);
+    line([[-.43,1.28],[-.26,1.38],[-.13,1.34],[.07,1.37],[.28,1.23],[.42,1.05]],route);
+    for(const [x,y] of [[-.43,1.28],[.07,1.37],[.42,1.05]])p.bulb(x,y,z*1.57,.04,.04,.018,0x965b43,5,3);
   }
 }
 
@@ -221,6 +250,35 @@ function verge(p:ShapeParts){
   }
 }
 
+function marketbed(p:ShapeParts){
+  // A shallow oval of dark mulch, limestone cobbles and native flowers.
+  p.put(new CylinderGeometry(.50,.50,.043,20).scale(3.03,1,1.08).translate(0,.022,0),0x594832);
+  for(let i=0;i<18;i++){
+    const turn=i*2*Math.PI/18, radius=1+.043*Math.sin(i*1.94);
+    p.bulb(Math.cos(turn)*1.48*radius,.024,Math.sin(turn)*.52*radius,.17,.073,.13,
+      [0x9d9581,0xbab09a,0x847c67][i%3],6,3);
+  }
+  const petalColors=[0xc9ab51,0x9b7545,0xcbbb74,0xa68b9a,0xb597a4];
+  for(let i=0;i<10;i++){
+    const turn=i*2.399, radius=Math.sqrt(i/10);
+    const x=Math.cos(turn)*1.29*radius,z=Math.sin(turn)*.45*radius;
+    const height=.29+.25*Math.sin(i*4.137)**2;
+    const leaning=.06+.06*Math.sin(i*3.37)**2,u=Math.cos(turn)*leaning,v=Math.sin(turn)*leaning;
+    p.bar([x,.047,z],[x+u,height,z+v],.008,0x59643a,4);
+    for(let leaf=0;leaf<4;leaf++){
+      const t=.19+.14*leaf, heading=turn+leaf*2.399;
+      blade(p,x+u*t,.047+(height-.047)*t,z+v*t,heading,.034,.021,.113,[0x49613a,0x68734b][leaf%2]);
+    }
+    for(let petal=0;petal<7;petal++){
+      blade(p,x+u,height-.012,z+v,turn+petal*2*Math.PI/7,.011,.018,.057,petalColors[i%petalColors.length]);
+    }
+    p.bulb(x+u,height+.011,z+v,.044,.034,.043,0x785831,5,3);
+  }
+  for(let i=0;i<4;i++){
+    clump(p,-1.05+i*.69,.05,i%2?.30:-.27,i+9,.48);
+  }
+}
+
 function shrub(p:ShapeParts){
   const shades=[0x566638,0x424c2e,0x61754a,0x6f7b40,0x48593a] as const;
   // Irregular branches and broad leaves join the grass clumps into a low planting bed.
@@ -295,7 +353,7 @@ function bicycle(p:ShapeParts){
 }
 
 const make:Readonly<Record<DressingKind,(parts:ShapeParts)=>void>> = {
-  lamp,sign,hydrant,bench,bin,pole,mailbox,fence,planter,bicycle,verge,shrub,flowerpot,bollard,
+  lamp,sign,hydrant,bench,bin,pole,mailbox,fence,planter,bicycle,verge,shrub,flowerpot,bollard,trailboard,marketbed,
 }
 
 export function replicaFurnitureGeometry(kind:DressingKind){

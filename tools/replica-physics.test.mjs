@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { BoxGeometry, Group, Matrix4, Mesh, MeshStandardMaterial, InstancedMesh, PerspectiveCamera, Scene, SphereGeometry, Texture } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import RAPIER from '@dimforge/rapier3d-compat';
 
 const { outputFiles: [bundle] } = await build({
   stdin: {
@@ -49,12 +50,17 @@ function emptyGlb() {
   return bytes;
 }
 
-function collision(x, wall) {
+function collision(x, wall, road) {
   const vertices = [x, 40, 0, x, 40, 140, x + 110, 40, 0, x + 110, 40, 140];
   const triangles = [0, 1, 2, 2, 1, 3];
+  if (road) {
+    vertices.push(x + 14, 41, 65, x + 14, 41, 85, x + 38, 41, 65, x + 38, 41, 85);
+    triangles.push(4, 5, 6, 6, 5, 7);
+  }
   if (wall) {
+    const index = vertices.length / 3;
     vertices.push(x + 10, 40, 75, x + 36, 40, 75, x + 10, 44, 75, x + 36, 44, 75);
-    triangles.push(4, 6, 5, 6, 7, 5);
+    triangles.push(index, index + 2, index + 1, index + 2, index + 3, index + 1);
   }
   const bytes = Buffer.alloc(8 + 4 * (vertices.length + triangles.length));
   bytes.writeUInt32LE(vertices.length / 3, 0);
@@ -64,23 +70,24 @@ function collision(x, wall) {
   return bytes;
 }
 
-async function fixture(t) {
+async function fixture(t, stacked=false) {
   const resources = new Map();
   const near = emptyGlb();
   const tiles = [[0, true], [3, false]].map(([i, wall]) => {
     const id = `${i}_0`, x = i * 1024;
+    const road=stacked&&i===0;
     const data = Buffer.from(JSON.stringify({ id, roads: [], lanes: [], sidewalks: [], controls: [], doors: [], water: [] }));
     const paths = {};
     const sizes = {};
     const hashes = {};
-    for (const [key, bytes] of Object.entries({ near, far: near, collision: collision(x, wall), data })) {
+    for (const [key, bytes] of Object.entries({ near, far: near, collision: collision(x, wall, road), data })) {
       paths[key] = `${id}-${key}`;
       sizes[key] = bytes.byteLength;
       hashes[key] = hash(bytes);
       resources.set('/' + paths[key], bytes);
     }
     return { ...paths, id, i, j: 0, bounds: [x, 40, 0, x + 110, 44, 140], bytes: sizes, sha256: hashes,
-      ranges: wall ? { terrain: [0, 2], buildings: [2, 2] } : { terrain: [0, 2] } };
+      ranges: {terrain:[0,2],...(road?{roads:[2,2]}:{}),...(wall?{buildings:[road?4:2,2]}:{})} };
   });
   resources.set('/manifest.json', Buffer.from(JSON.stringify({
     schema: 'bentonville-stream/1', size: 1024, origin: [0, 0], tiles,
@@ -95,6 +102,30 @@ async function fixture(t) {
   t.after(() => assets.close());
   return new URL(`http://127.0.0.1:${assets.address().port}/manifest.json`);
 }
+
+test('single-tile native ground rays match filtered Rapier heights and keep the streaming fallback',async t=>{
+  const manifest=await fixture(t,true),city=new ReplicaWorld(new Scene(),true);
+  const physics=await RemasterVehiclePhysics.boot({obstacles:[],includeFlatGround:false,
+    solidWorld:city.solidWorld,...city.physicsOptions()});
+  t.after(()=>{city.dispose();physics.dispose()});
+  await city.open(physics,manifest);
+  const stream=city.stream,world=physics.queryWorld,points=[[20,70,200],[20,70,40.5],[20,70,39.99],[50,70,200],[150,70,200]];
+  const expected=points.map(([x,z,ceiling])=>{
+    const hit=world.castRay(new RAPIER.Ray({x,y:ceiling,z},{x:0,y:-1,z:0}),500,false,
+      undefined,undefined,undefined,undefined,stream.supportsGround);
+    return hit?ceiling-hit.timeOfImpact:undefined;
+  });
+  assert.deepEqual(expected.map(value=>value===undefined?undefined:Math.round(value)),[41,40,undefined,40,undefined]);
+  const filtered=t.mock.method(world,'castRay');
+  assert.deepEqual(points.map(args=>stream.groundAt(...args)),expected);
+  assert.equal(filtered.mock.callCount(),0);
+  await stream.update(20,20,'0_0',{radius:4000,forwardX:1,forwardZ:0,tileLimit:1});
+  for(let i=0;i<100&&!stream.tiles.has('3_0');i++)await new Promise(resolve=>setTimeout(resolve,10));
+  assert.equal(stream.tiles.get('3_0')?.lod,'far');
+  const previous=filtered.mock.callCount();
+  assert.deepEqual(points.map(args=>stream.groundAt(...args)),expected);
+  assert.equal(filtered.mock.callCount()-previous,points.length);
+});
 
 test('streamed collision supports walkers and vehicle wheels, then leaves no stale walls after eviction', async t => {
   const manifest = await fixture(t);
@@ -271,6 +302,27 @@ test('Auto Low culls off-camera landmark cells and restores the complete landmar
   assert.ok(landmark.geometry.index.getX(0)>=block.getAttribute('position').count);
   renderer.update(camera,tiles,180,false);
   assert.equal(landmark.geometry.drawRange.count,2*block.index.count);
+});
+
+test('Auto Low skips fully offscreen triangles inside a shared building cell',()=>{
+  const scene=new Group();
+  const block=new BoxGeometry(2,2,2,8,8,8);
+  const mesh=new Mesh(mergeGeometries([
+    block.clone().translate(8,40,-31),block.clone().translate(33,40,-31),block.clone().translate(8,40,-84),
+  ]),new MeshStandardMaterial());
+  scene.add(mesh);
+  const camera=new PerspectiveCamera(35,1,.07,1000);
+  camera.position.set(8,41,0);camera.lookAt(8,41,-84);
+  const renderer=new ReplicaSoftwareScenery(),tiles=[scene];
+  renderer.prepare(scene);
+  renderer.update(camera,tiles,180,true);
+  assert.equal(mesh.geometry.drawRange.count,2*block.index.count);
+  for(let i=0;i<mesh.geometry.drawRange.count;i++){
+    const vertex=mesh.geometry.index.getX(i);
+    assert.ok(mesh.geometry.attributes.position.getX(vertex)<10,'the in-frame geometry stays intact');
+  }
+  renderer.update(camera,tiles,180,false);
+  assert.equal(mesh.geometry.drawRange.count,3*block.index.count,'richer presets retain their original cell contents');
 });
 
 test('rich aerial views keep visible roof cells beyond the street scenery radius',()=>{

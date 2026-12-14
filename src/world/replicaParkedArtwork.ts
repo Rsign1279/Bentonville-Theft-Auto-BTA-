@@ -11,6 +11,7 @@ const variants=['Courier','Wagon','Sprint'] as const;
 type BodyKind=typeof variants[number];
 const clusterSide=46;
 export type ParkedAppearance=Pick<ParkedActor,'id'|'x'|'y'|'z'|'yaw'|'color'>;
+type GroundSupport=(x:number,z:number,ceiling:number)=>number|undefined;
 
 function surface(geometry:BufferGeometry,style:number){
   const n=geometry.getAttribute('position').count;
@@ -173,16 +174,17 @@ function parkedFinish(){
 }
 
 function contactShadows(count:number){
-  const size=24, data=new Uint8Array(size*size*4);
+  const size=48, data=new Uint8Array(size*size*4);
   for(let i=0;i<size*size;i++){
     const x=Math.abs((i%size+.5)/size*2-1),z=Math.abs((Math.floor(i/size)+.5)/size*2-1);
-    const feather=Math.max(0,1-x**4-z**5);
-    data.fill(Math.round(feather**2*255),i*4,i*4+4);
+    const body=Math.max(0,1-(x/.87)**4-(z/.92)**5)**2;
+    const tires=Math.max(0,1-((x-.75)/.19)**2-((z-.543)/.16)**2)**2.2;
+    data.fill(Math.round(Math.min(1,body*.52+tires*.62)*255),i*4,i*4+4);
   }
   const map=new DataTexture(data,size,size);
   map.minFilter=map.magFilter=LinearFilter;
   map.needsUpdate=true;
-  const material=new MeshBasicMaterial({color:0x211e1a,alphaMap:map,opacity:.42,
+  const material=new MeshBasicMaterial({color:0x252421,alphaMap:map,opacity:.58,
     transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2});
   const mesh=new InstancedMesh(new PlaneGeometry(1,1).rotateX(-Math.PI/2),material,count);
   mesh.name='Parked vehicle underbody shade';
@@ -195,6 +197,24 @@ type Cluster={
   near:BufferGeometry; medium:BufferGeometry; center:Vector3;
 };
 
+export function parkedGroundPose(actor:ParkedAppearance,width:number,length:number,support:GroundSupport){
+  const {x,y,z,yaw}=actor,sin=Math.sin(yaw),cos=Math.cos(yaw);
+  const track=width*.47,base=length*.306;
+  const height=(a:number,b:number)=>support(x+cos*a+sin*b,z-sin*a+cos*b,y+.24)??NaN;
+  const heights=[height(-track,-base),height(track,-base),height(-track,base),height(track,base)];
+  // A few archive car bodies were registered above pavement by about 28 cm.
+  // Accept that vertical correction while rejecting another deck or steep curb.
+  if(heights.some(value=>!Number.isFinite(value)||value<y-.40||value>y+.24)||
+    Math.max(...heights)-Math.min(...heights)>.37)return;
+  const [leftBack,rightBack,leftFront,rightFront]=heights;
+  const outward=new Vector3(cos,(rightBack+rightFront-leftBack-leftFront)/(4*track),-sin).normalize();
+  const ahead=new Vector3(sin,(leftFront+rightFront-leftBack-rightBack)/(4*base),cos).normalize();
+  const up=ahead.clone().cross(outward).normalize();
+  ahead.crossVectors(outward,up);
+  return new Matrix4().makeBasis(outward,up,ahead)
+    .setPosition(x,heights.reduce((sum,value)=>sum+value,0)*.25-.004,z);
+}
+
 /** One instanced draw per body variant and small curb-side cluster. */
 export class ReplicaParkedArtwork<T extends ParkedAppearance=ParkedActor> {
   readonly root=new Group();
@@ -205,11 +225,16 @@ export class ReplicaParkedArtwork<T extends ParkedAppearance=ParkedActor> {
   private readonly tint=new Color();
   private readonly scale=new Vector3();
   private readonly shadows: ReturnType<typeof contactShadows>;
+  private readonly grounded=new Map<number,Matrix4>();
 
-  constructor(readonly actors:readonly T[]){
+  constructor(readonly actors:readonly T[],support?:GroundSupport){
     this.root.name='Parked car artwork';
     const buckets=new Map<string,{actors:ParkedAppearance[];kind:BodyKind}>();
     for(const actor of actors){
+      if(support){
+        const pose=parkedGroundPose(actor,1.72+(actor.id%5)*.026,4.12+(actor.id%4)*.062,support);
+        if(pose)this.grounded.set(actor.id,pose);
+      }
       const kind=variants[(actor.id*7+Math.floor(actor.id/9))%variants.length];
       const key=`${kind}:${Math.floor(actor.x/clusterSide)}:${Math.floor(actor.z/clusterSide)}`;
       const bucket=buckets.get(key)??{actors:[],kind};
@@ -252,13 +277,18 @@ export class ReplicaParkedArtwork<T extends ParkedAppearance=ParkedActor> {
         const length=4.12+(actor.id%4)*.062;
         const height=kind==='Wagon'?.98:1.01;
         const width=1.72+(actor.id%5)*.026;
-        this.matrix.makeRotationY(actor.yaw).scale(this.scale.set(width/shape.width,height,length/shape.length))
-          .setPosition(actor.x,actor.y-.014,actor.z);
+        const parked=this.grounded.get(actor.id);
+        if(parked)this.matrix.copy(parked);
+        else this.matrix.makeRotationY(actor.yaw).setPosition(actor.x,actor.y-.014,actor.z);
+        const y=this.matrix.elements[13];
+        this.matrix.scale(this.scale.set(width/shape.width,height,length/shape.length));
         mesh.setMatrixAt(count,this.matrix);
         this.tint.setHex(actor.color);
         mesh.setColorAt(count,this.tint);
-        this.matrix.makeRotationY(actor.yaw).scale(this.scale.set(width*1.25,1,length*1.1))
-          .setPosition(actor.x,actor.y+.026,actor.z);
+        if(parked)this.matrix.copy(parked);
+        else this.matrix.makeRotationY(actor.yaw);
+        this.matrix.scale(this.scale.set(width*1.29,1,length*1.126))
+          .setPosition(actor.x,y+.030,actor.z);
         this.shadows.setMatrixAt(this.shadows.count++,this.matrix);
         count++;
       }

@@ -1,12 +1,14 @@
 import { Box3, DataTexture, LinearFilter, Mesh, RedFormat, UnsignedByteType, Vector3, Vector4 } from 'three';
 
-/** A small distance field from the archived surface triangles. Distances are in world metres. */
+/** Distance from the archived outline, encoded over the first 18 metres of water. */
 export function replicaWaterShore(source: Mesh, bounds: Box3) {
   const position = source.geometry.getAttribute('position');
   const index = source.geometry.getIndex();
   const width = bounds.max.x - bounds.min.x, height = bounds.max.z - bounds.min.z;
   if (width < .1 || height < .1 || position.count < 3) return;
-  const size = 80, padding = Math.max(width, height) / (size - 4);
+  // Fit sub-metre cells on the Crystal basins without oversampling small ponds.
+  const size = Math.max(80, Math.min(192, Math.ceil(Math.max(width, height) / .55)));
+  const padding = Math.max(width, height) / (size - 4);
   const originX = bounds.min.x - padding, originZ = bounds.min.z - padding;
   const stepX = (width + 2 * padding) / size, stepZ = (height + 2 * padding) / size;
   const inside = new Uint8Array(size * size);
@@ -32,6 +34,8 @@ export function replicaWaterShore(source: Mesh, bounds: Box3) {
     }
   }
   const distance = Float32Array.from(inside, value => value ? Infinity : 0);
+  // Project the water boundary between raster cell centres. Leaving the centre
+  // spacing in the result biases narrow banks by a full metre in wide basins.
   const diagonal = Math.hypot(stepX, stepZ);
   for (const direction of [1, -1]) for (let i = 0; i < distance.length; i++) {
     const cell = direction === 1 ? i : distance.length - 1 - i;
@@ -45,7 +49,9 @@ export function replicaWaterShore(source: Mesh, bounds: Box3) {
       if (x < size - 1) distance[cell] = Math.min(distance[cell], distance[prevZ * size + x + 1] + diagonal);
     }
   }
-  const map = new DataTexture(Uint8Array.from(distance, value => Math.round(Math.min(value / 18, 1) * 255)), size, size, RedFormat, UnsignedByteType);
+  const halfCell = Math.min(stepX, stepZ) * .5;
+  const map = new DataTexture(Uint8Array.from(distance, value => Math.round(Math.min(Math.max(0, value - halfCell) / 18, 1) * 255)),
+    size, size, RedFormat, UnsignedByteType);
   map.name = 'Replica shoreline distance';
   map.minFilter = map.magFilter = LinearFilter;
   map.needsUpdate = true;

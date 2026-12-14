@@ -9,7 +9,8 @@ import type {BentonvilleStream, Navigation, Road, Sidewalk, Tile, XZ} from './Be
 import {replicaDressingSizes, replicaFurnitureGeometry, type DressingKind} from './replicaStreetFurnitureArt'
 import {replicaMappedFurniture} from './replicaMappedProps'
 import {replicaApronGeometry,replicaStreetAprons} from './replicaStreetAprons'
-import {marketVehicleLength,marketVehicleWidth,replicaMarketParking} from './replicaMarketParking'
+import {marketVehicleLength,marketVehicleWidth,replicaMarketParking,
+  replicaMarketFrontage,replicaMarketFrontageMesh} from './replicaMarketParking'
 import {ReplicaParkedArtwork,type ParkedAppearance} from './replicaParkedArtwork'
 
 type Point = {x:number; z:number}
@@ -152,6 +153,19 @@ export function replicaStreetDressingSites(nav:Navigation, origin:XZ, tile:Pick<
           a*side,b*side,'shrub',side,street.name,true);
       }
     }
+    if(nav.id==='1_0'&&path.id===11157){
+      // Furniture for the Market's pedestrian approach, on the lawn side of the walk.
+      for(const [i,t,setback,kind] of [[0,.90,3.1,'lamp'],[1,.72,5.1,'trailboard'],[2,.60,5.25,'verge'],
+        [3,.46,3.45,'bench'],[4,.35,6.9,'shrub'],[5,.13,3.2,'lamp']] as const){
+        const center={x:path.a[0]+t*dx,z:path.a[1]+t*dz};
+        const street=nearbyStreet(center);
+        if(street?.name!=='Southeast 8th Street')continue;
+        const nearest=closest(street,center);
+        const side=(center.x-nearest.x)*a+(center.z-nearest.z)*b>=0?1:-1;
+        place(path,false,400+i,{x:center.x+a*side*setback,z:center.z+b*side*setback},
+          -a*side,-b*side,kind,side,street.name,true);
+      }
+    }
     for(let i=0;i<countAccent;i++){
       const u=(i+.62)/countAccent;
       const center={x:path.a[0]+u*dx,z:path.a[1]+u*dz};
@@ -162,9 +176,11 @@ export function replicaStreetDressingSites(nav:Navigation, origin:XZ, tile:Pick<
       if(!eighth&&!square)continue;
       const nearest=closest(street,center);
       const outer=(center.x-nearest.x)*a+(center.z-nearest.z)*b>=0?1:-1;
-      const kind=eighth?(['verge','verge','bench','verge','lamp','verge','bin'] as const)[i%7]:
-        (['flowerpot','bollard','lamp','bicycle','flowerpot'] as const)[i%5];
-      const offset=path.width*.5+(eighth?(kind==='verge'?2.75+(i%2)*.67:1.15):1.12);
+      const kinds=eighth?(['verge','verge','bench','verge','lamp','verge','bin'] as const):
+        (['flowerpot','bollard','lamp','bicycle','flowerpot'] as const);
+      const kind=eighth&&path.id===11158&&i===0?'marketbed':kinds[i%kinds.length];
+      const planting=kind==='verge'||kind==='marketbed';
+      const offset=path.width*.5+(planting?2.75+(i%2)*.67:eighth?1.15:1.12);
       const sides=eighth?[outer]:[outer,-outer];
       for(const side of sides){
         for(const gap of [0,.55]){
@@ -242,6 +258,7 @@ export class ReplicaStreetDressing {
   private aprons: ReturnType<typeof replicaStreetAprons> | undefined
   private apronNav: Navigation | undefined
   private parking:ReplicaParkedArtwork<ParkedAppearance>|undefined
+  private frontage:ReturnType<typeof replicaMarketFrontageMesh>|undefined
   private parkingNav:Navigation|undefined
   private parkingColliders:ReturnType<RemasterVehiclePhysics['addStreetFixture']>[]=[]
   private placed=new Map<string,Placement>()
@@ -327,8 +344,8 @@ export class ReplicaStreetDressing {
     this.placed=next
     // A graphics change also refreshes the optional high wire geometry even if no site moved.
     if(changed||quality!==this.priorQuality)this.draw(quality)
-    if((this.placed.size||this.aprons||this.parking)&&!this.root.parent)this.scene.add(this.root)
-    else if(!this.placed.size&&!this.aprons&&!this.parking)this.root.removeFromParent()
+    if((this.placed.size||this.aprons||this.parking||this.frontage)&&!this.root.parent)this.scene.add(this.root)
+    else if(!this.placed.size&&!this.aprons&&!this.parking&&!this.frontage)this.root.removeFromParent()
     this.priorQuality=quality
     if(changed)this.physics?.refreshStreetFixtures()
     this.viewParking(camera);
@@ -340,7 +357,7 @@ export class ReplicaStreetDressing {
     if(width<1.1)return true
     const dx=Math.cos(site.yaw)*width*.46,dz=-Math.sin(site.yaw)*width*.46
     const a={x:site.x+dx,z:site.z+dz},b={x:site.x-dx,z:site.z-dz}
-    if(site.kind==='verge'||site.kind==='shrub'){
+    if(site.kind==='verge'||site.kind==='shrub'||site.kind==='marketbed'){
       const bx=Math.sin(site.yaw)*depth*.44,bz=Math.cos(site.yaw)*depth*.44;
       const y=this.groundAt(site.x,site.z);
       return [a,b].every(p=>[-1,1].every(s=>{
@@ -355,7 +372,7 @@ export class ReplicaStreetDressing {
   private install(placement:Placement){
     if(!this.physics||placement.collider)return
     const {site,y}=placement
-    if(site.kind==='verge'||site.kind==='shrub')return
+    if(site.kind==='verge'||site.kind==='shrub'||site.kind==='marketbed')return
     const [width,depth,height]=replicaDressingSizes[site.kind]
     const round=site.kind==='lamp'||site.kind==='hydrant'||site.kind==='bin'||site.kind==='pole'||site.kind==='flowerpot'||site.kind==='bollard'
     const rotation=round?streetIdentity:new Quaternion().setFromAxisAngle(up,site.yaw)
@@ -414,8 +431,14 @@ export class ReplicaStreetDressing {
       this.clearParking();
       if(nav){
         const actors=replicaMarketParking(nav,focus,this.groundAt,this.canPlace);
+        const frontage=replicaMarketFrontage(nav,focus,this.groundAt,this.canPlace);
+        if(frontage){
+          this.frontage=replicaMarketFrontageMesh(frontage.geometry);
+          this.root.add(this.frontage);
+          actors.push(...frontage.cars);
+        }
         if(actors.length){
-          this.parking=new ReplicaParkedArtwork(actors);
+          this.parking=new ReplicaParkedArtwork(actors,this.groundAt);
           this.parking.root.name='8th Street Market stationary vehicles';
           this.parking.update(new Map(),true);
           this.root.add(this.parking.root);
@@ -442,6 +465,10 @@ export class ReplicaStreetDressing {
   private clearParking(){
     this.parking?.dispose();
     this.parking=undefined;
+    this.frontage?.removeFromParent();
+    this.frontage?.geometry.dispose();
+    this.frontage?.material.dispose();
+    this.frontage=undefined;
     if(!this.parkingColliders.length)return;
     for(const collider of this.parkingColliders)this.physics?.removeStreetFixture(collider);
     this.parkingColliders.length=0;

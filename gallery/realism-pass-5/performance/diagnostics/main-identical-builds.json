@@ -1,0 +1,1175 @@
+{
+  "renderer": "swiftshader",
+  "preset": "auto",
+  "viewport": {
+    "width": 960,
+    "height": 540
+  },
+  "baselineMap": "replica",
+  "order": "baseline-first",
+  "routeMetres": 70,
+  "baseline": {
+    "walk": {
+      "frames": 48,
+      "averageMs": 60.76250000000001,
+      "p95Ms": 83.39999999999964,
+      "maxMs": 116.60000000000036,
+      "draws": 66,
+      "triangles": 73055,
+      "adapter": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "graphicsPreset": "low",
+      "softwareRenderer": true,
+      "width": 384,
+      "height": 216
+    },
+    "drive": {
+      "frames": 59,
+      "averageMs": 76.55084745762711,
+      "p95Ms": 150,
+      "maxMs": 216.59999999999854,
+      "start": [
+        560.0419311523438,
+        -904.6217041015625
+      ],
+      "end": [
+        559.1088256835938,
+        -833.176513671875
+      ],
+      "metres": 71.43171150414906,
+      "intervalsMs": [
+        66.70000000000073,
+        99.89999999999964,
+        183.39999999999964,
+        66.60000000000036,
+        83.39999999999964,
+        50,
+        66.60000000000036,
+        83.39999999999964,
+        49.900000000001455,
+        83.39999999999964,
+        33.29999999999927,
+        66.70000000000073,
+        66.60000000000036,
+        66.69999999999891,
+        50,
+        83.39999999999964,
+        49.900000000001455,
+        66.69999999999891,
+        33.30000000000109,
+        66.69999999999891,
+        50,
+        100,
+        66.70000000000073,
+        99.89999999999964,
+        83.39999999999964,
+        49.899999999999636,
+        66.80000000000109,
+        33.29999999999927,
+        83.30000000000109,
+        100,
+        83.29999999999927,
+        50,
+        66.70000000000073,
+        100.09999999999854,
+        116.5,
+        66.70000000000073,
+        116.70000000000073,
+        83.29999999999927,
+        50,
+        133.29999999999927,
+        100.10000000000218,
+        66.59999999999854,
+        16.700000000000728,
+        49.89999999999782,
+        50.10000000000218,
+        83.29999999999927,
+        66.70000000000073,
+        133.20000000000073,
+        50.099999999998545,
+        16.599999999998545,
+        50,
+        50.10000000000218,
+        66.59999999999854,
+        50,
+        66.70000000000073,
+        83.29999999999927,
+        133.40000000000146,
+        216.59999999999854,
+        150
+      ],
+      "renderTiming": {
+        "frames": 137,
+        "prepareMs": 2.391111111082137,
+        "submitMs": 4.404444444407192,
+        "gpuMs": null,
+        "gpuSamples": 0,
+        "shadowPasses": 0
+      },
+      "trace": [
+        {
+          "at": 14316.3,
+          "frame": 82,
+          "simulationSeconds": 6.083333333333317,
+          "odometer": 1.3042480333014834,
+          "draws": 66,
+          "triangles": 72330
+        },
+        {
+          "at": 14383,
+          "frame": 83,
+          "simulationSeconds": 6.1499999999999835,
+          "odometer": 1.589222855683305,
+          "draws": 65,
+          "triangles": 72247
+        },
+        {
+          "at": 14482.9,
+          "frame": 84,
+          "simulationSeconds": 6.249999999999983,
+          "odometer": 2.0695080361035987,
+          "draws": 64,
+          "triangles": 72245
+        },
+        {
+          "at": 14666.3,
+          "frame": 85,
+          "simulationSeconds": 6.433333333333316,
+          "odometer": 3.1119718178251263,
+          "draws": 63,
+          "triangles": 72020
+        },
+        {
+          "at": 14732.9,
+          "frame": 86,
+          "simulationSeconds": 6.499999999999982,
+          "odometer": 3.5421499998931893,
+          "draws": 63,
+          "triangles": 72020
+        },
+        {
+          "at": 14816.3,
+          "frame": 87,
+          "simulationSeconds": 6.583333333333315,
+          "odometer": 4.117587877788257,
+          "draws": 63,
+          "triangles": 71866
+        },
+        {
+          "at": 14866.3,
+          "frame": 88,
+          "simulationSeconds": 6.633333333333315,
+          "odometer": 4.4827710213222245,
+          "draws": 63,
+          "triangles": 71866
+        },
+        {
+          "at": 14932.9,
+          "frame": 89,
+          "simulationSeconds": 6.6999999999999815,
+          "odometer": 4.99269647751264,
+          "draws": 63,
+          "triangles": 71698
+        },
+        {
+          "at": 15016.3,
+          "frame": 90,
+          "simulationSeconds": 6.783333333333315,
+          "odometer": 5.666729633445776,
+          "draws": 63,
+          "triangles": 71698
+        },
+        {
+          "at": 15066.2,
+          "frame": 91,
+          "simulationSeconds": 6.833333333333314,
+          "odometer": 6.0904915870483975,
+          "draws": 63,
+          "triangles": 71536
+        },
+        {
+          "at": 15149.6,
+          "frame": 92,
+          "simulationSeconds": 6.916666666666647,
+          "odometer": 6.828652976065147,
+          "draws": 63,
+          "triangles": 71512
+        },
+        {
+          "at": 15182.9,
+          "frame": 93,
+          "simulationSeconds": 6.949999999999981,
+          "odometer": 7.134987046101429,
+          "draws": 63,
+          "triangles": 71512
+        },
+        {
+          "at": 15249.6,
+          "frame": 94,
+          "simulationSeconds": 7.016666666666647,
+          "odometer": 7.766437715411411,
+          "draws": 63,
+          "triangles": 71512
+        },
+        {
+          "at": 15316.2,
+          "frame": 95,
+          "simulationSeconds": 7.0833333333333135,
+          "odometer": 8.422716796642423,
+          "draws": 63,
+          "triangles": 71512
+        },
+        {
+          "at": 15382.9,
+          "frame": 96,
+          "simulationSeconds": 7.14999999999998,
+          "odometer": 9.103573498458747,
+          "draws": 63,
+          "triangles": 71512
+        },
+        {
+          "at": 15432.9,
+          "frame": 97,
+          "simulationSeconds": 7.19999999999998,
+          "odometer": 9.63018332822587,
+          "draws": 63,
+          "triangles": 71512
+        },
+        {
+          "at": 15516.3,
+          "frame": 98,
+          "simulationSeconds": 7.283333333333313,
+          "odometer": 10.537932096622356,
+          "draws": 63,
+          "triangles": 71569
+        },
+        {
+          "at": 15566.2,
+          "frame": 99,
+          "simulationSeconds": 7.333333333333313,
+          "odometer": 11.10043822973235,
+          "draws": 63,
+          "triangles": 71569
+        },
+        {
+          "at": 15632.9,
+          "frame": 100,
+          "simulationSeconds": 7.399999999999979,
+          "odometer": 11.87106465007552,
+          "draws": 63,
+          "triangles": 71559
+        },
+        {
+          "at": 15666.2,
+          "frame": 101,
+          "simulationSeconds": 7.433333333333312,
+          "odometer": 12.265138995900399,
+          "draws": 63,
+          "triangles": 71559
+        },
+        {
+          "at": 15732.9,
+          "frame": 102,
+          "simulationSeconds": 7.499999999999979,
+          "odometer": 13.070645542601943,
+          "draws": 63,
+          "triangles": 71555
+        },
+        {
+          "at": 15782.9,
+          "frame": 103,
+          "simulationSeconds": 7.5499999999999785,
+          "odometer": 13.689844580724666,
+          "draws": 63,
+          "triangles": 71478
+        },
+        {
+          "at": 15882.9,
+          "frame": 104,
+          "simulationSeconds": 7.649999999999978,
+          "odometer": 14.96655323493975,
+          "draws": 62,
+          "triangles": 70797
+        },
+        {
+          "at": 15949.6,
+          "frame": 105,
+          "simulationSeconds": 7.716666666666645,
+          "odometer": 15.845747656638569,
+          "draws": 62,
+          "triangles": 70835
+        },
+        {
+          "at": 16049.5,
+          "frame": 106,
+          "simulationSeconds": 7.816666666666644,
+          "odometer": 17.20601631564058,
+          "draws": 63,
+          "triangles": 70856
+        },
+        {
+          "at": 16132.9,
+          "frame": 107,
+          "simulationSeconds": 7.899999999999977,
+          "odometer": 18.37707684223981,
+          "draws": 63,
+          "triangles": 70842
+        },
+        {
+          "at": 16182.8,
+          "frame": 108,
+          "simulationSeconds": 7.949999999999977,
+          "odometer": 19.095873313946893,
+          "draws": 63,
+          "triangles": 70894
+        },
+        {
+          "at": 16249.6,
+          "frame": 109,
+          "simulationSeconds": 8.016666666666644,
+          "odometer": 20.07290897704621,
+          "draws": 63,
+          "triangles": 71031
+        },
+        {
+          "at": 16282.9,
+          "frame": 110,
+          "simulationSeconds": 8.04999999999998,
+          "odometer": 20.569350284440024,
+          "draws": 63,
+          "triangles": 71079
+        },
+        {
+          "at": 16366.2,
+          "frame": 111,
+          "simulationSeconds": 8.133333333333317,
+          "odometer": 21.833334315099385,
+          "draws": 63,
+          "triangles": 71157
+        },
+        {
+          "at": 16466.2,
+          "frame": 112,
+          "simulationSeconds": 8.233333333333322,
+          "odometer": 23.392754098290464,
+          "draws": 64,
+          "triangles": 71178
+        },
+        {
+          "at": 16549.5,
+          "frame": 113,
+          "simulationSeconds": 8.31666666666666,
+          "odometer": 24.72728653706208,
+          "draws": 64,
+          "triangles": 71024
+        },
+        {
+          "at": 16599.5,
+          "frame": 114,
+          "simulationSeconds": 8.366666666666662,
+          "odometer": 25.543090734059206,
+          "draws": 64,
+          "triangles": 71048
+        },
+        {
+          "at": 16666.2,
+          "frame": 115,
+          "simulationSeconds": 8.433333333333332,
+          "odometer": 26.648234322824514,
+          "draws": 64,
+          "triangles": 70980
+        },
+        {
+          "at": 16766.3,
+          "frame": 116,
+          "simulationSeconds": 8.533333333333337,
+          "odometer": 28.34279866588179,
+          "draws": 64,
+          "triangles": 70980
+        },
+        {
+          "at": 16882.8,
+          "frame": 117,
+          "simulationSeconds": 8.65000000000001,
+          "odometer": 30.374799468610988,
+          "draws": 61,
+          "triangles": 70284
+        },
+        {
+          "at": 16949.5,
+          "frame": 118,
+          "simulationSeconds": 8.71666666666668,
+          "odometer": 31.562120144791056,
+          "draws": 60,
+          "triangles": 70272
+        },
+        {
+          "at": 17066.2,
+          "frame": 119,
+          "simulationSeconds": 8.833333333333352,
+          "odometer": 33.684970755637,
+          "draws": 60,
+          "triangles": 70246
+        },
+        {
+          "at": 17149.5,
+          "frame": 120,
+          "simulationSeconds": 8.91666666666669,
+          "odometer": 35.235860094609826,
+          "draws": 60,
+          "triangles": 70356
+        },
+        {
+          "at": 17199.5,
+          "frame": 121,
+          "simulationSeconds": 8.966666666666692,
+          "odometer": 36.18002444168101,
+          "draws": 60,
+          "triangles": 70356
+        },
+        {
+          "at": 17332.8,
+          "frame": 122,
+          "simulationSeconds": 9.100000000000032,
+          "odometer": 38.74701579024919,
+          "draws": 60,
+          "triangles": 70303
+        },
+        {
+          "at": 17432.9,
+          "frame": 123,
+          "simulationSeconds": 9.200000000000037,
+          "odometer": 40.71850565211095,
+          "draws": 60,
+          "triangles": 70160
+        },
+        {
+          "at": 17499.5,
+          "frame": 124,
+          "simulationSeconds": 9.266666666666707,
+          "odometer": 42.05454107006439,
+          "draws": 60,
+          "triangles": 70158
+        },
+        {
+          "at": 17516.2,
+          "frame": 125,
+          "simulationSeconds": 9.283333333333374,
+          "odometer": 42.39124272695037,
+          "draws": 60,
+          "triangles": 70158
+        },
+        {
+          "at": 17566.1,
+          "frame": 126,
+          "simulationSeconds": 9.333333333333377,
+          "odometer": 43.40779572686933,
+          "draws": 60,
+          "triangles": 70119
+        },
+        {
+          "at": 17616.2,
+          "frame": 127,
+          "simulationSeconds": 9.383333333333379,
+          "odometer": 44.43395810006577,
+          "draws": 60,
+          "triangles": 70111
+        },
+        {
+          "at": 17699.5,
+          "frame": 128,
+          "simulationSeconds": 9.466666666666717,
+          "odometer": 46.16542731704285,
+          "draws": 60,
+          "triangles": 70132
+        },
+        {
+          "at": 17766.2,
+          "frame": 129,
+          "simulationSeconds": 9.533333333333387,
+          "odometer": 47.569491357498265,
+          "draws": 60,
+          "triangles": 70132
+        },
+        {
+          "at": 17899.4,
+          "frame": 130,
+          "simulationSeconds": 9.666666666666726,
+          "odometer": 50.42710164069125,
+          "draws": 59,
+          "triangles": 69953
+        },
+        {
+          "at": 17949.5,
+          "frame": 131,
+          "simulationSeconds": 9.716666666666729,
+          "odometer": 51.51541957607813,
+          "draws": 59,
+          "triangles": 69945
+        },
+        {
+          "at": 17966.1,
+          "frame": 132,
+          "simulationSeconds": 9.733333333333396,
+          "odometer": 51.88018739458431,
+          "draws": 59,
+          "triangles": 69959
+        },
+        {
+          "at": 18016.1,
+          "frame": 133,
+          "simulationSeconds": 9.783333333333399,
+          "odometer": 52.98043351328263,
+          "draws": 58,
+          "triangles": 69403
+        },
+        {
+          "at": 18066.2,
+          "frame": 134,
+          "simulationSeconds": 9.833333333333401,
+          "odometer": 54.08953043857109,
+          "draws": 57,
+          "triangles": 68783
+        },
+        {
+          "at": 18132.8,
+          "frame": 135,
+          "simulationSeconds": 9.900000000000071,
+          "odometer": 55.58195595205289,
+          "draws": 57,
+          "triangles": 68450
+        },
+        {
+          "at": 18182.8,
+          "frame": 136,
+          "simulationSeconds": 9.950000000000074,
+          "odometer": 56.71139489168365,
+          "draws": 57,
+          "triangles": 68450
+        },
+        {
+          "at": 18249.5,
+          "frame": 137,
+          "simulationSeconds": 10.016666666666744,
+          "odometer": 58.230659013231026,
+          "draws": 56,
+          "triangles": 69198
+        },
+        {
+          "at": 18332.8,
+          "frame": 138,
+          "simulationSeconds": 10.100000000000081,
+          "odometer": 60.1509308447078,
+          "draws": 56,
+          "triangles": 69172
+        },
+        {
+          "at": 18466.2,
+          "frame": 139,
+          "simulationSeconds": 10.233333333333421,
+          "odometer": 63.27151286740425,
+          "draws": 55,
+          "triangles": 68054
+        },
+        {
+          "at": 18682.8,
+          "frame": 140,
+          "simulationSeconds": 10.450000000000099,
+          "odometer": 68.4655740719284,
+          "draws": 55,
+          "triangles": 68070
+        },
+        {
+          "at": 18832.8,
+          "frame": 141,
+          "simulationSeconds": 10.600000000000106,
+          "odometer": 72.1480710927421,
+          "draws": 55,
+          "triangles": 68147
+        }
+      ],
+      "window": [
+        14248,
+        18904.300000000745
+      ],
+      "draws": 55,
+      "triangles": 68147,
+      "adapter": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "graphicsPreset": "low",
+      "softwareRenderer": true,
+      "width": 384,
+      "height": 216,
+      "diagnostics": {
+        "tasks": [
+          {
+            "at": 14325.599999999627,
+            "ms": 51
+          },
+          {
+            "at": 14668.099999999627,
+            "ms": 54
+          },
+          {
+            "at": 16887.099999999627,
+            "ms": 69
+          },
+          {
+            "at": 17344.300000000745,
+            "ms": 73
+          },
+          {
+            "at": 18339.900000000373,
+            "ms": 138
+          },
+          {
+            "at": 18481.800000000745,
+            "ms": 136
+          },
+          {
+            "at": 18700.400000000373,
+            "ms": 67
+          },
+          {
+            "at": 18848.200000001118,
+            "ms": 67
+          }
+        ],
+        "graphics": [
+          {
+            "name": "compileShader",
+            "at": 18387.300000000745,
+            "ms": 0
+          },
+          {
+            "name": "compileShader",
+            "at": 18388,
+            "ms": 0
+          },
+          {
+            "name": "linkProgram",
+            "at": 18388.099999999627,
+            "ms": 0
+          }
+        ],
+        "resources": [
+          {
+            "path": "/radio/americana.mp3",
+            "at": 18338,
+            "ms": 28.40000000037253,
+            "bytes": 1441095
+          }
+        ],
+        "cpu": null,
+        "residentBefore": {
+          "streaming": 0,
+          "resident": [
+            {
+              "id": "0_-1",
+              "lod": "near",
+              "colliders": 6
+            }
+          ]
+        },
+        "residentAfter": {
+          "streaming": 0,
+          "resident": [
+            {
+              "id": "0_-1",
+              "lod": "near",
+              "colliders": 6
+            }
+          ]
+        }
+      }
+    },
+    "metres": 72.14419723187159,
+    "richAssetRequests": []
+  },
+  "replica": {
+    "walk": {
+      "frames": 48,
+      "averageMs": 117.35624999999997,
+      "p95Ms": 216.60000000000036,
+      "maxMs": 283.3000000000011,
+      "draws": 66,
+      "triangles": 73055,
+      "adapter": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "graphicsPreset": "low",
+      "softwareRenderer": true,
+      "width": 384,
+      "height": 216
+    },
+    "drive": {
+      "frames": 35,
+      "averageMs": 137.13714285714283,
+      "p95Ms": 233.3000000000029,
+      "maxMs": 400,
+      "start": [
+        560.0419311523438,
+        -904.6212158203125
+      ],
+      "end": [
+        559.0831909179688,
+        -831.0990600585938
+      ],
+      "metres": 73.50799038941688,
+      "intervalsMs": [
+        133.29999999999927,
+        100,
+        183.29999999999927,
+        216.60000000000218,
+        116.70000000000073,
+        116.69999999999709,
+        116.70000000000073,
+        16.600000000002183,
+        83.39999999999782,
+        99.90000000000146,
+        150.09999999999854,
+        150,
+        66.60000000000218,
+        100,
+        100,
+        83.29999999999927,
+        133.29999999999927,
+        83.40000000000146,
+        83.39999999999782,
+        99.90000000000146,
+        66.59999999999854,
+        100.10000000000218,
+        99.89999999999782,
+        83.40000000000146,
+        183.39999999999782,
+        233.3000000000029,
+        233.29999999999927,
+        150,
+        233.29999999999927,
+        150,
+        100,
+        133.40000000000146,
+        199.89999999999782,
+        400,
+        200
+      ],
+      "renderTiming": {
+        "frames": 110,
+        "prepareMs": 3.41999999994619,
+        "submitMs": 8.236666666633553,
+        "gpuMs": null,
+        "gpuSamples": 0,
+        "shadowPasses": 0
+      },
+      "trace": [
+        {
+          "at": 16182,
+          "frame": 79,
+          "simulationSeconds": 9.033333333333362,
+          "odometer": 1.1097148688752554,
+          "draws": 66,
+          "triangles": 72330
+        },
+        {
+          "at": 16315.3,
+          "frame": 80,
+          "simulationSeconds": 9.166666666666702,
+          "odometer": 1.6654518858025855,
+          "draws": 65,
+          "triangles": 72079
+        },
+        {
+          "at": 16415.3,
+          "frame": 81,
+          "simulationSeconds": 9.266666666666707,
+          "odometer": 2.156250468008182,
+          "draws": 63,
+          "triangles": 72065
+        },
+        {
+          "at": 16598.6,
+          "frame": 82,
+          "simulationSeconds": 9.450000000000049,
+          "odometer": 3.2176047962790104,
+          "draws": 63,
+          "triangles": 72014
+        },
+        {
+          "at": 16815.2,
+          "frame": 83,
+          "simulationSeconds": 9.666666666666726,
+          "odometer": 4.7351174057725105,
+          "draws": 63,
+          "triangles": 71860
+        },
+        {
+          "at": 16931.9,
+          "frame": 84,
+          "simulationSeconds": 9.783333333333399,
+          "odometer": 5.66740805418083,
+          "draws": 63,
+          "triangles": 71860
+        },
+        {
+          "at": 17048.6,
+          "frame": 85,
+          "simulationSeconds": 9.900000000000071,
+          "odometer": 6.678548754866459,
+          "draws": 63,
+          "triangles": 71698
+        },
+        {
+          "at": 17165.3,
+          "frame": 86,
+          "simulationSeconds": 10.016666666666744,
+          "odometer": 7.767156039759346,
+          "draws": 63,
+          "triangles": 71674
+        },
+        {
+          "at": 17181.9,
+          "frame": 87,
+          "simulationSeconds": 10.033333333333411,
+          "odometer": 7.928910745388125,
+          "draws": 63,
+          "triangles": 71674
+        },
+        {
+          "at": 17265.3,
+          "frame": 88,
+          "simulationSeconds": 10.116666666666749,
+          "odometer": 8.760823485827917,
+          "draws": 63,
+          "triangles": 71674
+        },
+        {
+          "at": 17365.2,
+          "frame": 89,
+          "simulationSeconds": 10.216666666666754,
+          "odometer": 9.80949021040795,
+          "draws": 63,
+          "triangles": 71674
+        },
+        {
+          "at": 17515.3,
+          "frame": 90,
+          "simulationSeconds": 10.366666666666761,
+          "odometer": 11.4835942802889,
+          "draws": 63,
+          "triangles": 71559
+        },
+        {
+          "at": 17665.3,
+          "frame": 91,
+          "simulationSeconds": 10.516666666666769,
+          "odometer": 13.276415658310425,
+          "draws": 63,
+          "triangles": 71478
+        },
+        {
+          "at": 17731.9,
+          "frame": 92,
+          "simulationSeconds": 10.583333333333439,
+          "odometer": 14.110573218514245,
+          "draws": 63,
+          "triangles": 71478
+        },
+        {
+          "at": 17831.9,
+          "frame": 93,
+          "simulationSeconds": 10.683333333333444,
+          "odometer": 15.404189960899508,
+          "draws": 62,
+          "triangles": 70835
+        },
+        {
+          "at": 17931.9,
+          "frame": 94,
+          "simulationSeconds": 10.783333333333449,
+          "odometer": 16.74794441033625,
+          "draws": 63,
+          "triangles": 70856
+        },
+        {
+          "at": 18015.2,
+          "frame": 95,
+          "simulationSeconds": 10.866666666666786,
+          "odometer": 17.90544671470257,
+          "draws": 63,
+          "triangles": 70842
+        },
+        {
+          "at": 18148.5,
+          "frame": 96,
+          "simulationSeconds": 11.000000000000126,
+          "odometer": 19.827535597574776,
+          "draws": 63,
+          "triangles": 70894
+        },
+        {
+          "at": 18231.9,
+          "frame": 97,
+          "simulationSeconds": 11.083333333333464,
+          "odometer": 21.07191920501604,
+          "draws": 63,
+          "triangles": 71087
+        },
+        {
+          "at": 18315.3,
+          "frame": 98,
+          "simulationSeconds": 11.166666666666801,
+          "odometer": 22.34890066810473,
+          "draws": 63,
+          "triangles": 71180
+        },
+        {
+          "at": 18415.2,
+          "frame": 99,
+          "simulationSeconds": 11.266666666666806,
+          "odometer": 23.923684071630696,
+          "draws": 64,
+          "triangles": 71178
+        },
+        {
+          "at": 18481.8,
+          "frame": 100,
+          "simulationSeconds": 11.333333333333476,
+          "odometer": 24.99888925178547,
+          "draws": 64,
+          "triangles": 71024
+        },
+        {
+          "at": 18581.9,
+          "frame": 101,
+          "simulationSeconds": 11.433333333333481,
+          "odometer": 26.64916606187727,
+          "draws": 64,
+          "triangles": 70980
+        },
+        {
+          "at": 18681.8,
+          "frame": 102,
+          "simulationSeconds": 11.533333333333486,
+          "odometer": 28.343743938489716,
+          "draws": 64,
+          "triangles": 70980
+        },
+        {
+          "at": 18765.2,
+          "frame": 103,
+          "simulationSeconds": 11.616666666666823,
+          "odometer": 29.789201324832714,
+          "draws": 63,
+          "triangles": 70504
+        },
+        {
+          "at": 18948.6,
+          "frame": 104,
+          "simulationSeconds": 11.800000000000166,
+          "odometer": 33.0736233431505,
+          "draws": 60,
+          "triangles": 70225
+        },
+        {
+          "at": 19181.9,
+          "frame": 105,
+          "simulationSeconds": 12.03333333333351,
+          "odometer": 37.455641206778516,
+          "draws": 60,
+          "triangles": 70328
+        },
+        {
+          "at": 19415.2,
+          "frame": 106,
+          "simulationSeconds": 12.266666666666856,
+          "odometer": 42.055578263371864,
+          "draws": 60,
+          "triangles": 70158
+        },
+        {
+          "at": 19565.2,
+          "frame": 107,
+          "simulationSeconds": 12.416666666666863,
+          "odometer": 45.124431599785495,
+          "draws": 60,
+          "triangles": 70111
+        },
+        {
+          "at": 19798.5,
+          "frame": 108,
+          "simulationSeconds": 12.650000000000208,
+          "odometer": 50.06741978813838,
+          "draws": 59,
+          "triangles": 69892
+        },
+        {
+          "at": 19948.5,
+          "frame": 109,
+          "simulationSeconds": 12.800000000000216,
+          "odometer": 53.35025228588298,
+          "draws": 58,
+          "triangles": 69403
+        },
+        {
+          "at": 20048.5,
+          "frame": 110,
+          "simulationSeconds": 12.90000000000022,
+          "odometer": 55.583066488521155,
+          "draws": 57,
+          "triangles": 68456
+        },
+        {
+          "at": 20181.9,
+          "frame": 111,
+          "simulationSeconds": 13.03333333333356,
+          "odometer": 58.613964565997875,
+          "draws": 55,
+          "triangles": 69196
+        },
+        {
+          "at": 20381.8,
+          "frame": 112,
+          "simulationSeconds": 13.23333333333357,
+          "odometer": 63.27265984317968,
+          "draws": 55,
+          "triangles": 68054
+        },
+        {
+          "at": 20781.8,
+          "frame": 113,
+          "simulationSeconds": 13.483333333333583,
+          "odometer": 69.27904978741962,
+          "draws": 55,
+          "triangles": 68078
+        },
+        {
+          "at": 20981.8,
+          "frame": 114,
+          "simulationSeconds": 13.683333333333593,
+          "odometer": 74.22487041277161,
+          "draws": 55,
+          "triangles": 68166
+        }
+      ],
+      "window": [
+        16162.199999999255,
+        21038.099999999627
+      ],
+      "draws": 55,
+      "triangles": 68166,
+      "adapter": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "graphicsPreset": "low",
+      "softwareRenderer": true,
+      "width": 384,
+      "height": 216,
+      "diagnostics": {
+        "tasks": [
+          {
+            "at": 16331,
+            "ms": 50
+          },
+          {
+            "at": 16614.89999999851,
+            "ms": 149
+          },
+          {
+            "at": 16823.39999999851,
+            "ms": 50
+          },
+          {
+            "at": 16938.89999999851,
+            "ms": 55
+          },
+          {
+            "at": 17521.5,
+            "ms": 95
+          },
+          {
+            "at": 17668.39999999851,
+            "ms": 54
+          },
+          {
+            "at": 18780.799999998882,
+            "ms": 102
+          },
+          {
+            "at": 18949.89999999851,
+            "ms": 77
+          },
+          {
+            "at": 19194.599999999627,
+            "ms": 228
+          },
+          {
+            "at": 19424,
+            "ms": 137
+          },
+          {
+            "at": 19812.89999999851,
+            "ms": 62
+          },
+          {
+            "at": 19952.5,
+            "ms": 68
+          },
+          {
+            "at": 20386.099999999627,
+            "ms": 409
+          },
+          {
+            "at": 20796.5,
+            "ms": 72
+          },
+          {
+            "at": 20987.599999999627,
+            "ms": 53
+          }
+        ],
+        "graphics": [
+          {
+            "name": "compileShader",
+            "at": 20489.89999999851,
+            "ms": 0
+          },
+          {
+            "name": "compileShader",
+            "at": 20490.299999998882,
+            "ms": 0
+          },
+          {
+            "name": "linkProgram",
+            "at": 20490.299999998882,
+            "ms": 0
+          }
+        ],
+        "resources": [
+          {
+            "path": "/radio/americana.mp3",
+            "at": 20874.099999999627,
+            "ms": 53.69999999925494,
+            "bytes": 1441095
+          }
+        ],
+        "cpu": null,
+        "residentBefore": {
+          "streaming": 0,
+          "resident": [
+            {
+              "id": "0_-1",
+              "lod": "near",
+              "colliders": 6
+            }
+          ]
+        },
+        "residentAfter": {
+          "streaming": 0,
+          "resident": [
+            {
+              "id": "0_-1",
+              "lod": "near",
+              "colliders": 6
+            }
+          ]
+        }
+      }
+    },
+    "metres": 74.22075936576644,
+    "richAssetRequests": []
+  }
+}

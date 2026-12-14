@@ -23,7 +23,7 @@ const addresses={before:process.env.BASELINE_URL||'http://127.0.0.1:4450',after:
 const pass=process.env.GALLERY_PASS||'after';
 const viewport={width:Number(process.env.VIEW_WIDTH||1280),height:Number(process.env.VIEW_HEIGHT||720)};
 const preset=process.env.REPLICA_PRESET||'ultra';
-const folder=resolve(process.env.OUTPUT_DIR||'gallery/realism-pass-4',pass);
+const folder=resolve(process.env.OUTPUT_DIR||'gallery/realism-pass-5',pass);
 const filter=process.env.GALLERY_CAMERAS?.split(',');
 const requireOrthoDetail=process.env.GALLERY_REQUIRE_ORTHO_DETAIL==='1';
 assert.ok(addresses[pass]);
@@ -65,13 +65,19 @@ try{
     const name=`${view.name}.jpg`;
     await page.screenshot({path:resolve(folder,name),quality:89,timeout:90_000});
     const current=await state(page);
-    const {resident,groundDetailTiles}=await page.evaluate(()=>window.__game.replicaProof());
+    const {resident,groundDetailTiles,actors,aircraft}=await page.evaluate(({name,eye})=>{
+      const game=window.__game;
+      const {resident,groundDetailTiles,planes}=game.replicaProof();
+      const {characters,vehicles}=game.realism();
+      return {resident,groundDetailTiles,actors:name.startsWith('street-')?{characters,vehicles}:undefined,
+        aircraft:name==='aerial-xna'?planes.filter(({x,z})=>Math.hypot(x-eye[0],z-eye[2])<490):undefined};
+    },view);
     if(requireOrthoDetail&&view.name.startsWith('aerial-')){
       assert.ok(groundDetailTiles>0,`${view.name} uses verified local terrain detail`);
     }
     results.push({...view,file:name,draws:current.draws,triangles:current.triangles,
       software:current.softwareRenderer,internal:[current.width,current.height],resident:resident.length,
-      ...(groundDetailTiles===undefined?{}:{groundDetailTiles})});
+      ...(groundDetailTiles===undefined?{}:{groundDetailTiles}),actors,aircraft});
     await writeFile(resolve(folder,'cameras.json'),JSON.stringify(results,null,2)+'\n');
     console.log(pass,view.name,`${current.draws} draws, ${current.triangles} triangles, ${resident.length} tiles`);
   }

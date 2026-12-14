@@ -204,7 +204,7 @@ export interface RealismContext {
 }
 export type SkinnedActorsContext=RealismContext&{ambientOnly?:boolean};
 export type VehicleBodiesContext=RealismContext&{
-  softwareLighting?:{horizon():T.Color;ground:T.Color;night():number};
+  softwareLighting?:{horizon():T.Color;zenith():T.Color;ground:T.Color;sun:T.Vector3;night():number};
 };
 export interface LocalProbeContext extends RealismContext {
   /** Hides or restores every actor batch, rig, glb body and particle, for probe faces. */

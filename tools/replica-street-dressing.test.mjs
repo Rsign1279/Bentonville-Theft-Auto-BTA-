@@ -15,7 +15,7 @@ const {outputFiles:[bundle]} = await build({
   }}],
 });
 const {replicaStreetDressingSites,ReplicaStreetDressing,replicaFurnitureGeometry,replicaDressingKinds,replicaApronGeometry,
-  replicaMarketParking,marketVehicleWidth,marketVehicleLength}=
+  replicaMarketParking,replicaMarketFrontage,marketVehicleWidth,marketVehicleLength}=
   await import('data:text/javascript;base64,'+Buffer.from(bundle.contents).toString('base64'));
 
 const tile={id:'0_0',i:0,j:0};
@@ -171,4 +171,28 @@ test('documented 8th Street lot fills only clear stalls and unloads its collider
   assert.equal(contacts.size,0);
   assert.equal(scene.children.length,0);
   dressing.dispose();
+});
+
+test('Market frontage uses the original walk, avoids occupied space and adds a low-cost parking surface',async t=>{
+  const base=new URL('../public/replica/v1/',import.meta.url);
+  let nav;
+  try{nav=JSON.parse(await readFile(new URL('navigation/1_0.json',base),'utf8'));}
+  catch(error){if(error.code==='ENOENT')return t.skip('Replica archive not staged');throw error;}
+  const eye={x:1350,z:-20},floor=(x,z)=>43+x*.002+z*.005;
+  assert.equal(replicaMarketFrontage({...nav,sidewalks:[]},eye,floor,()=>true),undefined);
+  assert.equal(replicaMarketFrontage(nav,eye,floor,()=>false),undefined);
+  const sampled=replicaMarketFrontage(nav,eye,floor,(x,z)=>x<1392||x>1396);
+  assert.ok(sampled.cars.length>=3);
+  assert.ok(sampled.cars.every(car=>car.z<-22&&car.z>-28&&(car.x<1392||car.x>1396)));
+  assert.ok(sampled.geometry.index.count>90&&sampled.geometry.index.count<420);
+  const {position,normal}=sampled.geometry.attributes;
+  for(let i=0;i<position.count;i++){
+    assert.ok(Math.abs(position.getY(i)-floor(position.getX(i),position.getZ(i)))<.046);
+    assert.ok(normal.getY(i)>.98);
+  }
+  const occupied=sampled.cars[0];
+  const away=replicaMarketFrontage(nav,occupied,floor,()=>true);
+  assert.ok(away.cars.every(car=>dist(car,occupied.x,occupied.z)>=6));
+  sampled.geometry.dispose();
+  away.geometry.dispose();
 });

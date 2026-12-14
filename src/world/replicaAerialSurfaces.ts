@@ -90,6 +90,7 @@ export function atlasSurfaceMask(bounds:MapBounds,roads:readonly MapRoad[],near=
   if(!segments.length&&!lots.length&&!aisles.length&&!areas.length&&!localRoads.length&&!localWalks.length)return;
   const resolution=near&&Math.max(bounds.maxX-bounds.minX,bounds.maxZ-bounds.minZ)>300?1024:atlasResolution;
   const scaleX=resolution/(bounds.maxX-bounds.minX),scaleZ=resolution/(bounds.maxZ-bounds.minZ);
+  const stallWidth=Math.max(.43,Math.min(.92,.79/Math.min(scaleX,scaleZ)));
   const canvas=document.createElement('canvas');
   canvas.width=canvas.height=resolution;
   const layer=canvas.getContext('2d');
@@ -113,6 +114,13 @@ export function atlasSurfaceMask(bounds:MapBounds,roads:readonly MapRoad[],near=
   const parkingLot=(ring:readonly XZ[],type:'surface'|'street_side'|'gravel')=>{
     if(typeof Path2D==='undefined')return;
     const path=ringPath(ring);
+    if(type==='surface'){
+      // A narrow verge follows the verified outline. Roads and walks are
+      // drawn later, so this cannot displace the surveyed paved entries.
+      layer.strokeStyle='#9b662b';
+      layer.lineWidth=2.4;
+      layer.stroke(path);
+    }
     layer.fillStyle=type==='gravel'?materialInk.gravel:materialInk.parking;
     layer.fill(path);
     if(type!=='surface')return;
@@ -134,7 +142,7 @@ export function atlasSurfaceMask(bounds:MapBounds,roads:readonly MapRoad[],near=
     layer.translate(x,z);
     layer.rotate(heading);
     layer.strokeStyle='#ff24ff';
-    layer.lineWidth=.58;
+    layer.lineWidth=stallWidth;
     layer.beginPath();
     for(let v=top+2;v+4.6<bottom-2;v+=14.5){
       for(let u=left+1;u<right-1;u+=2.7){
@@ -163,13 +171,17 @@ export function atlasSurfaceMask(bounds:MapBounds,roads:readonly MapRoad[],near=
       stroke({ax,az,bx,bz,width},width,'#ff9900');
       stroke({ax,az,bx,bz,width},6.2,'#ff4400');
       const vx=(bx-ax)/length,vz=(bz-az)/length;
+      layer.strokeStyle='#ff99ff';
+      layer.lineWidth=stallWidth;
+      layer.beginPath();
       for(let along=1.9;along<length-1.3;along+=2.75){
         const x=ax+vx*along,z=az+vz*along;
         for(const side of [-1,1]){
-          stroke({ax:x-vz*3.65*side,az:z+vx*3.65*side,
-            bx:x-vz*7.25*side,bz:z+vx*7.25*side,width},.55,'#ff99ff');
+          layer.moveTo(x-vz*3.65*side,z+vx*3.65*side);
+          layer.lineTo(x-vz*7.25*side,z+vx*7.25*side);
         }
       }
+      layer.stroke();
     }
   }
   // Draw skirts before the shared intersection so crossings never accumulate shoulders.
