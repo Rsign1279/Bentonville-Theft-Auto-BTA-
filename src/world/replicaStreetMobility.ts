@@ -11,15 +11,28 @@ export class ReplicaShuttleFleet {
   readonly vehicles = shuttleRunStarts.map((_, index) => new Vehicle(firstShuttleId + index))
   private readonly consumed = new Set<number>()
   private previousHour: number | undefined
+  private quietTime = 0
+  private probeElapsed = 0
+  private lastProbeX = Infinity
+  private lastProbeZ = Infinity
+  private liveService = false
 
   owns(vehicle: Vehicle) {
     return this.vehicles[vehicle.id - firstShuttleId] === vehicle
   }
 
   refresh(life: RegionalLife, hour: number, x: number, z: number, dt: number) {
-    const hoursPerSecond = dt > 0 && this.previousHour !== undefined ?
-      Math.min(1 / 33, Math.max(0, (hour - this.previousHour + 24) % 24 / dt)) : undefined
+    this.probeElapsed += dt
+    this.quietTime -= dt
+    if (!this.liveService && dt > 0 && this.quietTime > 0 &&
+        (x - this.lastProbeX) ** 2 + (z - this.lastProbeZ) ** 2 < 5 ** 2) return
+    const hoursPerSecond = this.probeElapsed > 0 && this.previousHour !== undefined ?
+      Math.min(1 / 33, Math.max(0, (hour - this.previousHour + 24) % 24 / this.probeElapsed)) : undefined
     this.previousHour = hour
+    this.probeElapsed = 0
+    this.lastProbeX = x
+    this.lastProbeZ = z
+    this.quietTime = .25
     const nearby = life.activeShuttlesNear(hour, x, z, hoursPerSecond)
     this.vehicles.forEach((vehicle, index) => {
       const start = shuttleRunStarts[index]
@@ -49,6 +62,7 @@ export class ReplicaShuttleFleet {
       }
       if (vehicle.active !== wasActive) life.markShuttlePhysical(start, vehicle.active)
     })
+    this.liveService = this.vehicles.some(vehicle => vehicle.active && !vehicle.takenFromStreet)
   }
 
   consume(life: RegionalLife, vehicleId: number, keepVehicle = false) {
@@ -78,6 +92,8 @@ export class ReplicaShuttleFleet {
 
   reset(life: RegionalLife) {
     this.previousHour = undefined
+    this.quietTime = this.probeElapsed = 0
+    this.liveService = false
     this.consumed.clear()
     this.vehicles.forEach((vehicle, index) => {
       const runStart = shuttleRunStarts[index]

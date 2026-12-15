@@ -269,6 +269,7 @@ let physics:RemasterVehiclePhysics;
 let worldMotion!:WorldMotion;
 const replicaFlight=replica?new VehicleFlight():null;
 let flightWorld:FlightWorld|null=null;
+let standWorld:FlightWorld|null=null;
 let lastFlightGround:{x:number;z:number;yaw:number}|null=null;
 const storefronts=replica?null:addStorefronts(scene,{software:graphics.software,include:b=>Math.abs(b.x)<170&&Math.abs(b.z)<175&&!isTerryBlockFacade(b)});
 const terryBlock=replica?null:addTerryBlock(scene,graphics.software);
@@ -1403,7 +1404,7 @@ function start(load:boolean,lock=true,restoreDetour=true,opening?:{story:DetourR
   const data=load?readSave():null;detour?.reset();detourRaw=data?.regional?.detour;
   const freeRoam=!!(opening&&'freeRoam' in opening), storyVehicle=savedDetourMounted();
   if(freeRoam&&savedDetourActive())detourRaw={...detourRaw as object,mode:'off'};
-  wanted.set(0);activities.reset();if(!data&&lock){phone.reset();gear.resetForNewGame()}replicaRooms?.close();player.reset();foot(initial.x,initial.z,initial.yaw,replica?initial.y+.12:Infinity);traffic.reset(data?.x??initial.x,data?.z??initial.z);replicaAircraft?.reset();replicaParked?.reset();if(flightWorld)replicaAircraft?.refresh({...flightWorld,loaded:(x,z)=>replica?.collisionReady(x,z)??false});peds.reset(data?.x??initial.x,data?.z??initial.z);cash=225;saveTimer=0;t=0;weather.hour=16.15;fixedView='';pitch=.19;viewYaw=player.yaw;manual=0;
+  wanted.set(0);activities.reset();if(!data&&lock){phone.reset();gear.resetForNewGame()}replicaRooms?.close();player.reset();foot(initial.x,initial.z,initial.yaw,replica?initial.y+.12:Infinity);traffic.reset(data?.x??initial.x,data?.z??initial.z);replicaAircraft?.reset();replicaParked?.reset();if(standWorld)replicaAircraft?.refresh(standWorld,data??initial);peds.reset(data?.x??initial.x,data?.z??initial.z);cash=225;saveTimer=0;t=0;weather.hour=16.15;fixedView='';pitch=.19;viewYaw=player.yaw;manual=0;
   replicaShuttles?.reset(regionalLife);replicaWheels?.reset();lastVehicleTheft=null;alarmPulseAt=-Infinity;
   ownedAircraft.clear();ownedTransit.clear();remoteAircraft.clear();remoteTransit.clear();
   pursuitOffenses.reset();pursuitReports.reset();pursuitScanner.reset();scannerCaption='';scannerTime=escapeNotice=pursuitSampleTime=pullOverUntil=0;
@@ -1553,6 +1554,7 @@ function parkedTheftTarget(parked:ParkedActor):TheftTarget{
 }
 function tryReplicaTheft(){
   if(!canStartReplicaTheft())return false;
+  replicaShuttles?.refresh(regionalLife,weather.hour,player.x,player.z,0);
   const local=traffic.findStreetTake(player.x,player.z,v=>!v.airborne&&streetAllowed(v.x,v.z),theftStand,theftLeg);
   const parked=nearbyBakedParked();
   const onlineTarget=online?.nearbyTheft(player.x,player.z,4.85,p=>streetAllowed(p.x,p.z));
@@ -2396,8 +2398,8 @@ function tick(dt:number){
     const focus=replicaRooms?.outside??player;
     replica.follow(focus.x,focus.z,car?.vx,car?.vz,car?.airborne,interior?undefined:replicaHorizon);
     if(replica.stream)graph.syncReplica(replica.stream.tiles,focus);
-    if(flightWorld){
-      replicaAircraft?.refresh({...flightWorld,loaded:(x,z)=>replica.collisionReady(x,z)});
+    if(flightWorld&&standWorld){
+      replicaAircraft?.refresh(standWorld,focus);
       if(!online?.inLobbySession)replicaAircraft?.taxi(dt,flightWorld,focus);
     }
     if(!interior&&!raceReturn){
@@ -3521,6 +3523,7 @@ physicsReady.then(async ready=>{
       sweep,
       landable:(x,z,floor)=>{const wet=stream.waterAt(x,z);return !wet||wet.surface<floor+.07},
     };
+    standWorld={...flightWorld,loaded:(x,z)=>replica.collisionReady(x,z)};
     streetView=new ReplicaStreetNetwork(scene,stream,(x,z)=>city.walkableHeight(x,z),streetAllowed,mappedStreetProps,(x,z)=>{
       const floor=replica.groundAt(x,z);
       return floor!==undefined&&!stream.waterAt(x,z)&&worldMotion.canStand(x,floor,z);

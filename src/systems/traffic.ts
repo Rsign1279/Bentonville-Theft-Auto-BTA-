@@ -537,7 +537,7 @@ export class Traffic {
   }
 
   private updateDrivers(dt:number,playerX:number,playerZ:number){
-    if(dt<=0)return;
+    if(dt<=0||!this.driverCount)return;
     for(const exit of this.drivers){
       if(!exit.vehicle)continue;
       exit.time+=dt;

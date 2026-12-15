@@ -2,6 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { Euler, Quaternion, Vector3 } from 'three';
 import { angleDelta, clamp } from '../core/time';
 import { aircraftParts, aircraftPartsForId } from '../entities/aircraftModel';
+import { reserveAirframe } from '../entities/aircraftIdentity';
 import { bodyStyles, Vehicle } from '../entities/vehicle';
 
 export type FlightPose = { x: number; y: number; z: number; yaw: number; pitch: number; roll: number };
@@ -69,7 +70,8 @@ export class AircraftCollision {
     const turn = Math.abs(angleDelta(from.yaw, to.yaw)) + Math.abs(to.pitch - from.pitch) + Math.abs(to.roll - from.roll);
     // Bound corner travel during a translating cast. This also handles
     // rotation on the spot while taxiing at very low speed.
-    const pad = .014 + turn * (vehicle.kind === 'Plane' ? 8 : 2.8);
+    const radius = vehicle.kind === 'Plane' ? 6.1 * (reserveAirframe(vehicle.id)?.scale ?? 1) : 2.8;
+    const pad = .014 + turn * radius;
     const fixed = RAPIER.QueryFilterFlags.ONLY_FIXED;
     let fraction = 1, landable = false;
     for (const part of parts) {

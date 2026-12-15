@@ -79,10 +79,12 @@ export class ReplicaAircraftFleet {
   }
 
   /** Only install stands against resident collision. Moved planes stay moved. */
-  refresh(world: FlightWorld) {
+  refresh(world: FlightWorld, focus?:Readonly<{x:number;z:number}>) {
     for (const slot of this.slots) {
       if (slot.placed) continue;
       const [x,z,yaw,,color,pilotTaxi]=slot.stand;
+      // Every stand within the aircraft draw distance still becomes physical.
+      if(focus&&(x-focus.x)**2+(z-focus.z)**2>850**2)continue;
       const aircraft=this.place(slot,x,z,yaw,color,world);
       if(aircraft&&pilotTaxi){
         aircraft.traffic=true;
