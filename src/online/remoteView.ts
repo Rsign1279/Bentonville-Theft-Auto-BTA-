@@ -110,7 +110,7 @@ export class RemoteView {
           car.color = stolen?.paint ?? (story && kind === 'Wagon' ? 0x557c86 : paints[p.p % paints.length])
           car.paintOverride = story || stolen?.paint !== undefined ? null : vehiclePaints[p.paint]?.color ?? null
           car.renderAircraftId = stolen?.airframeId
-          car.decal = story ? 0 : p.decal
+          car.decal = story || stolen ? 0 : p.decal
           car.x = x; car.z = z; car.yaw = r; car.bodyHeight = y; car.pitch = 0; car.roll = 0; car.speed = p.speed
           drawRemoteVehicle(models, car, d)
         }

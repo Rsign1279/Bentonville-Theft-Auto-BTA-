@@ -532,7 +532,11 @@ class Runtime implements OnlineRuntime {
     l.b = map && p.room ? replicaRoom(p.room.door, p.room.index) : 0
     const offset = l.b ? REPLICA_ROOM_ORIGIN : 0
     l.x = p.x - offset; l.y = p.y; l.z = p.z - offset; l.r = p.yaw
-    l.k = Math.max(0, vehicleKindsForMap(map).findIndex(kind => kind === p.vehicle))
+    const kinds = vehicleKindsForMap(map)
+    // Until the lobby shares the optional newer catalog, use wire looks accepted by all v5 peers.
+    const look = this.theftEnabled ? p.vehicle
+      : p.vehicle === 'Scooter' ? 'Bike' : p.vehicle === 'Pickup' || p.vehicle === 'Bus' ? 'Wagon' : p.vehicle
+    l.k = Math.max(0, kinds.indexOf(look as typeof kinds[number]))
     if (p.vehicle && !l.k) l.k = 1
     l.a = Math.max(0, ANIMS.indexOf(p.anim))
     l.l = Math.max(0, LEADS.indexOf(p.lead as typeof LEADS[number]))
