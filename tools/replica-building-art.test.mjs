@@ -380,7 +380,7 @@ test('downtown display furnishings sit behind the glass and remain outside the m
   panes.material.onBeforeCompile(shader,{});
   assert.match(shader.fragmentShader,/displayFresnel=pow\(clamp\(1\.0-face,0\.0,1\.0\),5\.0\)/);
   assert.match(shader.fragmentShader,/diffuseColor\.a=mix\(\.10,\.44,displayFresnel\)/,'the display stays clear head on');
-  assert.match(shader.fragmentShader,/outgoingLight=mix\(outgoingLight,mirror,reflection\)/);
+  assert.match(shader.fragmentShader,/outgoingLight=mix\(mirror\*\.76,outgoingLight,\.15\)/);
   try{
     setReplicaFacadeNight(.8);
     assert.equal(shader.uniforms.replicaJoineryNight.value,.8,'existing glass follows the shared dusk without a new material');
