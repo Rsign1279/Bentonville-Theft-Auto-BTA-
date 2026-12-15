@@ -36,6 +36,10 @@ export function stolenValueFor(vehicle:Vehicle){
   const kind=vehicle.scooter?'Scooter':vehicle.kind;
   return streetValues[kind as keyof typeof streetValues]??streetValues.Courier;
 }
+/** Both clients reconstruct the same civilian occupants from the traffic slot. */
+export function trafficOccupants(kind:string,id:number){
+  return kind!=='Bike'&&kind!=='Scooter'&&kind!=='Plane'&&id%4===2?2:1;
+}
 const canTakeMovingAt = 3.4;
 const driverExitDuration = 5;
 const stopLineBuffer = 2.65;
@@ -386,8 +390,7 @@ export class Traffic {
   private occupancy(vehicle:Vehicle){
     if(vehicle.streetOccupants!==undefined)return Math.min(5,Math.max(0,Math.trunc(vehicle.streetOccupants)||0));
     if(!vehicle.police&&!vehicle.traffic)return 0;
-    const road=vehicle.kind!=='Plane'&&vehicle.kind!=='Bike';
-    return road&&!vehicle.police&&vehicle.id%4===2?2:1;
+    return vehicle.police?1:trafficOccupants(vehicle.kind,vehicle.id);
   }
 
   /** Compute the exterior walking route only on a real attempt. The HUD uses the cheap distance check. */

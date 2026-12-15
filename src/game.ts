@@ -63,7 +63,7 @@ import {VehicleBeams} from './world/vehicleBeams';
 import {installSquareWinterLights} from './world/squareWinterLights';
 import {Weather} from './systems/weather';
 import {AudioSystem} from './systems/audio';
-import {Traffic, streetBikeLocation, streetScooterLocation,type StreetTakePlan,type StreetTakePoint} from './systems/traffic';
+import {Traffic, streetBikeLocation, streetScooterLocation,trafficOccupants,type StreetTakePlan,type StreetTakePoint} from './systems/traffic';
 import {VehicleTheftSequence,theftAlarm,theftMinimumStars,type BreakInMethod,type TheftPhase} from './systems/vehicleTheft';
 import {TheftWindowShards} from './world/theftWindowShards';
 import {auditTraffic} from './systems/trafficAudit';
@@ -1570,7 +1570,8 @@ function tryReplicaTheft(){
     const {kind,x,y,z,yaw,speed=0,source}=onlineTarget;
     const v=remoteClaimVehicle.place(kind,x,z,yaw);
     v.bodyHeight=replica?.groundAt(x,z,y+.65)??y;
-    v.traffic=!!onlineTarget.occupied;v.streetOccupants=onlineTarget.occupied?1:0;v.police=source.type==='police';
+    v.traffic=!!onlineTarget.occupied;v.police=source.type==='police';
+    v.streetOccupants=!onlineTarget.occupied?0:source.type==='traffic'?trafficOccupants(kind,source.id):1;
     v.speed=speed;
     ranked.push({plan:makeTheftPlan(v),target:onlineTarget,remote:true});
   }
@@ -1686,7 +1687,7 @@ function materializeRemoteTheft(attempt:ReplicaTheft){
   vehicle.color=target.paint??plan.vehicle.color;
   if(target.source.type==='aircraft')vehicle.renderAircraftId=target.source.id;
   vehicle.police=target.source.type==='police';
-  vehicle.traffic=plan.occupied;vehicle.streetOccupants=plan.occupied?1:0;
+  vehicle.traffic=plan.occupied;vehicle.streetOccupants=plan.occupied?1+plan.passengers.length:0;
   return vehicle;
 }
 function commitReplicaTheft(attempt:ReplicaTheft){

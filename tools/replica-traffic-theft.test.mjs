@@ -6,14 +6,14 @@ import {build} from 'esbuild'
 const {outputFiles:[bundle]} = await build({
   stdin:{contents:`
     export {Vehicle} from './src/entities/vehicle'
-    export {Traffic} from './src/systems/traffic'
+    export {Traffic,trafficOccupants} from './src/systems/traffic'
     export {Wanted} from './src/systems/wanted'
     export {SpatialHash} from './src/core/spatial'
     export {RoadGraph} from './src/world/roadGraph'
   `,resolveDir:fileURLToPath(new URL('..',import.meta.url))},
   bundle:true,platform:'node',format:'esm',write:false,
 })
-const {Vehicle,Traffic,Wanted,SpatialHash,RoadGraph}=await import('data:text/javascript;base64,'+Buffer.from(bundle.contents).toString('base64'))
+const {Vehicle,Traffic,trafficOccupants,Wanted,SpatialHash,RoadGraph}=await import('data:text/javascript;base64,'+Buffer.from(bundle.contents).toString('base64'))
 
 function replica(kind='Courier',id=1){
   const traffic=new Traffic(new RoadGraph({replica:true}))
@@ -23,6 +23,20 @@ function replica(kind='Courier',id=1){
   traffic.cars.push(vehicle)
   return {traffic,vehicle}
 }
+
+test('a guest reconstructs the same passengers as the matching local traffic slot',()=>{
+  const {traffic,vehicle}=replica('Wagon',2)
+  const local=traffic.planStreetTake(vehicle,37.5,80)
+  const remote=new Vehicle(-8).place('Wagon',40,80,0)
+  remote.bodyHeight=5
+  remote.traffic=true
+  remote.streetOccupants=trafficOccupants(remote.kind,2)
+  traffic.registerReplicaParked(remote)
+  const adoption=traffic.planStreetTake(remote,37.5,80)
+  assert.equal(local?.passengers.length,1)
+  assert.deepEqual(adoption?.passengers,local?.passengers)
+  assert.equal(trafficOccupants('Scooter',2),1)
+})
 
 test('an occupied slow car stays in its lane until reserved, and ejects only at the animated commit',()=>{
   const {traffic,vehicle}=replica()
