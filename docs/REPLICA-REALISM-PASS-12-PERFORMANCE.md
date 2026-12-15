@@ -37,12 +37,26 @@ Each cell reports Main → candidate in mean / p95 / maximum milliseconds. The s
 
 Actual keyboard walking improved mean run p95 by 16.7 ms. The native p95 rose by 16.7 ms and driving p95 by 8.4 ms, so this build missed the overall no-regression target. The native pose, 86 draws and 91,057 submitted triangles matched exactly in all comparisons. The sidewalk ended within 0.28 m between builds with 86 endpoint draws throughout, while traffic and movement still varied. The 70 m drive starts were within 0.34 m between builds. Three pairs ended within 0.82 m with 49 endpoint draws. The fourth candidate reached 73.14 m on its final sampled frame, ending 2.90 m beyond Main with 51 endpoint draws. That pair remains in the result. [Raw paired samples and alignment](../gallery/realism-pass-12/perf/first-attempt.json)
 
+## Compact foliage follow-up
+
+Runtime `3bef800` skips whole off-camera trees within compact foliage cells, including the conservative bounds needed for billboard tilt and sway. The original detail-ranking logic and rich tree pools remain in use. In the first attempt at the third pair, the candidate crossed the 14 m sidewalk route within 0.01 m of the line but produced only 27 sampled frames. The benchmark requires more than 30 and rejected the pair before writing its samples. The retry uses the same benchmark and launch order. Future failures preserve the rejected sidewalk intervals and any completed half of the comparison while retaining the existing failure condition.
+
+| Trial | Native on foot | Keyboard sidewalk | Driving |
+| --- | ---: | ---: | ---: |
+| Main first 1 | 57.6 / 116.6 / 116.8 → 59.4 / 100.1 / 116.7 | 54.2 / 83.3 / 83.4 → 53.3 / 66.7 / 100.0 | 46.9 / 83.4 / 116.6 → 53.6 / 100.0 / 200.0 |
+| Candidate first 1 | 57.6 / 100.0 / 133.4 → 57.6 / 99.9 / 100.0 | 62.5 / 116.6 / 116.7 → 64.5 / 133.3 / 266.7 | 61.5 / 150.0 / 183.3 → 47.4 / 83.3 / 100.0 |
+| Main first 2, retry | 70.1 / 100.0 / 133.3 → 55.9 / 83.4 / 100.0 | 73.8 / 133.4 / 183.3 → 55.6 / 99.9 / 133.3 | 53.5 / 116.7 / 133.3 → 48.6 / 83.3 / 99.9 |
+| Candidate first 2 | 62.5 / 116.8 / 283.3 → 57.6 / 100.0 / 100.0 | 55.2 / 99.9 / 100.1 → 59.2 / 100.0 / 133.3 | 47.1 / 83.4 / 133.3 → 50.5 / 83.4 / 233.3 |
+| Completed-pair summary | 62.0 / 108.3 / 283.3 → 57.6 / 95.9 / 116.7 | 61.4 / 108.3 / 183.3 → 58.1 / 100.0 / 266.7 | 52.3 / 108.4 / 183.3 → 50.0 / 87.5 / 233.3 |
+
+Mean and p95 improved across the four completed pairs for each scenario. Native p95 improved in all four. The moving samples varied more, with a higher keyboard-walk maximum and drive maximum on the candidate. The same native pose drew 86 calls and went from 91,057 to 91,047 submitted triangles. Each pair retained 86 endpoint draws on the sidewalk and 49 on the drive. Sidewalk endpoints were within 0.35 m. The drive starts were within 0.16 m and sampled endpoints were within 2.49 m, including the last rendered frame's route overshoot. Across the four native screenshots, 97.5% to 99.5% of a matching street crop was within seven RGB levels per channel. No completed run requested the supplemental rich assets. [Compact foliage timing and rejected-attempt record](../gallery/realism-pass-12/perf/final.json)
+
 ## Reproduce
 
 Run the primary sample in both launch orders. Use `REPLICA_BENCH_SCREENSHOT_ORDER=after` for the separate control. For diagnosis, add `REPLICA_BENCH_DIAGNOSTICS=1 REPLICA_BENCH_CHROMIUM_TRACE=1`.
 
 ```sh
-BASELINE_URL=http://127.0.0.1:4675 REPLICA_URL=http://127.0.0.1:4692 \
+BASELINE_URL=http://127.0.0.1:4675 REPLICA_URL=http://127.0.0.1:4693 \
 BASELINE_MAP=replica REPLICA_PRESET=auto VERIFY_RENDERER=swiftshader \
 REPLICA_BENCH_FRAMES=48 REPLICA_BENCH_METRES=70 REPLICA_BENCH_SIDEWALK=1 \
 node tools/bench-replica.mjs

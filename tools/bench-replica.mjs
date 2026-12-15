@@ -148,7 +148,7 @@ const sampleRoute=(page,metres)=>page.evaluate(({metres,diagnostics,browserTrace
   requestAnimationFrame(step);
 }),{metres,diagnostics,browserTrace});
 
-async function walkSidewalk(page){
+async function walkSidewalk(page,which){
   assert.ok(await page.evaluate(pose=>window.__game.replicaTravel(...pose),walkPose));
   const frame=(await state(page)).frames;
   await page.waitForFunction(f=>window.__game.debug().frames>=f+12,frame,{timeout:120_000});
@@ -185,7 +185,9 @@ async function walkSidewalk(page){
       }
       requestAnimationFrame(step);
     }),{pose:walkPose,metres:walkMetres});
-    assert.ok(walk.frames>30&&walk.maxCrossTrack<1.5,
+    const valid=walk.frames>30&&walk.maxCrossTrack<1.5;
+    if(!valid)await writeFile(resolve(out,`${which}-sidewalk-rejected.json`),JSON.stringify(walk,null,2));
+    assert.ok(valid,
       `Keyboard walk stayed ${walk.maxCrossTrack.toFixed(2)} m from the sidewalk test line across ${walk.frames} frames`);
     return walk;
   }finally{await page.keyboard.up('w');}
@@ -364,7 +366,7 @@ async function compare(browser,which,url,map){
       walk.diagnostics={...await page.evaluate(([start,end])=>window.replicaBenchEvents(start,end),walk.window),
         residentBefore:walkResident,residentAfter:isReplica?await residency():null};
     }
-    const keyboardWalk=walkPose?await walkSidewalk(page):null;
+    const keyboardWalk=walkPose?await walkSidewalk(page,which):null;
     if(isReplica&&walk.graphicsPreset==='low')assert.equal(richAssetRequests.length,0,'Low skips rich replica assets');
     if(isReplica){
       const position=await page.evaluate(()=>window.__game.replicaProof());
@@ -424,7 +426,13 @@ try{
     ...(route?{routeMetres:route}:{}),
     ...(walkPose?{sidewalkRoute:{tile:'0_-1',id:12289,pose:walkPose,metres:walkMetres}}:{}),
   };
-  for(const key of candidateFirst?['replica','baseline']:['baseline','replica'])results[key]=await tests[key]();
+  for(const key of candidateFirst?['replica','baseline']:['baseline','replica']){
+    try{results[key]=await tests[key]();}
+    catch(error){
+      await writeFile(resolve(out,'partial-results.json'),JSON.stringify(results,null,2));
+      throw error;
+    }
+  }
   assert.equal(results.baseline.walk.adapter,results.replica.walk.adapter);
   if(walkPose){
     const {baseline,replica}=results;
