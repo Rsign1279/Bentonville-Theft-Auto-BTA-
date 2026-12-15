@@ -2,7 +2,7 @@
 
 In **Explore in free roam**, approach a stopped or slow vehicle and press **E**, controller **LB**, or the contextual vehicle button. The player follows the pavement around the vehicle. On a locked ride, use **E / LB** to bypass the lock or **F / B** to break the window. A window break is more likely to set off an alarm. **Esc / P** cancels an attempt before a lobby claim. Start outside a protected campus and leave room beside the door. Vehicles moving faster than 3.4 m/s must slow down first.
 
-Drivers and modeled passengers leave from supported exterior poses. The driver briefly falls using the existing bloodless ragdoll system, then flees, cowers, or defends themselves. Pedestrians can report a theft. A civilian ride starts at one star, planes and shuttles at two, and patrol cars at three. The story, recreation and protected spaces keep their own controls.
+Drivers and modeled passengers leave from supported exterior poses. The driver briefly falls using the existing bloodless ragdoll system, then flees, cowers, or defends themselves. Pedestrians can report a theft. A civilian ride starts at one star, planes and shuttles at two, and patrol cars at three. Ground units keep a perimeter around an airborne suspect's last sighting, then resume direct pursuit after touchdown. The story, recreation and protected spaces keep their own controls.
 
 ## Where to try it
 

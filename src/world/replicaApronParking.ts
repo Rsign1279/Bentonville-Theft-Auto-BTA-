@@ -13,6 +13,7 @@ export class ReplicaApronParking {
     xnaServiceVehicles(xnaApron.x,xnaApron.surfaceY,xnaApron.z));
   private readonly colliders=new Map<number,ReturnType<RemasterVehiclePhysics['addStreetFixture']>>();
   private removed:ReadonlySet<number>=new Set();
+  private collisionActive=false;
 
   constructor(root:Group,private readonly physics:RemasterVehiclePhysics){
     this.artwork.root.name='XNA parked road service fleet';
@@ -38,10 +39,22 @@ export class ReplicaApronParking {
   setParkedRemoved(ids:ReadonlySet<number>){
     this.removed=ids;
     this.artwork.update(ids,true);
+    if(this.collisionActive)this.syncFixtures();
+  }
+
+  /** Airport artwork stays visible in flight while distant service colliders stay out of road queries. */
+  focus(x:number,z:number){
+    const active=(x-xnaApron.x)**2+(z-xnaApron.z)**2<700**2;
+    if(active===this.collisionActive)return;
+    this.collisionActive=active;
+    this.syncFixtures();
+  }
+
+  private syncFixtures(){
     let changed=false;
     for(const {id,x,y,z,yaw} of this.artwork.actors){
       const collider=this.colliders.get(id);
-      if(ids.has(id)){
+      if(!this.collisionActive||this.removed.has(id)){
         if(!collider)continue;
         this.physics.removeStreetFixture(collider);
         this.colliders.delete(id);

@@ -179,6 +179,7 @@ const city=replica??new City(scene,graphics.software),grid=new SpatialHash(city.
 const graph=new RoadGraph(replica?{replica:true}:undefined),traffic=new Traffic(graph),peds=new Peds(graph),wanted=new Wanted(traffic.cars,grid);
 const replicaAircraft=replica?new ReplicaAircraftFleet(traffic.cars):null;
 const replicaParked=replica?new ReplicaParkedFleet(traffic):null;
+let replicaApronParking:ReplicaApronParking|undefined;
 const replicaShuttles=replica?new ReplicaShuttleFleet():null;
 const replicaWheels=replica?new ReplicaTwoWheelFleet():null;
 const replicaWheelWorld={
@@ -395,6 +396,7 @@ function foot(x:number,z:number,yaw=player.yaw,ceiling=Infinity){
   busRide=null;
   pendingStreetSeat=null;
   cancelVehicleTheft();
+  replicaApronParking?.focus(x,z);
   const parkedHeight=car?.bodyHeight;
   physics.detach();
   replicaFlight?.reset();lastFlightGround=null;
@@ -786,7 +788,11 @@ let mapTransition=false;
 async function warmReplicaAt(x:number,z:number){
   if(!replica||mapTransition)return false;
   mapTransition=true;
-  try{return await replica.warm(x,z)}
+  try{
+    const ready=await replica.warm(x,z);
+    if(ready)replicaApronParking?.focus(x,z);
+    return ready;
+  }
   finally{mapTransition=false}
 }
 async function replicaTravel(x:number,z:number,yaw=player.yaw,faceClear=false){
@@ -794,6 +800,7 @@ async function replicaTravel(x:number,z:number,yaw=player.yaw,faceClear=false){
   mapTransition=true;
   try{
     if(!await replica.warm(x,z))return false;
+    replicaApronParking?.focus(x,z);
     water.reset();replicaRooms?.close();
     const pose=safeWaterExit(x,z)?{x,z}:clearResumePose(x,z,yaw);
     const reached=Math.hypot(x-pose.x,z-pose.z)<4.2;
@@ -1371,6 +1378,7 @@ async function startReady(load:boolean,lock=true,restoreDetour=true,opening?:{st
   const initial=data??spawnPose();
   sessionLoading=(async()=>{
     const warmed=await replica.warm(initial.x,initial.z);
+    if(warmed)replicaApronParking?.focus(initial.x,initial.z);
     const indoorSave=isRoom((data?.activities as {interior?:unknown}|null)?.interior);
     const needsRecovery=!warmed||!!(data&&!indoorSave&&
       clearResumePose(data.x,data.z,data.yaw,data.vehicle?.kind,undefined,data.floor).recovered);
@@ -2396,6 +2404,7 @@ function tick(dt:number){
   detour?.syncWorld(!!(activities.active||interior||raceReturn));
   if(replica){
     const focus=replicaRooms?.outside??player;
+    replicaApronParking?.focus(focus.x,focus.z);
     replica.follow(focus.x,focus.z,car?.vx,car?.vz,car?.airborne,interior?undefined:replicaHorizon);
     if(replica.stream)graph.syncReplica(replica.stream.tiles,focus);
     if(flightWorld&&standWorld){
@@ -3530,7 +3539,8 @@ physicsReady.then(async ready=>{
       const floor=replica.groundAt(x,z);
       return floor!==undefined&&!stream.waterAt(x,z)&&worldMotion.canStand(x,floor,z);
     });
-    replicaParked?.setDecoration(streetView,new ReplicaApronParking(replica.root,ready));
+    replicaApronParking=new ReplicaApronParking(replica.root,ready);
+    replicaParked?.setDecoration(streetView,replicaApronParking);
   }
   streetView.attachCollisions(physics);
   traffic.setMotionGuard(driveableFraction);

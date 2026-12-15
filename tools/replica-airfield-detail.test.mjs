@@ -40,6 +40,8 @@ test('the eight original road-service trucks become claimable Pickups with one c
       refreshStreetFixtures(){},
     });
     parking.setParkedRemoved(new Set());
+    assert.equal(colliders.size,0,'The distant apron adds no fixtures to downtown physics');
+    parking.focus(x,z);
     assert.equal(colliders.size,8);
     const truck=stands[0];
     assert.deepEqual(parking.nearbyParked(truck.x,truck.y,truck.z,9),truck);
@@ -47,6 +49,10 @@ test('the eight original road-service trucks become claimable Pickups with one c
     parking.setParkedRemoved(new Set([truck.id]));
     assert.equal(colliders.size,7);
     assert.equal(parking.findParked(truck.id),undefined);
+    parking.focus(400,-700);
+    assert.equal(colliders.size,0,'Leaving the airfield releases its collision fixtures');
+    parking.focus(x,z);
+    assert.equal(colliders.size,7,'Approaching again keeps the stolen stand empty');
     parking.setParkedRemoved(new Set());
     assert.deepEqual(parking.findParked(truck.id),truck);
     assert.equal(colliders.size,8);
