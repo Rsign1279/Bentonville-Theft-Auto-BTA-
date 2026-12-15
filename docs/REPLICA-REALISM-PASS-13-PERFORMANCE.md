@@ -4,6 +4,20 @@ The reference runtime is Main `28e7fcee78d07c2770d442d67a7c99ecf6628cbd`. A fres
 
 The comparison retains the native spawn view, a 14 m walk under keyboard input and a 70 m keyboard driving sample. The plain runs keep the original screenshot-before order and use the same viewport, effective Low preset and software adapter on both sides. Per-run p95 uses the nearest-rank interval. Each reported aggregate gives the paired runs equal weight.
 
+## Release-build result
+
+The Vercel-style Pass 13 runtime at `a33a56c` ran one pair in each launch order against Main. Chromium and the benchmark shared CPUs 0–3 under the four-core cgroup quota. Pass 12’s plain runs used default affinity. SwiftShader selected Auto Low at 384 × 216 internal resolution and 960 × 540 output. All runs started at the same native pose and requested zero rich assets. The sidewalk endpoints differed by at most 0.28 m. The driving starts differed by at most 0.38 m and the endpoints by at most 1.65 m, including the final sampled interval’s overshoot. Native stationary draws held at 86 and submitted triangles went from 91,057 to 91,047. Between 96.7% and 99.4% of pixels in the full native screenshots agreed within seven levels per RGB channel.
+
+Each cell reports Main → Pass 13 as mean / p95 / maximum milliseconds. The summary averages the per-run means and p95 values and keeps the highest maximum on each side.
+
+| Trial | Native on foot | Keyboard sidewalk | Driving |
+| --- | ---: | ---: | ---: |
+| Main first | 71.2 / 100.1 / 116.7 → 62.5 / 66.7 / 116.7 | 90.6 / 200.0 / 249.9 → 61.9 / 83.4 / 116.7 | 61.3 / 116.6 / 150.0 → 57.9 / 83.4 / 166.6 |
+| Pass 13 first | 75.3 / 133.4 / 183.4 → 78.1 / 133.4 / 166.6 | 64.1 / 116.7 / 133.4 → 67.0 / 133.3 / 149.9 | 72.3 / 116.8 / 166.6 → 62.1 / 100.1 / 166.7 |
+| Summary | 73.3 / 116.8 / 183.4 → 70.3 / 100.1 / 166.6 | 77.4 / 158.4 / 249.9 → 64.4 / 108.4 / 149.9 | 66.8 / 116.7 / 166.6 → 60.0 / 91.7 / 166.7 |
+
+The paired summary meets the mean and p95 targets in all three scenarios. When Pass 13 ran first, its native and sidewalk means each rose 2.8 ms, and sidewalk p95 rose 16.6 ms. The two different orders show how much the measured frame tail can vary in this workspace. [Both release pairs, screenshot comparison and alignment](../gallery/realism-pass-13/perf/final-matched.json)
+
 A separate diagnostic can record the vertex and index bytes submitted between consecutive animation callbacks. These records measure WebGL API submission and leave the GPU's completion time to Chromium tracing. The measured windows preserve every interval. A `screenshot-after` comparison is a separate control that still retains the screenshot and every frame.
 
 The Pass 11 449.9 ms stationary interval remains untraced. Pass 12 traced large stalls beyond screenshot pixel copying and the release's native p95 gap remained after the first eight intervals. Neither result identifies the cause of the original interval. [Original investigation and retained samples](REPLICA-REALISM-PASS-12-PERFORMANCE.md#investigating-the-stationary-interval)
@@ -33,14 +47,18 @@ Times are milliseconds, ordered release → trial. [Both paired runs and pixel c
 
 A second trial merged only flat, co-located archive pavement meshes that shared the same material and vertex layout. It had 86 native draws, 86 keyboard-walk draws and 49 driving draws, matching Main in the complete pair. The native triangle count also matched at 91,047. The first order had higher walk and drive means. The reverse order collected 25 sidewalk intervals and was rejected by the existing minimum-sample check. The experiment did not produce a visible draw reduction on the measured route, so it was dropped. [Both attempts and the rejected sidewalk receipt](../gallery/realism-pass-13/perf/exact-paving-rejected.json)
 
+## Rejected tighter Low frustum
+
+An isolated Pass 13 variant tightened the cached Low frustum around the existing camera movement and field-of-view allowances. Its scenery tests retained viewport corners during a simultaneous pan, turn and lens change at portrait, standard and wide aspects. It submitted 90,469 native triangles while drawing the same 86 calls. Native p95 rose in both launch orders, from 200.0 to 249.9 ms and from 100.0 to 133.4 ms. The average per-run p95 rose in all three scenarios, so the tightening stayed out of the release. [Both isolated frustum pairs](../gallery/realism-pass-13/perf/final-matched.json)
+
 ## Reproduce the matched route
 
-Serve the production builds with the same archive and close other browsers, builds and asset bakes before sampling. Set `REPLICA_BENCH_ORDER=candidate-first` for the reversed pair. For a separate diagnostic, add `REPLICA_BENCH_DIAGNOSTICS=1 REPLICA_BENCH_FRAME_UPLOADS=1`. Chromium tracing uses `REPLICA_BENCH_CHROMIUM_TRACE=1` and adds measurement overhead.
+Serve the production builds with the same archive and close other browsers, builds and asset bakes before sampling. Use the same available CPU affinity for both variants. Set `REPLICA_BENCH_ORDER=candidate-first` for the reversed pair. For a separate diagnostic, add `REPLICA_BENCH_DIAGNOSTICS=1 REPLICA_BENCH_FRAME_UPLOADS=1`. Chromium tracing uses `REPLICA_BENCH_CHROMIUM_TRACE=1` and adds measurement overhead.
 
 ```sh
-BASELINE_URL=http://127.0.0.1:4675 REPLICA_URL=http://127.0.0.1:4701 \
+BASELINE_URL=http://127.0.0.1:4675 REPLICA_URL=http://127.0.0.1:4713 \
 CHROMIUM_PATH=/usr/bin/chromium \
 BASELINE_MAP=replica REPLICA_PRESET=auto VERIFY_RENDERER=swiftshader \
 REPLICA_BENCH_FRAMES=48 REPLICA_BENCH_METRES=70 REPLICA_BENCH_SIDEWALK=1 \
-node tools/bench-replica.mjs
+taskset -c 0-3 node tools/bench-replica.mjs
 ```
