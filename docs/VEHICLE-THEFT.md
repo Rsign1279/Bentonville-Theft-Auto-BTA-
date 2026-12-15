@@ -22,6 +22,20 @@ A replica lobby using the updated Worker grants each vehicle source once. Other 
 
 An older Worker continues to support the existing lobby features. Shared theft becomes available when the Worker supports the new capability and all peers negotiate it. Solo theft works with the normal frontend build.
 
-The local save keeps taken parked source receipts, the mounted vehicle model and paint, and its apron ID for an aircraft. Claims won by other lobby members are scoped to the current lobby and excluded from the local parked save.
+The local save keeps taken parking, transit and aircraft source receipts, the mounted model and paint, and the aircraft’s apron ID. Claims won by other lobby members are scoped to the current lobby and excluded from the local save.
 
 The procedural glass and synthesized audio are original project work. The airport, street assets, and archive use the existing attribution. [Credits](../CREDITS.md) · [Gallery](../gallery/steal-anything/)
+
+## Play verification
+
+The production-style replica build passed all 31 checks in the standalone vehicle theft verifier. The Courier and Wagon retained their identities after boarding from opposite sides. The Wagon was already moving at 1.35 m/s. Both break-in choices kept the mapped body and paint. The XNA twin climbed about 22 m with its two-star pursuit active. At Thaden Field the pilot got clear and the aircraft climbed about 19 m.
+
+The two-browser lobby run passed all four claims checks against a local updated Worker. Simultaneous E presses on the same mapped car left one shared claim, one driver, and an empty space on both clients. The showcase uses live browser frames from the same controls. [Eight scene captures](../gallery/steal-anything/)
+
+```sh
+VERIFY_URL=http://127.0.0.1:4757 node tools/verify-replica-vehicle-theft.mjs
+THEFT_SCENES=online ONLINE_PORT=8849 ONLINE_WEB_URL=http://127.0.0.1:4760 \
+REPLICA_ONLINE_REUSE_LOCAL_WORKER=1 node tools/verify-replica-vehicle-theft.mjs
+```
+
+For the second command, run the updated Worker on port 8849, and serve a production build configured with `VITE_ONLINE_URL=http://127.0.0.1:8849` on port 4760.
