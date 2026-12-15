@@ -13,7 +13,7 @@ type PointAlong = Point & { across:number };
 
 const maxRoofs=144;
 const maxDetailedRoofs=176;
-const earthRoofs = [0x454a4d,0x756155,0x585652,0x697479,0x4f5252,0x6d6154,0x6f7375];
+const earthRoofs = [0x454a4d,0x8a6a58,0x6e6a64,0x6f8088,0x5b6a5a,0x9a7d62,0x7f8588,0x4d2f2a,0x37424b];
 const gableColors = [0xb9b4a8,0xd2c5a4,0x9eabac,0xc6cbbf,0x9b8273,0x8a9299,0xb49b78];
 const clamp=(x:number,min:number,max:number)=>Math.max(min,Math.min(max,x));
 
@@ -278,16 +278,16 @@ function rectangularRoof(builder:RoofGeometry,trim:RoofGeometry,site:Footprint,d
     builder.color.multiplyScalar(1.12);
     builder.roofPolygon([breakA,ridgeA,ridgeB,breakD],along);
   }
-  builder.color.set(style.roof).multiplyScalar(.86);
+  builder.color.set(style.roof).multiplyScalar(.74);
   builder.roofPolygon(gambrel?[b,c,breakC,breakB]:[b,c,ridgeB,ridgeA],along);
   if(gambrel){
     builder.color.multiplyScalar(1.12);
     builder.roofPolygon([breakB,breakC,ridgeB,ridgeA],along);
   }
   if(hip){
-    builder.color.set(style.roof).multiplyScalar(.94);
+    builder.color.set(style.roof).multiplyScalar(.88);
     builder.roofPolygon([a,b,ridgeA],along);
-    builder.color.multiplyScalar(.92);
+    builder.color.multiplyScalar(.84);
     builder.roofPolygon([d,ridgeB,c],along);
   }else{
     // The gable ends sit on the wall line, behind the rake trim.
@@ -297,6 +297,38 @@ function rectangularRoof(builder:RoofGeometry,trim:RoofGeometry,site:Footprint,d
       [p,q,at(u0,high-.035,mid)],along);
     builder.fascia(gambrel?[r,at(u1,breakY,breakLeft),at(u1,high-.035,mid),at(u1,breakY,breakRight),s]:
       [r,at(u1,high-.035,mid),s],along);
+  }
+  // Ridge cap: a pale line along the crest reads as a real ridge from the air.
+  if(!gambrel&&u1-u0-2*hip>3.2){
+    builder.color.set(style.roof).multiplyScalar(1.38);
+    const rise=new Vector3(0,.07,0);
+    const r0=ridgeA.clone().add(rise),r1=ridgeB.clone().add(rise);
+    const k=at(0,0,.17).sub(at(0,0,0));
+    builder.roofPolygon([r0.clone().sub(k),r0.clone().add(k),r1.clone().add(k),r1.clone().sub(k)],along);
+  }
+  // Gabled dormer on the long front slope of larger plain-roofed homes.
+  if(!gambrel&&span>=7&&u1-u0-2*hip>6.4&&(door.id%3===0)){
+    const slope=(high-low)/(v1+overhang-mid);
+    const yAt=(v:number)=>low+slope*(v1+overhang-v);
+    const uc=(u0+u1)*.5+((door.id%2)?-1:1)*(u1-u0)*.14,hw=.78;
+    const vf=v1-span*.08,top=yAt(vf)+.98,ridgeY=top+.5;
+    const vCheek=v1+overhang-(top-low)/slope,vRidge=v1+overhang-(ridgeY-low)/slope;
+    if(ridgeY<high-.25){
+    builder.color.set(style.trim);
+    builder.fascia([at(uc-hw,yAt(vf),vf),at(uc+hw,yAt(vf),vf),at(uc+hw,top,vf),at(uc-hw,top,vf)],along);
+    builder.color.set(style.wall);
+    builder.fascia([at(uc-hw,top,vf),at(uc+hw,top,vf),at(uc,ridgeY,vf)],along);
+    builder.color.set(style.wall).multiplyScalar(.82);
+    builder.fascia([at(uc-hw,yAt(vf),vf),at(uc-hw,top,vf),at(uc-hw,top,vCheek)],along);
+    builder.fascia([at(uc+hw,top,vCheek),at(uc+hw,top,vf),at(uc+hw,yAt(vf),vf)],along);
+    builder.color.set(style.roof).multiplyScalar(.92);
+    const e=.16;
+    builder.roofPolygon([at(uc-hw-e,top-.05,vf+e),at(uc,ridgeY+.05,vf+e),at(uc,ridgeY+.05,vRidge),at(uc-hw-e,top-.05,vCheek)],along);
+    builder.color.multiplyScalar(.78);
+    builder.roofPolygon([at(uc,ridgeY+.05,vf+e),at(uc+hw+e,top-.05,vf+e),at(uc+hw+e,top-.05,vCheek),at(uc,ridgeY+.05,vRidge)],along);
+    builder.color.set(0x2b3a44);
+    builder.portal([at(uc-.4,yAt(vf)+.24,vf+.02),at(uc-.4,top-.2,vf+.02),at(uc+.4,top-.2,vf+.02),at(uc+.4,yAt(vf)+.24,vf+.02)],along);
+    }
   }
   const strip=(from:Vector3,to:Vector3)=>{
     const below=(p:Vector3)=>p.clone().add(new Vector3(0,-.15,0));

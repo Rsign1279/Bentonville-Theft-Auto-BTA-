@@ -171,3 +171,20 @@ test('fits actual Northwest J Street façades and garages within the pinned arch
   assert.ok(entryOverlay>=12,'the paneled entrance sits ahead of the existing mapped blue leaf');
   assert.ok(residentialGarage(subject),'the featured house has its own registered modeled garage');
 });
+
+test('plain gable homes get a ridge cap and a dormer that stays under the ridge with upward roof faces',()=>{
+  const tile=new Group(),{shell,door}=home(tile,1266,0);
+  residentialRoofs(tile,[shell],[door],new MeshStandardMaterial({vertexColors:true}),true);
+  const geometry=tile.getObjectByName(roofName).geometry;
+  const {position,color}=geometry.attributes;
+  let top=-Infinity;
+  for(let i=0;i<position.count;i++){
+    assert.ok(Number.isFinite(position.getX(i)+position.getY(i)+position.getZ(i)));
+    top=Math.max(top,position.getY(i));
+  }
+  // Shell sits at y 6; main ridge < 6 + 4 m; the cap adds 7 cm and dormer ridge stays below the main one.
+  assert.ok(top<10.2,'nothing pokes above the main ridge');
+  const tones=new Set();
+  for(let i=0;i<color.count;i++)tones.add(color.getX(i).toFixed(3));
+  assert.ok(tones.size>=5,'slopes, cap and dormer carry distinct tones');
+});

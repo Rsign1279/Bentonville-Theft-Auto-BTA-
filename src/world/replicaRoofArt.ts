@@ -202,6 +202,12 @@ export function finishRoofProgram(shader:WebGLProgramParametersWithUniforms,far:
     float roofFamily = vReplicaRoofFinish.z;
     float colorAge = fract(roofSeed*7.17);
     float roofRoughness = .89;
+    // Per-roof hue family so neighbouring commercial roofs separate at flight height:
+    // warm tan/rust, cool blue-grey, olive-green or neutral.
+    float hueKey = fract(roofSeed*13.71+colorAge*3.3);
+    vec3 roofTint = hueKey < .26 ? vec3(1.30,1.02,.80) : hueKey < .50 ? vec3(.86,1.02,1.20) :
+      hueKey < .70 ? vec3(.93,1.12,.88) : vec3(1.0);
+    float roofBay = replicaRoofMottle(vReplicaMassingPosition.xz*.045+roofSeed*7.3);
     if (roofMask > .001) {
       vec3 roofColor;
       float roofWear = replicaRoofMottle(roofMeters*.32+roofSeed*39.0)-.5;
@@ -224,7 +230,7 @@ export function finishRoofProgram(shader:WebGLProgramParametersWithUniforms,far:
         float lap = replicaRoofSeam(roofMeters.y*.89,.069,roofPixel.y*.89);
         float resurfaced = smoothstep(.26,.50,replicaRoofMottle(roofMeters*.15+17.4));
         float lapEnd = replicaRoofSeam(roofMeters.x*.29+.5*mod(floor(roofMeters.y*.89),2.0),.061,roofPixel.x*.29);
-        roofColor *= 1.0-lap*.32-lapEnd*.17+resurfaced*.15+roofWear*.13+roofMark*.21+roofGrain*.09;
+        roofColor *= (1.0-lap*.32-lapEnd*.17+resurfaced*.15+roofWear*.13+roofMark*.21+roofGrain*.09)*mix(vec3(1.0),roofTint*1.35,.85);
       } else if (roofFamily < 3.5) {
         vec3 older = mix(vec3(.286,.302,.298),vec3(.627,.614,.540),colorAge);
         roofColor = mix(older,vec3(.63,.617,.568),min(vReplicaRoofFinish.w,1.0)*.64);
@@ -232,7 +238,7 @@ export function finishRoofProgram(shader:WebGLProgramParametersWithUniforms,far:
         float weldShoulder = replicaRoofSeam(roofMeters.y*.39+.034,.037,roofPixel.y*.39);
         float service = smoothstep(.27,.45,replicaRoofMottle(roofMeters*.253+29.3));
         float run = replicaRoofMottle(vec2(roofMeters.x*2.2,roofMeters.y*.18)+roofSeed*33.1);
-        roofColor *= 1.0-weld*.24+weldShoulder*.08-service*.15+roofWear*.11+roofMark*.16-(run-.5)*.09+roofGrain*.07;
+        roofColor *= (1.0-weld*.24+weldShoulder*.08-service*.15+roofWear*.11+roofMark*.16-(run-.5)*.09+roofGrain*.07)*mix(vec3(1.0),roofTint,.55+.35*roofBay);
         roofRoughness = .79+roofWear*.12;
         if (vReplicaRoofFinish.w > 1.5) {
           float steelCourse = roofMeters.y * .62;
@@ -248,7 +254,7 @@ export function finishRoofProgram(shader:WebGLProgramParametersWithUniforms,far:
       } else if (roofFamily < 4.5) {
         roofColor = mix(vec3(.162,.142,.119),vec3(.355,.319,.242),colorAge);
         float drainage = replicaRoofMottle(roofMeters*.41+31.7)-.5;
-        roofColor *= 1.0+roofWear*.17+roofMark*.19+drainage*.15+roofGrain*.40;
+        roofColor *= (1.0+roofWear*.17+roofMark*.19+drainage*.15+roofGrain*.40)*mix(vec3(1.0),roofTint*vec3(1.1,.95,.85),.75);
         roofRoughness = .96;
       } else {
         vec3 muted = mix(vec3(.064,.115,.116),vec3(.219,.127,.101),colorAge);
@@ -258,7 +264,7 @@ export function finishRoofProgram(shader:WebGLProgramParametersWithUniforms,far:
         float bevel = replicaRoofSeam(panel+.082,.018,roofPixel.y*1.48);
         float drip = replicaRoofSeam(roofMeters.x*.26,.021,roofPixel.x*.26);
         float oilCan = (replicaRoofHash(vec2(floor(panel),0.0))-.5)*(1.0-smoothstep(.11,.45,roofPixel.y*1.48));
-        roofColor *= 1.0-rib*.31+bevel*.31-drip*.11+roofWear*.10+roofMark*.12+oilCan*.15;
+        roofColor *= (1.0-rib*.31+bevel*.31-drip*.11+roofWear*.10+roofMark*.12+oilCan*.15)*mix(vec3(1.0),roofTint,.35);
         roofRoughness = .49+colorAge*.19;
       }
       if (vReplicaRoofBounds.z > vReplicaRoofBounds.x) {
@@ -267,8 +273,8 @@ export function finishRoofProgram(shader:WebGLProgramParametersWithUniforms,far:
         float feather = max(.035,min(.50,grainWidth));
         float flashing = 1.0-smoothstep(.16,.30+feather,margin);
         float apron = smoothstep(.20,.33+feather,margin)*(1.0-smoothstep(.62,.85+feather,margin));
-        roofColor = mix(roofColor,roofColor*.65+vec3(.075,.080,.074),flashing*.83);
-        roofColor *= 1.0-apron*.28;
+        roofColor = mix(roofColor,roofColor*.60+vec3(.120,.124,.116),flashing*.90);
+        roofColor *= 1.0-apron*.38;
       }
       // Long drainage runs and resurfaced bays remain visible at flight height.
       if (roofFamily > 1.5 && vReplicaRoofProfile.w > .968 && vReplicaRoofFinish.w < .5) {
@@ -308,8 +314,8 @@ export function finishRoofProgram(shader:WebGLProgramParametersWithUniforms,far:
 
 type Box = RoofBox;
 const boxBudget=352;
-const structureBudget=260;
-const compactStructureBudget=72;
+const structureBudget=360;
+const compactStructureBudget=110;
 const boxFaces=[
   [0,1,2,3,.68],[4,7,6,5,1],[0,4,5,1,.83],[1,5,6,2,.73],[2,6,7,3,.87],[3,7,4,0,.78],
 ] as const;
@@ -357,7 +363,7 @@ export function showRoofEquipment(scene:Group, enabled:boolean, roofs:readonly R
     if(structures.length>=structureBudget-12)break;
     const {x,z}=roof.center,key=Math.floor(x/72)+':'+Math.floor(z/72);
     const occupied=occupiedBlocks.get(key)??0;
-    if(occupied>=2)continue;
+    if(occupied>=3)continue;
     const fitting=planReplicaRoofStructures(roof);
     if(fitting.length&&structures.length+fitting.length<=structureBudget){
       structures.push(...fitting);
