@@ -39,7 +39,7 @@ export function aircraftPartsForId(id:number):readonly AircraftPart[]{
 
 /** Instruments and the rotating prop use the same shared actor batches as lamps. */
 export function drawAircraft(model: Models, paint: number, speed: number, seconds: number, simplified: boolean, running: boolean,
-  cockpit: boolean, id = -1) {
+  cockpit: boolean, id = -1, hatch = 0, hatchSide = -1) {
   const twin = reserveAirframe(id);
   if(twin&&!cockpit){
     const scale=twin.scale;
@@ -47,6 +47,7 @@ export function drawAircraft(model: Models, paint: number, speed: number, second
     const blade=running?seconds*(6+speed*.52):0;
     for(const side of [-1,1])
       model.part('box',side*2.46*scale,.83*scale,1.33*scale,.044*scale,.68*scale,.04*scale,0x424747,0,0,blade*side);
+    if(hatch)drawCabinHatch(model,paint,hatch,hatchSide,.53*scale,1.52*scale,1.38*scale,scale);
     return;
   }
   const level = model.airframe?.(paint, simplified, cockpit);
@@ -56,7 +57,10 @@ export function drawAircraft(model: Models, paint: number, speed: number, second
   for(const direction of [-1,1]){
     model.part('box',-direction*Math.sin(blade)*.78,.93+direction*Math.cos(blade)*.78,3.758,.082,.115,.049,0xdddfce,0,0,blade);
   }
-  if (!cockpit) return;
+  if (!cockpit){
+    if(hatch)drawCabinHatch(model,paint,hatch,hatchSide,.70,1.71,1.1,1);
+    return;
+  }
   model.part('shell',0,1.315,1.176,1.025,.248,.226,0x29343a,-.16);
   for(const y of [1.27,1.365])for(const x of [-.382,-.198,.162,.342]){
     model.part('wheel',x,y,1.037,.030,.071,.071,0x505859,0,Math.PI/2);
@@ -68,4 +72,13 @@ export function drawAircraft(model: Models, paint: number, speed: number, second
   model.part('ring',0,1.15,.695,.257,.149,.062,0x20282a);
   model.part('box',0,1.16,.728,.395,.051,.079,0x303d42);
   model.part('shell',0,1.144,.852,.13,.075,.284,0x333b3d);
+}
+
+function drawCabinHatch(model:Models,paint:number,angle:number,side:number,width:number,top:number,z:number,scale:number){
+  const panelHeight=.57*scale,length=.87*scale,roll=side*angle;
+  const x=side*(width+Math.sin(angle)*panelHeight*.49);
+  const y=top-Math.cos(angle)*panelHeight*.49;
+  model.part('box',side*(width+.011),top-panelHeight*.51,z,.017,panelHeight*.95,length*.93,0x253136);
+  model.part('box',x,y,z,.047*scale,panelHeight,length,paint,0,0,roll);
+  model.part('box',x-side*.015,y+.088*scale,z,.052*scale,.23*scale,length*.76,0x496972,0,0,roll);
 }

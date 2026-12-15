@@ -7,15 +7,51 @@ const {outputFiles:[bundle]}=await build({
   stdin:{contents:`
     export {default as RAPIER} from '@dimforge/rapier3d-compat';
     export {SolidWorld} from './src/world/solidWorld';
-    export {buildReplicaAirfieldDetail,airsideBuildings} from './src/world/replicaAirfieldDetail';
+    export {buildReplicaAirfieldDetail,airsideBuildings,xnaServiceVehicles} from './src/world/replicaAirfieldDetail';
+    export {ReplicaApronParking} from './src/world/replicaApronParking';
+    export {Group} from 'three';
     export {xnaApron,replicaAirfields,ReplicaAircraftFleet,buildXnaApron} from './src/world/replicaAirfields';
     export {xnaReserveStands} from './src/entities/aircraftIdentity';
     export {AircraftCollision,VehicleFlight} from './src/systems/vehicleFlight';`,resolveDir:fileURLToPath(new URL('../',import.meta.url))},
   bundle:true,format:'esm',platform:'node',write:false,
 });
-const {RAPIER,SolidWorld,buildReplicaAirfieldDetail,airsideBuildings,xnaApron,replicaAirfields,ReplicaAircraftFleet,AircraftCollision,VehicleFlight,buildXnaApron,xnaReserveStands}=
+const {RAPIER,Group,SolidWorld,buildReplicaAirfieldDetail,airsideBuildings,xnaServiceVehicles,ReplicaApronParking,
+  xnaApron,replicaAirfields,ReplicaAircraftFleet,AircraftCollision,VehicleFlight,buildXnaApron,xnaReserveStands}=
   await import('data:text/javascript;base64,'+Buffer.from(bundle.contents).toString('base64'));
 await RAPIER.init();
+
+test('the eight original road-service trucks become claimable Pickups with one collider each',()=>{
+  const {x,z,surfaceY:y}=xnaApron,solids=new SolidWorld();
+  buildReplicaAirfieldDetail(solids,x,y,z,true);
+  const world=new RAPIER.World({x:0,y:0,z:0});
+  try{
+    solids.install(world,()=>{});
+    world.step();
+    const hits=(a,b)=>world.castRay(new RAPIER.Ray({x:a,y:y+4,z:b},{x:0,y:-1,z:0}),4,true);
+    const stands=xnaServiceVehicles(x,y,z);
+    assert.equal(stands.length,8);
+    assert.equal(new Set(stands.map(stand=>stand.id)).size,8);
+    assert.ok(stands.every(stand=>stand.model==='Pickup'&&!hits(stand.x,stand.z)),'promoted stands have no baked road hull');
+    assert.ok(hits(x+29,z+68),'fixed support equipment still has its original collider');
+    const root=new Group(),colliders=new Set();
+    const parking=new ReplicaApronParking(root,{
+      addStreetFixture(size,position){const fixed={size,position};colliders.add(fixed);return fixed;},
+      removeStreetFixture(fixed){assert.ok(colliders.delete(fixed));},
+      refreshStreetFixtures(){},
+    });
+    parking.setParkedRemoved(new Set());
+    assert.equal(colliders.size,8);
+    const truck=stands[0];
+    assert.deepEqual(parking.nearbyParked(truck.x,truck.y,truck.z,9),truck);
+    assert.equal(truck.color,0xe2d8b0);
+    parking.setParkedRemoved(new Set([truck.id]));
+    assert.equal(colliders.size,7);
+    assert.equal(parking.findParked(truck.id),undefined);
+    parking.setParkedRemoved(new Set());
+    assert.deepEqual(parking.findParked(truck.id),truck);
+    assert.equal(colliders.size,8);
+  }finally{world.free();}
+});
 
 test('fictional XNA buildings and canopy are solid while the existing runway and stands remain clear',()=>{
   const solids=new SolidWorld();

@@ -138,6 +138,21 @@ export class Player extends Ped {
     }
   }
 
+  /** Controlled steps still use the game world's normal swept capsule and grounded gait. */
+  walkToVehicle(dt:number,x:number,z:number,look:number){
+    this.captureRoot();
+    this.oldVx=this.vx;this.oldVz=this.vz;
+    const dx=x-this.x,dz=z-this.z,distance=Math.hypot(dx,dz);
+    const travel=Math.min(distance,3.6*dt);
+    const factor=distance>0?travel/distance:0;
+    this.vx=dx*factor/dt;this.vz=dz*factor/dt;
+    this.x+=dx*factor;this.z+=dz*factor;
+    this.intendedX=this.x;this.intendedZ=this.z;
+    this.yaw+=angleDelta(this.yaw,look)*Math.min(1,dt*14);
+    this.crouch=false;
+    this.y=this.vy=0;
+  }
+
   contactVehicle(v:Vehicle) {
     const dx=this.x-v.x,dz=this.z-v.z;
     if(Math.abs(dx)>2.85||Math.abs(dz)>2.85) return false;

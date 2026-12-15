@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { transitStops, type TransitStop } from './regionalPlaces'
 import { replicaTransit, type TransitPoint } from './replicaTransit'
 import type { Navigation } from './BentonvilleStream'
+import { transitBusParts } from '../entities/transitBus'
 
 type Position = { x: number; z: number }
 type Pose = Position & { y: number; yaw: number; pitch: number; roll: number }
@@ -126,14 +127,15 @@ export function transitStopAt(x: number, z: number, stops:readonly TransitStop[]
   return stops.find(stop => (x - stop.x) ** 2 + (z - stop.z) ** 2 <= 5 ** 2)
 }
 
-export function transitDeparture(hour: number, stopId: string, routePlan:Route=route) {
+export function transitDeparture(hour: number, stopId: string, routePlan:Route=route, unavailable?:ReadonlySet<number>) {
   const route=routePlan
   const index = route.visits.findIndex(visit => visit.stop.id === stopId)
   if (index < 0 || !Number.isFinite(hour)) return undefined
   const visit = route.visits[index], now = clockMinute(hour)
   const offset = visit.arrival + dwell
   const runsSinceStart = Math.max(0, Math.ceil((now - firstRun - offset - epsilon) / headway))
-  const today = firstRun + runsSinceStart * headway
+  let today = firstRun + runsSinceStart * headway
+  while (today <= lastRun && unavailable?.has(today)) today += headway
   const runStart = today <= lastRun ? today : firstRun + dayMinutes
   const leavesAt = runStart + offset
   return {
@@ -159,6 +161,24 @@ export function transitPassenger(hour: number, ride: TransitRide, routePlan:Rout
   if (minute >= ride.arrivalAt - epsilon) return { arrived: true as const, ...ride.destination }
   const pose = routePose(clamp(minute, ride.leavesAt - dwell, ride.arrivalAt) - ride.runStart,routePlan)
   return { arrived: false as const, ...pose, y: 1.25 }
+}
+
+export const shuttleRunStarts = Array.from({ length: (lastRun - firstRun) / headway + 1 }, (_, index) => firstRun + index * headway)
+export type ActiveShuttle = Pose & { runStart: number; speed: number }
+const noNearbyShuttleRuns: readonly ActiveShuttle[] = []
+
+export function activeShuttleRuns(hour: number, routePlan: Route = route, hoursPerSecond = 1 / 33) {
+  if (!Number.isFinite(hour)) return []
+  const minute = clockMinute(hour)
+  const shuttles: ActiveShuttle[] = []
+  for (const runStart of shuttleRunStarts) {
+    const phase = minute - runStart
+    if (phase < 0 || phase >= routePlan.totalMinutes) continue
+    const pose = routePose(phase, routePlan)
+    const next = routePose(phase + Math.max(0, hoursPerSecond) * 6, routePlan)
+    shuttles.push({ ...pose, runStart, speed: Math.hypot(next.x - pose.x, next.z - pose.z) * 10 })
+  }
+  return shuttles
 }
 
 export function activeTransit(hour: number, routePlan:Route=route) {
@@ -248,28 +268,6 @@ function geometry(boxes: Part[], curves: Part[] = [], wheels: Part[] = []) {
   return combined
 }
 
-function busGeometry() {
-  const blue = 0x27606e, cream = 0xf1dfb5, glass = 0x315462
-  const boxes: Part[] = [
-    [blue, 0, 1.45, 0, 2.55, 1.77, 8.1], [cream, 0, 2.66, 0, 2.52, .32, 7.94],
-    [blue, 0, 2.49, 0, 2.43, .38, 7.8], [cream, 0, 1.19, 0, 2.58, .15, 8.14],
-    [glass, 0, 2.19, 4.06, 2.26, .82, .07], [glass, 0, 2.19, -4.06, 2.05, .75, .07],
-    [0x374652, 0, .69, 4.08, 2.45, .25, .21], [0x374652, 0, .7, -4.08, 2.45, .25, .21],
-    [0xf2aa50, 0, 2.64, 4.072, 1.30, .16, .04],
-  ]
-  const wheels: Part[] = []
-  for (const side of [-1, 1]) {
-    for (const z of [-2.65, -1.34, -.03, 1.28, 2.59, 3.46]) boxes.push([glass, side * 1.284, 2.21, z, .053, .77, z > 3 ? .41 : 1.12])
-    for (const z of [-2.5, 2.6]) {
-      wheels.push([0x252b2b, side * 1.16, .48, z, .36, .92, .92])
-      wheels.push([0x8f948d, side * 1.35, .48, z, .055, .6, .6])
-    }
-    boxes.push([0xffe9aa, side * .96, 1.05, 4.112, .29, .24, .04])
-    boxes.push([0xdf6346, side * .96, 1.34, -4.112, .31, .29, .04])
-  }
-  return geometry(boxes, [], wheels)
-}
-
 function wildlifeGeometry(kind: Species) {
   switch (kind) {
     case 'birds': return geometry([
@@ -309,9 +307,11 @@ export class RegionalLife {
   readonly stats = { buses: 0, stops: 0, wildlife: 0 }
   private replicaRoute?:Route
   private replicaBounds?:ReturnType<typeof boundsFor>
+  private readonly removedRuns = new Set<number>()
+  private readonly physicalRuns = new Set<number>()
 
   constructor(scene: T.Scene, private readonly replica?:ReplicaTransitOptions) {
-    this.buses = this.batch(scene, busGeometry(), 1 + Math.floor(route.totalMinutes / headway), 'Walton Link shuttles')
+    this.buses = this.batch(scene, geometry(transitBusParts.boxes, [], transitBusParts.wheels), 1 + Math.floor(route.totalMinutes / headway), 'Walton Link shuttles')
     this.signs = this.batch(scene, geometry([
       [0x364c51, 0, 1.15, 0, .10, 2.3, .1],
       [0x27606e, 0, 2.12, 0, .72, .71, .12],
@@ -344,8 +344,34 @@ export class RegionalLife {
 
   get stops():readonly TransitStop[]{return this.replica?this.route?.visits.map(visit=>visit.stop)??[]:transitStops}
   stopAt(x:number,z:number){return transitStopAt(x,z,this.stops)}
-  departure(hour:number,stopId:string){const route=this.route;return route?transitDeparture(hour,stopId,route):undefined}
-  board(hour:number,x:number,z:number){const route=this.route;return route?boardTransit(hour,x,z,route,this.stops):undefined}
+  departure(hour:number,stopId:string){const route=this.route;return route?transitDeparture(hour,stopId,route,this.removedRuns):undefined}
+  board(hour:number,x:number,z:number){
+    const stop=this.stopAt(x,z)
+    if(!stop)return
+    const departure=this.departure(hour,stop.id)
+    if(departure?.boarding)return departure
+  }
+  get removedShuttles():ReadonlySet<number>{return this.removedRuns}
+  markShuttlePhysical(runStart:number,on:boolean){
+    if(on)this.physicalRuns.add(runStart)
+    else this.physicalRuns.delete(runStart)
+  }
+  removeShuttle(runStart:number,on:boolean){
+    if(on)this.removedRuns.add(runStart)
+    else this.removedRuns.delete(runStart)
+  }
+  activeShuttlesNear(hour:number,x:number,z:number,hoursPerSecond?:number): readonly ActiveShuttle[]{
+    if(!this.replica)return noNearbyShuttleRuns
+    const route=this.route,bounds=this.replicaBounds,reach=45
+    if(!route||!bounds||x<bounds.minX-reach||x>bounds.maxX+reach||z<bounds.minZ-reach||z>bounds.maxZ+reach)return noNearbyShuttleRuns
+    const nearby:ActiveShuttle[]=[]
+    for(const run of activeShuttleRuns(hour,route,hoursPerSecond)){
+      if(this.removedRuns.has(run.runStart)||(run.x-x)**2+(run.z-z)**2>=reach**2)continue
+      const y=this.replica.ground(run.x,run.z)
+      if(y!==undefined)nearby.push({...run,y})
+    }
+    return nearby
+  }
   passenger(hour:number,ride:TransitRide){return transitPassenger(hour,ride,this.route)}
 
   update(hour: number, time: number, x: number, z: number, outdoor: boolean) {
@@ -355,7 +381,10 @@ export class RegionalLife {
       const bounds=this.replica?this.replicaBounds:transitBounds
       if (route&&bounds&&x >= bounds.minX - reach && x <= bounds.maxX + reach &&
         z >= bounds.minZ - reach && z <= bounds.maxZ + reach) {
-        for (const pose of activeTransit(hour,route)) if ((pose.x - x) ** 2 + (pose.z - z) ** 2 < reach ** 2) {
+        const poses = this.replica ?
+          activeShuttleRuns(hour,route,0).filter(run=>!this.physicalRuns.has(run.runStart)&&!this.removedRuns.has(run.runStart)) :
+          activeTransit(hour,route)
+        for (const pose of poses) if ((pose.x - x) ** 2 + (pose.z - z) ** 2 < reach ** 2) {
           const y=this.replica?this.replica.ground(pose.x,pose.z):0
           if(y!==undefined)this.place(this.buses,{...pose,y})
         }

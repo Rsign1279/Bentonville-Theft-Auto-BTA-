@@ -9,7 +9,7 @@ import {aircraftParts} from './aircraftModel';
 import {breakaway, glance} from '../world/breakaway';
 
 export const remasterKinds=['Courier','Wagon','Sprint','GT','Patrol'] as const;
-export type RemasterKind=typeof remasterKinds[number];
+export type RemasterKind=typeof remasterKinds[number] | 'Pickup' | 'Bus';
 export interface RemasterControls{throttle:number;brake:number;steer:number;handbrake:boolean;engineAllowed?:boolean;responsive?:boolean}
 export interface RemasterImpact{kind:'wall'|'traffic';velocityChange:number;other:Vehicle|null}
 export interface RemasterStepState{impact:RemasterImpact|null;wall:number;traffic:number}
@@ -78,8 +78,10 @@ interface Profile {
   drive: 'FWD' | 'RWD' | 'AWD';
 }
 const profiles: Record<RemasterKind, Profile> = {
+  Bus: {mass: 7100, length: 8.44, width: 2.70, wheelbase: 5.1, radius: .46, rest: .25, spring: 30, damping: 3.2, frontWeight: .45, acceleration: 3.3, braking: 7.4, steering: .54, grip: .92, top: 21, drive: 'RWD'},
   Courier: {mass: 1500, length: 4.35, width: 2.02, wheelbase: 2.66, radius: .34, rest: .26, spring: 28, damping: 2.7, frontWeight: .60, acceleration: 7.1, braking: 9.4, steering: .58, grip: 1.08, top: 31, drive: 'FWD'},
   Wagon: {mass: 1850, length: 4.55, width: 2.06, wheelbase: 2.74, radius: .35, rest: .29, spring: 25, damping: 2.8, frontWeight: .56, acceleration: 6.0, braking: 8.9, steering: .53, grip: 1.03, top: 36, drive: 'AWD'},
+  Pickup: {mass: 1850, length: 4.55, width: 2.06, wheelbase: 2.74, radius: .35, rest: .29, spring: 25, damping: 2.8, frontWeight: .56, acceleration: 6.0, braking: 8.9, steering: .53, grip: 1.03, top: 36, drive: 'AWD'},
   Sprint: {mass: 1360, length: 4.25, width: 1.98, wheelbase: 2.58, radius: .33, rest: .24, spring: 34, damping: 3.0, frontWeight: .51, acceleration: 9.6, braking: 10.1, steering: .64, grip: 1.19, top: 45, drive: 'RWD'},
   GT: {mass: 1480, length: 4.40, width: 2.05, wheelbase: 2.64, radius: .34, rest: .24, spring: 36, damping: 3.1, frontWeight: .48, acceleration: 10.8, braking: 10.6, steering: .62, grip: 1.25, top: 56, drive: 'RWD'},
   Patrol: {mass: 1760, length: 4.42, width: 2.04, wheelbase: 2.66, radius: .35, rest: .27, spring: 29, damping: 2.8, frontWeight: .56, acceleration: 9.4, braking: 9.7, steering: .60, grip: 1.12, top: 45, drive: 'AWD'}
@@ -118,6 +120,11 @@ function rebuildBroadPhase(world: RAPIER.World) {
 function cabinHull(kind: RemasterKind, spec: Profile) {
   const {width, roof, belt, front, rear, screen, deck} = bodyStyles[kind];
   const wagon = kind === 'Wagon';
+  if (kind === 'Bus') {
+    const ride = restHeight(spec), lower = .60, upper = 2.82;
+    return RAPIER.ColliderDesc.roundCuboid(width * .48, (upper - lower) * .5 - .035, spec.length * .472, .035)
+      .setTranslation(0, (upper + lower) * .5 - ride, 0);
+  }
   const ride = restHeight(spec), roofWidth = width * (wagon ? .83 : .78) * .5;
   const vertices: number[] = [];
   const section = (halfWidth: number, height: number, back: number, ahead: number) => {
@@ -424,7 +431,7 @@ export class RemasterVehiclePhysics{
   }
 
   static supports(kind:string):kind is RemasterKind{
-    return (remasterKinds as readonly string[]).includes(kind);
+    return Object.hasOwn(profiles,kind);
   }
 
   get kind():RemasterKind|''{return this.vehicle&&RemasterVehiclePhysics.supports(this.vehicle.kind)?this.vehicle.kind:''}
@@ -759,7 +766,7 @@ export class RemasterVehiclePhysics{
       start ??= body.translation();
       const position = proxy.sweepOrigin;
       // The enclosing reach covers both full hulls plus the relative travel this tick.
-      const reach = other.kind === 'Plane' ? 8.1 : 5.3;
+      const reach = other.kind === 'Plane' ? 8.1 : other.kind === 'Bus' ? 7.2 : 5.3;
       if (Math.abs(position.x - start.x) > reach + Math.abs(dx) * seconds ||
           Math.abs(position.z - start.z) > reach + Math.abs(dz) * seconds) continue;
       for (const collider of proxy.colliders) {
@@ -833,10 +840,11 @@ export class RemasterVehiclePhysics{
       }
       if (!nearby) continue;
       const bike = v.kind === 'Bike';
+      const bus = v.kind === 'Bus';
       const plane = v.kind === 'Plane';
       const spec = profiles[RemasterVehiclePhysics.supports(v.kind) ? v.kind : 'Courier'];
       const height = plane || v.airborne ? v.bodyHeight : this.surfaceHeight(v.x, v.z, v.bodyHeight + .74);
-      const pos = {x: v.x, y: height + (plane ? 0 : bike ? .55 : .82), z: v.z};
+      const pos = {x: v.x, y: height + (plane ? 0 : bike ? .55 : bus ? 1.5 : .82), z: v.z};
       const rotation = v.airborne ? this.trafficRotation.setFromEuler(this.trafficEuler.set(v.pitch, v.yaw, v.roll)) : qRotation(v.yaw);
       if (!entry) {
         const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased()
@@ -844,7 +852,7 @@ export class RemasterVehiclePhysics{
         const colliders = plane ? aircraftParts.map(part => this.world.createCollider(
           new RAPIER.ColliderDesc(part.shape).setTranslation(part.x, part.y, part.z).setFriction(.30), body)) :
           [this.world.createCollider(RAPIER.ColliderDesc.roundCuboid(
-            bike ? .33 : spec.width / 2 - .06, bike ? .48 : .58, bike ? .93 : spec.length / 2 - .06, .06).setFriction(.30), body)];
+            bike ? .33 : spec.width / 2 - .06, bike ? .48 : bus ? 1.32 : .58, bike ? .93 : spec.length / 2 - .06, .06).setFriction(.30), body)];
         entry = {body, colliders, kind: v.kind, sweepOrigin: body.translation(), velocity: {...zeroVelocity}};
         this.trafficBodies.set(v, entry);
         for (const collider of colliders) this.trafficByCollider.set(collider.handle, v);

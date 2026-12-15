@@ -165,6 +165,7 @@ export class FollowCamera {
     interior: boolean, snap: boolean, dt: number, clip: CameraClip, reduceMotion: boolean) {
     const driving = kind !== '';
     const plane = kind === 'Plane';
+    const bus = kind === 'Bus';
     const chase = driving && !cockpit;
     const speed = Math.abs(subject.speed);
     const fov = this.baseFov + Math.min(7, Math.max(0, speed - 7) * .25);
@@ -179,7 +180,7 @@ export class FollowCamera {
     if (cockpit) {
       const sports = kind === 'GT' || kind === 'Sprint';
       this.chassis.set(subject.pitch, subject.yaw, subject.roll, 'YXZ');
-      this.eye.set(plane ? 0 : .46, plane ? 1.49 : sports ? 1.255 : 1.385, -.31).applyEuler(this.chassis);
+      this.eye.set(plane ? 0 : bus ? -.59 : .46, plane ? 1.49 : bus ? 2.32 : sports ? 1.255 : 1.385, bus ? 3.14 : -.31).applyEuler(this.chassis);
       this.eye.set(this.eye.x + subject.x, this.eye.y + subject.y, this.eye.z + subject.z);
       const anchor = subject.y + .84;
       const clearance = clip(subject.x, subject.z, this.eye.x, this.eye.z, anchor, this.eye.y);
@@ -194,11 +195,11 @@ export class FollowCamera {
       return;
     }
 
-    const distance = plane ? 10.6 + Math.min(2.8, speed * .058)
+    const distance = plane ? 10.6 + Math.min(2.8, speed * .058) : bus ? 8.8 + Math.min(1.8, speed * .065)
       : driving ? 6.15 + Math.min(2.35, speed * .074) : interior ? 2.4 : 3.65;
     this.freeBoom = snap ? distance : this.freeBoom + (distance - this.freeBoom) * damp(4.8, dt);
     const side = driving ? 0 : .61;
-    const carHeight = plane ? 1.57 : kind === 'GT' || kind === 'Sprint' ? 1.01 : kind === 'Bike' ? 1.32 : 1.12;
+    const carHeight = plane ? 1.57 : bus ? 2.58 : kind === 'GT' || kind === 'Sprint' ? 1.01 : kind === 'Bike' ? 1.32 : 1.12;
     const h = subject.y + (driving ? carHeight : 1.49 - .37 * subject.crouch + subject.headBob * .24);
     const elevation = driving ? clamp(.066 + this.orbitPitch * .57, -.035, .65) : clamp(.14 + this.orbitPitch, .025, .91);
     const horizontal = this.freeBoom * Math.cos(elevation);

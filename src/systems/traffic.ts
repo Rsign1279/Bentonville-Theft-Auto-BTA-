@@ -6,26 +6,36 @@ import {Lane,RoadGraph,lanePose} from '../world/roadGraph';
 import {northSouthSignalGreen,trafficSignalApproach} from '../world/pursuitRoadRules';
 import {Rng} from '../core/rng';
 import {clamp,angleDelta} from '../core/time';
+import {streetTakeRoute,type StreetTakePoint,type StreetTakeStand,type StreetTakeLeg,type StreetTakePlan,type TheftReaction} from './streetTake';
+export type {StreetTakePoint,StreetTakeStand,StreetTakeLeg,StreetTakePlan,TheftReaction} from './streetTake';
 
 type MotionGuard = (vehicle:Vehicle,fromX:number,fromZ:number,toX:number,toZ:number,toYaw:number,
   support?:number,supportCeiling?:number) => number;
 type DriverStep = (driver:Ped,toX:number,toZ:number,vehicle:Vehicle) => {x:number;z:number;y?:number};
+type DriverImpact = (driver:Ped,awayX:number,awayZ:number,vehicle:Vehicle) => void;
+type DriverDefense = (driver:Ped,vehicle:Vehicle) => void;
 type ReplicaSupport = (x:number,z:number,ceiling?:number) => number|undefined;
 type ReplicaParking = (kind:string,x:number,y:number,z:number,yaw:number) => boolean;
 type TrafficAgent = {lane:Lane|undefined;s:number;car:Vehicle;blockedFor:number;retreat:number;junction:Lane|null;retry:number;
   spawnDelay:number;stopTime:number};
-type DriverExit = {driver:Ped;vehicle:Vehicle|null;time:number;awayX:number;awayZ:number};
+type DriverExit = {driver:Ped;vehicle:Vehicle|null;time:number;awayX:number;awayZ:number;
+  reaction?:TheftReaction;strikePending?:boolean;defenseCooldown?:number};
+type TheftReservation={plan:StreetTakePlan;generation:number;speed:number;vx:number;vz:number;braking:boolean;opened:boolean};
 type SignalStop = {position:number;northSouth:boolean};
 type StreetFilter = boolean | ((vehicle:Vehicle) => boolean);
 export type TrafficSeat = {vehicle:Vehicle;taking:boolean;label:string};
 export type DriverWitness = {id:string;kind:'owner';name:string;x:number;z:number};
-export type TrafficSeatResult = TrafficSeat & {stolenValue:number;witness?:DriverWitness};
+export type TrafficSeatResult = TrafficSeat & {stolenValue:number;witness?:DriverWitness;ejected?:number};
 const junctionClearance=13;
 export const streetScooterLocation = {x:-227,z:45,yaw:Math.PI/2} as const;
 export const streetBikeLocation = {x:-183,z:26,yaw:-Math.PI/2} as const;
 const scooterSlot=23,streetBikeSlot=24;
 const streetBikeReceipt=1,scooterReceipt=2;
-const streetValues = {Courier:65,Wagon:78,Sprint:92,GT:115,Bike:16,Scooter:29,Patrol:95,Plane:160} as const;
+const streetValues = {Courier:65,Wagon:78,Sprint:92,GT:115,Bike:16,Scooter:29,Patrol:95,Plane:160,Bus:122} as const;
+export function stolenValueFor(vehicle:Vehicle){
+  const kind=vehicle.scooter?'Scooter':vehicle.kind;
+  return streetValues[kind as keyof typeof streetValues]??streetValues.Courier;
+}
 const canTakeMovingAt = 3.4;
 const driverExitDuration = 5;
 const stopLineBuffer = 2.65;
@@ -49,16 +59,20 @@ export class Traffic {
   cars:Vehicle[]=[];private agents:TrafficAgent[]=[];private rng=new Rng(391);
   private motionGuard?:MotionGuard;
   private driverStep?:DriverStep;
+  private driverImpact?:DriverImpact;
+  private driverDefense?:DriverDefense;
   private replicaSupport?:ReplicaSupport;
   private replicaParking?:ReplicaParking;
   private replicaStarterAttempt=-1;
   private readonly replicaParked=new Set<Vehicle>();
+  private readonly theftReservations=new Map<Vehicle,TheftReservation>();
   private streetJob:Vehicle|null=null;
-  private readonly drivers:DriverExit[]=Array.from({length:3},(_,index)=>({
+  private readonly drivers:DriverExit[]=Array.from({length:9},(_,index)=>({
     driver:new Ped(index+3),vehicle:null,time:0,awayX:0,awayZ:0,
   }));
   private driverCount=0;
   get activeDriverExits(){return this.driverCount}
+  driverReactions(){return this.drivers.flatMap(({driver,reaction,vehicle})=>vehicle?[{driver,reaction,vehicle}]:[])}
   /** Co-op guest: the lobby host's puppets stand in for ambient traffic, so none spawns or drives here. */
   ambientOff=false;
   private readonly junctions=new Map<string,TrafficAgent>();
@@ -75,6 +89,9 @@ export class Traffic {
   }
   setMotionGuard(guard:MotionGuard){this.motionGuard=guard}
   setDriverStep(step:DriverStep){this.driverStep=step}
+  setDriverImpact(step:DriverImpact){this.driverImpact=step}
+  setDriverDefense(step:DriverDefense){this.driverDefense=step}
+  stolenValueFor(vehicle:Vehicle){return stolenValueFor(vehicle)}
   setReplicaSupport(ground:ReplicaSupport,parking?:ReplicaParking){this.replicaSupport=ground;this.replicaParking=parking}
   registerReplicaParked(vehicle:Vehicle){this.replicaParked.add(vehicle)}
   /** The caller also registers this preallocated slot in cars for all existing world queries. */
@@ -98,9 +115,9 @@ export class Traffic {
     }
   }
 
-  reset(x:number,z:number){this.rng=new Rng(391);this.junctions.clear();for(const c of this.cars){c.active=c.occupied=false}for(let i=0;i<this.agents.length;i++)this.spawn(i,x,z);
+  reset(x:number,z:number){this.rng=new Rng(391);this.junctions.clear();this.theftReservations.clear();for(const c of this.cars){c.active=c.occupied=c.stealReserved=false}for(let i=0;i<this.agents.length;i++)this.spawn(i,x,z);
     this.driverCount=0;
-    for(const exit of this.drivers)exit.vehicle=null;
+    for(const exit of this.drivers){exit.vehicle=null;exit.driver.impact=undefined;exit.driver.stun=0}
     if(this.graph.replica){
       this.replicaStarterAttempt=-1;
       this.replicaStarters(x,z);
@@ -111,7 +128,7 @@ export class Traffic {
     this.cars[scooterSlot].place('Scooter',scooter.x,scooter.z,scooter.yaw).color=0x67afa3;
     this.cars[streetBikeSlot].place('Bike',bike.x,bike.z,bike.yaw);
   }
-  offer(kind:string,x:number,z:number,yaw:number){let c=this.cars[14];for(let i=14;i<20;i++){const a=this.cars[i];if(!a.active){c=a;break}if(!a.occupied&&(c.occupied||Math.hypot(a.x-x,a.z-z)>Math.hypot(c.x-x,c.z-z)))c=a}
+  offer(kind:string,x:number,z:number,yaw:number){let c=this.cars[14];for(let i=14;i<20;i++){const a=this.cars[i];if(a.stealReserved)continue;if(!a.active){c=a;break}if(!a.occupied&&(c.occupied||c.stealReserved||Math.hypot(a.x-x,a.z-z)>Math.hypot(c.x-x,c.z-z)))c=a}
     c.place(kind,x,z,yaw).color=paints[this.rng.int(paints.length)];
     if(this.graph.replica)c.bodyHeight=this.replicaSupport?.(x,z)??0;
     return c;
@@ -271,10 +288,10 @@ export class Traffic {
   }
 
   update(dt:number,x:number,z:number,t:number){
-    if(this.driverCount)this.updateDrivers(dt);
+    if(this.driverCount)this.updateDrivers(dt,x,z);
     if(this.graph.replica)this.replicaStarters(x,z);
     const nsGreen=northSouthSignalGreen(t);
-    for(let i=0;i<this.agents.length;i++){const a=this.agents[i],c=a.car;if(c.occupied){this.releaseJunction(a);continue}
+    for(let i=0;i<this.agents.length;i++){const a=this.agents[i],c=a.car;if(c.occupied||c.stealReserved){this.releaseJunction(a);continue}
       if(this.ambientOff&&(c.traffic||!c.active)){this.releaseJunction(a);if(c.traffic){c.active=false;c.speed=c.vx=c.vz=0}continue}
       if(this.graph.replica&&c.active&&!c.traffic){this.releaseJunction(a);continue}
       if(!c.active||!a.lane||a.lane.replica?.resident===false||Math.hypot(c.x-x,c.z-z)>260){
@@ -313,19 +330,21 @@ export class Traffic {
 
   /** Lent starter rides and vehicles issued by the fleet or story keep their normal enter action. */
   isStreetVehicle(vehicle:Vehicle){
-    if(this.graph.replica&&(vehicle.kind==='Plane'||vehicle.police||this.replicaParked.has(vehicle)))return true;
+    if(this.graph.replica&&(vehicle.kind==='Plane'||vehicle.police||vehicle.traffic||this.replicaParked.has(vehicle)))return true;
     return !vehicle.police&&(vehicle===this.streetJob||vehicle===this.cars[scooterSlot]||vehicle===this.cars[streetBikeSlot]||
       this.agents[vehicle.id]?.car===vehicle&&vehicle.traffic);
   }
 
   approach(x:number,z:number,allowStreet:StreetFilter=true):TrafficSeat|null{
-    let best:TrafficSeat|null=null,nearest=5.2**2;
+    let best:TrafficSeat|null=null,nearest=(this.graph.replica?6.8:5.2)**2;
     for(const vehicle of this.cars){
-      if(!vehicle.active||vehicle.occupied||vehicle.police&&!this.graph.replica)continue;
+      if(!vehicle.active||vehicle.occupied||vehicle.stealReserved||vehicle.police&&!this.graph.replica)continue;
       const range=(vehicle.x-x)**2+(vehicle.z-z)**2;
       if(range>=nearest)continue;
       const taking=this.isStreetVehicle(vehicle)&&!vehicle.takenFromStreet;
-      if(taking&&(!allowStreet||typeof allowStreet==='function'&&!allowStreet(vehicle)||!this.atStreetSeat(vehicle,x,z)))continue;
+      if(!taking&&range>=5.2**2)continue;
+      if(taking&&(!allowStreet||typeof allowStreet==='function'&&!allowStreet(vehicle)||
+        !(this.graph.replica?this.canApproachStreet(vehicle,range):this.atStreetSeat(vehicle,x,z))))continue;
       nearest=range;
       best={vehicle,taking,label:this.seatLabel(vehicle,taking)};
     }
@@ -333,14 +352,14 @@ export class Traffic {
   }
 
   takeSeat(vehicle:Vehicle,x:number,z:number,t:number):TrafficSeatResult|null{
-    if(!vehicle.active||vehicle.occupied||vehicle.police&&!this.graph.replica||
+    if(!vehicle.active||vehicle.occupied||vehicle.stealReserved||vehicle.police&&!this.graph.replica||
       (vehicle.x-x)**2+(vehicle.z-z)**2>=5.2**2||!this.cars.includes(vehicle))return null;
     const taking=this.isStreetVehicle(vehicle)&&!vehicle.takenFromStreet;
     const label=this.seatLabel(vehicle,taking);
     if(!taking)return {vehicle,taking,label,stolenValue:0};
     if(!this.atStreetSeat(vehicle,x,z))return null;
     const type=vehicle.scooter?'Scooter':vehicle.kind;
-    const value=streetValues[type as keyof typeof streetValues]??streetValues.Courier;
+    const value=stolenValueFor(vehicle);
     const driver=vehicle.traffic&&type!=='Bike'&&type!=='Scooter';
     vehicle.takenFromStreet=true;
     if(vehicle.traffic){
@@ -355,6 +374,120 @@ export class Traffic {
       witness=this.startDriverExit(vehicle);
     }
     return {vehicle,taking,label,stolenValue:value,witness};
+  }
+
+  private canApproachStreet(vehicle:Vehicle,distanceSquared:number){
+    return distanceSquared<(vehicle.kind==='Plane'||vehicle.kind==='Bus'?6.8:4.4)**2 &&
+      !vehicle.airborne && Math.abs(vehicle.speed)<=canTakeMovingAt && vehicle.vx**2+vehicle.vz**2<=canTakeMovingAt**2;
+  }
+
+  private streetMotion(vehicle:Vehicle){return Math.max(Math.abs(vehicle.speed),Math.hypot(vehicle.vx,vehicle.vz))}
+
+  private occupancy(vehicle:Vehicle){
+    if(vehicle.streetOccupants!==undefined)return Math.min(5,Math.max(0,Math.trunc(vehicle.streetOccupants)||0));
+    if(!vehicle.police&&!vehicle.traffic)return 0;
+    const road=vehicle.kind!=='Plane'&&vehicle.kind!=='Bike';
+    return road&&!vehicle.police&&vehicle.id%4===2?2:1;
+  }
+
+  /** Compute the exterior walking route only on a real attempt. The HUD uses the cheap distance check. */
+  planStreetTake(vehicle:Vehicle,x:number,z:number,stand?:StreetTakeStand,leg?:StreetTakeLeg):StreetTakePlan|null{
+    const distance=(vehicle.x-x)**2+(vehicle.z-z)**2;
+    if(!this.graph.replica||!vehicle.active||vehicle.occupied||vehicle.stealReserved||vehicle.takenFromStreet||
+      !this.canApproachStreet(vehicle,distance))return null;
+    return streetTakeRoute(vehicle,x,z,this.occupancy(vehicle),this.streetMotion(vehicle),stand,leg);
+  }
+
+  findStreetTake(x:number,z:number,allow:StreetFilter=true,stand?:StreetTakeStand,leg?:StreetTakeLeg){
+    let best:StreetTakePlan|null=null,nearest=Infinity;
+    if(!allow)return best;
+    for(const vehicle of this.cars){
+      const range=(vehicle.x-x)**2+(vehicle.z-z)**2;
+      if(range>=nearest||!vehicle.active||!this.isStreetVehicle(vehicle)||!this.canApproachStreet(vehicle,range)||
+        typeof allow==='function'&&!allow(vehicle))continue;
+      const plan=this.planStreetTake(vehicle,x,z,stand,leg);
+      if(plan){best=plan;nearest=range}
+    }
+    return best;
+  }
+
+  private matchesTheftFrame(plan:StreetTakePlan){
+    const {vehicle,frame}=plan;
+    return vehicle.active&&!vehicle.occupied&&!vehicle.airborne&&!vehicle.takenFromStreet&&
+      vehicle.placementGeneration===frame.generation&&Math.hypot(vehicle.x-frame.x,vehicle.z-frame.z)<.24&&
+      Math.abs(angleDelta(vehicle.yaw,frame.yaw))<.12;
+  }
+
+  reserveStreetTake(plan:StreetTakePlan){
+    const {vehicle}=plan;
+    if(!this.matchesTheftFrame(plan)||vehicle.stealReserved||!this.isStreetVehicle(vehicle)||!this.cars.includes(vehicle)||
+      !this.canApproachStreet(vehicle,0))return false;
+    this.theftReservations.set(vehicle,{plan,generation:vehicle.placementGeneration,speed:vehicle.speed,vx:vehicle.vx,vz:vehicle.vz,
+      braking:vehicle.braking,opened:false});
+    vehicle.stealReserved=vehicle.braking=true;
+    vehicle.speed=vehicle.vx=vehicle.vz=0;
+    return true;
+  }
+
+  private theftReservation(plan:StreetTakePlan){
+    const slot=this.theftReservations.get(plan.vehicle);
+    if(slot?.plan===plan&&slot.generation===plan.vehicle.placementGeneration&&plan.vehicle.stealReserved)return slot;
+  }
+
+  cancelStreetTake(plan:StreetTakePlan){
+    const {vehicle}=plan,slot=this.theftReservations.get(vehicle);
+    if(slot?.plan!==plan)return;
+    this.theftReservations.delete(vehicle);
+    if(slot.generation!==vehicle.placementGeneration||!vehicle.stealReserved)return;
+    vehicle.stealReserved=false;
+    if(this.matchesTheftFrame(plan)){
+      vehicle.speed=slot.speed;vehicle.vx=slot.vx;vehicle.vz=slot.vz;vehicle.braking=slot.braking;
+    }
+    vehicle.clearDriverExit();
+  }
+
+  openStreetTake(plan:StreetTakePlan,time:number){
+    const slot=this.theftReservation(plan);
+    if(!slot||!this.matchesTheftFrame(plan))return false;
+    if(!slot.opened){slot.opened=true;plan.vehicle.beginDriverExit(time,plan.side)}
+    return true;
+  }
+
+  commitStreetTake(plan:StreetTakePlan,x:number,z:number,time:number):TrafficSeatResult|null{
+    const {vehicle}=plan,slot=this.theftReservation(plan);
+    if(!slot||!this.matchesTheftFrame(plan)||Math.hypot(x-plan.door.x,z-plan.door.z)>.74){this.cancelStreetTake(plan);return null}
+    if(!slot.opened)this.openStreetTake(plan,time);
+    this.theftReservations.delete(vehicle);
+    vehicle.stealReserved=vehicle.braking=false;
+    return this.completeStreetTake(plan);
+  }
+
+  /** A lobby-authorized ghost is only materialized locally after competing claims have been rejected. */
+  commitAdoptedStreetTake(plan:StreetTakePlan,vehicle:Vehicle,time:number):TrafficSeatResult|null{
+    if(vehicle===plan.vehicle||vehicle.kind!==plan.vehicle.kind||vehicle.scooter!==plan.vehicle.scooter||
+      vehicle.stealReserved||!this.cars.includes(vehicle))return null;
+    const adopted={...plan,vehicle,frame:{...plan.frame,generation:vehicle.placementGeneration}};
+    if(!this.matchesTheftFrame(adopted))return null;
+    vehicle.beginDriverExit(time,plan.side);
+    return this.completeStreetTake(adopted);
+  }
+
+  private completeStreetTake(plan:StreetTakePlan):TrafficSeatResult{
+    const {vehicle}=plan;
+    const label=this.seatLabel(vehicle,true),stolenValue=stolenValueFor(vehicle);
+    const agent=this.agents[vehicle.id];
+    if(agent?.car===vehicle)this.releaseJunction(agent);
+    vehicle.traffic=false;
+    vehicle.speed=vehicle.vx=vehicle.vz=0;
+    vehicle.takenFromStreet=true;
+    vehicle.streetOccupants=0;
+    let witness:DriverWitness|undefined,ejected=0;
+    if(plan.occupied){
+      witness=this.startDriverExit(vehicle,plan.exit,plan.side,true,0,plan.police);
+      ejected++;
+      for(const passenger of plan.passengers){this.startDriverExit(vehicle,passenger,passenger.side,true,ejected);ejected++}
+    }
+    return {vehicle,taking:true,label,stolenValue,witness,ejected};
   }
 
   private atStreetSeat(vehicle:Vehicle,x:number,z:number){
@@ -375,34 +508,70 @@ export class Traffic {
     return taking?(vehicle.traffic?'Open driver door':`Take ${vehicle.kind}`):`Enter ${vehicle.kind}`;
   }
 
-  private startDriverExit(vehicle:Vehicle){
+  private startDriverExit(vehicle:Vehicle,point?:StreetTakePoint,side:-1|1=-1,staged=false,index=0,police=false){
     const exit=this.drivers.find(exit=>!exit.vehicle)??this.drivers.reduce((a,b)=>a.time>b.time?a:b);
     if(!exit.vehicle)this.driverCount++;
     exit.vehicle=vehicle;
     exit.time=0;
     const sin=Math.sin(vehicle.yaw),cos=Math.cos(vehicle.yaw);
-    exit.awayX=-cos;exit.awayZ=sin;
+    exit.awayX=side*cos;exit.awayZ=-side*sin;
     const actor=exit.driver;
-    actor.x=vehicle.x+exit.awayX*1.34+sin*.13;
-    actor.z=vehicle.z+exit.awayZ*1.34+cos*.13;
-    actor.y=vehicle.bodyHeight;
+    if(staged)actor.variant=(vehicle.id+index)%7;
+    actor.x=point?.x??vehicle.x+exit.awayX*1.34+sin*.13;
+    actor.z=point?.z??vehicle.z+exit.awayZ*1.34+cos*.13;
+    actor.y=point?.y??vehicle.bodyHeight;
     actor.yaw=Math.atan2(exit.awayX,exit.awayZ);
-    actor.life=actor.pace=actor.stride=actor.stun=0;
+    actor.life=actor.pace=actor.stride=actor.stun=actor.streetFall=actor.streetWard=0;
+    actor.streetDizzy=actor.crouch=false;
+    actor.cop=police;
+    actor.impact=undefined;
+    exit.reaction=staged?(police?'defend':(['flee','cower','defend'] as const)[(actor.variant+index)%3]):undefined;
+    exit.strikePending=staged && index===0;
+    exit.defenseCooldown=0;
+    if(staged)return index===0?{id:`driver-${vehicle.id}-${vehicle.placementGeneration}`,kind:'owner' as const,
+      name:police?'Officer':vehicle.kind==='Plane'?'Pilot':vehicle.kind==='Bike'?'Rider':'Driver',x:actor.x,z:actor.z}:undefined;
     if(vehicle.id%3!==0)return {id:`driver-${vehicle.id}`,kind:'owner' as const,name:'Driver',x:actor.x,z:actor.z};
   }
 
-  private updateDrivers(dt:number){
+  private updateDrivers(dt:number,playerX:number,playerZ:number){
     if(dt<=0)return;
     for(const exit of this.drivers){
       if(!exit.vehicle)continue;
       exit.time+=dt;
-      if(exit.time>=driverExitDuration){
+      if(exit.time>=driverExitDuration+(exit.reaction?4:0)){
         exit.vehicle=null;
+        exit.driver.impact=undefined;exit.driver.stun=0;
         this.driverCount--;
         continue;
       }
-      const actor=exit.driver,pace=exit.time<.43?1.55:3.75;
-      const x=actor.x+exit.awayX*dt*pace,z=actor.z+exit.awayZ*dt*pace;
+      const actor=exit.driver;
+      if(exit.strikePending&&exit.time>=.13){
+        exit.strikePending=false;
+        this.driverImpact?.(actor,exit.awayX,exit.awayZ,exit.vehicle);
+        if(!actor.impact)actor.stun=Math.max(actor.stun,1.1);
+      }
+      if(actor.impact||actor.stun>0){
+        actor.stun=Math.max(0,actor.stun-dt);
+        const motion=actor.impact as {advance?(ped:Ped,dt:number):void}|undefined;
+        motion?.advance?.(actor,dt);
+        actor.life+=dt;
+        continue;
+      }
+      const reacting=exit.time>3.4;
+      const close=reacting&&exit.reaction==='defend'&&!exit.vehicle.occupied;
+      const distance=close?Math.hypot(playerX-actor.x,playerZ-actor.z):Infinity;
+      const defending=close&&distance<3.4;
+      const pace=defending?(distance>1.1?1.6:0):exit.time<.43?1.55:reacting&&exit.reaction!=='flee'&&exit.reaction!==undefined?0:3.75;
+      actor.crouch=reacting&&exit.reaction==='cower';
+      actor.streetWard=reacting&&exit.reaction==='defend'?1:0;
+      if(actor.streetWard)actor.yaw=Math.atan2(-exit.awayX,-exit.awayZ);
+      if(defending){
+        actor.yaw=Math.atan2(playerX-actor.x,playerZ-actor.z);
+        exit.defenseCooldown=Math.max(0,(exit.defenseCooldown??0)-dt);
+        if(distance<=1.25&&!exit.defenseCooldown){exit.defenseCooldown=1.3;this.driverDefense?.(actor,exit.vehicle)}
+      }
+      const dx=defending?Math.sin(actor.yaw):exit.awayX,dz=defending?Math.cos(actor.yaw):exit.awayZ;
+      const x=actor.x+dx*dt*pace,z=actor.z+dz*dt*pace;
       const step=this.driverStep?.(actor,x,z,exit.vehicle)??{x,z};
       actor.animate(dt,Math.hypot(step.x-actor.x,step.z-actor.z)/dt);
       actor.x=step.x;actor.z=step.z;actor.y=step.y??actor.y;

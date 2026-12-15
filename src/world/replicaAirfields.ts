@@ -66,6 +66,11 @@ export class ReplicaAircraftFleet {
     return true;
   }
 
+  releaseSuppressed(id:number) {
+    const slot=this.slots.find(slot=>slot.vehicle.id===id);
+    if(slot&&!slot.vehicle.active)slot.placed=false;
+  }
+
   reset() {
     for (const slot of this.slots) {
       slot.vehicle.active = slot.vehicle.traffic = slot.vehicle.occupied = slot.vehicle.airborne = false;

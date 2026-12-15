@@ -85,6 +85,7 @@ const handoffRadius = 7
 const bookingSeconds = 12
 const fuelPrice = 2.4
 const patrolFuel = {tank: 55, perMetre: .000115}
+const busFuel = {tank: 132, perMetre: .00029}
 const emptyTrunk = (): Record<GearKind, number> => ({tagger: 0, pulse: 0, medkit: 0, repair: 0})
 
 type Order = {kind: FleetModel; left: number}
@@ -99,7 +100,8 @@ type FleetSave = {
 }
 
 const isModel = (kind: unknown): kind is FleetModel => typeof kind === 'string' && Object.hasOwn(vehicleCatalog, kind)
-const fuelSpec = (kind: string) => isModel(kind) ? vehicleCatalog[kind] : kind === 'Patrol' ? patrolFuel : null
+const fuelSpec = (kind: string) => isModel(kind) ? vehicleCatalog[kind] :
+  kind === 'Pickup' ? vehicleCatalog.Wagon : kind === 'Patrol' ? patrolFuel : kind === 'Bus' ? busFuel : null
 const near = (a: Place, b: Place, radius: number) => (a.x-b.x)**2 + (a.z-b.z)**2 <= radius*radius
 const numberWithin = (value: unknown, min: number, max: number, fallback = min) =>
   typeof value === 'number' && Number.isFinite(value) ? Math.max(min,Math.min(max,value)) : fallback

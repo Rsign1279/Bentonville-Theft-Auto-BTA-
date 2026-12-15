@@ -179,18 +179,20 @@ export class Wanted {
     const activeSupport=this.regional&&this.stars>=4&&!interior?support:undefined;
     let seen=!!activeSupport?.illuminated,held=activeSupport?.pinned&&!riding?1:0,near=Infinity;
     for(let i=0;i<this.units.length;i++){
-      const u=this.units[i],c=u.car,p=u.ped;if(i>=this.stars){if(c.police)u.clear();continue}
+      const u=this.units[i],c=u.car,p=u.ped;
+      if(c.stealReserved)continue;
+      if(i>=this.stars){if(c.police)u.clear();continue}
       if(interior)continue;
       if(!c.active&&!p.active&&!this.spawnPatrol(c,i,x,z,yaw))continue;
-      if(c.occupied&&!p.active){u.foot=true;p.active=true;p.x=c.x+2;p.z=c.z}
+      if(c.occupied&&!p.active){u.foot=true;p.active=true;p.x=c.x+2;p.z=c.z;c.streetOccupants=0}
       const d=Math.hypot((u.foot?p.x:c.x)-x,(u.foot?p.z:c.z)-z);
       if(d<near)near=d;
       const observerX=u.foot?p.x:c.x,observerZ=u.foot?p.z:c.z;
       if(!seen&&d<92&&!this.grid.occluded(x,z,observerX,observerZ)&&
         !this.sightGuard?.(x,z,riding,observerX,observerZ,u.foot))seen=true;
-      if(!u.foot&&!riding&&d<12){u.foot=true;p.active=true;p.x=c.x+1.55;p.z=c.z;c.speed=0;c.vx=c.vz=0}
+      if(!u.foot&&!riding&&d<12){u.foot=true;p.active=true;p.x=c.x+1.55;p.z=c.z;c.speed=0;c.vx=c.vz=0;c.streetOccupants=0}
       if(u.foot){
-        if(d>28&&riding&&!c.occupied){p.active=false;u.foot=false;continue}
+        if(d>28&&riding&&!c.occupied){p.active=false;u.foot=false;c.streetOccupants=1;continue}
         p.yaw+=angleDelta(p.yaw,Math.atan2(x-p.x,z-p.z))*dt*9;const sp=d>1?4.8:0,pq=this.grid.resolve(p.x+Math.sin(p.yaw)*dt*sp,p.z+Math.cos(p.yaw)*dt*sp,.32);p.x=pq.x;p.z=pq.z;p.animate(dt,sp);
       }else if(!c.occupied){
         const shift=i===1?2.5:i===2?-2.5:0,lead=i?Math.min(8,Math.abs(speed)*.45):0;
@@ -241,6 +243,7 @@ export class Wanted {
     let held=this.stars>=3&&activeSupport?.pinned&&!riding?1:0,near=Infinity;
     for(let i=0;i<this.units.length;i++){
       const unit=this.units[i],car=unit.car,ped=unit.ped,plan=this.plans[i];
+      if(car.stealReserved)continue;
       if(i>=count){if(car.police||ped.active)unit.clear();continue}
       if(interior||!known)continue;
       plan.spawnIn=Math.max(0,plan.spawnIn-dt);
@@ -269,7 +272,7 @@ export class Wanted {
       const distanceToTarget=Math.hypot(target.x-observer.x,target.z-observer.z);
       if(!unit.foot&&(car.occupied||!knownRiding&&distanceToTarget<11))this.stepOut(unit);
       if(unit.foot){
-        if(knownRiding&&distanceToTarget>28&&!car.occupied){ped.active=false;unit.foot=false;continue}
+        if(knownRiding&&distanceToTarget>28&&!car.occupied){ped.active=false;unit.foot=false;car.streetOccupants=1;continue}
         const toward=Math.atan2(target.x-ped.x,target.z-ped.z);
         ped.yaw+=angleDelta(ped.yaw,toward)*Math.min(1,9*dt);
         const pace=distanceToTarget>1.2?this.hasSight?4.8:2.8:0;
@@ -297,7 +300,7 @@ export class Wanted {
     if(current){
       const {index}=current,{car,foot}=this.units[index];
       const previous=current.site;
-      if(index<count&&car.active&&car.police&&!car.occupied&&!foot&&
+      if(index<count&&car.active&&car.police&&!car.occupied&&!car.stealReserved&&!foot&&
         site.x===previous.x&&site.z===previous.z&&site.yaw===previous.yaw&&site.width===previous.width)return current;
       this.plans[index].routeIn=0;this.screen=null;this.screenRetry=0;
     }
@@ -313,7 +316,7 @@ export class Wanted {
       let candidate=-1,distance=best;
       for(let i=1;i<count;i++){
         const {car,foot}=this.units[i];
-        if(!car.active||!car.police||car.occupied||foot)continue;
+        if(!car.active||!car.police||car.occupied||car.stealReserved||foot)continue;
         const gap=(car.x-x)**2+(car.z-z)**2;
         if(gap>=distance)continue;
         distance=gap;candidate=i;
@@ -351,6 +354,7 @@ export class Wanted {
       this.walkOfficer(unit,outX,outZ);
       if(Math.hypot(ped.x-outX,ped.z-outZ)>.26)continue;
       unit.foot=ped.active=true;ped.yaw=car.yaw;
+      car.streetOccupants=0;
       if(!car.occupied)car.speed=car.vx=car.vz=0;
       return;
     }

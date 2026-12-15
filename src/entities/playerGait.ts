@@ -98,6 +98,9 @@ const streetGestures={
   shove:{duration:.49, left:-1.25,right:-1.25,elbow:.30,lean:.20,twist:0},
   pulse:{duration:.42, left:-.85,right:-1.40,elbow:.25,lean:.03,twist:.06},
   pull:{duration:.60, left:-1.20,right:-1.37,elbow:.56,lean:.10,twist:.16},
+  latch:{duration:.50, left:-.28,right:-1.02,elbow:.63,lean:.14,twist:.20},
+  breakWindow:{duration:.42,left:-.48,right:-1.34,elbow:.72,lean:.12,twist:-.17},
+  climbIn:{duration:.33,left:-.98,right:-1.23,elbow:.51,lean:.28,twist:-.24},
   recoil:{duration:.44, left:-.96,right:-.96,elbow:.56,lean:-.18,twist:0},
 } as const;
 export type StreetGesture=keyof typeof streetGestures;

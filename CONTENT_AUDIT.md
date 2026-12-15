@@ -289,3 +289,7 @@ The baked volumes depict ordinary houses, storefronts, offices and workshops. Pa
 ## Replica realism pass 13
 
 The updated landscape depicts ordinary civic, residential and commercial buildings, public sidewalks and trails, native trees, and routine pedestrian and vehicle traffic. New pedestrian geometry represents everyday clothing. The existing archive supplies entrance, access and protected-area data. Sci-fi blasters, non-injuring knockout reactions, saved positions and invite-only preset chat retain their established game rules. [Art attribution](CREDITS.md#replica-realism-pass-13) · [Replica parity](docs/REPLICA-PARITY.md)
+
+## Replica vehicle theft
+
+Vehicle entry depicts brief fictional window fragments, a non-instructional lock interaction, pedestrian stumbles and temporary dazed poses. Drivers recover and react in ordinary street clothes. Protected campuses, interiors, and story-controlled vehicles use their existing rules. Invite lobbies exchange numeric vehicle identity, appearance and pose data alongside the existing preset quick-chat. [Feature scope and controls](docs/VEHICLE-THEFT.md)

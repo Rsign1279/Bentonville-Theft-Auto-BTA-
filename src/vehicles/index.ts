@@ -193,7 +193,7 @@ export class VehicleBodies implements VehicleBodiesHook {
 
   draw(vehicle:Vehicle,pose:VehiclePose,paint:number,t:number){
     const kind=vehicle.kind;
-    if(this.disposed||kind==='Bike'||!isBodyKind(kind)||vehicle.police&&kind!=='Patrol')return false;
+    if(this.disposed||(kind!=='Pickup'&&!isBodyKind(kind))||vehicle.police&&kind!=='Patrol')return false;
     const pickup=kind==='Wagon'&&this.pickup(vehicle)&&this.kinds.has('Pickup');
     const parked=this.replica?parkedVehicleBody(vehicle):undefined;
     const wearingParkedBody=parked!==undefined&&this.kinds.has(parked);

@@ -180,6 +180,7 @@ export class ReplicaStreetNetwork {
   private readonly tiles = new Map<string, Tile>()
   private physics: RemasterVehiclePhysics | null = null
   private dressing: ReplicaStreetDressing | undefined
+  private parkedRemoved:ReadonlySet<number>=new Set()
   private scanVersion = -1
   private scanX = Infinity
   private scanZ = Infinity
@@ -195,6 +196,17 @@ export class ReplicaStreetNetwork {
   }
 
   get props() {return this.shown}
+
+  nearbyParked(x:number,y:number,z:number,rangeSquared:number){
+    return this.dressing?.nearbyParked(x,y,z,rangeSquared);
+  }
+
+  findParked(id:number){return this.dressing?.findParked(id)}
+
+  setParkedRemoved(ids:ReadonlySet<number>){
+    this.parkedRemoved=ids;
+    this.dressing?.setParkedRemoved(ids);
+  }
 
   attachCollisions(physics: RemasterVehiclePhysics) {
     if (this.physics || this.destroyed) return
@@ -246,6 +258,7 @@ export class ReplicaStreetNetwork {
     for (const {view} of this.cells.values()) view?.update(camera,outdoor,used,now)
     if (outdoor && quality && !this.dressing) {
       this.dressing = new ReplicaStreetDressing(this.scene,this.stream,this.groundAt,this.canPlace)
+      this.dressing.setParkedRemoved(this.parkedRemoved)
       if (this.physics) this.dressing.attachCollisions(this.physics)
     }
     this.dressing?.update(focus,outdoor?quality:0,this.shown,camera.position)

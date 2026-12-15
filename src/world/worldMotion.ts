@@ -22,6 +22,7 @@ const fixed = RAPIER.QueryFilterFlags.ONLY_FIXED
 const sedanSweep = new RAPIER.RoundCuboid(.99, .45, 2.15, .045)
 const passiveSweeps = new Map<string, RAPIER.RoundCuboid>([
   ['Bike', new RAPIER.RoundCuboid(.31, .39, .95, .04)],
+  ['Bus', new RAPIER.RoundCuboid(1.35, 1.11, 4.18, .04)],
   ...(['Wagon', 'Sprint', 'GT'] as const).map(kind => {
     const {width, length} = bodyStyles[kind]
     return [kind, new RAPIER.RoundCuboid(width / 2, .45, length / 2 - .025, .045)] as const
@@ -51,10 +52,12 @@ function vehicleBody(width: number, length: number, belt: number, roof: number,
 const vehicleParts: Record<string, readonly VehiclePart[]> = {
   Courier: vehicleBody(1.98, 4.35, .97, 1.54, 1.01, -1.57, .48, -.85),
   Wagon: vehicleBody(2.04, 4.55, 1.02, 1.68, 1.04, -2.03, .52, -1.63, true),
+  Pickup: vehicleBody(2.04, 4.55, 1.02, 1.68, 1.04, -.73, .52, -.50),
   Sprint: vehicleBody(1.97, 4.25, .90, 1.39, 1.01, -1.53, .45, -.75),
   GT: vehicleBody(2.02, 4.40, .89, 1.37, .88, -1.65, .20, -.91),
   Patrol: [...vehicleBody(2.02, 4.42, .98, 1.56, 1, -1.58, .48, -.94),
     {shape: new RAPIER.Cuboid(.555, .073, .13), y: 1.70, z: -.12}],
+  Bus: [{shape: new RAPIER.RoundCuboid(1.35, 1.22, 4.18, .04), y: 1.57, z: 0}],
   Plane: aircraftParts,
   Bike: [
     {shape: new RAPIER.RoundCuboid(.09, .34, .95, .035), y: .37, z: 0},
@@ -128,7 +131,7 @@ export class WorldMotion {
       if (!v.active || v === ignored) continue
       const pose = poseFor ? poseFor(v) : v
       const {x, bodyHeight, z, yaw, pitch, roll} = pose
-      const padding = v.kind === 'Plane' ? 3 : 0
+      const padding = v.kind === 'Plane' ? 3 : v.kind === 'Bus' ? 1.5 : 0
       if (x < minX - padding || x > maxX + padding || bodyHeight < minY - padding || bodyHeight > maxY + padding ||
           z < minZ - padding || z > maxZ + padding) continue
       vehicleRotation.setFromEuler(vehicleEuler.set(pitch, yaw, roll))
@@ -204,7 +207,7 @@ export class WorldMotion {
   canPark(kind:string,x:number,y:number,z:number,yaw:number){
     const rotation={x:0,y:Math.sin(yaw/2),z:0,w:Math.cos(yaw/2)}
     const sin = Math.sin(yaw), cos = Math.cos(yaw)
-    for(const part of vehicleParts[kind]??vehicleParts.Courier){
+    for(const part of (kind === 'Scooter' ? scooterParts : vehicleParts[kind] ?? vehicleParts.Courier)){
       const lateral = part.x ?? 0
       this.origin.x=x+sin*part.z+cos*lateral; this.origin.y=y+part.y+.035; this.origin.z=z+cos*part.z-sin*lateral
       if(this.world.intersectionWithShape(this.origin,rotation,part.shape,fixed))return false
@@ -273,7 +276,7 @@ export class WorldMotion {
       const start = segment / segments
       const yaw = (vehicle.yaw + turn * (start + .5 / segments)) / 2
       const rotation = {x:0,y:Math.sin(yaw),z:0,w:Math.cos(yaw)}
-      origin.x=x+dx*start; origin.y=y+.55+dy*start; origin.z=z+dz*start
+      origin.x=x+dx*start; origin.y=y+(vehicle.kind === 'Bus' ? 1.48 : .55)+dy*start; origin.z=z+dz*start
       if (moving) {
         const hit = this.cast(envelope, skin, rotation)
         if (hit) return Math.max(0, (segment + hit.time_of_impact) / segments - .004)
