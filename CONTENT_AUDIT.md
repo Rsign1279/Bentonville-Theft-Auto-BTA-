@@ -285,3 +285,7 @@ The new scenes show ordinary civic and residential buildings, market and cycling
 ## Replica realism pass 12
 
 The baked volumes depict ordinary houses, storefronts, offices and workshops. Parcels depict low planting, paths and parking surfaces. Original sculpted pedestrians wear everyday clothing. The existing archive and game rules govern doors, ground support, protected areas, saves, sci-fi blasters, knockout ragdolls and invite-only preset chat. [Art attribution](CREDITS.md#replica-realism-pass-12) · [Replica parity](docs/REPLICA-PARITY.md)
+
+## Replica realism pass 13
+
+The updated landscape depicts ordinary civic, residential and commercial buildings, public sidewalks and trails, native trees, and routine pedestrian and vehicle traffic. New pedestrian geometry represents everyday clothing. The existing archive supplies entrance, access and protected-area data. Sci-fi blasters, non-injuring knockout reactions, saved positions and invite-only preset chat retain their established game rules. [Art attribution](CREDITS.md#replica-realism-pass-13) · [Replica parity](docs/REPLICA-PARITY.md)

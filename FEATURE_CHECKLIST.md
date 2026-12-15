@@ -294,3 +294,10 @@ The driving presentation adds terrain-following headlights, a chase camera that 
 - [x] Refine native crowns, three vehicle models and the articulated High and Ultra pedestrian LOD. [Pass 12 art](docs/REPLICA-REALISM-PASS-12.md)
 - [ ] Match Main's Auto Low on-foot timings. The release matched driving p95 and had higher stationary and keyboard-walking p95. [Per-run timing and rejected-run record](docs/REPLICA-REALISM-PASS-12-PERFORMANCE.md)
 - [ ] Reach 80/100 overall in the blind matched-gallery review. Pass 12 scored 63.7 against Main's 63.5. [Matched views and scores](gallery/realism-pass-12/)
+
+## Replica realism pass 13
+
+- [x] Compare all 12 Pass 12 views with Main and identify the changes that were visible, including the foliage and distant Crystal Bridges regressions. [Per-view audit](docs/REPLICA-REALISM-PASS-13.md#why-pass-12-stayed-at-637)
+- [x] Fit near and far facade and roof kits to prominent surveyed buildings and retain the baked parcel pipeline. [Pass 13 artwork](docs/REPLICA-REALISM-PASS-13.md)
+- [x] Refine near tree crowns, ambient pedestrian meshes and movement, street furniture, traffic approaches, and park and market foot traffic. [Pass 13 artwork](docs/REPLICA-REALISM-PASS-13.md)
+- [ ] Reach 80/100 overall in the blind matched-gallery review. [Gallery](gallery/realism-pass-13/)
