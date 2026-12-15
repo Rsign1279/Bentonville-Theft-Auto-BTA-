@@ -62,7 +62,8 @@ export function patchReplicaPaneOptics<T extends MeshBasicMaterial | MeshStandar
         ${showDisplay?`
           // Face on, leave the display clear. At oblique angles reflected sky
           // and trees take over. The slightly darker edge reads as thick glass.
-          diffuseColor.a=mix(.115,.63,graze)*mix(.83,1.17,choice)+.085*(1.0-smoothstep(.0,.057,border));
+          float displayFresnel=pow(clamp(1.0-face,0.0,1.0),5.0);
+          diffuseColor.a=mix(.10,.44,displayFresnel)*mix(.92,1.08,choice)+.022*(1.0-smoothstep(.0,.032,border));
           diffuseColor.a*=1.0-.35*replicaJoineryNight;`
           :`
           vec2 room=replicaPaneUV-clamp(vec2(dot(view,replicaWindowSide),view.y)*.15/face,vec2(-.28),vec2(.28));
@@ -84,7 +85,7 @@ export function patchReplicaPaneOptics<T extends MeshBasicMaterial | MeshStandar
           float leafTint=mix(.80,1.12,choice);
           diffuseColor.rgb=mix(interior,mirror*leafTint,reflection)*frameShadow;`}`);
     if(showDisplay)shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
-      outgoingLight=mix(outgoingLight,mirror,reflection);
+      outgoingLight=mix(mirror*.76,outgoingLight,.15);
       #include <opaque_fragment>`);
   };
   return material;

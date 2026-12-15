@@ -378,7 +378,8 @@ test('downtown display furnishings sit behind the glass and remain outside the m
   assert.equal(panes.material.depthWrite,false);
   const shader={uniforms:{},vertexShader:ShaderLib.standard.vertexShader,fragmentShader:ShaderLib.standard.fragmentShader};
   panes.material.onBeforeCompile(shader,{});
-  assert.match(shader.fragmentShader,/diffuseColor\.a=mix\(\.115,\.63,graze\)/,'the display stays clear head on');
+  assert.match(shader.fragmentShader,/displayFresnel=pow\(clamp\(1\.0-face,0\.0,1\.0\),5\.0\)/);
+  assert.match(shader.fragmentShader,/diffuseColor\.a=mix\(\.10,\.44,displayFresnel\)/,'the display stays clear head on');
   assert.match(shader.fragmentShader,/outgoingLight=mix\(outgoingLight,mirror,reflection\)/);
   try{
     setReplicaFacadeNight(.8);
