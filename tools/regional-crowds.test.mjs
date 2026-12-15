@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {build} from 'esbuild';
 import {PerspectiveCamera,Scene} from 'three';
+import {readFileSync} from 'node:fs';
 
 const {outputFiles:[bundle]}=await build({
   stdin:{contents:`export * from './src/world/regionalCrowds';
@@ -94,4 +95,27 @@ test('existing instancing handles regional crowds within two actor batches',()=>
   assert.equal(active.length,2);
   assert.ok(active.reduce((n,mesh)=>n+mesh.geometry.instanceCount,0)<=100);
   assert.ok(active.every(mesh=>!mesh.castShadow));
+});
+
+test('the detailed museum garden walker follows the exported pedestrian path',()=>{
+  const path=JSON.parse(readFileSync(new URL('../public/replica/v1/navigation/0_-2.json',import.meta.url),'utf8'))
+    .sidewalks.find(path=>path.id===15484);
+  const crowd=new RegionalCrowds(()=>7.5,true);
+  const cam=camera([1032.4,8.98,-2161],[1052,15,-2120]);
+  const samples=[];
+  const models={replicaActorDetail:true,skinned:{drawPed(_person,pose){
+    if(pose.key==='replica-crowd:Museum garden path:0')samples.push({...pose});
+    return true;
+  }}};
+  for(let second=0;second<25;second++)crowd.draw(models,cam,second,16.7,0,true);
+  assert.equal(samples.length,25);
+  const [x,z]=path.a,dx=path.b[0]-x,dz=path.b[1]-z;
+  for(const pose of samples){
+    const u=((pose.x-x)*dx+(pose.z-z)*dz)/(dx*dx+dz*dz);
+    assert.ok(u>0&&u<1&&Math.hypot(pose.x-(x+dx*u),pose.z-(z+dz*u))<.015);
+    assert.equal(pose.y,7.5);
+  }
+  models.replicaActorDetail=false;
+  crowd.draw(models,cam,0,16.7,0,true);
+  assert.equal(samples.length,25,'the same path on Low creates no crowd instances');
 });

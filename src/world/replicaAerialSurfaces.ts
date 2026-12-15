@@ -105,12 +105,14 @@ export function atlasSurfaceMask(bounds:MapBounds,roads:readonly MapRoad[],near=
   layer.lineJoin=layer.lineCap='round';
 
   if(typeof Path2D!=='undefined'){
-    for(const {boundary,edged} of parcels){
-      layer.fillStyle='#009900';
+    for(const {boundary,edged,shade} of parcels){
+      // Reserve red values below the yard-class boundary for a stable
+      // parcel code. The blue channel still carries the yard's edging.
+      layer.fillStyle=`rgb(${shade},153,0)`;
       layer.fill(ringPath(boundary));
       if(!edged)continue;
-      layer.strokeStyle='#0089d7';
-      layer.lineWidth=1.55;
+      layer.strokeStyle=`rgb(${shade},137,215)`;
+      layer.lineWidth=1.8;
       layer.beginPath();
       layer.moveTo(...boundary[0]);
       for(const point of boundary.slice(1))layer.lineTo(...point);
@@ -194,11 +196,11 @@ export function atlasSurfaceMask(bounds:MapBounds,roads:readonly MapRoad[],near=
     for(const point of line.slice(1))layer.lineTo(...point);
     layer.stroke();
   }
-  for(const {paths} of parcels){
+  for(const {paths,shade} of parcels){
     for(const {start,end,width,driveway} of paths){
       const way={ax:start.x,az:start.z,bx:end.x,bz:end.z,width};
       const brief=(driveway?2.0:.9);
-      stroke(way,width+brief,'#009900');
+      stroke(way,width+brief,`rgb(${shade},153,0)`);
       stroke(way,width,serviceInk.concrete);
     }
   }
@@ -211,19 +213,17 @@ export function atlasSurfaceMask(bounds:MapBounds,roads:readonly MapRoad[],near=
       stroke({ax,az,bx,bz,width},6.2,'#ff4400');
       const vx=(bx-ax)/length,vz=(bz-az)/length;
       layer.strokeStyle='#ff99ff';
-      layer.lineWidth=stallWidth;
+      layer.lineWidth=Math.max(.31,stallWidth*.66);
       layer.beginPath();
       for(let along=1.9;along<length-1.3;along+=2.75){
         const x=ax+vx*along,z=az+vz*along;
         for(const side of [-1,1]){
-          layer.moveTo(x-vz*3.65*side,z+vx*3.65*side);
-          layer.lineTo(x-vz*7.25*side,z+vx*7.25*side);
+          layer.moveTo(x-vz*3.82*side,z+vx*3.82*side);
+          layer.lineTo(x-vz*6.92*side,z+vx*6.92*side);
         }
       }
-      for(const side of [-1,1]){
-        layer.moveTo(ax-vz*7.25*side,az+vx*7.25*side);
-        layer.lineTo(bx-vz*7.25*side,bz+vx*7.25*side);
-      }
+      // Draw separate stalls. A connected white perimeter overwhelms the
+      // actual marks when foreshortened, especially at the Market.
       layer.stroke();
     }
   }
@@ -235,6 +235,11 @@ export function atlasSurfaceMask(bounds:MapBounds,roads:readonly MapRoad[],near=
     layer.setLineDash([6,8]);
     stroke(road,.43,'#ff88a0');
     layer.setLineDash([]);
+  }
+  for(const road of localRoads){
+    if(road.kind!=='residential'||road.width<3||road.width>13.25)continue;
+    const [ax,az]=road.a,[bx,bz]=road.b;
+    stroke({ax,az,bx,bz,width:road.width},road.width+2.3,'#159930');
   }
   for(const road of localRoads){
     const [ax,az]=road.a,[bx,bz]=road.b;

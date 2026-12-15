@@ -88,6 +88,8 @@ function nearEntrance(wall: Wall, at: number, width: number, doors: readonly Doo
 
 const factoryFinishes = [0x385052,0x504f45,0x5b3f30,0x445565,0x48504a];
 const shopPaint = [0x3f5055,0x6b4336,0x4d5648,0x4a4940];
+const workshopMasonry = [0xa29279,0x86817a,0x9b8676,0x93988e];
+const workshopGlass = [0x42565a,0x4e5b5c,0x445252,0x4e5c64];
 
 /** One trim and one glazing draw per affected tile. Wide metal bays are
  * opaque-backed while older brick fronts keep the existing fitted windows. */
@@ -107,7 +109,7 @@ export function buildReplicaCorridorFacades(scene: Group, sources: readonly Repl
     const {width,height,style,center}=wall;
     const seed=Math.abs(Math.round(center.x*13+center.z*3));
     const pick=(colors:readonly number[])=>colors[seed%colors.length];
-    const trimColor=style==='workshop'?0xa69d88:0xc4b29a;
+    const trimColor=style==='workshop'?pick(workshopMasonry):0xc4b29a;
     const paint=style==='workshop'?pick(factoryFinishes):pick(shopPaint);
     const base=-height*.5, cap=height*.5;
     const part=(x:number,y:number,z:number,w:number,h:number,d:number,tint:number)=>trim.push({
@@ -155,24 +157,33 @@ export function buildReplicaCorridorFacades(scene: Group, sources: readonly Repl
     for(let i=0;i<count;i++){
       const x=-width*.5+(i+.5)*pitch, span=pitch*.79;
       if(nearEntrance(wall,x,span,doors))continue;
-      const tint=seed%2===0?0x3b4d4f:0x415961;
-      const awning=(i+seed)%4===0?factoryFinishes[(seed+2)%factoryFinishes.length]:paint;
+      const suite=Math.floor((i+seed%3)/3);
+      const tint=workshopGlass[(suite+seed)%workshopGlass.length];
+      const awning=factoryFinishes[(suite+seed)%factoryFinishes.length];
+      const frame=(suite+seed)%3===0?0x65584d:(suite+seed)%3===1?0x69716a:0x505e60;
+      const serviceBay=(i+seed)%7===0;
       part(x,glassBottom+.21,.084,span,.51,.22,awning);
-      const opaque=(i+seed)%7===0;
-      part(x,glassCenter,.098,span+.26,glassHeight+.12,.26,opaque?paint:0x36403b);
-      if(!opaque)glass.push({wall,x,y:glassCenter,z:.247,width:span-.02,height:glassHeight-.10,depth:.046,tint});
+      part(x,glassCenter,.098,span+.26,glassHeight+.12,.26,serviceBay?paint:0x36403b);
+      if(serviceBay){
+        // A closed metal loading panel sits inside the previous opaque bay.
+        // Its shallow horizontal seams are visible without another material.
+        for(let panel=1;panel<=4;panel++){
+          part(x,glassBottom+panel*glassHeight/5,.235,span-.09,.055,.045,frame);
+        }
+      }else glass.push({wall,x,y:glassCenter,z:.247,width:span-.02,height:glassHeight-.10,depth:.046,tint});
       for(const flank of [-1,1])
-        part(x+flank*(span*.5+.052),glassCenter,.16,.17,glassHeight+.23,.32,trimColor);
+        part(x+flank*(span*.5+.052),glassCenter,.16,.17,glassHeight+.23,.32,frame);
       part(x,glassBottom-.035,.17,span+.26,.13,.39,trimColor);
       part(x,glassBottom+glassHeight+.04,.14,span+.22,.14,.31,trimColor);
-      if(!opaque){
+      if(!serviceBay){
         part(x,glassCenter+.28,.274,span,.065,.09,paint);
         part(x,glassCenter,.274,.085,glassHeight,.09,paint);
       }
       // Break the long industrial fascia into as-built awnings and solid piers.
-      if((i+seed)%3!==2&&cap-glassBottom-glassHeight>.35){
-        part(x,glassBottom+glassHeight+.25,.32,span+.33,.17,.72,awning);
-        part(x,glassBottom+glassHeight+.245,.674,span+.31,.09,.067,trimColor);
+      if((suite+seed)%3!==2&&!serviceBay&&cap-glassBottom-glassHeight>.35){
+        const projection=(suite+seed)%3===0?.72:.44;
+        part(x,glassBottom+glassHeight+.25,projection*.44,span+.33,.17,projection,awning);
+        part(x,glassBottom+glassHeight+.245,projection*.94,span+.31,.09,.067,frame);
       }
     }
   }

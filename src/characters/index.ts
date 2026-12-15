@@ -226,7 +226,10 @@ export class SkinnedActors implements SkinnedActorsHook {
       if(look)this.dressLead(rig,look,scale);
       else{
         const seed=seedFor(key,ped);
-        if(seed%5<3&&rig.anchor('spine_03',this.wardrobeAnchor))this.wardrobe.add(this.wardrobeAnchor,scale,seed);
+        if(seed%5<3&&rig.anchor('spine_03',this.wardrobeAnchor)){
+          if((seed>>>9)%3===1)this.wardrobe.addSatchel(this.wardrobeAnchor,scale,seed);
+          else this.wardrobe.add(this.wardrobeAnchor,scale,seed);
+        }
         // About one passer-by in four wears a cap: a bold colour block above the shoulders.
         if((seed>>>3)%4===0&&rig.anchor('head',this.wardrobeAnchor))this.wardrobe.addHat(this.wardrobeAnchor,scale,seed>>>6);
       }
@@ -306,7 +309,7 @@ export class SkinnedActors implements SkinnedActorsHook {
       for(const change of this.assigner.finish()){
         const data=change.data as Pending|undefined;
         let rig=this.rigs[change.slot];
-        if(!rig){rig=this.rigs[change.slot]=new Rig(assets,change.slot);this.container.add(rig.group)}
+        if(!rig){rig=this.rigs[change.slot]=new Rig(assets,change.slot,!!this.context.replica);this.container.add(rig.group)}
         if(change.fresh){
           if(rig.ragdoll){this.ragdoll?.release(rig);rig.ragdoll=false}
           rig.drawnFrame=-1;

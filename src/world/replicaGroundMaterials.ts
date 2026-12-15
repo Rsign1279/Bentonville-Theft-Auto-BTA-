@@ -390,7 +390,11 @@ function surfaceColor(near:boolean){return `
   paved=mix(paved,lotColor,lotLook*.62);
   float aisleLane=smoothstep(.20,.235,surfaces.g)*(1.0-smoothstep(.31,.345,surfaces.g))*surfaces.r;
   float wearBands=smoothstep(.35,.8,coverNoise(vec2(lotPoint.x*.8,lotPoint.y*.07)));
-  paved*=1.0-aisleLane*coverLift*(.34+.2*wearBands);
+  // Dark aggregate and faint old paint are strongest at pavement edges and
+  // in stall lanes. Projected pixel size controls their fade at distance.
+  float stallEdge=smoothstep(.065,.16,surfaces.b)*(1.0-smoothstep(.23,.52,surfaces.b));
+  float aggregate=mix(.5,grit,1.0-smoothstep(.45,1.6,pixelMetres));
+  paved*=1.0+lotLook*(aggregate-.5)*.17-aisleLane*coverLift*(.34+.2*wearBands)-lotLook*stallEdge*.11;
   if (coverLift > .04 && surfaces.a > .08) {
     // Tonal breaks at patch and expansion-joint scale give the documented
     // lots and plazas their own surface. Thin features fade by projected size.
@@ -415,16 +419,17 @@ function surfaceColor(near:boolean){return `
   managedGrass*=vec3(.98,1.04,.93);
   float wornYard=smoothstep(.70,.80,coverNoise(replicaGroundPoint*.085+7.0))*coverLift;
   managedGrass=mix(managedGrass,mix(vec3(.205,.158,.098),vec3(.150,.118,.074),patchiness),wornYard*.30);
-  // Flight-height lawn character: each lot gets its own mowing direction and
-  // stripe period (about 4-6 m bands) plus a lush/dry tint, so yards separate.
+  // Decode the parcel code in the mask. Tint and mowing runs follow the
+  // connected house frontage instead of an unrelated world-space grid.
   {
-    vec2 lawnCell=floor(replicaGroundPoint/vec2(34.0,29.0));
-    float lawnKey=coverNoise(lawnCell*.67+9.0);
-    vec2 mowDir=lawnKey>.5?vec2(.91,.41):vec2(-.38,.93);
-    float bands=abs(fract(dot(replicaGroundPoint,mowDir)/(4.2+2.0*lawnKey))-.5)*2.0;
-    float bandVisible=1.0-smoothstep(1.4,3.4,pixelMetres);
-    managedGrass*=1.0+(smoothstep(.30,.70,bands)-.5)*.10*bandVisible*coverLift;
-    managedGrass*=mix(vec3(.90,.97,.86),vec3(1.07,1.05,.93),lawnKey);
+    float parcelKey=clamp(surfaces.r*255.,0.,47.);
+    float lawnKey=mod(parcelKey,24.)/23.;
+    vec2 mowDir=mix(vec2(.16,.987),vec2(.98,-.18),step(23.5,parcelKey));
+    float field=dot(replicaGroundPoint,mowDir)/(3.7+1.5*lawnKey)+.38*lawnKey;
+    float bands=abs(fract(field)-.5)*2.0;
+    float bandVisible=1.0-smoothstep(.20,.44,fwidth(field));
+    managedGrass*=1.0+(smoothstep(.28,.73,bands)-.5)*.15*bandVisible*coverLift;
+    managedGrass*=mix(vec3(.86,.94,.79),vec3(1.09,1.06,.97),lawnKey);
   }
   float shadeBand=smoothstep(.05,.30,surfaces.b)*yard;
   managedGrass*=1.0+coverLift*(.03*smoothstep(.55,.9,patchiness)-.10*shadeBand);
@@ -433,8 +438,11 @@ function surfaceColor(near:boolean){return `
   vec3 accessPaving=mix(paved,max(concrete,vec3(.285,.262,.222)),step(.61,surfaces.g));
   mapped=mix(mapped,accessPaving,serviceHard);
   mapped=mix(mapped,gravel*.93,serviceGravel);
-  float stripe=smoothstep(.105,.53,surfaces.b)*surfaces.r*(1.0-hardscape*.92);
-  mapped=mix(mapped,mix(vec3(.63,.59,.49),vec3(.90,.86,.70),coverLift),stripe);
+  float stripe=smoothstep(.12,.56,surfaces.b)*surfaces.r*(1.0-hardscape*.92)*(1.0-yard);
+  float aislePaint=smoothstep(.38,.55,surfaces.g)*(1.0-hardscape);
+  vec3 linePigment=mix(vec3(.63,.59,.49),vec3(.79,.75,.65),coverLift);
+  linePigment=mix(linePigment,vec3(.48,.46,.40),aislePaint*coverLift*.68);
+  mapped=mix(mapped,linePigment,stripe*mix(1.,.77,aislePaint*coverLift));
   // Parking shoulders and loop interiors are illustrative. The photographed
   // vegetation inside them still has priority over inferred pavement.
   float inferred=surfaces.r*smoothstep(.42,.59,surfaces.g)*(1.0-step(.635,surfaces.g));

@@ -273,3 +273,7 @@ The new displays depict ordinary daytime shops, homes and museum spaces. Decorat
 ## Replica realism pass 8
 
 The new aerial and street artwork depicts ordinary buildings, working farmland, civic grounds and public sidewalks. Close character detail uses the credited everyday wardrobe, original character identities and existing gameplay animations. Protected spaces, non-injuring blasters, knocked-out reactions and invite-only preset chat use their existing gameplay paths. The replica requires local staging and explicit map selection. [Art attribution](CREDITS.md#replica-realism-pass-8) · [Public archive permissions](docs/REPLICA-PUBLIC-RELEASE.md)
+
+## Replica realism pass 10
+
+The updated assets cover ordinary storefronts, streets, vehicles, civic spaces, fields and everyday clothes. Spawn recovery checks collision clearance while keeping the original character identities and gameplay rules. Sci-fi blasters, knockout ragdolls and the invite-only preset chat continue to use the established gameplay paths. The Astra replica is the public default and retains the credited map inputs. [Art attribution](CREDITS.md#replica-realism-pass-10) · [Map data credits](docs/REPLICA-DATA-SOURCES.md)

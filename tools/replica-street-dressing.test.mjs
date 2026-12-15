@@ -396,3 +396,45 @@ test('pass 10 street trees and utility cabinets are registered, sized, and only 
   const sites=replicaStreetDressingSites(neighborhood,[0,0],tile,1024);
   for(const site of sites)if(site.kind==='streetTree'||site.kind==='utilityBox')assert.ok(site.tier>=2,site.key);
 });
+
+test('Square and Northwest J mid-block beds fit the surveyed gaps without new collision obstacles',async t=>{
+  const archive=new URL('../public/replica/v1/',import.meta.url);
+  let manifest;
+  try{manifest=JSON.parse(await readFile(new URL('manifest.json',archive),'utf8'));}
+  catch(error){if(error.code==='ENOENT')return t.skip('Replica archive not staged');throw error;}
+  const near=(path,x,z)=>{
+    const [ax,az]=path.a,dx=path.b[0]-ax,dz=path.b[1]-az;
+    const at=Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz||1)));
+    return Math.hypot(x-ax-at*dx,z-az-at*dz);
+  };
+  for(const [id,eye,minimum] of [['-1_-1',{x:-809,z:-1173},4],['0_-1',{x:551.85,z:-900.71},2]]){
+    const tile=manifest.tiles.find(t=>t.id===id);
+    const nav=JSON.parse(await readFile(new URL(tile.data,archive),'utf8'));
+    const sites=replicaStreetDressingSites(nav,manifest.origin,tile,manifest.size).filter(s=>s.kind==='yardBed');
+    assert.ok(sites.length>=minimum,id);
+    for(const {x,z,tier,extended} of sites){
+      assert.equal(tier,2);
+      assert.ok(extended&&dist({x,z},eye.x,eye.z)>32);
+      assert.ok(nav.roads.every(road=>near(road,x,z)>road.width*.5+1));
+      assert.ok(nav.sidewalks.every(path=>near(path,x,z)>path.width*.5+1));
+      assert.ok(nav.doors.every(({point,width})=>dist({x,z},point[0],point[2])>width+2.6));
+    }
+    const scene=new Scene(),installed=[];
+    const stream={manifest,tiles:new Map([[id,{data:nav}]]),tileVersion:0};
+    const layout=new ReplicaStreetDressing(scene,stream,()=>43,()=>true);
+    layout.attachCollisions({addStreetFixture(_size,point){installed.push(point);return point;},
+      removeStreetFixture(){},refreshStreetFixtures(){}});
+    layout.update(eye,1,[]);
+    assert.equal(scene.getObjectByName('Replica streetscape yardBed'),undefined);
+    layout.update(eye,3,[]);
+    const rendered=scene.getObjectByName('Replica streetscape yardBed');
+    assert.ok(rendered?.count>=minimum,`${id} has visible room for the planted groups`);
+    for(let i=0;i<rendered.count;i++){
+      const transform=new Matrix4(),p=new Vector3();
+      rendered.getMatrixAt(i,transform);
+      p.setFromMatrixPosition(transform);
+      assert.ok(!installed.some(point=>dist(point,p.x,p.z)<.01),'the low planting has no collider');
+    }
+    layout.dispose();
+  }
+});

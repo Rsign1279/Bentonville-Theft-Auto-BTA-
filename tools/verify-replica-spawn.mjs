@@ -4,8 +4,9 @@
  * replica - new game, knockout respawn, arrest respawn, each alternate walking start, every detour mission start,
  * every activity start - it records the placed chase camera's clearance against building collision (near-plane /
  * frustum rays) and saves a screenshot. Each case is also run through the OLD unadjusted placement (`replicaTravel`)
- * so the report shows before/after. Two-browser join (host + guest) runs when ONLINE_WEB_URL is set (a build made with
- * VITE_ONLINE_URL=http://127.0.0.1:$ONLINE_PORT, as for verify-replica-ambient).
+ * so the report shows before/after. This also reloads an outdoor save and runs a real host and invite join
+ * against the local Worker. ONLINE_WEB_URL can select an existing build made with
+ * VITE_ONLINE_URL=http://127.0.0.1:$ONLINE_PORT. Otherwise the lobby uses the local Vite server.
  *
  *   VERCEL=1 npm run build && npx vite preview --port 4641 &
  *   VERIFY_URL=http://127.0.0.1:4641 node tools/verify-replica-spawn.mjs
@@ -40,7 +41,6 @@ const dispatch = M.replicaContracts(() => 0).starts;
 const results = [];
 let checks = 0;
 const ok = (cond, message) => { assert.ok(cond, message); checks++; console.log('PASS', message); };
-const sleep = ms => new Promise(r => setTimeout(r, ms));
 const fmt = m => `eye wall ${m.eyeMargin.toFixed(1)} m, nearest ${m.nearest.toFixed(1)} m, median ${m.median.toFixed(0)} m, near-wall rays ${(m.wallFraction * 100).toFixed(0)}%, boom ${m.boom.toFixed(1)} m`;
 
 async function settle(page, frames = 14) {
@@ -54,12 +54,14 @@ async function measure(page, name, shot, label = 'after') {
   return m;
 }
 
-async function openSingle(browser) {
+async function openSingle(browser, campaign = false) {
   const page = await browser.newPage({viewport: {width: 1280, height: 720}});
   const errors = [];
   page.on('pageerror', e => errors.push(String(e)));
   page.setDefaultTimeout(120_000);
-  await page.goto(new URL('/?map=replica&verify&quality=low', url).href, {waitUntil: 'domcontentloaded'});
+  const entry = new URL('/?map=replica&verify&quality=low', url);
+  if (campaign) entry.searchParams.set('storyStart','');
+  await page.goto(entry.href, {waitUntil: 'domcontentloaded'});
   return {page, errors};
 }
 
@@ -75,7 +77,7 @@ try {
     results.push({name, group, before, after, ...extra});
     console.log(`${name}: ${before ? `before ${fmt(before)} -> ` : ''}after ${fmt(after)}`);
   };
-  const expectClear = (name, m) => ok(m.ok && m.boom >= 2.8 && !m.inRoom && m.ground !== null,
+  const expectClear = (name, m) => ok(m.ok && m.boom >= 2.8 && !m.inRoom && m.supported,
     `${name}: camera is clear (${fmt(m)})`);
 
   // 1. New game (the spawn the player sees every time). Raw manifest pose through the old placement for the before row.
@@ -89,6 +91,27 @@ try {
   ok(Math.hypot(spawn.clear.x - spawn.raw.x, spawn.clear.z - spawn.raw.z) <= 20, `The new-game spawn stays within 20 m of the manifest spawn (${Math.hypot(spawn.clear.x - spawn.raw.x, spawn.clear.z - spawn.raw.z).toFixed(1)} m)`);
   // The old placement against the same collision world, for the before/after comparison.
   console.log('manifest spawn through the old placement:', fmt(newBefore), 'ok=' + newBefore.ok);
+
+  // A save from the old camera pose is valid for the walker but leaves the lens inside the wall.
+  await page.evaluate(() => window.__game.save());
+  const carriedSave = await page.evaluate(() => {
+    const key = Object.keys(localStorage).find(key => key.startsWith('ozark-after-hours.slot.1.replica.'));
+    return {key, text: localStorage.getItem(key)};
+  });
+  const carriedData = JSON.parse(carriedSave.text);
+  ok(!newBefore.ok && carriedData.vehicle === null, 'The retained save starts on foot with a blocked camera');
+  await page.reload({waitUntil: 'domcontentloaded'});
+  await page.locator('[data-action=continue]').click();
+  await page.waitForFunction(() => window.__game.debug().screen === 'playing');
+  await page.addStyleTag({content: 'body :not(#world){visibility:hidden!important} #world{visibility:visible!important}'});
+  const restored = await measure(page, 'save-load', true);
+  record('save-load', 'save-load', newBefore, restored);
+  expectClear('saved outdoor position', restored);
+  const besideSave = pose => Math.hypot(pose.player.x - carriedData.x,pose.player.z - carriedData.z) <= 6.1
+    && Math.abs(pose.ground-carriedData.floor) <= .65;
+  ok(besideSave(restored), 'Continue stays in the saved area and on the saved floor');
+  const restoredState = await page.evaluate(() => window.__game.debug());
+  ok(restoredState.cash === carriedData.cash && restoredState.health === carriedData.health, 'Continue retains saved cash and health');
 
   // 2/3. Respawns. Health is restored by respawn itself; dismissing the outcome returns to play.
   for (const [reason, name] of [['Wasted', 'respawn-knockout'], ['Busted', 'respawn-arrest']]) {
@@ -113,10 +136,31 @@ try {
     const before = await measure(page, name, false, 'before');
     await page.evaluate(({x, z, yaw}) => window.__game.spawnProof.teleport(x, z, yaw), {x: s.at[0], z: s.at[1], yaw: s.yaw});
     await settle(page, 6);
-    await page.evaluate(async ({x, z}) => { while (!window.__game.replicaProof()?.resident.some(t => t.colliders)) await new Promise(r => setTimeout(r, 100)); }, {x: s.at[0], z: s.at[1]});
+    await page.waitForFunction(() => window.__game.replicaProof()?.resident.some(t => t.colliders));
     const after = await measure(page, name, true);
     record(name, 'walk-start', before, after);
     expectClear(name, after);
+  }
+
+  // A mounted save restores the vehicle and its heading at each exported driving start.
+  for (const s of manifest.spawns.filter(s => s.kind === 'drive')) {
+    const name = `drive-start-${s.id}`;
+    const pose = {x:s.at[0], z:s.at[1], yaw:s.yaw};
+    await page.evaluate(({x,z,yaw}) => window.__game.replicaTravel(x,z,yaw),pose);
+    await page.evaluate(({x,z,yaw}) => {
+      window.__game.drive(x,z,yaw,0);
+      window.__game.save();
+    },pose);
+    const before = await measure(page,name,s.id==='interstate','before');
+    await page.reload({waitUntil:'domcontentloaded'});
+    await page.locator('[data-action=continue]').click();
+    await page.waitForFunction(() => window.__game.debug().screen === 'playing');
+    const after = await measure(page,name,true);
+    record(name,'drive-start',before,after,{pose});
+    expectClear(name,after);
+    const restored = await page.evaluate(() => window.__game.debug());
+    ok(restored.vehicle === 'Courier' && Math.hypot(restored.x-pose.x,restored.z-pose.z) < 4.2
+      && Math.cos(restored.yaw-pose.yaw) > .98, `${name}: Continue preserves the mounted vehicle and its heading`);
   }
 
   // 5. Detour missions: the lead is placed at the mission start (the campaign's teleport event goes through detourGame.place).
@@ -143,22 +187,50 @@ try {
     record(`activity-${kind}`, 'activity-start', before, after);
     expectClear(`activity ${kind}`, after);
   }
+  // A cold save points into a resident lake tile, but the full local collision search is underwater.
+  const oldLakeSave = {...carriedData,x:-266,z:1325,floor:35.2};
+  await page.addInitScript(({key,save}) => localStorage.setItem(key,JSON.stringify(save)),
+    {key:carriedSave.key,save:oldLakeSave});
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.locator('[data-action=continue]').click();
+  await page.waitForFunction(() => window.__game.debug().screen === 'playing');
+  const lakeRecovery = await measure(page,'save-load-lake-recovery',true);
+  record('save-load-lake-recovery','save-load',null,lakeRecovery);
+  expectClear('unstandable lake save recovery',lakeRecovery);
+  ok(Math.hypot(lakeRecovery.player.x-spawn.clear.x,lakeRecovery.player.z-spawn.clear.z)<2,
+    'The cold lake save recovers at the streamed clear Square spawn');
   ok(!errors.length, `No page errors (${errors.length})`);
   await page.close();
 
-  // 7. Online join: host and guest both start in the replica.
-  if (process.env.ONLINE_WEB_URL && process.env.SPAWN_SKIP_ONLINE !== '1') {
+  // 7. Exercise the same opening flow as a normal new game, including the first playable campaign camera.
+  const campaign = await openSingle(browser,true);
+  await campaign.page.locator('[data-action=new]').click();
+  await campaign.page.getByRole('button',{name:'Skip intro',exact:true}).click();
+  await campaign.page.waitForFunction(() => window.__game.debug().screen === 'playing'
+    && /Last Pickup|Borrow the van|Torres Repair/.test(document.querySelector('[data-ui=objective]')?.textContent ?? ''));
+  const firstPlayable = await measure(campaign.page,'campaign-opening',true);
+  record('campaign-opening','mission-start',null,firstPlayable);
+  expectClear('first playable campaign camera',firstPlayable);
+  ok(!campaign.errors.length,`No campaign page errors (${campaign.errors.length})`);
+  await campaign.page.close();
+
+  // 8. Online join: a fresh host and a guest with the wall-adjacent save start in the replica.
+  if (process.env.SPAWN_SKIP_ONLINE !== '1') {
     const {openReplicaLobby} = await import('./replica-online-harness.mjs');
-    const lobby = await openReplicaLobby();
+    const lobby = await openReplicaLobby({
+      prepareGuest: guest => guest.evaluate(({key,text}) => localStorage.setItem(key,text), carriedSave),
+    });
     try {
       for (const [who, p] of [['host', lobby.host], ['guest', lobby.guest]]) {
         await p.addStyleTag({content: 'body :not(#world){visibility:hidden!important} #world{visibility:visible!important}'});
         const after = await measure(p, `online-${who}`, true);
-        record(`online-${who}`, 'online', null, after);
+        record(`online-${who}`, 'online', who === 'guest' ? newBefore : null, after);
         expectClear(`online ${who}`, after);
+        if (who === 'guest') ok(besideSave(after), 'The invited guest starts near their saved pose and on the same floor');
       }
+      ok(!lobby.errors.length, `No host or guest page errors (${lobby.errors.length})`);
     } finally { await lobby.close(); }
-  } else console.log('SKIP online join (ONLINE_WEB_URL not set)');
+  } else console.log('SKIP online join (SPAWN_SKIP_ONLINE=1)');
 } finally { await browser.close(); }
 
 const worstBefore = results.filter(r => r.before && !r.before.ok).length;

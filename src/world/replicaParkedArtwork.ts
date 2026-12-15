@@ -1,6 +1,6 @@
 import {
-  BoxGeometry, BufferGeometry, Color, CylinderGeometry, DataTexture, Float32BufferAttribute, Group, InstancedMesh,
-  LatheGeometry, LinearFilter, Matrix4, MeshBasicMaterial, MeshPhysicalMaterial, PlaneGeometry, RingGeometry, Vector2, Vector3,
+  BoxGeometry, BufferGeometry, Color, CylinderGeometry, DataTexture, Float32BufferAttribute, Frustum, Group, InstancedMesh,
+  LatheGeometry, LinearFilter, Matrix4, MeshBasicMaterial, MeshPhysicalMaterial, PlaneGeometry, RingGeometry, Sphere, Vector2, Vector3,
 } from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {sunState} from '../core/sunState';
@@ -13,6 +13,7 @@ const variants=[...streetBodies,'GT','Pickup'] as const;
 export type ParkedBodyKind=typeof variants[number];
 type BodyKind=ParkedBodyKind;
 const clusterSide=46;
+const closeCurbRange=16,closeCurbHold=19;
 export type ParkedAppearance=Pick<ParkedActor,'id'|'x'|'y'|'z'|'yaw'|'color'>;
 type GroundSupport=(x:number,z:number,ceiling:number)=>number|undefined;
 
@@ -84,16 +85,20 @@ export function setParkedVehicleBody(vehicle:Vehicle,id?:number){
 
 export const parkedVehicleBody=(vehicle:Vehicle)=>leasedBodies.get(vehicle);
 
-type DetailedShell = { build:()=>BufferGeometry; geometry?:BufferGeometry };
+type DetailedShell = {
+  build:()=>BufferGeometry; geometry?:BufferGeometry;
+  buildClose?:()=>BufferGeometry; close?:BufferGeometry;
+};
 const detailedShells=new Map<BodyKind,DetailedShell>();
 
 /** The lazy vehicle asset loader lends its existing authored models to nearby parked cars. */
-export function registerDetailedParkedShell(kind:BodyKind,build:()=>BufferGeometry){
-  const entry:DetailedShell={build};
+export function registerDetailedParkedShell(kind:BodyKind,build:()=>BufferGeometry,buildClose?:()=>BufferGeometry){
+  const entry:DetailedShell={build,buildClose};
   detailedShells.set(kind,entry);
   return ()=>{
     if(detailedShells.get(kind)===entry)detailedShells.delete(kind);
     entry.geometry?.dispose();
+    entry.close?.dispose();
   };
 }
 
@@ -221,7 +226,7 @@ function parkedFinish(rich=false){
   const material=new MeshPhysicalMaterial({color:0xffffff,roughness:.33,metalness:.18,
     clearcoat:.68,clearcoatRoughness:.13,envMapIntensity:.55});
   material.name='Replica parked coachwork, glazing and lamps';
-  material.customProgramCacheKey=()=> rich?'replica-parked-finish-v8-rich':'replica-parked-finish-v7';
+  material.customProgramCacheKey=()=> rich?'replica-parked-finish-v10-rich':'replica-parked-finish-v7';
   material.onBeforeCompile=shader=>{
     shader.uniforms.parkedSunDirection=sunState.direction;
     shader.uniforms.parkedSunColor=sunState.color;
@@ -303,10 +308,13 @@ function parkedFinish(rich=false){
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.080,.085,.091), parkedRotor);
         diffuseColor.rgb *= (1.0-.34*parkedAccent) * mix(.50,1.0,vParkedSurface.x);
         ${rich?`
-        // Sills and lower valance sit in shade, the hood/deck catch more light, and the paint breathes
-        // a faint cool-to-warm shift down the body so it is not one flat value.
-        diffuseColor.rgb *= 1.0 - .24*parkedPaint*(1.0-smoothstep(.34,.72,vParkedLocal.y));
-        diffuseColor.rgb *= 1.0 + .06*parkedPaint*sin(vParkedLocal.z*1.7+1.3);
+        // Broad panel shading survives distance. Fine sidewall ribs blend out
+        // before they can shimmer along a row of wheels.
+        float parkedRib = abs(fract(vParkedLocal.x*42.0)-.5);
+        float parkedRubberDetail = (1.0-smoothstep(.08,.28,fwidth(vParkedLocal.x)*42.0))
+          *smoothstep(.74,.93,abs(vParkedLocal.x));
+        diffuseColor.rgb *= 1.0 - .20*parkedPaint*(1.0-smoothstep(.34,.68,vParkedLocal.y));
+        diffuseColor.rgb *= 1.0 - .16*parkedTire*parkedRubberDetail*smoothstep(.24,.42,parkedRib);
         `:''}
       `)
       .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
@@ -348,13 +356,15 @@ function parkedFinish(rich=false){
         outgoingLight += parkedSunColor * parkedSun * parkedDay *
           (.30*parkedPaint + .42*parkedGlass*parkedGlassSky + .16*parkedRim);
         ${rich?`
-        // Character line along the shoulder, a clear-coat grazing sheen, and glass that mirrors the sky
-        // toward the roofline with a diagonal streak, so windows read reflective rather than flat black.
-        float parkedShoulder = exp(-pow((vParkedLocal.y-.80)/.055,2.0)) * smoothstep(.55,.9,abs(vParkedLocal.x));
-        outgoingLight += parkedSkyLight * parkedDay * parkedPaint * (.15*parkedShoulder + .10*parkedRimLight);
-        float parkedStreak = smoothstep(.55,.72,sin(vParkedLocal.z*3.4+vParkedLocal.y*2.6+vParkedLocal.x*.7));
-        float parkedGlassTop = smoothstep(.95,1.45,vParkedLocal.y);
-        outgoingLight += parkedDay * parkedGlass * (vec3(.24,.31,.38)*(.07+.15*parkedGlassTop) + vec3(.34,.40,.45)*.17*parkedStreak);
+        // Roadside trees are a lower, muted band in the reflection while
+        // curved panes and paint can pick up the brighter upper sky.
+        float parkedCanopy = smoothstep(-.20,.04,parkedReflection.y)
+          * (1.0-smoothstep(.10,.29,parkedReflection.y));
+        float parkedShoulder = exp(-pow((vParkedLocal.y-.80)/.055,2.0))
+          * smoothstep(.55,.9,abs(vParkedLocal.x));
+        outgoingLight *= 1.0 - parkedCanopy*parkedDay*(.18*parkedGlass+.09*parkedPaint);
+        outgoingLight += parkedSkyLight*parkedDay*(parkedPaint*(.11*parkedShoulder+.08*parkedRimLight)
+          + parkedGlass*parkedGlassSky*.18*parkedSky*parkedRimLight);
         `:''}
         outgoingLight *= mix(1.0,.72+.20*parkedRimLight,parkedGlass*vParkedSurface.y);
         #include <opaque_fragment>
@@ -416,8 +426,12 @@ export class ReplicaParkedArtwork<T extends ParkedAppearance=ParkedActor> {
   private readonly matrix=new Matrix4();
   private readonly tint=new Color();
   private readonly scale=new Vector3();
+  private readonly curbBounds=new Sphere(new Vector3(),2.25);
   private readonly shadows: ReturnType<typeof contactShadows>;
   private readonly grounded=new Map<number,Matrix4>();
+  private absent?:ReadonlyMap<number,unknown>;
+  private closeActor?:ParkedAppearance;
+  private closeMesh?:InstancedMesh;
 
   constructor(readonly actors:readonly T[],support?:GroundSupport){
     this.root.name='Parked car artwork';
@@ -458,8 +472,11 @@ export class ReplicaParkedArtwork<T extends ParkedAppearance=ParkedActor> {
   }
 
   update(absent:ReadonlyMap<number,unknown>,visible:boolean){
+    this.absent=absent;
     this.root.visible=visible;
     if(!visible)return;
+    if(this.closeActor&&absent.has(this.closeActor.id))this.closeActor=undefined;
+    if(this.closeMesh)this.closeMesh.count=0;
     this.shadows.count=0;
     for(const {mesh,actors,kind} of this.clusters){
       const shape=shapeFor(kind);
@@ -474,21 +491,33 @@ export class ReplicaParkedArtwork<T extends ParkedAppearance=ParkedActor> {
         else this.matrix.makeRotationY(actor.yaw).setPosition(actor.x,actor.y-.014,actor.z);
         const y=this.matrix.elements[13];
         this.matrix.scale(this.scale.set(width/shape.width,height,length/shape.length));
-        mesh.setMatrixAt(count,this.matrix);
+        const close=actor===this.closeActor&&this.closeMesh;
+        const body=close||mesh;
+        const index=close?0:count++;
+        if(close)close.count=1;
+        body.setMatrixAt(index,this.matrix);
         this.tint.setHex(parkedPaintFor(actor.id,actor.color));
-        mesh.setColorAt(count,this.tint);
+        body.setColorAt(index,this.tint);
         if(parked)this.matrix.copy(parked);
         else this.matrix.makeRotationY(actor.yaw);
         this.matrix.scale(this.scale.set(width*1.29,1,length*1.126))
           .setPosition(actor.x,y+.030,actor.z);
         this.shadows.setMatrixAt(this.shadows.count++,this.matrix);
-        count++;
       }
       mesh.count=count;
       mesh.visible=count>0;
       mesh.instanceMatrix.needsUpdate=true;
       if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
       if(count>0)mesh.computeBoundingSphere();
+    }
+    if(this.closeMesh){
+      const mesh=this.closeMesh;
+      mesh.visible=mesh.count>0;
+      if(mesh.visible){
+        mesh.instanceMatrix.needsUpdate=true;
+        if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
+        mesh.computeBoundingSphere();
+      }
     }
     this.shadows.visible=this.shadows.count>0;
     this.shadows.instanceMatrix.needsUpdate=true;
@@ -505,12 +534,56 @@ export class ReplicaParkedArtwork<T extends ParkedAppearance=ParkedActor> {
     return set;
   }
 
-  view(x:number,y:number,z:number){
+  /** One nearby car per resident tile can use the detailed body and glazing. */
+  private showCloseCurb(x:number,y:number,z:number,material:MeshPhysicalMaterial,rich:boolean,frustum?:Frustum){
+    const absent=this.absent;
+    if(!absent)return;
+    let nearest:ParkedAppearance|undefined,nearestDistance=closeCurbRange**2;
+    let heldDistance=Infinity;
+    if(rich){
+      for(const actor of this.actors){
+        const dy=y-actor.y;
+        if(Math.abs(dy)>6||absent.has(actor.id))continue;
+        const distance=(x-actor.x)**2+dy**2+(z-actor.z)**2;
+        if(distance>=closeCurbHold**2||
+          !detailedShells.get(parkedKind(actor.id))?.buildClose)continue;
+        this.curbBounds.center.set(actor.x,actor.y+.79,actor.z);
+        if(frustum&&!frustum.intersectsSphere(this.curbBounds))continue;
+        if(actor===this.closeActor)heldDistance=distance;
+        if(distance<nearestDistance){
+          nearest=actor;
+          nearestDistance=distance;
+        }
+      }
+      if(this.closeActor&&heldDistance<closeCurbHold**2&&(!nearest||heldDistance<=nearestDistance*1.22))
+        nearest=this.closeActor;
+    }
+    const entry=nearest&&detailedShells.get(parkedKind(nearest.id));
+    if(nearest===this.closeActor&&(!nearest||entry?.close===this.closeMesh?.geometry))return;
+    this.closeActor=nearest;
+    if(entry){
+      const geometry=entry.close??=entry.buildClose!();
+      const mesh=this.closeMesh??=new InstancedMesh(geometry,material,1);
+      if(!mesh.parent){
+        mesh.name='Closest curbside car';
+        mesh.receiveShadow=true;
+        mesh.matrixAutoUpdate=false;
+        this.root.add(mesh);
+      }
+      mesh.geometry=geometry;
+    }
+    // Move only the selected car out of the curb batch. Its color, chassis
+    // transform and single contact shadow are written through the same path.
+    this.update(absent,true);
+  }
+
+  view(x:number,y:number,z:number,frustum?:Frustum){
     if(!this.root.visible)return;
     const rich=richArtTier;
     const material=rich?(this.richFinish??=parkedFinish(true)):this.finish;
     const center=this.shadows.boundingSphere?.center;
     this.shadows.visible=this.shadows.count>0&&!!center&&Math.abs(y-center.y)<36;
+    this.showCloseCurb(x,y,z,material,rich,frustum);
     for(const cluster of this.clusters){
       const {mesh,actors,kind,center}=cluster;
       const {near,medium}=rich?this.richSet(kind):cluster;
@@ -532,6 +605,7 @@ export class ReplicaParkedArtwork<T extends ParkedAppearance=ParkedActor> {
 
   dispose(){
     this.root.removeFromParent();
+    this.closeMesh?.dispose();
     for(const {mesh} of this.clusters)mesh.dispose();
     for(const geometry of this.geometries)geometry.dispose();
     this.finish.dispose();

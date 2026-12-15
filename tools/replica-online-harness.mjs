@@ -20,7 +20,11 @@ export const online = page => page.evaluate(() => window.__online.state());
 export const travel = (page, x, z, yaw = 0) => page.evaluate(({x, z, yaw}) => window.__game.replicaTravel(x, z, yaw), {x, z, yaw});
 
 /** Resolves {host, guest, code, close, log}. Both pages are in the same invite-only lobby and playing the replica. */
-export async function openReplicaLobby({serverPort = Number(process.env.ONLINE_PORT || 8795), webPort = Number(process.env.ONLINE_WEB_PORT || 4661)} = {}) {
+export async function openReplicaLobby({
+  serverPort = Number(process.env.ONLINE_PORT || 8795),
+  webPort = Number(process.env.ONLINE_WEB_PORT || 4661),
+  prepareGuest,
+} = {}) {
   const id = await release;
   if (!id) throw new Error('Replica package is not staged (public/replica/v1): nothing to verify');
   const server = await startServer({port: serverPort, vars: {JOIN_LIMIT: 1000}});
@@ -70,6 +74,7 @@ export async function openReplicaLobby({serverPort = Number(process.env.ONLINE_P
     assert.equal(await guest.locator('input[name="code"]').inputValue(), code, 'invite prefilled the share code');
     await guest.getByRole('button', {name: 'Join', exact: true}).click();
     await guest.locator('[data-code]').waitFor();
+    await prepareGuest?.(guest);
     await start(guest);
     await host.waitForFunction(() => window.__online.state().players.length === 1);
     await guest.waitForFunction(() => window.__online.state().players.length === 1);

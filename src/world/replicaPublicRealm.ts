@@ -240,7 +240,7 @@ export function replicaPublicRealm(nav: Navigation, realm: Realm, focus: Point, 
 export function replicaPublicRealmMesh(geometry:BufferGeometry) {
   const material=new MeshStandardMaterial({vertexColors:true,roughness:.87,
     polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
-  material.customProgramCacheKey=()=> 'replica-jointed-public-walk-v1';
+  material.customProgramCacheKey=()=> 'replica-jointed-public-walk-v2';
   material.onBeforeCompile=shader=>{
     shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
       attribute float groundStyle;
@@ -259,19 +259,31 @@ export function replicaPublicRealmMesh(geometry:BufferGeometry) {
         return fract(52.9829189*fract(dot(floor(point),vec2(.06711056,.00583715))));
       }`)
       .replace('#include <color_fragment>',`#include <color_fragment>
-        vec2 pattern = vPublicWalk / (vGroundStyle>.5 ? vec2(.56,.355) : vec2(1.32,1.15));
-        if(vGroundStyle>.5)pattern.x += mod(floor(pattern.y),2.0)*.5;
-        float width = clamp(fwidth(pattern.x)*.65,.012,.19);
-        float joint = abs(fract(pattern.x-.5)-.5);
-        if(vGroundStyle>.5&&vGroundStyle<1.5)
-          joint=min(joint,abs(fract(pattern.y-.5)-.5));
-        float band = (1.0-smoothstep(.006,.014+width,joint)) * (1.0-smoothstep(.13,.36,width));
-        float wear = sin(vPublicWorld.x*.74 + sin(vPublicWorld.y*.89)*2.1);
         float detail = 1.0-smoothstep(.025,.14,max(length(dFdx(vPublicWorld)),length(dFdy(vPublicWorld))));
         float grit = publicGrain(vPublicWorld*67.)*.62+publicGrain(vPublicWorld*23.)*.38-.5;
-        float panel = publicGrain(floor(pattern));
-        if(vGroundStyle<2.5)diffuseColor.rgb *= .96+.06*panel-.44*band+.14*grit*detail+.025*wear;
-        else if(vGroundStyle<3.5)diffuseColor.rgb *= .95+.21*grit*detail+.035*wear;`);
+        float wear = sin(vPublicWorld.x*.74 + sin(vPublicWorld.y*.89)*2.1);
+        vec2 walkCourse=vPublicWalk/vec2(1.32,1.15);
+        float walkEdge=abs(fract(walkCourse.x-.5)-.5);
+        float width=clamp(fwidth(walkCourse.x)*.65,.012,.19);
+        float walkJoint=(1.0-smoothstep(.006,.014+width,walkEdge))*(1.0-smoothstep(.13,.36,width));
+        if (vGroundStyle>.5&&vGroundStyle<1.5) {
+          // Staggered split-faced pavers have both warm worn blocks and
+          // cooler flat ones. The hairline joints fade before the far kerb.
+          vec2 stoneCourse=vPublicWalk/vec2(.70,.36);
+          vec2 footprint=fwidth(stoneCourse);
+          float row=floor(stoneCourse.y);
+          stoneCourse.x+=mod(row,2.0)*.5;
+          vec2 chip=smoothstep(vec2(.01),vec2(.03)+footprint,min(fract(stoneCourse),1.0-fract(stoneCourse)));
+          float stable=1.0-smoothstep(.17,.58,max(footprint.x,footprint.y));
+          float stone=publicGrain(floor(stoneCourse));
+          float joint=1.0-min(chip.x,chip.y);
+          vec3 tone=mix(vec3(.86,.87,.83),vec3(1.11,1.04,.94),stone);
+          diffuseColor.rgb*=mix(vec3(.97),tone,stable*.64)*(1.0-.19*joint*stable);
+          diffuseColor.rgb*=1.0+.15*grit*detail+.036*wear;
+        }else if(vGroundStyle<2.5){
+          float panel=publicGrain(floor(walkCourse));
+          diffuseColor.rgb *= .95+.09*panel-.31*walkJoint+.14*grit*detail+.025*wear;
+        }else if(vGroundStyle<3.5)diffuseColor.rgb *= .95+.21*grit*detail+.035*wear;`);
   };
   const mesh=new Mesh(geometry,material);
   mesh.name='Ground-conforming public walks, curbs and street bays';

@@ -67,7 +67,7 @@ export class Rig {
   private sincePose=0;
   private framesSincePose=0;
 
-  constructor(private readonly assets:CharacterAssets,readonly slot:number){
+  constructor(private readonly assets:CharacterAssets,readonly slot:number,replicaFinish=false){
     const {manifest,rest}=assets;
     this.bones=manifest.rig.joints.map((name,i)=>{
       const bone=new T.Bone();bone.name=name;bone.quaternion.copy(rest[i]);
@@ -80,7 +80,7 @@ export class Rig {
     this.group.updateMatrixWorld(true);
     // Rest frames, so anchors read in the character's own axes at rest.
     this.restInverse=this.bones.map(b=>b.getWorldQuaternion(new T.Quaternion()).invert());
-    this.material=createCharacterMaterial(regionRoughness(manifest.material.roughness));
+    this.material=createCharacterMaterial(regionRoughness(manifest.material.roughness),replicaFinish);
     const body=assets.lod1[0];
     this.mesh=new T.SkinnedMesh(body.geometry,this.material);
     this.mesh.name='Skinned character';

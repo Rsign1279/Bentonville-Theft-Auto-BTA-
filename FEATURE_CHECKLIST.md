@@ -270,3 +270,8 @@ The driving presentation adds terrain-following headlights, a chase camera that 
 - [x] Aerial surface detail, and conservative software Low clipping of off-camera geometry. [Pass 7 validation](docs/REPLICA-REALISM-PASS-7.md)
 - [ ] Reach 80/100 on every reference camera. The matched Pass 7 review averaged 62.7/100 and the best view scored 69/100. [Pass 7 visual review](docs/REPLICA-REALISM-PASS-7.md#visual-review)
 - [ ] Meet the Auto Low frame-time budgets in every matched run. The plain default-affinity run still exceeded the paired Main p95, and the traced run exceeded the 92 ms mean budget. [All measured runs](docs/REPLICA-REALISM-PASS-7-PERFORMANCE.md#integrated-pass-7-trials)
+
+## Replica realism pass 10
+
+- [x] Check walking spawn, respawn, save and mission cameras against the loaded replica collision world.
+- [x] Refine road-facing building details, street plantings, aerial parcel and parking finishes, and near vehicle and pedestrian silhouettes. [Pass 10 comparison](docs/REPLICA-REALISM-PASS-10.md)

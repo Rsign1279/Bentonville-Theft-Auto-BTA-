@@ -148,7 +148,8 @@ export class VehicleBodies implements VehicleBodiesHook {
       if(this.replica&&!this.disposed&&tyres){
         for(const kind of ['Courier','Wagon','Sprint','GT','Pickup'] as const){
           const body=this.kinds.get(kind)?.geometry;
-          if(body)this.parkedCleanup.push(registerDetailedParkedShell(kind,()=>parkedModelGeometry(body,tyres)));
+          if(body)this.parkedCleanup.push(registerDetailedParkedShell(kind,
+            ()=>parkedModelGeometry(body,tyres),()=>parkedModelGeometry(body,tyres,0)));
         }
       }
     }catch(error){

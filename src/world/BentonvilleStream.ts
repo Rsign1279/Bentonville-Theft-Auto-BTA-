@@ -291,9 +291,9 @@ export class BentonvilleStream {
     }
   }
 
-  updateParkedArtworkView(x:number,y:number,z:number){
+  updateParkedArtworkView(x:number,y:number,z:number,frustum?:THREE.Frustum){
     if(!this.parkedArtworkEnabled)return;
-    for(const tile of this.live.values())this.parkedTiles.get(tile)?.artwork?.view(x,y,z);
+    for(const tile of this.live.values())this.parkedTiles.get(tile)?.artwork?.view(x,y,z,frustum);
   }
 
   private removedParkedSlices(id:string,state:ParkedTile){

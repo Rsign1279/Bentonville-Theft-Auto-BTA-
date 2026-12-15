@@ -88,6 +88,27 @@ test('retains hand-shaped roofs and enables original PBR materials and parallax 
   assert.ok(tile.children.length<=3,'detail meshes share one tile draw');
 });
 
+test('rich brick relief follows the surveyed wall and leaves its openings and Low profile intact',()=>{
+  const tile=new Group(),wall=tileSurface('buildings','Facade and footing',repeatMap(),0xb16b4a);
+  tile.add(wall);
+  const {geometry}=wall;
+  enhanceReplicaBuildings(tile,'near',true);
+  const compact=wall.material;
+  const make=()=>({uniforms:{},vertexShader:ShaderLib.standard.vertexShader,fragmentShader:ShaderLib.standard.fragmentShader});
+  const low=make();
+  compact.onBeforeCompile(low,{});
+  assert.doesNotMatch(low.fragmentShader,/masonryTangent|sillRunoff/);
+  setReplicaBuildingDetail(tile,true);
+  const rich=make();
+  wall.material.onBeforeCompile(rich,{});
+  assert.match(rich.fragmentShader,/brickRun=dot\(vReplicaBuilding.xz,masonryTangent\)/);
+  assert.match(rich.fragmentShader,/wallOnly\*\(courseDetail/);
+  assert.match(rich.fragmentShader,/sillRunoff/);
+  assert.equal(wall.geometry,geometry);
+  setReplicaBuildingDetail(tile,false);
+  assert.equal(wall.material,compact);
+});
+
 test('explicit software Ultra keeps one rooftop equipment batch and adds packed roof materials',()=>{
   const tile=new Group();
   for(let n=0;n<24;n++){

@@ -19,11 +19,50 @@ const {outputFiles}=await build({stdin:{contents:`
   export {Companion} from './src/entities/companion';
   export {leadLooks} from './src/entities/leadLooks';
   export {avatarAppearance,encodeAvatar} from './src/entities/avatars';
+  export {ReplicaWardrobe} from './src/characters/wardrobe';
+  export {createCharacterMaterial} from './src/characters/material';
 `,resolveDir:root,loader:'ts'},bundle:true,platform:'node',format:'esm',write:false,
 define:{'import.meta.env.BASE_URL':'"/"'}});
-const {T,createSkinnedActors,softwareRigAllowed,appearanceFor,characterBudget,realismBudget,Ped,Player,Companion,leadLooks,avatarAppearance,encodeAvatar}=
+const {T,createSkinnedActors,softwareRigAllowed,appearanceFor,characterBudget,realismBudget,Ped,Player,Companion,leadLooks,avatarAppearance,encodeAvatar,
+  ReplicaWardrobe,createCharacterMaterial}=
   await import('data:text/javascript;base64,'+Buffer.from(outputFiles[0].text).toString('base64'));
 const variants=JSON.parse(readFileSync(new URL('../public/characters/manifest.json',import.meta.url),'utf8')).variants;
+
+test('replica fabric keeps the baked skin and hair path and uses the rest-space garment weave',()=>{
+  const material=createCharacterMaterial([],true),base=createCharacterMaterial([]);
+  const shader=()=>({uniforms:{},vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader});
+  const richShader=shader(),baseShader=shader();
+  material.onBeforeCompile(richShader);
+  base.onBeforeCompile(baseShader);
+  assert.match(richShader.vertexShader,/characterGarmentRest = position/);
+  assert.match(richShader.fragmentShader,/characterRegion == 1 \|\| characterRegion == 2 \|\| characterRegion == 6/);
+  assert.match(richShader.fragmentShader,/fwidth\(cloth\)/);
+  assert.doesNotMatch(baseShader.fragmentShader,/characterGarmentRest/);
+  assert.notEqual(material.customProgramCacheKey(),base.customProgramCacheKey());
+  assert.match(richShader.fragmentShader,/diffuseColor.a \*= characterHair \? characterTexel.a/);
+  material.dispose();
+  base.dispose();
+});
+
+test('street satchels pool three torso attachments and clear them on the next frame',()=>{
+  const wardrobe=new ReplicaWardrobe();
+  try {
+    assert.equal(wardrobe.mesh.getObjectByName('Replica crossbody satchels'),undefined);
+    wardrobe.begin();
+    for(let i=0;i<5;i++)wardrobe.addSatchel({x:i,y:1.32,z:-5,yaw:0,pitch:0,roll:0},1,i);
+    wardrobe.finish();
+    const satchels=wardrobe.mesh.getObjectByName('Replica crossbody satchels');
+    const matrix=new T.Matrix4();
+    satchels.getMatrixAt(2,matrix);
+    assert.equal(satchels.count,3);
+    assert.equal(matrix.elements[12],2);
+    assert.equal(wardrobe.mesh.visible,true);
+    wardrobe.begin();
+    wardrobe.finish();
+    assert.equal(satchels.count,0);
+    assert.equal(wardrobe.mesh.visible,false);
+  }finally{wardrobe.dispose()}
+});
 
 test('software rigs: ambient walkers always, leads and officers only with the lead budget, never while knocked down',()=>{
   const ped=(fields={})=>Object.assign(new Ped(1),fields);

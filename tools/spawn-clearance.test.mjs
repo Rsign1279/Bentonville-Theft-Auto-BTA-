@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import {build} from 'esbuild';
 
 const bundle = await build({entryPoints: ['src/world/spawnClearance.ts'], bundle: true, write: false, format: 'esm'});
-const {boxCast, measureView, clearView, findClearPose, eyeFor} = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
+const {boxCast, measureView, clearView, findClearPose, eyeFor, savedCameraFloor, clearChaseYaw} = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
 const stand = () => 0;
 
 // A street running along z with continuous 12 m tall buildings 1 m east of the walker and 20 m west of them.
@@ -30,6 +30,38 @@ test('findClearPose keeps a clear pose untouched', () => {
   assert.equal(result.adjusted, false);
   assert.equal(result.moved, 0);
   assert.equal(result.clear, true);
+});
+
+test('resuming keeps a usable saved pose beside a wall', () => {
+  const cast = boxCast([[2.3, -200, 30, 200, 12]]);
+  const pose = {x: 0, z: 0, yaw: 0};
+  assert.equal(clearView(measureView(cast, 0, 0, 0, 0)), false);
+  const result = findClearPose(pose, {cast, stand, keepUsable: true, maxMove: 6});
+  assert.equal(result?.clear, true);
+  assert.equal(result?.adjusted, false);
+  assert.deepEqual({x:result.x,z:result.z,yaw:result.yaw},pose);
+});
+
+test('resuming does not search beyond its local placement allowance', () => {
+  const pose = {x: 0, z: 0, yaw: 0};
+  const options = {cast:boxCast([]), stand:(x,z) => Math.hypot(x,z)>2 ? 0 : undefined, keepUsable:true};
+  assert.equal(findClearPose(pose, {...options,maxMove:2}),null);
+  assert.equal(findClearPose(pose, {...options,maxMove:3})?.moved,3);
+});
+
+test('an obstruction nudge keeps the saved support below an overlapping deck', () => {
+  const saved = {x:0,z:0,floor:7};
+  const support = floor => [12,7].find(height => height <= (floor===undefined?Infinity:floor+.32));
+  assert.equal(support(savedCameraFloor(saved,2,1)),7);
+  assert.equal(support(savedCameraFloor(saved,20,10)),12);
+});
+
+test('a restored chase view keeps a clear heading or makes the smallest clear orbit change', () => {
+  assert.equal(clearChaseYaw(1,() => true),1);
+  assert.equal(clearChaseYaw(1,() => false),1);
+  const step=Math.PI/12;
+  const yaw=clearChaseYaw(1,candidate=>candidate<1-step*1.5||candidate>1+step*2.5);
+  assert.ok(Math.abs(yaw-(1-2*step))<1e-9);
 });
 
 test('findClearPose moves a wall-hugging spawn to the nearest clear sidewalk and faces down the street', () => {

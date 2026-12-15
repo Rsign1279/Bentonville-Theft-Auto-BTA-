@@ -47,7 +47,8 @@ import {replicaWaterBody as sampleReplicaWater} from './world/replicaWater';
 import {REPLICA_ONLINE_MAP} from './online/mapIdentity';
 import {originalMapUrl} from './worldChoice';
 import {WorldMotion} from './world/worldMotion';
-import {findClearPose,measureCamera,cameraOk,type ClearPose} from './world/spawnClearance';
+import {findClearPose,measureCamera,cameraOk,clearChaseYaw,savedCameraFloor,SAVE_CAMERA_SEARCH,type ClearPose} from './world/spawnClearance';
+import {isRoom} from './world/interiors';
 import {WorldOcclusion,opaqueBuildingBoxes} from './world/worldOcclusion';
 import {drawSwimmer} from './world/swimmerPose';
 import {waterGeometry,waterMeshOrigin} from './world/waterSurfaces';
@@ -635,13 +636,35 @@ function safeOutdoorReplica(x:number,z:number,ceiling=Infinity){
   return !(water&&water.surface+.12>floor)&&worldMotion.canStand(x,floor,z);
 }
 /** Nearest standable pose near (x,z) whose follow camera is not against or inside a wall, facing open street. Replica only. */
-function viewClearPose(x:number,z:number,yaw:number):ClearPose|null{
+function viewClearPose(x:number,z:number,yaw:number,restoring?:{floor?:number}):ClearPose|null{
   if(!replica||!worldMotion)return null;
-  const base=replica.groundAt(x,z)??replica.spawn?.y??0,ceiling=base+1.5;
+  const base=restoring?.floor??replica.groundAt(x,z)??replica.spawn?.y??0;
+  const ceiling=base+(restoring?.floor===undefined?1.5:.32);
   return findClearPose({x,z,yaw},{
     cast:(a,b,c,d,e,f)=>worldMotion.cameraFraction(a,b,c,d,e,f),
-    stand:(cx,cz)=>safeOutdoorReplica(cx,cz,ceiling)?replica!.groundAt(cx,cz,ceiling):undefined,
+    stand:(cx,cz)=>{
+      if(!safeOutdoorReplica(cx,cz,ceiling))return;
+      const floor=replica!.groundAt(cx,cz,ceiling);
+      // A saved position on a bridge, deck or ramp must stay on that level.
+      return restoring?.floor!==undefined&&floor!==undefined&&floor<base-.65?undefined:floor;
+    },
     allowed:(cx,cz)=>!detour?.barriers.resolve(cx,cz,.31).hit,
+    ...(restoring?{keepUsable:true,maxMove:SAVE_CAMERA_SEARCH}:{}),
+  });
+}
+function rideAtEntry(v:Vehicle){
+  ride(v,true);
+  if(!replica||insideRoom())return;
+  const lens=new T.PerspectiveCamera(59,camera.aspect,camera.near,camera.far);
+  const chase=new FollowCamera(lens),direction=new T.Vector3();
+  const actor={x:v.x,y:v.bodyHeight+(v.kind==='Bike'?.24:0),z:v.z,yaw:v.yaw,pitch:0,roll:0,
+    speed:0,crouch:0,headBob:0};
+  viewYaw=clearChaseYaw(v.yaw,yaw=>{
+    chase.update(actor,yaw,pitch,v.kind,false,false,true,0,outdoorCameraClip,true);
+    if(Math.hypot(lens.position.x-v.x,lens.position.z-v.z)<(v.kind==='Plane'?6:3.8))return false;
+    lens.getWorldDirection(direction);
+    return cameraOk(measureCamera((a,b,c,d,e,f)=>worldMotion.cameraFraction(a,b,c,d,e,f),
+      lens.position,Math.atan2(direction.x,direction.z),Math.asin(direction.y),lens.aspect));
   });
 }
 function safeWaterExit(x:number,z:number){
@@ -736,20 +759,24 @@ async function replicaTravel(x:number,z:number,yaw=player.yaw,faceClear=false){
     if(!await replica.warm(x,z))return false;
     water.reset();replicaRooms?.close();
     const pose=safeWaterExit(x,z)?{x,z}:clearResumePose(x,z,yaw);
+    const reached=Math.hypot(x-pose.x,z-pose.z)<4.2;
     const view=faceClear&&!replicaRooms?.active?viewClearPose(pose.x,pose.z,yaw):null;
     if(view){pose.x=view.x;pose.z=view.z;yaw=view.yaw}
     foot(pose.x,pose.z,yaw);uiTimer=1;needsDraw=true;
     if(replica.stream)graph.syncReplica(replica.stream.tiles,pose);
-    return Math.hypot(x-pose.x,z-pose.z)<4.2;
+    return reached;
   }finally{mapTransition=false}
 }
 /** Verifier hooks (?verify only): the placed camera's clearance and every spawn / respawn / placement entry point. */
 const spawnProof={
   camera:()=>{
     const d=camera.getWorldDirection(new T.Vector3()),eye={x:camera.position.x,y:camera.position.y,z:camera.position.z};
-    const m=measureCamera((a,b,c,e,f,g)=>worldMotion.cameraFraction(a,b,c,e,f,g),eye,Math.atan2(d.x,d.z),Math.asin(d.y));
+    const m=measureCamera((a,b,c,e,f,g)=>worldMotion.cameraFraction(a,b,c,e,f,g),eye,Math.atan2(d.x,d.z),Math.asin(d.y),camera.aspect);
+    const ground=replica?.groundAt(player.x,player.z,car?car.bodyHeight+.32:footCeiling);
+    const supported=ground!==undefined&&(!car?worldMotion.canStand(player.x,ground,player.z):
+      worldMotion.canPark(car.kind,player.x,ground,player.z,car.yaw));
     return {...m,ok:cameraOk(m),eye,player:{x:player.x,y:player.y,z:player.z,yaw:player.yaw},viewYaw,
-      boom:Math.hypot(eye.x-player.x,eye.z-player.z),inRoom:insideRoom(),ground:replica?.groundAt(player.x,player.z)??null};
+      boom:Math.hypot(eye.x-player.x,eye.z-player.z),inRoom:insideRoom(),ground:ground??null,supported};
   },
   raw:()=>rawSpawnPose(),
   clear:()=>clearSpawn,
@@ -1265,16 +1292,18 @@ function store(){if(!hasSession||raceReturn)return;
         jobRide:{id:streetJobId,x:streetJobCar.x,z:streetJobCar.z,yaw:streetJobCar.yaw,damage:streetJobCar.damage,odometer:streetJobCar.odometer},
       }:{})}}});
 }
-function clearResumePose(x:number,z:number,yaw:number,kind?:string,clear?: (x:number,z:number)=>boolean,floor?:number){
+function clearResumePose(x:number,z:number,yaw:number,kind?:string,clear?: (x:number,z:number)=>boolean,floor?:number):
+  {x:number;z:number;recovered?:boolean}{
   const radius=kind==='Plane'?5.2:kind==='Bike'?.49:kind?1.06:.31,ends=kind==='Plane'?4.7:kind==='Bike'?.65:kind?1.16:0;
   const dx=Math.sin(yaw)*ends,dz=Math.cos(yaw)*ends;
   const recovery=spawnPose();
+  const fallback={x:recovery.x,z:recovery.z,recovered:true};
   const inside=(cx:number,cz:number)=>replica?replica.contains(cx,cz,radius+ends):cx>WORLD_WEST+radius+Math.abs(dx)&&cx<WORLD_EDGE-radius-Math.abs(dx)&&
     Math.abs(cz)<WORLD_EDGE-radius-Math.abs(dz);
   const ceiling=floor===undefined?Infinity:floor+.32;
   const fits=(cx:number,cz:number)=>inside(cx,cz)&&(replica?safeOutdoorReplica(cx,cz,ceiling):safeWaterExit(cx,cz))&&
     (!clear||clear(cx,cz))&&(!kind||worldMotion.canPark(kind,cx,city.walkableHeight(cx,cz,ceiling),cz,yaw));
-  if(!inside(x,z))return {x:recovery.x,z:recovery.z};
+  if(!inside(x,z))return fallback;
   for(let pass=0;pass<4;pass++){
     if(!grid.resolve(x,z,radius).hit&&!grid.resolve(x-dx,z-dz,radius).hit&&!grid.resolve(x+dx,z+dz,radius).hit)break;
     const q=grid.resolve(x,z,radius+ends+.06);
@@ -1285,7 +1314,7 @@ function clearResumePose(x:number,z:number,yaw:number,kind?:string,clear?: (x:nu
       const angle=yaw+i*Math.PI/6,cx=x+Math.sin(angle)*reach,cz=z+Math.cos(angle)*reach;
       if(fits(cx,cz))return {x:cx,z:cz};
     }
-    return {x:recovery.x,z:recovery.z};
+    return fallback;
   }
   return {x,z};
 }
@@ -1296,19 +1325,27 @@ async function startReady(load:boolean,lock=true,restoreDetour=true,opening?:{st
   const data=load?readSave():null;
   const initial=data??spawnPose();
   sessionLoading=(async()=>{
-    if(!await replica.warm(initial.x,initial.z)){
+    const warmed=await replica.warm(initial.x,initial.z);
+    const indoorSave=isRoom((data?.activities as {interior?:unknown}|null)?.interior);
+    const needsRecovery=!warmed||!!(data&&!indoorSave&&
+      clearResumePose(data.x,data.z,data.yaw,data.vehicle?.kind,undefined,data.floor).recovered);
+    if(needsRecovery){
       const recovery=spawnPose();
       if(!await replica.warm(recovery.x,recovery.z)){
         if(autoReplica){ui.toast('The replica could not load. Opening the original map.');fallBackToOriginal();return}
         ui.toast('The map could not load. Try again.');return;
       }
     }
-    if(!clearSpawn&&!data&&worldMotion){const raw=rawSpawnPose(),found=viewClearPose(raw.x,raw.z,raw.yaw);if(found)clearSpawn={x:found.x,z:found.z,yaw:found.yaw,y:found.y}}
+    if(!clearSpawn&&(!data||needsRecovery)&&worldMotion){
+      const raw=rawSpawnPose(),found=viewClearPose(raw.x,raw.z,raw.yaw);
+      if(found)clearSpawn={x:found.x,z:found.z,yaw:found.yaw,y:found.y};
+    }
     if(opening&&'story' in opening){
       const garage=REPLICA_DETOUR_MAP.places.garage;
       if(!await replica.warm(garage.x,garage.z)){ui.toast('Torres Repair could not load');return;}
     }
-    if(replica.stream)graph.syncReplica(replica.stream.tiles,opening&&'story' in opening?REPLICA_DETOUR_MAP.places.garage:initial);
+    if(replica.stream)graph.syncReplica(replica.stream.tiles,opening&&'story' in opening?
+      REPLICA_DETOUR_MAP.places.garage:needsRecovery?spawnPose():initial);
     start(load,lock,restoreDetour,opening);
   })().finally(()=>{sessionLoading=null});
   return sessionLoading;
@@ -1348,18 +1385,22 @@ function start(load:boolean,lock=true,restoreDetour=true,opening?:{story:DetourR
       const {x,z}=activities.moveInterior(data.x,data.z,data.x,data.z);
       if(x!==data.x||z!==data.z)foot(x,z,data.yaw);
     }else{
-      const {x,z}=clearResumePose(data.x,data.z,data.yaw,data.vehicle?.kind,undefined,data.floor);
-      if(x!==data.x||z!==data.z)foot(x,z,data.yaw,replica?.groundAt(x,z,data.floor===undefined?Infinity:data.floor+.4)??Infinity);
+      const {x,z,recovered}=clearResumePose(data.x,data.z,data.yaw,data.vehicle?.kind,undefined,data.floor);
+      const moved=x!==data.x||z!==data.z;
+      const floor=recovered?undefined:data.floor,yaw=recovered&&!data.vehicle?initial.yaw:data.yaw;
+      const walkView=replica&&!data.vehicle?viewClearPose(x,z,yaw,{floor:savedCameraFloor(data,x,z)}):null;
+      if(walkView?.clear&&walkView.adjusted)foot(walkView.x,walkView.z,walkView.yaw,walkView.y+.12);
+      else if(moved)foot(x,z,yaw,replica?.groundAt(x,z,floor===undefined?Infinity:floor+.4)??Infinity);
       if(data.vehicle&&!(!activities.active&&storyVehicle)){
         const run=streetJobs.active;
         const useAssignment=run&&data.vehicle.streetJobId===run.id&&run.assignment?.kind===data.vehicle.kind;
         const v=useAssignment?streetJobCar.place(data.vehicle.kind,x,z,data.yaw):
           (flightWorld&&data.vehicle.kind==='Plane'?replicaAircraft?.restore(x,z,data.yaw,data.vehicle.color,flightWorld,data.vehicle.aircraftId):null)??
           traffic.offer(data.vehicle.scooter?'Scooter':data.vehicle.kind,x,z,data.yaw);
-        if(replica&&v.kind!=='Plane')v.bodyHeight=replica.walkableHeight(x,z,data.floor===undefined?Infinity:data.floor+.32);
+        if(replica&&v.kind!=='Plane')v.bodyHeight=replica.walkableHeight(x,z,floor===undefined?Infinity:floor+.32);
         v.color=data.vehicle.color;v.damage=data.vehicle.damage;v.odometer=data.vehicle.odometer;
         if(useAssignment){streetJobCarFor=run.id;v.takenFromStreet=true}
-        ride(v,true);
+        rideAtEntry(v);
       }
     }
     if(data.regional?.activePursuit===true){
@@ -2955,7 +2996,7 @@ const detourGame:DetourGame={
       void replicaTravel(pose.x,pose.z,pose.yaw,!pose.inVan).then(ready=>{
         if(!ready)return;
         if(pose.health!==undefined)player.health=pose.health;
-        if(pose.inVan&&detourCar.active)ride(detourCar,true);
+        if(pose.inVan&&detourCar.active)rideAtEntry(detourCar);
       });
       return;
     }
@@ -2968,7 +3009,7 @@ const detourGame:DetourGame={
     const view=replica&&!mounted&&!insideRoom()?viewClearPose(standing.x,standing.z,yaw):null;
     foot(view?.x??standing.x,view?.z??standing.z,view?.yaw??yaw);
     if(pose.health!==undefined)player.health=pose.health;
-    if(mounted)ride(detourCar,true);
+    if(mounted)rideAtEntry(detourCar);
   },
   appearance:look=>{if(look)player.setLeadAppearance(look);else applyLeadAppearance();refreshVehicleStyle();needsDraw=true},
   spawnVehicle:(kind,pose,damage)=>{

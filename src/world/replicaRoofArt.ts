@@ -247,7 +247,14 @@ export function finishRoofProgram(shader:WebGLProgramParametersWithUniforms,far:
           float runout = replicaRoofMottle(vec2(roofMeters.x*.049,roofMeters.y*.58)+17.43)-.5;
           vec3 coatedSteel = mix(vec3(.48,.528,.533),vec3(.68,.677,.623),
             smoothstep(.18,.84,replicaRoofMottle(vec2(roofMeters.x*.082,roofMeters.y*.046)+63.0)));
-          coatedSteel *= 1.0-standingSeam*.42+raisedLip*.16+runout*.31;
+          // The roof's long coated-metal runs retain their character at
+          // flyover scale, where the individual standing seams fade away.
+          vec2 steelBay=vec2(roofMeters.x*.091+mod(floor(roofMeters.y*.118),2.)*.5,roofMeters.y*.118);
+          float bayJoint=replicaRoofSeam(steelBay.x,.017,roofPixel.x*.091);
+          float bayVariation=replicaRoofHash(floor(steelBay)+roofSeed*29.0)-.5;
+          float bayDetail=1.-smoothstep(.16,.46,max(roofPixel.x*.091,roofPixel.y*.118));
+          coatedSteel *= 1.0-standingSeam*.42+raisedLip*.16+runout*.23
+            +bayVariation*.25*bayDetail-bayJoint*.19;
           roofColor = mix(roofColor,coatedSteel,.95);
           roofRoughness = .64+roofWear*.14;
         }

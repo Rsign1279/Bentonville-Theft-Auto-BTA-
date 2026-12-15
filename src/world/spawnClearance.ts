@@ -23,6 +23,7 @@ export interface ViewMetrics {
 }
 
 export const VIEW_RANGE = 40, EYE_PROBE = 3, BODY_PROBE = 3, NEAR_WALL = 6;
+export const SAVE_CAMERA_SEARCH = 6;
 /** Foot follow camera (src/core/followCamera.ts): 3.65 m boom, shoulder offset .61, pitch .19 default. */
 const BOOM = 3.65, SIDE = .61, ELEVATION = .14 + .19, HEAD = 1.49 + .35, CHEST = 1.2;
 const FOV_V = 59 * Math.PI / 180, ASPECT = 16 / 9;
@@ -45,8 +46,8 @@ const ring = (cast: Cast, x: number, y: number, z: number, radius: number, rays 
 };
 
 /** Frustum rays (7 columns x 3 rows from level to 18 degrees up) from the eye along the aim direction. */
-export function frustumRays(cast: Cast, eye: {x: number; y: number; z: number}, yaw: number, pitch = 0, range = VIEW_RANGE) {
-  const hHalf = Math.atan(Math.tan(FOV_V / 2) * ASPECT);
+export function frustumRays(cast: Cast, eye: {x: number; y: number; z: number}, yaw: number, pitch = 0, range = VIEW_RANGE, aspect = ASPECT) {
+  const hHalf = Math.atan(Math.tan(FOV_V / 2) * aspect);
   const out: number[] = [];
   for (let c = 0; c < 7; c++) {
     const az = yaw + (c / 3 - 1) * hHalf;
@@ -71,8 +72,8 @@ export function measureView(cast: Cast, x: number, groundY: number, z: number, y
 }
 
 /** Metrics for the real, already placed camera (used by the browser verifier). */
-export function measureCamera(cast: Cast, eye: {x: number; y: number; z: number}, yaw: number, pitch: number) {
-  const rays = frustumRays(cast, eye, yaw, pitch).sort((a, b) => a - b);
+export function measureCamera(cast: Cast, eye: {x: number; y: number; z: number}, yaw: number, pitch: number, aspect = ASPECT) {
+  const rays = frustumRays(cast, eye, yaw, pitch, VIEW_RANGE, aspect).sort((a, b) => a - b);
   return {
     eyeMargin: ring(cast, eye.x, eye.y, eye.z, EYE_PROBE), nearest: rays[0], median: rays[rays.length >> 1],
     wallFraction: rays.filter(d => d < NEAR_WALL).length / rays.length,
@@ -96,10 +97,27 @@ export interface ClearPoseOptions {
   stand: (x: number, z: number) => number | undefined;
   /** Optional veto, for example "keep the player on this side of a campus". */
   allowed?: (x: number, z: number) => boolean;
+  /** A saved location only needs a usable camera. Keep it whenever possible. */
+  keepUsable?: boolean;
+  maxMove?: number;
 }
 export interface ClearPose extends ViewPose { y: number; moved: number; metrics: ViewMetrics; adjusted: boolean; clear: boolean }
 
+/** Keep a local collision correction on the saved level. A remote spawn recovery uses its own floor. */
+export function savedCameraFloor(saved: {x:number;z:number;floor?:number}, x:number, z:number) {
+  return Math.hypot(x-saved.x,z-saved.z) <= SAVE_CAMERA_SEARCH ? saved.floor : undefined;
+}
+
 const YAW_STEPS = 24;
+
+/** Look away from an obstruction using the smallest orbit change. The restored vehicle remains where it was. */
+export function clearChaseYaw(heading:number, clearAt:(yaw:number)=>boolean) {
+  for(let step=0;step<YAW_STEPS;step++){
+    const yaw=heading+(step&1?-1:1)*Math.ceil(step/2)*2*Math.PI/YAW_STEPS;
+    if(clearAt(yaw))return yaw;
+  }
+  return heading;
+}
 
 /**
  * Keeps the requested pose when its camera is clear. Otherwise searches rings of growing radius around it
@@ -108,26 +126,29 @@ const YAW_STEPS = 24;
  * candidate with clear=false so callers can still report it.
  */
 export function findClearPose(origin: ViewPose, options: ClearPoseOptions): ClearPose | null {
-  const {cast, stand, allowed} = options;
+  const {cast, stand, allowed, keepUsable, maxMove = 20} = options;
+  const isClear = (m: ViewMetrics) =>
+    clearView(m) || (!!keepUsable && m.boom >= .999 && cameraOk(m));
   const at = (x: number, z: number, yaw: number) => {
     const y = stand(x, z);
     return y === undefined || (allowed && !allowed(x, z)) ? null : {y, metrics: measureView(cast, x, y, z, yaw)};
   };
   const first = at(origin.x, origin.z, origin.yaw);
-  if (first && clearView(first.metrics)) return {...origin, y: first.y, moved: 0, metrics: first.metrics, adjusted: false, clear: true};
+  if (first && isClear(first.metrics)) return {...origin, y: first.y, moved: 0, metrics: first.metrics, adjusted: false, clear: true};
   let best: ClearPose | null = null, bestScore = -Infinity;
   for (const reach of [0, 1, 2, 3, 4.5, 6, 8, 11, 15, 20]) {
+    if (reach > maxMove) break;
     const spokes = reach === 0 ? 1 : Math.min(24, Math.round(reach * 3) + 8);
     let ringBest: ClearPose | null = null, ringScore = -Infinity;
     for (let s = 0; s < spokes; s++) {
       const a = origin.yaw + s * 2 * Math.PI / spokes, x = origin.x + Math.sin(a) * reach, z = origin.z + Math.cos(a) * reach;
       const y = stand(x, z);
       if (y === undefined || (allowed && !allowed(x, z))) continue;
-      // Cheap reject: standing against a wall can never recover with a different heading.
-      if (ring(cast, x, y + CHEST, z, BODY_PROBE) < 2) continue;
+      // New starts need space around the walker as well as the lens.
+      if (!keepUsable && ring(cast, x, y + CHEST, z, BODY_PROBE) < 2) continue;
       for (let k = 0; k < YAW_STEPS; k++) {
         const yaw = origin.yaw + (k & 1 ? -1 : 1) * Math.ceil(k / 2) * 2 * Math.PI / YAW_STEPS;
-        const metrics = measureView(cast, x, y, z, yaw), clear = clearView(metrics);
+        const metrics = measureView(cast, x, y, z, yaw), clear = isClear(metrics);
         // Prefer the requested heading, then a close position, then the most open view.
         const score = viewScore(metrics) - Math.abs(Math.atan2(Math.sin(yaw - origin.yaw), Math.cos(yaw - origin.yaw))) * 2 - reach * .5 + (clear ? 1000 : 0);
         if (score > ringScore) { ringScore = score; ringBest = {x, z, yaw, y, moved: reach, metrics, adjusted: true, clear}; }

@@ -38,6 +38,7 @@ const poolSize=layoutsPerTier[3]+extendedPerTier[3]
 const eastEighthRoads=new Set([11871,11872,11781,11782])
 const northNeighborhoodRoads=new Set([7445,5837,5840])
 const downtownVergePaths=new Set([12354,12355,12391,12392,12431,12436,12458])
+const squareGardenPaths=new Set([12335,12337,12354,12355,12383])
 const primaryKinds = ['lamp','planter','bin','hydrant','bench','sign','bicycle','planter'] as const
 const residentialKinds = ['mailbox','fence','hydrant','pole','planter','mailbox','pole'] as const
 // Extra mid-distance fill on local streets: High and Ultra only (tier 2).
@@ -127,10 +128,26 @@ export function replicaStreetDressingSites(nav:Navigation, origin:XZ, tile:Pick<
     const dx=path.b[0]-path.a[0],dz=path.b[1]-path.a[1],length=Math.hypot(dx,dz)
     if(length<7.5)continue
     const count=Math.min(9,Math.max(1,Math.round(length/18)))
+    const a=dz/length,b=-dx/length
+    if(nav.id==='0_-1'&&squareGardenPaths.has(path.id)){
+      // Short links and split path segments around the Square gardens often
+      // fall below the generic dressing length. Plant the open side of those
+      // pedestrian links without putting planters in the path.
+      const center={x:path.a[0]+dx*.53,z:path.a[1]+dz*.53}
+      const street=nearbyStreet(center)
+      const nearest=street?closest(street,center):null
+      const side=nearest&&(center.x-nearest.x)*a+(center.z-nearest.z)*b<0?-1:1
+      for(const edge of [side,-side]){
+        for(const gap of path.id===12337?[2.65,6.4,5.75]:[6.4,5.75,2.65]){
+          if(place(path,false,695,{x:center.x+a*edge*gap,z:center.z+b*edge*gap},
+            a*edge,b*edge,'yardBed',edge,street?.name??'',true,true,true))break
+        }
+        if(visited.has(`p${path.id}/695`))break
+      }
+    }
     for(let i=0;i<count;i++){
       const t=(i+.43+(hash(path.id+i)%11)*.013)/count
       const center={x:path.a[0]+dx*t,z:path.a[1]+dz*t}
-      const a=dz/length,b=-dx/length
       const street=nearbyStreet(center)
       const mix=street?primaryKinds:pathKinds
       const kind=mix[(hash(path.id+i*103+21)+i)%mix.length]
@@ -162,7 +179,7 @@ export function replicaStreetDressingSites(nav:Navigation, origin:XZ, tile:Pick<
       }
     }
     if(path.kind!=='sidewalk'||length<13)continue
-    const a=dz/length,b=-dx/length,countAccent=Math.min(12,Math.ceil(length/7.6));
+    const countAccent=Math.min(12,Math.ceil(length/7.6));
     if(nav.id==='0_-1'&&downtownVergePaths.has(path.id)){
       const appointments=['lamp','stonePlanter','bikeStand','lamp','flowerpot','bench'] as const;
       for(let i=0,along=5.2;along<length-3.4;i++,along+=7.25){
@@ -304,6 +321,22 @@ export function replicaStreetDressingSites(nav:Navigation, origin:XZ, tile:Pick<
         const setback=road.width*.5+4.6;
         place(road,true,610+i,{x:x+a*side*setback,z:z+b*side*setback},-a*side,-b*side,
           kind,side,road.name,true,true);
+      }
+    }
+    if(nav.id==='-1_-1'&&(road.id===5823||road.id===5824)){
+      // On the residential verge in front of the next group of houses.
+      // Stagger opposite beds so driveway gaps and road sight lines remain open.
+      const beds=road.id===5823 ? [[-1218,1,6.9],[-1226,-1,4.6],[-1230,1,5.9],[-1242,-1,4.6]] :
+        [[-1251,1,6.1],[-1262,-1,4.6],[-1271,1,4.6],[-1274,-1,4.6]];
+      for(const [i,[z,side,setback]] of beds.entries()){
+        const t=(z-road.a[1])/dz
+        if(t<=0||t>=1)continue
+        const x=road.a[0]+t*dx
+        for(const extra of [setback,setback+.75]){
+          const offset=road.width*.5+extra
+          if(place(road,true,685+i,{x:x+a*side*offset,z:z+b*side*offset},a*side,b*side,
+            'yardBed',side,road.name,true,true,true))break
+        }
       }
     }
     for(let i=0;i<count;i++){
@@ -490,7 +523,8 @@ export class ReplicaStreetDressing {
     if(width<1.1)return true
     const dx=Math.cos(site.yaw)*width*.46,dz=-Math.sin(site.yaw)*width*.46
     const a={x:site.x+dx,z:site.z+dz},b={x:site.x-dx,z:site.z-dz}
-    if(site.kind==='verge'||site.kind==='shrub'||site.kind==='marketbed'||site.kind==='hedge'||site.kind==='stonePlanter'){
+    if(site.kind==='verge'||site.kind==='shrub'||site.kind==='marketbed'||site.kind==='hedge'||
+      site.kind==='stonePlanter'||site.kind==='yardBed'){
       const bx=Math.sin(site.yaw)*depth*.44,bz=Math.cos(site.yaw)*depth*.44;
       const y=this.groundAt(site.x,site.z);
       return [a,b].every(p=>[-1,1].every(s=>{
@@ -505,7 +539,7 @@ export class ReplicaStreetDressing {
   private install(placement:Placement){
     if(!this.physics||placement.collider)return
     const {site,y}=placement
-    if(site.kind==='verge'||site.kind==='shrub'||site.kind==='marketbed')return
+    if(site.kind==='verge'||site.kind==='shrub'||site.kind==='marketbed'||site.kind==='yardBed')return
     const [width,depth,height]=replicaDressingSizes[site.kind]
     const round=site.kind==='lamp'||site.kind==='hydrant'||site.kind==='bin'||site.kind==='pole'||site.kind==='flowerpot'||site.kind==='bollard'
     const rotation=round?streetIdentity:new Quaternion().setFromAxisAngle(up,site.yaw)

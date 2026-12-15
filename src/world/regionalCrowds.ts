@@ -92,6 +92,10 @@ const replicaStreetLocations:readonly Location[]=[
     {action:'walk',x:557.22,z:-943.5,destination:{x:557.57,z:-962},angle:3.1,phase:.64,variant:4},
     {action:'walk',x:557.76,z:-972,destination:{x:557.61,z:-964},angle:0,phase:.87,variant:6},
   ]},
+  {name:'Museum garden path',x:1041,z:-2139,opens:10,closes:18.6,visitors:[
+    // The signed garden path follows archive walk 15484 between the bed and the pond.
+    {action:'walk',x:1038.19,z:-2141.34,destination:{x:1044.51,z:-2137.09},angle:.98,phase:1.4,variant:5},
+  ]},
 ];
 
 /** Fixed regional visits use absolute time so culling never resets a walk or gesture. */
