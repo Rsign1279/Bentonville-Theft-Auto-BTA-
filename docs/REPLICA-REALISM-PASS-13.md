@@ -37,3 +37,15 @@ High and Ultra place more of the existing traffic along surveyed street approach
 The richer asphalt uses smaller, quieter aggregate and keeps lane wear and patches distinct. Crystal Bridges grounds blend the meadow materials with finer blade relief. Plaza paving has subtler bevels and worn faces in the existing geometry batches.
 
 Surveyed sidewalk and street-verge distances set the lower canopy clearance of individual street trees. The final Museum view exposes the café and adjoining storefronts below a dense upper crown. The same placement rule raises foliage near the Northwest J Street walking routes.
+
+The first blind review found one decline at the storefront row. The new wayfinding post was close enough to displace the small flowerpot, and survey walkers could take the same path as authored visitors when the visitors were away from their starting points. Moving the post restored the flowerpot outside the walkway. Reserving the narrow storefront link during the authored walks removed 24 overlaps in the 120-second check. The Square street, Museum, and storefront views were captured again at the same settings because their cameras can see the affected link. A fresh blind comparison brought the storefront row level with Main. The Square and Museum scores held.
+
+## Matched visual result
+
+The independent 12-view mean moved from **60.0 to 62.1 out of 100**. Seven views improved and five tied. The most pronounced changes were the 8th Street aerial at +6, where the site edges separate more clearly, and the Museum at +5, where street activity and the storefront side of the crown become legible. XNA remained the highest-rated view at 68. The assessment used five 20-point components and randomized labels. The earlier Pass 12 review used the same rubric with a separate set of ratings. [All 12 pairs, component scores and review notes](../gallery/realism-pass-13/)
+
+## Realism limits
+
+Repeated window grids, simplified roof and building profiles, and sparsely detailed parcels remain visible at the scale of a whole block. Close views still show oversized leaf clusters, visibly tiled glazing and pavement, and pedestrian silhouettes with limited detail beyond a few meters. Tighter street dressing and fitted facade features make individual places easier to read, with the most visible gains on 8th Street and at the Museum. They have less effect on long street corridors and landscape beyond the nearest parcels.
+
+The next larger change would be to author complete facade, roof and yard geometry for the blocks that occupy most of the weakest frames, starting with the 8th Street corridor and the parcels beyond the Crystal Bridges campus. Contiguous blocks would need coherent building envelopes, storefront depth, property edges and ground transitions across both tile LODs. Close assets would benefit from finer foliage silhouettes and a broader set of character bodies and garments. The [blind review](../gallery/realism-pass-13/) records each view and its remaining gaps.

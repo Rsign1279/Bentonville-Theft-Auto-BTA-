@@ -300,4 +300,4 @@ The driving presentation adds terrain-following headlights, a chase camera that 
 - [x] Compare all 12 Pass 12 views with Main and identify the changes that were visible, including the foliage and distant Crystal Bridges regressions. [Per-view audit](docs/REPLICA-REALISM-PASS-13.md#why-pass-12-stayed-at-637)
 - [x] Fit near and far facade and roof kits to prominent surveyed buildings and retain the baked parcel pipeline. [Pass 13 artwork](docs/REPLICA-REALISM-PASS-13.md)
 - [x] Refine near tree crowns, ambient pedestrian meshes and movement, street furniture, traffic approaches, and park and market foot traffic. [Pass 13 artwork](docs/REPLICA-REALISM-PASS-13.md)
-- [ ] Reach 80/100 overall in the blind matched-gallery review. [Gallery](gallery/realism-pass-13/)
+- [ ] Reach 80/100 overall in the blind matched-gallery review. Pass 13 scored 62.1 against Main's 60.0. [Gallery](gallery/realism-pass-13/)

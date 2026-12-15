@@ -14,7 +14,7 @@
     "hour": 15.4,
     "file": "street-square.jpg",
     "draws": 216,
-    "triangles": 648624,
+    "triangles": 648198,
     "software": true,
     "internal": [
       896,
@@ -58,10 +58,10 @@
     },
     "probe": {
       "ready": true,
-      "faces": 6,
+      "faces": 7,
       "center": [
         555.0750492579488,
-        47.61929799641984,
+        47.61931930355639,
         -901.528320319377
       ]
     }
@@ -238,8 +238,8 @@
     ],
     "hour": 17.3,
     "file": "street-museum.jpg",
-    "draws": 167,
-    "triangles": 510533,
+    "draws": 162,
+    "triangles": 502991,
     "software": true,
     "internal": [
       896,
@@ -277,13 +277,13 @@
       "vehicles": {
         "ready": true,
         "lod0": 1,
-        "lod1": 3,
+        "lod1": 0,
         "bytesLoaded": 870492
       }
     },
     "probe": {
       "ready": true,
-      "faces": 26,
+      "faces": 14,
       "center": [
         579,
         47.35,
@@ -1057,8 +1057,8 @@
     ],
     "hour": 15.85,
     "file": "street-storefront-row.jpg",
-    "draws": 173,
-    "triangles": 481502,
+    "draws": 178,
+    "triangles": 551538,
     "software": true,
     "internal": [
       896,
@@ -1095,14 +1095,14 @@
       },
       "vehicles": {
         "ready": true,
-        "lod0": 0,
-        "lod1": 2,
+        "lod0": 1,
+        "lod1": 4,
         "bytesLoaded": 870492
       }
     },
     "probe": {
       "ready": true,
-      "faces": 39,
+      "faces": 22,
       "center": [
         558.2,
         46.7,

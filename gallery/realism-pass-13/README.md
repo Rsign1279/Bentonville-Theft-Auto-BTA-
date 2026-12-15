@@ -14,8 +14,8 @@ Main at `28e7fce` and Pass 13 use the same Astra archive and fixed Ultra camera 
 | Crystal Bridges aerial | [Before](before/aerial-crystal.jpg) | [After](after/aerial-crystal.jpg) | 63 | 63 |
 | Neighborhood aerial | [Before](before/aerial-neighborhood.jpg) | [After](after/aerial-neighborhood.jpg) | 57 | 60 |
 | XNA aerial | [Before](before/aerial-xna.jpg) | [After](after/aerial-xna.jpg) | 68 | 68 |
-| Storefront row | [Before](before/street-storefront-row.jpg) | [After](after/street-storefront-row.jpg) | 61 | 60 |
+| Storefront row | [Before](before/street-storefront-row.jpg) | [After](after/street-storefront-row.jpg) | 61 | 61 |
 | Residential driveway | [Before](before/street-residential-driveway.jpg) | [After](after/street-residential-driveway.jpg) | 62 | 64 |
-| **Overall** | | | **60.0** | **62.0** |
+| **Overall** | | | **60.0** | **62.1** |
 
 [Main camera metadata](before/cameras.json) · [Pass 13 camera metadata](after/cameras.json)
