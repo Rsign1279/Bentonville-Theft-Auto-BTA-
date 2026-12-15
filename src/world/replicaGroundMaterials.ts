@@ -571,7 +571,7 @@ function patchGroundMaterial(material:MeshStandardMaterial,kind:ReplicaGroundKin
   material.customProgramCacheKey=()=>{
     const {software,photo}=profile();
     const version=kind==='terrain'&&!software?6:4;
-    const rich=!software&&kind!=='terrain'&&kind!=='paint'?':material11':'';
+    const rich=!software&&kind!=='terrain'&&kind!=='paint'?kind==='asphalt'?':aggregate13':':material11':'';
     const traffic=!software&&trafficSurface?.finish?':traffic':'';
     return `replica-ground-v${version}:${kind}:${software?'lite':'pbr'}:${keepBaseMap?'baked':'projected'}:surface-detail:${photo?.detail?'pbr-photo':photo?'photo':'procedural'}:${!software&&surface?'mask':'plain'}${rich}${traffic}`;
   };
@@ -629,7 +629,7 @@ function patchGroundMaterial(material:MeshStandardMaterial,kind:ReplicaGroundKin
       diffuseColor.rgb = mix(vec3(.148,.139,.123),vec3(.294,.282,.257),smoothstep(.09,.63,slabLight));`;
     const tone = {
       asphalt:software?'mix(vec3(.45,.47,.51),vec3(1.36,1.30,1.24),replicaColor)':
-        'mix(vec3(.55,.56,.58),vec3(1.43,1.35,1.26),replicaColor)',
+        'mix(vec3(.76,.77,.78),vec3(1.20,1.17,1.13),replicaColor)',
       concrete:software?'mix(vec3(.64,.60,.52),vec3(1.21,1.16,1.09),replicaColor)':
         'vec3(mix(.89,1.10,replicaColor))',
       curb:'vec3(mix(.64,1.20,replicaColor))',
@@ -656,8 +656,11 @@ function patchGroundMaterial(material:MeshStandardMaterial,kind:ReplicaGroundKin
         float parcelTones = mix(.955,1.045,replicaMottle);
         diffuseColor.rgb *= mix(mix(.97,1.04,replicaMottle),parcelTones,liveGrass);` : `
         diffuseColor.rgb *= mix(.79,1.17,replicaMottle);`;
-    const photoScale=kind==='asphalt'?'.40':kind==='concrete'||kind==='curb'?'.32':'.52';
-    const photoTone=kind==='terrain'?'.64 * liveGrass':kind==='grass'?'.93':kind==='concrete'||kind==='curb'?'.57':'.93';
+    // Street aggregate is a small relief on broad repaving and lane wear. Keep
+    // the credited scan close to its physical scale, especially at lens height.
+    const photoScale=kind==='asphalt'?'.76':kind==='concrete'||kind==='curb'?'.32':'.52';
+    const photoTone=kind==='asphalt'?'.62':kind==='terrain'?'.64 * liveGrass':kind==='grass'?'.93':kind==='concrete'||kind==='curb'?'.57':'.93';
+    const detailMetres=kind==='asphalt'&&!software?2.10:textureMetres[kind];
     shader.fragmentShader=shader.fragmentShader
       .replace('#include <common>',`#include <common>
         uniform sampler2D replicaGroundTexture;
@@ -676,7 +679,7 @@ function patchGroundMaterial(material:MeshStandardMaterial,kind:ReplicaGroundKin
         float replicaMicro = 1.0 - smoothstep(${software?'18.0,61.0':'42.0,138.0'}, replicaGroundDepth);
         vec2 replicaLocal = mat2(.96,.28,-.28,.96) * (replicaGroundPoint${kind==='curb'?'+ vec2(.18,.64)*vReplicaGroundWorld.y':''});
         vec4 replicaDetail = vec4(.5,.5,.5,1.0);
-        if (replicaMicro > 0.0) replicaDetail = texture2D(replicaGroundTexture, replicaLocal * ${(1/textureMetres[kind]).toFixed(6)});
+        if (replicaMicro > 0.0) replicaDetail = texture2D(replicaGroundTexture, replicaLocal * ${(1/detailMetres).toFixed(6)});
         float replicaColor = replicaDetail.r;
         ${baseTone}
         diffuseColor.rgb *= mix(vec3(1.0),${tone},replicaMicro);
@@ -700,8 +703,8 @@ function patchGroundMaterial(material:MeshStandardMaterial,kind:ReplicaGroundKin
         roughnessFactor = clamp(${mean} + (replicaColor-.5)*.25*replicaMicro${photo?.detail?' + (replicaPhotoPBR.b-.89)*replicaMicro*.56':''}${paving?' - .51*replicaGroundWet':''},.22,1.0);`)
       .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
         ${software?'':`if (replicaMicro > .001 && replicaGroundTier >= 1.0) {
-          vec2 grit = (replicaDetail.gb-.5) * (1.03 + .23 * replicaGroundTier);
-          ${photo?.detail?`grit += (replicaPhotoPBR.rg-.5)*${kind==='concrete'||kind==='curb'?'.34':'.94'};`:''}
+          vec2 grit = (replicaDetail.gb-.5) * (${kind==='asphalt'?'.54 + .12 * replicaGroundTier':'1.03 + .23 * replicaGroundTier'});
+          ${photo?.detail?`grit += (replicaPhotoPBR.rg-.5)*${kind==='asphalt'?'.54':kind==='concrete'||kind==='curb'?'.34':'.94'};`:''}
           grit = mat2(.96,-.28,.28,.96) * grit * replicaMicro;
           vec3 grainNormal = mat3(viewMatrix) * vec3(-grit.x,0.0,-grit.y);
           normal = normalize(normal + grainNormal - dot(grainNormal,normal) * normal);
