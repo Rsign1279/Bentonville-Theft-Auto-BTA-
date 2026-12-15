@@ -3,6 +3,7 @@
  * There is no endpoint that lists lobbies: you can only join with a share code. */
 import {CLOSE_CODES, MAX_PLAYERS_LIMIT, MIN_PLAYERS_LIMIT, encode, generateShareCode, isShareCode, type ErrorCode} from '../../src/online/protocol'
 import {isOnlineMapId} from '../../src/online/mapIdentity'
+import {PROTOCOL_VERSION, REPLICA_PROTOCOL_VERSION} from '../../src/online/version'
 import type {Env} from './env'
 import {BUSY_HEADER, onlineOff} from './lobby'
 import {cleanupProfiles, createProfile, dayNumber, deleteProfile, readProfile, restoreProfile, secretOk, verifyToken} from './profiles'
@@ -162,7 +163,7 @@ export default {
     if (url.pathname === '/health') {
       // Counts only: no codes, ids, names or addresses.
       const t = await totals(env)
-      return json({ok: true, online: onlineOff(env) ? 'off' : 'on', lobbies: t?.lobbies ?? null, players: t?.players ?? null}, 200, headers)
+      return json({ok: true, online: onlineOff(env) ? 'off' : 'on', protocol: PROTOCOL_VERSION, replicaProtocol: REPLICA_PROTOCOL_VERSION, lobbies: t?.lobbies ?? null, players: t?.players ?? null}, 200, headers)
     }
     if (!originAllowed(request, env)) return json({error: 'origin'}, 403, headers)
     if (url.pathname === '/profiles' || url.pathname.startsWith('/profiles/')) return profiles(request, env, url.pathname, headers)
