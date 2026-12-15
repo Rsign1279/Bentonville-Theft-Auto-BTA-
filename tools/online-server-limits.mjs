@@ -13,7 +13,7 @@ import {existsSync, mkdtempSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {startServer} from './online-server.mjs';
-import {PROTOCOL_VERSION} from '../src/online/version.ts';
+import {PROTOCOL_VERSION, REPLICA_PROTOCOL_VERSION} from '../src/online/version.ts';
 
 const BASE_PORT = Number(process.env.ONLINE_PORT || 18812);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -122,7 +122,16 @@ try {
   ok(back.welcome.you === more[1].welcome.you && more[1].closed === 4009 && !back.err(), 'caps: at MAX_ONLINE_PLAYERS a player reconnecting to their own seat is let back in (takes it over)');
   more[1] = back;
   const h = await health(base);
-  ok(JSON.stringify(Object.keys(h).sort()) === '["lobbies","ok","online","players"]' && h.lobbies === 1 && h.players === 3, `/health counts only (${JSON.stringify(h)})`);
+  // Deployment checks use the same health endpoint to verify the two wire versions.
+  assert.deepEqual(h, {
+    ok: true,
+    online: 'on',
+    protocol: PROTOCOL_VERSION,
+    replicaProtocol: REPLICA_PROTOCOL_VERSION,
+    lobbies: 1,
+    players: 3,
+  });
+  ok(true, '/health exposes only service status, protocol versions and aggregate counts');
   for (const c of [a, ...more]) c.send({t: 'bye'});
   await current.stop();
 
