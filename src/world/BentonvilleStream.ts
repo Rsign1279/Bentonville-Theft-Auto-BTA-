@@ -514,6 +514,7 @@ export class BentonvilleStream {
     const current:Resident={lod,scene,data,colliders:new Map(),bakedStyle};
     let retired:THREE.Group|undefined;
     let roofSurvey:readonly THREE.Mesh[]|undefined;
+    let retained:Resident|undefined;
     try{
       const bakedLayers:BakedTownLayer[]=[];
       for(const file of artwork??[]){
@@ -558,33 +559,48 @@ export class BentonvilleStream {
           current.sourceSurfaceNodes!.push([node,node.visible]);
       });
       this.showBed(current,this.showWaterBeds);
-      for(const [kind,{points,faces}] of meshes??[]){
-        const desc=RAPIER.ColliderDesc.trimesh(points,faces,
-          RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES | RAPIER.TriMeshFlags.DELETE_DEGENERATE_TRIANGLES);
-        const ground=kind==='terrain'||kind==='roads';
-        desc.setFriction(ground ? .9 : .32);
-        const c=this.options.world.createCollider(desc);
-        if(kind==='terrain'||kind==='roads')this.surfaces.set(c.handle,kind);
-        current.colliders.set(kind,c);
+      const live=this.live.get(t.id);
+      // Graphics presets change the visual variant. Keep the published floor,
+      // roof and fixture handles, including any leased parking slices.
+      if(live?.lod===lod){
+        retained=live;
+        current.colliders=live.colliders;
+      }else{
+        for(const [kind,{points,faces}] of meshes??[]){
+          const desc=RAPIER.ColliderDesc.trimesh(points,faces,
+            RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES | RAPIER.TriMeshFlags.DELETE_DEGENERATE_TRIANGLES);
+          const ground=kind==='terrain'||kind==='roads';
+          desc.setFriction(ground ? .9 : .32);
+          const c=this.options.world.createCollider(desc);
+          if(ground)this.surfaces.set(c.handle,kind);
+          current.colliders.set(kind,c);
+        }
+        if(lod==='near'&&roof&&roof.faces.length){
+          const flags=RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES|RAPIER.TriMeshFlags.DELETE_DEGENERATE_TRIANGLES;
+          current.colliders.set('roof-detail',this.options.world.createCollider(
+            RAPIER.ColliderDesc.trimesh(roof.points,roof.faces,flags).setFriction(.75)));
+        }
       }
-      if(lod==='near'&&roof&&roof.faces.length){
-        const flags=RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES|RAPIER.TriMeshFlags.DELETE_DEGENERATE_TRIANGLES;
-        current.colliders.set('roof-detail',this.options.world.createCollider(
-          RAPIER.ColliderDesc.trimesh(roof.points,roof.faces,flags).setFriction(.75)));
-      }
-      if([...this.absentCars.values()].some(slices=>slices.some(slice=>slice.tile===t.id)))this.refreshParked(t.id,current);
-      else if(this.parkedArtworkEnabled){
+      const suppressFixture=[...this.absentCars.values()].some(slices=>slices.some(slice=>slice.tile===t.id));
+      if(suppressFixture&&!retained)this.refreshParked(t.id,current);
+      else if(suppressFixture||this.parkedArtworkEnabled){
         const parked=this.parkedTiles.get(current);
         if(parked)this.refreshParkedArtwork(t.id,current,parked);
       }
       this.options.root.add(scene);
-    }catch(err){ if(retired)freeModel(retired,scene); this.release(current); throw err; }
+    }catch(err){
+      if(retired)freeModel(retired,scene);
+      if(retained)current.colliders=new Map();
+      this.release(current);
+      throw err;
+    }
     if(retired)freeModel(retired,scene);
     const old=this.live.get(t.id);
+    if(retained)retained.colliders=new Map();
     this.live.set(t.id,current);
     this.tileVersion++;
     if(old)this.release(old);
-    if(current.colliders.size || old?.colliders.size)this.options.onCollidersChanged?.();
+    if(!retained&&(current.colliders.size||old?.colliders.size))this.options.onCollidersChanged?.();
   }
 
   private pump(){
