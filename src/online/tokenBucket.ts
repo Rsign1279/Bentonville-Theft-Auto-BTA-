@@ -28,6 +28,7 @@ export const RATE = {
   coop: {capacity: 10, perSecond: 5},
   story: {capacity: 8, perSecond: 3},
   style: {capacity: 4, perSecond: .25},
+  theft: {capacity: 4, perSecond: 1},
   world: {capacity: 3, perSecond: 1},
   /** Host ambient snapshots: 4 Hz sustained with a small burst. */
   amb: {capacity: 6, perSecond: 5},

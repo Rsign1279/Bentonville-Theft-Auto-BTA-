@@ -79,7 +79,8 @@ export class RemoteView {
   }
 
   draw(models: Models, camera: T.Camera, players: Map<number, RemotePlayer>, visible: (x: number, z: number, y?: number) => boolean, muted: Set<number>,
-    size: {w: number; h: number}, map?: OnlineMapId, room = 0) {
+    size: {w: number; h: number}, map?: OnlineMapId, room = 0,
+    theftStyle?: (pid: number, kind: number) => {paint?: number; police: boolean; airframeId?: number} | undefined) {
     this.sync(players)
     const cam = camera.position
     const localRounds = models.refinedActors ? localActorRoundReserve : localActorFallbackRoundReserve
@@ -99,19 +100,21 @@ export class RemoteView {
       const shown = d < DRAW_RANGE && visible(x, z, y + 1)
       const kind = kinds[p.k] || ''
       const anim = ANIMS[p.a] ?? 'idle'
+      const stolen = theftStyle?.(p.p, p.k)
       if (shown) {
         s.ped.wear(remotePlayerLook(p))
         if (kind) {
           const car = s.car
-          car.kind = kind; car.active = true; car.police = kind === 'Patrol'
+          car.kind = kind === 'Scooter' ? 'Bike' : kind; car.scooter = kind === 'Scooter'; car.active = true; car.police = stolen?.police ?? (kind === 'Patrol')
           const story = p.l >= 2
-          car.color = story && kind === 'Wagon' ? 0x557c86 : paints[p.p % paints.length]
-          car.paintOverride = story ? null : vehiclePaints[p.paint]?.color ?? null
+          car.color = stolen?.paint ?? (story && kind === 'Wagon' ? 0x557c86 : paints[p.p % paints.length])
+          car.paintOverride = story || stolen?.paint !== undefined ? null : vehiclePaints[p.paint]?.color ?? null
+          car.renderAircraftId = stolen?.airframeId
           car.decal = story ? 0 : p.decal
           car.x = x; car.z = z; car.yaw = r; car.bodyHeight = y; car.pitch = 0; car.roll = 0; car.speed = p.speed
           drawRemoteVehicle(models, car, d)
         }
-        if (!kind || kind === 'Bike' || anim === 'ride') {
+        if (!kind || kind === 'Bike' || kind === 'Scooter' || anim === 'ride') {
           const rounds = models.remaining('round')
           if (models.remaining('box') >= LOCAL_BOX_RESERVE + 30 && rounds >= localRounds + fallbackHeroRoundParts) {
             const rider = !!kind

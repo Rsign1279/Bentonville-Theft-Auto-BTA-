@@ -179,7 +179,7 @@ export class Lobby extends DurableObject<Env> {
       if (this.socketRefs.get(ws) !== a) return
       // The lobby may have been cleaned up while the token was checked.
       if (!core) return this.refuse(ws, a.conn, 'not-found')
-      const result = core.join(message.sid, a.conn, Date.now(), profile, a.busy === 1, message.map)
+      const result = core.join(message.sid, a.conn, Date.now(), profile, a.busy === 1, message.map, message.vt === 1)
       if ('error' in result) return this.refuse(ws, a.conn, result.error)
       this.socketRefs.set(ws, {conn: a.conn, pid: result.pid})
       this.flush()

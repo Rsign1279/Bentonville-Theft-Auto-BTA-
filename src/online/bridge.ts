@@ -8,6 +8,8 @@ import type {DetourStoryId} from '../systems/detour/storyCatalog'
 import type {AnimName, StoryAct, StoryLead, StoryPose, StorySnapshot, StorySnapshotBody} from './protocol'
 import type {OnlineMapId} from './mapIdentity'
 import type {AmbientSource} from './ambient'
+import type {TheftTarget} from './theft'
+export type {TheftSource, TheftTarget} from './theft'
 import type * as T from 'three'
 
 export type LocalPose = {x: number; y: number; z: number; yaw: number; vehicle: string; anim: AnimName; lead: string;
@@ -42,6 +44,11 @@ export interface GameBridge {
   toast(text: string): void
   releasePointer(): void
   ground(x: number, z: number): number
+  theft?: {
+    /** Remove the authoritative source on every peer except the winning player. */
+    removed(target: TheftTarget): void
+    cleared?(): void
+  }
   coop(): CoopContext
   /** Applies a local online preset, or restores the current offline or story look. */
   avatar?(look: LeadAppearance | null): void
@@ -64,6 +71,9 @@ export interface OnlineRuntime {
   dots(): {x: number; z: number}[]
   /** Guest-only action. The transport attaches the current story, mission, and server-recorded pose. */
   storyAction(action: 'arrive' | 'talk' | 'choose' | 'ready', step: number, choice?: number): boolean
+  nearbyTheft(x: number, z: number, range: number, accept?: (target: TheftTarget) => boolean): TheftTarget | null
+  claimTheft(target: TheftTarget): Promise<boolean>
+  restoreTheftSources(): void
   /** True while the runtime owns a lobby session, including during reconnect. */
   readonly inLobbySession: boolean
   readonly connected: boolean
