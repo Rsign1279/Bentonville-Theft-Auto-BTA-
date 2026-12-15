@@ -86,7 +86,7 @@ test('surveyed Market and museum walks retain their activity behind the existing
   }
 });
 
-test('detailed replica traffic uses nearer public approaches with the same fleet and collision checks',async()=>{
+test('the existing traffic fleet reaches the Market on surveyed roads with a repeatable reset',async()=>{
   const focus={x:1350,z:-20},data=await read('navigation/1_0.json');
   const graph=new RoadGraph({replica:true});
   graph.syncReplica(new Map([[data.id,{data}]]),focus);
@@ -96,19 +96,12 @@ test('detailed replica traffic uses nearer public approaches with the same fleet
     .map(car=>({id:car.id,x:car.x,z:car.z}));
   traffic.reset(focus.x,focus.z);
   const ordinary=locations();
-  traffic.setReplicaStreetTraffic(true);
-  traffic.reset(focus.x,focus.z);
-  const detailed=locations();
-  assert.equal(detailed.length,ordinary.length);
-  const favored=detailed.filter(car=>car.id%3===0);
-  assert.equal(favored.length,4);
-  assert.ok(favored.every(car=>Math.hypot(car.x-focus.x,car.z-focus.z)>=35&&
-    Math.hypot(car.x-focus.x,car.z-focus.z)<=96));
-  assert.ok(favored.some(car=>car.x<focus.x-35)&&favored.some(car=>car.x>focus.x+35));
-  traffic.setReplicaStreetTraffic(false);
+  assert.equal(ordinary.length,12);
+  assert.ok(ordinary.every(({x,z})=>graph.replicaRoadObservation(x,z,0,0)?.surface==='road'));
+  for(let tick=1;tick<=300;tick++)traffic.update(1/60,focus.x,focus.z,tick/60);
+  assert.ok(locations().some(car=>ordinary.some(start=>car.id===start.id&&Math.hypot(car.x-start.x,car.z-start.z)>1)));
   traffic.reset(focus.x,focus.z);
   assert.deepEqual(locations(),ordinary);
-  traffic.setReplicaStreetTraffic(true);
   traffic.setReplicaSupport(()=>44,()=>false);
   traffic.reset(focus.x,focus.z);
   assert.deepEqual(locations(),[]);

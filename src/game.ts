@@ -173,7 +173,6 @@ let replicaSafe:ReplicaSafeAreas|null=null;
 const sessionCampusAt=(x:number,z:number)=>replicaSafe?replicaSafe.campusAt(x,z):campusAt(x,z);
 const city=replica??new City(scene,graphics.software),grid=new SpatialHash(city.obstacles);
 const graph=new RoadGraph(replica?{replica:true}:undefined),traffic=new Traffic(graph),peds=new Peds(graph),wanted=new Wanted(traffic.cars,grid);
-traffic.setReplicaStreetTraffic(!graphics.legacyQuery&&(graphics.preset==='high'||graphics.preset==='ultra'));
 const replicaAircraft=replica?new ReplicaAircraftFleet(traffic.cars):null;
 const replicaParked=replica?new ReplicaParkedFleet(traffic):null;
 const rawSpawnPose=()=>replica?.spawn?{x:replica.spawn.at[0],z:replica.spawn.at[1],yaw:replica.spawn.yaw,y:replica.spawn.y}:{x:7,z:33,yaw:-Math.PI/2,y:0};
@@ -1785,7 +1784,6 @@ function action(a:string,v?:number|string){
   if(a==='resume'||a==='mapClose'){playing();return}
   if(a==='quality'&&isGraphicsPreset(v)){
     graphicsPreset=v;legacyGraphicsQuery=false;saveGraphicsPreset(v);
-    traffic.setReplicaStreetTraffic(v==='high'||v==='ultra');
     renderer.shadowMap.type=!graphics.software&&(v==='high'||v==='ultra')?T.PCFSoftShadowMap:T.PCFShadowMap;
     scene.traverseVisible(object=>{
       const mesh=object as T.Mesh;
