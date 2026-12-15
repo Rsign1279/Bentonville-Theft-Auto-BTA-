@@ -1,4 +1,4 @@
-import {rmSync, statSync} from 'node:fs';
+import {statSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {defineConfig, type Connect, type Plugin} from 'vite';
 
@@ -33,23 +33,8 @@ function replicaAssets(): Plugin {
   };
 }
 
-// The replica archive has no written redistribution permission, so public builds (Vercel, CI, or
-// BTA_PUBLIC_BUILD=1) never carry it, even if public/replica/v1 happens to exist on the build machine.
-function stripReplicaFromPublicBuild(): Plugin {
-  let out = '';
-  return {
-    name: 'strip-replica-from-public-build',
-    apply: 'build',
-    configResolved(config) { out = resolve(config.root, config.build.outDir); },
-    closeBundle() {
-      if (!process.env.VERCEL && !process.env.CI && process.env.BTA_PUBLIC_BUILD !== '1') return;
-      rmSync(resolve(out, 'replica'), {recursive: true, force: true});
-    },
-  };
-}
-
 export default defineConfig({
-  plugins: [replicaAssets(), stripReplicaFromPublicBuild()],
+  plugins: [replicaAssets()],
   build: {
     rollupOptions: {
       output: {

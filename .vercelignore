@@ -1,7 +1,6 @@
 .git
 .vercel
 .env*
-public/replica/v1
 public/replica/.replica-stage-*
 artifacts
 bentonville-racer

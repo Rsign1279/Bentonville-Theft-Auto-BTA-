@@ -5,5 +5,4 @@ artifacts/
 .capy-managed.json
 .vercel/
 .env*
-/public/replica/v1/
 /public/replica/.replica-stage-*/
