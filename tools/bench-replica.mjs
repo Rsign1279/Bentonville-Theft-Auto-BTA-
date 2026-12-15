@@ -16,11 +16,17 @@ const route=Number(process.env.REPLICA_BENCH_METRES||0);
 const sidewalkWalk=process.env.REPLICA_BENCH_SIDEWALK==='1';
 const diagnostics=process.env.REPLICA_BENCH_DIAGNOSTICS==='1';
 const browserTrace=process.env.REPLICA_BENCH_CHROMIUM_TRACE==='1';
+const observeFrames=diagnostics||browserTrace;
+const frameUploads=diagnostics&&process.env.REPLICA_BENCH_FRAME_UPLOADS==='1';
+const screenshotOrder=process.env.REPLICA_BENCH_SCREENSHOT_ORDER||'before';
 const poseMode=process.env.REPLICA_BENCH_POSE||'native';
 const fixedPose=['native','manifest'].includes(poseMode)?null:poseMode.split(',').map(Number);
 const out=resolve(process.env.OUTPUT_DIR||'artifacts/replica-performance');
 assert.ok(baselineMap==='legacy'||baselineMap==='replica','BASELINE_MAP must be legacy or replica');
 assert.ok(!sidewalkWalk||baselineMap==='replica','The sidewalk benchmark requires two replica builds');
+assert.ok(Number.isInteger(count)&&count>0,'REPLICA_BENCH_FRAMES must be a positive integer');
+assert.ok(screenshotOrder==='before'||screenshotOrder==='after',
+  'REPLICA_BENCH_SCREENSHOT_ORDER must be before or after');
 assert.ok(!fixedPose||fixedPose.length===3&&fixedPose.every(Number.isFinite),
   'REPLICA_BENCH_POSE must be native, manifest or x,z,yaw');
 await mkdir(out,{recursive:true});
@@ -35,22 +41,87 @@ const walkPose=sidewalk?[
   Math.atan2(sidewalk.b[0]-sidewalk.a[0],sidewalk.b[1]-sidewalk.a[1]),
 ]:null;
 
-const sample=(page,phase)=>page.evaluate(({count,phase,browserTrace})=>new Promise(resolve=>{
+const sample=(page,phase)=>page.evaluate(({count,phase,browserTrace,observeFrames})=>new Promise(resolve=>{
   const intervalsMs=[];
+  const trace=[];
   const start=performance.now();
   if(browserTrace)performance.mark(`replica-${phase}-start`);
   let prior=0;
   function next(t){
+    if(observeFrames)trace.push({at:t,observedAt:performance.now()});
     if(prior)intervalsMs.push(t-prior);
     prior=t;
     if(intervalsMs.length<count){requestAnimationFrame(next);return}
     const sorted=intervalsMs.toSorted((a,b)=>a-b);
     if(browserTrace)performance.mark(`replica-${phase}-finish`);
     resolve({frames:count,intervalsMs,averageMs:intervalsMs.reduce((a,b)=>a+b,0)/count,
-      p95Ms:sorted[Math.ceil(count*.95)-1],maxMs:sorted.at(-1),window:[start,performance.now()]});
+      p95Ms:sorted[Math.ceil(count*.95)-1],maxMs:sorted.at(-1),window:[start,performance.now()],
+      ...(observeFrames?{trace}:{})});
   }
   requestAnimationFrame(next);
-}),{count,phase,browserTrace});
+}),{count,phase,browserTrace,observeFrames});
+
+// Keep the unmodified before-capture benchmark as the default. A separately
+// labelled control captures after reading the scored animation intervals.
+async function captureBenchmarkImage(page,which,phase){
+  const mark=suffix=>observeFrames?page.evaluate(name=>performance.mark(name).startTime,`replica-${phase}-${suffix}`):null;
+  const startedAt=await mark('screenshot-start');
+  const tick=performance.now();
+  await page.screenshot({path:resolve(out,`${which}-${phase}.jpg`),quality:87,timeout:90_000});
+  const wallMs=performance.now()-tick;
+  const finishedAt=await mark('screenshot-finish');
+  return {wallMs,...(observeFrames?{startedAt,finishedAt}:{})};
+}
+
+async function armStationaryProbe(page,phase){
+  await page.evaluate(phase=>new Promise(resolve=>{
+    const startedAt=performance.mark(`replica-${phase}-observer-start`).startTime;
+    const frames=[];
+    let request;
+    const sample=at=>{
+      frames.push({at,observedAt:performance.now()});
+      request=requestAnimationFrame(sample);
+      if(frames.length===1)resolve();
+    };
+    request=requestAnimationFrame(sample);
+    window.replicaBenchStopStationaryProbe=()=>{
+      cancelAnimationFrame(request);
+      delete window.replicaBenchStopStationaryProbe;
+      return {startedAt,finishedAt:performance.mark(`replica-${phase}-observer-finish`).startTime,frames};
+    };
+  }),phase);
+}
+
+function intervalWindow(frames,index){
+  const {at:start}=frames[index],{at:end,observedAt}=frames[index+1];
+  return {index,ms:end-start,start,end,observedAt};
+}
+
+function longestWindows(frames){
+  return frames.slice(1).map((_,index)=>intervalWindow(frames,index)).sort((a,b)=>b.ms-a.ms).slice(0,3);
+}
+
+const uploadsByFrame=(page,frames)=>page.evaluate(frames=>window.replicaBenchUploadsByFrame(frames),frames);
+
+async function stationaryEvents(page,loop,screenshot){
+  const observer=await page.evaluate(()=>new Promise(resolve=>{
+    // Record the release from capture too. These frames are outside the sample.
+    requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(window.replicaBenchStopStationaryProbe())));
+  }));
+  assert.ok(observer.frames[0]?.observedAt<=screenshot.startedAt,'The observer started before the screenshot');
+  assert.ok(screenshotOrder==='before'?screenshot.finishedAt<=loop.window[0]:loop.window[1]<=screenshot.startedAt,
+    'The screenshot and the scored sample follow the declared order');
+  const firstFrame=intervalWindow(loop.trace,0);
+  const longestFrames=longestWindows(loop.trace);
+  return {observer,firstFrame,longestFrames,...(frameUploads?{uploadsByFrame:await uploadsByFrame(page,loop.trace)}:{}),
+    ...(diagnostics?await page.evaluate(({observer,screenshot,firstFrame,longestFrames})=>{
+    const details=window.replicaBenchEvents;
+    const expand=frame=>({...frame,...details(frame.start,frame.observedAt)});
+    return {firstFrame:expand(firstFrame),longestFrames:longestFrames.map(expand),
+      captureEvents:details(screenshot.startedAt,screenshot.finishedAt),
+      observerEvents:details(observer.startedAt,observer.finishedAt)};
+  },{observer,screenshot,firstFrame,longestFrames}):{})};
+}
 
 // In route mode both builds cover the same odometer interval. The different
 // number of animation frames between those endpoints is part of the result.
@@ -81,7 +152,7 @@ const sampleRoute=(page,metres)=>page.evaluate(({metres,diagnostics,browserTrace
   requestAnimationFrame(step);
 }),{metres,diagnostics,browserTrace});
 
-async function walkSidewalk(page){
+async function walkSidewalk(page,which){
   assert.ok(await page.evaluate(pose=>window.__game.replicaTravel(...pose),walkPose));
   const frame=(await state(page)).frames;
   await page.waitForFunction(f=>window.__game.debug().frames>=f+12,frame,{timeout:120_000});
@@ -89,17 +160,22 @@ async function walkSidewalk(page){
   assert.deepEqual([initial.x,initial.z,initial.viewYaw],walkPose);
   assert.ok(!initial.inVehicle,'The sidewalk sample must start on foot');
   await page.keyboard.down('w');
+  let walk;
   try {
-    const walk=await page.evaluate(({pose,metres})=>new Promise((resolve,reject)=>{
+    walk=await page.evaluate(({pose,metres,observeFrames,browserTrace})=>new Promise((resolve,reject)=>{
       const intervalsMs=[];
+      const trace=[];
       const [startX,startZ,yaw]=pose;
       const alongX=Math.sin(yaw),alongZ=Math.cos(yaw);
       const started=performance.now();
+      if(browserTrace)performance.mark('replica-sidewalk-start');
       let prior,maxCrossTrack=0;
       function step(now){
         if(prior!==undefined)intervalsMs.push(now-prior);
         prior=now;
         const here=window.__game.debug();
+        if(observeFrames)trace.push({at:now,observedAt:performance.now(),frame:here.frames,
+          simulationSeconds:here.simulationSeconds,draws:here.draws,triangles:here.triangles});
         if(here.inVehicle||here.screen!=='playing'){
           reject(new Error('The sidewalk sample must stay in on-foot gameplay'));
           return;
@@ -109,19 +185,24 @@ async function walkSidewalk(page){
         maxCrossTrack=Math.max(maxCrossTrack,Math.abs(x*alongZ-z*alongX));
         if(progress>=metres){
           const sorted=intervalsMs.toSorted((a,b)=>a-b);
+          if(browserTrace)performance.mark('replica-sidewalk-finish');
           resolve({frames:intervalsMs.length,intervalsMs,metres:progress,maxCrossTrack,
             start:[startX,startZ],end:[here.x,here.z],draws:here.draws,triangles:here.triangles,
             averageMs:intervalsMs.reduce((total,ms)=>total+ms,0)/intervalsMs.length,
-            p95Ms:sorted[Math.ceil(sorted.length*.95)-1],maxMs:sorted.at(-1)});
+            p95Ms:sorted[Math.ceil(sorted.length*.95)-1],maxMs:sorted.at(-1),
+            ...(observeFrames?{trace,window:[started,performance.now()]}:{})});
         }else if(now-started>45_000)reject(new Error(`Keyboard walk stopped ${progress.toFixed(2)} m from its start`));
         else requestAnimationFrame(step);
       }
       requestAnimationFrame(step);
-    }),{pose:walkPose,metres:walkMetres});
-    assert.ok(walk.frames>30&&walk.maxCrossTrack<1.5,
-      `Keyboard walk stayed ${walk.maxCrossTrack.toFixed(2)} m from the sidewalk test line across ${walk.frames} frames`);
-    return walk;
+    }),{pose:walkPose,metres:walkMetres,observeFrames,browserTrace});
   }finally{await page.keyboard.up('w');}
+  if(frameUploads)walk.uploadsByFrame=await uploadsByFrame(page,walk.trace);
+  const valid=walk.frames>30&&walk.maxCrossTrack<1.5;
+  if(!valid)await writeFile(resolve(out,`${which}-sidewalk-rejected.json`),JSON.stringify(walk,null,2));
+  assert.ok(valid,
+    `Keyboard walk stayed ${walk.maxCrossTrack.toFixed(2)} m from the sidewalk test line across ${walk.frames} frames`);
+  return walk;
 }
 
 async function cpuCounters(){
@@ -142,7 +223,7 @@ async function startChromiumTrace(page){
   await session.send('Profiler.enable');
   await session.send('Profiler.setSamplingInterval',{interval:1000});
   await session.send('Tracing.start',{transferMode:'ReturnAsStream',categories:
-    'blink.user_timing,devtools.timeline,gpu,benchmark,cc,v8,disabled-by-default-v8.gc'});
+    'blink.user_timing,devtools.timeline,gpu,benchmark,cc,viz,v8,disabled-by-default-v8.gc'});
   await session.send('Profiler.start');
   return async which=>{
     const { profile }=await session.send('Profiler.stop');
@@ -165,12 +246,25 @@ async function startChromiumTrace(page){
 }
 
 async function observeStalls(page){
-  await page.addInitScript(()=>{
-    const tasks=[],graphics=[],uploads=[];
+  await page.addInitScript(trackFrames=>{
+    const tasks=[],animationFrames=[],graphics=[],uploads=[];
+    function uploadBytes(name,args){
+      const data=args[name==='bufferData'?1:2];
+      if(typeof data==='number')return data;
+      if(!data||typeof data.byteLength!=='number')return 0;
+      const unit=data.BYTES_PER_ELEMENT??1;
+      return args[4]>0?args[4]*unit:Math.max(0,data.byteLength-(args[3]??0)*unit);
+    }
     if(PerformanceObserver.supportedEntryTypes.includes('longtask')){
       new PerformanceObserver(list=>{
         for(const entry of list.getEntries())tasks.push({at:entry.startTime,ms:entry.duration});
       }).observe({type:'longtask',buffered:true});
+    }
+    if(PerformanceObserver.supportedEntryTypes.includes('long-animation-frame')){
+      new PerformanceObserver(list=>{
+        for(const entry of list.getEntries())animationFrames.push({at:entry.startTime,ms:entry.duration,
+          renderStart:entry.renderStart,styleAndLayoutStart:entry.styleAndLayoutStart,blockingDuration:entry.blockingDuration});
+      }).observe({type:'long-animation-frame',buffered:true});
     }
     for(const Context of [WebGLRenderingContext,WebGL2RenderingContext]){
       const shaderNames=new WeakMap();
@@ -203,13 +297,33 @@ async function observeStalls(page){
         if(!call)continue;
         Context.prototype[name]=function(...args){
           const at=performance.now(),value=Reflect.apply(call,this,args);
-          uploads.push({name,at,ms:performance.now()-at});
+          const ms=performance.now()-at;
+          if(trackFrames&&(name==='bufferData'||name==='bufferSubData')){
+            const kind=args[0]===this.ELEMENT_ARRAY_BUFFER?'indices':args[0]===this.ARRAY_BUFFER?'vertices':'other';
+            uploads.push({name,at,ms,kind,bytes:uploadBytes(name,args)});
+          }else uploads.push({name,at,ms});
           return value;
         };
       }
     }
+    if(trackFrames)window.replicaBenchUploadsByFrame=frames=>{
+      let next=0;
+      return frames.slice(1).map((right,index)=>{
+        const left=frames[index],buckets={};
+        while(next<uploads.length&&uploads[next].at<left.observedAt)next++;
+        while(next<uploads.length&&uploads[next].at<right.observedAt){
+          const event=uploads[next++];
+          const entry=buckets[event.kind??'texture']??={calls:0,bytes:0,submitMs:0};
+          entry.calls++;
+          entry.bytes+=event.bytes??0;
+          entry.submitMs+=event.ms;
+        }
+        return {index,intervalMs:right.at-left.at,uploads:buckets};
+      });
+    };
     window.replicaBenchEvents=(start,end)=>({
       tasks:tasks.filter(event=>event.at<end&&event.at+event.ms>=start),
+      animationFrames:animationFrames.filter(event=>event.at<end&&event.at+event.ms>=start),
       graphics:graphics.filter(event=>event.at<end&&event.at+event.ms>=start),
       uploads:uploads.filter(event=>event.at<end&&event.at+event.ms>=start).reduce((summary,event)=>{
         const info=summary[event.name]??={calls:0,totalMs:0,maxMs:0,peakAt:0};
@@ -222,7 +336,7 @@ async function observeStalls(page){
         .filter(entry=>entry.startTime<end&&entry.responseEnd>=start)
         .map(entry=>({path:new URL(entry.name).pathname,at:entry.startTime,ms:entry.duration,bytes:entry.transferSize})),
     });
-  });
+  },frameUploads);
 }
 
 async function compare(browser,which,url,map){
@@ -233,7 +347,9 @@ async function compare(browser,which,url,map){
   page.on('pageerror',error=>errors.push(error.message));
   page.on('request',request=>{
     const {pathname}=new URL(request.url());
-    if(/\/(?:vehicles|characters|ortho-detail)\//.test(pathname))richAssetRequests.push(pathname);
+    if(/\/(?:vehicles|characters|ortho-detail)\//.test(pathname)||
+      /\/replica\/v1\/(?:architecture|parcels)\//.test(pathname)||
+      /\/assets\/meshopt_decoder[.-]/.test(pathname))richAssetRequests.push(pathname);
   });
     page.on('console',message=>{
       if(message.type()==='error'&&/THREE\.WebGLProgram|GLSL|Shader Error/i.test(message.text()))errors.push(message.text());
@@ -258,10 +374,14 @@ async function compare(browser,which,url,map){
     const read=async name=>{
       const first=(await state(page)).frames;
       await page.waitForFunction(f=>window.__game.debug().frames>=f+12,first,{timeout:120_000});
-      await page.screenshot({path:resolve(out,`${which}-${name}.jpg`),quality:87,timeout:90_000});
+      if(observeFrames)await armStationaryProbe(page,name);
+      let screenshot=screenshotOrder==='before'?await captureBenchmarkImage(page,which,name):null;
       const loop=await sample(page,name);
       const {draws,triangles,adapter,graphicsPreset,softwareRenderer,width,height,x,z,viewYaw,renderTiming}=await state(page);
-      return {...loop,draws,triangles,adapter,graphicsPreset,softwareRenderer,width,height,pose:[x,z,viewYaw],renderTiming};
+      screenshot??=await captureBenchmarkImage(page,which,name);
+      const timeline=observeFrames?await stationaryEvents(page,loop,screenshot):null;
+      return {...loop,draws,triangles,adapter,graphicsPreset,softwareRenderer,width,height,pose:[x,z,viewYaw],renderTiming,
+        screenshot,...(timeline?{timeline}:{})};
     };
     if(isReplica&&poseMode!=='native'){
       // Same camera on both builds: the manifest spawn or a supplied second pose.
@@ -284,7 +404,7 @@ async function compare(browser,which,url,map){
       walk.diagnostics={...await page.evaluate(([start,end])=>window.replicaBenchEvents(start,end),walk.window),
         residentBefore:walkResident,residentAfter:isReplica?await residency():null};
     }
-    const keyboardWalk=walkPose?await walkSidewalk(page):null;
+    const keyboardWalk=walkPose?await walkSidewalk(page,which):null;
     if(isReplica&&walk.graphicsPreset==='low')assert.equal(richAssetRequests.length,0,'Low skips rich replica assets');
     if(isReplica){
       const position=await page.evaluate(()=>window.__game.replicaProof());
@@ -322,7 +442,8 @@ async function compare(browser,which,url,map){
         inputToMeasuredRoute:window.replicaBenchEvents(first,measured),
         longestFrames:windows.map(frame=>({...frame,...window.replicaBenchEvents(frame.start,frame.end)})),
       }),{first:firstThrottle,measured:drive.window[0],windows});
-      drive.diagnostics={...events,...phases,cpu,residentBefore,residentAfter:isReplica?await residency():null};
+      drive.diagnostics={...events,...phases,cpu,residentBefore,residentAfter:isReplica?await residency():null,
+        ...(frameUploads?{uploadsByFrame:await uploadsByFrame(page,drive.trace)}:{})};
     }
     await stopChromiumTrace?.(which);
     if(route)await page.screenshot({path:resolve(out,`${which}-driving.jpg`),quality:87,timeout:90_000});
@@ -340,11 +461,17 @@ try{
     replica:()=>compare(browser,'after',after,'replica'),
   };
   const results={
-    renderer:mode,preset,viewport,baselineMap,poseMode,order:candidateFirst?'candidate-first':'baseline-first',
+    renderer:mode,preset,viewport,baselineMap,poseMode,screenshotOrder,order:candidateFirst?'candidate-first':'baseline-first',
     ...(route?{routeMetres:route}:{}),
     ...(walkPose?{sidewalkRoute:{tile:'0_-1',id:12289,pose:walkPose,metres:walkMetres}}:{}),
   };
-  for(const key of candidateFirst?['replica','baseline']:['baseline','replica'])results[key]=await tests[key]();
+  for(const key of candidateFirst?['replica','baseline']:['baseline','replica']){
+    try{results[key]=await tests[key]();}
+    catch(error){
+      await writeFile(resolve(out,'partial-results.json'),JSON.stringify(results,null,2));
+      throw error;
+    }
+  }
   assert.equal(results.baseline.walk.adapter,results.replica.walk.adapter);
   if(walkPose){
     const {baseline,replica}=results;

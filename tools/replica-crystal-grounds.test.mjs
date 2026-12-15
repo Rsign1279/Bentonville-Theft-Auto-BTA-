@@ -12,7 +12,7 @@ const {outputFiles:[bundle]} = await build({
     build.onResolve({filter:/^three$/},()=>({path:import.meta.resolve('three'),external:true}));
   }}],
 });
-const {prepareReplicaCrystalExteriors,pathEdgeStrips} = await import(
+const {prepareReplicaCrystalExteriors,setReplicaCrystalDetail,pathEdgeStrips} = await import(
   'data:text/javascript;base64,'+Buffer.from(bundle.contents).toString('base64'));
 
 function site() {
@@ -67,4 +67,31 @@ test('detailed grounds add boulders, clumps, curb lines and stay hidden on Low',
   assert.ok(scene.getObjectByName(names[0]).count>5);
   const boulders=scene.getObjectByName(names[0]);
   assert.equal(boulders.parent.parent.visible,true);
+});
+
+test('rich meadow relief uses one packed sample while the compact lawn keeps its material and geometry',()=>{
+  const {scene,lawn}=site(), geometry=lawn.geometry;
+  prepareReplicaCrystalExteriors(scene,false);
+  const material=lawn.material;
+  const compile=mesh=>{
+    const shader={vertexShader:ShaderLib.standard.vertexShader,fragmentShader:ShaderLib.standard.fragmentShader,uniforms:{}};
+    mesh.material.onBeforeCompile(shader);
+    return shader;
+  };
+  const low=compile(lawn);
+  assert.doesNotMatch(low.fragmentShader,/museumBladeMap|meadowSlope/);
+  setReplicaCrystalDetail(scene,true);
+  const rich=compile(lawn);
+  const bladeMap=rich.uniforms.museumBladeMap.value;
+  assert.equal(bladeMap.image.width,256);
+  assert.equal((rich.fragmentShader.match(/texture2D\(museumBladeMap/g)??[]).length,1);
+  assert.match(rich.fragmentShader,/packedBlades\.gb/);
+  assert.match(rich.fragmentShader,/reflectedLight\.indirectDiffuse\*=meadowCavity/);
+  const path=scene.getObjectByName('Limestone finish on mapped Crystal Bridges paths');
+  assert.match(compile(path).fragmentShader,/limestoneSlope/);
+  assert.equal(path.material.map.image.width,128);
+  assert.equal(lawn.material,material);
+  assert.equal(lawn.geometry,geometry);
+  setReplicaCrystalDetail(scene,false);
+  assert.equal(compile(lawn).fragmentShader,low.fragmentShader);
 });

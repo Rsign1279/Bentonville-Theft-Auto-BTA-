@@ -7,14 +7,18 @@ import {
 } from 'three';
 import { treeAlphaCut, replicaOpenTreeAtlas, replicaTreeAtlas, replicaTreeBarkNormal, treeAtlasColumns, treeAtlasRows } from './replicaTreeAtlas';
 import { treeRandom, treeSpecies, woodlandScaffolds, woodlandSpecimens } from './replicaTreeCrown';
+import type { Navigation } from './BentonvilleStream';
 
-export type NaturalFoliageOptions = { natural: true; software?: boolean; detailed?: boolean; far?: boolean; contactShadows?: boolean };
+type StreetEdges = Pick<Navigation,'sidewalks'|'roads'>;
+export type NaturalFoliageOptions = { natural: true; software?: boolean; detailed?: boolean; far?: boolean; contactShadows?: boolean; streetEdges?: StreetEdges };
 export type CampusShrub = {
   x: number; y: number; z: number;
   width: number; height: number; depth: number; color: number;
 };
-type Plant = { transform: Matrix4; x: number; y: number; z: number; species: number; seed: number; detail: number };
-type Cell = { plants: Plant[]; bounds: Sphere; richBounds: Sphere; accepted: boolean };
+type Plant = { transform: Matrix4; x: number; y: number; z: number; species: number; seed: number; detail: number;
+  compactBounds: Sphere; compactVisible: boolean };
+type Cell = { plants: Plant[]; bounds: Sphere; richBounds: Sphere; accepted: boolean;
+  compactEdge: boolean; compactHidden: boolean };
 const tau = Math.PI * 2;
 const localPos = new Vector3(), localScale = new Vector3(), worldPos = new Vector3();
 const localRotation = new Quaternion(), tileRelative = new Matrix4(), copyMatrix = new Matrix4();
@@ -38,20 +42,24 @@ class TreeGeometry {
   }
 
   spray(x: number, y: number, z: number, width: number, height: number, azimuth: number, pitch: number,
-    species: number, weight: number, folded: boolean, bakedUv = true, fullTree = false) {
+    species: number, weight: number, folded: boolean, bakedUv = true, fullTree = false, terminal = false, sheet = fullTree ? 2 : 1) {
     const ax = Math.cos(azimuth), az = Math.sin(azimuth), sin = Math.sin(pitch), cos = Math.cos(pitch);
     const sideX = -az * sin, sideZ = ax * sin;
     const columns = folded ? [-.5, 0, .5] : [-.5, .5];
     const start = this.positions.length / 3;
     for (const u of columns) {
       for (const v of [-.5, .5]) {
-        const bend = folded ? (.5 - Math.abs(u)) * .21 * Math.min(height, width) : 0;
+        const bend = folded ? (.5 - Math.abs(u)) * (terminal ? .48 : .21) * Math.min(height, width) : 0;
         const tx = .067 + (.5 + u) * .866, ty = .067 + (.5 + v) * .866;
-        normal.set(-az * .36 + ax * .46 * u, .81 + v * .15, ax * .36 + az * .46 * u).normalize();
-        this.vertex(x + ax * u * width + sideX * v * height - az * bend,
-          y + cos * v * height - sin * bend, z + az * u * width + sideZ * v * height + ax * bend,
+        const cross = u * width * (terminal ? .93 + v * .23 : 1);
+        const incline = v * height + (terminal ? u * width * .13 : 0);
+        normal.set(-az * .36 + ax * .46 * u, .81 + v * .15, ax * .36 + az * .46 * u);
+        if (terminal) normal.addScaledVector(spread.set(x, y - .43, z), .52);
+        normal.normalize();
+        this.vertex(x + ax * cross + sideX * incline - az * bend,
+          y + cos * incline - sin * bend, z + az * cross + sideZ * incline + ax * bend,
           normal.x, normal.y, normal.z, bakedUv ? (species + tx) / treeAtlasColumns : tx,
-          bakedUv ? ty / treeAtlasRows : ty, weight, fullTree ? 2 : 1);
+          bakedUv ? ty / treeAtlasRows : ty, weight, sheet);
       }
     }
     for (let i = 0; i < columns.length - 1; i++) {
@@ -77,6 +85,28 @@ class TreeGeometry {
     const index = cylinder.getIndex()!;
     for (let i = 0; i < index.count; i++) this.indices.push(start + index.getX(i));
     cylinder.dispose();
+  }
+
+  trunk(spine: readonly Vector3[], radii: readonly number[], phase: number) {
+    const sides = 7, peak = spine[spine.length - 1].y;
+    const start = this.positions.length / 3;
+    for (const [ring, center] of spine.entries()) {
+      spread.copy(spine[Math.min(spine.length - 1, ring + 1)]).sub(spine[Math.max(0, ring - 1)]).normalize();
+      localRotation.setFromUnitVectors(vertical, spread);
+      for (let i = 0; i <= sides; i++) {
+        const angle = i * tau / sides;
+        const fluting = .085 * Math.cos(3 * angle + phase) + .049 * Math.sin(2 * angle - phase);
+        const radius = radii[ring] * (1 + fluting * (ring === 0 ? 2.1 : 1));
+        normal.set(Math.sin(angle), .075, Math.cos(angle)).applyQuaternion(localRotation).normalize();
+        worldPos.set(Math.sin(angle) * radius, 0, Math.cos(angle) * radius).applyQuaternion(localRotation).add(center);
+        this.vertex(worldPos.x, worldPos.y, worldPos.z, normal.x, normal.y, normal.z,
+          (.06 + i / sides * .89) / treeAtlasColumns, (3.06 + Math.max(0, center.y) / peak * .89) / treeAtlasRows, 0, 0);
+      }
+    }
+    for (let row = 0; row < spine.length - 1; row++) for (let side = 0; side < sides; side++) {
+      const a = start + row * (sides + 1) + side, b = a + sides + 1;
+      this.indices.push(a, a + 1, b, a + 1, b + 1, b);
+    }
   }
 
   build() {
@@ -133,10 +163,7 @@ function fullWoodlandGeometry(species: number) {
   const fork=new Vector3(leanX*.19,dogwood?.28:.39,leanZ*.22);
   const upper=new Vector3(leanX*.64,evergreen?.72:.66,leanZ*.67);
   const leader=new Vector3(leanX,form.height,leanZ);
-  geometry.branch(ground,lower,form.trunk*1.25,form.trunk*.78,8);
-  geometry.branch(lower,fork,form.trunk*.79,form.trunk*.64,8);
-  geometry.branch(fork,upper,form.trunk*.65,form.trunk*.39,7);
-  geometry.branch(upper,leader,form.trunk*.40,.013,6);
+  geometry.trunk([ground,lower,fork,upper,leader], [form.trunk*1.25,form.trunk*.79,form.trunk*.65,form.trunk*.40,.013], species*1.19);
   for(let i=0;i<4;i++){
     const angle=i*tau/4+roots()*.49;
     const flare=new Vector3(Math.cos(angle)*form.trunk*2.0,.004,Math.sin(angle)*form.trunk*2.0);
@@ -158,18 +185,27 @@ function fullWoodlandGeometry(species: number) {
         geometry.branch(elbow,offshoot,thickness*.47,.004,3);
       }
     }
-    // Lateral sprays overlap in plumes. Interleaved steeper tips fill gaps in
-    // side views without the aligned, nearly vertical strips of crossed cards.
+    // Smaller leafy branchlets occupy offset layers around the bough. No
+    // large polygon wraps a lobe or crosses from one branchlet to another.
+    const angle=azimuth+(rng()-.5)*.70;
+    const clearance=Math.max(0,.67-y);
+    const center=new Vector3(x*(1-.30*clearance),y+.21*clearance,z*(1-.30*clearance));
+    const widthBase=dogwood||species===0?1.47:1.40;
+    const aspect=dogwood?1.03:evergreen?.84:1.00;
     for(let j=0;j<6;j++){
-      const angle=azimuth+(j-2.5)*1.12+(rng()-.5)*.50;
-      const distance=spread*(.24+.61*rng());
-      const size=spread*(1.45+rng()*.89);
-      const cy=y+(rng()-.52)*depth*1.44;
-      const tilt=(j%2?1:-1)*((j<4?.92:.30)+rng()*.54);
-      const wind=.48+rng()*.52;
-      geometry.spray(x+Math.cos(angle)*distance,cy,z+Math.sin(angle)*distance,
-        size,size*(evergreen?.70:dogwood?.88:1.00),angle,tilt,species,wind,j===0||j===3);
+      const facing=angle+j*2.39996323+(rng()-.5)*.46;
+      const distance=spread*(.22+.77*rng());
+      const width=spread*(widthBase+rng()*.69);
+      const height=width*aspect;
+      const cy=center.y+depth*((j%3-1)*.67+(rng()-.5)*.64);
+      const tilt=(j%2?1:-1)*((j%3===0?.36:.96)+rng()*.53);
+      geometry.spray(center.x+Math.cos(facing)*distance,cy,center.z+Math.sin(facing)*distance,
+        width,height,facing,tilt,species,.51+rng()*.46,false,true,false,false,3);
     }
+    const size=spread*(.63+rng()*.28);
+    geometry.spray(center.x+Math.cos(angle)*spread*.92,center.y+depth*.33,center.z+Math.sin(angle)*spread*.92,
+      size,size*(evergreen?.79:dogwood?.88:1.00),angle+(rng()-.50)*.92,(i%2?1:-1)*(.49+rng()*.73),
+      species,.91,true,true,false,!dogwood);
   }
   return geometry.build();
 }
@@ -209,7 +245,7 @@ export function woodlandMiddleGeometry(rich = false) {
 }
 
 function plantShader(time: {value: number}, kind: 'detail' | 'crossed' | 'impostor', rich: boolean, hasNormal = false,
-  spreadCrown = true, openAtlas?: Texture) {
+  spreadCrown = true, openAtlas?: Texture, streetPruning = false) {
   return (shader: WebGLProgramParametersWithUniforms) => {
     shader.uniforms.replicaWindTime = time;
     if (openAtlas) shader.uniforms.replicaOpenLeaves = {value:openAtlas};
@@ -217,6 +253,7 @@ function plantShader(time: {value: number}, kind: 'detail' | 'crossed' | 'impost
       attribute float treeFlex;
       attribute float treeSheet;
       uniform float replicaWindTime;
+      ${streetPruning ? 'attribute float plantHeadroom;' : ''}
       ${kind === 'detail' ? '' : 'attribute float plantSpecies;'}
       ${hasNormal ? 'varying float woodlandBark;' : ''}
       ${openAtlas ? 'varying float woodlandLeaf; varying float woodlandHeight; varying float woodlandProximity;' : ''}`)
@@ -234,16 +271,39 @@ function plantShader(time: {value: number}, kind: 'detail' | 'crossed' | 'impost
           float foliage = step(.35, treeFlex);
           transformed.xz *= mix(vec2(1.0), crownWidth * (.94 + pattern * vec2(.25,.17)), foliage);
           transformed.xz += (pattern - .5) * .22 * position.y * position.y;
+          ${streetPruning ? `
+            if (plantHeadroom > 0.0) {
+              float headroom = min(.61, plantHeadroom / length(instanceMatrix[1].xyz));
+              float rootRadius = length(position.xz);
+              float branchTip = smoothstep(.17,.34,rootRadius) * smoothstep(.22,.37,position.y);
+              float crownTrim = max(foliage,branchTip*.79);
+              float lowerCrown = 1.0 - smoothstep(headroom,headroom+.23,position.y);
+              float lift = min(.22,max(0.,headroom-position.y)*.94);
+              transformed.y += lift * crownTrim;
+              float lowerSpread = clamp(plantHeadroom/2.9,0.,1.) * lowerCrown * crownTrim;
+              float boughCurve = .16 + .07 * sin(dot(position.xz,vec2(7.2,4.9))+pattern.x*4.);
+              transformed.xz *= 1.0 - lowerSpread * boughCurve;
+            }` : ''}
           ${kind === 'crossed' ? `
+            // Slightly open and twist individual silhouettes while the trunk
+            // and surveyed placement stay aligned between the distance bands.
+            float maturity = fract(dot(pattern,vec2(31.47,79.27)));
+            float upperCrown = smoothstep(.42,.97,position.y);
+            vec2 radial = transformed.xz;
+            float twist = (maturity - .5) * upperCrown * .40;
+            transformed.xz += vec2(-radial.y,radial.x) * twist * foliage;
+            transformed.y += (pattern.x - .50) * upperCrown * .11 * foliage;
             if (plantSpecies > 2.5) {
               bool cedar = plantSpecies < 3.5;
               float treeHeight = clamp(position.y,0.0,1.0);
-              transformed.xz *= mix(1.0, cedar ? 1.15 - .54 * smoothstep(.40,1.08,position.y) : .86, foliage);
+              float needleTiers = cedar ? 1.17 - .54 * smoothstep(.40,1.08,position.y) : .92 - .12 * sin(treeHeight * 11.0);
+              transformed.xz *= mix(1.0, needleTiers, foliage);
               transformed.y *= cedar ? .64 + .34 * treeHeight : 1.29 - .25 * treeHeight;
             } else if (plantSpecies > 1.5) {
               transformed.y *= .77 + .08 * smoothstep(.16,.77,position.y);
+              transformed.xz *= mix(1.0, 1.04 - .16 * upperCrown, foliage);
             } else if (plantSpecies > .5) {
-              transformed.xz *= mix(1.0,.87,foliage);
+              transformed.xz *= mix(1.0,.92 - .09 * upperCrown,foliage);
             }` : ''}
         ` : ''}
       #endif`);
@@ -291,7 +351,7 @@ function plantShader(time: {value: number}, kind: 'detail' | 'crossed' | 'impost
         .replace('#include <map_fragment>', `diffuseColor *= texture2D(replicaOpenLeaves, vMapUv);
           // Direct light reaches outer branches first. The inner forks stay
           // darker without turning every lower leaf into a black silhouette.
-          float crownExposure = mix(.72, 1.08, smoothstep(.28,.98,woodlandHeight));
+          float crownExposure = mix(.77, 1.11, smoothstep(.28,.98,woodlandHeight));
           ${kind === 'impostor' || !spreadCrown ? '' : 'crownExposure *= mix(.76, 1.11, smoothstep(.18, .86, woodlandProximity));'}
           diffuseColor.rgb *= mix(1.0, crownExposure, woodlandLeaf);`)
         .replace('#include <opaque_fragment>', `
@@ -309,6 +369,12 @@ function plantShader(time: {value: number}, kind: 'detail' | 'crossed' | 'impost
             vec3 transmitted = tissue * back * (.17 + .25 * towardSun * towardSun);
             vec3 limit = reflectedLight.indirectDiffuse * 1.35 + reflectedLight.directDiffuse * .38;
             outgoingLight += min(transmitted, limit) * woodlandLeaf;
+            ${kind === 'detail' ? `
+              // Some daylight scatters back through the small shaded leaves
+              // from nearby foliage and the ground below the crown.
+              float leafBounce = clamp(dot(directionalLights[0].color,vec3(.2126,.7152,.0722))*.21,0.0,.26);
+              outgoingLight += diffuseColor.rgb * vec3(.87,1.,.71) * leafBounce * mix(.19,1.,woodlandLeaf);
+            ` : ''}
             #endif
           ` : ''}
           #include <opaque_fragment>`);
@@ -339,14 +405,15 @@ function plantShader(time: {value: number}, kind: 'detail' | 'crossed' | 'impost
 }
 
 function newPool(scene: Group, geometry: BufferGeometry, atlas: Texture, capacity: number,
-  kind: 'detail' | 'crossed' | 'impostor', rich: boolean, time: {value: number}, bark: Texture | null = null, shadows = false, spreadCrown = true) {
+  kind: 'detail' | 'crossed' | 'impostor', rich: boolean, time: {value: number}, bark: Texture | null = null, shadows = false, spreadCrown = true,
+  streetPruning = false) {
   const openAtlas=rich ? replicaOpenTreeAtlas() : undefined;
   const opts = {map: atlas, side: DoubleSide, alphaTest: openAtlas ? treeAlphaCut : rich ? .37 : .43};
   const material = bark ? new MeshStandardMaterial({...opts, normalMap: bark, roughness: .92}) : new MeshLambertMaterial(opts);
   if(openAtlas)material.addEventListener('dispose',()=>openAtlas.dispose());
-  const bind = plantShader(time, kind, rich, Boolean(bark), spreadCrown, openAtlas);
+  const bind = plantShader(time, kind, rich, Boolean(bark), spreadCrown, openAtlas, streetPruning);
   material.onBeforeCompile = bind;
-  const programKey = () => `replica-woodland-${kind}-${rich}-${Boolean(bark)}-${spreadCrown}-${Boolean(openAtlas)}`;
+  const programKey = () => `replica-woodland-${kind}-${rich}-${Boolean(bark)}-${spreadCrown}-${Boolean(openAtlas)}${streetPruning?':walk-clearance':''}`;
   material.customProgramCacheKey = programKey;
   const mesh = new InstancedMesh(geometry, material, capacity);
   mesh.name = `Replica trees ${kind}`;
@@ -357,11 +424,12 @@ function newPool(scene: Group, geometry: BufferGeometry, atlas: Texture, capacit
   mesh.instanceColor = new InstancedBufferAttribute(new Float32Array(capacity * 3), 3).setUsage(DynamicDrawUsage);
   mesh.renderOrder = 6;
   if (kind !== 'detail') geometry.setAttribute('plantSpecies', new InstancedBufferAttribute(new Float32Array(capacity), 1).setUsage(DynamicDrawUsage));
+  if (streetPruning) geometry.setAttribute('plantHeadroom',new InstancedBufferAttribute(new Float32Array(capacity),1).setUsage(DynamicDrawUsage));
   if (shadows) {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     const depth = new MeshDepthMaterial({...opts, depthPacking: RGBADepthPacking});
-    depth.onBeforeCompile = plantShader(time, kind, rich, false, spreadCrown, openAtlas);
+    depth.onBeforeCompile = plantShader(time, kind, rich, false, spreadCrown, openAtlas, streetPruning);
     depth.customProgramCacheKey = () => `${programKey()}-depth`;
     mesh.customDepthMaterial = depth;
     geometry.addEventListener('dispose', () => depth.dispose());
@@ -454,6 +522,46 @@ function logicalSpecies(name:string,seed:number,far:boolean){
 
 const windowFar=256, windowNear=48;
 
+function streetCanopyHeadroom({sidewalks,roads}:StreetEdges) {
+  type Segment={x:number;z:number;dx:number;dz:number;lengthSquared:number;width:number;clearance:number;near:number;far:number};
+  const size=24, cells=new Map<string,Segment[]>();
+  const add=({a,b,width}:Navigation['sidewalks'][number]|Navigation['roads'][number], clearance:number, near:number, far:number)=>{
+    const [x,z]=a, dx=b[0]-x, dz=b[1]-z;
+    const lengthSquared=dx*dx+dz*dz;
+    if(lengthSquared<.001)return;
+    const halfWidth=width*.5, padding=halfWidth+far;
+    const segment={x,z,dx,dz,lengthSquared,width:halfWidth,clearance,near,far};
+    for(let ix=Math.floor((Math.min(x,b[0])-padding)/size);ix<=Math.floor((Math.max(x,b[0])+padding)/size);ix++){
+      for(let iz=Math.floor((Math.min(z,b[1])-padding)/size);iz<=Math.floor((Math.max(z,b[1])+padding)/size);iz++){
+        const key=`${ix}:${iz}`, cell=cells.get(key);
+        if(cell)cell.push(segment);
+        else cells.set(key,[segment]);
+      }
+    }
+  };
+  for(const walk of sidewalks)if(walk.kind==='sidewalk')add(walk,2.88,3.2,5.7);
+  // Some residential blocks have mapped road surfaces but no surveyed walk.
+  // Keep a lower, gradually thinning clearance across those street verges.
+  for(const road of roads)if(road.kind==='residential'||road.kind==='living_street')add(road,2.62,7.9,10.1);
+  if(!cells.size)return undefined;
+  const known=new WeakMap<Plant,number>();
+  return (plant:Plant)=>{
+    const cached=known.get(plant);
+    if(cached!==undefined)return cached;
+    let height=0;
+    const key=`${Math.floor(plant.x/size)}:${Math.floor(plant.z/size)}`;
+    for(const segment of cells.get(key)??[]){
+      const x=plant.x-segment.x, z=plant.z-segment.z;
+      const t=Math.max(0,Math.min(1,(x*segment.dx+z*segment.dz)/segment.lengthSquared));
+      const edge=Math.hypot(x-t*segment.dx,z-t*segment.dz)-segment.width;
+      const weight=Math.max(0,Math.min(1,(segment.far-edge)/(segment.far-segment.near)));
+      height=Math.max(height,segment.clearance*weight*weight*(3-2*weight));
+    }
+    known.set(plant,height);
+    return height;
+  };
+}
+
 export class ReplicaNaturalFoliage {
   private readonly time={value:0};
   private readonly cells: Cell[];
@@ -470,13 +578,17 @@ export class ReplicaNaturalFoliage {
   private readonly bark: Texture|null;
   private readonly counts: readonly number[];
   private readonly total: number;
+  private readonly streetEdges?: StreetEdges;
+  private streetHeadroom?: (plant:Plant)=>number;
   private software: boolean;
+  private compactView?: Frustum;
 
   constructor(private readonly scene: Group, sources: readonly InstancedMesh[], options: NaturalFoliageOptions,
     private readonly campusShrubs: readonly CampusShrub[] = []) {
     this.far = !!options.far;
     this.actualSoftware = !!options.software;
     this.software = this.actualSoftware && !options.detailed;
+    this.streetEdges=options.streetEdges;
     this.atlas = replicaTreeAtlas(this.software ? 1 : 2);
     const inverse=scene.matrixWorld.clone().invert();
     const yawMatrix=new Matrix4();
@@ -506,9 +618,10 @@ export class ReplicaNaturalFoliage {
         const {x,y,z}=bounding, key=`${Math.floor(x/width)}:${Math.floor(z/width)}`;
         const seed=(Math.imul(Math.round(x*5),734593)^Math.imul(Math.round(z*5),58337))>>>0;
         const species=logicalSpecies(source.name,seed,this.far);
-        const cell=buckets.get(key)??{plants:[],bounds:new Sphere(),richBounds:new Sphere(),accepted:false};
+        const cell=buckets.get(key)??{plants:[],bounds:new Sphere(),richBounds:new Sphere(),accepted:false,
+          compactEdge:false,compactHidden:false};
         transform.multiply(yawMatrix.makeRotationY((seed%977)*tau/977));
-        cell.plants.push({transform,x,y,z,species,seed,detail:-1});
+        cell.plants.push({transform,x,y,z,species,seed,detail:-1,compactBounds:new Sphere(bounding.clone()),compactVisible:true});
         buckets.set(key,cell);
         counts[species]++;
         total++;
@@ -520,6 +633,7 @@ export class ReplicaNaturalFoliage {
     for(const material of originalMaterials)material.dispose();
     for(const map of originalMaps){map.image?.close?.();map.dispose();}
     this.cells=[...buckets.values()];
+    const worldScale=Math.max(1,scene.matrixWorld.getMaxScaleOnAxis());
     for(const cell of this.cells){
       const area=cell.bounds;
       for(const plant of cell.plants)area.center.add(worldPos.set(plant.x,plant.y,plant.z));
@@ -529,6 +643,9 @@ export class ReplicaNaturalFoliage {
         const distance=area.center.distanceTo(worldPos.set(plant.x,plant.y,plant.z));
         localScale.setFromMatrixScale(plant.transform);
         area.radius=Math.max(area.radius,distance+Math.max(localScale.x,localScale.y,localScale.z)*1.2+2);
+        // The distant billboard turns upward in flight, with a vertical axis
+        // up to 1.87 times its depth scale. Include that tilt and the leaf sway.
+        plant.compactBounds.radius=Math.max(localScale.x,localScale.y,localScale.z)*2.05*worldScale+2;
         const spread=Math.max(localScale.x,localScale.z)*1.55;
         cell.richBounds.radius=Math.max(cell.richBounds.radius,distance+Math.hypot(spread,localScale.y*1.10)+2);
       }
@@ -543,6 +660,7 @@ export class ReplicaNaturalFoliage {
     const compact = !enabled;
     if (!this.actualSoftware || this.software === compact) return;
     this.software = compact;
+    this.compactView=undefined;
     // Keep the base atlas matched to the tier: 1x on compact Low, 2x when detailed (open atlas is 2x too).
     const nextAtlas = replicaTreeAtlas(compact ? 1 : 2);
     this.atlas.dispose();
@@ -564,9 +682,10 @@ export class ReplicaNaturalFoliage {
   private setupPools(contactShadows: boolean) {
     const {scene, atlas, bark, counts, total, time} = this;
     const rich = !this.software;
+    if(rich&&!this.far&&this.streetEdges)this.streetHeadroom??=streetCanopyHeadroom(this.streetEdges);
     this.near = counts.map((count, species) => this.far || !count ? null : newPool(scene,
       woodlandDetailedGeometry(species, this.software), atlas, Math.min(count, rich ? 38 : 10),
-      'detail', rich, time, bark, !this.actualSoftware || rich&&contactShadows));
+      'detail', rich, time, bark, !this.actualSoftware || rich&&contactShadows,true,rich&&Boolean(this.streetHeadroom)));
     this.middle = this.far ? null : newPool(scene, rich ? woodlandMiddleGeometry(true) : treeCards(2),
       atlas, total, 'crossed', rich, time);
     this.distant = newPool(scene, treeCards(1, rich ? 2.13 : 1.89), atlas, total, 'impostor', rich, time);
@@ -581,6 +700,7 @@ export class ReplicaNaturalFoliage {
     const nearRadius=(this.software?[24,39,54,72]:[35,56,75,98])[tier];
     const midRadius=(this.software?[74,108,151,213]:[90,129,162,198])[tier];
     let changed=false,goNear=0;
+    const viewChanged=this.software&&this.updateCompactView(frustum);
     this.rank.length=0;
     for(const cell of this.cells){
       const bounds=this.software?cell.bounds:cell.richBounds;
@@ -588,7 +708,28 @@ export class ReplicaNaturalFoliage {
       const dx=center.x-x,dy=center.y-y,dz=center.z-z;
       const limit=reach+radius+(cell.accepted?15:0);
       const enabled=dx*dx+dy*dy+dz*dz<limit*limit&&(!frustum||frustum.intersectsSphere(bounds));
+      if(this.software&&(viewChanged||cell.accepted!==enabled)){
+        // Cells fully inside the view stay cheap. At its edges, keep the
+        // original LOD selection and skip only plants whose whole bound is out.
+        const edge=enabled&&!!frustum&&frustum.planes.some(plane=>plane.distanceToPoint(center)<radius);
+        let hidden=false;
+        if(edge&&frustum){
+          for(const plant of cell.plants){
+            const visible=frustum.intersectsSphere(plant.compactBounds);
+            changed ||= (!cell.compactEdge||plant.compactVisible)!==visible;
+            plant.compactVisible=visible;
+            hidden ||= !visible;
+          }
+        }else{
+          changed ||= enabled&&cell.compactHidden;
+        }
+        cell.compactEdge=edge;
+        cell.compactHidden=hidden;
+      }
       changed ||= cell.accepted!==enabled;
+      if(this.software&&!this.far&&cell.accepted&&!enabled){
+        for(const plant of cell.plants)plant.detail=-1;
+      }
       cell.accepted=enabled;
       if(this.far||!enabled)continue;
       if(dx*dx+dy*dy+dz*dz>(radius+nearRadius+10)**2)continue;
@@ -600,7 +741,9 @@ export class ReplicaNaturalFoliage {
     if(this.far){
       if(changed){
         this.distant.count=0;
-        for(const cell of this.cells)if(cell.accepted)for(const plant of cell.plants)this.stamp(this.distant,plant);
+        for(const cell of this.cells)if(cell.accepted)for(const plant of cell.plants){
+          if(!this.software||!cell.compactEdge||plant.compactVisible)this.stamp(this.distant,plant);
+        }
         this.upload(this.distant);
       }
       return;
@@ -609,6 +752,7 @@ export class ReplicaNaturalFoliage {
     const highest=this.software?[7,10,14,18][tier]:[12,17,23,29][tier];
     const nearSet=new Set(this.rank.slice(0,highest).map(candidate=>candidate.plant));
     for(const cell of this.cells){
+      if(this.software&&!cell.accepted)continue;
       for(const plant of cell.plants){
         const distance=cell.accepted&&!this.far?(plant.x-x)**2+(plant.y-y)**2+(plant.z-z)**2:Infinity;
         const detail=!cell.accepted?-1:this.far?0:nearSet.has(plant)?2:
@@ -623,6 +767,7 @@ export class ReplicaNaturalFoliage {
     for(const cell of this.cells){
       if(!cell.accepted)continue;
       for(const plant of cell.plants){
+        if(this.software&&cell.compactEdge&&!plant.compactVisible)continue;
         const batch=plant.detail===2?this.near[plant.species]:plant.detail===1?this.middle:this.distant;
         if(!batch||batch.count>=batch.instanceMatrix.count){
           this.stamp(this.middle??this.distant,plant);
@@ -671,6 +816,20 @@ export class ReplicaNaturalFoliage {
     for(const pool of pools)if(pool)this.upload(pool);
   }
 
+  private updateCompactView(frustum:Frustum|undefined){
+    const previous=this.compactView;
+    if(!frustum){this.compactView=undefined;return previous!==undefined;}
+    if(!previous){this.compactView=frustum.clone();return true;}
+    for(const [index,plane] of frustum.planes.entries()){
+      const prior=previous.planes[index];
+      if(prior.constant!==plane.constant||!prior.normal.equals(plane.normal)){
+        previous.copy(frustum);
+        return true;
+      }
+    }
+    return false;
+  }
+
   private upload(pool:InstancedMesh){
     pool.visible=pool.count>0;
     if(!pool.count)return;
@@ -680,6 +839,13 @@ export class ReplicaNaturalFoliage {
       attribute.clearUpdateRanges();
       attribute.addUpdateRange(0,pool.count*cells);
       attribute.needsUpdate=true;
+    }
+    if(this.software||!this.streetHeadroom)return;
+    const headroom=pool.geometry.getAttribute('plantHeadroom') as InstancedBufferAttribute|undefined;
+    if(headroom){
+      headroom.clearUpdateRanges();
+      headroom.addUpdateRange(0,pool.count);
+      headroom.needsUpdate=true;
     }
   }
 
@@ -691,5 +857,9 @@ export class ReplicaNaturalFoliage {
     mesh.setColorAt(index,tint);
     const profiles = mesh.geometry.getAttribute('plantSpecies') as InstancedBufferAttribute|undefined;
     profiles?.setX(index,species);
+    if(!this.software&&this.streetHeadroom){
+      const headroom=mesh.geometry.getAttribute('plantHeadroom') as InstancedBufferAttribute|undefined;
+      headroom?.setX(index,this.streetHeadroom(plant));
+    }
   }
 }

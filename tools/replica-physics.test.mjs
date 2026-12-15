@@ -12,6 +12,7 @@ const { outputFiles: [bundle] } = await build({
   stdin: {
     contents: `
       export { ReplicaWorld } from './src/world/replicaWorld';
+      export { BentonvilleStream } from './src/world/BentonvilleStream';
       export { WorldMotion } from './src/world/worldMotion';
       export { clusterReplicaFoliage, updateReplicaFoliage } from './src/world/replicaFoliage';
       export { batchReplicaScenery } from './src/world/replicaSceneryBatches';
@@ -31,7 +32,7 @@ const { outputFiles: [bundle] } = await build({
     },
   }],
 });
-const { ReplicaWorld, WorldMotion, RemasterVehiclePhysics, Vehicle, clusterReplicaFoliage, updateReplicaFoliage,
+const { ReplicaWorld, BentonvilleStream, WorldMotion, RemasterVehiclePhysics, Vehicle, clusterReplicaFoliage, updateReplicaFoliage,
   batchReplicaScenery, ReplicaSoftwareScenery } =
   await import('data:text/javascript;base64,' + Buffer.from(bundle.contents).toString('base64'));
 
@@ -102,6 +103,45 @@ async function fixture(t, stacked=false) {
   t.after(() => assets.close());
   return new URL(`http://127.0.0.1:${assets.address().port}/manifest.json`);
 }
+
+test('an artwork-only tile replacement retains the published floor and roof even if the new visual roof differs', async t => {
+  const manifest = await fixture(t, true);
+  await RAPIER.init();
+  const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+  let publications = 0;
+  const preparedY = [];
+  let roofY = 48;
+  const stream = await BentonvilleStream.open(manifest, {
+    root: new Group(), world,
+    onCollidersChanged: () => { publications++; world.step(); },
+    prepareModel: () => {
+      preparedY.push(roofY);
+      return {
+        points: new Float32Array([14, roofY, 14, 14, roofY, 26, 26, roofY, 14]),
+        faces: new Uint32Array([0, 1, 2]),
+      };
+    },
+  });
+  t.after(() => { stream.dispose(); world.free(); });
+  assert.ok(await stream.update(20, 20, '0_0'));
+  const original = stream.tiles.get('0_0');
+  const handles = [...original.colliders];
+  assert.ok(original.colliders.has('roof-detail'));
+  for (const [enabled, height] of [[true, 49], [false, 47]]) {
+    const previous = stream.tiles.get('0_0');
+    roofY = height;
+    stream.setBakedArtwork(enabled);
+    assert.ok(await stream.update(20, 20, '0_0'));
+    const tile = stream.tiles.get('0_0');
+    assert.notEqual(tile.scene, previous.scene);
+    assert.deepEqual([...tile.colliders], handles);
+    assert.equal(previous.colliders.size, 0);
+    assert.ok(handles.every(([, collider]) => collider.isValid()), 'the new scene owns the same native handles');
+    assert.ok(Math.abs(stream.groundAt(20, 20, 200) - 40) < .001);
+  }
+  assert.deepEqual(preparedY, [48, 49, 47]);
+  assert.equal(publications, 1, 'the renderer can swap twice without publishing a new physics topology');
+});
 
 test('native ground rays match filtered Rapier heights through far and near LOD swaps',async t=>{
   const manifest=await fixture(t,true),city=new ReplicaWorld(new Scene(),true);

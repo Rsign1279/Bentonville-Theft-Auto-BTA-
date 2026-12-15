@@ -3,7 +3,7 @@ import {drawFace,idleShift} from './faces';
 import {drawDetailedFace} from './detailedFace';
 import {defaultLeadAppearance,drawLeadHair,type LeadAppearance} from './leadAppearance';
 import {pedestrianCycle,pedestrianStance,pedestrianStep} from './pedestrianMotion';
-import {drawRefinedPedestrian} from './refinedPedestrian';
+import {drawRefinedPedestrian,drawStreetPedestrian} from './refinedPedestrian';
 import type {AnchorPose,PedImpactPose} from '../core/realismHooks';
 import {HEAD,WAIST,limbIndex} from './struckLimbs';
 export const jackets=[0xe5933b,0xb8aaa0,0x456e70,0x995b50,0x7b8171,0xd0a568,0x69819a];
@@ -102,16 +102,20 @@ export class Ped {
     const drop=fall>0?.17*fall:this.stun>0?-.65:this.crouch?-.3:0;
     const time=this.life,seed=this.hero?0:this.variant,still=this.stun<=0&&!this.rider&&!this.crouch;
     const shift=still?idleShift(time,seed,pace):{hip:0,roll:0};
-    if(m.refinedActors&&still&&!this.hero&&!this.cop&&!fall&&!ward&&!this.streetDizzy&&!pose.phone&&pose.detail!==false&&
-      m.claimPedestrianDetail?.(pose.x,pose.y+1,pose.z)){
-      const replicaDetail=m.replicaActorDetail&&!named;
-      // RenderMotion supplies an interpolated phase for ambient walkers. Its
-      // phase is already distance-driven by animate(), unlike authored poses.
-      const groundSpeed=replicaDetail&&pose.alpha!==undefined?this.gaitSpeed:matched;
-      drawRefinedPedestrian(m,pose,{shirt,pants,skin,hair:hairTint,shoe,height,width,
-        trim:named?.trim??wardrobe?.trim??0x323c40,sleeves:named?.sleeves,
-        variant:this.variant,life:time,phase,pace,idleSway:shift.hip,speed:groundSpeed,replicaDetail});
-      return;
+    if(m.refinedActors&&still&&!this.hero&&!this.cop&&!struck&&!fall&&!ward&&!this.streetDizzy&&!pose.phone&&pose.detail!==false){
+      const refined=m.claimPedestrianDetail?.(pose.x,pose.y+1,pose.z);
+      const street=!refined&&!named&&m.claimStreetPedestrian?.(pose.x,pose.y+1,pose.z);
+      if(refined||street){
+        const replicaDetail=m.replicaActorDetail&&!named;
+        // RenderMotion supplies an interpolated phase for ambient walkers. Its
+        // phase is already distance-driven by animate(), unlike authored poses.
+        const groundSpeed=replicaDetail&&pose.alpha!==undefined?this.gaitSpeed:matched;
+        const draw=refined?drawRefinedPedestrian:drawStreetPedestrian;
+        draw(m,pose,{shirt,pants,skin,hair:hairTint,shoe,height,width,
+          trim:named?.trim??wardrobe?.trim??0x323c40,sleeves:named?.sleeves,
+          variant:this.variant,life:time,phase,pace,idleSway:shift.hip,speed:groundSpeed,replicaDetail});
+        return;
+      }
     }
     const detail=this.stun<=0&&pose.detail!==false&&m.claimFaceDetail?.(pose.x,pose.y+drop+1.67*height,pose.z);
     const lean=fall>0?(this.variant%2?-1:1)*fall*1.44:this.stun>0?1.15:(pose.roll??0)+shift.roll;

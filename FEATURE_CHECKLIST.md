@@ -285,3 +285,20 @@ The driving presentation adds terrain-following headlights, a chase camera that 
 - [x] Batch compatible Auto Low street meshes while preserving parking edits, camera framing and streamed geometry.
 - [x] Match or improve Main's Auto Low p95 on the native view, keyboard sidewalk, and drive in all four paired trials. [Frame-time measurements](docs/REPLICA-REALISM-PASS-11-PERFORMANCE.md#final-auto-low-result)
 - [ ] Reach 80/100 overall in the blind matched-gallery review. Pass 11 scored 63.5, up from 59.8 on the same 12 views. [Gallery and review](docs/REPLICA-REALISM-PASS-11.md#blind-review)
+
+## Replica realism pass 12
+
+- [x] Replace eligible surveyed building meshes with baked near and far envelopes while preserving authored frontage faces, portal anchors and archive collision.
+- [x] Bake surveyed and fitted yards, driveways, planting, meadow edges and parking surfaces into both parcel LODs.
+- [x] Bake existing parapets and rooftop machinery into the replacement near models and fit solar banks and skylights to surveyed roof facets.
+- [x] Refine native crowns, three vehicle models and the articulated High and Ultra pedestrian LOD. [Pass 12 art](docs/REPLICA-REALISM-PASS-12.md)
+- [ ] Match Main's Auto Low on-foot timings. The release matched driving p95 and had higher stationary and keyboard-walking p95. [Per-run timing and rejected-run record](docs/REPLICA-REALISM-PASS-12-PERFORMANCE.md)
+- [ ] Reach 80/100 overall in the blind matched-gallery review. Pass 12 scored 63.7 against Main's 63.5. [Matched views and scores](gallery/realism-pass-12/)
+
+## Replica realism pass 13
+
+- [x] Compare all 12 Pass 12 views with Main and identify the changes that were visible, including the foliage and distant Crystal Bridges regressions. [Per-view audit](docs/REPLICA-REALISM-PASS-13.md#why-pass-12-stayed-at-637)
+- [x] Fit near and far facade and roof kits to prominent surveyed buildings and retain the baked parcel pipeline. [Pass 13 artwork](docs/REPLICA-REALISM-PASS-13.md)
+- [x] Refine near tree crowns, ambient pedestrian meshes and movement, and fill surveyed streets with parked cars, street fixtures and foot traffic. [Pass 13 artwork](docs/REPLICA-REALISM-PASS-13.md)
+- [x] Improve Auto Low mean and p95 across both launch orders for native, walking and driving samples. The reversed native pair was slower. [Per-run frame times and trace](docs/REPLICA-REALISM-PASS-13-PERFORMANCE.md)
+- [ ] Reach 80/100 overall in the blind matched-gallery review. Pass 13 scored 62.1 against Main's 60.0. [Gallery](gallery/realism-pass-13/)

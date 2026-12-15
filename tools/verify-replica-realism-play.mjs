@@ -147,8 +147,10 @@ async function flightProof(page){
   const landed=await checkpoint(page);
   assert.ok(!landed.airborne&&Math.abs(landed.height-landed.clearance)<.18);
 
-  assert.ok(await travel(page,-8185,9162));
-  await page.evaluate(()=>window.__game.drive(-8185,9162,0,0));
+  // Use the west side of the apron, clear of terminal equipment and service vehicles.
+  const carStart={x:-8360,z:9105,yaw:0};
+  assert.ok(await travel(page,carStart.x,carStart.z,carStart.yaw));
+  await page.evaluate(({x,z,yaw})=>window.__game.drive(x,z,yaw,0),carStart);
   const car=await hold(page,['w'],.6);
   assert.ok(car.vehicle==='Courier'&&car.speed>2);
   await page.keyboard.press('x');
@@ -157,6 +159,9 @@ async function flightProof(page){
   const carSteer=await hold(page,['a'],.4);
   assert.ok(wrap(carSteer.yaw-carFlying.yaw)<-.34);
   await page.screenshot({path:resolve(output,'xna-flying-car.jpg'),type:'jpeg',quality:88,timeout:90_000});
+  const landingLane=await checkpoint(page);
+  assert.ok(await page.evaluate(({x,z,yaw,clearance})=>window.__game.spawnProof.canPark(x,z,yaw,clearance),landingLane),
+    'The surveyed apron is clear under the flying car before requesting landing');
   await page.keyboard.press('x');
   await page.keyboard.down('s');
   try {await page.waitForFunction(()=>!window.__game.replicaProof().airborne,null,{timeout:50_000})}

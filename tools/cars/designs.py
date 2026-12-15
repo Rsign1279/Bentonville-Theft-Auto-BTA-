@@ -19,19 +19,19 @@ def courier(s):
              (.98, 1.0), (1.14, .962), (1.30, .925), (1.62, .88), (1.90, .83), (2.06, .78), (Lh - .03, .738), (Lh, .70)],
         lean_front=[(.05, .15), (.17, .10), (.25, .045), (.34, .008), (.46, .0), (.58, .012), (.66, .04), (.72, .085), (.78, .16)],
         lean_rear=[(.05, .17), (.17, .12), (.27, .05), (.36, .012), (.50, .0), (.72, .0), (.84, .018), (.94, .055), (1.0, .10), (1.07, .17)],
-        char_lines=[(.56, .012, .30, .05, -1.9, 1.75)],
-        bow_front=.24, bow_rear=.12, corner_front=.27, corner_rear=.24, roll_top=.036, roll_bottom=.055,
+        char_lines=[(.68, .020, .28, .042, -1.83, 1.63, -.028), (.46, -.010, .20, .041, -1.04, .96)],
+        bow_front=.28, bow_rear=.17, corner_front=.30, corner_rear=.27, roll_top=.044, roll_bottom=.062,
         crown=.06, hood_crease=(.46, .012, 1.2, 2.05), flare_front=.014, flare_rear=.026, taper_front=.05, taper_rear=.03,
         door_front=.98, door_mid=-.12, door_rear=-.93, door_bottom=.27,
-        gh=dict(yb=.985, yr=1.455, roof=s['roof'] + .008, roof_arch=.07, roof_peak=.1, wb=B - .05, wr=.665, tumble=1.5,
-                zf0=1.08, zf1=.30, zr0=-1.62, zr1=-.92, kf=-.18, kr=-.3, wedge=.03, wedge_z=.9, arch=.09,
+        gh=dict(yb=.985, yr=1.455, roof=s['roof'] + .008, roof_arch=.085, roof_peak=.18, wb=B - .05, wr=.613, tumble=1.22,
+                zf0=1.10, zf1=.20, zr0=-1.72, zr1=-.78, kf=-.20, kr=-.35, wedge=.036, wedge_z=.86, arch=.105,
                 bowf=(.16, .10), bowr=(.14, .09), rcf=(.05, .07), rcr=(.08, .12),
                 vb=.07, vt=.93, frame_b=.03, frame_t=.045,
                 side=[(('A', .07), (-.09, -.11)), ((-.19, -.20), ('C', .15))],
                 black_pillars=('pillar1',)),
         det=dict(
-            head=dict(s0=.40, s1=1.06, ylo=lerp_fn(.40, 1.06, .632, .672, 1.3), yhi=lerp_fn(.40, 1.06, .695, .752), style=head_style_modern),
-            tail=dict(s0=.30, s1=1.16, ylo=lerp_fn(.30, 1.16, .835, .80), yhi=lerp_fn(.30, 1.16, .94, .94, .8), style=tail_style_modern),
+            head=dict(s0=.32, s1=1.04, ylo=lerp_fn(.32, 1.04, .650, .710, 1.36), yhi=lerp_fn(.32, 1.04, .700, .797, 1.21), style=head_style_modern),
+            tail=dict(s0=.26, s1=1.14, ylo=lerp_fn(.26, 1.14, .860, .800), yhi=lerp_fn(.26, 1.14, .902, .971, 1.25), style=tail_style_modern),
             fascia=courier_fascia(),
             trunk_line=.80, hood_x=.17,
         ),
@@ -42,13 +42,13 @@ def courier_fascia():
     S = STYLE_IDS
     return [
         # front: slim upper intake between the lamps, big lower grille in a gloss bezel, corner air curtains
-        dict(front=True, s=((-.38, .38), (-.395, .395)), y=(.632, .684), style=S['gloss_black'], lift=.004, skirt=S['gloss_black'], n=(10, 1), name='grille_top'),
+        dict(front=True, s=((-.31, .31), (-.33, .33)), y=(.630, .677), style=S['gloss_black'], lift=.004, skirt=S['gloss_black'], n=(10, 1), name='grille_top'),
         dict(front=True, s=((-.46, .46), (-.575, .575)), y=(.232, .505), style=S['gloss_black'], lift=.0045, n=(20, 3), name='grille_bezel'),
         dict(front=True, s=((-.44, .44), (-.55, .55)), y=(.25, .488), style=S['grille'], lift=.008, skirt=S['gloss_black'], depth=.004, n=(20, 4), name='grille'),
         dict(front=True, s=((.66, .74), (.70, .80)), y=(.275, .462), style=S['grille'], lift=.004, skirt=S['gloss_black'], n=(3, 3), mirror=True, name='curtain'),
         dict(front=True, s=((-.92, .92), (-.95, .95)), y=(.172, .222), style=S['trim'], lift=.003, n=(16, 1), name='lip'),
         # rear: light bar linking the lamps, plate in a gloss recess, dark diffuser with reflectors
-        dict(kind='ribbon', front=False, s=(-.32, .32), y=.90, width=.016, lift=.007, style=S['taillamp']),
+        dict(kind='ribbon', front=False, s=(-.27, .27), y=.884, width=.022, lift=.007, style=S['taillamp'], lod1=True, n=5),
         dict(front=False, s=((-.185, .185), (-.185, .185)), y=(.562, .752), style=S['gloss_black'], lift=.003, n=(4, 2), name='plate_recess'),
         dict(front=False, s=((-.155, .155), (-.155, .155)), y=(.58, .735), style=S['plate'], lift=.008, skirt=S['gloss_black'], n=(4, 1), name='plate'),
         dict(front=False, s=((-.80, .80), (-.88, .88)), y=(.18, .32), style=S['trim'], lift=.003, n=(14, 2), name='diffuser'),
@@ -81,15 +81,16 @@ def wagon(s):
         door_front=1.0, door_mid=-.10, door_rear=-.96, door_bottom=.33, arch_trim=.065,
         hull_res={0: dict(nz=52)},
         seat_z=-.05, rear_seat_z=-.92, exhaust_x=(-.55,),
-        gh=dict(yb=1.055, yr=1.62, roof=s['roof'] + .008, roof_arch=.03, roof_peak=0.0, wb=B - .05, wr=.74, tumble=1.6,
-                zf0=1.10, zf1=.30, zr0=-2.12, zr1=-1.98, kf=-.15, kr=-.05, wedge=.02, wedge_z=.9, arch=.04,
+        gh=dict(yb=1.055, yr=1.62, roof=s['roof'] + .008, roof_arch=.026, roof_peak=-.22, wb=B - .045, wr=.786, tumble=1.88,
+                zf0=1.10, zf1=.39, zr0=-2.12, zr1=-2.00, kf=-.145, kr=-.035, wedge=.012, wedge_z=.9, arch=.041,
                 bowf=(.16, .10), bowr=(.06, .04), rcf=(.05, .07), rcr=(.10, .12),
                 vb=.07, vt=.92, frame_b=.03, frame_t=.04,
                 side=[(('A', .07), (-.08, -.10)), ((-.18, -.19), (-1.02, -1.06)), ((-1.14, -1.16), ('C', .14))],
                 black_pillars=('pillar1', 'pillar2')),
         det=dict(
-            head=dict(s0=.44, s1=1.10, ylo=lerp_fn(.44, 1.10, .745, .775, 1.3), yhi=lerp_fn(.44, 1.10, .815, .86), style=head_style_modern),
-            tail=dict(s0=.40, s1=1.16, ylo=lerp_fn(.40, 1.16, .965, .94), yhi=lerp_fn(.40, 1.16, 1.055, 1.07, .8), style=tail_style_modern),
+            head=dict(s0=.43, s1=1.07, ylo=lerp_fn(.43, 1.07, .740, .710, 1.25), yhi=lerp_fn(.43, 1.07, .830, .897), style=head_style_modern),
+            tail=dict(s0=.58, s1=1.10, ylo=lerp_fn(.58, 1.10, .982, .807, 1.63), yhi=lerp_fn(.58, 1.10, 1.059, 1.046, .8),
+                      style=tail_style_pickup, style_lod1=simple_tail_style_pickup),
             fascia=wagon_fascia(), trunk_line=.74, hood_x=.17,
         ),
         extras=wagon_extras,
@@ -105,7 +106,7 @@ def wagon_fascia():
         dict(front=True, s=((-.48, .48), (-.56, .56)), y=(.31, .44), style=S['grille'], lift=.006, skirt=S['gloss_black'], n=(14, 2), name='intake', relief_n=6),
         dict(front=True, s=((-.40, .40), (-.44, .44)), y=(.215, .285), style=S['rim'], lift=.007, skirt=S['trim'], n=(10, 1), name='skid'),
         dict(front=True, s=((.66, .76), (.70, .82)), y=(.34, .50), style=S['grille'], lift=.004, skirt=S['gloss_black'], n=(3, 3), mirror=True, name='curtain'),
-        dict(kind='ribbon', front=False, s=(-.40, .40), y=1.012, width=.014, lift=.007, style=S['taillamp']),
+        dict(kind='ribbon', front=False, s=(-.59, .59), y=1.025, width=.026, lift=.007, style=S['taillamp'], lod1=True, n=9),
         dict(front=False, s=((-.185, .185), (-.185, .185)), y=(.765, .945), style=S['gloss_black'], lift=.003, n=(4, 2), name='plate_recess'),
         dict(front=False, s=((-.155, .155), (-.155, .155)), y=(.78, .93), style=S['plate'], lift=.008, skirt=S['gloss_black'], n=(4, 1), name='plate'),
         dict(front=False, s=((-.92, .92), (-.95, .95)), y=(.205, .40), style=S['trim'], lift=.003, n=(18, 2), name='rear_trim'),
@@ -117,15 +118,15 @@ def wagon_fascia():
 def wagon_extras(hull, d, lod):
     from carlib.prims import tube, superquadric
     g = d['gh']; O = []
-    x = g['wr'] - .07; y = g['yr'] + .045
-    z0 = g['zf1'] - .13; z1 = g['zr1'] + .13
+    x = g['wr'] - .075; y = g['yr'] + .084
+    z0 = g['zf1'] - .19; z1 = g['zr1'] + .24
     for sgn in (1, -1):
         zs = np.linspace(z0, z1, 10 if lod == 0 else 3)
         ys = y + .012 * np.sin(np.linspace(0, np.pi, len(zs)))
         path = np.stack([np.full_like(zs, sgn * x), ys, zs], 1)
-        O.append(tube(path, .014, 6 if lod == 0 else 4, STYLE_IDS['gloss_black'], name='rail'))
+        O.append(tube(path, .021, 6 if lod == 0 else 4, STYLE_IDS['gloss_black'], name='rail'))
         for z in (z0 + .06, z1 - .06):
-            O.append(superquadric((sgn * x, y - .024, z), (.016, .03, .05), .5, .5, 3, 6, STYLE_IDS['gloss_black'], name='rail_foot'))
+            O.append(superquadric((sgn * x, y - .043, z), (.023, .045, .071), .5, .5, 3, 6, STYLE_IDS['gloss_black'], name='rail_foot'))
     return O, []
 
 
@@ -385,20 +386,21 @@ def pickup(s):
         top=_pickup_top(Lh, True),
         lean_front=[(.07, .16), (.20, .10), (.30, .045), (.40, .012), (.55, .0), (.80, .0), (.92, .02), (.98, .05), (1.02, .10), (1.06, .16)],
         lean_rear=[(.07, .12), (.20, .07), (.30, .03), (.40, .008), (.55, .0), (1.10, .0), (1.16, .02), (1.22, .06)],
-        char_lines=[(.70, .010, .30, .05, -2.2, 2.0)],
-        bow_front=.16, bow_rear=.05, corner_front=.22, corner_rear=.12, roll_top=.04, roll_bottom=.06,
-        crown=.03, hood_crease=(.46, .014, 1.0, 2.1), flare_front=.02, flare_rear=.024, taper_front=.03, taper_rear=.0,
+        char_lines=[(.73, .018, .29, .047, -2.1, 2.0), (.50, -.012, .20, .055, -1.06, .95)],
+        bow_front=.13, bow_rear=.05, corner_front=.18, corner_rear=.12, roll_top=.043, roll_bottom=.061,
+        crown=.041, hood_crease=(.41, .033, .98, 2.04), flare_front=.02, flare_rear=.024, taper_front=.026, taper_rear=.0,
         door_front=1.0, door_mid=-.36, door_rear=None, door_bottom=.36, rear_doors=False, rear_seat=False,
         hull_res={0: dict(nz=56)},
         seat_z=.10, exhaust_x=(-.62,),
-        gh=dict(yb=1.15, yr=1.62, roof=s['roof'] + .008, roof_arch=.03, roof_peak=0.0, wb=B - .05, wr=.74, tumble=1.6,
-                zf0=1.02, zf1=.32, zr0=-.36, zr1=-.30, kf=-.15, kr=-.02, wedge=.0, wedge_z=.9, arch=.04,
+        gh=dict(yb=1.15, yr=1.62, roof=s['roof'] + .008, roof_arch=.025, roof_peak=-.25, wb=B - .05, wr=.785, tumble=1.65,
+                zf0=1.02, zf1=.44, zr0=-.36, zr1=-.31, kf=-.16, kr=-.02, wedge=.0, wedge_z=.9, arch=.044,
                 bowf=(.16, .10), bowr=(.04, .03), rcf=(.05, .07), rcr=(.06, .08),
                 vb=.07, vt=.92, frame_b=.03, frame_t=.04,
                 side=[(('A', .07), ('C', .09))]),
         det=dict(
-            head=dict(s0=.42, s1=1.06, ylo=lerp_fn(.42, 1.06, .835, .85, 1.3), yhi=lerp_fn(.42, 1.06, .925, .95), style=head_style_modern),
-            tail=dict(s0=.70, s1=.90, ylo=.86, yhi=1.10, style=tail_style_pickup, surround=.02),
+            head=dict(s0=.68, s1=1.03, ylo=lerp_fn(.68, 1.03, .624, .680), yhi=lerp_fn(.68, 1.03, 1.009, .973),
+                      style=head_style_pickup, style_lod1=head_style_pickup),
+            tail=dict(s0=.68, s1=.95, ylo=.832, yhi=1.10, style=tail_style_pickup, style_lod1=simple_tail_style_pickup, surround=.022),
             fascia=pickup_fascia(), trunk_line=None, hood_x=.17, grille_lip=STYLE_IDS['chrome'],
         ),
         extras=pickup_extras,
@@ -414,11 +416,23 @@ def tail_style_pickup(u, v):
     return st
 
 
+def simple_tail_style_pickup(u, v):
+    return _np.where((v < .5) & (u < .45), _S['reverse'], _S['taillamp'])
+
+
+def head_style_pickup(u, v):
+    st = _np.full(u.shape, _S['lamp_housing'])
+    st[(v > .73) | ((u > .61) & (v > .31))] = _S['headlamp']
+    st[v < .26] = _S['indicator']
+    return st
+
+
 def pickup_fascia():
     S = STYLE_IDS
     return [
-        dict(front=True, s=((-.60, .60), (-.63, .63)), y=(.54, .90), style=S['gloss_black'], lift=.0045, n=(18, 3), name='grille_bezel'),
-        dict(front=True, s=((-.56, .56), (-.59, .59)), y=(.57, .87), style=S['grille'], lift=.008, skirt=S['gloss_black'], depth=.004, n=(18, 4), name='grille'),
+        dict(front=True, s=((-.60, .60), (-.63, .63)), y=(.54, .959), style=S['gloss_black'], lift=.0045, n=(18, 3), name='grille_bezel'),
+        dict(front=True, s=((-.56, .56), (-.59, .59)), y=(.57, .924), style=S['grille'], lift=.008, skirt=S['gloss_black'], depth=.004, n=(18, 4), name='grille'),
+        dict(kind='ribbon', front=True, s=(-.59, .59), y=.765, width=.039, lift=.017, style=S['chrome'], lod1=True, n=8),
         dict(front=True, s=((-.98, .98), (-1.0, 1.0)), y=(.26, .47), style=S['chrome'], lift=.02, skirt=S['trim'], depth=.004, n=(20, 2), name='bumper'),
         dict(front=True, s=((-.46, .46), (-.48, .48)), y=(.30, .43), style=S['trim'], lift=.024, skirt=S['trim'], n=(10, 1), name='bumper_vent'),
         dict(front=False, s=((-.99, .99), (-1.0, 1.0)), y=(.30, .47), style=S['chrome'], lift=.02, skirt=S['trim'], depth=.004, n=(20, 2), name='rear_bumper'),
@@ -432,7 +446,7 @@ def pickup_extras(hull, d, lod):
     """Bed walls and tailgate (one loft), bedliner floor, tailgate shut lines and the bike pad trim."""
     from carlib.mesh import Part
     from carlib.details import end_ribbon
-    from carlib.prims import patch_from_grid
+    from carlib.prims import patch_from_grid, superquadric
     bed = d['bed']; L0 = lod == 0
     Lh = d['length'] / 2; zc = -Lh + .55
     full = hull  # details() hands extras the full (rail-height) hull for a bed body
@@ -491,6 +505,14 @@ def pickup_extras(hull, d, lod):
     low = d['_hull_low']
     Pf = low.trace(o, t); Nf = low.grad(Pf)
     O += patch_from_grid(Pf, Nf, .004, _np.full((X.shape[0] - 1, X.shape[1] - 1), STYLE_IDS['trim']), 'bed_floor')
+    # Bed wheel tubs and running boards have recognizable depth even in the street LOD.
+    for side in (-1, 1):
+        O.append(superquadric((side * (xi - .090), bed['floor'] + .054, -d['axle']),
+                              (.119, .111, .377), .55, .59, 4 if L0 else 2, 8 if L0 else 6,
+                              STYLE_IDS['trim'], name='bed_wheel_tub'))
+        O.append(superquadric((side * (d['B'] - .045), .285, .020),
+                              (.094, .026, .822), .42, .27, 3 if L0 else 2, 8 if L0 else 6,
+                              STYLE_IDS['trim'], name='running_board'))
     if L0:
         # tailgate shut lines
         ys = _np.linspace(bed['low'] + .01, bed['rail'] - .04, 10)

@@ -7,16 +7,18 @@
  * The offline build must show "Online play is not set up yet" and make no requests.
  *
  *   npm ci --prefix server   (once)
+ *   BTA_VERIFY_HARDLINK_PUBLIC=1 shares the identical public files on a local disk.
  *   CHROMIUM_PATH=/opt/pw-browsers/chromium VERIFY_RENDERER=swiftshader node tools/verify-online.mjs */
 import {spawn, spawnSync} from 'node:child_process';
-import {resolve} from 'node:path';
-import {mkdirSync} from 'node:fs';
+import {dirname, relative, resolve} from 'node:path';
+import {linkSync, lstatSync, mkdirSync, readdirSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {launch} from './browser.mjs';
 import {startServer} from './online-server.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 const SERVER_PORT = Number(process.env.ONLINE_PORT || 8792), WEB_PORT = Number(process.env.ONLINE_WEB_PORT || 4291);
+const hardlinkPublic = process.env.BTA_VERIFY_HARDLINK_PUBLIC === '1';
 const mode = process.env.VERIFY_RENDERER || 'swiftshader';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const checks = [];
@@ -25,11 +27,36 @@ mkdirSync(shots, {recursive: true});
 const shot = (page, name) => page.screenshot({path: resolve(shots, `online-${name}.png`), timeout: 60000});
 const ok = (v, msg) => { assert.ok(v, msg); checks.push(msg); console.log('PASS', msg); };
 
+function linkPublic(outDir) {
+  const publicDir = resolve(root, 'public');
+  let linked = 0;
+  for (const asset of readdirSync(publicDir, {recursive: true, withFileTypes: true})) {
+    const source = resolve(asset.parentPath, asset.name);
+    const target = resolve(root, outDir, relative(publicDir, source));
+    if (asset.isDirectory()) {
+      mkdirSync(target, {recursive: true});
+      continue;
+    }
+    assert.ok(asset.isFile(), `Cannot share the public asset ${relative(publicDir, source)} as a regular file`);
+    mkdirSync(dirname(target), {recursive: true});
+    linkSync(source, target);
+    const original = lstatSync(source, {bigint: true}), staged = lstatSync(target, {bigint: true});
+    assert.deepEqual([staged.dev, staged.ino], [original.dev, original.ino], `Shared bytes for ${relative(publicDir, source)}`);
+    linked++;
+  }
+  console.log(`Linked and verified ${linked} public files in ${outDir}`);
+}
+
 function buildInto(outDir, onlineUrl) {
-  const r = spawnSync(process.execPath, ['node_modules/vite/bin/vite.js', 'build', '--outDir', outDir, '--emptyOutDir', '--logLevel', 'warn'], {
+  const args = hardlinkPublic ? ['--input-type=module', '-e', `
+    import {build} from 'vite';
+    await build({logLevel: 'warn', build: {outDir: process.argv[1], emptyOutDir: true, copyPublicDir: false}});
+  `, '--', outDir] : ['node_modules/vite/bin/vite.js', 'build', '--outDir', outDir, '--emptyOutDir', '--logLevel', 'warn'];
+  const r = spawnSync(process.execPath, args, {
     cwd: root, stdio: 'inherit', env: {...process.env, VITE_ONLINE_URL: onlineUrl},
   });
   assert.equal(r.status, 0, `build ${outDir}`);
+  if (hardlinkPublic) linkPublic(outDir);
 }
 async function preview(outDir, port) {
   const child = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--outDir', outDir, '--host', '127.0.0.1', '--port', String(port), '--strictPort'], {cwd: root, stdio: ['ignore', 'pipe', 'pipe']});

@@ -54,7 +54,7 @@ function parkingPlans(){
     if(length<11)continue;
     const slots:Stall[]=[];
     for(const side of [-1,1])for(let u=4.1,i=0;u<length-3.6;u+=2.76,i++){
-      if((i*3+id+side)%7===0||(i+id+side*2)%5===0)continue;
+      if((i*3+id+side)%7===0||(i+id+side*2)%8===0)continue;
       slots.push({...at(u,side*5.64),id:0,yaw:Math.atan2(uz*side,-ux*side)+(i%3?0:Math.PI)});
     }
     append(slots);
@@ -73,7 +73,7 @@ function parkingPlans(){
     const slots:Stall[]=[];
     for(let row=Math.min(...v)+4.32,j=0;row<Math.max(...v)-3.4;row+=14,j++){
       for(let along=Math.min(...u)+3.37,i=0;along<Math.max(...u)-2;along+=2.72,i++){
-        if((id+i+j*3)%5>=3)continue;
+        if((id+i+j*3)%8>=5)continue;
         const slot={...at(along,row),id:0,yaw:Math.atan2(uz,-ux)+((i+j)%3===0?Math.PI:0)};
         if(fittedPoints(slot).every(p=>inside(p,ring)))slots.push(slot);
       }

@@ -8,6 +8,7 @@ export const treeAtlasColumns = 8, treeAtlasRows = 4;
 const logical = 128;
 /** Auto Low (compact software) keeps the 1x atlas: 3x cheaper to bake and 4x less to upload. */
 const tau = Math.PI * 2;
+const goldenAngle = Math.PI * (3 - Math.sqrt(5));
 const neighbors = [[-2,0],[2,0],[0,-2],[0,2],[-4,0],[4,0],[0,-4],[0,4]] as const;
 type Color = readonly [number, number, number];
 const palettes: readonly (readonly [Color, Color, Color])[] = [
@@ -61,6 +62,15 @@ function barkHeight(u: number, v: number) {
     + .17 * Math.sin(tau * (u * 57 + 2 * v));
   const furrow = Math.max(0, -.2 - ridges) ** 2 * (.37 + crossGrain * .4);
   return .54 + .155 * ridges + .088 * grain + .092 * scale - furrow;
+}
+
+function detailedBarkHeight(u: number, v: number) {
+  const warp = Math.sin(tau * v) * .53 + Math.sin(tau * (v * 2 - u)) * .31;
+  const drift = .63 * Math.sin(tau * (v * 3 - u * 2)) + Math.sin(tau * (v * 2 + u * 4)) * .49;
+  const seam = Math.max(0, Math.cos(tau * (u * 21 + v * 2) + drift * 2.8) - .66);
+  const split = Math.max(0, Math.cos(tau * (v * 18 - u * 5) - drift * 1.79) - .72);
+  const plates = Math.sin(tau * (u * 7 + v * 3) + warp) * Math.sin(tau * (v * 5 - u * 8) + drift);
+  return barkHeight(u, v) + .068 * plates - seam * (.35 + split * .64) - split * .13;
 }
 
 function foliageBytes(open = false, scale = 2) {
@@ -134,24 +144,58 @@ function foliageBytes(open = false, scale = 2) {
   for (let species = 0; species < treeSpecies.length; species++) {
     const rng = treeRandom(348163 + species * 3571), evergreen = species >= 3;
     const broadPetals = species === 2;
-    const widthScale = open ? (broadPetals ? 1.20 : 1.10) : 1;
     const bakeWidthScale = open ? (broadPetals ? 1.24 : 1.14) : 1;
     setCell(species);
-    for (let branch = 0; branch < 7; branch++) {
-      const angle = tau * branch / 7 + (rng() - .5) * .32;
-      const extent = 40 + rng() * 12, dx = Math.cos(angle), dy = Math.sin(angle);
-      const cx = 63 + (rng() - .5) * 22, cy = 63 + (rng() - .5) * 16;
-      stroke(cx, cy, cx + dx * extent, cy + dy * extent, .95, .21);
-      const count = evergreen ? 66 : 38;
-      for (let i = 0; i < count; i++) {
-        const t = (i + .6) / count, side = i % 2 === 0 ? -1 : 1;
-        const fan = Math.sin(t * Math.PI) * (.15 + rng() * .48) * extent * side;
-        const x = cx + dx * extent * t - dy * fan;
-        const y = cy + dy * extent * t + dx * fan;
-        const length = (evergreen ? 4.4 : 4.8) + rng() * 5.1;
-        const width = evergreen ? 1.25 + rng() * 1.35 : length * (species === 2 ? .60 : .52);
-        const light = Math.min(1, .19 + .60 * rng() + .26 * (y / logical));
-        leaf(x, y, length, width * widthScale, angle + side * (.24 + rng()), species, light, i);
+    const legacyBranchCount = 7;
+    const legacyLeafCount = evergreen ? 66 : 38;
+    if (open) {
+      // The distant projections keep the established random stream. The
+      // rich twig cells have their own random sequence and do not perturb it.
+      const previousDraws = legacyBranchCount * (4 + legacyLeafCount * (evergreen ? 5 : 4));
+      const twigRng = treeRandom(348163 + species * 3571);
+      for (let draw = 0; draw < previousDraws; draw++) rng();
+      // A card shows a group of terminal twigs. Individual leaves use a
+      // few atlas units, so they stay leaf-sized in a full-grown crown.
+      const twigs = evergreen ? 69 : 63;
+      for (let twig = 0; twig < twigs; twig++) {
+        const angle = twig * goldenAngle + (twigRng() - .5) * .26;
+        const azimuth = angle + (twigRng() - .5) * 2.10;
+        const ring = Math.sqrt((twig + .8) / twigs);
+        const radius = ring * (49 + 12 * twigRng() + 4 * Math.sin(3 * angle));
+        const cx = 64 + Math.cos(angle) * radius, cy = 64 + Math.sin(angle) * radius;
+        const dx = Math.cos(azimuth), dy = Math.sin(azimuth);
+        const reach = 5.2 + twigRng() * 9.9, fan = 2.5 + twigRng() * 5.8;
+        const shade = .26 + twigRng() * .31 + cy / logical * .25;
+        stroke(cx - dx * reach * .72, cy - dy * reach * .72, cx + dx * reach * .67, cy + dy * reach * .67, .36, .10);
+        const count = evergreen ? 44 : 38;
+        for (let i = 0; i < count; i++) {
+          const t = (Math.floor(i / 2) + twigRng()) * 2 / count;
+          const side = i % 2 === 0 ? -1 : 1;
+          const lateral = Math.sin(t * Math.PI) * side * fan * (.31 + .69 * twigRng());
+          const along = (t - .54) * reach * 2.1 + (twigRng() - .5) * 3.7;
+          const x = cx + dx * along - dy * lateral;
+          const y = cy + dy * along + dx * lateral;
+          const length = evergreen ? 1.5 + twigRng() * 2.6 : 1.1 + twigRng() * 2.8;
+          const width = evergreen ? (species === 3 ? .70 : .46) + twigRng() * .61 : length * (broadPetals ? .68 : .57);
+          leaf(x, y, length, width, azimuth + side * (.31 + twigRng() * 1.46), species, shade + (twigRng() - .5) * .38, i + twig * 613);
+        }
+      }
+    } else {
+      for (let branch = 0; branch < legacyBranchCount; branch++) {
+        const angle = tau * branch / legacyBranchCount + (rng() - .5) * .32;
+        const extent = 40 + rng() * 12, dx = Math.cos(angle), dy = Math.sin(angle);
+        const cx = 63 + (rng() - .5) * 22, cy = 63 + (rng() - .5) * 16;
+        stroke(cx, cy, cx + dx * extent, cy + dy * extent, .95, .21);
+        for (let i = 0; i < legacyLeafCount; i++) {
+          const t = (i + .6) / legacyLeafCount, side = i % 2 === 0 ? -1 : 1;
+          const fan = Math.sin(t * Math.PI) * (.15 + rng() * .48) * extent * side;
+          const x = cx + dx * extent * t - dy * fan;
+          const y = cy + dy * extent * t + dx * fan;
+          const length = (evergreen ? 4.4 : 4.8) + rng() * 5.1;
+          const width = evergreen ? 1.25 + rng() * 1.35 : length * (species === 2 ? .60 : .52);
+          const light = Math.min(1, .19 + .60 * rng() + .26 * (y / logical));
+          leaf(x, y, length, width, angle + side * (.24 + rng()), species, light, i);
+        }
       }
     }
 
@@ -258,11 +302,13 @@ function foliageBytes(open = false, scale = 2) {
     }
   }
   setCell(24);
+  const sampleBark = open ? detailedBarkHeight : barkHeight;
   for (let y = margin; y < size - margin; y++) {
     for (let x = margin; x < size - margin; x++) {
-      const height = barkHeight((x - 7 * scale) / (114 * scale), (y - 7 * scale) / (114 * scale));
+      const height = sampleBark((x - 7 * scale) / (114 * scale), (y - 7 * scale) / (114 * scale));
       const fleck = ((Math.imul(x, 13829) ^ Math.imul(y, 12109)) & 31) * .15;
-      paint(x, y, 55 + height * 58 + fleck, 45 + height * 48 + fleck, 35 + height * 39 + fleck);
+      if (open) paint(x, y, 58 + height * 72 + fleck, 52 + height * 63 + fleck, 43 + height * 53 + fleck);
+      else paint(x, y, 55 + height * 58 + fleck, 45 + height * 48 + fleck, 35 + height * 39 + fleck);
     }
   }
 
@@ -402,8 +448,8 @@ export function replicaTreeBarkNormal() {
     for (let y = 0; y < width; y++) {
       for (let x = 0; x < width; x++) {
         const u = x * du, v = y * du;
-        const nx = (barkHeight(u - du, v) - barkHeight(u + du, v)) * 2.1;
-        const ny = (barkHeight(u, v - du) - barkHeight(u, v + du)) * 1.5;
+        const nx = (detailedBarkHeight(u - du, v) - detailedBarkHeight(u + du, v)) * 2.1;
+        const ny = (detailedBarkHeight(u, v - du) - detailedBarkHeight(u, v + du)) * 1.5;
         const inv = 1 / Math.hypot(nx, ny, 1);
         const i = (y * width + x) * 4;
         bytes[i] = 127.5 + nx * inv * 127.5;

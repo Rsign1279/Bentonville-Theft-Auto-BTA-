@@ -6,6 +6,8 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import {buildReplicaWaterBed} from './replicaWaterBed';
 import type {ParkedActor,ParkedSlice} from './replicaParked';
 import {ReplicaParkedArtwork} from './replicaParkedArtwork';
+import {bakedTownLayers, bakedTownPath, mountBakedArchitecture, mountBakedParcels,
+  readBakedTownIndex, withBakedArtworkDeadline, type BakedTownIndex, type BakedTownLayer} from './replicaBakedTown';
 
 export type XZ = [x:number, z:number];
 export type XYZ = [x:number, y:number, z:number];
@@ -25,6 +27,8 @@ export interface Navigation {
 }
 const waterCellSize=24;
 const groundCacheSize=1024;
+const bakedIndexDeadline=5000;
+const bakedTileDeadline=10000;
 type WaterCells=Map<number,Map<number,Water[]>>;
 function indexWater(waters:readonly Water[]):WaterCells{
   const cells:WaterCells=new Map();
@@ -69,13 +73,17 @@ export interface Options {
   margin?:number;
   concurrency?:number;
   fetch?:typeof fetch;
+  bakedArtwork?:boolean;
   /** Called after fixed colliders are added or removed. */
   onCollidersChanged?:()=>void;
-  prepareModel?:(scene:THREE.Group,lod:Resident['lod'],data?:Navigation,tileId?:string)=>ReplicaRoofCollision|void;
+  prepareModel?:(scene:THREE.Group,lod:Resident['lod'],data?:Navigation,tileId?:string,
+    roofSurvey?:readonly THREE.Mesh[])=>ReplicaRoofCollision|void;
 }
 export type Resident = {
   lod:'near'|'far'; scene:THREE.Group; data?:Navigation; colliders:Map<string,RAPIER.Collider>; bed?:THREE.Group;
   sourceSurfaceNodes?:[THREE.Object3D,boolean][];
+  bakedStyle?:boolean;
+  bakedLayers?:readonly BakedTownLayer[];
 };
 type ParkedTile = {
   points:Float32Array;
@@ -97,7 +105,7 @@ function parkedGeometry<T extends Uint16Array|Uint32Array>(faces:T,removed:Reado
   return filtered.subarray(0,count) as T;
 }
 
-function freeModel(root:THREE.Object3D){
+function freeModel(root:THREE.Object3D, retained?:THREE.Object3D){
   root.removeFromParent();
   const textures=new Set<THREE.Texture>(), materials=new Set<THREE.Material>();
   const geometries=new Set<THREE.BufferGeometry>();
@@ -107,12 +115,22 @@ function freeModel(root:THREE.Object3D){
     geometries.add(node.geometry);
     for(const mat of [node.material].flat())materials.add(mat);
   });
-  for(const mat of materials){
-    for(const value of Object.values(mat))if(value instanceof THREE.Texture)textures.add(value);
-    mat.dispose();
-  }
+  for(const mat of materials)for(const value of Object.values(mat))if(value instanceof THREE.Texture)textures.add(value);
+  const sharedImages=new Set<unknown>();
+  retained?.traverse(node=>{
+    if(!(node instanceof THREE.Mesh))return;
+    geometries.delete(node.geometry);
+    for(const material of [node.material].flat()){
+      materials.delete(material);
+      for(const value of Object.values(material))if(value instanceof THREE.Texture){
+        textures.delete(value);
+        sharedImages.add(value.image);
+      }
+    }
+  });
+  for(const material of materials)material.dispose();
   for(const tex of textures){
-    tex.image?.close?.();
+    if(!sharedImages.has(tex.image))tex.image?.close?.();
     tex.dispose();
   }
   for(const geo of geometries)geo.dispose();
@@ -165,7 +183,7 @@ export function sampleWater(w:Water,x:number,z:number){
 }
 
 type Work = {
-  id:string; lod:Resident['lod']; controller:AbortController;
+  id:string; lod:Resident['lod']; baked:boolean; controller:AbortController;
   run:()=>Promise<void>; promise:Promise<void>; done:()=>void;
 };
 
@@ -202,6 +220,11 @@ export class BentonvilleStream {
   private running=0;
   private closed=false;
   private readonly gltf=new GLTFLoader();
+  private bakedGltf?:Promise<GLTFLoader>;
+  private bakedArtwork:boolean;
+  private bakedPlan?:Promise<ReadonlyMap<BakedTownLayer,BakedTownIndex>>;
+  private refreshArtwork=false;
+  get artworkRefresh(){return this.refreshArtwork;}
   private readonly near:number;
   private readonly far:number;
   private readonly margin:number;
@@ -225,6 +248,7 @@ export class BentonvilleStream {
     this.manifest=manifest;
     this.base=base;
     this.options=options;
+    this.bakedArtwork=!!options.bakedArtwork;
     this.near=options.near??220;
     this.far=options.far??720;
     this.margin=options.margin??45;
@@ -244,6 +268,63 @@ export class BentonvilleStream {
         throw Error('Checksum mismatch for '+path);
     }
     return bytes;
+  }
+
+  setBakedArtwork(enabled:boolean){
+    if(enabled===this.bakedArtwork)return;
+    this.bakedArtwork=enabled;
+    this.refreshArtwork=true;
+  }
+
+  private loadBakedPlan(){
+    return this.bakedPlan??=(async ()=>{
+      const layouts=new Map<BakedTownLayer,BakedTownIndex>();
+      // The replacements refer to numeric glTF nodes in this exact archived world.
+      if(this.manifest.id!=='bta6-1c53c2cf925054341eb0')return layouts;
+      const tileIds=new Set(this.manifest.tiles.map(tile=>tile.id));
+      await Promise.all(bakedTownLayers.map(async layer=>{
+        try{
+          const index=await withBakedArtworkDeadline(bakedIndexDeadline,async signal=>{
+            const response=await (this.options.fetch??fetch)(new URL(`${layer}/index.json`,this.base),{cache:'no-cache',signal});
+            if(response.status===404)return;
+            if(!response.ok)throw Error(`Index returned ${response.status}`);
+            return readBakedTownIndex(await response.json(),tileIds);
+          });
+          if(index)layouts.set(layer,index);
+        }catch(error){console.warn(`Using archive visuals for ${layer}.`,error);}
+      }));
+      return layouts;
+    })();
+  }
+
+  private async readBakedArtwork(tile:Tile,lod:Resident['lod'],signal:AbortSignal){
+    if(signal.aborted)return [];
+    let plan:ReadonlyMap<BakedTownLayer,BakedTownIndex>;
+    try{
+      // Neighbouring tiles share this bounded index read. Cancelling one
+      // tile releases its own waiter while other tiles can use the result.
+      const shared=this.loadBakedPlan();
+      plan=await withBakedArtworkDeadline(bakedIndexDeadline,()=>shared,signal);
+    }catch(error){
+      if(!signal.aborted)console.warn(`Using archive visuals for ${tile.id}.`,error);
+      return [];
+    }
+    return Promise.all(bakedTownLayers.map(async layer=>{
+      const file=plan.get(layer)?.get(tile.id)?.[lod];
+      if(!file||signal.aborted)return;
+      const path=`${bakedTownPath(layer,tile.id,lod)}?v=${file.sha256.slice(0,16)}`;
+      try{
+        const bytes=await withBakedArtworkDeadline(bakedTileDeadline,
+          artworkSignal=>this.request(path,file.sha256,artworkSignal,file.bytes),signal);
+        return {layer,bytes};
+      }
+      catch(error){if(!signal.aborted)console.warn(`Using archive visuals for ${tile.id} ${layer}.`,error);}
+    }));
+  }
+
+  private bakedLoader(){
+    return this.bakedGltf??=import('three/addons/libs/meshopt_decoder.module.js').then(({MeshoptDecoder})=>
+      new GLTFLoader().setMeshoptDecoder(MeshoptDecoder));
   }
 
   /** Available separately so route planning does not require loading GLBs. */
@@ -419,18 +500,44 @@ export class BentonvilleStream {
     }
   }
 
-  private async load(t:Tile,lod:Resident['lod'],signal:AbortSignal){
-    const [bytes,data,collision]=await Promise.all([
+  private async load(t:Tile,lod:Resident['lod'],bakedStyle:boolean,signal:AbortSignal){
+    const [bytes,data,collision,artwork]=await Promise.all([
       this.request(t[lod],t.sha256[lod],signal,t.bytes[lod]),
       lod==='near'?this.readData(t,signal):undefined,
-      lod==='near'?this.request(t.collision,t.sha256.collision,signal,t.bytes.collision):undefined
+      lod==='near'?this.request(t.collision,t.sha256.collision,signal,t.bytes.collision):undefined,
+      bakedStyle?this.readBakedArtwork(t,lod,signal):undefined,
     ]);
-    if(signal.aborted)return;
+    if(signal.aborted||bakedStyle!==this.bakedArtwork)return;
     const meshes=collision?decodeCollision(collision,t.ranges):undefined;
     const {scene,parser}=await this.gltf.parseAsync(bytes,'');
-    if(signal.aborted){ freeModel(scene); return; }
-    const current:Resident={lod,scene,data,colliders:new Map()};
+    if(signal.aborted||bakedStyle!==this.bakedArtwork){ freeModel(scene); return; }
+    const current:Resident={lod,scene,data,colliders:new Map(),bakedStyle};
+    let retired:THREE.Group|undefined;
+    let roofSurvey:readonly THREE.Mesh[]|undefined;
+    let retained:Resident|undefined;
     try{
+      const bakedLayers:BakedTownLayer[]=[];
+      for(const file of artwork??[]){
+        if(!file)continue;
+        let model:THREE.Group|undefined;
+        try{
+          const loader=await this.bakedLoader();
+          ({scene:model}=await loader.parseAsync(file.bytes,''));
+          if(signal.aborted){freeModel(model);break;}
+          if(file.layer==='architecture'){
+            const replacement=mountBakedArchitecture(scene,model,node=>parser.associations.get(node)?.nodes);
+            roofSurvey=replacement.roofSurvey;
+            retired=new THREE.Group();
+            retired.add(...replacement.retired);
+          }else mountBakedParcels(scene,model);
+          bakedLayers.push(file.layer);
+        }catch(error){
+          if(model)freeModel(model,scene);
+          if(!signal.aborted)console.warn(`Using archive visuals for ${t.id} ${file.layer}.`,error);
+        }
+      }
+      if(signal.aborted||bakedStyle!==this.bakedArtwork){if(retired)freeModel(retired,scene);freeModel(scene);return;}
+      if(bakedLayers.length)current.bakedLayers=bakedLayers;
       const fixtures=meshes?.get('fixtures');
       if(fixtures){
         const nodes=new Map<number,THREE.Mesh>();
@@ -441,7 +548,7 @@ export class BentonvilleStream {
         });
         if(nodes.size)this.parkedTiles.set(current,{...fixtures,nodes,original:new Map(),instances:new Map(),checked:new WeakSet()});
       }
-      const roof=this.options.prepareModel?.(scene,lod,data,t.id);
+      const roof=this.options.prepareModel?.(scene,lod,data,t.id,roofSurvey);
       if(data){
         const bed=buildReplicaWaterBed(data.water,this.manifest.origin,this.manifest.size);
         if(bed){scene.add(bed);current.bed=bed;}
@@ -452,32 +559,48 @@ export class BentonvilleStream {
           current.sourceSurfaceNodes!.push([node,node.visible]);
       });
       this.showBed(current,this.showWaterBeds);
-      for(const [kind,{points,faces}] of meshes??[]){
-        const desc=RAPIER.ColliderDesc.trimesh(points,faces,
-          RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES | RAPIER.TriMeshFlags.DELETE_DEGENERATE_TRIANGLES);
-        const ground=kind==='terrain'||kind==='roads';
-        desc.setFriction(ground ? .9 : .32);
-        const c=this.options.world.createCollider(desc);
-        if(kind==='terrain'||kind==='roads')this.surfaces.set(c.handle,kind);
-        current.colliders.set(kind,c);
+      const live=this.live.get(t.id);
+      // Graphics presets change the visual variant. Keep the published floor,
+      // roof and fixture handles, including any leased parking slices.
+      if(live?.lod===lod){
+        retained=live;
+        current.colliders=live.colliders;
+      }else{
+        for(const [kind,{points,faces}] of meshes??[]){
+          const desc=RAPIER.ColliderDesc.trimesh(points,faces,
+            RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES | RAPIER.TriMeshFlags.DELETE_DEGENERATE_TRIANGLES);
+          const ground=kind==='terrain'||kind==='roads';
+          desc.setFriction(ground ? .9 : .32);
+          const c=this.options.world.createCollider(desc);
+          if(ground)this.surfaces.set(c.handle,kind);
+          current.colliders.set(kind,c);
+        }
+        if(lod==='near'&&roof&&roof.faces.length){
+          const flags=RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES|RAPIER.TriMeshFlags.DELETE_DEGENERATE_TRIANGLES;
+          current.colliders.set('roof-detail',this.options.world.createCollider(
+            RAPIER.ColliderDesc.trimesh(roof.points,roof.faces,flags).setFriction(.75)));
+        }
       }
-      if(lod==='near'&&roof&&roof.faces.length){
-        const flags=RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES|RAPIER.TriMeshFlags.DELETE_DEGENERATE_TRIANGLES;
-        current.colliders.set('roof-detail',this.options.world.createCollider(
-          RAPIER.ColliderDesc.trimesh(roof.points,roof.faces,flags).setFriction(.75)));
-      }
-      if([...this.absentCars.values()].some(slices=>slices.some(slice=>slice.tile===t.id)))this.refreshParked(t.id,current);
-      else if(this.parkedArtworkEnabled){
+      const suppressFixture=[...this.absentCars.values()].some(slices=>slices.some(slice=>slice.tile===t.id));
+      if(suppressFixture&&!retained)this.refreshParked(t.id,current);
+      else if(suppressFixture||this.parkedArtworkEnabled){
         const parked=this.parkedTiles.get(current);
         if(parked)this.refreshParkedArtwork(t.id,current,parked);
       }
       this.options.root.add(scene);
-    }catch(err){ this.release(current); throw err; }
+    }catch(err){
+      if(retired)freeModel(retired,scene);
+      if(retained)current.colliders=new Map();
+      this.release(current);
+      throw err;
+    }
+    if(retired)freeModel(retired,scene);
     const old=this.live.get(t.id);
+    if(retained)retained.colliders=new Map();
     this.live.set(t.id,current);
     this.tileVersion++;
     if(old)this.release(old);
-    if(current.colliders.size || old?.colliders.size)this.options.onCollidersChanged?.();
+    if(!retained&&(current.colliders.size||old?.colliders.size))this.options.onCollidersChanged?.();
   }
 
   private pump(){
@@ -489,13 +612,13 @@ export class BentonvilleStream {
     }
   }
 
-  private schedule(t:Tile,lod:Resident['lod']){
+  private schedule(t:Tile,lod:Resident['lod'],baked:boolean){
     const controller=new AbortController();
     let done!:()=>void,fail!:(reason:unknown)=>void;
     const promise=new Promise<void>((resolve,reject)=>{ done=resolve; fail=reject; });
-    const work:Work={id:t.id,lod,controller,promise,done,run:async()=>{
+    const work:Work={id:t.id,lod,baked,controller,promise,done,run:async()=>{
       try{
-        await this.load(t,lod,controller.signal);
+        await this.load(t,lod,baked,controller.signal);
         if(!controller.signal.aborted)this.retries.delete(t.id);
         done();
       }
@@ -519,6 +642,8 @@ export class BentonvilleStream {
   async update(x:number,z:number,requiredTile?:string,aerial?:AerialView){
     if(this.closed || !Number.isFinite(x+z))throw Error('Invalid stream update');
     const revision=++this.revision;
+    const baked=this.bakedArtwork;
+    this.refreshArtwork=false;
     const wants=new Map<string,Resident['lod']>();
     const distances=this.manifest.tiles.map(t=>{
       const b=t.bounds;
@@ -535,7 +660,7 @@ export class BentonvilleStream {
     const ordered=distances.filter(({t})=>wants.has(t.id)).sort((a,b)=>
       Number(wants.get(a.t.id)==='far')-Number(wants.get(b.t.id)==='far')||a.d-b.d);
     const priority=new Map(ordered.map(({t},index)=>[t.id,index]));
-    for(const [id,work] of this.pending)if(wants.get(id)!==work.lod){
+    for(const [id,work] of this.pending)if(wants.get(id)!==work.lod||work.baked!==baked){
       this.pending.delete(id);
       work.controller.abort();
     }
@@ -552,7 +677,9 @@ export class BentonvilleStream {
     const now=performance.now();
     for(const {t} of ordered){
       const lod=wants.get(t.id)!;
-      if(this.live.get(t.id)?.lod!==lod&&(this.retries.get(t.id)?.at??0)<=now)jobs.push(this.pending.get(t.id)??this.schedule(t,lod));
+      const tile=this.live.get(t.id);
+      if((tile?.lod!==lod||!!tile.bakedStyle!==baked)&&(this.retries.get(t.id)?.at??0)<=now)
+        jobs.push(this.pending.get(t.id)??this.schedule(t,lod,baked));
     }
     this.queue.sort((a,b)=>(priority.get(a.id)??Number.MAX_SAFE_INTEGER)-(priority.get(b.id)??Number.MAX_SAFE_INTEGER));
     this.pump();

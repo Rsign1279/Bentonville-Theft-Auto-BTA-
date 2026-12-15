@@ -72,6 +72,12 @@ const trailRadian=Math.atan2(-67,19);
 const plantedPants=0x41494c;
 const shoes=0x333438;
 
+const storefrontWalk:Location={name:'Downtown storefront sidewalk',x:557.5,z:-953,opens:8.3,closes:20.7,visitors:[
+  {action:'walk',x:557.22,z:-943.5,destination:{x:557.57,z:-962},angle:3.1,phase:.64,variant:4},
+  {action:'walk',x:557.76,z:-972,destination:{x:557.61,z:-964},angle:0,phase:.87,variant:6},
+]};
+const storefrontSurveyLink='survey-walk:0_-1:4829';
+
 // Nearby people follow the sidewalk spans of the replica dressing. These
 // visitors are visual activity only, like the park groups above.
 const replicaStreetLocations:readonly Location[]=[
@@ -91,11 +97,7 @@ const replicaStreetLocations:readonly Location[]=[
     {action:'walk',x:-800.20,z:-1202,destination:{x:-799.81,z:-1223},angle:3.1,phase:1.63,variant:1},
     {action:'walk',x:-799.68,z:-1230,destination:{x:-799.4,z:-1245},angle:3.1,phase:.77,variant:6},
   ]},
-  {name:'Downtown storefront sidewalk',x:557.5,z:-953,opens:8.3,closes:20.7,visitors:[
-    // Archive sidewalk 4829, keeping clear of the intersection ends.
-    {action:'walk',x:557.22,z:-943.5,destination:{x:557.57,z:-962},angle:3.1,phase:.64,variant:4},
-    {action:'walk',x:557.76,z:-972,destination:{x:557.61,z:-964},angle:0,phase:.87,variant:6},
-  ]},
+  storefrontWalk,
   {name:'Museum garden path',x:1041,z:-2139,opens:10,closes:18.6,visitors:[
     // The signed garden path follows archive walk 15484 between the bed and the pond.
     {action:'walk',x:1038.19,z:-2141.34,destination:{x:1044.51,z:-2137.09},angle:.98,phase:1.4,variant:5},
@@ -204,12 +206,15 @@ export class RegionalCrowds {
   constructor(private readonly ground:(x:number,z:number)=>number,private readonly replica=false,
     private readonly survey?:ReplicaWalkerSource){}
 
-  private drawSurvey(models:Models,eye:Point&{y:number},time:number){
+  private drawSurvey(models:Models,eye:Point&{y:number},time:number,hour:number){
     const source=this.survey;
     if(!source)return;
     const walkers=this.surveyWalkers??=jackets.map((_,variant)=>new Ped(variant));
-    const reach=73,nearby:{pose:SidewalkWalkerPose;y:number;variant:number;distance:number}[]=[];
+    const reach=73,nearby:{pose:SidewalkWalkerPose;y:number;variant:number;distance:number;preferred:boolean}[]=[];
+    const storefrontOpen=hour>=storefrontWalk.opens&&hour<storefrontWalk.closes;
     for(const route of nearbySidewalkRoutes(source.tiles(),eye,reach)){
+      // The two storefront walks occupy the same narrow surveyed link along their full spans.
+      if(storefrontOpen&&route.key===storefrontSurveyLink)continue;
       const pose=sidewalkWalkerPose(route,time),distance=(pose.x-eye.x)**2+(pose.z-eye.z)**2;
       if(distance<7.5**2||distance>reach**2)continue;
       this.surveyBounds.center.set(pose.x,eye.y+.9,pose.z);
@@ -218,9 +223,9 @@ export class RegionalCrowds {
       const y=source.dryGround(pose.x,pose.z);
       if(y===undefined||Math.abs(y-eye.y)>6)continue;
       this.bound.center.set(pose.x,y+.89,pose.z);
-      if(this.frustum.intersectsSphere(this.bound))nearby.push({pose,y,distance,variant:route.variant});
+      if(this.frustum.intersectsSphere(this.bound))nearby.push({pose,y,distance,variant:route.variant,preferred:route.preferred});
     }
-    nearby.sort((a,b)=>a.distance-b.distance);
+    nearby.sort((a,b)=>Number(b.preferred)-Number(a.preferred)||a.distance-b.distance);
     const picked:Point[]=[];
     for(const {pose,y,variant,distance} of nearby){
       if(picked.length>=10)break;
@@ -276,17 +281,22 @@ export class RegionalCrowds {
           const pose=this.pose;
           pose.key=`replica-crowd:${location.name}:${index}`;
           placeVisitor(visitor,time,pose);
-          if((eye.x-pose.x)**2+(eye.z-pose.z)**2>50**2)continue;
+          const rangeSq=(eye.x-pose.x)**2+(eye.z-pose.z)**2;
+          if(rangeSq>50**2)continue;
           const ground=this.survey?this.survey.dryGround(pose.x,pose.z):this.ground(pose.x,pose.z);
           if(ground===undefined)continue;
           pose.y=ground;
           this.bound.center.set(pose.x,pose.y+.89,pose.z);
           if(!this.frustum.intersectsSphere(this.bound))continue;
           this.stats.visible++;
-          if(models.skinned.drawPed(this.walkers[visitor.variant],pose))this.stats.detailed++;
+          // Keep the authored sidewalk route visible when every skinned slot is in use.
+          const walker=this.walkers[visitor.variant];
+          walker.life=time+visitor.phase;
+          walker.draw(models,pose);
+          if(rangeSq<detailRange**2)this.stats.detailed++;
         }
       }
-      if(hour>=7.5&&hour<20.5)this.drawSurvey(models,eye,time);
+      if(hour>=7.5&&hour<20.5)this.drawSurvey(models,eye,time,hour);
     }
   }
 }

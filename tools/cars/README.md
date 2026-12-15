@@ -12,6 +12,7 @@ kinds keep the primitive models in `src/`.
 2. `/home/claude/bpyenv/bin/python tools/cars/build_cars.py --kinds Courier,Wagon,Sprint,GT,Patrol,Pickup --export`
    builds both LODs of every body, bakes per-vertex AO and writes raw glTF to `tools/cars/out/`
    (git-ignored), plus `out/kinds.json` (placement facts) and `tools/cars/styles.json`.
+   For an installed Blender executable, pass the same script options after `blender -b --python tools/cars/build_cars.py --`.
    Delete `out/kinds.json` before a full re-export; a partial `--kinds` run merges into it.
    `--rays N` (default 96) is the AO ray count per vertex for LOD0 and LOD1; glass uses 16. A full
    six-car export takes about a minute on one core. Run `tools/cars/bike.py` before postprocessing so

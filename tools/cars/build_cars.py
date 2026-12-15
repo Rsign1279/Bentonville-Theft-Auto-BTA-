@@ -156,7 +156,9 @@ def main():
     ap.add_argument('--rays', type=int, default=96, help='AO rays per vertex, LOD0 and LOD1 (glass uses %d)' % GLASS_RAYS)
     ap.add_argument('--ao-only', action='store_true', help='render the baked AO as flat grey (no lighting)')
     ap.add_argument('--no-ao', action='store_true', help='render without baked AO (old preview look)')
-    a = ap.parse_args()
+    # Blender passes its own options ahead of `--`; a Python bpy environment calls this directly.
+    args = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:]
+    a = ap.parse_args(args)
     spec = json.load(open(os.path.join(HERE, 'specs.json')))
     if a.export:
         return export(a.kinds.split(','), spec, a.rays)

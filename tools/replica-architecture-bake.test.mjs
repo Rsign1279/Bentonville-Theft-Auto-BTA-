@@ -1,0 +1,249 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import test from 'node:test';
+import { NodeIO } from '@gltf-transform/core';
+import { EXTMeshoptCompression, KHRMeshQuantization, KHRTextureTransform } from '@gltf-transform/extensions';
+import { MeshoptDecoder } from 'meshoptimizer';
+import { bakeArchivedRooftops, loadRoofBake } from './bake-replica-rooftops.mjs';
+import { buildArchitectureGeometry, indexBuildingSurvey } from './replica-architecture.mjs';
+import { architectureKits, fittedArchitectureKit, kitWallFloors } from './replica-architectural-kits.mjs';
+import { readArchiveModel } from './build-replica-architecture.mjs';
+
+const wall=[
+  -5,0,0, 5,0,0, 5,6.5,0, -5,6.5,0,
+];
+const face=[0,1,2,0,2,3];
+const archive=new URL('../public/replica/v1/',import.meta.url);
+const source=(group,name)=>({
+  nodes:[{mesh:0,extras:{group}},{mesh:0,extras:{group:'landmarks'}}],
+  meshes:[{primitives:[{attributes:{POSITION:0},indices:1,material:0}]}],
+  materials:[{name,pbrMetallicRoughness:{baseColorFactor:[.57,.43,.31,1]}}],
+});
+const site={
+  id:102,kind:'shop',type:'retail',layer:'buildings',roof:'flat',base:0,top:6.5,eave:6.5,area:90,
+  rings:[[[-5,0],[5,0],[5,-9],[-5,-9],[-5,0]]],door:[0,0,0],normal:[0,1],width:1.4,
+};
+
+test('individually fitted architecture kits require the original survey key and avoid protected sites',()=>{
+  assert.equal(architectureKits.size,13);
+  assert.equal(new Set([...architectureKits.values()].map(kit=>kit.key)).size,13);
+  for(const kit of architectureKits.values()){
+    const site={id:kit.id,key:kit.key,layer:'buildings'};
+    assert.equal(fittedArchitectureKit(site),kit);
+    assert.equal(fittedArchitectureKit({...site,key:'unrelated'}),undefined);
+    assert.equal(fittedArchitectureKit({...site,protected:true}),undefined);
+    assert.equal(fittedArchitectureKit({...site,layer:'landmarks'}),undefined);
+  }
+  const first=kitWallFloors(41.1,57.2,40.9,3.42);
+  const second=kitWallFloors(42.5,55.2,40.9,3.42);
+  assert.deepEqual(first.slice(0,second.length),second,'step changes preserve shared floor datums');
+});
+
+test('Crystal fringe arcades emit shoulder-cut glazing behind the exact source plane',()=>{
+  const positions=[-5,40.9,0, 5,40.9,0, 5,54.6,0, -5,54.6,0];
+  const northFacing=[0,2,1,0,3,2];
+  const target={...site,id:6209,key:'w1287526111',kind:'generic',type:'yes',area:4229.002,
+    base:40.9,eave:48.03,top:60.6,door:[0,42.2,0],normal:[0,-1],
+    rings:[[[-5,0],[5,0],[5,9],[-5,9],[-5,0]]]};
+  const {batch,sourceNodes}=buildArchitectureGeometry(source('buildings','Facade and footing'),
+    i=>i?northFacing:positions,indexBuildingSurvey([target]),false);
+  assert.deepEqual(sourceNodes,[0]);
+  assert.ok(batch.kitSites.has(target.id)&&batch.kitFaces>42);
+  const glass=[];
+  for(const {origin,surfaces} of batch.cells.values()){
+    const position=surfaces.get('glass')?.position??[];
+    for(let i=0;i<position.length;i+=3)glass.push(position.slice(i,i+3).map((value,axis)=>value+origin[axis]));
+    for(const surface of surfaces.values())for(let i=0;i<surface.position.length;i+=3){
+      const [x,y,z]=surface.position.slice(i,i+3).map((value,axis)=>value+origin[axis]);
+      assert.ok(x>=-5&&x<=5&&y>=40.9&&y<=54.6&&z>=-.00001&&z<=.22);
+    }
+  }
+  assert.ok(glass.length>45&&glass.length%6===0,'each pane has two actual shoulder cuts');
+  assert.ok(glass.every(([x,y,z])=>z>.19&&(Math.abs(x)>.99||y>44.88)),'the recessed glass clears the surveyed entry');
+});
+
+test('the curved Crystal fringe frontage cannot consume the neighboring garage geometry allowance',()=>{
+  const positions=[],indices=[];
+  const addNorthWall=(x,w,z)=>{
+    const at=positions.length/3;
+    positions.push(x,40.9,z, x+w,40.9,z, x+w,66.9,z, x,66.9,z);
+    indices.push(...[0,2,1,0,3,2].map(i=>i+at));
+  };
+  for(let i=0;i<6;i++)addNorthWall(1287,82,-1710+i*8);
+  addNorthWall(1487,94,-1794);
+  const curve={...site,id:6209,key:'w1287526111',kind:'generic',base:40.9,door:[0,0,0]};
+  const garage={...site,id:6214,key:'w1287526121',kind:'garage',base:40.07,door:[0,0,0]};
+  const {batch}=buildArchitectureGeometry(source('buildings','Facade and footing'),
+    i=>i?indices:positions,center=>center.x<1400?curve:garage,false);
+  assert.ok(batch.primaryFaces.get(curve.id)>=4650);
+  assert.ok(batch.primaryFaces.get(garage.id)>700);
+  assert.deepEqual([...batch.kitWallSites],[curve.id,garage.id]);
+});
+
+test('near replacement uses real window jamb depth entirely inside the original wall and leaves the surveyed door clear',()=>{
+  const {batch,sourceNodes}=buildArchitectureGeometry(
+    source('buildings','Facade and footing'),i=>i?face:wall,indexBuildingSurvey([site]),false);
+  assert.deepEqual(sourceNodes,[0],'the authored landmark is ineligible even with identical geometry');
+  assert.equal(batch.sourceFaces,2);
+  assert.ok(batch.glazed>=3);
+  const points=[],glazing=[];
+  for(const {origin,surfaces} of batch.cells.values())for(const [style,{position}] of surfaces) {
+    for(let i=0;i<position.length;i+=3){
+      const item=position.slice(i,i+3).map((value,axis)=>value+origin[axis]);
+      points.push(item);
+      if(style==='glass')glazing.push(item);
+    }
+  }
+  assert.ok(glazing.every(([x,y,z])=>z<-.12&&(Math.abs(x)>=.95||y>2.68)));
+  assert.ok(points.every(([x,y,z])=>x>=-5&&x<=5&&y>=0&&y<=6.5&&z<=.0001&&z>=-.20));
+  assert.ok(points.some(([x,y,z])=>x===-5&&y===0&&z===0));
+  assert.ok(points.some(([x,y,z])=>x===5&&y===6.5&&z===0));
+});
+
+test('protected survey faces and far envelopes retain exact extents across class replacement',()=>{
+  const protectedSite={...site,kind:'school'};
+  const result=buildArchitectureGeometry(source('buildings','Facade and footing'),
+    i=>i?face:wall,indexBuildingSurvey([protectedSite]),false);
+  assert.equal(result.batch.retainedFaces,2);
+  assert.equal(result.batch.faces,0);
+  assert.deepEqual(result.sourceNodes,[]);
+  assert.equal(result.batch.glazed,0);
+  const far=buildArchitectureGeometry(source('skyline','Roof and wall tones'),
+    i=>i?face:wall,indexBuildingSurvey([site]),true);
+  assert.deepEqual(far.sourceNodes,[0]);
+  assert.ok(far.batch.glazed>=1);
+  for(const {origin,surfaces} of far.batch.cells.values())for(const data of surfaces.values()) {
+    assert.ok(data.position.filter((_,i)=>i%3===2).every(z=>z+origin[2]===0),'far walls use no recess geometry or projection');
+  }
+});
+
+test('a mixed source keeps the authored Main Street triangles and bakes the rest of that node',()=>{
+  const downtown=wall.map((value,index)=>index%3===0?value+550:index%3===2?value-909:value+45);
+  const ordinary=wall.map((value,index)=>index%3===0?value+1600:index%3===1?value+45:value);
+  const positions=[...downtown,...ordinary];
+  const triangles=[...face,...face.map(index=>index+4)];
+  const {batch,sourceNodes,sourceCuts}=buildArchitectureGeometry(source('buildings','Facade and footing'),
+    i=>i?triangles:positions,indexBuildingSurvey([]),false);
+  assert.deepEqual(sourceNodes,[0]);
+  assert.deepEqual(sourceCuts,{0:[0,1]});
+  assert.ok(batch.glazed>0);
+  assert.ok([...batch.cells.values()].every(({origin})=>origin[0]>1500));
+});
+
+test('an irregular surveyed triangle retains a textured aperture instead of a solid brick face',()=>{
+  const geometry=[0,0,0, 9,0,0, 3,8,0];
+  const {batch,sourceNodes}=buildArchitectureGeometry(source('buildings','Facade and footing'),
+    i=>i?[0,1,2]:geometry,indexBuildingSurvey([]),false);
+  const [{surfaces}]=batch.cells.values();
+  assert.deepEqual(sourceNodes,[0]);
+  const fallback=surfaces.get('window-wall');
+  assert.equal(fallback.index.length,3);
+  assert.ok(fallback.uv.some(value=>value>1),'the aperture rhythm follows the wall in metres');
+});
+
+test('roof daylight wells fit the original footprint and collision height and leave house roofs whole',()=>{
+  const roof=[0,9,0, 0,9,20, 30,9,20, 30,9,0];
+  const parcel={...site,area:600,top:9,eave:9,rings:[[[0,0],[0,20],[30,20],[30,0],[0,0]]]};
+  const accessor=i=>i?face:roof,model=source('buildings','Roof seam sheet 1');
+  const {batch}=buildArchitectureGeometry(model,accessor,indexBuildingSurvey([parcel]),false);
+  assert.equal(batch.roofWells.size,1);
+  assert.ok(batch.faces>8);
+  for(const {origin,surfaces} of batch.cells.values())for(const {position} of surfaces.values()){
+    for(let i=0;i<position.length;i+=3){
+      const [x,y,z]=position.slice(i,i+3).map((value,axis)=>value+origin[axis]);
+      assert.ok(x>=0&&x<=30&&z>=0&&z<=20&&y<=9&&y>=8.7);
+    }
+  }
+  const home=buildArchitectureGeometry(model,accessor,indexBuildingSurvey([{...parcel,kind:'home'}]),false);
+  assert.equal(home.batch.roofWells.size,0);
+  assert.equal(home.batch.faces,2);
+});
+
+test('the shared surveyed membrane recipe bakes shaded rooftop fixtures and skips mapped homes',async()=>{
+  const position=new Float32Array([0,9,0, 0,9,20, 30,9,20, 30,9,0]),index=Uint16Array.from(face);
+  const model=source('buildings','Roof seam sheet 1'),accessor=id=>id===0?position:index;
+  const roofTools=await loadRoofBake();
+  const report=buildArchitectureGeometry(model,accessor,indexBuildingSurvey([]),false);
+  const bare=report.batch.faces;
+  const {fixtures}=bakeArchivedRooftops(report,model,accessor,[],roofTools);
+  assert.ok(fixtures>70&&fixtures<9865,'the original cap and mechanical plant are conserved');
+  assert.ok(report.batch.faces>bare+70);
+  const parts=[...report.batch.cells.values()].map(({surfaces})=>surfaces.get('roof-plant')).filter(Boolean);
+  assert.ok(parts.some(part=>new Set(part.color).size>10&&part.normal.some(axis=>axis<-.9)));
+  const home=buildArchitectureGeometry(model,accessor,indexBuildingSurvey([]),false);
+  const protectedResult=bakeArchivedRooftops(home,model,accessor,[{kind:'home',point:[15,0,0]}],roofTools);
+  assert.equal(protectedResult.fixtures,0,'the original home exclusion still protects the playable roof');
+});
+
+test('baked gallery roofs ship their fitted equipment, original hashes and distinct roof material',async()=>{
+  const scratch=process.env.BTA_REPLICA_ARCHITECTURE_OUTPUT;
+  const directory=scratch?pathToFileURL(resolve(scratch)+'/'):new URL('architecture/',archive);
+  const index=JSON.parse(await readFile(new URL('index.json',directory),'utf8'));
+  await MeshoptDecoder.ready;
+  const io=new NodeIO().registerExtensions([EXTMeshoptCompression,KHRMeshQuantization,KHRTextureTransform])
+    .registerDependencies({'meshopt.decoder':MeshoptDecoder});
+  for(const tile of ['0_-1','1_0']){
+    const receipt=index.tiles[tile].near;
+    const bytes=await readFile(new URL(tile+'.glb',directory));
+    assert.equal(bytes.length,receipt.bytes);
+    assert.equal(createHash('sha256').update(bytes).digest('hex'),receipt.sha256);
+    const doc=await io.readBinary(bytes);
+    const fixtures=doc.getRoot().listMeshes().flatMap(mesh=>mesh.listPrimitives())
+      .filter(primitive=>primitive.getMaterial().getName()==='Surveyed roof coping, service rooms and solar racks');
+    assert.ok(fixtures.length>0&&fixtures.length<=9);
+    assert.ok(fixtures.every(part=>part.getAttribute('NORMAL')&&part.getAttribute('COLOR_0')&&
+      part.getMaterial().getRoughnessFactor()>.6));
+    const faces=fixtures.reduce((count,part)=>count+part.getIndices().getCount()/3,0);
+    assert.ok(faces>=5000&&faces<20000,`plausible and bounded gallery tile equipment: ${faces}`);
+  }
+});
+
+test('shipped Square, Crystal and neighborhood GLBs authenticate and decode both architecture LODs',async()=>{
+  const index=JSON.parse(await readFile(new URL('architecture/index.json',archive),'utf8'));
+  assert.equal(index.version,1);
+  await MeshoptDecoder.ready;
+  const io=new NodeIO().registerExtensions([EXTMeshoptCompression,KHRMeshQuantization,KHRTextureTransform])
+    .registerDependencies({'meshopt.decoder':MeshoptDecoder});
+  for(const tile of ['0_-1','0_-2','-1_-1'])for(const lod of ['near','far']) {
+    const entry=index.tiles[tile][lod],name=tile+(lod==='far'?'.far':'')+'.glb';
+    const bytes=await readFile(new URL('architecture/'+name,archive));
+    assert.equal(bytes.length,entry.bytes);
+    assert.equal(createHash('sha256').update(bytes).digest('hex'),entry.sha256);
+    const doc=await io.readBinary(bytes);
+    const [scene]=doc.getRoot().listScenes();
+    const {architectureVersion,sourceNodes}=scene.getExtras();
+    assert.equal(architectureVersion,1);
+    assert.ok(sourceNodes.length>=1&&sourceNodes.length===new Set(sourceNodes).size);
+    assert.ok(scene.listChildren().every(node=>node.getExtras().group==='replica_architecture'));
+    const meshes=doc.getRoot().listMeshes();
+    const primitives=meshes.flatMap(mesh=>mesh.listPrimitives());
+    assert.ok(primitives.length>2&&meshes.length<=14);
+    assert.ok(primitives.every(primitive=>primitive.getAttribute('NORMAL')&&primitive.getAttribute('COLOR_0')));
+    const materials=doc.getRoot().listMaterials();
+    assert.ok(materials.some(material=>/glaz|glass/i.test(material.getName())));
+    if(lod==='near') {
+      assert.ok(materials.some(material=>material.getNormalTexture()&&material.getBaseColorTexture()));
+      assert.ok(primitives.some(primitive=>primitive.getAttribute('TEXCOORD_0')?.getNormalized()));
+    }
+    if(tile==='0_-1'&&lod==='near') {
+      const cuts=scene.getExtras().sourceCuts,anchor=[4038,4044,4050,4056,4062,4068];
+      const {document,accessor}=readArchiveModel(await readFile(new URL('tiles/0_-1.glb',archive)));
+      const source=document.nodes.findIndex(node=>{
+        if(node.name!=='Buildings 111'||node.mesh===undefined)return false;
+        const [child]=document.meshes[node.mesh].primitives;
+        const index=accessor(child.indices),position=accessor(child.attributes.POSITION);
+        return Math.abs(position[index[4038]*3]-572.63)<.02;
+      });
+      assert.ok(source>=0,'the cream Square backdrop is present in the pinned archive');
+      const cut=new Set(cuts?.[source]);
+      assert.ok(!sourceNodes.includes(source)||anchor.every(at=>cut.has(at/3)&&cut.has(at/3+1)),
+        'the six cream backdrop wall charts retain every original triangle');
+      assert.ok(Object.values(cuts).some(indices=>indices.length>100),'downtown authored frontage charts remain live');
+      for(const indices of Object.values(cuts))assert.ok(indices.every((value,i)=>value%2===i%2),
+        'preserving source pairs lets the existing trim reader recover all its wall charts');
+    }
+  }
+});

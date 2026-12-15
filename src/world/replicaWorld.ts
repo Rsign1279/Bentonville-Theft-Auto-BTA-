@@ -96,22 +96,23 @@ export class ReplicaWorld {
     const { BentonvilleStream } = await import('./BentonvilleStream');
     const stream = await BentonvilleStream.open(manifestUrl, {
       root: this.root, world: physics.queryWorld, near: this.scenery ? 175 : 220, far: this.scenery ? 340 : 720, margin: 45, concurrency: 2,
+      bakedArtwork:this.detailedSoftware,
       onCollidersChanged: () => physics.refreshStreamedScene(),
-      prepareModel: (scene, lod, data, tileId) => {
+      prepareModel: (scene, lod, data, tileId, roofSurvey) => {
         prepareReplicaShadows(scene,lod,!!this.scenery,true);
         if(lod==='near'&&this.detailedSoftware)refineCrystalLanterns(scene);
         if(lod==='near'&&tileId==='0_-2')prepareReplicaCrystalExteriors(scene,!this.scenery||this.detailedSoftware);
         this.groundMaterials.prepare(scene,lod,data,tileId);
         this.waterOptics.prepare(scene,lod);
         this.forest.set(scene,clusterReplicaFoliage(scene,{natural:true,software:!!this.scenery,
-          detailed:this.detailedSoftware,far:lod==='far',contactShadows:this.detailedSoftware}));
+          detailed:this.detailedSoftware,far:lod==='far',contactShadows:this.detailedSoftware,streetEdges:data}));
         if (lod === 'near'){
           applyReplicaParkedFinishes(scene);
           prepareReplicaMappedProps(scene,lod,!this.scenery||this.detailedSoftware);
           enhanceReplicaCrystalCampus(scene,lod,!!this.scenery,this.detailedSoftware);
           batchReplicaScenery(scene);
         }
-        const roof=enhanceReplicaBuildings(scene,lod,!!this.scenery,this.detailedSoftware,data?.doors);
+        const roof=enhanceReplicaBuildings(scene,lod,!!this.scenery,this.detailedSoftware,data?.doors,roofSurvey);
         prepareReplicaLights(scene,lod);
         if (lod === 'near') {
           this.scenery?.prepare(scene, this.fastSoftware);
@@ -221,7 +222,7 @@ export class ReplicaWorld {
     const prior=this.focus?.aerial;
     const stableView=(!aerial&&!prior)||(aerial&&prior&&aerial.radius===prior.radius&&
       aerial.forwardX*prior.forwardX+aerial.forwardZ*prior.forwardZ>.91);
-    if (this.focus && stableView && !this.stream.retryDue && (this.focus.running || this.failures === 0) &&
+    if (this.focus && stableView && !this.stream.retryDue && !this.stream.artworkRefresh && (this.focus.running || this.failures === 0) &&
       Math.hypot(frontX - this.focus.x, frontZ - this.focus.z) < (aerial?74:focusStride)) return;
     // Require the aircraft's actual tile, even when projection points ahead of it.
     const required=this.insideTile(x,z)?this.tileKey(x,z):'';
@@ -267,6 +268,7 @@ export class ReplicaWorld {
     const lightChanged=this.fastSoftware!==fast,detailChanged=this.detailedSoftware!==detailed;
     this.fastSoftware=fast;
     this.detailedSoftware=detailed;
+    this.stream?.setBakedArtwork(detailed);
     this.stream?.setParkedArtworkEnabled(detailed);
     if(detailChanged)this.groundMaterials.setSoftwareProfile(!!this.scenery&&!detailed,
       Array.from(this.stream?.tiles.values()??[],({scene})=>scene));

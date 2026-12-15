@@ -4,10 +4,10 @@ import test from 'node:test';
 import {fileURLToPath} from 'node:url';
 import {build} from 'esbuild';
 import {BufferGeometry, Float32BufferAttribute, Group, Matrix4, Mesh, MeshStandardMaterial,
-  PlaneGeometry, Scene, Vector3} from 'three';
+  PerspectiveCamera, PlaneGeometry, Scene, ShaderLib, Vector3} from 'three';
 
 const entries = ['replicaStreetDressing','replicaStreetFurnitureArt','replicaStreetAprons','replicaMarketParking',
-  'replicaPublicRealm','replicaCorridorFacades'];
+  'replicaPublicRealm','replicaCorridorFacades','replicaLighting'];
 const {outputFiles:[bundle]} = await build({
   stdin:{contents:entries.map(path=>`export * from './src/world/${path}'`).join(';'),
     resolveDir:fileURLToPath(new URL('..',import.meta.url))},
@@ -16,9 +16,9 @@ const {outputFiles:[bundle]} = await build({
     build.onResolve({filter:/^three(?:\/.*)?$/},({path})=>({path:import.meta.resolve(path),external:true}));
   }}],
 });
-const {replicaStreetDressingSites,ReplicaStreetDressing,replicaFurnitureGeometry,replicaDressingKinds,replicaApronGeometry,
-  replicaMarketParking,replicaMarketFrontage,marketVehicleWidth,marketVehicleLength,replicaPublicRealm,
-  buildReplicaCorridorFacades}=
+const {replicaStreetDressingSites,ReplicaStreetDressing,replicaFurnitureGeometry,replicaDressingKinds,replicaDressingSizes,replicaApronGeometry,
+  replicaMarketParking,replicaMarketFrontage,marketVehicleWidth,marketVehicleLength,replicaPublicRealm,replicaPublicRealmMesh,
+  buildReplicaCorridorFacades,replicaNightLighting,setReplicaNightLighting}=
   await import('data:text/javascript;base64,'+Buffer.from(bundle.contents).toString('base64'));
 
 const tile={id:'0_0',i:0,j:0};
@@ -138,6 +138,43 @@ test('downtown sidewalk aprons stay on mapped links and off lanes, crossings and
   apron.dispose();
 });
 
+test('the storefront flowerpot and wayfinding both fit outside the surveyed walk at higher presets',async()=>{
+  const archive=new URL('../public/replica/v1/',import.meta.url);
+  const manifest=JSON.parse(await readFile(new URL('manifest.json',archive),'utf8'));
+  const tile=manifest.tiles.find(candidate=>candidate.id==='0_-1');
+  const data=JSON.parse(await readFile(new URL(tile.data,archive),'utf8'));
+  const sites=replicaStreetDressingSites(data,manifest.origin,tile,manifest.size);
+  const flowerpot=sites.find(site=>site.key==='p4829/124');
+  const wayfinding=sites.find(site=>site.key==='p4829/940');
+  assert.equal(flowerpot?.kind,'flowerpot');
+  assert.equal(wayfinding?.kind,'wayfinding');
+  const path=data.sidewalks.find(path=>path.id===4829), dx=path.b[0]-path.a[0], dz=path.b[1]-path.a[1];
+  for(const site of [flowerpot,wayfinding]){
+    const distance=Math.abs(dz*(site.x-path.a[0])-dx*(site.z-path.a[1]))/Math.hypot(dx,dz);
+    const [width,depth]=replicaDressingSizes[site.kind];
+    assert.ok(distance>path.width*.5+Math.hypot(width,depth)*.5);
+    assert.equal(site.tier,2);
+  }
+  const scene=new Scene(), stream={manifest,tiles:new Map([[tile.id,{data}]]),tileVersion:0};
+  const dressing=new ReplicaStreetDressing(scene,stream,()=>45,()=>true);
+  const focus={x:559.7,z:-980.87}, matrix=new Matrix4(), position=new Vector3();
+  for(const quality of [2,3]){
+    dressing.update(focus,quality,[]);
+    for(const site of [flowerpot,wayfinding]){
+      const fixture=scene.getObjectByName(`Replica streetscape ${site.kind}`);
+      assert.ok(fixture?.visible);
+      assert.ok(Array.from({length:fixture.count},(_,index)=>{
+        fixture.getMatrixAt(index,matrix);
+        position.setFromMatrixPosition(matrix);
+        return Math.hypot(position.x-site.x,position.z-site.z)<.001;
+      }).some(Boolean),`${site.kind} keeps its place at preset ${quality}`);
+    }
+  }
+  dressing.update(focus,0,[]);
+  assert.equal(scene.children.length,0);
+  dressing.dispose();
+});
+
 test('documented 8th Street lot fills only clear stalls and unloads its colliders when switching to Low',async t=>{
   const base=new URL('../public/replica/v1/',import.meta.url);
   let manifest;
@@ -229,6 +266,22 @@ test('new public walks, curbs and parking stay outside both corridors’ motor l
     block.geometry.dispose();
     away.geometry.dispose();
   }
+});
+
+test('8th Street stone relief uses the existing survey mesh with no texture reads',()=>{
+  const geometry=new PlaneGeometry(5,2,2,2);
+  const pavement=replicaPublicRealmMesh(geometry);
+  const shader={uniforms:{},vertexShader:ShaderLib.standard.vertexShader,fragmentShader:ShaderLib.standard.fragmentShader};
+  pavement.material.onBeforeCompile(shader);
+  assert.equal(pavement.geometry,geometry);
+  assert.deepEqual(pavement.children,[]);
+  assert.equal(pavement.material.map,null);
+  assert.equal(pavement.material.normalMap,null);
+  assert.match(shader.fragmentShader,/float edgeChip=stoneGrain/);
+  assert.match(shader.fragmentShader,/dFdx\(stoneRelief\)/);
+  assert.doesNotMatch(shader.fragmentShader,/texture2D\(/);
+  pavement.material.dispose();
+  geometry.dispose();
 });
 
 test('additional corridor blocks use side space and preserve the original foreground layouts',async t=>{
@@ -446,4 +499,86 @@ test('Square and Northwest J mid-block beds fit the surveyed gaps without new co
     }
     layout.dispose();
   }
+});
+
+test('lamp glass responds to shared dusk from the existing batched mesh',async()=>{
+  const base=new URL('../public/replica/v1/',import.meta.url);
+  const manifest=JSON.parse(await readFile(new URL('manifest.json',base),'utf8'));
+  const tile=manifest.tiles.find(tile=>tile.id==='1_0');
+  const nav=JSON.parse(await readFile(new URL(tile.data,base),'utf8'));
+  const scene=new Scene(),stream={manifest,tiles:new Map([[tile.id,{data:nav}]]),tileVersion:0};
+  const layout=new ReplicaStreetDressing(scene,stream,()=>43,()=>true);
+  try{
+    layout.update({x:1350,z:-20},0,[]);
+    assert.equal(scene.getObjectByName('Replica streetscape bannerLamp'),undefined);
+    layout.update({x:1350,z:-20},3,[]);
+    const lamps=scene.getObjectByName('Replica streetscape bannerLamp');
+    assert.ok(lamps?.isInstancedMesh&&lamps.count>=2);
+    const mask=lamps.geometry.attributes.fixtureLens,positions=lamps.geometry.attributes.position;
+    assert.equal(mask.count,positions.count);
+    assert.ok(mask.array.some(value=>value===1)&&mask.array.some(value=>value===0));
+    for(let i=0;i<mask.count;i++)if(mask.getX(i))assert.ok(Math.abs(positions.getY(i)-3.57)<.13);
+    const shader={uniforms:{},vertexShader:'#include <common>\n#include <begin_vertex>',
+      fragmentShader:'#include <common>\n#include <emissivemap_fragment>'};
+    lamps.material.onBeforeCompile(shader);
+    assert.equal(shader.uniforms.streetLampDusk,replicaNightLighting);
+    assert.match(shader.fragmentShader,/totalEmissiveRadiance \+= vFixtureLens \* streetLampDusk/);
+    setReplicaNightLighting(0);
+    assert.equal(shader.uniforms.streetLampDusk.value,0);
+    const count=scene.getObjectsByProperty('isInstancedMesh',true).length;
+    setReplicaNightLighting(1);
+    assert.equal(shader.uniforms.streetLampDusk.value,1);
+    assert.equal(scene.getObjectsByProperty('isInstancedMesh',true).length,count);
+  }finally{
+    setReplicaNightLighting(0);
+    layout.dispose();
+  }
+});
+
+test('Market plaza bike rack stays beside the bench and clear of the surveyed walk',async()=>{
+  const base=new URL('../public/replica/v1/',import.meta.url);
+  const manifest=JSON.parse(await readFile(new URL('manifest.json',base),'utf8'));
+  const tile=manifest.tiles.find(tile=>tile.id==='1_0');
+  const nav=JSON.parse(await readFile(new URL(tile.data,base),'utf8'));
+  const path=nav.sidewalks.find(path=>path.id===11159);
+  const sites=replicaStreetDressingSites(nav,manifest.origin,tile,manifest.size);
+  const rack=sites.find(site=>site.kind==='bikeStand'&&site.key.startsWith('p11159/'));
+  const seat=sites.find(site=>site.kind==='bench'&&site.key==='p11158/511');
+  assert.ok(rack?.featured&&rack.tier===2&&seat);
+  const [width,depth]=replicaDressingSizes.bikeStand;
+  const dx=path.b[0]-path.a[0],dz=path.b[1]-path.a[1],length=Math.hypot(dx,dz);
+  for(const u of [-width/2,width/2])for(const v of [-depth/2,depth/2]){
+    const x=rack.x+Math.cos(rack.yaw)*u+Math.sin(rack.yaw)*v;
+    const z=rack.z-Math.sin(rack.yaw)*u+Math.cos(rack.yaw)*v;
+    const across=Math.abs((x-path.a[0])*dz-(z-path.a[1])*dx)/length;
+    assert.ok(across>path.width/2+1.2,'the entire rack leaves the accessible path and shoulder open');
+  }
+  assert.ok(dist(rack,seat.x,seat.z)>2.55&&dist(rack,seat.x,seat.z)<4.15);
+  const scene=new Scene(),stream={manifest,tiles:new Map([[tile.id,{data:nav}]]),tileVersion:0};
+  const layout=new ReplicaStreetDressing(scene,stream,()=>43.65,()=>true);
+  const installed=new Set();
+  layout.attachCollisions({addStreetFixture(_size,p){installed.add(p);return p;},
+    removeStreetFixture(p){installed.delete(p);},refreshStreetFixtures(){}});
+  const eye=new PerspectiveCamera(59,16/9,.07,2400);
+  eye.position.set(1350,45.42,-20);
+  eye.lookAt(1417,45.1,-3);
+  eye.updateMatrixWorld();
+  const focus={x:1345.15,z:-21.23},camera={x:eye.position.x,y:eye.position.y,z:eye.position.z};
+  layout.update(focus,0,[],camera);
+  assert.ok(!installed.size);
+  layout.update(focus,2,[],camera);
+  assert.ok([...installed].some(point=>dist(point,rack.x,rack.z)<.01));
+  assert.ok([...installed].some(point=>dist(point,seat.x,seat.z)<.01));
+  const batch=scene.getObjectByName('Replica streetscape bikeStand');
+  const matrix=new Matrix4(),point=new Vector3();
+  const drawn=Array.from({length:batch.count},(_,i)=>{
+    batch.getMatrixAt(i,matrix);
+    return point.setFromMatrixPosition(matrix).clone();
+  }).find(point=>dist(point,rack.x,rack.z)<.01);
+  assert.ok(drawn);
+  drawn.y+=.55;
+  drawn.project(eye);
+  assert.ok(Math.abs(drawn.x)<.85&&Math.abs(drawn.y)<.85&&drawn.z<1,'the rack sits in the plaza foreground');
+  layout.dispose();
+  assert.ok(!installed.size);
 });

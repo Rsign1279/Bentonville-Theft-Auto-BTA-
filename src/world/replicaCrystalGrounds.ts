@@ -5,6 +5,7 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { isReplicaWaterSurface } from './replicaWaterOptics';
+import { makeReplicaGroundDetail } from './replicaGroundMaterials';
 
 const up = new Vector3(0,1,0);
 const riverBasins = new Set(['Water tone 4','Water tone 5','Water tone 6']);
@@ -22,9 +23,9 @@ function sampleNoise(x: number, y: number) {
   return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
 }
 
-function groundMap(kind:'meadow'|'stone') {
+function meadowBaseMap() {
   const size = 256, data = new Uint8Array(size * size * 4);
-  const tones = kind==='meadow' ? [131,149,91] : [180,167,143];
+  const tones = [131,149,91];
   for (let y=0; y<size; y++) for (let x=0; x<size; x++) {
     const at = (y * size + x) * 4;
     const fibre = sampleNoise(x + Math.floor(y / 5), Math.floor(y / 3)) - .5;
@@ -70,21 +71,28 @@ const surfaceNoise = `
   }
 `;
 
-function meadowMaterial(detail: {value:number}) {
+function meadowMaterial(detail: {value:number}, bladeMap: {value:DataTexture|null}) {
   const material = new MeshStandardMaterial({
-    name:'Museum garden fescue', map:groundMap('meadow'), roughness:.91, emissive:0x5a5038, emissiveIntensity:.16,
+    name:'Museum garden fescue', map:meadowBaseMap(), roughness:.91, emissive:0x5a5038, emissiveIntensity:.16,
   });
-  material.customProgramCacheKey = () => 'replica-museum-mapped-meadow';
+  material.customProgramCacheKey = () => detail.value>.5?'replica-museum-mapped-meadow-relief':'replica-museum-mapped-meadow';
+  material.addEventListener('dispose',()=>bladeMap.value?.dispose());
   material.onBeforeCompile = shader => {
+    const rich=detail.value>.5&&bladeMap.value!==null;
     shader.uniforms.museumGardenDetail = detail;
+    if(rich)shader.uniforms.museumBladeMap=bladeMap;
     shader.vertexShader = projectedPoint + '\n' + shader.vertexShader.replace('#include <begin_vertex>',projectedVertex);
-    shader.fragmentShader = projectedPoint + '\nuniform float museumGardenDetail;\n' + surfaceNoise + shader.fragmentShader
+    shader.fragmentShader = projectedPoint + '\nuniform float museumGardenDetail;\n' + (rich?'uniform sampler2D museumBladeMap;\n':'') + surfaceNoise + shader.fragmentShader
       .replace('#include <map_fragment>',`
         vec2 lawn=mat2(.954,.30,-.30,.954)*swardPoint;
         float foot=max(length(dFdx(lawn)),length(dFdy(lawn)));
         vec3 cut=texture2D(map,lawn/2.43).rgb;
+        ${rich?'vec2 meadowSlope=vec2(0.); float meadowCavity=1.;':''}
         if(museumGardenDetail > .5) {
-          vec3 tuft=texture2D(map,mat2(.635,-.772,.772,.635)*lawn/1.38).rgb;
+          ${rich?`vec2 bladePoint=mat2(.635,-.772,.772,.635)*lawn/1.38;
+          vec4 packedBlades=texture2D(museumBladeMap,bladePoint);
+          vec3 tuft=mix(vec3(.115,.189,.060),vec3(.326,.399,.137),smoothstep(.22,.79,packedBlades.r));`:
+          'vec3 tuft=texture2D(map,mat2(.635,-.772,.772,.635)*lawn/1.38).rgb;'}
           float drainage=museumVariation(swardPoint*.16);
           float coarse=museumVariation(swardPoint*.058);
           float tussock=museumVariation(swardPoint*.51);
@@ -112,34 +120,57 @@ function meadowMaterial(detail: {value:number}) {
           turf *= mix(vec3(1.),(cut*.52+tuft*.48)/vec3(.227,.301,.106),mixGrain*.62);
           float bed=clamp(${bedMasks},0.,1.);
           vec3 mulch=mix(vec3(.112,.073,.039),vec3(.217,.143,.076),tuft.r*2.);
+          ${rich?`float reliefWeight=(1.-smoothstep(.026,.18,foot))*(1.-.87*bed);
+          meadowSlope=(packedBlades.gb-.5)*1.68*reliefWeight;
+          meadowCavity=mix(1.,packedBlades.a,reliefWeight*.72);
+          float paleBladeTip=smoothstep(.53,.85,packedBlades.r);
+          turf*=1.+reliefWeight*(.25*paleBladeTip-.24*(1.-packedBlades.a));`:''}
           diffuseColor.rgb*=mix(turf,mulch,bed);
         } else {
           diffuseColor.rgb*=mix(cut,vec3(.227,.301,.106),smoothstep(.024,.15,foot));
         }`);
+    if(rich)shader.fragmentShader=shader.fragmentShader
+      .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+        vec2 worldSlope=mat2(.837,.546,-.546,.837)*meadowSlope;
+        vec3 swardNormal=mat3(viewMatrix)*vec3(-worldSlope.x,0.,-worldSlope.y);
+        normal=normalize(normal+swardNormal-dot(normal,swardNormal)*normal);`)
+      .replace('#include <aomap_fragment>','#include <aomap_fragment>\n reflectedLight.indirectDiffuse*=meadowCavity;');
   };
   return material;
 }
 
 function pathMaterial() {
   const material = new MeshStandardMaterial({
-    name:'Museum honed limestone paving', map:groundMap('stone'), roughness:.88, emissive:0x534a3e, emissiveIntensity:.12,
+    name:'Museum honed limestone paving', map:makeReplicaGroundDetail('concrete'), roughness:.88, emissive:0x534a3e, emissiveIntensity:.12,
   });
-  material.customProgramCacheKey = () => 'replica-museum-path-paving';
+  material.customProgramCacheKey = () => 'replica-museum-path-limestone-relief';
   material.onBeforeCompile = shader => {
     shader.vertexShader = projectedPoint + '\n' + shader.vertexShader.replace('#include <begin_vertex>',projectedVertex);
     shader.fragmentShader = projectedPoint + '\n' + surfaceNoise + shader.fragmentShader
       .replace('#include <map_fragment>',`
         vec2 local=mat2(.984,.179,-.179,.984)*swardPoint;
+        vec4 limestone=texture2D(map,local/1.63);
         float weather=museumVariation(local*.39);
         vec2 slab=local/vec2(1.12,.67);
         slab.x+=mod(floor(slab.y),2.)*.5;
         vec2 fringe=min(fract(slab),1.-fract(slab));
         vec2 width=fwidth(slab);
-        float gap=min(smoothstep(.018,.034+width.x,fringe.x),smoothstep(.022,.044+width.y,fringe.y));
-        float tone=.74+.26*museumHash(floor(slab))+.24*weather;
-        vec3 face=texture2D(map,local/2.11).rgb*vec3(1.10,1.05,.99);
-        diffuseColor.rgb*=face*tone*mix(.36,1.,max(gap,smoothstep(.06,.22,max(width.x,width.y))));
-      `);
+        vec2 wornMargin=vec2(.009,.017)+.011*limestone.r;
+        vec2 block=smoothstep(wornMargin,wornMargin+min(width,.10)+vec2(.014),fringe);
+        float edge=min(block.x,block.y);
+        float closeFace=1.-smoothstep(.045,.23,max(width.x,width.y));
+        float shade=museumHash(floor(slab));
+        vec3 face=mix(vec3(.264,.249,.216),vec3(.427,.394,.333),.68*shade+.32*weather);
+        face*=mix(1.,.82+.34*limestone.r,closeFace);
+        diffuseColor.rgb*=mix(face*vec3(.57,.61,.65),face,max(edge,1.-closeFace));
+        vec2 edging=(1.-block)*sign(.5-fract(slab));
+        vec2 limestoneSlope=((limestone.gb-.5)*.82+edging*.075)*closeFace;
+      `).replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+        vec2 rockSlope=mat2(.984,-.179,.179,.984)*limestoneSlope;
+        vec3 stoneNormal=mat3(viewMatrix)*vec3(-rockSlope.x,0.,-rockSlope.y);
+        normal=normalize(normal+stoneNormal-dot(stoneNormal,normal)*normal);
+      `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+        roughnessFactor=clamp(roughnessFactor+(.54-limestone.r)*.18*closeFace,.70,.96);`);
   };
   return material;
 }
@@ -521,6 +552,7 @@ function shoreline(source: Mesh) {
 /** Retain the fitted lawn, paths and water polygons while adding readable finishes. */
 export function registerReplicaCrystalGrounds(scene:Group, accents:Group) {
   const detail={value:0}, water:Mesh[]=[], lawns:Mesh[]=[], walks:Mesh[]=[];
+  const bladeMap:{value:DataTexture|null}={value:null};
   const unused = new Set<MeshStandardMaterial>();
   let grass:MeshStandardMaterial|undefined;
   scene.traverse(object=>{
@@ -530,7 +562,7 @@ export function registerReplicaCrystalGrounds(scene:Group, accents:Group) {
     if(object.userData.group!=='campus') return;
     if(name==='crystal · Planted embankment') {
       unused.add(object.material);
-      object.material=grass ??= meadowMaterial(detail);
+      object.material=grass ??= meadowMaterial(detail,bladeMap);
       lawns.push(object);
     }
     if(name==='crystal · Gallery concrete'||name==='crystal · Ozark limestone') walks.push(object);
@@ -541,7 +573,15 @@ export function registerReplicaCrystalGrounds(scene:Group, accents:Group) {
   const paths=walks.flatMap(gardenPath);
   let prepared=false;
   return (detailed:boolean) => {
-    detail.value=detailed ? 1 : 0;
+    const level=detailed ? 1 : 0;
+    if(level!==detail.value&&grass){
+      if(detailed&&!bladeMap.value){
+        bladeMap.value=makeReplicaGroundDetail('grass',256);
+        bladeMap.value.anisotropy=4;
+      }
+      grass.needsUpdate=true;
+    }
+    detail.value=level;
     if(detailed && !prepared) {
       prepared=true;
       for(const source of water) accents.add(shoreline(source));

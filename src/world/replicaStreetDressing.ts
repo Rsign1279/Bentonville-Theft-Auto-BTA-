@@ -14,6 +14,7 @@ import {marketVehicleLength,marketVehicleWidth,replicaMarketParking,
 import {ReplicaParkedArtwork,type ParkedAppearance} from './replicaParkedArtwork'
 import {replicaPublicRealm,replicaPublicRealmMesh,replicaPublicRealms,replicaPublicVehicleFootprint} from './replicaPublicRealm'
 import {lotCarFootprint,nearbyParkingPlans,placeLotVehicles,pocketParkingMarkings} from './replicaLotParking'
+import {replicaNightLighting} from './replicaLighting'
 
 type Point = {x:number; z:number}
 type ViewPoint = Point & {y?:number}
@@ -53,20 +54,36 @@ const minSeparationSquared = 4.15 ** 2
 const roadsExcluded = new Set(['motorway','motorway_link','trunk','trunk_link','proposed','construction','service','track'])
 const pathsIncluded = new Set(['sidewalk','walk','residential'])
 const downtown = new Set(['North Main Street','South Main Street','East Central Avenue','West Central Avenue'])
-const siteFurnishings=new Set<DressingKind>(['cafeSet','marketStall','cycleShelter','patioPlanter','yardScreen'])
+const siteFurnishings=new Set<DressingKind>(['cafeSet','marketStall','cycleShelter','patioPlanter','yardScreen','wayfinding','trailStation','bannerLamp'])
 // Offsets measured from the surveyed walk centres. The footprint gets checked against the
 // actual tile's lanes and paths before any of these small gathering places can be installed.
 const publicGatherings:Readonly<Record<string,readonly (readonly [number,number,number,DressingKind])[]>>={
   '0_-1':[[12257,.31,2.15,'cafeSet'],[12257,.49,2.18,'patioPlanter'],[12261,.41,3.15,'cycleShelter'],
     [12350,.20,3.25,'cafeSet'],[12354,.28,2.5,'patioPlanter'],[12383,.56,3.3,'cycleShelter'],
-    [12354,.19,-3.2,'cafeSet'],[12340,.79,3.35,'cafeSet'],[4829,.38,2.19,'patioPlanter']],
+    [12354,.19,-3.2,'cafeSet'],[12340,.79,3.35,'cafeSet'],[4829,.38,2.19,'patioPlanter'],
+    [12257,.30,2.20,'bannerLamp'],[4829,.47,2.04,'wayfinding'],[4829,.18,2.11,'bannerLamp'],
+    [12383,.69,2.70,'trailStation'],[12261,.56,-1.72,'wayfinding'],[12355,.46,2.10,'bannerLamp']],
   '1_0':[[11158,.035,-3.20,'cafeSet'],[11157,.92,-4.85,'patioPlanter'],[11157,.72,-6.28,'marketStall'],
     [11157,.51,-5.26,'marketStall'],[11157,.31,-4.74,'cafeSet'],[11156,.28,-4.96,'cycleShelter'],
-    [11555,.69,3.84,'cycleShelter'],[11554,.56,3.48,'patioPlanter']],
-  '0_-2':[[15484,.65,2.85,'patioPlanter'],[15479,.76,-3.18,'patioPlanter']],
+    [11555,.69,3.84,'cycleShelter'],[11554,.56,3.48,'patioPlanter'],
+    [11157,.88,-2.56,'wayfinding'],[11157,.62,-2.07,'bannerLamp'],[11157,.19,-2.52,'trailStation'],
+    [11158,.18,-3.36,'bannerLamp'],[11158,.43,-3.78,'trailStation'],
+    [11156,.56,-2.07,'bannerLamp'],[11555,.30,3.12,'wayfinding'],
+    [11153,.42,3.29,'trailStation'],[11151,.46,3.11,'bannerLamp'],
+    // The Market cross path separates the cycle rack from through walking.
+    [11159,.58,2.70,'bikeStand']],
+  '0_-2':[[15484,.65,2.85,'patioPlanter'],[15479,.76,-3.18,'patioPlanter'],
+    [15479,.32,-2.1,'wayfinding'],[15484,.42,2.23,'wayfinding'],[15475,.55,-2.64,'trailStation']],
 }
 const pointKey = (x:number,z:number)=>`${x}:${z}`
 const squareDistance = (a:Point,b:Point)=>(a.x-b.x)**2+(a.z-b.z)**2
+const marketPlazaRack=(site:ReplicaDressingSite)=>site.kind==='bikeStand'&&site.key.startsWith('p11159/')
+function overlapsDressing(a:ReplicaDressingSite,b:ReplicaDressingSite){
+  // The rack and a bench fit side by side here with 0.45 m between their
+  // conservative footprint circles. Their exported sidewalk is checked separately.
+  const paired=a.kind==='bench'&&marketPlazaRack(b)||b.kind==='bench'&&marketPlazaRack(a)
+  return squareDistance(a,b)<(paired?2.55**2:minSeparationSquared)
+}
 
 function hash(value:number){
   let v=Math.imul(value^value>>>16,0x45d9f3b)
@@ -161,7 +178,8 @@ export function replicaStreetDressingSites(nav:Navigation, origin:XZ, tile:Pick<
       const street=nearbyStreet(center),nearest=street&&closest(street,center)
       if(street&&nearest&&nav.doors.some(door=>door.kind==='shop'&&Math.hypot(center.x-door.point[0],center.z-door.point[2])<22)){
         const side=(center.x-nearest.x)*a+(center.z-nearest.z)*b<0?-1:1
-        const kind=hash(path.id+102)%3===0?'cafeSet':'patioPlanter'
+        const choice=hash(path.id+102)%6;
+        const kind=choice===0?'cafeSet':choice===1?'wayfinding':choice===2?'trailStation':'patioPlanter'
         for(const step of [2.28,3.01]){
           const offset=path.width*.5+step
           if(place(path,false,918,{x:center.x+a*side*offset,z:center.z+b*side*offset},-a*side,-b*side,
@@ -460,12 +478,34 @@ function contactStamp(){
   return batch
 }
 
+function streetLampMaterial(){
+  const material=new MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:.75,metalness:.09})
+  material.customProgramCacheKey=()=> 'replica-street-lamp-lens-v1'
+  material.onBeforeCompile=shader=>{
+    shader.uniforms.streetLampDusk=replicaNightLighting
+    shader.vertexShader=shader.vertexShader
+      .replace('#include <common>',`#include <common>
+        attribute float fixtureLens;
+        varying float vFixtureLens;`)
+      .replace('#include <begin_vertex>',`#include <begin_vertex>
+        vFixtureLens = fixtureLens;`)
+    shader.fragmentShader=shader.fragmentShader
+      .replace('#include <common>',`#include <common>
+        uniform float streetLampDusk;
+        varying float vFixtureLens;`)
+      .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+        totalEmissiveRadiance += vFixtureLens * streetLampDusk * vec3(1.65,1.06,.52);`)
+  }
+  return material
+}
+
 /** The existing street network owns interaction. These streamed fixtures never create save IDs. */
 export class ReplicaStreetDressing {
   private readonly root=new Group()
   private readonly source=new WeakMap<Navigation,readonly ReplicaDressingSite[]>()
   private readonly pools=new Map<DressingKind,InstancedMesh>()
   private readonly material=new MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:.75,metalness:.09})
+  private lampMaterial:MeshStandardMaterial|undefined
   private readonly wireMaterial=new MeshStandardMaterial({color:0x4c4c47,roughness:.88,metalness:.05})
   private wires:Mesh|undefined
   private contacts: ReturnType<typeof contactStamp> | undefined
@@ -549,7 +589,7 @@ export class ReplicaStreetDressing {
     let extended=0
     for(const {site,distance} of candidates){
       if(site.extended?extended>=extendedPerTier[quality]:chosen.length>=layoutsPerTier[quality])continue
-      if(chosen.some(other=>squareDistance(site,other)<minSeparationSquared))continue
+      if(chosen.some(other=>overlapsDressing(site,other)))continue
       let existing=this.placed.get(site.key)
       if(!existing){
         // Do not spawn a solid prop on the actor after a graphics or tile change.
@@ -595,7 +635,7 @@ export class ReplicaStreetDressing {
     const dx=Math.cos(site.yaw)*width*.46,dz=-Math.sin(site.yaw)*width*.46
     const a={x:site.x+dx,z:site.z+dz},b={x:site.x-dx,z:site.z-dz}
     if(siteFurnishings.has(site.kind)||site.kind==='verge'||site.kind==='shrub'||site.kind==='marketbed'||site.kind==='hedge'||
-      site.kind==='stonePlanter'||site.kind==='yardBed'){
+      site.kind==='stonePlanter'||site.kind==='yardBed'||marketPlazaRack(site)){
       const bx=Math.sin(site.yaw)*depth*.44,bz=Math.cos(site.yaw)*depth*.44;
       const y=this.groundAt(site.x,site.z);
       return [a,b].every(p=>[-1,1].every(s=>{
@@ -612,13 +652,15 @@ export class ReplicaStreetDressing {
     const {site,y}=placement
     if(site.kind==='verge'||site.kind==='shrub'||site.kind==='marketbed'||site.kind==='yardBed')return
     const [width,depth,height]=replicaDressingSizes[site.kind]
-    const round=site.kind==='lamp'||site.kind==='hydrant'||site.kind==='bin'||site.kind==='pole'||site.kind==='flowerpot'||site.kind==='bollard'
+    const round=site.kind==='lamp'||site.kind==='bannerLamp'||site.kind==='hydrant'||site.kind==='bin'||site.kind==='pole'||site.kind==='flowerpot'||site.kind==='bollard'
     const rotation=round?streetIdentity:new Quaternion().setFromAxisAngle(up,site.yaw)
     // Open canopy overhangs are above the walking volume. The counters, table and bicycles remain solid.
     const openCanopy=site.kind==='cafeSet'||site.kind==='marketStall'||site.kind==='cycleShelter'
     const solidHeight=openCanopy?(site.kind==='cycleShelter'?1.1:.94):height
     const solidDepth=openCanopy?(site.kind==='marketStall'?1.45:1.26):depth
-    placement.collider=this.physics.addStreetFixture({x:width,y:solidHeight,z:solidDepth},
+    // Banner cloth is above pedestrian height, but the column occupies the same space as a standard lamp.
+    const solidWidth=site.kind==='bannerLamp'?.32:width
+    placement.collider=this.physics.addStreetFixture({x:solidWidth,y:solidHeight,z:solidDepth},
       {x:site.x,y:y+solidHeight*.5,z:site.z},rotation,round)
   }
 
@@ -628,7 +670,9 @@ export class ReplicaStreetDressing {
     for(const {site,y} of this.placed.values()){
       let pool=this.pools.get(site.kind)
       if(!pool){
-        pool=new InstancedMesh(replicaFurnitureGeometry(site.kind),this.material,poolSize)
+        const lamp=site.kind==='lamp'||site.kind==='bannerLamp'
+        const material=lamp?(this.lampMaterial??=streetLampMaterial()):this.material
+        pool=new InstancedMesh(replicaFurnitureGeometry(site.kind),material,poolSize)
         pool.name=`Replica streetscape ${site.kind}`
         pool.count=0
         pool.instanceMatrix.setUsage(DynamicDrawUsage)
@@ -908,6 +952,7 @@ export class ReplicaStreetDressing {
       this.contacts.material.dispose()
     }
     this.material.dispose()
+    this.lampMaterial?.dispose()
     this.wireMaterial.dispose()
   }
 }
