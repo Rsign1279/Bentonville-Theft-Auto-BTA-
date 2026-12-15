@@ -728,6 +728,11 @@ export class PlayerGait {
       m.part('box',chestX,chestY+.007,chestZ+.143,.017,.358,.013,lining,lean,-twist,roll);
       m.part('cloth',chestX,chestY+.223,chestZ+.028,.171,.055,.160,jacketShade,lean,-twist,roll);
     }
+    if(refined&&m.remaining('round')>=44){
+      // Hood roll behind the neck and a jacket yoke give the shoulders a tapered, layered line.
+      m.part('round',chestX,chestY+.19,chestZ-.055,.2,.075,.13,jacketShade,lean,-twist,roll);
+      m.part('round',chestX,chestY+.157,chestZ-.01,.4,.05,.2,sleeves,lean,-twist,roll);
+    }
     if(appearance.backpack!==false){
       m.part('cloth',chestX,chestY+.04,chestZ-.163,.326,.34,.138,bag,lean,-twist,roll);
       m.part('cloth',chestX,chestY+.004,chestZ-.247,.254,.146,.062,0x3c5a59,lean,-twist,roll);
@@ -780,6 +785,8 @@ export class PlayerGait {
       const ankleAdvance=(pivot*(1-pitchCos)+ANKLE*pitchSin)*weight;
       const footX=x+footSin*ankleAdvance,footY=y+ankleLift,footZ=z+footCos*ankleAdvance;
       this.drawLeg(m,legX,legY,legZ,footX,footY,footZ,pants,refined);
+      // Trouser cuff breaking over the shoe, slightly darker than the leg.
+      if(refined&&m.remaining('round')>=36)m.part('round',footX+footSin*.03,footY+.062,footZ+footCos*.03,.13,.07,.13,((pants>>1)&0x7f7f7f)+((pants>>2)&0x3f3f3f),pitch*.5,footYaw);
       const body=.057*pitchCos+.044*pitchSin,sole=.057*pitchCos+.091*pitchSin;
       const lace=.073*pitchCos-.008*pitchSin;
       const shoeX=footX+footSin*body,shoeY=footY-.044*pitchCos-.057*pitchSin,shoeZ=footZ+footCos*body;
@@ -804,6 +811,7 @@ export class PlayerGait {
       const elbowX=shoulderX+side*.036,elbowY=shoulderY-.263*Math.cos(arm),elbowZ=shoulderZ-.263*Math.sin(arm);
       const handX=elbowX-side*.014,handY=elbowY-.247*Math.cos(bend),handZ=elbowZ-.247*Math.sin(bend);
       const limb=refined?'sleeve':'cloth';
+      if(refined&&m.remaining('round')>=40)m.part('round',shoulderX-side*.012,shoulderY+.005,shoulderZ,.15,.125,.15,sleeves,arm);
       m.segment(limb,shoulderX,shoulderY,shoulderZ,elbowX,elbowY,elbowZ,.151,.154,sleeves);
       m.part('round',elbowX,elbowY,elbowZ,.066,.072,.070,sleeves);
       m.segment(limb,elbowX,elbowY,elbowZ,handX,handY,handZ,.120,.125,sleeves);
