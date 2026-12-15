@@ -226,3 +226,7 @@ The pass reran the replica-default, input, interiors, water and street-and-fligh
 ## Pass 11 verification
 
 Vercel-style builds of runtime `a371347` passed parity stage A (17), B (48), and S (8). The full spawn sweep passed 57 assertions in 30 cases. The host and a guest following a real invite both had clear cameras and ground support. The guest also retained the floor and neighborhood of the saved position. The two-browser ambient and co-op verifiers passed 15 and 10 checks respectively. The 166-row matrix keeps its existing coverage and limits. [Pass 11 verification and gallery](REPLICA-REALISM-PASS-11.md#build-and-verification)
+
+## Pass 12 verification
+
+Parity stages A, B and S passed 17, 48 and 8 assertions respectively. The spawn sweep still passed 57 assertions across 30 cases, including the invited guest's original floor. The two-browser replica lobby, lobby UI, ambient and co-op runs passed 8, 6, 15 and 10 checks. The High → Low → High browser flow verifies that a mapped home stays supported and enterable while artwork changes. Both a plane and a flying car take off, steer and land in the separate browser flight test. [Pass 12 verification and runtime provenance](REPLICA-REALISM-PASS-12.md#build-and-verification)

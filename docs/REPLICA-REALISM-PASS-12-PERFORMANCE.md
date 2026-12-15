@@ -2,6 +2,24 @@
 
 Pass 12 compares against Main `28e7fcee78d07c2770d442d67a7c99ecf6628cbd`. Its application and public asset sources match Pass 11 runtime `a371347`. Both builds use the same replica archive, browser, adapter, preset, viewport and routes. The native spawn measures the stationary open view. A separate keyboard walk covers 14 m of surveyed sidewalk and the Courier drive covers 70 m under keyboard throttle.
 
+## Release-build result
+
+The exact production runtime `048cdf1` ran four plain comparisons against Main in alternating launch order. All four original pairs remain in the receipt. On this build, the native stationary p95 rose 24.9 ms and the keyboard sidewalk p95 rose 33.3 ms. Driving held its mean run p95 at 104.2 ms and lowered mean frame time by 0.5 ms. The final build therefore missed the on-foot no-regression target in these measurements.
+
+Each cell reports Main → release in mean / p95 / maximum milliseconds. The summary averages the per-run means and p95 values and reports the longest interval on each side.
+
+| Trial | Native on foot | Keyboard sidewalk | Driving |
+| --- | ---: | ---: | ---: |
+| Main first 1 | 53.8 / 66.7 / 66.7 → 59.7 / 116.6 / 166.6 | 52.8 / 66.7 / 100.0 → 57.5 / 100.0 / 166.7 | 54.4 / 100.0 / 150.0 → 50.2 / 83.4 / 116.7 |
+| Release first 1 | 54.5 / 66.8 / 133.3 → 55.2 / 100.0 / 100.1 | 59.5 / 100.0 / 133.3 → 55.3 / 83.4 / 100.1 | 55.0 / 100.0 / 166.6 → 50.0 / 100.0 / 133.3 |
+| Main first 2 | 69.8 / 166.6 / 183.4 → 61.1 / 100.0 / 200.1 | 52.5 / 83.3 / 100.1 → 77.0 / 150.0 / 200.1 | 67.1 / 150.0 / 249.9 → 66.9 / 133.3 / 233.3 |
+| Release first 2 | 55.2 / 66.8 / 100.0 → 70.8 / 149.9 / 150.0 | 51.2 / 66.8 / 100.0 → 59.0 / 116.6 / 116.7 | 45.8 / 66.7 / 150.0 → 53.4 / 99.9 / 283.4 |
+| Summary | 58.3 / 91.7 / 183.4 → 61.7 / 116.6 / 200.1 | 54.0 / 79.2 / 133.3 → 62.2 / 112.5 / 200.1 | 55.6 / 104.2 / 249.9 → 55.1 / 104.2 / 283.4 |
+
+The averages of the per-run medians were 54.2 → 56.3 ms on the native view, 50.0 → 54.2 ms on the sidewalk, and 50.0 → 54.1 ms driving. The native poses matched exactly. Sidewalk endpoints were within 0.21 m. Drive starts were within 0.11 m and sampled endpoints within 1.66 m, including the last frame's route overshoot. Low requested no rich assets, and every pair retained 86 native and sidewalk draws and 49 driving draws. Native triangle submissions stayed at 91,057 on Main and 91,047 on the release. The street crop agreed within seven RGB levels per channel at 98.0% to 99.3% of pixels.
+
+The native slowdown persisted late in the sample. A diagnostic calculation on intervals 9–48 gives 79.2 → 104.1 ms mean run p95, almost the same gap as the full comparison. In the last pair, nine of the release's ten intervals over 90 ms occurred after the eighth interval. Startup was faster for the second launch in all four pairs. Screenshot duration changed direction across pairs. The movement samples and unchanged capture-order control below also show stalls outside the first stationary interval. These plain runs cannot attribute the tail to specific uploads or GPU work. [All four release pairs, late-window calculations and alignment](../gallery/realism-pass-12/perf/release-confirmation.json)
+
 ## Investigating the stationary interval
 
 Pass 11 recorded a single 449.9 ms interval as the first stationary animation frame interval in its first candidate-first run. The benchmark captured a screenshot immediately before sampling that view. The other seven first intervals across the four pairs ranged from 16.7 to 150.0 ms. The run with the 449.9 ms interval was untraced, so its timing identifies where it occurred but cannot tell whether capture, the renderer or scheduling caused it. [Pass 11 frame receipt](../gallery/realism-pass-11/perf/final.json)
@@ -53,10 +71,11 @@ Mean and p95 improved across the four completed pairs for each scenario. Native 
 
 ## Reproduce
 
-Run the primary sample in both launch orders. Use `REPLICA_BENCH_SCREENSHOT_ORDER=after` for the separate control. For diagnosis, add `REPLICA_BENCH_DIAGNOSTICS=1 REPLICA_BENCH_CHROMIUM_TRACE=1`.
+Serve the two production builds locally with the same base archive. Close other browsers, builds and asset bakes before timing. The command uses ports 4675 and 4701 for Main and release runtime `048cdf1`. The four-pair culling series used port 4693 for `3bef800`. Auto Low skips the new artwork requests on both candidates, and the benchmark never changes the visual preset during a run. Set `REPLICA_BENCH_ORDER=candidate-first` to reverse launch order, and use `REPLICA_BENCH_SCREENSHOT_ORDER=after` for the separate capture control. To record a diagnostic trace, add `REPLICA_BENCH_DIAGNOSTICS=1 REPLICA_BENCH_CHROMIUM_TRACE=1`.
 
 ```sh
-BASELINE_URL=http://127.0.0.1:4675 REPLICA_URL=http://127.0.0.1:4693 \
+BASELINE_URL=http://127.0.0.1:4675 REPLICA_URL=http://127.0.0.1:4701 \
+CHROMIUM_PATH=/usr/bin/chromium \
 BASELINE_MAP=replica REPLICA_PRESET=auto VERIFY_RENDERER=swiftshader \
 REPLICA_BENCH_FRAMES=48 REPLICA_BENCH_METRES=70 REPLICA_BENCH_SIDEWALK=1 \
 node tools/bench-replica.mjs

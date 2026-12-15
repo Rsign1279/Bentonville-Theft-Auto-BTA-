@@ -8,7 +8,7 @@ The architecture baker reconstructs the eligible surveyed building meshes into c
 
 The parcel baker uses the archive terrain, footprints, doors, navmesh references, and bundled OpenStreetMap geometry to fit parking surfaces, stall paint, paths, driveways, low gardens and verges. A placement clearance subtracts streets, sidewalks, entrances, mission and spawn areas, and water. Near and far baked meshes follow the original terrain. The established vehicle lease and parking systems still own interactive cars.
 
-Each GLB has a byte length and SHA-256 receipt for its tile and LOD. High and Ultra stream these assets alongside their base tiles. Verified architecture removes exactly the corresponding base faces before scene preparation. The original survey still supplies the residential roof collision generator, and the original `.col` and navigation files continue to supply gameplay. A quality change keeps the loaded tile present until the next visual variant has been prepared. Optional requests have deadlines of five seconds for indexes and ten seconds for individual art files. The archive supplies the tile when those requests stall or fail. Auto Low uses the compact archive path. [Credits](../CREDITS.md#replica-realism-pass-12)
+Each GLB has a byte length and SHA-256 receipt for its tile and LOD. High and Ultra stream these assets alongside their base tiles. Verified architecture removes exactly the corresponding base faces before scene preparation. The original survey still supplies the residential roof collision generator, and the original `.col` and navigation files continue to supply gameplay. An artwork-only swap keeps the published floor, roof and fixture colliders through a graphics preset change. Optional requests have deadlines of five seconds for indexes and ten seconds for individual art files. The archive supplies the tile when those requests stall or fail. Auto Low uses the compact archive path. [Credits](../CREDITS.md#replica-realism-pass-12)
 
 | Layer | Near tiles | Far tiles | Payload |
 | --- | ---: | ---: | ---: |
@@ -48,16 +48,20 @@ The 80 target remains open. Repeated distant window layouts, sparse street activ
 
 ## Build and verification
 
-The verified art and game revision is `25cb44066a95ff5cd4edfa9a85230f6d89f4501b`. Final gallery captures used its production preview. The frozen Auto Low replica browser lane used `7671747`, which has the same game paths for those presets. The intervening runtime change is limited to the detailed flowering dogwood, and the remaining data updates are confined to the optional High and Ultra artwork. The original archive, navigation, collision and Worker remained byte-identical to Main.
+The final art revision is `25cb44066a95ff5cd4edfa9a85230f6d89f4501b`. The gallery used its production preview at fixed Ultra settings. Runtime `048cdf1` also keeps published collision handles during graphics preset changes. The frozen Auto Low replica browser lane used `7671747`. Static preset runs use the same gameplay paths across these builds. The original archive, navigation, collision files and Worker remained byte-identical to Main.
 
 | Check | Result |
 | --- | --- |
 | Production build and staging | `VERCEL=1` build passed. The production hosting test verified all 778 base archive files, 250 architecture files and 169 parcel files plus the original archive hashes and both baked indexes. |
-| Node tests and typechecks | 1,207 passed across 1,192 combined tests and 15 isolated timing tests. |
+| Node tests and typechecks | 1,208 passed on the final runtime across 1,193 combined tests and 15 isolated timing tests. Client and server typechecks passed. |
 | `npm run test:online` | 148 passed in the separate online run. |
 | Replica data | 155 tiles, 310 base models, 632 collision groups, 19,367 entrances, 55 Detour anchors and 233 parked vehicles verified. |
 | Replica spawn and camera sweep | 57 passed across 30 cases, including a real host and invited guest, preserved saved floor, respawns, activities and story starts. |
 | Replica lobby and ambient | 8 lobby, 6 lobby UI and 15 ambient checks passed. |
 | Replica co-op Detour | 10 passed, including the separate player tasks, shared finish and matching Market Morning result. |
-| Browser parity A and S | 17 replica-default checks and 8 Town Shop checks passed. |
+| Browser parity A, B and S | 17 replica-default, 48 solo replica gameplay and 8 Town Shop checks passed. Stage B checks a complete dismount before continuing on foot. |
+| Detour opening and campaign | 15 opening and presentation checks and 17 campaign browser checks passed. The standalone campaign uses the original map's geometry fixtures. Replica mission anchors and co-op are checked separately. |
+| Replica gameplay browser probes | Map default and fallback, parked and street input, the two school interiors, the Community Center pool, lake swimming and diving, street actions, plane flight and flying-car takeoff, steering and landing passed. The flight verifier exercises the same controls on a clear apron lane away from parked service vehicles. |
+| Graphics presets and access | 6 browser checks passed on the final runtime. High mounts the artwork, Low clears it, and returning to High preserves support and room entry at the same home. A physics test also verifies that an artwork-only swap retains the same native handles even when the visual roof changes. |
+| Legacy online browser verifier | 71 checks passed on the final runtime with local offline and online builds. The verifier's disk-saving option hardlinked byte-identical static files for both builds and ran the same browser assertions. |
 | Worker harness and limits | 53 and 23 passed. |
