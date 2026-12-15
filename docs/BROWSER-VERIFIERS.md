@@ -17,3 +17,12 @@ Run on 2026-12-14 against the candidate build with Chromium SwiftShader (no GPU)
 - Later runs of `verify-online.mjs` failed at the guest's join step. Cause: the guest's earlier solo play could leave a one-star pursuit in its save, and the game then refuses to open a lobby ("Clear the active solo pursuit before entering a lobby"). The test now clears the guest's solo save (from a non-game page, because the game rewrites its save on unload) before joining. `newWalletProfile` also prints the saves when it fails.
 - New checks: the guest receives host ambient snapshots; the host never applies its own.
 - `npm run verify:online-server` passes (53 checks, 20 lobbies × 16 players). Its default port 8791 was held by an unrelated process on this box, so it ran with `ONLINE_PORT=8795`.
+
+## Replica-as-world pass (2026-12-15, SwiftShader, local `vite preview`, no deploys)
+| Verifier | Result |
+| --- | --- |
+| `tools/verify-replica-default.mjs` | 4 checks: bare URL streams the replica; `?map=original` forces the original; `?map=replica` forces the replica; a missing/invalid manifest falls back to the original |
+| `verify-replica-online` | 8 pass |
+| `verify-detour` / `verify-detour-opening` | 17 / 15 pass (opening verifier now simulates the public build by serving an empty manifest, so the bare address plays the original map) |
+| `verify-replica-street-input`, `-parked-input`, `-water`, `-interiors` | pass (shots in /workspace/bta-pass8-work/replica-world-shots, outside the repo) |
+| `npm run verify:online` / `verify:online-server` | 69 / 53 pass |
