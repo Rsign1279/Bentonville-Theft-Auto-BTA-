@@ -34,6 +34,10 @@ The handoff's first art round scored 59.6/100 against 59.5/100 on Main. Visible 
 
 The review identified sparse traffic and streets, repeated survey shells and simplified tree and figure silhouettes as the largest remaining gaps. The art rounds addressed localized materials, fixtures and near models. Closing the remaining gap would require broader replacement of surveyed building geometry and vegetation, with separate nighttime, collision, licensing and streaming validation. Software captures also lose detail below their 896 × 503 render resolution. [Matched gallery](../gallery/realism-pass-10/)
 
+## Auto Low performance
+
+The on-foot view improved from 158.2 to 91.7 ms p95 with both builds at the identical open camera pose. On the native start, p95 rose from 70.9 to 91.7 ms as the clearer view increased draw calls from 60–61 to 99. The native driving p95 fell from 100.0 to 87.5 ms. These summaries average the p95 values of the individual runs. A separate 14 m keyboard walk on the same archived sidewalk measured 99.9 to 100.0 ms p95, with the mean improving from 62.7 to 56.6 ms. One driving interval reached 416.7 ms, and the traced repeat found compositor waits during a smaller hitch. The native-start performance gate remains open. [Every run, raw frame intervals and diagnostics](REPLICA-REALISM-PASS-10-PERFORMANCE.md)
+
 ## Build and verify
 
 ```sh
@@ -57,5 +61,7 @@ The browser scripts use the checked-in archive and temporary local online state.
 | Replica parity stages A, B and S | 17, 48 and 8 assertions passed. Stage B now reopens the Side Jobs app after accepting a job and asserts that cancellation clears the active job. |
 | Map selection and input | Four default, explicit and fallback map cases passed. Parked and street interaction scripts passed. |
 | Interiors, water, street and flight | Passed. Browser runs verified both school interiors and the pool, lake entry and launch, street mechanics, and takeoff and landing for the plane and flying car. |
+| Detour campaign and opening | 17 and 15 passed in serial production-build reruns. They covered both endings, mission payout, the legacy shop-exit save, and the replica's default campaign opening. |
 | Replica online, ambient replication, co-op and lobby controls | 8, 14, 10 and 6 assertions passed through local Workers. |
+| `VERCEL=1 npm run verify:online` | 71 passed across configured and offline builds. The verifier now proves keyboard driving and a full stop before checking the guest's replicated position against the existing 1.5 m tolerance. |
 | Online server harness | 53 passed with 20 simulated lobbies and 16 players per lobby. |

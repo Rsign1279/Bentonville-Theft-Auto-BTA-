@@ -26,14 +26,46 @@ An isolated prototype batched immutable flat corridor and street furniture meshe
 
 [All experiment intervals](../gallery/realism-pass-10/perf/batch-experiment.json)
 
+## Final build
+
+The measured Pass 10 runtime was `32cc027`, against Main at `e97f550`. Both used the same checked-in archive and default CPU affinity. Six pairs alternated launch order with other browser sessions and builds stopped. Each cell shows mean, p95 and maximum frame time in milliseconds.
+
+| Spawn camera and order | Main on foot | Pass 10 on foot | Main driving | Pass 10 driving | On-foot draws Main / Pass 10 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Native, Main first | 41.7 / 66.6 / 116.7 | 51.7 / 83.2 / 100.0 | 42.0 / 83.2 / 100.0 | 48.6 / 83.3 / 416.7 | 61 / 99 |
+| Native, Pass 10 first | 46.5 / 66.7 / 100.1 | 52.8 / 66.7 / 116.6 | 58.8 / 116.7 / 183.2 | 46.0 / 83.3 / 150.0 | 60 / 99 |
+| Same clear pose, Main first | 70.5 / 166.6 / 183.3 | 58.0 / 100.0 / 200.0 | 44.1 / 66.8 / 150.0 | 46.8 / 83.4 / 166.6 | 99 / 99 |
+| Same clear pose, Pass 10 first | 80.2 / 149.9 / 183.3 | 56.9 / 83.3 / 100.0 | 52.7 / 116.7 / 166.7 | 52.3 / 100.0 / 183.3 | 99 / 99 |
+| Native, Main first, repeat | 50.7 / 66.7 / 216.7 | 76.4 / 116.7 / 200.0 | 54.6 / 100.0 / 133.5 | 50.4 / 83.4 / 150.0 | 60 / 99 |
+| Native, Pass 10 first, repeat | 51.4 / 83.4 / 133.3 | 56.6 / 100.0 / 166.7 | 55.6 / 100.0 / 183.3 | 55.9 / 100.0 / 133.4 | 60 / 99 |
+
+| Comparison | Main mean / p95 | Pass 10 mean / p95 | Pairs with Pass 10 p95 at or below Main |
+| --- | ---: | ---: | ---: |
+| Native on foot | 47.6 / 70.9 | 59.4 / 91.7 | 1 / 4 |
+| Native driving | 52.7 / 100.0 | 50.2 / 87.5 | 3 / 4 |
+| Same clear pose on foot | 75.3 / 158.2 | 57.5 / 91.7 | 2 / 2 |
+| Same clear pose driving | 48.4 / 91.8 | 49.5 / 91.7 | 1 / 2 |
+
+The summary averages the means and p95 values of the individual runs. Every Pass 10 mean stayed below 92 ms. At the same open pose, on-foot p95 improved in both runs. The native on-foot p95 still increased in three of four pairs as the corrected start exposed 38–39 additional draws. Native driving improved on average, with a 416.7 ms maximum in one candidate run. The resulting p95 misses the no-regression requirement at the native start. [Final raw intervals](../gallery/realism-pass-10/perf/final.json)
+
+### Walking under keyboard input
+
+The starting-pose trials above measure a stationary camera. A supplemental pair held W for 14 m along archived sidewalk `12289` in tile `0_-1`. Both builds started at `(517.4096, −918.6188)` facing along the sidewalk. They followed the same straight line and finished 0.21 m apart. Main measured 62.7 ms mean, 99.9 ms p95 and 116.7 ms maximum across 54 intervals. Pass 10 measured 56.6 ms mean, 100.0 ms p95 and 116.6 ms maximum across 61 intervals. The initial W-input trial from the corrected spawn failed its route validation. [Validated sidewalk route and frame intervals](../gallery/realism-pass-10/perf/walk-sidewalk.json)
+
+### Long-frame diagnostic
+
+A separate native pair under Chromium tracing measured on-foot mean / p95 at 51.0 / 66.8 ms on Main and 79.2 / 133.2 ms on Pass 10. Driving measured 46.1 / 83.3 ms and 61.8 / 133.4 ms. The diagnostic drive peaked at 166.7 ms on Main and 150.0 ms on Pass 10. The 416.7 ms candidate interval occurred only in uninstrumented testing, so its exact cause remains unconfirmed.
+
+Both traced drives kept tile `0_-1` resident and performed zero timed shader compiles, archive tile requests and texture uploads. The largest `bufferSubData` calls were 20.1 ms on Main and 17.4 ms on Pass 10. During one 150 ms Pass 10 interval, a GPU scheduled task spent 144.7 ms wall time and 2.6 ms thread CPU, while a compositor flush waited 60.2 ms with effectively zero thread CPU. The renderer animation callback also used 73.2 ms thread CPU in the same interval. These overlapping timings show both renderer work and compositor backpressure during that sampled hitch. Both builds started the same radio track later in their routes. [Diagnostic frame intervals and trace excerpts](../gallery/realism-pass-10/perf/final-diagnostic.json)
+
 ## Reproduce
 
-Run both Vercel-style builds on the same machine, with other Chromium sessions closed. Use the two local preview URLs for the measured revisions.
+Run both Vercel-style builds on the same machine, with other Chromium sessions closed. Use port 4667 for the final build and port 4661 to reproduce the handoff investigation.
 
 ```sh
 export CHROMIUM_PATH=/usr/bin/chromium
 export BASELINE_URL=http://127.0.0.1:4660
-export REPLICA_URL=http://127.0.0.1:4661
+export REPLICA_URL=http://127.0.0.1:4667
 export BASELINE_MAP=replica REPLICA_PRESET=auto REPLICA_BENCH_FRAMES=48 REPLICA_BENCH_METRES=70
 OUTPUT_DIR=artifacts/perf-native node tools/bench-replica.mjs
 REPLICA_BENCH_ORDER=candidate-first OUTPUT_DIR=artifacts/perf-native-reversed node tools/bench-replica.mjs

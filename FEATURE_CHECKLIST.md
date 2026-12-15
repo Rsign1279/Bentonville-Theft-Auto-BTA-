@@ -276,3 +276,4 @@ The driving presentation adds terrain-following headlights, a chase camera that 
 - [x] Check all eight archive starts, respawns, mission and activity placements, save recovery and real online invite entry against the loaded replica collision world. [Spawn evidence](gallery/spawn-pass-10/)
 - [x] Refine road-facing building details, street plantings, aerial parcel and parking finishes, and near vehicle and pedestrian silhouettes. [Pass 10 comparison](docs/REPLICA-REALISM-PASS-10.md)
 - [ ] Reach 80/100 in the matched realism review. [Blind per-view scores](docs/REPLICA-REALISM-PASS-10.md#matched-art-review)
+- [ ] Match Main's Auto Low p95 at the native on-foot start. The identical open pose improved in both measured pairs. [Frame-time results](docs/REPLICA-REALISM-PASS-10-PERFORMANCE.md)
