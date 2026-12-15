@@ -10,6 +10,7 @@ import { quantize, reorder, weld } from '@gltf-transform/functions';
 import { MeshoptEncoder } from 'meshoptimizer';
 import sharp from 'sharp';
 import { architectureUvRange, buildArchitectureGeometry, buildingRandom, indexBuildingSurvey } from './replica-architecture.mjs';
+import { bakeArchivedRooftops, loadRoofBake } from './bake-replica-rooftops.mjs';
 
 const replicaId='bta6-1c53c2cf925054341eb0';
 const registryHash='6d954b4ce7d004c4411dbf2cabe02a1ce9593a96f86c903b757a2da6917c81d9';
@@ -25,6 +26,7 @@ const details={
   'metal-roof':['Seamed metal roof sheets',.62,.35],
   shingle:['Rough sawn and composition shingles',.82,.025],
   'window-wall':['Aperture-pattern wall finish',.78,.08],
+  'roof-plant':['Surveyed roof coping, service rooms and solar racks',.78,.12],
 };
 const components={SCALAR:1,VEC2:2,VEC3:3,VEC4:4};
 const arrays={5120:Int8Array,5121:Uint8Array,5122:Int16Array,5123:Uint16Array,5125:Uint32Array,5126:Float32Array};
@@ -187,17 +189,18 @@ async function writeTile(io,images,root,report,destination) {
   return {bytes:bytes.length,sha256:digest(bytes)};
 }
 
-export async function buildReplicaArchitecture(sourceDir,only=[]) {
+export async function buildReplicaArchitecture(sourceDir,only=[],destination) {
   const registry=await readFile(resolve(sourceDir,'reports/volume6.json'));
   assert.equal(digest(registry),registryHash,'Use the pinned replica source volume registry');
   const {buildings}=JSON.parse(registry);
   assert.equal(buildings.length,19367,'Use the replica source volume registry');
   const survey=indexBuildingSurvey(buildings);
-  const root=fileURLToPath(new URL('architecture/',replicaDirectory));
+  const root=destination??fileURLToPath(new URL('architecture/',replicaDirectory));
   await mkdir(root,{recursive:true});
   const manifest=JSON.parse(await readFile(new URL('manifest.json',replicaDirectory)));
   assert.equal(manifest.id,replicaId);
   const images=await surfaceTextures();
+  const roofs=await loadRoofBake();
   await MeshoptEncoder.ready;
   const io=new NodeIO().registerExtensions([EXTMeshoptCompression,KHRMeshQuantization,KHRTextureTransform])
     .registerDependencies({'meshopt.encoder':MeshoptEncoder});
@@ -209,7 +212,7 @@ export async function buildReplicaArchitecture(sourceDir,only=[]) {
     catch(error){if(error.code!=='ENOENT')throw error;}
   }
   const summary=()=>({tiles:0,sites:new Set(),sourceFaces:0,faces:0,windows:0,roofWells:0,
-    bytes:0,protectedFaces:0,retainedFaces:0,peakBytes:0});
+    rooftopFaces:0,solarBanks:0,bytes:0,protectedFaces:0,retainedFaces:0,peakBytes:0});
   const coverage={registrySha256:registryHash,near:summary(),far:summary()};
   for(const tile of manifest.tiles) {
     if(selected.size&&!selected.has(tile.id))continue;
@@ -222,9 +225,15 @@ export async function buildReplicaArchitecture(sourceDir,only=[]) {
       const report=buildArchitectureGeometry(document,accessor,survey,far);
       const {batch,sourceNodes}=report;
       if(!sourceNodes.length)continue;
+      const summary=coverage[lod];
+      if(!far) {
+        const {doors}=JSON.parse(await readFile(new URL(tile.data,replicaDirectory)));
+        const {fixtures,panels}=bakeArchivedRooftops(report,document,accessor,doors,roofs);
+        summary.rooftopFaces+=fixtures;
+        summary.solarBanks+=panels;
+      }
       const file=tile.id+(far?'.far':'')+'.glb';
       entries[lod]=await writeTile(io,images,root,report,file);
-      const summary=coverage[lod];
       summary.tiles++;
       summary.sourceFaces+=batch.sourceFaces;summary.faces+=batch.faces;summary.windows+=batch.glazed;
       summary.roofWells+=batch.roofWells.size;
@@ -248,5 +257,5 @@ export async function buildReplicaArchitecture(sourceDir,only=[]) {
 if(process.argv[1]===fileURLToPath(import.meta.url)) {
   const [sourceDir,...tiles]=process.argv.slice(2);
   if(!sourceDir)throw Error('Pass the pinned Bentonville-3d checkout and optional tile IDs');
-  await buildReplicaArchitecture(sourceDir,tiles);
+  await buildReplicaArchitecture(sourceDir,tiles,process.env.BTA_REPLICA_ARCHITECTURE_OUTPUT);
 }

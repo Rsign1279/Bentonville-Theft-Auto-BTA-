@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import test from 'node:test';
 import { NodeIO } from '@gltf-transform/core';
 import { EXTMeshoptCompression, KHRMeshQuantization, KHRTextureTransform } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
+import { bakeArchivedRooftops, loadRoofBake } from './bake-replica-rooftops.mjs';
 import { buildArchitectureGeometry, indexBuildingSurvey } from './replica-architecture.mjs';
 import { readArchiveModel } from './build-replica-architecture.mjs';
 
@@ -100,6 +103,45 @@ test('roof daylight wells fit the original footprint and collision height and le
   const home=buildArchitectureGeometry(model,accessor,indexBuildingSurvey([{...parcel,kind:'home'}]),false);
   assert.equal(home.batch.roofWells.size,0);
   assert.equal(home.batch.faces,2);
+});
+
+test('the shared surveyed membrane recipe bakes shaded rooftop fixtures and skips mapped homes',async()=>{
+  const position=new Float32Array([0,9,0, 0,9,20, 30,9,20, 30,9,0]),index=Uint16Array.from(face);
+  const model=source('buildings','Roof seam sheet 1'),accessor=id=>id===0?position:index;
+  const roofTools=await loadRoofBake();
+  const report=buildArchitectureGeometry(model,accessor,indexBuildingSurvey([]),false);
+  const bare=report.batch.faces;
+  const {fixtures}=bakeArchivedRooftops(report,model,accessor,[],roofTools);
+  assert.ok(fixtures>70&&fixtures<9865,'the original cap and mechanical plant are conserved');
+  assert.ok(report.batch.faces>bare+70);
+  const parts=[...report.batch.cells.values()].map(({surfaces})=>surfaces.get('roof-plant')).filter(Boolean);
+  assert.ok(parts.some(part=>new Set(part.color).size>10&&part.normal.some(axis=>axis<-.9)));
+  const home=buildArchitectureGeometry(model,accessor,indexBuildingSurvey([]),false);
+  const protectedResult=bakeArchivedRooftops(home,model,accessor,[{kind:'home',point:[15,0,0]}],roofTools);
+  assert.equal(protectedResult.fixtures,0,'the original home exclusion still protects the playable roof');
+});
+
+test('baked gallery roofs ship their fitted equipment, original hashes and distinct roof material',async()=>{
+  const scratch=process.env.BTA_REPLICA_ARCHITECTURE_OUTPUT;
+  const directory=scratch?pathToFileURL(resolve(scratch)+'/'):new URL('architecture/',archive);
+  const index=JSON.parse(await readFile(new URL('index.json',directory),'utf8'));
+  await MeshoptDecoder.ready;
+  const io=new NodeIO().registerExtensions([EXTMeshoptCompression,KHRMeshQuantization,KHRTextureTransform])
+    .registerDependencies({'meshopt.decoder':MeshoptDecoder});
+  for(const tile of ['0_-1','1_0']){
+    const receipt=index.tiles[tile].near;
+    const bytes=await readFile(new URL(tile+'.glb',directory));
+    assert.equal(bytes.length,receipt.bytes);
+    assert.equal(createHash('sha256').update(bytes).digest('hex'),receipt.sha256);
+    const doc=await io.readBinary(bytes);
+    const fixtures=doc.getRoot().listMeshes().flatMap(mesh=>mesh.listPrimitives())
+      .filter(primitive=>primitive.getMaterial().getName()==='Surveyed roof coping, service rooms and solar racks');
+    assert.ok(fixtures.length>0&&fixtures.length<=9);
+    assert.ok(fixtures.every(part=>part.getAttribute('NORMAL')&&part.getAttribute('COLOR_0')&&
+      part.getMaterial().getRoughnessFactor()>.6));
+    const faces=fixtures.reduce((count,part)=>count+part.getIndices().getCount()/3,0);
+    assert.ok(faces>=5000&&faces<20000,`plausible and bounded gallery tile equipment: ${faces}`);
+  }
 });
 
 test('shipped Square, Crystal and neighborhood GLBs authenticate and decode both architecture LODs',async()=>{
