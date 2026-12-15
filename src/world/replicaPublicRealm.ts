@@ -34,7 +34,7 @@ const marketOppositeRoads = new Set([11871,11872,11781,11782]);
 const neighborhoodNorthRoads = new Set([7445,5837,5840]);
 const downtownPaths = new Set([12354,12355,12391,12392,12431,12436,12458]);
 const concrete = {base:new Color(0xb5afa0),type:0};
-const plaza = {base:new Color(0xa99378),type:1};
+const plaza = {base:new Color(0xa59a87),type:1};
 const curb = {base:new Color(0xbbb5a8),type:2};
 const asphalt = {base:new Color(0x545856),type:3};
 const paint = {base:new Color(0xd6cbb2),type:4};
@@ -240,7 +240,7 @@ export function replicaPublicRealm(nav: Navigation, realm: Realm, focus: Point, 
 export function replicaPublicRealmMesh(geometry:BufferGeometry) {
   const material=new MeshStandardMaterial({vertexColors:true,roughness:.87,
     polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
-  material.customProgramCacheKey=()=> 'replica-jointed-public-walk-relief';
+  material.customProgramCacheKey=()=> 'replica-jointed-public-walk-course';
   material.onBeforeCompile=shader=>{
     shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
       attribute float groundStyle;
@@ -256,7 +256,10 @@ export function replicaPublicRealmMesh(geometry:BufferGeometry) {
       varying vec2 vPublicWorld;
       varying float vGroundStyle;
       float publicGrain(vec2 point) {
-        return fract(52.9829189*fract(dot(floor(point),vec2(.06711056,.00583715))));
+        vec2 cell=floor(point);
+        vec3 p=fract(cell.xyx*vec3(.1031,.1030,.0973));
+        p+=dot(p,p.yzx+33.33);
+        return fract((p.x+p.y)*p.z);
       }
       float stoneGrain(vec2 p) {
         vec2 cell=floor(p), blend=fract(p);
@@ -267,40 +270,44 @@ export function replicaPublicRealmMesh(geometry:BufferGeometry) {
       .replace('#include <color_fragment>',`#include <color_fragment>
         float detail = 1.0-smoothstep(.025,.14,max(length(dFdx(vPublicWorld)),length(dFdy(vPublicWorld))));
         float grit = publicGrain(vPublicWorld*67.)*.62+publicGrain(vPublicWorld*23.)*.38-.5;
-        float wear = sin(vPublicWorld.x*.74 + sin(vPublicWorld.y*.89)*2.1);
+        float wear = stoneGrain(vPublicWorld*.19)-.5;
         float stoneRelief=0.;
-        vec2 walkCourse=vPublicWalk/vec2(1.32,1.15);
+        vec2 walkCourse=vPublicWalk/vec2(2.14,1.15);
         float walkEdge=abs(fract(walkCourse.x-.5)-.5);
         float width=clamp(fwidth(walkCourse.x)*.65,.012,.19);
         float walkJoint=(1.0-smoothstep(.006,.014+width,walkEdge))*(1.0-smoothstep(.13,.36,width));
         if (vGroundStyle>.5&&vGroundStyle<1.5) {
-          // Staggered stone blocks retain slightly uneven bedding and chips.
-          vec2 stoneCourse=vPublicWalk/vec2(.57,.36);
+          // Courses share a few stone sizes. Irregular widths and weathered
+          // mortar keep the sandstone from reading as a checkerboard tile.
+          vec2 stoneCourse=vPublicWalk/vec2(.64,.47);
           vec2 footprint=fwidth(stoneCourse);
           float row=floor(stoneCourse.y);
-          stoneCourse.x+=mod(row,2.0)*.5;
+          float bond=publicGrain(vec2(row,55.));
+          stoneCourse.x=stoneCourse.x*mix(.87,1.22,bond)+mod(row,2.0)*.5+bond*.25;
           vec2 cell=fract(stoneCourse);
           vec2 edgeDistance=min(cell,1.-cell);
-          float paverGrain=stoneGrain(vPublicWorld*36.);
-          float edgeChip=stoneGrain(vPublicWorld*17.+vec2(4.3,6.1));
-          vec2 mortar=vec2(.008,.015)+vec2(.026,.036)*smoothstep(.64,.88,edgeChip);
-          vec2 chip=smoothstep(mortar,mortar+vec2(.020,.031)+min(footprint,.12),edgeDistance);
-          float stable=1.0-smoothstep(.17,.58,max(footprint.x,footprint.y));
-          float stone=publicGrain(floor(stoneCourse));
+          float paverGrain=stoneGrain(vPublicWorld*vec2(49.,57.));
+          float edgeChip=stoneGrain(vPublicWorld*19.+vec2(4.3,6.1));
+          vec2 mortar=vec2(.006,.010)+vec2(.020,.024)*smoothstep(.62,.94,edgeChip);
+          vec2 chip=smoothstep(mortar,mortar+vec2(.012,.015)+min(footprint*.68,.07),edgeDistance);
+          float stable=1.0-smoothstep(.11,.52,max(footprint.x,footprint.y));
+          float stone=publicGrain(floor(stoneCourse)+floor(vPublicWorld*.0021)*vec2(7.7,3.2));
           float paverFace=min(chip.x,chip.y);
-          float patina=stoneGrain(vPublicWorld*1.16);
-          float aggregate=smoothstep(.23,.77,paverGrain);
-          vec3 tone=mix(vec3(.72,.76,.80),vec3(1.15,1.08,.99),.78*stone+.22*patina);
-          vec3 face=tone*(.88+.24*aggregate+.08*patina);
-          vec3 jointTone=mix(vec3(.67,.66,.64),vec3(.82,.81,.78),edgeChip);
-          diffuseColor.rgb*=mix(vec3(.94),mix(jointTone,face,paverFace),stable);
-          stoneRelief=(.0048*paverFace+.0020*paverGrain)*detail;
+          float patina=stoneGrain(vPublicWorld*vec2(.61,1.02));
+          float feldspar=smoothstep(.68,.94,paverGrain);
+          vec3 tone=mix(vec3(.86,.84,.81),vec3(1.10,1.075,1.02),.57*stone+.43*patina);
+          vec3 face=tone*(.965+(paverGrain*.09+feldspar*.11)*detail+.12*wear);
+          vec3 jointTone=mix(vec3(.72,.70,.68),vec3(.87,.84,.79),edgeChip);
+          diffuseColor.rgb*=mix(vec3(.96+.095*wear),mix(jointTone,face,paverFace),stable);
+          stoneRelief=(.0029*paverFace+.0009*paverGrain)*detail;
         }else if(vGroundStyle<2.5){
-          float panel=publicGrain(floor(walkCourse));
-          float finish=stoneGrain(vPublicWalk*vec2(19.,85.));
-          diffuseColor.rgb *= .91+.10*panel-.23*walkJoint+.16*(finish-.5)*detail+.027*wear;
-          stoneRelief=(.0013*finish-.0021*walkJoint)*detail;
-        }else if(vGroundStyle<3.5)diffuseColor.rgb *= .95+.21*grit*detail+.035*wear;`)
+          float panel=publicGrain(floor(walkCourse)+floor(vPublicWorld*.011));
+          float finish=stoneGrain(vPublicWorld*vec2(25.,51.));
+          float runoff=stoneGrain(vPublicWorld*vec2(1.42,.51)+vec2(2.5,4.3));
+          float aged=.96+.065*panel+.15*wear-.12*smoothstep(.61,.91,runoff);
+          diffuseColor.rgb *= aged-.16*walkJoint+.16*(finish-.5)*detail;
+          stoneRelief=(.0012*finish-.0015*walkJoint)*detail;
+        }else if(vGroundStyle<3.5)diffuseColor.rgb *= .97+.20*grit*detail+.14*wear;`)
       .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
         vec3 alongX=dFdx(-vViewPosition),alongY=dFdy(-vViewPosition);
         vec3 crossY=cross(alongY,normal),crossX=cross(normal,alongX);

@@ -141,6 +141,7 @@ export class ArchitectureGeometry {
     this.faces=0;this.maximumAdds=far?9000:31500;
     this.extraFaces=0;
     this.kitFaces=0;
+    this.blockFaces=0;
   }
 
   use(site,plan,sourceFaces) {
@@ -213,7 +214,12 @@ function hatch(batch,wall,plan,site,far) {
   const {l,r,low,top,normal,tangent,center,left,right}=wall,width=r-l,height=top-low;
   const authored=plan.kit;
   const kit=authored??(far?undefined:ordinaryArchitectureProfile(site,plan.form));
-  if(width<(authored?1.85:2.18)||site?.protected||(authored?batch.kitFaces>8200:batch.extraFaces>batch.maximumAdds))return false;
+  // New district fits have their own allowance. Their processing order must
+  // not claim the previously fitted Crystal Bridges or residential walls.
+  const budgetExceeded=authored?.authoredBlock
+    ? batch.blockFaces>(far?5600:9500)
+    : authored?batch.kitFaces>8200:batch.extraFaces>batch.maximumAdds;
+  if(width<(authored?1.85:2.18)||site?.protected||budgetExceeded)return false;
   if(!far&&authored?.primaryFaces) {
     // These two neighboring blocks share one budget. Reserve each documented
     // public elevation separately so a large back wall cannot starve its neighbor.
@@ -276,8 +282,11 @@ function hatch(batch,wall,plan,site,far) {
     const loading=!authored&&floor===0&&(plan.form==='workshop'||plan.form==='service')&&tone<.25&&cell>3;
     const family=plan.form==='offices'||kit?.style==='ribbon',vintage=plan.form==='masonry'||plan.form==='colonial'||kit?.style==='sash';
     const style=plan.material,color=plan.bodyColor;
-    const paneWidth=Math.min(cell-.28,cell*(storefront?.79:loading?.71:plan.width)*(.91+.16*tone));
-    const paneCenter=(a+b)*.5, q0=paneCenter-paneWidth*.5,q1=paneCenter+paneWidth*.5;
+    const articulated=authored?.authoredBlock&&count>=3;
+    const enclosure=articulated?blockBay(authored.style,bay,count,floor,tone):{width:1,offset:0};
+    const paneWidth=Math.min(cell-.28,cell*(storefront?.79:loading?.71:plan.width)*(.91+.16*tone)*enclosure.width);
+    const room=Math.max(0,(cell-paneWidth-.28)*.5);
+    const paneCenter=(a+b)*.5+room*enclosure.offset, q0=paneCenter-paneWidth*.5,q1=paneCenter+paneWidth*.5;
     const sillLine=storefront?.105:loading?.015:family?(kit ? .19 : .146):kit?.style==='clerestory'?.48:!kit&&plan.form==='warehouse'?.45:.242;
     const base=datum+storey*sillLine;
     const sill=Math.max(y,base);
@@ -287,7 +296,12 @@ function hatch(batch,wall,plan,site,far) {
     const addMullion=!thin&&!loading&&(storefront||paneWidth>1.47||vintage);
     const before=batch.faces;
     if(doorFloor||head-sill<(kit?.50:.55)||paneWidth<(kit?.70:.72)||(!kit&&plan.form==='service'&&!loading&&tone>.53)){
-      flat(a,b,y,cap,0,style,color,.93+tone*.11);
+      if(articulated&&!doorFloor&&cell>1.45&&cap-y>.4) {
+        const groove=y+Math.min(.40,(cap-y)*.20);
+        flat(a,b,y,groove,0,style,color,.93+tone*.11);
+        flat(a,b,groove,groove+.08,0,'flat',plan.trim,.74);
+        flat(a,b,groove+.08,cap,0,style,color,.93+tone*.11);
+      }else flat(a,b,y,cap,0,style,color,.93+tone*.11);
       continue;
     }
     const baseBand=floor===0&&(kit?sill-y>.31:!thin&&sill-y>.46);
@@ -331,7 +345,11 @@ function hatch(batch,wall,plan,site,far) {
     }
     if(addMullion) {
       const sash=vintage?.036:.027;
-      flat(paneCenter-sash,paneCenter+sash,sill,head,-inset+.018,'flat',plan.frames,.73);
+      const mullions=articulated&&storefront&&paneWidth>2.2?[.30,.68]:[.50];
+      for(const across of mullions){
+        const x=q0+paneWidth*across;
+        flat(x-sash,x+sash,sill,head,-inset+.018,'flat',plan.frames,.73);
+      }
       const rail=sill+(head-sill)*(family?.80:.58);
       if(vintage||storefront)flat(q0,q1,rail-.026,rail+.026,-inset+.018,'flat',plan.frames,.82);
     }
@@ -339,12 +357,25 @@ function hatch(batch,wall,plan,site,far) {
   }
   if(authored){
     const faces=batch.faces-beforeKit;
-    batch.kitFaces+=faces;
+    if(authored.authoredBlock)batch.blockFaces+=faces;
+    else batch.kitFaces+=faces;
     batch.kitWallSites.add(authored.id);
     if(!far&&authored.primaryFaces)batch.primaryFaces.set(authored.id,(batch.primaryFaces.get(authored.id)??0)+faces);
   }
   else if(capSize>.06)batch.extraFaces+=6;
   return true;
+}
+
+// The bays read as stair ends, shop groups and narrow service panels instead
+// of a uniform punched grid. Every return and aperture remains within its bay.
+function blockBay(style,bay,count,level,variation) {
+  const end=bay===0||bay===count-1;
+  const stair=bay%5===3;
+  if(style==='ribbon')return {width:end?.74:stair?.58:1.12,offset:stair?.36:0};
+  if(style==='clerestory')return {width:stair?.42:end?.62:1.04,offset:0};
+  if(style==='display')return {width:end?.72:level===0?1.08:bay%3===1?.63:.96,offset:end?(bay===0?.30:-.30):0};
+  if(style==='arcade')return {width:end?.72:1.06,offset:0};
+  return {width:bay%3===1?.76:.91,offset:(variation-.5)*.92};
 }
 
 function fillTriangle(batch,points,normal,plan,site,colors,roof) {
@@ -416,13 +447,29 @@ function roofWell(batch,points,normal,site,plan,roof,cos,sin) {
     batch.emit(tri,roof.style,roof.color,roof.tint,tri.map(roof.project),normal);
   }
   batch.roofWells.add(site.id);
-  const bottom=rect(-halfW,halfW,-halfD,halfD,.27);
+  const deep=plan.kit?.authoredBlock;
+  const bottom=rect(-halfW,halfW,-halfD,halfD,deep?.56:.27);
   batch.emit(bottom,'flat',choice<.57?0x555a56:0x414e50);
   for(let i=0;i<4;i++) {
     const j=(i+1)%4;
     batch.emit([hole[i],hole[j],bottom[j],bottom[i]],'flat',0x73786b,.79);
   }
-  if(choice<.48) {
+  if(deep&&!batch.far&&choice<.48){
+    // Raised daylight monitors and north-light faces are built inside the
+    // recessed court, below the verified roof collision surface.
+    const count=halfW>4?4:3;
+    for(let i=0;i<count;i++){
+      const l=(2*i/count-1)*halfW+.18,r=(2*(i+1)/count-1)*halfW-.18;
+      if(r-l<.38)continue;
+      const south=-halfD*.72,ridge=south+halfD*.53,north=halfD*.72;
+      const a=project(l,south,.34),b=project(r,south,.34),c=project(r,ridge,.055),d=project(l,ridge,.055);
+      const e=project(l,north,.31),f=project(r,north,.31);
+      batch.emit([b,a,d,c],'flat',plan.trim,.85);
+      batch.emit([c,d,e,f],'glass',0x57777d,.86+i*.06);
+      batch.emit([a,e,d],'flat',plan.frames,.60);
+      batch.emit([f,b,c],'flat',plan.frames,.78);
+    }
+  }else if(choice<.48) {
     const count=halfW>3?4:2;
     for(let i=0;i<count;i++) {
       const l=(i/count*2-1)*halfW+.13,r=((i+1)/count*2-1)*halfW-.13;

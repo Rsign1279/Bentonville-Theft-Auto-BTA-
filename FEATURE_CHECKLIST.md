@@ -310,3 +310,10 @@ The driving presentation adds terrain-following headlights, a chase camera that 
 - [x] Convert the XNA reserve apron aircraft and service pickups and add playable equivalents to the Thaden apron. Add occupied apron planes and a slow taxi route.
 - [x] Support rider ejection on replica bikes and scooters and promote the Walton Link shuttle to a driveable bus.
 - [x] Arbitrate vehicle sources in replica invite lobbies and suppress the source on other clients. [Controls and coverage](docs/VEHICLE-THEFT.md)
+
+## Replica realism pass 14
+
+- [x] Fit distinctive street elevations and roof finishes to surveyed blocks on 8th Street and the Crystal Bridges approaches. Add mapped site paving, planted front yards, parking borders, and pedestrian links.
+- [x] Refine bark, close foliage packets, clothing, glazing, and roadway surface finishes. Extend distance-appropriate foliage across detailed aerial views.
+- [x] Reduce the door prompt scan and preserve packed instance data across compact foliage updates.
+- [ ] Reach 80/100 overall in an independent blind review of the 12 matched cameras. [Pass 14 gallery](gallery/realism-pass-14/)

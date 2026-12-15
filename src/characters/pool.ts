@@ -41,6 +41,7 @@ export type RigDrive={
 const idleClips=['idle','idle_look','idle_fidget'] as const;
 const euler=new T.Euler(0,0,0,'YXZ');
 const position=new T.Vector3(),quaternion=new T.Quaternion(),scaleV=new T.Vector3();
+const packedToRest=new T.Matrix4();
 
 export class Rig {
   readonly group=new T.Group();
@@ -69,7 +70,7 @@ export class Rig {
   private sincePose=0;
   private framesSincePose=0;
 
-  constructor(private readonly assets:CharacterAssets,readonly slot:number,replicaFinish=false){
+  constructor(private readonly assets:CharacterAssets,readonly slot:number,private readonly replicaFinish=false){
     const {manifest,rest}=assets;
     this.bones=manifest.rig.joints.map((name,i)=>{
       const bone=new T.Bone();bone.name=name;bone.quaternion.copy(rest[i]);
@@ -127,6 +128,12 @@ export class Rig {
       const inverses=this.mesh.skeleton.boneInverses;
       for(let i=0;i<inverses.length;i++)inverses[i].copy(body.inverses[i]);
       for(let i=0;i<this.bones.length;i++)this.bones[i].position.fromArray(v.joints[i]);
+      if(this.replicaFinish){
+        // Root rest * its inverse bind recovers the authored metre-space coordinates from the packed GLB.
+        position.fromArray(v.joints[0]);
+        packedToRest.makeRotationFromQuaternion(assets.rest[0]).setPosition(position).multiply(body.inverses[0]);
+        this.material.setRestSpace(packedToRest);
+      }
     }
     const map=useLod===0?assets.atlas2k!:assets.atlas1k;
     const normal=useLod===0?assets.normal??null:null;

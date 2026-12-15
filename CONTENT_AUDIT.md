@@ -293,3 +293,7 @@ The updated landscape depicts ordinary civic, residential and commercial buildin
 ## Replica vehicle theft
 
 Vehicle entry depicts brief fictional window fragments, a non-instructional lock interaction, pedestrian stumbles and temporary dazed poses. Drivers recover and react in ordinary street clothes. Protected campuses, interiors, and story-controlled vehicles use their existing rules. Invite lobbies exchange numeric vehicle identity, appearance and pose data alongside the existing preset quick-chat. [Feature scope and controls](docs/VEHICLE-THEFT.md)
+
+## Replica realism pass 14
+
+The corridor artwork depicts civilian buildings, offices, yards, parking, landscaped walks and public seating. Signs and finishes use the existing original names and procedural artwork. The wardrobe changes refine ordinary street clothes. Doors continue to use the surveyed entry points and their access rules. Existing Teen-rated theft, sci-fi impacts, protected areas and invite-only lobby rules apply. [Pass 14 change and validation record](docs/REPLICA-REALISM-PASS-14.md)

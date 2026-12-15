@@ -7,6 +7,7 @@ import { buildDowntownStorefronts, downtownDisplayDistance, type DowntownBay } f
 import { buildReplicaCorridorFacades } from './replicaCorridorFacades';
 import { buildReplicaFacadeBanding } from './replicaFacadeBanding';
 import { buildReplicaArchitecturalShells } from './replicaArchitecturalShells';
+import { patchReplicaPaneOptics } from './replicaGlazing';
 
 type Finish = 'siding'|'brick'|'metal'|'concrete'|'glass'|'timber'|'survey-glass';
 export type ReplicaFacadeSource = {mesh: Mesh;finish: Finish};
@@ -154,56 +155,6 @@ function museumDisplays(scene:Group,doors:readonly Door[]):DowntownBay[]{
   return bays;
 }
 
-/** Daylight sky reflection and parallax behind the outer wooden or metal frame. */
-function windowMaterial(night:{value:number}){
-  const material=new MeshBasicMaterial({color:0xffffff});
-  material.customProgramCacheKey=()=> 'replica-joinery-glass';
-  material.onBeforeCompile=shader=>{
-    const varyings=`varying vec2 replicaPaneUV;
-      varying vec3 replicaWindowWorld;
-      varying vec3 replicaWindowNormal;
-      varying vec3 replicaWindowSide;`;
-    shader.uniforms.replicaJoineryNight=night;
-    shader.vertexShader=shader.vertexShader
-      .replace('#include <common>',`#include <common>\n${varyings}`)
-      .replace('#include <begin_vertex>',`#include <begin_vertex>
-        replicaPaneUV=uv;
-        replicaWindowWorld=(modelMatrix*instanceMatrix*vec4(position,1.0)).xyz;
-        replicaWindowNormal=normalize(mat3(modelMatrix)*mat3(instanceMatrix)*vec3(0.0,0.0,1.0));
-        replicaWindowSide=normalize(mat3(modelMatrix)*mat3(instanceMatrix)*vec3(1.0,0.0,0.0));`);
-    shader.fragmentShader=shader.fragmentShader
-      .replace('#include <common>',`#include <common>\n${varyings}\nuniform float replicaJoineryNight;`)
-      .replace('#include <color_fragment>',`#include <color_fragment>
-        vec3 view=normalize(cameraPosition-replicaWindowWorld);
-        float face=max(.16,dot(view,replicaWindowNormal));
-        vec3 reflected=reflect(-view,replicaWindowNormal);
-        vec2 room=replicaPaneUV-clamp(vec2(dot(view,replicaWindowSide),view.y)*.09/face,vec2(-.20),vec2(.20));
-        float glassBay=floor(replicaWindowWorld.y*.33+replicaWindowWorld.x*.31+replicaWindowWorld.z*.46);
-        float choice=fract(sin(glassBay*53.913)*12773.83);
-        float sky=smoothstep(-.16,.64,reflected.y);
-        float reflectedBank=sin(reflected.x*4.9+reflected.z*5.8)*sin(reflected.x*9.5-reflected.z*5.7);
-        float tree=smoothstep(-.10,.09,reflected.y-reflectedBank*.052)*(1.0-smoothstep(.01,.29,reflected.y));
-        float clouds=smoothstep(.20,.68,sin(reflected.z*11.0+reflected.y*12.6)*cos(reflected.x*7.0-reflected.y*5.8));
-        vec3 mirror=mix(vec3(.093,.086,.071),vec3(.195,.306,.405),sky);
-        mirror=mix(mirror,vec3(.086,.117,.089),tree*.49);
-        mirror+=vec3(.157,.175,.171)*clouds*sky*.72;
-        float jamb=min(min(room.x,1.0-room.x),min(room.y,1.0-room.y));
-        float rear=smoothstep(-.02,.14,jamb);
-        float sash=1.0-smoothstep(.012,.028,abs(fract(room.x*3.0)-.5));
-        float blinds=1.0-smoothstep(.09,.16,abs(fract(room.y*21.0)-.25));
-        float shade=step(.53,choice)*smoothstep(.50,.57,room.y);
-        vec3 interior=mix(vec3(.036,.027,.020),vec3(.109,.088,.062),rear);
-        interior+=vec3(.074,.065,.053)*shade*(.64+.36*blinds);
-        interior*=1.0-sash*.22;
-        float lamplight=smoothstep(.68,.73,choice)*rear;
-        interior+=vec3(.31,.18,.080)*lamplight*replicaJoineryNight;
-        float fresnel=.26+.62*(1.0-face)*(1.0-face);
-        diffuseColor.rgb=mix(interior,mirror*(1.0-replicaJoineryNight*.82),fresnel);
-        diffuseColor.rgb*=.87+.13*smoothstep(.0,.095,min(replicaPaneUV.y,1.0-replicaPaneUV.y));`);
-  };
-  return material;
-}
-
 export function showReplicaFacadeJoinery(scene:Group,enabled:boolean,sources:readonly ReplicaFacadeSource[]=[],doors:readonly Door[]=[],night={value:0}){
   const prior=framesByTile.get(scene);
   if(prior!==undefined){if(prior)prior.visible=enabled;return;}
@@ -247,7 +198,7 @@ export function showReplicaFacadeJoinery(scene:Group,enabled:boolean,sources:rea
   group.name='Replica facade joinery';
   const trim=new InstancedMesh(new BoxGeometry(),new MeshStandardMaterial({roughness:.67,metalness:.12}),bays.length*8+cornices.size*3);
   trim.name='Recessed sashes, lintels and projecting sills';
-  const panes=new InstancedMesh(new PlaneGeometry(),windowMaterial(night),bays.length);
+  const panes=new InstancedMesh(new PlaneGeometry(),patchReplicaPaneOptics(new MeshBasicMaterial(),night),bays.length);
   panes.name='Reflective inset facade panes';
   const inverse=scene.matrixWorld.clone().invert(),transform=new Matrix4(),quat=new Quaternion();
   const point=new Vector3(),scale=new Vector3(),side=new Vector3(),tint=new Color();
@@ -309,7 +260,7 @@ export function showReplicaFacadeJoinery(scene:Group,enabled:boolean,sources:rea
   else{trim.geometry.dispose();(trim.material as MeshStandardMaterial).dispose();}
   if(paneCount){panes.computeBoundingSphere();group.add(panes);}
   else{panes.geometry.dispose();(panes.material as MeshBasicMaterial).dispose();}
-  if(active.length||museum.length)group.add(buildDowntownStorefronts([...active,...museum],inverse));
+  if(active.length||museum.length)group.add(buildDowntownStorefronts([...active,...museum],inverse,night));
   if(corridor)group.add(corridor);
   if(banding)group.add(banding);
   if(architecture.children.length)group.add(architecture);

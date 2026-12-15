@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import RAPIER from '@dimforge/rapier3d-compat';
 import {buildReplicaWaterBed} from './replicaWaterBed';
+import {ReplicaDoorIndex} from './replicaDoorIndex';
 import type {ParkedActor,ParkedSlice} from './replicaParked';
 import {ReplicaParkedArtwork} from './replicaParkedArtwork';
 import {bakedTownLayers, bakedTownPath, mountBakedArchitecture, mountBakedParcels,
@@ -205,6 +206,7 @@ export class BentonvilleStream {
   private readonly groundCacheHeight=new Float64Array(groundCacheSize);
   private readonly groundCacheVersion=new Uint32Array(groundCacheSize);
   private readonly waterCells=new WeakMap<Navigation,WaterCells>();
+  private readonly doorIndexes=new WeakMap<Navigation,ReplicaDoorIndex>();
   private showWaterBeds=false;
   private readonly parkedTiles=new WeakMap<Resident,ParkedTile>();
   private readonly absentCars=new Map<number,readonly ParkedSlice[]>();
@@ -746,13 +748,17 @@ export class BentonvilleStream {
 
   /** Exterior interaction. Coordinates are the character's feet in world metres. */
   nearbyDoor([x,y,z]:XYZ,reach=3.5){
-    if(!Number.isFinite(x+y+z+reach))return;
+    if(!Number.isFinite(x+y+z+reach)||reach<=0)return;
     let best:Door|undefined;
-    for(const tile of this.live.values())if(tile.data)for(const door of tile.data.doors){
-      const [a,h,b]=door.point,[nx,nz]=door.normal;
-      if(Math.abs(y-h)>1.2 || (x-a)*nx+(z-b)*nz<0)continue;
-      const distance=Math.hypot(x-a,z-b);
-      if(distance<reach){best=door;reach=distance;}
+    for(const {data} of this.live.values()){
+      if(!data?.doors.length)continue;
+      let index=this.doorIndexes.get(data);
+      if(!index){index=new ReplicaDoorIndex(data.doors);this.doorIndexes.set(data,index);}
+      const door=index.nearby(x,y,z,reach);
+      if(!door)continue;
+      best=door;
+      reach=Math.hypot(x-door.point[0],z-door.point[2]);
+      if(reach===0)break;
     }
     return best;
   }

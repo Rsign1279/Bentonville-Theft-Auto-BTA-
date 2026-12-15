@@ -25,6 +25,32 @@ const localRotation = new Quaternion(), tileRelative = new Matrix4(), copyMatrix
 const vertical = new Vector3(0, 1, 0), normal = new Vector3(), spread = new Vector3();
 const tint = new Color();
 
+class WoodlandPool extends InstancedMesh {
+  readonly slotPlants: (Plant | undefined)[] = [];
+  dirtyStart = Infinity;
+  dirtyEnd = 0;
+}
+
+function dynamicWoodlandAttribute(attribute: InstancedBufferAttribute) {
+  attribute.setUsage(DynamicDrawUsage);
+  // The renderer clears ranges after a partial upload, but not after filling
+  // the whole GPU buffer for the first time.
+  attribute.onUpload(() => attribute.clearUpdateRanges());
+  return attribute;
+}
+
+function queueWoodlandRange(attribute: InstancedBufferAttribute, first: number, end: number) {
+  const start = first * attribute.itemSize;
+  const finish = end * attribute.itemSize;
+  const pending = attribute.updateRanges[0];
+  if (pending) {
+    const previousEnd = pending.start + pending.count;
+    pending.start = Math.min(pending.start, start);
+    pending.count = Math.max(previousEnd, finish) - pending.start;
+  } else attribute.addUpdateRange(start, finish - start);
+  attribute.needsUpdate = true;
+}
+
 class TreeGeometry {
   readonly positions: number[] = [];
   readonly normals: number[] = [];
@@ -46,15 +72,24 @@ class TreeGeometry {
     const ax = Math.cos(azimuth), az = Math.sin(azimuth), sin = Math.sin(pitch), cos = Math.cos(pitch);
     const sideX = -az * sin, sideZ = ax * sin;
     const columns = folded ? [-.5, 0, .5] : [-.5, .5];
+    const twigPacket = sheet === 3;
+    const twist = twigPacket ? Math.sin(azimuth * 1.7 + x * 9.4 - z * 5.8) : 0;
     const start = this.positions.length / 3;
     for (const u of columns) {
       for (const v of [-.5, .5]) {
-        const bend = folded ? (.5 - Math.abs(u)) * (terminal ? .48 : .21) * Math.min(height, width) : 0;
-        const tx = .067 + (.5 + u) * .866, ty = .067 + (.5 + v) * .866;
+        const bend = folded ? (.5 - Math.abs(u)) * (terminal ? .48 : .21) * Math.min(height, width)
+          : twigPacket ? u * v * (.28 + twist * .32) * width : 0;
+        const tx = .067 + (.5 + (twigPacket && twist < 0 ? -u : u)) * .866;
+        const ty = .067 + (.5 + v) * .866;
         const cross = u * width * (terminal ? .93 + v * .23 : 1);
         const incline = v * height + (terminal ? u * width * .13 : 0);
         normal.set(-az * .36 + ax * .46 * u, .81 + v * .15, ax * .36 + az * .46 * u);
-        if (terminal) normal.addScaledVector(spread.set(x, y - .43, z), .52);
+        if (twigPacket) {
+          // The packet's lights follow the curved bough rather than the
+          // triangle facing the observer. Individual leaves supply the local
+          // variation in the twig atlas.
+          normal.set(x * .89 + ax * u * .21, .43 + (y - .64) * 1.68 + v * .16, z * .89 + az * u * .21);
+        } else if (terminal) normal.addScaledVector(spread.set(x, y - .43, z), .52);
         normal.normalize();
         this.vertex(x + ax * cross + sideX * incline - az * bend,
           y + cos * incline - sin * bend, z + az * cross + sideZ * incline + ax * bend,
@@ -354,6 +389,14 @@ function plantShader(time: {value: number}, kind: 'detail' | 'crossed' | 'impost
           float crownExposure = mix(.77, 1.11, smoothstep(.28,.98,woodlandHeight));
           ${kind === 'impostor' || !spreadCrown ? '' : 'crownExposure *= mix(.76, 1.11, smoothstep(.18, .86, woodlandProximity));'}
           diffuseColor.rgb *= mix(1.0, crownExposure, woodlandLeaf);`)
+        .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+          ${kind !== 'detail' ? '' : `
+            // a packet of leaves scatters from both sides of its local crown
+            // surface, even as the view crosses one of its skinned triangles
+            #ifdef DOUBLE_SIDED
+            normal *= mix(1.0, faceDirection, woodlandLeaf);
+            #endif
+          `}`)
         .replace('#include <opaque_fragment>', `
           // Multiple scattering through thin leaves lifts shade using the
           // current sky light. Bark and the ground-facing shadow stay solid.
@@ -415,16 +458,16 @@ function newPool(scene: Group, geometry: BufferGeometry, atlas: Texture, capacit
   material.onBeforeCompile = bind;
   const programKey = () => `replica-woodland-${kind}-${rich}-${Boolean(bark)}-${spreadCrown}-${Boolean(openAtlas)}${streetPruning?':walk-clearance':''}`;
   material.customProgramCacheKey = programKey;
-  const mesh = new InstancedMesh(geometry, material, capacity);
+  const mesh = new WoodlandPool(geometry, material, capacity);
   mesh.name = `Replica trees ${kind}`;
   mesh.frustumCulled = false;
   mesh.visible = false;
   mesh.count = 0;
-  mesh.instanceMatrix.setUsage(DynamicDrawUsage);
-  mesh.instanceColor = new InstancedBufferAttribute(new Float32Array(capacity * 3), 3).setUsage(DynamicDrawUsage);
+  dynamicWoodlandAttribute(mesh.instanceMatrix);
+  mesh.instanceColor = dynamicWoodlandAttribute(new InstancedBufferAttribute(new Float32Array(capacity * 3), 3));
   mesh.renderOrder = 6;
-  if (kind !== 'detail') geometry.setAttribute('plantSpecies', new InstancedBufferAttribute(new Float32Array(capacity), 1).setUsage(DynamicDrawUsage));
-  if (streetPruning) geometry.setAttribute('plantHeadroom',new InstancedBufferAttribute(new Float32Array(capacity),1).setUsage(DynamicDrawUsage));
+  if (kind !== 'detail') geometry.setAttribute('plantSpecies', dynamicWoodlandAttribute(new InstancedBufferAttribute(new Float32Array(capacity), 1)));
+  if (streetPruning) geometry.setAttribute('plantHeadroom',dynamicWoodlandAttribute(new InstancedBufferAttribute(new Float32Array(capacity),1)));
   if (shadows) {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -503,7 +546,7 @@ function newContactShadows(scene:Group){
   batch.frustumCulled=false;
   batch.visible=false;
   batch.count=0;
-  batch.instanceMatrix.setUsage(DynamicDrawUsage);
+  dynamicWoodlandAttribute(batch.instanceMatrix);
   scene.add(batch);
   return batch;
 }
@@ -565,10 +608,10 @@ function streetCanopyHeadroom({sidewalks,roads}:StreetEdges) {
 export class ReplicaNaturalFoliage {
   private readonly time={value:0};
   private readonly cells: Cell[];
-  private near: (InstancedMesh|null)[] = [];
-  private middle: InstancedMesh|null = null;
-  private distant!: InstancedMesh;
-  private undergrowth: InstancedMesh|null = null;
+  private near: (WoodlandPool|null)[] = [];
+  private middle: WoodlandPool|null = null;
+  private distant!: WoodlandPool;
+  private undergrowth: WoodlandPool|null = null;
   private contactShadows: InstancedMesh|null = null;
   private campusPlanting: InstancedMesh|null = null;
   private readonly rank: {plant:Plant; distance:number}[]=[];
@@ -807,11 +850,7 @@ export class ReplicaNaturalFoliage {
         pool.setMatrixAt(pool.count++,copyMatrix);
       }
       pool.visible=pool.count>0;
-      if(pool.count){
-        pool.instanceMatrix.clearUpdateRanges();
-        pool.instanceMatrix.addUpdateRange(0,pool.count*16);
-        pool.instanceMatrix.needsUpdate=true;
-      }
+      if(pool.count)queueWoodlandRange(pool.instanceMatrix,0,pool.count);
     }
     for(const pool of pools)if(pool)this.upload(pool);
   }
@@ -830,27 +869,26 @@ export class ReplicaNaturalFoliage {
     return false;
   }
 
-  private upload(pool:InstancedMesh){
+  private upload(pool:WoodlandPool){
     pool.visible=pool.count>0;
-    if(!pool.count)return;
+    const {dirtyStart,dirtyEnd}=pool;
+    if(dirtyStart>=dirtyEnd)return;
+    pool.dirtyStart=Infinity;
+    pool.dirtyEnd=0;
     const profile=pool.geometry.getAttribute('plantSpecies') as InstancedBufferAttribute|undefined;
-    for(const [attribute,cells] of [[pool.instanceMatrix,16],[pool.instanceColor!,3],[profile,1]] as const){
-      if(!attribute)continue;
-      attribute.clearUpdateRanges();
-      attribute.addUpdateRange(0,pool.count*cells);
-      attribute.needsUpdate=true;
-    }
-    if(this.software||!this.streetHeadroom)return;
     const headroom=pool.geometry.getAttribute('plantHeadroom') as InstancedBufferAttribute|undefined;
-    if(headroom){
-      headroom.clearUpdateRanges();
-      headroom.addUpdateRange(0,pool.count);
-      headroom.needsUpdate=true;
-    }
+    for(const attribute of [pool.instanceMatrix,pool.instanceColor,profile,headroom])
+      if(attribute)queueWoodlandRange(attribute,dirtyStart,dirtyEnd);
   }
 
-  private stamp(mesh:InstancedMesh,plant:Plant,transform=plant.transform,species=plant.species){
+  private stamp(mesh:WoodlandPool,plant:Plant,transform=plant.transform,species=plant.species){
     const index=mesh.count++;
+    if(transform===plant.transform&&species===plant.species){
+      if(mesh.slotPlants[index]===plant)return;
+      mesh.slotPlants[index]=plant;
+    }else mesh.slotPlants[index]=undefined;
+    mesh.dirtyStart=Math.min(mesh.dirtyStart,index);
+    mesh.dirtyEnd=index+1;
     mesh.setMatrixAt(index,transform);
     const vigor=.84+.28*(plant.seed%997)/997;
     tint.setRGB(vigor*(.91+.19*(plant.seed%761)/761),vigor*(.97+.075*(plant.seed%479)/479),vigor*.91);

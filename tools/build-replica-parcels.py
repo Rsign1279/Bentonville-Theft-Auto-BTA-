@@ -27,6 +27,9 @@ from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import nearest_points
 from shapely.strtree import STRtree
 
+from replica_crystal_parcels import CRYSTAL_WAYS, crystal_blocks
+from replica_eighth_street_parcels import MARKET_BLOCK_WAYS, eighth_street_blocks
+
 
 ROOT = Path(__file__).resolve().parents[1]
 REPLICA = ROOT / 'public/replica/v1'
@@ -112,7 +115,8 @@ def osm_data():
             continue
         coordinates = [points[identifier] for identifier in ids]
         tags = way.get('tags', {})
-        if way['id'] in MARKET_MEADOW_WAYS:
+        if way['id'] in MARKET_MEADOW_WAYS or way['id'] in CRYSTAL_WAYS or (
+                way['id'] in MARKET_BLOCK_WAYS and tags.get('layer', '0') == '0'):
             meadow_ways[way['id']] = LineString(coordinates)
         if way['id'] in MARKET_WAYS:
             garden_paths.append(LineString(coordinates).intersection(MARKET_DISTRICT))
@@ -679,14 +683,19 @@ def plan_tile(manifest, tile, nearby, buildings, building_tree, parking, parking
     plan = ParcelPlan(clearance, bounds.buffer(-.035, join_style='mitre'), mapped_area)
     mapped_parking(plan, mapped, [line for line in aisles if line.intersects(widened)])
     market_verges(plan, commercial_paths)
+    planned_yards = set()
     if tile['id'] == '1_0':
+        planned_yards = eighth_street_blocks(plan, building_rows, road_rows, meadow_ways, mapped)
         market_meadow(plan, meadow_ways)
     road_index = STRtree([line for line, _, _ in road_rows])
     for row, footprint in building_rows:
         if (row['kind'] not in DESIGNED_KINDS or row['layer'] in EXCLUDED_LAYERS
-                or row['key'] in PRESERVED_GARDEN_FRONTAGES or not footprint.intersects(bounds.buffer(32, quad_segs=2))):
+                or row['key'] in PRESERVED_GARDEN_FRONTAGES
+                or row['key'] in planned_yards
+                or not footprint.intersects(bounds.buffer(32, quad_segs=2))):
             continue
         yard(plan, row, footprint, road_rows, road_index)
+    crystal_blocks(plan, tile['id'], building_rows, road_rows, meadow_ways)
     return plan
 
 

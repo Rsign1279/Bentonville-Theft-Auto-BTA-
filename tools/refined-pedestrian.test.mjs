@@ -226,7 +226,9 @@ test('replica near garments connect animated joints in one batch and stay off Au
   pedestrian.draw(models,pose);
   models.finish();
   const garments=scene.getObjectByName('Street pedestrian garment');
+  const shoes=scene.getObjectByName('Street pedestrian shoe');
   assert.equal(garments.geometry.instanceCount,4);
+  assert.equal(shoes.geometry.instanceCount,2);
   const joints=garments.geometry.getAttribute('garmentJoint');
   const idle=Array.from(joints.array.slice(0,12));
   for(let tick=0;tick<33;tick++)pedestrian.animate(.02,1.45);
@@ -240,6 +242,24 @@ test('replica near garments connect animated joints in one batch and stay off Au
   assert.ok([2,5,8,11].every(index=>walking[index]>.12&&walking[index]<.88));
   models.begin(eye,low);
   assert.equal(scene.getObjectByName('Street pedestrian garment'),undefined);
+  assert.equal(scene.getObjectByName('Street pedestrian shoe'),undefined);
+});
+
+test('street cloth and shoe contours carry crease, cuff and heel detail in existing batches',()=>{
+  const baseTorso=pedTorsoGeometry(),streetTorso=pedTorsoGeometry(true);
+  assert.deepEqual(streetTorso.getIndex().array,baseTorso.getIndex().array);
+  assert.notDeepEqual(streetTorso.getAttribute('position').array,baseTorso.getAttribute('position').array);
+  assert.equal(baseTorso.getAttribute('color'),undefined);
+  for(const geometry of [streetTorso,pedLimbGeometry(),pedShoeGeometry(),pedGarmentGeometry(),pedHairGeometry()]){
+    const color=geometry.getAttribute('color'),positions=geometry.getAttribute('position');
+    assert.equal(color.count,positions.count);
+    assert.ok(Math.max(...color.array)-Math.min(...color.array)>.20);
+    assert.ok(geometry.getIndex().count/3<=260);
+  }
+  const shoes=pedShoeGeometry(),vertices=shoes.getAttribute('position'),color=shoes.getAttribute('color');
+  const edges=[];
+  for(let i=0;i<vertices.count;i++)if(vertices.getY(i)<-.26)edges.push(color.getX(i));
+  assert.ok(Math.min(...edges)<.67 && Math.max(...edges)>1.38);
 });
 
 test('a passer-by leads a turn and eases in and out of a seeded look',()=>{
