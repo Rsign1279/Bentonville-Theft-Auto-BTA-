@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { BufferGeometry, Float32BufferAttribute, Group, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, RepeatWrapping, ShaderLib, Texture } from 'three';
+import { BufferGeometry, Float32BufferAttribute, Group, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Raycaster, RepeatWrapping, ShaderLib, Texture, Vector3 } from 'three';
 
 const { outputFiles:[bundle] }=await build({
   stdin:{contents:`export * from './src/world/replicaBuildingArt.ts';
@@ -162,14 +162,17 @@ test('the archive supplies fitted architectural faces across multiple downtown v
   };
   const scene=new Group(),group=new Group(),sources=[];
   for(const node of asset.nodes){
-    if(node.extras?.group!=='buildings'||node.mesh===undefined)continue;
+    const layer=node.extras?.group;
+    if((layer!=='buildings'&&layer!=='new_shells')||node.mesh===undefined)continue;
     for(const {attributes,indices,material} of asset.meshes[node.mesh].primitives){
-      if(asset.materials[material]?.name!=='Facade and footing')continue;
+      const name=asset.materials[material]?.name;
+      if(name!==(layer==='buildings'?'Facade and footing':'Painted lap siding'))continue;
       const geometry=new BufferGeometry();
       geometry.setAttribute('position',new Float32BufferAttribute(read(attributes.POSITION),3));
       geometry.setIndex(read(indices));
-      const mesh=tileSurface('buildings','Facade and footing',repeatMap(),0xcaa171,geometry);
-      scene.add(mesh);sources.push({mesh,finish:'brick'});
+      const mesh=tileSurface(layer,name,repeatMap(),0xcaa171,geometry);
+      scene.add(mesh);
+      if(layer==='buildings')sources.push({mesh,finish:'brick'});
     }
   }
   const covered=buildReplicaArchitecturalShells(scene,group,sources,nav.doors,{value:0});
@@ -180,6 +183,30 @@ test('the archive supplies fitted architectural faces across multiple downtown v
   assert.ok(masks.includes(4),'recessed glazing is present in the authored wall bounds');
   assert.ok(group.children.length>=5&&group.children.length<=80,'spatial batches cover multiple cells without one draw per wall');
   assert.ok(group.children.every(child=>child.material===group.children[0].material),'tile batches share one surface program');
+  const anchor=[4038,4044,4050,4056,4062,4068];
+  const camera=new PerspectiveCamera(59,16/9,.07,2400);
+  camera.position.set(553.48,46.45,-905.43);
+  camera.lookAt(569,47,-950);
+  camera.updateMatrixWorld(true);
+  const frontage=[...covered].find(([mesh,indices])=>{
+    if(!anchor.every(at=>indices.has(at)))return false;
+    const index=mesh.geometry.index,position=mesh.geometry.attributes.position;
+    return anchor.every(at=>{
+      const center=new Vector3(),point=new Vector3();
+      for(let i=0;i<6;i++)center.add(point.fromBufferAttribute(position,index.getX(at+i)));
+      center.multiplyScalar(1/6).project(camera);
+      return Math.abs(center.x)<.35&&Math.abs(center.y)<.25;
+    });
+  });
+  assert.ok(frontage,'all six downtown backdrop charts are clad from the fixed Square camera');
+  const lap=[...covered].find(([mesh])=>mesh.material.name==='Painted lap siding');
+  assert.ok(lap?.[1].has(480)&&lap[1].has(486)&&masks.includes(5),'lap-siding frontage uses its own fitted material');
+  const entry=nav.doors.find(door=>door.key==='AGIO1577001');
+  const [x,y,z]=entry.point,[nx,nz]=entry.normal;
+  const outward=new Vector3(nx,0,nz);
+  const approach=new Vector3(x,y+1,z).addScaledVector(outward,.9);
+  const ray=new Raycaster(approach,outward.clone().negate(),0,1.4);
+  assert.deepEqual(ray.intersectObjects(group.children),[],'the lap-siding shell leaves its surveyed doorway open');
 });
 
 test('explicit software Ultra keeps one rooftop equipment batch and adds packed roof materials',()=>{

@@ -8,9 +8,10 @@ type Finish = ReplicaFacadeSource['finish'];
 type Wall = {
   mesh:Mesh; chart:number; center:Vector3; tangent:Vector3; normal:Vector3;
   width:number; low:number; top:number; finish:Finish; entries:Door[];
+  district?:'square-stone'|'square-siding'; sloped:boolean;
 };
 export type ReplicaShellCharts = ReadonlyMap<Mesh,ReadonlySet<number>>;
-type Material = 0|1|2|3|4; // trim, masonry, stone, painted panels, glazing
+type Material = 0|1|2|3|4|5; // trim, masonry, stone, painted panels, glazing, lap siding
 type Plan = {material:Material; body:number; trim:number; frame:number; base:number; pane:number; pitch:number; sash:number; recess:number};
 
 export const architecturalShellCellSize = 124;
@@ -24,9 +25,9 @@ const random=(seed:number,salt:number)=>{
 };
 const cell=(x:number,z:number,size:number)=>`${Math.floor(x/size)}:${Math.floor(z/size)}`;
 
-/** The survey exports many envelope charts as disjoint, indexed wall quads.
- * Recover only complete rectangles. Roof planes, sloped gables, crossing
- * surfaces, split UV seams and authored landmark assets keep their meshes. */
+/** The survey exports indexed wall quads. On the downtown backdrop, the
+ * rectangle beneath a sloped eave can also receive cladding; the surveyed
+ * triangle above it, roof planes and authored landmark assets stay intact. */
 function readWalls(sources:readonly ReplicaFacadeSource[],doors:readonly Door[]){
   const walls:Wall[]=[], doorBins=new Map<string,Door[]>(), seen=new Set<string>();
   const doorCell=16;
@@ -38,7 +39,8 @@ function readWalls(sources:readonly ReplicaFacadeSource[],doors:readonly Door[])
   const ab=new Vector3(),ac=new Vector3(),plane=new Vector3(),center=new Vector3(),tangent=new Vector3();
   const corners=[a,b,c,d];
   for(const {mesh,finish} of sources){
-    if(!chartGroups.has(mesh.userData.group)||finish==='survey-glass')continue;
+    const lap=mesh.userData.group==='new_shells';
+    if((!lap&&!chartGroups.has(mesh.userData.group))||finish==='survey-glass')continue;
     const {index}=mesh.geometry,positions=mesh.geometry.getAttribute('position');
     if(!positions||!index)continue;
     for(let at=0;at+5<index.count;at+=6){
@@ -54,14 +56,21 @@ function readWalls(sources:readonly ReplicaFacadeSource[],doors:readonly Door[])
       if(plane.lengthSq()<.9||Math.abs(plane.y)>.035||Math.abs(plane.dot(ab.subVectors(d,a)))>.034)continue;
       center.copy(a).add(b).add(c).add(d).multiplyScalar(.25);
       plane.y=0;plane.normalize();tangent.set(plane.z,0,-plane.x);
+      // Registered survey positions north of the authored Main Street displays.
+      // The lap-sided building is admitted separately by its mapped entrance.
+      const district=lap?(center.x>592&&center.x<612&&center.z>-965&&center.z<-943?'square-siding':undefined):
+        center.x>572&&center.x<619&&center.z>-1004&&center.z<-1002&&plane.z>.98?'square-stone':undefined;
+      if(lap&&!district)continue;
       const along=corners.map(point=>point.dot(tangent)),ys=corners.map(point=>point.y).sort((x,y)=>x-y);
       const left=Math.min(...along),right=Math.max(...along),width=right-left;
-      const low=(ys[0]+ys[1])*.5,top=(ys[2]+ys[3])*.5,height=top-low;
-      if(width<5.1||width>116||height<3.15||height>39||ys[1]-ys[0]>.08||ys[3]-ys[2]>.08||
+      const sloped=ys[3]-ys[2]>.08;
+      const low=(ys[0]+ys[1])*.5,top=sloped?ys[2]:(ys[2]+ys[3])*.5,height=top-low;
+      if(width<(lap?3.4:5.1)||width>116||height<3.15||height>39||ys[1]-ys[0]>.08||
+        (sloped&&(!district||ys[3]-ys[2]>2.7))||
         along.some(run=>Math.min(run-left,right-run)>.05))continue;
       center.y=(low+top)*.5;
-      if(downtownDisplayDistance({center,normal:plane,width,height,ground:false})<35||
-        corridorStyle(center,plane,false)||corridorStyle(center,plane,true))continue;
+      if(!district&&(downtownDisplayDistance({center,normal:plane,width,height,ground:false})<35||
+        corridorStyle(center,plane,false)||corridorStyle(center,plane,true)))continue;
       const key=[center.x,center.y,center.z,width].map(v=>Math.round(v*4)).join(':');
       if(seen.has(key))continue;
       seen.add(key);
@@ -76,7 +85,7 @@ function readWalls(sources:readonly ReplicaFacadeSource[],doors:readonly Door[])
           }
         }
       }
-      walls.push({mesh,chart:at,center:center.clone(),tangent:tangent.clone(),normal:plane.clone(),width,low,top,finish,entries});
+      walls.push({mesh,chart:at,center:center.clone(),tangent:tangent.clone(),normal:plane.clone(),width,low,top,finish,entries,district,sloped});
     }
   }
   return walls;
@@ -94,8 +103,9 @@ function groupWalls(walls:readonly Wall[]){
     const neighbors=corners.get(key)??[];
     for(const j of neighbors){
       const other=walls[j];
-      if(Math.abs(other.top-wall.top)<.52&&Math.abs(other.low-wall.low)<.9&&
-        Math.abs(other.tangent.dot(wall.tangent))<.97)group[root(i)]=root(j);
+      if(other.district===wall.district&&(wall.district==='square-stone'||
+        Math.abs(other.top-wall.top)<.52&&Math.abs(other.low-wall.low)<.9&&
+        Math.abs(other.tangent.dot(wall.tangent))<.97))group[root(i)]=root(j);
     }
     neighbors.push(i);corners.set(key,neighbors);
   }
@@ -115,8 +125,17 @@ const palette=(colors:readonly number[],seed:number,salt:number)=>colors[Math.fl
 function buildingPlan(walls:readonly Wall[],seed:number):Plan|undefined{
   const height=Math.max(...walls.map(w=>w.top-w.low));
   const entries=walls.flatMap(w=>w.entries);
-  if(walls.length===1&&height<6.6&&walls[0].width<9.5)return;
+  const district=walls[0].district;
+  if(!district&&walls.length===1&&height<6.6&&walls[0].width<9.5)return;
   if(entries.some(door=>door.kind==='home'||civicDoors.has(door.kind)))return;
+  if(district==='square-stone')return {
+    material:2,body:0xb3a188,trim:0xcbbfa8,frame:0x364141,base:0x77756d,
+    pane:.64,pitch:3.7,sash:.63,recess:.19,
+  };
+  if(district==='square-siding')return {
+    material:5,body:0xb9bbae,trim:0xced0c1,frame:0x3b484a,base:0x898b80,
+    pane:.54,pitch:3.43,sash:.58,recess:.235,
+  };
   const choice=random(seed,2);
   const metal=walls.some(w=>w.finish==='metal');
   const glass=walls.some(w=>w.finish==='glass');
@@ -197,7 +216,7 @@ class ShellBatch{
       if(floor===0&&protectedRun.some(entry=>l<entry.right&&r>entry.left))continue;
       const value=random(seed+bay*13,floor+16),trim=plan.trim;
       const facadeDepth=d+(plan.material===3&&bay%3===1?.033:0);
-      const zBack=.019+(bay%2)*.002;
+      const zBack=(plan.material===5?.112:.019)+(bay%2)*.002;
       const sill=y+storey*(floor===0&&floors>1?.183:.178+.055*value);
       const head=Math.min(ceiling-.33,sill+storey*plan.sash);
       const shade=.94+value*.12;
@@ -236,9 +255,11 @@ class ShellBatch{
     }
     // Projected roof profiles carry to middle distance. A thinner, darker
     // undersill offsets the coping so the roof's own surveyed edge stays legible.
-    const cap=plan.material===1?.29:plan.material===2?.24:.15;
-    this.trim(w,left-.024,right+.024,top-cap,top-.036,.008,d+.082,plan.trim);
-    this.trim(w,left-.039,right+.039,top-.069,top+.029,.009,d+.133,plan.trim);
+    if(!w.sloped){
+      const cap=plan.material===1?.29:plan.material===2?.24:.15;
+      this.trim(w,left-.024,right+.024,top-cap,top-.036,.008,d+.082,plan.trim);
+      this.trim(w,left-.039,right+.039,top-.069,top+.029,.009,d+.133,plan.trim);
+    }
   }
 
   mesh(material:MeshStandardMaterial,inverse:Matrix4){
@@ -279,7 +300,7 @@ function shellMaterial(night:{value:number}){
         uniform float replicaShellNight;
         float shellHash(vec2 p){return fract(sin(dot(p,vec2(43.81,101.77)))*15243.769);}`)
       .replace('#include <color_fragment>',`#include <color_fragment>
-        float facadeGlass=step(3.5,vShellSurface);
+        float facadeGlass=step(3.5,vShellSurface)*(1.0-step(4.5,vShellSurface));
         vec2 grain=vShellUV;
         if (vShellSurface>.5&&vShellSurface<3.5) {
           bool brick=vShellSurface<1.5;
@@ -299,6 +320,12 @@ function shellMaterial(night:{value:number}){
           diffuseColor.rgb*=1.0+block*surface*filtr+broad*.048+rib*.14*filtr*float(!brick&&!stone);
           vec3 seam=brick?vec3(.214,.176,.134):stone?vec3(.152,.141,.124):diffuseColor.rgb*.52;
           diffuseColor.rgb=mix(diffuseColor.rgb,seam,mortar*.68);
+        }
+        if(vShellSurface>4.5) {
+          float reveal=fract(grain.y/.168);
+          float course=(1.0-smoothstep(.01,.25+fwidth(grain.y)/.168,reveal))*.22;
+          float grainTint=sin(grain.x*12.1+grain.y*43.0)*sin(grain.x*21.35-grain.y*71.6);
+          diffuseColor.rgb*=.97-course+.027*grainTint;
         }
         float glassLamp=0.0;
         if(facadeGlass>.5) {
@@ -340,9 +367,16 @@ export function buildReplicaArchitecturalShells(scene:Group,group:Group,sources:
   const byCell=new Map<string,{batch:ShellBatch; faces:number}>();
   const used=new Map<Mesh,Set<number>>();
   let faces=0,charts=0;
-  const buildings=Array.from(groupWalls(readWalls(sources,doors)));
-  buildings.sort((a,b)=>Math.max(...b.map(w=>Math.min(540,w.width*(w.top-w.low))))-
-    Math.max(...a.map(w=>Math.min(540,w.width*(w.top-w.low)))));
+  const registeredSiding:ReplicaFacadeSource[]=[];
+  if(doors.some(door=>door.key==='AGIO1577001'&&door.kind==='generic'))scene.traverse(object=>{
+    if(object instanceof Mesh&&object.userData.group==='new_shells'&&!Array.isArray(object.material)&&
+      object.material.name==='Painted lap siding')
+      registeredSiding.push({mesh:object,finish:'siding'});
+  });
+  const buildings=Array.from(groupWalls(readWalls([...sources,...registeredSiding],doors)));
+  const priority=(walls:readonly Wall[])=>walls[0].district?800:
+    Math.max(...walls.map(w=>Math.min(540,w.width*(w.top-w.low))));
+  buildings.sort((a,b)=>priority(b)-priority(a));
   for(const walls of buildings){
     if(charts>=chartLimit||faces>=architecturalShellFaceLimit-350)break;
     const x=walls.reduce((sum,w)=>sum+w.center.x,0)/walls.length;

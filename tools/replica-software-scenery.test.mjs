@@ -5,14 +5,74 @@ import { build } from 'esbuild';
 import { BufferGeometry, Float32BufferAttribute, Frustum, Group, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, Vector3 } from 'three';
 
 const { outputFiles: [bundle] } = await build({
-  stdin: { contents: "export {ReplicaSoftwareScenery} from './src/world/replicaSoftwareScenery';",
+  stdin: { contents: `export {ReplicaSoftwareScenery} from './src/world/replicaSoftwareScenery';
+    export {ReplicaFlatDraws} from './src/world/replicaSceneryBatches';`,
     resolveDir: fileURLToPath(new URL('..', import.meta.url)) },
   bundle: true, platform: 'node', format: 'esm', write: false,
   plugins: [{ name: 'share-three', setup(bundler) {
     bundler.onResolve({ filter: /^three$/ }, ({path}) => ({path: import.meta.resolve(path), external: true}));
   } }],
 });
-const { ReplicaSoftwareScenery } = await import('data:text/javascript;base64,' + Buffer.from(bundle.contents).toString('base64'));
+const { ReplicaSoftwareScenery, ReplicaFlatDraws } = await import('data:text/javascript;base64,' + Buffer.from(bundle.contents).toString('base64'));
+
+test('packed Low street draws follow parking cuts and restore the original sources on a tier change', () => {
+  const tile = new Group(), camera = new PerspectiveCamera(55, 1, .07, 2400);
+  const draws = new ReplicaFlatDraws();
+  const make = (x, z, group = 'markings', options = {}) => {
+    const geometry = new BufferGeometry();
+    geometry.setAttribute('position', new Float32BufferAttribute([0, 0, 0, .5, 0, 0, .5, .5, 0, 0, .5, 0], 3));
+    geometry.setIndex([0, 1, 2, 0, 2, 3]);
+    const mesh = new Mesh(geometry, new MeshStandardMaterial({flatShading: true, ...options}));
+    mesh.position.set(x,0,z);
+    mesh.userData.group = group;
+    tile.add(mesh);
+    return mesh;
+  };
+  const parking = make(0,-10), building = make(2,-10,'streetscape'), offscreen = make(0,10,'corridors');
+  const excluded = make(0,-10,'streetscape',{transparent:true});
+  const differentFinish = make(0,-10,'markings',{roughness:.22});
+  const sources = [parking,building,offscreen,excluded,differentFinish];
+  const originals = sources.map(mesh => mesh.geometry);
+  draws.prepare(tile);
+  draws.prepare(tile);
+  const packed = tile.children.at(-1);
+  assert.equal(tile.children.length, 6);
+  assert.notEqual(packed, excluded);
+  assert.equal(packed.material.flatShading, true);
+  assert.equal(packed.material.roughness, parking.material.roughness);
+  assert.equal(packed.geometry.hasAttribute('replicaSurfaceFinish'), false);
+  const view = () => {
+    camera.updateMatrixWorld();
+    return new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  };
+  const drain = () => [...packed.geometry.index.array].slice(0,packed.geometry.drawRange.count);
+  draws.update([tile],view(),true);
+  assert.equal(parking.layers.mask, 0);
+  assert.equal(excluded.layers.mask, 1);
+  assert.equal(differentFinish.layers.mask, 1);
+  assert.deepEqual(drain(), [0,1,2,0,2,3,4,5,6,4,6,7]);
+  // Reusing one source triangle prefix is how BentonvilleStream suppresses leased cars.
+  parking.geometry.index.array.set([0,2,3]);
+  parking.geometry.index.needsUpdate = true;
+  parking.geometry.setDrawRange(0,3);
+  draws.update([tile],view(),true);
+  assert.deepEqual(drain(),[0,2,3,4,5,6,4,6,7]);
+  const unchanged = packed.geometry.index.version;
+  draws.update([tile],view(),true);
+  assert.equal(packed.geometry.index.version, unchanged);
+  building.visible = false;
+  draws.update([tile],view(),true);
+  assert.deepEqual(drain(),[0,2,3]);
+  camera.rotateY(Math.PI);
+  draws.update([tile],view(),true);
+  assert.deepEqual(drain(),[8,9,10,8,10,11]);
+  draws.update([tile],view(),false);
+  assert.equal(packed.visible,false);
+  assert.ok(sources.every(mesh=>mesh.layers.mask===1));
+  assert.deepEqual(sources.map(mesh=>mesh.geometry), originals);
+  assert.deepEqual(parking.geometry.drawRange,{start:0,count:3});
+  assert.equal(building.visible,false);
+});
 
 function broadSurface(group, options = {}) {
   const geometry = new BufferGeometry();

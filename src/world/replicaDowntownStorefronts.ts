@@ -1,5 +1,5 @@
 import {
-  BoxGeometry, BufferGeometry, CanvasTexture, Color, Float32BufferAttribute, Group,
+  BoxGeometry, BufferGeometry, CanvasTexture, Color, CylinderGeometry, Float32BufferAttribute, Group,
   InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, MeshStandardMaterial,
   PlaneGeometry, Quaternion, SRGBColorSpace, Vector3,
 } from 'three';
@@ -30,8 +30,61 @@ export function downtownDisplayDistance(bay: DowntownBay) {
 }
 
 type Part = { matrix: Matrix4; color: number };
-type MeshKind = 'frame' | 'glazing' | 'fabric' | 'lamp';
+type MeshKind = 'frame' | 'glazing' | 'fabric' | 'lamp' | 'vessel';
 type Sign = { matrix: Matrix4; index: number };
+type Fit = (x:number,y:number,z:number,w:number,h:number,d:number,color:number,kind?:MeshKind,tilt?:number)=>void;
+
+function shopDisplay(fit:Fit,theme:number,width:number,height:number,seed:number){
+  const quietColors=[0xb7956c,0x788273,0x914d3c,0xb8a98a,0x4f676d,0xc6bb9e];
+  const heightAt=(ratio:number)=>height*(ratio-.5);
+  // An unlit inner wall and shallow timber shelving leave visible space through the pane.
+  for(let i=0;i<7;i++){
+    const offset=(i/7-.43)*width;
+    fit(offset,heightAt(.56),.083,.014,height*.74,.012,0x685749);
+  }
+  const level=theme===0?.27:.32;
+  for(const ratio of [level,.51,.69]){
+    fit(0,heightAt(ratio)-.024,.176,width*.82,.046,.233,ratio===level?0x70533f:0x574537);
+    fit(0,heightAt(ratio)-.021,.291,width*.82,.021,.019,0x9c7a57);
+  }
+  for(let i=0;i<7;i++){
+    const shuffle=(seed+i*37)%13/12;
+    const tint=quietColors[(seed+i*3)%quietColors.length];
+    const x=width*(-.357+i*.114);
+    const row=i%2===0?level:.51;
+    const y=heightAt(row);
+    const size=Math.min(.16,width*.089);
+    if(theme===0){
+      // Multi-layer folded table linens beneath upright canvas swatches.
+      for(let layer=0;layer<3+(i%2);layer++){
+        fit(x+(layer%2?.009:-.006),y+.021+layer*.036,.231-layer*.008,
+          size*(1.18-layer*.04),.029,.159-layer*.017,quietColors[(seed+i+layer)%quietColors.length]);
+      }
+      fit(x+.01,y+.045,.316,size*.81,.012,.015,tint);
+      fit(x,heightAt(.755),.151,size*.78,.13+shuffle*.039,.028,tint);
+      fit(x,heightAt(.755)+.057,.171,size*.78,.010,.014,0xd0be9d);
+    }else if(theme===1){
+      // Rows of bound volumes with contrasting spines and a separated card display.
+      for(let spine=0;spine<3;spine++){
+        const offset=x+(spine-1)*size*.28;
+        const bookHeight=.098+shuffle*.103+spine*.012;
+        fit(offset,y+bookHeight*.5,.219,size*.24,bookHeight,.122,tint);
+        fit(offset,y+bookHeight*.49,.285,size*.24,.013,.010,0xcbb991);
+        fit(offset,y+bookHeight*.93,.225,size*.194,.009,.088,0xddd4ba);
+      }
+      fit(x,heightAt(.75),.149,size*.85,.115,.014,0xbaa780,'frame',-.16);
+    }else{
+      // Ceramic canisters, recessed lids and paper labels in small groups.
+      const h=.096+shuffle*.105,d=size*(.65+shuffle*.32);
+      fit(x,y+h*.51,.226,d,h,d,tint,'vessel');
+      fit(x,y+h+.011,.226,d*1.03,.023,d*1.03,theme===2?0xaa9273:0x68584a,'vessel');
+      fit(x,y+h*.47,.226+d*.484,d*.58,h*.34,.009,0xcbb991);
+      if(i%3!==1)fit(x,heightAt(.74),.151,size*.82,.098,.064,quietColors[(i+2)%quietColors.length]);
+    }
+  }
+  fit(0,heightAt(.88),.146,width*.79,.018,.031,0x998261);
+  fit(0,heightAt(.872),.159,width*.73,.008,.016,0xe3bc79,'lamp');
+}
 
 function signTexture() {
   if(typeof document === 'undefined') return;
@@ -94,7 +147,7 @@ function signsMesh(signs: readonly Sign[]) {
 
 /** Build cosmetic display bays behind recessed glass mounted on their surveyed walls. */
 export function buildDowntownStorefronts(bays: readonly DowntownBay[], inverse: Matrix4) {
-  const parts: Record<MeshKind, Part[]> = { frame: [], glazing: [], fabric: [], lamp: [] };
+  const parts: Record<MeshKind, Part[]> = { frame: [], glazing: [], fabric: [], lamp: [], vessel: [] };
   const signs: Sign[] = [];
   const coordinate = new Vector3(), scale = new Vector3(), across = new Vector3();
   const heading = new Quaternion(), pitch = new Quaternion(), attitude = new Quaternion();
@@ -148,22 +201,25 @@ export function buildDowntownStorefronts(bays: readonly DowntownBay[], inverse: 
       fit(side*halfWidth*.56,0,lip*.856,edge*.37,height,edge*.89,frame);
 
     if(ground) {
-      const level = -halfHeight + height * (.24 + (seed % 3) * .066);
-      fit(-halfWidth*.34,level-.044,.184,width*.50,.09,.228,0x58473a);
-      fit(-halfWidth*.34,level-.19,.18,width*.44,.28,.187,0x816444);
-      fit(halfWidth*.53,-halfHeight+height*.46,.123,width*.39,.055,.102,0x73604b);
-      fit(halfWidth*.53,-halfHeight+height*.68,.12,width*.39,.045,.09,0x7d6654);
-      const merchandise = [0xbca380,0x73816c,0x8f5750,0xb7ae97,0x60808b];
-      for(let column=0;column<5;column++) {
-        const x = -halfWidth*.70 + column*width*.086;
-        const size = .05 + ((seed + column*3) % 5) * .018;
-        fit(x,level+size,.183 + (column % 2)*.041,size*.86,size*1.83,
-          .084,merchandise[(seed+column) % merchandise.length]);
-      }
-      for(let column=0;column<4;column++) {
-        const x = halfWidth*.22 + column*width*.087;
-        const y = -halfHeight+height*(column % 2 ? .51 : .72);
-        fit(x,y,.121,.061,.08+column*.025,.077,merchandise[(theme+column) % merchandise.length]);
+      if(museum) {
+        const level = -halfHeight + height * (.24 + (seed % 3) * .066);
+        fit(-halfWidth*.34,level-.044,.184,width*.50,.09,.228,0x58473a);
+        fit(-halfWidth*.34,level-.19,.18,width*.44,.28,.187,0x816444);
+        fit(halfWidth*.53,-halfHeight+height*.46,.123,width*.39,.055,.102,0x73604b);
+        fit(halfWidth*.53,-halfHeight+height*.68,.12,width*.39,.045,.09,0x7d6654);
+        const merchandise = [0xbca380,0x73816c,0x8f5750,0xb7ae97,0x60808b];
+        for(let column=0;column<5;column++) {
+          const x = -halfWidth*.70 + column*width*.086;
+          const size = .05 + ((seed + column*3) % 5) * .018;
+          fit(x,level+size,.183 + (column % 2)*.041,size*.86,size*1.83,.084,merchandise[(seed+column) % merchandise.length]);
+        }
+        for(let column=0;column<4;column++) {
+          const x = halfWidth*.22 + column*width*.087;
+          const y = -halfHeight+height*(column % 2 ? .51 : .72);
+          fit(x,y,.121,.061,.08+column*.025,.077,merchandise[(theme+column) % merchandise.length]);
+        }
+      } else {
+        shopDisplay(fit,theme,width,height,seed);
       }
       fit(-halfWidth*.36,halfHeight-edge*.62,.19,.29,.055,.18,palette.brass);
       fit(-halfWidth*.36,halfHeight-.13,.19,.18,.105,.126,0xf0d093,'lamp');
@@ -202,11 +258,13 @@ export function buildDowntownStorefronts(bays: readonly DowntownBay[], inverse: 
     ['frame','Storefront joinery and display fittings',new BoxGeometry(),
       new MeshStandardMaterial({roughness:.73,metalness:.025})],
     ['glazing','Clear recessed storefront glazing',new PlaneGeometry(),
-      new MeshStandardMaterial({color:0xc3d6da,roughness:.19,metalness:.09,transparent:true,opacity:.25,depthWrite:false,envMapIntensity:1.14})],
+      new MeshStandardMaterial({color:0xcbdde0,roughness:.235,metalness:.04,transparent:true,opacity:.19,depthWrite:false,envMapIntensity:1.06})],
     ['fabric','Projected fabric awnings',new BoxGeometry(),
       new MeshStandardMaterial({roughness:.96})],
     ['lamp','Display pendant diffusers',new BoxGeometry(),
       new MeshStandardMaterial({roughness:.87,emissive:0xffd481,emissiveIntensity:.68})],
+    ['vessel','Turned ceramic and lidded display containers',new CylinderGeometry(.46,.5,1,9),
+      new MeshStandardMaterial({roughness:.53})],
   ] as const;
   const fabric = batches[2][3];
   fabric.customProgramCacheKey = () => 'replica-awning-seams';

@@ -240,7 +240,7 @@ export function showReplicaFacadeJoinery(scene:Group,enabled:boolean,sources:rea
     cornices.set(String(z),{center:new Vector3(553.83+(z+936.38)*.00727253,y,z),
       normal:new Vector3(.99997355,0,-.00727253),width:Math.abs(endB-endA),slope:0,finish:'concrete'});
   }
-  const corridor=buildReplicaCorridorFacades(scene,sources,doors);
+  const corridor=buildReplicaCorridorFacades(scene,sources,doors,covered);
   const banding=buildReplicaFacadeBanding(scene,sources,doors,covered);
   if(!bays.length&&!museum.length&&!corridor&&!banding&&!architecture.children.length){framesByTile.set(scene,null);return;}
   const group=new Group();

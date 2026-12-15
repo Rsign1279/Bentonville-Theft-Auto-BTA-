@@ -280,16 +280,6 @@ function makeSky(software: boolean, replica: boolean) {
         return clearSky * transmission + color;
       }
 
-      vec3 highCirrus(vec3 clearSky,vec3 dir) {
-        if(dir.y<.065||canopyHumidity>.87)return clearSky;
-        vec2 path=cameraPosition.xz+dir.xz*((1870.-cameraPosition.y)/dir.y);
-        path+=vec2(drift*2180.,drift*275.);
-        vec2 strands=mat2(.81,.59,-.59,.81)*path;
-        vec2 wisps=textureLod(cloudVolume,vec3(strands.x*.00039,.721,strands.y*.00178),.8).rg;
-        float cover=smoothstep(.57,.72,wisps.x)*smoothstep(.28,.64,wisps.y)*smoothstep(.07,.29,dir.y);
-        vec3 haze=mix(cloudBase,cloud,.71)+sunlight*.20*sunBlend;
-        return mix(clearSky,haze,cover*(.15-.10*canopyHumidity));
-      }
       #endif
 
       vec3 shadeSky() {
@@ -356,7 +346,7 @@ function makeSky(software: boolean, replica: boolean) {
         }
         // Shifted clouds and fixed ridges only share a narrow horizon band.
         #ifdef REPLICA_CLOUD_VOLUME
-        ink = integrateReplicaClouds(highCirrus(ink,dir), dir, sunlightDot);
+        ink = integrateReplicaClouds(ink, dir, sunlightDot);
         #elif defined(REPLICA_CLOUD_RELIEF)
         if (height > .007) {
           // Cloud banks are painted into angular elevation bands. Their
