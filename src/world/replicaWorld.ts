@@ -105,7 +105,7 @@ export class ReplicaWorld {
         this.groundMaterials.prepare(scene,lod,data,tileId);
         this.waterOptics.prepare(scene,lod);
         this.forest.set(scene,clusterReplicaFoliage(scene,{natural:true,software:!!this.scenery,
-          detailed:this.detailedSoftware,far:lod==='far',contactShadows:this.detailedSoftware}));
+          detailed:this.detailedSoftware,far:lod==='far',contactShadows:this.detailedSoftware,streetEdges:data}));
         if (lod === 'near'){
           applyReplicaParkedFinishes(scene);
           prepareReplicaMappedProps(scene,lod,!this.scenery||this.detailedSoftware);

@@ -7,8 +7,10 @@ import {
 } from 'three';
 import { treeAlphaCut, replicaOpenTreeAtlas, replicaTreeAtlas, replicaTreeBarkNormal, treeAtlasColumns, treeAtlasRows } from './replicaTreeAtlas';
 import { treeRandom, treeSpecies, woodlandScaffolds, woodlandSpecimens } from './replicaTreeCrown';
+import type { Navigation } from './BentonvilleStream';
 
-export type NaturalFoliageOptions = { natural: true; software?: boolean; detailed?: boolean; far?: boolean; contactShadows?: boolean };
+type StreetEdges = Pick<Navigation,'sidewalks'|'roads'>;
+export type NaturalFoliageOptions = { natural: true; software?: boolean; detailed?: boolean; far?: boolean; contactShadows?: boolean; streetEdges?: StreetEdges };
 export type CampusShrub = {
   x: number; y: number; z: number;
   width: number; height: number; depth: number; color: number;
@@ -242,7 +244,7 @@ export function woodlandMiddleGeometry(rich = false) {
 }
 
 function plantShader(time: {value: number}, kind: 'detail' | 'crossed' | 'impostor', rich: boolean, hasNormal = false,
-  spreadCrown = true, openAtlas?: Texture) {
+  spreadCrown = true, openAtlas?: Texture, streetPruning = false) {
   return (shader: WebGLProgramParametersWithUniforms) => {
     shader.uniforms.replicaWindTime = time;
     if (openAtlas) shader.uniforms.replicaOpenLeaves = {value:openAtlas};
@@ -250,6 +252,7 @@ function plantShader(time: {value: number}, kind: 'detail' | 'crossed' | 'impost
       attribute float treeFlex;
       attribute float treeSheet;
       uniform float replicaWindTime;
+      ${streetPruning ? 'attribute float plantHeadroom;' : ''}
       ${kind === 'detail' ? '' : 'attribute float plantSpecies;'}
       ${hasNormal ? 'varying float woodlandBark;' : ''}
       ${openAtlas ? 'varying float woodlandLeaf; varying float woodlandHeight; varying float woodlandProximity;' : ''}`)
@@ -267,6 +270,19 @@ function plantShader(time: {value: number}, kind: 'detail' | 'crossed' | 'impost
           float foliage = step(.35, treeFlex);
           transformed.xz *= mix(vec2(1.0), crownWidth * (.94 + pattern * vec2(.25,.17)), foliage);
           transformed.xz += (pattern - .5) * .22 * position.y * position.y;
+          ${streetPruning ? `
+            if (plantHeadroom > 0.0) {
+              float headroom = min(.61, plantHeadroom / length(instanceMatrix[1].xyz));
+              float rootRadius = length(position.xz);
+              float branchTip = smoothstep(.17,.34,rootRadius) * smoothstep(.22,.37,position.y);
+              float crownTrim = max(foliage,branchTip*.79);
+              float lowerCrown = 1.0 - smoothstep(headroom,headroom+.23,position.y);
+              float lift = min(.22,max(0.,headroom-position.y)*.94);
+              transformed.y += lift * crownTrim;
+              float lowerSpread = clamp(plantHeadroom/2.9,0.,1.) * lowerCrown * crownTrim;
+              float boughCurve = .16 + .07 * sin(dot(position.xz,vec2(7.2,4.9))+pattern.x*4.);
+              transformed.xz *= 1.0 - lowerSpread * boughCurve;
+            }` : ''}
           ${kind === 'crossed' ? `
             // Slightly open and twist individual silhouettes while the trunk
             // and surveyed placement stay aligned between the distance bands.
@@ -356,7 +372,7 @@ function plantShader(time: {value: number}, kind: 'detail' | 'crossed' | 'impost
               // Some daylight scatters back through the small shaded leaves
               // from nearby foliage and the ground below the crown.
               float leafBounce = clamp(dot(directionalLights[0].color,vec3(.2126,.7152,.0722))*.21,0.0,.26);
-              outgoingLight += diffuseColor.rgb * vec3(.87,1.,.71) * leafBounce * woodlandLeaf;
+              outgoingLight += diffuseColor.rgb * vec3(.87,1.,.71) * leafBounce * mix(.19,1.,woodlandLeaf);
             ` : ''}
             #endif
           ` : ''}
@@ -388,14 +404,15 @@ function plantShader(time: {value: number}, kind: 'detail' | 'crossed' | 'impost
 }
 
 function newPool(scene: Group, geometry: BufferGeometry, atlas: Texture, capacity: number,
-  kind: 'detail' | 'crossed' | 'impostor', rich: boolean, time: {value: number}, bark: Texture | null = null, shadows = false, spreadCrown = true) {
+  kind: 'detail' | 'crossed' | 'impostor', rich: boolean, time: {value: number}, bark: Texture | null = null, shadows = false, spreadCrown = true,
+  streetPruning = false) {
   const openAtlas=rich ? replicaOpenTreeAtlas() : undefined;
   const opts = {map: atlas, side: DoubleSide, alphaTest: openAtlas ? treeAlphaCut : rich ? .37 : .43};
   const material = bark ? new MeshStandardMaterial({...opts, normalMap: bark, roughness: .92}) : new MeshLambertMaterial(opts);
   if(openAtlas)material.addEventListener('dispose',()=>openAtlas.dispose());
-  const bind = plantShader(time, kind, rich, Boolean(bark), spreadCrown, openAtlas);
+  const bind = plantShader(time, kind, rich, Boolean(bark), spreadCrown, openAtlas, streetPruning);
   material.onBeforeCompile = bind;
-  const programKey = () => `replica-woodland-${kind}-${rich}-${Boolean(bark)}-${spreadCrown}-${Boolean(openAtlas)}`;
+  const programKey = () => `replica-woodland-${kind}-${rich}-${Boolean(bark)}-${spreadCrown}-${Boolean(openAtlas)}${streetPruning?':walk-clearance':''}`;
   material.customProgramCacheKey = programKey;
   const mesh = new InstancedMesh(geometry, material, capacity);
   mesh.name = `Replica trees ${kind}`;
@@ -406,11 +423,12 @@ function newPool(scene: Group, geometry: BufferGeometry, atlas: Texture, capacit
   mesh.instanceColor = new InstancedBufferAttribute(new Float32Array(capacity * 3), 3).setUsage(DynamicDrawUsage);
   mesh.renderOrder = 6;
   if (kind !== 'detail') geometry.setAttribute('plantSpecies', new InstancedBufferAttribute(new Float32Array(capacity), 1).setUsage(DynamicDrawUsage));
+  if (streetPruning) geometry.setAttribute('plantHeadroom',new InstancedBufferAttribute(new Float32Array(capacity),1).setUsage(DynamicDrawUsage));
   if (shadows) {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     const depth = new MeshDepthMaterial({...opts, depthPacking: RGBADepthPacking});
-    depth.onBeforeCompile = plantShader(time, kind, rich, false, spreadCrown, openAtlas);
+    depth.onBeforeCompile = plantShader(time, kind, rich, false, spreadCrown, openAtlas, streetPruning);
     depth.customProgramCacheKey = () => `${programKey()}-depth`;
     mesh.customDepthMaterial = depth;
     geometry.addEventListener('dispose', () => depth.dispose());
@@ -503,6 +521,46 @@ function logicalSpecies(name:string,seed:number,far:boolean){
 
 const windowFar=256, windowNear=48;
 
+function streetCanopyHeadroom({sidewalks,roads}:StreetEdges) {
+  type Segment={x:number;z:number;dx:number;dz:number;lengthSquared:number;width:number;clearance:number;near:number;far:number};
+  const size=24, cells=new Map<string,Segment[]>();
+  const add=({a,b,width}:Navigation['sidewalks'][number]|Navigation['roads'][number], clearance:number, near:number, far:number)=>{
+    const [x,z]=a, dx=b[0]-x, dz=b[1]-z;
+    const lengthSquared=dx*dx+dz*dz;
+    if(lengthSquared<.001)return;
+    const halfWidth=width*.5, padding=halfWidth+far;
+    const segment={x,z,dx,dz,lengthSquared,width:halfWidth,clearance,near,far};
+    for(let ix=Math.floor((Math.min(x,b[0])-padding)/size);ix<=Math.floor((Math.max(x,b[0])+padding)/size);ix++){
+      for(let iz=Math.floor((Math.min(z,b[1])-padding)/size);iz<=Math.floor((Math.max(z,b[1])+padding)/size);iz++){
+        const key=`${ix}:${iz}`, cell=cells.get(key);
+        if(cell)cell.push(segment);
+        else cells.set(key,[segment]);
+      }
+    }
+  };
+  for(const walk of sidewalks)if(walk.kind==='sidewalk')add(walk,2.88,3.2,5.7);
+  // Some residential blocks have mapped road surfaces but no surveyed walk.
+  // Keep a lower, gradually thinning clearance across those street verges.
+  for(const road of roads)if(road.kind==='residential'||road.kind==='living_street')add(road,2.62,7.9,10.1);
+  if(!cells.size)return undefined;
+  const known=new WeakMap<Plant,number>();
+  return (plant:Plant)=>{
+    const cached=known.get(plant);
+    if(cached!==undefined)return cached;
+    let height=0;
+    const key=`${Math.floor(plant.x/size)}:${Math.floor(plant.z/size)}`;
+    for(const segment of cells.get(key)??[]){
+      const x=plant.x-segment.x, z=plant.z-segment.z;
+      const t=Math.max(0,Math.min(1,(x*segment.dx+z*segment.dz)/segment.lengthSquared));
+      const edge=Math.hypot(x-t*segment.dx,z-t*segment.dz)-segment.width;
+      const weight=Math.max(0,Math.min(1,(segment.far-edge)/(segment.far-segment.near)));
+      height=Math.max(height,segment.clearance*weight*weight*(3-2*weight));
+    }
+    known.set(plant,height);
+    return height;
+  };
+}
+
 export class ReplicaNaturalFoliage {
   private readonly time={value:0};
   private readonly cells: Cell[];
@@ -519,6 +577,8 @@ export class ReplicaNaturalFoliage {
   private readonly bark: Texture|null;
   private readonly counts: readonly number[];
   private readonly total: number;
+  private readonly streetEdges?: StreetEdges;
+  private streetHeadroom?: (plant:Plant)=>number;
   private software: boolean;
   private compactView?: Frustum;
 
@@ -527,6 +587,7 @@ export class ReplicaNaturalFoliage {
     this.far = !!options.far;
     this.actualSoftware = !!options.software;
     this.software = this.actualSoftware && !options.detailed;
+    this.streetEdges=options.streetEdges;
     this.atlas = replicaTreeAtlas(this.software ? 1 : 2);
     const inverse=scene.matrixWorld.clone().invert();
     const yawMatrix=new Matrix4();
@@ -619,9 +680,10 @@ export class ReplicaNaturalFoliage {
   private setupPools(contactShadows: boolean) {
     const {scene, atlas, bark, counts, total, time} = this;
     const rich = !this.software;
+    if(rich&&!this.far&&this.streetEdges)this.streetHeadroom??=streetCanopyHeadroom(this.streetEdges);
     this.near = counts.map((count, species) => this.far || !count ? null : newPool(scene,
       woodlandDetailedGeometry(species, this.software), atlas, Math.min(count, rich ? 38 : 10),
-      'detail', rich, time, bark, !this.actualSoftware || rich&&contactShadows));
+      'detail', rich, time, bark, !this.actualSoftware || rich&&contactShadows,true,rich&&Boolean(this.streetHeadroom)));
     this.middle = this.far ? null : newPool(scene, rich ? woodlandMiddleGeometry(true) : treeCards(2),
       atlas, total, 'crossed', rich, time);
     this.distant = newPool(scene, treeCards(1, rich ? 2.13 : 1.89), atlas, total, 'impostor', rich, time);
@@ -764,6 +826,13 @@ export class ReplicaNaturalFoliage {
       attribute.addUpdateRange(0,pool.count*cells);
       attribute.needsUpdate=true;
     }
+    if(this.software||!this.streetHeadroom)return;
+    const headroom=pool.geometry.getAttribute('plantHeadroom') as InstancedBufferAttribute|undefined;
+    if(headroom){
+      headroom.clearUpdateRanges();
+      headroom.addUpdateRange(0,pool.count);
+      headroom.needsUpdate=true;
+    }
   }
 
   private stamp(mesh:InstancedMesh,plant:Plant,transform=plant.transform,species=plant.species){
@@ -774,5 +843,9 @@ export class ReplicaNaturalFoliage {
     mesh.setColorAt(index,tint);
     const profiles = mesh.geometry.getAttribute('plantSpecies') as InstancedBufferAttribute|undefined;
     profiles?.setX(index,species);
+    if(!this.software&&this.streetHeadroom){
+      const headroom=mesh.geometry.getAttribute('plantHeadroom') as InstancedBufferAttribute|undefined;
+      headroom?.setX(index,this.streetHeadroom(plant));
+    }
   }
 }

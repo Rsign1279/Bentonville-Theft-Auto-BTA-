@@ -448,6 +448,38 @@ test('rich near branches layer six independently placed leaf sprays through each
   }
 });
 
+test('only rich street trees raise their lower crown by surveyed sidewalks and residential verges',()=>{
+  const locations=[[0,0,8],[0,0,30],[0,0,55]];
+  const {scene}=grove('Forest flowering dogwood',locations);
+  const streetEdges={sidewalks:[
+    {kind:'sidewalk',width:1.2,a:[-12,5],b:[12,5]},
+    {kind:'walk',width:1.2,a:[-12,29],b:[12,29]},
+  ],roads:[{kind:'residential',width:8,a:[-12,64],b:[12,64]}]};
+  const groups=clusterReplicaFoliage(scene,{natural:true,software:true,detailed:true,contactShadows:true,streetEdges});
+  updateReplicaFoliage(groups,0,0,0,3,undefined,120,4);
+  const [canopy]=visible(scene).filter(mesh=>mesh.name.endsWith('detail'));
+  const buffer=canopy.geometry.getAttribute('plantHeadroom');
+  const clearance=new Map(Array.from({length:canopy.count},(_,i)=>[unpackPosition(canopy,i)[2],buffer.getX(i)]));
+  assert.ok(clearance.get(8)>2.8,'the surveyed sidewalk reserves pedestrian headroom');
+  assert.equal(clearance.get(30),0,'a garden walk leaves the woodland form unchanged');
+  assert.ok(clearance.get(55)>2.6&&clearance.get(55)<clearance.get(8),'residential verges get gentler clearance');
+  assert.equal(triangleCount(canopy),664);
+  const shader=material=>{
+    const program={uniforms:{},vertexShader:ShaderLib.lambert.vertexShader,fragmentShader:ShaderLib.lambert.fragmentShader};
+    material.onBeforeCompile(program);
+    return program.vertexShader;
+  };
+  for(const material of [canopy.material,canopy.customDepthMaterial]){
+    assert.match(shader(material),/attribute float plantHeadroom/);
+    assert.match(shader(material),/transformed\.y \+= lift \* crownTrim/);
+  }
+  setReplicaFoliageDetail(groups,false);
+  updateReplicaFoliage(groups,0,0,0,0,undefined,120,4);
+  const [compact]=visible(scene).filter(mesh=>mesh.name.endsWith('detail'));
+  assert.equal(compact.geometry.getAttribute('plantHeadroom'),undefined);
+  assert.doesNotMatch(shader(compact.material),/plantHeadroom|crownTrim/);
+});
+
 test('canopy atlas is rasterised at 256px cells with mipmaps and anisotropy',()=>{
   const atlas=replicaTreeAtlas();
   assert.equal(atlas.image.width/8,256);
