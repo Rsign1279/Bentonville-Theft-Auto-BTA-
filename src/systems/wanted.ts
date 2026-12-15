@@ -26,6 +26,7 @@ type PursuitState={status:'tracking'|'searching';visible:boolean;cooldown:number
 export type PursuitSave={lastKnown:LastKnown|null;clearTime:number};
 const spawnOffsets=[Math.PI/2,-Math.PI/2,0,Math.PI,Math.PI/4,-Math.PI/4,3*Math.PI/4,-3*Math.PI/4];
 const spawnDistances=[1.5,3,5,8,12];
+const widenedSpawnDistances=[18,26,36,48];
 const pursuitSides=[0,-1,1,0,-1,1];
 
 export class Wanted {
@@ -408,6 +409,12 @@ export class Wanted {
     for(const radius of spawnDistances)for(const offset of spawnOffsets){
       const angle=yaw+offset;
       if(this.placePatrol(car,x+Math.sin(angle)*radius,z+Math.cos(angle)*radius,yaw,actorX,actorZ,kind))return true;
+    }
+    // Plazas, sidewalks and building frontage can leave every candidate behind the actor unparkable: widen the
+    // search around the actor itself so a pursuit never stalls without units.
+    for(const radius of widenedSpawnDistances)for(const offset of spawnOffsets){
+      const angle=yaw+offset;
+      if(this.placePatrol(car,actorX+Math.sin(angle)*radius,actorZ+Math.cos(angle)*radius,yaw,actorX,actorZ,kind))return true;
     }
     return false;
   }
