@@ -48,7 +48,7 @@ test('layout is bounded and one instanced draw',()=>{
 });
 
 test('bandWallParts offsets along the wall tangent',()=>{
-  const parts=bandWallParts(new Vector3(0,5,0),new Vector3(0,0,1),new Vector3(1,0,0).multiplyScalar(-1),10,0,10,'siding',[3.3],[2],1);
+  const parts=bandWallParts(new Vector3(0,5,0),new Vector3(0,0,1),new Vector3(1,0,0).multiplyScalar(-1),16,0,10,'siding',[3.3],[2],1);
   assert.ok(parts.length>=6);
   assert.ok(parts.every(p=>Math.abs(p.yaw)<1e-9));
 });

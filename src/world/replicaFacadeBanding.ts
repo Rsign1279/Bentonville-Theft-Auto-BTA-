@@ -41,7 +41,7 @@ export function bandWallParts(center:Vector3,normal:Vector3,tangent:Vector3,widt
   for(const y of belts)if(y>low+1.8&&y<top-1)put(0,y,.1,width+.04,.28,.24,tone(belt));
   for(const along of piers)put(along,(low+top)*.5+.15,.07,.34,height-.4,.16,tone(pierTint));
   // Corner piers frame the whole wall.
-  if(width>6)for(const s of [-1,1])put(s*(width*.5-.2),(low+top)*.5,.1,.4,height,.2,tone(pierTint));
+  if(width>14)for(const s of [-1,1])put(s*(width*.5-.2),(low+top)*.5,.1,.3,height,.16,tone(pierTint));
   return parts;
 }
 
@@ -75,7 +75,7 @@ export function collectBandWalls(sources:readonly ReplicaFacadeSource[],doors:re
       const minA=Math.min(...along),maxA=Math.max(...along),width=maxA-minA;
       const sorted=ys.slice().sort((a,b)=>a-b);
       const low=(sorted[0]+sorted[1])*.5,top=(sorted[2]+sorted[3])*.5,height=top-low;
-      if(width<4||width>60||height<3||height>26||sorted[1]-sorted[0]>.1||sorted[3]-sorted[2]>.12)continue;
+      if(finish==='siding'||width<6||width>60||height<8||height>26||sorted[1]-sorted[0]>.1||sorted[3]-sorted[2]>.12)continue;
       const key=[center.x,center.y,center.z,width].map(v=>Math.round(v*3)).join(':');
       if(seen.has(key))continue;
       seen.add(key);
