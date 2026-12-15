@@ -7,7 +7,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 export const replicaDressingKinds = [
   'lamp', 'sign', 'hydrant', 'bench', 'bin', 'pole', 'mailbox', 'fence', 'planter', 'bicycle',
   'verge', 'shrub', 'flowerpot', 'bollard', 'trailboard', 'marketbed', 'stonePlanter', 'hedge', 'bikeStand',
-  'streetTree', 'utilityBox', 'yardBed', 'cafeSet', 'marketStall', 'cycleShelter', 'patioPlanter', 'yardScreen',
+  'streetTree', 'utilityBox', 'yardBed', 'cafeSet', 'marketStall', 'cycleShelter', 'patioPlanter', 'yardScreen', 'wayfinding', 'trailStation', 'bannerLamp',
 ] as const
 export type DressingKind = typeof replicaDressingKinds[number]
 export type DressingSize = readonly [width:number, depth:number, height:number]
@@ -20,19 +20,22 @@ export const replicaDressingSizes: Readonly<Record<DressingKind, DressingSize>> 
   streetTree: [1.5,1.5,5.2], utilityBox: [.9,.62,1.18], yardBed:[4.3,1.58,.82],
   cafeSet:[2.75,2.48,2.63], marketStall:[2.87,2.12,2.70], cycleShelter:[3.65,1.88,2.47],
   patioPlanter:[3.18,1.18,.97], yardScreen:[3.46,.51,1.07],
+  wayfinding:[.83,.42,2.23], trailStation:[2.80,1.42,2.23], bannerLamp:[1.31,.36,3.94],
 }
 
 const dark = 0x2e3535, gray = 0x6b746f, metal = 0xa2a398, timber = 0x81634b
 const brass = 0x8e7753, steel = 0x6c655e, brick = 0x92745b, paint = 0xc8c5a7
+const lensColor = 0xe6d1a1
 type ShapeParts = ReturnType<typeof builder>
 
-function builder(){
+function builder(lantern=false){
   const parts: BufferGeometry[] = []
   const put = (geometry:BufferGeometry, color:number) => {
     const c = new Color(color), amount = geometry.getAttribute('position').count
     const colors = new Float32Array(amount * 3)
     for(let i=0; i<amount; i++) c.toArray(colors,i*3)
     geometry.setAttribute('color',new Float32BufferAttribute(colors,3))
+    if(lantern)geometry.setAttribute('fixtureLens',new Float32BufferAttribute(new Float32Array(amount).fill(Number(color===lensColor)),1))
     parts.push(geometry)
   }
   const box = (x:number,y:number,z:number,w:number,h:number,d:number,color:number) =>
@@ -61,7 +64,7 @@ function lamp(p:ShapeParts){
   p.drum(0,1.80,0,.058,.044,3.19,dark)
   p.drum(0,.42,0,.076,.068,.06,steel)
   p.drum(0,3.42,0,.09,.082,.11,gray)
-  p.drum(0,3.57,0,.13,.155,.24,0xe6d1a1,6)
+  p.drum(0,3.57,0,.13,.155,.24,lensColor,6)
   p.drum(0,3.74,0,.172,.042,.16,dark,6)
   p.bulb(0,3.86,0,.07,.10,.07,brass)
   for(let i=0;i<6;i++){
@@ -616,13 +619,84 @@ function yardScreen(p:ShapeParts){
   }
 }
 
+function wayfinding(p:ShapeParts){
+  const green=0x334f50, white=0xdad8c1, muted=0xb0b7a6
+  p.box(0,.043,0,.34,.085,.35,0x9e9688)
+  p.drum(0,.26,0,.069,.057,.38,dark)
+  p.drum(0,1.08,0,.038,.037,1.89,green)
+  p.box(0,1.636,0,.78,1.12,.097,green)
+  p.box(0,2.207,0,.829,.046,.131,dark)
+  for(const side of [-1,1]){
+    const z=side*.049
+    p.box(0,1.816,z,.643,.61,.018,0x577369)
+    p.box(0,1.414,z,.643,.145,.018,0x6b8175)
+    p.box(0,1.289,z,.643,.078,.018,0x5e786b)
+    // Compact map and accessible walking arrows on both approaches.
+    for(const [x,y,w,h] of [[-.18,1.765,.18,.16],[.13,1.96,.24,.087],[.16,1.77,.124,.13],[-.14,2.03,.20,.065]]){
+      p.box(x,y,z*1.25,w,h,.009,muted)
+    }
+    p.bar([-.24,1.67,z*1.36],[.06,1.83,z*1.36],.012,white,4)
+    p.bar([.06,1.83,z*1.36],[.22,1.91,z*1.36],.012,white,4)
+    for(const x of [-.20,.18]){
+      p.bulb(x,1.415,z*1.38,.050,.050,.012,white,6,4)
+      p.box(x,1.369,z*1.36,.02,.037,.008,white)
+    }
+    p.box(.05,1.29,z*1.36,.21,.017,.008,white)
+    p.bar([.15,1.29,z*1.36],[.103,1.315,z*1.36],.010,white,4)
+    p.bar([.15,1.29,z*1.36],[.103,1.265,z*1.36],.010,white,4)
+  }
+}
+
+function trailStation(p:ShapeParts){
+  const frame=0x425955, foot=0x8e8274, aluminum=0xa0a5a0
+  for(const x of [-1.28,.16]){
+    p.box(x,.057,-.48,.23,.112,.23,foot)
+    p.box(x,.95,-.48,.087,1.88,.1,frame)
+  }
+  p.box(-.56,1.530,-.483,1.46,.71,.085,frame)
+  p.box(-.56,1.535,-.433,1.31,.57,.024,0xbbc3a6)
+  p.box(-.56,1.785,-.415,1.26,.095,.015,0x59786a)
+  p.box(-.56,1.925,-.49,1.58,.055,.31,0x5a6e64)
+  p.box(-.56,1.490,-.412,.97,.071,.015,0xabb58d)
+  for(const [a,b] of [[[ -1.11,1.41],[ -.71,1.61]],[[ -.71,1.61],[ -.40,1.46]],[[ -.40,1.46],[ -.06,1.59]]] as const){
+    p.bar([...a,-.399],[...b,-.399],.012,0x778a61,4)
+  }
+  p.box(.85,.623,-.128,.438,1.244,.494,0x535a53)
+  p.box(.85,1.249,-.123,.47,.038,.526,aluminum)
+  p.box(.85,1.270,-.091,.236,.028,.167,dark)
+  // Short repair stand and attached pump on the edge of the turnout.
+  p.drum(1.22,.04,.47,.11,.086,.08,foot,6)
+  p.bar([1.22,.055,.47],[1.22,1.38,.47],.025,frame)
+  p.bar([1.22,1.38,.47],[.94,1.39,.47],.022,frame)
+  p.bar([1.22,1.36,.47],[1.03,.95,.47],.008,aluminum,4)
+  p.bar([1.03,.95,.47],[1.15,.61,.47],.007,aluminum,4)
+  p.box(-.57,.50,.434,1.38,.083,.47,0x827557)
+  for(const x of [-1.09,-.06])p.box(x,.244,.356,.09,.488,.46,frame)
+}
+
+function bannerLamp(p:ShapeParts){
+  lamp(p)
+  p.bar([.02,3.04,0],[.65,3.04,0],.018,dark)
+  p.bar([.02,2.27,0],[.64,2.27,0],.014,dark)
+  canvas(p,[[.07,3.025,0],[.621,3.025,0],[.606,2.425,.038],[.331,2.303,.043],[.093,2.425,.024]],0x456f68)
+  for(const side of [-1,1]){
+    const z=side*.013
+    p.box(.341,2.935,z,.31,.022,.010,0xc7b894)
+    p.box(.341,2.534,z+.022,.31,.022,.010,0xc7b894)
+    p.bar([.225,2.625,z+.024],[.351,2.838,z+.009],.012,0xe0d4ae,4)
+    p.bar([.351,2.838,z+.009],[.48,2.625,z+.024],.012,0xe0d4ae,4)
+    p.bar([.216,2.626,z+.024],[.491,2.626,z+.024],.011,0xe0d4ae,4)
+  }
+}
+
 const make:Readonly<Record<DressingKind,(parts:ShapeParts)=>void>> = {
   lamp,sign,hydrant,bench,bin,pole,mailbox,fence,planter,bicycle,verge,shrub,flowerpot,bollard,trailboard,marketbed,
   stonePlanter,hedge,bikeStand,streetTree,utilityBox,yardBed,cafeSet,marketStall,cycleShelter,patioPlanter,yardScreen,
+  wayfinding,trailStation,bannerLamp,
 }
 
 export function replicaFurnitureGeometry(kind:DressingKind){
-  const parts=builder()
+  const parts=builder(kind==='lamp'||kind==='bannerLamp')
   make[kind](parts)
   return parts.finish()
 }

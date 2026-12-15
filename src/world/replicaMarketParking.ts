@@ -96,7 +96,8 @@ export function replicaMarketFrontage(nav:Navigation,focus:{x:number;z:number},
     patch(left+.025,left+.143,near+.14,far-.16,.044,painted);
     patch(left+.025,right-.073,far-.275,far-.157,.044,painted);
     if(index===count-1)patch(right-.143,right-.025,near+.14,far-.16,.044,painted);
-    if(index%2===row%2||Math.hypot(cx-focus.x,cz-focus.z)<6)continue;
+    // Leave one space per landscaped row open while keeping the visible frontage active.
+    if(index===(row+2)%count||Math.hypot(cx-focus.x,cz-focus.z)<6)continue;
     cars.push({id:19600+row*10+index,x:cx,y:y+.027,z:cz,yaw:row===1?Math.PI:0,
       color:paint[(row*2+index+1)%paint.length]});
   }

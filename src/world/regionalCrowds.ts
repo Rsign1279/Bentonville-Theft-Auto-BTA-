@@ -208,7 +208,7 @@ export class RegionalCrowds {
     const source=this.survey;
     if(!source)return;
     const walkers=this.surveyWalkers??=jackets.map((_,variant)=>new Ped(variant));
-    const reach=73,nearby:{pose:SidewalkWalkerPose;y:number;variant:number;distance:number}[]=[];
+    const reach=73,nearby:{pose:SidewalkWalkerPose;y:number;variant:number;distance:number;preferred:boolean}[]=[];
     for(const route of nearbySidewalkRoutes(source.tiles(),eye,reach)){
       const pose=sidewalkWalkerPose(route,time),distance=(pose.x-eye.x)**2+(pose.z-eye.z)**2;
       if(distance<7.5**2||distance>reach**2)continue;
@@ -218,9 +218,9 @@ export class RegionalCrowds {
       const y=source.dryGround(pose.x,pose.z);
       if(y===undefined||Math.abs(y-eye.y)>6)continue;
       this.bound.center.set(pose.x,y+.89,pose.z);
-      if(this.frustum.intersectsSphere(this.bound))nearby.push({pose,y,distance,variant:route.variant});
+      if(this.frustum.intersectsSphere(this.bound))nearby.push({pose,y,distance,variant:route.variant,preferred:route.preferred});
     }
-    nearby.sort((a,b)=>a.distance-b.distance);
+    nearby.sort((a,b)=>Number(b.preferred)-Number(a.preferred)||a.distance-b.distance);
     const picked:Point[]=[];
     for(const {pose,y,variant,distance} of nearby){
       if(picked.length>=10)break;

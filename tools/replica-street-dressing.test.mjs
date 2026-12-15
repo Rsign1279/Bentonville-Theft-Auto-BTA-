@@ -7,7 +7,7 @@ import {BufferGeometry, Float32BufferAttribute, Group, Matrix4, Mesh, MeshStanda
   PlaneGeometry, Scene, Vector3} from 'three';
 
 const entries = ['replicaStreetDressing','replicaStreetFurnitureArt','replicaStreetAprons','replicaMarketParking',
-  'replicaPublicRealm','replicaCorridorFacades'];
+  'replicaPublicRealm','replicaCorridorFacades','replicaLighting'];
 const {outputFiles:[bundle]} = await build({
   stdin:{contents:entries.map(path=>`export * from './src/world/${path}'`).join(';'),
     resolveDir:fileURLToPath(new URL('..',import.meta.url))},
@@ -18,7 +18,7 @@ const {outputFiles:[bundle]} = await build({
 });
 const {replicaStreetDressingSites,ReplicaStreetDressing,replicaFurnitureGeometry,replicaDressingKinds,replicaApronGeometry,
   replicaMarketParking,replicaMarketFrontage,marketVehicleWidth,marketVehicleLength,replicaPublicRealm,
-  buildReplicaCorridorFacades}=
+  buildReplicaCorridorFacades,replicaNightLighting,setReplicaNightLighting}=
   await import('data:text/javascript;base64,'+Buffer.from(bundle.contents).toString('base64'));
 
 const tile={id:'0_0',i:0,j:0};
@@ -444,6 +444,40 @@ test('Square and Northwest J mid-block beds fit the surveyed gaps without new co
       p.setFromMatrixPosition(transform);
       assert.ok(!installed.some(point=>dist(point,p.x,p.z)<.01),'the low planting has no collider');
     }
+    layout.dispose();
+  }
+});
+
+test('lamp glass responds to shared dusk from the existing batched mesh',async()=>{
+  const base=new URL('../public/replica/v1/',import.meta.url);
+  const manifest=JSON.parse(await readFile(new URL('manifest.json',base),'utf8'));
+  const tile=manifest.tiles.find(tile=>tile.id==='1_0');
+  const nav=JSON.parse(await readFile(new URL(tile.data,base),'utf8'));
+  const scene=new Scene(),stream={manifest,tiles:new Map([[tile.id,{data:nav}]]),tileVersion:0};
+  const layout=new ReplicaStreetDressing(scene,stream,()=>43,()=>true);
+  try{
+    layout.update({x:1350,z:-20},0,[]);
+    assert.equal(scene.getObjectByName('Replica streetscape bannerLamp'),undefined);
+    layout.update({x:1350,z:-20},3,[]);
+    const lamps=scene.getObjectByName('Replica streetscape bannerLamp');
+    assert.ok(lamps?.isInstancedMesh&&lamps.count>=2);
+    const mask=lamps.geometry.attributes.fixtureLens,positions=lamps.geometry.attributes.position;
+    assert.equal(mask.count,positions.count);
+    assert.ok(mask.array.some(value=>value===1)&&mask.array.some(value=>value===0));
+    for(let i=0;i<mask.count;i++)if(mask.getX(i))assert.ok(Math.abs(positions.getY(i)-3.57)<.13);
+    const shader={uniforms:{},vertexShader:'#include <common>\n#include <begin_vertex>',
+      fragmentShader:'#include <common>\n#include <emissivemap_fragment>'};
+    lamps.material.onBeforeCompile(shader);
+    assert.equal(shader.uniforms.streetLampDusk,replicaNightLighting);
+    assert.match(shader.fragmentShader,/totalEmissiveRadiance \+= vFixtureLens \* streetLampDusk/);
+    setReplicaNightLighting(0);
+    assert.equal(shader.uniforms.streetLampDusk.value,0);
+    const count=scene.getObjectsByProperty('isInstancedMesh',true).length;
+    setReplicaNightLighting(1);
+    assert.equal(shader.uniforms.streetLampDusk.value,1);
+    assert.equal(scene.getObjectsByProperty('isInstancedMesh',true).length,count);
+  }finally{
+    setReplicaNightLighting(0);
     layout.dispose();
   }
 });

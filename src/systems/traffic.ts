@@ -52,6 +52,7 @@ export class Traffic {
   private replicaSupport?:ReplicaSupport;
   private replicaParking?:ReplicaParking;
   private replicaStarterAttempt=-1;
+  private replicaStreetTraffic=false;
   private readonly replicaParked=new Set<Vehicle>();
   private streetJob:Vehicle|null=null;
   private readonly drivers:DriverExit[]=Array.from({length:3},(_,index)=>({
@@ -75,6 +76,7 @@ export class Traffic {
   }
   setMotionGuard(guard:MotionGuard){this.motionGuard=guard}
   setDriverStep(step:DriverStep){this.driverStep=step}
+  setReplicaStreetTraffic(enabled:boolean){this.replicaStreetTraffic=enabled&&this.graph.replica}
   setReplicaSupport(ground:ReplicaSupport,parking?:ReplicaParking){this.replicaSupport=ground;this.replicaParking=parking}
   registerReplicaParked(vehicle:Vehicle){this.replicaParked.add(vehicle)}
   /** The caller also registers this preallocated slot in cars for all existing world queries. */
@@ -144,11 +146,22 @@ export class Traffic {
     const a=this.agents[i],c=a.car;
     this.releaseJunction(a);
     a.spawnDelay=this.graph.replica ? .45+i*.04 : 0;
-    for(let attempt=0;attempt<12;attempt++){
-      const ang=this.rng.next()*Math.PI*2,dist=42+this.rng.next()*110;
-      const p=this.graph.nearest(x+Math.sin(ang)*dist,z+Math.cos(ang)*dist,this.rng);
+    const anchor=this.replicaStreetTraffic&&i%3===0?this.graph.nearest(x,z,this.rng)?.lane:undefined;
+    const street=anchor?.replica&&!anchor.highway&&anchor.width>=6.5?anchor:undefined;
+    // Four existing slots can favor the near approaches to ordinary streets.
+    // The other slots still spread out, and failed approaches get the full normal fallback.
+    for(let attempt=0;attempt<(street?15:12);attempt++){
+      const ang=this.rng.next()*Math.PI*2, reach=this.rng.next();
+      const approach=street&&attempt<3;
+      const dist=approach?(38+reach*48)*((i/3+attempt)%2===0?-1:1):42+reach*110;
+      const dx=approach?street.dx:Math.sin(ang),dz=approach?street.dz:Math.cos(ang);
+      const p=this.graph.nearest(x+dx*dist,z+dz*dist,this.rng);
       if(!p)continue;
       const l=p.lane,inset=l.replica?Math.min(4,l.len*.24):4,s=clamp(p.s,inset,Math.max(inset,l.len-inset)),pose=lanePose(l,s,l.width*.23);
+      if(approach){
+        const range=(pose.x-x)**2+(pose.z-z)**2;
+        if(l.highway||l.width<6.5||range<35**2||range>96**2)continue;
+      }
       const kind=types[this.rng.int(4)],paint=paints[this.rng.int(paints.length)];
       const ground=l.replica?this.replicaSupport?.(pose.x,pose.z):0;
       if(ground===undefined||l.replica&&this.replicaParking&&!this.replicaParking(kind,pose.x,ground,pose.z,pose.yaw))continue;
