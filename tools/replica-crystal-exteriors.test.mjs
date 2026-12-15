@@ -4,7 +4,7 @@ import {fileURLToPath} from 'node:url';
 import {build} from 'esbuild';
 import {
   BufferGeometry, Float32BufferAttribute, Group, Matrix4, Mesh, MeshStandardMaterial,
-  PlaneGeometry, Raycaster, Vector3,
+  PlaneGeometry, Raycaster, ShaderLib, Vector3,
 } from 'three';
 
 const {outputFiles:[bundle]} = await build({
@@ -78,4 +78,45 @@ test('a different wall topology preserves the archive meshes',()=>{
   assert.equal(shell.geometry.index.count,3);
   assert.equal(lawn.material.name,'crystal · Planted embankment');
   assert.equal(scene.getObjectByName('Museum recessed garden façade'),undefined);
+});
+
+test('rich grounds follow the site geometry and remain lazy and reversible on Low',()=>{
+  const {scene,lawn,bank}=museum();
+  lawn.geometry = new PlaneGeometry(23,34).rotateX(-Math.PI/2).translate(1041,6.4,-2154);
+  const path = new Mesh(new PlaneGeometry(2.4,5).rotateX(-Math.PI/2).translate(1035,6.5,-2154),
+    new MeshStandardMaterial({name:'crystal · Ozark limestone'}));
+  path.userData.group='campus';
+  const north = new Mesh(new PlaneGeometry(21,28).rotateX(-Math.PI/2).translate(1032,13,-1953),
+    new MeshStandardMaterial({name:'Water tone 4'}));
+  north.userData.group='water';
+  scene.add(path,north);
+  const before=[path.geometry,bank.geometry,north.geometry];
+  prepareReplicaCrystalExteriors(scene,false);
+  assert.equal(scene.getObjectByName('Native tufted lawn edge groundcover'),undefined);
+  assert.equal(scene.getObjectByName('Limestone finish on mapped Crystal Bridges paths'),undefined);
+  const shader = {vertexShader:ShaderLib.standard.vertexShader,fragmentShader:ShaderLib.standard.fragmentShader,uniforms:{}};
+  lawn.material.onBeforeCompile(shader);
+  assert.equal(shader.uniforms.museumGardenDetail.value,0);
+  assert.match(shader.fragmentShader,/museumGardenDetail > \.5/);
+  assert.match(shader.fragmentShader,/float museumBed/);
+  setReplicaCrystalDetail(scene,true);
+  assert.equal(shader.uniforms.museumGardenDetail.value,1);
+  const paving=scene.getObjectByName('Limestone finish on mapped Crystal Bridges paths');
+  const flowers=scene.getObjectByName('Gold coreopsis in mapped lawn planting beds');
+  const sedges=scene.getObjectByName('Short sedge pockets at the museum waterline');
+  assert.ok(flowers.count>0&&sedges.count>0);
+  const position=paving.geometry.getAttribute('position');
+  for(let i=0;i<position.count;i++) assert.ok(Math.abs(position.getY(i)-6.527)<.001);
+  let stoneGroups=0;
+  scene.traverse(mesh=>{
+    if(mesh.name==='Limestone and river gravel at the museum waterline' && mesh.count>0) stoneGroups++;
+  });
+  assert.equal(stoneGroups,2);
+  assert.deepEqual([path.geometry,bank.geometry,north.geometry],before);
+  setReplicaCrystalDetail(scene,false);
+  assert.equal(shader.uniforms.museumGardenDetail.value,0);
+  assert.equal(paving.parent.visible,false);
+  setReplicaCrystalDetail(scene,true);
+  assert.equal(scene.getObjectByName(paving.name),paving);
+  assert.equal(paving.parent.visible,true);
 });

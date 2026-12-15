@@ -60,6 +60,14 @@ export class Peds {
   private routes:WalkerRoute[]=[];
   private replicaSupport?:ReplicaSupport;
   private takenWallets=0;
+  private off=false;
+  /** Co-op guest: the lobby host's puppets stand in for ambient walkers. Turning it off wakes them again. */
+  get ambientOff(){return this.off}
+  set ambientOff(on:boolean){
+    if(on===this.off)return;
+    this.off=on;
+    for(const p of this.list)p.active=!on&&!this.graph.replica;
+  }
   private readonly replicaWallets=new Map<string,number>();
   constructor(private graph:RoadGraph){for(let i=0;i<pedestrianCount;i++){this.list.push(new Ped(i));this.routes.push({l:graph.lanes[0],s:0,cross:0,side:1,retry:0})}this.reset(7,33)}
   setReplicaSupport(support:ReplicaSupport){this.replicaSupport=support}
@@ -226,7 +234,7 @@ export class Peds {
     if(moved){a.s=goal;p.yaw+=angleDelta(p.yaw,Math.atan2(dx,dz))*Math.min(1,dt*8)}
     p.animate(dt,moved?move/dt:0);
   }
-  update(dt:number,x:number,z:number,time:number,street?:StreetOptions){for(let i=0;i<this.list.length;i++){const p=this.list[i],a=this.routes[i];
+  update(dt:number,x:number,z:number,time:number,street?:StreetOptions){if(this.off)return;for(let i=0;i<this.list.length;i++){const p=this.list[i],a=this.routes[i];
     if(!a.l||a.l.replica?.resident===false||this.graph.replica&&!p.active||Math.hypot(p.x-x,p.z-z)>170){
       if(this.graph.replica){p.active=false;a.retry=Math.max(0,a.retry-dt);if(a.retry>0)continue}
       this.spawn(i,x,z);continue;

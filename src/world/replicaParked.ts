@@ -1,6 +1,7 @@
 import {Vehicle} from '../entities/vehicle';
 import type {Traffic} from '../systems/traffic';
 import type {BentonvilleStream} from './BentonvilleStream';
+import {setParkedVehicleBody} from './replicaParkedArtwork';
 
 export type ParkedSlice = {
   readonly tile:string;
@@ -92,6 +93,7 @@ export class ReplicaParkedFleet {
     this.release(slot);
     slot.source=actor;this.taken.add(actor.id);
     const vehicle=slot.vehicle.place('Courier',actor.x,actor.z,actor.yaw);
+    setParkedVehicleBody(vehicle,actor.id);
     vehicle.bodyHeight=stream.groundAt(actor.x,actor.z,actor.y+.35)??actor.y;
     vehicle.color=actor.color;
     return vehicle;
@@ -105,6 +107,7 @@ export class ReplicaParkedFleet {
     const source=slot.source;
     if(!source)return;
     slot.vehicle.active=false;slot.vehicle.occupied=false;slot.source=null;
+    setParkedVehicleBody(slot.vehicle);
     this.stream?.setParkedActorSuppressed(source.id,source.slices,false);
     this.taken.delete(source.id);
   }

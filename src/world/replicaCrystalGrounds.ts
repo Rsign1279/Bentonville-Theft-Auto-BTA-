@@ -1,0 +1,560 @@
+import {
+  BoxGeometry, BufferAttribute, BufferGeometry, Color, DataTexture, DoubleSide, Group, IcosahedronGeometry, InstancedMesh,
+  LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, MeshStandardMaterial, Quaternion, RepeatWrapping,
+  RGBAFormat, SRGBColorSpace, Vector3,
+} from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { isReplicaWaterSurface } from './replicaWaterOptics';
+
+const up = new Vector3(0,1,0);
+const riverBasins = new Set(['Water tone 4','Water tone 5','Water tone 6']);
+const plantingBeds = [
+  {a:[1037.2,-2163.1],b:[1038.6,-2147.6],width:1.12},
+  {a:[1039.3,-2144.1],b:[1045.2,-2139.4],width:1.28},
+  {a:[1040.9,-2231.1],b:[1052.8,-2223.3],width:1.06},
+] as const;
+const bedMasks = plantingBeds.map(({a,b,width}) =>
+  `museumBed(swardPoint, vec2(${a[0]},${a[1]}), vec2(${b[0]},${b[1]}), ${width})`).join(' + ');
+
+function sampleNoise(x: number, y: number) {
+  let n = Math.imul(x, 0x4e51d31b) ^ Math.imul(y, 0x6cd211ef);
+  n = Math.imul(n ^ (n >>> 16), 0x45d9f3b);
+  return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
+}
+
+function groundMap(kind:'meadow'|'stone') {
+  const size = 256, data = new Uint8Array(size * size * 4);
+  const tones = kind==='meadow' ? [131,149,91] : [180,167,143];
+  for (let y=0; y<size; y++) for (let x=0; x<size; x++) {
+    const at = (y * size + x) * 4;
+    const fibre = sampleNoise(x + Math.floor(y / 5), Math.floor(y / 3)) - .5;
+    const grain = sampleNoise(x, y) - .5;
+    const patch = sampleNoise(x >> 3, y >> 3) - .5;
+    const shading = grain*32 + fibre*38 + patch*14;
+    data[at] = tones[0] + shading;
+    data[at+1] = tones[1] + shading;
+    data[at+2] = tones[2] + shading * .8;
+    data[at+3] = 255;
+  }
+  const map = new DataTexture(data,size,size,RGBAFormat);
+  map.colorSpace = SRGBColorSpace;
+  map.wrapS = map.wrapT = RepeatWrapping;
+  map.generateMipmaps = true;
+  map.minFilter = LinearMipmapLinearFilter;
+  map.magFilter = LinearFilter;
+  map.anisotropy = 4;
+  map.needsUpdate = true;
+  return map;
+}
+
+const projectedPoint = 'varying vec2 swardPoint;';
+const projectedVertex = '#include <begin_vertex>\n swardPoint = (modelMatrix * vec4(position, 1.)).xz;';
+const surfaceNoise = `
+  float museumHash(vec2 cell) {
+    vec3 p=fract(cell.xyx*vec3(.1031,.1030,.0973));
+    p+=dot(p,p.yzx+33.33);
+    return fract((p.x+p.y)*p.z);
+  }
+  float museumVariation(vec2 p) {
+    vec2 i=floor(p), f=fract(p);
+    f=f*f*(3.-2.*f);
+    return mix(mix(museumHash(i),museumHash(i+vec2(1.,0.)),f.x),
+      mix(museumHash(i+vec2(0.,1.)),museumHash(i+1.),f.x),f.y);
+  }
+  float museumBed(vec2 p,vec2 a,vec2 b,float width) {
+    vec2 d=b-a;
+    float t=clamp(dot(p-a,d)/dot(d,d),0.,1.);
+    vec2 center=a+t*d+vec2(-d.y,d.x)*inversesqrt(dot(d,d))*(.31*sin(t*3.14159));
+    float sd=length(p-center)-width;
+    return 1.-smoothstep(-.24,.32,sd);
+  }
+`;
+
+function meadowMaterial(detail: {value:number}) {
+  const material = new MeshStandardMaterial({
+    name:'Museum garden fescue', map:groundMap('meadow'), roughness:.91, emissive:0x5a5038, emissiveIntensity:.16,
+  });
+  material.customProgramCacheKey = () => 'replica-museum-mapped-meadow';
+  material.onBeforeCompile = shader => {
+    shader.uniforms.museumGardenDetail = detail;
+    shader.vertexShader = projectedPoint + '\n' + shader.vertexShader.replace('#include <begin_vertex>',projectedVertex);
+    shader.fragmentShader = projectedPoint + '\nuniform float museumGardenDetail;\n' + surfaceNoise + shader.fragmentShader
+      .replace('#include <map_fragment>',`
+        vec2 lawn=mat2(.954,.30,-.30,.954)*swardPoint;
+        float foot=max(length(dFdx(lawn)),length(dFdy(lawn)));
+        vec3 cut=texture2D(map,lawn/2.43).rgb;
+        if(museumGardenDetail > .5) {
+          vec3 tuft=texture2D(map,mat2(.635,-.772,.772,.635)*lawn/1.38).rgb;
+          float drainage=museumVariation(swardPoint*.16);
+          float coarse=museumVariation(swardPoint*.058);
+          float tussock=museumVariation(swardPoint*.51);
+          float broad=museumVariation(swardPoint*.021+vec2(7.3,2.1));
+          float mixGrain=1.-smoothstep(.035,.31,foot);
+          // Warm sun-baked swales, cool shaded hollows and clover or thin patches stay readable from 120 m.
+          float dry=smoothstep(.34,.72,.46*coarse+.26*drainage+.14*tussock+.14*broad);
+          float shade=smoothstep(.56,.8,1.-.55*broad-.45*coarse);
+          vec3 turf=mix(vec3(.150,.270,.085),vec3(.400,.420,.125),dry);
+          turf=mix(turf,vec3(.095,.190,.075),shade*.7);
+          float clover=smoothstep(.66,.82,museumVariation(swardPoint*.33+vec2(3.1,9.7)));
+          turf=mix(turf,vec3(.225,.355,.105),clover*.55);
+          float thin=smoothstep(.78,.9,museumVariation(swardPoint*.12+vec2(11.,4.)));
+          turf=mix(turf,vec3(.360,.300,.150),thin*.5);
+          turf *= .84+.30*drainage+.26*tussock;
+          // Mown bands run in two directions, fading between large lawn panels.
+          vec2 bandA=mat2(.94,.34,-.34,.94)*swardPoint, bandB=mat2(.34,-.94,.94,.34)*swardPoint;
+          float panel=smoothstep(.42,.58,broad);
+          float bandPhase=mix(bandA.x,bandB.x,panel)/3.1;
+          float mown=abs(fract(bandPhase)-.5)*2.;
+          float bandSoft=max(fwidth(bandPhase)*3.,.04);
+          turf *= 1.+.2*(smoothstep(.5-bandSoft,.5+bandSoft,mown)-.5);
+          // Rank grass beside the museum ponds, darker and rougher than the mown lawn.
+          turf *= mix(vec3(1.),vec3(.78,.9,.72),smoothstep(.62,.84,museumVariation(swardPoint*.085+vec2(5.,1.))));
+          turf *= mix(vec3(1.),(cut*.52+tuft*.48)/vec3(.227,.301,.106),mixGrain*.62);
+          float bed=clamp(${bedMasks},0.,1.);
+          vec3 mulch=mix(vec3(.112,.073,.039),vec3(.217,.143,.076),tuft.r*2.);
+          diffuseColor.rgb*=mix(turf,mulch,bed);
+        } else {
+          diffuseColor.rgb*=mix(cut,vec3(.227,.301,.106),smoothstep(.024,.15,foot));
+        }`);
+  };
+  return material;
+}
+
+function pathMaterial() {
+  const material = new MeshStandardMaterial({
+    name:'Museum honed limestone paving', map:groundMap('stone'), roughness:.88, emissive:0x534a3e, emissiveIntensity:.12,
+  });
+  material.customProgramCacheKey = () => 'replica-museum-path-paving';
+  material.onBeforeCompile = shader => {
+    shader.vertexShader = projectedPoint + '\n' + shader.vertexShader.replace('#include <begin_vertex>',projectedVertex);
+    shader.fragmentShader = projectedPoint + '\n' + surfaceNoise + shader.fragmentShader
+      .replace('#include <map_fragment>',`
+        vec2 local=mat2(.984,.179,-.179,.984)*swardPoint;
+        float weather=museumVariation(local*.39);
+        vec2 slab=local/vec2(1.12,.67);
+        slab.x+=mod(floor(slab.y),2.)*.5;
+        vec2 fringe=min(fract(slab),1.-fract(slab));
+        vec2 width=fwidth(slab);
+        float gap=min(smoothstep(.018,.034+width.x,fringe.x),smoothstep(.022,.044+width.y,fringe.y));
+        float tone=.74+.26*museumHash(floor(slab))+.24*weather;
+        vec3 face=texture2D(map,local/2.11).rgb*vec3(1.10,1.05,.99);
+        diffuseColor.rgb*=face*tone*mix(.36,1.,max(gap,smoothstep(.06,.22,max(width.x,width.y))));
+      `);
+  };
+  return material;
+}
+
+type Face = [Vector3,Vector3,Vector3];
+
+function surfaceFaces(mesh: Mesh) {
+  const {geometry} = mesh;
+  const position = geometry.getAttribute('position'), index = geometry.index;
+  const points = Array.from({length:position.count},(_,i) =>
+    new Vector3().fromBufferAttribute(position,i).applyMatrix4(mesh.matrixWorld));
+  const faces: Face[] = [];
+  for (let i=0, count=index?.count ?? points.length; i+2<count; i+=3) {
+    faces.push([points[index?.getX(i) ?? i],points[index?.getX(i+1) ?? i+1],points[index?.getX(i+2) ?? i+2]]);
+  }
+  return faces;
+}
+
+function terrainHeight(faces: Face[], x: number,z: number) {
+  let result: number|undefined;
+  for (const [a,b,c] of faces) {
+    const bx=b.x-a.x,bz=b.z-a.z,cx=c.x-a.x,cz=c.z-a.z;
+    const area=bx*cz-bz*cx;
+    if (Math.abs(area)<.00001) continue;
+    const u=((x-a.x)*cz-(z-a.z)*cx)/area, v=(bx*(z-a.z)-bz*(x-a.x))/area;
+    if (u<0 || v<0 || u+v>1) continue;
+    const height=a.y+(b.y-a.y)*u+(c.y-a.y)*v;
+    result=result===undefined ? height : Math.max(height,result);
+  }
+  return result;
+}
+
+function gardenPath(source: Mesh) {
+  const first = new Vector3(), second = new Vector3(), normal = new Vector3();
+  return surfaceFaces(source).filter(([a,b,c]) => {
+    const x=(a.x+b.x+c.x)/3, y=(a.y+b.y+c.y)/3, z=(a.z+b.z+c.z)/3;
+    if (x<1025 || x>1096 || z< -2241 || z> -2118 || y>9.6 || y<3.15) return false;
+    return normal.crossVectors(first.subVectors(b,a),second.subVectors(c,a)).normalize().y>.81;
+  });
+}
+
+function refacePaths(faces: Face[]) {
+  if (!faces.length) return;
+  const points: number[] = [];
+  for (const face of faces) for (const point of face) points.push(point.x,point.y+.027,point.z);
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position',new BufferAttribute(Float32Array.from(points),3));
+  // The map shader projects in world space. The uv attribute keeps the standard map define active.
+  geometry.setAttribute('uv',new BufferAttribute(new Float32Array(faces.length*6),2));
+  geometry.computeVertexNormals();
+  const mesh = new Mesh(geometry,pathMaterial());
+  mesh.name = 'Limestone finish on mapped Crystal Bridges paths';
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+function plantedStems(bloom:boolean) {
+  const positions:number[] = [], colors:number[] = [];
+  for (let i=0; i<(bloom ? 5:8); i++) {
+    const theta=i*2.39996, ux=Math.cos(theta), uz=Math.sin(theta);
+    const height=.37+.31*sampleNoise(i,8), reach=.16+(i%3)*.082;
+    const thickness=bloom ? .026 : .054;
+    positions.push(0,0,0, ux*.56*reach-uz*thickness,height*.53,uz*.56*reach+ux*thickness,
+      ux*reach,height,uz*reach, 0,0,0, ux*reach,height,uz*reach,
+      ux*.56*reach+uz*thickness,height*.53,uz*.56*reach-ux*thickness);
+    const palette=[.41,.66,.81,.41,.81,.61];
+    for(const shade of palette) colors.push(shade*.53,shade,shade*.43);
+    if(!bloom) continue;
+    const headX=ux*reach, headZ=uz*reach;
+    for (let petal=0;petal<6;petal++) {
+      const angle=petal*Math.PI/3, radius=.054;
+      positions.push(headX,height-.003,headZ,
+        headX+Math.cos(angle)*radius,height+.012,headZ+Math.sin(angle)*radius,
+        headX+Math.cos(angle+.74)*radius,height+.018,headZ+Math.sin(angle+.74)*radius);
+      colors.push(.68,.30,.09,1,.87,.62,.91,.64,.34);
+    }
+  }
+  const geo=new BufferGeometry();
+  geo.setAttribute('position',new BufferAttribute(Float32Array.from(positions),3));
+  geo.setAttribute('color',new BufferAttribute(Float32Array.from(colors),3));
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function gardenPlantings(faces: Face[], paths: Face[]) {
+  if (!faces.length) return;
+  const material = new MeshStandardMaterial({color:0xffffff,vertexColors:true,side:DoubleSide,roughness:.94});
+  const grasses = new InstancedMesh(plantedStems(false),material,110);
+  grasses.name = 'Native tufted lawn edge groundcover';
+  const flowers = new InstancedMesh(plantedStems(true),material,38);
+  flowers.name = 'Gold coreopsis in mapped lawn planting beds';
+  const pos = new Vector3(), size = new Vector3(), rotation = new Quaternion(), matrix = new Matrix4(), tint=new Color();
+  const caps = [grasses.count,flowers.count], counts = [0,0];
+  for (const [bedIndex,{a:[ax,az],b:[bx,bz],width}] of plantingBeds.entries()) {
+    const length=Math.hypot(bx-ax,bz-az);
+    const nx=(az-bz)/length,nz=(bx-ax)/length;
+    for (let i=0, steps=Math.ceil(length/.28);i<steps;i++) {
+      const seed=sampleNoise(i,bedIndex+73), spread=(seed-.5)*width*1.7;
+      const t=(i+.5)/steps, bend=spread+.31*Math.sin(t*Math.PI);
+      const x=ax+(bx-ax)*t+nx*bend,z=az+(bz-az)*t+nz*bend;
+      const y=terrainHeight(faces,x,z), walkway=terrainHeight(paths,x,z);
+      if (y===undefined || (walkway!==undefined && walkway>=y-.02)) continue;
+      const slot=seed>.78 ? 1 : 0, plants=slot ? flowers : grasses;
+      if (counts[slot]>=caps[slot]) continue;
+      const variation=.49+seed*.72;
+      pos.set(x,y-.025,z);
+      rotation.setFromAxisAngle(up,seed*Math.PI*2);
+      size.set(variation*1.22,.65+seed*.62,variation);
+      plants.setMatrixAt(counts[slot],matrix.compose(pos,rotation,size));
+      plants.setColorAt(counts[slot]++,tint.setHex(slot ? 0xe5c987 : seed < .43 ? 0x9eaf6e : 0x6d8e52));
+    }
+  }
+  const group = new Group();
+  for (const [i,plant] of [grasses,flowers].entries()) {
+    plant.count=counts[i];
+    plant.receiveShadow=true;
+    if(plant.count) plant.computeBoundingSphere();
+    group.add(plant);
+  }
+  return group;
+}
+
+/** Boundary edges of the surveyed path triangles, used to give walks a visible curb line. */
+export function pathEdgeStrips(paths: Face[], width=.17) {
+  const positions:number[]=[], colors:number[]=[];
+  const dir=new Vector3(), tint=new Color();
+  for(const {a,b,inner} of shoreEdges(paths)) {
+    const length=Math.hypot(b.x-a.x,b.z-a.z);
+    if(length<.3) continue;
+    dir.set(b.x-a.x,0,b.z-a.z).divideScalar(length);
+    let nx=-dir.z,nz=dir.x;
+    if((inner.x-a.x)*nx+(inner.z-a.z)*nz>0){nx=-nx;nz=-nz;}
+    const shade=.8+.35*sampleNoise(Math.floor(a.x*1.3),Math.floor(a.z*1.3));
+    tint.setHex(0xcfc7b2).multiplyScalar(shade);
+    const y=.035;
+    const q=[[a.x,a.y,a.z],[b.x,b.y,b.z],[b.x+nx*width,b.y,b.z+nz*width],[a.x+nx*width,a.y,a.z+nz*width]];
+    for(const i of [0,1,2,0,2,3]){
+      positions.push(q[i][0],q[i][1]+y,q[i][2]);
+      colors.push(tint.r,tint.g,tint.b);
+    }
+  }
+  return {positions,colors};
+}
+
+function benchGeometry() {
+  const part=(w:number,h:number,d:number,x:number,y:number,z:number,rgb:number[])=>{
+    const g=new BoxGeometry(w,h,d).toNonIndexed();
+    g.translate(x,y,z);
+    g.setAttribute('color',new BufferAttribute(Float32Array.from({length:g.getAttribute('position').count*3},(_,i)=>rgb[i%3]),3));
+    return g;
+  };
+  const wood=[.55,.36,.2], steel=[.18,.19,.2];
+  return mergeGeometries([
+    part(1.9,.07,.5,0,.46,0,wood), part(1.9,.4,.06,0,.75,-.24,wood),
+    part(.07,.46,.5,-.82,.23,0,steel), part(.07,.46,.5,.82,.23,0,steel),
+  ])!;
+}
+
+function pickLawnSpots(lawn: Face[], paths: Face[], count: number, seedBase: number, bounds=[1025,1096,-2241,-2118]) {
+  const spots:{x:number;y:number;z:number;seed:number}[]=[];
+  for(let i=0;i<count*14 && spots.length<count;i++) {
+    const u=sampleNoise(i,seedBase), v=sampleNoise(i+9157,seedBase+5);
+    const x=bounds[0]+u*(bounds[1]-bounds[0]), z=bounds[2]+v*(bounds[3]-bounds[2]);
+    const y=terrainHeight(lawn,x,z);
+    if(y===undefined || y>9.6 || y<3.15) continue;
+    const walk=terrainHeight(paths,x,z);
+    if(walk!==undefined && walk>=y-.05) continue;
+    // Keep spots clear of nearby path centre-lines.
+    if([[.9,0],[-.9,0],[0,.9],[0,-.9]].some(([ox,oz])=>terrainHeight(paths,x+ox,z+oz)!==undefined)) continue;
+    spots.push({x,y,z,seed:sampleNoise(i,seedBase+11)});
+  }
+  return spots;
+}
+
+function lawnFurniture(lawn: Face[], paths: Face[]) {
+  const group=new Group();
+  const matrix=new Matrix4(),pos=new Vector3(),size=new Vector3(),rotation=new Quaternion(),tint=new Color();
+  const boulderSpots=pickLawnSpots(lawn,paths,70,401);
+  const boulders=new InstancedMesh(new IcosahedronGeometry(1,1),new MeshStandardMaterial({roughness:.93,flatShading:true}),boulderSpots.length*2);
+  boulders.name='Limestone boulders scattered on the museum lawn';
+  let n=0;
+  for(const {x,y,z,seed} of boulderSpots) {
+    const r=.45+seed*.7;
+    for(let j=0;j<(seed>.45?2:1);j++) {
+      const rr=j?r*.55:r, ox=j?r*.95:0;
+      pos.set(x+ox,y+rr*.12,z+(j?r*.3:0));
+      rotation.setFromAxisAngle(up,seed*7+j);
+      size.set(rr*1.3,rr*.62,rr);
+      boulders.setMatrixAt(n,matrix.compose(pos,rotation,size));
+      boulders.setColorAt(n++,tint.setHex(seed>.5?0xbdb199:0x8d8272).multiplyScalar(.9+seed*.2));
+    }
+  }
+  boulders.count=n;
+  // Grass and flower clumps clustered around a handful of centres, enlarged to read from a distance.
+  const centres=pickLawnSpots(lawn,paths,16,977);
+  const clumpGrass=new InstancedMesh(plantedStems(false),new MeshStandardMaterial({color:0xffffff,vertexColors:true,side:DoubleSide,roughness:.94}),centres.length*12);
+  clumpGrass.name='Ornamental grass clumps on the museum lawn';
+  const clumpBloom=new InstancedMesh(plantedStems(true),clumpGrass.material,centres.length*5);
+  clumpBloom.name='Perennial colour clumps on the museum lawn';
+  let g=0,b=0;
+  for(const {x,y,z,seed} of centres) for(let i=0;i<14;i++) {
+    const k=sampleNoise(i,Math.floor(seed*1e4)), a=k*Math.PI*2, d=Math.sqrt(sampleNoise(i+40,Math.floor(seed*1e4)))*1.6;
+    const px=x+Math.cos(a)*d, pz=z+Math.sin(a)*d;
+    const py=terrainHeight(lawn,px,pz);
+    if(py===undefined || terrainHeight(paths,px,pz)!==undefined) continue;
+    const bloom=i%3===0, mesh=bloom?clumpBloom:clumpGrass;
+    const slot=bloom?b:g;
+    if(slot>=mesh.count) continue;
+    pos.set(px,py-.02,pz);
+    rotation.setFromAxisAngle(up,k*9);
+    const s=1.5+k*1.1;
+    size.set(s,s*(1.1+k*.5),s);
+    mesh.setMatrixAt(slot,matrix.compose(pos,rotation,size));
+    mesh.setColorAt(slot,tint.setHex(bloom ? [0xe7b84a,0xd77a9a,0xb58ad8][Math.min(2,Math.floor(k*3))] : k<.4 ? 0xb4b878 : 0x7b9a56));
+    if(bloom) b++; else g++;
+  }
+  clumpGrass.count=g; clumpBloom.count=b;
+  for(const mesh of [boulders,clumpGrass,clumpBloom]) {
+    mesh.receiveShadow=true;
+    if(mesh.count) mesh.computeBoundingSphere();
+    group.add(mesh);
+  }
+  return group;
+}
+
+function pathFurniture(paths: Face[], lawn: Face[]) {
+  const group=new Group();
+  const strip=pathEdgeStrips(paths);
+  if(strip.positions.length) {
+    const geo=new BufferGeometry();
+    geo.setAttribute('position',new BufferAttribute(Float32Array.from(strip.positions),3));
+    geo.setAttribute('color',new BufferAttribute(Float32Array.from(strip.colors),3));
+    geo.computeVertexNormals();
+    const edge=new Mesh(geo,new MeshStandardMaterial({vertexColors:true,roughness:.9,side:DoubleSide,polygonOffset:true,polygonOffsetFactor:-.6,polygonOffsetUnits:-1}));
+    edge.name='Limestone curb lines along the museum walks';
+    edge.receiveShadow=true;
+    group.add(edge);
+  }
+  // A few timber benches facing the long straight path edges.
+  const benches=new InstancedMesh(benchGeometry(),new MeshStandardMaterial({vertexColors:true,roughness:.8}),8);
+  benches.name='Park benches beside the museum walks';
+  const matrix=new Matrix4(),pos=new Vector3(),rotation=new Quaternion(),size=new Vector3(1,1,1);
+  let n=0;
+  const used:Vector3[]=[];
+  for(const {a,b,inner} of shoreEdges(paths)) {
+    if(n>=benches.count) break;
+    const length=Math.hypot(b.x-a.x,b.z-a.z);
+    if(length<3.5) continue;
+    const mx=(a.x+b.x)/2,mz=(a.z+b.z)/2;
+    if(sampleNoise(Math.floor(mx),Math.floor(mz))>.12) continue;
+    if(used.some(p=>Math.hypot(p.x-mx,p.z-mz)<14)) continue;
+    let nx=-(b.z-a.z)/length,nz=(b.x-a.x)/length;
+    if((inner.x-a.x)*nx+(inner.z-a.z)*nz>0){nx=-nx;nz=-nz;}
+    const px=mx+nx*.7,pz=mz+nz*.7,py=terrainHeight(lawn,px,pz);
+    if(py===undefined || terrainHeight(paths,px,pz)!==undefined) continue;
+    pos.set(px,py,pz);
+    rotation.setFromAxisAngle(up,Math.atan2(-nx,-nz));
+    benches.setMatrixAt(n++,matrix.compose(pos,rotation,size));
+    used.push(pos.clone());
+  }
+  benches.count=n;
+  benches.castShadow=benches.receiveShadow=true;
+  if(n) {benches.computeBoundingSphere(); group.add(benches);}
+  return group;
+}
+
+function shoreEdges(faces: Face[]) {
+  const edges = new Map<string,{a:Vector3;b:Vector3;inner:Vector3;count:number}>();
+  const key = (p:Vector3) => Math.round(p.x*40)+':'+Math.round(p.z*40);
+  for(const face of faces) for(let i=0;i<3;i++) {
+    const a=face[i], b=face[(i+1)%3], ka=key(a),kb=key(b);
+    const id=ka<kb ? ka+' '+kb : kb+' '+ka;
+    const found=edges.get(id);
+    if(found) found.count++;
+    else edges.set(id,{a,b,inner:face[(i+2)%3],count:1});
+  }
+  return [...edges.values()].filter(({count})=>count===1);
+}
+
+function shoreline(source: Mesh) {
+  const stones = new InstancedMesh(new IcosahedronGeometry(1,1), new MeshStandardMaterial({roughness:.92,flatShading:true}),520);
+  stones.name = 'Limestone and river gravel at the museum waterline';
+  const reeds = new InstancedMesh(plantedStems(false), new MeshStandardMaterial({
+    roughness:.94,side:DoubleSide,vertexColors:true,
+  }),360);
+  reeds.name = 'Short sedge pockets at the museum waterline';
+  const gravelVertices:number[] = [], gravelColors:number[] = [];
+  const matrix = new Matrix4(), pos=new Vector3(), size=new Vector3(), rotation=new Quaternion(), color=new Color();
+  const coast=new Vector3(), inner=new Vector3(), sample=new Vector3(), dx=new Vector3();
+  let stoneCount=0, reedCount=0;
+  function gravelVertex(point: Vector3, tint: number, seed:number) {
+    gravelVertices.push(point.x,point.y+.027,point.z);
+    color.setHex(tint).multiplyScalar(.82+seed*.32).toArray(gravelColors,gravelColors.length);
+  }
+  for (const {a,b,inner:c} of shoreEdges(surfaceFaces(source))) {
+    const length=Math.hypot(a.x-b.x,a.z-b.z);
+    if (length<.68) continue;
+    dx.subVectors(b,a);
+    const cross=((c.x-a.x)*dx.z-(c.z-a.z)*dx.x)/length;
+    if(Math.abs(cross)<.14) continue;
+    const segments=Math.max(1,Math.ceil(length/.95));
+    for(let i=0;i<segments;i++) {
+      const t0=i/segments,t1=(i+1)/segments;
+      sample.lerpVectors(a,b,(t0+t1)*.5);
+      // Use only campus water near the museums, and leave crossings and narrow connectors open.
+      if(sample.z< -2189 || sample.z> -1911 || sample.x<974 || sample.x>1084) continue;
+      if((sample.z< -2176 && sample.x>1045 && sample.x<1071) ||
+         (sample.z> -2153 && sample.z< -2117 && sample.x>1045 && sample.x<1064)) continue;
+      const seed=sampleNoise(Math.floor(sample.x*1.95),Math.floor(sample.z*1.95));
+      const patches=sampleNoise(Math.floor(sample.x/5),Math.floor(sample.z/6));
+      if (patches<.19 || seed<.15) continue;
+      const inland=Math.min(.46,(.65+patches*1.16)/Math.abs(cross));
+      coast.lerpVectors(a,b,t0+.07/segments); inner.copy(coast).lerp(c,inland);
+      gravelVertex(coast,0x6a604c,seed);
+      gravelVertex(inner,0xb6a888,seed*.6);
+      coast.lerpVectors(a,b,t1-.07/segments); inner.copy(coast).lerp(c,inland*.75);
+      gravelVertex(inner,0xa89a7c,patches);
+      gravelVertex(coast,0x6a604c,patches);
+      // Two triangles share the outer start and inner end.
+      for (const data of [gravelVertices,gravelColors]) {
+        const base=data.length-12;
+        data.push(data[base],data[base+1],data[base+2],data[base+6],data[base+7],data[base+8]);
+      }
+      const radius=.4+seed*(patches>.53 ? 1.05 : .55);
+      const landward=Math.min(.18,.44/Math.abs(cross));
+      pos.copy(sample).lerp(c,landward*(.42+seed*.58));
+      pos.y+=.09;
+      rotation.setFromAxisAngle(up,seed*Math.PI*2);
+      size.set(radius*1.32,radius*(.52+patches*.35),radius*.90);
+      if(stoneCount<stones.count) {
+        stones.setMatrixAt(stoneCount,matrix.compose(pos,rotation,size));
+        stones.setColorAt(stoneCount++,color.setHex(seed>.52 ? 0xb1a48c : 0x857968).multiplyScalar(.83+patches*.24));
+      }
+      // Riprap clusters: two smaller companions tumbled beside the main boulder.
+      if(patches>.4) for(let j=0;j<2 && stoneCount<stones.count;j++) {
+        const k=sampleNoise(Math.floor(sample.x*7.1)+j,Math.floor(sample.z*7.1)), r=radius*(.38+k*.3);
+        const along=(j?1:-1)*(radius*.9+r)/length;
+        pos.copy(sample).addScaledVector(dx,along).lerp(c,landward*(.3+k*.7));
+        pos.y+=.05+r*.2;
+        rotation.setFromAxisAngle(up,k*6.1);
+        size.set(r*1.3,r*(.6+k*.3),r*.95);
+        stones.setMatrixAt(stoneCount,matrix.compose(pos,rotation,size));
+        stones.setColorAt(stoneCount++,color.setHex(k>.5 ? 0xc2b69c : 0x756a5a).multiplyScalar(.85+k*.25));
+      }
+      if(patches>.46 && seed>.36 && reedCount+2<=reeds.count) for(let j=0;j<2;j++) {
+        pos.copy(sample).lerp(c,landward*(.24+j*.35));
+        pos.y+=.10;
+        rotation.setFromAxisAngle(up,j+seed*6.2);
+        size.set(1.5+seed*.9,2.3+patches*1.5,1.5);
+        reeds.setMatrixAt(reedCount,matrix.compose(pos,rotation,size));
+        reeds.setColorAt(reedCount++,color.setHex(j===0 ? 0x6f8a4c : seed>.6 ? 0xb59a58 : 0x9ea46c));
+      }
+    }
+  }
+  let gravel: Mesh|undefined;
+  if (gravelVertices.length) {
+    const geometry=new BufferGeometry();
+    geometry.setAttribute('position',new BufferAttribute(Float32Array.from(gravelVertices),3));
+    geometry.setAttribute('color',new BufferAttribute(Float32Array.from(gravelColors),3));
+    geometry.computeVertexNormals();
+    gravel=new Mesh(geometry,new MeshStandardMaterial({
+      vertexColors:true,roughness:1,side:DoubleSide,polygonOffset:true,polygonOffsetFactor:-.4,polygonOffsetUnits:-1,
+    }));
+    gravel.name='Irregular gravel shelves along the mapped museum basins';
+    gravel.receiveShadow=true;
+  }
+  stones.count=stoneCount;
+  reeds.count=reedCount;
+  const group = new Group();
+  for (const mesh of [stones,reeds]) {
+    mesh.receiveShadow=true;
+    if(mesh.count) mesh.computeBoundingSphere();
+    group.add(mesh);
+  }
+  if(gravel) group.add(gravel);
+  return group;
+}
+
+/** Retain the fitted lawn, paths and water polygons while adding readable finishes. */
+export function registerReplicaCrystalGrounds(scene:Group, accents:Group) {
+  const detail={value:0}, water:Mesh[]=[], lawns:Mesh[]=[], walks:Mesh[]=[];
+  const unused = new Set<MeshStandardMaterial>();
+  let grass:MeshStandardMaterial|undefined;
+  scene.traverse(object=>{
+    if (!(object instanceof Mesh) || !(object.material instanceof MeshStandardMaterial)) return;
+    const name=object.material.name;
+    if(isReplicaWaterSurface(object) && riverBasins.has(name)) water.push(object);
+    if(object.userData.group!=='campus') return;
+    if(name==='crystal · Planted embankment') {
+      unused.add(object.material);
+      object.material=grass ??= meadowMaterial(detail);
+      lawns.push(object);
+    }
+    if(name==='crystal · Gallery concrete'||name==='crystal · Ozark limestone') walks.push(object);
+  });
+  scene.traverse(object=>{if(object instanceof Mesh && object.material instanceof MeshStandardMaterial) unused.delete(object.material)});
+  for(const material of unused) material.dispose();
+  // Capture the surveyed path triangles before scenery batching moves or disposes their source meshes.
+  const paths=walks.flatMap(gardenPath);
+  let prepared=false;
+  return (detailed:boolean) => {
+    detail.value=detailed ? 1 : 0;
+    if(detailed && !prepared) {
+      prepared=true;
+      for(const source of water) accents.add(shoreline(source));
+      const path=refacePaths(paths);
+      if(path) accents.add(path);
+      const lawnFaces=lawns.flatMap(surfaceFaces);
+      const beds=gardenPlantings(lawnFaces,paths);
+      if(beds) accents.add(beds);
+      if(lawnFaces.length) {
+        accents.add(lawnFurniture(lawnFaces,paths));
+        if(paths.length) accents.add(pathFurniture(paths,lawnFaces));
+      }
+    }
+    accents.visible=detailed;
+  };
+}

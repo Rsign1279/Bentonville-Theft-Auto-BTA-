@@ -1,3 +1,4 @@
+import {CHAPTER_HOOK_IDS, sanitizeHookIds} from './chapterHooks';
 import {DETOUR_DIALOGUE} from './dialogue';
 import {DETOUR_MISSIONS, DETOUR_STORIES} from './missions';
 import {DETOUR_PLACES, type DetourMap} from './places';
@@ -46,7 +47,7 @@ export function freshDetour(story: DetourStoryId = 'detour', map?: DetourMap): D
     active: mission.lead, companion: 'stay', day: mission.day, hour: mission.hour,
     leads: roles({x: garage.x, z: garage.z, yaw: 0, health: 100, inVan: false},
       {x: garage.x + 4, z: garage.z, yaw: 0, health: 100, inVan: false}),
-    trust: 50, recognition: 0, flags: [], ending: '', timer: 0, elapsed: 0, vanAway: 0, tailTime: 0,
+    trust: 50, recognition: 0, flags: [], ending: '', timer: 0, elapsed: 0, vanAway: 0, tailTime: 0, hooks: [],
     van: {x: bay.x, z: bay.z, yaw: bay.yaw ?? 0, condition: 100, lost: false, kind: 'none'},
   };
 }
@@ -92,6 +93,8 @@ export function decodeDetour(value: unknown, fallbackStory: DetourStoryId = 'det
     ending: data.ending === 'keys' || data.ending === 'bill' ? data.ending : '',
     timer: running ? number(data.timer, step?.timer ?? (step?.kind === 'beat' ? step.seconds : 0), 0, 900) : 0,
     elapsed: number(data.elapsed, 0, 0, 1e12), vanAway: number(data.vanAway, 0, 0, 60), tailTime: number(data.tailTime, 0, 0, 900),
+    // Older finished saves predate hooks, so finishing mission 9 unlocks them all.
+    hooks: story === 'detour' && missionIndex >= 9 ? [...CHAPTER_HOOK_IDS] : sanitizeHookIds(data.hooks),
   };
 }
 

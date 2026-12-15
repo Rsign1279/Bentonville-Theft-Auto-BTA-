@@ -1,6 +1,6 @@
 import { BufferGeometry, Color, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, Vector3 } from 'three';
 import type { Door } from './BentonvilleStream';
-import { ResidentialFronts, homeStyles, residentialGarage, type HomeEdge } from './replicaResidentialFronts';
+import { ResidentialFronts, homeStyle, residentialGarage, type HomeEdge } from './replicaResidentialFronts';
 
 export type ReplicaRoofCollision = { points: Float32Array; faces: Uint32Array };
 
@@ -257,7 +257,7 @@ function rectangularRoof(builder:RoofGeometry,trim:RoofGeometry,site:Footprint,d
     footprint.some(({u,v})=>Math.min(u-u0,u1-u)>.66||Math.min(v-v0,v1-v)>.66))return false;
   const room=sites.every(other=>other===site||Math.abs(other.base-site.base)>3||
     other.x1<site.x0-.7||other.x0>site.x1+.7||other.z1<site.z0-.7||other.z0>site.z1+.7);
-  const style=homeStyles[door.id%homeStyles.length];
+  const style=homeStyle(door);
   const overhang=room?style.eave:.02;
   const low=site.base+.02;
   const high=low+Math.min(3.7,span*style.pitch*.5);
@@ -365,7 +365,7 @@ function addPorchCover(builder:RoofGeometry,trim:RoofGeometry,site:Footprint,doo
   const [x,y,z]=door.point;
   const [nx,nz]=door.normal;
   const tangent={x:-nz,z:nx};
-  const style=homeStyles[door.id%homeStyles.length];
+  const style=homeStyle(door);
   if(site.base-y<2.84||style.hip>0&&door.id%3===0)return;
   const half=Math.max(1.17,door.width*.71);
   const width=half+.20;

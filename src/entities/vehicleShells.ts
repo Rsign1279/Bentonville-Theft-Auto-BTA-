@@ -154,8 +154,10 @@ function insetWindow(mesh:ShellMesh, surface:Surface, columns:number, rows:numbe
   mesh.strip((u,v)=>surface(...glass(u,v)),columns,rows,1,reverse,(u,v)=>normal(...glass(u,v)));
 }
 
-function cabin(mesh: ShellMesh, kind:VehicleShellKind, compact=false, curb=false) {
-  const {width,roof,belt,front,rear,screen,deck}=bodyStyles[kind];
+function cabin(mesh: ShellMesh, kind:VehicleShellKind, compact=false, curb=false, shortCab=false) {
+  const {width,roof,belt,front,screen}=bodyStyles[kind];
+  const rear=shortCab?-.50:bodyStyles[kind].rear;
+  const deck=shortCab?-.73:bodyStyles[kind].deck;
   const {camber,roofWidth}=hood[kind];
   const half=width*.5;
   const rearDoor=kind==='Wagon'?.536:.45;
@@ -218,6 +220,14 @@ export function createCurbVehicleShell(kind:VehicleShellKind) {
   const mesh=new ShellMesh();
   body(mesh,kind,true,true);
   cabin(mesh,kind,true,true);
+  return mesh.finish();
+}
+
+/** An open utility bed retains its short cab when the full parked model is out of range. */
+export function createCompactPickupShell(curb:boolean) {
+  const mesh=new ShellMesh();
+  body(mesh,'Wagon',true,curb);
+  cabin(mesh,'Wagon',true,curb,true);
   return mesh.finish();
 }
 

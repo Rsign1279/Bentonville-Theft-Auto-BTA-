@@ -1,6 +1,6 @@
 # Bentonville replica integration
 
-The replica uses the original world coordinates of the pinned Pass 6 archive. Run the local staging steps, then select **Settings → World map → Bentonville replica** or open `/?map=replica`. The original world remains the public default. [Package setup, version and source rights](REPLICA-PACKAGE.md)
+The replica uses the original world coordinates of the pinned Pass 6 archive. Run the local staging steps, then select **Settings → World map → Bentonville replica** or open `/?map=replica`. The replica is the default world whenever the verified package is staged and loadable; the original world is the automatic fallback and the public default (the archive is never published). See [parity](REPLICA-PARITY.md). [Package setup, version and source rights](REPLICA-PACKAGE.md)
 
 ## World and gameplay
 

@@ -3,11 +3,14 @@ import {
   type WebGLProgramParametersWithUniforms,
 } from 'three';
 import type { Door } from './BentonvilleStream';
+import { planReplicaRoofStructures, type RoofBox } from './replicaRoofStructures';
 
 type Face = { corners: readonly [number, number, number]; area: number; slope: number };
 type Edge = { a:number; b:number; inside:number; length:number; count:number };
-type Roof = { center:Vector3; area:number; slope:number; seed:number; angle:number; faces:Face[];
-  edges:Edge[]; points:Vector3[]; width:number; depth:number; span:number; finish:RoofFinish; preserve:boolean; market:boolean };
+export type ReplicaRoof = { center:Vector3; area:number; slope:number; seed:number; angle:number; faces:Face[];
+  edges:Edge[]; points:Vector3[]; width:number; depth:number; span:number; finish:RoofFinish; preserve:boolean; market:boolean;
+  group:string };
+type Roof = ReplicaRoof;
 type RoofFinish = 1|2|3|4|5;
 type RoofHint = 'shingles'|'gravel'|'copper'|'reflective'|'market';
 
@@ -30,7 +33,7 @@ function roofFinish(area:number,slope:number,seed:number,hint?:RoofHint):RoofFin
   return pick<.30?2:pick<.65?3:pick<.90?4:5;
 }
 
-export function describeReplicaRoofs(mesh:Mesh, retain=true,hint?:RoofHint):Roof[]{
+export function describeReplicaRoofs(mesh:Mesh, retain=true,hint?:RoofHint,facadeGrid=false):Roof[]{
   const known=pieces.get(mesh);
   if(known)return known;
   const {geometry}=mesh, position=geometry.getAttribute('position'), index=geometry.index;
@@ -126,14 +129,23 @@ export function describeReplicaRoofs(mesh:Mesh, retain=true,hint?:RoofHint):Roof
       finishesByPoint.set(id,design);
       if(outline)boundsByPoint.set(id,outline);
     }
-    roofs.push({center,area,slope,seed,angle,faces:island,edges,points,width:maxX-minX,depth:maxZ-minZ,span:maxY-minY,finish,preserve,market});
+    roofs.push({center,area,slope,seed,angle,faces:island,edges,points,width:maxX-minX,depth:maxZ-minZ,
+      span:maxY-minY,finish,preserve,market,group:mesh.userData.group??''});
+  }
+  const columnKey=(point:Vector3)=>Math.round(point.x*100)+':'+Math.round(point.z*100);
+  const roofColumns=new Map<string,number>();
+  if(facadeGrid)for(const id of profilesByPoint.keys()){
+    const key=columnKey(points[id]),previous=roofColumns.get(key);
+    if(previous===undefined||points[previous].y<points[id].y)roofColumns.set(key,id);
   }
   for(let i=0;i<pointIds.length;i++){
-    const values=profilesByPoint.get(pointIds[i]);
+    const original=pointIds[i];
+    const source=facadeGrid&&!profilesByPoint.has(original)?roofColumns.get(columnKey(points[original]))??original:original;
+    const values=profilesByPoint.get(source);
     if(values)profiles.set(values,i*4);
-    const design=finishesByPoint.get(pointIds[i]);
+    const design=finishesByPoint.get(source);
     if(design)finishes.set(design,i*4);
-    const outline=boundsByPoint.get(pointIds[i]);
+    const outline=boundsByPoint.get(original);
     if(outline)bounds.set(outline,i*4);
   }
   geometry.setAttribute(roofProfileAttribute,new Float32BufferAttribute(profiles,4));
@@ -227,8 +239,10 @@ export function finishRoofProgram(shader:WebGLProgramParametersWithUniforms,far:
           float standingSeam = replicaRoofSeam(steelCourse,.082,roofPixel.y*.62);
           float raisedLip = replicaRoofSeam(steelCourse+.09,.030,roofPixel.y*.62);
           float runout = replicaRoofMottle(vec2(roofMeters.x*.049,roofMeters.y*.58)+17.43)-.5;
-          vec3 coatedSteel = vec3(.61,.634,.629) * (1.0-standingSeam*.34+raisedLip*.13+runout*.22);
-          roofColor = mix(roofColor,coatedSteel,.88);
+          vec3 coatedSteel = mix(vec3(.48,.528,.533),vec3(.68,.677,.623),
+            smoothstep(.18,.84,replicaRoofMottle(vec2(roofMeters.x*.082,roofMeters.y*.046)+63.0)));
+          coatedSteel *= 1.0-standingSeam*.42+raisedLip*.16+runout*.31;
+          roofColor = mix(roofColor,coatedSteel,.95);
           roofRoughness = .64+roofWear*.14;
         }
       } else if (roofFamily < 4.5) {
@@ -256,15 +270,46 @@ export function finishRoofProgram(shader:WebGLProgramParametersWithUniforms,far:
         roofColor = mix(roofColor,roofColor*.65+vec3(.075,.080,.074),flashing*.83);
         roofColor *= 1.0-apron*.28;
       }
+      // Long drainage runs and resurfaced bays remain visible at flight height.
+      if (roofFamily > 1.5 && vReplicaRoofProfile.w > .968 && vReplicaRoofFinish.w < .5) {
+        vec2 repairCourse = roofMeters/vec2(6.4+colorAge*4.1,4.2+roofSeed*1.9);
+        repairCourse.x += mod(floor(repairCourse.y),2.0)*.5;
+        vec2 repairCell = floor(repairCourse);
+        vec2 repaired = abs(fract(repairCourse)-.5);
+        float seam = max(repaired.x,repaired.y);
+        float repair = (1.0-smoothstep(.46,.51,seam)) * step(.69,replicaRoofHash(repairCell+roofSeed*59.0));
+        float courses = replicaRoofSeam(repairCourse.y,.031,roofPixel.y/(4.2+roofSeed*1.9));
+        vec3 topCoat = mix(roofColor*.70,roofColor*1.20+vec3(.010,.009,.006),step(.48,colorAge));
+        roofColor = mix(roofColor,topCoat,repair*.78) * (1.0-courses*.14);
+      }
       diffuseColor.rgb = mix(diffuseColor.rgb,roofColor,roofMask*${far?'1.0':'.93'});
-    }`).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+    }
+    ${far?`if (upward < .25) {
+      vec3 wallDirection = normalize(roofFace);
+      vec2 localWall = vReplicaMassingPosition.xz - vReplicaRoofFinish.xy;
+      float frontage = abs(wallDirection.x)>abs(wallDirection.z)?localWall.y:localWall.x;
+      float blockStyle = vReplicaRoofProfile.x;
+      vec2 facadeAxis = vec2(frontage / (3.45 + .55*blockStyle),vReplicaMassingPosition.y / (3.05 + .42*blockStyle));
+      vec2 facadeFootprint = fwidth(facadeAxis);
+      vec2 bay = abs(fract(facadeAxis)-vec2(.5,.48));
+      vec2 window = 1.0-smoothstep(vec2(.18,.23),vec2(.26,.27)+facadeFootprint*.35,bay);
+      float pane = window.x * window.y * (1.0-smoothstep(.16,.54,max(facadeFootprint.x,facadeFootprint.y)));
+      float tint = replicaRoofHash(floor(facadeAxis)+vec2(blockStyle*89.0,0.0));
+      float head = replicaRoofSeam(facadeAxis.y+.29,.045,facadeFootprint.y);
+      vec3 shadedGlass=mix(vec3(.055,.073,.089),vec3(.137,.183,.211),tint);
+      float facadeStrength = 1.0-smoothstep(.20,.64,normalize(cameraPosition-vReplicaMassingPosition).y);
+      diffuseColor.rgb = mix(diffuseColor.rgb,shadedGlass,pane*(.42+.37*facadeStrength));
+      diffuseColor.rgb *= 1.0-head*.15;
+    }`:''}`).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
     roughnessFactor = mix(roughnessFactor,roofRoughness,roofMask);`)
     .replace('#include <metalnessmap_fragment>',`#include <metalnessmap_fragment>
     metalnessFactor = mix(metalnessFactor,step(4.5,roofFamily)*.24,roofMask);`);
 }
 
-type Box = { x:number; y:number; z:number; width:number; height:number; depth:number; angle:number; color:number; rise?:number };
+type Box = RoofBox;
 const boxBudget=352;
+const structureBudget=260;
+const compactStructureBudget=72;
 const boxFaces=[
   [0,1,2,3,.68],[4,7,6,5,1],[0,4,5,1,.83],[1,5,6,2,.73],[2,6,7,3,.87],[3,7,4,0,.78],
 ] as const;
@@ -293,6 +338,48 @@ export function showRoofEquipment(scene:Group, enabled:boolean, roofs:readonly R
   if(existing!==undefined){if(existing)existing.visible=enabled;return;}
   if(!enabled)return;
   const boxes:Box[]=[];
+  const structures:Box[]=[];
+  const detailedRoofs=new Set<Roof>();
+  const occupiedBlocks=new Map<string,number>();
+  const buildingPriority=(roof:Roof)=>{
+    const {x,z}=roof.center;
+    const downtown=Math.max(0,1-Math.hypot(x-563,z+933)/260);
+    const market=Math.max(0,1-Math.hypot(x-1395,z+125)/280);
+    return Math.log2(roof.area)+Math.max(downtown,market)*5+roof.seed*.6;
+  };
+  const nearHome=(roof:Roof)=>doors.some(door=>door.kind==='home'&&
+    Math.abs(door.point[0]-roof.center.x)<roof.width*.66+3&&
+    Math.abs(door.point[2]-roof.center.z)<roof.depth*.66+3);
+  const structured=roofs.filter(roof=>roof.market||!roof.preserve&&roof.area>=130&&
+    (roof.group==='buildings'||roof.group==='infill')&&!nearHome(roof));
+  structured.sort((a,b)=>Number(b.market)-Number(a.market)||buildingPriority(b)-buildingPriority(a));
+  for(const roof of structured){
+    if(structures.length>=structureBudget-12)break;
+    const {x,z}=roof.center,key=Math.floor(x/72)+':'+Math.floor(z/72);
+    const occupied=occupiedBlocks.get(key)??0;
+    if(occupied>=2)continue;
+    const fitting=planReplicaRoofStructures(roof);
+    if(fitting.length&&structures.length+fitting.length<=structureBudget){
+      structures.push(...fitting);
+      detailedRoofs.add(roof);
+      occupiedBlocks.set(key,occupied+1);
+    }
+  }
+  const compact:Box[]=[];
+  const compactBlocks=new Set<string>();
+  const smaller=roofs.filter(roof=>!detailedRoofs.has(roof)&&!roof.preserve&&roof.area>=105&&
+    (roof.group==='buildings'||roof.group==='infill')&&!nearHome(roof));
+  smaller.sort((a,b)=>buildingPriority(b)-buildingPriority(a));
+  for(const roof of smaller){
+    if(compact.length>=compactStructureBudget-3)break;
+    const {x,z}=roof.center,key=Math.floor(x/60)+':'+Math.floor(z/60);
+    if(compactBlocks.has(key))continue;
+    const fitting=planReplicaRoofStructures(roof,true);
+    if(fitting.length){
+      compact.push(...fitting);
+      compactBlocks.add(key);
+    }
+  }
   // The market's scan has a few large level facets among many narrow ones.
   // An inscribed circle on a single facet keeps each whole service unit above
   // solid roof, away from the adjacent skylights and survey seams.
@@ -320,9 +407,7 @@ export function showRoofEquipment(scene:Group, enabled:boolean, roofs:readonly R
       }
     }
   }
-  const eligible=roofs.filter(roof=>!roof.market&&roof.area>125&&roof.slope>.952&&roof.span<Math.min(2.65,1.12+Math.sqrt(roof.area)*.036)&&roof.edges.length<=80&&
-    !doors.some(door=>door.kind==='home'&&Math.abs(door.point[0]-roof.center.x)<roof.width*.66+3&&
-      Math.abs(door.point[2]-roof.center.z)<roof.depth*.66+3));
+  const eligible=roofs.filter(roof=>!roof.market&&roof.area>125&&roof.slope>.952&&roof.span<Math.min(2.65,1.12+Math.sqrt(roof.area)*.036)&&roof.edges.length<=80&&!nearHome(roof));
   eligible.sort((a,b)=>Math.min(b.area,2800)+b.seed*390-Math.min(a.area,2800)-a.seed*390);
   const rooftopsPerBlock=new Map<string,number>();
   for(const roof of eligible){
@@ -413,6 +498,7 @@ export function showRoofEquipment(scene:Group, enabled:boolean, roofs:readonly R
     }
     if(boxes.length>=boxBudget-6)break;
   }
+  boxes.push(...structures,...compact);
   if(!boxes.length){equipmentGeometry.set(scene,null);return;}
   const vertices:number[]=[], indices:number[]=[], colors:number[]=[], color=new Color();
   for(const box of boxes)appendBox(box,vertices,indices,colors,color);

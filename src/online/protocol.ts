@@ -14,6 +14,8 @@ export {STORY_ACTS, VEHICLE_KINDS}
 export {PROTOCOL_VERSION, protocolForMap} from './version'
 /** Largest message a client may send. Anything bigger is rejected unread. */
 export const MAX_CLIENT_BYTES = 1024
+/** The host's ambient-world snapshot (`amb`) is the only client message allowed past 1 KiB. */
+export const MAX_AMBIENT_BYTES = 2048
 /** Largest message the server sends (a welcome snapshot of a full lobby). */
 export const MAX_SERVER_BYTES = 16384
 export const DEFAULT_MAX_PLAYERS = 16
@@ -33,6 +35,19 @@ export const NEAR_EXIT = 360
 export const FAR_UPDATE_MS = 1000
 /** How often the host re-sends the shared clock. Guests run their own clock in between. */
 export const WORLD_SYNC_SECONDS = 30
+/** Shared ambient world: the host sends a snapshot this often (see docs/ONLINE.md). */
+export const AMBIENT_HZ = 4
+/** Only entities within this many metres of some player are sent (the server allows a little slack). */
+export const AMBIENT_RANGE = 120
+export const AMBIENT_SLACK = 40
+/** Hard caps per snapshot: ambient cars (and bikes), police units, pedestrians. */
+export const AMBIENT_CAPS = {cars: 12, police: 8, peds: 8} as const
+/** Police puppet forms: three patrol vehicle looks and an officer on foot. Looks only, no rules. */
+export const POLICE_FORMS = ['Patrol', 'Sprint', 'Wagon', 'foot'] as const
+/** Ambient car kinds are VEHICLE_KINDS indexes 1..5 (Courier, Wagon, Sprint, GT, Bike). */
+export const AMBIENT_CAR_KIND_MAX = 5
+/** Guests drop the puppets when no snapshot arrived for this long (and spawn their own again). */
+export const AMBIENT_STALE_SECONDS = 1.5
 /** Remote players are drawn this far in the past so there are always two samples to blend. */
 export const INTERPOLATION_DELAY = .1
 /** Exact heartbeat text. The server answers it with an automatic response that does not
@@ -124,6 +139,7 @@ export type ClientMessage =
   | {t: 'hello'; v: number; sid: string; pt?: string; map?: OnlineMapId}
   | ({t: 'st'; s: number; w?: 1} & PlayerDelta)
   | {t: 'chat'; id: number}
+  | ({t: 'amb'} & AmbientSnapshot)
   | {t: 'host'; a: HostAction; p?: number}
   | {t: 'rep'; p: number; r: number}
   | ({t: 'world'} & WorldState)
@@ -132,6 +148,14 @@ export type ClientMessage =
   | ({t: 'style'} & StylePreset)
   | {t: 'hb'}
   | {t: 'bye'}
+
+/** Compact ambient entities, positions in metres (0.1 precision), yaw in radians (0.01):
+ * car [id, kind, x, z, yaw], police [id, form, x, z, yaw], pedestrian [id, x, z, yaw]. Ids are
+ * host-local slot numbers 0..255, only meaningful for matching samples between snapshots. */
+export type AmbientCar = [number, number, number, number, number]
+export type AmbientPolice = [number, number, number, number, number]
+export type AmbientPed = [number, number, number, number]
+export type AmbientSnapshot = {n: number; c: AmbientCar[]; o: AmbientPolice[]; d: AmbientPed[]}
 
 export type PlayerWire = PlayerFields & {p: number; n: string; paint?: number; decal?: number}
 export type ErrorCode = 'version' | 'map' | 'full' | 'locked' | 'blocked' | 'kicked' | 'not-found' | 'rate' | 'bad-message' | 'replaced' | 'timeout' | 'busy' | 'off'
@@ -144,6 +168,7 @@ export type ServerMessage =
   | {t: 'host'; p: number}
   | {t: 'lock'; on: boolean}
   | {t: 'chat'; p: number; id: number}
+  | ({t: 'amb'; p: number} & AmbientSnapshot)
   | ({t: 'world'} & WorldState)
   | {t: 'coop'; p: number; m: CoopWire}
   | {t: 'story'; p: number; m: StoryWire; q?: StoryPoseWire | null}
@@ -194,6 +219,51 @@ export function utf8Length(s: string) {
 function parseJson(raw: unknown, limit: number): Obj | null {
   if (typeof raw !== 'string' || raw.length > limit || utf8Length(raw) > limit) return null
   try { const v = JSON.parse(raw); return isObj(v) ? v : null } catch { return null }
+}
+
+/** Reads a list of fixed-length numeric tuples. Any bad entry, a duplicate id or an over-long list
+ * fails the whole message. `spec` gives [min, max, whole, step] for each slot after the id. */
+function parseAmbientList<T extends number[]>(v: unknown, cap: number, spec: [number, number, boolean, number][]): T[] | null {
+  if (!Array.isArray(v) || v.length > cap) return null
+  const out: T[] = [], seen = new Set<number>()
+  for (const e of v) {
+    if (!Array.isArray(e) || e.length !== spec.length + 1) return null
+    const id = int(e[0], 0, 255)
+    if (id === undefined || seen.has(id)) return null
+    seen.add(id)
+    const row: number[] = [id]
+    for (let i = 0; i < spec.length; i++) {
+      const [min, max, whole, step] = spec[i]
+      const n = whole ? int(e[i + 1], min, max) : num(e[i + 1], min, max)
+      if (n === undefined) return null
+      row.push(whole ? n : step === .01 ? Math.round(wrapAngle(n) * 100) / 100 : Math.round(n * 10) / 10)
+    }
+    out.push(row as T)
+  }
+  return out
+}
+
+/** Validates an ambient snapshot (shared by both directions). Outdoor world only: no rooms. */
+function parseAmbient(o: Obj, map?: OnlineMapId): AmbientSnapshot | null {
+  const n = int(o.n, 0, 65535)
+  if (n === undefined) return null
+  const {west, east, north, south} = boundsForMap(map)
+  const pos = (lo: number, hi: number): [number, number, boolean, number] => [lo, hi, false, .1]
+  const yaw: [number, number, boolean, number] = [-TAU * 4, TAU * 4, false, .01]
+  const c = parseAmbientList<AmbientCar>(o.c, AMBIENT_CAPS.cars, [[1, AMBIENT_CAR_KIND_MAX, true, 1], pos(west, east), pos(north, south), yaw])
+  const p = parseAmbientList<AmbientPolice>(o.o, AMBIENT_CAPS.police, [[0, POLICE_FORMS.length - 1, true, 1], pos(west, east), pos(north, south), yaw])
+  const d = parseAmbientList<AmbientPed>(o.d, AMBIENT_CAPS.peds, [pos(west, east), pos(north, south), yaw])
+  return c && p && d ? {n, c, o: p, d} : null
+}
+
+/** Keeps entities within `range` metres of any centre (the server's relay filter). Returns a new snapshot. */
+export function ambientNear(s: AmbientSnapshot, centers: readonly {x: number; z: number}[], range: number): AmbientSnapshot {
+  const r2 = range * range
+  const near = (x: number, z: number) => {
+    for (const c of centers) { const dx = c.x - x, dz = c.z - z; if (dx * dx + dz * dz <= r2) return true }
+    return false
+  }
+  return {n: s.n, c: s.c.filter(e => near(e[2], e[3])), o: s.o.filter(e => near(e[2], e[3])), d: s.d.filter(e => near(e[1], e[2]))}
 }
 
 /** Reads player fields that are present and valid. Invalid present fields fail the whole message. */
@@ -312,9 +382,12 @@ function parseStyle(o: Obj): StylePreset | null {
 
 /** Validates a message from a client. Returns a fresh object holding only known, valid fields. */
 export function parseClientMessage(raw: unknown, map?: OnlineMapId): ClientMessage | null {
-  const o = parseJson(raw, MAX_CLIENT_BYTES)
+  const o = parseJson(raw, MAX_AMBIENT_BYTES)
   if (!o) return null
+  // Only the host's ambient snapshot may exceed the normal client limit.
+  if (o.t !== 'amb' && utf8Length(raw as string) > MAX_CLIENT_BYTES) return null
   switch (o.t) {
+    case 'amb': { const a = parseAmbient(o, map); return a ? {t: 'amb', ...a} : null }
     case 'hello': {
       const v = int(o.v, 0, 1e6), sid = typeof o.sid === 'string' && /^[a-f0-9]{16,64}$/.test(o.sid) ? o.sid : undefined
       if (v === undefined || sid === undefined || ('map' in o && !isOnlineMapId(o.map))) return null
@@ -408,6 +481,10 @@ export function parseServerMessage(raw: unknown, map?: OnlineMapId): ServerMessa
     case 'chat': {
       const p = int(o.p, 1, 255), id = int(o.id, 0, QUICK_CHAT.length - 1)
       return p === undefined || id === undefined ? null : {t: 'chat', p, id}
+    }
+    case 'amb': {
+      const p = int(o.p, 1, 255), a = parseAmbient(o, map)
+      return p === undefined || !a ? null : {t: 'amb', p, ...a}
     }
     case 'world': { const w = parseWorld(o); return w ? {t: 'world', ...w} : null }
     case 'coop': {

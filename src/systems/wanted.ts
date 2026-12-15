@@ -4,7 +4,7 @@ import {Vehicle} from '../entities/vehicle';
 import type {Ped} from '../entities/ped';
 import {SpatialHash} from '../core/spatial';
 import {angleDelta, clamp} from '../core/time';
-import {WORLD_EDGE, WORLD_WEST} from '../world/campuses';
+import {insidePursuitExtent} from './pursuitExtent';
 import {pursuitDifficulties, pursuitTuning, type PursuitDifficulty} from './pursuitConfig';
 import {ARREST_LIMIT, HOLD_SPEED, arrestPhase, patrolSpeed, sirenLevel, stepArrest, type ArrestPhase} from './wantedPressure';
 
@@ -112,8 +112,7 @@ export class Wanted {
     const at=save?.lastKnown;
     const point=at&&typeof at==='object'?at as Partial<Record<keyof LastKnown,unknown>>:null;
     const {x,z,yaw,speed,riding}=point??{};
-    const known=typeof x==='number'&&Number.isFinite(x)&&x>=WORLD_WEST&&x<=WORLD_EDGE&&
-      typeof z==='number'&&Number.isFinite(z)&&Math.abs(z)<=WORLD_EDGE?{
+    const known=typeof x==='number'&&typeof z==='number'&&insidePursuitExtent(x,z)?{
         x,z,yaw:typeof yaw==='number'&&Number.isFinite(yaw)?angleDelta(0,yaw):0,
         speed:typeof speed==='number'&&Number.isFinite(speed)?clamp(speed,-70,70):0,
         riding:typeof riding==='boolean'?riding:undefined,

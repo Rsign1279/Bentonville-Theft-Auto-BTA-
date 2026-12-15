@@ -13,7 +13,8 @@ await mkdir(output, { recursive: true })
 const browser = await launch(mode)
 const story = page => page.evaluate(() => window.__detour.state())
 const press = (page, key) => page.keyboard.press(key)
-const button = (page, name) => page.getByRole('button', { name, exact: typeof name === 'string' })
+// Menu rows get a decorative CSS arrow appended to their accessible name ("Start new game →"), so match the exact text with an optional arrow.
+const button = (page, name) => page.getByRole('button', { name: typeof name === 'string' ? new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\s*→)?$`, 'i') : name })
 const fixture = (page, mission, step, values) => page.evaluate(
   ({ mission, step, values }) => window.__detour.fixture(mission, step, values),
   { mission, step, values },

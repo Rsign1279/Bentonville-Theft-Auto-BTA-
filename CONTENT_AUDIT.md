@@ -269,3 +269,7 @@ Sky radiance comes from the new atmospheric renderer. Street reflections sample 
 ## Replica realism pass 7
 
 The new displays depict ordinary daytime shops, homes and museum spaces. Decorative sidewalk visitors use the credited everyday adult clothing and walk cycles. Existing saved positions, protected spaces, the non-injuring blaster and ragdoll rules, and invite-only preset chat follow their existing gameplay paths. The replica requires local staging and explicit map selection. [Art attribution](CREDITS.md#replica-realism-pass-7) · [Public archive permissions](docs/REPLICA-PUBLIC-RELEASE.md)
+
+## Replica realism pass 8
+
+The new aerial and street artwork depicts ordinary buildings, working farmland, civic grounds and public sidewalks. Close character detail uses the credited everyday wardrobe, original character identities and existing gameplay animations. Protected spaces, non-injuring blasters, knocked-out reactions and invite-only preset chat use their existing gameplay paths. The replica requires local staging and explicit map selection. [Art attribution](CREDITS.md#replica-realism-pass-8) · [Public archive permissions](docs/REPLICA-PUBLIC-RELEASE.md)

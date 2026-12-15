@@ -12,7 +12,7 @@ const {outputFiles: [bundle]} = await build({
     export * from './src/vehicles/lamps';
     export * from './src/vehicles/assets';
     export {parkedModelGeometry} from './src/vehicles/parked';
-    export {registerDetailedParkedShell,ReplicaParkedArtwork} from './src/world/replicaParkedArtwork';
+    export {registerDetailedParkedShell,ReplicaParkedArtwork,setParkedVehicleBody} from './src/world/replicaParkedArtwork';
     export {createCarMaterial} from './src/vehicles/paint';
     export {VehicleBodies} from './src/vehicles/index';
     export {Models} from './src/entities/models';
@@ -234,7 +234,7 @@ test('replica moving glazing reflects the current software sky and keeps the har
   assert.notEqual(material.customProgramCacheKey(),createCarMaterial('glass').customProgramCacheKey());
 });
 
-async function loadedBodies(scene, preset = 'high') {
+async function loadedBodies(scene, preset = 'high', replica = false) {
   const files = new Map([['manifest.json', readFileSync(new URL('public/vehicles/manifest.json', root))]]);
   for (const kind of modelKinds) files.set(manifest.kinds[kind].file, readFileSync(new URL('public/vehicles/' + manifest.kinds[kind].file, root)));
   files.set('wheel.glb', readFileSync(new URL('public/vehicles/wheel.glb', root)));
@@ -246,7 +246,7 @@ async function loadedBodies(scene, preset = 'high') {
     return body ? new Response(body) : new Response('missing', {status: 404});
   };
   try {
-    const bodies = new VehicleBodies({scene, renderer: null, budget: realismBudget(preset, false, false), baseUrl: '/',
+    const bodies = new VehicleBodies({scene, renderer: null, budget: realismBudget(preset, false, false), baseUrl: '/', replica,
       ground: () => 0, reducedMotion: () => false});
     for (let i = 0; i < 200 && !bodies.stats().ready; i++) await new Promise(r => setTimeout(r, 10));
     return {bodies, requests};
@@ -322,6 +322,31 @@ test('without the hook Vehicle.draw is the primitive path (Low)', () => {
   models.begin(); car.draw(models, 1, false, car); models.finish();
   assert.ok(models.remaining('shell') < 600);
   assert.equal(models.vehicleBodies, undefined);
+});
+
+test('a taken replica pickup keeps its visible body on the standard Courier chassis until release', async () => {
+  const scene = new THREE.Scene(), {bodies} = await loadedBodies(scene,'high',true);
+  try {
+    assert.ok(bodies.stats().ready);
+    const car = new Vehicle(3000).place('Courier', 0, 0, 0);
+    const camera = new THREE.PerspectiveCamera();
+    camera.position.set(0, 2, -6); camera.updateMatrixWorld();
+    const draw = () => {bodies.begin(camera);bodies.draw(car,car,car.color,1);bodies.finish();};
+    V.setParkedVehicleBody(car,4);
+    draw();
+    const pickup = scene.getObjectByName('Glb Pickup LOD0');
+    assert.equal(pickup.count,1);
+    assert.equal(car.kind,'Courier');
+    assert.equal(car.radius,1.04);
+    const matrix=new THREE.Matrix4();
+    pickup.getMatrixAt(0,matrix);
+    const scale=new THREE.Vector3().setFromMatrixScale(matrix);
+    assert.ok(Math.abs(scale.z-bodyStyles.Courier.length/bodyStyles.Wagon.length)<1e-6);
+    V.setParkedVehicleBody(car);
+    draw();
+    assert.equal(pickup.count,0);
+    assert.equal(scene.getObjectByName('Glb Courier LOD0').count,1);
+  } finally { bodies.dispose(); }
 });
 
 test('round three: street Wagons wear the Pickup body by id, with the bike pad as a trim bit', async () => {

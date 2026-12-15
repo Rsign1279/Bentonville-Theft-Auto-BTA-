@@ -1,4 +1,5 @@
 import './detourProfiles.css'
+import { selectChapterHooks } from '../systems/detour/chapterHooks'
 import { selectDetourProfiles } from '../systems/detour/profiles'
 
 function element<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, className?: string) {
@@ -59,8 +60,21 @@ export function renderDetourProfiles(page: HTMLElement, save: unknown, selectedI
   const previousRoster = page.querySelector('.oz-profile-roster')
   const rosterLeft = previousRoster?.scrollLeft ?? 0
   const rosterTop = previousRoster?.scrollTop ?? 0
+  const hooks = selectChapterHooks(save)
+  const next = element('section', undefined, 'oz-profile-card')
+  next.setAttribute('aria-label', 'Next stops across Arkansas')
+  if (hooks.length) {
+    next.append(element('p', 'Later chapters', 'oz-eyebrow'), element('h3', 'Next stops across Arkansas'))
+    const list = element('dl', undefined, 'oz-profile-notes')
+    for (const hook of hooks) {
+      const group = element('div')
+      group.append(element('dt', `${hook.place}: ${hook.title}`), element('dd', hook.text))
+      list.append(group)
+    }
+    next.append(list)
+  }
   page.classList.add('oz-profiles-page')
-  page.replaceChildren(heading, layout, progress)
+  page.replaceChildren(heading, layout, ...(hooks.length ? [next] : []), progress)
   roster.scrollLeft = rosterLeft
   roster.scrollTop = rosterTop
 }

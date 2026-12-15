@@ -19,7 +19,8 @@ type ViewPoint = Point & {y?:number}
 type Path = Pick<Sidewalk,'a'|'b'|'id'|'width'>
 type Quality = 0 | 1 | 2 | 3
 export type ReplicaDressingSite = Point & {
-  key:string; kind:DressingKind; yaw:number; side:number; corridor:string; tier:1|2|3; accent?:boolean; featured?:boolean
+  key:string; kind:DressingKind; yaw:number; side:number; corridor:string; tier:1|2|3;
+  accent?:boolean; featured?:boolean; extended?:boolean;
 }
 type Placement = {site:ReplicaDressingSite; y:number; collider?:ReturnType<RemasterVehiclePhysics['addStreetFixture']>}
 type PlaceCheck = (x:number,z:number)=>boolean
@@ -29,10 +30,18 @@ type PublicBlock = {
   parking?: ReplicaParkedArtwork<ParkedAppearance>;
   colliders: ReturnType<RemasterVehiclePhysics['addStreetFixture']>[];
 }
-const layoutsPerTier=[0,14,26,38] as const
-const radiusPerTier=[0,60,90,112] as const
+const layoutsPerTier=[0,14,30,52] as const
+const radiusPerTier=[0,60,100,140] as const
+const extendedPerTier=[0,0,7,12] as const
+const extendedReach=185
+const poolSize=layoutsPerTier[3]+extendedPerTier[3]
+const eastEighthRoads=new Set([11871,11872,11781,11782])
+const northNeighborhoodRoads=new Set([7445,5837,5840])
+const downtownVergePaths=new Set([12354,12355,12391,12392,12431,12436,12458])
 const primaryKinds = ['lamp','planter','bin','hydrant','bench','sign','bicycle','planter'] as const
 const residentialKinds = ['mailbox','fence','hydrant','pole','planter','mailbox','pole'] as const
+// Extra mid-distance fill on local streets: High and Ultra only (tier 2).
+const fillKinds = ['hedge','pole','bin','shrub','hedge','mailbox','shrub','pole'] as const
 const pathKinds = ['lamp','planter','bench','planter','bin'] as const
 const spacing = 11
 const minSeparationSquared = 4.15 ** 2
@@ -82,7 +91,7 @@ export function replicaStreetDressingSites(nav:Navigation, origin:XZ, tile:Pick<
   const minX=origin[0]+tile.i*size, minZ=origin[1]+tile.j*size
 
   function place(path:Path,isRoad:boolean,index:number,p:Point,nx:number,nz:number,kind:DressingKind,side:number,corridor:string,
-    accent=false,featured=false){
+    accent=false,featured=false,extended=false){
     const [width,depth]=replicaDressingSizes[kind], margin=Math.max(depth*.56,width*.24)+.32
     if(p.x<minX||p.z<minZ||p.x>=minX+size||p.z>=minZ+size)return false
     const yaw=Math.atan2(nx,nz)
@@ -97,8 +106,8 @@ export function replicaStreetDressingSites(nav:Navigation, origin:XZ, tile:Pick<
     const key=`${isRoad?'r':'p'}${path.id}/${index}`
     if(visited.has(key))return false
     visited.add(key)
-    const tier=kind==='fence'||kind==='bicycle'||accent?2:1
-    output.push({...p,key,kind,yaw,side,corridor,tier,accent,featured})
+    const tier=kind==='fence'||kind==='bicycle'||accent||extended?2:1
+    output.push({...p,key,kind,yaw,side,corridor,tier,accent,featured,...extended&&{extended}})
     return true
   }
 
@@ -136,6 +145,21 @@ export function replicaStreetDressingSites(nav:Navigation, origin:XZ, tile:Pick<
     }
     if(path.kind!=='sidewalk'||length<13)continue
     const a=dz/length,b=-dx/length,countAccent=Math.min(12,Math.ceil(length/7.6));
+    if(nav.id==='0_-1'&&downtownVergePaths.has(path.id)){
+      const appointments=['lamp','stonePlanter','bikeStand','lamp','flowerpot','bench'] as const;
+      for(let i=0,along=5.2;along<length-3.4;i++,along+=7.25){
+        const t=along/length, center={x:path.a[0]+t*dx,z:path.a[1]+t*dz};
+        const near=nearbyStreet(center);
+        const street=near?closest(near,center):null;
+        const side=street&&(center.x-street.x)*a+(center.z-street.z)*b<0?-1:1;
+        const kind=appointments[(i+path.id)%appointments.length];
+        const offset=path.width*.5+(kind==='lamp'?1.48:1.86);
+        for(const edge of [side,-side]){
+          if(place(path,false,730+i,{x:center.x+a*edge*offset,z:center.z+b*edge*offset},
+            -a*edge,-b*edge,kind,edge,near?.name??'',true,false,true))break;
+        }
+      }
+    }
     if(nav.id==='0_-1'&&path.id===12257){
       // Two narrow curb appointments fit the mapped apron beside the storefront walk.
       for(const [i,t,kind] of [[0,.305,'flowerpot'],[1,.64,'bollard']] as const){
@@ -227,11 +251,32 @@ export function replicaStreetDressingSites(nav:Navigation, origin:XZ, tile:Pick<
   }
 
   for(const road of nav.roads){
-    if(road.kind!=='residential'&&road.kind!=='living_street'&&road.kind!=='unclassified')continue
     const dx=road.b[0]-road.a[0],dz=road.b[1]-road.a[1],length=Math.hypot(dx,dz)
     if(length<16)continue
     const count=Math.min(14,Math.max(1,Math.round(length/16)))
     const a=dz/length,b=-dx/length
+    if(nav.id==='1_0'&&eastEighthRoads.has(road.id)){
+      const south=b<0?-1:1;
+      const planting=['lamp','stonePlanter','hedge','lamp','bikeStand','shrub'] as const;
+      for(let i=0,along=5.7;along<length-4;i++,along+=7.35){
+        const t=along/length;
+        const kind=planting[(i+road.id)%planting.length];
+        const offset=road.width*.5+(kind==='lamp'?5.7:6.6);
+        const p={x:road.a[0]+dx*t+a*south*offset,z:road.a[1]+dz*t+b*south*offset};
+        place(road,true,720+i,p,-a*south,-b*south,kind,south,road.name,true,true,true);
+      }
+    }
+    if(nav.id==='-1_-1'&&northNeighborhoodRoads.has(road.id)){
+      const planting=['hedge','mailbox','lamp','verge','fence','mailbox'] as const;
+      for(let i=0,along=11;along<Math.min(length-8,116);i++,along+=9.6){
+        const side=i%2===0?1:-1;
+        const t=along/length,kind=planting[(i+road.id)%planting.length];
+        const offset=road.width*.5+(kind==='hedge'||kind==='fence'?4.3:2.8);
+        place(road,true,720+i,{x:road.a[0]+dx*t+a*side*offset,z:road.a[1]+dz*t+b*side*offset},
+          -a*side,-b*side,kind,side,road.name,true,false,true);
+      }
+    }
+    if(road.kind!=='residential'&&road.kind!=='living_street'&&road.kind!=='unclassified')continue
     if(nav.id==='-1_-1'&&road.id===5823){
       // Place between the mapped entrances, behind the curbs and their pullouts.
       const details=[[-1186,1,'mailbox'],[-1192,1,'hedge'],[-1201,-1,'bench'],[-1212,1,'hedge'],
@@ -259,6 +304,20 @@ export function replicaStreetDressingSites(nav:Navigation, origin:XZ, tile:Pick<
           'hedge',side,road.name,true);
       }
     }
+    // Denser second pass: street-edge utility poles at a steady rhythm plus bins, hedges and
+    // shrub beds on alternating sides so far blocks stop reading as bare nature strips.
+    const fill=Math.min(20,Math.max(2,Math.round(length/11)))
+    for(let i=0;i<fill;i++){
+      const t=(i+.5+((hash(road.id+i*7)%9)-4)*.03)/fill
+      const center={x:road.a[0]+dx*t,z:road.a[1]+dz*t}
+      const side=(i+hash(road.id))%2===0?1:-1
+      const kind=fillKinds[(i+hash(road.id+3))%fillKinds.length]
+      const tall=kind==='hedge'||kind==='shrub'
+      const offset=road.width*.5+(kind==='pole'?2.9:kind==='bin'?1.5:tall?4.6:2.7)
+      for(const edge of [side,-side]){
+        if(place(road,true,300+i,{x:center.x+a*edge*offset,z:center.z+b*edge*offset},a*edge,b*edge,kind,edge,road.name,true))break
+      }
+    }
   }
   return output
 }
@@ -280,7 +339,7 @@ function contactStamp(){
   const geometry=new PlaneGeometry(1,1).rotateX(-Math.PI/2)
   const material=new MeshBasicMaterial({color:0x342d26,map,transparent:true,depthWrite:false,opacity:.18,
     polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1})
-  const batch=new InstancedMesh(geometry,material,layoutsPerTier[3])
+  const batch=new InstancedMesh(geometry,material,poolSize)
   batch.name='Streetscape soft contacts'
   batch.instanceMatrix.setUsage(DynamicDrawUsage)
   batch.count=0
@@ -357,18 +416,20 @@ export class ReplicaStreetDressing {
       if(!sites){sites=replicaStreetDressingSites(nav,origin,meta,size);this.source.set(nav,sites)}
       for(const site of sites){
         const distance=squareDistance(focus,site)
-        const reach=radius+(this.placed.has(site.key)?8:0)
+        const reach=(site.extended?extendedReach:radius)+(this.placed.has(site.key)?8:0)
         if(site.tier>quality||distance>reach**2||blocked.some(prop=>squareDistance(site,prop)<3.3**2))continue
         candidates.push({site,distance})
       }
     }
     const weight=(candidate:typeof candidates[number])=>
       candidate.distance*(candidate.site.featured ? .24 : candidate.site.accent ? .69 : 1)
-    candidates.sort((a,b)=>weight(a)-weight(b)||a.site.key.localeCompare(b.site.key))
+    candidates.sort((a,b)=>Number(!!a.site.extended)-Number(!!b.site.extended)||
+      weight(a)-weight(b)||a.site.key.localeCompare(b.site.key))
     const next=new Map<string,Placement>()
     const chosen:ReplicaDressingSite[]=[]
+    let extended=0
     for(const {site,distance} of candidates){
-      if(chosen.length>=layoutsPerTier[quality])break
+      if(site.extended?extended>=extendedPerTier[quality]:chosen.length>=layoutsPerTier[quality])continue
       if(chosen.some(other=>squareDistance(site,other)<minSeparationSquared))continue
       let existing=this.placed.get(site.key)
       if(!existing){
@@ -380,6 +441,7 @@ export class ReplicaStreetDressing {
       }
       next.set(site.key,existing)
       chosen.push(site)
+      if(site.extended)extended++
     }
     let changed=this.placed.size!==next.size
     for(const [key,placement] of this.placed)if(!next.has(key)){
@@ -438,7 +500,7 @@ export class ReplicaStreetDressing {
     for(const {site,y} of this.placed.values()){
       let pool=this.pools.get(site.kind)
       if(!pool){
-        pool=new InstancedMesh(replicaFurnitureGeometry(site.kind),this.material,layoutsPerTier[3])
+        pool=new InstancedMesh(replicaFurnitureGeometry(site.kind),this.material,poolSize)
         pool.name=`Replica streetscape ${site.kind}`
         pool.count=0
         pool.instanceMatrix.setUsage(DynamicDrawUsage)

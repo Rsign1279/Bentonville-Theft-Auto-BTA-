@@ -1,5 +1,5 @@
 import {pursuitTuning as tuning} from './pursuitConfig';
-import {WORLD_EDGE, WORLD_WEST} from '../world/campuses';
+import {insidePursuitExtent} from './pursuitExtent';
 
 export type PursuitPoint = {x:number;z:number;yaw:number;speed:number;riding?:boolean};
 type Report = {point:PursuitPoint; heat:number; due:number; witness:string};
@@ -15,7 +15,7 @@ const validWitness=(value:unknown):value is string=>typeof value==='string'&&/^[
 
 function reportPoint(value:unknown):PursuitPoint|null {
   const {x,z,yaw,speed,riding}=object(value);
-  if(!finite(x)||!finite(z)||!finite(yaw)||!finite(speed)||x<WORLD_WEST||x>WORLD_EDGE||Math.abs(z)>WORLD_EDGE)return null;
+  if(!finite(x)||!finite(z)||!finite(yaw)||!finite(speed)||!insidePursuitExtent(x,z))return null;
   return {x,z,yaw:Math.abs(yaw)<=Math.PI?yaw:Math.atan2(Math.sin(yaw),Math.cos(yaw)),
     speed:Math.max(-160,Math.min(160,speed)),...(typeof riding==='boolean'?{riding}:{})};
 }

@@ -227,8 +227,9 @@ export class SkinnedPlayerDriver implements PlayerDriver {
     const variants=this.variants();
     if(variants&&this.signature){
       const next=appearanceFor({seed:seedFor(player,player),lead:look},variants);
+      const previous=rig.variant;
       rig.bind(next,rig.lod);
-      if(next.variant!==this.rig?.variant)this.sides=undefined;
+      if(next.variant!==previous)this.sides=undefined;
     }
     this.signature=signature;
   }

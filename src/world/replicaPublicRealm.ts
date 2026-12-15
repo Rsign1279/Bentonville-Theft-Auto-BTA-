@@ -12,7 +12,7 @@ type SurfacePoint = Point & {y: number; across: number; along: number};
 type SurfaceColor = {base: Color; type: number};
 type Ground = (x: number, z: number) => number;
 type Clear = (x: number, z: number) => boolean;
-type Realm = 'market'|'neighborhood';
+type Realm = keyof typeof replicaPublicRealms;
 
 function project(x: number, z: number, {a,b}: Span) {
   const dx=b[0]-a[0], dz=b[1]-a[1];
@@ -22,11 +22,17 @@ function project(x: number, z: number, {a,b}: Span) {
 
 export const replicaPublicRealms = {
   market: {tile:'1_0',x:1385,z:-13,range:180},
+  marketOpposite: {tile:'1_0',x:1437,z:10,range:195},
   neighborhood: {tile:'-1_-1',x:-805,z:-1216,range:132},
+  neighborhoodNorth: {tile:'-1_-1',x:-808,z:-1311,range:185},
+  downtownEast: {tile:'0_-1',x:599,z:-985,range:155},
 } as const;
 
 const marketPaths = new Set([11156,11157,11158,11159]);
 const neighborhoodRoads = new Set([5823,5824]);
+const marketOppositeRoads = new Set([11871,11872,11781,11782]);
+const neighborhoodNorthRoads = new Set([7445,5837,5840]);
+const downtownPaths = new Set([12354,12355,12391,12392,12431,12436,12458]);
 const concrete = {base:new Color(0xb5afa0),type:0};
 const plaza = {base:new Color(0xa99378),type:1};
 const curb = {base:new Color(0xbbb5a8),type:2};
@@ -35,7 +41,7 @@ const paint = {base:new Color(0xd6cbb2),type:4};
 const cars = [0x555f68,0xb8ada1,0x436b61,0x8d817a,0x8a5342,0xc5c7c6] as const;
 
 /**
- * Ground-conforming, original pavement on the two existing street alignments.
+ * Ground-conforming, original pavement on the existing street alignments.
  * Blocks, the curb face and marked bays share one mesh and material.
  */
 export function replicaPublicRealm(nav: Navigation, realm: Realm, focus: Point, ground: Ground, clear: Clear) {
@@ -163,18 +169,22 @@ export function replicaPublicRealm(nav: Navigation, realm: Realm, focus: Point, 
       const length=local(road).length;
       for(let at=5;at<length-2.9;at+=6.4)bay(road,at,road.width*.5+1.78,21800+road.id+Math.round(at));
     }
-  }else{
+  }else if(realm==='neighborhood'||realm==='neighborhoodNorth'){
     for(const road of roads){
-      if(!neighborhoodRoads.has(road.id))continue;
+      const original=realm==='neighborhood';
+      if(!(original?neighborhoodRoads:neighborhoodNorthRoads).has(road.id))continue;
       const {length,flat}=local(road);
-      const near=Math.max(2,project(-805,-1175,road).amount*length);
-      const far=Math.min(length-2,project(-805,-1275,road).amount*length);
+      const near=original?Math.max(2,project(-805,-1175,road).amount*length):8.6;
+      const far=original?Math.min(length-2,project(-805,-1275,road).amount*length):Math.min(length-7,96);
       if(far<=near)continue;
       for(const sign of [-1,1]){
         const driveways:number[]=[];
         for(const door of doors){
           const {point}=door, entry=project(point[0],point[2],road), along=entry.amount*length;
-          if(entry.distance>=27||Math.sign(point[0]-flat(along,0).x)!==sign)continue;
+          const edge=flat(along,sign);
+          const center=flat(along,0);
+          if(entry.distance>=27||
+            (point[0]-center.x)*(edge.x-center.x)+(point[2]-center.z)*(edge.z-center.z)<=0)continue;
           driveways.push(along);
           const garage=residentialGarage(door);
           if(garage){
@@ -190,10 +200,29 @@ export function replicaPublicRealm(nav: Navigation, realm: Realm, focus: Point, 
           const at=(breaks[i]+breaks[i-1])*.5;
           if(driveways.some(u=>Math.abs(u-at)<4.6))continue;
           // Local bays sit beyond the road edge and leave the original lanes free.
-          if(bay(road,at,sign*(verge+1.38),37600+road.id*2+Math.round(at)*2+(sign===1?1:0)))pullouts.push(at);
+          const kind=original?37600:59000;
+          if(bay(road,at,sign*(verge+1.38),kind+road.id*2+Math.round(at)*2+(sign===1?1:0)))pullouts.push(at);
         }
         sidewalk(road,near,far,sign*verge,sign*(verge+1.16),concrete,driveways,pullouts);
       }
+    }
+  }else if(realm==='marketOpposite'){
+    for(const road of roads){
+      if(!marketOppositeRoads.has(road.id))continue;
+      const {length,flat}=local(road), edge=road.width*.5;
+      for(let at=5.7;at<length-3.4;at+=8){
+        const center=flat(at,edge+1.82);
+        if(parking.length<8&&controls.every(({at})=>Math.hypot(at[0]-center.x,at[1]-center.z)>11))
+          bay(road,at,edge+1.82,80000+road.id+Math.round(at));
+      }
+      sidewalk(road,2.4,length-1.65,edge+3.17,edge+5.05,concrete);
+    }
+  }else{
+    for(const path of walks){
+      if(!downtownPaths.has(path.id))continue;
+      const {length}=local(path);
+      // Work with the existing garden and downtown sidewalk centers.
+      sidewalk(path,1.4,length-1.3,-.84,.86,plaza);
     }
   }
   if(!index.length)return;

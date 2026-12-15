@@ -31,12 +31,12 @@ test('avatar preference stores just the packed preset and resets to the original
 })
 
 test('avatar preference rejects malformed and reserved identifiers', () => {
-  for (const saved of ['-1', '2.0', '2e0', '0x2', '02', ' 2', '2\n', '8193', '4', 'unexpected', '1'.repeat(256)]) {
+  for (const saved of ['-1', '2.0', '2e0', '0x2', '02', ' 2', '2\n', '16385', '4', 'unexpected', '1'.repeat(256)]) {
     const storage = {getItem: () => saved, setItem: () => assert.fail('unexpected storage write')}
     assert.equal(readAvatarSelection(storage), 0, saved)
   }
   const storage = {getItem: () => null, setItem: () => assert.fail('unexpected storage write')}
-  for (const id of [NaN, 4, -1, 8193, 0.5, '2']) writeAvatarSelection(storage, id)
+  for (const id of [NaN, 4, -1, 16385, 0.5, '2']) writeAvatarSelection(storage, id)
 })
 
 test('blocked browser storage leaves the runtime free to use the selected avatar', () => {

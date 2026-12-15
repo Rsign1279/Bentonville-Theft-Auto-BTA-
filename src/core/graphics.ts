@@ -124,6 +124,8 @@ export type RealismBudget=Readonly<{
     ragdolls:number;
     /** Ultra only: the player and near characters may cast cascade shadows. */
     castShadows:boolean;
+    /** Allows the player to share the replica's software crowd pool. */
+    playerRig?:boolean;
   }>;
   vehicles:Readonly<{
     /** Glb bodies at LOD0 (<=16k tris) within lod0Range, LOD1 (<=4.5k tris) within lod1Range. */
@@ -211,7 +213,7 @@ const replicaSoftwareCrowdHigh:RealismBudget=Object.freeze({
 });
 const replicaSoftwareCrowdUltra:RealismBudget=Object.freeze({
   ...replicaSoftwareCrowdHigh,
-  characters:Object.freeze({...replicaSoftwareCrowdHigh.characters,slots:8,lod0:4,lod0Range:32,lod1Range:62}),
+  characters:Object.freeze({...replicaSoftwareCrowdHigh.characters,slots:8,lod0:4,lod0Range:32,lod1Range:62,playerRig:true}),
 });
 
 export function characterBudget(base:RealismBudget,preset:GraphicsPreset,software:boolean,legacy:boolean,replica:boolean){

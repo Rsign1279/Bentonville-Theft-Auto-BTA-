@@ -53,13 +53,13 @@ test('the invite must identify the pinned replica before a seat or remote actor 
     onMessage: message => messages.push(message), onStatus: (...status) => statuses.push(status)});
   conn.open();
   ws.onopen({});
-  assert.deepEqual(sends[0], {t: 'hello', v: 4, sid: sid(1), map});
+  assert.deepEqual(sends[0], {t: 'hello', v: 5, sid: sid(1), map});
   emit({t: 'join', pl: {...pose, p: 2, n: 'Teal Fox 12'}});
   assert.equal(messages.length, 0);
   emit(welcome(undefined));
   assert.deepEqual(statuses.at(-1), ['closed', 'map']);
   assert.equal(messages.length, 0);
-  assert.equal(client({t: 'hello', v: 4, sid: sid(1), map: 'different-release'}), null);
+  assert.equal(client({t: 'hello', v: 5, sid: sid(1), map: 'different-release'}), null);
 
   const core = new m.LobbyCore(m.newMeta('BCDF23', 16, 0, map), {
     send: (_conn, message) => messages.push(message), close() {}, log() {}, save() {},
@@ -67,7 +67,7 @@ test('the invite must identify the pinned replica before a seat or remote actor 
   assert.deepEqual(core.join(sid(1), 'one', 0), {error: 'map'});
   assert.equal(core.players.size, 0);
   assert.deepEqual(core.join(sid(1), 'one', 0, undefined, false, map), {pid: 1});
-  assert.equal(messages[0].v, 4);
+  assert.equal(messages[0].v, 5);
   assert.equal(messages[0].map, map);
   assert.deepEqual(server(messages[0]).players[0].x, pose.x);
 

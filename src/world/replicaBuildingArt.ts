@@ -3,6 +3,7 @@ import {
   LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, MeshStandardMaterial, Quaternion, RepeatWrapping,
   RGBAFormat, SRGBColorSpace, Texture, UnsignedByteType, Vector3,
 } from 'three';
+import { finishReplicaCrystalCopper, prepareReplicaCopperWeathering } from './replicaCrystalCopper';
 import type { Door } from './BentonvilleStream';
 import { residentialRoofs, type ReplicaRoofCollision } from './replicaResidentialRoofs';
 import { setResidentialDetail } from './replicaResidentialFronts';
@@ -437,6 +438,24 @@ function finishExterior(material:MeshStandardMaterial,kind:Finish,wall:boolean,d
       vec3 casing = mix(vec3(.22,.215,.199),vec3(.42,.39,.33),panel);
       vec3 roomColour = mix(glazing*mix(.44,1.0,reveal),casing,mullion);
       diffuseColor.rgb = mix(diffuseColor.rgb,roomColour,panes*.93);
+      // From above, broad civic and commercial façades read by whole bays.
+      // Break up those long runs with spandrels and a stable structural rhythm.
+      float aerialFacing=smoothstep(.21,.54,viewRay.y);
+      vec2 claddingFootprint=fwidth(vMapUv);
+      float wallPlane=floor(dot(vReplicaBuilding,wallNormal)*.71+.27);
+      float wallStyle=fract(sin(wallPlane*29.163)*3917.44);
+      float baySpacing=wallStyle<.36?3.0:wallStyle<.72?4.0:5.0;
+      float stripCoord=(vMapUv.x+floor(wallStyle*8.0))/baySpacing;
+      float supportPier=1.0-smoothstep(.034,.067+claddingFootprint.x*.23,abs(fract(stripCoord+.5)-.5));
+      float spandrel=1.0-smoothstep(.045,.097+claddingFootprint.y*.22,abs(facade.y-.925));
+      float sidingRun=mod(floor(stripCoord),2.0);
+      vec3 claddingTint=mix(vec3(.32,.27,.215),vec3(.25,.299,.318),wallStyle);
+      float wallPart=(1.0-panes)*aerialFacing;
+      diffuseColor.rgb=mix(diffuseColor.rgb,
+        diffuseColor.rgb*(.87+.14*sidingRun)+claddingTint*.25,wallPart*supportPier*.72);
+      diffuseColor.rgb *= 1.0-spandrel*wallPart*(.13+.27*wallStyle);
+      diffuseColor.rgb=mix(diffuseColor.rgb,
+        mix(diffuseColor.rgb,vec3(.126,.188,.225),.54),panes*aerialFacing*.36);
       float crease = max(0.0,1.0-abs(inside-.008)*98.0)*.16;
       diffuseColor.rgb *= 1.0-crease;
       ${kind==='brick'?`
@@ -480,7 +499,7 @@ function improveFarBuildings(scene:Group,initial:boolean){
   scene.traverse(node=>{
     if(!(node instanceof Mesh)||!(node.material instanceof MeshStandardMaterial)||
       node.userData.group!=='skyline'||!node.geometry.hasAttribute('color'))return;
-    describeReplicaRoofs(node,false);
+    describeReplicaRoofs(node,false,undefined,true);
     const compact=initial?undefined:node.material;
     const detailed=initial?node.material:node.material.clone();
     detailed.customProgramCacheKey=()=> 'replica-far-massing-p3-roof-forms';
@@ -903,7 +922,9 @@ function finishCrystalGlazing(material:MeshStandardMaterial){
 /** Apply surveyed material cues before the generic opaque batch. The museum's
  * distinct roofs, stone volumes, glazing, metal supports and ribs stay modeled. */
 export function enhanceReplicaCrystalCampus(scene:Group,lod:'near'|'far',software:boolean,detailedSoftware=false){
-  if(lod!=='near'||(software&&!detailedSoftware))return;
+  if(lod!=='near')return;
+  const copperDetail=prepareReplicaCopperWeathering(scene,!software||detailedSoftware);
+  if(software&&!detailedSoftware)return;
   const finishes=new Map<Finish,Sheet>();
   const oldGeometries=new Set<BufferGeometry>();
   const materials=new Map<MeshStandardMaterial,MeshStandardMaterial>();
@@ -933,6 +954,7 @@ export function enhanceReplicaCrystalCampus(scene:Group,lod:'near'|'far',softwar
       material.color.set(style.tint);
       material.roughness=1;
       material.metalness=style.finish==='copper'?.36:0;
+      if(style.finish==='copper'&&copperDetail)finishReplicaCrystalCopper(material,copperDetail);
       material.userData.refinishedCrystal=true;
       materials.set(source,material);
     }

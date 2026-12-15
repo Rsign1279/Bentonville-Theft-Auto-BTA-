@@ -5,7 +5,7 @@
  * the runtime sets to ONLINE_URL). The one-time recovery code is returned to the caller to show
  * once and is never stored or logged here. fetch and storage are injectable for tests. */
 import {PROFILE_TOKEN_PATTERN, formatRecoveryCode, normalizeRecoveryCode, townRank, type ProfileStats} from './protocol'
-import {cosmeticBySku, type WalletView} from '../core/customization'
+import {shopItemBySku, type WalletView} from '../core/customization'
 
 export const PROFILE_KEY = 'bta6ix.online.profile'
 
@@ -55,7 +55,7 @@ export function readWalletView(body: unknown): WalletView | null {
   if (!body || typeof body !== 'object') return null
   const {tickets, stamps, owned: raw} = body as Record<string, unknown>
   if (!isBalance(tickets) || !isBalance(stamps) || !Array.isArray(raw)) return null
-  const owned = [...new Set(raw.filter((sku): sku is number => !!cosmeticBySku(sku)))].sort((a, b) => a - b)
+  const owned = [...new Set(raw.filter((sku): sku is number => !!shopItemBySku(sku)))].sort((a, b) => a - b)
   return {tickets, stamps, owned}
 }
 
@@ -135,7 +135,7 @@ export class ProfileClient {
   wallet(): Promise<WalletResult> { return this.walletCall() }
 
   purchase(sku: number): Promise<WalletResult> {
-    return cosmeticBySku(sku) ? this.walletCall(sku) : Promise.resolve(purchaseFailure('invalid-sku'))
+    return shopItemBySku(sku) ? this.walletCall(sku) : Promise.resolve(purchaseFailure('invalid-sku'))
   }
 
   private async walletCall(sku?: number): Promise<WalletResult> {

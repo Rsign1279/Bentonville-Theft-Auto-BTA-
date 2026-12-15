@@ -124,13 +124,38 @@ function indexPaths(nav:Navigation){
   return homes;
 }
 
+const pathPlans=new WeakMap<Navigation,DoorPath[]>();
+function residentialPaths(nav:Navigation){
+  let plans=pathPlans.get(nav);
+  if(!plans){
+    plans=indexPaths(nav);
+    pathPlans.set(nav,plans);
+  }
+  return plans;
+}
+
+/** A map-scale version of the checked residential paving, with illustrative lot edges. */
+export function aerialResidentialParcels(nav:Navigation){
+  const homes=residentialPaths(nav);
+  return homes.map(({door,paths})=>{
+    const [x,,z]=door.point,[nx,nz]=door.normal;
+    const seed=Math.imul(door.id+117,0x6944513b)>>>0;
+    const left=4.0+(seed%9)*.24,right=4.0+((seed>>>7)%8)*.26;
+    // An open front keeps the read of access to the sidewalk and drive.
+    const front=Math.min(4.7, Math.hypot(paths.at(-1)!.end.x-x,paths.at(-1)!.end.z-z)*.45);
+    const back=10.8+((seed>>>18)%8)*.65;
+    const offset=(side:number,depth:number):[number,number]=>[x+nz*side+nx*depth,z-nx*side+nz*depth];
+    const boundary=[offset(-left,front),offset(-left,-back),offset(right,-back),offset(right,front)];
+    return {paths,boundary,edged:(seed>>>22)%3!==0};
+  });
+}
+
 /** Projects light residential hardscape onto collision-checked terrain. */
 export class ReplicaResidentialPaving {
   readonly root=new Group();
   private readonly material=new MeshStandardMaterial({map:atlas(),roughness:.97,vertexColors:true,
     polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
   private readonly mesh=new Mesh(new BufferGeometry(),this.material);
-  private readonly source=new WeakMap<Navigation,DoorPath[]>();
   private lastKey='';
   private lastVersion=-1;
 
@@ -152,8 +177,7 @@ export class ReplicaResidentialPaving {
     const seen=new Set<number>();
     for(const {data} of tiles.values()){
       if(!data)continue;
-      let plans=this.source.get(data);
-      if(!plans){plans=indexPaths(data);this.source.set(data,plans);}
+      const plans=residentialPaths(data);
       for(const candidate of plans){
         const [a,,b]=candidate.door.point;
         const distance=(x-a)**2+(z-b)**2;

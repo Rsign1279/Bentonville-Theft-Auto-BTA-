@@ -61,8 +61,8 @@ try {
   // --- HTTP surface
   {
     const health = await (await fetch(`${base}/health`)).json();
-    ok(JSON.stringify(Object.keys(health).sort()) === '["lobbies","ok","online","players"]' && health.ok === true && health.online === 'on'
-      && Number.isInteger(health.lobbies) && Number.isInteger(health.players), `/health is counts only (${JSON.stringify(health)})`);
+    ok(JSON.stringify(Object.keys(health).sort()) === '["lobbies","ok","online","players","protocol","replicaProtocol"]' && health.ok === true && health.online === 'on'
+      && health.protocol === 4 && health.replicaProtocol === 5 && Number.isInteger(health.lobbies) && Number.isInteger(health.players), `/health is counts and protocol versions only (${JSON.stringify(health)})`);
   }
   ok((await fetch(`${base}/lobbies`)).status === 404, 'no public lobby list (GET /lobbies is 404)');
   ok((await fetch(`${base}/lobbies/AAAAAA/ws`)).status === 400, 'malformed codes are rejected');

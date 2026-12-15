@@ -7,6 +7,8 @@ import { BufferGeometry, Float32BufferAttribute, Group, Matrix4, Mesh, MeshStand
 
 const { outputFiles:[bundle] }=await build({
   stdin:{contents:`export * from './src/world/replicaBuildingArt.ts';
+    export { setReplicaCrystalDetail } from './src/world/replicaCrystalExteriors.ts';
+    export { batchReplicaScenery } from './src/world/replicaSceneryBatches.ts';
     export { prepareReplicaSoftwareMaterials } from './src/world/replicaSoftwareMaterials.ts';`,
     resolveDir:fileURLToPath(new URL('../',import.meta.url))},
   bundle:true,platform:'node',format:'esm',write:false,
@@ -15,7 +17,7 @@ const { outputFiles:[bundle] }=await build({
   }}],
 });
 const { enhanceReplicaBuildings,enhanceReplicaCrystalCampus,showReplicaRoofDetail,setReplicaBuildingDetail,
-  setReplicaFarBuildingDetail,setReplicaFacadeNight,prepareReplicaSoftwareMaterials }=await import(
+  setReplicaFarBuildingDetail,setReplicaFacadeNight,prepareReplicaSoftwareMaterials,setReplicaCrystalDetail,batchReplicaScenery }=await import(
   'data:text/javascript;base64,'+Buffer.from(bundle.contents).toString('base64')
 );
 
@@ -166,7 +168,36 @@ test('Crystal Bridges keeps its glass and modeled profiles when masonry and copp
   glass.material.onBeforeCompile(shader,{});
   assert.match(shader.fragmentShader,/canopyReflection/);
   assert.equal(glass.material.roughness,.29);
+  const copperShader={uniforms:{},vertexShader:ShaderLib.standard.vertexShader,fragmentShader:ShaderLib.standard.fragmentShader};
+  roof.material.onBeforeCompile(copperShader,{});
+  assert.match(copperShader.vertexShader,/replicaCopperPosition=\(modelMatrix\*vec4\(position,1\.\)\)\.xyz/);
+  assert.match(copperShader.fragmentShader,/mix\(bronze,patina,rain\)/);
+  assert.equal(roof.material.normalMap.isDataTexture,true,'the relief survives the new copper weathering');
+  setReplicaCrystalDetail(scene,false);
+  assert.equal(copperShader.uniforms.replicaCopperDetail.value,0);
+  setReplicaCrystalDetail(scene,true);
+  assert.equal(copperShader.uniforms.replicaCopperDetail.value,1);
   assert.equal(unrelated.material.map,null);
+});
+
+test('Crystal copper keeps its original Low material and remains available after switching quality',()=>{
+  const scene=new Group();
+  const roof=tileSurface('campus','crystal · Weathered copper',null,0x655b59);
+  const original=roof.material;
+  scene.add(roof,...Array.from({length:3},()=>tileSurface('campus','neutral stone',null)));
+  enhanceReplicaCrystalCampus(scene,'near',true,false);
+  batchReplicaScenery(scene);
+  assert.equal(roof.material,original);
+  assert.equal(roof.parent,scene);
+  const shader={uniforms:{},vertexShader:ShaderLib.standard.vertexShader,fragmentShader:ShaderLib.standard.fragmentShader};
+  prepareReplicaSoftwareMaterials(scene,'near',true);
+  roof.material.onBeforeCompile(shader,{});
+  assert.match(shader.vertexShader,/vReplicaFastLight/);
+  assert.equal(shader.uniforms.replicaCopperDetail.value,0);
+  setReplicaCrystalDetail(scene,true);
+  assert.equal(shader.uniforms.replicaCopperDetail.value,1);
+  setReplicaCrystalDetail(scene,false);
+  assert.equal(shader.uniforms.replicaCopperDetail.value,0);
 });
 
 test('rich façade joinery fits complete wall apertures behind raised sills and clears mapped doors',()=>{

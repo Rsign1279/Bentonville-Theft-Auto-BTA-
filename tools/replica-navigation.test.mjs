@@ -128,8 +128,10 @@ test('replica traffic reuses support for the accepted endpoint and resamples a c
   traffic.stage(0, graph.lanes[0], 12)
   car.bodyHeight = surface(car.z)
   let factor = 1, guarded
-  traffic.setMotionGuard((vehicle, x, z, toX, toZ) => {
+  traffic.setMotionGuard((vehicle, x, z, toX, toZ, _toYaw, support, ceiling) => {
     assert.equal(vehicle, car)
+    assert.equal(support,surface(toZ))
+    assert.equal(ceiling,car.bodyHeight+.65)
     guarded = [toX, toZ]
     return factor
   })

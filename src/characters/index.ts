@@ -55,6 +55,17 @@ export function posesThisFrame(rate:1|2|3,frame:number,slot:number,continuing:bo
   return !continuing||inView&&(!wasInView||rate===1||(frame+slot)%rate===0);
 }
 
+/**
+ * Whether the software (SwiftShader) path may put this person on a rig. Ambient walkers always may.
+ * With the replica's lead rig budget, the companion, remote leads, cinematic leads and officers do too,
+ * instead of falling back to the box-built primitive body; knocked-down or struck people keep the
+ * scripted primitive tumble because software rigs carry no ragdoll.
+ */
+export function softwareRigAllowed(ped:Pick<Ped,'hero'|'cop'|'stun'|'streetFall'|'streetDizzy'|'impact'>,leads:boolean){
+  if(ped.stun>0||ped.streetFall||ped.streetDizzy||ped.impact)return false;
+  return leads||!ped.hero&&!ped.cop;
+}
+
 type Pending={ped:Ped;palette?:PedPose['palette']};
 type Heroic=Ped&{heroAppearance?:LeadAppearance};
 
@@ -90,6 +101,7 @@ export class SkinnedActors implements SkinnedActorsHook {
   private frame=0;
   private visible=true;
   private disposed=false;
+  private playerDrawn=false;
   private readonly blobs:T.InstancedMesh;
   private readonly wardrobe?:ReplicaWardrobe;
   private readonly wardrobeAnchor:AnchorPose={x:0,y:0,z:0,yaw:0,pitch:0,roll:0};
@@ -153,17 +165,19 @@ export class SkinnedActors implements SkinnedActorsHook {
     this.eye.setFromMatrixPosition(camera.matrixWorld);
     this.frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     this.assigner.begin();
+    this.playerDrawn=false;
     this.blobCount=0;
     this.wardrobe?.begin();
   }
 
   /** Records a candidate for key; returns its rig when this person owns one this frame. */
-  private claim(key:ActorKey,x:number,y:number,z:number,cls:SlotClass,data:Pending|undefined){
+  private claim(key:ActorKey,x:number,y:number,z:number,cls:SlotClass,data:Pending|undefined,visibleOnly=false){
     if(!this.assets||!this.visible)return undefined;
     const distance=Math.hypot(x-this.eye.x,y+1-this.eye.y,z-this.eye.z);
-    if(cls!==0&&distance>this.limits.lod1Range*1.25)return undefined;
+    if((cls!==0||visibleOnly)&&distance>this.limits.lod1Range*1.25)return undefined;
     sphere.center.set(x,y+.9,z);
     const inView=this.frustum.intersectsSphere(sphere);
+    if(visibleOnly&&!inView)return undefined;
     const slot=this.assigner.claim(key,distance,cls,inView,data);
     if(slot<0)return undefined;
     const rig=this.rigs[slot];
@@ -173,14 +187,16 @@ export class SkinnedActors implements SkinnedActorsHook {
 
   drawPed(ped:Ped,pose:PedPose){
     if(!ped.active||ped.rider)return false;
-    if(this.context.ambientOnly&&(ped.hero||ped.cop||ped.stun>0||ped.streetFall||ped.streetDizzy||ped.impact))return false;
+    const software=!!this.context.ambientOnly;
+    if(software&&!softwareRigAllowed(ped,!!this.budget.characters.playerRig))return false;
     const key=pose.key??ped;
     const slot=this.assigner.slotFor(key);
     const tumbling=slot!==undefined&&!!this.rigs[slot]?.ragdoll;
     // A ragdoll's get-up crouches; it keeps the rig through it.
     if(ped.crouch&&!tumbling)return false;
     const cls:SlotClass=tumbling?0:ped.hero||ped.cop?1:2;
-    const claimed=this.claim(key,pose.x,pose.y,pose.z,cls,{ped,palette:pose.palette});
+    // On software a lead or officer holds a rig only while on screen, like the player.
+    const claimed=this.claim(key,pose.x,pose.y,pose.z,cls,{ped,palette:pose.palette},software&&cls===1);
     if(!claimed)return false;
     const {rig,distance,inView}=claimed;
     const d=this.drive;
@@ -204,10 +220,16 @@ export class SkinnedActors implements SkinnedActorsHook {
     if(rig.ragdoll&&this.ragdoll&&!this.ragdoll.step(rig,this.dt))rig.ragdoll=false;
     rig.drawnFrame=this.frame;
     this.blob(rig,pose.x,d.y,pose.z,pose.yaw,down||fall>0?1.45:1);
-    if(this.wardrobe&&inView&&distance<28&&!ped.cop&&!ped.hero&&!down&&!fall&&!rig.ragdoll){
-      const seed=seedFor(key,ped);
-      if(seed%5<3&&rig.anchor('spine_03',this.wardrobeAnchor))
-        this.wardrobe.add(this.wardrobeAnchor,rig.appearance?.scale??1,seed);
+    if(this.wardrobe&&inView&&distance<28&&!ped.cop&&!down&&!fall&&!rig.ragdoll){
+      const scale=rig.appearance?.scale??1;
+      const look=ped.hero?(ped as Heroic).heroAppearance:undefined;
+      if(look)this.dressLead(rig,look,scale);
+      else{
+        const seed=seedFor(key,ped);
+        if(seed%5<3&&rig.anchor('spine_03',this.wardrobeAnchor))this.wardrobe.add(this.wardrobeAnchor,scale,seed);
+        // About one passer-by in four wears a cap: a bold colour block above the shoulders.
+        if((seed>>>3)%4===0&&rig.anchor('head',this.wardrobeAnchor))this.wardrobe.addHat(this.wardrobeAnchor,scale,seed>>>6);
+      }
     }
     return true;
   }
@@ -236,12 +258,29 @@ export class SkinnedActors implements SkinnedActorsHook {
   drawPlayer(player:Player,gait:PlayerRig){
     const driver=this.playerDriver;
     if(!driver||!player.active||player.rider)return false;
-    const claimed=this.claim(player,gait.x,gait.y,gait.z,0,{ped:player});
+    const software=!!this.context.ambientOnly;
+    if(software&&!this.budget.characters.playerRig)return false;
+    const look=gait.appearance;
+    // Every avatar hair style has a baked body: short cut and cap (male lead), long and tied
+    // (the ponytail lead), rounded curls (the afro body; see appearance.ts).
+    const claimed=this.claim(player,gait.x,gait.y,gait.z,0,{ped:player},software);
     if(!claimed)return false;
     const {rig}=claimed;
     const drawn=driver.draw(rig,player,gait,rig.drawnFrame===this.frame-1?this.dt:0,this.time);
-    if(drawn)rig.drawnFrame=this.frame;
+    if(drawn){
+      rig.drawnFrame=this.frame;this.playerDrawn=true;
+      if(this.wardrobe)this.dressLead(rig,look,rig.appearance?.scale??1);
+    }
     return drawn;
+  }
+
+  /** A lead's own day pack and trail cap ride the animated spine and head. */
+  private dressLead(rig:Rig,look:LeadAppearance,scale:number){
+    const wardrobe=this.wardrobe!;
+    if(look.backpack!==false&&rig.anchor('spine_03',this.wardrobeAnchor))
+      wardrobe.add(this.wardrobeAnchor,scale,0,look.pack);
+    if((look.hairStyle===undefined||look.hairStyle==='cap')&&rig.anchor('head',this.wardrobeAnchor))
+      wardrobe.addLeadCap(this.wardrobeAnchor,scale,look.cap);
   }
 
   anchor(key:ActorKey,bone:CharacterBone,out:AnchorPose){
@@ -323,7 +362,7 @@ export class SkinnedActors implements SkinnedActorsHook {
   stats():SkinnedActorsStats{
     let lod0=0,lod1=0;
     for(const rig of this.rigs)if(rig?.group.visible){if(rig.lod===0)lod0++;else lod1++}
-    return {ready:!!this.assets,slots:this.limits.slots,claimed:lod0+lod1,lod0,lod1,
+    return {ready:!!this.assets,slots:this.limits.slots,claimed:lod0+lod1,lod0,lod1,player:this.visible&&this.playerDrawn,
       ragdolls:this.ragdoll?.active??0,bytesLoaded:this.loader.bytes};
   }
 
@@ -345,11 +384,10 @@ export class SkinnedActors implements SkinnedActorsHook {
 
 export function createSkinnedActors(context:SkinnedActorsContext):SkinnedActorsHook{
   const actors=new SkinnedActors(context);
-  if(context.ambientOnly)return actors;
-  actors.setRagdoll(createRagdolls({ground:(x,z,ceiling)=>context.ground(x,z,ceiling),person:rig=>{
+  if(!context.ambientOnly)actors.setRagdoll(createRagdolls({ground:(x,z,ceiling)=>context.ground(x,z,ceiling),person:rig=>{
     const key=actors.ownerOf(rig);
     return typeof key==='object'&&key!==null&&'stun' in key?key as Ped:undefined;
   }}));
-  actors.setPlayerDriver(createPlayerDriver(()=>actors.variants));
+  if(context.replica||!context.ambientOnly)actors.setPlayerDriver(createPlayerDriver(()=>actors.variants));
   return actors;
 }

@@ -48,6 +48,17 @@ test('nearest people win, the player and named people first, beyond range never'
   assert.equal(a.slotFor('far'),undefined);
 });
 
+test('the player shares one of eight replica slots with the nearest ambient actors', () => {
+  const a=new SlotAssigner({...limits,slots:8,lod0:4});
+  const crowd=Array.from({length:10},(_,i)=>({key:`person-${i}`,d:i+3}));
+  frame(a,[...crowd,{key:'player',d:3,cls:0}]);
+  assert.equal(a.lodOf(a.slotFor('player')),0);
+  assert.equal(crowd.filter(p=>a.slotFor(p.key)!==undefined).length,7);
+  frame(a,crowd);
+  assert.equal(a.slotFor('player'),undefined);
+  assert.equal(crowd.filter(p=>a.slotFor(p.key)!==undefined).length,8);
+});
+
 test('hysteresis keeps an owner against a slightly closer newcomer', () => {
   const a=new SlotAssigner({...limits,slots:1});
   frame(a,[{key:'old',d:10}]);

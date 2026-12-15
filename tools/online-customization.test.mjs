@@ -25,7 +25,7 @@ const client = raw => m.parseClientMessage(JSON.stringify(raw));
 const server = raw => m.parseServerMessage(JSON.stringify(raw));
 
 test('styles are a closed numeric protocol and cannot ride in a movement packet', () => {
-  assert.equal(m.PROTOCOL_VERSION, 3);
+  assert.equal(m.PROTOCOL_VERSION, 4);
   assert.deepEqual(client({...style('paint', 1), p: 2, r: 0, name: 'text', owned: [4]}), style('paint', 1));
   assert.deepEqual(client({t: 'st', s: 1, x: 2, paint: 1, decal: 1, theme: 2}), {t: 'st', s: 1, x: 2});
   for (const bad of [{k: 3}, {k: -1}, {k: 'paint'}, {v: -3}, {v: 1.5}, {v: '1'}, {v: 4}]) {

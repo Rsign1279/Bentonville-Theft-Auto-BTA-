@@ -35,7 +35,7 @@ import {ReplicaWorld} from './world/replicaWorld';
 import {ReplicaSafeAreas} from './world/replicaSafeAreas';
 import {ReplicaParkedFleet} from './world/replicaParked';
 import {replicaContracts,replicaRace} from './world/replicaContracts';
-import {REPLICA_DETOUR_MAP,projectReplicaPoint} from './world/replicaAnchors';
+import {REPLICA_CONTACT_POSES,REPLICA_DETOUR_MAP,REPLICA_REGIONAL_SITES,projectReplicaPoint} from './world/replicaAnchors';
 import {REPLICA_STREET_JOBS} from './world/replicaStreetJobs';
 import {ReplicaMapView} from './ui/replicaMapView';
 import {ReplicaAircraftFleet,buildXnaApron,replicaAirfields,xnaApron} from './world/replicaAirfields';
@@ -44,6 +44,7 @@ import {AircraftCollision,VehicleFlight,VEHICLE_FLIGHT_HINT,type FlightWorld} fr
 import {ReplicaInteriors} from './world/replicaInteriors';
 import {replicaWaterBody as sampleReplicaWater} from './world/replicaWater';
 import {REPLICA_ONLINE_MAP} from './online/mapIdentity';
+import {originalMapUrl} from './worldChoice';
 import {WorldMotion} from './world/worldMotion';
 import {WorldOcclusion,opaqueBuildingBoxes} from './world/worldOcclusion';
 import {drawSwimmer} from './world/swimmerPose';
@@ -65,6 +66,7 @@ import {Wanted} from './systems/wanted';
 import {PursuitOffenses,type PursuitOffense} from './systems/pursuitOffenses';
 import {PursuitReports,type PursuitPoint} from './systems/pursuitReports';
 import {PursuitScanner} from './systems/pursuitScanner';
+import {ORIGINAL_PURSUIT_EXTENT,REPLICA_PURSUIT_EXTENT,setPursuitExtent} from './systems/pursuitExtent';
 import {RecordedVoices} from './systems/recordedVoice';
 import {VOICE_FILES} from './systems/voiceManifest';
 import {defaultPursuitDifficulty,pursuitDifficulties,pursuitDifficultyKey,pursuitTuning,type PursuitDifficulty} from './systems/pursuitConfig';
@@ -127,7 +129,11 @@ const graphics=graphicsDefaults(renderer.getContext());
 // Round seven: High/Ultra may load .ktx2 file textures; decided before the world builds its foliage.
 setCompressedTextures(renderer,realismBudget(graphics.preset,graphics.software,graphics.legacyQuery),import.meta.env.BASE_URL);
 const parameters=new URLSearchParams(location.search);
-const replicaMode=parameters.get('map')==='replica';
+const replicaMode=window.__btaWorld?window.__btaWorld.map==='replica':parameters.get('map')?.toLowerCase()==='replica';
+// True when the replica was picked by the default-world rule (not by the URL): a load failure then falls back to the original map.
+const autoReplica=replicaMode&&window.__btaWorld?.explicit===false;
+const fallBackToOriginal=()=>{try{location.replace(originalMapUrl(location.href))}catch{}};
+setPursuitExtent(replicaMode?REPLICA_PURSUIT_EXTENT:ORIGINAL_PURSUIT_EXTENT);
 const readSave=()=>readMapSave(replicaMode?REPLICA_ONLINE_MAP:undefined);
 const saveGame=(save:SaveData)=>writeMapSave(save,replicaMode?REPLICA_ONLINE_MAP:undefined);
 const contractReplay=parameters.has('contractReplay');
@@ -258,7 +264,7 @@ const models=new Models(scene,graphics.software,replicaMode),player=new Player()
 let footCeiling=Infinity;
 player.setGroundSampler((x,z)=>replicaRooms?.active?replicaRooms.groundAt(x,z):city.walkableHeight(x,z,footCeiling));
 const phone=new Phone(replica?{saveKey:`${phoneSaveKey}.${REPLICA_ONLINE_MAP}`}:undefined);
-const regionalStory=new RegionalStory();
+const regionalStory=new RegionalStory(replica?REPLICA_REGIONAL_SITES:undefined);
 const regionalLife=new RegionalLife(scene,replica?{
   navigation:()=>replica.stream?.tiles.get('0_-1')?.data,
   ground:(x,z)=>replica.groundAt(x,z),
@@ -275,7 +281,7 @@ const contactsAt=[
   {id:'tobias',name:'Tobias Rell',x:73,z:81,variant:2},
   {id:'june',name:'June Calloway',x:418,z:-641,variant:4},
   {id:'rae',name:'Rae Mercer',x:151,z:176,variant:6},
-].map(c=>{const pose=replica?projectReplicaPoint(c):c;return {...pose,ped:Object.assign(new Ped(c.variant),{x:pose.x,z:pose.z})}});
+].map(c=>{const pose=replica?{...c,...(REPLICA_CONTACT_POSES[c.id]??projectReplicaPoint(c))}:c;return {...pose,ped:Object.assign(new Ped(c.variant),{x:pose.x,z:pose.z})}});
 let screen:ScreenMode='main',car:Vehicle|null=null,cash=225,t=0,uiTimer=0,saveTimer=0,viewYaw=-Math.PI/2,pitch=.19,cockpit=false;
 let pendingStreetSeat:{vehicle:Vehicle;at:number;value:number}|null=null;
 let distance=graphics.distance,resolution=graphics.resolution||1,modal='',hasSession=false,snap=true,manual=0,fixedView:''|'square'|'museum'|'chase'='',savedInterior='';
@@ -689,10 +695,13 @@ function solveOutdoorWalk(){
   return move;
 }
 
-function driveableFraction(vehicle:Vehicle,fromX:number,fromZ:number,toX:number,toZ:number,toYaw=vehicle.yaw){
+function driveableFraction(vehicle:Vehicle,fromX:number,fromZ:number,toX:number,toZ:number,toYaw=vehicle.yaw,
+  support?:number,supportCeiling?:number){
   if(replica&&!replica.collisionReady(toX,toZ))return 0;
   const y=city.walkableHeight(fromX,fromZ,replica?vehicle.bodyHeight+.55:vehicle===car&&vehicle.kind==='Bike'?vehicle.bodyHeight+.29:Infinity);
-  const toY=city.walkableHeight(toX,toZ,y+.29);
+  const ceiling=y+.29;
+  const toY=support!==undefined&&supportCeiling!==undefined&&support+.001<=ceiling&&ceiling<=supportCeiling?
+    support:city.walkableHeight(toX,toZ,ceiling);
   return worldMotion.vehicleFraction(vehicle,fromX,y,fromZ,toX,toY,toZ,toYaw);
 }
 
@@ -1255,6 +1264,7 @@ async function startReady(load:boolean,lock=true,restoreDetour=true,opening?:{st
     if(!await replica.warm(initial.x,initial.z)){
       const recovery=spawnPose();
       if(!await replica.warm(recovery.x,recovery.z)){
+        if(autoReplica){ui.toast('The replica could not load. Opening the original map.');fallBackToOriginal();return}
         ui.toast('The map could not load. Try again.');return;
       }
     }
@@ -2518,9 +2528,14 @@ function draw(dt:number,interpolation:number){
       }
       traffic.drawDrivers(models,visible);
       if(!raceReturn){
-        for(const [i,p] of peds.list.entries())if(visible(p.x,p.z)){
-          const id=`walker-${i}`,pose=pedMotion.sample(p,alpha),reaction=reactions.reaction(id);
-          const grounded=(ultraGraphics||!!replica&&artTier>=2)&&p.active&&models.hasActorDetail(pose.x,pose.y,pose.z,44);
+        for(const [i,p] of peds.list.entries()){
+          if(!p.active)continue;
+          const pose=pedMotion.sample(p,alpha);
+          // The replica pose already carries the walker's selected deck.
+          // An unrestricted ground ray could hit a roof above that deck.
+          if(!(replica?visible(pose.x,pose.z,pose.y+1):visible(p.x,p.z)))continue;
+          const id=`walker-${i}`,reaction=reactions.reaction(id);
+          const grounded=(ultraGraphics||!!replica&&artTier>=2)&&models.hasActorDetail(pose.x,pose.y,pose.z,44);
           const call=pursuitReports.onPhone(id);
           if(reaction||call){
             const look=call??reaction!.lookAt, retreat=call?0:reaction!.retreat;
@@ -2534,9 +2549,14 @@ function draw(dt:number,interpolation:number){
           }
         }
         if(!regionalPursuit)crowds.draw(models,camera,renderTime,weather.hour,weather.wet,outdoor);
-        for(const u of wanted.units)if(visible(u.ped.x,u.ped.z))u.ped.draw(models,pedMotion.sample(u.ped,alpha));
+        for(const {ped} of wanted.units){
+          if(!ped.active)continue;
+          const pose=pedMotion.sample(ped,alpha);
+          if(replica?visible(pose.x,pose.z,pose.y+1):visible(ped.x,ped.z))ped.draw(models,pose);
+        }
         if(!wanted.stars&&pursuitEnabled())for(const guard of ambientPatrols){
-          if((guard.x-camera.position.x)**2+(guard.z-camera.position.z)**2<86**2&&visible(guard.x,guard.z))guard.draw(models);
+          if((guard.x-camera.position.x)**2+(guard.z-camera.position.z)**2<86**2&&
+            visible(guard.x,guard.z,replica?guard.y+1:undefined))guard.draw(models);
         }
         for(const person of contactsAt)if(visible(person.x,person.z)){
           person.ped.yaw=Math.atan2(player.x-person.x,player.z-person.z);
@@ -2949,6 +2969,8 @@ const detourGame:DetourGame={
     detourCar.speed=speed;detourCar.vx=Math.sin(yaw)*speed;detourCar.vz=Math.cos(yaw)*speed;ride(detourCar,true);
   },
 };
+/** Wire indexes shared with online/protocol.ts (a unit test keeps them equal). */
+const ambientKinds=['','Courier','Wagon','Sprint','GT','Bike'],ambientPoliceForms=['Patrol','Sprint','Wagon'];
 const onlineBridge:GameBridge={
   map:()=>replicaMode?REPLICA_ONLINE_MAP:undefined,
   pose:()=>{
@@ -2985,6 +3007,21 @@ const onlineBridge:GameBridge={
     if(!detour?.lead)applyLeadAppearance();
     needsDraw=true;
   },
+  ambient:{
+    source:sink=>{
+      for(let i=0;i<traffic.cars.length;i++){
+        const v=traffic.cars[i],k=ambientKinds.indexOf(v.kind);
+        if(v.active&&v.traffic&&!v.occupied&&!v.police&&v!==car&&k>0)sink.car(i,k,v.x,v.z,v.yaw);
+      }
+      for(let i=0;i<wanted.units.length;i++){
+        const {car:c,ped:p}=wanted.units[i],form=ambientPoliceForms.indexOf(c.kind);
+        if(c.active&&c.police&&!c.occupied&&form>=0)sink.police(i*2,form,c.x,c.z,c.yaw);
+        if(p.active)sink.police(i*2+1,3,p.x,p.z,p.yaw);
+      }
+      for(let i=0;i<peds.list.length;i++){const p=peds.list[i];if(p.active&&!p.cop&&p.stun<=0)sink.ped(i,p.x,p.z,p.yaw)}
+    },
+    suppress:on=>{traffic.ambientOff=on;peds.ambientOff=on;needsDraw=true},
+  },
   coop:()=>{const a=planningActor(),p=planning.view(a);return {board:p.assist?p.board:null,target:planning,actor:a,result:r=>planningResult(r)}},
   story:{
     available:detourAvailable,
@@ -3015,6 +3052,7 @@ physicsReady.then(async ready=>{
   worldMotion=new WorldMotion(ready.queryWorld);
   if(replica){
     await replica.open(ready,new URL('replica/v1/manifest.json',new URL(import.meta.env.BASE_URL,document.baseURI)));
+    if(autoReplica)ui.toast('Playing in the Bentonville replica. Switch worlds in Settings.');
     const stream=replica.stream!;
     if(stream.manifest.id!==REPLICA_ONLINE_MAP)throw new Error(`Unexpected replica revision ${stream.manifest.id}`);
     const assetBase=new URL('replica/v1/',new URL(import.meta.env.BASE_URL,document.baseURI));
@@ -3077,6 +3115,7 @@ physicsReady.then(async ready=>{
   const join=joinCodeFromLocation(location.search);
   if(join&&onlineConfigured)openOnline(join);
 }).catch(error=>{
+  if(autoReplica){console.warn('Replica failed to initialize; using the original map',error);fallBackToOriginal();return}
   ui.completeStartup(false,!!readSave());
   if(replica)ui.toast('Replica package unavailable. Switch to Original Bentonville from Settings.');
   console.error('Could not initialize the game world',error);

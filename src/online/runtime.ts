@@ -2,8 +2,8 @@
  * online menu, so single-player never downloads or runs any of this. */
 import type * as T from 'three'
 import type {Models} from '../entities/models'
-import {avatarAppearance, isAvatarId} from '../entities/avatars'
-import {cosmeticBySku, getCosmetic, isCosmeticPreset, vehiclePaints, type CosmeticKind, type WalletView} from '../core/customization'
+import {avatarAppearance, avatarOutfit, freeAvatar, isAvatarId, isShopOutfit, withAvatarOutfit} from '../entities/avatars'
+import {shopItemBySku, getCosmetic, outfitByPreset, isCosmeticPreset, vehiclePaints, type CosmeticKind, type WalletView} from '../core/customization'
 import {CoopHeist, type PartnerBoardView} from '../systems/coop'
 import type {GameBridge, OnlineRuntime} from './bridge'
 import {ONLINE_URL} from './config'
@@ -12,8 +12,10 @@ import {WebSocketCoopTransport, boardKey} from './coopTransport'
 import {OnlineMenu, endedMessage} from './menu'
 import {ProfileClient} from './profile'
 import {REPLICA_ROOM_ORIGIN, replicaRoom} from './mapIdentity'
-import {ANIMS, LEADS, QUICK_CHAT, WORLD_SYNC_SECONDS, vehicleKindsForMap, type CoopSymbol, type PlayerFields, type StyleFailure} from './protocol'
+import {AMBIENT_HZ, ANIMS, LEADS, QUICK_CHAT, WORLD_SYNC_SECONDS, vehicleKindsForMap, type CoopSymbol, type PlayerFields, type StyleFailure} from './protocol'
 import {RemoteView} from './remoteView'
+import {AmbientPuppets, collectAmbient} from './ambient'
+import {AmbientView} from './ambientView'
 import {OnlineSession, createLobby, sessionId, wsUrl} from './session'
 import {StoryLink, type MissionAct} from './storyLink'
 
@@ -35,6 +37,12 @@ class Runtime implements OnlineRuntime {
   private session: OnlineSession | null = null
   private menu: OnlineMenu
   private view = new RemoteView()
+  private ambientView = new AmbientView()
+  private puppets = new AmbientPuppets(this.ambientView.release)
+  private ambientClock = 0
+  private ambientOff = false
+  private readonly centers: {x: number; z: number}[] = []
+  private readonly ground = (x: number, z: number) => this.game.ground(x, z)
   private transport: WebSocketCoopTransport | null = null
   private heist: CoopHeist | null = null
   private storyLink: StoryLink | null = null
@@ -139,8 +147,12 @@ class Runtime implements OnlineRuntime {
       world: w => { if (this.session && !this.session.isHost) this.game.setWorld(w.h, w.rw === 1) },
       coop: (_from, m) => this.transport?.deliver(m),
       story: m => this.storyLink?.deliver(m),
+      ambient: snapshot => { if (this.session && !this.session.isHost) this.puppets.apply(snapshot, performance.now() / 1000) },
       style: (pid, kind, preset, failure) => this.styleChanged(pid, kind, preset, failure),
-      welcomed: () => { this.storyLink?.welcomed(); this.applyAvatar(); this.applyCosmetics() },
+      welcomed: () => {
+        this.storyLink?.welcomed(); this.applyAvatar(); this.applyCosmetics()
+        if (!this.wallet && isShopOutfit(avatarOutfit(this.avatarId)) && this.profiles.has) void this.refreshWallet()
+      },
       joined: () => this.storyLink?.joined(),
       left: (pid, pose) => this.storyLink?.left(pid, pose),
     }, {map: this.game.map?.(), profileToken: () => this.profiles.token()})
@@ -167,6 +179,8 @@ class Runtime implements OnlineRuntime {
     this.hostRelay = false
     this.lastBoard = ''
     this.view.sync(new Map())
+    this.puppets.clear()
+    this.suppressAmbient(false)
     this.menu.toggleWheel(false)
     if (this.ended && !this.menu.panelOpen) { this.game.toast(this.ended); this.game.releasePointer(); this.menu.open() }
     else if (this.menu.panelOpen) this.menu.refreshProfile()
@@ -202,16 +216,26 @@ class Runtime implements OnlineRuntime {
     this.heist.session.sendIntent('me', {type: 'symbol', symbol})
   }
 
-  private applyAvatar() { this.game.avatar?.(avatarAppearance(this.avatarId)) }
+  /** A Town Shop outfit is worn only while the loaded wallet shows it owned (the server checks too). */
+  private effectiveAvatar() {
+    const outfit = avatarOutfit(this.avatarId), item = outfitByPreset(outfit)
+    return !isShopOutfit(outfit) || (item && this.profiles.has && this.wallet?.owned.includes(item.sku)) ? this.avatarId : freeAvatar(this.avatarId)
+  }
+
+  private applyAvatar() { this.game.avatar?.(avatarAppearance(this.effectiveAvatar())) }
+
+  private syncAvatar() {
+    if (!this.session?.open) return
+    this.applyAvatar()
+    this.session.sendState(this.readPose())
+  }
 
   private selectAvatar(id: number) {
     if (!isAvatarId(id)) return
     writeAvatarSelection(safeStorage(), id)
     if (id === this.avatarId) return
     this.avatarId = id
-    if (!this.session?.open) return
-    this.applyAvatar()
-    this.session.sendState(this.readPose())
+    this.syncAvatar()
   }
 
   private cosmeticSelection() {
@@ -234,7 +258,19 @@ class Runtime implements OnlineRuntime {
     }
   }
 
-  private equipCosmetic(kind: CosmeticKind, preset: number) {
+  private wearOutfit(preset: number) {
+    const item = outfitByPreset(preset)
+    if (preset !== 0 && !item) return false
+    if (item && !this.wallet?.owned.includes(item.sku)) { this.shopNotice = styleErrors.owned; return false }
+    const id = withAvatarOutfit(this.avatarId, preset)
+    if (id === null) return false
+    this.selectAvatar(id)
+    this.shopNotice = item ? `${item.name} outfit applied.` : 'Original outfit restored.'
+    return true
+  }
+
+  private equipCosmetic(kind: CosmeticKind | 'outfit', preset: number) {
+    if (kind === 'outfit') return this.wearOutfit(preset)
     const s = this.session, item = getCosmetic(kind, preset)
     if (!isCosmeticPreset(kind, preset)) return false
     if (!s?.open) this.shopNotice = 'Join a lobby to apply a style.'
@@ -248,7 +284,7 @@ class Runtime implements OnlineRuntime {
 
   private async refreshWallet(sku?: number) {
     if (this.shopBusy) return
-    const item = cosmeticBySku(sku)
+    const item = shopItemBySku(sku)
     if (sku !== undefined && !item) return
     const token = this.profiles.token()
     if (!token) {
@@ -269,6 +305,7 @@ class Runtime implements OnlineRuntime {
       }
       if (result.ok) {
         this.wallet = result.wallet
+        this.syncAvatar()
         if (item) this.shopNotice = `${item.name} is yours.`
       } else this.shopNotice = result.message
     } catch { this.shopNotice = 'The shop is temporarily unavailable. Try again in a moment.' }
@@ -354,7 +391,7 @@ class Runtime implements OnlineRuntime {
     if (p.vehicle && !l.k) l.k = 1
     l.a = Math.max(0, ANIMS.indexOf(p.anim))
     l.l = Math.max(0, LEADS.indexOf(p.lead as typeof LEADS[number]))
-    l.av = l.l < 2 ? this.avatarId : 0
+    l.av = l.l < 2 ? this.effectiveAvatar() : 0
     return l
   }
 
@@ -362,12 +399,45 @@ class Runtime implements OnlineRuntime {
     const s = this.session
     if (!s) return
     s.update(dt, this.readPose())
+    this.ambient(dt, s)
     if (s.open) {
       this.crew(dt, s)
       this.storyLink?.tick(dt)
     }
     this.menuClock += dt
     if (this.menuClock >= .5) { this.menuClock = 0; this.menu.render() }
+  }
+
+  private suppressAmbient(on: boolean) {
+    if (this.ambientOff === on) return
+    this.ambientOff = on
+    this.game.ambient?.suppress(on)
+  }
+
+  /** Host: shares nearby traffic, police and pedestrians. Guest: moves the puppets and, while the
+   * host's feed is fresh, stops their own traffic and pedestrians so nothing appears twice. */
+  private ambient(dt: number, s: OnlineSession) {
+    const bridge = this.game.ambient
+    if (!bridge) return
+    if (s.isHost) {
+      this.puppets.clear()
+      this.suppressAmbient(false)
+      this.ambientClock += dt
+      if (this.ambientClock < 1 / AMBIENT_HZ) return
+      this.ambientClock = Math.min(this.ambientClock - 1 / AMBIENT_HZ, 1 / AMBIENT_HZ)
+      // Alone, in a room or in a menu there is nothing to share (guests fall back to local traffic).
+      if (!s.open || !s.players.size || this.local.b || !this.game.playing()) return
+      const centers = this.centers
+      centers.length = 0
+      centers.push(this.local)
+      for (const p of s.players.values()) if (!p.b) centers.push(p.pose)
+      s.sendAmbient(n => collectAmbient(bridge.source, centers, n))
+      return
+    }
+    const now = performance.now() / 1000
+    this.puppets.update(now, dt)
+    this.suppressAmbient(s.open && this.puppets.fresh(now))
+    if (!this.puppets.fresh(now) && this.puppets.size) this.puppets.clear()
   }
 
   /** Shared world for guests and the online Lantern Relay crew seat. */
@@ -410,6 +480,7 @@ class Runtime implements OnlineRuntime {
     if (!s) return
     if (!this.game.playing()) { this.view.hideAll(); return }
     this.view.draw(models, camera, s.players, visible, s.muted, {w: innerWidth, h: innerHeight}, s.map, this.local.b)
+    if (!s.isHost && !this.local.b && this.puppets.size) this.ambientView.draw(models, camera, this.puppets, this.ground, visible, performance.now() / 1000)
   }
 
   dots() {
@@ -430,6 +501,8 @@ class Runtime implements OnlineRuntime {
       lobbyTheme: s?.theme ?? 0, cosmeticSelection: this.cosmeticSelection(),
       chat: [...(s?.chatLog ?? [])], board: this.guestBoard, hostRelay: this.hostRelay, panel: this.menu.panelOpen,
       story: this.storyLink?.view(),
+      ambient: {cars: this.puppets.cars.length, police: this.puppets.police.length, peds: this.puppets.peds.length, accepted: this.puppets.accepted,
+        suppressed: this.ambientOff, sent: s?.ambientSent ?? 0},
     }
   }
 }

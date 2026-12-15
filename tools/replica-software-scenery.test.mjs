@@ -113,3 +113,116 @@ test('the viewport guard retains distant markings through a cached portrait came
   assert.equal(mesh.geometry.drawRange.count, 240);
   assert.equal(mesh.geometry.index.getX(0), 0);
 });
+
+test('an opaque landmark edge clips offscreen subcells without dropping nearby geometry', () => {
+  const tile = new Group(), mesh = broadSurface('landmarks'), scenery = new ReplicaSoftwareScenery();
+  const position = mesh.geometry.getAttribute('position');
+  // The first two patches share a 48 m cell but sit on different sides of the view.
+  position.setXYZ(0, 4, 0, -36);
+  position.setXYZ(1, 6, 0, -36);
+  position.setXYZ(2, 5, 0, -37);
+  position.setXYZ(3, 35, 0, -36);
+  position.setXYZ(4, 37, 0, -36);
+  position.setXYZ(5, 36, 0, -37);
+  tile.add(mesh);
+  const camera = new PerspectiveCamera(55, 1, .07, 2400);
+  camera.position.y = 3;
+  const tiles = [tile];
+
+  scenery.prepare(tile);
+  scenery.update(camera, tiles, 180, true);
+  assert.equal(mesh.geometry.drawRange.count, 240);
+  assert.ok(mesh.geometry.index.array.slice(0, 240).every(index => index < 3));
+
+  camera.lookAt(36, 0, -36);
+  scenery.update(camera, tiles, 180, true);
+  assert.equal(mesh.geometry.drawRange.count, 240);
+  assert.ok(mesh.geometry.index.array.slice(0, 240).every(index => index >= 3 && index < 6));
+
+  scenery.update(camera, tiles, 180);
+  assert.equal(mesh.geometry.drawRange.count, 720);
+});
+
+test('small chase-camera lens changes fit the existing guard and depth changes invalidate it', t => {
+  const tile = new Group(), scenery = new ReplicaSoftwareScenery();
+  const camera = new PerspectiveCamera(55, 1, .07, 2400);
+  const projections = t.mock.method(Frustum.prototype, 'setFromProjectionMatrix');
+  tile.add(broadSurface('markings'));
+  scenery.prepare(tile);
+  const tiles = [tile];
+  scenery.update(camera, tiles, 180, true);
+  const initial = projections.mock.callCount();
+  assert.ok(initial > 0);
+
+  camera.fov += .35;
+  camera.updateProjectionMatrix();
+  scenery.update(camera, tiles, 180, true);
+  assert.equal(projections.mock.callCount(), initial);
+
+  camera.near = .09;
+  camera.updateProjectionMatrix();
+  scenery.update(camera, tiles, 180, true);
+  assert.ok(projections.mock.callCount() > initial);
+});
+
+test('a cached compact turn retains geometry that enters the GPU depth range', () => {
+  const tile = new Group(), mesh = broadSurface('terrain'), scenery = new ReplicaSoftwareScenery();
+  const marker = new Vector3(95,0,-201.65);
+  const camera = new PerspectiveCamera(50,1.4,.07,200);
+  const actual = new Frustum(), clip = new Matrix4();
+  const position = mesh.geometry.getAttribute('position');
+  position.setXYZ(0,marker.x,0,marker.z);
+  position.setXYZ(1,marker.x+.2,0,marker.z);
+  position.setXYZ(2,marker.x,0,marker.z-.4);
+  tile.add(mesh);
+  scenery.prepare(tile);
+  const tiles = [tile];
+  const markerInView = () => {
+    camera.updateMatrixWorld();
+    return actual.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+      .containsPoint(marker);
+  };
+
+  assert.equal(markerInView(),false);
+  scenery.update(camera,tiles,180,true);
+  camera.rotation.y=.0205;
+  assert.equal(markerInView(),true);
+  scenery.update(camera,tiles,180,true);
+  assert.equal(mesh.geometry.drawRange.count,240);
+});
+
+test('a 70 m Low drive submits a fraction of a street grid and uploads the index only when the visible set changes', () => {
+  // 40 x 40 cells of 10 m terrain quads (3,200 triangles, 9,600 indices) laid out like a tile at the downtown start.
+  const side = 40, cell = 10, positions = [], indices = [];
+  for (let i = 0; i <= side; i++) for (let j = 0; j <= side; j++) positions.push(-200 + i * cell, 0, -200 + j * cell);
+  for (let i = 0; i < side; i++) for (let j = 0; j < side; j++) {
+    const a = i * (side + 1) + j, b = a + 1, c = a + side + 1, d = c + 1;
+    indices.push(a, b, c, b, d, c);
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  const mesh = new Mesh(geometry, new MeshStandardMaterial());
+  mesh.userData.group = 'terrain';
+  const tile = new Group();
+  tile.add(mesh);
+  const scenery = new ReplicaSoftwareScenery(), camera = new PerspectiveCamera(60, 16 / 9, .1, 400);
+  camera.position.set(-60, 3, 0);
+  camera.rotation.y = -Math.PI / 2; // looking along +x
+  scenery.prepare(tile);
+  const tiles = [tile]; // the world keeps one stable list between tile changes
+  scenery.update(camera, tiles, 180, true);
+  const total = indices.length, start = mesh.geometry.drawRange.count;
+  assert.ok(start < total * .5, `view cone should drop most of the grid, drew ${start} of ${total}`);
+  const version = mesh.geometry.index.version;
+  let worst = start;
+  // 60 fps steps at 15 m/s: 0.25 m. The cached view must absorb most of them.
+  for (let step = 0; step < 280; step++) {
+    camera.position.x += .25;
+    scenery.update(camera, tiles, 180, true);
+    worst = Math.max(worst, mesh.geometry.drawRange.count);
+  }
+  const uploads = mesh.geometry.index.version - version;
+  assert.ok(worst < total * .6, `drive never submits more than 60% of the grid, peak ${worst} of ${total}`);
+  assert.ok(uploads <= 70, `index uploads per 280 frames stay bounded, saw ${uploads}`);
+});

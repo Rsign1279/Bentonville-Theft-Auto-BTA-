@@ -23,7 +23,7 @@ const client = message => m.parseClientMessage(JSON.stringify(message));
 const received = message => m.parseServerMessage(JSON.stringify(message));
 
 test('v3 accepts only valid packed avatar integers on moves, deltas and player snapshots', () => {
-  assert.equal(m.PROTOCOL_VERSION, 3);
+  assert.equal(m.PROTOCOL_VERSION, 4);
   assert.deepEqual(client({t: 'st', s: 1, x: 0}), {t: 'st', s: 1, x: 0});
   for (const av of [0, avatar]) {
     assert.deepEqual(client({t: 'st', s: 1, av, hair: 'untrusted text'}), {t: 'st', s: 1, av});
@@ -31,7 +31,7 @@ test('v3 accepts only valid packed avatar integers on moves, deltas and player s
     assert.deepEqual(received({t: 'join', pl: {...player, av}}), {t: 'join', pl: {...player, av}});
   }
   assert.deepEqual(received({t: 'join', pl: player}), {t: 'join', pl: player});
-  for (const av of [-1, 1.5, '1', null, {}, 4, 1 << 13, (1 << 13) + 1]) {
+  for (const av of [-1, 1.5, '1', null, {}, 4, 1 << 14, (1 << 14) + 1]) {
     assert.equal(client({t: 'st', s: 1, av}), null, JSON.stringify(av));
     assert.equal(received({t: 'd', p: 2, av}), null, JSON.stringify(av));
     assert.equal(received({t: 'join', pl: {...player, av}}), null, JSON.stringify(av));
@@ -90,7 +90,7 @@ test('session sends appearance-only state and preserves selected look through a 
   const s = new m.OnlineSession('ws://unit/lobbies/BCDF23/ws', 'aa'.repeat(16), {changed: noop, chat: noop, status: noop, world: noop, coop: noop});
   const packets = [];
   s.conn.send = packet => { packets.push(packet); return true; };
-  const welcome = {t: 'welcome', v: 3, you: 1, code: 'BCDF23', host: 1, locked: false, max: 16, world: null, players: [player]};
+  const welcome = {t: 'welcome', v: 4, you: 1, code: 'BCDF23', host: 1, locked: false, max: 16, world: null, players: [player]};
   s.handle(welcome);
   assert.equal(s.players.get(2).av, 0);
   s.sendState({...pose, av: 0});

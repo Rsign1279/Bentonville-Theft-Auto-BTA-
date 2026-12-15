@@ -5,7 +5,7 @@ import {build} from 'esbuild';
 
 const {outputFiles: [bundle]} = await build({
   stdin: {contents: `
-    export * from './src/online/protocol';
+    export * from './src/online/protocol'; export * from './src/online/mapIdentity';
     export * from './src/online/storyLink';
     export * from './src/systems/detour/storyCatalog';
     export * from './src/systems/detour/net';
@@ -191,4 +191,16 @@ test('leaving during a lazy crew start closes the newly loaded story locally', a
   lazyLoad.resolve();
   assert.equal(await starting, false);
   assert.deepEqual(events, ['loading', 'closed']);
+});
+
+test('replica lobbies relay the guest crew pose inside the replica envelope only', () => {
+  const map = m.REPLICA_ONLINE_MAP, plane = m.vehicleKindsForMap(map).indexOf('Plane');
+  const wire = q => JSON.stringify({t: 'story', p: 1, m: action('arrive'), q});
+  const far = [320_000, 700_000, 1];
+  assert.deepEqual(m.parseServerMessage(wire(far), map).q, far);
+  assert.equal(m.parseServerMessage(wire(far)), null, 'the legacy world is smaller');
+  assert.ok(m.parseServerMessage(wire([55_300, -90_500, plane]), map));
+  assert.equal(m.parseServerMessage(wire([600_000, 0, 1]), map), null);
+  // The crew snapshot and actions carry only numeric catalog ids, so no map data or text travels.
+  assert.deepEqual(m.parseClientMessage(JSON.stringify({t: 'story', m: sample}), map), {t: 'story', m: sample});
 });

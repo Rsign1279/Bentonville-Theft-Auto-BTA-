@@ -18,7 +18,7 @@ export function replicaContracts(ground:ActivityMap['ground']):ActivityMap{
   return {
     starts:{delivery:squareDispatch,race:point(1329,-222),heist:point(1111,-1975)},
     board:point(553.12,-878.06),carPark:point(560.6,-900),bikePark:greenway[0],
-    market:point(1373.12,-5.79),receiver:point(933.69,-609.27),getawayPark:point(1093,-1996),
+    market:point(1373.12,-5.79),receiver:point(933.69,-609.27),getawayPark:point(1102,-1996),
     gates:greenway.slice(1,5),parking:point(928,-609.5),
     doors:{shop:commercialDoor,garage:repairDoor,museum:museumDoor},ground,
     survey:({x,z})=>point(551+x*.55,-855+z*.55),
@@ -36,7 +36,7 @@ export function replicaRace(mode:'sprint'|'circuit'|'drift'){
     ].map(p=>({...p,r:26}))};
   }
   return {...route,start:{x:561.87,z:-904.73,yaw:0},points:[
-    point(559.2,-825),point(547,-721),point(548.7,-615),
+    point(559.2,-825),point(555,-721),point(548.7,-615),
     point(655.7,-615),point(787,-616),point(790.61,-819.61),
     point(795,-921),point(674,-924),point(562.08,-918.25),
   ].map(p=>({...p,r:10}))};

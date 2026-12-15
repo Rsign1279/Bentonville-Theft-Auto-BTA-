@@ -12,6 +12,7 @@ import type {DetourGame, GroundPose} from './bridge'
 import {DetourCampaign} from './campaign'
 import {DetourCinematics} from './cinematics'
 import {DETOUR_DIALOGUE, DETOUR_INTRO, DETOUR_MEET_UP_TALK, DETOUR_NAMES, DETOUR_PHONE_CALL_STEPS, DETOUR_STORY_TEXTS} from './dialogue'
+import {selectChapterHooks} from './chapterHooks'
 import {decodeDetourSnapshot, encodeDetourSnapshot} from './net'
 import {DETOUR_STAFF_ZONES} from './places'
 import {freshDetour, missionsFor} from './save'
@@ -386,8 +387,9 @@ export class DetourRuntime {
       event.ending === 'bill' ? 'Walking distance. Maya left a repair bill by the shop door.' :
       event.ending ? 'Walking distance. Maya left the keys ready for the next run.' :
       'Check the story app or follow the marker for your next mission.'
+    const places = event.mission === 8 ? selectChapterHooks(state).map(hook => hook.place).join(', ') : ''
     this.game.modal(true)
-    this.panel.show(mission.title, summary, ['Continue'], () => this.clearPanel(true), false, {
+    this.panel.show(mission.title, places ? `${summary} New clues point to ${places}. Open the journal to read them.` : summary, ['Continue'], () => this.clearPanel(true), false, {
       kind:'result', kicker:'Mission complete', meta:payout?.type === 'cash' ? `+$${payout.amount.toLocaleString('en-US')}` : undefined,
     })
   }

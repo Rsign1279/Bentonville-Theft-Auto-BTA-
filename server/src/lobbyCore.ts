@@ -1,14 +1,14 @@
 /** Lobby rules with no Cloudflare dependencies, so unit tests can run them directly.
  * The Durable Object (lobby.ts) owns sockets and storage and forwards everything here. */
 import {
-  CLOSE_CODES, DEFAULT_MAX_PLAYERS, FAR_HZ, FAR_UPDATE_MS, MAX_PLAYERS_LIMIT, MIN_PLAYERS_LIMIT, MOVE_BURST_SECONDS, MOVE_SLACK, NEAR_ENTER, NEAR_EXIT,
-  REPORT_REASONS, SEND_HZ, STYLE_FAILURES, STYLE_KINDS, boundsForMap, displayName, encode, hash53, heightCeiling, protocolForMap, speedLimit, HEIGHT_MIN,
+  AMBIENT_RANGE, AMBIENT_SLACK, CLOSE_CODES, DEFAULT_MAX_PLAYERS, FAR_HZ, FAR_UPDATE_MS, MAX_PLAYERS_LIMIT, MIN_PLAYERS_LIMIT, MOVE_BURST_SECONDS, MOVE_SLACK, NEAR_ENTER, NEAR_EXIT,
+  REPORT_REASONS, SEND_HZ, STYLE_FAILURES, STYLE_KINDS, boundsForMap, displayName, encode, hash53, heightCeiling, ambientNear, protocolForMap, speedLimit, HEIGHT_MIN,
   type ClientMessage, type ErrorCode, type LeaveReason, type PlayerDelta, type PlayerFields, type PlayerWire, type ServerMessage,
   type StyleFailure, type StylePreset, type WorldState,
 } from '../../src/online/protocol'
 import {RATE, RATE_STRIKES, bucket, take, type Bucket} from '../../src/online/tokenBucket'
-import {isAvatarId} from '../../src/entities/avatars'
-import {getCosmetic, isCosmeticPreset, type CosmeticKind} from '../../src/core/customization'
+import {FIRST_SHOP_OUTFIT, avatarOutfit, freeAvatar, isAvatarId, isShopOutfit} from '../../src/entities/avatars'
+import {getCosmetic, isCosmeticPreset, outfitByPreset, type CosmeticKind} from '../../src/core/customization'
 import {REPLICA_ONLINE_SPAWN, type OnlineMapId} from '../../src/online/mapIdentity'
 
 export type LobbyMeta = {
@@ -37,8 +37,11 @@ export type PlayerRecord = PlayerFields & {
   /** Full deltas must carry a later zero reset for a player who selected a preset. */
   avatarSeen?: 1
   paint?: number; decal?: number
+  /** Town Shop outfit skus this connection's profile was verified to own. */
+  outfits?: number[]
   moveAt: number; budget: number; strikes: number
-  buckets: Record<keyof typeof RATE, Bucket>
+  /** The `amb` bucket is made on first use (only the host sends it), keeping attachments small. */
+  buckets: Record<Exclude<keyof typeof RATE, 'amb'>, Bucket> & {amb?: Bucket}
   /** Players currently getting this player's full-rate updates (kept symmetric). */
   near: number[]
   /** Last time this player's full state went to players who are far away. */
@@ -101,6 +104,9 @@ export function newMeta(code: string, max = DEFAULT_MAX_PLAYERS, now = Date.now(
   return {code, max: Math.min(MAX_PLAYERS_LIMIT, Math.max(MIN_PLAYERS_LIMIT, m)), locked: false, host: 0, blocked: [], world: null, created: now, ...(map ? {map} : {})}
 }
 
+/** After a failed ownership check, the same outfit is not looked up again for this long. */
+const OUTFIT_RETRY_MS = 10_000
+
 const wire = (r: PlayerRecord): PlayerWire => ({p: r.pid, n: r.name, x: r.x, y: r.y, z: r.z, r: r.r, k: r.k, a: r.a, l: r.l,
   ...(r.b === undefined ? {} : {b: r.b}),
   ...(r.av ? {av: r.av} : {}), ...(r.paint ? {paint: r.paint} : {}), ...(r.decal ? {decal: r.decal} : {})})
@@ -117,6 +123,7 @@ export class LobbyCore {
   readonly movementDirty = new Set<number>()
   private avatarSavedAt = new Map<number, number>()
   private pendingStyles = new WeakMap<PlayerRecord, Map<CosmeticKind, symbol>>()
+  private pendingOutfits = new WeakMap<PlayerRecord, {av: number; checking: boolean; denied: Map<number, number>}>()
   private restored = new Set<number>()
   private recent = new Map<string, {pid: number; at: number}>()
   private worldSaved: number
@@ -138,6 +145,8 @@ export class LobbyCore {
   restore(record: PlayerRecord) {
     if (!record.earnSeat && SEAT_UUID.test(record.conn)) record.earnSeat = record.conn
     record.av = record.l < 2 && isAvatarId(record.av) ? record.av : 0
+    if (record.outfits !== undefined) record.outfits = record.outfits.filter(sku => outfitByPreset(sku - 101 + FIRST_SHOP_OUTFIT)?.sku === sku)
+    if (isShopOutfit(avatarOutfit(record.av)) && !this.ownsOutfit(record, avatarOutfit(record.av))) record.av = freeAvatar(record.av)
     if (record.av) record.avatarSeen = 1
     record.buckets.story ??= bucket(RATE.story, record.moveAt)
     record.buckets.style ??= bucket(RATE.style, record.moveAt)
@@ -223,7 +232,7 @@ export class LobbyCore {
     if (!pid) return {error: 'full'}
     // The grace entry stays (no storage write here); a later kick removes it (see leave).
     const seed = hash53(key)
-    const rules = Object.keys(RATE) as (keyof typeof RATE)[]
+    const rules = (Object.keys(RATE) as (keyof typeof RATE)[]).filter(k => k !== 'amb')
     // The very first player of a new lobby is the one who made it (a one-shot flag: after the
     // lobby empties, host is 0 again, but a later player is not the creator).
     const creator = !this.meta.creatorCredited
@@ -382,6 +391,17 @@ export class LobbyCore {
         this.leave(target.pid, why)
         return this.sink.close(conn, CLOSE_CODES[why], why)
       }
+      case 'amb': {
+        // Only the host's world is shared. Guests have nothing to say here, so it is ignored.
+        if (this.meta.host !== pid) return
+        if (!take(r.buckets.amb ??= bucket(RATE.amb, now), RATE.amb, now)) return this.strike(r)
+        if (this.players.size < 2) return
+        // Interest filter: nothing further than ~120 m from every player in the open world is relayed.
+        const centers: {x: number; z: number}[] = []
+        for (const o of this.players.values()) if (o.placed && !o.b) centers.push(o)
+        const {t: _t, ...snapshot} = m
+        return this.broadcast({t: 'amb', p: pid, ...ambientNear(snapshot, centers, AMBIENT_RANGE + AMBIENT_SLACK)}, pid)
+      }
       case 'world':
         if (!take(r.buckets.world, RATE.world, now) || this.meta.host !== pid) return
         {
@@ -488,6 +508,43 @@ export class LobbyCore {
     })
   }
 
+  private ownsOutfit(r: PlayerRecord, outfit: number) {
+    const sku = outfitByPreset(outfit)?.sku
+    return sku !== undefined && !!r.outfits?.includes(sku)
+  }
+
+  /** Free avatars pass straight through. A Town Shop outfit is shown only once the profile is
+   * verified to own it (one wallet lookup, deduplicated and throttled); until then, and for
+   * unknown or unowned outfits, the player wears the free default outfit. */
+  private gateAvatar(r: PlayerRecord, av: number | undefined, now: number): number | undefined {
+    if (av === undefined) return av
+    const outfit = avatarOutfit(av), item = outfitByPreset(outfit)
+    if (!isShopOutfit(outfit)) { this.pendingOutfits.delete(r); return av }
+    if (!item) return freeAvatar(av)
+    if (this.ownsOutfit(r, outfit)) return av
+    const owns = this.sink.ownsCosmetic, profile = r.profile
+    if (!owns || !profile) return freeAvatar(av)
+    let state = this.pendingOutfits.get(r)
+    if (!state) { state = {av, checking: false, denied: new Map()}; this.pendingOutfits.set(r, state) }
+    state.av = av
+    const deniedAt = state.denied.get(item.sku)
+    if (state.checking || (deniedAt !== undefined && now - deniedAt < OUTFIT_RETRY_MS)) return freeAvatar(av)
+    state.checking = true
+    const conn = r.conn, checking = state
+    void owns(profile, item.sku).then(owned => {
+      checking.checking = false
+      if (this.players.get(r.pid) !== r || r.conn !== conn || r.profile !== profile) return
+      if (!owned) { checking.denied.set(item.sku, now); return }
+      r.outfits = [...new Set([...(r.outfits ?? []), item.sku])]
+      this.dirty.add(r.pid)
+      if (checking.av !== av || (r.l ?? 0) >= 2 || r.av === av) return
+      r.av = av
+      r.avatarSeen = 1
+      this.broadcast({t: 'd', p: r.pid, av}, r.pid)
+    }).catch(() => { checking.checking = false; checking.denied.set(item.sku, now) })
+    return freeAvatar(av)
+  }
+
   private correctPosition(r: PlayerRecord) {
     this.sink.send(r.conn, {t: 'fix', x: r.x, y: r.y, z: r.z})
   }
@@ -506,7 +563,7 @@ export class LobbyCore {
     if (room && (tx < west || tx > east || tz < north || tz > south)) return this.correctPosition(r)
     if (roomChanged) next.b = room
     // The campaign leads keep their original looks, even for clients that send a preset.
-    const avatar = (next.l ?? r.l) < 2 ? m.av : 0
+    const avatar = (next.l ?? r.l) < 2 ? this.gateAvatar(r, m.av, now) : 0
     if (r.placed && m.av !== undefined && !Object.keys(next).length) {
       // Applying a wardrobe choice while stationary should not count as active play.
       if (avatar !== undefined && avatar !== r.av) {
