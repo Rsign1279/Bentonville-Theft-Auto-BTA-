@@ -5,7 +5,7 @@ import {
   RGBADepthPacking, Sphere, SphereGeometry, Texture, Vector3, type WebGLProgramParametersWithUniforms,
   BufferGeometry, Float32BufferAttribute,
 } from 'three';
-import { replicaOpenTreeAtlas, replicaTreeAtlas, replicaTreeBarkNormal, treeAtlasColumns, treeAtlasRows } from './replicaTreeAtlas';
+import { treeAlphaCut, replicaOpenTreeAtlas, replicaTreeAtlas, replicaTreeBarkNormal, treeAtlasColumns, treeAtlasRows } from './replicaTreeAtlas';
 import { treeRandom, treeSpecies, woodlandSpecimens } from './replicaTreeCrown';
 
 export type NaturalFoliageOptions = { natural: true; software?: boolean; detailed?: boolean; far?: boolean; contactShadows?: boolean };
@@ -181,11 +181,12 @@ function treeCards(planes: number, width = 1.89) {
   return geometry.build();
 }
 
-export function woodlandMiddleGeometry() {
+export function woodlandMiddleGeometry(rich = false) {
   const tree = new TreeGeometry();
   tree.branch(new Vector3(0, -.025, 0), new Vector3(.035, .89, -.027), .091, .022, 5);
-  for (let i = 0; i < 9; i++) {
-    const t = i / 8, angle = i * 2.39996323;
+  const sprays = rich ? 13 : 9;
+  for (let i = 0; i < sprays; i++) {
+    const t = i / (sprays - 1), angle = i * 2.39996323;
     const radius = .65 * Math.sin(Math.PI * (.21 + t * .72));
     const size = .75 - t * .25;
     tree.spray(Math.cos(angle) * radius, .52 + t * .47, Math.sin(angle) * radius,
@@ -205,9 +206,9 @@ function plantShader(time: {value: number}, kind: 'detail' | 'crossed' | 'impost
       uniform float replicaWindTime;
       ${kind === 'detail' ? '' : 'attribute float plantSpecies;'}
       ${hasNormal ? 'varying float woodlandBark;' : ''}
-      ${openAtlas ? 'varying float woodlandLeaf;' : ''}`)
+      ${openAtlas ? 'varying float woodlandLeaf; varying float woodlandHeight;' : ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-      ${openAtlas ? 'woodlandLeaf = step(0.5, treeSheet);' : ''}
+      ${openAtlas ? 'woodlandLeaf = step(0.5, treeSheet); woodlandHeight = position.y;' : ''}
       #ifdef USE_INSTANCING
         float treePhase = dot(instanceMatrix[3].xz, vec2(.054, .083));
         float treeWind = sin(replicaWindTime * 1.7 + treePhase) * .024
@@ -263,8 +264,11 @@ function plantShader(time: {value: number}, kind: 'detail' | 'crossed' | 'impost
       const scattering = kind === 'detail' ? '.69' : kind === 'crossed' ? '.47' : '.27';
       shader.fragmentShader = shader.fragmentShader.replace('#include <common>',`#include <common>
         uniform sampler2D replicaOpenLeaves;
-        varying float woodlandLeaf;`)
-        .replace('#include <map_fragment>', 'diffuseColor *= texture2D(replicaOpenLeaves, vMapUv);')
+        varying float woodlandLeaf;
+        varying float woodlandHeight;`)
+        .replace('#include <map_fragment>', `diffuseColor *= texture2D(replicaOpenLeaves, vMapUv);
+          // Self-shading: dark underside and interior of the crown, lit top.
+          diffuseColor.rgb *= mix(1.0, mix(.62, 1.1, smoothstep(.08, .95, woodlandHeight)), woodlandLeaf);`)
         .replace('#include <opaque_fragment>', `
           // Multiple scattering through thin leaves lifts shade using the
           // current sky light. Bark and the ground-facing shadow stay solid.
@@ -311,7 +315,7 @@ function plantShader(time: {value: number}, kind: 'detail' | 'crossed' | 'impost
 function newPool(scene: Group, geometry: BufferGeometry, atlas: Texture, capacity: number,
   kind: 'detail' | 'crossed' | 'impostor', rich: boolean, time: {value: number}, bark: Texture | null = null, shadows = false, spreadCrown = true) {
   const openAtlas=rich&&spreadCrown ? replicaOpenTreeAtlas() : undefined;
-  const opts = {map: atlas, side: DoubleSide, alphaTest: openAtlas ? .31 : rich ? .37 : .43};
+  const opts = {map: atlas, side: DoubleSide, alphaTest: openAtlas ? treeAlphaCut : rich ? .37 : .43};
   const material = bark ? new MeshStandardMaterial({...opts, normalMap: bark, roughness: .92}) : new MeshLambertMaterial(opts);
   if(openAtlas)material.addEventListener('dispose',()=>openAtlas.dispose());
   const bind = plantShader(time, kind, rich, Boolean(bark), spreadCrown, openAtlas);
@@ -534,7 +538,7 @@ export class ReplicaNaturalFoliage {
     this.near = counts.map((count, species) => this.far || !count ? null : newPool(scene,
       woodlandDetailedGeometry(species, this.software), atlas, Math.min(count, rich ? 38 : 10),
       'detail', rich, time, bark, !this.actualSoftware || rich&&contactShadows));
-    this.middle = this.far ? null : newPool(scene, rich ? woodlandMiddleGeometry() : treeCards(2),
+    this.middle = this.far ? null : newPool(scene, rich ? woodlandMiddleGeometry(true) : treeCards(2),
       atlas, total, 'crossed', rich, time);
     this.distant = newPool(scene, treeCards(1, rich ? 2.13 : 1.89), atlas, total, 'impostor', rich, time);
     this.undergrowth = this.far || !rich ? null : newPool(scene, treeCards(2),

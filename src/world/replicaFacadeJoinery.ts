@@ -18,8 +18,8 @@ const paneLimit=320;
 // ahead of the generic outlying shells. The rest of the budget is spread by block.
 const detailedDistricts=[[570,-950],[1403,-31],[1037,-2140]] as const;
 const trimPalette:Record<Finish,number[]>={
-  siding:[0xd9d2bf,0xcac4b3,0x777263], brick:[0xd1b9a0,0x8c7160,0x40484a],
-  metal:[0x849496,0x647579,0x544a44], concrete:[0xd5cbbc,0x727776,0xb8aea0],
+  siding:[0xc9c2ae,0xbab4a3,0x777263], brick:[0xa88f7a,0x8c7160,0x40484a],
+  metal:[0x849496,0x647579,0x544a44], concrete:[0xbdb4a5,0x727776,0xa39a8c],
   glass:[0x606f74,0x828683,0xbbb8a8], timber:[0xab9380,0x716251,0x464c43],
   'survey-glass':[0x617073,0xa6a59a,0x867b69],
 };
@@ -288,7 +288,7 @@ export function showReplicaFacadeJoinery(scene:Group,enabled:boolean,sources:rea
   for(const cornice of cornices.values()){
     const {center,normal,width,slope,finish}=cornice;
     quat.setFromAxisAngle(yAxis,Math.atan2(normal.x,normal.z)).multiply(pitch.setFromAxisAngle(slopeAxis,slope));
-    const color=finish==='brick'?0xb4977f:0xc3bbac;
+    const color=finish==='brick'?0x9f8571:0xb2aa9c;
     for(const [y,z,size,height,depth,shade] of [
       [-.25,.08,width,.084,.24,.88],[-.135,.125,width+.022,.114,.32,.94],[-.025,.17,width+.034,.077,.4,1.04],
     ]){

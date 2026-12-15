@@ -30,9 +30,9 @@ type PublicBlock = {
   parking?: ReplicaParkedArtwork<ParkedAppearance>;
   colliders: ReturnType<RemasterVehiclePhysics['addStreetFixture']>[];
 }
-const layoutsPerTier=[0,14,30,80] as const
+const layoutsPerTier=[0,14,34,96] as const
 const radiusPerTier=[0,60,100,168] as const
-const extendedPerTier=[0,0,7,22] as const
+const extendedPerTier=[0,0,8,28] as const
 const extendedReach=205
 const poolSize=layoutsPerTier[3]+extendedPerTier[3]
 const eastEighthRoads=new Set([11871,11872,11781,11782])
@@ -41,8 +41,8 @@ const downtownVergePaths=new Set([12354,12355,12391,12392,12431,12436,12458])
 const primaryKinds = ['lamp','planter','bin','hydrant','bench','sign','bicycle','planter'] as const
 const residentialKinds = ['mailbox','fence','hydrant','pole','planter','mailbox','pole'] as const
 // Extra mid-distance fill on local streets: High and Ultra only (tier 2).
-const fillKinds = ['hedge','pole','bin','shrub','hedge','mailbox','shrub','pole'] as const
-const denseKinds = ['lamp','planter','bench','bin','planter','lamp'] as const
+const fillKinds = ['hedge','pole','bin','shrub','hedge','mailbox','shrub','utilityBox','pole','streetTree'] as const
+const denseKinds = ['lamp','streetTree','bench','bin','planter','lamp','streetTree','utilityBox','planter'] as const
 const pathKinds = ['lamp','planter','bench','planter','bin'] as const
 const spacing = 11
 const minSeparationSquared = 4.15 ** 2
@@ -330,7 +330,7 @@ export function replicaStreetDressingSites(nav:Navigation, origin:XZ, tile:Pick<
       const center={x:road.a[0]+dx*t,z:road.a[1]+dz*t}
       const side=(i+hash(road.id))%2===0?1:-1
       const kind=fillKinds[(i+hash(road.id+3))%fillKinds.length]
-      const tall=kind==='hedge'||kind==='shrub'
+      const tall=kind==='hedge'||kind==='shrub'||kind==='streetTree'
       const offset=road.width*.5+(kind==='pole'?2.9:kind==='bin'?1.5:tall?4.6:2.7)
       for(const edge of [side,-side]){
         if(place(road,true,300+i,{x:center.x+a*edge*offset,z:center.z+b*edge*offset},a*edge,b*edge,kind,edge,road.name,true))break

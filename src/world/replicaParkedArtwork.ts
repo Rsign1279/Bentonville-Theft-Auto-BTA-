@@ -1,11 +1,11 @@
 import {
   BoxGeometry, BufferGeometry, Color, CylinderGeometry, DataTexture, Float32BufferAttribute, Group, InstancedMesh,
-  LatheGeometry, LinearFilter, Matrix4, MeshBasicMaterial, MeshPhysicalMaterial, PlaneGeometry, Vector2, Vector3,
+  LatheGeometry, LinearFilter, Matrix4, MeshBasicMaterial, MeshPhysicalMaterial, PlaneGeometry, RingGeometry, Vector2, Vector3,
 } from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {sunState} from '../core/sunState';
 import type {Vehicle} from '../entities/vehicle';
-import {bodyStyles,createCompactPickupShell,createCompactVehicleShell,createCurbVehicleShell,vehicleFasciaDepth} from '../entities/vehicleShells';
+import {bodyStyles,createCompactPickupShell,createCompactVehicleShell,createCurbVehicleShell,createSmoothPickupShell,createSmoothVehicleShell,vehicleFasciaDepth} from '../entities/vehicleShells';
 import type {ParkedActor} from './replicaParked';
 
 const streetBodies=['Courier','Wagon','Sprint'] as const;
@@ -38,6 +38,29 @@ export function parkedPaintFor(id:number,surveyColor:number){
   if(hash01(id,5)<.34)return surveyColor;
   for(const [color,weight] of parkedPaintPalette){pick-=weight;if(pick<0)return color}
   return parkedPaintPalette[0][0];
+}
+
+let richArtTier=false;
+/** High and Ultra (art tier 2+) get the smoothed hulls, arch liners, sidewalls and glossier glass. */
+export function setParkedArtTier(tier:number){richArtTier=tier>=2}
+
+/** Dark half-round wheel-arch liner (both windings, so it shows from outside the cut-out). */
+function archLiner(side:number,center:number,axle:number){
+  const R=.405,steps=10,x0=side*(center-.32),x1=side*(center-.02);
+  const pos:number[]=[],idx:number[]=[];
+  for(let i=0;i<=steps;i++){
+    const a=Math.PI*i/steps,y=.352+R*Math.sin(a),z=axle+R*Math.cos(a);
+    pos.push(x0,y,z,x1,y,z);
+  }
+  for(let i=0;i<steps;i++){
+    const a=i*2;
+    idx.push(a,a+1,a+2,a+1,a+3,a+2,a,a+2,a+1,a+1,a+2,a+3);
+  }
+  const g=new BufferGeometry();
+  g.setAttribute('position',new Float32BufferAttribute(pos,3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return surface(g,9);
 }
 
 function shapeFor(kind:BodyKind){return bodyStyles[kind==='Pickup'?'Wagon':kind]}
@@ -101,11 +124,12 @@ function wheelSpoke(gauge:number){
 }
 
 /** Original CC0 street-car fittings, merged into the curved existing shell. */
-export function parkedCarGeometry(kind:BodyKind,detailed=true){
+export function parkedCarGeometry(kind:BodyKind,detailed=true,rich=false){
   const pickup=kind==='Pickup';
   const style=shapeFor(kind);
   const {width,length,belt}=style;
-  const parts=[addFinish(pickup?createCompactPickupShell(detailed):
+  const parts=[addFinish(rich?(pickup?createSmoothPickupShell():createSmoothVehicleShell(pickup?'Wagon':kind)):
+    pickup?createCompactPickupShell(detailed):
     detailed?createCurbVehicleShell(kind):createCompactVehicleShell(kind))];
   const box=(w:number,h:number,d:number,x:number,y:number,z:number,s:number,turn=0)=>
     parts.push(surface(new BoxGeometry(w,h,d).rotateY(turn).translate(x,y,z),s));
@@ -164,8 +188,13 @@ export function parkedCarGeometry(kind:BodyKind,detailed=true){
       new Vector2(.351,.074),new Vector2(.326,.119),new Vector2(.234,.112)]:
       [new Vector2(.241,-.111),new Vector2(.346,-.081),new Vector2(.346,.081),new Vector2(.241,.111)];
     for(const axle of [-length*.306,length*.306]){
-      parts.push(surface(new LatheGeometry(tread,detailed?12:7).rotateZ(Math.PI/2).translate(side*center,.352,axle),2));
-      parts.push(surface(new CylinderGeometry(.225,.225,.028,detailed?10:7).rotateZ(Math.PI/2)
+      if(rich){
+        parts.push(archLiner(side,center,axle));
+        parts.push(surface(new RingGeometry(.245,.316,detailed?16:10).rotateY(side*Math.PI/2)
+          .translate(side*(center+.1215),.352,axle),13));
+      }
+      parts.push(surface(new LatheGeometry(tread,detailed?12:rich?9:7).rotateZ(Math.PI/2).translate(side*center,.352,axle),2));
+      parts.push(surface(new CylinderGeometry(.225,.225,.028,detailed?10:rich?9:7).rotateZ(Math.PI/2)
         .translate(side*(center+.101),.351,axle),detailed?4:3));
       if(!detailed)continue;
       parts.push(surface(new CylinderGeometry(.073,.073,.030,8).rotateZ(Math.PI/2)
@@ -188,11 +217,11 @@ export function parkedCarGeometry(kind:BodyKind,detailed=true){
   return geometry;
 }
 
-function parkedFinish(){
+function parkedFinish(rich=false){
   const material=new MeshPhysicalMaterial({color:0xffffff,roughness:.33,metalness:.18,
     clearcoat:.68,clearcoatRoughness:.13,envMapIntensity:.55});
   material.name='Replica parked coachwork, glazing and lamps';
-  material.customProgramCacheKey=()=> 'replica-parked-finish-v7';
+  material.customProgramCacheKey=()=> rich?'replica-parked-finish-v8-rich':'replica-parked-finish-v7';
   material.onBeforeCompile=shader=>{
     shader.uniforms.parkedSunDirection=sunState.direction;
     shader.uniforms.parkedSunColor=sunState.color;
@@ -273,6 +302,12 @@ function parkedFinish(){
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.26,.35,.40), parkedMirror);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.080,.085,.091), parkedRotor);
         diffuseColor.rgb *= (1.0-.34*parkedAccent) * mix(.50,1.0,vParkedSurface.x);
+        ${rich?`
+        // Sills and lower valance sit in shade, the hood/deck catch more light, and the paint breathes
+        // a faint cool-to-warm shift down the body so it is not one flat value.
+        diffuseColor.rgb *= 1.0 - .24*parkedPaint*(1.0-smoothstep(.34,.72,vParkedLocal.y));
+        diffuseColor.rgb *= 1.0 + .06*parkedPaint*sin(vParkedLocal.z*1.7+1.3);
+        `:''}
       `)
       .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
         roughnessFactor = clamp(roughnessFactor - .16 * parkedGlass - .18 * parkedLens
@@ -312,6 +347,15 @@ function parkedFinish(){
         outgoingLight += vec3(.27,.32,.35)*parkedSkyBand*parkedDay*(.12*parkedGlass*parkedGlassSky+.069*parkedPaint);
         outgoingLight += parkedSunColor * parkedSun * parkedDay *
           (.30*parkedPaint + .42*parkedGlass*parkedGlassSky + .16*parkedRim);
+        ${rich?`
+        // Character line along the shoulder, a clear-coat grazing sheen, and glass that mirrors the sky
+        // toward the roofline with a diagonal streak, so windows read reflective rather than flat black.
+        float parkedShoulder = exp(-pow((vParkedLocal.y-.80)/.055,2.0)) * smoothstep(.55,.9,abs(vParkedLocal.x));
+        outgoingLight += parkedSkyLight * parkedDay * parkedPaint * (.15*parkedShoulder + .10*parkedRimLight);
+        float parkedStreak = smoothstep(.55,.72,sin(vParkedLocal.z*3.4+vParkedLocal.y*2.6+vParkedLocal.x*.7));
+        float parkedGlassTop = smoothstep(.95,1.45,vParkedLocal.y);
+        outgoingLight += parkedDay * parkedGlass * (vec3(.24,.31,.38)*(.07+.15*parkedGlassTop) + vec3(.34,.40,.45)*.17*parkedStreak);
+        `:''}
         outgoingLight *= mix(1.0,.72+.20*parkedRimLight,parkedGlass*vParkedSurface.y);
         #include <opaque_fragment>
       `);
@@ -367,6 +411,8 @@ export class ReplicaParkedArtwork<T extends ParkedAppearance=ParkedActor> {
   private readonly clusters:Cluster[]=[];
   private readonly geometries:BufferGeometry[]=[];
   private readonly finish=parkedFinish();
+  private richFinish?:MeshPhysicalMaterial;
+  private readonly richSets=new Map<BodyKind,{near:BufferGeometry;medium:BufferGeometry}>();
   private readonly matrix=new Matrix4();
   private readonly tint=new Color();
   private readonly scale=new Vector3();
@@ -449,11 +495,26 @@ export class ReplicaParkedArtwork<T extends ParkedAppearance=ParkedActor> {
     if(this.shadows.count)this.shadows.computeBoundingSphere();
   }
 
+  private richSet(kind:BodyKind){
+    let set=this.richSets.get(kind);
+    if(!set){
+      set={near:parkedCarGeometry(kind,true,true),medium:parkedCarGeometry(kind,false,true)};
+      this.richSets.set(kind,set);
+      this.geometries.push(set.near,set.medium);
+    }
+    return set;
+  }
+
   view(x:number,y:number,z:number){
     if(!this.root.visible)return;
+    const rich=richArtTier;
+    const material=rich?(this.richFinish??=parkedFinish(true)):this.finish;
     const center=this.shadows.boundingSphere?.center;
     this.shadows.visible=this.shadows.count>0&&!!center&&Math.abs(y-center.y)<36;
-    for(const {mesh,actors,kind,center,near,medium} of this.clusters){
+    for(const cluster of this.clusters){
+      const {mesh,actors,kind,center}=cluster;
+      const {near,medium}=rich?this.richSet(kind):cluster;
+      if(mesh.material!==material)mesh.material=material;
       const dx=x-center.x,dy=y-center.y,dz=z-center.z;
       const entry=detailedShells.get(kind),rangeSquared=dx*dx+dy*dy+dz*dz;
       // Cars along the nearest part of the block receive the actual body,
@@ -474,6 +535,7 @@ export class ReplicaParkedArtwork<T extends ParkedAppearance=ParkedActor> {
     for(const {mesh} of this.clusters)mesh.dispose();
     for(const geometry of this.geometries)geometry.dispose();
     this.finish.dispose();
+    this.richFinish?.dispose();
     this.shadows.dispose();
     this.shadows.geometry.dispose();
     this.shadows.material.alphaMap?.dispose();

@@ -379,7 +379,7 @@ function attachCommercialFronts(mesh:Mesh,doors:readonly Door[]){
 
 function finishExterior(material:MeshStandardMaterial,kind:Finish,wall:boolean,diverseRoof:boolean){
   const prior=material.onBeforeCompile;
-  material.customProgramCacheKey=()=> `replica-exterior-p2-${kind}-${material.normalMap?'normal':'flat'}${diverseRoof?'-roof-forms':''}`;
+  material.customProgramCacheKey=()=> `replica-exterior-p3-${kind}-${material.normalMap?'normal':'flat'}${diverseRoof?'-roof-forms':''}`;
   material.onBeforeCompile=(shader,renderer)=>{
     prior(shader,renderer);
     shader.uniforms.replicaBuildingNight=windowLight;
@@ -458,6 +458,15 @@ function finishExterior(material:MeshStandardMaterial,kind:Finish,wall:boolean,d
         mix(diffuseColor.rgb,vec3(.126,.188,.225),.54),panes*aerialFacing*.36);
       float crease = max(0.0,1.0-abs(inside-.008)*98.0)*.16;
       diffuseColor.rgb *= 1.0-crease;
+      // Calm tonal variety: each ~5 m bay of wall and each ~0.4 m course drifts a few percent in
+      // value and warmth, so long brick runs stop reading as one flat colour at street distance.
+      float panelRun=abs(wallNormal.x)>abs(wallNormal.z)?vReplicaBuilding.z:vReplicaBuilding.x;
+      vec2 panelCell=floor(vec2(panelRun/5.3,vReplicaBuilding.y/3.6));
+      float panelHash=fract(sin(dot(panelCell,vec2(12.9898,78.233)))*43758.5453);
+      float courseHash=fract(sin(dot(floor(vec2(panelRun/9.0,vReplicaBuilding.y/.36)),vec2(39.346,11.135)))*24634.63);
+      float panelDrift=(panelHash-.5)*.13+(courseHash-.5)*.045;
+      vec3 panelWarm=vec3(1.0+panelDrift*.55,1.0+panelDrift*.30,1.0-panelDrift*.25);
+      diffuseColor.rgb*=mix(vec3(1.0),panelWarm*(1.0+panelDrift*.5),1.0-panes);
       ${kind==='brick'?`
         float brickRun=abs(wallNormal.x)>abs(wallNormal.z)?vReplicaBuilding.z:vReplicaBuilding.x;
         vec2 brickCoord=vec2(brickRun/.233,vReplicaBuilding.y/.075);
@@ -615,7 +624,7 @@ function collectWindowSills(mesh:Mesh,finish:Finish,details:BuildingDetail[]){
       if(rank>.69){
         const pale=finish==='siding'||finish==='concrete';
         keepDetail(details,{position:position.clone(),scale:new Vector3(width+.11,.065,.19),yaw,tilt:0,
-          color:pale?0xe1dccd:0xb0aba0,rank,kind:'window'});
+          color:pale?0xcdc7b6:0x9b8c7c,rank,kind:'window'});
       }
       if(finish==='brick'&&v===0&&rank>.6){
         const canopy=position.clone().addScaledVector(normal,.23);

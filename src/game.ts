@@ -34,6 +34,7 @@ import {City} from './world/city';
 import {ReplicaWorld} from './world/replicaWorld';
 import {ReplicaSafeAreas} from './world/replicaSafeAreas';
 import {ReplicaParkedFleet} from './world/replicaParked';
+import {setParkedArtTier} from './world/replicaParkedArtwork';
 import {replicaContracts,replicaRace} from './world/replicaContracts';
 import {REPLICA_CONTACT_POSES,REPLICA_DETOUR_MAP,REPLICA_REGIONAL_SITES,projectReplicaPoint} from './world/replicaAnchors';
 import {REPLICA_STREET_JOBS} from './world/replicaStreetJobs';
@@ -2421,7 +2422,7 @@ function draw(dt:number,interpolation:number){
     if(wetOverride!==null)weather.wet=wetOverride;
     const artTier=legacyGraphicsQuery?0:graphicsPreset==='ultra'?3:graphicsPreset==='high'?2:graphicsPreset==='medium'?1:0;
     const replicaSoftwareLook=replicaMode&&graphics.software&&artTier>=2;
-    if(replicaMode)weather.setReplicaArtTier(artTier);
+    if(replicaMode){weather.setReplicaArtTier(artTier);setParkedArtTier(artTier)}
     const ultraGraphics=!graphics.software&&!legacyGraphicsQuery&&graphicsPreset==='ultra';
     const lookFX=!graphics.software&&!legacyGraphicsQuery&&(graphicsPreset==='high'||ultraGraphics);
     lookControls.ao.value=lookControls.lock.ao??(lookFX||replicaSoftwareLook?1:0);

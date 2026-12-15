@@ -7,6 +7,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 export const replicaDressingKinds = [
   'lamp', 'sign', 'hydrant', 'bench', 'bin', 'pole', 'mailbox', 'fence', 'planter', 'bicycle',
   'verge', 'shrub', 'flowerpot', 'bollard', 'trailboard', 'marketbed', 'stonePlanter', 'hedge', 'bikeStand',
+  'streetTree', 'utilityBox',
 ] as const
 export type DressingKind = typeof replicaDressingKinds[number]
 export type DressingSize = readonly [width:number, depth:number, height:number]
@@ -16,6 +17,7 @@ export const replicaDressingSizes: Readonly<Record<DressingKind, DressingSize>> 
   planter: [1.34,.72,.45], bicycle: [1.78,.56,1.12], verge: [3.26,1.26,.72], shrub: [3.2,1.8,.77],
   flowerpot: [.64,.66,.67], bollard: [.24,.24,.84], trailboard: [1.54,.47,1.96], marketbed:[3.23,1.22,.7],
   stonePlanter: [2.86,1.53,.53], hedge: [2.28,.94,.72], bikeStand: [1.92,1.35,1.06],
+  streetTree: [1.5,1.5,5.2], utilityBox: [.9,.62,1.18],
 }
 
 const dark = 0x2e3535, gray = 0x6b746f, metal = 0xa2a398, timber = 0x81634b
@@ -409,9 +411,35 @@ function bikeStand(p:ShapeParts){
   bicycle(p);
 }
 
+/** Young ornamental street tree in an iron grate: reads as a tall rounded crown at mid distance. */
+function streetTree(p:ShapeParts){
+  const iron=0x33373a, bark=0x5b4a3b, greens=[0x4a6a3a,0x58783f,0x3f5e37,0x67834a,0x4d6f40]
+  p.box(0,.03,0,1.2,.06,1.2,0x7d7a70)
+  p.box(0,.065,0,1.04,.03,1.04,iron)
+  for(let i=-2;i<=2;i++){
+    p.box(i*.2,.085,0,.035,.02,1.04,0x24282a)
+    p.box(0,.085,i*.2,1.04,.02,.035,0x24282a)
+  }
+  p.drum(0,1.5,0,.09,.12,2.9,bark,6)
+  p.bar([0,2.2,0],[.45,3.2,.1],.045,bark,5)
+  p.bar([0,2.4,0],[-.4,3.4,-.2],.045,bark,5)
+  const crown=[[0,3.9,0,1.55,1.35],[.55,3.45,.15,1.15,.95],[-.55,3.5,-.2,1.2,.95],[.1,4.55,-.1,1.05,.8],
+    [-.1,3.4,.55,1.0,.8],[.15,3.55,-.55,1.0,.8],[.7,4.2,-.3,.9,.7],[-.7,4.15,.3,.9,.7]] as const
+  for(const [i,[x,y,z,w,h]] of crown.entries())p.bulb(x,y,z,w,h,w*.95,greens[i%greens.length],8,6)
+}
+
+function utilityBox(p:ShapeParts){
+  p.box(0,.05,0,.82,.1,.5,0x7e7c72)
+  p.box(0,.62,0,.7,1.08,.4,0x4c5c4f)
+  p.box(0,1.19,0,.76,.06,.46,0x3b473d)
+  for(const x of [-.17,.17])p.box(x,.6,.205,.3,.86,.012,0x56685a)
+  p.box(0,.62,.212,.02,.86,.01,0x2b332d)
+  p.box(0,.99,.215,.12,.04,.012,0x9aa296)
+}
+
 const make:Readonly<Record<DressingKind,(parts:ShapeParts)=>void>> = {
   lamp,sign,hydrant,bench,bin,pole,mailbox,fence,planter,bicycle,verge,shrub,flowerpot,bollard,trailboard,marketbed,
-  stonePlanter,hedge,bikeStand,
+  stonePlanter,hedge,bikeStand,streetTree,utilityBox,
 }
 
 export function replicaFurnitureGeometry(kind:DressingKind){

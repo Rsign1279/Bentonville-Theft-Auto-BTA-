@@ -384,3 +384,15 @@ test('residential fronts bake yard props into the shared facade batch',async()=>
   assert.ok(Math.max(...counts)-Math.min(...counts)>60,'yard objects vary vertex counts per home');
   assert.ok(Math.max(...counts)<4000,'bounded geometry per home');
 });
+
+test('pass 10 street trees and utility cabinets are registered, sized, and only in High/Ultra fill',()=>{
+  for(const kind of ['streetTree','utilityBox']){
+    assert.ok(replicaDressingKinds.includes(kind));
+    const g=replicaFurnitureGeometry(kind);
+    g.computeBoundingBox();
+    assert.ok(g.index.count<6500);
+    assert.ok(g.boundingBox.max.y>(kind==='streetTree'?4.5:1));
+  }
+  const sites=replicaStreetDressingSites(neighborhood,[0,0],tile,1024);
+  for(const site of sites)if(site.kind==='streetTree'||site.kind==='utilityBox')assert.ok(site.tier>=2,site.key);
+});

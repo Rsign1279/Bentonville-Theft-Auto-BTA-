@@ -8,13 +8,13 @@ export type HomeEdge={a:Vector3;b:Vector3};
 export const homeStyles=[
   {wall:0x945a49,trim:0xb8a78d,door:0x493328,roof:0x504540,finish:1,eave:.27,pitch:.66,hip:.37,
     windows:'picture',garage:'carriage',cover:'hip',cladding:'masonry'},
-  {wall:0x647e89,trim:0xe4dfce,door:0x50372c,roof:0x373e44,finish:2,eave:.44,pitch:.70,hip:0,
+  {wall:0x647e89,trim:0xc6c0ae,door:0x50372c,roof:0x373e44,finish:2,eave:.44,pitch:.70,hip:0,
     windows:'craftsman',garage:'sectional',cover:'gable',cladding:'wainscot'},
-  {wall:0xa69a78,trim:0xe3d8b9,door:0x3f4842,roof:0x666353,finish:3,eave:.32,pitch:.50,hip:.23,
+  {wall:0xa69a78,trim:0xc8bc9f,door:0x3f4842,roof:0x666353,finish:3,eave:.32,pitch:.50,hip:.23,
     windows:'shutters',garage:'vertical',cover:'shed',cladding:'framed'},
-  {wall:0xb0bcb4,trim:0xe9e4d6,door:0x744233,roof:0x605048,finish:2,eave:.36,pitch:.67,hip:0,
+  {wall:0xb0bcb4,trim:0xcdc7b8,door:0x744233,roof:0x605048,finish:2,eave:.36,pitch:.67,hip:0,
     windows:'sash',garage:'paneled',cover:'gable',cladding:'banded'},
-  {wall:0xab9d89,trim:0xd1c6b4,door:0x545a52,roof:0x545a55,finish:4,eave:.43,pitch:.45,hip:.39,
+  {wall:0xab9d89,trim:0xbcb2a0,door:0x545a52,roof:0x545a55,finish:4,eave:.43,pitch:.45,hip:.39,
     windows:'ribbon',garage:'flush',cover:'shed',cladding:'corner'},
 ] as const;
 type BaseStyle=typeof homeStyles[number];
@@ -28,7 +28,7 @@ type HomeStyle=Omit<BaseStyle,'wall'|'trim'|'door'|'roof'>&{
 const brickWalls=[0x945a49,0x8a4f3f,0xa0705a,0x7d5546,0xb08a6e,0x9c6650,0x84604f] as const;
 const sidingWalls=[0x647e89,0xa69a78,0xb0bcb4,0xab9d89,0xd8d2c0,0x8c9a7c,0x6f7f6a,0xc9b48a,
   0x5d6b78,0xe3dfd2,0x9a7b62,0x7a8f96,0xb7a58f,0xa9b7a0,0x8e6f5e,0xc4c8c2] as const;
-const lightTrims=[0xe9e4d6,0xe3d8b9,0xf0ede4,0xd1c6b4] as const;
+const lightTrims=[0xcdc7b8,0xc8bc9f,0xd4cfc2,0xbcb2a0] as const;
 const darkTrims=[0x3e3f3c,0x4d4a43,0x5d554a] as const;
 const frontDoors=[0x493328,0x50372c,0x3f4842,0x744233,0x2f3d52,0x7a2e2a,0x2f4a3a,0x2a2a2a,0x5a6a70] as const;
 const roofings=[0x373e44,0x504540,0x605048,0x545a55,0x666353,0x3d3a37,0x6a5a4c,0x5a6168,0x7a6e60,0x46504a] as const;
@@ -51,7 +51,7 @@ export function homeStyle(door:Pick<Door,'id'>):HomeStyle{
   const wall=authored?base.wall:pick(base.cladding==='masonry'?brickWalls:sidingWalls,2);
   const light=luminance(wall)>.62;
   const trim=authored?base.trim:light&&lookHash(door.id,3)%3===0?pick(darkTrims,4):
-    base.cladding==='masonry'?pick([base.trim,0xd1c6b4,0xe3d8b9],4):pick(lightTrims,4);
+    base.cladding==='masonry'?pick([base.trim,0xbcb2a0,0xc8bc9f],4):pick(lightTrims,4);
   const look:HomeStyle={...base,wall,trim,
     door:authored?base.door:pick(frontDoors,5),
     roof:authored?base.roof:pick(roofings,6),

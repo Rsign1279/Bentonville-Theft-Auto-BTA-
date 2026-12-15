@@ -288,6 +288,42 @@ export function finishRoofProgram(shader:WebGLProgramParametersWithUniforms,far:
         vec3 topCoat = mix(roofColor*.70,roofColor*1.20+vec3(.010,.009,.006),step(.48,colorAge));
         roofColor = mix(roofColor,topCoat,repair*.78) * (1.0-courses*.14);
       }
+      // Rooftop plant on rectangular flat roofs: skylight banks, solar rows, ponding stains.
+      // Bounded to the surveyed interior; thin features fade to their mean tone by pixel size.
+      if (roofFamily > 1.5 && roofFamily < 4.5 && vReplicaRoofProfile.w > .955 && vReplicaRoofBounds.z > vReplicaRoofBounds.x) {
+        vec2 plantEdge = min(roofMeters-vReplicaRoofBounds.xy,vReplicaRoofBounds.zw-roofMeters);
+        float plantInner = smoothstep(1.6,2.6,min(plantEdge.x,plantEdge.y));
+        float plantPixel = max(roofPixel.x,roofPixel.y);
+        float plantRes = 1.0-smoothstep(.55,1.9,plantPixel);
+        vec2 plantCell = roofMeters/vec2(23.0,17.0)+roofSeed*5.0;
+        vec2 plantId = floor(plantCell), plantLocal = fract(plantCell);
+        float plantKind = replicaRoofHash(plantId+roofSeed*71.0);
+        // Solar rows: 70% of the cell, tilted-array bands with a lit and a shaded lip.
+        vec2 solarBox = abs(plantLocal-.5)-vec2(.33,.27);
+        float solarIn = 1.0-smoothstep(-.02,.01,max(solarBox.x,solarBox.y));
+        float solarOn = step(.86,plantKind)*solarIn;
+        float row = abs(fract(roofMeters.y*.47+plantId.x*.3)-.5);
+        float solarRow = smoothstep(.07,.14,row)*(1.0-smoothstep(.42,.5,row));
+        float solarCell = abs(fract(roofMeters.x*.62)-.5);
+        vec3 solarFace = mix(vec3(.030,.043,.074),vec3(.062,.088,.135),smoothstep(.1,.5,row));
+        solarFace *= 1.0-smoothstep(.47,.5,solarCell)*.35*plantRes;
+        solarFace = mix(solarFace,vec3(.036,.052,.085)*1.4,1.0-plantRes);
+        roofColor = mix(roofColor,solarFace,solarOn*plantInner*(.55+.4*solarRow+.05));
+        // Skylight bank: a few pale glazed lids with dark frames.
+        vec2 skyCell = roofMeters/vec2(9.5,7.0)+roofSeed*13.0;
+        vec2 skyLocal = fract(skyCell);
+        float skyKind = replicaRoofHash(floor(skyCell)+roofSeed*43.0+7.0);
+        vec2 skyBox = abs(skyLocal-.5)-vec2(.17,.13);
+        float skyIn = 1.0-smoothstep(-.015,.01,max(skyBox.x,skyBox.y));
+        float skyFrame = skyIn*smoothstep(-.06,-.02,max(skyBox.x,skyBox.y));
+        vec3 skyGlass = mix(vec3(.17,.22,.25),vec3(.36,.44,.48),replicaRoofHash(floor(skyCell)+3.1));
+        float skyOn = step(.88,skyKind)*(1.0-solarOn)*plantInner;
+        roofColor = mix(roofColor,mix(skyGlass,vec3(.06,.065,.065),skyFrame),skyOn*skyIn*mix(.55,.9,plantRes));
+        // Ponding and gutter-run stains darken low bays and streak toward the edges.
+        float pond = smoothstep(.62,.78,replicaRoofMottle(roofMeters*.075+roofSeed*91.0));
+        float streak = smoothstep(.66,.84,replicaRoofMottle(vec2(roofMeters.x*.9,roofMeters.y*.05)+roofSeed*17.0));
+        roofColor *= 1.0-pond*.20*(1.0-solarOn)-streak*.11*(1.0-solarOn);
+      }
       diffuseColor.rgb = mix(diffuseColor.rgb,roofColor,roofMask*${far?'1.0':'.93'});
     }
     ${far?`if (upward < .25) {
