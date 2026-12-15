@@ -13,8 +13,8 @@
     ],
     "hour": 15.4,
     "file": "street-square.jpg",
-    "draws": 170,
-    "triangles": 450009,
+    "draws": 168,
+    "triangles": 419228,
     "software": true,
     "internal": [
       896,
@@ -35,17 +35,17 @@
       },
       "vehicles": {
         "ready": true,
-        "lod0": 1,
+        "lod0": 0,
         "lod1": 1,
         "bytesLoaded": 866268
       }
     },
     "probe": {
       "ready": true,
-      "faces": 6,
+      "faces": 7,
       "center": [
         555.0750492579488,
-        47.61929799641984,
+        47.619307269699625,
         -901.528320319377
       ]
     }
@@ -64,8 +64,8 @@
     ],
     "hour": 14.8,
     "file": "street-eighth.jpg",
-    "draws": 125,
-    "triangles": 432726,
+    "draws": 126,
+    "triangles": 427591,
     "software": true,
     "internal": [
       896,
@@ -77,9 +77,9 @@
       "characters": {
         "ready": true,
         "slots": 8,
-        "claimed": 7,
+        "claimed": 8,
         "lod0": 3,
-        "lod1": 4,
+        "lod1": 5,
         "player": false,
         "ragdolls": 0,
         "bytesLoaded": 2583099
@@ -87,13 +87,13 @@
       "vehicles": {
         "ready": true,
         "lod0": 0,
-        "lod1": 3,
+        "lod1": 2,
         "bytesLoaded": 866268
       }
     },
     "probe": {
       "ready": true,
-      "faces": 14,
+      "faces": 15,
       "center": [
         1350,
         45.42,
@@ -115,8 +115,8 @@
     ],
     "hour": 16.7,
     "file": "street-crystal.jpg",
-    "draws": 166,
-    "triangles": 419876,
+    "draws": 167,
+    "triangles": 427809,
     "software": true,
     "internal": [
       896,
@@ -128,8 +128,8 @@
       "characters": {
         "ready": true,
         "slots": 8,
-        "claimed": 1,
-        "lod0": 1,
+        "claimed": 2,
+        "lod0": 2,
         "lod1": 0,
         "player": false,
         "ragdolls": 0,
@@ -144,7 +144,7 @@
     },
     "probe": {
       "ready": true,
-      "faces": 26,
+      "faces": 22,
       "center": [
         1032.4,
         8.98,
@@ -166,8 +166,8 @@
     ],
     "hour": 17.3,
     "file": "street-museum.jpg",
-    "draws": 139,
-    "triangles": 379626,
+    "draws": 136,
+    "triangles": 352656,
     "software": true,
     "internal": [
       896,
@@ -179,23 +179,23 @@
       "characters": {
         "ready": true,
         "slots": 8,
-        "claimed": 3,
-        "lod0": 2,
-        "lod1": 1,
+        "claimed": 5,
+        "lod0": 3,
+        "lod1": 2,
         "player": false,
         "ragdolls": 0,
         "bytesLoaded": 2583099
       },
       "vehicles": {
         "ready": true,
-        "lod0": 1,
-        "lod1": 2,
+        "lod0": 0,
+        "lod1": 0,
         "bytesLoaded": 866268
       }
     },
     "probe": {
       "ready": true,
-      "faces": 35,
+      "faces": 14,
       "center": [
         579,
         47.35,
@@ -218,7 +218,7 @@
     "hour": 15.9,
     "file": "street-neighborhood.jpg",
     "draws": 158,
-    "triangles": 386606,
+    "triangles": 410835,
     "software": true,
     "internal": [
       896,
@@ -230,9 +230,9 @@
       "characters": {
         "ready": true,
         "slots": 8,
-        "claimed": 3,
-        "lod0": 0,
-        "lod1": 3,
+        "claimed": 2,
+        "lod0": 1,
+        "lod1": 1,
         "player": false,
         "ragdolls": 0,
         "bytesLoaded": 2583099
@@ -240,13 +240,13 @@
       "vehicles": {
         "ready": true,
         "lod0": 0,
-        "lod1": 1,
+        "lod1": 0,
         "bytesLoaded": 866268
       }
     },
     "probe": {
       "ready": true,
-      "faces": 47,
+      "faces": 21,
       "center": [
         -809,
         36.08,
@@ -268,8 +268,8 @@
     ],
     "hour": 16.1,
     "file": "aerial-square.jpg",
-    "draws": 244,
-    "triangles": 693030,
+    "draws": 245,
+    "triangles": 690475,
     "software": true,
     "internal": [
       896,
@@ -278,12 +278,12 @@
     "resident": 21,
     "groundDetailTiles": 20,
     "probe": {
-      "ready": true,
-      "faces": 47,
+      "ready": false,
+      "faces": 1,
       "center": [
-        -809,
-        36.08,
-        -1178
+        0,
+        0,
+        0
       ]
     }
   },
@@ -301,8 +301,8 @@
     ],
     "hour": 15.2,
     "file": "aerial-eighth.jpg",
-    "draws": 191,
-    "triangles": 528043,
+    "draws": 193,
+    "triangles": 527625,
     "software": true,
     "internal": [
       896,
@@ -312,7 +312,7 @@
     "groundDetailTiles": 19,
     "probe": {
       "ready": true,
-      "faces": 47,
+      "faces": 35,
       "center": [
         -809,
         36.08,
@@ -345,7 +345,7 @@
     "groundDetailTiles": 21,
     "probe": {
       "ready": true,
-      "faces": 47,
+      "faces": 35,
       "center": [
         -809,
         36.08,
@@ -367,8 +367,8 @@
     ],
     "hour": 14.6,
     "file": "aerial-neighborhood.jpg",
-    "draws": 158,
-    "triangles": 377132,
+    "draws": 159,
+    "triangles": 382444,
     "software": true,
     "internal": [
       896,
@@ -377,12 +377,12 @@
     "resident": 23,
     "groundDetailTiles": 21,
     "probe": {
-      "ready": true,
-      "faces": 47,
+      "ready": false,
+      "faces": 1,
       "center": [
-        -809,
-        36.08,
-        -1178
+        0,
+        0,
+        0
       ]
     }
   },
@@ -431,7 +431,7 @@
     ],
     "probe": {
       "ready": true,
-      "faces": 47,
+      "faces": 35,
       "center": [
         -809,
         36.08,
@@ -453,8 +453,8 @@
     ],
     "hour": 15.85,
     "file": "street-storefront-row.jpg",
-    "draws": 147,
-    "triangles": 409506,
+    "draws": 150,
+    "triangles": 420011,
     "software": true,
     "internal": [
       896,
@@ -467,22 +467,22 @@
         "ready": true,
         "slots": 8,
         "claimed": 5,
-        "lod0": 4,
-        "lod1": 1,
+        "lod0": 3,
+        "lod1": 2,
         "player": false,
         "ragdolls": 0,
         "bytesLoaded": 2583099
       },
       "vehicles": {
         "ready": true,
-        "lod0": 0,
-        "lod1": 4,
+        "lod0": 1,
+        "lod1": 2,
         "bytesLoaded": 866268
       }
     },
     "probe": {
       "ready": true,
-      "faces": 56,
+      "faces": 8,
       "center": [
         558.2,
         46.7,
@@ -504,8 +504,8 @@
     ],
     "hour": 15.35,
     "file": "street-residential-driveway.jpg",
-    "draws": 130,
-    "triangles": 336308,
+    "draws": 131,
+    "triangles": 364871,
     "software": true,
     "internal": [
       896,
@@ -533,7 +533,7 @@
     },
     "probe": {
       "ready": true,
-      "faces": 65,
+      "faces": 16,
       "center": [
         -803,
         35.25,

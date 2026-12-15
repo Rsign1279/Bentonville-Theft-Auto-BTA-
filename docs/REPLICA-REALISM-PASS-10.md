@@ -6,13 +6,33 @@ The baseline is Main at `e97f550`. Work continued from the three handoff commits
 
 Replica walking starts test the camera boom, space around the lens and a sample of the view through the actual collision world. The placement search uses standable ground and rejects walls, water and closed mission barriers. The camera check also applies to respawns and mission and activity placement. Continuing an outdoor walking save keeps a usable pose. If the view is blocked, the search tries a new heading first, limits its search to six metres and keeps the walker on the saved deck when available.
 
-The browser verifier exercises the default campaign opening, the archive's walking and driving spawns, both respawns, mission and activity placements, save reload, and actual host and invite-join entry. Online verification uses a local Worker. [Spawn verifier](../tools/verify-replica-spawn.mjs)
+The solo browser run passed 53 assertions across 28 cases. It covered the default campaign opening, all eight archive starts, both respawns, 11 mission starts, three activity starts and cold save recovery. Five placements had an unclear camera before clearance. The default spawn clears 2.2 m around the lens and restores the 3.4 m boom. The Interstate and Twining survey points fit a walker but overlap the Courier chassis, so legacy mounted saves at those points move 6.01 m along the same deck. Real saves from the settled vehicles reload in place.
+
+A separate test opened an actual local Worker lobby and joined from an isolated guest browser carrying a wall-facing save. Both cameras cleared the wall. The guest stayed on the saved deck within two metres, with the same cash and health. [Spawn verifier](../tools/verify-replica-spawn.mjs) · [Solo captures and metrics](../gallery/spawn-pass-10/) · [Online camera metrics](../gallery/spawn-pass-10/online-results.json)
 
 ## Matched art review
 
 The gallery retains the standard 12 camera positions, targets, initial hours and Ultra settings. The 1280 × 720 captures use Chromium SwiftShader at 896 × 503 internally. Both builds serve the same verified terrain and archive. A reviewer scored geometry, materials, landscape, lighting and scene activity out of 20 each, with independently shuffled image labels for each view.
 
-The handoff's first art round scored 59.6/100 against 59.5/100 on Main. Visible Square rooftop equipment accounted for the increase. The second round focused on the larger empty lots, repetitive building fronts and generic close-range silhouettes. [Matched gallery](../gallery/realism-pass-10/)
+The handoff's first art round scored 59.6/100 against 59.5/100 on Main. Visible Square rooftop equipment accounted for the increase. The second round refined lot markings, frontage paving, parked vehicle models and outdoor materials. A third round restored a Northwest J utility span displaced by the updated street layout and refined the conspicuously round driveway shrubs. The independent reviewer scored the final set **60.6/100** against **59.5/100** on Main. All 12 after views matched or improved on the baseline score. The best view reached 70/100.
+
+| Camera | Main | Pass 10 | Blind review observation |
+| --- | ---: | ---: | --- |
+| Square street | 61 | 61 | Glazing and awnings hold. The pale road-edge surfaces and empty foreground remain conspicuous. |
+| 8th Street | 55 | 56 | Plaza pavers have quieter joints and variation among stones. Distant walls and the wide road still read sparsely. |
+| Crystal Bridges street | 59 | 59 | Bridge, paving and tree cover hold. The extra trail visitor is small in frame. |
+| Museum | 69 | 70 | The close hatchback has a smoother side profile, cleaner sill and more readable lighting strips. |
+| Neighborhood street | 62 | 63 | The bin and better tailgate and bumper improve the foreground. The last retake confirms the original pole and wire remain visible. |
+| Square aerial | 60 | 61 | Solar arrays, roof fittings and roof finish variation are legible. Street surfaces still read as broad pale slabs. |
+| 8th Street aerial | 53 | 55 | Individual parking stalls register against asphalt instead of reading as a bright grid. Other lots remain sparse. |
+| Crystal Bridges aerial | 63 | 63 | The roof forms and wooded approach hold. Far slopes still read as mottled ground. |
+| Neighborhood aerial | 54 | 56 | A solar bank and continuous parcel edges improve the roof and front-yard pattern. Large backyards remain generic. |
+| XNA aerial | 54 | 56 | Crop rows stay visible with quieter greens and fewer harsh transitions. Hangars and apron retain simple forms. |
+| Storefront row | 64 | 65 | The leading parked car has a cleaner silhouette and door seam. The existing storefronts remain the dominant detail. |
+| Residential driveway | 60 | 62 | The bonnet and headlamp are more coherent, and the mulched beds have layered, irregular leaves and clusters. |
+| **Overall** | **59.5** | **60.6** | **Target 80/100 remains open.** |
+
+The review identified sparse traffic and streets, repeated survey shells and simplified tree and figure silhouettes as the largest remaining gaps. The art rounds addressed localized materials, fixtures and near models. Closing the remaining gap would require broader replacement of surveyed building geometry and vegetation, with separate nighttime, collision, licensing and streaming validation. Software captures also lose detail below their 896 × 503 render resolution. [Matched gallery](../gallery/realism-pass-10/)
 
 ## Build and verify
 
@@ -26,3 +46,16 @@ node tools/verify-replica-coop.mjs
 ```
 
 The browser scripts use the checked-in archive and temporary local online state. [Verifier setup](BROWSER-VERIFIERS.md)
+
+| Check | Result |
+| --- | --- |
+| Client and server type checks and `VERCEL=1 npm run build` | Passed. The served manifest identified `bta6-1c53c2cf925054341eb0`. |
+| Node tests | 1,172 distinct tests passed across the full batch and the isolated rerun. The XNA bake exceeded its unchanged six-second bound during the concurrent run, then passed in 2.40 seconds in the isolated run. |
+| `npm run test:online` | 148 passed. |
+| Replica package and gameplay data | Archive verification passed for 155 tiles, 310 models and 632 collision groups. Static checks passed for 55 Detour anchors, 233 parked vehicles, 19,367 entrances and nine side jobs with 22 checkpoints. |
+| Spawn cameras | 53 solo assertions across 28 cases, plus actual host and invite-guest entry. |
+| Replica parity stages A, B and S | 17, 48 and 8 assertions passed. Stage B now reopens the Side Jobs app after accepting a job and asserts that cancellation clears the active job. |
+| Map selection and input | Four default, explicit and fallback map cases passed. Parked and street interaction scripts passed. |
+| Interiors, water, street and flight | Passed. Browser runs verified both school interiors and the pool, lake entry and launch, street mechanics, and takeoff and landing for the plane and flying car. |
+| Replica online, ambient replication, co-op and lobby controls | 8, 14, 10 and 6 assertions passed through local Workers. |
+| Online server harness | 53 passed with 20 simulated lobbies and 16 players per lobby. |

@@ -1,6 +1,6 @@
 # Pass 10 matched gallery
 
-Both builds use the same fixed Ultra camera settings and locally served Astra replica. Main is `e97f550`. A reviewer scored the pairs with randomized build labels at the same 1280 × 720 viewport and SwiftShader internal resolution of 896 × 503. [Method and results](../../docs/REPLICA-REALISM-PASS-10.md)
+Both builds use the same fixed Ultra camera settings and locally served Astra replica. Main is `e97f550`. A reviewer scored the pairs with randomized build labels at the same 1280 × 720 viewport and SwiftShader internal resolution of 896 × 503. Every pair matches camera position, aim, hour and resident tile count. Each flight pair also matches the number of loaded orthophoto detail tiles. [Method and results](../../docs/REPLICA-REALISM-PASS-10.md) · [Component scores](scores.tsv)
 
 | Camera | Main | Pass 10 |
 | --- | --- | --- |
