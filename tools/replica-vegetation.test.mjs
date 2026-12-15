@@ -403,8 +403,11 @@ test('near dogwood fans use shallow folds while the other broadleaf cultivars re
     const left=new Vector3().fromBufferAttribute(position,first);
     const middle=new Vector3().fromBufferAttribute(position,first+2);
     const right=new Vector3().fromBufferAttribute(position,first+4);
-    const bend=middle.distanceTo(left.clone().lerp(right,.5))/left.distanceTo(right);
-    return {bend,triangles:geometry.index.count/3};
+    const offset=middle.sub(left.clone().lerp(right,.5));
+    const bend=Math.hypot(offset.x,offset.z)/left.distanceTo(right);
+    const triangles=geometry.index.count/3;
+    geometry.dispose();
+    return {bend,triangles};
   }
   const dogwood=firstFold(2);
   assert.ok(Math.abs(dogwood.bend-.0924)<.001,'dogwood leaves avoid a steep central crease');
