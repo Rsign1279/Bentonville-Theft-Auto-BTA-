@@ -13,7 +13,7 @@ Main at `77d5497` is the comparison baseline. The public game uses the verified 
 
 ## Capture setup
 
-The 12 standard cameras use Ultra at a 1280 × 720 viewport with an internal resolution of 896 × 503 on Chromium SwiftShader. The baseline fresh captures use a production bundle built from the same runtime, public assets, entry point and build configuration as `77d5497`. The matched pairs hold camera position, aim, hour and settled tile coverage constant. [Gallery](../gallery/realism-pass-11/)
+The 12 standard cameras use Ultra at a 1280 × 720 viewport with an internal resolution of 896 × 503 on Chromium SwiftShader. The baseline fresh captures use a production bundle built from the same runtime, public assets, entry point and build configuration as `77d5497`. The after captures use the frozen art at `645414d`. Later runtime changes preserve the captured Ultra art and tested ground heights. All pairs hold camera position, aim, hour and settled tile coverage constant. [Gallery](../gallery/realism-pass-11/)
 
 ```sh
 VERCEL=1 npm run build
