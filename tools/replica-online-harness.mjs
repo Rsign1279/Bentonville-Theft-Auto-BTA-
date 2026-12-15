@@ -27,13 +27,18 @@ export async function openReplicaLobby({serverPort = Number(process.env.ONLINE_P
   let vite, browser;
   const close = async () => { await browser?.close().catch(() => {}); await vite?.close().catch(() => {}); server.stop(); };
   try {
-    vite = await createServer({
-      root, logLevel: 'error',
-      define: {'import.meta.env.VITE_ONLINE_URL': JSON.stringify(server.url)},
-      server: {host: '127.0.0.1', port: webPort, strictPort: true, hmr: false},
-    });
-    await vite.listen();
-    const gameOrigin = `http://127.0.0.1:${webPort}`;
+    // ONLINE_WEB_URL: use an existing (production-style) preview instead of starting vite dev. That build must have been
+    // made with VITE_ONLINE_URL equal to the local server (http://127.0.0.1:<ONLINE_PORT>), since the address is compiled in.
+    const external = process.env.ONLINE_WEB_URL?.trim().replace(/\/+$/, '');
+    if (!external) {
+      vite = await createServer({
+        root, logLevel: 'error',
+        define: {'import.meta.env.VITE_ONLINE_URL': JSON.stringify(server.url)},
+        server: {host: '127.0.0.1', port: webPort, strictPort: true, hmr: false},
+      });
+      await vite.listen();
+    }
+    const gameOrigin = external ? new URL(external).origin : `http://127.0.0.1:${webPort}`;
     browser = await launch('swiftshader');
     const allowed = new Set([gameOrigin, server.url]);
     const errors = [];
