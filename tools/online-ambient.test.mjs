@@ -7,7 +7,7 @@ const {outputFiles: [bundle]} = await build({
   stdin: {
     contents: `export * from './src/online/ambient'; export * as protocol from './src/online/protocol'; export * as rate from './src/online/tokenBucket';
       export {OnlineSession} from './src/online/session'; export {LobbyCore, newMeta} from './server/src/lobbyCore';
-      export {InterpolationBuffer} from './src/online/interpolation'; export * from './src/online/version';`,
+      export {InterpolationBuffer} from './src/online/interpolation'; export * from './src/online/version'; export * from './src/online/mapIdentity';`,
     resolveDir: fileURLToPath(new URL('..', import.meta.url)),
   },
   bundle: true, format: 'esm', write: false,
@@ -279,4 +279,35 @@ test('game.ts wire indexes match the protocol tables', async () => {
   assert.deepEqual(list(kinds[1]), P.VEHICLE_KINDS.slice(0, P.AMBIENT_CAR_KIND_MAX + 1));
   assert.deepEqual(list(kinds[2]), P.POLICE_FORMS.slice(0, 3));
   assert.equal(P.POLICE_FORMS[3], 'foot');
+});
+
+// ---------------------------------------------------------------- replica map
+
+test('replica lobbies accept ambient snapshots across the replica envelope; the legacy map does not', () => {
+  const map = m.REPLICA_ONLINE_MAP;
+  const far = {t: 'amb', n: 1, c: [[1, 1, 3200.5, 7000.2, 1]], o: [[2, 0, -9000, -8000, 0]], d: [[3, 5000, 11000, 0]]};
+  assert.ok(P.parseClientMessage(JSON.stringify(far), map), 'host snapshot inside replica bounds');
+  assert.ok(P.parseServerMessage(JSON.stringify({...far, p: 1}), map), 'relayed snapshot parses on a replica guest');
+  assert.equal(P.parseClientMessage(JSON.stringify(far)), null, 'outside the legacy bounds');
+  assert.equal(P.parseClientMessage(JSON.stringify({...far, c: [[1, 1, 6000, 0, 0]]}), map), null, 'outside the replica envelope');
+  assert.equal(m.protocolForMap(map), 5);
+});
+
+test('replica server relays the host snapshot by distance and skips players inside rooms', () => {
+  const map = m.REPLICA_ONLINE_MAP, sent = new Map();
+  const sink = {send: (c, msg) => { if (!sent.has(c)) sent.set(c, []); sent.get(c).push(JSON.parse(P.encode(msg))); },
+    close() {}, log() {}, save() {}, saveRecent() {}, credit() {}, count() {}};
+  const core = new m.LobbyCore(m.newMeta('BCDF23', 16, 0, map), sink);
+  const sid = i => i.toString(16).padStart(32, '0');
+  assert.deepEqual(core.join(sid(1), 'c1', 0, undefined, false, map), {pid: 1});
+  assert.deepEqual(core.join(sid(2), 'c2', 0, undefined, false, map), {pid: 2});
+  const st = (pid, x, z) => core.message(pid, {t: 'st', s: 1, x, y: 40, z, r: 0, k: 0, a: 0, l: 0, w: 1}, 0);
+  st(1, 553, -905); st(2, 580, -905);
+  const snap = {t: 'amb', n: 1, c: [[1, 1, 560, -900, 0], [2, 1, 4000, 9000, 0]], o: [], d: [[3, 570, -910, 0]]};
+  core.message(1, snap, 20);
+  const got = (sent.get('c2') ?? []).filter(x => x.t === 'amb');
+  assert.equal(got.length, 1);
+  assert.deepEqual(got[0].c.map(e => e[0]), [1], 'a distant replica car is not relayed');
+  assert.deepEqual(got[0].d.map(e => e[0]), [3]);
+  assert.ok(P.parseServerMessage(JSON.stringify(got[0]), map));
 });

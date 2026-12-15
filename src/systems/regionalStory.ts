@@ -35,7 +35,7 @@ export const regionalStorySites = {
   market: {name: '8th Street Market', x: 453, z: 546},
 } as const;
 
-type StorySite = keyof typeof regionalStorySites;
+export type StorySite = keyof typeof regionalStorySites;
 type Stage = {
   title: string;
   site: StorySite;
@@ -94,7 +94,7 @@ export const regionalSequelSites = {
   springdaleStage: {name: 'Springdale Band Shell', x: 1950, z: 922},
 } as const
 
-type SequelSite = keyof typeof regionalSequelSites;
+export type SequelSite = keyof typeof regionalSequelSites;
 type Beat = {site: SequelSite; lead: RegionalLeadId; prompt: string; objective: string; reply: string; cash?: number};
 type SequelContract = {title: string; area: string; earned?: number; headline: string; feed: string; beats: readonly [Beat, Beat]};
 
@@ -247,8 +247,19 @@ function decode(value: unknown): RegionalStorySave {
   };
 }
 
+/** Per-world site overrides. The Bentonville replica uses its own native metres. */
+export type RegionalSiteOverrides = {
+  story?: Readonly<Record<StorySite, Readonly<Point & {name: string}>>>;
+  sequel?: Readonly<Record<SequelSite, Readonly<Point & {name: string}>>>;
+};
+
 export class RegionalStory {
   private state = decode(null);
+
+  constructor(private readonly sites: RegionalSiteOverrides = {}) {}
+
+  private storySite(site: StorySite) { return (this.sites.story ?? regionalStorySites)[site]; }
+  private sequelSite(site: SequelSite) { return (this.sites.sequel ?? regionalSequelSites)[site]; }
 
   load(value: unknown) {
     this.state = decode(value);
@@ -322,7 +333,7 @@ export class RegionalStory {
     const feed = regionalSequels.slice(0, doneContracts).map(contract => contract.feed).reverse();
     if (!chapter) {
       const beat = sequelBeats[this.state.sequel], contract = regionalSequels[doneContracts];
-      const site = beat ? regionalSequelSites[beat.site] : null;
+      const site = beat ? this.sequelSite(beat.site) : null;
       const objective = !beat || !contract ? 'Every regional contract is wrapped. Enjoy the region.'
         : this.state.sequel % 2 === 0 && contract.earned ? `Earn $${contract.earned}, then: ${beat.objective}` : beat.objective;
       return {
@@ -339,7 +350,7 @@ export class RegionalStory {
         friendshipLevel: friendshipLevel(friendship), feed,
       };
     }
-    const site = chapter ? regionalStorySites[chapter.site] : null;
+    const site = chapter ? this.storySite(chapter.site) : null;
     return {
       chapter: Math.min(stage + 1, stages.length),
       title: chapter?.title ?? 'The Relay Is Home',
@@ -364,7 +375,7 @@ export class RegionalStory {
   interact(actor: RegionalStoryActor): RegionalStoryInteraction | null {
     if (this.state.stage >= stages.length) return this.sequel(actor);
     const stage = stages[this.state.stage];
-    if (!stage || !actor.onFoot || !this.near(actor, regionalStorySites[stage.site])) return null;
+    if (!stage || !actor.onFoot || !this.near(actor, this.storySite(stage.site))) return null;
     if (actor.stars > 0) return {kind: 'blocked', text: 'Give the crew a minute. Come back when things are quiet.', cash: 0};
     if (stage.balance !== undefined && !(actor.cash >= stage.balance)) {
       return {kind: 'blocked', text: `Keep a $${stage.balance} reserve before booking the kit. Try Market Express or Greenway Sprint.`, cash: 0};
@@ -383,7 +394,7 @@ export class RegionalStory {
 
   private sequel(actor: RegionalStoryActor): RegionalStoryInteraction | null {
     const beat = sequelBeats[this.state.sequel], contract = regionalSequels[Math.floor(this.state.sequel / 2)];
-    if (!beat || !contract || !actor.onFoot || !this.near(actor, regionalSequelSites[beat.site])) return null;
+    if (!beat || !contract || !actor.onFoot || !this.near(actor, this.sequelSite(beat.site))) return null;
     if (actor.stars > 0) return {kind: 'blocked', text: 'Give the crew a minute. Come back when things are quiet.', cash: 0};
     if (this.state.sequel % 2 === 0 && contract.earned !== undefined && !(actor.cash >= contract.earned)) {
       return {kind: 'blocked', text: `The ${contract.area} crew wants to see $${contract.earned} in earnings first. Run a few more jobs.`, cash: 0};

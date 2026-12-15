@@ -64,6 +64,11 @@ async function hold(key,predicate,args) {
   finally { await page.keyboard.up(key); }
 }
 
+// The prompt is refreshed by the game loop, which is slow under SwiftShader.
+async function prompted(pattern) {
+  await page.waitForFunction(source=>new RegExp(source).test(window.__game.debug().hudPrompt??''),pattern.source,{timeout:30_000}).catch(()=>{});
+}
+
 const stats=[];
 async function screenshot(name) {
   await frames(page,6);
@@ -86,6 +91,7 @@ try {
     await screenshot(name);
     await page.evaluate(()=>window.__game.travel(10000,9997.10,Math.PI));
     await frames(page,2);
+    await prompted(/Review the classroom notes/);
     assert.match((await state(page)).hudPrompt,/Review the classroom notes/);
     const sessions=await page.evaluate(()=>window.__game.landmarks().study);
     await page.keyboard.press('f');
@@ -100,6 +106,7 @@ try {
   // The signed Aquatics connection is on the east side of the welcome lobby.
   await page.evaluate(()=>window.__game.travel(10004.24,10004.41,Math.PI));
   await frames(page,3);
+  await prompted(/Aquatics/);
   assert.match((await state(page)).hudPrompt,/Aquatics/);
   await page.keyboard.press('f');
   await page.waitForFunction(()=>window.__game.debug().z>10013);

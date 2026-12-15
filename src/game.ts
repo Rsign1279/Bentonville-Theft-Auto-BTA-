@@ -35,7 +35,7 @@ import {ReplicaWorld} from './world/replicaWorld';
 import {ReplicaSafeAreas} from './world/replicaSafeAreas';
 import {ReplicaParkedFleet} from './world/replicaParked';
 import {replicaContracts,replicaRace} from './world/replicaContracts';
-import {REPLICA_DETOUR_MAP,projectReplicaPoint} from './world/replicaAnchors';
+import {REPLICA_CONTACT_POSES,REPLICA_DETOUR_MAP,REPLICA_REGIONAL_SITES,projectReplicaPoint} from './world/replicaAnchors';
 import {REPLICA_STREET_JOBS} from './world/replicaStreetJobs';
 import {ReplicaMapView} from './ui/replicaMapView';
 import {ReplicaAircraftFleet,buildXnaApron,replicaAirfields,xnaApron} from './world/replicaAirfields';
@@ -44,6 +44,7 @@ import {AircraftCollision,VehicleFlight,VEHICLE_FLIGHT_HINT,type FlightWorld} fr
 import {ReplicaInteriors} from './world/replicaInteriors';
 import {replicaWaterBody as sampleReplicaWater} from './world/replicaWater';
 import {REPLICA_ONLINE_MAP} from './online/mapIdentity';
+import {originalMapUrl} from './worldChoice';
 import {WorldMotion} from './world/worldMotion';
 import {WorldOcclusion,opaqueBuildingBoxes} from './world/worldOcclusion';
 import {drawSwimmer} from './world/swimmerPose';
@@ -65,6 +66,7 @@ import {Wanted} from './systems/wanted';
 import {PursuitOffenses,type PursuitOffense} from './systems/pursuitOffenses';
 import {PursuitReports,type PursuitPoint} from './systems/pursuitReports';
 import {PursuitScanner} from './systems/pursuitScanner';
+import {ORIGINAL_PURSUIT_EXTENT,REPLICA_PURSUIT_EXTENT,setPursuitExtent} from './systems/pursuitExtent';
 import {RecordedVoices} from './systems/recordedVoice';
 import {VOICE_FILES} from './systems/voiceManifest';
 import {defaultPursuitDifficulty,pursuitDifficulties,pursuitDifficultyKey,pursuitTuning,type PursuitDifficulty} from './systems/pursuitConfig';
@@ -128,6 +130,10 @@ const graphics=graphicsDefaults(renderer.getContext());
 setCompressedTextures(renderer,realismBudget(graphics.preset,graphics.software,graphics.legacyQuery),import.meta.env.BASE_URL);
 const parameters=new URLSearchParams(location.search);
 const replicaMode=parameters.get('map')==='replica';
+// True when the replica was picked by the default-world rule (not by the URL): a load failure then falls back to the original map.
+const autoReplica=replicaMode&&window.__btaWorld?.explicit===false;
+const fallBackToOriginal=()=>{try{location.replace(originalMapUrl(location.href))}catch{}};
+setPursuitExtent(replicaMode?REPLICA_PURSUIT_EXTENT:ORIGINAL_PURSUIT_EXTENT);
 const readSave=()=>readMapSave(replicaMode?REPLICA_ONLINE_MAP:undefined);
 const saveGame=(save:SaveData)=>writeMapSave(save,replicaMode?REPLICA_ONLINE_MAP:undefined);
 const contractReplay=parameters.has('contractReplay');
@@ -258,7 +264,7 @@ const models=new Models(scene,graphics.software,replicaMode),player=new Player()
 let footCeiling=Infinity;
 player.setGroundSampler((x,z)=>replicaRooms?.active?replicaRooms.groundAt(x,z):city.walkableHeight(x,z,footCeiling));
 const phone=new Phone(replica?{saveKey:`${phoneSaveKey}.${REPLICA_ONLINE_MAP}`}:undefined);
-const regionalStory=new RegionalStory();
+const regionalStory=new RegionalStory(replica?REPLICA_REGIONAL_SITES:undefined);
 const regionalLife=new RegionalLife(scene,replica?{
   navigation:()=>replica.stream?.tiles.get('0_-1')?.data,
   ground:(x,z)=>replica.groundAt(x,z),
@@ -275,7 +281,7 @@ const contactsAt=[
   {id:'tobias',name:'Tobias Rell',x:73,z:81,variant:2},
   {id:'june',name:'June Calloway',x:418,z:-641,variant:4},
   {id:'rae',name:'Rae Mercer',x:151,z:176,variant:6},
-].map(c=>{const pose=replica?projectReplicaPoint(c):c;return {...pose,ped:Object.assign(new Ped(c.variant),{x:pose.x,z:pose.z})}});
+].map(c=>{const pose=replica?{...c,...(REPLICA_CONTACT_POSES[c.id]??projectReplicaPoint(c))}:c;return {...pose,ped:Object.assign(new Ped(c.variant),{x:pose.x,z:pose.z})}});
 let screen:ScreenMode='main',car:Vehicle|null=null,cash=225,t=0,uiTimer=0,saveTimer=0,viewYaw=-Math.PI/2,pitch=.19,cockpit=false;
 let pendingStreetSeat:{vehicle:Vehicle;at:number;value:number}|null=null;
 let distance=graphics.distance,resolution=graphics.resolution||1,modal='',hasSession=false,snap=true,manual=0,fixedView:''|'square'|'museum'|'chase'='',savedInterior='';
@@ -1258,6 +1264,7 @@ async function startReady(load:boolean,lock=true,restoreDetour=true,opening?:{st
     if(!await replica.warm(initial.x,initial.z)){
       const recovery=spawnPose();
       if(!await replica.warm(recovery.x,recovery.z)){
+        if(autoReplica){ui.toast('The replica could not load. Opening the original map.');fallBackToOriginal();return}
         ui.toast('The map could not load. Try again.');return;
       }
     }
@@ -3107,6 +3114,7 @@ physicsReady.then(async ready=>{
   const join=joinCodeFromLocation(location.search);
   if(join&&onlineConfigured)openOnline(join);
 }).catch(error=>{
+  if(autoReplica){console.warn('Replica failed to initialize; using the original map',error);fallBackToOriginal();return}
   ui.completeStartup(false,!!readSave());
   if(replica)ui.toast('Replica package unavailable. Switch to Original Bentonville from Settings.');
   console.error('Could not initialize the game world',error);
