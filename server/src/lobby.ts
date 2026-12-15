@@ -6,7 +6,7 @@
  * Hibernation: heartbeats are auto-answered, idle players send nothing and the host's clock
  * sync is every 30 s, so a lobby where nobody is moving sleeps and costs no duration. */
 import {DurableObject} from 'cloudflare:workers'
-import {CLOSE_CODES, HEARTBEAT, MAX_CLIENT_BYTES, encode, parseClientMessage, protocolForMap, type ErrorCode, type ServerMessage} from '../../src/online/protocol'
+import {CLOSE_CODES, HEARTBEAT, MAX_AMBIENT_BYTES, encode, parseClientMessage, protocolForMap, type ErrorCode, type ServerMessage} from '../../src/online/protocol'
 import {isOnlineMapId} from '../../src/online/mapIdentity'
 import {LobbyCore, POSITION_SAVE_MS, newMeta, type LobbyMeta, type LobbySink, type PlayerRecord, type ProfileRef, type RecentSeats} from './lobbyCore'
 import {creditProfile, profileCurrent, secretOk, verifyToken} from './profiles'
@@ -164,7 +164,7 @@ export class Lobby extends DurableObject<Env> {
     if (!a || !this.core) return
     if (!('pid' in a) && a.checking) return
     const now = Date.now()
-    const tooBig = typeof data !== 'string' || data.length > MAX_CLIENT_BYTES
+    const tooBig = typeof data !== 'string' || data.length > MAX_AMBIENT_BYTES
     const message = tooBig ? null : parseClientMessage(data, this.core.meta.map)
     if (!('pid' in a)) {
       // First message must be hello with the current protocol version.

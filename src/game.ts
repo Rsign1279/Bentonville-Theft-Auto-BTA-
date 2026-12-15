@@ -2962,6 +2962,8 @@ const detourGame:DetourGame={
     detourCar.speed=speed;detourCar.vx=Math.sin(yaw)*speed;detourCar.vz=Math.cos(yaw)*speed;ride(detourCar,true);
   },
 };
+/** Wire indexes shared with online/protocol.ts (a unit test keeps them equal). */
+const ambientKinds=['','Courier','Wagon','Sprint','GT','Bike'],ambientPoliceForms=['Patrol','Sprint','Wagon'];
 const onlineBridge:GameBridge={
   map:()=>replicaMode?REPLICA_ONLINE_MAP:undefined,
   pose:()=>{
@@ -2997,6 +2999,21 @@ const onlineBridge:GameBridge={
     onlineAvatarLook=look;
     if(!detour?.lead)applyLeadAppearance();
     needsDraw=true;
+  },
+  ambient:{
+    source:sink=>{
+      for(let i=0;i<traffic.cars.length;i++){
+        const v=traffic.cars[i],k=ambientKinds.indexOf(v.kind);
+        if(v.active&&v.traffic&&!v.occupied&&!v.police&&v!==car&&k>0)sink.car(i,k,v.x,v.z,v.yaw);
+      }
+      for(let i=0;i<wanted.units.length;i++){
+        const {car:c,ped:p}=wanted.units[i],form=ambientPoliceForms.indexOf(c.kind);
+        if(c.active&&c.police&&!c.occupied&&form>=0)sink.police(i*2,form,c.x,c.z,c.yaw);
+        if(p.active)sink.police(i*2+1,3,p.x,p.z,p.yaw);
+      }
+      for(let i=0;i<peds.list.length;i++){const p=peds.list[i];if(p.active&&!p.cop&&p.stun<=0)sink.ped(i,p.x,p.z,p.yaw)}
+    },
+    suppress:on=>{traffic.ambientOff=on;peds.ambientOff=on;needsDraw=true},
   },
   coop:()=>{const a=planningActor(),p=planning.view(a);return {board:p.assist?p.board:null,target:planning,actor:a,result:r=>planningResult(r)}},
   story:{

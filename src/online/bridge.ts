@@ -7,6 +7,7 @@ import type {PlanningActor, PlanningResult} from '../systems/regionalPlanning'
 import type {DetourStoryId} from '../systems/detour/storyCatalog'
 import type {AnimName, StoryAct, StoryLead, StoryPose, StorySnapshot, StorySnapshotBody} from './protocol'
 import type {OnlineMapId} from './mapIdentity'
+import type {AmbientSource} from './ambient'
 import type * as T from 'three'
 
 export type LocalPose = {x: number; y: number; z: number; yaw: number; vehicle: string; anim: AnimName; lead: string;
@@ -46,6 +47,10 @@ export interface GameBridge {
   avatar?(look: LeadAppearance | null): void
   cosmetics?(color: number | null, decal: number): void
   story?: OnlineStoryBridge
+  /** Shared ambient world. `source` lists this client's nearby traffic, police and pedestrians (host
+   * only). `suppress(true)` stops this client's own ambient traffic and pedestrians while the
+   * host's puppets stand in for them; `suppress(false)` restores normal local behaviour. */
+  ambient?: {source: AmbientSource; suppress(on: boolean): void}
 }
 
 export interface OnlineRuntime {

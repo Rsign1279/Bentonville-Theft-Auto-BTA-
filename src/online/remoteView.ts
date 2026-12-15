@@ -23,12 +23,12 @@ const DRAW_RANGE = 220
 // The local player draws after the online actors; leave space for their own model.
 const LOCAL_BOX_RESERVE = 30
 
-function drawRemoteVehicle(models: Models, car: Vehicle, distance: number) {
+export function drawRemoteVehicle(models: Models, car: Vehicle, distance: number, time = 0) {
   const boxes = models.remaining('box') - LOCAL_BOX_RESERVE
   if (car.kind === 'Bike') {
     if (boxes < 6) return
     if (boxes >= 12 && models.remaining('ring') >= 4 && models.remaining('wheel') >= 2) {
-      car.draw(models, 0, false, car, false, true, LOCAL_BOX_RESERVE)
+      car.draw(models, time, false, car, false, true, LOCAL_BOX_RESERVE)
     } else {
       car.drawBikeReduced(models, LOCAL_BOX_RESERVE)
     }
@@ -37,7 +37,7 @@ function drawRemoteVehicle(models: Models, car: Vehicle, distance: number) {
   if (boxes < 3) return
   const detail = distance <= 92 && boxes >= 16 && models.remaining('roadWheel') >= 4
     && models.remaining('shell') >= 21 && models.remaining('lamp') >= 10
-  car.draw(models, 0, false, car, !detail, detail, LOCAL_BOX_RESERVE)
+  car.draw(models, time, false, car, !detail, detail, LOCAL_BOX_RESERVE)
 }
 
 export function remotePlayerLook({l, av}: Pick<RemotePlayer, 'l' | 'av'>): LeadAppearance {

@@ -1,8 +1,8 @@
 /** Lobby rules with no Cloudflare dependencies, so unit tests can run them directly.
  * The Durable Object (lobby.ts) owns sockets and storage and forwards everything here. */
 import {
-  CLOSE_CODES, DEFAULT_MAX_PLAYERS, FAR_HZ, FAR_UPDATE_MS, MAX_PLAYERS_LIMIT, MIN_PLAYERS_LIMIT, MOVE_BURST_SECONDS, MOVE_SLACK, NEAR_ENTER, NEAR_EXIT,
-  REPORT_REASONS, SEND_HZ, STYLE_FAILURES, STYLE_KINDS, boundsForMap, displayName, encode, hash53, heightCeiling, protocolForMap, speedLimit, HEIGHT_MIN,
+  AMBIENT_RANGE, AMBIENT_SLACK, CLOSE_CODES, DEFAULT_MAX_PLAYERS, FAR_HZ, FAR_UPDATE_MS, MAX_PLAYERS_LIMIT, MIN_PLAYERS_LIMIT, MOVE_BURST_SECONDS, MOVE_SLACK, NEAR_ENTER, NEAR_EXIT,
+  REPORT_REASONS, SEND_HZ, STYLE_FAILURES, STYLE_KINDS, boundsForMap, displayName, encode, hash53, heightCeiling, ambientNear, protocolForMap, speedLimit, HEIGHT_MIN,
   type ClientMessage, type ErrorCode, type LeaveReason, type PlayerDelta, type PlayerFields, type PlayerWire, type ServerMessage,
   type StyleFailure, type StylePreset, type WorldState,
 } from '../../src/online/protocol'
@@ -40,7 +40,8 @@ export type PlayerRecord = PlayerFields & {
   /** Town Shop outfit skus this connection's profile was verified to own. */
   outfits?: number[]
   moveAt: number; budget: number; strikes: number
-  buckets: Record<keyof typeof RATE, Bucket>
+  /** The `amb` bucket is made on first use (only the host sends it), keeping attachments small. */
+  buckets: Record<Exclude<keyof typeof RATE, 'amb'>, Bucket> & {amb?: Bucket}
   /** Players currently getting this player's full-rate updates (kept symmetric). */
   near: number[]
   /** Last time this player's full state went to players who are far away. */
@@ -231,7 +232,7 @@ export class LobbyCore {
     if (!pid) return {error: 'full'}
     // The grace entry stays (no storage write here); a later kick removes it (see leave).
     const seed = hash53(key)
-    const rules = Object.keys(RATE) as (keyof typeof RATE)[]
+    const rules = (Object.keys(RATE) as (keyof typeof RATE)[]).filter(k => k !== 'amb')
     // The very first player of a new lobby is the one who made it (a one-shot flag: after the
     // lobby empties, host is 0 again, but a later player is not the creator).
     const creator = !this.meta.creatorCredited
@@ -389,6 +390,17 @@ export class LobbyCore {
         const conn = target.conn
         this.leave(target.pid, why)
         return this.sink.close(conn, CLOSE_CODES[why], why)
+      }
+      case 'amb': {
+        // Only the host's world is shared. Guests have nothing to say here, so it is ignored.
+        if (this.meta.host !== pid) return
+        if (!take(r.buckets.amb ??= bucket(RATE.amb, now), RATE.amb, now)) return this.strike(r)
+        if (this.players.size < 2) return
+        // Interest filter: nothing further than ~120 m from every player in the open world is relayed.
+        const centers: {x: number; z: number}[] = []
+        for (const o of this.players.values()) if (o.placed && !o.b) centers.push(o)
+        const {t: _t, ...snapshot} = m
+        return this.broadcast({t: 'amb', p: pid, ...ambientNear(snapshot, centers, AMBIENT_RANGE + AMBIENT_SLACK)}, pid)
       }
       case 'world':
         if (!take(r.buckets.world, RATE.world, now) || this.meta.host !== pid) return

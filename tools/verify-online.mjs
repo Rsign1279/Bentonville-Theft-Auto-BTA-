@@ -140,7 +140,7 @@ try {
   }
   async function newWalletProfile(page) {
     try { await page.getByRole('button', {name: 'Make an online profile'}).click({timeout: 60000}); }
-    catch (e) { console.log('PAGE TEXT', (await page.locator('body').innerText()).slice(0, 1500)); await shot(page, 'profile-button-missing'); throw e; }
+    catch (e) { console.log('PAGE TEXT', (await page.locator('body').innerText()).slice(0, 1500)); console.log('SAVES', JSON.stringify(await page.evaluate(() => Object.fromEntries(Object.keys(localStorage).filter(k => /save|slot/i.test(k)).map(k => { try { const v = JSON.parse(localStorage.getItem(k)); return [k, {stars: v.stars, pursuit: v.regional?.activePursuit}] } catch { return [k, 'raw'] } }))))); await shot(page, 'profile-button-missing'); throw e; }
     await page.getByRole('button', {name: 'Done, I saved it'}).click();
     return page.evaluate(() => localStorage.getItem('bta6ix.online.profile'));
   }
@@ -277,6 +277,10 @@ try {
   await B.page.waitForFunction(([x, z]) => { const p = window.__online.state().players[0]; return p && Math.hypot(p.x - x, p.z - z) < .6; }, [hostAfter.x, hostAfter.z], {timeout: 20000});
   const seenAfter = (await online(B.page)).players[0];
   ok(Math.hypot(seenAfter.x - seenBefore.x, seenAfter.z - seenBefore.z) > 1, `Guest saw the host move (${seenBefore.x.toFixed(1)},${seenBefore.z.toFixed(1)} → ${seenAfter.x.toFixed(1)},${seenAfter.z.toFixed(1)})`);
+  // Shared ambient world: the host's snapshots reach the guest (the guest's own traffic is switched off).
+  await B.page.waitForFunction(() => window.__online.state().ambient.accepted > 0, null, {timeout: 60000});
+  ok((await online(B.page)).ambient.accepted > 0, 'Guest received host ambient-world snapshots');
+  ok((await online(A.page)).ambient.accepted === 0, 'Host never applies its own ambient snapshots');
   // Guest drives; host sees a vehicle.
   await B.page.bringToFront();
   await B.page.keyboard.press('e');
@@ -399,6 +403,11 @@ try {
   await A.page.getByRole('button', {name: 'Start playing'}).click();
   await A.page.waitForFunction(() => window.__game.debug().screen === 'playing');
 
+  // The guest's earlier solo play can leave a one-star pursuit in its save, and the game refuses to open a lobby then
+  // ("Clear the active solo pursuit before entering a lobby"). Start this join from a clean solo save.
+  await B.page.goto('about:blank'); // unload first: the game rewrites its save on the way out
+  await B.page.goto(`${web.url}/no-such-file.txt`); // same origin, but not the game
+  await B.page.evaluate(() => { for (const key of Object.keys(localStorage)) if (/\.slot\.\d+$/.test(key)) localStorage.removeItem(key); });
   await B.page.goto(`${web.url}/?verify&join=${crewCode}`, {waitUntil: 'networkidle'});
   const guestWalletToken = await newWalletProfile(B.page);
   seedLocalWallets([

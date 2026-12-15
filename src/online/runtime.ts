@@ -12,8 +12,10 @@ import {WebSocketCoopTransport, boardKey} from './coopTransport'
 import {OnlineMenu, endedMessage} from './menu'
 import {ProfileClient} from './profile'
 import {REPLICA_ROOM_ORIGIN, replicaRoom} from './mapIdentity'
-import {ANIMS, LEADS, QUICK_CHAT, WORLD_SYNC_SECONDS, vehicleKindsForMap, type CoopSymbol, type PlayerFields, type StyleFailure} from './protocol'
+import {AMBIENT_HZ, ANIMS, LEADS, QUICK_CHAT, WORLD_SYNC_SECONDS, vehicleKindsForMap, type CoopSymbol, type PlayerFields, type StyleFailure} from './protocol'
 import {RemoteView} from './remoteView'
+import {AmbientPuppets, collectAmbient} from './ambient'
+import {AmbientView} from './ambientView'
 import {OnlineSession, createLobby, sessionId, wsUrl} from './session'
 import {StoryLink, type MissionAct} from './storyLink'
 
@@ -35,6 +37,12 @@ class Runtime implements OnlineRuntime {
   private session: OnlineSession | null = null
   private menu: OnlineMenu
   private view = new RemoteView()
+  private ambientView = new AmbientView()
+  private puppets = new AmbientPuppets(this.ambientView.release)
+  private ambientClock = 0
+  private ambientOff = false
+  private readonly centers: {x: number; z: number}[] = []
+  private readonly ground = (x: number, z: number) => this.game.ground(x, z)
   private transport: WebSocketCoopTransport | null = null
   private heist: CoopHeist | null = null
   private storyLink: StoryLink | null = null
@@ -139,6 +147,7 @@ class Runtime implements OnlineRuntime {
       world: w => { if (this.session && !this.session.isHost) this.game.setWorld(w.h, w.rw === 1) },
       coop: (_from, m) => this.transport?.deliver(m),
       story: m => this.storyLink?.deliver(m),
+      ambient: snapshot => { if (this.session && !this.session.isHost) this.puppets.apply(snapshot, performance.now() / 1000) },
       style: (pid, kind, preset, failure) => this.styleChanged(pid, kind, preset, failure),
       welcomed: () => {
         this.storyLink?.welcomed(); this.applyAvatar(); this.applyCosmetics()
@@ -170,6 +179,8 @@ class Runtime implements OnlineRuntime {
     this.hostRelay = false
     this.lastBoard = ''
     this.view.sync(new Map())
+    this.puppets.clear()
+    this.suppressAmbient(false)
     this.menu.toggleWheel(false)
     if (this.ended && !this.menu.panelOpen) { this.game.toast(this.ended); this.game.releasePointer(); this.menu.open() }
     else if (this.menu.panelOpen) this.menu.refreshProfile()
@@ -388,12 +399,45 @@ class Runtime implements OnlineRuntime {
     const s = this.session
     if (!s) return
     s.update(dt, this.readPose())
+    this.ambient(dt, s)
     if (s.open) {
       this.crew(dt, s)
       this.storyLink?.tick(dt)
     }
     this.menuClock += dt
     if (this.menuClock >= .5) { this.menuClock = 0; this.menu.render() }
+  }
+
+  private suppressAmbient(on: boolean) {
+    if (this.ambientOff === on) return
+    this.ambientOff = on
+    this.game.ambient?.suppress(on)
+  }
+
+  /** Host: shares nearby traffic, police and pedestrians. Guest: moves the puppets and, while the
+   * host's feed is fresh, stops their own traffic and pedestrians so nothing appears twice. */
+  private ambient(dt: number, s: OnlineSession) {
+    const bridge = this.game.ambient
+    if (!bridge) return
+    if (s.isHost) {
+      this.puppets.clear()
+      this.suppressAmbient(false)
+      this.ambientClock += dt
+      if (this.ambientClock < 1 / AMBIENT_HZ) return
+      this.ambientClock = Math.min(this.ambientClock - 1 / AMBIENT_HZ, 1 / AMBIENT_HZ)
+      // Alone, in a room or in a menu there is nothing to share (guests fall back to local traffic).
+      if (!s.open || !s.players.size || this.local.b || !this.game.playing()) return
+      const centers = this.centers
+      centers.length = 0
+      centers.push(this.local)
+      for (const p of s.players.values()) if (!p.b) centers.push(p.pose)
+      s.sendAmbient(n => collectAmbient(bridge.source, centers, n))
+      return
+    }
+    const now = performance.now() / 1000
+    this.puppets.update(now, dt)
+    this.suppressAmbient(s.open && this.puppets.fresh(now))
+    if (!this.puppets.fresh(now) && this.puppets.size) this.puppets.clear()
   }
 
   /** Shared world for guests and the online Lantern Relay crew seat. */
@@ -436,6 +480,7 @@ class Runtime implements OnlineRuntime {
     if (!s) return
     if (!this.game.playing()) { this.view.hideAll(); return }
     this.view.draw(models, camera, s.players, visible, s.muted, {w: innerWidth, h: innerHeight}, s.map, this.local.b)
+    if (!s.isHost && !this.local.b && this.puppets.size) this.ambientView.draw(models, camera, this.puppets, this.ground, visible, performance.now() / 1000)
   }
 
   dots() {
@@ -456,6 +501,8 @@ class Runtime implements OnlineRuntime {
       lobbyTheme: s?.theme ?? 0, cosmeticSelection: this.cosmeticSelection(),
       chat: [...(s?.chatLog ?? [])], board: this.guestBoard, hostRelay: this.hostRelay, panel: this.menu.panelOpen,
       story: this.storyLink?.view(),
+      ambient: {cars: this.puppets.cars.length, police: this.puppets.police.length, peds: this.puppets.peds.length, accepted: this.puppets.accepted,
+        suppressed: this.ambientOff, sent: s?.ambientSent ?? 0},
     }
   }
 }

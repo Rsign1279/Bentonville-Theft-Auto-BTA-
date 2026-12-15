@@ -7,7 +7,7 @@ import type {OnlineMapId} from './mapIdentity'
 import {isCosmeticPreset, type CosmeticKind} from '../core/customization'
 import {
   FAR_HZ, INTERPOLATION_DELAY, MAX_PLAYERS_LIMIT, QUICK_CHAT, SEND_HZ, STYLE_FAILURES, STYLE_KINDS, VEHICLE_SPEED_MAX, isShareCode,
-  type CoopWire, type ErrorCode, type HostAction, type PlayerDelta, type PlayerFields, type PlayerWire, type ServerMessage,
+  type AmbientSnapshot, type CoopWire, type ErrorCode, type HostAction, type PlayerDelta, type PlayerFields, type PlayerWire, type ServerMessage,
   type StoryPose, type StoryWire, type StyleFailure, type WorldState,
 } from './protocol'
 import {RATE, bucket, take} from './tokenBucket'
@@ -23,6 +23,7 @@ export type SessionEvents = {
   status(status: ConnectionStatus, error?: ErrorCode | 'unreachable'): void
   world(world: WorldState): void
   coop(from: number, message: CoopWire): void
+  ambient?(snapshot: AmbientSnapshot): void
   story?(message: Extract<ServerMessage, {t: 'story'}>): void
   style?(pid: number, kind: CosmeticKind, preset: number, failure?: StyleFailure): void
   welcomed?(): void
@@ -110,6 +111,9 @@ export class OnlineSession {
   private seq = 0
   private sendClock = 0
   private chatBucket = bucket(RATE.chat, 0)
+  private ambBucket = bucket(RATE.amb, 0)
+  private ambSeq = 0
+  ambientSent = 0
   private readonly now: () => number
 
   constructor(url: string, sid: string, private readonly events: SessionEvents, options: Partial<ConnectionOptions> & {now?: () => number} = {}) {
@@ -197,6 +201,13 @@ export class OnlineSession {
         this.chatLog.push(line)
         if (this.chatLog.length > 30) this.chatLog.shift()
         this.events.chat(line)
+        return
+      }
+      case 'amb': {
+        // Only the current host's world is believed; the server stamps the sender.
+        if (m.p !== this.host || m.p === this.you) return
+        const {t: _t, p: _p, ...snapshot} = m
+        this.events.ambient?.(snapshot)
         return
       }
       case 'world': this.events.world({h: m.h, rw: m.rw}); return
@@ -292,6 +303,15 @@ export class OnlineSession {
   sendWorld(hour: number, regional: boolean) {
     if (!this.isHost) return false
     return this.conn.send({t: 'world', h: Math.round(((hour % 24) + 24) % 24 * 1000) / 1000, rw: regional ? 1 : 0})
+  }
+  /** Host only: shares the nearby ambient world. `build` receives the next sequence number and
+   * is not called when the send would be over the client-side rate limit. */
+  sendAmbient(build: (n: number) => AmbientSnapshot) {
+    if (!this.isHost || !this.open || !take(this.ambBucket, RATE.amb, this.now() * 1000)) return false
+    const n = this.ambSeq = (this.ambSeq + 1) & 0xffff
+    if (!this.conn.send({t: 'amb', ...build(n)})) return false
+    this.ambientSent++
+    return true
   }
   sendCoop(m: CoopWire) { return this.conn.send({t: 'coop', m}) }
   sendStory(m: StoryWire) { return this.conn.send({t: 'story', m}) }

@@ -1,7 +1,7 @@
 /** WebSocket connection manager: hello handshake, heartbeat, silence detection and
  * reconnect with exponential backoff and jitter. Timers and the socket class are
  * injectable so unit tests can drive it without a network. */
-import {FATAL_ERRORS, HEARTBEAT, HEARTBEAT_SECONDS, MAX_CLIENT_BYTES, PROFILE_TOKEN_PATTERN, encode, errorForClose, parseServerMessage, protocolForMap, utf8Length,
+import {FATAL_ERRORS, HEARTBEAT, HEARTBEAT_SECONDS, MAX_AMBIENT_BYTES, MAX_CLIENT_BYTES, PROFILE_TOKEN_PATTERN, encode, errorForClose, parseServerMessage, protocolForMap, utf8Length,
   type ClientMessage, type ErrorCode, type ServerMessage} from './protocol'
 import type {OnlineMapId} from './mapIdentity'
 
@@ -185,7 +185,7 @@ export class Connection {
   send(message: ClientMessage) {
     if (!this.welcomed) return false
     const text = encode(message)
-    if (utf8Length(text) > MAX_CLIENT_BYTES) return false
+    if (utf8Length(text) > (message.t === 'amb' ? MAX_AMBIENT_BYTES : MAX_CLIENT_BYTES)) return false
     return this.raw(text)
   }
 

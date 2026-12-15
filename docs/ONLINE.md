@@ -20,7 +20,7 @@ without a lobby or a profile. [Parent setup](#going-live-for-a-parent-or-guardia
    (only if VITE_ONLINE_URL is set, loaded with       POST /lobbies          -> new share code
     import() the first time "Play online" is used)    GET  /lobbies/CODE/ws  -> that lobby's Durable Object
          │                                                                    │
-         │  WebSocket, compact JSON, protocol v3 or v4                        ▼
+         │  WebSocket, compact JSON, protocol v4 or v5                        ▼
          └──────────────────────────────────────────>  server/src/lobby.ts (one Durable Object per lobby)
                                                         WebSocket Hibernation API, SQLite-backed storage
                                                         └─ server/src/lobbyCore.ts (rules; no Cloudflare deps)
@@ -37,10 +37,10 @@ without a lobby or a profile. [Parent setup](#going-live-for-a-parent-or-guardia
   player leaves (or 2 minutes after creation if nobody joins).
 * **Shared code.** `src/online/protocol.ts` and `src/online/tokenBucket.ts` are imported by
   both the browser and the Worker, so both sides validate with the same rules.
-* **Two map selections.** Legacy lobbies continue to use protocol v3. Replica lobbies use v4
+* **Two map selections.** Legacy lobbies use protocol v4 (v3 before the shared ambient world). Replica lobbies use v5
   and require map revision `bta6-1c53c2cf925054341eb0` at creation, hello and welcome.
   Invite links select that map before joining. A mismatched map is refused before assigning
-  a seat. A Worker that only supports v3 must be updated before it can host replica lobbies.
+  a seat. A Worker that only supports v4 must be updated before it can host replica lobbies.
 
 ### Client files (`src/online/`)
 
@@ -98,10 +98,10 @@ without a lobby or a profile. [Parent setup](#going-live-for-a-parent-or-guardia
   to 8 tries). A player who reconnects within 60 s keeps the same seat and name, even if the
   lobby was locked meanwhile.
 
-## Protocol (v3 legacy, v4 replica)
+## Protocol (v4 legacy, v5 replica)
 
 Every message is a JSON object with a short `t` tag. Clients may send at most 1024 bytes per
-message; the server sends at most 16 KiB (a full welcome snapshot). Unknown tags and fields are
+message (2048 for the host's `amb` snapshot); the server sends at most 16 KiB (a full welcome snapshot). Unknown tags and fields are
 dropped; out-of-range numbers fail the message. Version mismatch closes with code 4001. Use
 matching web and Worker builds for online play.
 
@@ -118,10 +118,11 @@ Client → server
 | `coop` | `m` | Relay intent (`symbol`/`advance`) or board snapshot (host). |
 | `story` | `m` | Preset seat/action intent from a guest, or crew snapshot and stop message from the host. |
 | `style` | `k` kind, `v` preset | Valid numeric theme, paint or decal. The lobby checks the member’s ownership. Only the host can apply a lobby theme. |
+| `amb` | `n` seq, `c` cars, `o` police, `d` pedestrians | Host only (ignored from guests). Shared ambient world, see below. |
 | `hb`, `bye` | | Heartbeat (auto-answered), polite leave. |
 
 Server → client: `welcome` (you, code, host, locked, max, all players, world), `join`, `leave`
-(`left`/`kicked`/`blocked`/`dropped`), `d` (delta for one player), `host`, `lock`, `chat`, `world`,
+(`left`/`kicked`/`blocked`/`dropped`), `d` (delta for one player), `host`, `lock`, `chat`, `amb` (host snapshot plus `p`), `world`,
 `coop`, `story`, `style`, `fix`, `pace` (send rate: 15 Hz while someone is near you, 2 Hz when nobody is),
 `ack`, `err`, `hb`. `welcome` carries `pf:1` when the server recognised your profile and
 `map` for replica lobbies. Replica player snapshots and room transitions carry `b`.
@@ -134,7 +135,7 @@ Close codes: 4001 version · 4002 bad message · 4003 kicked · 4004 locked · 4
 
 Rate limits per connection (token buckets): 30 messages/s (burst 60) overall, quick chat
 1 per 2 s (burst 3), reports 1 per 20 s (burst 3), host actions 1/s, relay 5/s, crew story
-3/s (burst 8), style changes 1 per 4 s (burst 4), warps 1 per 2 s.
+3/s (burst 8), host ambient snapshots 5/s (burst 6), style changes 1 per 4 s (burst 4), warps 1 per 2 s.
 After 120 dropped messages the connection is closed. Lobby creation: 20 per address per 10 minutes.
 Join attempts: 30 per address per minute (`JOIN_LIMIT`), so share codes cannot be guessed quickly.
 These address limits are best-effort (per Worker isolate); for a hard limit add a Cloudflare
@@ -220,6 +221,70 @@ logs only (there is no moderator dashboard yet).
 
 Costs, the free-plan budget, the paid-plan path and the parent's go-live checklist are in
 [`docs/HOSTING.md`](HOSTING.md). Load-test results are in [`docs/LOAD-TEST.md`](LOAD-TEST.md).
+
+## Shared ambient world (first slice)
+
+Item 52 of the handoff (remote players only saw each other; traffic, pedestrians and police were
+local to each client). This first slice shares them one way: the lobby host's world is the truth
+and guests see it as visual-only puppets.
+
+**Wire (protocol v4 / v5, `amb`).** Host to server, 4 Hz (`AMBIENT_HZ`), at most 2048 bytes (worst
+case is about 950):
+
+    {"t":"amb","n":<seq 0..65535>,
+     "c":[[id,kind,x,z,yaw], ...],   // cars and bikes, at most 12, kind = VEHICLE_KINDS index 1..5
+     "o":[[id,form,x,z,yaw], ...],   // police, at most 8, form = POLICE_FORMS index (Patrol, Sprint, Wagon, foot)
+     "d":[[id,x,z,yaw], ...]}        // pedestrians, at most 8
+
+Ids are host slot numbers 0..255, unique per list. x and z are metres to 0.1, yaw radians to
+0.01 (wrapped). There is no height: guests put puppets on their own ground. The server relays
+`{"t":"amb","p":<host pid>,...}` to everyone except the host. `parseClientMessage` and
+`parseServerMessage` fail the whole message on any out-of-range value, bad shape, duplicate id or
+over-long list.
+
+**Host.** `collectAmbient` (`src/online/ambient.ts`) asks the game for candidates (active moving
+traffic, active police cars and officers on foot, active walkers), keeps those within 120 m
+(`AMBIENT_RANGE`) of the host or any remote player in the open world, and takes the nearest per
+cap. Nothing is sent from a room, from a menu or when alone.
+
+**Server.** Only the current host's `amb` is accepted (a guest's is ignored). A per-sender token
+bucket (`RATE.amb`, 5/s, burst 6) applies; over it the message is dropped and counts as a strike.
+The relay drops anything further than 160 m from every placed player in the open world
+(`AMBIENT_RANGE` + `AMBIENT_SLACK`). The bucket is made on first use so socket attachments stay small.
+
+**Guest.** `AmbientPuppets` keeps one interpolation buffer per entity (`interpolation.ts`), drawn
+0.35 s in the past, ignoring old or repeated sequence numbers (wrap-aware). Entities missing from a
+snapshot are dropped at once; with no snapshot for 1.5 s all puppets are dropped. `AmbientView`
+draws them from preallocated vehicle and walker pools into the existing batches (same box
+reserve and draw budgets as remote players), so per-frame code allocates nothing. While the feed is
+fresh the guest's own ambient traffic cars and walkers are switched off (`Traffic.ambientOff`,
+`Peds.ambientOff`) so nothing appears twice, and they come back as soon as the feed stops. Solo and
+offline play never set the flag.
+
+**Rules kept.** Puppets are not in `traffic.cars`, `peds.list` or `wanted.units` on guests, so no
+collision, arrest, takedown, wallet or encounter code can touch them. They are the same Teen-rated
+models (no blood or gore, blasters only), the tackle is unchanged (a guest's own pursuit is still
+run locally by the guest's game), lobbies stay invite-only, and the message has only numbers: no text
+and no personal information.
+
+**Not done yet.**
+
+* Guests do not collide with, hit, ram, tackle or arrest puppets, and puppets never react to
+  guests (guest actions do not change the host's world). No shared mission, pursuit or wanted state.
+* Guest police chases are still local: a guest's own wanted level spawns the guest's own police.
+  Police puppets show only the host's pursuit.
+* No height on the wire, so puppets on bridges, ramps and replica decks use the guest's ground query;
+  parked and street-job vehicles, aircraft, ambient crowds, scripted pedestrians and the map
+  guards are not shared.
+* Interior rooms: nothing is sent from or drawn in a replica room.
+* Host migration restarts the feed from the new host with the next snapshot (up to 1.5 s of local
+  traffic may show in between).
+* Walker animation is derived from speed only (no stagger, phone or reaction poses), vehicles show
+  no brake lights, and puppets are not drawn in mirrors or reflections.
+* No browser verification was run for this slice (no preview or build in this pass): node tests,
+  type checks only. It still needs a two-browser check of puppet placement and the off/on switch.
+* Not measured: the extra bandwidth (about 1 KB at 4 Hz per guest, up to 4 KB/s each) in
+  `load:online`.
 
 ## Crew stories
 

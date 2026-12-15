@@ -59,6 +59,8 @@ export class Traffic {
   }));
   private driverCount=0;
   get activeDriverExits(){return this.driverCount}
+  /** Co-op guest: the lobby host's puppets stand in for ambient traffic, so none spawns or drives here. */
+  ambientOff=false;
   private readonly junctions=new Map<string,TrafficAgent>();
   private readonly signalStops=new Map<Lane,SignalStop>();
 
@@ -273,6 +275,7 @@ export class Traffic {
     if(this.graph.replica)this.replicaStarters(x,z);
     const nsGreen=northSouthSignalGreen(t);
     for(let i=0;i<this.agents.length;i++){const a=this.agents[i],c=a.car;if(c.occupied){this.releaseJunction(a);continue}
+      if(this.ambientOff&&(c.traffic||!c.active)){this.releaseJunction(a);if(c.traffic){c.active=false;c.speed=c.vx=c.vz=0}continue}
       if(this.graph.replica&&c.active&&!c.traffic){this.releaseJunction(a);continue}
       if(!c.active||!a.lane||a.lane.replica?.resident===false||Math.hypot(c.x-x,c.z-z)>260){
         if(this.graph.replica){c.active=false;a.spawnDelay=Math.max(0,a.spawnDelay-dt);if(a.spawnDelay>0)continue}
