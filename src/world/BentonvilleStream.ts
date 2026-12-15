@@ -432,9 +432,9 @@ export class BentonvilleStream {
     return valid;
   }
 
-  setParkedActorSuppressed(id:number,slices:readonly ParkedSlice[],suppressed:boolean){
+  setParkedActorSuppressed(id:number,slices:readonly ParkedSlice[],suppressed:boolean,requireReady=true){
     if(suppressed){
-      if(!this.parkedReady(slices)||this.absentCars.has(id))return false;
+      if((requireReady&&!this.parkedReady(slices))||this.absentCars.has(id))return false;
       this.absentCars.set(id,slices);
     }else if(!this.absentCars.delete(id))return false;
     let changed=false;

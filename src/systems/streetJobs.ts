@@ -132,7 +132,7 @@ export const streetJobs = [
 export type StreetJobId = typeof streetJobs[number]['id']
 export type StreetJob = JobDefinition & { readonly id: StreetJobId }
 const twoWheelKinds = new Set(['Bike', 'Scooter'])
-const motorKinds = new Set(['Courier', 'Wagon', 'Sprint', 'GT', 'Patrol'])
+const motorKinds = new Set(['Courier', 'Wagon', 'Sprint', 'GT', 'Patrol', 'Pickup', 'Bus'])
 
 export interface StreetJobActor {
   x: number

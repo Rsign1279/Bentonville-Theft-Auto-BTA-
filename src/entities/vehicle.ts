@@ -4,6 +4,7 @@ import {SpatialHash} from '../core/spatial';
 import type {Models} from './models';
 import {drawBike,drawBikeSilhouette} from './bike';
 import {drawAircraft} from './aircraftModel';
+import {drawTransitBus,transitBusHalfLength,transitBusHalfWidth} from './transitBus';
 import {bodyStyles,vehicleFasciaDepth,vehicleShellKinds,type VehicleShellKind} from './vehicleShells';
 export {bodyStyles} from './vehicleShells';
 // Indices 0-6 are the original fleet (story and tests pin some of them); later entries add everyday
@@ -30,7 +31,7 @@ function glbDecalStyle(bodies: object, kind: string, style: BodyStyle): BodyStyl
   const surface = (bodies as DecalSurface).decalSurface?.(kind);
   return surface && surface.halfWidth > 0 ? {...style, width: surface.halfWidth * 2 - .002, roof: surface.roof - .06} : style;
 }
-const isRefinedShell=(kind:string):kind is VehicleShellKind=>vehicleShellKinds.some(candidate=>candidate===kind);
+const isRefinedShell=(kind:string):kind is VehicleShellKind=>kind==='Pickup'||vehicleShellKinds.some(candidate=>candidate===kind);
 
 // Order matches the decal presets after Plain. Coordinates are local to each surface.
 const decalParts = [
@@ -90,7 +91,16 @@ export class Vehicle {
   /** The electric step-through uses the bike contact shape and controls. */
   scooter = false;
   takenFromStreet = false;
+  /** One traffic slot may represent several cars over a session. */
+  placementGeneration=0;
+  /** The active heist keeps the current actor and its physical position in place. */
+  stealReserved=false;
+  /** Authored traffic can override its default driver and passenger roster. */
+  streetOccupants:number|undefined;
+  /** The survey airframe identity is independent of a peer's temporary actor slot. */
+  renderAircraftId:number|undefined;
   private driverExitAt = -Infinity;
+  private openDoorSide:-1|1=-1;
   readonly wheelMotion = Array.from({length: 4}, () => ({
     travel: 0, angle: 0, spin: 0, lastTravel: 0, lastAngle: 0, lastSpin: 0,
   }));
@@ -99,7 +109,9 @@ export class Vehicle {
   place(kind:string,x:number,z:number,yaw:number){
     this.scooter=kind==='Scooter';
     this.kind=this.scooter?'Bike':kind;this.x=x;this.z=z;this.yaw=yaw;
-    this.takenFromStreet=false;this.driverExitAt=-Infinity;
+    this.placementGeneration++;
+    this.takenFromStreet=this.stealReserved=false;this.streetOccupants=this.renderAircraftId=undefined;
+    this.clearDriverExit();
     this.airborne=false;
     this.paintOverride=null;this.decal=0;
     this.vx=this.vz=this.speed=this.steer=this.roll=this.damage=this.odometer=this.cooldown=this.impact=0;
@@ -108,7 +120,9 @@ export class Vehicle {
     return this;
   }
 
-  beginDriverExit(time:number){this.driverExitAt=time}
+  beginDriverExit(time:number,side:-1|1=-1){this.driverExitAt=time;this.openDoorSide=side}
+  clearDriverExit(){this.driverExitAt=-Infinity;this.openDoorSide=-1}
+  get doorSide(){return this.openDoorSide}
   doorAngle(time:number){
     if(this.driverExitAt===-Infinity)return 0;
     const elapsed=time-this.driverExitAt;
@@ -124,7 +138,7 @@ export class Vehicle {
     }
   }
 
-  get radius(){return this.kind==='Bike'?.48:1.04}
+  get radius(){return this.kind==='Bike'?.48:this.kind==='Bus'?transitBusHalfWidth:1.04}
   drive(dt:number,k:Input,wet:number){
     this.impact = 0;
     this.cooldown = Math.max(0, this.cooldown - dt);
@@ -180,7 +194,7 @@ export class Vehicle {
   collide(grid:SpatialHash){
     let impact = 0;
     const sx = Math.sin(this.yaw), cz = Math.cos(this.yaw);
-    const length = this.kind === 'Bike' ? .65 : 1.11;
+    const length = this.kind === 'Bike' ? .65 : this.kind === 'Bus' ? transitBusHalfLength*.59 : 1.11;
     for (let pass = 0; pass < 2; pass++) {
       for (let end = -1; end <= 1; end++) {
         const px = this.x + sx * length * end, pz = this.z + cz * length * end;
@@ -215,7 +229,13 @@ export class Vehicle {
     m.at(pose.x, pose.bodyHeight, pose.z, pose.yaw, pose.roll, pose.pitch);
     const alpha = pose.alpha ?? 1;
     if (this.kind === 'Plane') {
-      drawAircraft(m, this.paintOverride ?? this.color, Math.abs(this.speed), t, simplified, this.occupied || this.airborne, inside);
+      drawAircraft(m, this.paintOverride ?? this.color, Math.abs(this.speed), t, simplified,
+        this.occupied || this.airborne || this.traffic && Math.abs(this.speed)>.1, inside, this.renderAircraftId??this.id,
+        this.doorAngle(t),this.doorSide);
+      return;
+    }
+    if (this.kind === 'Bus') {
+      drawTransitBus(m, this.paintOverride ?? this.color, inside, this.doorAngle(t), this.doorSide);
       return;
     }
     if (this.kind === 'Bike') {
@@ -232,9 +252,9 @@ export class Vehicle {
     const c = patrol ? wagon ? 0xe1ded2 : sprint ? 0xe4edf0 : 0xebe8db : this.paintOverride ?? this.color;
     const lower = patrol ? wagon ? 0x2a4653 : sprint ? 0x223544 : 0x263747 : c;
     const style = bodyStyles[this.kind as keyof typeof bodyStyles] ?? bodyStyles.Courier;
-    const open = this.doorAngle(t);
+    const open = this.doorAngle(t), doorSide=this.doorSide;
     const bodies = m.vehicleBodies;
-    if (bodies && !inside && (!this.police || stockPatrol)) {
+    if (bodies && !inside && (!open||doorSide===-1) && (!this.police || stockPatrol)) {
       this.lampNight = m.roadNight ?? 0;
       if (bodies.draw(this, pose, c, t)) {
         if (!patrol && this.decal) this.drawDecal(m, cosmeticBoxReserve, glbDecalStyle(bodies, this.kind, style));
@@ -276,12 +296,12 @@ export class Vehicle {
     if (open && m.remaining(paint) >= 5) {
       m.part(paint, 0, panelY, (hinge + end) / 2, width, panelHeight, end - hinge, lower);
       m.part(paint, 0, panelY, (doorRear - end) / 2, width, panelHeight, doorRear + end, lower);
-      m.part(paint, width * .13, panelY, (hinge + doorRear) / 2, width * .74, panelHeight, hinge - doorRear, lower);
+      m.part(paint, -doorSide*width*.13, panelY, (hinge + doorRear) / 2, width * .74, panelHeight, hinge - doorRear, lower);
       const doorLength=hinge-doorRear, sin=Math.sin(open), cos=Math.cos(open);
-      const doorX=-side-doorLength*.5*sin, doorZ=hinge-doorLength*.5*cos;
-      m.part(paint, doorX, panelY, doorZ, .081, panelHeight, doorLength, lower, 0, open);
-      m.part(window, doorX, (roof+belt)/2, doorZ, .028, (roof-belt)*.72, doorLength*.92, paintGlass, 0, open);
-      m.part('box', doorX-.041*cos, belt-.105, doorZ+.041*sin, .024, .042, .185, alloy, 0, open);
+      const doorX=doorSide*(side+doorLength*.5*sin), doorZ=hinge-doorLength*.5*cos, doorYaw=-doorSide*open;
+      m.part(paint, doorX, panelY, doorZ, .081, panelHeight, doorLength, lower, 0, doorYaw);
+      m.part(window, doorX, (roof+belt)/2, doorZ, .028, (roof-belt)*.72, doorLength*.92, paintGlass, 0, doorYaw);
+      m.part('box', doorX+doorSide*.041*cos, belt-.105, doorZ+.041*sin, .024, .042, .185, alloy, 0, doorYaw);
     } else m.part(paint, 0, panelY, 0, width, panelHeight, length, lower);
     m.part(paint, 0, belt - .04, screen + hood * .42 - .08 * dent, width * .94, .15, hood * .94 - .15 * dent, c, (gt || sprint ? .055 : .025) - dent * .07);
     m.part(paint, 0, belt - .005, deck - trunk * .46, width * .94, .13, trunk * 1.10, c, wagon ? -.02 : -.05);
@@ -308,17 +328,17 @@ export class Vehicle {
       m.segment(paint, pillarBottom, belt, deck, pillarTop, roof, rear, wagon ? .118 : .143, .10, c);
       m.segment('box', pillarBottom, belt, midRoof - .12, pillarTop, roof, midRoof - .11, .081, .076, trim);
       if (!inside) {
-        const backWindow=open&&s===-1;
+        const backWindow=open&&s===doorSide;
         const center=backWindow?(rear+doorRear)*.5:midRoof;
         const span=backWindow?doorRear-rear:front-rear;
         m.part(window, (pillarTop + pillarBottom) / 2 - s * .011, (roof + belt) / 2,
           center, .029, (roof - belt) * .94, span * .98, paintGlass, 0, 0, s * .22);
       }
-      if(!open||s===1)m.part(fittings, x * .998, belt - .115, midRoof - .30, .036, .051, .217, alloy);
+      if(!open||s!==doorSide)m.part(fittings, x * .998, belt - .115, midRoof - .30, .036, .051, .217, alloy);
       m.part(optics ? paint : fittings, x * 1.045, belt + .083, screen - .235, .23, .115, .216, c, 0, -s * .14);
       m.part(window, x * 1.068, belt + .083, screen - .35, .16, .073, .013, 0x8dabb1, 0, -s * .14);
       m.part('box', x * .986, belt - .204, -.02, .024, .037, length * .83, patrol ? 0xeae7df : 0x849399);
-      if (fineBody && (!open || s === 1)) {
+      if (fineBody && (!open || s !== doorSide)) {
         m.part('box', x * 1.003, panelY + .042, doorRear, .010, panelHeight * .74, .014, trim);
         m.part('box', x * 1.003, panelY + .042, hinge, .010, panelHeight * .74, .014, trim);
       }
@@ -326,7 +346,7 @@ export class Vehicle {
         m.part('box', s * width * .174, belt + (roof - belt) * .21, screen + (front - screen) * .18,
           width * .32, .017, .019, trim, .14, -s * .072, s * .039);
       }
-      if (this.police && !stockPatrol && !inside && (!open || s === 1)) {
+      if (this.police && !stockPatrol && !inside && (!open || s !== doorSide)) {
         this.drawResponsePlacard(m, x, belt, wagon);
       }
 

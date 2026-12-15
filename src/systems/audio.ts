@@ -35,7 +35,7 @@ export interface SirenCue { distance?: number; intensity?: number }
  * windscreen glass as the strike grows). land: a thrown body meets the ground.
  * wall and traffic: the driven vehicle crashes (thump, crumpling metal, glass when hard).
  */
-export type ImpactSound = 'body' | 'land' | 'wall' | 'traffic';
+export type ImpactSound = 'body' | 'land' | 'wall' | 'traffic' | 'glass';
 
 interface SirenUnit {
   phase: number;
@@ -74,7 +74,7 @@ export class AudioSystem {
   private load = 0;
   private power = 0;
   private rand: () => number;
-  private lastImpact: Record<ImpactSound, number> = { body: -1, land: -1, wall: -1, traffic: -1 };
+  private lastImpact: Record<ImpactSound, number> = { body: -1, land: -1, wall: -1, traffic: -1, glass: -1 };
   private impactCount = 0;
 
   constructor(seed?: number) {
@@ -384,9 +384,11 @@ export class AudioSystem {
       sources.push(osc); nodes.push(osc, amp);
     };
     const crash = kind === 'wall' || kind === 'traffic';
-    // Body: the low thump everyone hears first.
-    tone('sine', 90 + 30 * s, 45, .62 * level, .2 + .14 * s);
-    noise('lowpass', 1100 + 900 * s, 260, .7, .34 * level, .1 + .08 * s);
+    if(kind!=='glass'){
+      // A window break has the brittle crack and pings without crash thump.
+      tone('sine', 90 + 30 * s, 45, .62 * level, .2 + .14 * s);
+      noise('lowpass', 1100 + 900 * s, 260, .7, .34 * level, .1 + .08 * s);
+    }
     if (crash || (kind === 'body' && s > .28)) {
       // Sheet metal: inharmonic partials through a resonant band, plus a gritty crunch.
       const ring = ctx.createBiquadFilter();
@@ -399,10 +401,10 @@ export class AudioSystem {
       }
       noise('highpass', 2400, 1400, .8, (crash ? .3 : .16) * level * s, .07 + .12 * s);
     }
-    if ((kind === 'body' && s > .5) || (crash && s > .55)) {
+    if (kind === 'glass' || (kind === 'body' && s > .5) || (crash && s > .55)) {
       // Glass: a sharp crack, then scattered small pings.
-      noise('highpass', 5200, 3600, .9, .22 * level, .05, t + .01);
-      const pings = crash ? 9 : 5;
+      noise('highpass', 5200, 3600, .9, (kind==='glass'?.46:.22) * level, .05, t + .01);
+      const pings = crash || kind === 'glass' ? 9 : 5;
       for (let i = 0; i < pings; i++) {
         const at = t + .03 + this.rand() * (crash ? .42 : .22);
         tone('sine', 2600 + this.rand() * 4400, 2400 + this.rand() * 3000, (.035 + .03 * this.rand()) * level, .03 + this.rand() * .05, at);

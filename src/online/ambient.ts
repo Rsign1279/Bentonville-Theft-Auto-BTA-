@@ -11,8 +11,8 @@ import {
 export const AMBIENT_DELAY = .35
 
 export interface AmbientSink {
-  car(id: number, kind: number, x: number, z: number, yaw: number): void
-  police(id: number, form: number, x: number, z: number, yaw: number): void
+  car(id: number, kind: number, x: number, z: number, yaw: number, generation?: number, paint?: number, y?: number): void
+  police(id: number, form: number, x: number, z: number, yaw: number, generation?: number, paint?: number, y?: number): void
   ped(id: number, x: number, z: number, yaw: number): void
 }
 /** The game calls the sink once for every candidate entity. */
@@ -26,7 +26,7 @@ const byDistance = (a: Candidate, b: Candidate) => a.d - b.d
 
 /** Host side: builds a snapshot of the entities nearest to any centre, within AMBIENT_RANGE and the
  * per-kind caps. Non-finite values are skipped. Runs a few times a second, so it may allocate. */
-export function collectAmbient(source: AmbientSource, centers: readonly {x: number; z: number}[], n: number, range = AMBIENT_RANGE): AmbientSnapshot {
+export function collectAmbient(source: AmbientSource, centers: readonly {x: number; z: number}[], n: number, range = AMBIENT_RANGE, generationPrefix?: (id: number) => number): AmbientSnapshot {
   const cars: Candidate[] = [], police: Candidate[] = [], peds: Candidate[] = []
   const nearest = (x: number, z: number) => {
     let best = Infinity
@@ -38,9 +38,16 @@ export function collectAmbient(source: AmbientSource, centers: readonly {x: numb
     const d = nearest(x, z)
     if (d <= range) list.push({d, row})
   }
+  const vehicleRow = (id: number, kind: number, x: number, z: number, yaw: number, generation: number, paint: number, y: number) => {
+    const row = [id, kind, r1(x), r1(z), r2(wrapAngle(yaw))]
+    if (generationPrefix) row.push(generationPrefix(generation), paint, r1(y))
+    return row
+  }
   source({
-    car: (id, kind, x, z, yaw) => keep(cars, id, x, z, yaw, [id, kind, r1(x), r1(z), r2(wrapAngle(yaw))]),
-    police: (id, form, x, z, yaw) => keep(police, id, x, z, yaw, [id, form, r1(x), r1(z), r2(wrapAngle(yaw))]),
+    car: (id, kind, x, z, yaw, generation = 0, paint = -1, y = -100) =>
+      keep(cars, id, x, z, yaw, vehicleRow(id, kind, x, z, yaw, generation, paint, y)),
+    police: (id, form, x, z, yaw, generation = 0, paint = -1, y = -100) =>
+      keep(police, id, x, z, yaw, vehicleRow(id, form, x, z, yaw, generation, paint, y)),
     ped: (id, x, z, yaw) => keep(peds, id, x, z, yaw, [id, r1(x), r1(z), r2(wrapAngle(yaw))]),
   })
   const take = (list: Candidate[], cap: number) => list.sort(byDistance).slice(0, cap).map(c => c.row)
@@ -53,6 +60,9 @@ export type Puppet = {
   id: number; group: PuppetGroup
   /** Vehicle kind index (cars), police form index (police) or 0. */
   form: number
+  generation: number
+  paint?: number
+  sceneHeight: boolean
   buffer: InterpolationBuffer
   pose: Pose
   /** Smoothed ground speed in m/s, for walking animation and wheel look. */
@@ -87,18 +97,26 @@ export class AmbientPuppets {
     return diff !== 0 && diff < 0x8000
   }
 
-  private put(group: PuppetGroup, list: Puppet[], id: number, form: number, x: number, z: number, r: number, t: number) {
+  private put(group: PuppetGroup, list: Puppet[], id: number, form: number, x: number, z: number, r: number, t: number, generation = 0, paint = -1, y = -100) {
     const key = (group === 'car' ? 0 : group === 'police' ? 256 : 512) + id
     let p = this.index.get(key)
     if (!p) {
-      p = {id, group, form, buffer: new InterpolationBuffer(6), pose: {x, y: 0, z, r}, speed: 0, slot: -1, seen: 0}
+      p = {id, group, form, generation, sceneHeight: y > -100, buffer: new InterpolationBuffer(6), pose: {x, y: 0, z, r}, speed: 0, slot: -1, seen: 0}
       this.index.set(key, p)
       list.push(p)
     }
     // A different look under the same slot id (a respawned unit) starts over rather than sliding.
-    if (p.form !== form) { p.form = form; p.buffer = new InterpolationBuffer(6) }
+    if (p.form !== form || p.generation !== generation) {
+      p.form = form
+      p.generation = generation
+      p.speed = 0
+      p.buffer = new InterpolationBuffer(6)
+      p.pose = {x, y: y > -100 ? y : 0, z, r}
+    }
+    p.paint = paint < 0 ? undefined : paint
+    p.sceneHeight = y > -100
     p.seen = this.generation
-    p.buffer.push(t, {x, y: 0, z, r})
+    p.buffer.push(t, {x, y: p.sceneHeight ? y : 0, z, r})
   }
 
   /** `t` is local receive time in seconds. Returns false when the snapshot was ignored as old. */
@@ -108,8 +126,8 @@ export class AmbientPuppets {
     this.receivedAt = t
     this.accepted++
     this.generation++
-    for (const e of s.c) this.put('car', this.cars, e[0], e[1], e[2], e[3], e[4], t)
-    for (const e of s.o) this.put('police', this.police, e[0], e[1], e[2], e[3], e[4], t)
+    for (const e of s.c) this.put('car', this.cars, e[0], e[1], e[2], e[3], e[4], t, e[5], e[6], e[7])
+    for (const e of s.o) this.put('police', this.police, e[0], e[1], e[2], e[3], e[4], t, e[5], e[6], e[7])
     for (const e of s.d) this.put('ped', this.peds, e[0], 0, e[1], e[2], e[3], t)
     this.prune(this.cars, 0); this.prune(this.police, 256); this.prune(this.peds, 512)
     return true
@@ -124,6 +142,18 @@ export class AmbientPuppets {
       list[i] = list[list.length - 1]
       list.pop()
     }
+  }
+
+  removeVehicle(group: 'car' | 'police', id: number, generation: number) {
+    const key = (group === 'car' ? 0 : 256) + id
+    const p = this.index.get(key)
+    if (!p || p.generation !== generation) return
+    const list = group === 'car' ? this.cars : this.police
+    const i = list.indexOf(p)
+    this.index.delete(key)
+    this.release(p)
+    list[i] = list[list.length - 1]
+    list.pop()
   }
 
   clear() {

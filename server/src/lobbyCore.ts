@@ -1,15 +1,16 @@
 /** Lobby rules with no Cloudflare dependencies, so unit tests can run them directly.
  * The Durable Object (lobby.ts) owns sockets and storage and forwards everything here. */
 import {
-  AMBIENT_RANGE, AMBIENT_SLACK, CLOSE_CODES, DEFAULT_MAX_PLAYERS, FAR_HZ, FAR_UPDATE_MS, MAX_PLAYERS_LIMIT, MIN_PLAYERS_LIMIT, MOVE_BURST_SECONDS, MOVE_SLACK, NEAR_ENTER, NEAR_EXIT,
+  AMBIENT_RANGE, AMBIENT_SLACK, POLICE_FORMS, vehicleKindsForMap, CLOSE_CODES, DEFAULT_MAX_PLAYERS, FAR_HZ, FAR_UPDATE_MS, MAX_PLAYERS_LIMIT, MIN_PLAYERS_LIMIT, MOVE_BURST_SECONDS, MOVE_SLACK, NEAR_ENTER, NEAR_EXIT,
   REPORT_REASONS, SEND_HZ, STYLE_FAILURES, STYLE_KINDS, boundsForMap, displayName, encode, hash53, heightCeiling, ambientNear, protocolForMap, speedLimit, HEIGHT_MIN,
-  type ClientMessage, type ErrorCode, type LeaveReason, type PlayerDelta, type PlayerFields, type PlayerWire, type ServerMessage,
+  type AmbientSnapshot, type ClientMessage, type ErrorCode, type LeaveReason, type PlayerDelta, type PlayerFields, type PlayerWire, type ServerMessage,
   type StyleFailure, type StylePreset, type WorldState,
 } from '../../src/online/protocol'
 import {RATE, RATE_STRIKES, bucket, take, type Bucket} from '../../src/online/tokenBucket'
 import {FIRST_SHOP_OUTFIT, avatarOutfit, freeAvatar, isAvatarId, isShopOutfit} from '../../src/entities/avatars'
 import {getCosmetic, isCosmeticPreset, outfitByPreset, type CosmeticKind} from '../../src/core/customization'
 import {REPLICA_ONLINE_SPAWN, type OnlineMapId} from '../../src/online/mapIdentity'
+import {THEFT_HISTORY_LIMIT, THEFT_HISTORY_PAGE, theftKey, theftWireKey, type TheftRecord} from '../../src/online/theft'
 
 export type LobbyMeta = {
   code: string; max: number; locked: boolean; host: number; blocked: string[]; world: WorldState | null; created: number
@@ -20,6 +21,8 @@ export type LobbyMeta = {
   creatorCredited?: boolean
   /** Shared lobby theme is a room choice and can outlive the original host. */
   theme?: number
+  /** Replica source removals persist while the lobby exists, including across host changes. */
+  thefts?: TheftRecord[]
 }
 /** Seats of players who left or dropped recently (sid key -> [pid, left at]), kept in storage so
  * the rejoin grace survives hibernation. */
@@ -34,6 +37,7 @@ export type Credit = {profile: ProfileRef; seconds: number; meters: number; sess
 export type PlayerRecord = PlayerFields & {
   pid: number; conn: string; sid: string; name: string; joined: number; placed: boolean
   av: number
+  vehicleTheft?: 1
   /** Full deltas must carry a later zero reset for a player who selected a preset. */
   avatarSeen?: 1
   paint?: number; decal?: number
@@ -127,8 +131,11 @@ export class LobbyCore {
   private restored = new Set<number>()
   private recent = new Map<string, {pid: number; at: number}>()
   private worldSaved: number
+  private readonly stolen = new Set<string>()
+  private ambientForTheft: {snapshot: AmbientSnapshot; at: number} | null = null
   constructor(readonly meta: LobbyMeta, private readonly sink: LobbySink) {
     this.worldSaved = meta.worldAt ?? 0
+    for (const {target} of meta.thefts ?? []) this.stolen.add(theftWireKey(target))
     if (meta.theme !== undefined && !isCosmeticPreset('theme', meta.theme)) delete meta.theme
     // Lobbies saved by an older build: if someone has ever been host, the creator was credited.
     meta.creatorCredited ??= !!meta.host
@@ -150,6 +157,7 @@ export class LobbyCore {
     if (record.av) record.avatarSeen = 1
     record.buckets.story ??= bucket(RATE.story, record.moveAt)
     record.buckets.style ??= bucket(RATE.style, record.moveAt)
+    record.buckets.theft ??= bucket(RATE.theft, record.moveAt)
     if (record.paint !== undefined && !isCosmeticPreset('paint', record.paint)) delete record.paint
     if (record.decal !== undefined && !isCosmeticPreset('decal', record.decal)) delete record.decal
     record.near ??= []; record.farAt ??= 0; record.farPend ??= false; record.pace ??= SEND_HZ
@@ -195,8 +203,9 @@ export class LobbyCore {
   /** Admits a socket that said hello. On success the welcome snapshot has been sent.
    * `profile` must already be verified by the caller. `busy` means the server-wide player cap is
    * reached: new players are refused, but a seat this browser holds (or just dropped) is not. */
-  join(sid: string, conn: string, now: number, profile?: ProfileRef, busy = false, map?: OnlineMapId): {pid: number} | {error: ErrorCode} {
+  join(sid: string, conn: string, now: number, profile?: ProfileRef, busy = false, map?: OnlineMapId, vehicleTheft = false): {pid: number} | {error: ErrorCode} {
     if (map !== this.meta.map) return {error: 'map'}
+    if (map && !vehicleTheft && this.stolen.size) return {error: 'version'}
     const key = this.sidKey(sid)
     if (this.meta.blocked.includes(key)) return {error: 'blocked'}
     const existing = this.bySid(key)
@@ -206,6 +215,8 @@ export class LobbyCore {
       // Same browser reconnecting while its old socket lingers: take over the seat.
       const old = existing.conn
       existing.conn = conn
+      if (map && vehicleTheft) existing.vehicleTheft = 1
+      else delete existing.vehicleTheft
       this.pendingStyles.delete(existing)
       // The new hello decides the profile (it may have been restored, i.e. a newer token
       // version, or deleted). Progress so far goes to the profile it was earned under.
@@ -220,6 +231,7 @@ export class LobbyCore {
       }
       this.sink.close(old, CLOSE_CODES.replaced, 'replaced')
       this.welcome(existing)
+      this.publishTheftStatus()
       this.dirty.add(existing.pid)
       return {pid: existing.pid}
     }
@@ -239,7 +251,7 @@ export class LobbyCore {
     if (creator) this.meta.creatorCredited = true
     const record: PlayerRecord = {
       pid, conn, sid: key, name: displayName(seed), joined: now, placed: false, moveAt: now, budget: 0, strikes: 0,
-      ...(map ? {...REPLICA_ONLINE_SPAWN, b: 0} : {x: 0, y: 0, z: 0, r: 0}), k: 0, a: 0, l: 0, av: 0,
+      ...(map ? {...REPLICA_ONLINE_SPAWN, b: 0, ...(vehicleTheft ? {vehicleTheft: 1 as const} : {})} : {x: 0, y: 0, z: 0, r: 0}), k: 0, a: 0, l: 0, av: 0,
       buckets: Object.fromEntries(rules.map(k => [k, bucket(RATE[k], now)])) as PlayerRecord['buckets'],
       near: [], farAt: 0, farPend: false, pace: SEND_HZ, pendSeconds: 0, pendMeters: 0, lastSt: 0, counted: false, hosted: creator, active: 0,
       ...(SEAT_UUID.test(conn) ? {earnSeat: conn} : {}),
@@ -253,6 +265,7 @@ export class LobbyCore {
     if (!this.meta.host || !this.players.has(this.meta.host)) { this.meta.host = pid; this.sink.save(this.meta) }
     else if (creator) this.sink.save(this.meta)
     this.welcome(record)
+    this.publishTheftStatus()
     this.broadcast({t: 'join', pl: wire(record)}, pid)
     for (const o of this.players.values()) if (o.pid !== pid) this.pace(o)
     this.sink.count?.(this.players.size)
@@ -304,10 +317,15 @@ export class LobbyCore {
     this.sink.send(r.conn, {
       t: 'welcome', v: protocolForMap(this.meta.map), you: r.pid, code: this.meta.code, host: this.meta.host, locked: this.meta.locked, max: this.meta.max,
       players: [...this.players.values()].map(wire), world: this.meta.world, ...(r.profile ? {pf: 1 as const} : {}),
-      ...(this.meta.map ? {map: this.meta.map} : {}),
+      ...(this.meta.map ? {map: this.meta.map, ...(r.vehicleTheft ? {vt: 1 as const} : {})} : {}),
       ...(this.meta.theme ? {theme: this.meta.theme} : {}),
     })
     if (r.pace !== SEND_HZ) this.sink.send(r.conn, {t: 'pace', hz: r.pace})
+    if (r.vehicleTheft && this.meta.thefts) {
+      for (let i = 0; i < this.meta.thefts.length; i += THEFT_HISTORY_PAGE) {
+        this.sink.send(r.conn, {t: 'theft-claims', claims: this.meta.thefts.slice(i, i + THEFT_HISTORY_PAGE)})
+      }
+    }
   }
 
   /** Removes a player and migrates the host seat if needed. Ignores stale connections. */
@@ -327,12 +345,14 @@ export class LobbyCore {
     else if (this.recent.delete(r.sid)) this.saveRecent(now)
     this.broadcast({t: 'leave', p: pid, why})
     if (this.meta.host === pid) this.migrateHost()
+    this.publishTheftStatus()
     this.sink.count?.(this.players.size)
     return true
   }
 
   /** The longest-connected player becomes host. */
   private migrateHost() {
+    this.ambientForTheft = null
     let next: PlayerRecord | null = null
     for (const r of this.players.values()) if (!next || r.joined < next.joined || (r.joined === next.joined && r.pid < next.pid)) next = r
     this.meta.host = next?.pid ?? 0
@@ -400,7 +420,18 @@ export class LobbyCore {
         const centers: {x: number; z: number}[] = []
         for (const o of this.players.values()) if (o.placed && !o.b) centers.push(o)
         const {t: _t, ...snapshot} = m
-        return this.broadcast({t: 'amb', p: pid, ...ambientNear(snapshot, centers, AMBIENT_RANGE + AMBIENT_SLACK)}, pid)
+        const nearby = ambientNear(snapshot, centers, AMBIENT_RANGE + AMBIENT_SLACK)
+        const theftEnabled = this.theftEnabled()
+        if (theftEnabled) {
+          nearby.c = nearby.c.filter(row => !this.stolen.has(theftKey({type: 'traffic', id: row[0], generation: row[5]})))
+          nearby.o = nearby.o.filter(row => !this.stolen.has(theftKey({type: 'police', id: row[0], generation: row[5]})))
+          this.ambientForTheft = {snapshot: nearby, at: now}
+        } else if (this.meta.map) {
+          // v5 browsers that predate theft still require the original five-item tuples.
+          nearby.c = nearby.c.map(([i, k, x, z, a]) => [i, k, x, z, a])
+          nearby.o = nearby.o.map(([i, k, x, z, a]) => [i, k, x, z, a])
+        }
+        return this.broadcast({t: 'amb', p: pid, ...nearby}, pid)
       }
       case 'world':
         if (!take(r.buckets.world, RATE.world, now) || this.meta.host !== pid) return
@@ -441,6 +472,7 @@ export class LobbyCore {
         })
         return
       }
+      case 'theft': return this.claimTheft(r, m, now)
       case 'style': return this.requestStyle(r, m, now)
       case 'bye': {
         const conn = r.conn
@@ -450,6 +482,50 @@ export class LobbyCore {
       case 'hb': return
       case 'hello': return this.strike(r)
     }
+  }
+
+  private theftEnabled() {
+    if (!this.meta.map || !this.players.size) return false
+    for (const player of this.players.values()) if (!player.vehicleTheft) return false
+    return true
+  }
+
+  private publishTheftStatus() {
+    if (!this.meta.map) return
+    const enabled = this.theftEnabled()
+    for (const player of this.players.values()) if (player.vehicleTheft) this.sink.send(player.conn, {t: 'theft-status', enabled})
+  }
+
+  private claimTheft(r: PlayerRecord, message: Extract<ClientMessage, {t: 'theft'}>, now: number) {
+    const deny = () => this.sink.send(r.conn, {t: 'theft-result', request: message.request, claim: null})
+    if (!r.vehicleTheft || !this.theftEnabled()) return deny()
+    if (!take(r.buckets.theft, RATE.theft, now)) return deny()
+    const [type, id, generation, kind, x, y, z, , paint] = message.target
+    // The server measures the requester against the last position recorded on this connection.
+    // A few metres of slack cover the full length of an aircraft and movement between updates.
+    if (!r.placed || r.b || r.k || Math.hypot(x - r.x, z - r.z) > 10 || Math.abs(y - r.y) > 7) return deny()
+    if (type === 3 && (id < 2000 || id > 2012)) return deny()
+    const key = theftWireKey(message.target)
+    if (this.stolen.has(key) || this.stolen.size >= THEFT_HISTORY_LIMIT) return deny()
+
+    // Guests can take moving traffic only if the current host published that exact generation.
+    // The host is already the authority on local traffic and may also be alone in the invite.
+    if (type <= 1 && r.pid !== this.meta.host) {
+      const latest = this.ambientForTheft
+      if (!latest || now - latest.at > 1500) return deny()
+      const row = (type === 0 ? latest.snapshot.c : latest.snapshot.o).find(e => e[0] === id && (e[5] ?? 0) === generation)
+      if (!row || Math.hypot(x - row[2], z - row[3]) > 6) return deny()
+      const wireKind = type === 0 ? row[1] : vehicleKindsForMap(this.meta.map).indexOf(POLICE_FORMS[row[1]] as 'Patrol')
+      if (kind !== wireKind || (row[6] !== undefined && row[6] !== paint)) return deny()
+    }
+
+    const claim: TheftRecord = {owner: r.pid, target: message.target}
+    this.stolen.add(key)
+    const claims = this.meta.thefts ??= []
+    claims.push(claim)
+    this.sink.save(this.meta)
+    this.broadcast({t: 'theft-claims', claims: [claim], live: 1}, r.pid)
+    this.sink.send(r.conn, {t: 'theft-result', request: message.request, claim})
   }
 
   private styleReply(r: PlayerRecord, {k, v}: StylePreset, failure?: StyleFailure) {

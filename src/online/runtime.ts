@@ -12,12 +12,13 @@ import {WebSocketCoopTransport, boardKey} from './coopTransport'
 import {OnlineMenu, endedMessage} from './menu'
 import {ProfileClient} from './profile'
 import {REPLICA_ROOM_ORIGIN, replicaRoom} from './mapIdentity'
-import {AMBIENT_HZ, ANIMS, LEADS, QUICK_CHAT, WORLD_SYNC_SECONDS, vehicleKindsForMap, type AmbientSnapshot, type CoopSymbol, type PlayerFields, type StyleFailure} from './protocol'
+import {AMBIENT_HZ, ANIMS, LEADS, QUICK_CHAT, WORLD_SYNC_SECONDS, POLICE_FORMS, vehicleKindsForMap, type AmbientSnapshot, type CoopSymbol, type PlayerFields, type ServerMessage, type StyleFailure} from './protocol'
 import {RemoteView} from './remoteView'
-import {AmbientPuppets, collectAmbient} from './ambient'
+import {AmbientPuppets, collectAmbient, type Puppet} from './ambient'
 import {AmbientView} from './ambientView'
 import {OnlineSession, createLobby, sessionId, wsUrl} from './session'
 import {StoryLink, type MissionAct} from './storyLink'
+import {fromTheftWire, theftKey, theftWireKey, toTheftWire, type TheftRecord, type TheftTarget} from './theft'
 
 // The host re-sends the shared clock every WORLD_SYNC_SECONDS (30 s). Guests keep running their
 // own clock between syncs (weather.update advances weather.hour every frame, at the same rate as
@@ -25,6 +26,10 @@ import {StoryLink, type MissionAct} from './storyLink'
 // drifted, so 30 s is plenty and lets an idle lobby's Durable Object hibernate. The host also
 // sends at once when someone joins or the regional switch flips, so nobody waits 30 s for it.
 const BOARD_SYNC_SECONDS = 1
+const THEFT_TIMEOUT_MS = 2500
+const GENERATION_RANGE = 2 ** 20
+type PendingTheft = {request: number; key: string; finish(accepted: boolean): void; timer: ReturnType<typeof setTimeout>}
+type TheftPaint = {kind: number; paint?: number; police: boolean; airframeId?: number; inSeat: boolean; expires: number}
 const styleErrors: Record<StyleFailure, string> = {
   host: 'Only the lobby host can change the theme.',
   profile: 'Rejoin with your online profile to use an earned style.',
@@ -40,6 +45,14 @@ class Runtime implements OnlineRuntime {
   private ambientView = new AmbientView()
   private puppets = new AmbientPuppets(this.ambientView.release)
   private ambientClock = 0
+  private theftEnabled = false
+  private theftRequest = 0
+  private pendingTheft: PendingTheft | null = null
+  private readonly taken = new Map<string, TheftTarget & {owner: number}>()
+  private readonly theftPaint = new Map<number, TheftPaint>()
+  // Placement counters are local to a world instance. A host reload or handoff gets a new range.
+  private readonly generationStart = crypto.getRandomValues(new Uint32Array(1))[0] * GENERATION_RANGE
+  private readonly ambientGeneration = (raw: number) => this.generationStart + (raw % GENERATION_RANGE)
   private ambientOff = false
   /** Last snapshot this host sent (read by the browser verifiers through __online.state()). */
   private lastAmbient: AmbientSnapshot | null = null
@@ -143,12 +156,17 @@ class Runtime implements OnlineRuntime {
       changed: () => this.menu.render(),
       chat: line => this.menu.chatLine(line.self ? 'You' : line.name, line.text),
       status: (status, error) => {
+        if (status !== 'open') {
+          this.theftEnabled = false
+          this.finishTheft(false)
+        }
         if (status === 'open') this.busy = ''
         if (status === 'closed') this.finish(error ?? 'left')
       },
       world: w => { if (this.session && !this.session.isHost) this.game.setWorld(w.h, w.rw === 1) },
       coop: (_from, m) => this.transport?.deliver(m),
       story: m => this.storyLink?.deliver(m),
+      theft: message => this.receiveTheft(message),
       ambient: snapshot => { if (this.session && !this.session.isHost) this.puppets.apply(snapshot, performance.now() / 1000) },
       style: (pid, kind, preset, failure) => this.styleChanged(pid, kind, preset, failure),
       welcomed: () => {
@@ -156,8 +174,8 @@ class Runtime implements OnlineRuntime {
         if (!this.wallet && isShopOutfit(avatarOutfit(this.avatarId)) && this.profiles.has) void this.refreshWallet()
       },
       joined: () => this.storyLink?.joined(),
-      left: (pid, pose) => this.storyLink?.left(pid, pose),
-    }, {map: this.game.map?.(), profileToken: () => this.profiles.token()})
+      left: (pid, pose) => { this.theftPaint.delete(pid); this.storyLink?.left(pid, pose) },
+    }, {map: this.game.map?.(), vehicleTheft: !!this.game.theft, profileToken: () => this.profiles.token()})
     this.session = session
     this.worldPlayers = 0
     this.worldRegional = null
@@ -182,6 +200,11 @@ class Runtime implements OnlineRuntime {
     this.lastBoard = ''
     this.view.sync(new Map())
     this.puppets.clear()
+    this.theftEnabled = false
+    this.finishTheft(false)
+    this.taken.clear()
+    this.theftPaint.clear()
+    this.game.theft?.cleared?.()
     this.suppressAmbient(false)
     this.menu.toggleWheel(false)
     if (this.ended && !this.menu.panelOpen) { this.game.toast(this.ended); this.game.releasePointer(); this.menu.open() }
@@ -382,6 +405,126 @@ class Runtime implements OnlineRuntime {
     e.preventDefault(); e.stopImmediatePropagation()
   }
 
+  claimTheft(target: TheftTarget) {
+    const s = this.session
+    if (!s || !s.map) return Promise.resolve(true)
+    if (!s.open || !this.theftEnabled) {
+      this.game.toast('Shared vehicle theft is unavailable in this lobby.')
+      return Promise.resolve(false)
+    }
+    if (this.pendingTheft || this.game.pose().room) return Promise.resolve(false)
+    const wire = toTheftWire(target, vehicleKindsForMap(s.map))
+    if (s.isHost && wire[0] <= 1) wire[2] = this.ambientGeneration(wire[2])
+    const key = theftWireKey(wire)
+    if (wire[3] < 1 || this.taken.has(key)) return Promise.resolve(false)
+    const request = this.theftRequest = this.theftRequest % (2 ** 31 - 1) + 1
+    s.sendState(this.readPose())
+    return new Promise<boolean>(finish => {
+      const timer = setTimeout(() => {
+        this.finishTheft(false)
+        this.game.toast('The lobby did not confirm the vehicle.')
+      }, THEFT_TIMEOUT_MS)
+      this.pendingTheft = {request, key, finish, timer}
+      if (!s.sendTheft(request, wire)) this.finishTheft(false)
+    })
+  }
+
+  restoreTheftSources() {
+    for (const target of this.taken.values()) {
+      if (target.source.type !== 'traffic' && target.source.type !== 'police') this.game.theft?.removed(target)
+    }
+  }
+
+  private finishTheft(accepted: boolean) {
+    if (!this.pendingTheft) return
+    const {finish, timer} = this.pendingTheft
+    this.pendingTheft = null
+    clearTimeout(timer)
+    finish(accepted)
+  }
+
+  private rememberTheft(claim: TheftRecord, mine: boolean, live = false) {
+    const s = this.session
+    if (!s) return false
+    const target = fromTheftWire(claim.target, vehicleKindsForMap(s.map))
+    const key = theftKey(target.source)
+    if (this.taken.has(key)) return false
+    this.taken.set(key, {...target, source: {...target.source}, owner: claim.owner})
+    const {type, id, generation = 0} = target.source
+    const dynamic = type === 'traffic' || type === 'police'
+    if (dynamic) this.puppets.removeVehicle(type === 'traffic' ? 'car' : 'police', id, generation)
+    if (!mine && (!dynamic || (s.isHost && generation >= this.generationStart && generation < this.generationStart + GENERATION_RANGE))) {
+      if (dynamic) target.source.generation = generation - this.generationStart
+      this.game.theft?.removed(target)
+    }
+    if (!mine && live) this.theftPaint.set(claim.owner, {
+      kind: claim.target[3], paint: target.paint, police: type === 'police',
+      ...(type === 'aircraft' ? {airframeId: id} : {}), inSeat: false, expires: performance.now() + 3000,
+    })
+    return true
+  }
+
+  private receiveTheft(message: Extract<ServerMessage, {t: 'theft-result' | 'theft-claims' | 'theft-status'}>) {
+    switch (message.t) {
+      case 'theft-status':
+        this.theftEnabled = message.enabled
+        if (!message.enabled) this.finishTheft(false)
+        return
+      case 'theft-claims':
+        for (const claim of message.claims) this.rememberTheft(claim, false, message.live === 1)
+        return
+      case 'theft-result': {
+        const pending = this.pendingTheft
+        const matches = pending?.request === message.request
+        const owns = matches && !!message.claim && message.claim.owner === this.session?.you &&
+          theftWireKey(message.claim.target) === pending.key
+        const accepted = !!message.claim && this.rememberTheft(message.claim, owns)
+        if (matches) {
+          this.finishTheft(owns && accepted)
+          if (!owns) this.game.toast('That vehicle is no longer available.')
+        }
+      }
+    }
+  }
+
+  private candidate(puppet: Puppet): TheftTarget | null {
+    if (puppet.group === 'ped') return null
+    const police = puppet.group === 'police'
+    const kind = police ? POLICE_FORMS[puppet.form] : vehicleKindsForMap(this.session?.map)[puppet.form]
+    if (!kind || kind === 'foot') return null
+    const {x, y, z, r} = puppet.pose
+    return {
+      source: {type: police ? 'police' : 'traffic', id: puppet.id, generation: puppet.generation},
+      kind, x, y: puppet.sceneHeight ? y : this.ground(x, z), z, yaw: r, paint: puppet.paint,
+      speed: puppet.speed, occupied: true,
+    }
+  }
+
+  nearbyTheft(x: number, z: number, range: number, accept?: (target: TheftTarget) => boolean) {
+    const s = this.session
+    if (!s?.open || s.isHost || !this.theftEnabled || !this.puppets.fresh(performance.now() / 1000) || this.local.b) return null
+    let nearest: TheftTarget | null = null
+    let best = range * range
+    for (const group of [this.puppets.cars, this.puppets.police]) for (const puppet of group) {
+      const dx = x - puppet.pose.x, dz = z - puppet.pose.z
+      const distance = dx * dx + dz * dz
+      if (distance > best) continue
+      const target = this.candidate(puppet)
+      if (!target || (accept && !accept(target))) continue
+      best = distance
+      nearest = target
+    }
+    return nearest
+  }
+
+  private readonly remoteTheftStyle = (pid: number, kind: number) => {
+    const style = this.theftPaint.get(pid)
+    if (!style) return undefined
+    if (kind === style.kind) { style.inSeat = true; return style }
+    if (style.inSeat || performance.now() > style.expires) this.theftPaint.delete(pid)
+    return undefined
+  }
+
   private readPose() {
     const p = this.game.pose()
     const l = this.local
@@ -389,7 +532,11 @@ class Runtime implements OnlineRuntime {
     l.b = map && p.room ? replicaRoom(p.room.door, p.room.index) : 0
     const offset = l.b ? REPLICA_ROOM_ORIGIN : 0
     l.x = p.x - offset; l.y = p.y; l.z = p.z - offset; l.r = p.yaw
-    l.k = Math.max(0, vehicleKindsForMap(map).findIndex(kind => kind === p.vehicle))
+    const kinds = vehicleKindsForMap(map)
+    // Until the lobby shares the optional newer catalog, use wire looks accepted by all v5 peers.
+    const look = this.theftEnabled ? p.vehicle
+      : p.vehicle === 'Scooter' ? 'Bike' : p.vehicle === 'Pickup' || p.vehicle === 'Bus' ? 'Wagon' : p.vehicle
+    l.k = Math.max(0, kinds.indexOf(look as typeof kinds[number]))
     if (p.vehicle && !l.k) l.k = 1
     l.a = Math.max(0, ANIMS.indexOf(p.anim))
     l.l = Math.max(0, LEADS.indexOf(p.lead as typeof LEADS[number]))
@@ -433,7 +580,7 @@ class Runtime implements OnlineRuntime {
       centers.length = 0
       centers.push(this.local)
       for (const p of s.players.values()) if (!p.b) centers.push(p.pose)
-      s.sendAmbient(n => (this.lastAmbient = collectAmbient(bridge.source, centers, n)))
+      s.sendAmbient(n => (this.lastAmbient = collectAmbient(bridge.source, centers, n, undefined, this.theftEnabled ? this.ambientGeneration : undefined)))
       return
     }
     const now = performance.now() / 1000
@@ -481,7 +628,7 @@ class Runtime implements OnlineRuntime {
     const s = this.session
     if (!s) return
     if (!this.game.playing()) { this.view.hideAll(); return }
-    this.view.draw(models, camera, s.players, visible, s.muted, {w: innerWidth, h: innerHeight}, s.map, this.local.b)
+    this.view.draw(models, camera, s.players, visible, s.muted, {w: innerWidth, h: innerHeight}, s.map, this.local.b, this.theftPaint.size ? this.remoteTheftStyle : undefined)
     if (!s.isHost && !this.local.b && this.puppets.size) this.ambientView.draw(models, camera, this.puppets, this.ground, visible, performance.now() / 1000)
   }
 
@@ -503,6 +650,8 @@ class Runtime implements OnlineRuntime {
       lobbyTheme: s?.theme ?? 0, cosmeticSelection: this.cosmeticSelection(),
       chat: [...(s?.chatLog ?? [])], board: this.guestBoard, hostRelay: this.hostRelay, panel: this.menu.panelOpen,
       story: this.storyLink?.view(),
+      theft: {enabled: this.theftEnabled, pending: this.pendingTheft?.request ?? 0, claimed: [...this.taken.values()],
+        candidates: s?.isHost ? [] : [...this.puppets.cars, ...this.puppets.police].map(p => this.candidate(p)).filter(Boolean)},
       ambient: {cars: this.puppets.cars.length, police: this.puppets.police.length, peds: this.puppets.peds.length, accepted: this.puppets.accepted,
         suppressed: this.ambientOff, sent: s?.ambientSent ?? 0, last: this.lastAmbient,
         puppets: {cars: this.puppets.cars.map(p => [p.id, p.form, p.pose.x, p.pose.z]), police: this.puppets.police.map(p => [p.id, p.form, p.pose.x, p.pose.z]),

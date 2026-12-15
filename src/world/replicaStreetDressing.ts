@@ -12,6 +12,7 @@ import {replicaApronGeometry,replicaStreetAprons} from './replicaStreetAprons'
 import {marketVehicleLength,marketVehicleWidth,replicaMarketParking,
   replicaMarketFrontage,replicaMarketFrontageMesh} from './replicaMarketParking'
 import {ReplicaParkedArtwork,type ParkedAppearance} from './replicaParkedArtwork'
+import type {ParkedGround} from './replicaParked'
 import {replicaPublicRealm,replicaPublicRealmMesh,replicaPublicRealms,replicaPublicVehicleFootprint} from './replicaPublicRealm'
 import {lotCarFootprint,nearbyParkingPlans,placeLotVehicles,pocketParkingMarkings} from './replicaLotParking'
 import {replicaNightLighting} from './replicaLighting'
@@ -27,10 +28,11 @@ export type ReplicaDressingSite = Point & {
 type Placement = {site:ReplicaDressingSite; y:number; collider?:ReturnType<RemasterVehiclePhysics['addStreetFixture']>}
 type PlaceCheck = (x:number,z:number)=>boolean
 type Realm = keyof typeof replicaPublicRealms
+type ParkingColliders = Map<number, ReturnType<RemasterVehiclePhysics['addStreetFixture']>>;
 type PublicBlock = {
   nav: Navigation; mesh?: ReturnType<typeof replicaPublicRealmMesh>;
   parking?: ReplicaParkedArtwork<ParkedAppearance>;
-  colliders: ReturnType<RemasterVehiclePhysics['addStreetFixture']>[];
+  colliders: ParkingColliders;
 }
 const layoutsPerTier=[0,14,57,116] as const
 const radiusPerTier=[0,60,127,182] as const
@@ -514,7 +516,8 @@ export class ReplicaStreetDressing {
   private parking:ReplicaParkedArtwork<ParkedAppearance>|undefined
   private frontage:ReturnType<typeof replicaMarketFrontageMesh>|undefined
   private parkingNav:Navigation|undefined
-  private parkingColliders:ReturnType<RemasterVehiclePhysics['addStreetFixture']>[]=[]
+  private readonly parkingColliders:ParkingColliders=new Map()
+  private parkedRemoved:ReadonlySet<number>=new Set()
   private publicBlocks=new Map<Realm,PublicBlock>()
   private lotBlocks=new Map<number,PublicBlock>()
   private placed=new Map<string,Placement>()
@@ -532,6 +535,44 @@ export class ReplicaStreetDressing {
   }
 
   get count(){return this.placed.size}
+
+  private *parkingArtwork(){
+    if(this.parking)yield this.parking;
+    for(const {parking} of this.publicBlocks.values())if(parking)yield parking;
+    for(const {parking} of this.lotBlocks.values())if(parking)yield parking;
+  }
+
+  nearbyParked(x:number,y:ParkedGround,z:number,rangeSquared:number){
+    let selected:ParkedAppearance|undefined;
+    for(const {actors} of this.parkingArtwork())for(const actor of actors){
+      const squared=(actor.x-x)**2+(actor.z-z)**2;
+      if(squared>=rangeSquared||this.parkedRemoved.has(actor.id)||Math.abs(actor.y-(typeof y==='number'?y:y()))>1.55)continue;
+      selected=actor;
+      rangeSquared=squared;
+    }
+    return selected;
+  }
+
+  findParked(id:number){
+    if(this.parkedRemoved.has(id))return;
+    for(const {actors} of this.parkingArtwork()){
+      const actor=actors.find(actor=>actor.id===id);
+      if(actor)return actor;
+    }
+  }
+
+  setParkedRemoved(ids:ReadonlySet<number>){
+    this.parkedRemoved=ids;
+    let changed=this.syncParking(this.parking,this.parkingColliders,
+      {x:marketVehicleWidth,y:1.42,z:marketVehicleLength});
+    for(const {parking,colliders} of this.publicBlocks.values()){
+      changed=this.syncParking(parking,colliders,replicaPublicVehicleFootprint)||changed;
+    }
+    for(const {parking,colliders} of this.lotBlocks.values()){
+      changed=this.syncParking(parking,colliders,lotCarFootprint)||changed;
+    }
+    if(changed)this.physics?.refreshStreetFixtures();
+  }
 
   attachCollisions(physics:RemasterVehiclePhysics){
     this.physics=physics
@@ -727,7 +768,6 @@ export class ReplicaStreetDressing {
         if(actors.length){
           this.parking=new ReplicaParkedArtwork(actors,this.groundAt);
           this.parking.root.name='8th Street Market stationary vehicles';
-          this.parking.update(new Map(),true);
           this.root.add(this.parking.root);
           this.installParking();
         }
@@ -736,13 +776,9 @@ export class ReplicaStreetDressing {
   }
 
   private installParking(){
-    if(!this.physics||!this.parking||this.parkingColliders.length)return;
-    for(const {x,y,z,yaw} of this.parking.actors){
-      const collider=this.physics.addStreetFixture({x:marketVehicleWidth,y:1.42,z:marketVehicleLength},
-        {x,y:y+.71,z},new Quaternion().setFromAxisAngle(up,yaw));
-      this.parkingColliders.push(collider);
+    if(this.syncParking(this.parking,this.parkingColliders,{x:marketVehicleWidth,y:1.42,z:marketVehicleLength})){
+      this.physics?.refreshStreetFixtures();
     }
-    this.physics.refreshStreetFixtures();
   }
 
   private viewParking(camera:ViewPoint){
@@ -777,7 +813,7 @@ export class ReplicaStreetDressing {
       const point=plan.slots[0];
       const key=keyAt(point.x,point.z),tile=this.stream.tiles.get(key),nav=tile?.data;
       if(!nav||tile.lod!=='near'||!tile.colliders?.size)continue;
-      const block:PublicBlock={nav,colliders:[]};
+      const block:PublicBlock={nav,colliders:new Map()};
       const actors=placeLotVehicles(plan,focus,nav,occupied,this.groundAt,
         (x,z)=>keyAt(x,z)===key&&this.canPlace(x,z));
       this.lotBlocks.set(plan.key,block);
@@ -792,7 +828,6 @@ export class ReplicaStreetDressing {
       }
       block.parking=new ReplicaParkedArtwork(actors,this.groundAt);
       block.parking.root.name='Surveyed lot occupancy';
-      block.parking.update(new Map(),true);
       this.root.add(block.parking.root);
       this.installPublicParking(block,lotCarFootprint);
     }
@@ -809,7 +844,7 @@ export class ReplicaStreetDressing {
       if(this.publicBlocks.has(realm))continue;
       const nav=this.stream.tiles.get(replicaPublicRealms[realm].tile)?.data;
       if(!nav)continue;
-      const block:PublicBlock={nav,colliders:[]};
+      const block:PublicBlock={nav,colliders:new Map()};
       this.publicBlocks.set(realm,block);
       const layout=replicaPublicRealm(nav,realm,focus,this.groundAt,this.canPlace);
       if(!layout)continue;
@@ -819,19 +854,35 @@ export class ReplicaStreetDressing {
       if(!occupied.length)continue;
       block.parking=new ReplicaParkedArtwork(occupied,this.groundAt);
       block.parking.root.name='Street bay stationary vehicles';
-      block.parking.update(new Map(),true);
       this.root.add(block.parking.root);
       this.installPublicParking(block);
     }
   }
 
   private installPublicParking(block:PublicBlock,footprint=replicaPublicVehicleFootprint){
-    if(!this.physics||!block.parking||block.colliders.length)return;
-    for(const {x,y,z,yaw} of block.parking.actors){
-      block.colliders.push(this.physics.addStreetFixture(footprint,
-        {x,y:y+footprint.y*.5,z},new Quaternion().setFromAxisAngle(up,yaw)));
+    if(this.syncParking(block.parking,block.colliders,footprint))this.physics?.refreshStreetFixtures();
+  }
+
+  private syncParking(parking:ReplicaParkedArtwork<ParkedAppearance>|undefined,colliders:ParkingColliders,
+    footprint:{x:number;y:number;z:number}){
+    if(!parking)return false;
+    parking.update(this.parkedRemoved,true);
+    if(!this.physics)return false;
+    let changed=false;
+    for(const {id,x,y,z,yaw} of parking.actors){
+      const fixed=colliders.get(id);
+      if(this.parkedRemoved.has(id)){
+        if(!fixed)continue;
+        this.physics.removeStreetFixture(fixed);
+        colliders.delete(id);
+      }else{
+        if(fixed)continue;
+        colliders.set(id,this.physics.addStreetFixture(footprint,{x,y:y+footprint.y*.5,z},
+          new Quaternion().setFromAxisAngle(up,yaw)));
+      }
+      changed=true;
     }
-    this.physics.refreshStreetFixtures();
+    return changed;
   }
 
   private removePublicBlock(block:PublicBlock){
@@ -839,8 +890,8 @@ export class ReplicaStreetDressing {
     block.mesh?.removeFromParent();
     block.mesh?.geometry.dispose();
     block.mesh?.material.dispose();
-    if(block.colliders.length){
-      for(const collider of block.colliders)this.physics?.removeStreetFixture(collider);
+    if(block.colliders.size){
+      for(const collider of block.colliders.values())this.physics?.removeStreetFixture(collider);
       this.physics?.refreshStreetFixtures();
     }
   }
@@ -852,9 +903,9 @@ export class ReplicaStreetDressing {
     this.frontage?.geometry.dispose();
     this.frontage?.material.dispose();
     this.frontage=undefined;
-    if(!this.parkingColliders.length)return;
-    for(const collider of this.parkingColliders)this.physics?.removeStreetFixture(collider);
-    this.parkingColliders.length=0;
+    if(!this.parkingColliders.size)return;
+    for(const collider of this.parkingColliders.values())this.physics?.removeStreetFixture(collider);
+    this.parkingColliders.clear();
     this.physics?.refreshStreetFixtures();
   }
 

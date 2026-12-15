@@ -319,6 +319,10 @@ The independent downtown layer rebuild uses the tracked OpenStreetMap snapshot, 
 
 - BTA 6ix contributors created the fitted facade and roof profiles, street fixtures and sign artwork, near-tree mesh changes, original ground treatments, and continuous pedestrian garment geometry and pose layers. The added procedural art is dedicated to CC0 1.0. The existing vehicle, character and movement assets keep their published terms. The credited survey and OpenStreetMap inputs supply building envelopes, parking locations and pedestrian links. [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) · [Replica source ledger](docs/REPLICA-DATA-SOURCES.md) · [Vehicle licenses](public/vehicles/LICENSES.md) · [Character licenses](public/characters/LICENSES.md)
 
+### Replica vehicle theft
+
+- BTA 6ix contributors created the window-fragment geometry, cabin hatch details, and procedural window audio. The existing replica vehicles, mobility artwork, actor rigs, and survey data retain their published terms. [Vehicle licenses](public/vehicles/LICENSES.md) · [Character licenses](public/characters/LICENSES.md) · [Replica source ledger](docs/REPLICA-DATA-SOURCES.md)
+
 ## Bentonville map data (live replica world)
 
 The Bentonville replica is the default world of the live game. Data credits, shown in the in-game Credits screen and listed with each source's published terms in [docs/REPLICA-DATA-SOURCES.md](docs/REPLICA-DATA-SOURCES.md):

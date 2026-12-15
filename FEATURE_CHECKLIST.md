@@ -302,3 +302,11 @@ The driving presentation adds terrain-following headlights, a chase camera that 
 - [x] Refine near tree crowns, ambient pedestrian meshes and movement, and fill surveyed streets with parked cars, street fixtures and foot traffic. [Pass 13 artwork](docs/REPLICA-REALISM-PASS-13.md)
 - [x] Improve Auto Low mean and p95 across both launch orders for native, walking and driving samples. The reversed native pair was slower. [Per-run frame times and trace](docs/REPLICA-REALISM-PASS-13-PERFORMANCE.md)
 - [ ] Reach 80/100 overall in the blind matched-gallery review. Pass 13 scored 62.1 against Main's 60.0. [Gallery](gallery/realism-pass-13/)
+
+## Replica vehicle theft
+
+- [x] Route the player around the exterior to either accessible door on stopped or slow vehicles, then animate opening, civilian ejection and boarding.
+- [x] Preserve surveyed parked car models and paints. Add fictional lock bypass, window shatter and vehicle alarms.
+- [x] Convert the XNA reserve apron aircraft and service pickups and add playable equivalents to the Thaden apron. Add occupied apron planes and a slow taxi route.
+- [x] Support rider ejection on replica bikes and scooters and promote the Walton Link shuttle to a driveable bus.
+- [x] Arbitrate vehicle sources in replica invite lobbies and suppress the source on other clients. [Controls and coverage](docs/VEHICLE-THEFT.md)

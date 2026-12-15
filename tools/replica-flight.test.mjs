@@ -28,6 +28,26 @@ const advance = (flight, vehicle, input, frames, world = ground) => {
   return landed;
 };
 
+test('a cached aircraft focus notices a new stand immediately and restores a released apron claim', () => {
+  const traffic = [], fleet = new ReplicaAircraftFleet(traffic);
+  const [x, z, , id] = replicaAirfields[0].stands[0];
+  let serviced = false;
+  const world = { ...ground, loaded: (xx, zz) => { if (xx === x && zz === z) serviced = true; return true; } };
+  fleet.refresh(world, {x: x - 862, z});
+  assert.equal(serviced, false);
+  fleet.refresh(world, {x: x - 849, z});
+  assert.equal(serviced, true);
+  const plane = fleet.find(id);
+  assert.equal(plane.active, true);
+  fleet.suppress(id);
+  fleet.refresh(world, {x: x - 849, z});
+  assert.equal(plane.active, false);
+  fleet.releaseSuppressed(id);
+  fleet.refresh(world, {x: x - 849, z});
+  assert.equal(fleet.find(id), plane);
+  assert.equal(plane.active, true);
+});
+
 test('an airplane starts parked, responds to throttle in one tick, takes off, banks, and lands', () => {
   const plane = new Vehicle(0).place('Plane', 0, 0, 0);
   const flight = new VehicleFlight();
@@ -146,6 +166,36 @@ test('descending onto actual Rapier asphalt levels the airplane and retains taxi
     const before = plane.z;
     advance(flight, plane, { throttle: 1 }, 25, asphalt);
     assert.ok(plane.z > before + .5);
+  } finally { world.free(); }
+});
+
+test('an apron plane waits above a cruiser and lands once the runway is clear', () => {
+  const world = new RAPIER.World({ x: 0, y: 0, z: 0 });
+  try {
+    const { x, z, surfaceY, bounds } = xnaApron;
+    const apron = world.createCollider(RAPIER.ColliderDesc.cuboid((bounds.maxX - bounds.minX) / 2, 3,
+      (bounds.maxZ - bounds.minZ) / 2).setTranslation(x, surfaceY - 3, z));
+    world.step();
+    const plane = new Vehicle(2004).place('Plane', x - 109, z + 35, -4.3);
+    plane.bodyHeight = surfaceY + .055;
+    const cruiser = new Vehicle(20);
+    const flight = new VehicleFlight();
+    const sweep = new AircraftCollision(world, collider => collider.handle === apron.handle, () => [plane, cruiser]).sweep;
+    const asphalt = { ...ground, sweep, groundAt: (_, __, ceiling) => ceiling >= surfaceY ? surfaceY : undefined };
+    advance(flight, plane, { throttle: 1, climb: true }, 125, asphalt);
+    assert.ok(plane.airborne && plane.bodyHeight > surfaceY + 7);
+    plane.speed = plane.vx = plane.vz = 0;
+    cruiser.place('Patrol', plane.x + Math.cos(plane.yaw) * 2, plane.z - Math.sin(plane.yaw) * 2, plane.yaw);
+    cruiser.bodyHeight = surfaceY;
+    cruiser.police = true;
+
+    const landing = { brake: 1, descend: true };
+    assert.equal(advance(flight, plane, landing, 240, asphalt), false);
+    assert.ok(plane.airborne && plane.bodyHeight > surfaceY + .25 && plane.bodyHeight < surfaceY + 2);
+    cruiser.z += 24;
+    assert.ok(advance(flight, plane, landing, 120, asphalt));
+    assert.equal(plane.airborne, false);
+    assert.equal(plane.bodyHeight, surfaceY + .055);
   } finally { world.free(); }
 });
 

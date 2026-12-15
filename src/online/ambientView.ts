@@ -44,11 +44,11 @@ export class AmbientView {
       const p = puppets.cars[i], {x, z, r} = p.pose
       const d = Math.hypot(x - cam.x, z - cam.z)
       if (d > DRAW_RANGE || !this.claim(p)) continue
-      const y = ground(x, z)
+      const y = p.sceneHeight ? p.pose.y : ground(x, z)
       if (!visible(x, z, y + 1)) continue
       const car = this.cars[p.slot]
       car.kind = VEHICLE_KINDS[p.form] || 'Courier'; car.active = true; car.police = false
-      car.color = paints[p.id % paints.length]
+      car.color = p.paint ?? paints[p.id % paints.length]
       car.x = x; car.z = z; car.yaw = r; car.bodyHeight = y; car.pitch = car.roll = 0; car.speed = p.speed
       drawRemoteVehicle(models, car, d, time)
     }
@@ -56,7 +56,7 @@ export class AmbientView {
       const p = puppets.police[i], {x, z, r} = p.pose
       const d = Math.hypot(x - cam.x, z - cam.z)
       if (d > DRAW_RANGE || !this.claim(p)) continue
-      const y = ground(x, z)
+      const y = p.sceneHeight ? p.pose.y : ground(x, z)
       if (!visible(x, z, y + 1)) continue
       const form = POLICE_FORMS[p.form] ?? 'Patrol', slot = this.police[p.slot]
       if (form === 'foot') {
@@ -65,6 +65,7 @@ export class AmbientView {
       }
       const car = slot.car
       car.kind = form; car.active = true; car.police = true
+      if (p.paint !== undefined) car.color = p.paint
       car.x = x; car.z = z; car.yaw = r; car.bodyHeight = y; car.pitch = car.roll = 0; car.speed = p.speed
       drawRemoteVehicle(models, car, d, time)
     }

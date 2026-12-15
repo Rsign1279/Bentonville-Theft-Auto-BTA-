@@ -1,10 +1,10 @@
 import { BoxGeometry, Group, InstancedMesh, Matrix4, MeshStandardMaterial } from 'three';
 import { aircraftFootprint } from '../entities/aircraftModel';
 import { Vehicle } from '../entities/vehicle';
-import type { FlightWorld } from '../systems/vehicleFlight';
-import { buildReplicaAirfieldParked } from './replicaAirfieldParked';
+import type { FlightPose, FlightWorld } from '../systems/vehicleFlight';
+import { xnaReserveStands } from '../entities/aircraftIdentity';
 
-type Stand = readonly [x: number, z: number, yaw: number];
+type Stand = readonly [x:number,z:number,yaw:number,id:number,color:number,pilotTaxi?:number];
 type Airfield = { id: string; name: string; x: number; z: number; stands: readonly Stand[] };
 
 // The archive stops short of XNA. This separate, compact game airfield uses
@@ -14,49 +14,147 @@ export const xnaApron = {
   bounds: { minX: -8470, maxX: -8010, minZ: 9060, maxZ: 9300 },
 } as const;
 
+// Persisted aircraft keep their original ids. Appended stands have explicit
+// identities so adding another airfield cannot move an existing save.
 export const replicaAirfields: readonly Airfield[] = [
   { id: 'thaden', name: 'Thaden Field', x: -495, z: 1537,
-    stands: [[-519, 1537, 0], [-495, 1537, 0]] },
+    stands: [
+      [-519,1537,0,2000,0x2e637d],[-495,1537,0,2001,0xb3743c],
+      [-515,1520,Math.PI,2007,0xb84238,9],[-484,1520,Math.PI,2008,0x537faa],
+      [-555,1542,0,2009,0x7f8e55],
+    ] },
   { id: 'sugar-creek', name: 'Sugar Creek Airfield', x: 3598, z: -4574,
-    stands: [[3581, -4574, Math.PI], [3598, -4574, Math.PI]] },
+    stands: [[3581,-4574,Math.PI,2002,0x9e3e36],[3598,-4574,Math.PI,2003,0x4d7151,8]] },
   { id: 'xna', name: 'XNA Arcade Airfield', x: xnaApron.x, z: xnaApron.z,
-    stands: [[-8300, 9220, -Math.PI / 2], [-8275, 9238, -Math.PI / 2], [-8250, 9256, -Math.PI / 2]] },
+    stands: [
+      [-8300,9220,-Math.PI/2,2004,0x566d83],[-8275,9238,-Math.PI/2,2005,0xb99149],
+      [-8250,9256,-Math.PI/2,2006,0x5a5674],
+      ...xnaReserveStands.map(({x,z,yaw,id,color}):Stand=>[xnaApron.x+x,xnaApron.z+z,yaw,id,color,id===2011?9:undefined]),
+    ] },
 ];
 
-const fleetPaint = [0x2e637d, 0xb3743c, 0x9e3e36, 0x4d7151, 0x566d83, 0xb99149, 0x5a5674];
-type AircraftSlot = { vehicle: Vehicle; stand: Stand; placed: boolean };
+type AircraftSlot = { vehicle: Vehicle; stand: Stand; placed: boolean; taxiDistance: number; taxiDelay: number };
+const clearance = .055;
+const maximumTaxiSpeed = 1.55;
+const standRange = 850;
+const focusTravel = 64;
 
 export class ReplicaAircraftFleet {
   private readonly slots: AircraftSlot[];
+  private readonly nearbyStands: AircraftSlot[] = [];
+  private readonly activePilots = new Set<AircraftSlot>();
+  private focusX = Infinity;
+  private focusZ = Infinity;
+  private readonly from:FlightPose={x:0,y:0,z:0,yaw:0,pitch:0,roll:0};
+  private readonly next:FlightPose={x:0,y:0,z:0,yaw:0,pitch:0,roll:0};
 
   constructor(traffic: Vehicle[]) {
-    this.slots = replicaAirfields.flatMap(field => field.stands).map((stand, offset) => {
-      const vehicle = new Vehicle(2000 + offset);
+    this.slots = replicaAirfields.flatMap(field => field.stands).sort((a,b)=>a[3]-b[3]).map(stand => {
+      const vehicle = new Vehicle(stand[3]);
       vehicle.kind = 'Plane';
-      return { vehicle, stand, placed: false };
+      return { vehicle, stand, placed: false, taxiDistance: 0, taxiDelay: 0 };
     });
     traffic.push(...this.slots.map(slot => slot.vehicle));
   }
 
+  find(id:number) { return this.slots.find(slot=>slot.vehicle.id===id)?.vehicle; }
+
+  /** A claim can arrive before the field loads. Prevent a later stand from making a clone. */
+  suppress(id:number) {
+    const slot=this.slots.find(slot=>slot.vehicle.id===id);
+    if(!slot)return false;
+    const {vehicle}=slot;
+    vehicle.active=vehicle.traffic=vehicle.occupied=vehicle.airborne=false;
+    vehicle.speed=vehicle.vx=vehicle.vz=0;
+    slot.placed=true;
+    this.activePilots.delete(slot);
+    return true;
+  }
+
+  releaseSuppressed(id:number) {
+    const slot=this.slots.find(slot=>slot.vehicle.id===id);
+    if(slot&&!slot.vehicle.active)slot.placed=false;
+  }
+
   reset() {
+    this.activePilots.clear();
     for (const slot of this.slots) {
-      slot.vehicle.active = slot.vehicle.occupied = slot.vehicle.airborne = false;
+      slot.vehicle.active = slot.vehicle.traffic = slot.vehicle.occupied = slot.vehicle.airborne = false;
       slot.placed = false;
     }
   }
 
   /** Only install stands against resident collision. Moved planes stay moved. */
-  refresh(world: FlightWorld) {
-    for (const slot of this.slots) {
-      if (slot.placed) continue;
-      const { stand: [x, z, yaw], vehicle } = slot;
-      this.place(slot, x, z, yaw, fleetPaint[vehicle.id - 2000], world);
+  refresh(world: FlightWorld, focus?:Readonly<{x:number;z:number}>) {
+    if (focus && (focus.x-this.focusX)**2+(focus.z-this.focusZ)**2>=focusTravel**2) {
+      this.focusX=focus.x;this.focusZ=focus.z;
+      this.nearbyStands.length=0;
+      for (const slot of this.slots) {
+        const [x,z]=slot.stand;
+        // The extra reach guarantees the same candidates until we refresh the list.
+        if ((x-focus.x)**2+(z-focus.z)**2<=(standRange+focusTravel)**2) this.nearbyStands.push(slot);
+      }
     }
+    for (const slot of focus ? this.nearbyStands : this.slots) {
+      if (slot.placed) continue;
+      const [x,z,yaw,,color,pilotTaxi]=slot.stand;
+      // Every stand within the aircraft draw distance still becomes physical.
+      if(focus&&(x-focus.x)**2+(z-focus.z)**2>standRange**2)continue;
+      const aircraft=this.place(slot,x,z,yaw,color,world);
+      if(aircraft&&pilotTaxi){
+        aircraft.traffic=true;
+        aircraft.streetOccupants=1;
+        slot.taxiDistance=pilotTaxi;
+        slot.taxiDelay=1.05;
+        this.activePilots.add(slot);
+      }
+    }
+  }
+
+  /** Pilots roll a short surveyed apron lead at walking speed and wait at its end. */
+  taxi(dt:number,world:FlightWorld,focus:Readonly<{x:number;z:number}>,reserved?:(vehicle:Vehicle)=>boolean){
+    if(!this.activePilots.size)return;
+    for(const slot of this.activePilots){
+      const {vehicle}=slot;
+      if(vehicle.takenFromStreet||slot.taxiDistance<=0){this.activePilots.delete(slot);continue}
+      if(!vehicle.active||!vehicle.traffic||vehicle.occupied||vehicle.stealReserved||
+        reserved?.(vehicle))continue;
+      if((vehicle.x-focus.x)**2+(vehicle.z-focus.z)**2>42**2){
+        vehicle.speed=vehicle.vx=vehicle.vz=0;
+        continue;
+      }
+      slot.taxiDelay=Math.max(0,slot.taxiDelay-dt);
+      if(slot.taxiDelay>0)continue;
+      this.taxiStep(slot,dt,world);
+    }
+  }
+
+  private taxiStep(slot:AircraftSlot,dt:number,world:FlightWorld){
+    const {vehicle}=slot,{x,z,yaw,bodyHeight:y}=vehicle;
+    const speed=Math.min(maximumTaxiSpeed,vehicle.speed+2.6*dt,Math.sqrt(slot.taxiDistance*5.2));
+    const advance=Math.min(slot.taxiDistance,speed*dt);
+    const dx=Math.sin(yaw),dz=Math.cos(yaw),nx=x+dx*advance,nz=z+dz*advance;
+    const floor=world.loaded(nx,nz)?world.groundAt(nx,nz,y+.46):undefined;
+    if(floor===undefined||Math.abs(floor+clearance-y)>.22||world.landable?.(nx,nz,floor)===false){
+      vehicle.speed=vehicle.vx=vehicle.vz=0;
+      return;
+    }
+    Object.assign(this.from,{x,y,z,yaw});
+    Object.assign(this.next,{x:nx,y:floor+clearance,z:nz,yaw});
+    if(world.sweep(vehicle,this.from,this.next)){
+      vehicle.speed=vehicle.vx=vehicle.vz=0;
+      return;
+    }
+    vehicle.x=nx;vehicle.z=nz;vehicle.bodyHeight=this.next.y;
+    slot.taxiDistance=Math.max(0,slot.taxiDistance-advance);
+    vehicle.speed=slot.taxiDistance>0?speed:0;
+    vehicle.vx=dx*vehicle.speed;vehicle.vz=dz*vehicle.speed;
+    vehicle.odometer+=advance;
   }
 
   /** Restore a saved aircraft in its existing fleet slot instead of cloning it. */
   restore(x: number, z: number, yaw: number, color: number, world: FlightWorld, id?: number) {
-    const slot = this.slots.find(slot => slot.vehicle.id === id) ?? this.slots[fleetPaint.indexOf(color)];
+    const slot=this.slots.find(slot=>slot.vehicle.id===id)??this.slots.find(slot=>slot.stand[4]===color);
     if (!slot) return;
     const aircraft = this.place(slot, x, z, yaw, color, world);
     if (aircraft) aircraft.takenFromStreet = true;
@@ -67,7 +165,7 @@ export class ReplicaAircraftFleet {
     if (!world.loaded(x, z)) return;
     const floor = world.groundAt(x, z, 200);
     if (floor === undefined || world.landable?.(x, z, floor) === false) return;
-    const pose = { x, y: floor + .055, z, yaw, pitch: 0, roll: 0 };
+    const pose = { x, y: floor + clearance, z, yaw, pitch: 0, roll: 0 };
     const { vehicle } = slot;
     if (world.sweep(vehicle, pose, pose)) return;
     vehicle.place('Plane', x, z, yaw);
@@ -181,7 +279,8 @@ export function buildXnaApron(): Group {
         white.push([x+end*185, y+.012, z-39+side*(2.5+bar*2.7), 10.1, .008, 1.01]);
     }
   }
-  for (const [sx, sz] of replicaAirfields[2].stands) {
+  for (const [sx,sz,,id] of replicaAirfields[2].stands) {
+    if(id>=xnaReserveStands[0].id)continue; // These stands have their own markings.
     amber.push([sx, y + .012, sz, aircraftFootprint.length + 3, .008, .2]);
     for (const offset of [-1, 1]) {
       amber.push([sx + 6, y + .012, sz + offset * 6.4, 4, .008, .2]);
@@ -191,6 +290,5 @@ export function buildXnaApron(): Group {
   fill(0xdedbd1, white,0,-8);
   fill(0xd6ac48, amber,0,-8);
   fill(0x99c8d9, lamps, 0x64aabe);
-  group.add(buildReplicaAirfieldParked(x,y,z));
   return group;
 }

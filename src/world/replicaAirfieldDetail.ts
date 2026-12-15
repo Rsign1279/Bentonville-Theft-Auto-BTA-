@@ -2,7 +2,8 @@ import {
   BoxGeometry, Color, Euler, Group, InstancedMesh, Matrix4, MeshStandardMaterial, Vector2, Vector3,
 } from 'three';
 import type { SolidWorld } from './solidWorld';
-import { reserveStands } from './replicaAirfieldParked';
+import { xnaReserveStands } from '../entities/aircraftIdentity';
+import type {ParkedAppearance} from './replicaParkedArtwork';
 
 type Part = {
   x: number; y: number; z: number;
@@ -20,6 +21,19 @@ export const airsideBuildings: readonly AirsideBay[] = [
   { x:194, z:72, width:28, depth:24, height:7.3, color:0xaab5b3 },
   { x:165, z:-83, width:32, depth:22, height:5.5, color:0xb6aca0 },
 ];
+
+const serviceFleet:readonly (readonly [number,number,number,number,number])[]=[
+  [43,68,.4,0xe2d8b0,0], [29,68,-.18,0xcc9b43,1], [48,56,1.62,0xe0dfd1,0],
+  [73,111,Math.PI/2,0x637980,0], [86,110,Math.PI/2,0xa5564d,0], [107,110,Math.PI/2,0xb6b6a8,0],
+  [126,110,Math.PI/2,0x6d8587,0], [145,110,Math.PI/2,0xc4c3ba,0], [170,93,1.56,0xd9a750,1],
+  [128,-75,Math.PI*.5,0xe4d7a9,0], [186,-75,Math.PI,0xd9b35c,1],
+];
+
+export function xnaServiceVehicles(x:number,y:number,z:number):ParkedAppearance[]{
+  return serviceFleet.flatMap(([dx,dz,yaw,color,equipment],index)=>equipment?[]:[
+    {id:190_000+index,x:x+dx,y,z:z+dz,yaw,color,model:'Pickup'},
+  ]);
+}
 
 function apronWeathering(material:MeshStandardMaterial,x:number,z:number){
   material.customProgramCacheKey=()=> 'replica-airfield-service-pavement-v3';
@@ -81,7 +95,7 @@ function roofSeams(material:MeshStandardMaterial,x:number,level:number,z:number)
   };
 }
 
-export function buildReplicaAirfieldDetail(solids: SolidWorld, x: number, level: number, z: number) {
+export function buildReplicaAirfieldDetail(solids: SolidWorld, x: number, level: number, z: number,promotedRoadFleet=false) {
   const group = new Group();
   group.name = 'XNA arcade terminal and service aprons';
   const structure: Part[] = [], metal: Part[] = [], windows: Part[] = [], surface: Part[] = [], paint: Part[] = [];
@@ -265,10 +279,7 @@ export function buildReplicaAirfieldDetail(solids: SolidWorld, x: number, level:
   pave(taxi,13,.035,0x555b58,0xd3ab41);
   pave(publicDrive,8,.037,0x494f51,0xdad3a9);
   place(surface,131,.027,30,91,.028,25,0x767b75);
-  for(const {x:px,z:pz,scale,yaw} of reserveStands){
-    const wing=4.95*scale;
-    solids.boxAt(x+px,level+.94*scale,z+pz,1.1*scale,1.21*scale,8.3*scale,yaw);
-    solids.boxAt(x+px,level+.79*scale,z+pz,wing*2,.31*scale,1.8*scale,yaw);
+  for(const {x:px,z:pz} of xnaReserveStands){
     run(paint,px,pz+15,px,pz+6,.16,.064,0xd7b55d);
     for(const side of [-1,1])
       run(paint,px+side*8.2,pz-7.1,px+side*8.2,pz+6.6,.095,.065,0xb7b6a1);
@@ -328,13 +339,8 @@ export function buildReplicaAirfieldDetail(solids: SolidWorld, x: number, level:
   }
   // Light service vehicles and ground support equipment are parked well
   // behind the marked operational area. Their bodies block players and cars.
-  const serviceFleet:readonly (readonly [number,number,number,number,number])[]=[
-    [43,68,.4,0xe2d8b0,0], [29,68,-.18,0xcc9b43,1], [48,56,1.62,0xe0dfd1,0],
-    [73,111,Math.PI/2,0x637980,0], [86,110,Math.PI/2,0xa5564d,0], [107,110,Math.PI/2,0xb6b6a8,0],
-    [126,110,Math.PI/2,0x6d8587,0], [145,110,Math.PI/2,0xc4c3ba,0], [170,93,1.56,0xd9a750,1],
-    [128,-75,Math.PI*.5,0xe4d7a9,0], [186,-75,Math.PI,0xd9b35c,1],
-  ];
   for(const [px,pz,yaw,body,equipment] of serviceFleet){
+    if(promotedRoadFleet&&!equipment)continue;
     const size=equipment?3.05:4.75,w=equipment?1.55:1.92;
     const local=(parts:Part[], lx:number, y:number,lz:number,width:number,height:number,depth:number,color:number)=>{
       place(parts,px+lx*Math.cos(yaw)+lz*Math.sin(yaw),y,pz-lx*Math.sin(yaw)+lz*Math.cos(yaw),width,height,depth,color,yaw);

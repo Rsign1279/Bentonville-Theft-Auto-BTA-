@@ -60,9 +60,12 @@ test('packed Low street draws follow parking cuts and restore the original sourc
   const unchanged = packed.geometry.index.version;
   draws.update([tile],view(),true);
   assert.equal(packed.geometry.index.version, unchanged);
+  packed.geometry.index.clearUpdateRanges();
   building.visible = false;
   draws.update([tile],view(),true);
   assert.deepEqual(drain(),[0,2,3]);
+  assert.equal(packed.geometry.index.version, unchanged);
+  assert.deepEqual(packed.geometry.index.updateRanges, []);
   camera.rotateY(Math.PI);
   draws.update([tile],view(),true);
   assert.deepEqual(drain(),[8,9,10,8,10,11]);
@@ -108,6 +111,40 @@ test('software Low clips wide opaque surface batches without shortening draw dis
   scenery.update(camera, [tile], 180, false);
   assert.equal(mesh.geometry.drawRange.count, Infinity);
   assert.deepEqual(Array.from(mesh.geometry.index.array), indices);
+});
+
+test('turning at a loaded tile uploads only the changing tail of its visible indices', () => {
+  const tile = new Group(), mesh = broadSurface('markings'), scenery = new ReplicaSoftwareScenery();
+  const position = mesh.geometry.getAttribute('position');
+  // One patch remains in both views; the other enters at the right edge.
+  position.setXYZ(3, 68, 0, -100);
+  position.setXYZ(4, 70, 0, -100);
+  position.setXYZ(5, 69, 0, -101);
+  tile.add(mesh);
+  scenery.prepare(tile);
+  const camera = new PerspectiveCamera(55, 1, .07, 2400), tiles = [tile];
+  scenery.update(camera, tiles, 180, true);
+  const {index} = mesh.geometry;
+  assert.equal(mesh.geometry.drawRange.count, 240);
+  const prefix = index.array.slice(0, 240);
+  index.clearUpdateRanges();
+  const initial = index.version;
+
+  camera.rotation.y = -.23;
+  scenery.update(camera, tiles, 180, true);
+  assert.equal(mesh.geometry.drawRange.count, 480);
+  assert.deepEqual(index.array.slice(0, 240), prefix);
+  assert.ok(index.array.slice(240, 480).every(i => i >= 3 && i < 6));
+  assert.deepEqual(index.updateRanges, [{start: 240, count: 240}]);
+  assert.equal(index.version, initial + 1);
+
+  index.clearUpdateRanges();
+  camera.rotation.y = 0;
+  scenery.update(camera, tiles, 180, true);
+  assert.equal(mesh.geometry.drawRange.count, 240);
+  assert.deepEqual(index.array.slice(0, 240), prefix);
+  assert.equal(index.version, initial + 1);
+  assert.deepEqual(index.updateRanges, []);
 });
 
 test('water and transparent furniture remain on their original render paths', () => {

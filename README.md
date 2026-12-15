@@ -22,8 +22,8 @@ Node.js 22 is supported. The build serves its scripts, generated scenery, and li
 | Alt / Shift | Walk / sprint on foot |
 | Ctrl | Sneak in the gallery |
 | Space / Shift | Space jumps on foot; either handbrakes in a vehicle |
-| E | Mount or exit a nearby vehicle. Slow down to exit. |
-| F | Use a door, start a job, or interact with a counter |
+| E / controller LB | Approach, take, or enter a nearby vehicle. At a locked vehicle, press again to bypass the lock. Slow down before exiting. |
+| F / controller B | Use a door, start a job, or interact with a counter. At a locked vehicle, choose Break window. |
 | C | Switch between chase and driver cameras |
 | R or ↑ / ↓ | Tune to the next / previous radio station |
 | U / D-pad ↑ | Open the field phone while stopped outside and clear of pursuit |
@@ -63,6 +63,8 @@ Solo Free Roam has six pursuit levels, last-known-position searches, scanner cap
 Open **Side Jobs** on the phone to start or track a vehicle retrieval, bike run, getaway, pursuit challenge, token hunt, timed sprint, or curbside errand. Use the Town Map's Side Jobs list to find the next marker. The field journal records completed checkpoints and payouts.
 
 In solo play, contextual actions include taking eligible civilian vehicles, tipping street furniture, and using the glowing Prism Wave pickup. Only the fictional Thimblefern Paper Cart and Buttonpine Pocket Goods kiosks offer shoplifting. School and civic safe zones, real landmarks, and building interiors stay protected. After the Closing Bell is an authorized gallery security drill with a training reproduction. [Controls, job payouts, and verification](docs/STREET-JOBS.md)
+
+In replica free roam, press **E** beside a stopped or slow vehicle. An occupied ride plays a walk-up and door-opening sequence before its driver and passengers get clear. Parked vehicles keep their model and factory paint. A locked ride offers **E** to bypass the lock or **F** to break the window. Touch uses the two contextual buttons. Nearby witnesses can report theft, and patrol vehicles and aircraft draw more attention. In an invite lobby, the server awards each vehicle source to one player. [Replica theft controls, coverage, and gallery](docs/VEHICLE-THEFT.md)
 
 ## The Bentonville Detour
 

@@ -10,6 +10,7 @@ import {STORY_ACTS, VEHICLE_KINDS} from '../core/crewPresets'
 import {cosmeticKinds, isCosmeticPreset, type CosmeticKind} from '../core/customization'
 import {isAvatarId} from '../entities/avatars'
 import {REPLICA_ONLINE_BOUNDS, REPLICA_ONLINE_CEILING, REPLICA_ROOM_RANGE, isOnlineMapId, isReplicaRoom, type OnlineMapId} from './mapIdentity'
+import {THEFT_HISTORY_PAGE, theftSourceTypes, type TheftWire, type TheftRecord} from './theft'
 export {STORY_ACTS, VEHICLE_KINDS}
 export {PROTOCOL_VERSION, protocolForMap} from './version'
 /** Largest message a client may send. Anything bigger is rejected unread. */
@@ -92,7 +93,7 @@ const LEGACY_BOUNDS = Object.freeze({west: -WORLD_LIMIT, east: WORLD_LIMIT, nort
 const ROOM_BOUNDS = Object.freeze({west: -REPLICA_ROOM_RANGE, east: REPLICA_ROOM_RANGE, north: -REPLICA_ROOM_RANGE, south: REPLICA_ROOM_RANGE})
 export const boundsForMap = (map?: OnlineMapId, room = 0) => map === undefined ? LEGACY_BOUNDS : room ? ROOM_BOUNDS : REPLICA_ONLINE_BOUNDS
 export const heightCeiling = (map?: OnlineMapId) => map === undefined ? HEIGHT_MAX : REPLICA_ONLINE_CEILING
-const REPLICA_VEHICLE_KINDS = [...VEHICLE_KINDS, 'Plane'] as const
+const REPLICA_VEHICLE_KINDS = [...VEHICLE_KINDS, 'Plane', 'Pickup', 'Bus', 'Scooter'] as const
 export const vehicleKindsForMap = (map?: OnlineMapId): readonly typeof REPLICA_VEHICLE_KINDS[number][] =>
   map === undefined ? VEHICLE_KINDS : REPLICA_VEHICLE_KINDS
 /** Movement sanity limits (metres per second, horizontal). */
@@ -136,10 +137,11 @@ export type StylePreset = {k: number; v: number}
 export const PROFILE_TOKEN_PATTERN = /^p1\.[A-Za-z0-9_-]{22}\.[1-9][0-9]{0,8}\.[A-Za-z0-9_-]{43}$/
 
 export type ClientMessage =
-  | {t: 'hello'; v: number; sid: string; pt?: string; map?: OnlineMapId}
+  | {t: 'hello'; v: number; sid: string; pt?: string; map?: OnlineMapId; vt?: 1}
   | ({t: 'st'; s: number; w?: 1} & PlayerDelta)
   | {t: 'chat'; id: number}
   | ({t: 'amb'} & AmbientSnapshot)
+  | {t: 'theft'; request: number; target: TheftWire}
   | {t: 'host'; a: HostAction; p?: number}
   | {t: 'rep'; p: number; r: number}
   | ({t: 'world'} & WorldState)
@@ -152,8 +154,8 @@ export type ClientMessage =
 /** Compact ambient entities, positions in metres (0.1 precision), yaw in radians (0.01):
  * car [id, kind, x, z, yaw], police [id, form, x, z, yaw], pedestrian [id, x, z, yaw]. Ids are
  * host-local slot numbers 0..255, only meaningful for matching samples between snapshots. */
-export type AmbientCar = [number, number, number, number, number]
-export type AmbientPolice = [number, number, number, number, number]
+export type AmbientCar = [number, number, number, number, number, number?, number?, number?]
+export type AmbientPolice = [number, number, number, number, number, number?, number?, number?]
 export type AmbientPed = [number, number, number, number]
 export type AmbientSnapshot = {n: number; c: AmbientCar[]; o: AmbientPolice[]; d: AmbientPed[]}
 
@@ -161,7 +163,7 @@ export type PlayerWire = PlayerFields & {p: number; n: string; paint?: number; d
 export type ErrorCode = 'version' | 'map' | 'full' | 'locked' | 'blocked' | 'kicked' | 'not-found' | 'rate' | 'bad-message' | 'replaced' | 'timeout' | 'busy' | 'off'
 export type LeaveReason = 'left' | 'kicked' | 'blocked' | 'dropped'
 export type ServerMessage =
-  | {t: 'welcome'; v: number; you: number; code: string; host: number; locked: boolean; max: number; players: PlayerWire[]; world: WorldState | null; pf?: 1; theme?: number; map?: OnlineMapId}
+  | {t: 'welcome'; v: number; you: number; code: string; host: number; locked: boolean; max: number; players: PlayerWire[]; world: WorldState | null; pf?: 1; theme?: number; map?: OnlineMapId; vt?: 1}
   | {t: 'join'; pl: PlayerWire}
   | {t: 'leave'; p: number; why: LeaveReason}
   | ({t: 'd'; p: number} & PlayerDelta)
@@ -169,6 +171,9 @@ export type ServerMessage =
   | {t: 'lock'; on: boolean}
   | {t: 'chat'; p: number; id: number}
   | ({t: 'amb'; p: number} & AmbientSnapshot)
+  | {t: 'theft-status'; enabled: boolean}
+  | {t: 'theft-result'; request: number; claim: TheftRecord | null}
+  | {t: 'theft-claims'; claims: TheftRecord[]; live?: 1}
   | ({t: 'world'} & WorldState)
   | {t: 'coop'; p: number; m: CoopWire}
   | {t: 'story'; p: number; m: StoryWire; q?: StoryPoseWire | null}
@@ -223,11 +228,13 @@ function parseJson(raw: unknown, limit: number): Obj | null {
 
 /** Reads a list of fixed-length numeric tuples. Any bad entry, a duplicate id or an over-long list
  * fails the whole message. `spec` gives [min, max, whole, step] for each slot after the id. */
-function parseAmbientList<T extends number[]>(v: unknown, cap: number, spec: [number, number, boolean, number][]): T[] | null {
+function parseAmbientList<T extends readonly (number | undefined)[]>(v: unknown, cap: number, spec: [number, number, boolean, number][], map?: OnlineMapId): T[] | null {
   if (!Array.isArray(v) || v.length > cap) return null
   const out: T[] = [], seen = new Set<number>()
   for (const e of v) {
-    if (!Array.isArray(e) || e.length !== spec.length + 1) return null
+    if (!Array.isArray(e)) return null
+    const extended = !!map && e.length === spec.length + 4
+    if (!extended && e.length !== spec.length + 1) return null
     const id = int(e[0], 0, 255)
     if (id === undefined || seen.has(id)) return null
     seen.add(id)
@@ -238,7 +245,14 @@ function parseAmbientList<T extends number[]>(v: unknown, cap: number, spec: [nu
       if (n === undefined) return null
       row.push(whole ? n : step === .01 ? Math.round(wrapAngle(n) * 100) / 100 : Math.round(n * 10) / 10)
     }
-    out.push(row as T)
+    if (extended) {
+      const generation = int(e[spec.length + 1], 0, Number.MAX_SAFE_INTEGER)
+      const paint = int(e[spec.length + 2], -1, 0xffffff)
+      const y = num(e[spec.length + 3], HEIGHT_MIN, heightCeiling(map))
+      if (generation === undefined || paint === undefined || y === undefined) return null
+      row.push(generation, paint, round(y, .1))
+    }
+    out.push(row as unknown as T)
   }
   return out
 }
@@ -250,8 +264,8 @@ function parseAmbient(o: Obj, map?: OnlineMapId): AmbientSnapshot | null {
   const {west, east, north, south} = boundsForMap(map)
   const pos = (lo: number, hi: number): [number, number, boolean, number] => [lo, hi, false, .1]
   const yaw: [number, number, boolean, number] = [-TAU * 4, TAU * 4, false, .01]
-  const c = parseAmbientList<AmbientCar>(o.c, AMBIENT_CAPS.cars, [[1, AMBIENT_CAR_KIND_MAX, true, 1], pos(west, east), pos(north, south), yaw])
-  const p = parseAmbientList<AmbientPolice>(o.o, AMBIENT_CAPS.police, [[0, POLICE_FORMS.length - 1, true, 1], pos(west, east), pos(north, south), yaw])
+  const c = parseAmbientList<AmbientCar>(o.c, AMBIENT_CAPS.cars, [[1, AMBIENT_CAR_KIND_MAX, true, 1], pos(west, east), pos(north, south), yaw], map)
+  const p = parseAmbientList<AmbientPolice>(o.o, AMBIENT_CAPS.police, [[0, POLICE_FORMS.length - 1, true, 1], pos(west, east), pos(north, south), yaw], map)
   const d = parseAmbientList<AmbientPed>(o.d, AMBIENT_CAPS.peds, [pos(west, east), pos(north, south), yaw])
   return c && p && d ? {n, c, o: p, d} : null
 }
@@ -373,6 +387,32 @@ function readPreset(kind: CosmeticKind, input: unknown) {
   return v !== undefined && isCosmeticPreset(kind, v) ? v : null
 }
 
+function parseTheftTarget(raw: unknown, map?: OnlineMapId): TheftWire | null {
+  if (!map || !Array.isArray(raw) || raw.length !== 9) return null
+  const source = int(raw[0], 0, theftSourceTypes.length - 1)
+  if (source === undefined) return null
+  const dynamic = source <= 1
+  const id = int(raw[1], 0, dynamic ? 255 : 10_000_000)
+  const generation = int(raw[2], 0, dynamic ? Number.MAX_SAFE_INTEGER : 0)
+  const kind = int(raw[3], 1, vehicleKindsForMap(map).length - 1)
+  const {west, east, north, south} = boundsForMap(map)
+  const x = num(raw[4], west, east), y = num(raw[5], HEIGHT_MIN, heightCeiling(map)), z = num(raw[6], north, south)
+  const yaw = num(raw[7], -TAU * 4, TAU * 4), paint = int(raw[8], -1, 0xffffff)
+  if (id === undefined || generation === undefined || kind === undefined || x === undefined || y === undefined ||
+      z === undefined || yaw === undefined || paint === undefined) return null
+  const vehicle = vehicleKindsForMap(map)[kind]
+  if ((source === 1 && (id % 2 !== 0 || !POLICE_FORMS.slice(0, -1).some(form => form === vehicle))) ||
+      (source === 3 && vehicle !== 'Plane') || (source !== 3 && vehicle === 'Plane') ||
+      (source === 4 && vehicle !== 'Bike' && vehicle !== 'Bus' && vehicle !== 'Scooter')) return null
+  return [source, id, generation, kind, Math.round(x * 100) / 100, Math.round(y * 100) / 100, Math.round(z * 100) / 100, round(wrapAngle(yaw), .001), paint]
+}
+
+function parseTheftRecord(raw: unknown, map?: OnlineMapId): TheftRecord | null {
+  if (!isObj(raw)) return null
+  const owner = int(raw.owner, 1, 255), target = parseTheftTarget(raw.target, map)
+  return owner !== undefined && target ? {owner, target} : null
+}
+
 function parseStyle(o: Obj): StylePreset | null {
   const k = int(o.k, 0, STYLE_KINDS.length - 1)
   if (k === undefined) return null
@@ -392,7 +432,7 @@ export function parseClientMessage(raw: unknown, map?: OnlineMapId): ClientMessa
       const v = int(o.v, 0, 1e6), sid = typeof o.sid === 'string' && /^[a-f0-9]{16,64}$/.test(o.sid) ? o.sid : undefined
       if (v === undefined || sid === undefined || ('map' in o && !isOnlineMapId(o.map))) return null
       // A malformed profile token is dropped (the player simply plays without a profile).
-      return {t: 'hello', v, sid, ...(isOnlineMapId(o.map) ? {map: o.map} : {}),
+      return {t: 'hello', v, sid, ...(isOnlineMapId(o.map) ? {map: o.map, ...(o.vt === 1 ? {vt: 1 as const} : {})} : {}),
         ...(typeof o.pt === 'string' && PROFILE_TOKEN_PATTERN.test(o.pt) ? {pt: o.pt} : {})}
     }
     case 'st': {
@@ -421,6 +461,10 @@ export function parseClientMessage(raw: unknown, map?: OnlineMapId): ClientMessa
     }
     case 'coop': { const m = parseCoop(o.m); return m ? {t: 'coop', m} : null }
     case 'story': { const m = parseStory(o.m); return m ? {t: 'story', m} : null }
+    case 'theft': {
+      const request = int(o.request, 1, 2 ** 31 - 1), target = parseTheftTarget(o.target, map)
+      return request === undefined || !target ? null : {t: 'theft', request, target}
+    }
     case 'style': { const style = parseStyle(o); return style ? {t: 'style', ...style} : null }
     case 'hb': return {t: 'hb'}
     case 'bye': return {t: 'bye'}
@@ -463,7 +507,7 @@ export function parseServerMessage(raw: unknown, map?: OnlineMapId): ServerMessa
       const theme = 'theme' in o ? readPreset('theme', o.theme) : undefined
       if (theme === null) return null
       return {t: 'welcome', v, you, code, host, locked: o.locked === true, max, players, world,
-        ...(o.pf === 1 ? {pf: 1 as const} : {}), ...(theme === undefined ? {} : {theme}), ...(lobbyMap ? {map: lobbyMap} : {})}
+        ...(o.pf === 1 ? {pf: 1 as const} : {}), ...(theme === undefined ? {} : {theme}), ...(lobbyMap ? {map: lobbyMap, ...(o.vt === 1 ? {vt: 1 as const} : {})} : {})}
     }
     case 'join': { const pl = parsePlayer(o.pl, map); return pl ? {t: 'join', pl} : null }
     case 'leave': {
@@ -485,6 +529,24 @@ export function parseServerMessage(raw: unknown, map?: OnlineMapId): ServerMessa
     case 'amb': {
       const p = int(o.p, 1, 255), a = parseAmbient(o, map)
       return p === undefined || !a ? null : {t: 'amb', p, ...a}
+    }
+    case 'theft-status': return map && typeof o.enabled === 'boolean' ? {t: 'theft-status', enabled: o.enabled} : null
+    case 'theft-result': {
+      const request = int(o.request, 1, 2 ** 31 - 1)
+      if (!map || request === undefined) return null
+      if (o.claim === null) return {t: 'theft-result', request, claim: null}
+      const claim = parseTheftRecord(o.claim, map)
+      return claim ? {t: 'theft-result', request, claim} : null
+    }
+    case 'theft-claims': {
+      if (!map || !Array.isArray(o.claims) || o.claims.length > THEFT_HISTORY_PAGE) return null
+      const claims: TheftRecord[] = []
+      for (const raw of o.claims) {
+        const claim = parseTheftRecord(raw, map)
+        if (!claim) return null
+        claims.push(claim)
+      }
+      return {t: 'theft-claims', claims, ...(o.live === 1 ? {live: 1 as const} : {})}
     }
     case 'world': { const w = parseWorld(o); return w ? {t: 'world', ...w} : null }
     case 'coop': {

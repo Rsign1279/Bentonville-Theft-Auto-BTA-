@@ -7,14 +7,57 @@ const {outputFiles:[bundle]}=await build({
   stdin:{contents:`
     export {default as RAPIER} from '@dimforge/rapier3d-compat';
     export {SolidWorld} from './src/world/solidWorld';
-    export {buildReplicaAirfieldDetail,airsideBuildings} from './src/world/replicaAirfieldDetail';
+    export {buildReplicaAirfieldDetail,airsideBuildings,xnaServiceVehicles} from './src/world/replicaAirfieldDetail';
+    export {ReplicaApronParking} from './src/world/replicaApronParking';
+    export {Group} from 'three';
     export {xnaApron,replicaAirfields,ReplicaAircraftFleet,buildXnaApron} from './src/world/replicaAirfields';
-    export {AircraftCollision} from './src/systems/vehicleFlight';`,resolveDir:fileURLToPath(new URL('../',import.meta.url))},
+    export {xnaReserveStands} from './src/entities/aircraftIdentity';
+    export {AircraftCollision,VehicleFlight} from './src/systems/vehicleFlight';`,resolveDir:fileURLToPath(new URL('../',import.meta.url))},
   bundle:true,format:'esm',platform:'node',write:false,
 });
-const {RAPIER,SolidWorld,buildReplicaAirfieldDetail,airsideBuildings,xnaApron,replicaAirfields,ReplicaAircraftFleet,AircraftCollision,buildXnaApron}=
+const {RAPIER,Group,SolidWorld,buildReplicaAirfieldDetail,airsideBuildings,xnaServiceVehicles,ReplicaApronParking,
+  xnaApron,replicaAirfields,ReplicaAircraftFleet,AircraftCollision,VehicleFlight,buildXnaApron,xnaReserveStands}=
   await import('data:text/javascript;base64,'+Buffer.from(bundle.contents).toString('base64'));
 await RAPIER.init();
+
+test('the eight original road-service trucks become claimable Pickups with one collider each',()=>{
+  const {x,z,surfaceY:y}=xnaApron,solids=new SolidWorld();
+  buildReplicaAirfieldDetail(solids,x,y,z,true);
+  const world=new RAPIER.World({x:0,y:0,z:0});
+  try{
+    solids.install(world,()=>{});
+    world.step();
+    const hits=(a,b)=>world.castRay(new RAPIER.Ray({x:a,y:y+4,z:b},{x:0,y:-1,z:0}),4,true);
+    const stands=xnaServiceVehicles(x,y,z);
+    assert.equal(stands.length,8);
+    assert.equal(new Set(stands.map(stand=>stand.id)).size,8);
+    assert.ok(stands.every(stand=>stand.model==='Pickup'&&!hits(stand.x,stand.z)),'promoted stands have no baked road hull');
+    assert.ok(hits(x+29,z+68),'fixed support equipment still has its original collider');
+    const root=new Group(),colliders=new Set();
+    const parking=new ReplicaApronParking(root,{
+      addStreetFixture(size,position){const fixed={size,position};colliders.add(fixed);return fixed;},
+      removeStreetFixture(fixed){assert.ok(colliders.delete(fixed));},
+      refreshStreetFixtures(){},
+    });
+    parking.setParkedRemoved(new Set());
+    assert.equal(colliders.size,0,'The distant apron adds no fixtures to downtown physics');
+    parking.focus(x,z);
+    assert.equal(colliders.size,8);
+    const truck=stands[0];
+    assert.deepEqual(parking.nearbyParked(truck.x,truck.y,truck.z,9),truck);
+    assert.equal(truck.color,0xe2d8b0);
+    parking.setParkedRemoved(new Set([truck.id]));
+    assert.equal(colliders.size,7);
+    assert.equal(parking.findParked(truck.id),undefined);
+    parking.focus(400,-700);
+    assert.equal(colliders.size,0,'Leaving the airfield releases its collision fixtures');
+    parking.focus(x,z);
+    assert.equal(colliders.size,7,'Approaching again keeps the stolen stand empty');
+    parking.setParkedRemoved(new Set());
+    assert.deepEqual(parking.findParked(truck.id),truck);
+    assert.equal(colliders.size,8);
+  }finally{world.free();}
+});
 
 test('fictional XNA buildings and canopy are solid while the existing runway and stands remain clear',()=>{
   const solids=new SolidWorld();
@@ -66,5 +109,44 @@ test('the playable aircraft still spawn and can taxi clear of airport detail',()
       const from={x,y,z,yaw,pitch:0,roll:0},to={...from,x:x+Math.sin(yaw)*6,z:z+Math.cos(yaw)*6};
       assert.equal(sweep(plane,from,to),null);
     }
+  }finally{world.free();}
+});
+
+test('XNA reserve airframes keep stand, paint and identity through theft and takeoff',()=>{
+  const solids=new SolidWorld(),{x,z,surfaceY,bounds}=xnaApron;
+  solids.boxAt(x,surfaceY-3,z,bounds.maxX-bounds.minX,6,bounds.maxZ-bounds.minZ,0,true);
+  buildReplicaAirfieldDetail(solids,x,surfaceY,z);
+  const world=new RAPIER.World({x:0,y:-9.81,z:0}),support=new Set();
+  try{
+    solids.install(world,(collider,driveable)=>{if(driveable)support.add(collider.handle);});
+    world.step();
+    const planes=[],fleet=new ReplicaAircraftFleet(planes);
+    const sweep=new AircraftCollision(world,collider=>support.has(collider.handle),()=>planes).sweep;
+    const field={loaded:(px,pz)=>px>=bounds.minX&&px<=bounds.maxX&&pz>=bounds.minZ&&pz<=bounds.maxZ,
+      groundAt:()=>surfaceY,sweep};
+    assert.ok(fleet.suppress(2012),'a replica claim can suppress an unloaded stand');
+    fleet.refresh(field);
+    for(const {id,x:px,z:pz,yaw,color} of xnaReserveStands.slice(0,2)){
+      const vehicle=fleet.find(id);
+      assert.equal(vehicle.active,true);
+      assert.deepEqual([vehicle.x,vehicle.z,vehicle.yaw,vehicle.color],[x+px,z+pz,yaw,color]);
+    }
+    assert.equal(fleet.find(2012).active,false,'a remote aircraft does not respawn at its original stand');
+    const pilot=fleet.find(2011),start=pilot.z;
+    assert.ok(pilot.traffic&&pilot.streetOccupants===1);
+    for(let i=0;i<110;i++)fleet.taxi(1/60,field,pilot);
+    assert.ok(pilot.z<start-.7&&pilot.speed>1,'the resident pilot can taxi at a stealable pace');
+    const reserved=pilot.z;
+    for(let i=0;i<30;i++)fleet.taxi(1/60,field,pilot,v=>v===pilot);
+    assert.equal(pilot.z,reserved,'boarding choreography halts the pilot taxi');
+    const plane=fleet.find(2010),flight=new VehicleFlight();
+    plane.occupied=plane.takenFromStreet=true;
+    for(let i=0;i<125;i++)flight.step(1/60,plane,{throttle:1,brake:0,steer:0,climb:true,descend:false},field);
+    assert.ok(plane.airborne&&plane.bodyHeight>surfaceY+8,'the converted twin leaves its own stand under flight controls');
+    const moved=[plane.x,plane.z];
+    fleet.refresh(field);
+    assert.deepEqual([plane.x,plane.z],moved);
+    assert.equal(planes.filter(vehicle=>vehicle.id===plane.id).length,1);
+    assert.equal(plane.color,xnaReserveStands[0].color);
   }finally{world.free();}
 });

@@ -1,16 +1,8 @@
 import {
   BoxGeometry, BufferGeometry, Color, CylinderGeometry, Float32BufferAttribute,
-  InstancedMesh, Matrix4, MeshStandardMaterial, SphereGeometry, Vector3,
+  SphereGeometry,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-
-// The reserve stands sit east of the operational taxi route. The three
-// playable aircraft keep their original stands elsewhere on the apron.
-export const reserveStands = [
-  {x:107,z:28,yaw:2.97,scale:1.29},
-  {x:130,z:26,yaw:3.28,scale:1.12},
-  {x:155,z:27,yaw:3.06,scale:1.44},
-] as const;
 
 /** Cross section with taper, dihedral and a thinner trailing edge. */
 function flightfoil(side:number, span:number, root:number, tip:number, sweep:number){
@@ -30,8 +22,8 @@ function flightfoil(side:number, span:number, root:number, tip:number, sweep:num
   return result;
 }
 
-/** Original twin-engine apron scenery, drawn as one tinted instanced batch. */
-export function buildReplicaAirfieldParked(x:number,y:number,z:number){
+/** Original twin-engine apron airframe, now used by the driveable fleet. */
+export function createReserveAircraftGeometry(){
   const parts:BufferGeometry[]=[],color=new Color();
   const add=(piece:BufferGeometry,tint:number,sx:number,sy:number,sz:number,px:number,py:number,pz:number)=>{
     piece.scale(sx,sy,sz).translate(px,py,pz);
@@ -52,7 +44,6 @@ export function buildReplicaAirfieldParked(x:number,y:number,z:number){
     add(flightfoil(side,1.68,.99,.62,.38),0xc1c9c4,1,1,1,0,.42,-3.10);
     add(pod(),0xdad9ce,.36,.35,1.05,side*2.46,.82,.22);
     add(pod(),0x394244,.28,.275,.09,side*2.46,.82,1.23);
-    add(new BoxGeometry(),0x424747,.044,.68,.040,side*2.46,.83,1.33);
     add(new BoxGeometry(),side===-1?0xb34339:0x529d69,.14,.085,.18,side*5.1,.88,-.88);
     add(new BoxGeometry(),0x626b6a,.095,.36,.085,side*.86,.35,-.28);
     add(new CylinderGeometry(.17,.17,.105,10).rotateZ(Math.PI*.5),0x293131,1,1,1,side*.87,.19,-.28);
@@ -65,16 +56,5 @@ export function buildReplicaAirfieldParked(x:number,y:number,z:number){
   add(new CylinderGeometry(.13,.13,.08,10).rotateZ(Math.PI*.5),0x273135,1,1,1,0,.15,2.60);
   const airframe=mergeGeometries(parts);
   for(const piece of parts)piece.dispose();
-  const surface=new MeshStandardMaterial({vertexColors:true,roughness:.43,metalness:.12});
-  const planes=new InstancedMesh(airframe,surface,reserveStands.length),matrix=new Matrix4();
-  const scale=new Vector3();
-  planes.name='Original parked reserve aircraft';
-  planes.castShadow=true;
-  planes.receiveShadow=true;
-  for(const [index,stand] of reserveStands.entries()){
-    matrix.makeRotationY(stand.yaw).scale(scale.setScalar(stand.scale)).setPosition(x+stand.x,y+.02,z+stand.z);
-    planes.setMatrixAt(index,matrix);
-    planes.setColorAt(index,color.setHex([0xfffafa,0xcde0e5,0xe5e1cb][index]));
-  }
-  return planes;
+  return airframe;
 }

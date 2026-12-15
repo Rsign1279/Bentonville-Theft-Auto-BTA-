@@ -15,7 +15,8 @@ export type ParkedBodyKind=typeof variants[number];
 type BodyKind=ParkedBodyKind;
 const clusterSide=46;
 const closeCurbRange=16,closeCurbHold=19;
-export type ParkedAppearance=Pick<ParkedActor,'id'|'x'|'y'|'z'|'yaw'|'color'>;
+export type ParkedAppearance=Pick<ParkedActor,'id'|'x'|'y'|'z'|'yaw'|'color'> &
+  Partial<Pick<ParkedActor,'slices'|'model'|'appearanceSeed'>>;
 type GroundSupport=(x:number,z:number,ceiling:number)=>number|undefined;
 
 /**
@@ -40,6 +41,11 @@ export function parkedPaintFor(id:number,surveyColor:number){
   if(hash01(id,5)<.34)return surveyColor;
   for(const [color,weight] of parkedPaintPalette){pick-=weight;if(pick<0)return color}
   return parkedPaintPalette[0][0];
+}
+
+/** A surveyed prop keeps its archived paint even when the detail proxy replaces it. */
+export function parkedAppearancePaint(actor:ParkedAppearance){
+  return actor.slices?.length||actor.model ? actor.color : parkedPaintFor(actor.appearanceSeed??actor.id,actor.color);
 }
 
 let richArtTier=false;
@@ -67,7 +73,7 @@ function archLiner(side:number,center:number,axle:number){
 
 function shapeFor(kind:BodyKind){return bodyStyles[kind==='Pickup'?'Wagon':kind]}
 
-function parkedKind(id:number):BodyKind{
+export function parkedKindFor(id:number):BodyKind{
   const body=streetBodies[(id*7+Math.floor(id/9))%streetBodies.length];
   // Keep most of the original mix. Replace a consistent share of wagons and
   // sports saloons with short-cab utility trucks and lower two-door cars.
@@ -76,12 +82,14 @@ function parkedKind(id:number):BodyKind{
   return body;
 }
 
+export const parkedModelFor=(actor:ParkedAppearance)=>actor.model??parkedKindFor(actor.appearanceSeed??actor.id);
+
 const leasedBodies=new WeakMap<Vehicle,BodyKind>();
 
 /** The active lease can reuse the stationary body without changing its chassis. */
-export function setParkedVehicleBody(vehicle:Vehicle,id?:number){
+export function setParkedVehicleBody(vehicle:Vehicle,id?:number,model?:BodyKind){
   if(id===undefined)leasedBodies.delete(vehicle);
-  else leasedBodies.set(vehicle,parkedKind(id));
+  else leasedBodies.set(vehicle,model??parkedKindFor(id));
 }
 
 export const parkedVehicleBody=(vehicle:Vehicle)=>leasedBodies.get(vehicle);
@@ -442,7 +450,7 @@ export class ReplicaParkedArtwork<T extends ParkedAppearance=ParkedActor> {
   private readonly curbBounds=new Sphere(new Vector3(),2.25);
   private readonly shadows: ReturnType<typeof contactShadows>;
   private readonly grounded=new Map<number,Matrix4>();
-  private absent?:ReadonlyMap<number,unknown>;
+  private absent?:Pick<ReadonlySet<number>,'has'>;
   private closeActor?:ParkedAppearance;
   private closeMesh?:InstancedMesh;
 
@@ -451,10 +459,11 @@ export class ReplicaParkedArtwork<T extends ParkedAppearance=ParkedActor> {
     const buckets=new Map<string,{actors:ParkedAppearance[];kind:BodyKind}>();
     for(const actor of actors){
       if(support){
-        const pose=parkedGroundPose(actor,1.72+(actor.id%5)*.026,4.12+(actor.id%4)*.062,support);
+        const seed=actor.appearanceSeed??actor.id;
+        const pose=parkedGroundPose(actor,1.72+(seed%5)*.026,4.12+(seed%4)*.062,support);
         if(pose)this.grounded.set(actor.id,pose);
       }
-      const kind=parkedKind(actor.id);
+      const kind=parkedModelFor(actor);
       const key=`${kind}:${Math.floor(actor.x/clusterSide)}:${Math.floor(actor.z/clusterSide)}`;
       const bucket=buckets.get(key)??{actors:[],kind};
       bucket.actors.push(actor);
@@ -484,7 +493,7 @@ export class ReplicaParkedArtwork<T extends ParkedAppearance=ParkedActor> {
     this.root.add(new Group().add(this.shadows));
   }
 
-  update(absent:ReadonlyMap<number,unknown>,visible:boolean){
+  update(absent:Pick<ReadonlySet<number>,'has'>,visible:boolean){
     this.absent=absent;
     this.root.visible=visible;
     if(!visible)return;
@@ -496,9 +505,10 @@ export class ReplicaParkedArtwork<T extends ParkedAppearance=ParkedActor> {
       let count=0;
       for(const actor of actors){
         if(absent.has(actor.id))continue;
-        const length=4.12+(actor.id%4)*.062;
-        const height=((kind==='Wagon'||kind==='Pickup')?.98:1.01)*(.95+(actor.id*13%7)*.0167);
-        const width=1.72+(actor.id%5)*.026;
+        const seed=actor.appearanceSeed??actor.id;
+        const length=actor.model?shape.length:4.12+(seed%4)*.062;
+        const height=actor.model?1:((kind==='Wagon'||kind==='Pickup')?.98:1.01)*(.95+(seed*13%7)*.0167);
+        const width=actor.model?shape.width:1.72+(seed%5)*.026;
         const parked=this.grounded.get(actor.id);
         if(parked)this.matrix.copy(parked);
         else this.matrix.makeRotationY(actor.yaw).setPosition(actor.x,actor.y-.014,actor.z);
@@ -509,7 +519,7 @@ export class ReplicaParkedArtwork<T extends ParkedAppearance=ParkedActor> {
         const index=close?0:count++;
         if(close)close.count=1;
         body.setMatrixAt(index,this.matrix);
-        this.tint.setHex(parkedPaintFor(actor.id,actor.color));
+        this.tint.setHex(parkedAppearancePaint(actor));
         body.setColorAt(index,this.tint);
         if(parked)this.matrix.copy(parked);
         else this.matrix.makeRotationY(actor.yaw);
@@ -559,7 +569,7 @@ export class ReplicaParkedArtwork<T extends ParkedAppearance=ParkedActor> {
         if(Math.abs(dy)>6||absent.has(actor.id))continue;
         const distance=(x-actor.x)**2+dy**2+(z-actor.z)**2;
         if(distance>=closeCurbHold**2||
-          !detailedShells.get(parkedKind(actor.id))?.buildClose)continue;
+          !detailedShells.get(parkedModelFor(actor))?.buildClose)continue;
         this.curbBounds.center.set(actor.x,actor.y+.79,actor.z);
         if(frustum&&!frustum.intersectsSphere(this.curbBounds))continue;
         if(actor===this.closeActor)heldDistance=distance;
@@ -571,7 +581,7 @@ export class ReplicaParkedArtwork<T extends ParkedAppearance=ParkedActor> {
       if(this.closeActor&&heldDistance<closeCurbHold**2&&(!nearest||heldDistance<=nearestDistance*1.22))
         nearest=this.closeActor;
     }
-    const entry=nearest&&detailedShells.get(parkedKind(nearest.id));
+    const entry=nearest&&detailedShells.get(parkedModelFor(nearest));
     if(nearest===this.closeActor&&(!nearest||entry?.close===this.closeMesh?.geometry))return;
     this.closeActor=nearest;
     if(entry){

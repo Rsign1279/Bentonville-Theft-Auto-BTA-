@@ -6,9 +6,11 @@ import {vehicleConditionPercent, type FleetTelemetry} from '../systems/regionalF
 const makes = {
   Courier: 'Prairie Forge',
   Wagon: 'Prairie Forge',
+  Pickup: 'Prairie Forge',
   Sprint: 'Switchgrass',
   GT: 'Switchgrass',
   Patrol: 'Prairie Forge',
+  Bus: 'Walton Link',
   Bike: 'Briarwheel',
   Plane: 'Blue Kestrel',
 } as const
@@ -53,7 +55,7 @@ export function readVehicleTelemetry(vehicle: Pick<Vehicle, 'kind' | 'speed' | '
   const bike = kind === 'Bike'
   const scooter = bike && vehicle.scooter
   const make = scooter ? 'Mossline' : makes[kind]
-  const model = scooter ? 'Skipper' : kind==='Plane'?'Courier Wing':kind
+  const model = scooter ? 'Skipper' : kind==='Plane'?'Courier Wing':kind==='Bus'?'Shuttle':kind
   const speed = Number.isFinite(vehicle.speed) ? vehicle.speed : 0
   const bodyCondition = vehicleConditionPercent(vehicle.damage)
   const profile = kind==='Plane'?{top:58,acceleration:14,grip:.92,braking:28}:scooter ? scooterDriveProfile : bike ? bikeDriveProfile : nominalDriveProfile(kind)

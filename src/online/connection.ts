@@ -24,6 +24,7 @@ export type ConnectionOptions = {
   url: string
   sid: string
   map?: OnlineMapId
+  vehicleTheft?: boolean
   /** Optional anonymous profile token, read at every hello (so a deleted profile is not sent on
    * a reconnect). Sent only when it is well formed. */
   profileToken?: () => string | null | undefined
@@ -144,7 +145,7 @@ export class Connection {
     let pt: string | null | undefined
     try { pt = this.options.profileToken?.() } catch { pt = null }
     const {map, sid} = this.options
-    return {t: 'hello', v: protocolForMap(map), sid, ...(map ? {map} : {}),
+    return {t: 'hello', v: protocolForMap(map), sid, ...(map ? {map, ...(this.options.vehicleTheft ? {vt: 1 as const} : {})} : {}),
       ...(typeof pt === 'string' && PROFILE_TOKEN_PATTERN.test(pt) ? {pt} : {})}
   }
 

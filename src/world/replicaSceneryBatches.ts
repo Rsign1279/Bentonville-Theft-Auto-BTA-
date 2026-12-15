@@ -260,14 +260,20 @@ export class ReplicaFlatDraws {
           draw.mesh.visible = false;
           continue;
         }
-        for (const source of draw.sources) {
+        let retained = 0, firstChange = draw.sources.length;
+        for (let i = 0; i < draw.sources.length; i++) {
+          const source = draw.sources[i];
           const {mesh} = source;
           const {index, drawRange} = mesh.geometry;
           const visible = mesh.visible && mesh.material.visible && (!mesh.frustumCulled || view.intersectsObject(mesh));
           const start = visible ? drawRange.start : 0;
           const end = visible && index ? Math.min(index.count, start + drawRange.count) : 0;
           const version = index?.version ?? -1;
-          if (index === source.index && version === source.version && start === source.start && end === source.end) continue;
+          if (index === source.index && version === source.version && start === source.start && end === source.end) {
+            if (firstChange === draw.sources.length) retained += end - start;
+            continue;
+          }
+          firstChange = Math.min(firstChange, i);
           source.index = index ?? undefined;
           source.version = version;
           source.start = start;
@@ -277,17 +283,23 @@ export class ReplicaFlatDraws {
         if (!changed) continue;
         const packed = draw.mesh.geometry.index!;
         const indices = packed.array;
-        let count = 0;
-        for (const {index, start, end, offset} of draw.sources) {
+        let count = retained, firstWrite = -1, lastWrite = -1;
+        for (let source = firstChange; source < draw.sources.length; source++) {
+          const {index, start, end, offset} = draw.sources[source];
           if (!index) continue;
           const faces = index.array;
-          for (let i = start; i < end; i++) indices[count++] = faces[i] + offset;
+          for (let i = start; i < end; i++, count++) {
+            const face = faces[i] + offset;
+            if (indices[count] === face) continue;
+            indices[count] = face;
+            if (firstWrite < 0) firstWrite = count;
+            lastWrite = count;
+          }
         }
         draw.mesh.visible = count > 0;
         draw.mesh.geometry.setDrawRange(0, count);
-        if (count) {
-          packed.clearUpdateRanges();
-          packed.addUpdateRange(0, count);
+        if (firstWrite >= 0) {
+          packed.addUpdateRange(firstWrite, lastWrite - firstWrite + 1);
           packed.needsUpdate = true;
         }
       }

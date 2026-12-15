@@ -234,3 +234,9 @@ Parity stages A, B and S passed 17, 48 and 8 assertions respectively. The spawn 
 ## Pass 13 verification
 
 Production-style builds of `7d1364f` passed stages A, B and S with 17, 48 and 8 checks. Spawn clearance passed 57 assertions across 30 cases, including a real invite join at the guest’s saved floor. The preset verifier passed six checks covering gameplay floors and door access across High → Low → High. The replica lobby, ambient sync, co-op, and lobby UI browser suites passed 8, 15, 10 and 6 checks. The original-map online verifier passed 71 checks. The expanded facade, foliage and street art use the existing archive collision and navigation. [Full Pass 13 checks and scope](REPLICA-REALISM-PASS-13.md#build-and-verification)
+
+## Vehicle theft verification
+
+Replica parity stages A, B and S passed 17, 48 and 8 checks. The 30-case spawn sweep passed 57 checks, including a real invite join and the guest's saved floor. The Detour browser scripts passed 15 opening and 17 campaign checks. Replica lobby, ambient sync, co-op Detour and lobby UI passed 8, 15, 10 and 6 checks. The original-map online browser verifier passed 71 checks. The static checks verified the release archive, 19,367 entrances, 233 surveyed parked vehicles, 55 grounded Detour anchors and all nine Side Jobs.
+
+The vehicle theft verifier adds real input coverage for a stopped Courier from the left, a slow Wagon from the right, driver and passenger exit, a protected frontage, both break-in choices, and two stolen aircraft in flight. The separate two-browser race checks that one player wins the same parked source and neither client can take a duplicate. [Theft controls, test scope and performance](VEHICLE-THEFT.md) · [Gameplay gallery](../gallery/steal-anything/)

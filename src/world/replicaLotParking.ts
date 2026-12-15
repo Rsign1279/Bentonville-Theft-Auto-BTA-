@@ -6,7 +6,7 @@ import { mappedParkingAisles } from './replicaParkingAislesData';
 
 type Point={x:number;z:number};
 type Span={a:XZ;b:XZ};
-type Stall=Point&{yaw:number;id:number};
+type Stall=Point&{yaw:number;id:number;appearanceSeed?:number};
 export type ParkingPlan={key:number;slots:readonly Stall[];bounds:readonly [number,number,number,number]};
 export const lotCarFootprint={x:2.04,y:1.49,z:4.60};
 const limit=24;
@@ -46,7 +46,9 @@ function parkingPlans(){
   const append=(slots:Stall[])=>{
     if(!slots.length)return;
     const key=assembled.length,x=slots.map(p=>p.x),z=slots.map(p=>p.z);
-    assembled.push({key,slots:slots.map((p,i)=>({...p,id:1_000_000+key*512+i})),
+    // Some mapped lots exceed 512 planned stalls. Keep appearance keys from
+    // the original artwork while giving each position its own claim/save id.
+    assembled.push({key,slots:slots.map((p,i)=>({...p,id:1_000_000+key*2048+i,appearanceSeed:key*512+i+1_000_000})),
       bounds:[Math.min(...x),Math.min(...z),Math.max(...x),Math.max(...z)]});
   };
   for(const segment of aisles){
@@ -124,7 +126,7 @@ export function placeLotVehicles(plan:ParkingPlan,focus:Point,nav:Navigation,occ
       nearAisles.every(aisle=>distance(p,aisle)>2.95)&&
       doors.every(({point,width})=>Math.hypot(p.x-point[0],p.z-point[2])>width+2.0)&&
       Math.abs(groundAt(p.x,p.z)-y)<.18&&clearAt(p.x,p.z)))continue;
-    parked.push({...slot,y,color:paints[(slot.id+2*plan.key)%paints.length]});
+    parked.push({...slot,y,color:paints[((slot.appearanceSeed??slot.id)+2*plan.key)%paints.length]});
   }
   return parked;
 }

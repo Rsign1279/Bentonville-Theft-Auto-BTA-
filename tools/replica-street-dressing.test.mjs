@@ -7,7 +7,7 @@ import {BufferGeometry, Float32BufferAttribute, Group, Matrix4, Mesh, MeshStanda
   PerspectiveCamera, PlaneGeometry, Scene, ShaderLib, Vector3} from 'three';
 
 const entries = ['replicaStreetDressing','replicaStreetFurnitureArt','replicaStreetAprons','replicaMarketParking',
-  'replicaPublicRealm','replicaCorridorFacades','replicaLighting'];
+  'replicaPublicRealm','replicaCorridorFacades','replicaLighting','replicaLotParking'];
 const {outputFiles:[bundle]} = await build({
   stdin:{contents:entries.map(path=>`export * from './src/world/${path}'`).join(';'),
     resolveDir:fileURLToPath(new URL('..',import.meta.url))},
@@ -18,7 +18,7 @@ const {outputFiles:[bundle]} = await build({
 });
 const {replicaStreetDressingSites,ReplicaStreetDressing,replicaFurnitureGeometry,replicaDressingKinds,replicaDressingSizes,replicaApronGeometry,
   replicaMarketParking,replicaMarketFrontage,marketVehicleWidth,marketVehicleLength,replicaPublicRealm,replicaPublicRealmMesh,
-  buildReplicaCorridorFacades,replicaNightLighting,setReplicaNightLighting}=
+  buildReplicaCorridorFacades,replicaNightLighting,setReplicaNightLighting,nearbyParkingPlans}=
   await import('data:text/javascript;base64,'+Buffer.from(bundle.contents).toString('base64'));
 
 const tile={id:'0_0',i:0,j:0};
@@ -28,6 +28,13 @@ const sidewalk={id:21,way:22,a:[6,27],b:[239,27],width:1.5,kind:'sidewalk'};
 const crossing={id:22,way:23,a:[130,18],b:[130,31],width:1.3,kind:'crossing'};
 const neighborhood={...partial,sidewalks:[sidewalk,crossing],doors:[{point:[27,5,28],width:1.7}],controls:[{at:[99,26]}]};
 const dist=(p,x,z)=>Math.hypot(x-p.x,z-p.z);
+
+test('mapped lots give every planned stall a distinct claim ID, including large lots',()=>{
+  const plans=nearbyParkingPlans({x:0,z:0},Infinity),slots=plans.flatMap(plan=>plan.slots);
+  assert.ok(plans.some(plan=>plan.slots.length>512),'this catalog spans larger lots');
+  assert.equal(new Set(slots.map(slot=>slot.id)).size,slots.length);
+  assert.ok(slots.every(slot=>slot.id>=1_000_000&&slot.id<10_000_000));
+});
 
 test('original decorative fixtures are complete indexed geometries with finite height and bounded cost',()=>{
   for(const kind of replicaDressingKinds){
@@ -207,9 +214,28 @@ test('documented 8th Street lot fills only clear stalls and unloads its collider
   const parked=[...contacts].filter(({size})=>size.x===marketVehicleWidth&&size.z===marketVehicleLength);
   assert.equal(parked.length,actors.length,'each rendered vehicle owns a fixed query collider');
   for(const {position} of parked)assert.ok(actors.some(actor=>dist(actor,position.x,position.z)<.001));
+  const taken=actors[0];
+  assert.equal(dressing.nearbyParked(taken.x,taken.y,taken.z,3.25**2)?.id,taken.id);
+  assert.equal(dressing.findParked(taken.id)?.id,taken.id);
+  dressing.setParkedRemoved(new Set([taken.id]));
+  assert.equal(dressing.findParked(taken.id),undefined);
+  assert.ok(![...contacts].some(({position})=>dist(taken,position.x,position.z)<.001));
+  const matrix=new Matrix4(),position=new Vector3();
+  const art=scene.getObjectByName('8th Street Market stationary vehicles');
+  for(const batch of art.children.filter(entry=>entry.isInstancedMesh&&entry.visible)){
+    for(let index=0;index<batch.count;index++){
+      batch.getMatrixAt(index,matrix);
+      position.setFromMatrixPosition(matrix);
+      assert.ok(dist(taken,position.x,position.z)>.001,'Taken cars leave the static art batch');
+    }
+  }
   dressing.update(eye,0,blocked);
   assert.equal(contacts.size,0);
   assert.equal(scene.children.length,0);
+  dressing.update(eye,3,blocked);
+  assert.equal(dressing.findParked(taken.id),undefined,'The receipt survives a graphics preset round trip');
+  dressing.setParkedRemoved(new Set());
+  assert.equal(dressing.findParked(taken.id)?.id,taken.id);
   dressing.dispose();
 });
 

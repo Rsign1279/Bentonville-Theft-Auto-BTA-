@@ -3,13 +3,15 @@ import {BufferGeometry, Float32BufferAttribute} from 'three';
 export const bodyStyles = {
   Courier: {width: 1.98, length: 4.35, roof: 1.54, belt: .97, front: .48, rear: -.85, screen: 1.01, deck: -1.57},
   Wagon: {width: 2.04, length: 4.55, roof: 1.68, belt: 1.02, front: .52, rear: -1.63, screen: 1.04, deck: -2.03},
+  Pickup: {width: 2.04, length: 4.55, roof: 1.68, belt: 1.02, front: .52, rear: -.50, screen: 1.04, deck: -.73},
   Sprint: {width: 1.97, length: 4.25, roof: 1.39, belt: .90, front: .45, rear: -.75, screen: 1.01, deck: -1.53},
   GT: {width: 2.02, length: 4.40, roof: 1.37, belt: .89, front: .20, rear: -.91, screen: .88, deck: -1.65},
   Patrol: {width: 2.02, length: 4.42, roof: 1.56, belt: .98, front: .48, rear: -.94, screen: 1.00, deck: -1.58},
+  Bus: {width: 2.70, length: 8.44, roof: 2.82, belt: 1.82, front: 3.34, rear: -3.92, screen: 4.07, deck: -4.07},
 } as const;
 
 export const vehicleShellKinds = ['Courier', 'Wagon', 'Sprint', 'GT', 'Patrol'] as const;
-export type VehicleShellKind = typeof vehicleShellKinds[number];
+export type VehicleShellKind = typeof vehicleShellKinds[number] | 'Pickup';
 
 type Point = readonly [x:number, y:number, z:number];
 type Surface = (u:number, v:number) => Point;
@@ -19,6 +21,7 @@ const smooth = (t:number) => {const u=clampUnit(t); return u*u*(3-2*u);};
 const hood = {
   Courier:{nose:.123, tail:.062, flare:.018, camber:.084, roofWidth:.79, rearShoulder:.86},
   Wagon:{nose:.103, tail:.025, flare:.008, camber:.059, roofWidth:.81, rearShoulder:.91},
+  Pickup:{nose:.103, tail:.025, flare:.008, camber:.059, roofWidth:.81, rearShoulder:.91},
   Sprint:{nose:.130, tail:.055, flare:.005, camber:.117, roofWidth:.79, rearShoulder:.90},
   GT:{nose:.148, tail:.067, flare:.015, camber:.130, roofWidth:.77, rearShoulder:.93},
   Patrol:{nose:.124, tail:.060, flare:.010, camber:.077, roofWidth:.80, rearShoulder:.88},
@@ -225,6 +228,7 @@ function cabin(mesh: ShellMesh, kind:VehicleShellKind, compact=false, curb=false
 
 /** A single bounded trim-and-body batch per model; all coordinates are in vehicle-local metres. */
 export function createVehicleShell(kind:VehicleShellKind) {
+  if(kind==='Pickup')return createSmoothPickupShell();
   const mesh=new ShellMesh();
   body(mesh,kind);
   cabin(mesh,kind);
@@ -234,6 +238,7 @@ export function createVehicleShell(kind:VehicleShellKind) {
 // Reuse the original proportions at the software distances, with fewer side
 // sections and recessed glazing panels. Lamps and moving wheels remain separate.
 export function createCompactVehicleShell(kind:VehicleShellKind) {
+  if(kind==='Pickup')return createCompactPickupShell(false);
   const mesh=new ShellMesh();
   body(mesh,kind,true);
   cabin(mesh,kind,true);

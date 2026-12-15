@@ -8,6 +8,7 @@ import {skyReflective} from '../core/skyEnvironment';
 import {pedGarmentGeometry,pedHairGeometry,pedHeadGeometry,pedLimbGeometry,pedShoeGeometry,pedTorsoGeometry} from './pedestrianGeometry';
 import {createCompactVehicleShell,createVehicleShell,vehicleShellKinds,type VehicleShellKind} from './vehicleShells';
 import {createAircraftGeometry,type AirframeLevel} from './aircraftGeometry';
+import {createReserveAircraftGeometry} from './reserveAircraftGeometry';
 import type {SkinnedActorsHook,VehicleBodiesHook} from '../core/realismHooks';
 type Shape='box'|'cloth'|'shell'|'round'|'wheel'|'roadWheel'|'ring'|'lamp'|'coachwork'|'glass'|'sleeve'|
   'pedHead'|'pedTorso'|'pedHair'|'pedLimb'|'pedShoe';
@@ -357,6 +358,7 @@ export class Models {
   private readonly airframes=new Map<AirframeLevel,PartBatch>();
   private readonly compactRoadBodies=new Map<VehicleShellKind,PartBatch>();
   private airframeMaterial?:T.Material;
+  private reserveAirframes?:PartBatch;
   private compactRoadMaterial?:T.Material;
   private boxEye?:T.Vector3;
   private actorDetail?:ActorDetailFrame;
@@ -542,6 +544,15 @@ export class Models {
     this.mx.copy(this.root.matrix);
     this.writePart(modeled,tint);
     return level;
+  }
+  reserveAirframe(tint:number,scale:number){
+    const modeled=this.reserveAirframes??=this.transportBatch(createReserveAircraftGeometry(),
+      actorMaterial(this.software?new T.MeshLambertMaterial({vertexColors:true}):
+        new T.MeshStandardMaterial({vertexColors:true,roughness:.43,metalness:.12})),8,'Reserve twin-engine airframe');
+    if(modeled.mesh.geometry.instanceCount>=modeled.transforms.count)return false;
+    this.mx.copy(this.root.matrix).scale(this.direction.setScalar(scale));
+    this.writePart(modeled,tint);
+    return true;
   }
   private prepareCompactRoadBody(kind:VehicleShellKind){
     let modeled=this.compactRoadBodies.get(kind);

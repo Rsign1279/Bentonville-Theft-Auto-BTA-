@@ -594,10 +594,17 @@ export class ImpactCues implements ImpactCuesHook {
   }
 
   glowHit(ped:Ped,yaw:number){
-    const vx=Math.sin(yaw)*5.6,vz=Math.cos(yaw)*5.6,strength=.36;
+    this.daze(ped,Math.sin(yaw)*5.6,Math.cos(yaw)*5.6,.36,2.95);
+  }
+
+  driverPulled(ped:Ped,awayX:number,awayZ:number){
+    this.daze(ped,awayX*3.2,awayZ*3.2,.23,2.55);
+  }
+
+  private daze(ped:Ped,vx:number,vz:number,strength:number,stun:number){
     const event:ImpactEvent={x:ped.x,y:ped.y+.8,z:ped.z,vx,vz,strength};
     const body=new StruckBody(ped,null,this.world,event);
-    ped.stun=2.95;
+    ped.stun=stun;
     ped.streetFall=0;
     ped.impact=body;
     this.bodies.push(body);

@@ -6,9 +6,11 @@ type VehicleShape = Pick<Vehicle, 'kind' | 'x' | 'z' | 'yaw' | 'bodyHeight'>;
 const hulls: Readonly<Record<string, readonly [halfWidth: number, halfLength: number]>> = {
   Courier: [1.01, 2.175],
   Wagon: [1.03, 2.275],
+  Pickup: [1.03, 2.275],
   Sprint: [.99, 2.125],
   GT: [1.025, 2.20],
   Patrol: [1.02, 2.21],
+  Bus: [1.36, 4.22],
   Bike: [.39, .99],
 };
 const separated = .008;
@@ -22,7 +24,8 @@ export function sweepPassiveVehicle(car: VehicleShape, toX: number, toZ: number,
   if (Math.abs(car.bodyHeight - other.bodyHeight) > 1.65) return limit;
   const dx = toX - car.x, dz = toZ - car.z;
   const rx = other.x - car.x, rz = other.z - car.z;
-  if (Math.abs(rx) > 5.4 + Math.abs(dx) || Math.abs(rz) > 5.4 + Math.abs(dz)) return limit;
+  const reach = car.kind === 'Bus' || other.kind === 'Bus' ? 9.2 : 5.4;
+  if (Math.abs(rx) > reach + Math.abs(dx) || Math.abs(rz) > reach + Math.abs(dz)) return limit;
 
   const [halfW, halfL] = halfExtents(car.kind);
   const [otherW, otherL] = halfExtents(other.kind);

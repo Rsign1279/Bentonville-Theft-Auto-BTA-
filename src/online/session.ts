@@ -11,6 +11,7 @@ import {
   type StoryPose, type StoryWire, type StyleFailure, type WorldState,
 } from './protocol'
 import {RATE, bucket, take} from './tokenBucket'
+import type {TheftWire} from './theft'
 
 export type RemotePlayer = {
   p: number; name: string; k: number; a: number; l: number; av: number; paint: number; decal: number; b: number
@@ -24,6 +25,7 @@ export type SessionEvents = {
   world(world: WorldState): void
   coop(from: number, message: CoopWire): void
   ambient?(snapshot: AmbientSnapshot): void
+  theft?(message: Extract<ServerMessage, {t: 'theft-result' | 'theft-claims' | 'theft-status'}>): void
   story?(message: Extract<ServerMessage, {t: 'story'}>): void
   style?(pid: number, kind: CosmeticKind, preset: number, failure?: StyleFailure): void
   welcomed?(): void
@@ -102,6 +104,7 @@ export class OnlineSession {
   sendHz = SEND_HZ
   /** True when the server recognised this browser's anonymous profile (welcome.pf). */
   profile = false
+  theftSupported = false
   theme = 0
   paint = 0
   decal = 0
@@ -155,6 +158,7 @@ export class OnlineSession {
       case 'welcome':
         this.code = m.code; this.you = m.you; this.host = m.host; this.locked = m.locked; this.max = m.max
         this.profile = m.pf === 1
+        this.theftSupported = m.vt === 1
         this.theme = m.theme ?? 0; this.paint = this.decal = 0
         // A fresh record starts at full rate; the server follows up with `pace` if it differs.
         this.sendHz = SEND_HZ
@@ -210,6 +214,11 @@ export class OnlineSession {
         this.events.ambient?.(snapshot)
         return
       }
+      case 'theft-result':
+      case 'theft-status':
+      case 'theft-claims':
+        if (this.theftSupported) this.events.theft?.(m)
+        return
       case 'world': this.events.world({h: m.h, rw: m.rw}); return
       case 'coop': this.events.coop(m.p, m.m); return
       case 'story': this.events.story?.(m); return
@@ -312,6 +321,9 @@ export class OnlineSession {
     if (!this.conn.send({t: 'amb', ...build(n)})) return false
     this.ambientSent++
     return true
+  }
+  sendTheft(request: number, target: TheftWire) {
+    return this.theftSupported && this.conn.send({t: 'theft', request, target})
   }
   sendCoop(m: CoopWire) { return this.conn.send({t: 'coop', m}) }
   sendStory(m: StoryWire) { return this.conn.send({t: 'story', m}) }
