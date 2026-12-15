@@ -16,6 +16,30 @@ const clusterSide=46;
 export type ParkedAppearance=Pick<ParkedActor,'id'|'x'|'y'|'z'|'yaw'|'color'>;
 type GroundSupport=(x:number,z:number,ceiling:number)=>number|undefined;
 
+/**
+ * Everyday showroom paints with a weighted share, so a street reads as white, silver, black and grey
+ * mostly, with blue, red, green, tan and the odd bright car. Deterministic by id; the survey's five
+ * paints (white, silver, graphite, blue, red) only seed which family a car belongs to.
+ */
+export const parkedPaintPalette:readonly (readonly [color:number,weight:number])[]=[
+  [0xf2f1ea,15],[0xc9ccce,13],[0x9aa1a6,9],[0x2c3034,12],[0x111316,8],[0x44484d,7],
+  [0x23406f,6],[0x4f7fb8,4],[0x8e1f27,6],[0xc23b2b,4],[0x1f4a37,4],[0x5a6d4a,2],
+  [0xb69a72,3],[0x6b4a38,2],[0xd7a22a,2],[0xde6a22,1.5],[0x3b8f93,2],[0x6a2a4a,1.5],
+];
+const paletteTotal=parkedPaintPalette.reduce((sum,[,w])=>sum+w,0);
+const hash01=(id:number,salt:number)=>{
+  let h=Math.imul((id|0)^Math.imul(salt,0x9e3779b1),0x85ebca6b);
+  h^=h>>>13;h=Math.imul(h,0xc2b2ae35);h^=h>>>16;
+  return (h>>>0)/4294967296;
+};
+export function parkedPaintFor(id:number,surveyColor:number){
+  let pick=hash01(id,3)*paletteTotal;
+  // About a third keep the surveyed hue's family so the archive is still recognisable.
+  if(hash01(id,5)<.34)return surveyColor;
+  for(const [color,weight] of parkedPaintPalette){pick-=weight;if(pick<0)return color}
+  return parkedPaintPalette[0][0];
+}
+
 function shapeFor(kind:BodyKind){return bodyStyles[kind==='Pickup'?'Wagon':kind]}
 
 function parkedKind(id:number):BodyKind{
@@ -101,6 +125,19 @@ export function parkedCarGeometry(kind:BodyKind,detailed=true){
     box(width*.805,.139,.079,0,belt+.071,-2.14,0);
     if(detailed)for(const x of [-.49,-.29,-.10,.10,.29,.49])box(.031,.007,1.235,x,belt+.061,-1.44,2);
   }
+  // Bumper valances: a dark lower fascia front and rear reads as a separate bumper bar under the
+  // painted body, and a body-coloured lip breaks the rear profile (spoiler / hatch / ducktail).
+  box(width*.80,.115,.075,0,belt-.50,fascia(0,true)-.012,8);
+  box(width*.84,.125,.085,0,belt-.49,fascia(0,false)+.004,8);
+  if(!pickup)box(.62,.032,.02,0,belt-.02,style.deck+.02,6);
+  if(kind==='Sprint'||kind==='GT')box(width*.64,.04,.20,0,belt+(kind==='GT'?.075:.055),style.deck+.10,0);
+  if(kind==='Wagon'||kind==='Courier')box(width*.58,.045,.16,0,style.roof-.075,style.rear+.07,0);
+  if(pickup){
+    // Tailgate: a dark handle recess, a stamped midline and a chrome step bumper under it.
+    box(.30,.045,.03,0,belt+.07,-2.20,9);
+    box(width*.70,.014,.012,0,belt+.02,-2.185,9);
+    box(width*.80,.085,.105,0,belt-.30,-2.20,3);
+  }
   for(const side of [-1,1]){
     const turn=side*.13;
     const lensX=side*corner;
@@ -155,7 +192,7 @@ function parkedFinish(){
   const material=new MeshPhysicalMaterial({color:0xffffff,roughness:.33,metalness:.18,
     clearcoat:.68,clearcoatRoughness:.13,envMapIntensity:.55});
   material.name='Replica parked coachwork, glazing and lamps';
-  material.customProgramCacheKey=()=> 'replica-parked-finish-v6';
+  material.customProgramCacheKey=()=> 'replica-parked-finish-v7';
   material.onBeforeCompile=shader=>{
     shader.uniforms.parkedSunDirection=sunState.direction;
     shader.uniforms.parkedSunColor=sunState.color;
@@ -204,6 +241,18 @@ function parkedFinish(){
         float parkedFlare = (1.0 - smoothstep(.50,.60,parkedArch)) * parkedSide * parkedPaint;
         diffuseColor.rgb *= (1.0 - .47*parkedJoint - .13*parkedRocker*parkedPaint) * (1.0 - .62*parkedFlare);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.012,.012,.014), parkedWell);
+        #ifdef USE_INSTANCING_COLOR
+          float parkedStyleHash = fract(dot(vColor.rgb, vec3(3.91,5.27,11.3)) * 7.0);
+        #else
+          float parkedStyleHash = .0;
+        #endif
+        // Contrast roof on a minority of cars, dark lower cladding on another group, and a hood/trunk
+        // value step so the paint is not one flat colour across every panel.
+        float parkedRoofTop = smoothstep(1.28,1.36,vParkedLocal.y) * parkedPaint * step(.80, parkedStyleHash);
+        float parkedCladding = (1.0 - smoothstep(.50,.58,vParkedLocal.y)) * parkedPaint * step(.45,parkedStyleHash) * step(parkedStyleHash,.60);
+        float parkedDeckTone = smoothstep(.2,.9,abs(vParkedLocal.z)) * (1.0 - smoothstep(.82,.98,vParkedLocal.y)) * parkedPaint;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.025,.027,.03), max(parkedRoofTop, parkedCladding*.85));
+        diffuseColor.rgb *= 1.0 + .07 * parkedDeckTone * (1.0 - parkedRoofTop);
         #ifdef USE_INSTANCING_COLOR
           float parkedTintHash = fract(dot(vColor.rgb, vec3(7.13,13.37,3.71)) * 3.0);
         #else
@@ -372,7 +421,7 @@ export class ReplicaParkedArtwork<T extends ParkedAppearance=ParkedActor> {
       for(const actor of actors){
         if(absent.has(actor.id))continue;
         const length=4.12+(actor.id%4)*.062;
-        const height=(kind==='Wagon'||kind==='Pickup')?.98:1.01;
+        const height=((kind==='Wagon'||kind==='Pickup')?.98:1.01)*(.95+(actor.id*13%7)*.0167);
         const width=1.72+(actor.id%5)*.026;
         const parked=this.grounded.get(actor.id);
         if(parked)this.matrix.copy(parked);
@@ -380,7 +429,7 @@ export class ReplicaParkedArtwork<T extends ParkedAppearance=ParkedActor> {
         const y=this.matrix.elements[13];
         this.matrix.scale(this.scale.set(width/shape.width,height,length/shape.length));
         mesh.setMatrixAt(count,this.matrix);
-        this.tint.setHex(actor.color);
+        this.tint.setHex(parkedPaintFor(actor.id,actor.color));
         mesh.setColorAt(count,this.tint);
         if(parked)this.matrix.copy(parked);
         else this.matrix.makeRotationY(actor.yaw);

@@ -150,3 +150,14 @@ test('one facade keeps its parent roof origin and spacing across the whole width
     assert.equal(finish.getY(i),finish.getY(0));
   }
 });
+
+test('large flat roofs also carry pale vent caps and hatches that break the slab at flight height',()=>{
+  const tile=new Group(),roof=flatRoof(66);
+  tile.add(roof);
+  tile.updateMatrixWorld(true);
+  const [piece]=describeReplicaRoofs(roof);
+  const boxes=planReplicaRoofStructures(piece);
+  const caps=boxes.filter(item=>item.color===0xd5d3c8||item.color===0x9aa09c);
+  assert.ok(caps.length>=2,'vent caps are scattered over the roof');
+  assert.ok(caps.every(item=>item.width<1.6&&item.height<1.2),'vent caps stay small');
+});

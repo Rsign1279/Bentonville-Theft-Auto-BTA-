@@ -3,9 +3,12 @@ import { treeRandom, treeSpecies, woodlandSpecimens } from './replicaTreeCrown';
 export { treeRandom, treeSpecies } from './replicaTreeCrown';
 
 export const treeAtlasColumns = 8, treeAtlasRows = 4;
-const size = 128, pixelWidth = size * treeAtlasColumns, pixelHeight = size * treeAtlasRows;
+// Cells are authored in a 128-unit space and rasterised at `scale`x, so close
+// canopies magnify real leaf edges instead of upscaled 128px texels.
+const logical = 128;
+/** Auto Low (compact software) keeps the 1x atlas: 3x cheaper to bake and 4x less to upload. */
 const tau = Math.PI * 2;
-const neighbors = [[-2,0],[2,0],[0,-2],[0,2]] as const;
+const neighbors = [[-2,0],[2,0],[0,-2],[0,2],[-4,0],[4,0],[0,-4],[0,4]] as const;
 type Color = readonly [number, number, number];
 const palettes: readonly (readonly [Color, Color, Color])[] = [
   [[36, 52, 32], [71, 89, 43], [124, 138, 75]],
@@ -35,8 +38,8 @@ class WoodlandAtlas extends DataTexture {
   }
 }
 
-let atlas: WoodlandAtlas | undefined;
-let openAtlas: WoodlandAtlas | undefined;
+const atlases = new Map<number, WoodlandAtlas>();
+const openAtlases = new Map<number, WoodlandAtlas>();
 let barkNormal: WoodlandAtlas | undefined;
 
 // The first side and the overhead retain the original layout used by the
@@ -60,7 +63,8 @@ function barkHeight(u: number, v: number) {
   return .54 + .155 * ridges + .088 * grain + .092 * scale - furrow;
 }
 
-function foliageBytes(open = false) {
+function foliageBytes(open = false, scale = 2) {
+  const size = logical * scale, pixelWidth = size * treeAtlasColumns, pixelHeight = size * treeAtlasRows, margin = 3 * scale;
   const bytes = new Uint8Array(pixelWidth * pixelHeight * 4);
   let originX = 0, originY = 0;
   const setCell = (cell: number) => {
@@ -68,7 +72,7 @@ function foliageBytes(open = false) {
     originY = size * Math.floor(cell / treeAtlasColumns);
   };
   const paint = (x: number, y: number, r: number, g: number, b: number, coverage = 1) => {
-    if (x < 3 || y < 3 || x >= size - 3 || y >= size - 3 || coverage <= 0) return;
+    if (x < margin || y < margin || x >= size - margin || y >= size - margin || coverage <= 0) return;
     const i = 4 * ((originY + y) * pixelWidth + originX + x);
     if (coverage * 255 >= bytes[i + 3] * .76) {
       bytes[i] = r;
@@ -77,7 +81,8 @@ function foliageBytes(open = false) {
     }
     bytes[i + 3] = Math.max(bytes[i + 3], Math.round(Math.min(1, coverage) * 255));
   };
-  const stroke = (ax: number, ay: number, bx: number, by: number, base: number, tip: number) => {
+  const stroke = (lax: number, lay: number, lbx: number, lby: number, lbase: number, ltip: number) => {
+    const ax = lax * scale, ay = lay * scale, bx = lbx * scale, by = lby * scale, base = lbase * scale, tip = ltip * scale;
     const n = Math.ceil(Math.hypot(bx - ax, by - ay) * 1.4);
     for (let i = 0; i <= n; i++) {
       const t = i / Math.max(1, n), x = ax + (bx - ax) * t, y = ay + (by - ay) * t;
@@ -91,7 +96,8 @@ function foliageBytes(open = false) {
       }
     }
   };
-  const leaf = (x: number, y: number, length: number, width: number, angle: number, species: number, light: number, seed: number) => {
+  const leaf = (lx: number, ly: number, llength: number, lwidth: number, angle: number, species: number, light: number, seed: number) => {
+    const x = lx * scale, y = ly * scale, length = llength * scale, width = lwidth * scale;
     const c = Math.cos(angle), s = Math.sin(angle);
     const max = Math.ceil(Math.max(length, width)) + 1;
     const inks = (open ? openPalettes : palettes)[species], shade = Math.min(1.999, Math.max(0, light * 1.99));
@@ -100,8 +106,8 @@ function foliageBytes(open = false) {
     const r = aColor[0] + (bColor[0] - aColor[0]) * mix;
     const g = aColor[1] + (bColor[1] - aColor[1]) * mix;
     const b = aColor[2] + (bColor[2] - aColor[2]) * mix;
-    for (let iy = Math.max(3, Math.round(y) - max); iy <= Math.min(size - 4, Math.round(y) + max); iy++) {
-      for (let ix = Math.max(3, Math.round(x) - max); ix <= Math.min(size - 4, Math.round(x) + max); ix++) {
+    for (let iy = Math.max(margin, Math.round(y) - max); iy <= Math.min(size - margin - 1, Math.round(y) + max); iy++) {
+      for (let ix = Math.max(margin, Math.round(x) - max); ix <= Math.min(size - margin - 1, Math.round(x) + max); ix++) {
         const dx = ix - x, dy = iy - y;
         const u = (dx * c + dy * s) / length, v = (-dx * s + dy * c) / width;
         if (Math.abs(u) > 1 || Math.abs(v) > 1.3) continue;
@@ -112,7 +118,7 @@ function foliageBytes(open = false) {
         const alpha = (edge - Math.abs(v)) * width + .64;
         if (alpha <= 0) continue;
         const vein = Math.max(0, 1 - Math.abs(v) * width * 2);
-        const grain = ((Math.imul(ix + seed, 32593) ^ Math.imul(iy + seed, 87133)) & 15) / 128;
+        const grain = ((Math.imul((ix >> 1) + seed, 32593) ^ Math.imul((iy >> 1) + seed, 87133)) & 15) / 128;
         const lamina = (.95 + u * .09 + v * .08 - v * v * .14) * (.95 + grain + .18 * vein);
         paint(ix, iy, r * lamina, g * lamina, b * lamina, alpha);
       }
@@ -138,7 +144,7 @@ function foliageBytes(open = false) {
         const y = cy + dy * extent * t + dx * fan;
         const length = (evergreen ? 4.4 : 4.8) + rng() * 5.1;
         const width = evergreen ? 1.25 + rng() * 1.35 : length * (species === 2 ? .60 : .52);
-        const light = Math.min(1, .19 + .60 * rng() + .26 * (y / size));
+        const light = Math.min(1, .19 + .60 * rng() + .26 * (y / logical));
         leaf(x, y, length, width * widthScale, angle + side * (.24 + rng()), species, light, i);
       }
     }
@@ -198,8 +204,8 @@ function foliageBytes(open = false) {
       const t = (y - 10) / height;
       const x = root + direction * t * t + Math.sin(t * 2.1 + i) * 1.8;
       const blade = (1 - t) * 2.1 + .46;
-      for (let p = Math.ceil(x - blade); p <= Math.floor(x + blade); p++) {
-        paint(p, y, ink[0], ink[1], ink[2], Math.min(1, blade + .4 - Math.abs(p - x)));
+      for (let sy = 0; sy < scale; sy++) for (let p = Math.ceil((x - blade) * scale); p <= Math.floor((x + blade) * scale); p++) {
+        paint(p, y * scale + sy, ink[0], ink[1], ink[2], Math.min(1, (blade + .4) * scale - Math.abs(p - x * scale)));
       }
     }
   }
@@ -216,13 +222,13 @@ function foliageBytes(open = false) {
       const x = 63 + dx * level + drift;
       const y = 12 + (endY - 12) * level + (shrub() - .5) * 22;
       leaf(x, y, 2.7 + shrub() * 4.75, 1.1 + shrub() * 2.0, shrub() * tau, 2,
-        .25 + .38 * shrub() + .24 * (y / size), i + stem);
+        .25 + .38 * shrub() + .24 * (y / logical), i + stem);
     }
   }
   setCell(24);
-  for (let y = 3; y < size - 3; y++) {
-    for (let x = 3; x < size - 3; x++) {
-      const height = barkHeight((x - 7) / 114, (y - 7) / 114);
+  for (let y = margin; y < size - margin; y++) {
+    for (let x = margin; x < size - margin; x++) {
+      const height = barkHeight((x - 7 * scale) / (114 * scale), (y - 7 * scale) / (114 * scale));
       const fleck = ((Math.imul(x, 13829) ^ Math.imul(y, 12109)) & 31) * .15;
       paint(x, y, 55 + height * 58 + fleck, 45 + height * 48 + fleck, 35 + height * 39 + fleck);
     }
@@ -235,7 +241,7 @@ function foliageBytes(open = false) {
       const i = (y * pixelWidth + x) * 4;
       if (bytes[i + 3]) continue;
       const floorX = x - x % size, floorY = y - y % size;
-      for (const [dx,dy] of neighbors) {
+      for (const [dx,dy] of (scale > 1 ? neighbors : neighbors.slice(0, 4))) {
         const px = x+dx, py = y+dy;
         if (px < floorX || px >= floorX+size || py < floorY || py >= floorY+size) continue;
         const neighbor = (py*pixelWidth+px)*4;
@@ -254,25 +260,31 @@ function configure(texture: WoodlandAtlas) {
   texture.magFilter = LinearFilter;
   texture.minFilter = LinearMipmapLinearFilter;
   texture.generateMipmaps = true;
-  texture.anisotropy = 2;
+  texture.anisotropy = 4;
   texture.needsUpdate = true;
   return texture;
 }
 
-/** One immutable atlas shares albedo and alpha between resident tiles. */
-export function replicaTreeAtlas() {
+/** One immutable atlas per resolution shares albedo and alpha between resident tiles. */
+export function replicaTreeAtlas(scale = 2) {
+  let atlas = atlases.get(scale);
   if (!atlas) {
-    atlas = configure(new WoodlandAtlas(foliageBytes(), pixelWidth, pixelHeight, RGBAFormat));
+    const size = logical * scale;
+    atlas = configure(new WoodlandAtlas(foliageBytes(false, scale), size * treeAtlasColumns, size * treeAtlasRows, RGBAFormat));
     atlas.colorSpace = SRGBColorSpace;
+    atlases.set(scale, atlas);
   }
   return atlas.retain();
 }
 
 /** Rich cards share a separate alpha atlas so the compact path keeps its coverage. */
-export function replicaOpenTreeAtlas() {
+export function replicaOpenTreeAtlas(scale = 2) {
+  let openAtlas = openAtlases.get(scale);
   if (!openAtlas) {
-    openAtlas=configure(new WoodlandAtlas(foliageBytes(true),pixelWidth,pixelHeight,RGBAFormat));
-    openAtlas.colorSpace=SRGBColorSpace;
+    const size = logical * scale;
+    openAtlas = configure(new WoodlandAtlas(foliageBytes(true, scale), size * treeAtlasColumns, size * treeAtlasRows, RGBAFormat));
+    openAtlas.colorSpace = SRGBColorSpace;
+    openAtlases.set(scale, openAtlas);
   }
   return openAtlas.retain();
 }

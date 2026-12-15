@@ -30,10 +30,10 @@ type PublicBlock = {
   parking?: ReplicaParkedArtwork<ParkedAppearance>;
   colliders: ReturnType<RemasterVehiclePhysics['addStreetFixture']>[];
 }
-const layoutsPerTier=[0,14,30,52] as const
-const radiusPerTier=[0,60,100,140] as const
-const extendedPerTier=[0,0,7,12] as const
-const extendedReach=185
+const layoutsPerTier=[0,14,30,80] as const
+const radiusPerTier=[0,60,100,168] as const
+const extendedPerTier=[0,0,7,22] as const
+const extendedReach=205
 const poolSize=layoutsPerTier[3]+extendedPerTier[3]
 const eastEighthRoads=new Set([11871,11872,11781,11782])
 const northNeighborhoodRoads=new Set([7445,5837,5840])
@@ -42,6 +42,7 @@ const primaryKinds = ['lamp','planter','bin','hydrant','bench','sign','bicycle',
 const residentialKinds = ['mailbox','fence','hydrant','pole','planter','mailbox','pole'] as const
 // Extra mid-distance fill on local streets: High and Ultra only (tier 2).
 const fillKinds = ['hedge','pole','bin','shrub','hedge','mailbox','shrub','pole'] as const
+const denseKinds = ['lamp','planter','bench','bin','planter','lamp'] as const
 const pathKinds = ['lamp','planter','bench','planter','bin'] as const
 const spacing = 11
 const minSeparationSquared = 4.15 ** 2
@@ -91,7 +92,7 @@ export function replicaStreetDressingSites(nav:Navigation, origin:XZ, tile:Pick<
   const minX=origin[0]+tile.i*size, minZ=origin[1]+tile.j*size
 
   function place(path:Path,isRoad:boolean,index:number,p:Point,nx:number,nz:number,kind:DressingKind,side:number,corridor:string,
-    accent=false,featured=false,extended=false){
+    accent=false,featured=false,extended=false,dense=false){
     const [width,depth]=replicaDressingSizes[kind], margin=Math.max(depth*.56,width*.24)+.32
     if(p.x<minX||p.z<minZ||p.x>=minX+size||p.z>=minZ+size)return false
     const yaw=Math.atan2(nx,nz)
@@ -106,7 +107,7 @@ export function replicaStreetDressingSites(nav:Navigation, origin:XZ, tile:Pick<
     const key=`${isRoad?'r':'p'}${path.id}/${index}`
     if(visited.has(key))return false
     visited.add(key)
-    const tier=kind==='fence'||kind==='bicycle'||accent||extended?2:1
+    const tier=dense?3:kind==='fence'||kind==='bicycle'||accent||extended?2:1
     output.push({...p,key,kind,yaw,side,corridor,tier,accent,featured,...extended&&{extended}})
     return true
   }
@@ -141,6 +142,23 @@ export function replicaStreetDressingSites(nav:Navigation, origin:XZ, tile:Pick<
       for(const [side,extra] of [[outer,0],[-outer,0],[outer,.63],[-outer,.63]]){
         if(place(path,false,i,{x:center.x+a*side*(offset+extra),z:center.z+b*side*(offset+extra)},
           a*side,b*side,kind,side,street?.name??''))break
+      }
+    }
+    // Ultra-only mid-distance fill: extra lamps, planters, benches and bins between the
+    // primary stations so far blocks keep a street rhythm instead of bare walks.
+    if(length>=20)for(let i=0;i<Math.min(9,Math.floor(length/14));i++){
+      const t=(i+.9+(hash(path.id*5+i)%7)*.02)/Math.min(9,Math.floor(length/14)+.4)
+      if(t>=1)continue
+      const center={x:path.a[0]+dx*t,z:path.a[1]+dz*t}
+      const street=nearbyStreet(center)
+      if(!street)continue
+      const kind=denseKinds[(hash(path.id+i*37)+i)%denseKinds.length]
+      const a=dz/length,b=-dx/length,nearest=closest(street,center)
+      const outer=(center.x-nearest.x)*a+(center.z-nearest.z)*b>=0?1:-1
+      const offset=path.width*.5+(kind==='lamp'||kind==='bin'?1.05:1.5)
+      for(const side of [outer,-outer]){
+        if(place(path,false,800+i,{x:center.x+a*side*offset,z:center.z+b*side*offset},a*side,b*side,
+          kind,side,street.name,true,false,false,true))break
       }
     }
     if(path.kind!=='sidewalk'||length<13)continue

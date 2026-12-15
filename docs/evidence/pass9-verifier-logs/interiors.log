@@ -1,0 +1,12 @@
+Replica started
+┌─────────┬──────────────────────────────┬───────┬───────────┐
+│ (index) │ name                         │ draws │ triangles │
+├─────────┼──────────────────────────────┼───────┼───────────┤
+│ 0       │ 'bentonville-high-classroom' │ 14    │ 6822      │
+│ 1       │ 'west-high-classroom'        │ 14    │ 6822      │
+│ 2       │ 'community-center-welcome'   │ 15    │ 4312      │
+│ 3       │ 'community-center-aquatics'  │ 14    │ 13270     │
+│ 4       │ 'community-center-dive'      │ 12    │ 12476     │
+└─────────┴──────────────────────────────┴───────┴───────────┘
+Replica interiors browser checks passed for both high schools and the Community Center pool.
+EXIT 0

@@ -331,7 +331,7 @@ export function buildArcadeAirfieldLandscape(x:number,z:number,ground:number,apr
     plant(x+dx+(random()-.5)*spread,z+dz+(random()-.5)*spread,4+random()*6.9);
   }
   const woodland=new Mesh(geometry(treePosition,treeFaces,treeUvs),new MeshLambertMaterial({
-    color:0xd0d2b1,map:replicaTreeAtlas(),side:DoubleSide,alphaTest:.40,
+    color:0xd0d2b1,map:replicaTreeAtlas(1),side:DoubleSide,alphaTest:.40,
   }));
   woodland.name='Original airfield hedgerows and woods';
   group.add(woodland);

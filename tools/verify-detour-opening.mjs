@@ -14,7 +14,11 @@ const panel = page => page.locator('[data-detour-dialog]')
 // Menu rows get a decorative CSS arrow appended to their accessible name ("Start new game →"), so match the exact text with an optional arrow.
 const button = (scope, name) => scope.getByRole('button', { name: typeof name === 'string' ? new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\s*→)?$`, 'i') : name })
 const waitForScreen = (page, screen) => page.waitForFunction(screen => window.__game.debug().screen === screen, screen)
-const readJournal = page => page.evaluate(key => JSON.parse(localStorage.getItem(key)), slot)
+// The replica world saves under '<slot>.replica.<release>'; the original map (?map=original) under the bare slot.
+const readJournal = page => page.evaluate(key => {
+  const name = localStorage.getItem(key) !== null ? key : Object.keys(localStorage).find(k => k.startsWith(`${key}.replica.`))
+  return JSON.parse(localStorage.getItem(name))
+}, slot)
 const story = page => page.evaluate(() => window.__detour.state())
 const fixture = (page, mission, step, values) => page.evaluate(
   ({ mission, step, values }) => window.__detour.fixture(mission, step, values),
@@ -34,8 +38,7 @@ async function shot(page, name) {
 async function visit(path = '/', { blockRecordings = false } = {}) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 })
   if (blockRecordings) await page.route('**/voices/*.mp3', route => route.abort())
-  // The public build has no replica archive, so the bare address plays the original map; simulate that.
-  await page.route('**/replica/v1/manifest.json', route => route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }))
+  // The production build stages the verified replica, so the bare address plays the replica; ?map=original plays the original.
   page.setDefaultTimeout(45_000)
   const observer = observe(page)
   const webSockets = []
@@ -226,7 +229,8 @@ async function defaultCampaign() {
 }
 
 async function playUnskippedIntro() {
-  const visited = await visit()
+  // The legacy shop-exit coordinates below belong to the original map, so this case plays it explicitly.
+  const visited = await visit('/?map=original')
   const { page } = visited
   try {
     await storyVoiceSetting(page, '0')

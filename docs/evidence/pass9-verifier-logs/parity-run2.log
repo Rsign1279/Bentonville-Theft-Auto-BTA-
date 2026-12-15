@@ -1,0 +1,76 @@
+PASS bare URL new game starts in the replica (verified replica package staged)
+PASS replica tiles streamed over the network (4 tile files)
+PASS new replica game reaches the playing screen
+PASS radar canvas is drawn in the replica (121 distinct colours)
+PASS HUD shows district "Bentonville replica", map key and phone shortcut
+PASS U opens the field phone in the replica
+PASS phone Contacts lists 4 contacts (MV, TR, JC, RM)
+PASS a contact opens with Call/Messages actions
+PASS closing the phone resumes play
+PASS pedestrians are present near the spawn on the bare build (3 then 2)
+.... ambient near spawn: peds 3->2, cars 0->0, ped movers 3
+PASS an AudioContext exists (running)
+PASS radio HUD (station label and previous/next controls) is in the replica HUD
+PASS the replica game wrote its own save slot (ozark-after-hours.slot.1.replica.bta6-1c53c2cf925054341eb0)
+PASS no original-map slot was written by the replica game
+PASS saved pose and cash match the game (412.7, -690.3, $225)
+PASS reload plus Continue restores the replica save (412.7, -690.5, $225)
+PASS stage A: no uncaught page errors
+PASS hook stage runs on the replica release bta6-1c53c2cf925054341eb0
+PASS travel to the verified sidewalk spot
+PASS 14 active NPC pedestrians in the replica
+PASS 14 pedestrians changed position over 6 simulated seconds (routine walking)
+PASS pedestrians carry routine/mood state (calm)
+PASS travel to the 8th Street crowd sidewalk
+PASS regional crowd walkers and chatters are drawn on a replica sidewalk (3 visible, 3 detailed)
+PASS 14 traffic vehicles around the replica street
+PASS 6 traffic cars moved more than 1 m in 5 simulated seconds
+.... police wait: stars 2 cars 2 units 2 clear 0.0 [881.6,-618.5][803.5,-621.0]
+.... police wait: stars 2 cars 2 units 2 clear 0.0 [881.6,-618.5][803.5,-621.0]
+PASS 2 stars spawns police (2 patrol cars, 2 units)
+PASS police spawn inside the replica pursuit extent
+PASS nearest police unit is 37 m from the player (dispatched around the player, not across the map)
+PASS wanted level clears back to zero
+PASS side job started from the phone: Start Juniper Dispatch (juniper-courier)
+PASS phone Outfitter buy debits in-game cash only ($225 to $190, First Aid Pouch $35)
+PASS no payment frames exist in the replica game page
+PASS F picks up the fictional pickup (glow blaster) in the replica
+PASS glow pulse (N) hit the staged NPC
+PASS NPC goes ragdoll (impact strikes 0 to 1, 1 tumbling body)
+PASS NPC is knocked out: stun 2.53s, ragdoll body attached
+PASS knockout is bloodless: no cash change, player health unaffected, no damage state
+PASS no blood or gore elements in the DOM
+PASS non-injuring street action raises wanted to 1 star
+PASS knocked-out NPC recovers (5.8 simulated seconds), ragdoll released
+PASS tackle knocks the NPC fully down (fall 1.00)
+PASS tackled NPC is dazed on the ground
+PASS tackled NPC stands up unhurt (fall 0, not dazed, stun 0, height 43.00 vs 43.01)
+PASS robbery: wallet taken from an NPC raises cash ($190 to $206)
+PASS robbery raises the wanted level
+PASS stole a street Courier with E (driver id 0, now driving Courier)
+PASS car theft raises the wanted level (1 star)
+PASS stolen car drives (speed 9.9, odometer 8.2)
+PASS R tunes the radio in the replica car ("91.3  HOLLOW FM" to "98.6  GLASSHOUSE")
+PASS audio context running with the radio on (running)
+PASS HUD radar frame is produced in the replica (hudProof)
+PASS door prompt shown at Bentonville High School
+PASS F enters the building interior (room 10) and offers the way back to the street
+PASS F returns to the dry street at the door
+PASS travel to the archived lake launch
+PASS F at the shore starts swimming in the replica lake body
+PASS Trail Club offers Start scuba at the replica lake launch
+PASS scuba diving in the replica lake (depth 1.3 m, breath 1.0)
+PASS travel to the replica airfield
+PASS boarding a plane shows the Courier Wing in the HUD
+PASS the plane taxis (speed 9.5)
+PASS Courier Wing takes off and flies (20.6 m above the stand)
+PASS stage B: no uncaught page errors
+PASS Town Shop stage runs in the default replica world
+PASS signed out, the Town Shop asks for an anonymous online profile first
+PASS real-money store is a disabled stub ("Disabled")
+PASS earned currency balances (Town Tickets 200, Trail Stamps 20) are shown
+PASS outfit purchase (sku 101) spends earned tickets only (wallet {"tickets":160,"stamps":20,"owned":[101]})
+PASS the purchased outfit "Tailgate Night" is unlocked in the avatar editor
+PASS the purchased outfit "Tailgate Night" is equipped in the avatar editor (saved avatar id 258)
+PASS stage S: no payment requests or page errors
+72 checks passed

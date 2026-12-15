@@ -1,6 +1,6 @@
 # Public release status for the Bentonville replica
 
-The public game continues to use the original map. The Pass 6 replica can be staged for local development using the hash-verified setup. Public redistribution of that exact archive has not been established. `public/replica/v1/` stays outside Git and Vercel builds. [Local setup and archive SHA-256](REPLICA-PACKAGE.md)
+**Superseded Dec 15 2026:** the verified archive is now committed and served as the default world. See [REPLICA-HOSTING.md](REPLICA-HOSTING.md) and [REPLICA-DATA-SOURCES.md](REPLICA-DATA-SOURCES.md). The text below is the earlier opt-in analysis, kept for the record of unresolved terms.
 
 ## Pinned archive provenance
 

@@ -21,7 +21,7 @@ The staging tool checks all three LFS parts, the assembled ZIP, the manifest and
 
 The optional parked car index compares the 182 streetscape sedan proxies and 51 downtown parking proxies against their exact near-model and fixture triangles, including instanced trim where present. The game can replace a verified parked prop with a drivable sedan when a player takes it. The index and atlas are generated beside the original files without changing the release hashes.
 
-`public/replica/v1/` is ignored by Git and Vercel. Keep the full attributions with local installs. The pinned archive contains municipal derivatives with unresolved redistribution terms. The public release notes trace those inputs to the exported tiles and describe the independent OSM rebuild that can run locally. [Public release status](REPLICA-PUBLIC-RELEASE.md) · [Upstream credits](https://github.com/Rsign1279/Bentonville-3d/blob/41f67bf0161a3237450b7c4dbdb34364d307ca04/CREDITS.md)
+`public/replica/v1/` is tracked by Git and served by the Vercel build as the default world ([hosting](REPLICA-HOSTING.md), [source terms](REPLICA-DATA-SOURCES.md)). Keep the full attributions with copies. The pinned archive contains municipal derivatives; what each public source page states is recorded in the source terms doc.
 
 ## Local recreation
 

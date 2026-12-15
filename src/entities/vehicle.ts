@@ -6,7 +6,10 @@ import {drawBike,drawBikeSilhouette} from './bike';
 import {drawAircraft} from './aircraftModel';
 import {bodyStyles,vehicleFasciaDepth,vehicleShellKinds,type VehicleShellKind} from './vehicleShells';
 export {bodyStyles} from './vehicleShells';
-export const paints=[0xe8aa50,0x2c777c,0x9c5042,0x607766,0xe1dac3,0x546587,0xc68059];
+// Indices 0-6 are the original fleet (story and tests pin some of them); later entries add everyday
+// fleet colours: pearl white, graphite, silver, deep red, navy, forest and charcoal blue.
+export const paints=[0xe8aa50,0x2c777c,0x9c5042,0x607766,0xe1dac3,0x546587,0xc68059,
+  0xe9ebea,0x2d3033,0xa7acae,0x7b1f27,0x1f2e4d,0x2f4a3a,0x4a5560];
 export const types=['Courier','Wagon','Sprint','GT'] as const;
 export interface VehiclePose {
   alpha?: number;

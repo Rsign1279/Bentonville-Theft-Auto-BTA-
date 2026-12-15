@@ -589,8 +589,8 @@ test('resident software presets swap packed façade maps without moving geometry
   const shader={uniforms:{},vertexShader:ShaderLib.standard.vertexShader,fragmentShader:ShaderLib.standard.fragmentShader};
   detail.onBeforeCompile(shader,{});
   assert.match(shader.fragmentShader,/replicaRoom/);
-  const retained=tile.children[1];
-  assert.ok(!retained.visible&&retained.material.includes(compact),'inactive shader remains owned by the tile without a draw');
+  const retained=tile.children.find(child=>child!==wall&&Array.isArray(child.material)&&child.material.includes(compact));
+  assert.ok(retained&&!retained.visible&&retained.material.includes(compact),'inactive shader remains owned by the tile without a draw');
   setReplicaBuildingDetail(tile,false);
   assert.equal(wall.material,compact);
   assert.equal(wall.material.map,compactPixels);

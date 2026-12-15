@@ -194,7 +194,7 @@ export function planReplicaRoofStructures(roof:ReplicaRoof, compact=false):RoofB
   }
   const pick=random();
   // 1. A stair or lift bulkhead: the strongest silhouette on a commercial roof.
-  const penthouses=area>1500?2:area>360?1:0;
+  const penthouses=area>1500?2:area>260?1:0;
   let placed=0;
   for(const {u,v} of layout.candidates(random,6,.16)){
     if(placed>=penthouses)break;
@@ -214,7 +214,7 @@ export function planReplicaRoofStructures(roof:ReplicaRoof, compact=false):RoofB
     placed++;
   }
   // 2. A condenser row or block, sized and counted from the roof area.
-  const units=Math.max(1,Math.min(compact?1:8,Math.round(area/300)));
+  const units=Math.max(1,Math.min(compact?1:8,Math.round(area/210)));
   const unitW=2.4+random()*1.0,unitD=1.45+random()*.45,unitH=1.15+random()*.55;
   const columns=Math.min(units,area>900?4:3),rows=Math.ceil(units/columns);
   const gap=.95;
@@ -267,6 +267,20 @@ export function planReplicaRoofStructures(roof:ReplicaRoof, compact=false):RoofB
         add(x,v,y,.38,w-.06,.12,d-.06,0x274452,.22);
       }
       break;
+    }
+  }
+  // 4. Roof hatches and vent caps: small pale blocks that dot an otherwise empty slab.
+  if(area>300){
+    const wanted=Math.min(6,2+Math.floor(area/700));
+    let vents=0;
+    for(const {u,v} of layout.candidates(random,8,.1)){
+      if(vents>=wanted)break;
+      const w=.9+random()*.5,d=w*(.8+random()*.4),h=.55+random()*.5;
+      const y=layout.fit(u,v,w+.3,d+.3,.8);
+      if(y===undefined)continue;
+      add(u,v,y,-.02,w,h,d,vents%2?0xd5d3c8:0x9aa09c);
+      add(u,v,y,h-.04,w+.14,.1,d+.14,0x3b4240);
+      vents++;
     }
   }
   return boxes;

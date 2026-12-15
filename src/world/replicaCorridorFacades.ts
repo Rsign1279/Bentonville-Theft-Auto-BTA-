@@ -15,7 +15,7 @@ type Wall = {
 };
 type Part = {wall: Wall; x: number; y: number; z: number; width: number; height: number; depth: number; tint: number};
 
-function corridorStyle(center: Vector3, normal: Vector3, surveyedSiding: boolean): Style | undefined {
+export function corridorStyle(center: Vector3, normal: Vector3, surveyedSiding: boolean): Style | undefined {
   const {x,y,z}=center;
   // The Market service lane has lower, separately surveyed siding buildings.
   if(surveyedSiding){

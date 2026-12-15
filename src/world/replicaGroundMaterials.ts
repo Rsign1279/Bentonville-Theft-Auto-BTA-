@@ -415,6 +415,17 @@ function surfaceColor(near:boolean){return `
   managedGrass*=vec3(.98,1.04,.93);
   float wornYard=smoothstep(.70,.80,coverNoise(replicaGroundPoint*.085+7.0))*coverLift;
   managedGrass=mix(managedGrass,mix(vec3(.205,.158,.098),vec3(.150,.118,.074),patchiness),wornYard*.30);
+  // Flight-height lawn character: each lot gets its own mowing direction and
+  // stripe period (about 4-6 m bands) plus a lush/dry tint, so yards separate.
+  {
+    vec2 lawnCell=floor(replicaGroundPoint/vec2(34.0,29.0));
+    float lawnKey=coverNoise(lawnCell*.67+9.0);
+    vec2 mowDir=lawnKey>.5?vec2(.91,.41):vec2(-.38,.93);
+    float bands=abs(fract(dot(replicaGroundPoint,mowDir)/(4.2+2.0*lawnKey))-.5)*2.0;
+    float bandVisible=1.0-smoothstep(1.4,3.4,pixelMetres);
+    managedGrass*=1.0+(smoothstep(.30,.70,bands)-.5)*.17*bandVisible*coverLift;
+    managedGrass*=mix(vec3(.90,.97,.86),vec3(1.07,1.05,.93),lawnKey);
+  }
   float shadeBand=smoothstep(.05,.30,surfaces.b)*yard;
   managedGrass*=1.0+coverLift*(.05*smoothstep(.55,.9,patchiness)-.10*shadeBand);
   managedGrass=mix(managedGrass,vec3(.085,.068,.040),yardFence*.88);
@@ -448,7 +459,7 @@ function installSurfaceUniforms(shader:Parameters<MeshStandardMaterial['onBefore
 
 function patchFarGround(material:MeshStandardMaterial,software:()=>boolean,surface:AerialSurface){
   const compile=material.onBeforeCompile;
-  material.customProgramCacheKey=()=>software()?'replica-ground-v4:aerial-grade:lite':'replica-ground-v6:aerial-grade:full';
+  material.customProgramCacheKey=()=>software()?'replica-ground-v4:aerial-grade:lite':'replica-ground-v7:aerial-grade:full';
   material.onBeforeCompile=function(shader,renderer){
     compile.call(this,shader,renderer);
     if(software()){

@@ -10,7 +10,7 @@ const { outputFiles: [bundle] } = await build({
       export { Models } from './src/entities/models';
       export { createCompactVehicleShell, createVehicleShell, vehicleShellKinds } from './src/entities/vehicleShells';
       export { applyReplicaParkedFinishes } from './src/world/replicaVehicleAppearance';
-      export { parkedCarGeometry, parkedGroundPose, ReplicaParkedArtwork } from './src/world/replicaParkedArtwork';`,
+      export { parkedCarGeometry, parkedGroundPose, ReplicaParkedArtwork, parkedPaintFor, parkedPaintPalette } from './src/world/replicaParkedArtwork';`,
     resolveDir: new URL('..', import.meta.url).pathname,
   },
   bundle: true, write: false, platform: 'node', format: 'esm',
@@ -18,7 +18,7 @@ const { outputFiles: [bundle] } = await build({
 const {
   BoxGeometry, Group, Matrix4, Mesh, MeshStandardMaterial, Scene, Vector3, Models,
   createAircraftGeometry, createCompactVehicleShell, createVehicleShell, vehicleShellKinds, applyReplicaParkedFinishes,
-  parkedCarGeometry, parkedGroundPose, ReplicaParkedArtwork,
+  parkedCarGeometry, parkedGroundPose, ReplicaParkedArtwork, parkedPaintFor, parkedPaintPalette,
 } = await import(`data:text/javascript;base64,${Buffer.from(bundle.contents).toString('base64')}`);
 
 test('parked street cars follow the support at all four wheel points and keep their authored position',()=>{
@@ -193,7 +193,7 @@ test('curved parked models have turned rims, textured-finish channels and compac
     const near=parkedCarGeometry(kind);
     const medium=parkedCarGeometry(kind,false);
     assert.ok(near.index.count/3<=2400&&medium.index.count<near.index.count*.56,kind);
-    assert.deepEqual(new Set(near.attributes.surfaceStyle.array),new Set([0,1,2,3,4,5,6,7,9]),kind);
+    assert.deepEqual(new Set(near.attributes.surfaceStyle.array),new Set([0,1,2,3,4,5,6,7,8,9]),kind);
     for(const geometry of [near,medium]){
       const {position,normal,surfaceStyle}=geometry.attributes;
       assert.equal(normal.count,position.count,kind);
@@ -271,4 +271,17 @@ test('sculpted cars and people unlock only for explicitly detailed replica softw
   const legacy=new Models(new Scene(),true);
   legacy.begin(eye,rich);
   assert.equal(legacy.refinedActors,false);
+});
+
+test('parked paint is deterministic, varied across a street, and mostly everyday neutrals',()=>{
+  const survey=[0xeeeddf,0xa8adaa,0x3b3f42,0x335988,0x902f32];
+  const seen=new Map();
+  for(let id=0;id<400;id++){
+    const color=parkedPaintFor(id,survey[id%5]);
+    assert.equal(color,parkedPaintFor(id,survey[id%5]));
+    seen.set(color,(seen.get(color)??0)+1);
+  }
+  assert.ok(seen.size>=14,`${seen.size} distinct paints`);
+  assert.ok(Math.max(...seen.values())<400*.2);
+  assert.ok(parkedPaintPalette.every(([,w])=>w>0));
 });

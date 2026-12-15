@@ -1,0 +1,6 @@
+PASS bare URL defaults to the replica (verified replica package staged)
+PASS ?map=original forces the original map
+PASS ?map=replica still forces the replica
+PASS missing package falls back to the original map (replica package not staged)
+4 checks passed
+EXIT 0

@@ -1,0 +1,86 @@
+
+> bta-6ix@1.0.0 verify:online
+> node tools/verify-online.mjs
+
+
+(!) Some chunks are larger than 600 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+
+(!) Some chunks are larger than 600 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+PASS Without VITE_ONLINE_URL the Online menu says "Online play is not set up yet"
+PASS Offline build never downloads the online module (even with a ?join link)
+PASS Offline build: no external requests, no errors
+PASS The shop prompts for an anonymous profile and shows a disabled real-money store
+PASS The Worker refuses wallet reads and purchases without an authenticated profile
+PASS Five preset controls apply a numeric avatar before joining a lobby
+PASS Start screen offers an optional online profile
+PASS Recovery code is shown in four groups
+PASS Recovery code box explains it is shown only once
+PASS Recovery code is never written to browser storage
+PASS Only the signed profile token is kept in localStorage
+PASS After "Done, I saved it" the recovery code is gone from the page
+PASS Profile panel shows the town rank (New in Town)
+PASS Both earned balances and numeric catalog are visible, and insufficient funds are rejected
+PASS Host made a lobby with share code K343GT
+PASS Host owns the lobby
+PASS Server recognised the host's profile (welcome pf)
+PASS Lobby screen says the profile is counting progress
+PASS Alone in the lobby, the host is paced down to 2 updates a second
+PASS Share link (?join=CODE) opens the join screen with the code filled in
+PASS Guest joined by code
+PASS Guest without a profile plays without one (no pf)
+PASS Both players got generated names: Plum Heron 24, Maple Beaver 50
+PASS Lobby screen lists both players
+PASS With a player nearby the host is back to 15 updates a second
+PASS Guest receives the host’s selected avatar in the lobby
+PASS An outfit change updates the other player while the lobby stays open
+PASS Host walked
+PASS Guest saw the host move (7.0,33.0 → 4.7,38.0)
+PASS Guest received host ambient-world snapshots
+PASS Host never applies its own ambient snapshots
+PASS Host sees the guest driving a Courier
+PASS Nameplate shows the guest's generated name
+PASS Q opens the quick-chat wheel
+PASS Host sees the guest's quick chat "Hi!"
+PASS Chat lines are preset phrases only
+PASS No text box exists for chatting
+PASS Muted player's quick chat is hidden for the host
+PASS Report is logged server-side with its reason
+PASS Host opened the Lantern Relay cue board with a second seat
+PASS Guest matched relay cue "leaf" from the second seat; host board advanced 0 → 1
+PASS Guest relay pad shows the advanced board
+PASS Host locked the lobby
+PASS Kicked guest sees a friendly message
+PASS Kick message is on screen
+PASS Host no longer sees the guest
+PASS Guest keeps their single-player game
+PASS Host is alone again and paced back down to 2 updates a second
+PASS Server credited the profile (short visit: hosted, no session): {"playSeconds":11,"distanceM":38,"sessions":0,"hosted":1}
+PASS Profile panel shows lobbies hosted
+PASS Delete asks for confirmation first
+PASS After deleting, the menu is back to the no-profile state
+PASS Deleting clears the local token
+PASS The deleted profile is gone on the server (old token gets 401)
+PASS All five presets survive reload and cancel keeps the applied look
+PASS The saved avatar is visible again after reload and a new lobby join
+PASS Use original look clears the custom preset locally and for the other player
+PASS A guest can own a theme, while the host controls the shared lobby theme
+PASS Shop purchases debit both earned currencies and a repeated purchase leaves the wallet unchanged
+PASS The host’s Paper Lantern theme appears on both lobby screens
+PASS Lake Blue paint and Ridge Mark decal appear on the equipped vehicle and relay to the other player
+PASS Online crew menu offers the Bentonville Detour and two original side stories
+PASS Host plays Raul and guest claims Samantha in the same run
+PASS Raul and Samantha use their canonical online looks and keep both avatar preferences
+PASS Both roles regroup at the garage through the online mission transport and the guest sees the objective advance
+PASS No page errors (host)
+PASS Only the game and the configured online server were contacted (host)
+PASS No page errors (guest)
+PASS Only the game and the configured online server were contacted (guest)
+
+PASS 69 online checks
+EXIT 0

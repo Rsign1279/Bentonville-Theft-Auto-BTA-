@@ -1,0 +1,61 @@
+
+> bta-6ix@1.0.0 verify:online-server
+> node tools/online-server-harness.mjs
+
+  ok  /health is counts and protocol versions only ({"ok":true,"online":"on","protocol":4,"replicaProtocol":5,"lobbies":0,"players":0})
+  ok  no public lobby list (GET /lobbies is 404)
+  ok  malformed codes are rejected
+  ok  joining a code that was never created fails with not-found
+  ok  20 lobbies created with unique share codes
+  ok  320 clients connected and welcomed
+  ok  every player in a lobby has a unique id
+  ok  every display name is a generated safe name
+  ok  each lobby agrees on one host (the first to join)
+  ok  lobby is capped at 16 (17th gets "full")
+  ok  snapshot + deltas: every peer is seen in its own lobby area
+  ..  fan-out settled 1284 ms after the last send (9600 states in, ~144000 deltas out)
+  ok  every client sees every peer at their final position
+  ok  deltas fan out to the lobby (144000 received for 9600 sent)
+  ok  no deltas from players outside the lobby (isolation)
+  ok  walking at normal speed is never clamped
+  ok  relayed deltas carry only the changed field
+  ok  quick chat reaches only the same lobby
+  ok  free-text chat attempts are dropped
+  ok  teleport attempt clamped by the server (to x=236.6)
+  ok  other players see the clamped position
+  ok  a guest cannot kick
+  ok  host kicks a player
+  ok  a locked lobby refuses new players
+  ok  host blocks a player
+  ok  a blocked player cannot rejoin with the same session
+  ok  a kicked (not blocked) player may rejoin once the lobby is unlocked
+  ok  reports are logged server-side with a reason
+  ok  logs never contain session ids
+  ok  host leaves: a remaining player is promoted and everyone agrees
+  ok  the new host has host controls
+  ok  leave is broadcast
+  ok  a few invalid messages are dropped without a disconnect
+  ok  flooding gets the connection closed (rate limit)
+  ok  flooded chat never reached other players beyond the burst
+  ok  a handful of hostile frames is tolerated without crashing the lobby
+  ok  hostile frames (text, proto keys, NaN, binary, spoofed host/relay) reach nobody
+  ok  a guest cannot lock or kick
+  ok  clients with another protocol version are refused
+  ok  clients on the previous protocol version are refused
+  ok  heartbeats are answered
+  ok  lobby size is configurable
+  ok  a new anonymous profile returns a token and a one-time recovery code
+  ok  joining with a valid profile token: welcome says pf:1
+  ok  progress is measured by the server and credited on leave; a short visit is not a session ({"playSeconds":2,"distanceM":21,"sessions":0,"hosted":1})
+  ok  the recovery code restores the profile with a fresh code
+  ok  restoring signs the old device out (old token 401)
+  ok  a used recovery code cannot be reused
+  ok  a stale or malformed profile token still joins, without pf
+  ok  deleting the profile signs it out (401)
+  ok  missing or forged tokens are 401
+  ok  logs never contain profile ids, tokens or recovery codes
+  ok  lobby creation is rate-limited per address (25 per 10 minutes here)
+  ok  lobby join attempts are rate-limited per address (code guessing), with a clear "rate" message
+
+PASS  53 checks · 20 lobbies × 16 players · 11.9 s
+EXIT 0

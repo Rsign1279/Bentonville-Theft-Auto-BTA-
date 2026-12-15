@@ -160,7 +160,7 @@ try {
     assert.equal(seeded.status, 0, `Could not seed the test-local wallets. ${seeded.stderr}`);
   }
 
-  await A.page.goto(`${web.url}/?verify`, {waitUntil: 'networkidle', timeout: 90000});
+  await A.page.goto(`${web.url}/?map=original&verify`, {waitUntil: 'networkidle', timeout: 90000});
   await A.page.waitForFunction(() => window.__game?.debug().frames > 2, null, {timeout: 90000});
   await A.page.getByRole('button', {name: 'Play online'}).click();
 
@@ -234,7 +234,7 @@ try {
   ok(true, 'Alone in the lobby, the host is paced down to 2 updates a second');
 
   // Guest opens the share link: the join screen is prefilled with the code.
-  await B.page.goto(`${web.url}/?verify&join=${code}`, {waitUntil: 'networkidle', timeout: 90000});
+  await B.page.goto(`${web.url}/?map=original&verify&join=${code}`, {waitUntil: 'networkidle', timeout: 90000});
   const input = B.page.locator('input[name="code"]');
   await input.waitFor();
   ok(await input.inputValue() === code, 'Share link (?join=CODE) opens the join screen with the code filled in');
@@ -383,7 +383,7 @@ try {
   ok(gone.status === 401, 'The deleted profile is gone on the server (old token gets 401)');
 
   // A fresh anonymous lobby keeps campaign travel outside the short-profile-visit check above.
-  await A.page.goto(`${web.url}/?verify`, {waitUntil: 'networkidle'});
+  await A.page.goto(`${web.url}/?map=original&verify`, {waitUntil: 'networkidle'});
   await A.page.getByRole('button', {name: 'Play online'}).click();
   const replayOptions = {...avatarOptions, Outfit: '2'};
   const reloadedAvatar = await avatarEditor(A.page);
@@ -408,7 +408,7 @@ try {
   await B.page.goto('about:blank'); // unload first: the game rewrites its save on the way out
   await B.page.goto(`${web.url}/no-such-file.txt`); // same origin, but not the game
   await B.page.evaluate(() => { for (const key of Object.keys(localStorage)) if (/\.slot\.\d+$/.test(key)) localStorage.removeItem(key); });
-  await B.page.goto(`${web.url}/?verify&join=${crewCode}`, {waitUntil: 'networkidle'});
+  await B.page.goto(`${web.url}/?map=original&verify&join=${crewCode}`, {waitUntil: 'networkidle'});
   const guestWalletToken = await newWalletProfile(B.page);
   seedLocalWallets([
     {token: hostWalletToken, tickets: 20, stamps: 2},

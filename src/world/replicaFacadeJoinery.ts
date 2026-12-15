@@ -5,6 +5,7 @@ import {
 import type { Door } from './BentonvilleStream';
 import { buildDowntownStorefronts, downtownDisplayDistance, type DowntownBay } from './replicaDowntownStorefronts';
 import { buildReplicaCorridorFacades } from './replicaCorridorFacades';
+import { buildReplicaFacadeBanding } from './replicaFacadeBanding';
 
 type Finish = 'siding'|'brick'|'metal'|'concrete'|'glass'|'timber'|'survey-glass';
 export type ReplicaFacadeSource = {mesh: Mesh;finish: Finish};
@@ -234,7 +235,8 @@ export function showReplicaFacadeJoinery(scene:Group,enabled:boolean,sources:rea
       normal:new Vector3(.99997355,0,-.00727253),width:Math.abs(endB-endA),slope:0,finish:'concrete'});
   }
   const corridor=buildReplicaCorridorFacades(scene,sources,doors);
-  if(!bays.length&&!museum.length&&!corridor){framesByTile.set(scene,null);return;}
+  const banding=buildReplicaFacadeBanding(scene,sources,doors);
+  if(!bays.length&&!museum.length&&!corridor&&!banding){framesByTile.set(scene,null);return;}
   const group=new Group();
   group.name='Replica facade joinery';
   const trim=new InstancedMesh(new BoxGeometry(),new MeshStandardMaterial({roughness:.67,metalness:.12}),bays.length*8+cornices.size*3);
@@ -303,5 +305,6 @@ export function showReplicaFacadeJoinery(scene:Group,enabled:boolean,sources:rea
   else{panes.geometry.dispose();(panes.material as MeshBasicMaterial).dispose();}
   if(active.length||museum.length)group.add(buildDowntownStorefronts([...active,...museum],inverse));
   if(corridor)group.add(corridor);
+  if(banding)group.add(banding);
   scene.add(group);framesByTile.set(scene,group);
 }
