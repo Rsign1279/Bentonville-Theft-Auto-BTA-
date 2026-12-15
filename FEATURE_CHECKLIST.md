@@ -283,4 +283,4 @@ The driving presentation adds terrain-following headlights, a chase camera that 
 - [x] Fit varied architectural skins, model native tree species, and add surveyed frontage and lot activity with richer vehicle and pedestrian models.
 - [x] Add lane-aligned pavement wear, varied sidewalk finishes and original flight-height airport and ground treatments.
 - [x] Batch compatible Auto Low street meshes while preserving parking edits, camera framing and streamed geometry.
-- [ ] Reach 80/100 overall in the blind matched-gallery review.
+- [ ] Reach 80/100 overall in the blind matched-gallery review. Pass 11 scored 63.5, up from 59.8 on the same 12 views. [Gallery and review](docs/REPLICA-REALISM-PASS-11.md#blind-review)
