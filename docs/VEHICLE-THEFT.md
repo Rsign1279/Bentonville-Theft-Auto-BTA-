@@ -67,3 +67,51 @@ Runtime `19763a4` and Main `1f47130` ran the same 14 m sidewalk and 70 m driving
 Stationary mean and p95 improved. Driving mean improved and p95 held at 133.3 ms. Keyboard walking was 4.0 ms slower on mean and 16.7 ms slower at p95, so the full performance target remains open.
 
 The preceding runtime, `450c816`, had a 249.9 ms driving interval during a separate traced run. A 240.4 ms Chromium graphics-presentation event overlapped it, using 1.8 ms of thread CPU. The interval recorded zero instrumented WebGL uploads or shader compiles, and the near and far tiles remained the same throughout the route. The final branch keeps unchanged scenery indices in their existing GPU buffers and uploads only the parts that changed. This reduces writes as the player walks or drives without changing the view, detail distance, collision or resolution. The trace leaves the cause of the presentation wait unresolved. [All measured intervals, earlier trials and trace excerpts](../gallery/steal-anything/performance.json)
+
+## Keyboard-walk follow-up
+
+A separate CPU and Chromium trace on the standard sidewalk identified recurring fleet refresh work. The starting PR head spent about 6.2 ms in the aircraft stand loop and 1.2 ms in the bicycle and scooter loop over one full walk. The slowest branch interval in that trace was 100.1 ms and overlapped a 91.3 ms Chromium presentation event. In this instrumented pair, keyboard-walk mean / p95 was 66.0 / 83.4 ms on Main and 64.7 / 83.4 ms on the earlier PR head. It did not reproduce the original pooled p95 gap. The fleet work was measurable, and the trace does not attribute the presentation wait to it.
+
+Aircraft refresh now caches which stands can come into range over the next 64 m of travel. It still checks the exact original activation distance and collision readiness before placing an aircraft. Taxi motion still runs each simulation tick for active pilots. Bicycle and scooter stops skip the scan when all stops are safely out of range. The shuttle renderer calculates one visual pose per departure, and the theft prompt waits until a parked candidate is in range before querying its floor. The on-foot collision path also reuses the destination support where it can and rejects distant cars before querying their contact height. All collision and foot-support checks still run at ledges, gaps, and close vehicles.
+
+A separately instrumented browser replay counted 7 aircraft stand visits per simulation tick on Main, 13 at the initial PR head, and 0 after the change. Ground lookup calls per simulation tick were 85.1 on Main, 84.3 at the initial PR head, and 66.7 after the change. These counts include other active world systems and measure calls to the replica ground query, including cache hits. The replay was kept outside the frame-time comparison.
+
+### Repeated Auto Low comparison
+
+Main `1f47130` and runtime `44fc039` used Chromium SwiftShader on CPUs 0–3 at 384 × 216 internal and 960 × 540 output. The route retains the native stationary camera, the 14 m keyboard walk and the 70 m drive. All numbers are mean / p95 in milliseconds. The pooled row uses all complete pairs. The unmodified benchmark requires more than 30 intervals in a sidewalk sample. Its incomplete attempts and their available intervals are preserved alongside the complete pairs.
+
+| Paired run | Stationary on foot | Keyboard walk | Driving |
+| --- | ---: | ---: | ---: |
+| Round 1, Main first | 64.9 / 116.7 → 74.3 / 116.6 | 71.9 / 116.8 → 60.2 / 100.0 | 63.0 / 133.4 → 59.0 / 133.2 |
+| Round 1, branch first | 61.5 / 99.9 → 62.8 / 100.1 | 63.0 / 116.7 → 58.5 / 83.3 | 56.5 / 100.0 → 55.3 / 99.9 |
+| Round 2, Main first (rejected) | 79.2 / 133.4 → — | 69.7 / 116.7 → 117.2 / 233.4 | 68.2 / 116.7 → — |
+| Round 2, branch first | 67.0 / 116.7 → 105.2 / 216.7 | 66.7 / 166.7 → 68.0 / 116.6 | 161.5 / 250.1 → 61.0 / 133.3 |
+| Round 3, Main first (rejected) | — → — | 251.7 / 1383.3 → — | — → — |
+| Round 3, branch first (rejected) | — → — | — → 197.8 / 383.4 | — → — |
+| Round 4, Main first (overlapped) | — → — | 407.1 / 1616.6 → — | — → — |
+| Round 5, Main first (aborted) | — → — | — → — | — → — |
+| Round 6, Main first | 82.6 / 150.0 → 77.8 / 150.0 | 76.5 / 116.7 → 88.5 / 166.7 | 79.8 / 166.7 → 75.0 / 133.3 |
+| Round 6, branch first | 73.6 / 116.7 → 69.8 / 116.7 | 71.1 / 100.1 → 77.0 / 133.3 | 62.0 / 100.0 → 83.0 / 183.4 |
+| Round 7, Main first | 108.7 / 216.6 → 74.3 / 149.9 | 73.6 / 116.7 → 73.4 / 149.9 | 74.4 / 166.7 → 60.7 / 100.1 |
+| Round 7, branch first | 74.0 / 100.1 → 74.0 / 116.7 | 65.4 / 100.0 → 68.7 / 100.0 | 65.0 / 116.6 → 65.9 / 116.7 |
+| **Pooled complete pairs** | 76.0 / 150.0 → 76.9 / 150.0 | 69.4 / 116.7 → 69.4 / 116.8 | 72.1 / 150.0 → 64.7 / 116.7 |
+
+The keyboard-walk pool including the measurable incomplete pair was 69.5 / 116.7 → 73.1 / 149.9 ms. The overlapping retry and the aborted retry are in the raw receipt. The pool excludes them. The complete pool still misses the performance gate for keyboard walking p95 by 0.1 ms.
+
+In a separate trace of the optimized build, the slowest keyboard-walk interval was 183.3 ms. It overlapped a 168.6 ms Chromium graphics-presentation event with 1.4 ms of graphics-thread CPU time. The recorded buffer submissions in that interval took less than the observer could resolve, and the CPU profile captured no samples in the theft fleet refresh methods. The trace leaves the underlying presentation wait unattributed.
+
+[Frame samples and profiling results](../gallery/steal-anything/walk-performance.json)
+
+### Follow-up verification
+
+| Check | Result |
+| --- | --- |
+| Client and Worker typechecks, Vercel-mode production build | Passed |
+| Node and online | 1,256 tests passed, including 15 timing tests run separately. The separate online run passed 156. |
+| Vehicle theft | 31 solo and 4 online ownership browser checks passed. |
+| Replica parity | 17 default, 48 gameplay and 8 Town Shop checks passed. |
+| Spawn, ambient and co-op | 57 spawn checks across 30 cases, 15 ambient and 10 co-op checks passed. |
+| Detour and preset switches | 15 Detour opening, 17 Detour campaign and 6 preset checks passed on isolated reruns. |
+| Static replica audits | Archive integrity, 19,367 entrances, 233 surveyed cars, 55 Detour anchors and nine jobs verified. |
+
+Stage B now waits for the real theft sequence before resetting the scene and asserts that the staged Courier was taken and the driver got out. The initial Detour and preset runs hit timeouts with concurrent browsers; their isolated reruns used the existing assertions and timeouts.
