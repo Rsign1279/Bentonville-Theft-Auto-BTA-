@@ -34,6 +34,30 @@ node tools/verify-replica-package.mjs
 
 Both sets use the 12 standard camera poses at Ultra, a 1280 × 720 viewport and 896 × 503 SwiftShader internal resolution. A fresh Main gallery used the production bundle with the same application source and public files as `28e7fce`. Captures record matching position, aim, hour, and settled replica and orthophoto coverage. [Matched gallery](../gallery/realism-pass-12/) · [Auto Low results](REPLICA-REALISM-PASS-12-PERFORMANCE.md)
 
+The largest gallery submission increased from 272 to 402 draws and from 822,459 to 985,284 triangles at Ultra. The native Auto Low spawn remained at 86 draws. The matched gallery used software rendering throughout.
+
 The first pilot exposed blank brick faces where the initial full-node replacement retired the Square and museum storefronts. The next export retained the exact authored faces in those high-detail corridors and used baked window textures where long faces could not support individual recesses. The second Square capture confirmed that the storefronts, awnings and window trim had returned. Large roof facets gained inset equipment and skylights in the regenerated assets.
 
-The street and aerial review identified additional gaps. The clearance mask now protects the full width of the authored South Main aprons and Northwest J's surveyed garden frontage. The near export reuses the original parapet, rooftop equipment and service-room planner against the same archived roof facets and entrance data. Solar and skylight banks also follow those facets. The far export keeps its simplified roof treatment. The nearby flowering dogwood uses shallower folds to keep its foliage from reading as long flat panels at street height.
+The first complete blind review averaged 62.2 against Main's 63.5. It identified missing rooftop equipment, paving and turf overlaps, and unnaturally flat foreground foliage. The clearance mask now protects the full width of the authored South Main aprons and two surveyed Northwest J garden frontages. The near export reuses the original parapet, rooftop equipment and service-room planner against the same archived roof facets and entrance data. Solar and skylight banks also follow those facets. The far export keeps its simplified roof treatment. The nearby flowering dogwood uses shallower folds to keep its foliage from reading as long flat panels at street height. The two-camera follow-up confirmed the rooftop equipment was visible again and the 8th Street dogwood retained its canopy with shallower folds.
+
+## Blind review
+
+A separate reviewer scored randomized pairs on geometry, materials, landscape, lighting and occupancy, with 20 points available per category. The final set averaged **63.7/100**, up from **63.5/100** on Main. Square aerial scored highest at 68. The 8th Street aerial gained three points for clearer field variation and the planted site edge. Four views gained, four tied, and four lost one point. Visible foliage planes lowered the Museum, Neighborhood street and Residential driveway views. A smoother distant wall lowered the Crystal Bridges aerial. [Twelve comparisons and component scores](../gallery/realism-pass-12/)
+
+The 80 target remains open. Repeated distant window layouts, sparse street activity, flat foliage at close range and stylized people are still visible. The next substantial step would be to fit individually authored roofline and façade kits to visible blocks, use true branch and leaf clusters on trees near the camera, and upgrade the pedestrian meshes and motion that dominate street-level shots. The present pass anchors those changes to the surveyed footprint and portal data and adds no new source imagery.
+
+## Build and verification
+
+The verified art and game revision is `25cb44066a95ff5cd4edfa9a85230f6d89f4501b`. Final gallery captures used its production preview. The frozen Auto Low replica browser lane used `7671747`, which has the same game paths for those presets. The intervening runtime change is limited to the detailed flowering dogwood, and the remaining data updates are confined to the optional High and Ultra artwork. The original archive, navigation, collision and Worker remained byte-identical to Main.
+
+| Check | Result |
+| --- | --- |
+| Production build and staging | `VERCEL=1` build passed. The production hosting test verified all 778 base archive files, 250 architecture files and 169 parcel files plus the original archive hashes and both baked indexes. |
+| Node tests and typechecks | 1,207 passed across 1,192 combined tests and 15 isolated timing tests. |
+| `npm run test:online` | 148 passed in the separate online run. |
+| Replica data | 155 tiles, 310 base models, 632 collision groups, 19,367 entrances, 55 Detour anchors and 233 parked vehicles verified. |
+| Replica spawn and camera sweep | 57 passed across 30 cases, including a real host and invited guest, preserved saved floor, respawns, activities and story starts. |
+| Replica lobby and ambient | 8 lobby, 6 lobby UI and 15 ambient checks passed. |
+| Replica co-op Detour | 10 passed, including the separate player tasks, shared finish and matching Market Morning result. |
+| Browser parity A and S | 17 replica-default checks and 8 Town Shop checks passed. |
+| Worker harness and limits | 53 and 23 passed. |

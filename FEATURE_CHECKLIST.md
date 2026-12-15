@@ -290,5 +290,7 @@ The driving presentation adds terrain-following headlights, a chase camera that 
 
 - [x] Replace eligible surveyed building meshes with baked near and far envelopes while preserving authored frontage faces, portal anchors and archive collision.
 - [x] Bake surveyed and fitted yards, driveways, planting, meadow edges and parking surfaces into both parcel LODs.
+- [x] Bake existing parapets and rooftop machinery into the replacement near models and fit solar banks and skylights to surveyed roof facets.
 - [x] Refine native crowns, three vehicle models and the articulated High and Ultra pedestrian LOD. [Pass 12 art](docs/REPLICA-REALISM-PASS-12.md)
-- [ ] Reach 80/100 overall in the blind matched-gallery review.
+- [x] Improve average Auto Low mean and p95 in matched stationary, keyboard walking and driving trials. [Per-run timing and rejected-run record](docs/REPLICA-REALISM-PASS-12-PERFORMANCE.md)
+- [ ] Reach 80/100 overall in the blind matched-gallery review. Pass 12 scored 63.7 against Main's 63.5. [Matched views and scores](gallery/realism-pass-12/)
