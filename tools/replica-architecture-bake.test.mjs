@@ -9,6 +9,7 @@ import { EXTMeshoptCompression, KHRMeshQuantization, KHRTextureTransform } from 
 import { MeshoptDecoder } from 'meshoptimizer';
 import { bakeArchivedRooftops, loadRoofBake } from './bake-replica-rooftops.mjs';
 import { buildArchitectureGeometry, indexBuildingSurvey } from './replica-architecture.mjs';
+import { architectureKits, fittedArchitectureKit, kitWallFloors } from './replica-architectural-kits.mjs';
 import { readArchiveModel } from './build-replica-architecture.mjs';
 
 const wall=[
@@ -25,6 +26,42 @@ const site={
   id:102,kind:'shop',type:'retail',layer:'buildings',roof:'flat',base:0,top:6.5,eave:6.5,area:90,
   rings:[[[-5,0],[5,0],[5,-9],[-5,-9],[-5,0]]],door:[0,0,0],normal:[0,1],width:1.4,
 };
+
+test('individually fitted architecture kits require the original survey key and avoid protected sites',()=>{
+  assert.equal(architectureKits.size,13);
+  assert.equal(new Set([...architectureKits.values()].map(kit=>kit.key)).size,13);
+  for(const kit of architectureKits.values()){
+    const site={id:kit.id,key:kit.key,layer:'buildings'};
+    assert.equal(fittedArchitectureKit(site),kit);
+    assert.equal(fittedArchitectureKit({...site,key:'unrelated'}),undefined);
+    assert.equal(fittedArchitectureKit({...site,protected:true}),undefined);
+    assert.equal(fittedArchitectureKit({...site,layer:'landmarks'}),undefined);
+  }
+  const first=kitWallFloors(41.1,57.2,40.9,3.42);
+  const second=kitWallFloors(42.5,55.2,40.9,3.42);
+  assert.deepEqual(first.slice(0,second.length),second,'step changes preserve shared floor datums');
+});
+
+test('Crystal fringe arcades emit shoulder-cut glazing behind the exact source plane',()=>{
+  const positions=[-5,40.9,0, 5,40.9,0, 5,54.6,0, -5,54.6,0];
+  const target={...site,id:6209,key:'w1287526111',kind:'generic',type:'yes',area:4229.002,
+    base:40.9,eave:48.03,top:60.6,door:[0,42.2,0],normal:[0,1]};
+  const {batch,sourceNodes}=buildArchitectureGeometry(source('buildings','Facade and footing'),
+    i=>i?face:positions,indexBuildingSurvey([target]),false);
+  assert.deepEqual(sourceNodes,[0]);
+  assert.ok(batch.kitSites.has(target.id)&&batch.kitFaces>42);
+  const glass=[];
+  for(const {origin,surfaces} of batch.cells.values()){
+    const position=surfaces.get('glass')?.position??[];
+    for(let i=0;i<position.length;i+=3)glass.push(position.slice(i,i+3).map((value,axis)=>value+origin[axis]));
+    for(const surface of surfaces.values())for(let i=0;i<surface.position.length;i+=3){
+      const [x,y,z]=surface.position.slice(i,i+3).map((value,axis)=>value+origin[axis]);
+      assert.ok(x>=-5&&x<=5&&y>=40.9&&y<=54.6&&z<=.00001&&z>=-.22);
+    }
+  }
+  assert.ok(glass.length>45&&glass.length%6===0,'each pane has two actual shoulder cuts');
+  assert.ok(glass.every(([x,y,z])=>z<-.19&&(Math.abs(x)>.99||y>44.88)),'the recessed glass clears the surveyed entry');
+});
 
 test('near replacement uses real window jamb depth entirely inside the original wall and leaves the surveyed door clear',()=>{
   const {batch,sourceNodes}=buildArchitectureGeometry(

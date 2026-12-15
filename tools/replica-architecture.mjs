@@ -1,4 +1,5 @@
 import { Color, ShapeUtils, Vector2, Vector3 } from 'three';
+import { fittedArchitectureKit, kitWallFloors, ordinaryArchitectureProfile } from './replica-architectural-kits.mjs';
 
 const civic = new Set(['school','civic','bhs','bcc','west','discovery','exhibit','reading','gallery','market']);
 const facadeGroups = new Set(['buildings','infill']);
@@ -119,28 +120,34 @@ function planFor(site,cell,source,far) {
   if(site?.roof==='flat'&&roof==='shingle')roof=finish<.57?'membrane':'standing';
   if(site?.roof==='gable'&&roof==='membrane')roof='shingle';
   const material=body==='brick'?'brick':body==='siding'||body==='steel'?'siding':'flat';
-  return {
+  const plan={
     seed,form,bay:bay*(.94+.12*buildingRandom(seed,6)),width,glass,body,material,roof,
     bodyColor:pick(palette[body],finish),roofColor:pick(palette[roof],buildingRandom(seed,3)),
     trim:pick(palette.trim,buildingRandom(seed,4)),frames:pick(palette.dark,buildingRandom(seed,5)),
     floor:form==='store'||form==='offices'?3.55:form==='service'||form==='workshop'?4.65:3.05,
     inset:far?.055:form==='store'||form==='masonry'?.19:.135,
   };
+  const kit=fittedArchitectureKit(site);
+  if(!kit)return plan;
+  return {...plan,...kit,kit,material:kit.body==='brick'?'brick':kit.body==='stone'?'flat':'siding'};
 }
 
 export class ArchitectureGeometry {
   constructor(far) {
     this.far=far;this.cells=new Map();
     this.sourceFaces=0;this.glazed=0;this.protectedFaces=0;this.retainedFaces=0;
-    this.families=new Map();this.sites=new Set();this.roofWells=new Set();
+    this.families=new Map();this.sites=new Set();this.roofWells=new Set();this.kitSites=new Set();
+    this.kitWallSites=new Set();this.profileSites=new Set();
     this.faces=0;this.maximumAdds=far?9000:31500;
     this.extraFaces=0;
+    this.kitFaces=0;
   }
 
   use(site,plan,sourceFaces) {
     this.sourceFaces+=sourceFaces;
     if(site?.protected)this.protectedFaces+=sourceFaces;
     if(site)this.sites.add(site.id);
+    if(plan.kit)this.kitSites.add(plan.kit.id);
     this.families.set(plan.form,(this.families.get(plan.form)??0)+sourceFaces);
   }
 
@@ -204,7 +211,11 @@ export function readWallChart(points,normal) {
 
 function hatch(batch,wall,plan,site,far) {
   const {l,r,low,top,normal,tangent,center,left,right}=wall,width=r-l,height=top-low;
-  if(width<2.18||site?.protected||batch.extraFaces>batch.maximumAdds)return false;
+  const authored=plan.kit;
+  const kit=authored??(far?undefined:ordinaryArchitectureProfile(site,plan.form));
+  if(width<(authored?1.85:2.18)||site?.protected||(authored?batch.kitFaces>8200:batch.extraFaces>batch.maximumAdds))return false;
+  if(kit&&!authored)batch.profileSites.add(site.id);
+  const beforeKit=batch.faces;
   const position=(x,y,d=0)=>p(center.x+tangent.x*x+normal.x*d,y,center.z+tangent.z*x+normal.z*d);
   const wallUV=(x,y,material)=>material==='brick'?[x/1.936,y/.624]:material==='siding'?[x/3.84,y/1.248]:[x*.8,y*.8];
   const flat=(a,b,y0,y1,d,style,color,shade=1)=>{
@@ -229,7 +240,21 @@ function hatch(batch,wall,plan,site,far) {
       quad.map(v=>wallUV(v.clone().sub(center).dot(tangent),v.y,plan.material)),normal);
   }
   const floors=clamp(Math.round(height/plan.floor),1,far?4:8);
-  const storey=height/floors;
+  const storey=kit?plan.floor:height/floors;
+  const capSize=kit?Math.min(kit.coping,height*.095):0;
+  const cladTop=top-capSize;
+  if(capSize>.06) {
+    const seam=Math.min(.077,capSize*.25);
+    flat(l,r,cladTop,cladTop+seam,-.027,'flat',plan.frames,.78);
+    flat(l,r,cladTop+seam,top,0,'flat',plan.trim,.90);
+    surface(position(l,cladTop+seam,-.027),position(r,cladTop+seam,-.027),
+      position(r,cladTop+seam),position(l,cladTop+seam),plan.trim,.61);
+  }
+  const spans=kit?kitWallFloors(low,cladTop,site.base,storey):
+    Array.from({length:floors},(_,level)=>{
+      const y=low+storey*level;
+      return {level,y,cap:y+storey};
+    });
   const count=clamp(Math.round(width/plan.bay/(far?1.32:1)),1,far?12:22),cell=width/count;
   const [ex,ey,ez]=site?.door??[0,-1e4,0], [nx,nz]=site?.normal??[0,0];
   const doorRun=(ex-center.x)*tangent.x+(ez-center.z)*tangent.z;
@@ -237,51 +262,64 @@ function hatch(batch,wall,plan,site,far) {
     Math.abs((ex-center.x)*normal.x+(ez-center.z)*normal.z)<1.4;
   const doorPad=Math.max(.72,(site?.width??1.3)/2)+.28;
   const recess=plan.inset;
-  for(let floor=0;floor<floors;floor++)for(let bay=0;bay<count;bay++) {
-    const a=l+cell*bay,b=a+cell,y=low+storey*floor,cap=y+storey;
+  for(const {level:floor,y:datum,cap:rawCap} of spans)for(let bay=0;bay<count;bay++) {
+    const a=l+cell*bay,b=a+cell,y=kit?Math.max(low,datum):datum,cap=kit?Math.min(cladTop,rawCap):rawCap;
     const tone=buildingRandom(plan.seed+29*bay,Math.floor(a*7)+19*floor);
-    const storefront=floor===0&&plan.form==='store';
-    const loading=floor===0&&(plan.form==='workshop'||plan.form==='service')&&tone<.25&&cell>3;
-    const family=plan.form==='offices',vintage=plan.form==='masonry'||plan.form==='colonial';
+    const storefront=floor===0&&(plan.form==='store'||kit?.style==='display');
+    const loading=!authored&&floor===0&&(plan.form==='workshop'||plan.form==='service')&&tone<.25&&cell>3;
+    const family=plan.form==='offices'||kit?.style==='ribbon',vintage=plan.form==='masonry'||plan.form==='colonial'||kit?.style==='sash';
     const style=plan.material,color=plan.bodyColor;
     const paneWidth=Math.min(cell-.28,cell*(storefront?.79:loading?.71:plan.width)*(.91+.16*tone));
     const paneCenter=(a+b)*.5, q0=paneCenter-paneWidth*.5,q1=paneCenter+paneWidth*.5;
-    const sill=y+storey*(storefront?.105:loading?.015:family?.146:plan.form==='warehouse'?.45:.242);
-    const head=Math.min(cap-.23,sill+storey*(storefront?.70:loading?.71:plan.glass));
+    const sillLine=storefront?.105:loading?.015:family?(kit ? .19 : .146):kit?.style==='clerestory'?.48:!kit&&plan.form==='warehouse'?.45:.242;
+    const base=datum+storey*sillLine;
+    const sill=Math.max(y,base);
+    const head=Math.min(cap-.23,base+storey*(storefront?.70:loading?.71:plan.glass));
     const doorFloor=doorOnWall&&y<ey+2.68&&cap>ey-.13&&a<doorRun+doorPad&&b>doorRun-doorPad;
-    const thin=far||batch.extraFaces>batch.maximumAdds*.82;
+    const thin=far||(!authored&&batch.extraFaces>batch.maximumAdds*.82);
     const addMullion=!thin&&!loading&&(storefront||paneWidth>1.47||vintage);
     const before=batch.faces;
-    if(doorFloor||head-sill<.55||paneWidth<.72||(plan.form==='service'&&!loading&&tone>.53)){
+    if(doorFloor||head-sill<(kit?.50:.55)||paneWidth<(kit?.70:.72)||(!kit&&plan.form==='service'&&!loading&&tone>.53)){
       flat(a,b,y,cap,0,style,color,.93+tone*.11);
       continue;
     }
-    const baseBand=!thin&&floor===0&&sill-y>.46;
-    const bottom=baseBand?y+Math.min(.34,(sill-y)*.59):y;
-    if(baseBand)flat(a,b,y,bottom,0,'flat',plan.frames,1.22);
+    const baseBand=floor===0&&(kit?sill-y>.31:!thin&&sill-y>.46);
+    const bottom=baseBand?y+Math.min(kit?.plinth??.34,(sill-y)*(kit?.68:.59)):y;
+    if(baseBand)flat(a,b,y,bottom,0,'flat',plan.frames,kit?1.06:1.22);
     flat(a,b,bottom,sill,0,style,color,.93+tone*.12);
     // A weathered fascia or limestone lintel reads across the building block.
-    const header=!thin&&(vintage||storefront)&&cap-head>.32?.16:0;
+    const header=kit?Math.min(kit.lintel,cap-head):!thin&&(vintage||storefront)&&cap-head>.32?.16:0;
     flat(a,b,head+header,cap,0,style,color,1.01);
-    flat(q0,q1,head,head+header,0,'flat',plan.trim,.92);
-    flat(a,q0,sill,head+header,0,style,color,.95+tone*.09);
-    flat(q1,b,sill,head+header,0,style,color,.97+tone*.06);
-    if(!thin) {
-      surface(position(q0,sill,0),position(q0,sill,-recess),position(q0,head,-recess),position(q0,head,0),plan.trim,.71);
-      surface(position(q1,sill,-recess),position(q1,sill,0),position(q1,head,0),position(q1,head,-recess),plan.trim,.61);
-      surface(position(q0,sill,0),position(q1,sill,0),position(q1,sill,-recess),position(q0,sill,-recess),plan.trim,.92);
-      surface(position(q0,head,-recess),position(q1,head,-recess),position(q1,head,0),position(q0,head,0),plan.frames,.74);
+    flat(kit?a:q0,kit?b:q1,head,head+header,0,'flat',plan.trim,.92);
+    flat(a,q0,sill,kit?head:head+header,0,style,color,.95+tone*.09);
+    flat(q1,b,sill,kit?head:head+header,0,style,color,.97+tone*.06);
+    const arch=kit?.style==='arcade'&&head-sill>.9&&(authored||tone>.49)?Math.min(.31,paneWidth*.19):0;
+    const shoulder=head-arch;
+    const crown=arch?[[q0,shoulder],[q0+arch,head],[q1-arch,head],[q1,shoulder]]:[[q0,head],[q1,head]];
+    if(arch){
+      batch.emit([position(q0,shoulder),position(q0+arch,head),position(q0,head)],'flat',plan.trim,.86,undefined,normal);
+      batch.emit([position(q1-arch,head),position(q1,shoulder),position(q1,head)],'flat',plan.trim,.86,undefined,normal);
     }
-    const glassTone=storefront?0x4d686d:family?0x67808b:tone>.56?0x657878:0x506465;
+    if(!thin) {
+      surface(position(q0,sill,0),position(q0,sill,-recess),position(q0,shoulder,-recess),position(q0,shoulder,0),plan.trim,.71);
+      surface(position(q1,sill,-recess),position(q1,sill,0),position(q1,shoulder,0),position(q1,shoulder,-recess),plan.trim,.61);
+      surface(position(q0,sill,0),position(q1,sill,0),position(q1,sill,-recess),position(q0,sill,-recess),plan.trim,.92);
+      for(let i=1;i<crown.length;i++){
+        const [px,py]=crown[i-1],[qx,qy]=crown[i];
+        surface(position(px,py,-recess),position(qx,qy,-recess),position(qx,qy),position(px,py),plan.frames,.74);
+      }
+    }
+    const glassTone=kit?.glassTone??(storefront?0x4d686d:family?0x67808b:tone>.56?0x657878:0x506465);
     const inset=thin?0:recess;
     if(loading) {
       flat(q0,q1,sill,head,-inset,'siding',plan.frames,1.14);
     }else{
-      const corners=[[q0,sill],[q1,sill],[q1,head],[q0,head]];
+      const corners=[[q0,sill],[q1,sill],...crown.slice().reverse()];
       const neighbors=corners.map(([x,y])=>position(x,y,-inset));
-      const bottomColor=new Color(glassTone).multiplyScalar(storefront?.54:.64);
-      const topColor=new Color(glassTone).multiplyScalar(tone>.52?1.27:1.16);
-      batch.emit(neighbors,far?'far-glass':'glass',glassTone,1,undefined,normal,[bottomColor,bottomColor,topColor,topColor]);
+      const bottomColor=new Color(glassTone).multiplyScalar(kit?.style==='ribbon'?.66:storefront?.54:.64);
+      const topColor=new Color(glassTone).multiplyScalar(kit?.style==='arcade'?1.14:tone>.52?1.27:1.16);
+      batch.emit(neighbors,far?'far-glass':'glass',glassTone,1,undefined,normal,
+        neighbors.map((_,i)=>i<2?bottomColor:topColor));
       batch.glazed++;
     }
     if(addMullion) {
@@ -290,8 +328,13 @@ function hatch(batch,wall,plan,site,far) {
       const rail=sill+(head-sill)*(family?.80:.58);
       if(vintage||storefront)flat(q0,q1,rail-.026,rail+.026,-inset+.018,'flat',plan.frames,.82);
     }
-    batch.extraFaces+=batch.faces-before-2;
+    if(!authored)batch.extraFaces+=batch.faces-before-2;
   }
+  if(authored){
+    batch.kitFaces+=batch.faces-beforeKit;
+    batch.kitWallSites.add(authored.id);
+  }
+  else if(capSize>.06)batch.extraFaces+=6;
   return true;
 }
 
@@ -345,7 +388,9 @@ function roofWell(batch,points,normal,site,plan,roof,cos,sin) {
   const radius=b.clone().sub(a).cross(c.clone().sub(a)).length()/perimeter;
   if(radius<(batch.far?3.9:2.65))return false;
   const center=a.clone().multiplyScalar(bc).addScaledVector(b,ca).addScaledVector(c,ab).divideScalar(perimeter);
-  const choice=buildingRandom(plan.seed,110),halfW=Math.min(radius*.72,6.8),halfD=Math.min(radius*.49,4.0);
+  const treatment=plan.kit?.roofTreatment;
+  const choice=treatment==='long lights'?.35:treatment==='service deck'?.67:buildingRandom(plan.seed,110);
+  const halfW=Math.min(radius*(treatment ? .78 : .72),treatment?8.4:6.8),halfD=Math.min(radius*.49,4.0);
   const project=(x,z,inset=0)=>{
     const dx=x*cos-z*sin,dz=x*sin+z*cos;
     return p(center.x+dx,center.y-(normal.x*dx+normal.z*dz)/normal.y-inset,center.z+dz);

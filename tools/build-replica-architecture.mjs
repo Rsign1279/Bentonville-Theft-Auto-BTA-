@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Document, NodeIO } from '@gltf-transform/core';
@@ -32,6 +32,16 @@ const components={SCALAR:1,VEC2:2,VEC3:3,VEC4:4};
 const arrays={5120:Int8Array,5121:Uint8Array,5122:Int16Array,5123:Uint16Array,5125:Uint32Array,5126:Float32Array};
 const normalize={5120:127,5121:255,5122:32767,5123:65535};
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
+
+async function replaceAsset(file,bytes) {
+  const temporary=file+'.'+process.pid+'.tmp';
+  try{
+    await writeFile(temporary,bytes,{flag:'wx'});
+    await rename(temporary,file);
+  }finally{
+    await unlink(temporary).catch(error=>{if(error.code!=='ENOENT')throw error;});
+  }
+}
 
 export function readArchiveModel(bytes) {
   const length=bytes.readUInt32LE(12),dataStart=28+length;
@@ -185,7 +195,7 @@ async function writeTile(io,images,root,report,destination) {
   doc.createExtension(EXTMeshoptCompression).setRequired(true)
     .setEncoderOptions({method:EXTMeshoptCompression.EncoderMethod.FILTER});
   const bytes=await io.writeBinary(doc);
-  await writeFile(resolve(root,destination),bytes);
+  await replaceAsset(resolve(root,destination),bytes);
   return {bytes:bytes.length,sha256:digest(bytes)};
 }
 
@@ -211,7 +221,8 @@ export async function buildReplicaArchitecture(sourceDir,only=[],destination) {
     try{Object.assign(index.tiles,JSON.parse(await readFile(resolve(root,'index.json'),'utf8')).tiles);}
     catch(error){if(error.code!=='ENOENT')throw error;}
   }
-  const summary=()=>({tiles:0,sites:new Set(),sourceFaces:0,faces:0,windows:0,roofWells:0,
+  const summary=()=>({tiles:0,sites:new Set(),kitSites:new Set(),kitWallSites:new Set(),profileSites:new Set(),
+    sourceFaces:0,faces:0,windows:0,roofWells:0,
     rooftopFaces:0,solarBanks:0,bytes:0,protectedFaces:0,retainedFaces:0,peakBytes:0});
   const coverage={registrySha256:registryHash,near:summary(),far:summary()};
   for(const tile of manifest.tiles) {
@@ -241,6 +252,9 @@ export async function buildReplicaArchitecture(sourceDir,only=[],destination) {
       summary.bytes+=entries[lod].bytes;summary.protectedFaces+=batch.protectedFaces;
       summary.peakBytes=Math.max(summary.peakBytes,entries[lod].bytes);
       batch.sites.forEach(site=>summary.sites.add(site));
+      batch.kitSites.forEach(site=>summary.kitSites.add(site));
+      batch.kitWallSites.forEach(site=>summary.kitWallSites.add(site));
+      batch.profileSites.forEach(site=>summary.profileSites.add(site));
       for(const [family,faces] of batch.families)materials.set(family,(materials.get(family)??0)+faces);
       console.log(file,sourceNodes.length+' source nodes',batch.glazed+' glazed bays',
         batch.faces+' triangles',entries[lod].bytes+' bytes');
@@ -248,8 +262,13 @@ export async function buildReplicaArchitecture(sourceDir,only=[],destination) {
     if(Object.keys(entries).length)index.tiles[tile.id]=entries;
   }
   assert.ok(!selected.size||[...selected].every(id=>manifest.tiles.some(tile=>tile.id===id)));
-  if(selected.size===0||Object.keys(index.tiles).length)await writeFile(resolve(root,'index.json'),JSON.stringify(index)+'\n');
-  for(const lod of ['near','far'])coverage[lod].sites=coverage[lod].sites.size;
+  if(selected.size===0||Object.keys(index.tiles).length)await replaceAsset(resolve(root,'index.json'),JSON.stringify(index)+'\n');
+  for(const lod of ['near','far']){
+    coverage[lod].sites=coverage[lod].sites.size;
+    coverage[lod].profileSites=coverage[lod].profileSites.size;
+    coverage[lod].kitSites=Array.from(coverage[lod].kitSites).sort((a,b)=>a-b);
+    coverage[lod].kitWallSites=Array.from(coverage[lod].kitWallSites).sort((a,b)=>a-b);
+  }
   console.log(JSON.stringify({...coverage,families:Object.fromEntries(materials)},null,2));
   return index;
 }
