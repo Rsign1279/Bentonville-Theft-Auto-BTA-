@@ -173,3 +173,20 @@ test('survey pedestrians fill a visible district and leave Low and blocked groun
   region.draw(models,eye,17,15.4,0,true);
   assert.equal(staged.length,0,'blocked routes do not draw pedestrians');
 });
+
+test('storefront visitors reserve their narrow surveyed sidewalk link across the walking cycle',()=>{
+  const data=JSON.parse(readFileSync(new URL('../public/replica/v1/navigation/0_-1.json',import.meta.url),'utf8'));
+  const eye=camera([558.2,46.7,-976.1],[549,47.4,-947]);
+  const region=new RegionalCrowds(()=>44,true,{tiles:()=>[{lod:'near',data}],dryGround:()=>44});
+  const active=new Set();
+  const models={replicaActorDetail:true,skinned:{drawPed(_ped,pose){active.add(pose.key);return true;}}};
+  const storefront='survey-walk:0_-1:4829';
+  for(let time=0;time<120;time+=.5)region.draw(models,eye,time,15.85,0,true);
+  assert.ok(active.has('replica-crowd:Downtown storefront sidewalk:0'));
+  assert.ok(active.has('replica-crowd:Downtown storefront sidewalk:1'));
+  assert.ok([...active].some(key=>key.startsWith('survey-walk:0_-1:')&&key!==storefront));
+  assert.ok(!active.has(storefront),'the mapped walker stays off the shared path throughout the visit');
+  active.clear();
+  for(let time=0;time<60;time++)region.draw(models,eye,time,8.1,0,true);
+  assert.ok(active.has(storefront),'the surveyed route opens before the authored visits');
+});

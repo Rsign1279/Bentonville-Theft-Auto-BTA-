@@ -138,6 +138,43 @@ test('downtown sidewalk aprons stay on mapped links and off lanes, crossings and
   apron.dispose();
 });
 
+test('the storefront flowerpot and wayfinding both fit outside the surveyed walk at higher presets',async()=>{
+  const archive=new URL('../public/replica/v1/',import.meta.url);
+  const manifest=JSON.parse(await readFile(new URL('manifest.json',archive),'utf8'));
+  const tile=manifest.tiles.find(candidate=>candidate.id==='0_-1');
+  const data=JSON.parse(await readFile(new URL(tile.data,archive),'utf8'));
+  const sites=replicaStreetDressingSites(data,manifest.origin,tile,manifest.size);
+  const flowerpot=sites.find(site=>site.key==='p4829/124');
+  const wayfinding=sites.find(site=>site.key==='p4829/940');
+  assert.equal(flowerpot?.kind,'flowerpot');
+  assert.equal(wayfinding?.kind,'wayfinding');
+  const path=data.sidewalks.find(path=>path.id===4829), dx=path.b[0]-path.a[0], dz=path.b[1]-path.a[1];
+  for(const site of [flowerpot,wayfinding]){
+    const distance=Math.abs(dz*(site.x-path.a[0])-dx*(site.z-path.a[1]))/Math.hypot(dx,dz);
+    const [width,depth]=replicaDressingSizes[site.kind];
+    assert.ok(distance>path.width*.5+Math.hypot(width,depth)*.5);
+    assert.equal(site.tier,2);
+  }
+  const scene=new Scene(), stream={manifest,tiles:new Map([[tile.id,{data}]]),tileVersion:0};
+  const dressing=new ReplicaStreetDressing(scene,stream,()=>45,()=>true);
+  const focus={x:559.7,z:-980.87}, matrix=new Matrix4(), position=new Vector3();
+  for(const quality of [2,3]){
+    dressing.update(focus,quality,[]);
+    for(const site of [flowerpot,wayfinding]){
+      const fixture=scene.getObjectByName(`Replica streetscape ${site.kind}`);
+      assert.ok(fixture?.visible);
+      assert.ok(Array.from({length:fixture.count},(_,index)=>{
+        fixture.getMatrixAt(index,matrix);
+        position.setFromMatrixPosition(matrix);
+        return Math.hypot(position.x-site.x,position.z-site.z)<.001;
+      }).some(Boolean),`${site.kind} keeps its place at preset ${quality}`);
+    }
+  }
+  dressing.update(focus,0,[]);
+  assert.equal(scene.children.length,0);
+  dressing.dispose();
+});
+
 test('documented 8th Street lot fills only clear stalls and unloads its colliders when switching to Low',async t=>{
   const base=new URL('../public/replica/v1/',import.meta.url);
   let manifest;
