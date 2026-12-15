@@ -615,9 +615,9 @@ function patchGroundMaterial(material:MeshStandardMaterial,kind:ReplicaGroundKin
       float joint=max(jointMask.x,jointMask.y*.62);
       float cure=coverNoise(replicaGroundPoint*.26);
       float stain=coverNoise(mat2(.77,.64,-.64,.77)*replicaGroundPoint*vec2(.67,1.42));
-      float patch=coverHash(floor(panels));
+      float panelTone=coverHash(floor(panels));
       float pull=1.0-smoothstep(.065,.27,max(projected.x,projected.y));
-      vec3 slabTint=mix(vec3(.80,.80,.77),vec3(1.10,1.075,1.02),cure*.72+patch*.28);
+      vec3 slabTint=mix(vec3(.80,.80,.77),vec3(1.10,1.075,1.02),cure*.72+panelTone*.28);
       slabTint *= 1.0-.18*joint-.13*smoothstep(.62,.91,stain);
       diffuseColor.rgb *= mix(vec3(1.0),slabTint,replicaMicro*pull);`):'';
     const turfBlades=!software&&(kind==='terrain'||kind==='grass')? `
