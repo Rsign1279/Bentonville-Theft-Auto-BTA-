@@ -21,6 +21,17 @@ export function bendBody(group:T.Object3D,bone:T.Bone,ax:number,ay:number,az:num
   bone.quaternion.copy(parentQ.invert().multiply(world));
 }
 
+/** A passer-by leads a turn with their eyes and occasionally looks to one side. */
+export function pedestrianLook(time:number,identity:number,turnRate:number,walking:number){
+  // A long quiet interval and a slow look-return, staggered across a crowd.
+  const phase=time*.17+identity,cycle=phase-Math.floor(phase);
+  const progress=(cycle-.29)/.37;
+  const glance=progress>0&&progress<1?Math.sin(Math.PI*progress)**2:0;
+  const side=Math.sin(identity*77)>0?1:-1;
+  const lead=Math.max(-.21,Math.min(.21,turnRate*.12));
+  return {yaw:lead+side*glance*(.14+.18*walking),pitch:glance*.065,roll:-lead*.19};
+}
+
 function frame(group:T.Object3D){
   group.getWorldQuaternion(groupQ);
   right.set(-1,0,0).applyQuaternion(groupQ);

@@ -4,13 +4,14 @@ import {build} from 'esbuild';
 import {Mesh,MeshBasicMaterial,Raycaster,Scene,SphereGeometry,Vector3} from 'three';
 
 const {outputFiles}=await build({stdin:{contents:`
-  export {pedTorsoGeometry,pedHeadGeometry,pedHairGeometry,pedLimbGeometry,pedShoeGeometry} from './src/entities/pedestrianGeometry';
+  export {pedTorsoGeometry,pedHeadGeometry,pedHairGeometry,pedLimbGeometry,pedShoeGeometry,pedGarmentGeometry} from './src/entities/pedestrianGeometry';
   export {drawRefinedPedestrian,drawStreetPedestrian,refinedPedestrianStride} from './src/entities/refinedPedestrian';
+  export {pedestrianLook} from './src/characters/pose';
   export {Ped} from './src/entities/ped';
   export {Models} from './src/entities/models';
 `,resolveDir:new URL('..',import.meta.url).pathname},bundle:true,platform:'node',format:'esm',write:false});
 const {drawRefinedPedestrian,drawStreetPedestrian,pedTorsoGeometry,pedHeadGeometry,pedHairGeometry,pedLimbGeometry,
-  pedShoeGeometry,refinedPedestrianStride,Ped,Models}=await import(
+  pedShoeGeometry,pedGarmentGeometry,refinedPedestrianStride,pedestrianLook,Ped,Models}=await import(
   'data:text/javascript;base64,'+Buffer.from(outputFiles[0].contents).toString('base64'));
 
 test('pedestrian torso and head are closed, smoothly shaded, compact silhouettes',()=>{
@@ -210,5 +211,46 @@ test('middle-distance shoes and hands follow the stride and geometry stays light
     assert.ok(extent>.45&&extent<.80);
     assert.ok(geometry.getIndex().count/3<=200);
     assert.ok(Array.from(geometry.getAttribute('normal').array).every(Number.isFinite));
+  }
+});
+
+test('replica near garments connect animated joints in one batch and stay off Auto Low',()=>{
+  const scene=new Scene(),models=new Models(scene,true,true),eye=new Vector3();
+  const low={eye,range:8,nearbyActors:2,compact:true,regional:true};
+  const detailed={...low,replicaDetail:true};
+  const pedestrian=new Ped(1);
+  const mesh=pedGarmentGeometry();
+  assert.ok(mesh.getIndex().count/3<=200);
+  const pose={x:0,y:0,z:9,yaw:.27};
+  models.begin(eye,detailed);
+  pedestrian.draw(models,pose);
+  models.finish();
+  const garments=scene.getObjectByName('Street pedestrian garment');
+  assert.equal(garments.geometry.instanceCount,4);
+  const joints=garments.geometry.getAttribute('garmentJoint');
+  const idle=Array.from(joints.array.slice(0,12));
+  for(let tick=0;tick<33;tick++)pedestrian.animate(.02,1.45);
+  models.begin(eye,detailed);
+  pedestrian.draw(models,pose);
+  models.finish();
+  assert.equal(garments.geometry.instanceCount,4);
+  const walking=Array.from(joints.array.slice(0,12));
+  assert.notDeepEqual(idle,walking);
+  assert.ok(walking.every(Number.isFinite));
+  assert.ok([2,5,8,11].every(index=>walking[index]>.12&&walking[index]<.88));
+  models.begin(eye,low);
+  assert.equal(scene.getObjectByName('Street pedestrian garment'),undefined);
+});
+
+test('a passer-by leads a turn and eases in and out of a seeded look',()=>{
+  assert.deepEqual(pedestrianLook(0,0,0,1),{yaw:0,pitch:0,roll:-0});
+  assert.equal(pedestrianLook(0,.1,3,1).yaw,.21);
+  assert.equal(pedestrianLook(0,.1,-3,1).yaw,-.21);
+  assert.ok(Math.abs(pedestrianLook(0,.475,0,1).yaw)>.29);
+  assert.ok(Math.abs(pedestrianLook(0,.475,0,0).yaw)<.15);
+  for(const cycle of [.29,.66]){
+    const before=pedestrianLook(0,cycle-1e-5,0,1).yaw;
+    const after=pedestrianLook(0,cycle+1e-5,0,1).yaw;
+    assert.ok(Math.abs(after-before)<1e-6);
   }
 });

@@ -64,6 +64,20 @@ const outerwear = [
   {kind:'polo',body:.405,hem:.471,boot:false,longSleeve:false,bag:false},
 ] as const;
 
+/** The shoulder and head counter the movement of the supporting hip. */
+function walkingBalance(phase:number,pace:number,variant:number){
+  const force=Math.min(1,pace*1.7);
+  const weight=Math.sin(phase-.63)*force;
+  const rotation=Math.cos(phase-.17)*force;
+  return {
+    weight:weight*.018,
+    torsoYaw:rotation*(.137+(variant%3)*.015),
+    headYaw:-rotation*.046,
+    shoulderRoll:weight*.038,
+    armSwing:rotation,
+  };
+}
+
 /** Everyday silhouettes with no callbacks into ambient or story behavior. */
 export function drawRefinedPedestrian(m:Models,pose:WalkPose,style:WalkStyle){
   const {skin,hair,shoe,trim,sleeves,height,width,variant,life,phase,pace,idleSway}=style;
@@ -72,18 +86,20 @@ export function drawRefinedPedestrian(m:Models,pose:WalkPose,style:WalkStyle){
   const shirt=toned?shade(style.shirt,.92+(variant*7%5)*.035):style.shirt;
   const pants=toned?shade(style.pants,.88+(variant*3%4)*.05):style.pants;
   const left=refinedPedestrianStride(phase,pace,-1,style.speed),right=refinedPedestrianStride(phase,pace,1,style.speed);
-  const armSwing=Math.cos(phase)*Math.min(1,pace*1.7);
+  const garmentGeometry=toned&&m.streetPedestrianGeometry;
+  const balance=garmentGeometry?walkingBalance(phase,pace,variant):undefined;
+  const armSwing=balance?.armSwing??Math.cos(phase)*Math.min(1,pace*1.7);
   const coat=style.replicaDetail?outerwear[variant%outerwear.length]:undefined;
   const motion=faceMotion(life,variant,pace);
-  const hips=idleSway+armSwing*.011,shoulders=-hips*.49;
+  const hips=idleSway+(balance?.weight??armSwing*.011),shoulders=-hips*.49;
   const type=variant%5,sole=shade(shoe,coat ? (coat.boot ? .62 : 1.43) : type===4 ? 1.25 : .58);
   const longSleeve=sleeves!==undefined||(coat?.longSleeve??(type===1||type===3));
   const breathing=coat ? motion.breath : 0;
-  const torsoYaw=armSwing*(coat?.kind==='windbreaker' ? .087 : .11);
+  const torsoYaw=balance?.torsoYaw??armSwing*(coat?.kind==='windbreaker' ? .087 : .11);
   m.at(pose.x,pose.y+left.bob*height,pose.z,pose.yaw,pose.roll??0,pose.pitch??0,height,width);
   m.part('round',hips,.977,-.025,.173,.143,.122,pants);
   m.part('pedTorso',shoulders,1.266+breathing,0,coat?.body??.426,coat?.hem??.501,
-    coat?.kind==='fleece' ? .309 : .290,shirt,.036*pace,torsoYaw,-hips);
+    coat?.kind==='fleece' ? .309 : .290,shirt,.036*pace,torsoYaw,balance?.shoulderRoll??-hips);
   m.part('round',shoulders,1.532+breathing,.014,.054,.080,.052,skin);
   const raisedCollar=coat?.kind==='windbreaker'||coat?.kind==='fleece';
   m.part('round',shoulders,1.493+breathing,raisedCollar ? .004 : .035,.080,raisedCollar ? .059 : .031,raisedCollar ? .087 : .059,trim);
@@ -114,7 +130,7 @@ export function drawRefinedPedestrian(m:Models,pose:WalkPose,style:WalkStyle){
 
   const headX=shoulders*.62,headY=1.663+breathing,headZ=.014;
   const headW=.191+(type-2)*.004,headH=.232+(type%3-1)*.008;
-  m.part('pedHead',headX,headY,headZ,headW,headH,.203,skin,.027*pace,0,-hips*.65);
+  m.part('pedHead',headX,headY,headZ,headW,headH,.203,skin,.027*pace,balance?.headYaw??0,-hips*.65);
   // Hair follows the crown and occiput. Cut and volume vary within the same palette.
   if(toned&&m.streetPedestrianGeometry)drawStreetHair(m,headX,headY,headZ,headW,headH,variant,hair);
   else{
@@ -132,9 +148,13 @@ export function drawRefinedPedestrian(m:Models,pose:WalkPose,style:WalkStyle){
   for(const side of [-1,1]){
     const step=side<0?left:right;
     const legX=side*.093,hipX=legX+hips,kneeX=legX+hips*.32;
-    m.segment('sleeve',hipX,step.hipHeight,-.017,kneeX,step.kneeY,step.kneeZ,.175,.174,pants);
-    m.part('round',kneeX,step.kneeY,step.kneeZ,.066,.072,.068,pants);
-    m.segment('sleeve',kneeX,step.kneeY,step.kneeZ,legX,step.ankleY,step.ankleZ,.140,.151,pants);
+    if(!garmentGeometry||!m.jointedGarment(
+      [hipX,step.hipHeight+.022,-.017],[kneeX,step.kneeY,step.kneeZ],[legX,step.ankleY,step.ankleZ],
+      coat?.boot?.188:.173,.179,pants)){
+      m.segment('sleeve',hipX,step.hipHeight,-.017,kneeX,step.kneeY,step.kneeZ,.175,.174,pants);
+      m.part('round',kneeX,step.kneeY,step.kneeZ,.066,.072,.068,pants);
+      m.segment('sleeve',kneeX,step.kneeY,step.kneeZ,legX,step.ankleY,step.ankleZ,.140,.151,pants);
+    }
     const outsoleLength=coat?.boot ? .124 : .123;
     const footYaw=side*(coat?.boot ? .108 : .046);
     m.part('round',legX,step.ankleY-(coat?.boot ? .036 : .043),step.ankleZ+.057,
@@ -152,9 +172,12 @@ export function drawRefinedPedestrian(m:Models,pose:WalkPose,style:WalkStyle){
     const wristX=elbowX-side*.014,wristY=elbowY-Math.cos(bend)*.237,wristZ=elbowZ-Math.sin(bend)*.237;
     const upperTint=sleeves??shirt,lowerTint=longSleeve?(sleeves??shirt):skin;
     m.part('round',x,y,z,.074,.084,.077,upperTint,arm,0,side*.12);
-    m.segment('sleeve',x,y,z,elbowX,elbowY,elbowZ,.127,.132,upperTint);
-    m.part('round',elbowX,elbowY+.009,elbowZ,.046,.050,.048,lowerTint,arm);
-    m.segment('sleeve',elbowX,elbowY,elbowZ,wristX,wristY,wristZ,.099,.099,lowerTint);
+    if(!garmentGeometry||!longSleeve||!m.jointedGarment(
+      [x,y,z],[elbowX,elbowY,elbowZ],[wristX,wristY,wristZ],.134,.137,upperTint)){
+      m.segment('sleeve',x,y,z,elbowX,elbowY,elbowZ,.127,.132,upperTint);
+      m.part('round',elbowX,elbowY+.009,elbowZ,.046,.050,.048,lowerTint,arm);
+      m.segment('sleeve',elbowX,elbowY,elbowZ,wristX,wristY,wristZ,.099,.099,lowerTint);
+    }
     m.part('round',wristX,wristY-.025,wristZ-Math.sin(bend)*.025,
       coat ? .030 : .035,coat ? .056 : .060,.033,skin,bend,coat?side*.18:0,-side*.075);
   }
@@ -178,10 +201,10 @@ function drawStreetHair(m:Models,x:number,y:number,z:number,width:number,height:
 export function drawStreetPedestrian(m:Models,pose:WalkPose,style:WalkStyle){
   const {shirt,pants,skin,hair,shoe,trim,sleeves,height,width,variant,phase,pace,idleSway,speed,life}=style;
   const garment=outerwear[variant%outerwear.length];
-  const phaseSwing=Math.cos(phase)*Math.min(1,pace*1.68);
-  const hips=idleSway+phaseSwing*.015,shoulders=-hips*.55;
-  const waistYaw=phaseSwing*.062,torsoYaw=-phaseSwing*.115;
-  const yaw=pose.yaw,lean=(pose.roll??0)+phaseSwing*.019;
+  const balance=walkingBalance(phase,pace,variant),phaseSwing=balance.armSwing;
+  const hips=idleSway+balance.weight,shoulders=-hips*.55;
+  const waistYaw=phaseSwing*.062,torsoYaw=-balance.torsoYaw;
+  const yaw=pose.yaw,lean=(pose.roll??0)+balance.shoulderRoll*.5;
   const pitch=(pose.pitch??0)+pace*.045;
   const left=refinedPedestrianStride(phase,pace,-1,speed),right=refinedPedestrianStride(phase,pace,1,speed);
   const breath=pace<.033?Math.sin(life*1.8+variant)*.004:0;
@@ -192,7 +215,7 @@ export function drawStreetPedestrian(m:Models,pose:WalkPose,style:WalkStyle){
   m.part('pedTorso',shoulders,1.265+breath,0,garment.body,garment.hem,garment.kind==='fleece'?.306:.277,shirt,0,torsoYaw,-hips);
   m.part('round',shoulders,1.536+breath,.014,.055,.078,.049,skin);
   m.part('round',shoulders,1.488+breath,.033,.089,.042,.066,trim);
-  m.part('pedHead',headX,headY,headZ,headWidth,headHeight,.196,skin,-pace*.042,phaseSwing*.032);
+  m.part('pedHead',headX,headY,headZ,headWidth,headHeight,.196,skin,-pace*.042,balance.headYaw);
   drawStreetHair(m,headX,headY,headZ,headWidth,headHeight,variant,hair);
   const cut=cuts[variant%cuts.length];
   if(cut.back)m.part('round',headX,headY-.102,headZ-.093,.047,.107,.036,hair,.21+phaseSwing*.12,torsoYaw);

@@ -58,6 +58,15 @@ export function pedLimbGeometry(){
   ],8);
 }
 
+/** A continuous sewn garment, from the cuff through the joint to the shoulder or hip. */
+export function pedGarmentGeometry(){
+  return silhouette([
+    [-.50,.325,.329,.004],[-.466,.343,.353,.007],[-.28,.403,.429,-.019],
+    [-.093,.370,.408,.011],[-.028,.386,.425,.021],[.043,.373,.407,.013],
+    [.163,.437,.461,.009],[.351,.495,.477,-.018],[.451,.478,.458,-.015],[.50,.404,.400,-.009],
+  ],10);
+}
+
 /** The upper wraps a wider toe box, narrow heel, and a flat sole. */
 export function pedShoeGeometry(){
   return silhouette([

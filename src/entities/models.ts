@@ -5,7 +5,7 @@ import {boxFacing,orientBox} from '../core/facingBox';
 import {lookControls} from '../core/lookControls';
 import {sunState} from '../core/sunState';
 import {skyReflective} from '../core/skyEnvironment';
-import {pedHairGeometry,pedHeadGeometry,pedLimbGeometry,pedShoeGeometry,pedTorsoGeometry} from './pedestrianGeometry';
+import {pedGarmentGeometry,pedHairGeometry,pedHeadGeometry,pedLimbGeometry,pedShoeGeometry,pedTorsoGeometry} from './pedestrianGeometry';
 import {createCompactVehicleShell,createVehicleShell,vehicleShellKinds,type VehicleShellKind} from './vehicleShells';
 import {createAircraftGeometry,type AirframeLevel} from './aircraftGeometry';
 import type {SkinnedActorsHook,VehicleBodiesHook} from '../core/realismHooks';
@@ -23,6 +23,8 @@ type PartBatch={
   transformChanges:UpdateSpan;
   colorChanges:UpdateSpan;
 };
+type GarmentBatch=PartBatch&{joints:T.InstancedBufferAttribute;jointChanges:UpdateSpan};
+type JointPoint=readonly [x:number,y:number,z:number];
 
 // Actor matrices are affine. Reconstruct the homogeneous row in the existing
 // Three.js instancing path instead of streaming four constants per part.
@@ -230,6 +232,35 @@ function batch(source:T.BufferGeometry,material:T.Material,capacity:number):Part
     transformChanges:{first:0,end:0},colorChanges:{first:0,end:0}};
 }
 
+function garmentBatch(capacity:number):GarmentBatch{
+  const material=actorMaterial(new T.MeshLambertMaterial());
+  const compile=material.onBeforeCompile;
+  material.onBeforeCompile=(shader,renderer)=>{
+    compile.call(material,shader,renderer);
+    shader.vertexShader=('attribute vec3 garmentJoint;\n'+shader.vertexShader)
+      .replace('#include <beginnormal_vertex>',`
+        #include <beginnormal_vertex>
+        float garmentHeight = position.y + 0.5;
+        float hingeSpan = garmentHeight <= garmentJoint.z ? garmentJoint.z : garmentJoint.z - 1.0;
+        float hingeT = (garmentHeight - garmentJoint.z) / hingeSpan + 1.0;
+        float hingeWeight = hingeT * hingeT * (3.0 - 2.0 * hingeT);
+        float hingeSlope = 6.0 * hingeT * (1.0 - hingeT) / hingeSpan;
+        objectNormal.y -= hingeSlope * dot(objectNormal.xz, garmentJoint.xy);
+      `)
+      .replace('#include <begin_vertex>',`
+        #include <begin_vertex>
+        transformed.xz += garmentJoint.xy * hingeWeight;
+      `);
+  };
+  material.customProgramCacheKey=()=> 'replica-pedestrian-garment';
+  const result=batch(pedGarmentGeometry(),material,capacity);
+  const joints=new T.InstancedBufferAttribute(new Float32Array(capacity*3),3).setUsage(T.DynamicDrawUsage);
+  joints.onUpload(()=>joints.clearUpdateRanges());
+  result.mesh.geometry.setAttribute('garmentJoint',joints);
+  result.mesh.name='Street pedestrian garment';
+  return {...result,joints,jointChanges:{first:0,end:0}};
+}
+
 function boxBatch(material:T.Material,capacity:number){
   const source=new T.BoxGeometry();
   const indices=Array.from(source.index!.array);
@@ -336,6 +367,9 @@ export class Models {
   private refinedDriver=false;
   private local=new T.Object3D();private root=new T.Object3D();private mx=new T.Matrix4();private color=new T.Color();
   private direction=new T.Vector3();
+  private garment?:GarmentBatch;
+  private garmentBend=new T.Vector3();
+  private inverseBend=new T.Quaternion();
   private coachMaterial?:T.MeshPhysicalMaterial;
   private glassMaterial?:T.MeshStandardMaterial;
   /** Skinned characters, attached by the game only while the realism budget allows them. */
@@ -398,6 +432,8 @@ export class Models {
           this.batches.pedHair=batch(pedHairGeometry(),paint,count);
           this.batches.pedLimb=batch(pedLimbGeometry(),paint,streetPedestrianLimit*streetPedestrianLimbParts);
           this.batches.pedShoe=batch(pedShoeGeometry(),paint,streetPedestrianLimit*2);
+          this.garment=garmentBatch(refinedPedestrianLimit*4);
+          this.refinedBatches.push(this.garment);
           const shapes=['pedHair','pedLimb','pedShoe'] as const;
           for(const shape of shapes){
             const part=this.batches[shape];
@@ -583,6 +619,31 @@ export class Models {
     this.local.quaternion.setFromUnitVectors(DOWN,direction.multiplyScalar(1/length));
     this.place(type,tint);
   }
+  /** Anchor a single garment at the animated joint and both ends. */
+  jointedGarment(start:JointPoint,joint:JointPoint,end:JointPoint,width:number,depth:number,tint:number){
+    const batch=this.garment;
+    if(!this.streetPedestrianGeometry||!batch||batch.mesh.geometry.instanceCount>=batch.transforms.count)return false;
+    const [x,y,z]=start,[jointX,jointY,jointZ]=joint,[endX,endY,endZ]=end;
+    const direction=this.direction.set(endX-x,endY-y,endZ-z);
+    const length=direction.length();
+    if(length<.04)return false;
+    const midpoint=this.local.position.set((x+endX)*.5,(y+endY)*.5,(z+endZ)*.5);
+    this.local.scale.set(width,length,depth);
+    this.local.quaternion.setFromUnitVectors(DOWN,direction.multiplyScalar(1/length));
+    const bend=this.garmentBend.set(jointX-midpoint.x,jointY-midpoint.y,jointZ-midpoint.z)
+      .applyQuaternion(this.inverseBend.copy(this.local.quaternion).invert());
+    const jx=Math.fround(bend.x/width),jy=Math.fround(bend.z/depth);
+    const position=Math.fround(Math.max(.12,Math.min(.88,bend.y/length+.5)));
+    const index=batch.mesh.geometry.instanceCount,{joints}=batch;
+    if(joints.getX(index)!==jx||joints.getY(index)!==jy||joints.getZ(index)!==position){
+      joints.setXYZ(index,jx,jy,position);
+      changed(batch.jointChanges,index);
+    }
+    this.local.updateMatrix();
+    this.mx.multiplyMatrices(this.root.matrix,this.local.matrix);
+    this.writePart(batch,tint);
+    return true;
+  }
   private place(type:Shape,tint:number) {
     this.local.updateMatrix();
     this.mx.multiplyMatrices(this.root.matrix,this.local.matrix);
@@ -621,5 +682,6 @@ export class Models {
       flush(transforms,transformChanges,transformStride);
       flush(colors,colorChanges,3);
     }
+    if(this.garment?.mesh.visible&&this.refinedEnabled)flush(this.garment.joints,this.garment.jointChanges,3);
   }
 }

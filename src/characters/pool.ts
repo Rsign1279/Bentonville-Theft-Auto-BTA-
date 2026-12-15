@@ -9,7 +9,7 @@ import type {CharacterAssets} from './assets';
 import {FootLock,contactAt} from './footLock';
 import {Locomotion,type GaitClips} from './locomotion';
 import {createCharacterMaterial,regionRoughness,type CharacterMaterial} from './material';
-import {phoneCall,runArms,slump,ward,type BoneMap} from './pose';
+import {bendBody,pedestrianLook,phoneCall,runArms,slump,ward,type BoneMap} from './pose';
 
 /** What the game asks of a person this frame (all world units). */
 export type RigDrive={
@@ -30,6 +30,8 @@ export type RigDrive={
   /** 0..1 arms up (Ped.streetWard). */
   ward:number;
   phone:boolean;
+  /** A visible ambient pedestrian may glance around on top of the locomotion clip. */
+  streetLook?:boolean;
   /** Extra root motion from impact cues. */
   lift:number;spinRoll:number;spinPitch:number;spin:number;
   /** Pin planted feet (footLock.ts); default true. Off for people out of view (their pins are dropped). */
@@ -181,6 +183,13 @@ export class Rig {
     }
     this.mixer.update(0);
     g.updateMatrixWorld(true);
+    if(d.streetLook&&lying===0&&d.ward===0&&!d.phone){
+      const look=pedestrianLook(d.time,a.idleOffset,this.loco.yawRate,w.walk);
+      bendBody(g,this.byName.neck_01,0,1,0,look.yaw*.58);
+      bendBody(g,this.byName.head,0,1,0,look.yaw*.42);
+      bendBody(g,this.byName.head,look.pitch,0,look.roll,Math.hypot(look.pitch,look.roll));
+      this.byName.head.updateMatrixWorld(true);
+    }
     const lock=calm*Math.max(0,1-Math.abs(d.spinRoll)-Math.abs(d.spinPitch)-d.ward-d.lift*10);
     if(since>0&&lock>0&&w.idle<1&&d.lockFeet!==false){
       const c=this.contacts,p=this.loco.phase;
