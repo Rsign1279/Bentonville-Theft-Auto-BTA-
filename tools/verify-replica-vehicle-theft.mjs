@@ -3,6 +3,7 @@
  *     node tools/verify-replica-vehicle-theft.mjs
  * THEFT_SCENES selects a comma-separated subset. The optional online scene uses
  * the replica lobby harness and its local Worker. OUTPUT_DIR selects screenshots.
+ * Set REPLICA_ONLINE_REUSE_LOCAL_WORKER=1 only when ONLINE_PORT already has a local Worker.
  */
 import assert from 'node:assert/strict';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';

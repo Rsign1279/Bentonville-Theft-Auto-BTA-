@@ -19,15 +19,22 @@ export const game = page => page.evaluate(() => window.__game.debug());
 export const online = page => page.evaluate(() => window.__online.state());
 export const travel = (page, x, z, yaw = 0) => page.evaluate(({x, z, yaw}) => window.__game.replicaTravel(x, z, yaw), {x, z, yaw});
 
-/** Resolves {host, guest, code, close, log}. Both pages are in the same invite-only lobby and playing the replica. */
+/** Resolves two pages in the same invite-only replica lobby.
+ * An explicitly reused loopback Worker is health-checked and left running on close.
+ */
 export async function openReplicaLobby({
   serverPort = Number(process.env.ONLINE_PORT || 8795),
   webPort = Number(process.env.ONLINE_WEB_PORT || 4661),
   prepareGuest,
+  reuseLocalWorker = process.env.REPLICA_ONLINE_REUSE_LOCAL_WORKER === '1',
 } = {}) {
   const id = await release;
   if (!id) throw new Error('Replica package is not staged (public/replica/v1): nothing to verify');
-  const server = await startServer({port: serverPort, vars: {JOIN_LIMIT: 1000}});
+  const workerOrigin = `http://127.0.0.1:${serverPort}`;
+  if (reuseLocalWorker && !(await fetch(`${workerOrigin}/health`)).ok) throw new Error('Local Worker health check failed');
+  const server = reuseLocalWorker
+    ? {url: workerOrigin, stop() {}, log: () => 'Using the existing local Worker'}
+    : await startServer({port: serverPort, vars: {JOIN_LIMIT: 1000}});
   let vite, browser;
   const close = async () => { await browser?.close().catch(() => {}); await vite?.close().catch(() => {}); server.stop(); };
   try {
