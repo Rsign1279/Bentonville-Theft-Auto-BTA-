@@ -230,6 +230,37 @@ test('resident and future terrain follow repeated settings changes without rebui
   app.dispose();
 });
 
+test('survey lane wear stays aligned to pavement and does no rendering work on Auto Low',()=>{
+  const app=new ReplicaGroundMaterials(true),tile=new Group();
+  const road=primitive('paving','Street pavement');
+  const walk=primitive('paving','Walk and sidewalk');
+  tile.add(road,walk);
+  app.prepare(tile,'near',{id:'0_0',roads:[
+    {id:1,way:6,a:[-40,0],b:[40,0],width:8,kind:'street',name:'Fixture',oneWay:false,limit:10},
+  ],sidewalks:[],lanes:[],doors:[],controls:[],water:[]});
+  assert.equal(shaderFor(road).uniforms.replicaTrafficFinish,undefined);
+  assert.equal(road.material.replicaTrafficTexture,undefined);
+
+  app.setSoftwareProfile(false,[tile]);
+  const shader=shaderFor(road),surface=shader.uniforms.replicaTrafficFinish.value;
+  const domain=shader.uniforms.replicaTrafficProjection.value;
+  assert.equal(surface,road.material.replicaTrafficTexture);
+  assert.equal(shaderFor(walk).uniforms.replicaTrafficFinish,undefined);
+  assert.equal(tile.children.length,2,'material update submits no new mesh');
+  assert.match(shader.fragmentShader,/float tyreWear/);
+  const {data,width}=surface.image;
+  const texel=(x,z)=>4*(Math.floor((z-domain.y)*domain.w*width)*width+Math.floor((x-domain.x)*domain.z*width));
+  assert.ok(data[texel(0,0)+3]>180,'mapped wear reaches the road');
+  assert.equal(data[texel(0,6)+3],0,'wear stops at the road width');
+  assert.notEqual(data[texel(0,-1.12)],data[texel(0,-2)],'wheel tracks vary across the lane');
+
+  app.setSoftwareProfile(true,[tile]);
+  assert.doesNotMatch(shaderFor(road).fragmentShader,/replicaTrafficFinish/);
+  app.setSoftwareProfile(false,[tile]);
+  assert.equal(shaderFor(road).uniforms.replicaTrafficFinish.value,surface,'repeated graphics changes reuse the baked atlas');
+  app.dispose();
+});
+
 test('aerial atlas surfaces start only at rich presets and share the original draw',async()=>{
   const app=new ReplicaGroundMaterials(true),world=new Group(),tile=new Group(),photo=new Texture();
   const mesh=primitive('terrain','Local NAIP map',{map:photo});

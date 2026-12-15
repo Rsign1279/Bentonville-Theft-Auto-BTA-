@@ -2,6 +2,7 @@ import {BoxGeometry, Color, Group, InstancedMesh, Matrix4, MeshStandardMaterial,
 import type {Door} from './BentonvilleStream';
 import type {ReplicaFacadeSource} from './replicaFacadeJoinery';
 import {corridorStyle} from './replicaCorridorFacades';
+import type {ReplicaShellCharts} from './replicaArchitecturalShells';
 
 /** Bold, low-frequency masonry articulation for the plain surveyed wall quads:
  * parapet coping, a dark plinth, floor-line belt courses between window rows and
@@ -51,7 +52,7 @@ export function bandingDistance(x:number,z:number){
   return best;
 }
 
-export function collectBandWalls(sources:readonly ReplicaFacadeSource[],doors:readonly Door[]):BandWall[]{
+export function collectBandWalls(sources:readonly ReplicaFacadeSource[],doors:readonly Door[],covered?:ReplicaShellCharts):BandWall[]{
   const walls:BandWall[]=[],seen=new Set<string>();
   const up=new Vector3(0,1,0);
   const corners=Array.from({length:4},()=>new Vector3());
@@ -59,7 +60,9 @@ export function collectBandWalls(sources:readonly ReplicaFacadeSource[],doors:re
   for(const {mesh,finish} of sources){
     const {index}=mesh.geometry,position=mesh.geometry.getAttribute('position'),uv=mesh.geometry.getAttribute('uv');
     if(!index||!position||finish==='survey-glass')continue;
+    const replaced=covered?.get(mesh);
     for(let i=0;i+5<index.count;i+=6){
+      if(replaced?.has(i))continue;
       const ids=[index.getX(i),index.getX(i+1),index.getX(i+2)];
       const extra=[index.getX(i+3),index.getX(i+4),index.getX(i+5)].filter(id=>!ids.includes(id));
       if(extra.length!==1||new Set(ids).size!==3)continue;
@@ -118,8 +121,8 @@ export function collectBandWalls(sources:readonly ReplicaFacadeSource[],doors:re
   return walls;
 }
 
-export function buildReplicaFacadeBanding(scene:Group,sources:readonly ReplicaFacadeSource[],doors:readonly Door[]){
-  const walls=collectBandWalls(sources,doors).sort((a,b)=>a.distance-b.distance).slice(0,bandingWallLimit);
+export function buildReplicaFacadeBanding(scene:Group,sources:readonly ReplicaFacadeSource[],doors:readonly Door[],covered?:ReplicaShellCharts){
+  const walls=collectBandWalls(sources,doors,covered).sort((a,b)=>a.distance-b.distance).slice(0,bandingWallLimit);
   const parts:BandPart[]=[];
   for(const wall of walls)for(const part of wall.parts)if(parts.length<bandingPartLimit)parts.push(part);
   if(!parts.length)return;

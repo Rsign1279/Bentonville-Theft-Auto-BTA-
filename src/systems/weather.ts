@@ -219,16 +219,19 @@ function makeSky(software: boolean, replica: boolean) {
         vec2 shift = (character - .5) * .30;
         vec2 radius = vec2(.27,.23) + character * .11;
         vec2 within = fract(bankSpace);
-        vec2 displacement = (within - .5 - shift) / radius;
+        vec2 shear = vec2(.09, -.055) * (layer - .30);
+        vec2 displacement = (within - .5 - shift - shear) / radius;
         float horizontal = dot(displacement, displacement);
         if (horizontal > 2.1) return 0.;
         vec3 texturePoint = vec3(location.x * .0019, .13 + layer * .49 + character.y * .31, location.y * .0019);
         vec2 field = textureLod(cloudVolume, texturePoint, level).rg;
         float shell = (layer - (.30 + character.y * .19)) / (.31 + character.x * .17);
-        vec2 branch = displacement * 1.62 - vec2(selection > .69 ? .92 : -.99, character.x - .35);
-        float lobe = .90 - dot(branch, branch) - (shell-.27) * (shell-.27) * 1.40;
-        float profile = max(lobe, 1. - horizontal - shell * shell) + (field.x - .58) * 1.9;
-        float edge = smoothstep(.03, .74, profile - (.55 - field.y) * .32);
+        vec2 branch = displacement * 1.73 - vec2(selection > .69 ? .98 : -.99, character.x - .35);
+        float lobe = .89 - dot(branch, branch) - (shell-.27) * (shell-.27) * 1.26;
+        vec2 shoulder = displacement * 1.96 + vec2(.67 - character.y * 1.34, -.63);
+        float upperPuff = .62 - dot(shoulder, shoulder) - (shell-.48) * (shell-.48) * 1.82;
+        float profile = max(max(lobe, upperPuff), 1. - horizontal - shell * shell) + (field.x - .57) * 2.09;
+        float edge = smoothstep(.02, .69, profile - (.52 - field.y) * .43);
         vec2 seam = min(within, 1. - within);
         return edge * smoothstep(.015,.095,min(seam.x,seam.y)) * smoothstep(.025, .18, layer) * (1. - smoothstep(.72, 1., layer));
       }
@@ -243,8 +246,8 @@ function makeSky(software: boolean, replica: boolean) {
         float segment = (last - first) / 28.;
         // Shift the integration grid by a stable sub-pixel phase so oblique
         // rays cannot resolve the fixed sample planes as cloud stripes.
-        float phase = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898,78.233))) * 43758.5453);
-        vec3 p = cameraPosition + dir * (first + mix(.24,.76,phase) * segment);
+        float phase = fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+        vec3 p = cameraPosition + dir * (first + mix(.09,.91,phase) * segment);
         vec3 color = vec3(0.);
         float transmission = 1.;
         // A broad forward lobe lights the silver rim while the back of the
@@ -264,7 +267,10 @@ function makeSky(software: boolean, replica: boolean) {
             float transmittedSun = exp(-sunDepth) * sunBlend;
             float extinction = exp(-opticalDepth);
             float haze = smoothstep(470., 3500., first + float(i) * segment);
-            vec3 lit = skylight + sunlight * transmittedSun * (.49 + min(1.1, forward) * .45);
+            float elevationLight=smoothstep(.15,.71,(p.y-cloudFloor)/(cloudCeiling-cloudFloor));
+            vec3 shadedBase=skylight*mix(vec3(.71,.79,.93),vec3(1.12,1.08,1.03),elevationLight);
+            vec3 lit = shadedBase + sunlight * transmittedSun * (.35 + .15*elevationLight + min(1.1, forward) * .47);
+            lit /= 1. + .17*max(0.,max(max(lit.r,lit.g),lit.b)-.61);
             color += transmission * (1. - extinction) * mix(lit, clearSky, haze * .72);
             transmission *= extinction;
             if (transmission < .018) break;
@@ -273,6 +279,7 @@ function makeSky(software: boolean, replica: boolean) {
         }
         return clearSky * transmission + color;
       }
+
       #endif
 
       vec3 shadeSky() {

@@ -103,6 +103,14 @@ export function atlasSurfaceMask(bounds:MapBounds,roads:readonly MapRoad[],near=
   if(!layer)return;
   layer.setTransform(scaleX,0,0,scaleZ,-bounds.minX*scaleX,-bounds.minZ*scaleZ);
   layer.lineJoin=layer.lineCap='round';
+  const stroke=(road:PaintSegment,width:number,color:string)=>{
+    layer.strokeStyle=color;
+    layer.lineWidth=width;
+    layer.beginPath();
+    layer.moveTo(road.ax,road.az);
+    layer.lineTo(road.bx,road.bz);
+    layer.stroke();
+  };
 
   if(typeof Path2D!=='undefined'){
     for(const {boundary,edged,shade} of parcels){
@@ -130,7 +138,7 @@ export function atlasSurfaceMask(bounds:MapBounds,roads:readonly MapRoad[],near=
     }
   }
 
-  const parkingLot=(ring:readonly XZ[],type:'surface'|'street_side'|'gravel')=>{
+  const parkingLot=(id:number,ring:readonly XZ[],type:'surface'|'street_side'|'gravel')=>{
     if(typeof Path2D==='undefined')return;
     const path=ringPath(ring);
     if(type==='surface'){
@@ -143,7 +151,7 @@ export function atlasSurfaceMask(bounds:MapBounds,roads:readonly MapRoad[],near=
     layer.fillStyle=type==='gravel'?materialInk.gravel:materialInk.parking;
     layer.fill(path);
     if(type!=='surface')return;
-    // Stall markings are an illustration within the mapped parking boundary.
+    // Striping follows each lot's main orientation and is clipped by the recorded outline.
     let longest=0,heading=0;
     for(let i=0;i<ring.length;i++){
       const [x,z]=ring[i], [nx,nz]=ring[(i+1)%ring.length];
@@ -160,34 +168,59 @@ export function atlasSurfaceMask(bounds:MapBounds,roads:readonly MapRoad[],near=
     layer.clip(path);
     layer.translate(x,z);
     layer.rotate(heading);
-    layer.strokeStyle='#ff24ff';
-    layer.lineWidth=stallWidth;
-    layer.beginPath();
-    for(let v=top+2;v+4.6<bottom-2;v+=15.2){
-      const pair=v+9.2<bottom-2;
-      for(let u=left+1;u<right-1;u+=2.7){
-        layer.moveTo(u,v);
-        layer.lineTo(u,v+(pair?9.2:4.6));
+    const lotDepth=bottom-top,lotWidth=right-left;
+    const seed=(Math.imul(id,1607)>>>0)%19;
+    if(lotWidth>=14&&lotDepth>=8){
+      const aisle=6.3+(seed%4)*.36,stall=4.9+(seed%3)*.11;
+      const crossEvery=lotWidth>64?8+(seed%4):0;
+      const fieldEnd=right-1.4;
+      // Dry worn circulation lanes and pale stall areas read as separate surfaces in flight.
+      const circulation='#ff4400',stallBed='#ff2524';
+      let row=0;
+      for(let v=top+1.6;v+stall<bottom-.7;v+=2*stall+aisle,row++){
+        const pair=v+2*stall<bottom-1.0;
+        const width=pair?2*stall:stall;
+        stroke({ax:left+1.6,az:v+width+aisle*.5,bx:fieldEnd,bz:v+width+aisle*.5,width:aisle},aisle,circulation);
+        stroke({ax:left+1.6,az:v+width*.5,bx:fieldEnd,bz:v+width*.5,width},width-.25,stallBed);
+        const pitch=2.56+((seed+row)%4)*.12;
+        layer.strokeStyle=row%3===seed%3?'#ff24af':'#ff24ea';
+        layer.lineWidth=stallWidth*.83;
+        layer.beginPath();
+        let col=0;
+        for(let u=left+1.6;u<fieldEnd;u+=pitch,col++){
+          if(crossEvery&&((col+seed*2)%crossEvery===0||(col+seed*2)%crossEvery===1))continue;
+          layer.moveTo(u,v+.08);
+          layer.lineTo(u,v+stall-.07);
+          if(pair){
+            layer.moveTo(u,v+stall+.09);
+            layer.lineTo(u,v+2*stall-.08);
+          }
+        }
+        if(pair){
+          layer.moveTo(left+1.6,v+stall);
+          layer.lineTo(fieldEnd,v+stall);
+        }
+        layer.stroke();
       }
-      if(pair){
-        layer.moveTo(left+1,v+4.6);
-        layer.lineTo(right-1,v+4.6);
+      // One perpendicular distributor links the rows on wide sites. Its paint remains a finish.
+      if(crossEvery){
+        const walk=left+lotWidth*(.26+seed*.017);
+        stroke({ax:walk,az:top+1.6,bx:walk,bz:bottom-1.6,width:6.7},6.7,circulation);
+        layer.strokeStyle='#ff24b4';
+        layer.lineWidth=stallWidth*.72;
+        layer.beginPath();
+        for(const z of [top+4,bottom-5])for(let d=-2.45;d<=2.5;d+=.87){
+          layer.moveTo(walk+d,z-.82);
+          layer.lineTo(walk+d,z+.82);
+        }
+        layer.stroke();
       }
     }
-    layer.stroke();
     layer.restore();
   };
-  for(const [,type,ring] of lots)parkingLot(ring,type);
-  for(const [,type,ring] of areas)if(type==='parking')parkingLot(ring,'surface');
+  for(const [id,type,ring] of lots)parkingLot(id,ring,type);
+  for(const [id,type,ring] of areas)if(type==='parking')parkingLot(id,ring,'surface');
 
-  const stroke=(road:PaintSegment,width:number,color:string)=>{
-    layer.strokeStyle=color;
-    layer.lineWidth=width;
-    layer.beginPath();
-    layer.moveTo(road.ax,road.az);
-    layer.lineTo(road.bx,road.bz);
-    layer.stroke();
-  };
   for(const [,kind,width,line] of service){
     layer.strokeStyle=serviceInk[kind];
     layer.lineWidth=width;
@@ -244,6 +277,24 @@ export function atlasSurfaceMask(bounds:MapBounds,roads:readonly MapRoad[],near=
   for(const road of localRoads){
     const [ax,az]=road.a,[bx,bz]=road.b;
     stroke({ax,az,bx,bz,width:road.width},road.width+.25,materialInk.asphalt);
+  }
+  // Add markings at archive lane scale. Decorative road paint stays confined to the middle
+  // part of wide surveyed links, leaving the documented crossings and their approaches clear.
+  for(const road of localRoads){
+    if(road.width<9.4||road.kind==='residential')continue;
+    const [x,z]=road.a,[nx,nz]=road.b;
+    const length=Math.hypot(nx-x,nz-z);
+    if(length<31)continue;
+    const dx=(nx-x)/length,dz=(nz-z)/length;
+    const ax=x+dx*5,az=z+dz*5,bx=nx-dx*5,bz=nz-dz*5;
+    layer.setLineDash([3.6,6.8]);
+    stroke({ax,az,bx,bz,width:road.width},.47,'#ff55c6');
+    layer.setLineDash([]);
+    const shoulder=road.width*.5-.39;
+    for(const side of [-1,1]){
+      const ox=-dz*side*shoulder,oz=dx*side*shoulder;
+      stroke({ax:ax+ox,az:az+oz,bx:bx+ox,bz:bz+oz,width:road.width},.41,'#ff28b2');
+    }
   }
   for(const walk of localWalks){
     const [ax,az]=walk.a,[bx,bz]=walk.b;

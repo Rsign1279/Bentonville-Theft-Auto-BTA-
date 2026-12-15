@@ -59,6 +59,23 @@ const garmentFinish=`
     float weave = sin(cloth.x*300.0 + cloth.y*90.0) * sin(cloth.y*270.0 - cloth.z*150.0);
     float weaveVisibility = 1.0 - smoothstep(.002,.011,length(fwidth(cloth)));
     diffuseColor.rgb *= .96 + .075*fold - .06*garmentHem + .032*weave*weaveVisibility;
+    // Coarse fabric patterns stay legible after the weave has filtered out.
+    // Seed the fabric by the garment tint so it stays on the same person
+    // when a renderer slot changes. Keep most tops solid and give trousers
+    // their own faded wear rather than projecting shirt paint on the legs.
+    float textile = fract(dot(regionTint[characterRegion], vec3(1.91,5.17,13.71)) * 7.0);
+    float yardage = 1.0 - smoothstep(.014,.04,length(fwidth(cloth)));
+    if (characterRegion == 2) {
+      float kneeFade = exp(-pow((cloth.y-.55)/.19,2.0)) * smoothstep(.03,.13,cloth.z);
+      float denim = sin((cloth.y+cloth.x*1.24)*116.0) * yardage;
+      diffuseColor.rgb *= 1.0 + .14 * kneeFade + .021 * denim;
+    } else if (textile > .78) {
+      float bandY = smoothstep(.60,.84,cos(cloth.y*79.0));
+      float bandX = smoothstep(.61,.86,cos((cloth.x+cloth.z*.30)*63.0));
+      float checks = bandX*.42 + bandY*.58 + bandX*bandY*.46;
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb*.64 + .082,
+        yardage * (textile>.89 ? checks*.64 : bandY*.44));
+    }
   }
 `;
 // Micro-normal roughness: pores and weave scatter more than the smooth surface between them.
@@ -131,7 +148,7 @@ export function createCharacterMaterial(roughness:readonly number[],replicaFinis
       .replace('#include <normal_fragment_begin>',geometryNormal)
       .replace('#include <lights_fragment_end>',portraitLight);
   };
-  material.customProgramCacheKey=()=>replicaFinish?programKey+'-replica-garment':programKey;
+  material.customProgramCacheKey=()=>replicaFinish?programKey+'-replica-textile-v11':programKey;
   return material;
 }
 

@@ -102,7 +102,7 @@ function surfaces(){
   map.needsUpdate=true;
   const result=new MeshStandardMaterial({map,vertexColors:true,roughness:.77,
     polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
-  result.customProgramCacheKey=()=> 'replica-residential-fronts-v4';
+  result.customProgramCacheKey=()=> 'replica-residential-fronts-v5';
   result.onBeforeCompile=shader=>{
     shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
       attribute float homeFinish; varying float vHomeFinish; varying vec2 vHomeSurface;`)
@@ -117,7 +117,22 @@ function surfaces(){
         vec2 houseTile = vec2((vHomeFinish + .035 + .93 * houseLocal.x)/${finishCount}.,.035+.93*houseLocal.y);
         vec3 houseGrain = textureGrad(map,houseTile,dFdx(houseUV)*vec2(.93/${finishCount}.,.93),
           dFdy(houseUV)*vec2(.93/${finishCount}.,.93)).rgb;
-        diffuseColor.rgb *= mix(vec3(.89),houseGrain,1.0-smoothstep(.11,.64,length(fwidth(houseUV))));`);
+        float houseReliefWeight=1.0-smoothstep(.12,.76,length(fwidth(houseUV)));
+        diffuseColor.rgb *= mix(vec3(.89),houseGrain,houseReliefWeight);
+        // Filter the surface relief along with the paint at street distance.
+        float lap=fract(vHomeSurface.y/.181);
+        float seam=fract(vHomeSurface.x/.29);
+        float edgeLap=smoothstep(.02,.18,lap)-smoothstep(.82,1.0,lap);
+        float batten=smoothstep(.01,.10,seam)-smoothstep(.15,.23,seam);
+        float houseRelief=((houseGrain.r-.62)*.028*houseBrick
+          +(edgeLap*.48+lap*.52)*.019*(1.0-step(.25,abs(vHomeFinish-2.0)))
+          +batten*.015*(1.0-step(.25,abs(vHomeFinish-3.0))))*houseReliefWeight;`)
+      .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+        vec3 houseDx=dFdx(-vViewPosition),houseDy=dFdy(-vViewPosition);
+        vec3 houseAcross=cross(houseDy,normal),houseUp=cross(normal,houseDx);
+        float houseArea=dot(houseDx,houseAcross);
+        vec3 houseGradient=sign(houseArea)*(dFdx(houseRelief)*houseAcross+dFdy(houseRelief)*houseUp);
+        normal=normalize(max(abs(houseArea),1e-8)*normal-houseGradient);`);
   };
   return result;
 }
@@ -232,6 +247,7 @@ export class ResidentialFronts {
         if(window.top-window.bottom>.50&&features.every(opening=>window.right+.22<opening.left||window.left-.22>opening.right||window.bottom>.17+opening.top))features.push(window);
       }
       this.clad(wall,ground,top,style,door.id,features);
+      if(street)this.downspout(wall,ground,top,features,style,door.id);
       if(street&&style.planting)this.planting(wall,ground,features,door.id);
       if(street)this.yard(wall,ground,features,door.id);
       for(const aperture of features){
@@ -253,8 +269,9 @@ export class ResidentialFronts {
   private clad(wall:Wall,ground:number,top:number,style:HomeStyle,id:number,features:readonly Aperture[]){
     const {length}=wall;
     const tint=wallTint(style,id);
-    const courses=[{y:ground+.31,edge:ground+.23,finish:4,color:0x897c69},
-      ...(style.cladding==='wainscot'?[{y:ground+.80,edge:ground+.72,finish:1,color:0x9b8271}]:[]),
+    const foundation=style.cladding==='masonry'?.44:.35;
+    const courses=[{y:ground+foundation,edge:ground+foundation-.066,finish:4,color:0x897c69},
+      ...(style.cladding==='wainscot'?[{y:ground+.96,edge:ground+.86,finish:1,color:0xa08976}]:[]),
       ...(style.cladding==='banded'&&top-ground>4.5?[{y:ground+2.62,edge:ground+2.55,finish:style.finish,color:tint}]:[]),
       {y:top,edge:top-.166,finish:style.cladding==='banded'&&top-ground>4.5?3:style.finish,color:tint}];
     // Course edges are actual siding, cap and foundation edges. Cut through
@@ -280,6 +297,20 @@ export class ResidentialFronts {
     if(style.cladding==='framed'||style.cladding==='banded'||style.cladding==='corner'){
       const width=style.cladding==='corner'?.19:.13;
       for(const x of [0,length-width])this.pane(wall,x,x+width,ground+.31,top-.15,jambDepth+.018,0,style.trim);
+    }
+  }
+
+  /** Fit the drain against a clear end of the front wall. */
+  private downspout(wall:Wall,ground:number,top:number,features:readonly Aperture[],style:HomeStyle,id:number){
+    const edges=[.24,wall.length-.24];
+    if(lookHash(id,11)%2)edges.reverse();
+    const u=edges.find(at=>features.every(({left,right})=>at+.16<left||at-.16>right));
+    if(u===undefined)return;
+    const painted=style.cladding==='masonry'?0x7d776d:style.trim;
+    this.block(wall,u-.047,u+.047,ground+.27,top-.09,faceDepth+.018,faceDepth+.112,painted);
+    this.block(wall,u-.056,u+.056,ground+.265,ground+.37,faceDepth+.08,faceDepth+.23,painted);
+    for(const y of [ground+.82,(ground+top)*.5+.29,top-.35]){
+      this.block(wall,u-.068,u+.068,y-.037,y+.037,faceDepth+.007,faceDepth+.119,0x79776b);
     }
   }
 
@@ -475,6 +506,7 @@ export class ResidentialFronts {
   private window(wall:Wall,{left,right,bottom,top}:Aperture,style:HomeStyle,tight:boolean){
     const glass=.040;
     this.reveal(wall,{left,right,bottom,top,kind:'window'},style,glass);
+    this.block(wall,left-.116,right+.116,bottom-.069,bottom-.012,jambDepth-.022,jambDepth+.078,style.trim);
     this.face(wall,[[left,bottom,glass],[right,bottom,glass],[right,top,glass],[left,top,glass]],0,0x526970,true);
     this.pane(wall,left+.015,left+.052,bottom+.024,top-.024,.061,0,0x736e66);
     this.pane(wall,right-.052,right-.015,bottom+.024,top-.024,.061,0,0x736e66);

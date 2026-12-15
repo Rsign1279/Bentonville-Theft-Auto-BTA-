@@ -35,6 +35,8 @@ test('fictional XNA buildings and canopy are solid while the existing runway and
     physics.step();
     const above=(px,pz)=>physics.castRay(new RAPIER.Ray({x:px,y:82,z:pz},{x:0,y:-1,z:0}),50,true);
     for(const bay of airsideBuildings)assert.ok(above(x+bay.x,z+bay.z));
+    const pavilion=above(x+airsideBuildings[0].x,z+airsideBuildings[0].z);
+    assert.ok(pavilion&&82-pavilion.timeOfImpact>surfaceY+9.9,'the raised terminal roof follows the solid pavilion');
     for(const [sx,sz] of replicaAirfields.find(field=>field.id==='xna').stands)assert.equal(above(sx,sz),null);
     for(const offset of [-185,-90,0,90,185])assert.equal(above(x+offset,z-39),null);
     assert.ok(above(x+43,z+68),'parked service vehicles have body contact');

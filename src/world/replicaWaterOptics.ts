@@ -102,9 +102,13 @@ const worldCode = `
     float rippleY = cos(dot(location, vec2(-.58, 1.11)) + seconds * .94 + .79 * rippleX);
     vec2 slope = vec2(.042 * rippleX + .026 * rippleY, .027 * rippleY - .029 * rippleX);
     if (replicaWaterDetail > 1.) {
-      float fineX = cos(dot(location, vec2(-2.34, 3.7)) + seconds * 1.4 + rippleY);
-      float fineY = sin(dot(location, vec2(4.37, 1.57)) - seconds * 1.6 + rippleX * 1.3);
-      slope += vec2(fineX, fineY) * (.047 * nearWave);
+      // Mix short crossed ripples inside slower gusts. The coverage fades with the
+      // pixel footprint so the opposite bank does not break into parallel stripes.
+      float gust = .46 + .24 * sin(dot(location, vec2(.27,.13)) + fetch * 1.8)
+        + .19 * cos(dot(location, vec2(-.31,.21)) - seconds * .23);
+      float fineX = cos(dot(location, vec2(-2.34, 3.7)) + seconds * 1.4 + rippleY * 2.4);
+      float fineY = sin(dot(location, vec2(4.37, 1.57)) - seconds * 1.6 + rippleX * 2.1);
+      slope = slope * (.24 + .41 * gust) + vec2(fineX, fineY) * (.039 * gust * nearWave);
     }
     bool hasShelf = replicaWaterHasShore > .5 && replicaWaterDetail > 1.;
     float shore = 1.;
@@ -138,6 +142,7 @@ const worldCode = `
       if (mirrorAmount > .001) {
         vec2 lookup = clamp(st, .004, .996);
         float mip = .15 + .93 * replicaWaterRain + .31 * (1. - nearWave);
+        if (replicaWaterDetail > 1.) mip += .46 + .39 * (1. - cosine);
         vec3 mirrorColor = first ? texture2D(replicaWaterMirror0, lookup, mip).rgb
           : texture2D(replicaWaterMirror1, lookup, mip).rgb;
         reflection = mix(reflection, mirrorColor * vec3(.63,.76,.66), mirrorAmount);

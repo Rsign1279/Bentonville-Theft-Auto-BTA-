@@ -6,7 +6,7 @@ import {
   BufferGeometry, Float32BufferAttribute,
 } from 'three';
 import { treeAlphaCut, replicaOpenTreeAtlas, replicaTreeAtlas, replicaTreeBarkNormal, treeAtlasColumns, treeAtlasRows } from './replicaTreeAtlas';
-import { treeRandom, treeSpecies, woodlandSpecimens } from './replicaTreeCrown';
+import { treeRandom, treeSpecies, woodlandScaffolds, woodlandSpecimens } from './replicaTreeCrown';
 
 export type NaturalFoliageOptions = { natural: true; software?: boolean; detailed?: boolean; far?: boolean; contactShadows?: boolean };
 export type CampusShrub = {
@@ -14,7 +14,7 @@ export type CampusShrub = {
   width: number; height: number; depth: number; color: number;
 };
 type Plant = { transform: Matrix4; x: number; y: number; z: number; species: number; seed: number; detail: number };
-type Cell = { plants: Plant[]; bounds: Sphere; accepted: boolean };
+type Cell = { plants: Plant[]; bounds: Sphere; richBounds: Sphere; accepted: boolean };
 const tau = Math.PI * 2;
 const localPos = new Vector3(), localScale = new Vector3(), worldPos = new Vector3();
 const localRotation = new Quaternion(), tileRelative = new Matrix4(), copyMatrix = new Matrix4();
@@ -125,49 +125,50 @@ export function woodlandDetailedGeometry(species: number, software: boolean) {
 }
 
 function fullWoodlandGeometry(species: number) {
-  const {form,crown,leanX,leanZ}=woodlandSpecimens[species], rng=treeRandom(94883+species*293);
+  const {form,crown,leanX,leanZ}=woodlandScaffolds[species], rng=treeRandom(94883+species*293);
   const roots=treeRandom(33739+593*species);
   const geometry=new TreeGeometry();
-  const ground=new Vector3(0,-.025,0), lower=new Vector3(-leanX*.36,.18,-leanZ*.25);
-  const fork=new Vector3(leanX*.28,form.base-.09,leanZ*.35);
-  const upper=new Vector3(leanX*.64,Math.max(.71,form.base+.13),leanZ*.67);
+  const evergreen=species>=3, dogwood=species===2;
+  const ground=new Vector3(0,-.025,0), lower=new Vector3(-leanX*.26,.17,-leanZ*.22);
+  const fork=new Vector3(leanX*.19,dogwood?.28:.39,leanZ*.22);
+  const upper=new Vector3(leanX*.64,evergreen?.72:.66,leanZ*.67);
   const leader=new Vector3(leanX,form.height,leanZ);
   geometry.branch(ground,lower,form.trunk*1.25,form.trunk*.78,8);
   geometry.branch(lower,fork,form.trunk*.79,form.trunk*.64,8);
   geometry.branch(fork,upper,form.trunk*.65,form.trunk*.39,7);
   geometry.branch(upper,leader,form.trunk*.40,.013,6);
-  for(let i=0;i<3;i++){
-    const angle=i*tau/3+roots()*.49;
-    const flare=new Vector3(Math.cos(angle)*form.trunk*1.72,.004,Math.sin(angle)*form.trunk*1.72);
-    geometry.branch(new Vector3(0,.09,0),flare,form.trunk*.62,.012,4);
+  for(let i=0;i<4;i++){
+    const angle=i*tau/4+roots()*.49;
+    const flare=new Vector3(Math.cos(angle)*form.trunk*2.0,.004,Math.sin(angle)*form.trunk*2.0);
+    geometry.branch(new Vector3(0,.075,0),flare,form.trunk*.56,.012,3);
   }
   for(let i=0;i<crown.length;i++){
     const {x,y,z,azimuth,collar,spread,depth}=crown[i];
-    const root=new Vector3(leanX*collar,collar,leanZ*collar);
-    const elbow=new Vector3(x*.56,collar+(y-collar)*.68,z*.58);
+    const root=new Vector3(leanX*collar*.55,collar,leanZ*collar*.55);
+    const elbow=new Vector3(x*.51,collar+(y-collar)*(evergreen?.43:.76),z*.51);
     const tip=new Vector3(x,y,z);
-    const length=Math.hypot(x,z), oldBranch=i<3&&species===0;
-    const thickness=form.trunk*(1.0-y*.64)*(oldBranch?.93:.62);
-    if(length>.18&&(i<3||i%3===1)){
-      geometry.branch(root,elbow,thickness,thickness*.54,oldBranch?6:4);
-      geometry.branch(elbow,tip,thickness*.58,.005,3);
-      if(i<3){
-        const side=azimuth+(i%2===0?.82:-.82);
-        const offshoot=new Vector3(x*.82+Math.cos(side)*spread*.82,y+depth*.64,z*.82+Math.sin(side)*spread*.82);
+    const length=Math.hypot(x,z), oldBranch=i<5&&!evergreen;
+    const thickness=form.trunk*(1-y*.57)*(oldBranch?.85:.48);
+    if(length>.24&&(i<5||i%2===1)){
+      geometry.branch(root,elbow,thickness,thickness*.51,oldBranch?6:4);
+      geometry.branch(elbow,tip,thickness*.54,.006,3);
+      if(oldBranch){
+        const side=azimuth+(i%2===0?.83:-.83);
+        const offshoot=new Vector3(x*.69+Math.cos(side)*spread*.89,y+depth*.74,z*.69+Math.sin(side)*spread*.89);
         geometry.branch(elbow,offshoot,thickness*.47,.004,3);
       }
     }
-    // Layer the measured outside envelope and the interior boughs. Partial
-    // openings between sprays keep the wood visible below the leafy crown.
+    // Lateral sprays overlap in plumes. Interleaved steeper tips fill gaps in
+    // side views without the aligned, nearly vertical strips of crossed cards.
     for(let j=0;j<6;j++){
-      const angle=azimuth+j*2.39996323+(rng()-.5)*.69;
-      const distance=spread*(6-j)/6*(.53+rng()*.47);
-      const size=spread*(1.42+rng()*.94);
-      const cy=y+(rng()-.53)*depth*1.45;
-      const tilt=(j%2?1:-1)*(.28+rng()*1.12);
+      const angle=azimuth+(j-2.5)*1.12+(rng()-.5)*.50;
+      const distance=spread*(.24+.61*rng());
+      const size=spread*(1.45+rng()*.89);
+      const cy=y+(rng()-.52)*depth*1.44;
+      const tilt=(j%2?1:-1)*((j<4?.92:.30)+rng()*.54);
       const wind=.48+rng()*.52;
       geometry.spray(x+Math.cos(angle)*distance,cy,z+Math.sin(angle)*distance,
-        size,size*(species===3?.72:.87),angle,tilt,species,wind,j%2===0);
+        size,size*(evergreen?.70:dogwood?.88:1.00),angle,tilt,species,wind,j===0||j===3);
     }
   }
   return geometry.build();
@@ -184,7 +185,19 @@ function treeCards(planes: number, width = 1.89) {
 export function woodlandMiddleGeometry(rich = false) {
   const tree = new TreeGeometry();
   tree.branch(new Vector3(0, -.025, 0), new Vector3(.035, .89, -.027), .091, .022, 5);
-  const sprays = rich ? 13 : 9;
+  if (rich) {
+    for (const [i,bough] of woodlandScaffolds[0].crown.entries()) {
+      const {x,y,z,azimuth,spread,collar} = bough;
+      if (i < 3 || i === 9 || i === 13) {
+        tree.branch(new Vector3(.016,collar,-.012),new Vector3(x,y,z),.039-i*.0017,.006,4);
+      }
+      const angle=azimuth+(i%2?.81:-.74), tilt=(i%3===0?-1:1)*(.64+(i%4)*.19);
+      tree.spray(x*.96,y,z*.96,spread*2.68,spread*2.15,angle,tilt,0,.96,true,false);
+      if(i%3===0)tree.spray(x*.73,y+.02,z*.76,spread*2.22,spread*1.80,angle+1.07,-tilt*.76,0,.85,false,false);
+    }
+    return tree.build();
+  }
+  const sprays = 9;
   for (let i = 0; i < sprays; i++) {
     const t = i / (sprays - 1), angle = i * 2.39996323;
     const radius = .65 * Math.sin(Math.PI * (.21 + t * .72));
@@ -206,9 +219,9 @@ function plantShader(time: {value: number}, kind: 'detail' | 'crossed' | 'impost
       uniform float replicaWindTime;
       ${kind === 'detail' ? '' : 'attribute float plantSpecies;'}
       ${hasNormal ? 'varying float woodlandBark;' : ''}
-      ${openAtlas ? 'varying float woodlandLeaf; varying float woodlandHeight;' : ''}`)
+      ${openAtlas ? 'varying float woodlandLeaf; varying float woodlandHeight; varying float woodlandProximity;' : ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-      ${openAtlas ? 'woodlandLeaf = step(0.5, treeSheet); woodlandHeight = position.y;' : ''}
+      ${openAtlas ? 'woodlandLeaf = step(0.5, treeSheet); woodlandHeight = position.y; woodlandProximity = clamp(length(position.xz),0.0,1.0);' : ''}
       #ifdef USE_INSTANCING
         float treePhase = dot(instanceMatrix[3].xz, vec2(.054, .083));
         float treeWind = sin(replicaWindTime * 1.7 + treePhase) * .024
@@ -216,13 +229,21 @@ function plantShader(time: {value: number}, kind: 'detail' | 'crossed' | 'impost
         transformed.xz += vec2(1.0,.5) * treeWind * treeFlex * clamp(position.y,0.0,1.0);
         ${rich && spreadCrown && kind !== 'impostor' ? `
           float radiusRatio = length(instanceMatrix[0].xyz) / max(0.01, length(instanceMatrix[1].xyz));
-          float crownWidth = 1.0 + .39 * (1.0 - smoothstep(.14, .31, radiusRatio));
-          transformed.xz *= mix(1.0, crownWidth, step(.35, treeFlex));
+          vec2 pattern = fract(instanceMatrix[3].xz * vec2(.1931,.2753) + instanceMatrix[3].zx * vec2(.617,.1657));
+          float crownWidth = 1.0 + .37 * (1.0 - smoothstep(.13, .33, radiusRatio));
+          float foliage = step(.35, treeFlex);
+          transformed.xz *= mix(vec2(1.0), crownWidth * (.94 + pattern * vec2(.25,.17)), foliage);
+          transformed.xz += (pattern - .5) * .22 * position.y * position.y;
           ${kind === 'crossed' ? `
-            if (treeSheet > 0.5 && plantSpecies > 2.5) {
+            if (plantSpecies > 2.5) {
               bool cedar = plantSpecies < 3.5;
-              transformed.xz *= cedar ? 1.07 - .24 * smoothstep(.55, 1.0, position.y) : .95;
-              transformed.y = cedar ? transformed.y * 1.28 - .31 : transformed.y * .74 + .245;
+              float treeHeight = clamp(position.y,0.0,1.0);
+              transformed.xz *= mix(1.0, cedar ? 1.15 - .54 * smoothstep(.40,1.08,position.y) : .86, foliage);
+              transformed.y *= cedar ? .64 + .34 * treeHeight : 1.29 - .25 * treeHeight;
+            } else if (plantSpecies > 1.5) {
+              transformed.y *= .77 + .08 * smoothstep(.16,.77,position.y);
+            } else if (plantSpecies > .5) {
+              transformed.xz *= mix(1.0,.87,foliage);
             }` : ''}
         ` : ''}
       #endif`);
@@ -265,10 +286,14 @@ function plantShader(time: {value: number}, kind: 'detail' | 'crossed' | 'impost
       shader.fragmentShader = shader.fragmentShader.replace('#include <common>',`#include <common>
         uniform sampler2D replicaOpenLeaves;
         varying float woodlandLeaf;
-        varying float woodlandHeight;`)
+        varying float woodlandHeight;
+        varying float woodlandProximity;`)
         .replace('#include <map_fragment>', `diffuseColor *= texture2D(replicaOpenLeaves, vMapUv);
-          // Self-shading: dark underside and interior of the crown, lit top.
-          diffuseColor.rgb *= mix(1.0, mix(.62, 1.1, smoothstep(.08, .95, woodlandHeight)), woodlandLeaf);`)
+          // Direct light reaches outer branches first. The inner forks stay
+          // darker without turning every lower leaf into a black silhouette.
+          float crownExposure = mix(.72, 1.08, smoothstep(.28,.98,woodlandHeight));
+          ${kind === 'impostor' || !spreadCrown ? '' : 'crownExposure *= mix(.76, 1.11, smoothstep(.18, .86, woodlandProximity));'}
+          diffuseColor.rgb *= mix(1.0, crownExposure, woodlandLeaf);`)
         .replace('#include <opaque_fragment>', `
           // Multiple scattering through thin leaves lifts shade using the
           // current sky light. Bark and the ground-facing shadow stay solid.
@@ -299,8 +324,9 @@ function plantShader(time: {value: number}, kind: 'detail' | 'crossed' | 'impost
       vec2 crownSize = vec2(1.0);
       ${rich && spreadCrown ? `
         float widthRatio = scale.x / max(.01,length(instanceMatrix[1].xyz));
-        float crownWidening = .39 * (1.0 - smoothstep(.14,.31,widthRatio));
+        float crownWidening = .37 * (1.0 - smoothstep(.13,.33,widthRatio));
         crownSize += vec2(max(high,smoothstep(.29,.53,position.y)),high) * crownWidening;
+        crownSize.x *= .94 + fract(dot(plantFootWorld.xz,vec2(.227,.164))) * .23;
       ` : ''}
       vec4 plantWorld = vec4(mix(plantFootWorld,plantCentreWorld,high) + plantRight * transformed.x * scale.x * crownSize.x
         + plantUp * (transformed.y - 0.51 * high) * scale.y * crownSize.y,1.0);
@@ -314,7 +340,7 @@ function plantShader(time: {value: number}, kind: 'detail' | 'crossed' | 'impost
 
 function newPool(scene: Group, geometry: BufferGeometry, atlas: Texture, capacity: number,
   kind: 'detail' | 'crossed' | 'impostor', rich: boolean, time: {value: number}, bark: Texture | null = null, shadows = false, spreadCrown = true) {
-  const openAtlas=rich&&spreadCrown ? replicaOpenTreeAtlas() : undefined;
+  const openAtlas=rich ? replicaOpenTreeAtlas() : undefined;
   const opts = {map: atlas, side: DoubleSide, alphaTest: openAtlas ? treeAlphaCut : rich ? .37 : .43};
   const material = bark ? new MeshStandardMaterial({...opts, normalMap: bark, roughness: .92}) : new MeshLambertMaterial(opts);
   if(openAtlas)material.addEventListener('dispose',()=>openAtlas.dispose());
@@ -480,7 +506,7 @@ export class ReplicaNaturalFoliage {
         const {x,y,z}=bounding, key=`${Math.floor(x/width)}:${Math.floor(z/width)}`;
         const seed=(Math.imul(Math.round(x*5),734593)^Math.imul(Math.round(z*5),58337))>>>0;
         const species=logicalSpecies(source.name,seed,this.far);
-        const cell=buckets.get(key)??{plants:[],bounds:new Sphere(),accepted:false};
+        const cell=buckets.get(key)??{plants:[],bounds:new Sphere(),richBounds:new Sphere(),accepted:false};
         transform.multiply(yawMatrix.makeRotationY((seed%977)*tau/977));
         cell.plants.push({transform,x,y,z,species,seed,detail:-1});
         buckets.set(key,cell);
@@ -498,10 +524,13 @@ export class ReplicaNaturalFoliage {
       const area=cell.bounds;
       for(const plant of cell.plants)area.center.add(worldPos.set(plant.x,plant.y,plant.z));
       area.center.divideScalar(cell.plants.length);
+      cell.richBounds.center.copy(area.center);
       for(const plant of cell.plants){
         const distance=area.center.distanceTo(worldPos.set(plant.x,plant.y,plant.z));
         localScale.setFromMatrixScale(plant.transform);
         area.radius=Math.max(area.radius,distance+Math.max(localScale.x,localScale.y,localScale.z)*1.2+2);
+        const spread=Math.max(localScale.x,localScale.z)*1.55;
+        cell.richBounds.radius=Math.max(cell.richBounds.radius,distance+Math.hypot(spread,localScale.y*1.10)+2);
       }
     }
     this.counts = counts;
@@ -542,7 +571,7 @@ export class ReplicaNaturalFoliage {
       atlas, total, 'crossed', rich, time);
     this.distant = newPool(scene, treeCards(1, rich ? 2.13 : 1.89), atlas, total, 'impostor', rich, time);
     this.undergrowth = this.far || !rich ? null : newPool(scene, treeCards(2),
-      atlas, 64, 'crossed', rich, time, null, false, false);
+      atlas, 96, 'crossed', rich, time, null, false, false);
     this.contactShadows = this.actualSoftware && !this.far && contactShadows ? newContactShadows(scene) : null;
     this.campusPlanting = campusShrubBatch(scene, atlas, this.campusShrubs, rich, time);
   }
@@ -554,10 +583,11 @@ export class ReplicaNaturalFoliage {
     let changed=false,goNear=0;
     this.rank.length=0;
     for(const cell of this.cells){
-      const {center,radius}=cell.bounds;
+      const bounds=this.software?cell.bounds:cell.richBounds;
+      const {center,radius}=bounds;
       const dx=center.x-x,dy=center.y-y,dz=center.z-z;
       const limit=reach+radius+(cell.accepted?15:0);
-      const enabled=dx*dx+dy*dy+dz*dz<limit*limit&&(!frustum||frustum.intersectsSphere(cell.bounds));
+      const enabled=dx*dx+dy*dy+dz*dz<limit*limit&&(!frustum||frustum.intersectsSphere(bounds));
       changed ||= cell.accepted!==enabled;
       cell.accepted=enabled;
       if(this.far||!enabled)continue;
@@ -600,7 +630,7 @@ export class ReplicaNaturalFoliage {
       }
     }
     if(this.undergrowth&&goNear){
-      const budget=tier>=2?64:16;
+      const budget=tier>=2?96:16;
       for(const {plant} of this.rank){
         if(this.undergrowth.count>=budget)break;
         if(plant.detail!==2||plant.seed%4===0)continue;
@@ -608,13 +638,13 @@ export class ReplicaNaturalFoliage {
         localPos.setFromMatrixPosition(plant.transform);
         localPos.x+=Math.cos(angle)*1.1;
         localPos.z+=Math.sin(angle)*1.1;
-        const shrubScale=.62+plant.seed%6*.13;
-        copyMatrix.makeScale(shrubScale,.61*shrubScale,shrubScale).setPosition(localPos);
-        this.stamp(this.undergrowth,plant,copyMatrix,2);
+        const shrubScale=.50+plant.seed%6*.12;
+        copyMatrix.makeScale(shrubScale,.66*shrubScale,shrubScale).setPosition(localPos);
+        this.stamp(this.undergrowth,plant,copyMatrix,plant.seed%3===0?7:6);
         if(tier<2||this.undergrowth.count>=budget)continue;
-        const grassScale=.25+plant.seed%13*.034;
-        localPos.x+=Math.sin(angle)*1.5;
-        localPos.z-=Math.cos(angle)*1.5;
+        const grassScale=.23+plant.seed%13*.027;
+        localPos.x+=Math.sin(angle)*.75;
+        localPos.z-=Math.cos(angle)*.75;
         copyMatrix.makeScale(1.9*grassScale,grassScale,1.9*grassScale).setPosition(localPos);
         this.stamp(this.undergrowth,plant,copyMatrix,5);
       }

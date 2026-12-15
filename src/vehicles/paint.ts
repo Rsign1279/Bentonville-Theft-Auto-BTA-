@@ -10,6 +10,7 @@ import * as T from 'three';
 import {skyReflective} from '../core/skyEnvironment';
 import {sunLobe} from '../entities/models';
 import {Lamp} from './lamps';
+import {cabinGlassFragment,cabinGlassVertex,cabinGlassVertexHeader} from './cabinGlass';
 import type {VehicleBodiesContext} from '../core/realismHooks';
 
 export type CarMaterialKind='body'|'glass'|'wheel';
@@ -265,7 +266,7 @@ const softwareReflection=/* glsl */`
   #endif
 `;
 
-function patch(material:T.MeshPhysicalMaterial,kind:CarMaterialKind,light?:VehicleBodiesContext['softwareLighting']){
+function patch(material:T.MeshPhysicalMaterial,kind:CarMaterialKind,light?:VehicleBodiesContext['softwareLighting'],cabin=false){
   const defines:Record<string,string>={CAR_SURFACE:''};
   if(kind==='body')Object.assign(defines,{CAR_DOOR:'',CAR_PAINT:''});
   if(kind==='glass')Object.assign(defines,{CAR_DOOR:'',CAR_GLASS:''});
@@ -274,13 +275,13 @@ function patch(material:T.MeshPhysicalMaterial,kind:CarMaterialKind,light?:Vehic
   target.defines={...target.defines,...defines};
   material.onBeforeCompile=shader=>{
     for(const chunk of ['#include <beginnormal_vertex>','#include <begin_vertex>'])must(shader.vertexShader,chunk);
-    shader.vertexShader=vertexHead+shader.vertexShader
+    shader.vertexShader=vertexHead+(cabin?cabinGlassVertexHeader:'')+shader.vertexShader
       .replace('#include <beginnormal_vertex>',vertexNormal)
-      .replace('#include <begin_vertex>',vertexPosition);
+      .replace('#include <begin_vertex>',vertexPosition+(cabin?cabinGlassVertex:''));
     const fragment=shader.fragmentShader;
     for(const chunk of ['#include <color_fragment>','#include <roughnessmap_fragment>','#include <metalnessmap_fragment>',
       '#include <emissivemap_fragment>','#include <lights_physical_fragment>','#include <aomap_fragment>'])must(fragment,chunk);
-    let out=fragmentHead+fragment
+    let out=fragmentHead+(cabin?cabinGlassFragment:'')+fragment
       .replace('#include <color_fragment>','#include <color_fragment>\n'+surface)
       .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor = carRough;')
       .replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\nmetalnessFactor = carMetal;')
@@ -292,6 +293,18 @@ function patch(material:T.MeshPhysicalMaterial,kind:CarMaterialKind,light?:Vehic
         material.specularColor *= carSpec;
         material.specularF90 *= carSpec;`)
       .replace('#include <aomap_fragment>',(light?softwareReflection:'')+ambientOcclusion);
+    if(cabin){
+      const mix='vec3 outgoingLight = totalDiffuse + totalSpecular + totalEmissiveRadiance;';
+      must(out,mix);
+      out=out.replace(mix,`${mix}
+        if (carS == 5) {
+          vec3 seat = mix(vec3(.071,.078,.085),vec3(.24,.174,.122),fract(dot(vCarPaint,vec3(2.8,6.5,1.3))*5.0));
+          float facing = saturate(dot(normal, geometryViewDir));
+          float transmission = .83 * smoothstep(.06,.78,facing);
+          outgoingLight += cabinThroughGlass(seat) * transmission;
+        }
+      `);
+    }
     if(light){
       shader.uniforms.carSkyHorizon={get value(){return light.horizon();}};
       shader.uniforms.carSkyZenith={get value(){return light.zenith();}};
@@ -312,11 +325,11 @@ function patch(material:T.MeshPhysicalMaterial,kind:CarMaterialKind,light?:Vehic
     }
     shader.fragmentShader=out;
   };
-  material.customProgramCacheKey=()=>`bta-vehicle-${kind}-v2${light?'-directional-sky':''}`;
+  material.customProgramCacheKey=()=>`bta-vehicle-${kind}-v2${light?'-directional-sky':''}${cabin?'-cabin':''}`;
 }
 
 /** The three shared materials. Created before their meshes join the scene, so the cascade patch chains onto them. */
-export function createCarMaterial(kind:CarMaterialKind,light?:VehicleBodiesContext['softwareLighting']){
+export function createCarMaterial(kind:CarMaterialKind,light?:VehicleBodiesContext['softwareLighting'],replica=false){
   const material=new T.MeshPhysicalMaterial({
     color:0xffffff,roughness:.5,metalness:0,clearcoat:1,clearcoatRoughness:.035,
   });
@@ -336,6 +349,6 @@ export function createCarMaterial(kind:CarMaterialKind,light?:VehicleBodiesConte
     material.blendSrcAlpha=T.OneFactor;
     material.blendDstAlpha=T.OneMinusSrcAlphaFactor;
   }
-  patch(material,kind,light);
+  patch(material,kind,light,replica&&kind==='body');
   return skyReflective(sunLobe(material,kind==='glass'?14:9));
 }

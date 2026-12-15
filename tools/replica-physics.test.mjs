@@ -103,7 +103,7 @@ async function fixture(t, stacked=false) {
   return new URL(`http://127.0.0.1:${assets.address().port}/manifest.json`);
 }
 
-test('single-tile native ground rays match filtered Rapier heights and keep the streaming fallback',async t=>{
+test('native ground rays match filtered Rapier heights through far and near LOD swaps',async t=>{
   const manifest=await fixture(t,true),city=new ReplicaWorld(new Scene(),true);
   const physics=await RemasterVehiclePhysics.boot({obstacles:[],includeFlatGround:false,
     solidWorld:city.solidWorld,...city.physicsOptions()});
@@ -122,6 +122,19 @@ test('single-tile native ground rays match filtered Rapier heights and keep the 
   await stream.update(20,20,'0_0',{radius:4000,forwardX:1,forwardZ:0,tileLimit:1});
   for(let i=0;i<100&&!stream.tiles.has('3_0');i++)await new Promise(resolve=>setTimeout(resolve,10));
   assert.equal(stream.tiles.get('3_0')?.lod,'far');
+  const terrain=t.mock.method(stream.tiles.get('0_0').colliders.get('terrain'),'castRay');
+  assert.deepEqual(points.map(args=>stream.groundAt(...args)),expected);
+  assert.equal(filtered.mock.callCount(),0,'render-only LODs do not affect the choice of ground ray');
+  assert.equal(terrain.mock.callCount(),points.length);
+  assert.deepEqual(points.map(args=>stream.groundAt(...args)),expected);
+  assert.equal(terrain.mock.callCount(),points.length,'unchanged inputs reuse cached native results');
+  assert.equal(stream.groundAt(20,70,39.991),undefined);
+  assert.equal(terrain.mock.callCount(),points.length+1,'a nearby ceiling with the same cache slot still needs a ray');
+  assert.equal(stream.groundAt(3092,20,200),undefined);
+
+  await stream.update(20,20,'3_0');
+  assert.equal(stream.tiles.get('3_0')?.lod,'near');
+  assert.equal(stream.tiles.get('0_0')?.lod,'near');
   const previous=filtered.mock.callCount();
   assert.deepEqual(points.map(args=>stream.groundAt(...args)),expected);
   assert.equal(filtered.mock.callCount()-previous,points.length);
@@ -129,6 +142,14 @@ test('single-tile native ground rays match filtered Rapier heights and keep the 
   assert.equal(filtered.mock.callCount()-previous,points.length,'unchanged inputs reuse cached native results');
   assert.equal(stream.groundAt(20,70,39.991),undefined);
   assert.equal(filtered.mock.callCount()-previous,points.length+1,'a nearby ceiling with the same cache slot still needs a ray');
+  assert.equal(stream.groundAt(3092,20,200),40,'LOD promotion invalidates cached missing ground');
+
+  await stream.update(3092,20,'3_0');
+  assert.equal(stream.tiles.has('0_0'),false);
+  const afterEviction=filtered.mock.callCount();
+  assert.equal(stream.groundAt(20,70,200),undefined,'ground rays never use the evicted owner');
+  assert.equal(stream.groundAt(3092,20,200),40);
+  assert.equal(filtered.mock.callCount(),afterEviction);
 });
 
 test('streamed collision supports walkers and vehicle wheels, then leaves no stale walls after eviction', async t => {

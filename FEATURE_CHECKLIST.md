@@ -277,3 +277,11 @@ The driving presentation adds terrain-following headlights, a chase camera that 
 - [x] Refine road-facing building details, street plantings, aerial parcel and parking finishes, and near vehicle and pedestrian silhouettes. [Pass 10 comparison](docs/REPLICA-REALISM-PASS-10.md)
 - [ ] Reach 80/100 in the matched realism review. [Blind per-view scores](docs/REPLICA-REALISM-PASS-10.md#matched-art-review)
 - [ ] Match Main's Auto Low p95 at the native on-foot start. The identical open pose improved in both measured pairs. [Frame-time results](docs/REPLICA-REALISM-PASS-10-PERFORMANCE.md)
+
+## Replica realism pass 11
+
+- [x] Fit varied architectural skins, model native tree species, and add surveyed frontage and lot activity with richer vehicle and pedestrian models.
+- [x] Add lane-aligned pavement wear, varied sidewalk finishes and original flight-height airport and ground treatments.
+- [x] Batch compatible Auto Low street meshes while preserving parking edits, camera framing and streamed geometry.
+- [x] Match or improve Main's Auto Low p95 on the native view, keyboard sidewalk, and drive in all four paired trials. [Frame-time measurements](docs/REPLICA-REALISM-PASS-11-PERFORMANCE.md#final-auto-low-result)
+- [ ] Reach 80/100 overall in the blind matched-gallery review. Pass 11 scored 63.5, up from 59.8 on the same 12 views. [Gallery and review](docs/REPLICA-REALISM-PASS-11.md#blind-review)

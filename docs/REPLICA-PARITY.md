@@ -222,3 +222,7 @@ Bugs found and fixed in pass 9: (1) police never spawned for a player standing o
 ## Pass 10 verification
 
 The pass reran the replica-default, input, interiors, water and street-and-flight browser verifiers, with stages A and B on Vercel-style builds and stage S with a local Worker. Stage B passed 48 assertions, including the new check that a player can reopen Side Jobs and leave an active job. Separate browser runs verified the replica lobby, ambient replication, co-op Detour and invite controls. The co-op case uses the existing shared checkpoint. The spawn sweep adds legacy and current mounted saves, cold outdoor recovery, actual campaign launch and real host and invite-guest camera checks. [Pass 10 test table](REPLICA-REALISM-PASS-10.md#build-and-verify) · [Spawn results](../gallery/spawn-pass-10/)
+
+## Pass 11 verification
+
+Vercel-style builds of runtime `a371347` passed parity stage A (17), B (48), and S (8). The full spawn sweep passed 57 assertions in 30 cases. The host and a guest following a real invite both had clear cameras and ground support. The guest also retained the floor and neighborhood of the saved position. The two-browser ambient and co-op verifiers passed 15 and 10 checks respectively. The 166-row matrix keeps its existing coverage and limits. [Pass 11 verification and gallery](REPLICA-REALISM-PASS-11.md#build-and-verification)

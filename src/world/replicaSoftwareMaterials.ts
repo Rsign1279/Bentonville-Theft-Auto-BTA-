@@ -22,12 +22,41 @@ const lighting: Lighting = {
   direct: { value: .31 },
 };
 const lightChunks = ['lights_physical_fragment', 'lights_fragment_begin', 'lights_fragment_maps', 'lights_fragment_end'];
+const flatLighting = `
+  vec3 replicaWorldNormal = inverseTransformDirection(normal, viewMatrix);
+  float replicaUp = clamp(replicaWorldNormal.y, 0.0, 1.0);
+  float replicaSideLight = max(0.0, dot(replicaWorldNormal, replicaFastSun));
+  float replicaHeightShade = mix(.66, 1.0, replicaUp) + replicaFastDirect *
+    (replicaSideLight - max(0.0, replicaFastSun.y) * replicaUp);
+  vec3 replicaFlatLight = replicaFastGround * replicaHeightShade;
+`;
 
 /** The weather already evaluates the flat ground's daylight and twilight irradiance. */
 export function setReplicaSoftwareLight(ground: Color | undefined, night: number, sun?: Vector3) {
   if (ground) lighting.ground.value.copy(ground);
   if (sun) lighting.sun.value.copy(sun);
   lighting.direct.value = .31 * (1 - Math.min(1, Math.max(0, night)));
+}
+
+/** Very rough non-metallic street batches use the other Low scenery's
+ * irradiance while retaining the exact flat face normal and emissive tint. */
+export function prepareReplicaFlatLighting(material: MeshStandardMaterial) {
+  if (material.roughness < .78 || material.metalness !== 0) return;
+  material.customProgramCacheKey = () => 'replica-packed-flat-light-v1';
+  material.onBeforeCompile = shader => {
+    shader.uniforms.replicaFastGround = lighting.ground;
+    shader.uniforms.replicaFastSun = lighting.sun;
+    shader.uniforms.replicaFastDirect = lighting.direct;
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+        uniform vec3 replicaFastGround;
+        uniform vec3 replicaFastSun;
+        uniform float replicaFastDirect;`)
+      .replace('#include <aomap_fragment>', flatLighting)
+      .replace('totalDiffuse + totalSpecular + totalEmissiveRadiance',
+        'diffuseColor.rgb * replicaFlatLight + totalEmissiveRadiance');
+    for (const chunk of lightChunks) shader.fragmentShader = shader.fragmentShader.replace(`#include <${chunk}>`, '');
+  };
 }
 
 function needFastHook(mesh: Mesh, material: MeshStandardMaterial, group: unknown, lod: Lod) {

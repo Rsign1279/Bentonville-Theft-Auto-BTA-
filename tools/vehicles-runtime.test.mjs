@@ -148,6 +148,41 @@ test('curb batches prepare authored geometry only nearby, keep one instance draw
   }
 });
 
+test('the replica upgrades a middle curb batch and shades cabin parallax without adding draw passes',()=>{
+  const actor={id:0,x:50,y:0,z:0,yaw:0,color:0x797067};
+  const parking=new V.ReplicaParkedArtwork([actor]);
+  const authored=new THREE.BoxGeometry(2,1,4);
+  let built=0;
+  const unregister=V.registerDetailedParkedShell('Courier',()=>{built++;return authored;});
+  const shader=()=>({uniforms:{},vertexShader:THREE.ShaderLib.physical.vertexShader,fragmentShader:THREE.ShaderLib.physical.fragmentShader});
+  const standard=createCarMaterial('body');
+  const replica=createCarMaterial('body',undefined,true);
+  try {
+    parking.update(new Map(),true);
+    parking.view(0,1.6,0);
+    assert.equal(built,0,'the same middle curb on Low renders its compact body');
+    V.setParkedArtTier(2);
+    parking.view(0,1.6,0);
+    const meshes=parking.root.children.filter(node=>node.isInstancedMesh);
+    assert.equal(meshes.length,1,'authored curb geometry replaces the existing instance draw');
+    assert.equal(meshes[0].geometry,authored);
+    const parkedShader=shader(),streetShader=shader(),legacyShader=shader();
+    meshes[0].material.onBeforeCompile(parkedShader);
+    replica.onBeforeCompile(streetShader);
+    standard.onBeforeCompile(legacyShader);
+    for(const material of [parkedShader,streetShader]){
+      assert.match(material.vertexShader,/vCabinEye = vec3\(dot\(cabinOrigin,cabinAxisX\)/);
+      assert.match(material.fragmentShader,/cabinBoxHit\(pane,inverseRay/);
+    }
+    assert.doesNotMatch(legacyShader.fragmentShader,/cabinThroughGlass/);
+  } finally {
+    V.setParkedArtTier(0);
+    parking.dispose();
+    unregister();
+    standard.dispose(); replica.dispose();
+  }
+});
+
 test('level of detail: nearest cars win, newcomers take free slots, the driven car ranks first', () => {
   const a = new LodAssigner();
   a.setCaps({lod0: 1, lod0Range: 18, lod1: 2, lod1Range: 70});

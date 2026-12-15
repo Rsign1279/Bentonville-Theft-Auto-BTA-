@@ -3,6 +3,7 @@ import {
 } from 'three';
 import type {Door} from './BentonvilleStream';
 import type {ReplicaFacadeSource} from './replicaFacadeJoinery';
+import type {ReplicaShellCharts} from './replicaArchitecturalShells';
 
 type Style = 'workshop' | 'brick' | 'market-side';
 type Wall = {
@@ -32,7 +33,7 @@ export function corridorStyle(center: Vector3, normal: Vector3, surveyedSiding: 
 
 /** Read the same complete wall quads as the archived windows. Trim follows
  * their actual angle and extents, with no change to the indexed survey shell. */
-function corridorWalls(sources: readonly Mesh[]) {
+function corridorWalls(sources: readonly Mesh[], covered?:ReplicaShellCharts) {
   const result: Wall[] = [];
   const seen=new Set<string>();
   const worldUp=new Vector3(0,1,0);
@@ -45,7 +46,9 @@ function corridorWalls(sources: readonly Mesh[]) {
     const corners=Array.from({length:4},()=>new Vector3());
     const center=new Vector3(), normal=new Vector3(), tangent=new Vector3();
     const edge=new Vector3(), diagonal=new Vector3();
+    const fitted=covered?.get(mesh);
     for(let i=0;i+5<index.count;i+=6){
+      if(fitted?.has(i))continue;
       const ai=index.getX(i),bi=index.getX(i+1),ci=index.getX(i+2);
       const choices=[index.getX(i+3),index.getX(i+4),index.getX(i+5)];
       const extra=choices.filter(id=>id!==ai&&id!==bi&&id!==ci);
@@ -93,7 +96,8 @@ const workshopGlass = [0x42565a,0x4e5b5c,0x445252,0x4e5c64];
 
 /** One trim and one glazing draw per affected tile. Wide metal bays are
  * opaque-backed while older brick fronts keep the existing fitted windows. */
-export function buildReplicaCorridorFacades(scene: Group, sources: readonly ReplicaFacadeSource[], doors: readonly Door[]) {
+export function buildReplicaCorridorFacades(scene: Group, sources: readonly ReplicaFacadeSource[], doors: readonly Door[],
+  covered?:ReplicaShellCharts) {
   const registered=sources.map(source=>source.mesh);
   // Start with a mapped Market door to skip the detached siding scan elsewhere.
   if(doors.some(({point:[x,,z]})=>x>1400&&x<1422&&z>-70&&z<-54)){
@@ -102,7 +106,7 @@ export function buildReplicaCorridorFacades(scene: Group, sources: readonly Repl
         /^(Painted lap siding|Running bond brick)$/.test(object.material.name)&&!registered.includes(object))registered.push(object);
     });
   }
-  const walls=corridorWalls(registered);
+  const walls=corridorWalls(registered,covered);
   if(!walls.length)return;
   const trim:Part[]=[],glass:Part[]=[];
   for(const wall of walls){

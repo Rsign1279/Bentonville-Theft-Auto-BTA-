@@ -13,15 +13,27 @@ const mode=process.env.VERIFY_RENDERER||'swiftshader';
 const viewport={width:Number(process.env.VIEW_WIDTH||960),height:Number(process.env.VIEW_HEIGHT||540)};
 const count=Number(process.env.REPLICA_BENCH_FRAMES||90);
 const route=Number(process.env.REPLICA_BENCH_METRES||0);
+const sidewalkWalk=process.env.REPLICA_BENCH_SIDEWALK==='1';
 const diagnostics=process.env.REPLICA_BENCH_DIAGNOSTICS==='1';
 const browserTrace=process.env.REPLICA_BENCH_CHROMIUM_TRACE==='1';
 const poseMode=process.env.REPLICA_BENCH_POSE||'native';
 const fixedPose=['native','manifest'].includes(poseMode)?null:poseMode.split(',').map(Number);
 const out=resolve(process.env.OUTPUT_DIR||'artifacts/replica-performance');
 assert.ok(baselineMap==='legacy'||baselineMap==='replica','BASELINE_MAP must be legacy or replica');
+assert.ok(!sidewalkWalk||baselineMap==='replica','The sidewalk benchmark requires two replica builds');
 assert.ok(!fixedPose||fixedPose.length===3&&fixedPose.every(Number.isFinite),
   'REPLICA_BENCH_POSE must be native, manifest or x,z,yaw');
 await mkdir(out,{recursive:true});
+
+const walkMetres=14;
+const sidewalk=sidewalkWalk?JSON.parse(await readFile(new URL('../public/replica/v1/navigation/0_-1.json',import.meta.url),'utf8'))
+  .sidewalks.find(segment=>segment.id===12289&&segment.kind==='sidewalk'):null;
+assert.ok(!sidewalkWalk||sidewalk,'The replica sidewalk route must be present');
+const walkPose=sidewalk?[
+  sidewalk.a[0]+(sidewalk.b[0]-sidewalk.a[0])*.28,
+  sidewalk.a[1]+(sidewalk.b[1]-sidewalk.a[1])*.28,
+  Math.atan2(sidewalk.b[0]-sidewalk.a[0],sidewalk.b[1]-sidewalk.a[1]),
+]:null;
 
 const sample=(page,phase)=>page.evaluate(({count,phase,browserTrace})=>new Promise(resolve=>{
   const intervalsMs=[];
@@ -53,7 +65,7 @@ const sampleRoute=(page,metres)=>page.evaluate(({metres,diagnostics,browserTrace
     if(prior)samples.push(now-prior);
     prior=now;
     const current=window.__game.debug();
-    if(diagnostics)trace.push({at:now,frame:current.frames,simulationSeconds:current.simulationSeconds,
+    if(diagnostics)trace.push({at:now,observedAt:performance.now(),frame:current.frames,simulationSeconds:current.simulationSeconds,
       odometer:current.odometer,draws:current.draws,triangles:current.triangles});
     if(current.odometer-start.odometer>=metres){
       if(browserTrace)performance.mark('replica-route-finish');
@@ -68,6 +80,49 @@ const sampleRoute=(page,metres)=>page.evaluate(({metres,diagnostics,browserTrace
   }
   requestAnimationFrame(step);
 }),{metres,diagnostics,browserTrace});
+
+async function walkSidewalk(page){
+  assert.ok(await page.evaluate(pose=>window.__game.replicaTravel(...pose),walkPose));
+  const frame=(await state(page)).frames;
+  await page.waitForFunction(f=>window.__game.debug().frames>=f+12,frame,{timeout:120_000});
+  const initial=await state(page);
+  assert.deepEqual([initial.x,initial.z,initial.viewYaw],walkPose);
+  assert.ok(!initial.inVehicle,'The sidewalk sample must start on foot');
+  await page.keyboard.down('w');
+  try {
+    const walk=await page.evaluate(({pose,metres})=>new Promise((resolve,reject)=>{
+      const intervalsMs=[];
+      const [startX,startZ,yaw]=pose;
+      const alongX=Math.sin(yaw),alongZ=Math.cos(yaw);
+      const started=performance.now();
+      let prior,maxCrossTrack=0;
+      function step(now){
+        if(prior!==undefined)intervalsMs.push(now-prior);
+        prior=now;
+        const here=window.__game.debug();
+        if(here.inVehicle||here.screen!=='playing'){
+          reject(new Error('The sidewalk sample must stay in on-foot gameplay'));
+          return;
+        }
+        const x=here.x-startX,z=here.z-startZ;
+        const progress=x*alongX+z*alongZ;
+        maxCrossTrack=Math.max(maxCrossTrack,Math.abs(x*alongZ-z*alongX));
+        if(progress>=metres){
+          const sorted=intervalsMs.toSorted((a,b)=>a-b);
+          resolve({frames:intervalsMs.length,intervalsMs,metres:progress,maxCrossTrack,
+            start:[startX,startZ],end:[here.x,here.z],draws:here.draws,triangles:here.triangles,
+            averageMs:intervalsMs.reduce((total,ms)=>total+ms,0)/intervalsMs.length,
+            p95Ms:sorted[Math.ceil(sorted.length*.95)-1],maxMs:sorted.at(-1)});
+        }else if(now-started>45_000)reject(new Error(`Keyboard walk stopped ${progress.toFixed(2)} m from its start`));
+        else requestAnimationFrame(step);
+      }
+      requestAnimationFrame(step);
+    }),{pose:walkPose,metres:walkMetres});
+    assert.ok(walk.frames>30&&walk.maxCrossTrack<1.5,
+      `Keyboard walk stayed ${walk.maxCrossTrack.toFixed(2)} m from the sidewalk test line across ${walk.frames} frames`);
+    return walk;
+  }finally{await page.keyboard.up('w');}
+}
 
 async function cpuCounters(){
   try{
@@ -229,6 +284,7 @@ async function compare(browser,which,url,map){
       walk.diagnostics={...await page.evaluate(([start,end])=>window.replicaBenchEvents(start,end),walk.window),
         residentBefore:walkResident,residentAfter:isReplica?await residency():null};
     }
+    const keyboardWalk=walkPose?await walkSidewalk(page):null;
     if(isReplica&&walk.graphicsPreset==='low')assert.equal(richAssetRequests.length,0,'Low skips rich replica assets');
     if(isReplica){
       const position=await page.evaluate(()=>window.__game.replicaProof());
@@ -241,6 +297,7 @@ async function compare(browser,which,url,map){
     const initial=await state(page);
     const residentBefore=diagnostics&&isReplica?await residency():null;
     const cpuBefore=diagnostics?await cpuCounters():null;
+    const firstThrottle=diagnostics||browserTrace?await page.evaluate(()=>performance.mark('replica-throttle-input').startTime):null;
     await page.keyboard.down('w');
     let drive;
     try{
@@ -259,14 +316,20 @@ async function compare(browser,which,url,map){
         ...window.replicaBenchEvents(start,end),
         shadersBeforeDrive:window.replicaBenchEvents(0,start).graphics.filter(event=>event.name==='compileShader'),
       }),drive.window);
-      drive.diagnostics={...events,cpu,residentBefore,residentAfter:isReplica?await residency():null};
+      const windows=drive.intervalsMs.map((ms,i)=>({ms,start:drive.trace[i].at,end:drive.trace[i+1].observedAt}))
+        .sort((a,b)=>b.ms-a.ms).slice(0,3);
+      const phases=await page.evaluate(({first,measured,windows})=>({
+        inputToMeasuredRoute:window.replicaBenchEvents(first,measured),
+        longestFrames:windows.map(frame=>({...frame,...window.replicaBenchEvents(frame.start,frame.end)})),
+      }),{first:firstThrottle,measured:drive.window[0],windows});
+      drive.diagnostics={...events,...phases,cpu,residentBefore,residentAfter:isReplica?await residency():null};
     }
     await stopChromiumTrace?.(which);
     if(route)await page.screenshot({path:resolve(out,`${which}-driving.jpg`),quality:87,timeout:90_000});
     assert.ok(end.odometer>initial.odometer+.65,'car travelled under real throttle input');
     assert.deepEqual(errors,[]);
     if(isReplica&&drive.graphicsPreset==='low')assert.equal(richAssetRequests.length,0,'low driving skips rich replica assets');
-    return {startup,walk,drive,metres:end.odometer-initial.odometer,richAssetRequests};
+    return {startup,walk,drive,...(keyboardWalk?{keyboardWalk}:{}),metres:end.odometer-initial.odometer,richAssetRequests};
   } finally {await page.close();}
 }
 
@@ -279,9 +342,15 @@ try{
   const results={
     renderer:mode,preset,viewport,baselineMap,poseMode,order:candidateFirst?'candidate-first':'baseline-first',
     ...(route?{routeMetres:route}:{}),
+    ...(walkPose?{sidewalkRoute:{tile:'0_-1',id:12289,pose:walkPose,metres:walkMetres}}:{}),
   };
   for(const key of candidateFirst?['replica','baseline']:['baseline','replica'])results[key]=await tests[key]();
   assert.equal(results.baseline.walk.adapter,results.replica.walk.adapter);
+  if(walkPose){
+    const {baseline,replica}=results;
+    assert.ok(Math.hypot(baseline.keyboardWalk.end[0]-replica.keyboardWalk.end[0],
+      baseline.keyboardWalk.end[1]-replica.keyboardWalk.end[1])<.75,'Both keyboard walks reach the same sidewalk endpoint');
+  }
   assert.equal(results.baseline.walk.width,results.replica.walk.width);
   assert.equal(results.baseline.walk.height,results.replica.walk.height);
   if(baselineMap==='replica'&&poseMode!=='native'){

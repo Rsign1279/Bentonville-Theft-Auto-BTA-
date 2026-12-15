@@ -1,0 +1,4997 @@
+{
+  "baselineRevision": "77d5497a5bc3d61c2fd6b9a149a0d02da06c1e51",
+  "runs": [
+    {
+      "renderer": "swiftshader",
+      "preset": "auto",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      },
+      "baselineMap": "replica",
+      "poseMode": "native",
+      "order": "baseline-first",
+      "routeMetres": 70,
+      "sidewalkRoute": {
+        "tile": "0_-1",
+        "id": 12289,
+        "pose": [
+          517.4096,
+          -918.6188,
+          1.5550980933984895
+        ],
+        "metres": 14
+      },
+      "baseline": {
+        "startup": {
+          "navigationToPlayingMs": 4810.689746999999,
+          "titleToPlayingMs": 4559.662311
+        },
+        "walk": {
+          "frames": 48,
+          "intervalsMs": [
+            33.30000000000018,
+            100,
+            49.900000000000546,
+            50,
+            50,
+            66.69999999999982,
+            33.399999999999636,
+            66.59999999999945,
+            33.400000000001455,
+            66.59999999999854,
+            50.100000000000364,
+            66.60000000000036,
+            33.399999999999636,
+            66.60000000000036,
+            66.60000000000036,
+            33.399999999999636,
+            66.70000000000073,
+            33.29999999999927,
+            66.60000000000036,
+            50.100000000000364,
+            50,
+            49.899999999999636,
+            83.29999999999927,
+            33.399999999999636,
+            66.70000000000073,
+            33.29999999999927,
+            66.70000000000073,
+            33.29999999999927,
+            83.30000000000109,
+            50,
+            33.29999999999927,
+            50,
+            50,
+            66.70000000000073,
+            33.399999999999636,
+            66.60000000000036,
+            50,
+            66.69999999999891,
+            33.30000000000109,
+            66.69999999999891,
+            49.900000000001455,
+            66.79999999999927,
+            33.20000000000073,
+            66.79999999999927,
+            33.20000000000073,
+            66.79999999999927,
+            66.60000000000036,
+            33.29999999999927
+          ],
+          "averageMs": 53.46875,
+          "p95Ms": 83.29999999999927,
+          "maxMs": 100,
+          "window": [
+            7678.19999999553,
+            10343.89999999851
+          ],
+          "draws": 99,
+          "triangles": 91057,
+          "adapter": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+          "graphicsPreset": "low",
+          "softwareRenderer": true,
+          "width": 384,
+          "height": 216,
+          "pose": [
+            555.4188734118434,
+            -904.954514975022,
+            2.8667246657906436
+          ],
+          "renderTiming": {
+            "frames": 68,
+            "prepareMs": 1.7044117644648342,
+            "submitMs": 10.935294117997675,
+            "gpuMs": null,
+            "gpuSamples": 0,
+            "shadowPasses": 0
+          },
+          "diagnostics": {
+            "tasks": [],
+            "graphics": [],
+            "uploads": {
+              "bufferSubData": {
+                "calls": 454,
+                "totalMs": 3.7999999970197678,
+                "maxMs": 0.8999999985098839,
+                "peakAt": 9859.29999999702
+              },
+              "bufferData": {
+                "calls": 6,
+                "totalMs": 0.10000000149011612,
+                "maxMs": 0.10000000149011612,
+                "peakAt": 9752.89999999851
+              }
+            },
+            "resources": [],
+            "residentBefore": {
+              "streaming": 0,
+              "resident": [
+                {
+                  "id": "0_-1",
+                  "lod": "near",
+                  "colliders": 6
+                }
+              ]
+            },
+            "residentAfter": {
+              "streaming": 0,
+              "resident": [
+                {
+                  "id": "0_-1",
+                  "lod": "near",
+                  "colliders": 6
+                }
+              ]
+            }
+          }
+        },
+        "drive": {
+          "frames": 94,
+          "averageMs": 49.111702127659576,
+          "p95Ms": 83.40000000000146,
+          "maxMs": 133.29999999999927,
+          "start": [
+            560.0365600585938,
+            -904.2240600585938
+          ],
+          "end": [
+            559.1146850585938,
+            -833.5525512695312
+          ],
+          "metres": 70.65824684241959,
+          "intervalsMs": [
+            50,
+            33.29999999999927,
+            50,
+            50,
+            50,
+            50,
+            33.29999999999927,
+            66.70000000000073,
+            33.399999999999636,
+            50,
+            50,
+            50,
+            33.30000000000109,
+            66.59999999999854,
+            33.400000000001455,
+            33.29999999999927,
+            66.59999999999854,
+            50,
+            50.10000000000218,
+            49.89999999999782,
+            50,
+            33.400000000001455,
+            50,
+            33.29999999999927,
+            50,
+            50,
+            50,
+            50,
+            50,
+            33.29999999999927,
+            33.400000000001455,
+            66.59999999999854,
+            33.400000000001455,
+            49.900000000001455,
+            66.69999999999709,
+            33.400000000001455,
+            33.29999999999927,
+            50,
+            33.29999999999927,
+            50,
+            50.10000000000218,
+            33.29999999999927,
+            50,
+            50,
+            50,
+            33.29999999999927,
+            50,
+            50,
+            50,
+            50,
+            50,
+            33.29999999999927,
+            66.60000000000218,
+            33.39999999999782,
+            33.30000000000291,
+            50,
+            50,
+            50,
+            33.29999999999927,
+            100.09999999999854,
+            33.29999999999927,
+            33.30000000000291,
+            50,
+            50,
+            50,
+            83.39999999999782,
+            133.29999999999927,
+            33.30000000000291,
+            16.69999999999709,
+            66.70000000000073,
+            33.29999999999927,
+            33.30000000000291,
+            50,
+            33.39999999999782,
+            66.60000000000218,
+            50,
+            50,
+            33.29999999999927,
+            50,
+            50,
+            50,
+            33.39999999999782,
+            49.900000000001455,
+            50,
+            33.400000000001455,
+            50,
+            33.29999999999927,
+            66.70000000000073,
+            100,
+            49.89999999999782,
+            83.40000000000146,
+            66.59999999999854,
+            83.40000000000146,
+            50
+          ],
+          "renderTiming": {
+            "frames": 248,
+            "prepareMs": 1.562222222569916,
+            "submitMs": 2.3866666666335528,
+            "gpuMs": null,
+            "gpuSamples": 0,
+            "shadowPasses": 0
+          },
+          "trace": [
+            {
+              "at": 15729.2,
+              "observedAt": 15754.09999999404,
+              "frame": 158,
+              "simulationSeconds": 9.700000000000061,
+              "odometer": 0.8217649798964942,
+              "draws": 62,
+              "triangles": 60943
+            },
+            {
+              "at": 15779.2,
+              "observedAt": 15796.39999999851,
+              "frame": 159,
+              "simulationSeconds": 9.750000000000064,
+              "odometer": 0.9901664006269904,
+              "draws": 62,
+              "triangles": 60943
+            },
+            {
+              "at": 15812.5,
+              "observedAt": 15830.59999999404,
+              "frame": 160,
+              "simulationSeconds": 9.783333333333399,
+              "odometer": 1.111345518470092,
+              "draws": 61,
+              "triangles": 60879
+            },
+            {
+              "at": 15862.5,
+              "observedAt": 15873.09999999404,
+              "frame": 161,
+              "simulationSeconds": 9.833333333333401,
+              "odometer": 1.3064806801530904,
+              "draws": 60,
+              "triangles": 60877
+            },
+            {
+              "at": 15912.5,
+              "observedAt": 15922,
+              "frame": 162,
+              "simulationSeconds": 9.883333333333404,
+              "odometer": 1.5176184093069978,
+              "draws": 60,
+              "triangles": 60816
+            },
+            {
+              "at": 15962.5,
+              "observedAt": 15972.79999999702,
+              "frame": 163,
+              "simulationSeconds": 9.933333333333406,
+              "odometer": 1.7446644566700973,
+              "draws": 59,
+              "triangles": 60804
+            },
+            {
+              "at": 16012.5,
+              "observedAt": 16028.89999999851,
+              "frame": 164,
+              "simulationSeconds": 9.983333333333409,
+              "odometer": 1.9875075037558267,
+              "draws": 59,
+              "triangles": 60804
+            },
+            {
+              "at": 16045.8,
+              "observedAt": 16059.5,
+              "frame": 165,
+              "simulationSeconds": 10.016666666666744,
+              "odometer": 2.158124087596666,
+              "draws": 59,
+              "triangles": 60804
+            },
+            {
+              "at": 16112.5,
+              "observedAt": 16122.5,
+              "frame": 166,
+              "simulationSeconds": 10.083333333333414,
+              "odometer": 2.5201402982317886,
+              "draws": 59,
+              "triangles": 60804
+            },
+            {
+              "at": 16145.9,
+              "observedAt": 16152.79999999702,
+              "frame": 167,
+              "simulationSeconds": 10.116666666666749,
+              "odometer": 2.711474366810015,
+              "draws": 59,
+              "triangles": 60804
+            },
+            {
+              "at": 16195.9,
+              "observedAt": 16206.89999999851,
+              "frame": 168,
+              "simulationSeconds": 10.166666666666751,
+              "odometer": 3.01129097329275,
+              "draws": 59,
+              "triangles": 60750
+            },
+            {
+              "at": 16245.9,
+              "observedAt": 16261.59999999404,
+              "frame": 169,
+              "simulationSeconds": 10.216666666666754,
+              "odometer": 3.326388209457484,
+              "draws": 59,
+              "triangles": 60750
+            },
+            {
+              "at": 16295.9,
+              "observedAt": 16311.09999999404,
+              "frame": 170,
+              "simulationSeconds": 10.266666666666756,
+              "odometer": 3.6566563073110614,
+              "draws": 59,
+              "triangles": 60596
+            },
+            {
+              "at": 16329.2,
+              "observedAt": 16344.39999999851,
+              "frame": 171,
+              "simulationSeconds": 10.300000000000091,
+              "odometer": 3.885209134290395,
+              "draws": 59,
+              "triangles": 60596
+            },
+            {
+              "at": 16395.8,
+              "observedAt": 16416.79999999702,
+              "frame": 172,
+              "simulationSeconds": 10.366666666666761,
+              "odometer": 4.3622668561516935,
+              "draws": 59,
+              "triangles": 60581
+            },
+            {
+              "at": 16429.2,
+              "observedAt": 16443.5,
+              "frame": 173,
+              "simulationSeconds": 10.400000000000096,
+              "odometer": 4.61070718002334,
+              "draws": 59,
+              "triangles": 60581
+            },
+            {
+              "at": 16462.5,
+              "observedAt": 16478.79999999702,
+              "frame": 174,
+              "simulationSeconds": 10.433333333333431,
+              "odometer": 4.865712137442383,
+              "draws": 59,
+              "triangles": 60581
+            },
+            {
+              "at": 16529.1,
+              "observedAt": 16551.29999999702,
+              "frame": 175,
+              "simulationSeconds": 10.500000000000101,
+              "odometer": 5.395287495956814,
+              "draws": 59,
+              "triangles": 60581
+            },
+            {
+              "at": 16579.1,
+              "observedAt": 16606.09999999404,
+              "frame": 176,
+              "simulationSeconds": 10.550000000000104,
+              "odometer": 5.8094627031712465,
+              "draws": 59,
+              "triangles": 60572
+            },
+            {
+              "at": 16629.2,
+              "observedAt": 16640.69999999553,
+              "frame": 177,
+              "simulationSeconds": 10.600000000000106,
+              "odometer": 6.238084172111377,
+              "draws": 59,
+              "triangles": 60572
+            },
+            {
+              "at": 16679.1,
+              "observedAt": 16702,
+              "frame": 178,
+              "simulationSeconds": 10.650000000000109,
+              "odometer": 6.681044366020918,
+              "draws": 59,
+              "triangles": 60572
+            },
+            {
+              "at": 16729.1,
+              "observedAt": 16739.29999999702,
+              "frame": 179,
+              "simulationSeconds": 10.700000000000111,
+              "odometer": 7.138224437613045,
+              "draws": 59,
+              "triangles": 60549
+            },
+            {
+              "at": 16762.5,
+              "observedAt": 16775.09999999404,
+              "frame": 180,
+              "simulationSeconds": 10.733333333333446,
+              "odometer": 7.4508551359510315,
+              "draws": 59,
+              "triangles": 60387
+            },
+            {
+              "at": 16812.5,
+              "observedAt": 16823,
+              "frame": 181,
+              "simulationSeconds": 10.783333333333449,
+              "odometer": 7.931488347960629,
+              "draws": 59,
+              "triangles": 60387
+            },
+            {
+              "at": 16845.8,
+              "observedAt": 16858.29999999702,
+              "frame": 182,
+              "simulationSeconds": 10.816666666666784,
+              "odometer": 8.259656092579029,
+              "draws": 59,
+              "triangles": 60387
+            },
+            {
+              "at": 16895.8,
+              "observedAt": 16940.59999999404,
+              "frame": 183,
+              "simulationSeconds": 10.866666666666786,
+              "odometer": 8.763447710077468,
+              "draws": 59,
+              "triangles": 60373
+            },
+            {
+              "at": 16945.8,
+              "observedAt": 16955.29999999702,
+              "frame": 184,
+              "simulationSeconds": 10.916666666666789,
+              "odometer": 9.280981926643443,
+              "draws": 59,
+              "triangles": 60373
+            },
+            {
+              "at": 16995.8,
+              "observedAt": 17007,
+              "frame": 185,
+              "simulationSeconds": 10.966666666666791,
+              "odometer": 9.812141535417368,
+              "draws": 59,
+              "triangles": 60373
+            },
+            {
+              "at": 17045.8,
+              "observedAt": 17068.39999999851,
+              "frame": 186,
+              "simulationSeconds": 11.016666666666794,
+              "odometer": 10.356809144655227,
+              "draws": 59,
+              "triangles": 60439
+            },
+            {
+              "at": 17095.8,
+              "observedAt": 17109,
+              "frame": 187,
+              "simulationSeconds": 11.066666666666796,
+              "odometer": 10.91488072186278,
+              "draws": 59,
+              "triangles": 60439
+            },
+            {
+              "at": 17129.1,
+              "observedAt": 17153.09999999404,
+              "frame": 188,
+              "simulationSeconds": 11.100000000000131,
+              "odometer": 11.29432390189933,
+              "draws": 59,
+              "triangles": 60439
+            },
+            {
+              "at": 17162.5,
+              "observedAt": 17198.19999999553,
+              "frame": 189,
+              "simulationSeconds": 11.133333333333466,
+              "odometer": 11.679641181224135,
+              "draws": 59,
+              "triangles": 60265
+            },
+            {
+              "at": 17229.1,
+              "observedAt": 17241.39999999851,
+              "frame": 190,
+              "simulationSeconds": 11.200000000000136,
+              "odometer": 12.467769778421745,
+              "draws": 59,
+              "triangles": 60265
+            },
+            {
+              "at": 17262.5,
+              "observedAt": 17276.19999999553,
+              "frame": 191,
+              "simulationSeconds": 11.233333333333471,
+              "odometer": 12.870520604670768,
+              "draws": 59,
+              "triangles": 60265
+            },
+            {
+              "at": 17312.4,
+              "observedAt": 17330.29999999702,
+              "frame": 192,
+              "simulationSeconds": 11.283333333333474,
+              "odometer": 13.485419981451848,
+              "draws": 59,
+              "triangles": 60219
+            },
+            {
+              "at": 17379.1,
+              "observedAt": 17387.89999999851,
+              "frame": 193,
+              "simulationSeconds": 11.350000000000144,
+              "odometer": 14.325237894392979,
+              "draws": 59,
+              "triangles": 60219
+            },
+            {
+              "at": 17412.5,
+              "observedAt": 17421.69999999553,
+              "frame": 194,
+              "simulationSeconds": 11.383333333333479,
+              "odometer": 14.753630491841811,
+              "draws": 58,
+              "triangles": 59849
+            },
+            {
+              "at": 17445.8,
+              "observedAt": 17454.69999999553,
+              "frame": 195,
+              "simulationSeconds": 11.416666666666814,
+              "odometer": 15.187639052414843,
+              "draws": 58,
+              "triangles": 59861
+            },
+            {
+              "at": 17495.8,
+              "observedAt": 17516,
+              "frame": 196,
+              "simulationSeconds": 11.466666666666816,
+              "odometer": 15.849115940129527,
+              "draws": 58,
+              "triangles": 59871
+            },
+            {
+              "at": 17529.1,
+              "observedAt": 17550.69999999553,
+              "frame": 197,
+              "simulationSeconds": 11.500000000000151,
+              "odometer": 16.297030151781755,
+              "draws": 58,
+              "triangles": 59871
+            },
+            {
+              "at": 17579.1,
+              "observedAt": 17604.59999999404,
+              "frame": 198,
+              "simulationSeconds": 11.550000000000153,
+              "odometer": 16.97922128942291,
+              "draws": 59,
+              "triangles": 59840
+            },
+            {
+              "at": 17629.2,
+              "observedAt": 17649.5,
+              "frame": 199,
+              "simulationSeconds": 11.600000000000156,
+              "odometer": 17.67370820822516,
+              "draws": 59,
+              "triangles": 59840
+            },
+            {
+              "at": 17662.5,
+              "observedAt": 17674.5,
+              "frame": 200,
+              "simulationSeconds": 11.633333333333491,
+              "odometer": 18.14348183456781,
+              "draws": 59,
+              "triangles": 59840
+            },
+            {
+              "at": 17712.5,
+              "observedAt": 17731.09999999404,
+              "frame": 201,
+              "simulationSeconds": 11.683333333333493,
+              "odometer": 18.858240225440312,
+              "draws": 59,
+              "triangles": 59796
+            },
+            {
+              "at": 17762.5,
+              "observedAt": 17773.39999999851,
+              "frame": 202,
+              "simulationSeconds": 11.733333333333496,
+              "odometer": 19.58502431467728,
+              "draws": 59,
+              "triangles": 59796
+            },
+            {
+              "at": 17812.5,
+              "observedAt": 17825.39999999851,
+              "frame": 203,
+              "simulationSeconds": 11.783333333333498,
+              "odometer": 20.32373676867795,
+              "draws": 59,
+              "triangles": 59941
+            },
+            {
+              "at": 17845.8,
+              "observedAt": 17861,
+              "frame": 204,
+              "simulationSeconds": 11.816666666666833,
+              "odometer": 20.822790834854068,
+              "draws": 59,
+              "triangles": 59941
+            },
+            {
+              "at": 17895.8,
+              "observedAt": 17918,
+              "frame": 205,
+              "simulationSeconds": 11.866666666666836,
+              "odometer": 21.581169097313342,
+              "draws": 59,
+              "triangles": 59941
+            },
+            {
+              "at": 17945.8,
+              "observedAt": 17957,
+              "frame": 206,
+              "simulationSeconds": 11.916666666666838,
+              "odometer": 22.351218766046657,
+              "draws": 59,
+              "triangles": 59986
+            },
+            {
+              "at": 17995.8,
+              "observedAt": 18008.09999999404,
+              "frame": 207,
+              "simulationSeconds": 11.96666666666684,
+              "odometer": 23.13284436891578,
+              "draws": 60,
+              "triangles": 59988
+            },
+            {
+              "at": 18045.8,
+              "observedAt": 18059.29999999702,
+              "frame": 208,
+              "simulationSeconds": 12.016666666666843,
+              "odometer": 23.92595073504046,
+              "draws": 60,
+              "triangles": 59899
+            },
+            {
+              "at": 18095.8,
+              "observedAt": 18106.19999999553,
+              "frame": 209,
+              "simulationSeconds": 12.066666666666846,
+              "odometer": 24.73044356689831,
+              "draws": 60,
+              "triangles": 59899
+            },
+            {
+              "at": 18129.1,
+              "observedAt": 18151.89999999851,
+              "frame": 210,
+              "simulationSeconds": 12.10000000000018,
+              "odometer": 25.27305167864111,
+              "draws": 60,
+              "triangles": 59921
+            },
+            {
+              "at": 18195.7,
+              "observedAt": 18209.29999999702,
+              "frame": 211,
+              "simulationSeconds": 12.16666666666685,
+              "odometer": 26.37321417562952,
+              "draws": 60,
+              "triangles": 59923
+            },
+            {
+              "at": 18229.1,
+              "observedAt": 18247,
+              "frame": 212,
+              "simulationSeconds": 12.200000000000186,
+              "odometer": 26.930713401707067,
+              "draws": 60,
+              "triangles": 59888
+            },
+            {
+              "at": 18262.4,
+              "observedAt": 18282.19999999553,
+              "frame": 213,
+              "simulationSeconds": 12.23333333333352,
+              "odometer": 27.493121427700924,
+              "draws": 60,
+              "triangles": 59888
+            },
+            {
+              "at": 18312.4,
+              "observedAt": 18335,
+              "frame": 214,
+              "simulationSeconds": 12.283333333333523,
+              "odometer": 28.345877588811316,
+              "draws": 60,
+              "triangles": 59899
+            },
+            {
+              "at": 18362.4,
+              "observedAt": 18398.5,
+              "frame": 215,
+              "simulationSeconds": 12.333333333333526,
+              "odometer": 29.209524919402625,
+              "draws": 60,
+              "triangles": 59899
+            },
+            {
+              "at": 18412.4,
+              "observedAt": 18425.29999999702,
+              "frame": 216,
+              "simulationSeconds": 12.383333333333528,
+              "odometer": 30.083972111560488,
+              "draws": 58,
+              "triangles": 59634
+            },
+            {
+              "at": 18445.7,
+              "observedAt": 18474.5,
+              "frame": 217,
+              "simulationSeconds": 12.416666666666863,
+              "odometer": 30.67289193478269,
+              "draws": 57,
+              "triangles": 59622
+            },
+            {
+              "at": 18545.8,
+              "observedAt": 18566.39999999851,
+              "frame": 218,
+              "simulationSeconds": 12.516666666666868,
+              "odometer": 32.46794109987607,
+              "draws": 57,
+              "triangles": 59541
+            },
+            {
+              "at": 18579.1,
+              "observedAt": 18599.19999999553,
+              "frame": 219,
+              "simulationSeconds": 12.550000000000203,
+              "odometer": 33.07563222119246,
+              "draws": 57,
+              "triangles": 59539
+            },
+            {
+              "at": 18612.4,
+              "observedAt": 18628.09999999404,
+              "frame": 220,
+              "simulationSeconds": 12.583333333333538,
+              "odometer": 33.68794985569816,
+              "draws": 57,
+              "triangles": 59539
+            },
+            {
+              "at": 18662.4,
+              "observedAt": 18680,
+              "frame": 221,
+              "simulationSeconds": 12.63333333333354,
+              "odometer": 34.61504361323729,
+              "draws": 57,
+              "triangles": 59540
+            },
+            {
+              "at": 18712.4,
+              "observedAt": 18739.59999999404,
+              "frame": 222,
+              "simulationSeconds": 12.683333333333543,
+              "odometer": 35.552399617379784,
+              "draws": 57,
+              "triangles": 59540
+            },
+            {
+              "at": 18762.4,
+              "observedAt": 18805.59999999404,
+              "frame": 223,
+              "simulationSeconds": 12.733333333333546,
+              "odometer": 36.49992992156938,
+              "draws": 57,
+              "triangles": 59561
+            },
+            {
+              "at": 18845.8,
+              "observedAt": 18870.29999999702,
+              "frame": 224,
+              "simulationSeconds": 12.816666666666883,
+              "odometer": 38.10152011816134,
+              "draws": 57,
+              "triangles": 59548
+            },
+            {
+              "at": 18979.1,
+              "observedAt": 19010.59999999404,
+              "frame": 225,
+              "simulationSeconds": 12.950000000000223,
+              "odometer": 40.721388340640175,
+              "draws": 57,
+              "triangles": 59416
+            },
+            {
+              "at": 19012.4,
+              "observedAt": 19019.69999999553,
+              "frame": 226,
+              "simulationSeconds": 12.983333333333558,
+              "odometer": 41.3872519900586,
+              "draws": 57,
+              "triangles": 59344
+            },
+            {
+              "at": 19029.1,
+              "observedAt": 19040.89999999851,
+              "frame": 227,
+              "simulationSeconds": 13.000000000000226,
+              "odometer": 41.721807610063536,
+              "draws": 57,
+              "triangles": 59350
+            },
+            {
+              "at": 19095.8,
+              "observedAt": 19107.79999999702,
+              "frame": 228,
+              "simulationSeconds": 13.066666666666896,
+              "odometer": 43.070811625951684,
+              "draws": 57,
+              "triangles": 59329
+            },
+            {
+              "at": 19129.1,
+              "observedAt": 19136.29999999702,
+              "frame": 229,
+              "simulationSeconds": 13.10000000000023,
+              "odometer": 43.751750785024065,
+              "draws": 57,
+              "triangles": 59329
+            },
+            {
+              "at": 19162.4,
+              "observedAt": 19178.19999999553,
+              "frame": 230,
+              "simulationSeconds": 13.133333333333566,
+              "odometer": 44.43696175436742,
+              "draws": 57,
+              "triangles": 59331
+            },
+            {
+              "at": 19212.4,
+              "observedAt": 19236.5,
+              "frame": 231,
+              "simulationSeconds": 13.183333333333568,
+              "odometer": 45.472745528193265,
+              "draws": 57,
+              "triangles": 59169
+            },
+            {
+              "at": 19245.8,
+              "observedAt": 19269.29999999702,
+              "frame": 232,
+              "simulationSeconds": 13.216666666666903,
+              "odometer": 46.168545761245895,
+              "draws": 57,
+              "triangles": 59129
+            },
+            {
+              "at": 19312.4,
+              "observedAt": 19331.69999999553,
+              "frame": 233,
+              "simulationSeconds": 13.283333333333573,
+              "odometer": 47.57270549273463,
+              "draws": 57,
+              "triangles": 59056
+            },
+            {
+              "at": 19362.4,
+              "observedAt": 19374,
+              "frame": 234,
+              "simulationSeconds": 13.333333333333576,
+              "odometer": 48.63669670215687,
+              "draws": 57,
+              "triangles": 59066
+            },
+            {
+              "at": 19412.4,
+              "observedAt": 19427.59999999404,
+              "frame": 235,
+              "simulationSeconds": 13.383333333333578,
+              "odometer": 49.70990051009302,
+              "draws": 57,
+              "triangles": 59017
+            },
+            {
+              "at": 19445.7,
+              "observedAt": 19473.39999999851,
+              "frame": 236,
+              "simulationSeconds": 13.416666666666913,
+              "odometer": 50.43044696731234,
+              "draws": 57,
+              "triangles": 59017
+            },
+            {
+              "at": 19495.7,
+              "observedAt": 19526.29999999702,
+              "frame": 237,
+              "simulationSeconds": 13.466666666666915,
+              "odometer": 51.51879887586962,
+              "draws": 57,
+              "triangles": 59005
+            },
+            {
+              "at": 19545.7,
+              "observedAt": 19573,
+              "frame": 238,
+              "simulationSeconds": 13.516666666666918,
+              "odometer": 52.61610921051088,
+              "draws": 57,
+              "triangles": 59005
+            },
+            {
+              "at": 19595.7,
+              "observedAt": 19618.5,
+              "frame": 239,
+              "simulationSeconds": 13.56666666666692,
+              "odometer": 53.72229663080726,
+              "draws": 53,
+              "triangles": 58322
+            },
+            {
+              "at": 19629.1,
+              "observedAt": 19651.59999999404,
+              "frame": 240,
+              "simulationSeconds": 13.600000000000255,
+              "odometer": 54.46464687726157,
+              "draws": 53,
+              "triangles": 58322
+            },
+            {
+              "at": 19679,
+              "observedAt": 19706.39999999851,
+              "frame": 241,
+              "simulationSeconds": 13.650000000000258,
+              "odometer": 55.58545136193443,
+              "draws": 53,
+              "triangles": 58046
+            },
+            {
+              "at": 19729,
+              "observedAt": 19747.79999999702,
+              "frame": 242,
+              "simulationSeconds": 13.70000000000026,
+              "odometer": 56.71492110550762,
+              "draws": 53,
+              "triangles": 58046
+            },
+            {
+              "at": 19762.4,
+              "observedAt": 19770.5,
+              "frame": 243,
+              "simulationSeconds": 13.733333333333595,
+              "odometer": 57.472676540926976,
+              "draws": 52,
+              "triangles": 58769
+            },
+            {
+              "at": 19812.4,
+              "observedAt": 19826.89999999851,
+              "frame": 244,
+              "simulationSeconds": 13.783333333333598,
+              "odometer": 58.61641593239307,
+              "draws": 54,
+              "triangles": 58845
+            },
+            {
+              "at": 19845.7,
+              "observedAt": 19862.59999999404,
+              "frame": 245,
+              "simulationSeconds": 13.816666666666933,
+              "odometer": 59.38361325859081,
+              "draws": 55,
+              "triangles": 58719
+            },
+            {
+              "at": 19912.4,
+              "observedAt": 19929.79999999702,
+              "frame": 246,
+              "simulationSeconds": 13.883333333333603,
+              "odometer": 60.92919703882593,
+              "draws": 55,
+              "triangles": 58700
+            },
+            {
+              "at": 20012.4,
+              "observedAt": 20053.89999999851,
+              "frame": 247,
+              "simulationSeconds": 13.983333333333608,
+              "odometer": 63.27521000678149,
+              "draws": 55,
+              "triangles": 58825
+            },
+            {
+              "at": 20062.3,
+              "observedAt": 20084.79999999702,
+              "frame": 248,
+              "simulationSeconds": 14.03333333333361,
+              "odometer": 64.46049100474548,
+              "draws": 55,
+              "triangles": 58825
+            },
+            {
+              "at": 20145.7,
+              "observedAt": 20179.39999999851,
+              "frame": 249,
+              "simulationSeconds": 14.116666666666948,
+              "odometer": 66.45388687003121,
+              "draws": 55,
+              "triangles": 58824
+            },
+            {
+              "at": 20212.3,
+              "observedAt": 20238.5,
+              "frame": 250,
+              "simulationSeconds": 14.183333333333618,
+              "odometer": 68.06454270910041,
+              "draws": 55,
+              "triangles": 58922
+            },
+            {
+              "at": 20295.7,
+              "observedAt": 20334.5,
+              "frame": 251,
+              "simulationSeconds": 14.266666666666955,
+              "odometer": 70.0975044517748,
+              "draws": 55,
+              "triangles": 58875
+            },
+            {
+              "at": 20345.7,
+              "observedAt": 20366.79999999702,
+              "frame": 252,
+              "simulationSeconds": 14.316666666666958,
+              "odometer": 71.32762958681424,
+              "draws": 55,
+              "triangles": 58875
+            }
+          ],
+          "window": [
+            15720.59999999404,
+            20367.09999999404
+          ],
+          "draws": 55,
+          "triangles": 58870,
+          "adapter": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+          "graphicsPreset": "low",
+          "softwareRenderer": true,
+          "width": 384,
+          "height": 216,
+          "diagnostics": {
+            "tasks": [],
+            "graphics": [],
+            "uploads": {
+              "bufferSubData": {
+                "calls": 1307,
+                "totalMs": 13.099999971687794,
+                "maxMs": 3.3000000044703484,
+                "peakAt": 20362.09999999404
+              },
+              "bufferData": {
+                "calls": 18,
+                "totalMs": 0.30000000447034836,
+                "maxMs": 0.10000000149011612,
+                "peakAt": 19820.69999999553
+              }
+            },
+            "resources": [
+              {
+                "path": "/radio/americana.mp3",
+                "at": 19846.39999999851,
+                "ms": 24,
+                "bytes": 1441095
+              }
+            ],
+            "shadersBeforeDrive": [
+              {
+                "name": "compileShader",
+                "at": 2418.2999999970198,
+                "ms": 0,
+                "shader": "Compact road body",
+                "hash": "808c6c2c",
+                "layout": "actor",
+                "defines": [
+                  "#define USE_FOG"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 2419.5,
+                "ms": 0,
+                "shader": "Compact road body",
+                "hash": "5bc5b698",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define TONE_MAPPING"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 2421.5999999940395,
+                "ms": 0,
+                "shader": "MeshLambertMaterial",
+                "hash": "fc592fcb",
+                "layout": "other",
+                "defines": [
+                  "#define USE_INSTANCING",
+                  "#define USE_INSTANCING_COLOR",
+                  "#define USE_FOG"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 2422.1999999955297,
+                "ms": 0,
+                "shader": "MeshLambertMaterial",
+                "hash": "7728adba",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_COLOR",
+                  "#define TONE_MAPPING"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 2482,
+                "ms": 0,
+                "shader": "MeshLambertMaterial",
+                "hash": "8baab07f",
+                "layout": "actor",
+                "defines": [
+                  "#define USE_FOG"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 2483,
+                "ms": 0,
+                "shader": "MeshLambertMaterial",
+                "hash": "761bcc2f",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define TONE_MAPPING"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 2504.5,
+                "ms": 0,
+                "shader": "MeshLambertMaterial",
+                "hash": "c7508ac6",
+                "layout": "other",
+                "defines": [
+                  "#define USE_INSTANCING",
+                  "#define USE_FOG",
+                  "#define USE_COLOR"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 2505.0999999940395,
+                "ms": 0,
+                "shader": "MeshLambertMaterial",
+                "hash": "7728adba",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_COLOR",
+                  "#define TONE_MAPPING"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 2512.5999999940395,
+                "ms": 0,
+                "shader": "MeshBasicMaterial",
+                "hash": "3cc24fde",
+                "layout": "other",
+                "defines": [
+                  "#define USE_INSTANCING",
+                  "#define USE_INSTANCING_COLOR",
+                  "#define USE_FOG"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 2512.7999999970198,
+                "ms": 0,
+                "shader": "MeshBasicMaterial",
+                "hash": "748bf53e",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_COLOR"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 2523.2999999970198,
+                "ms": 0,
+                "shader": "Black housing",
+                "hash": "5c18b943",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 2524.2999999970198,
+                "ms": 0,
+                "shader": "Black housing",
+                "hash": "5a73dce2",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define TONE_MAPPING"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 2543.0999999940395,
+                "ms": 0,
+                "shader": "Painted joinery",
+                "hash": "e30469cf",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_COLOR",
+                  "#define USE_COLOR_ALPHA"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 2543.7999999970198,
+                "ms": 0,
+                "shader": "Painted joinery",
+                "hash": "626cd7ea",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_COLOR",
+                  "#define USE_COLOR_ALPHA",
+                  "#define TONE_MAPPING"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 2562.2999999970198,
+                "ms": 0,
+                "shader": "Coupe trim",
+                "hash": "d2fcceef",
+                "layout": "other",
+                "defines": [
+                  "#define USE_INSTANCING",
+                  "#define USE_FOG",
+                  "#define USE_COLOR",
+                  "#define USE_COLOR_ALPHA"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 2562.89999999851,
+                "ms": 0,
+                "shader": "Coupe trim",
+                "hash": "1573ec84",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_COLOR",
+                  "#define USE_COLOR_ALPHA",
+                  "#define TONE_MAPPING"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 2583.89999999851,
+                "ms": 0,
+                "shader": "Powder coat",
+                "hash": "cdc879c7",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP",
+                  "#define USE_AOMAP",
+                  "#define USE_NORMALMAP",
+                  "#define USE_NORMALMAP_TANGENTSPACE",
+                  "#define USE_ROUGHNESSMAP",
+                  "#define USE_METALNESSMAP"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 2584.5999999940395,
+                "ms": 0,
+                "shader": "Powder coat",
+                "hash": "2b3734aa",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP",
+                  "#define USE_AOMAP",
+                  "#define USE_NORMALMAP",
+                  "#define USE_NORMALMAP_TANGENTSPACE",
+                  "#define USE_ROUGHNESSMAP",
+                  "#define USE_METALNESSMAP",
+                  "#define TONE_MAPPING"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 2613.1999999955297,
+                "ms": 0,
+                "shader": "Striped canvas",
+                "hash": "50325c99",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 2613.7999999970198,
+                "ms": 0,
+                "shader": "Striped canvas",
+                "hash": "6601fa41",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP",
+                  "#define TONE_MAPPING"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 2643,
+                "ms": 0,
+                "shader": "Ortho 391168 E 4025344 N",
+                "hash": "29ea0a85",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 2643.6999999955297,
+                "ms": 0,
+                "shader": "Ortho 391168 E 4025344 N",
+                "hash": "51421998",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP",
+                  "#define TONE_MAPPING"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 2664.1999999955297,
+                "ms": 0,
+                "shader": "Street pavement",
+                "hash": "d88e4730",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 2664.7999999970198,
+                "ms": 0,
+                "shader": "Street pavement",
+                "hash": "d71af58a",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP",
+                  "#define TONE_MAPPING"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 2680.1999999955297,
+                "ms": 0,
+                "shader": "Pavement edge",
+                "hash": "2830b7b0",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 2680.7999999970198,
+                "ms": 0,
+                "shader": "Pavement edge",
+                "hash": "15493033",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP",
+                  "#define TONE_MAPPING"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 2705.7999999970198,
+                "ms": 0,
+                "shader": "Walk and sidewalk",
+                "hash": "137884b3",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 2706.39999999851,
+                "ms": 0,
+                "shader": "Walk and sidewalk",
+                "hash": "3ed80b37",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP",
+                  "#define TONE_MAPPING"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 2744,
+                "ms": 0,
+                "shader": "Sidewalk curb face",
+                "hash": "befbfaaa",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 2744.7999999970198,
+                "ms": 0,
+                "shader": "Sidewalk curb face",
+                "hash": "850fa629",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP",
+                  "#define TONE_MAPPING"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 2771.5999999940395,
+                "ms": 0,
+                "shader": "Natural trail",
+                "hash": "9be9957a",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 2772.2999999970198,
+                "ms": 0,
+                "shader": "Natural trail",
+                "hash": "e0d32c62",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP",
+                  "#define TONE_MAPPING"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 2797.2999999970198,
+                "ms": 0,
+                "shader": "Crossing \u2022 thermoplastic",
+                "hash": "8871b45e",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 2798.2999999970198,
+                "ms": 0,
+                "shader": "Crossing \u2022 thermoplastic",
+                "hash": "bef5a19f",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP",
+                  "#define TONE_MAPPING"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 2819.0999999940395,
+                "ms": 0,
+                "shader": "roof_white",
+                "hash": "361d7df2",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 2820.1999999955297,
+                "ms": 0,
+                "shader": "roof_white",
+                "hash": "d3b54d72",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP",
+                  "#define TONE_MAPPING"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 2847.5999999940395,
+                "ms": 0,
+                "shader": "Roof shingles",
+                "hash": "40ddc07e",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP",
+                  "#define USE_COLOR",
+                  "#define USE_COLOR_ALPHA"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 2848.5999999940395,
+                "ms": 0,
+                "shader": "Roof shingles",
+                "hash": "89944874",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP",
+                  "#define USE_COLOR",
+                  "#define USE_COLOR_ALPHA",
+                  "#define TONE_MAPPING"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 2860.5999999940395,
+                "ms": 0,
+                "shader": "MeshLambertMaterial",
+                "hash": "a9987e96",
+                "layout": "woodland detail or crossed",
+                "defines": [
+                  "#define USE_INSTANCING",
+                  "#define USE_INSTANCING_COLOR",
+                  "#define USE_FOG",
+                  "#define USE_MAP",
+                  "#define DOUBLE_SIDED"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 2861.0999999940395,
+                "ms": 0,
+                "shader": "MeshLambertMaterial",
+                "hash": "ce717a8b",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP",
+                  "#define USE_ALPHATEST",
+                  "#define USE_COLOR",
+                  "#define DOUBLE_SIDED",
+                  "#define TONE_MAPPING"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 2873,
+                "ms": 0,
+                "shader": "MeshLambertMaterial",
+                "hash": "5c516095",
+                "layout": "woodland impostor",
+                "defines": [
+                  "#define USE_INSTANCING",
+                  "#define USE_INSTANCING_COLOR",
+                  "#define USE_FOG",
+                  "#define USE_MAP",
+                  "#define DOUBLE_SIDED"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 2873.39999999851,
+                "ms": 0,
+                "shader": "MeshLambertMaterial",
+                "hash": "ce717a8b",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP",
+                  "#define USE_ALPHATEST",
+                  "#define USE_COLOR",
+                  "#define DOUBLE_SIDED",
+                  "#define TONE_MAPPING"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 2884,
+                "ms": 0,
+                "shader": "ShaderMaterial",
+                "hash": "b8ac6522",
+                "layout": "other",
+                "defines": []
+              },
+              {
+                "name": "compileShader",
+                "at": 2884.0999999940395,
+                "ms": 0,
+                "shader": "ShaderMaterial",
+                "hash": "5c0201d4",
+                "layout": "other",
+                "defines": []
+              },
+              {
+                "name": "compileShader",
+                "at": 2902.89999999851,
+                "ms": 0,
+                "shader": "MeshBasicMaterial",
+                "hash": "3275f2f3",
+                "layout": "other",
+                "defines": [
+                  "#define USE_INSTANCING",
+                  "#define USE_FOG",
+                  "#define USE_MAP"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 2903.0999999940395,
+                "ms": 0,
+                "shader": "MeshBasicMaterial",
+                "hash": "f236a45e",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP",
+                  "#define TONE_MAPPING"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 2923.2999999970198,
+                "ms": 0,
+                "shader": "Creek surface",
+                "hash": "7fc0440b",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 2924.0999999940395,
+                "ms": 0,
+                "shader": "Creek surface",
+                "hash": "e82b63f5",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define TONE_MAPPING"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 4511,
+                "ms": 0,
+                "shader": "MeshBasicMaterial",
+                "hash": "8ff18e06",
+                "layout": "actor",
+                "defines": [
+                  "#define USE_FOG"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 4511.19999999553,
+                "ms": 0,
+                "shader": "MeshBasicMaterial",
+                "hash": "e5753b13",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define TONE_MAPPING"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 4556.19999999553,
+                "ms": 0,
+                "shader": "MeshLambertMaterial",
+                "hash": "870d630c",
+                "layout": "actor",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_COLOR"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 4556.69999999553,
+                "ms": 0,
+                "shader": "MeshLambertMaterial",
+                "hash": "cd2b4814",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_COLOR",
+                  "#define TONE_MAPPING"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 4594.69999999553,
+                "ms": 0,
+                "shader": "MeshBasicMaterial",
+                "hash": "c8162e12",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 4594.89999999851,
+                "ms": 0,
+                "shader": "MeshBasicMaterial",
+                "hash": "cc9de5f5",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 4633.39999999851,
+                "ms": 0,
+                "shader": "MeshBasicMaterial",
+                "hash": "b86a601a",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP",
+                  "#define DOUBLE_SIDED"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 4633.69999999553,
+                "ms": 0,
+                "shader": "MeshBasicMaterial",
+                "hash": "fb95d682",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP",
+                  "#define DOUBLE_SIDED"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 14641.09999999404,
+                "ms": 0,
+                "shader": "Ortho 390144 E 4025344 N",
+                "hash": "ee4a16d1",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP",
+                  "#define USE_ROUGHNESSMAP",
+                  "#define USE_METALNESSMAP"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 14644.89999999851,
+                "ms": 0,
+                "shader": "Ortho 390144 E 4025344 N",
+                "hash": "76b30daf",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP",
+                  "#define USE_ROUGHNESSMAP",
+                  "#define USE_METALNESSMAP",
+                  "#define TONE_MAPPING"
+                ]
+              }
+            ],
+            "inputToMeasuredRoute": {
+              "tasks": [],
+              "graphics": [],
+              "uploads": {
+                "bufferSubData": {
+                  "calls": 41,
+                  "totalMs": 1.1000000014901161,
+                  "maxMs": 0.7000000029802322,
+                  "peakAt": 15471.29999999702
+                }
+              },
+              "resources": []
+            },
+            "longestFrames": [
+              {
+                "ms": 133.29999999999927,
+                "start": 18845.8,
+                "end": 19010.59999999404,
+                "tasks": [],
+                "graphics": [],
+                "uploads": {
+                  "bufferSubData": {
+                    "calls": 35,
+                    "totalMs": 0.09999999403953552,
+                    "maxMs": 0.09999999403953552,
+                    "peakAt": 19009
+                  }
+                },
+                "resources": []
+              },
+              {
+                "ms": 100.09999999999854,
+                "start": 18445.7,
+                "end": 18566.39999999851,
+                "tasks": [],
+                "graphics": [],
+                "uploads": {
+                  "bufferSubData": {
+                    "calls": 27,
+                    "totalMs": 0.10000000149011612,
+                    "maxMs": 0.10000000149011612,
+                    "peakAt": 18564.59999999404
+                  }
+                },
+                "resources": []
+              },
+              {
+                "ms": 100,
+                "start": 19912.4,
+                "end": 20053.89999999851,
+                "tasks": [],
+                "graphics": [],
+                "uploads": {
+                  "bufferSubData": {
+                    "calls": 51,
+                    "totalMs": 0.10000000149011612,
+                    "maxMs": 0.10000000149011612,
+                    "peakAt": 20049.39999999851
+                  }
+                },
+                "resources": []
+              }
+            ],
+            "cpu": {
+              "usage_usec": 19963639,
+              "user_usec": 18181039,
+              "system_usec": 1782600,
+              "nice_usec": 0,
+              "nr_periods": 52,
+              "nr_throttled": 44,
+              "throttled_usec": 2392577,
+              "nr_bursts": 0,
+              "burst_usec": 0
+            },
+            "residentBefore": {
+              "streaming": 0,
+              "resident": [
+                {
+                  "id": "0_-1",
+                  "lod": "near",
+                  "colliders": 6
+                },
+                {
+                  "id": "-1_-1",
+                  "lod": "far",
+                  "colliders": 0
+                }
+              ]
+            },
+            "residentAfter": {
+              "streaming": 0,
+              "resident": [
+                {
+                  "id": "0_-1",
+                  "lod": "near",
+                  "colliders": 6
+                },
+                {
+                  "id": "-1_-1",
+                  "lod": "far",
+                  "colliders": 0
+                }
+              ]
+            }
+          }
+        },
+        "keyboardWalk": {
+          "frames": 64,
+          "intervalsMs": [
+            50,
+            50.100000000000364,
+            50,
+            49.899999999999636,
+            50,
+            50,
+            50.100000000000364,
+            50,
+            50,
+            66.60000000000036,
+            50,
+            50,
+            50,
+            50,
+            33.29999999999927,
+            66.70000000000073,
+            50,
+            49.899999999999636,
+            50.100000000000364,
+            83.29999999999927,
+            66.70000000000073,
+            66.69999999999891,
+            49.899999999999636,
+            66.70000000000073,
+            100,
+            33.29999999999927,
+            33.400000000001455,
+            50,
+            50,
+            49.899999999999636,
+            50.100000000000364,
+            66.59999999999854,
+            33.400000000001455,
+            50,
+            66.59999999999854,
+            66.70000000000073,
+            83.29999999999927,
+            66.70000000000073,
+            33.29999999999927,
+            33.30000000000109,
+            50,
+            50,
+            50,
+            33.29999999999927,
+            66.70000000000073,
+            33.29999999999927,
+            66.70000000000073,
+            50,
+            50,
+            66.69999999999891,
+            50,
+            49.900000000001455,
+            50,
+            33.399999999999636,
+            66.69999999999891,
+            33.30000000000109,
+            133.29999999999927,
+            50,
+            50,
+            50,
+            50,
+            50,
+            66.70000000000073,
+            33.29999999999927
+          ],
+          "metres": 14.04591394438606,
+          "maxCrossTrack": 4.066413872294561e-12,
+          "start": [
+            517.4096,
+            -918.6188
+          ],
+          "end": [
+            531.4537832808147,
+            -918.3983130208338
+          ],
+          "draws": 100,
+          "triangles": 80237,
+          "averageMs": 53.904687499999994,
+          "p95Ms": 83.29999999999927,
+          "maxMs": 133.29999999999927
+        },
+        "metres": 71.73455326979803,
+        "richAssetRequests": []
+      },
+      "replica": {
+        "startup": {
+          "navigationToPlayingMs": 4885.085313,
+          "titleToPlayingMs": 4594.574775000001
+        },
+        "walk": {
+          "frames": 48,
+          "intervalsMs": [
+            50,
+            66.70000000000073,
+            33.29999999999927,
+            50.100000000000364,
+            66.69999999999982,
+            116.60000000000036,
+            16.599999999999454,
+            66.70000000000073,
+            50,
+            100,
+            50,
+            16.599999999999454,
+            50,
+            66.69999999999982,
+            50,
+            50,
+            50,
+            66.70000000000073,
+            66.59999999999945,
+            50,
+            66.69999999999982,
+            100,
+            50,
+            50,
+            50,
+            50,
+            50,
+            66.70000000000073,
+            66.60000000000036,
+            33.29999999999927,
+            66.70000000000073,
+            50,
+            66.59999999999854,
+            50.100000000000364,
+            50,
+            49.899999999999636,
+            66.70000000000073,
+            66.70000000000073,
+            50,
+            50,
+            50,
+            99.89999999999964,
+            50.100000000000364,
+            50,
+            50,
+            50,
+            66.59999999999854,
+            33.400000000001455
+          ],
+          "averageMs": 56.94375000000002,
+          "p95Ms": 100,
+          "maxMs": 116.60000000000036,
+          "window": [
+            6714.0999999940395,
+            9470.89999999851
+          ],
+          "draws": 86,
+          "triangles": 91057,
+          "adapter": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+          "graphicsPreset": "low",
+          "softwareRenderer": true,
+          "width": 384,
+          "height": 216,
+          "pose": [
+            555.4188734118434,
+            -904.954514975022,
+            2.8667246657906436
+          ],
+          "renderTiming": {
+            "frames": 69,
+            "prepareMs": 1.9159420288127402,
+            "submitMs": 11.46956521726173,
+            "gpuMs": null,
+            "gpuSamples": 0,
+            "shadowPasses": 0
+          },
+          "diagnostics": {
+            "tasks": [],
+            "graphics": [],
+            "uploads": {
+              "bufferSubData": {
+                "calls": 455,
+                "totalMs": 2.7999999970197678,
+                "maxMs": 0.30000000447034836,
+                "peakAt": 8362.59999999404
+              },
+              "bufferData": {
+                "calls": 6,
+                "totalMs": 0,
+                "maxMs": 0,
+                "peakAt": 0
+              }
+            },
+            "resources": [],
+            "residentBefore": {
+              "streaming": 0,
+              "resident": [
+                {
+                  "id": "0_-1",
+                  "lod": "near",
+                  "colliders": 6
+                }
+              ]
+            },
+            "residentAfter": {
+              "streaming": 0,
+              "resident": [
+                {
+                  "id": "0_-1",
+                  "lod": "near",
+                  "colliders": 6
+                }
+              ]
+            }
+          }
+        },
+        "drive": {
+          "frames": 67,
+          "averageMs": 68.40597014925375,
+          "p95Ms": 133.40000000000146,
+          "maxMs": 166.59999999999854,
+          "start": [
+            560.0365600585938,
+            -904.2240600585938
+          ],
+          "end": [
+            559.1198120117188,
+            -833.9634399414062
+          ],
+          "metres": 70.24734895902235,
+          "intervalsMs": [
+            50.099999999998545,
+            66.60000000000036,
+            50.100000000000364,
+            33.29999999999927,
+            33.30000000000109,
+            66.69999999999891,
+            50,
+            33.30000000000109,
+            83.29999999999927,
+            66.70000000000073,
+            116.69999999999891,
+            16.600000000000364,
+            33.399999999999636,
+            66.60000000000036,
+            50.100000000000364,
+            49.899999999999636,
+            50,
+            66.70000000000073,
+            50,
+            33.29999999999927,
+            50.100000000000364,
+            50,
+            33.20000000000073,
+            33.399999999999636,
+            66.60000000000036,
+            33.399999999999636,
+            66.60000000000036,
+            33.399999999999636,
+            133.3000000000011,
+            50,
+            33.39999999999782,
+            66.60000000000218,
+            66.59999999999854,
+            100.09999999999854,
+            100,
+            83.30000000000291,
+            100,
+            99.89999999999782,
+            100.10000000000218,
+            133.29999999999927,
+            150,
+            166.59999999999854,
+            133.40000000000146,
+            150,
+            116.59999999999854,
+            116.70000000000073,
+            133.29999999999927,
+            83.40000000000146,
+            66.59999999999854,
+            66.60000000000218,
+            33.39999999999782,
+            50,
+            33.400000000001455,
+            33.20000000000073,
+            66.69999999999709,
+            33.30000000000291,
+            50.099999999998545,
+            133.29999999999927,
+            50,
+            33.29999999999927,
+            83.30000000000291,
+            50.099999999998545,
+            33.29999999999927,
+            50,
+            50,
+            50,
+            66.60000000000218
+          ],
+          "renderTiming": {
+            "frames": 213,
+            "prepareMs": 2.545555555158191,
+            "submitMs": 3.9000000000827844,
+            "gpuMs": null,
+            "gpuSamples": 0,
+            "shadowPasses": 0
+          },
+          "trace": [
+            {
+              "at": 14842.2,
+              "observedAt": 14868.79999999702,
+              "frame": 150,
+              "simulationSeconds": 9.800000000000066,
+              "odometer": 0.8761171651581176,
+              "draws": 56,
+              "triangles": 60943
+            },
+            {
+              "at": 14892.3,
+              "observedAt": 14922.69999999553,
+              "frame": 151,
+              "simulationSeconds": 9.850000000000069,
+              "odometer": 1.049864627128134,
+              "draws": 56,
+              "triangles": 60943
+            },
+            {
+              "at": 14958.9,
+              "observedAt": 14968.09999999404,
+              "frame": 152,
+              "simulationSeconds": 9.916666666666739,
+              "odometer": 1.3064806801530904,
+              "draws": 54,
+              "triangles": 60877
+            },
+            {
+              "at": 15009,
+              "observedAt": 15024.09999999404,
+              "frame": 153,
+              "simulationSeconds": 9.966666666666741,
+              "odometer": 1.5176184093069978,
+              "draws": 54,
+              "triangles": 60829
+            },
+            {
+              "at": 15042.3,
+              "observedAt": 15051.79999999702,
+              "frame": 154,
+              "simulationSeconds": 10.000000000000076,
+              "odometer": 1.667221718417946,
+              "draws": 53,
+              "triangles": 60817
+            },
+            {
+              "at": 15075.6,
+              "observedAt": 15092.5,
+              "frame": 155,
+              "simulationSeconds": 10.033333333333411,
+              "odometer": 1.8238624216143402,
+              "draws": 53,
+              "triangles": 60817
+            },
+            {
+              "at": 15142.3,
+              "observedAt": 15162.39999999851,
+              "frame": 156,
+              "simulationSeconds": 10.100000000000081,
+              "odometer": 2.158124087596666,
+              "draws": 53,
+              "triangles": 60817
+            },
+            {
+              "at": 15192.3,
+              "observedAt": 15217.5,
+              "frame": 157,
+              "simulationSeconds": 10.150000000000084,
+              "odometer": 2.4270486256924633,
+              "draws": 53,
+              "triangles": 60817
+            },
+            {
+              "at": 15225.6,
+              "observedAt": 15245.69999999553,
+              "frame": 158,
+              "simulationSeconds": 10.183333333333419,
+              "odometer": 2.6149502402253857,
+              "draws": 53,
+              "triangles": 60817
+            },
+            {
+              "at": 15308.9,
+              "observedAt": 15348.5,
+              "frame": 159,
+              "simulationSeconds": 10.266666666666756,
+              "odometer": 3.114630966355034,
+              "draws": 53,
+              "triangles": 60750
+            },
+            {
+              "at": 15375.6,
+              "observedAt": 15391.69999999553,
+              "frame": 160,
+              "simulationSeconds": 10.333333333333426,
+              "odometer": 3.5448880586168685,
+              "draws": 53,
+              "triangles": 60596
+            },
+            {
+              "at": 15492.3,
+              "observedAt": 15514,
+              "frame": 161,
+              "simulationSeconds": 10.450000000000099,
+              "odometer": 4.3622668561516935,
+              "draws": 53,
+              "triangles": 60596
+            },
+            {
+              "at": 15508.9,
+              "observedAt": 15529.19999999553,
+              "frame": 162,
+              "simulationSeconds": 10.466666666666766,
+              "odometer": 4.485664417832175,
+              "draws": 53,
+              "triangles": 60581
+            },
+            {
+              "at": 15542.3,
+              "observedAt": 15554.29999999702,
+              "frame": 163,
+              "simulationSeconds": 10.500000000000101,
+              "odometer": 4.737391096496156,
+              "draws": 53,
+              "triangles": 60581
+            },
+            {
+              "at": 15608.9,
+              "observedAt": 15631.59999999404,
+              "frame": 164,
+              "simulationSeconds": 10.566666666666771,
+              "odometer": 5.260457978435709,
+              "draws": 53,
+              "triangles": 60581
+            },
+            {
+              "at": 15659,
+              "observedAt": 15668.69999999553,
+              "frame": 165,
+              "simulationSeconds": 10.616666666666774,
+              "odometer": 5.669793856545377,
+              "draws": 53,
+              "triangles": 60581
+            },
+            {
+              "at": 15708.9,
+              "observedAt": 15726.39999999851,
+              "frame": 166,
+              "simulationSeconds": 10.666666666666776,
+              "odometer": 6.093611858611926,
+              "draws": 53,
+              "triangles": 60572
+            },
+            {
+              "at": 15758.9,
+              "observedAt": 15770.39999999851,
+              "frame": 167,
+              "simulationSeconds": 10.716666666666779,
+              "odometer": 6.531804384552969,
+              "draws": 53,
+              "triangles": 60572
+            },
+            {
+              "at": 15825.6,
+              "observedAt": 15838.59999999404,
+              "frame": 168,
+              "simulationSeconds": 10.783333333333449,
+              "odometer": 7.138224437613045,
+              "draws": 53,
+              "triangles": 60572
+            },
+            {
+              "at": 15875.6,
+              "observedAt": 15888.69999999553,
+              "frame": 169,
+              "simulationSeconds": 10.833333333333451,
+              "odometer": 7.6095118673338735,
+              "draws": 53,
+              "triangles": 60385
+            },
+            {
+              "at": 15908.9,
+              "observedAt": 15923.5,
+              "frame": 170,
+              "simulationSeconds": 10.866666666666786,
+              "odometer": 7.931488347960629,
+              "draws": 53,
+              "triangles": 60385
+            },
+            {
+              "at": 15959,
+              "observedAt": 15969.19999999553,
+              "frame": 171,
+              "simulationSeconds": 10.916666666666789,
+              "odometer": 8.426051879953722,
+              "draws": 53,
+              "triangles": 60385
+            },
+            {
+              "at": 16009,
+              "observedAt": 16024.79999999702,
+              "frame": 172,
+              "simulationSeconds": 10.966666666666791,
+              "odometer": 8.934438000515746,
+              "draws": 53,
+              "triangles": 60373
+            },
+            {
+              "at": 16042.2,
+              "observedAt": 16051.59999999404,
+              "frame": 173,
+              "simulationSeconds": 11.000000000000126,
+              "odometer": 9.280981926643443,
+              "draws": 53,
+              "triangles": 60373
+            },
+            {
+              "at": 16075.6,
+              "observedAt": 16094.59999999404,
+              "frame": 174,
+              "simulationSeconds": 11.033333333333461,
+              "odometer": 9.633582302090245,
+              "draws": 53,
+              "triangles": 60373
+            },
+            {
+              "at": 16142.2,
+              "observedAt": 16161,
+              "frame": 175,
+              "simulationSeconds": 11.100000000000131,
+              "odometer": 10.356809144655227,
+              "draws": 53,
+              "triangles": 60439
+            },
+            {
+              "at": 16175.6,
+              "observedAt": 16194.5,
+              "frame": 176,
+              "simulationSeconds": 11.133333333333466,
+              "odometer": 10.727373934131908,
+              "draws": 53,
+              "triangles": 60439
+            },
+            {
+              "at": 16242.2,
+              "observedAt": 16254.59999999404,
+              "frame": 177,
+              "simulationSeconds": 11.200000000000136,
+              "odometer": 11.486250456892172,
+              "draws": 53,
+              "triangles": 60439
+            },
+            {
+              "at": 16275.6,
+              "observedAt": 16285.79999999702,
+              "frame": 178,
+              "simulationSeconds": 11.233333333333471,
+              "odometer": 11.874492260055007,
+              "draws": 53,
+              "triangles": 60265
+            },
+            {
+              "at": 16408.9,
+              "observedAt": 16437.09999999404,
+              "frame": 179,
+              "simulationSeconds": 11.366666666666811,
+              "odometer": 13.485419981451848,
+              "draws": 53,
+              "triangles": 60225
+            },
+            {
+              "at": 16458.9,
+              "observedAt": 16466.69999999553,
+              "frame": 180,
+              "simulationSeconds": 11.416666666666814,
+              "odometer": 14.113156917215582,
+              "draws": 53,
+              "triangles": 60225
+            },
+            {
+              "at": 16492.3,
+              "observedAt": 16512.39999999851,
+              "frame": 181,
+              "simulationSeconds": 11.450000000000149,
+              "odometer": 14.538730331342538,
+              "draws": 53,
+              "triangles": 60225
+            },
+            {
+              "at": 16558.9,
+              "observedAt": 16576.29999999702,
+              "frame": 182,
+              "simulationSeconds": 11.516666666666818,
+              "odometer": 15.406740025377374,
+              "draws": 52,
+              "triangles": 59857
+            },
+            {
+              "at": 16625.5,
+              "observedAt": 16648.79999999702,
+              "frame": 183,
+              "simulationSeconds": 11.583333333333488,
+              "odometer": 16.297030151781755,
+              "draws": 52,
+              "triangles": 59867
+            },
+            {
+              "at": 16725.6,
+              "observedAt": 16745.19999999553,
+              "frame": 184,
+              "simulationSeconds": 11.683333333333493,
+              "odometer": 17.67370820822516,
+              "draws": 53,
+              "triangles": 59771
+            },
+            {
+              "at": 16825.6,
+              "observedAt": 16843.69999999553,
+              "frame": 185,
+              "simulationSeconds": 11.783333333333498,
+              "odometer": 19.099170202337184,
+              "draws": 53,
+              "triangles": 59791
+            },
+            {
+              "at": 16908.9,
+              "observedAt": 16923.79999999702,
+              "frame": 186,
+              "simulationSeconds": 11.866666666666836,
+              "odometer": 20.32373676867795,
+              "draws": 53,
+              "triangles": 59793
+            },
+            {
+              "at": 17008.9,
+              "observedAt": 17047.69999999553,
+              "frame": 187,
+              "simulationSeconds": 11.96666666666684,
+              "odometer": 21.836560223849848,
+              "draws": 53,
+              "triangles": 60015
+            },
+            {
+              "at": 17108.8,
+              "observedAt": 17166.19999999553,
+              "frame": 188,
+              "simulationSeconds": 12.066666666666846,
+              "odometer": 23.395942198128296,
+              "draws": 54,
+              "triangles": 59981
+            },
+            {
+              "at": 17208.9,
+              "observedAt": 17298.79999999702,
+              "frame": 189,
+              "simulationSeconds": 12.16666666666685,
+              "odometer": 25.001121977316608,
+              "draws": 54,
+              "triangles": 59923
+            },
+            {
+              "at": 17342.2,
+              "observedAt": 17484.19999999553,
+              "frame": 190,
+              "simulationSeconds": 12.30000000000019,
+              "odometer": 27.211305519420076,
+              "draws": 54,
+              "triangles": 59888
+            },
+            {
+              "at": 17492.2,
+              "observedAt": 17580.5,
+              "frame": 191,
+              "simulationSeconds": 12.450000000000198,
+              "odometer": 29.791295363901686,
+              "draws": 53,
+              "triangles": 59653
+            },
+            {
+              "at": 17658.8,
+              "observedAt": 17732.79999999702,
+              "frame": 192,
+              "simulationSeconds": 12.616666666666873,
+              "odometer": 32.77120666949806,
+              "draws": 51,
+              "triangles": 59558
+            },
+            {
+              "at": 17792.2,
+              "observedAt": 17853.79999999702,
+              "frame": 193,
+              "simulationSeconds": 12.750000000000213,
+              "odometer": 35.23881282531596,
+              "draws": 51,
+              "triangles": 59584
+            },
+            {
+              "at": 17942.2,
+              "observedAt": 18060.09999999404,
+              "frame": 194,
+              "simulationSeconds": 12.90000000000022,
+              "odometer": 38.10152011816134,
+              "draws": 51,
+              "triangles": 59548
+            },
+            {
+              "at": 18058.8,
+              "observedAt": 18180.89999999851,
+              "frame": 195,
+              "simulationSeconds": 13.016666666666893,
+              "odometer": 40.39008237444957,
+              "draws": 51,
+              "triangles": 59451
+            },
+            {
+              "at": 18175.5,
+              "observedAt": 18313,
+              "frame": 196,
+              "simulationSeconds": 13.133333333333566,
+              "odometer": 42.73194680604876,
+              "draws": 51,
+              "triangles": 59329
+            },
+            {
+              "at": 18308.8,
+              "observedAt": 18384.59999999404,
+              "frame": 197,
+              "simulationSeconds": 13.266666666666906,
+              "odometer": 45.472745528193265,
+              "draws": 51,
+              "triangles": 59187
+            },
+            {
+              "at": 18392.2,
+              "observedAt": 18468.89999999851,
+              "frame": 198,
+              "simulationSeconds": 13.350000000000243,
+              "odometer": 47.22010322777482,
+              "draws": 51,
+              "triangles": 59065
+            },
+            {
+              "at": 18458.8,
+              "observedAt": 18496.39999999851,
+              "frame": 199,
+              "simulationSeconds": 13.416666666666913,
+              "odometer": 48.63669670215687,
+              "draws": 51,
+              "triangles": 59022
+            },
+            {
+              "at": 18525.4,
+              "observedAt": 18536.09999999404,
+              "frame": 200,
+              "simulationSeconds": 13.483333333333583,
+              "odometer": 50.069668063516694,
+              "draws": 51,
+              "triangles": 59024
+            },
+            {
+              "at": 18558.8,
+              "observedAt": 18567.79999999702,
+              "frame": 201,
+              "simulationSeconds": 13.516666666666918,
+              "odometer": 50.792230476079155,
+              "draws": 51,
+              "triangles": 59024
+            },
+            {
+              "at": 18608.8,
+              "observedAt": 18623.09999999404,
+              "frame": 202,
+              "simulationSeconds": 13.56666666666692,
+              "odometer": 51.88357767511719,
+              "draws": 51,
+              "triangles": 59005
+            },
+            {
+              "at": 18642.2,
+              "observedAt": 18653,
+              "frame": 203,
+              "simulationSeconds": 13.600000000000255,
+              "odometer": 52.61610921051088,
+              "draws": 51,
+              "triangles": 59005
+            },
+            {
+              "at": 18675.4,
+              "observedAt": 18712.59999999404,
+              "frame": 204,
+              "simulationSeconds": 13.63333333333359,
+              "odometer": 53.35258612520453,
+              "draws": 47,
+              "triangles": 58326
+            },
+            {
+              "at": 18742.1,
+              "observedAt": 18760.29999999702,
+              "frame": 205,
+              "simulationSeconds": 13.70000000000026,
+              "odometer": 54.83728074080181,
+              "draws": 47,
+              "triangles": 58195
+            },
+            {
+              "at": 18775.4,
+              "observedAt": 18784.29999999702,
+              "frame": 206,
+              "simulationSeconds": 13.733333333333595,
+              "odometer": 55.58545136193443,
+              "draws": 47,
+              "triangles": 58195
+            },
+            {
+              "at": 18825.5,
+              "observedAt": 18848.29999999702,
+              "frame": 207,
+              "simulationSeconds": 13.783333333333598,
+              "odometer": 56.71492110550762,
+              "draws": 47,
+              "triangles": 58009
+            },
+            {
+              "at": 18958.8,
+              "observedAt": 18993.09999999404,
+              "frame": 208,
+              "simulationSeconds": 13.916666666666938,
+              "odometer": 59.76861480360067,
+              "draws": 49,
+              "triangles": 58709
+            },
+            {
+              "at": 19008.8,
+              "observedAt": 19020,
+              "frame": 209,
+              "simulationSeconds": 13.96666666666694,
+              "odometer": 60.92919703882593,
+              "draws": 49,
+              "triangles": 58709
+            },
+            {
+              "at": 19042.1,
+              "observedAt": 19050.59999999404,
+              "frame": 210,
+              "simulationSeconds": 14.000000000000275,
+              "odometer": 61.70753858717236,
+              "draws": 49,
+              "triangles": 58733
+            },
+            {
+              "at": 19125.4,
+              "observedAt": 19156.89999999851,
+              "frame": 211,
+              "simulationSeconds": 14.083333333333613,
+              "odometer": 63.66940091315,
+              "draws": 49,
+              "triangles": 58825
+            },
+            {
+              "at": 19175.5,
+              "observedAt": 19189.89999999851,
+              "frame": 212,
+              "simulationSeconds": 14.133333333333615,
+              "odometer": 64.85738468890526,
+              "draws": 49,
+              "triangles": 58825
+            },
+            {
+              "at": 19208.8,
+              "observedAt": 19230.79999999702,
+              "frame": 213,
+              "simulationSeconds": 14.16666666666695,
+              "odometer": 65.65385569517309,
+              "draws": 49,
+              "triangles": 58817
+            },
+            {
+              "at": 19258.8,
+              "observedAt": 19286.09999999404,
+              "frame": 214,
+              "simulationSeconds": 14.216666666666953,
+              "odometer": 66.85523066996916,
+              "draws": 49,
+              "triangles": 58815
+            },
+            {
+              "at": 19308.8,
+              "observedAt": 19335.59999999404,
+              "frame": 215,
+              "simulationSeconds": 14.266666666666955,
+              "odometer": 68.06454270910041,
+              "draws": 49,
+              "triangles": 58922
+            },
+            {
+              "at": 19358.8,
+              "observedAt": 19381.09999999404,
+              "frame": 216,
+              "simulationSeconds": 14.316666666666958,
+              "odometer": 69.28171944973897,
+              "draws": 49,
+              "triangles": 58930
+            },
+            {
+              "at": 19425.4,
+              "observedAt": 19449.69999999553,
+              "frame": 217,
+              "simulationSeconds": 14.383333333333628,
+              "odometer": 70.916731703417,
+              "draws": 49,
+              "triangles": 58903
+            }
+          ],
+          "window": [
+            14816.09999999404,
+            19450
+          ],
+          "draws": 49,
+          "triangles": 58903,
+          "adapter": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+          "graphicsPreset": "low",
+          "softwareRenderer": true,
+          "width": 384,
+          "height": 216,
+          "diagnostics": {
+            "tasks": [
+              {
+                "at": 17113.79999999702,
+                "ms": 61
+              },
+              {
+                "at": 17219.69999999553,
+                "ms": 93
+              },
+              {
+                "at": 17368.39999999851,
+                "ms": 125
+              },
+              {
+                "at": 17497.5,
+                "ms": 86
+              },
+              {
+                "at": 17668.69999999553,
+                "ms": 65
+              },
+              {
+                "at": 17793.89999999851,
+                "ms": 66
+              },
+              {
+                "at": 17955.59999999404,
+                "ms": 111
+              },
+              {
+                "at": 18071.79999999702,
+                "ms": 119
+              },
+              {
+                "at": 18194.19999999553,
+                "ms": 126
+              },
+              {
+                "at": 18320.69999999553,
+                "ms": 73
+              },
+              {
+                "at": 18394.09999999404,
+                "ms": 75
+              }
+            ],
+            "graphics": [],
+            "uploads": {
+              "bufferSubData": {
+                "calls": 1038,
+                "totalMs": 21.099999994039536,
+                "maxMs": 9.399999998509884,
+                "peakAt": 16501.69999999553
+              },
+              "bufferData": {
+                "calls": 18,
+                "totalMs": 2.7000000029802322,
+                "maxMs": 2.5,
+                "peakAt": 18987.19999999553
+              }
+            },
+            "resources": [
+              {
+                "path": "/radio/americana.mp3",
+                "at": 18874.5,
+                "ms": 73.09999999403954,
+                "bytes": 1441095
+              }
+            ],
+            "shadersBeforeDrive": [
+              {
+                "name": "compileShader",
+                "at": 3147.7999999970198,
+                "ms": 0,
+                "shader": "Compact road body",
+                "hash": "808c6c2c",
+                "layout": "actor",
+                "defines": [
+                  "#define USE_FOG"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 3149.0999999940395,
+                "ms": 0,
+                "shader": "Compact road body",
+                "hash": "5bc5b698",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define TONE_MAPPING"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 3150.5999999940395,
+                "ms": 0,
+                "shader": "MeshLambertMaterial",
+                "hash": "fc592fcb",
+                "layout": "other",
+                "defines": [
+                  "#define USE_INSTANCING",
+                  "#define USE_INSTANCING_COLOR",
+                  "#define USE_FOG"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 3151.5,
+                "ms": 0,
+                "shader": "MeshLambertMaterial",
+                "hash": "7728adba",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_COLOR",
+                  "#define TONE_MAPPING"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 3205.89999999851,
+                "ms": 0,
+                "shader": "MeshLambertMaterial",
+                "hash": "8baab07f",
+                "layout": "actor",
+                "defines": [
+                  "#define USE_FOG"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 3206.39999999851,
+                "ms": 0,
+                "shader": "MeshLambertMaterial",
+                "hash": "761bcc2f",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define TONE_MAPPING"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 3212.1999999955297,
+                "ms": 0,
+                "shader": "MeshLambertMaterial",
+                "hash": "c7508ac6",
+                "layout": "other",
+                "defines": [
+                  "#define USE_INSTANCING",
+                  "#define USE_FOG",
+                  "#define USE_COLOR"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 3213,
+                "ms": 0,
+                "shader": "MeshLambertMaterial",
+                "hash": "7728adba",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_COLOR",
+                  "#define TONE_MAPPING"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 3226.39999999851,
+                "ms": 0,
+                "shader": "MeshBasicMaterial",
+                "hash": "3cc24fde",
+                "layout": "other",
+                "defines": [
+                  "#define USE_INSTANCING",
+                  "#define USE_INSTANCING_COLOR",
+                  "#define USE_FOG"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 3226.6999999955297,
+                "ms": 0,
+                "shader": "MeshBasicMaterial",
+                "hash": "748bf53e",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_COLOR"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 3241.2999999970198,
+                "ms": 0,
+                "shader": "Black housing",
+                "hash": "5c18b943",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 3242,
+                "ms": 0,
+                "shader": "Black housing",
+                "hash": "5a73dce2",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define TONE_MAPPING"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 3256.2999999970198,
+                "ms": 0,
+                "shader": "Painted joinery",
+                "hash": "e30469cf",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_COLOR",
+                  "#define USE_COLOR_ALPHA"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 3256.7999999970198,
+                "ms": 0,
+                "shader": "Painted joinery",
+                "hash": "626cd7ea",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_COLOR",
+                  "#define USE_COLOR_ALPHA",
+                  "#define TONE_MAPPING"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 3278.6999999955297,
+                "ms": 0,
+                "shader": "Coupe trim",
+                "hash": "d2fcceef",
+                "layout": "other",
+                "defines": [
+                  "#define USE_INSTANCING",
+                  "#define USE_FOG",
+                  "#define USE_COLOR",
+                  "#define USE_COLOR_ALPHA"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 3279.39999999851,
+                "ms": 0,
+                "shader": "Coupe trim",
+                "hash": "1573ec84",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_COLOR",
+                  "#define USE_COLOR_ALPHA",
+                  "#define TONE_MAPPING"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 3302.0999999940395,
+                "ms": 0,
+                "shader": "walmart_museum",
+                "hash": "8d976f41",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 3302.6999999955297,
+                "ms": 0,
+                "shader": "walmart_museum",
+                "hash": "c928e791",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP",
+                  "#define TONE_MAPPING"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 3344.6999999955297,
+                "ms": 0,
+                "shader": "Powder coat",
+                "hash": "cdc879c7",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP",
+                  "#define USE_AOMAP",
+                  "#define USE_NORMALMAP",
+                  "#define USE_NORMALMAP_TANGENTSPACE",
+                  "#define USE_ROUGHNESSMAP",
+                  "#define USE_METALNESSMAP"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 3345.7999999970198,
+                "ms": 0,
+                "shader": "Powder coat",
+                "hash": "2b3734aa",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP",
+                  "#define USE_AOMAP",
+                  "#define USE_NORMALMAP",
+                  "#define USE_NORMALMAP_TANGENTSPACE",
+                  "#define USE_ROUGHNESSMAP",
+                  "#define USE_METALNESSMAP",
+                  "#define TONE_MAPPING"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 3376.1999999955297,
+                "ms": 0,
+                "shader": "Ortho 391168 E 4025344 N",
+                "hash": "29ea0a85",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 3377.1999999955297,
+                "ms": 0,
+                "shader": "Ortho 391168 E 4025344 N",
+                "hash": "5874923a",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP",
+                  "#define TONE_MAPPING"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 3410.89999999851,
+                "ms": 0,
+                "shader": "Street pavement",
+                "hash": "d88e4730",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 3412,
+                "ms": 0,
+                "shader": "Street pavement",
+                "hash": "601cb402",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP",
+                  "#define TONE_MAPPING"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 3426.5999999940395,
+                "ms": 0,
+                "shader": "Pavement edge",
+                "hash": "2830b7b0",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 3428.0999999940395,
+                "ms": 0,
+                "shader": "Pavement edge",
+                "hash": "6227d9c3",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP",
+                  "#define TONE_MAPPING"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 3451.2999999970198,
+                "ms": 0,
+                "shader": "Walk and sidewalk",
+                "hash": "137884b3",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 3452.5999999940395,
+                "ms": 0,
+                "shader": "Walk and sidewalk",
+                "hash": "1970196d",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP",
+                  "#define TONE_MAPPING"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 3479,
+                "ms": 0,
+                "shader": "Sidewalk curb face",
+                "hash": "befbfaaa",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 3481,
+                "ms": 0,
+                "shader": "Sidewalk curb face",
+                "hash": "2010d19",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP",
+                  "#define TONE_MAPPING"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 3515.0999999940395,
+                "ms": 0,
+                "shader": "Natural trail",
+                "hash": "9be9957a",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 3516.89999999851,
+                "ms": 0,
+                "shader": "Natural trail",
+                "hash": "fe3261a",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP",
+                  "#define TONE_MAPPING"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 3538.5,
+                "ms": 0,
+                "shader": "Crossing \u2022 thermoplastic",
+                "hash": "8871b45e",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 3539.7999999970198,
+                "ms": 0.10000000149011612,
+                "shader": "Crossing \u2022 thermoplastic",
+                "hash": "74d69e57",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP",
+                  "#define TONE_MAPPING"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 3567.6999999955297,
+                "ms": 0,
+                "shader": "roof_white",
+                "hash": "361d7df2",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 3569.0999999940395,
+                "ms": 0,
+                "shader": "roof_white",
+                "hash": "d3b54d72",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP",
+                  "#define TONE_MAPPING"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 3589.39999999851,
+                "ms": 0,
+                "shader": "Roof shingles",
+                "hash": "40ddc07e",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP",
+                  "#define USE_COLOR",
+                  "#define USE_COLOR_ALPHA"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 3590.0999999940395,
+                "ms": 0,
+                "shader": "Roof shingles",
+                "hash": "89944874",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP",
+                  "#define USE_COLOR",
+                  "#define USE_COLOR_ALPHA",
+                  "#define TONE_MAPPING"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 3604.89999999851,
+                "ms": 0,
+                "shader": "Timber",
+                "hash": "22596b41",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_COLOR"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 3606,
+                "ms": 0,
+                "shader": "Timber",
+                "hash": "a3bdb0c6",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_COLOR",
+                  "#define TONE_MAPPING"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 3624.5999999940395,
+                "ms": 0,
+                "shader": "MeshLambertMaterial",
+                "hash": "a9987e96",
+                "layout": "woodland detail or crossed",
+                "defines": [
+                  "#define USE_INSTANCING",
+                  "#define USE_INSTANCING_COLOR",
+                  "#define USE_FOG",
+                  "#define USE_MAP",
+                  "#define DOUBLE_SIDED"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 3625.1999999955297,
+                "ms": 0.10000000149011612,
+                "shader": "MeshLambertMaterial",
+                "hash": "ce717a8b",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP",
+                  "#define USE_ALPHATEST",
+                  "#define USE_COLOR",
+                  "#define DOUBLE_SIDED",
+                  "#define TONE_MAPPING"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 3641.6999999955297,
+                "ms": 0,
+                "shader": "MeshLambertMaterial",
+                "hash": "5c516095",
+                "layout": "woodland impostor",
+                "defines": [
+                  "#define USE_INSTANCING",
+                  "#define USE_INSTANCING_COLOR",
+                  "#define USE_FOG",
+                  "#define USE_MAP",
+                  "#define DOUBLE_SIDED"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 3642.0999999940395,
+                "ms": 0,
+                "shader": "MeshLambertMaterial",
+                "hash": "ce717a8b",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP",
+                  "#define USE_ALPHATEST",
+                  "#define USE_COLOR",
+                  "#define DOUBLE_SIDED",
+                  "#define TONE_MAPPING"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 3662.5,
+                "ms": 0,
+                "shader": "ShaderMaterial",
+                "hash": "b8ac6522",
+                "layout": "other",
+                "defines": []
+              },
+              {
+                "name": "compileShader",
+                "at": 3662.6999999955297,
+                "ms": 0,
+                "shader": "ShaderMaterial",
+                "hash": "f2bda6f9",
+                "layout": "other",
+                "defines": []
+              },
+              {
+                "name": "compileShader",
+                "at": 3682.7999999970198,
+                "ms": 0,
+                "shader": "MeshBasicMaterial",
+                "hash": "3275f2f3",
+                "layout": "other",
+                "defines": [
+                  "#define USE_INSTANCING",
+                  "#define USE_FOG",
+                  "#define USE_MAP"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 3683,
+                "ms": 0,
+                "shader": "MeshBasicMaterial",
+                "hash": "f236a45e",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP",
+                  "#define TONE_MAPPING"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 3699.5999999940395,
+                "ms": 0,
+                "shader": "Creek surface",
+                "hash": "7fc0440b",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 3700.1999999955297,
+                "ms": 0,
+                "shader": "Creek surface",
+                "hash": "e82b63f5",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define TONE_MAPPING"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 4667.69999999553,
+                "ms": 0,
+                "shader": "MeshBasicMaterial",
+                "hash": "8ff18e06",
+                "layout": "actor",
+                "defines": [
+                  "#define USE_FOG"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 4667.89999999851,
+                "ms": 0,
+                "shader": "MeshBasicMaterial",
+                "hash": "e5753b13",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define TONE_MAPPING"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 4671.69999999553,
+                "ms": 0,
+                "shader": "MeshLambertMaterial",
+                "hash": "870d630c",
+                "layout": "actor",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_COLOR"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 4672.19999999553,
+                "ms": 0,
+                "shader": "MeshLambertMaterial",
+                "hash": "cd2b4814",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_COLOR",
+                  "#define TONE_MAPPING"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 4715.89999999851,
+                "ms": 0,
+                "shader": "MeshBasicMaterial",
+                "hash": "c8162e12",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 4716,
+                "ms": 0,
+                "shader": "MeshBasicMaterial",
+                "hash": "cc9de5f5",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 4758.5,
+                "ms": 0,
+                "shader": "MeshBasicMaterial",
+                "hash": "b86a601a",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP",
+                  "#define DOUBLE_SIDED"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 4758.79999999702,
+                "ms": 0,
+                "shader": "MeshBasicMaterial",
+                "hash": "fb95d682",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP",
+                  "#define DOUBLE_SIDED"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 14195.89999999851,
+                "ms": 0,
+                "shader": "Ortho 390144 E 4025344 N",
+                "hash": "ee4a16d1",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP",
+                  "#define USE_ROUGHNESSMAP",
+                  "#define USE_METALNESSMAP"
+                ]
+              },
+              {
+                "name": "compileShader",
+                "at": 14196.69999999553,
+                "ms": 0,
+                "shader": "Ortho 390144 E 4025344 N",
+                "hash": "76b30daf",
+                "layout": "other",
+                "defines": [
+                  "#define USE_FOG",
+                  "#define USE_MAP",
+                  "#define USE_ROUGHNESSMAP",
+                  "#define USE_METALNESSMAP",
+                  "#define TONE_MAPPING"
+                ]
+              }
+            ],
+            "inputToMeasuredRoute": {
+              "tasks": [],
+              "graphics": [],
+              "uploads": {
+                "bufferSubData": {
+                  "calls": 41,
+                  "totalMs": 0.10000000149011612,
+                  "maxMs": 0.10000000149011612,
+                  "peakAt": 14788.69999999553
+                }
+              },
+              "resources": []
+            },
+            "longestFrames": [
+              {
+                "ms": 166.59999999999854,
+                "start": 17492.2,
+                "end": 17732.79999999702,
+                "tasks": [
+                  {
+                    "at": 17368.39999999851,
+                    "ms": 125
+                  },
+                  {
+                    "at": 17497.5,
+                    "ms": 86
+                  },
+                  {
+                    "at": 17668.69999999553,
+                    "ms": 65
+                  }
+                ],
+                "graphics": [],
+                "uploads": {
+                  "bufferSubData": {
+                    "calls": 40,
+                    "totalMs": 0.09999999403953552,
+                    "maxMs": 0.09999999403953552,
+                    "peakAt": 17568
+                  }
+                },
+                "resources": []
+              },
+              {
+                "ms": 150,
+                "start": 17342.2,
+                "end": 17580.5,
+                "tasks": [
+                  {
+                    "at": 17368.39999999851,
+                    "ms": 125
+                  },
+                  {
+                    "at": 17497.5,
+                    "ms": 86
+                  }
+                ],
+                "graphics": [],
+                "uploads": {
+                  "bufferSubData": {
+                    "calls": 44,
+                    "totalMs": 0.3999999985098839,
+                    "maxMs": 0.30000000447034836,
+                    "peakAt": 17472.59999999404
+                  }
+                },
+                "resources": []
+              },
+              {
+                "ms": 150,
+                "start": 17792.2,
+                "end": 18060.09999999404,
+                "tasks": [
+                  {
+                    "at": 17793.89999999851,
+                    "ms": 66
+                  },
+                  {
+                    "at": 17955.59999999404,
+                    "ms": 111
+                  }
+                ],
+                "graphics": [],
+                "uploads": {
+                  "bufferSubData": {
+                    "calls": 44,
+                    "totalMs": 0.10000000149011612,
+                    "maxMs": 0.10000000149011612,
+                    "peakAt": 17840.39999999851
+                  }
+                },
+                "resources": []
+              }
+            ],
+            "cpu": {
+              "usage_usec": 19929836,
+              "user_usec": 17347141,
+              "system_usec": 2582694,
+              "nice_usec": 0,
+              "nr_periods": 53,
+              "nr_throttled": 38,
+              "throttled_usec": 1514677,
+              "nr_bursts": 0,
+              "burst_usec": 0
+            },
+            "residentBefore": {
+              "streaming": 0,
+              "resident": [
+                {
+                  "id": "0_-1",
+                  "lod": "near",
+                  "colliders": 6
+                },
+                {
+                  "id": "-1_-1",
+                  "lod": "far",
+                  "colliders": 0
+                }
+              ]
+            },
+            "residentAfter": {
+              "streaming": 0,
+              "resident": [
+                {
+                  "id": "0_-1",
+                  "lod": "near",
+                  "colliders": 6
+                },
+                {
+                  "id": "-1_-1",
+                  "lod": "far",
+                  "colliders": 0
+                }
+              ]
+            }
+          }
+        },
+        "keyboardWalk": {
+          "frames": 56,
+          "intervalsMs": [
+            33.29999999999927,
+            66.70000000000073,
+            33.29999999999927,
+            66.70000000000073,
+            50,
+            83.29999999999927,
+            50,
+            33.400000000001455,
+            66.59999999999854,
+            50,
+            66.60000000000036,
+            83.39999999999964,
+            33.400000000001455,
+            66.59999999999854,
+            33.400000000001455,
+            83.29999999999927,
+            50,
+            49.899999999999636,
+            83.30000000000109,
+            50.099999999998545,
+            49.900000000001455,
+            50,
+            66.69999999999891,
+            66.70000000000073,
+            33.399999999999636,
+            66.60000000000036,
+            83.29999999999927,
+            83.39999999999964,
+            16.600000000000364,
+            66.60000000000036,
+            133.39999999999964,
+            16.700000000000728,
+            50,
+            50,
+            33.29999999999927,
+            50,
+            83.30000000000109,
+            50,
+            50.099999999998545,
+            99.90000000000146,
+            50.099999999998545,
+            49.900000000001455,
+            50,
+            50,
+            50,
+            33.29999999999927,
+            66.70000000000073,
+            33.29999999999927,
+            66.70000000000073,
+            33.29999999999927,
+            66.70000000000073,
+            100,
+            66.59999999999854,
+            216.70000000000073,
+            150,
+            83.29999999999927
+          ],
+          "metres": 14.32258061105256,
+          "maxCrossTrack": 4.2781056475149626e-12,
+          "start": [
+            517.4096,
+            -918.6188
+          ],
+          "end": [
+            531.7304158580711,
+            -918.3939700213103
+          ],
+          "draws": 86,
+          "triangles": 80224,
+          "averageMs": 62.49642857142856,
+          "p95Ms": 133.39999999999964,
+          "maxMs": 216.70000000000073
+        },
+        "metres": 71.73455326979803,
+        "richAssetRequests": []
+      },
+      "trial": "perf-integrated-traced-main",
+      "traceExcerpts": {
+        "baseline": {
+          "traceSHA256": "e5a703e10aa2eb3f63bff72db50e97ca68e006da21c490fc2c6003cb87adab30",
+          "cpuProfileSHA256": "0060eef911a441bb712b1ff6c550ba883848060e77f583c671aa001e556b99ef",
+          "segments": {
+            "firstThrottle": {
+              "windowMs": 566.77,
+              "events": [
+                {
+                  "event": "Scheduler::RunTask",
+                  "thread": "CrGpuMain",
+                  "atMs": -72.817,
+                  "overlapMs": 219.553,
+                  "fullWallMs": 292.37,
+                  "fullThreadCpuMs": 1.613
+                },
+                {
+                  "event": "Scheduler::RunTask",
+                  "thread": "CrGpuMain",
+                  "atMs": 274.038,
+                  "overlapMs": 100.987,
+                  "fullWallMs": 100.987,
+                  "fullThreadCpuMs": 1.81
+                },
+                {
+                  "event": "Graphics.Pipeline",
+                  "thread": "CrGpuMain",
+                  "atMs": -72.661,
+                  "overlapMs": 219.474,
+                  "fullWallMs": 292.135,
+                  "fullThreadCpuMs": 1.38
+                },
+                {
+                  "event": "Graphics.Pipeline",
+                  "thread": "CrGpuMain",
+                  "atMs": 274.91,
+                  "overlapMs": 100.081,
+                  "fullWallMs": 100.081,
+                  "fullThreadCpuMs": 0.905
+                },
+                {
+                  "event": "ProxyMain::BeginMainFrame",
+                  "thread": "CrRendererMain",
+                  "atMs": 220.693,
+                  "overlapMs": 29.872,
+                  "fullWallMs": 29.872,
+                  "fullThreadCpuMs": 24.972
+                },
+                {
+                  "event": "ProxyMain::BeginMainFrame",
+                  "thread": "CrRendererMain",
+                  "atMs": 462.022,
+                  "overlapMs": 24.896,
+                  "fullWallMs": 24.896,
+                  "fullThreadCpuMs": 12.275
+                },
+                {
+                  "event": "FireAnimationFrame",
+                  "thread": "CrRendererMain",
+                  "atMs": 220.866,
+                  "overlapMs": 25.262,
+                  "fullWallMs": 25.262,
+                  "fullThreadCpuMs": 22.641
+                },
+                {
+                  "event": "FireAnimationFrame",
+                  "thread": "CrRendererMain",
+                  "atMs": 462.373,
+                  "overlapMs": 23.039,
+                  "fullWallMs": 23.039,
+                  "fullThreadCpuMs": 10.996
+                },
+                {
+                  "event": "ProxyImpl::ScheduledActionDraw",
+                  "thread": "Compositor",
+                  "atMs": 556.631,
+                  "overlapMs": 3.445,
+                  "fullWallMs": 3.445,
+                  "fullThreadCpuMs": 0.182
+                },
+                {
+                  "event": "Graphics.Pipeline",
+                  "thread": "Compositor",
+                  "atMs": 556.633,
+                  "overlapMs": 3.439,
+                  "fullWallMs": 3.439,
+                  "fullThreadCpuMs": 0.177
+                },
+                {
+                  "event": "Graphics.Pipeline",
+                  "thread": "Compositor",
+                  "atMs": 466.435,
+                  "overlapMs": 3.294,
+                  "fullWallMs": 3.294,
+                  "fullThreadCpuMs": 3.288
+                },
+                {
+                  "event": "GpuChannelHost::VerifyFlush",
+                  "thread": "Compositor",
+                  "atMs": 556.708,
+                  "overlapMs": 3.231,
+                  "fullWallMs": 3.231,
+                  "fullThreadCpuMs": 0.015
+                },
+                {
+                  "event": "GpuChannel::ExecuteDeferredRequest",
+                  "thread": "CrGpuMain",
+                  "atMs": 271.959,
+                  "overlapMs": 2.062,
+                  "fullWallMs": 2.062,
+                  "fullThreadCpuMs": 0.27
+                },
+                {
+                  "event": "WebGL",
+                  "thread": "CrGpuMain",
+                  "atMs": 271.963,
+                  "overlapMs": 2.056,
+                  "fullWallMs": 2.056,
+                  "fullThreadCpuMs": 0.265
+                },
+                {
+                  "event": "CommandBufferService:PutChanged",
+                  "thread": "CrGpuMain",
+                  "atMs": 271.966,
+                  "overlapMs": 2.05,
+                  "fullWallMs": 2.05,
+                  "fullThreadCpuMs": 0.264
+                }
+              ]
+            },
+            "longFrame1": {
+              "windowMs": 164.8,
+              "events": [
+                {
+                  "event": "Scheduler::RunTask",
+                  "thread": "CrGpuMain",
+                  "atMs": 11.789,
+                  "overlapMs": 124.813,
+                  "fullWallMs": 124.813,
+                  "fullThreadCpuMs": 0.679
+                },
+                {
+                  "event": "Scheduler::RunTask",
+                  "thread": "CrGpuMain",
+                  "atMs": 150.434,
+                  "overlapMs": 14.366,
+                  "fullWallMs": 38.941,
+                  "fullThreadCpuMs": 1.871
+                },
+                {
+                  "event": "Graphics.Pipeline",
+                  "thread": "CrGpuMain",
+                  "atMs": 11.919,
+                  "overlapMs": 124.656,
+                  "fullWallMs": 124.656,
+                  "fullThreadCpuMs": 0.524
+                },
+                {
+                  "event": "Graphics.Pipeline",
+                  "thread": "CrGpuMain",
+                  "atMs": 151.719,
+                  "overlapMs": 13.081,
+                  "fullWallMs": 37.611,
+                  "fullThreadCpuMs": 0.542
+                },
+                {
+                  "event": "ProxyMain::BeginMainFrame",
+                  "thread": "CrRendererMain",
+                  "atMs": 137.299,
+                  "overlapMs": 27.501,
+                  "fullWallMs": 29.86,
+                  "fullThreadCpuMs": 21.2
+                },
+                {
+                  "event": "ProxyMain::BeginMainFrame",
+                  "thread": "CrRendererMain",
+                  "atMs": 9.116,
+                  "overlapMs": 15.68,
+                  "fullWallMs": 15.68,
+                  "fullThreadCpuMs": 12.214
+                },
+                {
+                  "event": "FireAnimationFrame",
+                  "thread": "CrRendererMain",
+                  "atMs": 137.344,
+                  "overlapMs": 27.451,
+                  "fullWallMs": 27.451,
+                  "fullThreadCpuMs": 19.544
+                },
+                {
+                  "event": "FireAnimationFrame",
+                  "thread": "CrRendererMain",
+                  "atMs": 9.15,
+                  "overlapMs": 15.314,
+                  "fullWallMs": 15.314,
+                  "fullThreadCpuMs": 11.948
+                },
+                {
+                  "event": "ProxyImpl::ScheduledActionDraw",
+                  "thread": "Compositor",
+                  "atMs": 9.102,
+                  "overlapMs": 3.137,
+                  "fullWallMs": 3.137,
+                  "fullThreadCpuMs": 0.326
+                },
+                {
+                  "event": "Graphics.Pipeline",
+                  "thread": "Compositor",
+                  "atMs": 9.103,
+                  "overlapMs": 3.132,
+                  "fullWallMs": 3.132,
+                  "fullThreadCpuMs": 0.322
+                },
+                {
+                  "event": "Graphics.Pipeline",
+                  "thread": "VizCompositorThread",
+                  "atMs": 8.938,
+                  "overlapMs": 2.888,
+                  "fullWallMs": 2.888,
+                  "fullThreadCpuMs": 0.274
+                },
+                {
+                  "event": "Graphics.Pipeline",
+                  "thread": "VizCompositorThread",
+                  "atMs": 9.08,
+                  "overlapMs": 2.674,
+                  "fullWallMs": 2.674,
+                  "fullThreadCpuMs": 0.065
+                },
+                {
+                  "event": "GpuChannelHost::VerifyFlush",
+                  "thread": "Compositor",
+                  "atMs": 9.329,
+                  "overlapMs": 2.815,
+                  "fullWallMs": 2.815,
+                  "fullThreadCpuMs": 0.023
+                }
+              ]
+            },
+            "longFrame2": {
+              "windowMs": 120.7,
+              "events": [
+                {
+                  "event": "Scheduler::RunTask",
+                  "thread": "CrGpuMain",
+                  "atMs": 11.061,
+                  "overlapMs": 94.819,
+                  "fullWallMs": 94.819,
+                  "fullThreadCpuMs": 0.597
+                },
+                {
+                  "event": "Scheduler::RunTask",
+                  "thread": "CrGpuMain",
+                  "atMs": 106.432,
+                  "overlapMs": 14.268,
+                  "fullWallMs": 34.237,
+                  "fullThreadCpuMs": 1.19
+                },
+                {
+                  "event": "Graphics.Pipeline",
+                  "thread": "CrGpuMain",
+                  "atMs": 11.161,
+                  "overlapMs": 94.696,
+                  "fullWallMs": 94.696,
+                  "fullThreadCpuMs": 0.476
+                },
+                {
+                  "event": "Graphics.Pipeline",
+                  "thread": "CrGpuMain",
+                  "atMs": 107.119,
+                  "overlapMs": 13.581,
+                  "fullWallMs": 33.529,
+                  "fullThreadCpuMs": 0.483
+                },
+                {
+                  "event": "ProxyMain::BeginMainFrame",
+                  "thread": "CrRendererMain",
+                  "atMs": 6.311,
+                  "overlapMs": 22.764,
+                  "fullWallMs": 22.764,
+                  "fullThreadCpuMs": 7.009
+                },
+                {
+                  "event": "ProxyMain::BeginMainFrame",
+                  "thread": "CrRendererMain",
+                  "atMs": 106.3,
+                  "overlapMs": 14.4,
+                  "fullWallMs": 16.836,
+                  "fullThreadCpuMs": 15.6
+                },
+                {
+                  "event": "FireAnimationFrame",
+                  "thread": "CrRendererMain",
+                  "atMs": 6.353,
+                  "overlapMs": 22.454,
+                  "fullWallMs": 22.454,
+                  "fullThreadCpuMs": 6.724
+                },
+                {
+                  "event": "FireAnimationFrame",
+                  "thread": "CrRendererMain",
+                  "atMs": 106.347,
+                  "overlapMs": 14.353,
+                  "fullWallMs": 14.371,
+                  "fullThreadCpuMs": 13.35
+                }
+              ]
+            },
+            "longFrame3": {
+              "windowMs": 141.5,
+              "events": [
+                {
+                  "event": "Scheduler::RunTask",
+                  "thread": "CrGpuMain",
+                  "atMs": 11.91,
+                  "overlapMs": 101.867,
+                  "fullWallMs": 101.867,
+                  "fullThreadCpuMs": 0.733
+                },
+                {
+                  "event": "Scheduler::RunTask",
+                  "thread": "CrGpuMain",
+                  "atMs": 116.465,
+                  "overlapMs": 25.035,
+                  "fullWallMs": 39.509,
+                  "fullThreadCpuMs": 1.357
+                },
+                {
+                  "event": "Graphics.Pipeline",
+                  "thread": "CrGpuMain",
+                  "atMs": 12.03,
+                  "overlapMs": 101.694,
+                  "fullWallMs": 101.694,
+                  "fullThreadCpuMs": 0.562
+                },
+                {
+                  "event": "Graphics.Pipeline",
+                  "thread": "CrGpuMain",
+                  "atMs": 117.249,
+                  "overlapMs": 24.251,
+                  "fullWallMs": 38.702,
+                  "fullThreadCpuMs": 0.553
+                },
+                {
+                  "event": "ProxyMain::BeginMainFrame",
+                  "thread": "CrRendererMain",
+                  "atMs": 114.046,
+                  "overlapMs": 27.454,
+                  "fullWallMs": 28.759,
+                  "fullThreadCpuMs": 21.864
+                },
+                {
+                  "event": "ProxyMain::BeginMainFrame",
+                  "thread": "CrRendererMain",
+                  "atMs": 6.581,
+                  "overlapMs": 12.531,
+                  "fullWallMs": 12.531,
+                  "fullThreadCpuMs": 11.876
+                },
+                {
+                  "event": "FireAnimationFrame",
+                  "thread": "CrRendererMain",
+                  "atMs": 114.091,
+                  "overlapMs": 27.392,
+                  "fullWallMs": 27.392,
+                  "fullThreadCpuMs": 20.538
+                },
+                {
+                  "event": "FireAnimationFrame",
+                  "thread": "CrRendererMain",
+                  "atMs": 6.619,
+                  "overlapMs": 10.769,
+                  "fullWallMs": 10.769,
+                  "fullThreadCpuMs": 10.36
+                },
+                {
+                  "event": "GpuChannel::ExecuteDeferredRequest",
+                  "thread": "CrGpuMain",
+                  "atMs": 113.997,
+                  "overlapMs": 2.161,
+                  "fullWallMs": 2.161,
+                  "fullThreadCpuMs": 2.111
+                },
+                {
+                  "event": "WebGL",
+                  "thread": "CrGpuMain",
+                  "atMs": 113.999,
+                  "overlapMs": 2.157,
+                  "fullWallMs": 2.157,
+                  "fullThreadCpuMs": 2.109
+                },
+                {
+                  "event": "CommandBufferService:PutChanged",
+                  "thread": "CrGpuMain",
+                  "atMs": 114.001,
+                  "overlapMs": 2.147,
+                  "fullWallMs": 2.147,
+                  "fullThreadCpuMs": 2.105
+                }
+              ]
+            }
+          }
+        },
+        "replica": {
+          "traceSHA256": "1986362c2ef09237e16d521c4a42495e4d3fd3dd28d48fa95d6e6c12a3afd601",
+          "cpuProfileSHA256": "6675b0423f159e28188fc65b18802aa855be0dfda12e704731b5e2bd24aebe28",
+          "segments": {
+            "firstThrottle": {
+              "windowMs": 611.147,
+              "events": [
+                {
+                  "event": "Scheduler::RunTask",
+                  "thread": "CrGpuMain",
+                  "atMs": -80.937,
+                  "overlapMs": 235.98,
+                  "fullWallMs": 316.917,
+                  "fullThreadCpuMs": 1.948
+                },
+                {
+                  "event": "Scheduler::RunTask",
+                  "thread": "CrGpuMain",
+                  "atMs": 239.244,
+                  "overlapMs": 136.904,
+                  "fullWallMs": 136.904,
+                  "fullThreadCpuMs": 1.309
+                },
+                {
+                  "event": "Graphics.Pipeline",
+                  "thread": "CrGpuMain",
+                  "atMs": -80.351,
+                  "overlapMs": 235.7,
+                  "fullWallMs": 316.051,
+                  "fullThreadCpuMs": 1.082
+                },
+                {
+                  "event": "Graphics.Pipeline",
+                  "thread": "CrGpuMain",
+                  "atMs": 239.723,
+                  "overlapMs": 136.397,
+                  "fullWallMs": 136.397,
+                  "fullThreadCpuMs": 0.804
+                },
+                {
+                  "event": "ProxyMain::BeginMainFrame",
+                  "thread": "CrRendererMain",
+                  "atMs": 240.449,
+                  "overlapMs": 43.002,
+                  "fullWallMs": 43.002,
+                  "fullThreadCpuMs": 25.442
+                },
+                {
+                  "event": "ProxyMain::BeginMainFrame",
+                  "thread": "CrRendererMain",
+                  "atMs": 376.486,
+                  "overlapMs": 27.496,
+                  "fullWallMs": 27.496,
+                  "fullThreadCpuMs": 15.008
+                },
+                {
+                  "event": "FireAnimationFrame",
+                  "thread": "CrRendererMain",
+                  "atMs": 240.796,
+                  "overlapMs": 38.924,
+                  "fullWallMs": 38.924,
+                  "fullThreadCpuMs": 22.893
+                },
+                {
+                  "event": "FireAnimationFrame",
+                  "thread": "CrRendererMain",
+                  "atMs": 376.535,
+                  "overlapMs": 25.366,
+                  "fullWallMs": 25.366,
+                  "fullThreadCpuMs": 13.108
+                },
+                {
+                  "event": "GpuChannel::ExecuteDeferredRequest",
+                  "thread": "CrGpuMain",
+                  "atMs": 422.43,
+                  "overlapMs": 2.203,
+                  "fullWallMs": 2.203,
+                  "fullThreadCpuMs": 0.491
+                },
+                {
+                  "event": "GpuChannel::ExecuteDeferredRequest",
+                  "thread": "CrGpuMain",
+                  "atMs": 236.361,
+                  "overlapMs": 2.083,
+                  "fullWallMs": 2.083,
+                  "fullThreadCpuMs": 1.763
+                },
+                {
+                  "event": "GLContextEGL::MakeCurrent",
+                  "thread": "CrGpuMain",
+                  "atMs": 422.437,
+                  "overlapMs": 2.104,
+                  "fullWallMs": 2.104,
+                  "fullThreadCpuMs": 0.396
+                },
+                {
+                  "event": "CommandBufferService:PutChanged",
+                  "thread": "CrGpuMain",
+                  "atMs": 236.371,
+                  "overlapMs": 2.065,
+                  "fullWallMs": 2.065,
+                  "fullThreadCpuMs": 1.751
+                }
+              ]
+            },
+            "longFrame1": {
+              "windowMs": 240.6,
+              "events": [
+                {
+                  "event": "Scheduler::RunTask",
+                  "thread": "CrGpuMain",
+                  "atMs": 16.067,
+                  "overlapMs": 159.535,
+                  "fullWallMs": 159.535,
+                  "fullThreadCpuMs": 0.938
+                },
+                {
+                  "event": "Scheduler::RunTask",
+                  "thread": "CrGpuMain",
+                  "atMs": 184.616,
+                  "overlapMs": 55.984,
+                  "fullWallMs": 116.377,
+                  "fullThreadCpuMs": 0.937
+                },
+                {
+                  "event": "Graphics.Pipeline",
+                  "thread": "CrGpuMain",
+                  "atMs": 16.26,
+                  "overlapMs": 159.31,
+                  "fullWallMs": 159.31,
+                  "fullThreadCpuMs": 0.713
+                },
+                {
+                  "event": "Graphics.Pipeline",
+                  "thread": "CrGpuMain",
+                  "atMs": 184.751,
+                  "overlapMs": 55.849,
+                  "fullWallMs": 116.201,
+                  "fullThreadCpuMs": 0.762
+                },
+                {
+                  "event": "ProxyMain::BeginMainFrame",
+                  "thread": "CrRendererMain",
+                  "atMs": 5.362,
+                  "overlapMs": 86.479,
+                  "fullWallMs": 86.479,
+                  "fullThreadCpuMs": 74.376
+                },
+                {
+                  "event": "ProxyMain::BeginMainFrame",
+                  "thread": "CrRendererMain",
+                  "atMs": 176.543,
+                  "overlapMs": 64.057,
+                  "fullWallMs": 65.672,
+                  "fullThreadCpuMs": 46.332
+                },
+                {
+                  "event": "FireAnimationFrame",
+                  "thread": "CrRendererMain",
+                  "atMs": 5.421,
+                  "overlapMs": 82.745,
+                  "fullWallMs": 82.745,
+                  "fullThreadCpuMs": 70.684
+                },
+                {
+                  "event": "FireAnimationFrame",
+                  "thread": "CrRendererMain",
+                  "atMs": 176.592,
+                  "overlapMs": 63.92,
+                  "fullWallMs": 63.92,
+                  "fullThreadCpuMs": 44.716
+                },
+                {
+                  "event": "ProxyImpl::ScheduledActionDraw",
+                  "thread": "Compositor",
+                  "atMs": 7.837,
+                  "overlapMs": 14.373,
+                  "fullWallMs": 14.373,
+                  "fullThreadCpuMs": 6.483
+                },
+                {
+                  "event": "Graphics.Pipeline",
+                  "thread": "Compositor",
+                  "atMs": 7.841,
+                  "overlapMs": 14.363,
+                  "fullWallMs": 14.363,
+                  "fullThreadCpuMs": 6.477
+                },
+                {
+                  "event": "GpuChannel::ExecuteDeferredRequest",
+                  "thread": "CrGpuMain",
+                  "atMs": 6.244,
+                  "overlapMs": 8.468,
+                  "fullWallMs": 8.468,
+                  "fullThreadCpuMs": 1.886
+                },
+                {
+                  "event": "GpuChannel::ExecuteDeferredRequest",
+                  "thread": "CrGpuMain",
+                  "atMs": 178.006,
+                  "overlapMs": 6.591,
+                  "fullWallMs": 6.591,
+                  "fullThreadCpuMs": 6.38
+                },
+                {
+                  "event": "CommandBufferService:PutChanged",
+                  "thread": "CrGpuMain",
+                  "atMs": 7.037,
+                  "overlapMs": 7.669,
+                  "fullWallMs": 7.669,
+                  "fullThreadCpuMs": 1.154
+                },
+                {
+                  "event": "CommandBufferService:PutChanged",
+                  "thread": "CrGpuMain",
+                  "atMs": 1.897,
+                  "overlapMs": 3.745,
+                  "fullWallMs": 3.745,
+                  "fullThreadCpuMs": 0.4
+                },
+                {
+                  "event": "GpuChannelHost::VerifyFlush",
+                  "thread": "Compositor",
+                  "atMs": 16.637,
+                  "overlapMs": 5.428,
+                  "fullWallMs": 5.428,
+                  "fullThreadCpuMs": 0.034
+                },
+                {
+                  "event": "WebGL",
+                  "thread": "CrGpuMain",
+                  "atMs": 1.895,
+                  "overlapMs": 3.762,
+                  "fullWallMs": 3.762,
+                  "fullThreadCpuMs": 0.404
+                },
+                {
+                  "event": "GLContextEGL::MakeCurrent",
+                  "thread": "CrGpuMain",
+                  "atMs": 178.009,
+                  "overlapMs": 3.443,
+                  "fullWallMs": 3.443,
+                  "fullThreadCpuMs": 3.262
+                },
+                {
+                  "event": "Graphics.Pipeline",
+                  "thread": "VizCompositorThread",
+                  "atMs": 4.705,
+                  "overlapMs": 3.375,
+                  "fullWallMs": 3.375,
+                  "fullThreadCpuMs": 2.943
+                }
+              ]
+            },
+            "longFrame2": {
+              "windowMs": 238.3,
+              "events": [
+                {
+                  "event": "ProxyMain::BeginMainFrame",
+                  "thread": "CrRendererMain",
+                  "atMs": 26.199,
+                  "overlapMs": 125.784,
+                  "fullWallMs": 125.784,
+                  "fullThreadCpuMs": 63.466
+                },
+                {
+                  "event": "ProxyMain::BeginMainFrame",
+                  "thread": "CrRendererMain",
+                  "atMs": 155.362,
+                  "overlapMs": 82.938,
+                  "fullWallMs": 86.479,
+                  "fullThreadCpuMs": 74.376
+                },
+                {
+                  "event": "Scheduler::RunTask",
+                  "thread": "CrGpuMain",
+                  "atMs": 30.148,
+                  "overlapMs": 121.306,
+                  "fullWallMs": 121.306,
+                  "fullThreadCpuMs": 5.007
+                },
+                {
+                  "event": "Scheduler::RunTask",
+                  "thread": "CrGpuMain",
+                  "atMs": 166.067,
+                  "overlapMs": 72.233,
+                  "fullWallMs": 159.535,
+                  "fullThreadCpuMs": 0.938
+                },
+                {
+                  "event": "Graphics.Pipeline",
+                  "thread": "CrGpuMain",
+                  "atMs": 32.939,
+                  "overlapMs": 118.477,
+                  "fullWallMs": 118.477,
+                  "fullThreadCpuMs": 2.3
+                },
+                {
+                  "event": "Graphics.Pipeline",
+                  "thread": "CrGpuMain",
+                  "atMs": 166.26,
+                  "overlapMs": 72.04,
+                  "fullWallMs": 159.31,
+                  "fullThreadCpuMs": 0.713
+                },
+                {
+                  "event": "FireAnimationFrame",
+                  "thread": "CrRendererMain",
+                  "atMs": 26.248,
+                  "overlapMs": 115.637,
+                  "fullWallMs": 115.637,
+                  "fullThreadCpuMs": 54.389
+                },
+                {
+                  "event": "FireAnimationFrame",
+                  "thread": "CrRendererMain",
+                  "atMs": 155.421,
+                  "overlapMs": 82.745,
+                  "fullWallMs": 82.745,
+                  "fullThreadCpuMs": 70.684
+                },
+                {
+                  "event": "ProxyImpl::ScheduledActionDraw",
+                  "thread": "Compositor",
+                  "atMs": 157.837,
+                  "overlapMs": 14.373,
+                  "fullWallMs": 14.373,
+                  "fullThreadCpuMs": 6.483
+                },
+                {
+                  "event": "ProxyImpl::ScheduledActionDraw",
+                  "thread": "Compositor",
+                  "atMs": 26.056,
+                  "overlapMs": 2.772,
+                  "fullWallMs": 2.772,
+                  "fullThreadCpuMs": 0.972
+                },
+                {
+                  "event": "Graphics.Pipeline",
+                  "thread": "Compositor",
+                  "atMs": 157.841,
+                  "overlapMs": 14.363,
+                  "fullWallMs": 14.363,
+                  "fullThreadCpuMs": 6.477
+                },
+                {
+                  "event": "Graphics.Pipeline",
+                  "thread": "Compositor",
+                  "atMs": 26.059,
+                  "overlapMs": 2.764,
+                  "fullWallMs": 2.764,
+                  "fullThreadCpuMs": 0.966
+                },
+                {
+                  "event": "GpuChannel::ExecuteDeferredRequest",
+                  "thread": "CrGpuMain",
+                  "atMs": 156.244,
+                  "overlapMs": 8.468,
+                  "fullWallMs": 8.468,
+                  "fullThreadCpuMs": 1.886
+                },
+                {
+                  "event": "GpuChannel::ExecuteDeferredRequest",
+                  "thread": "CrGpuMain",
+                  "atMs": 151.894,
+                  "overlapMs": 3.766,
+                  "fullWallMs": 3.766,
+                  "fullThreadCpuMs": 0.407
+                },
+                {
+                  "event": "CommandBufferService:PutChanged",
+                  "thread": "CrGpuMain",
+                  "atMs": 157.037,
+                  "overlapMs": 7.669,
+                  "fullWallMs": 7.669,
+                  "fullThreadCpuMs": 1.154
+                },
+                {
+                  "event": "CommandBufferService:PutChanged",
+                  "thread": "CrGpuMain",
+                  "atMs": 151.897,
+                  "overlapMs": 3.745,
+                  "fullWallMs": 3.745,
+                  "fullThreadCpuMs": 0.4
+                },
+                {
+                  "event": "GpuChannelHost::VerifyFlush",
+                  "thread": "Compositor",
+                  "atMs": 166.637,
+                  "overlapMs": 5.428,
+                  "fullWallMs": 5.428,
+                  "fullThreadCpuMs": 0.034
+                },
+                {
+                  "event": "GpuChannelHost::VerifyFlush",
+                  "thread": "Compositor",
+                  "atMs": 26.176,
+                  "overlapMs": 2.308,
+                  "fullWallMs": 2.308,
+                  "fullThreadCpuMs": 0.527
+                },
+                {
+                  "event": "WebGL",
+                  "thread": "CrGpuMain",
+                  "atMs": 151.895,
+                  "overlapMs": 3.762,
+                  "fullWallMs": 3.762,
+                  "fullThreadCpuMs": 0.404
+                },
+                {
+                  "event": "Graphics.Pipeline",
+                  "thread": "VizCompositorThread",
+                  "atMs": 154.705,
+                  "overlapMs": 3.375,
+                  "fullWallMs": 3.375,
+                  "fullThreadCpuMs": 2.943
+                },
+                {
+                  "event": "GLContextEGL::MakeCurrent",
+                  "thread": "CrGpuMain",
+                  "atMs": 30.151,
+                  "overlapMs": 2.461,
+                  "fullWallMs": 2.461,
+                  "fullThreadCpuMs": 2.397
+                }
+              ]
+            },
+            "longFrame3": {
+              "windowMs": 267.9,
+              "events": [
+                {
+                  "event": "Scheduler::RunTask",
+                  "thread": "CrGpuMain",
+                  "atMs": 7.075,
+                  "overlapMs": 151.794,
+                  "fullWallMs": 151.794,
+                  "fullThreadCpuMs": 1.875
+                },
+                {
+                  "event": "Scheduler::RunTask",
+                  "thread": "CrGpuMain",
+                  "atMs": 167.027,
+                  "overlapMs": 94.599,
+                  "fullWallMs": 94.599,
+                  "fullThreadCpuMs": 1.42
+                },
+                {
+                  "event": "Graphics.Pipeline",
+                  "thread": "CrGpuMain",
+                  "atMs": 7.294,
+                  "overlapMs": 151.538,
+                  "fullWallMs": 151.538,
+                  "fullThreadCpuMs": 1.62
+                },
+                {
+                  "event": "Graphics.Pipeline",
+                  "thread": "CrGpuMain",
+                  "atMs": 167.712,
+                  "overlapMs": 93.887,
+                  "fullWallMs": 93.887,
+                  "fullThreadCpuMs": 0.709
+                },
+                {
+                  "event": "ProxyMain::BeginMainFrame",
+                  "thread": "CrRendererMain",
+                  "atMs": 163.363,
+                  "overlapMs": 104.537,
+                  "fullWallMs": 111.799,
+                  "fullThreadCpuMs": 96.864
+                },
+                {
+                  "event": "ProxyMain::BeginMainFrame",
+                  "thread": "CrRendererMain",
+                  "atMs": 1.69,
+                  "overlapMs": 66.526,
+                  "fullWallMs": 66.526,
+                  "fullThreadCpuMs": 42.352
+                },
+                {
+                  "event": "FireAnimationFrame",
+                  "thread": "CrRendererMain",
+                  "atMs": 163.516,
+                  "overlapMs": 104.256,
+                  "fullWallMs": 104.256,
+                  "fullThreadCpuMs": 89.508
+                },
+                {
+                  "event": "FireAnimationFrame",
+                  "thread": "CrRendererMain",
+                  "atMs": 1.732,
+                  "overlapMs": 59.8,
+                  "fullWallMs": 59.8,
+                  "fullThreadCpuMs": 36.675
+                },
+                {
+                  "event": "ProxyImpl::ScheduledActionDraw",
+                  "thread": "Compositor",
+                  "atMs": 1.56,
+                  "overlapMs": 5.683,
+                  "fullWallMs": 5.683,
+                  "fullThreadCpuMs": 0.192
+                },
+                {
+                  "event": "ProxyImpl::ScheduledActionDraw",
+                  "thread": "Compositor",
+                  "atMs": 165.918,
+                  "overlapMs": 3.922,
+                  "fullWallMs": 3.922,
+                  "fullThreadCpuMs": 0.306
+                },
+                {
+                  "event": "Graphics.Pipeline",
+                  "thread": "Compositor",
+                  "atMs": 1.562,
+                  "overlapMs": 5.676,
+                  "fullWallMs": 5.676,
+                  "fullThreadCpuMs": 0.187
+                },
+                {
+                  "event": "Graphics.Pipeline",
+                  "thread": "Compositor",
+                  "atMs": 165.922,
+                  "overlapMs": 3.913,
+                  "fullWallMs": 3.913,
+                  "fullThreadCpuMs": 0.299
+                },
+                {
+                  "event": "GpuChannel::ExecuteDeferredRequest",
+                  "thread": "CrGpuMain",
+                  "atMs": 159.614,
+                  "overlapMs": 4.534,
+                  "fullWallMs": 4.534,
+                  "fullThreadCpuMs": 4.522
+                },
+                {
+                  "event": "GpuChannel::ExecuteDeferredRequest",
+                  "thread": "CrGpuMain",
+                  "atMs": 164.171,
+                  "overlapMs": 2.837,
+                  "fullWallMs": 2.837,
+                  "fullThreadCpuMs": 2.821
+                },
+                {
+                  "event": "GLContextEGL::MakeCurrent",
+                  "thread": "CrGpuMain",
+                  "atMs": 159.616,
+                  "overlapMs": 3.322,
+                  "fullWallMs": 3.322,
+                  "fullThreadCpuMs": 3.325
+                },
+                {
+                  "event": "GpuChannelHost::VerifyFlush",
+                  "thread": "Compositor",
+                  "atMs": 166.029,
+                  "overlapMs": 3.114,
+                  "fullWallMs": 3.114,
+                  "fullThreadCpuMs": 0.045
+                },
+                {
+                  "event": "CommandBufferService:PutChanged",
+                  "thread": "CrGpuMain",
+                  "atMs": 164.18,
+                  "overlapMs": 2.822,
+                  "fullWallMs": 2.822,
+                  "fullThreadCpuMs": 2.812
+                },
+                {
+                  "event": "CommandBufferService:PutChanged",
+                  "thread": "CrGpuMain",
+                  "atMs": 4.249,
+                  "overlapMs": 2.799,
+                  "fullWallMs": 2.799,
+                  "fullThreadCpuMs": 1.154
+                },
+                {
+                  "event": "RasterDecoderImpl::DoEndRasterCHROMIUM",
+                  "thread": "CrGpuMain",
+                  "atMs": 164.349,
+                  "overlapMs": 2.63,
+                  "fullWallMs": 2.63,
+                  "fullThreadCpuMs": 2.628
+                },
+                {
+                  "event": "Graphics.Pipeline",
+                  "thread": "VizCompositorThread",
+                  "atMs": 159.746,
+                  "overlapMs": 2.303,
+                  "fullWallMs": 2.303,
+                  "fullThreadCpuMs": 0.066
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ]
+}

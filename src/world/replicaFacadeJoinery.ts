@@ -6,6 +6,7 @@ import type { Door } from './BentonvilleStream';
 import { buildDowntownStorefronts, downtownDisplayDistance, type DowntownBay } from './replicaDowntownStorefronts';
 import { buildReplicaCorridorFacades } from './replicaCorridorFacades';
 import { buildReplicaFacadeBanding } from './replicaFacadeBanding';
+import { buildReplicaArchitecturalShells } from './replicaArchitecturalShells';
 
 type Finish = 'siding'|'brick'|'metal'|'concrete'|'glass'|'timber'|'survey-glass';
 export type ReplicaFacadeSource = {mesh: Mesh;finish: Finish};
@@ -46,7 +47,8 @@ function doorOverlap(bay:Bay,doors:readonly Door[]){
 
 /** Read complete planar GLB wall charts. No placement survives an unsupported
  * corner or overlaps an existing room entrance. Collision uses the source shell. */
-function collect({mesh,finish}:ReplicaFacadeSource,doors:readonly Door[],save:(bay:Bay)=>void,saveCornice:(cornice:Cornice)=>void){
+function collect({mesh,finish}:ReplicaFacadeSource,doors:readonly Door[],save:(bay:Bay)=>void,
+  saveCornice:(cornice:Cornice)=>void,covered?:ReadonlySet<number>){
   const {geometry}=mesh,index=geometry.index,positions=geometry.getAttribute('position');
   const uv=geometry.getAttribute('uv'),commercial=geometry.getAttribute('replicaCommercial');
   const eaves=geometry.getAttribute('replicaEaveUv');
@@ -56,6 +58,7 @@ function collect({mesh,finish}:ReplicaFacadeSource,doors:readonly Door[],save:(b
   const ab=new Vector3(),ac=new Vector3(),normal=new Vector3(),run=new Vector3(),rise=new Vector3();
   const seen=new Set<string>();
   for(let at=0;at+5<index.count;at+=6){
+    if(covered?.has(at))continue;
     const one=[index.getX(at),index.getX(at+1),index.getX(at+2)];
     const two=[index.getX(at+3),index.getX(at+4),index.getX(at+5)];
     const all=[...new Set([...one,...two])];
@@ -206,6 +209,9 @@ export function showReplicaFacadeJoinery(scene:Group,enabled:boolean,sources:rea
   if(prior!==undefined){if(prior)prior.visible=enabled;return;}
   if(!enabled)return;
   scene.updateMatrixWorld(true);
+  const architecture=new Group();
+  architecture.name='Replica architectural shells';
+  const covered=buildReplicaArchitecturalShells(scene,architecture,sources,doors,night);
   const regions=new Map<string,Bay[]>();
   const cornices=new Map<string,Cornice>();
   const add=(bay:Bay)=>{
@@ -219,7 +225,7 @@ export function showReplicaFacadeJoinery(scene:Group,enabled:boolean,sources:rea
       if(cornices.size===42)return;
       const {x,y,z}=cornice.center;
       cornices.set([Math.round(x*5),Math.round(y*5),Math.round(z*5)].join(':'),cornice);
-    });
+    },covered.get(source.mesh));
   const distance=(bay:Bay)=>Math.min(...detailedDistricts.map(([x,z])=>Math.hypot(bay.center.x-x,bay.center.z-z)));
   const commercial=Array.from(regions.values()).flat().filter(bay=>distance(bay)<90)
     .sort((a,b)=>distance(a)-distance(b));
@@ -234,9 +240,9 @@ export function showReplicaFacadeJoinery(scene:Group,enabled:boolean,sources:rea
     cornices.set(String(z),{center:new Vector3(553.83+(z+936.38)*.00727253,y,z),
       normal:new Vector3(.99997355,0,-.00727253),width:Math.abs(endB-endA),slope:0,finish:'concrete'});
   }
-  const corridor=buildReplicaCorridorFacades(scene,sources,doors);
-  const banding=buildReplicaFacadeBanding(scene,sources,doors);
-  if(!bays.length&&!museum.length&&!corridor&&!banding){framesByTile.set(scene,null);return;}
+  const corridor=buildReplicaCorridorFacades(scene,sources,doors,covered);
+  const banding=buildReplicaFacadeBanding(scene,sources,doors,covered);
+  if(!bays.length&&!museum.length&&!corridor&&!banding&&!architecture.children.length){framesByTile.set(scene,null);return;}
   const group=new Group();
   group.name='Replica facade joinery';
   const trim=new InstancedMesh(new BoxGeometry(),new MeshStandardMaterial({roughness:.67,metalness:.12}),bays.length*8+cornices.size*3);
@@ -306,5 +312,6 @@ export function showReplicaFacadeJoinery(scene:Group,enabled:boolean,sources:rea
   if(active.length||museum.length)group.add(buildDowntownStorefronts([...active,...museum],inverse));
   if(corridor)group.add(corridor);
   if(banding)group.add(banding);
+  if(architecture.children.length)group.add(architecture);
   scene.add(group);framesByTile.set(scene,group);
 }

@@ -1,9 +1,10 @@
 import {
-  BufferAttribute, BufferGeometry, Color, Group, InstancedMesh, Mesh,
-  MeshStandardMaterial, Texture, Vector3,
+  BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, Group, InstancedMesh, Material, Mesh,
+  MeshPhysicalMaterial, MeshStandardMaterial, Texture, Vector3, type Frustum, type Matrix4,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { replicaFixtureBaseGlow, replicaFixtureKind, replicaNightLighting } from './replicaLighting';
+import { prepareReplicaFlatLighting } from './replicaSoftwareMaterials';
 import { isReplicaWaterSurface } from './replicaWaterOptics';
 
 type Candidate = Mesh<BufferGeometry, MeshStandardMaterial>;
@@ -20,16 +21,17 @@ function canBake(mesh: Mesh): mesh is Candidate {
   return !Object.values(material).some(value => value instanceof Texture);
 }
 
-function packedGeometry(mesh: Candidate) {
+function packedGeometry(mesh: Candidate, transform: Matrix4 = mesh.matrixWorld, includeFinish = true) {
   const { geometry: source, material } = mesh;
   const geometry = new BufferGeometry();
   const localPosition = source.getAttribute('position');
   const localNormal = source.getAttribute('normal');
   const localColor = material.vertexColors ? source.getAttribute('color') : undefined;
   const count = localPosition.count;
-  const positions = new Float32Array(count * 3), normals = new Float32Array(count * 3);
-  const colors = new Float32Array(count * 3), emission = new Float32Array(count * 4);
-  const finish = new Float32Array(count * 2);
+  const positions = new Float32Array(count * 3), normals = localNormal ? new Float32Array(count * 3) : undefined;
+  const colors = new Float32Array(count * 3);
+  const emission = includeFinish ? new Float32Array(count * 4) : undefined;
+  const finish = includeFinish ? new Float32Array(count * 2) : undefined;
   const fixture = mesh.userData.group === 'parked' ? 0 : replicaFixtureKind(material);
   const tint = new Color(), emissive = material.emissive.clone().multiplyScalar(material.emissiveIntensity*(fixture ? replicaFixtureBaseGlow(material) : 1));
   for (let i = 0; i < count; i++) {
@@ -37,25 +39,31 @@ function packedGeometry(mesh: Candidate) {
     positions[index] = localPosition.getX(i);
     positions[index + 1] = localPosition.getY(i);
     positions[index + 2] = localPosition.getZ(i);
-    normals[index] = localNormal.getX(i);
-    normals[index + 1] = localNormal.getY(i);
-    normals[index + 2] = localNormal.getZ(i);
+    if (normals) {
+      normals[index] = localNormal.getX(i);
+      normals[index + 1] = localNormal.getY(i);
+      normals[index + 2] = localNormal.getZ(i);
+    }
     if (localColor) tint.setRGB(localColor.getX(i), localColor.getY(i), localColor.getZ(i)).multiply(material.color);
     else tint.copy(material.color);
     tint.toArray(colors, index);
-    emissive.toArray(emission, 4 * i);
-    emission[4 * i + 3] = fixture;
-    finish[2 * i] = material.roughness;
-    finish[2 * i + 1] = material.metalness;
+    if (emission && finish) {
+      emissive.toArray(emission, 4 * i);
+      emission[4 * i + 3] = fixture;
+      finish[2 * i] = material.roughness;
+      finish[2 * i + 1] = material.metalness;
+    }
   }
   geometry.setAttribute('position', new BufferAttribute(positions, 3));
-  geometry.setAttribute('normal', new BufferAttribute(normals, 3));
+  if (normals) geometry.setAttribute('normal', new BufferAttribute(normals, 3));
   geometry.setAttribute('color', new BufferAttribute(colors, 3));
-  geometry.setAttribute('replicaSurfaceFinish', new BufferAttribute(finish, 2));
-  geometry.setAttribute('replicaSurfaceEmission', new BufferAttribute(emission, 4));
+  if (finish && emission) {
+    geometry.setAttribute('replicaSurfaceFinish', new BufferAttribute(finish, 2));
+    geometry.setAttribute('replicaSurfaceEmission', new BufferAttribute(emission, 4));
+  }
   // A uniform index representation also handles the few unindexed source meshes.
   geometry.setIndex(source.index?.clone() ?? new BufferAttribute(Uint32Array.from({ length: count }, (_, i) => i), 1));
-  geometry.applyMatrix4(mesh.matrixWorld);
+  geometry.applyMatrix4(transform);
   return geometry;
 }
 
@@ -63,6 +71,7 @@ function packedMaterial(source: MeshStandardMaterial) {
   const material = new MeshStandardMaterial({
     vertexColors: true, side: source.side, shadowSide: source.shadowSide, depthFunc: source.depthFunc,
     fog: source.fog, toneMapped: source.toneMapped, dithering: source.dithering, blending: source.blending,
+    flatShading: source.flatShading,
   });
   material.customProgramCacheKey = () => 'replica-opaque-material-batch';
   material.onBeforeCompile = shader => {
@@ -113,7 +122,7 @@ export function batchReplicaScenery(scene: Group) {
   if (!candidates.length) return;
   const geometries = new Set<BufferGeometry>(), materials = new Set<MeshStandardMaterial>();
   for (const group of candidates) {
-    const parts = group.map(packedGeometry);
+    const parts = group.map(mesh => packedGeometry(mesh));
     const geometry = mergeGeometries(parts);
     for (const part of parts) part.dispose();
     if (!geometry) continue;
@@ -140,4 +149,147 @@ export function batchReplicaScenery(scene: Group) {
   });
   for (const geometry of geometries) geometry.dispose();
   for (const material of materials) material.dispose();
+}
+
+type FlatSource = {
+  mesh: Candidate;
+  offset: number;
+  index?: BufferAttribute;
+  version: number;
+  start: number;
+  end: number;
+};
+type FlatDraw = {
+  mesh: Candidate;
+  sources: FlatSource[];
+  mask: number;
+  active: boolean;
+};
+
+const flatGroups = new Set(['markings', 'streetscape', 'corridors', 'furniture']);
+
+function flatSource(mesh: Mesh): mesh is Candidate {
+  const material = mesh.material;
+  return mesh.children.length === 0 && !(mesh instanceof InstancedMesh) && flatGroups.has(mesh.userData.group) &&
+    material instanceof MeshStandardMaterial && !(material instanceof MeshPhysicalMaterial) &&
+    material.flatShading && !mesh.geometry.hasAttribute('normal') && !!mesh.geometry.index &&
+    !mesh.geometry.groups.length && !mesh.geometry.morphAttributes.position?.length &&
+    !(material.vertexColors && mesh.geometry.getAttribute('color')?.itemSize === 4) &&
+    material.visible && material.onBeforeCompile === Material.prototype.onBeforeCompile &&
+    material.customProgramCacheKey === Material.prototype.customProgramCacheKey &&
+    !material.transparent && !material.alphaTest && !material.alphaHash && !material.alphaToCoverage &&
+    material.opacity === 1 && material.colorWrite && material.depthTest && material.depthWrite && !material.wireframe &&
+    !material.polygonOffset && !material.clippingPlanes?.length && !material.stencilWrite &&
+    replicaFixtureKind(material) === 0 && !Object.values(material).some(value => value instanceof Texture);
+}
+
+function packFlatDraw(tile: Group, meshes: Candidate[]): FlatDraw | undefined {
+  // The normal opaque material order also determines the order of coplanar
+  // paint inside the packed draw.
+  const materialOrder = (mesh: Candidate) => {
+    const id: unknown = Reflect.get(mesh.material, 'id');
+    return typeof id === 'number' ? id : 0;
+  };
+  meshes.sort((a, b) => materialOrder(a) - materialOrder(b));
+  const parts = meshes.map(mesh => packedGeometry(mesh, mesh.matrix, false));
+  const geometry = mergeGeometries(parts);
+  for (const part of parts) part.dispose();
+  if (!geometry?.index) return;
+  geometry.index.setUsage(DynamicDrawUsage);
+  const [first] = meshes;
+  // Most archive paints and enamel pieces share a finish. Keep the stock
+  // shader's uniform finish and emission instead of adding per-vertex work.
+  const material = first.material.clone();
+  material.color.setRGB(1, 1, 1);
+  material.vertexColors = true;
+  prepareReplicaFlatLighting(material);
+  const mesh = new Mesh(geometry, material);
+  mesh.name = 'Replica packed flat streets';
+  mesh.renderOrder = first.renderOrder;
+  mesh.layers.mask = first.layers.mask;
+  mesh.visible = false;
+  mesh.frustumCulled = false;
+  tile.add(mesh);
+  let offset = 0;
+  const sources = meshes.map(mesh => {
+    const source = {mesh, offset, version: -1, start: 0, end: 0};
+    offset += mesh.geometry.getAttribute('position').count;
+    return source;
+  });
+  return {mesh, sources, mask: first.layers.mask, active: false};
+}
+
+/** Render the compact street view while the loader keeps the original parking
+ * slice owners, and the viewport keeps their individual visibility state. */
+export class ReplicaFlatDraws {
+  private readonly tiles = new WeakMap<Group, FlatDraw[]>();
+
+  prepare(tile: Group) {
+    if (this.tiles.has(tile)) return;
+    tile.updateMatrixWorld(true);
+    const groups = new Map<string, Candidate[]>();
+    for (const node of tile.children) {
+      if (!(node instanceof Mesh) || !flatSource(node) || node.matrix.determinant() <= 0) continue;
+      const material = node.material;
+      const key = [node.renderOrder, node.layers.mask, material.side, material.depthFunc, material.fog,
+        material.toneMapped, material.dithering, material.blending, material.roughness, material.metalness,
+        material.emissive.r, material.emissive.g, material.emissive.b, material.emissiveIntensity,
+        material.envMapIntensity].join('|');
+      const group = groups.get(key);
+      if (group) group.push(node); else groups.set(key, [node]);
+    }
+    const batches: FlatDraw[] = [];
+    for (const members of groups.values()) {
+      if (members.length < 3) continue;
+      const batch = packFlatDraw(tile, members);
+      if (batch) batches.push(batch);
+    }
+    this.tiles.set(tile, batches);
+  }
+
+  update(tiles: Iterable<Group>, view: Frustum, active: boolean) {
+    for (const tile of tiles) {
+      for (const draw of this.tiles.get(tile) ?? []) {
+        let changed = draw.active !== active;
+        if (changed) {
+          draw.active = active;
+          for (const {mesh} of draw.sources) mesh.layers.mask = active ? 0 : draw.mask;
+        }
+        if (!active) {
+          draw.mesh.visible = false;
+          continue;
+        }
+        for (const source of draw.sources) {
+          const {mesh} = source;
+          const {index, drawRange} = mesh.geometry;
+          const visible = mesh.visible && mesh.material.visible && (!mesh.frustumCulled || view.intersectsObject(mesh));
+          const start = visible ? drawRange.start : 0;
+          const end = visible && index ? Math.min(index.count, start + drawRange.count) : 0;
+          const version = index?.version ?? -1;
+          if (index === source.index && version === source.version && start === source.start && end === source.end) continue;
+          source.index = index ?? undefined;
+          source.version = version;
+          source.start = start;
+          source.end = end;
+          changed = true;
+        }
+        if (!changed) continue;
+        const packed = draw.mesh.geometry.index!;
+        const indices = packed.array;
+        let count = 0;
+        for (const {index, start, end, offset} of draw.sources) {
+          if (!index) continue;
+          const faces = index.array;
+          for (let i = start; i < end; i++) indices[count++] = faces[i] + offset;
+        }
+        draw.mesh.visible = count > 0;
+        draw.mesh.geometry.setDrawRange(0, count);
+        if (count) {
+          packed.clearUpdateRanges();
+          packed.addUpdateRange(0, count);
+          packed.needsUpdate = true;
+        }
+      }
+    }
+  }
 }

@@ -47,6 +47,10 @@ test('the original airfield backdrop meets distant survey bounds without overlay
   const [ground,approaches,woods]=countryside.children;
   assert.equal(countryside.children.length,3);
   assert.ok(ground.geometry.boundingSphere.radius>3500);
+  ground.geometry.computeBoundingBox();
+  const edge=ground.geometry.boundingBox;
+  assert.ok(edge.min.x< -8000&&edge.max.x>8000&&edge.min.z< -8000&&edge.max.z>8000,
+    'the same backdrop mesh covers beyond the software flight sightline in every direction');
   assert.ok(approaches.geometry.index.count>600&&woods.geometry.index.count>1500);
   assert.ok(countryside.children.reduce((sum,mesh)=>sum+mesh.geometry.index.count/3,0)<26000);
   const positions=ground.geometry.getAttribute('position');

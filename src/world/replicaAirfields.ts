@@ -89,22 +89,30 @@ function finishApron(material:MeshStandardMaterial,finish:AirfieldFinish){
       diffuseColor.rgb*=stripes*(.78+.28*grade+.19*wear+.19*aged);
       diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.30,1.05,.72),dryGrass+erosion*.27);`,
     'runway asphalt':`float y=p.y+39.0;
-      float lateral=abs(abs(y)-2.67+.11*sin(p.x*.143));
-      float traffic=1.0-smoothstep(.28,1.24,lateral);
-      float touchdown=smoothstep(58.0,125.0,abs(p.x))*(1.0-smoothstep(168.0,195.0,abs(p.x)));
-      float joint=airfieldJoint(p.x+.24*sin(p.y*.68),24.1,.041);
-      float reclaimed=smoothstep(.47,.75,aged)*smoothstep(.3,.73,grade);
-      diffuseColor.rgb*= (.81+.14*grade+.16*wear+.14*reclaimed)*(1.0-.32*traffic*touchdown)*(1.0-joint*.25);`,
-    'apron concrete':`vec2 slab=floor((p+vec2(1.4,3.1))/vec2(6.2,7.5));
+      float track=abs(abs(y)-2.78+.15*sin(p.x*.092));
+      float rubber=1.0-smoothstep(.44,1.91,track);
+      float touchdown=smoothstep(48.0,119.0,abs(p.x))*(1.0-smoothstep(165.0,193.0,abs(p.x)));
+      float aggregate=.79+.20*grade+.19*wear;
+      float crown=.90+.17*smoothstep(3.6,12.1,abs(y));
+      float transverse=airfieldJoint(p.x+.24*sin(p.y*.68),24.1,.093);
+      float longitudinal=airfieldJoint(y+1.7,4.8,.051);
+      float paveTurn=smoothstep(.11,.41,abs(fract((p.x+34.)/72.)-.5));
+      float repair=.13*airfieldHash(vec2(floor((p.x+34.)/72.),floor((y+1.)/8.7)))*paveTurn;
+      diffuseColor.rgb*=crown*(aggregate+repair)*(1.0-rubber*touchdown*(.15+.48*aged))*(1.0-.36*max(transverse,longitudinal));`,
+    'apron concrete':`vec2 slabs=(p+vec2(1.4,3.1))/vec2(6.2,7.5);
+      vec2 slab=floor(slabs);
       float variation=airfieldHash(slab);
-      float joint=max(airfieldJoint(p.x+1.4,6.2,.057),airfieldJoint(p.y+3.1,7.5,.047));
+      float joint=max(airfieldJoint(p.x+1.4,6.2,.108),airfieldJoint(p.y+3.1,7.5,.096));
       float taxiWear=1.0-smoothstep(2.2,5.8,abs(p.x+111.0+sin(p.y*.22)*1.6));
       vec2 stainCenter=vec2(airfieldHash(slab+7.0),airfieldHash(slab.yx-4.0))*.48+.26;
-      vec2 stain=(fract((p+vec2(1.4,3.1))/vec2(6.2,7.5))-stainCenter)*vec2(1.8,2.9);
-      float oil=(1.0-smoothstep(.13,.54,length(stain)))*smoothstep(.29,.86,variation);
-      diffuseColor.rgb*=(.78+.19*variation+.07*grade+.11*wear+.12*aged)*(1.0-.31*joint-.15*taxiWear-.31*oil);`,
+      vec2 stain=(fract(slabs)-stainCenter)*vec2(1.95,2.9);
+      float oil=(1.0-smoothstep(.06,.43,length(stain)))*smoothstep(.37,.94,variation);
+      float slabWear=.74+.34*variation+.07*grade+.11*wear+.12*aged;
+      float replaced=step(.90,variation);
+      diffuseColor.rgb*=slabWear*(1.0-.40*joint-.19*taxiWear-.34*oil);
+      diffuseColor.rgb*=mix(vec3(.97,1.02,1.045),vec3(1.13,1.087,1.03),replaced);`,
   };
-  material.customProgramCacheKey=()=>`replica-xna-finish:${finish}`;
+  material.customProgramCacheKey=()=>`replica-xna-finish-v2:${finish}`;
   material.onBeforeCompile=shader=>{
     shader.vertexShader=shader.vertexShader
       .replace('#include <common>','#include <common>\nvarying vec2 vAirfieldPosition;')
@@ -157,14 +165,22 @@ export function buildXnaApron(): Group {
   // The continuous countryside mesh covers this lower fallback when it
   // streams in. The collision plane and playable runway stay at surfaceY.
   fill(0x75834e, [[x, y - 3.36, z, bounds.maxX - bounds.minX, 6, bounds.maxZ - bounds.minZ]],0,0,'mown verge');
-  fill(0x494d4a, [[x, y + .004, z - 39, 401, .008, 30]],0,-4,'runway asphalt');
-  fill(0x7a7c74, [[x - 29, y + .004, z + 57, 190, .008, 93], [x - 112, y + .004, z - 1, 18, .008, 45]],0,-4,'apron concrete');
+  fill(0x535755, [[x, y + .004, z - 39, 401, .008, 30]],0,-4,'runway asphalt');
+  fill(0x92958e, [[x - 29, y + .004, z + 57, 190, .008, 93], [x - 112, y + .004, z - 1, 18, .008, 45]],0,-4,'apron concrete');
   const white: Primitive[] = [], amber: Primitive[] = [], lamps: Primitive[] = [];
   for (let i = -9; i <= 9; i++) {
-    white.push([x + i * 19, y + .012, z - 39, 8, .008, .36]);
+    if(Math.abs(i)<=8)white.push([x + i * 19, y + .012, z - 39, 8.2, .008, .44]);
     for (const side of [-1, 1]) lamps.push([x + i * 20, y + .027, z - 39 + side * 15.4, .16, .05, .16]);
   }
-  for (const side of [-1, 1]) white.push([x, y + .012, z - 39 + side * 13.4, 394, .008, .25]);
+  for (const side of [-1, 1]) {
+    white.push([x, y + .012, z - 39 + side * 13.1, 379, .008, .34]);
+    for (const end of [-1,1]) {
+      white.push([x+end*120, y+.012, z-39+side*6.2, 8.3, .008, 1.21]);
+      white.push([x+end*72, y+.012, z-39+side*6.2, 4.3, .008, .53]);
+      for(let bar=0;bar<4;bar++)
+        white.push([x+end*185, y+.012, z-39+side*(2.5+bar*2.7), 10.1, .008, 1.01]);
+    }
+  }
   for (const [sx, sz] of replicaAirfields[2].stands) {
     amber.push([sx, y + .012, sz, aircraftFootprint.length + 3, .008, .2]);
     for (const offset of [-1, 1]) {

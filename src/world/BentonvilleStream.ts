@@ -181,6 +181,8 @@ export class BentonvilleStream {
   tileVersion=0;
   private readonly surfaces=new Map<number,'terrain'|'roads'>();
   private readonly groundRay=new RAPIER.Ray({x:0,y:0,z:0},{x:0,y:-1,z:0});
+  private groundOwnerVersion=-1;
+  private groundOwner?:{terrain:RAPIER.Collider;roads?:RAPIER.Collider};
   private readonly groundCacheKeys=new Float64Array(groundCacheSize*3);
   private readonly groundCacheHeight=new Float64Array(groundCacheSize);
   private readonly groundCacheVersion=new Uint32Array(groundCacheSize);
@@ -587,20 +589,29 @@ export class BentonvilleStream {
     return height;
   }
 
+  private findGroundOwner(){
+    if(this.surfaces.size===0||this.surfaces.size>2)return;
+    for(const tile of this.live.values()){
+      const terrain=tile.colliders.get('terrain'),roads=tile.colliders.get('roads');
+      if(terrain&&this.surfaces.size===(roads?2:1))return {terrain,roads};
+    }
+  }
+
   private castGround(x:number,z:number,ceiling:number){
     const ray=this.groundRay;
     ray.origin.x=x;ray.origin.y=ceiling;ray.origin.z=z;
-    const single=this.live.size===1?this.live.values().next().value:undefined;
-    if(single?.lod==='near'){
-      const terrain=single.colliders.get('terrain'),roads=single.colliders.get('roads');
-      // With only this tile's enabled ground shapes resident, the nearest of
-      // their native ray hits is the same as a filtered whole-world query.
-      if(terrain?.isEnabled()&&(!roads||roads.isEnabled())&&this.surfaces.size===(roads?2:1)){
-        const ground=terrain.castRay(ray,500,false);
-        const road=roads?.castRay(ray,ground<0?500:ground,false)??-1;
-        const hit=road<0?ground:road;
-        return hit<0?undefined:ceiling-hit;
-      }
+    if(this.groundOwnerVersion!==this.tileVersion){
+      this.groundOwnerVersion=this.tileVersion;
+      this.groundOwner=this.findGroundOwner();
+    }
+    const owner=this.groundOwner;
+    // Far models never own colliders. With only one enabled terrain and
+    // road pair, native collider rays find the same nearest ground hit.
+    if(owner?.terrain.isEnabled()&&(!owner.roads||owner.roads.isEnabled())){
+      const ground=owner.terrain.castRay(ray,500,false);
+      const road=owner.roads?.castRay(ray,ground<0?500:ground,false)??-1;
+      const hit=road<0?ground:road;
+      return hit<0?undefined:ceiling-hit;
     }
     const hit=this.options.world.castRay(ray,500,false,undefined,undefined,undefined,undefined,this.supportsGround);
     return hit ? ceiling-hit.timeOfImpact : undefined;
@@ -667,6 +678,7 @@ export class BentonvilleStream {
 
   dispose(){
     this.closed=true;
+    this.groundOwner=undefined;
     for(const w of this.pending.values()){w.controller.abort();w.done();}
     this.pending.clear();
     this.queue.length=0;

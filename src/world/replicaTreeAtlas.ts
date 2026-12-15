@@ -1,5 +1,5 @@
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, RGBAFormat, SRGBColorSpace } from 'three';
-import { treeRandom, treeSpecies, woodlandSpecimens } from './replicaTreeCrown';
+import { treeRandom, treeSpecies, woodlandScaffolds, woodlandSpecimens } from './replicaTreeCrown';
 export { treeRandom, treeSpecies } from './replicaTreeCrown';
 
 export const treeAtlasColumns = 8, treeAtlasRows = 4;
@@ -18,11 +18,11 @@ const palettes: readonly (readonly [Color, Color, Color])[] = [
   [[33, 50, 35], [63, 89, 53], [112, 125, 70]],
 ];
 const openPalettes: typeof palettes = [
-  [[34,52,29],[73,97,44],[129,149,72]],
-  [[29,51,31],[65,94,46],[128,153,74]],
-  [[43,64,35],[88,112,56],[149,165,91]],
-  [[25,47,38],[52,79,57],[92,116,82]],
-  [[34,53,35],[69,95,56],[120,138,83]],
+  [[39,57,35],[76,103,59],[136,153,94]],
+  [[37,56,37],[69,99,56],[129,154,91]],
+  [[43,62,39],[90,115,68],[146,163,102]],
+  [[29,49,42],[58,87,67],[105,129,94]],
+  [[36,53,42],[71,99,68],[124,144,99]],
 ];
 
 class WoodlandAtlas extends DataTexture {
@@ -106,9 +106,9 @@ function foliageBytes(open = false, scale = 2) {
     // High/Ultra (open) leaves get a per-leaf warm/cool jitter so a crown is
     // a patchwork of yellow-green and blue-green instead of one flat tone.
     const jitter = open ? (((Math.imul(seed * 7919 + Math.round(lx * 3) * 131 + Math.round(ly * 5), 2654435761) >>> 9) & 255) / 255 - .5) : 0;
-    const r = (aColor[0] + (bColor[0] - aColor[0]) * mix) * (1 + jitter * .30);
-    const g = (aColor[1] + (bColor[1] - aColor[1]) * mix) * (1 + jitter * .11);
-    const b = (aColor[2] + (bColor[2] - aColor[2]) * mix) * (1 - jitter * .22);
+    const r = (aColor[0] + (bColor[0] - aColor[0]) * mix) * (1 + jitter * .19);
+    const g = (aColor[1] + (bColor[1] - aColor[1]) * mix) * (1 + jitter * .12);
+    const b = (aColor[2] + (bColor[2] - aColor[2]) * mix) * (1 - jitter * .32);
     for (let iy = Math.max(margin, Math.round(y) - max); iy <= Math.min(size - margin - 1, Math.round(y) + max); iy++) {
       for (let ix = Math.max(margin, Math.round(x) - max); ix <= Math.min(size - margin - 1, Math.round(x) + max); ix++) {
         const dx = ix - x, dy = iy - y;
@@ -122,7 +122,10 @@ function foliageBytes(open = false, scale = 2) {
         if (alpha <= 0) continue;
         const vein = Math.max(0, 1 - Math.abs(v) * width * 2);
         const grain = ((Math.imul((ix >> 1) + seed, 32593) ^ Math.imul((iy >> 1) + seed, 87133)) & 15) / 128;
-        const lamina = (.95 + u * .09 + v * .08 - v * v * .14) * (.95 + grain + .18 * vein);
+        const lamina = open
+          ? (.94 + u*.07 + v*.13 - v*v*.16) * (.94 + grain*.72 + .12*vein
+            + .046*Math.max(0,Math.cos((u+Math.abs(v)*.27)*29)))
+          : (.95 + u*.09 + v*.08 - v*v*.14) * (.95 + grain + .18*vein);
         paint(ix, iy, r * lamina, g * lamina, b * lamina, alpha);
       }
     }
@@ -152,15 +155,16 @@ function foliageBytes(open = false, scale = 2) {
       }
     }
 
-    const {form, crown, leanX, leanZ} = woodlandSpecimens[species];
+    const {form, crown, leanX, leanZ} = (open ? woodlandScaffolds : woodlandSpecimens)[species];
     const leaves: { x: number; y: number; z: number; size: number; width: number; angle: number; light: number; seed: number }[] = [];
     for (const bough of crown) {
+      const spray = open ? .13*rng() : 0;
       for (let i = 0; i < 66; i++) {
         const angle = rng() * tau, reach = Math.sqrt(rng()) * bough.spread;
         const y = bough.y + (rng() - .49) * bough.depth * 1.8;
         const x = bough.x + Math.cos(angle) * reach * .99;
         const z = bough.z + Math.sin(angle) * reach;
-        const lit = .18 + .42 * rng() + .29 * (y / form.height);
+        const lit = .18 + .42 * rng() + .29 * (y / form.height) + spray;
         const length = 1.2+rng()*3.1;
         const width = evergreen ? .88+rng()*.48 : 1.12+rng()*1.48;
         leaves.push({x,y,z,size:length*(open?1.08:1),width:width*bakeWidthScale,
@@ -190,12 +194,35 @@ function foliageBytes(open = false, scale = 2) {
       const depth = ({x,y,z}: {x:number;y:number;z:number}) => overhead ? y : z * c - x * s;
       leaves.sort((a, b) => depth(a) - depth(b));
       for (const foliage of leaves) {
-        const u = 64 + (overhead ? foliage.x : foliage.x*c + foliage.z*s) * 47;
-        const v = overhead ? 64 + foliage.z * 47 : 9 + foliage.y * 96;
+        const horizontalScale = open ? 43 : 47;
+        const u = 64 + (overhead ? foliage.x : foliage.x*c + foliage.z*s) * horizontalScale;
+        const v = overhead ? 64 + foliage.z * horizontalScale : 9 + foliage.y * 96;
         // Open atlas: deeper self-shadowed undersides and interior, bright sunlit tops.
         const base = foliage.light + depth(foliage) * .11;
         const lighting = Math.min(1, Math.max(0, open && !overhead ? (base - .5) * 1.28 + .5 - (1 - foliage.y / form.height) * .1 : base));
         leaf(u, v, foliage.size, foliage.width, foliage.angle, species, lighting, foliage.seed);
+      }
+    }
+  }
+
+  if (open) {
+    setCell(15);
+    const fern = treeRandom(9763);
+    for (let i=0; i<8; i++) {
+      const angle=(i-.5)*tau/8, reach=22+fern()*29, height=52+fern()*37;
+      const dx=Math.cos(angle)*reach, rise=Math.sin(angle)*16;
+      let lastX=64,lastY=9;
+      for (let j=1;j<=18;j++) {
+        const t=j/18, x=64+dx*t, y=9+height*t+rise*Math.sin(t*Math.PI)-32*t*t;
+        stroke(lastX,lastY,x,y,.72-.48*t,.67-.48*t);
+        const tangent=Math.atan2(y-lastY,x-lastX), spread=3.5+10*Math.sin(t*Math.PI*.95)*(1-t*.32);
+        for(const side of [-1,1]) {
+          const direction=tangent+side*(1.32-t*.48);
+          const length=spread*(.88+fern()*.24);
+          leaf(x+Math.cos(direction)*length*.54,y+Math.sin(direction)*length*.54,
+            length,.85+1.4*Math.sin(t*Math.PI),direction,2,.41+fern()*.32,i*19+j);
+        }
+        lastX=x;lastY=y;
       }
     }
   }

@@ -91,7 +91,7 @@ export class VehicleBodies implements VehicleBodiesHook {
     this.scene=context.scene;
     this.baseUrl=context.baseUrl;
     this.replica=!!context.replica;
-    this.materials={body:createCarMaterial('body',context.softwareLighting),glass:createCarMaterial('glass',context.softwareLighting),
+    this.materials={body:createCarMaterial('body',context.softwareLighting,this.replica),glass:createCarMaterial('glass',context.softwareLighting),
       wheel:createCarMaterial('wheel',context.softwareLighting)};
     const padMaterial=new T.MeshBasicMaterial({color:0x000000,map:occlusionTexture(),transparent:true,depthWrite:false,
       polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
