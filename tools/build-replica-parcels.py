@@ -35,6 +35,10 @@ MARKET_WAYS = {893401882, 1419275778, 1415918159}
 MARKET_MEADOW_WAYS = {164555780, 164555807, 1349647546, 896775994, 896775977, 1349647542}
 MARKET_DISTRICT = box(1290, -215, 1450, -21)
 DOWNTOWN_HARDSCAPE = box(515, -1040, 654, -892)
+# 12257/12258 use the wider walks authored in replicaStreetAprons.ts.
+# 12216 runs along the opposite surveyed curb; its road-side shoulder
+# extends past the navigation link's nominal 1.2 m walking width.
+DOWNTOWN_FRONTAGE_WIDTHS = {12257: (4.17, 1.15), 12258: (4.17, 1.15), 12216: (2.50, .60)}
 REPLICA_RELEASE = 'bta6-1c53c2cf925054341eb0'
 EXCLUDED_LAYERS = {'landmarks', 'clarendon'}
 UNKNOWN_GRADES = {'wood', 'forest', 'scrub', 'water', 'wetland', 'farmland'}
@@ -183,8 +187,22 @@ def navigable_geometry(path):
         line = LineString([row['a'], row['b']])
         roads.append((line, row['width'], row['kind']))
         protected.append(line.buffer(row['width'] / 2 + .95, quad_segs=3))
-    protected.extend(LineString([row['a'], row['b']]).buffer(row['width'] / 2 + .62, quad_segs=3)
-                     for row in nav['sidewalks'] if row['a'] != row['b'])
+    for row in nav['sidewalks']:
+        a, b = row['a'], row['b']
+        if a == b:
+            continue
+        protected.append(LineString([a, b]).buffer(row['width'] / 2 + .62, quad_segs=3))
+        if widths := DOWNTOWN_FRONTAGE_WIDTHS.get(row['id']):
+            length = math.dist(a, b)
+            normal = ((a[1] - b[1]) / length, (b[0] - a[0]) / length)
+            left, right = widths
+            frontage = Polygon([
+                (a[0] - normal[0] * left, a[1] - normal[1] * left),
+                (b[0] - normal[0] * left, b[1] - normal[1] * left),
+                (b[0] + normal[0] * right, b[1] + normal[1] * right),
+                (a[0] + normal[0] * right, a[1] + normal[1] * right),
+            ])
+            protected.append(frontage.buffer(.18, quad_segs=2))
     for row in nav['doors']:
         x, _, z = row['point']
         nx, nz = row['normal']

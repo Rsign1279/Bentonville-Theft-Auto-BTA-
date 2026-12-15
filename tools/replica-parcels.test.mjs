@@ -143,3 +143,22 @@ test('parcel geometry leaves sampled roadways, sidewalks, entrance approaches an
   }
   assert.ok(samples > 2_000, 'Sample the shipped navigation, including the square, Market and neighborhoods');
 });
+
+test('South Main frontage reserves the authored sidewalk aprons and opposite curb', async () => {
+  await MeshoptDecoder.ready;
+  const points = [
+    [555.54, -915.69], [555.80, -914.72], [556.45, -917.51],
+    [569.01, -914.82], [568.56, -913.45], [568.17, -912.58],
+  ];
+  for (const lod of ['near', 'far']) {
+    const receipt = index.tiles['0_-1'][lod];
+    const bytes = await readFile(new URL(pathFor('0_-1', lod), directory));
+    assert.equal(bytes.length, receipt.bytes, lod);
+    assert.equal(createHash('sha256').update(bytes).digest('hex'), receipt.sha256, lod);
+    const document = await io.readBinary(bytes);
+    const [mesh] = document.getRoot().listMeshes();
+    const [surface] = mesh.listPrimitives();
+    const covered = coverageAt(surface.getAttribute('POSITION').getArray(), surface.getIndices().getArray());
+    for (const point of points) assert.ok(!covered(point), `${lod} parcel covers South Main frontage at ${point}`);
+  }
+});
