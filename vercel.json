@@ -27,6 +27,14 @@
     {
       "source": "/replica/v1/tiles/:file.col",
       "headers": [{ "key": "Content-Type", "value": "application/octet-stream" }]
+    },
+    {
+      "source": "/replica/v1/:layer(architecture|parcels)/:file.glb",
+      "headers": [{ "key": "Content-Type", "value": "model/gltf-binary" }]
+    },
+    {
+      "source": "/replica/v1/:layer(architecture|parcels)/index.json",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }]
     }
   ]
 }

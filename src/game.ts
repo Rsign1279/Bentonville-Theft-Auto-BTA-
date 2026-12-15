@@ -796,10 +796,13 @@ const spawnProof={
 };
 function replicaProof(){
   if(!replica?.stream)return null;
+  const bakedArtwork={near:{architecture:0,parcels:0},far:{architecture:0,parcels:0}};
+  for(const tile of replica.stream.tiles.values())
+    for(const layer of tile.bakedLayers??[])bakedArtwork[tile.lod][layer]++;
   return {
     id:replica.stream.manifest.id,spawn:replica.spawn,room:replicaRooms?.active?.id??null,
     roomIndex:replicaRooms?.roomIndex,streaming:replica.stream.streaming,groundArtPending:replica.pendingGroundArt,
-    groundDetailTiles:replica.attachedGroundDetail,xnaTerrainReady:xnaBackdrop?.userData.terrainDetailReady===true,
+    groundDetailTiles:replica.attachedGroundDetail,bakedArtwork,xnaTerrainReady:xnaBackdrop?.userData.terrainDetailReady===true,
     horizon:replicaHorizon,water:water.mode,depth:water.depth,breath:water.breath,
     resident:[...replica.stream.tiles.entries()].map(([id,tile])=>({id,lod:tile.lod,colliders:tile.colliders.size})),
     clearance:city.walkableHeight(player.x,player.z,car?car.bodyHeight+.46:footCeiling),height:car?.bodyHeight??player.renderPose(1).y,

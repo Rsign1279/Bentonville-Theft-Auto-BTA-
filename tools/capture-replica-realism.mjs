@@ -26,6 +26,7 @@ const preset=process.env.REPLICA_PRESET||'ultra';
 const folder=resolve(process.env.OUTPUT_DIR||'gallery/realism-pass-5',pass);
 const filter=process.env.GALLERY_CAMERAS?.split(',');
 const requireOrthoDetail=process.env.GALLERY_REQUIRE_ORTHO_DETAIL==='1';
+const requireBaked=process.env.GALLERY_REQUIRE_BAKED==='1';
 const timeout=Number(process.env.GALLERY_SETTLE_TIMEOUT||90_000);
 const metadata=resolve(folder,'cameras.json');
 assert.ok(addresses[pass]);
@@ -84,20 +85,25 @@ try{
     const name=`${view.name}.jpg`;
     await page.screenshot({path:resolve(folder,name),quality:89,timeout});
     const current=await state(page);
-    const {resident,groundDetailTiles,actors,aircraft,probe}=await page.evaluate(({name,eye})=>{
+    const {resident,groundDetailTiles,bakedArtwork,actors,aircraft,probe}=await page.evaluate(({name,eye})=>{
       const game=window.__game;
-      const {resident,groundDetailTiles,planes}=game.replicaProof();
+      const {resident,groundDetailTiles,bakedArtwork,planes}=game.replicaProof();
       const {characters,vehicles,probe}=game.realism();
-      return {resident,groundDetailTiles,actors:name.startsWith('street-')?{characters,vehicles}:undefined,
+      return {resident,groundDetailTiles,bakedArtwork,actors:name.startsWith('street-')?{characters,vehicles}:undefined,
         probe:probe?.size===64?{ready:probe.ready,faces:probe.facesRendered,center:probe.center}:undefined,
         aircraft:name==='aerial-xna'?planes.filter(({x,z})=>Math.hypot(x-eye[0],z-eye[2])<490):undefined};
     },view);
     if(requireOrthoDetail&&view.name.startsWith('aerial-')){
       assert.ok(groundDetailTiles>0,`${view.name} uses verified local terrain detail`);
     }
+    if(requireBaked&&view.name!=='aerial-xna'){
+      assert.ok((bakedArtwork?.near.architecture??0)>0,`${view.name} loaded baked building replacements`);
+      if(view.name.startsWith('aerial-'))assert.ok(bakedArtwork.far.architecture>0,`${view.name} loaded baked distant buildings`);
+      if(view.name.endsWith('eighth'))assert.ok(bakedArtwork.near.parcels>0,`${view.name} loaded baked parcels`);
+    }
     results.set(view.name,{...view,file:name,draws:current.draws,triangles:current.triangles,
       software:current.softwareRenderer,internal:[current.width,current.height],resident:resident.length,
-      ...(groundDetailTiles===undefined?{}:{groundDetailTiles}),actors,aircraft,probe});
+      ...(groundDetailTiles===undefined?{}:{groundDetailTiles}),bakedArtwork,actors,aircraft,probe});
     await writeFile(metadata,JSON.stringify(cameras.flatMap(({name})=>results.has(name)?[results.get(name)]:[]),null,2)+'\n');
     console.log(pass,view.name,`${current.draws} draws, ${current.triangles} triangles, ${resident.length} tiles`);
   }

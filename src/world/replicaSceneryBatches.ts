@@ -10,7 +10,8 @@ import { isReplicaWaterSurface } from './replicaWaterOptics';
 type Candidate = Mesh<BufferGeometry, MeshStandardMaterial>;
 
 function canBake(mesh: Mesh): mesh is Candidate {
-  if (isReplicaWaterSurface(mesh) || mesh.userData.replicaCrystalCopper) return false;
+  if (isReplicaWaterSurface(mesh) || mesh.userData.replicaCrystalCopper ||
+      mesh.userData.group === 'replica_architecture' || mesh.userData.group === 'replica_parcels') return false;
   const material = mesh.material;
   if (!(material instanceof MeshStandardMaterial) || mesh.children.length || mesh instanceof InstancedMesh ||
       material.transparent || material.alphaTest || material.opacity !== 1 || material.wireframe ||

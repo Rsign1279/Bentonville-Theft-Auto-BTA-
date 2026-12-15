@@ -810,13 +810,19 @@ export function setReplicaBuildingDetail(scene:Group,enabled:boolean){
 }
 
 /** Refinish surveyed shells and add collidable pitch above verified flat residential roofs. */
-export function enhanceReplicaBuildings(scene:Group,lod:'near'|'far',software:boolean,detailedSoftware=false,doors:readonly Door[]=[]):ReplicaRoofCollision|undefined{
+export function enhanceReplicaBuildings(scene:Group,lod:'near'|'far',software:boolean,detailedSoftware=false,
+  doors:readonly Door[]=[],roofSurvey?:readonly Mesh[]):ReplicaRoofCollision|undefined{
   const rich=!software||detailedSoftware;
   if(lod==='far'){
     if(rich)improveFarBuildings(scene,true);
     return;
   }
   const roofSources:Mesh[]=[];
+  const surveyedRoofs=roofSurvey?.filter(mesh=>{
+    if(!(mesh.material instanceof MeshStandardMaterial))return false;
+    const kind=classify(mesh.userData.group,mesh.material,rich);
+    return kind&&kind!=='survey-brick'&&kind!=='survey-glass'&&!Object.hasOwn(wallApertures,kind);
+  });
   const materials=new Map<MeshStandardMaterial,Map<string,MeshStandardMaterial>>();
   const exteriors:TileExteriors={detailed:rich,sheets:new Map(),variants:new Map(),doors};
   exteriorByScene.set(scene,exteriors);
@@ -888,9 +894,10 @@ export function enhanceReplicaBuildings(scene:Group,lod:'near'|'far',software:bo
   if(rich)updateFacadeJoinery(scene,true,exteriors);
   if(rich)showRoofEquipment(scene,true,roofPieces,doors);
   if(software&&detailedSoftware&&!softwareRoofDetails.has(scene))softwareRoofDetails.set(scene,batch);
-  if(!roofSources.length||!doors.some(door=>door.kind==='home'))return;
+  const residentialSources=surveyedRoofs??roofSources;
+  if(!residentialSources.length||!doors.some(door=>door.kind==='home'))return;
   const roofMaterial=applyExteriorProfile(new MeshStandardMaterial({vertexColors:true}),'shingles',false,rich,exteriors);
-  const result=residentialRoofs(scene,roofSources,doors,roofMaterial,rich);
+  const result=residentialRoofs(scene,residentialSources,doors,roofMaterial,rich);
   if(!result)roofMaterial.dispose();
   else{
     const mesh=scene.children.find(child=>child instanceof Mesh&&child.material===roofMaterial);

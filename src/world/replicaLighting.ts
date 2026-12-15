@@ -4,7 +4,7 @@ import { addRoadLights, installRoadLights, setRoadLightStyle, type LateRoadLight
 
 type LOD = 'near' | 'far';
 
-const shadowCasters = new Set(['buildings', 'new_shells', 'infill', 'landmarks', 'campus', 'bcc', 'clarendon', 'clarendon_trim']);
+const shadowCasters = new Set(['buildings', 'new_shells', 'infill', 'landmarks', 'campus', 'bcc', 'clarendon', 'clarendon_trim', 'replica_architecture']);
 const ceilingAndGlass = /\b(?:glass|glazing|windows?|lit panes?)\b/i;
 const luminaire = /\b(?:lamps?|warm light|lanterns?|luminaires?|diffuser)\b|^bcc · bcc light$/i;
 const outdoorHead = /^(?:Lamp glass|Diffuser|crystal · Path lanterns|west · lamp|bcc · BCC light)$/i;
