@@ -2,7 +2,7 @@ import { Box3, BufferAttribute, BufferGeometry, Camera, DynamicDrawUsage, Frustu
 
 const cellWidth = 48;
 const clipSubdivisions = 4;
-const clipCellWidth = cellWidth / clipSubdivisions;
+const streetClipSubdivisions = 6;
 const largeMesh = 192;
 const retainedGroups = new Set(['water', 'parked']);
 const viewportGroups = new Set(['terrain', 'streetscape', 'markings']);
@@ -92,6 +92,10 @@ export class ReplicaSoftwareScenery {
       const clipOpaque=(Array.isArray(node.material)?node.material:[node.material])
         .every(material=>!material.transparent && material.depthWrite && material.depthTest);
       if(viewportOnly&&!clipOpaque)return;
+      // A finer subdivision drops more offscreen road paint and roadside
+      // triangles. Survey terrain is coarser than the original children.
+      const subdivisions = viewportOnly && node.userData.group !== 'terrain' ? streetClipSubdivisions : clipSubdivisions;
+      const clipCellWidth = cellWidth / subdivisions;
       const cells = new Map<string,GeometryParent>();
       for (let i = 0; i < indices.length; i += 3) {
         const a = indices[i], b = indices[i + 1], c = indices[i + 2];
@@ -105,9 +109,9 @@ export class ReplicaSoftwareScenery {
         cell.bounds.expandByPoint(pointA).expandByPoint(pointB).expandByPoint(pointC);
         cell.entries.push(a, b, c);
         if(clipOpaque){
-          const localX=Math.floor(sumX/(3*clipCellWidth))-clipSubdivisions*x;
-          const localZ=Math.floor(sumZ/(3*clipCellWidth))-clipSubdivisions*z;
-          const quadrant=localX*clipSubdivisions+localZ;
+          const localX=Math.floor(sumX/(3*clipCellWidth))-subdivisions*x;
+          const localZ=Math.floor(sumZ/(3*clipCellWidth))-subdivisions*z;
+          const quadrant=localX*subdivisions+localZ;
           const clips=cell.clips??=new Map();
           const clip=clips.get(quadrant)??{bounds:new Box3(),entries:[]};
           clip.bounds.expandByPoint(pointA).expandByPoint(pointB).expandByPoint(pointC);
