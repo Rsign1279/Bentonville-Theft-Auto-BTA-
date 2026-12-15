@@ -410,7 +410,16 @@ test('Square and Northwest J mid-block beds fit the surveyed gaps without new co
   for(const [id,eye,minimum] of [['-1_-1',{x:-809,z:-1173},4],['0_-1',{x:551.85,z:-900.71},2]]){
     const tile=manifest.tiles.find(t=>t.id===id);
     const nav=JSON.parse(await readFile(new URL(tile.data,archive),'utf8'));
-    const sites=replicaStreetDressingSites(nav,manifest.origin,tile,manifest.size).filter(s=>s.kind==='yardBed');
+    const dressing=replicaStreetDressingSites(nav,manifest.origin,tile,manifest.size);
+    if(id==='-1_-1'){
+      const expected=[['r5823/309',-812.07,-1200.20],['r5823/311',-811.70,-1220.49]];
+      for(const [key,x,z] of expected){
+        const pole=dressing.find(site=>site.key===key);
+        assert.ok(pole?.kind==='pole'&&pole.side===1&&pole.corridor==='Northwest J Street'&&dist(pole,x,z)<.02,
+          `${key} keeps its existing utility span position`);
+      }
+    }
+    const sites=dressing.filter(s=>s.kind==='yardBed');
     assert.ok(sites.length>=minimum,id);
     for(const {x,z,tier,extended} of sites){
       assert.equal(tier,2);

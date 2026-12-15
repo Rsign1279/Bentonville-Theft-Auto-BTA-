@@ -401,16 +401,24 @@ function yardBed(p:ShapeParts){
   // The ground shows through the furniture pass, so the bed uses only a low,
   // soft mulch edge and planted profiles that follow the verge.
   p.put(new CylinderGeometry(.50,.50,.034,16).scale(4.20,1,1.43).translate(0,.018,0),0x65513c)
-  const leaf=[0x4a5031,0x606b43,0x61774b,0x718156,0x456343] as const
+  const leaf=[0x34432d,0x4b5e3c,0x586747,0x637651,0x3d533e] as const
   for(const [i,x,y,z,w,h] of [
     [0,-1.17,.38,-.11,.93,.7],[1,-.49,.45,.12,.92,.74],[2,.34,.32,-.16,.99,.62],[3,1.12,.29,.11,.85,.55],
   ] as const){
-    p.bulb(x,y,z,w,h,w*.66,leaf[i],8,5)
-    p.bulb(x+w*.25,y-h*.15,z+w*.22,w*.56,h*.58,w*.40,leaf[i+1],7,4)
+    p.bulb(x,y-h*.18,z,w*.61,h*.63,w*.49,leaf[0],7,4)
     const angle=i*2.399
-    for(let k=0;k<7;k++){
+    for(let k=0;k<11;k++){
       const turn=angle+k*2.399
-      blade(p,x+Math.cos(turn)*w*.37,y+h*.32,z+Math.sin(turn)*w*.30,turn,.07,.04,.14,leaf[(i+k)%leaf.length])
+      const outer=k<7, reach=outer?.30:.17, taper=.88+.16*Math.sin(k*1.7+i)
+      const cx=x+Math.cos(turn)*w*reach, cz=z+Math.sin(turn)*w*reach*.64
+      const cy=y+h*((outer?-.07:.30)+.07*Math.sin(turn*2.4))
+      const tone=leaf[1+(i+k)%4]
+      p.bulb(cx,cy,cz,w*.39*taper,h*.48*taper,w*.32*taper,tone,6,3)
+      for(const flare of [-.53,.48]){
+        const leafAngle=turn+flare
+        blade(p,cx+Math.cos(leafAngle)*w*.13,cy+h*.10,cz+Math.sin(leafAngle)*w*.10,
+          leafAngle,.08*taper,.029,.11*taper,tone)
+      }
     }
   }
   // Buff limestone at the outer ends leaves the middle bed edge informal.

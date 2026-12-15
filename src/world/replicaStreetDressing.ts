@@ -43,6 +43,8 @@ const primaryKinds = ['lamp','planter','bin','hydrant','bench','sign','bicycle',
 const residentialKinds = ['mailbox','fence','hydrant','pole','planter','mailbox','pole'] as const
 // Extra mid-distance fill on local streets: High and Ultra only (tier 2).
 const fillKinds = ['hedge','pole','bin','shrub','hedge','mailbox','shrub','utilityBox','pole','streetTree'] as const
+// Keep the existing Northwest J pole runs aligned with their wire spans.
+const northwestJFillKinds = ['hedge','pole','bin','shrub','hedge','mailbox','shrub','pole'] as const
 const denseKinds = ['lamp','streetTree','bench','bin','planter','lamp','streetTree','utilityBox','planter'] as const
 const pathKinds = ['lamp','planter','bench','planter','bin'] as const
 const spacing = 11
@@ -358,11 +360,12 @@ export function replicaStreetDressingSites(nav:Navigation, origin:XZ, tile:Pick<
     // Denser second pass: street-edge utility poles at a steady rhythm plus bins, hedges and
     // shrub beds on alternating sides so far blocks stop reading as bare nature strips.
     const fill=Math.min(20,Math.max(2,Math.round(length/11)))
+    const pattern=nav.id==='-1_-1'&&road.id===5823?northwestJFillKinds:fillKinds
     for(let i=0;i<fill;i++){
       const t=(i+.5+((hash(road.id+i*7)%9)-4)*.03)/fill
       const center={x:road.a[0]+dx*t,z:road.a[1]+dz*t}
       const side=(i+hash(road.id))%2===0?1:-1
-      const kind=fillKinds[(i+hash(road.id+3))%fillKinds.length]
+      const kind=pattern[(i+hash(road.id+3))%pattern.length]
       const tall=kind==='hedge'||kind==='shrub'||kind==='streetTree'
       const offset=road.width*.5+(kind==='pole'?2.9:kind==='bin'?1.5:tall?4.6:2.7)
       for(const edge of [side,-side]){

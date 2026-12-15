@@ -99,6 +99,14 @@ try {
     return {key, text: localStorage.getItem(key)};
   });
   const carriedData = JSON.parse(carriedSave.text);
+  // Grade legacy fixtures only after pagehide has saved the actual outgoing session.
+  await page.addInitScript(key => {
+    const fixture = sessionStorage.getItem('replica-spawn-fixture');
+    if (fixture) {
+      localStorage.setItem(key,fixture);
+      sessionStorage.removeItem('replica-spawn-fixture');
+    }
+  },carriedSave.key);
   ok(!newBefore.ok && carriedData.vehicle === null, 'The retained save starts on foot with a blocked camera');
   await page.reload({waitUntil: 'domcontentloaded'});
   await page.locator('[data-action=continue]').click();
@@ -151,7 +159,7 @@ try {
     const rawParkable = await page.evaluate(({x,z,yaw,floor}) => window.__game.spawnProof.canPark(x,z,yaw,floor),pose);
     ok(rawParkable === (s.id === 'central'), `${name}: classified surveyed chassis clearance (${rawParkable ? 'clear' : 'overlaps slope'})`);
     const rawSave = {...carriedData,...pose,vehicle:{kind:'Courier',color:0x365563,damage:6,odometer:12}};
-    await page.evaluate(({key,rawSave}) => localStorage.setItem(key,JSON.stringify(rawSave)),{key:carriedSave.key,rawSave});
+    await page.evaluate(save => sessionStorage.setItem('replica-spawn-fixture',JSON.stringify(save)),rawSave);
     await page.reload({waitUntil:'domcontentloaded'});
     await page.locator('[data-action=continue]').click();
     await page.waitForFunction(() => window.__game.debug().screen === 'playing');
@@ -161,7 +169,8 @@ try {
     const restored = await page.evaluate(() => window.__game.debug());
     const moved = Math.hypot(restored.x-pose.x,restored.z-pose.z);
     ok(restored.vehicle === 'Courier' && moved < (rawParkable ? .65 : 6.4) && Math.abs(after.ground-pose.floor) < .65
-      && Math.cos(restored.yaw-pose.yaw) > .98, `${name}: Continue preserves the vehicle, heading and deck (${moved.toFixed(2)} m move)`);
+      && Math.cos(restored.yaw-pose.yaw) > .98,
+    `${name}: Continue preserves the vehicle, heading and deck (${restored.vehicle || 'on foot'}, ${moved.toFixed(2)} m move, floor ${after.ground?.toFixed(2)})`);
     const settled = await page.evaluate(key => {
       window.__game.save();
       return JSON.parse(localStorage.getItem(key));
@@ -204,8 +213,7 @@ try {
   }
   // A cold save points into a resident lake tile, but the full local collision search is underwater.
   const oldLakeSave = {...carriedData,x:-266,z:1325,floor:35.2};
-  await page.addInitScript(({key,save}) => localStorage.setItem(key,JSON.stringify(save)),
-    {key:carriedSave.key,save:oldLakeSave});
+  await page.evaluate(save => sessionStorage.setItem('replica-spawn-fixture',JSON.stringify(save)),oldLakeSave);
   await page.reload({waitUntil:'domcontentloaded'});
   await page.locator('[data-action=continue]').click();
   await page.waitForFunction(() => window.__game.debug().screen === 'playing');
