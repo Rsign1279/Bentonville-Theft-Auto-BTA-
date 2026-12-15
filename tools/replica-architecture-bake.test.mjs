@@ -44,10 +44,12 @@ test('individually fitted architecture kits require the original survey key and 
 
 test('Crystal fringe arcades emit shoulder-cut glazing behind the exact source plane',()=>{
   const positions=[-5,40.9,0, 5,40.9,0, 5,54.6,0, -5,54.6,0];
+  const northFacing=[0,2,1,0,3,2];
   const target={...site,id:6209,key:'w1287526111',kind:'generic',type:'yes',area:4229.002,
-    base:40.9,eave:48.03,top:60.6,door:[0,42.2,0],normal:[0,1]};
+    base:40.9,eave:48.03,top:60.6,door:[0,42.2,0],normal:[0,-1],
+    rings:[[[-5,0],[5,0],[5,9],[-5,9],[-5,0]]]};
   const {batch,sourceNodes}=buildArchitectureGeometry(source('buildings','Facade and footing'),
-    i=>i?face:positions,indexBuildingSurvey([target]),false);
+    i=>i?northFacing:positions,indexBuildingSurvey([target]),false);
   assert.deepEqual(sourceNodes,[0]);
   assert.ok(batch.kitSites.has(target.id)&&batch.kitFaces>42);
   const glass=[];
@@ -56,11 +58,29 @@ test('Crystal fringe arcades emit shoulder-cut glazing behind the exact source p
     for(let i=0;i<position.length;i+=3)glass.push(position.slice(i,i+3).map((value,axis)=>value+origin[axis]));
     for(const surface of surfaces.values())for(let i=0;i<surface.position.length;i+=3){
       const [x,y,z]=surface.position.slice(i,i+3).map((value,axis)=>value+origin[axis]);
-      assert.ok(x>=-5&&x<=5&&y>=40.9&&y<=54.6&&z<=.00001&&z>=-.22);
+      assert.ok(x>=-5&&x<=5&&y>=40.9&&y<=54.6&&z>=-.00001&&z<=.22);
     }
   }
   assert.ok(glass.length>45&&glass.length%6===0,'each pane has two actual shoulder cuts');
-  assert.ok(glass.every(([x,y,z])=>z<-.19&&(Math.abs(x)>.99||y>44.88)),'the recessed glass clears the surveyed entry');
+  assert.ok(glass.every(([x,y,z])=>z>.19&&(Math.abs(x)>.99||y>44.88)),'the recessed glass clears the surveyed entry');
+});
+
+test('the curved Crystal fringe frontage cannot consume the neighboring garage geometry allowance',()=>{
+  const positions=[],indices=[];
+  const addNorthWall=(x,w,z)=>{
+    const at=positions.length/3;
+    positions.push(x,40.9,z, x+w,40.9,z, x+w,66.9,z, x,66.9,z);
+    indices.push(...[0,2,1,0,3,2].map(i=>i+at));
+  };
+  for(let i=0;i<6;i++)addNorthWall(1287,82,-1710+i*8);
+  addNorthWall(1487,94,-1794);
+  const curve={...site,id:6209,key:'w1287526111',kind:'generic',base:40.9,door:[0,0,0]};
+  const garage={...site,id:6214,key:'w1287526121',kind:'garage',base:40.07,door:[0,0,0]};
+  const {batch}=buildArchitectureGeometry(source('buildings','Facade and footing'),
+    i=>i?indices:positions,center=>center.x<1400?curve:garage,false);
+  assert.ok(batch.primaryFaces.get(curve.id)>=4650);
+  assert.ok(batch.primaryFaces.get(garage.id)>700);
+  assert.deepEqual([...batch.kitWallSites],[curve.id,garage.id]);
 });
 
 test('near replacement uses real window jamb depth entirely inside the original wall and leaves the surveyed door clear',()=>{

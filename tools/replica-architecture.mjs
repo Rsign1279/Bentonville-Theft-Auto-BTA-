@@ -137,7 +137,7 @@ export class ArchitectureGeometry {
     this.far=far;this.cells=new Map();
     this.sourceFaces=0;this.glazed=0;this.protectedFaces=0;this.retainedFaces=0;
     this.families=new Map();this.sites=new Set();this.roofWells=new Set();this.kitSites=new Set();
-    this.kitWallSites=new Set();this.profileSites=new Set();
+    this.kitWallSites=new Set();this.profileSites=new Set();this.primaryFaces=new Map();
     this.faces=0;this.maximumAdds=far?9000:31500;
     this.extraFaces=0;
     this.kitFaces=0;
@@ -214,6 +214,13 @@ function hatch(batch,wall,plan,site,far) {
   const authored=plan.kit;
   const kit=authored??(far?undefined:ordinaryArchitectureProfile(site,plan.form));
   if(width<(authored?1.85:2.18)||site?.protected||(authored?batch.kitFaces>8200:batch.extraFaces>batch.maximumAdds))return false;
+  if(!far&&authored?.primaryFaces) {
+    // These two neighboring blocks share one budget. Reserve each documented
+    // public elevation separately so a large back wall cannot starve its neighbor.
+    const faces=batch.primaryFaces.get(authored.id)??0;
+    if((normal.x>-.34&&normal.z>-.34)||center.z<(authored.primaryMinZ??-Infinity)||
+      faces>=authored.primaryFaces)return false;
+  }
   if(kit&&!authored)batch.profileSites.add(site.id);
   const beforeKit=batch.faces;
   const position=(x,y,d=0)=>p(center.x+tangent.x*x+normal.x*d,y,center.z+tangent.z*x+normal.z*d);
@@ -331,8 +338,10 @@ function hatch(batch,wall,plan,site,far) {
     if(!authored)batch.extraFaces+=batch.faces-before-2;
   }
   if(authored){
-    batch.kitFaces+=batch.faces-beforeKit;
+    const faces=batch.faces-beforeKit;
+    batch.kitFaces+=faces;
     batch.kitWallSites.add(authored.id);
+    if(!far&&authored.primaryFaces)batch.primaryFaces.set(authored.id,(batch.primaryFaces.get(authored.id)??0)+faces);
   }
   else if(capSize>.06)batch.extraFaces+=6;
   return true;
