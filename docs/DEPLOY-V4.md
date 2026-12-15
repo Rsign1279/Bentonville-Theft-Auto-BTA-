@@ -24,9 +24,9 @@ so players see a friendly "turned off" message instead of a version error.
 
 ## Prerequisites
 
-- Node.js 20+ and npm; the repository checked out on the commit being released.
+- Node.js 22.12+ and npm (wrangler 4.171.0 requires it); the repository checked out on the commit being released.
 - A Cloudflare account that already hosts this Worker (name `bta-6ix-online`). First-time setup is
-  in [HOSTING.md section 6](HOSTING.md) (steps 1 to 9): create the D1 database, paste its
+  in [HOSTING.md section 7](HOSTING.md) (going-live steps 1 to 9): create the D1 database, paste its
   `database_id` into `server/wrangler.toml`, set `PROFILE_SECRET`, set `ALLOWED_ORIGINS`.
 - `server/wrangler.toml` is checked in with `database_id = "00000000-0000-0000-0000-000000000000"`
   and `ALLOWED_ORIGINS = ""` as placeholders. **For the deploy, edit your local copy** to the real

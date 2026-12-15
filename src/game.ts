@@ -129,7 +129,7 @@ const graphics=graphicsDefaults(renderer.getContext());
 // Round seven: High/Ultra may load .ktx2 file textures; decided before the world builds its foliage.
 setCompressedTextures(renderer,realismBudget(graphics.preset,graphics.software,graphics.legacyQuery),import.meta.env.BASE_URL);
 const parameters=new URLSearchParams(location.search);
-const replicaMode=parameters.get('map')==='replica';
+const replicaMode=window.__btaWorld?window.__btaWorld.map==='replica':parameters.get('map')?.toLowerCase()==='replica';
 // True when the replica was picked by the default-world rule (not by the URL): a load failure then falls back to the original map.
 const autoReplica=replicaMode&&window.__btaWorld?.explicit===false;
 const fallBackToOriginal=()=>{try{location.replace(originalMapUrl(location.href))}catch{}};
@@ -3052,6 +3052,7 @@ physicsReady.then(async ready=>{
   worldMotion=new WorldMotion(ready.queryWorld);
   if(replica){
     await replica.open(ready,new URL('replica/v1/manifest.json',new URL(import.meta.env.BASE_URL,document.baseURI)));
+    if(autoReplica)ui.toast('Playing in the Bentonville replica. Switch worlds in Settings.');
     const stream=replica.stream!;
     if(stream.manifest.id!==REPLICA_ONLINE_MAP)throw new Error(`Unexpected replica revision ${stream.manifest.id}`);
     const assetBase=new URL('replica/v1/',new URL(import.meta.env.BASE_URL,document.baseURI));

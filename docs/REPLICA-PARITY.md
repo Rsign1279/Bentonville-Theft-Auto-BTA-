@@ -2,7 +2,7 @@
 
 The replica (`?map=replica`) is the default world whenever the verified package is staged and loadable ([world choice](#default-world)). This table lists each main-map system and its status in replica mode. **works** = present and proven by a test or verifier named in the evidence column that was run in pass 8; **fixed** = broken or mis-anchored on the replica and repaired in this pass (test added); **blocked** = cannot be done, with the reason.
 
-**Totals (rows below): 164; works 128, fixed 34, blocked 2 (replica ambient guest puppets and co-op Detour end to end: wire-level tests pass, no replica browser proof).** Rows that say "unverified in browser" have node-level proof only.
+**Totals (166 rows): works 130, fixed 34, blocked 2** (blocked: replica ambient guest puppets and co-op Detour end to end: wire-level tests pass, no replica browser proof; a row with mixed status counts as blocked, then fixed). Rows that say "unverified in browser" have node-level proof only.
 
 ## Default world
 | system | main-map status | replica status | evidence | notes |
@@ -12,7 +12,7 @@ The replica (`?map=replica`) is the default world whenever the verified package 
 
 ## Missions, story, characters, jobs, races, anchors
 
-Scope: missions and story. "works" means a node test or verifier that was actually run in this pass proves it. Browser verifiers (`verify-replica-*.mjs`) were not run here and are cited only as additional coverage. Rendering/AI behaviour of characters in a live browser is not proven by these node tests.
+Scope: missions and story. "works" means a node test or verifier that was actually run in this pass proves it. Browser verifiers are cited where they were run in the final pass 8 verification (see PR body). Rendering/AI behaviour of characters in a live browser is not proven by these node tests.
 
 | system | main-map status | replica status | evidence | notes |
 |---|---|---|---|---|
@@ -170,7 +170,7 @@ Counts: 25 rows; 1 fixed in src (pursuit extent), 1 verifier hardened, 0 blocked
 | Crime + wanted stars | works | works | tools/verify-replica-street-input.mjs (blaster pulse raises 1 star) | See pursuit row for the bounds fix. |
 | Glow blaster + knockout ragdoll | works | works | tools/verify-replica-street-input.mjs, tools/ragdoll.test.mjs, tools/breakaway.test.mjs | |
 | Tackle (shove): knocked down, dazed, rises unhurt | works | works | tools/replica-world-systems.test.mjs ("a tackled replica walker...") | Walker goes fully down, is dazed, then stun/fall/dizzy clear and height is unchanged. No code change. |
-| Phone | works | works | tools/phone.selftest.ts (typecheck), save key is per map in game.ts | Replica has its own save key; unverified in browser. |
+| Phone | works | works | src/systems/phone.selftest.ts (typecheck), save key is per map in game.ts | Replica has its own save key; unverified in browser. |
 | Radio | works | works | tools/hud-radio-controls.test.mjs | Map-agnostic audio; unverified in replica browser. |
 | Weather / day-night | works | works | tools/regional-weather.test.mjs, tools/replica-lighting.test.mjs | Replica uses its own sky/solar arc and radiance. |
 | Online peers | works | works | tools/online-replica.test.mjs, tools/verify-replica-online.mjs (not re-run) | |

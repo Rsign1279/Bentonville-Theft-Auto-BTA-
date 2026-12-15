@@ -1,12 +1,8 @@
 import {chooseWorld} from './worldChoice';
 
-// Entry: pick the world first, then load the (large) game module, which reads the final URL.
+// Entry: pick the world first, then load the (large) game module, which reads window.__btaWorld.
+// The URL is left alone, so a reload re-runs the check and can still fall back to the original map.
 void chooseWorld(location.search, import.meta.env.BASE_URL).then(choice => {
   window.__btaWorld = choice;
-  if (choice.map === 'replica' && !choice.explicit) {
-    const next = new URL(location.href);
-    next.searchParams.set('map', 'replica');
-    history.replaceState(history.state, '', next);
-  }
   return import('./game');
 });

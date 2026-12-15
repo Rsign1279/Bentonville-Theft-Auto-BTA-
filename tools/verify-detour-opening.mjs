@@ -34,6 +34,8 @@ async function shot(page, name) {
 async function visit(path = '/', { blockRecordings = false } = {}) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 })
   if (blockRecordings) await page.route('**/voices/*.mp3', route => route.abort())
+  // The public build has no replica archive, so the bare address plays the original map; simulate that.
+  await page.route('**/replica/v1/manifest.json', route => route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }))
   page.setDefaultTimeout(45_000)
   const observer = observe(page)
   const webSockets = []
