@@ -1,5 +1,6 @@
 import type {Scene} from 'three'
 import {ReplicaStreetDressing} from './replicaStreetDressing'
+import type {ParkedGround} from './replicaParked'
 import type {RemasterVehiclePhysics} from '../entities/remasterVehiclePhysics'
 import type {BentonvilleStream, Navigation, Road, Sidewalk, Tile, XZ} from './BentonvilleStream'
 import {nearestStreetProp, StreetMischiefView, type StreetProp, type StreetPropKind} from './streetMischiefView'
@@ -197,7 +198,7 @@ export class ReplicaStreetNetwork {
 
   get props() {return this.shown}
 
-  nearbyParked(x:number,y:number,z:number,rangeSquared:number){
+  nearbyParked(x:number,y:ParkedGround,z:number,rangeSquared:number){
     return this.dressing?.nearbyParked(x,y,z,rangeSquared);
   }
 

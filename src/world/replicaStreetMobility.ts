@@ -131,10 +131,14 @@ type TwoWheelWorld = {
 }
 
 const vergeOffsets = [[0, 0], [-1.55, 0], [0, -1.55], [1.55, 0], [0, 1.55]] as const
+const wheelRange = 80
+const wheelFocusTravel = 32
 
 export class ReplicaTwoWheelFleet {
   readonly vehicles = replicaWheelStops.map(stop => new Vehicle(stop.id))
   private readonly suppressed = new Set<number>()
+  private quietX = Infinity
+  private quietZ = Infinity
   private readonly riders = replicaWheelStops.map(stop => {
     if (!stop.rider) return undefined
     const rider = new Ped(stop.id % 7)
@@ -147,14 +151,19 @@ export class ReplicaTwoWheelFleet {
   }
 
   refresh(world: TwoWheelWorld, x: number, z: number) {
-    replicaWheelStops.forEach((stop, index) => {
+    if ((x - this.quietX) ** 2 + (z - this.quietZ) ** 2 < wheelFocusTravel ** 2) return
+    let stopInReach = false
+    for (let index = 0; index < replicaWheelStops.length; index++) {
+      const stop = replicaWheelStops[index]
       const vehicle = this.vehicles[index]
-      if (this.suppressed.has(stop.id) || vehicle.takenFromStreet || vehicle.stealReserved || vehicle.occupied) return
-      if ((stop.x - x) ** 2 + (stop.z - z) ** 2 > 80 ** 2 || !world.collisionReady(stop.x, stop.z)) {
+      const range = (stop.x - x) ** 2 + (stop.z - z) ** 2
+      stopInReach ||= range <= (wheelRange + wheelFocusTravel) ** 2
+      if (this.suppressed.has(stop.id) || vehicle.takenFromStreet || vehicle.stealReserved || vehicle.occupied) continue
+      if (range > wheelRange ** 2 || !world.collisionReady(stop.x, stop.z)) {
         vehicle.active = false
-        return
+        continue
       }
-      if (vehicle.active) return
+      if (vehicle.active) continue
       for (const [offsetX, offsetZ] of vergeOffsets) {
         const x = stop.x + offsetX, z = stop.z + offsetZ
         const y = world.groundAt(x, z)
@@ -169,7 +178,11 @@ export class ReplicaTwoWheelFleet {
         vehicle.traffic = stop.rider
         break
       }
-    })
+    }
+    if (!stopInReach) {
+      this.quietX = x
+      this.quietZ = z
+    }
   }
 
   drawRiders(models: Models, visible: (x: number, z: number) => boolean) {

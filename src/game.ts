@@ -746,8 +746,13 @@ function solveOutdoorWalk(){
   const fromX=player.previousX,fromZ=player.previousZ;
   const base=city.walkableHeight(fromX,fromZ,footCeiling);
   const fromY=base+player.previousJumpHeight;
-  if(replica&&!replica.hasGroundAt(player.x,player.z,base+.65+player.previousJumpHeight))return {x:fromX,z:fromZ};
-  const endGround=city.walkableHeight(player.x,player.z,base+.31+player.previousJumpHeight);
+  const destinationCeiling=base+.31+player.previousJumpHeight, highCeiling=base+.65+player.previousJumpHeight;
+  const destinationGround=replica?.groundAt(player.x,player.z,destinationCeiling);
+  // A lower hit already proves the destination is loaded on an ordinary step.
+  // Keep the wider query for gaps and ledges above the lower probe.
+  if(replica&&(destinationGround===undefined||destinationGround<highCeiling-500)&&
+    !replica.hasGroundAt(player.x,player.z,highCeiling))return {x:fromX,z:fromZ};
+  const endGround=destinationGround??city.walkableHeight(player.x,player.z,destinationCeiling);
   const requestedY=Math.max(endGround,base-.22)+player.y;
   let move=worldMotion.moveActor(fromX,fromY,fromZ,player.x,requestedY,player.z,traffic.cars);
   if(move.blocked&&player.previousJumpHeight<.022&&player.y<.05){
@@ -767,12 +772,16 @@ function solveOutdoorWalk(){
     }
   }
   footCeiling=move.y+.10;
-  const ground=city.walkableHeight(move.x,move.z,footCeiling);
+  const sameSupport=destinationGround!==undefined&&move.x===player.x&&move.z===player.z&&
+    footCeiling<=destinationCeiling&&footCeiling>=destinationGround;
+  const ground=sameSupport?destinationGround:city.walkableHeight(move.x,move.z,footCeiling);
   const jump=Math.max(0,move.y-ground);
   if(jump<.022||move.blocked&&requestedY>move.y+.024&&player.vy>0)player.stopVerticalMotion(jump<.022?0:jump);
   else player.y=jump;
   return move;
 }
+
+const canPushReplicaWalker=(v:Vehicle)=>Math.abs(v.bodyHeight-city.walkableHeight(player.x,player.z,footCeiling))<=1.02;
 
 function driveableFraction(vehicle:Vehicle,fromX:number,fromZ:number,toX:number,toZ:number,toYaw=vehicle.yaw,
   support?:number,supportCeiling?:number){
@@ -1516,9 +1525,9 @@ function canStartReplicaTheft(){
   return !!replica&&hasSession&&!car&&!raceReturn&&!activities.active&&!insideRoom()&&!safeZones.active&&
     !detour?.lead&&!training.active&&!busRide&&!water.mode&&!air.mode&&player.y<.15&&streetAllowed(player.x,player.z);
 }
-function nearbyBakedParked(){
-  if(!replicaParked||!canStartReplicaTheft())return;
-  const parked=replicaParked.nearby(player.x,city.walkableHeight(player.x,player.z,footCeiling),player.z);
+function nearbyBakedParked(allowed=canStartReplicaTheft()){
+  if(!replicaParked||!allowed)return;
+  const parked=replicaParked.nearby(player.x,()=>city.walkableHeight(player.x,player.z,footCeiling),player.z);
   if(!parked||!streetAllowed(parked.x,parked.z))return;
   const dx=parked.x-player.x,dz=parked.z-player.z,range=Math.hypot(dx,dz);
   const reach=Math.max(0,(range-1.2)/Math.max(.01,range));
@@ -1564,7 +1573,7 @@ function tryReplicaTheft(){
   if(!canStartReplicaTheft())return false;
   replicaShuttles?.refresh(regionalLife,weather.hour,player.x,player.z,0);
   const local=traffic.findStreetTake(player.x,player.z,v=>!v.airborne&&streetAllowed(v.x,v.z),theftStand,theftLeg);
-  const parked=nearbyBakedParked();
+  const parked=nearbyBakedParked(true);
   const onlineTarget=online?.nearbyTheft(player.x,player.z,4.85,p=>streetAllowed(p.x,p.z));
   if(!local&&!parked&&!onlineTarget)return false;
   const distance=(p:{x:number;z:number})=>(p.x-player.x)**2+(p.z-player.z)**2;
@@ -2527,7 +2536,7 @@ function tick(dt:number){
         Math.hypot(player.x-player.previousX,player.z-player.previousZ)>.004&&enterWater(player.x,player.z,viewYaw,''))return;
       let pushed=false;
       for(const v of traffic.cars){
-        if(!v.active||replica&&(v.airborne||v.kind==='Plane'||Math.abs(v.bodyHeight-city.walkableHeight(player.x,player.z,footCeiling))>1.02)||!player.contactVehicle(v))continue;
+        if(!v.active||replica&&(v.airborne||v.kind==='Plane')||!player.contactVehicle(v,replica?canPushReplicaWalker:undefined))continue;
         pushed=true;
         if(Math.abs(v.speed)>6){impactCues.playerHit(v);player.applyDamage(Math.abs(v.speed)*.35);v.speed*=.65}
       }
@@ -2671,7 +2680,7 @@ function refreshHud(){
   hud.objective=activities.objective||'Explore Bentonville';const seat=!car&&!insideRoom()&&
     traffic.approach(player.x,player.z,canTake&&((v:Vehicle)=>streetClear(player.x,player.z,v.x,v.z)));
   const near=seat&&seat.vehicle;
-  const parked=near?undefined:nearbyBakedParked();
+  const parked=near?undefined:nearbyBakedParked(canTake);
   const parkedPrompt=parked?(parkedLockFor(parked.id)==='locked'?'Open locked ':'Take parked ')+parkedModelFor(parked):undefined;
   const remotePrompt=!near&&!parked&&canTake&&online?.nearbyTheft(player.x,player.z,4.85)?'Open driver door':undefined;
   hud.controller=input.pad.scheme==='controller';

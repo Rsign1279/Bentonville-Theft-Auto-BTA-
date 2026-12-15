@@ -23,8 +23,9 @@ export type ParkedActor = {
   readonly slices:readonly ParkedSlice[];
 };
 type Lease = {vehicle:Vehicle;source:ParkedActor|null};
+export type ParkedGround = number | (()=>number);
 type Decoration = {
-  nearbyParked(x:number,y:number,z:number,rangeSquared:number):ParkedAppearance|undefined;
+  nearbyParked(x:number,y:ParkedGround,z:number,rangeSquared:number):ParkedAppearance|undefined;
   findParked(id:number):ParkedAppearance|undefined;
   setParkedRemoved(ids:ReadonlySet<number>):void;
 };
@@ -93,20 +94,22 @@ export class ReplicaParkedFleet {
     }catch{return false;}
   }
 
-  nearby(x:number,y:number,z:number){
+  nearby(x:number,y:ParkedGround,z:number){
     const stream=this.stream;
     const range=3.25;
+    let floor:number|undefined;
+    const ground=()=>typeof y==='number'?y:(floor??=y());
     let closest=range*range, selected:ParkedActor|undefined;
     if(stream)for(let a=cell(x-range);a<=cell(x+range);a++)for(let b=cell(z-range);b<=cell(z+range);b++){
       for(const car of this.buckets.get(key(a,b))??[]){
-        if(this.taken.has(car.id)||Math.abs(y-car.y)>1.55)continue;
+        if(this.taken.has(car.id))continue;
         const distance=(x-car.x)**2+(z-car.z)**2;
-        if(distance>=closest||!stream.parkedReady(car.slices))continue;
+        if(distance>=closest||!stream.parkedReady(car.slices)||Math.abs(ground()-car.y)>1.55)continue;
         closest=distance;selected=car;
       }
     }
     for(const decoration of this.decorations){
-      const decorated=decoration.nearbyParked(x,y,z,closest);
+      const decorated=decoration.nearbyParked(x,ground,z,closest);
       if(!decorated)continue;
       closest=(x-decorated.x)**2+(z-decorated.z)**2;
       selected=asActor(decorated);

@@ -73,6 +73,12 @@ try{
     assert.ok(stream.parkedReady(car.slices),`Original mesh mapping for parked car ${id}`);
     const candidate=fleet.nearby(car.x,car.y,car.z);
     assert.equal(candidate?.id,id);
+    let groundQueries=0;
+    const readGround=()=>{groundQueries++;return car.y;};
+    assert.equal(fleet.nearby(100_000,readGround,100_000),undefined);
+    assert.equal(groundQueries,0,'A far-away lookup does not cast a support ray');
+    assert.equal(fleet.nearby(car.x,readGround,car.z)?.id,id);
+    assert.equal(groundQueries,1,'A candidate reads the floor at most once');
     assert.ok(roof(car),`Parked car ${id} initially blocks its roof ray`);
     const before=car.slices.map(({tile})=>stream.tiles.get(tile)?.colliders.get('fixtures'));
     assert.equal(artworkContains(car),false,'Auto Low keeps the archive draw ranges');

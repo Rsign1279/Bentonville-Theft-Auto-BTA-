@@ -153,9 +153,9 @@ export class Player extends Ped {
     this.y=this.vy=0;
   }
 
-  contactVehicle(v:Vehicle) {
+  contactVehicle(v:Vehicle,canPush?:(v:Vehicle)=>boolean) {
     const dx=this.x-v.x,dz=this.z-v.z;
-    if(Math.abs(dx)>2.85||Math.abs(dz)>2.85) return false;
+    if(Math.abs(dx)>2.85||Math.abs(dz)>2.85||canPush&&!canPush(v)) return false;
     const cs=Math.cos(v.yaw),sn=Math.sin(v.yaw);
     const localX=dx*cs-dz*sn,localZ=dx*sn+dz*cs;
     if(!circleBox(localX,localZ,RADIUS,v.radius,v.kind==='Bike'?1.02:2.168,this.contact)) return false;

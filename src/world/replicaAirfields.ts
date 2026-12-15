@@ -36,10 +36,15 @@ export const replicaAirfields: readonly Airfield[] = [
 type AircraftSlot = { vehicle: Vehicle; stand: Stand; placed: boolean; taxiDistance: number; taxiDelay: number };
 const clearance = .055;
 const maximumTaxiSpeed = 1.55;
+const standRange = 850;
+const focusTravel = 64;
 
 export class ReplicaAircraftFleet {
   private readonly slots: AircraftSlot[];
-  private readonly pilots: AircraftSlot[];
+  private readonly nearbyStands: AircraftSlot[] = [];
+  private readonly activePilots = new Set<AircraftSlot>();
+  private focusX = Infinity;
+  private focusZ = Infinity;
   private readonly from:FlightPose={x:0,y:0,z:0,yaw:0,pitch:0,roll:0};
   private readonly next:FlightPose={x:0,y:0,z:0,yaw:0,pitch:0,roll:0};
 
@@ -49,7 +54,6 @@ export class ReplicaAircraftFleet {
       vehicle.kind = 'Plane';
       return { vehicle, stand, placed: false, taxiDistance: 0, taxiDelay: 0 };
     });
-    this.pilots=this.slots.filter(slot=>slot.stand[5]!==undefined);
     traffic.push(...this.slots.map(slot => slot.vehicle));
   }
 
@@ -63,6 +67,7 @@ export class ReplicaAircraftFleet {
     vehicle.active=vehicle.traffic=vehicle.occupied=vehicle.airborne=false;
     vehicle.speed=vehicle.vx=vehicle.vz=0;
     slot.placed=true;
+    this.activePilots.delete(slot);
     return true;
   }
 
@@ -72,6 +77,7 @@ export class ReplicaAircraftFleet {
   }
 
   reset() {
+    this.activePilots.clear();
     for (const slot of this.slots) {
       slot.vehicle.active = slot.vehicle.traffic = slot.vehicle.occupied = slot.vehicle.airborne = false;
       slot.placed = false;
@@ -80,27 +86,39 @@ export class ReplicaAircraftFleet {
 
   /** Only install stands against resident collision. Moved planes stay moved. */
   refresh(world: FlightWorld, focus?:Readonly<{x:number;z:number}>) {
-    for (const slot of this.slots) {
+    if (focus && (focus.x-this.focusX)**2+(focus.z-this.focusZ)**2>=focusTravel**2) {
+      this.focusX=focus.x;this.focusZ=focus.z;
+      this.nearbyStands.length=0;
+      for (const slot of this.slots) {
+        const [x,z]=slot.stand;
+        // The extra reach guarantees the same candidates until we refresh the list.
+        if ((x-focus.x)**2+(z-focus.z)**2<=(standRange+focusTravel)**2) this.nearbyStands.push(slot);
+      }
+    }
+    for (const slot of focus ? this.nearbyStands : this.slots) {
       if (slot.placed) continue;
       const [x,z,yaw,,color,pilotTaxi]=slot.stand;
       // Every stand within the aircraft draw distance still becomes physical.
-      if(focus&&(x-focus.x)**2+(z-focus.z)**2>850**2)continue;
+      if(focus&&(x-focus.x)**2+(z-focus.z)**2>standRange**2)continue;
       const aircraft=this.place(slot,x,z,yaw,color,world);
       if(aircraft&&pilotTaxi){
         aircraft.traffic=true;
         aircraft.streetOccupants=1;
         slot.taxiDistance=pilotTaxi;
         slot.taxiDelay=1.05;
+        this.activePilots.add(slot);
       }
     }
   }
 
   /** Pilots roll a short surveyed apron lead at walking speed and wait at its end. */
   taxi(dt:number,world:FlightWorld,focus:Readonly<{x:number;z:number}>,reserved?:(vehicle:Vehicle)=>boolean){
-    for(const slot of this.pilots){
+    if(!this.activePilots.size)return;
+    for(const slot of this.activePilots){
       const {vehicle}=slot;
-      if(!vehicle.active||!vehicle.traffic||vehicle.occupied||vehicle.takenFromStreet||vehicle.stealReserved||
-        reserved?.(vehicle)||slot.taxiDistance<=0)continue;
+      if(vehicle.takenFromStreet||slot.taxiDistance<=0){this.activePilots.delete(slot);continue}
+      if(!vehicle.active||!vehicle.traffic||vehicle.occupied||vehicle.stealReserved||
+        reserved?.(vehicle))continue;
       if((vehicle.x-focus.x)**2+(vehicle.z-focus.z)**2>42**2){
         vehicle.speed=vehicle.vx=vehicle.vz=0;
         continue;

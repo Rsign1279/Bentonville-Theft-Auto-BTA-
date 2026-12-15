@@ -12,6 +12,7 @@ import {replicaApronGeometry,replicaStreetAprons} from './replicaStreetAprons'
 import {marketVehicleLength,marketVehicleWidth,replicaMarketParking,
   replicaMarketFrontage,replicaMarketFrontageMesh} from './replicaMarketParking'
 import {ReplicaParkedArtwork,type ParkedAppearance} from './replicaParkedArtwork'
+import type {ParkedGround} from './replicaParked'
 import {replicaPublicRealm,replicaPublicRealmMesh,replicaPublicRealms,replicaPublicVehicleFootprint} from './replicaPublicRealm'
 import {lotCarFootprint,nearbyParkingPlans,placeLotVehicles,pocketParkingMarkings} from './replicaLotParking'
 import {replicaNightLighting} from './replicaLighting'
@@ -541,12 +542,11 @@ export class ReplicaStreetDressing {
     for(const {parking} of this.lotBlocks.values())if(parking)yield parking;
   }
 
-  nearbyParked(x:number,y:number,z:number,rangeSquared:number){
+  nearbyParked(x:number,y:ParkedGround,z:number,rangeSquared:number){
     let selected:ParkedAppearance|undefined;
     for(const {actors} of this.parkingArtwork())for(const actor of actors){
-      if(this.parkedRemoved.has(actor.id)||Math.abs(actor.y-y)>1.55)continue;
       const squared=(actor.x-x)**2+(actor.z-z)**2;
-      if(squared>=rangeSquared)continue;
+      if(squared>=rangeSquared||this.parkedRemoved.has(actor.id)||Math.abs(actor.y-(typeof y==='number'?y:y()))>1.55)continue;
       selected=actor;
       rangeSquared=squared;
     }

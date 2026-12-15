@@ -28,6 +28,26 @@ const advance = (flight, vehicle, input, frames, world = ground) => {
   return landed;
 };
 
+test('a cached aircraft focus notices a new stand immediately and restores a released apron claim', () => {
+  const traffic = [], fleet = new ReplicaAircraftFleet(traffic);
+  const [x, z, , id] = replicaAirfields[0].stands[0];
+  let serviced = false;
+  const world = { ...ground, loaded: (xx, zz) => { if (xx === x && zz === z) serviced = true; return true; } };
+  fleet.refresh(world, {x: x - 862, z});
+  assert.equal(serviced, false);
+  fleet.refresh(world, {x: x - 849, z});
+  assert.equal(serviced, true);
+  const plane = fleet.find(id);
+  assert.equal(plane.active, true);
+  fleet.suppress(id);
+  fleet.refresh(world, {x: x - 849, z});
+  assert.equal(plane.active, false);
+  fleet.releaseSuppressed(id);
+  fleet.refresh(world, {x: x - 849, z});
+  assert.equal(fleet.find(id), plane);
+  assert.equal(plane.active, true);
+});
+
 test('an airplane starts parked, responds to throttle in one tick, takes off, banks, and lands', () => {
   const plane = new Vehicle(0).place('Plane', 0, 0, 0);
   const flight = new VehicleFlight();

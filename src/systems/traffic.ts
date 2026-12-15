@@ -347,8 +347,8 @@ export class Traffic {
       if(range>=nearest)continue;
       const taking=this.isStreetVehicle(vehicle)&&!vehicle.takenFromStreet;
       if(!taking&&range>=5.2**2)continue;
-      if(taking&&(!allowStreet||typeof allowStreet==='function'&&!allowStreet(vehicle)||
-        !(this.graph.replica?this.canApproachStreet(vehicle,range):this.atStreetSeat(vehicle,x,z))))continue;
+      if(taking&&(!allowStreet||!(this.graph.replica?this.canApproachStreet(vehicle,range):this.atStreetSeat(vehicle,x,z))||
+        typeof allowStreet==='function'&&!allowStreet(vehicle)))continue;
       nearest=range;
       best={vehicle,taking,label:this.seatLabel(vehicle,taking)};
     }

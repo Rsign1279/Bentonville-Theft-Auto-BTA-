@@ -3,6 +3,7 @@ import type {RemasterVehiclePhysics} from '../entities/remasterVehiclePhysics';
 import {xnaApron} from './replicaAirfields';
 import {xnaServiceVehicles} from './replicaAirfieldDetail';
 import {ReplicaParkedArtwork} from './replicaParkedArtwork';
+import type {ParkedGround} from './replicaParked';
 
 const up=new Vector3(0,1,0);
 const footprint={x:2.04,y:1.49,z:4.55};
@@ -20,12 +21,13 @@ export class ReplicaApronParking {
     root.add(this.artwork.root);
   }
 
-  nearbyParked(x:number,y:number,z:number,rangeSquared:number){
-    if((x-xnaApron.x)**2+(z-xnaApron.z)**2>235**2||Math.abs(y-xnaApron.surfaceY)>1.55)return;
+  nearbyParked(x:number,y:ParkedGround,z:number,rangeSquared:number){
+    if((x-xnaApron.x)**2+(z-xnaApron.z)**2>235**2)return;
     let selected;
     for(const actor of this.artwork.actors){
       const distance=(actor.x-x)**2+(actor.z-z)**2;
       if(this.removed.has(actor.id)||distance>=rangeSquared)continue;
+      if(Math.abs((typeof y==='number'?y:y())-xnaApron.surfaceY)>1.55)return;
       selected=actor;
       rangeSquared=distance;
     }

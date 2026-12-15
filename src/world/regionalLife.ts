@@ -181,12 +181,14 @@ export function activeShuttleRuns(hour: number, routePlan: Route = route, hoursP
   return shuttles
 }
 
-export function activeTransit(hour: number, routePlan:Route=route) {
+export function activeTransit(hour: number, routePlan:Route=route, removed?:ReadonlySet<number>, physical?:ReadonlySet<number>) {
   if (!Number.isFinite(hour)) return []
   const now = clockMinute(hour)
   const buses: Pose[] = []
   for (let start = firstRun; start <= lastRun; start += headway) {
-    if (now >= start && now < start + routePlan.totalMinutes) buses.push(routePose(now - start,routePlan))
+    if (now >= start && now < start + routePlan.totalMinutes && !removed?.has(start) && !physical?.has(start)) {
+      buses.push(routePose(now - start,routePlan))
+    }
   }
   return buses
 }
@@ -381,9 +383,7 @@ export class RegionalLife {
       const bounds=this.replica?this.replicaBounds:transitBounds
       if (route&&bounds&&x >= bounds.minX - reach && x <= bounds.maxX + reach &&
         z >= bounds.minZ - reach && z <= bounds.maxZ + reach) {
-        const poses = this.replica ?
-          activeShuttleRuns(hour,route,0).filter(run=>!this.physicalRuns.has(run.runStart)&&!this.removedRuns.has(run.runStart)) :
-          activeTransit(hour,route)
+        const poses = activeTransit(hour,route,this.removedRuns,this.physicalRuns)
         for (const pose of poses) if ((pose.x - x) ** 2 + (pose.z - z) ** 2 < reach ** 2) {
           const y=this.replica?this.replica.ground(pose.x,pose.z):0
           if(y!==undefined)this.place(this.buses,{...pose,y})
