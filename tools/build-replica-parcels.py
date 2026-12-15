@@ -35,15 +35,15 @@ MARKET_WAYS = {893401882, 1419275778, 1415918159}
 MARKET_MEADOW_WAYS = {164555780, 164555807, 1349647546, 896775994, 896775977, 1349647542}
 MARKET_DISTRICT = box(1290, -215, 1450, -21)
 DOWNTOWN_HARDSCAPE = box(515, -1040, 654, -892)
-# 12257/12258 use the wider walks authored in replicaStreetAprons.ts.
+# 4829, 12257 and 12258 use the wider walks authored in replicaStreetAprons.ts.
 # 12216 runs along the opposite surveyed curb; its road-side shoulder
 # extends past the navigation link's nominal 1.2 m walking width.
-DOWNTOWN_FRONTAGE_WIDTHS = {12257: (4.17, 1.15), 12258: (4.17, 1.15), 12216: (2.50, .60)}
+DOWNTOWN_FRONTAGE_WIDTHS = {4829: (4.15, 2.18), 12257: (4.17, 1.15), 12258: (4.17, 1.15), 12216: (2.50, .60)}
 REPLICA_RELEASE = 'bta6-1c53c2cf925054341eb0'
 EXCLUDED_LAYERS = {'landmarks', 'clarendon'}
-# The surveyed Northwest J front garden sits beside an existing authored sidewalk.
-# This footprint has no mapped driveway or parking across that lawn.
-PRESERVED_GARDEN_FRONTAGES = {'w1278304479'}
+# Preserve the surveyed lawns beside the authored Northwest J sidewalks.
+# These footprints have no mapped parking on the garden fronts.
+PRESERVED_GARDEN_FRONTAGES = {'w1278304479', 'w1278303749'}
 UNKNOWN_GRADES = {'wood', 'forest', 'scrub', 'water', 'wetland', 'farmland'}
 DESIGNED_KINDS = {'home', 'work', 'shop', 'cafe', 'workshop'}
 GROUND_COLORS = {

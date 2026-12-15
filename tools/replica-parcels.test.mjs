@@ -149,6 +149,7 @@ test('South Main frontage reserves the authored sidewalk aprons and opposite cur
   const points = [
     [555.54, -915.69], [555.80, -914.72], [556.45, -917.51],
     [569.01, -914.82], [568.56, -913.45], [568.17, -912.58],
+    [555.73, -962.63], [554.94, -968.39], [554.87, -971.02], [554.75, -972.35], [554.85, -973.59],
   ];
   for (const lod of ['near', 'far']) {
     const receipt = index.tiles['0_-1'][lod];
@@ -168,6 +169,7 @@ test('Northwest J frontage keeps the surveyed garden next to the authored sidewa
   const points = [
     [-813.04, -1182.05], [-812.38, -1182.08], [-812.04, -1183.13],
     [-814.19, -1184.55], [-813.78, -1185.65], [-811.50, -1183.42],
+    [-797.48, -1240.14], [-796.95, -1239.38], [-796.27, -1238.74], [-792.10, -1247.71], [-796.15, -1237.03],
   ];
   for (const lod of ['near', 'far']) {
     const bytes = await readFile(new URL(pathFor('-1_-1', lod), directory));
