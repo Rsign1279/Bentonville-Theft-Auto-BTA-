@@ -4,7 +4,7 @@ import test from 'node:test';
 import {fileURLToPath} from 'node:url';
 import {build} from 'esbuild';
 import {BufferGeometry, Float32BufferAttribute, Group, Matrix4, Mesh, MeshStandardMaterial,
-  PlaneGeometry, Scene, ShaderLib, Vector3} from 'three';
+  PerspectiveCamera, PlaneGeometry, Scene, ShaderLib, Vector3} from 'three';
 
 const entries = ['replicaStreetDressing','replicaStreetFurnitureArt','replicaStreetAprons','replicaMarketParking',
   'replicaPublicRealm','replicaCorridorFacades','replicaLighting'];
@@ -16,7 +16,7 @@ const {outputFiles:[bundle]} = await build({
     build.onResolve({filter:/^three(?:\/.*)?$/},({path})=>({path:import.meta.resolve(path),external:true}));
   }}],
 });
-const {replicaStreetDressingSites,ReplicaStreetDressing,replicaFurnitureGeometry,replicaDressingKinds,replicaApronGeometry,
+const {replicaStreetDressingSites,ReplicaStreetDressing,replicaFurnitureGeometry,replicaDressingKinds,replicaDressingSizes,replicaApronGeometry,
   replicaMarketParking,replicaMarketFrontage,marketVehicleWidth,marketVehicleLength,replicaPublicRealm,replicaPublicRealmMesh,
   buildReplicaCorridorFacades,replicaNightLighting,setReplicaNightLighting}=
   await import('data:text/javascript;base64,'+Buffer.from(bundle.contents).toString('base64'));
@@ -496,4 +496,52 @@ test('lamp glass responds to shared dusk from the existing batched mesh',async()
     setReplicaNightLighting(0);
     layout.dispose();
   }
+});
+
+test('Market plaza bike rack stays beside the bench and clear of the surveyed walk',async()=>{
+  const base=new URL('../public/replica/v1/',import.meta.url);
+  const manifest=JSON.parse(await readFile(new URL('manifest.json',base),'utf8'));
+  const tile=manifest.tiles.find(tile=>tile.id==='1_0');
+  const nav=JSON.parse(await readFile(new URL(tile.data,base),'utf8'));
+  const path=nav.sidewalks.find(path=>path.id===11159);
+  const sites=replicaStreetDressingSites(nav,manifest.origin,tile,manifest.size);
+  const rack=sites.find(site=>site.kind==='bikeStand'&&site.key.startsWith('p11159/'));
+  const seat=sites.find(site=>site.kind==='bench'&&site.key==='p11158/511');
+  assert.ok(rack?.featured&&rack.tier===2&&seat);
+  const [width,depth]=replicaDressingSizes.bikeStand;
+  const dx=path.b[0]-path.a[0],dz=path.b[1]-path.a[1],length=Math.hypot(dx,dz);
+  for(const u of [-width/2,width/2])for(const v of [-depth/2,depth/2]){
+    const x=rack.x+Math.cos(rack.yaw)*u+Math.sin(rack.yaw)*v;
+    const z=rack.z-Math.sin(rack.yaw)*u+Math.cos(rack.yaw)*v;
+    const across=Math.abs((x-path.a[0])*dz-(z-path.a[1])*dx)/length;
+    assert.ok(across>path.width/2+1.2,'the entire rack leaves the accessible path and shoulder open');
+  }
+  assert.ok(dist(rack,seat.x,seat.z)>2.55&&dist(rack,seat.x,seat.z)<4.15);
+  const scene=new Scene(),stream={manifest,tiles:new Map([[tile.id,{data:nav}]]),tileVersion:0};
+  const layout=new ReplicaStreetDressing(scene,stream,()=>43.65,()=>true);
+  const installed=new Set();
+  layout.attachCollisions({addStreetFixture(_size,p){installed.add(p);return p;},
+    removeStreetFixture(p){installed.delete(p);},refreshStreetFixtures(){}});
+  const eye=new PerspectiveCamera(59,16/9,.07,2400);
+  eye.position.set(1350,45.42,-20);
+  eye.lookAt(1417,45.1,-3);
+  eye.updateMatrixWorld();
+  const focus={x:1345.15,z:-21.23},camera={x:eye.position.x,y:eye.position.y,z:eye.position.z};
+  layout.update(focus,0,[],camera);
+  assert.ok(!installed.size);
+  layout.update(focus,2,[],camera);
+  assert.ok([...installed].some(point=>dist(point,rack.x,rack.z)<.01));
+  assert.ok([...installed].some(point=>dist(point,seat.x,seat.z)<.01));
+  const batch=scene.getObjectByName('Replica streetscape bikeStand');
+  const matrix=new Matrix4(),point=new Vector3();
+  const drawn=Array.from({length:batch.count},(_,i)=>{
+    batch.getMatrixAt(i,matrix);
+    return point.setFromMatrixPosition(matrix).clone();
+  }).find(point=>dist(point,rack.x,rack.z)<.01);
+  assert.ok(drawn);
+  drawn.y+=.55;
+  drawn.project(eye);
+  assert.ok(Math.abs(drawn.x)<.85&&Math.abs(drawn.y)<.85&&drawn.z<1,'the rack sits in the plaza foreground');
+  layout.dispose();
+  assert.ok(!installed.size);
 });

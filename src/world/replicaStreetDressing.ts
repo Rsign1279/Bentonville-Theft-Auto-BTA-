@@ -69,12 +69,21 @@ const publicGatherings:Readonly<Record<string,readonly (readonly [number,number,
     [11157,.88,-2.56,'wayfinding'],[11157,.62,-2.07,'bannerLamp'],[11157,.19,-2.52,'trailStation'],
     [11158,.18,-3.36,'bannerLamp'],[11158,.43,-3.78,'trailStation'],
     [11156,.56,-2.07,'bannerLamp'],[11555,.30,3.12,'wayfinding'],
-    [11153,.42,3.29,'trailStation'],[11151,.46,3.11,'bannerLamp']],
+    [11153,.42,3.29,'trailStation'],[11151,.46,3.11,'bannerLamp'],
+    // The Market cross path separates the cycle rack from through walking.
+    [11159,.58,2.70,'bikeStand']],
   '0_-2':[[15484,.65,2.85,'patioPlanter'],[15479,.76,-3.18,'patioPlanter'],
     [15479,.32,-2.1,'wayfinding'],[15484,.42,2.23,'wayfinding'],[15475,.55,-2.64,'trailStation']],
 }
 const pointKey = (x:number,z:number)=>`${x}:${z}`
 const squareDistance = (a:Point,b:Point)=>(a.x-b.x)**2+(a.z-b.z)**2
+const marketPlazaRack=(site:ReplicaDressingSite)=>site.kind==='bikeStand'&&site.key.startsWith('p11159/')
+function overlapsDressing(a:ReplicaDressingSite,b:ReplicaDressingSite){
+  // The rack and a bench fit side by side here with 0.45 m between their
+  // conservative footprint circles. Their exported sidewalk is checked separately.
+  const paired=a.kind==='bench'&&marketPlazaRack(b)||b.kind==='bench'&&marketPlazaRack(a)
+  return squareDistance(a,b)<(paired?2.55**2:minSeparationSquared)
+}
 
 function hash(value:number){
   let v=Math.imul(value^value>>>16,0x45d9f3b)
@@ -580,7 +589,7 @@ export class ReplicaStreetDressing {
     let extended=0
     for(const {site,distance} of candidates){
       if(site.extended?extended>=extendedPerTier[quality]:chosen.length>=layoutsPerTier[quality])continue
-      if(chosen.some(other=>squareDistance(site,other)<minSeparationSquared))continue
+      if(chosen.some(other=>overlapsDressing(site,other)))continue
       let existing=this.placed.get(site.key)
       if(!existing){
         // Do not spawn a solid prop on the actor after a graphics or tile change.
@@ -626,7 +635,7 @@ export class ReplicaStreetDressing {
     const dx=Math.cos(site.yaw)*width*.46,dz=-Math.sin(site.yaw)*width*.46
     const a={x:site.x+dx,z:site.z+dz},b={x:site.x-dx,z:site.z-dz}
     if(siteFurnishings.has(site.kind)||site.kind==='verge'||site.kind==='shrub'||site.kind==='marketbed'||site.kind==='hedge'||
-      site.kind==='stonePlanter'||site.kind==='yardBed'){
+      site.kind==='stonePlanter'||site.kind==='yardBed'||marketPlazaRack(site)){
       const bx=Math.sin(site.yaw)*depth*.44,bz=Math.cos(site.yaw)*depth*.44;
       const y=this.groundAt(site.x,site.z);
       return [a,b].every(p=>[-1,1].every(s=>{
