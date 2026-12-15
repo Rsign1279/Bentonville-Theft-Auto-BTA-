@@ -2,7 +2,7 @@
 
 Purpose: one list of every source dataset behind the Bentonville replica archive (`public/replica/v1/`), with what each source's public page says about license or terms. This is a record of what the pages state, not legal advice and not a grant of rights. Where a page states nothing, that is recorded as "nothing stated". Absence of a stated license is not permission.
 
-Inputs for this list: `/workspace/Bentonville-3d/SOURCES.md` (identical to `public/replica/v1/SOURCES.md`), its `docs/buildings.md`, `roads.md`, `elevation.md`, `forest.md`, `public/replica/v1/CREDITS.md` and `docs/REPLICA-PUBLIC-RELEASE.md`. Public pages were read on 2026-12-15 with a page fetch only. No GIS data, datasets or archives were downloaded for this review.
+Inputs for this list: `the Bentonville-3d `SOURCES.md` (copied at `public/replica/v1/SOURCES.md`)` (identical to `public/replica/v1/SOURCES.md`), its `docs/buildings.md`, `roads.md`, `elevation.md`, `forest.md`, `public/replica/v1/CREDITS.md` and `docs/REPLICA-PUBLIC-RELEASE.md`. Public pages were read on 2026-12-15 with a page fetch only. No GIS data, datasets or archives were downloaded for this review.
 
 Related status: `docs/REPLICA-PUBLIC-RELEASE.md` says public redistribution of the exact archive has not been established. This file does not change that.
 
@@ -17,8 +17,8 @@ Related status: `docs/REPLICA-PUBLIC-RELEASE.md` says public redistribution of t
 | 5 | ADOP 2023 imagery | Arkansas GIS Office | Free-of-restrictions statement (see below) | Permissive per item text |
 | 6 | Microsoft Global ML Building Footprints | Microsoft | CDLA Permissive 2.0 | Permissive, conditions apply |
 | 7 | OpenStreetMap via Geofabrik | OSM contributors / Geofabrik | ODbL 1.0 | Open, attribution and share-alike |
-| 8 | USDA NAIP | USDA FPAC / USGS National Map | "Public Domain with Attribution" (AWS registry) | Open with credit |
-| 9 | USGS 3DEP (lidar, DEM, ridge backdrop) | USGS | Public domain; no use restrictions | Open with credit requested |
+| 8 | USDA NAIP | USDA FPAC / USGS National Map | "Public Domain with Attribution" (AWS registry) | Open with credit (per the AWS registry page only; the usda.gov page was not readable) |
+| 9 | USGS 3DEP (lidar, DEM, ridge backdrop) | USGS | Public domain; no use restrictions | Open with credit (per the AWS registry page only; the usda.gov page was not readable) requested |
 | 10 | Meta and WRI Canopy Height Maps 2024 | Meta, World Resources Institute | CC BY 4.0 | Open with attribution |
 | 11 | Wikimedia Commons photographs (visual reference only) | Various authors | Per-file licenses | Not redistributed |
 | 12 | Software and fonts | Various | MIT, Apache-2.0, SIL OFL 1.1 | Notices must ship |

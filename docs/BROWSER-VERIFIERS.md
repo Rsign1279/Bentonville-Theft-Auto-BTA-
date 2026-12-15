@@ -24,7 +24,7 @@ Run on 2026-12-14 against the candidate build with Chromium SwiftShader (no GPU)
 | `tools/verify-replica-default.mjs` | 4 checks: bare URL streams the replica; `?map=original` forces the original; `?map=replica` forces the replica; a missing/invalid manifest falls back to the original |
 | `verify-replica-online` | 8 pass |
 | `verify-detour` / `verify-detour-opening` | 17 / 15 pass (opening verifier now simulates the public build by serving an empty manifest, so the bare address plays the original map) |
-| `verify-replica-street-input`, `-parked-input`, `-water`, `-interiors` | pass (shots in /workspace/bta-pass8-work/replica-world-shots, outside the repo) |
+| `verify-replica-street-input`, `-parked-input`, `-water`, `-interiors` | pass (shots in <work dir>/replica-world-shots, outside the repo) |
 | `npm run verify:online` / `verify:online-server` | 69 / 53 pass |
 
 ## Replica two-browser verifiers (ambient world and co-op Detour)

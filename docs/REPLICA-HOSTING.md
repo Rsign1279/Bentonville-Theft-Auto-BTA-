@@ -2,6 +2,8 @@
 
 The verified replica package (`bta6-1c53c2cf925054341eb0`) is the default world for every visitor. `?map=original` forces the original map. If the replica fails to load, the game falls back to the original automatically (`src/worldChoice.ts`).
 
+**Publication decision.** Rahul Viswanath decided on Dec 15 2026 to publish the replica as the live world. `docs/REPLICA-DATA-SOURCES.md` records, per source, what each public page states; several municipal and state layers state no terms (marked unresolved there). Publishing proceeds despite those open items as the owner's explicit decision; the credits screen and `CREDITS.md` credit the data publishers, and a takedown or independent OSM/3DEP rebuild is the fallback (see REPLICA-PUBLIC-RELEASE.md).
+
 ## Chosen approach: static files committed to the repo
 
 `public/replica/v1/` is tracked by git. Vite copies `public/` into `dist/`, so Vercel's Git build serves the archive as ordinary static assets from the same deployment. No Vercel or GitHub setting changes, no Git LFS, no external host.
@@ -9,7 +11,7 @@ The verified replica package (`bta6-1c53c2cf925054341eb0`) is the default world 
 | Number | Value |
 | --- | --- |
 | Files | 778 |
-| Bytes | 271,419,435 package payload (276 MB on disk) |
+| Bytes | 287,364,194 total tracked (274 MiB); 271,419,435 of that is the hash-verified tile/navigation payload, the rest is ortho-detail imagery and notes |
 | Largest file | 9.7 MB (`tiles/0_-2.glb`) |
 | `tiles/` | 242 MB (310 GLB + 632 collision groups) |
 | `navigation/` | 19 MB; `ortho-detail/` 15 MB |

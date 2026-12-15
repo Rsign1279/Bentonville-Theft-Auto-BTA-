@@ -1,5 +1,7 @@
 # Bentonville replica realism, pass 4
 
+> **Superseded Dec 15 2026:** the replica is now the default world and its archive ships with the build; see [REPLICA-HOSTING.md](REPLICA-HOSTING.md). Text below describes the earlier opt-in state.
+
 The baseline is the PR #33 merge into main at `ca0279f`. Both builds stage the hash-verified Pass 6 archive `bta6-1c53c2cf925054341eb0`. The aerial captures use `d1ab16b`. Pass 2 provides the foliage baseline. [Replica package](REPLICA-PACKAGE.md) · [Pass 2 gallery](../gallery/realism-pass-2/README.md)
 
 | Area | Work in this pass |

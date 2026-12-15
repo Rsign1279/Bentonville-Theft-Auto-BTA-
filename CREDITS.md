@@ -308,4 +308,4 @@ The Bentonville replica is the default world of the live game. Data credits, sho
 - Microsoft Global ML Building Footprints (CDLA Permissive 2.0); composite footprints also credit DHS, FIMA, FEMA, Oak Ridge National Laboratory and USGS.
 - USGS 3D Elevation Program (public domain) and USDA National Agriculture Imagery Program imagery.
 - High Resolution Canopy Height Maps by Meta and the World Resources Institute (CC BY 4.0); source imagery © 2016 Maxar; processed and combined with other data.
-- Data used under each publisher's terms; no endorsement implied. Hosting details: [docs/REPLICA-HOSTING.md](docs/REPLICA-HOSTING.md).
+- Credited as published; the terms each publisher states (several state none) are recorded in docs/REPLICA-DATA-SOURCES.md. No endorsement implied. Derived OpenStreetMap-based map data is available under the ODbL. Hosting details: [docs/REPLICA-HOSTING.md](docs/REPLICA-HOSTING.md).

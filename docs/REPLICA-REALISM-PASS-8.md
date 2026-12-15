@@ -1,5 +1,7 @@
 # Realism pass 8
 
+> **Superseded Dec 15 2026:** the replica is now the default world and its archive ships with the build; see [REPLICA-HOSTING.md](REPLICA-HOSTING.md). "Opt-in" below describes the earlier state.
+
 Both builds use the same staged archive. Main is `827b401`. Frames are Chromium SwiftShader at 896 × 503, Ultra. No hardware GPU exists on this workspace, so the 1920 × 1080 hardware capture was not possible. [Gallery](../gallery/realism-pass-8/README.md) · [Performance](REPLICA-REALISM-PASS-8-PERFORMANCE.md)
 
 ## Scores
