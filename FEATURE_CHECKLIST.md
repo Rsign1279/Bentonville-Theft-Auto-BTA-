@@ -285,3 +285,10 @@ The driving presentation adds terrain-following headlights, a chase camera that 
 - [x] Batch compatible Auto Low street meshes while preserving parking edits, camera framing and streamed geometry.
 - [x] Match or improve Main's Auto Low p95 on the native view, keyboard sidewalk, and drive in all four paired trials. [Frame-time measurements](docs/REPLICA-REALISM-PASS-11-PERFORMANCE.md#final-auto-low-result)
 - [ ] Reach 80/100 overall in the blind matched-gallery review. Pass 11 scored 63.5, up from 59.8 on the same 12 views. [Gallery and review](docs/REPLICA-REALISM-PASS-11.md#blind-review)
+
+## Replica realism pass 12
+
+- [x] Replace eligible surveyed building meshes with baked near and far envelopes while preserving authored frontage faces, portal anchors and archive collision.
+- [x] Bake surveyed and fitted yards, driveways, planting, meadow edges and parking surfaces into both parcel LODs.
+- [x] Refine native crowns, three vehicle models and the articulated High and Ultra pedestrian LOD. [Pass 12 art](docs/REPLICA-REALISM-PASS-12.md)
+- [ ] Reach 80/100 overall in the blind matched-gallery review.

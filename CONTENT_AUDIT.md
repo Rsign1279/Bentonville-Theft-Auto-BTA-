@@ -281,3 +281,7 @@ The updated assets cover ordinary storefronts, streets, vehicles, civic spaces, 
 ## Replica realism pass 11
 
 The new scenes show ordinary civic and residential buildings, market and cycling fixtures, working farmland, and airfield infrastructure. Sidewalk visitors use the existing everyday clothing and animation assets. The pass keeps protected areas, sci-fi blaster and knockout reactions, saved world positions, and invite-only preset chat on their established gameplay paths. [Art attribution](CREDITS.md#replica-realism-pass-11) · [Replica parity](docs/REPLICA-PARITY.md)
+
+## Replica realism pass 12
+
+The baked volumes depict ordinary houses, storefronts, offices and workshops. Parcels depict low planting, paths and parking surfaces. Original sculpted pedestrians wear everyday clothing. The existing archive and game rules govern doors, ground support, protected areas, saves, sci-fi blasters, knockout ragdolls and invite-only preset chat. [Art attribution](CREDITS.md#replica-realism-pass-12) · [Replica parity](docs/REPLICA-PARITY.md)

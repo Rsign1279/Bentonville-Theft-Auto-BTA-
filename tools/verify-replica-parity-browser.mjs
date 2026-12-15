@@ -393,10 +393,11 @@ try {
     // Hud radar inside the car
     const radar = await page.evaluate(() => window.__game.hudProof());
     ok(radar.radar != null, 'HUD radar frame is produced in the replica (hudProof)');
-    await page.keyboard.press('e').catch(() => {});
-    await until(page, () => window.__game.debug().speed < 7);
+    await until(page, () => Math.abs(window.__game.debug().speed) < 7);
+    assert.ok((await dbg(page)).inVehicle, 'The stolen car is still occupied before dismounting');
     await page.keyboard.press('e');
-    await until(page, () => !window.__game.debug().inVehicle).catch(() => {});
+    await until(page, () => !window.__game.debug().inVehicle, null, 30_000);
+    assert.equal((await dbg(page)).inVehicle, false, 'E dismounts the stopped car');
 
     // Enter building and interior
     const nav = JSON.parse(await readFile(resolve(root, 'public/replica/v1/navigation/1_1.json'), 'utf8'));
