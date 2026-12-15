@@ -371,12 +371,20 @@ try {
       if (await dismissOutcome()) { await page.evaluate(() => window.__game.wanted(0)); pickLane(); await stage(); await simWait(page, 1); }
       await page.keyboard.press('e');
       await simWait(page, 1.2);
+      // The staged approach and ejection can still be playing after 1.2 seconds.
+      // Finish the real sequence before a new fixture teleports the player away.
+      await until(page, () => !window.__game.theftProof?.().phase);
       drove = (await dbg(page)).inVehicle;
       if (!drove) note(`steal attempt ${i}: prompt "${(await dbg(page)).hudPrompt}" toast "${await page.evaluate(() => document.querySelector('[data-ui=toast]')?.textContent ?? '')}" cars ${JSON.stringify((await proof(page)).vehicles.filter(v => Math.hypot(v.x - lane.x, v.z - lane.z) < 12).map(v => [v.x.toFixed(1), v.z.toFixed(1)]))} player ${JSON.stringify(await page.evaluate(() => [window.__game.debug().x, window.__game.debug().z]))}`);
       if (!drove) { await dismissOutcome(); await page.evaluate(() => window.__game.wanted(0)); pickLane(); await stage(); await simWait(page, 1); }
     }
     const car = await dbg(page);
     ok(drove && car.vehicle === 'Courier', `stole a street Courier with E (driver id ${driver.id}, now driving ${car.vehicle})`);
+    const theft = await page.evaluate(() => window.__game.theftProof ? {last:window.__game.theftProof().last} : null);
+    if(theft) {
+      assert.equal(theft.last?.id, driver.id, 'the staged Courier is the one boarded');
+      assert.ok(theft.last?.driverEjected, 'the staged driver exits before the player boards');
+    }
     ok(car.stars >= 1, `car theft raises the wanted level (${car.stars} star)`);
     const driving = await hold(page, ['w'], 1.6);
     ok(driving.speed > 2 && driving.odometer > 0, `stolen car drives (speed ${driving.speed.toFixed(1)}, odometer ${driving.odometer.toFixed(1)})`);
