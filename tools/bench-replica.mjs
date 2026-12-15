@@ -187,6 +187,11 @@ async function compare(browser,which,url,map){
       const {draws,triangles,adapter,graphicsPreset,softwareRenderer,width,height}=await state(page);
       return {...loop,draws,triangles,adapter,graphicsPreset,softwareRenderer,width,height};
     };
+    if(isReplica&&process.env.REPLICA_BENCH_POSE==='manifest'){
+      // Same camera on both builds: the manifest spawn pose, ignoring any spawn clearance adjustment.
+      await page.evaluate(async()=>{const {at,yaw}=window.__game.replicaProof().spawn;await window.__game.replicaTravel(at[0],at[1],yaw)});
+      await page.waitForFunction(()=>window.__game.replicaProof()?.resident.some(tile=>tile.colliders>0),null,{timeout:120_000});
+    }
     const walk=await read('square');
     if(isReplica&&walk.graphicsPreset==='low')assert.equal(richAssetRequests.length,0,'Low skips rich replica assets');
     if(isReplica){
