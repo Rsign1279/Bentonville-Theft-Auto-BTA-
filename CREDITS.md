@@ -297,3 +297,15 @@ The independent downtown layer rebuild uses the tracked OpenStreetMap snapshot, 
 
 - The aerial drive and alley locations are derived from the checked-in downtown OpenStreetMap snapshot, © OpenStreetMap contributors under ODbL 1.0. Decal widths and surface finishes are authored illustrations. The local imagery and archive keep their existing terms. [OpenStreetMap terms](https://www.openstreetmap.org/copyright) · [Snapshot](data/osm/square.json) · [Driveway generator](tools/build-replica-driveways.py) · [Replica source ledger](https://github.com/Rsign1279/Bentonville-3d/blob/41f67bf0161a3237450b7c4dbdb34364d307ca04/SOURCES.md)
 - BTA 6ix contributors created the roof monitors, mechanical equipment, façade fittings, pavement marks, XNA field art, Crystal Bridges grounds and copper finish, and new wardrobe and vehicle fittings. The new procedural artwork is dedicated to CC0 1.0. The lead rigs, hair, clothes and reusable vehicle bodies carry their existing credits. [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) · [Character licenses](public/characters/LICENSES.md) · [Vehicle licenses](public/vehicles/LICENSES.md)
+
+
+## Bentonville map data (live replica world)
+
+The Bentonville replica is the default world of the live game. Data credits, shown in the in-game Credits screen and listed with each source's published terms in [docs/REPLICA-DATA-SOURCES.md](docs/REPLICA-DATA-SOURCES.md):
+
+- Contains data from the City of Bentonville GIS Department and the Arkansas GIS Office (GeoStor), including composite building footprints, DEM elevation and 2023 ADOP imagery.
+- © OpenStreetMap contributors, available under the ODbL 1.0 (https://www.openstreetmap.org/copyright); extract by Geofabrik.
+- Microsoft Global ML Building Footprints (CDLA Permissive 2.0); composite footprints also credit DHS, FIMA, FEMA, Oak Ridge National Laboratory and USGS.
+- USGS 3D Elevation Program (public domain) and USDA National Agriculture Imagery Program imagery.
+- High Resolution Canopy Height Maps by Meta and the World Resources Institute (CC BY 4.0); source imagery © 2016 Maxar; processed and combined with other data.
+- Data used under each publisher's terms; no endorsement implied. Hosting details: [docs/REPLICA-HOSTING.md](docs/REPLICA-HOSTING.md).
