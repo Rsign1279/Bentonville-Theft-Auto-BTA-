@@ -8,10 +8,37 @@ const {outputFiles:[bundle]}=await build({
     resolveDir:fileURLToPath(new URL('..',import.meta.url))},
   bundle:true,platform:'node',format:'esm',write:false,
 });
-const {Group,Mesh,readBakedTownIndex,bakedTownPath,mountBakedArchitecture,mountBakedParcels}=
+const {Group,Mesh,readBakedTownIndex,bakedTownPath,mountBakedArchitecture,mountBakedParcels,withBakedArtworkDeadline}=
   await import('data:text/javascript;base64,'+Buffer.from(bundle.contents).toString('base64'));
 
 const mesh=group=>Object.assign(new Mesh(),{userData:{group}});
+
+test('optional artwork times out through the response body even when the read ignores abort',async()=>{
+  let actual;
+  await assert.rejects(withBakedArtworkDeadline(5,async signal=>{
+    actual=signal;
+    const response={json:()=>new Promise(()=>{})};
+    return response.json();
+  }),{name:'TimeoutError'});
+  assert.equal(actual.aborted,true);
+  assert.equal(await withBakedArtworkDeadline(100,async()=>42),42);
+});
+
+test('optional artwork honours caller cancellation and abandons a previously cancelled read',async()=>{
+  const caller=new AbortController(),reason=new Error('This tile is no longer requested.');
+  let actual;
+  const pending=withBakedArtworkDeadline(1000,signal=>{
+    actual=signal;
+    return new Promise(()=>{});
+  },caller.signal);
+  await Promise.resolve();
+  caller.abort(reason);
+  await assert.rejects(pending,error=>error===reason);
+  assert.equal(actual.reason,reason);
+  let started=false;
+  await assert.rejects(withBakedArtworkDeadline(1000,async()=>{started=true;},caller.signal),error=>error===reason);
+  assert.equal(started,false);
+});
 
 test('baked indexes constrain asset paths, LOD, tile identities and byte receipts',()=>{
   const tileIds=new Set(['0_-1','1_0']);

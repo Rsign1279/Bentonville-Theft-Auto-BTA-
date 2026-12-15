@@ -7,7 +7,7 @@ import {buildReplicaWaterBed} from './replicaWaterBed';
 import type {ParkedActor,ParkedSlice} from './replicaParked';
 import {ReplicaParkedArtwork} from './replicaParkedArtwork';
 import {bakedTownLayers, bakedTownPath, mountBakedArchitecture, mountBakedParcels,
-  readBakedTownIndex, type BakedTownIndex, type BakedTownLayer} from './replicaBakedTown';
+  readBakedTownIndex, withBakedArtworkDeadline, type BakedTownIndex, type BakedTownLayer} from './replicaBakedTown';
 
 export type XZ = [x:number, z:number];
 export type XYZ = [x:number, y:number, z:number];
@@ -27,6 +27,8 @@ export interface Navigation {
 }
 const waterCellSize=24;
 const groundCacheSize=1024;
+const bakedIndexDeadline=5000;
+const bakedTileDeadline=10000;
 type WaterCells=Map<number,Map<number,Water[]>>;
 function indexWater(waters:readonly Water[]):WaterCells{
   const cells:WaterCells=new Map();
@@ -282,10 +284,13 @@ export class BentonvilleStream {
       const tileIds=new Set(this.manifest.tiles.map(tile=>tile.id));
       await Promise.all(bakedTownLayers.map(async layer=>{
         try{
-          const response=await (this.options.fetch??fetch)(new URL(`${layer}/index.json`,this.base),{cache:'no-cache'});
-          if(response.status===404)return;
-          if(!response.ok)throw Error(`Index returned ${response.status}`);
-          layouts.set(layer,readBakedTownIndex(await response.json(),tileIds));
+          const index=await withBakedArtworkDeadline(bakedIndexDeadline,async signal=>{
+            const response=await (this.options.fetch??fetch)(new URL(`${layer}/index.json`,this.base),{cache:'no-cache',signal});
+            if(response.status===404)return;
+            if(!response.ok)throw Error(`Index returned ${response.status}`);
+            return readBakedTownIndex(await response.json(),tileIds);
+          });
+          if(index)layouts.set(layer,index);
         }catch(error){console.warn(`Using archive visuals for ${layer}.`,error);}
       }));
       return layouts;
@@ -293,12 +298,26 @@ export class BentonvilleStream {
   }
 
   private async readBakedArtwork(tile:Tile,lod:Resident['lod'],signal:AbortSignal){
-    const plan=await this.loadBakedPlan();
+    if(signal.aborted)return [];
+    let plan:ReadonlyMap<BakedTownLayer,BakedTownIndex>;
+    try{
+      // Neighbouring tiles share this bounded index read. Cancelling one
+      // tile releases its own waiter while other tiles can use the result.
+      const shared=this.loadBakedPlan();
+      plan=await withBakedArtworkDeadline(bakedIndexDeadline,()=>shared,signal);
+    }catch(error){
+      if(!signal.aborted)console.warn(`Using archive visuals for ${tile.id}.`,error);
+      return [];
+    }
     return Promise.all(bakedTownLayers.map(async layer=>{
       const file=plan.get(layer)?.get(tile.id)?.[lod];
       if(!file||signal.aborted)return;
       const path=`${bakedTownPath(layer,tile.id,lod)}?v=${file.sha256.slice(0,16)}`;
-      try{return {layer,bytes:await this.request(path,file.sha256,signal,file.bytes)};}
+      try{
+        const bytes=await withBakedArtworkDeadline(bakedTileDeadline,
+          artworkSignal=>this.request(path,file.sha256,artworkSignal,file.bytes),signal);
+        return {layer,bytes};
+      }
       catch(error){if(!signal.aborted)console.warn(`Using archive visuals for ${tile.id} ${layer}.`,error);}
     }));
   }

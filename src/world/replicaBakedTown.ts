@@ -10,6 +10,31 @@ export function bakedTownPath(layer: BakedTownLayer, tile: string, lod: BakedTow
   return `${layer}/${tile}${lod === 'far' ? '.far' : ''}.glb`;
 }
 
+/** Bound optional work through the response body and any verification. A
+ * custom fetch that ignores abort must still let the archived tile load. */
+export async function withBakedArtworkDeadline<T>(milliseconds: number, read: (signal: AbortSignal) => Promise<T>,
+  caller?: AbortSignal): Promise<T> {
+  if (caller?.aborted) throw caller.reason;
+  const controller = new AbortController();
+  const cancel = () => controller.abort(caller?.reason);
+  const stopped = new Promise<never>((_, reject) => {
+    controller.signal.onabort = () => reject(controller.signal.reason);
+  });
+  const timer = setTimeout(() => controller.abort(new DOMException('Optional replica artwork timed out', 'TimeoutError')), milliseconds);
+  caller?.addEventListener('abort', cancel, { once: true });
+  try {
+    const result = Promise.resolve().then(() => {
+      if (controller.signal.aborted) throw controller.signal.reason;
+      return read(controller.signal);
+    });
+    return await Promise.race([result, stopped]);
+  } finally {
+    clearTimeout(timer);
+    caller?.removeEventListener('abort', cancel);
+    controller.signal.onabort = null;
+  }
+}
+
 function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
