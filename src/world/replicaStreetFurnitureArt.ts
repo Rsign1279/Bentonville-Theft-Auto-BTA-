@@ -403,30 +403,58 @@ function hedge(p:ShapeParts){
   }
 }
 
-function yardBed(p:ShapeParts){
-  // The ground shows through the furniture pass, so the bed uses only a low,
-  // soft mulch edge and planted profiles that follow the verge.
-  p.put(new CylinderGeometry(.50,.50,.034,16).scale(4.20,1,1.43).translate(0,.018,0),0x65513c)
-  const leaf=[0x34432d,0x4b5e3c,0x586747,0x637651,0x3d533e] as const
-  for(const [i,x,y,z,w,h] of [
-    [0,-1.17,.38,-.11,.93,.7],[1,-.49,.45,.12,.92,.74],[2,.34,.32,-.16,.99,.62],[3,1.12,.29,.11,.85,.55],
-  ] as const){
-    p.bulb(x,y-h*.18,z,w*.61,h*.63,w*.49,leaf[0],7,4)
-    const angle=i*2.399
-    for(let k=0;k<11;k++){
-      const turn=angle+k*2.399
-      const outer=k<7, reach=outer?.30:.17, taper=.88+.16*Math.sin(k*1.7+i)
-      const cx=x+Math.cos(turn)*w*reach, cz=z+Math.sin(turn)*w*reach*.64
-      const cy=y+h*((outer?-.07:.30)+.07*Math.sin(turn*2.4))
-      const tone=leaf[1+(i+k)%4]
-      p.bulb(cx,cy,cz,w*.39*taper,h*.48*taper,w*.32*taper,tone,6,3)
-      for(const flare of [-.53,.48]){
-        const leafAngle=turn+flare
-        blade(p,cx+Math.cos(leafAngle)*w*.13,cy+h*.10,cz+Math.sin(leafAngle)*w*.10,
-          leafAngle,.08*taper,.029,.11*taper,tone)
+type BedShrub = readonly [x:number, z:number, width:number, height:number];
+
+function yardLeaves(p:ShapeParts,shrubs:readonly BedShrub[]){
+  const palette=[0x35462b,0x435936,0x516541,0x5c704b,0x697d52,0x778659,0x727844];
+  const batches=palette.map(color=>({color,positions:[] as number[],indices:[] as number[]}));
+
+  for(const [plant,[x,z,width,height]] of shrubs.entries()){
+    for(let spray=0;spray<11;spray++){
+      const angle=plant*1.39+spray*2.399;
+      const reach=width*(.20+.22*Math.sin(spray*1.94+plant)**2);
+      const rise=height*(.60+.34*Math.cos(spray*2.17+plant)**2);
+      const dx=Math.cos(angle)*reach,dz=Math.sin(angle)*reach*.77;
+      if(spray%6===0)p.bar([x,.05,z],[x+dx*.78,rise*.80,z+dz*.78],.009,0x514a35,4);
+
+      for(let leaf=0;leaf<5;leaf++){
+        const along=.31+leaf*.145,turn=angle+(leaf%2?-1:1)*(.68+.18*Math.sin(spray+leaf));
+        const ux=Math.cos(turn),uz=Math.sin(turn);
+        const px=x+dx*along,pz=z+dz*along;
+        const y=.028+rise*(.38+.62*along)+.030*Math.sin(plant+leaf*2.3);
+        const length=.135+.067*Math.sin(spray*1.8+leaf)**2;
+        const halfWidth=.032+.015*Math.sin(plant+leaf*1.17+spray)**2;
+        const tilt=.019+.037*Math.cos(spray+leaf*.37);
+        const tipX=px+ux*length,tipZ=pz+uz*length;
+        const midX=px+ux*length*.49,midZ=pz+uz*length*.49,midY=y+tilt*.52;
+        const shade=(plant*5+spray*2+leaf+(leaf>2?1:0))%palette.length;
+        const {positions,indices}=batches[shade],first=positions.length/3;
+        // A short folded leaf has a raised midrib and an underside.
+        positions.push(px,y,pz,
+          midX+uz*halfWidth,midY,midZ-ux*halfWidth,
+          tipX,y+tilt,tipZ,
+          midX-uz*halfWidth,midY,midZ+ux*halfWidth,
+          midX,midY+.013,midZ,midX,midY-.006,midZ);
+        for(let edge=0;edge<4;edge++){
+          const a=first+edge,b=first+(edge+1)%4;
+          indices.push(b,a,first+4,a,b,first+5);
+        }
       }
     }
   }
+  for(const {positions,indices,color} of batches){
+    const geometry=new BufferGeometry();
+    geometry.setIndex(indices);
+    geometry.setAttribute('position',new Float32BufferAttribute(positions,3));
+    geometry.setAttribute('uv',new Float32BufferAttribute(new Float32Array(positions.length/3*2),2));
+    geometry.computeVertexNormals();
+    p.put(geometry,color);
+  }
+}
+
+function yardBed(p:ShapeParts){
+  p.put(new CylinderGeometry(.50,.50,.034,16).scale(4.20,1,1.43).translate(0,.018,0),0x65513c)
+  yardLeaves(p,[[-1.17,-.11,.93,.70],[-.49,.12,.92,.79],[.34,-.16,.99,.63],[1.12,.11,.85,.56]]);
   // Buff limestone at the outer ends leaves the middle bed edge informal.
   for(const side of [-1,1])for(let i=0;i<3;i++){
     p.bulb(side*(1.38+i*.18),.044,-.43+i*.11,.25,.13,.19,i%2?0x938776:0xafa18c,6,3)
