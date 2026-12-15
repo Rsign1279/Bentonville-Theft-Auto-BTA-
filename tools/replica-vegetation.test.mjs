@@ -318,3 +318,11 @@ test('all five native crowns meet the Pass 2 projected leaf-coverage floor',()=>
   atlas.dispose();
   setReplicaFoliageDetail(groups,false);
 });
+
+test('canopy atlas is rasterised at 256px cells with mipmaps and anisotropy',()=>{
+  const atlas=replicaTreeAtlas();
+  assert.equal(atlas.image.width/8,256);
+  assert.equal(atlas.generateMipmaps,true);
+  assert.ok(atlas.anisotropy>=4);
+  atlas.dispose();
+});
