@@ -57,3 +57,13 @@ The highest views scored 67. The survey shells still dominate the skyline and lo
 | Node suite | 1,182 passed across the aggregate, isolated scenery timing, and isolated ragdoll timing runs |
 | `npm run test:online` | 148 passed |
 | Package and static invariants | 155 tiles, 310 models, 632 collision groups, 19,367 entrances, 55 Detour anchors, 233 parked vehicles, and 9 jobs with 22 checkpoints verified |
+| Replica spawn and camera sweep | 57 assertions across 30 cases, including station respawn, walking and driving starts, story and activities, saved vehicles, cold outdoor recovery, campaign opening, and real host and invite-guest cameras |
+| Replica gameplay browser probes | World default and fallback, parked and street input, both school interiors and the pool, lake swimming and diving, district street play, and takeoff, flight and landing passed |
+| Replica parity browser stages | A 17, B 48, S 8 passed |
+| Detour opening and campaign | 15 presentation checks at the default replica address and 17 campaign checks using the original map's existing geometry fixtures. Replica-anchored missions are covered by the Node campaign, anchor, spawn and co-op checks. |
+| Replica lobby and lobby UI | 8 lobby checks and 6 UI checks passed, covering invites, preset chat, room visibility, host removal, mute and report |
+| Replica ambient replication | 15 passed in a real host and guest session |
+| Replica co-op Detour | 10 passed, including both players' objectives and matching mission completion |
+| `VERCEL=1 npm run verify:online` | 71 passed across offline and configured builds in an exclusive SwiftShader run |
+| `npm run verify:online-server` | 53 passed on the local Worker, including the 20-lobby by 16-player fixture |
+| `npm run verify:online-limits` | 23 passed. The exact health-response assertion now checks both protocol fields already public on Main, along with the existing status and aggregate counts. |
