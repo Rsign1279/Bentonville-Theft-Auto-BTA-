@@ -41,6 +41,9 @@ DOWNTOWN_HARDSCAPE = box(515, -1040, 654, -892)
 DOWNTOWN_FRONTAGE_WIDTHS = {12257: (4.17, 1.15), 12258: (4.17, 1.15), 12216: (2.50, .60)}
 REPLICA_RELEASE = 'bta6-1c53c2cf925054341eb0'
 EXCLUDED_LAYERS = {'landmarks', 'clarendon'}
+# The surveyed Northwest J front garden sits beside an existing authored sidewalk.
+# This footprint has no mapped driveway or parking across that lawn.
+PRESERVED_GARDEN_FRONTAGES = {'w1278304479'}
 UNKNOWN_GRADES = {'wood', 'forest', 'scrub', 'water', 'wetland', 'farmland'}
 DESIGNED_KINDS = {'home', 'work', 'shop', 'cafe', 'workshop'}
 GROUND_COLORS = {
@@ -680,7 +683,8 @@ def plan_tile(manifest, tile, nearby, buildings, building_tree, parking, parking
         market_meadow(plan, meadow_ways)
     road_index = STRtree([line for line, _, _ in road_rows])
     for row, footprint in building_rows:
-        if row['kind'] not in DESIGNED_KINDS or row['layer'] in EXCLUDED_LAYERS or not footprint.intersects(bounds.buffer(32, quad_segs=2)):
+        if (row['kind'] not in DESIGNED_KINDS or row['layer'] in EXCLUDED_LAYERS
+                or row['key'] in PRESERVED_GARDEN_FRONTAGES or not footprint.intersects(bounds.buffer(32, quad_segs=2))):
             continue
         yard(plan, row, footprint, road_rows, road_index)
     return plan

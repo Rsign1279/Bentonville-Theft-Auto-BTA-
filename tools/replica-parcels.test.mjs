@@ -162,3 +162,20 @@ test('South Main frontage reserves the authored sidewalk aprons and opposite cur
     for (const point of points) assert.ok(!covered(point), `${lod} parcel covers South Main frontage at ${point}`);
   }
 });
+
+test('Northwest J frontage keeps the surveyed garden next to the authored sidewalk', async () => {
+  await MeshoptDecoder.ready;
+  const points = [
+    [-813.04, -1182.05], [-812.38, -1182.08], [-812.04, -1183.13],
+    [-814.19, -1184.55], [-813.78, -1185.65], [-811.50, -1183.42],
+  ];
+  for (const lod of ['near', 'far']) {
+    const bytes = await readFile(new URL(pathFor('-1_-1', lod), directory));
+    assert.equal(createHash('sha256').update(bytes).digest('hex'), index.tiles['-1_-1'][lod].sha256);
+    const document = await io.readBinary(bytes);
+    const [mesh] = document.getRoot().listMeshes();
+    const [surface] = mesh.listPrimitives();
+    const covered = coverageAt(surface.getAttribute('POSITION').getArray(), surface.getIndices().getArray());
+    for (const point of points) assert.ok(!covered(point), `${lod} parcel covers the Northwest J garden at ${point}`);
+  }
+});
