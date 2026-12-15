@@ -41,7 +41,7 @@ const dispatch = M.replicaContracts(() => 0).starts;
 const results = [];
 let checks = 0;
 const ok = (cond, message) => { assert.ok(cond, message); checks++; console.log('PASS', message); };
-const fmt = m => `eye wall ${m.eyeMargin.toFixed(1)} m, nearest ${m.nearest.toFixed(1)} m, median ${m.median.toFixed(0)} m, near-wall rays ${(m.wallFraction * 100).toFixed(0)}%, boom ${m.boom.toFixed(1)} m`;
+const fmt = m => `eye wall ${m.eyeMargin.toFixed(1)} m, nearest ${m.nearest.toFixed(1)} m, median ${m.median.toFixed(0)} m, near-wall rays ${(m.wallFraction * 100).toFixed(0)}%, boom ${m.boom.toFixed(1)} m, supported ${m.supported}`;
 
 async function settle(page, frames = 14) {
   const start = (await page.evaluate(() => window.__game.debug())).frames;
@@ -142,25 +142,40 @@ try {
     expectClear(name, after);
   }
 
-  // A mounted save restores the vehicle and its heading at each exported driving start.
+  // Two surveyed starts have a valid floor but the Courier's chassis overlaps a slope. Check older raw saves
+  // relocate locally on the same deck, then create and reload a real save from each settled vehicle.
   for (const s of manifest.spawns.filter(s => s.kind === 'drive')) {
     const name = `drive-start-${s.id}`;
-    const pose = {x:s.at[0], z:s.at[1], yaw:s.yaw};
+    const pose = {x:s.at[0], z:s.at[1], yaw:s.yaw, floor:s.y};
     await page.evaluate(({x,z,yaw}) => window.__game.replicaTravel(x,z,yaw),pose);
-    await page.evaluate(({x,z,yaw}) => {
-      window.__game.drive(x,z,yaw,0);
-      window.__game.save();
-    },pose);
-    const before = await measure(page,name,s.id==='interstate','before');
+    const rawParkable = await page.evaluate(({x,z,yaw,floor}) => window.__game.spawnProof.canPark(x,z,yaw,floor),pose);
+    ok(rawParkable === (s.id === 'central'), `${name}: classified surveyed chassis clearance (${rawParkable ? 'clear' : 'overlaps slope'})`);
+    const rawSave = {...carriedData,...pose,vehicle:{kind:'Courier',color:0x365563,damage:6,odometer:12}};
+    await page.evaluate(({key,rawSave}) => localStorage.setItem(key,JSON.stringify(rawSave)),{key:carriedSave.key,rawSave});
     await page.reload({waitUntil:'domcontentloaded'});
     await page.locator('[data-action=continue]').click();
     await page.waitForFunction(() => window.__game.debug().screen === 'playing');
     const after = await measure(page,name,true);
-    record(name,'drive-start',before,after,{pose});
+    record(name,'drive-start',null,after,{pose,rawParkable});
     expectClear(name,after);
     const restored = await page.evaluate(() => window.__game.debug());
-    ok(restored.vehicle === 'Courier' && Math.hypot(restored.x-pose.x,restored.z-pose.z) < 4.2
-      && Math.cos(restored.yaw-pose.yaw) > .98, `${name}: Continue preserves the mounted vehicle and its heading`);
+    const moved = Math.hypot(restored.x-pose.x,restored.z-pose.z);
+    ok(restored.vehicle === 'Courier' && moved < (rawParkable ? .65 : 6.4) && Math.abs(after.ground-pose.floor) < .65
+      && Math.cos(restored.yaw-pose.yaw) > .98, `${name}: Continue preserves the vehicle, heading and deck (${moved.toFixed(2)} m move)`);
+    const settled = await page.evaluate(key => {
+      window.__game.save();
+      return JSON.parse(localStorage.getItem(key));
+    },carriedSave.key);
+    ok(settled.vehicle?.kind === 'Courier' && Math.abs(settled.floor-after.ground)<.12
+      && Math.abs(after.bodyHeight-settled.floor)<.8, `${name}: live save records actual vehicle support`);
+    await page.reload({waitUntil:'domcontentloaded'});
+    await page.locator('[data-action=continue]').click();
+    await page.waitForFunction(() => window.__game.debug().screen === 'playing');
+    const reloaded = await measure(page,`${name}-settled`,false);
+    expectClear(`${name} settled save`,reloaded);
+    ok(Math.hypot(reloaded.player.x-settled.x,reloaded.player.z-settled.z)<.65
+      && Math.abs(reloaded.ground-settled.floor)<.12 && Math.cos(reloaded.player.yaw-settled.yaw)>.98,
+    `${name}: a real legal save stays in place on the same deck`);
   }
 
   // 5. Detour missions: the lead is placed at the mission start (the campaign's teleport event goes through detourGame.place).
@@ -231,8 +246,10 @@ try {
       ok(!lobby.errors.length, `No host or guest page errors (${lobby.errors.length})`);
     } finally { await lobby.close(); }
   } else console.log('SKIP online join (SPAWN_SKIP_ONLINE=1)');
-} finally { await browser.close(); }
+} finally {
+  await browser.close();
+  await writeFile(resolve(out,'results.json'),JSON.stringify({checks,results},null,2));
+}
 
 const worstBefore = results.filter(r => r.before && !r.before.ok).length;
-await writeFile(resolve(out, 'results.json'), JSON.stringify({checks, results}, null, 2));
 console.log(`\n${checks} checks passed; ${results.length} cases; ${worstBefore} cases had an unclear camera under the old placement`);

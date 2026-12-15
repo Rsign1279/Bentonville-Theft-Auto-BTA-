@@ -629,11 +629,12 @@ function beginOutdoor(mode:WaterMode|AirMode){
   return true;
 }
 
-function safeOutdoorReplica(x:number,z:number,ceiling=Infinity){
+function safeOutdoorReplica(x:number,z:number,ceiling=Infinity,vehicle?:{kind:string;yaw:number},savedFloor?:number){
   const floor=replica?.groundAt(x,z,ceiling);
-  if(!replica||floor===undefined)return false;
+  if(!replica||floor===undefined||(savedFloor!==undefined&&floor<savedFloor-.65))return false;
   const water=replica.stream?.waterAt(x,z);
-  return !(water&&water.surface+.12>floor)&&worldMotion.canStand(x,floor,z);
+  return !(water&&water.surface+.12>floor)&&(vehicle?
+    worldMotion.canPark(vehicle.kind,x,floor,z,vehicle.yaw):worldMotion.canStand(x,floor,z));
 }
 /** Nearest standable pose near (x,z) whose follow camera is not against or inside a wall, facing open street. Replica only. */
 function viewClearPose(x:number,z:number,yaw:number,restoring?:{floor?:number}):ClearPose|null{
@@ -776,7 +777,7 @@ const spawnProof={
     const supported=ground!==undefined&&(!car?worldMotion.canStand(player.x,ground,player.z):
       worldMotion.canPark(car.kind,player.x,ground,player.z,car.yaw));
     return {...m,ok:cameraOk(m),eye,player:{x:player.x,y:player.y,z:player.z,yaw:player.yaw},viewYaw,
-      boom:Math.hypot(eye.x-player.x,eye.z-player.z),inRoom:insideRoom(),ground:ground??null,supported};
+      boom:Math.hypot(eye.x-player.x,eye.z-player.z),inRoom:insideRoom(),ground:ground??null,supported,bodyHeight:car?.bodyHeight??null};
   },
   raw:()=>rawSpawnPose(),
   clear:()=>clearSpawn,
@@ -785,6 +786,7 @@ const spawnProof={
   place:(pose:Parameters<DetourGame['place']>[0])=>detourGame.place(pose),
   teleport:(x:number,z:number,yaw:number)=>api.teleport(x,z,yaw),
   view:(x:number,z:number,yaw:number)=>viewClearPose(x,z,yaw),
+  canPark:(x:number,z:number,yaw:number,floor:number)=>safeOutdoorReplica(x,z,floor+.32,{kind:'Courier',yaw},floor),
 };
 function replicaProof(){
   if(!replica?.stream)return null;
@@ -1300,9 +1302,10 @@ function clearResumePose(x:number,z:number,yaw:number,kind?:string,clear?: (x:nu
   const fallback={x:recovery.x,z:recovery.z,recovered:true};
   const inside=(cx:number,cz:number)=>replica?replica.contains(cx,cz,radius+ends):cx>WORLD_WEST+radius+Math.abs(dx)&&cx<WORLD_EDGE-radius-Math.abs(dx)&&
     Math.abs(cz)<WORLD_EDGE-radius-Math.abs(dz);
-  const ceiling=floor===undefined?Infinity:floor+.32;
-  const fits=(cx:number,cz:number)=>inside(cx,cz)&&(replica?safeOutdoorReplica(cx,cz,ceiling):safeWaterExit(cx,cz))&&
-    (!clear||clear(cx,cz))&&(!kind||worldMotion.canPark(kind,cx,city.walkableHeight(cx,cz,ceiling),cz,yaw));
+  const ceiling=floor===undefined?Infinity:floor+.32,vehicle=kind?{kind,yaw}:undefined;
+  const fits=(cx:number,cz:number)=>inside(cx,cz)&&(replica?
+    safeOutdoorReplica(cx,cz,ceiling,vehicle,floor):
+    safeWaterExit(cx,cz)&&(!kind||worldMotion.canPark(kind,cx,city.walkableHeight(cx,cz,ceiling),cz,yaw)))&&(!clear||clear(cx,cz));
   if(!inside(x,z))return fallback;
   for(let pass=0;pass<4;pass++){
     if(!grid.resolve(x,z,radius).hit&&!grid.resolve(x-dx,z-dz,radius).hit&&!grid.resolve(x+dx,z+dz,radius).hit)break;
@@ -1310,7 +1313,8 @@ function clearResumePose(x:number,z:number,yaw:number,kind?:string,clear?: (x:nu
     x=q.x;z=q.z;
   }
   if(!fits(x,z)){
-    for(const reach of [.45,.9,1.5,2.4,4])for(let i=0;i<12;i++){
+    // Some sloped lane exports have valid pedestrian support but need up to 6 m of same-level chassis clearance.
+    for(const reach of replica&&kind?[.45,.9,1.5,2.4,4,6]:[.45,.9,1.5,2.4,4])for(let i=0;i<12;i++){
       const angle=yaw+i*Math.PI/6,cx=x+Math.sin(angle)*reach,cz=z+Math.cos(angle)*reach;
       if(fits(cx,cz))return {x:cx,z:cz};
     }
@@ -1388,7 +1392,7 @@ function start(load:boolean,lock=true,restoreDetour=true,opening?:{story:DetourR
       const {x,z,recovered}=clearResumePose(data.x,data.z,data.yaw,data.vehicle?.kind,undefined,data.floor);
       const moved=x!==data.x||z!==data.z;
       const floor=recovered?undefined:data.floor,yaw=recovered&&!data.vehicle?initial.yaw:data.yaw;
-      const walkView=replica&&!data.vehicle?viewClearPose(x,z,yaw,{floor:savedCameraFloor(data,x,z)}):null;
+      const walkView=replica&&!data.vehicle?viewClearPose(x,z,yaw,{floor:recovered?undefined:savedCameraFloor(data,x,z)}):null;
       if(walkView?.clear&&walkView.adjusted)foot(walkView.x,walkView.z,walkView.yaw,walkView.y+.12);
       else if(moved)foot(x,z,yaw,replica?.groundAt(x,z,floor===undefined?Infinity:floor+.4)??Infinity);
       if(data.vehicle&&!(!activities.active&&storyVehicle)){
