@@ -395,6 +395,24 @@ test('finer terminal twigs keep the dense Pass 11 crown silhouettes within the n
   atlas.dispose();
 });
 
+test('near dogwood fans use shallow folds while the other broadleaf cultivars retain their volume',()=>{
+  function firstFold(species){
+    const geometry=woodlandDetailedGeometry(species,false);
+    const {position,treeSheet}=geometry.attributes;
+    const first=treeSheet.array.findIndex(sheet=>sheet===1);
+    const left=new Vector3().fromBufferAttribute(position,first);
+    const middle=new Vector3().fromBufferAttribute(position,first+2);
+    const right=new Vector3().fromBufferAttribute(position,first+4);
+    const bend=middle.distanceTo(left.clone().lerp(right,.5))/left.distanceTo(right);
+    return {bend,triangles:geometry.index.count/3};
+  }
+  const dogwood=firstFold(2);
+  assert.ok(Math.abs(dogwood.bend-.0924)<.001,'dogwood leaves avoid a steep central crease');
+  assert.ok(firstFold(0).bend>.20,'oak leaves still use their deeper fold');
+  assert.ok(firstFold(1).bend>.20,'maple leaves still use their deeper fold');
+  assert.equal(dogwood.triangles,664,'dogwood uses the same draw geometry budget');
+});
+
 test('canopy atlas is rasterised at 256px cells with mipmaps and anisotropy',()=>{
   const atlas=replicaTreeAtlas();
   assert.equal(atlas.image.width/8,256);

@@ -103,6 +103,7 @@ try{
     }
     results.set(view.name,{...view,file:name,draws:current.draws,triangles:current.triangles,
       software:current.softwareRenderer,internal:[current.width,current.height],resident:resident.length,
+      residentTiles:resident.map(({id,lod})=>({id,lod})).sort((a,b)=>a.id.localeCompare(b.id)),
       ...(groundDetailTiles===undefined?{}:{groundDetailTiles}),bakedArtwork,actors,aircraft,probe});
     await writeFile(metadata,JSON.stringify(cameras.flatMap(({name})=>results.has(name)?[results.get(name)]:[]),null,2)+'\n');
     console.log(pass,view.name,`${current.draws} draws, ${current.triangles} triangles, ${resident.length} tiles`);

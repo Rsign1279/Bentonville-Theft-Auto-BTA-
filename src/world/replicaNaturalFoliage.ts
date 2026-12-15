@@ -182,17 +182,18 @@ function fullWoodlandGeometry(species: number) {
         geometry.branch(elbow,offshoot,thickness*.47,.004,3);
       }
     }
-    // Terminals wrap the supporting branch. Alternating tilted and sloping
-    // fans put the small twigs at distinct depths around the edge of each lobe.
+    // The flat-topped dogwood keeps shallow folds and tiered fans. Other
+    // species use deeper folds to wrap the branch at several depths.
     for(let j=0;j<6;j++){
       const angle=azimuth+(j-2.5)*1.12+(rng()-.5)*.50;
-      const distance=spread*(.26+.64*rng());
-      const size=spread*(1.36+rng()*.98);
-      const cy=y+(rng()-.52)*depth*1.49;
-      const tilt=(j%2?1:-1)*((j<4?.82:.37)+rng()*.57);
+      const distance=spread*((dogwood?.24:.26)+(dogwood?.61:.64)*rng());
+      const size=spread*((dogwood?1.45:1.36)+rng()*(dogwood?.89:.98));
+      const cy=y+(rng()-.52)*depth*(dogwood?1.44:1.49);
+      const tiltBase=dogwood?(j<4?.92:.30):(j<4?.82:.37);
+      const tilt=(j%2?1:-1)*(tiltBase+rng()*(dogwood?.54:.57));
       const wind=.48+rng()*.52;
       geometry.spray(x+Math.cos(angle)*distance,cy,z+Math.sin(angle)*distance,
-        size,size*(evergreen?.79:dogwood?.89:1.00),angle,tilt,species,wind,j===0||j===3,true,false,true);
+        size,size*(evergreen?.79:dogwood?.88:1.00),angle,tilt,species,wind,j===0||j===3,true,false,!dogwood);
     }
   }
   return geometry.build();
