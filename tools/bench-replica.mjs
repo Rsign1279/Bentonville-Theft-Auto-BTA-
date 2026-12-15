@@ -17,6 +17,7 @@ const sidewalkWalk=process.env.REPLICA_BENCH_SIDEWALK==='1';
 const diagnostics=process.env.REPLICA_BENCH_DIAGNOSTICS==='1';
 const browserTrace=process.env.REPLICA_BENCH_CHROMIUM_TRACE==='1';
 const observeFrames=diagnostics||browserTrace;
+const frameUploads=diagnostics&&process.env.REPLICA_BENCH_FRAME_UPLOADS==='1';
 const screenshotOrder=process.env.REPLICA_BENCH_SCREENSHOT_ORDER||'before';
 const poseMode=process.env.REPLICA_BENCH_POSE||'native';
 const fixedPose=['native','manifest'].includes(poseMode)?null:poseMode.split(',').map(Number);
@@ -100,6 +101,8 @@ function longestWindows(frames){
   return frames.slice(1).map((_,index)=>intervalWindow(frames,index)).sort((a,b)=>b.ms-a.ms).slice(0,3);
 }
 
+const uploadsByFrame=(page,frames)=>page.evaluate(frames=>window.replicaBenchUploadsByFrame(frames),frames);
+
 async function stationaryEvents(page,loop,screenshot){
   const observer=await page.evaluate(()=>new Promise(resolve=>{
     // Record the release from capture too. These frames are outside the sample.
@@ -110,7 +113,8 @@ async function stationaryEvents(page,loop,screenshot){
     'The screenshot and the scored sample follow the declared order');
   const firstFrame=intervalWindow(loop.trace,0);
   const longestFrames=longestWindows(loop.trace);
-  return {observer,firstFrame,longestFrames,...(diagnostics?await page.evaluate(({observer,screenshot,firstFrame,longestFrames})=>{
+  return {observer,firstFrame,longestFrames,...(frameUploads?{uploadsByFrame:await uploadsByFrame(page,loop.trace)}:{}),
+    ...(diagnostics?await page.evaluate(({observer,screenshot,firstFrame,longestFrames})=>{
     const details=window.replicaBenchEvents;
     const expand=frame=>({...frame,...details(frame.start,frame.observedAt)});
     return {firstFrame:expand(firstFrame),longestFrames:longestFrames.map(expand),
@@ -156,17 +160,22 @@ async function walkSidewalk(page,which){
   assert.deepEqual([initial.x,initial.z,initial.viewYaw],walkPose);
   assert.ok(!initial.inVehicle,'The sidewalk sample must start on foot');
   await page.keyboard.down('w');
+  let walk;
   try {
-    const walk=await page.evaluate(({pose,metres})=>new Promise((resolve,reject)=>{
+    walk=await page.evaluate(({pose,metres,observeFrames,browserTrace})=>new Promise((resolve,reject)=>{
       const intervalsMs=[];
+      const trace=[];
       const [startX,startZ,yaw]=pose;
       const alongX=Math.sin(yaw),alongZ=Math.cos(yaw);
       const started=performance.now();
+      if(browserTrace)performance.mark('replica-sidewalk-start');
       let prior,maxCrossTrack=0;
       function step(now){
         if(prior!==undefined)intervalsMs.push(now-prior);
         prior=now;
         const here=window.__game.debug();
+        if(observeFrames)trace.push({at:now,observedAt:performance.now(),frame:here.frames,
+          simulationSeconds:here.simulationSeconds,draws:here.draws,triangles:here.triangles});
         if(here.inVehicle||here.screen!=='playing'){
           reject(new Error('The sidewalk sample must stay in on-foot gameplay'));
           return;
@@ -176,21 +185,24 @@ async function walkSidewalk(page,which){
         maxCrossTrack=Math.max(maxCrossTrack,Math.abs(x*alongZ-z*alongX));
         if(progress>=metres){
           const sorted=intervalsMs.toSorted((a,b)=>a-b);
+          if(browserTrace)performance.mark('replica-sidewalk-finish');
           resolve({frames:intervalsMs.length,intervalsMs,metres:progress,maxCrossTrack,
             start:[startX,startZ],end:[here.x,here.z],draws:here.draws,triangles:here.triangles,
             averageMs:intervalsMs.reduce((total,ms)=>total+ms,0)/intervalsMs.length,
-            p95Ms:sorted[Math.ceil(sorted.length*.95)-1],maxMs:sorted.at(-1)});
+            p95Ms:sorted[Math.ceil(sorted.length*.95)-1],maxMs:sorted.at(-1),
+            ...(observeFrames?{trace,window:[started,performance.now()]}:{})});
         }else if(now-started>45_000)reject(new Error(`Keyboard walk stopped ${progress.toFixed(2)} m from its start`));
         else requestAnimationFrame(step);
       }
       requestAnimationFrame(step);
-    }),{pose:walkPose,metres:walkMetres});
-    const valid=walk.frames>30&&walk.maxCrossTrack<1.5;
-    if(!valid)await writeFile(resolve(out,`${which}-sidewalk-rejected.json`),JSON.stringify(walk,null,2));
-    assert.ok(valid,
-      `Keyboard walk stayed ${walk.maxCrossTrack.toFixed(2)} m from the sidewalk test line across ${walk.frames} frames`);
-    return walk;
+    }),{pose:walkPose,metres:walkMetres,observeFrames,browserTrace});
   }finally{await page.keyboard.up('w');}
+  if(frameUploads)walk.uploadsByFrame=await uploadsByFrame(page,walk.trace);
+  const valid=walk.frames>30&&walk.maxCrossTrack<1.5;
+  if(!valid)await writeFile(resolve(out,`${which}-sidewalk-rejected.json`),JSON.stringify(walk,null,2));
+  assert.ok(valid,
+    `Keyboard walk stayed ${walk.maxCrossTrack.toFixed(2)} m from the sidewalk test line across ${walk.frames} frames`);
+  return walk;
 }
 
 async function cpuCounters(){
@@ -234,8 +246,15 @@ async function startChromiumTrace(page){
 }
 
 async function observeStalls(page){
-  await page.addInitScript(()=>{
+  await page.addInitScript(trackFrames=>{
     const tasks=[],animationFrames=[],graphics=[],uploads=[];
+    function uploadBytes(name,args){
+      const data=args[name==='bufferData'?1:2];
+      if(typeof data==='number')return data;
+      if(!data||typeof data.byteLength!=='number')return 0;
+      const unit=data.BYTES_PER_ELEMENT??1;
+      return args[4]>0?args[4]*unit:Math.max(0,data.byteLength-(args[3]??0)*unit);
+    }
     if(PerformanceObserver.supportedEntryTypes.includes('longtask')){
       new PerformanceObserver(list=>{
         for(const entry of list.getEntries())tasks.push({at:entry.startTime,ms:entry.duration});
@@ -278,11 +297,30 @@ async function observeStalls(page){
         if(!call)continue;
         Context.prototype[name]=function(...args){
           const at=performance.now(),value=Reflect.apply(call,this,args);
-          uploads.push({name,at,ms:performance.now()-at});
+          const ms=performance.now()-at;
+          if(trackFrames&&(name==='bufferData'||name==='bufferSubData')){
+            const kind=args[0]===this.ELEMENT_ARRAY_BUFFER?'indices':args[0]===this.ARRAY_BUFFER?'vertices':'other';
+            uploads.push({name,at,ms,kind,bytes:uploadBytes(name,args)});
+          }else uploads.push({name,at,ms});
           return value;
         };
       }
     }
+    if(trackFrames)window.replicaBenchUploadsByFrame=frames=>{
+      let next=0;
+      return frames.slice(1).map((right,index)=>{
+        const left=frames[index],buckets={};
+        while(next<uploads.length&&uploads[next].at<left.observedAt)next++;
+        while(next<uploads.length&&uploads[next].at<right.observedAt){
+          const event=uploads[next++];
+          const entry=buckets[event.kind??'texture']??={calls:0,bytes:0,submitMs:0};
+          entry.calls++;
+          entry.bytes+=event.bytes??0;
+          entry.submitMs+=event.ms;
+        }
+        return {index,intervalMs:right.at-left.at,uploads:buckets};
+      });
+    };
     window.replicaBenchEvents=(start,end)=>({
       tasks:tasks.filter(event=>event.at<end&&event.at+event.ms>=start),
       animationFrames:animationFrames.filter(event=>event.at<end&&event.at+event.ms>=start),
@@ -298,7 +336,7 @@ async function observeStalls(page){
         .filter(entry=>entry.startTime<end&&entry.responseEnd>=start)
         .map(entry=>({path:new URL(entry.name).pathname,at:entry.startTime,ms:entry.duration,bytes:entry.transferSize})),
     });
-  });
+  },frameUploads);
 }
 
 async function compare(browser,which,url,map){
@@ -404,7 +442,8 @@ async function compare(browser,which,url,map){
         inputToMeasuredRoute:window.replicaBenchEvents(first,measured),
         longestFrames:windows.map(frame=>({...frame,...window.replicaBenchEvents(frame.start,frame.end)})),
       }),{first:firstThrottle,measured:drive.window[0],windows});
-      drive.diagnostics={...events,...phases,cpu,residentBefore,residentAfter:isReplica?await residency():null};
+      drive.diagnostics={...events,...phases,cpu,residentBefore,residentAfter:isReplica?await residency():null,
+        ...(frameUploads?{uploadsByFrame:await uploadsByFrame(page,drive.trace)}:{})};
     }
     await stopChromiumTrace?.(which);
     if(route)await page.screenshot({path:resolve(out,`${which}-driving.jpg`),quality:87,timeout:90_000});
