@@ -436,7 +436,7 @@ export class ReplicaNaturalFoliage {
   private readonly rank: {plant:Plant; distance:number}[]=[];
   private readonly far: boolean;
   private readonly actualSoftware: boolean;
-  private readonly atlas: Texture;
+  private atlas: Texture;
   private readonly bark: Texture|null;
   private readonly counts: readonly number[];
   private readonly total: number;
@@ -510,6 +510,10 @@ export class ReplicaNaturalFoliage {
     const compact = !enabled;
     if (!this.actualSoftware || this.software === compact) return;
     this.software = compact;
+    // Keep the base atlas matched to the tier: 1x on compact Low, 2x when detailed (open atlas is 2x too).
+    const nextAtlas = replicaTreeAtlas(compact ? 1 : 2);
+    this.atlas.dispose();
+    this.atlas = nextAtlas;
     for (const pool of [this.distant, this.middle, ...this.near, this.undergrowth, this.contactShadows, this.campusPlanting]) {
       if (!pool) continue;
       pool.removeFromParent();

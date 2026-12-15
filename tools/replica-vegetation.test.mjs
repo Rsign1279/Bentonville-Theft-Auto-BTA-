@@ -183,12 +183,15 @@ test('changing software presets upgrades resident tree pools without moving arch
   setReplicaFoliageDetail(groups,true);
   const high=render();
   assert.ok(triangleCount(high)>lowCount);
-  assert.equal(high.material.map,sharedAtlas);
+  assert.equal(sharedAtlas.image.width/8,128,'compact Low base atlas is 1x');
+  assert.equal(high.material.map.image.width/8,256,'detailed tier swaps to the 2x base atlas');
   assert.deepEqual(unpackPosition(high,0),[0,40,8]);
   assert.equal(low.parent,null);
   assert.ok(scene.getObjectByName('Replica woodland contact shadows'));
   setReplicaFoliageDetail(groups,false);
-  assert.equal(triangleCount(render()),lowCount);
+  const back=render();
+  assert.equal(back.material.map.image.width/8,128,'dropping back to compact returns to the 1x atlas');
+  assert.equal(triangleCount(back),lowCount);
   assert.equal(scene.getObjectByName('Replica woodland contact shadows'),undefined);
 });
 
