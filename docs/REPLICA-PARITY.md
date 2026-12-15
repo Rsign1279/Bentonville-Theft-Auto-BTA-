@@ -230,3 +230,7 @@ Vercel-style builds of runtime `a371347` passed parity stage A (17), B (48), and
 ## Pass 12 verification
 
 Parity stages A, B and S passed 17, 48 and 8 assertions respectively. The spawn sweep still passed 57 assertions across 30 cases, including the invited guest's original floor. The two-browser replica lobby, lobby UI, ambient and co-op runs passed 8, 6, 15 and 10 checks. The High → Low → High browser flow verifies that a mapped home stays supported and enterable while artwork changes. Both a plane and a flying car take off, steer and land in the separate browser flight test. [Pass 12 verification and runtime provenance](REPLICA-REALISM-PASS-12.md#build-and-verification)
+
+## Pass 13 verification
+
+Production-style builds of `7d1364f` passed stages A, B and S with 17, 48 and 8 checks. Spawn clearance passed 57 assertions across 30 cases, including a real invite join at the guest’s saved floor. The preset verifier passed six checks covering gameplay floors and door access across High → Low → High. The replica lobby, ambient sync, co-op, and lobby UI browser suites passed 8, 15, 10 and 6 checks. The original-map online verifier passed 71 checks. The expanded facade, foliage and street art use the existing archive collision and navigation. [Full Pass 13 checks and scope](REPLICA-REALISM-PASS-13.md#build-and-verification)

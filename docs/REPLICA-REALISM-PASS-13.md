@@ -51,3 +51,19 @@ The independent 12-view mean moved from **60.0 to 62.1 out of 100**. Eight views
 Repeated window grids, simplified roof and building profiles, and sparsely detailed parcels remain visible at the scale of a whole block. Close views still show oversized leaf clusters, visibly tiled glazing and pavement, and pedestrian silhouettes with limited detail beyond a few meters. Tighter street dressing and fitted facade features make individual places easier to read, with the most visible gains on 8th Street and at the Museum. They have less effect on long street corridors and landscape beyond the nearest parcels.
 
 The next larger change would be to author complete facade, roof and yard geometry for the blocks that occupy most of the weakest frames, starting with the 8th Street corridor and the parcels beyond the Crystal Bridges campus. Contiguous blocks would need coherent building envelopes, storefront depth, property edges and ground transitions across both tile LODs. Close assets would benefit from finer foliage silhouettes and a broader set of character bodies and garments. The [blind review](../gallery/realism-pass-13/) records each view and its remaining gaps.
+
+## Build and verification
+
+The browser runs used the final game runtime at `7d1364f`. The offline production build and the production build configured for the local Worker served the same staged replica data. Online checks used local lobbies. The original-map browser check was rerun on free preview and Worker ports after the first run reached stale preview servers. The verifier’s hardlink staging checked each public file against its source. The preset verifier switches High → Low → High and checks floor support and a mapped doorway through both transitions. The [166-row parity matrix](REPLICA-PARITY.md) describes which gameplay paths have browser coverage and which have logic-level coverage. The [build provenance and timing record](REPLICA-REALISM-PASS-13-PERFORMANCE.md) identifies the byte-identical offline build.
+
+| Check | Result |
+| --- | --- |
+| All Node tests | 1,226 passed, zero failed and zero skipped. The two timing-sensitive files ran separately. |
+| Online unit tests and phone | 148 online tests on a separate `test:online` run and 11 phone checks passed. |
+| Build and types | Client and server typechecks, normal `VERCEL=1` builds and byte-for-byte runtime comparison passed. |
+| Replica parity A / B / S | 17 / 48 / 8 passed against production-style previews. Stage B exercised driving, radio, rooms, water, police, blasters, knockouts and flight. Stage S used a local Worker. |
+| Camera, starts and presets | 57 checks across 30 spawn, respawn, start, save and invite cases. All 6 preset-switch checks passed. |
+| Detour | 15 opening and 17 campaign browser checks passed. The anchor audit verified 55 grounded story points. |
+| Replica online | 8 lobby, 15 ambient, 10 co-op and 6 lobby UI browser checks passed. |
+| Other replica verifiers | Package integrity, 19,367 approaches, 233 parked vehicles, nine Side Jobs, replica default and fallback, parked and street input, both high schools and community pool, lake swimming and flight all passed. |
+| Original map and backend | 71 original-world online browser checks passed. The unchanged Worker and harness also passed 53 checks with 320 clients in a separate run, plus 23 limit checks. |
