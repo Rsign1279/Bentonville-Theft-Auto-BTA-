@@ -32,7 +32,7 @@ Both scripts open a real two-browser replica lobby through `tools/replica-online
 
 | Verifier | Command | Result (2026-12-15) |
 | --- | --- | --- |
-| Ambient world on the replica | `node tools/verify-replica-ambient.mjs` | 14 checks pass: lobby and release identity, host sends and guest applies (host applies 0), 9 traffic and 8 pedestrian puppets matching the host snapshot ids and counts, guest own ambient suppressed, puppet positions within 12 m of host entities, 2 police puppets from a host 2-star wanted level and removed on clear, puppets follow the host after a far teleport, lobby close clears puppets, no page errors |
+| Ambient world on the replica | `node tools/verify-replica-ambient.mjs` | 15 checks pass: lobby and release identity, host sends and guest applies (host applies 0), 9 traffic and 8 pedestrian puppets matching the host snapshot ids and counts, guest own ambient suppressed, puppet positions within 12 m of host entities, 2 police puppets from a host 2-star wanted level and removed on clear, puppets follow the host after a far teleport, lobby close clears puppets, no page errors |
 | Co-op Detour on the replica | `node tools/verify-replica-coop.mjs` | 10 checks pass: crew menu, Raul and Samantha seats, same replica release, replica-anchored objective, host and guest objectives through the real controls and online transport, Market Morning result recorded and seen by the guest, no page errors |
 
 Ports default to 8795 (server, set `ONLINE_PORT`) and 4661 (vite, set `ONLINE_WEB_PORT`; the server default 8791 is often taken). Expect 3 to 8 minutes each under SwiftShader; timeouts are generous. Each run starts and stops only its own processes. Only the dev-only `?verify` hooks (`__online`, `__game`, `__detour`) are used; the one source change was exposing the host's last sent snapshot and the guest puppet positions in `__online.state().ambient`.
@@ -57,7 +57,7 @@ Run 2026-12-15 against a `VERCEL=1` build (verified replica staged, so a bare UR
 | Detour campaign | `node tools/verify-detour.mjs` | 17 | pass |
 | Mission starts | `node --test tools/replica-mission-starts.test.mjs` | 10 tests | pass |
 | Package | `node tools/verify-replica-package.mjs` | 1 (155 tiles, 19,367 doors) | pass |
-| Ambient (two browsers) | `ONLINE_WEB_URL=http://127.0.0.1:4661 ONLINE_PORT=8795 node tools/verify-replica-ambient.mjs` | 14 | pass |
+| Ambient (two browsers) | `ONLINE_WEB_URL=http://127.0.0.1:4661 ONLINE_PORT=8795 node tools/verify-replica-ambient.mjs` | 15 | pass |
 | Co-op Detour (two browsers) | same env, `node tools/verify-replica-coop.mjs` | 10 | pass |
 | Online | `VERCEL=1 ONLINE_PORT=8795 npm run verify:online` | 69 | pass |
 | Online server | `ONLINE_PORT=8795 npm run verify:online-server` | 53 | pass |

@@ -1,0 +1,21 @@
+PASS At the normal production address, Start new game opens the captioned intro with recorded voices
+PASS Skip intro reaches Last Pickup, where normal controls speak to Maya, board her van, and update the mission HUD
+PASS Early Characters shows Raul, Samantha, and Maya, with later profiles and notes gated by the saved mission
+PASS The in-world Detour phone opens Calls & texts with the currently unlocked story messages
+PASS Continue game restores Raul, Maya’s van, the exact pickup checkpoint, and the independent muted Story voices setting
+BROWSER Failed to load resource: net::ERR_FAILED
+BROWSER Failed to load resource: net::ERR_FAILED
+BROWSER Failed to load resource: net::ERR_FAILED
+BROWSER Failed to load resource: net::ERR_FAILED
+PASS When recordings cannot load, the intro falls back to local browser voices
+PASS An indoor save restores the room first and opens the pending story when the player leaves
+PASS Continue restores an interrupted muted intro, then all seven captions lead into Last Pickup
+PASS The actual clinic outcome offers Retry checkpoint and returns the lead to the current mission
+PASS Answering Nora through the live interaction records the call alongside the campaign texts
+PASS The mission receipt shows the real $400 award once, opens the next story text, and stays paid after Continue
+PASS The crew wheel becomes available after Meet at the Shop and switches control to the other lead
+PASS The staged finale plays Maya’s keys decision, breakfast scene, and mission result
+PASS The staged finale plays Maya’s repair bill decision, breakfast scene, and mission result
+PASS All story sessions completed offline without browser errors, unexpected requests, or WebSockets
+PASS 15 Detour opening and presentation checks
+EXIT 0

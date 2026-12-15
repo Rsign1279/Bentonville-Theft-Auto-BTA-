@@ -55,7 +55,7 @@ async function startNew(page, target) {
 }
 async function simWait(page, seconds) {
   const at = await clock(page);
-  await until(page, t => window.__game.debug().simulationSeconds >= t, at + seconds);
+  await until(page, t => { const d = window.__game.debug(); return d.simulationSeconds >= t || (d.screen === 'modal' && d.modal === 'outcome'); }, at + seconds);
 }
 async function hold(page, keys, seconds) {
   for (const key of keys) await page.keyboard.down(key);
@@ -350,15 +350,27 @@ try {
       await simWait(page, 1.5);
       return page.evaluate(l => window.__game.stageStreetDriver(l.x, l.z, l.yaw), lane);
     };
+    // A passing traffic car can hit the player while staging and open the incident report; continue it and restage.
+    const dismissOutcome = async () => {
+      const d = await dbg(page);
+      if (d.screen === 'modal' && d.modal === 'outcome') {
+        note(`incident report (${d.lastOffense?.kind ?? 'unknown'}) opened while staging a steal: continuing and restaging on a fresh lane`);
+        await page.locator('[data-action=continueOutcome]').click();
+        await until(page, () => window.__game.debug().screen === 'playing');
+        return true;
+      }
+      return false;
+    };
     const driver = await stage();
     await simWait(page, 1.2);
     let drove = false;
     for (let i = 0; i < 12 && !drove; i++) {
+      if (await dismissOutcome()) { await page.evaluate(() => window.__game.wanted(0)); pickLane(); await stage(); await simWait(page, 1); }
       await page.keyboard.press('e');
       await simWait(page, 1.2);
       drove = (await dbg(page)).inVehicle;
       if (!drove) note(`steal attempt ${i}: prompt "${(await dbg(page)).hudPrompt}" toast "${await page.evaluate(() => document.querySelector('[data-ui=toast]')?.textContent ?? '')}" cars ${JSON.stringify((await proof(page)).vehicles.filter(v => Math.hypot(v.x - lane.x, v.z - lane.z) < 12).map(v => [v.x.toFixed(1), v.z.toFixed(1)]))} player ${JSON.stringify(await page.evaluate(() => [window.__game.debug().x, window.__game.debug().z]))}`);
-      if (!drove) { pickLane(); await stage(); await simWait(page, 1); }
+      if (!drove) { await dismissOutcome(); await page.evaluate(() => window.__game.wanted(0)); pickLane(); await stage(); await simWait(page, 1); }
     }
     const car = await dbg(page);
     ok(drove && car.vehicle === 'Courier', `stole a street Courier with E (driver id ${driver.id}, now driving ${car.vehicle})`);

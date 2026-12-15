@@ -1,0 +1,12 @@
+PASS bta6-1c53c2cf925054341eb0 · 155 tiles · 310 GLBs · 632 collision groups · 19367 doors · 61087 room entries · 271419435 bytes
+PASS Host starts the verified replica in a local Worker lobby
+PASS Replica invite joins a second isolated browser on the same revision
+PASS WASD movement is visible in the guest’s interpolated state
+PASS Preset quick chat reaches the other browser
+PASS The outdoor guest cannot see the indoor host’s nameplate
+PASS The same authored entrance leads both browsers into the same room
+PASS The guest sees the host’s generated nameplate in the furnished room
+{"type":"kicked","lobby":"BQN85M","by":"Maple Heron 26","target":"Copper Turtle 95","at":"2026-12-15T08:17:29.495Z"}
+PASS Host removal closes the guest’s connection and leaves the local game intact
+8 browser checks passed
+EXIT 0

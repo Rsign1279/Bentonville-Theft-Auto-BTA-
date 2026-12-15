@@ -1,0 +1,20 @@
+using deprecated parameters for the initialization function; pass a single object instead
+✔ every mission, side story and ending starts on replica anchors and runs through the pure campaign (5.188857ms)
+✔ both endings are reachable on the replica map (6.762423ms)
+✔ five chapter hooks unlock after mission nine for a replica save (0.57886ms)
+✔ every named Detour character is placed, dressed and profiled in replica mode (0.714912ms)
+✔ the regional relay and its three follow-up contracts run on replica sites (1.508386ms)
+✔ street jobs keep their ids and categories with replica checkpoints (0.236684ms)
+✔ Bentonville Community Center, High School and West High exist in the original world (0.334277ms)
+✔ Bentonville Community Center, High School and West High exist in the replica (12.165568ms)
+✔ every mission, job, contract, race, regional and school start is dry, supported, clear and reachable on the replica (1625.102951ms)
+✔ foot-start markers are not roofed inside a building footprint (4.722056ms)
+ℹ tests 10
+ℹ suites 0
+ℹ pass 10
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2233.075162
+EXIT 0

@@ -1,0 +1,3 @@
+using deprecated parameters for the initialization function; pass a single object instead
+PASS 233 mapped parked vehicles · both sources support quality switches, taking, tile eviction and reset
+EXIT 0

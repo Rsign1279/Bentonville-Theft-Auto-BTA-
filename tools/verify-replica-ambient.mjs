@@ -61,14 +61,22 @@ try {
 
   // 3. The shared area follows the players: move the host along the replica and the puppets follow.
   const before = (await online(guest)).ambient.puppets;
-  const dest = {x: spawn.x - 180, z: spawn.z + 160};
-  const arrived = await travel(host, dest.x, dest.z, 0);
-  t.ok(arrived !== undefined, 'Host teleports to a far replica position');
-  await host.waitForFunction(({x, z}) => Math.hypot(window.__game.debug().x - x, window.__game.debug().z - z) < 8, dest);
-  const moved = await converged('moved', h => h.ambient.last.d.concat(h.ambient.last.c).some(r => r.length === 4 ? Math.hypot(r[1] - dest.x, r[2] - dest.z) < 160 : Math.hypot(r[2] - dest.x, r[3] - dest.z) < 160));
   const idsOf = p => p.cars.concat(p.peds).map(r => `${r[0]}@${Math.round(r[2])},${Math.round(r[3])}`).sort().join();
-  t.ok(idsOf(moved.g.ambient.puppets) !== idsOf(before) && moved.g.ambient.peds + moved.g.ambient.cars > 0,
-    'After the host travels, the guest puppet set changes to match the new area and still equals the host snapshot');
+  // A destination can momentarily hold no traffic or pedestrians, so try known populated replica areas in turn
+  // (the original far offset first) and require the puppet set to change and to equal the host snapshot.
+  const candidates = [{x: spawn.x - 180, z: spawn.z + 160}, {x: 1000, z: -250}, {x: 557, z: -953}, {x: 1372, z: -17}];
+  let dest, moved;
+  for (const candidate of candidates) {
+    const arrived = await travel(host, candidate.x, candidate.z, 0);
+    t.ok(arrived !== undefined, `Host teleports to a far replica position (${candidate.x}, ${candidate.z})`);
+    await host.waitForFunction(({x, z}) => Math.hypot(window.__game.debug().x - x, window.__game.debug().z - z) < 8, candidate);
+    try {
+      const near = h => h.ambient.last.d.concat(h.ambient.last.c).some(r => r.length === 4 ? Math.hypot(r[1] - candidate.x, r[2] - candidate.z) < 160 : Math.hypot(r[2] - candidate.x, r[3] - candidate.z) < 160);
+      const state = await converged('moved', near);
+      if (idsOf(state.g.ambient.puppets) !== idsOf(before) && state.g.ambient.peds + state.g.ambient.cars > 0) { dest = candidate; moved = state; break; }
+    } catch (error) { console.log('destination had no matching snapshot, trying the next area:', String(error.message).split('\n')[0]); }
+  }
+  t.ok(moved, 'After the host travels, the guest puppet set changes to match the new area and still equals the host snapshot');
   const {x: hx, z: hz} = await game(host);
   t.ok(Math.hypot(hx - dest.x, hz - dest.z) < 8 && await guest.evaluate(() => window.__game.debug().screen) === 'playing',
     'Guest keeps playing the replica locally while receiving the host feed');

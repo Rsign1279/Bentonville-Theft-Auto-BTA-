@@ -1,0 +1,2 @@
+{"car":0,"actor":{"id":3000,"x":502.5128173828125,"z":-990.9786987304688,"y":45.87431200299944,"yaw":1.5700781850061651,"kind":"Courier"},"before":{"cash":225,"stars":0},"after":{"cash":290,"stars":1,"vehicle":"Courier"},"screenshots":["before.jpg","after.jpg"]}
+EXIT 0
