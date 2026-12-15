@@ -28,6 +28,8 @@ type VisibleMesh = {
   index: BufferAttribute;
   sourceOrder?: Indices;
   drawIndices: Indices;
+  packed: Indices[];
+  nextPacked: Indices[];
   landmark: boolean;
 };
 
@@ -131,7 +133,8 @@ export class ReplicaSoftwareScenery {
       geometry.setIndex(index);
       node.geometry = geometry;
       if (viewportOnly) viewportSources.add(source);
-      prepared.push({mesh:node,cells:cellBuffers,index,sourceOrder:viewportOnly?indices:undefined,drawIndices,landmark});
+      prepared.push({mesh:node,cells:cellBuffers,index,sourceOrder:viewportOnly?indices:undefined,
+        drawIndices,packed:[],nextPacked:[],landmark});
     });
     if (viewportSources.size) {
       // A tile entering Low from High can already have GPU buffers for the
@@ -182,13 +185,16 @@ export class ReplicaSoftwareScenery {
     this.cameraPoint.copy(camera.position);
     const detail = compactLow ? Math.max(108, reach*.65) : Math.max(120, reach*.76);
     for (const tile of scenes) {
-      for (const {mesh,cells,index,sourceOrder,drawIndices,landmark} of this.tiles.get(tile) ?? []) {
+      for (const entry of this.tiles.get(tile) ?? []) {
+        const {mesh,cells,index,sourceOrder,drawIndices,packed,nextPacked,landmark}=entry;
         if(sourceOrder&&!compactLow){
           if(clipModeChanged){
             drawIndices.set(sourceOrder);
+            packed.length=0;
             mesh.geometry.setDrawRange(0,Infinity);
             mesh.visible=true;
             index.clearUpdateRanges();
+            index.addUpdateRange(0,drawIndices.length);
             index.needsUpdate=true;
           }
           continue;
@@ -229,23 +235,29 @@ export class ReplicaSoftwareScenery {
         mesh.geometry.setDrawRange(0, count);
         mesh.visible = count > 0;
         if (!count) continue;
-        let offset = 0;
-        for (const cell of cells) {
-          if (!cell.visible) continue;
+        nextPacked.length=0;
+        for(const cell of cells){
+          if(!cell.visible)continue;
           if(cell.partial&&cell.clips){
-            for(const clip of cell.clips){
-              if(!clip.visible)continue;
-              drawIndices.set(clip.indices,offset);
-              offset+=clip.indices.length;
-            }
-          }else{
-            drawIndices.set(cell.indices, offset);
-            offset += cell.indices.length;
-          }
+            for(const clip of cell.clips)if(clip.visible)nextPacked.push(clip.indices);
+          }else nextPacked.push(cell.indices);
         }
-        index.clearUpdateRanges();
-        index.addUpdateRange(0, count);
-        index.needsUpdate = true;
+        let offset = 0;
+        let first=0;
+        while(first<nextPacked.length&&nextPacked[first]===packed[first])offset+=nextPacked[first++].length;
+        // The already packed prefix stays in the GPU buffer as a view moves.
+        // Keep earlier pending ranges if another view skipped drawing this tile.
+        if(offset<count){
+          index.addUpdateRange(offset,count-offset);
+          for(let i=first;i<nextPacked.length;i++){
+            const chunk=nextPacked[i];
+            drawIndices.set(chunk,offset);
+            offset+=chunk.length;
+          }
+          index.needsUpdate=true;
+        }
+        entry.packed=nextPacked;
+        entry.nextPacked=packed;
       }
     }
   }
