@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {build} from 'esbuild';
-import {Mesh,MeshBasicMaterial,Raycaster,SphereGeometry,Vector3} from 'three';
+import {Mesh,MeshBasicMaterial,Raycaster,Scene,SphereGeometry,Vector3} from 'three';
 
 const {outputFiles}=await build({stdin:{contents:`
-  export {pedTorsoGeometry,pedHeadGeometry} from './src/entities/pedestrianGeometry';
-  export {drawRefinedPedestrian,refinedPedestrianStride} from './src/entities/refinedPedestrian';
+  export {pedTorsoGeometry,pedHeadGeometry,pedHairGeometry,pedLimbGeometry,pedShoeGeometry} from './src/entities/pedestrianGeometry';
+  export {drawRefinedPedestrian,drawStreetPedestrian,refinedPedestrianStride} from './src/entities/refinedPedestrian';
   export {Ped} from './src/entities/ped';
+  export {Models} from './src/entities/models';
 `,resolveDir:new URL('..',import.meta.url).pathname},bundle:true,platform:'node',format:'esm',write:false});
-const {drawRefinedPedestrian,pedTorsoGeometry,pedHeadGeometry,refinedPedestrianStride,Ped}=await import(
+const {drawRefinedPedestrian,drawStreetPedestrian,pedTorsoGeometry,pedHeadGeometry,pedHairGeometry,pedLimbGeometry,
+  pedShoeGeometry,refinedPedestrianStride,Ped,Models}=await import(
   'data:text/javascript;base64,'+Buffer.from(outputFiles[0].contents).toString('base64'));
 
 test('pedestrian torso and head are closed, smoothly shaded, compact silhouettes',()=>{
@@ -168,4 +170,45 @@ test('an interpolated replica pedestrian pose retains the distance-matched strid
   }
   assert.equal(shoeDepth(pose,true),shoeDepth({...pose,stride:undefined},true));
   assert.notEqual(shoeDepth(pose,false),shoeDepth({...pose,stride:undefined},false));
+});
+
+test('middle-distance pedestrian silhouettes stay within their shared draw and part budgets',()=>{
+  const eye=new Vector3();
+  const scene=new Scene(),models=new Models(scene,true,true);
+  const low={eye,range:8,nearbyActors:2,compact:true,regional:true};
+  models.begin(eye,low);
+  assert.equal(models.claimStreetPedestrian(0,0,50),false);
+  assert.equal(scene.getObjectByName('Street pedestrian limb'),undefined);
+  models.begin(eye,{...low,replicaDetail:true});
+  for(let i=0;i<18;i++){
+    const ped=new Ped(i);
+    ped.animate(.1,1.15+i*.03);
+    ped.draw(models,{x:i%3,y:0,z:60,yaw:.43});
+  }
+  assert.equal(scene.getObjectByName('Street pedestrian limb').geometry.instanceCount,12*8);
+  assert.equal(scene.getObjectByName('Street pedestrian shoe').geometry.instanceCount,12*2);
+  assert.equal(scene.getObjectByName('Street pedestrian hair').geometry.instanceCount,12);
+  models.begin(eye,low);
+  assert.equal(scene.getObjectByName('Street pedestrian limb'),undefined);
+});
+
+test('middle-distance shoes and hands follow the stride and geometry stays lightweight',()=>{
+  const style={shirt:0x3d656e,pants:0x41414b,skin:0xa57b64,hair:0x4c352b,shoe:0x4c4c42,trim:0x6a5c52,
+    height:1,width:1,variant:4,life:1,phase:.3,pace:.5,idleSway:0,speed:1.2};
+  const record=phase=>{
+    const parts=[];
+    const m={at(){},part(...args){parts.push(args)},segment(...args){parts.push(args)}};
+    drawStreetPedestrian(m,{x:1,y:2,z:3,yaw:.3},{...style,phase});
+    return parts;
+  };
+  const strokes=record(.3),shifted=record(.3+Math.PI);
+  assert.equal(strokes.filter(part=>part[0]==='pedLimb').length,8);
+  assert.ok(strokes.every(part=>part[0]!=='box'));
+  assert.notEqual(strokes.find(part=>part[0]==='pedShoe')[3],shifted.find(part=>part[0]==='pedShoe')[3]);
+  for(const geometry of [pedHairGeometry(),pedLimbGeometry(),pedShoeGeometry()]){
+    const extent=geometry.boundingSphere.radius;
+    assert.ok(extent>.45&&extent<.80);
+    assert.ok(geometry.getIndex().count/3<=200);
+    assert.ok(Array.from(geometry.getAttribute('normal').array).every(Number.isFinite));
+  }
 });

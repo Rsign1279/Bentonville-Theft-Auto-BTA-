@@ -5,11 +5,12 @@ import {boxFacing,orientBox} from '../core/facingBox';
 import {lookControls} from '../core/lookControls';
 import {sunState} from '../core/sunState';
 import {skyReflective} from '../core/skyEnvironment';
-import {pedHeadGeometry,pedTorsoGeometry} from './pedestrianGeometry';
+import {pedHairGeometry,pedHeadGeometry,pedLimbGeometry,pedShoeGeometry,pedTorsoGeometry} from './pedestrianGeometry';
 import {createCompactVehicleShell,createVehicleShell,vehicleShellKinds,type VehicleShellKind} from './vehicleShells';
 import {createAircraftGeometry,type AirframeLevel} from './aircraftGeometry';
 import type {SkinnedActorsHook,VehicleBodiesHook} from '../core/realismHooks';
-type Shape='box'|'cloth'|'shell'|'round'|'wheel'|'roadWheel'|'ring'|'lamp'|'coachwork'|'glass'|'sleeve'|'pedHead'|'pedTorso';
+type Shape='box'|'cloth'|'shell'|'round'|'wheel'|'roadWheel'|'ring'|'lamp'|'coachwork'|'glass'|'sleeve'|
+  'pedHead'|'pedTorso'|'pedHair'|'pedLimb'|'pedShoe';
 type ActorDetailFrame = Readonly<{
   eye:T.Vector3;range:number;nearbyActors:number;compact?:boolean;regional?:boolean;ultra?:boolean;night?:number;replicaDetail?:boolean;
 }>;
@@ -78,6 +79,9 @@ const transformStride=12;
 const boxIndexCount=36;
 const facingBoxIndexCount=18;
 const refinedPedestrianLimit=10;
+const streetPedestrianLimit=12;
+const streetPedestrianLimbParts=8;
+const streetPedestrianRoundParts=11;
 export const refinedPedestrianRoundParts=26;
 const refinedPedestrianSleeveParts=8;
 export const localActorRoundReserve=36;
@@ -327,6 +331,7 @@ export class Models {
   private actorDetail?:ActorDetailFrame;
   private detailedNeighbors=0;
   private refinedPedestrians=0;
+  private streetPedestrians=0;
   private refinedVehicles=0;
   private refinedDriver=false;
   private local=new T.Object3D();private root=new T.Object3D();private mx=new T.Matrix4();private color=new T.Color();
@@ -358,6 +363,9 @@ export class Models {
       sleeve:boxes,
       pedTorso:boxes,
       pedHead:boxes,
+      pedHair:boxes,
+      pedLimb:boxes,
+      pedShoe:boxes,
     };
     this.standardBatches=this.drawBatches=[...new Set(Object.values(this.batches))];
     for(const {mesh} of this.drawBatches)scene.add(mesh);
@@ -382,9 +390,21 @@ export class Models {
     }
     if(refined!==this.refinedEnabled){
       if(refined&&!this.refinedBatches.length){
-        this.batches.pedTorso=batch(pedTorsoGeometry(),paint,refinedPedestrianLimit+1);
-        this.batches.pedHead=batch(pedHeadGeometry(),paint,refinedPedestrianLimit+1);
+        const count=refinedPedestrianLimit+1+(this.replica?streetPedestrianLimit:0);
+        this.batches.pedTorso=batch(pedTorsoGeometry(),paint,count);
+        this.batches.pedHead=batch(pedHeadGeometry(),paint,count);
         this.refinedBatches.push(this.batches.pedTorso,this.batches.pedHead);
+        if(this.replica){
+          this.batches.pedHair=batch(pedHairGeometry(),paint,count);
+          this.batches.pedLimb=batch(pedLimbGeometry(),paint,streetPedestrianLimit*streetPedestrianLimbParts);
+          this.batches.pedShoe=batch(pedShoeGeometry(),paint,streetPedestrianLimit*2);
+          const shapes=['pedHair','pedLimb','pedShoe'] as const;
+          for(const shape of shapes){
+            const part=this.batches[shape];
+            part.mesh.name=`Street pedestrian ${shape.slice(3).toLowerCase()}`;
+            this.refinedBatches.push(part);
+          }
+        }
       }
       for(const {mesh} of this.refinedBatches)if(refined)this.scene.add(mesh);else this.scene.remove(mesh);
       this.refinedEnabled=refined;
@@ -400,10 +420,11 @@ export class Models {
     this.actorDetail=detailedSoftware?{...actorDetail,compact:false,range:Math.max(20,actorDetail.range),
       nearbyActors:Math.max(5,actorDetail.nearbyActors)}:actorDetail;
     const regional=detailedSoftware||(!this.software&&actorDetail?.regional===true&&!actorDetail.compact);
-    this.setActorQuality(regional,regional&&(detailedSoftware||actorDetail?.ultra===true));
+    this.setActorQuality(regional,regional&&(this.replicaActorDetail||actorDetail?.ultra===true));
     this.detailedNeighbors=0;
     if(this.refinedEnabled){
       this.refinedPedestrians=this.refinedVehicles=0;
+      this.streetPedestrians=0;
       this.refinedDriver=false;
     }
     enamel.envMapIntensity=1.0*lookControls.reflections.value;
@@ -423,6 +444,7 @@ export class Models {
   get regionalActors(){return this.regionalEnabled;}
   get refinedActors(){return this.refinedEnabled;}
   get replicaActorDetail(){return this.replica&&this.actorDetail?.replicaDetail===true;}
+  get streetPedestrianGeometry(){return this.refinedEnabled&&this.replicaActorDetail;}
   get roadNight(){return this.regionalEnabled?this.actorDetail?.night??0:undefined;}
   hasActorDetail(x:number,y:number,z:number,range:number){
     if(!this.regionalEnabled||!this.actorDetail)return false;
@@ -434,6 +456,12 @@ export class Models {
       this.remaining('sleeve')<refinedPedestrianSleeveParts||this.remaining('round')<refinedPedestrianRoundParts+localActorRoundReserve)
       return false;
     this.refinedPedestrians++;
+    return true;
+  }
+  claimStreetPedestrian(x:number,y:number,z:number){
+    if(!this.streetPedestrianGeometry||this.streetPedestrians>=streetPedestrianLimit||!this.hasActorDetail(x,y,z,74)||
+      this.remaining('round')<streetPedestrianRoundParts+localActorRoundReserve)return false;
+    this.streetPedestrians++;
     return true;
   }
   refinedVehicle(kind:VehicleShellKind,paint:number,occupied:boolean,x:number,y:number,z:number){

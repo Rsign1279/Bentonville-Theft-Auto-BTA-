@@ -351,6 +351,26 @@ test('all five native crowns meet the Pass 2 projected leaf-coverage floor',()=>
   setReplicaFoliageDetail(groups,false);
 });
 
+test('finer terminal twigs keep the dense Pass 11 crown silhouettes within the near triangle budget',()=>{
+  // Pass 11 artwork at 28e7fce, projected through the same alpha cut and views.
+  const pass11=[
+    [5564,5301,5518,14492], [4696,4597,4869,11279], [4818,4754,4761,13150],
+    [3457,3188,3218,6332], [3411,3479,3584,9006],
+  ];
+  const views=[[0,0],[Math.PI/3,0],[Math.PI*2/3,0],[Math.PI/5,Math.PI/2]];
+  const atlas=replicaOpenTreeAtlas();
+  for(const [species,label] of treeSpecies.entries()){
+    const crown=woodlandDetailedGeometry(species,false);
+    for(const [view,[azimuth,elevation]] of views.entries()){
+      const pixels=projectedLeafPixels(crown,atlas.image,azimuth,elevation,.31);
+      assert.ok(pixels>=pass11[species][view],`${label} view ${view} keeps Pass 11's ${pass11[species][view]} pixels (${pixels})`);
+    }
+    assert.ok(crown.index.count/3<=666,'the new silhouettes stay within the existing instance budget');
+    crown.dispose();
+  }
+  atlas.dispose();
+});
+
 test('canopy atlas is rasterised at 256px cells with mipmaps and anisotropy',()=>{
   const atlas=replicaTreeAtlas();
   assert.equal(atlas.image.width/8,256);

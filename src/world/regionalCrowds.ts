@@ -276,14 +276,19 @@ export class RegionalCrowds {
           const pose=this.pose;
           pose.key=`replica-crowd:${location.name}:${index}`;
           placeVisitor(visitor,time,pose);
-          if((eye.x-pose.x)**2+(eye.z-pose.z)**2>50**2)continue;
+          const rangeSq=(eye.x-pose.x)**2+(eye.z-pose.z)**2;
+          if(rangeSq>50**2)continue;
           const ground=this.survey?this.survey.dryGround(pose.x,pose.z):this.ground(pose.x,pose.z);
           if(ground===undefined)continue;
           pose.y=ground;
           this.bound.center.set(pose.x,pose.y+.89,pose.z);
           if(!this.frustum.intersectsSphere(this.bound))continue;
           this.stats.visible++;
-          if(models.skinned.drawPed(this.walkers[visitor.variant],pose))this.stats.detailed++;
+          // Keep the authored sidewalk route visible when every skinned slot is in use.
+          const walker=this.walkers[visitor.variant];
+          walker.life=time+visitor.phase;
+          walker.draw(models,pose);
+          if(rangeSq<detailRange**2)this.stats.detailed++;
         }
       }
       if(hour>=7.5&&hour<20.5)this.drawSurvey(models,eye,time);

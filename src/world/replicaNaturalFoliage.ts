@@ -38,18 +38,22 @@ class TreeGeometry {
   }
 
   spray(x: number, y: number, z: number, width: number, height: number, azimuth: number, pitch: number,
-    species: number, weight: number, folded: boolean, bakedUv = true, fullTree = false) {
+    species: number, weight: number, folded: boolean, bakedUv = true, fullTree = false, terminal = false) {
     const ax = Math.cos(azimuth), az = Math.sin(azimuth), sin = Math.sin(pitch), cos = Math.cos(pitch);
     const sideX = -az * sin, sideZ = ax * sin;
     const columns = folded ? [-.5, 0, .5] : [-.5, .5];
     const start = this.positions.length / 3;
     for (const u of columns) {
       for (const v of [-.5, .5]) {
-        const bend = folded ? (.5 - Math.abs(u)) * .21 * Math.min(height, width) : 0;
+        const bend = folded ? (.5 - Math.abs(u)) * (terminal ? .48 : .21) * Math.min(height, width) : 0;
         const tx = .067 + (.5 + u) * .866, ty = .067 + (.5 + v) * .866;
-        normal.set(-az * .36 + ax * .46 * u, .81 + v * .15, ax * .36 + az * .46 * u).normalize();
-        this.vertex(x + ax * u * width + sideX * v * height - az * bend,
-          y + cos * v * height - sin * bend, z + az * u * width + sideZ * v * height + ax * bend,
+        const cross = u * width * (terminal ? .93 + v * .23 : 1);
+        const incline = v * height + (terminal ? u * width * .13 : 0);
+        normal.set(-az * .36 + ax * .46 * u, .81 + v * .15, ax * .36 + az * .46 * u);
+        if (terminal) normal.addScaledVector(spread.set(x, y - .43, z), .52);
+        normal.normalize();
+        this.vertex(x + ax * cross + sideX * incline - az * bend,
+          y + cos * incline - sin * bend, z + az * cross + sideZ * incline + ax * bend,
           normal.x, normal.y, normal.z, bakedUv ? (species + tx) / treeAtlasColumns : tx,
           bakedUv ? ty / treeAtlasRows : ty, weight, fullTree ? 2 : 1);
       }
@@ -77,6 +81,28 @@ class TreeGeometry {
     const index = cylinder.getIndex()!;
     for (let i = 0; i < index.count; i++) this.indices.push(start + index.getX(i));
     cylinder.dispose();
+  }
+
+  trunk(spine: readonly Vector3[], radii: readonly number[], phase: number) {
+    const sides = 7, peak = spine[spine.length - 1].y;
+    const start = this.positions.length / 3;
+    for (const [ring, center] of spine.entries()) {
+      spread.copy(spine[Math.min(spine.length - 1, ring + 1)]).sub(spine[Math.max(0, ring - 1)]).normalize();
+      localRotation.setFromUnitVectors(vertical, spread);
+      for (let i = 0; i <= sides; i++) {
+        const angle = i * tau / sides;
+        const fluting = .085 * Math.cos(3 * angle + phase) + .049 * Math.sin(2 * angle - phase);
+        const radius = radii[ring] * (1 + fluting * (ring === 0 ? 2.1 : 1));
+        normal.set(Math.sin(angle), .075, Math.cos(angle)).applyQuaternion(localRotation).normalize();
+        worldPos.set(Math.sin(angle) * radius, 0, Math.cos(angle) * radius).applyQuaternion(localRotation).add(center);
+        this.vertex(worldPos.x, worldPos.y, worldPos.z, normal.x, normal.y, normal.z,
+          (.06 + i / sides * .89) / treeAtlasColumns, (3.06 + Math.max(0, center.y) / peak * .89) / treeAtlasRows, 0, 0);
+      }
+    }
+    for (let row = 0; row < spine.length - 1; row++) for (let side = 0; side < sides; side++) {
+      const a = start + row * (sides + 1) + side, b = a + sides + 1;
+      this.indices.push(a, a + 1, b, a + 1, b + 1, b);
+    }
   }
 
   build() {
@@ -133,10 +159,7 @@ function fullWoodlandGeometry(species: number) {
   const fork=new Vector3(leanX*.19,dogwood?.28:.39,leanZ*.22);
   const upper=new Vector3(leanX*.64,evergreen?.72:.66,leanZ*.67);
   const leader=new Vector3(leanX,form.height,leanZ);
-  geometry.branch(ground,lower,form.trunk*1.25,form.trunk*.78,8);
-  geometry.branch(lower,fork,form.trunk*.79,form.trunk*.64,8);
-  geometry.branch(fork,upper,form.trunk*.65,form.trunk*.39,7);
-  geometry.branch(upper,leader,form.trunk*.40,.013,6);
+  geometry.trunk([ground,lower,fork,upper,leader], [form.trunk*1.25,form.trunk*.79,form.trunk*.65,form.trunk*.40,.013], species*1.19);
   for(let i=0;i<4;i++){
     const angle=i*tau/4+roots()*.49;
     const flare=new Vector3(Math.cos(angle)*form.trunk*2.0,.004,Math.sin(angle)*form.trunk*2.0);
@@ -158,17 +181,17 @@ function fullWoodlandGeometry(species: number) {
         geometry.branch(elbow,offshoot,thickness*.47,.004,3);
       }
     }
-    // Lateral sprays overlap in plumes. Interleaved steeper tips fill gaps in
-    // side views without the aligned, nearly vertical strips of crossed cards.
+    // Terminals wrap the supporting branch. Alternating tilted and sloping
+    // fans put the small twigs at distinct depths around the edge of each lobe.
     for(let j=0;j<6;j++){
       const angle=azimuth+(j-2.5)*1.12+(rng()-.5)*.50;
-      const distance=spread*(.24+.61*rng());
-      const size=spread*(1.45+rng()*.89);
-      const cy=y+(rng()-.52)*depth*1.44;
-      const tilt=(j%2?1:-1)*((j<4?.92:.30)+rng()*.54);
+      const distance=spread*(.26+.64*rng());
+      const size=spread*(1.36+rng()*.98);
+      const cy=y+(rng()-.52)*depth*1.49;
+      const tilt=(j%2?1:-1)*((j<4?.82:.37)+rng()*.57);
       const wind=.48+rng()*.52;
       geometry.spray(x+Math.cos(angle)*distance,cy,z+Math.sin(angle)*distance,
-        size,size*(evergreen?.70:dogwood?.88:1.00),angle,tilt,species,wind,j===0||j===3);
+        size,size*(evergreen?.79:dogwood?.89:1.00),angle,tilt,species,wind,j===0||j===3,true,false,true);
     }
   }
   return geometry.build();
@@ -235,15 +258,25 @@ function plantShader(time: {value: number}, kind: 'detail' | 'crossed' | 'impost
           transformed.xz *= mix(vec2(1.0), crownWidth * (.94 + pattern * vec2(.25,.17)), foliage);
           transformed.xz += (pattern - .5) * .22 * position.y * position.y;
           ${kind === 'crossed' ? `
+            // Slightly open and twist individual silhouettes while the trunk
+            // and surveyed placement stay aligned between the distance bands.
+            float maturity = fract(dot(pattern,vec2(31.47,79.27)));
+            float upperCrown = smoothstep(.42,.97,position.y);
+            vec2 radial = transformed.xz;
+            float twist = (maturity - .5) * upperCrown * .40;
+            transformed.xz += vec2(-radial.y,radial.x) * twist * foliage;
+            transformed.y += (pattern.x - .50) * upperCrown * .11 * foliage;
             if (plantSpecies > 2.5) {
               bool cedar = plantSpecies < 3.5;
               float treeHeight = clamp(position.y,0.0,1.0);
-              transformed.xz *= mix(1.0, cedar ? 1.15 - .54 * smoothstep(.40,1.08,position.y) : .86, foliage);
+              float needleTiers = cedar ? 1.17 - .54 * smoothstep(.40,1.08,position.y) : .92 - .12 * sin(treeHeight * 11.0);
+              transformed.xz *= mix(1.0, needleTiers, foliage);
               transformed.y *= cedar ? .64 + .34 * treeHeight : 1.29 - .25 * treeHeight;
             } else if (plantSpecies > 1.5) {
               transformed.y *= .77 + .08 * smoothstep(.16,.77,position.y);
+              transformed.xz *= mix(1.0, 1.04 - .16 * upperCrown, foliage);
             } else if (plantSpecies > .5) {
-              transformed.xz *= mix(1.0,.87,foliage);
+              transformed.xz *= mix(1.0,.92 - .09 * upperCrown,foliage);
             }` : ''}
         ` : ''}
       #endif`);
@@ -291,7 +324,7 @@ function plantShader(time: {value: number}, kind: 'detail' | 'crossed' | 'impost
         .replace('#include <map_fragment>', `diffuseColor *= texture2D(replicaOpenLeaves, vMapUv);
           // Direct light reaches outer branches first. The inner forks stay
           // darker without turning every lower leaf into a black silhouette.
-          float crownExposure = mix(.72, 1.08, smoothstep(.28,.98,woodlandHeight));
+          float crownExposure = mix(.77, 1.11, smoothstep(.28,.98,woodlandHeight));
           ${kind === 'impostor' || !spreadCrown ? '' : 'crownExposure *= mix(.76, 1.11, smoothstep(.18, .86, woodlandProximity));'}
           diffuseColor.rgb *= mix(1.0, crownExposure, woodlandLeaf);`)
         .replace('#include <opaque_fragment>', `

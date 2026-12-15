@@ -304,22 +304,22 @@
  "kinds": {
   "Courier": {
    "file": "courier.glb",
-   "bytes": 132520,
+   "bytes": 132452,
    "lods": [
     {
      "lod": 0,
      "body": "body_lod0",
      "glass": "glass_lod0",
-     "tris": 15193,
-     "bodyTris": 14041,
+     "tris": 15063,
+     "bodyTris": 13911,
      "glassTris": 1152
     },
     {
      "lod": 1,
      "body": "body_lod1",
      "glass": "glass_lod1",
-     "tris": 3747,
-     "bodyTris": 3583,
+     "tris": 3731,
+     "bodyTris": 3567,
      "glassTris": 164
     }
    ],
@@ -331,7 +331,7 @@
     ],
     "max": [
      1.0213,
-     1.5453,
+     1.5451,
      2.1851
     ]
    },
@@ -381,7 +381,7 @@
    "door": {
     "side": -1,
     "hinge": [
-     -0.8909,
+     -0.8889,
      0,
      0.8561
     ],
@@ -398,22 +398,22 @@
   },
   "Wagon": {
    "file": "wagon.glb",
-   "bytes": 141192,
+   "bytes": 140444,
    "lods": [
     {
      "lod": 0,
      "body": "body_lod0",
      "glass": "glass_lod0",
-     "tris": 15967,
-     "bodyTris": 14719,
+     "tris": 15937,
+     "bodyTris": 14689,
      "glassTris": 1248
     },
     {
      "lod": 1,
      "body": "body_lod1",
      "glass": "glass_lod1",
-     "tris": 4093,
-     "bodyTris": 3913,
+     "tris": 4101,
+     "bodyTris": 3921,
      "glassTris": 180
     }
    ],
@@ -425,7 +425,7 @@
     ],
     "max": [
      1.0413,
-     1.6889,
+     1.734,
      2.285
     ]
    },
@@ -774,22 +774,22 @@
   },
   "Pickup": {
    "file": "pickup.glb",
-   "bytes": 125252,
+   "bytes": 130292,
    "lods": [
     {
      "lod": 0,
      "body": "body_lod0",
      "glass": "glass_lod0",
-     "tris": 14793,
-     "bodyTris": 13809,
+     "tris": 15019,
+     "bodyTris": 14035,
      "glassTris": 984
     },
     {
      "lod": 1,
      "body": "body_lod1",
      "glass": "glass_lod1",
-     "tris": 3727,
-     "bodyTris": 3587,
+     "tris": 3789,
+     "bodyTris": 3649,
      "glassTris": 140
     }
    ],
@@ -801,7 +801,7 @@
     ],
     "max": [
      1.0413,
-     1.686,
+     1.6858,
      2.406
     ]
    },

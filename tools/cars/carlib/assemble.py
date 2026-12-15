@@ -119,12 +119,14 @@ def details(hull, d, lod):
     Lh = d['length'] / 2; B = d['B']
     h = det['head']
     lnu, lnv = det.get('lamp_n', (12, 5)) if L0 else (4, 2)
+    head_style = h['style'] if L0 else h.get('style_lod1', simplified_head_style)
     o, g = lamp(hull, True, h['s0'], h['s1'], h['ylo'], h['yhi'], lnu, lnv,
-                h['style'] if L0 else (lambda u, v: np.where(v > .6, STYLE['headlamp'], STYLE['lamp_housing'])), name='head')
+                head_style, name='head')
     O += o; G += g
     t = det['tail']
+    tail_style = t['style'] if L0 else t.get('style_lod1', simplified_tail_style)
     o, g = lamp(hull, False, t['s0'], t['s1'], t['ylo'], t['yhi'], lnu, lnv,
-                t['style'] if L0 else (lambda u, v: np.full(u.shape, STYLE['taillamp'])), name='tail')
+                tail_style, name='tail')
     O += o; G += g
     # round three: dark surrounds so the clusters read as housings, and a tail lamp reads on red paint
     O += lamp_surround(hull, True, h, 6 if L0 else 2, h.get('surround', .02), STYLE['gloss_black'])
@@ -173,6 +175,14 @@ def details(hull, d, lod):
         O += mirror_pair(d, lod=1)
     O += interior(d, lod)
     return O, G
+
+
+def simplified_head_style(u, v):
+    return np.where(v > .6, STYLE['headlamp'], STYLE['lamp_housing'])
+
+
+def simplified_tail_style(u, v):
+    return np.full(u.shape, STYLE['taillamp'])
 
 
 def arch_trim(hull, d, L0):

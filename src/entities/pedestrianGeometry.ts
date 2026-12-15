@@ -49,3 +49,40 @@ export function pedHeadGeometry(){
     [.50,.061,.059,-.058],
   ],20,true);
 }
+
+/** Tapered cloth and skin segments with a full middle and rounded cuffs. */
+export function pedLimbGeometry(){
+  return silhouette([
+    [-.50,.26,.26,0],[-.39,.36,.36,.008],[-.03,.416,.443,.006],
+    [.27,.476,.475,-.016],[.45,.453,.455,-.005],[.50,.33,.36,0],
+  ],8);
+}
+
+/** The upper wraps a wider toe box, narrow heel, and a flat sole. */
+export function pedShoeGeometry(){
+  return silhouette([
+    [-.50,.315,.42,.015],[-.33,.47,.48,.008],[-.09,.488,.467,-.013],
+    [.13,.441,.421,-.057],[.35,.352,.316,-.115],[.50,.302,.215,-.196],
+  ],10);
+}
+
+/** Hair above the forehead, over the ears and down the rear of the skull. */
+export function pedHairGeometry(){
+  const geometry=silhouette([
+    [-.47,.465,.462,-.015],[-.20,.510,.512,-.022],[.06,.513,.524,-.027],
+    [.28,.473,.492,-.041],[.45,.343,.365,-.058],[.52,.074,.096,-.072],
+  ],16);
+  const positions=geometry.getAttribute('position');
+  for(let i=0;i<positions.count;i++){
+    const x=positions.getX(i),y=positions.getY(i),z=positions.getZ(i);
+    const front=Math.max(0,Math.min(1,(z+.10)/.47));
+    // The silhouette narrows up to an irregular hairline, leaving eyes, ears and cheek uncovered.
+    const hem=-.36+.62*front+.053*Math.sin(x*14+1.2)+.025*Math.sin(x*32);
+    const crown=(y+.47)/.99;
+    const brim=Math.max(0,1-crown*2);
+    positions.setXYZ(i,x*(1+.05*brim*front),hem+(.52-hem)*crown,z);
+  }
+  geometry.computeVertexNormals();
+  geometry.computeBoundingSphere();
+  return geometry;
+}
