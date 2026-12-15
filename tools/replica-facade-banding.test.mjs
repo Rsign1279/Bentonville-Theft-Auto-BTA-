@@ -52,3 +52,10 @@ test('bandWallParts offsets along the wall tangent',()=>{
   assert.ok(parts.length>=6);
   assert.ok(parts.every(p=>Math.abs(p.yaw)<1e-9));
 });
+
+test('flipped v chart terminates (regression: infinite loop hung page load)',()=>{
+  const m=wallMesh();
+  m.geometry.setAttribute('uv',new Float32BufferAttribute([0,3, 4,3, 4,0, 0,0],2));
+  const walls=collectBandWalls([{mesh:m,finish:'brick'}],[]);
+  assert.equal(walls.length,1);
+});

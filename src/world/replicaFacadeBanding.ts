@@ -88,7 +88,8 @@ export function collectBandWalls(sources:readonly ReplicaFacadeSource[],doors:re
         if(Math.abs(dv)>.3&&Math.abs(dy)>2){
           const rate=dy/dv,v0=uv.getY(all[lowI]);
           const n0=Math.ceil(v0+.001);
-          for(let n=n0;belts.length<5;n++){
+          for(let n=n0,guard=0;belts.length<5&&guard<40;n++,guard++){
+            if(rate<=0)break;
             const y=ys[lowI]+(n-v0)*rate;
             if(y>top-1)break;
             if(y>low+1.8)belts.push(y);
@@ -98,7 +99,7 @@ export function collectBandWalls(sources:readonly ReplicaFacadeSource[],doors:re
           if(Math.abs(du)>.5&&width>9){
             const rateU=width/du,u0=uv.getX(all[minI]);
             const first=Math.ceil(Math.min(u0,u0+du)-1e-4);
-            for(let n=first;n<=Math.max(u0,u0+du)&&piers.length<6;n++){
+            for(let n=first,guard=0;n<=Math.max(u0,u0+du)&&piers.length<6&&guard<200;n++,guard++){
               if(n%3!==0)continue;
               const a=(n-u0)*rateU+minA-mid;
               if(Math.abs(a)<width*.5-.6)piers.push(a);
