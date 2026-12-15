@@ -29,21 +29,41 @@ page.on('response', response => {
 });
 const captures = [];
 const checks = [];
+const poses = [];
 function pass(label) {
   checks.push(label);
   console.log('PASS', label);
 }
 
 async function selectPreset(value) {
+  const menu = page.locator('[data-ui="menu"]');
+  const waitForPausePage = name => page.waitForFunction(name => {
+    const menu = document.querySelector('[data-ui="menu"]');
+    return window.__game.debug().screen === 'pause' && !menu?.hidden && menu?.dataset.page === name;
+  }, name);
   await page.keyboard.press('p');
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await page.getByRole('combobox', { name: 'Graphics preset', exact: true }).selectOption(value);
-  await page.getByRole('button', { name: /back/i }).click();
-  await page.getByRole('button', { name: 'Resume game', exact: true }).click();
+  await waitForPausePage('home');
+  await menu.locator('button[data-action="settings"]').click();
+  await waitForPausePage('settings');
+  const preset = menu.getByRole('combobox', { name: 'Graphics preset', exact: true });
+  await preset.selectOption(value);
+  assert.equal(await preset.inputValue(), value);
+  await page.waitForFunction(value => {
+    const state = window.__game.debug();
+    return state.screen === 'pause' && state.graphicsPreset === value;
+  }, value);
+  await menu.locator('button[data-action="home"]').click();
+  await waitForPausePage('home');
+  // The primary menu row includes a decorative CSS arrow in its accessible name.
+  const resume = menu.locator('button[data-action="resume"]');
+  await resume.waitFor({ state: 'visible' });
+  assert.equal((await resume.textContent()).trim(), 'Resume game');
+  await resume.click();
   await page.waitForFunction(preset => {
     const state = window.__game.debug();
     return state.screen === 'playing' && state.graphicsPreset === preset;
   }, value);
+  await menu.waitFor({ state: 'hidden' });
 }
 
 function snapshot() {
@@ -51,8 +71,9 @@ function snapshot() {
     const game = window.__game;
     const { x, z, hudPrompt, graphicsPreset } = game.debug();
     const { ground, player, supported } = game.spawnProof.camera();
-    const { bakedArtwork, resident, room } = game.replicaProof();
+    const { bakedArtwork, resident, room, height, clearance, streaming, groundArtPending } = game.replicaProof();
     return { x, y: player.y, z, hudPrompt, graphicsPreset, ground, supported, bakedArtwork, room,
+      height, clearance, streaming, groundArtPending, resident,
       local: resident.find(entry => entry.id === id) };
   }, tile);
 }
@@ -112,6 +133,7 @@ async function tryDoor(approach) {
 
 async function capture(label, baseline) {
   const current = await snapshot();
+  poses.push({ label, ...current });
   sameOutside(baseline, current);
   captures.push({ label, ...current });
   await page.screenshot({ path: resolve(output, `${label}.jpg`), type: 'jpeg', quality: 92 });
@@ -124,6 +146,7 @@ try {
   await Promise.race([skip.click().catch(() => {}), ready]);
   await ready;
   const approach = await placeAtEntrance();
+  poses.push({ label: 'native-low-approach', ...approach });
 
   await selectPreset('high');
   await awaitArtwork(true);
@@ -151,6 +174,22 @@ try {
 
   await writeFile(resolve(output, 'result.json'), JSON.stringify({ tile, door: doorId, checks, captures }, null, 2) + '\n');
   console.log(`${checks.length} checks passed`);
+} catch (error) {
+  const details = await page.evaluate(() => {
+    const menu = document.querySelector('[data-ui="menu"]');
+    const debug = window.__game?.debug();
+    const visibleButtons = [...document.querySelectorAll('button')].filter(button => button.checkVisibility())
+      .map(button => ({ action: button.dataset.action, label: button.getAttribute('aria-label'),
+        text: button.textContent.trim(), disabled: button.disabled, decoration: getComputedStyle(button, '::after').content }));
+    return { screen: debug?.screen, modal: debug?.modal, graphicsPreset: debug?.graphicsPreset,
+      menu: { page: menu?.dataset.page, hidden: menu?.hidden }, visibleButtons };
+  }).catch(reason => ({ unavailable: String(reason) }));
+  await Promise.allSettled([
+    writeFile(resolve(output, 'failure.json'), JSON.stringify({ ...details, poses }, null, 2) + '\n'),
+    page.screenshot({ path: resolve(output, 'failure.jpg'), type: 'jpeg', quality: 88, timeout: 15_000 }),
+  ]);
+  console.error('Preset verifier state', JSON.stringify(details));
+  throw error;
 } finally {
   await browser.close();
 }
