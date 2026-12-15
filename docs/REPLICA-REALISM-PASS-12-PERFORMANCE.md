@@ -21,12 +21,28 @@ The 500.0 ms first interval in one screenshot-before trial began 104.5 ms after 
 
 The long intervals reproduced beyond the capture operation and identify graphics pipeline waiting and, in one run, substantial renderer CPU work. The trace cannot determine the cause of Pass 11's untraced interval or how much a preceding capture affects subsequent frames. The primary timing retains the screenshot-before procedure for continuity. [Capture-order trace excerpts and all frame samples](../gallery/realism-pass-12/perf/capture-control.json)
 
+## First matched Auto Low attempt
+
+The full production build at `7286100` ran four plain comparisons against Main in alternating launch order. Chromium used SwiftShader and Auto selected Low at 384 × 216 internal resolution with 960 × 540 output. All eight runs retained every sampled interval and made zero requests for the supplemental town artwork, its decoder, detailed actors, detailed vehicles or orthophotos.
+
+Each cell reports Main → candidate in mean / p95 / maximum milliseconds. The summary averages the four means and four p95 values and shows the highest interval on each side.
+
+| Trial | Native on foot | Keyboard sidewalk | Driving |
+| --- | ---: | ---: | ---: |
+| Main first 1 | 70.8 / 150.0 / 200.0 → 110.8 / 216.7 / 233.3 | 95.6 / 250.1 / 416.7 → 73.3 / 116.7 / 350.1 | 63.4 / 133.2 / 216.7 → 63.1 / 116.7 / 133.3 |
+| Candidate first 1 | 79.2 / 149.9 / 166.7 → 71.2 / 116.7 / 200.0 | 72.9 / 116.8 / 166.7 → 76.3 / 116.6 / 150.0 | 64.8 / 133.3 / 166.8 → 67.9 / 116.7 / 166.7 |
+| Main first 2 | 72.2 / 116.7 / 133.3 → 80.6 / 133.3 / 200.1 | 75.4 / 133.2 / 133.3 → 91.0 / 233.3 / 250.0 | 63.4 / 116.8 / 133.4 → 78.0 / 166.6 / 166.7 |
+| Candidate first 2 | 71.2 / 100.1 / 166.6 → 74.6 / 116.7 / 233.3 | 73.4 / 133.3 / 166.6 → 78.4 / 100.1 / 166.7 | 67.7 / 133.3 / 166.6 → 81.0 / 150.1 / 233.3 |
+| Summary | 73.3 / 129.2 / 200.0 → 84.3 / 145.8 / 233.3 | 79.3 / 158.3 / 416.7 → 79.7 / 141.7 / 350.1 | 64.8 / 129.1 / 216.7 → 72.5 / 137.5 / 233.3 |
+
+Actual keyboard walking improved mean run p95 by 16.7 ms. The native p95 rose by 16.7 ms and driving p95 by 8.4 ms, so this build missed the overall no-regression target. The native pose, 86 draws and 91,057 submitted triangles matched exactly in all comparisons. The sidewalk ended within 0.28 m between builds with 86 endpoint draws throughout, while traffic and movement still varied. The 70 m drive starts were within 0.34 m between builds. Three pairs ended within 0.82 m with 49 endpoint draws. The fourth candidate reached 73.14 m on its final sampled frame, ending 2.90 m beyond Main with 51 endpoint draws. That pair remains in the result. [Raw paired samples and alignment](../gallery/realism-pass-12/perf/first-attempt.json)
+
 ## Reproduce
 
 Run the primary sample in both launch orders. Use `REPLICA_BENCH_SCREENSHOT_ORDER=after` for the separate control. For diagnosis, add `REPLICA_BENCH_DIAGNOSTICS=1 REPLICA_BENCH_CHROMIUM_TRACE=1`.
 
 ```sh
-BASELINE_URL=http://127.0.0.1:4675 REPLICA_URL=http://127.0.0.1:4680 \
+BASELINE_URL=http://127.0.0.1:4675 REPLICA_URL=http://127.0.0.1:4692 \
 BASELINE_MAP=replica REPLICA_PRESET=auto VERIFY_RENDERER=swiftshader \
 REPLICA_BENCH_FRAMES=48 REPLICA_BENCH_METRES=70 REPLICA_BENCH_SIDEWALK=1 \
 node tools/bench-replica.mjs

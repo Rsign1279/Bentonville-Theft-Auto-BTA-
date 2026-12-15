@@ -83,6 +83,30 @@ test('distant woods use a single atlas draw and omit out-of-frustum tiles',()=>{
   assert.equal(visible(scene).length,0);
 });
 
+test('compact foliage keeps the original LOD of visible trees while dropping fully offscreen plants in the same cell',()=>{
+  const {scene}=grove('Forest White oak',[[0,40,20],[40,40,20]]);
+  const trees=clusterReplicaFoliage(scene,{natural:true,software:true});
+  const camera=new PerspectiveCamera(48,1,.1,450), projection=new Matrix4(), frustum=new Frustum();
+  camera.position.set(0,40,0);
+  const turn=(x,z)=>{
+    camera.lookAt(x,40,z);camera.updateMatrixWorld();
+    frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+  };
+  turn(0,20);
+  updateReplicaFoliage(trees,0,40,0,0,frustum,190,0);
+  const [native]=visible(scene);
+  assert.equal(native.count,1);
+  assert.ok(native.name.endsWith('detail'));
+  assert.deepEqual(unpackPosition(native,0),[0,40,20]);
+  updateReplicaFoliage(trees,0,40,0,0,frustum,190,1);
+  assert.equal(visible(scene)[0],native);
+  turn(40,20);
+  updateReplicaFoliage(trees,0,40,0,0,frustum,190,2);
+  assert.ok(visible(scene).some(pool=>Array.from({length:pool.count},(_,id)=>unpackPosition(pool,id)).some(p=>p[0]===40)));
+  updateReplicaFoliage(trees,0,40,0,0,undefined,190,3);
+  assert.equal(visible(scene).reduce((sum,pool)=>sum+pool.count,0),2);
+});
+
 test('actual GLTF node names for distant crowns select the alpha-card LOD',()=>{
   const {scene,stock}=grove(PropertyBinding.sanitizeNodeName('Distant crowns'),[[100,20,1],[120,24,0]]);
   const plants=clusterReplicaFoliage(scene,{natural:true,software:true,far:true});

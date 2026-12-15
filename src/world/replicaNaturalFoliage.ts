@@ -13,7 +13,8 @@ export type CampusShrub = {
   x: number; y: number; z: number;
   width: number; height: number; depth: number; color: number;
 };
-type Plant = { transform: Matrix4; x: number; y: number; z: number; species: number; seed: number; detail: number };
+type Plant = { transform: Matrix4; x: number; y: number; z: number; species: number; seed: number; detail: number;
+  compactBounds: Sphere; compactVisible: boolean };
 type Cell = { plants: Plant[]; bounds: Sphere; richBounds: Sphere; accepted: boolean };
 const tau = Math.PI * 2;
 const localPos = new Vector3(), localScale = new Vector3(), worldPos = new Vector3();
@@ -504,6 +505,7 @@ export class ReplicaNaturalFoliage {
   private readonly counts: readonly number[];
   private readonly total: number;
   private software: boolean;
+  private compactView?: Frustum;
 
   constructor(private readonly scene: Group, sources: readonly InstancedMesh[], options: NaturalFoliageOptions,
     private readonly campusShrubs: readonly CampusShrub[] = []) {
@@ -541,7 +543,7 @@ export class ReplicaNaturalFoliage {
         const species=logicalSpecies(source.name,seed,this.far);
         const cell=buckets.get(key)??{plants:[],bounds:new Sphere(),richBounds:new Sphere(),accepted:false};
         transform.multiply(yawMatrix.makeRotationY((seed%977)*tau/977));
-        cell.plants.push({transform,x,y,z,species,seed,detail:-1});
+        cell.plants.push({transform,x,y,z,species,seed,detail:-1,compactBounds:new Sphere(bounding.clone()),compactVisible:true});
         buckets.set(key,cell);
         counts[species]++;
         total++;
@@ -553,6 +555,7 @@ export class ReplicaNaturalFoliage {
     for(const material of originalMaterials)material.dispose();
     for(const map of originalMaps){map.image?.close?.();map.dispose();}
     this.cells=[...buckets.values()];
+    const worldScale=Math.max(1,scene.matrixWorld.getMaxScaleOnAxis());
     for(const cell of this.cells){
       const area=cell.bounds;
       for(const plant of cell.plants)area.center.add(worldPos.set(plant.x,plant.y,plant.z));
@@ -562,6 +565,9 @@ export class ReplicaNaturalFoliage {
         const distance=area.center.distanceTo(worldPos.set(plant.x,plant.y,plant.z));
         localScale.setFromMatrixScale(plant.transform);
         area.radius=Math.max(area.radius,distance+Math.max(localScale.x,localScale.y,localScale.z)*1.2+2);
+        // The distant billboard turns upward in flight, with a vertical axis
+        // up to 1.87 times its depth scale. Include that tilt and the leaf sway.
+        plant.compactBounds.radius=Math.max(localScale.x,localScale.y,localScale.z)*2.05*worldScale+2;
         const spread=Math.max(localScale.x,localScale.z)*1.55;
         cell.richBounds.radius=Math.max(cell.richBounds.radius,distance+Math.hypot(spread,localScale.y*1.10)+2);
       }
@@ -576,6 +582,7 @@ export class ReplicaNaturalFoliage {
     const compact = !enabled;
     if (!this.actualSoftware || this.software === compact) return;
     this.software = compact;
+    this.compactView=undefined;
     // Keep the base atlas matched to the tier: 1x on compact Low, 2x when detailed (open atlas is 2x too).
     const nextAtlas = replicaTreeAtlas(compact ? 1 : 2);
     this.atlas.dispose();
@@ -614,6 +621,7 @@ export class ReplicaNaturalFoliage {
     const nearRadius=(this.software?[24,39,54,72]:[35,56,75,98])[tier];
     const midRadius=(this.software?[74,108,151,213]:[90,129,162,198])[tier];
     let changed=false,goNear=0;
+    const viewChanged=this.software&&this.updateCompactView(frustum);
     this.rank.length=0;
     for(const cell of this.cells){
       const bounds=this.software?cell.bounds:cell.richBounds;
@@ -621,6 +629,16 @@ export class ReplicaNaturalFoliage {
       const dx=center.x-x,dy=center.y-y,dz=center.z-z;
       const limit=reach+radius+(cell.accepted?15:0);
       const enabled=dx*dx+dy*dy+dz*dz<limit*limit&&(!frustum||frustum.intersectsSphere(bounds));
+      if(this.software&&(viewChanged||cell.accepted!==enabled)){
+        // Cells fully inside the view stay cheap. At its edges, keep the
+        // original LOD selection and skip only plants whose whole bound is out.
+        const edge=enabled&&frustum&&frustum.planes.some(plane=>plane.distanceToPoint(center)<radius);
+        for(const plant of cell.plants){
+          const visible=enabled&&(!edge||frustum!.intersectsSphere(plant.compactBounds));
+          changed ||= plant.compactVisible!==visible;
+          plant.compactVisible=visible;
+        }
+      }
       changed ||= cell.accepted!==enabled;
       cell.accepted=enabled;
       if(this.far||!enabled)continue;
@@ -633,7 +651,9 @@ export class ReplicaNaturalFoliage {
     if(this.far){
       if(changed){
         this.distant.count=0;
-        for(const cell of this.cells)if(cell.accepted)for(const plant of cell.plants)this.stamp(this.distant,plant);
+        for(const cell of this.cells)if(cell.accepted)for(const plant of cell.plants){
+          if(!this.software||plant.compactVisible)this.stamp(this.distant,plant);
+        }
         this.upload(this.distant);
       }
       return;
@@ -656,6 +676,7 @@ export class ReplicaNaturalFoliage {
     for(const cell of this.cells){
       if(!cell.accepted)continue;
       for(const plant of cell.plants){
+        if(this.software&&!plant.compactVisible)continue;
         const batch=plant.detail===2?this.near[plant.species]:plant.detail===1?this.middle:this.distant;
         if(!batch||batch.count>=batch.instanceMatrix.count){
           this.stamp(this.middle??this.distant,plant);
@@ -702,6 +723,20 @@ export class ReplicaNaturalFoliage {
       }
     }
     for(const pool of pools)if(pool)this.upload(pool);
+  }
+
+  private updateCompactView(frustum:Frustum|undefined){
+    const previous=this.compactView;
+    if(!frustum){this.compactView=undefined;return previous!==undefined;}
+    if(!previous){this.compactView=frustum.clone();return true;}
+    for(const [index,plane] of frustum.planes.entries()){
+      const prior=previous.planes[index];
+      if(prior.constant!==plane.constant||!prior.normal.equals(plane.normal)){
+        previous.copy(frustum);
+        return true;
+      }
+    }
+    return false;
   }
 
   private upload(pool:InstancedMesh){
