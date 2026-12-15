@@ -6,17 +6,29 @@ The comparison retains the native spawn view, a 14 m walk under keyboard input a
 
 ## Release-build result
 
-The Vercel-style Pass 13 runtime at `a33a56c` ran one pair in each launch order against Main. Chromium and the benchmark shared CPUs 0–3 under the four-core cgroup quota. Pass 12’s plain runs used default affinity. SwiftShader selected Auto Low at 384 × 216 internal resolution and 960 × 540 output. All runs started at the same native pose and requested zero rich assets. The sidewalk endpoints differed by at most 0.28 m. The driving starts differed by at most 0.38 m and the endpoints by at most 1.65 m, including the final sampled interval’s overshoot. Native stationary draws held at 86 and submitted triangles went from 91,057 to 91,047. Between 96.7% and 99.4% of pixels in the full native screenshots agreed within seven levels per RGB channel.
+The final Vercel-style runtime at `77134f2` ran one pair in each launch order against Main. Chromium and the benchmark shared CPUs 0–3 under the four-core cgroup quota. Pass 12’s plain runs used default affinity. SwiftShader selected Auto Low at 384 × 216 internal resolution and 960 × 540 output. All runs started at the same native pose and requested zero rich assets. Sidewalk endpoints differed by at most 0.07 m. The driving starts differed by at most 0.06 m and the endpoints by at most 0.42 m, including the final sampled interval’s overshoot. Native stationary draws held at 86 and submitted triangles went from 91,057 to 91,047. Between 99.0% and 99.7% of pixels in the full native screenshots agreed within seven levels per RGB channel.
 
 Each cell reports Main → Pass 13 as mean / p95 / maximum milliseconds. The summary averages the per-run means and p95 values and keeps the highest maximum on each side.
 
 | Trial | Native on foot | Keyboard sidewalk | Driving |
 | --- | ---: | ---: | ---: |
+| Pass 13 first | 71.5 / 116.7 / 166.7 → 68.4 / 116.6 / 216.6 | 71.9 / 116.6 / 233.3 → 62.7 / 83.4 / 100.0 | 61.7 / 100.0 / 133.3 → 63.9 / 116.6 / 150.0 |
+| Main first | 74.7 / 150.1 / 183.4 → 68.7 / 99.9 / 116.7 | 68.0 / 116.7 / 133.3 → 61.9 / 83.4 / 116.7 | 61.6 / 116.6 / 166.7 → 63.2 / 116.7 / 199.9 |
+| Summary | 73.1 / 133.4 / 183.4 → 68.6 / 108.2 / 216.6 | 69.9 / 116.6 / 233.3 → 62.3 / 83.4 / 116.7 | 61.7 / 108.3 / 166.7 → 63.5 / 116.6 / 199.9 |
+
+The final runtime met the mean and p95 targets on foot. Driving missed the target by 1.9 ms mean and 8.3 ms p95 across the exact pairs. [Final release pairs, screenshot comparison and alignment](../gallery/realism-pass-13/perf/final-matched.json)
+
+## Art-build control
+
+An earlier Vercel-style build at `a33a56c` ran the same protocol. The final storefront adjustments apply to the detailed crowd and street dressing paths. Auto Low uses the same rendering features in both builds. Sidewalk endpoints differed by at most 0.28 m on the control, and driving starts and endpoints differed by at most 0.38 m and 1.65 m respectively. Native screenshots agreed within seven levels per RGB channel on 96.7% to 99.4% of pixels.
+
+| Trial | Native on foot | Keyboard sidewalk | Driving |
+| --- | ---: | ---: | ---: |
 | Main first | 71.2 / 100.1 / 116.7 → 62.5 / 66.7 / 116.7 | 90.6 / 200.0 / 249.9 → 61.9 / 83.4 / 116.7 | 61.3 / 116.6 / 150.0 → 57.9 / 83.4 / 166.6 |
-| Pass 13 first | 75.3 / 133.4 / 183.4 → 78.1 / 133.4 / 166.6 | 64.1 / 116.7 / 133.4 → 67.0 / 133.3 / 149.9 | 72.3 / 116.8 / 166.6 → 62.1 / 100.1 / 166.7 |
+| Art build first | 75.3 / 133.4 / 183.4 → 78.1 / 133.4 / 166.6 | 64.1 / 116.7 / 133.4 → 67.0 / 133.3 / 149.9 | 72.3 / 116.8 / 166.6 → 62.1 / 100.1 / 166.7 |
 | Summary | 73.3 / 116.8 / 183.4 → 70.3 / 100.1 / 166.6 | 77.4 / 158.4 / 249.9 → 64.4 / 108.4 / 149.9 | 66.8 / 116.7 / 166.6 → 60.0 / 91.7 / 166.7 |
 
-The paired summary meets the mean and p95 targets in all three scenarios. When Pass 13 ran first, its native and sidewalk means each rose 2.8 ms, and sidewalk p95 rose 16.6 ms. The two different orders show how much the measured frame tail can vary in this workspace. [Both release pairs, screenshot comparison and alignment](../gallery/realism-pass-13/perf/final-matched.json)
+When the art build ran first, its native and sidewalk means each rose 2.8 ms, and sidewalk p95 rose 16.6 ms. Across the four control and release pairs, the mean / p95 moved from 73.2 / 125.1 to 69.4 / 104.2 ms natively, 73.6 / 137.5 to 63.4 / 95.9 ms walking, and 64.2 / 112.5 to 61.8 / 104.2 ms driving. The reversal in the driving result across the build groups shows timing variability on the same rendering path in this workspace. The exact final build’s two driving pairs both missed. [Complete control, release and trial samples](../gallery/realism-pass-13/perf/final-matched.json)
 
 A separate diagnostic can record the vertex and index bytes submitted between consecutive animation callbacks. These records measure WebGL API submission and leave the GPU's completion time to Chromium tracing. The measured windows preserve every interval. A `screenshot-after` comparison is a separate control that still retains the screenshot and every frame.
 
@@ -56,7 +68,7 @@ An isolated Pass 13 variant tightened the cached Low frustum around the existing
 Serve the production builds with the same archive and close other browsers, builds and asset bakes before sampling. Use the same available CPU affinity for both variants. Set `REPLICA_BENCH_ORDER=candidate-first` for the reversed pair. For a separate diagnostic, add `REPLICA_BENCH_DIAGNOSTICS=1 REPLICA_BENCH_FRAME_UPLOADS=1`. Chromium tracing uses `REPLICA_BENCH_CHROMIUM_TRACE=1` and adds measurement overhead.
 
 ```sh
-BASELINE_URL=http://127.0.0.1:4675 REPLICA_URL=http://127.0.0.1:4713 \
+BASELINE_URL=http://127.0.0.1:4675 REPLICA_URL=http://127.0.0.1:4717 \
 CHROMIUM_PATH=/usr/bin/chromium \
 BASELINE_MAP=replica REPLICA_PRESET=auto VERIFY_RENDERER=swiftshader \
 REPLICA_BENCH_FRAMES=48 REPLICA_BENCH_METRES=70 REPLICA_BENCH_SIDEWALK=1 \
