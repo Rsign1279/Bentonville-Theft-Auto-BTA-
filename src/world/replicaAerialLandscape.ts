@@ -121,10 +121,10 @@ function countrysideMaterial(map:DataTexture,x:number,z:number,rows:{value:DataT
         float outside=smoothstep(.91,1.12,max(abs(ratio.x),abs(ratio.y)));
         if(outside>.001){
           float county=countryCover(p*.0014);
-          float patch=countryCover(p*.0078+22.31);
-          float woods=smoothstep(.42,.63,county*.77+patch*.23);
+          float woodlandDetail=countryCover(p*.0078+22.31);
+          float woods=smoothstep(.42,.63,county*.77+woodlandDetail*.23);
           vec3 distant=mix(vec3(.132,.180,.075),vec3(.035,.071,.033),woods);
-          distant*=.86+.25*patch;
+          distant*=.86+.25*woodlandDetail;
           fieldColor=mix(fieldColor,distant,outside);
         }
         diffuseColor.rgb*=fieldColor;`);
