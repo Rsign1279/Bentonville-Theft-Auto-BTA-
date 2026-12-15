@@ -26,3 +26,13 @@ Run on 2026-12-14 against the candidate build with Chromium SwiftShader (no GPU)
 | `verify-detour` / `verify-detour-opening` | 17 / 15 pass (opening verifier now simulates the public build by serving an empty manifest, so the bare address plays the original map) |
 | `verify-replica-street-input`, `-parked-input`, `-water`, `-interiors` | pass (shots in /workspace/bta-pass8-work/replica-world-shots, outside the repo) |
 | `npm run verify:online` / `verify:online-server` | 69 / 53 pass |
+
+## Replica two-browser verifiers (ambient world and co-op Detour)
+Both scripts open a real two-browser replica lobby through `tools/replica-online-harness.mjs`: a local `wrangler dev` of `server/` only (via `tools/online-server.mjs`: throwaway local state, random local-only `PROFILE_SECRET`, no deploy, no real secrets), a local vite dev server for this checkout with `VITE_ONLINE_URL` pointing at it, and two isolated Chromium contexts using SwiftShader (`tools/browser.mjs`), both loading `/?map=replica&verify`. The host creates an invite-only lobby, the guest joins by share code, both stream the verified replica. Requires `public/replica/v1` staged (the harness exits with a clear error otherwise) and `npm ci --prefix server`. No npm script: run them directly.
+
+| Verifier | Command | Result (2026-12-15) |
+| --- | --- | --- |
+| Ambient world on the replica | `node tools/verify-replica-ambient.mjs` | 14 checks pass: lobby and release identity, host sends and guest applies (host applies 0), 9 traffic and 8 pedestrian puppets matching the host snapshot ids and counts, guest own ambient suppressed, puppet positions within 12 m of host entities, 2 police puppets from a host 2-star wanted level and removed on clear, puppets follow the host after a far teleport, lobby close clears puppets, no page errors |
+| Co-op Detour on the replica | `node tools/verify-replica-coop.mjs` | 10 checks pass: crew menu, Raul and Samantha seats, same replica release, replica-anchored objective, host and guest objectives through the real controls and online transport, Market Morning result recorded and seen by the guest, no page errors |
+
+Ports default to 8795 (server, set `ONLINE_PORT`) and 4661 (vite, set `ONLINE_WEB_PORT`; the server default 8791 is often taken). Expect 3 to 8 minutes each under SwiftShader; timeouts are generous. Each run starts and stops only its own processes. Only the dev-only `?verify` hooks (`__online`, `__game`, `__detour`) are used; the one source change was exposing the host's last sent snapshot and the guest puppet positions in `__online.state().ambient`.

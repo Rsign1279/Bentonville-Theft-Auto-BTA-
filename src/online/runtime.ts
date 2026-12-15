@@ -12,7 +12,7 @@ import {WebSocketCoopTransport, boardKey} from './coopTransport'
 import {OnlineMenu, endedMessage} from './menu'
 import {ProfileClient} from './profile'
 import {REPLICA_ROOM_ORIGIN, replicaRoom} from './mapIdentity'
-import {AMBIENT_HZ, ANIMS, LEADS, QUICK_CHAT, WORLD_SYNC_SECONDS, vehicleKindsForMap, type CoopSymbol, type PlayerFields, type StyleFailure} from './protocol'
+import {AMBIENT_HZ, ANIMS, LEADS, QUICK_CHAT, WORLD_SYNC_SECONDS, vehicleKindsForMap, type AmbientSnapshot, type CoopSymbol, type PlayerFields, type StyleFailure} from './protocol'
 import {RemoteView} from './remoteView'
 import {AmbientPuppets, collectAmbient} from './ambient'
 import {AmbientView} from './ambientView'
@@ -41,6 +41,8 @@ class Runtime implements OnlineRuntime {
   private puppets = new AmbientPuppets(this.ambientView.release)
   private ambientClock = 0
   private ambientOff = false
+  /** Last snapshot this host sent (read by the browser verifiers through __online.state()). */
+  private lastAmbient: AmbientSnapshot | null = null
   private readonly centers: {x: number; z: number}[] = []
   private readonly ground = (x: number, z: number) => this.game.ground(x, z)
   private transport: WebSocketCoopTransport | null = null
@@ -431,7 +433,7 @@ class Runtime implements OnlineRuntime {
       centers.length = 0
       centers.push(this.local)
       for (const p of s.players.values()) if (!p.b) centers.push(p.pose)
-      s.sendAmbient(n => collectAmbient(bridge.source, centers, n))
+      s.sendAmbient(n => (this.lastAmbient = collectAmbient(bridge.source, centers, n)))
       return
     }
     const now = performance.now() / 1000
@@ -502,7 +504,9 @@ class Runtime implements OnlineRuntime {
       chat: [...(s?.chatLog ?? [])], board: this.guestBoard, hostRelay: this.hostRelay, panel: this.menu.panelOpen,
       story: this.storyLink?.view(),
       ambient: {cars: this.puppets.cars.length, police: this.puppets.police.length, peds: this.puppets.peds.length, accepted: this.puppets.accepted,
-        suppressed: this.ambientOff, sent: s?.ambientSent ?? 0},
+        suppressed: this.ambientOff, sent: s?.ambientSent ?? 0, last: this.lastAmbient,
+        puppets: {cars: this.puppets.cars.map(p => [p.id, p.form, p.pose.x, p.pose.z]), police: this.puppets.police.map(p => [p.id, p.form, p.pose.x, p.pose.z]),
+          peds: this.puppets.peds.map(p => [p.id, 0, p.pose.x, p.pose.z])}},
     }
   }
 }
