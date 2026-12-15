@@ -114,3 +114,35 @@ Means per group (mean of mean / mean of p95)
 * Raw frame-time max values include single hitches (round 1 plain-cf-1 candidate drive had one 17 s stall in a 114-frame window that did not repeat in 9 further runs).
 * Final branch is no worse than Main within measurement noise on Auto Low walk and drive on means (walk 36.2 vs 37.3 ms, drive 42.1 vs 45.0 ms). Walk p95 pooled is higher for Pass 9 (106.7 vs 93.4 ms, about +14%) with baseline-first the main contributor (116.7 vs 93.3), while candidate-first is near equal (96.7 vs 93.4); single p95 values on this box swing +-50 ms. Not claimed: a clean p95 win. Parked-car bumper/tailgate boxes, the larger compact roof-structure budget and the 1x atlas's slightly changed leaf grain are not gated off Low and were not separately measured; triangle counts stayed equal to Main in every pair.
 * A later review found that the tree atlas did not follow runtime detail-tier changes; the foliage now swaps its base atlas (1x compact / 2x detailed) in `setDetailedSoftware`, locked by `tools/replica-vegetation.test.mjs`. That swap was made after the measured runs; it only affects Low to detailed transitions.
+
+## Follow-up: walk p95 gap investigation and confidence intervals (round 3)
+The pooled round 2 walk p95 was 106.7 (Pass 9) vs 93.4 ms (Main). One focused attempt to find extra first-walk-frame work on the candidate:
+* `tools/probe-walk-startup.mjs` hooks WebGL (compile/link/texImage/texSubImage/bufferData/texStorage) and long tasks through load and the 48-frame walk window, on both builds (2 runs each). Shader compiles (56), links (28), `texImage2D` (7 calls), `texStorage2D` (28), `texSubImage2D` (28) and `bufferData` (342) are **identical** between Main and the candidate; time in those calls is a few ms for both. Long-task counts in the walk window are similar (Main 7-19, candidate 13-16) and vary more between two runs of the same build than between builds.
+* The only startup bake that differs is the tree atlas; at the Low scale (1x) its node-timed cost is 146 + 158 ms vs Main 134 + 153 ms (3 runs each, within ~5%). The replica-default world check is identical code in both builds (main bba387a already has it). Facade banding, dormers/ridge caps, extra street fill, hero details and the 2x atlas do not run on Auto Low.
+* Conclusion: no extra work was found on the candidate's first walk frames, so no code was changed. The earlier p95 gap is not attributable to any identifiable per-build cost.
+
+Re-measurement: 7 baseline-first and 7 candidate-first runs (affinity-pinned `taskset -c 0-3`, same method, 48 frames, 70 m), 14 runs per build. Differences are Pass 9 minus Main on per-run values; Welch t (95%) and a seeded bootstrap of the mean difference (20,000 resamples). Raw JSON: `gallery/realism-pass-9/perf/p9perf3-*.json`.
+
+| phase | subset | metric | n runs | Main mean (sd) | Pass 9 mean (sd) | diff (P9 - Main) | Welch 95% CI | bootstrap 95% CI |
+| --- | --- | --- | ---: | ---: | ---: | ---: | --- | --- |
+| walk | all runs | p95 | 14 | 121.4 (sd 42.5) | 120.2 (sd 35.9) | -1.2 | [-31.8, 29.4] | [-31.0, 25.0] |
+| walk | all runs | mean | 14 | 46.7 (sd 12.1) | 42.6 (sd 8.7) | -4.2 | [-12.4, 4.0] | [-12.2, 2.7] |
+| walk | all runs | p95 paired (same run) | 14 | - | - | -1.2 | [-28.1, 25.6] | - |
+| walk | baseline-first | p95 | 7 | 109.5 (sd 21.2) | 114.3 (sd 41.3) | +4.7 | [-35.7, 45.2] | [-26.2, 38.0] |
+| walk | baseline-first | mean | 7 | 43.4 (sd 5.0) | 41.4 (sd 10.4) | -2.0 | [-12.1, 8.0] | [-9.9, 5.9] |
+| walk | baseline-first | p95 paired (same run) | 7 | - | - | +4.7 | [-24.4, 33.9] | - |
+| walk | candidate-first | p95 | 7 | 133.3 (sd 56.1) | 126.2 (sd 31.7) | -7.1 | [-61.4, 47.1] | [-54.8, 33.3] |
+| walk | candidate-first | mean | 7 | 50.0 (sd 16.3) | 43.7 (sd 7.3) | -6.3 | [-21.9, 9.3] | [-19.7, 4.5] |
+| walk | candidate-first | p95 paired (same run) | 7 | - | - | -7.1 | [-63.3, 49.0] | - |
+| drive | all runs | p95 | 14 | 127.4 (sd 18.0) | 127.4 (sd 25.0) | +0.0 | [-17.0, 17.0] | [-15.4, 15.5] |
+| drive | all runs | mean | 14 | 48.1 (sd 5.2) | 51.5 (sd 7.1) | +3.5 | [-1.4, 8.3] | [-0.9, 7.9] |
+| drive | all runs | p95 paired (same run) | 14 | - | - | +0.0 | [-18.7, 18.8] | - |
+| drive | baseline-first | p95 | 7 | 123.8 (sd 16.3) | 114.3 (sd 15.0) | -9.5 | [-27.7, 8.7] | [-23.8, 4.8] |
+| drive | baseline-first | mean | 7 | 46.3 (sd 2.7) | 48.2 (sd 5.4) | +1.9 | [-3.4, 7.2] | [-2.1, 6.3] |
+| drive | baseline-first | p95 paired (same run) | 7 | - | - | -9.5 | [-31.0, 12.0] | - |
+| drive | candidate-first | p95 | 7 | 131.0 (sd 20.3) | 140.5 (sd 27.0) | +9.5 | [-18.2, 37.3] | [-12.0, 33.3] |
+| drive | candidate-first | mean | 7 | 49.8 (sd 6.7) | 54.8 (sd 7.4) | +5.0 | [-3.2, 13.3] | [-1.7, 11.9] |
+| drive | candidate-first | p95 paired (same run) | 7 | - | - | +9.5 | [-27.0, 46.1] | - |
+
+
+Reading: every 95% interval includes 0. Walk p95 difference is -1.2 ms (CI -31.8 to +29.4 Welch, -31.0 to +25.0 bootstrap); walk mean is -4.2 ms (CI -12.4 to +4.0). Drive mean is +3.5 ms (CI -1.4 to +8.3) and drive p95 is 0.0 (CI -17.0 to +17.0). The per-run p95 standard deviation is 36-42 ms on this box, so a 13 ms effect cannot be resolved with 14 runs; the data are consistent with no difference, and also with differences of up to about +/-30 ms p95. The round 2 +13 ms walk p95 gap is therefore not reproduced (here -1.2 ms) and is not distinguishable from noise.

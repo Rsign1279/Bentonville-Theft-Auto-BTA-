@@ -14,8 +14,8 @@ PASS The Saturday Main Street closure is solid in the game world
 PASS After the Lights reaches the keys ending
 PASS After the Lights reaches the repair bill ending
 PASS Solo Detour made no external requests and produced no browser errors
-quiet {"baseline":{"draws":49,"triangles":22770,"width":512,"height":288,"frames":16,"averageMs":243.7375,"p95Ms":1316.5999999999995,"maxMs":1316.5999999999995},"festival":{"draws":46,"triangles":22226,"width":512,"height":288,"frames":16,"averageMs":33.33125000000007,"p95Ms":116.59999999999854,"maxMs":116.59999999999854}}
-rain {"baseline":{"draws":47,"triangles":23600,"width":512,"height":288,"frames":16,"averageMs":28.118749999999977,"p95Ms":116.60000000000036,"maxMs":116.60000000000036},"festival":{"draws":47,"triangles":24448,"width":512,"height":288,"frames":16,"averageMs":59.375,"p95Ms":150.09999999999854,"maxMs":150.09999999999854}}
+quiet {"baseline":{"draws":49,"triangles":22770,"width":512,"height":288,"frames":16,"averageMs":230.20624999999998,"p95Ms":1516.7000000000003,"maxMs":1516.7000000000003},"festival":{"draws":47,"triangles":22864,"width":512,"height":288,"frames":16,"averageMs":17.712499999999977,"p95Ms":33.399999999999636,"maxMs":33.399999999999636}}
+rain {"baseline":{"draws":47,"triangles":23618,"width":512,"height":288,"frames":16,"averageMs":16.66874999999999,"p95Ms":16.800000000000182,"maxMs":16.800000000000182},"festival":{"draws":46,"triangles":24740,"width":512,"height":288,"frames":16,"averageMs":57.29374999999993,"p95Ms":183.39999999999964,"maxMs":183.39999999999964}}
 PASS Matched Square and rainy chase scenes stay within both draw-call budgets
 PASS 17 Detour checks
 EXIT 0
