@@ -39,7 +39,7 @@ class TreeGeometry {
   }
 
   spray(x: number, y: number, z: number, width: number, height: number, azimuth: number, pitch: number,
-    species: number, weight: number, folded: boolean, bakedUv = true, fullTree = false, terminal = false) {
+    species: number, weight: number, folded: boolean, bakedUv = true, fullTree = false, terminal = false, sheet = fullTree ? 2 : 1) {
     const ax = Math.cos(azimuth), az = Math.sin(azimuth), sin = Math.sin(pitch), cos = Math.cos(pitch);
     const sideX = -az * sin, sideZ = ax * sin;
     const columns = folded ? [-.5, 0, .5] : [-.5, .5];
@@ -56,7 +56,7 @@ class TreeGeometry {
         this.vertex(x + ax * cross + sideX * incline - az * bend,
           y + cos * incline - sin * bend, z + az * cross + sideZ * incline + ax * bend,
           normal.x, normal.y, normal.z, bakedUv ? (species + tx) / treeAtlasColumns : tx,
-          bakedUv ? ty / treeAtlasRows : ty, weight, fullTree ? 2 : 1);
+          bakedUv ? ty / treeAtlasRows : ty, weight, sheet);
       }
     }
     for (let i = 0; i < columns.length - 1; i++) {
@@ -182,19 +182,27 @@ function fullWoodlandGeometry(species: number) {
         geometry.branch(elbow,offshoot,thickness*.47,.004,3);
       }
     }
-    // The flat-topped dogwood keeps shallow folds and tiered fans. Other
-    // species use deeper folds to wrap the branch at several depths.
+    // Smaller leafy branchlets occupy offset layers around the bough. No
+    // large polygon wraps a lobe or crosses from one branchlet to another.
+    const angle=azimuth+(rng()-.5)*.70;
+    const clearance=Math.max(0,.67-y);
+    const center=new Vector3(x*(1-.30*clearance),y+.21*clearance,z*(1-.30*clearance));
+    const widthBase=dogwood||species===0?1.47:1.40;
+    const aspect=dogwood?1.03:evergreen?.84:1.00;
     for(let j=0;j<6;j++){
-      const angle=azimuth+(j-2.5)*1.12+(rng()-.5)*.50;
-      const distance=spread*((dogwood?.24:.26)+(dogwood?.61:.64)*rng());
-      const size=spread*((dogwood?1.45:1.36)+rng()*(dogwood?.89:.98));
-      const cy=y+(rng()-.52)*depth*(dogwood?1.44:1.49);
-      const tiltBase=dogwood?(j<4?.92:.30):(j<4?.82:.37);
-      const tilt=(j%2?1:-1)*(tiltBase+rng()*(dogwood?.54:.57));
-      const wind=.48+rng()*.52;
-      geometry.spray(x+Math.cos(angle)*distance,cy,z+Math.sin(angle)*distance,
-        size,size*(evergreen?.79:dogwood?.88:1.00),angle,tilt,species,wind,j===0||j===3,true,false,!dogwood);
+      const facing=angle+j*2.39996323+(rng()-.5)*.46;
+      const distance=spread*(.22+.77*rng());
+      const width=spread*(widthBase+rng()*.69);
+      const height=width*aspect;
+      const cy=center.y+depth*((j%3-1)*.67+(rng()-.5)*.64);
+      const tilt=(j%2?1:-1)*((j%3===0?.36:.96)+rng()*.53);
+      geometry.spray(center.x+Math.cos(facing)*distance,cy,center.z+Math.sin(facing)*distance,
+        width,height,facing,tilt,species,.51+rng()*.46,false,true,false,false,3);
     }
+    const size=spread*(.63+rng()*.28);
+    geometry.spray(center.x+Math.cos(angle)*spread*.92,center.y+depth*.33,center.z+Math.sin(angle)*spread*.92,
+      size,size*(evergreen?.79:dogwood?.88:1.00),angle+(rng()-.50)*.92,(i%2?1:-1)*(.49+rng()*.73),
+      species,.91,true,true,false,!dogwood);
   }
   return geometry.build();
 }
@@ -344,6 +352,12 @@ function plantShader(time: {value: number}, kind: 'detail' | 'crossed' | 'impost
             vec3 transmitted = tissue * back * (.17 + .25 * towardSun * towardSun);
             vec3 limit = reflectedLight.indirectDiffuse * 1.35 + reflectedLight.directDiffuse * .38;
             outgoingLight += min(transmitted, limit) * woodlandLeaf;
+            ${kind === 'detail' ? `
+              // Some daylight scatters back through the small shaded leaves
+              // from nearby foliage and the ground below the crown.
+              float leafBounce = clamp(dot(directionalLights[0].color,vec3(.2126,.7152,.0722))*.21,0.0,.26);
+              outgoingLight += diffuseColor.rgb * vec3(.87,1.,.71) * leafBounce * woodlandLeaf;
+            ` : ''}
             #endif
           ` : ''}
           #include <opaque_fragment>`);

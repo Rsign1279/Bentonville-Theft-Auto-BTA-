@@ -416,6 +416,38 @@ test('near dogwood fans use shallow folds while the other broadleaf cultivars re
   assert.equal(dogwood.triangles,664,'dogwood uses the same draw geometry budget');
 });
 
+test('rich near branches layer six independently placed leaf sprays through each crown',()=>{
+  for(const [species,label] of treeSpecies.entries()){
+    const crown=woodlandDetailedGeometry(species,false);
+    const {treeSheet,position,uv}=crown.attributes;
+    const vertices=[];
+    for(let i=0;i<treeSheet.count;i++)if(treeSheet.getX(i)===3)vertices.push(i);
+    assert.ok(vertices.length>=24*20&&vertices.length%24===0,`${label} has six sprays on each scaffold branch`);
+    for(let cluster=0;cluster<vertices.length;cluster+=24){
+      const centers=[];
+      for(let i=cluster;i<cluster+24;i+=4){
+        const card=vertices.slice(i,i+4);
+        const corners=card.map(index=>new Vector3().fromBufferAttribute(position,index));
+        centers.push(corners[0].clone().lerp(corners[3],.5));
+        assert.ok(corners[0].distanceTo(corners[3])<1.05,'each textured area fits one twig group');
+        assert.ok(card.every(index=>Math.floor(uv.getX(index)*8)===species));
+      }
+      const depths=centers.map(c=>c.y);
+      assert.ok(Math.max(...depths)-Math.min(...depths)>.060,'sprays cross separate height layers');
+      assert.ok(centers.some(a=>centers.some(b=>Math.hypot(a.x-b.x,a.z-b.z)>.15)),'sprays occupy different positions around the branch');
+    }
+    const tips=[];
+    for(let i=0;i<treeSheet.count;i++)if(treeSheet.getX(i)===1)tips.push(i);
+    assert.equal(tips.length,vertices.length/24*6,'each cluster has one small folded terminal');
+    for(let i=0;i<tips.length;i+=6){
+      const tipStart=new Vector3().fromBufferAttribute(position,tips[i]);
+      const tipEnd=new Vector3().fromBufferAttribute(position,tips[i+5]);
+      assert.ok(tipStart.distanceTo(tipEnd)<.43,'no large card spans an entire lobe');
+    }
+    crown.dispose();
+  }
+});
+
 test('canopy atlas is rasterised at 256px cells with mipmaps and anisotropy',()=>{
   const atlas=replicaTreeAtlas();
   assert.equal(atlas.image.width/8,256);

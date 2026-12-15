@@ -240,7 +240,7 @@ export function replicaPublicRealm(nav: Navigation, realm: Realm, focus: Point, 
 export function replicaPublicRealmMesh(geometry:BufferGeometry) {
   const material=new MeshStandardMaterial({vertexColors:true,roughness:.87,
     polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
-  material.customProgramCacheKey=()=> 'replica-jointed-public-walk-v2';
+  material.customProgramCacheKey=()=> 'replica-jointed-public-walk-relief';
   material.onBeforeCompile=shader=>{
     shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
       attribute float groundStyle;
@@ -257,33 +257,59 @@ export function replicaPublicRealmMesh(geometry:BufferGeometry) {
       varying float vGroundStyle;
       float publicGrain(vec2 point) {
         return fract(52.9829189*fract(dot(floor(point),vec2(.06711056,.00583715))));
+      }
+      float stoneGrain(vec2 p) {
+        vec2 cell=floor(p), blend=fract(p);
+        blend=blend*blend*(3.-2.*blend);
+        return mix(mix(publicGrain(cell),publicGrain(cell+vec2(1.,0.)),blend.x),
+          mix(publicGrain(cell+vec2(0.,1.)),publicGrain(cell+1.),blend.x),blend.y);
       }`)
       .replace('#include <color_fragment>',`#include <color_fragment>
         float detail = 1.0-smoothstep(.025,.14,max(length(dFdx(vPublicWorld)),length(dFdy(vPublicWorld))));
         float grit = publicGrain(vPublicWorld*67.)*.62+publicGrain(vPublicWorld*23.)*.38-.5;
         float wear = sin(vPublicWorld.x*.74 + sin(vPublicWorld.y*.89)*2.1);
+        float stoneRelief=0.;
         vec2 walkCourse=vPublicWalk/vec2(1.32,1.15);
         float walkEdge=abs(fract(walkCourse.x-.5)-.5);
         float width=clamp(fwidth(walkCourse.x)*.65,.012,.19);
         float walkJoint=(1.0-smoothstep(.006,.014+width,walkEdge))*(1.0-smoothstep(.13,.36,width));
         if (vGroundStyle>.5&&vGroundStyle<1.5) {
-          // Staggered split-faced pavers have both warm worn blocks and
-          // cooler flat ones. The hairline joints fade before the far kerb.
-          vec2 stoneCourse=vPublicWalk/vec2(.70,.36);
+          // Staggered stone blocks retain slightly uneven bedding and chips.
+          vec2 stoneCourse=vPublicWalk/vec2(.57,.36);
           vec2 footprint=fwidth(stoneCourse);
           float row=floor(stoneCourse.y);
           stoneCourse.x+=mod(row,2.0)*.5;
-          vec2 chip=smoothstep(vec2(.01),vec2(.03)+footprint,min(fract(stoneCourse),1.0-fract(stoneCourse)));
+          vec2 cell=fract(stoneCourse);
+          vec2 edgeDistance=min(cell,1.-cell);
+          float paverGrain=stoneGrain(vPublicWorld*36.);
+          float edgeChip=stoneGrain(vPublicWorld*17.+vec2(4.3,6.1));
+          vec2 mortar=vec2(.008,.015)+vec2(.026,.036)*smoothstep(.64,.88,edgeChip);
+          vec2 chip=smoothstep(mortar,mortar+vec2(.020,.031)+min(footprint,.12),edgeDistance);
           float stable=1.0-smoothstep(.17,.58,max(footprint.x,footprint.y));
           float stone=publicGrain(floor(stoneCourse));
-          float joint=1.0-min(chip.x,chip.y);
-          vec3 tone=mix(vec3(.86,.87,.83),vec3(1.11,1.04,.94),stone);
-          diffuseColor.rgb*=mix(vec3(.97),tone,stable*.64)*(1.0-.19*joint*stable);
-          diffuseColor.rgb*=1.0+.15*grit*detail+.036*wear;
+          float paverFace=min(chip.x,chip.y);
+          float patina=stoneGrain(vPublicWorld*1.16);
+          float aggregate=smoothstep(.23,.77,paverGrain);
+          vec3 tone=mix(vec3(.72,.76,.80),vec3(1.15,1.08,.99),.78*stone+.22*patina);
+          vec3 face=tone*(.88+.24*aggregate+.08*patina);
+          vec3 jointTone=mix(vec3(.67,.66,.64),vec3(.82,.81,.78),edgeChip);
+          diffuseColor.rgb*=mix(vec3(.94),mix(jointTone,face,paverFace),stable);
+          stoneRelief=(.0048*paverFace+.0020*paverGrain)*detail;
         }else if(vGroundStyle<2.5){
           float panel=publicGrain(floor(walkCourse));
-          diffuseColor.rgb *= .95+.09*panel-.31*walkJoint+.14*grit*detail+.025*wear;
-        }else if(vGroundStyle<3.5)diffuseColor.rgb *= .95+.21*grit*detail+.035*wear;`);
+          float finish=stoneGrain(vPublicWalk*vec2(19.,85.));
+          diffuseColor.rgb *= .91+.10*panel-.23*walkJoint+.16*(finish-.5)*detail+.027*wear;
+          stoneRelief=(.0013*finish-.0021*walkJoint)*detail;
+        }else if(vGroundStyle<3.5)diffuseColor.rgb *= .95+.21*grit*detail+.035*wear;`)
+      .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+        vec3 alongX=dFdx(-vViewPosition),alongY=dFdy(-vViewPosition);
+        vec3 crossY=cross(alongY,normal),crossX=cross(normal,alongX);
+        float area=dot(alongX,crossY);
+        vec2 slope=vec2(dFdx(stoneRelief),dFdy(stoneRelief));
+        if(abs(area)>.000001&&detail>.005) {
+          vec3 gradient=sign(area)*(slope.x*crossY+slope.y*crossX);
+          normal=normalize(abs(area)*normal-gradient);
+        }`);
   };
   const mesh=new Mesh(geometry,material);
   mesh.name='Ground-conforming public walks, curbs and street bays';

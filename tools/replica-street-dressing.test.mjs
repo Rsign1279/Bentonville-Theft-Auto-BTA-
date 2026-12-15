@@ -4,7 +4,7 @@ import test from 'node:test';
 import {fileURLToPath} from 'node:url';
 import {build} from 'esbuild';
 import {BufferGeometry, Float32BufferAttribute, Group, Matrix4, Mesh, MeshStandardMaterial,
-  PlaneGeometry, Scene, Vector3} from 'three';
+  PlaneGeometry, Scene, ShaderLib, Vector3} from 'three';
 
 const entries = ['replicaStreetDressing','replicaStreetFurnitureArt','replicaStreetAprons','replicaMarketParking',
   'replicaPublicRealm','replicaCorridorFacades','replicaLighting'];
@@ -17,7 +17,7 @@ const {outputFiles:[bundle]} = await build({
   }}],
 });
 const {replicaStreetDressingSites,ReplicaStreetDressing,replicaFurnitureGeometry,replicaDressingKinds,replicaApronGeometry,
-  replicaMarketParking,replicaMarketFrontage,marketVehicleWidth,marketVehicleLength,replicaPublicRealm,
+  replicaMarketParking,replicaMarketFrontage,marketVehicleWidth,marketVehicleLength,replicaPublicRealm,replicaPublicRealmMesh,
   buildReplicaCorridorFacades,replicaNightLighting,setReplicaNightLighting}=
   await import('data:text/javascript;base64,'+Buffer.from(bundle.contents).toString('base64'));
 
@@ -229,6 +229,22 @@ test('new public walks, curbs and parking stay outside both corridors’ motor l
     block.geometry.dispose();
     away.geometry.dispose();
   }
+});
+
+test('8th Street stone relief uses the existing survey mesh with no texture reads',()=>{
+  const geometry=new PlaneGeometry(5,2,2,2);
+  const pavement=replicaPublicRealmMesh(geometry);
+  const shader={uniforms:{},vertexShader:ShaderLib.standard.vertexShader,fragmentShader:ShaderLib.standard.fragmentShader};
+  pavement.material.onBeforeCompile(shader);
+  assert.equal(pavement.geometry,geometry);
+  assert.deepEqual(pavement.children,[]);
+  assert.equal(pavement.material.map,null);
+  assert.equal(pavement.material.normalMap,null);
+  assert.match(shader.fragmentShader,/float edgeChip=stoneGrain/);
+  assert.match(shader.fragmentShader,/dFdx\(stoneRelief\)/);
+  assert.doesNotMatch(shader.fragmentShader,/texture2D\(/);
+  pavement.material.dispose();
+  geometry.dispose();
 });
 
 test('additional corridor blocks use side space and preserve the original foreground layouts',async t=>{
