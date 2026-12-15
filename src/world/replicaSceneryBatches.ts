@@ -4,6 +4,7 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { replicaFixtureBaseGlow, replicaFixtureKind, replicaNightLighting } from './replicaLighting';
+import { prepareReplicaFlatLighting } from './replicaSoftwareMaterials';
 import { isReplicaWaterSurface } from './replicaWaterOptics';
 
 type Candidate = Mesh<BufferGeometry, MeshStandardMaterial>;
@@ -201,6 +202,7 @@ function packFlatDraw(tile: Group, meshes: Candidate[]): FlatDraw | undefined {
   const material = first.material.clone();
   material.color.setRGB(1, 1, 1);
   material.vertexColors = true;
+  prepareReplicaFlatLighting(material);
   const mesh = new Mesh(geometry, material);
   mesh.name = 'Replica packed flat streets';
   mesh.renderOrder = first.renderOrder;
