@@ -5,9 +5,9 @@ export { treeRandom, treeSpecies } from './replicaTreeCrown';
 export const treeAtlasColumns = 8, treeAtlasRows = 4;
 // Cells are authored in a 128-unit space and rasterised at `scale`x, so close
 // canopies magnify real leaf edges instead of upscaled 128px texels.
-const scale = 2, logical = 128, size = logical * scale, pixelWidth = size * treeAtlasColumns, pixelHeight = size * treeAtlasRows;
+const logical = 128;
+/** Auto Low (compact software) keeps the 1x atlas: 3x cheaper to bake and 4x less to upload. */
 const tau = Math.PI * 2;
-const margin = 3 * 2;
 const neighbors = [[-2,0],[2,0],[0,-2],[0,2],[-4,0],[4,0],[0,-4],[0,4]] as const;
 type Color = readonly [number, number, number];
 const palettes: readonly (readonly [Color, Color, Color])[] = [
@@ -38,8 +38,8 @@ class WoodlandAtlas extends DataTexture {
   }
 }
 
-let atlas: WoodlandAtlas | undefined;
-let openAtlas: WoodlandAtlas | undefined;
+const atlases = new Map<number, WoodlandAtlas>();
+const openAtlases = new Map<number, WoodlandAtlas>();
 let barkNormal: WoodlandAtlas | undefined;
 
 // The first side and the overhead retain the original layout used by the
@@ -63,7 +63,8 @@ function barkHeight(u: number, v: number) {
   return .54 + .155 * ridges + .088 * grain + .092 * scale - furrow;
 }
 
-function foliageBytes(open = false) {
+function foliageBytes(open = false, scale = 2) {
+  const size = logical * scale, pixelWidth = size * treeAtlasColumns, pixelHeight = size * treeAtlasRows, margin = 3 * scale;
   const bytes = new Uint8Array(pixelWidth * pixelHeight * 4);
   let originX = 0, originY = 0;
   const setCell = (cell: number) => {
@@ -240,7 +241,7 @@ function foliageBytes(open = false) {
       const i = (y * pixelWidth + x) * 4;
       if (bytes[i + 3]) continue;
       const floorX = x - x % size, floorY = y - y % size;
-      for (const [dx,dy] of neighbors) {
+      for (const [dx,dy] of (scale > 1 ? neighbors : neighbors.slice(0, 4))) {
         const px = x+dx, py = y+dy;
         if (px < floorX || px >= floorX+size || py < floorY || py >= floorY+size) continue;
         const neighbor = (py*pixelWidth+px)*4;
@@ -264,20 +265,26 @@ function configure(texture: WoodlandAtlas) {
   return texture;
 }
 
-/** One immutable atlas shares albedo and alpha between resident tiles. */
-export function replicaTreeAtlas() {
+/** One immutable atlas per resolution shares albedo and alpha between resident tiles. */
+export function replicaTreeAtlas(scale = 2) {
+  let atlas = atlases.get(scale);
   if (!atlas) {
-    atlas = configure(new WoodlandAtlas(foliageBytes(), pixelWidth, pixelHeight, RGBAFormat));
+    const size = logical * scale;
+    atlas = configure(new WoodlandAtlas(foliageBytes(false, scale), size * treeAtlasColumns, size * treeAtlasRows, RGBAFormat));
     atlas.colorSpace = SRGBColorSpace;
+    atlases.set(scale, atlas);
   }
   return atlas.retain();
 }
 
 /** Rich cards share a separate alpha atlas so the compact path keeps its coverage. */
-export function replicaOpenTreeAtlas() {
+export function replicaOpenTreeAtlas(scale = 2) {
+  let openAtlas = openAtlases.get(scale);
   if (!openAtlas) {
-    openAtlas=configure(new WoodlandAtlas(foliageBytes(true),pixelWidth,pixelHeight,RGBAFormat));
-    openAtlas.colorSpace=SRGBColorSpace;
+    const size = logical * scale;
+    openAtlas = configure(new WoodlandAtlas(foliageBytes(true, scale), size * treeAtlasColumns, size * treeAtlasRows, RGBAFormat));
+    openAtlas.colorSpace = SRGBColorSpace;
+    openAtlases.set(scale, openAtlas);
   }
   return openAtlas.retain();
 }

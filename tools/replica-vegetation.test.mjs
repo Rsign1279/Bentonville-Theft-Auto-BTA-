@@ -326,3 +326,11 @@ test('canopy atlas is rasterised at 256px cells with mipmaps and anisotropy',()=
   assert.ok(atlas.anisotropy>=4);
   atlas.dispose();
 });
+
+test('Auto Low (compact software) keeps the cheap 128px atlas; detailed tiers get 256px',()=>{
+  const low=replicaTreeAtlas(1),high=replicaTreeAtlas(2);
+  assert.equal(low.image.width/8,128);
+  assert.equal(high.image.width/8,256);
+  assert.notEqual(low,high);
+  low.dispose();high.dispose();
+});

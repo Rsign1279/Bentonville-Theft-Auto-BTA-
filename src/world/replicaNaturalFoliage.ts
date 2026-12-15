@@ -447,7 +447,7 @@ export class ReplicaNaturalFoliage {
     this.far = !!options.far;
     this.actualSoftware = !!options.software;
     this.software = this.actualSoftware && !options.detailed;
-    this.atlas = replicaTreeAtlas();
+    this.atlas = replicaTreeAtlas(this.software ? 1 : 2);
     const inverse=scene.matrixWorld.clone().invert();
     const yawMatrix=new Matrix4();
     const buckets=new Map<string,Cell>(), bounding=new Vector3();
