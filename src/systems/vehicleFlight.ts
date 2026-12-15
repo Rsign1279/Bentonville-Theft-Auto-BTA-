@@ -1,13 +1,13 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { Euler, Quaternion, Vector3 } from 'three';
 import { angleDelta, clamp } from '../core/time';
-import { aircraftParts } from '../entities/aircraftModel';
+import { aircraftParts, aircraftPartsForId } from '../entities/aircraftModel';
 import { bodyStyles, Vehicle } from '../entities/vehicle';
 
 export type FlightPose = { x: number; y: number; z: number; yaw: number; pitch: number; roll: number };
 export type AircraftContact = { fraction: number; landable: boolean };
 export type FlightControls = { throttle: number; brake: number; steer: number; climb: boolean; descend: boolean };
-type Aircraft = Pick<Vehicle, 'kind' | 'scooter' | 'active' | 'airborne' | 'x' | 'z' | 'yaw' | 'bodyHeight' | 'pitch' | 'roll'>;
+type Aircraft = Pick<Vehicle, 'id' | 'kind' | 'scooter' | 'active' | 'airborne' | 'x' | 'z' | 'yaw' | 'bodyHeight' | 'pitch' | 'roll'>;
 export interface FlightWorld {
   loaded(x: number, z: number): boolean;
   groundAt(x: number, z: number, ceiling: number): number | undefined;
@@ -26,7 +26,7 @@ const blockedContact: AircraftContact = { fraction: 0, landable: false };
 const allParts = new Map<string, typeof aircraftParts>();
 
 function partsFor(vehicle: Aircraft) {
-  if (vehicle.kind === 'Plane') return aircraftParts;
+  if (vehicle.kind === 'Plane') return aircraftPartsForId(vehicle.id);
   const { kind, scooter } = vehicle;
   const key = scooter ? 'Scooter' : kind;
   const cached = allParts.get(key);
@@ -69,7 +69,7 @@ export class AircraftCollision {
     const turn = Math.abs(angleDelta(from.yaw, to.yaw)) + Math.abs(to.pitch - from.pitch) + Math.abs(to.roll - from.roll);
     // Bound corner travel during a translating cast. This also handles
     // rotation on the spot while taxiing at very low speed.
-    const pad = .014 + turn * (vehicle.kind === 'Plane' ? 6.1 : 2.8);
+    const pad = .014 + turn * (vehicle.kind === 'Plane' ? 8 : 2.8);
     const fixed = RAPIER.QueryFilterFlags.ONLY_FIXED;
     let fraction = 1, landable = false;
     for (const part of parts) {
@@ -87,7 +87,9 @@ export class AircraftCollision {
     }
     for (const other of this.vehicles()) {
       if (!other.active || other === vehicle) continue;
-      const span = other.kind === 'Plane' || vehicle.kind === 'Plane' ? 12 : 5.4;
+      const aircraft = other.kind === 'Plane' || vehicle.kind === 'Plane';
+      const bus = other.kind === 'Bus' || vehicle.kind === 'Bus';
+      const span = aircraft ? 16 : bus ? 9 : 5.4;
       if (other.x < Math.min(from.x, to.x) - span || other.x > Math.max(from.x, to.x) + span ||
           other.z < Math.min(from.z, to.z) - span || other.z > Math.max(from.z, to.z) + span ||
           other.bodyHeight < Math.min(from.y, to.y) - 4 || other.bodyHeight > Math.max(from.y, to.y) + 4) continue;
@@ -145,7 +147,7 @@ export class VehicleFlight {
 
   toggle(vehicle: Vehicle, world: FlightWorld): 'launched' | 'landing' | 'held' | 'plane' | 'unsupported' {
     if (vehicle.kind === 'Plane') return 'plane';
-    if (vehicle.kind === 'Bike') return 'unsupported';
+    if (vehicle.kind === 'Bike' || vehicle.kind === 'Bus') return 'unsupported';
     if (this.flying === vehicle) { this.landing = true; return 'landing'; }
     if (!world.loaded(vehicle.x, vehicle.z)) return 'held';
     const floor = world.groundAt(vehicle.x, vehicle.z, vehicle.bodyHeight + .55);

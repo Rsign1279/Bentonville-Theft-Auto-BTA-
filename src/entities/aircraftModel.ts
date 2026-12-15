@@ -1,5 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import type { Models } from './models';
+import {reserveAirframe,xnaReserveStands} from './aircraftIdentity';
 
 export const aircraftFootprint = { length: 8.2, width: 10.8, height: 2.38 } as const;
 
@@ -16,9 +17,38 @@ export const aircraftParts: readonly AircraftPart[] = [
   { shape: new RAPIER.RoundCuboid(.56, .29, 1.1, .035), x: 0, y: 1.54, z: .55 },
 ];
 
+// Each shape follows a visible component. The horizontal wing and cabin
+// are separate so a person beside the nose does not stand inside a hull box.
+const reserveCollision = xnaReserveStands.map(({ scale }) => {
+  const part = (x:number,y:number,z:number,w:number,h:number,d:number):AircraftPart => ({
+    shape:new RAPIER.RoundCuboid(w*scale,h*scale,d*scale,.025),x:x*scale,y:y*scale,z:z*scale,
+  });
+  return [
+    part(0,.92,.18,.52,.57,4.26),
+    part(0,1.38,2.54,.405,.23,1.09),
+    part(0,.78,-.03,5.13,.12,.83),
+    part(0,1.17,-3.31,1.69,.08,.43),
+    part(0,1.71,-3.31,.13,.58,.46),
+    ...[-1,1].map(side=>part(side*2.46,.82,.22,.35,.34,1.03)),
+  ];
+});
+
+export function aircraftPartsForId(id:number):readonly AircraftPart[]{
+  return reserveCollision[id-xnaReserveStands[0].id]??aircraftParts;
+}
+
 /** Instruments and the rotating prop use the same shared actor batches as lamps. */
 export function drawAircraft(model: Models, paint: number, speed: number, seconds: number, simplified: boolean, running: boolean,
-  cockpit: boolean) {
+  cockpit: boolean, id = -1) {
+  const twin = reserveAirframe(id);
+  if(twin&&!cockpit){
+    const scale=twin.scale;
+    if(!model.reserveAirframe(paint,scale))return;
+    const blade=running?seconds*(6+speed*.52):0;
+    for(const side of [-1,1])
+      model.part('box',side*2.46*scale,.83*scale,1.33*scale,.044*scale,.68*scale,.04*scale,0x424747,0,0,blade*side);
+    return;
+  }
   const level = model.airframe?.(paint, simplified, cockpit);
   if (!level || level==='far') return;
   const blade=running?seconds*(6+speed*.6):.62;
