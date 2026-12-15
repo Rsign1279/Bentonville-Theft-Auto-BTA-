@@ -44,7 +44,7 @@ The first blind review found one decline at the storefront row. The new wayfindi
 
 ## Matched visual result
 
-The independent 12-view mean moved from **60.0 to 62.1 out of 100**. Eight views improved and four tied. The most pronounced changes were the 8th Street aerial at +6, where the site edges separate more clearly, and the Museum at +5, where street activity and the storefront side of the crown become legible. XNA remained the highest-rated view at 68. The assessment used five 20-point components and randomized labels. The earlier Pass 12 review used the same rubric with a separate set of ratings. [All 12 pairs, component scores and review notes](../gallery/realism-pass-13/)
+The independent 12-view mean moved from **60.0 to 62.1 out of 100**. Eight views improved and four tied. The most pronounced changes were the 8th Street aerial at +6, where the site edges separate more clearly, and the Museum at +5, where street activity and the storefront side of the crown become legible. The neighborhood and driveway each gained two points. The glazed fringe returned in the Crystal Bridges aerial, which tied Main at 63 because the wider grounds and campus composition changed little. XNA remained the highest-rated view at 68. The final release was captured again on runtime `7d1364f` after the traffic experiment was removed and the compact foliage update landed. Its fresh blind review used five 20-point components and newly randomized labels. Main’s 60.0 is from that review. The separate historical Pass 12 review scored the same Main captures 63.5. [All 12 pairs, component scores and review notes](../gallery/realism-pass-13/)
 
 ## Realism limits
 
