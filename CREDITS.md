@@ -299,6 +299,11 @@ The independent downtown layer rebuild uses the tracked OpenStreetMap snapshot, 
 - BTA 6ix contributors created the roof monitors, mechanical equipment, façade fittings, pavement marks, XNA field art, Crystal Bridges grounds and copper finish, and new wardrobe and vehicle fittings. The new procedural artwork is dedicated to CC0 1.0. The lead rigs, hair, clothes and reusable vehicle bodies carry their existing credits. [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) · [Character licenses](public/characters/LICENSES.md) · [Vehicle licenses](public/vehicles/LICENSES.md)
 
 
+### Replica realism pass 10
+
+- BTA 6ix contributors authored the façade finishes, parcel and parking paint, roof fittings, canopy filtering, XNA field finishes, masonry details, street planting, vehicle finishes and wardrobe pieces. The new procedural art is dedicated to CC0 1.0. Build surfaces use the surveyed geometry and the already credited map inputs. [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) · [Replica data sources](docs/REPLICA-DATA-SOURCES.md)
+- Detailed parked bodies and wheels reuse the original credited GLBs. People use the existing credited meshes, hair, everyday clothes and motion assets. [Vehicle licenses](public/vehicles/LICENSES.md) · [Character licenses](public/characters/LICENSES.md)
+
 ## Bentonville map data (live replica world)
 
 The Bentonville replica is the default world of the live game. Data credits, shown in the in-game Credits screen and listed with each source's published terms in [docs/REPLICA-DATA-SOURCES.md](docs/REPLICA-DATA-SOURCES.md):

@@ -48,6 +48,19 @@ const albedo=`
     diffuseColor.rgb *= characterTexel.rgb * mix( vec3( 1.0 ), 2.0 * regionTint[ characterRegion ], characterTintWeight );
     diffuseColor.a *= characterHair ? characterTexel.a : 1.0;
   #endif`;
+const garmentFinish=`
+  if ( characterRegion == 1 || characterRegion == 2 || characterRegion == 6 ) {
+    // Rest coordinates follow the skinned garment, even when its atlas UVs
+    // jump at a seam. Broad creases stay visible as the fine weave filters out.
+    vec3 cloth = characterGarmentRest;
+    float fold = sin(cloth.x*26.0 + sin(cloth.y*8.0 + cloth.z*12.0)*1.3)
+      * sin(cloth.y*13.0 - cloth.z*10.0);
+    float garmentHem = smoothstep(0.0,.31, abs(cloth.x)) * smoothstep(.16,.31,abs(cloth.z));
+    float weave = sin(cloth.x*300.0 + cloth.y*90.0) * sin(cloth.y*270.0 - cloth.z*150.0);
+    float weaveVisibility = 1.0 - smoothstep(.002,.011,length(fwidth(cloth)));
+    diffuseColor.rgb *= .96 + .075*fold - .06*garmentHem + .032*weave*weaveVisibility;
+  }
+`;
 // Micro-normal roughness: pores and weave scatter more than the smooth surface between them.
 const roughnessChunk=`
   float roughnessFactor = regionRough[ characterRegion ];
@@ -93,7 +106,7 @@ export function regionRoughness(table:Readonly<Record<string,number>>){
 }
 
 /** A fresh character material. Create it before the mesh enters the scene so cascade patches chain onto it. */
-export function createCharacterMaterial(roughness:readonly number[]):CharacterMaterial{
+export function createCharacterMaterial(roughness:readonly number[],replicaFinish=false):CharacterMaterial{
   const material=new T.MeshStandardMaterial({
     color:0xffffff,roughness:.8,metalness:0,side:T.DoubleSide,alphaTest:.5,
   }) as CharacterMaterial;
@@ -108,15 +121,17 @@ export function createCharacterMaterial(roughness:readonly number[]):CharacterMa
   material.setTints=(srgb)=>{for(let i=0;i<regionTint.value.length;i++)regionTint.value[i].setHex(srgb[i]??0xffffff,T.SRGBColorSpace)};
   material.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,{regionTint,regionRough,characterPortrait,characterTerminator,characterEye});
-    shader.vertexShader=shader.vertexShader.replace('#include <common>',vertexDeclarations).replace('#include <begin_vertex>',vertexAssign);
+    const garmentVarying=replicaFinish?'\nvarying vec3 characterGarmentRest;':'';
+    shader.vertexShader=shader.vertexShader.replace('#include <common>',vertexDeclarations+garmentVarying)
+      .replace('#include <begin_vertex>',vertexAssign+(replicaFinish?'\ncharacterGarmentRest = position;':''));
     shader.fragmentShader=shader.fragmentShader
-      .replace('#include <common>','#include <common>\nuniform vec3 regionTint[7];\nuniform float regionRough[7];\nuniform vec4 characterPortrait;\nuniform vec3 characterTerminator;\nuniform vec2 characterEye;\nvarying float vRegion;')
-      .replace('#include <map_fragment>',albedo)
+      .replace('#include <common>','#include <common>\nuniform vec3 regionTint[7];\nuniform float regionRough[7];\nuniform vec4 characterPortrait;\nuniform vec3 characterTerminator;\nuniform vec2 characterEye;\nvarying float vRegion;'+garmentVarying)
+      .replace('#include <map_fragment>',albedo+(replicaFinish?garmentFinish:''))
       .replace('#include <roughnessmap_fragment>',roughnessChunk)
       .replace('#include <normal_fragment_begin>',geometryNormal)
       .replace('#include <lights_fragment_end>',portraitLight);
   };
-  material.customProgramCacheKey=()=>programKey;
+  material.customProgramCacheKey=()=>replicaFinish?programKey+'-replica-garment':programKey;
   return material;
 }
 

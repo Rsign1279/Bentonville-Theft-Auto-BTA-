@@ -137,16 +137,54 @@ function residentialPaths(nav:Navigation){
 /** A map-scale version of the checked residential paving, with illustrative lot edges. */
 export function aerialResidentialParcels(nav:Navigation){
   const homes=residentialPaths(nav);
-  return homes.map(({door,paths})=>{
+  const neighbors=new Map<string,Door[]>();
+  for(const {door} of homes){
+    const key=areaKey(door.point[0],door.point[2]);
+    const bucket=neighbors.get(key);
+    if(bucket)bucket.push(door);
+    else neighbors.set(key,[door]);
+  }
+  return homes.map(({door,paths,roads})=>{
     const [x,,z]=door.point,[nx,nz]=door.normal;
     const seed=Math.imul(door.id+117,0x6944513b)>>>0;
-    const left=4.0+(seed%9)*.24,right=4.0+((seed>>>7)%8)*.26;
-    // An open front keeps the read of access to the sidewalk and drive.
-    const front=Math.min(4.7, Math.hypot(paths.at(-1)!.end.x-x,paths.at(-1)!.end.z-z)*.45);
-    const back=10.8+((seed>>>18)%8)*.65;
+    let left=5.8+(seed%9)*.23,right=5.8+((seed>>>7)%8)*.24;
+    let back=13.5+((seed>>>18)%8)*.76;
+    // Leave the footway open. Adjacent homes on the same frontage share
+    // room side to side instead of painting through each other's yards.
+    const end=paths.at(-1)!.end;
+    const front=Math.min(10,Math.max(2.7,(end.x-x)*nx+(end.z-z)*nz-2.2));
+    for(let bx=Math.floor((x-26)/bucketWidth);bx<=Math.floor((x+26)/bucketWidth);bx++){
+      for(let bz=Math.floor((z-26)/bucketWidth);bz<=Math.floor((z+26)/bucketWidth);bz++){
+        for(const other of neighbors.get(`${bx}:${bz}`)??[]){
+          if(other===door)continue;
+          const dx=other.point[0]-x,dz=other.point[2]-z;
+          const side=dx*nz-dz*nx,depth=dx*nx+dz*nz;
+          const facing=nx*other.normal[0]+nz*other.normal[1];
+          if(facing>.72&&Math.abs(depth)<5&&Math.abs(side)>3.6){
+            if(side<0)left=Math.min(left,Math.abs(side)*.5-.32);
+            else right=Math.min(right,side*.5-.32);
+          }
+          if(facing<-.72&&Math.abs(side)<7&&depth< -10)back=Math.min(back,-depth*.5+2.7);
+        }
+      }
+    }
     const offset=(side:number,depth:number):[number,number]=>[x+nz*side+nx*depth,z-nx*side+nz*depth];
-    const boundary=[offset(-left,front),offset(-left,-back),offset(right,-back),offset(right,front)];
-    return {paths,boundary,edged:(seed>>>22)%3!==0};
+    const boundary=[offset(-left,front),offset(-left,-back),offset(right,-back),offset(right,front)].map(corner=>{
+      // Set a corner inside the recorded road edge if a side street bends
+      // around it. The road and sidewalk paint still has the final pass.
+      for(const road of roads){
+        const position=roadPosition(road,...corner);
+        if(!position||position.along<0||position.along>position.length)continue;
+        const edge=road.width*.5+1.3,dx=corner[0]-position.x,dz=corner[1]-position.z;
+        if(dx*dx+dz*dz>=edge*edge)continue;
+        const yardX=x-position.x,yardZ=z-position.z;
+        const scale=edge/Math.max(edge,Math.hypot(yardX,yardZ));
+        corner=[position.x+yardX*scale,position.z+yardZ*scale];
+      }
+      return corner;
+    });
+    const shade=(seed>>>24)%24+(Math.abs(nx)>Math.abs(nz)?24:0);
+    return {paths,boundary,edged:(seed>>>22)%3!==0,shade};
   });
 }
 

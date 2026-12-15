@@ -103,9 +103,12 @@ function foliageBytes(open = false, scale = 2) {
     const inks = (open ? openPalettes : palettes)[species], shade = Math.min(1.999, Math.max(0, light * 1.99));
     const floor = Math.floor(shade), mix = shade - floor;
     const aColor = inks[floor], bColor = inks[floor + 1];
-    const r = aColor[0] + (bColor[0] - aColor[0]) * mix;
-    const g = aColor[1] + (bColor[1] - aColor[1]) * mix;
-    const b = aColor[2] + (bColor[2] - aColor[2]) * mix;
+    // High/Ultra (open) leaves get a per-leaf warm/cool jitter so a crown is
+    // a patchwork of yellow-green and blue-green instead of one flat tone.
+    const jitter = open ? (((Math.imul(seed * 7919 + Math.round(lx * 3) * 131 + Math.round(ly * 5), 2654435761) >>> 9) & 255) / 255 - .5) : 0;
+    const r = (aColor[0] + (bColor[0] - aColor[0]) * mix) * (1 + jitter * .30);
+    const g = (aColor[1] + (bColor[1] - aColor[1]) * mix) * (1 + jitter * .11);
+    const b = (aColor[2] + (bColor[2] - aColor[2]) * mix) * (1 - jitter * .22);
     for (let iy = Math.max(margin, Math.round(y) - max); iy <= Math.min(size - margin - 1, Math.round(y) + max); iy++) {
       for (let ix = Math.max(margin, Math.round(x) - max); ix <= Math.min(size - margin - 1, Math.round(x) + max); ix++) {
         const dx = ix - x, dy = iy - y;
@@ -189,7 +192,9 @@ function foliageBytes(open = false, scale = 2) {
       for (const foliage of leaves) {
         const u = 64 + (overhead ? foliage.x : foliage.x*c + foliage.z*s) * 47;
         const v = overhead ? 64 + foliage.z * 47 : 9 + foliage.y * 96;
-        const lighting = Math.min(1, Math.max(0, foliage.light + depth(foliage) * .11));
+        // Open atlas: deeper self-shadowed undersides and interior, bright sunlit tops.
+        const base = foliage.light + depth(foliage) * .11;
+        const lighting = Math.min(1, Math.max(0, open && !overhead ? (base - .5) * 1.28 + .5 - (1 - foliage.y / form.height) * .1 : base));
         leaf(u, v, foliage.size, foliage.width, foliage.angle, species, lighting, foliage.seed);
       }
     }
@@ -256,6 +261,71 @@ function foliageBytes(open = false, scale = 2) {
   return bytes;
 }
 
+/** Alpha-test threshold the rich canopy materials use; mips preserve coverage at this cut. */
+export const treeAlphaCut = .31;
+
+/**
+ * Mip chain whose alpha keeps the same fraction of texels above the alpha-test
+ * cut per atlas cell, with alpha-weighted colour. Plain box mips thin the leaf
+ * mass with distance so canopies shimmer and break into pixel noise.
+ */
+export function coveragePreservingMips(base: Uint8Array, width: number, height: number, cell: number, cut = treeAlphaCut) {
+  const levels: { data: Uint8Array; width: number; height: number }[] = [{ data: base, width, height }];
+  const columns = width / cell;
+  const rows = height / cell;
+  const cutByte = Math.ceil(cut * 255);
+  const target: number[] = [];
+  for (let c = 0; c < columns * rows; c++) {
+    const ox = (c % columns) * cell, oy = Math.floor(c / columns) * cell;
+    let n = 0;
+    for (let y = 0; y < cell; y++) for (let x = 0; x < cell; x++) if (base[((oy + y) * width + ox + x) * 4 + 3] >= cutByte) n++;
+    target.push(n / (cell * cell));
+  }
+  let prev = levels[0];
+  while (prev.width > 1 || prev.height > 1) {
+    const w = Math.max(1, prev.width >> 1), h = Math.max(1, prev.height >> 1);
+    const data = new Uint8Array(w * h * 4);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        let r = 0, g = 0, b = 0, a = 0, weight = 0;
+        for (let k = 0; k < 4; k++) {
+          const sx = Math.min(prev.width - 1, x * 2 + (k & 1)), sy = Math.min(prev.height - 1, y * 2 + (k >> 1));
+          const i = (sy * prev.width + sx) * 4, alpha = prev.data[i + 3];
+          r += prev.data[i] * alpha; g += prev.data[i + 1] * alpha; b += prev.data[i + 2] * alpha;
+          a += alpha; weight += alpha;
+        }
+        const o = (y * w + x) * 4;
+        if (weight > 0) { data[o] = r / weight; data[o + 1] = g / weight; data[o + 2] = b / weight; }
+        data[o + 3] = a / 4;
+      }
+    }
+    const tile = Math.floor(cell * w / width);
+    if (tile >= 2) {
+      for (let c = 0; c < columns * rows; c++) {
+        const ox = (c % columns) * tile, oy = Math.floor(c / columns) * tile;
+        const want = target[c];
+        if (want <= 0 || want >= 1) continue;
+        // Find the alpha gain that puts `want` of the cell's texels over the cut.
+        let lo = .5, hi = 6;
+        for (let it = 0; it < 7; it++) {
+          const gain = (lo + hi) / 2;
+          let n = 0;
+          for (let y = 0; y < tile; y++) for (let x = 0; x < tile; x++) if (data[((oy + y) * w + ox + x) * 4 + 3] * gain >= cutByte) n++;
+          if (n / (tile * tile) < want) lo = gain; else hi = gain;
+        }
+        const gain = hi;
+        for (let y = 0; y < tile; y++) for (let x = 0; x < tile; x++) {
+          const o = ((oy + y) * w + ox + x) * 4 + 3;
+          data[o] = Math.min(255, data[o] * gain);
+        }
+      }
+    }
+    prev = { data, width: w, height: h };
+    levels.push(prev);
+  }
+  return levels;
+}
+
 function configure(texture: WoodlandAtlas) {
   texture.magFilter = LinearFilter;
   texture.minFilter = LinearMipmapLinearFilter;
@@ -282,7 +352,16 @@ export function replicaOpenTreeAtlas(scale = 2) {
   let openAtlas = openAtlases.get(scale);
   if (!openAtlas) {
     const size = logical * scale;
-    openAtlas = configure(new WoodlandAtlas(foliageBytes(true, scale), size * treeAtlasColumns, size * treeAtlasRows, RGBAFormat));
+    const bytes = foliageBytes(true, scale), width = size * treeAtlasColumns, height = size * treeAtlasRows;
+    openAtlas = configure(new WoodlandAtlas(bytes, width, height, RGBAFormat));
+    if (scale > 1) {
+      // Only the High/Ultra atlas: coverage-preserving mips and stronger anisotropy.
+      const chain = coveragePreservingMips(bytes, width, height, size);
+      openAtlas.mipmaps = chain;
+      openAtlas.generateMipmaps = false;
+      openAtlas.anisotropy = 8;
+      openAtlas.needsUpdate = true;
+    }
     openAtlas.colorSpace = SRGBColorSpace;
     openAtlases.set(scale, openAtlas);
   }

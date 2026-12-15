@@ -7,6 +7,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 export const replicaDressingKinds = [
   'lamp', 'sign', 'hydrant', 'bench', 'bin', 'pole', 'mailbox', 'fence', 'planter', 'bicycle',
   'verge', 'shrub', 'flowerpot', 'bollard', 'trailboard', 'marketbed', 'stonePlanter', 'hedge', 'bikeStand',
+  'streetTree', 'utilityBox', 'yardBed',
 ] as const
 export type DressingKind = typeof replicaDressingKinds[number]
 export type DressingSize = readonly [width:number, depth:number, height:number]
@@ -16,6 +17,7 @@ export const replicaDressingSizes: Readonly<Record<DressingKind, DressingSize>> 
   planter: [1.34,.72,.45], bicycle: [1.78,.56,1.12], verge: [3.26,1.26,.72], shrub: [3.2,1.8,.77],
   flowerpot: [.64,.66,.67], bollard: [.24,.24,.84], trailboard: [1.54,.47,1.96], marketbed:[3.23,1.22,.7],
   stonePlanter: [2.86,1.53,.53], hedge: [2.28,.94,.72], bikeStand: [1.92,1.35,1.06],
+  streetTree: [1.5,1.5,5.2], utilityBox: [.9,.62,1.18], yardBed:[4.3,1.58,.82],
 }
 
 const dark = 0x2e3535, gray = 0x6b746f, metal = 0xa2a398, timber = 0x81634b
@@ -395,6 +397,36 @@ function hedge(p:ShapeParts){
   }
 }
 
+function yardBed(p:ShapeParts){
+  // The ground shows through the furniture pass, so the bed uses only a low,
+  // soft mulch edge and planted profiles that follow the verge.
+  p.put(new CylinderGeometry(.50,.50,.034,16).scale(4.20,1,1.43).translate(0,.018,0),0x65513c)
+  const leaf=[0x34432d,0x4b5e3c,0x586747,0x637651,0x3d533e] as const
+  for(const [i,x,y,z,w,h] of [
+    [0,-1.17,.38,-.11,.93,.7],[1,-.49,.45,.12,.92,.74],[2,.34,.32,-.16,.99,.62],[3,1.12,.29,.11,.85,.55],
+  ] as const){
+    p.bulb(x,y-h*.18,z,w*.61,h*.63,w*.49,leaf[0],7,4)
+    const angle=i*2.399
+    for(let k=0;k<11;k++){
+      const turn=angle+k*2.399
+      const outer=k<7, reach=outer?.30:.17, taper=.88+.16*Math.sin(k*1.7+i)
+      const cx=x+Math.cos(turn)*w*reach, cz=z+Math.sin(turn)*w*reach*.64
+      const cy=y+h*((outer?-.07:.30)+.07*Math.sin(turn*2.4))
+      const tone=leaf[1+(i+k)%4]
+      p.bulb(cx,cy,cz,w*.39*taper,h*.48*taper,w*.32*taper,tone,6,3)
+      for(const flare of [-.53,.48]){
+        const leafAngle=turn+flare
+        blade(p,cx+Math.cos(leafAngle)*w*.13,cy+h*.10,cz+Math.sin(leafAngle)*w*.10,
+          leafAngle,.08*taper,.029,.11*taper,tone)
+      }
+    }
+  }
+  // Buff limestone at the outer ends leaves the middle bed edge informal.
+  for(const side of [-1,1])for(let i=0;i<3;i++){
+    p.bulb(side*(1.38+i*.18),.044,-.43+i*.11,.25,.13,.19,i%2?0x938776:0xafa18c,6,3)
+  }
+}
+
 function bikeStand(p:ShapeParts){
   for(const z of [-.36,.3,.57]){
     for(const x of [-.27,.27])p.drum(x,.018,z,.075,.075,.036,gray);
@@ -409,9 +441,35 @@ function bikeStand(p:ShapeParts){
   bicycle(p);
 }
 
+/** Young ornamental street tree in an iron grate: reads as a tall rounded crown at mid distance. */
+function streetTree(p:ShapeParts){
+  const iron=0x33373a, bark=0x5b4a3b, greens=[0x4a6a3a,0x58783f,0x3f5e37,0x67834a,0x4d6f40]
+  p.box(0,.03,0,1.2,.06,1.2,0x7d7a70)
+  p.box(0,.065,0,1.04,.03,1.04,iron)
+  for(let i=-2;i<=2;i++){
+    p.box(i*.2,.085,0,.035,.02,1.04,0x24282a)
+    p.box(0,.085,i*.2,1.04,.02,.035,0x24282a)
+  }
+  p.drum(0,1.5,0,.09,.12,2.9,bark,6)
+  p.bar([0,2.2,0],[.45,3.2,.1],.045,bark,5)
+  p.bar([0,2.4,0],[-.4,3.4,-.2],.045,bark,5)
+  const crown=[[0,3.9,0,1.55,1.35],[.55,3.45,.15,1.15,.95],[-.55,3.5,-.2,1.2,.95],[.1,4.55,-.1,1.05,.8],
+    [-.1,3.4,.55,1.0,.8],[.15,3.55,-.55,1.0,.8],[.7,4.2,-.3,.9,.7],[-.7,4.15,.3,.9,.7]] as const
+  for(const [i,[x,y,z,w,h]] of crown.entries())p.bulb(x,y,z,w,h,w*.95,greens[i%greens.length],8,6)
+}
+
+function utilityBox(p:ShapeParts){
+  p.box(0,.05,0,.82,.1,.5,0x7e7c72)
+  p.box(0,.62,0,.7,1.08,.4,0x4c5c4f)
+  p.box(0,1.19,0,.76,.06,.46,0x3b473d)
+  for(const x of [-.17,.17])p.box(x,.6,.205,.3,.86,.012,0x56685a)
+  p.box(0,.62,.212,.02,.86,.01,0x2b332d)
+  p.box(0,.99,.215,.12,.04,.012,0x9aa296)
+}
+
 const make:Readonly<Record<DressingKind,(parts:ShapeParts)=>void>> = {
   lamp,sign,hydrant,bench,bin,pole,mailbox,fence,planter,bicycle,verge,shrub,flowerpot,bollard,trailboard,marketbed,
-  stonePlanter,hedge,bikeStand,
+  stonePlanter,hedge,bikeStand,streetTree,utilityBox,yardBed,
 }
 
 export function replicaFurnitureGeometry(kind:DressingKind){

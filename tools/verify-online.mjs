@@ -86,6 +86,7 @@ try {
   const A = await newPage('HOST', web.url, allowed), B = await newPage('GUEST', web.url, allowed);
   const online = p => p.evaluate(() => window.__online.state());
   const game = p => p.evaluate(() => window.__game.debug());
+  const titleReady = page => page.waitForFunction(() => window.__game?.debug().frames > 2, null, {timeout: 90000});
   let lastDelta, lastVehicleDelta;
   A.page.on('websocket', socket => socket.on('framereceived', ({payload}) => {
     if (typeof payload !== 'string' || !payload.startsWith('{"t":"d",')) return;
@@ -161,7 +162,7 @@ try {
   }
 
   await A.page.goto(`${web.url}/?map=original&verify`, {waitUntil: 'networkidle', timeout: 90000});
-  await A.page.waitForFunction(() => window.__game?.debug().frames > 2, null, {timeout: 90000});
+  await titleReady(A.page);
   await A.page.getByRole('button', {name: 'Play online'}).click();
 
   const signedOutShop = await openShop(A.page);
@@ -235,6 +236,7 @@ try {
 
   // Guest opens the share link: the join screen is prefilled with the code.
   await B.page.goto(`${web.url}/?map=original&verify&join=${code}`, {waitUntil: 'networkidle', timeout: 90000});
+  await titleReady(B.page);
   const input = B.page.locator('input[name="code"]');
   await input.waitFor();
   ok(await input.inputValue() === code, 'Share link (?join=CODE) opens the join screen with the code filled in');
@@ -285,10 +287,33 @@ try {
   await B.page.bringToFront();
   await B.page.keyboard.press('e');
   await B.page.waitForFunction(() => window.__game.debug().inVehicle, null, {timeout: 30000});
-  await B.page.keyboard.down('w'); await sleep(2000); await B.page.keyboard.up('w');
-  const guestCar = await game(B.page);
+  const parked = await game(B.page);
+  await B.page.keyboard.down('w');
   try {
-    await A.page.waitForFunction(([x, z]) => { const p = window.__online.state().players[0]; return p && p.k && Math.hypot(p.x - x, p.z - z) < 1.5; }, [guestCar.x, guestCar.z], {timeout: 20000});
+    await B.page.waitForFunction(({x, z}) => {
+      const driven = window.__game.debug();
+      return driven.inVehicle && driven.speed > 1 && Math.hypot(driven.x - x, driven.z - z) > 2;
+    }, {x: parked.x, z: parked.z}, {timeout: 20000});
+  } finally { await B.page.keyboard.up('w'); }
+  const driven = await game(B.page);
+  ok(Math.hypot(driven.x - parked.x, driven.z - parked.z) > 2, 'Guest drove more than two metres with keyboard input');
+
+  // Reconcile a stationary pose. The release of W alone leaves the car coasting past the sampled position.
+  await B.page.keyboard.down('Space');
+  await B.page.keyboard.down('s');
+  try {
+    await B.page.waitForFunction(() => Math.abs(window.__game.debug().speed) < .15, null, {timeout: 20000});
+  } finally {
+    await B.page.keyboard.up('s');
+    await B.page.keyboard.up('Space');
+  }
+  const guestCar = await game(B.page);
+  ok(guestCar.inVehicle && Math.abs(guestCar.speed) < .15, 'Guest stopped the car before positions are compared');
+  try {
+    await A.page.waitForFunction(({x, z, vehicle}) => {
+      const peer = window.__online.state().players[0];
+      return peer?.k === vehicle && Math.hypot(peer.x - x, peer.z - z) < 1.5;
+    }, {x: guestCar.x, z: guestCar.z, vehicle: guestCar.vehicle}, {timeout: 20000});
   } catch (error) {
     const [hostNow, guestNow, hostView] = await Promise.all([game(A.page), game(B.page), online(A.page)]);
     const pose = ({x, z, vehicle, speed, avgFrameMs}) => ({x, z, vehicle, speed, avgFrameMs});
@@ -384,6 +409,7 @@ try {
 
   // A fresh anonymous lobby keeps campaign travel outside the short-profile-visit check above.
   await A.page.goto(`${web.url}/?map=original&verify`, {waitUntil: 'networkidle'});
+  await titleReady(A.page);
   await A.page.getByRole('button', {name: 'Play online'}).click();
   const replayOptions = {...avatarOptions, Outfit: '2'};
   const reloadedAvatar = await avatarEditor(A.page);
@@ -409,6 +435,7 @@ try {
   await B.page.goto(`${web.url}/no-such-file.txt`); // same origin, but not the game
   await B.page.evaluate(() => { for (const key of Object.keys(localStorage)) if (/\.slot\.\d+$/.test(key)) localStorage.removeItem(key); });
   await B.page.goto(`${web.url}/?map=original&verify&join=${crewCode}`, {waitUntil: 'networkidle'});
+  await titleReady(B.page);
   const guestWalletToken = await newWalletProfile(B.page);
   seedLocalWallets([
     {token: hostWalletToken, tickets: 20, stamps: 2},

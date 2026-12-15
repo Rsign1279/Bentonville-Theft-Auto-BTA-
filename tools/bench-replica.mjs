@@ -2,7 +2,7 @@
 import { strict as assert } from 'node:assert';
 import { mkdir,readFile,writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { launch,sample,state } from './browser.mjs';
+import { launch,state } from './browser.mjs';
 
 const before=process.env.BASELINE_URL||'http://127.0.0.1:4389';
 const after=process.env.REPLICA_URL||'http://127.0.0.1:4391';
@@ -15,9 +15,30 @@ const count=Number(process.env.REPLICA_BENCH_FRAMES||90);
 const route=Number(process.env.REPLICA_BENCH_METRES||0);
 const diagnostics=process.env.REPLICA_BENCH_DIAGNOSTICS==='1';
 const browserTrace=process.env.REPLICA_BENCH_CHROMIUM_TRACE==='1';
+const poseMode=process.env.REPLICA_BENCH_POSE||'native';
+const fixedPose=['native','manifest'].includes(poseMode)?null:poseMode.split(',').map(Number);
 const out=resolve(process.env.OUTPUT_DIR||'artifacts/replica-performance');
 assert.ok(baselineMap==='legacy'||baselineMap==='replica','BASELINE_MAP must be legacy or replica');
+assert.ok(!fixedPose||fixedPose.length===3&&fixedPose.every(Number.isFinite),
+  'REPLICA_BENCH_POSE must be native, manifest or x,z,yaw');
 await mkdir(out,{recursive:true});
+
+const sample=(page,phase)=>page.evaluate(({count,phase,browserTrace})=>new Promise(resolve=>{
+  const intervalsMs=[];
+  const start=performance.now();
+  if(browserTrace)performance.mark(`replica-${phase}-start`);
+  let prior=0;
+  function next(t){
+    if(prior)intervalsMs.push(t-prior);
+    prior=t;
+    if(intervalsMs.length<count){requestAnimationFrame(next);return}
+    const sorted=intervalsMs.toSorted((a,b)=>a-b);
+    if(browserTrace)performance.mark(`replica-${phase}-finish`);
+    resolve({frames:count,intervalsMs,averageMs:intervalsMs.reduce((a,b)=>a+b,0)/count,
+      p95Ms:sorted[Math.ceil(count*.95)-1],maxMs:sorted.at(-1),window:[start,performance.now()]});
+  }
+  requestAnimationFrame(next);
+}),{count,phase,browserTrace});
 
 // In route mode both builds cover the same odometer interval. The different
 // number of animation frames between those endpoints is part of the result.
@@ -183,11 +204,31 @@ async function compare(browser,which,url,map){
       const first=(await state(page)).frames;
       await page.waitForFunction(f=>window.__game.debug().frames>=f+12,first,{timeout:120_000});
       await page.screenshot({path:resolve(out,`${which}-${name}.jpg`),quality:87,timeout:90_000});
-      const loop=await sample(page,count);
-      const {draws,triangles,adapter,graphicsPreset,softwareRenderer,width,height}=await state(page);
-      return {...loop,draws,triangles,adapter,graphicsPreset,softwareRenderer,width,height};
+      const loop=await sample(page,name);
+      const {draws,triangles,adapter,graphicsPreset,softwareRenderer,width,height,x,z,viewYaw,renderTiming}=await state(page);
+      return {...loop,draws,triangles,adapter,graphicsPreset,softwareRenderer,width,height,pose:[x,z,viewYaw],renderTiming};
     };
+    if(isReplica&&poseMode!=='native'){
+      // Same camera on both builds: the manifest spawn or a supplied second pose.
+      const reached=await page.evaluate(async fixed=>{
+        const {at,yaw}=window.__game.replicaProof().spawn;
+        const [x,z,view]=fixed??[at[0],at[1],yaw];
+        return window.__game.replicaTravel(x,z,view);
+      },fixedPose);
+      assert.ok(reached,'both builds must reach the comparison pose');
+      await page.waitForFunction(()=>window.__game.replicaProof()?.resident.some(tile=>tile.colliders>0),null,{timeout:120_000});
+    }
+    const residency=()=>page.evaluate(()=>{
+      const proof=window.__game.replicaProof();
+      return proof?{streaming:proof.streaming,resident:proof.resident}:null;
+    });
+    const stopChromiumTrace=browserTrace?await startChromiumTrace(page):null;
+    const walkResident=diagnostics&&isReplica?await residency():null;
     const walk=await read('square');
+    if(diagnostics){
+      walk.diagnostics={...await page.evaluate(([start,end])=>window.replicaBenchEvents(start,end),walk.window),
+        residentBefore:walkResident,residentAfter:isReplica?await residency():null};
+    }
     if(isReplica&&walk.graphicsPreset==='low')assert.equal(richAssetRequests.length,0,'Low skips rich replica assets');
     if(isReplica){
       const position=await page.evaluate(()=>window.__game.replicaProof());
@@ -198,13 +239,8 @@ async function compare(browser,which,url,map){
     await page.keyboard.press('e');
     await page.waitForFunction(()=>window.__game.debug().inVehicle,null,{timeout:25_000});
     const initial=await state(page);
-    const residency=()=>page.evaluate(()=>{
-      const proof=window.__game.replicaProof();
-      return proof?{streaming:proof.streaming,resident:proof.resident}:null;
-    });
     const residentBefore=diagnostics&&isReplica?await residency():null;
     const cpuBefore=diagnostics?await cpuCounters():null;
-    const stopChromiumTrace=browserTrace&&route?await startChromiumTrace(page):null;
     await page.keyboard.down('w');
     let drive;
     try{
@@ -241,13 +277,16 @@ try{
     replica:()=>compare(browser,'after',after,'replica'),
   };
   const results={
-    renderer:mode,preset,viewport,baselineMap,order:candidateFirst?'candidate-first':'baseline-first',
+    renderer:mode,preset,viewport,baselineMap,poseMode,order:candidateFirst?'candidate-first':'baseline-first',
     ...(route?{routeMetres:route}:{}),
   };
   for(const key of candidateFirst?['replica','baseline']:['baseline','replica'])results[key]=await tests[key]();
   assert.equal(results.baseline.walk.adapter,results.replica.walk.adapter);
   assert.equal(results.baseline.walk.width,results.replica.walk.width);
   assert.equal(results.baseline.walk.height,results.replica.walk.height);
+  if(baselineMap==='replica'&&poseMode!=='native'){
+    assert.deepEqual(results.baseline.walk.pose,results.replica.walk.pose,'matched walk pose');
+  }
   await writeFile(resolve(out,'results.json'),JSON.stringify(results,null,2));
   console.log(JSON.stringify(results,null,2));
 } finally{await browser.close();}

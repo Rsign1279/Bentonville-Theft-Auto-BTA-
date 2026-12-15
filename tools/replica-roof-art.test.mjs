@@ -53,6 +53,15 @@ test('roof finish uses footprint alignment and anti-aliased seams at both aerial
   }
 });
 
+test('flat roofs gain bounded solar rows, skylights and stains that fade by pixel size',()=>{
+  for(const far of [false,true]){
+    const shader={uniforms:{},vertexShader:ShaderLib.standard.vertexShader,fragmentShader:ShaderLib.standard.fragmentShader};
+    finishRoofProgram(shader,far);
+    for(const token of [/solarOn/,/skyGlass/,/pond/,/plantInner/,/plantRes/])assert.match(shader.fragmentShader,token);
+    assert.ok(shader.fragmentShader.indexOf('solarOn')<shader.fragmentShader.indexOf('diffuseColor.rgb = mix(diffuseColor.rgb,roofColor'));
+  }
+});
+
 test('large flat and compact roof pieces cover different finish families while a labeled civic roof keeps its intended finish',()=>{
   const geometry=new BufferGeometry();
   const positions=[];

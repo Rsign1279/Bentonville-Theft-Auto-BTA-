@@ -281,7 +281,12 @@ export class ReplicaWorld {
     this.root.visible = reach > 1;
     if (camera&&this.stream) this.lampPools.update(camera,this.stream,_night,_wet,this.root.visible);
     if (!this.root.visible || !this.stream) return;
-    this.stream.updateParkedArtworkView(x,camera?.position.y??0,z);
+    if (camera) {
+      camera.updateMatrixWorld();
+      this.forestClip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      this.forestFrustum.setFromProjectionMatrix(this.forestClip);
+    }
+    this.stream.updateParkedArtworkView(x,camera?.position.y??0,z,camera?this.forestFrustum:undefined);
     this.residentialPaving?.update(x,z,this.stream.tiles,this.stream.tileVersion,tier>=2&&!airReach);
     this.mappedParking?.update(x,z,this.stream.tiles,this.stream.tileVersion,tier>=2);
     this.groundMaterials.update(tier,_wet);
@@ -295,11 +300,6 @@ export class ReplicaWorld {
       }
       this.scenery.update(camera, this.models, reach, this.fastSoftware&&!airReach&&!this.shadowsEnabled,
         !!airReach&&tier>=2);
-    }
-    if (camera) {
-      camera.updateMatrixWorld();
-      this.forestClip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-      this.forestFrustum.setFromProjectionMatrix(this.forestClip);
     }
     for (const {scene,lod} of this.stream.tiles.values()) {
       updateReplicaLights(scene);

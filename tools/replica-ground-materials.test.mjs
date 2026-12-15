@@ -159,7 +159,7 @@ test('flight-height material preserves local photo contours and leaves Low shade
   });
   const low=tiles.map(({ground})=>({key:ground.material.customProgramCacheKey(),source:shaderFor(ground).fragmentShader}));
   assert.ok(low.every(({source,key})=>!source.includes('fineSurvey')&&
-    !source.includes('unchartedGround')&&key.startsWith('replica-ground-v4')));
+    !source.includes('unchartedGround')&&!source.includes('parcelKey')&&key.startsWith('replica-ground-v4')));
   app.setSoftwareProfile(false,tiles.map(({tile})=>tile));
   for(const {ground,tile} of tiles){
     const shader=shaderFor(ground).fragmentShader;
@@ -170,6 +170,8 @@ test('flight-height material preserves local photo contours and leaves Low shade
     assert.match(shader,/grainView/);
     assert.match(shader,/photoDetail\*coverLift/);
     assert.match(shader,/lotColor/);assert.match(shader,/aisleLane/);assert.match(shader,/wornYard/);
+    assert.match(shader,/parcelKey=clamp\(surfaces\.r/);
+    assert.match(shader,/aislePaint\*coverLift/);
     assert.deepEqual(tile.children,[ground]);
   }
   app.setSoftwareProfile(true,tiles.map(({tile})=>tile));

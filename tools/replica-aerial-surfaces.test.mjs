@@ -69,10 +69,13 @@ test('the local terrain mask draws archived road and pedestrian widths in world 
 test('the aerial mask paints mapped Crystal Bridges drives and high-contrast Market stall bands',()=>{
   const prior={document:globalThis.document,Path2D:globalThis.Path2D};
   const strokes=[];
+  let markStart,markLength=0;
   const layer={
-    setTransform(){},beginPath(){},moveTo(){},lineTo(){},setLineDash(){},fill(){},save(){},restore(){},
+    setTransform(){},beginPath(){markLength=0;},moveTo(x,z){markStart=[x,z];},
+    lineTo(x,z){if(markStart)markLength=Math.max(markLength,Math.hypot(x-markStart[0],z-markStart[1]));},
+    setLineDash(){},fill(){},save(){},restore(){},
     clip(){},translate(){},rotate(){},
-    stroke(){strokes.push([this.strokeStyle,this.lineWidth]);},
+    stroke(){strokes.push([this.strokeStyle,this.lineWidth,markLength]);},
   };
   globalThis.document={createElement:()=>({getContext:()=>layer})};
   globalThis.Path2D=class{moveTo(){} lineTo(){} closePath(){}};
@@ -84,6 +87,8 @@ test('the aerial mask paints mapped Crystal Bridges drives and high-contrast Mar
     const market=atlasSurfaceMask({minX:1310,minZ:-190,maxX:1485,maxZ:20},[]);
     assert.ok(market);
     assert.ok(strokes.some(([ink,width])=>ink==='#ff99ff'&&width>=.31&&width<=1.05));
+    assert.ok(strokes.filter(([ink])=>ink==='#ff99ff').every(([, ,length])=>length<3.2),
+      'visible stall stripes stay individual and never trace the full aisle');
     assert.ok(strokes.some(([ink,width])=>ink==='#6d7724'&&width>16));
     market.dispose();
     crystal.dispose();
@@ -92,6 +97,24 @@ test('the aerial mask paints mapped Crystal Bridges drives and high-contrast Mar
       if(value===undefined)delete globalThis[name];else globalThis[name]=value;
     }
   }
+});
+
+test('neighboring aerial yards share frontage space without touching the recorded road',()=>{
+  const home=(id,z)=>({id,kind:'home',point:[12,0,z],normal:[-1,0],width:1});
+  const nav={
+    doors:[home(101,-5),home(102,5)],
+    roads:[{a:[0,-45],b:[0,45],width:6,kind:'residential'}],
+    sidewalks:[],controls:[],
+  };
+  const [first,second]=aerialResidentialParcels(nav);
+  assert.ok(first&&second);
+  assert.ok(Math.min(...second.boundary.map(([,z])=>z))-Math.max(...first.boundary.map(([,z])=>z))>=.63);
+  for(const {boundary,shade} of [first,second]){
+    assert.ok(boundary.every(([x])=>x>=4.3));
+    assert.ok(Math.max(...boundary.map(([x])=>x))>24);
+    assert.ok(Number.isInteger(shade)&&shade>=24&&shade<48);
+  }
+  assert.notEqual(first.shade,second.shade,'neighboring lots retain their own paint code');
 });
 
 test('aerial residential yards derive from registered frontages and keep access through their open side',async t=>{

@@ -66,7 +66,11 @@ const outerwear = [
 
 /** Everyday silhouettes with no callbacks into ambient or story behavior. */
 export function drawRefinedPedestrian(m:Models,pose:WalkPose,style:WalkStyle){
-  const {shirt,pants,skin,hair,shoe,trim,sleeves,height,width,variant,life,phase,pace,idleSway}=style;
+  const {skin,hair,shoe,trim,sleeves,height,width,variant,life,phase,pace,idleSway}=style;
+  // Nearby replica people get a small per-person value shift so a crowd is not a set of identical swatches.
+  const toned=!!style.replicaDetail;
+  const shirt=toned?shade(style.shirt,.92+(variant*7%5)*.035):style.shirt;
+  const pants=toned?shade(style.pants,.88+(variant*3%4)*.05):style.pants;
   const left=refinedPedestrianStride(phase,pace,-1,style.speed),right=refinedPedestrianStride(phase,pace,1,style.speed);
   const armSwing=Math.cos(phase)*Math.min(1,pace*1.7);
   const coat=style.replicaDetail?outerwear[variant%outerwear.length]:undefined;

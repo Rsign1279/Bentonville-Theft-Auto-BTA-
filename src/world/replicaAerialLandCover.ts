@@ -32,10 +32,10 @@ export function wooded(x:number,z:number){
 type Crop = Readonly<{color:readonly [number,number,number]; rowWidth:number; strength:number;
   row:number; contrast:number}>;
 const pasture:Crop = {color:[84,114,60],rowWidth:19,strength:2,row:22,contrast:.42};
-const maize:Crop = {color:[92,146,52],rowWidth:10.6,strength:19,row:7.5,contrast:.95};
-const hay:Crop = {color:[184,164,84],rowWidth:15.4,strength:15,row:10,contrast:.72};
-const soil:Crop = {color:[140,98,68],rowWidth:12.8,strength:14,row:8.5,contrast:1};
-const stubble:Crop = {color:[178,152,106],rowWidth:11,strength:14,row:6.5,contrast:.80};
+const maize:Crop = {color:[103,134,67],rowWidth:10.6,strength:19,row:7.5,contrast:.95};
+const hay:Crop = {color:[173,153,94],rowWidth:15.4,strength:15,row:10,contrast:.72};
+const soil:Crop = {color:[137,104,78],rowWidth:12.8,strength:14,row:8.5,contrast:1};
+const stubble:Crop = {color:[172,150,111],rowWidth:11,strength:14,row:6.5,contrast:.80};
 const meadow:Crop = {color:[122,152,80],rowWidth:19,strength:2,row:19,contrast:.5};
 
 // Adjacent farms use individually composed arcs on the terrain. Their grass
@@ -173,7 +173,11 @@ export function bakeLandCover(x:number,z:number,apron:Area,size:number,rows?:Uin
         const tramline=1-feather(.024,.089,Math.abs(grouped-Math.round(grouped)));
         const headland=feather(9,24,-margin);
         const rows=(row*.96+beds-tramline*.46)*strength;
-        const wear=groundTone*.44+(warp-.5)*7+rows*headland;
+        // Drainage and sun exposure affect the whole planting. Keep large
+        // changes gradual across rows and stronger near the damp verge.
+        const damp=floodplain*.31+(1-dry)*.43+relief*.26;
+        const moisture=(damp-.50)*13;
+        const wear=groundTone*.55+(warp-.5)*7+rows*headland*1.12;
         // Tractor turning strips separate the planted rows from their grass margins.
         const turning=4*feather(3,11,-margin)*(1-headland);
         // Boundary: a dark hedge/fence line, a pale farm lane, or a cool drainage ditch.
@@ -181,9 +185,9 @@ export function bakeLandCover(x:number,z:number,apron:Area,size:number,rows?:Uin
         const lane=farm.edge===2?seam:0,ditch=farm.edge===1?seam*feather(-.2,.5,Math.sin(v*.021+farm.phase)):0;
         const line=(farm.edge===0?0:seam)*fallow;
         const drop=1-.30*line*(farm.edge===1?1:.3)-.38*ditch*fallow;
-        red+=((color[0]*tone+tint*.8+wear*(tone*.7)+turning)*drop+lane*44*fallow-red)*weight;
-        green+=((color[1]*tone+tint*.2+wear*(tone*.7)-turning*.8)*drop+lane*36*fallow-ditch*4-green)*weight;
-        blue+=((color[2]*tone-tint*.9+wear*.63*tone+turning*.32)*drop+lane*20*fallow+ditch*5-blue)*weight;
+        red+=((color[0]*tone+tint*.8+wear*(tone*.7)+turning-moisture)*drop+lane*40*fallow-red)*weight;
+        green+=((color[1]*tone+tint*.2+wear*(tone*.7)-turning*.8-moisture*.42)*drop+lane*32*fallow-ditch*4-green)*weight;
+        blue+=((color[2]*tone-tint*.9+wear*.63*tone+turning*.32+moisture*.38)*drop+lane*20*fallow+ditch*5-blue)*weight;
         const mask=weight*feather(5,17,-margin);
         if(mask>rowWeight){
           rowWeight=mask;

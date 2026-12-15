@@ -30,8 +30,10 @@ function convert(source:BufferGeometry){
 }
 
 /** Build a refittable, shared stationary mesh from the existing CC0 vehicle models. */
-export function parkedModelGeometry(vehicle:KindGeometry,wheel:BufferGeometry){
-  const parts=[convert(vehicle.lod1.body)];
+export function parkedModelGeometry(vehicle:KindGeometry,wheel:BufferGeometry,lod:0|1=1){
+  // The authored close glazing is a separate mesh. Preserve its curved
+  // panes in the opaque curbside batch without adding a transparency pass.
+  const parts=lod===0?[convert(vehicle.lod0.body),convert(vehicle.lod0.glass)]:[convert(vehicle.lod1.body)];
   const wheelModel=convert(wheel);
   const transform=new Matrix4();
   for(const placement of vehicle.manifest.wheels){
@@ -46,6 +48,6 @@ export function parkedModelGeometry(vehicle:KindGeometry,wheel:BufferGeometry){
   merged.computeBoundingBox();
   merged.translate(0,-merged.boundingBox!.min.y,0);
   merged.computeBoundingSphere();
-  merged.name=`Parked ${vehicle.kind} authored body and wheels`;
+  merged.name=`Parked ${vehicle.kind} authored LOD${lod} body and wheels`;
   return merged;
 }

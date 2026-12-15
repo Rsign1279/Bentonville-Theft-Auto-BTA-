@@ -12,7 +12,7 @@ const {outputFiles: [bundle]} = await build({
     export * from './src/vehicles/lamps';
     export * from './src/vehicles/assets';
     export {parkedModelGeometry} from './src/vehicles/parked';
-    export {registerDetailedParkedShell,ReplicaParkedArtwork,setParkedVehicleBody} from './src/world/replicaParkedArtwork';
+    export {registerDetailedParkedShell,ReplicaParkedArtwork,setParkedVehicleBody,setParkedArtTier} from './src/world/replicaParkedArtwork';
     export {createCarMaterial} from './src/vehicles/paint';
     export {VehicleBodies} from './src/vehicles/index';
     export {Models} from './src/entities/models';
@@ -41,15 +41,83 @@ test('authored stationary cars merge panel fittings and all wheels into one grou
   ]);
   const parts = [car.lod0.body, car.lod0.glass, car.lod1.body, wheels.lod0, wheels.lod1];
   const parked = V.parkedModelGeometry(car, wheels.lod1);
+  const close = V.parkedModelGeometry(car, wheels.lod1, 0);
   try {
     assert.equal(parked.getIndex().count, car.lod1.body.getIndex().count + 4 * wheels.lod1.getIndex().count);
     assert.equal(parked.boundingBox.min.y, 0, 'all the tread rests on the support');
     assert.equal(parked.getAttribute('surfaceFinish').count, parked.getAttribute('position').count);
     const styles = new Set(parked.getAttribute('surfaceStyle').array);
     for (const id of [0, 1, 2, 3, 5, 6, 9, 10, 11, 13]) assert.ok(styles.has(id), `missing stationary fitting ${id}`);
+    assert.equal(close.index.count, car.lod0.body.index.count + car.lod0.glass.index.count + 4 * wheels.lod1.index.count);
+    assert.equal(close.boundingBox.min.y, 0);
+    assert.ok(close.index.count/3<21_000,'the close body keeps the shared economical wheels');
+    const glass=close.attributes.surfaceStyle.array.filter(id=>id===1);
+    const authoredGlazing=car.lod0.glass.attributes.carStyle;
+    let authoredGlassVertices=0;
+    for(let i=0;i<authoredGlazing.count;i++)authoredGlassVertices+=Math.round(authoredGlazing.getX(i)*255)===V.Style.glass;
+    assert.ok(authoredGlassVertices>0);
+    assert.equal(glass.length,authoredGlassVertices,'curved, separately authored glass survives the merge');
   } finally {
     parked.dispose();
+    close.dispose();
     for (const part of parts) part.dispose();
+  }
+});
+
+test('rich curb detail is lazy and only the nearest individual parked car uses it',()=>{
+  const car=(id,x)=>({id,x,y:0,z:0,yaw:0,color:0x797067});
+  const parking=new V.ReplicaParkedArtwork([car(0,-7),car(3,8),car(6,9)]);
+  const authored=new THREE.BoxGeometry(2,1,4),close=new THREE.BoxGeometry(2,1,4,2,2,2);
+  let closeBuilds=0;
+  let unregister=V.registerDetailedParkedShell('Courier',()=>authored,()=>{closeBuilds++;return close;});
+  const meshes=parking.root.children.filter(node=>node.isInstancedMesh);
+  try {
+    parking.update(new Map(),true);
+    parking.view(0,1.6,0);
+    assert.equal(closeBuilds,0,'the same street view on Low never builds the richer hull');
+    V.setParkedArtTier(2);
+    parking.view(0,25,0);
+    assert.equal(closeBuilds,0,'an aerial shot never builds the richer hull');
+    parking.view(0,1.6,0);
+    assert.equal(closeBuilds,1);
+    const closest=parking.root.getObjectByName('Closest curbside car');
+    assert.equal(closest.geometry,close);
+    assert.equal(closest.count,1);
+    assert.equal(meshes.reduce((total,mesh)=>total+mesh.count,0),2,'the other two cars stay in the original batches');
+    const matrix=new THREE.Matrix4();
+    closest.getMatrixAt(0,matrix);
+    assert.equal(matrix.elements[12],-7);
+    const camera=new THREE.PerspectiveCamera(55,16/9,.07,2400);
+    camera.position.set(0,1.6,0);
+    camera.lookAt(12,1.6,0);
+    camera.updateMatrixWorld();
+    const frustum=new THREE.Frustum().setFromProjectionMatrix(
+      new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    parking.view(0,1.6,0,frustum);
+    closest.getMatrixAt(0,matrix);
+    assert.equal(matrix.elements[12],8,'the rich model follows foreground cars through a camera cut');
+    parking.view(0,1.6,0);
+    closest.getMatrixAt(0,matrix);
+    assert.equal(matrix.elements[12],-7);
+    parking.update(new Map([[0,true]]),true);
+    assert.equal(closest.count,0,'taking the close car removes the replacement and its original instance');
+    parking.view(0,1.6,0);
+    closest.getMatrixAt(0,matrix);
+    assert.equal(matrix.elements[12],8);
+    assert.equal(closeBuilds,1,'model data is shared when the closest vehicle changes');
+    unregister();
+    const refreshedClose=new THREE.BoxGeometry(2,1,4,2,2,2);
+    unregister=V.registerDetailedParkedShell('Courier',()=>new THREE.BoxGeometry(2,1,4),()=>refreshedClose);
+    parking.view(0,1.6,0);
+    assert.equal(closest.geometry,refreshedClose,'retaining a selected car rebinds a restarted asset loader');
+    V.setParkedArtTier(0);
+    parking.view(0,1.6,0);
+    assert.equal(closest.count,0);
+    assert.equal(meshes.reduce((total,mesh)=>total+mesh.count,0),2,'still parked cars return to ordinary batches');
+  } finally {
+    V.setParkedArtTier(0);
+    parking.dispose();
+    unregister();
   }
 });
 

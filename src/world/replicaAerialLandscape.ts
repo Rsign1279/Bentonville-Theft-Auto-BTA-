@@ -37,13 +37,16 @@ function prepareCountrysideTexture(group:Group,x:number,z:number,apron:Area){
   const fallback=countrysideMap(bakeLandCover(x,z,apron,fallbackSize),fallbackSize);
   const rows={value:rowsMap(new Uint8Array(4),1)};
   const material=countrysideMaterial(fallback,x,z,rows);
-  if(typeof Worker!=='function')return material;
-  const worker=new Worker(new URL('./replicaAerialLandCoverWorker.ts',import.meta.url),{type:'module'});
-  const stop=()=>worker.terminate();
+  const worker=typeof Worker==='function'
+    ? new Worker(new URL('./replicaAerialLandCoverWorker.ts',import.meta.url),{type:'module'})
+    : undefined;
+  const stop=()=>worker?.terminate();
   material.addEventListener('dispose',()=>{
     stop();
+    rows.value.dispose();
     material.map?.dispose();
   });
+  if(!worker)return material;
   worker.onmessage=(event:MessageEvent<{map:ArrayBuffer;rows:ArrayBuffer}>)=>{
     material.map=countrysideMap(new Uint8Array(event.data.map),landCoverSize);
     rows.value.dispose();
@@ -59,7 +62,7 @@ function prepareCountrysideTexture(group:Group,x:number,z:number,apron:Area){
 
 function countrysideMaterial(map:DataTexture,x:number,z:number,rows:{value:DataTexture}){
   const material=new MeshLambertMaterial({map});
-  material.customProgramCacheKey=()=> 'replica-continuous-airfield-meadow-v4';
+  material.customProgramCacheKey=()=> 'replica-continuous-airfield-meadow-v5';
   material.onBeforeCompile=shader=>{
     shader.uniforms.countrysideOrigin={value:new Vector2(x,z)};
     shader.uniforms.countryRows=rows;
@@ -99,8 +102,10 @@ function countrysideMaterial(map:DataTexture,x:number,z:number,rows:{value:DataT
         float rowBand=(dot(p,rowNormal)+9.0*sin(rowAlong*.0072+rowPhase)+2.5*sin(rowAlong*.029+rowPhase*1.7))
           /(4.0+rowData.g*24.0);
         float rowVisible=1.0-smoothstep(.17,.46,fwidth(rowBand));
-        float rowWave=smoothstep(-.55,.55,cos(6.2832*rowBand))*2.0-1.0;
-        diffuseColor.rgb*=1.0+rowData.a*rowVisible*.32*rowWave;
+        float rowWave=cos(6.2832*rowBand);
+        float rowLight=smoothstep(-.18,.87,rowWave)*.16;
+        float rowFurrow=smoothstep(.18,.94,-rowWave)*.23;
+        diffuseColor.rgb*=1.0+rowData.a*rowVisible*(rowLight-rowFurrow);
         float flightGrain=mix(.5,countryCover(p*.165),1.0-smoothstep(2.1,9.2,pixel));
         float grassGrain=mix(.5,countryGrain(floor(p*5.0)),1.0-smoothstep(.09,.49,pixel));
         float pasture=smoothstep(.021,.082,diffuseColor.g-diffuseColor.r);

@@ -1,0 +1,1398 @@
+{
+  "checks": 53,
+  "results": [
+    {
+      "name": "new-game",
+      "group": "spawn",
+      "before": {
+        "eyeMargin": 0,
+        "nearest": 0,
+        "median": 10.65170810699463,
+        "wallFraction": 0.42857142857142855,
+        "ok": false,
+        "eye": {
+          "x": 553.000974861127,
+          "y": 47.61084776932734,
+          "z": -908.3294050654712
+        },
+        "player": {
+          "x": 553.475,
+          "y": 0,
+          "z": -905.425,
+          "yaw": -0.0130686
+        },
+        "viewYaw": -0.0130686,
+        "boom": 2.94283343337989,
+        "inRoom": false,
+        "ground": 44.77842827081702,
+        "supported": true,
+        "bodyHeight": null
+      },
+      "after": {
+        "eyeMargin": 2.2117179379463194,
+        "nearest": 3.8796715545654297,
+        "median": 10.624211292266846,
+        "wallFraction": 0.14285714285714285,
+        "ok": true,
+        "eye": {
+          "x": 555.0750492579488,
+          "y": 47.61961343248195,
+          "z": -901.528320319377
+        },
+        "player": {
+          "x": 555.4188734118434,
+          "y": 0,
+          "z": -904.954514975022,
+          "yaw": 2.8667246657906436
+        },
+        "viewYaw": 2.8667246657906436,
+        "boom": 3.4434030939132665,
+        "inRoom": false,
+        "ground": 44.61782960653384,
+        "supported": true,
+        "bodyHeight": null
+      },
+      "spawn": {
+        "raw": {
+          "x": 553.475,
+          "z": -905.425,
+          "yaw": -0.0130686,
+          "y": 44.77842826452255
+        },
+        "clear": {
+          "x": 555.4188734118434,
+          "z": -904.954514975022,
+          "yaw": 2.8667246657906436,
+          "y": 44.617830872535706
+        }
+      }
+    },
+    {
+      "name": "save-load",
+      "group": "save-load",
+      "before": {
+        "eyeMargin": 0,
+        "nearest": 0,
+        "median": 10.65170810699463,
+        "wallFraction": 0.42857142857142855,
+        "ok": false,
+        "eye": {
+          "x": 553.000974861127,
+          "y": 47.61084776932734,
+          "z": -908.3294050654712
+        },
+        "player": {
+          "x": 553.475,
+          "y": 0,
+          "z": -905.425,
+          "yaw": -0.0130686
+        },
+        "viewYaw": -0.0130686,
+        "boom": 2.94283343337989,
+        "inRoom": false,
+        "ground": 44.77842827081702,
+        "supported": true,
+        "bodyHeight": null
+      },
+      "after": {
+        "eyeMargin": 2.211716507434845,
+        "nearest": 3.879624466896057,
+        "median": 10.624050359725953,
+        "wallFraction": 0.14285714285714285,
+        "ok": true,
+        "eye": {
+          "x": 555.0750492579488,
+          "y": 47.619774652044406,
+          "z": -901.528320319377
+        },
+        "player": {
+          "x": 555.4188734118434,
+          "y": 0,
+          "z": -904.954514975022,
+          "yaw": 2.8667246657906436
+        },
+        "viewYaw": 2.8667246657906436,
+        "boom": 3.4434030939132665,
+        "inRoom": false,
+        "ground": 44.61782986998661,
+        "supported": true,
+        "bodyHeight": null
+      }
+    },
+    {
+      "name": "respawn-knockout",
+      "group": "respawn",
+      "before": null,
+      "after": {
+        "eyeMargin": 2.211727593898773,
+        "nearest": 3.879353563785553,
+        "median": 10.62587426185608,
+        "wallFraction": 0.14285714285714285,
+        "ok": true,
+        "eye": {
+          "x": 555.0750492579488,
+          "y": 47.62001118480613,
+          "z": -901.528320319377
+        },
+        "player": {
+          "x": 555.4188734118434,
+          "y": 0,
+          "z": -904.954514975022,
+          "yaw": 2.8667246657906436
+        },
+        "viewYaw": 2.8667246657906436,
+        "boom": 3.4434030939132665,
+        "inRoom": false,
+        "ground": 44.617829988003436,
+        "supported": true,
+        "bodyHeight": null
+      },
+      "where": {
+        "x": 555.4188734118434,
+        "z": -904.954514975022
+      }
+    },
+    {
+      "name": "respawn-arrest",
+      "group": "respawn",
+      "before": null,
+      "after": {
+        "eyeMargin": 3,
+        "nearest": 9.967148761749268,
+        "median": 26.47227809906006,
+        "wallFraction": 0,
+        "ok": true,
+        "eye": {
+          "x": 430.4353442008394,
+          "y": 47.024953051134005,
+          "z": -673.4284381429752
+        },
+        "player": {
+          "x": 430.99,
+          "y": 0,
+          "z": -670.03,
+          "yaw": -0.0130686
+        },
+        "viewYaw": -0.0130686,
+        "boom": 3.4434030939132723,
+        "inRoom": false,
+        "ground": 44.02347257971802,
+        "supported": true,
+        "bodyHeight": null
+      },
+      "where": {
+        "x": 430.99,
+        "z": -670.03
+      }
+    },
+    {
+      "name": "walk-start-square",
+      "group": "walk-start",
+      "before": {
+        "eyeMargin": 0,
+        "nearest": 0,
+        "median": 10.649606447219849,
+        "wallFraction": 0.42857142857142855,
+        "ok": false,
+        "eye": {
+          "x": 553.0009599134005,
+          "y": 47.61026243555344,
+          "z": -908.3294966518644
+        },
+        "player": {
+          "x": 553.475,
+          "y": 0,
+          "z": -905.425,
+          "yaw": -0.0130686
+        },
+        "viewYaw": -0.0130686,
+        "boom": 2.9429262315584523,
+        "inRoom": false,
+        "ground": 44.778428327441375,
+        "supported": true,
+        "bodyHeight": null
+      },
+      "after": {
+        "eyeMargin": 2.2117179379463194,
+        "nearest": 3.879622082710266,
+        "median": 10.62524245262146,
+        "wallFraction": 0.14285714285714285,
+        "ok": true,
+        "eye": {
+          "x": 555.0750492579488,
+          "y": 47.61974304087659,
+          "z": -901.528320319377
+        },
+        "player": {
+          "x": 555.4188734118434,
+          "y": 0,
+          "z": -904.954514975022,
+          "yaw": 2.8667246657906436
+        },
+        "viewYaw": 2.8667246657906436,
+        "boom": 3.4434030939132665,
+        "inRoom": false,
+        "ground": 44.61782983064729,
+        "supported": true,
+        "bodyHeight": null
+      }
+    },
+    {
+      "name": "walk-start-museum",
+      "group": "walk-start",
+      "before": {
+        "eyeMargin": 3,
+        "nearest": 5.660500388145446,
+        "median": 18.795649271011353,
+        "wallFraction": 0.19047619047619047,
+        "ok": true,
+        "eye": {
+          "x": 1069.159504432872,
+          "y": 9.50088675712859,
+          "z": -2113.416956063436
+        },
+        "player": {
+          "x": 1067.52,
+          "y": 0,
+          "z": -2116.445,
+          "yaw": -2.8201963
+        },
+        "viewYaw": -2.8201963,
+        "boom": 3.4434030939130915,
+        "inRoom": false,
+        "ground": 6.498694686293532,
+        "supported": true,
+        "bodyHeight": null
+      },
+      "after": {
+        "eyeMargin": 3,
+        "nearest": 5.660168390274047,
+        "median": 18.788290481567383,
+        "wallFraction": 0.19047619047619047,
+        "ok": true,
+        "eye": {
+          "x": 1069.159504432872,
+          "y": 9.499644151367523,
+          "z": -2113.416956063436
+        },
+        "player": {
+          "x": 1067.52,
+          "y": 0,
+          "z": -2116.445,
+          "yaw": -2.8201963
+        },
+        "viewYaw": -2.8201963,
+        "boom": 3.4434030939130915,
+        "inRoom": false,
+        "ground": 6.498694422542948,
+        "supported": true,
+        "bodyHeight": null
+      }
+    },
+    {
+      "name": "walk-start-lake",
+      "group": "walk-start",
+      "before": {
+        "eyeMargin": 3,
+        "nearest": 10.216449956893921,
+        "median": 19.39909384727478,
+        "wallFraction": 0,
+        "ok": true,
+        "eye": {
+          "x": -190.86806507563392,
+          "y": 43.26675757979838,
+          "z": 1325.2524455148946
+        },
+        "player": {
+          "x": -188.535,
+          "y": 0,
+          "z": 1327.785,
+          "yaw": 0.5695701
+        },
+        "viewYaw": 0.5695701,
+        "boom": 3.4434030939131537,
+        "inRoom": false,
+        "ground": 40.265826065838844,
+        "supported": true,
+        "bodyHeight": null
+      },
+      "after": {
+        "eyeMargin": 3,
+        "nearest": 10.216196041107178,
+        "median": 19.399159412384034,
+        "wallFraction": 0,
+        "ok": true,
+        "eye": {
+          "x": -190.86806507563392,
+          "y": 43.266649460385636,
+          "z": 1325.2524455148946
+        },
+        "player": {
+          "x": -188.535,
+          "y": 0,
+          "z": 1327.785,
+          "yaw": 0.5695701
+        },
+        "viewYaw": 0.5695701,
+        "boom": 3.4434030939131537,
+        "inRoom": false,
+        "ground": 40.265826319754616,
+        "supported": true,
+        "bodyHeight": null
+      }
+    },
+    {
+      "name": "walk-start-center",
+      "group": "walk-start",
+      "before": {
+        "eyeMargin": 3,
+        "nearest": 10.017352561950684,
+        "median": 20.83068416595459,
+        "wallFraction": 0,
+        "ok": true,
+        "eye": {
+          "x": -1068.8545599538506,
+          "y": 45.25789005272559,
+          "z": 3651.258092106698
+        },
+        "player": {
+          "x": -1066.35,
+          "y": 0,
+          "z": 3648.895,
+          "yaw": 2.1522886
+        },
+        "viewYaw": 2.1522886,
+        "boom": 3.44340309391314,
+        "inRoom": false,
+        "ground": 42.25569786429478,
+        "supported": true,
+        "bodyHeight": null
+      },
+      "after": {
+        "eyeMargin": 3,
+        "nearest": 10.011607866287232,
+        "median": 20.833020668029786,
+        "wallFraction": 0,
+        "ok": true,
+        "eye": {
+          "x": -1068.8545599538506,
+          "y": 45.256455507293744,
+          "z": 3651.258092106698
+        },
+        "player": {
+          "x": -1066.35,
+          "y": 0,
+          "z": 3648.895,
+          "yaw": 2.1522886
+        },
+        "viewYaw": 2.1522886,
+        "boom": 3.44340309391314,
+        "inRoom": false,
+        "ground": 42.25569768995136,
+        "supported": true,
+        "bodyHeight": null
+      }
+    },
+    {
+      "name": "walk-start-memorial",
+      "group": "walk-start",
+      "before": {
+        "eyeMargin": 3,
+        "nearest": 10.643493394851685,
+        "median": 33.345139484405514,
+        "wallFraction": 0,
+        "ok": true,
+        "eye": {
+          "x": 2540.4140185037145,
+          "y": 48.245639616250436,
+          "z": -1040.5785871245178
+        },
+        "player": {
+          "x": 2543.825,
+          "y": 0,
+          "z": -1041.05,
+          "yaw": 1.5332796
+        },
+        "viewYaw": 1.5332796,
+        "boom": 3.4434030939132456,
+        "inRoom": false,
+        "ground": 45.244678223431535,
+        "supported": true,
+        "bodyHeight": null
+      },
+      "after": {
+        "eyeMargin": 3,
+        "nearest": 10.643252592086792,
+        "median": 33.35888431549072,
+        "wallFraction": 0,
+        "ok": true,
+        "eye": {
+          "x": 2540.4140185037145,
+          "y": 48.245310165678106,
+          "z": -1040.5785871245178
+        },
+        "player": {
+          "x": 2543.825,
+          "y": 0,
+          "z": -1041.05,
+          "yaw": 1.5332796
+        },
+        "viewYaw": 1.5332796,
+        "boom": 3.4434030939132456,
+        "inRoom": false,
+        "ground": 45.24467470914159,
+        "supported": true,
+        "bodyHeight": null
+      }
+    },
+    {
+      "name": "drive-start-central",
+      "group": "drive-start",
+      "before": null,
+      "after": {
+        "eyeMargin": 3,
+        "nearest": 6.515607695579528,
+        "median": 40,
+        "wallFraction": 0,
+        "ok": true,
+        "eye": {
+          "x": 1145.781708931983,
+          "y": 42.744175091719995,
+          "z": -865.8875331562605
+        },
+        "player": {
+          "x": 1139.837646484375,
+          "y": 0,
+          "z": -866.1168823242188,
+          "yaw": -1.609736610390393
+        },
+        "viewYaw": -1.6093617785350474,
+        "boom": 5.94848547295088,
+        "inRoom": false,
+        "ground": 40.220024344069614,
+        "supported": true,
+        "bodyHeight": 40.22672518048967
+      },
+      "pose": {
+        "x": 1139.8375,
+        "z": -866.1137,
+        "yaw": -1.6093618,
+        "floor": 40.2201
+      },
+      "rawParkable": true
+    },
+    {
+      "name": "drive-start-interstate",
+      "group": "drive-start",
+      "before": null,
+      "after": {
+        "eyeMargin": 3,
+        "nearest": 13.836707334518433,
+        "median": 40,
+        "wallFraction": 0,
+        "ok": true,
+        "eye": {
+          "x": 3258.734254116765,
+          "y": 42.9016372283358,
+          "z": -2195.2275252286636
+        },
+        "player": {
+          "x": 3263.0859375,
+          "y": 0,
+          "z": -2191.171875,
+          "yaw": 0.8235341824401802
+        },
+        "viewYaw": 0.8205949231554535,
+        "boom": 5.948566805977947,
+        "inRoom": false,
+        "ground": 40.388757851464405,
+        "supported": true,
+        "bodyHeight": 40.38417299543108
+      },
+      "pose": {
+        "x": 3257.23,
+        "z": -2192.51,
+        "yaw": 0.8205949,
+        "floor": 40.4277
+      },
+      "rawParkable": false
+    },
+    {
+      "name": "drive-start-twining",
+      "group": "drive-start",
+      "before": null,
+      "after": {
+        "eyeMargin": 3,
+        "nearest": 12.720034580230713,
+        "median": 21.620815258026123,
+        "wallFraction": 0,
+        "ok": true,
+        "eye": {
+          "x": -1037.5508704386982,
+          "y": 39.36073169546477,
+          "z": 5413.202631668174
+        },
+        "player": {
+          "x": -1037.3416748046875,
+          "y": 0,
+          "z": 5407.2578125,
+          "yaw": 3.104036491028135
+        },
+        "viewYaw": 3.1064175973265207,
+        "boom": 5.948498781674127,
+        "inRoom": false,
+        "ground": 36.88449048672403,
+        "supported": true,
+        "bodyHeight": 36.84327944074358
+      },
+      "pose": {
+        "x": -1042.6461,
+        "z": 5410.0742,
+        "yaw": 3.1064176,
+        "floor": 36.9891
+      },
+      "rawParkable": false
+    },
+    {
+      "name": "mission-last-pickup",
+      "group": "mission-start",
+      "before": {
+        "eyeMargin": 3,
+        "nearest": 9.998488883972168,
+        "median": 31.083174209594727,
+        "wallFraction": 0,
+        "ok": true,
+        "eye": {
+          "x": 409.40098,
+          "y": 46.562327674329076,
+          "z": -693.3908995719088
+        },
+        "player": {
+          "x": 410,
+          "y": 0,
+          "z": -690,
+          "yaw": 0
+        },
+        "viewYaw": 0,
+        "boom": 3.4434030939132305,
+        "inRoom": false,
+        "ground": 43.56011962890678,
+        "supported": true,
+        "bodyHeight": null
+      },
+      "after": {
+        "eyeMargin": 3,
+        "nearest": 9.992410402297974,
+        "median": 31.07320116043091,
+        "wallFraction": 0,
+        "ok": true,
+        "eye": {
+          "x": 409.40098,
+          "y": 46.56062400784567,
+          "z": -693.3908995719088
+        },
+        "player": {
+          "x": 410,
+          "y": 0,
+          "z": -690,
+          "yaw": 0
+        },
+        "viewYaw": 0,
+        "boom": 3.4434030939132305,
+        "inRoom": false,
+        "ground": 43.56012306213458,
+        "supported": true,
+        "bodyHeight": null
+      },
+      "pose": {
+        "x": 410,
+        "z": -690,
+        "yaw": 0
+      }
+    },
+    {
+      "name": "mission-other-end-of-the-call",
+      "group": "mission-start",
+      "before": {
+        "eyeMargin": 3,
+        "nearest": 9.99835298538208,
+        "median": 31.085517864227295,
+        "wallFraction": 0,
+        "ok": true,
+        "eye": {
+          "x": 409.40098,
+          "y": 46.56231726155805,
+          "z": -693.3908995719088
+        },
+        "player": {
+          "x": 410,
+          "y": 0,
+          "z": -690,
+          "yaw": 0
+        },
+        "viewYaw": 0,
+        "boom": 3.4434030939132305,
+        "inRoom": false,
+        "ground": 43.560123291016154,
+        "supported": true,
+        "bodyHeight": null
+      },
+      "after": {
+        "eyeMargin": 3,
+        "nearest": 9.998455505371094,
+        "median": 31.090360145568848,
+        "wallFraction": 0,
+        "ok": true,
+        "eye": {
+          "x": 409.40098,
+          "y": 46.56225982745987,
+          "z": -693.3908995719088
+        },
+        "player": {
+          "x": 410,
+          "y": 0,
+          "z": -690,
+          "yaw": 0
+        },
+        "viewYaw": 0,
+        "boom": 3.4434030939132305,
+        "inRoom": false,
+        "ground": 43.56011962890685,
+        "supported": true,
+        "bodyHeight": null
+      },
+      "pose": {
+        "x": 410,
+        "z": -690,
+        "yaw": 0
+      }
+    },
+    {
+      "name": "mission-meet-at-the-shop",
+      "group": "mission-start",
+      "before": {
+        "eyeMargin": 3,
+        "nearest": 9.993787269592286,
+        "median": 31.077399711608887,
+        "wallFraction": 0,
+        "ok": true,
+        "eye": {
+          "x": 409.40098,
+          "y": 46.561026519784434,
+          "z": -693.3908995719088
+        },
+        "player": {
+          "x": 410,
+          "y": 0,
+          "z": -690,
+          "yaw": 0
+        },
+        "viewYaw": 0,
+        "boom": 3.4434030939132305,
+        "inRoom": false,
+        "ground": 43.560123291016026,
+        "supported": true,
+        "bodyHeight": null
+      },
+      "after": {
+        "eyeMargin": 3,
+        "nearest": 9.998771409988404,
+        "median": 31.0823588180542,
+        "wallFraction": 0,
+        "ok": true,
+        "eye": {
+          "x": 409.40098,
+          "y": 46.562343414453515,
+          "z": -693.3908995719088
+        },
+        "player": {
+          "x": 410,
+          "y": 0,
+          "z": -690,
+          "yaw": 0
+        },
+        "viewYaw": 0,
+        "boom": 3.4434030939132305,
+        "inRoom": false,
+        "ground": 43.56012306213432,
+        "supported": true,
+        "bodyHeight": null
+      },
+      "pose": {
+        "x": 410,
+        "z": -690,
+        "yaw": 0
+      }
+    },
+    {
+      "name": "mission-market-morning",
+      "group": "mission-start",
+      "before": {
+        "eyeMargin": 3,
+        "nearest": 9.578390579223633,
+        "median": 19.717030982971192,
+        "wallFraction": 0,
+        "ok": true,
+        "eye": {
+          "x": 578.40098,
+          "y": 48.13272527502524,
+          "z": -953.3908995719088
+        },
+        "player": {
+          "x": 579,
+          "y": 0,
+          "z": -950,
+          "yaw": 0
+        },
+        "viewYaw": 0,
+        "boom": 3.4434030939132305,
+        "inRoom": false,
+        "ground": 45.131209297180746,
+        "supported": true,
+        "bodyHeight": null
+      },
+      "after": {
+        "eyeMargin": 3,
+        "nearest": 9.578403692245484,
+        "median": 19.717407684326172,
+        "wallFraction": 0,
+        "ok": true,
+        "eye": {
+          "x": 578.40098,
+          "y": 48.13330779855203,
+          "z": -953.3908995719088
+        },
+        "player": {
+          "x": 579,
+          "y": 0,
+          "z": -950,
+          "yaw": 0
+        },
+        "viewYaw": 0,
+        "boom": 3.4434030939132305,
+        "inRoom": false,
+        "ground": 45.13120899200514,
+        "supported": true,
+        "bodyHeight": null
+      },
+      "pose": {
+        "x": 579,
+        "z": -950,
+        "yaw": 0
+      }
+    },
+    {
+      "name": "mission-wrong-van",
+      "group": "mission-start",
+      "before": {
+        "eyeMargin": 3,
+        "nearest": 9.997199039459229,
+        "median": 31.080871086120606,
+        "wallFraction": 0,
+        "ok": true,
+        "eye": {
+          "x": 409.40098,
+          "y": 46.56188525702264,
+          "z": -693.3908995719088
+        },
+        "player": {
+          "x": 410,
+          "y": 0,
+          "z": -690,
+          "yaw": 0
+        },
+        "viewYaw": 0,
+        "boom": 3.4434030939132305,
+        "inRoom": false,
+        "ground": 43.56012336731005,
+        "supported": true,
+        "bodyHeight": null
+      },
+      "after": {
+        "eyeMargin": 3,
+        "nearest": 9.997067909240723,
+        "median": 31.086287956237793,
+        "wallFraction": 0,
+        "ok": true,
+        "eye": {
+          "x": 409.40098,
+          "y": 46.56183860670619,
+          "z": -693.3908995719088
+        },
+        "player": {
+          "x": 410,
+          "y": 0,
+          "z": -690,
+          "yaw": 0
+        },
+        "viewYaw": 0,
+        "boom": 3.4434030939132305,
+        "inRoom": false,
+        "ground": 43.56012306213443,
+        "supported": true,
+        "bodyHeight": null
+      },
+      "pose": {
+        "x": 410,
+        "z": -690,
+        "yaw": 0
+      }
+    },
+    {
+      "name": "mission-the-long-way-around",
+      "group": "mission-start",
+      "before": {
+        "eyeMargin": 3,
+        "nearest": 10.680820207595826,
+        "median": 40,
+        "wallFraction": 0,
+        "ok": true,
+        "eye": {
+          "x": 1112.609100428091,
+          "y": 45.81051863056747,
+          "z": -377.40098
+        },
+        "player": {
+          "x": 1116,
+          "y": 0,
+          "z": -378,
+          "yaw": 1.5707963267948966
+        },
+        "viewYaw": 1.5707963267948966,
+        "boom": 3.4434030939133424,
+        "inRoom": false,
+        "ground": 42.808298187256526,
+        "supported": true,
+        "bodyHeight": null
+      },
+      "after": {
+        "eyeMargin": 3,
+        "nearest": 10.675648908615113,
+        "median": 40,
+        "wallFraction": 0,
+        "ok": true,
+        "eye": {
+          "x": 1112.609100428091,
+          "y": 45.80879369867252,
+          "z": -377.40098
+        },
+        "player": {
+          "x": 1116,
+          "y": 0,
+          "z": -378,
+          "yaw": 1.5707963267948966
+        },
+        "viewYaw": 1.5707963267948966,
+        "boom": 3.4434030939133424,
+        "inRoom": false,
+        "ground": 42.80829879760838,
+        "supported": true,
+        "bodyHeight": null
+      },
+      "pose": {
+        "x": 1116,
+        "z": -378,
+        "yaw": 1.5707963267948966
+      }
+    },
+    {
+      "name": "mission-what-we-signed",
+      "group": "mission-start",
+      "before": {
+        "eyeMargin": 1.2692059621810912,
+        "nearest": 1.3754324722290039,
+        "median": 10.642557601928711,
+        "wallFraction": 0.42857142857142855,
+        "ok": false,
+        "eye": {
+          "x": 554.40098,
+          "y": 47.63530367647081,
+          "z": -912.3908995719088
+        },
+        "player": {
+          "x": 555,
+          "y": 0,
+          "z": -909,
+          "yaw": 0
+        },
+        "viewYaw": 0,
+        "boom": 3.4434030939132305,
+        "inRoom": false,
+        "ground": 44.63393386840865,
+        "supported": true,
+        "bodyHeight": null
+      },
+      "after": {
+        "eyeMargin": 2.7240069851875304,
+        "nearest": 4.765943746566773,
+        "median": 10.619029264450074,
+        "wallFraction": 0.14285714285714285,
+        "ok": true,
+        "eye": {
+          "x": 555.6908009411046,
+          "y": 47.6282659199966,
+          "z": -905.7119195830167
+        },
+        "player": {
+          "x": 555.989821441881,
+          "y": 0,
+          "z": -909.1423148382733,
+          "yaw": 2.8797932657906435
+        },
+        "viewYaw": 2.8797932657906435,
+        "boom": 3.4434030939132767,
+        "inRoom": false,
+        "ground": 44.627221321166424,
+        "supported": true,
+        "bodyHeight": null
+      },
+      "pose": {
+        "x": 555,
+        "z": -909,
+        "yaw": 0
+      }
+    },
+    {
+      "name": "mission-closing-time",
+      "group": "mission-start",
+      "before": {
+        "eyeMargin": 3,
+        "nearest": 10.615400533676148,
+        "median": 27.74723098754883,
+        "wallFraction": 0,
+        "ok": true,
+        "eye": {
+          "x": 576.40098,
+          "y": 48.13517185398522,
+          "z": -953.3908995719088
+        },
+        "player": {
+          "x": 577,
+          "y": 0,
+          "z": -950,
+          "yaw": 0
+        },
+        "viewYaw": 0,
+        "boom": 3.4434030939132305,
+        "inRoom": false,
+        "ground": 45.133281707763935,
+        "supported": true,
+        "bodyHeight": null
+      },
+      "after": {
+        "eyeMargin": 3,
+        "nearest": 10.618759851455689,
+        "median": 27.747521858215332,
+        "wallFraction": 0,
+        "ok": true,
+        "eye": {
+          "x": 576.40098,
+          "y": 48.135541657793404,
+          "z": -953.3908995719088
+        },
+        "player": {
+          "x": 577,
+          "y": 0,
+          "z": -950,
+          "yaw": 0
+        },
+        "viewYaw": 0,
+        "boom": 3.4434030939132305,
+        "inRoom": false,
+        "ground": 45.13328182220489,
+        "supported": true,
+        "bodyHeight": null
+      },
+      "pose": {
+        "x": 577,
+        "z": -950,
+        "yaw": 0
+      }
+    },
+    {
+      "name": "mission-after-the-lights",
+      "group": "mission-start",
+      "before": {
+        "eyeMargin": 3,
+        "nearest": 10.147036771774292,
+        "median": 26.989069442749024,
+        "wallFraction": 0,
+        "ok": true,
+        "eye": {
+          "x": 636.40098,
+          "y": 47.7529820429799,
+          "z": -966.3908995719088
+        },
+        "player": {
+          "x": 637,
+          "y": 0,
+          "z": -963,
+          "yaw": 0
+        },
+        "viewYaw": 0,
+        "boom": 3.4434030939132305,
+        "inRoom": false,
+        "ground": 44.75122062683153,
+        "supported": true,
+        "bodyHeight": null
+      },
+      "after": {
+        "eyeMargin": 3,
+        "nearest": 10.147424201965332,
+        "median": 26.989078979492188,
+        "wallFraction": 0,
+        "ok": true,
+        "eye": {
+          "x": 636.40098,
+          "y": 47.75303911385456,
+          "z": -966.3908995719088
+        },
+        "player": {
+          "x": 637,
+          "y": 0,
+          "z": -963,
+          "yaw": 0
+        },
+        "viewYaw": 0,
+        "boom": 3.4434030939132305,
+        "inRoom": false,
+        "ground": 44.75122039794985,
+        "supported": true,
+        "bodyHeight": null
+      },
+      "pose": {
+        "x": 637,
+        "z": -963,
+        "yaw": 0
+      }
+    },
+    {
+      "name": "mission-signal-at-sundown",
+      "group": "mission-start",
+      "before": {
+        "eyeMargin": 3,
+        "nearest": 10.410736064910889,
+        "median": 16.89931915283203,
+        "wallFraction": 0,
+        "ok": true,
+        "eye": {
+          "x": 693.6091004280912,
+          "y": 45.67311154506812,
+          "z": -1047.40098
+        },
+        "player": {
+          "x": 697,
+          "y": 0,
+          "z": -1048,
+          "yaw": 1.5707963267948966
+        },
+        "viewYaw": 1.5707963267948966,
+        "boom": 3.4434030939132505,
+        "inRoom": false,
+        "ground": 42.67195609182173,
+        "supported": true,
+        "bodyHeight": null
+      },
+      "after": {
+        "eyeMargin": 3,
+        "nearest": 10.410670499801636,
+        "median": 16.899294118881226,
+        "wallFraction": 0,
+        "ok": true,
+        "eye": {
+          "x": 693.6091004280912,
+          "y": 45.67383704181589,
+          "z": -1047.40098
+        },
+        "player": {
+          "x": 697,
+          "y": 0,
+          "z": -1048,
+          "yaw": 1.5707963267948966
+        },
+        "viewYaw": 1.5707963267948966,
+        "boom": 3.4434030939132505,
+        "inRoom": false,
+        "ground": 42.67195368290025,
+        "supported": true,
+        "bodyHeight": null
+      },
+      "pose": {
+        "x": 697,
+        "z": -1048,
+        "yaw": 1.5707963267948966
+      }
+    },
+    {
+      "name": "mission-a-map-for-the-rain",
+      "group": "mission-start",
+      "before": {
+        "eyeMargin": 3,
+        "nearest": 8.912109594345093,
+        "median": 23.305557231903077,
+        "wallFraction": 0,
+        "ok": true,
+        "eye": {
+          "x": 1119.40098,
+          "y": 45.580268967924034,
+          "z": -384.3908995719088
+        },
+        "player": {
+          "x": 1120,
+          "y": 0,
+          "z": -381,
+          "yaw": 0
+        },
+        "viewYaw": 0,
+        "boom": 3.4434030939132505,
+        "inRoom": false,
+        "ground": 42.578014068604084,
+        "supported": true,
+        "bodyHeight": null
+      },
+      "after": {
+        "eyeMargin": 3,
+        "nearest": 8.906204562187195,
+        "median": 23.297906379699707,
+        "wallFraction": 0,
+        "ok": true,
+        "eye": {
+          "x": 1119.40098,
+          "y": 45.578651107191526,
+          "z": -384.3908995719088
+        },
+        "player": {
+          "x": 1120,
+          "y": 0,
+          "z": -381,
+          "yaw": 0
+        },
+        "viewYaw": 0,
+        "boom": 3.4434030939132505,
+        "inRoom": false,
+        "ground": 42.578014068604254,
+        "supported": true,
+        "bodyHeight": null
+      },
+      "pose": {
+        "x": 1120,
+        "z": -381,
+        "yaw": 0
+      }
+    },
+    {
+      "name": "activity-delivery",
+      "group": "activity-start",
+      "before": {
+        "eyeMargin": 0.005810344465076925,
+        "nearest": 9.005841474533081,
+        "median": 17.949353914260865,
+        "wallFraction": 0,
+        "ok": false,
+        "eye": {
+          "x": 552.963092621386,
+          "y": 46.792403980351914,
+          "z": -905.3304521819363
+        },
+        "player": {
+          "x": 553.47,
+          "y": 0,
+          "z": -905.42,
+          "yaw": 1.5707963267948966
+        },
+        "viewYaw": 1.5707963267948966,
+        "boom": 0.514756158014025,
+        "inRoom": false,
+        "ground": 44.77844891399205,
+        "supported": true,
+        "bodyHeight": null
+      },
+      "after": {
+        "eyeMargin": 2.296160672664642,
+        "nearest": 3.9473943519592285,
+        "median": 10.61852620124817,
+        "wallFraction": 0.14285714285714285,
+        "ok": true,
+        "eye": {
+          "x": 555.1709794992237,
+          "y": 47.61994176391602,
+          "z": -901.9896047447434
+        },
+        "player": {
+          "x": 555.47,
+          "y": 0,
+          "z": -905.42,
+          "yaw": 2.879793265790644
+        },
+        "viewYaw": 2.879793265790644,
+        "boom": 3.4434030939132767,
+        "inRoom": false,
+        "ground": 44.61896521329967,
+        "supported": true,
+        "bodyHeight": null
+      }
+    },
+    {
+      "name": "activity-race",
+      "group": "activity-start",
+      "before": {
+        "eyeMargin": 3,
+        "nearest": 10.817602138519288,
+        "median": 34.42038820266723,
+        "wallFraction": 0,
+        "ok": true,
+        "eye": {
+          "x": 1329.59902,
+          "y": 45.92497358407511,
+          "z": -218.6091004280912
+        },
+        "player": {
+          "x": 1329,
+          "y": 0,
+          "z": -222,
+          "yaw": 3.141592653589793
+        },
+        "viewYaw": 3.141592653589793,
+        "boom": 3.4434030939132505,
+        "inRoom": false,
+        "ground": 42.92283201575336,
+        "supported": true,
+        "bodyHeight": null
+      },
+      "after": {
+        "eyeMargin": 3,
+        "nearest": 10.811583261489869,
+        "median": 34.39828441619873,
+        "wallFraction": 0,
+        "ok": true,
+        "eye": {
+          "x": 1329.59902,
+          "y": 45.923590887870624,
+          "z": -218.6091004280912
+        },
+        "player": {
+          "x": 1329,
+          "y": 0,
+          "z": -222,
+          "yaw": 3.141592653589793
+        },
+        "viewYaw": 3.141592653589793,
+        "boom": 3.4434030939132505,
+        "inRoom": false,
+        "ground": 42.92283146411249,
+        "supported": true,
+        "bodyHeight": null
+      }
+    },
+    {
+      "name": "activity-heist",
+      "group": "activity-start",
+      "before": {
+        "eyeMargin": 3,
+        "nearest": 8.186514239311219,
+        "median": 40,
+        "wallFraction": 0,
+        "ok": true,
+        "eye": {
+          "x": 1111.59902,
+          "y": 27.80818703319113,
+          "z": -1971.609100428091
+        },
+        "player": {
+          "x": 1111,
+          "y": 0,
+          "z": -1975,
+          "yaw": 3.141592653589793
+        },
+        "viewYaw": 3.141592653589793,
+        "boom": 3.443403093913362,
+        "inRoom": false,
+        "ground": 24.805946331918516,
+        "supported": true,
+        "bodyHeight": null
+      },
+      "after": {
+        "eyeMargin": 3,
+        "nearest": 8.18547115802765,
+        "median": 40,
+        "wallFraction": 0,
+        "ok": true,
+        "eye": {
+          "x": 1111.59902,
+          "y": 27.806605779342593,
+          "z": -1971.609100428091
+        },
+        "player": {
+          "x": 1111,
+          "y": 0,
+          "z": -1975,
+          "yaw": 3.141592653589793
+        },
+        "viewYaw": 3.141592653589793,
+        "boom": 3.443403093913362,
+        "inRoom": false,
+        "ground": 24.80594678193366,
+        "supported": true,
+        "bodyHeight": null
+      }
+    },
+    {
+      "name": "save-load-lake-recovery",
+      "group": "save-load",
+      "before": null,
+      "after": {
+        "eyeMargin": 2.211742971897125,
+        "nearest": 3.8797472524642944,
+        "median": 10.621362190246582,
+        "wallFraction": 0.14285714285714285,
+        "ok": true,
+        "eye": {
+          "x": 555.0750492579488,
+          "y": 47.619273989719716,
+          "z": -901.528320319377
+        },
+        "player": {
+          "x": 555.4188734118434,
+          "y": 0,
+          "z": -904.954514975022,
+          "yaw": 2.8667246657906436
+        },
+        "viewYaw": 2.8667246657906436,
+        "boom": 3.4434030939132665,
+        "inRoom": false,
+        "ground": 44.61783008661327,
+        "supported": true,
+        "bodyHeight": null
+      }
+    },
+    {
+      "name": "campaign-opening",
+      "group": "mission-start",
+      "before": null,
+      "after": {
+        "eyeMargin": 2.0098470196723937,
+        "nearest": 3.566526334285736,
+        "median": 11.225201349258423,
+        "wallFraction": 0.14285714285714285,
+        "ok": true,
+        "eye": {
+          "x": 413.43039525525654,
+          "y": 46.59068045785287,
+          "z": -692.2509794992236
+        },
+        "player": {
+          "x": 410,
+          "y": 0,
+          "z": -692.55,
+          "yaw": -1.832595714594046
+        },
+        "viewYaw": -1.832595714594046,
+        "boom": 3.44340309391322,
+        "inRoom": false,
+        "ground": 43.590075759887974,
+        "supported": true,
+        "bodyHeight": null
+      }
+    }
+  ]
+}

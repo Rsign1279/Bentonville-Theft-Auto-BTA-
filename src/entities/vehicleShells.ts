@@ -71,14 +71,39 @@ const bodyContour = [
 ] as const;
 const curbContour = new Set([0,2,3,4,6,7,9,11,12,14,15,16]);
 
-function body(mesh:ShellMesh, kind:VehicleShellKind, compact=false, curb=false) {
+/**
+ * High/Ultra section: a Catmull-Rom midpoint is inserted along each rounded shoulder/tumblehome
+ * segment (bottom flats are left alone), so the roll-over from roof to rocker reads as a curve.
+ */
+export const smoothBodyContour:readonly (readonly [number,number])[]=(()=>{
+  const n=bodyContour.length,out:[number,number][]=[];
+  const at=(i:number)=>bodyContour[(i+n)%n];
+  for(let i=0;i<n;i++){
+    const p1=at(i),p2=at(i+1);
+    out.push([p1[0],p1[1]]);
+    const round=(i>=1&&i<=6)||(i>=11&&i<=16);
+    if(!round)continue;
+    const p0=at(i-1),p3=at(i+2);
+    const mid=(k:0|1)=>(-p0[k]+9*p1[k]+9*p2[k]-p3[k])/16;
+    out.push([Math.max(-1,Math.min(1,mid(0))),Math.max(0,Math.min(1,mid(1)))]);
+  }
+  return out;
+})();
+
+function body(mesh:ShellMesh, kind:VehicleShellKind, compact=false, curb=false, smoothed=false) {
   const {belt, width,length,screen,deck}=bodyStyles[kind];
   const {nose,tail,flare,rearShoulder}=hood[kind];
   const end=length/2, axle=length*.306;
   const stations=[-end,-end+.11,-end+.22,deck,-.75,0,.73,screen,end-.22,end-.11,end];
-  for(const center of [-axle,axle]) for(const u of compact?[-1,0,1]:[-1,-.84,-.53,0,.53,.84,1]) stations.push(center+.411*u);
+  for(const center of [-axle,axle]) for(const u of smoothed?[-1,-.62,0,.62,1]:compact?[-1,0,1]:[-1,-.84,-.53,0,.53,.84,1]) stations.push(center+.411*u);
   stations.sort((a,b)=>a-b);
-  const profileContour=curb?bodyContour.filter((_,index)=>curbContour.has(index)):
+  if(smoothed){
+    // Break up the long flat spans (hood, cabin, deck) with midpoints so the profile bends smoothly.
+    for(let i=stations.length-2;i>=0;i--){
+      if(stations[i+1]-stations[i]>.62)stations.splice(i+1,0,(stations[i]+stations[i+1])/2);
+    }
+  }
+  const profileContour=smoothed?smoothBodyContour:curb?bodyContour.filter((_,index)=>curbContour.has(index)):
     compact?bodyContour.filter((_,index)=>index%2===0):bodyContour;
   const section=profileContour.length;
   for(const z of stations) {
@@ -220,6 +245,22 @@ export function createCurbVehicleShell(kind:VehicleShellKind) {
   const mesh=new ShellMesh();
   body(mesh,kind,true,true);
   cabin(mesh,kind,true,true);
+  return mesh.finish();
+}
+
+/** High/Ultra parked-car hull: the curb station set with a smoothed cross-section. */
+export function createSmoothVehicleShell(kind:VehicleShellKind) {
+  const mesh=new ShellMesh();
+  body(mesh,kind,true,false,true);
+  cabin(mesh,kind,false,false);
+  return mesh.finish();
+}
+
+/** Smoothed utility-truck hull with the short cab. */
+export function createSmoothPickupShell() {
+  const mesh=new ShellMesh();
+  body(mesh,'Wagon',true,false,true);
+  cabin(mesh,'Wagon',false,false,true);
   return mesh.finish();
 }
 

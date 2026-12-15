@@ -243,7 +243,10 @@ try {
     await until(page, () => window.__game.streetProof().jobs.active);
     const active = await page.evaluate(() => window.__game.streetProof().jobs.active);
     ok(active && active.id, `side job started from the phone: ${jobName} (${active.id})`);
-    await page.locator('[data-phone="app-action:leave"]').click().catch(() => {});
+    await openPhoneApp(page, 'streetjobs');
+    await page.locator('[data-phone="app-action:leave"]').click();
+    await until(page, () => !window.__game.streetProof().jobs.active);
+    ok(true, 'reopening Side Jobs lets the player leave the active job');
     await closePhone(page);
 
     // Outfitter: in-game cash purchase

@@ -316,7 +316,7 @@ const terrainGrade = (hasPhoto:boolean) => `
     float grainView = 1.0-smoothstep(1.7,5.4,pixelMetres);
     float cutShape = coverNoise(mat2(.83,-.56,.56,.83)*replicaGroundPoint*.43);
     float looseSoil = mix(.71,1.31,smoothstep(.24,.78,cutShape));
-    float cutGrass = mix(.88,1.13,smoothstep(.22,.77,cutShape*.76+patchiness*.24));
+    float cutGrass = mix(.935,1.075,smoothstep(.22,.77,cutShape*.76+patchiness*.24));
     float finish = mix(mix(.91+.19*cutShape,looseSoil,soil),cutGrass,liveGrass);
     float fleck = coverNoise(replicaGroundPoint * .83);
     diffuseColor.rgb *= (.96+.08*patchiness) * (.89+.22*grit) *
@@ -362,8 +362,8 @@ function surfaceColor(near:boolean){return `
   float parkBed=planted*step(.22,surfaces.b);
   vec3 garden=mix(turf,gravel,parkBed*(1.0-liveGrass)*.66);
   float mow=sin(dot(replicaGroundPoint,vec2(.89,.30))+.29*cutShape);
-  garden*=.87+.17*patchiness+mow*.071*step(surfaces.b,.10)*coverLift*grainView;
-  garden=mix(garden,garden*mix(.71,1.28,cutShape),coverLift*grainView*.55);
+  garden*=.90+.11*patchiness+mow*.045*step(surfaces.b,.10)*coverLift*grainView;
+  garden=mix(garden,garden*mix(.84,1.16,cutShape),coverLift*grainView*.45);
   garden+=photoDetail*coverLift*.29;
   vec3 paved=mix(asphalt,vec3(.078,.076,.071),.38+.18*surfaces.g);
   float hardscape=step(.64,surfaces.g);
@@ -390,7 +390,11 @@ function surfaceColor(near:boolean){return `
   paved=mix(paved,lotColor,lotLook*.62);
   float aisleLane=smoothstep(.20,.235,surfaces.g)*(1.0-smoothstep(.31,.345,surfaces.g))*surfaces.r;
   float wearBands=smoothstep(.35,.8,coverNoise(vec2(lotPoint.x*.8,lotPoint.y*.07)));
-  paved*=1.0-aisleLane*coverLift*(.34+.2*wearBands);
+  // Dark aggregate and faint old paint are strongest at pavement edges and
+  // in stall lanes. Projected pixel size controls their fade at distance.
+  float stallEdge=smoothstep(.065,.16,surfaces.b)*(1.0-smoothstep(.23,.52,surfaces.b));
+  float aggregate=mix(.5,grit,1.0-smoothstep(.45,1.6,pixelMetres));
+  paved*=1.0+lotLook*(aggregate-.5)*.17-aisleLane*coverLift*(.34+.2*wearBands)-lotLook*stallEdge*.11;
   if (coverLift > .04 && surfaces.a > .08) {
     // Tonal breaks at patch and expansion-joint scale give the documented
     // lots and plazas their own surface. Thin features fade by projected size.
@@ -415,26 +419,30 @@ function surfaceColor(near:boolean){return `
   managedGrass*=vec3(.98,1.04,.93);
   float wornYard=smoothstep(.70,.80,coverNoise(replicaGroundPoint*.085+7.0))*coverLift;
   managedGrass=mix(managedGrass,mix(vec3(.205,.158,.098),vec3(.150,.118,.074),patchiness),wornYard*.30);
-  // Flight-height lawn character: each lot gets its own mowing direction and
-  // stripe period (about 4-6 m bands) plus a lush/dry tint, so yards separate.
+  // Decode the parcel code in the mask. Tint and mowing runs follow the
+  // connected house frontage instead of an unrelated world-space grid.
   {
-    vec2 lawnCell=floor(replicaGroundPoint/vec2(34.0,29.0));
-    float lawnKey=coverNoise(lawnCell*.67+9.0);
-    vec2 mowDir=lawnKey>.5?vec2(.91,.41):vec2(-.38,.93);
-    float bands=abs(fract(dot(replicaGroundPoint,mowDir)/(4.2+2.0*lawnKey))-.5)*2.0;
-    float bandVisible=1.0-smoothstep(1.4,3.4,pixelMetres);
-    managedGrass*=1.0+(smoothstep(.30,.70,bands)-.5)*.17*bandVisible*coverLift;
-    managedGrass*=mix(vec3(.90,.97,.86),vec3(1.07,1.05,.93),lawnKey);
+    float parcelKey=clamp(surfaces.r*255.,0.,47.);
+    float lawnKey=mod(parcelKey,24.)/23.;
+    vec2 mowDir=mix(vec2(.16,.987),vec2(.98,-.18),step(23.5,parcelKey));
+    float field=dot(replicaGroundPoint,mowDir)/(3.7+1.5*lawnKey)+.38*lawnKey;
+    float bands=abs(fract(field)-.5)*2.0;
+    float bandVisible=1.0-smoothstep(.20,.44,fwidth(field));
+    managedGrass*=1.0+(smoothstep(.28,.73,bands)-.5)*.15*bandVisible*coverLift;
+    managedGrass*=mix(vec3(.86,.94,.79),vec3(1.09,1.06,.97),lawnKey);
   }
   float shadeBand=smoothstep(.05,.30,surfaces.b)*yard;
-  managedGrass*=1.0+coverLift*(.05*smoothstep(.55,.9,patchiness)-.10*shadeBand);
+  managedGrass*=1.0+coverLift*(.03*smoothstep(.55,.9,patchiness)-.10*shadeBand);
   managedGrass=mix(managedGrass,vec3(.085,.068,.040),yardFence*.88);
   mapped=mix(mapped,managedGrass,yard);
   vec3 accessPaving=mix(paved,max(concrete,vec3(.285,.262,.222)),step(.61,surfaces.g));
   mapped=mix(mapped,accessPaving,serviceHard);
   mapped=mix(mapped,gravel*.93,serviceGravel);
-  float stripe=smoothstep(.105,.53,surfaces.b)*surfaces.r*(1.0-hardscape*.92);
-  mapped=mix(mapped,mix(vec3(.63,.59,.49),vec3(.90,.86,.70),coverLift),stripe);
+  float stripe=smoothstep(.12,.56,surfaces.b)*surfaces.r*(1.0-hardscape*.92)*(1.0-yard);
+  float aislePaint=smoothstep(.38,.55,surfaces.g)*(1.0-hardscape);
+  vec3 linePigment=mix(vec3(.63,.59,.49),vec3(.79,.75,.65),coverLift);
+  linePigment=mix(linePigment,vec3(.48,.46,.40),aislePaint*coverLift*.68);
+  mapped=mix(mapped,linePigment,stripe*mix(1.,.77,aislePaint*coverLift));
   // Parking shoulders and loop interiors are illustrative. The photographed
   // vegetation inside them still has priority over inferred pavement.
   float inferred=surfaces.r*smoothstep(.42,.59,surfaces.g)*(1.0-step(.635,surfaces.g));
@@ -532,6 +540,20 @@ function flightPavement(kind:'asphalt'|'concrete'){
         float finish = (seed-.5) * .09 - joint * .15;
       `}
       diffuseColor.rgb *= 1.0 + flight * resolved * finish;
+      ${kind==='asphalt'?`
+      // Crack sealant and oil drips: thin dark seams plus glossy-dark stains, resolved only at close flight range.
+      vec2 crackCell = point / vec2(11.0,13.0);
+      vec2 crackId = floor(crackCell);
+      float crackKey = fract(sin(dot(crackId,vec2(12.9898,78.233)))*43758.5453);
+      vec2 crackLocal = fract(crackCell)-.5;
+      float crackAngle = crackKey*3.14159;
+      vec2 crackDir = vec2(cos(crackAngle),sin(crackAngle));
+      float along = dot(crackLocal*vec2(11.0,13.0),crackDir);
+      float across = dot(crackLocal*vec2(11.0,13.0),vec2(-crackDir.y,crackDir.x)) + sin(along*.9+crackKey*20.0)*.35;
+      float crack = (1.0-smoothstep(.07,.15+metrePixel*.3,abs(across))) * (1.0-smoothstep(2.0,4.6,abs(along))) * step(.58,crackKey);
+      float drip = 1.0-smoothstep(.15,.6,length((crackLocal-vec2(.12,-.18))*vec2(11.0,13.0)*vec2(1.0,1.7)));
+      float seamLook = 1.0-smoothstep(.9,2.8,metrePixel);
+      diffuseColor.rgb *= 1.0 - flight*seamLook*(crack*.30+drip*step(.76,crackKey)*.22);`:''}
     }
   }`;
 }
