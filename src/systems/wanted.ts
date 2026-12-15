@@ -19,7 +19,7 @@ type DispatchLocation=Point&{yaw?:number;speed?:number;riding?:boolean};
 type PursuitRoute=(x:number,z:number,yaw:number,targetX:number,targetZ:number)=>Point|null;
 type OfficerMotion=(ped:Ped,x:number,z:number,vehicle:Vehicle)=>Point&{y?:number};
 type Roadblock=Point&{yaw:number;width:number};
-type Support={illuminated:boolean;pinned:boolean;groundSight?:boolean;roadblock?:Readonly<Roadblock>|null};
+type Support={illuminated:boolean;pinned:boolean;groundSight?:boolean;airborne?:boolean;roadblock?:Readonly<Roadblock>|null};
 type UnitPlan={route:Point|null;routeIn:number;spawnIn:number;blockedFor:number;avoidFor:number};
 type Screen={site:Readonly<Roadblock>;index:number;post:Point&{yaw:number}};
 type PursuitState={status:'tracking'|'searching';visible:boolean;cooldown:number;secondsRemaining:number;lastKnown:LastKnown|null};
@@ -194,7 +194,8 @@ export class Wanted {
       if(u.foot){
         if(d>28&&riding&&!c.occupied){p.active=false;u.foot=false;c.streetOccupants=1;continue}
         p.yaw+=angleDelta(p.yaw,Math.atan2(x-p.x,z-p.z))*dt*9;const sp=d>1?4.8:0,pq=this.grid.resolve(p.x+Math.sin(p.yaw)*dt*sp,p.z+Math.cos(p.yaw)*dt*sp,.32);p.x=pq.x;p.z=pq.z;p.animate(dt,sp);
-      }else if(!c.occupied){
+      }else if(!c.occupied&&support?.airborne)this.steerAirCordon(c,x,z,dt);
+      else if(!c.occupied){
         const shift=i===1?2.5:i===2?-2.5:0,lead=i?Math.min(8,Math.abs(speed)*.45):0;
         this.steerPatrol(c,x+Math.sin(yaw)*lead+Math.cos(yaw)*shift,z+Math.cos(yaw)*lead-Math.sin(yaw)*shift,patrolSpeed(d,speed,this.stars===1&&riding),dt);
       }
@@ -239,7 +240,7 @@ export class Wanted {
       this.hasSight=true;this.dispatchAt({x,z,yaw,speed,riding});
     }
     const known=this.lastKnown;
-    const screen=this.assignScreen(this.stars>=3?activeSupport?.roadblock:null,count,dt);
+    const screen=this.assignScreen(this.stars>=3&&!activeSupport?.airborne?activeSupport?.roadblock:null,count,dt);
     let held=this.stars>=3&&activeSupport?.pinned&&!riding?1:0,near=Infinity;
     for(let i=0;i<this.units.length;i++){
       const unit=this.units[i],car=unit.car,ped=unit.ped,plan=this.plans[i];
@@ -268,6 +269,10 @@ export class Wanted {
       if(distance<proximity&&Math.abs(speed)<HOLD_SPEED&&this.captureGuard?.(unit.foot?ped.y:car.bodyHeight)!==false&&this.inSight(unit,x,z,riding,this.stars))held++;
       const knownRiding=known.riding===true;
       if(screen?.index===i){this.drivePursuit(car,plan,screen.post,0,dt,knownRiding,screen.post.yaw);continue}
+      if(activeSupport?.airborne&&!unit.foot&&!car.occupied){
+        this.steerAirCordon(car,known.x,known.z,dt);
+        continue;
+      }
       const target=this.patrolTarget(known,i,knownRiding);
       const distanceToTarget=Math.hypot(target.x-observer.x,target.z-observer.z);
       if(!unit.foot&&(car.occupied||!knownRiding&&distanceToTarget<11))this.stepOut(unit);
@@ -397,6 +402,19 @@ export class Wanted {
         if(plan.blockedFor>.75){plan.avoidFor=.65;plan.blockedFor=0;plan.routeIn=0}
       }else plan.blockedFor=Math.max(0,plan.blockedFor-dt);
     }
+  }
+  private steerAirCordon(car:Vehicle,x:number,z:number,dt:number){
+    // Keep ground units around the last sighting while leaving the airframe room to land.
+    const dx=car.x-x,dz=car.z-z,distance=Math.hypot(dx,dz),radius=24;
+    if(Math.abs(distance-radius)<.8){
+      this.steerPatrol(car,car.x+Math.sin(car.yaw)*4,car.z+Math.cos(car.yaw)*4,0,dt);
+      return;
+    }
+    const targetX=x+radius*(distance>.05?dx/distance:Math.sin(car.yaw));
+    const targetZ=z+radius*(distance>.05?dz/distance:Math.cos(car.yaw));
+    const angle=Math.abs(angleDelta(car.yaw,Math.atan2(targetX-car.x,targetZ-car.z)));
+    const speed=angle>.95?0:Math.min(16,Math.abs(distance-radius)*1.55);
+    this.steerPatrol(car,targetX,targetZ,speed,dt);
   }
   private spawnPatrol(car:Vehicle,index:number,actorX:number,actorZ:number,yaw:number,kind:PatrolKind='Patrol'){
     const offset=(index===1?-1:1)*index*4.4,distance=15+9*index;

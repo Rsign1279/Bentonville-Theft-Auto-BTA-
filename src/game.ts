@@ -2565,8 +2565,10 @@ function tick(dt:number){
     if(physics.attached===car)physics.slow(support.slow);else{car.vx*=support.slow;car.vz*=support.slow;car.speed*=support.slow}
   }
   const starsBeforePatrol=wanted.stars;
+  const wantAirCordon=!!car?.airborne;
   if(wanted.update(dt,player.x,player.z,player.yaw,car?.speed??player.speed,!!car,interior||safeZones.active,
-    advanced?{...support,groundSight:!interior&&!safeZones.active&&ambientSees,roadblock:patrol.roadblock??undefined}:regionalPursuit?support:undefined)){respawn('Busted');return}
+    advanced?{...support,airborne:wantAirCordon,groundSight:!interior&&!safeZones.active&&ambientSees,roadblock:patrol.roadblock??undefined}:
+      regionalPursuit&&wantAirCordon?{...support,airborne:true}:regionalPursuit?support:undefined)){respawn('Busted');return}
   if(replica&&street.hasBlaster)for(const ped of glowObservers){
     if(ped.stun<=0)continue;
     ped.stun=Math.max(0,ped.stun-dt);

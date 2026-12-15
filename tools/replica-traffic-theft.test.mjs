@@ -38,6 +38,23 @@ test('a guest reconstructs the same passengers as the matching local traffic slo
   assert.equal(trafficOccupants('Scooter',2),1)
 })
 
+test('ground patrol keeps a landing site clear while staying on an airborne suspect',()=>{
+  const cars=Array.from({length:24},(_,id)=>new Vehicle(id))
+  const wanted=new Wanted(cars,new SpatialHash([]))
+  wanted.restorePursuit(2,{x:0,z:0,yaw:0,speed:0,riding:true})
+  for(let frame=0;frame<480;frame++){
+    wanted.update(1/60,0,0,0,0,true,false,{illuminated:false,pinned:false,groundSight:true,airborne:true})
+  }
+  const patrols=wanted.units.filter(unit=>unit.car.active).map(unit=>unit.car)
+  assert.equal(wanted.stars,2)
+  assert.equal(patrols.length,2)
+  assert.ok(patrols.every(car=>Math.hypot(car.x,car.z)>19))
+  for(let frame=0;frame<180;frame++){
+    wanted.update(1/60,0,0,0,0,true,false,{illuminated:false,pinned:false,groundSight:true})
+  }
+  assert.ok(patrols.some(car=>Math.hypot(car.x,car.z)<19),'normal road pursuit resumes after the aircraft lands')
+})
+
 test('an occupied slow car stays in its lane until reserved, and ejects only at the animated commit',()=>{
   const {traffic,vehicle}=replica()
   Object.assign(vehicle,{speed:2.8,vz:2.8,streetOccupants:2})
