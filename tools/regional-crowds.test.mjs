@@ -6,12 +6,13 @@ import {readFileSync} from 'node:fs';
 
 const {outputFiles:[bundle]}=await build({
   stdin:{contents:`export * from './src/world/regionalCrowds';
+    export * from './src/world/replicaSidewalkWalkers';
     export {Models} from './src/entities/models';
     export {buildingNear,roadDistance,views} from './src/world/mapData';`,
     resolveDir:new URL('..',import.meta.url).pathname},
   bundle:true,write:false,format:'esm',platform:'node',
 });
-const {RegionalCrowds,crowdLocations,Models,buildingNear,roadDistance,views}=await import(
+const {RegionalCrowds,crowdLocations,Models,buildingNear,roadDistance,views,replicaWalkerRoutes,sidewalkWalkerPose}=await import(
   'data:text/javascript;base64,'+Buffer.from(bundle.contents).toString('base64'));
 
 function camera(eye,aim){
@@ -118,4 +119,45 @@ test('the detailed museum garden walker follows the exported pedestrian path',()
   models.replicaActorDetail=false;
   crowd.draw(models,cam,0,16.7,0,true);
   assert.equal(samples.length,25,'the same path on Low creates no crowd instances');
+});
+
+test('survey walking uses interior sections of eligible sidewalks and stays continuous through turns',()=>{
+  const path=(id,kind,z)=>({id,way:id,a:[0,z],b:[60,z],width:1.25,kind});
+  const nav={id:'fake',sidewalks:[path(2,'sidewalk',0),path(3,'crossing',55),path(4,'access_aisle',120)]};
+  const routes=[...replicaWalkerRoutes(nav).values()].flat();
+  assert.equal(routes.length,1);
+  assert.deepEqual([...replicaWalkerRoutes(nav).values()].flat(),routes);
+  for(let time=0;time<120;time+=.3){
+    const pose=sidewalkWalkerPose(routes[0],time);
+    const next=sidewalkWalkerPose(routes[0],time+.08);
+    assert.equal(pose.z,0);
+    assert.ok(pose.x>=3.2&&pose.x<=56.8);
+    assert.ok(Math.abs(Math.sin((next.yaw-pose.yaw)*.5))<.11,'turn smoothly without a mid-step heading flip');
+    assert.ok(Math.hypot(pose.x-next.x,pose.z-next.z)<.16,'walking speed remains pedestrian scale');
+  }
+});
+
+test('survey pedestrians fill a visible district and leave Low and blocked ground unchanged',()=>{
+  const data=JSON.parse(readFileSync(new URL('../public/replica/v1/navigation/0_-1.json',import.meta.url),'utf8'));
+  const eye=camera([553.48,46.45,-905.43],[569,47,-950]);
+  let eligible=true,probes=0;
+  const region=new RegionalCrowds(()=>44,true,{tiles:()=>[{lod:'near',data}],dryGround:()=>{
+    probes++;
+    return eligible?44:undefined;
+  }});
+  const staged=[];
+  const models={replicaActorDetail:true,skinned:{drawPed(_ped,pose){staged.push({...pose});return true;}}};
+  region.draw(models,eye,17,15.4,0,true);
+  assert.ok(staged.length>=3&&staged.length<=10,`bounded sidewalk walkers in the district: ${staged.length}`);
+  assert.ok(staged.every(p=>p.key.startsWith('survey-walk:0_-1:')&&p.y===44));
+  const prior=probes;
+  staged.length=0;
+  models.replicaActorDetail=false;
+  region.draw(models,eye,17,15.4,0,true);
+  assert.equal(probes,prior,'the low branch never queries the surveyed crowd');
+  assert.equal(staged.length,0);
+  models.replicaActorDetail=true;
+  eligible=false;
+  region.draw(models,eye,17,15.4,0,true);
+  assert.equal(staged.length,0,'blocked routes do not draw pedestrians');
 });

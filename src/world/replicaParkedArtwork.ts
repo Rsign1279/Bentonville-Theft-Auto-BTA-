@@ -6,6 +6,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {sunState} from '../core/sunState';
 import type {Vehicle} from '../entities/vehicle';
 import {bodyStyles,createCompactPickupShell,createCompactVehicleShell,createCurbVehicleShell,createSmoothPickupShell,createSmoothVehicleShell,vehicleFasciaDepth} from '../entities/vehicleShells';
+import {cabinGlassFragment,cabinGlassVertex,cabinGlassVertexHeader} from '../vehicles/cabinGlass';
 import type {ParkedActor} from './replicaParked';
 
 const streetBodies=['Courier','Wagon','Sprint'] as const;
@@ -226,7 +227,7 @@ function parkedFinish(rich=false){
   const material=new MeshPhysicalMaterial({color:0xffffff,roughness:.33,metalness:.18,
     clearcoat:.68,clearcoatRoughness:.13,envMapIntensity:.55});
   material.name='Replica parked coachwork, glazing and lamps';
-  material.customProgramCacheKey=()=> rich?'replica-parked-finish-v10-rich':'replica-parked-finish-v7';
+  material.customProgramCacheKey=()=> rich?'replica-parked-finish-v11-cabin':'replica-parked-finish-v7';
   material.onBeforeCompile=shader=>{
     shader.uniforms.parkedSunDirection=sunState.direction;
     shader.uniforms.parkedSunColor=sunState.color;
@@ -235,14 +236,20 @@ function parkedFinish(rich=false){
       attribute vec2 surfaceFinish;
       varying float vParkedFinish;
       varying vec2 vParkedSurface;
-      varying vec3 vParkedLocal;`)
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvParkedFinish = surfaceStyle; vParkedSurface = surfaceFinish; vParkedLocal = position;');
+      varying vec3 vParkedLocal;
+      ${rich?cabinGlassVertexHeader:''}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vParkedFinish = surfaceStyle;
+        vParkedSurface = surfaceFinish;
+        vParkedLocal = position;
+        ${rich?cabinGlassVertex:''}`);
     shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
       uniform vec3 parkedSunDirection;
       uniform vec3 parkedSunColor;
       varying float vParkedFinish;
       varying vec2 vParkedSurface;
-      varying vec3 vParkedLocal;`)
+      varying vec3 vParkedLocal;
+      ${rich?cabinGlassFragment:''}`)
       .replace('#include <color_fragment>',`#include <color_fragment>
         float parkedGlass = 1.0 - step(.5, abs(vParkedFinish - 1.0));
         float parkedTire = 1.0 - step(.5, abs(vParkedFinish - 2.0));
@@ -365,6 +372,12 @@ function parkedFinish(rich=false){
         outgoingLight *= 1.0 - parkedCanopy*parkedDay*(.18*parkedGlass+.09*parkedPaint);
         outgoingLight += parkedSkyLight*parkedDay*(parkedPaint*(.11*parkedShoulder+.08*parkedRimLight)
           + parkedGlass*parkedGlassSky*.18*parkedSky*parkedRimLight);
+        if (parkedGlass > .5) {
+          vec3 seatFabric = mix(vec3(.071,.078,.085),vec3(.24,.174,.122),parkedTintHash);
+          vec3 cabin = cabinThroughGlass(seatFabric);
+          float transmission = (1.0 - .83 * parkedRimLight) * (.65 + .35 * parkedDay);
+          outgoingLight = mix(outgoingLight, cabin + outgoingLight*.59, transmission);
+        }
         `:''}
         outgoingLight *= mix(1.0,.72+.20*parkedRimLight,parkedGlass*vParkedSurface.y);
         #include <opaque_fragment>
@@ -592,10 +605,11 @@ export class ReplicaParkedArtwork<T extends ParkedAppearance=ParkedActor> {
       const entry=detailedShells.get(kind),rangeSquared=dx*dx+dy*dy+dz*dz;
       // Cars along the nearest part of the block receive the actual body,
       // wheels and trim. Flyovers and farther streets use the compact shells.
-      const detailLimit=entry?.geometry===mesh.geometry?36:31;
-      const nearLimit=mesh.geometry===near?60:52;
+      const hold=entry?.geometry===mesh.geometry;
+      const detailLimit=rich?(hold?67:55):(hold?36:31);
+      const nearLimit=mesh.geometry===near?(rich?80:60):(rich?70:52);
       const detailSquared=detailLimit*detailLimit;
-      const close=entry&&Math.abs(dy)<24&&(rangeSquared<detailSquared||(rangeSquared<48**2&&
+      const close=entry&&Math.abs(dy)<24&&(rangeSquared<detailSquared||(rangeSquared<(rich?82:48)**2&&
         actors.some(actor=>(x-actor.x)**2+(y-actor.y)**2+(z-actor.z)**2<detailSquared)));
       const selected=entry&&close?
         (entry.geometry??=entry.build()):rangeSquared<nearLimit*nearLimit?near:medium;

@@ -7,6 +7,7 @@ import { BufferGeometry, Float32BufferAttribute, Group, Matrix4, Mesh, MeshStand
 
 const { outputFiles:[bundle] }=await build({
   stdin:{contents:`export * from './src/world/replicaBuildingArt.ts';
+    export { buildReplicaArchitecturalShells } from './src/world/replicaArchitecturalShells.ts';
     export { setReplicaCrystalDetail } from './src/world/replicaCrystalExteriors.ts';
     export { batchReplicaScenery } from './src/world/replicaSceneryBatches.ts';
     export { prepareReplicaSoftwareMaterials } from './src/world/replicaSoftwareMaterials.ts';`,
@@ -17,7 +18,8 @@ const { outputFiles:[bundle] }=await build({
   }}],
 });
 const { enhanceReplicaBuildings,enhanceReplicaCrystalCampus,showReplicaRoofDetail,setReplicaBuildingDetail,
-  setReplicaFarBuildingDetail,setReplicaFacadeNight,prepareReplicaSoftwareMaterials,setReplicaCrystalDetail,batchReplicaScenery }=await import(
+  setReplicaFarBuildingDetail,setReplicaFacadeNight,prepareReplicaSoftwareMaterials,setReplicaCrystalDetail,batchReplicaScenery,
+  buildReplicaArchitecturalShells }=await import(
   'data:text/javascript;base64,'+Buffer.from(bundle.contents).toString('base64')
 );
 
@@ -107,6 +109,77 @@ test('rich brick relief follows the surveyed wall and leaves its openings and Lo
   assert.equal(wall.geometry,geometry);
   setReplicaBuildingDetail(tile,false);
   assert.equal(wall.material,compact);
+});
+
+test('surveyed shell skin creates physical window recesses and stays clear of an existing approach',()=>{
+  const tile=new Group();
+  const wall=tileSurface('buildings','Facade and footing',repeatMap(),0xae7658,new PlaneGeometry(18,9));
+  wall.position.set(817,48.5,-1100);
+  tile.add(wall);
+  const door={id:121,kind:'shop',point:[817,44,-1099.9],normal:[0,1],width:1.6};
+  const source=wall.geometry;
+  enhanceReplicaBuildings(tile,'near',true,false,[door]);
+  assert.equal(tile.getObjectByName('Replica architectural shells'),undefined);
+  setReplicaBuildingDetail(tile,true);
+  const architecture=tile.getObjectByName('Replica architectural shells');
+  const replacement=architecture?.children[0];
+  assert.ok(replacement?.geometry.index.count>300,'all sampled bays contribute fitted faces');
+  const positions=replacement.geometry.attributes.position,surfaces=replacement.geometry.attributes.replicaShellSurface;
+  const glass=[],stone=[];
+  for(let i=0;i<positions.count;i++){
+    const x=positions.getX(i),y=positions.getY(i),z=positions.getZ(i);
+    assert.ok(Math.abs(x-817)>1.1||y>46.3,'the mapped doorway stays open');
+    if(surfaces.getX(i)===4)glass.push(z);
+    if(surfaces.getX(i)===1||surfaces.getX(i)===2||surfaces.getX(i)===3)stone.push(z);
+  }
+  assert.ok(glass.length>16);
+  assert.ok(Math.max(...glass)+.07<Math.min(...stone),'glass lies behind the solid cladding');
+  assert.ok(Math.min(...glass)>-1100,'the glass overlays its existing shell');
+  assert.equal(wall.geometry,source);
+  setReplicaBuildingDetail(tile,false);
+  assert.equal(architecture.parent.visible,false);
+  setReplicaBuildingDetail(tile,true);
+  assert.equal(tile.getObjectByName('Replica architectural shells'),architecture);
+  assert.equal(architecture.parent.visible,true);
+});
+
+test('the archive supplies fitted architectural faces across multiple downtown view cells',async t=>{
+  const root=new URL('../public/replica/v1/',import.meta.url);
+  let bytes,nav;
+  try{
+    bytes=await readFile(new URL('tiles/0_-1.glb',root));
+    nav=JSON.parse(await readFile(new URL('navigation/0_-1.json',root),'utf8'));
+  }catch(error){if(error.code==='ENOENT')return t.skip('Stage the replica archive for real surveyed charts');throw error;}
+  const jsonLength=bytes.readUInt32LE(12);
+  const asset=JSON.parse(bytes.subarray(20,20+jsonLength).toString());
+  const read=index=>{
+    const a=asset.accessors[index],view=asset.bufferViews[a.bufferView];
+    const start=28+jsonLength+(view.byteOffset??0)+(a.byteOffset??0);
+    const size=a.type==='VEC3'?3:1;
+    const stride=a.componentType===5123?2:4;
+    const load=a.componentType===5123?'readUInt16LE':a.componentType===5125?'readUInt32LE':'readFloatLE';
+    return Array.from({length:a.count*size},(_,i)=>bytes[load](start+i*stride));
+  };
+  const scene=new Group(),group=new Group(),sources=[];
+  for(const node of asset.nodes){
+    if(node.extras?.group!=='buildings'||node.mesh===undefined)continue;
+    for(const {attributes,indices,material} of asset.meshes[node.mesh].primitives){
+      if(asset.materials[material]?.name!=='Facade and footing')continue;
+      const geometry=new BufferGeometry();
+      geometry.setAttribute('position',new Float32BufferAttribute(read(attributes.POSITION),3));
+      geometry.setIndex(read(indices));
+      const mesh=tileSurface('buildings','Facade and footing',repeatMap(),0xcaa171,geometry);
+      scene.add(mesh);sources.push({mesh,finish:'brick'});
+    }
+  }
+  const covered=buildReplicaArchitecturalShells(scene,group,sources,nav.doors,{value:0});
+  const walls=[...covered.values()].reduce((sum,wall)=>sum+wall.size,0);
+  const faces=group.children.reduce((sum,part)=>sum+part.geometry.index.count/3,0);
+  assert.ok(walls>=35,`expected broad surveyed wall coverage, found ${walls} charts in ${group.children.length} cells (${faces} faces)`);
+  const masks=group.children.flatMap(mesh=>Array.from(mesh.geometry.attributes.replicaShellSurface.array));
+  assert.ok(masks.includes(4),'recessed glazing is present in the authored wall bounds');
+  assert.ok(group.children.length>=5&&group.children.length<=80,'spatial batches cover multiple cells without one draw per wall');
+  assert.ok(group.children.every(child=>child.material===group.children[0].material),'tile batches share one surface program');
 });
 
 test('explicit software Ultra keeps one rooftop equipment batch and adds packed roof materials',()=>{

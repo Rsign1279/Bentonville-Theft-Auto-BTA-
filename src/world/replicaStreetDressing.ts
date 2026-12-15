@@ -13,6 +13,7 @@ import {marketVehicleLength,marketVehicleWidth,replicaMarketParking,
   replicaMarketFrontage,replicaMarketFrontageMesh} from './replicaMarketParking'
 import {ReplicaParkedArtwork,type ParkedAppearance} from './replicaParkedArtwork'
 import {replicaPublicRealm,replicaPublicRealmMesh,replicaPublicRealms,replicaPublicVehicleFootprint} from './replicaPublicRealm'
+import {lotCarFootprint,nearbyParkingPlans,placeLotVehicles,pocketParkingMarkings} from './replicaLotParking'
 
 type Point = {x:number; z:number}
 type ViewPoint = Point & {y?:number}
@@ -30,10 +31,10 @@ type PublicBlock = {
   parking?: ReplicaParkedArtwork<ParkedAppearance>;
   colliders: ReturnType<RemasterVehiclePhysics['addStreetFixture']>[];
 }
-const layoutsPerTier=[0,14,34,96] as const
-const radiusPerTier=[0,60,100,168] as const
-const extendedPerTier=[0,0,8,28] as const
-const extendedReach=205
+const layoutsPerTier=[0,14,57,116] as const
+const radiusPerTier=[0,60,127,182] as const
+const extendedPerTier=[0,0,18,36] as const
+const extendedReach=220
 const poolSize=layoutsPerTier[3]+extendedPerTier[3]
 const eastEighthRoads=new Set([11871,11872,11781,11782])
 const northNeighborhoodRoads=new Set([7445,5837,5840])
@@ -52,6 +53,18 @@ const minSeparationSquared = 4.15 ** 2
 const roadsExcluded = new Set(['motorway','motorway_link','trunk','trunk_link','proposed','construction','service','track'])
 const pathsIncluded = new Set(['sidewalk','walk','residential'])
 const downtown = new Set(['North Main Street','South Main Street','East Central Avenue','West Central Avenue'])
+const siteFurnishings=new Set<DressingKind>(['cafeSet','marketStall','cycleShelter','patioPlanter','yardScreen'])
+// Offsets measured from the surveyed walk centres. The footprint gets checked against the
+// actual tile's lanes and paths before any of these small gathering places can be installed.
+const publicGatherings:Readonly<Record<string,readonly (readonly [number,number,number,DressingKind])[]>>={
+  '0_-1':[[12257,.31,2.15,'cafeSet'],[12257,.49,2.18,'patioPlanter'],[12261,.41,3.15,'cycleShelter'],
+    [12350,.20,3.25,'cafeSet'],[12354,.28,2.5,'patioPlanter'],[12383,.56,3.3,'cycleShelter'],
+    [12354,.19,-3.2,'cafeSet'],[12340,.79,3.35,'cafeSet'],[4829,.38,2.19,'patioPlanter']],
+  '1_0':[[11158,.035,-3.20,'cafeSet'],[11157,.92,-4.85,'patioPlanter'],[11157,.72,-6.28,'marketStall'],
+    [11157,.51,-5.26,'marketStall'],[11157,.31,-4.74,'cafeSet'],[11156,.28,-4.96,'cycleShelter'],
+    [11555,.69,3.84,'cycleShelter'],[11554,.56,3.48,'patioPlanter']],
+  '0_-2':[[15484,.65,2.85,'patioPlanter'],[15479,.76,-3.18,'patioPlanter']],
+}
 const pointKey = (x:number,z:number)=>`${x}:${z}`
 const squareDistance = (a:Point,b:Point)=>(a.x-b.x)**2+(a.z-b.z)**2
 
@@ -100,12 +113,14 @@ export function replicaStreetDressingSites(nav:Navigation, origin:XZ, tile:Pick<
     if(p.x<minX||p.z<minZ||p.x>=minX+size||p.z>=minZ+size)return false
     const yaw=Math.atan2(nx,nz)
     // Check the center and both ends so a bench or fence cannot intrude into a crossing.
-    for(const t of width>1 ? [0,-.48,.48] : [0]){
-      const q={x:p.x+nz*width*t,z:p.z-nx*width*t}
-      if(nearby(exclusions,q).some(area=>squareDistance(q,area)<(area.r+margin)**2))return false
-      if(nearby(roads,q).some(road=>squareDistance(q,closest(road,q))<(road.width*.5+margin)**2))return false
+    const design=siteFurnishings.has(kind), clearance=design?.22:margin
+    for(const t of width>1 ? [0,-.48,.48] : [0])for(const v of design ? [-.5,0,.5] : [0]){
+      const q={x:p.x+nz*width*t+nx*depth*v,z:p.z-nx*width*t+nz*depth*v}
+      if(design&&(q.x<minX||q.z<minZ||q.x>=minX+size||q.z>=minZ+size))return false
+      if(nearby(exclusions,q).some(area=>squareDistance(q,area)<(area.r+clearance)**2))return false
+      if(nearby(roads,q).some(road=>squareDistance(q,closest(road,q))<(road.width*.5+clearance)**2))return false
       if(nearby(paths,q).some(link=>squareDistance(q,closest(link,q))<
-        (link.kind==='crossing'?4.1+margin:link.width*.5+margin+.38)**2))return false
+        (link.kind==='crossing'?4.1+clearance:link.width*.5+clearance+.38)**2))return false
     }
     const key=`${isRoad?'r':'p'}${path.id}/${index}`
     if(visited.has(key))return false
@@ -131,6 +146,29 @@ export function replicaStreetDressingSites(nav:Navigation, origin:XZ, tile:Pick<
     if(length<7.5)continue
     const count=Math.min(9,Math.max(1,Math.round(length/18)))
     const a=dz/length,b=-dx/length
+    const gatherings=publicGatherings[nav.id]
+    for(const [i,[id,t,offset,kind]] of (gatherings??[]).entries()){
+      if(id!==path.id)continue
+      const center={x:path.a[0]+dx*t,z:path.a[1]+dz*t},side=Math.sign(offset),street=nearbyStreet(center)
+      for(const step of [0,.7,1.3]){
+        const end=offset+side*step
+        if(place(path,false,930+i,{x:center.x+a*end,z:center.z+b*end},-a*side,-b*side,kind,side,street?.name??'',true,true,true))break
+      }
+    }
+    // Give suitable commercial frontages a little occupation past the hand-dressed blocks.
+    if(path.kind==='sidewalk'&&length>24&&hash(path.id+371)%5===0){
+      const t=.32+(hash(path.id)%5)*.085,center={x:path.a[0]+dx*t,z:path.a[1]+dz*t}
+      const street=nearbyStreet(center),nearest=street&&closest(street,center)
+      if(street&&nearest&&nav.doors.some(door=>door.kind==='shop'&&Math.hypot(center.x-door.point[0],center.z-door.point[2])<22)){
+        const side=(center.x-nearest.x)*a+(center.z-nearest.z)*b<0?-1:1
+        const kind=hash(path.id+102)%3===0?'cafeSet':'patioPlanter'
+        for(const step of [2.28,3.01]){
+          const offset=path.width*.5+step
+          if(place(path,false,918,{x:center.x+a*side*offset,z:center.z+b*side*offset},-a*side,-b*side,
+            kind,side,street.name,true,false,true))break
+        }
+      }
+    }
     if(nav.id==='0_-1'&&squareGardenPaths.has(path.id)){
       // Short links and split path segments around the Square gardens often
       // fall below the generic dressing length. Plant the open side of those
@@ -324,6 +362,15 @@ export function replicaStreetDressingSites(nav:Navigation, origin:XZ, tile:Pick<
         place(road,true,610+i,{x:x+a*side*setback,z:z+b*side*setback},-a*side,-b*side,
           kind,side,road.name,true,true);
       }
+      const foreground=[[-1193,-1,'yardScreen'],[-1207,1,'patioPlanter'],[-1230,-1,'yardScreen']] as const;
+      for(const [i,[z,side,kind]] of foreground.entries()){
+        const t=(z-road.a[1])/dz,x=road.a[0]+t*dx;
+        for(const gap of [5.5,6.8,7.75]){
+          const setback=road.width*.5+gap;
+          if(place(road,true,647+i,{x:x+a*side*setback,z:z+b*side*setback},-a*side,-b*side,
+            kind,side,road.name,true,true,true))break;
+        }
+      }
     }
     if(nav.id==='-1_-1'&&(road.id===5823||road.id===5824)){
       // On the residential verge in front of the next group of houses.
@@ -338,6 +385,19 @@ export function replicaStreetDressingSites(nav:Navigation, origin:XZ, tile:Pick<
           const offset=road.width*.5+extra
           if(place(road,true,685+i,{x:x+a*side*offset,z:z+b*side*offset},a*side,b*side,
             'yardBed',side,road.name,true,true,true))break
+        }
+      }
+    }
+    // Front-yard screens sit between approaches on real residential road segments.
+    if(road.kind==='residential'&&length>29){
+      for(let i=0,along=10.4+(hash(road.id)%11);along<length-9.2&&i<5;i++,along+=15){
+        const t=along/length,side=(i+road.id)%2===0?1:-1
+        const center={x:road.a[0]+dx*t,z:road.a[1]+dz*t}
+        if(!nearby(exclusions,center).length)continue
+        for(const gap of [5.7,6.85,8.2]){
+          const offset=road.width*.5+gap
+          if(place(road,true,839+i,{x:center.x+a*side*offset,z:center.z+b*side*offset},-a*side,-b*side,
+            i%3===1?'patioPlanter':'yardScreen',side,road.name,true,false,true))break
         }
       }
     }
@@ -416,6 +476,7 @@ export class ReplicaStreetDressing {
   private parkingNav:Navigation|undefined
   private parkingColliders:ReturnType<RemasterVehiclePhysics['addStreetFixture']>[]=[]
   private publicBlocks=new Map<Realm,PublicBlock>()
+  private lotBlocks=new Map<number,PublicBlock>()
   private placed=new Map<string,Placement>()
   private physics:RemasterVehiclePhysics|null=null
   private refreshKey=''
@@ -437,11 +498,12 @@ export class ReplicaStreetDressing {
     for(const placement of this.placed.values())this.install(placement)
     this.installParking()
     for(const block of this.publicBlocks.values())this.installPublicParking(block)
+    for(const block of this.lotBlocks.values())this.installPublicParking(block,lotCarFootprint)
   }
 
   update(focus:Point, quality:Quality, blocked:readonly Point[], camera:ViewPoint=focus){
     if(!quality){
-      if(this.placed.size||this.apronNav||this.parkingNav||this.publicBlocks.size)this.clear()
+      if(this.placed.size||this.apronNav||this.parkingNav||this.publicBlocks.size||this.lotBlocks.size)this.clear()
       return
     }
     const marketVisible=quality>=2&&Math.hypot(camera.x-1418,camera.z+78)<235;
@@ -459,6 +521,7 @@ export class ReplicaStreetDressing {
     this.refreshAprons(quality>=2&&Math.hypot(focus.x-558,focus.z+948)<155)
     this.refreshParking(marketVisible,focus)
     this.refreshPublicBlocks(visibleBlocks,focus)
+    if(quality>=2||this.lotBlocks.size)this.refreshMappedLots(camera,focus,quality>=2)
     const radius=radiusPerTier[quality]
     const candidates: {site:ReplicaDressingSite;distance:number}[]=[]
     for(const tile of this.stream.tiles.values()){
@@ -475,9 +538,11 @@ export class ReplicaStreetDressing {
         candidates.push({site,distance})
       }
     }
+    const venueFirst=(candidate:typeof candidates[number])=>
+      siteFurnishings.has(candidate.site.kind)&&candidate.site.featured?0:1
     const weight=(candidate:typeof candidates[number])=>
       candidate.distance*(candidate.site.featured ? .24 : candidate.site.accent ? .69 : 1)
-    candidates.sort((a,b)=>Number(!!a.site.extended)-Number(!!b.site.extended)||
+    candidates.sort((a,b)=>venueFirst(a)-venueFirst(b)||Number(!!a.site.extended)-Number(!!b.site.extended)||
       weight(a)-weight(b)||a.site.key.localeCompare(b.site.key))
     const next=new Map<string,Placement>()
     const chosen:ReplicaDressingSite[]=[]
@@ -509,7 +574,7 @@ export class ReplicaStreetDressing {
     this.placed=next
     // A graphics change also refreshes the optional high wire geometry even if no site moved.
     if(changed||quality!==this.priorQuality)this.draw(quality)
-    const visible=this.placed.size||this.aprons||this.parking||this.frontage||this.publicBlocks.size;
+    const visible=this.placed.size||this.aprons||this.parking||this.frontage||this.publicBlocks.size||this.lotBlocks.size;
     if(visible&&!this.root.parent)this.scene.add(this.root)
     else if(!visible)this.root.removeFromParent()
     this.priorQuality=quality
@@ -522,17 +587,20 @@ export class ReplicaStreetDressing {
     for(const {parking} of this.publicBlocks.values()){
       if(parking?.actors.some(actor=>squareDistance(site,actor)<3.1**2))return false;
     }
+    for(const {parking} of this.lotBlocks.values()){
+      if(parking?.actors.some(actor=>squareDistance(site,actor)<3.1**2))return false;
+    }
     const [width,depth]=replicaDressingSizes[site.kind]
     if(width<1.1)return true
     const dx=Math.cos(site.yaw)*width*.46,dz=-Math.sin(site.yaw)*width*.46
     const a={x:site.x+dx,z:site.z+dz},b={x:site.x-dx,z:site.z-dz}
-    if(site.kind==='verge'||site.kind==='shrub'||site.kind==='marketbed'||site.kind==='hedge'||
+    if(siteFurnishings.has(site.kind)||site.kind==='verge'||site.kind==='shrub'||site.kind==='marketbed'||site.kind==='hedge'||
       site.kind==='stonePlanter'||site.kind==='yardBed'){
       const bx=Math.sin(site.yaw)*depth*.44,bz=Math.cos(site.yaw)*depth*.44;
       const y=this.groundAt(site.x,site.z);
       return [a,b].every(p=>[-1,1].every(s=>{
         const x=p.x+s*bx,z=p.z+s*bz;
-        return this.canPlace(x,z)&&Math.abs(this.groundAt(x,z)-y)<(site.featured ? .19 : .08);
+        return this.canPlace(x,z)&&Math.abs(this.groundAt(x,z)-y)<(siteFurnishings.has(site.kind)?.20:site.featured?.19:.08);
       }));
     }
     return this.canPlace(a.x,a.z)&&this.canPlace(b.x,b.z)&&
@@ -546,7 +614,12 @@ export class ReplicaStreetDressing {
     const [width,depth,height]=replicaDressingSizes[site.kind]
     const round=site.kind==='lamp'||site.kind==='hydrant'||site.kind==='bin'||site.kind==='pole'||site.kind==='flowerpot'||site.kind==='bollard'
     const rotation=round?streetIdentity:new Quaternion().setFromAxisAngle(up,site.yaw)
-    placement.collider=this.physics.addStreetFixture({x:width,y:height,z:depth},{x:site.x,y:y+height*.5,z:site.z},rotation,round)
+    // Open canopy overhangs are above the walking volume. The counters, table and bicycles remain solid.
+    const openCanopy=site.kind==='cafeSet'||site.kind==='marketStall'||site.kind==='cycleShelter'
+    const solidHeight=openCanopy?(site.kind==='cycleShelter'?1.1:.94):height
+    const solidDepth=openCanopy?(site.kind==='marketStall'?1.45:1.26):depth
+    placement.collider=this.physics.addStreetFixture({x:width,y:solidHeight,z:solidDepth},
+      {x:site.x,y:y+solidHeight*.5,z:site.z},rotation,round)
   }
 
   private draw(quality:Quality){
@@ -633,6 +706,52 @@ export class ReplicaStreetDressing {
     for(const {parking} of this.publicBlocks.values()){
       if(parking)parking.view(camera.x,camera.y??parking.actors[0].y+1.7,camera.z);
     }
+    for(const {parking} of this.lotBlocks.values()){
+      if(parking)parking.view(camera.x,camera.y??parking.actors[0].y+1.7,camera.z);
+    }
+  }
+
+  private refreshMappedLots(camera:ViewPoint,focus:Point,visible:boolean){
+    // Only layer additional occupancy on currently loaded collision tiles. Keeping a finished
+    // nearby lot until it leaves the window makes the same stalls live across camera cuts.
+    const plans=visible?nearbyParkingPlans(camera,320).slice(0,7):[];
+    const kept=new Set(plans.map(plan=>plan.key));
+    for(const [key,block] of this.lotBlocks){
+      if(kept.has(key)&&this.stream.tiles.get(block.nav.id)?.data===block.nav)continue;
+      this.removePublicBlock(block);
+      this.lotBlocks.delete(key);
+    }
+    const {origin,size}=this.stream.manifest;
+    const keyAt=(x:number,z:number)=>`${Math.floor((x-origin[0])/size)}_${Math.floor((z-origin[1])/size)}`;
+    const occupied:Point[]=[...this.parking?.actors??[]];
+    for(const {parking} of this.publicBlocks.values())if(parking)occupied.push(...parking.actors);
+    for(const block of this.lotBlocks.values())if(block.parking)occupied.push(...block.parking.actors);
+    const occupiedLots=[...this.lotBlocks.values()].filter(block=>block.parking).length;
+    let loaded=occupiedLots;
+    for(const plan of plans){
+      if(loaded>=4||this.lotBlocks.has(plan.key))continue;
+      const point=plan.slots[0];
+      const key=keyAt(point.x,point.z),tile=this.stream.tiles.get(key),nav=tile?.data;
+      if(!nav||tile.lod!=='near'||!tile.colliders?.size)continue;
+      const block:PublicBlock={nav,colliders:[]};
+      const actors=placeLotVehicles(plan,focus,nav,occupied,this.groundAt,
+        (x,z)=>keyAt(x,z)===key&&this.canPlace(x,z));
+      this.lotBlocks.set(plan.key,block);
+      if(!actors.length)continue;
+      occupied.push(...actors);
+      loaded++;
+      const markings=pocketParkingMarkings(actors,this.groundAt);
+      if(markings){
+        block.mesh=replicaMarketFrontageMesh(markings);
+        block.mesh.name='Surveyed parking stall tips';
+        this.root.add(block.mesh);
+      }
+      block.parking=new ReplicaParkedArtwork(actors,this.groundAt);
+      block.parking.root.name='Surveyed lot occupancy';
+      block.parking.update(new Map(),true);
+      this.root.add(block.parking.root);
+      this.installPublicParking(block,lotCarFootprint);
+    }
   }
 
   private refreshPublicBlocks(visible:readonly Realm[],focus:Point){
@@ -662,11 +781,11 @@ export class ReplicaStreetDressing {
     }
   }
 
-  private installPublicParking(block:PublicBlock){
+  private installPublicParking(block:PublicBlock,footprint=replicaPublicVehicleFootprint){
     if(!this.physics||!block.parking||block.colliders.length)return;
     for(const {x,y,z,yaw} of block.parking.actors){
-      block.colliders.push(this.physics.addStreetFixture(replicaPublicVehicleFootprint,
-        {x,y:y+replicaPublicVehicleFootprint.y*.5,z},new Quaternion().setFromAxisAngle(up,yaw)));
+      block.colliders.push(this.physics.addStreetFixture(footprint,
+        {x,y:y+footprint.y*.5,z},new Quaternion().setFromAxisAngle(up,yaw)));
     }
     this.physics.refreshStreetFixtures();
   }
@@ -770,6 +889,8 @@ export class ReplicaStreetDressing {
     this.clearParking();
     for(const block of this.publicBlocks.values())this.removePublicBlock(block);
     this.publicBlocks.clear();
+    for(const block of this.lotBlocks.values())this.removePublicBlock(block);
+    this.lotBlocks.clear();
     this.removeWires()
     this.root.removeFromParent()
     this.refreshKey=''

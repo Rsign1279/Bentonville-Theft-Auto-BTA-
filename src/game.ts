@@ -281,7 +281,13 @@ const trainingView=new RegionalTrainingView(scene,(x,z)=>city.walkableHeight(x,z
 const patrol=new RegionalPatrol(),patrolView=new RegionalPatrolView(scene,(x,z)=>city.walkableHeight(x,z));
 const water=new RegionalWater(replica?replicaWaterBody:undefined),waterView=new RegionalWaterView(scene);
 const air=new RegionalAir(replica?replicaAirClub:undefined),airView=new RegionalAirView(scene,air.site);
-const crowds=new RegionalCrowds((x,z)=>city.walkableHeight(x,z),!!replica);
+const crowds=new RegionalCrowds((x,z)=>city.walkableHeight(x,z),!!replica,replica?{
+  tiles:()=>replica.stream?.tiles.values(),
+  dryGround:(x,z)=>{
+    const floor=replica.groundAt(x,z),water=replica.stream?.waterAt(x,z);
+    return floor!==undefined&&(!water||water.surface+.12<=floor)&&worldMotion?.canStand(x,floor,z)?floor:undefined;
+  },
+}:undefined);
 const contactsAt=[
   {id:'maren',name:'Maren Voss',x:4,z:27,variant:0},
   {id:'tobias',name:'Tobias Rell',x:73,z:81,variant:2},

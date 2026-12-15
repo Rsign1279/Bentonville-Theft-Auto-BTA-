@@ -304,6 +304,11 @@ The independent downtown layer rebuild uses the tracked OpenStreetMap snapshot, 
 - BTA 6ix contributors authored the façade finishes, parcel and parking paint, roof fittings, canopy filtering, XNA field finishes, masonry details, street planting, vehicle finishes and wardrobe pieces. The new procedural art is dedicated to CC0 1.0. Build surfaces use the surveyed geometry and the already credited map inputs. [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) · [Replica data sources](docs/REPLICA-DATA-SOURCES.md)
 - Detailed parked bodies and wheels reuse the original credited GLBs. People use the existing credited meshes, hair, everyday clothes and motion assets. [Vehicle licenses](public/vehicles/LICENSES.md) · [Character licenses](public/characters/LICENSES.md)
 
+### Replica realism pass 11
+
+- BTA 6ix contributors created the fitted façade and roof artwork, canopy and understory models, market and sidewalk furniture, aerial pavement and airfield finishes, lane wear, cloud shading, vehicle cabin shading, and apparel patterns. These procedural additions are dedicated to CC0 1.0. Lane wear, stall layouts and placement use the credited archive surveys and, where applicable, OpenStreetMap-derived parking data under ODbL 1.0. [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) · [Replica data sources](docs/REPLICA-DATA-SOURCES.md)
+- Pavement and lawn materials reuse the credited Asphalt033 and Grass004 sets from ambientCG and concrete_wall_008 from Poly Haven by Dario Barresi and Charlotte Baglioni. Vehicle and pedestrian models reuse the existing credited files and motion. [Asphalt033](https://ambientcg.com/a/Asphalt033) · [Grass004](https://ambientcg.com/a/Grass004) · [Concrete Wall 008](https://polyhaven.com/a/concrete_wall_008) · [Vehicle licenses](public/vehicles/LICENSES.md) · [Character licenses](public/characters/LICENSES.md)
+
 ## Bentonville map data (live replica world)
 
 The Bentonville replica is the default world of the live game. Data credits, shown in the in-game Credits screen and listed with each source's published terms in [docs/REPLICA-DATA-SOURCES.md](docs/REPLICA-DATA-SOURCES.md):

@@ -62,7 +62,7 @@ function prepareCountrysideTexture(group:Group,x:number,z:number,apron:Area){
 
 function countrysideMaterial(map:DataTexture,x:number,z:number,rows:{value:DataTexture}){
   const material=new MeshLambertMaterial({map});
-  material.customProgramCacheKey=()=> 'replica-continuous-airfield-meadow-v5';
+  material.customProgramCacheKey=()=> 'replica-continuous-airfield-meadow-v6';
   material.onBeforeCompile=shader=>{
     shader.uniforms.countrysideOrigin={value:new Vector2(x,z)};
     shader.uniforms.countryRows=rows;
@@ -88,9 +88,10 @@ function countrysideMaterial(map:DataTexture,x:number,z:number,rows:{value:DataT
         }`)
       .replace('#include <map_fragment>',`
         vec2 p=vCountrysideMeters-countrysideOrigin;
-        vec2 coordinate=clamp(p/vec2(${extent.x.toFixed(1)},${extent.z.toFixed(1)}),-1.0,1.0);
+        vec2 ratio=p/vec2(${extent.x.toFixed(1)},${extent.z.toFixed(1)});
+        vec2 coordinate=clamp(ratio,-1.0,1.0);
         vec2 uv=.5+.5*sign(coordinate)*sqrt(abs(coordinate));
-        diffuseColor*=texture2D(map,uv);
+        vec3 fieldColor=texture2D(map,uv).rgb;
         float pixel=max(fwidth(p.x),fwidth(p.y));
         // Crop rows are evaluated per fragment in world space so they never tile, and fade by
         // their own screen-space frequency so distant fields keep their value, not moire.
@@ -103,14 +104,30 @@ function countrysideMaterial(map:DataTexture,x:number,z:number,rows:{value:DataT
           /(4.0+rowData.g*24.0);
         float rowVisible=1.0-smoothstep(.17,.46,fwidth(rowBand));
         float rowWave=cos(6.2832*rowBand);
-        float rowLight=smoothstep(-.18,.87,rowWave)*.16;
-        float rowFurrow=smoothstep(.18,.94,-rowWave)*.23;
-        diffuseColor.rgb*=1.0+rowData.a*rowVisible*(rowLight-rowFurrow);
+        float rowLight=smoothstep(-.18,.87,rowWave)*.23;
+        float rowFurrow=smoothstep(.18,.94,-rowWave)*.27;
+        float tramline=1.0-smoothstep(.021,.087,abs(fract(rowBand/5.0+.5)-.5));
+        float stubble=countryCover(vec2(rowAlong*.64,rowBand*.26));
+        float standingCrop=(rowLight-rowFurrow)*(.74+.47*stubble)-.15*tramline;
+        fieldColor*=1.0+rowData.a*rowVisible*standingCrop;
         float flightGrain=mix(.5,countryCover(p*.165),1.0-smoothstep(2.1,9.2,pixel));
         float grassGrain=mix(.5,countryGrain(floor(p*5.0)),1.0-smoothstep(.09,.49,pixel));
-        float pasture=smoothstep(.021,.082,diffuseColor.g-diffuseColor.r);
-        diffuseColor.rgb*= (.90+.16*flightGrain+.10*grassGrain);
-        diffuseColor.rgb += vec3(.006,.008,.004)*pasture*(flightGrain-.35);`);
+        float pasture=smoothstep(.021,.082,fieldColor.g-fieldColor.r);
+        fieldColor*= (.87+.22*flightGrain+.10*grassGrain);
+        fieldColor += vec3(.010,.012,.006)*pasture*(flightGrain-.35);
+
+        // Past the illustrated fields the same mesh continues under the streamed city.
+        // World-space woodland and haze avoid stretching the atlas edge into the horizon.
+        float outside=smoothstep(.91,1.12,max(abs(ratio.x),abs(ratio.y)));
+        if(outside>.001){
+          float county=countryCover(p*.0014);
+          float patch=countryCover(p*.0078+22.31);
+          float woods=smoothstep(.42,.63,county*.77+patch*.23);
+          vec3 distant=mix(vec3(.132,.180,.075),vec3(.035,.071,.033),woods);
+          distant*=.86+.25*patch;
+          fieldColor=mix(fieldColor,distant,outside);
+        }
+        diffuseColor.rgb*=fieldColor;`);
   };
   return material;
 }
@@ -135,14 +152,18 @@ export function buildArcadeAirfieldLandscape(x:number,z:number,ground:number,apr
   archiveBounds:readonly Bounds[]=[]){
   const group=new Group();
   group.name='Original arcade airfield countryside';
+  const horizon=9000;
   const fringe=archiveBounds.map(bounds=>({area:footprint(bounds),floor:bounds[1]-.9}))
-    .filter(({area})=>edgeOf(x,z,area)<Math.hypot(extent.x,extent.z)+320);
+    .filter(({area})=>edgeOf(x,z,area)<horizon*Math.SQRT2+320);
   const height=(gx:number,gz:number)=>{
     const dx=gx-x,dz=gz-z, edge=edgeOf(gx,gz,apron);
     const ridge=Math.sin(dx*.0031+Math.sin(dz*.00248)*1.41)*Math.cos(dz*.00315);
     const swell=Math.cos(dx*.00161-dz*.00223+.6)*.68+Math.sin(dz*.0048+dx*.0028)*.32;
     const creek=(1-feather(17,152,Math.abs(dx-creekAt(dz))))*8.6;
-    const y=ground-.082+feather(32,350,edge)*(7.8+ridge*15.7+swell*10.7-creek);
+    const distance=Math.max(Math.abs(dx)/extent.x,Math.abs(dz)/extent.z);
+    const far=feather(.91,1.5,distance);
+    const horizonRidges=29*fieldNoise(dx,dz,900)+14*fieldNoise(dx+2580,dz-225,340)-27;
+    const y=ground-.082+feather(32,350,edge)*(7.8+ridge*15.7+swell*10.7-creek)*(1-far)+far*horizonRidges;
     let level=y;
     for(const {area,floor} of fringe){
       const clearance=edgeOf(gx,gz,area);
@@ -154,9 +175,14 @@ export function buildArcadeAirfieldLandscape(x:number,z:number,ground:number,apr
   const inArchive=(gx:number,gz:number,guard=0)=>fringe.some(({area})=>edgeOf(gx,gz,area)<=guard);
 
   const positions:number[]=[],uv:number[]=[],indices:number[]=[];
-  const cells=72,stepX=extent.x*2/cells,stepZ=extent.z*2/cells;
+  const interior=64,outer=4,cells=interior+outer*2;
+  const offset=(index:number,span:number)=>{
+    if(index<outer)return -span-(horizon-span)*((outer-index)/outer)**1.7;
+    if(index>outer+interior)return span+(horizon-span)*((index-outer-interior)/outer)**1.7;
+    return -span+(index-outer)*(2*span/interior);
+  };
   for(let row=0;row<=cells;row++)for(let col=0;col<=cells;col++){
-    const gx=x-extent.x+col*stepX,gz=z-extent.z+row*stepZ;
+    const gx=x+offset(col,extent.x),gz=z+offset(row,extent.z);
     positions.push(gx,height(gx,gz),gz);
     uv.push(col/cells,row/cells);
   }
@@ -167,8 +193,8 @@ export function buildArcadeAirfieldLandscape(x:number,z:number,ground:number,apr
   group.add(new Mesh(geometry(positions,indices,uv),prepareCountrysideTexture(group,x,z,apron)));
 
   const meshHeight=(gx:number,gz:number)=>{
-    const u=clamp((gx-x+extent.x)/(2*extent.x))*cells;
-    const v=clamp((gz-z+extent.z)/(2*extent.z))*cells;
+    const u=outer+clamp((gx-x+extent.x)/(2*extent.x))*interior;
+    const v=outer+clamp((gz-z+extent.z)/(2*extent.z))*interior;
     const row=Math.min(Math.floor(v),cells-1),col=Math.min(Math.floor(u),cells-1);
     const a=(row*(cells+1)+col)*3+1,b=a+(cells+1)*3,fx=u-col,fz=v-row;
     const ya=positions[a],yb=positions[b],yc=positions[a+3],yd=positions[b+3];

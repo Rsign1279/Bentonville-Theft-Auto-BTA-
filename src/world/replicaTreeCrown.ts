@@ -88,3 +88,40 @@ function generateSpecimen(species: number): WoodlandSpecimen {
 }
 
 export const woodlandSpecimens = treeSpecies.map((_, index) => generateSpecimen(index));
+
+// Each tier describes the height, reach, fork height, foliage spread, and
+// count of the main scaffold limbs. Broadleaf species break into overlapping
+// crowns while cedar and pine retain separate skirts around a central leader.
+const scaffoldTiers: readonly (readonly (readonly [number, number, number, number, number])[])[] = [
+  [[.48,.80,.29,.27,4],[.62,.94,.38,.30,5],[.76,.84,.46,.28,5],[.91,.49,.62,.27,4]],
+  [[.49,.66,.28,.24,4],[.66,.81,.39,.27,5],[.83,.70,.50,.26,5],[.96,.40,.67,.24,4]],
+  [[.40,.80,.24,.25,4],[.54,.97,.31,.26,5],[.68,.84,.40,.25,5],[.82,.56,.49,.24,4]],
+  [[.25,.69,.21,.22,5],[.43,.60,.33,.21,5],[.60,.49,.47,.20,4],[.77,.34,.63,.17,4],[.95,.17,.76,.15,3]],
+  [[.57,.65,.47,.23,5],[.69,.77,.56,.25,5],[.81,.63,.68,.23,5],[.95,.41,.77,.23,4]],
+];
+
+function scaffoldSpecimen(species: number): WoodlandSpecimen {
+  const rng = treeRandom(20539 + species * 1301), form = profiles[species];
+  const phase = rng() * tau, leanX = Math.cos(phase) * .15, leanZ = Math.sin(phase) * .15;
+  const crown: Bough[] = [];
+  for (const [tier, [level, reach, collar, spread, count]] of scaffoldTiers[species].entries()) {
+    for (let i = 0; i < count; i++) {
+      const azimuth = phase + tier * goldenAngle * .75 + i * tau / count + (rng() - .5) * .48;
+      const radius = reach * (.83 + .25 * rng() + .13 * Math.cos(azimuth - phase));
+      const y = level + (rng() - .5) * (species >= 3 ? .053 : .092);
+      const lobe = spread * (.91 + rng() * .18);
+      crown.push({x: Math.cos(azimuth) * radius + leanX * y, y,
+        z: Math.sin(azimuth) * radius + leanZ * y, spread: lobe,
+        depth: lobe * (species === 2 ? .37 : species >= 3 ? .42 : .62), azimuth,
+        collar: collar + (rng() - .5) * .04});
+    }
+  }
+  for (const [i, [height, radius]] of [[.47,.26],[.64,.34],[.82,.25],[.96,.12]].entries()) {
+    const azimuth = phase + i * goldenAngle, y = Math.min(height, form.height);
+    crown.push({x: leanX * y + Math.cos(azimuth) * radius, y,
+      z: leanZ * y + Math.sin(azimuth) * radius, spread: .24, depth: .14, azimuth, collar: y - .17});
+  }
+  return {form, crown, leanX, leanZ};
+}
+
+export const woodlandScaffolds = treeSpecies.map((_, index) => scaffoldSpecimen(index));

@@ -333,22 +333,43 @@ export function finishRoofProgram(shader:WebGLProgramParametersWithUniforms,far:
       }
       diffuseColor.rgb = mix(diffuseColor.rgb,roofColor,roofMask*${far?'1.0':'.93'});
     }
-    ${far?`if (upward < .25) {
+    ${far?`if (upward < .25 && vReplicaRoofProfile.x > .001) {
       vec3 wallDirection = normalize(roofFace);
       vec2 localWall = vReplicaMassingPosition.xz - vReplicaRoofFinish.xy;
       float frontage = abs(wallDirection.x)>abs(wallDirection.z)?localWall.y:localWall.x;
       float blockStyle = vReplicaRoofProfile.x;
-      vec2 facadeAxis = vec2(frontage / (3.45 + .55*blockStyle),vReplicaMassingPosition.y / (3.05 + .42*blockStyle));
+      float skin=fract(blockStyle*23.72);
+      float ribbons=step(.70,skin);
+      float brick=1.0-step(.35,skin);
+      float clerestory=step(.35,skin)*(1.0-step(.51,skin));
+      float pitch=mix(2.74 + .86*blockStyle,4.12 + blockStyle*.53,clerestory);
+      vec2 facadeAxis = vec2(frontage / pitch,vReplicaMassingPosition.y / (3.12 + .48*blockStyle));
       vec2 facadeFootprint = fwidth(facadeAxis);
-      vec2 bay = abs(fract(facadeAxis)-vec2(.5,.48));
-      vec2 window = 1.0-smoothstep(vec2(.18,.23),vec2(.26,.27)+facadeFootprint*.35,bay);
-      float pane = window.x * window.y * (1.0-smoothstep(.16,.54,max(facadeFootprint.x,facadeFootprint.y)));
+      vec2 localBay = fract(facadeAxis);
+      vec2 bay = abs(localBay-vec2(.5,mix(.48,.61,clerestory)));
+      vec2 extent=vec2(mix(mix(.24,.17,brick),.393,ribbons),mix(mix(.251,.175,clerestory),.28,ribbons));
+      vec2 window = 1.0-smoothstep(extent-.037,extent+.017+facadeFootprint*.39,bay);
+      float pane = window.x * window.y * (1.0-smoothstep(.16,.57,max(facadeFootprint.x,facadeFootprint.y)));
       float tint = replicaRoofHash(floor(facadeAxis)+vec2(blockStyle*89.0,0.0));
-      float head = replicaRoofSeam(facadeAxis.y+.29,.045,facadeFootprint.y);
-      vec3 shadedGlass=mix(vec3(.055,.073,.089),vec3(.137,.183,.211),tint);
-      float facadeStrength = 1.0-smoothstep(.20,.64,normalize(cameraPosition-vReplicaMassingPosition).y);
-      diffuseColor.rgb = mix(diffuseColor.rgb,shadedGlass,pane*(.42+.37*facadeStrength));
-      diffuseColor.rgb *= 1.0-head*.15;
+      float head = replicaRoofSeam(facadeAxis.y+.29,.040,facadeFootprint.y);
+      float engagedPier=replicaRoofSeam(facadeAxis.x/3.0+.5,.022,facadeFootprint.x/3.0);
+      float ribbonBand=replicaRoofSeam(facadeAxis.y-.38,.082,facadeFootprint.y);
+      vec3 view=normalize(cameraPosition-vReplicaMassingPosition);
+      vec3 mirror=reflect(-view,wallDirection);
+      float air=smoothstep(-.54,.44,mirror.y);
+      vec3 shadedGlass=mix(vec3(.058,.073,.068),vec3(.201,.281,.320),air);
+      shadedGlass*=.86+.26*tint;
+      vec3 warmBrick = mix(vec3(.209,.121,.082),vec3(.365,.218,.140),blockStyle);
+      vec3 cladding = mix(vec3(.279,.258,.222),vec3(.366,.381,.362),skin);
+      vec3 walls = mix(cladding,warmBrick,brick*.94);
+      float siding = replicaRoofSeam(facadeAxis.y*4.6,.024,facadeFootprint.y*4.6)*clerestory;
+      diffuseColor.rgb = mix(diffuseColor.rgb,walls,(.54+brick*.21))*(.94+.12*tint-.12*siding);
+      float mullion=replicaRoofSeam(facadeAxis.x,.022,facadeFootprint.x);
+      shadedGlass=mix(shadedGlass,vec3(.083,.090,.089),mullion*.54);
+      float facadeStrength = 1.0-smoothstep(.20,.64,view.y);
+      diffuseColor.rgb = mix(diffuseColor.rgb,shadedGlass,pane*(.66+.26*facadeStrength));
+      diffuseColor.rgb = mix(diffuseColor.rgb,diffuseColor.rgb*.61+vec3(.108,.100,.088),engagedPier*.66);
+      diffuseColor.rgb *= 1.0-head*(.13+.15*brick)-ribbonBand*ribbons*.15;
     }`:''}`).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
     roughnessFactor = mix(roughnessFactor,roofRoughness,roofMask);`)
     .replace('#include <metalnessmap_fragment>',`#include <metalnessmap_fragment>
@@ -466,8 +487,10 @@ export function showRoofEquipment(scene:Group, enabled:boolean, roofs:readonly R
     if(prior>=4)continue;
     rooftopsPerBlock.set(block,prior+1);
     const {edges,points,seed,faces}=roof;
-    const coping=roof.finish===3?0x8f8d7b:roof.finish===4?0x706964:0x444c4e;
-    const height=.30+.59*seed;
+    const identity=frac(seed*17.51);
+    const coping=roof.preserve?0x8f8d7b:identity<.26?0x987364:identity<.58?0x575b5b:identity<.78?0xa2977f:0x64797d;
+    const metalCap=roof.preserve?0xc6c4b3:identity<.26?0xb8a188:identity<.58?0x848f91:identity<.78?0xb8ad94:0x9cadad;
+    const height=roof.preserve?.30+.59*seed:identity<.26?.85+.15*seed:identity<.58?.40+.39*seed:.58+.31*seed;
     // Use the triangle's interior side so the cap follows the footprint without protruding.
     for(const {a,b,inside,length} of edges){
       if(length<.95||boxes.length+2>=boxBudget)continue;
@@ -479,8 +502,12 @@ export function showRoofEquipment(scene:Group, enabled:boolean, roofs:readonly R
       const side=Math.sign(dx*(r.z-p.z)-dz*(r.x-p.x));
       const x=(p.x+q.x)*.5-dz*inverse*side*.17,z=(p.z+q.z)*.5+dx*inverse*side*.17;
       const angle=Math.atan2(dz,dx),y=(p.y+q.y)*.5;
-      boxes.push({x,y:y+height*.49,z,width:width+.10,height,depth:.30,angle,color:coping,rise},
-        {x,y:y+height,z,width:width+.20,height:.13,depth:.42,angle,color:roof.finish===3?0xc6c4b3:0x969b93,rise});
+      const masonry=identity<.26&&!roof.preserve;
+      boxes.push({x,y:y+height*.46,z,width:width+.04,height:height*.94,depth:masonry?.35:.26,angle,color:coping,rise},
+        {x,y:y+height,z,width:width+.10,height:masonry?.18:.10,depth:masonry?.48:.36,angle,color:metalCap,rise});
+      if(masonry&&width>6&&boxes.length<boxBudget-3){
+        boxes.push({x,y:y+height*.63,z,width:width+.065,height:.112,depth:.40,angle,color:metalCap,rise});
+      }
     }
     let installed=0;
     for(const face of [...faces].sort((a,b)=>b.area-a.area)){

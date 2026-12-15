@@ -220,6 +220,35 @@ test('higher software quality replaces Crystal shrub proxies in place with one b
   assert.deepEqual(unpackPosition(compact,0),[x,y,z]);
 });
 
+test('detailed tree and ground sprays share bounded pools and leave surveyed trunks in place',()=>{
+  const locations=Array.from({length:19},(_,i)=>[i*2.1,40,6]);
+  locations.push([115,40,2]);
+  const {scene}=grove('Forest white oak',locations);
+  const foliage=clusterReplicaFoliage(scene,{natural:true,software:true,detailed:true});
+  updateReplicaFoliage(foliage,0,40,0,3,undefined,240,2);
+  const crossed=visible(scene).filter(mesh=>mesh.name.endsWith('crossed'));
+  const ground=crossed.find(mesh=>triangleCount(mesh)===4), middle=crossed.find(mesh=>mesh!==ground);
+  assert.ok(middle && triangleCount(middle)<=160,'one branched middle-distance canopy draw');
+  assert.ok(Array.from({length:middle.count},(_,i)=>unpackPosition(middle,i)).some(p=>p[0]===115&&p[2]===2));
+  const styles=ground.geometry.getAttribute('plantSpecies');
+  assert.ok(ground.count<=96);
+  assert.deepEqual([...new Set(Array.from({length:ground.count},(_,i)=>styles.getX(i)))].sort(),[5,6,7]);
+  const shader={uniforms:{},vertexShader:ShaderLib.lambert.vertexShader,fragmentShader:ShaderLib.lambert.fragmentShader};
+  ground.material.onBeforeCompile(shader);
+  const {width,data}=shader.uniforms.replicaOpenLeaves.value.image;
+  const cell=width/8;
+  assert.ok(Array.from({length:cell},(_,y)=>data.subarray(((cell+y)*width+cell*7)*4,((cell+y)*width+cell*8)*4))
+    .some(row=>row.some((value,index)=>index%4===3&&value>90)), 'fern stamps sample a painted atlas cell');
+  for(let i=0;i<ground.count;i++){
+    const [x,y,z]=unpackPosition(ground,i);
+    assert.equal(y,40);
+    assert.ok(locations.some(([trunkX,,trunkZ])=>Math.hypot(trunkX-x,trunkZ-z)<1.4));
+  }
+  setReplicaFoliageDetail(foliage,false);
+  updateReplicaFoliage(foliage,0,40,0,0,undefined,240,2);
+  assert.equal(visible(scene).filter(mesh=>mesh.name.endsWith('crossed')).length,1);
+});
+
 test('full native crowns retain actual alpha openings and a matching shadow mask',()=>{
   const compact=replicaTreeAtlas(), open=replicaOpenTreeAtlas();
   const coverage=(atlas,cell)=>{

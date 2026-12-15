@@ -1,5 +1,5 @@
 import {
-  BoxGeometry, Color, Euler, Group, InstancedMesh, Matrix4, MeshStandardMaterial, Vector3,
+  BoxGeometry, Color, Euler, Group, InstancedMesh, Matrix4, MeshStandardMaterial, Vector2, Vector3,
 } from 'three';
 import type { SolidWorld } from './solidWorld';
 import { reserveStands } from './replicaAirfieldParked';
@@ -21,13 +21,14 @@ export const airsideBuildings: readonly AirsideBay[] = [
   { x:165, z:-83, width:32, depth:22, height:5.5, color:0xb6aca0 },
 ];
 
-function apronWeathering(material:MeshStandardMaterial){
-  material.customProgramCacheKey=()=> 'replica-airfield-service-pavement-v2';
+function apronWeathering(material:MeshStandardMaterial,x:number,z:number){
+  material.customProgramCacheKey=()=> 'replica-airfield-service-pavement-v3';
   material.onBeforeCompile=shader=>{
+    shader.uniforms.xnaApronOrigin={value:new Vector2(x,z)};
     shader.vertexShader=shader.vertexShader
-      .replace('#include <common>','#include <common>\nvarying vec2 vXnaPavement;')
+      .replace('#include <common>','#include <common>\nuniform vec2 xnaApronOrigin;\nvarying vec2 vXnaPavement;')
       .replace('#include <project_vertex>',`#include <project_vertex>
-        vXnaPavement=(modelMatrix*instanceMatrix*vec4(transformed,1.0)).xz;`);
+        vXnaPavement=(modelMatrix*instanceMatrix*vec4(transformed,1.0)).xz-xnaApronOrigin;`);
     shader.fragmentShader=shader.fragmentShader
       .replace('#include <common>',`#include <common>
         varying vec2 vXnaPavement;
@@ -39,13 +40,44 @@ function apronWeathering(material:MeshStandardMaterial){
       .replace('#include <map_fragment>',`#include <map_fragment>
         vec2 p=vXnaPavement;
         float pixel=max(fwidth(p.x),fwidth(p.y));
-        float aggregate=mix(.5,xnaGrain(floor(p*6.0)),1.0-smoothstep(.09,.44,pixel));
-        vec2 cell=floor(p/vec2(6.8,9.6));
-        vec2 center=vec2(xnaGrain(cell),xnaGrain(cell.yx+31.0))*.42+.29;
-        vec2 stain=(fract(p/vec2(6.8,9.6))-center)*vec2(1.8,3.1);
-        float oil=(1.0-smoothstep(.13,.51,length(stain)))*smoothstep(.36,.94,xnaGrain(cell+13.0));
-        float old=.5+.27*cos(p.x*.119+p.y*.057)+.18*cos(p.x*.081-p.y*.094);
-        diffuseColor.rgb*= (.80+.22*old+.17*aggregate)*(1.0-oil*.33);`);
+        float aggregate=mix(.5,xnaGrain(floor(p*5.6)),1.0-smoothstep(.09,.52,pixel));
+        vec2 joints=(p+vec2(1.4,3.1))/vec2(6.2,7.5);
+        vec2 cell=floor(joints),local=fract(joints);
+        float replacement=xnaGrain(cell+13.7);
+        vec2 edges=min(local,1.0-local)*vec2(6.2,7.5);
+        float grout=1.0-smoothstep(.039,.105+pixel*.43,min(edges.x,edges.y));
+        float hardstand=smoothstep(79.0,86.0,p.x)*(smoothstep(18.0,20.0,p.y)*(1.-smoothstep(63.0,67.0,p.y))+
+          smoothstep(-94.0,-91.0,p.y)*(1.-smoothstep(-65.0,-61.0,p.y)));
+        float skid=sin((p.x-.73*p.y)*.81+.39*cos(p.y*.32));
+        float abrasion=smoothstep(.49,.97,skid)*(.36+.64*xnaGrain(floor(p*vec2(.12,.25))));
+        vec2 drip=(local-vec2(.2+.60*replacement,.36))*vec2(1.8,3.1);
+        float oil=(1.-smoothstep(.11,.40,length(drip)))*smoothstep(.72,.94,replacement);
+        float old=.47+.24*cos(p.x*.119+p.y*.057)+.18*cos(p.x*.081-p.y*.094);
+        diffuseColor.rgb*= (.80+.21*old+.17*aggregate)*(1.0-oil*.26);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.225,.227,.203)*(.78+.32*replacement)*(1.-grout*.32)*(1.-abrasion*.19-oil*.21),hardstand);`);
+  };
+}
+
+function roofSeams(material:MeshStandardMaterial,x:number,level:number,z:number){
+  material.customProgramCacheKey=()=> 'replica-airfield-standing-seam-roof-v1';
+  material.onBeforeCompile=shader=>{
+    shader.uniforms.airfieldMetalOrigin={value:new Vector3(x,level,z)};
+    shader.vertexShader=shader.vertexShader
+      .replace('#include <common>','#include <common>\nuniform vec3 airfieldMetalOrigin;\nvarying vec3 vAirfieldMetal;')
+      .replace('#include <project_vertex>',`#include <project_vertex>
+        vAirfieldMetal=(modelMatrix*instanceMatrix*vec4(transformed,1.0)).xyz-airfieldMetalOrigin;`);
+    shader.fragmentShader=shader.fragmentShader
+      .replace('#include <common>','#include <common>\nvarying vec3 vAirfieldMetal;')
+      .replace('#include <map_fragment>',`#include <map_fragment>
+        vec3 p=vAirfieldMetal;
+        if(p.y>7.7 && abs(p.x-91.0)<25.2 && abs(p.z-86.45)<9.3){
+          float rib=abs(fract((p.x-91.0)/2.9+.5)-.5)*2.9;
+          float pixel=max(.015,fwidth(p.x));
+          float seam=(1.0-smoothstep(.042,.14+pixel,rib))*min(1.,.14/pixel);
+          float panel=fract(floor((p.x-91.0)/2.9+.5)*.618+7.71);
+          float runoff=sin(p.z*.56)*.047+cos(p.z*.18)*.037;
+          diffuseColor.rgb*=.94+.11*panel+runoff-seam*.31;
+        }`);
   };
 }
 
@@ -81,10 +113,11 @@ export function buildReplicaAirfieldDetail(solids: SolidWorld, x: number, level:
     for (const sign of [-1,1]) {
       place(metal,bx,height+.36,bz+sign*(depth*.5-.08),width+.48,.30,.24,0xaab3ad);
     }
-    for (let panel = 0; panel < 3; panel++) {
-      const offset = (panel-1) * width * .24;
-      place(metal,bx+offset,roof+.28,bz+1.6,width*.14,.46,3.6,0x9c9d8c);
-      place(metal,bx+offset,roof+.54,bz+1.6,width*.14,.07,3.7,0xaaa99e);
+    const equipmentPads=i===0?[-28,28]:[-width*.23,0,width*.23];
+    const equipmentWidth=i===0?4.3:width*.14;
+    for (const offset of equipmentPads) {
+      place(metal,bx+offset,roof+.28,bz+1.6,equipmentWidth,.46,3.6,0x9c9d8c);
+      place(metal,bx+offset,roof+.54,bz+1.6,equipmentWidth,.07,3.7,0xaaa99e);
       for (let vent = -1; vent <= 1; vent++)
         place(metal,bx+offset+vent*.64,roof+.59,bz+1.5,.28,.04,2.8,0x52615b);
     }
@@ -113,10 +146,34 @@ export function buildReplicaAirfieldDetail(solids: SolidWorld, x: number, level:
         solids.boxAt(x+px,level+2.29,z+canopy-2.08,.35,4.58,.35);
         place(structure,px,2.29,canopy-2.08,.35,4.58,.35,0xc2bda8);
       }
-      // The landside terminal is glazed to the parking apron, with a raised
-      // clerestory and a long layered canopy visible from the southwest.
-      solid(structure,bx-5,height+.86,bz-1,width*.54,1.36,depth*.44,0x919b94);
-      solid(metal,bx-5,height+1.64,bz-1,width*.57,.22,depth*.50,0xa5a8a0);
+      // The terminal hall rises from behind the low eaves. Folded standing-seam
+      // roof panels and a north clerestory break the skyline of the service wing.
+      const pavilionWidth=49,roofSpan=18.4,roofZ=bz-1.55;
+      const rail=(offset:number)=>height+.80+2.66*(1-(offset/(roofSpan*.5))**2);
+      solid(structure,bx, height+.78,roofZ,pavilionWidth,1.36,roofSpan-.33,0x9da8a1);
+      for(const side of [-1,1]) {
+        const edge=roofZ+side*(roofSpan*.5-.16);
+        for(let bay=0;bay<11;bay++){
+          const px=bx-pavilionWidth*.5+(bay+.5)*pavilionWidth/11;
+          place(windows,px,height+.82,edge,pavilionWidth/11-.15,.83,.095,0x557780);
+          place(metal,px-pavilionWidth/22,height+.90,edge+side*.07,.115,1.11,.16,0xc4c8ba);
+        }
+      }
+      for(let panel=0;panel<10;panel++){
+        const a=(panel/10-.5)*roofSpan,b=((panel+1)/10-.5)*roofSpan;
+        const ay=rail(a),by=rail(b),py=(ay+by)*.5,pz=roofZ+(a+b)*.5;
+        const slope=-Math.atan2(by-ay,b-a), span=Math.hypot(by-ay,b-a)+.045;
+        solid(metal,bx,py,pz,pavilionWidth+.95,.23,span,panel%3===0?0x819093:0x708084,0,slope);
+        if(panel===4||panel===5){
+          for(const dx of [-16.7,-8.3,0,8.3,16.7]){
+            place(metal,bx+dx,py+.222,pz,6.82,.18,span*.75,0xa4adac,0,slope);
+            place(windows,bx+dx,py+.33,pz,6.55,.083,span*.63,0x5d7888,0,slope);
+          }
+        }
+      }
+      for(const side of [-1,1]){
+        place(metal,bx+side*pavilionWidth*.51,height+.50,roofZ+roofSpan*.5-.46,.31,1.68,.36,0x9ea8a0);
+      }
       for(let n=0;n<=13;n++){
         const px=bx-29+n*4.45;
         if(n<13){
@@ -146,8 +203,6 @@ export function buildReplicaAirfieldDetail(solids: SolidWorld, x: number, level:
       }
     } else {
       place(metal,bx,2.02,front-.10,width*.64,3.85,.12,0x7c8b89);
-      for(let slat=1;slat<=7;slat++)
-        place(metal,bx,.47+slat*.46,front-.17,width*.64,.045,.035,0xaeb5ad);
       // Deep ribbed roof skins and a recessed hangar door with a visible head beam.
       const ridgeHeight=i===2?1.24:1.58;
       for(const sign of [-1,1]){
@@ -185,15 +240,9 @@ export function buildReplicaAirfieldDetail(solids: SolidWorld, x: number, level:
     }
   }
   for(const end of [-1,1]){
-    for(let band=-3;band<=3;band++)
-      place(paint,end*185,.06,-39+band*3.25,8.2,.012,.67,0xdfdac6);
     place(surface,end*168,.037,-39,35,.014,25,0x333735);
     for(let trace=-2;trace<=2;trace++)
       place(surface,end*141,.048,-39+trace*1.46,50+trace*4,.011,.42,0x343935);
-  }
-  for(let n=0;n<21;n++){
-    const px=200-n*8.3;
-    place(paint,px,.066,11+Math.sin(n*.20)*4.9,5,.012,.145,0xc6a55d,Math.cos(n*.20)*.13);
   }
   for(const lamp of [77,125,181]){
     solids.boxAt(x+lamp,level+3.9,z+110,.27,7.8,.27);
@@ -318,7 +367,8 @@ export function buildReplicaAirfieldDetail(solids: SolidWorld, x: number, level:
     // pulls pavement in front of aircraft at steep flyover angles.
     const material = new MeshStandardMaterial({roughness,metalness,polygonOffset:depth!==0,
       polygonOffsetUnits:depth});
-    if(parts===surface) apronWeathering(material);
+    if(parts===surface) apronWeathering(material,x,z);
+    if(parts===metal) roofSeams(material,x,level,z);
     const mesh = new InstancedMesh(geometry,material,parts.length);
     mesh.name = label;
     parts.forEach((part,i)=>{

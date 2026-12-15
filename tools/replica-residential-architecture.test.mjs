@@ -49,6 +49,8 @@ test('different rich homes batch their original cladding and collidable eaves an
   const shader={vertexShader:ShaderLib.standard.vertexShader,fragmentShader:ShaderLib.standard.fragmentShader};
   facade.material.onBeforeCompile(shader,{});
   assert.match(shader.fragmentShader,/textureGrad\(map,houseTile/);
+  assert.match(shader.fragmentShader,/houseReliefWeight/);
+  assert.match(shader.fragmentShader,/dFdx\(houseRelief\)/);
   setResidentialDetail(tile,false);
   assert.equal(facade.parent.visible,false);
   setResidentialDetail(tile,true);
@@ -77,6 +79,9 @@ test('the casings project in front of glass and the opening has no cladding acro
   const frame=facade.geometry.attributes.position;
   const projection=(i,attribute)=>sample.fromBufferAttribute(attribute,i).sub(middle).dot(outward);
   assert.ok(Array.from({length:frame.count},(_,i)=>projection(i,frame)).some(depth=>depth>.13));
+  const sill=Math.min(...Array.from({length:4},(_,i)=>position.getY(i)));
+  assert.ok(Array.from({length:frame.count},(_,i)=>i).some(i=>
+    Math.abs(frame.getY(i)-sill+.012)<1e-4&&projection(i,frame)>.20),'the new sill physically projects beyond the recessed glass');
   assert.ok(Math.abs(ray.intersectObject(windows)[0].distance-1)<1e-5,'glass is hit at the registered aperture');
   const across=sample.fromBufferAttribute(position,1).sub(new Vector3().fromBufferAttribute(position,0));
   ray.ray.origin.addScaledVector(across,.26).add(new Vector3(0,.14,0));

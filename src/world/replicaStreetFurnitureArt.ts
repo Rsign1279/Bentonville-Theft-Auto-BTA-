@@ -7,7 +7,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 export const replicaDressingKinds = [
   'lamp', 'sign', 'hydrant', 'bench', 'bin', 'pole', 'mailbox', 'fence', 'planter', 'bicycle',
   'verge', 'shrub', 'flowerpot', 'bollard', 'trailboard', 'marketbed', 'stonePlanter', 'hedge', 'bikeStand',
-  'streetTree', 'utilityBox', 'yardBed',
+  'streetTree', 'utilityBox', 'yardBed', 'cafeSet', 'marketStall', 'cycleShelter', 'patioPlanter', 'yardScreen',
 ] as const
 export type DressingKind = typeof replicaDressingKinds[number]
 export type DressingSize = readonly [width:number, depth:number, height:number]
@@ -18,6 +18,8 @@ export const replicaDressingSizes: Readonly<Record<DressingKind, DressingSize>> 
   flowerpot: [.64,.66,.67], bollard: [.24,.24,.84], trailboard: [1.54,.47,1.96], marketbed:[3.23,1.22,.7],
   stonePlanter: [2.86,1.53,.53], hedge: [2.28,.94,.72], bikeStand: [1.92,1.35,1.06],
   streetTree: [1.5,1.5,5.2], utilityBox: [.9,.62,1.18], yardBed:[4.3,1.58,.82],
+  cafeSet:[2.75,2.48,2.63], marketStall:[2.87,2.12,2.70], cycleShelter:[3.65,1.88,2.47],
+  patioPlanter:[3.18,1.18,.97], yardScreen:[3.46,.51,1.07],
 }
 
 const dark = 0x2e3535, gray = 0x6b746f, metal = 0xa2a398, timber = 0x81634b
@@ -372,9 +374,10 @@ function stonePlanter(p:ShapeParts){
     const a=i*2.399,x=1.11*Math.cos(a)*Math.sqrt(i/8),z=.49*Math.sin(a)*Math.sqrt(i/8);
     const y=.52+.22*Math.sin(i*1.45)**2;
     p.bar([x,.253,z],[x+.06,y,z+.02],.012,0x4f6239,4);
-    p.bulb(x,.39,z,.28,.25,.22,leaves[i%leaves.length],6,4);
-    for(let leaf=0;leaf<3;leaf++){
-      blade(p,x,.37,z,leaf*2.09+a,.085,.057,.167,leaves[(i+leaf+1)%leaves.length]);
+    for(let leaf=0;leaf<8;leaf++){
+      const angle=a+leaf*2.399,reach=.026+(leaf%3)*.021;
+      blade(p,x+Math.cos(angle)*reach,.29+(leaf%4)*.053,z+Math.sin(angle)*reach,angle,
+        .075+.048*Math.sin(angle)**2,.031+.013*(leaf%2),.14+.028*(leaf%3),leaves[(i+leaf+1)%leaves.length]);
     }
     for(let k=0;k<6;k++){
       const angle=k*Math.PI/3+a;
@@ -467,9 +470,155 @@ function utilityBox(p:ShapeParts){
   p.box(0,.99,.215,.12,.04,.012,0x9aa296)
 }
 
+function canvas(p:ShapeParts, points:readonly (readonly [number,number,number])[],color:number){
+  const g=new BufferGeometry()
+  const n=points.length,indices:number[]=[]
+  for(let i=1;i+1<n;i++)indices.push(0,i,i+1,n,n+i+1,n+i)
+  g.setAttribute('position',new Float32BufferAttribute([...points,...points].flat(),3))
+  g.setAttribute('uv',new Float32BufferAttribute(new Float32Array(n*4),2))
+  g.setIndex(indices)
+  g.computeVertexNormals()
+  p.put(g,color)
+}
+
+function cafeSet(p:ShapeParts){
+  const warm=0xb79b7d, iron=0x37413c, teak=0x866c50
+  p.drum(0,.041,0,.25,.23,.082,0x6e6252)
+  p.drum(0,1.19,0,.022,.019,2.36,iron,6)
+  p.drum(0,.727,0,.51,.51,.055,teak,12)
+  p.drum(0,.754,0,.492,.492,.009,0xa18967,12)
+  for(let i=0;i<8;i++){
+    const a=i*Math.PI/4,b=a+Math.PI/4
+    const edge=(θ:number,y:number,r:number): [number,number,number]=>[Math.cos(θ)*r,y,Math.sin(θ)*r]
+    const cloth=i%2?0xcfc0a1:warm
+    canvas(p,[[0,2.595,0],edge(a,2.48,.44),edge(a,2.18,1.24),edge(b,2.18,1.24),edge(b,2.48,.44)],cloth)
+    canvas(p,[edge(a,2.18,1.24),edge(a,2.095,1.24),edge(b,2.095,1.24),edge(b,2.18,1.24)],cloth)
+    p.bar([0,2.48,0],edge(a,2.177,1.24),.008,0x61604d,4)
+  }
+  p.drum(0,2.612,0,.035,.023,.034,iron,6)
+  for(const side of [-1,1]){
+    const x=side*.93
+    for(const z of [-.18,.18]){
+      p.bar([x-side*.19,0,z],[x-side*.16,.45,z*.89],.015,iron,4)
+      p.bar([x+side*.19,0,z],[x+side*.17,.83,z*.94],.015,iron,4)
+      p.bar([x-side*.17,.44,z],[x+side*.17,.44,z],.017,iron,4)
+    }
+    for(let j=-1;j<=1;j++)p.box(x,.455,j*.117,.36,.025,.102,teak)
+    for(const y of [.63,.735,.82])p.box(x+side*.173,y,0,.028,.064,.35,teak)
+  }
+  p.drum(.236,.82,-.138,.036,.046,.117,0xe2d9c3,7)
+  p.drum(.236,.881,-.138,.044,.044,.009,0xf2ede0,7)
+  p.box(-.24,.782,.19,.13,.027,.146,0x46554c)
+}
+
+function marketStall(p:ShapeParts){
+  const frame=0x65513e, counter=0x7f6247
+  for(const x of [-1.29,1.29])for(const z of [-.89,.89]){
+    p.box(x,.047,z,.21,.093,.20,0x77736a)
+    p.box(x,1.061,z,.052,2.02,.058,frame)
+  }
+  for(const z of [-.89,.89])p.box(0,2.055,z,2.64,.067,.052,frame)
+  for(let i=0;i<8;i++){
+    const a=-1.43+i*.356,b=a+.356,cloth=i%2?0x9a7a64:0xe5cfaa
+    canvas(p,[[a,2.09,-1.05],[a,2.68,0],[b,2.68,0],[b,2.09,-1.05]],cloth)
+    canvas(p,[[a,2.68,0],[a,2.09,1.05],[b,2.09,1.05],[b,2.68,0]],cloth)
+    for(const side of [-1,1])canvas(p,[[a,2.09,side*1.05],[a,1.975,side*1.05],[b,1.975,side*1.05],[b,2.09,side*1.05]],cloth)
+  }
+  for(const x of [-1.1,1.1])p.box(x,.445,.46,.084,.88,.91,frame)
+  p.box(0,.903,.46,2.46,.091,.86,counter)
+  for(const [i,x] of [-.83,-.26,.32,.87].entries()){
+    p.box(x,.985,.43,.49,.102,.53,0x74563b)
+    p.box(x,1.064,.70,.51,.14,.022,counter)
+    p.box(x,1.064,.165,.51,.14,.022,counter)
+    for(const side of [-1,1])p.box(x+side*.245,1.057,.432,.025,.139,.51,counter)
+    const shades=[0x96704b,0xba8543,0x667242,0x8b5342]
+    for(let j=0;j<6;j++){
+      const a=j*2.399963+i,r=.064+j*.024
+      p.bulb(x+Math.sin(a)*r,1.075+(j%2)*.021,.417+Math.cos(a)*r,.122,.107,.115,shades[i],6,3)
+    }
+  }
+  // Retain open sides so the frames and crates stay legible from the road.
+  for(let i=0;i<8;i++)p.box(0,.205+i*.077,.87,2.29,.065,.048,i%2?0x776248:0x896d51)
+  p.box(-.69,.29,-.62,.71,.37,.50,0x88725a)
+  p.box(-.69,.492,-.62,.72,.047,.49,counter)
+}
+
+function cycleShelter(p:ShapeParts){
+  const frame=0x49534d, rubber=0x30312f, alloy=0x8e9490
+  for(const x of [-1.64,1.64])for(const z of [-.73,.73]){
+    const y=2.14+(z>.0?.2:0)
+    p.box(x,.042,z,.16,.081,.18,0x77786c)
+    p.box(x,y*.5,z,.064,y,.068,frame)
+  }
+  for(let j=0;j<5;j++){
+    const x=-1.44+.72*j
+    p.put(new BoxGeometry(.716,.034,1.88).rotateX(-.126).translate(x,2.25,0),j%2?0xa5aaa0:0x949e93)
+    p.put(new BoxGeometry(.028,.053,1.86).rotateX(-.126).translate(x-.38,2.266,0),0x535e56)
+  }
+  p.bar([-1.66,1.28,.725],[1.66,1.28,.725],.022,frame,5)
+  for(const [i,x] of [-1.09,.14,1.30].entries()){
+    const z=i%2?.02:-.04,c=[0x687d71,0x964c41,0x485c6d][i]
+    const r=.318
+    for(const q of [-.6,.60]){
+      p.put(new TorusGeometry(r,.021,3,12).rotateY(Math.PI/2).translate(x,.348,z+q),rubber)
+      p.put(new TorusGeometry(r-.031,.008,3,10).rotateY(Math.PI/2).translate(x,.348,z+q),alloy)
+      for(let j=0;j<3;j++){
+        const a=j*Math.PI*2/3+.33
+        p.bar([x,.348,z+q],[x,.348+Math.sin(a)*.279,z+q+Math.cos(a)*.279],.0035,alloy,3)
+      }
+    }
+    const hub=[x,.35,z+.6] as const, crank=[x,.337,z-.063] as const,
+      head=[x,.715,z+.389] as const, seat=[x,.714,z-.302] as const, back=[x,.35,z-.6] as const
+    for(const [a,b] of [[hub,head],[head,crank],[crank,seat],[seat,head],[seat,back],[back,crank]] as const)p.bar(a,b,.017,c,5)
+    p.bar(seat,[x,.794,z-.327],.013,alloy,4)
+    p.box(x,.801,z-.335,.127,.022,.178,rubber)
+    p.bar(head,[x,.887,z+.419],.012,alloy,4)
+    p.bar([x-.154,.887,z+.419],[x+.154,.887,z+.419],.013,rubber,4)
+    p.bar([x-.23,.09,z+.63],[x-.23,.54,z+.63],.022,frame)
+  }
+}
+
+function patioPlanter(p:ShapeParts){
+  const buff=0xaaa08b
+  p.box(0,.167,0,3.13,.329,1.13,0x827a68)
+  for(const side of [-1,1]){
+    p.box(0,.356,side*.49,3.15,.094,.147,buff)
+    p.box(side*1.5,.356,0,.16,.094,1.11,buff)
+  }
+  p.box(0,.304,0,2.88,.073,.83,0x58493a)
+  const hues=[0x4a6042,0x4f6960,0x696f54,0x526547]
+  for(let i=0;i<9;i++){
+    const x=-1.263+i*.318,z=Math.cos(i*2.31)*.12,scale=.55+(i%3)*.105
+    p.bulb(x,.44,z,scale*.54,scale*.32,scale*.6,hues[i%hues.length],6,3)
+    for(let j=0;j<9;j++){
+      const a=i*1.604+j*2.4,r=.03+(j%3)*.055
+      blade(p,x+Math.cos(a)*r,.366+(j%2)*.16,z+Math.sin(a)*r,a,.27+(i*j%5)*.034,.021,.16,hues[(i+j)%hues.length])
+    }
+    if(i%3===1)for(let j=0;j<3;j++){
+      const x1=x+.06*(j-1),z1=z+(j-1)*.064,h=.8+(j%2)*.066
+      p.bar([x1,.44,z1],[x1,h,z1],.004,0x66744e,4)
+      p.bulb(x1,h,z1,.046,.044,.045,i%2?0xc7ac88:0xa58194,5,3)
+    }
+  }
+}
+
+function yardScreen(p:ShapeParts){
+  const stone=0xa39784
+  p.box(0,.14,0,3.34,.28,.43,0x8b806f)
+  for(const side of [-1,1])p.box(side*1.53,.406,0,.36,.81,.42,stone)
+  for(const x of [-1.53,1.53])p.box(x,.827,0,.413,.059,.47,0xb6ab95)
+  p.box(0,.30,0,3.37,.056,.44,stone)
+  for(const y of [.47,.86])p.box(0,y,0,2.83,.063,.043,0x564e45)
+  for(let i=0;i<20;i++){
+    const x=-1.327+i*.14,y=.588+Math.sin(i*.8)*.017
+    p.box(x,y,.012,.076,.626,.038,i%3?0x7b6d5c:0x887666)
+    for(const top of [.47,.862])p.box(x,top,.033,.013,.011,.006,0x564f48)
+  }
+}
+
 const make:Readonly<Record<DressingKind,(parts:ShapeParts)=>void>> = {
   lamp,sign,hydrant,bench,bin,pole,mailbox,fence,planter,bicycle,verge,shrub,flowerpot,bollard,trailboard,marketbed,
-  stonePlanter,hedge,bikeStand,streetTree,utilityBox,yardBed,
+  stonePlanter,hedge,bikeStand,streetTree,utilityBox,yardBed,cafeSet,marketStall,cycleShelter,patioPlanter,yardScreen,
 }
 
 export function replicaFurnitureGeometry(kind:DressingKind){
