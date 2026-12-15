@@ -39,3 +39,31 @@ REPLICA_ONLINE_REUSE_LOCAL_WORKER=1 node tools/verify-replica-vehicle-theft.mjs
 ```
 
 For the second command, run the updated Worker on port 8849, and serve a production build configured with `VITE_ONLINE_URL=http://127.0.0.1:8849` on port 4760.
+
+## Regression checks
+
+| Area | Result |
+| --- | --- |
+| Replica parity A / B / S | 17 / 48 / 8 passed. These cover the default map, saves, street mechanics, protected places, swimming, basic flight and the online Town Shop. |
+| Spawn and Detour | 57 checks passed across 30 spawn, respawn, mission, save and invite cases. The Detour opening and campaign browser runs passed 15 and 17 checks. The anchor audit verified 55 grounded positions. |
+| Replica lobby and original map | 8 lobby, 15 ambient, 10 co-op and 6 lobby UI checks passed. The original-map online verifier passed 71 checks. |
+| World archive | Release integrity, 19,367 entrances, 233 surveyed parked vehicles and nine Side Jobs verified. Both high school interiors, the Community Center pool and lake swimming passed separate browser verifiers. |
+| Online service | 156 online tests passed. The local Worker passed 53 checks with 320 clients, then 23 limits and origin checks. |
+
+The parity runs used the theft runtime at `f46c4b6`. The original-map verifier and flight correction were tested at `e453836`. The lobby ownership race also passed at `b79749c`. [Coverage and verifier commands](REPLICA-PARITY.md#vehicle-theft-verification)
+
+## Matched Auto Low performance
+
+Runtime `19763a4` and Main `1f47130` ran the same 14 m sidewalk and 70 m driving routes on Chromium SwiftShader. Both used Auto Low at 384 × 216 internal resolution and 960 × 540 output, the same native spawn, zero rich asset requests and CPUs 0–3. Each run reports mean / p95 milliseconds. The last row pools frame intervals across all four pairs.
+
+| Paired run | Native on foot | Keyboard walk | Driving |
+| --- | ---: | ---: | ---: |
+| Round 1, Main first | 117.7 / 250.0 → 66.0 / 116.7 | 83.7 / 233.3 → 95.5 / 233.3 | 66.7 / 116.6 → 74.9 / 133.3 |
+| Round 1, branch first | 68.7 / 116.7 → 67.4 / 116.7 | 67.3 / 116.7 → 72.2 / 133.4 | 66.9 / 133.3 → 65.0 / 133.3 |
+| Round 2, Main first | 71.2 / 116.7 → 67.0 / 116.7 | 62.1 / 83.4 → 61.2 / 83.3 | 67.6 / 116.7 → 61.0 / 116.7 |
+| Round 2, branch first | 64.9 / 83.4 → 69.1 / 116.7 | 63.9 / 83.4 → 68.3 / 116.6 | 75.6 / 150.0 → 59.6 / 100.1 |
+| **All intervals** | 80.6 / 150.0 → 67.4 / 116.7 | 68.5 / 116.6 → 72.5 / 133.3 | 69.0 / 133.3 → 64.7 / 133.3 |
+
+Stationary mean and p95 improved. Driving mean improved and p95 held at 133.3 ms. Keyboard walking was 4.0 ms slower on mean and 16.7 ms slower at p95, so the full performance target remains open.
+
+The preceding runtime, `450c816`, had a 249.9 ms driving interval during a separate traced run. A 240.4 ms Chromium graphics-presentation event overlapped it, using 1.8 ms of thread CPU. The interval recorded zero instrumented WebGL uploads or shader compiles, and the near and far tiles remained the same throughout the route. The final branch keeps unchanged scenery indices in their existing GPU buffers and uploads only the parts that changed. This reduces writes as the player walks or drives without changing the view, detail distance, collision or resolution. The trace leaves the cause of the presentation wait unresolved. [All measured intervals, earlier trials and trace excerpts](../gallery/steal-anything/performance.json)
