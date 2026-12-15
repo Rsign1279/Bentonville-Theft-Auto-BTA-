@@ -221,7 +221,8 @@ export class BentonvilleStream {
   private bakedGltf?:Promise<GLTFLoader>;
   private bakedArtwork:boolean;
   private bakedPlan?:Promise<ReadonlyMap<BakedTownLayer,BakedTownIndex>>;
-  artworkRefresh=false;
+  private refreshArtwork=false;
+  get artworkRefresh(){return this.refreshArtwork;}
   private readonly near:number;
   private readonly far:number;
   private readonly margin:number;
@@ -270,7 +271,7 @@ export class BentonvilleStream {
   setBakedArtwork(enabled:boolean){
     if(enabled===this.bakedArtwork)return;
     this.bakedArtwork=enabled;
-    this.artworkRefresh=true;
+    this.refreshArtwork=true;
   }
 
   private loadBakedPlan(){
@@ -487,10 +488,10 @@ export class BentonvilleStream {
       lod==='near'?this.request(t.collision,t.sha256.collision,signal,t.bytes.collision):undefined,
       bakedStyle?this.readBakedArtwork(t,lod,signal):undefined,
     ]);
-    if(signal.aborted)return;
+    if(signal.aborted||bakedStyle!==this.bakedArtwork)return;
     const meshes=collision?decodeCollision(collision,t.ranges):undefined;
     const {scene,parser}=await this.gltf.parseAsync(bytes,'');
-    if(signal.aborted){ freeModel(scene); return; }
+    if(signal.aborted||bakedStyle!==this.bakedArtwork){ freeModel(scene); return; }
     const current:Resident={lod,scene,data,colliders:new Map(),bakedStyle};
     let retired:THREE.Group|undefined;
     let roofSurvey:readonly THREE.Mesh[]|undefined;
@@ -515,7 +516,7 @@ export class BentonvilleStream {
           if(!signal.aborted)console.warn(`Using archive visuals for ${t.id} ${file.layer}.`,error);
         }
       }
-      if(signal.aborted){if(retired)freeModel(retired,scene);freeModel(scene);return;}
+      if(signal.aborted||bakedStyle!==this.bakedArtwork){if(retired)freeModel(retired,scene);freeModel(scene);return;}
       if(bakedLayers.length)current.bakedLayers=bakedLayers;
       const fixtures=meshes?.get('fixtures');
       if(fixtures){
@@ -607,7 +608,7 @@ export class BentonvilleStream {
     if(this.closed || !Number.isFinite(x+z))throw Error('Invalid stream update');
     const revision=++this.revision;
     const baked=this.bakedArtwork;
-    this.artworkRefresh=false;
+    this.refreshArtwork=false;
     const wants=new Map<string,Resident['lod']>();
     const distances=this.manifest.tiles.map(t=>{
       const b=t.bounds;

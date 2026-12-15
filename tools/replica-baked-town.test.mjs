@@ -63,3 +63,23 @@ test('a corrupt source list or wrong baked layer cannot partially replace or era
   mountBakedParcels(original,parcels);
   assert.deepEqual(original.children,[wall,pavement,parcels]);
 });
+
+test('preserves only the exact authored facade faces and supplies the uncut original for the roof query',()=>{
+  const source=mesh('buildings');
+  source.geometry.setIndex([0,1,2,2,3,0,4,5,6]);
+  const original=new Group().add(source);
+  const baked=new Group().add(mesh('replica_architecture'));
+  for(const sourceCuts of [{'01':[1]},{1:[2,1]},{1:[1,1]},{1:[3]},{1:[0,1,2]}]){
+    baked.userData={architectureVersion:1,sourceNodes:[1],sourceCuts};
+    assert.throws(()=>mountBakedArchitecture(original,baked,()=>1));
+    assert.deepEqual(Array.from(source.geometry.index.array),[0,1,2,2,3,0,4,5,6]);
+    assert.deepEqual(original.children,[source]);
+  }
+  baked.userData={architectureVersion:1,sourceNodes:[1],sourceCuts:{1:[0,2]}};
+  const {retired,roofSurvey}=mountBakedArchitecture(original,baked,()=>1);
+  assert.deepEqual(original.children,[source,baked]);
+  assert.deepEqual(Array.from(source.geometry.index.array),[0,1,2,4,5,6]);
+  assert.equal(retired.length,1);
+  assert.deepEqual(roofSurvey,retired);
+  assert.deepEqual(Array.from(roofSurvey[0].geometry.index.array),[0,1,2,2,3,0,4,5,6]);
+});

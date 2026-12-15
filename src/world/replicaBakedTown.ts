@@ -1,4 +1,4 @@
-import { Group, Mesh, type Object3D } from 'three';
+import { BufferAttribute, Group, Mesh, type Object3D } from 'three';
 
 export const bakedTownLayers = ['architecture', 'parcels'] as const;
 export type BakedTownLayer = typeof bakedTownLayers[number];
@@ -57,12 +57,24 @@ export function mountBakedArchitecture(scene: Group, baked: Group, sourceIndex: 
     throw Error('Invalid replacement building metadata');
   bakedMeshes(baked, 'replica_architecture');
   const requested = new Set<number>(ids);
+  const cuts: unknown = baked.userData.sourceCuts ?? {};
+  if (!record(cuts) || Object.keys(cuts).some(id => !/^(?:0|[1-9]\d*)$/.test(id) || !requested.has(Number(id))))
+    throw Error('Invalid archived facade selection');
+  const sliced = new Map<Mesh, number[]>();
   const retired: Object3D[] = [];
   for (const original of scene.children) {
     const id = sourceIndex(original);
     if (id === undefined || !requested.has(id)) continue;
     if (!replaceable.has(original.userData.group)) throw Error('Replacement references a protected source');
-    retired.push(original);
+    const ordinals = cuts[id];
+    if (ordinals !== undefined) {
+      const index = original instanceof Mesh ? original.geometry.index : undefined;
+      if (!(original instanceof Mesh) || original.children.length || !index || index.count % 3 ||
+          !Array.isArray(ordinals) || ordinals.length === 0 || ordinals.length >= index.count / 3 ||
+          ordinals.some((face, at) => !Number.isSafeInteger(face) || face < 0 || face >= index.count / 3 ||
+            (at > 0 && face <= ordinals[at - 1]))) throw Error('Invalid archived facade face range');
+      sliced.set(original, ordinals);
+    } else retired.push(original);
     requested.delete(id);
   }
   if (requested.size) throw Error('Replacement references a missing building source');
@@ -71,10 +83,24 @@ export function mountBakedArchitecture(scene: Group, baked: Group, sourceIndex: 
   // original roof polygons in their original traversal order and world space.
   scene.updateMatrixWorld(true);
   const roofSurvey: Mesh[] = [];
+  const originalGeometry = new Map<Mesh, Mesh>();
   scene.traverse(node => {
-    if (node instanceof Mesh && (node.userData.group === 'buildings' || node.userData.group === 'infill')) roofSurvey.push(node);
+    if (!(node instanceof Mesh)) return;
+    if (sliced.has(node)) {
+      const archived = node.clone(false);
+      originalGeometry.set(node, archived);
+    }
+    if (node.userData.group === 'buildings' || node.userData.group === 'infill') roofSurvey.push(originalGeometry.get(node) ?? node);
   });
   scene.remove(...retired);
+  for (const [node, ordinals] of sliced) {
+    const archived = originalGeometry.get(node)!;
+    const source = archived.geometry.index!.array;
+    const retained = source.slice(0, ordinals.length * 3);
+    for (const [i, face] of ordinals.entries()) retained.set(source.subarray(face * 3, face * 3 + 3), i * 3);
+    node.geometry = node.geometry.clone().setIndex(new BufferAttribute(retained, 1));
+    retired.push(archived);
+  }
   scene.add(baked);
   return { retired, roofSurvey };
 }
