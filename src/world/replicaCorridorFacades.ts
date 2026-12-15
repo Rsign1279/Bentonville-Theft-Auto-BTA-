@@ -1,9 +1,11 @@
 import {
-  BoxGeometry, Color, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Quaternion, Vector3,
+  BoxGeometry, Color, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial,
+  PlaneGeometry, Quaternion, Vector3,
 } from 'three';
 import type {Door} from './BentonvilleStream';
 import type {ReplicaFacadeSource} from './replicaFacadeJoinery';
 import type {ReplicaShellCharts} from './replicaArchitecturalShells';
+import {patchReplicaPaneOptics} from './replicaGlazing';
 
 type Style = 'workshop' | 'brick' | 'market-side';
 type Wall = {
@@ -14,7 +16,7 @@ type Wall = {
   height: number;
   style: Style;
 };
-type Part = {wall: Wall; x: number; y: number; z: number; width: number; height: number; depth: number; tint: number};
+type Part = {wall: Wall; x: number; y: number; z: number; width: number; height: number; depth: number; tint?: number};
 
 export function corridorStyle(center: Vector3, normal: Vector3, surveyedSiding: boolean): Style | undefined {
   const {x,y,z}=center;
@@ -92,11 +94,11 @@ function nearEntrance(wall: Wall, at: number, width: number, doors: readonly Doo
 const shopPaint = [0x3f5055,0x6b4336,0x4d5648,0x4a4940];
 const frontageKits = {
   market: {bay:5.1, sill:.38, width:.88, cap:.64, body:0xa48f76, paint:0x3b585a, frame:0x485955,
-    upper:0x657a7a, lower:0x4c625f, bronze:0xa69070, portico:.74, facade:'shop'},
+    bronze:0xa69070, portico:.74, facade:'shop'},
   studio: {bay:2.78,sill:.90,width:.68,cap:.45,body:0xb0a38e,paint:0x657576,frame:0x6e6e61,
-    upper:0x819394,lower:0x536766,bronze:0x918472,portico:.32,facade:'studio'},
+    bronze:0x918472,portico:.32,facade:'studio'},
   service: {bay:4.30,sill:.32,width:.84,cap:.57,body:0xa58e7a,paint:0x65524a,frame:0x5c574e,
-    upper:0x778289,lower:0x52646a,bronze:0x8a7862,portico:.48,facade:'service'},
+    bronze:0x8a7862,portico:.48,facade:'service'},
 } as const;
 
 function workshopKit({x,z}:Vector3) {
@@ -110,7 +112,7 @@ function workshopKit({x,z}:Vector3) {
 /** One trim and one glazing draw per affected tile. Wide metal bays are
  * opaque-backed while older brick fronts keep the existing fitted windows. */
 export function buildReplicaCorridorFacades(scene: Group, sources: readonly ReplicaFacadeSource[], doors: readonly Door[],
-  covered?:ReplicaShellCharts) {
+  covered?:ReplicaShellCharts, night={value:0}) {
   const registered=sources.map(source=>source.mesh);
   // Start with a mapped Market door to skip the detached siding scan elsewhere.
   if(doors.some(({point:[x,,z]})=>x>1400&&x<1422&&z>-70&&z<-54)){
@@ -199,9 +201,9 @@ export function buildReplicaCorridorFacades(scene: Group, sources: readonly Repl
       }else{
         const transomHeight=Math.min(.43,glassHeight*.24);
         glass.push({wall,x,y:glassBottom+(glassHeight-transomHeight)*.5,z:.218,
-          width:span-.05,height:glassHeight-transomHeight-.025,depth:.045,tint:suite===2?0x6e7e73:kit.lower});
+          width:span-.05,height:glassHeight-transomHeight-.025,depth:.045});
         glass.push({wall,x,y:glassTop-transomHeight*.5,z:.222,
-          width:span-.05,height:transomHeight-.025,depth:.052,tint:kit.upper});
+          width:span-.05,height:transomHeight-.025,depth:.052});
         part(x,glassTop-transomHeight,.27,span,.063,.094,frame);
         // Full storefronts use a metal rail and asymmetric display framing;
         // workshop transoms are wide and studios split a pair of smaller lights.
@@ -226,22 +228,25 @@ export function buildReplicaCorridorFacades(scene: Group, sources: readonly Repl
   group.name='Survey frontage metal bays and brick street cornices';
   const origin=new Vector3(), scale=new Vector3(), axis=new Vector3(0,1,0);
   const transform=new Matrix4(), rotation=new Quaternion(), color=new Color();
-  function batch(parts: Part[], material: MeshStandardMaterial, name: string) {
-    const mesh=new InstancedMesh(new BoxGeometry(),material,parts.length);
+  function batch(parts: Part[], material: MeshStandardMaterial | MeshBasicMaterial, name: string) {
+    const pane=material instanceof MeshBasicMaterial;
+    const mesh=new InstancedMesh(pane?new PlaneGeometry():new BoxGeometry(),material,parts.length);
     mesh.name=name;
     for(const [i,{wall,x,y,z,width,height,depth,tint}] of parts.entries()){
-      origin.copy(wall.center).addScaledVector(wall.tangent,x).addScaledVector(wall.normal,z);
+      // Keep the visible glass at the old outward face, recessed behind
+      // the rails. The single plane supplies a stable basis for reflection.
+      origin.copy(wall.center).addScaledVector(wall.tangent,x).addScaledVector(wall.normal,pane?z+depth*.5:z);
       origin.y+=y;
       rotation.setFromAxisAngle(axis,Math.atan2(wall.normal.x,wall.normal.z));
       mesh.setMatrixAt(i,transform.compose(origin,rotation,scale.set(width,height,depth)).premultiply(inverse));
-      mesh.setColorAt(i,color.setHex(tint));
+      if(tint!==undefined)mesh.setColorAt(i,color.setHex(tint));
     }
-    mesh.receiveShadow=true;
+    mesh.receiveShadow=!pane;
     mesh.computeBoundingSphere();
     group.add(mesh);
   }
   batch(trim,new MeshStandardMaterial({roughness:.72,metalness:.12}),'Corridor sills, steel awnings and masonry courses');
-  if(glass.length)batch(glass,new MeshStandardMaterial({roughness:.22,metalness:.28,envMapIntensity:.79}),
+  if(glass.length)batch(glass,patchReplicaPaneOptics(new MeshBasicMaterial(),night),
     'Modulated glass on 8th Street');
   return group;
 }

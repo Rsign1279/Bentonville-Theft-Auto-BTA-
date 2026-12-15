@@ -746,7 +746,10 @@ test('8th Street frontage kits fit surveyed walls and preserve the opening above
   };
   const walls=[wallAt(1410,24),wallAt(1450,49),wallAt(1490,44)];
   tile.updateMatrixWorld(true);
-  const [trim,glass]=buildReplicaCorridorFacades(tile,walls,[{point:[1410,44,24],width:1.4}]).children;
+  const night={value:.39};
+  const fitted=buildReplicaCorridorFacades(tile,walls,[{point:[1410,44,24],width:1.4}],undefined,night);
+  assert.equal(fitted.children.length,2,'existing trim and glass draw budget');
+  const [trim,glass]=fitted.children;
   const matrix=new Matrix4(),center=new Vector3(),size=new Vector3();
   const batches=mesh=>Array.from({length:mesh.count},(_,i)=>{
     mesh.getMatrixAt(i,matrix);
@@ -759,6 +762,18 @@ test('8th Street frontage kits fit surveyed walls and preserve the opening above
   assert.ok(shops.length>2&&studios.length>shops.length&&service.length<studios.length);
   assert.ok(Math.max(...shops.map(({size:[w]})=>w))>4);
   assert.ok(studios.every(({size:[w]})=>w<2.25));
+  assert.equal(glass.geometry.getAttribute('position').count,4,'one front-facing plane per pane');
+  assert.ok(panes.every(({position:[x,,z]})=>{
+    const wallFace=x<1423?24:x<1463?49:44;
+    const offset=wallFace-z;
+    return offset>.23&&offset<.26;
+  }),'the plane sits in front of its backing and behind the frames');
+  const shader={uniforms:{},vertexShader:ShaderLib.basic.vertexShader,fragmentShader:ShaderLib.basic.fragmentShader};
+  glass.material.onBeforeCompile(shader,{});
+  assert.equal(shader.uniforms.replicaJoineryNight,night);
+  assert.match(shader.vertexShader,/paneWorld=modelMatrix\*instanceMatrix/);
+  assert.match(shader.fragmentShader,/reflect\(-view,replicaWindowNormal\)/);
+  assert.match(shader.fragmentShader,/vec2 room=replicaPaneUV/);
   assert.ok(frames.filter(({position:[x,y]})=>x>1477&&y<47.5).length>service.length*4,'segmented loading panels vary the service frontage');
   for(const {position:[x,y],size:[width,height]} of [...shops,...frames.filter(({position:[x]})=>x<1423)]){
     assert.ok(Math.abs(x-1410)>width/2+.69||y-height/2>=46.45,'frontage details clear the approach volume');
