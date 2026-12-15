@@ -118,6 +118,28 @@ test('actual GLTF node names for distant crowns select the alpha-card LOD',()=>{
   assert.deepEqual([unpackPosition(mesh,0),unpackPosition(mesh,1)],[[100,20,1],[120,24,0]]);
 });
 
+test('compact trees retain their visibility and draw order through interior, edge, and outside views',()=>{
+  const {scene}=grove('Distant crowns',[[0,40,20],[40,40,20]]);
+  const trees=clusterReplicaFoliage(scene,{natural:true,software:true,far:true});
+  const camera=new PerspectiveCamera(48,1,.1,450), matrix=new Matrix4(), frustum=new Frustum();
+  const view=(x,z,lookX,lookZ,frame)=>{
+    camera.position.set(x,40,z);
+    camera.lookAt(lookX,40,lookZ);
+    camera.updateMatrixWorld();
+    frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    updateReplicaFoliage(trees,x,40,z,0,frustum,210,frame);
+    return visible(scene).flatMap(pool=>Array.from({length:pool.count},(_,i)=>unpackPosition(pool,i)[0]));
+  };
+  assert.deepEqual(view(20,-100,20,20,0),[0,40]);
+  const mesh=visible(scene)[0], firstUpload=mesh.instanceMatrix.version;
+  assert.deepEqual(view(20,-100,19,20,1),[0,40]);
+  assert.equal(mesh.instanceMatrix.version,firstUpload);
+  assert.deepEqual(view(0,0,0,20,2),[0]);
+  assert.deepEqual(view(0,-100,0,-120,3),[]);
+  assert.deepEqual(view(0,0,0,20,4),[0]);
+  assert.deepEqual(view(20,-100,20,20,5),[0,40]);
+});
+
 test('detailed software contact shades use one bounded batch at surveyed tree bases',()=>{
   const sites=Array.from({length:31},(_,i)=>[i*1.1,46,4]);
   for(const options of [

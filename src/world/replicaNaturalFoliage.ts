@@ -17,7 +17,8 @@ export type CampusShrub = {
 };
 type Plant = { transform: Matrix4; x: number; y: number; z: number; species: number; seed: number; detail: number;
   compactBounds: Sphere; compactVisible: boolean };
-type Cell = { plants: Plant[]; bounds: Sphere; richBounds: Sphere; accepted: boolean };
+type Cell = { plants: Plant[]; bounds: Sphere; richBounds: Sphere; accepted: boolean;
+  compactEdge: boolean; compactHidden: boolean };
 const tau = Math.PI * 2;
 const localPos = new Vector3(), localScale = new Vector3(), worldPos = new Vector3();
 const localRotation = new Quaternion(), tileRelative = new Matrix4(), copyMatrix = new Matrix4();
@@ -617,7 +618,8 @@ export class ReplicaNaturalFoliage {
         const {x,y,z}=bounding, key=`${Math.floor(x/width)}:${Math.floor(z/width)}`;
         const seed=(Math.imul(Math.round(x*5),734593)^Math.imul(Math.round(z*5),58337))>>>0;
         const species=logicalSpecies(source.name,seed,this.far);
-        const cell=buckets.get(key)??{plants:[],bounds:new Sphere(),richBounds:new Sphere(),accepted:false};
+        const cell=buckets.get(key)??{plants:[],bounds:new Sphere(),richBounds:new Sphere(),accepted:false,
+          compactEdge:false,compactHidden:false};
         transform.multiply(yawMatrix.makeRotationY((seed%977)*tau/977));
         cell.plants.push({transform,x,y,z,species,seed,detail:-1,compactBounds:new Sphere(bounding.clone()),compactVisible:true});
         buckets.set(key,cell);
@@ -709,14 +711,25 @@ export class ReplicaNaturalFoliage {
       if(this.software&&(viewChanged||cell.accepted!==enabled)){
         // Cells fully inside the view stay cheap. At its edges, keep the
         // original LOD selection and skip only plants whose whole bound is out.
-        const edge=enabled&&frustum&&frustum.planes.some(plane=>plane.distanceToPoint(center)<radius);
-        for(const plant of cell.plants){
-          const visible=enabled&&(!edge||frustum!.intersectsSphere(plant.compactBounds));
-          changed ||= plant.compactVisible!==visible;
-          plant.compactVisible=visible;
+        const edge=enabled&&!!frustum&&frustum.planes.some(plane=>plane.distanceToPoint(center)<radius);
+        let hidden=false;
+        if(edge&&frustum){
+          for(const plant of cell.plants){
+            const visible=frustum.intersectsSphere(plant.compactBounds);
+            changed ||= (!cell.compactEdge||plant.compactVisible)!==visible;
+            plant.compactVisible=visible;
+            hidden ||= !visible;
+          }
+        }else{
+          changed ||= enabled&&cell.compactHidden;
         }
+        cell.compactEdge=edge;
+        cell.compactHidden=hidden;
       }
       changed ||= cell.accepted!==enabled;
+      if(this.software&&!this.far&&cell.accepted&&!enabled){
+        for(const plant of cell.plants)plant.detail=-1;
+      }
       cell.accepted=enabled;
       if(this.far||!enabled)continue;
       if(dx*dx+dy*dy+dz*dz>(radius+nearRadius+10)**2)continue;
@@ -729,7 +742,7 @@ export class ReplicaNaturalFoliage {
       if(changed){
         this.distant.count=0;
         for(const cell of this.cells)if(cell.accepted)for(const plant of cell.plants){
-          if(!this.software||plant.compactVisible)this.stamp(this.distant,plant);
+          if(!this.software||!cell.compactEdge||plant.compactVisible)this.stamp(this.distant,plant);
         }
         this.upload(this.distant);
       }
@@ -739,6 +752,7 @@ export class ReplicaNaturalFoliage {
     const highest=this.software?[7,10,14,18][tier]:[12,17,23,29][tier];
     const nearSet=new Set(this.rank.slice(0,highest).map(candidate=>candidate.plant));
     for(const cell of this.cells){
+      if(this.software&&!cell.accepted)continue;
       for(const plant of cell.plants){
         const distance=cell.accepted&&!this.far?(plant.x-x)**2+(plant.y-y)**2+(plant.z-z)**2:Infinity;
         const detail=!cell.accepted?-1:this.far?0:nearSet.has(plant)?2:
@@ -753,7 +767,7 @@ export class ReplicaNaturalFoliage {
     for(const cell of this.cells){
       if(!cell.accepted)continue;
       for(const plant of cell.plants){
-        if(this.software&&!plant.compactVisible)continue;
+        if(this.software&&cell.compactEdge&&!plant.compactVisible)continue;
         const batch=plant.detail===2?this.near[plant.species]:plant.detail===1?this.middle:this.distant;
         if(!batch||batch.count>=batch.instanceMatrix.count){
           this.stamp(this.middle??this.distant,plant);
