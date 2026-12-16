@@ -325,6 +325,33 @@ const terrainGrade = (hasPhoto:boolean) => `
     float fleck = coverNoise(replicaGroundPoint * .83);
     diffuseColor.rgb *= (.96+.08*patchiness) * (.89+.22*grit) *
       mix(1.0,finish*(.94+.12*fleck),coverLift*grainView);
+    if (coverLift > .04) {
+      // Use the photographed material and management differences as the
+      // boundary. Scale the finish on top of them, so a neighborhood lawn,
+      // sunny unmanaged verge and pale service court do not share a wash.
+      float protectedWater = smoothstep(.027,.096,archiveColor.b-archiveColor.r) * (1.-smoothstep(.16,.34,orthoLight));
+      float gradeAmount = coverLift * (1.-protectedWater);
+      float openGrass = smoothstep(.46,.92,liveGrass) * (1.-max(understory,leafShade*.83));
+      float clippedLawn = openGrass * (1.-smoothstep(.094,.27,slope)) * smoothstep(.13,.28,softLight);
+      float sunBaked = smoothstep(.065,.167,redBias + broadGreen*.13 + .083*patchiness);
+      float denseGrass = smoothstep(.21,.40,broadGreen) * (1.-sunBaked);
+      vec3 tallGrass = turf * mix(vec3(1.04,1.0,.84),vec3(1.22,1.07,.83),sunBaked);
+      vec3 shortGrass = turf * mix(vec3(.96,1.02,.94),vec3(.86,.99,.81),denseGrass);
+      float fineCover = 1.-smoothstep(.54,2.54,pixelMetres);
+      float strip = dot(replicaGroundPoint,vec2(.245,.970))/5.4 + .14*cutShape;
+      float swath = (.5+.5*cos(strip*6.28318))-.5;
+      float clumps = coverNoise(replicaGroundPoint*vec2(.36,.82)+9.3);
+      tallGrass *= .89+.21*clumps+.07*patchiness;
+      shortGrass *= 1.0+fineCover*(.10*swath*clippedLawn*(1.-smoothstep(.17,.44,pixelMetres/5.4))+.10*(clumps-.5));
+      vec3 openLand = mix(tallGrass,shortGrass,.35+.54*clippedLawn);
+      openLand *= 1.0+clamp(photoDetail/max(.103,softLight),-.30,.33)*.59;
+      diffuseColor.rgb = mix(diffuseColor.rgb,openLand,gradeAmount*openGrass*.59);
+      float yardSoil = soil*(1.-liveGrass)*smoothstep(.12,.29,orthoLight);
+      float compacted = smoothstep(.22,.36,softLight)*(1.-smoothstep(.045,.174,broadGreen));
+      vec3 mineralFinish = mix(gravel*vec3(1.16,.99,.86),concrete*vec3(1.06,1.03,.98),compacted);
+      mineralFinish *= .86+clumps*.23+grit*.11+clamp(photoDetail/max(.110,softLight),-.26,.27)*.44;
+      diffuseColor.rgb = mix(diffuseColor.rgb,mineralFinish,gradeAmount*max(yardSoil,openPaving*compacted*.77)*.56);
+    }
 `;
 
 const terrainGradeLow = `
@@ -471,7 +498,7 @@ function installSurfaceUniforms(shader:Parameters<MeshStandardMaterial['onBefore
 
 function patchFarGround(material:MeshStandardMaterial,software:()=>boolean,surface:AerialSurface){
   const compile=material.onBeforeCompile;
-  material.customProgramCacheKey=()=>software()?'replica-ground-v4:aerial-grade:lite':'replica-ground-v7:aerial-grade:full';
+  material.customProgramCacheKey=()=>software()?'replica-ground-v4:aerial-grade:lite':'replica-ground-v8:aerial-grade:full';
   material.onBeforeCompile=function(shader,renderer){
     compile.call(this,shader,renderer);
     if(software()){
@@ -584,7 +611,7 @@ function patchGroundMaterial(material:MeshStandardMaterial,kind:ReplicaGroundKin
   material.metalnessMap=null;
   material.customProgramCacheKey=()=>{
     const {software,photo}=profile();
-    const version=kind==='terrain'&&!software?6:4;
+    const version=kind==='terrain'&&!software?7:4;
     const rich=!software&&kind!=='terrain'&&kind!=='paint'?kind==='asphalt'?':aggregate15':kind==='concrete'?':concrete15':':material11':'';
     const traffic=!software&&trafficSurface?.finish?':traffic':'';
     return `replica-ground-v${version}:${kind}:${software?'lite':'pbr'}:${keepBaseMap?'baked':'projected'}:surface-detail:${photo?.detail?'pbr-photo':photo?'photo':'procedural'}:${!software&&surface?'mask':'plain'}${rich}${traffic}`;

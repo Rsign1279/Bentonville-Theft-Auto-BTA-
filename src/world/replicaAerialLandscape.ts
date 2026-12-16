@@ -62,7 +62,7 @@ function prepareCountrysideTexture(group:Group,x:number,z:number,apron:Area){
 
 function countrysideMaterial(map:DataTexture,x:number,z:number,rows:{value:DataTexture}){
   const material=new MeshLambertMaterial({map});
-  material.customProgramCacheKey=()=> 'replica-continuous-airfield-meadow-v6';
+  material.customProgramCacheKey=()=> 'replica-continuous-airfield-meadow-v7';
   material.onBeforeCompile=shader=>{
     shader.uniforms.countrysideOrigin={value:new Vector2(x,z)};
     shader.uniforms.countryRows=rows;
@@ -104,8 +104,8 @@ function countrysideMaterial(map:DataTexture,x:number,z:number,rows:{value:DataT
           /(4.0+rowData.g*24.0);
         float rowVisible=1.0-smoothstep(.17,.46,fwidth(rowBand));
         float rowWave=cos(6.2832*rowBand);
-        float rowLight=smoothstep(-.18,.87,rowWave)*.23;
-        float rowFurrow=smoothstep(.18,.94,-rowWave)*.27;
+        float rowLight=smoothstep(-.13,.90,rowWave)*.20;
+        float rowFurrow=smoothstep(.18,.94,-rowWave)*.23;
         float tramline=1.0-smoothstep(.021,.087,abs(fract(rowBand/5.0+.5)-.5));
         float stubble=countryCover(vec2(rowAlong*.64,rowBand*.26));
         float standingCrop=(rowLight-rowFurrow)*(.74+.47*stubble)-.15*tramline;
@@ -263,38 +263,43 @@ export function buildArcadeAirfieldLandscape(x:number,z:number,ground:number,apr
       fenceQuad(ax,az,bx,bz,1.27,1.34,fenceInk);
     }
   }
-  // Farmsteads: a red barn with a grey gable roof and tall pale silos, matching the baked yards.
-  const wall=new Color(0x8f3f32),roof=new Color(0x777c7d),silo=new Color(0xd2d3cb),cap=new Color(0x59605f);
-  for(const {x:fx,z:fz,yaw,silos} of farmsteads()){
+  // Match the graded yards with field sheds, livestock barns and storage bins.
+  // Facades, ends and roof skins share the existing road draw.
+  const wall=new Color(),roof=new Color(),silo=new Color(),cap=new Color(0x59605f),door=new Color(0x4e554c);
+  for(const {x:fx,z:fz,cos:c,sin:s,silos,building} of farmsteads()){
     const gx=x+fx,gz=z+fz;
     if(!clearFarmEdge(gx,gz,75))continue;
-    const c=Math.cos(yaw),s=Math.sin(yaw),base=meshHeight(gx,gz);
+    const base=meshHeight(gx,gz);
+    wall.setHex(building.wall);roof.setHex(building.roof);silo.setHex(building.silo);
     const at=(a:number,b:number,up:number)=>{
       roadPoints.push(gx+a*c-b*s,base+up,gz+a*s+b*c);
     };
-    const quad=(corners:readonly (readonly [number,number,number])[],color:Color)=>{
-      const face=roadPoints.length/3;
+    const face=(corners:readonly (readonly [number,number,number])[],color:Color)=>{
+      const first=roadPoints.length/3;
       for(const [a,b,up] of corners){at(a,b,up);color.toArray(roadColors,roadColors.length);}
-      roadFaces.push(face,face+1,face+2,face,face+2,face+3);
+      roadFaces.push(first,first+1,first+2);
+      if(corners.length===4)roadFaces.push(first,first+2,first+3);
     };
-    const x0=-19,x1=7,z0=-8,z1=8,eave=6.5,ridge=11;
-    quad([[x0,z0,0],[x1,z0,0],[x1,z0,eave],[x0,z0,eave]],wall);
-    quad([[x1,z1,0],[x0,z1,0],[x0,z1,eave],[x1,z1,eave]],wall);
-    quad([[x1,z0,0],[x1,z1,0],[x1,z1,eave],[x1,z0,eave]],wall);
-    quad([[x0,z1,0],[x0,z0,0],[x0,z0,eave],[x0,z1,eave]],wall);
-    quad([[x0,z0,eave],[x1,z0,eave],[x1,0,ridge],[x0,0,ridge]],roof);
-    quad([[x0,z1,eave],[x0,0,ridge],[x1,0,ridge],[x1,z1,eave]],roof);
+    const {width,depth,eave,ridge}=building;
+    const x0=-6-width*.5,x1=-6+width*.5,z0=-depth*.5,z1=-z0;
+    face([[x0,z0,0],[x1,z0,0],[x1,z0,eave],[x0,z0,eave]],wall);
+    face([[x1,z1,0],[x0,z1,0],[x0,z1,eave],[x1,z1,eave]],wall);
+    for(const edge of [x0,x1]){
+      face([[edge,z0,0],[edge,z1,0],[edge,z1,eave],[edge,z0,eave]],wall);
+      face([[edge,z0,eave],[edge,z1,eave],[edge,0,ridge]],wall);
+      const outward=edge===x0?edge-.03:edge+.03;
+      face([[outward,z0*.58,0],[outward,z1*.58,0],[outward,z1*.58,eave*.76],[outward,z0*.58,eave*.76]],door);
+    }
+    const west=x0-.49,east=x1+.49,verge=z1+.38;
+    face([[west,-verge,eave-.12],[east,-verge,eave-.12],[east,0,ridge],[west,0,ridge]],roof);
+    face([[west,verge,eave-.12],[west,0,ridge],[east,0,ridge],[east,verge,eave-.12]],roof);
     for(let k=0;k<silos;k++){
-      const a=14+k*8.5,b=k%2?6:-6,r=3.7,top=14+k*1.6,sides=8;
+      const a=x1+5.8+k*7.2,b=k%2?5:-4,r=2.9+k*.27,top=eave*(1.075+k*.22),sides=8;
       for(let j=0;j<sides;j++){
         const t0=j/sides*Math.PI*2,t1=(j+1)/sides*Math.PI*2;
         const p0=[a+Math.cos(t0)*r,b+Math.sin(t0)*r] as const,p1=[a+Math.cos(t1)*r,b+Math.sin(t1)*r] as const;
-        quad([[p0[0],p0[1],0],[p1[0],p1[1],0],[p1[0],p1[1],top],[p0[0],p0[1],top]],silo);
-        const f=roadPoints.length/3;
-        for(const [pa,pb,up] of [[p0[0],p0[1],top],[p1[0],p1[1],top],[a,b,top+3.4]] as const){
-          at(pa,pb,up);cap.toArray(roadColors,roadColors.length);
-        }
-        roadFaces.push(f,f+1,f+2);
+        face([[p0[0],p0[1],0],[p1[0],p1[1],0],[p1[0],p1[1],top],[p0[0],p0[1],top]],silo);
+        face([[p0[0],p0[1],top],[p1[0],p1[1],top],[a,b,top+1.52]],cap);
       }
     }
   }

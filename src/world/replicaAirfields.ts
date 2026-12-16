@@ -187,16 +187,21 @@ function finishApron(material:MeshStandardMaterial,finish:AirfieldFinish){
       diffuseColor.rgb*=stripes*(.78+.28*grade+.19*wear+.19*aged);
       diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.30,1.05,.72),dryGrass+erosion*.27);`,
     'runway asphalt':`float y=p.y+39.0;
-      float track=abs(abs(y)-2.78+.15*sin(p.x*.092));
-      float rubber=1.0-smoothstep(.44,1.91,track);
-      float touchdown=smoothstep(48.0,119.0,abs(p.x))*(1.0-smoothstep(165.0,193.0,abs(p.x)));
+      float track=abs(abs(y)-2.64+.19*sin(p.x*.092));
+      float rubber=1.0-smoothstep(.60,2.88,track);
+      float touchdown=smoothstep(24.0,105.0,abs(p.x))*(1.0-smoothstep(155.0,192.0,abs(p.x)));
       float aggregate=.79+.20*grade+.19*wear;
       float crown=.90+.17*smoothstep(3.6,12.1,abs(y));
       float transverse=airfieldJoint(p.x+.24*sin(p.y*.68),24.1,.093);
       float longitudinal=airfieldJoint(y+1.7,4.8,.051);
       float paveTurn=smoothstep(.11,.41,abs(fract((p.x+34.)/72.)-.5));
       float repair=.13*airfieldHash(vec2(floor((p.x+34.)/72.),floor((y+1.)/8.7)))*paveTurn;
-      diffuseColor.rgb*=crown*(aggregate+repair)*(1.0-rubber*touchdown*(.15+.48*aged))*(1.0-.36*max(transverse,longitudinal));`,
+      float shoulder=smoothstep(13.8,15.1,abs(y));
+      float brokenEdge=1.0-smoothstep(.12,.43+pixel*.3,abs(abs(y)-15.1-.12*aged));
+      float seams=max(transverse,longitudinal);
+      diffuseColor.rgb*=crown*(aggregate+repair)*(1.0-rubber*touchdown*(.20+.47*aged))*(1.0-.34*seams);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.123,.117,.100)*(.91+.22*grade+.17*wear),shoulder);
+      diffuseColor.rgb*=1.0-.22*brokenEdge;`,
     'apron concrete':`vec2 slabs=(p+vec2(1.4,3.1))/vec2(6.2,7.5);
       vec2 slab=floor(slabs);
       float variation=airfieldHash(slab);
@@ -205,12 +210,13 @@ function finishApron(material:MeshStandardMaterial,finish:AirfieldFinish){
       vec2 stainCenter=vec2(airfieldHash(slab+7.0),airfieldHash(slab.yx-4.0))*.48+.26;
       vec2 stain=(fract(slabs)-stainCenter)*vec2(1.95,2.9);
       float oil=(1.0-smoothstep(.06,.43,length(stain)))*smoothstep(.37,.94,variation);
-      float slabWear=.74+.34*variation+.07*grade+.11*wear+.12*aged;
-      float replaced=step(.90,variation);
-      diffuseColor.rgb*=slabWear*(1.0-.40*joint-.19*taxiWear-.34*oil);
-      diffuseColor.rgb*=mix(vec3(.97,1.02,1.045),vec3(1.13,1.087,1.03),replaced);`,
+      float section=airfieldHash(floor((p+vec2(12.,5.))/vec2(27.,22.)));
+      float slabWear=.77+.115*variation+.14*section+.08*grade+.11*wear+.12*aged;
+      float replaced=step(.965,variation);
+      diffuseColor.rgb*=slabWear*(1.0-.31*joint-.22*taxiWear-.30*oil);
+      diffuseColor.rgb*=mix(vec3(.99,1.01,1.019),vec3(1.10,1.065,1.028),replaced);`,
   };
-  material.customProgramCacheKey=()=>`replica-xna-finish-v2:${finish}`;
+  material.customProgramCacheKey=()=>`replica-xna-finish-v3:${finish}`;
   material.onBeforeCompile=shader=>{
     shader.vertexShader=shader.vertexShader
       .replace('#include <common>','#include <common>\nvarying vec2 vAirfieldPosition;')
@@ -263,8 +269,8 @@ export function buildXnaApron(): Group {
   // The continuous countryside mesh covers this lower fallback when it
   // streams in. The collision plane and playable runway stay at surfaceY.
   fill(0x75834e, [[x, y - 3.36, z, bounds.maxX - bounds.minX, 6, bounds.maxZ - bounds.minZ]],0,0,'mown verge');
-  fill(0x535755, [[x, y + .004, z - 39, 401, .008, 30]],0,-4,'runway asphalt');
-  fill(0x92958e, [[x - 29, y + .004, z + 57, 190, .008, 93], [x - 112, y + .004, z - 1, 18, .008, 45]],0,-4,'apron concrete');
+  fill(0x535755, [[x, y + .004, z - 39, 401, .008, 35.8]],0,-4,'runway asphalt');
+  fill(0x8e9290, [[x - 29, y + .004, z + 57, 190, .008, 93], [x - 112, y + .004, z - 1, 18, .008, 45]],0,-4,'apron concrete');
   const white: Primitive[] = [], amber: Primitive[] = [], lamps: Primitive[] = [];
   for (let i = -9; i <= 9; i++) {
     if(Math.abs(i)<=8)white.push([x + i * 19, y + .012, z - 39, 8.2, .008, .44]);

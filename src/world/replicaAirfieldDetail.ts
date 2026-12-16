@@ -36,7 +36,7 @@ export function xnaServiceVehicles(x:number,y:number,z:number):ParkedAppearance[
 }
 
 function apronWeathering(material:MeshStandardMaterial,x:number,z:number){
-  material.customProgramCacheKey=()=> 'replica-airfield-service-pavement-v3';
+  material.customProgramCacheKey=()=> 'replica-airfield-service-pavement-v4';
   material.onBeforeCompile=shader=>{
     shader.uniforms.xnaApronOrigin={value:new Vector2(x,z)};
     shader.vertexShader=shader.vertexShader
@@ -68,7 +68,22 @@ function apronWeathering(material:MeshStandardMaterial,x:number,z:number){
         float oil=(1.-smoothstep(.11,.40,length(drip)))*smoothstep(.72,.94,replacement);
         float old=.47+.24*cos(p.x*.119+p.y*.057)+.18*cos(p.x*.081-p.y*.094);
         diffuseColor.rgb*= (.80+.21*old+.17*aggregate)*(1.0-oil*.26);
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.225,.227,.203)*(.78+.32*replacement)*(1.-grout*.32)*(1.-abrasion*.19-oil*.21),hardstand);`);
+        float paintBay=smoothstep(.16,.30,abs(fract((p.x+.8)/13.1)-.5));
+        vec3 slab=vec3(.197,.202,.190)*(.85+.17*replacement+.12*old);
+        diffuseColor.rgb=mix(diffuseColor.rgb,slab*(1.-grout*.26)*(1.-abrasion*.18-oil*.21),hardstand);
+        diffuseColor.rgb*=1.0-.094*paintBay*(1.0-hardstand);
+        // Painted bays, holds and loading hatches share the pavement draw.
+        // Derivative-sized edges preserve the lines at flight height.
+        float parkingLine=abs(fract((p.x-129.0)/3.0+.5)-.5)*3.0;
+        float parking=(1.0-smoothstep(.055,.055+pixel*.60,parkingLine)) *
+          step(128.8,p.x)*step(p.x,174.2)*step(114.7,p.y)*step(p.y,118.1);
+        float holdLine=abs(abs(p.y+16.0-(p.x+139.0)/11.0)-.37);
+        float hold=(1.0-smoothstep(.09,.09+pixel*.61,holdLine))*step(-139.0,p.x)*step(p.x,-128.0);
+        float hatch=(p.y-40.0-.625*(p.x-171.0))/2.35;
+        float loading=(1.0-smoothstep(.033,.033+pixel*.26,abs(fract(hatch+.5)-.5))) *
+          step(171.0,p.x)*step(p.x,179.0)*step(0.0,hatch)*step(hatch,5.1);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.61,.58,.51),parking*.82);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.67,.52,.28),max(hold,loading)*.86);`);
   };
 }
 
@@ -247,6 +262,11 @@ export function buildReplicaAirfieldDetail(solids: SolidWorld, x: number, level:
   place(surface,161,.025,35,65,.035,39,0x555b59);
   place(surface,136,.025,104,107,.035,17,0x535a56);
   place(surface,203,.025,29,10,.035,109,0x656966);
+  // Darker shoulders and pale aggregate distinguish the terminal loop and
+  // its short service court from the working apron. These are surface finish
+  // only so every parking claim retains the original world-space contact.
+  place(surface,128,.045,113.3,131,.016,2.65,0x86877b);
+  place(surface,153,.050,116.4,52,.016,3.8,0x646964);
   for(const row of [-1,1]) {
     for(let stall=0;stall<19;stall++) {
       const px=90+stall*5.1;
@@ -288,8 +308,8 @@ export function buildReplicaAirfieldDetail(solids: SolidWorld, x: number, level:
   // the commercial terminal, beyond the runway's north clearance.
   place(surface,159,.024,-78,110,.029,30,0x626966);
   for(const [px,pz,width,depth,wall,roof] of [
-    [116,-102,31,22,0xb4b3a5,0x859496],
-    [202,-98,36,29,0xc3c4b9,0x81918e],
+    [116,-102,31,22,0xaa9c8a,0x8b9695],
+    [202,-98,36,29,0xc4c3b5,0x637775],
   ]){
     solid(structure,px,3.64,pz,width,7.28,depth,wall);
     const roofSlope=Math.atan(1.65/(depth*.5)),span=Math.hypot(depth*.5,1.65);

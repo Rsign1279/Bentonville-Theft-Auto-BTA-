@@ -104,3 +104,11 @@ test('field bake emits row parameters, distinct crop values and a bounded bake t
   assert.ok(farmsteads().length>=8);
   assert.equal(atlas.length,rows.length);
 });
+
+test('farmsteads vary their roof spans, grain bins and stock ponds',()=>{
+  const farmyards=farmsteads();
+  assert.equal(new Set(farmyards.map(({building})=>building.width)).size,4);
+  assert.equal(new Set(farmyards.map(({building})=>building.roof)).size,4);
+  assert.ok(farmyards.some(yard=>yard.silos===0&&yard.pond));
+  assert.ok(farmyards.some(yard=>yard.silos===2));
+});
