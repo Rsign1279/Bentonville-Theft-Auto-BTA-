@@ -45,17 +45,17 @@ def line_parts(line):
             yield from line_parts(part)
 
 
-def planted_verge(plan, route, kind, seed):
+def planted_verge(plan, route, kind, seed, *, follow_facets=False):
     turf, gravel, mulch = COLORS[kind]
     path_width = 2.05 if kind == 'paved' else 1.55
     verge_width = 5.1 if kind == 'court' else 4.25
     path = route.buffer(path_width, quad_segs=3)
     verge = route.buffer(verge_width, quad_segs=3).difference(path)
-    plan.add(verge, 'turf', turf)
+    plan.add(verge, 'turf', turf, follow_facets=follow_facets)
     for side in (-1, 1):
         shoulder = route.offset_curve(side * (path_width + .24), quad_segs=3)
         for length in line_parts(shoulder):
-            plan.add(length.buffer(.22, quad_segs=3), 'gravel', gravel)
+            plan.add(length.buffer(.22, quad_segs=3), 'gravel', gravel, follow_facets=follow_facets)
         if kind == 'trail':
             continue
         outer = route.offset_curve(side * (verge_width - .54), quad_segs=3)
@@ -88,15 +88,17 @@ def office_court(plan, ways, footprint):
         island = Polygon(ring).buffer(.6, quad_segs=3).intersection(court)
         island_mask = island_mask.union(island.buffer(.5, quad_segs=2))
         edge = island.buffer(.26, quad_segs=3).difference(island)
-        plan.add(edge, 'edge', '#a49b8b')
-        plan.add(island, 'turf', '#777e4e')
+        plan.add(edge, 'edge', '#a49b8b', follow_facets=True)
+        plan.add(island, 'turf', '#777e4e', follow_facets=True)
         strip = island.intersection(island.buffer(-1.5, quad_segs=2))
         if strip.area > 1:
-            bed = plan.add(strip, 'garden', '#544d3e')
+            bed = plan.add(strip, 'garden', '#544d3e', follow_facets=True)
             plan.planting(bed, 810218060 + index, minimum=4.0, maximum=23)
     court = court.difference(island_mask)
-    asphalt = plan.add(court, 'asphalt', '#5c5c59')
-    plan.add(court.buffer(.29, quad_segs=2).difference(court), 'edge', '#918a7c')
+    # Share the same terrain triangles for the roadbed and its paint. This
+    # keeps the stall markings above the asphalt across changes in grade.
+    asphalt = plan.add(court, 'asphalt', '#5c5c59', follow_facets=True)
+    plan.add(court.buffer(.29, quad_segs=2).difference(court), 'edge', '#918a7c', follow_facets=True)
     for key in sorted(PARKING_AXES):
         lane = ways[key]
         for offset in range(7, int(lane.length - 3), 3):
@@ -110,7 +112,7 @@ def office_court(plan, ways, footprint):
                 marking = LineString([(a.x + nx * cut * side, a.y + nz * cut * side) for cut in (4.25, 9.05)])
                 stripe = marking.buffer(.065, cap_style='flat')
                 if asphalt.covers(stripe):
-                    plan.add(stripe, 'paint', '#b7af92')
+                    plan.add(stripe, 'paint', '#b7af92', follow_facets=True)
 
 
 def crystal_blocks(plan, tile_id, building_rows, _road_rows, ways):
@@ -121,7 +123,7 @@ def crystal_blocks(plan, tile_id, building_rows, _road_rows, ways):
     for key, treatment in TRAILS.items():
         for route in line_parts(ways[key].intersection(APPROACH).simplify(.23)):
             if route.length > 13:
-                planted_verge(plan, route, treatment, key)
+                planted_verge(plan, route, treatment, key, follow_facets=tile_id == '1_-2')
     if tile_id == '1_-2':
         office = next(footprint for row, footprint in building_rows if row['key'] == 'w810218060')
         office_court(plan, ways, office)
