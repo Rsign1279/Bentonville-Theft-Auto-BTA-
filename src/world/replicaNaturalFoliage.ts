@@ -490,6 +490,11 @@ function plantShader(time: {value: number}, kind: 'detail' | 'crossed' | 'impost
               float lowerSpread = clamp(plantHeadroom/2.9,0.,1.) * lowerCrown * crownTrim;
               float boughCurve = .16 + .07 * sin(dot(position.xz,vec2(7.2,4.9))+pattern.x*4.);
               transformed.xz *= 1.0 - lowerSpread * boughCurve;
+              ${modeled ? `
+                float raisedFork = smoothstep(3.0,4.15,plantHeadroom) * foliage *
+                  (1.0-smoothstep(.43,.73,position.y));
+                transformed.y += .13 * raisedFork;
+              ` : ''}
             }` : ''}
           ${kind === 'crossed' ? `
             // Slightly open and twist individual silhouettes while the trunk
@@ -760,7 +765,13 @@ function streetCanopyHeadroom({sidewalks,roads}:StreetEdges) {
   for(const walk of sidewalks)if(walk.kind==='sidewalk')add(walk,2.88,3.2,5.7);
   // Some residential blocks have mapped road surfaces but no surveyed walk.
   // Keep a lower, gradually thinning clearance across those street verges.
-  for(const road of roads)if(road.kind==='residential'||road.kind==='living_street')add(road,2.62,7.9,10.1);
+  for(const road of roads){
+    if(road.kind!=='residential'&&road.kind!=='living_street')continue;
+    // The mature street trees along Northwest J have lifted roadside boughs.
+    // Let their trunks fork into a full crown above the verge.
+    if(road.name==='Northwest J Street')add(road,4.25,9.6,13.4);
+    else add(road,2.62,7.9,10.1);
+  }
   if(!cells.size)return undefined;
   const known=new WeakMap<Plant,number>();
   return (plant:Plant)=>{

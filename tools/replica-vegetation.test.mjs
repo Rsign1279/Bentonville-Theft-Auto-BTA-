@@ -670,6 +670,26 @@ test('only rich street trees raise their lower crown by surveyed sidewalks and r
   assert.doesNotMatch(shader(compact.material),/plantHeadroom|crownTrim/);
 });
 
+test('Northwest J foliage lifts its lower leaves while keeping the modeled crown and branch geometry',()=>{
+  const {scene}=grove('Forest flowering dogwood',[[0,0,8]]);
+  const streetEdges={sidewalks:[],roads:[
+    {name:'Northwest J Street',kind:'residential',width:8,a:[-12,5],b:[12,5]},
+  ]};
+  const groups=clusterReplicaFoliage(scene,{natural:true,software:true,detailed:true,contactShadows:true,modeledClose:true,streetEdges});
+  updateReplicaFoliage(groups,0,0,0,3,undefined,120,4);
+  const canopy=scene.getObjectByName('Replica trees foreground crown');
+  assert.ok(canopy?.visible);
+  assert.ok(Math.abs(canopy.geometry.getAttribute('plantHeadroom').getX(0)-4.25)<.001);
+  for(const material of [canopy.material,canopy.customDepthMaterial]){
+    const program={uniforms:{},vertexShader:ShaderLib.lambert.vertexShader,fragmentShader:ShaderLib.lambert.fragmentShader};
+    material.onBeforeCompile(program);
+    assert.match(program.vertexShader,/smoothstep\(3\.0,4\.15,plantHeadroom\) \* foliage/);
+  }
+  const detailed=woodlandCloseGeometry(2,true);
+  assert.equal(canopy.geometry.index.count,detailed.index.count);
+  detailed.dispose();
+});
+
 test('close crowns use modeled curved blades and forked wood at a bounded street budget',()=>{
   const atlas=replicaOpenTreeAtlas();
   for(const [species,label] of treeSpecies.entries()){
