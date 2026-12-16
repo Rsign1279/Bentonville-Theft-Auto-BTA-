@@ -40,6 +40,10 @@ const curb = {base:new Color(0xbbb5a8),type:2};
 const asphalt = {base:new Color(0x545856),type:3};
 const paint = {base:new Color(0xd6cbb2),type:4};
 const cars = [0x555f68,0xb8ada1,0x436b61,0x8d817a,0x8a5342,0xc5c7c6] as const;
+const bayHalfLength=2.87;
+const bayWalkShoulder=.38;
+const bayWalkTaper=5.6;
+const bayWalkOffset=2.37;
 
 /**
  * Ground-conforming, original pavement on the existing street alignments.
@@ -93,8 +97,17 @@ export function replicaPublicRealm(nav: Navigation, realm: Realm, focus: Point, 
     const {at,flat}=local(span);
     const high=(along:number)=>driveways.some(u=>Math.abs(u-along)<1.85)?.032:.087;
     const flip=outer>inner;
-    const shift=(u:number)=>Math.sign(inner)*2.37*pullouts.reduce((greatest,center)=>
-      Math.max(greatest,Math.max(0,Math.min(1,(5.6-Math.abs(center-u))/2.35))),0);
+    const shift=(along:number)=>{
+      // Keep the full slab width behind the stalls and ease back into the
+      // curb line. Blending the tapers keeps adjacent bays from forming a cusp.
+      let remaining=1;
+      for(const center of pullouts){
+        const distance=Math.abs(center-along)-bayHalfLength-bayWalkShoulder;
+        const t=Math.max(0,Math.min(1,distance/bayWalkTaper));
+        remaining*=t*t*(3-2*t);
+      }
+      return Math.sign(inner)*bayWalkOffset*(1-remaining);
+    };
     for(let start=from;start<to-.04;start+=1.32){
       const end=Math.min(start+1.32,to);
       const fromOffset=shift(start),toOffset=shift(end);
@@ -116,7 +129,7 @@ export function replicaPublicRealm(nav: Navigation, realm: Realm, focus: Point, 
       controls.some(({at})=>Math.hypot(at[0]-p.x,at[1]-p.z)<8) ||
       parking.some(car=>Math.hypot(car.x-p.x,car.z-p.z)<marketVehicleLength+1);
     if(close)return false;
-    const a=along-2.87,b=along+2.87,c=across-1.23,d=across+1.23;
+    const a=along-bayHalfLength,b=along+bayHalfLength,c=across-1.23,d=across+1.23;
     const valid=({x,z}:Point)=>offRoad({x,z},.43)&&offCrossing({x,z})&&
       walks.every(path=>project(x,z,path).distance>path.width*.5+.46)&&clear(x,z);
     if(![p,flat(a,c),flat(a,d),flat(b,c),flat(b,d),flat(along,c),flat(along,d)].every(valid))return false;

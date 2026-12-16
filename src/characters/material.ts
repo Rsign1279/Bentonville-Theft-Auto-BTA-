@@ -62,7 +62,8 @@ const streetApparel=`
     float pouch = (1.0-smoothstep(-edge,edge,pocket)) * front;
     float mouth = max(side-.11,abs(garment.y-.632)-.006);
     float piping = (1.0-smoothstep(-edge,edge,mouth))*front;
-    diffuseColor.rgb = diffuseColor.rgb*(1.0-.25*hem-.14*pouch) + .043*piping;
+    float binding = (1.0-smoothstep(.003-edge,.011+edge,abs(garment.y-.562))) * front;
+    diffuseColor.rgb = diffuseColor.rgb*(1.0-.25*hem-.14*pouch) + .043*piping + .027*binding;
   } else if (characterStreetCut.x == 3.0 && characterRegion == 6) {
     float horizon = .747-.18*side;
     float yoke = smoothstep(horizon-edge,horizon+edge,garment.y);
@@ -71,7 +72,10 @@ const streetApparel=`
     float pockets = (1.0-smoothstep(-edge,edge,max(welt,abs(side-.122)-.041))) * front;
     float placket = (1.0-smoothstep(.012-edge,.017+edge,side)) * front;
     placket *= smoothstep(.552,.61,garment.y)*(1.0-smoothstep(.792,.84,garment.y));
-    diffuseColor.rgb = diffuseColor.rgb*(1.0-.26*yoke-.16*placket-.24*pockets)+vec3(.024,.022,.019)*yoke;
+    float seam = (1.0-smoothstep(.003-edge,.008+edge,abs(side-.019))) * placket;
+    float cuff = (1.0-smoothstep(.013-edge,.022+edge,abs(side-.545))) * (1.0-yoke);
+    diffuseColor.rgb = diffuseColor.rgb*(1.0-.26*yoke-.16*placket-.24*pockets-.12*cuff)
+      +vec3(.035,.032,.027)*(yoke+seam);
   } else if (characterStreetCut.x == 4.0 && characterRegion == 1) {
     float binding = 1.0-smoothstep(.012-edge,.015+edge,abs(garment.y-.55));
     float pleatX = cloth.x == 0.0 ? 1e-6 : cloth.x;

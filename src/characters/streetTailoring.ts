@@ -42,8 +42,10 @@ export function tailorStreetBody(body:BodyLod,variant:ManifestVariant,rootRotati
         const hem=between(h,outer ? .60 : .555,.07)*between(side,.12,.20);
         const front=Math.max(0,Math.min(1,(z-.045)/.10));
         const welt=between(h,.637,.063)*between(side,.085,.093)*front;
+        const placket=between(side,.028,.043)*between(h,.693,.135)*front;
+        const cuff=between(side,.561,.105)*between(h,.717,.10);
         drape=(outer ? .030 : .026)*torso*(.49+.51*ripple)+.016*sleeve*ripple
-          +.018*shoulder+.021*hem+.021*welt;
+          +.018*shoulder+.021*hem+.021*welt+.015*placket+.013*cuff;
       }else{
         drape=.010*torso*ripple+.008*shoulder;
       }

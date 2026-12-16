@@ -328,6 +328,36 @@ test('8th Street stone relief uses the existing survey mesh with no texture read
   geometry.dispose();
 });
 
+test('Northwest J concrete eases behind parking bays without narrowing the sidewalk',async t=>{
+  let nav;
+  try{nav=JSON.parse(await readFile(new URL('../public/replica/v1/navigation/-1_-1.json',import.meta.url),'utf8'));}
+  catch(error){if(error.code==='ENOENT')return t.skip('Replica archive not staged');throw error;}
+  const block=replicaPublicRealm(nav,'neighborhood',{x:-809,z:-1178},()=>43,()=>true);
+  assert.ok(block);
+  const {groundStyle,position,uv}=block.geometry.attributes;
+  const offsets=new Set();
+  let besideBays=0,flushSlabs=0;
+  for(let i=0;i<uv.count;i+=4){
+    const style=groundStyle.getX(i);
+    if(style===3){
+      assert.ok(Math.abs(uv.getX(i+1)-uv.getX(i)-5.74)<.0001,'marked bays retain their length');
+      assert.ok(Math.abs(Math.abs(uv.getY(i+3)-uv.getY(i))-2.46)<.0001,'marked bays retain their width');
+    }
+    if(style!==0)continue;
+    const advance=uv.getX(i+1)-uv.getX(i);
+    const taper=Math.abs(uv.getY(i+1)-uv.getY(i))/advance;
+    assert.ok(taper<.65,'every sidewalk slab follows a gentle taper');
+    assert.ok(Math.abs(Math.abs(uv.getY(i+3)-uv.getY(i))-1.16)<.0001,'slab width stays constant');
+    offsets.add(Math.round(Math.abs(uv.getY(i))*1000));
+    if(Math.abs(Math.abs(uv.getY(i))-6.73)<.0001)besideBays++;
+    if(Math.abs(position.getY(i)-43.032)<.0001)flushSlabs++;
+  }
+  assert.ok(offsets.has(4360)&&offsets.size>12,'the walk meets its curb line through intermediate offsets');
+  assert.ok(besideBays>3,'the full-width sidewalk remains behind the bay edges');
+  assert.ok(flushSlabs>4,'slabs retain their lowered driveway crossings');
+  block.geometry.dispose();
+});
+
 test('additional corridor blocks use side space and preserve the original foreground layouts',async t=>{
   const base=new URL('../public/replica/v1/',import.meta.url);
   const layouts=[

@@ -199,6 +199,14 @@ export class Rig {
     if(d.streetLook&&d.conversation===undefined&&lying===0&&d.ward===0&&!d.phone){
       const chest=this.byName.spine_03;
       const swing=pedestrianCounterSwing(this.loco.phase,w.walk,a.idleOffset);
+      // The supporting hip rises while the shoulders settle in the opposite
+      // direction. Apply before foot locking, so the sole stays on the walk.
+      const hip=Math.sin(this.loco.phase*2*Math.PI-.66)*w.walk*.022;
+      if(hip!==0){
+        bendBody(g,this.byName.pelvis,0,0,1,hip);
+        this.byName.pelvis.updateMatrixWorld(true);
+      }
+      bendBody(g,chest,0,0,1,-.74*hip);
       bendBody(g,chest,0,.91,.41,swing);
       const look=pedestrianLook(d.time,a.idleOffset,this.loco.yawRate,w.walk);
       bendBody(g,this.byName.neck_01,0,1,0,look.yaw*.58-swing*.44);
