@@ -13,7 +13,6 @@ from shapely.geometry import LineString, Point, Polygon
 GRASS = '#748448'
 DRY_GRASS = '#7f8854'
 STORMWATER = '#657846'
-DIRT = '#938164'
 ASPHALT = '#56595a'
 AGGREGATE = '#9e9684'
 CONCRETE = '#aeada0'
@@ -145,6 +144,37 @@ def north_yards(plan, travel):
     parcel_surface(plan, verge, 'gravel', '#8a866e')
 
 
+def scraped_work_yard(plan, outline):
+    # The southern survey pad is bare ground with gray spread aggregate and
+    # a diagonal transition to the loading apron. Break up that transition
+    # with irregular cut edges and a single service turnout.
+    travel = [(1448, 95), (1458, 91), (1466, 90), (1472, 93),
+              (1480, 96), (1488, 95), (1494, 90), (1498, 84)]
+    axle = LineString(travel)
+    turnout = ribbon(travel, 2.25)
+    ruts = union_all([
+        axle.offset_curve(offset, quad_segs=2).buffer(.36, cap_style='flat', quad_segs=2)
+        for offset in (-.89, 1.03)
+    ])
+    finishes = [
+        (ruts.intersection(turnout), '#777363'),
+        (turnout, '#938d7a'),
+        (Polygon([(1458, 85), (1467, 81), (1474, 82), (1481, 79), (1490, 81),
+                  (1498, 85), (1492, 87), (1485, 86), (1477, 89), (1469, 85)]), '#a9a492'),
+        (Polygon([(1453, 98), (1461, 101), (1468, 98), (1475, 101), (1486, 101),
+                  (1481, 106), (1468, 107), (1461, 104)]), '#a3997c'),
+        (Polygon([(1490, 93), (1497, 90), (1502, 87), (1503, 92), (1495, 97),
+                  (1490, 98)]), '#a39e89'),
+    ]
+    remaining = outline
+    for patch, color in finishes:
+        # Partition the original pad rather than stacking colored material
+        # on top of it. Shared edges stay on their surveyed terrain planes.
+        parcel_surface(plan, remaining.intersection(patch), 'scraped yard', color)
+        remaining = remaining.difference(patch)
+    parcel_surface(plan, remaining, 'scraped yard', '#a0947a')
+
+
 def j_street_sites(plan, ways):
     north_yards(plan, north_yard_access(ways))
     # The western deck and the Market access are visible on the left edge of
@@ -183,11 +213,7 @@ def j_street_sites(plan, ways):
     gravel = parcel_surface(plan, work_area.difference(graded), 'gravel', AGGREGATE)
     if not gravel.is_empty:
         parcel_surface(plan, band(gravel, .38).intersection(work_area.boundary.buffer(.52)), 'edge', CURB)
-    reclaimed_edge = band(older_grade, 2.05)
-    used_gravel(plan, older_grade.difference(reclaimed_edge),
-                [(1448, 93), (1463, 92), (1479, 97), (1491, 95), (1498, 88)],
-                DIRT, '#837661', '#706654')
-    parcel_surface(plan, reclaimed_edge, 'gravel', '#ab9c7d')
+    scraped_work_yard(plan, older_grade)
     parcel_surface(plan, passage, 'asphalt', ASPHALT)
     work_apron(plan, west_apron, [((1420, 53), (1469, 51)), ((1421, 63), (1469, 61))])
     work_apron(plan, east_apron, [((1466, 48), (1510, 47)), ((1465, 59), (1510, 56))])

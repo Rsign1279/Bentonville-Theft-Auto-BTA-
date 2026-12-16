@@ -1,6 +1,7 @@
 import { Color, ShapeUtils, Vector2, Vector3 } from 'three';
 import { fittedArchitectureKit, kitWallFloors, ordinaryArchitectureProfile, ordinarySurveyHotel } from './replica-architectural-kits.mjs';
 import { emitMarketWall, isMarketBlockSite } from './replica-market-block.mjs';
+import { emitPromenadeCourt, promenadeWindow } from './replica-promenade-block.mjs';
 import { emitSquareCorridorWall, squareCorridorStyle } from './replica-square-corridor.mjs';
 
 const civic = new Set(['school','civic','bhs','bcc','west','discovery','exhibit','reading','gallery','market']);
@@ -319,15 +320,16 @@ function hatch(batch,wall,plan,site,far) {
     const style=stoneBase||baseBody==='stone'?'flat':baseBody==='brick'?'brick':plan.material;
     const color=stoneBase?plan.trim:baseBody?kit.baseBodyColor:plan.bodyColor;
     const articulated=authored?.authoredBlock&&count>=3;
-    const enclosure=downtown?downtownBay(downtown,station,floor):
-      articulated?blockBay(authored.style,bay,count,floor,tone):{width:1,offset:0};
+    const fixedBay=authored?.promenade?promenadeWindow(authored.promenade,station,floor):undefined;
+    const enclosure=fixedBay??(downtown?downtownBay(downtown,station,floor):
+      articulated?blockBay(authored.style,bay,count,floor,tone):{width:1,offset:0});
     const paneWidth=Math.min(cell-.28,cell*(storefront?.79:loading?.71:plan.width)*(.91+.16*tone)*enclosure.width);
     const room=Math.max(0,(cell-paneWidth-.28)*.5);
     const paneCenter=(a+b)*.5+room*enclosure.offset, q0=paneCenter-paneWidth*.5,q1=paneCenter+paneWidth*.5;
-    const sillLine=storefront?.105:loading?.015:family?(kit ? .19 : .146):kit?.style==='clerestory'?.48:!kit&&plan.form==='warehouse'?.45:.242;
+    const sillLine=fixedBay?.sill??(storefront?.105:loading?.015:family?(kit ? .19 : .146):kit?.style==='clerestory'?.48:!kit&&plan.form==='warehouse'?.45:.242);
     const base=datum+story*sillLine;
     const sill=Math.max(y,base);
-    const head=Math.min(cap-.23,base+story*(storefront?.70:loading?.71:plan.glass));
+    const head=Math.min(cap-.23,base+story*(fixedBay?.height??(storefront?.70:loading?.71:plan.glass)));
     const doorFloor=doorOnWall&&y<ey+2.68&&cap>ey-.13&&a<doorRun+doorPad&&b>doorRun-doorPad;
     const cutDepthLimit=surveyedHotel?8400:surveyedDeck?1950:970;
     const thin=far||(!authored&&batch.extraFaces>batch.maximumAdds*.82)||
@@ -433,8 +435,9 @@ function hatch(batch,wall,plan,site,far) {
     }
     if(addMullion||downtown&&far&&(storefront||paneWidth>2.2)){
       const sash=vintage?.036:.027;
-      const mullions=hotelPier&&paneWidth>2.1?[.34,.66]:
+      const regularMullions=hotelPier&&paneWidth>2.1?[.34,.66]:
         (articulated||downtown==='iron'||downtown==='terracotta')&&storefront&&paneWidth>2.2?[.30,.68]:[.50];
+      const mullions=fixedBay&&!far?fixedBay.bars:regularMullions;
       const barWidth=hotelPier?.068:far?.052:downtown==='iron'?.062:sash;
       for(const across of mullions){
         const x=q0+paneWidth*across;
@@ -605,7 +608,9 @@ function roofWell(batch,points,normal,site,plan,roof,cos,sin) {
     const j=(i+1)%4;
     batch.emit([hole[i],hole[j],bottom[j],bottom[i]],'flat',0x73786b,.79);
   }
-  if(parking) {
+  if(plan.kit?.promenade) {
+    emitPromenadeCourt(batch,treatment,plan,rect,project,halfW,halfD);
+  }else if(parking) {
     // Keep stalls and wear in the recess so the original roof plane and
     // collision still delimit the surface. A painted rail reads at far LOD.
     const stripe=batch.far?.16:.10;

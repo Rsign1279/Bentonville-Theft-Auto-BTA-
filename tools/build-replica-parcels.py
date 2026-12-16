@@ -30,6 +30,7 @@ from shapely.strtree import STRtree
 from replica_crystal_parcels import CRYSTAL_WAYS, crystal_blocks
 from replica_eighth_street_parcels import MARKET_BLOCK_WAYS, eighth_street_blocks
 from replica_j_street_parcels import NORTH_YARDS, j_street_sites, north_yard_access
+from replica_promenade_parcels import PROMENADE_WAYS, promenade_block
 from replica_residential_parcels import residential_blocks
 
 
@@ -61,7 +62,8 @@ LANDSCAPE_COLORS = ('#667945', '#4c653b', '#576e40', '#7b854a', '#73824f')
 BRIGHT_LEAVES = ('#867d56', '#8d8462', '#ae9b60', '#9e8058')
 GROUND_LIFT = {'turf': .042, 'meadow': .043, 'concrete': .059, 'gravel': .060, 'edge': .083,
                'garden': .067, 'asphalt': .052, 'paint': .082, 'residential lawn': .046,
-               'residential bed': .072, 'residential court': .064, 'residential edging': .079}
+               'residential bed': .072, 'residential court': .064, 'residential edging': .079,
+               'scraped yard': .060}
 
 
 def read_json(path):
@@ -118,7 +120,7 @@ def osm_data():
             continue
         coordinates = [points[identifier] for identifier in ids]
         tags = way.get('tags', {})
-        if way['id'] in MARKET_MEADOW_WAYS or way['id'] in CRYSTAL_WAYS or (
+        if way['id'] in MARKET_MEADOW_WAYS or way['id'] in CRYSTAL_WAYS or way['id'] in PROMENADE_WAYS or (
                 way['id'] in MARKET_BLOCK_WAYS and tags.get('layer', '0') == '0'):
             meadow_ways[way['id']] = LineString(coordinates)
         if way['id'] in MARKET_WAYS:
@@ -299,6 +301,23 @@ def srgb_to_byte(value):
     return round(255 * ((value / 12.92) if value <= .04045 else ((value + .055) / 1.055) ** 2.4))
 
 
+def substrate_noise(x, z, metres):
+    # Value noise is evaluated offline and stitched over all terrain facets.
+    # Distinct scales break up the grading pad without another material map.
+    x, z = x / metres, z / metres
+    west, north = math.floor(x), math.floor(z)
+    u, v = x - west, z - north
+
+    def sample(i, j):
+        value = (i * 1597334677 ^ j * 3812015801) & 0xffffffff
+        value = ((value ^ (value >> 16)) * 2246822507) & 0xffffffff
+        return ((value ^ (value >> 13)) & 0xffff) / 65535
+
+    a = sample(west, north) * (1 - u) + sample(west + 1, north) * u
+    b = sample(west, north + 1) * (1 - u) + sample(west + 1, north + 1) * u
+    return a * (1 - v) + b * v
+
+
 class Mesh:
     def __init__(self, terrain, far):
         self.terrain = terrain
@@ -333,6 +352,8 @@ class Mesh:
                     variation += .09 * math.cos(x * .094 + z * .056) + .044 * math.sin(z * .76 + x * .08)
                 if kind in {'turf', 'residential lawn'}:
                     variation += .05 * math.sin(x * .11 + z * .17) + .042 * math.sin(x * .19 - z * .85)
+                if kind == 'scraped yard':
+                    variation = .79 + .28 * substrate_noise(x, z, 7.4) + .14 * substrate_noise(x, z, 2.8)
                 existing = len(self.positions)
                 self.vertices[version] = existing
                 self.positions.append((x, y, z))
@@ -346,6 +367,9 @@ class Mesh:
             return
         limit = ((19 if self.far else 9) if kind in {'asphalt', 'paint'} else
                  (13 if self.far else 6.5))
+        graded = kind == 'scraped yard'
+        if graded:
+            limit = 8.5 if self.far else 5.25
         patches = self.terrain.clip_to_facets(shape) if follow_facets else ((shape, self.terrain.height),)
         for patch, height_at in patches:
             for part in area_parts(patch):
@@ -353,7 +377,9 @@ class Mesh:
                     continue
                 for triangle in constrained_delaunay_triangles(part).geoms:
                     points = tuple(triangle.exterior.coords)[:3]
-                    for corners in (points,) if follow_facets else bisect(points, limit):
+                    # The graded parcel is subdivided within each original
+                    # terrain plane so its baked color stays readable above it.
+                    for corners in bisect(points, limit) if graded or not follow_facets else (points,):
                         height = [height_at(x, z) for x, z in corners]
                         if any(y is None for y in height) or max(height) - min(height) > 1.4 * max(
                             math.dist(corners[0], corners[1]), math.dist(corners[1], corners[2]), math.dist(corners[2], corners[0])
@@ -709,6 +735,8 @@ def plan_tile(manifest, tile, nearby, buildings, building_tree, parking, parking
     mapped_parking(plan, mapped, [line for line in aisles if line.intersects(widened)])
     market_verges(plan, commercial_paths)
     planned_yards = set()
+    if tile['id'] == '0_-1':
+        planned_yards.update(promenade_block(plan, building_rows, meadow_ways))
     if tile['id'] == '1_0':
         # Keep the orthophoto-aligned bare pads separate from the surrounding
         # modeled meadow. The mapped lanes and paths stay reserved on both.
