@@ -28,12 +28,14 @@ const site={
 };
 
 test('individually fitted architecture kits require the original survey key and avoid protected sites',()=>{
-  assert.equal(architectureKits.size,57);
-  assert.equal(new Set([...architectureKits.values()].map(kit=>kit.key)).size,57);
+  assert.equal(architectureKits.size,76);
+  assert.equal(new Set([...architectureKits.values()].map(kit=>kit.key)).size,76);
   assert.equal([...architectureKits.values()].filter(kit=>kit.authoredBlock&&kit.region==='Crystal fringe').length,7);
   assert.equal([...architectureKits.values()].filter(kit=>kit.authoredBlock&&kit.region==='West ravine').length,7);
   assert.equal([...architectureKits.values()].filter(kit=>kit.authoredBlock&&kit.region==='8th Street blocks').length,19);
   assert.equal([...architectureKits.values()].filter(kit=>kit.authoredBlock&&kit.region==='Downtown blocks').length,13);
+  assert.equal([...architectureKits.values()].filter(kit=>kit.authoredBlock&&kit.region==='Downtown extension').length,14);
+  assert.equal([...architectureKits.values()].filter(kit=>kit.authoredBlock&&kit.region==='8th Street extension').length,5);
   for(const kit of architectureKits.values()){
     const site={id:kit.id,key:kit.key,layer:'buildings'};
     assert.equal(fittedArchitectureKit(site),kit);
@@ -161,6 +163,32 @@ test('a mixed source keeps the authored Main Street triangles and bakes the rest
   assert.deepEqual(sourceCuts,{0:[0,1]});
   assert.ok(batch.glazed>0);
   assert.ok([...batch.cells.values()].every(({origin})=>origin[0]>1500));
+});
+
+test('survey-keyed decks use recessed bays and keep the measured opening and far plan',()=>{
+  const kit=architectureKits.get(2544);
+  const deck={...site,id:kit.id,key:kit.key,kind:'garage',type:'parking'};
+  const bake=(lod,record=deck)=>buildArchitectureGeometry(
+    lod?source('skyline','Roof and wall tones'):source('buildings','Facade and footing'),
+    i=>i?face:wall,indexBuildingSurvey([record]),lod).batch;
+  const near=bake(false),far=bake(true);
+  assert.deepEqual([...near.kitWallSites],[kit.id]);
+  assert.deepEqual([...far.kitWallSites],[kit.id]);
+  assert.equal(near.glazed+far.glazed,0,'parking deck bays do not use office glazing');
+  const points=batch=>[...batch.cells.values()].flatMap(({origin,surfaces})=>
+    [...surfaces.values()].flatMap(({position})=>position.reduce((result,x,i)=>{
+      if(i%3===0)result.push([x+origin[0],position[i+1]+origin[1],position[i+2]+origin[2]]);
+      return result;
+    },[])));
+  const inset=points(near).filter(([,,z])=>z<-.1);
+  assert.ok(inset.length>8&&inset.every(([x,y,z])=>
+    x>=-5&&x<=5&&y>=0&&y<=6.5&&z>=-kit.inset&&(Math.abs(x)>.98||y>2.68)));
+  assert.ok(points(far).every(([,,z])=>z>=-.028&&z<=0),'far retains cap trim without deep bays');
+  const hotel=architectureKits.get(2803);
+  const civicHotel={...site,id:hotel.id,key:hotel.key,kind:hotel.kind,type:hotel.type};
+  assert.ok(bake(false,civicHotel).kitWallSites.has(hotel.id));
+  assert.equal(bake(false,{...civicHotel,type:'public'}).kitWallSites.size,0);
+  assert.equal(bake(false,{...civicHotel,key:'unrelated'}).kitWallSites.size,0);
 });
 
 test('an irregular surveyed triangle retains a textured aperture instead of a solid brick face',()=>{

@@ -1,6 +1,7 @@
 import { crystalArchitectureKits } from './replica-crystal-kits.mjs';
 import { eighthStreetArchitectureKits } from './replica-eighth-street-kits.mjs';
 import { downtownArchitectureKits } from './replica-downtown-kits.mjs';
+import { downtownExtensionKits, eighthStreetExtensionKits } from './replica-downtown-extension-kits.mjs';
 
 /** Per-volume designs fitted to the pinned Bentonville survey. These are
  * original finish and envelope designs for otherwise anonymous volumes.
@@ -48,7 +49,15 @@ export const architectureKits = new Map([
   ...kits,
   ...districtKits.map(kit=>({...kit,authoredBlock:true})),
   ...downtownArchitectureKits,
+  ...downtownExtensionKits,
+  ...eighthStreetExtensionKits,
 ].map(kit=>[kit.id,kit]));
+
+export function ordinarySurveyHotel(site) {
+  const kit=architectureKits.get(site.id);
+  return site.layer==='buildings'&&kit?.style==='hotel'&&site.key===kit.key&&
+    site.kind===kit.kind&&site.type===kit.type;
+}
 
 export function fittedArchitectureKit(site) {
   if(site?.protected||site?.layer!=='buildings')return;

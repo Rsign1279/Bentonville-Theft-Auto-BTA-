@@ -1,5 +1,5 @@
 import { Color, ShapeUtils, Vector2, Vector3 } from 'three';
-import { fittedArchitectureKit, kitWallFloors, ordinaryArchitectureProfile } from './replica-architectural-kits.mjs';
+import { fittedArchitectureKit, kitWallFloors, ordinaryArchitectureProfile, ordinarySurveyHotel } from './replica-architectural-kits.mjs';
 
 const civic = new Set(['school','civic','bhs','bcc','west','discovery','exhibit','reading','gallery','market']);
 const facadeGroups = new Set(['buildings','infill']);
@@ -47,7 +47,8 @@ export function indexBuildingSurvey(records) {
     for(const [x,z] of record.rings[0]) {
       loX=Math.min(loX,x);hiX=Math.max(hiX,x);loZ=Math.min(loZ,z);hiZ=Math.max(hiZ,z);
     }
-    const site={...record,loX,loZ,hiX,hiZ,protected:!facadeGroups.has(record.layer)||civic.has(record.kind)||
+    const site={...record,loX,loZ,hiX,hiZ,protected:!facadeGroups.has(record.layer)||
+      (civic.has(record.kind)&&!ordinarySurveyHotel(record))||
       /^(school|college|university|church|hospital|public|museum)$/.test(record.type)};
     for(let x=Math.floor((loX-4)/side);x<=Math.floor((hiX+4)/side);x++)
       for(let z=Math.floor((loZ-4)/side);z<=Math.floor((hiZ+4)/side);z++) {
@@ -221,7 +222,8 @@ function hatch(batch,wall,plan,site,far) {
   const downtownUsed=batch.downtownWallFaces.get(downtownKey)??0;
   // New district fits have their own allowance. Their processing order must
   // not claim the previously fitted Crystal Bridges or residential walls.
-  const budgetExceeded=downtown?downtownUsed>(far?1030:1400):
+  const deepBlock=authored?.style==='deck'||authored?.style==='hotel';
+  const budgetExceeded=downtown?downtownUsed>(deepBlock?(far?1650:2500):(far?1030:1400)):
     authored?.authoredBlock?batch.blockFaces>(far?5600:9500):
       authored?batch.kitFaces>8200:batch.extraFaces>batch.maximumAdds;
   if(width<(authored?1.85:2.18)||site?.protected||budgetExceeded)return false;
@@ -292,7 +294,7 @@ function hatch(batch,wall,plan,site,far) {
     const station=Math.round((mainRun?center.z+tangent.z*(a+b)*.5:center.x+tangent.x*(a+b)*.5)/plan.bay);
     const tone=downtown?buildingRandom(plan.seed+station,19*floor):buildingRandom(plan.seed+29*bay,Math.floor(a*7)+19*floor);
     const story=rawCap-datum;
-    const storefront=floor===0&&(plan.form==='store'||kit?.style==='display');
+    const storefront=floor===0&&(plan.form==='store'||kit?.style==='display'||kit?.style==='hotel');
     const loading=!authored&&floor===0&&(plan.form==='workshop'||plan.form==='service')&&tone<.25&&cell>3;
     const family=plan.form==='offices'||kit?.style==='ribbon',vintage=plan.form==='masonry'||plan.form==='colonial'||kit?.style==='sash';
     const style=plan.material,color=plan.bodyColor;
@@ -308,7 +310,11 @@ function hatch(batch,wall,plan,site,far) {
     const head=Math.min(cap-.23,base+story*(storefront?.70:loading?.71:plan.glass));
     const doorFloor=doorOnWall&&y<ey+2.68&&cap>ey-.13&&a<doorRun+doorPad&&b>doorRun-doorPad;
     const thin=far||(!authored&&batch.extraFaces>batch.maximumAdds*.82)||
-      (downtown&&downtownUsed+batch.faces-beforeKit>970);
+      (downtown&&downtownUsed+batch.faces-beforeKit>(deepBlock?1950:970));
+    if(kit?.style==='deck') {
+      deckBay({a,b,y,cap,datum,doorFloor,kit,thin,tone,flat,surface,position});
+      continue;
+    }
     const addMullion=!thin&&!loading&&(storefront||paneWidth>1.47||vintage);
     const before=batch.faces;
     if(doorFloor||head-sill<(kit?.50:.55)||paneWidth<(kit?.70:.72)||(!kit&&plan.form==='service'&&!loading&&tone>.53)){
@@ -344,8 +350,10 @@ function hatch(batch,wall,plan,site,far) {
       flat(a,b,head,head+edge,0,'flat',plan.trim,1.03);
       flat(a,b,head+edge,head+header,0,style,color,1);
     } else flat(kit?a:q0,kit?b:q1,head,head+header,0,'flat',plan.trim,.92);
-    flat(a,q0,sill,kit?head:head+header,0,style,color,.95+tone*.09);
-    flat(q1,b,sill,kit?head:head+header,0,style,color,.97+tone*.06);
+    const hotelPier=kit?.style==='hotel'&&floor>0&&enclosure.width>.6;
+    const jambShade=hotelPier?(enclosure.offset>0?.81:1.13):1;
+    flat(a,q0,sill,kit?head:head+header,0,style,color,(.95+tone*.09)*jambShade);
+    flat(q1,b,sill,kit?head:head+header,0,style,color,(.97+tone*.06)*jambShade);
     const arch=kit?.style==='arcade'&&head-sill>.9&&(authored||tone>.49)?Math.min(.31,paneWidth*.19):0;
     const shoulder=head-arch;
     const crown=arch?[[q0,shoulder],[q0+arch,head],[q1-arch,head],[q1,shoulder]]:[[q0,head],[q1,head]];
@@ -377,8 +385,9 @@ function hatch(batch,wall,plan,site,far) {
     }
     if(addMullion||downtown&&far&&(storefront||paneWidth>2.2)){
       const sash=vintage?.036:.027;
-      const mullions=(articulated||downtown==='iron'||downtown==='terracotta')&&storefront&&paneWidth>2.2?[.30,.68]:[.50];
-      const barWidth=far?.052:downtown==='iron'?.062:sash;
+      const mullions=hotelPier&&paneWidth>2.1?[.34,.66]:
+        (articulated||downtown==='iron'||downtown==='terracotta')&&storefront&&paneWidth>2.2?[.30,.68]:[.50];
+      const barWidth=hotelPier?.068:far?.052:downtown==='iron'?.062:sash;
       for(const across of mullions){
         const x=q0+paneWidth*across;
         flat(x-barWidth,x+barWidth,sill,head,-inset+.018,'flat',plan.frames,.73);
@@ -403,6 +412,37 @@ function hatch(batch,wall,plan,site,far) {
   return true;
 }
 
+// The survey encloses these decks as solids. Render continuous horizontal
+// slab bands with an inset rear panel and recessed rails inside that envelope.
+function deckBay({a,b,y,cap,datum,doorFloor,kit,thin,tone,flat,surface,position}) {
+  const sill=Math.max(y,datum+kit.deckSlab);
+  const head=Math.min(cap-.15,datum+kit.deckSlab+kit.floor*kit.deckOpen);
+  const side=(b-a)*(1-kit.width)*.5;
+  const l=a+side,r=b-side;
+  const concrete=kit.body==='brick'?'brick':'flat';
+  if(doorFloor||head-sill<.55||r-l<1.4) {
+    flat(a,b,y,cap,0,concrete,kit.bodyColor,.94+tone*.12);
+    return;
+  }
+  flat(a,b,y,sill,0,'flat',kit.trim,.86);
+  flat(a,b,head,cap,0,'flat',kit.trim,.99);
+  flat(a,l,sill,head,0,concrete,kit.bodyColor,1.04);
+  flat(r,b,sill,head,0,concrete,kit.bodyColor,.94);
+  const depth=-kit.inset;
+  if(thin) {
+    flat(l,r,sill,sill+.30,0,'flat',kit.frames,.83);
+    flat(l,r,sill+.30,sill+.39,0,'flat',kit.trim,.67);
+    flat(l,r,sill+.39,head,0,'flat',kit.frames,.77+.12*tone);
+    return;
+  }
+  flat(l,r,sill,head,depth,'flat',kit.frames,.77+.12*tone);
+  surface(position(l,sill),position(l,sill,depth),position(l,head,depth),position(l,head),kit.bodyColor,.75);
+  surface(position(r,sill,depth),position(r,sill),position(r,head),position(r,head,depth),kit.bodyColor,.66);
+  surface(position(l,sill,depth),position(l,sill),position(r,sill),position(r,sill,depth),kit.trim,.96);
+  surface(position(l,head),position(l,head,depth),position(r,head,depth),position(r,head),kit.trim,.58);
+  flat(l,r,sill+.30,sill+.39,depth*.39,'flat',kit.trim,.67);
+}
+
 // The bays read as stair ends, shop groups and narrow service panels instead
 // of a uniform punched grid. Every return and aperture remains within its bay.
 function blockBay(style,bay,count,level,variation) {
@@ -417,6 +457,8 @@ function blockBay(style,bay,count,level,variation) {
 
 function downtownBay(relief,station,level) {
   const unit=((station%6)+6)%6;
+  if(relief==='hotel')return {width:unit===0||unit===5?.49:level===0?1.23:unit===3?.80:1.19,
+    offset:unit===0?.36:unit===5?-.36:0};
   if(relief==='iron')return {width:level===0?(unit===5?.69:1.15):(unit%3===2?.72:1.04),offset:unit===5?.33:0};
   if(relief==='terracotta')return {width:unit===0||unit===5?.67:level===0?1.10:.91,offset:unit===0?.23:unit===5?-.23:0};
   if(relief==='gallery')return {width:unit%3===2?.62:1.16,offset:unit%3===1?-.23:unit%3===0?.23:0};
@@ -480,6 +522,7 @@ function roofWell(batch,points,normal,site,plan,roof,cos,sin) {
   if(radius<(batch.far?3.9:2.65))return false;
   const center=a.clone().multiplyScalar(bc).addScaledVector(b,ca).addScaledVector(c,ab).divideScalar(perimeter);
   const treatment=plan.kit?.roofTreatment;
+  const parking=treatment==='parking court';
   const choice=treatment==='long lights'?.35:treatment==='service deck'?.67:buildingRandom(plan.seed,110);
   const halfW=Math.min(radius*(treatment ? .78 : .72),treatment?8.4:6.8),halfD=Math.min(radius*.49,4.0);
   const project=(x,z,inset=0)=>{
@@ -500,13 +543,24 @@ function roofWell(batch,points,normal,site,plan,roof,cos,sin) {
   batch.roofWells.add(site.id);
   batch.roofCourts.set(site.id,courts+1);
   const deep=plan.kit?.authoredBlock;
-  const bottom=rect(-halfW,halfW,-halfD,halfD,deep?.56:.27);
-  batch.emit(bottom,'flat',choice<.57?0x555a56:0x414e50);
+  const bottom=rect(-halfW,halfW,-halfD,halfD,parking?.34:deep?.56:.27);
+  batch.emit(bottom,'flat',parking?0x636660:choice<.57?0x555a56:0x414e50);
   for(let i=0;i<4;i++) {
     const j=(i+1)%4;
     batch.emit([hole[i],hole[j],bottom[j],bottom[i]],'flat',0x73786b,.79);
   }
-  if(deep&&!batch.far&&choice<.48){
+  if(parking) {
+    // Keep stalls and wear in the recess so the original roof plane and
+    // collision still delimit the surface. A painted rail reads at far LOD.
+    const stripe=batch.far?.16:.10;
+    const spacing=halfW>5?2.48:Math.max(.86,halfW*.54);
+    for(let x=-halfW+.32;x<halfW-.32;x+=spacing) {
+      batch.emit(rect(x,x+stripe,-halfD+.15,-halfD*.19,.329),'flat',0xbcb7a2);
+      if(halfD>1.65)batch.emit(rect(x,x+stripe,halfD*.19,halfD-.15,.329),'flat',0xbcb7a2,.88);
+    }
+    const laneWidth=Math.min(.13,halfD*.11);
+    batch.emit(rect(-halfW+.20,halfW-.20,-laneWidth,laneWidth,.328),'flat',0x8d8166);
+  }else if(deep&&!batch.far&&choice<.48){
     // Raised daylight monitors and north-light faces are built inside the
     // recessed court, below the verified roof collision surface.
     const count=halfW>4?4:3;
