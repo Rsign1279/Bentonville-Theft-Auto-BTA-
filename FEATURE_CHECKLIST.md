@@ -381,3 +381,14 @@ The driving presentation adds terrain-following headlights, a chase camera that 
 - [x] Capture all 12 Ultra views at matched settings and match or improve each Main score. The blind average rose from 55.2 to 60.2. [Before and after](gallery/realism-pass-20/)
 - [ ] Reach 80/100 overall. The strongest views scored 65. Repetitive roof and ground finishes, coarse foliage and stiff street actors still limit the score.
 - [x] Verify the reported runtime with 1,315 Node tests, 156 online tests, both typechecks, the Vercel build and 20 passing browser suites. [Verification and timing retries](docs/REPLICA-REALISM-PASS-20.md#build-and-verification)
+
+## Replica realism pass 21
+
+- [x] Time five isolated Pass 20 rollbacks against both Pass 20 and Main. Retain both launch orders, the clean runtime repeats and the identical-code control. [Bisection](docs/REPLICA-REALISM-PASS-21-PERFORMANCE.md#rollback-comparisons)
+- [x] Bake fitted glazing, roof courts and paving for the A Street Promenade in both detailed tile levels. Regrade the 8th Street yard with irregular soil and gravel, and model distinct XNA hangar roofs and recessed doors.
+- [x] Clip offscreen far terrain and proven back-facing roof slopes on compact Low, while keeping full terrain for the aerial and detailed views and preserving underwater visibility.
+- [x] Keep archive parked draw buffers while mounted in a ground vehicle and compact draws on foot. Driving and keyboard walking held or improved on mean and p95 in both launch orders. [Mounted-only qualification](docs/REPLICA-REALISM-PASS-21-PERFORMANCE.md#mounted-only-qualification)
+- [ ] Meet the full Auto Low gate in both orders. Main-first stationary p95 was 100.0 ms on Main and 116.7 ms on the selected build.
+- [x] Capture all 12 matched Ultra views and rescore blind. The average rose from 50.7 to 53.6. Museum and driveway also received matched repeats. [Gallery and per-view scores](gallery/realism-pass-21/)
+- [ ] Match or improve each standard camera and reach 80 overall. The original driveway pair scored 60 → 58, and its repeat scored 56 → 58.
+- [x] Pass both typechecks, the Vercel build, 1,321 Node tests, 156 online tests and all 20 browser suites, including vehicle theft, parity and spawn clearance. [Verification and retry](docs/REPLICA-REALISM-PASS-21.md#build-and-verification)

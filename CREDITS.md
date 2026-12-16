@@ -348,6 +348,10 @@ The independent downtown layer rebuild uses the tracked OpenStreetMap snapshot, 
 
 - BTA 6ix contributors modeled the Square and Museum shop corridor, arcade glazing, roof seams, driveway sidewalk tapers, gravel access tracks and civilian garment finishes. These procedural additions are dedicated to CC0 1.0. Building and paving geometry follows the existing archive and credited survey, and garments use the existing licensed character meshes and UVs. [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) · [Replica data sources](docs/REPLICA-DATA-SOURCES.md) · [Character licenses](public/characters/LICENSES.md)
 
+### Replica realism pass 21
+
+- BTA 6ix contributors modeled the A Street Promenade's glazing, roof courts, planting beds and paving, along with the 8th Street aggregate yard and the XNA hangars. These original models and procedural finishes are dedicated to CC0 1.0. Promenade placement follows the existing survey and OpenStreetMap. The 8th Street yard follows the existing terrain and reuses the credited parcel normal map. [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) · [Replica data sources](docs/REPLICA-DATA-SOURCES.md)
+
 ### Replica vehicle theft
 
 - BTA 6ix contributors created the window-fragment geometry, cabin hatch details, and procedural window audio. The existing replica vehicles, mobility artwork, actor rigs, and survey data retain their published terms. [Vehicle licenses](public/vehicles/LICENSES.md) · [Character licenses](public/characters/LICENSES.md) · [Replica source ledger](docs/REPLICA-DATA-SOURCES.md)

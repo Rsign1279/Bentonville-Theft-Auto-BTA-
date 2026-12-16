@@ -321,3 +321,7 @@ Modeled storefronts contain ordinary merchandise and service fittings. The garde
 ## Replica realism pass 20
 
 The new storefronts show everyday merchandise. Fitted clothes, footwear and movement depict ordinary street activity. Sidewalk and parcel art uses the existing survey, drive lanes, doors and collision. Vehicle theft, temporary sci-fi blaster knockouts and invite-only preset communications retain their existing Teen-rated rules. [Art and data credits](CREDITS.md#replica-realism-pass-20)
+
+## Replica realism pass 21
+
+The promenade, gravel service yard and hangars depict civilian businesses, landscaped public space and ordinary airport facilities. The block artwork follows the existing entrances, walking routes and colliders. Roof and terrain culling changes which triangles the software renderer submits. Vehicle theft, temporary sci-fi blaster knockouts and invite-only preset communications retain their existing Teen-rated rules. [Art and data credits](CREDITS.md#replica-realism-pass-21)
