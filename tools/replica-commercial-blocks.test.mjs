@@ -31,3 +31,12 @@ test('roof finish cuts keep the surveyed plane and cover its entire triangle onc
   assert.ok(patches.every(({vertices, style, shade, uv})=>style==='far-roof'&&shade===.97&&uv.length===vertices.length&&
     vertices.every(point=>Math.abs(point.clone().sub(points[0]).dot(normal))<1e-9)));
 });
+
+test('the six West Main volumes differ in storefront rhythm, eave and roof finish', async () => {
+  const {westMainKits} = await import('./replica-west-main-block.mjs');
+  assert.equal(westMainKits.length, 6);
+  const keys = key => new Set(westMainKits.map(kit => kit[key]));
+  assert.ok(keys('bay').size >= 6 && keys('coping').size >= 5 && keys('groundHeight').size >= 5);
+  assert.ok(keys('finish').size >= 5 && keys('bodyColor').size === 6);
+  for (const kit of westMainKits) assert.equal(architectureKits.get(kit.id).key, kit.key);
+});

@@ -28,8 +28,8 @@ const site={
 };
 
 test('individually fitted architecture kits require the original survey key and avoid protected sites',()=>{
-  assert.equal(architectureKits.size,108);
-  assert.equal(new Set([...architectureKits.values()].map(kit=>kit.key)).size,108);
+  assert.equal(architectureKits.size,114);
+  assert.equal(new Set([...architectureKits.values()].map(kit=>kit.key)).size,114);
   assert.equal([...architectureKits.values()].filter(kit=>kit.authoredBlock&&kit.region==='Crystal fringe').length,7);
   assert.equal([...architectureKits.values()].filter(kit=>kit.authoredBlock&&kit.region==='West ravine').length,7);
   assert.equal([...architectureKits.values()].filter(kit=>kit.authoredBlock&&kit.region==='8th Street blocks').length,19);
@@ -38,6 +38,7 @@ test('individually fitted architecture kits require the original survey key and 
   assert.equal([...architectureKits.values()].filter(kit=>kit.authoredBlock&&kit.region==='8th Street extension').length,5);
   assert.equal([...architectureKits.values()].filter(kit=>kit.authoredBlock&&kit.region==='Square approaches').length,20);
   assert.equal([...architectureKits.values()].filter(kit=>kit.authoredBlock&&kit.region==='Commercial approaches').length,12);
+  assert.equal([...architectureKits.values()].filter(kit=>kit.authoredBlock&&kit.region==='West Main').length,6);
   assert.equal([...architectureKits.values()].filter(kit=>kit.authoredBlock&&kit.market).length,4);
   for(const kit of architectureKits.values()){
     const site={id:kit.id,key:kit.key,layer:'buildings'};
