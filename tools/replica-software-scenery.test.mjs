@@ -274,6 +274,34 @@ test('water and transparent furniture remain on their original render paths', ()
   assert.deepEqual(meshes.map(mesh => mesh.geometry), original);
 });
 
+test('an equal-size scenery swap keeps the matching index suffix in its GPU slots', () => {
+  const tile = new Group(), mesh = broadSurface('markings'), scenery = new ReplicaSoftwareScenery();
+  const position = mesh.geometry.getAttribute('position');
+  for (const [patch,x,z] of [[0,-52,-72],[1,52,-72],[2,0,-102]]) {
+    position.setXYZ(patch * 3, x, 0, z);
+    position.setXYZ(patch * 3 + 1, x + 1, 0, z);
+    position.setXYZ(patch * 3 + 2, x, 0, z - 1);
+  }
+  tile.add(mesh);
+  scenery.prepare(tile);
+  const camera = new PerspectiveCamera(55, 1, .07, 2400), tiles = [tile];
+  camera.rotation.y = .32;
+  scenery.update(camera, tiles, 180, true);
+  const {index} = mesh.geometry;
+  assert.equal(mesh.geometry.drawRange.count, 480);
+  assert.ok(index.array.slice(0, 240).every(i => i < 3));
+  const suffix = index.array.slice(240, 480);
+  assert.ok(suffix.every(i => i >= 6));
+  index.clearUpdateRanges();
+
+  camera.rotation.y = -.32;
+  scenery.update(camera, tiles, 180, true);
+  assert.equal(mesh.geometry.drawRange.count, 480);
+  assert.ok(index.array.slice(0, 240).every(i => i >= 3 && i < 6));
+  assert.deepEqual(index.array.slice(240, 480), suffix);
+  assert.deepEqual(index.updateRanges, [{start: 0, count: 240}]);
+});
+
 test('entering software Low prepares the viewport once and leaving restores the original range', () => {
   const tile = new Group(), mesh = broadSurface('terrain'), scenery = new ReplicaSoftwareScenery();
   const fallback = new Mesh(mesh.geometry, mesh.material);

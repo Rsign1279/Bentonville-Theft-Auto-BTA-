@@ -33,16 +33,27 @@ type VisibleMesh = {
   landmark: boolean;
 };
 
-/** Return -1 outside, 0 intersecting an edge, and 1 wholly inside. */
-function frustumRelation(view: Frustum, bounds: Box3) {
+/** Return -1 outside, otherwise the planes any child still needs to test. */
+function frustumClipMask(view: Frustum, bounds: Box3) {
   const { min, max } = bounds;
-  let outsideEdge = false;
-  for (const plane of view.planes) {
+  let mask = 0;
+  for (let i = 0; i < view.planes.length; i++) {
+    const plane = view.planes[i];
     const {x,y,z} = plane.normal;
     if (x*(x>=0?max.x:min.x)+y*(y>=0?max.y:min.y)+z*(z>=0?max.z:min.z)+plane.constant < 0) return -1;
-    if (x*(x>=0?min.x:max.x)+y*(y>=0?min.y:max.y)+z*(z>=0?min.z:max.z)+plane.constant < 0) outsideEdge = true;
+    if (x*(x>=0?min.x:max.x)+y*(y>=0?min.y:max.y)+z*(z>=0?min.z:max.z)+plane.constant < 0) mask |= 1 << i;
   }
-  return outsideEdge ? 0 : 1;
+  return mask;
+}
+
+function intersectsEdgePlanes(view: Frustum, {min,max}: Box3, mask: number) {
+  while (mask) {
+    const bit = mask & -mask;
+    mask ^= bit;
+    const {normal:{x,y,z},constant} = view.planes[31 - Math.clz32(bit)];
+    if (x*(x>=0?max.x:min.x)+y*(y>=0?max.y:min.y)+z*(z>=0?max.z:min.z)+constant < 0) return false;
+  }
+  return true;
 }
 
 /** Compact only the index buffers of the software renderer's visible scene. */
@@ -211,20 +222,21 @@ export class ReplicaSoftwareScenery {
           const limit = aerial||sourceOrder ? Infinity : detail + (cell.visible ? 12 : 0);
           const clips=compactLow?cell.clips:undefined;
           const inRange=landmark||dx * dx + dz * dz <= limit * limit;
-          const relation=!inRange?-1:landmark&&!compactLow?1:clips?frustumRelation(view,cell.bounds):
-            view.intersectsBox(cell.bounds)?1:-1;
-          const visible=relation>=0;
+          const edgePlanes=!inRange?-1:landmark&&!compactLow?0:clips?frustumClipMask(view,cell.bounds):
+            view.intersectsBox(cell.bounds)?0:-1;
+          const visible=edgePlanes>=0;
           changed ||= cell.visible !== visible;
           cell.visible = visible;
           if (!visible) continue;
-          const partial=!!clips&&relation===0;
+          const partial=!!clips&&edgePlanes>0;
           changed ||= cell.partial!==partial;
           cell.partial=partial;
           if(partial&&clips){
             // Full cells can use the original index order without testing
             // their smaller bounds. Edge cells reject offscreen subcells.
             for (const clip of clips) {
-              const inView=view.intersectsBox(clip.bounds);
+              // Each clip's padded box sits inside the coarser padded box.
+              const inView=intersectsEdgePlanes(view,clip.bounds,edgePlanes);
               changed ||= clip.visible!==inView;
               clip.visible=inView;
               if(inView)count+=clip.indices.length;
@@ -232,6 +244,7 @@ export class ReplicaSoftwareScenery {
           } else count += cell.indices.length;
         }
         if (!changed) continue;
+        const previousCount=mesh.geometry.drawRange.count;
         mesh.geometry.setDrawRange(0, count);
         mesh.visible = count > 0;
         if (!count) continue;
@@ -245,11 +258,20 @@ export class ReplicaSoftwareScenery {
         let offset = 0;
         let first=0;
         while(first<nextPacked.length&&nextPacked[first]===packed[first])offset+=nextPacked[first++].length;
-        // The already packed prefix stays in the GPU buffer as a view moves.
-        // Keep earlier pending ranges if another view skipped drawing this tile.
-        if(offset<count){
-          index.addUpdateRange(offset,count-offset);
-          for(let i=first;i<nextPacked.length;i++){
+        let last=nextPacked.length;
+        let changedEnd=count;
+        if(count===previousCount){
+          let previous=packed.length;
+          while(last>first&&previous>first&&nextPacked[last-1]===packed[previous-1]){
+            changedEnd-=nextPacked[--last].length;
+            previous--;
+          }
+        }
+        // Equal chunks at the same buffer offsets are already packed. Preserve
+        // earlier pending ranges if another view skipped drawing this tile.
+        if(offset<changedEnd){
+          index.addUpdateRange(offset,changedEnd-offset);
+          for(let i=first;i<last;i++){
             const chunk=nextPacked[i];
             drawIndices.set(chunk,offset);
             offset+=chunk.length;
