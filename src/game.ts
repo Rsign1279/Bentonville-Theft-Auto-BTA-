@@ -2875,7 +2875,9 @@ function draw(dt:number,interpolation:number){
       weather.prepareReplicaFrame(camera,airReach,airborne||aerialCamera,groundY,outdoor,renderTime);
       if(replica.stream)
         replica.waterOptics.update(replica.stream.tiles.values(),replica.stream.tileVersion,camera,artTier,renderTime,weather,outdoor);
-      replica.update(camera.position.x,camera.position.z,outdoor?distance:1,weather.night,weather.wet,renderTime,camera,weather.groundLight,t,artTier,airReach,weather.sunDirection);
+      const groundVehicleMounted=!airborne&&(!!busRide||(car!==null&&car.kind!=='Plane'));
+      replica.update(camera.position.x,camera.position.z,outdoor?distance:1,weather.night,weather.wet,renderTime,
+        camera,weather.groundLight,t,artTier,airReach,weather.sunDirection,groundVehicleMounted);
     }else city.update(camera.position.x,camera.position.z,outdoor?distance:1,weather.night,weather.wet,renderTime,camera,weather.groundLight,t,realism.tier);
 
     regionalLife.update(weather.hour,renderTime,camera.position.x,camera.position.z,outdoor);

@@ -309,7 +309,8 @@ export class ReplicaWorld {
   }
   shadows(enabled: boolean) { this.shadowsEnabled=enabled; }
   update(x: number, z: number, reach: number, _night: number, _wet: number, _time: number,
-    camera?: Camera, _groundLight?: Color, _signalTime?: number, tier: 0 | 1 | 2 | 3 = 2, airReach = 0, sun?: Vector3) {
+    camera?: Camera, _groundLight?: Color, _signalTime?: number, tier: 0 | 1 | 2 | 3 = 2, airReach = 0,
+    sun?: Vector3, groundVehicleMounted = false) {
     this.root.visible = reach > 1;
     if (camera&&this.stream) this.lampPools.update(camera,this.stream,_night,_wet,this.root.visible);
     if (!this.root.visible || !this.stream) return;
@@ -334,7 +335,8 @@ export class ReplicaWorld {
       const compact = this.fastSoftware && !airReach && !this.shadowsEnabled;
       this.scenery.update(camera, this.sceneryModels, reach, compact, !!airReach&&tier>=2);
       this.flatDraws?.update(this.models, this.forestFrustum, compact);
-      this.parkedDraws?.update(this.models, this.forestFrustum, compact);
+      // Keep the archive instance buffers while riding on the ground.
+      this.parkedDraws?.update(this.models, this.forestFrustum, compact && !groundVehicleMounted);
     }
     for (const {scene,lod} of this.stream.tiles.values()) {
       updateReplicaLights(scene);

@@ -75,6 +75,18 @@ test('parked compaction preserves the archive slots through culling, theft and r
     source.getMatrixAt(slot, matrix);
     return matrix;
   }), [first, offscreen, nearEdge]);
+
+  const leased = new Matrix4().makeScale(0, 0, 0).copyPosition(nearEdge);
+  source.setMatrixAt(2, leased);
+  source.instanceMatrix.needsUpdate = true;
+  render(false);
+  assert.equal(view.visible, false);
+  assert.equal(source.layers.mask, 17);
+  const stored = new Matrix4();
+  source.getMatrixAt(2, stored);
+  assert.deepEqual(stored, leased);
+  assert.deepEqual(render(true), [first]);
+  assert.equal(source.layers.mask, 0);
 });
 
 test('moving parked trim matches exact archive frustum tests after turns, theft and a parent transform', () => {
