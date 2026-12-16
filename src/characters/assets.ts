@@ -13,6 +13,7 @@ import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type {CharacterBone} from '../core/realismHooks';
 import type {VariantInfo} from './appearance';
+import {tailorStreetBody} from './streetTailoring';
 
 export type ClipInfo=Readonly<{name:string;duration:number;speed:number;stride:number;loop:boolean;
   /** Per-key ground contact of each foot ('1' planted), for locomotion clips. */
@@ -58,7 +59,7 @@ export class CharacterLoader {
   private transcoderCounted=false;
   private readonly loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 
-  constructor(private readonly base:string,private ceiling:number){}
+  constructor(private readonly base:string,private ceiling:number,private readonly replica=false){}
 
   setCeiling(bytes:number){this.ceiling=bytes}
 
@@ -148,7 +149,12 @@ export class CharacterLoader {
       const [body,atlas,normal]=await Promise.all([this.gltf(files.lod0.file),this.texture(files.atlas2k,true,runtime),
         files.normal1k?this.texture(files.normal1k,false,runtime):Promise.resolve(undefined)]);
       if(this.disposed){atlas.dispose();normal?.dispose();return}
-      assets.lod0=this.bodies(body,assets.manifest);
+      assets.lod0=this.bodies(body,assets.manifest).map((lod,index)=>{
+        if(!this.replica)return lod;
+        const tailored=tailorStreetBody(lod,assets.manifest.variants[index],assets.rest[0]);
+        if(tailored!==lod)lod.geometry.dispose();
+        return tailored;
+      });
       assets.atlas2k=atlas;assets.normal=normal;
     }catch(error){
       console.warn('Character detail unavailable',error);

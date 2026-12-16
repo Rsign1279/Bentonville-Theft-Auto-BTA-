@@ -200,6 +200,28 @@ test('the richer asphalt material uses a larger atlas and distance-fades repairs
   assert.doesNotMatch(low.fragmentShader,/float repair|float tarLine|decalDistance/);
 });
 
+test('street-level concrete integrates its saw cuts in world metres and preserves compact pavement on a preset round trip',()=>{
+  const app=new ReplicaGroundMaterials(true),tile=new Group();
+  const walk=primitive('paving','Walk and sidewalk');
+  tile.add(walk);
+  app.prepare(tile,'near');
+  const original=walk.geometry;
+  const read=()=>({source:shaderFor(walk).fragmentShader,key:walk.material.customProgramCacheKey()});
+  const low=read();
+  assert.doesNotMatch(low.source,/jointDist|streetView|slabTint/);
+  app.setSoftwareProfile(false,[tile]);
+  const detailed=read();
+  assert.match(detailed.source,/fwidth\(replicaGroundPoint\)/);
+  assert.match(detailed.source,/min\(jointDist\+pixel,vec2\(\.019\)\)-max\(jointDist-pixel,vec2\(-\.019\)\)/);
+  assert.match(detailed.source,/replicaMicro\*streetView/);
+  assert.match(detailed.source,/float flight = smoothstep/,'the original flight treatment stays active beyond street height');
+  assert.notEqual(detailed.key,low.key);
+  app.setSoftwareProfile(true,[tile]);
+  assert.deepEqual(read(),low);
+  assert.equal(walk.geometry,original);
+  app.dispose();
+});
+
 test('resident and future terrain follow repeated settings changes without rebuilding their meshes',()=>{
   const app=new ReplicaGroundMaterials(true),tile=new Group(),far=new Group();
   const road=primitive('paving','Street pavement');

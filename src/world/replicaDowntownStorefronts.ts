@@ -1,8 +1,9 @@
 import {
   BoxGeometry, BufferGeometry, CanvasTexture, Color, CylinderGeometry, Float32BufferAttribute, Group,
   InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, MeshStandardMaterial,
-  PlaneGeometry, Quaternion, SRGBColorSpace, Vector3,
+  PlaneGeometry, Quaternion, SRGBColorSpace, TorusGeometry, Vector3,
 } from 'three';
+import { patchReplicaPaneOptics } from './replicaGlazing';
 
 export type DowntownBay = {
   center: Vector3;
@@ -30,7 +31,7 @@ export function downtownDisplayDistance(bay: DowntownBay) {
 }
 
 type Part = { matrix: Matrix4; color: number };
-type MeshKind = 'frame' | 'glazing' | 'fabric' | 'lamp' | 'vessel';
+type MeshKind = 'frame' | 'glazing' | 'fabric' | 'lamp' | 'vessel' | 'handle';
 type Sign = { matrix: Matrix4; index: number };
 type Fit = (x:number,y:number,z:number,w:number,h:number,d:number,color:number,kind?:MeshKind,tilt?:number)=>void;
 
@@ -61,8 +62,18 @@ function shopDisplay(fit:Fit,theme:number,width:number,height:number,seed:number
           size*(1.18-layer*.04),.029,.159-layer*.017,quietColors[(seed+i+layer)%quietColors.length]);
       }
       fit(x+.01,y+.045,.316,size*.81,.012,.015,tint);
-      fit(x,heightAt(.755),.151,size*.78,.13+shuffle*.039,.028,tint);
-      fit(x,heightAt(.755)+.057,.171,size*.78,.010,.014,0xd0be9d);
+      if(i===1||i===5) {
+        // A folded gusset and continuous handle make a canvas tote silhouette.
+        const toteHeight=height*.123, toteBottom=heightAt(.69)+.027;
+        const toteWidth=size*1.31;
+        fit(x,toteBottom+toteHeight*.44,.206,toteWidth,toteHeight*.89,.110,tint);
+        fit(x,toteBottom+toteHeight*.85,.263,toteWidth*.88,.032,.023,0xb99a76);
+        fit(x,toteBottom+toteHeight*.92,.247,toteWidth*.66,toteHeight*.54,.026,0x9b7852,'handle');
+        fit(x,toteBottom+toteHeight*.31,.266,toteWidth*.34,toteHeight*.29,.017,0xc9a983);
+      } else {
+        fit(x,heightAt(.755),.151,size*.78,.13+shuffle*.039,.028,tint);
+        fit(x,heightAt(.755)+.057,.171,size*.78,.010,.014,0xd0be9d);
+      }
     }else if(theme===1){
       // Rows of bound volumes with contrasting spines and a separated card display.
       for(let spine=0;spine<3;spine++){
@@ -77,8 +88,13 @@ function shopDisplay(fit:Fit,theme:number,width:number,height:number,seed:number
       // Ceramic canisters, recessed lids and paper labels in small groups.
       const h=.096+shuffle*.105,d=size*(.65+shuffle*.32);
       fit(x,y+h*.51,.226,d,h,d,tint,'vessel');
-      fit(x,y+h+.011,.226,d*1.03,.023,d*1.03,theme===2?0xaa9273:0x68584a,'vessel');
-      fit(x,y+h*.47,.226+d*.484,d*.58,h*.34,.009,0xcbb991);
+      if(i===1||i===4) {
+        fit(x,y+h*.997,.226,d*.78,.006,d*.78,0x51473e,'vessel');
+        fit(x+d*.52,y+h*.60,.231,d*.55,h*.61,.031,tint,'handle');
+      } else {
+        fit(x,y+h+.011,.226,d*1.03,.023,d*1.03,theme===2?0xaa9273:0x68584a,'vessel');
+        fit(x,y+h*.47,.226+d*.484,d*.58,h*.34,.009,0xcbb991);
+      }
       if(i%3!==1)fit(x,heightAt(.74),.151,size*.82,.098,.064,quietColors[(i+2)%quietColors.length]);
     }
   }
@@ -146,8 +162,8 @@ function signsMesh(signs: readonly Sign[]) {
 }
 
 /** Build cosmetic display bays behind recessed glass mounted on their surveyed walls. */
-export function buildDowntownStorefronts(bays: readonly DowntownBay[], inverse: Matrix4) {
-  const parts: Record<MeshKind, Part[]> = { frame: [], glazing: [], fabric: [], lamp: [], vessel: [] };
+export function buildDowntownStorefronts(bays: readonly DowntownBay[], inverse: Matrix4, night={value:0}) {
+  const parts: Record<MeshKind, Part[]> = { frame: [], glazing: [], fabric: [], lamp: [], vessel: [], handle: [] };
   const signs: Sign[] = [];
   const coordinate = new Vector3(), scale = new Vector3(), across = new Vector3();
   const heading = new Quaternion(), pitch = new Quaternion(), attitude = new Quaternion();
@@ -211,7 +227,15 @@ export function buildDowntownStorefronts(bays: readonly DowntownBay[], inverse: 
         for(let column=0;column<5;column++) {
           const x = -halfWidth*.70 + column*width*.086;
           const size = .05 + ((seed + column*3) % 5) * .018;
-          fit(x,level+size,.183 + (column % 2)*.041,size*.86,size*1.83,.084,merchandise[(seed+column) % merchandise.length]);
+          const displayColor=merchandise[(seed+column) % merchandise.length];
+          if(column===0||column===3){
+            fit(x,level+size*.80,.188,size*1.10,size*1.54,size,displayColor,'vessel');
+            fit(x,level+size*1.54,.188,size*.78,.023,size*.78,0x5d5141,'vessel');
+            fit(x+size*.47,level+size,.203,size*.72,size*.93,.029,displayColor,'handle');
+          } else {
+            fit(x,level+size,.183+(column%2)*.041,size*.86,size*1.83,.084,displayColor);
+            fit(x,level+.019,.22,size*1.05,.037,.111,0xa99268);
+          }
         }
         for(let column=0;column<4;column++) {
           const x = halfWidth*.22 + column*width*.087;
@@ -258,13 +282,16 @@ export function buildDowntownStorefronts(bays: readonly DowntownBay[], inverse: 
     ['frame','Storefront joinery and display fittings',new BoxGeometry(),
       new MeshStandardMaterial({roughness:.73,metalness:.025})],
     ['glazing','Clear recessed storefront glazing',new PlaneGeometry(),
-      new MeshStandardMaterial({color:0xcbdde0,roughness:.235,metalness:.04,transparent:true,opacity:.19,depthWrite:false,envMapIntensity:1.06})],
+      patchReplicaPaneOptics(new MeshStandardMaterial({color:0xcbdde0,roughness:.22,metalness:.025,
+        transparent:true,opacity:.19,depthWrite:false,envMapIntensity:.42}),night,'display')],
     ['fabric','Projected fabric awnings',new BoxGeometry(),
       new MeshStandardMaterial({roughness:.96})],
     ['lamp','Display pendant diffusers',new BoxGeometry(),
       new MeshStandardMaterial({roughness:.87,emissive:0xffd481,emissiveIntensity:.68})],
     ['vessel','Turned ceramic and lidded display containers',new CylinderGeometry(.46,.5,1,9),
       new MeshStandardMaterial({roughness:.53})],
+    ['handle','Modeled ceramic and canvas handles',new TorusGeometry(.36,.10,5,12),
+      new MeshStandardMaterial({roughness:.66})],
   ] as const;
   const fabric = batches[2][3];
   fabric.customProgramCacheKey = () => 'replica-awning-seams';

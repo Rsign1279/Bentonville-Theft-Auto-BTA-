@@ -198,10 +198,13 @@ async function walkSidewalk(page,which){
     }),{pose:walkPose,metres:walkMetres,observeFrames,browserTrace});
   }finally{await page.keyboard.up('w');}
   if(frameUploads)walk.uploadsByFrame=await uploadsByFrame(page,walk.trace);
-  const valid=walk.frames>30&&walk.maxCrossTrack<1.5;
-  if(!valid)await writeFile(resolve(out,`${which}-sidewalk-rejected.json`),JSON.stringify(walk,null,2));
-  assert.ok(valid,
-    `Keyboard walk stayed ${walk.maxCrossTrack.toFixed(2)} m from the sidewalk test line across ${walk.frames} frames`);
+  const reasons=[];
+  if(walk.frames<=30)reasons.push('30 or fewer measured intervals');
+  if(walk.maxCrossTrack>=1.5)reasons.push('1.5 m or more from the sidewalk line');
+  if(reasons.length){
+    walk.rejectionReasons=reasons;
+    await writeFile(resolve(out,`${which}-sidewalk-rejected.json`),JSON.stringify(walk,null,2));
+  }
   return walk;
 }
 
@@ -475,8 +478,10 @@ try{
   assert.equal(results.baseline.walk.adapter,results.replica.walk.adapter);
   if(walkPose){
     const {baseline,replica}=results;
-    assert.ok(Math.hypot(baseline.keyboardWalk.end[0]-replica.keyboardWalk.end[0],
-      baseline.keyboardWalk.end[1]-replica.keyboardWalk.end[1])<.75,'Both keyboard walks reach the same sidewalk endpoint');
+    const endpointDifference=Math.hypot(baseline.keyboardWalk.end[0]-replica.keyboardWalk.end[0],
+      baseline.keyboardWalk.end[1]-replica.keyboardWalk.end[1]);
+    results.sidewalkValidation={endpointDifference,
+      valid:endpointDifference<.75&&!baseline.keyboardWalk.rejectionReasons&&!replica.keyboardWalk.rejectionReasons};
   }
   assert.equal(results.baseline.walk.width,results.replica.walk.width);
   assert.equal(results.baseline.walk.height,results.replica.walk.height);
@@ -485,4 +490,9 @@ try{
   }
   await writeFile(resolve(out,'results.json'),JSON.stringify(results,null,2));
   console.log(JSON.stringify(results,null,2));
+  if(results.sidewalkValidation){
+    assert.ok(results.sidewalkValidation.endpointDifference<.75,'Both keyboard walks reach the same sidewalk endpoint');
+    assert.ok(results.sidewalkValidation.valid,
+      'At least one keyboard walk was rejected. Both sides and the rejection reasons are recorded.');
+  }
 } finally{await browser.close();}

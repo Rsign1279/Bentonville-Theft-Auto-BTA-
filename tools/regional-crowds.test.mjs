@@ -133,6 +133,29 @@ test('the museum garden walker keeps a body when the skinned slots are occupied'
   assert.equal(scene.getObjectByName('Street pedestrian hair').geometry.instanceCount,1);
 });
 
+test('Terry Block visitors keep to the mapped sidewalk and the detailed replica crowd budget',()=>{
+  const path=JSON.parse(readFileSync(new URL('../public/replica/v1/navigation/0_-1.json',import.meta.url),'utf8'))
+    .sidewalks.find(path=>path.id===12353);
+  const crowd=new RegionalCrowds(()=>45,true);
+  const cam=camera([579,47.35,-939.8],[553,49.4,-944.9]);
+  const visitors=[];
+  const models={replicaActorDetail:true,skinned:{drawPed(_person,pose){
+    if(pose.key?.startsWith('replica-crowd:Terry Block corner:'))visitors.push({...pose});
+    return true;
+  }}};
+  crowd.draw(models,cam,5,17.3,0,true);
+  assert.equal(visitors.length,2);
+  const [x,z]=path.a,dx=path.b[0]-x,dz=path.b[1]-z;
+  for(const visitor of visitors){
+    const u=((visitor.x-x)*dx+(visitor.z-z)*dz)/(dx*dx+dz*dz);
+    assert.ok(u>0&&u<1&&Math.hypot(visitor.x-x-dx*u,visitor.z-z-dz*u)<.015);
+  }
+  assert.ok(Math.hypot(visitors[0].x-visitors[1].x,visitors[0].z-visitors[1].z)>1.4);
+  models.replicaActorDetail=false;
+  crowd.draw(models,cam,5,17.3,0,true);
+  assert.equal(visitors.length,2);
+});
+
 test('survey walking uses interior sections of eligible sidewalks and stays continuous through turns',()=>{
   const path=(id,kind,z)=>({id,way:id,a:[0,z],b:[60,z],width:1.25,kind});
   const nav={id:'fake',sidewalks:[path(2,'sidewalk',0),path(3,'crossing',55),path(4,'access_aisle',120)]};
@@ -159,18 +182,19 @@ test('survey pedestrians fill a visible district and leave Low and blocked groun
   }});
   const staged=[];
   const models={replicaActorDetail:true,skinned:{drawPed(_ped,pose){staged.push({...pose});return true;}}};
-  region.draw(models,eye,17,15.4,0,true);
+  const hour=8.1; // Survey routes are active before the authored downtown groups arrive.
+  region.draw(models,eye,17,hour,0,true);
   assert.ok(staged.length>=3&&staged.length<=10,`bounded sidewalk walkers in the district: ${staged.length}`);
   assert.ok(staged.every(p=>p.key.startsWith('survey-walk:0_-1:')&&p.y===44));
   const prior=probes;
   staged.length=0;
   models.replicaActorDetail=false;
-  region.draw(models,eye,17,15.4,0,true);
+  region.draw(models,eye,17,hour,0,true);
   assert.equal(probes,prior,'the low branch never queries the surveyed crowd');
   assert.equal(staged.length,0);
   models.replicaActorDetail=true;
   eligible=false;
-  region.draw(models,eye,17,15.4,0,true);
+  region.draw(models,eye,17,hour,0,true);
   assert.equal(staged.length,0,'blocked routes do not draw pedestrians');
 });
 
