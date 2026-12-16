@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { BoxGeometry, BufferGeometry, Float32BufferAttribute, Frustum, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, Vector3 } from 'three';
+import { Box3, BoxGeometry, BufferGeometry, Float32BufferAttribute, Frustum, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, Vector3 } from 'three';
 
 const { outputFiles: [bundle] } = await build({
   stdin: { contents: `export {ReplicaSoftwareScenery} from './src/world/replicaSoftwareScenery';
@@ -51,6 +51,10 @@ test('parked compaction preserves the archive slots through culling, theft and r
   const version = view.instanceMatrix.version;
   render(true);
   assert.equal(view.instanceMatrix.version, version);
+  source.setMatrixAt(1, offscreen);
+  source.instanceMatrix.needsUpdate = true;
+  assert.deepEqual(render(true), [first, nearEdge]);
+  assert.equal(view.instanceMatrix.version, version, 'an unchanged visible set needs no upload after an offscreen source update');
 
   source.setMatrixAt(0, new Matrix4().makeScale(0,0,0).copyPosition(first));
   source.instanceMatrix.needsUpdate = true;
@@ -70,6 +74,62 @@ test('parked compaction preserves the archive slots through culling, theft and r
     source.getMatrixAt(slot, matrix);
     return matrix;
   }), [first, offscreen, nearEdge]);
+});
+
+test('moving parked trim matches exact archive frustum tests after turns, theft and a parent transform', () => {
+  const camera = new PerspectiveCamera(55, 16 / 9, .07, 2400);
+  const draws = new ReplicaParkedDraws();
+  const tile = new Group(), parking = new Group();
+  const capacity = 55;
+  const source = new InstancedMesh(new BoxGeometry(2, 1, 4), new MeshStandardMaterial(), capacity);
+  source.userData.group = 'parked';
+  tile.add(parking);
+  parking.add(source);
+  for (let i = 0; i < capacity; i++) {
+    const side = i % 2 ? 1 : -1;
+    const matrix = new Matrix4().makeRotationY(side * .33);
+    matrix.setPosition(550 + side * (6 + i % 3), 42, -893 - i * 1.7);
+    source.setMatrixAt(i, matrix);
+  }
+  draws.prepare(tile);
+  const [view] = source.children;
+  const clip = new Matrix4(), instance = new Matrix4(), world = new Matrix4();
+  const frustum = new Frustum(), bounds = new Box3();
+  const expected = (matrix) => {
+    if (matrix.getMaxScaleOnAxis() === 0) return false;
+    world.multiplyMatrices(source.matrixWorld, matrix);
+    bounds.copy(source.geometry.boundingBox).applyMatrix4(world).expandByScalar(.025);
+    return frustum.intersectsBox(bounds);
+  };
+  const original = new Matrix4();
+  source.getMatrixAt(10, original);
+  for (let step = 0; step <= 90; step++) {
+    if (step === 24) {
+      source.setMatrixAt(10, new Matrix4().makeScale(0, 0, 0).copyPosition(original));
+      source.instanceMatrix.needsUpdate = true;
+    }
+    if (step === 38) {
+      source.setMatrixAt(10, original);
+      source.instanceMatrix.needsUpdate = true;
+    }
+    if (step === 61) parking.position.set(2, 0, -3);
+    camera.position.set(550 + Math.sin(step / 15) * 2, 44, -890 - step * .85);
+    camera.rotation.set(-.08, Math.sin(step / 16) * Math.PI, 0);
+    camera.updateMatrixWorld();
+    frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    draws.update([tile], frustum, true);
+    const visible = [];
+    let slot = 0;
+    for (let i = 0; i < capacity; i++) {
+      source.getMatrixAt(i, instance);
+      if (!expected(instance)) continue;
+      const actual = new Matrix4();
+      view.getMatrixAt(slot++, actual);
+      assert.deepEqual(actual.elements, instance.elements, `archive instance ${i} at step ${step}`);
+      visible.push(i);
+    }
+    assert.equal(view.count, visible.length, `visible count at step ${step}`);
+  }
 });
 
 test('packed Low street draws follow parking cuts and restore the original sources on a tier change', () => {

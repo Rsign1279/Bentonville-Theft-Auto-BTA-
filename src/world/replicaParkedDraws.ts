@@ -1,5 +1,5 @@
 import { Box3, DynamicDrawUsage, InstancedBufferAttribute, InstancedInterleavedBuffer, InstancedMesh,
-  InterleavedBufferAttribute, Matrix4, type Frustum, type Group } from 'three';
+  Frustum, InterleavedBufferAttribute, Matrix4, type Group, type Object3D, type Plane } from 'three';
 
 type ParkedDraw = {
   source: InstancedMesh;
@@ -9,15 +9,37 @@ type ParkedDraw = {
   sourceCount: number;
   sourceMask: number;
   bounds: Box3[];
+  rejectingPlanes: Int8Array;
+  frustumRevision: number;
   slots: Int32Array;
   active: boolean;
 };
+
+function mostPositiveDistance(box: Box3, {normal, constant}: Plane) {
+  const {x, y, z} = normal;
+  return x * (x > 0 ? box.max.x : box.min.x) + y * (y > 0 ? box.max.y : box.min.y) +
+    z * (z > 0 ? box.max.z : box.min.z) + constant;
+}
+
+function rejectingPlane(box: Box3, planes: readonly Plane[], previous: number) {
+  // Most archived trim is outside the view. Check the last rejecting plane
+  // first, and still test every other plane whenever that rejection expires.
+  if (previous >= 0 && mostPositiveDistance(box, planes[previous]) < 0) return previous;
+  for (let p = 0; p < planes.length; p++) {
+    if (p !== previous && mostPositiveDistance(box, planes[p]) < 0) return p;
+  }
+  return -1;
+}
 
 /** Compact the software render view while leaving the archive's instance IDs
  * and matrices available to the parking and theft systems. */
 export class ReplicaParkedDraws {
   private readonly tiles = new WeakMap<Group, ParkedDraw[]>();
   private readonly transform = new Matrix4();
+  private readonly frustum = new Frustum();
+  private readonly updatedParents = new WeakMap<Object3D, number>();
+  private frustumRevision = 0;
+  private frame = 0;
 
   prepare(tile: Group) {
     if (this.tiles.has(tile)) return;
@@ -41,31 +63,46 @@ export class ReplicaParkedDraws {
       view.renderOrder = source.renderOrder;
       view.instanceMatrix.setUsage(DynamicDrawUsage);
       draws.push({ source, view, worldMatrix: new Matrix4(), sourceVersion: -1, sourceCount: -1,
-        sourceMask: 0, bounds: Array.from({ length: capacity }, () => new Box3()), slots: new Int32Array(capacity).fill(-1), active: false });
+        sourceMask: 0, bounds: Array.from({ length: capacity }, () => new Box3()),
+        rejectingPlanes: new Int8Array(capacity).fill(-1), frustumRevision: -1,
+        slots: new Int32Array(capacity).fill(-1), active: false });
     });
     for (const {source, view} of draws) source.add(view);
     this.tiles.set(tile, draws);
   }
 
   update(tiles: Iterable<Group>, frustum: Frustum, active: boolean) {
+    const frame = ++this.frame;
+    if (active && !this.frustum.planes.every((plane, i) => plane.equals(frustum.planes[i]))) {
+      this.frustum.copy(frustum);
+      this.frustumRevision++;
+    }
     for (const tile of tiles) {
       for (const draw of this.tiles.get(tile) ?? []) {
-        const { source, view, worldMatrix, bounds, slots } = draw;
+        const { source, view, worldMatrix, bounds, slots, rejectingPlanes } = draw;
         if (draw.active !== active) {
           draw.active = active;
           if (active) {
             draw.sourceMask = view.layers.mask = source.layers.mask;
             source.layers.mask = 0;
+            draw.frustumRevision = -1;
           } else {
             source.layers.mask = draw.sourceMask;
             view.visible = false;
           }
         }
         if (!active || !source.visible) continue;
-        source.updateWorldMatrix(true, false);
+        const parent = source.parent;
+        if (parent && this.updatedParents.get(parent) !== frame) {
+          parent.updateWorldMatrix(true, false);
+          this.updatedParents.set(parent, frame);
+        }
+        source.updateWorldMatrix(false, false);
         const instance = source.instanceMatrix;
         const refresh = instance.version !== draw.sourceVersion || source.count !== draw.sourceCount ||
           !worldMatrix.equals(source.matrixWorld);
+        if (!refresh && draw.frustumRevision === this.frustumRevision) continue;
+        draw.frustumRevision = this.frustumRevision;
         if (refresh) {
           draw.sourceVersion = instance.version;
           draw.sourceCount = source.count;
@@ -84,12 +121,16 @@ export class ReplicaParkedDraws {
         const target = view.instanceMatrix;
         let count = 0, first = Infinity, end = 0;
         for (let i = 0; i < source.count; i++) {
-          if (bounds[i].isEmpty() || !frustum.intersectsBox(bounds[i])) continue;
-          if (refresh || slots[count] !== i) {
+          if (bounds[i].isEmpty()) continue;
+          const plane = rejectingPlane(bounds[i], frustum.planes, rejectingPlanes[i]);
+          rejectingPlanes[i] = plane;
+          if (plane >= 0) continue;
+          const from = i * 16, to = count * 16;
+          if (slots[count] !== i || refresh && !sameMatrix(instance.array, from, target.array, to)) {
             slots[count] = i;
-            target.array.set(instance.array.subarray(i * 16, (i + 1) * 16), count * 16);
-            first = Math.min(first, count * 16);
-            end = (count + 1) * 16;
+            for (let channel = 0; channel < 16; channel++) target.array[to + channel] = instance.array[from + channel];
+            first = Math.min(first, to);
+            end = to + 16;
           }
           count++;
         }
@@ -102,4 +143,11 @@ export class ReplicaParkedDraws {
       }
     }
   }
+}
+
+function sameMatrix(source: ArrayLike<number>, from: number, target: ArrayLike<number>, to: number) {
+  for (let channel = 0; channel < 16; channel++) {
+    if (source[from + channel] !== target[to + channel]) return false;
+  }
+  return true;
 }
