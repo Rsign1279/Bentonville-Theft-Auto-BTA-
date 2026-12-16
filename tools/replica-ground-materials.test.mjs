@@ -240,6 +240,8 @@ test('staggered commercial pours change only detailed Square and 8th Street conc
   assert.deepEqual(compact[0],compact[1]);
   assert.deepEqual(compact[0],compact[2]);
   assert.equal(compact[0].commercial,undefined);
+  assert.match(compact[0].source,/uniform float replicaGroundWet;\n +varying vec3 vReplicaGroundWorld;/);
+  assert.doesNotMatch(compact[0].source,/float closeGrade|float sweep=/);
   app.setSoftwareProfile(false,tiles.map(({scene})=>scene));
   const [square,eighth,driveway]=read();
   assert.deepEqual(square,eighth);
@@ -248,6 +250,7 @@ test('staggered commercial pours change only detailed Square and 8th Street conc
   assert.equal(square.commercial,true);
   assert.equal(driveway.commercial,false);
   assert.match(square.source,/float pour=coverHash\(vec2\(floor\(course\),23\.7\)\)/);
+  assert.match(square.source,/aggregate\*closeGrade/);
   assert.match(driveway.source,/slabSize=vec2\(1\.88,1\.47\)/);
   app.setSoftwareProfile(true,tiles.map(({scene})=>scene));
   assert.deepEqual(read(),compact);

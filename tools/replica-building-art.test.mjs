@@ -8,6 +8,7 @@ import { readArchiveModel } from './build-replica-architecture.mjs';
 
 const { outputFiles:[bundle] }=await build({
   stdin:{contents:`export * from './src/world/replicaBuildingArt.ts';
+    export { buildDowntownStorefronts } from './src/world/replicaDowntownStorefronts.ts';
     export { buildReplicaCorridorFacades } from './src/world/replicaCorridorFacades.ts';
     export { buildReplicaArchitecturalShells } from './src/world/replicaArchitecturalShells.ts';
     export { setReplicaCrystalDetail } from './src/world/replicaCrystalExteriors.ts';
@@ -21,7 +22,7 @@ const { outputFiles:[bundle] }=await build({
 });
 const { enhanceReplicaBuildings,enhanceReplicaCrystalCampus,showReplicaRoofDetail,setReplicaBuildingDetail,
   setReplicaFarBuildingDetail,setReplicaFacadeNight,prepareReplicaSoftwareMaterials,setReplicaCrystalDetail,batchReplicaScenery,
-  buildReplicaArchitecturalShells,buildReplicaCorridorFacades }=await import(
+  buildReplicaArchitecturalShells,buildReplicaCorridorFacades,buildDowntownStorefronts }=await import(
   'data:text/javascript;base64,'+Buffer.from(bundle.contents).toString('base64')
 );
 
@@ -432,6 +433,31 @@ test('downtown display furnishings sit behind the glass and remain outside the m
   assert.equal(displays.parent.visible,false);
   setReplicaBuildingDetail(tile,true);
   assert.equal(tile.getObjectByName('Dimensional downtown displays'),displays);
+});
+
+test('the Museum cafe uses existing bounced light for interior stock and keeps the glass and exterior trim unlit',()=>{
+  const batch=buildDowntownStorefronts([{
+    center:new Vector3(0,0,0),normal:new Vector3(0,0,1),width:1.05,height:2.4,ground:true,museum:true,
+  }],new Matrix4());
+  const pane=batch.getObjectByName('Clear recessed storefront glazing');
+  const matrix=new Matrix4();
+  pane.getMatrixAt(0,matrix);
+  const glass=matrix.elements[14];
+  assert.equal(pane.count,1);
+  assert.equal(pane.material.depthWrite,false);
+  assert.equal(pane.geometry.getAttribute('storefrontFill'),undefined);
+  const fittings=batch.getObjectByName('Storefront joinery and display fittings');
+  const trimFill=fittings.geometry.getAttribute('storefrontFill');
+  let illuminated=0;
+  for(let i=0;i<fittings.count;i++){
+    fittings.getMatrixAt(i,matrix);
+    const fill=trimFill.getX(i);
+    if(matrix.elements[14]>=glass)assert.equal(fill,0);
+    if(fill>0)illuminated++;
+  }
+  assert.ok(illuminated>20,'the stock, counters and shelves receive fill');
+  const ceramics=batch.getObjectByName('Turned ceramic and lidded display containers');
+  assert.ok(ceramics.geometry.getAttribute('storefrontFill').array.every(fill=>fill>.19&&fill<.23));
 });
 
 test('pinned Square tile contains the mapped roof, repeat wall and preserved authored fronts',async t=>{

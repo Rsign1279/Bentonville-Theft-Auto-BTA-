@@ -245,7 +245,7 @@ export function buildDowntownStorefronts(bays: readonly DowntownBay[], inverse: 
     };
 
     // The floor, back and returns are visible through the pane from moving sightlines.
-    fit(0,0,back,width+.025,height+.025,.028,tint);
+    fit(0,0,back,width+.025,height+.025,.028,tint,'frame',0,museum && ground ? .075 : 0);
     fit(0,-halfHeight+.023,(lip+back)/2,width+edge,.065,lip-back+.055,0x786353);
     fit(0,halfHeight-edge*.45,(lip+back)/2,width+edge,edge,lip-back+.06,0x50483e);
     for(const side of [-1,1]) {
@@ -268,34 +268,37 @@ export function buildDowntownStorefronts(bays: readonly DowntownBay[], inverse: 
       fit(0,-halfHeight-.017,lip*.978,width+edge*1.76,.025,.029,lining);
       fit(0,halfHeight-edge*.47,face+.013,width,.023,.044,lining);
       if(museum) {
+        // Keep the tiled room and display objects readable in the late sun.
+        // Use the same per-instance bounced light as the other shop displays.
+        const furnish:Fit=(x,y,z,w,h,d,color,kind='frame',tilt=0)=>fit(x,y,z,w,h,d,color,kind,tilt,.21);
         const level = -halfHeight + height * (.24 + (seed % 3) * .066);
-        fit(-halfWidth*.32,level-.03,.201,width*.51,.057,.297,0x946b49);
-        fit(-halfWidth*.32,level-height*.136,.167,width*.46,height*.266,.213,0x5c4134);
+        furnish(-halfWidth*.32,level-.03,.201,width*.51,.057,.297,0x946b49);
+        furnish(-halfWidth*.32,level-height*.136,.167,width*.46,height*.266,.213,0x5c4134);
         // A varnished cabinet and ceramic service on the counter have readable
         // silhouettes through the day reflection. The right side is a wall rack.
         for(let door=0;door<3;door++){
           const x=width*(-.312+door*.15);
-          fit(x,level-height*.139,.276,width*.138,height*.195,.024,0x795439);
-          fit(x,level-height*.071,.297,width*.071,.014,.025,0xb29369);
+          furnish(x,level-height*.139,.276,width*.138,height*.195,.024,0x795439);
+          furnish(x,level-height*.071,.297,width*.071,.014,.025,0xb29369);
         }
         for(const [i,x] of [-.302,-.163,.018].entries()){
           const size=Math.min(width*.10,i===0?.178:.148);
           const h=height*(i===0?.179:.116);
           const color=[0xd9c6a4,0x546e70,0xb17653][i];
-          fit(x*width,level+.014,.246,size*1.15,.026,size*1.15,0xa88965,'vessel');
-          fit(x*width,level+.031+h*.5,.248,size,h,size,color,'vessel');
-          fit(x*width,level+.03+h,.248,size*.82,.012,size*.82,0x6c5942,'vessel');
-          fit(x*width+size*.53,level+.033+h*.51,.251,size*.63,h*.69,.031,color,'handle');
+          furnish(x*width,level+.014,.246,size*1.15,.026,size*1.15,0xa88965,'vessel');
+          furnish(x*width,level+.031+h*.5,.248,size,h,size,color,'vessel');
+          furnish(x*width,level+.03+h,.248,size*.82,.012,size*.82,0x6c5942,'vessel');
+          furnish(x*width+size*.53,level+.033+h*.51,.251,size*.63,h*.69,.031,color,'handle');
         }
-        fit(halfWidth*.53,-halfHeight+height*.52,.103,width*.40,height*.65,.027,0x4f6059);
+        fit(halfWidth*.53,-halfHeight+height*.52,.103,width*.40,height*.65,.027,0x4f6059,'frame',0,.075);
         for(const shelf of [.37,.56,.746]){
           const y=-halfHeight+height*shelf;
-          fit(halfWidth*.53,y-.017,.157,width*.41,.040,.153,0x9d7852);
+          furnish(halfWidth*.53,y-.017,.157,width*.41,.040,.153,0x9d7852);
           for(let column=0;column<3;column++){
             const x=width*(.144+column*.104);
             const h=height*(.074+((seed+column*3)%4)*.01);
-            fit(x,y+h*.5,.16,.101,h,.073,displayColors[(column+theme)%displayColors.length]);
-            fit(x,y+h*.54,.202,.078,h*.57,.012,0xcfbd91);
+            furnish(x,y+h*.5,.16,.101,h,.073,displayColors[(column+theme)%displayColors.length]);
+            furnish(x,y+h*.54,.202,.078,h*.57,.012,0xcfbd91);
           }
         }
       } else {

@@ -131,8 +131,11 @@ class TreeGeometry {
     const start = this.positions.length / 3;
     for (const u of columns) {
       for (const v of [-.5, .5]) {
+        // A terminal packet cups across its seam and coils out of the
+        // branchlet's plane. Its two silhouettes still share the same mesh.
+        const tipCurl = twigPacket && terminal ? twist * u * v * width * .52 : 0;
         const bend = folded ? (.5 - Math.abs(u)) * (terminal ? .48 : .21) * Math.min(height, width)
-          : twigPacket ? u * v * (.28 + twist * .32) * width : 0;
+          + tipCurl : twigPacket ? u * v * (.28 + twist * .32) * width : 0;
         const tx = .067 + (.5 + (twigPacket && twist < 0 ? -u : u)) * .866;
         const ty = .067 + (.5 + v) * .866;
         const cross = u * width * (terminal ? .93 + v * .23 : 1);
@@ -493,7 +496,15 @@ function plantShader(time: {value: number}, kind: 'detail' | 'crossed' | 'impost
               ${modeled ? `
                 float raisedFork = smoothstep(3.0,4.15,plantHeadroom) * foliage *
                   (1.0-smoothstep(.43,.73,position.y));
-                transformed.y += .13 * raisedFork;
+                // The interior stays lifted. Allow the outer leaves to hang
+                // across the verge once the bough is above mapped clearance.
+                float outerCrown = smoothstep(.28,.79,rootRadius);
+                transformed.y += .13 * raisedFork * (1.0 - .95 * outerCrown);
+                float clearEave = smoothstep(headroom,headroom+.10,position.y) *
+                  (1.0-smoothstep(.62,.84,position.y));
+                float wideCrown = smoothstep(.29,.46,radiusRatio);
+                float vergeCrown = smoothstep(3.0,4.15,plantHeadroom);
+                transformed.xz *= 1.0 + .23 * clearEave * wideCrown * vergeCrown * outerCrown * foliage;
               ` : ''}
             }` : ''}
           ${kind === 'crossed' ? `

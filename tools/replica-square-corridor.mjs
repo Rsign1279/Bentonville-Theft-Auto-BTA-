@@ -12,14 +12,24 @@ export function squareCorridorStyle(kit, { x, z }, normal) {
 
 const paints = [0x48615a, 0x735849, 0x4d6570, 0x5a6352];
 const displays = [0xa77f57, 0x76918d, 0xb69364, 0x986a56];
+const sideStreetSashes = [
+  { margin: .18, glass: 0x394c50, masonry: .91 },
+  { margin: .22, glass: 0x646e67, masonry: 1.11, shade: { bottom: .48, left: true } },
+  { margin: .16, glass: 0x555758, masonry: 1.03 },
+  { margin: .20, glass: 0x716d60, masonry: .98, shade: { bottom: .34, left: false } },
+];
 
 /** Retain the survey chart edge and cap. Shape the apertures, their inner
  * surfaces and the furnishings inside the existing collision plane. */
 export function emitSquareCorridorWall(batch, wall, plan, site, style) {
   const { center, tangent, normal, l, r, low, top, left, right } = wall;
+  const museumSideStreet = style === 'shops' && !batch.far;
+  const along = center.dot(tangent);
   const point = (u, y, d = 0) => new Vector3(center.x + tangent.x * u + normal.x * d, y,
     center.z + tangent.z * u + normal.z * d);
-  const texture = (u, y, kind) => kind === 'brick' ? [u / 1.936, y / .624] : [u * .8, y * .8];
+  // Wrap complete brick courses across the chart seam without enlarging the atlas.
+  const brickOffset = museumSideStreet ? along - Math.round(along / 1.936) * 1.936 : 0;
+  const texture = (u, y, kind) => kind === 'brick' ? [(u + brickOffset) / 1.936, y / .624] : [u * .8, y * .8];
   const polygon = (corners, material, color, depth = 0, shade = 1) => {
     batch.emit(corners.map(([x, y]) => point(x, y, depth)), material, color, shade,
       corners.map(([x, y]) => texture(x, y, material)), normal);
@@ -60,7 +70,11 @@ export function emitSquareCorridorWall(batch, wall, plan, site, style) {
     const width = b - a;
     const height = cap - floor;
     const inset = first ? .39 : .24;
-    const margin = width * (first ? .13 : style === 'shops' ? .23 : .17);
+    const bay = Math.floor((along + (a + b) * .5) / 3.2);
+    const row = Math.round(floor / plan.floor);
+    const bayFinish = sideStreetSashes[Math.abs(bay + 3 * row) % sideStreetSashes.length];
+    const upperMargin = museumSideStreet ? bayFinish.margin : style === 'shops' ? .23 : .17;
+    const margin = width * (first ? .13 : upperMargin);
     const bias = first || count < 2 ? 0 : (index === 0 ? -.06 : .06) * width;
     const x0 = a + margin + bias, x1 = b - margin + bias;
     const y0 = floor + height * (first ? .14 : .23);
@@ -75,12 +89,30 @@ export function emitSquareCorridorWall(batch, wall, plan, site, style) {
     const crown = arch ? [[x0, y1 - arch], [x0 + arch * .40, y1 - arch * .29],
       [x0 + arch, y1], [x1 - arch, y1], [x1 - arch * .40, y1 - arch * .29], [x1, y1 - arch]] : [[x0, y1], [x1, y1]];
     const shoulder = y1 - arch;
-    const lip = Math.min(.15, (y0 - floor) * .67);
-    wallFinish(a, b, floor, y0 - lip, .93);
-    flat(a, b, y0 - lip, y0, 'flat', plan.trim, 0, first ? .94 : 1.06);
-    wallFinish(a, x0, y0, y1, 1.04);
-    wallFinish(x1, b, y0, y1, .91);
-    wallFinish(a, b, y1, cap, 1.04);
+    const lip = Math.min(museumSideStreet ? .18 : .15, (y0 - floor) * .67);
+    if (museumSideStreet && !first) {
+      // Separate stone sills and lintels read at the grazing street angle.
+      // Keep all of each sash within the measured wall, including its returns.
+      const end = Math.min(.20, x0 - a, b - x1);
+      const header = Math.min(.18, cap - y1);
+      const masonryTone = bayFinish.masonry;
+      wallFinish(a, b, floor, y0 - lip, masonryTone);
+      wallFinish(a, x0 - end, y0 - lip, y0, masonryTone);
+      wallFinish(x1 + end, b, y0 - lip, y0, masonryTone);
+      flat(x0 - end, x1 + end, y0 - lip, y0, 'flat', 0xa69476, 0, 1.07);
+      wallFinish(a, x0, y0, y1, masonryTone * 1.06);
+      wallFinish(x1, b, y0, y1, masonryTone * .94);
+      wallFinish(a, x0 - end, y1, y1 + header, masonryTone);
+      wallFinish(x1 + end, b, y1, y1 + header, masonryTone);
+      flat(x0 - end, x1 + end, y1, y1 + header, 'flat', 0xaa9476, 0, 1.05);
+      wallFinish(a, b, y1 + header, cap, masonryTone);
+    } else {
+      wallFinish(a, b, floor, y0 - lip, .93);
+      flat(a, b, y0 - lip, y0, 'flat', plan.trim, 0, first ? .94 : 1.06);
+      wallFinish(a, x0, y0, y1, 1.04);
+      wallFinish(x1, b, y0, y1, .91);
+      wallFinish(a, b, y1, cap, 1.04);
+    }
     const shape = [[x0, y0], [x1, y0], ...crown.slice().reverse()];
     if (arch) {
       for (let edge = 1; edge < crown.length; edge++) {
@@ -122,14 +154,33 @@ export function emitSquareCorridorWall(batch, wall, plan, site, style) {
         jamb([point(x, lid, -.23), point(end, lid, -.23), point(end, lid, -.33), point(x, lid, -.33)], tint, 1.24);
       }
       polygon(shape, 'display-glass', plan.glassTone, -.14, .87);
+    } else if (museumSideStreet) {
+      polygon(shape, 'glass', bayFinish.glass, -inset);
+      // A partially drawn shade gives a different view into neighboring rooms.
+      const shade = bayFinish.shade;
+      if (shade) {
+        const edge = (x0 + x1) * .5;
+        const shadeBottom = y0 + (y1 - y0) * shade.bottom;
+        flat(shade.left ? x0 : edge, shade.left ? edge : x1, shadeBottom, y1 - .07, 'flat', 0x827664, -inset + .012, .92);
+      }
     } else polygon(shape, 'glass', plan.glassTone, -inset, .88 + index % 2 * .13);
     const frame = first ? trim : plan.frames;
-    const frameDepth = first ? -.085 : -.196;
-    flat(x0, x1, rail - .033, rail + .033, 'flat', frame, frameDepth, 1.09);
+    const frameDepth = first ? -.085 : museumSideStreet ? -.137 : -.196;
+    const sash = museumSideStreet ? .047 : .033;
+    if (museumSideStreet) {
+      const rim = first ? .080 : .074;
+      const timber = first ? trim : 0x695e4f;
+      flat(x0, x0 + rim, y0, shoulder, 'flat', timber, frameDepth, 1.02);
+      flat(x1 - rim, x1, y0, shoulder, 'flat', timber, frameDepth, .82);
+      flat(x0 + rim, x1 - rim, y0, y0 + rim, 'flat', timber, frameDepth, 1.12);
+      flat(x0 + rim, x1 - rim, shoulder - rim, shoulder, 'flat', timber, frameDepth, .83);
+    }
+    flat(x0, x1, rail - sash, rail + sash, 'flat', frame, frameDepth, 1.09);
     const mullions = first && style === 'shops' ? [.34, .67] : [.50];
     for (const at of mullions) {
       const x = x0 + (x1 - x0) * at;
-      flat(x - .034, x + .034, y0, shoulder, 'flat', frame, frameDepth);
+      const mullion = museumSideStreet ? sash : .034;
+      flat(x - mullion, x + mullion, y0, shoulder, 'flat', frame, frameDepth);
     }
     batch.glazed++;
   }

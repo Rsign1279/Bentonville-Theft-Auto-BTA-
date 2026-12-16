@@ -323,6 +323,8 @@ test('8th Street stone relief uses the existing survey mesh with no texture read
   assert.equal(pavement.material.normalMap,null);
   assert.match(shader.fragmentShader,/float edgeChip=stoneGrain/);
   assert.match(shader.fragmentShader,/float offcut=/);
+  assert.match(shader.fragmentShader,/mix\(footprint\.x,footprint\.y,step\(edgeDistance\.y,uprightCut\)\)/);
+  assert.match(shader.fragmentShader,/float bevel=smoothstep\(mortar,mortar\+\.028,faceEdge\)/);
   assert.match(shader.fragmentShader,/dFdx\(stoneRelief\)/);
   assert.doesNotMatch(shader.fragmentShader,/texture2D\(/);
   pavement.material.dispose();

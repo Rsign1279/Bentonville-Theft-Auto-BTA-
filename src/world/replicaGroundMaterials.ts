@@ -612,7 +612,7 @@ function patchGroundMaterial(material:MeshStandardMaterial,kind:ReplicaGroundKin
   material.customProgramCacheKey=()=>{
     const {software,photo}=profile();
     const version=kind==='terrain'&&!software?7:4;
-    const rich=!software&&kind!=='terrain'&&kind!=='paint'?kind==='asphalt'?':aggregate15':kind==='concrete'?':concrete16':':material11':'';
+    const rich=!software&&kind!=='terrain'&&kind!=='paint'?kind==='asphalt'?':aggregate15':kind==='concrete'?':concrete17':':material11':'';
     const traffic=!software&&trafficSurface?.finish?':traffic':'';
     return `replica-ground-v${version}:${kind}:${software?'lite':'pbr'}:${keepBaseMap?'baked':'projected'}:surface-detail:${photo?.detail?'pbr-photo':photo?'photo':'procedural'}:${!software&&surface?'mask':'plain'}${rich}${traffic}`;
   };
@@ -667,8 +667,14 @@ function patchGroundMaterial(material:MeshStandardMaterial,kind:ReplicaGroundKin
       float stain=coverNoise(mat2(.77,.64,-.64,.77)*replicaGroundPoint*vec2(.79,1.69));
       vec3 slabTint;
       if(replicaCommercialSlabs){
-        slabTint=mix(vec3(.88,.90,.93),vec3(1.12,1.10,1.07),cure*.66+panelTone*.34);
-        slabTint *= 1.-joint*mix(.22,.40,panelTone)-.045*shoulder*sealer-.15*smoothstep(.55,.88,stain);
+        // Read the existing relief texture as fine aggregate on the cut
+        // panels. Bindings and sampling stay the same for every slab style.
+        float sweep=coverNoise(replicaGroundPoint*vec2(6.1,19.7));
+        float closeGrade=1.-smoothstep(.028,.094,max(pixel.x,pixel.y));
+        float aggregate=(replicaColor-.5)*.19+(sweep-.5)*.20;
+        slabTint=mix(vec3(.86,.89,.92),vec3(1.14,1.11,1.07),cure*.58+panelTone*.42);
+        slabTint *= 1.-joint*mix(.33,.51,panelTone)-.061*shoulder*sealer-.15*smoothstep(.55,.88,stain)
+          +aggregate*closeGrade;
       }else{
         slabTint=mix(vec3(.81,.84,.865),vec3(1.19,1.145,1.065),cure*.36+panelTone*.64);
         slabTint *= 1.-.50*joint-.085*shoulder*sealer-.16*smoothstep(.65,.94,stain);
@@ -726,6 +732,9 @@ function patchGroundMaterial(material:MeshStandardMaterial,kind:ReplicaGroundKin
     const photoTone=kind==='asphalt'?'.70':kind==='terrain'?'.64 * liveGrass':kind==='grass'?'.93':kind==='concrete'||kind==='curb'?'.71':'.93';
     const pavementGrain=!software&&(kind==='asphalt'||kind==='concrete');
     const detailMetres=kind==='asphalt'&&!software?2.36:textureMetres[kind];
+    // Include the newline with the feature so compact programs keep their
+    // original source and can reuse the browser's cached shader translation.
+    const commercialUniform=!software&&kind==='concrete'?'\n        uniform bool replicaCommercialSlabs;':'';
     shader.fragmentShader=shader.fragmentShader
       .replace('#include <common>',`#include <common>
         uniform sampler2D replicaGroundTexture;
@@ -733,8 +742,7 @@ function patchGroundMaterial(material:MeshStandardMaterial,kind:ReplicaGroundKin
         ${photo?.detail?'uniform sampler2D replicaGroundPhotoPBR;':''}
         ${traffic?'uniform sampler2D replicaTrafficFinish; uniform vec4 replicaTrafficProjection;':''}
         uniform float replicaGroundTier;
-        uniform float replicaGroundWet;
-        ${!software&&kind==='concrete'?'uniform bool replicaCommercialSlabs;':''}
+        uniform float replicaGroundWet;${commercialUniform}
         varying vec3 vReplicaGroundWorld;
         ${footprint?surfaceUniforms:''}
         ${!software&&(kind==='terrain'||pavementGrain)?landCoverFunctions:''}`)

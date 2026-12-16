@@ -133,6 +133,33 @@ test('the Square arcade replaces its surveyed wall with arched display bays and 
   assert.ok(far.faces<near.batch.faces*.62);
 });
 
+test('the Museum side street keeps the same bays in both LODs and distinguishes its near upper sashes',()=>{
+  const id=2561,{key}=architectureKits.get(id);
+  const z=-917,base=44.08,top=55.38;
+  const positions=[520,base,z, 528,base,z, 528,top,z, 520,top,z];
+  const faces=[0,2,1,0,3,2];
+  const target={...site,id,key,area:600,base,top,eave:top,
+    rings:[[[520,z],[528,z],[528,-905],[520,-905],[520,z]]],door:[520,base,-912],normal:[-1,0]};
+  const bake=far=>buildArchitectureGeometry(
+    source(far?'skyline':'buildings',far?'Roof and wall tones':'Facade and footing'),
+    i=>i?faces:positions,indexBuildingSurvey([target]),far).batch;
+  const near=bake(false),far=bake(true);
+  assert.deepEqual([...near.kitWallSites],[id]);
+  assert.equal(near.glazed,6);
+  assert.equal(far.glazed,near.glazed);
+  const [cell]=near.cells.values();
+  const glass=cell.surfaces.get('glass');
+  const tints=new Set();
+  for(let i=0;i<glass.color.length;i+=3)tints.add(glass.color.slice(i,i+3).join(','));
+  assert.ok(tints.size>=3,'office panes retain distinct shade groups');
+  for (const surface of cell.surfaces.values()) {
+    assert.ok(surface.position.every((value,index)=>index%3!==2||value+cell.origin[2]>=z-.0001));
+  }
+  const frame=cell.surfaces.get('flat').position;
+  assert.ok(frame.some((value,index)=>index%3===2&&Math.abs(value+cell.origin[2]-z-.137)<.0001));
+  assert.ok(glass.position.every((value,index)=>index%3!==2||Math.abs(value+cell.origin[2]-z-.24)<.0001));
+});
+
 test('the corridor omits ground fittings at a mapped entrance before crafting the upper panes',()=>{
   const id=2551,{key}=architectureKits.get(id),x=553.3;
   const positions=[x,45.08,-1017,x,45.08,-1022,x,55,-1022,x,55,-1017];

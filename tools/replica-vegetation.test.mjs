@@ -688,10 +688,19 @@ test('Northwest J foliage lifts its lower leaves while keeping the modeled crown
     const program={uniforms:{},vertexShader:ShaderLib.lambert.vertexShader,fragmentShader:ShaderLib.lambert.fragmentShader};
     material.onBeforeCompile(program);
     assert.match(program.vertexShader,/smoothstep\(3\.0,4\.15,plantHeadroom\) \* foliage/);
+    assert.match(program.vertexShader,/\.13 \* raisedFork \* \(1\.0 - \.95 \* outerCrown\)/);
+    assert.match(program.vertexShader,/clearEave = smoothstep\(headroom,headroom\+\.10,position\.y\)/);
+    assert.match(program.vertexShader,/clearEave \* wideCrown \* vergeCrown \* outerCrown \* foliage/);
   }
   const detailed=woodlandCloseGeometry(2,true);
   assert.equal(canopy.geometry.index.count,detailed.index.count);
   detailed.dispose();
+  setReplicaFoliageDetail(groups,false);
+  updateReplicaFoliage(groups,0,0,0,0,undefined,120,4);
+  const [compact]=visible(scene).filter(mesh=>mesh.name.endsWith('detail'));
+  const program={uniforms:{},vertexShader:ShaderLib.lambert.vertexShader,fragmentShader:ShaderLib.lambert.fragmentShader};
+  compact.material.onBeforeCompile(program);
+  assert.doesNotMatch(program.vertexShader,/raisedFork|clearEave|vergeCrown/);
 });
 
 test('close crowns use modeled curved blades and forked wood at a bounded street budget',()=>{
