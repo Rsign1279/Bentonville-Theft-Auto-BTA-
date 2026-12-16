@@ -93,12 +93,11 @@ const replicaStreetLocations:readonly Location[]=[
     {action:'chat',x:1386.1,z:-13.30,angle:-1.46,phase:2.5,variant:6,speaker:1},
   ]},
   {name:'Northwest J sidewalks',x:-805,z:-1215,opens:8,closes:20.5,visitors:[
-    // The paved strip provided by the public realm is centred 4.94 m from
-    // surveyed road 5823. Separate the walking spans to leave the driveways,
-    // curb pullouts and existing approach to the intersection visible.
-    {action:'walk',x:-810.44,z:-1182,destination:{x:-810.17,z:-1197},angle:3.1,phase:.47,variant:3},
-    {action:'walk',x:-809.87,z:-1213,destination:{x:-809.40,z:-1239},angle:3.1,phase:1.32,variant:2},
-    {action:'walk',x:-800.20,z:-1202,destination:{x:-799.81,z:-1223},angle:3.1,phase:1.63,variant:1},
+    // The near walker stays on the straight verge section behind the bay.
+    // The other two use clear runs at the original curb alignment of road 5823.
+    {action:'walk',x:-812.732,z:-1186.649,destination:{x:-812.603,z:-1193.648},angle:3.1,phase:.47,variant:3},
+    {action:'walk',x:-809.682,z:-1223.6,destination:{x:-809.398,z:-1238.997},angle:3.1,phase:1.32,variant:2},
+    {action:'walk',x:-800.088,z:-1207.92,destination:{x:-799.987,z:-1213.42},angle:3.1,phase:1.63,variant:1},
     // This resident walks the paved approach from the sidewalk to the porch
     // foot at surveyed entrance 1265. The short route ends before the steps.
     {action:'walk',x:-799.68,z:-1230.28,destination:{x:-794.34,z:-1230.71},angle:1.65,phase:.77,variant:6},
