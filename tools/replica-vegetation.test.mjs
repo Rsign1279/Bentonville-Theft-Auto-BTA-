@@ -136,8 +136,12 @@ test('stationary Low foliage reuses a stable view while wind advances and turns 
   };
   turn(0,20);
   let checks=0;
-  const intersects=frustum.intersectsSphere.bind(frustum);
-  frustum.intersectsSphere=sphere=>{checks++;return intersects(sphere);};
+  // Count the plane work shared by cell rejection and child culling. Both
+  // Three's sphere test and the compact path use these signed distances.
+  for(const plane of frustum.planes){
+    const distance=plane.distanceToPoint.bind(plane);
+    plane.distanceToPoint=point=>{checks++;return distance(point);};
+  }
   for(let t=0;t<2;t++)updateReplicaFoliage(foliage,0,40,0,0,frustum,190,t);
   assert.ok(checks>0);
   const [pool]=visible(scene);
