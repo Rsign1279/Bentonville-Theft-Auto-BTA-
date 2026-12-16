@@ -336,6 +336,10 @@ The independent downtown layer rebuild uses the tracked OpenStreetMap snapshot, 
 
 - BTA 6ix contributors modeled the Square approach buildings, folded native foliage, XNA surface finishes and farm structures. The new procedural artwork is dedicated to CC0 1.0. Detailed lawn, gravel and hardscape finishes follow the shipped USDA NAIP imagery and replica survey. Existing tree atlases, character rigs and animation retain their earlier credits. [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) · [Replica data sources](docs/REPLICA-DATA-SOURCES.md) · [Character licenses](public/characters/LICENSES.md)
 
+### Replica realism pass 18
+
+- BTA 6ix contributors modeled the Northwest J homes and yards, downtown masonry and awnings, XNA hangars and pavement, and the pedestrian clothing and movement layers. This original procedural artwork is dedicated to CC0 1.0. The new homes follow existing surveyed footprints and entrances. The rebuilt yards follow the shipped terrain, parcels and OpenStreetMap ways. Existing models, terrain sources and textures retain their published terms. [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) · [Replica data sources](docs/REPLICA-DATA-SOURCES.md) · [Character licenses](public/characters/LICENSES.md)
+
 ### Replica vehicle theft
 
 - BTA 6ix contributors created the window-fragment geometry, cabin hatch details, and procedural window audio. The existing replica vehicles, mobility artwork, actor rigs, and survey data retain their published terms. [Vehicle licenses](public/vehicles/LICENSES.md) · [Character licenses](public/characters/LICENSES.md) · [Replica source ledger](docs/REPLICA-DATA-SOURCES.md)

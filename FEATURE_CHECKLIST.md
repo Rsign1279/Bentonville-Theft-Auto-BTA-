@@ -346,3 +346,13 @@ The driving presentation adds terrain-following headlights, a chase camera that 
 - [x] Meet or beat Main in all 12 matched blind camera pairs after revising the XNA view. [Pass 17 gallery](gallery/realism-pass-17/)
 - [ ] Match Main's Auto Low mean and p95 in all three scenes. Stationary improved, and the driving p95 missed across the six complete paired drives. [Paired runs and same-build controls](docs/REPLICA-REALISM-PASS-17-PERFORMANCE.md)
 - [ ] Reach 80/100 overall. The final independent review scored Pass 17 at 58.3 against Main's 54.4.
+
+## Replica realism pass 18
+
+- [x] Fit 35 surveyed residential fronts across connected Northwest J blocks, with varied roofs, yard parcels and textured driveway approaches.
+- [x] Model deeper downtown storefronts, XNA hangars and farmsteads, and more natural street pedestrian clothing and motion.
+- [x] Bisect the Auto Low driving tail and capture Chromium presentation, CPU, shader, texture and buffer activity. [Matched performance](docs/REPLICA-REALISM-PASS-18-PERFORMANCE.md)
+- [x] Match or improve pooled Auto Low stationary and keyboard-walk mean and p95.
+- [ ] Match Auto Low driving mean and p95 across launch orders. Pooled driving was 74.6 / 150.0 ms on Main and 83.3 / 216.8 ms on Pass 18.
+- [x] Render the 12 matched fixed cameras and repeat blind review on revised locations. [Pass 18 gallery](gallery/realism-pass-18/)
+- [ ] Match Main in every view and reach 80/100 overall. Pass 18 scored 57.5 against Main's 54.6. Eleven views held or improved. The residential driveway scored 56 against Main's 58.

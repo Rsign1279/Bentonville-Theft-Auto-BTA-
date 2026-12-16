@@ -309,3 +309,7 @@ The modeled retail displays hold stationery, textiles, ceramics and café servic
 ## Replica realism pass 17
 
 New scenery depicts civilian downtown buildings, farms, runways and native vegetation. Visitors wear the existing everyday clothing. The body and sidewalk changes affect presentation while gameplay uses the same walking support, collision and protectable places. Theft, temporary sci-fi blaster knockouts and invite-only preset communications retain the existing Teen-rated rules. [Art and data credits](CREDITS.md#replica-realism-pass-17) · [Pass 17 verification](docs/REPLICA-REALISM-PASS-17.md)
+
+## Replica realism pass 18
+
+The new neighborhood blocks, downtown frontages and airfield structures are original civilian scenery. Pedestrians wear everyday work or casual clothing. Yard paths and courts follow the surveyed terrain. The street and airfield doors retain their original approaches. Theft, temporary sci-fi blaster knockouts and invite-only preset communications retain the existing Teen-rated rules. [Art and data credits](CREDITS.md#replica-realism-pass-18)
