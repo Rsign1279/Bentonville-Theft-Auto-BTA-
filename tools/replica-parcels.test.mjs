@@ -160,7 +160,7 @@ test('both parcel LODs cover the new forecourts and keep SE J navigation open', 
   // north of 8th Street. The adjoining street and path stay open.
   const surfaces = [[1272, -122], [1431, 57], [1444, 101], [1468, 92],
     [1514, 56], [1537, 89], [1551, 91], [1608, 68], [1651, 67],
-    [1547, -140], [1569, -93], [1560, -39]];
+    [1547, -140], [1569, -93], [1560, -39], [1542, -151], [1567, -99], [1479, 97]];
   const nav = JSON.parse(await readFile(new URL(tiles.get('1_0').data, replica), 'utf8'));
   const reservedIds = new Set([1421461535, 1419028340]);
   const reservedWays = [...nav.roads, ...nav.sidewalks].filter(way => reservedIds.has(way.way));

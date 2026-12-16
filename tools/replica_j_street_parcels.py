@@ -83,6 +83,20 @@ def work_apron(plan, outline, scores):
         parcel_surface(plan, joint, 'edge', JOINT)
 
 
+def used_gravel(plan, outline, alignment, natural, compacted, worn):
+    """Split a surveyed bare pad into exposed, packed and worn aggregate."""
+    centre = LineString(alignment)
+    packed = ribbon(alignment, 2.65).intersection(outline.buffer(-.28))
+    treads = union_all([
+        centre.offset_curve(offset, quad_segs=3).buffer(.41, cap_style='flat', quad_segs=3)
+        for offset in (-.99, .94)
+    ]).intersection(packed)
+    # These material bands share one terrain and do not stack coplanar faces.
+    parcel_surface(plan, outline.difference(packed), 'gravel', natural)
+    parcel_surface(plan, packed.difference(treads), 'gravel', compacted)
+    parcel_surface(plan, treads, 'gravel', worn)
+
+
 def service_stalls(plan, lot, axis):
     if lot.is_empty:
         return
@@ -115,8 +129,12 @@ def north_yards(plan, travel):
     boundaries = band(YARD_TOP, 3.4)
     bands = union_all([stock, load, lane, boundaries])
     parcel_surface(plan, upper.difference(bands), 'gravel', '#aaa08b')
-    parcel_surface(plan, stock.intersection(upper), 'gravel', '#b9b29d')
-    parcel_surface(plan, load.intersection(upper), 'gravel', '#939183')
+    used_gravel(plan, stock.intersection(upper),
+                [(1524, -159), (1542, -151), (1562, -148), (1584, -153), (1595, -143)],
+                '#a59d86', '#8d8574', '#756f63')
+    used_gravel(plan, load.intersection(upper),
+                [(1528, -97), (1546, -101), (1567, -99), (1585, -93), (1596, -94)],
+                '#9a937f', '#847d6b', '#716f61')
     parcel_surface(plan, lane.intersection(upper), 'gravel', '#807b6a')
     parcel_surface(plan, boundaries.intersection(upper), 'gravel', '#8d8367')
 
@@ -166,7 +184,9 @@ def j_street_sites(plan, ways):
     if not gravel.is_empty:
         parcel_surface(plan, band(gravel, .38).intersection(work_area.boundary.buffer(.52)), 'edge', CURB)
     reclaimed_edge = band(older_grade, 2.05)
-    parcel_surface(plan, older_grade.difference(reclaimed_edge), 'gravel', DIRT)
+    used_gravel(plan, older_grade.difference(reclaimed_edge),
+                [(1448, 93), (1463, 92), (1479, 97), (1491, 95), (1498, 88)],
+                DIRT, '#837661', '#706654')
     parcel_surface(plan, reclaimed_edge, 'gravel', '#ab9c7d')
     parcel_surface(plan, passage, 'asphalt', ASPHALT)
     work_apron(plan, west_apron, [((1420, 53), (1469, 51)), ((1421, 63), (1469, 61))])
