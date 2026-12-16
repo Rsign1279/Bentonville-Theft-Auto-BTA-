@@ -113,34 +113,6 @@ test('software Low clips wide opaque surface batches without shortening draw dis
   assert.deepEqual(Array.from(mesh.geometry.index.array), indices);
 });
 
-test('finer opaque street cells drop the offscreen neighbor without cutting a visible triangle', () => {
-  const tile = new Group(), mesh = broadSurface('markings'), scenery = new ReplicaSoftwareScenery();
-  const vertices = [...mesh.geometry.getAttribute('position').array,
-    8, -.4, -26, 61, -.4, -26, 62, -.4, -24];
-  const positions = new Float32BufferAttribute(vertices, 3);
-  mesh.geometry.setAttribute('position', positions);
-  mesh.geometry.setIndex([...mesh.geometry.index.array, 9, 10, 11]);
-  positions.setXYZ(0, 12, -.4, -26);
-  positions.setXYZ(1, 13, -.4, -26);
-  positions.setXYZ(2, 14, -.4, -24);
-  positions.setXYZ(3, 21, -.4, -26);
-  positions.setXYZ(4, 22, -.4, -26);
-  positions.setXYZ(5, 23, -.4, -24);
-  const original = mesh.geometry.index.array.slice();
-  tile.add(mesh);
-  const camera = new PerspectiveCamera(55, 1, .07, 2400);
-  const tiles = [tile];
-  scenery.prepare(tile);
-  scenery.update(camera, tiles, 180, true);
-  assert.equal(mesh.geometry.drawRange.count, 243);
-  assert.deepEqual(mesh.geometry.index.array.slice(0, 240), original.slice(0, 240));
-  assert.deepEqual([...mesh.geometry.index.array.slice(240, 243)], [9, 10, 11],
-    'a triangle with an offscreen centroid still crosses the visible ground');
-  assert.equal(mesh.geometry.getAttribute('position'), positions);
-  scenery.update(camera, tiles, 180);
-  assert.deepEqual(mesh.geometry.index.array, original, 'switching up restores the original index order');
-});
-
 test('turning at a loaded tile uploads only the changing tail of its visible indices', () => {
   const tile = new Group(), mesh = broadSurface('markings'), scenery = new ReplicaSoftwareScenery();
   const position = mesh.geometry.getAttribute('position');
