@@ -285,7 +285,7 @@ export class ReplicaSoftwareScenery {
       this.clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
       this.frustum.setFromProjectionMatrix(this.clip);
     }
-    this.cameraPoint.copy(camera.position);
+    this.cameraPoint.setFromMatrixPosition(camera.matrixWorld);
     const detail = compactLow ? Math.max(108, reach*.65) : Math.max(120, reach*.76);
     for (const tile of scenes) {
       for (const entry of this.tiles.get(tile) ?? []) {

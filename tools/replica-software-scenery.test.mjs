@@ -538,6 +538,13 @@ test('shallow roof faces are culled only below their slopes over the cached eye 
   camera.position.y = 5.5;
   scenery.update(camera, tiles, 180, true);
   assert.deepEqual(drawnIndices(roof), original.slice(0, 720));
+  const rig = new Group();
+  rig.position.y = 8;
+  rig.add(camera);
+  camera.position.y = 1;
+  rig.updateMatrixWorld();
+  scenery.update(camera, tiles, 180, true);
+  assert.deepEqual(drawnIndices(roof), original.slice(0, 720));
   scenery.update(camera, tiles, 180, false, true);
   assert.deepEqual(drawnIndices(roof), original);
 });
