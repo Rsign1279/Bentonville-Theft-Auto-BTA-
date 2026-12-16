@@ -33,6 +33,8 @@ export type Appearance={
   tints:number[];
   /** Uniform rig scale applied to the variant's true size. */
   scale:number;
+  /** Ambient pedestrians may wear the replica street finishes, even on a shared lead body. */
+  civilian:boolean;
   /** 0..3 idle clip choice and 0..1 time offset, for crowd variety. */
   idle:number;idleOffset:number;
   /**
@@ -159,7 +161,7 @@ export function appearanceFor(request:AppearanceRequest,variants:readonly Varian
   if(lead)target=(info.sex==='female'?1.68:1.8)*Math.max(.85,Math.min(1.15,lead.height??1));
   target*=1+(unit(seed,21)-.5)*.09;
   return {
-    variant,tints,scale:target/info.height,
+    variant,tints,scale:target/info.height,civilian:!request.cop&&!lead&&!palette,
     idle:Math.floor(unit(seed,31)*3)%3,idleOffset:unit(seed,32),
     stride:1+(unit(seed,33)-.5)*.08,
   };

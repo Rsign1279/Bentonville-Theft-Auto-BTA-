@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {fileURLToPath} from 'node:url';
 import {build} from 'esbuild';
-import {Frustum, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PropertyBinding, ShaderLib, SphereGeometry, Vector3} from 'three';
+import {Frustum, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, Plane, PropertyBinding, ShaderLib, SphereGeometry, Vector3} from 'three';
 
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -16,7 +16,7 @@ const imports=bundle.text.replace(/from "three([^"]*)"/g,(_,sub)=>{
   const path=sub?`../node_modules/three/examples/jsm${sub.replace('/addons','')}`:'../node_modules/three/build/three.module.js';
   return `from "${new URL(path,import.meta.url)}"`;
 });
-const {clusterReplicaFoliage,updateReplicaFoliage,setReplicaFoliageDetail,replicaOpenTreeAtlas,replicaTreeAtlas,replicaTreeBarkNormal,treeSpecies,woodlandDetailedGeometry,woodlandMiddleGeometry}=await import(
+const {clusterReplicaFoliage,updateReplicaFoliage,setReplicaFoliageDetail,replicaOpenTreeAtlas,replicaTreeAtlas,replicaTreeBarkNormal,treeSpecies,woodlandDetailedGeometry,woodlandCloseGeometry,woodlandMiddleGeometry}=await import(
   `data:text/javascript;base64,${Buffer.from(imports).toString('base64')}`,
 );
 
@@ -107,6 +107,53 @@ test('compact foliage keeps the original LOD of visible trees while dropping ful
   assert.equal(visible(scene).reduce((sum,pool)=>sum+pool.count,0),2);
 });
 
+test('Low foliage preserves both LOD hysteresis boundaries when a cell crosses the view radius',()=>{
+  const {scene}=grove('Forest White oak',[[70,40,100],[71,40,100],[148,40,100],[149,40,100]]);
+  const foliage=clusterReplicaFoliage(scene,{natural:true,software:true});
+  const lods=x=>{
+    updateReplicaFoliage(foliage,x,40,100,0,undefined,250,0);
+    return Object.fromEntries(visible(scene).map(mesh=>[mesh.name.split(' ').at(-1),
+      Array.from({length:mesh.count},(_,i)=>unpackPosition(mesh,i)[0])]));
+  };
+  assert.deepEqual(lods(0),{crossed:[70,71],impostor:[148,149]});
+  assert.deepEqual(lods(-10),{crossed:[70,71],impostor:[148,149]});
+  assert.deepEqual(lods(-16),{impostor:[70,71,148,149]});
+  assert.deepEqual(lods(-4),{impostor:[70,71,148,149]});
+  assert.deepEqual(lods(-3),{crossed:[70],impostor:[71,148,149]});
+  assert.deepEqual(lods(46),{detail:[70],crossed:[71],impostor:[148,149]});
+  assert.deepEqual(lods(44),{detail:[70],crossed:[71],impostor:[148,149]});
+  assert.deepEqual(lods(39),{crossed:[70,71],impostor:[148,149]});
+});
+
+test('stationary Low foliage reuses a stable view while wind advances and turns still cull',()=>{
+  const {scene}=grove('Forest White oak',[[0,40,32],[40,40,32]]);
+  const foliage=clusterReplicaFoliage(scene,{natural:true,software:true});
+  const camera=new PerspectiveCamera(48,1,.1,450),projection=new Matrix4(),frustum=new Frustum();
+  camera.position.set(0,40,0);
+  const turn=(x,z)=>{
+    camera.lookAt(x,40,z);camera.updateMatrixWorld();
+    frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+  };
+  turn(0,20);
+  let checks=0;
+  const intersects=frustum.intersectsSphere.bind(frustum);
+  frustum.intersectsSphere=sphere=>{checks++;return intersects(sphere);};
+  for(let t=0;t<2;t++)updateReplicaFoliage(foliage,0,40,0,0,frustum,190,t);
+  assert.ok(checks>0);
+  const [pool]=visible(scene);
+  const shader={uniforms:{},vertexShader:ShaderLib.lambert.vertexShader,fragmentShader:ShaderLib.lambert.fragmentShader};
+  pool.material.onBeforeCompile(shader);
+  checks=0;
+  updateReplicaFoliage(foliage,0,40,0,0,frustum,190,2);
+  assert.equal(checks,0);
+  assert.equal(shader.uniforms.replicaWindTime.value,2);
+  assert.ok(visible(scene)[0]===pool);
+  turn(0,-32);
+  updateReplicaFoliage(foliage,0,40,0,0,frustum,190,3);
+  assert.ok(checks>0);
+  assert.equal(visible(scene).length,0);
+});
+
 test('actual GLTF node names for distant crowns select the alpha-card LOD',()=>{
   const {scene,stock}=grove(PropertyBinding.sanitizeNodeName('Distant crowns'),[[100,20,1],[120,24,0]]);
   const plants=clusterReplicaFoliage(scene,{natural:true,software:true,far:true});
@@ -138,6 +185,65 @@ test('compact trees retain their visibility and draw order through interior, edg
   assert.deepEqual(view(0,-100,0,-120,3),[]);
   assert.deepEqual(view(0,0,0,20,4),[0]);
   assert.deepEqual(view(20,-100,20,20,5),[0,40]);
+});
+
+test('compact edge cells check each crown only against intersecting frustum planes',()=>{
+  const positions=[16,39,60,89];
+  const {scene}=grove('Distant crowns',positions.map(x=>[x,40,120]));
+  const trees=clusterReplicaFoliage(scene,{natural:true,software:true,far:true});
+  const frustum=new Frustum(
+    new Plane(new Vector3(1,0,0),90),new Plane(new Vector3(-1,0,0),61),
+    new Plane(new Vector3(0,1,0),300),new Plane(new Vector3(0,-1,0),300),
+    new Plane(new Vector3(0,0,1),300),new Plane(new Vector3(0,0,-1),300));
+  const checks=frustum.planes.map(()=>0);
+  for(const [index,plane] of frustum.planes.entries()){
+    const distance=plane.distanceToPoint.bind(plane);
+    plane.distanceToPoint=point=>{
+      if(positions.includes(point.x))checks[index]++;
+      return distance(point);
+    };
+  }
+  updateReplicaFoliage(trees,30,40,50,0,frustum,210,0);
+  const [pool]=visible(scene);
+  assert.deepEqual(Array.from({length:pool.count},(_,i)=>unpackPosition(pool,i)[0]),[16,39,60]);
+  assert.deepEqual(checks,[0,4,0,0,0,0]);
+});
+
+test('compact foliage keeps stable slots on frustum changes and preserves unconsumed uploads',()=>{
+  const {scene}=grove('Distant crowns',[[32,40,120],[85,40,120],[140,40,120],[210,40,120]]);
+  const foliage=clusterReplicaFoliage(scene,{natural:true,software:true,far:true});
+  const view=(left,right)=>{
+    const frustum=new Frustum(
+      new Plane(new Vector3(1,0,0),-left),new Plane(new Vector3(-1,0,0),right),
+      new Plane(new Vector3(0,1,0),300),new Plane(new Vector3(0,-1,0),300),
+      new Plane(new Vector3(0,0,1),300),new Plane(new Vector3(0,0,-1),300));
+    updateReplicaFoliage(foliage,100,40,10,0,frustum,260,1);
+    const [mesh]=visible(scene);
+    return mesh;
+  };
+  const first=view(0,110);
+  assert.equal(first.count,2);
+  const attrs=[first.instanceMatrix,first.instanceColor,first.geometry.getAttribute('plantSpecies')];
+  for(const attr of attrs)attr.onUploadCallback();
+  const third=view(0,170);
+  assert.equal(third.count,3);
+  for(const attr of attrs)assert.deepEqual(attr.updateRanges,[{start:2*attr.itemSize,count:attr.itemSize}]);
+  const fourth=view(0,245);
+  assert.equal(fourth.count,4);
+  for(const attr of attrs)assert.deepEqual(attr.updateRanges,[{start:2*attr.itemSize,count:2*attr.itemSize}]);
+  const versions=attrs.map(attr=>attr.version);
+  assert.equal(view(0,170).count,3);
+  assert.deepEqual(attrs.map(attr=>attr.version),versions,'dropping a tail instance needs no upload');
+  for(const attr of attrs){
+    assert.deepEqual(attr.updateRanges,[{start:2*attr.itemSize,count:2*attr.itemSize}]);
+    attr.onUploadCallback();
+  }
+  assert.equal(view(0,245).count,4);
+  assert.deepEqual(attrs.map(attr=>attr.version),versions,'a returning tree reuses its GPU slot');
+  const shifted=view(56,245);
+  assert.equal(shifted.count,3);
+  assert.deepEqual([0,1,2].map(index=>unpackPosition(shifted,index)[0]),[85,140,210]);
+  for(const attr of attrs)assert.deepEqual(attr.updateRanges,[{start:0,count:3*attr.itemSize}]);
 });
 
 test('detailed software contact shades use one bounded batch at surveyed tree bases',()=>{
@@ -349,7 +455,8 @@ function projectedLeafPixels(geometry,{width,height,data},azimuth,elevation,alph
   });
   const mask=new Uint8Array(resolution*resolution);
   for(let i=0;i<index.count;i+=3){
-    if(!treeSheet.getX(index.getX(i)))continue;
+    const sheet=treeSheet.getX(index.getX(i));
+    if(!sheet)continue;
     const [a,b,c]=[points[index.getX(i)],points[index.getX(i+1)],points[index.getX(i+2)]];
     const abx=b[0]-a[0],aby=b[1]-a[1],acx=c[0]-a[0],acy=c[1]-a[1];
     const cross=abx*acy-aby*acx;
@@ -361,6 +468,7 @@ function projectedLeafPixels(geometry,{width,height,data},azimuth,elevation,alph
     for(let y=minY;y<=maxY;y++)for(let x=minX;x<=maxX;x++){
       const dx=x+.5-a[0],dy=y+.5-a[1],u=(dx*acy-dy*acx)/cross,v=(abx*dy-aby*dx)/cross;
       if(u<0||v<0||u+v>1)continue;
+      if(sheet===4){mask[y*resolution+x]=1;continue;}
       const s=Math.floor((a[2]+u*(b[2]-a[2])+v*(c[2]-a[2]))*width);
       const t=Math.floor((a[3]+u*(b[3]-a[3])+v*(c[3]-a[3]))*height);
       if(data[(t*width+s)*4+3]>=alpha*255)mask[y*resolution+x]=1;
@@ -368,6 +476,32 @@ function projectedLeafPixels(geometry,{width,height,data},azimuth,elevation,alph
   }
   return mask.reduce((sum,selected)=>sum+selected,0);
 }
+
+test('mid-distance foliage stays full with curved shoulders and irregular folded sprays',()=>{
+  // Pass 15's mid-distance canopy projected through the same species cells and alpha cut.
+  const reference=[
+    [4502,4930,4715,4940,4957,10789], [4481,5006,4711,4947,4982,10840],
+    [4596,5074,4832,5011,5079,11030], [4431,4940,4635,4884,4944,10658],
+    [4372,4819,4582,4789,4840,10490],
+  ];
+  const views=[[0,0],[Math.PI/6,.18],[Math.PI/3,0],[Math.PI*2/3,0],[Math.PI*5/6,.23],[Math.PI/5,Math.PI/2]];
+  const source=woodlandMiddleGeometry(true),atlas=replicaOpenTreeAtlas();
+  assert.ok(source.index.count/3<=160,'the mid-distance draw retains its existing triangle budget');
+  const {treeSheet,uv}=source.attributes;
+  assert.deepEqual([...new Set(treeSheet.array)],[0,3]);
+  for(const [species,label] of treeSpecies.entries()){
+    const canopy=source.clone(),materialUv=canopy.attributes.uv;
+    // Map each unbaked spray to its species cell, as the crossed-canopy vertex shader does.
+    for(let i=0;i<uv.count;i++)if(treeSheet.getX(i)>0)materialUv.setXY(i,(uv.getX(i)+species)/8,uv.getY(i)/4);
+    for(const [view,[azimuth,elevation]] of views.entries()){
+      const pixels=projectedLeafPixels(canopy,atlas.image,azimuth,elevation,.31);
+      assert.ok(pixels>=reference[species][view],`${label}, view ${view}: ${pixels} leaf pixels`);
+    }
+    canopy.dispose();
+  }
+  atlas.dispose();
+  source.dispose();
+});
 
 test('all five native crowns meet the Pass 2 projected leaf-coverage floor',()=>{
   // Leaf-only pixel counts from de4f9f2's rich geometry and .37 alpha test.
@@ -470,6 +604,40 @@ test('rich near branches layer six independently placed leaf sprays through each
   }
 });
 
+test('rich twig groups have folded leaf depth and a stable crown light on both faces',()=>{
+  for(const [species,label] of treeSpecies.entries()){
+    const crown=woodlandDetailedGeometry(species,false);
+    const {treeSheet,position,normal}=crown.attributes;
+    let packets=0, bent=0, outward=0;
+    for(let i=0;i<treeSheet.count;i++){
+      if(treeSheet.getX(i)!==3)continue;
+      const [a,b,c,d]=Array.from({length:4},(_,offset)=>new Vector3().fromBufferAttribute(position,i+offset));
+      const face=b.clone().sub(a).cross(c.clone().sub(a)).normalize();
+      if(Math.abs(face.dot(d.clone().sub(a)))>.012)bent++;
+      const center=a.clone().lerp(d,.5);
+      const direction=new Vector3().fromBufferAttribute(normal,i).lerp(new Vector3().fromBufferAttribute(normal,i+3),.5);
+      if(direction.x*center.x+direction.z*center.z>0)outward++;
+      packets++;
+      i+=3;
+    }
+    assert.ok(bent>packets*.67,`${label} forms layered packets with nonplanar depth`);
+    assert.ok(outward>packets*.90,`${label} shades in the direction of the bough`);
+    crown.dispose();
+  }
+  const {scene}=grove('Forest red maple',[[0,0,8]]);
+  const groups=clusterReplicaFoliage(scene,{natural:true,software:true,detailed:true});
+  const shade=()=>{
+    updateReplicaFoliage(groups,0,0,0,3,undefined,120,4);
+    const [batch]=visible(scene).filter(mesh=>mesh.name.endsWith('detail'));
+    const shader={uniforms:{},vertexShader:ShaderLib.lambert.vertexShader,fragmentShader:ShaderLib.lambert.fragmentShader};
+    batch.material.onBeforeCompile(shader);
+    return shader.fragmentShader;
+  };
+  assert.match(shade(),/normal \*= mix\(1.0, faceDirection, woodlandLeaf\)/);
+  setReplicaFoliageDetail(groups,false);
+  assert.doesNotMatch(shade(),/woodlandLeaf|replicaOpenLeaves/);
+});
+
 test('only rich street trees raise their lower crown by surveyed sidewalks and residential verges',()=>{
   const locations=[[0,0,8],[0,0,30],[0,0,55]];
   const {scene}=grove('Forest flowering dogwood',locations);
@@ -500,6 +668,157 @@ test('only rich street trees raise their lower crown by surveyed sidewalks and r
   const [compact]=visible(scene).filter(mesh=>mesh.name.endsWith('detail'));
   assert.equal(compact.geometry.getAttribute('plantHeadroom'),undefined);
   assert.doesNotMatch(shader(compact.material),/plantHeadroom|crownTrim/);
+});
+
+test('Northwest J foliage lifts its lower leaves while keeping the modeled crown and branch geometry',()=>{
+  const {scene}=grove('Forest flowering dogwood',[[0,0,8]]);
+  const streetEdges={sidewalks:[],roads:[
+    {name:'Northwest J Street',kind:'residential',width:8,a:[-12,5],b:[12,5]},
+  ]};
+  const groups=clusterReplicaFoliage(scene,{natural:true,software:true,detailed:true,contactShadows:true,modeledClose:true,streetEdges});
+  updateReplicaFoliage(groups,0,0,0,3,undefined,120,4);
+  const canopy=scene.getObjectByName('Replica trees foreground crown');
+  assert.ok(canopy?.visible);
+  assert.ok(Math.abs(canopy.geometry.getAttribute('plantHeadroom').getX(0)-4.25)<.001);
+  for(const material of [canopy.material,canopy.customDepthMaterial]){
+    const program={uniforms:{},vertexShader:ShaderLib.lambert.vertexShader,fragmentShader:ShaderLib.lambert.fragmentShader};
+    material.onBeforeCompile(program);
+    assert.match(program.vertexShader,/smoothstep\(3\.0,4\.15,plantHeadroom\) \* foliage/);
+  }
+  const detailed=woodlandCloseGeometry(2,true);
+  assert.equal(canopy.geometry.index.count,detailed.index.count);
+  detailed.dispose();
+});
+
+test('close crowns use modeled curved blades and forked wood at a bounded street budget',()=>{
+  const atlas=replicaOpenTreeAtlas();
+  for(const [species,label] of treeSpecies.entries()){
+    const model=woodlandCloseGeometry(species);
+    const {position,treeSheet,color,treeFlex}=model.attributes;
+    const sheets=Array.from(treeSheet.array);
+    assert.deepEqual([...new Set(sheets)].sort(),[0,3,4],label);
+    assert.ok(sheets.filter(sheet=>sheet===4).length>sheets.filter(sheet=>sheet===3).length*10,
+      'modeled exterior blades surround a much smaller set of curled inner packets');
+    assert.ok(sheets.filter(sheet=>sheet===4).length>7*700,label);
+    assert.ok(model.index.count/3<7200,label);
+    assert.equal(color.count,position.count,label);
+    const first=sheets.indexOf(4);
+    const a=new Vector3().fromBufferAttribute(position,first);
+    const b=new Vector3().fromBufferAttribute(position,first+1);
+    const c=new Vector3().fromBufferAttribute(position,first+2);
+    const d=new Vector3().fromBufferAttribute(position,first+3);
+    const localPlane=b.clone().sub(a).cross(c.clone().sub(a)).normalize();
+    assert.ok(Math.abs(localPlane.dot(d.sub(a)))>.001,'separate faces form a bent leaf blade');
+    assert.ok(treeFlex.getX(first)>0&&treeFlex.getX(0)===0);
+    const tones=new Set(Array.from(sheets,(sheet,i)=>sheet===4?Math.round(color.getY(i)*255):null));
+    assert.ok(tones.size>20,'individual leaves have different diffuse tones');
+    const detail=woodlandDetailedGeometry(species,false);
+    for(const [azimuth,elevation] of [[.32,.15],[Math.PI/3,0],[Math.PI*2/3,-.2]]){
+      const pixels=projectedLeafPixels(model,atlas.image,azimuth,elevation,.31);
+      const reference=projectedLeafPixels(detail,atlas.image,azimuth,elevation,.31);
+      assert.ok(pixels>=reference*.90,`${label} retains a full canopy from ${azimuth} (${pixels} vs ${reference})`);
+    }
+    detail.dispose();
+    model.dispose();
+  }
+  atlas.dispose();
+});
+
+test('small modeled blades preserve the Pass 16 street crown and its triangle count',()=>{
+  const previous=[
+    [[7112,.1655,[6526,6422,6641,7205,7800,13336]],[35888,.0819,[6849,7105,7274,7338,8106,14935]]],
+    [[7084,.1488,[5706,5792,5812,5834,6067,10231]],[35860,.0750,[6029,6182,6078,6264,6418,11238]]],
+    [[7112,.1489,[5137,5471,5661,6220,6122,11396]],[35888,.0781,[5375,5656,5679,6564,6013,12494]]],
+    [[7088,.1049,[4224,4458,4023,4097,4050,6348]],[35288,.0517,[4526,4827,4344,4367,4509,7015]]],
+    [[6552,.1184,[4004,4039,4073,4610,4622,8487]],[32496,.0583,[4157,4462,4330,4664,4666,9506]]],
+  ];
+  const views=[[0,0],[.32,.15],[Math.PI/3,0],[Math.PI*2/3,-.2],[Math.PI*5/6,.23],[Math.PI/5,Math.PI/2]];
+  const atlas=replicaOpenTreeAtlas(), from=new Vector3(),to=new Vector3();
+  for(const [species,label] of treeSpecies.entries())for(const level of [0,1]){
+    const [triangles,span,coverage]=previous[species][level];
+    const model=woodlandCloseGeometry(species,Boolean(level));
+    assert.equal(model.index.count/3,triangles,label);
+    const {position,treeSheet}=model.attributes, diameters=[];
+    for(let i=0;i<position.count;i++){
+      if(treeSheet.getX(i)!==4)continue;
+      let widest=0;
+      for(let a=i;a<i+4;a++){
+        assert.equal(treeSheet.getX(a),4,'a folded blade has four vertices');
+        from.fromBufferAttribute(position,a);
+        for(let b=a+1;b<i+4;b++)widest=Math.max(widest,from.distanceTo(to.fromBufferAttribute(position,b)));
+      }
+      diameters.push(widest);
+      i+=3;
+    }
+    diameters.sort((a,b)=>a-b);
+    assert.ok(diameters[Math.floor(diameters.length*.95)]<=span*.74,`${label} has smaller individual leaves`);
+    for(const [view,[azimuth,elevation]] of views.entries()){
+      const pixels=projectedLeafPixels(model,atlas.image,azimuth,elevation,.31);
+      assert.ok(pixels>=coverage[view]*.97,`${label} retains the street crown (${pixels} vs ${coverage[view]})`);
+    }
+    model.dispose();
+  }
+  atlas.dispose();
+});
+
+test('software tree profiles allocate close geometry on a surveyed street and release it on Low',()=>{
+  const locations=Array.from({length:10},(_,i)=>[i*2,40,8]);
+  const {scene}=grove('Forest white oak',locations);
+  const trees=clusterReplicaFoliage(scene,{natural:true,software:true,detailed:true,modeledClose:true});
+  const draw=(y,tier)=>updateReplicaFoliage(trees,0,y,0,tier,undefined,200,0);
+  draw(42,3);
+  const models=visible(scene).filter(batch=>['Replica trees modeled crown','Replica trees foreground crown'].includes(batch.name));
+  const anchors=models.flatMap(batch=>Array.from({length:batch.count},(_,i)=>unpackPosition(batch,i)));
+  assert.deepEqual(anchors.sort((a,b)=>a[0]-b[0]),locations.slice(0,6));
+  const [modeled]=models;
+  const shader={uniforms:{},vertexShader:ShaderLib.lambert.vertexShader,fragmentShader:ShaderLib.lambert.fragmentShader};
+  modeled.material.onBeforeCompile(shader);
+  assert.match(shader.fragmentShader,/if \(woodlandBlade < 0\.5\) diffuseColor \*= texture2D/);
+  draw(76,3);
+  assert.ok(models.every(batch=>!batch.visible),'raised cameras retain the card-based aerial canopy');
+  setReplicaFoliageDetail(trees,false);
+  draw(42,0);
+  assert.ok(models.every(batch=>batch.parent===null));
+  assert.ok(visible(scene).every(batch=>triangleCount(batch)<140));
+});
+
+test('modeled coverage reaches across two streets without extending to aerial views',()=>{
+  const {scene}=grove('Forest white oak',[[0,40,44],[0,40,55],[0,40,70]]);
+  const trees=clusterReplicaFoliage(scene,{natural:true,software:true,detailed:true,modeledClose:true});
+  const draw=(y,z)=>updateReplicaFoliage(trees,0,y,z,3,undefined,200,0);
+  const crowns=()=>visible(scene).filter(batch=>batch.name==='Replica trees modeled crown');
+  draw(42,0);
+  assert.deepEqual(crowns().flatMap(batch=>Array.from({length:batch.count},(_,i)=>unpackPosition(batch,i)[2])),[44,55]);
+  draw(42,-10);
+  assert.equal(crowns().reduce((count,batch)=>count+batch.count,0),2,'small camera shifts keep the established profiles');
+  draw(58,0);
+  assert.equal(crowns().length,0);
+});
+
+test('prominent surveyed crowns get finer leaf tufts while retaining canopy coverage',()=>{
+  const {scene,stock}=grove('Forest Flowering dogwood',[[0,40,17],[0,40,22],[3,40,23]]);
+  stock.setMatrixAt(0,new Matrix4().makeScale(2.5,5.5,2.5).setPosition(0,40,17));
+  stock.setMatrixAt(1,new Matrix4().makeScale(4.5,12.8,4.5).setPosition(0,40,22));
+  stock.setMatrixAt(2,new Matrix4().makeScale(4,12,4).setPosition(3,40,23));
+  const woods=clusterReplicaFoliage(scene,{natural:true,software:true,detailed:true,modeledClose:true});
+  updateReplicaFoliage(woods,0,42,0,3,undefined,200,0);
+  const [feature]=visible(scene).filter(batch=>batch.name==='Replica trees foreground crown');
+  assert.equal(feature.count,1);
+  assert.deepEqual(unpackPosition(feature,0),[0,40,22]);
+  assert.ok(triangleCount(feature)<41000);
+  const normal=woodlandCloseGeometry(2), fine=feature.geometry;
+  const blades=geometry=>Array.from(geometry.attributes.treeSheet.array).filter(sheet=>sheet===4).length;
+  assert.equal(blades(fine),5*blades(normal));
+  const atlas=replicaOpenTreeAtlas();
+  for(const [azimuth,elevation] of [[.32,.15],[Math.PI/3,0],[Math.PI*2/3,-.2]]){
+    const reference=projectedLeafPixels(normal,atlas.image,azimuth,elevation,.31);
+    const pixels=projectedLeafPixels(fine,atlas.image,azimuth,elevation,.31);
+    assert.ok(pixels>=reference,`tighter packets keep the original crown density (${pixels} vs ${reference})`);
+  }
+  atlas.dispose();
+  normal.dispose();
+  setReplicaFoliageDetail(woods,false);
+  assert.equal(feature.parent,null);
 });
 
 test('canopy atlas is rasterised at 256px cells with mipmaps and anisotropy',()=>{

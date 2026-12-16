@@ -240,3 +240,27 @@ Production-style builds of `7d1364f` passed stages A, B and S with 17, 48 and 8 
 Replica parity stages A, B and S passed 17, 48 and 8 checks. The 30-case spawn sweep passed 57 checks, including a real invite join and the guest's saved floor. The Detour browser scripts passed 15 opening and 17 campaign checks. Replica lobby, ambient sync, co-op Detour and lobby UI passed 8, 15, 10 and 6 checks. The original-map online browser verifier passed 71 checks. The static checks verified the release archive, 19,367 entrances, 233 surveyed parked vehicles, 55 grounded Detour anchors and all nine Side Jobs.
 
 The vehicle theft verifier adds real input coverage for a stopped Courier from the left, a slow Wagon from the right, driver and passenger exit, a protected frontage, both break-in choices, and two stolen aircraft in flight. The separate two-browser race checks that one player wins the same parked source and neither client can take a duplicate. [Theft controls, test scope and performance](VEHICLE-THEFT.md) · [Gameplay gallery](../gallery/steal-anything/)
+
+## Pass 14 verification
+
+The replica passed parity stages A, B and S with 17, 48 and 8 checks. The camera sweep passed 57 checks across 30 cases, including Continue, both respawn outcomes, mission and activity starts, and the invited guest's saved floor. High → Low → High kept support and both entry and exit for the same mapped home. Vehicle theft passed 31 offline and four contested-ownership checks, including the XNA and Thaden flights. The Detour opening, isolated solo campaign, ambient and co-op suites passed 15, 17, 14 and 10 checks respectively. [Pass 14 build, timing and visual review](REPLICA-REALISM-PASS-14.md)
+
+## Pass 15 verification
+
+The refined runtime `b666e54` passed the replica parity stages A, B and S with 17, 48 and 8 checks. It passed 57 spawn checks across 30 cases, including the supported invite-guest save. High → Low → High preserved the same floor, entry and exit. Vehicle theft and the two-browser ownership race passed 31 and four checks. Replica Detour opening and co-op passed 15 and ten checks. Ambient passed 15 checks in isolation after one concurrent run exceeded the 12 m position tolerance. [Pass 15 build, timing and gallery](REPLICA-REALISM-PASS-15.md)
+
+## Pass 16 verification
+
+The Vercel-style build of `50039bf` passed parity stages A, B and S with 17, 48 and 8 checks. The spawn sweep passed 57 checks across 30 cases, including the invited guest's supported saved floor. High → Low → High preserved collision, floor support and home access through normal controls. The vehicle theft browser checks passed 31 offline and four in the contested two-client case. The Detour opening, online co-op and ambient verifiers passed 15, 10 and 14 checks respectively. Lobby and lobby UI passed eight and six. The draw optimization and baked artwork keep the original archive collision, navigation, entrances and vehicle ownership. [Pass 16 build, timing and gallery](REPLICA-REALISM-PASS-16.md)
+
+## Pass 17 verification
+
+The Vercel-style build of `1585ebc` passed stages A, B and S with 17, 48 and 8 checks. The 30-case spawn sweep passed 57 checks, including invite join and the guest's supported saved floor. High → Low → High retained the same floor, collision and home access. Theft passed 31 browser checks and four more in a real two-client contest for one parked source. Detour opening, solo and co-op passed 15, 17 and 10 checks. Replica ambient, lobby and lobby UI passed 15, eight and six. The original-map online browser passed 71 checks. The new surveyed envelopes and XNA art keep the original archive collision, door anchors and vehicle ownership. Pedestrian render grounding uses detailed presets and preserves physical walking support. [Pass 17 build, timing and gallery](REPLICA-REALISM-PASS-17.md)
+
+## Pass 18 verification
+
+The Vercel-style build of `63a08ce` passed stages A, B and S with 17, 48 and 8 checks. The spawn sweep passed 57 checks across 30 cases, including a real invite join at the guest's saved floor. High → Low → High kept home access, collision and floor support. Theft passed 31 checks and four additional contested-ownership checks. The XNA and Thaden apron planes remained flyable. Detour opening, solo and co-op passed 15, 17 and 10 checks. The solo payout assertion failed on the initial attempt and the unchanged verifier passed in isolation. Replica ambient, lobby and lobby UI passed 15, eight and six checks. The original-map online verifier passed 71. [Complete verification, gallery and performance](REPLICA-REALISM-PASS-18.md)
+
+## Pass 19 verification
+
+The Vercel-style build of `5cd0114` passed stages A, B and S with 17, 48 and eight checks. The spawn sweep passed 57 checks across 30 cases, including the invited guest's supported saved floor. High → Low → High kept home access, collision and floor support. Theft passed 31 offline and four contested-ownership checks, including both break-in choices and the XNA and Thaden apron flights. Detour opening, solo and co-op passed 15, 17 and 10 checks. Replica ambient, lobby and lobby UI passed 14, eight and six checks. The original map passed 71 online checks. The archive and mapped door checks passed on the same runtime. The replacement street meshes keep the surveyed collision, entrances and navigation. [Complete verification, gallery and performance](REPLICA-REALISM-PASS-19.md)
