@@ -69,6 +69,36 @@ test('detailed grounds add boulders, clumps, curb lines and stay hidden on Low',
   assert.equal(boulders.parent.parent.visible,true);
 });
 
+test('museum planting detail is built only on demand with layered limestone and separate native plants',()=>{
+  const {scene}=site();
+  const boulderName='Limestone boulders scattered on the museum lawn';
+  const flowerName='Purple coneflower in mapped lawn planting beds';
+  const fernName='Christmas fern along the museum planting beds';
+  prepareReplicaCrystalExteriors(scene,false);
+  for(const name of [boulderName,flowerName,fernName]) assert.equal(scene.getObjectByName(name),undefined);
+  setReplicaCrystalDetail(scene,true);
+  const rocks=scene.getObjectByName(boulderName);
+  const flowers=scene.getObjectByName(flowerName);
+  const ferns=scene.getObjectByName(fernName);
+  for(const mesh of [rocks,flowers,ferns]) {
+    assert.ok(mesh.isInstancedMesh && mesh.count>5);
+    assert.ok(mesh.material.vertexColors);
+    assert.equal(mesh.geometry.getAttribute('position').count,mesh.geometry.getAttribute('color').count);
+  }
+  const limestone=rocks.geometry.getAttribute('color');
+  // Weathered seams grade from sandy highlights to a darker sheltered band.
+  assert.ok(limestone.getX(16)<limestone.getX(24)*.85);
+  assert.ok(rocks.geometry.index.count/3<=80);
+  const shader={vertexShader:ShaderLib.standard.vertexShader,fragmentShader:ShaderLib.standard.fragmentShader,uniforms:{}};
+  rocks.material.onBeforeCompile(shader);
+  assert.match(shader.vertexShader,/instanceMatrix\*stoneInstance/);
+  assert.match(shader.fragmentShader,/weatheredSeam/);
+  setReplicaCrystalDetail(scene,false);
+  for(const mesh of [rocks,flowers,ferns]) assert.equal(mesh.parent.parent.visible,false);
+  setReplicaCrystalDetail(scene,true);
+  assert.equal(scene.getObjectByName(fernName),ferns);
+});
+
 test('rich meadow relief uses one packed sample while the compact lawn keeps its material and geometry',()=>{
   const {scene,lawn}=site(), geometry=lawn.geometry;
   prepareReplicaCrystalExteriors(scene,false);
@@ -113,9 +143,26 @@ test('garden glazing retains the compact material and uses actual pane transform
   assert.equal(panes.instanceMatrix,transforms);
   assert.match(shader.vertexShader,/instanceMatrix \* panePoint/);
   assert.match(shader.fragmentShader,/reflect\(-eye, paneNormal\)/);
+  assert.match(shader.fragmentShader,/float treeline=smoothstep/);
   assert.match(shader.fragmentShader,/glazingGasket/);
   assert.match(shader.fragmentShader,/outgoingLight=mix\(outgoingLight,reflection\*sheet/);
   setReplicaCrystalDetail(scene,false);
   assert.equal(panes.material,compact);
   assert.equal(panes.instanceMatrix,transforms);
+});
+
+test('weathered facade retains the repaired wall geometry and keeps the rich material out of Low',()=>{
+  const {scene}=site();
+  prepareReplicaCrystalExteriors(scene,false);
+  const wall=scene.getObjectByName('Museum recessed garden façade').children.find(node=>node.material.name==='Museum fired-clay masonry');
+  const originalGeometry=wall.geometry, compact=wall.material;
+  setReplicaCrystalDetail(scene,true);
+  const shader={vertexShader:ShaderLib.standard.vertexShader,fragmentShader:ShaderLib.standard.fragmentShader,uniforms:{}};
+  wall.material.onBeforeCompile(shader);
+  assert.equal(wall.geometry,originalGeometry);
+  assert.notEqual(wall.material,compact);
+  for(const term of ['rainRun','risingDamp','salts']) assert.ok(shader.fragmentShader.includes(term));
+  setReplicaCrystalDetail(scene,false);
+  assert.equal(wall.material,compact);
+  assert.equal(wall.geometry,originalGeometry);
 });
