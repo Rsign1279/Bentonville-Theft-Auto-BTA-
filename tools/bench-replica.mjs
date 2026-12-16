@@ -139,7 +139,7 @@ const sampleRoute=(page,metres)=>page.evaluate(({metres,diagnostics,browserTrace
     prior=now;
     const current=window.__game.debug();
     if(diagnostics)trace.push({at:now,observedAt:performance.now(),frame:current.frames,simulationSeconds:current.simulationSeconds,
-      odometer:current.odometer,draws:current.draws,triangles:current.triangles});
+      x:current.x,z:current.z,odometer:current.odometer,draws:current.draws,triangles:current.triangles});
     if(current.odometer-start.odometer>=metres){
       if(browserTrace)performance.mark('replica-route-finish');
       const sorted=samples.toSorted((a,b)=>a-b);
