@@ -280,8 +280,10 @@ export function buildArcadeAirfieldLandscape(x:number,z:number,ground:number,apr
   }
   // Match the graded yards with field sheds, livestock barns and storage bins.
   // Facades, ends and roof skins share the existing road draw.
-  const wall=new Color(),roof=new Color(),silo=new Color(),cap=new Color(0x59605f),door=new Color(0x4e554c);
-  for(const {x:fx,z:fz,cos:c,sin:s,silos,building} of farmsteads()){
+  const wall=new Color(),roof=new Color(),silo=new Color(),cap=new Color(0x698084),door=new Color(0x4e554c);
+  const board=new Color(0xc1b19b),shedRoof=new Color(),shedWall=new Color(),roofShade=new Color();
+  const yards=farmsteads();
+  for(const {x:fx,z:fz,cos:c,sin:s,silos,building} of yards){
     const gx=x+fx,gz=z+fz;
     if(!clearFarmEdge(gx,gz,75))continue;
     const base=meshHeight(gx,gz);
@@ -316,13 +318,38 @@ export function buildArcadeAirfieldLandscape(x:number,z:number,ground:number,apr
       face([[west,-eaveBreak,breakHeight],[east,-eaveBreak,breakHeight],[east,0,ridge],[west,0,ridge]],roof);
       face([[west,eaveBreak,breakHeight],[west,0,ridge],[east,0,ridge],[east,eaveBreak,breakHeight]],roof);
     }
+    const apronSide=z1+.035;
+    for(const light of [x0+width*.24,x0+width*.57,x0+width*.81]){
+      face([[light-1,apronSide,eave*.60],[light+1,apronSide,eave*.60],
+        [light+1,apronSide,eave*.84],[light-1,apronSide,eave*.84]],door);
+    }
+    face([[x0,z0-.035,eave*.91],[x1,z0-.035,eave*.91],[x1,z0-.035,eave],[x0,z0-.035,eave]],board);
+    // Equipment storage on the opposite side of the gravel court gives the
+    // old farm lanes a destination and a second roofline beyond the barns.
+    const ax=silos?x1+1.6:3, bx=ax+(gambrel?9.6:12.8);
+    const az=z1+3.2, bz=az+(gambrel?5.7:7.4), mid=(az+bz)*.5;
+    const shedEave=gambrel?3.2:3.8, shedRidge=shedEave+1.53;
+    const shedBase=meshHeight(gx+(ax+bx)*.5*c-mid*s,gz+(ax+bx)*.5*s+mid*c)-base;
+    shedWall.setHex(gambrel?0x9d856f:silos?0xa6a092:0x9a644b);
+    shedRoof.setHex(gambrel?0x8c9583:silos?0x656e70:0x928779);
+    roofShade.copy(shedRoof).multiplyScalar(.81);
+    face([[ax,az,shedBase],[bx,az,shedBase],[bx,az,shedBase+shedEave],[ax,az,shedBase+shedEave]],shedWall);
+    face([[bx,bz,shedBase],[ax,bz,shedBase],[ax,bz,shedBase+shedEave],[bx,bz,shedBase+shedEave]],shedWall);
+    for(const side of [ax,bx]){
+      face([[side,az,shedBase],[side,bz,shedBase],[side,bz,shedBase+shedEave],[side,az,shedBase+shedEave]],shedWall);
+      face([[side,az,shedBase+shedEave],[side,bz,shedBase+shedEave],[side,mid,shedBase+shedRidge]],shedWall);
+    }
+    face([[ax-.25,az-.26,shedBase+shedEave],[bx+.25,az-.26,shedBase+shedEave],
+      [bx+.25,mid,shedBase+shedRidge],[ax-.25,mid,shedBase+shedRidge]],shedRoof);
+    face([[bx+.25,bz+.26,shedBase+shedEave],[ax-.25,bz+.26,shedBase+shedEave],
+      [ax-.25,mid,shedBase+shedRidge],[bx+.25,mid,shedBase+shedRidge]],roofShade);
     for(let k=0;k<silos;k++){
-      const a=x1+5.8+k*7.2,b=k%2?5:-4,r=2.9+k*.27,top=building.siloHeight*(1+k*.095),sides=8;
+      const a=x1+6.1+k*8.4,b=k%2?5:-4,r=3.38+k*.28,top=building.siloHeight*(1+k*.095),sides=8;
       for(let j=0;j<sides;j++){
         const t0=j/sides*Math.PI*2,t1=(j+1)/sides*Math.PI*2;
         const p0=[a+Math.cos(t0)*r,b+Math.sin(t0)*r] as const,p1=[a+Math.cos(t1)*r,b+Math.sin(t1)*r] as const;
         face([[p0[0],p0[1],0],[p1[0],p1[1],0],[p1[0],p1[1],top],[p0[0],p0[1],top]],silo);
-        face([[p0[0],p0[1],top],[p1[0],p1[1],top],[a,b,top+1.52]],cap);
+        face([[p0[0],p0[1],top],[p1[0],p1[1],top],[a,b,top+2.38]],cap);
       }
     }
   }
@@ -382,6 +409,13 @@ export function buildArcadeAirfieldLandscape(x:number,z:number,ground:number,apr
   }
   const rowVariants=treeRandom(89921);
   for(const tree of fieldHedgeTrees())plant(x+tree.x,z+tree.z,tree.scale,rowVariants);
+  const windbreakVariants=treeRandom(71341);
+  for(const {x:fx,z:fz,cos:c,sin:s,building:{width}} of yards){
+    for(const [n,b] of [-26,-16,-4,10,21].entries()){
+      const a=-23-width*.5+Math.sin(n*2.7+fx)*2.5;
+      plant(x+fx+a*c-b*s,z+fz+a*s+b*c,3.8+windbreakVariants()*2.4,windbreakVariants);
+    }
+  }
   for(let dz=-extent.z+39;dz<extent.z;dz+=52)for(let dx=-extent.x+39;dx<extent.x;dx+=52){
     const cover=wooded(dx,dz);
     const hedge=Math.abs(dx-creekAt(dz))<34&&fieldNoise(dx-711,dz,115)>.47;

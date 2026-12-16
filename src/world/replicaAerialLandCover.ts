@@ -105,10 +105,10 @@ export function fieldHedgeTrees(){
 }
 
 const farmBuildings = [
-  {width:26,depth:16,eave:6.5,ridge:11,wall:0xa24737,roof:0x78817e,silo:0xd6d7cb,siloHeight:12.4,gambrel:false},
-  {width:38,depth:10,eave:3.8,ridge:5.5,wall:0xa5997f,roof:0x9fa7a3,silo:0xbabbb1,siloHeight:7.8,gambrel:false},
-  {width:21,depth:15,eave:5.7,ridge:10.5,wall:0xa84835,roof:0x626c69,silo:0xd7d9ce,siloHeight:11.8,gambrel:true},
-  {width:30,depth:19,eave:5.3,ridge:7.7,wall:0x9b9f93,roof:0x647173,silo:0xbfc8bf,siloHeight:7.0,gambrel:false},
+  {width:26,depth:16,eave:6.5,ridge:11,wall:0xa24737,roof:0x78817e,silo:0xd6d7cb,siloHeight:14.2,gambrel:false},
+  {width:38,depth:10,eave:5.4,ridge:8.6,wall:0xa34837,roof:0x7e8075,silo:0xced0c5,siloHeight:12.3,gambrel:false},
+  {width:21,depth:15,eave:5.7,ridge:10.5,wall:0xa84835,roof:0x626c69,silo:0xd7d9ce,siloHeight:13.8,gambrel:true},
+  {width:30,depth:19,eave:6.3,ridge:9.7,wall:0x9b5542,roof:0x647173,silo:0xbfc8bf,siloHeight:7.0,gambrel:false},
 ] as const;
 
 /** Each yard has a modest operating layout. Some have grain bins and others a stock pond. */
@@ -118,7 +118,7 @@ export function farmsteads(){
     const u=(farm.width+37)*(farm.index%8<4?1:-1),v=(farm.depth*.45)*(farm.index%3-1);
     const yaw=farm.yaw+(index%3===0?Math.PI*.5:index%3===1?.26:-.13);
     return {x:farm.x+u*farm.cos-v*farm.sin,z:farm.z+v*farm.cos+u*farm.sin,yaw,cos:Math.cos(yaw),sin:Math.sin(yaw),
-      pond:prototype===2||(prototype===3&&index%3===1),silos:[2,1,2,0][prototype],building:farmBuildings[prototype]};
+      pond:prototype===2||(prototype===3&&index%3===1),silos:[2,2,2,0][prototype],building:farmBuildings[prototype]};
   });
 }
 const farmyardLayouts=farmsteads();
@@ -133,11 +133,14 @@ export function bakeLandCover(x:number,z:number,apron:Area,size:number,rows?:Uin
     const normalized=2*(cell+.5)/size-1;
     return normalized*Math.abs(normalized)*span;
   };
+  const columns=Float64Array.from({length:size},(_,col)=>cellCoordinate(col,extent.x));
   for(let row=0;row<size;row++){
     const dz=cellCoordinate(row,extent.z);
     const streamX=creekAt(dz),rowFarms=farms.filter(farm=>Math.abs(dz-farm.z)<farm.reach);
+    const rowYards=yards.filter(stead=>Math.abs(dz-stead.z)<=70);
+    const runwayAxis=Math.abs(dz+39);
     for(let col=0;col<size;col++){
-      const dx=cellCoordinate(col,extent.x),edge=edgeOf(x+dx,z+dz,apron);
+      const dx=columns[col],edge=edgeOf(x+dx,z+dz,apron);
       const drainage=Math.abs(dx-streamX),floodplain=1-feather(17,116,drainage);
       const macro=fieldNoise(dx+747,dz-68,163);
       const relief=fieldNoise(dx-271,dz+490,72);
@@ -207,29 +210,29 @@ export function bakeLandCover(x:number,z:number,apron:Area,size:number,rows?:Uin
       }
       // Drained ground at the apron grows into the surrounding meadow; the
       // lines along the runway are maintenance bands, fading past the lights.
-      const runwayAxis=Math.abs(dz+39);
       const trimmed=(1-feather(47,77,runwayAxis))*(1-feather(196,240,Math.abs(dx)));
       // Alternate mower passes along the runway, with a drier rim and a
       // darker, uneven drainage swale between the turf and planted fields.
-      const mowingRun=Math.cos((dz+39)*.68+.18*Math.sin(dx*.054));
-      const mow=(feather(-.48,.48,mowingRun)-.44)*10*trimmed;
-      const runoff=runwayAxis-54-4.5*Math.sin(dx*.033);
-      const swale=(1-feather(2,10,Math.abs(runoff)))*(1-feather(156,231,Math.abs(dx)))*feather(.17,.68,macro);
+      const mow=trimmed?(feather(-.48,.48,Math.cos((dz+39)*.68+.18*Math.sin(dx*.054)))-.44)*10*trimmed:0;
+      const swale=Math.abs(dx)<231&&runwayAxis<69
+        ?(1-feather(2,10,Math.abs(runwayAxis-54-4.5*Math.sin(dx*.033))))*
+          (1-feather(156,231,Math.abs(dx)))*feather(.17,.68,macro)
+        :0;
       const dryShoulder=(1-feather(1.4,7.7,Math.abs(runwayAxis-18.5)))*(1-feather(199,221,Math.abs(dx)));
       const lime=(1-zone)*4;
       const canopy=clamp(wooded(dx,dz)*zone*.76+fieldHedge*.70);
-      const forest=fieldNoise(dx-74,dz+341,22)*16+fieldNoise(dx+74,dz,9)*10;
+      const forest=canopy?fieldNoise(dx-74,dz+341,22)*16+fieldNoise(dx+74,dz,9)*10:0;
       const wet=(1-feather(1.3,8.2,drainage))*feather(50,94,edge);
       const fine=(hash(row+19,col-75)-.5)*4.2;
       let yard=0,pond=0,pondDepth=0,pondBank=0,barn=0;
-      for(const stead of yards){
+      for(const stead of rowYards){
         const ex=dx-stead.x,ez=dz-stead.z;
-        if(Math.abs(ex)>70||Math.abs(ez)>70)continue;
+        if(Math.abs(ex)>70)continue;
         const a=ex*stead.cos+ez*stead.sin,b=ez*stead.cos-ex*stead.sin;
         const {width,depth}=stead.building;
-        const pad=Math.max(Math.abs(a+6)-width*.52,Math.abs(b+4)-depth*.75);
-        const lane=(1-feather(2.2,5.4,Math.abs(a-11-4*Math.sin(b*.093))))*feather(14,20,-b)*(1-feather(46,65,-b));
-        yard=Math.max(yard,1-feather(3,14,pad),lane*.77);
+        const pad=Math.max(Math.abs(a-3)-Math.max(width*.60,26),Math.abs(b-1)-depth*.84-8);
+        const lane=(1-feather(2.7,5.3,Math.abs(a-11-5*Math.sin(b*.072))))*feather(12,24,-b)*(1-feather(57,67,-b));
+        yard=Math.max(yard,1-feather(.8,7.8,pad),lane*.86);
         barn=Math.max(barn,Math.abs(a+6)<width*.5&&Math.abs(b)<depth*.5?1:0);
         if(stead.pond){
           const pa=a+27,pb=b-35;
@@ -243,7 +246,8 @@ export function bakeLandCover(x:number,z:number,apron:Area,size:number,rows?:Uin
         }
       }
       const yardMix=yard*(1-barn)*(1-canopy)*zone,pondMix=pond*zone;
-      red+=(160-red)*yardMix*.8;green+=(146-green)*yardMix*.8;blue+=(118-blue)*yardMix*.8;
+      const gravel=groundTone*.32+(warp-.50)*11;
+      red+=(168+gravel-red)*yardMix*.81;green+=(152+gravel-green)*yardMix*.81;blue+=(123+gravel-blue)*yardMix*.81;
       const bankMix=pondBank*(1-canopy)*zone*(.55+.25*relief);
       red+=(127-red)*bankMix;green+=(118-green)*bankMix;blue+=(79-blue)*bankMix;
       red+=(108-47*pondDepth-red)*pondMix;green+=(116-34*pondDepth-green)*pondMix;blue+=(81-12*pondDepth-blue)*pondMix;
