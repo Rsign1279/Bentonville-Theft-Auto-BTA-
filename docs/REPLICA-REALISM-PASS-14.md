@@ -79,3 +79,40 @@ The archive terrain at the benchmark site uses a 32 m grid. The trial instead sp
 
 
 All six trial pairs completed. The lowest sidewalk sample had 31 intervals and stayed in the table. [Street-cell trial intervals and route receipts](evidence/pass14/timing-street-cells.json)
+
+### Confirmation of the retained build
+
+Four additional pairs used the same retained runtime and protocol as the first six. Both launch orders were repeated twice. This pool combines all retained-build runs, including the original six. The separate street-cell trial has its own pool because its code differs.
+
+| Auto Low paired run | Stationary on foot | Keyboard walk | Driving |
+| --- | ---: | ---: | ---: |
+| 4, Main first | 70.1 / 100.1 → 78.8 / 150.0 | 73.8 / 100.0 → 63.9 / 100.0 | 80.8 / 166.7 → 62.2 / 133.4 |
+| 4, branch first | 67.4 / 116.7 → 69.1 / 133.3 | 64.5 / 116.6 → 75.0 / 149.9 | 62.4 / 116.7 → 57.3 / 83.4 |
+| 5, Main first | 70.1 / 116.7 → 66.7 / 116.6 | 60.5 / 100.0 → 76.1 / 133.4 | 59.3 / 83.4 → 56.2 / 83.3 |
+| 5, branch first | 66.7 / 100.1 → 61.5 / 66.8 | 60.1 / 83.4 → 59.8 / 66.7 | 59.7 / 116.5 → 60.5 / 100.1 |
+| **Pooled valid samples per scene** | 69.9 / 116.6 → 68.7 / 116.6 | 65.2 / 100.0 → 65.6 / 100.0 | 63.4 / 116.7 → 61.3 / 116.6 |
+
+All ten retained-build pairs completed. Every measured sidewalk sample exceeded 30 intervals.
+
+The final pooled Auto Low comparison still missed the target. Keyboard walk mean rose from 65.2 to 65.6 ms. [Confirmation intervals and the complete retained-build pool](evidence/pass14/timing-confirmation.json)
+
+## Build and verification
+
+The retained source matches `2f77932` on the runtime, package configuration and public assets. Its full `VERCEL=1` production build and the local Worker build both loaded the pinned replica archive. The browser checks used Chromium SwiftShader. The archive manifest, source tiles, navigation and server match Main. The campaign, vehicle ownership and online protocol use the Main implementation.
+
+| Check | Result |
+| --- | --- |
+| Client and server typechecks, `VERCEL=1` build | Passed |
+| Node suite, including isolated limb and aerial checks | 1,264 passed |
+| `npm run test:online` | 156 passed |
+| Phone, package, parked assets, Detour anchors, portals and Side Jobs | Passed. Includes 19,367 entrance records, 233 surveyed parked vehicles and 55 grounded Detour anchors. |
+| Replica parity stages A, B and S | 17, 48 and 8 passed |
+| Spawn clearance | 57 passed across 30 cases, including respawn, mission and activity starts, save loading and an invite guest’s saved floor |
+| Detour opening and solo campaign | 15 and 17 passed |
+| Replica ambient, co-op Detour and contested theft | 14, 10 and 4 passed |
+| Vehicle theft | 31 passed, including approach from both sides, both break-in choices, model and paint, and stolen XNA and Thaden apron aircraft in flight |
+| High → Low → High | 6 passed, including floor support and room access on both presets |
+
+The airfield and mobility tests cover the aircraft catalog and real support at the configured stands, bikes, scooters and the shuttle. The two browser-flown aircraft are the XNA twin and occupied Thaden Field plane. The standalone invite race proved one authoritative claim for a contested car and one boarded vehicle across the two peers.
+
+The first concurrent Detour run passed its gameplay checks and failed the rainy draw-count comparison at 47 festival draws against 45 baseline draws. The isolated run passed with 44 festival draws against 47 baseline draws and also passed the quiet scene. A timing-sensitive limb test also passed on its isolated rerun. The isolated rerun used the original assertions and budgets.
