@@ -21,6 +21,18 @@ CURB = '#b6b09d'
 JOINT = '#868781'
 PAINT = '#e0d9be'
 MULCH = '#69553d'
+YARD_TOP = Polygon([(1498, -159), (1504, -180), (1526, -181), (1542, -166),
+                   (1585, -169), (1603, -149), (1605, -111), (1610, -91),
+                   (1593, -73), (1567, -72), (1547, -79), (1527, -72),
+                   (1516, -58), (1502, -69), (1500, -105)])
+YARD_TOE = Polygon([(1537, -57), (1569, -63), (1602, -59), (1612, -42),
+                   (1606, -18), (1585, -17), (1574, -24), (1540, -19), (1531, -33)])
+NORTH_YARDS = union_all([YARD_TOP, YARD_TOE])
+
+
+def north_yard_access(ways):
+    # This mapped service path was not included in the archive navigation.
+    return ways[896775977].buffer(2.85, quad_segs=3)
 
 
 def ribbon(points, half_width):
@@ -46,7 +58,7 @@ def parcel_surface(plan, shape, kind, color):
                     shared.append(previous)
             if shared:
                 shape = shape.difference(union_all(shared))
-    return plan.add(shape, kind, color)
+    return plan.add(shape, kind, color, follow_facets=True)
 
 
 def court(plan, outline, color=CONCRETE):
@@ -88,7 +100,35 @@ def service_stalls(plan, lot, axis):
                 parcel_surface(plan, mark, 'paint', PAINT)
 
 
+def north_yards(plan, travel):
+    # The archive's aerial survey shows an opened aggregate pad north of
+    # 8th Street and a smaller bare grade between the two retained tree rows.
+    # The mapped service path is missing from the archive navigation. Reserve
+    # its roadbed explicitly, as well as the archive's usual clearance.
+    upper = YARD_TOP.difference(travel)
+    lower = YARD_TOE.difference(travel)
+    stock = Polygon([(1517, -172), (1547, -153), (1584, -156), (1596, -139),
+                     (1597, -121), (1573, -117), (1549, -124), (1522, -113)])
+    load = Polygon([(1532, -117), (1558, -118), (1583, -113), (1596, -103),
+                    (1597, -89), (1577, -82), (1545, -85), (1522, -91)])
+    lane = ribbon([(1511, -153), (1516, -126), (1514, -100), (1522, -81)], 2.25)
+    boundaries = band(YARD_TOP, 3.4)
+    bands = union_all([stock, load, lane, boundaries])
+    parcel_surface(plan, upper.difference(bands), 'gravel', '#aaa08b')
+    parcel_surface(plan, stock.intersection(upper), 'gravel', '#b9b29d')
+    parcel_surface(plan, load.intersection(upper), 'gravel', '#939183')
+    parcel_surface(plan, lane.intersection(upper), 'gravel', '#807b6a')
+    parcel_surface(plan, boundaries.intersection(upper), 'gravel', '#8d8367')
+
+    worn = ribbon([(1544, -37), (1572, -42), (1605, -34)], 2.45).intersection(lower)
+    verge = band(YARD_TOE, 3.8).intersection(lower)
+    parcel_surface(plan, lower.difference(union_all([worn, verge])), 'gravel', '#aba28a')
+    parcel_surface(plan, worn, 'gravel', '#969079')
+    parcel_surface(plan, verge, 'gravel', '#8a866e')
+
+
 def j_street_sites(plan, ways):
+    north_yards(plan, north_yard_access(ways))
     # The western deck and the Market access are visible on the left edge of
     # the fixed aerial review. The strip between their drives is a grass verge.
     west_verge = Polygon([(1245, -168), (1286, -159), (1294, -136),
@@ -116,17 +156,21 @@ def j_street_sites(plan, ways):
     work_area = Polygon([(1420, 33), (1460, 30), (1498, 36), (1528, 46),
                          (1529, 75), (1513, 93), (1483, 113), (1448, 102),
                          (1431, 81), (1422, 67)])
-    gravel = parcel_surface(plan, work_area, 'gravel', AGGREGATE)
+    older_grade = Polygon([(1446, 90), (1463, 77), (1484, 74), (1504, 81),
+                           (1502, 94), (1480, 108), (1460, 103)])
+    west_apron = [(1427, 45), (1463, 43), (1465, 70), (1428, 72)]
+    east_apron = [(1470, 36), (1494, 35), (1508, 43), (1508, 65), (1491, 73), (1468, 71)]
+    passage = ribbon([(1466, 37), (1466, 64), (1472, 73)], 1.45).intersection(work_area)
+    graded = union_all([older_grade, Polygon(west_apron), Polygon(east_apron), passage])
+    gravel = parcel_surface(plan, work_area.difference(graded), 'gravel', AGGREGATE)
     if not gravel.is_empty:
-        parcel_surface(plan, band(gravel, .38), 'edge', CURB)
-    older_grade = Polygon([(1450, 86), (1464, 76), (1483, 74), (1504, 81),
-                           (1503, 94), (1481, 108), (1461, 103)])
-    parcel_surface(plan, older_grade, 'garden', DIRT)
-    work_apron(plan, [(1427, 45), (1463, 43), (1465, 70), (1428, 72)],
-               [((1420, 53), (1469, 51)), ((1421, 63), (1469, 61))])
-    work_apron(plan, [(1470, 36), (1494, 35), (1508, 43), (1508, 65),
-                      (1491, 73), (1468, 71)],
-               [((1466, 48), (1510, 47)), ((1465, 59), (1510, 56))])
+        parcel_surface(plan, band(gravel, .38).intersection(work_area.boundary.buffer(.52)), 'edge', CURB)
+    reclaimed_edge = band(older_grade, 2.05)
+    parcel_surface(plan, older_grade.difference(reclaimed_edge), 'gravel', DIRT)
+    parcel_surface(plan, reclaimed_edge, 'gravel', '#ab9c7d')
+    parcel_surface(plan, passage, 'asphalt', ASPHALT)
+    work_apron(plan, west_apron, [((1420, 53), (1469, 51)), ((1421, 63), (1469, 61))])
+    work_apron(plan, east_apron, [((1466, 48), (1510, 47)), ((1465, 59), (1510, 56))])
     beds(plan, [(1416, 23, 3.0), (1441, 28, 2.8), (1463, 29, 3.2),
                 (1420, 68, 3.0), (1434, 95, 3.8), (1461, 110, 3.4),
                 (1497, 107, 4.1), (1508, 94, 3.45)], 243008)

@@ -29,7 +29,7 @@ from shapely.strtree import STRtree
 
 from replica_crystal_parcels import CRYSTAL_WAYS, crystal_blocks
 from replica_eighth_street_parcels import MARKET_BLOCK_WAYS, eighth_street_blocks
-from replica_j_street_parcels import j_street_sites
+from replica_j_street_parcels import NORTH_YARDS, j_street_sites, north_yard_access
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -157,6 +157,8 @@ class Terrain:
         offset, count = tile['ranges']['terrain']
         self.triangles = defaultdict(list)
         self.cache = {}
+        self.facets = []
+        self.facet_index = None
         for triangle in positions[indices[offset:offset + count]].tolist():
             a, b, c = triangle
             ax, _, az = a
@@ -166,9 +168,24 @@ class Terrain:
             if abs(determinant) < 1e-6:
                 continue
             xs, zs = zip(*[(x, z) for x, _, z in triangle])
+            plane = (a, b[1] - a[1], c[1] - a[1], ux, uz, vx, vz, 1 / determinant)
+            self.facets.append((list(zip(xs, zs)), plane))
             for j in range(math.floor(min(zs) / 32), math.floor(max(zs) / 32) + 1):
                 for i in range(math.floor(min(xs) / 32), math.floor(max(xs) / 32) + 1):
-                    self.triangles[i, j].append((a, b[1] - a[1], c[1] - a[1], ux, uz, vx, vz, 1 / determinant))
+                    self.triangles[i, j].append(plane)
+
+    def clip_to_facets(self, shape):
+        """Keep authored ground bands on the surveyed terrain planes."""
+        if self.facet_index is None:
+            self.facet_index = STRtree([Polygon(outline) for outline, _ in self.facets])
+        for index in sorted(self.facet_index.query(shape, predicate='intersects')):
+            a, uy, vy, ux, uz, vx, vz, inverse = self.facets[index][1]
+
+            def on_plane(x, z):
+                dx, dz = x - a[0], z - a[2]
+                return a[1] + ((dx * vz - dz * vx) * uy + (ux * dz - uz * dx) * vy) * inverse
+
+            yield shape.intersection(self.facet_index.geometries[index]), on_plane
 
     def height(self, x, z):
         key = (round(x, 4), round(z, 4))
@@ -322,24 +339,26 @@ class Mesh:
             self.indices.append(existing)
         self.counts[kind] += 1
 
-    def surface(self, shape, kind, color=None):
+    def surface(self, shape, kind, color=None, *, follow_facets=False):
         if shape.area < .065:
             return
         limit = ((19 if self.far else 9) if kind in {'asphalt', 'paint'} else
                  (13 if self.far else 6.5))
-        for part in area_parts(shape):
-            if part.area < .065:
-                continue
-            for triangle in constrained_delaunay_triangles(part).geoms:
-                points = tuple(triangle.exterior.coords)[:3]
-                for corners in bisect(points, limit):
-                    height = [self.terrain.height(x, z) for x, z in corners]
-                    if any(y is None for y in height) or max(height) - min(height) > 1.4 * max(
-                        math.dist(corners[0], corners[1]), math.dist(corners[1], corners[2]), math.dist(corners[2], corners[0])
-                    ):
-                        continue
-                    self.triangle(tuple((x, y + GROUND_LIFT[kind], z) for (x, z), y in zip(corners, height)),
-                                  kind, color or GROUND_COLORS[kind])
+        patches = self.terrain.clip_to_facets(shape) if follow_facets else ((shape, self.terrain.height),)
+        for patch, height_at in patches:
+            for part in area_parts(patch):
+                if part.area < (.001 if follow_facets else .065):
+                    continue
+                for triangle in constrained_delaunay_triangles(part).geoms:
+                    points = tuple(triangle.exterior.coords)[:3]
+                    for corners in (points,) if follow_facets else bisect(points, limit):
+                        height = [height_at(x, z) for x, z in corners]
+                        if any(y is None for y in height) or max(height) - min(height) > 1.4 * max(
+                            math.dist(corners[0], corners[1]), math.dist(corners[1], corners[2]), math.dist(corners[2], corners[0])
+                        ):
+                            continue
+                        self.triangle(tuple((x, y + GROUND_LIFT[kind], z) for (x, z), y in zip(corners, height)),
+                                      kind, color or GROUND_COLORS[kind])
 
     def shrub(self, x, z, radius, height, color, rng):
         y = self.terrain.height(x, z)
@@ -434,6 +453,7 @@ class ParcelPlan:
         self.bounds = bounds
         self.parking = parking
         self.surfaces = []
+        self.faceted = set()
         self.plants = []
         self.landscape_cells = defaultdict(list)
 
@@ -450,7 +470,7 @@ class ParcelPlan:
                 self.landscape_cells[key].append(shape)
         return shape
 
-    def add(self, shape, kind, color=None, *, honor_parking=True):
+    def add(self, shape, kind, color=None, *, honor_parking=True, follow_facets=False):
         clipped = shape.intersection(self.bounds).difference(self.clearance)
         if honor_parking:
             clipped = clipped.difference(self.parking)
@@ -459,6 +479,8 @@ class ParcelPlan:
             clipped = self.register_landscape(clipped, enrollment)
         if clipped.area >= .065:
             self.surfaces.append((clipped, kind, color))
+            if follow_facets:
+                self.faceted.add(clipped)
         return clipped
 
     def planting(self, area, seed, *, minimum=3.5, maximum=25):
@@ -686,6 +708,9 @@ def plan_tile(manifest, tile, nearby, buildings, building_tree, parking, parking
     market_verges(plan, commercial_paths)
     planned_yards = set()
     if tile['id'] == '1_0':
+        # Keep the orthophoto-aligned bare pads separate from the surrounding
+        # modeled meadow. The mapped lanes and paths stay reserved on both.
+        plan.clearance = clearance.union(NORTH_YARDS).union(north_yard_access(meadow_ways))
         planned_yards = eighth_street_blocks(plan, building_rows, road_rows, meadow_ways, mapped)
         market_meadow(plan, meadow_ways)
     road_index = STRtree([line for line, _, _ in road_rows])
@@ -697,6 +722,7 @@ def plan_tile(manifest, tile, nearby, buildings, building_tree, parking, parking
             continue
         yard(plan, row, footprint, road_rows, road_index)
     if tile['id'] == '1_0':
+        plan.clearance = clearance
         j_street_sites(plan, meadow_ways)
     crystal_blocks(plan, tile['id'], building_rows, road_rows, meadow_ways)
     return plan
@@ -761,7 +787,7 @@ def bake(args):
         for lod, suffix in [('near', ''), ('far', '.far')]:
             mesh = Mesh(ground, lod == 'far')
             for shape, kind, color in plan.surfaces:
-                mesh.surface(shape, kind, color)
+                mesh.surface(shape, kind, color, follow_facets=shape in plan.faceted)
             for x, z, radius, height, color, seed in plan.plants:
                 mesh.shrub(x, z, radius, height, color, random.Random(seed))
             if not mesh.indices:
