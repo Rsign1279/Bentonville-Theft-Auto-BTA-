@@ -200,6 +200,18 @@ test('the archive supplies fitted architectural faces across multiple downtown v
     });
   });
   assert.ok(frontage,'all six downtown backdrop charts are clad from the fixed Square camera');
+  let segmentalHeads=0;
+  for(const {geometry} of group.children){
+    const {position,replicaShellSurface:surface}=geometry.attributes,{index}=geometry;
+    for(let at=0;at<index.count;at+=3){
+      const a=index.getX(at),b=index.getX(at+1),c=index.getX(at+2);
+      const x=position.getX(a),y=position.getY(a),z=position.getZ(a);
+      if(x<572.55||x>619||z<-1003.5||z>-1002.45||y<46.6||y>48.45||surface.getX(a)!==2)continue;
+      const along=Math.abs(x-position.getX(b)),rise=Math.abs(y-position.getY(b));
+      if(along>.32&&along<.69&&rise>.06&&rise<.24&&position.getY(c)>position.getY(b)+.12)segmentalHeads++;
+    }
+  }
+  assert.ok(segmentalHeads>=20,'the Square has sloped cast-stone window heads rather than a repeated rectangle');
   const lap=[...covered].find(([mesh])=>mesh.material.name==='Painted lap siding');
   assert.ok(lap?.[1].has(480)&&lap[1].has(486)&&masks.includes(5),'lap-siding frontage uses its own fitted material');
   const entry=nav.doors.find(door=>door.key==='AGIO1577001');
@@ -776,7 +788,8 @@ test('8th Street frontage kits fit surveyed walls and keep lettering and coated 
   const matrix=new Matrix4(),center=new Vector3(),size=new Vector3();
   const batches=mesh=>Array.from({length:mesh.count},(_,i)=>{
     mesh.getMatrixAt(i,matrix);
-    return {position:center.setFromMatrixPosition(matrix).toArray(),size:size.setFromMatrixScale(matrix).toArray()};
+    return {position:center.setFromMatrixPosition(matrix).toArray(),size:size.setFromMatrixScale(matrix).toArray(),
+      tilt:matrix.elements[9]};
   });
   const frames=batches(trim),panes=batches(glass);
   const shops=panes.filter(({position:[x]})=>x<1423);
@@ -789,6 +802,9 @@ test('8th Street frontage kits fit surveyed walls and keep lettering and coated 
   assert.ok(shopDisplay.length>4,'mapped shop windows have shelves and stock inside the reveal');
   assert.ok(shopDisplay.every(({position:[,,z],size:[,,depth]})=>24-z+depth/2<.241),
     'display stock stays behind the main glass surface');
+  const rainCovers=frames.filter(({position:[x,y,z],size:[,,depth],tilt})=>
+    x<1423&&y>47.15&&24-z>.5&&depth>1&&tilt<-.13);
+  assert.equal(rainCovers.length,5,'five pitched metal covers span the surveyed front');
   assert.equal(glass.geometry.getAttribute('position').count,4,'one front-facing plane per pane');
   assert.ok(panes.every(({position:[x,,z]})=>{
     const wallFace=x<1423?24:x<1463?49:44;

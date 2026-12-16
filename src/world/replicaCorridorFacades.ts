@@ -18,7 +18,7 @@ type Wall = {
 };
 type Part = {
   wall: Wall; x: number; y: number; z: number; width: number; height: number; depth: number;
-  tint?: number; sign?: number;
+  tint?: number; sign?: number; pitch?: number;
 };
 
 export function corridorStyle(center: Vector3, normal: Vector3, surveyedSiding: boolean): Style | undefined {
@@ -188,8 +188,8 @@ export function buildReplicaCorridorFacades(scene: Group, sources: readonly Repl
     const trimColor=style==='workshop'?kit.body:0xc4b29a;
     const paint=style==='workshop'?kit.paint:pick(shopPaint);
     const base=-height*.5, cap=height*.5;
-    const part=(x:number,y:number,z:number,w:number,h:number,d:number,tint:number,sign?:number)=>trim.push({
-      wall,x,y,z,width:w,height:h,depth:d,tint,sign,
+    const part=(x:number,y:number,z:number,w:number,h:number,d:number,tint:number,sign?:number,pitch?:number)=>trim.push({
+      wall,x,y,z,width:w,height:h,depth:d,tint,sign,pitch,
     });
     part(0,cap-.095,.16,width+.10,.17,.39,trimColor);
     part(0,cap-.29,.071,width,.19,.22,paint);
@@ -200,12 +200,12 @@ export function buildReplicaCorridorFacades(scene: Group, sources: readonly Repl
         const span=pitch*.89;
         const canopy=[0x465b55,0x6e5642,0x576264][(i+seed)%3];
         // The rain cover is wall-mounted above the original walk.
-        part(x,cap-.154,.47,span,.11,.98,canopy);
-        part(x,cap-.141,.965,span,.137,.104,trimColor);
-        part(x,cap-.226,.493,span*.92,.056,.81,0x6b6454);
+        part(x,cap-.227,.47,span,.092,.98,canopy,undefined,.163);
+        part(x,cap-.298,.945,span,.153,.081,trimColor);
+        part(x,cap-.267,.479,span*.95,.044,.89,0x6b6454,undefined,.163);
         for(const side of [-1,1]){
           part(x+side*span*.397,cap-.339,.278,.073,.32,.43,canopy);
-          part(x+side*span*.394,cap-.20,.439,.068,.067,.84,canopy);
+          part(x+side*span*.394,cap-.289,.439,.068,.067,.84,canopy,undefined,.163);
         }
         if(!nearEntrance(wall,x,span,doors))part(x,base+.62,.064,span,.23,.19,paint);
       }
@@ -216,11 +216,24 @@ export function buildReplicaCorridorFacades(scene: Group, sources: readonly Repl
       const bays=Math.max(1,Math.round(width/4.5));
       const pitch=width/bays;
       part(0,shopHeight+.17,.066,width,.17,.21,trimColor);
+      if(height>6.45){
+        part(0,cap-.43,.119,width+.07,.13,.27,0xa49b88);
+        part(0,cap-.355,.161,width+.10,.052,.35,trimColor);
+        part(0,shopHeight+.33,.109,width,.090,.25,0x8e7c66);
+        // Buttresses mark the joints of adjoining surveyed shop houses. They
+        // stay outside the glazing rows and stop at the existing shop cornice.
+        for(const side of [-1,1]){
+          const u=side*(width*.5-.18);
+          part(u,(cap+shopHeight)*.5,.111,.36,cap-shopHeight-.63,.23,0x9e8873);
+          part(u,cap-.595,.133,.46,.21,.273,trimColor);
+        }
+      }
       for(let i=0;i<bays;i++){
         const x=-width*.5+(i+.5)*pitch;
         if((i+seed)%5===0)continue;
-        const size=pitch*.86, depth=(i+seed)%3===0?.56:.38;
-        part(x,shopHeight,depth*.47,size,.18,depth,paint);
+        const size=pitch*.86, depth=(i+seed)%3===0?.74:.52;
+        part(x,shopHeight,depth*.48,size,.112,depth,paint,undefined,.145);
+        part(x,shopHeight-depth*.067,depth*.964,size,.126,.055,0x7e7464);
         if(nearEntrance(wall,x,size,doors))continue;
         part(x,base+.20,.105,size,.23,.28,trimColor);
       }
@@ -235,10 +248,19 @@ export function buildReplicaCorridorFacades(scene: Group, sources: readonly Repl
       // One fascia across each storefront, with full-height masonry breaks.
       // Rain covers stay above the standing capsule and original entrance.
       part(0,cap-.36,.086,width,.41,.19,paint);
-      if(cap-base>3.08){
-        part(0,cap-.53,.41,width,.13,.82,paint);
-        // The pale lower drip edge reads as part of the solid fascia in the street view.
-        part(0,cap-.581,.815,width,.052,.065,0xb7ac95);
+      if(height>3.8){
+        for(let bay=0;bay<count;bay++){
+          const x=-width*.5+(bay+.5)*pitch,span=pitch*.94;
+          const shade=[0x405951,0x54666b,0x6d5a49][(seed+Math.floor(bay/2))%3];
+          part(x,cap-.518,.554,span,.101,1.14,shade,undefined,.166);
+          part(x,cap-.629,1.106,span,.141,.081,shade);
+          part(x,cap-.693,1.141,span,.035,.048,0xa79c87);
+          for(const side of [-1,1]){
+            const u=x+side*span*.427;
+            part(u,cap-.623,.406,.076,.076,.75,paint,undefined,.166);
+            part(u,cap-.757,.094,.109,.394,.188,0x817463);
+          }
+        }
       }
     }else if(kit.facade==='studio') {
       part(0,cap-.31,.087,width,.19,.21,trimColor);
@@ -329,8 +351,8 @@ export function buildReplicaCorridorFacades(scene: Group, sources: readonly Repl
   }
   const group=new Group(), inverse=scene.matrixWorld.clone().invert();
   group.name='Survey frontage metal bays and brick street cornices';
-  const origin=new Vector3(), scale=new Vector3(), axis=new Vector3(0,1,0);
-  const transform=new Matrix4(), rotation=new Quaternion(), color=new Color();
+  const origin=new Vector3(), scale=new Vector3(), axis=new Vector3(0,1,0), crossbar=new Vector3(1,0,0);
+  const transform=new Matrix4(), rotation=new Quaternion(), tilt=new Quaternion(), color=new Color();
   function batch(parts: Part[], material: MeshStandardMaterial | MeshBasicMaterial, name: string) {
     const pane=material instanceof MeshBasicMaterial;
     const mesh=new InstancedMesh(pane?new PlaneGeometry():new BoxGeometry(),material,parts.length);
@@ -339,12 +361,13 @@ export function buildReplicaCorridorFacades(scene: Group, sources: readonly Repl
         new InstancedBufferAttribute(Float32Array.from(parts,part=>part.sign??-1),1));
     }
     mesh.name=name;
-    for(const [i,{wall,x,y,z,width,height,depth,tint}] of parts.entries()){
+    for(const [i,{wall,x,y,z,width,height,depth,tint,pitch}] of parts.entries()){
       // Keep the visible glass at the old outward face, recessed behind
       // the rails. The single plane supplies a stable basis for reflection.
       origin.copy(wall.center).addScaledVector(wall.tangent,x).addScaledVector(wall.normal,pane?z+depth*.5:z);
       origin.y+=y;
       rotation.setFromAxisAngle(axis,Math.atan2(wall.normal.x,wall.normal.z));
+      if(pitch)rotation.multiply(tilt.setFromAxisAngle(crossbar,pitch));
       mesh.setMatrixAt(i,transform.compose(origin,rotation,scale.set(width,height,depth)).premultiply(inverse));
       if(tint!==undefined)mesh.setColorAt(i,color.setHex(tint));
     }
