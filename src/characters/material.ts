@@ -79,9 +79,9 @@ const streetApparel=`
     diffuseColor.rgb *= 1.0-.27*binding + .105*pleat*drape;
   } else if (characterStreetCut.x == 1.0 && characterRegion == 1) {
     // Canvas pockets on some tees and contrasting stripes on some polos.
-    float patch = max(abs(garment.x-.091)-.045,abs(garment.y-.748)-.041);
+    float pocketEdge = max(abs(garment.x-.091)-.045,abs(garment.y-.748)-.041);
     float stripe = 1.0-smoothstep(.017-edge,.020+edge,abs(garment.y-.751));
-    if (textile < .47) diffuseColor.rgb *= 1.0-.18*front*(1.0-smoothstep(-edge,edge,patch));
+    if (textile < .47) diffuseColor.rgb *= 1.0-.18*front*(1.0-smoothstep(-edge,edge,pocketEdge));
     else if (textile > .73) diffuseColor.rgb = diffuseColor.rgb*(1.0-.23*stripe)+.032*stripe;
   }
 `;
