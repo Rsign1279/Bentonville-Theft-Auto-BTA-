@@ -280,3 +280,8 @@ The Vercel-style build of `212a4a0` passed stages A, B and S with 17, 48 and eig
 ## Pass 23 verification
 
 The Vercel-style build of `4bf9b6c` passed stages A, B and S with 17, 48 and eight checks. Spawn clearance passed 57 checks across 30 cases and retained the invited guest's saved floor. The High → Low → High suite kept collision, floor support and home access. The 31 offline theft checks covered both carjacking approaches, both break-in choices, retained model and paint, and stealing and taking off from the XNA and Thaden aprons. The contested ownership test passed four checks across two clients. Detour opening, solo and co-op passed 15, 17 and 10 checks. The solo rain draw assertion missed on the first two attempts and passed on the third unchanged run. Replica ambient, lobby and lobby UI passed 14, eight and six. The original map passed 71 online checks. [Complete verification and pass notes](REPLICA-REALISM-PASS-23.md#verification)
+
+## Pass 24 verification
+
+The Vercel-style build of `9affabc` passed stages A, B and S with 17, 48 and eight checks (stage B failed once under heavy box load at "stolen car drives" and passed unchanged on rerun). Spawn clearance passed 57 checks across 30 cases. The High → Low → High suite kept collision, floor support and home access. The 35 theft checks covered both carjacking approaches, both break-in choices, retained model and paint, XNA and Thaden apron flights and contested ownership across two clients. Detour opening, solo and co-op passed 16, 17 and 10 checks; replica ambient, online and lobby UI passed 15, eight and six. [Complete verification and pass notes](REPLICA-REALISM-PASS-24.md#verification)
+

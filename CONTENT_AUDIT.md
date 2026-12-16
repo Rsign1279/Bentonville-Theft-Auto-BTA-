@@ -333,3 +333,7 @@ The commercial artwork depicts ordinary shops, offices, service courts and parki
 ## Replica realism pass 23
 
 The artwork depicts ordinary storefront displays, paving, residential vegetation and the museum street. All new models and material adjustments are original procedures based on the existing credited site data. The established Teen-rated gameplay rules, protected venues, collision, invitation-only lobbies and preset communications continue to apply. The staged resident fixtures are used for visual comparison. [Asset credits](CREDITS.md#replica-realism-pass-23)
+
+## Replica realism pass 24
+
+The artwork depicts ordinary storefronts, eaves, roofs and rooftop service courts on six commercial buildings. All new geometry is an original procedure based on the existing credited site data and adds no images. The established Teen-rated gameplay rules, protected venues, collision, invitation-only lobbies and preset communications continue to apply. [Asset credits](CREDITS.md#replica-realism-pass-24)
