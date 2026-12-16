@@ -3,6 +3,7 @@ import { strict as assert } from 'node:assert';
 import { mkdir,readFile,writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { launch,state } from './browser.mjs';
+import { installDriveGraphicsProbe } from './bench-replica-graphics.mjs';
 
 const before=process.env.BASELINE_URL||'http://127.0.0.1:4389';
 const after=process.env.REPLICA_URL||'http://127.0.0.1:4391';
@@ -19,6 +20,7 @@ const diagnostics=process.env.REPLICA_BENCH_DIAGNOSTICS==='1';
 const browserTrace=process.env.REPLICA_BENCH_CHROMIUM_TRACE==='1';
 const observeFrames=diagnostics||browserTrace;
 const frameUploads=diagnostics&&process.env.REPLICA_BENCH_FRAME_UPLOADS==='1';
+const driveGraphics=diagnostics&&process.env.REPLICA_BENCH_DRIVE_GRAPHICS==='1';
 const screenshotOrder=process.env.REPLICA_BENCH_SCREENSHOT_ORDER||'before';
 const poseMode=process.env.REPLICA_BENCH_POSE||'native';
 const fixedPose=['native','manifest'].includes(poseMode)?null:poseMode.split(',').map(Number);
@@ -139,7 +141,8 @@ const sampleRoute=(page,metres)=>page.evaluate(({metres,diagnostics,browserTrace
     prior=now;
     const current=window.__game.debug();
     if(diagnostics)trace.push({at:now,observedAt:performance.now(),frame:current.frames,simulationSeconds:current.simulationSeconds,
-      x:current.x,z:current.z,odometer:current.odometer,draws:current.draws,triangles:current.triangles});
+      x:current.x,z:current.z,odometer:current.odometer,draws:current.draws,triangles:current.triangles,
+      width:current.width,height:current.height});
     if(current.odometer-start.odometer>=metres){
       if(browserTrace)performance.mark('replica-route-finish');
       const sorted=samples.toSorted((a,b)=>a-b);
@@ -349,6 +352,7 @@ async function compare(browser,which,url,map){
   const errors=[];
   const richAssetRequests=[];
   if(diagnostics)await observeStalls(page);
+  if(driveGraphics)await page.addInitScript(installDriveGraphicsProbe);
   page.on('pageerror',error=>errors.push(error.message));
   page.on('request',request=>{
     const {pathname}=new URL(request.url());
@@ -422,6 +426,7 @@ async function compare(browser,which,url,map){
     const initial=await state(page);
     const residentBefore=diagnostics&&isReplica?await residency():null;
     const cpuBefore=diagnostics?await cpuCounters():null;
+    if(driveGraphics)await page.evaluate(()=>window.replicaBenchStartDriveGraphics());
     const firstThrottle=diagnostics||browserTrace?await page.evaluate(()=>performance.mark('replica-throttle-input').startTime):null;
     await page.keyboard.down('w');
     let drive;
@@ -448,7 +453,8 @@ async function compare(browser,which,url,map){
         longestFrames:windows.map(frame=>({...frame,...window.replicaBenchEvents(frame.start,frame.end)})),
       }),{first:firstThrottle,measured:drive.window[0],windows});
       drive.diagnostics={...events,...phases,cpu,residentBefore,residentAfter:isReplica?await residency():null,
-        ...(frameUploads?{uploadsByFrame:await uploadsByFrame(page,drive.trace)}:{})};
+        ...(frameUploads?{uploadsByFrame:await uploadsByFrame(page,drive.trace)}:{}),
+        ...(driveGraphics?{driveGraphics:await page.evaluate(frames=>window.replicaBenchStopDriveGraphics(frames),drive.trace)}:{})};
     }
     await stopChromiumTrace?.(which);
     if(route)await page.screenshot({path:resolve(out,`${which}-driving.jpg`),quality:87,timeout:90_000});
