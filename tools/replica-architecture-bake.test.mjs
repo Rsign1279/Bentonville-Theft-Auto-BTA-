@@ -37,6 +37,7 @@ test('individually fitted architecture kits require the original survey key and 
   assert.equal([...architectureKits.values()].filter(kit=>kit.authoredBlock&&kit.region==='Downtown extension').length,14);
   assert.equal([...architectureKits.values()].filter(kit=>kit.authoredBlock&&kit.region==='8th Street extension').length,5);
   assert.equal([...architectureKits.values()].filter(kit=>kit.authoredBlock&&kit.region==='Square approaches').length,20);
+  assert.equal([...architectureKits.values()].filter(kit=>kit.authoredBlock&&kit.market).length,4);
   for(const kit of architectureKits.values()){
     const site={id:kit.id,key:kit.key,layer:'buildings'};
     assert.equal(fittedArchitectureKit(site),kit);
@@ -51,6 +52,35 @@ test('individually fitted architecture kits require the original survey key and 
     {level:0,y:44.9,cap:48.68},
     {level:1,y:48.68,cap:52.14},
   ]);
+});
+
+test('the 8th Street rebuild retires the original frontage and layers stock behind recessed coated glass',()=>{
+  const id=5581,{key}=architectureKits.get(id);
+  const z=21.04;
+  const positions=[1389,43.22,z,1424,43.22,z,1424,47.69,z,1389,47.69,z];
+  const faces=[0,2,1,0,3,2];
+  const target={...site,id,key,area:620,base:43.22,top:47.69,eave:47.69,
+    rings:[[[1389,z],[1424,z],[1424,39],[1389,39],[1389,z]]],door:[1406.42,44.34,z],normal:[0,-1],width:1.75};
+  const {batch,sourceNodes,sourceCuts}=buildArchitectureGeometry(source('buildings','Facade and footing'),
+    i=>i?faces:positions,indexBuildingSurvey([target]),false);
+  assert.deepEqual(sourceNodes,[0]);
+  assert.deepEqual(sourceCuts,{},'the old street frontage is fully retired');
+  assert.equal(batch.sourceFaces,2);
+  assert.ok(batch.kitWallSites.has(id));
+  assert.ok(batch.glazed>=6);
+  const [cell]=batch.cells.values();
+  const glass=cell.surfaces.get('display-glass');
+  for(let i=0;i<glass.position.length;i+=3){
+    const x=glass.position[i]+cell.origin[0], depth=glass.position[i+2]+cell.origin[2]-z;
+    assert.ok(depth>.11&&depth<.15,'clear glass sits behind the survey plane');
+    assert.ok(Math.abs(x-target.door[0])>target.width*.5,'tenant stock does not overlap the mapped entrance');
+  }
+  const backing=cell.surfaces.get('flat').position;
+  assert.ok(backing.some((v,i)=>i%3===2&&v+cell.origin[2]>z+.30),'solid reveal, shelves and back surface provide interior depth');
+  const far=buildArchitectureGeometry(source('skyline','Roof and wall tones'),
+    i=>i?faces:positions,indexBuildingSurvey([target]),true).batch;
+  assert.ok(far.kitWallSites.has(id));
+  assert.ok(far.faces<batch.faces*.5,'the far LOD keeps window rhythm with fewer surfaces');
 });
 
 test('the surveyed block retains its Main Street shop charts and bakes the west wall around its door',()=>{
@@ -349,13 +379,13 @@ test('baked gallery roofs ship their fitted equipment, original hashes and disti
   }
 });
 
-test('shipped Square, Crystal and neighborhood GLBs authenticate and decode both architecture LODs',async()=>{
+test('shipped Square, Crystal, 8th Street and neighborhood GLBs authenticate and decode both architecture LODs',async()=>{
   const index=JSON.parse(await readFile(new URL('architecture/index.json',archive),'utf8'));
   assert.equal(index.version,1);
   await MeshoptDecoder.ready;
   const io=new NodeIO().registerExtensions([EXTMeshoptCompression,KHRMeshQuantization,KHRTextureTransform])
     .registerDependencies({'meshopt.decoder':MeshoptDecoder});
-  for(const tile of ['0_-1','0_-2','-1_-1'])for(const lod of ['near','far']) {
+  for(const tile of ['0_-1','0_-2','1_0','-1_-1'])for(const lod of ['near','far']) {
     const entry=index.tiles[tile][lod],name=tile+(lod==='far'?'.far':'')+'.glb';
     const bytes=await readFile(new URL('architecture/'+name,archive));
     assert.equal(bytes.length,entry.bytes);
@@ -375,6 +405,14 @@ test('shipped Square, Crystal and neighborhood GLBs authenticate and decode both
     if(lod==='near') {
       assert.ok(materials.some(material=>material.getNormalTexture()&&material.getBaseColorTexture()));
       assert.ok(primitives.some(primitive=>primitive.getAttribute('TEXCOORD_0')?.getNormalized()));
+    }
+    if(tile==='1_0'){
+      const panes=primitives.filter(primitive=>primitive.getMaterial().getName()==='Clear coated market display glass');
+      assert.equal(panes.length,lod==='near'?1:0,'market glass shares one near-only blended batch');
+      if(lod==='near'){
+        assert.equal(panes[0].getMaterial().getAlphaMode(),'BLEND');
+        assert.ok(panes[0].getIndices().getCount()>=90,'display glazing covers the surveyed shop row');
+      }
     }
     if(tile==='0_-1'&&lod==='near') {
       const cuts=scene.getExtras().sourceCuts,anchor=[4038,4044,4050,4056,4062,4068];

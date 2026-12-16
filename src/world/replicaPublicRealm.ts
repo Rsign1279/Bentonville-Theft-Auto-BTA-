@@ -35,6 +35,7 @@ const neighborhoodNorthRoads = new Set([7445,5837,5840]);
 const downtownPaths = new Set([12354,12355,12391,12392,12431,12436,12458]);
 const concrete = {base:new Color(0xb5afa0),type:0};
 const plaza = {base:new Color(0xa7957e),type:1};
+const marketBrick = {base:new Color(0xa58269),type:1};
 const curb = {base:new Color(0xbbb5a8),type:2};
 const asphalt = {base:new Color(0x545856),type:3};
 const paint = {base:new Color(0xd6cbb2),type:4};
@@ -102,7 +103,7 @@ export function replicaPublicRealm(nav: Navigation, realm: Realm, focus: Point, 
         at(end,outer+toOffset,high(end)),at(start,outer+fromOffset,high(start))];
       if(!useGround(points,flat((start+end)*.5,(inner+outer+fromOffset+toOffset)*.5),.42))continue;
       quad(points,style,flip);
-      if(style===plaza)continue;
+      if(style.type===1)continue;
       // Short vertical returns read as curb stones even against a similarly colored roadway.
       const foot0=at(start,insideA,.008),foot1=at(end,insideB,.008);
       quad([foot0,foot1,points[1],points[0]],curb,flip);
@@ -216,6 +217,11 @@ export function replicaPublicRealm(nav: Navigation, realm: Realm, focus: Point, 
           bay(road,at,edge+1.82,80000+road.id+Math.round(at));
       }
       sidewalk(road,2.4,length-1.65,edge+3.17,edge+5.05,concrete);
+      if(road.id===11871||road.id===11872){
+        // A brick apron joins the existing public walk to the surveyed
+        // shop frontage. The curb, parking strip and crossing stay separate.
+        sidewalk(road,3.4,length-2.1,edge+5.05,edge+8.31,marketBrick);
+      }
     }
   }else{
     for(const path of walks){

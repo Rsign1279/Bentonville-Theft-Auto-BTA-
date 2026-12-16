@@ -3,6 +3,7 @@ import { eighthStreetArchitectureKits } from './replica-eighth-street-kits.mjs';
 import { downtownArchitectureKits } from './replica-downtown-kits.mjs';
 import { downtownExtensionKits, eighthStreetExtensionKits } from './replica-downtown-extension-kits.mjs';
 import { squareBlockKits } from './replica-square-block-kits.mjs';
+import { marketBlockKits } from './replica-market-block.mjs';
 
 /** Per-volume designs fitted to the pinned Bentonville survey. These are
  * original finish and envelope designs for otherwise anonymous volumes.
@@ -16,9 +17,6 @@ const kits = [
     trim:0xc3b9a1,frames:0x3d4c4a,glassTone:0x3c5356,roof:'membrane',roofColor:0x777f7c,
     floor:3.37,bay:4.28,width:.83,glass:.46,plinth:.50,lintel:.26,coping:.37,inset:.22,
     roofTreatment:'service deck',primaryFaces:3150},
-  {id:5581,key:'w912506767',region:'8th Street',style:'display',body:'brick',bodyColor:0x9f6c53,
-    trim:0xa6a498,frames:0x41575a,glassTone:0x53717a,roof:'standing',roofColor:0x637b7c,
-    floor:4.18,bay:3.92,width:.77,glass:.65,plinth:.40,lintel:.30,coping:.38,inset:.24,roofTreatment:'long lights'},
   {id:5679,key:'w1085482150',region:'8th Street',style:'clerestory',body:'steel',bodyColor:0x909488,
     trim:0xb9b5a4,frames:0x525451,glassTone:0x596d72,roof:'standing',roofColor:0x808177,
     floor:5.40,bay:3.52,width:.66,glass:.41,plinth:.52,lintel:.26,coping:.33,inset:.16},
@@ -53,6 +51,7 @@ export const architectureKits = new Map([
   ...downtownExtensionKits,
   ...eighthStreetExtensionKits,
   ...squareBlockKits,
+  ...marketBlockKits,
 ].map(kit=>[kit.id,kit]));
 
 export function ordinarySurveyHotel(site) {

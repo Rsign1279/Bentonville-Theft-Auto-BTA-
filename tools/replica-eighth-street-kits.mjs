@@ -25,12 +25,6 @@ export const eighthStreetArchitectureKits = [
   // From the Market worksheds to H Street's storefronts and service courts.
   {id:5531,key:'w896842915',style:'clerestory',body:'steel',bodyColor:0x88968f,trim:0xb8b6a3,frames:0x4f625f,
     glassTone:0x536d75,roof:'standing',roofColor:0x677b7c,floor:4.09,bay:4.65,width:.74,glass:.29,plinth:.56,lintel:.13,coping:.25,inset:.19},
-  {id:5528,key:'w495337680',style:'ribbon',body:'stone',bodyColor:0xaf9f88,trim:0xc8c3ad,frames:0x4b5350,
-    glassTone:0x596e77,roof:'membrane',roofColor:0x777c70,floor:3.64,bay:3.55,width:.76,glass:.57,plinth:.51,lintel:.22,coping:.26,inset:.20,roofTreatment:'long lights'},
-  {id:5529,key:'w495337681',style:'clerestory',body:'steel',bodyColor:0x92988f,trim:0xb2ae96,frames:0x535a57,
-    glassTone:0x556974,roof:'standing',roofColor:0x7f7869,floor:2.65,bay:4.12,width:.82,glass:.34,plinth:.29,lintel:.16,coping:.20,inset:.18},
-  {id:5530,key:'w495337682',style:'display',body:'brick',bodyColor:0x9c6852,trim:0xc2b196,frames:0x4d5752,
-    glassTone:0x546c74,roof:'membrane',roofColor:0x797f78,floor:4.15,bay:3.66,width:.70,glass:.62,plinth:.50,lintel:.22,coping:.37,inset:.25,roofTreatment:'service deck'},
   {id:5711,key:'MS023113010_154466',style:'display',body:'siding',bodyColor:0x989183,trim:0xc8bb9c,frames:0x4d5a51,
     glassTone:0x526975,roof:'shingle',roofColor:0x64584e,floor:3.30,bay:3.17,width:.74,glass:.64,plinth:.41,lintel:.21,coping:.23,inset:.20},
   // Distinct glazing rhythms among the taller commercial footprints east of J.

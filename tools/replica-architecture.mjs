@@ -1,5 +1,6 @@
 import { Color, ShapeUtils, Vector2, Vector3 } from 'three';
 import { fittedArchitectureKit, kitWallFloors, ordinaryArchitectureProfile, ordinarySurveyHotel } from './replica-architectural-kits.mjs';
+import { emitMarketWall, isMarketBlockSite } from './replica-market-block.mjs';
 
 const civic = new Set(['school','civic','bhs','bcc','west','discovery','exhibit','reading','gallery','market']);
 const facadeGroups = new Set(['buildings','infill']);
@@ -216,6 +217,11 @@ export function readWallChart(points,normal) {
 function hatch(batch,wall,plan,site,far) {
   const {l,r,low,top,normal,tangent,center,left,right}=wall,width=r-l,height=top-low;
   const authored=plan.kit;
+  if(authored?.market){
+    emitMarketWall(batch,wall,plan,site);
+    batch.kitWallSites.add(site.id);
+    return true;
+  }
   const kit=authored??(far?undefined:ordinaryArchitectureProfile(site,plan.form));
   const downtown=authored?.relief;
   const downtownKey=downtown?authored.id:0;
@@ -684,7 +690,7 @@ export function hasAuthoredFrontage({x,y,z},normal) {
 }
 
 function keepWall(center,normal,site) {
-  return site?.protected||hasAuthoredFrontage(center,normal)||Math.abs(normal.y)>.12;
+  return site?.protected||(!isMarketBlockSite(site)&&hasAuthoredFrontage(center,normal))||Math.abs(normal.y)>.12;
 }
 
 /** Replace complete mesh nodes in the deployed tile. No source node is marked
@@ -745,7 +751,7 @@ export function buildArchitectureGeometry(document,accessor,survey,far) {
             if(chart) {
               const matched=survey(chart.center,false,far)??site;
               const variant=matched===site?plan:planFor(matched,chart.center,body,far);
-              if(!far&&(matched?.protected||hasAuthoredFrontage(chart.center,normal))){
+              if(!far&&keepWall(chart.center,normal,matched)){
                 keep(at,2);
                 at+=6;
                 continue;
