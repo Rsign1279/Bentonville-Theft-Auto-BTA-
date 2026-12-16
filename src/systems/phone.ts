@@ -268,6 +268,12 @@ export class Phone {
     return this.data.objective
   }
 
+  get hasIncomingCall(): boolean {
+    if (!this.incoming) return false
+    const script = this.resolve(this.incoming.scriptId)
+    return !!script?.nodes[script.start]
+  }
+
   get unread(): number {
     return Object.values(this.data.threads).reduce((n, t) => n + t.unread, 0)
   }
