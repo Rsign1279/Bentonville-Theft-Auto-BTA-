@@ -23,12 +23,12 @@ type HomeStyle=Omit<BaseStyle,'wall'|'trim'|'door'|'roof'>&{
   roofForm?:'gable'|'hip'|'saltbox'|'gambrel';
   roofProfile?:Pick<BaseStyle,'eave'|'pitch'|'hip'>;
   frontage?:'picture'|'paired'|'staggered'|'sash';
-  porchSpan?:number;
+  porchSpan?:number;pictureSpan?:number;
 };
 
 type BlockStyle={base:number;wall:number;trim:number;roof:number;door:number;
   roofForm:NonNullable<HomeStyle['roofForm']>;frontage:NonNullable<HomeStyle['frontage']>;porchSpan:number;
-  roofProfile?:HomeStyle['roofProfile'];wallFinish?:HomeStyle['finish']};
+  roofProfile?:HomeStyle['roofProfile'];wallFinish?:HomeStyle['finish'];pictureSpan?:number};
 
 // Adjacent houses along NW J and its western cross streets were fitted as
 // complete rows. IDs refer only to buildings in the shipped entrance survey.
@@ -44,10 +44,13 @@ const blockStyles:readonly BlockStyle[]=[
   {base:2,wall:0x9a5c46,trim:0xd4c6ad,roof:0x464447,door:0x46372d,roofForm:'hip',frontage:'staggered',porchSpan:1.26,wallFinish:1,
     roofProfile:{eave:.27,pitch:.66,hip:.37}},
   {base:1,wall:0x64848d,trim:0xd9d5c3,roof:0x62534b,door:0x69442d,roofForm:'gable',frontage:'picture',porchSpan:1.62},
+  {base:0,wall:0x875242,trim:0xd6b893,roof:0x414549,door:0x563e30,roofForm:'hip',frontage:'picture',porchSpan:1.44,pictureSpan:2.45,
+    roofProfile:{eave:.27,pitch:.66,hip:.37}},
+  {base:2,wall:0x576f83,trim:0xd9cfba,roof:0x4b5054,door:0x575542,roofForm:'gable',frontage:'staggered',porchSpan:1.26},
 ];
 
 const residentialRows=new Map<number,number>([
-  [1262,4],[1263,3],[1264,1],[1265,6],[1266,2],[1267,9],[1268,3],[1269,0],[1270,7],[1271,4],
+  [1262,4],[1263,3],[1264,1],[1265,10],[1266,11],[1267,9],[1268,3],[1269,0],[1270,7],[1271,4],
   [1278,1],[1279,0],[1280,8],[1281,5],[1282,4],[1283,7],
   [4294,2],[4295,1],[4296,0],[4297,5],[4300,4],[4301,3],[4302,6],
   [4303,5],[4304,3],[4305,6],[4306,4],[4307,2],[4308,7],[4309,0],[4310,1],[4311,6],[4312,5],[4319,1],[4320,7],
@@ -92,8 +95,8 @@ export function homeStyle(door:Pick<Door,'id'>):HomeStyle{
       (base.windows!=='picture'&&base.windows!=='ribbon'&&lookHash(door.id,7)%3===0),
     planting:lookHash(door.id,8)%4!==0};
   if(fitted){
-    const {wall,trim,roof,door,roofForm,roofProfile,frontage,porchSpan,wallFinish}=fitted;
-    Object.assign(look,{wall,trim,roof,door,roofForm,roofProfile,frontage,porchSpan,finish:wallFinish??look.finish,planting:true});
+    const {wall,trim,roof,door,roofForm,roofProfile,frontage,porchSpan,wallFinish,pictureSpan}=fitted;
+    Object.assign(look,{wall,trim,roof,door,roofForm,roofProfile,frontage,porchSpan,pictureSpan,finish:wallFinish??look.finish,planting:true});
   }
   homeLooks.set(door.id,look);
   return look;
@@ -268,6 +271,18 @@ export class ResidentialFronts {
         if(length>=6.8&&position-1.31>.22&&position+1.31<length-.22){
           features.push({left:position-1.31,right:position+1.31,bottom:ground,top:y+2.23,kind:'garage'});
           garageByDoor.set(door,{x:wall.a.x+wall.tx*position,z:wall.a.z+wall.tz*position,nx:wall.nx,nz:wall.nz});
+        }
+        if(style.pictureSpan&&height>2.65){
+          // Fit the picture window to the largest solid bay alongside the
+          // porch and garage. Equal-size bays can put it through both openings.
+          let start=.23,largest=0,center=0;
+          for(const {left,right} of [...features,{left:length-.23,right:length}].sort((a,b)=>a.left-b.left)){
+            const span=left-.28-start;
+            if(span>largest){largest=span;center=start+span*.5;}
+            start=right+.28;
+          }
+          const width=Math.min(style.pictureSpan,largest);
+          if(width>=1.8)features.push({left:center-width*.5,right:center+width*.5,bottom:y+.77,top:y+1.95,kind:'window'});
         }
       }
       const wide=style.windows==='picture'||style.windows==='ribbon';

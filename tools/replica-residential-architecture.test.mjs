@@ -175,6 +175,12 @@ test('fits actual Northwest J Street façades and garages within the pinned arch
   assert.ok(nearby>=28,'the fixed driveway view sees remodeled frontage on the actual target building');
   assert.ok(entryOverlay>=12,'the paneled entrance sits ahead of the existing mapped blue leaf');
   assert.ok(residentialGarage(subject),'the featured house has its own registered modeled garage');
+  const glazing=mockTile.getObjectByName('Recessed residential glass').geometry.attributes.position;
+  const panes=Array.from({length:glazing.count/4},(_,i)=>i*4);
+  const [x,y,z]=subject.point;
+  assert.ok(panes.some(i=>Math.abs(glazing.getX(i)-x)<.23&&Math.abs(glazing.getX(i+1)-x)<.23&&
+    Math.abs(glazing.getZ(i)-z)<4.35&&Math.abs(glazing.getZ(i+1)-z)<4.35&&glazing.getY(i)<y+1.5&&
+    Math.abs(glazing.getZ(i)-glazing.getZ(i+1))>1.75),'the driveway frontage keeps its wide recessed picture window');
 });
 
 test('plain gable homes get a ridge cap and a dormer that stays under the ridge with upward roof faces',()=>{
@@ -217,14 +223,16 @@ test('the fitted Northwest J street row has different roof volumes and frontage 
   }
 });
 
-test('the brick corner roof preserves the original ridge height and set-back ends',()=>{
-  const tile=new Group(),{shell,door}=home(tile,1280,0);
-  const collision=residentialRoofs(tile,[shell],[door],new MeshStandardMaterial(),true);
-  const {position}=tile.getObjectByName(roofName).geometry.attributes;
-  const highest=Math.max(...Array.from({length:position.count},(_,i)=>position.getY(i)));
-  assert.ok(Math.abs(highest-(6.02+.66*4+.07))<.01);
-  const ridge=Array.from({length:position.count},(_,i)=>i).filter(i=>Math.abs(position.getY(i)-highest)<.01);
-  assert.ok(ridge.every(i=>Math.abs(position.getX(i))<3.1));
-  assert.ok(ridge.every(i=>Math.abs(position.getZ(i))<.25));
-  assert.deepEqual(Array.from(position.array),Array.from(collision.points));
+test('the two prominent brick houses preserve their original ridge heights and set-back ends',()=>{
+  for(const id of [1265,1280]){
+    const tile=new Group(),{shell,door}=home(tile,id,0);
+    const collision=residentialRoofs(tile,[shell],[door],new MeshStandardMaterial(),true);
+    const {position}=tile.getObjectByName(roofName).geometry.attributes;
+    const highest=Math.max(...Array.from({length:position.count},(_,i)=>position.getY(i)));
+    assert.ok(Math.abs(highest-(6.02+.66*4+.07))<.01);
+    const ridge=Array.from({length:position.count},(_,i)=>i).filter(i=>Math.abs(position.getY(i)-highest)<.01);
+    assert.ok(ridge.every(i=>Math.abs(position.getX(i))<3.1));
+    assert.ok(ridge.every(i=>Math.abs(position.getZ(i))<.25));
+    assert.deepEqual(Array.from(position.array),Array.from(collision.points));
+  }
 });
