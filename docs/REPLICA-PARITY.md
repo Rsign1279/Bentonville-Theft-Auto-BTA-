@@ -244,3 +244,7 @@ The vehicle theft verifier adds real input coverage for a stopped Courier from t
 ## Pass 14 verification
 
 The replica passed parity stages A, B and S with 17, 48 and 8 checks. The camera sweep passed 57 checks across 30 cases, including Continue, both respawn outcomes, mission and activity starts, and the invited guest's saved floor. High → Low → High kept support and both entry and exit for the same mapped home. Vehicle theft passed 31 offline and four contested-ownership checks, including the XNA and Thaden flights. The Detour opening, isolated solo campaign, ambient and co-op suites passed 15, 17, 14 and 10 checks respectively. [Pass 14 build, timing and visual review](REPLICA-REALISM-PASS-14.md)
+
+## Pass 15 verification
+
+The refined runtime `b666e54` passed the replica parity stages A, B and S with 17, 48 and 8 checks. It passed 57 spawn checks across 30 cases, including the supported invite-guest save. High → Low → High preserved the same floor, entry and exit. Vehicle theft and the two-browser ownership race passed 31 and four checks. Replica Detour opening and co-op passed 15 and ten checks. Ambient passed 15 checks in isolation after one concurrent run exceeded the 12 m position tolerance. [Pass 15 build, timing and gallery](REPLICA-REALISM-PASS-15.md)

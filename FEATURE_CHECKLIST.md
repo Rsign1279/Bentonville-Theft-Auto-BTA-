@@ -325,4 +325,6 @@ The driving presentation adds terrain-following headlights, a chase camera that 
 - [x] Fit 13 surveyed downtown buildings in both LODs and bake mapped parking, walks and distinct parcel finishes beside SE J.
 - [x] Model more of the nearby tree crowns, trunks and branches. Refine the closest pedestrian garments, faces and everyday accessories.
 - [x] Skip the road ray in conservatively empty cells and keep the exact Rapier result for ground, road and bridge hits.
-- [ ] Reach 80/100 overall in an independent blind review of the 12 matched cameras. [Pass 15 gallery](gallery/realism-pass-15/)
+- [x] Meet or beat Main in all 12 matched camera pairs. Ten improved and two tied.
+- [ ] Meet Main's Auto Low mean and p95 in each of the three scenes. [Paired timing results and controls](docs/REPLICA-REALISM-PASS-15-PERFORMANCE.md)
+- [ ] Reach 80/100 overall in an independent blind review. Pass 15 scored 61.6 against Main's 59.2. [Pass 15 gallery](gallery/realism-pass-15/)
