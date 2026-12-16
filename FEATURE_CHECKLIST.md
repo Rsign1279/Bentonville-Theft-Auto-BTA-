@@ -404,3 +404,13 @@ The driving presentation adds terrain-following headlights, a chase camera that 
 - [x] Blind-score all 12 matched Ultra views. The mean rose from 50.5 to 54.4. The fixed-camera driveway rose from 55 to 63 in the standard pair. [Standard gallery](gallery/realism-pass-22/README.md)
 - [ ] Match or improve each standard camera and reach 80 overall. Street-level 8th Street scored 54 → 50. The separately staged driveway repeat scored 59 → 54. [Staged gallery](gallery/realism-pass-22/staged/README.md)
 - [x] Pass both typechecks, the Vercel-style build, 1,325 Node tests, 156 online tests and all 20 browser suites. The unchanged solo Detour verifier passed on retry in isolation. [Verification results](docs/REPLICA-REALISM-PASS-22.md#verification)
+
+## Replica realism pass 23
+
+- [x] Recheck Pass 22 against both pinned Main and Pass 21 with Chromium timing, CPU and per-frame graphics probes. Restore the Pass 21 source fingerprint for compact pavement. [Performance findings](docs/REPLICA-REALISM-PASS-23-PERFORMANCE.md)
+- [x] Add sharper detail to the 8th Street public paving and market windows, restore definition to the Museum side-street bays, and give the driveway canopy more coverage above the surveyed clearance. [Art changes](docs/REPLICA-REALISM-PASS-23.md)
+- [x] Qualify eight fresh stationary and driving pairs per launch order and at least six valid walks per order. Publish the short walk in the inclusive tally. [All timing pairs](docs/REPLICA-REALISM-PASS-23-PERFORMANCE.md#pass-23-qualification)
+- [ ] Meet the strict per-order performance gate. The Main-first drive and Pass-23-first walk missed.
+- [x] Match or beat Main in all 12 standard cameras and seven matched street repeats. [Blind per-view gallery](gallery/realism-pass-23/README.md) · [Fixed-resident repeats](gallery/realism-pass-23/staged/README.md)
+- [ ] Reach 80 overall. The final standard average is 54.8 → 59.8.
+- [x] Pass both typechecks, the Vercel-style build, 1,328 Node checks, 156 online unit checks and 20 browser suites. The unchanged solo Detour check passed on its third run. [Final verification](docs/REPLICA-REALISM-PASS-23.md#verification)
