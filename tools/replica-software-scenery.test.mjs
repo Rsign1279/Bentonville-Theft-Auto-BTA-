@@ -2,18 +2,75 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { BufferGeometry, Float32BufferAttribute, Frustum, Group, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, Vector3 } from 'three';
+import { BoxGeometry, BufferGeometry, Float32BufferAttribute, Frustum, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, Vector3 } from 'three';
 
 const { outputFiles: [bundle] } = await build({
   stdin: { contents: `export {ReplicaSoftwareScenery} from './src/world/replicaSoftwareScenery';
-    export {ReplicaFlatDraws} from './src/world/replicaSceneryBatches';`,
+    export {ReplicaFlatDraws} from './src/world/replicaSceneryBatches';
+    export {ReplicaParkedDraws} from './src/world/replicaParkedDraws';`,
     resolveDir: fileURLToPath(new URL('..', import.meta.url)) },
   bundle: true, platform: 'node', format: 'esm', write: false,
   plugins: [{ name: 'share-three', setup(bundler) {
     bundler.onResolve({ filter: /^three$/ }, ({path}) => ({path: import.meta.resolve(path), external: true}));
   } }],
 });
-const { ReplicaSoftwareScenery, ReplicaFlatDraws } = await import('data:text/javascript;base64,' + Buffer.from(bundle.contents).toString('base64'));
+const { ReplicaSoftwareScenery, ReplicaFlatDraws, ReplicaParkedDraws } = await import('data:text/javascript;base64,' + Buffer.from(bundle.contents).toString('base64'));
+
+test('parked compaction preserves the archive slots through culling, theft and return to High', () => {
+  const tile = new Group(), camera = new PerspectiveCamera(55, 1, .07, 2400);
+  const draws = new ReplicaParkedDraws();
+  const source = new InstancedMesh(new BoxGeometry(2, 1, 4), new MeshStandardMaterial(), 3);
+  source.userData.group = 'parked';
+  source.layers.enable(4);
+  const first = new Matrix4().makeTranslation(0, 0, -10);
+  const offscreen = new Matrix4().makeTranslation(0, 0, 10);
+  const nearEdge = new Matrix4().makeTranslation(5.5, 0, -10);
+  source.setMatrixAt(0, first);
+  source.setMatrixAt(1, offscreen);
+  source.setMatrixAt(2, nearEdge);
+  tile.add(source);
+  draws.prepare(tile);
+  draws.prepare(tile);
+  assert.equal(source.children.length, 1);
+  const [view] = source.children;
+  assert.equal(view.geometry === source.geometry, true);
+  assert.equal(view.material === source.material, true);
+  const render = active => {
+    camera.updateMatrixWorld();
+    const clip = new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    draws.update([tile], new Frustum().setFromProjectionMatrix(clip), active);
+    return Array.from({length:view.count}, (_, index) => {
+      const matrix = new Matrix4();
+      view.getMatrixAt(index,matrix);
+      return matrix;
+    });
+  };
+  assert.deepEqual(render(true), [first, nearEdge]);
+  assert.equal(source.layers.mask, 0);
+  assert.equal(view.layers.mask, 17);
+  const version = view.instanceMatrix.version;
+  render(true);
+  assert.equal(view.instanceMatrix.version, version);
+
+  source.setMatrixAt(0, new Matrix4().makeScale(0,0,0).copyPosition(first));
+  source.instanceMatrix.needsUpdate = true;
+  assert.deepEqual(render(true), [nearEdge]);
+  camera.rotateY(Math.PI);
+  assert.deepEqual(render(true), [offscreen]);
+  source.setMatrixAt(0, first);
+  source.instanceMatrix.needsUpdate = true;
+  camera.rotateY(-Math.PI);
+  assert.deepEqual(render(true), [first, nearEdge]);
+  render(false);
+  assert.equal(view.visible, false);
+  assert.equal(source.layers.mask, 17);
+  assert.equal(source.count, 3);
+  assert.deepEqual([0, 1, 2].map(slot => {
+    const matrix = new Matrix4();
+    source.getMatrixAt(slot, matrix);
+    return matrix;
+  }), [first, offscreen, nearEdge]);
+});
 
 test('packed Low street draws follow parking cuts and restore the original sources on a tier change', () => {
   const tile = new Group(), camera = new PerspectiveCamera(55, 1, .07, 2400);

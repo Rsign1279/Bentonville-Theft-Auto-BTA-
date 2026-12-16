@@ -107,6 +107,53 @@ test('compact foliage keeps the original LOD of visible trees while dropping ful
   assert.equal(visible(scene).reduce((sum,pool)=>sum+pool.count,0),2);
 });
 
+test('Low foliage preserves both LOD hysteresis boundaries when a cell crosses the view radius',()=>{
+  const {scene}=grove('Forest White oak',[[70,40,100],[71,40,100],[148,40,100],[149,40,100]]);
+  const foliage=clusterReplicaFoliage(scene,{natural:true,software:true});
+  const lods=x=>{
+    updateReplicaFoliage(foliage,x,40,100,0,undefined,250,0);
+    return Object.fromEntries(visible(scene).map(mesh=>[mesh.name.split(' ').at(-1),
+      Array.from({length:mesh.count},(_,i)=>unpackPosition(mesh,i)[0])]));
+  };
+  assert.deepEqual(lods(0),{crossed:[70,71],impostor:[148,149]});
+  assert.deepEqual(lods(-10),{crossed:[70,71],impostor:[148,149]});
+  assert.deepEqual(lods(-16),{impostor:[70,71,148,149]});
+  assert.deepEqual(lods(-4),{impostor:[70,71,148,149]});
+  assert.deepEqual(lods(-3),{crossed:[70],impostor:[71,148,149]});
+  assert.deepEqual(lods(46),{detail:[70],crossed:[71],impostor:[148,149]});
+  assert.deepEqual(lods(44),{detail:[70],crossed:[71],impostor:[148,149]});
+  assert.deepEqual(lods(39),{crossed:[70,71],impostor:[148,149]});
+});
+
+test('stationary Low foliage reuses a stable view while wind advances and turns still cull',()=>{
+  const {scene}=grove('Forest White oak',[[0,40,32],[40,40,32]]);
+  const foliage=clusterReplicaFoliage(scene,{natural:true,software:true});
+  const camera=new PerspectiveCamera(48,1,.1,450),projection=new Matrix4(),frustum=new Frustum();
+  camera.position.set(0,40,0);
+  const turn=(x,z)=>{
+    camera.lookAt(x,40,z);camera.updateMatrixWorld();
+    frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+  };
+  turn(0,20);
+  let checks=0;
+  const intersects=frustum.intersectsSphere.bind(frustum);
+  frustum.intersectsSphere=sphere=>{checks++;return intersects(sphere);};
+  for(let t=0;t<2;t++)updateReplicaFoliage(foliage,0,40,0,0,frustum,190,t);
+  assert.ok(checks>0);
+  const [pool]=visible(scene);
+  const shader={uniforms:{},vertexShader:ShaderLib.lambert.vertexShader,fragmentShader:ShaderLib.lambert.fragmentShader};
+  pool.material.onBeforeCompile(shader);
+  checks=0;
+  updateReplicaFoliage(foliage,0,40,0,0,frustum,190,2);
+  assert.equal(checks,0);
+  assert.equal(shader.uniforms.replicaWindTime.value,2);
+  assert.ok(visible(scene)[0]===pool);
+  turn(0,-32);
+  updateReplicaFoliage(foliage,0,40,0,0,frustum,190,3);
+  assert.ok(checks>0);
+  assert.equal(visible(scene).length,0);
+});
+
 test('actual GLTF node names for distant crowns select the alpha-card LOD',()=>{
   const {scene,stock}=grove(PropertyBinding.sanitizeNodeName('Distant crowns'),[[100,20,1],[120,24,0]]);
   const plants=clusterReplicaFoliage(scene,{natural:true,software:true,far:true});

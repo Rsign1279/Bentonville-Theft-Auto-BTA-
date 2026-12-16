@@ -5,6 +5,7 @@ import { WorldMotion } from './worldMotion';
 import { clusterReplicaFoliage, updateReplicaFoliage, setReplicaFoliageDetail } from './replicaFoliage';
 import { batchReplicaScenery, ReplicaFlatDraws } from './replicaSceneryBatches';
 import { ReplicaSoftwareScenery } from './replicaSoftwareScenery';
+import { ReplicaParkedDraws } from './replicaParkedDraws';
 import {prepareReplicaSoftwareMaterials,setReplicaSoftwareLight} from './replicaSoftwareMaterials';
 import {aerialReach,type AerialView} from './replicaAerial';
 import {ReplicaGroundMaterials} from './replicaGroundMaterials';
@@ -53,6 +54,7 @@ export class ReplicaWorld {
   private readonly forestClip = new Matrix4();
   private readonly scenery: ReplicaSoftwareScenery | null;
   private readonly flatDraws: ReplicaFlatDraws | null;
+  private readonly parkedDraws: ReplicaParkedDraws | null;
   private readonly groundMaterials: ReplicaGroundMaterials;
   private readonly lampPools: ReplicaLampPools;
   private modelVersion = -1;
@@ -68,6 +70,7 @@ export class ReplicaWorld {
     this.scene = scene;
     this.scenery = software ? new ReplicaSoftwareScenery() : null;
     this.flatDraws = software ? new ReplicaFlatDraws() : null;
+    this.parkedDraws = software ? new ReplicaParkedDraws() : null;
     this.groundMaterials = new ReplicaGroundMaterials(software&&!detailedSoftware);
     this.lampPools = new ReplicaLampPools(scene,(x,z)=>this.groundAt(x,z),lampLayer);
     this.root.name = 'Streamed Bentonville replica';
@@ -119,7 +122,10 @@ export class ReplicaWorld {
         prepareReplicaLights(scene,lod);
         if (lod === 'near') {
           this.scenery?.prepare(scene, this.fastSoftware);
-          if (this.fastSoftware) this.flatDraws?.prepare(scene);
+          if (this.fastSoftware) {
+            this.flatDraws?.prepare(scene);
+            this.parkedDraws?.prepare(scene);
+          }
         }
         if (this.fastSoftware) prepareReplicaSoftwareMaterials(scene,lod);
         return roof;
@@ -289,6 +295,7 @@ export class ReplicaWorld {
       if(lod==='near'&&lightChanged&&fast){
         this.scenery?.prepareViewport(scene);
         this.flatDraws?.prepare(scene);
+        this.parkedDraws?.prepare(scene);
       }
       if(lightChanged)prepareReplicaSoftwareMaterials(scene,lod,fast);
       if(lod==='near'&&detailChanged)showReplicaRoofDetail(scene,detailed);
@@ -321,6 +328,7 @@ export class ReplicaWorld {
       const compact = this.fastSoftware && !airReach && !this.shadowsEnabled;
       this.scenery.update(camera, this.models, reach, compact, !!airReach&&tier>=2);
       this.flatDraws?.update(this.models, this.forestFrustum, compact);
+      this.parkedDraws?.update(this.models, this.forestFrustum, compact);
     }
     for (const {scene,lod} of this.stream.tiles.values()) {
       updateReplicaLights(scene);
