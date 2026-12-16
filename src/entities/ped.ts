@@ -30,7 +30,11 @@ export type PedPalette={
 };
 /** Where and how to draw a person this frame. key identifies a visitor when one Ped instance draws several people. */
 export type PedPose={x:number;y:number;z:number;yaw:number;stride?:number;pace?:number;roll?:number;pitch?:number;alpha?:number;
-  palette?:PedPalette;phone?:boolean;detail?:boolean;key?:number|string};
+  palette?:PedPalette;phone?:boolean;detail?:boolean;key?:number|string;
+  /** An authored sidewalk walk advances stride by ground distance at this speed. */
+  authoredWalkSpeed?:number;
+  /** A talking visitor's signed hand gesture. Zero denotes their attentive partner. */
+  conversation?:number};
 type PhoneProp={x:number;y:number;z:number};
 const handAnchor:AnchorPose={x:0,y:0,z:0,yaw:0,pitch:0,roll:0};
 const phoneInHand:PhoneProp={x:0,y:-.05,z:.03};
@@ -107,9 +111,8 @@ export class Ped {
       const street=!refined&&!named&&m.claimStreetPedestrian?.(pose.x,pose.y+1,pose.z);
       if(refined||street){
         const replicaDetail=m.replicaActorDetail&&!named;
-        // RenderMotion supplies an interpolated phase for ambient walkers. Its
-        // phase is already distance-driven by animate(), unlike authored poses.
-        const groundSpeed=replicaDetail&&pose.alpha!==undefined?this.gaitSpeed:matched;
+        // RenderMotion and scripted sidewalk routes both supply distance-driven phase.
+        const groundSpeed=replicaDetail?pose.authoredWalkSpeed??(pose.alpha!==undefined?this.gaitSpeed:matched):matched;
         const draw=refined?drawRefinedPedestrian:drawStreetPedestrian;
         draw(m,pose,{shirt,pants,skin,hair:hairTint,shoe,height,width,
           trim:named?.trim??wardrobe?.trim??0x323c40,sleeves:named?.sleeves,
