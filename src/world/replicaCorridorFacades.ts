@@ -7,7 +7,7 @@ import type {ReplicaFacadeSource} from './replicaFacadeJoinery';
 import type {ReplicaShellCharts} from './replicaArchitecturalShells';
 import {patchReplicaPaneOptics} from './replicaGlazing';
 
-type Style = 'workshop' | 'brick' | 'market-side';
+type Style = 'workshop' | 'brick' | 'market-side' | 'work-court';
 type Wall = {
   center: Vector3;
   normal: Vector3;
@@ -38,7 +38,7 @@ export function corridorStyle(center: Vector3, normal: Vector3, surveyedSiding: 
 
 /** Read the same complete wall quads as the archived windows. Trim follows
  * their actual angle and extents, with no change to the indexed survey shell. */
-function corridorWalls(sources: readonly Mesh[], covered?:ReplicaShellCharts) {
+function corridorWalls(sources: readonly Mesh[], covered?:ReplicaShellCharts,workCourt=false) {
   const result: Wall[] = [];
   const seen=new Set<string>();
   const worldUp=new Vector3(0,1,0);
@@ -63,7 +63,9 @@ function corridorWalls(sources: readonly Mesh[], covered?:ReplicaShellCharts) {
       normal.crossVectors(edge.subVectors(b,a),diagonal.subVectors(c,a)).normalize();
       if(Math.abs(normal.y)>.08||normal.lengthSq()<.95||Math.abs(normal.dot(edge.subVectors(d,a)))>.045)continue;
       center.copy(a).add(b).add(c).add(d).multiplyScalar(.25);
-      const style=corridorStyle(center,normal,surveyedSiding);
+      const style=workCourt&&surveyedSiding&&center.x>1387.4&&center.x<1404.4&&
+        center.z>44.6&&center.z<73.31&&center.y>44.75&&center.y<44.9?'work-court':
+        corridorStyle(center,normal,surveyedSiding);
       if(!style)continue;
       normal.y=0;
       normal.normalize();
@@ -82,7 +84,8 @@ function corridorWalls(sources: readonly Mesh[], covered?:ReplicaShellCharts) {
       result.push({center:center.clone(),normal:normal.clone(),tangent:tangent.clone(),width,height,style});
     }
   }
-  return result.sort((a,b)=>Number(b.style==='market-side')-Number(a.style==='market-side')||
+  const priority=(style:Style)=>style==='work-court'?2:style==='market-side'?1:0;
+  return result.sort((a,b)=>priority(b.style)-priority(a.style)||
     b.width-a.width||a.center.x-b.center.x||a.center.z-b.center.z).slice(0,30);
 }
 
@@ -170,13 +173,16 @@ export function buildReplicaCorridorFacades(scene: Group, sources: readonly Repl
   covered?:ReplicaShellCharts, night={value:0}) {
   const registered=sources.map(source=>source.mesh);
   // Start with a mapped Market door to skip the detached siding scan elsewhere.
-  if(doors.some(({point:[x,,z]})=>x>1400&&x<1422&&z>-70&&z<-54)){
+  const marketSide=doors.some(({point:[x,,z]})=>x>1400&&x<1422&&z>-70&&z<-54);
+  const workCourt=doors.some(({key})=>key==='w912506766');
+  if(marketSide||workCourt){
     scene.traverse(object=>{
       if(object instanceof Mesh&&object.userData.group==='new_shells'&&!Array.isArray(object.material)&&
-        /^(Painted lap siding|Running bond brick)$/.test(object.material.name)&&!registered.includes(object))registered.push(object);
+        (marketSide&&/^(Painted lap siding|Running bond brick)$/.test(object.material.name)||
+          workCourt&&object.material.name==='Folded metal siding')&&!registered.includes(object))registered.push(object);
     });
   }
-  const walls=corridorWalls(registered,covered);
+  const walls=corridorWalls(registered,covered,workCourt);
   if(!walls.length)return;
   const trim:Part[]=[],glass:Part[]=[];
   const addressedBlocks=new Set<number>();
@@ -191,6 +197,42 @@ export function buildReplicaCorridorFacades(scene: Group, sources: readonly Repl
     const part=(x:number,y:number,z:number,w:number,h:number,d:number,tint:number,sign?:number,pitch?:number)=>trim.push({
       wall,x,y,z,width:w,height:h,depth:d,tint,sign,pitch,
     });
+    if(style==='work-court'){
+      // The hipped workshop keeps its surveyed glazing. A clear break beneath
+      // the sashes separates the folded steel wall from its masonry foundation.
+      const skirtHeight=Math.min(1.07,height*.33),span=width*.5;
+      const splitAtDoor=doors.filter(({point:[x,,z]})=>{
+        const dx=x-center.x,dz=z-center.z;
+        return Math.abs(dx*wall.normal.x+dz*wall.normal.z)<.8&&Math.abs(dx*wall.tangent.x+dz*wall.tangent.z)<span;
+      }).map(({point:[x,,z],width})=>({
+        u:(x-center.x)*wall.tangent.x+(z-center.z)*wall.tangent.z,pad:width*.5+.52,
+      })).sort((a,b)=>a.u-b.u);
+      const skirt=(from:number,to:number)=>{
+        if(to-from<.25)return;
+        const u=(from+to)*.5,w=to-from;
+        part(u,base+skirtHeight*.49,.043,w,skirtHeight*.98,.107,0x967e6b);
+        part(u,base+skirtHeight*.29,.046,w,.080,.115,0xaa9277);
+        part(u,base+skirtHeight,.093,w,.080,.199,0xbca991);
+      };
+      let from=-span;
+      for(const {u,pad} of splitAtDoor){
+        skirt(from,Math.max(-span,u-pad));
+        from=Math.max(from,Math.min(span,u+pad));
+      }
+      skirt(from,span);
+      part(0,cap-.111,.199,width+.056,.174,.410,0x5d6761);
+      part(0,cap-.209,.169,width,.052,.329,0xc1b8a0);
+      for(const side of [-1,1]){
+        const u=side*(span-.23);
+        const point=wall.center.clone().addScaledVector(wall.tangent,side*span);
+        // The short north and south charts break at intermediate roof vertices.
+        // Reserve the vertical leaders for actual footprint corners.
+        if(point.x>1394&&point.x<1398||nearEntrance(wall,u,.40,doors))continue;
+        part(u,base+height*.48,.125,.291,height*.94,.224,0x746b5e);
+        part(u,base+height*.57,.238,.091,height*.76,.099,0xa79f8b);
+      }
+      continue;
+    }
     part(0,cap-.095,.16,width+.10,.17,.39,trimColor);
     part(0,cap-.29,.071,width,.19,.22,paint);
     if(style==='market-side'){
@@ -261,6 +303,18 @@ export function buildReplicaCorridorFacades(scene: Group, sources: readonly Repl
             part(u,cap-.757,.094,.109,.394,.188,0x817463);
           }
         }
+      }
+      if(center.x>1387&&center.x<1424&&center.z>20&&center.z<39){
+        // Heavy pilasters break the long flat-roof garage into separate shops.
+        // An upper band carries the enclosure across the surveyed entrance.
+        for(let i=1;i<count;i++){
+          const u=-width*.5+i*pitch;
+          if(nearEntrance(wall,u,.42,doors))continue;
+          part(u,base+1.37,.057,.42,2.74,.164,0x917260);
+          part(u,base+.91,.123,.25,1.82,.125,0xac8973);
+        }
+        part(0,cap-.199,.182,width+.04,.079,.381,0xb0ac94);
+        part(0,cap-.245,.159,width,.046,.306,0x4f5c57);
       }
     }else if(kit.facade==='studio') {
       part(0,cap-.31,.087,width,.19,.21,trimColor);

@@ -4,6 +4,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { BufferGeometry, Float32BufferAttribute, Group, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Raycaster, RepeatWrapping, ShaderLib, Texture, Vector3 } from 'three';
+import { readArchiveModel } from './build-replica-architecture.mjs';
 
 const { outputFiles:[bundle] }=await build({
   stdin:{contents:`export * from './src/world/replicaBuildingArt.ts';
@@ -825,4 +826,57 @@ test('8th Street frontage kits fit surveyed walls and keep lettering and coated 
     assert.ok(Math.abs(x-1410)>width/2+.69||y-height/2>=46.45,'frontage details clear the approach volume');
   }
   assert.ok(walls.every(({mesh})=>mesh.geometry.index.count===6),'detail uses the original shells without reindexing');
+});
+
+test('the 8th Street garage and hipped workshop carry fitted facade and roof details only on detailed presets',async t=>{
+  const directory=new URL('../public/replica/v1/',import.meta.url);
+  let bytes,nav;
+  try{
+    bytes=await readFile(new URL('tiles/1_0.glb',directory));
+    nav=JSON.parse(await readFile(new URL('navigation/1_0.json',directory),'utf8'));
+  }catch(error){if(error.code==='ENOENT')return t.skip('Stage the pinned surveyed 8th Street workshop');throw error;}
+  const {document:asset,accessor}=readArchiveModel(bytes);
+  const tile=new Group();
+  const members=[];
+  for(const name of ['Roof shingles','Folded metal siding']){
+    const node=asset.nodes.find(node=>node.extras?.group==='new_shells'&&node.name===name);
+    const {attributes,indices}=asset.meshes[node.mesh].primitives[0];
+    const geometry=new BufferGeometry();
+    geometry.setAttribute('position',new Float32BufferAttribute(accessor(attributes.POSITION),3));
+    geometry.setIndex(Array.from(accessor(indices)));
+    const mesh=tileSurface('new_shells',name,null,0x918979,geometry);
+    tile.add(mesh);
+    members.push(mesh);
+  }
+  const [roof]=members;
+  const doors=nav.doors.filter(({key})=>['w912506766','w912506767'].includes(key));
+  enhanceReplicaBuildings(tile,'near',true,false,doors);
+  assert.equal(tile.getObjectByName('Survey frontage metal bays and brick street cornices'),undefined);
+  assert.equal(tile.getObjectByName('Replica roof parapets and mechanical equipment'),undefined);
+  setReplicaBuildingDetail(tile,true);
+  showReplicaRoofDetail(tile,true);
+  const frontage=tile.getObjectByName('Survey frontage metal bays and brick street cornices');
+  const equipment=tile.getObjectByName('Replica roof parapets and mechanical equipment');
+  assert.equal(frontage.children.length,1,'masonry and eaves use the shared opaque facade draw');
+  const roofData=roof.geometry.getAttribute('replicaRoofFinish');
+  assert.ok(Array.from({length:roofData.count},(_,i)=>roofData.getW(i)).includes(3),
+    'the hipped workshop receives seamed metal in the existing roof program');
+  const vertices=equipment.geometry.getAttribute('position');
+  const count=(test)=>Array.from({length:vertices.count},(_,i)=>test(vertices.getX(i),vertices.getY(i),vertices.getZ(i)))
+    .filter(Boolean).length;
+  assert.ok(count((x,y,z)=>x>1394&&x<1398&&y>47.18&&y<47.28&&z>52&&z<66.1)>=12,
+    'the ridge cap follows the actual hipped roof');
+  assert.ok(count((x,y,z)=>x>1415&&x<1422&&y>47.70&&y<48.30&&z>32&&z<36)>100,
+    'the garage service equipment sits above the surveyed flat roof');
+  tile.updateMatrixWorld(true);
+  const entry=doors.find(({key})=>key==='w912506766');
+  const [x,y,z]=entry.point,[nx,nz]=entry.normal;
+  const outward=new Vector3(nx,0,nz);
+  const approach=new Vector3(x,y+.7,z).addScaledVector(outward,.92);
+  assert.deepEqual(new Raycaster(approach,outward.negate(),0,1.4).intersectObjects(frontage.children),[],
+    'the facade skirt and downspouts keep the surveyed entrance open');
+  setReplicaBuildingDetail(tile,false);
+  showReplicaRoofDetail(tile,false);
+  assert.equal(frontage.parent.visible,false);
+  assert.equal(equipment.visible,false);
 });

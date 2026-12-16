@@ -7,7 +7,7 @@ import { finishReplicaCrystalCopper, prepareReplicaCopperWeathering } from './re
 import type { Door } from './BentonvilleStream';
 import { residentialRoofs, type ReplicaRoofCollision } from './replicaResidentialRoofs';
 import { setResidentialDetail } from './replicaResidentialFronts';
-import { describeReplicaRoofs, finishRoofProgram, showRoofEquipment } from './replicaRoofArt';
+import { describeReplicaRoofs, finishRoofProgram, marketWorkshopRoof, showRoofEquipment } from './replicaRoofArt';
 import { showReplicaFacadeJoinery, type ReplicaFacadeSource } from './replicaFacadeJoinery';
 import { replicaGlassReflection } from './replicaGlazing';
 export type { ReplicaRoofCollision } from './replicaResidentialRoofs';
@@ -710,6 +710,8 @@ export function showReplicaRoofDetail(scene:Group,enabled:boolean){
   if(!enabled)return;
   const details:BuildingDetail[]=[];
   const roofPieces:ReturnType<typeof describeReplicaRoofs>=[];
+  const doors=exteriorByScene.get(scene)?.doors;
+  const workCourt=doors?.some(door=>door.key==='w912506766');
   scene.updateMatrixWorld(true);
   scene.traverse(node=>{
     if(!(node instanceof Mesh)||!(node.material instanceof MeshStandardMaterial))return;
@@ -720,13 +722,16 @@ export function showReplicaRoofDetail(scene:Group,enabled:boolean){
       if(group!=='landmarks')collectRooftopDetails(node,details);
       roofPieces.push(...describeReplicaRoofs(node,true,roofFinishHint(group,kind,node)));
     }
+    else if(workCourt&&group==='new_shells'&&kind==='shingles'){
+      roofPieces.push(...describeReplicaRoofs(node,true,kind).filter(marketWorkshopRoof));
+    }
     else if(group!=='landmarks'&&kind&&node.geometry.getAttribute('uv')&&Object.hasOwn(wallApertures,kind)){
       collectWindowSills(node,kind,details);
-      for(const trim of attachCommercialFronts(node,exteriorByScene.get(scene)?.doors??[]))keepDetail(details,trim);
+      for(const trim of attachCommercialFronts(node,doors??[]))keepDetail(details,trim);
     }
   });
   softwareRoofDetails.set(scene,addBuildingDetails(scene,details));
-  showRoofEquipment(scene,true,roofPieces,exteriorByScene.get(scene)?.doors);
+  showRoofEquipment(scene,true,roofPieces,doors);
 }
 
 const remodeledMesh=new WeakSet<Mesh>();
@@ -876,6 +881,7 @@ export function enhanceReplicaBuildings(scene:Group,lod:'near'|'far',software:bo
     if(diverseRoof&&rich){
       const pieces=describeReplicaRoofs(node,true,roofFinishHint(group,kind,node));
       if(kind==='membrane')roofPieces.push(...pieces);
+      else if(group==='new_shells'&&kind==='shingles')roofPieces.push(...pieces.filter(marketWorkshopRoof));
     }
     if(roof&&(group==='buildings'||group==='infill'))roofSources.push(node);
     if(group!=='landmarks'){
