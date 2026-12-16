@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { Box3, BoxGeometry, BufferGeometry, Float32BufferAttribute, Frustum, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, Vector3 } from 'three';
+import { Box3, BoxGeometry, BufferGeometry, DoubleSide, Float32BufferAttribute, Frustum, Group, InstancedMesh, Matrix4,
+  Mesh, MeshStandardMaterial, OrthographicCamera, PerspectiveCamera, Vector3 } from 'three';
 
 const { outputFiles: [bundle] } = await build({
   stdin: { contents: `export {ReplicaSoftwareScenery} from './src/world/replicaSoftwareScenery';
@@ -416,6 +417,75 @@ test('an opaque landmark edge clips offscreen subcells without dropping nearby g
 
   scenery.update(camera, tiles, 180);
   assert.equal(mesh.geometry.drawRange.count, 720);
+});
+
+function landmarkRoof(materialOptions = {}) {
+  const geometry = new BufferGeometry(), indices = [], positions = [];
+  for (const [x, y, upward, pitch] of [[0,5,true,0],[3,5,false,0],[6,5,true,.25],[35,5,true,0]]) {
+    const start = positions.length / 3;
+    positions.push(x-1,y,-36, x+1,y,-36, x,y+pitch,-37);
+    for (let i = 0; i < 80; i++) {
+      if (upward) indices.push(start,start+1,start+2);
+      else indices.push(start,start+2,start+1);
+    }
+  }
+  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  const mesh = new Mesh(geometry, new MeshStandardMaterial(materialOptions));
+  mesh.material.name = 'roof_white';
+  mesh.userData.group = 'landmarks';
+  return mesh;
+}
+
+const drawnIndices = mesh => Array.from(mesh.geometry.index.array.slice(0, mesh.geometry.drawRange.count));
+
+test('compact street views omit only horizontal roof backfaces and restore the original order above or at higher settings', () => {
+  const tile = new Group(), roof = landmarkRoof(), scenery = new ReplicaSoftwareScenery();
+  const camera = new PerspectiveCamera(55,1,.07,2400), tiles = [tile];
+  const original = Array.from(roof.geometry.index.array);
+  tile.add(roof);
+  scenery.prepare(tile);
+  camera.position.y = 2;
+  scenery.update(camera,tiles,180,true);
+  assert.deepEqual(drawnIndices(roof),original.slice(240,720));
+
+  const version = roof.geometry.index.version;
+  camera.position.y = 3.23;
+  scenery.update(camera,tiles,180,true);
+  assert.equal(roof.geometry.index.version,version,'a cached eye move remains below the horizontal faces');
+  assert.deepEqual(drawnIndices(roof),original.slice(240,720));
+
+  camera.position.y = 3.8;
+  scenery.update(camera,tiles,180,true);
+  assert.deepEqual(drawnIndices(roof),original.slice(0,720),'keep the faces before the cached eye can cross the roof');
+  camera.position.y = 6;
+  scenery.update(camera,tiles,180,true);
+  assert.deepEqual(drawnIndices(roof),original.slice(0,720));
+
+  camera.position.y = 2;
+  scenery.update(camera,tiles,180,true);
+  assert.deepEqual(drawnIndices(roof),original.slice(240,720));
+  scenery.update(camera,tiles,180,false);
+  assert.deepEqual(drawnIndices(roof),original);
+});
+
+test('roof backface compaction leaves mirrored, deformed, two-sided and orthographic draws intact', () => {
+  for (const mode of ['mirrored','custom deformation','double-sided','orthographic']) {
+    const tile = new Group(), scenery = new ReplicaSoftwareScenery();
+    const roof = landmarkRoof(mode==='double-sided'?{side:DoubleSide}:{});
+    const camera = mode==='orthographic'?new OrthographicCamera(-44,44,30,-30,.07,2400):new PerspectiveCamera(55,1,.07,2400);
+    if(mode==='mirrored')tile.scale.x = -1;
+    if(mode==='custom deformation')roof.material.onBeforeCompile = shader => {
+      shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ntransformed.y -= 7.0;');
+    };
+    const original = Array.from(roof.geometry.index.array);
+    tile.add(roof);
+    scenery.prepare(tile);
+    camera.position.y = 2;
+    scenery.update(camera,[tile],180,true);
+    assert.ok(drawnIndices(roof).length >= 720,mode);
+    assert.deepEqual(drawnIndices(roof).slice(0,720),original.slice(0,720),mode);
+  }
 });
 
 test('small chase-camera lens changes fit the existing guard and depth changes invalidate it', t => {

@@ -1,4 +1,5 @@
-import { Box3, BufferAttribute, BufferGeometry, Camera, DynamicDrawUsage, Frustum, Group, InstancedMesh, Matrix4, Mesh, Vector3 } from 'three';
+import { Box3, BufferAttribute, BufferGeometry, Camera, DynamicDrawUsage, FrontSide, Frustum, Group, InstancedMesh,
+  Material, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, SkinnedMesh, Vector3 } from 'three';
 
 const cellWidth = 48;
 const clipSubdivisions = 4;
@@ -6,7 +7,8 @@ const clipCellWidth = cellWidth / clipSubdivisions;
 const largeMesh = 192;
 const retainedGroups = new Set(['water', 'parked']);
 const viewportGroups = new Set(['terrain', 'streetscape', 'markings']);
-const reuseTravelSquared = 1.25 ** 2;
+const reuseTravel = 1.25;
+const reuseTravelSquared = reuseTravel ** 2;
 const clipPadding = 1.38;
 const reuseRotationTrace = 1 + 2*Math.cos(Math.PI / 144);
 const reuseLensAngle = .009;
@@ -18,10 +20,13 @@ const guardScale = (scale: number) => {
 const widerProjection = (scale:number, angle:number) =>
   1 / Math.tan(Math.min(Math.PI / 2 - .001, Math.atan(1 / Math.abs(scale)) + angle));
 type Indices = Uint8Array | Uint16Array | Uint32Array;
-type ClipCell = { bounds: Box3; indices: Indices; visible: boolean };
+type RoofBackfaces = { lowestFace: number; offsets: number[] };
+type ClipCell = { bounds: Box3; indices: Indices; visible: boolean; drawIndices: Indices;
+  belowRoof?: { lowestFace: number; indices: Indices } };
 type Cell = ClipCell & { clips?: ClipCell[]; partial: boolean };
-type GeometryCell = { bounds: Box3; entries: number[] };
+type GeometryCell = { bounds: Box3; entries: number[]; roofBackfaces?: RoofBackfaces };
 type GeometryParent = GeometryCell & { clips?: Map<number,GeometryCell> };
+type IndexArray = Uint32ArrayConstructor | Uint16ArrayConstructor | Uint8ArrayConstructor;
 type VisibleMesh = {
   mesh: Mesh;
   cells: Cell[];
@@ -31,7 +36,44 @@ type VisibleMesh = {
   packed: Indices[];
   nextPacked: Indices[];
   landmark: boolean;
+  staticRoof?: { material: MeshStandardMaterial; transform: Matrix4 };
 };
+
+const archiveRoof = /^roof_(?:white|grey|dark|peel|gravel|copper|silver)$/;
+
+function noteRoofFace(cell: GeometryCell, y: number) {
+  const faces = cell.roofBackfaces ??= { lowestFace: y, offsets: [] };
+  faces.lowestFace = Math.min(faces.lowestFace, y);
+  faces.offsets.push(cell.entries.length);
+}
+
+function clipCell(cell: GeometryCell, padding: number, Index: IndexArray): ClipCell {
+  const indices = new Index(cell.entries);
+  const result: ClipCell = { bounds: cell.bounds.expandByScalar(padding), indices, drawIndices: indices, visible: true };
+  const faces = cell.roofBackfaces;
+  if (faces) {
+    const retained = new Index(indices.length - 3 * faces.offsets.length);
+    let read = 0, write = 0;
+    for (const offset of faces.offsets) {
+      if (offset > read) {
+        retained.set(indices.subarray(read, offset), write);
+        write += offset - read;
+      }
+      read = offset + 3;
+    }
+    retained.set(indices.subarray(read), write);
+    result.belowRoof = { lowestFace: faces.lowestFace, indices: retained };
+  }
+  return result;
+}
+
+function updateRoofIndices(cell: ClipCell, highestEye: number) {
+  if (!cell.belowRoof) return false;
+  const indices = highestEye < cell.belowRoof.lowestFace ? cell.belowRoof.indices : cell.indices;
+  if (indices === cell.drawIndices) return false;
+  cell.drawIndices = indices;
+  return true;
+}
 
 /** Return -1 outside, otherwise the planes any child still needs to test. */
 function frustumClipMask(view: Frustum, bounds: Box3) {
@@ -103,6 +145,13 @@ export class ReplicaSoftwareScenery {
       const clipOpaque=(Array.isArray(node.material)?node.material:[node.material])
         .every(material=>!material.transparent && material.depthWrite && material.depthTest);
       if(viewportOnly&&!clipOpaque)return;
+      const material=node.material;
+      // The GPU reverses its winding rule for mirrored transforms. Limit this
+      // filter to static, single-sided archive roofing without vertex deformation.
+      const roof=landmark&&clipOpaque&&material instanceof MeshStandardMaterial&&archiveRoof.test(material.name)&&
+        material.side===FrontSide&&material.opacity===1&&!material.displacementMap&&
+        material.onBeforeCompile===Material.prototype.onBeforeCompile&&!(node instanceof SkinnedMesh)&&
+        !source.morphAttributes.position?.length&&node.matrixWorld.determinant()>0;
       const cells = new Map<string,GeometryParent>();
       for (let i = 0; i < indices.length; i += 3) {
         const a = indices[i], b = indices[i + 1], c = indices[i + 2];
@@ -114,6 +163,9 @@ export class ReplicaSoftwareScenery {
         const key = `${x}_${z}`;
         const cell:GeometryParent = cells.get(key) ?? { bounds: new Box3(), entries: [] };
         cell.bounds.expandByPoint(pointA).expandByPoint(pointB).expandByPoint(pointC);
+        const roofBackface=roof&&pointA.y===pointB.y&&pointA.y===pointC.y&&
+          (pointB.z-pointA.z)*(pointC.x-pointA.x)>(pointB.x-pointA.x)*(pointC.z-pointA.z);
+        if(roofBackface)noteRoofFace(cell,pointA.y);
         cell.entries.push(a, b, c);
         if(clipOpaque){
           const localX=Math.floor(sumX/(3*clipCellWidth))-clipSubdivisions*x;
@@ -122,18 +174,17 @@ export class ReplicaSoftwareScenery {
           const clips=cell.clips??=new Map();
           const clip=clips.get(quadrant)??{bounds:new Box3(),entries:[]};
           clip.bounds.expandByPoint(pointA).expandByPoint(pointB).expandByPoint(pointC);
+          if(roofBackface)noteRoofFace(clip,pointA.y);
           clip.entries.push(a,b,c);
           clips.set(quadrant,clip);
         }
         cells.set(key, cell);
       }
       if (cells.size <= 1 && (cells.values().next().value?.clips?.size ?? 0) <= 1) return;
-      const arrayType = indices.constructor as Uint32ArrayConstructor | Uint16ArrayConstructor | Uint8ArrayConstructor;
-      const cellBuffers = [...cells.values()].map(({ bounds, entries, clips }) => ({
-        bounds: bounds.expandByScalar(landmark?12:6), indices: new arrayType(entries), visible: true, partial:false,
-        ...(clips?{clips:[...clips.values()].map(clip=>({
-          bounds:clip.bounds.expandByScalar(clipPadding),indices:new arrayType(clip.entries),visible:true,
-        }))}:{}),
+      const arrayType = indices.constructor as IndexArray;
+      const cellBuffers = [...cells.values()].map(cell => ({
+        ...clipCell(cell,landmark?12:6,arrayType),partial:false,
+        ...(cell.clips?{clips:[...cell.clips.values()].map(clip=>clipCell(clip,clipPadding,arrayType))}:{}),
       }));
       const drawIndices = indices.slice();
       const index = new BufferAttribute(drawIndices, 1).setUsage(DynamicDrawUsage);
@@ -145,7 +196,8 @@ export class ReplicaSoftwareScenery {
       node.geometry = geometry;
       if (viewportOnly) viewportSources.add(source);
       prepared.push({mesh:node,cells:cellBuffers,index,sourceOrder:viewportOnly?indices:undefined,
-        drawIndices,packed:[],nextPacked:[],landmark});
+        drawIndices,packed:[],nextPacked:[],landmark,
+        ...(roof&&cellBuffers.some(cell=>cell.belowRoof)?{staticRoof:{material,transform:node.matrixWorld.clone()}}:{})});
     });
     if (viewportSources.size) {
       // A tile entering Low from High can already have GPU buffers for the
@@ -197,7 +249,7 @@ export class ReplicaSoftwareScenery {
     const detail = compactLow ? Math.max(108, reach*.65) : Math.max(120, reach*.76);
     for (const tile of scenes) {
       for (const entry of this.tiles.get(tile) ?? []) {
-        const {mesh,cells,index,sourceOrder,drawIndices,packed,nextPacked,landmark}=entry;
+        const {mesh,cells,index,sourceOrder,drawIndices,packed,nextPacked,landmark,staticRoof}=entry;
         if(sourceOrder&&!compactLow){
           if(clipModeChanged){
             drawIndices.set(sourceOrder);
@@ -211,6 +263,11 @@ export class ReplicaSoftwareScenery {
           continue;
         }
         const view=compactLow?this.guardedFrustum:this.frustum;
+        // The indices may be reused for the next 1.25 m of chase movement.
+        // A flat upward face stays back-facing throughout that eye volume.
+        const highestEye=compactLow&&camera instanceof PerspectiveCamera&&staticRoof&&
+          mesh.material===staticRoof.material&&staticRoof.material.side===FrontSide&&!staticRoof.material.displacementMap&&
+          mesh.matrixWorld.equals(staticRoof.transform)?current[13]+reuseTravel:Infinity;
         let changed = clipModeChanged;
         let count = 0;
         for (const cell of cells) {
@@ -239,9 +296,15 @@ export class ReplicaSoftwareScenery {
               const inView=intersectsEdgePlanes(view,clip.bounds,edgePlanes);
               changed ||= clip.visible!==inView;
               clip.visible=inView;
-              if(inView)count+=clip.indices.length;
+              if(inView){
+                if(clip.belowRoof&&updateRoofIndices(clip,highestEye))changed=true;
+                count+=clip.drawIndices.length;
+              }
             }
-          } else count += cell.indices.length;
+          } else {
+            if(cell.belowRoof&&updateRoofIndices(cell,highestEye))changed=true;
+            count+=cell.drawIndices.length;
+          }
         }
         if (!changed) continue;
         const previousCount=mesh.geometry.drawRange.count;
@@ -252,8 +315,8 @@ export class ReplicaSoftwareScenery {
         for(const cell of cells){
           if(!cell.visible)continue;
           if(cell.partial&&cell.clips){
-            for(const clip of cell.clips)if(clip.visible)nextPacked.push(clip.indices);
-          }else nextPacked.push(cell.indices);
+            for(const clip of cell.clips)if(clip.visible)nextPacked.push(clip.drawIndices);
+          }else nextPacked.push(cell.drawIndices);
         }
         let offset = 0;
         let first=0;
