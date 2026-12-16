@@ -7,7 +7,7 @@ import {BufferGeometry,Float32BufferAttribute,Group,Mesh,MeshStandardMaterial,Pl
 
 const {outputFiles:[bundle]}=await build({
   stdin:{contents:`export {residentialRoofs} from './src/world/replicaResidentialRoofs';
-    export {residentialGarage,setResidentialDetail} from './src/world/replicaResidentialFronts';
+    export {homeStyle,residentialGarage,setResidentialDetail} from './src/world/replicaResidentialFronts';
     export {ReplicaResidentialPaving} from './src/world/replicaResidentialPaving';`,
     resolveDir:fileURLToPath(new URL('..',import.meta.url))},
   bundle:true,platform:'node',format:'esm',write:false,
@@ -15,7 +15,7 @@ const {outputFiles:[bundle]}=await build({
     build.onResolve({filter:/^three$/},()=>({path:import.meta.resolve('three'),external:true}));
   }}],
 });
-const {residentialRoofs,residentialGarage,setResidentialDetail,ReplicaResidentialPaving}=await import(
+const {residentialRoofs,homeStyle,residentialGarage,setResidentialDetail,ReplicaResidentialPaving}=await import(
   'data:text/javascript;base64,'+Buffer.from(bundle.contents).toString('base64'));
 
 const roofName='Residential roof pitches and gables';
@@ -175,6 +175,12 @@ test('fits actual Northwest J Street façades and garages within the pinned arch
   assert.ok(nearby>=28,'the fixed driveway view sees remodeled frontage on the actual target building');
   assert.ok(entryOverlay>=12,'the paneled entrance sits ahead of the existing mapped blue leaf');
   assert.ok(residentialGarage(subject),'the featured house has its own registered modeled garage');
+  const glazing=mockTile.getObjectByName('Recessed residential glass').geometry.attributes.position;
+  const panes=Array.from({length:glazing.count/4},(_,i)=>i*4);
+  const [x,y,z]=subject.point;
+  assert.ok(panes.some(i=>Math.abs(glazing.getX(i)-x)<.23&&Math.abs(glazing.getX(i+1)-x)<.23&&
+    Math.abs(glazing.getZ(i)-z)<4.35&&Math.abs(glazing.getZ(i+1)-z)<4.35&&glazing.getY(i)<y+1.5&&
+    Math.abs(glazing.getZ(i)-glazing.getZ(i+1))>1.75),'the driveway frontage keeps its wide recessed picture window');
 });
 
 test('plain gable homes get a ridge cap and a dormer that stays under the ridge with upward roof faces',()=>{
@@ -192,4 +198,41 @@ test('plain gable homes get a ridge cap and a dormer that stays under the ridge 
   const tones=new Set();
   for(let i=0;i<color.count;i++)tones.add(color.getX(i).toFixed(3));
   assert.ok(tones.size>=5,'slopes, cap and dormer carry distinct tones');
+});
+
+test('the fitted Northwest J street row has different roof volumes and frontage rhythms',()=>{
+  const rows=[1262,1263,1264,1265,1266,1267,1268,1269,1270,1271];
+  const looks=rows.map(id=>homeStyle({id}));
+  assert.deepEqual(new Set(looks.map(style=>style.roofForm)),new Set(['hip','gable','gambrel','saltbox']));
+  assert.equal(new Set(looks.map(style=>style.frontage)).size,4);
+  const corner=homeStyle({id:1280});
+  assert.equal(corner.finish,1,'the corner ranch retains warm brick at the street');
+  assert.equal(corner.roofForm,'hip','the corner ranch retains its hipped silhouette');
+  for(const id of [1264,1265]){
+    const tile=new Group(),{shell,door}=home(tile,id,0);
+    const saved=structuredClone(door);
+    const collision=residentialRoofs(tile,[shell],[door],new MeshStandardMaterial(),true);
+    const {position}=tile.getObjectByName(roofName).geometry.attributes;
+    const ridge=Math.max(...Array.from({length:position.count},(_,i)=>position.getY(i)));
+    const offset=Array.from({length:position.count},(_,i)=>i)
+      .filter(i=>Math.abs(position.getY(i)-ridge)<.01)
+      .map(i=>Math.abs(position.getZ(i)));
+    assert.ok(id===1264?offset.every(z=>z>1):offset.every(z=>z<.25));
+    assert.deepEqual(Array.from(position.array),Array.from(collision.points));
+    assert.deepEqual(door,saved);
+  }
+});
+
+test('the two prominent brick houses preserve their original ridge heights and set-back ends',()=>{
+  for(const id of [1265,1280]){
+    const tile=new Group(),{shell,door}=home(tile,id,0);
+    const collision=residentialRoofs(tile,[shell],[door],new MeshStandardMaterial(),true);
+    const {position}=tile.getObjectByName(roofName).geometry.attributes;
+    const highest=Math.max(...Array.from({length:position.count},(_,i)=>position.getY(i)));
+    assert.ok(Math.abs(highest-(6.02+.66*4+.07))<.01);
+    const ridge=Array.from({length:position.count},(_,i)=>i).filter(i=>Math.abs(position.getY(i)-highest)<.01);
+    assert.ok(ridge.every(i=>Math.abs(position.getX(i))<3.1));
+    assert.ok(ridge.every(i=>Math.abs(position.getZ(i))<.25));
+    assert.deepEqual(Array.from(position.array),Array.from(collision.points));
+  }
 });

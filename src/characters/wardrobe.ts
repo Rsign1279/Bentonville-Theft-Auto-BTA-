@@ -7,10 +7,12 @@ const colors=[0x8d6843,0x5f7667,0x62566b,0x8b5849,0x3c5270];
 /** Street caps and beanies: strong flat colours that read against hair and sky. */
 export const hatColors=[0x1f2a44,0xb23a30,0xd8d2c4,0x2e5a3a,0x222226,0xc49a3a];
 
-function fabricGeometry(build:(piece:(w:number,h:number,d:number,radius:number,tone:number)=>RoundedBoxGeometry)=>void){
-  const parts:RoundedBoxGeometry[]=[];
-  build((w,h,d,radius,tone)=>{
-    const mesh=new RoundedBoxGeometry(w,h,d,1,radius);
+function fabricGeometry(build:(
+  piece:(w:number,h:number,d:number,radius:number,tone:number)=>RoundedBoxGeometry,
+  cloth:(mesh:T.BufferGeometry,tone:number)=>T.BufferGeometry,
+)=>void){
+  const parts:T.BufferGeometry[]=[];
+  const cloth=(mesh:T.BufferGeometry,tone:number)=>{
     const tint=new T.Color(tone);
     const data=new Float32Array(mesh.getAttribute('position').count*3);
     for(let index=0;index<data.length;index+=3){
@@ -19,18 +21,42 @@ function fabricGeometry(build:(piece:(w:number,h:number,d:number,radius:number,t
     mesh.setAttribute('color',new T.BufferAttribute(data,3));
     parts.push(mesh);
     return mesh;
-  });
+  };
+  build((w,h,d,radius,tone)=>{
+    const mesh=new RoundedBoxGeometry(w,h,d,1,radius);
+    cloth(mesh,tone);
+    return mesh;
+  },cloth);
   const geometry=mergeGeometries(parts)!;
   for(const part of parts)part.dispose();
   return geometry;
 }
 
+/** Sewn panels sag at their base and narrow into the top seams. */
+function canvasVolume(width:number,height:number,depth:number,sag:number){
+  const volume=new T.SphereGeometry(1,16,12);
+  const positions=volume.getAttribute('position');
+  const curve=(n:number,power:number)=>Math.sign(n)*Math.abs(n)**power;
+  for(let i=0;i<positions.count;i++){
+    const x=positions.getX(i),y=positions.getY(i),z=positions.getZ(i);
+    const fold=Math.sin(7*x+2*y)*Math.max(0,-y)*Math.abs(z);
+    positions.setXYZ(i,curve(x,.69)*width*.5*(1-.16*y),
+      curve(y,.58)*height*.5-sag*x*x,
+      (curve(z,.59)*(1-.19*y)+.053*fold)*depth*.5);
+  }
+  // Non-indexed triangles can share the accessory batch with the webbing boxes.
+  volume.computeVertexNormals();
+  const result=volume.toNonIndexed();
+  volume.dispose();
+  return result;
+}
+
 /** Canvas pack with its zipped outer pocket, carry handle and shoulder webbing. */
 function dayPackGeometry(){
-  return fabricGeometry(piece=>{
-    piece(.268,.315,.142,.051,0xffffff).translate(0,-.099,-.176);
-    piece(.216,.138,.043,.018,0xe3ddd3).translate(0,-.152,-.257);
-    piece(.185,.012,.011,.005,0x777b79).translate(0,-.110,-.281);
+  return fabricGeometry((piece,cloth)=>{
+    cloth(canvasVolume(.274,.324,.171,.014),0xffffff).rotateX(.06).translate(0,-.099,-.182);
+    cloth(canvasVolume(.218,.141,.069,.010),0xdfd9cc).translate(0,-.160,-.249);
+    piece(.179,.009,.011,.004,0x777b79).rotateZ(-.043).translate(0,-.122,-.278);
     piece(.030,.007,.012,.003,0xe2e4df).translate(.065,-.116,-.285);
     piece(.076,.022,.026,.008,0xa9a39a).translate(0,.073,-.173);
     piece(.081,.035,.007,.003,0xdcd6c6).translate(.031,-.172,-.281);
@@ -44,9 +70,9 @@ function dayPackGeometry(){
 
 /** A soft satchel rests against the hip, with sewn webbing across the back and front. */
 function satchelGeometry(){
-  return fabricGeometry(piece=>{
-    piece(.231,.177,.104,.032,0xffffff).rotateZ(-.09).translate(.192,-.365,.092);
-    piece(.200,.085,.032,.014,0xd6d0c6).rotateZ(-.09).translate(.187,-.340,.146);
+  return fabricGeometry((piece,cloth)=>{
+    cloth(canvasVolume(.240,.191,.123,.017),0xffffff).rotateZ(-.09).translate(.192,-.365,.092);
+    cloth(canvasVolume(.207,.091,.042,.012),0xd6d0c6).rotateZ(-.09).translate(.187,-.340,.146);
     piece(.174,.011,.009,.004,0x777c75).rotateZ(-.09).translate(.191,-.363,.163);
     piece(.028,.021,.011,.004,0xe9e2d2).rotateZ(-.09).translate(.239,-.367,.166);
     piece(.038,.035,.233,.011,0xc3c2b7).rotateZ(.12).translate(-.119,.052,.005);
@@ -57,8 +83,16 @@ function satchelGeometry(){
 }
 
 function leadHatGeometry(){
-  const crown=new T.SphereGeometry(1,14,7,0,Math.PI*2,0,Math.PI*.5).scale(.113,.085,.116).translate(0,.150,-.009);
-  const visor=new T.SphereGeometry(1,14,5).scale(.105,.006,.09).rotateX(.13).translate(0,.145,.066);
+  const crown=new T.SphereGeometry(1,20,8,0,Math.PI*2,0,Math.PI*.5).scale(.113,.071,.116).translate(0,.150,-.009);
+  const visor=new T.SphereGeometry(1,20,6).scale(.104,.006,.095).translate(0,.143,.081);
+  const positions=visor.getAttribute('position');
+  for(let i=0;i<positions.count;i++){
+    const x=positions.getX(i),y=positions.getY(i),z=positions.getZ(i);
+    const front=Math.max(0,(z-.04)/.136);
+    // The peak wraps the temples and falls away toward its leading edge.
+    positions.setY(i,y-.030*(x/.104)**2-.018*front*front);
+  }
+  visor.computeVertexNormals();
   const geometry=mergeGeometries([crown,visor])!;
   crown.dispose();visor.dispose();
   return geometry;
