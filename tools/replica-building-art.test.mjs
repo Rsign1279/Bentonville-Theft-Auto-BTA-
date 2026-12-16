@@ -416,6 +416,18 @@ test('downtown display furnishings sit behind the glass and remain outside the m
   });
   assert.ok(depths.some(depth=>depth<z-.2),'the display furniture is behind the glass');
   assert.ok(depths.some(depth=>depth>z),'the outer frame projects forward of the pane');
+  const displayFill=fittings.geometry.getAttribute('storefrontFill');
+  assert.equal(displayFill.count,fittings.count);
+  for(const [i,depth] of depths.entries()){
+    const fill=displayFill.getX(i);
+    if(depth>=z)assert.equal(fill,0,'exterior joinery receives no interior lighting');
+    else assert.ok(fill>=0&&fill<=.25,'display fill stays within its indoor light budget');
+  }
+  assert.ok(depths.some((depth,i)=>depth<z&&displayFill.getX(i)>0),'display surfaces receive warm bounced light');
+  const displayShader={uniforms:{},vertexShader:ShaderLib.standard.vertexShader,fragmentShader:ShaderLib.standard.fragmentShader};
+  fittings.material.onBeforeCompile(displayShader,{});
+  assert.match(displayShader.fragmentShader,/totalEmissiveRadiance\+=diffuseColor\.rgb/);
+  assert.equal(displayShader.uniforms.storefrontDisplayNight,shader.uniforms.replicaJoineryNight);
   setReplicaBuildingDetail(tile,false);
   assert.equal(displays.parent.visible,false);
   setReplicaBuildingDetail(tile,true);
