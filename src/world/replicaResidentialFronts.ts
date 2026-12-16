@@ -20,7 +20,33 @@ export const homeStyles=[
 type BaseStyle=typeof homeStyles[number];
 type HomeStyle=Omit<BaseStyle,'wall'|'trim'|'door'|'roof'>&{
   wall:number;trim:number;door:number;roof:number;shutters:boolean;planting:boolean;
+  roofForm?:'gable'|'hip'|'saltbox'|'gambrel';
+  frontage?:'picture'|'paired'|'staggered'|'sash';
+  porchSpan?:number;
 };
+
+type BlockStyle={base:number;wall:number;trim:number;roof:number;door:number;
+  roofForm:NonNullable<HomeStyle['roofForm']>;frontage:NonNullable<HomeStyle['frontage']>;porchSpan:number};
+
+// Adjacent houses along NW J and its western cross streets were fitted as
+// complete rows. IDs refer only to buildings in the shipped entrance survey.
+const blockStyles:readonly BlockStyle[]=[
+  {base:0,wall:0x9a5c48,trim:0xe0c9a3,roof:0x393e42,door:0x343e46,roofForm:'hip',frontage:'picture',porchSpan:1.36},
+  {base:1,wall:0x5a707b,trim:0xe6e1d2,roof:0x424b54,door:0x64513b,roofForm:'saltbox',frontage:'paired',porchSpan:1.48},
+  {base:2,wall:0xb7a273,trim:0xe4dbbf,roof:0x695d4f,door:0x575542,roofForm:'gable',frontage:'staggered',porchSpan:1.26},
+  {base:3,wall:0xd2d0bc,trim:0x68695f,roof:0x4d514b,door:0x704638,roofForm:'gambrel',frontage:'sash',porchSpan:1.70},
+  {base:4,wall:0x929579,trim:0xe2d9c3,roof:0x575a61,door:0x44524c,roofForm:'hip',frontage:'staggered',porchSpan:1.30},
+  {base:1,wall:0x9daba0,trim:0xd8d3c3,roof:0x62534b,door:0x69442d,roofForm:'gable',frontage:'picture',porchSpan:1.62},
+  {base:0,wall:0x875242,trim:0xd6b893,roof:0x555853,door:0x563e30,roofForm:'gable',frontage:'paired',porchSpan:1.44},
+  {base:3,wall:0xc5ac8c,trim:0xf0e3c4,roof:0x57524d,door:0x473c3a,roofForm:'saltbox',frontage:'sash',porchSpan:1.63},
+];
+
+const residentialRows=new Map<number,number>([
+  [1262,4],[1263,3],[1264,1],[1265,6],[1266,2],[1267,5],[1268,3],[1269,0],[1270,7],[1271,4],
+  [1278,1],[1279,0],[1280,2],[1281,5],[1282,4],[1283,7],
+  [4294,2],[4295,1],[4296,0],[4297,5],[4300,4],[4301,3],[4302,6],
+  [4303,5],[4304,3],[4305,6],[4306,4],[4307,2],[4308,7],[4309,0],[4310,1],[4311,6],[4312,5],[4319,1],[4320,7],
+]);
 
 // Repeated survey shells share five structural types. Paint, roofing, doors
 // and shutters are chosen separately so neighbouring copies read as distinct
@@ -44,7 +70,9 @@ const luminance=(hex:number)=>((hex>>16&255)*.299+(hex>>8&255)*.587+(hex&255)*.1
 export function homeStyle(door:Pick<Door,'id'>):HomeStyle{
   const known=homeLooks.get(door.id);
   if(known)return known;
-  const base=homeStyles[door.id%homeStyles.length];
+  const design=residentialRows.get(door.id);
+  const fitted=design===undefined?undefined:blockStyles[design];
+  const base=homeStyles[fitted?.base??door.id%homeStyles.length];
   const pick=<T>(list:readonly T[],salt:number)=>list[lookHash(door.id,salt)%list.length];
   // Keep about one in five on the authored base finish.
   const authored=lookHash(door.id,1)%5===0;
@@ -58,6 +86,10 @@ export function homeStyle(door:Pick<Door,'id'>):HomeStyle{
     shutters:base.windows==='shutters'||
       (base.windows!=='picture'&&base.windows!=='ribbon'&&lookHash(door.id,7)%3===0),
     planting:lookHash(door.id,8)%4!==0};
+  if(fitted){
+    const {wall,trim,roof,door,roofForm,frontage,porchSpan}=fitted;
+    Object.assign(look,{wall,trim,roof,door,roofForm,frontage,porchSpan,planting:true});
+  }
   homeLooks.set(door.id,look);
   return look;
 }
@@ -238,11 +270,13 @@ export class ResidentialFronts {
       const count=Math.max(1,Math.min(5,Math.floor(length/(street&&wide?3.65:2.65))));
       const floors=height>4.85?2:1;
       for(let floor=0;floor<floors;floor++)for(let i=0;i<count;i++){
-        const center=length*(i+.58)/(count+.16);
-        const picture=street&&wide&&floor===0;
-        const halfWidth=Math.min(picture?1.08:style.windows==='sash'?.44:.57,length/(count*3.3));
-        const windowHeight=style.windows==='sash'?1.40:style.windows==='ribbon'?1.02:1.23;
-        const bottom=y+(style.windows==='ribbon'?.96:.76)+floor*2.37;
+        const rhythm=street?style.frontage:undefined;
+        const shift=rhythm==='paired'?(i%2===0?.13:-.13):rhythm==='staggered'?(i%2===floor%2?-.12:.09):0;
+        const center=length*(i+.58+shift)/(count+.16);
+        const picture=street&&floor===0&&(rhythm==='picture'||(wide&&!rhythm));
+        const halfWidth=Math.min(picture?1.22:rhythm==='sash'||style.windows==='sash'?.42:.58,length/(count*(picture?2.7:3.3)));
+        const windowHeight=rhythm==='sash'||style.windows==='sash'?1.40:style.windows==='ribbon'?1.02:1.23;
+        const bottom=y+(style.windows==='ribbon'?.96:.76)+floor*2.37+(rhythm==='staggered'&&(i+floor)%2?.25:0);
         const window:Aperture={left:center-halfWidth,right:center+halfWidth,bottom,top:Math.min(top-.17,bottom+windowHeight),kind:'window'};
         if(window.top-window.bottom>.50&&features.every(opening=>window.right+.22<opening.left||window.left-.22>opening.right||window.bottom>.17+opening.top))features.push(window);
       }

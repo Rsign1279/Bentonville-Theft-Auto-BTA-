@@ -30,6 +30,7 @@ from shapely.strtree import STRtree
 from replica_crystal_parcels import CRYSTAL_WAYS, crystal_blocks
 from replica_eighth_street_parcels import MARKET_BLOCK_WAYS, eighth_street_blocks
 from replica_j_street_parcels import NORTH_YARDS, j_street_sites, north_yard_access
+from replica_residential_parcels import residential_blocks
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -59,7 +60,8 @@ TURFS = ('#6c774a', '#697747', '#727b4d', '#68794d', '#647346')
 LANDSCAPE_COLORS = ('#667945', '#4c653b', '#576e40', '#7b854a', '#73824f')
 BRIGHT_LEAVES = ('#867d56', '#8d8462', '#ae9b60', '#9e8058')
 GROUND_LIFT = {'turf': .042, 'meadow': .043, 'concrete': .059, 'gravel': .060, 'edge': .083,
-               'garden': .067, 'asphalt': .052, 'paint': .082}
+               'garden': .067, 'asphalt': .052, 'paint': .082, 'residential lawn': .046,
+               'residential bed': .072, 'residential court': .064, 'residential edging': .079}
 
 
 def read_json(path):
@@ -329,7 +331,7 @@ class Mesh:
                 if kind == 'meadow':
                     variation = .99 + .102 * math.sin(x * .044 + z * .018) + .13 * math.sin(x * .033 - z * .076)
                     variation += .09 * math.cos(x * .094 + z * .056) + .044 * math.sin(z * .76 + x * .08)
-                if kind == 'turf':
+                if kind in {'turf', 'residential lawn'}:
                     variation += .05 * math.sin(x * .11 + z * .17) + .042 * math.sin(x * .19 - z * .85)
                 existing = len(self.positions)
                 self.vertices[version] = existing
@@ -474,7 +476,7 @@ class ParcelPlan:
         clipped = shape.intersection(self.bounds).difference(self.clearance)
         if honor_parking:
             clipped = clipped.difference(self.parking)
-        enrollment = 'turf' if kind in {'turf', 'meadow'} else kind
+        enrollment = {'meadow': 'turf', 'residential lawn': 'turf', 'residential bed': 'garden'}.get(kind, kind)
         if enrollment in {'turf', 'garden'} and clipped.area >= .065:
             clipped = self.register_landscape(clipped, enrollment)
         if clipped.area >= .065:
@@ -713,6 +715,8 @@ def plan_tile(manifest, tile, nearby, buildings, building_tree, parking, parking
         plan.clearance = clearance.union(NORTH_YARDS).union(north_yard_access(meadow_ways))
         planned_yards = eighth_street_blocks(plan, building_rows, road_rows, meadow_ways, mapped)
         market_meadow(plan, meadow_ways)
+    if tile['id'] in {'-1_-1', '-2_-1'}:
+        planned_yards.update(residential_blocks(plan, building_rows, road_rows, PRESERVED_GARDEN_FRONTAGES))
     road_index = STRtree([line for line, _, _ in road_rows])
     for row, footprint in building_rows:
         if (row['kind'] not in DESIGNED_KINDS or row['layer'] in EXCLUDED_LAYERS
