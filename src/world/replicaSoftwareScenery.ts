@@ -1,5 +1,6 @@
 import { Box3, BufferAttribute, BufferGeometry, Camera, DynamicDrawUsage, FrontSide, Frustum, Group, InstancedMesh,
   Material, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, SkinnedMesh, Vector3 } from 'three';
+import { boxClipMask, boxOutsidePlane } from '../core/frustumBounds';
 
 const cellWidth = 48;
 const clipSubdivisions = 4;
@@ -75,25 +76,11 @@ function updateRoofIndices(cell: ClipCell, highestEye: number) {
   return true;
 }
 
-/** Return -1 outside, otherwise the planes any child still needs to test. */
-function frustumClipMask(view: Frustum, bounds: Box3) {
-  const { min, max } = bounds;
-  let mask = 0;
-  for (let i = 0; i < view.planes.length; i++) {
-    const plane = view.planes[i];
-    const {x,y,z} = plane.normal;
-    if (x*(x>=0?max.x:min.x)+y*(y>=0?max.y:min.y)+z*(z>=0?max.z:min.z)+plane.constant < 0) return -1;
-    if (x*(x>=0?min.x:max.x)+y*(y>=0?min.y:max.y)+z*(z>=0?min.z:max.z)+plane.constant < 0) mask |= 1 << i;
-  }
-  return mask;
-}
-
-function intersectsEdgePlanes(view: Frustum, {min,max}: Box3, mask: number) {
+function intersectsEdgePlanes(view: Frustum, box: Box3, mask: number) {
   while (mask) {
     const bit = mask & -mask;
     mask ^= bit;
-    const {normal:{x,y,z},constant} = view.planes[31 - Math.clz32(bit)];
-    if (x*(x>=0?max.x:min.x)+y*(y>=0?max.y:min.y)+z*(z>=0?max.z:min.z)+constant < 0) return false;
+    if (boxOutsidePlane(box, view.planes[31 - Math.clz32(bit)])) return false;
   }
   return true;
 }
@@ -226,8 +213,6 @@ export class ReplicaSoftwareScenery {
       this.minimumScaleX=widerProjection(camera.projectionMatrix.elements[0],reuseLensAngle);
       this.minimumScaleY=widerProjection(camera.projectionMatrix.elements[5],reuseLensAngle);
     }
-    this.clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    this.frustum.setFromProjectionMatrix(this.clip);
     if(compactLow){
       // Whole-tile ground can stay visible well beyond the building detail
       // radius. Widen both angles for the cached camera transform, including
@@ -244,6 +229,9 @@ export class ReplicaSoftwareScenery {
       // side guard still holds, and the current GPU projection clips depth.
       this.guardedFrustum.planes[4].constant=Infinity;
       this.guardedFrustum.planes[5].constant=Infinity;
+    } else {
+      this.clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      this.frustum.setFromProjectionMatrix(this.clip);
     }
     this.cameraPoint.copy(camera.position);
     const detail = compactLow ? Math.max(108, reach*.65) : Math.max(120, reach*.76);
@@ -279,7 +267,7 @@ export class ReplicaSoftwareScenery {
           const limit = aerial||sourceOrder ? Infinity : detail + (cell.visible ? 12 : 0);
           const clips=compactLow?cell.clips:undefined;
           const inRange=landmark||dx * dx + dz * dz <= limit * limit;
-          const edgePlanes=!inRange?-1:landmark&&!compactLow?0:clips?frustumClipMask(view,cell.bounds):
+          const edgePlanes=!inRange?-1:landmark&&!compactLow?0:clips?boxClipMask(cell.bounds,view.planes):
             view.intersectsBox(cell.bounds)?0:-1;
           const visible=edgePlanes>=0;
           changed ||= cell.visible !== visible;

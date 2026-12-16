@@ -1,5 +1,6 @@
 import { Box3, DynamicDrawUsage, InstancedBufferAttribute, InstancedInterleavedBuffer, InstancedMesh,
   Frustum, InterleavedBufferAttribute, Matrix4, type Group, type Object3D, type Plane } from 'three';
+import { boxClipMask, boxOutsidePlane } from '../core/frustumBounds';
 
 type ParkedDraw = {
   source: InstancedMesh;
@@ -8,6 +9,7 @@ type ParkedDraw = {
   sourceVersion: number;
   sourceCount: number;
   sourceMask: number;
+  liveCount: number;
   bounds: Box3[];
   batchBounds: Box3;
   rejectingPlanes: Int8Array;
@@ -17,18 +19,15 @@ type ParkedDraw = {
   active: boolean;
 };
 
-function mostPositiveDistance(box: Box3, {normal, constant}: Plane) {
-  const {x, y, z} = normal;
-  return x * (x > 0 ? box.max.x : box.min.x) + y * (y > 0 ? box.max.y : box.min.y) +
-    z * (z > 0 ? box.max.z : box.min.z) + constant;
-}
-
-function rejectingPlane(box: Box3, planes: readonly Plane[], previous: number) {
+function rejectingPlane(box: Box3, planes: readonly Plane[], previous: number, edgeMask: number) {
   // Most archived trim is outside the view. Check the last rejecting plane
   // first, and still test every other plane whenever that rejection expires.
-  if (previous >= 0 && mostPositiveDistance(box, planes[previous]) < 0) return previous;
-  for (let p = 0; p < planes.length; p++) {
-    if (p !== previous && mostPositiveDistance(box, planes[p]) < 0) return p;
+  if (previous >= 0 && (edgeMask & (1 << previous)) && boxOutsidePlane(box, planes[previous])) return previous;
+  while (edgeMask) {
+    const bit = edgeMask & -edgeMask;
+    edgeMask ^= bit;
+    const p = 31 - Math.clz32(bit);
+    if (p !== previous && boxOutsidePlane(box, planes[p])) return p;
   }
   return -1;
 }
@@ -66,7 +65,7 @@ export class ReplicaParkedDraws {
       view.instanceMatrix.setUsage(DynamicDrawUsage);
       view.instanceMatrix.onUpload(() => view.instanceMatrix.clearUpdateRanges());
       draws.push({ source, view, worldMatrix: new Matrix4(), sourceVersion: -1, sourceCount: -1,
-        sourceMask: 0, bounds: Array.from({ length: capacity }, () => new Box3()),
+        sourceMask: 0, liveCount: 0, bounds: Array.from({ length: capacity }, () => new Box3()),
         batchBounds: new Box3(), rejectingPlanes: new Int8Array(capacity).fill(-1), frustumRevision: -1,
         slots: new Int32Array(capacity).fill(-1), slotVersions: new Int32Array(capacity).fill(-1), active: false });
     });
@@ -109,6 +108,7 @@ export class ReplicaParkedDraws {
         if (refresh) {
           draw.sourceVersion = instance.version;
           draw.sourceCount = source.count;
+          draw.liveCount = 0;
           worldMatrix.copy(source.matrixWorld);
           batchBounds.makeEmpty();
           for (let i = 0; i < source.count; i++) {
@@ -120,21 +120,24 @@ export class ReplicaParkedDraws {
               this.transform.premultiply(worldMatrix);
               bounds[i].copy(source.geometry.boundingBox!).applyMatrix4(this.transform).expandByScalar(.025);
               batchBounds.union(bounds[i]);
+              draw.liveCount++;
             }
           }
         }
         // Avoid a sweep over every instance when the entire parking row is
         // behind or beside the chase camera. Keep the archive slots intact.
-        if (batchBounds.isEmpty() || !frustum.intersectsBox(batchBounds)) {
+        const edges = draw.liveCount ? boxClipMask(batchBounds, frustum.planes) : -1;
+        if (edges < 0) {
           view.count = 0;
           view.visible = false;
           continue;
         }
+        if (!edges && !refresh && view.visible && view.count === draw.liveCount) continue;
         const target = view.instanceMatrix;
         let count = 0, first = Infinity, end = 0;
         for (let i = 0; i < source.count; i++) {
           if (bounds[i].isEmpty()) continue;
-          const plane = rejectingPlane(bounds[i], frustum.planes, rejectingPlanes[i]);
+          const plane = edges ? rejectingPlane(bounds[i], frustum.planes, rejectingPlanes[i], edges) : -1;
           rejectingPlanes[i] = plane;
           if (plane >= 0) continue;
           const from = i * 16, to = count * 16;

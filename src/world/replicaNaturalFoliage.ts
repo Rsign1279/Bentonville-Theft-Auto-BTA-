@@ -974,16 +974,24 @@ export class ReplicaNaturalFoliage {
       const dx=center.x-x,dy=center.y-y,dz=center.z-z;
       const distanceSquared=dx*dx+dy*dy+dz*dz;
       const limit=reach+radius+(cell.accepted?15:0);
-      const enabled=distanceSquared<limit*limit&&(!frustum||frustum.intersectsSphere(bounds));
+      const edgePlanes=this.compactEdgePlanes;
+      edgePlanes.length=0;
+      let enabled=distanceSquared<limit*limit;
+      if(enabled&&frustum){
+        if(viewChanged){
+          // Reuse the signed distances for both the cell and its edge plants.
+          for(const plane of frustum.planes){
+            const distance=plane.distanceToPoint(center);
+            if(distance< -radius){enabled=false;break;}
+            if(distance<radius)edgePlanes.push(plane);
+          }
+        }else enabled=frustum.intersectsSphere(bounds);
+      }
       if(this.software&&(viewChanged||cell.accepted!==enabled)){
-        // A plane outside the cell sphere also leaves every plant centre in
-        // front, so only intersecting planes can hide individual plants.
-        const edgePlanes=this.compactEdgePlanes;
-        edgePlanes.length=0;
-        if(enabled&&frustum){
+        if(!viewChanged&&enabled&&frustum){
           for(const plane of frustum.planes)if(plane.distanceToPoint(center)<radius)edgePlanes.push(plane);
         }
-        const edge=edgePlanes.length>0;
+        const edge=enabled&&edgePlanes.length>0;
         let hidden=false;
         if(edge){
           for(const plant of cell.plants){
