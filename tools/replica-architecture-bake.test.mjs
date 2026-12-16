@@ -105,6 +105,49 @@ test('the surveyed block retains its Main Street shop charts and bakes the west 
   assert.ok(glass.every(([,y,z])=>y>47.28||Math.abs(z+911)>1.1));
 });
 
+test('the Square arcade replaces its surveyed wall with arched display bays and keeps a compact far silhouette',()=>{
+  const id=2966,{key}=architectureKits.get(id);
+  const z=-1003.2;
+  const positions=[581,44.39,z, 589,44.39,z, 589,53.4,z, 581,53.4,z];
+  const target={...site,id,key,area:2218,base:44.39,top:53.4,eave:53.4,
+    rings:[[[581,z],[589,z],[589,z-12],[581,z-12],[581,z]]],door:[585,44.6,z-12],normal:[0,-1]};
+  const near=buildArchitectureGeometry(source('buildings','Facade and footing'),
+    i=>i?face:positions,indexBuildingSurvey([target]),false);
+  assert.deepEqual(near.sourceNodes,[0]);
+  assert.deepEqual(near.sourceCuts,{},'only the verified archive elevation is replaced');
+  const [cell]=near.batch.cells.values();
+  const panes=cell.surfaces.get('display-glass');
+  assert.equal(panes.position.length,24,'an arched storefront pane uses the modeled shoulders');
+  assert.ok(panes.position.every((value,index)=>index%3!==2||Math.abs(value+cell.origin[2]-z+.14)<.0001));
+  assert.ok(cell.surfaces.get('flat').position.some((value,index)=>index%3===2&&value+cell.origin[2]<z-.37),
+    'the model includes depth behind the coated glass');
+  for(const surface of cell.surfaces.values()){
+    assert.ok(surface.position.every((value,index)=>index%3!==2||value+cell.origin[2]<=z+.0001));
+  }
+  const far=buildArchitectureGeometry(source('skyline','Roof and wall tones'),
+    i=>i?face:positions,indexBuildingSurvey([target]),true).batch;
+  const [farCell]=far.cells.values();
+  assert.ok(farCell.surfaces.has('far-glass')&&!farCell.surfaces.has('display-glass'));
+  assert.equal(farCell.surfaces.get('far-glass').position.slice(0,24).length,24);
+  assert.ok(far.faces<near.batch.faces*.62);
+});
+
+test('the corridor omits ground fittings at a mapped entrance before crafting the upper panes',()=>{
+  const id=2551,{key}=architectureKits.get(id),x=553.3;
+  const positions=[x,45.08,-1017,x,45.08,-1022,x,55,-1022,x,55,-1017];
+  const target={...site,id,key,area:545,base:45.08,top:55,eave:55,
+    rings:[[[x,-1017],[x,-1022],[x-9,-1022],[x-9,-1017],[x,-1017]]],
+    door:[x,45.84,-1020],normal:[1,0],width:1.75};
+  const {batch}=buildArchitectureGeometry(source('buildings','Facade and footing'),
+    i=>i?face:positions,indexBuildingSurvey([target]),false);
+  assert.ok(batch.kitWallSites.has(id));
+  const [cell]=batch.cells.values();
+  assert.ok(!cell.surfaces.has('display-glass'));
+  assert.ok(cell.surfaces.has('glass'));
+  const vertical=cell.surfaces.get('glass').position.filter((_,i)=>i%3===1);
+  assert.ok(vertical.every(y=>y+cell.origin[1]>target.door[1]+2.63));
+});
+
 test('Crystal fringe arcades emit shoulder-cut glazing behind the exact source plane',()=>{
   const positions=[-5,40.9,0, 5,40.9,0, 5,54.6,0, -5,54.6,0];
   const northFacing=[0,2,1,0,3,2];

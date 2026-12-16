@@ -4,7 +4,7 @@
  */
 export const downtownArchitectureKits = [
   // The long elevation on the southwest corner is visible past the museum.
-  {id:2561,key:'w912478085',style:'display',relief:'iron',body:'brick',bodyColor:0x8c583f,
+  {id:2561,key:'w912478085',style:'display',relief:'iron',corridor:'shops',body:'brick',bodyColor:0x8c583f,
     trim:0xc2aa86,frames:0x354746,glassTone:0x607d83,roof:'membrane',roofColor:0x6e6962,
     floor:3.46,bay:3.55,width:.72,glass:.57,plinth:.51,lintel:.29,coping:.48,inset:.30,
     groundHeight:3.78,roofTreatment:'truss lights',roofCourts:2},
@@ -34,11 +34,11 @@ export const downtownArchitectureKits = [
     roofTreatment:'long lights'},
   // A sequence of narrow older volumes by NW A Street, with recessed shop
   // levels, differentiated upper sash and finishes and visible roof breaks.
-  {id:2551,key:'w799259120',style:'display',relief:'iron',body:'brick',bodyColor:0x8a5140,
+  {id:2551,key:'w799259120',style:'display',relief:'iron',corridor:'studio',body:'brick',bodyColor:0x8a5140,
     trim:0xc9b08c,frames:0x46504b,glassTone:0x60797d,roof:'membrane',roofColor:0x79756b,
     floor:3.20,bay:2.99,width:.71,glass:.56,plinth:.47,lintel:.22,coping:.46,inset:.28,
     groundHeight:4.01,roofTreatment:'service deck'},
-  {id:2552,key:'w799259121',style:'sash',relief:'gallery',body:'stone',bodyColor:0xa9a392,
+  {id:2552,key:'w799259121',style:'sash',relief:'gallery',corridor:'offices',body:'stone',bodyColor:0xa9a392,
     trim:0xcbc0a4,frames:0x4f5b56,glassTone:0x5c757a,roof:'standing',roofColor:0x677978,
     floor:3.22,bay:3.18,width:.70,glass:.58,plinth:.55,lintel:.20,coping:.51,inset:.31,
     roofTreatment:'long lights'},
@@ -53,9 +53,9 @@ export const downtownArchitectureKits = [
     roof:'standing',roofColor:0x667677,
     floor:3.75,bay:4.48,width:.78,glass:.49,plinth:.61,lintel:.22,coping:.38,inset:.28,
     roofTreatment:'truss lights',roofCourts:2},
-  // The south-facing cream Square elevation keeps its surveyed wall charts.
-  {id:2966,key:'MS023113010_124720',style:'display',relief:'gallery',body:'stone',bodyColor:0xb4a38a,
-    trim:0xd0c0a5,frames:0x514d41,glassTone:0x617979,roof:'membrane',roofColor:0x8a8a80,
+  // The south-facing cream Square elevation keeps its surveyed envelope.
+  {id:2966,key:'MS023113010_124720',style:'display',relief:'gallery',corridor:'arcade',body:'stone',bodyColor:0xb4a38a,
+    trim:0xd0c0a5,frames:0x514d41,glassTone:0x617979,roof:'standing',roofColor:0x72827e,
     floor:3.40,bay:3.35,width:.76,glass:.64,plinth:.53,lintel:.25,coping:.35,inset:.24,
-    roofTreatment:'service bands',roofCourts:2},
+    roofTreatment:'truss lights',roofCourts:2},
 ].map(kit=>({region:'Downtown blocks',authoredBlock:true,...kit}));

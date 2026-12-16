@@ -1,6 +1,7 @@
 import { Color, ShapeUtils, Vector2, Vector3 } from 'three';
 import { fittedArchitectureKit, kitWallFloors, ordinaryArchitectureProfile, ordinarySurveyHotel } from './replica-architectural-kits.mjs';
 import { emitMarketWall, isMarketBlockSite } from './replica-market-block.mjs';
+import { emitSquareCorridorWall, squareCorridorStyle } from './replica-square-corridor.mjs';
 
 const civic = new Set(['school','civic','bhs','bcc','west','discovery','exhibit','reading','gallery','market']);
 const facadeGroups = new Set(['buildings','infill']);
@@ -219,6 +220,12 @@ function hatch(batch,wall,plan,site,far) {
   const authored=plan.kit;
   if(authored?.market){
     emitMarketWall(batch,wall,plan,site);
+    batch.kitWallSites.add(site.id);
+    return true;
+  }
+  const corridor=squareCorridorStyle(authored,center,normal);
+  if(corridor){
+    emitSquareCorridorWall(batch,wall,plan,site,corridor);
     batch.kitWallSites.add(site.id);
     return true;
   }
@@ -690,7 +697,8 @@ export function hasAuthoredFrontage({x,y,z},normal) {
 }
 
 function keepWall(center,normal,site) {
-  return site?.protected||(!isMarketBlockSite(site)&&hasAuthoredFrontage(center,normal))||Math.abs(normal.y)>.12;
+  return site?.protected||Math.abs(normal.y)>.12||
+    (!isMarketBlockSite(site)&&!squareCorridorStyle(fittedArchitectureKit(site),center,normal)&&hasAuthoredFrontage(center,normal));
 }
 
 /** Replace complete mesh nodes in the deployed tile. No source node is marked
