@@ -74,7 +74,8 @@ const streetApparel=`
     diffuseColor.rgb = diffuseColor.rgb*(1.0-.26*yoke-.16*placket-.24*pockets)+vec3(.024,.022,.019)*yoke;
   } else if (characterStreetCut.x == 4.0 && characterRegion == 1) {
     float binding = 1.0-smoothstep(.012-edge,.015+edge,abs(garment.y-.55));
-    float pleat = cos(atan(cloth.z-.023,cloth.x)*9.0 + cloth.y*3.0);
+    float pleatX = cloth.x == 0.0 ? 1e-6 : cloth.x;
+    float pleat = cos(atan(cloth.z-.023,pleatX)*9.0 + cloth.y*3.0);
     float drape = 1.0-smoothstep(.43,.57,garment.y);
     diffuseColor.rgb *= 1.0-.27*binding + .105*pleat*drape;
   } else if (characterStreetCut.x == 1.0 && characterRegion == 1) {
