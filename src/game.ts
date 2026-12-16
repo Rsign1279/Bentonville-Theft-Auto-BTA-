@@ -2704,7 +2704,7 @@ function refreshHud(){
     }
     if(!activities.active&&skills.active){hud.objective=skills.objective;hud.target=skills.target}
     else if(!activities.active&&plan.started&&!plan.complete){hud.objective=plan.objective;hud.target=plan.site}
-    else if(!activities.active&&gear.snapshot().practice.active)hud.objective=gear.practiceCue()||hud.objective;
+    else if(!activities.active&&gear.practiceActive)hud.objective=gear.practiceCue()||hud.objective;
     else if(!activities.active&&relay.ongoing){hud.objective=relay.objective;hud.target=relay.target}
     else if(!activities.active&&phone.storyObjective)hud.objective=phone.storyObjective;
   }
@@ -2799,8 +2799,8 @@ function refreshHud(){
       ...(pursuit?{range:pursuitTuning.sightRange[wanted.stars]*vision,halfAngle:pursuitTuning.visionHalfAngle[wanted.stars]*vision}:{})}]:[];
   }):undefined;
   const inventory=gear.countsView;
-  ui.inventory(canUseGear()&&screen==='playing'&&gear.inventory.length>0,gear.inventoryCue(),inventory.medkit>0,inventory.repair>0&&!!car,inventory.pulse>0&&!car&&gear.snapshot().practice.active);
-  ui.phoneAvailable(screen==='playing'&&!wanted.stars&&!activities.interior&&!raceReturn&&!busRide&&!water.mode&&!air.mode,phone.unread,!!phone.state.incoming);
+  ui.inventory(canUseGear()&&screen==='playing'&&gear.inventory.length>0,gear.inventoryCue(),inventory.medkit>0,inventory.repair>0&&!!car,inventory.pulse>0&&!car&&gear.practiceActive);
+  ui.phoneAvailable(screen==='playing'&&!wanted.stars&&!activities.interior&&!raceReturn&&!busRide&&!water.mode&&!air.mode,phone.unread,phone.hasIncomingCall);
   ui.shopRecreationAvailable(screen==='playing'&&activities.interior==='shop');
   ui.update(hud);
 }
