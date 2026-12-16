@@ -102,6 +102,7 @@ const retailGlass = [0xbab7a4,0x8d9da1,0xa59b86,0xaaa9b1];
 const transomGlass = [0xc7b79d,0xa8b7b6,0xbcae8f,0xc2c4c2];
 const showcaseBack = [0x8c745c,0x485654,0xa7977d,0x534944];
 const tenantSigns = ['FIELD & FRAME','OZARK SUPPLY','J STREET WORKSHOP','CEDAR STUDIO'];
+const corridorTrimTarget=680;
 
 function frontageMaterial(hasSigns:boolean) {
   const material=new MeshStandardMaterial({roughness:.72,metalness:.12});
@@ -184,7 +185,7 @@ export function buildReplicaCorridorFacades(scene: Group, sources: readonly Repl
   }
   const walls=corridorWalls(registered,covered,workCourt);
   if(!walls.length)return;
-  const trim:Part[]=[],glass:Part[]=[];
+  const trim:Part[]=[],secondary:Part[]=[],glass:Part[]=[];
   const addressedBlocks=new Set<number>();
   for(const wall of walls){
     const {width,height,style,center}=wall;
@@ -196,6 +197,9 @@ export function buildReplicaCorridorFacades(scene: Group, sources: readonly Repl
     const base=-height*.5, cap=height*.5;
     const part=(x:number,y:number,z:number,w:number,h:number,d:number,tint:number,sign?:number,pitch?:number)=>trim.push({
       wall,x,y,z,width:w,height:h,depth:d,tint,sign,pitch,
+    });
+    const smallPart=(x:number,y:number,z:number,w:number,h:number,d:number,tint:number,pitch?:number)=>secondary.push({
+      wall,x,y,z,width:w,height:h,depth:d,tint,pitch,
     });
     if(style==='work-court'){
       // The hipped workshop keeps its surveyed glazing. A clear break beneath
@@ -211,7 +215,6 @@ export function buildReplicaCorridorFacades(scene: Group, sources: readonly Repl
         if(to-from<.25)return;
         const u=(from+to)*.5,w=to-from;
         part(u,base+skirtHeight*.49,.043,w,skirtHeight*.98,.107,0x967e6b);
-        part(u,base+skirtHeight*.29,.046,w,.080,.115,0xaa9277);
         part(u,base+skirtHeight,.093,w,.080,.199,0xbca991);
       };
       let from=-span;
@@ -229,7 +232,6 @@ export function buildReplicaCorridorFacades(scene: Group, sources: readonly Repl
         // Reserve the vertical leaders for actual footprint corners.
         if(point.x>1394&&point.x<1398||nearEntrance(wall,u,.40,doors))continue;
         part(u,base+height*.48,.125,.291,height*.94,.224,0x746b5e);
-        part(u,base+height*.57,.238,.091,height*.76,.099,0xa79f8b);
       }
       continue;
     }
@@ -244,12 +246,10 @@ export function buildReplicaCorridorFacades(scene: Group, sources: readonly Repl
         // The rain cover is wall-mounted above the original walk.
         part(x,cap-.227,.47,span,.092,.98,canopy,undefined,.163);
         part(x,cap-.298,.945,span,.153,.081,trimColor);
-        part(x,cap-.267,.479,span*.95,.044,.89,0x6b6454,undefined,.163);
         for(const side of [-1,1]){
-          part(x+side*span*.397,cap-.339,.278,.073,.32,.43,canopy);
-          part(x+side*span*.394,cap-.289,.439,.068,.067,.84,canopy,undefined,.163);
+          part(x+side*span*.394,cap-.312,.386,.086,.088,.73,canopy,undefined,.163);
         }
-        if(!nearEntrance(wall,x,span,doors))part(x,base+.62,.064,span,.23,.19,paint);
+        if(!nearEntrance(wall,x,span,doors))smallPart(x,base+.62,.064,span,.23,.19,paint);
       }
       continue;
     }
@@ -260,14 +260,14 @@ export function buildReplicaCorridorFacades(scene: Group, sources: readonly Repl
       part(0,shopHeight+.17,.066,width,.17,.21,trimColor);
       if(height>6.45){
         part(0,cap-.43,.119,width+.07,.13,.27,0xa49b88);
-        part(0,cap-.355,.161,width+.10,.052,.35,trimColor);
-        part(0,shopHeight+.33,.109,width,.090,.25,0x8e7c66);
+        smallPart(0,cap-.355,.161,width+.10,.052,.35,trimColor);
+        smallPart(0,shopHeight+.33,.109,width,.090,.25,0x8e7c66);
         // Buttresses mark the joints of adjoining surveyed shop houses. They
         // stay outside the glazing rows and stop at the existing shop cornice.
         for(const side of [-1,1]){
           const u=side*(width*.5-.18);
           part(u,(cap+shopHeight)*.5,.111,.36,cap-shopHeight-.63,.23,0x9e8873);
-          part(u,cap-.595,.133,.46,.21,.273,trimColor);
+          smallPart(u,cap-.595,.133,.46,.21,.273,trimColor);
         }
       }
       for(let i=0;i<bays;i++){
@@ -296,11 +296,10 @@ export function buildReplicaCorridorFacades(scene: Group, sources: readonly Repl
           const shade=[0x405951,0x54666b,0x6d5a49][(seed+Math.floor(bay/2))%3];
           part(x,cap-.518,.554,span,.101,1.14,shade,undefined,.166);
           part(x,cap-.629,1.106,span,.141,.081,shade);
-          part(x,cap-.693,1.141,span,.035,.048,0xa79c87);
+          smallPart(x,cap-.693,1.141,span,.035,.048,0xa79c87);
           for(const side of [-1,1]){
             const u=x+side*span*.427;
-            part(u,cap-.623,.406,.076,.076,.75,paint,undefined,.166);
-            part(u,cap-.757,.094,.109,.394,.188,0x817463);
+            part(u,cap-.641,.369,.087,.109,.68,paint,undefined,.166);
           }
         }
       }
@@ -311,10 +310,8 @@ export function buildReplicaCorridorFacades(scene: Group, sources: readonly Repl
           const u=-width*.5+i*pitch;
           if(nearEntrance(wall,u,.42,doors))continue;
           part(u,base+1.37,.057,.42,2.74,.164,0x917260);
-          part(u,base+.91,.123,.25,1.82,.125,0xac8973);
         }
         part(0,cap-.199,.182,width+.04,.079,.381,0xb0ac94);
-        part(0,cap-.245,.159,width,.046,.306,0x4f5c57);
       }
     }else if(kit.facade==='studio') {
       part(0,cap-.31,.087,width,.19,.21,trimColor);
@@ -356,7 +353,7 @@ export function buildReplicaCorridorFacades(scene: Group, sources: readonly Repl
           part(x,glassBottom+viewHeight*.63,.145,span*.73,viewHeight*.69,.039,0x7b7468);
           for(let slat=0;slat<5;slat++){
             const y=glassBottom+viewHeight*(.325+.127*slat);
-            part(x,y,.170,span*.72,viewHeight*.035,.021,slat%2?0x9b8a71:0x655d52);
+            smallPart(x,y,.170,span*.72,viewHeight*.035,.021,slat%2?0x9b8a71:0x655d52);
           }
         }else{
           // Small case openings across the broad shopfronts. Each display
@@ -372,7 +369,7 @@ export function buildReplicaCorridorFacades(scene: Group, sources: readonly Repl
             const hue=[0xbc9f78,0x78694f,0x73847b,0xc1ae8d][(object+suite)%4];
             part(x+span*.073*side+offset,podium+height*.5+.039,.178,w*(.112+object*.029),height,.068,hue);
           }
-          if(suite===2)part(x-span*.265,glassBottom+viewHeight*.577,.158,span*.175,viewHeight*.22,.032,0xc3b298);
+          if(suite===2)smallPart(x-span*.265,glassBottom+viewHeight*.577,.158,span*.175,viewHeight*.22,.032,0xc3b298);
         }
         glass.push({wall,x,y:glassBottom+(glassHeight-transomHeight)*.5,z:.218,
           width:span-.053,height:glassHeight-transomHeight-.025,depth:.045,tint:retailGlass[suite]});
@@ -429,6 +426,12 @@ export function buildReplicaCorridorFacades(scene: Group, sources: readonly Repl
     mesh.computeBoundingSphere();
     group.add(mesh);
   }
+  // Retain the assembled storefront, its stock and its glazing before spending
+  // the remainder on narrow drip edges and display slats across distant blocks.
+  const proximity=({wall:{center}}:Part)=>Math.min(
+    Math.hypot(center.x-1406,center.z-21),Math.hypot(center.x-1409,center.z+52));
+  secondary.sort((a,b)=>proximity(a)-proximity(b));
+  trim.push(...secondary.slice(0,Math.max(0,corridorTrimTarget-trim.length)));
   batch(trim,frontageMaterial(trim.some(part=>part.sign!==undefined)),'Corridor sills, steel awnings and masonry courses');
   if(glass.length)batch(glass,patchReplicaPaneOptics(new MeshBasicMaterial({transparent:true,depthWrite:false}),night,'retail'),
     'Modulated glass on 8th Street');
