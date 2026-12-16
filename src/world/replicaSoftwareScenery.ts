@@ -22,10 +22,13 @@ const widerProjection = (scale:number, angle:number) =>
   1 / Math.tan(Math.min(Math.PI / 2 - .001, Math.atan(1 / Math.abs(scale)) + angle));
 type Indices = Uint8Array | Uint16Array | Uint32Array;
 type RoofBackfaces = { lowestFace: number; offsets: number[] };
+type RoofSlope = { x: number; z: number };
+type ShallowRoof = { anchorX: number; anchorZ: number; slopeX: number; slopeZ: number } & RoofBackfaces;
 type ClipCell = { bounds: Box3; indices: Indices; visible: boolean; drawIndices: Indices;
-  belowRoof?: { lowestFace: number; indices: Indices } };
+  belowRoof?: { lowestFace: number; indices: Indices };
+  belowShallow?: Omit<ShallowRoof, 'offsets'> & { indices: Indices } };
 type Cell = ClipCell & { clips?: ClipCell[]; partial: boolean };
-type GeometryCell = { bounds: Box3; entries: number[]; roofBackfaces?: RoofBackfaces };
+type GeometryCell = { bounds: Box3; entries: number[]; roofBackfaces?: RoofBackfaces; shallowRoof?: ShallowRoof };
 type GeometryParent = GeometryCell & { clips?: Map<number,GeometryCell> };
 type IndexArray = Uint32ArrayConstructor | Uint16ArrayConstructor | Uint8ArrayConstructor;
 type VisibleMesh = {
@@ -48,29 +51,76 @@ function noteRoofFace(cell: GeometryCell, y: number) {
   faces.offsets.push(cell.entries.length);
 }
 
+function shallowRoofSlope(a: Vector3, b: Vector3, c: Vector3, slope: RoofSlope) {
+  const bx = b.x - a.x, by = b.y - a.y, bz = b.z - a.z;
+  const cx = c.x - a.x, cy = c.y - a.y, cz = c.z - a.z;
+  const y = bz * cx - bx * cz;
+  if (y <= 0) return false;
+  slope.x = (by * cz - bz * cy) / y;
+  slope.z = (bx * cy - by * cx) / y;
+  // Roof transitions, steep pitches and near-vertical panels keep their indices.
+  return Math.abs(slope.x) + Math.abs(slope.z) <= .028;
+}
+
+function noteShallowRoof(cell: GeometryCell, a: Vector3, slope: RoofSlope, anchorX: number, anchorZ: number) {
+  if (slope.x === 0 && slope.z === 0) {
+    noteRoofFace(cell, a.y);
+    return;
+  }
+  const proof = cell.shallowRoof ??= { anchorX, anchorZ, lowestFace: Infinity, slopeX: 0, slopeZ: 0, offsets: [] };
+  const atAnchor = a.y - slope.x * (anchorX - a.x) - slope.z * (anchorZ - a.z);
+  proof.lowestFace = Math.min(proof.lowestFace, atAnchor);
+  proof.slopeX = Math.max(proof.slopeX, Math.abs(slope.x));
+  proof.slopeZ = Math.max(proof.slopeZ, Math.abs(slope.z));
+  proof.offsets.push(cell.entries.length);
+}
+
+function omitTriangles(indices: Indices, offsets: number[], Index: IndexArray) {
+  const retained = new Index(indices.length - 3 * offsets.length);
+  let read = 0, write = 0;
+  for (const offset of offsets) {
+    if (offset > read) {
+      retained.set(indices.subarray(read, offset), write);
+      write += offset - read;
+    }
+    read = offset + 3;
+  }
+  retained.set(indices.subarray(read), write);
+  return retained;
+}
+
 function clipCell(cell: GeometryCell, padding: number, Index: IndexArray): ClipCell {
   const indices = new Index(cell.entries);
   const result: ClipCell = { bounds: cell.bounds.expandByScalar(padding), indices, drawIndices: indices, visible: true };
   const faces = cell.roofBackfaces;
   if (faces) {
-    const retained = new Index(indices.length - 3 * faces.offsets.length);
-    let read = 0, write = 0;
-    for (const offset of faces.offsets) {
-      if (offset > read) {
-        retained.set(indices.subarray(read, offset), write);
-        write += offset - read;
-      }
-      read = offset + 3;
-    }
-    retained.set(indices.subarray(read), write);
-    result.belowRoof = { lowestFace: faces.lowestFace, indices: retained };
+    result.belowRoof = { lowestFace: faces.lowestFace, indices: omitTriangles(indices, faces.offsets, Index) };
+  }
+  if (cell.shallowRoof) {
+    const { offsets, lowestFace, ...proof } = cell.shallowRoof;
+    const all = faces ? [...faces.offsets, ...offsets].sort((a, b) => a - b) : offsets;
+    result.belowShallow = { ...proof, lowestFace: Math.min(lowestFace, faces?.lowestFace ?? Infinity),
+      indices: omitTriangles(indices, all, Index) };
   }
   return result;
 }
 
-function updateRoofIndices(cell: ClipCell, highestEye: number) {
-  if (!cell.belowRoof) return false;
-  const indices = highestEye < cell.belowRoof.lowestFace ? cell.belowRoof.indices : cell.indices;
+function updateRoofIndices(cell: ClipCell, eye: Vector3 | null) {
+  if (!cell.belowRoof && !cell.belowShallow) return false;
+  let indices = cell.indices;
+  if (eye) {
+    const highestEye = eye.y + reuseTravel;
+    const shallow = cell.belowShallow;
+    // Bound the highest signed plane distance across the whole cached eye
+    // volume. The small slack also covers world-coordinate float rounding.
+    if (shallow && highestEye + .025 +
+        shallow.slopeX * (Math.abs(eye.x - shallow.anchorX) + reuseTravel) +
+        shallow.slopeZ * (Math.abs(eye.z - shallow.anchorZ) + reuseTravel) < shallow.lowestFace) {
+      indices = shallow.indices;
+    } else if (cell.belowRoof && highestEye < cell.belowRoof.lowestFace) {
+      indices = cell.belowRoof.indices;
+    }
+  }
   if (indices === cell.drawIndices) return false;
   cell.drawIndices = indices;
   return true;
@@ -105,20 +155,22 @@ export class ReplicaSoftwareScenery {
     if (includeViewport) this.viewportPrepared.add(scene);
   }
 
-  prepareViewport(scene: Group) {
+  prepareViewport(scene: Group, terrainOnly = false) {
     if (this.viewportPrepared.has(scene)) return;
     this.viewportPrepared.add(scene);
-    const viewport = this.partition(scene, false, true);
+    const viewport = this.partition(scene, false, true, terrainOnly);
     this.tiles.set(scene, [...this.tiles.get(scene) ?? [], ...viewport]);
   }
 
-  private partition(scene: Group, includeScenery: boolean, includeViewport: boolean) {
+  private partition(scene: Group, includeScenery: boolean, includeViewport: boolean, terrainOnly = false) {
     scene.updateMatrixWorld(true);
     const prepared: VisibleMesh[] = [];
     const viewportSources = new Set<BufferGeometry>();
     const pointA = new Vector3(), pointB = new Vector3(), pointC = new Vector3();
+    const slope: RoofSlope = { x: 0, z: 0 };
     scene.traverse(node => {
       if (!(node instanceof Mesh) || node instanceof InstancedMesh || !node.visible || retainedGroups.has(node.userData.group)) return;
+      if (terrainOnly && node.userData.group !== 'terrain') return;
       const viewportOnly=viewportGroups.has(node.userData.group);
       if (viewportOnly ? !includeViewport : !includeScenery) return;
       const source: BufferGeometry = node.geometry;
@@ -150,9 +202,8 @@ export class ReplicaSoftwareScenery {
         const key = `${x}_${z}`;
         const cell:GeometryParent = cells.get(key) ?? { bounds: new Box3(), entries: [] };
         cell.bounds.expandByPoint(pointA).expandByPoint(pointB).expandByPoint(pointC);
-        const roofBackface=roof&&pointA.y===pointB.y&&pointA.y===pointC.y&&
-          (pointB.z-pointA.z)*(pointC.x-pointA.x)>(pointB.x-pointA.x)*(pointC.z-pointA.z);
-        if(roofBackface)noteRoofFace(cell,pointA.y);
+        const roofBackface=roof&&shallowRoofSlope(pointA,pointB,pointC,slope);
+        if(roofBackface)noteShallowRoof(cell,pointA,slope,(x+.5)*cellWidth,(z+.5)*cellWidth);
         cell.entries.push(a, b, c);
         if(clipOpaque){
           const localX=Math.floor(sumX/(3*clipCellWidth))-clipSubdivisions*x;
@@ -161,7 +212,8 @@ export class ReplicaSoftwareScenery {
           const clips=cell.clips??=new Map();
           const clip=clips.get(quadrant)??{bounds:new Box3(),entries:[]};
           clip.bounds.expandByPoint(pointA).expandByPoint(pointB).expandByPoint(pointC);
-          if(roofBackface)noteRoofFace(clip,pointA.y);
+          if(roofBackface)noteShallowRoof(clip,pointA,slope,
+            x*cellWidth+(localX+.5)*clipCellWidth,z*cellWidth+(localZ+.5)*clipCellWidth);
           clip.entries.push(a,b,c);
           clips.set(quadrant,clip);
         }
@@ -184,7 +236,7 @@ export class ReplicaSoftwareScenery {
       if (viewportOnly) viewportSources.add(source);
       prepared.push({mesh:node,cells:cellBuffers,index,sourceOrder:viewportOnly?indices:undefined,
         drawIndices,packed:[],nextPacked:[],landmark,
-        ...(roof&&cellBuffers.some(cell=>cell.belowRoof)?{staticRoof:{material,transform:node.matrixWorld.clone()}}:{})});
+        ...(roof&&cellBuffers.some(cell=>cell.belowRoof||cell.belowShallow)?{staticRoof:{material,transform:node.matrixWorld.clone()}}:{})});
     });
     if (viewportSources.size) {
       // A tile entering Low from High can already have GPU buffers for the
@@ -252,10 +304,10 @@ export class ReplicaSoftwareScenery {
         }
         const view=compactLow?this.guardedFrustum:this.frustum;
         // The indices may be reused for the next 1.25 m of chase movement.
-        // A flat upward face stays back-facing throughout that eye volume.
-        const highestEye=compactLow&&camera instanceof PerspectiveCamera&&staticRoof&&
+        // A proven upward face stays back-facing throughout that eye volume.
+        const roofEye=compactLow&&camera instanceof PerspectiveCamera&&staticRoof&&
           mesh.material===staticRoof.material&&staticRoof.material.side===FrontSide&&!staticRoof.material.displacementMap&&
-          mesh.matrixWorld.equals(staticRoof.transform)?current[13]+reuseTravel:Infinity;
+          mesh.matrixWorld.equals(staticRoof.transform)?this.cameraPoint:null;
         let changed = clipModeChanged;
         let count = 0;
         for (const cell of cells) {
@@ -285,12 +337,12 @@ export class ReplicaSoftwareScenery {
               changed ||= clip.visible!==inView;
               clip.visible=inView;
               if(inView){
-                if(clip.belowRoof&&updateRoofIndices(clip,highestEye))changed=true;
+                if(staticRoof&&updateRoofIndices(clip,roofEye))changed=true;
                 count+=clip.drawIndices.length;
               }
             }
           } else {
-            if(cell.belowRoof&&updateRoofIndices(cell,highestEye))changed=true;
+            if(staticRoof&&updateRoofIndices(cell,roofEye))changed=true;
             count+=cell.drawIndices.length;
           }
         }

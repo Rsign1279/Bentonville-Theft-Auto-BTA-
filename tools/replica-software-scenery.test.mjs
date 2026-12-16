@@ -264,6 +264,34 @@ test('software Low clips wide opaque surface batches without shortening draw dis
   assert.deepEqual(Array.from(mesh.geometry.index.array), indices);
 });
 
+test('far software tiles compact only terrain and restore it when leaving street view', () => {
+  const tile = new Group();
+  const terrain = broadSurface('terrain');
+  const untouched = ['skyline', 'water', 'markings'].map(group => broadSurface(group));
+  const originalGeometry = untouched.map(mesh => mesh.geometry);
+  const originalIndices = terrain.geometry.index.array.slice();
+  tile.add(terrain, ...untouched);
+  const scenery = new ReplicaSoftwareScenery();
+  const camera = new PerspectiveCamera(55, 1, .07, 2400);
+  camera.position.y = 3;
+  const tiles = [tile];
+
+  scenery.prepareViewport(tile, true);
+  scenery.update(camera, tiles, 180, true);
+  assert.equal(terrain.geometry.drawRange.count, 240);
+  assert.deepEqual(terrain.geometry.index.array.slice(0, 240), originalIndices.slice(0, 240));
+
+  camera.rotation.y = Math.PI;
+  scenery.update(camera, tiles, 180, true);
+  assert.equal(terrain.geometry.drawRange.count, 240);
+  assert.deepEqual(terrain.geometry.index.array.slice(0, 240), originalIndices.slice(-240));
+
+  scenery.update(camera, tiles, 180, false, true);
+  assert.equal(terrain.geometry.drawRange.count, Infinity);
+  assert.deepEqual(terrain.geometry.index.array, originalIndices);
+  assert.deepEqual(untouched.map(mesh => mesh.geometry), originalGeometry);
+});
+
 test('turning at a loaded tile uploads only the changing tail of its visible indices', () => {
   const tile = new Group(), mesh = broadSurface('markings'), scenery = new ReplicaSoftwareScenery();
   const position = mesh.geometry.getAttribute('position');
@@ -486,6 +514,32 @@ test('roof backface compaction leaves mirrored, deformed, two-sided and orthogra
     assert.ok(drawnIndices(roof).length >= 720,mode);
     assert.deepEqual(drawnIndices(roof).slice(0,720),original.slice(0,720),mode);
   }
+});
+
+test('shallow roof faces are culled only below their slopes over the cached eye volume', () => {
+  const tile = new Group(), roof = landmarkRoof(), scenery = new ReplicaSoftwareScenery();
+  const position = roof.geometry.getAttribute('position');
+  position.setY(8, 5.02);
+  tile.add(roof);
+  const camera = new PerspectiveCamera(55, 1, .07, 2400), tiles = [tile];
+  const original = Array.from(roof.geometry.index.array);
+  scenery.prepare(tile);
+
+  camera.position.y = 2;
+  scenery.update(camera, tiles, 180, true);
+  assert.deepEqual(drawnIndices(roof), original.slice(240, 480));
+  camera.position.y = 3.2;
+  scenery.update(camera, tiles, 180, true);
+  assert.deepEqual(drawnIndices(roof), original.slice(240, 480));
+
+  camera.position.y = 3.5;
+  scenery.update(camera, tiles, 180, true);
+  assert.deepEqual(drawnIndices(roof), original.slice(240, 720));
+  camera.position.y = 5.5;
+  scenery.update(camera, tiles, 180, true);
+  assert.deepEqual(drawnIndices(roof), original.slice(0, 720));
+  scenery.update(camera, tiles, 180, false, true);
+  assert.deepEqual(drawnIndices(roof), original);
 });
 
 test('small chase-camera lens changes fit the existing guard and depth changes invalidate it', t => {

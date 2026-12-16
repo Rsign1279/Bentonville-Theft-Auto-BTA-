@@ -60,6 +60,7 @@ export class ReplicaWorld {
   private modelVersion = -1;
   private shadowsEnabled = false;
   private models: Group[] = [];
+  private sceneryModels: Group[] = [];
   private focus: Focus | null = null;
   private failures = 0;
   private retryAfter = 0;
@@ -126,6 +127,8 @@ export class ReplicaWorld {
             this.flatDraws?.prepare(scene);
             this.parkedDraws?.prepare(scene);
           }
+        } else if (this.fastSoftware) {
+          this.scenery?.prepareViewport(scene, true);
         }
         if (this.fastSoftware) prepareReplicaSoftwareMaterials(scene,lod);
         return roof;
@@ -292,10 +295,12 @@ export class ReplicaWorld {
       if(lod==='near'&&detailChanged)setReplicaBuildingDetail(scene,detailed);
       if(lod==='near'&&detailChanged)setReplicaCrystalDetail(scene,!this.scenery||detailed);
       if(lod==='far'&&detailChanged)setReplicaFarBuildingDetail(scene,detailed);
-      if(lod==='near'&&lightChanged&&fast){
-        this.scenery?.prepareViewport(scene);
-        this.flatDraws?.prepare(scene);
-        this.parkedDraws?.prepare(scene);
+      if(lightChanged&&fast){
+        this.scenery?.prepareViewport(scene,lod==='far');
+        if(lod==='near'){
+          this.flatDraws?.prepare(scene);
+          this.parkedDraws?.prepare(scene);
+        }
       }
       if(lightChanged)prepareReplicaSoftwareMaterials(scene,lod,fast);
       if(lod==='near'&&detailChanged)showReplicaRoofDetail(scene,detailed);
@@ -324,9 +329,10 @@ export class ReplicaWorld {
       if (this.modelVersion !== this.stream.tileVersion) {
         this.modelVersion = this.stream.tileVersion;
         this.models = [...this.stream.tiles.values()].filter(tile=>tile.lod==='near').map(tile => tile.scene);
+        this.sceneryModels = Array.from(this.stream.tiles.values(), tile => tile.scene);
       }
       const compact = this.fastSoftware && !airReach && !this.shadowsEnabled;
-      this.scenery.update(camera, this.models, reach, compact, !!airReach&&tier>=2);
+      this.scenery.update(camera, this.sceneryModels, reach, compact, !!airReach&&tier>=2);
       this.flatDraws?.update(this.models, this.forestFrustum, compact);
       this.parkedDraws?.update(this.models, this.forestFrustum, compact);
     }
@@ -353,6 +359,7 @@ export class ReplicaWorld {
     this.stream?.dispose();
     this.stream = null;
     this.models = [];
+    this.sceneryModels = [];
     this.groundMaterials.dispose();
     this.waterOptics.dispose();
     this.residentialPaving?.dispose();
