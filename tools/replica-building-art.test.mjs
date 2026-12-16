@@ -762,6 +762,8 @@ test('8th Street frontage kits fit surveyed walls and keep lettering and coated 
   const fitted=buildReplicaCorridorFacades(tile,walls,[{point:[1410,44,24],width:1.4}],undefined,night);
   assert.equal(fitted.children.length,2,'existing trim and glass draw budget');
   const [trim,glass]=fitted.children;
+  assert.equal(glass.material.transparent,true,'daylight glazing reveals the built display behind it');
+  assert.equal(glass.material.depthWrite,false,'glazing leaves the fitted wall and displays in the depth buffer');
   assert.equal(trim.material.map.isCanvasTexture,true);
   assert.equal(tenantText.length,4);
   const signs=trim.geometry.getAttribute('tenantSign');
@@ -783,6 +785,10 @@ test('8th Street frontage kits fit surveyed walls and keep lettering and coated 
   assert.ok(shops.length>2&&studios.length>shops.length&&service.length<studios.length);
   assert.ok(Math.max(...shops.map(({size:[w]})=>w))>4);
   assert.ok(studios.every(({size:[w]})=>w<2.25));
+  const shopDisplay=frames.filter(({position:[x,,z]})=>x<1423&&24-z>.172&&24-z<.179);
+  assert.ok(shopDisplay.length>4,'mapped shop windows have shelves and stock inside the reveal');
+  assert.ok(shopDisplay.every(({position:[,,z],size:[,,depth]})=>24-z+depth/2<.241),
+    'display stock stays behind the main glass surface');
   assert.equal(glass.geometry.getAttribute('position').count,4,'one front-facing plane per pane');
   assert.ok(panes.every(({position:[x,,z]})=>{
     const wallFace=x<1423?24:x<1463?49:44;

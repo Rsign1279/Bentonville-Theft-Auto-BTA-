@@ -27,7 +27,7 @@ export function patchReplicaPaneOptics<T extends MeshBasicMaterial | MeshStandar
 ) {
   const showDisplay=finish==='display';
   const retailCoating=finish==='retail';
-  material.customProgramCacheKey=()=>`replica-${finish}-glass-v15`;
+  material.customProgramCacheKey=()=>`replica-${finish}-glass-${retailCoating?'v16':'v15'}`;
   material.onBeforeCompile=shader=>{
     const varyings=`varying vec2 replicaPaneUV;
       varying vec3 replicaWindowWorld;
@@ -96,8 +96,10 @@ export function patchReplicaPaneOptics<T extends MeshBasicMaterial | MeshStandar
           float lamp=rear*step(.70,choice)*smoothstep(.30,.78,room.y);
           interior+=vec3(.41,.24,.096)*lamp*replicaJoineryNight;
           float leafTint=mix(.89,1.1,choice);
-          vec3 coating=${retailCoating?'mix(vec3(.53,.87,1.2),sqrt(max(diffuseColor.rgb,vec3(0.0)))*1.42,.45)':'vec3(.76,.95,1.12)'};
-          vec3 roomGlass=mix(interior,mirror*leafTint,reflection);
+          vec3 coating=${retailCoating?'mix(vec3(.97,.97,.93),sqrt(max(diffuseColor.rgb,vec3(0.0)))*1.16,.58)':'vec3(.76,.95,1.12)'};
+          ${retailCoating?`mirror=mix(vec3(dot(mirror,vec3(.2126,.7152,.0722))),mirror,.35);
+            diffuseColor.a=mix(.16,.57,graze)+.12*gasket;`:''}
+          vec3 roomGlass=mix(interior,mirror*leafTint,${retailCoating?'min(.58,reflection)':'reflection'});
           diffuseColor.rgb=roomGlass*coating*frameShadow*(1.0-.48*gasket);`}`);
     if(showDisplay)shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
       outgoingLight=mix(mirror*.76,outgoingLight,.15);

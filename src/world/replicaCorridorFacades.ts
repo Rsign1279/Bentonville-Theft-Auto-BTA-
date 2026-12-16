@@ -95,8 +95,9 @@ function nearEntrance(wall: Wall, at: number, width: number, doors: readonly Doo
 }
 
 const shopPaint = [0x3f5055,0x6b4336,0x4d5648,0x4a4940];
-const retailGlass = [0x799fa9,0x6e97af,0x7ca194,0x8cabc2];
-const transomGlass = [0xadc6ba,0x9abec9,0xbcb297,0xb8b9cf];
+const retailGlass = [0xbab7a4,0x8d9da1,0xa59b86,0xaaa9b1];
+const transomGlass = [0xc7b79d,0xa8b7b6,0xbcae8f,0xc2c4c2];
+const showcaseBack = [0x8c745c,0x485654,0xa7977d,0x534944];
 const tenantSigns = ['FIELD & FRAME','OZARK SUPPLY','J STREET WORKSHOP','CEDAR STUDIO'];
 
 function frontageMaterial(hasSigns:boolean) {
@@ -163,8 +164,8 @@ function workshopKit({x,z}:Vector3) {
   return frontageKits.service;
 }
 
-/** One trim and one glazing draw per affected tile. Wide metal bays are
- * opaque-backed while older brick fronts keep the existing fitted windows. */
+/** One trim and one glazing draw per affected tile. The surveyed metal bays
+ * borrow the deep frame for visible furnishings; brick fronts keep their fitted windows. */
 export function buildReplicaCorridorFacades(scene: Group, sources: readonly ReplicaFacadeSource[], doors: readonly Door[],
   covered?:ReplicaShellCharts, night={value:0}) {
   const registered=sources.map(source=>source.mesh);
@@ -258,14 +259,45 @@ export function buildReplicaCorridorFacades(scene: Group, sources: readonly Repl
       const serviceBay=kit.facade==='service'&&i%3!==2;
       const centerY=(glassBottom+glassTop)*.5;
       const suite=(seed+i)%4;
-      part(x,centerY,.096,span+.18,glassHeight+.12,.21,serviceBay?paint:0x303b3a);
       if(serviceBay) {
+        part(x,centerY,.096,span+.18,glassHeight+.12,.21,paint);
         for(let panel=0;panel<5;panel++){
           const center=glassBottom+(panel+.5)*glassHeight/5;
           part(x,center,.201,span-.07,glassHeight/5-.025,.068,panel%2?0x786859:0x827463);
         }
       }else{
         const transomHeight=Math.min(.43,glassHeight*.24);
+        const viewTop=glassTop-transomHeight;
+        const viewHeight=viewTop-glassBottom;
+        // Dark lining at the jambs and a separate rear face keep the shadow
+        // cavity readable behind the glass, especially from across the road.
+        part(x,centerY,.051,span+.18,glassHeight+.12,.09,0x343c38);
+        part(x,glassBottom+viewHeight*.49,.108,span*.91,viewHeight*.98,.021,showcaseBack[suite]);
+        for(const side of [-1,1])part(x+span*side*.43,glassBottom+viewHeight*.45,.149,span*.061,viewHeight*.86,.08,0x48453a);
+        part(x,glassTop-transomHeight*.49,.128,span*.87,transomHeight*.88,.043,suite%2?0x827b6f:0x9d886a);
+        if(suite===3){
+          // Closed studio, with the inside screen stopping short of both jambs.
+          part(x,glassBottom+viewHeight*.63,.145,span*.73,viewHeight*.69,.039,0x7b7468);
+          for(let slat=0;slat<5;slat++){
+            const y=glassBottom+viewHeight*(.325+.127*slat);
+            part(x,y,.170,span*.72,viewHeight*.035,.021,slat%2?0x9b8a71:0x655d52);
+          }
+        }else{
+          // Small case openings across the broad shopfronts. Each display
+          // has a different arrangement, and the sill stays clear of the door.
+          const side=suite===1?-1:1;
+          const podium=glassBottom+viewHeight*(suite===2?.29:.21);
+          const w=span*(suite===1?.55:.65);
+          part(x+span*.073*side,podium,.173,w,.082,.125,suite===1?0xa58d6e:0x8d6d50);
+          part(x+span*.073*side,glassBottom+(podium-glassBottom)*.43,.138,w*.93,(podium-glassBottom)*.83,.048,0x594b42);
+          for(let object=0;object<3;object++){
+            const height=viewHeight*(.12+(object+suite)%3*.069);
+            const offset=(object-1)*w*.282*side;
+            const hue=[0xbc9f78,0x78694f,0x73847b,0xc1ae8d][(object+suite)%4];
+            part(x+span*.073*side+offset,podium+height*.5+.039,.178,w*(.112+object*.029),height,.068,hue);
+          }
+          if(suite===2)part(x-span*.265,glassBottom+viewHeight*.577,.158,span*.175,viewHeight*.22,.032,0xc3b298);
+        }
         glass.push({wall,x,y:glassBottom+(glassHeight-transomHeight)*.5,z:.218,
           width:span-.053,height:glassHeight-transomHeight-.025,depth:.045,tint:retailGlass[suite]});
         glass.push({wall,x,y:glassTop-transomHeight*.5,z:.222,
@@ -321,7 +353,7 @@ export function buildReplicaCorridorFacades(scene: Group, sources: readonly Repl
     group.add(mesh);
   }
   batch(trim,frontageMaterial(trim.some(part=>part.sign!==undefined)),'Corridor sills, steel awnings and masonry courses');
-  if(glass.length)batch(glass,patchReplicaPaneOptics(new MeshBasicMaterial(),night,'retail'),
+  if(glass.length)batch(glass,patchReplicaPaneOptics(new MeshBasicMaterial({transparent:true,depthWrite:false}),night,'retail'),
     'Modulated glass on 8th Street');
   return group;
 }
