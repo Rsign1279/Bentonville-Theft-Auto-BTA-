@@ -364,6 +364,11 @@ The independent downtown layer rebuild uses the tracked OpenStreetMap snapshot, 
 
 - BTA 6ix contributors authored the six West Main storefront, eave and roof designs as procedural kits. The additions are dedicated to CC0 1.0. Building placement follows the existing survey data. The new near and far bakes reuse the published texture atlas and add no new images. [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) · [Replica data sources](docs/REPLICA-DATA-SOURCES.md)
 
+
+### Replica realism pass 25
+
+- BTA 6ix contributors authored the lot-boundary, curb, pasture and airfield-shoulder variation, the walker clothing palette and the fourteen northwest house designs as procedural additions. They are dedicated to CC0 1.0. Building placement follows the existing survey data and the rebuilt tile reuses the published texture atlas, adding no new images. [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) · [Replica data sources](docs/REPLICA-DATA-SOURCES.md)
+
 ### Replica vehicle theft
 
 - BTA 6ix contributors created the window-fragment geometry, cabin hatch details, and procedural window audio. The existing replica vehicles, mobility artwork, actor rigs, and survey data retain their published terms. [Vehicle licenses](public/vehicles/LICENSES.md) · [Character licenses](public/characters/LICENSES.md) · [Replica source ledger](docs/REPLICA-DATA-SOURCES.md)

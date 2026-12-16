@@ -337,3 +337,8 @@ The artwork depicts ordinary storefront displays, paving, residential vegetation
 ## Replica realism pass 24
 
 The artwork depicts ordinary storefronts, eaves, roofs and rooftop service courts on six commercial buildings. All new geometry is an original procedure based on the existing credited site data and adds no images. The established Teen-rated gameplay rules, protected venues, collision, invitation-only lobbies and preset communications continue to apply. [Asset credits](CREDITS.md#replica-realism-pass-24)
+
+
+## Replica realism pass 25
+
+Pass 25 adds only baked, procedural variation: per-side lot boundaries (shaded edge, hedge, open rail or none), curb bands on mapped parking, pasture, cured-grass and airfield-shoulder colour in the baked terrain map, a wider everyday walker clothing palette, and fourteen further house designs. It adds no images, people, text, products, brands or story content. The established Teen-rated gameplay rules, protected venues, collision, invitation-only lobbies and preset communications continue to apply. [Asset credits](CREDITS.md#replica-realism-pass-25)
