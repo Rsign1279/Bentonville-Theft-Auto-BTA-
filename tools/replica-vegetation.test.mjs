@@ -704,6 +704,43 @@ test('close crowns use modeled curved blades and forked wood at a bounded street
   atlas.dispose();
 });
 
+test('small modeled blades preserve the Pass 16 street crown and its triangle count',()=>{
+  const previous=[
+    [[7112,.1655,[6526,6422,6641,7205,7800,13336]],[35888,.0819,[6849,7105,7274,7338,8106,14935]]],
+    [[7084,.1488,[5706,5792,5812,5834,6067,10231]],[35860,.0750,[6029,6182,6078,6264,6418,11238]]],
+    [[7112,.1489,[5137,5471,5661,6220,6122,11396]],[35888,.0781,[5375,5656,5679,6564,6013,12494]]],
+    [[7088,.1049,[4224,4458,4023,4097,4050,6348]],[35288,.0517,[4526,4827,4344,4367,4509,7015]]],
+    [[6552,.1184,[4004,4039,4073,4610,4622,8487]],[32496,.0583,[4157,4462,4330,4664,4666,9506]]],
+  ];
+  const views=[[0,0],[.32,.15],[Math.PI/3,0],[Math.PI*2/3,-.2],[Math.PI*5/6,.23],[Math.PI/5,Math.PI/2]];
+  const atlas=replicaOpenTreeAtlas(), from=new Vector3(),to=new Vector3();
+  for(const [species,label] of treeSpecies.entries())for(const level of [0,1]){
+    const [triangles,span,coverage]=previous[species][level];
+    const model=woodlandCloseGeometry(species,Boolean(level));
+    assert.equal(model.index.count/3,triangles,label);
+    const {position,treeSheet}=model.attributes, diameters=[];
+    for(let i=0;i<position.count;i++){
+      if(treeSheet.getX(i)!==4)continue;
+      let widest=0;
+      for(let a=i;a<i+4;a++){
+        assert.equal(treeSheet.getX(a),4,'a folded blade has four vertices');
+        from.fromBufferAttribute(position,a);
+        for(let b=a+1;b<i+4;b++)widest=Math.max(widest,from.distanceTo(to.fromBufferAttribute(position,b)));
+      }
+      diameters.push(widest);
+      i+=3;
+    }
+    diameters.sort((a,b)=>a-b);
+    assert.ok(diameters[Math.floor(diameters.length*.95)]<=span*.74,`${label} has smaller individual leaves`);
+    for(const [view,[azimuth,elevation]] of views.entries()){
+      const pixels=projectedLeafPixels(model,atlas.image,azimuth,elevation,.31);
+      assert.ok(pixels>=coverage[view]*.97,`${label} retains the street crown (${pixels} vs ${coverage[view]})`);
+    }
+    model.dispose();
+  }
+  atlas.dispose();
+});
+
 test('software tree profiles allocate close geometry on a surveyed street and release it on Low',()=>{
   const locations=Array.from({length:10},(_,i)=>[i*2,40,8]);
   const {scene}=grove('Forest white oak',locations);

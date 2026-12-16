@@ -84,34 +84,41 @@ class TreeGeometry {
     this.colors?.push(color?.r ?? 1, color?.g ?? 1, color?.b ?? 1);
   }
 
+  leafSprig(origin: Vector3, forward: Vector3, length: number, width: number, curl: number, tint: Color, species: number) {
+    const side = new Vector3().crossVectors(vertical, forward).normalize();
+    const face = new Vector3().crossVectors(forward, side).normalize();
+    const fan = curl < 0 ? -1 : 1;
+    const primary = forward.clone().addScaledVector(side, fan * .19).addScaledVector(face, .24 + curl * .48).normalize();
+    const secondary = forward.clone().addScaledVector(side, -fan * .89).addScaledVector(face, -.38 + curl * .51).normalize();
+    const terminal = forward.clone().addScaledVector(side, fan * .75).addScaledVector(face, -.29 - curl * .41).normalize();
+    const joint = origin.clone().addScaledVector(forward, length * .21);
+    this.leaf(origin, primary, length * .78, width * .66, curl, tint, species);
+    this.leaf(joint, secondary, length * .67, width * .64, curl * -.81, tint.clone().multiplyScalar(.88), species);
+    this.leaf(joint, terminal, length * .65, width * .63, curl * 1.16, tint.clone().multiplyScalar(.96), species);
+  }
+
   leaf(origin: Vector3, forward: Vector3, length: number, width: number, curl: number, tint: Color, species: number) {
     const side = new Vector3().crossVectors(vertical, forward).normalize();
     const face = new Vector3().crossVectors(forward, side).normalize();
-    // The midrib rises above the margins; the two asymmetric shoulders
-    // bend independently and catch light as the branch moves.
-    const broad = species <= 2;
-    const shoulder = species === 2 ? .61 : species === 1 ? .44 : .49;
+    // Two faces meet along the raised central rib. Three staggered blades
+    // fit into the same six triangles as the original broad fan.
+    const shoulder = species === 2 ? .47 : species === 1 ? .35 : .41;
     const edge = [
       [0, 0, 0],
-      [.27, .69, -.12],
-      [shoulder, 1, -.21],
-      [1, .04, curl],
-      [shoulder + .05, -.86, -.25],
-      [.23, -.58, -.14],
+      [shoulder, 1, -.23],
+      [1, .02, curl * .29 + .21],
+      [shoulder + .10, -.86, -.29],
     ];
-    const lift = broad ? .33 : .21;
-    const center = origin.clone().addScaledVector(forward, length * .51).addScaledVector(face, width * lift);
     const start = this.positions.length / 3;
-    this.vertex(center.x, center.y, center.z, face.x, face.y, face.z, 0, 0, .76, 4, tint);
     for (let i = 0; i < edge.length; i++) {
       const [along, across, bend] = edge[i];
       const p = origin.clone().addScaledVector(forward, along * length)
         .addScaledVector(side, across * width).addScaledVector(face, bend * width);
       const n = face.clone().addScaledVector(side, across * .26).addScaledVector(forward, (along - .53) * -.24).normalize();
-      const tone = tint.clone().multiplyScalar(i === 0 ? .81 : i === 3 ? 1.10 : .94);
+      const tone = tint.clone().multiplyScalar(i === 0 ? .82 : i === 2 ? 1.07 : .96);
       this.vertex(p.x, p.y, p.z, n.x, n.y, n.z, 0, 0, .76 + along * .21, 4, tone);
-      this.indices.push(start, start + 1 + (i + 1) % edge.length, start + 1 + i);
     }
+    this.indices.push(start, start + 3, start + 2, start, start + 2, start + 1);
   }
 
   spray(x: number, y: number, z: number, width: number, height: number, azimuth: number, pitch: number,
@@ -252,7 +259,7 @@ function appendLeafTuft(geometry: TreeGeometry, origin: Vector3, direction: Vect
     const start = origin.clone().addScaledVector(direction,length*(.03+.14*leaf))
       .addScaledVector(side,width*turn).addScaledVector(up,width*(rng()-.5)*.48);
     const tint = color.clone().multiplyScalar(.76+.26*rng());
-    geometry.leaf(start,heading,length*(.43+.11*rng()),width*(.50+.10*rng()),(rng()-.55)*.78,tint,species);
+    geometry.leafSprig(start,heading,length*(.43+.11*rng()),width*(.50+.10*rng()),(rng()-.55)*.78,tint,species);
   }
 }
 
@@ -284,12 +291,12 @@ function appendModeledTwigs(geometry: TreeGeometry, elbow:Vector3, tip:Vector3, 
         const direction = new Vector3(Math.cos(theta),(rng()-.57)*1.18+drift,Math.sin(theta)).normalize();
         const length = radius*(evergreen?.27+.29*rng():.36+.30*rng())*(1-.29*progress);
         const width = length*(evergreen ? .19+.17*rng() : species===2 ? .39+.19*rng() : .32+.18*rng());
-        const shade = .70 + rng()*.50 + .19*progress;
+        const shade = .76 + rng()*.39 + .18*progress;
         const leafColor = color.clone().multiplyScalar(shade);
         leafColor.g *= .94 + rng()*.15;
         const curl = (rng()-.55)*.71;
         if(fine) appendLeafTuft(geometry,stalk,direction,length,width,leafColor,species,fine);
-        else geometry.leaf(stalk,direction,length,width,curl,leafColor,species);
+        else geometry.leafSprig(stalk,direction,length,width,curl,leafColor,species);
       }
     }
   }
@@ -310,7 +317,14 @@ function fillInnerCrown(geometry: TreeGeometry, tip: Vector3, radius: number, de
     const x = tip.x*.94+Math.cos(angle)*offset, z = tip.z*.94+Math.sin(angle)*offset;
     const flex = .55+.24*rng();
     if (!fine) {
-      geometry.spray(x,height,z,size,size*aspect,angle,pitch,species,flex,true,true,false,false,3);
+      // Two compact twisted packets leave depth between their leaf edges,
+      // using the same four triangles as the broad folded card.
+      for (const side of [-1,1]) {
+        const facing = angle + side * .44;
+        const offset = side * size * .16;
+        geometry.spray(x + Math.cos(angle) * offset, height + side * depth * .21, z + Math.sin(angle) * offset,
+          size * .83, size * aspect * .83, facing, pitch + side * .34, species, flex, false, true, false, false, 3);
+      }
       continue;
     }
     for (let spray=0;spray<4;spray++) {
