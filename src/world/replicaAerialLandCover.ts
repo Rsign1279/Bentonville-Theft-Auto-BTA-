@@ -148,9 +148,16 @@ export function bakeLandCover(x:number,z:number,apron:Area,size:number,rows?:Uin
       const warp=fieldNoise(dx+637,dz-91,43);
       const zone=feather(22,87,edge);
       const groundTone=(macro-.53)*14+(relief-.50)*11+(dry-.50)*13;
-      let red=111+groundTone*.84+dry*10-floodplain*8;
-      let green=132+groundTone*.77-dry*5-floodplain*3;
-      let blue=82+groundTone*.64+floodplain*4;
+      // Pass 25: pasture and hay-meadow character. Soft irregular patches of
+      // cut, long and sun-cured grass and slow cattle-trail/soil bleed break the
+      // flat green between the fields. Baked once; no per-frame work.
+      const sward=fieldNoise(dx+1913,dz-707,29)*.58+fieldNoise(dx-311,dz+123,9.5)*.42;
+      const cured=feather(.56,.80,fieldNoise(dx+2203,dz+419,57))*(1-floodplain);
+      const longGrass=feather(.58,.74,sward)*(1-cured);
+      const bareSoil=feather(.80,.93,fieldNoise(dx-917,dz+1301,17))*feather(.50,.66,dry);
+      let red=111+groundTone*.84+dry*10-floodplain*8+(sward-.5)*13*zone+cured*20*zone+bareSoil*26*zone-longGrass*8*zone;
+      let green=132+groundTone*.77-dry*5-floodplain*3+(sward-.5)*10*zone+cured*9*zone-bareSoil*6*zone-longGrass*3*zone;
+      let blue=82+groundTone*.64+floodplain*4+(sward-.5)*-3*zone-cured*8*zone-bareSoil*10*zone-longGrass*7*zone;
       let fieldHedge=0,rowWeight=0,rowCode=0,rowShape=0,rowPhase=0,rowAmp=0;
       for(const farm of rowFarms){
         const sx=dx-farm.x,sz=dz-farm.z;
@@ -220,6 +227,15 @@ export function bakeLandCover(x:number,z:number,apron:Area,size:number,rows?:Uin
         :0;
       const dryShoulder=(1-feather(1.4,7.7,Math.abs(runwayAxis-18.5)))*(1-feather(199,221,Math.abs(dx)));
       const lime=(1-zone)*4;
+      // Pass 25: apron and runway verges. A pale gravel-and-dirt shoulder runs
+      // along the paved edge and frays into weedy, darker unmown turf, so the
+      // concrete no longer cuts straight into the meadow.
+      const shoulderWidth=5.8+(warp-.5)*5;
+      const shoulder=(1-feather(.4,shoulderWidth,edge))*feather(-.5,.9,edge)*(1-floodplain);
+      const fringe=feather(shoulderWidth-1,shoulderWidth+3.5,edge)*(1-feather(11,20,edge))*(.4+.6*fieldNoise(dx+311,dz-97,6.5));
+      red+=((156+(warp-.5)*20-red)*shoulder*.62)-fringe*7;
+      green+=((139+(warp-.5)*16-green)*shoulder*.62)-fringe*3;
+      blue+=((104+(warp-.5)*12-blue)*shoulder*.62)-fringe*7;
       const canopy=clamp(wooded(dx,dz)*zone*.76+fieldHedge*.70);
       const forest=canopy?fieldNoise(dx-74,dz+341,22)*16+fieldNoise(dx+74,dz,9)*10:0;
       const wet=(1-feather(1.3,8.2,drainage))*feather(50,94,edge);
