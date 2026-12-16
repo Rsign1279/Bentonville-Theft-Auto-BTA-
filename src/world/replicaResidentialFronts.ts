@@ -26,7 +26,8 @@ type HomeStyle=Omit<BaseStyle,'wall'|'trim'|'door'|'roof'>&{
 };
 
 type BlockStyle={base:number;wall:number;trim:number;roof:number;door:number;
-  roofForm:NonNullable<HomeStyle['roofForm']>;frontage:NonNullable<HomeStyle['frontage']>;porchSpan:number};
+  roofForm:NonNullable<HomeStyle['roofForm']>;frontage:NonNullable<HomeStyle['frontage']>;porchSpan:number;
+  wallFinish?:HomeStyle['finish']};
 
 // Adjacent houses along NW J and its western cross streets were fitted as
 // complete rows. IDs refer only to buildings in the shipped entrance survey.
@@ -39,11 +40,13 @@ const blockStyles:readonly BlockStyle[]=[
   {base:1,wall:0x9daba0,trim:0xd8d3c3,roof:0x62534b,door:0x69442d,roofForm:'gable',frontage:'picture',porchSpan:1.62},
   {base:0,wall:0x875242,trim:0xd6b893,roof:0x555853,door:0x563e30,roofForm:'gable',frontage:'paired',porchSpan:1.44},
   {base:3,wall:0xc5ac8c,trim:0xf0e3c4,roof:0x57524d,door:0x473c3a,roofForm:'saltbox',frontage:'sash',porchSpan:1.63},
+  {base:2,wall:0x9a5c46,trim:0xd4c6ad,roof:0x464447,door:0x46372d,roofForm:'gable',frontage:'staggered',porchSpan:1.26,wallFinish:1},
+  {base:1,wall:0x64848d,trim:0xd9d5c3,roof:0x62534b,door:0x69442d,roofForm:'gable',frontage:'picture',porchSpan:1.62},
 ];
 
 const residentialRows=new Map<number,number>([
-  [1262,4],[1263,3],[1264,1],[1265,6],[1266,2],[1267,5],[1268,3],[1269,0],[1270,7],[1271,4],
-  [1278,1],[1279,0],[1280,2],[1281,5],[1282,4],[1283,7],
+  [1262,4],[1263,3],[1264,1],[1265,6],[1266,2],[1267,9],[1268,3],[1269,0],[1270,7],[1271,4],
+  [1278,1],[1279,0],[1280,8],[1281,5],[1282,4],[1283,7],
   [4294,2],[4295,1],[4296,0],[4297,5],[4300,4],[4301,3],[4302,6],
   [4303,5],[4304,3],[4305,6],[4306,4],[4307,2],[4308,7],[4309,0],[4310,1],[4311,6],[4312,5],[4319,1],[4320,7],
 ]);
@@ -87,8 +90,8 @@ export function homeStyle(door:Pick<Door,'id'>):HomeStyle{
       (base.windows!=='picture'&&base.windows!=='ribbon'&&lookHash(door.id,7)%3===0),
     planting:lookHash(door.id,8)%4!==0};
   if(fitted){
-    const {wall,trim,roof,door,roofForm,frontage,porchSpan}=fitted;
-    Object.assign(look,{wall,trim,roof,door,roofForm,frontage,porchSpan,planting:true});
+    const {wall,trim,roof,door,roofForm,frontage,porchSpan,wallFinish}=fitted;
+    Object.assign(look,{wall,trim,roof,door,roofForm,frontage,porchSpan,finish:wallFinish??look.finish,planting:true});
   }
   homeLooks.set(door.id,look);
   return look;
@@ -303,9 +306,12 @@ export class ResidentialFronts {
   private clad(wall:Wall,ground:number,top:number,style:HomeStyle,id:number,features:readonly Aperture[]){
     const {length}=wall;
     const tint=wallTint(style,id);
-    const foundation=style.cladding==='masonry'?.44:.35;
-    const courses=[{y:ground+foundation,edge:ground+foundation-.066,finish:4,color:0x897c69},
-      ...(style.cladding==='wainscot'?[{y:ground+.96,edge:ground+.86,finish:1,color:0xa08976}]:[]),
+    const brickRanch=id===1280;
+    const foundation=brickRanch?.53:style.cladding==='masonry'?.44:.35;
+    const courses=[{y:ground+foundation,edge:ground+foundation-.066,finish:brickRanch?1:4,
+      color:brickRanch?0x776653:0x897c69},
+      ...(style.cladding==='wainscot'?[{y:ground+.96,edge:ground+.86,finish:1,color:id===1267?0x9c6650:0xa08976}]:[]),
+      ...(id===1268&&top-ground>4.5?[{y:ground+2.24,edge:ground+2.17,finish:1,color:0x96614c}]:[]),
       ...(style.cladding==='banded'&&top-ground>4.5?[{y:ground+2.62,edge:ground+2.55,finish:style.finish,color:tint}]:[]),
       {y:top,edge:top-.166,finish:style.cladding==='banded'&&top-ground>4.5?3:style.finish,color:tint}];
     // Course edges are actual siding, cap and foundation edges. Cut through

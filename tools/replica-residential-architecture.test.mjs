@@ -199,6 +199,9 @@ test('the fitted Northwest J street row has different roof volumes and frontage 
   const looks=rows.map(id=>homeStyle({id}));
   assert.deepEqual(new Set(looks.map(style=>style.roofForm)),new Set(['hip','gable','gambrel','saltbox']));
   assert.equal(new Set(looks.map(style=>style.frontage)).size,4);
+  const corner=homeStyle({id:1280});
+  assert.equal(corner.finish,1,'the corner ranch retains warm brick at the street');
+  assert.equal(corner.roofForm,'gable','the material change retains the fitted roof');
   for(const id of [1264,1265]){
     const tile=new Group(),{shell,door}=home(tile,id,0);
     const saved=structuredClone(door);

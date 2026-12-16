@@ -123,6 +123,24 @@ test('staged navigation yields plausible fixture variety at the Square, 8th Stre
       const accents=visible.filter(p=>p.accent);
       assert.ok(accents.some(p=>p.kind==='flowerpot')&&accents.some(p=>p.kind==='bollard'));
     }
+    if(id==='-1_-1'){
+      const island=visible.find(site=>site.key==='r5823/704');
+      assert.ok(island&&island.kind==='marketbed'&&island.tier===2,'the foreground lawn has a detailed soft planting bed');
+      assert.ok(island.x < -816 && island.x > -819 && island.z < -1188 && island.z > -1192);
+      assert.ok(nav.doors.every(({point})=>dist(island,point[0],point[2])>6),'the planted island leaves all entrances open');
+      const scene=new Scene();
+      const stream={manifest,tiles:new Map([[id,{data:nav}]]),tileVersion:0};
+      const layout=new ReplicaStreetDressing(scene,stream,()=>34.1,()=>true);
+      layout.update({x,z:z+5},1,[]);
+      assert.equal(scene.getObjectByName('Replica streetscape marketbed'),undefined);
+      layout.update({x,z:z+5},3,[]);
+      const rendered=scene.getObjectByName('Replica streetscape marketbed');
+      assert.equal(rendered?.count,1,'the foreground island survives the camera-distance and overlap budgets');
+      const matrix=new Matrix4();
+      rendered.getMatrixAt(0,matrix);
+      assert.ok(dist(island,matrix.elements[12],matrix.elements[14])<.01);
+      layout.dispose();
+    }
   }
 });
 

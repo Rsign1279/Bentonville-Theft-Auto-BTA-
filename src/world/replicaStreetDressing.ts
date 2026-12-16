@@ -391,6 +391,13 @@ export function replicaStreetDressingSites(nav:Navigation, origin:XZ, tile:Pick<
             kind,side,road.name,true,true,true))break;
         }
       }
+      // The open lawn beyond the blue mailbox is deep enough for a low planted
+      // island. Keep it out of the porch approach and the nearby pullout.
+      const t=(-1190-road.a[1])/dz;
+      const x=road.a[0]+t*dx;
+      for(const setback of [12.3,11.7,12.9]){
+        if(place(road,true,704,{x:x+a*setback,z:road.a[1]+t*dz+b*setback},a,b,'marketbed',1,road.name,true,true))break;
+      }
     }
     if(nav.id==='-1_-1'&&(road.id===5823||road.id===5824)){
       // On the residential verge in front of the next group of houses.
