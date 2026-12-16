@@ -265,11 +265,12 @@ function rectangularRoof(builder:RoofGeometry,trim:RoofGeometry,site:Footprint,d
   const room=sites.every(other=>other===site||Math.abs(other.base-site.base)>3||
     other.x1<site.x0-.7||other.x0>site.x1+.7||other.z1<site.z0-.7||other.z0>site.z1+.7);
   const style=homeStyle(door);
-  const overhang=room?style.eave:.02;
+  const roofProfile=style.roofProfile??style;
+  const overhang=room?roofProfile.eave:.02;
   const low=site.base+.02;
-  const high=low+Math.min(3.7,span*style.pitch*.5);
+  const high=low+Math.min(3.7,span*roofProfile.pitch*.5);
   const mid=(v0+v1)*.5+(style.roofForm==='saltbox'?span*.17:0);
-  const hipRatio=style.roofForm?style.roofForm==='hip'?.34:0:style.hip;
+  const hipRatio=style.roofForm?style.roofForm==='hip'?(style.roofProfile?.hip??.34):0:roofProfile.hip;
   const hip=Math.min((u1-u0)*.39,span*hipRatio);
   const at=(u:number,y:number,v:number)=>new Vector3(first.x+u*along.x+v*across.x,y,first.z+u*along.z+v*across.z);
   const a=at(u0-overhang,low,v0-overhang),b=at(u0-overhang,low,v1+overhang);

@@ -21,13 +21,14 @@ type BaseStyle=typeof homeStyles[number];
 type HomeStyle=Omit<BaseStyle,'wall'|'trim'|'door'|'roof'>&{
   wall:number;trim:number;door:number;roof:number;shutters:boolean;planting:boolean;
   roofForm?:'gable'|'hip'|'saltbox'|'gambrel';
+  roofProfile?:Pick<BaseStyle,'eave'|'pitch'|'hip'>;
   frontage?:'picture'|'paired'|'staggered'|'sash';
   porchSpan?:number;
 };
 
 type BlockStyle={base:number;wall:number;trim:number;roof:number;door:number;
   roofForm:NonNullable<HomeStyle['roofForm']>;frontage:NonNullable<HomeStyle['frontage']>;porchSpan:number;
-  wallFinish?:HomeStyle['finish']};
+  roofProfile?:HomeStyle['roofProfile'];wallFinish?:HomeStyle['finish']};
 
 // Adjacent houses along NW J and its western cross streets were fitted as
 // complete rows. IDs refer only to buildings in the shipped entrance survey.
@@ -40,7 +41,8 @@ const blockStyles:readonly BlockStyle[]=[
   {base:1,wall:0x9daba0,trim:0xd8d3c3,roof:0x62534b,door:0x69442d,roofForm:'gable',frontage:'picture',porchSpan:1.62},
   {base:0,wall:0x875242,trim:0xd6b893,roof:0x555853,door:0x563e30,roofForm:'gable',frontage:'paired',porchSpan:1.44},
   {base:3,wall:0xc5ac8c,trim:0xf0e3c4,roof:0x57524d,door:0x473c3a,roofForm:'saltbox',frontage:'sash',porchSpan:1.63},
-  {base:2,wall:0x9a5c46,trim:0xd4c6ad,roof:0x464447,door:0x46372d,roofForm:'gable',frontage:'staggered',porchSpan:1.26,wallFinish:1},
+  {base:2,wall:0x9a5c46,trim:0xd4c6ad,roof:0x464447,door:0x46372d,roofForm:'hip',frontage:'staggered',porchSpan:1.26,wallFinish:1,
+    roofProfile:{eave:.27,pitch:.66,hip:.37}},
   {base:1,wall:0x64848d,trim:0xd9d5c3,roof:0x62534b,door:0x69442d,roofForm:'gable',frontage:'picture',porchSpan:1.62},
 ];
 
@@ -90,8 +92,8 @@ export function homeStyle(door:Pick<Door,'id'>):HomeStyle{
       (base.windows!=='picture'&&base.windows!=='ribbon'&&lookHash(door.id,7)%3===0),
     planting:lookHash(door.id,8)%4!==0};
   if(fitted){
-    const {wall,trim,roof,door,roofForm,frontage,porchSpan,wallFinish}=fitted;
-    Object.assign(look,{wall,trim,roof,door,roofForm,frontage,porchSpan,finish:wallFinish??look.finish,planting:true});
+    const {wall,trim,roof,door,roofForm,roofProfile,frontage,porchSpan,wallFinish}=fitted;
+    Object.assign(look,{wall,trim,roof,door,roofForm,roofProfile,frontage,porchSpan,finish:wallFinish??look.finish,planting:true});
   }
   homeLooks.set(door.id,look);
   return look;

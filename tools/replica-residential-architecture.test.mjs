@@ -201,7 +201,7 @@ test('the fitted Northwest J street row has different roof volumes and frontage 
   assert.equal(new Set(looks.map(style=>style.frontage)).size,4);
   const corner=homeStyle({id:1280});
   assert.equal(corner.finish,1,'the corner ranch retains warm brick at the street');
-  assert.equal(corner.roofForm,'gable','the material change retains the fitted roof');
+  assert.equal(corner.roofForm,'hip','the corner ranch retains its hipped silhouette');
   for(const id of [1264,1265]){
     const tile=new Group(),{shell,door}=home(tile,id,0);
     const saved=structuredClone(door);
@@ -215,4 +215,16 @@ test('the fitted Northwest J street row has different roof volumes and frontage 
     assert.deepEqual(Array.from(position.array),Array.from(collision.points));
     assert.deepEqual(door,saved);
   }
+});
+
+test('the brick corner roof preserves the original ridge height and set-back ends',()=>{
+  const tile=new Group(),{shell,door}=home(tile,1280,0);
+  const collision=residentialRoofs(tile,[shell],[door],new MeshStandardMaterial(),true);
+  const {position}=tile.getObjectByName(roofName).geometry.attributes;
+  const highest=Math.max(...Array.from({length:position.count},(_,i)=>position.getY(i)));
+  assert.ok(Math.abs(highest-(6.02+.66*4+.07))<.01);
+  const ridge=Array.from({length:position.count},(_,i)=>i).filter(i=>Math.abs(position.getY(i)-highest)<.01);
+  assert.ok(ridge.every(i=>Math.abs(position.getX(i))<3.1));
+  assert.ok(ridge.every(i=>Math.abs(position.getZ(i))<.25));
+  assert.deepEqual(Array.from(position.array),Array.from(collision.points));
 });
