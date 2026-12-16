@@ -21,6 +21,8 @@ const browserTrace=process.env.REPLICA_BENCH_CHROMIUM_TRACE==='1';
 const observeFrames=diagnostics||browserTrace;
 const frameUploads=diagnostics&&process.env.REPLICA_BENCH_FRAME_UPLOADS==='1';
 const driveGraphics=diagnostics&&process.env.REPLICA_BENCH_DRIVE_GRAPHICS==='1';
+const presentation=process.env.REPLICA_BENCH_PRESENTATION==='1';
+const tryDesynchronized=process.env.REPLICA_BENCH_CANDIDATE_DESYNCHRONIZED==='1';
 const screenshotOrder=process.env.REPLICA_BENCH_SCREENSHOT_ORDER||'before';
 const poseMode=process.env.REPLICA_BENCH_POSE||'native';
 const fixedPose=['native','manifest'].includes(poseMode)?null:poseMode.split(',').map(Number);
@@ -156,6 +158,20 @@ const sampleRoute=(page,metres)=>page.evaluate(({metres,diagnostics,browserTrace
   }
   requestAnimationFrame(step);
 }),{metres,diagnostics,browserTrace});
+
+// Read the already initialized context between samples. Querying the GPU or
+// traversing scene textures in the timed callback would change the workload.
+const presentationState=page=>page.evaluate(()=>{
+  const canvas=document.querySelector('#world');
+  const gl=canvas.getContext('webgl2');
+  if(!gl)throw new Error('The benchmark requires the game WebGL2 context');
+  const {draws,triangles,textures,textureBytes}=window.__game.worldStats();
+  const {frames,renderTiming}=window.__game.debug();
+  const rect=canvas.getBoundingClientRect();
+  return {attributes:gl.getContextAttributes(),buffer:[gl.drawingBufferWidth,gl.drawingBufferHeight],
+    canvas:[canvas.width,canvas.height],css:[rect.width,rect.height],frames,draws,triangles,
+    reachableTextures:textures,estimatedTextureBytes:textureBytes,renderTiming};
+});
 
 async function walkSidewalk(page,which){
   assert.ok(await page.evaluate(pose=>window.__game.replicaTravel(...pose),walkPose));
@@ -351,6 +367,17 @@ async function compare(browser,which,url,map){
   const page=await browser.newPage({viewport,deviceScaleFactor:1});
   const errors=[];
   const richAssetRequests=[];
+  if(tryDesynchronized&&which==='after')await page.addInitScript(()=>{
+    // The context attribute is fixed at creation. Test the same app build on
+    // both sides and alter only the world canvas's initial WebGL2 request.
+    const getContext=HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext=function(kind,options){
+      if(kind==='webgl2'&&this.id==='world'&&options){
+        return Reflect.apply(getContext,this,[kind,{...options,desynchronized:true}]);
+      }
+      return Reflect.apply(getContext,this,arguments);
+    };
+  });
   if(diagnostics)await observeStalls(page);
   if(driveGraphics)await page.addInitScript(installDriveGraphicsProbe);
   page.on('pageerror',error=>errors.push(error.message));
@@ -424,6 +451,8 @@ async function compare(browser,which,url,map){
     await page.keyboard.press('e');
     await page.waitForFunction(()=>window.__game.debug().inVehicle,null,{timeout:25_000});
     const initial=await state(page);
+    const probePresentation=presentation||tryDesynchronized;
+    const presentationBefore=probePresentation?await presentationState(page):null;
     const residentBefore=diagnostics&&isReplica?await residency():null;
     const cpuBefore=diagnostics?await cpuCounters():null;
     if(driveGraphics)await page.evaluate(()=>window.replicaBenchStartDriveGraphics());
@@ -439,6 +468,7 @@ async function compare(browser,which,url,map){
       }else drive=await read('driving');
     }finally{await page.keyboard.up('w')}
     const end=await state(page);
+    if(probePresentation)drive.presentation={before:presentationBefore,after:await presentationState(page)};
     if(diagnostics&&route){
       const cpuAfter=await cpuCounters();
       const cpu=cpuBefore&&cpuAfter?Object.fromEntries(Object.entries(cpuAfter).map(([key,value])=>[key,value-cpuBefore[key]])):null;
@@ -479,6 +509,7 @@ try{
   };
   const results={
     renderer:mode,preset,viewport,baselineMap,poseMode,screenshotOrder,browserMode,order:candidateFirst?'candidate-first':'baseline-first',
+    ...(tryDesynchronized?{candidateContextRequest:{desynchronized:true}}:{}),
     ...(route?{routeMetres:route}:{}),
     ...(walkPose?{sidewalkRoute:{tile:'0_-1',id:12289,pose:walkPose,metres:walkMetres}}:{}),
   };
