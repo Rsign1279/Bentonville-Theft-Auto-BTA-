@@ -219,3 +219,14 @@ test('Northwest J frontage keeps the surveyed garden next to the authored sidewa
     for (const point of points) assert.ok(!covered(point), `${lod} parcel covers the Northwest J garden at ${point}`);
   }
 });
+
+test('the Northwest J driveway keeps the shaded side lawn in both parcel LODs', async () => {
+  await MeshoptDecoder.ready;
+  const lawn = [[-793.1, -1225.1], [-791.1, -1225.1], [-789.1, -1225.1], [-787.1, -1225.1]];
+  for (const lod of ['near', 'far']) {
+    const doc = await io.readBinary(await readFile(new URL(pathFor('-1_-1', lod), directory)));
+    const [surface] = doc.getRoot().listMeshes()[0].listPrimitives();
+    const covered = coverageAt(surface.getAttribute('POSITION').getArray(), surface.getIndices().getArray());
+    for (const point of lawn) assert.ok(!covered(point), `${lod} lifted parcel covers the driveway lawn at ${point}`);
+  }
+});

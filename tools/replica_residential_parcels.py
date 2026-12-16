@@ -17,6 +17,20 @@ def residential_blocks(plan, buildings, roads, preserved_gardens):
     homes = [(row, footprint) for row, footprint in buildings
              if row['id'] in BLOCK_HOME_IDS and row['kind'] == 'home' and row['layer'] == 'buildings']
     street = [(line, width) for line, width, kind in roads if kind in LOCAL_ROADS]
+    # The surveyed verge broadens beside this west-facing corner home. The
+    # rear lot of its perpendicular neighbor reaches across that verge, so a
+    # setback on either individual lot cannot preserve the original topsoil.
+    driveway_verge = Polygon()
+    for row, _ in homes:
+        if row['id'] != 1265:
+            continue
+        x, _, z = row['door']
+        nx, nz = row['normal']
+        driveway_verge = Polygon([
+            (x + nz * side + nx * depth, z - nx * side + nz * depth)
+            for side, depth in [(3.4, -14), (9.2, -14), (9.2, 10.9), (3.4, 10.9)]
+        ])
+        break
     planned = set()
     for row, footprint in homes:
         x, _, z = row['door']
@@ -84,7 +98,7 @@ def residential_blocks(plan, buildings, roads, preserved_gardens):
             continue
         outline = rectangle(-left, right, -aft, front_limit)
         # Beveled outer corners soften the boundary where adjoining lawns meet.
-        yard = outline.buffer(-.75, join_style='mitre').buffer(.75, quad_segs=2)
+        yard = outline.buffer(-.75, join_style='mitre').buffer(.75, quad_segs=2).difference(driveway_verge)
         if plan.add(yard, 'residential lawn', TURF[seed % len(TURF)], follow_facets=True).area < 22:
             continue
         if not retain_front:
@@ -105,15 +119,16 @@ def residential_blocks(plan, buildings, roads, preserved_gardens):
         courtyard = rectangle(shift - width * .5, shift + width * .5, max(-aft + 2.15, back - 4.0), back)
         if back > -aft + 4.0:
             if seed % 4 < 2:
-                plan.add(courtyard, 'residential court', PAVEMENT[seed % len(PAVEMENT)], follow_facets=True)
+                plan.add(courtyard.difference(driveway_verge), 'residential court', PAVEMENT[seed % len(PAVEMENT)], follow_facets=True)
                 joint = back - 1.4
-                plan.add(strip(place(shift - width * .5, joint), place(shift + width * .5, joint), .032),
+                seam = strip(place(shift - width * .5, joint), place(shift + width * .5, joint), .032)
+                plan.add(seam.difference(driveway_verge),
                          'residential edging', '#666259', follow_facets=True)
             else:
                 for index in range(3):
                     start = shift - width * .46 + index * width * .32
                     cropped = rectangle(start, start + width * .17, max(-aft + 2.8, back - 3.6), back - .4)
-                    plan.add(cropped, 'residential bed', BED[(seed + index) % len(BED)], follow_facets=True)
+                    plan.add(cropped.difference(driveway_verge), 'residential bed', BED[(seed + index) % len(BED)], follow_facets=True)
 
         # A second hard surface reads between the house row and the camera
         # from above. Avoid the front itself, where runtime garage paving has

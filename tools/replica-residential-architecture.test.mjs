@@ -236,3 +236,21 @@ test('the two prominent brick houses preserve their original ridge heights and s
     assert.deepEqual(Array.from(position.array),Array.from(collision.points));
   }
 });
+
+test('the Northwest J cottage keeps its brick finish and daylight glazing in the existing two frontage draws',()=>{
+  const tile=new Group(),cottage=home(tile,1265,0),other=home(tile,1266,22);
+  residentialRoofs(tile,[cottage.shell,other.shell],[cottage.door,other.door],new MeshStandardMaterial(),true);
+  const facade=tile.getObjectByName(facadeName),glazing=tile.getObjectByName('Recessed residential glass');
+  assert.equal(glazing.parent,facade.parent);
+  const {position,homeFinish}=facade.geometry.attributes;
+  const detailedBrick=Array.from(homeFinish.array,(kind,i)=>kind===6?i:null).filter(i=>i!==null);
+  assert.ok(detailedBrick.length>24);
+  assert.ok(detailedBrick.every(i=>Math.abs(position.getX(i))<6.5));
+  const {position:panePosition,homeGlazing}=glazing.geometry.attributes;
+  assert.equal(homeGlazing.count,panePosition.count);
+  for(let i=0;i<homeGlazing.count;i++)assert.equal(homeGlazing.getX(i),Math.abs(panePosition.getX(i))<6.5?1:0);
+  const shader={vertexShader:ShaderLib.standard.vertexShader,fragmentShader:ShaderLib.standard.fragmentShader,uniforms:{}};
+  glazing.material.onBeforeCompile(shader,{});
+  assert.match(shader.fragmentShader,/vRoomStyle/);
+  assert.match(shader.fragmentShader,/daylight,linen/);
+});

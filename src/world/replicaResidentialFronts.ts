@@ -24,11 +24,12 @@ type HomeStyle=Omit<BaseStyle,'wall'|'trim'|'door'|'roof'>&{
   roofProfile?:Pick<BaseStyle,'eave'|'pitch'|'hip'>;
   frontage?:'picture'|'paired'|'staggered'|'sash';
   porchSpan?:number;pictureSpan?:number;
+  cottage?:boolean;
 };
 
 type BlockStyle={base:number;wall:number;trim:number;roof:number;door:number;
   roofForm:NonNullable<HomeStyle['roofForm']>;frontage:NonNullable<HomeStyle['frontage']>;porchSpan:number;
-  roofProfile?:HomeStyle['roofProfile'];wallFinish?:HomeStyle['finish'];pictureSpan?:number};
+  roofProfile?:HomeStyle['roofProfile'];wallFinish?:HomeStyle['finish'];pictureSpan?:number;cottage?:boolean};
 
 // Adjacent houses along NW J and its western cross streets were fitted as
 // complete rows. IDs refer only to buildings in the shipped entrance survey.
@@ -44,8 +45,8 @@ const blockStyles:readonly BlockStyle[]=[
   {base:2,wall:0x9a5c46,trim:0xd4c6ad,roof:0x464447,door:0x46372d,roofForm:'hip',frontage:'staggered',porchSpan:1.26,wallFinish:1,
     roofProfile:{eave:.27,pitch:.66,hip:.37}},
   {base:1,wall:0x64848d,trim:0xd9d5c3,roof:0x62534b,door:0x69442d,roofForm:'gable',frontage:'picture',porchSpan:1.62},
-  {base:0,wall:0x875242,trim:0xd6b893,roof:0x414549,door:0x563e30,roofForm:'hip',frontage:'picture',porchSpan:1.44,pictureSpan:2.45,
-    roofProfile:{eave:.27,pitch:.66,hip:.37}},
+  {base:0,wall:0x9a6554,trim:0xe1ca9e,roof:0x414549,door:0x365253,roofForm:'hip',frontage:'picture',porchSpan:1.44,pictureSpan:2.45,
+    roofProfile:{eave:.27,pitch:.66,hip:.37},cottage:true},
   {base:2,wall:0x576f83,trim:0xd9cfba,roof:0x4b5054,door:0x575542,roofForm:'gable',frontage:'staggered',porchSpan:1.26},
 ];
 
@@ -95,8 +96,9 @@ export function homeStyle(door:Pick<Door,'id'>):HomeStyle{
       (base.windows!=='picture'&&base.windows!=='ribbon'&&lookHash(door.id,7)%3===0),
     planting:lookHash(door.id,8)%4!==0};
   if(fitted){
-    const {wall,trim,roof,door,roofForm,roofProfile,frontage,porchSpan,wallFinish,pictureSpan}=fitted;
-    Object.assign(look,{wall,trim,roof,door,roofForm,roofProfile,frontage,porchSpan,pictureSpan,finish:wallFinish??look.finish,planting:true});
+    const {wall,trim,roof,door,roofForm,roofProfile,frontage,porchSpan,wallFinish,pictureSpan,cottage}=fitted;
+    Object.assign(look,{wall,trim,roof,door,roofForm,roofProfile,frontage,porchSpan,pictureSpan,cottage,
+      finish:wallFinish??look.finish,planting:true});
   }
   homeLooks.set(door.id,look);
   return look;
@@ -107,7 +109,7 @@ type Aperture={left:number;right:number;bottom:number;top:number;kind:'door'|'ga
 type Garage={x:number;z:number;nx:number;nz:number};
 const garageByDoor=new WeakMap<Door,Garage>();
 export const residentialGarage=(door:Door)=>garageByDoor.get(door);
-const finishCount=6;
+const finishCount=7;
 const textureCell=64;
 const faceDepth=.126;
 const jambDepth=faceDepth+.045;
@@ -129,6 +131,7 @@ function surfaces(){
         x%16<2?172:227+grain+fleck*.28,
         229+fleck*.58,
         143+83*y/(textureCell-1)+Math.max(0,Math.sin((x-y*.45)*.23))*15,
+        joint<2||head<2?181+fleck*.2:222+fleck*.66+7*Math.cos(.46*x+.21*y),
       ][kind];
       const i=(y*width+x+kind*textureCell)*4;
       surfacePixels.set([value,value,value,255],i);
@@ -142,7 +145,7 @@ function surfaces(){
   map.needsUpdate=true;
   const result=new MeshStandardMaterial({map,vertexColors:true,roughness:.77,
     polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
-  result.customProgramCacheKey=()=> 'replica-residential-fronts-v5';
+  result.customProgramCacheKey=()=> 'replica-residential-fronts-v6';
   result.onBeforeCompile=shader=>{
     shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
       attribute float homeFinish; varying float vHomeFinish; varying vec2 vHomeSurface;`)
@@ -150,21 +153,33 @@ function surfaces(){
       vHomeFinish = homeFinish; vHomeSurface = uv;`);
     shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
       varying float vHomeFinish; varying vec2 vHomeSurface;`)
-      .replace('#include <map_fragment>',`float houseBrick = 1.0 - step(.25,abs(vHomeFinish-1.0));
+      .replace('#include <map_fragment>',`float cottageBrick = step(5.5,vHomeFinish);
+        float houseBrick = max(cottageBrick, 1.0 - step(.25,abs(vHomeFinish-1.0)));
         vec2 houseScale = mix(vec2(1.07,1.55),vec2(2.27,3.22),houseBrick);
         vec2 houseUV = vHomeSurface * houseScale;
-        vec2 houseLocal = mix(fract(houseUV),fract(vHomeSurface),step(4.5,vHomeFinish));
+        vec2 houseLocal = mix(fract(houseUV),fract(vHomeSurface),step(4.5,vHomeFinish)*(1.0-cottageBrick));
         vec2 houseTile = vec2((vHomeFinish + .035 + .93 * houseLocal.x)/${finishCount}.,.035+.93*houseLocal.y);
         vec3 houseGrain = textureGrad(map,houseTile,dFdx(houseUV)*vec2(.93/${finishCount}.,.93),
           dFdy(houseUV)*vec2(.93/${finishCount}.,.93)).rgb;
         float houseReliefWeight=1.0-smoothstep(.12,.76,length(fwidth(houseUV)));
         diffuseColor.rgb *= mix(vec3(.89),houseGrain,houseReliefWeight);
+        if (cottageBrick > .5) {
+          // Vary each full brick independently of the mortar map, and break
+          // up the repeating samples with slow colour changes across the wall.
+          vec2 masonry = houseUV * vec2(2.0,4.0);
+          float row = floor(masonry.y);
+          vec2 unit = vec2(floor(masonry.x+mod(row,2.0)*.5),row);
+          float fired = fract(sin(dot(unit,vec2(34.72,79.28)))*43758.5453);
+          vec3 clay = mix(vec3(.83,.78,.72),vec3(1.15,1.14,1.09),fired);
+          float field = sin(vHomeSurface.x*1.57+vHomeSurface.y*.44)*cos(vHomeSurface.y*2.9-vHomeSurface.x*.22);
+          diffuseColor.rgb *= mix(vec3(1.),clay,houseReliefWeight*.82) * (1.0+.095*field);
+        }
         // Filter the surface relief along with the paint at street distance.
         float lap=fract(vHomeSurface.y/.181);
         float seam=fract(vHomeSurface.x/.29);
         float edgeLap=smoothstep(.02,.18,lap)-smoothstep(.82,1.0,lap);
         float batten=smoothstep(.01,.10,seam)-smoothstep(.15,.23,seam);
-        float houseRelief=((houseGrain.r-.62)*.028*houseBrick
+        float houseRelief=((houseGrain.r-.62)*(.028+.016*cottageBrick)*houseBrick
           +(edgeLap*.48+lap*.52)*.019*(1.0-step(.25,abs(vHomeFinish-2.0)))
           +batten*.015*(1.0-step(.25,abs(vHomeFinish-3.0))))*houseReliefWeight;`)
       .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
@@ -183,18 +198,32 @@ function smokedGlass(){
   // The opaque backing belongs to the original house shell. Double glazing
   // reflects the street here, with soft room and curtain shapes in the base.
   material.onBeforeCompile=shader=>{
-    shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 vRoomWindow;')
-      .replace('#include <begin_vertex>','#include <begin_vertex>\nvRoomWindow=uv;');
-    shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec2 vRoomWindow;')
+    shader.vertexShader=shader.vertexShader.replace('#include <common>',
+      '#include <common>\nattribute float homeGlazing; varying float vRoomStyle; varying vec2 vRoomWindow;')
+      .replace('#include <begin_vertex>','#include <begin_vertex>\nvRoomWindow=uv; vRoomStyle=homeGlazing;');
+    shader.fragmentShader=shader.fragmentShader.replace('#include <common>',
+      '#include <common>\nvarying float vRoomStyle; varying vec2 vRoomWindow;')
       .replace('#include <color_fragment>',`#include <color_fragment>
       float sill = smoothstep(.08,.25,vRoomWindow.y);
       float gathers = .79+.14*cos(vRoomWindow.x*56.0);
       float drape = 1.0-smoothstep(.10,.22,min(vRoomWindow.x,1.0-vRoomWindow.x));
       diffuseColor.rgb *= mix(.50,.96,sill);
       diffuseColor.rgb = mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.24,1.06,.81)*gathers,drape*.68);
+      if(vRoomStyle>.5){
+        // Pale linen and a recessed top blind sit behind the reflective pane.
+        vec2 inside = vRoomWindow + clamp(normalize(vViewPosition).xy*.11,vec2(-.08),vec2(.08));
+        float edge = min(inside.x,1.0-inside.x);
+        float fabric = 1.0-smoothstep(.12,.22,edge + .018*cos(inside.y*6.8));
+        float pleat = .76+.12*cos(inside.x*97.0)+.06*sin(inside.x*37.0);
+        float valance = smoothstep(.82,.95,inside.y);
+        float depth = mix(.76,1.0,smoothstep(.10,.54,inside.y));
+        vec3 daylight = diffuseColor.rgb*vec3(.92,1.17,1.21)*depth;
+        vec3 linen = mix(vec3(.14,.133,.104),vec3(.38,.337,.245),depth) * pleat;
+        diffuseColor.rgb = mix(daylight,linen,max(fabric*.82,valance*.68));
+      }
     `);
   };
-  material.customProgramCacheKey=()=> 'replica-residential-glass-v1';
+  material.customProgramCacheKey=()=> 'replica-residential-glass-v2';
   return skyReflective(material);
 }
 
@@ -222,9 +251,10 @@ export class ResidentialFronts {
   private readonly siding=faceBatch();
   private finishes:number[]=[];
   private readonly glazing=faceBatch();
+  private glazingStyles:number[]=[];
   private tint=new Color();
 
-  private face(wall:Wall,points:readonly [number,number,number][],finish:number,color:number,window=false){
+  private face(wall:Wall,points:readonly [number,number,number][],finish:number,color:number,window=false,glazingStyle=0){
     const {positions,colors,uvs,indices}=window?this.glazing:this.siding;
     const id=positions.length/3;
     this.tint.set(color);
@@ -234,7 +264,8 @@ export class ResidentialFronts {
       colors.push(this.tint.r,this.tint.g,this.tint.b);
       if(window||finish===5)uvs.push(i===1||i===2 ? .99:.01,i>=2 ? .99:.01);
       else uvs.push(u,y);
-      if(!window)this.finishes.push(finish);
+      if(window)this.glazingStyles.push(glazingStyle);
+      else this.finishes.push(finish);
     }
     indices.push(id,id+1,id+2,id,id+2,id+3);
   }
@@ -302,8 +333,8 @@ export class ResidentialFronts {
       }
       this.clad(wall,ground,top,style,door.id,features);
       if(street)this.downspout(wall,ground,top,features,style,door.id);
-      if(street&&style.planting)this.planting(wall,ground,features,door.id);
-      if(street)this.yard(wall,ground,features,door.id);
+      if(street&&style.planting)this.planting(wall,ground,features,door.id,style.cottage??false);
+      if(street)this.yard(wall,ground,features,door.id,style.cottage??false);
       for(const aperture of features){
         if(aperture.kind!=='door'){
           this.aperture(wall,aperture,style,street&&features.some(opening=>opening.kind!=='window'&&
@@ -330,7 +361,7 @@ export class ResidentialFronts {
       ...(style.cladding==='wainscot'?[{y:ground+.96,edge:ground+.86,finish:1,color:id===1267?0x9c6650:0xa08976}]:[]),
       ...(id===1268&&top-ground>4.5?[{y:ground+2.24,edge:ground+2.17,finish:1,color:0x96614c}]:[]),
       ...(style.cladding==='banded'&&top-ground>4.5?[{y:ground+2.62,edge:ground+2.55,finish:style.finish,color:tint}]:[]),
-      {y:top,edge:top-.166,finish:style.cladding==='banded'&&top-ground>4.5?3:style.finish,color:tint}];
+      {y:top,edge:top-.166,finish:style.cottage?6:style.cladding==='banded'&&top-ground>4.5?3:style.finish,color:tint}];
     // Course edges are actual siding, cap and foundation edges. Cut through
     // the cladding at the openings, leaving each original collision shell.
     const cuts=[ground-.035,...courses.flatMap(course=>[course.edge,course.y]),
@@ -374,7 +405,7 @@ export class ResidentialFronts {
   /** Foundation beds: mulch strip and a bumpy row of evergreen shrubs along
    * the street wall, clear of the entry, porch posts and garage apron. They
    * share the facade draw and stay below the window sills. */
-  private planting(wall:Wall,ground:number,features:readonly Aperture[],id:number){
+  private planting(wall:Wall,ground:number,features:readonly Aperture[],id:number,cottage:boolean){
     const {length}=wall;
     const blocked=features.filter(({kind})=>kind!=='window')
       .map(({left,right,kind})=>kind==='door'?[left-1.35,right+1.35]:[left-.55,right+.55]);
@@ -389,6 +420,10 @@ export class ResidentialFronts {
     const greens=[0x3a5530,0x46653a,0x2f4a2b,0x56703f,0x3f5d3d];
     for(const [from,to] of runs){
       const bed=1.05+(lookHash(id,11)%3)*.12;
+      if(cottage){
+        this.cottageBed(wall,ground,from,to,bed,id);
+        continue;
+      }
       // Dark mulch reads as a bed line at street distance.
       this.face(wall,[[from-.05,ground+.035,faceDepth],[from-.05,ground+.035,bed+.12],
         [to+.05,ground+.035,bed+.12],[to+.05,ground+.035,faceDepth]],4,0x4a3b2e);
@@ -418,6 +453,34 @@ export class ResidentialFronts {
     }
   }
 
+  private cottageBed(wall:Wall,ground:number,from:number,to:number,depth:number,id:number){
+    const lip=Math.min(.24,(to-from)*.17),soil=ground+.046;
+    this.face(wall,[[from,soil,faceDepth],[from+lip,soil,depth],[to-lip,soil,depth],[to,soil,faceDepth]],4,0x58402d);
+    for(let i=0;i<Math.floor((to-from-.12)/.26);i++){
+      const x=from+.13+i*.26,edge=depth-.19*Math.max(0,1-(x-from)/.32,1-(to-x)/.32);
+      this.block(wall,x-.12,x+.12,soil-.07,soil+.10,edge-.08,edge+.045,[0x8c7f68,0xa1947b,0x766b56][i%3]);
+    }
+    const clusters=Math.max(2,Math.ceil((to-from)/.55));
+    for(let i=0;i<clusters;i++){
+      const roll=lookHash(id*31+i,51);
+      const u=from+(to-from)*(i+.49)/clusters,d=.38+(roll%11)*.052;
+      const radius=.17+(roll%5)*.026,plant=.24+(roll%13)*.025;
+      const bloom=[0xded5af,0xe5ba72,0xb28ba0][roll%3];
+      for(let blade=0;blade<7;blade++){
+        const theta=blade*2.39996+roll%31/10;
+        const cx=Math.cos(theta),cz=Math.sin(theta);
+        const head: [number,number,number]=[u+radius*cx,soil+plant*(.68+blade%3*.14),d+radius*cz];
+        const base: [number,number,number]=[u,soil,d];
+        this.face(wall,[base,[head[0]-.041*cz,head[1]-.058,head[2]+.041*cx],head,
+          [head[0]+.041*cz,head[1]-.058,head[2]-.041*cx]],4,[0x425e32,0x607941,0x75854b][blade%3]);
+        if(blade%3===0){
+          this.face(wall,[[head[0]-.049,head[1],head[2]],[head[0],head[1]-.031,head[2]+.044],
+            [head[0]+.054,head[1]+.028,head[2]],[head[0],head[1]+.048,head[2]-.025]],0,bloom);
+        }
+      }
+    }
+  }
+
   /** Axis-aligned box in wall space (u along the wall, d outward). Back and
    * bottom faces are never visible, so only four faces are emitted. */
   private block(wall:Wall,u0:number,u1:number,y0:number,y1:number,d0:number,d1:number,color:number){
@@ -432,7 +495,7 @@ export class ResidentialFronts {
   /** Yard objects that read from the street at 20-120 m: porch lamp, wheelie
    * bins, a basketball hoop and one large lawn object per home. They are baked
    * into the facade batch so they cost no extra draws. */
-  private yard(wall:Wall,ground:number,features:readonly Aperture[],id:number){
+  private yard(wall:Wall,ground:number,features:readonly Aperture[],id:number,cottage:boolean){
     const {length}=wall;
     const door=features.find(({kind})=>kind==='door');
     if(!door)return;
@@ -456,7 +519,7 @@ export class ResidentialFronts {
     // Roll-out bins stand at the garage corner or the end of the wall.
     const binColors=[0x2f5d3a,0x2d4f7a,0x3b3d3f,0x5a2f2a];
     const run=runs.find(([a,b])=>b-a>=1.3);
-    if(run&&roll(1)%4!==0){
+    if(!cottage&&run&&roll(1)%4!==0){
       const fromRight=garage?garage.left>door.right:roll(2)%2===0;
       const count=roll(3)%2+1;
       for(let i=0;i<count;i++){
@@ -475,6 +538,7 @@ export class ResidentialFronts {
       this.block(wall,u-.2,u+.2,ground+2.98,ground+3.03,d-.38,d+.07,0xd8571e);
     }
     // One bold lawn object on the widest open run.
+    if(cottage)return;
     const open=runs.filter(([a,b])=>b-a>=3.1).sort((a,b)=>b[1]-b[0]-(a[1]-a[0]))[0];
     const kind=roll(6)%7;
     if(!open||kind>=5)return;
@@ -564,7 +628,8 @@ export class ResidentialFronts {
     const glass=.040;
     this.reveal(wall,{left,right,bottom,top,kind:'window'},style,glass);
     this.block(wall,left-.116,right+.116,bottom-.069,bottom-.012,jambDepth-.022,jambDepth+.078,style.trim);
-    this.face(wall,[[left,bottom,glass],[right,bottom,glass],[right,top,glass],[left,top,glass]],0,0x526970,true);
+    this.face(wall,[[left,bottom,glass],[right,bottom,glass],[right,top,glass],[left,top,glass]],
+      0,style.cottage?0x82989b:0x526970,true,style.cottage?1:0);
     this.pane(wall,left+.015,left+.052,bottom+.024,top-.024,.061,0,0x736e66);
     this.pane(wall,right-.052,right-.015,bottom+.024,top-.024,.061,0,0x736e66);
     this.pane(wall,left+.046,right-.046,top-.075,top-.027,.059,0,0x8e887b);
@@ -645,6 +710,7 @@ export class ResidentialFronts {
       const glass=new BufferGeometry();
       glass.setAttribute('position',new Float32BufferAttribute(this.glazing.positions,3));
       glass.setAttribute('color',new Float32BufferAttribute(this.glazing.colors,3));
+      glass.setAttribute('homeGlazing',new Float32BufferAttribute(this.glazingStyles,1));
       glass.setAttribute('uv',new Float32BufferAttribute(this.glazing.uvs,2));
       glass.setIndex(this.glazing.indices);
       glass.computeVertexNormals();

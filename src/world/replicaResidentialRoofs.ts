@@ -430,8 +430,18 @@ function addPorchCover(builder:RoofGeometry,trim:RoofGeometry,site:Footprint,doo
     builder.roofPolygon([at(-width,2.51,-.06),rearRidge,frontRidge,lowerLeft],tangent);
     builder.color.multiplyScalar(.85);
     builder.roofPolygon([rearRidge,at(width,2.51,-.06),lowerRight,frontRidge],tangent);
-    builder.color.set(style.wall).multiplyScalar(1.37);
+    builder.color.set(style.cottage?0x9d784f:style.wall).multiplyScalar(style.cottage?1.06:1.37);
     builder.portal([at(-width,2.43,outward-.035),at(0,frontPeak,outward-.035),at(width,2.43,outward-.035)],tangent);
+    if(style.cottage){
+      const cedar=[0xa18466,0x967452,0xa88d71,0x907053,0xb29370];
+      for(let i=0;i<19;i++){
+        const left=-width+(i+.10)*width*2/19,right=-width+(i+.94)*width*2/19;
+        const top=(side:number)=>frontPeak-(frontPeak-2.44)*Math.abs(side)/width-.044;
+        trim.color.set(cedar[(i*3)%cedar.length]);
+        trim.portal([at(left,2.49,outward-.02),at(left,Math.max(2.49,top(left)),outward-.02),
+          at(right,Math.max(2.49,top(right)),outward-.02),at(right,2.49,outward-.02)],tangent);
+      }
+    }
     trim.color.set(style.trim);
     const rake=(one:number,two:number,topOne:number,topTwo:number)=>{
       trim.fascia([at(one,topOne,outward+.025),at(two,topTwo,outward+.025),
@@ -457,6 +467,11 @@ function addPorchCover(builder:RoofGeometry,trim:RoofGeometry,site:Footprint,doo
   }else builder.roofPolygon([upperLeft,upperRight,lowerRight,lowerLeft],tangent);
   builder.color.set(style.trim);
   builder.fascia([lowerLeft,lowerRight,at(width,2.30,outward),at(-width,2.30,outward)],tangent);
+  if(style.cottage){
+    trim.color.set(0xb39773);
+    trim.portal([at(-width,2.348,outward+.034),at(-width,2.38,outward+.034),
+      at(width,2.38,outward+.034),at(width,2.348,outward+.034)],tangent);
+  }
   builder.color.multiplyScalar(.78);
   const rearSoffit=style.cover==='shed'?2.57:2.39;
   builder.fascia([at(-width,rearSoffit,-.06),at(-width,2.30,outward),at(width,2.30,outward),at(width,rearSoffit,-.06)],tangent);
@@ -477,6 +492,14 @@ function addPorchCover(builder:RoofGeometry,trim:RoofGeometry,site:Footprint,doo
       support(builder,center,.66,2.43,.098,.067);
       trim.color.set(style.trim).multiplyScalar(.79);
       support(trim,center,2.20,2.37,.075,.086);
+      if(style.cottage){
+        for(const [i,height] of [.19,.33,.47,.61].entries()){
+          trim.color.set([0x695343,0x856c55,0x614d3b,0x836d57][i]);
+          support(trim,center,height-.026,height+.019,.167,.166);
+        }
+        trim.color.set(0xdfc7a7);
+        support(trim,center,.73,.82,.117,.111);
+      }
     }else{
       builder.color.set(style.trim);
       support(builder,center,.02,2.43,.075,.065);
@@ -493,6 +516,17 @@ function addPorchCover(builder:RoofGeometry,trim:RoofGeometry,site:Footprint,doo
   threshold(-width-.045,width+.045,-.03,outward+.12,.088);
   builder.color.set(0xac9c86);
   threshold(-width+.23,width-.23,outward+.105,outward+.40,.042);
+  if(style.cottage){
+    // Riven slate landing inside the existing collision-supported threshold.
+    const tones=[0x695e54,0xa18e7b,0x948477,0x7a7368,0x8d7a65];
+    for(let row=0;row<4;row++)for(let col=0;col<5;col++){
+      const pitch=(width-.13)*2/5;
+      const left=-width+.14+col*pitch,back=.26+row*.31;
+      trim.color.set(tones[(row*3+col*7)%tones.length]);
+      trim.fascia([at(left,.092,back),at(left+pitch-.025,.092,back),
+        at(left+pitch-.025,.092,back+.285),at(left,.092,back+.285)],tangent);
+    }
+  }
   const garage=residentialGarage(door);
   if(garage){
     const u=(garage.x-x)*tangent.x+(garage.z-z)*tangent.z;
