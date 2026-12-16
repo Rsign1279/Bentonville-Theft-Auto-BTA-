@@ -752,6 +752,8 @@ export class ReplicaStreetDressing {
     this.root.add(this.aprons);
   }
 
+  get sidewalkAprons(){return this.aprons}
+
   private refreshParking(visible:boolean,focus:Point){
     const nav=visible?this.stream.tiles.get('1_0')?.data:undefined;
     if(nav!==this.parkingNav){

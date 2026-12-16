@@ -108,6 +108,7 @@ import {isRegionalVenue,regionalVenues,type RegionalVenue} from './world/regiona
 import {RegionalLife,transitClock,type TransitRide} from './world/regionalLife';
 import {replicaAirClub,replicaLakeLaunch} from './world/replicaOutdoors';
 import {RegionalCrowds} from './world/regionalCrowds';
+import {ReplicaPedestrianSurface} from './world/replicaPedestrianSurface';
 import {nearestStreetProp, streetProps, StreetMischiefView, type StreetProp} from './world/streetMischiefView';
 import {StreetJobMarker} from './world/streetJobMarker';
 import {buildArcadeAirfieldLandscape,type AerialView} from './world/replicaAerial';
@@ -252,6 +253,12 @@ const mappedStreetProps:readonly StreetProp[]=replica?[
   {id:'replica-bin',kind:'bin',name:'Cedar litter bin',x:935.83,z:-617.64,yaw:0},
 ]:streetProps;
 let streetView:StreetMischiefView|ReplicaStreetNetwork=replica?null!:new StreetMischiefView(scene,(x,z)=>city.walkableHeight(x,z),mappedStreetProps);
+let walkSurface:ReplicaPedestrianSurface|undefined;
+const detailPavement=replica?(x:number,z:number,ground:number)=>{
+  if(legacyGraphicsQuery||graphicsPreset!=='high'&&graphicsPreset!=='ultra')return;
+  walkSurface??=new ReplicaPedestrianSurface();
+  return walkSurface.height(replica.stream,streetView instanceof ReplicaStreetNetwork?streetView.sidewalkAprons:undefined,x,z,ground);
+}:undefined;
 const streetMarker=new StreetJobMarker(scene,(x,z)=>city.walkableHeight(x,z));
 const streetPropIds=replica?replicaStreetSaveIds(mappedStreetProps):new Set(mappedStreetProps.map(prop=>prop.id));
 if(!graphics.software)attachStaticShadowBatches(renderer,scene,camera,visit=>city.forShadowPool(visit));
@@ -305,6 +312,7 @@ const crowds=new RegionalCrowds((x,z)=>city.walkableHeight(x,z),!!replica,replic
     const floor=replica.groundAt(x,z),water=replica.stream?.waterAt(x,z);
     return floor!==undefined&&(!water||water.surface+.12<=floor)&&worldMotion?.canStand(x,floor,z)?floor:undefined;
   },
+  pavement:detailPavement,
 }:undefined);
 const contactsAt=[
   {id:'maren',name:'Maren Voss',x:4,z:27,variant:0},
@@ -1174,7 +1182,9 @@ const realismSystems:RealismSystem[]=[
   {name:'characters',needed:()=>currentCharacterBudget().characters.slots>0,hook:()=>skinnedActors,drop:()=>{skinnedActors=undefined},
     load:()=>import('./characters').then(m=>{
       const budget=currentCharacterBudget();
-      if(budget.characters.slots)skinnedActors=m.createSkinnedActors({...realismContext(),budget,ambientOnly:graphics.software,replica:!!replica});
+      if(budget.characters.slots)skinnedActors=m.createSkinnedActors({
+        ...realismContext(),budget,ambientOnly:graphics.software,replica:!!replica,pavement:detailPavement,
+      });
     }),loading:false,failed:false,idleSince:0},
   {name:'vehicles',needed:()=>currentVehicleBudget().vehicles.lod1>0,hook:()=>vehicleBodies,drop:()=>{vehicleBodies=undefined},
     load:()=>import('./vehicles').then(m=>{
@@ -2986,10 +2996,14 @@ function draw(dt:number,interpolation:number){
             const look=call??reaction!.lookAt, retreat=call?0:reaction!.retreat;
             const yaw=Math.atan2(look.x-pose.x,look.z-pose.z);
             const x=pose.x-Math.sin(yaw)*retreat,z=pose.z-Math.cos(yaw)*retreat;
-            const y=grounded?city.walkableHeight(x,z,pose.y+.32):pose.y;
+            let y=grounded?city.walkableHeight(x,z,pose.y+.32):pose.y;
+            if(grounded&&!p.impact&&!p.streetFall&&!p.stun)y=detailPavement?.(x,z,y)??y;
             p.draw(models,{...pose,yaw,x,y,z,phone:!!call||reaction?.mood==='reporting'});
           }else{
-            if(grounded)pose.y=city.walkableHeight(pose.x,pose.z,pose.y+.32);
+            if(grounded){
+              pose.y=city.walkableHeight(pose.x,pose.z,pose.y+.32);
+              if(!p.impact&&!p.streetFall&&!p.stun)pose.y=detailPavement?.(pose.x,pose.z,pose.y)??pose.y;
+            }
             p.draw(models,pose);
           }
         }

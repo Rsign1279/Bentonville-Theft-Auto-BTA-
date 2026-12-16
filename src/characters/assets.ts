@@ -19,7 +19,7 @@ export type ClipInfo=Readonly<{name:string;duration:number;speed:number;stride:n
   /** Per-key ground contact of each foot ('1' planted), for locomotion clips. */
   contacts?:Readonly<{left:string;right:string}>|null}>;
 export type ManifestVariant=VariantInfo&Readonly<{
-  index:number;hipHeight:number;groundOffset:number;
+  index:number;hipHeight:number;groundOffset:number;footClearanceRest?:number;
   joints:readonly (readonly [number,number,number])[];
   gait:Readonly<Record<string,Readonly<{speed:number;stride:number}>>>;
 }>;

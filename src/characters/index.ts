@@ -215,6 +215,8 @@ export class SkinnedActors implements SkinnedActorsHook {
     d.fall=Math.min(1,fall);d.fallSide=side;
     d.ward=ped.streetWard;d.phone=!!pose.phone;
     const struck=ped.impact;
+    d.pavement=inView&&distance<28&&cls===2&&!pose.palette&&!struck&&!fall&&!down?this.context.pavement:undefined;
+    d.y=d.pavement?.(d.x,d.z,d.y)??d.y;
     d.streetLook=!!this.context.replica&&inView&&distance<28&&cls===2&&!pose.palette&&!struck&&!this.context.reducedMotion();
     d.conversation=d.streetLook?pose.conversation:undefined;
     d.lift=struck?.lift??0;d.spinRoll=struck?.roll??0;d.spinPitch=struck?.pitch??0;d.spin=struck?.spin??0;

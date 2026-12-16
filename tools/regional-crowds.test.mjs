@@ -187,27 +187,33 @@ test('survey walking uses interior sections of eligible sidewalks and stays cont
 test('survey pedestrians fill a visible district and leave Low and blocked ground unchanged',()=>{
   const data=JSON.parse(readFileSync(new URL('../public/replica/v1/navigation/0_-1.json',import.meta.url),'utf8'));
   const eye=camera([553.48,46.45,-905.43],[569,47,-950]);
-  let eligible=true,probes=0;
+  let eligible=true,probes=0,pavementProbes=0;
   const region=new RegionalCrowds(()=>44,true,{tiles:()=>[{lod:'near',data}],dryGround:()=>{
     probes++;
     return eligible?44:undefined;
+  },pavement:(_x,_z,floor)=>{
+    pavementProbes++;
+    return floor+.14;
   }});
   const staged=[];
   const models={replicaActorDetail:true,skinned:{drawPed(_ped,pose){staged.push({...pose});return true;}}};
   const hour=8.1; // Survey routes are active before the authored downtown groups arrive.
   region.draw(models,eye,17,hour,0,true);
   assert.ok(staged.length>=3&&staged.length<=10,`bounded sidewalk walkers in the district: ${staged.length}`);
-  assert.ok(staged.every(p=>p.key.startsWith('survey-walk:0_-1:')&&p.y===44));
+  assert.ok(staged.every(p=>p.key.startsWith('survey-walk:0_-1:')&&p.y===44.14));
   const prior=probes;
+  const previousPavement=pavementProbes;
   staged.length=0;
   models.replicaActorDetail=false;
   region.draw(models,eye,17,hour,0,true);
   assert.equal(probes,prior,'the low branch never queries the surveyed crowd');
+  assert.equal(pavementProbes,previousPavement,'the low branch never indexes drawn pavement');
   assert.equal(staged.length,0);
   models.replicaActorDetail=true;
   eligible=false;
   region.draw(models,eye,17,hour,0,true);
   assert.equal(staged.length,0,'blocked routes do not draw pedestrians');
+  assert.equal(pavementProbes,previousPavement,'a pavement sample cannot rescue an unsupported walker');
 });
 
 test('storefront visitors reserve their narrow surveyed sidewalk link across the walking cycle',()=>{

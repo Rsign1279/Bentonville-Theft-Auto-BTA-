@@ -130,7 +130,7 @@ function placeVisitor(visit:Visitor,time:number,pose:StreetPose,street=false){
     if(street){
       const loops=Math.floor(cycle/(2*Math.PI));
       const distance=length*(loops*2+(direction>=0?along:2-along));
-      pose.authoredWalkSpeed=1.125*Math.abs(direction);
+      pose.authoredWalkSpeed=1.125;
       pose.stride=(distance/pedestrianCycle(1.125)+visit.variant*.13)*2*Math.PI;
     }
     return;
@@ -245,8 +245,9 @@ export class RegionalCrowds {
       this.surveyBounds.center.set(pose.x,eye.y+.9,pose.z);
       if(!this.frustum.intersectsSphere(this.surveyBounds))continue;
       if(replicaStreetLocations.some(site=>site.visitors.some(visitor=>(pose.x-visitor.x)**2+(pose.z-visitor.z)**2<6**2)))continue;
-      const y=source.dryGround(pose.x,pose.z);
-      if(y===undefined||Math.abs(y-eye.y)>6)continue;
+      const ground=source.dryGround(pose.x,pose.z);
+      if(ground===undefined||Math.abs(ground-eye.y)>6)continue;
+      const y=source.pavement?.(pose.x,pose.z,ground)??ground;
       this.bound.center.set(pose.x,y+.89,pose.z);
       if(this.frustum.intersectsSphere(this.bound))nearby.push({pose,y,distance,variant:route.variant,preferred:route.preferred});
     }
@@ -257,7 +258,6 @@ export class RegionalCrowds {
       if(picked.some(p=>(pose.x-p.x)**2+(pose.z-p.z)**2<4.8**2))continue;
       const walker=walkers[variant];
       walker.life=time+variant*.73;
-      walker.gaitSpeed=pose.speed;
       walker.draw(models,{...pose,y,alpha:1});
       picked.push(pose);
       this.stats.visible++;
@@ -311,7 +311,7 @@ export class RegionalCrowds {
           if(rangeSq>50**2)continue;
           const ground=this.survey?this.survey.dryGround(pose.x,pose.z):this.ground(pose.x,pose.z);
           if(ground===undefined)continue;
-          pose.y=ground;
+          pose.y=this.survey?.pavement?.(pose.x,pose.z,ground)??ground;
           this.bound.center.set(pose.x,pose.y+.89,pose.z);
           if(!this.frustum.intersectsSphere(this.bound))continue;
           this.stats.visible++;

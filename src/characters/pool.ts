@@ -3,7 +3,7 @@
 // the variant's geometry and inverse binds, moves the bones to that body's
 // joint positions and retints the material. No allocation per frame.
 import * as T from 'three';
-import type {AnchorPose,CharacterBone} from '../core/realismHooks';
+import type {AnchorPose,CharacterBone,PedestrianPavement} from '../core/realismHooks';
 import type {Appearance} from './appearance';
 import type {CharacterAssets} from './assets';
 import {FootLock,contactAt} from './footLock';
@@ -37,6 +37,7 @@ export type RigDrive={
   lift:number;spinRoll:number;spinPitch:number;spin:number;
   /** Pin planted feet (footLock.ts); default true. Off for people out of view (their pins are dropped). */
   lockFeet?:boolean;
+  pavement?:PedestrianPavement;
 };
 
 const idleClips=['idle','idle_look','idle_fidget'] as const;
@@ -67,6 +68,7 @@ export class Rig {
   /** Whether the person's claim was in the camera's view when last drawn (characters/index.ts). */
   wasInView=false;
   private hipHeight=1;
+  private soleHeight=0;
   /** Seconds since the bones were last posed (the foot lock reads contacts over that span). */
   private sincePose=0;
   private framesSincePose=0;
@@ -149,6 +151,7 @@ export class Rig {
     this.gait={walkSpeed:g.walk?.speed??1.3,walkStride:g.walk?.stride??1.3,runSpeed:g.run?.speed??2.9,
       runStride:g.run?.stride??2.08,backSpeed:g.walk_back?.speed??.87,backStride:g.walk_back?.stride??.91};
     this.hipHeight=v.hipHeight;
+    this.soleHeight=(v.footClearanceRest??.018)*appearance.scale;
   }
 
   /** Places, animates and poses the rig for this frame. */
@@ -171,7 +174,7 @@ export class Rig {
     if(!d.sample&&this.drawnFrame>=0){
       g.updateMatrixWorld(true);
       if(d.lockFeet===false||d.dt<=0)this.footLock.reset();
-      else if(this.footLock.pinned)this.footLock.hold(g,this.byName);
+      else if(this.footLock.pinned)this.footLock.hold(g,this.byName,d.pavement,this.soleHeight);
       return;
     }
     const since=this.sincePose,frames=this.framesSincePose;
@@ -204,8 +207,10 @@ export class Rig {
       // Contact as a share of the stepping clips (a slow walk is partly the idle pose, still planted).
       const stepping=Math.max(1e-3,w.walk+w.run+w.back);
       const foot=(side:'left'|'right')=>(w.walk*contactAt(c.walk?.[side],p)+w.run*contactAt(c.run?.[side],p)+w.back*contactAt(c.back?.[side],p))/stepping*lock;
-      this.footLock.apply(g,this.byName,since,this.loco.speed,foot('left'),foot('right'),frames);
+      this.footLock.apply(g,this.byName,since,this.loco.speed,foot('left'),foot('right'),frames,d.pavement,this.soleHeight);
     }else this.footLock.reset();
+    if(d.pavement&&w.idle>.84&&lock>0&&d.lockFeet!==false)
+      this.footLock.stand(g,this.byName,d.pavement,this.soleHeight,Math.min(1,(w.idle-.84)/.16)*lock);
     // Jogging and running people bend their elbows and curl their hands (shared with the player's driver).
     const arms=Math.min(1,w.run*1.6)*calm;
     runArms(g,this.byName,arms);
