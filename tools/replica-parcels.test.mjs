@@ -14,7 +14,7 @@ const directory = stagedDirectory ? pathToFileURL(resolve(stagedDirectory) + sep
 const manifest = JSON.parse(await readFile(new URL('manifest.json', replica), 'utf8'));
 const index = JSON.parse(await readFile(new URL('index.json', directory), 'utf8'));
 const tiles = new Map(manifest.tiles.map(tile => [tile.id, tile]));
-const namedCoverage = ['1_0', '0_-1', '-1_-1', '0_-2'];
+const namedCoverage = ['1_0', '0_-1', '-1_-1', '-2_-1', '0_-2', '1_-2'];
 const io = new NodeIO().registerExtensions([EXTMeshoptCompression])
   .registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
 
@@ -83,9 +83,18 @@ test('baked parcels are one streamed draw per tile with matching world bounds an
   }
   const market = partCounts.get('1_0');
   const homes = partCounts.get('-1_-1');
+  const crystalCourt = partCounts.get('1_-2');
   assert.ok(market.asphalt > 0 && market.paint > 0 && market.garden > 0 && market.edge > 0);
   assert.ok(market.meadow > 100, 'The path-bounded Market meadow has both aerial and street treatments');
   assert.ok(homes.concrete > 0 && homes.gravel > 0 && homes.turf > 0);
+  for (const id of ['-1_-1', '-2_-1']) {
+    const neighborhood = partCounts.get(id);
+    for (const kind of ['residential lawn', 'residential bed', 'residential court']) {
+      assert.ok(neighborhood[kind] > 0, `${id} ${kind}`);
+    }
+  }
+  assert.ok(crystalCourt.paint > 500 && crystalCourt.edge > 500 && crystalCourt.garden > 1_000,
+    'The east museum approach includes the planted parking courts and graded verges');
 });
 
 function coverageAt(xyz, indices) {
@@ -103,12 +112,13 @@ function coverageAt(xyz, indices) {
       }
     }
   }
-  return ([x, z]) => {
+  return ([x, z], includeTriangleEdges = false) => {
     const key = `${Math.floor(x / cellSize)}:${Math.floor(z / cellSize)}`;
     for (const [xs, zs] of cells.get(key) ?? []) {
       const side = (i, j) => (x - xs[i]) * (zs[j] - zs[i]) - (z - zs[i]) * (xs[j] - xs[i]);
       const edges = [side(0, 1), side(1, 2), side(2, 0)];
-      if (edges.every(value => value > .0001) || edges.every(value => value < -.0001)) return true;
+      const tolerance = includeTriangleEdges ? -.0001 : .0001;
+      if (edges.every(value => value > tolerance) || edges.every(value => value < -tolerance)) return true;
     }
     return false;
   };
@@ -142,6 +152,34 @@ test('parcel geometry leaves sampled roadways, sidewalks, entrance approaches an
     }
   }
   assert.ok(samples > 2_000, 'Sample the shipped navigation, including the square, Market and neighborhoods');
+});
+
+test('both parcel LODs cover the new forecourts and keep SE J navigation open', async () => {
+  await MeshoptDecoder.ready;
+  // Sample the west deck, SE J service courts and the two graded parcels
+  // north of 8th Street. The adjoining street and path stay open.
+  const surfaces = [[1272, -122], [1431, 57], [1444, 101], [1468, 92],
+    [1514, 56], [1537, 89], [1551, 91], [1608, 68], [1651, 67],
+    [1547, -140], [1569, -93], [1560, -39], [1542, -151], [1567, -99], [1479, 97]];
+  const nav = JSON.parse(await readFile(new URL(tiles.get('1_0').data, replica), 'utf8'));
+  const reservedIds = new Set([1421461535, 1419028340]);
+  const reservedWays = [...nav.roads, ...nav.sidewalks].filter(way => reservedIds.has(way.way));
+  assert.deepEqual(new Set(reservedWays.map(way => way.way)), reservedIds);
+  // OSM way 896775977 is not included in the archive navigation.
+  const mappedDrive = [[1519.37, -57.12], [1521.18, -96.96], [1522.98, -136.81],
+    [1562.72, -135.60], [1589.30, -134.70]];
+  for (const lod of ['near', 'far']) {
+    const doc = await io.readBinary(await readFile(new URL(pathFor('1_0', lod), directory)));
+    const [surface] = doc.getRoot().listMeshes()[0].listPrimitives();
+    const covered = coverageAt(surface.getAttribute('POSITION').getArray(), surface.getIndices().getArray());
+    // A point on a terrain facet seam belongs to the parcel on either side.
+    for (const point of surfaces) assert.ok(covered(point, true), `${lod} needs a parcel surface at ${point}`);
+    for (const point of mappedDrive) assert.ok(!covered(point), `${lod} mapped driveway must remain open at ${point}`);
+    for (const { a, b } of reservedWays) {
+      const point = a.map((value, i) => (value + b[i]) / 2);
+      assert.ok(!covered(point), `${lod} surveyed route must remain open at ${point}`);
+    }
+  }
 });
 
 test('South Main frontage reserves the authored sidewalk aprons and opposite curb', async () => {
@@ -179,5 +217,16 @@ test('Northwest J frontage keeps the surveyed garden next to the authored sidewa
     const [surface] = mesh.listPrimitives();
     const covered = coverageAt(surface.getAttribute('POSITION').getArray(), surface.getIndices().getArray());
     for (const point of points) assert.ok(!covered(point), `${lod} parcel covers the Northwest J garden at ${point}`);
+  }
+});
+
+test('the Northwest J driveway keeps the shaded side lawn in both parcel LODs', async () => {
+  await MeshoptDecoder.ready;
+  const lawn = [[-793.1, -1225.1], [-791.1, -1225.1], [-789.1, -1225.1], [-787.1, -1225.1]];
+  for (const lod of ['near', 'far']) {
+    const doc = await io.readBinary(await readFile(new URL(pathFor('-1_-1', lod), directory)));
+    const [surface] = doc.getRoot().listMeshes()[0].listPrimitives();
+    const covered = coverageAt(surface.getAttribute('POSITION').getArray(), surface.getIndices().getArray());
+    for (const point of lawn) assert.ok(!covered(point), `${lod} lifted parcel covers the driveway lawn at ${point}`);
   }
 });

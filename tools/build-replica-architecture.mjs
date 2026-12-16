@@ -20,6 +20,7 @@ const details={
   brick:['Fired masonry and lime mortar',.86,.01],
   siding:['Weathered siding and sheet cladding',.76,.07],
   glass:['Daylit glass and room depth',.195,.39],
+  'display-glass':['Clear coated market display glass',.24,.17],
   'far-glass':['Distance glazing',.35,.18],
   'far-roof':['Distance roof finishes',.82,.07],
   'flat-roof':['Gravel and weathered rubber membrane',.85,.03],
@@ -151,6 +152,7 @@ async function writeTile(io,images,root,report,destination) {
     if(materials.has(style))return materials.get(style);
     const [label,roughness,metalness]=details[style];
     const material=doc.createMaterial(label).setRoughnessFactor(roughness).setMetallicFactor(metalness);
+    if(style==='display-glass')material.setAlphaMode('BLEND').setBaseColorFactor([1,1,1,.28]);
     if(textured(style)) {
       const [color,normal]=images.get(style);
       material.setBaseColorTexture(doc.createTexture(style+' albedo').setImage(color).setMimeType('image/png'));

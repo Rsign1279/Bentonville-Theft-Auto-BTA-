@@ -456,6 +456,7 @@ export class ArcadeGear {
   }
 
   get countsView(): GearCounts { return { ...this.counts } }
+  get practiceActive() { return this.session !== null }
 
   setStowedSupplies(counts: GearCounts) {
     this.stowed = { ...counts }
