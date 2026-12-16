@@ -305,3 +305,7 @@ The streetscape shows ordinary businesses and offices, public walks, everyday st
 ## Replica realism pass 16
 
 The modeled retail displays hold stationery, textiles, ceramics and café serviceware. Visitors in ordinary street clothes walk and gesture on the existing sidewalks. Architectural and parcel art depicts civilian buildings, parking and service courts. The graphics pass uses the existing archive addresses, protected areas, entry poses and parking ownership. Vehicle entry, sci-fi blasters, temporary knockouts with ragdolls, and invite-only preset chat retain their existing Teen-rated game rules. [Art and data credits](CREDITS.md#replica-realism-pass-16) · [Pass 16 verification](docs/REPLICA-REALISM-PASS-16.md)
+
+## Replica realism pass 17
+
+New scenery depicts civilian downtown buildings, farms, runways and native vegetation. Visitors wear the existing everyday clothing. The body and sidewalk changes affect presentation while gameplay uses the same walking support, collision and protectable places. Theft, temporary sci-fi blaster knockouts and invite-only preset communications retain the existing Teen-rated rules. [Art and data credits](CREDITS.md#replica-realism-pass-17) · [Pass 17 verification](docs/REPLICA-REALISM-PASS-17.md)

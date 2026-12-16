@@ -337,3 +337,12 @@ The driving presentation adds terrain-following headlights, a chase camera that 
 - [x] Meet or beat Main in all 12 blind camera pairs after revising the 8th Street frontage. [Pass 16 gallery](gallery/realism-pass-16/)
 - [ ] Meet Main's Auto Low mean and p95 in all three matched scenes. [Every paired run and control](docs/REPLICA-REALISM-PASS-16-PERFORMANCE.md)
 - [ ] Reach 80/100 overall in an independent blind review. Pass 16 scored 60.0 against Main's 56.8 in the final review.
+
+## Replica realism pass 17
+
+- [x] Preserve exact visible parked trim and original ownership while reusing unchanged frustum and instance data on Auto Low.
+- [x] Fit 20 additional downtown building envelopes in both detailed LODs, add distinct aerial surfaces, and refine XNA's field, runway and apron cues.
+- [x] Reduce oversized near leaf cards and place detailed pedestrian soles on rendered sidewalks and aprons.
+- [x] Meet or beat Main in all 12 matched blind camera pairs after revising the XNA view. [Pass 17 gallery](gallery/realism-pass-17/)
+- [ ] Match Main's Auto Low mean and p95 in all three scenes. Stationary improved, and the driving p95 missed across the six complete paired drives. [Paired runs and same-build controls](docs/REPLICA-REALISM-PASS-17-PERFORMANCE.md)
+- [ ] Reach 80/100 overall. The final independent review scored Pass 17 at 58.3 against Main's 54.4.
