@@ -154,6 +154,18 @@ test('Terry Block visitors keep to the mapped sidewalk and the detailed replica 
   models.replicaActorDetail=false;
   crowd.draw(models,cam,5,17.3,0,true);
   assert.equal(visitors.length,2);
+  models.replicaActorDetail=true;
+  const speakers=new Set();
+  for(let time=0;time<12;time+=.17){
+    visitors.length=0;
+    crowd.draw(models,cam,time,17.3,0,true);
+    assert.equal(visitors.length,2);
+    assert.ok(visitors.every(visitor=>visitor.pace===0&&visitor.authoredWalkSpeed===undefined));
+    const gesturing=visitors.filter(visitor=>Math.abs(visitor.conversation)>.015);
+    assert.ok(gesturing.length<=1,'two speakers never gesture simultaneously');
+    for(const {key} of gesturing)speakers.add(key);
+  }
+  assert.equal(speakers.size,2,'each visitor gets a turn as the other listens');
 });
 
 test('survey walking uses interior sections of eligible sidewalks and stays continuous through turns',()=>{
@@ -213,4 +225,26 @@ test('storefront visitors reserve their narrow surveyed sidewalk link across the
   active.clear();
   for(let time=0;time<60;time++)region.draw(models,eye,time,8.1,0,true);
   assert.ok(active.has(storefront),'the surveyed route opens before the authored visits');
+});
+
+test('authored storefront visitors advance their stride in proportion to distance traveled',()=>{
+  const region=new RegionalCrowds(()=>44,true);
+  const eye=camera([558.2,46.7,-976.1],[549,47.4,-947]);
+  const poses=new Map();
+  const models={replicaActorDetail:true,skinned:{drawPed(_ped,pose){poses.set(pose.key,{...pose});return true;}}};
+  let previous,samples=0;
+  for(let time=0;time<30;time+=.05){
+    poses.clear();
+    region.draw(models,eye,time,15.85,0,true);
+    const next=poses.get('replica-crowd:Downtown storefront sidewalk:0');
+    if(previous&&next){
+      const ground=Math.hypot(next.x-previous.x,next.z-previous.z);
+      const walked=(next.stride-previous.stride)*(1.3+.11*1.125)/(2*Math.PI);
+      assert.ok(Math.abs(ground-walked)<.002,'phase and translation remain attached');
+      assert.ok(next.authoredWalkSpeed>=0&&next.authoredWalkSpeed<=1.125);
+      samples++;
+    }
+    previous=next;
+  }
+  assert.ok(samples>150,'enough of the moving sidewalk walker is visible');
 });

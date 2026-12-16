@@ -77,6 +77,25 @@ export function phoneCall(group:T.Object3D,bones:BoneMap,amount=1){
   solveTwoBone(bones.upperarm_r,bones.lowerarm_r,bones.hand_r,target,pole,amount);
 }
 
+/** An open, low conversational hand, with a small listening nod between turns. */
+export function sidewalkConversation(group:T.Object3D,bones:BoneMap,gesture:number,time:number,offset:number){
+  const amount=Math.abs(gesture);
+  const tilt=gesture*.052;
+  const nod=Math.sin(time*2.1+offset*6)*.024*(1-amount) - .046*amount;
+  bendBody(group,bones.head,1,0,0,nod);
+  bendBody(group,bones.head,0,0,1,tilt);
+  bones.head.updateMatrixWorld(true);
+  if(amount<.015)return;
+  frame(group);
+  bones.spine_03.getWorldPosition(chest);
+  const scale=group.scale.y,side=gesture>0?-1:1;
+  target.copy(chest).addScaledVector(forward,.29*scale)
+    .addScaledVector(up,(-.22+.036*Math.sin(time*3.4))*scale).addScaledVector(right,side*.19*scale);
+  pole.copy(chest).addScaledVector(right,side*.57*scale).addScaledVector(up,-.44*scale);
+  const hand=side>0?'r':'l';
+  solveTwoBone(bones[`upperarm_${hand}`],bones[`lowerarm_${hand}`],bones[`hand_${hand}`],target,pole,amount);
+}
+
 /** Running arms: the elbow bend (radians between upper arm and forearm) jogging arms are lifted to, and the hand's curl toward the palm. */
 export const RUN_ELBOW=1.4,RUN_CURL=.8;
 /** Hand bone scale (x, y along the fingers, z) of the loose fist. */

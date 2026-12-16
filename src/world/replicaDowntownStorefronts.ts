@@ -35,71 +35,90 @@ type MeshKind = 'frame' | 'glazing' | 'fabric' | 'lamp' | 'vessel' | 'handle';
 type Sign = { matrix: Matrix4; index: number };
 type Fit = (x:number,y:number,z:number,w:number,h:number,d:number,color:number,kind?:MeshKind,tilt?:number)=>void;
 
+const displayColors=[0xa44534,0xd2ab6d,0x4d6f66,0x415f76,0xd8c7a5,0x8b645c,0x8e9670];
+const displayWalls=[0x765544,0x3f5149,0x88765e,0x4d5b62];
+
+/** A separate window arrangement for each trade, in the existing shallow reveal. */
 function shopDisplay(fit:Fit,theme:number,width:number,height:number,seed:number){
-  const quietColors=[0xb7956c,0x788273,0x914d3c,0xb8a98a,0x4f676d,0xc6bb9e];
-  const heightAt=(ratio:number)=>height*(ratio-.5);
-  // An unlit inner wall and shallow timber shelving leave visible space through the pane.
-  for(let i=0;i<7;i++){
-    const offset=(i/7-.43)*width;
-    fit(offset,heightAt(.56),.083,.014,height*.74,.012,0x685749);
-  }
-  const level=theme===0?.27:.32;
-  for(const ratio of [level,.51,.69]){
-    fit(0,heightAt(ratio)-.024,.176,width*.82,.046,.233,ratio===level?0x70533f:0x574537);
-    fit(0,heightAt(ratio)-.021,.291,width*.82,.021,.019,0x9c7a57);
-  }
-  for(let i=0;i<7;i++){
-    const shuffle=(seed+i*37)%13/12;
-    const tint=quietColors[(seed+i*3)%quietColors.length];
-    const x=width*(-.357+i*.114);
-    const row=i%2===0?level:.51;
-    const y=heightAt(row);
-    const size=Math.min(.16,width*.089);
-    if(theme===0){
-      // Multi-layer folded table linens beneath upright canvas swatches.
-      for(let layer=0;layer<3+(i%2);layer++){
-        fit(x+(layer%2?.009:-.006),y+.021+layer*.036,.231-layer*.008,
-          size*(1.18-layer*.04),.029,.159-layer*.017,quietColors[(seed+i+layer)%quietColors.length]);
+  const level=(ratio:number)=>height*(ratio-.5);
+  const mirror=seed%2===0?1:-1;
+  const board=(x:number,y:number,w:number,depth=.253)=>{
+    const span=w*width;
+    fit(x*width,level(y)-.024,depth-.045,span,.047,.245,0x644533);
+    fit(x*width,level(y)-.016,depth+.08,span,.029,.018,0xa98560);
+  };
+  // Each unit is backed in stained wood or painted plaster. Physical shelf
+  // edges separate the openings from the wainscot below.
+  fit(0,level(.50),.075,width*.95,height*.94,.027,displayWalls[theme]);
+  fit(0,level(.14),.107,width*.94,height*.23,.030,0x493d35);
+  fit(0,level(.251),.128,width*.94,.039,.056,0x826b54);
+  for(const x of [-.39,.377])fit(x*width,level(.52),.108,width*.029,height*.74,.044,0x574538);
+  fit(0,level(.876),.151,width*.86,.022,.044,0x7d664c);
+  fit(0,level(.867),.170,width*.79,.012,.020,0xecd4a3,'lamp');
+
+  if(theme===0){
+    // Textile studio: hemmed swatches and totes on a brass rail, folded linens below.
+    const railY=level(.716);
+    fit(0,railY,.19,width*.76,.019,.018,0xad8b52);
+    for(let i=0;i<4;i++){
+      const x=width*(-.293+i*.175)*mirror;
+      const drop=height*(.17+.03*((seed+i*3)%4));
+      const w=width*(i===1?.138:.106);
+      const tint=displayColors[(seed+i*2)%displayColors.length];
+      fit(x,railY-.018,.197,w*.52,.063,.024,0xb39a72,'handle');
+      fit(x,railY-.046-drop*.5,.209,w,drop,.026,tint,'fabric',.11*(i%2-.5));
+      fit(x,railY-.041-drop,.224,w,.019,.014,0xc2a477);
+      fit(x+w*.31,railY-.046-drop*.5,.226,.009,drop*.94,.008,0xaa7d5d);
+    }
+    board(-.116*mirror,.289,.54);board(.27*mirror,.33,.27);
+    for(let i=0;i<4;i++){
+      const x=width*(-.304+i*.139)*mirror;
+      const y=level(i===3?.33:.289);
+      for(let layer=0;layer<4;layer++){
+        fit(x+.004*(layer%2),y+.018+layer*.026,.239-layer*.007,width*(.127-.008*layer),.024,.150-layer*.012,
+          displayColors[(seed+i+layer*2)%displayColors.length]);
       }
-      fit(x+.01,y+.045,.316,size*.81,.012,.015,tint);
-      if(i===1||i===5) {
-        // A folded gusset and continuous handle make a canvas tote silhouette.
-        const toteHeight=height*.123, toteBottom=heightAt(.69)+.027;
-        const toteWidth=size*1.31;
-        fit(x,toteBottom+toteHeight*.44,.206,toteWidth,toteHeight*.89,.110,tint);
-        fit(x,toteBottom+toteHeight*.85,.263,toteWidth*.88,.032,.023,0xb99a76);
-        fit(x,toteBottom+toteHeight*.92,.247,toteWidth*.66,toteHeight*.54,.026,0x9b7852,'handle');
-        fit(x,toteBottom+toteHeight*.31,.266,toteWidth*.34,toteHeight*.29,.017,0xc9a983);
-      } else {
-        fit(x,heightAt(.755),.151,size*.78,.13+shuffle*.039,.028,tint);
-        fit(x,heightAt(.755)+.057,.171,size*.78,.010,.014,0xd0be9d);
-      }
-    }else if(theme===1){
-      // Rows of bound volumes with contrasting spines and a separated card display.
-      for(let spine=0;spine<3;spine++){
-        const offset=x+(spine-1)*size*.28;
-        const bookHeight=.098+shuffle*.103+spine*.012;
-        fit(offset,y+bookHeight*.5,.219,size*.24,bookHeight,.122,tint);
-        fit(offset,y+bookHeight*.49,.285,size*.24,.013,.010,0xcbb991);
-        fit(offset,y+bookHeight*.93,.225,size*.194,.009,.088,0xddd4ba);
-      }
-      fit(x,heightAt(.75),.149,size*.85,.115,.014,0xbaa780,'frame',-.16);
-    }else{
-      // Ceramic canisters, recessed lids and paper labels in small groups.
-      const h=.096+shuffle*.105,d=size*(.65+shuffle*.32);
-      fit(x,y+h*.51,.226,d,h,d,tint,'vessel');
-      if(i===1||i===4) {
-        fit(x,y+h*.997,.226,d*.78,.006,d*.78,0x51473e,'vessel');
-        fit(x+d*.52,y+h*.60,.231,d*.55,h*.61,.031,tint,'handle');
-      } else {
-        fit(x,y+h+.011,.226,d*1.03,.023,d*1.03,theme===2?0xaa9273:0x68584a,'vessel');
-        fit(x,y+h*.47,.226+d*.484,d*.58,h*.34,.009,0xcbb991);
-      }
-      if(i%3!==1)fit(x,heightAt(.74),.151,size*.82,.098,.064,quietColors[(i+2)%quietColors.length]);
+    }
+  }else if(theme===1){
+    // Paper shop: upright books on one side, larger face-out sketchbooks on easels.
+    board(-.137*mirror,.385,.53);board(-.137*mirror,.608,.53,.213);board(.278*mirror,.302,.267);
+    for(const row of [.385,.608])for(let i=0;i<8;i++){
+      const x=width*(-.367+i*.0607)*mirror;
+      const h=height*(.087+((seed+i*7)%7)*.011);
+      const w=width*(.039+(i%3)*.006);
+      const z=row>.5?.205:.247;
+      const y=level(row);
+      const cover=displayColors[(seed+i*3+(row>.5?2:0))%displayColors.length];
+      fit(x,y+h*.5,z,w,h,.129,cover);
+      fit(x,y+h*.86,z+.067,w*.88,.012,.009,0xb49c72);
+      fit(x,y+h-.01,z,w*.77,.010,.102,0xd6c6a3);
+    }
+    const y=level(.302);
+    fit(.283*width*mirror,y+height*.121,.198,width*.206,height*.242,.022,0xa5523f,'frame',-.18);
+    fit(.283*width*mirror,y+height*.143,.218,width*.168,height*.146,.010,0xd1b889,'frame',-.18);
+    fit(.282*width*mirror,y+height*.143,.228,width*.131,.015,.009,0x58675d,'frame',-.18);
+  }else{
+    // Housewares and workshop: fewer, larger silhouettes on separate stepped plinths.
+    const ratios=theme===2?[.347,.416,.29]:[.408,.297,.452];
+    for(let i=0;i<ratios.length;i++){
+      const x=(-.292+i*.294)*mirror,y=level(ratios[i]);
+      const colour=displayColors[(theme+i*2)%displayColors.length];
+      const h=height*(i===1?.202:.151),d=Math.min(width*.157,i===2?.155:.205);
+      fit(x*width,y-.028,.210,width*.258,.055,.239,0x795643);
+      fit(x*width,y-.047,.178,width*.215,.079,.179,0x604b3d);
+      fit(x*width,y+h*.43,.225,d,h*.86,d,colour,'vessel');
+      fit(x*width,y+h*.905,.225,d*(i===0?.74:.90),h*.13,d*(i===0?.74:.90),0xc3aa80,'vessel');
+      fit(x*width,y+h*.50,.226+d*.49,d*.56,h*.209,.010,0xd7c39c);
+      if(i===0||theme===2&&i===2)fit(x*width+d*.49,y+h*.60,.227,d*.55,h*.66,.025,colour,'handle');
+      else fit(x*width,y+h*.986,.225,d*.31,h*.075,d*.31,0x876f50,'vessel');
+    }
+    board((theme===2?.14:-.15)*mirror,.667,.43,.206);
+    for(let i=0;i<3;i++){
+      const x=width*((theme===2?-.015:-.303)+i*.146)*mirror;
+      fit(x,level(.667)+height*.052,.201,.105,height*.104,.102,displayColors[4+i%2],'vessel');
+      fit(x,level(.667)+height*.082,.202,.101,.014,.097,0x846447,'vessel');
     }
   }
-  fit(0,heightAt(.88),.146,width*.79,.018,.031,0x998261);
-  fit(0,heightAt(.872),.159,width*.73,.008,.016,0xe3bc79,'lamp');
 }
 
 function signTexture() {
@@ -219,28 +238,34 @@ export function buildDowntownStorefronts(bays: readonly DowntownBay[], inverse: 
     if(ground) {
       if(museum) {
         const level = -halfHeight + height * (.24 + (seed % 3) * .066);
-        fit(-halfWidth*.34,level-.044,.184,width*.50,.09,.228,0x58473a);
-        fit(-halfWidth*.34,level-.19,.18,width*.44,.28,.187,0x816444);
-        fit(halfWidth*.53,-halfHeight+height*.46,.123,width*.39,.055,.102,0x73604b);
-        fit(halfWidth*.53,-halfHeight+height*.68,.12,width*.39,.045,.09,0x7d6654);
-        const merchandise = [0xbca380,0x73816c,0x8f5750,0xb7ae97,0x60808b];
-        for(let column=0;column<5;column++) {
-          const x = -halfWidth*.70 + column*width*.086;
-          const size = .05 + ((seed + column*3) % 5) * .018;
-          const displayColor=merchandise[(seed+column) % merchandise.length];
-          if(column===0||column===3){
-            fit(x,level+size*.80,.188,size*1.10,size*1.54,size,displayColor,'vessel');
-            fit(x,level+size*1.54,.188,size*.78,.023,size*.78,0x5d5141,'vessel');
-            fit(x+size*.47,level+size,.203,size*.72,size*.93,.029,displayColor,'handle');
-          } else {
-            fit(x,level+size,.183+(column%2)*.041,size*.86,size*1.83,.084,displayColor);
-            fit(x,level+.019,.22,size*1.05,.037,.111,0xa99268);
-          }
+        fit(-halfWidth*.32,level-.03,.201,width*.51,.057,.297,0x946b49);
+        fit(-halfWidth*.32,level-height*.136,.167,width*.46,height*.266,.213,0x5c4134);
+        // A varnished cabinet and ceramic service on the counter have readable
+        // silhouettes through the day reflection. The right side is a wall rack.
+        for(let door=0;door<3;door++){
+          const x=width*(-.312+door*.15);
+          fit(x,level-height*.139,.276,width*.138,height*.195,.024,0x795439);
+          fit(x,level-height*.071,.297,width*.071,.014,.025,0xb29369);
         }
-        for(let column=0;column<4;column++) {
-          const x = halfWidth*.22 + column*width*.087;
-          const y = -halfHeight+height*(column % 2 ? .51 : .72);
-          fit(x,y,.121,.061,.08+column*.025,.077,merchandise[(theme+column) % merchandise.length]);
+        for(const [i,x] of [-.302,-.163,.018].entries()){
+          const size=Math.min(width*.10,i===0?.178:.148);
+          const h=height*(i===0?.179:.116);
+          const color=[0xd9c6a4,0x546e70,0xb17653][i];
+          fit(x*width,level+.014,.246,size*1.15,.026,size*1.15,0xa88965,'vessel');
+          fit(x*width,level+.031+h*.5,.248,size,h,size,color,'vessel');
+          fit(x*width,level+.03+h,.248,size*.82,.012,size*.82,0x6c5942,'vessel');
+          fit(x*width+size*.53,level+.033+h*.51,.251,size*.63,h*.69,.031,color,'handle');
+        }
+        fit(halfWidth*.53,-halfHeight+height*.52,.103,width*.40,height*.65,.027,0x4f6059);
+        for(const shelf of [.37,.56,.746]){
+          const y=-halfHeight+height*shelf;
+          fit(halfWidth*.53,y-.017,.157,width*.41,.040,.153,0x9d7852);
+          for(let column=0;column<3;column++){
+            const x=width*(.144+column*.104);
+            const h=height*(.074+((seed+column*3)%4)*.01);
+            fit(x,y+h*.5,.16,.101,h,.073,displayColors[(column+theme)%displayColors.length]);
+            fit(x,y+h*.54,.202,.078,h*.57,.012,0xcfbd91);
+          }
         }
       } else {
         shopDisplay(fit,theme,width,height,seed);
