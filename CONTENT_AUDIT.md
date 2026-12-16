@@ -317,3 +317,7 @@ The new neighborhood blocks, downtown frontages and airfield structures are orig
 ## Replica realism pass 19
 
 Modeled storefronts contain ordinary merchandise and service fittings. The gardens use original models of regional plants, rock and masonry. Building and parcel art uses the existing survey, navigation and door locations. Theft, temporary sci-fi blaster knockouts and invite-only preset communications retain their existing Teen-rated rules. [Art and data credits](CREDITS.md#replica-realism-pass-19)
+
+## Replica realism pass 20
+
+The new storefronts show everyday merchandise. Fitted clothes, footwear and movement depict ordinary street activity. Sidewalk and parcel art uses the existing survey, drive lanes, doors and collision. Vehicle theft, temporary sci-fi blaster knockouts and invite-only preset communications retain their existing Teen-rated rules. [Art and data credits](CREDITS.md#replica-realism-pass-20)

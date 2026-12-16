@@ -344,6 +344,10 @@ The independent downtown layer rebuild uses the tracked OpenStreetMap snapshot, 
 
 - BTA 6ix contributors created the East 8th Street roofs, recessed retail bays and paving, the Northwest J porch and planted verge, the Square shop displays, and the Crystal Bridges limestone, masonry finishes and plant models. The original procedural artwork is dedicated to CC0 1.0. Building volumes follow existing surveyed footprints, roof planes and door anchors. The Northwest J lawn uses the credited archive terrain. Existing replica data, assets and textures retain their published terms. [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) · [Replica data sources](docs/REPLICA-DATA-SOURCES.md)
 
+### Replica realism pass 20
+
+- BTA 6ix contributors modeled the Square and Museum shop corridor, arcade glazing, roof seams, driveway sidewalk tapers, gravel access tracks and civilian garment finishes. These procedural additions are dedicated to CC0 1.0. Building and paving geometry follows the existing archive and credited survey, and garments use the existing licensed character meshes and UVs. [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) · [Replica data sources](docs/REPLICA-DATA-SOURCES.md) · [Character licenses](public/characters/LICENSES.md)
+
 ### Replica vehicle theft
 
 - BTA 6ix contributors created the window-fragment geometry, cabin hatch details, and procedural window audio. The existing replica vehicles, mobility artwork, actor rigs, and survey data retain their published terms. [Vehicle licenses](public/vehicles/LICENSES.md) · [Character licenses](public/characters/LICENSES.md) · [Replica source ledger](docs/REPLICA-DATA-SOURCES.md)

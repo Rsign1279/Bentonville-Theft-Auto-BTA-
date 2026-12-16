@@ -368,3 +368,16 @@ The driving presentation adds terrain-following headlights, a chase camera that 
 - [x] Capture and independently score all 12 views at matched settings. [Pass 19 gallery](gallery/realism-pass-19/)
 - [ ] Match Main in every view and reach 80/100 overall. Eleven views improved and the average moved from 53.2 to 57.8. The neighborhood street scored 60 against Main's 61 in the standard capture.
 - [x] Pass the Vercel build, Node and online tests, and all 20 browser suites, including spawn, theft, preset switching, both Detour endings and co-op. [Verification](docs/REPLICA-REALISM-PASS-19.md#build-and-verification)
+
+## Replica realism pass 20
+
+- [x] Measure identical Main builds in four fresh-process pairs per launch order, including the longest driving frame in each pair.
+- [x] Preserve compact parked artwork and avoid repeat culling work for parked vehicles, foliage, scenery and daytime lights.
+- [x] Ease Northwest J sidewalks around parking and keep the three street visitors on the paved sections.
+- [x] Bake a connected Square and Museum corridor and more readable 8th Street gravel yards into both detailed tile levels.
+- [x] Refine clothing shapes and foot-locked ambient walking on detailed presets.
+- [x] Expand the Main control and Pass 20 comparison to six driving pairs per order. Report the excluded short walks, all long frames and the traced swap stages. [Qualification](docs/REPLICA-REALISM-PASS-20-PERFORMANCE.md)
+- [ ] Meet the Auto Low gate for stationary, walking and driving in both launch orders. Driving p95 rose in both orders.
+- [x] Capture all 12 Ultra views at matched settings and match or improve each Main score. The blind average rose from 55.2 to 60.2. [Before and after](gallery/realism-pass-20/)
+- [ ] Reach 80/100 overall. The strongest views scored 65. Repetitive roof and ground finishes, coarse foliage and stiff street actors still limit the score.
+- [x] Verify the reported runtime with 1,315 Node tests, 156 online tests, both typechecks, the Vercel build and 20 passing browser suites. [Verification and timing retries](docs/REPLICA-REALISM-PASS-20.md#build-and-verification)
