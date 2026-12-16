@@ -133,6 +133,32 @@ test('fringe and face cues remain visible on the sculpted head without extra par
   }
 });
 
+test('the replica fallback sculpts the sockets without floating the eye accents',()=>{
+  const geometry=pedHeadGeometry(true),material=new MeshBasicMaterial();
+  try {
+    const mesh=new Mesh(geometry,material);
+    for(let variant=0;variant<6;variant++){
+      const parts=[];
+      const models={at(){},remaining:()=>180,part(...args){parts.push(args);},segment(){},
+        streetPedestrianGeometry:true,jointedGarment:()=>true};
+      drawRefinedPedestrian(models,{x:0,y:0,z:0,yaw:0},{shirt:0x527f49,pants:0x5a4e2e,skin:0xb19177,
+        hair:0x342a25,shoe:0x251813,trim:0x563127,height:1,width:1,variant,life:0,phase:0,pace:0,
+        idleSway:0,replicaDetail:true});
+      const [,x,y,z,w,h,d]=parts.find(([shape])=>shape==='pedHead');
+      mesh.position.set(x,y,z);
+      mesh.scale.set(w,h,d);
+      mesh.updateMatrixWorld();
+      const eyes=parts.filter(([shape,,markY,,markWidth])=>shape==='round'&&markWidth===.018&&Math.abs(markY-y-.012)<1e-7);
+      assert.equal(eyes.length,2);
+      for(const [,markX,markY,markZ,,,depth] of eyes){
+        const ray=new Raycaster(new Vector3(markX,markY,1),new Vector3(0,0,-1));
+        const surface=ray.intersectObject(mesh)[0].point.z;
+        assert.ok(Math.abs(markZ-surface)<depth,'eye stays within its socket without disappearing');
+      }
+    }
+  }finally{geometry.dispose();material.dispose()}
+});
+
 test('replica pedestrians change outerwear silhouettes without exceeding the shared limb budget',()=>{
   const uniforms={shirt:0x527f49,pants:0x5a4e2e,skin:0xb19177,hair:0x342a25,shoe:0x4a4651,
     trim:0x6a6b57,height:1,width:1,life:0,phase:0,pace:0,idleSway:0};
@@ -226,7 +252,9 @@ test('replica near garments connect animated joints in one batch and stay off Au
   pedestrian.draw(models,pose);
   models.finish();
   const garments=scene.getObjectByName('Street pedestrian garment');
+  const shoes=scene.getObjectByName('Street pedestrian shoe');
   assert.equal(garments.geometry.instanceCount,4);
+  assert.equal(shoes.geometry.instanceCount,2);
   const joints=garments.geometry.getAttribute('garmentJoint');
   const idle=Array.from(joints.array.slice(0,12));
   for(let tick=0;tick<33;tick++)pedestrian.animate(.02,1.45);
@@ -240,6 +268,24 @@ test('replica near garments connect animated joints in one batch and stay off Au
   assert.ok([2,5,8,11].every(index=>walking[index]>.12&&walking[index]<.88));
   models.begin(eye,low);
   assert.equal(scene.getObjectByName('Street pedestrian garment'),undefined);
+  assert.equal(scene.getObjectByName('Street pedestrian shoe'),undefined);
+});
+
+test('street cloth and shoe contours carry crease, cuff and heel detail in existing batches',()=>{
+  const baseTorso=pedTorsoGeometry(),streetTorso=pedTorsoGeometry(true);
+  assert.deepEqual(streetTorso.getIndex().array,baseTorso.getIndex().array);
+  assert.notDeepEqual(streetTorso.getAttribute('position').array,baseTorso.getAttribute('position').array);
+  assert.equal(baseTorso.getAttribute('color'),undefined);
+  for(const geometry of [streetTorso,pedLimbGeometry(),pedShoeGeometry(),pedGarmentGeometry(),pedHairGeometry()]){
+    const color=geometry.getAttribute('color'),positions=geometry.getAttribute('position');
+    assert.equal(color.count,positions.count);
+    assert.ok(Math.max(...color.array)-Math.min(...color.array)>.20);
+    assert.ok(geometry.getIndex().count/3<=260);
+  }
+  const shoes=pedShoeGeometry(),vertices=shoes.getAttribute('position'),color=shoes.getAttribute('color');
+  const edges=[];
+  for(let i=0;i<vertices.count;i++)if(vertices.getY(i)<-.26)edges.push(color.getX(i));
+  assert.ok(Math.min(...edges)<.67 && Math.max(...edges)>1.38);
 });
 
 test('a passer-by leads a turn and eases in and out of a seeded look',()=>{
