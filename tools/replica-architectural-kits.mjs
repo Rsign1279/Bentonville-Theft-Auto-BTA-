@@ -1,3 +1,6 @@
+import { crystalArchitectureKits } from './replica-crystal-kits.mjs';
+import { eighthStreetArchitectureKits } from './replica-eighth-street-kits.mjs';
+
 /** Per-volume designs fitted to the pinned Bentonville survey. These are
  * original finish and envelope designs for otherwise anonymous volumes.
  * The actual file still supplies each corner, eave, facet and door anchor. */
@@ -45,7 +48,11 @@ const kits = [
     floor:2.72,bay:2.78,width:.58,glass:.54,plinth:.46,lintel:.16,coping:.21,inset:.17},
 ];
 
-export const architectureKits = new Map(kits.map(kit=>[kit.id,kit]));
+const districtKits=[...eighthStreetArchitectureKits,...crystalArchitectureKits];
+export const architectureKits = new Map([
+  ...kits,
+  ...districtKits.map(kit=>({...kit,authoredBlock:true})),
+].map(kit=>[kit.id,kit]));
 
 export function fittedArchitectureKit(site) {
   if(site?.protected||site?.layer!=='buildings')return;

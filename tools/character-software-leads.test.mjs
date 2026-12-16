@@ -35,11 +35,17 @@ test('replica fabric keeps the baked skin and hair path and uses the rest-space 
   material.onBeforeCompile(richShader);
   base.onBeforeCompile(baseShader);
   assert.match(richShader.vertexShader,/characterGarmentRest = position/);
+  assert.match(richShader.vertexShader,/position \* characterRestScale \+ characterRestOffset/);
   assert.match(richShader.fragmentShader,/characterRegion == 1 \|\| characterRegion == 2 \|\| characterRegion == 6/);
   assert.match(richShader.fragmentShader,/fwidth\(cloth\)/);
   assert.doesNotMatch(baseShader.fragmentShader,/characterGarmentRest/);
   assert.notEqual(material.customProgramCacheKey(),base.customProgramCacheKey());
   assert.match(richShader.fragmentShader,/diffuseColor.a \*= characterHair \? characterTexel.a/);
+  assert.match(richShader.fragmentShader,/float sole = smoothstep/);
+  material.setRestSpace(new T.Matrix4().makeScale(.96,.96,.96).setPosition(0,.96,-.024));
+  assert.deepEqual(richShader.uniforms.characterRestScale.value.toArray(),[.96,.96,.96]);
+  assert.deepEqual(richShader.uniforms.characterRestOffset.value.toArray(),[0,.96,-.024]);
+  assert.equal(baseShader.uniforms.characterRestOffset,undefined);
   material.dispose();
   base.dispose();
 });

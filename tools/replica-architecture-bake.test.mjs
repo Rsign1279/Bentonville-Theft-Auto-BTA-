@@ -28,8 +28,11 @@ const site={
 };
 
 test('individually fitted architecture kits require the original survey key and avoid protected sites',()=>{
-  assert.equal(architectureKits.size,13);
-  assert.equal(new Set([...architectureKits.values()].map(kit=>kit.key)).size,13);
+  assert.equal(architectureKits.size,46);
+  assert.equal(new Set([...architectureKits.values()].map(kit=>kit.key)).size,46);
+  assert.equal([...architectureKits.values()].filter(kit=>kit.authoredBlock&&kit.region==='Crystal fringe').length,7);
+  assert.equal([...architectureKits.values()].filter(kit=>kit.authoredBlock&&kit.region==='West ravine').length,7);
+  assert.equal([...architectureKits.values()].filter(kit=>kit.authoredBlock&&kit.region==='8th Street blocks').length,19);
   for(const kit of architectureKits.values()){
     const site={id:kit.id,key:kit.key,layer:'buildings'};
     assert.equal(fittedArchitectureKit(site),kit);
@@ -160,6 +163,26 @@ test('roof daylight wells fit the original footprint and collision height and le
   const home=buildArchitectureGeometry(model,accessor,indexBuildingSurvey([{...parcel,kind:'home'}]),false);
   assert.equal(home.batch.roofWells.size,0);
   assert.equal(home.batch.faces,2);
+});
+
+test('the corridor daylight monitors form a recessed roof inside the survey volume',()=>{
+  const id=5528;
+  const {key}=architectureKits.get(id);
+  const parcel={...site,id,key,area:600,top:9,eave:9,rings:[[[0,0],[0,20],[30,20],[30,0],[0,0]]]};
+  const roof=[0,9,0, 0,9,20, 30,9,20, 30,9,0];
+  const model=source('buildings','Roof seam sheet 1');
+  const {batch}=buildArchitectureGeometry(model,i=>i?face:roof,indexBuildingSurvey([parcel]),false);
+  assert.deepEqual([...batch.kitSites],[id]);
+  assert.equal(batch.roofWells.size,1);
+  const glass=[...batch.cells.values()].flatMap(({origin,surfaces})=>
+    (surfaces.get('glass')?.position??[]).filter((_,i)=>i%3===1).map(y=>y+origin[1]));
+  assert.ok(glass.some(y=>y<8.8)&&glass.some(y=>y>8.93),'the monitor slopes between its sill and crown');
+  for(const {origin,surfaces} of batch.cells.values())for(const {position} of surfaces.values()){
+    for(let i=0;i<position.length;i+=3){
+      const [x,y,z]=position.slice(i,i+3).map((value,axis)=>value+origin[axis]);
+      assert.ok(x>=0&&x<=30&&z>=0&&z<=20&&y<=9&&y>=8.4);
+    }
+  }
 });
 
 test('the shared surveyed membrane recipe bakes shaded rooftop fixtures and skips mapped homes',async()=>{

@@ -7,6 +7,7 @@ import { BufferGeometry, Float32BufferAttribute, Group, Matrix4, Mesh, MeshStand
 
 const { outputFiles:[bundle] }=await build({
   stdin:{contents:`export * from './src/world/replicaBuildingArt.ts';
+    export { buildReplicaCorridorFacades } from './src/world/replicaCorridorFacades.ts';
     export { buildReplicaArchitecturalShells } from './src/world/replicaArchitecturalShells.ts';
     export { setReplicaCrystalDetail } from './src/world/replicaCrystalExteriors.ts';
     export { batchReplicaScenery } from './src/world/replicaSceneryBatches.ts';
@@ -19,7 +20,7 @@ const { outputFiles:[bundle] }=await build({
 });
 const { enhanceReplicaBuildings,enhanceReplicaCrystalCampus,showReplicaRoofDetail,setReplicaBuildingDetail,
   setReplicaFarBuildingDetail,setReplicaFacadeNight,prepareReplicaSoftwareMaterials,setReplicaCrystalDetail,batchReplicaScenery,
-  buildReplicaArchitecturalShells }=await import(
+  buildReplicaArchitecturalShells,buildReplicaCorridorFacades }=await import(
   'data:text/javascript;base64,'+Buffer.from(bundle.contents).toString('base64')
 );
 
@@ -375,6 +376,17 @@ test('downtown display furnishings sit behind the glass and remain outside the m
   const canopies=displays.getObjectByName('Projected fabric awnings');
   assert.ok(panes.material.transparent&&panes.material.opacity<.4);
   assert.equal(panes.material.depthWrite,false);
+  const shader={uniforms:{},vertexShader:ShaderLib.standard.vertexShader,fragmentShader:ShaderLib.standard.fragmentShader};
+  panes.material.onBeforeCompile(shader,{});
+  assert.match(shader.fragmentShader,/displayFresnel=pow\(clamp\(1\.0-face,0\.0,1\.0\),5\.0\)/);
+  assert.match(shader.fragmentShader,/diffuseColor\.a=mix\(\.10,\.44,displayFresnel\)/,'the display stays clear head on');
+  assert.match(shader.fragmentShader,/outgoingLight=mix\(mirror\*\.76,outgoingLight,\.15\)/);
+  try{
+    setReplicaFacadeNight(.8);
+    assert.equal(shader.uniforms.replicaJoineryNight.value,.8,'existing glass follows the shared dusk without a new material');
+  }finally{
+    setReplicaFacadeNight(0);
+  }
   const matrix=new Matrix4();
   const groundPanes=Array.from({length:panes.count},(_,i)=>{
     panes.getMatrixAt(i,matrix);
@@ -719,4 +731,53 @@ test('resident software presets swap packed façade maps without moving geometry
   setReplicaBuildingDetail(tile,true);
   assert.equal(wall.material,detail);
   assert.equal(wall.geometry,geometry);
+});
+
+test('8th Street frontage kits fit surveyed walls and preserve the opening above each mapped approach',()=>{
+  const tile=new Group();
+  const wallAt=(x,z)=>{
+    const wall=new BufferGeometry();
+    wall.setAttribute('position',new Float32BufferAttribute([
+      x-12,44,z,x+12,44,z,x+12,48,z,x-12,48,z,
+    ],3));
+    wall.setIndex([0,2,1,0,3,2]);
+    const source=tileSurface('buildings','Facade and footing',null,0xffffff,wall);
+    tile.add(source);
+    return {mesh:source,finish:'metal'};
+  };
+  const walls=[wallAt(1410,24),wallAt(1450,49),wallAt(1490,44)];
+  tile.updateMatrixWorld(true);
+  const night={value:.39};
+  const fitted=buildReplicaCorridorFacades(tile,walls,[{point:[1410,44,24],width:1.4}],undefined,night);
+  assert.equal(fitted.children.length,2,'existing trim and glass draw budget');
+  const [trim,glass]=fitted.children;
+  const matrix=new Matrix4(),center=new Vector3(),size=new Vector3();
+  const batches=mesh=>Array.from({length:mesh.count},(_,i)=>{
+    mesh.getMatrixAt(i,matrix);
+    return {position:center.setFromMatrixPosition(matrix).toArray(),size:size.setFromMatrixScale(matrix).toArray()};
+  });
+  const frames=batches(trim),panes=batches(glass);
+  const shops=panes.filter(({position:[x]})=>x<1423);
+  const studios=panes.filter(({position:[x]})=>x>1437&&x<1463);
+  const service=panes.filter(({position:[x]})=>x>1477);
+  assert.ok(shops.length>2&&studios.length>shops.length&&service.length<studios.length);
+  assert.ok(Math.max(...shops.map(({size:[w]})=>w))>4);
+  assert.ok(studios.every(({size:[w]})=>w<2.25));
+  assert.equal(glass.geometry.getAttribute('position').count,4,'one front-facing plane per pane');
+  assert.ok(panes.every(({position:[x,,z]})=>{
+    const wallFace=x<1423?24:x<1463?49:44;
+    const offset=wallFace-z;
+    return offset>.23&&offset<.26;
+  }),'the plane sits in front of its backing and behind the frames');
+  const shader={uniforms:{},vertexShader:ShaderLib.basic.vertexShader,fragmentShader:ShaderLib.basic.fragmentShader};
+  glass.material.onBeforeCompile(shader,{});
+  assert.equal(shader.uniforms.replicaJoineryNight,night);
+  assert.match(shader.vertexShader,/paneWorld=modelMatrix\*instanceMatrix/);
+  assert.match(shader.fragmentShader,/reflect\(-view,replicaWindowNormal\)/);
+  assert.match(shader.fragmentShader,/vec2 room=replicaPaneUV/);
+  assert.ok(frames.filter(({position:[x,y]})=>x>1477&&y<47.5).length>service.length*4,'segmented loading panels vary the service frontage');
+  for(const {position:[x,y],size:[width,height]} of [...shops,...frames.filter(({position:[x]})=>x<1423)]){
+    assert.ok(Math.abs(x-1410)>width/2+.69||y-height/2>=46.45,'frontage details clear the approach volume');
+  }
+  assert.ok(walls.every(({mesh})=>mesh.geometry.index.count===6),'detail uses the original shells without reindexing');
 });

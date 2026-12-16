@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {fileURLToPath} from 'node:url';
 import {build} from 'esbuild';
-import {Frustum, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PropertyBinding, ShaderLib, SphereGeometry, Vector3} from 'three';
+import {Frustum, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, Plane, PropertyBinding, ShaderLib, SphereGeometry, Vector3} from 'three';
 
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -138,6 +138,43 @@ test('compact trees retain their visibility and draw order through interior, edg
   assert.deepEqual(view(0,-100,0,-120,3),[]);
   assert.deepEqual(view(0,0,0,20,4),[0]);
   assert.deepEqual(view(20,-100,20,20,5),[0,40]);
+});
+
+test('compact foliage keeps stable slots on frustum changes and preserves unconsumed uploads',()=>{
+  const {scene}=grove('Distant crowns',[[32,40,120],[85,40,120],[140,40,120],[210,40,120]]);
+  const foliage=clusterReplicaFoliage(scene,{natural:true,software:true,far:true});
+  const view=(left,right)=>{
+    const frustum=new Frustum(
+      new Plane(new Vector3(1,0,0),-left),new Plane(new Vector3(-1,0,0),right),
+      new Plane(new Vector3(0,1,0),300),new Plane(new Vector3(0,-1,0),300),
+      new Plane(new Vector3(0,0,1),300),new Plane(new Vector3(0,0,-1),300));
+    updateReplicaFoliage(foliage,100,40,10,0,frustum,260,1);
+    const [mesh]=visible(scene);
+    return mesh;
+  };
+  const first=view(0,110);
+  assert.equal(first.count,2);
+  const attrs=[first.instanceMatrix,first.instanceColor,first.geometry.getAttribute('plantSpecies')];
+  for(const attr of attrs)attr.onUploadCallback();
+  const third=view(0,170);
+  assert.equal(third.count,3);
+  for(const attr of attrs)assert.deepEqual(attr.updateRanges,[{start:2*attr.itemSize,count:attr.itemSize}]);
+  const fourth=view(0,245);
+  assert.equal(fourth.count,4);
+  for(const attr of attrs)assert.deepEqual(attr.updateRanges,[{start:2*attr.itemSize,count:2*attr.itemSize}]);
+  const versions=attrs.map(attr=>attr.version);
+  assert.equal(view(0,170).count,3);
+  assert.deepEqual(attrs.map(attr=>attr.version),versions,'dropping a tail instance needs no upload');
+  for(const attr of attrs){
+    assert.deepEqual(attr.updateRanges,[{start:2*attr.itemSize,count:2*attr.itemSize}]);
+    attr.onUploadCallback();
+  }
+  assert.equal(view(0,245).count,4);
+  assert.deepEqual(attrs.map(attr=>attr.version),versions,'a returning tree reuses its GPU slot');
+  const shifted=view(56,245);
+  assert.equal(shifted.count,3);
+  assert.deepEqual([0,1,2].map(index=>unpackPosition(shifted,index)[0]),[85,140,210]);
+  for(const attr of attrs)assert.deepEqual(attr.updateRanges,[{start:0,count:3*attr.itemSize}]);
 });
 
 test('detailed software contact shades use one bounded batch at surveyed tree bases',()=>{
@@ -468,6 +505,40 @@ test('rich near branches layer six independently placed leaf sprays through each
     }
     crown.dispose();
   }
+});
+
+test('rich twig groups have folded leaf depth and a stable crown light on both faces',()=>{
+  for(const [species,label] of treeSpecies.entries()){
+    const crown=woodlandDetailedGeometry(species,false);
+    const {treeSheet,position,normal}=crown.attributes;
+    let packets=0, bent=0, outward=0;
+    for(let i=0;i<treeSheet.count;i++){
+      if(treeSheet.getX(i)!==3)continue;
+      const [a,b,c,d]=Array.from({length:4},(_,offset)=>new Vector3().fromBufferAttribute(position,i+offset));
+      const face=b.clone().sub(a).cross(c.clone().sub(a)).normalize();
+      if(Math.abs(face.dot(d.clone().sub(a)))>.012)bent++;
+      const center=a.clone().lerp(d,.5);
+      const direction=new Vector3().fromBufferAttribute(normal,i).lerp(new Vector3().fromBufferAttribute(normal,i+3),.5);
+      if(direction.x*center.x+direction.z*center.z>0)outward++;
+      packets++;
+      i+=3;
+    }
+    assert.ok(bent>packets*.67,`${label} forms layered packets with nonplanar depth`);
+    assert.ok(outward>packets*.90,`${label} shades in the direction of the bough`);
+    crown.dispose();
+  }
+  const {scene}=grove('Forest red maple',[[0,0,8]]);
+  const groups=clusterReplicaFoliage(scene,{natural:true,software:true,detailed:true});
+  const shade=()=>{
+    updateReplicaFoliage(groups,0,0,0,3,undefined,120,4);
+    const [batch]=visible(scene).filter(mesh=>mesh.name.endsWith('detail'));
+    const shader={uniforms:{},vertexShader:ShaderLib.lambert.vertexShader,fragmentShader:ShaderLib.lambert.fragmentShader};
+    batch.material.onBeforeCompile(shader);
+    return shader.fragmentShader;
+  };
+  assert.match(shade(),/normal \*= mix\(1.0, faceDirection, woodlandLeaf\)/);
+  setReplicaFoliageDetail(groups,false);
+  assert.doesNotMatch(shade(),/woodlandLeaf|replicaOpenLeaves/);
 });
 
 test('only rich street trees raise their lower crown by surveyed sidewalks and residential verges',()=>{

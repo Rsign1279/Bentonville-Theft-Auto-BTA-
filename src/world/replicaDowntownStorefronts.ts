@@ -3,6 +3,7 @@ import {
   InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, MeshStandardMaterial,
   PlaneGeometry, Quaternion, SRGBColorSpace, Vector3,
 } from 'three';
+import { patchReplicaPaneOptics } from './replicaGlazing';
 
 export type DowntownBay = {
   center: Vector3;
@@ -146,7 +147,7 @@ function signsMesh(signs: readonly Sign[]) {
 }
 
 /** Build cosmetic display bays behind recessed glass mounted on their surveyed walls. */
-export function buildDowntownStorefronts(bays: readonly DowntownBay[], inverse: Matrix4) {
+export function buildDowntownStorefronts(bays: readonly DowntownBay[], inverse: Matrix4, night={value:0}) {
   const parts: Record<MeshKind, Part[]> = { frame: [], glazing: [], fabric: [], lamp: [], vessel: [] };
   const signs: Sign[] = [];
   const coordinate = new Vector3(), scale = new Vector3(), across = new Vector3();
@@ -258,7 +259,8 @@ export function buildDowntownStorefronts(bays: readonly DowntownBay[], inverse: 
     ['frame','Storefront joinery and display fittings',new BoxGeometry(),
       new MeshStandardMaterial({roughness:.73,metalness:.025})],
     ['glazing','Clear recessed storefront glazing',new PlaneGeometry(),
-      new MeshStandardMaterial({color:0xcbdde0,roughness:.235,metalness:.04,transparent:true,opacity:.19,depthWrite:false,envMapIntensity:1.06})],
+      patchReplicaPaneOptics(new MeshStandardMaterial({color:0xcbdde0,roughness:.22,metalness:.025,
+        transparent:true,opacity:.19,depthWrite:false,envMapIntensity:.42}),night,true)],
     ['fabric','Projected fabric awnings',new BoxGeometry(),
       new MeshStandardMaterial({roughness:.96})],
     ['lamp','Display pendant diffusers',new BoxGeometry(),

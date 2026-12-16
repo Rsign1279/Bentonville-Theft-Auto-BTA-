@@ -234,7 +234,7 @@ function batch(source:T.BufferGeometry,material:T.Material,capacity:number):Part
 }
 
 function garmentBatch(capacity:number):GarmentBatch{
-  const material=actorMaterial(new T.MeshLambertMaterial());
+  const material=actorMaterial(new T.MeshLambertMaterial({vertexColors:true}));
   const compile=material.onBeforeCompile;
   material.onBeforeCompile=(shader,renderer)=>{
     compile.call(material,shader,renderer);
@@ -427,13 +427,14 @@ export class Models {
     if(refined!==this.refinedEnabled){
       if(refined&&!this.refinedBatches.length){
         const count=refinedPedestrianLimit+1+(this.replica?streetPedestrianLimit:0);
-        this.batches.pedTorso=batch(pedTorsoGeometry(),paint,count);
+        const cloth=this.replica?actorMaterial(new T.MeshLambertMaterial({vertexColors:true})):paint;
+        this.batches.pedTorso=batch(pedTorsoGeometry(this.replica),cloth,count);
         this.batches.pedHead=batch(pedHeadGeometry(),paint,count);
         this.refinedBatches.push(this.batches.pedTorso,this.batches.pedHead);
         if(this.replica){
-          this.batches.pedHair=batch(pedHairGeometry(),paint,count);
-          this.batches.pedLimb=batch(pedLimbGeometry(),paint,streetPedestrianLimit*streetPedestrianLimbParts);
-          this.batches.pedShoe=batch(pedShoeGeometry(),paint,streetPedestrianLimit*2);
+          this.batches.pedHair=batch(pedHairGeometry(),cloth,count);
+          this.batches.pedLimb=batch(pedLimbGeometry(),cloth,streetPedestrianLimit*streetPedestrianLimbParts);
+          this.batches.pedShoe=batch(pedShoeGeometry(),cloth,count*2);
           this.garment=garmentBatch(refinedPedestrianLimit*4);
           this.refinedBatches.push(this.garment);
           const shapes=['pedHair','pedLimb','pedShoe'] as const;

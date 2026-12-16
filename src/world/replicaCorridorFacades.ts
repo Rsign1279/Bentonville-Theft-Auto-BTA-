@@ -1,9 +1,11 @@
 import {
-  BoxGeometry, Color, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Quaternion, Vector3,
+  BoxGeometry, Color, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial,
+  PlaneGeometry, Quaternion, Vector3,
 } from 'three';
 import type {Door} from './BentonvilleStream';
 import type {ReplicaFacadeSource} from './replicaFacadeJoinery';
 import type {ReplicaShellCharts} from './replicaArchitecturalShells';
+import {patchReplicaPaneOptics} from './replicaGlazing';
 
 type Style = 'workshop' | 'brick' | 'market-side';
 type Wall = {
@@ -14,7 +16,7 @@ type Wall = {
   height: number;
   style: Style;
 };
-type Part = {wall: Wall; x: number; y: number; z: number; width: number; height: number; depth: number; tint: number};
+type Part = {wall: Wall; x: number; y: number; z: number; width: number; height: number; depth: number; tint?: number};
 
 export function corridorStyle(center: Vector3, normal: Vector3, surveyedSiding: boolean): Style | undefined {
   const {x,y,z}=center;
@@ -89,15 +91,28 @@ function nearEntrance(wall: Wall, at: number, width: number, doors: readonly Doo
   });
 }
 
-const factoryFinishes = [0x385052,0x504f45,0x5b3f30,0x445565,0x48504a];
 const shopPaint = [0x3f5055,0x6b4336,0x4d5648,0x4a4940];
-const workshopMasonry = [0xa29279,0x86817a,0x9b8676,0x93988e];
-const workshopGlass = [0x42565a,0x4e5b5c,0x445252,0x4e5c64];
+const frontageKits = {
+  market: {bay:5.1, sill:.38, width:.88, cap:.64, body:0xa48f76, paint:0x3b585a, frame:0x485955,
+    bronze:0xa69070, portico:.74, facade:'shop'},
+  studio: {bay:2.78,sill:.90,width:.68,cap:.45,body:0xb0a38e,paint:0x657576,frame:0x6e6e61,
+    bronze:0x918472,portico:.32,facade:'studio'},
+  service: {bay:4.30,sill:.32,width:.84,cap:.57,body:0xa58e7a,paint:0x65524a,frame:0x5c574e,
+    bronze:0x8a7862,portico:.48,facade:'service'},
+} as const;
+
+function workshopKit({x,z}:Vector3) {
+  // Three distinct envelopes around the surveyed 8th Street and Southeast H
+  // Street frontages. Each wall and every entry is still registered to GLB.
+  if(x<1429&&z<43)return frontageKits.market;
+  if(x<1470||x>1539)return frontageKits.studio;
+  return frontageKits.service;
+}
 
 /** One trim and one glazing draw per affected tile. Wide metal bays are
  * opaque-backed while older brick fronts keep the existing fitted windows. */
 export function buildReplicaCorridorFacades(scene: Group, sources: readonly ReplicaFacadeSource[], doors: readonly Door[],
-  covered?:ReplicaShellCharts) {
+  covered?:ReplicaShellCharts, night={value:0}) {
   const registered=sources.map(source=>source.mesh);
   // Start with a mapped Market door to skip the detached siding scan elsewhere.
   if(doors.some(({point:[x,,z]})=>x>1400&&x<1422&&z>-70&&z<-54)){
@@ -113,8 +128,9 @@ export function buildReplicaCorridorFacades(scene: Group, sources: readonly Repl
     const {width,height,style,center}=wall;
     const seed=Math.abs(Math.round(center.x*13+center.z*3));
     const pick=(colors:readonly number[])=>colors[seed%colors.length];
-    const trimColor=style==='workshop'?pick(workshopMasonry):0xc4b29a;
-    const paint=style==='workshop'?pick(factoryFinishes):pick(shopPaint);
+    const kit=workshopKit(center);
+    const trimColor=style==='workshop'?kit.body:0xc4b29a;
+    const paint=style==='workshop'?kit.paint:pick(shopPaint);
     const base=-height*.5, cap=height*.5;
     const part=(x:number,y:number,z:number,w:number,h:number,d:number,tint:number)=>trim.push({
       wall,x,y,z,width:w,height:h,depth:d,tint,
@@ -154,40 +170,57 @@ export function buildReplicaCorridorFacades(scene: Group, sources: readonly Repl
       }
       continue;
     }
-    const count=Math.round(width/3.65), pitch=width/count;
-    const glassBottom=base+.92;
-    const glassHeight=Math.min(2.24,height-1.65);
-    const glassCenter=glassBottom+glassHeight*.5;
+    const count=Math.max(1,Math.round(width/kit.bay)),pitch=width/count;
+    const glassBottom=base+kit.sill;
+    const glassTop=cap-kit.cap;
+    const glassHeight=glassTop-glassBottom;
+    if(glassHeight<1.1)continue;
+    if(kit.facade==='shop') {
+      // One fascia across each storefront, with full-height masonry breaks.
+      // Rain covers stay above the standing capsule and original entrance.
+      part(0,cap-.36,.086,width,.41,.19,paint);
+      if(cap-base>3.08)part(0,cap-.53,.41,width,.13,.82,paint);
+    }else if(kit.facade==='studio') {
+      part(0,cap-.31,.087,width,.19,.21,trimColor);
+      part(0,base+.23,.074,width,.38,.19,0x8c8073);
+    }
     for(let i=0;i<count;i++){
-      const x=-width*.5+(i+.5)*pitch, span=pitch*.79;
+      const x=-width*.5+(i+.5)*pitch;
+      const span=pitch*kit.width;
+      const frame=kit.frame;
       if(nearEntrance(wall,x,span,doors))continue;
-      const suite=Math.floor((i+seed%3)/3);
-      const tint=workshopGlass[(suite+seed)%workshopGlass.length];
-      const awning=factoryFinishes[(suite+seed)%factoryFinishes.length];
-      const frame=(suite+seed)%3===0?0x65584d:(suite+seed)%3===1?0x69716a:0x505e60;
-      const serviceBay=(i+seed)%7===0;
-      part(x,glassBottom+.21,.084,span,.51,.22,awning);
-      part(x,glassCenter,.098,span+.26,glassHeight+.12,.26,serviceBay?paint:0x36403b);
-      if(serviceBay){
-        // A closed metal loading panel sits inside the previous opaque bay.
-        // Its shallow horizontal seams are visible without another material.
-        for(let panel=1;panel<=4;panel++){
-          part(x,glassBottom+panel*glassHeight/5,.235,span-.09,.055,.045,frame);
+      const serviceBay=kit.facade==='service'&&i%3!==2;
+      const centerY=(glassBottom+glassTop)*.5;
+      const suite=(seed+i)%4;
+      part(x,centerY,.096,span+.18,glassHeight+.12,.21,serviceBay?paint:0x303b3a);
+      if(serviceBay) {
+        for(let panel=0;panel<5;panel++){
+          const center=glassBottom+(panel+.5)*glassHeight/5;
+          part(x,center,.201,span-.07,glassHeight/5-.025,.068,panel%2?0x786859:0x827463);
         }
-      }else glass.push({wall,x,y:glassCenter,z:.247,width:span-.02,height:glassHeight-.10,depth:.046,tint});
-      for(const flank of [-1,1])
-        part(x+flank*(span*.5+.052),glassCenter,.16,.17,glassHeight+.23,.32,frame);
-      part(x,glassBottom-.035,.17,span+.26,.13,.39,trimColor);
-      part(x,glassBottom+glassHeight+.04,.14,span+.22,.14,.31,trimColor);
-      if(!serviceBay){
-        part(x,glassCenter+.28,.274,span,.065,.09,paint);
-        part(x,glassCenter,.274,.085,glassHeight,.09,paint);
+      }else{
+        const transomHeight=Math.min(.43,glassHeight*.24);
+        glass.push({wall,x,y:glassBottom+(glassHeight-transomHeight)*.5,z:.218,
+          width:span-.05,height:glassHeight-transomHeight-.025,depth:.045});
+        glass.push({wall,x,y:glassTop-transomHeight*.5,z:.222,
+          width:span-.05,height:transomHeight-.025,depth:.052});
+        part(x,glassTop-transomHeight,.27,span,.063,.094,frame);
+        // Full storefronts use a metal rail and asymmetric display framing;
+        // workshop transoms are wide and studios split a pair of smaller lights.
+        const mullion=kit.facade==='shop'?(suite===1?.22:-.14):0;
+        part(x+span*mullion,centerY,.259,.068,glassHeight,.095,frame);
+        if(kit.facade==='shop'&&suite===0)part(x-span*.26,centerY,.253,.056,glassHeight,.085,frame);
+        if(kit.facade==='shop')part(x,glassBottom+.12,.249,span-.08,.21,.082,kit.bronze);
       }
-      // Break the long industrial fascia into as-built awnings and solid piers.
-      if((suite+seed)%3!==2&&!serviceBay&&cap-glassBottom-glassHeight>.35){
-        const projection=(suite+seed)%3===0?.72:.44;
-        part(x,glassBottom+glassHeight+.25,projection*.44,span+.33,.17,projection,awning);
-        part(x,glassBottom+glassHeight+.245,projection*.94,span+.31,.09,.067,frame);
+      for(const side of [-1,1]){
+        part(x+side*(span*.5+.045),centerY,.137,.125,glassHeight+.19,.29,frame);
+        if(kit.facade==='shop')part(x+side*(span*.5+.08),centerY,.064,.19,glassHeight+.40,.153,trimColor);
+      }
+      part(x,glassBottom-.047,.16,span+.19,.115,.34,trimColor);
+      part(x,glassTop+.041,.12,span+.18,.106,.28,trimColor);
+      if(kit.facade!=='shop'&&!serviceBay&&glassTop-base>2.6){
+        part(x,glassTop+.15,kit.portico*.44,span+.23,.115,kit.portico,paint);
+        part(x,glassTop+.15,kit.portico*.94,span+.21,.073,.071,frame);
       }
     }
   }
@@ -195,22 +228,25 @@ export function buildReplicaCorridorFacades(scene: Group, sources: readonly Repl
   group.name='Survey frontage metal bays and brick street cornices';
   const origin=new Vector3(), scale=new Vector3(), axis=new Vector3(0,1,0);
   const transform=new Matrix4(), rotation=new Quaternion(), color=new Color();
-  function batch(parts: Part[], material: MeshStandardMaterial, name: string) {
-    const mesh=new InstancedMesh(new BoxGeometry(),material,parts.length);
+  function batch(parts: Part[], material: MeshStandardMaterial | MeshBasicMaterial, name: string) {
+    const pane=material instanceof MeshBasicMaterial;
+    const mesh=new InstancedMesh(pane?new PlaneGeometry():new BoxGeometry(),material,parts.length);
     mesh.name=name;
     for(const [i,{wall,x,y,z,width,height,depth,tint}] of parts.entries()){
-      origin.copy(wall.center).addScaledVector(wall.tangent,x).addScaledVector(wall.normal,z);
+      // Keep the visible glass at the old outward face, recessed behind
+      // the rails. The single plane supplies a stable basis for reflection.
+      origin.copy(wall.center).addScaledVector(wall.tangent,x).addScaledVector(wall.normal,pane?z+depth*.5:z);
       origin.y+=y;
       rotation.setFromAxisAngle(axis,Math.atan2(wall.normal.x,wall.normal.z));
       mesh.setMatrixAt(i,transform.compose(origin,rotation,scale.set(width,height,depth)).premultiply(inverse));
-      mesh.setColorAt(i,color.setHex(tint));
+      if(tint!==undefined)mesh.setColorAt(i,color.setHex(tint));
     }
-    mesh.receiveShadow=true;
+    mesh.receiveShadow=!pane;
     mesh.computeBoundingSphere();
     group.add(mesh);
   }
   batch(trim,new MeshStandardMaterial({roughness:.72,metalness:.12}),'Corridor sills, steel awnings and masonry courses');
-  if(glass.length)batch(glass,new MeshStandardMaterial({roughness:.26,metalness:.34,envMapIntensity:.65}),
+  if(glass.length)batch(glass,patchReplicaPaneOptics(new MeshBasicMaterial(),night),
     'Modulated glass on 8th Street');
   return group;
 }

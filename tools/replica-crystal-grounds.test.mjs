@@ -88,10 +88,32 @@ test('rich meadow relief uses one packed sample while the compact lawn keeps its
   assert.match(rich.fragmentShader,/packedBlades\.gb/);
   assert.match(rich.fragmentShader,/reflectedLight\.indirectDiffuse\*=meadowCavity/);
   const path=scene.getObjectByName('Limestone finish on mapped Crystal Bridges paths');
-  assert.match(compile(path).fragmentShader,/limestoneSlope/);
+  const paving=compile(path).fragmentShader;
+  assert.match(paving,/limestoneSlope/);
+  assert.match(paving,/float breakA=/);
+  assert.match(paving,/float breakB=/);
+  assert.match(paving,/fwidth\(local\)/);
   assert.equal(path.material.map.image.width,128);
   assert.equal(lawn.material,material);
   assert.equal(lawn.geometry,geometry);
   setReplicaCrystalDetail(scene,false);
   assert.equal(compile(lawn).fragmentShader,low.fragmentShader);
+});
+
+test('garden glazing retains the compact material and uses actual pane transforms in the detailed finish',()=>{
+  const {scene}=site();
+  prepareReplicaCrystalExteriors(scene,false);
+  const panes=scene.getObjectByName('Museum recessed exterior glazing');
+  const compact=panes.material;
+  const transforms=panes.instanceMatrix;
+  setReplicaCrystalDetail(scene,true);
+  const shader={vertexShader:ShaderLib.physical.vertexShader,fragmentShader:ShaderLib.physical.fragmentShader,uniforms:{}};
+  panes.material.onBeforeCompile(shader);
+  assert.notEqual(panes.material,compact);
+  assert.equal(panes.instanceMatrix,transforms);
+  assert.match(shader.vertexShader,/instanceMatrix \* panePoint/);
+  assert.match(shader.fragmentShader,/reflect\(-eye, paneNormal\)/);
+  setReplicaCrystalDetail(scene,false);
+  assert.equal(panes.material,compact);
+  assert.equal(panes.instanceMatrix,transforms);
 });

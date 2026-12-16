@@ -121,6 +121,35 @@ function trimArchive(scene: Group) {
   return true;
 }
 
+function styleGardenGlazing(material: MeshPhysicalMaterial) {
+  material.customProgramCacheKey = () => 'museum-garden-glazing-and-interior';
+  material.onBeforeCompile = shader => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\n varying vec3 museumPanePoint;')
+      .replace('#include <project_vertex>', `
+        vec4 panePoint = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          panePoint = instanceMatrix * panePoint;
+        #endif
+        museumPanePoint = (modelMatrix * panePoint).xyz;
+        #include <project_vertex>`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\n varying vec3 museumPanePoint;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        vec3 paneNormal = normalize(cross(dFdx(museumPanePoint), dFdy(museumPanePoint)));
+        vec3 eye = normalize(cameraPosition - museumPanePoint);
+        vec3 reflectedView = reflect(-eye, paneNormal);
+        float sweep = pow(1.0 - abs(dot(eye, paneNormal)), 2.4);
+        float forestHeight = (.042 * sin(reflectedView.z * 28. + reflectedView.x * 8.)
+          + .047 * sin(reflectedView.z * 9. - reflectedView.x * 14.));
+        float sky = smoothstep(-.02 + forestHeight, .34 + forestHeight, reflectedView.y);
+        vec3 reflection = mix(vec3(.069, .112, .080), vec3(.236, .335, .411), sky);
+        float sheet = .93 + .10 * sin(museumPanePoint.z * .71 + museumPanePoint.y * 2.21);
+        diffuseColor.rgb = mix(diffuseColor.rgb * .68, reflection * sheet, .34 + sweep * .60);
+        diffuseColor.a *= .54 + .43 * sweep + .06 * sky;`);
+  };
+}
+
 function windowWall() {
   const group = new Group();
   group.name = 'Museum recessed garden façade';
@@ -131,6 +160,16 @@ function windowWall() {
     name:'Museum reflective insulating glass', color:0x48687c, transparent:true, opacity:.81, depthWrite:false,
     roughness:.19, metalness:.34, clearcoat:.22, clearcoatRoughness:.15, envMapIntensity:.48,
   }), windows);
+  const standardGlass = panes.material;
+  const richGlass = standardGlass.clone();
+  styleGardenGlazing(richGlass);
+  // Keep the alternate handle reachable for ordinary scene material cleanup.
+  const shelf = new Mesh(new BufferGeometry(), [standardGlass, richGlass]);
+  shelf.name = 'Resident museum glazing finishes';
+  shelf.visible = false;
+  const showGlazing = (detailed: boolean) => {
+    panes.material = detailed ? richGlass : standardGlass;
+  };
   frames.name = 'Museum masonry reveals and interior trim';
   panes.name = 'Museum recessed exterior glazing';
   const mat = new Matrix4(), point = new Vector3(), size = new Vector3(), color = new Color();
@@ -193,21 +232,25 @@ function windowWall() {
   mesh.receiveShadow = frames.receiveShadow = true;
   frames.computeBoundingSphere();
   panes.computeBoundingSphere();
-  group.add(mesh, frames, panes);
-  return group;
+  group.add(mesh, frames, panes, shelf);
+  return {group, showGlazing};
 }
 
 /** Upgrade an archived site while preserving its collision and mapped water. */
 export function prepareReplicaCrystalExteriors(scene: Group, detailed: boolean) {
   scene.updateMatrixWorld(true);
   if (!trimArchive(scene)) return;
-  const art = windowWall(), accents = new Group();
+  const {group:art,showGlazing} = windowWall(), accents = new Group();
   const showGrounds = registerReplicaCrystalGrounds(scene, accents);
   art.applyMatrix4(scene.matrixWorld.clone().invert());
   art.add(accents);
   scene.add(art);
-  showGrounds(detailed);
-  campusArt.set(scene, showGrounds);
+  const showDetail = (enabled:boolean) => {
+    showGrounds(enabled);
+    showGlazing(enabled);
+  };
+  showDetail(detailed);
+  campusArt.set(scene, showDetail);
 }
 
 export function setReplicaCrystalDetail(scene: Group, detailed: boolean) {
