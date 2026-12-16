@@ -99,7 +99,9 @@ const replicaStreetLocations:readonly Location[]=[
     {action:'walk',x:-810.44,z:-1182,destination:{x:-810.17,z:-1197},angle:3.1,phase:.47,variant:3},
     {action:'walk',x:-809.87,z:-1213,destination:{x:-809.40,z:-1239},angle:3.1,phase:1.32,variant:2},
     {action:'walk',x:-800.20,z:-1202,destination:{x:-799.81,z:-1223},angle:3.1,phase:1.63,variant:1},
-    {action:'walk',x:-799.68,z:-1230,destination:{x:-799.4,z:-1245},angle:3.1,phase:.77,variant:6},
+    // This resident walks the paved approach from the sidewalk to the porch
+    // foot at surveyed entrance 1265. The short route ends before the steps.
+    {action:'walk',x:-799.68,z:-1230.28,destination:{x:-794.34,z:-1230.71},angle:1.65,phase:.77,variant:6},
   ]},
   storefrontWalk,
   {name:'Terry Block corner',x:573,z:-940,opens:9.5,closes:19.5,visitors:[

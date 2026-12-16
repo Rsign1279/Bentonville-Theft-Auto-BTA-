@@ -145,6 +145,33 @@ test('the museum garden walker keeps a body when the skinned slots are occupied'
   assert.equal(scene.getObjectByName('Street pedestrian hair').geometry.instanceCount,1);
 });
 
+test('the Northwest J resident uses the approach to the surveyed porch at detailed presets',()=>{
+  const nav=JSON.parse(readFileSync(new URL('../public/replica/v1/navigation/-1_-1.json',import.meta.url),'utf8'));
+  const porch=nav.doors.find(door=>door.id===1265);
+  const lane=nav.roads.find(road=>road.id===5823);
+  const crowd=new RegionalCrowds(()=>33.42,true);
+  const cam=camera([-803,35.25,-1225.4],[-789,35.75,-1232]);
+  const samples=[];
+  const models={replicaActorDetail:true,skinned:{drawPed(_person,pose){
+    if(pose.key==='replica-crowd:Northwest J sidewalks:3')samples.push({...pose});
+    return true;
+  }}};
+  for(let second=0;second<25;second++)crowd.draw(models,cam,second,15.35,0,true);
+  assert.equal(samples.length,25);
+  assert.ok(Math.max(...samples.map(pose=>pose.x))-Math.min(...samples.map(pose=>pose.x))>4.8);
+  const dx=lane.b[0]-lane.a[0],dz=lane.b[1]-lane.a[1];
+  for(const pose of samples){
+    const clearance=((pose.x-lane.a[0])*(-dz)+(pose.z-lane.a[1])*dx)/Math.hypot(dx,dz);
+    assert.ok(clearance>lane.width*.5+.75,'the walk stays beyond the curb');
+    assert.ok(porch.point[0]-pose.x>3);
+    assert.ok(Math.abs(porch.point[2]-pose.z)<.45);
+    assert.equal(pose.y,33.42);
+  }
+  models.replicaActorDetail=false;
+  crowd.draw(models,cam,0,15.35,0,true);
+  assert.equal(samples.length,25,'Auto Low skips the detailed resident');
+});
+
 test('Terry Block visitors keep to the mapped sidewalk and the detailed replica crowd budget',()=>{
   const path=JSON.parse(readFileSync(new URL('../public/replica/v1/navigation/0_-1.json',import.meta.url),'utf8'))
     .sidewalks.find(path=>path.id===12353);
