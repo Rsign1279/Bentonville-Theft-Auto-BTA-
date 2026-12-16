@@ -310,3 +310,39 @@ The driving presentation adds terrain-following headlights, a chase camera that 
 - [x] Convert the XNA reserve apron aircraft and service pickups and add playable equivalents to the Thaden apron. Add occupied apron planes and a slow taxi route.
 - [x] Support rider ejection on replica bikes and scooters and promote the Walton Link shuttle to a driveable bus.
 - [x] Arbitrate vehicle sources in replica invite lobbies and suppress the source on other clients. [Controls and coverage](docs/VEHICLE-THEFT.md)
+
+## Replica realism pass 14
+
+- [x] Fit distinctive street elevations and roof finishes to surveyed blocks on 8th Street and the Crystal Bridges approaches. Add mapped site paving, planted front yards, parking borders, and pedestrian links.
+- [x] Refine bark, close foliage packets, clothing, glazing, and roadway surface finishes. Extend distance-appropriate foliage across detailed aerial views.
+- [x] Reduce the door prompt scan and preserve packed instance data across compact foliage updates.
+- [ ] Meet Main's Auto Low mean and p95 in all three matched scenes. The retained build met both metrics stationary and driving. The keyboard-walk mean was 0.4 ms slower.
+- [ ] Reach 80/100 overall in an independent blind review of the 12 matched cameras. Pass 14 scored 60.8 against Main's 60.6. [Pass 14 gallery](gallery/realism-pass-14/)
+
+## Replica realism pass 15
+
+- [x] Restore cut joints and aggregate detail on the street and improve the depth and reflections of the 8th Street, downtown and Crystal Bridges glazing.
+- [x] Fit 13 surveyed downtown buildings in both LODs and bake mapped parking, walks and distinct parcel finishes beside SE J.
+- [x] Model more of the nearby tree crowns, trunks and branches. Refine the closest pedestrian garments, faces and everyday accessories.
+- [x] Skip the road ray in conservatively empty cells and keep the exact Rapier result for ground, road and bridge hits.
+- [x] Meet or beat Main in all 12 matched camera pairs. Ten improved and two tied.
+- [ ] Meet Main's Auto Low mean and p95 in each of the three scenes. [Paired timing results and controls](docs/REPLICA-REALISM-PASS-15-PERFORMANCE.md)
+- [ ] Reach 80/100 overall in an independent blind review. Pass 15 scored 61.6 against Main's 59.2. [Pass 15 gallery](gallery/realism-pass-15/)
+
+## Replica realism pass 16
+
+- [x] Cull offscreen archived parked-car trim on Auto Low while preserving vehicle IDs, theft and restoration. Reuse compact foliage decisions without changing LOD or visibility criteria.
+- [x] Fit 19 building kits into both detailed LODs and model distinct 8th Street and Crystal Bridges parcels with less geometry.
+- [x] Add visible displays behind glass, more natural detailed walking and conversation, and irregular mid-distance tree branches and leaves.
+- [x] Meet or beat Main in all 12 blind camera pairs after revising the 8th Street frontage. [Pass 16 gallery](gallery/realism-pass-16/)
+- [ ] Meet Main's Auto Low mean and p95 in all three matched scenes. [Every paired run and control](docs/REPLICA-REALISM-PASS-16-PERFORMANCE.md)
+- [ ] Reach 80/100 overall in an independent blind review. Pass 16 scored 60.0 against Main's 56.8 in the final review.
+
+## Replica realism pass 17
+
+- [x] Preserve exact visible parked trim and original ownership while reusing unchanged frustum and instance data on Auto Low.
+- [x] Fit 20 additional downtown building envelopes in both detailed LODs, add distinct aerial surfaces, and refine XNA's field, runway and apron cues.
+- [x] Reduce oversized near leaf cards and place detailed pedestrian soles on rendered sidewalks and aprons.
+- [x] Meet or beat Main in all 12 matched blind camera pairs after revising the XNA view. [Pass 17 gallery](gallery/realism-pass-17/)
+- [ ] Match Main's Auto Low mean and p95 in all three scenes. Stationary improved, and the driving p95 missed across the six complete paired drives. [Paired runs and same-build controls](docs/REPLICA-REALISM-PASS-17-PERFORMANCE.md)
+- [ ] Reach 80/100 overall. The final independent review scored Pass 17 at 58.3 against Main's 54.4.

@@ -5,6 +5,7 @@ import { WorldMotion } from './worldMotion';
 import { clusterReplicaFoliage, updateReplicaFoliage, setReplicaFoliageDetail } from './replicaFoliage';
 import { batchReplicaScenery, ReplicaFlatDraws } from './replicaSceneryBatches';
 import { ReplicaSoftwareScenery } from './replicaSoftwareScenery';
+import { ReplicaParkedDraws } from './replicaParkedDraws';
 import {prepareReplicaSoftwareMaterials,setReplicaSoftwareLight} from './replicaSoftwareMaterials';
 import {aerialReach,type AerialView} from './replicaAerial';
 import {ReplicaGroundMaterials} from './replicaGroundMaterials';
@@ -42,6 +43,9 @@ export class ReplicaWorld {
   spawn: Spawn | null = null;
   bounds: Bounds | null = null;
   private knownTiles: ReadonlyMap<string, Tile> = new Map();
+  private tileColumn=Infinity;
+  private tileRow=Infinity;
+  private lastTileKey='';
   private residentialPaving?: ReplicaResidentialPaving;
   private mappedParking?: ReplicaMappedParking;
   private readonly groundPatches: GroundPatch[] = [];
@@ -50,6 +54,7 @@ export class ReplicaWorld {
   private readonly forestClip = new Matrix4();
   private readonly scenery: ReplicaSoftwareScenery | null;
   private readonly flatDraws: ReplicaFlatDraws | null;
+  private readonly parkedDraws: ReplicaParkedDraws | null;
   private readonly groundMaterials: ReplicaGroundMaterials;
   private readonly lampPools: ReplicaLampPools;
   private modelVersion = -1;
@@ -65,6 +70,7 @@ export class ReplicaWorld {
     this.scene = scene;
     this.scenery = software ? new ReplicaSoftwareScenery() : null;
     this.flatDraws = software ? new ReplicaFlatDraws() : null;
+    this.parkedDraws = software ? new ReplicaParkedDraws() : null;
     this.groundMaterials = new ReplicaGroundMaterials(software&&!detailedSoftware);
     this.lampPools = new ReplicaLampPools(scene,(x,z)=>this.groundAt(x,z),lampLayer);
     this.root.name = 'Streamed Bentonville replica';
@@ -105,7 +111,7 @@ export class ReplicaWorld {
         this.groundMaterials.prepare(scene,lod,data,tileId);
         this.waterOptics.prepare(scene,lod);
         this.forest.set(scene,clusterReplicaFoliage(scene,{natural:true,software:!!this.scenery,
-          detailed:this.detailedSoftware,far:lod==='far',contactShadows:this.detailedSoftware,streetEdges:data}));
+          detailed:this.detailedSoftware,far:lod==='far',contactShadows:this.detailedSoftware,streetEdges:data,modeledClose:true}));
         if (lod === 'near'){
           applyReplicaParkedFinishes(scene);
           prepareReplicaMappedProps(scene,lod,!this.scenery||this.detailedSoftware);
@@ -116,7 +122,10 @@ export class ReplicaWorld {
         prepareReplicaLights(scene,lod);
         if (lod === 'near') {
           this.scenery?.prepare(scene, this.fastSoftware);
-          if (this.fastSoftware) this.flatDraws?.prepare(scene);
+          if (this.fastSoftware) {
+            this.flatDraws?.prepare(scene);
+            this.parkedDraws?.prepare(scene);
+          }
         }
         if (this.fastSoftware) prepareReplicaSoftwareMaterials(scene,lod);
         return roof;
@@ -165,11 +174,17 @@ export class ReplicaWorld {
     const manifest = this.stream?.manifest;
     if (!manifest || !Number.isFinite(x + z)) return '';
     const [left, top] = manifest.origin, size = manifest.size;
-    return `${Math.floor((x - left) / size)}_${Math.floor((z - top) / size)}`;
+    const column=Math.floor((x-left)/size),row=Math.floor((z-top)/size);
+    if (column!==this.tileColumn||row!==this.tileRow) {
+      this.tileColumn=column;
+      this.tileRow=row;
+      this.lastTileKey=`${column}_${row}`;
+    }
+    return this.lastTileKey;
   }
 
-  private insideTile(x: number, z: number) {
-    const b = this.knownTiles.get(this.tileKey(x, z))?.bounds;
+  private insideTile(x: number, z: number, key = this.tileKey(x, z)) {
+    const b = this.knownTiles.get(key)?.bounds;
     return !!b && x >= b[0] && x <= b[3] && z >= b[2] && z <= b[5];
   }
 
@@ -187,7 +202,8 @@ export class ReplicaWorld {
   }
 
   collisionReady(x: number, z: number) {
-    return (this.insideTile(x, z) && this.stream?.tiles.get(this.tileKey(x, z))?.lod === 'near') ||
+    const key = this.tileKey(x, z);
+    return (this.insideTile(x, z, key) && this.stream?.tiles.get(key)?.lod === 'near') ||
       this.groundPatches.some(patch => includes(patch, x, z));
   }
 
@@ -279,6 +295,7 @@ export class ReplicaWorld {
       if(lod==='near'&&lightChanged&&fast){
         this.scenery?.prepareViewport(scene);
         this.flatDraws?.prepare(scene);
+        this.parkedDraws?.prepare(scene);
       }
       if(lightChanged)prepareReplicaSoftwareMaterials(scene,lod,fast);
       if(lod==='near'&&detailChanged)showReplicaRoofDetail(scene,detailed);
@@ -311,12 +328,21 @@ export class ReplicaWorld {
       const compact = this.fastSoftware && !airReach && !this.shadowsEnabled;
       this.scenery.update(camera, this.models, reach, compact, !!airReach&&tier>=2);
       this.flatDraws?.update(this.models, this.forestFrustum, compact);
+      this.parkedDraws?.update(this.models, this.forestFrustum, compact);
     }
     for (const {scene,lod} of this.stream.tiles.values()) {
       updateReplicaLights(scene);
       const trees = this.forest.get(scene);
-      if (trees?.length) updateReplicaFoliage(trees, x, camera?.position.y ?? 0, z, tier,
-        camera ? this.forestFrustum : undefined, (lod==='far'&&airReach?airReach:reach) + (this.scenery ? 55 : 260),_time);
+      if (!trees?.length) continue;
+      const padding=this.scenery?55:260;
+      const streetForestReach=(lod==='far'&&airReach?airReach:reach)+padding;
+      // An aerial view can see deep inside a loaded near tile. Keep its
+      // existing low-cost distant crowns visible beyond the street radius.
+      const forestReach=airReach&&tier>=2
+        ? Math.max(streetForestReach,Math.min(airReach,570))
+        : streetForestReach;
+      updateReplicaFoliage(trees,x,camera?.position.y??0,z,tier,
+        camera?this.forestFrustum:undefined,forestReach,_time);
     }
   }
 

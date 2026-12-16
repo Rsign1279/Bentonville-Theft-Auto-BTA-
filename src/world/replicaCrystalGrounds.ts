@@ -143,7 +143,7 @@ function pathMaterial() {
   const material = new MeshStandardMaterial({
     name:'Museum honed limestone paving', map:makeReplicaGroundDetail('concrete'), roughness:.88, emissive:0x534a3e, emissiveIntensity:.12,
   });
-  material.customProgramCacheKey = () => 'replica-museum-path-limestone-relief';
+  material.customProgramCacheKey = () => 'replica-museum-path-honed-limestone';
   material.onBeforeCompile = shader => {
     shader.vertexShader = projectedPoint + '\n' + shader.vertexShader.replace('#include <begin_vertex>',projectedVertex);
     shader.fragmentShader = projectedPoint + '\n' + surfaceNoise + shader.fragmentShader
@@ -151,26 +151,46 @@ function pathMaterial() {
         vec2 local=mat2(.984,.179,-.179,.984)*swardPoint;
         vec4 limestone=texture2D(map,local/1.63);
         float weather=museumVariation(local*.39);
-        vec2 slab=local/vec2(1.12,.67);
-        slab.x+=mod(floor(slab.y),2.)*.5;
-        vec2 fringe=min(fract(slab),1.-fract(slab));
-        vec2 width=fwidth(slab);
-        vec2 wornMargin=vec2(.009,.017)+.011*limestone.r;
-        vec2 block=smoothstep(wornMargin,wornMargin+min(width,.10)+vec2(.014),fringe);
+        float course=local.y/.51;
+        float row=floor(course);
+        float stagger=museumHash(vec2(row, 7.))*.54;
+        float along=local.x+stagger;
+        float setIndex=floor(along/2.65);
+        float breakA=.61+.22*museumHash(vec2(setIndex,row+9.));
+        float breakB=1.43+.31*museumHash(vec2(setIndex,row-14.));
+        float unit=mod(along,2.65);
+        float stone=unit<breakA ? unit/breakA : unit<breakB ?
+          1.+(unit-breakA)/(breakB-breakA) : 2.+(unit-breakB)/(2.65-breakB);
+        vec2 slab=vec2(stone,course);
+        // Integrate the mortar and the honed shoulder separately so the
+        // irregular joints stay narrow and the individual stones retain relief.
+        vec2 inner=fract(slab);
+        vec2 stoneSize=vec2(unit<breakA ? breakA : unit<breakB ? breakB-breakA : 2.65-breakB,.51);
+        vec2 fringe=min(inner,1.-inner)*stoneSize;
+        vec2 width=fwidth(local);
+        float foot=max(width.x,width.y);
+        float closeFace=1.-smoothstep(.035,.15,foot);
+        float visibleJoint=1.-smoothstep(.046,.27,foot);
+        float chip=museumVariation(local*19.5);
+        vec2 mortar=vec2(.007,.009)+vec2(.010,.012)*smoothstep(.59,.89,chip);
+        vec2 block=smoothstep(mortar,mortar+min(width*.78,.064)+.009,fringe);
         float edge=min(block.x,block.y);
-        float closeFace=1.-smoothstep(.045,.23,max(width.x,width.y));
-        float shade=museumHash(floor(slab));
-        vec3 face=mix(vec3(.264,.249,.216),vec3(.427,.394,.333),.68*shade+.32*weather);
-        face*=mix(1.,.82+.34*limestone.r,closeFace);
-        diffuseColor.rgb*=mix(face*vec3(.57,.61,.65),face,max(edge,1.-closeFace));
-        vec2 edging=(1.-block)*sign(.5-fract(slab));
-        vec2 limestoneSlope=((limestone.gb-.5)*.82+edging*.075)*closeFace;
+        vec2 shoulder=smoothstep(mortar+.008,mortar+.028+min(width,.04),fringe);
+        float dress=edge-min(shoulder.x,shoulder.y);
+        float shade=museumHash(vec2(setIndex*3.+floor(stone),row));
+        vec3 face=mix(vec3(.266,.267,.245),vec3(.486,.451,.384),.74*shade+.26*weather);
+        float damp=smoothstep(.54,.89,museumVariation(local*.14+vec2(3.,-8.)));
+        float coastSpeckle=museumVariation(mat2(.97,.24,-.24,.97)*local*vec2(19.,28.));
+        face*=mix(1.,.76+.32*limestone.r+.19*coastSpeckle,closeFace)*(1.-damp*.16);
+        diffuseColor.rgb*=mix(face*vec3(.55,.59,.62),face,1.-(1.-edge)*visibleJoint)+face*dress*.23*closeFace;
+        vec2 edging=(block-shoulder)*sign(.5-inner);
+        vec2 limestoneSlope=((limestone.gb-.5)*1.18+edging*.13)*closeFace;
       `).replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
         vec2 rockSlope=mat2(.984,-.179,.179,.984)*limestoneSlope;
         vec3 stoneNormal=mat3(viewMatrix)*vec3(-rockSlope.x,0.,-rockSlope.y);
         normal=normalize(normal+stoneNormal-dot(stoneNormal,normal)*normal);
       `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-        roughnessFactor=clamp(roughnessFactor+(.54-limestone.r)*.18*closeFace,.70,.96);`);
+        roughnessFactor=clamp(roughnessFactor+(.54-limestone.r)*.18*closeFace-damp*.13,.64,.96);`);
   };
   return material;
 }
@@ -317,16 +337,31 @@ export function pathEdgeStrips(paths: Face[], width=.17) {
 
 function benchGeometry() {
   const part=(w:number,h:number,d:number,x:number,y:number,z:number,rgb:number[])=>{
-    const g=new BoxGeometry(w,h,d).toNonIndexed();
+    const indexed=new BoxGeometry(w,h,d),g=indexed.toNonIndexed();
+    indexed.dispose();
     g.translate(x,y,z);
     g.setAttribute('color',new BufferAttribute(Float32Array.from({length:g.getAttribute('position').count*3},(_,i)=>rgb[i%3]),3));
     return g;
   };
-  const wood=[.55,.36,.2], steel=[.18,.19,.2];
-  return mergeGeometries([
-    part(1.9,.07,.5,0,.46,0,wood), part(1.9,.4,.06,0,.75,-.24,wood),
-    part(.07,.46,.5,-.82,.23,0,steel), part(.07,.46,.5,.82,.23,0,steel),
-  ])!;
+  const steel=[.095,.103,.107];
+  const components:BufferGeometry[]=[];
+  for(let board=0;board<5;board++) {
+    const gain=.89+sampleNoise(board,14)*.22;
+    components.push(part(1.90,.061,.087,0,.465,.093*(board-2),[.37*gain,.20*gain,.102*gain]));
+  }
+  for(let board=0;board<4;board++) {
+    const gain=.90+sampleNoise(board,21)*.21;
+    components.push(part(1.90,.071,.047,0,.625+.082*board,-.208-(.011*board),[.39*gain,.223*gain,.122*gain]));
+  }
+  for(const side of [-1,1]) {
+    const x=side*.77;
+    components.push(part(.08,.048,.5,x,.044,-.021,steel),part(.06,.367,.07,x,.252,.146,steel),
+      part(.057,.875,.072,x,.475,-.213,steel),part(.066,.056,.51,x,.416,-.015,steel),
+      part(.06,.055,.38,x,.643,-.032,steel),part(.05,.19,.045,x,.55,.14,steel));
+  }
+  const geometry=mergeGeometries(components)!;
+  components.forEach(component=>component.dispose());
+  return geometry;
 }
 
 function pickLawnSpots(lawn: Face[], paths: Face[], count: number, seedBase: number, bounds=[1025,1096,-2241,-2118]) {

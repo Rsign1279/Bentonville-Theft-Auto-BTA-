@@ -3,13 +3,13 @@
 // the variant's geometry and inverse binds, moves the bones to that body's
 // joint positions and retints the material. No allocation per frame.
 import * as T from 'three';
-import type {AnchorPose,CharacterBone} from '../core/realismHooks';
+import type {AnchorPose,CharacterBone,PedestrianPavement} from '../core/realismHooks';
 import type {Appearance} from './appearance';
 import type {CharacterAssets} from './assets';
 import {FootLock,contactAt} from './footLock';
 import {Locomotion,type GaitClips} from './locomotion';
 import {createCharacterMaterial,regionRoughness,type CharacterMaterial} from './material';
-import {bendBody,pedestrianLook,phoneCall,runArms,slump,ward,type BoneMap} from './pose';
+import {bendBody,pedestrianLook,phoneCall,runArms,sidewalkConversation,slump,ward,type BoneMap} from './pose';
 
 /** What the game asks of a person this frame (all world units). */
 export type RigDrive={
@@ -32,15 +32,18 @@ export type RigDrive={
   phone:boolean;
   /** A visible ambient pedestrian may glance around on top of the locomotion clip. */
   streetLook?:boolean;
+  conversation?:number;
   /** Extra root motion from impact cues. */
   lift:number;spinRoll:number;spinPitch:number;spin:number;
   /** Pin planted feet (footLock.ts); default true. Off for people out of view (their pins are dropped). */
   lockFeet?:boolean;
+  pavement?:PedestrianPavement;
 };
 
 const idleClips=['idle','idle_look','idle_fidget'] as const;
 const euler=new T.Euler(0,0,0,'YXZ');
 const position=new T.Vector3(),quaternion=new T.Quaternion(),scaleV=new T.Vector3();
+const packedToRest=new T.Matrix4();
 
 export class Rig {
   readonly group=new T.Group();
@@ -65,11 +68,12 @@ export class Rig {
   /** Whether the person's claim was in the camera's view when last drawn (characters/index.ts). */
   wasInView=false;
   private hipHeight=1;
+  private soleHeight=0;
   /** Seconds since the bones were last posed (the foot lock reads contacts over that span). */
   private sincePose=0;
   private framesSincePose=0;
 
-  constructor(private readonly assets:CharacterAssets,readonly slot:number,replicaFinish=false){
+  constructor(private readonly assets:CharacterAssets,readonly slot:number,private readonly replicaFinish=false){
     const {manifest,rest}=assets;
     this.bones=manifest.rig.joints.map((name,i)=>{
       const bone=new T.Bone();bone.name=name;bone.quaternion.copy(rest[i]);
@@ -127,6 +131,12 @@ export class Rig {
       const inverses=this.mesh.skeleton.boneInverses;
       for(let i=0;i<inverses.length;i++)inverses[i].copy(body.inverses[i]);
       for(let i=0;i<this.bones.length;i++)this.bones[i].position.fromArray(v.joints[i]);
+      if(this.replicaFinish){
+        // Root rest * its inverse bind recovers the authored metre-space coordinates from the packed GLB.
+        position.fromArray(v.joints[0]);
+        packedToRest.makeRotationFromQuaternion(assets.rest[0]).setPosition(position).multiply(body.inverses[0]);
+        this.material.setRestSpace(packedToRest);
+      }
     }
     const map=useLod===0?assets.atlas2k!:assets.atlas1k;
     const normal=useLod===0?assets.normal??null:null;
@@ -141,6 +151,7 @@ export class Rig {
     this.gait={walkSpeed:g.walk?.speed??1.3,walkStride:g.walk?.stride??1.3,runSpeed:g.run?.speed??2.9,
       runStride:g.run?.stride??2.08,backSpeed:g.walk_back?.speed??.87,backStride:g.walk_back?.stride??.91};
     this.hipHeight=v.hipHeight;
+    this.soleHeight=(v.footClearanceRest??.018)*appearance.scale;
   }
 
   /** Places, animates and poses the rig for this frame. */
@@ -163,7 +174,7 @@ export class Rig {
     if(!d.sample&&this.drawnFrame>=0){
       g.updateMatrixWorld(true);
       if(d.lockFeet===false||d.dt<=0)this.footLock.reset();
-      else if(this.footLock.pinned)this.footLock.hold(g,this.byName);
+      else if(this.footLock.pinned)this.footLock.hold(g,this.byName,d.pavement,this.soleHeight);
       return;
     }
     const since=this.sincePose,frames=this.framesSincePose;
@@ -183,7 +194,7 @@ export class Rig {
     }
     this.mixer.update(0);
     g.updateMatrixWorld(true);
-    if(d.streetLook&&lying===0&&d.ward===0&&!d.phone){
+    if(d.streetLook&&d.conversation===undefined&&lying===0&&d.ward===0&&!d.phone){
       const look=pedestrianLook(d.time,a.idleOffset,this.loco.yawRate,w.walk);
       bendBody(g,this.byName.neck_01,0,1,0,look.yaw*.58);
       bendBody(g,this.byName.head,0,1,0,look.yaw*.42);
@@ -196,11 +207,15 @@ export class Rig {
       // Contact as a share of the stepping clips (a slow walk is partly the idle pose, still planted).
       const stepping=Math.max(1e-3,w.walk+w.run+w.back);
       const foot=(side:'left'|'right')=>(w.walk*contactAt(c.walk?.[side],p)+w.run*contactAt(c.run?.[side],p)+w.back*contactAt(c.back?.[side],p))/stepping*lock;
-      this.footLock.apply(g,this.byName,since,this.loco.speed,foot('left'),foot('right'),frames);
+      this.footLock.apply(g,this.byName,since,this.loco.speed,foot('left'),foot('right'),frames,d.pavement,this.soleHeight);
     }else this.footLock.reset();
+    if(d.pavement&&w.idle>.84&&lock>0&&d.lockFeet!==false)
+      this.footLock.stand(g,this.byName,d.pavement,this.soleHeight,Math.min(1,(w.idle-.84)/.16)*lock);
     // Jogging and running people bend their elbows and curl their hands (shared with the player's driver).
     const arms=Math.min(1,w.run*1.6)*calm;
     runArms(g,this.byName,arms);
+    if(d.conversation!==undefined&&w.idle>.9&&lying===0&&d.ward===0&&!d.phone)
+      sidewalkConversation(g,this.byName,d.conversation,d.time,a.idleOffset);
     if(lying>0)slump(g,this.byName,Math.min(1,lying*1.2),d.down>0?d.downSide:d.fallSide);
     if(d.ward>0)ward(g,this.byName,d.ward);
     if(d.phone)phoneCall(g,this.byName,1);

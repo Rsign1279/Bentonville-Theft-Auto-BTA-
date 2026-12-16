@@ -2,18 +2,135 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { BufferGeometry, Float32BufferAttribute, Frustum, Group, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, Vector3 } from 'three';
+import { Box3, BoxGeometry, BufferGeometry, Float32BufferAttribute, Frustum, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, Vector3 } from 'three';
 
 const { outputFiles: [bundle] } = await build({
   stdin: { contents: `export {ReplicaSoftwareScenery} from './src/world/replicaSoftwareScenery';
-    export {ReplicaFlatDraws} from './src/world/replicaSceneryBatches';`,
+    export {ReplicaFlatDraws} from './src/world/replicaSceneryBatches';
+    export {ReplicaParkedDraws} from './src/world/replicaParkedDraws';`,
     resolveDir: fileURLToPath(new URL('..', import.meta.url)) },
   bundle: true, platform: 'node', format: 'esm', write: false,
   plugins: [{ name: 'share-three', setup(bundler) {
     bundler.onResolve({ filter: /^three$/ }, ({path}) => ({path: import.meta.resolve(path), external: true}));
   } }],
 });
-const { ReplicaSoftwareScenery, ReplicaFlatDraws } = await import('data:text/javascript;base64,' + Buffer.from(bundle.contents).toString('base64'));
+const { ReplicaSoftwareScenery, ReplicaFlatDraws, ReplicaParkedDraws } = await import('data:text/javascript;base64,' + Buffer.from(bundle.contents).toString('base64'));
+
+test('parked compaction preserves the archive slots through culling, theft and return to High', () => {
+  const tile = new Group(), camera = new PerspectiveCamera(55, 1, .07, 2400);
+  const draws = new ReplicaParkedDraws();
+  const source = new InstancedMesh(new BoxGeometry(2, 1, 4), new MeshStandardMaterial(), 3);
+  source.userData.group = 'parked';
+  source.layers.enable(4);
+  const first = new Matrix4().makeTranslation(0, 0, -10);
+  const offscreen = new Matrix4().makeTranslation(0, 0, 10);
+  const nearEdge = new Matrix4().makeTranslation(5.5, 0, -10);
+  source.setMatrixAt(0, first);
+  source.setMatrixAt(1, offscreen);
+  source.setMatrixAt(2, nearEdge);
+  tile.add(source);
+  draws.prepare(tile);
+  draws.prepare(tile);
+  assert.equal(source.children.length, 1);
+  const [view] = source.children;
+  assert.equal(view.geometry === source.geometry, true);
+  assert.equal(view.material === source.material, true);
+  const render = active => {
+    camera.updateMatrixWorld();
+    const clip = new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    draws.update([tile], new Frustum().setFromProjectionMatrix(clip), active);
+    return Array.from({length:view.count}, (_, index) => {
+      const matrix = new Matrix4();
+      view.getMatrixAt(index,matrix);
+      return matrix;
+    });
+  };
+  assert.deepEqual(render(true), [first, nearEdge]);
+  assert.equal(source.layers.mask, 0);
+  assert.equal(view.layers.mask, 17);
+  const version = view.instanceMatrix.version;
+  render(true);
+  assert.equal(view.instanceMatrix.version, version);
+  source.setMatrixAt(1, offscreen);
+  source.instanceMatrix.needsUpdate = true;
+  assert.deepEqual(render(true), [first, nearEdge]);
+  assert.equal(view.instanceMatrix.version, version, 'an unchanged visible set needs no upload after an offscreen source update');
+
+  source.setMatrixAt(0, new Matrix4().makeScale(0,0,0).copyPosition(first));
+  source.instanceMatrix.needsUpdate = true;
+  assert.deepEqual(render(true), [nearEdge]);
+  camera.rotateY(Math.PI);
+  assert.deepEqual(render(true), [offscreen]);
+  source.setMatrixAt(0, first);
+  source.instanceMatrix.needsUpdate = true;
+  camera.rotateY(-Math.PI);
+  assert.deepEqual(render(true), [first, nearEdge]);
+  render(false);
+  assert.equal(view.visible, false);
+  assert.equal(source.layers.mask, 17);
+  assert.equal(source.count, 3);
+  assert.deepEqual([0, 1, 2].map(slot => {
+    const matrix = new Matrix4();
+    source.getMatrixAt(slot, matrix);
+    return matrix;
+  }), [first, offscreen, nearEdge]);
+});
+
+test('moving parked trim matches exact archive frustum tests after turns, theft and a parent transform', () => {
+  const camera = new PerspectiveCamera(55, 16 / 9, .07, 2400);
+  const draws = new ReplicaParkedDraws();
+  const tile = new Group(), parking = new Group();
+  const capacity = 55;
+  const source = new InstancedMesh(new BoxGeometry(2, 1, 4), new MeshStandardMaterial(), capacity);
+  source.userData.group = 'parked';
+  tile.add(parking);
+  parking.add(source);
+  for (let i = 0; i < capacity; i++) {
+    const side = i % 2 ? 1 : -1;
+    const matrix = new Matrix4().makeRotationY(side * .33);
+    matrix.setPosition(550 + side * (6 + i % 3), 42, -893 - i * 1.7);
+    source.setMatrixAt(i, matrix);
+  }
+  draws.prepare(tile);
+  const [view] = source.children;
+  const clip = new Matrix4(), instance = new Matrix4(), world = new Matrix4();
+  const frustum = new Frustum(), bounds = new Box3();
+  const expected = (matrix) => {
+    if (matrix.getMaxScaleOnAxis() === 0) return false;
+    world.multiplyMatrices(source.matrixWorld, matrix);
+    bounds.copy(source.geometry.boundingBox).applyMatrix4(world).expandByScalar(.025);
+    return frustum.intersectsBox(bounds);
+  };
+  const original = new Matrix4();
+  source.getMatrixAt(10, original);
+  for (let step = 0; step <= 90; step++) {
+    if (step === 24) {
+      source.setMatrixAt(10, new Matrix4().makeScale(0, 0, 0).copyPosition(original));
+      source.instanceMatrix.needsUpdate = true;
+    }
+    if (step === 38) {
+      source.setMatrixAt(10, original);
+      source.instanceMatrix.needsUpdate = true;
+    }
+    if (step === 61) parking.position.set(2, 0, -3);
+    camera.position.set(550 + Math.sin(step / 15) * 2, 44, -890 - step * .85);
+    camera.rotation.set(-.08, Math.sin(step / 16) * Math.PI, 0);
+    camera.updateMatrixWorld();
+    frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    draws.update([tile], frustum, true);
+    const visible = [];
+    let slot = 0;
+    for (let i = 0; i < capacity; i++) {
+      source.getMatrixAt(i, instance);
+      if (!expected(instance)) continue;
+      const actual = new Matrix4();
+      view.getMatrixAt(slot++, actual);
+      assert.deepEqual(actual.elements, instance.elements, `archive instance ${i} at step ${step}`);
+      visible.push(i);
+    }
+    assert.equal(view.count, visible.length, `visible count at step ${step}`);
+  }
+});
 
 test('packed Low street draws follow parking cuts and restore the original sources on a tier change', () => {
   const tile = new Group(), camera = new PerspectiveCamera(55, 1, .07, 2400);
@@ -155,6 +272,34 @@ test('water and transparent furniture remain on their original render paths', ()
   scenery.prepare(tile);
   scenery.update(new PerspectiveCamera(55, 1, .07, 2400), [tile], 180, true);
   assert.deepEqual(meshes.map(mesh => mesh.geometry), original);
+});
+
+test('an equal-size scenery swap keeps the matching index suffix in its GPU slots', () => {
+  const tile = new Group(), mesh = broadSurface('markings'), scenery = new ReplicaSoftwareScenery();
+  const position = mesh.geometry.getAttribute('position');
+  for (const [patch,x,z] of [[0,-52,-72],[1,52,-72],[2,0,-102]]) {
+    position.setXYZ(patch * 3, x, 0, z);
+    position.setXYZ(patch * 3 + 1, x + 1, 0, z);
+    position.setXYZ(patch * 3 + 2, x, 0, z - 1);
+  }
+  tile.add(mesh);
+  scenery.prepare(tile);
+  const camera = new PerspectiveCamera(55, 1, .07, 2400), tiles = [tile];
+  camera.rotation.y = .32;
+  scenery.update(camera, tiles, 180, true);
+  const {index} = mesh.geometry;
+  assert.equal(mesh.geometry.drawRange.count, 480);
+  assert.ok(index.array.slice(0, 240).every(i => i < 3));
+  const suffix = index.array.slice(240, 480);
+  assert.ok(suffix.every(i => i >= 6));
+  index.clearUpdateRanges();
+
+  camera.rotation.y = -.32;
+  scenery.update(camera, tiles, 180, true);
+  assert.equal(mesh.geometry.drawRange.count, 480);
+  assert.ok(index.array.slice(0, 240).every(i => i >= 3 && i < 6));
+  assert.deepEqual(index.array.slice(240, 480), suffix);
+  assert.deepEqual(index.updateRanges, [{start: 0, count: 240}]);
 });
 
 test('entering software Low prepares the viewport once and leaving restores the original range', () => {

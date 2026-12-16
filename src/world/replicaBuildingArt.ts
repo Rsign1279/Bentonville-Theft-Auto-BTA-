@@ -9,6 +9,7 @@ import { residentialRoofs, type ReplicaRoofCollision } from './replicaResidentia
 import { setResidentialDetail } from './replicaResidentialFronts';
 import { describeReplicaRoofs, finishRoofProgram, showRoofEquipment } from './replicaRoofArt';
 import { showReplicaFacadeJoinery, type ReplicaFacadeSource } from './replicaFacadeJoinery';
+import { replicaGlassReflection } from './replicaGlazing';
 export type { ReplicaRoofCollision } from './replicaResidentialRoofs';
 
 type SurveyFinish = 'survey-brick'|'survey-glass';
@@ -251,7 +252,7 @@ function withRoomDepth(material:MeshStandardMaterial, finish:DataTexture){
 /** Shade the survey's already-modeled masonry and window inserts in place. Their
  * original vertex colors, openings, and glass extents remain the base layer. */
 function finishSurveyedExterior(material:MeshStandardMaterial,kind:SurveyFinish){
-  material.customProgramCacheKey=()=>`replica-${kind}-p4`;
+  material.customProgramCacheKey=()=>`replica-${kind}-${kind==='survey-glass'?'p15':'p4'}`;
   material.onBeforeCompile=shader=>{
     shader.vertexShader=shader.vertexShader
       .replace('#include <common>','#include <common>\n varying vec3 vReplicaSurveyWorld;')
@@ -261,7 +262,8 @@ function finishSurveyedExterior(material:MeshStandardMaterial,kind:SurveyFinish)
     shader.fragmentShader=shader.fragmentShader
       .replace('#include <common>',`#include <common>
         varying vec3 vReplicaSurveyWorld;
-        uniform float replicaSurveyNight;`)
+        uniform float replicaSurveyNight;
+        ${kind==='survey-glass'?replicaGlassReflection:''}`)
       .replace('#include <color_fragment>',`#include <color_fragment>
         vec3 surveyFace = cross(dFdx(vReplicaSurveyWorld),dFdy(vReplicaSurveyWorld));
         float surveySide = abs(surveyFace.x)>abs(surveyFace.z) ? vReplicaSurveyWorld.z : vReplicaSurveyWorld.x;
@@ -280,10 +282,16 @@ function finishSurveyedExterior(material:MeshStandardMaterial,kind:SurveyFinish)
         :`
           vec3 surveyEyeFace = normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)));
           float surveyReflection = pow(1.0-clamp(abs(dot(surveyEyeFace,normalize(vViewPosition))),0.0,1.0),2.5);
-          float surveySky = clamp(.41-.49*normalize(vViewPosition).y+.13*sin(surveySide*.61+vReplicaSurveyWorld.y*.27),0.0,1.0);
-          vec3 surveyTint = mix(vec3(.034,.056,.064),vec3(.125,.206,.249),surveySky);
-          float surveyDay = 1.0-replicaSurveyNight*.86;
-          diffuseColor.rgb = mix(diffuseColor.rgb,surveyTint*surveyDay,.31+.53*surveyReflection);`}`);
+          vec3 surveyWorldView=normalize(cameraPosition-vReplicaSurveyWorld);
+          vec3 surveyNormal=normalize(surveyFace);
+          vec3 surveyRay=reflect(-surveyWorldView,surveyNormal);
+          vec3 surveyMirror=replicaReflection(surveyRay,vReplicaSurveyWorld,replicaSurveyNight);
+          float surveySky=clamp(.41-.49*normalize(vViewPosition).y+.13*sin(surveySide*.61+vReplicaSurveyWorld.y*.27),0.0,1.0);
+          vec3 surveyTint=mix(vec3(.033,.052,.061),vec3(.107,.170,.202),surveySky);
+          // Keep the original tinted glass under the directional reflection.
+          float surveyDay=1.0-replicaSurveyNight*.80;
+          vec3 surveyGlazing=mix(diffuseColor.rgb,surveyTint,.28+.44*surveyReflection)*surveyDay;
+          diffuseColor.rgb=mix(surveyGlazing,surveyMirror*vec3(.54,.66,.76),.10+.28*surveyReflection);`}`);
   };
 }
 

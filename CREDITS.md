@@ -319,6 +319,23 @@ The independent downtown layer rebuild uses the tracked OpenStreetMap snapshot, 
 
 - BTA 6ix contributors created the fitted facade and roof profiles, street fixtures and sign artwork, near-tree mesh changes, original ground treatments, and continuous pedestrian garment geometry and pose layers. The added procedural art is dedicated to CC0 1.0. The existing vehicle, character and movement assets keep their published terms. The credited survey and OpenStreetMap inputs supply building envelopes, parking locations and pedestrian links. [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) · [Replica source ledger](docs/REPLICA-DATA-SOURCES.md) · [Vehicle licenses](public/vehicles/LICENSES.md) · [Character licenses](public/characters/LICENSES.md)
 
+### Replica realism pass 14
+
+- BTA 6ix contributors authored the individually fitted 8th Street and Crystal Bridges approach architecture, block and trail planting, pane optics, sandstone and asphalt wear, bark and twig detail, and pedestrian clothing and motion refinements. This original art is dedicated to CC0 1.0. The parcel and building work uses the shipped replica survey and already credited OpenStreetMap ways. The existing textures, character rigs and movement assets retain their published terms. [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) · [Replica source ledger](docs/REPLICA-DATA-SOURCES.md) · [Character licenses](public/characters/LICENSES.md)
+
+### Replica realism pass 15
+
+- BTA 6ix contributors authored the modeled native tree crowns, storefront plaques, shop details, fitted downtown facades, roofs, pavement joints and parcel surfaces, and the close pedestrian garment contours, heads and accessories. The new procedural artwork is dedicated to CC0 1.0. The adapted MakeHuman-derived models and textures retain their existing CC0 credits. [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) · [Character licenses](public/characters/LICENSES.md)
+- Downtown buildings follow the pinned Bentonville footprints and entrance survey. SE J lots and walk edges use the shipped USDA NAIP ortho detail, OpenStreetMap ways and survey footprints. The new finishes and planting are original illustrative artwork. Existing images, textures, survey data and OpenStreetMap-derived layouts retain their published source terms. [Replica data sources](docs/REPLICA-DATA-SOURCES.md) · [OpenStreetMap terms](https://www.openstreetmap.org/copyright)
+
+### Replica realism pass 16
+
+- BTA 6ix contributors modeled the civic, parking, hotel and retail volumes, new lot finishes, storefront shelves and unbranded goods, woodland boughs and additive pedestrian gestures. This original art is dedicated to CC0 1.0. The building envelope, entrances, and parcel elevations use the shipped replica survey. The SE 8th Street pads and preserved access road follow the credited USDA NAIP imagery and OpenStreetMap data. Existing character rigs, atlas images and walk cycles retain their credits. [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) · [Replica data sources](docs/REPLICA-DATA-SOURCES.md) · [Character licenses](public/characters/LICENSES.md)
+
+### Replica realism pass 17
+
+- BTA 6ix contributors modeled the Square approach buildings, folded native foliage, XNA surface finishes and farm structures. The new procedural artwork is dedicated to CC0 1.0. Detailed lawn, gravel and hardscape finishes follow the shipped USDA NAIP imagery and replica survey. Existing tree atlases, character rigs and animation retain their earlier credits. [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) · [Replica data sources](docs/REPLICA-DATA-SOURCES.md) · [Character licenses](public/characters/LICENSES.md)
+
 ### Replica vehicle theft
 
 - BTA 6ix contributors created the window-fragment geometry, cabin hatch details, and procedural window audio. The existing replica vehicles, mobility artwork, actor rigs, and survey data retain their published terms. [Vehicle licenses](public/vehicles/LICENSES.md) · [Character licenses](public/characters/LICENSES.md) · [Replica source ledger](docs/REPLICA-DATA-SOURCES.md)
