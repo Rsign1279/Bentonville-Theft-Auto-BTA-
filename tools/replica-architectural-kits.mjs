@@ -1,3 +1,12 @@
+import { crystalArchitectureKits } from './replica-crystal-kits.mjs';
+import { eighthStreetArchitectureKits } from './replica-eighth-street-kits.mjs';
+import { downtownArchitectureKits } from './replica-downtown-kits.mjs';
+import { downtownExtensionKits, eighthStreetExtensionKits } from './replica-downtown-extension-kits.mjs';
+import { squareBlockKits } from './replica-square-block-kits.mjs';
+import { marketBlockKits } from './replica-market-block.mjs';
+import { promenadeKit } from './replica-promenade-block.mjs';
+import { commercialBlockKit, commercialBlockKits } from './replica-commercial-blocks.mjs';
+
 /** Per-volume designs fitted to the pinned Bentonville survey. These are
  * original finish and envelope designs for otherwise anonymous volumes.
  * The actual file still supplies each corner, eave, facet and door anchor. */
@@ -10,15 +19,6 @@ const kits = [
     trim:0xc3b9a1,frames:0x3d4c4a,glassTone:0x3c5356,roof:'membrane',roofColor:0x777f7c,
     floor:3.37,bay:4.28,width:.83,glass:.46,plinth:.50,lintel:.26,coping:.37,inset:.22,
     roofTreatment:'service deck',primaryFaces:3150},
-  {id:2565,key:'w912478090',region:'Square',style:'display',body:'brick',bodyColor:0xa17456,
-    trim:0xd0bd9e,frames:0x475247,glassTone:0x54747b,roof:'membrane',roofColor:0x898f8a,
-    floor:3.69,bay:3.65,width:.74,glass:.61,plinth:.43,lintel:.28,coping:.43,inset:.23,roofTreatment:'long lights'},
-  {id:2891,key:'w1427720556',region:'Square',style:'sash',body:'stone',bodyColor:0xa49882,
-    trim:0xc3ad8d,frames:0x4a554e,glassTone:0x526f77,roof:'standing',roofColor:0x586e75,
-    floor:3.26,bay:3.12,width:.65,glass:.60,plinth:.48,lintel:.21,coping:.34,inset:.20,roofTreatment:'service deck'},
-  {id:5581,key:'w912506767',region:'8th Street',style:'display',body:'brick',bodyColor:0x9f6c53,
-    trim:0xa6a498,frames:0x41575a,glassTone:0x53717a,roof:'standing',roofColor:0x637b7c,
-    floor:4.18,bay:3.92,width:.77,glass:.65,plinth:.40,lintel:.30,coping:.38,inset:.24,roofTreatment:'long lights'},
   {id:5679,key:'w1085482150',region:'8th Street',style:'clerestory',body:'steel',bodyColor:0x909488,
     trim:0xb9b5a4,frames:0x525451,glassTone:0x596d72,roof:'standing',roofColor:0x808177,
     floor:5.40,bay:3.52,width:.66,glass:.41,plinth:.52,lintel:.26,coping:.33,inset:.16},
@@ -45,7 +45,23 @@ const kits = [
     floor:2.72,bay:2.78,width:.58,glass:.54,plinth:.46,lintel:.16,coping:.21,inset:.17},
 ];
 
-export const architectureKits = new Map(kits.map(kit=>[kit.id,kit]));
+const districtKits=[...eighthStreetArchitectureKits,...crystalArchitectureKits];
+export const architectureKits = new Map([
+  ...kits,
+  ...districtKits.map(kit=>({...kit,authoredBlock:true})),
+  ...downtownArchitectureKits,
+  ...downtownExtensionKits,
+  ...eighthStreetExtensionKits,
+  ...squareBlockKits,
+  ...marketBlockKits,
+  ...commercialBlockKits,
+].map(kit=>[kit.id,commercialBlockKit(promenadeKit(kit))]));
+
+export function ordinarySurveyHotel(site) {
+  const kit=architectureKits.get(site.id);
+  return site.layer==='buildings'&&kit?.style==='hotel'&&site.key===kit.key&&
+    site.kind===kit.kind&&site.type===kit.type;
+}
 
 export function fittedArchitectureKit(site) {
   if(site?.protected||site?.layer!=='buildings')return;
@@ -71,7 +87,16 @@ export function ordinaryArchitectureProfile(site,form) {
 
 /** Repeat the floor datum around faceted and stepped geometry. A chart may
  * expose only the part of a floor above its footing or below the next roof. */
-export function kitWallFloors(low,top,plane,storey) {
+export function kitWallFloors(low,top,plane,storey,groundHeight=storey) {
+  if(groundHeight!==storey) {
+    const next=plane+groundHeight;
+    const basement=low<plane?kitWallFloors(low,Math.min(top,plane),plane,storey):[];
+    if(top<=plane)return basement;
+    const ground=low<next?[{level:0,y:plane,cap:next}]:[];
+    if(top<=next)return [...basement,...ground];
+    const upper=kitWallFloors(Math.max(low,next),top,next,storey);
+    return [...basement,...ground,...upper.map(span=>({...span,level:span.level+1}))];
+  }
   const first=Math.floor((low-plane)/storey);
   const past=Math.ceil((top-plane)/storey);
   return Array.from({length:past-first},(_,i)=>{

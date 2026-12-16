@@ -4,9 +4,11 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { BufferGeometry, Float32BufferAttribute, Group, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Raycaster, RepeatWrapping, ShaderLib, Texture, Vector3 } from 'three';
+import { readArchiveModel } from './build-replica-architecture.mjs';
 
 const { outputFiles:[bundle] }=await build({
   stdin:{contents:`export * from './src/world/replicaBuildingArt.ts';
+    export { buildReplicaCorridorFacades } from './src/world/replicaCorridorFacades.ts';
     export { buildReplicaArchitecturalShells } from './src/world/replicaArchitecturalShells.ts';
     export { setReplicaCrystalDetail } from './src/world/replicaCrystalExteriors.ts';
     export { batchReplicaScenery } from './src/world/replicaSceneryBatches.ts';
@@ -19,7 +21,7 @@ const { outputFiles:[bundle] }=await build({
 });
 const { enhanceReplicaBuildings,enhanceReplicaCrystalCampus,showReplicaRoofDetail,setReplicaBuildingDetail,
   setReplicaFarBuildingDetail,setReplicaFacadeNight,prepareReplicaSoftwareMaterials,setReplicaCrystalDetail,batchReplicaScenery,
-  buildReplicaArchitecturalShells }=await import(
+  buildReplicaArchitecturalShells,buildReplicaCorridorFacades }=await import(
   'data:text/javascript;base64,'+Buffer.from(bundle.contents).toString('base64')
 );
 
@@ -199,6 +201,18 @@ test('the archive supplies fitted architectural faces across multiple downtown v
     });
   });
   assert.ok(frontage,'all six downtown backdrop charts are clad from the fixed Square camera');
+  let segmentalHeads=0;
+  for(const {geometry} of group.children){
+    const {position,replicaShellSurface:surface}=geometry.attributes,{index}=geometry;
+    for(let at=0;at<index.count;at+=3){
+      const a=index.getX(at),b=index.getX(at+1),c=index.getX(at+2);
+      const x=position.getX(a),y=position.getY(a),z=position.getZ(a);
+      if(x<572.55||x>619||z<-1003.5||z>-1002.45||y<46.6||y>48.45||surface.getX(a)!==2)continue;
+      const along=Math.abs(x-position.getX(b)),rise=Math.abs(y-position.getY(b));
+      if(along>.32&&along<.69&&rise>.06&&rise<.24&&position.getY(c)>position.getY(b)+.12)segmentalHeads++;
+    }
+  }
+  assert.ok(segmentalHeads>=20,'the Square has sloped cast-stone window heads rather than a repeated rectangle');
   const lap=[...covered].find(([mesh])=>mesh.material.name==='Painted lap siding');
   assert.ok(lap?.[1].has(480)&&lap[1].has(486)&&masks.includes(5),'lap-siding frontage uses its own fitted material');
   const entry=nav.doors.find(door=>door.key==='AGIO1577001');
@@ -375,6 +389,17 @@ test('downtown display furnishings sit behind the glass and remain outside the m
   const canopies=displays.getObjectByName('Projected fabric awnings');
   assert.ok(panes.material.transparent&&panes.material.opacity<.4);
   assert.equal(panes.material.depthWrite,false);
+  const shader={uniforms:{},vertexShader:ShaderLib.standard.vertexShader,fragmentShader:ShaderLib.standard.fragmentShader};
+  panes.material.onBeforeCompile(shader,{});
+  assert.match(shader.fragmentShader,/displayFresnel=pow\(clamp\(1\.0-face,0\.0,1\.0\),5\.0\)/);
+  assert.match(shader.fragmentShader,/diffuseColor\.a=mix\(\.10,\.44,displayFresnel\)/,'the display stays clear head on');
+  assert.match(shader.fragmentShader,/outgoingLight=mix\(mirror\*\.76,outgoingLight,\.15\)/);
+  try{
+    setReplicaFacadeNight(.8);
+    assert.equal(shader.uniforms.replicaJoineryNight.value,.8,'existing glass follows the shared dusk without a new material');
+  }finally{
+    setReplicaFacadeNight(0);
+  }
   const matrix=new Matrix4();
   const groundPanes=Array.from({length:panes.count},(_,i)=>{
     panes.getMatrixAt(i,matrix);
@@ -391,6 +416,18 @@ test('downtown display furnishings sit behind the glass and remain outside the m
   });
   assert.ok(depths.some(depth=>depth<z-.2),'the display furniture is behind the glass');
   assert.ok(depths.some(depth=>depth>z),'the outer frame projects forward of the pane');
+  const displayFill=fittings.geometry.getAttribute('storefrontFill');
+  assert.equal(displayFill.count,fittings.count);
+  for(const [i,depth] of depths.entries()){
+    const fill=displayFill.getX(i);
+    if(depth>=z)assert.equal(fill,0,'exterior joinery receives no interior lighting');
+    else assert.ok(fill>=0&&fill<=.25,'display fill stays within its indoor light budget');
+  }
+  assert.ok(depths.some((depth,i)=>depth<z&&displayFill.getX(i)>0),'display surfaces receive warm bounced light');
+  const displayShader={uniforms:{},vertexShader:ShaderLib.standard.vertexShader,fragmentShader:ShaderLib.standard.fragmentShader};
+  fittings.material.onBeforeCompile(displayShader,{});
+  assert.match(displayShader.fragmentShader,/totalEmissiveRadiance\+=diffuseColor\.rgb/);
+  assert.equal(displayShader.uniforms.storefrontDisplayNight,shader.uniforms.replicaJoineryNight);
   setReplicaBuildingDetail(tile,false);
   assert.equal(displays.parent.visible,false);
   setReplicaBuildingDetail(tile,true);
@@ -719,4 +756,139 @@ test('resident software presets swap packed façade maps without moving geometry
   setReplicaBuildingDetail(tile,true);
   assert.equal(wall.material,detail);
   assert.equal(wall.geometry,geometry);
+});
+
+test('8th Street frontage kits fit surveyed walls and keep lettering and coated panes in two batches',t=>{
+  const tile=new Group();
+  const wallAt=(x,z)=>{
+    const wall=new BufferGeometry();
+    wall.setAttribute('position',new Float32BufferAttribute([
+      x-12,44,z,x+12,44,z,x+12,48,z,x-12,48,z,
+    ],3));
+    wall.setIndex([0,2,1,0,3,2]);
+    const source=tileSurface('buildings','Facade and footing',null,0xffffff,wall);
+    tile.add(source);
+    return {mesh:source,finish:'metal'};
+  };
+  const walls=[wallAt(1410,24),wallAt(1450,49),wallAt(1490,44)];
+  tile.updateMatrixWorld(true);
+  const night={value:.39};
+  const tenantText=[];
+  const originalDocument=globalThis.document;
+  globalThis.document={createElement(){
+    return {width:0,height:0,getContext:()=>({
+      fillRect(){},strokeRect(){},fillText(name){tenantText.push(name);},
+    })};
+  }};
+  t.after(()=>{
+    if(originalDocument===undefined)delete globalThis.document;
+    else globalThis.document=originalDocument;
+  });
+  const fitted=buildReplicaCorridorFacades(tile,walls,[{point:[1410,44,24],width:1.4}],undefined,night);
+  assert.equal(fitted.children.length,2,'existing trim and glass draw budget');
+  const [trim,glass]=fitted.children;
+  assert.equal(glass.material.transparent,true,'daylight glazing reveals the built display behind it');
+  assert.equal(glass.material.depthWrite,false,'glazing leaves the fitted wall and displays in the depth buffer');
+  assert.equal(trim.material.map.isCanvasTexture,true);
+  assert.equal(tenantText.length,4);
+  const signs=trim.geometry.getAttribute('tenantSign');
+  assert.equal(signs.count,trim.count);
+  assert.equal(Array.from(signs.array).filter(value=>value>=0).length,2,'the display signs stay on the mapped commercial frontages');
+  const trimShader={uniforms:{},vertexShader:ShaderLib.standard.vertexShader,fragmentShader:ShaderLib.standard.fragmentShader};
+  trim.material.onBeforeCompile(trimShader,{});
+  assert.match(trimShader.vertexShader,/attribute float tenantSign/);
+  assert.match(trimShader.fragmentShader,/vTenantSignFront > .5/);
+  const matrix=new Matrix4(),center=new Vector3(),size=new Vector3();
+  const batches=mesh=>Array.from({length:mesh.count},(_,i)=>{
+    mesh.getMatrixAt(i,matrix);
+    return {position:center.setFromMatrixPosition(matrix).toArray(),size:size.setFromMatrixScale(matrix).toArray(),
+      tilt:matrix.elements[9]};
+  });
+  const frames=batches(trim),panes=batches(glass);
+  const shops=panes.filter(({position:[x]})=>x<1423);
+  const studios=panes.filter(({position:[x]})=>x>1437&&x<1463);
+  const service=panes.filter(({position:[x]})=>x>1477);
+  assert.ok(shops.length>2&&studios.length>shops.length&&service.length<studios.length);
+  assert.ok(Math.max(...shops.map(({size:[w]})=>w))>4);
+  assert.ok(studios.every(({size:[w]})=>w<2.25));
+  const shopDisplay=frames.filter(({position:[x,,z]})=>x<1423&&24-z>.172&&24-z<.179);
+  assert.ok(shopDisplay.length>4,'mapped shop windows have shelves and stock inside the reveal');
+  assert.ok(shopDisplay.every(({position:[,,z],size:[,,depth]})=>24-z+depth/2<.241),
+    'display stock stays behind the main glass surface');
+  const rainCovers=frames.filter(({position:[x,y,z],size:[,,depth],tilt})=>
+    x<1423&&y>47.15&&24-z>.5&&depth>1&&tilt<-.13);
+  assert.equal(rainCovers.length,5,'five pitched metal covers span the surveyed front');
+  assert.equal(glass.geometry.getAttribute('position').count,4,'one front-facing plane per pane');
+  assert.ok(panes.every(({position:[x,,z]})=>{
+    const wallFace=x<1423?24:x<1463?49:44;
+    const offset=wallFace-z;
+    return offset>.23&&offset<.26;
+  }),'the plane sits in front of its backing and behind the frames');
+  const shader={uniforms:{},vertexShader:ShaderLib.basic.vertexShader,fragmentShader:ShaderLib.basic.fragmentShader};
+  glass.material.onBeforeCompile(shader,{});
+  assert.equal(shader.uniforms.replicaJoineryNight,night);
+  assert.match(shader.vertexShader,/paneWorld=modelMatrix\*instanceMatrix/);
+  assert.match(shader.fragmentShader,/reflect\(-view,replicaWindowNormal\)/);
+  assert.match(shader.fragmentShader,/vec2 room=replicaPaneUV/);
+  assert.match(shader.fragmentShader,/roomGlass\*coating\*frameShadow/);
+  assert.equal(glass.instanceColor.count,glass.count);
+  assert.ok(new Set(Array.from(glass.instanceColor.array)).size>=12,'transoms and lower glass retain distinct linear colors');
+  assert.ok(frames.filter(({position:[x,y]})=>x>1477&&y<47.5).length>service.length*4,'segmented loading panels vary the service frontage');
+  for(const {position:[x,y],size:[width,height]} of [...shops,...frames.filter(({position:[x]})=>x<1423)]){
+    assert.ok(Math.abs(x-1410)>width/2+.69||y-height/2>=46.45,'frontage details clear the approach volume');
+  }
+  assert.ok(walls.every(({mesh})=>mesh.geometry.index.count===6),'detail uses the original shells without reindexing');
+});
+
+test('the 8th Street garage and hipped workshop carry fitted facade and roof details only on detailed presets',async t=>{
+  const directory=new URL('../public/replica/v1/',import.meta.url);
+  let bytes,nav;
+  try{
+    bytes=await readFile(new URL('tiles/1_0.glb',directory));
+    nav=JSON.parse(await readFile(new URL('navigation/1_0.json',directory),'utf8'));
+  }catch(error){if(error.code==='ENOENT')return t.skip('Stage the pinned surveyed 8th Street workshop');throw error;}
+  const {document:asset,accessor}=readArchiveModel(bytes);
+  const tile=new Group();
+  const members=[];
+  for(const name of ['Roof shingles','Folded metal siding']){
+    const node=asset.nodes.find(node=>node.extras?.group==='new_shells'&&node.name===name);
+    const {attributes,indices}=asset.meshes[node.mesh].primitives[0];
+    const geometry=new BufferGeometry();
+    geometry.setAttribute('position',new Float32BufferAttribute(accessor(attributes.POSITION),3));
+    geometry.setIndex(Array.from(accessor(indices)));
+    const mesh=tileSurface('new_shells',name,null,0x918979,geometry);
+    tile.add(mesh);
+    members.push(mesh);
+  }
+  const [roof]=members;
+  const doors=nav.doors.filter(({key})=>['w912506766','w912506767'].includes(key));
+  enhanceReplicaBuildings(tile,'near',true,false,doors);
+  assert.equal(tile.getObjectByName('Survey frontage metal bays and brick street cornices'),undefined);
+  assert.equal(tile.getObjectByName('Replica roof parapets and mechanical equipment'),undefined);
+  setReplicaBuildingDetail(tile,true);
+  showReplicaRoofDetail(tile,true);
+  const frontage=tile.getObjectByName('Survey frontage metal bays and brick street cornices');
+  const equipment=tile.getObjectByName('Replica roof parapets and mechanical equipment');
+  assert.equal(frontage.children.length,1,'masonry and eaves use the shared opaque facade draw');
+  const roofData=roof.geometry.getAttribute('replicaRoofFinish');
+  assert.ok(Array.from({length:roofData.count},(_,i)=>roofData.getW(i)).includes(3),
+    'the hipped workshop receives seamed metal in the existing roof program');
+  const vertices=equipment.geometry.getAttribute('position');
+  const count=(test)=>Array.from({length:vertices.count},(_,i)=>test(vertices.getX(i),vertices.getY(i),vertices.getZ(i)))
+    .filter(Boolean).length;
+  assert.ok(count((x,y,z)=>x>1394&&x<1398&&y>47.18&&y<47.28&&z>52&&z<66.1)>=12,
+    'the ridge cap follows the actual hipped roof');
+  assert.ok(count((x,y,z)=>x>1415&&x<1422&&y>47.70&&y<48.30&&z>32&&z<36)>100,
+    'the garage service equipment sits above the surveyed flat roof');
+  tile.updateMatrixWorld(true);
+  const entry=doors.find(({key})=>key==='w912506766');
+  const [x,y,z]=entry.point,[nx,nz]=entry.normal;
+  const outward=new Vector3(nx,0,nz);
+  const approach=new Vector3(x,y+.7,z).addScaledVector(outward,.92);
+  assert.deepEqual(new Raycaster(approach,outward.negate(),0,1.4).intersectObjects(frontage.children),[],
+    'the facade skirt and downspouts keep the surveyed entrance open');
+  setReplicaBuildingDetail(tile,false);
+  showReplicaRoofDetail(tile,false);
+  assert.equal(frontage.parent.visible,false);
+  assert.equal(equipment.visible,false);
 });
