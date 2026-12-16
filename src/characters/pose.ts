@@ -32,6 +32,11 @@ export function pedestrianLook(time:number,identity:number,turnRate:number,walki
   return {yaw:lead+side*glance*(.14+.18*walking),pitch:glance*.065,roll:-lead*.19};
 }
 
+/** Mild counter-rotation through the rib cage at foot contact, using the existing gait phase. */
+export function pedestrianCounterSwing(phase:number,walking:number,identity:number){
+  return Math.cos(2*Math.PI*phase-.34)*walking*(.073+.048*identity);
+}
+
 function frame(group:T.Object3D){
   group.getWorldQuaternion(groupQ);
   right.set(-1,0,0).applyQuaternion(groupQ);

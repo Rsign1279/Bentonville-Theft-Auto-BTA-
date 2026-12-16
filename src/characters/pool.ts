@@ -9,7 +9,8 @@ import type {CharacterAssets} from './assets';
 import {FootLock,contactAt} from './footLock';
 import {Locomotion,type GaitClips} from './locomotion';
 import {createCharacterMaterial,regionRoughness,type CharacterMaterial} from './material';
-import {bendBody,pedestrianLook,phoneCall,runArms,sidewalkConversation,slump,ward,type BoneMap} from './pose';
+import {bendBody,pedestrianCounterSwing,pedestrianLook,phoneCall,runArms,sidewalkConversation,slump,ward,type BoneMap} from './pose';
+import {streetCut} from './streetTailoring';
 
 /** What the game asks of a person this frame (all world units). */
 export type RigDrive={
@@ -144,6 +145,7 @@ export class Rig {
     if((this.material.normalMap===null)!==(normal===null))this.material.needsUpdate=true;
     this.material.normalMap=normal;
     this.material.setTints(appearance.tints);
+    if(this.replicaFinish)this.material.setStreetCut(appearance.civilian?streetCut(v.id):0,v.height);
     for(const action of this.extra.values())action.setEffectiveWeight(0);
     this.variant=appearance.variant;this.lod=useLod;this.appearance=appearance;
     this.footLock.reset();
@@ -195,11 +197,15 @@ export class Rig {
     this.mixer.update(0);
     g.updateMatrixWorld(true);
     if(d.streetLook&&d.conversation===undefined&&lying===0&&d.ward===0&&!d.phone){
+      const chest=this.byName.spine_03;
+      const swing=pedestrianCounterSwing(this.loco.phase,w.walk,a.idleOffset);
+      bendBody(g,chest,0,.91,.41,swing);
       const look=pedestrianLook(d.time,a.idleOffset,this.loco.yawRate,w.walk);
-      bendBody(g,this.byName.neck_01,0,1,0,look.yaw*.58);
+      bendBody(g,this.byName.neck_01,0,1,0,look.yaw*.58-swing*.44);
       bendBody(g,this.byName.head,0,1,0,look.yaw*.42);
       bendBody(g,this.byName.head,look.pitch,0,look.roll,Math.hypot(look.pitch,look.roll));
-      this.byName.head.updateMatrixWorld(true);
+      if(swing!==0)chest.updateMatrixWorld(true);
+      else this.byName.head.updateMatrixWorld(true);
     }
     const lock=calm*Math.max(0,1-Math.abs(d.spinRoll)-Math.abs(d.spinPitch)-d.ward-d.lift*10);
     if(since>0&&lock>0&&w.idle<1&&d.lockFeet!==false){

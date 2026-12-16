@@ -3,6 +3,7 @@ import type {Models} from '../entities/models';
 import {Ped,jackets,skins} from '../entities/ped';
 import {drawFace} from '../entities/faces';
 import {pedestrianCycle} from '../entities/pedestrianMotion';
+import {drawStreetHair} from '../entities/refinedPedestrian';
 import {nearbySidewalkRoutes,sidewalkWalkerPose,type ReplicaWalkerSource,type SidewalkWalkerPose} from './replicaSidewalkWalkers';
 
 type Action = 'walk'|'chat'|'guide'|'stretch';
@@ -167,6 +168,7 @@ function streetConversation(visit:Visitor,location:Location,time:number,pose:Str
 
 function casualVisitor(models:Models,visit:Visitor,pose:CrowdPose,time:number,detail:boolean,wet:number){
   const shirt=jackets[visit.variant],skin=skins[visit.variant%skins.length];
+  const shaped=detail&&models.streetPedestrianGeometry&&models.claimStreetPedestrian(pose.x,pose.y,pose.z);
   const phase=time*.87+visit.phase;
   const stretch=visit.action==='stretch'?.15*(1+Math.sin(phase))*.5:0;
   const guide=visit.action==='guide';
@@ -175,17 +177,33 @@ function casualVisitor(models:Models,visit:Visitor,pose:CrowdPose,time:number,de
   const headNod=guide?.13:.04*pulse;
   const stature=.955+visit.variant*.013;
   models.at(pose.x,pose.y,pose.z,pose.yaw,-stretch*.28,stretch*.7);
-  models.part('box',0,.90*stature,0,.36,.22,.245,plantedPants);
-  models.part('box',0,1.236*stature,.006,.427,.465,.29,shirt);
+  if(shaped)models.part('round',0,.922*stature,0,.163,.102,.115,plantedPants);
+  else models.part('box',0,.90*stature,0,.36,.22,.245,plantedPants);
+  models.part(shaped?'pedTorso':'box',0,1.236*stature,.006,.427,.465,.29,shirt);
   for(let side=-1;side<=1;side+=2){
     const hip=side*.108;
-    models.part('box',hip,.447*stature,0,.165,.82*stature,.186,plantedPants);
-    models.part('box',hip,.066,.047,.177,.129,.275,shoes);
+    if(shaped){
+      const ankle=hip+side*.024;
+      models.segment('pedLimb',hip,.93*stature,0,hip,.50*stature,.025,.171,.169,plantedPants);
+      models.segment('pedLimb',hip,.51*stature,.025,ankle,.089,0,.146,.148,plantedPants);
+      models.part('pedShoe',ankle,.054,.058,.136,.108,.234,shoes,0,side*.103);
+    }else{
+      models.part('box',hip,.447*stature,0,.165,.82*stature,.186,plantedPants);
+      models.part('box',hip,.066,.047,.177,.129,.275,shoes);
+    }
   }
   const headY=1.64*stature;
-  models.part('round',0,headY,.025,.147,.174,.132,skin,headNod,headTurn);
-  models.part('box',0,headY+.13,.004,.269,.091,.226,wet>.64?0x303e45:0x493a2e,0,headTurn);
-  if(detail){
+  const hair=wet>.64?0x303e45:0x493a2e;
+  if(shaped){
+    const width=.187+visit.variant%3*.007;
+    models.part('pedHead',0,headY,.025,width,.236,.196,skin,headNod,headTurn);
+    drawStreetHair(models,0,headY,.025,width,.236,visit.variant,hair,headTurn,0,0);
+    models.part('round',0,headY-.123,.020,.052,.072,.047,skin);
+  }else{
+    models.part('round',0,headY,.025,.147,.174,.132,skin,headNod,headTurn);
+    models.part('box',0,headY+.13,.004,.269,.091,.226,hair,0,headTurn);
+  }
+  if(detail&&!shaped){
     models.part('box',0,1.46*stature,.022,.131,.101,.128,skin);
     models.part('box',headTurn*.08,headY+.01,.15,.047,.054,.044,skin,headNod);
     drawFace(models,headTurn*.08,headY+.025,.153,.97,visit.variant+visit.phase*7|0,time+visit.phase,headNod,headTurn);
@@ -201,9 +219,11 @@ function casualVisitor(models:Models,visit:Visitor,pose:CrowdPose,time:number,de
     const handY=guide?1.2+Math.sin(phase*.65)*.023:elbowY-.20+express*.381+stretch*.60;
     const handZ=guide?.26:elbowZ+.101+express*.16;
     if(detail){
-      models.segment('box',shoulderX,shoulderY,0,elbowX,elbowY,elbowZ,.133,.145,shirt);
-      models.segment('box',elbowX,elbowY,elbowZ,handX,handY,handZ,.111,.12,shirt);
-      models.part('box',handX,handY,handZ,.081,.085,.081,skin);
+      const limb=shaped?'pedLimb':'box';
+      models.segment(limb,shoulderX,shoulderY,0,elbowX,elbowY,elbowZ,.133,.145,shirt);
+      models.segment(limb,elbowX,elbowY,elbowZ,handX,handY,handZ,.111,.12,shirt);
+      if(shaped)models.part('round',handX,handY,handZ,.034,.045,.032,skin);
+      else models.part('box',handX,handY,handZ,.081,.085,.081,skin);
     }else models.segment('box',shoulderX,shoulderY,0,handX,handY,handZ,.128,.132,shirt);
   }
   if(guide)models.part('box',0,1.212+Math.sin(phase*.65)*.023,.273,.322,.019,.251,0xe1d4aa,.29);

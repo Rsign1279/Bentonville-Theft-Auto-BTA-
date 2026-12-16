@@ -23,10 +23,11 @@ const {outputFiles}=await build({stdin:{contents:`
   export {createCharacterMaterial} from './src/characters/material';
   export {CharacterLoader} from './src/characters/assets';
   export {tailorStreetBody} from './src/characters/streetTailoring';
+  export {pedestrianCounterSwing} from './src/characters/pose';
 `,resolveDir:root,loader:'ts'},bundle:true,platform:'node',format:'esm',write:false,
 define:{'import.meta.env.BASE_URL':'"/"'}});
 const {T,createSkinnedActors,softwareRigAllowed,appearanceFor,characterBudget,realismBudget,Ped,Player,Companion,leadLooks,avatarAppearance,encodeAvatar,
-  ReplicaWardrobe,createCharacterMaterial,CharacterLoader,tailorStreetBody}=
+  ReplicaWardrobe,createCharacterMaterial,CharacterLoader,tailorStreetBody,pedestrianCounterSwing}=
   await import('data:text/javascript;base64,'+Buffer.from(outputFiles[0].text).toString('base64'));
 const variants=JSON.parse(readFileSync(new URL('../public/characters/manifest.json',import.meta.url),'utf8')).variants;
 
@@ -48,8 +49,24 @@ test('replica fabric keeps the baked skin and hair path and uses the rest-space 
   assert.deepEqual(richShader.uniforms.characterRestScale.value.toArray(),[.96,.96,.96]);
   assert.deepEqual(richShader.uniforms.characterRestOffset.value.toArray(),[0,.96,-.024]);
   assert.equal(baseShader.uniforms.characterRestOffset,undefined);
+  assert.deepEqual(richShader.uniforms.characterStreetCut.value.toArray(),[0,1]);
+  material.setStreetCut(2,1.8);
+  assert.deepEqual(richShader.uniforms.characterStreetCut.value.toArray(),[2,1.8]);
+  assert.equal(baseShader.uniforms.characterStreetCut,undefined);
   material.dispose();
   base.dispose();
+});
+
+test('street clothing and walk counter-swing stay scoped to civilian locomotion',()=>{
+  const lead={jacket:0x385968,trousers:0x314259,hairStyle:'short'};
+  assert.equal(appearanceFor({seed:7},variants).civilian,true);
+  for(const request of [{seed:7,lead},{seed:7,cop:true},{seed:7,palette:{...lead,skin:0xae815c,hair:0x362722}}])
+    assert.equal(appearanceFor(request,variants).civilian,false);
+  assert.equal(pedestrianCounterSwing(.21,0,.75),0);
+  const left=pedestrianCounterSwing(.07,1,.75),right=pedestrianCounterSwing(.57,1,.75);
+  assert.ok(left>.10&&left<.13);
+  assert.ok(Math.abs(left+right)<1e-9);
+  assert.ok(pedestrianCounterSwing(.07,.4,.1)<left);
 });
 
 test('street satchels pool three torso attachments and clear them on the next frame',()=>{
@@ -98,6 +115,33 @@ test('replica close clothes have actual drape, with unchanged joints, face and s
       assert.ok(draped>300,'separate folds affect the shapes of the jacket and trousers');
     }finally{tailored.geometry.dispose()}
   }finally{loader.dispose()}
+});
+
+test('the same street drape reaches LOD1 with no additional vertex or joint load',async()=>{
+  const baseLoader=new CharacterLoader('/characters/',8_000_000);
+  const replicaLoader=new CharacterLoader('/characters/',8_000_000,true);
+  try {
+    const [base,replica]=await Promise.all([baseLoader.loadBase(),replicaLoader.loadBase()]);
+    const index=base.manifest.variants.findIndex(({id})=>id==='m_hoodie');
+    const lead=base.manifest.variants.findIndex(({id})=>id==='m_casual_lead');
+    const before=base.lod1[index].geometry,after=replica.lod1[index].geometry;
+    assert.deepEqual(before.index.array,after.index.array);
+    assert.deepEqual(before.attributes.skinIndex.array,after.attributes.skinIndex.array);
+    assert.deepEqual(before.attributes.skinWeight.array,after.attributes.skinWeight.array);
+    assert.deepEqual(base.lod1[lead].geometry.attributes.position.array,replica.lod1[lead].geometry.attributes.position.array);
+    const original=before.attributes.position,tailored=after.attributes.position;
+    let changed=0;
+    for(let i=0;i<original.count;i++){
+      const delta=Math.hypot(tailored.getX(i)-original.getX(i),tailored.getY(i)-original.getY(i),tailored.getZ(i)-original.getZ(i));
+      if(delta<=1e-6)continue;
+      assert.ok([1,2,6].includes(before.attributes._region.getX(i)));
+      changed++;
+    }
+    assert.ok(changed>150);
+  }finally{
+    baseLoader.dispose();
+    replicaLoader.dispose();
+  }
 });
 
 test('software rigs: ambient walkers always, leads and officers only with the lead budget, never while knocked down',()=>{

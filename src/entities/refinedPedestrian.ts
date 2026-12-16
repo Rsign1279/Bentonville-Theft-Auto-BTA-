@@ -203,7 +203,7 @@ const cuts=[
   {height:1.09,width:1.057,yaw:.14,pitch:-.02,nape:0},
 ] as const;
 
-function drawStreetHair(m:Models,x:number,y:number,z:number,width:number,height:number,variant:number,hair:number,
+export function drawStreetHair(m:Models,x:number,y:number,z:number,width:number,height:number,variant:number,hair:number,
   yaw:number,roll:number,swing:number){
   const cut=cuts[variant%cuts.length];
   const crown=.006;

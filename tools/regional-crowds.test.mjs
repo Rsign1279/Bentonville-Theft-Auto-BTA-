@@ -98,6 +98,18 @@ test('existing instancing handles regional crowds within two actor batches',()=>
   assert.ok(active.every(mesh=>!mesh.castShadow));
 });
 
+test('near replica visitors keep fitted limbs, hair and shoes when skinned rigs are unavailable',()=>{
+  const scene=new Scene(),models=new Models(scene,true,true);
+  const crowd=new RegionalCrowds(()=>0,true);
+  const cam=camera([104,2.1,-279],[97,1.15,-286]);
+  models.begin(cam.position,{eye:cam.position,range:8,nearbyActors:2,compact:true,regional:true,replicaDetail:true});
+  crowd.draw(models,cam,17,15,0,true);
+  models.finish();
+  assert.ok(crowd.stats.detailed>=2);
+  for(const shape of ['hair','limb','shoe'])
+    assert.ok(scene.getObjectByName(`Street pedestrian ${shape}`).geometry.instanceCount>0,shape);
+});
+
 test('the detailed museum garden walker follows the exported pedestrian path',()=>{
   const path=JSON.parse(readFileSync(new URL('../public/replica/v1/navigation/0_-2.json',import.meta.url),'utf8'))
     .sidewalks.find(path=>path.id===15484);

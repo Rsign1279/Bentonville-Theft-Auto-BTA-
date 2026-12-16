@@ -102,7 +102,7 @@ export class CharacterLoader {
     texture.generateMipmaps=true;
     return configure(texture,srgb);
   }
-  private bodies(gltf:{scene:T.Object3D},manifest:CharacterManifest):BodyLod[]{
+  private bodies(gltf:{scene:T.Object3D},manifest:CharacterManifest,rootRotation:T.Quaternion):BodyLod[]{
     const byName=new Map<string,T.SkinnedMesh>();
     gltf.scene.traverse(o=>{if((o as T.SkinnedMesh).isSkinnedMesh)byName.set(o.name,o as T.SkinnedMesh)});
     return manifest.variants.map(v=>{
@@ -110,7 +110,11 @@ export class CharacterLoader {
       if(!mesh)throw new Error(`character variant ${v.id} missing`);
       const order=manifest.rig.joints.map(name=>mesh.skeleton.bones.findIndex(b=>b.name===name));
       if(order.some(i=>i<0))throw new Error(`character variant ${v.id} lacks a joint`);
-      return {geometry:mesh.geometry,inverses:order.map(i=>mesh.skeleton.boneInverses[i].clone())};
+      const lod={geometry:mesh.geometry,inverses:order.map(i=>mesh.skeleton.boneInverses[i].clone())};
+      if(!this.replica)return lod;
+      const tailored=tailorStreetBody(lod,v,rootRotation);
+      if(tailored!==lod)lod.geometry.dispose();
+      return tailored;
     });
   }
 
@@ -131,7 +135,7 @@ export class CharacterLoader {
     const bones=source.skeleton.bones;
     const rest=manifest.rig.joints.map(name=>bones.find(b=>b.name===name)!.quaternion.clone());
     const clips=new Map(anim.animations.map(clip=>[clip.name,clip] as const));
-    this.assets={manifest,rest,clips,lod1:this.bodies(body,manifest),atlas1k:atlas};
+    this.assets={manifest,rest,clips,lod1:this.bodies(body,manifest,rest[0]),atlas1k:atlas};
     return this.assets;
   }
 
@@ -149,12 +153,7 @@ export class CharacterLoader {
       const [body,atlas,normal]=await Promise.all([this.gltf(files.lod0.file),this.texture(files.atlas2k,true,runtime),
         files.normal1k?this.texture(files.normal1k,false,runtime):Promise.resolve(undefined)]);
       if(this.disposed){atlas.dispose();normal?.dispose();return}
-      assets.lod0=this.bodies(body,assets.manifest).map((lod,index)=>{
-        if(!this.replica)return lod;
-        const tailored=tailorStreetBody(lod,assets.manifest.variants[index],assets.rest[0]);
-        if(tailored!==lod)lod.geometry.dispose();
-        return tailored;
-      });
+      assets.lod0=this.bodies(body,assets.manifest,assets.rest[0]);
       assets.atlas2k=atlas;assets.normal=normal;
     }catch(error){
       console.warn('Character detail unavailable',error);
