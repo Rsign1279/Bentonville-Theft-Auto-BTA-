@@ -11,12 +11,13 @@ const {outputFiles:[bundle]}=await build({
     export {ReplicaApronParking} from './src/world/replicaApronParking';
     export {Group} from 'three';
     export {xnaApron,replicaAirfields,ReplicaAircraftFleet,buildXnaApron} from './src/world/replicaAirfields';
+    export {setReplicaNightLighting} from './src/world/replicaLighting';
     export {xnaReserveStands} from './src/entities/aircraftIdentity';
     export {AircraftCollision,VehicleFlight} from './src/systems/vehicleFlight';`,resolveDir:fileURLToPath(new URL('../',import.meta.url))},
   bundle:true,format:'esm',platform:'node',write:false,
 });
 const {RAPIER,Group,SolidWorld,buildReplicaAirfieldDetail,airsideBuildings,xnaServiceVehicles,ReplicaApronParking,
-  xnaApron,replicaAirfields,ReplicaAircraftFleet,AircraftCollision,VehicleFlight,buildXnaApron,xnaReserveStands}=
+  xnaApron,replicaAirfields,ReplicaAircraftFleet,AircraftCollision,VehicleFlight,buildXnaApron,xnaReserveStands,setReplicaNightLighting}=
   await import('data:text/javascript;base64,'+Buffer.from(bundle.contents).toString('base64'));
 await RAPIER.init();
 
@@ -87,6 +88,29 @@ test('fictional XNA buildings and canopy are solid while the existing runway and
     for(const [tx,tz] of [[-132,-18],[-120,15],[-88,27],[-29,32],[6,37]])
       assert.equal(above(x+tx,z+tz),null,'the route from runway to stands remains clear');
   }finally {physics.free()}
+});
+
+test('XNA filters distant edge paint and uses the shared night signal for the original fixtures',()=>{
+  const apron=buildXnaApron();
+  assert.equal(apron.children.length,6);
+  const edgeLights=apron.children.find(({material})=>material.name==='XNA runway edge lights');
+  assert.equal(edgeLights.count,38);
+  const runway=apron.children.find(({material})=>material.customProgramCacheKey().endsWith(':runway asphalt'));
+  const makeShader=({material})=>{
+    const shader={uniforms:{},vertexShader:'#include <common>\n#include <project_vertex>',
+      fragmentShader:'#include <common>\n#include <color_fragment>\n#include <map_fragment>\n#include <emissivemap_fragment>'};
+    material.onBeforeCompile(shader);
+    return shader;
+  };
+  assert.match(makeShader(runway).fragmentShader,/paintWidth\/\(2\.0\*halfPixel\)/);
+  const lampShader=makeShader(edgeLights);
+  assert.match(lampShader.fragmentShader,/mix\(\.036,1\.0,xnaRunwayNight\)/);
+  try{
+    setReplicaNightLighting(0);
+    assert.equal(lampShader.uniforms.xnaRunwayNight.value,0);
+    setReplicaNightLighting(1);
+    assert.equal(lampShader.uniforms.xnaRunwayNight.value,1);
+  }finally{setReplicaNightLighting(0);}
 });
 
 test('the playable aircraft still spawn and can taxi clear of airport detail',()=>{

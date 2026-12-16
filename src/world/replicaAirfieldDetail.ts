@@ -88,7 +88,7 @@ function apronWeathering(material:MeshStandardMaterial,x:number,z:number){
 }
 
 function roofSeams(material:MeshStandardMaterial,x:number,level:number,z:number){
-  material.customProgramCacheKey=()=> 'replica-airfield-standing-seam-roof-v1';
+  material.customProgramCacheKey=()=> 'replica-airfield-standing-seam-roof-v2';
   material.onBeforeCompile=shader=>{
     shader.uniforms.airfieldMetalOrigin={value:new Vector3(x,level,z)};
     shader.vertexShader=shader.vertexShader
@@ -106,6 +106,14 @@ function roofSeams(material:MeshStandardMaterial,x:number,level:number,z:number)
           float panel=fract(floor((p.x-91.0)/2.9+.5)*.618+7.71);
           float runoff=sin(p.z*.56)*.047+cos(p.z*.18)*.037;
           diffuseColor.rgb*=.94+.11*panel+runoff-seam*.31;
+        } else if(p.y>7.7 && ((abs(p.x-116.0)<16.0 && abs(p.z+102.0)<11.6) ||
+                   (abs(p.x-202.0)<18.6 && abs(p.z+98.0)<15.2))) {
+          float panelId=floor((p.x+.8)/4.1);
+          float panelTone=fract(panelId*.618 + 3.3);
+          float rib=min(fract((p.x+.8)/4.1),1.0-fract((p.x+.8)/4.1))*4.1;
+          float pixel=max(.025,fwidth(p.x));
+          float seam=(1.0-smoothstep(.052,.17+pixel*.65,rib))*min(1.0,.25/pixel);
+          diffuseColor.rgb*=.87+.21*panelTone-.22*seam;
         }`);
   };
 }
@@ -308,8 +316,8 @@ export function buildReplicaAirfieldDetail(solids: SolidWorld, x: number, level:
   // the commercial terminal, beyond the runway's north clearance.
   place(surface,159,.024,-78,110,.029,30,0x626966);
   for(const [px,pz,width,depth,wall,roof] of [
-    [116,-102,31,22,0xaa9c8a,0x8b9695],
-    [202,-98,36,29,0xc4c3b5,0x637775],
+    [116,-102,31,22,0xb3b3a7,0x8e9e9f],
+    [202,-98,36,29,0xc4c3b5,0x879897],
   ]){
     solid(structure,px,3.64,pz,width,7.28,depth,wall);
     const roofSlope=Math.atan(1.65/(depth*.5)),span=Math.hypot(depth*.5,1.65);

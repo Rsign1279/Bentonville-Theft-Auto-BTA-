@@ -3,6 +3,7 @@ import {
   LinearMipmapLinearFilter, Mesh, MeshLambertMaterial, NearestFilter, RGBAFormat, SRGBColorSpace, Vector2,
 } from 'three';
 import type { Tile } from './BentonvilleStream';
+import { replicaNightLighting } from './replicaLighting';
 import { replicaTreeAtlas, treeRandom } from './replicaTreeAtlas';
 
 import { bakeLandCover, clamp, creekAt, edgeOf, extent, farmsteads, feather, fieldHedgeTrees, fieldNoise, landCoverSize, wooded,
@@ -62,19 +63,21 @@ function prepareCountrysideTexture(group:Group,x:number,z:number,apron:Area){
 
 function countrysideMaterial(map:DataTexture,x:number,z:number,rows:{value:DataTexture}){
   const material=new MeshLambertMaterial({map});
-  material.customProgramCacheKey=()=> 'replica-continuous-airfield-meadow-v7';
+  material.customProgramCacheKey=()=> 'replica-continuous-airfield-meadow-v8';
   material.onBeforeCompile=shader=>{
     shader.uniforms.countrysideOrigin={value:new Vector2(x,z)};
     shader.uniforms.countryRows=rows;
+    shader.uniforms.countryNight=replicaNightLighting;
     shader.vertexShader=shader.vertexShader
-      .replace('#include <common>','#include <common>\nvarying vec2 vCountrysideMeters;')
+      .replace('#include <common>','#include <common>\nvarying vec3 vCountrysideMeters;')
       .replace('#include <project_vertex>',`#include <project_vertex>
-        vCountrysideMeters=(modelMatrix*vec4(transformed,1.0)).xz;`);
+        vCountrysideMeters=(modelMatrix*vec4(transformed,1.0)).xyz;`);
     shader.fragmentShader=shader.fragmentShader
       .replace('#include <common>',`#include <common>
-        varying vec2 vCountrysideMeters;
+        varying vec3 vCountrysideMeters;
         uniform vec2 countrysideOrigin;
         uniform sampler2D countryRows;
+        uniform float countryNight;
         float countryGrain(vec2 cell){
           vec3 q=fract(cell.xyx*vec3(.1031,.1137,.0973));
           q+=dot(q,q.yzx+33.33);
@@ -87,11 +90,12 @@ function countrysideMaterial(map:DataTexture,x:number,z:number,rows:{value:DataT
             mix(countryGrain(cell+vec2(0.0,1.0)),countryGrain(cell+vec2(1.0,1.0)),f.x),f.y);
         }`)
       .replace('#include <map_fragment>',`
-        vec2 p=vCountrysideMeters-countrysideOrigin;
+        vec2 p=vCountrysideMeters.xz-countrysideOrigin;
         vec2 ratio=p/vec2(${extent.x.toFixed(1)},${extent.z.toFixed(1)});
         vec2 coordinate=clamp(ratio,-1.0,1.0);
         vec2 uv=.5+.5*sign(coordinate)*sqrt(abs(coordinate));
-        vec3 fieldColor=texture2D(map,uv).rgb;
+        vec4 mappedCover=texture2D(map,uv);
+        vec3 fieldColor=mappedCover.rgb;
         float pixel=max(fwidth(p.x),fwidth(p.y));
         // Crop rows are evaluated per fragment in world space so they never tile, and fade by
         // their own screen-space frequency so distant fields keep their value, not moire.
@@ -115,6 +119,17 @@ function countrysideMaterial(map:DataTexture,x:number,z:number,rows:{value:DataT
         float pasture=smoothstep(.021,.082,fieldColor.g-fieldColor.r);
         fieldColor*= (.87+.22*flightGrain+.10*grassGrain);
         fieldColor += vec3(.010,.012,.006)*pasture*(flightGrain-.35);
+        if(mappedCover.a>.010){
+          // Small stock ponds are olive in shallow water. Their deep centers
+          // pick up a muted sky reflection as the sightline approaches level.
+          vec3 eye=normalize(cameraPosition-vCountrysideMeters);
+          vec3 surfaceNormal=normalize(vec3(.043*sin(dot(p,vec2(.71,.28))),1.0,
+            .034*cos(dot(p,vec2(-.32,.88)))));
+          float facing=1.0-clamp(dot(surfaceNormal,eye),0.0,1.0);
+          float reflectance=.020+.98*pow(facing,5.0);
+          vec3 reflection=mix(vec3(.305,.392,.437),vec3(.018,.027,.044),countryNight);
+          fieldColor=mix(fieldColor,reflection,mappedCover.a*(.077+.69*reflectance));
+        }
 
         // Past the illustrated fields the same mesh continues under the streamed city.
         // World-space woodland and haze avoid stretching the atlas edge into the horizon.
@@ -280,21 +295,29 @@ export function buildArcadeAirfieldLandscape(x:number,z:number,ground:number,apr
       roadFaces.push(first,first+1,first+2);
       if(corners.length===4)roadFaces.push(first,first+2,first+3);
     };
-    const {width,depth,eave,ridge}=building;
+    const {width,depth,eave,ridge,gambrel}=building;
     const x0=-6-width*.5,x1=-6+width*.5,z0=-depth*.5,z1=-z0;
+    const eaveBreak=gambrel?depth*.31:0,breakHeight=gambrel?eave+(ridge-eave)*.76:ridge;
     face([[x0,z0,0],[x1,z0,0],[x1,z0,eave],[x0,z0,eave]],wall);
     face([[x1,z1,0],[x0,z1,0],[x0,z1,eave],[x1,z1,eave]],wall);
     for(const edge of [x0,x1]){
       face([[edge,z0,0],[edge,z1,0],[edge,z1,eave],[edge,z0,eave]],wall);
-      face([[edge,z0,eave],[edge,z1,eave],[edge,0,ridge]],wall);
+      if (gambrel) {
+        face([[edge,z0,eave],[edge,z1,eave],[edge,eaveBreak,breakHeight],[edge,-eaveBreak,breakHeight]],wall);
+        face([[edge,-eaveBreak,breakHeight],[edge,eaveBreak,breakHeight],[edge,0,ridge]],wall);
+      }else face([[edge,z0,eave],[edge,z1,eave],[edge,0,ridge]],wall);
       const outward=edge===x0?edge-.03:edge+.03;
       face([[outward,z0*.58,0],[outward,z1*.58,0],[outward,z1*.58,eave*.76],[outward,z0*.58,eave*.76]],door);
     }
     const west=x0-.49,east=x1+.49,verge=z1+.38;
-    face([[west,-verge,eave-.12],[east,-verge,eave-.12],[east,0,ridge],[west,0,ridge]],roof);
-    face([[west,verge,eave-.12],[west,0,ridge],[east,0,ridge],[east,verge,eave-.12]],roof);
+    face([[west,-verge,eave-.12],[east,-verge,eave-.12],[east,-eaveBreak,breakHeight],[west,-eaveBreak,breakHeight]],roof);
+    face([[west,verge,eave-.12],[west,eaveBreak,breakHeight],[east,eaveBreak,breakHeight],[east,verge,eave-.12]],roof);
+    if (gambrel) {
+      face([[west,-eaveBreak,breakHeight],[east,-eaveBreak,breakHeight],[east,0,ridge],[west,0,ridge]],roof);
+      face([[west,eaveBreak,breakHeight],[west,0,ridge],[east,0,ridge],[east,eaveBreak,breakHeight]],roof);
+    }
     for(let k=0;k<silos;k++){
-      const a=x1+5.8+k*7.2,b=k%2?5:-4,r=2.9+k*.27,top=eave*(1.075+k*.22),sides=8;
+      const a=x1+5.8+k*7.2,b=k%2?5:-4,r=2.9+k*.27,top=building.siloHeight*(1+k*.095),sides=8;
       for(let j=0;j<sides;j++){
         const t0=j/sides*Math.PI*2,t1=(j+1)/sides*Math.PI*2;
         const p0=[a+Math.cos(t0)*r,b+Math.sin(t0)*r] as const,p1=[a+Math.cos(t1)*r,b+Math.sin(t1)*r] as const;

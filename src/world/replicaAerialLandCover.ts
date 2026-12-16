@@ -105,10 +105,10 @@ export function fieldHedgeTrees(){
 }
 
 const farmBuildings = [
-  {width:26,depth:16,eave:6.5,ridge:11,wall:0x925345,roof:0x707b79,silo:0xd1d0bf},
-  {width:38,depth:10,eave:3.8,ridge:5.5,wall:0xa5997f,roof:0x96a09d,silo:0xababa0},
-  {width:19,depth:13,eave:4.4,ridge:8.7,wall:0x958978,roof:0x535c57,silo:0xbbb6a5},
-  {width:30,depth:19,eave:5.3,ridge:7.7,wall:0x9b9f93,roof:0x647173,silo:0xbfc8bf},
+  {width:26,depth:16,eave:6.5,ridge:11,wall:0xa24737,roof:0x78817e,silo:0xd6d7cb,siloHeight:12.4,gambrel:false},
+  {width:38,depth:10,eave:3.8,ridge:5.5,wall:0xa5997f,roof:0x9fa7a3,silo:0xbabbb1,siloHeight:7.8,gambrel:false},
+  {width:21,depth:15,eave:5.7,ridge:10.5,wall:0xa84835,roof:0x626c69,silo:0xd7d9ce,siloHeight:11.8,gambrel:true},
+  {width:30,depth:19,eave:5.3,ridge:7.7,wall:0x9b9f93,roof:0x647173,silo:0xbfc8bf,siloHeight:7.0,gambrel:false},
 ] as const;
 
 /** Each yard has a modest operating layout. Some have grain bins and others a stock pond. */
@@ -118,7 +118,7 @@ export function farmsteads(){
     const u=(farm.width+37)*(farm.index%8<4?1:-1),v=(farm.depth*.45)*(farm.index%3-1);
     const yaw=farm.yaw+(index%3===0?Math.PI*.5:index%3===1?.26:-.13);
     return {x:farm.x+u*farm.cos-v*farm.sin,z:farm.z+v*farm.cos+u*farm.sin,yaw,cos:Math.cos(yaw),sin:Math.sin(yaw),
-      pond:prototype===2||(prototype===3&&index%3===1),silos:[2,2,0,1][prototype],building:farmBuildings[prototype]};
+      pond:prototype===2||(prototype===3&&index%3===1),silos:[2,1,2,0][prototype],building:farmBuildings[prototype]};
   });
 }
 const farmyardLayouts=farmsteads();
@@ -221,7 +221,7 @@ export function bakeLandCover(x:number,z:number,apron:Area,size:number,rows?:Uin
       const forest=fieldNoise(dx-74,dz+341,22)*16+fieldNoise(dx+74,dz,9)*10;
       const wet=(1-feather(1.3,8.2,drainage))*feather(50,94,edge);
       const fine=(hash(row+19,col-75)-.5)*4.2;
-      let yard=0,pond=0,barn=0;
+      let yard=0,pond=0,pondDepth=0,pondBank=0,barn=0;
       for(const stead of yards){
         const ex=dx-stead.x,ez=dz-stead.z;
         if(Math.abs(ex)>70||Math.abs(ez)>70)continue;
@@ -231,20 +231,33 @@ export function bakeLandCover(x:number,z:number,apron:Area,size:number,rows?:Uin
         const lane=(1-feather(2.2,5.4,Math.abs(a-11-4*Math.sin(b*.093))))*feather(14,20,-b)*(1-feather(46,65,-b));
         yard=Math.max(yard,1-feather(3,14,pad),lane*.77);
         barn=Math.max(barn,Math.abs(a+6)<width*.5&&Math.abs(b)<depth*.5?1:0);
-        if(stead.pond)pond=Math.max(pond,1-feather(9,16,Math.hypot((a+27)*.79,b-35)));
+        if(stead.pond){
+          const pa=a+27,pb=b-35;
+          const shoreline=Math.hypot(pa*.86+.026*pb*pb,pb)-13.3 + 1.06*Math.sin(pa*.22)-.61*Math.sin(pb*.43);
+          const water=1-feather(-.95,1.12,shoreline);
+          if (water>pond) {
+            pond=water;
+            pondDepth=1-feather(-7.0,-1.85,shoreline);
+          }
+          pondBank=Math.max(pondBank,feather(-2.6,.20,shoreline)*(1-feather(.65,3.8,shoreline)));
+        }
       }
       const yardMix=yard*(1-barn)*(1-canopy)*zone,pondMix=pond*zone;
       red+=(160-red)*yardMix*.8;green+=(146-green)*yardMix*.8;blue+=(118-blue)*yardMix*.8;
-      red+=(58-red)*pondMix;green+=(88-green)*pondMix;blue+=(98-blue)*pondMix;
+      const bankMix=pondBank*(1-canopy)*zone*(.55+.25*relief);
+      red+=(127-red)*bankMix;green+=(118-green)*bankMix;blue+=(79-blue)*bankMix;
+      red+=(108-47*pondDepth-red)*pondMix;green+=(116-34*pondDepth-green)*pondMix;blue+=(81-12*pondDepth-blue)*pondMix;
       const i=(row*size+col)*4;
       if(rows){
         rows[i]=rowCode;rows[i+1]=rowShape;rows[i+2]=rowPhase;
-        rows[i+3]=Math.round(clamp(rowAmp*(1-canopy)*(1-barn)*(1-yard))*255);
+        rows[i+3]=Math.round(clamp(rowAmp*(1-canopy)*(1-barn)*(1-Math.max(yard,pond,pondBank)))*255);
       }
       data[i]=red*(1-canopy)+(52+forest)*canopy + (mow+lime+fine+dryShoulder*17-swale*12)*(1-canopy)-wet*37;
       data[i+1]=green*(1-canopy)+(78+forest)*canopy + (mow+fine-dryShoulder*2-swale*9)*(1-canopy)-wet*39;
       data[i+2]=blue*(1-canopy)+(47+forest*.57)*canopy + (mow*.32+fine-dryShoulder*5-swale*3)*(1-canopy)-wet*17;
-      data[i+3]=255;
+      // This atlas is sampled manually by opaque terrain. Its alpha carries
+      // pond coverage times depth for the small view-dependent sky tint.
+      data[i+3]=Math.round(pondMix*(.24+.76*pondDepth)*255);
     }
   }
   return data;

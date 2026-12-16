@@ -103,6 +103,14 @@ test('field bake emits row parameters, distinct crop values and a bounded bake t
   assert.ok(lum[Math.floor(lum.length*.95)]-lum[Math.floor(lum.length*.05)]>30,"fields differ in value");
   assert.ok(farmsteads().length>=8);
   assert.equal(atlas.length,rows.length);
+  const pond=farmsteads().find(stead=>stead.pond&&Math.abs(stead.z)>230);
+  assert.ok(pond);
+  const local=(a,b)=>[pond.x+a*pond.cos-b*pond.sin,pond.z+a*pond.sin+b*pond.cos];
+  const texel=(point,span)=>Math.floor(size*(.5+.5*Math.sign(point)*Math.sqrt(Math.abs(point)/span)));
+  const [px,pz]=local(-27,35),[bx,bz]=local(-48,35);
+  const depth=(x,z)=>atlas[(texel(z,extent.z)*size+texel(x,extent.x))*4+3];
+  assert.ok(depth(px,pz)>220,'the central pond texel has a deep reflection mask');
+  assert.equal(depth(bx,bz),0,'the bank and surrounding soil carry no pond reflection');
 });
 
 test('farmsteads vary their roof spans, grain bins and stock ponds',()=>{

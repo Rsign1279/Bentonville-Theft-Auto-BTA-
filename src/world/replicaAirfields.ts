@@ -3,6 +3,7 @@ import { aircraftFootprint } from '../entities/aircraftModel';
 import { Vehicle } from '../entities/vehicle';
 import type { FlightPose, FlightWorld } from '../systems/vehicleFlight';
 import { xnaReserveStands } from '../entities/aircraftIdentity';
+import { replicaNightLighting } from './replicaLighting';
 
 type Stand = readonly [x:number,z:number,yaw:number,id:number,color:number,pilotTaxi?:number];
 type Airfield = { id: string; name: string; x: number; z: number; stands: readonly Stand[] };
@@ -201,7 +202,14 @@ function finishApron(material:MeshStandardMaterial,finish:AirfieldFinish){
       float seams=max(transverse,longitudinal);
       diffuseColor.rgb*=crown*(aggregate+repair)*(1.0-rubber*touchdown*(.20+.47*aged))*(1.0-.34*seams);
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.123,.117,.100)*(.91+.22*grade+.17*wear),shoulder);
-      diffuseColor.rgb*=1.0-.22*brokenEdge;`,
+      diffuseColor.rgb*=1.0-.22*brokenEdge;
+      // Integrate the original 34 cm white edges over the pixel footprint.
+      // A distant diagonal line otherwise turns into a string of white dots.
+      float edgePosition=abs(abs(y)-13.1);
+      float halfPixel=max(.020,fwidth(y)*.50);
+      float paintWidth=max(0.0,min(.17,edgePosition+halfPixel)-max(-.17,edgePosition-halfPixel));
+      float edgePaint=paintWidth/(2.0*halfPixel)*(1.0-smoothstep(189.25,189.75,abs(p.x)));
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.730,.708,.637),edgePaint);`,
     'apron concrete':`vec2 slabs=(p+vec2(1.4,3.1))/vec2(6.2,7.5);
       vec2 slab=floor(slabs);
       float variation=airfieldHash(slab);
@@ -211,12 +219,12 @@ function finishApron(material:MeshStandardMaterial,finish:AirfieldFinish){
       vec2 stain=(fract(slabs)-stainCenter)*vec2(1.95,2.9);
       float oil=(1.0-smoothstep(.06,.43,length(stain)))*smoothstep(.37,.94,variation);
       float section=airfieldHash(floor((p+vec2(12.,5.))/vec2(27.,22.)));
-      float slabWear=.77+.115*variation+.14*section+.08*grade+.11*wear+.12*aged;
-      float replaced=step(.965,variation);
-      diffuseColor.rgb*=slabWear*(1.0-.31*joint-.22*taxiWear-.30*oil);
-      diffuseColor.rgb*=mix(vec3(.99,1.01,1.019),vec3(1.10,1.065,1.028),replaced);`,
+      float slabWear=.72+.225*variation+.12*section+.08*grade+.11*wear+.12*aged;
+      float replaced=step(.925,variation);
+      diffuseColor.rgb*=slabWear*(1.0-.36*joint-.22*taxiWear-.30*oil);
+      diffuseColor.rgb*=mix(vec3(.99,1.01,1.019),vec3(1.12,1.076,1.028),replaced);`,
   };
-  material.customProgramCacheKey=()=>`replica-xna-finish-v3:${finish}`;
+  material.customProgramCacheKey=()=>`replica-xna-finish-v4:${finish}`;
   material.onBeforeCompile=shader=>{
     shader.vertexShader=shader.vertexShader
       .replace('#include <common>','#include <common>\nvarying vec2 vAirfieldPosition;')
@@ -245,6 +253,20 @@ function finishApron(material:MeshStandardMaterial,finish:AirfieldFinish){
   };
 }
 
+function shadeRunwayLamps(material:MeshStandardMaterial,surfaceY:number){
+  material.customProgramCacheKey=()=> 'replica-xna-edge-light-twilight-v1';
+  material.onBeforeCompile=shader=>{
+    shader.uniforms.xnaRunwayNight=replicaNightLighting;
+    shader.fragmentShader=shader.fragmentShader
+      .replace('#include <common>','#include <common>\nuniform float xnaRunwayNight;')
+      .replace('#include <color_fragment>',`#include <color_fragment>
+        float fromAir=smoothstep(42.0,155.0,cameraPosition.y-${surfaceY.toFixed(2)});
+        diffuseColor.rgb*=1.0-.36*fromAir*(1.0-xnaRunwayNight);`)
+      .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+        totalEmissiveRadiance*=mix(.036,1.0,xnaRunwayNight);`);
+  };
+}
+
 export function buildXnaApron(): Group {
   const group = new Group();
   group.name = 'Original XNA arcade airfield';
@@ -264,20 +286,20 @@ export function buildXnaApron(): Group {
     }
     mesh.receiveShadow = true;
     group.add(mesh);
+    return material;
   };
 
   // The continuous countryside mesh covers this lower fallback when it
   // streams in. The collision plane and playable runway stay at surfaceY.
   fill(0x75834e, [[x, y - 3.36, z, bounds.maxX - bounds.minX, 6, bounds.maxZ - bounds.minZ]],0,0,'mown verge');
   fill(0x535755, [[x, y + .004, z - 39, 401, .008, 35.8]],0,-4,'runway asphalt');
-  fill(0x8e9290, [[x - 29, y + .004, z + 57, 190, .008, 93], [x - 112, y + .004, z - 1, 18, .008, 45]],0,-4,'apron concrete');
+  fill(0x92958e, [[x - 29, y + .004, z + 57, 190, .008, 93], [x - 112, y + .004, z - 1, 18, .008, 45]],0,-4,'apron concrete');
   const white: Primitive[] = [], amber: Primitive[] = [], lamps: Primitive[] = [];
   for (let i = -9; i <= 9; i++) {
     if(Math.abs(i)<=8)white.push([x + i * 19, y + .012, z - 39, 8.2, .008, .44]);
     for (const side of [-1, 1]) lamps.push([x + i * 20, y + .027, z - 39 + side * 15.4, .16, .05, .16]);
   }
   for (const side of [-1, 1]) {
-    white.push([x, y + .012, z - 39 + side * 13.1, 379, .008, .34]);
     for (const end of [-1,1]) {
       white.push([x+end*120, y+.012, z-39+side*6.2, 8.3, .008, 1.21]);
       white.push([x+end*72, y+.012, z-39+side*6.2, 4.3, .008, .53]);
@@ -295,6 +317,8 @@ export function buildXnaApron(): Group {
   }
   fill(0xdedbd1, white,0,-8);
   fill(0xd6ac48, amber,0,-8);
-  fill(0x99c8d9, lamps, 0x64aabe);
+  const runwayLamps=fill(0x788e94, lamps, 0x64aabe);
+  runwayLamps.name='XNA runway edge lights';
+  shadeRunwayLamps(runwayLamps,y);
   return group;
 }
