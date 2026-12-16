@@ -28,8 +28,8 @@ const site={
 };
 
 test('individually fitted architecture kits require the original survey key and avoid protected sites',()=>{
-  assert.equal(architectureKits.size,114);
-  assert.equal(new Set([...architectureKits.values()].map(kit=>kit.key)).size,114);
+  assert.equal(architectureKits.size,128);
+  assert.equal(new Set([...architectureKits.values()].map(kit=>kit.key)).size,128);
   assert.equal([...architectureKits.values()].filter(kit=>kit.authoredBlock&&kit.region==='Crystal fringe').length,7);
   assert.equal([...architectureKits.values()].filter(kit=>kit.authoredBlock&&kit.region==='West ravine').length,7);
   assert.equal([...architectureKits.values()].filter(kit=>kit.authoredBlock&&kit.region==='8th Street blocks').length,19);

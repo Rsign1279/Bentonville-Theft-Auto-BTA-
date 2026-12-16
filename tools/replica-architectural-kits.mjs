@@ -7,6 +7,7 @@ import { marketBlockKits } from './replica-market-block.mjs';
 import { promenadeKit } from './replica-promenade-block.mjs';
 import { commercialBlockKit, commercialBlockKits } from './replica-commercial-blocks.mjs';
 import { westMainKits } from './replica-west-main-block.mjs';
+import { neighborhoodKits } from './replica-neighborhood-kits.mjs';
 
 /** Per-volume designs fitted to the pinned Bentonville survey. These are
  * original finish and envelope designs for otherwise anonymous volumes.
@@ -57,6 +58,7 @@ export const architectureKits = new Map([
   ...marketBlockKits,
   ...commercialBlockKits,
   ...westMainKits,
+  ...neighborhoodKits,
 ].map(kit=>[kit.id,commercialBlockKit(promenadeKit(kit))]));
 
 export function ordinarySurveyHotel(site) {

@@ -40,3 +40,12 @@ test('the six West Main volumes differ in storefront rhythm, eave and roof finis
   assert.ok(keys('finish').size >= 5 && keys('bodyColor').size === 6);
   for (const kit of westMainKits) assert.equal(architectureKits.get(kit.id).key, kit.key);
 });
+
+test('the fourteen northwest houses each carry their own body, trim and roof colour', async () => {
+  const {neighborhoodKits}=await import('./replica-neighborhood-kits.mjs');
+  assert.equal(neighborhoodKits.length,14);
+  assert.equal(new Set(neighborhoodKits.map(kit=>kit.id)).size,14);
+  assert.ok(new Set(neighborhoodKits.map(kit=>kit.bodyColor)).size>=12);
+  assert.ok(new Set(neighborhoodKits.map(kit=>kit.roofColor)).size>=11);
+  assert.ok(new Set(neighborhoodKits.map(kit=>kit.body)).size>=3);
+});
