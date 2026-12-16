@@ -250,8 +250,9 @@ function refacePaths(faces: Face[]) {
   return mesh;
 }
 
-function plantedStems(bloom:boolean, distant=false) {
+function plantedStems(plant:'sedge'|'coneflower'|'coreopsis', distant=false) {
   const positions:number[] = [], colors:number[] = [];
+  const bloom=plant!=='sedge', coreopsis=plant==='coreopsis';
   const makeTriangle = (a:Vector3,b:Vector3,c:Vector3, tint:Color, brightness:readonly [number,number,number]) => {
     for(const [j,vertex] of [a,b,c].entries()) {
       positions.push(vertex.x,vertex.y,vertex.z);
@@ -260,8 +261,8 @@ function plantedStems(bloom:boolean, distant=false) {
     }
   };
   const origin=new Vector3(), stalk=new Color(0x758b4f), leaf=new Color(0x8dab66);
-  const petalTint=new Color(0xe6acc6), discTint=new Color(0x9a5530);
-  const sides=bloom?(distant?3:5):(distant?7:11);
+  const petalTint=new Color(coreopsis?0xf0ba40:0xe6acc6), discTint=new Color(coreopsis?0x9a6226:0x9a5530);
+  const sides=bloom?(distant||coreopsis?3:5):(distant?7:11);
   for(let i=0;i<sides;i++) {
     const yaw=i*2.39996, variation=sampleNoise(i,8);
     const direction=new Vector3(Math.cos(yaw),0,Math.sin(yaw));
@@ -292,17 +293,17 @@ function plantedStems(bloom:boolean, distant=false) {
       makeTriangle(base,far,ridge,leaf,[.66,.93,1.13]);
       makeTriangle(ridge,far,end,leaf,[1.13,.93,1.20]);
     }
-    const center=tip.clone().addScaledVector(up,.037);
-    const petals=distant?7:9, turn=Math.PI*2/petals;
+    const center=tip.clone().addScaledVector(up,coreopsis?.014:.037);
+    const petals=coreopsis?8:distant?7:9, turn=Math.PI*2/petals;
     for(let petal=0;petal<petals;petal++) {
       const angle=yaw+petal*turn;
       const along=new Vector3(Math.cos(angle),0,Math.sin(angle));
       const side=new Vector3(-along.z,0,along.x);
-      const radius=.077+(petal%3)*.011;
+      const radius=(coreopsis?.062:.077)+(petal%3)*.011;
       const root=tip.clone().addScaledVector(along,.023);
-      const outer=tip.clone().addScaledVector(along,radius).addScaledVector(up,-.034);
-      const left=tip.clone().addScaledVector(along,.066).addScaledVector(side,.021).addScaledVector(up,-.017);
-      const right=tip.clone().addScaledVector(along,.062).addScaledVector(side,-.019).addScaledVector(up,-.015);
+      const outer=tip.clone().addScaledVector(along,radius).addScaledVector(up,coreopsis?.008:-.034);
+      const left=tip.clone().addScaledVector(along,.066).addScaledVector(side,.021).addScaledVector(up,coreopsis?.004:-.017);
+      const right=tip.clone().addScaledVector(along,.062).addScaledVector(side,-.019).addScaledVector(up,coreopsis?.005:-.015);
       makeTriangle(root,left,outer,petalTint,[.63,.99,1.23]);
       makeTriangle(root,outer,right,petalTint,[.63,1.23,.85]);
       const next=tip.clone().addScaledVector(new Vector3(Math.cos(angle+turn),0,Math.sin(angle+turn)),.023);
@@ -439,15 +440,17 @@ function fernGeometry() {
 function gardenPlantings(faces: Face[], paths: Face[]) {
   if (!faces.length) return;
   const material = new MeshStandardMaterial({color:0xffffff,vertexColors:true,side:DoubleSide,roughness:.94});
-  const grasses = new InstancedMesh(plantedStems(false),material,175);
+  const grasses = new InstancedMesh(plantedStems('sedge'),material,175);
   grasses.name = 'Native tufted lawn edge groundcover';
-  const flowers = new InstancedMesh(plantedStems(true),material,52);
+  const flowers = new InstancedMesh(plantedStems('coneflower'),material,35);
   flowers.name = 'Purple coneflower in mapped lawn planting beds';
   const ferns = new InstancedMesh(fernGeometry(),material,45);
   ferns.name = 'Christmas fern along the museum planting beds';
+  const coreopsis = new InstancedMesh(plantedStems('coreopsis'),material,17);
+  coreopsis.name = 'Gold coreopsis in mapped lawn planting beds';
   const pos = new Vector3(), size = new Vector3(), rotation = new Quaternion(), matrix = new Matrix4(), tint=new Color();
-  const plantBatches=[grasses,flowers,ferns];
-  const counts = [0,0,0];
+  const plantBatches=[grasses,flowers,ferns,coreopsis];
+  const counts = [0,0,0,0];
   for (const [bedIndex,{a:[ax,az],b:[bx,bz],width}] of plantingBeds.entries()) {
     const length=Math.hypot(bx-ax,bz-az);
     const nx=(az-bz)/length,nz=(bx-ax)/length;
@@ -457,14 +460,14 @@ function gardenPlantings(faces: Face[], paths: Face[]) {
       const x=ax+(bx-ax)*t+nx*bend,z=az+(bz-az)*t+nz*bend;
       const y=terrainHeight(faces,x,z), walkway=terrainHeight(paths,x,z);
       if (y===undefined || (walkway!==undefined && walkway>=y-.02)) continue;
-      const slot=seed>.77 ? 1 : seed>.54 ? 2 : 0, plants=plantBatches[slot];
+      const slot=seed>.77 ? (across>.63?3:1) : seed>.54 ? 2 : 0, plants=plantBatches[slot];
       if (counts[slot]>=plants.count) continue;
       const variation=.66+seed*.62;
       pos.set(x,y-.025,z);
       rotation.setFromAxisAngle(up,seed*Math.PI*2);
-      size.set(variation*1.2,.83+seed*.73,variation);
+      size.set(variation*1.2,slot===3?.68+seed*.6:.83+seed*.73,variation);
       plants.setMatrixAt(counts[slot],matrix.compose(pos,rotation,size));
-      plants.setColorAt(counts[slot]++,tint.setHex(slot===1 ? 0xffeeef : slot===2 ? 0xb5c792 : seed < .43 ? 0xc0c696 : 0xa0b779));
+      plants.setColorAt(counts[slot]++,tint.setHex(slot===1 ? 0xffeeef : slot===2 ? 0xb5c792 : slot===3 ? 0xffefb9 : seed < .43 ? 0xc0c696 : 0xa0b779));
     }
   }
   const group = new Group();
@@ -568,9 +571,9 @@ function lawnFurniture(lawn: Face[], paths: Face[]) {
   boulders.count=n;
   // Grass and flower clumps clustered around a handful of centres, enlarged to read from a distance.
   const centres=pickLawnSpots(lawn,paths,16,977);
-  const clumpGrass=new InstancedMesh(plantedStems(false,true),new MeshStandardMaterial({color:0xffffff,vertexColors:true,side:DoubleSide,roughness:.94}),centres.length*12);
+  const clumpGrass=new InstancedMesh(plantedStems('sedge',true),new MeshStandardMaterial({color:0xffffff,vertexColors:true,side:DoubleSide,roughness:.94}),centres.length*12);
   clumpGrass.name='Ornamental grass clumps on the museum lawn';
-  const clumpBloom=new InstancedMesh(plantedStems(true,true),clumpGrass.material,centres.length*5);
+  const clumpBloom=new InstancedMesh(plantedStems('coneflower',true),clumpGrass.material,centres.length*5);
   clumpBloom.name='Perennial colour clumps on the museum lawn';
   let g=0,b=0;
   for(const {x,z,seed} of centres) for(let i=0;i<14;i++) {
@@ -655,7 +658,7 @@ function shoreEdges(faces: Face[]) {
 function shoreline(source: Mesh) {
   const stones = new InstancedMesh(limestoneGeometry(647),limestoneMaterial(),520);
   stones.name = 'Limestone and river gravel at the museum waterline';
-  const reeds = new InstancedMesh(plantedStems(false,true), new MeshStandardMaterial({
+  const reeds = new InstancedMesh(plantedStems('sedge',true), new MeshStandardMaterial({
     roughness:.94,side:DoubleSide,vertexColors:true,
   }),360);
   reeds.name = 'Short sedge pockets at the museum waterline';
