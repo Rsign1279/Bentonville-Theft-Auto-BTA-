@@ -2,6 +2,7 @@ import { Color, ShapeUtils, Vector2, Vector3 } from 'three';
 import { fittedArchitectureKit, kitWallFloors, ordinaryArchitectureProfile, ordinarySurveyHotel } from './replica-architectural-kits.mjs';
 import { emitMarketWall, isMarketBlockSite } from './replica-market-block.mjs';
 import { emitPromenadeCourt, promenadeWindow } from './replica-promenade-block.mjs';
+import { commercialWindow, emitCommercialCourt, emitCommercialRoof } from './replica-commercial-blocks.mjs';
 import { emitSquareCorridorWall, squareCorridorStyle } from './replica-square-corridor.mjs';
 
 const civic = new Set(['school','civic','bhs','bcc','west','discovery','exhibit','reading','gallery','market']);
@@ -320,7 +321,8 @@ function hatch(batch,wall,plan,site,far) {
     const style=stoneBase||baseBody==='stone'?'flat':baseBody==='brick'?'brick':plan.material;
     const color=stoneBase?plan.trim:baseBody?kit.baseBodyColor:plan.bodyColor;
     const articulated=authored?.authoredBlock&&count>=3;
-    const fixedBay=authored?.promenade?promenadeWindow(authored.promenade,station,floor):undefined;
+    const fixedBay=authored?.promenade?promenadeWindow(authored.promenade,station,floor):
+      authored?.commercialBays?commercialWindow(authored.commercialBays,station,floor):undefined;
     const enclosure=fixedBay??(downtown?downtownBay(downtown,station,floor):
       articulated?blockBay(authored.style,bay,count,floor,tone):{width:1,offset:0});
     const paneWidth=Math.min(cell-.28,cell*(storefront?.79:loading?.71:plan.width)*(.91+.16*tone)*enclosure.width);
@@ -535,7 +537,8 @@ function fillTriangle(batch,points,normal,plan,site,colors,roof) {
     const along=plan.kit?.roofTreatment==='service bands'?u*.54:u;
     const project=({x,z})=>[(x*cos+z*sin)*u,(z*cos-x*sin)*along];
     const context={style:batch.far?'far-roof':style,color:plan.roofColor,tint,project};
-    if(!roofWell(batch,points,normal,site,plan,context,cos,sin)){
+    if(!roofWell(batch,points,normal,site,plan,context,cos,sin)&&
+      !(plan.kit?.roofFields&&emitCommercialRoof(batch,points,normal,site,plan.kit.roofFields,context,cos,sin))){
       const grain=plan.kit?.relief?points.map(v=>{
         const weathered=.94+.038*Math.sin(v.x*.047+v.z*.071)+.026*Math.cos(v.x*.19-v.z*.065);
         return new Color(context.color).multiplyScalar(context.tint*weathered);
@@ -578,7 +581,7 @@ function roofWell(batch,points,normal,site,plan,roof,cos,sin) {
   const radius=b.clone().sub(a).cross(c.clone().sub(a)).length()/perimeter;
   if(radius<(batch.far?3.9:2.65))return false;
   const center=a.clone().multiplyScalar(bc).addScaledVector(b,ca).addScaledVector(c,ab).divideScalar(perimeter);
-  const treatment=plan.kit?.roofTreatment;
+  const treatment=plan.kit?.commercialCourt||plan.kit?.roofTreatment;
   const parking=treatment==='parking court';
   const choice=treatment==='long lights'?.35:treatment==='service deck'?.67:buildingRandom(plan.seed,110);
   const halfW=Math.min(radius*(treatment ? .78 : .72),treatment?8.4:6.8),halfD=Math.min(radius*.49,4.0);
@@ -595,7 +598,8 @@ function roofWell(batch,points,normal,site,plan,roof,cos,sin) {
   for(const face of faces) {
     const tri=face.map(index=>source[index]);
     if(normalOf(tri).y<0)tri.reverse();
-    batch.emit(tri,roof.style,roof.color,roof.tint,tri.map(roof.project),normal);
+    if(!(plan.kit?.roofFields&&emitCommercialRoof(batch,tri,normal,site,plan.kit.roofFields,roof,cos,sin)))
+      batch.emit(tri,roof.style,roof.color,roof.tint,tri.map(roof.project),normal);
   }
   batch.roofWells.add(site.id);
   batch.roofCourts.set(site.id,courts+1);
@@ -610,6 +614,8 @@ function roofWell(batch,points,normal,site,plan,roof,cos,sin) {
   }
   if(plan.kit?.promenade) {
     emitPromenadeCourt(batch,treatment,plan,rect,project,halfW,halfD);
+  }else if(plan.kit?.commercialCourt) {
+    emitCommercialCourt(batch,plan.kit.commercialCourt,plan,rect,project,halfW,halfD);
   }else if(parking) {
     // Keep stalls and wear in the recess so the original roof plane and
     // collision still delimit the surface. A painted rail reads at far LOD.
