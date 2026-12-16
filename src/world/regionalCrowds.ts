@@ -2,12 +2,15 @@ import {Frustum,Matrix4,Sphere,type Camera} from 'three';
 import type {Models} from '../entities/models';
 import {Ped,jackets,skins} from '../entities/ped';
 import {drawFace} from '../entities/faces';
+import {pedestrianCycle} from '../entities/pedestrianMotion';
 import {nearbySidewalkRoutes,sidewalkWalkerPose,type ReplicaWalkerSource,type SidewalkWalkerPose} from './replicaSidewalkWalkers';
 
 type Action = 'walk'|'chat'|'guide'|'stretch';
 type Point = {x:number;z:number};
 type CrowdPose = Point & {y:number;yaw:number;stride:number;pace:number;key?:string};
-type Visitor = Point & {action:Action;angle:number;phase:number;variant:number;path?:'gardens'|'coler'|'market';destination?:Point};
+type StreetPose = CrowdPose & {authoredWalkSpeed?:number;conversation?:number};
+type Visitor = Point & {action:Action;angle:number;phase:number;variant:number;path?:'gardens'|'coler'|'market';destination?:Point;
+  speaker?:0|1};
 type Location = Point & {name:string;opens:number;closes:number;visitors:readonly Visitor[]};
 
 export const crowdLocations:readonly Location[]=[
@@ -85,8 +88,8 @@ const replicaStreetLocations:readonly Location[]=[
     // Keep the nearer walker on the continuous 11158/11157 sidewalk.
     {action:'walk',x:1358.9,z:-14.63,destination:{x:1366.4,z:-14.30},angle:1.53,phase:.64,variant:5},
     {action:'walk',x:1367.7,z:-14.02,destination:{x:1382.5,z:-13.36},angle:1.53,phase:.60,variant:1},
-    {action:'chat',x:1385.0,z:-13.15,angle:1.69,phase:1.4,variant:4},
-    {action:'chat',x:1386.1,z:-13.30,angle:-1.46,phase:2.5,variant:6},
+    {action:'chat',x:1385.0,z:-13.15,angle:1.69,phase:1.4,variant:4,speaker:0},
+    {action:'chat',x:1386.1,z:-13.30,angle:-1.46,phase:2.5,variant:6,speaker:1},
   ]},
   {name:'Northwest J sidewalks',x:-805,z:-1215,opens:8,closes:20.5,visitors:[
     // The paved strip provided by the public realm is centred 4.94 m from
@@ -98,6 +101,11 @@ const replicaStreetLocations:readonly Location[]=[
     {action:'walk',x:-799.68,z:-1230,destination:{x:-799.4,z:-1245},angle:3.1,phase:.77,variant:6},
   ]},
   storefrontWalk,
+  {name:'Terry Block corner',x:573,z:-940,opens:9.5,closes:19.5,visitors:[
+    // Two visitors pause beside the corner of the Square on archive sidewalk 12353.
+    {action:'chat',x:573.0951,z:-939.6533,angle:-2.85,phase:.56,variant:2,speaker:0},
+    {action:'chat',x:572.6498,z:-941.1234,angle:.29,phase:2.7,variant:6,speaker:1},
+  ]},
   {name:'Museum garden path',x:1041,z:-2139,opens:10,closes:18.6,visitors:[
     // The signed garden path follows archive walk 15484 between the bed and the pond.
     {action:'walk',x:1038.19,z:-2141.34,destination:{x:1044.51,z:-2137.09},angle:.98,phase:1.4,variant:5},
@@ -105,20 +113,26 @@ const replicaStreetLocations:readonly Location[]=[
 ];
 
 /** Fixed regional visits use absolute time so culling never resets a walk or gesture. */
-function placeVisitor(visit:Visitor,time:number,pose:CrowdPose){
+function placeVisitor(visit:Visitor,time:number,pose:StreetPose,street=false){
   pose.x=visit.x;pose.z=visit.z;pose.yaw=visit.angle;
   pose.stride=time*4.5+visit.phase;
   pose.pace=0;
   if(visit.action!=='walk')return;
   if(visit.destination){
     const dx=visit.destination.x-visit.x,dz=visit.destination.z-visit.z;
-    const cycle=time*2.25/Math.hypot(dx,dz)+visit.phase;
+    const length=Math.hypot(dx,dz),cycle=time*2.25/length+visit.phase;
     const along=.5-.5*Math.cos(cycle);
     const direction=Math.sin(cycle);
     pose.x+=dx*along;pose.z+=dz*along;
     const turn=Math.max(0,Math.min(1,(.14-direction)/.28));
     pose.yaw=Math.atan2(dx,dz)+Math.PI*turn*turn*(3-2*turn);
     pose.pace=.47*Math.abs(direction);
+    if(street){
+      const loops=Math.floor(cycle/(2*Math.PI));
+      const distance=length*(loops*2+(direction>=0?along:2-along));
+      pose.authoredWalkSpeed=1.125*Math.abs(direction);
+      pose.stride=(distance/pedestrianCycle(1.125)+visit.variant*.13)*2*Math.PI;
+    }
     return;
   }
   if(visit.path==='gardens'){
@@ -139,6 +153,16 @@ function placeVisitor(visit:Visitor,time:number,pose:CrowdPose){
   pose.z+=Math.cos(axis)*along-Math.sin(axis)*side;
   pose.yaw=Math.atan2(Math.sin(axis)*forward+Math.cos(axis)*across,Math.cos(axis)*forward-Math.sin(axis)*across);
   pose.pace=Math.min(.54,Math.abs(forward)*.031);
+}
+
+/** Conversation is quiet and untimed to camera entry, so the pair never restart in unison. */
+function streetConversation(visit:Visitor,location:Location,time:number,pose:StreetPose){
+  if(visit.speaker===undefined)return;
+  const turns=time/6.3+location.x*.003;
+  const turn=turns-Math.floor(turns);
+  const beat=(turn-visit.speaker*.5-.061)/.35;
+  const amount=beat>0&&beat<1?.84*Math.sin(beat*Math.PI)**2:0;
+  pose.conversation=(visit.speaker===0?1:-1)*amount;
 }
 
 function casualVisitor(models:Models,visit:Visitor,pose:CrowdPose,time:number,detail:boolean,wet:number){
@@ -195,6 +219,7 @@ export class RegionalCrowds {
   private readonly walkers = jackets.map((_,variant)=>new Ped(variant));
   private surveyWalkers?:Ped[];
   private readonly pose:CrowdPose={x:0,y:0,z:0,yaw:0,stride:0,pace:0};
+  private readonly streetPose:StreetPose={x:0,y:0,z:0,yaw:0,stride:0,pace:0};
   /** One stable key per visitor, so skinned rigs follow people rather than the shared Ped instances. */
   private readonly keys=[...crowdLocations,...extraCrowdLocations].map(location=>location.visitors.map((_,i)=>`crowd:${location.name}:${i}`));
   private readonly projection=new Matrix4();
@@ -278,9 +303,10 @@ export class RegionalCrowds {
       for(const location of replicaStreetLocations){
         if(hour<location.opens||hour>=location.closes||(eye.x-location.x)**2+(eye.z-location.z)**2>groupRange**2)continue;
         for(const [index,visitor] of location.visitors.entries()){
-          const pose=this.pose;
+          const pose=this.streetPose;
           pose.key=`replica-crowd:${location.name}:${index}`;
-          placeVisitor(visitor,time,pose);
+          pose.authoredWalkSpeed=pose.conversation=undefined;
+          placeVisitor(visitor,time,pose,true);
           const rangeSq=(eye.x-pose.x)**2+(eye.z-pose.z)**2;
           if(rangeSq>50**2)continue;
           const ground=this.survey?this.survey.dryGround(pose.x,pose.z):this.ground(pose.x,pose.z);
@@ -289,6 +315,7 @@ export class RegionalCrowds {
           this.bound.center.set(pose.x,pose.y+.89,pose.z);
           if(!this.frustum.intersectsSphere(this.bound))continue;
           this.stats.visible++;
+          if(rangeSq<detailRange**2)streetConversation(visitor,location,time,pose);
           // Keep the authored sidewalk route visible when every skinned slot is in use.
           const walker=this.walkers[visitor.variant];
           walker.life=time+visitor.phase;

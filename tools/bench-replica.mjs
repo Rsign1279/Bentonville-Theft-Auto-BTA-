@@ -8,6 +8,7 @@ const before=process.env.BASELINE_URL||'http://127.0.0.1:4389';
 const after=process.env.REPLICA_URL||'http://127.0.0.1:4391';
 const baselineMap=process.env.BASELINE_MAP||'legacy';
 const candidateFirst=process.env.REPLICA_BENCH_ORDER==='candidate-first';
+const browserMode=process.env.REPLICA_BENCH_BROWSER||'shared';
 const preset=process.env.REPLICA_PRESET||'low';
 const mode=process.env.VERIFY_RENDERER||'swiftshader';
 const viewport={width:Number(process.env.VIEW_WIDTH||960),height:Number(process.env.VIEW_HEIGHT||540)};
@@ -23,6 +24,7 @@ const poseMode=process.env.REPLICA_BENCH_POSE||'native';
 const fixedPose=['native','manifest'].includes(poseMode)?null:poseMode.split(',').map(Number);
 const out=resolve(process.env.OUTPUT_DIR||'artifacts/replica-performance');
 assert.ok(baselineMap==='legacy'||baselineMap==='replica','BASELINE_MAP must be legacy or replica');
+assert.ok(browserMode==='shared'||browserMode==='fresh','REPLICA_BENCH_BROWSER must be shared or fresh');
 assert.ok(!sidewalkWalk||baselineMap==='replica','The sidewalk benchmark requires two replica builds');
 assert.ok(Number.isInteger(count)&&count>0,'REPLICA_BENCH_FRAMES must be a positive integer');
 assert.ok(screenshotOrder==='before'||screenshotOrder==='after',
@@ -137,7 +139,7 @@ const sampleRoute=(page,metres)=>page.evaluate(({metres,diagnostics,browserTrace
     prior=now;
     const current=window.__game.debug();
     if(diagnostics)trace.push({at:now,observedAt:performance.now(),frame:current.frames,simulationSeconds:current.simulationSeconds,
-      odometer:current.odometer,draws:current.draws,triangles:current.triangles});
+      x:current.x,z:current.z,odometer:current.odometer,draws:current.draws,triangles:current.triangles});
     if(current.odometer-start.odometer>=metres){
       if(browserTrace)performance.mark('replica-route-finish');
       const sorted=samples.toSorted((a,b)=>a-b);
@@ -198,10 +200,13 @@ async function walkSidewalk(page,which){
     }),{pose:walkPose,metres:walkMetres,observeFrames,browserTrace});
   }finally{await page.keyboard.up('w');}
   if(frameUploads)walk.uploadsByFrame=await uploadsByFrame(page,walk.trace);
-  const valid=walk.frames>30&&walk.maxCrossTrack<1.5;
-  if(!valid)await writeFile(resolve(out,`${which}-sidewalk-rejected.json`),JSON.stringify(walk,null,2));
-  assert.ok(valid,
-    `Keyboard walk stayed ${walk.maxCrossTrack.toFixed(2)} m from the sidewalk test line across ${walk.frames} frames`);
+  const reasons=[];
+  if(walk.frames<=30)reasons.push('30 or fewer measured intervals');
+  if(walk.maxCrossTrack>=1.5)reasons.push('1.5 m or more from the sidewalk line');
+  if(reasons.length){
+    walk.rejectionReasons=reasons;
+    await writeFile(resolve(out,`${which}-sidewalk-rejected.json`),JSON.stringify(walk,null,2));
+  }
   return walk;
 }
 
@@ -454,14 +459,20 @@ async function compare(browser,which,url,map){
   } finally {await page.close();}
 }
 
-const browser=await launch(mode);
+const sharedBrowser=browserMode==='shared'?await launch(mode):null;
+async function runBuild(which,url,map){
+  if(sharedBrowser)return compare(sharedBrowser,which,url,map);
+  const browser=await launch(mode);
+  try{return await compare(browser,which,url,map);}
+  finally{await browser.close();}
+}
 try{
   const tests={
-    baseline:()=>compare(browser,'before',before,baselineMap),
-    replica:()=>compare(browser,'after',after,'replica'),
+    baseline:()=>runBuild('before',before,baselineMap),
+    replica:()=>runBuild('after',after,'replica'),
   };
   const results={
-    renderer:mode,preset,viewport,baselineMap,poseMode,screenshotOrder,order:candidateFirst?'candidate-first':'baseline-first',
+    renderer:mode,preset,viewport,baselineMap,poseMode,screenshotOrder,browserMode,order:candidateFirst?'candidate-first':'baseline-first',
     ...(route?{routeMetres:route}:{}),
     ...(walkPose?{sidewalkRoute:{tile:'0_-1',id:12289,pose:walkPose,metres:walkMetres}}:{}),
   };
@@ -475,8 +486,10 @@ try{
   assert.equal(results.baseline.walk.adapter,results.replica.walk.adapter);
   if(walkPose){
     const {baseline,replica}=results;
-    assert.ok(Math.hypot(baseline.keyboardWalk.end[0]-replica.keyboardWalk.end[0],
-      baseline.keyboardWalk.end[1]-replica.keyboardWalk.end[1])<.75,'Both keyboard walks reach the same sidewalk endpoint');
+    const endpointDifference=Math.hypot(baseline.keyboardWalk.end[0]-replica.keyboardWalk.end[0],
+      baseline.keyboardWalk.end[1]-replica.keyboardWalk.end[1]);
+    results.sidewalkValidation={endpointDifference,
+      valid:endpointDifference<.75&&!baseline.keyboardWalk.rejectionReasons&&!replica.keyboardWalk.rejectionReasons};
   }
   assert.equal(results.baseline.walk.width,results.replica.walk.width);
   assert.equal(results.baseline.walk.height,results.replica.walk.height);
@@ -485,4 +498,9 @@ try{
   }
   await writeFile(resolve(out,'results.json'),JSON.stringify(results,null,2));
   console.log(JSON.stringify(results,null,2));
-} finally{await browser.close();}
+  if(results.sidewalkValidation){
+    assert.ok(results.sidewalkValidation.endpointDifference<.75,'Both keyboard walks reach the same sidewalk endpoint');
+    assert.ok(results.sidewalkValidation.valid,
+      'At least one keyboard walk was rejected. Both sides and the rejection reasons are recorded.');
+  }
+} finally{await sharedBrowser?.close();}

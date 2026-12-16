@@ -28,8 +28,14 @@ const site={
 };
 
 test('individually fitted architecture kits require the original survey key and avoid protected sites',()=>{
-  assert.equal(architectureKits.size,13);
-  assert.equal(new Set([...architectureKits.values()].map(kit=>kit.key)).size,13);
+  assert.equal(architectureKits.size,76);
+  assert.equal(new Set([...architectureKits.values()].map(kit=>kit.key)).size,76);
+  assert.equal([...architectureKits.values()].filter(kit=>kit.authoredBlock&&kit.region==='Crystal fringe').length,7);
+  assert.equal([...architectureKits.values()].filter(kit=>kit.authoredBlock&&kit.region==='West ravine').length,7);
+  assert.equal([...architectureKits.values()].filter(kit=>kit.authoredBlock&&kit.region==='8th Street blocks').length,19);
+  assert.equal([...architectureKits.values()].filter(kit=>kit.authoredBlock&&kit.region==='Downtown blocks').length,13);
+  assert.equal([...architectureKits.values()].filter(kit=>kit.authoredBlock&&kit.region==='Downtown extension').length,14);
+  assert.equal([...architectureKits.values()].filter(kit=>kit.authoredBlock&&kit.region==='8th Street extension').length,5);
   for(const kit of architectureKits.values()){
     const site={id:kit.id,key:kit.key,layer:'buildings'};
     assert.equal(fittedArchitectureKit(site),kit);
@@ -40,6 +46,32 @@ test('individually fitted architecture kits require the original survey key and 
   const first=kitWallFloors(41.1,57.2,40.9,3.42);
   const second=kitWallFloors(42.5,55.2,40.9,3.42);
   assert.deepEqual(first.slice(0,second.length),second,'step changes preserve shared floor datums');
+  assert.deepEqual(kitWallFloors(44.9,52.01,44.9,3.46,3.78),[
+    {level:0,y:44.9,cap:48.68},
+    {level:1,y:48.68,cap:52.14},
+  ]);
+});
+
+test('the surveyed block retains its Main Street shop charts and bakes the west wall around its door',()=>{
+  const id=2561,{key}=architectureKits.get(id);
+  const east=[552.72,44.5,-905, 552.72,44.5,-917, 552.72,55,-917, 552.72,55,-905];
+  const west=[503,44.5,-917, 503,44.5,-905, 503,55,-905, 503,55,-917];
+  const positions=[...east,...west],faces=[...face,...face.map(i=>i+4)];
+  const target={...site,id,key,area:600,base:44.5,top:55,eave:55,
+    door:[503,44.6,-911],normal:[-1,0],rings:[[[552.72,-905],[552.72,-917],[503,-917],[503,-905],[552.72,-905]]]};
+  const {batch,sourceNodes,sourceCuts}=buildArchitectureGeometry(source('buildings','Facade and footing'),
+    i=>i?faces:positions,indexBuildingSurvey([target]),false);
+  assert.deepEqual(sourceNodes,[0]);
+  assert.deepEqual(sourceCuts,{0:[0,1]},'the original shop quad supplies the display and awning readers');
+  assert.deepEqual([...batch.kitWallSites],[id]);
+  const glass=[];
+  for(const {origin,surfaces} of batch.cells.values()) {
+    const position=surfaces.get('glass')?.position??[];
+    for(let i=0;i<position.length;i+=3)glass.push(position.slice(i,i+3).map((value,axis)=>value+origin[axis]));
+  }
+  assert.ok(batch.glazed>=6&&batch.downtownFaces>150);
+  assert.ok(glass.every(([x,y,z])=>x>503.27&&x<503.32&&y>=44.5&&y<=55&&z>=-917&&z<=-905));
+  assert.ok(glass.every(([,y,z])=>y>47.28||Math.abs(z+911)>1.1));
 });
 
 test('Crystal fringe arcades emit shoulder-cut glazing behind the exact source plane',()=>{
@@ -133,6 +165,51 @@ test('a mixed source keeps the authored Main Street triangles and bakes the rest
   assert.ok([...batch.cells.values()].every(({origin})=>origin[0]>1500));
 });
 
+test('survey-keyed decks use recessed bays and keep the measured opening and far plan',()=>{
+  const kit=architectureKits.get(2544);
+  const deck={...site,id:kit.id,key:kit.key,kind:'garage',type:'parking'};
+  const bake=(lod,record=deck)=>buildArchitectureGeometry(
+    lod?source('skyline','Roof and wall tones'):source('buildings','Facade and footing'),
+    i=>i?face:wall,indexBuildingSurvey([record]),lod).batch;
+  const near=bake(false),far=bake(true);
+  assert.deepEqual([...near.kitWallSites],[kit.id]);
+  assert.deepEqual([...far.kitWallSites],[kit.id]);
+  assert.equal(near.glazed+far.glazed,0,'parking deck bays do not use office glazing');
+  const points=batch=>[...batch.cells.values()].flatMap(({origin,surfaces})=>
+    [...surfaces.values()].flatMap(({position})=>position.reduce((result,x,i)=>{
+      if(i%3===0)result.push([x+origin[0],position[i+1]+origin[1],position[i+2]+origin[2]]);
+      return result;
+    },[])));
+  const inset=points(near).filter(([,,z])=>z<-.1);
+  assert.ok(inset.length>8&&inset.every(([x,y,z])=>
+    x>=-5&&x<=5&&y>=0&&y<=6.5&&z>=-kit.inset&&(Math.abs(x)>.98||y>2.68)));
+  assert.ok(points(far).every(([,,z])=>z>=-.028&&z<=0),'far retains cap trim without deep bays');
+  const hotel=architectureKits.get(2803);
+  const civicHotel={...site,id:hotel.id,key:hotel.key,kind:hotel.kind,type:hotel.type};
+  assert.ok(bake(false,civicHotel).kitWallSites.has(hotel.id));
+  assert.equal(bake(false,{...civicHotel,type:'public'}).kitWallSites.size,0);
+  assert.equal(bake(false,{...civicHotel,key:'unrelated'}).kitWallSites.size,0);
+});
+
+test('the keyed hotel fits recessed glass on the final elevation charts',()=>{
+  const hotel=architectureKits.get(2803);
+  const record={...site,id:hotel.id,key:hotel.key,kind:hotel.kind,type:hotel.type,door:[252,0,0]};
+  const coordinates=[],indices=[];
+  for(let chart=0;chart<31;chart++) {
+    const x=chart*8,start=coordinates.length/3;
+    coordinates.push(x,0,0,x+8,0,0,x+8,23,0,x,23,0);
+    indices.push(...face.map(index=>index+start));
+  }
+  const {batch}=buildArchitectureGeometry(source('buildings','Facade and footing'),
+    i=>i?indices:coordinates,()=>record,false);
+  const windows=[...batch.cells.values()].flatMap(({origin,surfaces})=>{
+    const glass=surfaces.get('glass')?.position??[];
+    return glass.filter((_,i)=>i%3===0&&glass[i+2]+origin[2]<-.20).map(x=>x+origin[0]);
+  });
+  const firstRecess=windows.some(x=>x<8),finalRecess=windows.some(x=>x>241);
+  assert.ok(firstRecess&&finalRecess,'earlier charts cannot leave the last elevation with a painted wall');
+});
+
 test('an irregular surveyed triangle retains a textured aperture instead of a solid brick face',()=>{
   const geometry=[0,0,0, 9,0,0, 3,8,0];
   const {batch,sourceNodes}=buildArchitectureGeometry(source('buildings','Facade and footing'),
@@ -160,6 +237,26 @@ test('roof daylight wells fit the original footprint and collision height and le
   const home=buildArchitectureGeometry(model,accessor,indexBuildingSurvey([{...parcel,kind:'home'}]),false);
   assert.equal(home.batch.roofWells.size,0);
   assert.equal(home.batch.faces,2);
+});
+
+test('the corridor daylight monitors form a recessed roof inside the survey volume',()=>{
+  const id=5528;
+  const {key}=architectureKits.get(id);
+  const parcel={...site,id,key,area:600,top:9,eave:9,rings:[[[0,0],[0,20],[30,20],[30,0],[0,0]]]};
+  const roof=[0,9,0, 0,9,20, 30,9,20, 30,9,0];
+  const model=source('buildings','Roof seam sheet 1');
+  const {batch}=buildArchitectureGeometry(model,i=>i?face:roof,indexBuildingSurvey([parcel]),false);
+  assert.deepEqual([...batch.kitSites],[id]);
+  assert.equal(batch.roofWells.size,1);
+  const glass=[...batch.cells.values()].flatMap(({origin,surfaces})=>
+    (surfaces.get('glass')?.position??[]).filter((_,i)=>i%3===1).map(y=>y+origin[1]));
+  assert.ok(glass.some(y=>y<8.8)&&glass.some(y=>y>8.93),'the monitor slopes between its sill and crown');
+  for(const {origin,surfaces} of batch.cells.values())for(const {position} of surfaces.values()){
+    for(let i=0;i<position.length;i+=3){
+      const [x,y,z]=position.slice(i,i+3).map((value,axis)=>value+origin[axis]);
+      assert.ok(x>=0&&x<=30&&z>=0&&z<=20&&y<=9&&y>=8.4);
+    }
+  }
 });
 
 test('the shared surveyed membrane recipe bakes shaded rooftop fixtures and skips mapped homes',async()=>{

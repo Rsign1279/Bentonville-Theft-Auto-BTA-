@@ -293,3 +293,15 @@ The updated landscape depicts ordinary civic, residential and commercial buildin
 ## Replica vehicle theft
 
 Vehicle entry depicts brief fictional window fragments, a non-instructional lock interaction, pedestrian stumbles and temporary dazed poses. Drivers recover and react in ordinary street clothes. Protected campuses, interiors, and story-controlled vehicles use their existing rules. Invite lobbies exchange numeric vehicle identity, appearance and pose data alongside the existing preset quick-chat. [Feature scope and controls](docs/VEHICLE-THEFT.md)
+
+## Replica realism pass 14
+
+The corridor artwork depicts civilian buildings, offices, yards, parking, landscaped walks and public seating. Signs and finishes use the existing original names and procedural artwork. The wardrobe changes refine ordinary street clothes. Doors continue to use the surveyed entry points and their access rules. Existing Teen-rated theft, sci-fi impacts, protected areas and invite-only lobby rules apply. [Pass 14 change and validation record](docs/REPLICA-REALISM-PASS-14.md)
+
+## Replica realism pass 15
+
+The streetscape shows ordinary businesses and offices, public walks, everyday street clothes, native trees and service courts. New shop plaques use fictional names. The sculpted clothes and accessories are suitable for the Teen rating. Building art follows the surveyed footprints and preserves entrances, room access and protected-area rules. Vehicle entry, temporary knockouts from sci-fi blasters, and invite-only preset chat use the existing game logic. [Art and data credits](CREDITS.md#replica-realism-pass-15) · [Pass 15 verification](docs/REPLICA-REALISM-PASS-15.md)
+
+## Replica realism pass 16
+
+The modeled retail displays hold stationery, textiles, ceramics and café serviceware. Visitors in ordinary street clothes walk and gesture on the existing sidewalks. Architectural and parcel art depicts civilian buildings, parking and service courts. The graphics pass uses the existing archive addresses, protected areas, entry poses and parking ownership. Vehicle entry, sci-fi blasters, temporary knockouts with ragdolls, and invite-only preset chat retain their existing Teen-rated game rules. [Art and data credits](CREDITS.md#replica-realism-pass-16) · [Pass 16 verification](docs/REPLICA-REALISM-PASS-16.md)
