@@ -468,8 +468,27 @@ test('shipped Square, Crystal, 8th Street and neighborhood GLBs authenticate and
       });
       assert.ok(source>=0,'the cream Square backdrop is present in the pinned archive');
       const cut=new Set(cuts?.[source]);
-      assert.ok(!sourceNodes.includes(source)||anchor.every(at=>cut.has(at/3)&&cut.has(at/3+1)),
-        'the six cream backdrop wall charts retain every original triangle');
+      assert.ok(sourceNodes.includes(source)&&anchor.every(at=>!cut.has(at/3)&&!cut.has(at/3+1)),
+        'all six complete original charts retire for the baked arcade');
+      const sourcePrimitive=document.meshes[document.nodes[source].mesh].primitives[0];
+      const surveyPosition=accessor(sourcePrimitive.attributes.POSITION);
+      const surveyIndices=accessor(sourcePrimitive.indices);
+      const from=surveyIndices[anchor[0]]*3,to=surveyIndices[anchor.at(-1)]*3;
+      const slope=(surveyPosition[to+2]-surveyPosition[from+2])/(surveyPosition[to]-surveyPosition[from]);
+      const panes=doc.getRoot().listNodes().flatMap(node=>{
+        const part=node.getMesh()?.listPrimitives().find(primitive=>primitive.getMaterial().getName()==='Clear coated market display glass');
+        if(!part)return [];
+        const positions=part.getAttribute('POSITION'),matrix=node.getWorldMatrix();
+        return Array.from({length:positions.getCount()},(_,i)=>{
+          const [x,y,z]=positions.getElement(i,[]);
+          return [matrix[0]*x+matrix[4]*y+matrix[8]*z+matrix[12],matrix[2]*x+matrix[6]*y+matrix[10]*z+matrix[14]];
+        }).filter(([x,z])=>x>572&&x<619&&z>-1004&&z<-1002);
+      });
+      assert.equal(panes.length,48,'the six replacement panes each keep all eight arched vertices');
+      assert.ok(panes.every(([x,z])=>{
+        const inset=surveyPosition[from+2]+slope*(x-surveyPosition[from])-z;
+        return inset>.115&&inset<.165;
+      }),'the shipped arches follow the surveyed wall, recessed by 14 cm');
       assert.ok(Object.values(cuts).some(indices=>indices.length>100),'downtown authored frontage charts remain live');
       for(const indices of Object.values(cuts))assert.ok(indices.every((value,i)=>value%2===i%2),
         'preserving source pairs lets the existing trim reader recover all its wall charts');
