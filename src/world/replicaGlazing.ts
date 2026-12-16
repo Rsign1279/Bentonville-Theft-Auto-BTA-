@@ -66,7 +66,8 @@ export function patchReplicaPaneOptics<T extends MeshBasicMaterial | MeshStandar
           // The rubber seat hides the reflection at the frame. The sky and
           // stock still meet through the clear glass at the center of the bay.
           float displayFresnel=pow(clamp(1.0-face,0.0,1.0),5.0);
-          diffuseColor.a=mix(.10,.39,displayFresnel)*mix(.92,1.08,choice)*(1.0-.42*gasket);
+          diffuseColor.a=mix(.10,.44,displayFresnel)*mix(.92,1.08,choice);
+          diffuseColor.a*=1.0-.42*gasket-.11*displayFresnel;
           diffuseColor.a*=1.0-.35*replicaJoineryNight;`
           :`
           vec2 room=replicaPaneUV-clamp(vec2(dot(view,replicaWindowSide),view.y)*.15/face,vec2(-.28),vec2(.28));
@@ -99,7 +100,8 @@ export function patchReplicaPaneOptics<T extends MeshBasicMaterial | MeshStandar
           vec3 roomGlass=mix(interior,mirror*leafTint,${retailCoating?'min(.58,reflection)':'reflection'});
           diffuseColor.rgb=roomGlass*coating*frameShadow*(1.0-.48*gasket);`}`);
     if(showDisplay)shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
-      outgoingLight=mix(mirror*.70,outgoingLight,.15)*(1.0-.32*gasket);
+      outgoingLight=mix(mirror*.76,outgoingLight,.15);
+      outgoingLight*=1.0-.32*gasket-.07*graze;
       #include <opaque_fragment>`);
   };
   return material;

@@ -402,7 +402,9 @@ test('mid-block façade batches retain survey faces and leave registered storefr
   const sources=[{mesh:wall,finish:'metal'}];
   const clear=buildReplicaCorridorFacades(scene,sources,[]);
   const frames=clear.getObjectByName('Modulated glass on 8th Street');
-  assert.ok(frames.material.transparent&&frames.material.depthWrite,'the transparent pane contributes the outer depth');
+  const glassShader={uniforms:{},vertexShader:ShaderLib.basic.vertexShader,fragmentShader:ShaderLib.basic.fragmentShader};
+  frames.material.onBeforeCompile(glassShader);
+  assert.match(glassShader.fragmentShader,/diffuseColor\.a=mix\(\.16,\.51,graze\)\*\(1\.0-\.28\*gasket\)/);
   const transform=new Matrix4(), center=new Vector3();
   frames.getMatrixAt(0,transform);
   center.setFromMatrixPosition(transform);

@@ -433,7 +433,7 @@ export function buildReplicaCorridorFacades(scene: Group, sources: readonly Repl
   secondary.sort((a,b)=>proximity(a)-proximity(b));
   trim.push(...secondary.slice(0,Math.max(0,corridorTrimTarget-trim.length)));
   batch(trim,frontageMaterial(trim.some(part=>part.sign!==undefined)),'Corridor sills, steel awnings and masonry courses');
-  if(glass.length)batch(glass,patchReplicaPaneOptics(new MeshBasicMaterial({transparent:true,depthWrite:true}),night,'retail'),
+  if(glass.length)batch(glass,patchReplicaPaneOptics(new MeshBasicMaterial({transparent:true,depthWrite:false}),night,'retail'),
     'Modulated glass on 8th Street');
   return group;
 }

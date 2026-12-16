@@ -73,10 +73,11 @@ test('baked architecture replaces exact source nodes and retains archived roof i
   assert.ok(materialGroup.children.every(child=>child.userData.group==='replica_architecture'));
 });
 
-test('baked storefront panes blend over their displays but give the depth composite the outer pane',()=>{
+test('baked storefront panes use a softer coating and preserve the displays in the depth buffer',()=>{
   const wall=mesh('buildings');
   const original=new Group().add(wall);
-  const pane=new MeshStandardMaterial({name:'Clear coated market display glass',transparent:true,depthWrite:false,opacity:.28});
+  const pane=new MeshStandardMaterial({name:'Clear coated market display glass',transparent:true,depthWrite:false,
+    opacity:.28,roughness:.24,metalness:.17});
   const other=new MeshStandardMaterial({name:'Clear skylight',transparent:true,depthWrite:false,opacity:.28});
   const first=mesh('replica_architecture'),second=mesh('replica_architecture');
   first.material=pane;
@@ -84,8 +85,10 @@ test('baked storefront panes blend over their displays but give the depth compos
   const replacement=new Group().add(first,second);
   replacement.userData={architectureVersion:1,sourceNodes:[4]};
   mountBakedArchitecture(original,replacement,node=>node===wall?4:undefined);
-  assert.ok(pane.transparent&&pane.depthWrite);
+  assert.ok(pane.transparent);
+  assert.equal(pane.depthWrite,false);
   assert.ok(pane.opacity>0&&pane.opacity<.28);
+  assert.ok(pane.roughness>.24&&pane.metalness<.17);
   assert.equal(other.depthWrite,false);
   assert.equal(other.opacity,.28);
 });

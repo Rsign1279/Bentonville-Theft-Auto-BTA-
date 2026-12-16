@@ -131,8 +131,7 @@ export function mountBakedArchitecture(scene: Group, baked: Group, sourceIndex: 
     const material = mesh.material;
     if (!(material instanceof MeshStandardMaterial) || !material.transparent ||
         material.name !== 'Clear coated market display glass') continue;
-    // Keep the depth composite on the outer pane after the opaque room draws.
-    material.depthWrite = true;
+    // A lighter, rougher coating keeps the display readable through reflected sky.
     material.opacity = .23;
     material.roughness = .36;
     material.metalness = .07;

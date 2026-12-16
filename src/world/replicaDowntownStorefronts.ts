@@ -337,11 +337,9 @@ export function buildDowntownStorefronts(bays: readonly DowntownBay[], inverse: 
   const batches = [
     ['frame','Storefront joinery and display fittings',new BoxGeometry(),
       new MeshStandardMaterial({roughness:.73,metalness:.025})],
-    // Opaque stock draws first. Keep the pane in composite depth so its
-    // interior shelves do not cast screen-space shadows onto the glass.
     ['glazing','Clear recessed storefront glazing',new PlaneGeometry(),
       patchReplicaPaneOptics(new MeshStandardMaterial({color:0xcbdde0,roughness:.34,metalness:.025,
-        transparent:true,opacity:.19,depthWrite:true,envMapIntensity:.30}),night,'display')],
+        transparent:true,opacity:.19,depthWrite:false,envMapIntensity:.30}),night,'display')],
     ['fabric','Projected fabric awnings',new BoxGeometry(),
       new MeshStandardMaterial({roughness:.96})],
     ['lamp','Display pendant diffusers',new BoxGeometry(),
