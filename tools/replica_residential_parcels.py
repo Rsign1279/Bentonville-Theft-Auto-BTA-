@@ -6,6 +6,7 @@ from shapely.ops import nearest_points
 BLOCK_HOME_IDS = frozenset([
     *range(1262, 1272), *range(1278, 1284), *range(4294, 4298), *range(4300, 4313), 4319, 4320,
 ])
+NORTHWEST_J_FRONTS = frozenset([*range(1262, 1272), *range(1278, 1283)])
 TURF = ('#74854d', '#657745', '#78824f', '#6c7b49', '#7a874d', '#6e8051')
 PAVEMENT = ('#a89d8c', '#a59f90', '#aca28c', '#8f8575')
 BED = ('#534538', '#615143', '#625644', '#695b47')
@@ -73,17 +74,22 @@ def residential_blocks(plan, buildings, roads, preserved_gardens):
         if not shell_depth:
             continue
 
-        # These front gardens already have surveyed stonework and independent
-        # authored approaches. The replacement lot can reach only behind them.
-        front_limit = -.85 if row['key'] in preserved_gardens else front
+        back = min(shell_depth) - .65
+        # Keep the archive's shaded grass, paved verges and landscaping around
+        # the Northwest J approaches. Fit the new lot dressing beyond the back
+        # wall so these surfaces never cover the modeled curb and driveway.
+        retain_front = seed in NORTHWEST_J_FRONTS or row['key'] in preserved_gardens
+        front_limit = back if retain_front else front
+        if front_limit <= -aft + 1.4:
+            continue
         outline = rectangle(-left, right, -aft, front_limit)
         # Beveled outer corners soften the boundary where adjoining lawns meet.
         yard = outline.buffer(-.75, join_style='mitre').buffer(.75, quad_segs=2)
         if plan.add(yard, 'residential lawn', TURF[seed % len(TURF)], follow_facets=True).area < 22:
             continue
-        planned.add(row['key'])
+        if not retain_front:
+            planned.add(row['key'])
 
-        back = min(shell_depth) - .65
         open_side = -1 if min(shell_side) + left > right - max(shell_side) else 1
         # Screen the rear and one side with a narrow mulched strip; the front
         # stays open at the entrance, driveway, sidewalk and lane edges.
