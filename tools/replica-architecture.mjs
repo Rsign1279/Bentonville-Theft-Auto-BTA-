@@ -220,10 +220,14 @@ function hatch(batch,wall,plan,site,far) {
   const downtown=authored?.relief;
   const downtownKey=downtown?authored.id:0;
   const downtownUsed=batch.downtownWallFaces.get(downtownKey)??0;
+  const surveyedHotel=authored?.style==='hotel';
+  const surveyedDeck=authored?.style==='deck';
   // New district fits have their own allowance. Their processing order must
   // not claim the previously fitted Crystal Bridges or residential walls.
-  const deepBlock=authored?.style==='deck'||authored?.style==='hotel';
-  const budgetExceeded=downtown?downtownUsed>(deepBlock?(far?1650:2500):(far?1030:1400)):
+  // The keyed hotel is a taller single envelope with over thirty verified
+  // wall charts. It needs its own allowance to finish the final elevation.
+  const downtownLimit=surveyedHotel?(far?2700:8500):surveyedDeck?(far?1650:2500):(far?1030:1400);
+  const budgetExceeded=downtown?downtownUsed>downtownLimit:
     authored?.authoredBlock?batch.blockFaces>(far?5600:9500):
       authored?batch.kitFaces>8200:batch.extraFaces>batch.maximumAdds;
   if(width<(authored?1.85:2.18)||site?.protected||budgetExceeded)return false;
@@ -297,7 +301,8 @@ function hatch(batch,wall,plan,site,far) {
     const storefront=floor===0&&(plan.form==='store'||kit?.style==='display'||kit?.style==='hotel');
     const loading=!authored&&floor===0&&(plan.form==='workshop'||plan.form==='service')&&tone<.25&&cell>3;
     const family=plan.form==='offices'||kit?.style==='ribbon',vintage=plan.form==='masonry'||plan.form==='colonial'||kit?.style==='sash';
-    const style=plan.material,color=plan.bodyColor;
+    const stoneBase=surveyedHotel&&floor<=0;
+    const style=stoneBase?'flat':plan.material,color=stoneBase?plan.trim:plan.bodyColor;
     const articulated=authored?.authoredBlock&&count>=3;
     const enclosure=downtown?downtownBay(downtown,station,floor):
       articulated?blockBay(authored.style,bay,count,floor,tone):{width:1,offset:0};
@@ -309,8 +314,9 @@ function hatch(batch,wall,plan,site,far) {
     const sill=Math.max(y,base);
     const head=Math.min(cap-.23,base+story*(storefront?.70:loading?.71:plan.glass));
     const doorFloor=doorOnWall&&y<ey+2.68&&cap>ey-.13&&a<doorRun+doorPad&&b>doorRun-doorPad;
+    const cutDepthLimit=surveyedHotel?8400:surveyedDeck?1950:970;
     const thin=far||(!authored&&batch.extraFaces>batch.maximumAdds*.82)||
-      (downtown&&downtownUsed+batch.faces-beforeKit>(deepBlock?1950:970));
+      (downtown&&downtownUsed+batch.faces-beforeKit>cutDepthLimit);
     if(kit?.style==='deck') {
       deckBay({a,b,y,cap,datum,doorFloor,kit,thin,tone,flat,surface,position});
       continue;
@@ -328,7 +334,7 @@ function hatch(batch,wall,plan,site,far) {
     }
     const baseBand=floor===0&&(kit?sill-y>.31:!thin&&sill-y>.46);
     const bottom=baseBand?y+Math.min(kit?.plinth??.34,(sill-y)*(kit?.68:.59)):y;
-    if(baseBand)flat(a,b,y,bottom,0,'flat',plan.frames,kit?1.06:1.22);
+    if(baseBand)flat(a,b,y,bottom,0,'flat',stoneBase?plan.bodyColor:plan.frames,kit?1.06:1.22);
     const sillDepth=downtown&&!thin&&!loading?Math.min(.12,(sill-bottom)*.32):0;
     const sillEnd=downtown==='iron'?.15:.10;
     if(sillDepth>.045) {
@@ -350,10 +356,15 @@ function hatch(batch,wall,plan,site,far) {
       flat(a,b,head,head+edge,0,'flat',plan.trim,1.03);
       flat(a,b,head+edge,head+header,0,style,color,1);
     } else flat(kit?a:q0,kit?b:q1,head,head+header,0,'flat',plan.trim,.92);
-    const hotelPier=kit?.style==='hotel'&&floor>0&&enclosure.width>.6;
+    const hotelPier=surveyedHotel&&floor>0&&enclosure.width>.6;
     const jambShade=hotelPier?(enclosure.offset>0?.81:1.13):1;
-    flat(a,q0,sill,kit?head:head+header,0,style,color,(.95+tone*.09)*jambShade);
-    flat(q1,b,sill,kit?head:head+header,0,style,color,(.97+tone*.06)*jambShade);
+    const casing=surveyedHotel&&Math.min(q0-a,b-q1)>.13?.13:0;
+    flat(a,q0-casing,sill,kit?head:head+header,0,style,color,(.95+tone*.09)*jambShade);
+    flat(q1+casing,b,sill,kit?head:head+header,0,style,color,(.97+tone*.06)*jambShade);
+    if(casing) {
+      flat(q0-casing,q0,sill,head,0,'flat',plan.trim,.91);
+      flat(q1,q1+casing,sill,head,0,'flat',plan.trim,.83);
+    }
     const arch=kit?.style==='arcade'&&head-sill>.9&&(authored||tone>.49)?Math.min(.31,paneWidth*.19):0;
     const shoulder=head-arch;
     const crown=arch?[[q0,shoulder],[q0+arch,head],[q1-arch,head],[q1,shoulder]]:[[q0,head],[q1,head]];

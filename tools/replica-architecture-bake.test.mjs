@@ -191,6 +191,25 @@ test('survey-keyed decks use recessed bays and keep the measured opening and far
   assert.equal(bake(false,{...civicHotel,key:'unrelated'}).kitWallSites.size,0);
 });
 
+test('the keyed hotel fits recessed glass on the final elevation charts',()=>{
+  const hotel=architectureKits.get(2803);
+  const record={...site,id:hotel.id,key:hotel.key,kind:hotel.kind,type:hotel.type,door:[252,0,0]};
+  const coordinates=[],indices=[];
+  for(let chart=0;chart<31;chart++) {
+    const x=chart*8,start=coordinates.length/3;
+    coordinates.push(x,0,0,x+8,0,0,x+8,23,0,x,23,0);
+    indices.push(...face.map(index=>index+start));
+  }
+  const {batch}=buildArchitectureGeometry(source('buildings','Facade and footing'),
+    i=>i?indices:coordinates,()=>record,false);
+  const windows=[...batch.cells.values()].flatMap(({origin,surfaces})=>{
+    const glass=surfaces.get('glass')?.position??[];
+    return glass.filter((_,i)=>i%3===0&&glass[i+2]+origin[2]<-.20).map(x=>x+origin[0]);
+  });
+  const firstRecess=windows.some(x=>x<8),finalRecess=windows.some(x=>x>241);
+  assert.ok(firstRecess&&finalRecess,'earlier charts cannot leave the last elevation with a painted wall');
+});
+
 test('an irregular surveyed triangle retains a textured aperture instead of a solid brick face',()=>{
   const geometry=[0,0,0, 9,0,0, 3,8,0];
   const {batch,sourceNodes}=buildArchitectureGeometry(source('buildings','Facade and footing'),

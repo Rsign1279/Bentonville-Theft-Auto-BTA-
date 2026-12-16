@@ -21,7 +21,7 @@ export const downtownExtensionKits = [
   // The hotel tag resolves a broadly classified civic shell to its actual use.
   // The keyed exception does not admit other public or landmark geometry.
   {id:2803,key:'w967676430',kind:'civic',type:'hotel',style:'hotel',relief:'hotel',
-    body:'brick',bodyColor:0x94705a,trim:0xc8b696,frames:0x514744,glassTone:0x526d77,
+    body:'brick',bodyColor:0x946851,trim:0xd3bea0,frames:0x423b37,glassTone:0x3a535e,
     roof:'membrane',roofColor:0x766f66,floor:3.24,bay:6.18,width:.70,glass:.58,
     plinth:.66,lintel:.26,coping:.49,inset:.31,groundHeight:4.18,
     roofTreatment:'service deck',roofCourts:3},
