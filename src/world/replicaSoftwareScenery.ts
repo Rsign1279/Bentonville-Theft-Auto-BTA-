@@ -40,6 +40,7 @@ type VisibleMesh = {
   packed: Indices[];
   nextPacked: Indices[];
   landmark: boolean;
+  terrain: boolean;
   staticRoof?: { material: MeshStandardMaterial; transform: Matrix4 };
 };
 
@@ -170,7 +171,8 @@ export class ReplicaSoftwareScenery {
     const slope: RoofSlope = { x: 0, z: 0 };
     scene.traverse(node => {
       if (!(node instanceof Mesh) || node instanceof InstancedMesh || !node.visible || retainedGroups.has(node.userData.group)) return;
-      if (terrainOnly && node.userData.group !== 'terrain') return;
+      const terrain = node.userData.group === 'terrain';
+      if (terrainOnly && !terrain) return;
       const viewportOnly=viewportGroups.has(node.userData.group);
       if (viewportOnly ? !includeViewport : !includeScenery) return;
       const source: BufferGeometry = node.geometry;
@@ -235,7 +237,7 @@ export class ReplicaSoftwareScenery {
       node.geometry = geometry;
       if (viewportOnly) viewportSources.add(source);
       prepared.push({mesh:node,cells:cellBuffers,index,sourceOrder:viewportOnly?indices:undefined,
-        drawIndices,packed:[],nextPacked:[],landmark,
+        drawIndices,packed:[],nextPacked:[],landmark,terrain,
         ...(roof&&cellBuffers.some(cell=>cell.belowRoof||cell.belowShallow)?{staticRoof:{material,transform:node.matrixWorld.clone()}}:{})});
     });
     if (viewportSources.size) {
@@ -248,7 +250,7 @@ export class ReplicaSoftwareScenery {
   }
 
   update(camera: Camera, scenes: Iterable<Group>, reach: number, compactLow = false, aerial = false) {
-    camera.updateMatrixWorld();
+    camera.updateWorldMatrix(true, false);
     const previous = this.lastTransform.elements, current = camera.matrixWorld.elements;
     if (compactLow && scenes===this.lastScenes && reach===this.lastReach &&
         this.projectionFits(camera.projectionMatrix) &&
@@ -289,13 +291,13 @@ export class ReplicaSoftwareScenery {
     const detail = compactLow ? Math.max(108, reach*.65) : Math.max(120, reach*.76);
     for (const tile of scenes) {
       for (const entry of this.tiles.get(tile) ?? []) {
-        const {mesh,cells,index,sourceOrder,drawIndices,packed,nextPacked,landmark,staticRoof}=entry;
+        const {mesh,cells,index,sourceOrder,drawIndices,packed,nextPacked,landmark,terrain,staticRoof}=entry;
         if(sourceOrder&&!compactLow){
           if(clipModeChanged){
             drawIndices.set(sourceOrder);
             packed.length=0;
             mesh.geometry.setDrawRange(0,Infinity);
-            mesh.visible=true;
+            if (!terrain) mesh.visible=true;
             index.clearUpdateRanges();
             index.addUpdateRange(0,drawIndices.length);
             index.needsUpdate=true;
@@ -349,7 +351,8 @@ export class ReplicaSoftwareScenery {
         if (!changed) continue;
         const previousCount=mesh.geometry.drawRange.count;
         mesh.geometry.setDrawRange(0, count);
-        mesh.visible = count > 0;
+        // The stream owns terrain visibility while switching to water beds.
+        if (!terrain) mesh.visible = count > 0;
         if (!count) continue;
         nextPacked.length=0;
         for(const cell of cells){

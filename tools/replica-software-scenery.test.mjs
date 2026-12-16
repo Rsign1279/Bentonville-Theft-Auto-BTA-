@@ -281,14 +281,17 @@ test('far software tiles compact only terrain and restore it when leaving street
   assert.equal(terrain.geometry.drawRange.count, 240);
   assert.deepEqual(terrain.geometry.index.array.slice(0, 240), originalIndices.slice(0, 240));
 
+  terrain.visible = false;
   camera.rotation.y = Math.PI;
   scenery.update(camera, tiles, 180, true);
   assert.equal(terrain.geometry.drawRange.count, 240);
   assert.deepEqual(terrain.geometry.index.array.slice(0, 240), originalIndices.slice(-240));
+  assert.equal(terrain.visible, false, 'underwater rendering owns terrain visibility');
 
   scenery.update(camera, tiles, 180, false, true);
   assert.equal(terrain.geometry.drawRange.count, Infinity);
   assert.deepEqual(terrain.geometry.index.array, originalIndices);
+  assert.equal(terrain.visible, false, 'restoring the full mesh does not hide the water bed');
   assert.deepEqual(untouched.map(mesh => mesh.geometry), originalGeometry);
 });
 
@@ -542,7 +545,6 @@ test('shallow roof faces are culled only below their slopes over the cached eye 
   rig.position.y = 8;
   rig.add(camera);
   camera.position.y = 1;
-  rig.updateMatrixWorld();
   scenery.update(camera, tiles, 180, true);
   assert.deepEqual(drawnIndices(roof), original.slice(0, 720));
   scenery.update(camera, tiles, 180, false, true);
