@@ -397,14 +397,26 @@ export function woodlandMiddleGeometry(rich = false) {
   const tree = new TreeGeometry();
   tree.branch(new Vector3(0, -.025, 0), new Vector3(.035, .89, -.027), .091, .022, 5);
   if (rich) {
-    for (const [i,bough] of woodlandScaffolds[0].crown.entries()) {
-      const {x,y,z,azimuth,spread,collar} = bough;
-      if (i < 3 || i === 9 || i === 13) {
-        tree.branch(new Vector3(.016,collar,-.012),new Vector3(x,y,z),.039-i*.0017,.006,4);
+    const rng=treeRandom(105911),crown=woodlandScaffolds[0].crown;
+    for (const [i,bough] of crown.entries()) {
+      const {x,y,z,azimuth,spread,depth,collar} = bough;
+      if(i<3){
+        const shoulder=new Vector3(x*.37,collar+(y-collar)*.55,z*.37);
+        const elbow=new Vector3(x*.76,y-depth*.19,z*.79);
+        // The thick shoulder turns gradually before the thinner outer fork.
+        // The separate packet above it can leave gaps without exposing a card edge.
+        tree.branch(new Vector3(.016,collar,-.012),shoulder,.051-i*.005,.031,3);
+        tree.branch(shoulder,elbow,.031,.008,3);
+      }else if(i===9||i===13){
+        tree.branch(new Vector3(.016,collar,-.012),new Vector3(x*.79,y,z*.79),.028,.006,3);
       }
-      const angle=azimuth+(i%2?.81:-.74), tilt=(i%3===0?-1:1)*(.64+(i%4)*.19);
-      tree.spray(x*.96,y,z*.96,spread*2.68,spread*2.15,angle,tilt,0,.96,true,false);
-      if(i%3===0)tree.spray(x*.73,y+.02,z*.76,spread*2.22,spread*1.80,angle+1.07,-tilt*.76,0,.85,false,false);
+      const angle=azimuth+(i%2?.79:-.72)+(rng()-.5)*.50;
+      const slope=(i%3===0?-1:1)*(.66+rng()*.69);
+      const lift=(rng()-.5)*depth*.41;
+      tree.spray(x*.96,y+lift,z*.96,spread*(2.57+rng()*.39),spread*2.19,angle,slope,0,.94,true,false,false,true,3);
+      if(i%3===0&&i<crown.length-1){
+        tree.spray(x*.68,y+.02+lift,z*.72,spread*2.33,spread*1.91,angle+1.11,-slope*.72,0,.85,false,false,false,false,3);
+      }
     }
     return tree.build();
   }
@@ -503,7 +515,7 @@ function plantShader(time: {value: number}, kind: 'detail' | 'crossed' | 'impost
             }
           ` : ''}
           if (abs(plantSight.y) > .68) viewCell = species + 16.0;
-        ` : 'if (treeSheet < 1.5) viewCell = species;'}
+        ` : `if (treeSheet < 1.5${rich ? ' || treeSheet > 2.5' : ''}) viewCell = species;`}
         vMapUv = (vMapUv + vec2(mod(viewCell, 8.0), floor(viewCell / 8.0))) / vec2(8.0, 4.0);
       }
       #endif`);

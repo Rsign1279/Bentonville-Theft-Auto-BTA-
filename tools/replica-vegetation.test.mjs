@@ -455,6 +455,32 @@ function projectedLeafPixels(geometry,{width,height,data},azimuth,elevation,alph
   return mask.reduce((sum,selected)=>sum+selected,0);
 }
 
+test('mid-distance foliage stays full with curved shoulders and irregular folded sprays',()=>{
+  // Pass 15's mid-distance canopy projected through the same species cells and alpha cut.
+  const reference=[
+    [4502,4930,4715,4940,4957,10789], [4481,5006,4711,4947,4982,10840],
+    [4596,5074,4832,5011,5079,11030], [4431,4940,4635,4884,4944,10658],
+    [4372,4819,4582,4789,4840,10490],
+  ];
+  const views=[[0,0],[Math.PI/6,.18],[Math.PI/3,0],[Math.PI*2/3,0],[Math.PI*5/6,.23],[Math.PI/5,Math.PI/2]];
+  const source=woodlandMiddleGeometry(true),atlas=replicaOpenTreeAtlas();
+  assert.ok(source.index.count/3<=160,'the mid-distance draw retains its existing triangle budget');
+  const {treeSheet,uv}=source.attributes;
+  assert.deepEqual([...new Set(treeSheet.array)],[0,3]);
+  for(const [species,label] of treeSpecies.entries()){
+    const canopy=source.clone(),materialUv=canopy.attributes.uv;
+    // Map each unbaked spray to its species cell, as the crossed-canopy vertex shader does.
+    for(let i=0;i<uv.count;i++)if(treeSheet.getX(i)>0)materialUv.setXY(i,(uv.getX(i)+species)/8,uv.getY(i)/4);
+    for(const [view,[azimuth,elevation]] of views.entries()){
+      const pixels=projectedLeafPixels(canopy,atlas.image,azimuth,elevation,.31);
+      assert.ok(pixels>=reference[species][view],`${label}, view ${view}: ${pixels} leaf pixels`);
+    }
+    canopy.dispose();
+  }
+  atlas.dispose();
+  source.dispose();
+});
+
 test('all five native crowns meet the Pass 2 projected leaf-coverage floor',()=>{
   // Leaf-only pixel counts from de4f9f2's rich geometry and .37 alpha test.
   // Orthographic projections use the same world extent for both revisions.
