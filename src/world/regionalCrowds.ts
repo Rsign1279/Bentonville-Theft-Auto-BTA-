@@ -98,6 +98,11 @@ const replicaStreetLocations:readonly Location[]=[
     {action:'walk',x:-799.68,z:-1230,destination:{x:-799.4,z:-1245},angle:3.1,phase:.77,variant:6},
   ]},
   storefrontWalk,
+  {name:'Terry Block corner',x:573,z:-940,opens:9.5,closes:19.5,visitors:[
+    // Two visitors pause beside the corner of the Square on archive sidewalk 12353.
+    {action:'chat',x:573.0951,z:-939.6533,angle:-2.85,phase:.56,variant:2},
+    {action:'chat',x:572.6498,z:-941.1234,angle:.29,phase:2.7,variant:6},
+  ]},
   {name:'Museum garden path',x:1041,z:-2139,opens:10,closes:18.6,visitors:[
     // The signed garden path follows archive walk 15484 between the bed and the pond.
     {action:'walk',x:1038.19,z:-2141.34,destination:{x:1044.51,z:-2137.09},angle:.98,phase:1.4,variant:5},

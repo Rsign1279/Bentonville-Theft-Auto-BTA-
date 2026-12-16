@@ -615,7 +615,7 @@ test('software tree profiles allocate close geometry on a surveyed street and re
   const trees=clusterReplicaFoliage(scene,{natural:true,software:true,detailed:true,modeledClose:true});
   const draw=(y,tier)=>updateReplicaFoliage(trees,0,y,0,tier,undefined,200,0);
   draw(42,3);
-  const models=visible(scene).filter(batch=>batch.name==='Replica trees modeled crown');
+  const models=visible(scene).filter(batch=>['Replica trees modeled crown','Replica trees foreground crown'].includes(batch.name));
   const anchors=models.flatMap(batch=>Array.from({length:batch.count},(_,i)=>unpackPosition(batch,i)));
   assert.deepEqual(anchors.sort((a,b)=>a[0]-b[0]),locations.slice(0,6));
   const [modeled]=models;
@@ -641,6 +641,32 @@ test('modeled coverage reaches across two streets without extending to aerial vi
   assert.equal(crowns().reduce((count,batch)=>count+batch.count,0),2,'small camera shifts keep the established profiles');
   draw(58,0);
   assert.equal(crowns().length,0);
+});
+
+test('prominent surveyed crowns get finer leaf tufts while retaining canopy coverage',()=>{
+  const {scene,stock}=grove('Forest Flowering dogwood',[[0,40,17],[0,40,22],[3,40,23]]);
+  stock.setMatrixAt(0,new Matrix4().makeScale(2.5,5.5,2.5).setPosition(0,40,17));
+  stock.setMatrixAt(1,new Matrix4().makeScale(4.5,12.8,4.5).setPosition(0,40,22));
+  stock.setMatrixAt(2,new Matrix4().makeScale(4,12,4).setPosition(3,40,23));
+  const woods=clusterReplicaFoliage(scene,{natural:true,software:true,detailed:true,modeledClose:true});
+  updateReplicaFoliage(woods,0,42,0,3,undefined,200,0);
+  const [feature]=visible(scene).filter(batch=>batch.name==='Replica trees foreground crown');
+  assert.equal(feature.count,1);
+  assert.deepEqual(unpackPosition(feature,0),[0,40,22]);
+  assert.ok(triangleCount(feature)<41000);
+  const normal=woodlandCloseGeometry(2), fine=feature.geometry;
+  const blades=geometry=>Array.from(geometry.attributes.treeSheet.array).filter(sheet=>sheet===4).length;
+  assert.equal(blades(fine),5*blades(normal));
+  const atlas=replicaOpenTreeAtlas();
+  for(const [azimuth,elevation] of [[.32,.15],[Math.PI/3,0],[Math.PI*2/3,-.2]]){
+    const reference=projectedLeafPixels(normal,atlas.image,azimuth,elevation,.31);
+    const pixels=projectedLeafPixels(fine,atlas.image,azimuth,elevation,.31);
+    assert.ok(pixels>=reference,`tighter packets keep the original crown density (${pixels} vs ${reference})`);
+  }
+  atlas.dispose();
+  normal.dispose();
+  setReplicaFoliageDetail(woods,false);
+  assert.equal(feature.parent,null);
 });
 
 test('canopy atlas is rasterised at 256px cells with mipmaps and anisotropy',()=>{
