@@ -50,15 +50,17 @@ test('individually fitted architecture kits require the original survey key and 
   ]);
 });
 
-test('the surveyed east wall near the Museum gains full storefront depth and keeps its entrance clear',()=>{
+test('the surveyed block retains its Main Street shop charts and bakes the west wall around its door',()=>{
   const id=2561,{key}=architectureKits.get(id);
-  const positions=[552.72,44.5,-905, 552.72,44.5,-917, 552.72,55,-917, 552.72,55,-905];
+  const east=[552.72,44.5,-905, 552.72,44.5,-917, 552.72,55,-917, 552.72,55,-905];
+  const west=[503,44.5,-917, 503,44.5,-905, 503,55,-905, 503,55,-917];
+  const positions=[...east,...west],faces=[...face,...face.map(i=>i+4)];
   const target={...site,id,key,area:600,base:44.5,top:55,eave:55,
-    door:[552.72,44.6,-911],normal:[1,0],rings:[[[552.72,-905],[552.72,-917],[533,-917],[533,-905],[552.72,-905]]]};
+    door:[503,44.6,-911],normal:[-1,0],rings:[[[552.72,-905],[552.72,-917],[503,-917],[503,-905],[552.72,-905]]]};
   const {batch,sourceNodes,sourceCuts}=buildArchitectureGeometry(source('buildings','Facade and footing'),
-    i=>i?face:positions,indexBuildingSurvey([target]),false);
+    i=>i?faces:positions,indexBuildingSurvey([target]),false);
   assert.deepEqual(sourceNodes,[0]);
-  assert.deepEqual(sourceCuts,{});
+  assert.deepEqual(sourceCuts,{0:[0,1]},'the original shop quad supplies the display and awning readers');
   assert.deepEqual([...batch.kitWallSites],[id]);
   const glass=[];
   for(const {origin,surfaces} of batch.cells.values()) {
@@ -66,7 +68,7 @@ test('the surveyed east wall near the Museum gains full storefront depth and kee
     for(let i=0;i<position.length;i+=3)glass.push(position.slice(i,i+3).map((value,axis)=>value+origin[axis]));
   }
   assert.ok(batch.glazed>=6&&batch.downtownFaces>150);
-  assert.ok(glass.every(([x,y,z])=>x<552.45&&x>552.4&&y>=44.5&&y<=55&&z>=-917&&z<=-905));
+  assert.ok(glass.every(([x,y,z])=>x>503.27&&x<503.32&&y>=44.5&&y<=55&&z>=-917&&z<=-905));
   assert.ok(glass.every(([,y,z])=>y>47.28||Math.abs(z+911)>1.1));
 });
 

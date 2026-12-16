@@ -217,12 +217,11 @@ function hatch(batch,wall,plan,site,far) {
   const authored=plan.kit;
   const kit=authored??(far?undefined:ordinaryArchitectureProfile(site,plan.form));
   const downtown=authored?.relief;
-  const museumElevation=downtown&&isMuseumApproach(center,normal,site);
-  const downtownKey=downtown?authored.id*2+Number(Boolean(museumElevation)):0;
+  const downtownKey=downtown?authored.id:0;
   const downtownUsed=batch.downtownWallFaces.get(downtownKey)??0;
   // New district fits have their own allowance. Their processing order must
   // not claim the previously fitted Crystal Bridges or residential walls.
-  const budgetExceeded=downtown?downtownUsed>(far?1030:museumElevation?1150:1400):
+  const budgetExceeded=downtown?downtownUsed>(far?1030:1400):
     authored?.authoredBlock?batch.blockFaces>(far?5600:9500):
       authored?batch.kitFaces>8200:batch.extraFaces>batch.maximumAdds;
   if(width<(authored?1.85:2.18)||site?.protected||budgetExceeded)return false;
@@ -309,7 +308,7 @@ function hatch(batch,wall,plan,site,far) {
     const head=Math.min(cap-.23,base+story*(storefront?.70:loading?.71:plan.glass));
     const doorFloor=doorOnWall&&y<ey+2.68&&cap>ey-.13&&a<doorRun+doorPad&&b>doorRun-doorPad;
     const thin=far||(!authored&&batch.extraFaces>batch.maximumAdds*.82)||
-      (downtown&&!museumElevation&&downtownUsed+batch.faces-beforeKit>970);
+      (downtown&&downtownUsed+batch.faces-beforeKit>970);
     const addMullion=!thin&&!loading&&(storefront||paneWidth>1.47||vintage);
     const before=batch.faces;
     if(doorFloor||head-sill<(kit?.50:.55)||paneWidth<(kit?.70:.72)||(!kit&&plan.form==='service'&&!loading&&tone>.53)){
@@ -554,20 +553,8 @@ export function hasAuthoredFrontage({x,y,z},normal) {
   return mainStreet||squareBackdrop||squareSide||northeast||market;
 }
 
-function isMuseumApproach(center,normal,site) {
-  // This east-facing survey wall, across SW 2nd from the museum, has its
-  // own fitted storefront envelope. Leave the flanking Main Street charts
-  // and every neighboring protected or special frontage in the archive.
-  return site?.id===2561&&site.key==='w912478085'&&
-    normal.x>.96&&center.x>552.35&&center.z>-917.8&&center.z< -893.9;
-}
-
-function keepAuthoredFrontage(center,normal,site) {
-  return !isMuseumApproach(center,normal,site)&&hasAuthoredFrontage(center,normal);
-}
-
 function keepWall(center,normal,site) {
-  return site?.protected||keepAuthoredFrontage(center,normal,site)||Math.abs(normal.y)>.12;
+  return site?.protected||hasAuthoredFrontage(center,normal)||Math.abs(normal.y)>.12;
 }
 
 /** Replace complete mesh nodes in the deployed tile. No source node is marked
@@ -628,7 +615,7 @@ export function buildArchitectureGeometry(document,accessor,survey,far) {
             if(chart) {
               const matched=survey(chart.center,false,far)??site;
               const variant=matched===site?plan:planFor(matched,chart.center,body,far);
-              if(!far&&(matched?.protected||keepAuthoredFrontage(chart.center,normal,matched))){
+              if(!far&&(matched?.protected||hasAuthoredFrontage(chart.center,normal))){
                 keep(at,2);
                 at+=6;
                 continue;

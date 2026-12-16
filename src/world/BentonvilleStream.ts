@@ -540,7 +540,7 @@ export class BentonvilleStream {
     ]);
     if(signal.aborted||bakedStyle!==this.bakedArtwork)return;
     const meshes=collision?decodeCollision(collision,t.ranges):undefined;
-    const {scene,parser}=await this.gltf.parseAsync(bytes,'');
+    const {scene,parser,animations}=await this.gltf.parseAsync(bytes,'');
     if(signal.aborted||bakedStyle!==this.bakedArtwork){ freeModel(scene); return; }
     const current:Resident={lod,scene,data,colliders:new Map(),bakedStyle};
     let retired:THREE.Group|undefined;
@@ -619,6 +619,14 @@ export class BentonvilleStream {
         const parked=this.parkedTiles.get(current);
         if(parked)this.refreshParkedArtwork(t.id,current,parked);
       }
+      // Archive meshes have fixed tile-local transforms. Parked takeovers and
+      // vegetation LODs edit instance buffers or swap meshes; generated actors
+      // keep their own transforms. Parent/world matrix updates still apply.
+      if(!animations.length)scene.traverse(node=>{
+        if(!(node instanceof THREE.Mesh)||node instanceof THREE.SkinnedMesh||!parser.associations.has(node))return;
+        node.updateMatrix();
+        node.matrixAutoUpdate=false;
+      });
       this.options.root.add(scene);
     }catch(err){
       if(retired)freeModel(retired,scene);
