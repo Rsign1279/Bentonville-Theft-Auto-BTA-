@@ -123,6 +123,34 @@ test('hangar doors are recessed with one or two bays inside the original collisi
   }finally{world.free();}
 });
 
+test('XNA roof profiles are distinct and close their full hangar volumes to aircraft',()=>{
+  const {x,z,surfaceY}=xnaApron,solids=new SolidWorld();
+  buildReplicaAirfieldDetail(solids,x,surfaceY,z);
+  assert.equal(solids.counts.meshes,1,'roof closures are batched into one collider');
+  const world=new RAPIER.World({x:0,y:0,z:0});
+  try{
+    solids.install(world,()=>{});
+    world.step();
+    const roof=(offset,center,depth,fraction)=>{
+      const hit=world.castRay(new RAPIER.Ray({x:x+offset,y:surfaceY+20,z:z+center+depth*fraction},
+        {x:0,y:-1,z:0}),19,true);
+      assert.ok(hit,'each roof panel retains aircraft collision');
+      return 20-hit.timeOfImpact;
+    };
+    const monitor=roof(154,68,25,0);
+    assert.ok(Math.abs(monitor-roof(154,68,25,.10))<.02,'daylight monitor has a raised flat roof');
+    assert.ok(monitor-roof(154,68,25,.18)>1.8,'the roof steps down beside the clerestory');
+    assert.ok(roof(194,72,24,-.05)-roof(194,72,24,.05)>2,'the twin shed has a real roof break');
+    const arch=[-.45,-.30,-.15,0,.20,.40].map(p=>roof(116,-102,22,p));
+    assert.ok(arch[1]-arch[0]>arch[3]-arch[2]&&arch[3]>arch[4]&&arch[4]>arch[5],
+      'the barrel gains height more slowly near its crown and slopes toward both eaves');
+    assert.ok(roof(202,-98,29,.07)-roof(202,-98,29,-.20)>1.7,'the gable has a taller offset ridge');
+    const gable=world.castRay(new RAPIER.Ray({x:x+154-15.5-3,y:surfaceY+10.4,z:z+68},
+      {x:1,y:0,z:0}),4,true);
+    assert.ok(gable&&Math.abs(gable.timeOfImpact-3)<.015,'the raised monitor has a closed side above the old shell');
+  }finally{world.free();}
+});
+
 test('XNA filters distant edge paint and uses the shared night signal for the original fixtures',()=>{
   const apron=buildXnaApron();
   assert.equal(apron.children.length,6);

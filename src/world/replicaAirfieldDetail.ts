@@ -1,6 +1,7 @@
 import {
   BoxGeometry, Color, Euler, Group, InstancedMesh, Matrix4, MeshStandardMaterial, Vector2, Vector3,
 } from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { SolidWorld } from './solidWorld';
 import { xnaReserveStands } from '../entities/aircraftIdentity';
 import type {ParkedAppearance} from './replicaParkedArtwork';
@@ -10,11 +11,15 @@ type Part = {
   width: number; height: number; length: number;
   color: number; yaw?: number;
   slope?: number;
+  shear?: number;
 };
 type AirsideBay = { x: number; z: number; width: number; depth: number; height: number; color: number };
+// Start/end offsets are fractions of building depth. Heights are fractions of rise.
+type RoofSection = readonly [start: number, startRise: number, end: number, endRise: number];
 type HangarStyle = {
-  roof: readonly [number,number]; ridge: number; accent: number; door: number;
-  doors: 1 | 2; skylights: readonly number[];
+  roof: readonly [number,number]; ridge: number; accent: number; door: number; doors: 1 | 2;
+  rise: number; sections: readonly RoofSection[]; skylightSection: number; skylights: readonly number[];
+  sideWindows: readonly (readonly [offset: number, span: number])[];
 };
 
 // Coordinates are relative to the middle of the fictional airfield. The
@@ -27,11 +32,24 @@ export const airsideBuildings: readonly AirsideBay[] = [
 ];
 
 const hangarStyles: readonly HangarStyle[] = [
-  {roof:[0x657a80,0x7b8f93],ridge:0xb2babc,accent:0x476c72,door:0x6b8389,doors:1,skylights:[-.22,.23]},
-  {roof:[0x92897d,0xb0a69a],ridge:0xc0b8a5,accent:0x8f5141,door:0x82796c,doors:2,skylights:[0]},
-  {roof:[0xb2b1a5,0x96998d],ridge:0xd4ccbb,accent:0x965443,door:0x777d74,doors:1,skylights:[-.24,.24]},
-  {roof:[0x879d9b,0x7d9391],ridge:0xbbc6bc,accent:0x52756d,door:0x78948d,doors:1,skylights:[-.30,0,.30]},
-  {roof:[0x8a8f91,0x697478],ridge:0xa4aea8,accent:0x48656b,door:0x6a7b80,doors:2,skylights:[-.22,.23]},
+  // Main maintenance hangar with a raised daylight monitor, then a twin shed.
+  {roof:[0x6f8386,0xa6b1af],ridge:0xa7b7b5,accent:0x36565b,door:0x677c7f,doors:1,rise:3.7,
+    sections:[[-.5,0,-.14,.40],[-.14,1,.14,1],[.14,.40,.5,0]],skylightSection:1,skylights:[-.25,.21],
+    sideWindows:[[-.29,.125],[-.15,.125],[-.01,.125],[.13,.125],[.27,.125]]},
+  {roof:[0x9d8c78,0xbaa994],ridge:0xd5c6b0,accent:0x7e5841,door:0x7c7569,doors:2,rise:3.1,
+    sections:[[-.5,.14,0,1],[0,.14,.5,1]],skylightSection:1,skylights:[.16],
+    sideWindows:[[-.26,.13],[-.11,.13],[.12,.13],[.27,.13]]},
+  {roof:[0x8a9080,0x696f60],ridge:0xbcbaa1,accent:0x77483c,door:0x7e8171,doors:1,rise:2.4,
+    sections:[[-.5,0,-.13,1],[-.13,1,.5,0]],skylightSection:1,skylights:[-.24,.24],
+    sideWindows:[[-.21,.11],[.02,.11],[.25,.11]]},
+  // The north apron retains a compact barrel-roof hangar and a larger gable.
+  {roof:[0x729197,0x7d9a9f],ridge:0xa7bdb9,accent:0x4c6a6c,door:0x6f8888,doors:1,rise:3.7,
+    sections:[[-.5,0,-.37,.52],[-.37,.52,-.20,.86],[-.20,.86,0,1],
+      [0,1,.20,.86],[.20,.86,.37,.52],[.37,.52,.5,0]],skylightSection:3,skylights:[-.29,0,.29],
+    sideWindows:[[-.23,.22],[.19,.24]]},
+  {roof:[0xaaa798,0x7f8580],ridge:0xc3bdac,accent:0x485c5a,door:0x6a7779,doors:2,rise:4.2,
+    sections:[[-.5,0,.07,1],[.07,1,.50,0]],skylightSection:0,skylights:[-.26,.21],
+    sideWindows:[[-.29,.17],[-.09,.17],[.17,.20]]},
 ];
 
 const serviceFleet:readonly (readonly [number,number,number,number,number])[]=[
@@ -119,7 +137,7 @@ function apronWeathering(material:MeshStandardMaterial,x:number,z:number){
 }
 
 function roofSeams(material:MeshStandardMaterial,x:number,level:number,z:number){
-  material.customProgramCacheKey=()=> 'replica-airfield-standing-seam-roof-v2';
+  material.customProgramCacheKey=()=> 'replica-airfield-standing-seam-roof-v3';
   material.onBeforeCompile=shader=>{
     shader.uniforms.airfieldMetalOrigin={value:new Vector3(x,level,z)};
     shader.vertexShader=shader.vertexShader
@@ -137,14 +155,20 @@ function roofSeams(material:MeshStandardMaterial,x:number,level:number,z:number)
           float panel=fract(floor((p.x-91.0)/2.9+.5)*.618+7.71);
           float runoff=sin(p.z*.56)*.047+cos(p.z*.18)*.037;
           diffuseColor.rgb*=.94+.11*panel+runoff-seam*.31;
-        } else if(p.y>7.7 && ((abs(p.x-116.0)<16.0 && abs(p.z+102.0)<11.6) ||
-                   (abs(p.x-202.0)<18.6 && abs(p.z+98.0)<15.2))) {
-          float panelId=floor((p.x+.8)/4.1);
-          float panelTone=fract(panelId*.618 + 3.3);
-          float rib=min(fract((p.x+.8)/4.1),1.0-fract((p.x+.8)/4.1))*4.1;
+        } else if((p.y>8.45 && abs(p.x-154.0)<16.3 && abs(p.z-68.0)<13.1) ||
+          (p.y>7.45 && abs(p.x-194.0)<14.8 && abs(p.z-72.0)<12.6) ||
+          (p.y>5.65 && abs(p.x-165.0)<16.8 && abs(p.z+83.0)<11.6) ||
+          (p.y>7.32 && ((abs(p.x-116.0)<16.3 && abs(p.z+102.0)<11.6) ||
+                        (abs(p.x-202.0)<18.8 && abs(p.z+98.0)<15.1)))) {
+          float profile=step(175.0,p.x);
+          float spacing=mix(2.8,3.55,profile);
+          float cell=(p.x+.8)/spacing;
+          float panelTone=fract(floor(cell)*.618+3.3);
+          float rib=min(fract(cell),1.0-fract(cell))*spacing;
           float pixel=max(.025,fwidth(p.x));
-          float seam=(1.0-smoothstep(.052,.17+pixel*.65,rib))*min(1.0,.25/pixel);
-          diffuseColor.rgb*=.87+.21*panelTone-.22*seam;
+          float seam=(1.0-smoothstep(.065,.21+pixel*.65,rib))*min(1.0,.30/pixel);
+          float runoff=sin(p.z*.68+p.x*.075)*.017+cos(p.z*.32)*.028;
+          diffuseColor.rgb*=.88+.19*panelTone-.25*seam+runoff;
         }`);
   };
 }
@@ -153,13 +177,21 @@ export function buildReplicaAirfieldDetail(solids: SolidWorld, x: number, level:
   const group = new Group();
   group.name = 'XNA arcade terminal and service aprons';
   const structure: Part[] = [], metal: Part[] = [], windows: Part[] = [], surface: Part[] = [], paint: Part[] = [];
+  const roofClosures: Part[] = [];
+  const geometry = new BoxGeometry();
   const trim = 0xb5b4a7, charcoal = 0x424b4b, silver = 0x798b8a;
   const place = (parts: Part[], x: number, y: number, z: number,
     width: number, height: number, length: number, color: number, yaw = 0, slope = 0) =>
     parts.push({x,y,z,width,height,length,color,yaw,slope});
   const rotation=new Euler(0,0,0,'YXZ'), matrix=new Matrix4(), dimensions=new Vector3();
-  const makeTransform=(part:Part) => matrix.makeRotationFromEuler(rotation.set(part.slope??0,part.yaw??0,0))
-    .scale(dimensions.set(part.width,part.height,part.length)).setPosition(x+part.x,level+part.y,z+part.z);
+  const makeTransform=(part:Part, world=true) => {
+    const px=part.x+(world?x:0), py=part.y+(world?level:0), pz=part.z+(world?z:0);
+    // A sheared cladding panel follows the slope without a stepped gable or an extra draw.
+    if(part.shear!==undefined) return matrix.set(
+      part.width,0,0,px, 0,part.height,part.shear,py, 0,0,part.length,pz, 0,0,0,1);
+    return matrix.makeRotationFromEuler(rotation.set(part.slope??0,part.yaw??0,0))
+      .scale(dimensions.set(part.width,part.height,part.length)).setPosition(px,py,pz);
+  };
   const solid = (parts:Part[], px:number, py:number, pz:number, w:number, h:number, d:number, color:number, yaw=0, slope=0) => {
     place(parts,px,py,pz,w,h,d,color,yaw,slope);
     solids.box(makeTransform(parts.at(-1)!));
@@ -188,58 +220,83 @@ export function buildReplicaAirfieldDetail(solids: SolidWorld, x: number, level:
     for(const side of [-1,1]){
       const jamb=bx+side*portalWidth*.5;
       place(structure,jamb+side*wingWidth*.5,height*.5,face-reveal*.5,wingWidth,height,reveal,color);
-      place(metal,jamb+side*.09,doorHeight*.5,face-.10,.17,doorHeight,.34,style.accent);
+      place(metal,jamb+side*.13,doorHeight*.5,face-.07,.29,doorHeight,.40,style.accent);
     }
     if(mullion)place(structure,bx,doorHeight*.5,face-reveal*.5,mullion,doorHeight,reveal,style.accent);
-    place(metal,bx,doorHeight+.07,face+.014,portalWidth+.33,.26,.23,style.accent);
+    place(metal,bx,doorHeight+.16,face+.014,portalWidth+.38,.31,.37,style.accent);
     place(metal,bx,.073,face-.22,portalWidth,.146,.46,silver);
     for(let n=0;n<style.doors;n++){
       const doorX=bx+(n-(style.doors-1)*.5)*(bayWidth+mullion);
       place(metal,doorX,doorHeight*.5,doorZ,bayWidth-.20,doorHeight-.19,.17,style.door);
-      for(const y of [.32,.64]){
-        place(metal,doorX,doorHeight*y,doorZ+.096,bayWidth-.24,.066,.065,style.accent);
+      for(const y of [.34,.63]){
+        place(metal,doorX,doorHeight*y,doorZ+.096,bayWidth-.24,.078,.065,style.accent);
       }
       const leaves=style.doors===2?3:5, leafWidth=bayWidth/leaves;
       for(let leaf=0;leaf<leaves;leaf++){
         const px=doorX+(leaf-(leaves-1)*.5)*leafWidth;
-        place(windows,px,doorHeight*.83,doorZ+.11,leafWidth*.78,.43,.06,0x4a707a);
-        if(leaf>0)place(metal,px-leafWidth*.5,doorHeight*.5,doorZ+.10,.076,doorHeight-.23,.080,charcoal);
+        place(windows,px,doorHeight*.83,doorZ+.128,leafWidth*.75,.48,.064,0x4e6870);
+        if(leaf>0)place(metal,px-leafWidth*.5,doorHeight*.5,doorZ+.13,.13,doorHeight-.23,.080,charcoal);
       }
     }
-    // Upper steel clerestories and rain leaders break up the long sides seen
-    // obliquely from the apron, without protruding into an aircraft route.
+    // The west ends read in the flyover. Give each hangar its own sash rhythm
+    // and a continuous painted steel spandrel below the glazing.
     for(const side of [-1,1]){
       const px=bx+side*(width*.5+.022);
-      place(metal,px,height*.73,bz,.09,.98,depth*.45,style.accent);
-      for(const along of [-.147,0,.147]){
-        place(windows,px+side*.052,height*.73,bz+along*depth,.07,.71,depth*.13,0x53767d);
+      const sill=height*.63, sashHeight=Math.min(1.44,height*.19);
+      const [first,firstSpan]=style.sideWindows[0], [last,lastSpan]=style.sideWindows.at(-1)!;
+      const start=first-firstSpan*.5, end=last+lastSpan*.5;
+      place(metal,px,sill+sashHeight*.43,bz+(start+end)*depth*.5,.105,sashHeight+.17,
+        (end-start)*depth+.27,style.accent);
+      for(const [index,[offset,span]] of style.sideWindows.entries()){
+        place(windows,px+side*.068,sill+sashHeight*.53,bz+offset*depth,.063,sashHeight-.21,span*depth,
+          index%2===0?0x4f747c:0x618186);
       }
-      place(metal,bx+side*width*.50,height*.49,back+.43,.16,height*.95,.19,style.accent);
+      place(metal,px,height*.49,back+.43,.19,height*.95,.21,style.accent);
     }
-    place(metal,bx-width*.29,1.12,back-.045,1.08,2.24,.11,style.door);
+    place(metal,bx-width*.29,1.12,back-.056,1.16,2.24,.16,style.door);
   };
 
-  const hangarRoof=(bay:AirsideBay,style:HangarStyle,roofY:number,rise:number,
-    centerOffset:number,widthAllowance:number,span:number,thickness:number)=>{
+  const hangarRoof=(bay:AirsideBay,style:HangarStyle,eave:number)=>{
     const {x:bx,z:bz,width,depth,height,color}=bay;
-    const slope=Math.atan(rise/(depth*.5));
-    for(const [i,side] of [-1,1].entries()){
-      const angle=side*slope, pz=bz+side*centerOffset;
-      solid(metal,bx,roofY,pz,width+widthAllowance,thickness,span,style.roof[i],0,angle);
-      place(metal,bx,height+.12,bz+side*(depth*.5+.12),width+.42,.20,.23,style.accent);
-      for(const offset of style.skylights){
-        // Broad insulated daylight strips and visible metal edge caps.
-        const px=bx+offset*width, glazingWidth=style.doors===2?2.3:1.65;
-        place(metal,px,roofY+thickness*.5+.09,pz,glazingWidth+.33,.18,span*.73,style.ridge,0,angle);
-        place(windows,px,roofY+thickness*.5+.20,pz,glazingWidth,.09,span*.67,0x56737d,0,angle);
+    const thickness=.28, panelWidth=width+1.28;
+    for(const [index,[start,startRise,end,endRise]] of style.sections.entries()){
+      const a=eave+startRise*style.rise, b=eave+endRise*style.rise;
+      const length=(end-start)*depth, fall=b-a;
+      const angle=-Math.atan2(fall,length), span=Math.hypot(length,fall);
+      const roofY=(a+b)*.5, pz=bz+(start+end)*depth*.5;
+      solid(metal,bx,roofY,pz,panelWidth,thickness,span+.055,style.roof[index%2],0,angle);
+      for(const side of [-1,1]){
+        const wallHeight=Math.max(a,b)-height+.17;
+        const closure={x:bx+side*(width*.5-.13),y:roofY-.055-wallHeight*.5,z:pz,
+          width:.26,height:wallHeight,length,color,shear:fall};
+        structure.push(closure);
+        roofClosures.push(closure);
+      }
+      if(index===style.skylightSection){
+        for(const offset of style.skylights){
+          const px=bx+offset*width, glazingWidth=style.doors===2?2.45:1.94;
+          place(metal,px,roofY+.20,pz,glazingWidth+.32,.19,span*.73,style.ridge,0,angle);
+          place(windows,px,roofY+.322,pz,glazingWidth,.09,span*.67,0x537580,0,angle);
+        }
+      }
+      const previous=style.sections[index-1];
+      if(!previous)continue;
+      const wallRise=Math.abs(startRise-previous[3])*style.rise;
+      if(wallRise===0)continue;
+      const stepZ=bz+start*depth;
+      const midY=a+(previous[3]-startRise)*style.rise*.5;
+      solid(structure,bx,midY,stepZ,width,wallRise,.24,style.accent);
+      const front=previous[3]>startRise?1:-1;
+      for(const side of [-1,1]){
+        place(windows,bx+side*width*.23,midY,stepZ+front*.144,width*.43,wallRise*.69,.07,
+          side===-1?0x71939a:0x5f7f87);
       }
     }
-    place(metal,bx,roofY+rise*.5+.12,bz,width+widthAllowance-.07,.18,.46,style.accent);
-    // Narrow gable bands close the ends under the unchanged roof colliders.
-    for(const side of [-1,1]){
-      const px=bx+side*(width*.5-.15);
-      place(structure,px,(height+roofY)*.5,bz,.31,roofY-height+.04,depth*.50+.25,color);
-      place(structure,px,roofY+rise*.14,bz,.31,rise*.31,depth*.22,color);
+    for(const [side,eaveRise] of [[-1,style.sections[0][1]],[1,style.sections.at(-1)![3]]]){
+      const edgeHeight=eave+eaveRise*style.rise, face=bz+side*depth*.5;
+      const fill=edgeHeight-height;
+      if(fill>.32)solid(structure,bx,height+fill*.5,face-side*.10,width,fill,.20,color);
+      place(metal,bx,edgeHeight-.135,face+side*.081,panelWidth,.34,.27,style.accent);
     }
   };
 
@@ -248,9 +305,9 @@ export function buildReplicaAirfieldDetail(solids: SolidWorld, x: number, level:
     const roof = height + .32;
     solids.boxAt(x + bx, level + roof * .5, z + bz, width, roof, depth);
     if(i>0){
-      const rise=i===2?1.24:1.58, style=hangarStyles[i-1];
+      const style=hangarStyles[i-1];
       hangarShell(bay,style);
-      hangarRoof(bay,style,roof+rise*.5,rise,depth*.25+.03,.55,Math.hypot(depth*.5+.34,rise),.25);
+      hangarRoof(bay,style,height+.15);
       continue;
     }
     place(structure,bx,height*.5,bz,width,height,depth,color);
@@ -406,7 +463,7 @@ export function buildReplicaAirfieldDetail(solids: SolidWorld, x: number, level:
     const style=hangarStyles[3+index];
     solids.boxAt(x+px,level+height*.5,z+pz,width,height,depth);
     hangarShell(bay,style);
-    hangarRoof(bay,style,8.10,1.65,depth*.25,.85,Math.hypot(depth*.5,1.65)+.32,.20);
+    hangarRoof(bay,style,height);
   }
   for(const [gateX,gateZ] of [[97,-73],[136,-73],[174,-69],[218,-68]]){
     const length=gateX===218?9:12;
@@ -466,7 +523,15 @@ export function buildReplicaAirfieldDetail(solids: SolidWorld, x: number, level:
     for(const py of [.31,1.20,2.21])run(metal,ax,az,bx,bz,.055,py,0x75817d,.058);
   }
 
-  const geometry = new BoxGeometry();
+  // Close the gable ends in aircraft collision with one static Rapier mesh.
+  const closurePieces=roofClosures.map(part=>geometry.clone().applyMatrix4(makeTransform(part,false)));
+  const closureGeometry=mergeGeometries(closurePieces);
+  if(closureGeometry){
+    solids.terrainGeometry(closureGeometry,matrix.makeTranslation(x,level,z),false);
+    closureGeometry.dispose();
+  }
+  for(const piece of closurePieces)piece.dispose();
+
   const color = new Color();
   const batch = (label: string, parts: readonly Part[], roughness: number, metalness: number, depth = 0) => {
     if (!parts.length) return;
