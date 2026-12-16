@@ -322,6 +322,7 @@ test('8th Street stone relief uses the existing survey mesh with no texture read
   assert.equal(pavement.material.map,null);
   assert.equal(pavement.material.normalMap,null);
   assert.match(shader.fragmentShader,/float edgeChip=stoneGrain/);
+  assert.match(shader.fragmentShader,/float offcut=/);
   assert.match(shader.fragmentShader,/dFdx\(stoneRelief\)/);
   assert.doesNotMatch(shader.fragmentShader,/texture2D\(/);
   pavement.material.dispose();
@@ -401,6 +402,7 @@ test('mid-block façade batches retain survey faces and leave registered storefr
   const sources=[{mesh:wall,finish:'metal'}];
   const clear=buildReplicaCorridorFacades(scene,sources,[]);
   const frames=clear.getObjectByName('Modulated glass on 8th Street');
+  assert.ok(frames.material.transparent&&frames.material.depthWrite,'the transparent pane contributes the outer depth');
   const transform=new Matrix4(), center=new Vector3();
   frames.getMatrixAt(0,transform);
   center.setFromMatrixPosition(transform);

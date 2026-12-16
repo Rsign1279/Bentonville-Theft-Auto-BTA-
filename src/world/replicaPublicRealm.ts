@@ -259,7 +259,7 @@ export function replicaPublicRealm(nav: Navigation, realm: Realm, focus: Point, 
 export function replicaPublicRealmMesh(geometry:BufferGeometry) {
   const material=new MeshStandardMaterial({vertexColors:true,roughness:.87,
     polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
-  material.customProgramCacheKey=()=> 'replica-jointed-public-walk-dressed-stone';
+  material.customProgramCacheKey=()=> 'replica-jointed-public-walk-cut-sandstone';
   material.onBeforeCompile=shader=>{
     shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
       attribute float groundStyle;
@@ -296,32 +296,35 @@ export function replicaPublicRealmMesh(geometry:BufferGeometry) {
         float width=clamp(fwidth(walkCourse)*.72,.010,.13);
         float walkJoint=(1.0-smoothstep(.009,.018+width,walkEdge))*(1.0-smoothstep(.08,.14,width));
         if (vGroundStyle>.5&&vGroundStyle<1.5) {
-          // Short runs of sandstone keep a staggered bond and varied beds.
-          vec2 courseSize=vec2(.58,.38);
+          // Break up the long mortar runs with staggered stone and offcuts.
+          vec2 courseSize=vec2(.79,.43);
           float row=floor(vPublicWalk.y/courseSize.y);
           float bond=publicGrain(vec2(row,55.));
-          courseSize.x*=mix(.87,1.13,bond);
+          courseSize.x*=mix(.80,1.19,bond);
           vec2 stoneCourse=vPublicWalk/courseSize;
-          stoneCourse.x+=mod(row,2.0)*.5+(bond-.5)*.24;
-          vec2 edgeDistance=min(fract(stoneCourse),1.-fract(stoneCourse))*courseSize;
+          stoneCourse.x+=mod(row,2.0)*.5+(bond-.5)*.38;
+          vec2 stoneLocal=fract(stoneCourse);
+          vec2 edgeDistance=min(stoneLocal,1.-stoneLocal)*courseSize;
+          float stone=publicGrain(floor(stoneCourse)+vec2(6.1,3.2));
+          float offcut=abs(stoneLocal.x-(.36+.23*bond))*courseSize.x;
+          float faceEdge=min(min(edgeDistance.x,edgeDistance.y),mix(1.,offcut,step(.80,stone)));
           // Source-space derivatives ignore the stagger jump at a course edge.
           vec2 footprint=fwidth(vPublicWalk);
           float seamAA=clamp(max(footprint.x,footprint.y),.004,.075);
           float edgeChip=stoneGrain(vPublicWorld*18.+vec2(4.3,6.1));
-          float mortar=.009+.008*smoothstep(.51,.94,edgeChip);
-          float paverFace=smoothstep(mortar,mortar+seamAA,min(edgeDistance.x,edgeDistance.y));
+          float mortar=.006+.006*smoothstep(.51,.94,edgeChip);
+          float paverFace=smoothstep(mortar,mortar+seamAA,faceEdge);
           float stable=1.0-smoothstep(.060,.28,max(footprint.x,footprint.y));
-          float stone=publicGrain(floor(stoneCourse)+vec2(6.1,3.2));
           float grain=stoneGrain(vPublicWorld*vec2(38.,49.));
           float patina=stoneGrain(vPublicWorld*vec2(.71,1.04)+vec2(stone*3.1,2.7));
           float strata=stoneGrain(mat2(.97,.24,-.24,.97)*vPublicWorld*vec2(8.,31.));
           float aggregate=.66*grain+.34*strata;
           float fleck=smoothstep(.65,.91,aggregate);
-          vec3 tone=mix(vec3(.76,.80,.84),vec3(1.22,1.13,1.01),.76*stone+.24*patina);
+          vec3 tone=mix(vec3(.83,.86,.88),vec3(1.17,1.10,1.03),.58*stone+.42*patina);
           vec3 face=tone*(.93+.14*wear+.14*patina+(.26*(aggregate-.5)+.11*fleck)*detail);
-          vec3 jointTone=mix(vec3(.59,.60,.59),vec3(.79,.75,.68),edgeChip);
+          vec3 jointTone=mix(vec3(.68,.68,.67),vec3(.83,.79,.73),edgeChip);
           diffuseColor.rgb*=mix(vec3(.96+.095*wear),mix(jointTone,face,paverFace),stable);
-          stoneRelief=(.0042*paverFace+.0020*aggregate)*detail;
+          stoneRelief=(.0031*paverFace+.0020*aggregate)*detail;
         }else if(vGroundStyle<2.5){
           float panel=publicGrain(vec2(floor(walkCourse),floor(vPublicWalk.y/1.15)));
           float finish=stoneGrain(vPublicWorld*vec2(25.,51.));

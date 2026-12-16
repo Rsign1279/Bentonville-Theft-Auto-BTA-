@@ -460,22 +460,30 @@ export class ResidentialFronts {
       const x=from+.13+i*.26,edge=depth-.19*Math.max(0,1-(x-from)/.32,1-(to-x)/.32);
       this.block(wall,x-.12,x+.12,soil-.07,soil+.10,edge-.08,edge+.045,[0x8c7f68,0xa1947b,0x766b56][i%3]);
     }
-    const clusters=Math.max(2,Math.ceil((to-from)/.55));
+    const clusters=Math.max(2,Math.ceil((to-from)/.62));
     for(let i=0;i<clusters;i++){
       const roll=lookHash(id*31+i,51);
-      const u=from+(to-from)*(i+.49)/clusters,d=.38+(roll%11)*.052;
-      const radius=.17+(roll%5)*.026,plant=.24+(roll%13)*.025;
-      const bloom=[0xded5af,0xe5ba72,0xb28ba0][roll%3];
-      for(let blade=0;blade<7;blade++){
+      const u=from+(to-from)*(i+.49)/clusters,d=.44+(roll%9)*.046;
+      const radius=Math.min(.31,(to-from)/(clusters*2)),plant=.32+(roll%13)*.027;
+      const bloom=[0xe0d5b5,0xe8c284,0xba91a1][roll%3];
+      for(let blade=0;blade<9;blade++){
         const theta=blade*2.39996+roll%31/10;
         const cx=Math.cos(theta),cz=Math.sin(theta);
-        const head: [number,number,number]=[u+radius*cx,soil+plant*(.68+blade%3*.14),d+radius*cz];
+        const reach=radius*(.72+blade%4*.09);
+        const head: [number,number,number]=[u+reach*cx,soil+plant*(.66+blade%3*.16),d+reach*cz];
         const base: [number,number,number]=[u,soil,d];
-        this.face(wall,[base,[head[0]-.041*cz,head[1]-.058,head[2]+.041*cx],head,
-          [head[0]+.041*cz,head[1]-.058,head[2]-.041*cx]],4,[0x425e32,0x607941,0x75854b][blade%3]);
-        if(blade%3===0){
-          this.face(wall,[[head[0]-.049,head[1],head[2]],[head[0],head[1]-.031,head[2]+.044],
-            [head[0]+.054,head[1]+.028,head[2]],[head[0],head[1]+.048,head[2]-.025]],0,bloom);
+        const shoulder: [number,number,number]=[u+reach*cx*.6,head[1]-.066,d+reach*cz*.6];
+        const midrib: [number,number,number]=[shoulder[0],shoulder[1]+.035,shoulder[2]];
+        const width=.048+blade%3*.014;
+        this.face(wall,[base,[shoulder[0]-width*cz,shoulder[1],shoulder[2]+width*cx],head,midrib],
+          0,[0x355b35,0x48713b,0x668549][blade%3]);
+        this.face(wall,[base,midrib,head,[shoulder[0]+width*cz,shoulder[1],shoulder[2]-width*cx]],
+          0,[0x507348,0x628745,0x749150][blade%3]);
+        if(blade%3===0&&i%3!==1){
+          for(let floret=0;floret<3;floret++){
+            const x=head[0]+(floret-1)*.042,z=head[2]+(floret===1?.034:-.013),y=head[1]+.025;
+            this.face(wall,[[x-.038,y,z],[x,y-.022,z+.04],[x+.040,y+.013,z],[x,y+.039,z-.026]],0,bloom);
+          }
         }
       }
     }
@@ -505,8 +513,15 @@ export class ResidentialFronts {
     // Warm porch lamp beside the door on the open side.
     const lampSide=garage&&garage.left>door.right?-1:1;
     const lampU=lampSide>0?door.right+.34:door.left-.34;
-    this.block(wall,lampU-.08,lampU+.08,ground+1.72,ground+2.08,faceDepth+.01,faceDepth+.15,0xf1d595);
+    this.block(wall,lampU-.08,lampU+.08,ground+1.72,ground+2.08,faceDepth+.01,faceDepth+.15,cottage?0xd9be82:0xf1d595);
     this.block(wall,lampU-.1,lampU+.1,ground+2.08,ground+2.13,faceDepth+.01,faceDepth+.17,0x2c2a28);
+    if(cottage){
+      const metal=0x403b30;
+      this.block(wall,lampU-.09,lampU+.09,ground+1.68,ground+1.74,faceDepth+.01,faceDepth+.17,metal);
+      for(const u of [lampU-.056,lampU+.056]){
+        this.block(wall,u-.012,u+.012,ground+1.73,ground+2.08,faceDepth+.141,faceDepth+.171,metal);
+      }
+    }
     const taken:[number,number][]=[[door.left-1.5,door.right+1.5]];
     if(garage)taken.push([garage.left-.5,garage.right+(garage.left>door.right?2.1:.5)]);
     const runs:[number,number][]=[];
@@ -634,15 +649,20 @@ export class ResidentialFronts {
     this.pane(wall,right-.052,right-.015,bottom+.024,top-.024,.061,0,0x736e66);
     this.pane(wall,left+.046,right-.046,top-.075,top-.027,.059,0,0x8e887b);
     const width=right-left;
+    const picture=!!style.cottage&&width>=1.8;
     const mullions=width>1.42||style.windows==='craftsman'?2:style.windows==='sash'?0:1;
     const base=style.windows==='craftsman'?top-.44:bottom+.045;
     for(let i=1;i<=mullions;i++){
-      const x=left+(right-left)*i/(mullions+1);
-      this.pane(wall,x-.018,x+.018,base,top-.03,.073,0,style.trim);
+      const x=left+width*(picture?(i===1?.21:.79):i/(mullions+1));
+      const bar=picture?.024:.018;
+      this.pane(wall,x-bar,x+bar,base,top-.03,.073,0,style.trim);
     }
     if(style.windows!=='ribbon'){
       const y=style.windows==='craftsman'?top-.44:bottom+(top-bottom)*.48;
-      this.pane(wall,left+.035,right-.035,y-.015,y+.015,.074,0,style.trim);
+      if(picture){
+        this.pane(wall,left+.035,left+width*.21,y-.015,y+.015,.074,0,style.trim);
+        this.pane(wall,right-width*.21,right-.035,y-.015,y+.015,.074,0,style.trim);
+      }else this.pane(wall,left+.035,right-.035,y-.015,y+.015,.074,0,style.trim);
     }
     if(style.shutters&&!tight&&left>.28&&right<wall.length-.28){
       for(const [a,b] of [[left-.24,left-.065],[right+.065,right+.24]]){

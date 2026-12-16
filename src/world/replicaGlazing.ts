@@ -27,7 +27,7 @@ export function patchReplicaPaneOptics<T extends MeshBasicMaterial | MeshStandar
 ) {
   const showDisplay=finish==='display';
   const retailCoating=finish==='retail';
-  material.customProgramCacheKey=()=>`replica-${finish}-glass-${retailCoating?'v16':'v15'}`;
+  material.customProgramCacheKey=()=>`replica-${finish}-glass-${finish==='inset'?'v15':'v17'}`;
   material.onBeforeCompile=shader=>{
     const varyings=`varying vec2 replicaPaneUV;
       varying vec3 replicaWindowWorld;
@@ -61,15 +61,12 @@ export function patchReplicaPaneOptics<T extends MeshBasicMaterial | MeshStandar
         float paneDistance=length(cameraPosition-replicaWindowWorld);
         float border=min(min(replicaPaneUV.x,1.0-replicaPaneUV.x),min(replicaPaneUV.y,1.0-replicaPaneUV.y));
         float reflection=.29+.65*graze;
-        float lowerPane=min(replicaPaneUV.y,1.0-replicaPaneUV.y);
         float gasket=1.0-smoothstep(.012,.030+fwidth(border),border);
         ${showDisplay?`
-          // Face on, leave the display clear. At oblique angles reflected sky
-          // and trees take over. The slightly darker edge reads as thick glass.
+          // The rubber seat hides the reflection at the frame. The sky and
+          // stock still meet through the clear glass at the center of the bay.
           float displayFresnel=pow(clamp(1.0-face,0.0,1.0),5.0);
-          diffuseColor.a=mix(.10,.44,displayFresnel)*mix(.92,1.08,choice)+.022*(1.0-smoothstep(.0,.032,border));
-          float reflectedSill=1.0-smoothstep(.025,.14,lowerPane);
-          diffuseColor.a+=.039*reflectedSill*graze;
+          diffuseColor.a=mix(.10,.39,displayFresnel)*mix(.92,1.08,choice)*(1.0-.42*gasket);
           diffuseColor.a*=1.0-.35*replicaJoineryNight;`
           :`
           vec2 room=replicaPaneUV-clamp(vec2(dot(view,replicaWindowSide),view.y)*.15/face,vec2(-.28),vec2(.28));
@@ -98,12 +95,11 @@ export function patchReplicaPaneOptics<T extends MeshBasicMaterial | MeshStandar
           float leafTint=mix(.89,1.1,choice);
           vec3 coating=${retailCoating?'mix(vec3(.97,.97,.93),sqrt(max(diffuseColor.rgb,vec3(0.0)))*1.16,.58)':'vec3(.76,.95,1.12)'};
           ${retailCoating?`mirror=mix(vec3(dot(mirror,vec3(.2126,.7152,.0722))),mirror,.35);
-            diffuseColor.a=mix(.16,.57,graze)+.12*gasket;`:''}
+            diffuseColor.a=mix(.16,.51,graze)*(1.0-.28*gasket);`:''}
           vec3 roomGlass=mix(interior,mirror*leafTint,${retailCoating?'min(.58,reflection)':'reflection'});
           diffuseColor.rgb=roomGlass*coating*frameShadow*(1.0-.48*gasket);`}`);
     if(showDisplay)shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
-      outgoingLight=mix(mirror*.76,outgoingLight,.15);
-      outgoingLight*=1.0-.28*gasket;
+      outgoingLight=mix(mirror*.70,outgoingLight,.15)*(1.0-.32*gasket);
       #include <opaque_fragment>`);
   };
   return material;

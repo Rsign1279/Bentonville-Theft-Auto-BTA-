@@ -602,7 +602,7 @@ function flightPavement(kind:'asphalt'|'concrete'){
 }
 
 function patchGroundMaterial(material:MeshStandardMaterial,kind:ReplicaGroundKind,profile:()=>GroundProfile,tier:Uniform,wet:Uniform,
-  keepBaseMap:boolean,surface?:AerialSurface,trafficSurface?:TrafficSurface){
+  keepBaseMap:boolean,surface?:AerialSurface,trafficSurface?:TrafficSurface,commercialSlabs=false){
   const paving=kind==='asphalt'||kind==='concrete'||kind==='curb';
   const mean=baseRoughness[kind].toFixed(2);
   material.roughness=baseRoughness[kind];
@@ -612,7 +612,7 @@ function patchGroundMaterial(material:MeshStandardMaterial,kind:ReplicaGroundKin
   material.customProgramCacheKey=()=>{
     const {software,photo}=profile();
     const version=kind==='terrain'&&!software?7:4;
-    const rich=!software&&kind!=='terrain'&&kind!=='paint'?kind==='asphalt'?':aggregate15':kind==='concrete'?':concrete15':':material11':'';
+    const rich=!software&&kind!=='terrain'&&kind!=='paint'?kind==='asphalt'?':aggregate15':kind==='concrete'?':concrete16':':material11':'';
     const traffic=!software&&trafficSurface?.finish?':traffic':'';
     return `replica-ground-v${version}:${kind}:${software?'lite':'pbr'}:${keepBaseMap?'baked':'projected'}:surface-detail:${photo?.detail?'pbr-photo':photo?'photo':'procedural'}:${!software&&surface?'mask':'plain'}${rich}${traffic}`;
   };
@@ -628,6 +628,7 @@ function patchGroundMaterial(material:MeshStandardMaterial,kind:ReplicaGroundKin
     shader.uniforms.replicaGroundTexture={value:detail};
     shader.uniforms.replicaGroundTier=tier;
     shader.uniforms.replicaGroundWet=wet;
+    if(!software&&kind==='concrete')shader.uniforms.replicaCommercialSlabs={value:commercialSlabs};
     if(photo) shader.uniforms.replicaGroundAlbedo={value:photo.albedo};
     if(photo?.detail) shader.uniforms.replicaGroundPhotoPBR={value:photo.detail};
     shader.vertexShader=shader.vertexShader
@@ -644,6 +645,14 @@ function patchGroundMaterial(material:MeshStandardMaterial,kind:ReplicaGroundKin
       // their coverage over a pixel in metres instead of stretching the cut.
       vec2 slabSize=vec2(1.88,1.47);
       vec2 panel=replicaGroundPoint/slabSize+vec2(.48,.51);
+      if(replicaCommercialSlabs){
+        // Offset the pours from one course to the next. Use world-space
+        // dimensions so joints continue across adjacent surveyed meshes.
+        float course=replicaGroundPoint.y/1.89+.36;
+        float pour=coverHash(vec2(floor(course),23.7));
+        slabSize=vec2(2.38+.74*pour,1.89);
+        panel=vec2(replicaGroundPoint.x/slabSize.x+pour*.72,course);
+      }
       vec2 jointDist=(fract(panel+.5)-.5)*slabSize;
       vec2 pixel=min(fwidth(replicaGroundPoint),vec2(.28))*.5+vec2(.002);
       vec2 cut=clamp((min(jointDist+pixel,vec2(.019))-max(jointDist-pixel,vec2(-.019)))/(2.*pixel),0.,1.);
@@ -654,10 +663,16 @@ function patchGroundMaterial(material:MeshStandardMaterial,kind:ReplicaGroundKin
       float shoulder=1.-smoothstep(.022,.060,min(inset.x,inset.y));
       float sealer=coverNoise(replicaGroundPoint*.83);
       float cure=coverNoise(replicaGroundPoint*.31);
-      float panelTone=coverHash(floor(panel+.5));
+      float panelTone=coverHash(floor(panel+(replicaCommercialSlabs?0.:.5)));
       float stain=coverNoise(mat2(.77,.64,-.64,.77)*replicaGroundPoint*vec2(.79,1.69));
-      vec3 slabTint=mix(vec3(.81,.84,.865),vec3(1.19,1.145,1.065),cure*.36+panelTone*.64);
-      slabTint *= 1.-.50*joint-.085*shoulder*sealer-.16*smoothstep(.65,.94,stain);
+      vec3 slabTint;
+      if(replicaCommercialSlabs){
+        slabTint=mix(vec3(.88,.90,.93),vec3(1.12,1.10,1.07),cure*.66+panelTone*.34);
+        slabTint *= 1.-joint*mix(.22,.40,panelTone)-.045*shoulder*sealer-.15*smoothstep(.55,.88,stain);
+      }else{
+        slabTint=mix(vec3(.81,.84,.865),vec3(1.19,1.145,1.065),cure*.36+panelTone*.64);
+        slabTint *= 1.-.50*joint-.085*shoulder*sealer-.16*smoothstep(.65,.94,stain);
+      }
       diffuseColor.rgb *= mix(vec3(1.),slabTint,replicaMicro*streetView);`):'';
     const turfBlades=!software&&(kind==='terrain'||kind==='grass')? `
       if (replicaGroundTier >= 2.0 && replicaGroundDepth < 28.0) {
@@ -719,6 +734,7 @@ function patchGroundMaterial(material:MeshStandardMaterial,kind:ReplicaGroundKin
         ${traffic?'uniform sampler2D replicaTrafficFinish; uniform vec4 replicaTrafficProjection;':''}
         uniform float replicaGroundTier;
         uniform float replicaGroundWet;
+        ${!software&&kind==='concrete'?'uniform bool replicaCommercialSlabs;':''}
         varying vec3 vReplicaGroundWorld;
         ${footprint?surfaceUniforms:''}
         ${!software&&(kind==='terrain'||pavementGrain)?landCoverFunctions:''}`)
@@ -978,6 +994,7 @@ export class ReplicaGroundMaterials {
     const oldGeometries=new Set<BufferGeometry>(),oldMaterials=new Set<Material>();
     const groups=new Map<string,{kind:ReplicaGroundKind;meshes:GroundMesh[]}>();
     const individual:{mesh:GroundMesh;kind:ReplicaGroundKind}[]=[];
+    const commercialSlabs=tileId==='0_-1'||tileId==='1_0';
     const center=new Vector3();
     scene.updateMatrixWorld(true);
     scene.traverse(node=>{
@@ -1009,7 +1026,8 @@ export class ReplicaGroundMaterials {
       // Independent map handles keep the scenery batcher from replacing these projected materials.
       material.map=this.profile(kind).detail.clone();
       if(kind==='asphalt')traffic?.materials.push(material);
-      patchGroundMaterial(material,kind,()=>this.profile(kind),this.tier,this.wet,false,undefined,kind==='asphalt'?traffic:undefined);
+      patchGroundMaterial(material,kind,()=>this.profile(kind),this.tier,this.wet,false,undefined,
+        kind==='asphalt'?traffic:undefined,commercialSlabs);
       materials.add(material);
       material.name=`Replica ${kind}`;
       const batch=new Mesh(geometry,material);
@@ -1035,7 +1053,8 @@ export class ReplicaGroundMaterials {
       const surface=kind==='terrain'&&source.map?terrainSurface(mesh,m,true):undefined;
       if(surface)surfaces.push(surface);
       if(kind==='asphalt')traffic?.materials.push(m);
-      patchGroundMaterial(m,kind,()=>this.profile(kind),this.tier,this.wet,keepBase&&!!source.map,surface,kind==='asphalt'?traffic:undefined);
+      patchGroundMaterial(m,kind,()=>this.profile(kind),this.tier,this.wet,keepBase&&!!source.map,surface,
+        kind==='asphalt'?traffic:undefined,commercialSlabs);
       materials.add(m);
       mesh.material=m;
       mesh.receiveShadow ||= !this.software && kind!=='paint';

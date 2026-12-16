@@ -225,6 +225,35 @@ test('street-level concrete integrates its saw cuts in world metres and preserve
   app.dispose();
 });
 
+test('staggered commercial pours change only detailed Square and 8th Street concrete',()=>{
+  const app=new ReplicaGroundMaterials(true);
+  const tiles=['0_-1','1_0','-1_-1'].map(id=>{
+    const walk=primitive('paving','Walk and sidewalk'),scene=new Group().add(walk);
+    app.prepare(scene,'near',undefined,id);
+    return {scene,walk};
+  });
+  const read=()=>tiles.map(({walk})=>{
+    const {fragmentShader,uniforms}=shaderFor(walk);
+    return {key:walk.material.customProgramCacheKey(),source:fragmentShader,commercial:uniforms.replicaCommercialSlabs?.value};
+  });
+  const compact=read();
+  assert.deepEqual(compact[0],compact[1]);
+  assert.deepEqual(compact[0],compact[2]);
+  assert.equal(compact[0].commercial,undefined);
+  app.setSoftwareProfile(false,tiles.map(({scene})=>scene));
+  const [square,eighth,driveway]=read();
+  assert.deepEqual(square,eighth);
+  assert.equal(square.key,driveway.key,'detailed slab styles share one compiled program');
+  assert.equal(square.source,driveway.source);
+  assert.equal(square.commercial,true);
+  assert.equal(driveway.commercial,false);
+  assert.match(square.source,/float pour=coverHash\(vec2\(floor\(course\),23\.7\)\)/);
+  assert.match(driveway.source,/slabSize=vec2\(1\.88,1\.47\)/);
+  app.setSoftwareProfile(true,tiles.map(({scene})=>scene));
+  assert.deepEqual(read(),compact);
+  app.dispose();
+});
+
 test('resident and future terrain follow repeated settings changes without rebuilding their meshes',()=>{
   const app=new ReplicaGroundMaterials(true),tile=new Group(),far=new Group();
   const road=primitive('paving','Street pavement');
