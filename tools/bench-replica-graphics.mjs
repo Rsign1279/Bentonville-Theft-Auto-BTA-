@@ -4,21 +4,23 @@ export function installDriveGraphicsProbe(){
   const gl=WebGL2RenderingContext.prototype;
   const shaders=new WeakMap(), programs=new WeakMap(), contexts=new WeakMap();
   const buffers=new WeakMap(), instanceBuffers=new WeakSet(), framebuffers=new WeakMap();
+  const matrixBufferIds=new Set();
   let nextId=1, events, begin;
+  const attributes=()=>({matrices:new Map(),divisors:new Set(),indices:null});
 
   function state(context){
     let current=contexts.get(context);
     if(!current){
-      current={bindings:new Map(),defaultPointers:new Map(),pointers:new WeakMap(),vao:null,program:null,target:0};
+      current={bindings:new Map(),defaultAttributes:attributes(),attributes:new WeakMap(),vao:null,program:null,target:0};
       contexts.set(context,current);
     }
     return current;
   }
   function lanes(current){
-    if(!current.vao)return current.defaultPointers;
-    let pointers=current.pointers.get(current.vao);
-    if(!pointers){pointers=new Map();current.pointers.set(current.vao,pointers);}
-    return pointers;
+    if(!current.vao)return current.defaultAttributes;
+    let bound=current.attributes.get(current.vao);
+    if(!bound){bound=attributes();current.attributes.set(current.vao,bound);}
+    return bound;
   }
   function listen(name,callback){
     const forward=gl[name];
@@ -29,6 +31,11 @@ export function installDriveGraphicsProbe(){
     };
   }
   const log=fields=>events?.push({at:performance.now(),...fields});
+  function markMatrix(buffer){
+    instanceBuffers.add(buffer);
+    const id=buffers.get(buffer)?.id;
+    if(id!==undefined)matrixBufferIds.add(id);
+  }
 
   listen('shaderSource',(_,[shader,source])=>{
     const label=source.match(/^#define SHADER_NAME (.*)$/m)?.[1].trim()||'unnamed';
@@ -52,23 +59,29 @@ export function installDriveGraphicsProbe(){
   listen('bindVertexArray',(context,[vao])=>{state(context).vao=vao;});
   listen('bindBuffer',(context,[target,buffer])=>{
     if(target!==context.ELEMENT_ARRAY_BUFFER){state(context).bindings.set(target,buffer);return;}
-    const current=state(context);
-    lanes(current).set(-1,buffer);
+    lanes(state(context)).indices=buffer;
   });
   listen('vertexAttribPointer',(context,[location,size,type,,stride])=>{
-    const current=state(context),pointers=lanes(current);
+    const current=state(context),{matrices,divisors}=lanes(current);
     // Three binds each vec4 column of an instanced mat4 with this stride.
-    if(size===4&&type===context.FLOAT&&stride===64)pointers.set(location,current.bindings.get(context.ARRAY_BUFFER));
-    else pointers.delete(location);
+    const buffer=size===4&&type===context.FLOAT&&stride===64&&current.bindings.get(context.ARRAY_BUFFER);
+    if(buffer){
+      matrices.set(location,buffer);
+      if(divisors.has(location))markMatrix(buffer);
+    }else matrices.delete(location);
   });
   listen('vertexAttribDivisor',(context,[location,divisor])=>{
-    const buffer=divisor>0&&lanes(state(context)).get(location);
-    if(buffer)instanceBuffers.add(buffer);
+    const {matrices,divisors}=lanes(state(context));
+    if(divisor>0){
+      divisors.add(location);
+      const buffer=matrices.get(location);
+      if(buffer)markMatrix(buffer);
+    }else divisors.delete(location);
   });
 
   for(const name of ['bufferData','bufferSubData'])listen(name,(context,args)=>{
     const [target]=args,current=state(context);
-    const buffer=target===context.ELEMENT_ARRAY_BUFFER?lanes(current).get(-1):current.bindings.get(target);
+    const buffer=target===context.ELEMENT_ARRAY_BUFFER?lanes(current).indices:current.bindings.get(target);
     if(!buffer)return;
     const isStorage=name==='bufferData',data=args[isStorage?1:2];
     const from=args[3]??0,part=args[4]??0;
@@ -111,7 +124,7 @@ export function installDriveGraphicsProbe(){
     listen(name,(context,args)=>{
       if(!events)return;
       const current=state(context), indexed=name.startsWith('drawElements'),instanced=name.endsWith('Instanced');
-      const matrixBuffers=instanced?[...new Set([...lanes(current).values()]
+      const matrixBuffers=instanced?[...new Set([...lanes(current).matrices.values()]
         .filter(buffer=>buffer&&instanceBuffers.has(buffer)).map(buffer=>buffers.get(buffer)?.id).filter(Boolean))]:[];
       log({kind:'draw',program:current.program,target:current.target,mode:args[0],elements:args[indexed?1:2],
         instances:instanced?args[indexed?4:3]:1,matrixBuffers});
@@ -128,7 +141,11 @@ export function installDriveGraphicsProbe(){
       let switches=0;
       for(const {kind,program,target,elements,instances,mode,matrixBuffers,...activity} of calls){
         if(kind==='program'){switches++;continue;}
-        if(kind!=='draw'){resources.push({kind,...(target===undefined?{}:{target}),...activity});continue;}
+        if(kind!=='draw'){
+          if(kind.startsWith('buffer')&&matrixBufferIds.has(activity.id))activity.instanceMatrix=true;
+          resources.push({kind,...(target===undefined?{}:{target}),...activity});
+          continue;
+        }
         const id=program?.id??0;
         if(program)dictionary[id]=program.stages;
         for(const buffer of matrixBuffers){
