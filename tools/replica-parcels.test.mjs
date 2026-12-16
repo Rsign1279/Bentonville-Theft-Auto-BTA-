@@ -15,6 +15,7 @@ const manifest = JSON.parse(await readFile(new URL('manifest.json', replica), 'u
 const index = JSON.parse(await readFile(new URL('index.json', directory), 'utf8'));
 const tiles = new Map(manifest.tiles.map(tile => [tile.id, tile]));
 const namedCoverage = ['1_0', '0_-1', '-1_-1', '-2_-1', '0_-2', '1_-2'];
+const authoredAerialGround = new Set(['0_-1', '1_0', '-1_-1']);
 const io = new NodeIO().registerExtensions([EXTMeshoptCompression])
   .registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
 
@@ -65,6 +66,9 @@ test('baked parcels are one streamed draw per tile with matching world bounds an
       const mesh = node.getMesh();
       assert.equal(mesh.getExtras().group, 'replica_parcels', label);
       assert.equal(mesh.listPrimitives().length, 1, label);
+      if (authoredAerialGround.has(id)) {
+        assert.ok(mesh.getExtras().parts['mown lawn'] > 0, `${label} includes authored aerial ground`);
+      }
       if (lod === 'near') partCounts.set(id, mesh.getExtras().parts);
       const [surface] = mesh.listPrimitives();
       const xyz = surface.getAttribute('POSITION').getArray();

@@ -27,6 +27,7 @@ from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import nearest_points
 from shapely.strtree import STRtree
 
+from replica_aerial_ground import aerial_ground
 from replica_crystal_parcels import CRYSTAL_WAYS, crystal_blocks
 from replica_eighth_street_parcels import MARKET_BLOCK_WAYS, eighth_street_blocks
 from replica_j_street_parcels import NORTH_YARDS, j_street_sites, north_yard_access
@@ -63,7 +64,7 @@ BRIGHT_LEAVES = ('#867d56', '#8d8462', '#ae9b60', '#9e8058')
 GROUND_LIFT = {'turf': .042, 'meadow': .043, 'concrete': .059, 'gravel': .060, 'edge': .083,
                'garden': .067, 'asphalt': .052, 'paint': .082, 'residential lawn': .046,
                'residential bed': .072, 'residential court': .064, 'residential edging': .079,
-               'scraped yard': .060}
+               'scraped yard': .060, 'mown lawn': .048}
 
 
 def read_json(path):
@@ -354,6 +355,9 @@ class Mesh:
                     variation += .05 * math.sin(x * .11 + z * .17) + .042 * math.sin(x * .19 - z * .85)
                 if kind == 'scraped yard':
                     variation = .79 + .28 * substrate_noise(x, z, 7.4) + .14 * substrate_noise(x, z, 2.8)
+                if kind == 'mown lawn':
+                    offset = 2.8 * substrate_noise(x, z, 24)
+                    variation = .91 + .13 * substrate_noise(x, z, 11.8) + .052 * math.sin(x * .29 + z * .40 + offset)
                 existing = len(self.positions)
                 self.vertices[version] = existing
                 self.positions.append((x, y, z))
@@ -367,9 +371,11 @@ class Mesh:
             return
         limit = ((19 if self.far else 9) if kind in {'asphalt', 'paint'} else
                  (13 if self.far else 6.5))
-        graded = kind == 'scraped yard'
-        if graded:
+        subdivide = not follow_facets or kind in {'scraped yard', 'mown lawn'}
+        if kind == 'scraped yard':
             limit = 8.5 if self.far else 5.25
+        elif kind == 'mown lawn':
+            limit = 6.5 if self.far else 4.0
         patches = self.terrain.clip_to_facets(shape) if follow_facets else ((shape, self.terrain.height),)
         for patch, height_at in patches:
             for part in area_parts(patch):
@@ -377,9 +383,9 @@ class Mesh:
                     continue
                 for triangle in constrained_delaunay_triangles(part).geoms:
                     points = tuple(triangle.exterior.coords)[:3]
-                    # The graded parcel is subdivided within each original
-                    # terrain plane so its baked color stays readable above it.
-                    for corners in bisect(points, limit) if graded or not follow_facets else (points,):
+                    # Ground treatments subdivide inside the original terrain
+                    # plane so their baked colors remain legible from above.
+                    for corners in bisect(points, limit) if subdivide else (points,):
                         height = [height_at(x, z) for x, z in corners]
                         if any(y is None for y in height) or max(height) - min(height) > 1.4 * max(
                             math.dist(corners[0], corners[1]), math.dist(corners[1], corners[2]), math.dist(corners[2], corners[0])
@@ -502,7 +508,8 @@ class ParcelPlan:
         clipped = shape.intersection(self.bounds).difference(self.clearance)
         if honor_parking:
             clipped = clipped.difference(self.parking)
-        enrollment = {'meadow': 'turf', 'residential lawn': 'turf', 'residential bed': 'garden'}.get(kind, kind)
+        enrollment = {'meadow': 'turf', 'residential lawn': 'turf', 'mown lawn': 'turf',
+                      'residential bed': 'garden'}.get(kind, kind)
         if enrollment in {'turf', 'garden'} and clipped.area >= .065:
             clipped = self.register_landscape(clipped, enrollment)
         if clipped.area >= .065:
@@ -757,6 +764,7 @@ def plan_tile(manifest, tile, nearby, buildings, building_tree, parking, parking
         plan.clearance = clearance
         j_street_sites(plan, meadow_ways)
     crystal_blocks(plan, tile['id'], building_rows, road_rows, meadow_ways)
+    aerial_ground(plan, tile['id'], mapped)
     return plan
 
 
