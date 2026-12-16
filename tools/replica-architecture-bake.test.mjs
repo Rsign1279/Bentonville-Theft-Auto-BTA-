@@ -84,6 +84,37 @@ test('the 8th Street rebuild retires the original frontage and layers stock behi
   assert.ok(far.faces<batch.faces*.5,'the far LOD keeps window rhythm with fewer surfaces');
 });
 
+test('commons shades project from the west storefronts in the detailed bake only',()=>{
+  const id=5581,{key}=architectureKits.get(id);
+  const x=1388.75,low=43.22,top=47.69,z0=20.58,z1=38.01;
+  const positions=[x,low,z0,x,low,z1,x,top,z1,x,top,z0];
+  const target={...site,id,key,area:620,base:low,top,eave:top,
+    rings:[[[x,z0],[1424,z0],[1424,z1],[x,z1],[x,z0]]],door:[1406.42,44.34,z0],normal:[0,-1],width:1.75};
+  const bake=(far,building)=>buildArchitectureGeometry(
+    far?source('skyline','Roof and wall tones'):source('buildings','Facade and footing'),
+    i=>i?face:positions,indexBuildingSurvey([building]),far).batch;
+  const outward=batch=>[...batch.cells.values()].flatMap(({origin,surfaces})=>{
+    const points=surfaces.get('flat')?.position??[];
+    const outer=[];
+    for(let i=0;i<points.length;i+=3){
+      const projection=x-points[i]-origin[0];
+      if(projection>.15)outer.push([projection,points[i+1]+origin[1],points[i+2]+origin[2]]);
+    }
+    return outer;
+  });
+  const near=bake(false,target);
+  assert.ok(near.kitWallSites.has(id));
+  const shades=outward(near);
+  assert.equal(new Set(shades.map(([d])=>Math.round(d*100))).size,4,'the four bays have distinct projections');
+  assert.ok(shades.every(([d,y])=>d<=.9501&&y>=44.34+2.55-.001&&y<top-.16));
+  assert.deepEqual(outward(bake(true,target)),[]);
+
+  const doorway={...target,door:[x,44.34,(z0+z1)*.5],normal:[-1,0]};
+  const besideDoor=outward(bake(false,doorway));
+  assert.ok(besideDoor.length>0);
+  assert.ok(besideDoor.every(([, , z])=>Math.abs(z-doorway.door[2])>doorway.width*.5));
+});
+
 test('the surveyed block retains its Main Street shop charts and bakes the west wall around its door',()=>{
   const id=2561,{key}=architectureKits.get(id);
   const east=[552.72,44.5,-905, 552.72,44.5,-917, 552.72,55,-917, 552.72,55,-905];

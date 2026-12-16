@@ -36,6 +36,12 @@ const commonsBays = [
   {width:.77,sill:-.01,pier:.92,transom:.23},
   {width:.72,sill:.08,pier:1.02,transom:.19},
 ];
+const commonsShades = [
+  {projection:.72,drop:.16,fascia:.14,color:0x4b6761},
+  {projection:.84,drop:.18,fascia:.16,color:0x5e6b73},
+  {projection:.95,drop:.20,fascia:.18,color:0x796353},
+  {projection:.78,drop:.16,fascia:.15,color:0x546157},
+];
 
 /** Stock wall triangles are retired by sourceCuts. The front plane is still
  * the original survey face and the display cases and jambs retreat inside it.
@@ -157,6 +163,21 @@ export function emitMarketWall(batch,wall,plan,site) {
         facade(a+.035,b-.035,outer-.103,outer,projection,'flat',colors.face,.99);
         surface([at(a+.035,y-.073,0),at(b-.035,y-.073,0),at(b-.035,outer-.103,projection),
           at(a+.035,outer-.103,projection)],0x8f836c,.73);
+      }else if(detailedCommons&&normal.x<-.90&&(!doorOnWall||doorFits)){
+        // The west wall fronts Southeast H. Its separate metal shades leave
+        // the piers exposed and keep the public approach clear of posts.
+        const shade=commonsShades[(i+Math.floor(start-l))%commonsShades.length];
+        const left=Math.max(a+.09,q0-.12),right=Math.min(b-.09,q1+.12);
+        const clearance=Math.max(low,ey)+2.55;
+        const wallTop=Math.max(header+.51,clearance+shade.drop+shade.fascia);
+        if(right-left>.50&&wallTop<=cap-.16){
+          const frontTop=wallTop-shade.drop,frontBase=frontTop-shade.fascia;
+          const {projection,color}=shade;
+          surface([at(left,frontTop,projection),at(right,frontTop,projection),at(right,wallTop),at(left,wallTop)],color,1.12);
+          facade(left,right,frontBase,frontTop,projection,'flat',color,1.05);
+          surface([at(left,wallTop-.072),at(right,wallTop-.072),at(right,frontBase,projection),
+            at(left,frontBase,projection)],0x75685a,.71);
+        }
       }
     }
   }
