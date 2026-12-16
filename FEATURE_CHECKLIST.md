@@ -392,3 +392,15 @@ The driving presentation adds terrain-following headlights, a chase camera that 
 - [x] Capture all 12 matched Ultra views and rescore blind. The average rose from 50.7 to 53.6. Museum and driveway also received matched repeats. [Gallery and per-view scores](gallery/realism-pass-21/)
 - [ ] Match or improve each standard camera and reach 80 overall. The original driveway pair scored 60 → 58, and its repeat scored 56 → 58.
 - [x] Pass both typechecks, the Vercel build, 1,321 Node tests, 156 online tests and all 20 browser suites, including vehicle theft, parity and spawn clearance. [Verification and retry](docs/REPLICA-REALISM-PASS-21.md#build-and-verification)
+
+## Replica realism pass 22
+
+- [x] Repeat the exact Pass 21 native stationary comparison eight times per launch order. Test the far-terrain and shallow-roof changes independently. [Stationary recheck and culling evidence](docs/REPLICA-REALISM-PASS-22-PERFORMANCE.md#stationary-recheck)
+- [x] Audit the driveway images by pixel region and record their actor, camera and bake coverage. Add a staged walker repeat and full indexed art verification to the gallery tool. [Driveway audit](docs/REPLICA-REALISM-PASS-22.md#driveway-diagnosis)
+- [x] Fit 22 surveyed commercial envelopes and revise both detailed LODs in three parcel tiles. Keep the existing texture payloads and draw counts. [Commercial block and ground work](docs/REPLICA-REALISM-PASS-22.md#commercial-block-and-public-realm)
+- [x] Reduce storefront glass edge highlights, vary commercial concrete pours, and refine the driveway cottage window, planting and porch light.
+- [x] Qualify at least eight stationary pairs and six walking and driving pairs per launch order. Retain all short samples in the inclusive comparison, including four in the corrected batch. [Exact Pass 22 timing](docs/REPLICA-REALISM-PASS-22-PERFORMANCE.md#corrected-pass-22-qualification)
+- [ ] Meet the strict Auto Low gate in both orders. The corrected build missed keyboard walking in both orders and stationary and driving in the reverse order.
+- [x] Blind-score all 12 matched Ultra views. The mean rose from 50.5 to 54.4. The fixed-camera driveway rose from 55 to 63 in the standard pair. [Standard gallery](gallery/realism-pass-22/README.md)
+- [ ] Match or improve each standard camera and reach 80 overall. Street-level 8th Street scored 54 → 50. The separately staged driveway repeat scored 59 → 54. [Staged gallery](gallery/realism-pass-22/staged/README.md)
+- [x] Pass both typechecks, the Vercel-style build, 1,325 Node tests, 156 online tests and all 20 browser suites. The unchanged solo Detour verifier passed on retry in isolation. [Verification results](docs/REPLICA-REALISM-PASS-22.md#verification)

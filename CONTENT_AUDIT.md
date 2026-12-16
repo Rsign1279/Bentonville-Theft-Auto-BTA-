@@ -325,3 +325,7 @@ The new storefronts show everyday merchandise. Fitted clothes, footwear and move
 ## Replica realism pass 21
 
 The promenade, gravel service yard and hangars depict civilian businesses, landscaped public space and ordinary airport facilities. The block artwork follows the existing entrances, walking routes and colliders. Roof and terrain culling changes which triangles the software renderer submits. Vehicle theft, temporary sci-fi blaster knockouts and invite-only preset communications retain their existing Teen-rated rules. [Art and data credits](CREDITS.md#replica-realism-pass-21)
+
+## Replica realism pass 22
+
+The commercial artwork depicts ordinary shops, offices, service courts and parking. The residential work depicts plants, windows and a porch fixture. The existing archive supplies entrances, floors, collisions, roads and protected areas. The staged resident appears only in verifier captures. Vehicle theft, temporary sci-fi blaster knockouts and invite-only preset communications use the existing Teen-rated rules. [Art and data credits](CREDITS.md#replica-realism-pass-22)
