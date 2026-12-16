@@ -147,6 +147,28 @@ test('parcel geometry leaves sampled roadways, sidewalks, entrance approaches an
   assert.ok(samples > 2_000, 'Sample the shipped navigation, including the square, Market and neighborhoods');
 });
 
+test('both parcel LODs cover the new forecourts and keep SE J navigation open', async () => {
+  await MeshoptDecoder.ready;
+  // These points fell on ungraded terrain before the west deck and SE J
+  // service courts were authored. The adjoining street and path stay open.
+  const surfaces = [[1272, -122], [1431, 57], [1444, 101], [1468, 92],
+    [1514, 56], [1537, 89], [1551, 91], [1608, 68], [1651, 67]];
+  const nav = JSON.parse(await readFile(new URL(tiles.get('1_0').data, replica), 'utf8'));
+  const reservedWays = [...nav.roads, ...nav.sidewalks].filter(
+    way => way.way === 1421461535 || way.way === 1419028340);
+  assert.equal(new Set(reservedWays.map(way => way.way)).size, 2);
+  for (const lod of ['near', 'far']) {
+    const doc = await io.readBinary(await readFile(new URL(pathFor('1_0', lod), directory)));
+    const [surface] = doc.getRoot().listMeshes()[0].listPrimitives();
+    const covered = coverageAt(surface.getAttribute('POSITION').getArray(), surface.getIndices().getArray());
+    for (const point of surfaces) assert.ok(covered(point), `${lod} needs a parcel surface at ${point}`);
+    for (const { a, b } of reservedWays) {
+      const point = a.map((value, i) => (value + b[i]) / 2);
+      assert.ok(!covered(point), `${lod} surveyed route must remain open at ${point}`);
+    }
+  }
+});
+
 test('South Main frontage reserves the authored sidewalk aprons and opposite curb', async () => {
   await MeshoptDecoder.ready;
   const points = [

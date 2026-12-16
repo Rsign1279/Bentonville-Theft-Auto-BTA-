@@ -252,7 +252,7 @@ function withRoomDepth(material:MeshStandardMaterial, finish:DataTexture){
 /** Shade the survey's already-modeled masonry and window inserts in place. Their
  * original vertex colors, openings, and glass extents remain the base layer. */
 function finishSurveyedExterior(material:MeshStandardMaterial,kind:SurveyFinish){
-  material.customProgramCacheKey=()=>`replica-${kind}-${kind==='survey-glass'?'p14':'p4'}`;
+  material.customProgramCacheKey=()=>`replica-${kind}-${kind==='survey-glass'?'p15':'p4'}`;
   material.onBeforeCompile=shader=>{
     shader.vertexShader=shader.vertexShader
       .replace('#include <common>','#include <common>\n varying vec3 vReplicaSurveyWorld;')
@@ -285,12 +285,13 @@ function finishSurveyedExterior(material:MeshStandardMaterial,kind:SurveyFinish)
           vec3 surveyWorldView=normalize(cameraPosition-vReplicaSurveyWorld);
           vec3 surveyNormal=normalize(surveyFace);
           vec3 surveyRay=reflect(-surveyWorldView,surveyNormal);
-          vec3 surveyTint=replicaReflection(surveyRay,vReplicaSurveyWorld,replicaSurveyNight);
-          // The catalogued glazing remains the transmitted color. Soft
-          // differences in the reflection follow the facade and the skyline.
-          float surveyDay=1.0-replicaSurveyNight*.72;
-          float surveyPatina=.79+.21*smoothstep(-.60,.68,sin(surveySide*.19+vReplicaSurveyWorld.y*.57));
-          diffuseColor.rgb=mix(diffuseColor.rgb*surveyDay,surveyTint*surveyPatina,.34+.47*surveyReflection);`}`);
+          vec3 surveyMirror=replicaReflection(surveyRay,vReplicaSurveyWorld,replicaSurveyNight);
+          float surveySky=clamp(.41-.49*normalize(vViewPosition).y+.13*sin(surveySide*.61+vReplicaSurveyWorld.y*.27),0.0,1.0);
+          vec3 surveyTint=mix(vec3(.033,.052,.061),vec3(.107,.170,.202),surveySky);
+          // Keep the original tinted glass under the directional reflection.
+          float surveyDay=1.0-replicaSurveyNight*.80;
+          vec3 surveyGlazing=mix(diffuseColor.rgb,surveyTint,.28+.44*surveyReflection)*surveyDay;
+          diffuseColor.rgb=mix(surveyGlazing,surveyMirror*vec3(.54,.66,.76),.10+.28*surveyReflection);`}`);
   };
 }
 

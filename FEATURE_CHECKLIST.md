@@ -318,3 +318,11 @@ The driving presentation adds terrain-following headlights, a chase camera that 
 - [x] Reduce the door prompt scan and preserve packed instance data across compact foliage updates.
 - [ ] Meet Main's Auto Low mean and p95 in all three matched scenes. The retained build met both metrics stationary and driving. The keyboard-walk mean was 0.4 ms slower.
 - [ ] Reach 80/100 overall in an independent blind review of the 12 matched cameras. Pass 14 scored 60.8 against Main's 60.6. [Pass 14 gallery](gallery/realism-pass-14/)
+
+## Replica realism pass 15
+
+- [x] Restore cut joints and aggregate detail on the street and improve the depth and reflections of the 8th Street, downtown and Crystal Bridges glazing.
+- [x] Fit 13 surveyed downtown buildings in both LODs and bake mapped parking, walks and distinct parcel finishes beside SE J.
+- [x] Model more of the nearby tree crowns, trunks and branches. Refine the closest pedestrian garments, faces and everyday accessories.
+- [x] Skip the road ray in conservatively empty cells and keep the exact Rapier result for ground, road and bridge hits.
+- [ ] Reach 80/100 overall in an independent blind review of the 12 matched cameras. [Pass 15 gallery](gallery/realism-pass-15/)

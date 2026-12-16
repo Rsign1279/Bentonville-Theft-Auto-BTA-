@@ -143,7 +143,7 @@ function pathMaterial() {
   const material = new MeshStandardMaterial({
     name:'Museum honed limestone paving', map:makeReplicaGroundDetail('concrete'), roughness:.88, emissive:0x534a3e, emissiveIntensity:.12,
   });
-  material.customProgramCacheKey = () => 'replica-museum-path-coursed-limestone';
+  material.customProgramCacheKey = () => 'replica-museum-path-honed-limestone';
   material.onBeforeCompile = shader => {
     shader.vertexShader = projectedPoint + '\n' + shader.vertexShader.replace('#include <begin_vertex>',projectedVertex);
     shader.fragmentShader = projectedPoint + '\n' + surfaceNoise + shader.fragmentShader
@@ -162,20 +162,29 @@ function pathMaterial() {
         float stone=unit<breakA ? unit/breakA : unit<breakB ?
           1.+(unit-breakA)/(breakB-breakA) : 2.+(unit-breakB)/(2.65-breakB);
         vec2 slab=vec2(stone,course);
-        vec2 fringe=min(fract(slab),1.-fract(slab));
-        // Derivatives in source space keep the seams from widening at a stone joint.
-        vec2 width=fwidth(local)/vec2(.78,.51);
-        vec2 wornMargin=vec2(.008,.012)+.007*limestone.r;
-        vec2 block=smoothstep(wornMargin,wornMargin+min(width,.10)+vec2(.014),fringe);
+        // Integrate the mortar and the honed shoulder separately so the
+        // irregular joints stay narrow and the individual stones retain relief.
+        vec2 inner=fract(slab);
+        vec2 stoneSize=vec2(unit<breakA ? breakA : unit<breakB ? breakB-breakA : 2.65-breakB,.51);
+        vec2 fringe=min(inner,1.-inner)*stoneSize;
+        vec2 width=fwidth(local);
+        float foot=max(width.x,width.y);
+        float closeFace=1.-smoothstep(.035,.15,foot);
+        float visibleJoint=1.-smoothstep(.046,.27,foot);
+        float chip=museumVariation(local*19.5);
+        vec2 mortar=vec2(.007,.009)+vec2(.010,.012)*smoothstep(.59,.89,chip);
+        vec2 block=smoothstep(mortar,mortar+min(width*.78,.064)+.009,fringe);
         float edge=min(block.x,block.y);
-        float closeFace=1.-smoothstep(.045,.23,max(width.x,width.y));
+        vec2 shoulder=smoothstep(mortar+.008,mortar+.028+min(width,.04),fringe);
+        float dress=edge-min(shoulder.x,shoulder.y);
         float shade=museumHash(vec2(setIndex*3.+floor(stone),row));
-        vec3 face=mix(vec3(.305,.293,.267),vec3(.449,.419,.366),.37*shade+.63*weather);
-        float damp=smoothstep(.52,.88,museumVariation(local*.14+vec2(3.,-8.)));
-        face*=mix(1.,.89+.21*limestone.r,closeFace)*(1.-damp*.16);
-        diffuseColor.rgb*=mix(face*vec3(.69,.67,.61),face,max(edge,1.-closeFace));
-        vec2 edging=(1.-block)*sign(.5-fract(slab));
-        vec2 limestoneSlope=((limestone.gb-.5)*.82+edging*.075)*closeFace;
+        vec3 face=mix(vec3(.266,.267,.245),vec3(.486,.451,.384),.74*shade+.26*weather);
+        float damp=smoothstep(.54,.89,museumVariation(local*.14+vec2(3.,-8.)));
+        float coastSpeckle=museumVariation(mat2(.97,.24,-.24,.97)*local*vec2(19.,28.));
+        face*=mix(1.,.76+.32*limestone.r+.19*coastSpeckle,closeFace)*(1.-damp*.16);
+        diffuseColor.rgb*=mix(face*vec3(.55,.59,.62),face,1.-(1.-edge)*visibleJoint)+face*dress*.23*closeFace;
+        vec2 edging=(block-shoulder)*sign(.5-inner);
+        vec2 limestoneSlope=((limestone.gb-.5)*1.18+edging*.13)*closeFace;
       `).replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
         vec2 rockSlope=mat2(.984,-.179,.179,.984)*limestoneSlope;
         vec3 stoneNormal=mat3(viewMatrix)*vec3(-rockSlope.x,0.,-rockSlope.y);

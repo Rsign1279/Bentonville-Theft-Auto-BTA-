@@ -2,13 +2,22 @@ import {BufferGeometry,Float32BufferAttribute} from 'three';
 
 type Profile = readonly [height:number,halfWidth:number,halfDepth:number,centerZ:number];
 
-function silhouette(rings:readonly Profile[], sides:number, face=false){
+function silhouette(rings:readonly Profile[],sides:number,face:false|'simple'|'sculpted'=false){
   const vertices:number[]=[],indices:number[]=[];
   for(const [y,halfWidth,halfDepth,centerZ] of rings){
     for(let side=0;side<sides;side++){
       const angle=side*2*Math.PI/sides,across=Math.sin(angle),forward=Math.cos(angle);
-      const nose=face ? Math.max(0,1-Math.abs(y+.075)/.165)*Math.max(0,forward)**26*.101 : 0;
-      vertices.push(halfWidth*across,y,centerZ+halfDepth*forward+nose);
+      const front=Math.max(0,forward);
+      let features=face ? Math.max(0,1-Math.abs(y+.075)/.165)*front**26*.101 : 0;
+      if(face==='sculpted'){
+        const temple=Math.abs(across);
+        const brow=Math.max(0,1-Math.abs(y-.17)/.084)*front**3;
+        const socket=Math.max(0,1-Math.abs(y-.059)/.086)*Math.max(0,1-Math.abs(temple-.42)/.35)*front;
+        const cheek=Math.max(0,1-Math.abs(y+.107)/.153)*Math.max(0,1-Math.abs(temple-.65)/.46)*front;
+        const muzzle=Math.max(0,1-Math.abs(y+.27)/.12)*front**7;
+        features+=.023*brow-.026*socket+.040*cheek+.023*muzzle;
+      }
+      vertices.push(halfWidth*across,y,centerZ+halfDepth*forward+features);
     }
   }
   for(let ring=0;ring<rings.length-1;ring++){
@@ -67,13 +76,19 @@ export function pedTorsoGeometry(street=false){
 }
 
 /** A single smooth jaw, cheek, brow and crown with a modeled nasal ridge. */
-export function pedHeadGeometry(){
+export function pedHeadGeometry(street=false){
+  if(street)return silhouette([
+    [-.50,.164,.163,.182],[-.43,.293,.255,.136],[-.33,.367,.330,.081],
+    [-.225,.435,.386,.039],[-.107,.491,.438,.007],[-.045,.501,.458,-.012],
+    [.059,.482,.467,-.019],[.17,.492,.479,-.015],[.22,.483,.468,-.018],
+    [.33,.421,.438,-.032],[.43,.302,.297,-.037],[.50,.061,.059,-.058],
+  ],24,'sculpted');
   return silhouette([
     [-.50,.190,.176,.188],[-.43,.331,.272,.128],[-.30,.426,.343,.060],
     [-.18,.472,.419,.010],[-.075,.490,.453,-.010],[.05,.493,.466,-.019],
     [.19,.50,.487,-.013],[.32,.443,.438,-.029],[.43,.318,.310,-.034],
     [.50,.061,.059,-.058],
-  ],20,true);
+  ],20,'simple');
 }
 
 /** Tapered cloth and skin segments with a full middle and rounded cuffs. */

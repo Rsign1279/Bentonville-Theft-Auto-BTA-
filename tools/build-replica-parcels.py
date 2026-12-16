@@ -29,6 +29,7 @@ from shapely.strtree import STRtree
 
 from replica_crystal_parcels import CRYSTAL_WAYS, crystal_blocks
 from replica_eighth_street_parcels import MARKET_BLOCK_WAYS, eighth_street_blocks
+from replica_j_street_parcels import j_street_sites
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -695,6 +696,8 @@ def plan_tile(manifest, tile, nearby, buildings, building_tree, parking, parking
                 or not footprint.intersects(bounds.buffer(32, quad_segs=2))):
             continue
         yard(plan, row, footprint, road_rows, road_index)
+    if tile['id'] == '1_0':
+        j_street_sites(plan, meadow_ways)
     crystal_blocks(plan, tile['id'], building_rows, road_rows, meadow_ways)
     return plan
 

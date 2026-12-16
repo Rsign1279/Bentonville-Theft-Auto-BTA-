@@ -429,7 +429,7 @@ export class Models {
         const count=refinedPedestrianLimit+1+(this.replica?streetPedestrianLimit:0);
         const cloth=this.replica?actorMaterial(new T.MeshLambertMaterial({vertexColors:true})):paint;
         this.batches.pedTorso=batch(pedTorsoGeometry(this.replica),cloth,count);
-        this.batches.pedHead=batch(pedHeadGeometry(),paint,count);
+        this.batches.pedHead=batch(pedHeadGeometry(this.replica),paint,count);
         this.refinedBatches.push(this.batches.pedTorso,this.batches.pedHead);
         if(this.replica){
           this.batches.pedHair=batch(pedHairGeometry(),cloth,count);

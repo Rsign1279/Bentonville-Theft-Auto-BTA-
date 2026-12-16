@@ -1,6 +1,6 @@
 import {
-  BoxGeometry, Color, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial,
-  PlaneGeometry, Quaternion, Vector3,
+  BoxGeometry, CanvasTexture, Color, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh,
+  MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, Quaternion, SRGBColorSpace, Vector3,
 } from 'three';
 import type {Door} from './BentonvilleStream';
 import type {ReplicaFacadeSource} from './replicaFacadeJoinery';
@@ -16,7 +16,10 @@ type Wall = {
   height: number;
   style: Style;
 };
-type Part = {wall: Wall; x: number; y: number; z: number; width: number; height: number; depth: number; tint?: number};
+type Part = {
+  wall: Wall; x: number; y: number; z: number; width: number; height: number; depth: number;
+  tint?: number; sign?: number;
+};
 
 export function corridorStyle(center: Vector3, normal: Vector3, surveyedSiding: boolean): Style | undefined {
   const {x,y,z}=center;
@@ -92,6 +95,57 @@ function nearEntrance(wall: Wall, at: number, width: number, doors: readonly Doo
 }
 
 const shopPaint = [0x3f5055,0x6b4336,0x4d5648,0x4a4940];
+const retailGlass = [0x799fa9,0x6e97af,0x7ca194,0x8cabc2];
+const transomGlass = [0xadc6ba,0x9abec9,0xbcb297,0xb8b9cf];
+const tenantSigns = ['FIELD & FRAME','OZARK SUPPLY','J STREET WORKSHOP','CEDAR STUDIO'];
+
+function frontageMaterial(hasSigns:boolean) {
+  const material=new MeshStandardMaterial({roughness:.72,metalness:.12});
+  if(!hasSigns||typeof document==='undefined')return material;
+  const canvas=document.createElement('canvas');
+  canvas.width=512;
+  canvas.height=128*tenantSigns.length;
+  const ink=canvas.getContext('2d');
+  if(!ink)return material;
+  for(const [index,name] of tenantSigns.entries()){
+    const y=index*128;
+    ink.fillStyle=['#30494c','#4f4436','#43504e','#394758'][index];
+    ink.fillRect(0,y,512,128);
+    ink.lineWidth=3;
+    ink.strokeStyle='#c3a87e';
+    ink.strokeRect(12,y+13,488,102);
+    ink.fillStyle='#efe0bc';
+    ink.font='bold 46px sans-serif';
+    ink.textAlign='center';
+    ink.textBaseline='middle';
+    ink.fillText(name,256,y+66,454);
+  }
+  const atlas=new CanvasTexture(canvas);
+  atlas.colorSpace=SRGBColorSpace;
+  material.map=atlas;
+  material.customProgramCacheKey=()=> 'replica-eighth-street-tenant-lettering';
+  material.onBeforeCompile=shader=>{
+    const varyings='varying float vTenantSign; varying float vTenantSignFront;';
+    shader.vertexShader=shader.vertexShader
+      .replace('#include <common>',`#include <common>
+        attribute float tenantSign;
+        ${varyings}`)
+      .replace('#include <begin_vertex>',`#include <begin_vertex>
+        vTenantSign=tenantSign;
+        vTenantSignFront=normal.z;`);
+    shader.fragmentShader=shader.fragmentShader
+      .replace('#include <common>',`#include <common>
+${varyings}`)
+      .replace('#include <map_fragment>',`
+        #ifdef USE_MAP
+          if(vTenantSign >= 0.0 && vTenantSignFront > .5){
+            vec2 signUv=vec2(vMapUv.x,1.0-(vTenantSign+1.0-mix(.022,.978,vMapUv.y))*.25);
+            diffuseColor.rgb*=texture2D(map,signUv).rgb;
+          }
+        #endif`);
+  };
+  return material;
+}
 const frontageKits = {
   market: {bay:5.1, sill:.38, width:.88, cap:.64, body:0xa48f76, paint:0x3b585a, frame:0x485955,
     bronze:0xa69070, portico:.74, facade:'shop'},
@@ -124,6 +178,7 @@ export function buildReplicaCorridorFacades(scene: Group, sources: readonly Repl
   const walls=corridorWalls(registered,covered);
   if(!walls.length)return;
   const trim:Part[]=[],glass:Part[]=[];
+  const addressedBlocks=new Set<number>();
   for(const wall of walls){
     const {width,height,style,center}=wall;
     const seed=Math.abs(Math.round(center.x*13+center.z*3));
@@ -132,8 +187,8 @@ export function buildReplicaCorridorFacades(scene: Group, sources: readonly Repl
     const trimColor=style==='workshop'?kit.body:0xc4b29a;
     const paint=style==='workshop'?kit.paint:pick(shopPaint);
     const base=-height*.5, cap=height*.5;
-    const part=(x:number,y:number,z:number,w:number,h:number,d:number,tint:number)=>trim.push({
-      wall,x,y,z,width:w,height:h,depth:d,tint,
+    const part=(x:number,y:number,z:number,w:number,h:number,d:number,tint:number,sign?:number)=>trim.push({
+      wall,x,y,z,width:w,height:h,depth:d,tint,sign,
     });
     part(0,cap-.095,.16,width+.10,.17,.39,trimColor);
     part(0,cap-.29,.071,width,.19,.22,paint);
@@ -179,15 +234,26 @@ export function buildReplicaCorridorFacades(scene: Group, sources: readonly Repl
       // One fascia across each storefront, with full-height masonry breaks.
       // Rain covers stay above the standing capsule and original entrance.
       part(0,cap-.36,.086,width,.41,.19,paint);
-      if(cap-base>3.08)part(0,cap-.53,.41,width,.13,.82,paint);
+      if(cap-base>3.08){
+        part(0,cap-.53,.41,width,.13,.82,paint);
+        // The pale lower drip edge reads as part of the solid fascia in the street view.
+        part(0,cap-.581,.815,width,.052,.065,0xb7ac95);
+      }
     }else if(kit.facade==='studio') {
       part(0,cap-.31,.087,width,.19,.21,trimColor);
       part(0,base+.23,.074,width,.38,.19,0x8c8073);
     }
+    const addressBlock=Math.floor((center.x-1377)/38);
+    if(kit.facade!=='service'&&cap-base>3.08&&!addressedBlocks.has(addressBlock)&&addressedBlocks.size<4) {
+      addressedBlocks.add(addressBlock);
+      const plaque=Math.min(width*.56,kit.facade==='shop'?3.84:2.68);
+      part(0,cap-.326,.212,plaque+.13,.292,.092,0xb3a489);
+      part(0,cap-.326,.266,plaque,.231,.034,0xffffff,Math.abs(addressBlock)%tenantSigns.length);
+    }
     for(let i=0;i<count;i++){
       const x=-width*.5+(i+.5)*pitch;
       const span=pitch*kit.width;
-      const frame=kit.frame;
+      const frame=kit.facade==='shop'?0x758171:kit.frame;
       if(nearEntrance(wall,x,span,doors))continue;
       const serviceBay=kit.facade==='service'&&i%3!==2;
       const centerY=(glassBottom+glassTop)*.5;
@@ -201,10 +267,15 @@ export function buildReplicaCorridorFacades(scene: Group, sources: readonly Repl
       }else{
         const transomHeight=Math.min(.43,glassHeight*.24);
         glass.push({wall,x,y:glassBottom+(glassHeight-transomHeight)*.5,z:.218,
-          width:span-.05,height:glassHeight-transomHeight-.025,depth:.045});
+          width:span-.053,height:glassHeight-transomHeight-.025,depth:.045,tint:retailGlass[suite]});
         glass.push({wall,x,y:glassTop-transomHeight*.5,z:.222,
-          width:span-.05,height:transomHeight-.025,depth:.052});
-        part(x,glassTop-transomHeight,.27,span,.063,.094,frame);
+          width:span-.053,height:transomHeight-.025,depth:.052,tint:transomGlass[suite]});
+        part(x,glassTop-transomHeight,.281,span,.076,.104,frame);
+        part(x,glassTop-.01,.179,span+.08,.089,.18,0xa89b83);
+        if(kit.facade==='shop') {
+          const lowerRail=glassBottom+Math.max(.39,glassHeight*.24);
+          part(x,lowerRail,.273,span,.051,.068,0x53645b);
+        }
         // Full storefronts use a metal rail and asymmetric display framing;
         // workshop transoms are wide and studios split a pair of smaller lights.
         const mullion=kit.facade==='shop'?(suite===1?.22:-.14):0;
@@ -231,6 +302,10 @@ export function buildReplicaCorridorFacades(scene: Group, sources: readonly Repl
   function batch(parts: Part[], material: MeshStandardMaterial | MeshBasicMaterial, name: string) {
     const pane=material instanceof MeshBasicMaterial;
     const mesh=new InstancedMesh(pane?new PlaneGeometry():new BoxGeometry(),material,parts.length);
+    if(material instanceof MeshStandardMaterial&&material.map){
+      mesh.geometry.setAttribute('tenantSign',
+        new InstancedBufferAttribute(Float32Array.from(parts,part=>part.sign??-1),1));
+    }
     mesh.name=name;
     for(const [i,{wall,x,y,z,width,height,depth,tint}] of parts.entries()){
       // Keep the visible glass at the old outward face, recessed behind
@@ -245,8 +320,8 @@ export function buildReplicaCorridorFacades(scene: Group, sources: readonly Repl
     mesh.computeBoundingSphere();
     group.add(mesh);
   }
-  batch(trim,new MeshStandardMaterial({roughness:.72,metalness:.12}),'Corridor sills, steel awnings and masonry courses');
-  if(glass.length)batch(glass,patchReplicaPaneOptics(new MeshBasicMaterial(),night),
+  batch(trim,frontageMaterial(trim.some(part=>part.sign!==undefined)),'Corridor sills, steel awnings and masonry courses');
+  if(glass.length)batch(glass,patchReplicaPaneOptics(new MeshBasicMaterial(),night,'retail'),
     'Modulated glass on 8th Street');
   return group;
 }

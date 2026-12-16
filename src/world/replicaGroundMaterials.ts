@@ -501,14 +501,21 @@ const streetWear = `
     vec2 roadCell = floor(roadPoint/vec2(16.2,22.7));
     vec2 jitter = vec2(coverHash(roadCell),coverHash(roadCell+vec2(13.2,6.5)));
     vec2 cellPos = (fract(roadPoint/vec2(16.2,22.7))-.23-jitter*.54)*vec2(16.2,22.7);
-    float lidDist = length(cellPos);
-    float grate = (1.0 - smoothstep(.305,.339,lidDist))*step(.53,jitter.x);
-    float lid = 1.0 - smoothstep(.251,.270,lidDist);
-    float ribs = .67 + .32 * abs(sin(cellPos.x * 59.0) * sin(cellPos.y * 65.0));
+    // Cover locations use their own grid so resurfacing does not move the
+    // older utility covers. All distances here are in metres.
+    vec2 utilityCell = floor(replicaGroundPoint / 14.72);
+    vec2 utilityOffset = fract(utilityCell*.613+utilityCell.yx*.387+vec2(.17,.49));
+    vec2 utilityPos = (fract(replicaGroundPoint/14.72)-.22-utilityOffset*.56)*14.72;
+    float lidDist = length(utilityPos);
+    float ironAA = clamp(fwidth(lidDist)*.68,.005,.055);
+    float grate = 1.0-smoothstep(.31-ironAA,.31+ironAA,lidDist);
+    float lid = 1.0-smoothstep(.266-ironAA,.266+ironAA,lidDist);
+    float ribDetail = 1.0-smoothstep(.012,.044,ironAA);
+    float ribs = .70+.30*abs(sin(utilityPos.x*59.0)*sin(utilityPos.y*65.0));
     float decalDistance = 1.0 - smoothstep(39.0,88.0,replicaGroundDepth);
-    diffuseColor.rgb *= 1.0 - grate * mix(.59,.27 + .32 * ribs,lid) * decalDistance;
-    float edge = (smoothstep(.284,.309,lidDist) - smoothstep(.312,.342,lidDist))*step(.53,jitter.x);
-    diffuseColor.rgb += vec3(.012,.010,.009) * edge * decalDistance;
+    diffuseColor.rgb *= 1.0-grate*mix(.64,.44+.16*ribs*ribDetail,lid)*decalDistance;
+    float ironRim = max(0.0,smoothstep(.291-ironAA,.291+ironAA,lidDist)-smoothstep(.304-ironAA,.304+ironAA,lidDist));
+    diffuseColor.rgb += vec3(.009,.008,.006) * ironRim * decalDistance;
 
     vec2 patchLocal = mat2(.96,.28,-.28,.96) * (cellPos + vec2(2.7,1.7));
     vec2 box = abs(patchLocal) - vec2(.66 + 1.59*jitter.x,.31 + .85*jitter.y);
@@ -578,7 +585,7 @@ function patchGroundMaterial(material:MeshStandardMaterial,kind:ReplicaGroundKin
   material.customProgramCacheKey=()=>{
     const {software,photo}=profile();
     const version=kind==='terrain'&&!software?6:4;
-    const rich=!software&&kind!=='terrain'&&kind!=='paint'?kind==='asphalt'?':aggregate14':kind==='concrete'?':concrete14':':material11':'';
+    const rich=!software&&kind!=='terrain'&&kind!=='paint'?kind==='asphalt'?':aggregate15':kind==='concrete'?':concrete15':':material11':'';
     const traffic=!software&&trafficSurface?.finish?':traffic':'';
     return `replica-ground-v${version}:${kind}:${software?'lite':'pbr'}:${keepBaseMap?'baked':'projected'}:surface-detail:${photo?.detail?'pbr-photo':photo?'photo':'procedural'}:${!software&&surface?'mask':'plain'}${rich}${traffic}`;
   };
@@ -606,20 +613,25 @@ function patchGroundMaterial(material:MeshStandardMaterial,kind:ReplicaGroundKin
       float joint = min(smoothstep(.003,.008+blade.x,grout.x),smoothstep(.003,.009+blade.y,grout.y));
       float panelWear = fract(dot(floor(panels+.5),vec2(.719,.316)));
       diffuseColor.rgb *= mix(1.0,mix(.72,mix(.965,1.025,panelWear),joint),replicaMicro);`:`
-      vec2 panels = replicaGroundPoint / vec2(2.43,3.21);
-      vec2 projected = fwidth(panels);
-      float row=floor(panels.y);
-      panels.x+=coverHash(vec2(row,13.7))*.32;
-      vec2 grout = min(fract(panels),1.0-fract(panels));
-      vec2 jointMask = 1.0-smoothstep(vec2(.003),vec2(.006)+min(vec2(.023),projected*.7),grout);
-      float joint=max(jointMask.x,jointMask.y*.62);
-      float cure=coverNoise(replicaGroundPoint*.26);
-      float stain=coverNoise(mat2(.77,.64,-.64,.77)*replicaGroundPoint*vec2(.67,1.42));
-      float panelTone=coverHash(floor(panels));
-      float pull=1.0-smoothstep(.065,.27,max(projected.x,projected.y));
-      vec3 slabTint=mix(vec3(.80,.80,.77),vec3(1.10,1.075,1.02),cure*.72+panelTone*.28);
-      slabTint *= 1.0-.18*joint-.13*smoothstep(.62,.91,stain);
-      diffuseColor.rgb *= mix(vec3(1.0),slabTint,replicaMicro*pull);`):'';
+      // Saw cuts need to stay resolved even on an oblique camera. Integrate
+      // their coverage over a pixel in metres instead of stretching the cut.
+      vec2 slabSize=vec2(1.88,1.47);
+      vec2 panel=replicaGroundPoint/slabSize+vec2(.48,.51);
+      vec2 jointDist=(fract(panel+.5)-.5)*slabSize;
+      vec2 pixel=min(fwidth(replicaGroundPoint),vec2(.28))*.5+vec2(.002);
+      vec2 cut=clamp((min(jointDist+pixel,vec2(.019))-max(jointDist-pixel,vec2(-.019)))/(2.*pixel),0.,1.);
+      float rawJoint=max(cut.x,cut.y);
+      float streetView=1.-smoothstep(10.,26.,cameraPosition.y-vReplicaGroundWorld.y);
+      float joint=rawJoint*(1.-smoothstep(.048,.18,max(pixel.x,pixel.y)));
+      vec2 inset=abs(jointDist);
+      float shoulder=1.-smoothstep(.022,.060,min(inset.x,inset.y));
+      float sealer=coverNoise(replicaGroundPoint*.83);
+      float cure=coverNoise(replicaGroundPoint*.31);
+      float panelTone=coverHash(floor(panel+.5));
+      float stain=coverNoise(mat2(.77,.64,-.64,.77)*replicaGroundPoint*vec2(.79,1.69));
+      vec3 slabTint=mix(vec3(.81,.84,.865),vec3(1.19,1.145,1.065),cure*.36+panelTone*.64);
+      slabTint *= 1.-.50*joint-.085*shoulder*sealer-.16*smoothstep(.65,.94,stain);
+      diffuseColor.rgb *= mix(vec3(1.),slabTint,replicaMicro*streetView);`):'';
     const turfBlades=!software&&(kind==='terrain'||kind==='grass')? `
       if (replicaGroundTier >= 2.0 && replicaGroundDepth < 28.0) {
         float bladeWeight = ${kind==='terrain'?'liveGrass':'1.0'};
@@ -669,9 +681,9 @@ function patchGroundMaterial(material:MeshStandardMaterial,kind:ReplicaGroundKin
     // Street aggregate is a small relief on broad repaving and lane wear. Keep
     // the credited scan close to its physical scale, especially at lens height.
     const photoScale=kind==='asphalt'?'.76':kind==='concrete'||kind==='curb'?'.32':'.52';
-    const photoTone=kind==='asphalt'?'.45':kind==='terrain'?'.64 * liveGrass':kind==='grass'?'.93':kind==='concrete'||kind==='curb'?'.49':'.93';
+    const photoTone=kind==='asphalt'?'.70':kind==='terrain'?'.64 * liveGrass':kind==='grass'?'.93':kind==='concrete'||kind==='curb'?'.71':'.93';
     const pavementGrain=!software&&(kind==='asphalt'||kind==='concrete');
-    const detailMetres=kind==='asphalt'&&!software?2.10:textureMetres[kind];
+    const detailMetres=kind==='asphalt'&&!software?2.36:textureMetres[kind];
     shader.fragmentShader=shader.fragmentShader
       .replace('#include <common>',`#include <common>
         uniform sampler2D replicaGroundTexture;
@@ -698,10 +710,7 @@ function patchGroundMaterial(material:MeshStandardMaterial,kind:ReplicaGroundKin
           ${photo.detail?'vec4 replicaPhotoPBR = vec4(.5,.5,.89,1.0);':''}
           if (replicaGroundTier >= 2.0 && replicaMicro > .001) {
             vec2 replicaPhotoUV = replicaLocal * ${photoScale};
-            ${pavementGrain?`vec2 secondUV=mat2(.67,.74,-.74,.67)*replicaPhotoUV*1.27+vec2(.327,.191);
-            float grainBlend=smoothstep(.19,.78,coverNoise(replicaGroundPoint*.118));`:''}
             vec3 groundAlbedo = texture2D(replicaGroundAlbedo,replicaPhotoUV).rgb;
-            ${pavementGrain?'groundAlbedo=mix(groundAlbedo,texture2D(replicaGroundAlbedo,secondUV).rgb,grainBlend);':''}
             vec3 materialGrain=clamp(groundAlbedo * ${kind==='terrain'||kind==='grass'?'vec3(1.40,1.42,1.84)':'1.14'},.40,1.33);
             diffuseColor.rgb *= mix(vec3(1.0),materialGrain,replicaMicro * ${photoTone});
             ${photo.detail?'replicaPhotoPBR = texture2D(replicaGroundPhotoPBR,replicaPhotoUV);':''}

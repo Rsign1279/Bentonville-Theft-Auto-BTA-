@@ -28,11 +28,12 @@ const site={
 };
 
 test('individually fitted architecture kits require the original survey key and avoid protected sites',()=>{
-  assert.equal(architectureKits.size,46);
-  assert.equal(new Set([...architectureKits.values()].map(kit=>kit.key)).size,46);
+  assert.equal(architectureKits.size,57);
+  assert.equal(new Set([...architectureKits.values()].map(kit=>kit.key)).size,57);
   assert.equal([...architectureKits.values()].filter(kit=>kit.authoredBlock&&kit.region==='Crystal fringe').length,7);
   assert.equal([...architectureKits.values()].filter(kit=>kit.authoredBlock&&kit.region==='West ravine').length,7);
   assert.equal([...architectureKits.values()].filter(kit=>kit.authoredBlock&&kit.region==='8th Street blocks').length,19);
+  assert.equal([...architectureKits.values()].filter(kit=>kit.authoredBlock&&kit.region==='Downtown blocks').length,13);
   for(const kit of architectureKits.values()){
     const site={id:kit.id,key:kit.key,layer:'buildings'};
     assert.equal(fittedArchitectureKit(site),kit);
@@ -43,6 +44,30 @@ test('individually fitted architecture kits require the original survey key and 
   const first=kitWallFloors(41.1,57.2,40.9,3.42);
   const second=kitWallFloors(42.5,55.2,40.9,3.42);
   assert.deepEqual(first.slice(0,second.length),second,'step changes preserve shared floor datums');
+  assert.deepEqual(kitWallFloors(44.9,52.01,44.9,3.46,3.78),[
+    {level:0,y:44.9,cap:48.68},
+    {level:1,y:48.68,cap:52.14},
+  ]);
+});
+
+test('the surveyed east wall near the Museum gains full storefront depth and keeps its entrance clear',()=>{
+  const id=2561,{key}=architectureKits.get(id);
+  const positions=[552.72,44.5,-905, 552.72,44.5,-917, 552.72,55,-917, 552.72,55,-905];
+  const target={...site,id,key,area:600,base:44.5,top:55,eave:55,
+    door:[552.72,44.6,-911],normal:[1,0],rings:[[[552.72,-905],[552.72,-917],[533,-917],[533,-905],[552.72,-905]]]};
+  const {batch,sourceNodes,sourceCuts}=buildArchitectureGeometry(source('buildings','Facade and footing'),
+    i=>i?face:positions,indexBuildingSurvey([target]),false);
+  assert.deepEqual(sourceNodes,[0]);
+  assert.deepEqual(sourceCuts,{});
+  assert.deepEqual([...batch.kitWallSites],[id]);
+  const glass=[];
+  for(const {origin,surfaces} of batch.cells.values()) {
+    const position=surfaces.get('glass')?.position??[];
+    for(let i=0;i<position.length;i+=3)glass.push(position.slice(i,i+3).map((value,axis)=>value+origin[axis]));
+  }
+  assert.ok(batch.glazed>=6&&batch.downtownFaces>150);
+  assert.ok(glass.every(([x,y,z])=>x<552.45&&x>552.4&&y>=44.5&&y<=55&&z>=-917&&z<=-905));
+  assert.ok(glass.every(([,y,z])=>y>47.28||Math.abs(z+911)>1.1));
 });
 
 test('Crystal fringe arcades emit shoulder-cut glazing behind the exact source plane',()=>{

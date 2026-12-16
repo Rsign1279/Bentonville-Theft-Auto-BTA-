@@ -113,6 +113,8 @@ test('garden glazing retains the compact material and uses actual pane transform
   assert.equal(panes.instanceMatrix,transforms);
   assert.match(shader.vertexShader,/instanceMatrix \* panePoint/);
   assert.match(shader.fragmentShader,/reflect\(-eye, paneNormal\)/);
+  assert.match(shader.fragmentShader,/glazingGasket/);
+  assert.match(shader.fragmentShader,/outgoingLight=mix\(outgoingLight,reflection\*sheet/);
   setReplicaCrystalDetail(scene,false);
   assert.equal(panes.material,compact);
   assert.equal(panes.instanceMatrix,transforms);

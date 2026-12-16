@@ -21,10 +21,12 @@ const {outputFiles}=await build({stdin:{contents:`
   export {avatarAppearance,encodeAvatar} from './src/entities/avatars';
   export {ReplicaWardrobe} from './src/characters/wardrobe';
   export {createCharacterMaterial} from './src/characters/material';
+  export {CharacterLoader} from './src/characters/assets';
+  export {tailorStreetBody} from './src/characters/streetTailoring';
 `,resolveDir:root,loader:'ts'},bundle:true,platform:'node',format:'esm',write:false,
 define:{'import.meta.env.BASE_URL':'"/"'}});
 const {T,createSkinnedActors,softwareRigAllowed,appearanceFor,characterBudget,realismBudget,Ped,Player,Companion,leadLooks,avatarAppearance,encodeAvatar,
-  ReplicaWardrobe,createCharacterMaterial}=
+  ReplicaWardrobe,createCharacterMaterial,CharacterLoader,tailorStreetBody}=
   await import('data:text/javascript;base64,'+Buffer.from(outputFiles[0].text).toString('base64'));
 const variants=JSON.parse(readFileSync(new URL('../public/characters/manifest.json',import.meta.url),'utf8')).variants;
 
@@ -68,6 +70,34 @@ test('street satchels pool three torso attachments and clear them on the next fr
     assert.equal(satchels.count,0);
     assert.equal(wardrobe.mesh.visible,false);
   }finally{wardrobe.dispose()}
+});
+
+test('replica close clothes have actual drape, with unchanged joints, face and shoes',async()=>{
+  const loader=new CharacterLoader('/characters/',8_000_000);
+  try {
+    const assets=await loader.loadBase();
+    await loader.loadDetail();
+    const index=assets.manifest.variants.findIndex(({id})=>id==='m_jacket');
+    const variant=assets.manifest.variants[index],source=assets.lod0[index];
+    const tailored=tailorStreetBody(source,variant,assets.rest[0]);
+    try {
+      assert.equal(tailored.inverses,source.inverses);
+      assert.equal(tailored.geometry.index,source.geometry.index);
+      for(const attribute of ['normal','skinIndex','skinWeight','uv','_region'])
+        assert.equal(tailored.geometry.attributes[attribute],source.geometry.attributes[attribute]);
+      const old=source.geometry.attributes.position,changed=tailored.geometry.attributes.position;
+      assert.equal(old.count,changed.count);
+      let draped=0;
+      for(let i=0;i<old.count;i++){
+        const distance=Math.hypot(changed.getX(i)-old.getX(i),changed.getY(i)-old.getY(i),changed.getZ(i)-old.getZ(i));
+        if(distance<1e-6)continue;
+        assert.ok([1,2,6].includes(source.geometry.attributes._region.getX(i)));
+        assert.ok(distance<.04);
+        if(distance>.002)draped++;
+      }
+      assert.ok(draped>300,'separate folds affect the shapes of the jacket and trousers');
+    }finally{tailored.geometry.dispose()}
+  }finally{loader.dispose()}
 });
 
 test('software rigs: ambient walkers always, leads and officers only with the lead budget, never while knocked down',()=>{

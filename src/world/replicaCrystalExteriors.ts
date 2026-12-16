@@ -122,31 +122,38 @@ function trimArchive(scene: Group) {
 }
 
 function styleGardenGlazing(material: MeshPhysicalMaterial) {
-  material.customProgramCacheKey = () => 'museum-garden-glazing-and-interior';
+  material.customProgramCacheKey = () => 'museum-garden-glazing-and-interior-p15';
   material.onBeforeCompile = shader => {
+    const varyings = 'varying vec3 museumPanePoint; varying vec2 museumPaneUv;';
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\n varying vec3 museumPanePoint;')
+      .replace('#include <common>', `#include <common>\n ${varyings}`)
       .replace('#include <project_vertex>', `
         vec4 panePoint = vec4(transformed, 1.0);
         #ifdef USE_INSTANCING
           panePoint = instanceMatrix * panePoint;
         #endif
         museumPanePoint = (modelMatrix * panePoint).xyz;
+        museumPaneUv = uv;
         #include <project_vertex>`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\n varying vec3 museumPanePoint;')
+      .replace('#include <common>', `#include <common>\n ${varyings}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec3 paneNormal = normalize(cross(dFdx(museumPanePoint), dFdy(museumPanePoint)));
         vec3 eye = normalize(cameraPosition - museumPanePoint);
         vec3 reflectedView = reflect(-eye, paneNormal);
-        float sweep = pow(1.0 - abs(dot(eye, paneNormal)), 2.4);
+        float sweep = pow(1.0-clamp(abs(dot(eye,paneNormal)),0.0,1.0),2.8);
         float forestHeight = (.042 * sin(reflectedView.z * 28. + reflectedView.x * 8.)
           + .047 * sin(reflectedView.z * 9. - reflectedView.x * 14.));
-        float sky = smoothstep(-.02 + forestHeight, .34 + forestHeight, reflectedView.y);
-        vec3 reflection = mix(vec3(.069, .112, .080), vec3(.236, .335, .411), sky);
-        float sheet = .93 + .10 * sin(museumPanePoint.z * .71 + museumPanePoint.y * 2.21);
-        diffuseColor.rgb = mix(diffuseColor.rgb * .68, reflection * sheet, .34 + sweep * .60);
-        diffuseColor.a *= .54 + .43 * sweep + .06 * sky;`);
+        float sky = smoothstep(.02 + forestHeight, .24 + forestHeight, reflectedView.y);
+        vec3 reflection = mix(vec3(.069,.140,.168),vec3(.227,.343,.480),sky);
+        float sheet = .92 + .08 * sin(museumPanePoint.z * .71 + museumPanePoint.y * 2.21);
+        float paneMargin = min(min(museumPaneUv.x,1.0-museumPaneUv.x),min(museumPaneUv.y,1.0-museumPaneUv.y));
+        float glazingGasket = 1.0-smoothstep(.017,.044+fwidth(paneMargin),paneMargin);
+        diffuseColor.rgb = mix(diffuseColor.rgb,reflection*sheet,.39+sweep*.41);
+        diffuseColor.a *= .83+.16*sweep;`)
+      .replace('#include <opaque_fragment>',`
+        outgoingLight=mix(outgoingLight,reflection*sheet,.34+sweep*.25)*(1.0-.48*glazingGasket);
+        #include <opaque_fragment>`);
   };
 }
 

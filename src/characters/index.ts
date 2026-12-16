@@ -132,7 +132,7 @@ export class SkinnedActors implements SkinnedActorsHook {
     // Same layer as the game's contact shadows: the main view draws it, reflection passes skip it.
     this.blobs.layers.set(1);
     this.container.add(this.blobs);
-    this.loader=new CharacterLoader(`${context.baseUrl}characters/`,this.budget.downloadBytes);
+    this.loader=new CharacterLoader(`${context.baseUrl}characters/`,this.budget.downloadBytes,context.replica);
     this.loader.loadBase().then(assets=>{
       if(this.disposed)return;
       this.assets=assets;

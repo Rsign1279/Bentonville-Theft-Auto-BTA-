@@ -297,3 +297,7 @@ Vehicle entry depicts brief fictional window fragments, a non-instructional lock
 ## Replica realism pass 14
 
 The corridor artwork depicts civilian buildings, offices, yards, parking, landscaped walks and public seating. Signs and finishes use the existing original names and procedural artwork. The wardrobe changes refine ordinary street clothes. Doors continue to use the surveyed entry points and their access rules. Existing Teen-rated theft, sci-fi impacts, protected areas and invite-only lobby rules apply. [Pass 14 change and validation record](docs/REPLICA-REALISM-PASS-14.md)
+
+## Replica realism pass 15
+
+The streetscape shows ordinary businesses and offices, public walks, everyday street clothes, native trees and service courts. New shop plaques use fictional names. The sculpted clothes and accessories are suitable for the Teen rating. Building art follows the surveyed footprints and preserves entrances, room access and protected-area rules. Vehicle entry, temporary knockouts from sci-fi blasters, and invite-only preset chat use the existing game logic. [Art and data credits](CREDITS.md#replica-realism-pass-15) · [Pass 15 verification](docs/REPLICA-REALISM-PASS-15.md)

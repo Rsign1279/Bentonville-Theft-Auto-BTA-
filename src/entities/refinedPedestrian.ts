@@ -146,7 +146,7 @@ export function drawRefinedPedestrian(m:Models,pose:WalkPose,style:WalkStyle){
       roll+(garmentGeometry?headRoll:0));
   for(const side of [-1,1]){
     accent(side*headW*.475,-.015,-.013,.016,.029,.023,skin,side*.14);
-    accent((side*.180+motion.glance)*headW,.012,.089,.018,.006*motion.open,.008,shade(skin,.34));
+    accent((side*.180+motion.glance)*headW,.012,garmentGeometry ? .087 : .089,.018,.006*motion.open,.008,shade(skin,.34));
     accent(side*headW*.184,.032+motion.brows,.092,.019,.0036,.008,shade(hair,1.17),side*.09);
   }
   accent(0,-.061+motion.mouth,.087,.024,.0045,.008,shade(skin,.69));

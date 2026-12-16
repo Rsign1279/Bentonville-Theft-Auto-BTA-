@@ -16,7 +16,7 @@ const imports=bundle.text.replace(/from "three([^"]*)"/g,(_,sub)=>{
   const path=sub?`../node_modules/three/examples/jsm${sub.replace('/addons','')}`:'../node_modules/three/build/three.module.js';
   return `from "${new URL(path,import.meta.url)}"`;
 });
-const {clusterReplicaFoliage,updateReplicaFoliage,setReplicaFoliageDetail,replicaOpenTreeAtlas,replicaTreeAtlas,replicaTreeBarkNormal,treeSpecies,woodlandDetailedGeometry,woodlandMiddleGeometry}=await import(
+const {clusterReplicaFoliage,updateReplicaFoliage,setReplicaFoliageDetail,replicaOpenTreeAtlas,replicaTreeAtlas,replicaTreeBarkNormal,treeSpecies,woodlandDetailedGeometry,woodlandCloseGeometry,woodlandMiddleGeometry}=await import(
   `data:text/javascript;base64,${Buffer.from(imports).toString('base64')}`,
 );
 
@@ -386,7 +386,8 @@ function projectedLeafPixels(geometry,{width,height,data},azimuth,elevation,alph
   });
   const mask=new Uint8Array(resolution*resolution);
   for(let i=0;i<index.count;i+=3){
-    if(!treeSheet.getX(index.getX(i)))continue;
+    const sheet=treeSheet.getX(index.getX(i));
+    if(!sheet)continue;
     const [a,b,c]=[points[index.getX(i)],points[index.getX(i+1)],points[index.getX(i+2)]];
     const abx=b[0]-a[0],aby=b[1]-a[1],acx=c[0]-a[0],acy=c[1]-a[1];
     const cross=abx*acy-aby*acx;
@@ -398,6 +399,7 @@ function projectedLeafPixels(geometry,{width,height,data},azimuth,elevation,alph
     for(let y=minY;y<=maxY;y++)for(let x=minX;x<=maxX;x++){
       const dx=x+.5-a[0],dy=y+.5-a[1],u=(dx*acy-dy*acx)/cross,v=(abx*dy-aby*dx)/cross;
       if(u<0||v<0||u+v>1)continue;
+      if(sheet===4){mask[y*resolution+x]=1;continue;}
       const s=Math.floor((a[2]+u*(b[2]-a[2])+v*(c[2]-a[2]))*width);
       const t=Math.floor((a[3]+u*(b[3]-a[3])+v*(c[3]-a[3]))*height);
       if(data[(t*width+s)*4+3]>=alpha*255)mask[y*resolution+x]=1;
@@ -571,6 +573,74 @@ test('only rich street trees raise their lower crown by surveyed sidewalks and r
   const [compact]=visible(scene).filter(mesh=>mesh.name.endsWith('detail'));
   assert.equal(compact.geometry.getAttribute('plantHeadroom'),undefined);
   assert.doesNotMatch(shader(compact.material),/plantHeadroom|crownTrim/);
+});
+
+test('close crowns use modeled curved blades and forked wood at a bounded street budget',()=>{
+  const atlas=replicaOpenTreeAtlas();
+  for(const [species,label] of treeSpecies.entries()){
+    const model=woodlandCloseGeometry(species);
+    const {position,treeSheet,color,treeFlex}=model.attributes;
+    const sheets=Array.from(treeSheet.array);
+    assert.deepEqual([...new Set(sheets)].sort(),[0,3,4],label);
+    assert.ok(sheets.filter(sheet=>sheet===4).length>sheets.filter(sheet=>sheet===3).length*10,
+      'modeled exterior blades surround a much smaller set of curled inner packets');
+    assert.ok(sheets.filter(sheet=>sheet===4).length>7*700,label);
+    assert.ok(model.index.count/3<7200,label);
+    assert.equal(color.count,position.count,label);
+    const first=sheets.indexOf(4);
+    const a=new Vector3().fromBufferAttribute(position,first);
+    const b=new Vector3().fromBufferAttribute(position,first+1);
+    const c=new Vector3().fromBufferAttribute(position,first+2);
+    const d=new Vector3().fromBufferAttribute(position,first+3);
+    const localPlane=b.clone().sub(a).cross(c.clone().sub(a)).normalize();
+    assert.ok(Math.abs(localPlane.dot(d.sub(a)))>.001,'separate faces form a bent leaf blade');
+    assert.ok(treeFlex.getX(first)>0&&treeFlex.getX(0)===0);
+    const tones=new Set(Array.from(sheets,(sheet,i)=>sheet===4?Math.round(color.getY(i)*255):null));
+    assert.ok(tones.size>20,'individual leaves have different diffuse tones');
+    const detail=woodlandDetailedGeometry(species,false);
+    for(const [azimuth,elevation] of [[.32,.15],[Math.PI/3,0],[Math.PI*2/3,-.2]]){
+      const pixels=projectedLeafPixels(model,atlas.image,azimuth,elevation,.31);
+      const reference=projectedLeafPixels(detail,atlas.image,azimuth,elevation,.31);
+      assert.ok(pixels>=reference*.90,`${label} retains a full canopy from ${azimuth} (${pixels} vs ${reference})`);
+    }
+    detail.dispose();
+    model.dispose();
+  }
+  atlas.dispose();
+});
+
+test('software tree profiles allocate close geometry on a surveyed street and release it on Low',()=>{
+  const locations=Array.from({length:10},(_,i)=>[i*2,40,8]);
+  const {scene}=grove('Forest white oak',locations);
+  const trees=clusterReplicaFoliage(scene,{natural:true,software:true,detailed:true,modeledClose:true});
+  const draw=(y,tier)=>updateReplicaFoliage(trees,0,y,0,tier,undefined,200,0);
+  draw(42,3);
+  const models=visible(scene).filter(batch=>batch.name==='Replica trees modeled crown');
+  const anchors=models.flatMap(batch=>Array.from({length:batch.count},(_,i)=>unpackPosition(batch,i)));
+  assert.deepEqual(anchors.sort((a,b)=>a[0]-b[0]),locations.slice(0,6));
+  const [modeled]=models;
+  const shader={uniforms:{},vertexShader:ShaderLib.lambert.vertexShader,fragmentShader:ShaderLib.lambert.fragmentShader};
+  modeled.material.onBeforeCompile(shader);
+  assert.match(shader.fragmentShader,/if \(woodlandBlade < 0\.5\) diffuseColor \*= texture2D/);
+  draw(76,3);
+  assert.ok(models.every(batch=>!batch.visible),'raised cameras retain the card-based aerial canopy');
+  setReplicaFoliageDetail(trees,false);
+  draw(42,0);
+  assert.ok(models.every(batch=>batch.parent===null));
+  assert.ok(visible(scene).every(batch=>triangleCount(batch)<140));
+});
+
+test('modeled coverage reaches across two streets without extending to aerial views',()=>{
+  const {scene}=grove('Forest white oak',[[0,40,44],[0,40,55],[0,40,70]]);
+  const trees=clusterReplicaFoliage(scene,{natural:true,software:true,detailed:true,modeledClose:true});
+  const draw=(y,z)=>updateReplicaFoliage(trees,0,y,z,3,undefined,200,0);
+  const crowns=()=>visible(scene).filter(batch=>batch.name==='Replica trees modeled crown');
+  draw(42,0);
+  assert.deepEqual(crowns().flatMap(batch=>Array.from({length:batch.count},(_,i)=>unpackPosition(batch,i)[2])),[44,55]);
+  draw(42,-10);
+  assert.equal(crowns().reduce((count,batch)=>count+batch.count,0),2,'small camera shifts keep the established profiles');
+  draw(58,0);
+  assert.equal(crowns().length,0);
 });
 
 test('canopy atlas is rasterised at 256px cells with mipmaps and anisotropy',()=>{

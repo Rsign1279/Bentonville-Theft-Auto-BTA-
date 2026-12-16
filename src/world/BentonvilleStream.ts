@@ -27,10 +27,37 @@ export interface Navigation {
   id:string; roads:Road[]; lanes:Lane[]; sidewalks:Sidewalk[]; controls:Control[]; doors:Door[]; water:Water[];
 }
 const waterCellSize=24;
-const groundCacheSize=1024;
+const groundCacheSize=4096;
+const roadProbeCell=8;
 const bakedIndexDeadline=5000;
 const bakedTileDeadline=10000;
 type WaterCells=Map<number,Map<number,Water[]>>;
+type RoadProbeGrid={x:number;z:number;width:number;height:number;occupied:Uint8Array};
+
+function indexRoadProbes(points:Float32Array,faces:Uint32Array):RoadProbeGrid|undefined{
+  let minX=Infinity,minZ=Infinity,maxX=-Infinity,maxZ=-Infinity;
+  for(let i=0;i<points.length;i+=3){
+    minX=Math.min(minX,points[i]);maxX=Math.max(maxX,points[i]);
+    minZ=Math.min(minZ,points[i+2]);maxZ=Math.max(maxZ,points[i+2]);
+  }
+  // Pad triangle bounds before quantizing. This includes both sides of a
+  // cell boundary and the rounded native ray origin at tile edges.
+  const pad=.025;
+  const x=Math.floor((minX-pad)/roadProbeCell),z=Math.floor((minZ-pad)/roadProbeCell);
+  const width=Math.floor((maxX+pad)/roadProbeCell)-x+1;
+  const height=Math.floor((maxZ+pad)/roadProbeCell)-z+1;
+  if(width<1||height<1||width*height>131072)return;
+  const occupied=new Uint8Array(width*height);
+  for(let i=0;i<faces.length;i+=3){
+    const a=faces[i]*3,b=faces[i+1]*3,c=faces[i+2]*3;
+    const x0=Math.floor((Math.min(points[a],points[b],points[c])-pad)/roadProbeCell)-x;
+    const x1=Math.floor((Math.max(points[a],points[b],points[c])+pad)/roadProbeCell)-x;
+    const z0=Math.floor((Math.min(points[a+2],points[b+2],points[c+2])-pad)/roadProbeCell)-z;
+    const z1=Math.floor((Math.max(points[a+2],points[b+2],points[c+2])+pad)/roadProbeCell)-z;
+    for(let row=z0;row<=z1;row++)occupied.fill(1,row*width+x0,row*width+x1+1);
+  }
+  return {x,z,width,height,occupied};
+}
 function indexWater(waters:readonly Water[]):WaterCells{
   const cells:WaterCells=new Map();
   for(const water of waters){
@@ -201,7 +228,9 @@ export class BentonvilleStream {
   private readonly surfaces=new Map<number,'terrain'|'roads'>();
   private readonly groundRay=new RAPIER.Ray({x:0,y:0,z:0},{x:0,y:-1,z:0});
   private groundOwnerVersion=-1;
-  private groundOwner?:{terrain:RAPIER.Collider;roads?:RAPIER.Collider};
+  private groundOwner?:{terrain:RAPIER.Collider;roads?:RAPIER.Collider;roadGrid?:RoadProbeGrid};
+  private readonly roadMeshes=new WeakMap<RAPIER.Collider,{points:Float32Array;faces:Uint32Array}>();
+  private readonly roadGrids=new WeakMap<RAPIER.Collider,RoadProbeGrid|undefined>();
   private readonly groundCacheKeys=new Float64Array(groundCacheSize*3);
   private readonly groundCacheHeight=new Float64Array(groundCacheSize);
   private readonly groundCacheVersion=new Uint32Array(groundCacheSize);
@@ -575,6 +604,7 @@ export class BentonvilleStream {
           desc.setFriction(ground ? .9 : .32);
           const c=this.options.world.createCollider(desc);
           if(ground)this.surfaces.set(c.handle,kind);
+          if(kind==='roads')this.roadMeshes.set(c,{points,faces});
           current.colliders.set(kind,c);
         }
         if(lod==='near'&&roof&&roof.faces.length){
@@ -702,7 +732,8 @@ export class BentonvilleStream {
     // The same stationary points are queried by car proxies, contact patches
     // and interaction poses. The hash picks a slot; matches require exact
     // coordinates and ceiling. The streamed ground is static within a version.
-    const slot=(Math.imul(x*128,0x9e3779b1)^Math.imul(z*128,0x85ebca6b)^Math.imul(ceiling*128,0xc2b2ae35))&(groundCacheSize-1);
+    const hash=Math.imul(x*128,0x9e3779b1)^Math.imul(z*128,0x85ebca6b)^Math.imul(ceiling*128,0xc2b2ae35);
+    const slot=(hash^(hash>>>16))&(groundCacheSize-1);
     const key=slot*3, version=this.tileVersion+1;
     if(this.groundCacheVersion[slot]===version&&this.groundCacheKeys[key]===x&&
       this.groundCacheKeys[key+1]===z&&this.groundCacheKeys[key+2]===ceiling){
@@ -722,7 +753,13 @@ export class BentonvilleStream {
     if(this.surfaces.size===0||this.surfaces.size>2)return;
     for(const tile of this.live.values()){
       const terrain=tile.colliders.get('terrain'),roads=tile.colliders.get('roads');
-      if(terrain&&this.surfaces.size===(roads?2:1))return {terrain,roads};
+      if(!terrain||this.surfaces.size!==(roads?2:1))continue;
+      if(roads&&!this.roadGrids.has(roads)){
+        const mesh=this.roadMeshes.get(roads);
+        this.roadGrids.set(roads,mesh&&indexRoadProbes(mesh.points,mesh.faces));
+        this.roadMeshes.delete(roads);
+      }
+      return {terrain,roads,roadGrid:roads&&this.roadGrids.get(roads)};
     }
   }
 
@@ -738,6 +775,13 @@ export class BentonvilleStream {
     // road pair, native collider rays find the same nearest ground hit.
     if(owner?.terrain.isEnabled()&&(!owner.roads||owner.roads.isEnabled())){
       const ground=owner.terrain.castRay(ray,500,false);
+      const grid=owner.roadGrid;
+      if(grid){
+        const col=Math.floor(x/roadProbeCell)-grid.x,row=Math.floor(z/roadProbeCell)-grid.z;
+        if(col<0||col>=grid.width||row<0||row>=grid.height||!grid.occupied[row*grid.width+col]){
+          return ground<0?undefined:ceiling-ground;
+        }
+      }
       const road=owner.roads?.castRay(ray,ground<0?500:ground,false)??-1;
       const hit=road<0?ground:road;
       return hit<0?undefined:ceiling-hit;
