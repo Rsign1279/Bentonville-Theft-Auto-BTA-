@@ -1,7 +1,7 @@
 import {
   Color, CylinderGeometry, DoubleSide, DynamicDrawUsage, type Frustum, type Group, InstancedBufferAttribute,
   InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshDepthMaterial, MeshLambertMaterial, MeshStandardMaterial,
-  PlaneGeometry, Quaternion,
+  type Plane, PlaneGeometry, Quaternion,
   RGBADepthPacking, Sphere, SphereGeometry, Texture, Vector3, type WebGLProgramParametersWithUniforms,
   BufferGeometry, Float32BufferAttribute,
 } from 'three';
@@ -16,7 +16,7 @@ export type CampusShrub = {
   width: number; height: number; depth: number; color: number;
 };
 type Plant = { transform: Matrix4; x: number; y: number; z: number; species: number; seed: number; detail: number;
-  height: number; compactBounds: Sphere; compactVisible: boolean };
+  height: number; compactBounds: Sphere; compactVisible: boolean; viewDistanceSquared: number };
 type Cell = { plants: Plant[]; bounds: Sphere; richBounds: Sphere; accepted: boolean;
   compactEdge: boolean; compactHidden: boolean; plantRadius: number;
   lowBand?:0|1; appliedLowBand?:0|1 };
@@ -31,6 +31,10 @@ const closeHoldRange = 67;
 const foregroundRange = 10;
 const foregroundLimit = 28;
 const closeTemplates = {close:new Map<number, BufferGeometry>(),foreground:new Map<number, BufferGeometry>()};
+const compactNearRadii = [24,39,54,72], detailedNearRadii = [35,56,75,98];
+const compactMiddleRadii = [74,108,151,213], detailedMiddleRadii = [90,129,162,198];
+const compactNearLimits = [7,10,14,18], detailedNearLimits = [12,17,23,29];
+const closestPlantFirst=(a:Plant,b:Plant)=>a.viewDistanceSquared-b.viewDistanceSquared;
 
 class WoodlandPool extends InstancedMesh {
   readonly slotPlants: (Plant | undefined)[] = [];
@@ -773,7 +777,7 @@ export class ReplicaNaturalFoliage {
   private undergrowth: WoodlandPool|null = null;
   private contactShadows: InstancedMesh|null = null;
   private campusPlanting: InstancedMesh|null = null;
-  private readonly rank: {plant:Plant; distance:number}[]=[];
+  private readonly rank: Plant[]=[];
   private readonly nearSet=new Set<Plant>();
   private readonly lowFocus={x:0,y:0,z:0,reach:0,stable:false};
   private readonly far: boolean;
@@ -788,6 +792,7 @@ export class ReplicaNaturalFoliage {
   private streetHeadroom?: (plant:Plant)=>number;
   private software: boolean;
   private compactView?: Frustum;
+  private readonly compactEdgePlanes:Plane[]=[];
 
   constructor(private readonly scene: Group, sources: readonly InstancedMesh[], options: NaturalFoliageOptions,
     private readonly campusShrubs: readonly CampusShrub[] = []) {
@@ -828,7 +833,8 @@ export class ReplicaNaturalFoliage {
         const cell=buckets.get(key)??{plants:[],bounds:new Sphere(),richBounds:new Sphere(),accepted:false,
           compactEdge:false,compactHidden:false,plantRadius:0};
         transform.multiply(yawMatrix.makeRotationY((seed%977)*tau/977));
-        cell.plants.push({transform,x,y,z,species,seed,detail:-1,height:0,compactBounds:new Sphere(bounding.clone()),compactVisible:true});
+        cell.plants.push({transform,x,y,z,species,seed,detail:-1,height:0,compactBounds:new Sphere(bounding.clone()),
+          compactVisible:true,viewDistanceSquared:0});
         buckets.set(key,cell);
         counts[species]++;
         total++;
@@ -933,8 +939,8 @@ export class ReplicaNaturalFoliage {
     if(low&&focus.stable&&!viewChanged&&x===focus.x&&y===focus.y&&z===focus.z&&reach===focus.reach)return;
     focus.stable=false;
     if(low){focus.x=x;focus.y=y;focus.z=z;focus.reach=reach;}
-    const nearRadius=(this.software?[24,39,54,72]:[35,56,75,98])[tier];
-    const midRadius=(this.software?[74,108,151,213]:[90,129,162,198])[tier];
+    const nearRadius=(this.software?compactNearRadii:detailedNearRadii)[tier];
+    const midRadius=(this.software?compactMiddleRadii:detailedMiddleRadii)[tier];
     let changed=false,goNear=0;
     this.rank.length=0;
     for(const cell of this.cells){
@@ -945,13 +951,22 @@ export class ReplicaNaturalFoliage {
       const limit=reach+radius+(cell.accepted?15:0);
       const enabled=distanceSquared<limit*limit&&(!frustum||frustum.intersectsSphere(bounds));
       if(this.software&&(viewChanged||cell.accepted!==enabled)){
-        // Cells fully inside the view stay cheap. At its edges, keep the
-        // original LOD selection and skip only plants whose whole bound is out.
-        const edge=enabled&&!!frustum&&frustum.planes.some(plane=>plane.distanceToPoint(center)<radius);
+        // A plane outside the cell sphere also leaves every plant centre in
+        // front, so only intersecting planes can hide individual plants.
+        const edgePlanes=this.compactEdgePlanes;
+        edgePlanes.length=0;
+        if(enabled&&frustum){
+          for(const plane of frustum.planes)if(plane.distanceToPoint(center)<radius)edgePlanes.push(plane);
+        }
+        const edge=edgePlanes.length>0;
         let hidden=false;
-        if(edge&&frustum){
+        if(edge){
           for(const plant of cell.plants){
-            const visible=frustum.intersectsSphere(plant.compactBounds);
+            const bounds=plant.compactBounds;
+            let visible=true;
+            for(const plane of edgePlanes){
+              if(plane.distanceToPoint(bounds.center)<-bounds.radius){visible=false;break;}
+            }
             changed ||= (!cell.compactEdge||plant.compactVisible)!==visible;
             plant.compactVisible=visible;
             hidden ||= !visible;
@@ -982,7 +997,10 @@ export class ReplicaNaturalFoliage {
       if(distanceSquared>(radius+nearRadius+10)**2)continue;
       for(const plant of cell.plants){
         const px=plant.x-x,py=plant.y-y,pz=plant.z-z, distance=px*px+py*py+pz*pz;
-        if(distance<=(nearRadius+(plant.detail>=2?6:0))**2)this.rank.push({plant,distance});
+        if(distance<=(nearRadius+(plant.detail>=2?6:0))**2){
+          plant.viewDistanceSquared=distance;
+          this.rank.push(plant);
+        }
       }
     }
     if(this.far){
@@ -996,16 +1014,17 @@ export class ReplicaNaturalFoliage {
       }
       return;
     }
-    this.rank.sort((a,b)=>a.distance-b.distance);
-    const highest=this.software?[7,10,14,18][tier]:[12,17,23,29][tier];
+    this.rank.sort(closestPlantFirst);
+    const highest=(this.software?compactNearLimits:detailedNearLimits)[tier];
     const nearSet=this.nearSet;
     nearSet.clear();
-    for(let i=0,n=Math.min(this.rank.length,highest);i<n;i++)nearSet.add(this.rank[i].plant);
+    for(let i=0,n=Math.min(this.rank.length,highest);i<n;i++)nearSet.add(this.rank[i]);
     let closeSet: Set<Plant> | undefined;
     let foreground: Plant | undefined;
     if (this.modeledClose && !this.software && tier>=2) {
       closeSet = new Set();
-      for (const {plant,distance} of this.rank) {
+      for (const plant of this.rank) {
+        const distance=plant.viewDistanceSquared;
         if (closeSet.size === closePerTile || !nearSet.has(plant) || distance > closeHoldRange**2) break;
         if (Math.abs(plant.y-y)>14 || (distance>closeRange**2 && plant.detail<3)
           || (frustum&&!frustum.intersectsSphere(plant.compactBounds))) continue;
@@ -1058,7 +1077,7 @@ export class ReplicaNaturalFoliage {
     }
     if(this.undergrowth&&goNear){
       const budget=tier>=2?96:16;
-      for(const {plant} of this.rank){
+      for(const plant of this.rank){
         if(this.undergrowth.count>=budget)break;
         if(plant.detail<2||plant.seed%4===0)continue;
         const angle=tau*(plant.seed%29)/29;
@@ -1079,7 +1098,7 @@ export class ReplicaNaturalFoliage {
     if(this.contactShadows){
       const pool=this.contactShadows;
       pool.count=0;
-      for(const {plant} of this.rank){
+      for(const plant of this.rank){
         if(pool.count>=pool.instanceMatrix.count)break;
         localPos.setFromMatrixPosition(plant.transform);
         localScale.setFromMatrixScale(plant.transform);

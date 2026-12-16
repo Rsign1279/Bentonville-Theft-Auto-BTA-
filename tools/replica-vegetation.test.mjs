@@ -187,6 +187,28 @@ test('compact trees retain their visibility and draw order through interior, edg
   assert.deepEqual(view(20,-100,20,20,5),[0,40]);
 });
 
+test('compact edge cells check each crown only against intersecting frustum planes',()=>{
+  const positions=[16,39,60,89];
+  const {scene}=grove('Distant crowns',positions.map(x=>[x,40,120]));
+  const trees=clusterReplicaFoliage(scene,{natural:true,software:true,far:true});
+  const frustum=new Frustum(
+    new Plane(new Vector3(1,0,0),90),new Plane(new Vector3(-1,0,0),61),
+    new Plane(new Vector3(0,1,0),300),new Plane(new Vector3(0,-1,0),300),
+    new Plane(new Vector3(0,0,1),300),new Plane(new Vector3(0,0,-1),300));
+  const checks=frustum.planes.map(()=>0);
+  for(const [index,plane] of frustum.planes.entries()){
+    const distance=plane.distanceToPoint.bind(plane);
+    plane.distanceToPoint=point=>{
+      if(positions.includes(point.x))checks[index]++;
+      return distance(point);
+    };
+  }
+  updateReplicaFoliage(trees,30,40,50,0,frustum,210,0);
+  const [pool]=visible(scene);
+  assert.deepEqual(Array.from({length:pool.count},(_,i)=>unpackPosition(pool,i)[0]),[16,39,60]);
+  assert.deepEqual(checks,[0,4,0,0,0,0]);
+});
+
 test('compact foliage keeps stable slots on frustum changes and preserves unconsumed uploads',()=>{
   const {scene}=grove('Distant crowns',[[32,40,120],[85,40,120],[140,40,120],[210,40,120]]);
   const foliage=clusterReplicaFoliage(scene,{natural:true,software:true,far:true});
