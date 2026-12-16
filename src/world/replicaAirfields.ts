@@ -213,18 +213,29 @@ function finishApron(material:MeshStandardMaterial,finish:AirfieldFinish){
     'apron concrete':`vec2 slabs=(p+vec2(1.4,3.1))/vec2(6.2,7.5);
       vec2 slab=floor(slabs);
       float variation=airfieldHash(slab);
-      float joint=max(airfieldJoint(p.x+1.4,6.2,.108),airfieldJoint(p.y+3.1,7.5,.096));
-      float taxiWear=1.0-smoothstep(2.2,5.8,abs(p.x+111.0+sin(p.y*.22)*1.6));
+      float joint=max(airfieldJoint(p.x+1.4,6.2,.135),airfieldJoint(p.y+3.1,7.5,.123));
+      float connector=(1.0-smoothstep(26.0,31.0,p.y))*(1.0-smoothstep(5.0,8.0,abs(p.x+111.0)));
+      float taxiWear=max(connector,(1.0-smoothstep(2.2,5.8,abs(p.x+111.0+sin(p.y*.22)*1.6)))*.4);
       vec2 stainCenter=vec2(airfieldHash(slab+7.0),airfieldHash(slab.yx-4.0))*.48+.26;
       vec2 stain=(fract(slabs)-stainCenter)*vec2(1.95,2.9);
       float oil=(1.0-smoothstep(.06,.43,length(stain)))*smoothstep(.37,.94,variation);
-      float section=airfieldHash(floor((p+vec2(12.,5.))/vec2(27.,22.)));
-      float slabWear=.72+.225*variation+.12*section+.08*grade+.11*wear+.12*aged;
+      float earlyConcrete=(1.0-smoothstep(-38.0,-36.0,p.x))*(1.0-smoothstep(62.0,65.0,p.y));
+      float terminalSection=smoothstep(33.0,35.0,p.x)*smoothstep(35.0,37.0,p.y);
+      float asphaltEdge=max(abs(p.x-52.0)-11.0,abs(p.y-55.0)-16.0);
+      float utilityRepair=1.0-smoothstep(-.14,.14+pixel*.72,asphaltEdge);
+      float slabWear=.82+.135*variation+.12*grade+.15*wear+.10*aged;
       float replaced=step(.925,variation);
-      diffuseColor.rgb*=slabWear*(1.0-.36*joint-.22*taxiWear-.30*oil);
-      diffuseColor.rgb*=mix(vec3(.99,1.01,1.019),vec3(1.12,1.076,1.028),replaced);`,
+      vec3 firstSlabs=vec3(1.07,.99,.89);
+      vec3 secondSlabs=vec3(.91,.98,1.02);
+      vec3 concrete=diffuseColor.rgb*mix(secondSlabs,firstSlabs,earlyConcrete);
+      concrete*=mix(vec3(1.0),vec3(.90,.94,.91),terminalSection*.84);
+      concrete*=slabWear*(1.0-.43*joint-.22*taxiWear-.25*oil);
+      concrete*=mix(vec3(1.0),vec3(1.13,1.08,1.03),replaced);
+      float edgeSeal=1.0-smoothstep(.12,.22+pixel*.5,abs(asphaltEdge));
+      vec3 repair=vec3(.12,.127,.120)*(.84+.18*wear+.17*grade);
+      diffuseColor.rgb=mix(concrete,repair,utilityRepair*.74)*(1.0-edgeSeal*.24);`,
   };
-  material.customProgramCacheKey=()=>`replica-xna-finish-v4:${finish}`;
+  material.customProgramCacheKey=()=>`replica-xna-finish-v5:${finish}`;
   material.onBeforeCompile=shader=>{
     shader.vertexShader=shader.vertexShader
       .replace('#include <common>','#include <common>\nvarying vec2 vAirfieldPosition;')
