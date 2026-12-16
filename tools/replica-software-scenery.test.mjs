@@ -132,6 +132,39 @@ test('moving parked trim matches exact archive frustum tests after turns, theft 
   }
 });
 
+test('a wholly culled parking row picks up archive transforms when it re-enters the view', () => {
+  const tile = new Group(), camera = new PerspectiveCamera(55, 1, .07, 2400);
+  const draws = new ReplicaParkedDraws();
+  const source = new InstancedMesh(new BoxGeometry(2, 1, 4), new MeshStandardMaterial(), 2);
+  source.userData.group = 'parked';
+  source.setMatrixAt(0, new Matrix4().makeTranslation(-1, 0, -10));
+  source.setMatrixAt(1, new Matrix4().makeTranslation(1, 0, -10));
+  tile.add(source);
+  draws.prepare(tile);
+  const [view] = source.children;
+  const update = () => {
+    camera.updateMatrixWorld();
+    const clip = new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    draws.update([tile], new Frustum().setFromProjectionMatrix(clip), true);
+  };
+  update();
+  assert.equal(view.count, 2);
+  const lastVisible = view.instanceMatrix.version;
+  camera.rotation.y = Math.PI;
+  const returned = new Matrix4().makeRotationY(.3).setPosition(-1.4, 0, -10);
+  source.setMatrixAt(0, returned);
+  source.instanceMatrix.needsUpdate = true;
+  update();
+  assert.equal(view.visible, false);
+  assert.equal(view.instanceMatrix.version, lastVisible);
+  camera.rotation.y = 0;
+  update();
+  assert.equal(view.count, 2);
+  const displayed = new Matrix4();
+  view.getMatrixAt(0, displayed);
+  assert.deepEqual(displayed.elements, returned.elements.map(Math.fround));
+});
+
 test('packed Low street draws follow parking cuts and restore the original sources on a tier change', () => {
   const tile = new Group(), camera = new PerspectiveCamera(55, 1, .07, 2400);
   const draws = new ReplicaFlatDraws();

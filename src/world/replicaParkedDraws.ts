@@ -9,9 +9,11 @@ type ParkedDraw = {
   sourceCount: number;
   sourceMask: number;
   bounds: Box3[];
+  batchBounds: Box3;
   rejectingPlanes: Int8Array;
   frustumRevision: number;
   slots: Int32Array;
+  slotVersions: Int32Array;
   active: boolean;
 };
 
@@ -62,10 +64,11 @@ export class ReplicaParkedDraws {
       view.matrixAutoUpdate = false;
       view.renderOrder = source.renderOrder;
       view.instanceMatrix.setUsage(DynamicDrawUsage);
+      view.instanceMatrix.onUpload(() => view.instanceMatrix.clearUpdateRanges());
       draws.push({ source, view, worldMatrix: new Matrix4(), sourceVersion: -1, sourceCount: -1,
         sourceMask: 0, bounds: Array.from({ length: capacity }, () => new Box3()),
-        rejectingPlanes: new Int8Array(capacity).fill(-1), frustumRevision: -1,
-        slots: new Int32Array(capacity).fill(-1), active: false });
+        batchBounds: new Box3(), rejectingPlanes: new Int8Array(capacity).fill(-1), frustumRevision: -1,
+        slots: new Int32Array(capacity).fill(-1), slotVersions: new Int32Array(capacity).fill(-1), active: false });
     });
     for (const {source, view} of draws) source.add(view);
     this.tiles.set(tile, draws);
@@ -79,7 +82,7 @@ export class ReplicaParkedDraws {
     }
     for (const tile of tiles) {
       for (const draw of this.tiles.get(tile) ?? []) {
-        const { source, view, worldMatrix, bounds, slots, rejectingPlanes } = draw;
+        const { source, view, worldMatrix, bounds, batchBounds, slots, slotVersions, rejectingPlanes } = draw;
         if (draw.active !== active) {
           draw.active = active;
           if (active) {
@@ -107,6 +110,7 @@ export class ReplicaParkedDraws {
           draw.sourceVersion = instance.version;
           draw.sourceCount = source.count;
           worldMatrix.copy(source.matrixWorld);
+          batchBounds.makeEmpty();
           for (let i = 0; i < source.count; i++) {
             source.getMatrixAt(i, this.transform);
             // The lease hides the original car with a zero-scale transform.
@@ -115,8 +119,16 @@ export class ReplicaParkedDraws {
             } else {
               this.transform.premultiply(worldMatrix);
               bounds[i].copy(source.geometry.boundingBox!).applyMatrix4(this.transform).expandByScalar(.025);
+              batchBounds.union(bounds[i]);
             }
           }
+        }
+        // Avoid a sweep over every instance when the entire parking row is
+        // behind or beside the chase camera. Keep the archive slots intact.
+        if (batchBounds.isEmpty() || !frustum.intersectsBox(batchBounds)) {
+          view.count = 0;
+          view.visible = false;
+          continue;
         }
         const target = view.instanceMatrix;
         let count = 0, first = Infinity, end = 0;
@@ -126,12 +138,14 @@ export class ReplicaParkedDraws {
           rejectingPlanes[i] = plane;
           if (plane >= 0) continue;
           const from = i * 16, to = count * 16;
-          if (slots[count] !== i || refresh && !sameMatrix(instance.array, from, target.array, to)) {
+          const stale = slotVersions[count] !== instance.version;
+          if (slots[count] !== i || stale && !sameMatrix(instance.array, from, target.array, to)) {
             slots[count] = i;
             for (let channel = 0; channel < 16; channel++) target.array[to + channel] = instance.array[from + channel];
             first = Math.min(first, to);
             end = to + 16;
           }
+          slotVersions[count] = instance.version;
           count++;
         }
         view.count = count;
