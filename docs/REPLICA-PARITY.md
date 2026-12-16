@@ -248,3 +248,7 @@ The replica passed parity stages A, B and S with 17, 48 and 8 checks. The camera
 ## Pass 15 verification
 
 The refined runtime `b666e54` passed the replica parity stages A, B and S with 17, 48 and 8 checks. It passed 57 spawn checks across 30 cases, including the supported invite-guest save. High → Low → High preserved the same floor, entry and exit. Vehicle theft and the two-browser ownership race passed 31 and four checks. Replica Detour opening and co-op passed 15 and ten checks. Ambient passed 15 checks in isolation after one concurrent run exceeded the 12 m position tolerance. [Pass 15 build, timing and gallery](REPLICA-REALISM-PASS-15.md)
+
+## Pass 16 verification
+
+The Vercel-style build of `50039bf` passed parity stages A, B and S with 17, 48 and 8 checks. The spawn sweep passed 57 checks across 30 cases, including the invited guest's supported saved floor. High → Low → High preserved collision, floor support and home access through normal controls. The vehicle theft browser checks passed 31 offline and four in the contested two-client case. The Detour opening, online co-op and ambient verifiers passed 15, 10 and 14 checks respectively. Lobby and lobby UI passed eight and six. The draw optimization and baked artwork keep the original archive collision, navigation, entrances and vehicle ownership. [Pass 16 build, timing and gallery](REPLICA-REALISM-PASS-16.md)

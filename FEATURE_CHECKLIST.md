@@ -328,3 +328,12 @@ The driving presentation adds terrain-following headlights, a chase camera that 
 - [x] Meet or beat Main in all 12 matched camera pairs. Ten improved and two tied.
 - [ ] Meet Main's Auto Low mean and p95 in each of the three scenes. [Paired timing results and controls](docs/REPLICA-REALISM-PASS-15-PERFORMANCE.md)
 - [ ] Reach 80/100 overall in an independent blind review. Pass 15 scored 61.6 against Main's 59.2. [Pass 15 gallery](gallery/realism-pass-15/)
+
+## Replica realism pass 16
+
+- [x] Cull offscreen archived parked-car trim on Auto Low while preserving vehicle IDs, theft and restoration. Reuse compact foliage decisions without changing LOD or visibility criteria.
+- [x] Fit 19 building kits into both detailed LODs and model distinct 8th Street and Crystal Bridges parcels with less geometry.
+- [x] Add visible displays behind glass, more natural detailed walking and conversation, and irregular mid-distance tree branches and leaves.
+- [x] Meet or beat Main in all 12 blind camera pairs after revising the 8th Street frontage. [Pass 16 gallery](gallery/realism-pass-16/)
+- [ ] Meet Main's Auto Low mean and p95 in all three matched scenes. [Every paired run and control](docs/REPLICA-REALISM-PASS-16-PERFORMANCE.md)
+- [ ] Reach 80/100 overall in an independent blind review. Pass 16 scored 60.0 against Main's 56.8 in the final review.
