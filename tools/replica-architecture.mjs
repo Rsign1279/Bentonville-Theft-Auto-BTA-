@@ -302,7 +302,9 @@ function hatch(batch,wall,plan,site,far) {
     const loading=!authored&&floor===0&&(plan.form==='workshop'||plan.form==='service')&&tone<.25&&cell>3;
     const family=plan.form==='offices'||kit?.style==='ribbon',vintage=plan.form==='masonry'||plan.form==='colonial'||kit?.style==='sash';
     const stoneBase=surveyedHotel&&floor<=0;
-    const style=stoneBase?'flat':plan.material,color=stoneBase?plan.trim:plan.bodyColor;
+    const baseBody=floor===0&&kit?.baseBody;
+    const style=stoneBase||baseBody==='stone'?'flat':baseBody==='brick'?'brick':plan.material;
+    const color=stoneBase?plan.trim:baseBody?kit.baseBodyColor:plan.bodyColor;
     const articulated=authored?.authoredBlock&&count>=3;
     const enclosure=downtown?downtownBay(downtown,station,floor):
       articulated?blockBay(authored.style,bay,count,floor,tone):{width:1,offset:0};
@@ -324,12 +326,28 @@ function hatch(batch,wall,plan,site,far) {
     const addMullion=!thin&&!loading&&(storefront||paneWidth>1.47||vintage);
     const before=batch.faces;
     if(doorFloor||head-sill<(kit?.50:.55)||paneWidth<(kit?.70:.72)||(!kit&&plan.form==='service'&&!loading&&tone>.53)){
-      if(articulated&&!doorFloor&&cell>1.45&&cap-y>.4) {
+      if(articulated&&!doorFloor&&cell>1.45&&cap-y>.4&&!(far&&kit.compactFarWall)) {
         const groove=y+Math.min(.40,(cap-y)*.20);
         flat(a,b,y,groove,0,style,color,.93+tone*.11);
         flat(a,b,groove,groove+.08,0,'flat',plan.trim,.74);
         flat(a,b,groove+.08,cap,0,style,color,.93+tone*.11);
       }else flat(a,b,y,cap,0,style,color,.93+tone*.11);
+      continue;
+    }
+    const glassTone=kit?.glassTone??(storefront?0x4d686d:family?0x67808b:tone>.56?0x657878:0x506465);
+    if(far&&kit?.compactFarWall) {
+      // Keep the measured shell and separate panes in the aerial silhouette.
+      // At this distance a sill, jamb returns and individual sash bars collapse
+      // to the same pixels, so the aperture only needs four wall rectangles.
+      flat(a,b,y,sill,0,style,color,.91+tone*.09);
+      flat(a,b,head,cap,0,style,color,1.02);
+      flat(a,q0,sill,head,0,style,color,.95+tone*.08);
+      flat(q1,b,sill,head,0,style,color,.95+tone*.08);
+      const bottom=new Color(glassTone).multiplyScalar(.66);
+      const top=new Color(glassTone).multiplyScalar(.97+tone*.26);
+      batch.emit([position(q0,sill),position(q1,sill),position(q1,head),position(q0,head)],
+        'far-glass',glassTone,1,undefined,normal,[bottom,bottom,top,top]);
+      batch.glazed++;
       continue;
     }
     const baseBand=floor===0&&(kit?sill-y>.31:!thin&&sill-y>.46);
@@ -355,6 +373,13 @@ function hatch(batch,wall,plan,site,far) {
       const edge=Math.min(.075,header*.36);
       flat(a,b,head,head+edge,0,'flat',plan.trim,1.03);
       flat(a,b,head+edge,head+header,0,style,color,1);
+    } else if(downtown==='paired'||downtown==='stair'||downtown==='workbay'){
+      // Sash surrounds stop at masonry piers. The exposed service floors
+      // keep their continuous sill instead of an identical lintel on every bay.
+      const insetHeader=Math.min(.12,(q0-a)*.52,(b-q1)*.52);
+      flat(a,q0-insetHeader,head,head+header,0,style,color);
+      flat(q1+insetHeader,b,head,head+header,0,style,color);
+      flat(q0-insetHeader,q1+insetHeader,head,head+header,0,'flat',plan.trim,.94);
     } else flat(kit?a:q0,kit?b:q1,head,head+header,0,'flat',plan.trim,.92);
     const hotelPier=surveyedHotel&&floor>0&&enclosure.width>.6;
     const jambShade=hotelPier?(enclosure.offset>0?.81:1.13):1;
@@ -381,7 +406,6 @@ function hatch(batch,wall,plan,site,far) {
         surface(position(px,py,-recess),position(qx,qy,-recess),position(qx,qy),position(px,py),plan.frames,.74);
       }
     }
-    const glassTone=kit?.glassTone??(storefront?0x4d686d:family?0x67808b:tone>.56?0x657878:0x506465);
     const inset=thin?0:recess;
     if(loading) {
       flat(q0,q1,sill,head,-inset,'siding',plan.frames,1.14);
@@ -470,6 +494,11 @@ function downtownBay(relief,station,level) {
   const unit=((station%6)+6)%6;
   if(relief==='hotel')return {width:unit===0||unit===5?.49:level===0?1.23:unit===3?.80:1.19,
     offset:unit===0?.36:unit===5?-.36:0};
+  if(relief==='paired')return {width:level===0?(unit%3===2?.70:1.17):(unit%3===2?.58:.95),
+    offset:unit%3===0?.36:unit%3===1?-.36:0};
+  if(relief==='stair')return {width:unit===0?.48:level===0?(unit===3?.74:1.12):unit===3?.64:1.20,
+    offset:unit===0?.31:unit===3?-.20:0};
+  if(relief==='workbay')return {width:unit===4?.45:unit===1?1.11:.86,offset:unit===4?.38:0};
   if(relief==='iron')return {width:level===0?(unit===5?.69:1.15):(unit%3===2?.72:1.04),offset:unit===5?.33:0};
   if(relief==='terracotta')return {width:unit===0||unit===5?.67:level===0?1.10:.91,offset:unit===0?.23:unit===5?-.23:0};
   if(relief==='gallery')return {width:unit%3===2?.62:1.16,offset:unit%3===1?-.23:unit%3===0?.23:0};
@@ -487,7 +516,8 @@ function fillTriangle(batch,points,normal,plan,site,colors,roof) {
     const rotation=site?roofAngle(site):0;
     const cos=Math.cos(rotation),sin=Math.sin(rotation),u=plan.roof==='shingle'?.70:plan.roof==='standing'?.33:.11;
     const tint=normal.y>.95?1:.90+.10*normal.y;
-    const project=({x,z})=>[(x*cos+z*sin)*u,(z*cos-x*sin)*u];
+    const along=plan.kit?.roofTreatment==='service bands'?u*.54:u;
+    const project=({x,z})=>[(x*cos+z*sin)*u,(z*cos-x*sin)*along];
     const context={style:batch.far?'far-roof':style,color:plan.roofColor,tint,project};
     if(!roofWell(batch,points,normal,site,plan,context,cos,sin)){
       const grain=plan.kit?.relief?points.map(v=>{
@@ -554,6 +584,8 @@ function roofWell(batch,points,normal,site,plan,roof,cos,sin) {
   batch.roofWells.add(site.id);
   batch.roofCourts.set(site.id,courts+1);
   const deep=plan.kit?.authoredBlock;
+  const serviceBands=treatment==='service bands';
+  const trussLights=treatment==='truss lights';
   const bottom=rect(-halfW,halfW,-halfD,halfD,parking?.34:deep?.56:.27);
   batch.emit(bottom,'flat',parking?0x636660:choice<.57?0x555a56:0x414e50);
   for(let i=0;i<4;i++) {
@@ -571,6 +603,39 @@ function roofWell(batch,points,normal,site,plan,roof,cos,sin) {
     }
     const laneWidth=Math.min(.13,halfD*.11);
     batch.emit(rect(-halfW+.20,halfW-.20,-laneWidth,laneWidth,.328),'flat',0x8d8166);
+  }else if(serviceBands){
+    const long=Math.min(halfW-.18,7.4),walk=Math.min(.42,halfD*.26);
+    const deck=(halfD-walk)*.86;
+    batch.emit(rect(-long,long,walk,walk+deck,.522),'flat',plan.trim,.82);
+    batch.emit(rect(-long,long,-walk-deck,-walk,.526),'flat',plan.roofColor,.91);
+    for(const [offset,tone] of [[-walk-deck*.42,.76],[walk+deck*.23,.81]]) {
+      const run=long*(offset>0?.76:.91);
+      batch.emit(rect(-run,run,offset-.095,offset+.095,.510),'flat',plan.frames,tone);
+    }
+    if(!batch.far)for(let i=0;i<3;i++){
+      const l=long*(i*.53-.82),r=l+long*.25;
+      const y=.23,z=walk+deck*.56;
+      const slab=rect(l,r,z-deck*.24,z+deck*.24,y);
+      batch.emit(slab,'flat',plan.trim,.88);
+      for(const [a,b] of [[0,1],[1,2],[2,3],[3,0]]) {
+        const floor=slab[a].clone().add(p(0,-.27,0)),end=slab[b].clone().add(p(0,-.27,0));
+        batch.emit([slab[b],slab[a],floor,end],'flat',plan.frames,.95);
+      }
+    }
+  }else if(trussLights){
+    const count=batch.far?2:3;
+    for(let i=0;i<count;i++){
+      const l=(2*i/count-1)*halfW+.28,r=(2*(i+1)/count-1)*halfW-.28;
+      if(r-l<.38)continue;
+      const ridge=(i%2===0?-.22:.16)*halfD;
+      const a=project(l,-halfD*.76,.43),b=project(r,-halfD*.76,.43);
+      const c=project(r,ridge,.071),d=project(l,ridge,.071);
+      const e=project(l,halfD*.78,.44),f=project(r,halfD*.78,.44);
+      batch.emit([b,a,d,c],'flat',plan.trim,.88);
+      batch.emit([c,d,e,f],batch.far?'far-glass':'glass',0x577984,.92);
+      batch.emit([a,e,d],'flat',plan.frames,.76);
+      batch.emit([f,b,c],'flat',plan.frames,.89);
+    }
   }else if(deep&&!batch.far&&choice<.48){
     // Raised daylight monitors and north-light faces are built inside the
     // recessed court, below the verified roof collision surface.
