@@ -25,10 +25,10 @@ const marketKeys = new Map(marketBlockKits.map(({id,key})=>[id,key]));
 export const isMarketBlockSite = site => site?.layer==='buildings'&&typeof site.key==='string'&&marketKeys.get(site.id)===site.key;
 
 const tenancy = [
-  {face:0x496660,interior:0x947c60,stock:0xb5a077},
-  {face:0x785743,interior:0xa18f75,stock:0x9e7255},
-  {face:0x556d77,interior:0x938378,stock:0x899e9d},
-  {face:0x70674d,interior:0x8e8874,stock:0xb4a576},
+  {face:0x3e554e,interior:0x464b40,upper:0x342e24,stock:0xba986a},
+  {face:0x644a3d,interior:0x6d5242,upper:0x574436,stock:0xc3a27a},
+  {face:0x465c67,interior:0x38474b,upper:0x28383e,stock:0x728d8d},
+  {face:0x675745,interior:0x585346,upper:0x453c31,stock:0xb4a576},
 ];
 
 /** Stock wall triangles are retired by sourceCuts. The front plane is still
@@ -97,14 +97,18 @@ export function emitMarketWall(batch,wall,plan,site) {
       }
 
       const d=-plan.inset;
-      surface([at(q0,sill),at(q0,sill,d),at(q0,header,d),at(q0,header)],plan.trim,.76);
-      surface([at(q1,sill,d),at(q1,sill),at(q1,header),at(q1,header,d)],plan.trim,.62);
+      surface([at(q0,sill),at(q0,sill,d),at(q0,header,d),at(q0,header)],plan.trim,.60);
+      surface([at(q1,sill,d),at(q1,sill),at(q1,header),at(q1,header,d)],plan.trim,.43);
       surface([at(q0,sill),at(q1,sill),at(q1,sill,d),at(q0,sill,d)],plan.trim,1.10);
       surface([at(q0,header,d),at(q1,header,d),at(q1,header),at(q0,header)],plan.frames,.74);
       if(isService){
         facade(q0,q1,sill,header,d,'siding',0x857d6c,1.11);
       }else{
-        facade(q0,q1,sill,header,d,'flat',colors.interior,.98);
+        const transom=header-(header-sill)*.22;
+        facade(q0,q1,sill,transom,d,'flat',colors.interior);
+        facade(q0,q1,transom,header,d,'flat',colors.upper);
+        if(index%3!==1)facade(q0+openWidth*.23,q1-openWidth*.18,transom-.11,transom-.055,
+          d+.075,'flat',index%3===0?0xe2b479:0xbd9c72);
         const lo=sill+(header-sill)*.24,hi=sill+(header-sill)*.50;
         // Store fittings and warm shelves are actual surfaces behind the glass.
         for(const shelf of [lo,hi]) {
@@ -119,13 +123,14 @@ export function emitMarketWall(batch,wall,plan,site) {
           surface([at(u,top,d+.16),at(right,top,d+.16),at(right,top,d+.06),at(u,top,d+.06)],tint,1.35);
           surface([at(right,base,d+.16),at(right,base,d+.06),at(right,top,d+.06),at(right,top,d+.16)],tint,.81);
         }
-        facade(q0,q1,sill,header,-.13,'display-glass',plan.glassTone,1.14);
+        facade(q0,q1,sill,header,-.13,'display-glass',plan.glassTone,.80+index%3*.08);
         batch.glazed++;
-        for(const u of [q0+(q1-q0)*.54,q0+.035,q1-.035]){
-          facade(u-.028,u+.028,sill,header,-.087,'flat',colors.face,1.05);
+        const asymmetry=[.47,.58,.50,.43][index%4];
+        for(const u of [q0+openWidth*asymmetry,q0+.049,q1-.049]){
+          facade(u-.042,u+.042,sill,header,-.087,'flat',colors.face,1.05);
         }
-        const transom=header-(header-sill)*.22;
-        facade(q0,q1,transom-.03,transom+.03,-.078,'flat',colors.face,1.06);
+        facade(q0,q1,transom-.044,transom+.044,-.078,'flat',colors.face,1.06);
+        facade(q0,q1,sill,sill+.069,-.079,'flat',colors.face,1.02);
       }
       // Folding metal rain cover follows the whole storefront, while the
       // sill and masonry piers remain inside the perimeter. No columns are
