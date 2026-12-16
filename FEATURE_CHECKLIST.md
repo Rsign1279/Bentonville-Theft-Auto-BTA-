@@ -356,3 +356,15 @@ The driving presentation adds terrain-following headlights, a chase camera that 
 - [ ] Match Auto Low driving mean and p95 across launch orders. Pooled driving was 74.6 / 150.0 ms on Main and 83.3 / 216.8 ms on Pass 18.
 - [x] Render the 12 matched fixed cameras and repeat blind review on revised locations. [Pass 18 gallery](gallery/realism-pass-18/)
 - [ ] Match Main in every view and reach 80/100 overall. Pass 18 scored 57.5 against Main's 54.6. Eleven views held or improved. The residential driveway scored 56 against Main's 58.
+
+## Replica realism pass 19
+
+- [x] Test the combined Pass 15 renderer rollback and Chromium's desynchronized drawing mode against the matched drive. [Diagnostic runs](docs/REPLICA-REALISM-PASS-19-PERFORMANCE.md)
+- [x] Skip back-facing flat roof faces when the compact camera stays below them.
+- [x] Restore the textured Northwest J verge and improve the driveway glass, porch and planting.
+- [x] Rebuild the four surveyed East 8th Street commercial volumes at both detailed LODs and model the adjoining apron, Square shop interiors, and Crystal Bridges shoreline planting.
+- [x] Match Main's six pooled Auto Low frame-time metrics in six valid pairs and measure the 8th Street block separately on Ultra. [Paired results](docs/REPLICA-REALISM-PASS-19-PERFORMANCE.md)
+- [ ] Confirm driving non-regression consistently in both launch orders. The pooled drive matched Main and the median differences still varied by order and metric.
+- [x] Capture and independently score all 12 views at matched settings. [Pass 19 gallery](gallery/realism-pass-19/)
+- [ ] Match Main in every view and reach 80/100 overall. Eleven views improved and the average moved from 53.2 to 57.8. The neighborhood street scored 60 against Main's 61 in the standard capture.
+- [x] Pass the Vercel build, Node and online tests, and all 20 browser suites, including spawn, theft, preset switching, both Detour endings and co-op. [Verification](docs/REPLICA-REALISM-PASS-19.md#build-and-verification)

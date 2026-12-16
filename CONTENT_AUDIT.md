@@ -313,3 +313,7 @@ New scenery depicts civilian downtown buildings, farms, runways and native veget
 ## Replica realism pass 18
 
 The new neighborhood blocks, downtown frontages and airfield structures are original civilian scenery. Pedestrians wear everyday work or casual clothing. Yard paths and courts follow the surveyed terrain. The street and airfield doors retain their original approaches. Theft, temporary sci-fi blaster knockouts and invite-only preset communications retain the existing Teen-rated rules. [Art and data credits](CREDITS.md#replica-realism-pass-18)
+
+## Replica realism pass 19
+
+Modeled storefronts contain ordinary merchandise and service fittings. The gardens use original models of regional plants, rock and masonry. Building and parcel art uses the existing survey, navigation and door locations. Theft, temporary sci-fi blaster knockouts and invite-only preset communications retain their existing Teen-rated rules. [Art and data credits](CREDITS.md#replica-realism-pass-19)
