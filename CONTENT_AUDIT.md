@@ -348,6 +348,10 @@ Pass 25 adds only baked, procedural variation: per-side lot boundaries (shaded e
 Pass 27 changes baked parcel colour (calmer lawns, faint mow stripes, asphalt wear), per-instance tree crown scale, lean, mirroring and tint, a wider walker clothing palette and the gallery capture script. It adds no images, people, text, products, brands or story content, and no geometry. The established Teen-rated gameplay rules, protected venues, collision, invitation-only lobbies and preset communications continue to apply. [Asset credits](CREDITS.md#replica-realism-pass-27)
 
 
+## Replica realism pass 32
+
+Pass 32 rewrites baked brick colour in the architecture tiles, adds taxiway centerlines, threshold numerals and calmer concrete joints to the XNA apron, recolours barn roofs and widens field tones in the XNA land cover, brightens the Crystal Bridges copper and pond reflectance, sharpens plaza paver contrast in the ground shader, trims more geometry baked into the Auto Low tile `tiles/0_-1.glb` and makes the gallery capture use a fresh page per camera in clear daylight. It adds no images, people, text, products, brands or story content. The established Teen-rated gameplay rules, protected venues, collision, invitation-only lobbies and preset communications continue to apply. [Asset credits](CREDITS.md#replica-realism-pass-32) · [Pass notes](docs/REPLICA-REALISM-PASS-32.md)
+
 ## Replica realism pass 31
 
 Pass 31 rewrites baked roof and parcel-pad colour, changes runway, apron and land-cover tones at the XNA airfield, crisps concrete joints in the ground shader, trims the geometry baked into the Auto Low tile `tiles/0_-1.glb` and re-measures the street shuttle in the capture metadata. It adds no images, people, text, products, brands or story content. The established Teen-rated gameplay rules, protected venues, collision, invitation-only lobbies and preset communications continue to apply. [Asset credits](CREDITS.md#replica-realism-pass-31)

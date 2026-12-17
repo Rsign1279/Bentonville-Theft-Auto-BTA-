@@ -385,6 +385,10 @@ The independent downtown layer rebuild uses the tracked OpenStreetMap snapshot, 
 
 - BTA 6ix contributors authored the wall-only brick colour restore of the baked architecture tiles, the subdivided and mottled parcel pads and lots, the per-tree crown tone variety inside the existing instanced tree shaders, and the geometry baked into the Auto Low tile `tiles/0_-1.glb` (rooftop equipment boxes, window sills, lintels, jambs and mullions, and facade plinths, belt courses, cornices, dentils and pilasters). They are dedicated to CC0 1.0. They add no images or textures; every added surface is plain vertex-coloured or UV-continued geometry appended to existing survey-derived buildings. [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) · [Replica data sources](docs/REPLICA-DATA-SOURCES.md)
 
+### Replica realism pass 32
+
+- BTA 6ix contributors authored the brick-wall chroma and colour restore of the baked architecture tiles, the yellow taxiway centerlines, runway threshold numerals and calmer concrete joints of the XNA apron, the red barn roofs and wider field tone range of the XNA land cover, the richer Crystal Bridges copper and pond reflectance finish, the crisper plaza paver contrast in the ground shader, the further-trimmed geometry baked into the Auto Low tile `tiles/0_-1.glb`, and the clear-weather gallery capture rules. They are dedicated to CC0 1.0. They add no images or textures; the data are colour rewrites, a few extra painted boxes and removals of previously baked trim.
+
 ### Replica realism pass 31
 
 - BTA 6ix contributors authored the colour rewrites of the baked roof tiles (teal to slate) and one parcel pad, the runway, apron and land-cover tone changes and the crisper concrete joints in the ground shader, and the trimmed set of geometry baked into the Auto Low tile `tiles/0_-1.glb`. They are dedicated to CC0 1.0. They add no images or textures; the data are colour rewrites and removals of previously published derived geometry. [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) · City of Bentonville and Arkansas GIS credits are unchanged ([Replica source ledger](docs/REPLICA-DATA-SOURCES.md))
