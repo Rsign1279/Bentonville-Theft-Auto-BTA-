@@ -1,0 +1,228 @@
+{
+  "stationary": {
+    "fixtures": "4 tiles, 4 archived trim draws per tile",
+    "median": {
+      "priorMs": 0.002409721590908682,
+      "nextMs": 0.002924034632034232,
+      "priorP95Ms": 0.002093499999972437,
+      "nextP95Ms": 0.0028390000000229065
+    },
+    "rounds": [
+      {
+        "order": "pass16-first",
+        "prior": {
+          "meanMs": 0.003839150974026206,
+          "p95Ms": 0.004396000000014055,
+          "bytes": 0,
+          "ranges": 0,
+          "bodies": 561792
+        },
+        "next": {
+          "meanMs": 0.0034954399350649538,
+          "p95Ms": 0.004557999999974527,
+          "bytes": 0,
+          "ranges": 0,
+          "bodies": 561792
+        }
+      },
+      {
+        "order": "candidate-first",
+        "prior": {
+          "meanMs": 0.0030068566017314754,
+          "p95Ms": 0.0021380000000021937,
+          "bytes": 0,
+          "ranges": 0,
+          "bodies": 561792
+        },
+        "next": {
+          "meanMs": 0.003635387987012451,
+          "p95Ms": 0.004419000000041251,
+          "bytes": 0,
+          "ranges": 0,
+          "bodies": 561792
+        }
+      },
+      {
+        "order": "pass16-first",
+        "prior": {
+          "meanMs": 0.0022540335497828485,
+          "p95Ms": 0.0021339999999554493,
+          "bytes": 0,
+          "ranges": 0,
+          "bodies": 561792
+        },
+        "next": {
+          "meanMs": 0.003285048701298107,
+          "p95Ms": 0.003703000000029988,
+          "bytes": 0,
+          "ranges": 0,
+          "bodies": 561792
+        }
+      },
+      {
+        "order": "candidate-first",
+        "prior": {
+          "meanMs": 0.0025654096320345153,
+          "p95Ms": 0.0019960000000196487,
+          "bytes": 0,
+          "ranges": 0,
+          "bodies": 561792
+        },
+        "next": {
+          "meanMs": 0.002563020562770357,
+          "p95Ms": 0.0019480000000271502,
+          "bytes": 0,
+          "ranges": 0,
+          "bodies": 561792
+        }
+      },
+      {
+        "order": "pass16-first",
+        "prior": {
+          "meanMs": 0.002081934523810053,
+          "p95Ms": 0.0020339999999805514,
+          "bytes": 0,
+          "ranges": 0,
+          "bodies": 561792
+        },
+        "next": {
+          "meanMs": 0.0022100043290032264,
+          "p95Ms": 0.001963999999986754,
+          "bytes": 0,
+          "ranges": 0,
+          "bodies": 561792
+        }
+      },
+      {
+        "order": "candidate-first",
+        "prior": {
+          "meanMs": 0.0022249696969691055,
+          "p95Ms": 0.0020529999999894244,
+          "bytes": 0,
+          "ranges": 0,
+          "bodies": 561792
+        },
+        "next": {
+          "meanMs": 0.0021292662337665472,
+          "p95Ms": 0.001975000000015825,
+          "bytes": 0,
+          "ranges": 0,
+          "bodies": 561792
+        }
+      }
+    ]
+  },
+  "driving": {
+    "fixtures": "4 tiles, 4 archived trim draws per tile",
+    "median": {
+      "priorMs": 0.016720665043289056,
+      "nextMs": 0.015107284632035568,
+      "priorP95Ms": 0.020845000000065284,
+      "nextP95Ms": 0.024410999999986416
+    },
+    "rounds": [
+      {
+        "order": "pass16-first",
+        "prior": {
+          "meanMs": 0.01472935173160107,
+          "p95Ms": 0.01799399999998741,
+          "bytes": 4925184,
+          "ranges": 4950,
+          "bodies": 221100
+        },
+        "next": {
+          "meanMs": 0.014550354437230352,
+          "p95Ms": 0.022808999999995194,
+          "bytes": 2117632,
+          "ranges": 4202,
+          "bodies": 221100
+        }
+      },
+      {
+        "order": "candidate-first",
+        "prior": {
+          "meanMs": 0.01319564393939269,
+          "p95Ms": 0.01677299999994375,
+          "bytes": 4925184,
+          "ranges": 4950,
+          "bodies": 221100
+        },
+        "next": {
+          "meanMs": 0.016767549242424296,
+          "p95Ms": 0.026012999999977637,
+          "bytes": 2117632,
+          "ranges": 4202,
+          "bodies": 221100
+        }
+      },
+      {
+        "order": "pass16-first",
+        "prior": {
+          "meanMs": 0.014932065476188649,
+          "p95Ms": 0.02022500000009586,
+          "bytes": 4925184,
+          "ranges": 4950,
+          "bodies": 221100
+        },
+        "next": {
+          "meanMs": 0.014223035714286339,
+          "p95Ms": 0.02238599999998314,
+          "bytes": 2117632,
+          "ranges": 4202,
+          "bodies": 221100
+        }
+      },
+      {
+        "order": "candidate-first",
+        "prior": {
+          "meanMs": 0.018509264610389466,
+          "p95Ms": 0.021465000000034706,
+          "bytes": 4925184,
+          "ranges": 4950,
+          "bodies": 221100
+        },
+        "next": {
+          "meanMs": 0.012728852272727643,
+          "p95Ms": 0.0162839999999278,
+          "bytes": 2117632,
+          "ranges": 4202,
+          "bodies": 221100
+        }
+      },
+      {
+        "order": "pass16-first",
+        "prior": {
+          "meanMs": 0.019471464826839927,
+          "p95Ms": 0.030373000000054162,
+          "bytes": 4925184,
+          "ranges": 4950,
+          "bodies": 221100
+        },
+        "next": {
+          "meanMs": 0.021239521645021513,
+          "p95Ms": 0.03973200000007182,
+          "bytes": 2117632,
+          "ranges": 4202,
+          "bodies": 221100
+        }
+      },
+      {
+        "order": "candidate-first",
+        "prior": {
+          "meanMs": 0.03335294534632055,
+          "p95Ms": 0.03792199999998047,
+          "bytes": 4925184,
+          "ranges": 4950,
+          "bodies": 221100
+        },
+        "next": {
+          "meanMs": 0.015664214826840786,
+          "p95Ms": 0.02978999999993448,
+          "bytes": 2117632,
+          "ranges": 4202,
+          "bodies": 221100
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,65 @@
+[
+  {
+    "group": "terrain",
+    "label": "Ortho 391168 E 4025344 N",
+    "cacheKey": "replica-ground-v4:terrain:lite:baked:surface-detail:procedural:plain",
+    "pass21": "7c244856dc9773eeae371ebe5ea3f29db97b16be3d74e1484972fa0d5c68e339",
+    "pass22": "bd3bd1f84438bcfec4b13696ffc8ea81ed36234c12828013f5e1d3fb3d253303",
+    "pass23": "7c244856dc9773eeae371ebe5ea3f29db97b16be3d74e1484972fa0d5c68e339",
+    "pass22Difference": "one whitespace-only line"
+  },
+  {
+    "group": "paving",
+    "label": "Street pavement",
+    "cacheKey": "replica-ground-v4:asphalt:lite:projected:surface-detail:procedural:plain",
+    "pass21": "1696484e0921bbbe3f66199828cc22426927b3a6e693bc2ffb6cdadc8a9f5a24",
+    "pass22": "92be7f41d2caa3c8da5943bf3edd117da95436ac3c647c49da1d1b5717f0edbb",
+    "pass23": "1696484e0921bbbe3f66199828cc22426927b3a6e693bc2ffb6cdadc8a9f5a24",
+    "pass22Difference": "one whitespace-only line"
+  },
+  {
+    "group": "paving",
+    "label": "Walk and sidewalk",
+    "cacheKey": "replica-ground-v4:concrete:lite:projected:surface-detail:procedural:plain",
+    "pass21": "eb224046f4d1053521f0fd3252c4ab327f24393520908c380adbe93890821960",
+    "pass22": "36c1754700bd2119bf71ae8b6cb88f5d813a08556c83782a07d5104607a0d7e0",
+    "pass23": "eb224046f4d1053521f0fd3252c4ab327f24393520908c380adbe93890821960",
+    "pass22Difference": "one whitespace-only line"
+  },
+  {
+    "group": "paving",
+    "label": "Sidewalk curb face",
+    "cacheKey": "replica-ground-v4:curb:lite:projected:surface-detail:procedural:plain",
+    "pass21": "29c1e0b2fdbbf8ffff06f75daf8f336a258b291a4550693ccff8de7c9e72c9e6",
+    "pass22": "abb59caa332e0ab19e8e2037cd4208cb4507f89d27a0c06f45bd2b0013262ed2",
+    "pass23": "29c1e0b2fdbbf8ffff06f75daf8f336a258b291a4550693ccff8de7c9e72c9e6",
+    "pass22Difference": "one whitespace-only line"
+  },
+  {
+    "group": "paving",
+    "label": "Natural trail",
+    "cacheKey": "replica-ground-v4:dirt:lite:projected:surface-detail:procedural:plain",
+    "pass21": "aaa4fe7a5ecd802c5c1dce8bdf781914fe8ecc8295e1e57a5c0db3f81b278d1a",
+    "pass22": "27a5520b0631e121d8d289808f090259a42ecdeed914ef02bc3ffcf813de489b",
+    "pass23": "aaa4fe7a5ecd802c5c1dce8bdf781914fe8ecc8295e1e57a5c0db3f81b278d1a",
+    "pass22Difference": "one whitespace-only line"
+  },
+  {
+    "group": "paving",
+    "label": "Pavement edge",
+    "cacheKey": "replica-ground-v4:gravel:lite:projected:surface-detail:procedural:plain",
+    "pass21": "d477a1b26481968b04e2e35a22b8b964e7afa7f40652f6aa8a9d0c3816a8487f",
+    "pass22": "097f42f9ea6e9584945119a90fd6eef45be63706fd6b86b4ee6916033a737b85",
+    "pass23": "d477a1b26481968b04e2e35a22b8b964e7afa7f40652f6aa8a9d0c3816a8487f",
+    "pass22Difference": "one whitespace-only line"
+  },
+  {
+    "group": "markings",
+    "label": "Crossing • thermoplastic",
+    "cacheKey": "replica-ground-v4:paint:lite:projected:surface-detail:procedural:plain",
+    "pass21": "dbc5fdcd203db2f98ec99771aaa381c294eaab24ed1fc2d3fcaaae91b0bac49a",
+    "pass22": "e846660f058ca6431f0a4aaa5d548e47518883ccc1a4d4b0370461d19190a383",
+    "pass23": "dbc5fdcd203db2f98ec99771aaa381c294eaab24ed1fc2d3fcaaae91b0bac49a",
+    "pass22Difference": "one whitespace-only line"
+  }
+]

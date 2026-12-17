@@ -293,3 +293,56 @@ The updated landscape depicts ordinary civic, residential and commercial buildin
 ## Replica vehicle theft
 
 Vehicle entry depicts brief fictional window fragments, a non-instructional lock interaction, pedestrian stumbles and temporary dazed poses. Drivers recover and react in ordinary street clothes. Protected campuses, interiors, and story-controlled vehicles use their existing rules. Invite lobbies exchange numeric vehicle identity, appearance and pose data alongside the existing preset quick-chat. [Feature scope and controls](docs/VEHICLE-THEFT.md)
+
+## Replica realism pass 14
+
+The corridor artwork depicts civilian buildings, offices, yards, parking, landscaped walks and public seating. Signs and finishes use the existing original names and procedural artwork. The wardrobe changes refine ordinary street clothes. Doors continue to use the surveyed entry points and their access rules. Existing Teen-rated theft, sci-fi impacts, protected areas and invite-only lobby rules apply. [Pass 14 change and validation record](docs/REPLICA-REALISM-PASS-14.md)
+
+## Replica realism pass 15
+
+The streetscape shows ordinary businesses and offices, public walks, everyday street clothes, native trees and service courts. New shop plaques use fictional names. The sculpted clothes and accessories are suitable for the Teen rating. Building art follows the surveyed footprints and preserves entrances, room access and protected-area rules. Vehicle entry, temporary knockouts from sci-fi blasters, and invite-only preset chat use the existing game logic. [Art and data credits](CREDITS.md#replica-realism-pass-15) · [Pass 15 verification](docs/REPLICA-REALISM-PASS-15.md)
+
+## Replica realism pass 16
+
+The modeled retail displays hold stationery, textiles, ceramics and café serviceware. Visitors in ordinary street clothes walk and gesture on the existing sidewalks. Architectural and parcel art depicts civilian buildings, parking and service courts. The graphics pass uses the existing archive addresses, protected areas, entry poses and parking ownership. Vehicle entry, sci-fi blasters, temporary knockouts with ragdolls, and invite-only preset chat retain their existing Teen-rated game rules. [Art and data credits](CREDITS.md#replica-realism-pass-16) · [Pass 16 verification](docs/REPLICA-REALISM-PASS-16.md)
+
+## Replica realism pass 17
+
+New scenery depicts civilian downtown buildings, farms, runways and native vegetation. Visitors wear the existing everyday clothing. The body and sidewalk changes affect presentation while gameplay uses the same walking support, collision and protectable places. Theft, temporary sci-fi blaster knockouts and invite-only preset communications retain the existing Teen-rated rules. [Art and data credits](CREDITS.md#replica-realism-pass-17) · [Pass 17 verification](docs/REPLICA-REALISM-PASS-17.md)
+
+## Replica realism pass 18
+
+The new neighborhood blocks, downtown frontages and airfield structures are original civilian scenery. Pedestrians wear everyday work or casual clothing. Yard paths and courts follow the surveyed terrain. The street and airfield doors retain their original approaches. Theft, temporary sci-fi blaster knockouts and invite-only preset communications retain the existing Teen-rated rules. [Art and data credits](CREDITS.md#replica-realism-pass-18)
+
+## Replica realism pass 19
+
+Modeled storefronts contain ordinary merchandise and service fittings. The gardens use original models of regional plants, rock and masonry. Building and parcel art uses the existing survey, navigation and door locations. Theft, temporary sci-fi blaster knockouts and invite-only preset communications retain their existing Teen-rated rules. [Art and data credits](CREDITS.md#replica-realism-pass-19)
+
+## Replica realism pass 20
+
+The new storefronts show everyday merchandise. Fitted clothes, footwear and movement depict ordinary street activity. Sidewalk and parcel art uses the existing survey, drive lanes, doors and collision. Vehicle theft, temporary sci-fi blaster knockouts and invite-only preset communications retain their existing Teen-rated rules. [Art and data credits](CREDITS.md#replica-realism-pass-20)
+
+## Replica realism pass 21
+
+The promenade, gravel service yard and hangars depict civilian businesses, landscaped public space and ordinary airport facilities. The block artwork follows the existing entrances, walking routes and colliders. Roof and terrain culling changes which triangles the software renderer submits. Vehicle theft, temporary sci-fi blaster knockouts and invite-only preset communications retain their existing Teen-rated rules. [Art and data credits](CREDITS.md#replica-realism-pass-21)
+
+## Replica realism pass 22
+
+The commercial artwork depicts ordinary shops, offices, service courts and parking. The residential work depicts plants, windows and a porch fixture. The existing archive supplies entrances, floors, collisions, roads and protected areas. The staged resident appears only in verifier captures. Vehicle theft, temporary sci-fi blaster knockouts and invite-only preset communications use the existing Teen-rated rules. [Art and data credits](CREDITS.md#replica-realism-pass-22)
+
+## Replica realism pass 23
+
+The artwork depicts ordinary storefront displays, paving, residential vegetation and the museum street. All new models and material adjustments are original procedures based on the existing credited site data. The established Teen-rated gameplay rules, protected venues, collision, invitation-only lobbies and preset communications continue to apply. The staged resident fixtures are used for visual comparison. [Asset credits](CREDITS.md#replica-realism-pass-23)
+
+## Replica realism pass 24
+
+The artwork depicts ordinary storefronts, eaves, roofs and rooftop service courts on six commercial buildings. All new geometry is an original procedure based on the existing credited site data and adds no images. The established Teen-rated gameplay rules, protected venues, collision, invitation-only lobbies and preset communications continue to apply. [Asset credits](CREDITS.md#replica-realism-pass-24)
+
+
+## Replica realism pass 25
+
+Pass 25 adds only baked, procedural variation: per-side lot boundaries (shaded edge, hedge, open rail or none), curb bands on mapped parking, pasture, cured-grass and airfield-shoulder colour in the baked terrain map, a wider everyday walker clothing palette, and fourteen further house designs. It adds no images, people, text, products, brands or story content. The established Teen-rated gameplay rules, protected venues, collision, invitation-only lobbies and preset communications continue to apply. [Asset credits](CREDITS.md#replica-realism-pass-25)
+
+## Replica realism pass 26
+
+Pass 26 changes only baked colour: darker, patchier gravel and meadow on scraped yards, grainier lawns, lighter and more varied roof tones on the baked architecture tiles, and a colour stretch in the aerial field map. It adds no images, people, text, products, brands or story content, and no geometry. The established Teen-rated gameplay rules, protected venues, collision, invitation-only lobbies and preset communications continue to apply. [Asset credits](CREDITS.md#replica-realism-pass-26)
