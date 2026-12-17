@@ -39,6 +39,9 @@ export function anchored(M, cur, x, z) {
     const gravel = [r * .86 * k, g * .86 * k, b * .90 * k], grass = [40 * k, 49 * k, 23 * k];
     return gravel.map((v, i) => v + (grass[i] - v) * meadow * .6);
   }
+  // Lawn: Passes 26-29 pulled lawn polygons toward one mean, which flattened the variation Main's survey colours carry
+  // (mown fields, lighter and darker yards). Take 60 % of Main's lawn colour back; the mean was already equal.
+  if (g >= r && g >= b + 8) return cur.map((v, i) => v * .4 + M[i] * .6);
   return cur;
 }
 

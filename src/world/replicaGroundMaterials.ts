@@ -344,17 +344,15 @@ const terrainGrade = (hasPhoto:boolean) => `
       float strip = dot(replicaGroundPoint,vec2(.245,.970))/5.4 + .14*cutShape;
       float swath = (.5+.5*cos(strip*6.28318))-.5;
       float clumps = coverNoise(replicaGroundPoint*vec2(.36,.82)+9.3);
-      tallGrass *= .80+.36*clumps+.10*patchiness;
+      tallGrass *= .89+.21*clumps+.07*patchiness;
       shortGrass *= 1.0+fineCover*(.10*swath*clippedLawn*(1.-smoothstep(.17,.44,pixelMetres/5.4))+.10*(clumps-.5));
       vec3 openLand = mix(tallGrass,shortGrass,.35+.54*clippedLawn);
       openLand *= 1.0+clamp(photoDetail/max(.103,softLight),-.30,.33)*.59;
-      // Pass 30: lawns read slightly less saturated and flat from the air; pull a tenth toward their grey and deepen the clumps.
-      openLand = mix(openLand,vec3(dot(openLand,vec3(.30,.59,.11))),.10) * (.95+.08*clumps);
       diffuseColor.rgb = mix(diffuseColor.rgb,openLand,gradeAmount*openGrass*.59);
       float yardSoil = soil*(1.-liveGrass)*smoothstep(.12,.29,orthoLight);
       float compacted = smoothstep(.22,.36,softLight)*(1.-smoothstep(.045,.174,broadGreen));
-      vec3 mineralFinish = mix(gravel*vec3(1.16,.99,.86),concrete*vec3(1.06,1.03,.98),compacted);
-      mineralFinish *= .64+clumps*.30+grit*.14+clamp(photoDetail/max(.110,softLight),-.26,.27)*.44;
+      vec3 mineralFinish = mix(gravel*vec3(1.06,.99,.88),concrete*vec3(1.06,1.03,.98),compacted);
+      mineralFinish *= .52+clumps*.30+grit*.14+clamp(photoDetail/max(.110,softLight),-.26,.27)*.44;
       diffuseColor.rgb = mix(diffuseColor.rgb,mineralFinish,gradeAmount*max(yardSoil,openPaving*compacted*.77)*.56);
     }
 `;
@@ -503,7 +501,7 @@ function installSurfaceUniforms(shader:Parameters<MeshStandardMaterial['onBefore
 
 function patchFarGround(material:MeshStandardMaterial,software:()=>boolean,surface:AerialSurface){
   const compile=material.onBeforeCompile;
-  material.customProgramCacheKey=()=>software()?'replica-ground-v4:aerial-grade:lite':'replica-ground-v11:aerial-grade:full';
+  material.customProgramCacheKey=()=>software()?'replica-ground-v4:aerial-grade:lite':'replica-ground-v12:aerial-grade:full';
   material.onBeforeCompile=function(shader,renderer){
     compile.call(this,shader,renderer);
     if(software()){
