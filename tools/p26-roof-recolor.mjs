@@ -16,8 +16,8 @@ function roof(r, g, b, x, z) {
   const lum = .2126 * r + .7152 * g + .0722 * b;
   const block = noise(x, z, 46), patch = noise(x + 311, z - 97, 13);
   // dark membranes and shingles lift toward weathered grey; light ones stay light
-  const lift = Math.max(0, .30 - lum) * (.30 + .55 * block);
-  const warm = (patch - .5) * .24, tone = .92 + .22 * noise(x - 71, z + 29, 27);
+  const lift = Math.max(0, .32 - lum) * (.36 + .60 * block);
+  const warm = (patch - .5) * .36 + .05, tone = .94 + .26 * noise(x - 71, z + 29, 27);
   let nr = (r + lift * .97) * tone * (1 + warm), ng = (g + lift) * tone * (1 + warm * .25), nb = (b + lift * 1.02) * tone * (1 - warm);
   return [nr, ng, nb];
 }
