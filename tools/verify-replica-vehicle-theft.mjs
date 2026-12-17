@@ -85,6 +85,14 @@ async function record(page, perform) {
   };
   client.on('Page.screencastFrame', listener);
   await client.send('Page.startScreencast', {format: 'jpeg', quality: 88, maxWidth: 1280, maxHeight: 720, everyNthFrame: 1});
+  // Root cause of the Pass 28 flake: the first screencast frame can arrive more than a second after startScreencast
+  // (measured 440-1090 ms after the carjack's opening phase centre in healthy Pass 29 runs), i.e. after the short
+  // opening phase had already passed. Let the screencast deliver steady frames before the real input starts.
+  {
+    const warmUntil = Date.now() + 10_000;
+    while (frames.length < 4 && Date.now() < warmUntil) await page.waitForTimeout(100);
+    console.log(`FRAMEDIAG screencast warm: ${frames.length} frames before input`);
+  }
   await page.evaluate(() => {
     const samples = [];
     const record = {samples, shots: {}, active: true};

@@ -608,14 +608,14 @@ function plantShader(time: {value: number}, kind: 'detail' | 'crossed' | 'impost
       shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float compactVar;');
       if (!compactCrown) shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
           // Pass 29: close-range detailed crowns get per-tree variety (lighter, yellower or cooler crowns) and a lift.
-          diffuseColor.rgb *= mix(vec3(1.06,1.08,1.02), vec3(1.26,1.18,.86), smoothstep(.45,1.0,compactVar)) * (.98 + .14 * compactVar);`);
+          diffuseColor.rgb *= mix(vec3(1.06,1.08,1.02), vec3(1.17,1.13,.92), smoothstep(.45,1.0,compactVar)) * (.98 + .14 * compactVar);`);
     }
     if (compactCrown) {
       shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float compactShade;')
         .replace('#include <map_fragment>', `#include <map_fragment>
           // Dark, cool lower crown and bright sunlit top give the canopy shadow depth.
           diffuseColor.rgb *= mix(${toneVariety ? '.82, 1.08' : '.76, 1.06'}, compactShade) * mix(${toneVariety ? 'vec3(.9,.98,.93)' : 'vec3(.88,.97,.92)'}, vec3(1.0), compactShade);
-          ${toneVariety ? 'diffuseColor.rgb *= mix(vec3(1.03,1.06,1.02), vec3(1.2,1.14,.84), smoothstep(.5,1.0,compactVar)) * (.95 + .12 * compactVar);' : ''}`);
+          ${toneVariety ? 'diffuseColor.rgb *= mix(vec3(1.03,1.06,1.02), vec3(1.14,1.1,.9), smoothstep(.5,1.0,compactVar)) * (.95 + .12 * compactVar);' : ''}`);
     }
     if (hasNormal) {
       shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>

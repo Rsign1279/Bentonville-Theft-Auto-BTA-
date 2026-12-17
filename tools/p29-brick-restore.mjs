@@ -11,11 +11,12 @@ import { reorder } from '@gltf-transform/functions';
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
 
 const wallMaterials = /^(?!Daylit|Distance|Clear coated)/;
+const roofish = /^(Rough sawn and composition shingles|Seamed metal roof sheets|Gravel and weathered rubber membrane)/;
 const wallish = /^(Fired masonry|Aperture-pattern|Milled stone|Weathered siding)/;
 const swapToBrick = /^(Milled stone|Weathered siding)/;
 const brick = ([r, g, b]) => r - b > 12 && r > g * 1.15;
 async function groups(doc, wantVertices) {
-  const P = [], C = [], W = [], par = [], key = new Map(), refs = [];
+  const P = [], C = [], W = [], R = [], par = [], key = new Map(), refs = [];
   const find = a => { while (par[a] !== a) { par[a] = par[par[a]]; a = par[a]; } return a; };
   const e = [0, 0, 0, 0], q = [0, 0, 0];
   for (const nd of doc.getRoot().listNodes()) {
@@ -27,8 +28,8 @@ async function groups(doc, wantVertices) {
         pos.getElement(v, q); q[0] = q[0] * sc[0] + ts[0]; q[1] = q[1] * sc[1] + ts[1]; q[2] = q[2] * sc[2] + ts[2];
         const k = q.map(x => Math.round(x * 50)).join(',');
         let id = key.get(k);
-        if (id === undefined) { id = P.length; key.set(k, id); P.push([q[0], q[1], q[2]]); par.push(id); C.push([0, 0, 0, 0]); W.push([0, 0, 0, 0]); }
-        map.push(id); c.getElement(v, e); if (wallish.test(p.getMaterial()?.getName() ?? '')) { W[id][0] += e[0]; W[id][1] += e[1]; W[id][2] += e[2]; W[id][3]++; } C[id][0] += e[0]; C[id][1] += e[1]; C[id][2] += e[2]; C[id][3]++;
+        if (id === undefined) { id = P.length; key.set(k, id); P.push([q[0], q[1], q[2]]); par.push(id); C.push([0, 0, 0, 0]); W.push([0, 0, 0, 0]); R.push([0, 0, 0, 0]); }
+        map.push(id); c.getElement(v, e); if (roofish.test(p.getMaterial()?.getName() ?? '')) { R[id][0] += e[0]; R[id][1] += e[1]; R[id][2] += e[2]; R[id][3]++; } if (wallish.test(p.getMaterial()?.getName() ?? '')) { W[id][0] += e[0]; W[id][1] += e[1]; W[id][2] += e[2]; W[id][3]++; } C[id][0] += e[0]; C[id][1] += e[1]; C[id][2] += e[2]; C[id][3]++;
       }
       for (let i = 0; i < idx.length; i += 3) { const a = map[idx[i]]; par[find(map[idx[i + 1]])] = find(a); par[find(map[idx[i + 2]])] = find(a); }
       if (wantVertices) refs.push({ prim: p, map, material: p.getMaterial()?.getName() ?? '' });
@@ -36,12 +37,12 @@ async function groups(doc, wantVertices) {
   }
   const g = new Map();
   for (let v = 0; v < P.length; v++) {
-    const r = find(v), o = g.get(r) ?? { x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9, y0: 1e9, y1: -1e9, c: [0, 0, 0, 0], w: [0, 0, 0, 0] };
+    const r = find(v), o = g.get(r) ?? { x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9, y0: 1e9, y1: -1e9, c: [0, 0, 0, 0], w: [0, 0, 0, 0], r: [0, 0, 0, 0] };
     o.x0 = Math.min(o.x0, P[v][0]); o.x1 = Math.max(o.x1, P[v][0]); o.z0 = Math.min(o.z0, P[v][2]); o.z1 = Math.max(o.z1, P[v][2]);
     o.y0 = Math.min(o.y0, P[v][1]); o.y1 = Math.max(o.y1, P[v][1]);
-    for (let k = 0; k < 4; k++) { o.c[k] += C[v][k]; o.w[k] += W[v][k]; } g.set(r, o);
+    for (let k = 0; k < 4; k++) { o.c[k] += C[v][k]; o.w[k] += W[v][k]; o.r[k] += R[v][k]; } g.set(r, o);
   }
-  for (const o of g.values()) { o.col = o.c.slice(0, 3).map(x => x / o.c[3] * 255); o.wcol = o.w[3] > 3 ? o.w.slice(0, 3).map(x => x / o.w[3] * 255) : o.col; }
+  for (const o of g.values()) { o.col = o.c.slice(0, 3).map(x => x / o.c[3] * 255); o.rcol = o.r[3] > 3 ? o.r.slice(0, 3).map(x => x / o.r[3] * 255) : null; o.wcol = o.w[3] > 3 ? o.w.slice(0, 3).map(x => x / o.w[3] * 255) : o.col; }
   return { g, find, refs };
 }
 
@@ -59,7 +60,7 @@ const [baseDir, dir] = process.argv.slice(2);
 await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready]);
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder });
 const indexPath = resolve(dir, 'index.json'), index = JSON.parse(await readFile(indexPath, 'utf8'));
-let tinted = 0, tiles = 0;
+let tinted = 0, tiles = 0, roofs = 0;
 for (const [tile, files] of Object.entries(index.tiles)) {
   for (const [lod, file] of Object.entries(files)) {
     const name = lod === 'far' ? `${tile}.far.glb` : `${tile}.glb`;
@@ -76,7 +77,19 @@ for (const [tile, files] of Object.entries(index.tiles)) {
       const hit = baseBrick.find(b => cx >= b.x0 - 1 && cx <= b.x1 + 1 && cz >= b.z0 - 1 && cz <= b.z1 + 1);
       if (hit) target.set(r, hit.wcol.map((x, k) => Math.max(.4, Math.min(3.2, x / Math.max(8, o.wcol[k])))));
     }
-    if (!target.size) continue;
+    // Roofs: where the baseline roof of the same footprint was brighter or more colourful, restore it (the Pass 28 panel called
+    // the roofs dark and uniform next to Main). Only the roof materials move; walls use the brick ratio above.
+    const sat = c => (Math.max(...c) - Math.min(...c)) / Math.max(8, Math.max(...c)), lum = c => .3 * c[0] + .59 * c[1] + .11 * c[2];
+    const baseAll = [...base.g.values()].filter(o => o.rcol && o.x1 - o.x0 > 3 && o.x1 - o.x0 < 420 && o.z1 - o.z0 < 420);
+    const roofTarget = new Map();
+    for (const [r, o] of cur.g) {
+      if (!o.rcol) continue;
+      const cx = (o.x0 + o.x1) / 2, cz = (o.z0 + o.z1) / 2;
+      const hit = baseAll.find(b => cx >= b.x0 - 1 && cx <= b.x1 + 1 && cz >= b.z0 - 1 && cz <= b.z1 + 1);
+      if (hit && (lum(hit.rcol) > lum(o.rcol) * 1.1 || sat(hit.rcol) > sat(o.rcol) + .05))
+        roofTarget.set(r, hit.rcol.map((x, k) => Math.max(.6, Math.min(2.2, x / Math.max(8, o.rcol[k])))));
+    }
+    if (!target.size && !roofTarget.size) continue;
     const e = [0, 0, 0, 0];
     const brickMaterial = doc.getRoot().listMaterials().find(m => /^Fired masonry/.test(m.getName()));
     for (const { prim, map, material } of cur.refs) {
@@ -109,6 +122,18 @@ for (const [tile, files] of Object.entries(index.tiles)) {
           continue;
         }
       }
+      if (roofish.test(material)) {
+        const c = prim.getAttribute('COLOR_0');
+        for (let v = 0; v < map.length; v++) {
+          const t = roofTarget.get(cur.find(map[v])); if (!t) continue;
+          let set = tintedVerts.get(c); if (!set) tintedVerts.set(c, set = new Set());
+          const key = -1 - v; if (set.has(key)) continue; set.add(key);
+          c.getElement(v, e);
+          c.setElement(v, [Math.min(1, e[0] * (1 + (t[0] - 1) * .85)), Math.min(1, e[1] * (1 + (t[1] - 1) * .85)), Math.min(1, e[2] * (1 + (t[2] - 1) * .85)), e[3]]);
+          roofs++;
+        }
+        continue;
+      }
       if (!wallMaterials.test(material)) continue;
       const c = prim.getAttribute('COLOR_0');
       for (let v = 0; v < map.length; v++) {
@@ -125,4 +150,4 @@ for (const [tile, files] of Object.entries(index.tiles)) {
   }
 }
 await writeFile(indexPath, JSON.stringify(index) + '\n');
-console.log(`tinted ${tinted} wall vertices in ${tiles} files`);
+console.log(`tinted ${tinted} wall vertices and ${roofs} roof vertices in ${tiles} files`);

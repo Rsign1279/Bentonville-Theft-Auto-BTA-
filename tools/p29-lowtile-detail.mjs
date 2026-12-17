@@ -11,7 +11,7 @@
 import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { NodeIO } from '@gltf-transform/core';
+import { NodeIO, VertexLayout } from '@gltf-transform/core';
 import { ALL_EXTENSIONS, EXTMeshoptCompression } from '@gltf-transform/extensions';
 import { reorder } from '@gltf-transform/functions';
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
@@ -53,7 +53,7 @@ function wallBox(out, o, u, n, u0, u1, v0, v1, d, extra = () => ({}), parts = 31
 }
 
 await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready]);
-const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder });
+const io = new NodeIO().setVertexLayout(VertexLayout.SEPARATE).registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder });
 const name = `${tile}.glb`, path = resolve(dir, name);
 const doc = await io.read(path);
 const nodes = doc.getRoot().listNodes().filter(n => n.getMesh());
@@ -236,10 +236,14 @@ const payload = await io.writeBinary(doc);
 await writeFile(path, payload);
 const sha = createHash('sha256').update(payload).digest('hex');
 console.log('bytes', payload.byteLength, 'sha256', sha);
-const manifestPath = resolve(dir, '..', 'manifest.json'), manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
-const entry = manifest.tiles.find(t => t.id === tile);
-if (entry) {
+const manifestPath = resolve(dir, '..', 'manifest.json'), text = await readFile(manifestPath, 'utf8');
+// Patch only this tile's entry in the manifest text so every other byte of the file stays as it was.
+const start = text.indexOf(`{"id":"${tile}",`);
+if (start >= 0) {
+  let depth = 0, end = start;
+  for (let i = start; i < text.length; i++) { if (text[i] === '{') depth++; else if (text[i] === '}' && --depth === 0) { end = i + 1; break; } }
+  const entry = JSON.parse(text.slice(start, end));
   entry.bytes.near = payload.byteLength; entry.sha256.near = sha; entry.nearTriangles += triTotal;
-  await writeFile(manifestPath, JSON.stringify(manifest));
+  await writeFile(manifestPath, text.slice(0, start) + JSON.stringify(entry) + text.slice(end));
   console.log('manifest updated for', tile);
 }
