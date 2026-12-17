@@ -58,3 +58,29 @@ See [the performance document](REPLICA-REALISM-PASS-27-PERFORMANCE.md).
 ## Remaining gaps toward 80
 
 The scene sits near 58 on this panel's scale, not 80. The biggest remaining deltas are in the aerials: ground texture at flight height (lawn triangles are 2–6 m and vertex colour cannot carry blade-scale detail; a per-pixel layer would add Auto Low shader work), roof and lot detail (HVAC, skylights, stall markings need triangles the Auto Low budget does not have), the uniform dense forest on the Crystal aerial (the software-scenery density, not this pass's instance variation, is what hides the terrain) and aerial occupancy (parked and moving cars). What I would try next: re-budget the Auto Low triangles (the stationary frame is 67,899 against Main's 91,047) to buy roof mechanicals and lot stripes on near and mid tiles, thin the software forest density at distance per scene rather than per shader, a baked mow-stripe subdivision of near front lawns, and the same clear-lane rule for the aerial cameras (a car-count target).
+
+## Verification
+
+The candidate is the Vercel-style build (`VERCEL=1 vite build`, bundle `index-DybrC-5v`) of the final art, served by `vite preview` on SwiftShader; Main `76286da` is served from its own pre-built `dist` (bundle `index-nftjCMFo`). `tsc --noEmit` and `npm run server:typecheck` are clean. 1,333 Node tests ran (1,332 pass, 0 fail, 1 skipped; `p27-alltests2.log`; 3 of them are the new `tools/replica-pass27.test.mjs`). `npm run test:online` passed 156 of 156 and `verify-replica-package` passed (155 tiles, 310 GLBs, 632 collision groups, 19,367 doors, 61,087 room entries; 123 near and 126 far architecture GLBs, 84 near and 84 far parcel GLBs — the same counts as Pass 26).
+
+| Browser verification | Result |
+| --- | --- |
+| Replica parity stages A, B, S | 17, 48 and 8 checks passed |
+| Vehicle theft and aircraft (carjacking both sides, locked break-ins, parked model and paint, all 13 flyable aircraft incl. apron planes, bikes, scooters, shuttle, contested ownership) | 35 of 35 passed in the sweep |
+| High → Low → High baked-artwork preset switching | 6 checks passed |
+| Spawn, respawn, save reload and invite join | 57 checks across 30 cases passed (including the cold lake save camera clearance) |
+| Detour opening, solo, co-op | 15, 17 and 10 checks passed |
+| Replica ambient, online, lobby UI | 15, 8 and 6 checks passed |
+| Default map, interiors, parked input, water, street input | all pass |
+| Realism play (`verify-replica-realism-play.mjs`) | **flaky: failed in the sweep, passed on rerun 1 and 3, failed on rerun 2; also failed once against Main `76286da`** |
+
+The realism-play verifier fails in `flightProof` (the stolen Courier must reach speed above 2 m/s, or the plane's taxi speed check) on a timing race in the verifier's own driving and flight steps. It failed on Main in the same function, so it is not caused by this pass, but it is intermittent, not green: 2 of 4 candidate runs passed. Logs: `realism-play.log`, `realism-play-rerun{1,2,3}.log`, `realism-play-main.log` in the work directory.
+
+## Gate
+
+1. All 12 cameras and 7 repeats at or above Main and overall better: **FAIL**. Overall is better (56.75 → 58.33; repeats 61.14 → 62.07) and all seven repeats are at or above Main, but the Crystal Bridges aerial (49.5 → 48.5) and the Neighborhood aerial (54.5 → 53.5) are below Main.
+2. Mean and p95 no worse than Main in both orders for stationary, walk and drive: **FAIL as strictly measured** in the gate run (see the performance document; the same-build control misses in half its cells).
+3. Longest-frame tail no worse in both orders: **FAIL as strictly measured** (Main first: all three activities miss by one to two buckets; Candidate first: stationary, walk and drive pass).
+4. Theft features and content rules: **PASS** (theft 35/35 and every other verifier green except the intermittent realism-play flight proof, which also fails on Main); content rules hold (no new images, text, people or story content, no geometry; Teen rating unchanged).
+
+Because gates 1–3 are not all met, the pull request is a draft.
