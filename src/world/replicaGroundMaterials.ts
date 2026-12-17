@@ -501,7 +501,7 @@ function installSurfaceUniforms(shader:Parameters<MeshStandardMaterial['onBefore
 
 function patchFarGround(material:MeshStandardMaterial,software:()=>boolean,surface:AerialSurface){
   const compile=material.onBeforeCompile;
-  material.customProgramCacheKey=()=>software()?'replica-ground-v4:aerial-grade:lite':'replica-ground-v14:aerial-grade:full';
+  material.customProgramCacheKey=()=>software()?'replica-ground-v4:aerial-grade:lite':'replica-ground-v15:aerial-grade:full';
   material.onBeforeCompile=function(shader,renderer){
     compile.call(this,shader,renderer);
     if(software()){
@@ -682,7 +682,22 @@ function patchGroundMaterial(material:MeshStandardMaterial,kind:ReplicaGroundKin
         slabTint=mix(vec3(.81,.84,.865),vec3(1.19,1.145,1.065),cure*.36+panelTone*.64);
         slabTint *= 1.-.62*joint-.11*shoulder*sealer-.16*smoothstep(.65,.94,stain);
       }
-      diffuseColor.rgb *= mix(vec3(1.),slabTint,replicaMicro*streetView);`):'';
+      if(replicaCommercialSlabs){
+        diffuseColor.rgb *= mix(vec3(1.),slabTint,replicaMicro*streetView);
+      }else{
+        // Pass 31: ordinary sidewalks and plazas keep Main's panel treatment (crisper coursing at street level).
+        vec2 mPanels = replicaGroundPoint / vec2(1.91,1.54);
+        vec2 mGrout = abs(fract(mPanels) - .5);
+        vec2 mProjected = min(fwidth(mPanels),vec2(.062));
+        float mJoint = min(smoothstep(.004,.010+mProjected.x,mGrout.x),smoothstep(.004,.010+mProjected.y,mGrout.y));
+        float mShoulder = min(smoothstep(.007,.024+mProjected.x,mGrout.x),smoothstep(.007,.024+mProjected.y,mGrout.y));
+        vec2 mPanelId=floor(mPanels+.5);
+        float mPanelWear=fract(dot(mPanelId,vec2(.719,.316))+dot(fract(mPanelId*.157),vec2(.67,.51)));
+        float mPull=1.0-smoothstep(.12,.28,max(mProjected.x,mProjected.y));
+        vec3 mSlabVariation=mix(vec3(.82,.82,.80),vec3(1.11,1.065,.98),mPanelWear);
+        float mSeamScuff=mix(.62,1.0,max(.23*replicaColor,mJoint))+.10*(mJoint-mShoulder);
+        diffuseColor.rgb *= mix(vec3(1.0),mSlabVariation*mSeamScuff,replicaMicro*mPull);
+      }`):'';
     const turfBlades=!software&&(kind==='terrain'||kind==='grass')? `
       if (replicaGroundTier >= 2.0 && replicaGroundDepth < 28.0) {
         float bladeWeight = ${kind==='terrain'?'liveGrass':'1.0'};
