@@ -34,20 +34,20 @@ type BlockStyle={base:number;wall:number;trim:number;roof:number;door:number;
 // Adjacent houses along NW J and its western cross streets were fitted as
 // complete rows. IDs refer only to buildings in the shipped entrance survey.
 const blockStyles:readonly BlockStyle[]=[
-  {base:0,wall:0x9a5c48,trim:0xe0c9a3,roof:0x393e42,door:0x343e46,roofForm:'hip',frontage:'picture',porchSpan:1.36},
-  {base:1,wall:0x5a707b,trim:0xe6e1d2,roof:0x424b54,door:0x64513b,roofForm:'saltbox',frontage:'paired',porchSpan:1.48},
-  {base:2,wall:0xb7a273,trim:0xe4dbbf,roof:0x695d4f,door:0x575542,roofForm:'gable',frontage:'staggered',porchSpan:1.26},
-  {base:3,wall:0xd2d0bc,trim:0x68695f,roof:0x4d514b,door:0x704638,roofForm:'gambrel',frontage:'sash',porchSpan:1.70},
-  {base:4,wall:0x929579,trim:0xe2d9c3,roof:0x575a61,door:0x44524c,roofForm:'hip',frontage:'staggered',porchSpan:1.30},
-  {base:1,wall:0x9daba0,trim:0xd8d3c3,roof:0x62534b,door:0x69442d,roofForm:'gable',frontage:'picture',porchSpan:1.62},
-  {base:0,wall:0x875242,trim:0xd6b893,roof:0x555853,door:0x563e30,roofForm:'gable',frontage:'paired',porchSpan:1.44},
-  {base:3,wall:0xc5ac8c,trim:0xf0e3c4,roof:0x57524d,door:0x473c3a,roofForm:'saltbox',frontage:'sash',porchSpan:1.63},
-  {base:2,wall:0x9a5c46,trim:0xd4c6ad,roof:0x464447,door:0x46372d,roofForm:'hip',frontage:'staggered',porchSpan:1.26,wallFinish:1,
+  {base:0,wall:0x9a5c48,trim:0xe0c9a3,roof:0x587383,door:0x343e46,roofForm:'hip',frontage:'picture',porchSpan:1.36},
+  {base:1,wall:0x5a707b,trim:0xe6e1d2,roof:0x8a5f48,door:0x64513b,roofForm:'saltbox',frontage:'paired',porchSpan:1.48},
+  {base:2,wall:0xb7a273,trim:0xe4dbbf,roof:0x65806a,door:0x575542,roofForm:'gable',frontage:'staggered',porchSpan:1.26},
+  {base:3,wall:0xd2d0bc,trim:0x68695f,roof:0x9a7650,door:0x704638,roofForm:'gambrel',frontage:'sash',porchSpan:1.70},
+  {base:4,wall:0x929579,trim:0xe2d9c3,roof:0x4a4f55,door:0x44524c,roofForm:'hip',frontage:'staggered',porchSpan:1.30},
+  {base:1,wall:0x9daba0,trim:0xd8d3c3,roof:0x647b92,door:0x69442d,roofForm:'gable',frontage:'picture',porchSpan:1.62},
+  {base:0,wall:0x875242,trim:0xd6b893,roof:0x6e8a68,door:0x563e30,roofForm:'gable',frontage:'paired',porchSpan:1.44},
+  {base:3,wall:0xc5ac8c,trim:0xf0e3c4,roof:0x4a6480,door:0x473c3a,roofForm:'saltbox',frontage:'sash',porchSpan:1.63},
+  {base:2,wall:0x9a5c46,trim:0xd4c6ad,roof:0xa07a58,door:0x46372d,roofForm:'hip',frontage:'staggered',porchSpan:1.26,wallFinish:1,
     roofProfile:{eave:.27,pitch:.66,hip:.37}},
-  {base:1,wall:0x64848d,trim:0xd9d5c3,roof:0x62534b,door:0x69442d,roofForm:'gable',frontage:'picture',porchSpan:1.62},
-  {base:0,wall:0x9a6554,trim:0xe1ca9e,roof:0x414549,door:0x365253,roofForm:'hip',frontage:'picture',porchSpan:1.44,pictureSpan:2.45,
+  {base:1,wall:0x64848d,trim:0xd9d5c3,roof:0x7a5a46,door:0x69442d,roofForm:'gable',frontage:'picture',porchSpan:1.62},
+  {base:0,wall:0x9a6554,trim:0xe1ca9e,roof:0x3f4a56,door:0x365253,roofForm:'hip',frontage:'picture',porchSpan:1.44,pictureSpan:2.45,
     roofProfile:{eave:.27,pitch:.66,hip:.37},cottage:true},
-  {base:2,wall:0x576f83,trim:0xd9cfba,roof:0x4b5054,door:0x575542,roofForm:'gable',frontage:'staggered',porchSpan:1.26},
+  {base:2,wall:0x576f83,trim:0xd9cfba,roof:0x8b7a60,door:0x575542,roofForm:'gable',frontage:'staggered',porchSpan:1.26},
 ];
 
 const residentialRows=new Map<number,number>([
@@ -66,7 +66,7 @@ const sidingWalls=[0x647e89,0xa69a78,0xb0bcb4,0xab9d89,0xd8d2c0,0x8c9a7c,0x6f7f6
 const lightTrims=[0xcdc7b8,0xc8bc9f,0xd4cfc2,0xbcb2a0] as const;
 const darkTrims=[0x3e3f3c,0x4d4a43,0x5d554a] as const;
 const frontDoors=[0x493328,0x50372c,0x3f4842,0x744233,0x2f3d52,0x7a2e2a,0x2f4a3a,0x2a2a2a,0x5a6a70] as const;
-const roofings=[0x373e44,0x504540,0x605048,0x545a55,0x666353,0x3d3a37,0x6a5a4c,0x5a6168,0x7a6e60,0x46504a] as const;
+const roofings=[0x4a5a68,0x7a5642,0x8a6a52,0x5f7360,0x5d7488,0x3d3a37,0x8f7556,0x6b6f78,0x7a4e3c,0x56685a] as const;
 const homeLooks=new Map<number,HomeStyle>();
 const lookHash=(id:number,salt:number)=>{
   let v=Math.imul(id+salt*977+13,0x45d9f3b);
