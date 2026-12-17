@@ -1,0 +1,20 @@
+street {"pickup":{"id":"replica-street/blaster/4823","kind":"blaster","name":"Prism Wave blaster","x":485.61054352391636,"z":-934.6693346363552,"cash":0},"shop":{"id":"replica-street/shop/5188","kind":"shop","name":"Hearthseed Seed Cart","x":-1825.6410138627075,"z":-139.78536651892514,"cash":3},"wallets":[{"x":-1804.7089763244292,"z":-154.96766822686436,"cash":12},{"x":890.5013898005428,"z":-604.0944061788906,"cash":20}],"walletReceiptAreas":2}
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+
+  assert.ok(wrap(carSteer.yaw-carFlying.yaw)<-.34)
+
+    at flightProof (file:///workspace/bta-pass8/tools/verify-replica-realism-play.mjs:160:10)
+    at async file:///workspace/bta-pass8/tools/verify-replica-realism-play.mjs:181:24 {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: false,
+  expected: true,
+  operator: '==',
+  diff: 'simple'
+}
+
+Node.js v24.22.3
