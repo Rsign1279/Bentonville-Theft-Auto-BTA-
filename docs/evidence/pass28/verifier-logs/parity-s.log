@@ -1,0 +1,9 @@
+PASS Town Shop stage runs in the default replica world
+PASS signed out, the Town Shop asks for an anonymous online profile first
+PASS real-money store is a disabled stub ("Disabled")
+PASS earned currency balances (Town Tickets 200, Trail Stamps 20) are shown
+PASS outfit purchase (sku 101) spends earned tickets only (wallet {"tickets":160,"stamps":20,"owned":[101]})
+PASS the purchased outfit "Tailgate Night" is unlocked in the avatar editor
+PASS the purchased outfit "Tailgate Night" is equipped in the avatar editor (saved avatar id 258)
+PASS stage S: no payment requests or page errors
+8 checks passed
