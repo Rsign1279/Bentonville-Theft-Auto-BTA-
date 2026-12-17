@@ -1,0 +1,15 @@
+PASS Host and guest are in one invite-only lobby (share code) and both are playing the same verified replica release
+PASS Host sends ambient snapshots; only the guest applies them (host applied 0)
+PASS Guest shows 8 traffic and 8 pedestrian puppets, the same ids and counts the host sent
+PASS Guest suppresses its own traffic and pedestrians while the host feed is fresh (no doubles)
+PASS Every guest puppet sits within 12 m of the host entity position (replica coordinates)
+PASS Puppets are finite and near the shared players in the replica (not legacy-map coordinates)
+PASS Police units reach the guest as puppets (2 police, ids match host)
+PASS Police puppet positions follow the host units
+PASS Police puppets disappear on the guest when the host clears the wanted level
+PASS Host teleports to a far replica position (375.4188734118434, -744.954514975022)
+PASS After the host travels, the guest puppet set changes to match the new area and still equals the host snapshot
+PASS Guest keeps playing the replica locally while receiving the host feed
+PASS Closing the lobby clears all puppets and re-enables the guest’s own traffic and pedestrians
+PASS No uncaught browser errors ()
+14 ambient checks passed

@@ -1,0 +1,39 @@
+set	camera	image	geometry	materials	landscape	lighting	occupancy	total	note
+std	aerial-crystal	A	13	11	11	12	5	52	sparse trees, dark meadow
+std	aerial-crystal	B	13	11	14	13	5	56	dense canopy, richer landscape
+std	aerial-eighth	A	12	11	10	12	9	54	bare lots, heavy dark trees
+std	aerial-eighth	B	12	11	13	12	10	58	more varied trees and cars
+std	aerial-neighborhood	A	13	11	13	12	9	58	dense dark clumpy trees
+std	aerial-neighborhood	B	13	11	14	12	9	59	lighter varied trees, forest edge
+std	aerial-square	A	14	12	11	12	7	56	flat rooftops, sparse trees
+std	aerial-square	B	14	12	13	12	7	58	more trees, roof variety
+std	aerial-xna	A	12	11	13	12	7	55	fields good, airport sparse
+std	aerial-xna	B	12	11	14	12	8	57	runway shoulders, more detail
+std	street-crystal	A	13	12	14	12	11	62	flowers, bridge, two people
+std	street-crystal	B	13	11	12	12	10	58	lowpoly rocks, sparse flowers
+std	street-eighth	A	12	12	13	13	10	60	nice paving, distant pedestrians
+std	street-eighth	B	12	11	13	13	10	59	blocky paving, garage doors flat
+std	street-museum	A	15	12	11	13	13	64	two people, parked car
+std	street-museum	B	15	12	11	13	9	60	no clear pedestrian, car alone
+std	street-neighborhood	A	13	13	15	13	10	64	pedestrian near van, cars
+std	street-neighborhood	B	13	13	14	13	9	62	fewer people, polygonal path
+std	street-residential-driveway	A	14	13	13	13	12	65	pedestrian, blue house detail
+std	street-residential-driveway	B	13	13	13	13	9	61	no person, beige house
+std	street-square	A	12	12	10	13	8	55	books lines, empty sidewalk
+std	street-square	B	12	12	10	13	8	55	blocky books, empty sidewalk
+std	street-storefront-row	A	13	13	9	13	9	57	small distant pedestrian
+std	street-storefront-row	B	13	13	9	13	12	60	prominent pedestrian
+stg	crystal	A	13	12	14	12	11	62	flowers, rocks, one person
+stg	crystal	B	13	11	12	12	10	58	lowpoly rocks, sparse flowers
+stg	driveway	A	13	13	13	13	10	62	person, beige house
+stg	driveway	B	14	13	13	14	11	65	person, blue house, shadows
+stg	eighth	A	12	12	13	13	10	60	decent paving, pedestrian
+stg	eighth	B	12	11	13	13	10	59	flatter paving
+stg	museum	A	15	12	11	13	12	63	truck and person
+stg	museum	B	15	12	11	13	13	64	truck, person, cafe detail
+stg	neighborhood	A	13	13	15	13	8	62	distant pedestrian
+stg	neighborhood	B	13	13	14	13	8	61	similar, flatter lawn
+stg	square	A	12	12	10	13	10	57	person, blocky books
+stg	square	B	12	12	10	13	11	58	person, better books
+stg	storefront-row	A	13	13	9	13	11	59	pedestrian ahead
+stg	storefront-row	B	13	13	9	13	12	60	pedestrian, richer window display

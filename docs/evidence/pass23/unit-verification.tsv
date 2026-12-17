@@ -1,0 +1,14 @@
+suite	exit_status	seconds	note
+typecheck	0	13	Passed
+server-typecheck	0	4	Passed
+test-online	0	3	Passed
+phone-selftest	0	0	Passed
+package	0	2	Passed
+detour	0	1	Passed
+parked	0	8	Passed
+portals	0	7	Passed
+street-jobs	0	1	Passed
+unit	1	139	Initial archive-hosting subtest ran out of temporary disk space; all other general unit tests passed
+limb-timing	0	2	Passed
+aerial-timing	0	5	Passed
+public-build-hosting-retry	0	20	Unchanged three-check suite rerun with RAM-backed TMPDIR
