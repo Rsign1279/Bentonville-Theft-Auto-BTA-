@@ -84,8 +84,12 @@ try{
       const dx=view.aim[0]-view.eye[0],dz=view.aim[2]-view.eye[2],distance=Math.hypot(dx,dz);
       return [view.eye[0]-5*dx/distance,view.eye[2]-5*dz/distance];
     })();
-    await page.evaluate(async ({view,behindCamera})=>{
+    await page.evaluate(async ({view,behindCamera,restart})=>{
       const game=window.__game;
+      // Pass 30: the ordinary weather front is a function of the simulation clock, so cameras captured at different clock values
+      // (a slower build, more clear-lane retries) saw different cloud cover and rain. Restart the simulation before every standard
+      // camera so both builds are captured within the first ~60 simulated seconds, where the sky is clear. (Staged repeats already reset.)
+      if(restart)game.reset();
       if(game.debug().screen==='pause'){
         // A staged repeat pauses the page between cameras. Resume before
         // warming the next area so the render and probe queues can settle.
@@ -96,7 +100,7 @@ try{
       // The verification camera is independent of the avatar. Keep the avatar
       // just behind the lens so its head and gear never occlude a street view.
       game.travel(...behindCamera);
-    },{view,behindCamera});
+    },{view,behindCamera,restart:!stageWalker});
     const frame=(await state(page)).frames;
     await page.waitForFunction(frame=>window.__game.debug().frames>=frame+8,frame,{timeout});
     // Keep the fixed camera active until the scene and its optional detail maps settle.
@@ -174,10 +178,10 @@ try{
     // active civilian walks inside the +-50 degree cone within 45 m (so occupancy is comparable on both
     // builds). Positions are sampled 350 ms apart; up to 40 samples (about 35 s) are tried, otherwise the
     // last frame is kept and recorded as laneClear:false / pedVisible:false.
-    // Pass 29: samples 0-21 additionally require a near, unoccluded civilian (clearPeople); later samples relax that.
+    // Pass 29: the first samples additionally require a near, unoccluded civilian (clearPeople); later samples relax that (Pass 30: up to 70 samples, relaxing after 45).
     let laneAttempts=0,laneClear=null,pedVisible=null,busVisible=null;
     if(view.name.startsWith('street-')&&!stageWalker){
-      for(;laneAttempts<40;laneAttempts++){
+      for(;laneAttempts<70;laneAttempts++){
         laneClear=await page.evaluate(async ({eye,aim})=>{
           const sample=()=>new Map(window.__game.replicaProof().vehicles.filter(v=>v.kind!=='Plane').map(v=>[v.id,[v.x,v.z]]));
           const a=sample();await new Promise(r=>setTimeout(r,350));const b=sample();
@@ -188,6 +192,12 @@ try{
             const d=Math.hypot(x-eye[0],z-eye[2]);
             let off=Math.atan2(x-eye[0],z-eye[2])-yaw;off=Math.atan2(Math.sin(off),Math.cos(off));
             if(d<9||d<40&&Math.abs(off)<Math.PI/4)return {lane:false,people:false,clearPeople:false};
+          }
+          // Pass 30: a stopped vehicle within 13 m inside the +-40 degree cone (it can fill the lens) also rejects the frame.
+          for(const [id,[x,z]] of b){
+            const d=Math.hypot(x-eye[0],z-eye[2]);
+            let off=Math.atan2(x-eye[0],z-eye[2])-yaw;off=Math.atan2(Math.sin(off),Math.cos(off));
+            if(d<13&&Math.abs(off)<Math.PI*40/180)return {lane:false,people:false,clearPeople:false};
           }
           const people=window.__game.peds().some(({x,z,active,cop})=>{
             if(!active||cop)return false;
@@ -222,8 +232,8 @@ try{
         },view);
         // Prefer a clear lane with a civilian in view; after 20 samples accept any clear lane.
         pedVisible=laneClear.people;const clearPed=laneClear.clearPeople;busVisible=laneClear.bus??false;laneClear=laneClear.lane;
-        const busNeeded=view.name==='street-square'&&!busVisible&&laneAttempts<30;
-        if(laneClear&&!busNeeded&&(clearPed||(pedVisible&&laneAttempts>=22)||laneAttempts>=32))break;
+        const busNeeded=view.name==='street-square'&&!busVisible&&laneAttempts<45;
+        if(laneClear&&!busNeeded&&(clearPed||(pedVisible&&laneAttempts>=45)||laneAttempts>=60))break;
         await page.waitForTimeout(500);
       }
     }
