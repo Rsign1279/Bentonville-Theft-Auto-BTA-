@@ -5,7 +5,7 @@ import {readFile} from 'node:fs/promises';
 const root = new URL('../public/replica/v1/', import.meta.url);
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const manifestBytes = await readFile(new URL('manifest.json', root));
-assert.equal(hash(manifestBytes), 'c40bb99c7b6a90f42d496f3b0cd395c97ce18569fd9dc6ea38d70b98432d932d');
+assert.equal(hash(manifestBytes), 'deea9368af901566ff562a9e1440a21436803c7e429def3cb5fb197579367b04');
 const manifest = JSON.parse(manifestBytes);
 assert.equal(manifest.schema, 'bentonville-stream/1');
 assert.equal(manifest.id, 'bta6-1c53c2cf925054341eb0');
