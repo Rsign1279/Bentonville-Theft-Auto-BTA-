@@ -60,9 +60,9 @@ const unit=(seed:number,salt:number)=>hash32(seed^Math.imul(salt,0x9e3779b9))/42
 export const hexColor=(hex:string)=>parseInt(hex.replace('#',''),16)>>>0;
 
 // Everyday clothing colours (sRGB): muted, the way real street clothing photographs.
-const tops=[0xe8e6e0,0xa7a9ab,0x1f1f22,0x2c4f6e,0x8fb3cf,0x7a2836,0xc49a3a,0x5d6670,0x2e5a3a,0xc8b89a,0xa83232,0x2f6f73,0xc98a9a,0x6b6b3a,0x3c4b5e,0xd8d2c4,0x4a3f5c,0x9a5b3a,0xd9a441,0x3f8c8a,0xb9532f,0x6c7fb0,0x8a2f4d,0x7da07a,0xe7c9bd,0x394a2f,0xe28a3a,0x9a8fc0,0xf0ece0,0x55606e];
-const bottoms=[0x3a5478,0x6f86a6,0x2f4466,0xa08f6a,0x1c1d22,0x5a5d62,0x5a4636,0x232c44,0x8d7c5a,0x4b4a46,0xc2b28a,0x5b6a45,0x6e2f3a,0x2f3b40,0x4a7f86,0xa89f94,0x8f4f2f];
-const outers=[0xa0825a,0x5c5f3e,0x6e4f32,0x3a3d42,0x8a7350,0x2c3446,0x5a2a2e,0x7d7468,0xc99a2e,0x2f7f7a,0xa8502f,0x24472f,0x30425f,0x7a3043,0xb9a6c9];
+const tops=[0xe8e6e0,0xa7a9ab,0x1f1f22,0x2c4f6e,0x8fb3cf,0x7a2836,0xc49a3a,0x5d6670,0x2e5a3a,0xc8b89a,0xa83232,0x2f6f73,0xc98a9a,0x6b6b3a,0x3c4b5e,0xd8d2c4,0x4a3f5c,0x9a5b3a,0xd9a441,0x3f8c8a,0xb9532f,0x6c7fb0,0x8a2f4d,0x7da07a,0xe7c9bd,0x394a2f,0xe28a3a,0x9a8fc0,0xf0ece0,0x55606e,0x1d3a5c,0xd05a3c,0x4f8f5f,0xe2c34a,0x6a2c5a,0x2a7f9a,0xc7d3dc,0x8c1f2e];
+const bottoms=[0x3a5478,0x6f86a6,0x2f4466,0xa08f6a,0x1c1d22,0x5a5d62,0x5a4636,0x232c44,0x8d7c5a,0x4b4a46,0xc2b28a,0x5b6a45,0x6e2f3a,0x2f3b40,0x4a7f86,0xa89f94,0x8f4f2f,0x24324f,0x7b8a62,0xd0c4a8,0x3b3b3f,0x50627a];
+const outers=[0xa0825a,0x5c5f3e,0x6e4f32,0x3a3d42,0x8a7350,0x2c3446,0x5a2a2e,0x7d7468,0xc99a2e,0x2f7f7a,0xa8502f,0x24472f,0x30425f,0x7a3043,0xb9a6c9,0x1f5f8a,0xd4553a,0xe0b84a,0x7fa98a,0x4d3b6e];
 const shoes=[0x2a1f17,0x151515,0xd9d6cf,0x3a2a20,0x55504a,0x1c1612,0x6a4a30,0xa34a3a,0x4a6a8a,0xe5e1d6];
 // Natural skin tones (sRGB) from deep to light; the atlas carries the detail. The deepest sit a little
 // above measured albedo so faces keep their features in shade under the game's tone mapping.
@@ -145,12 +145,12 @@ export function appearanceFor(request:AppearanceRequest,variants:readonly Varian
     if(palette.sleeves!==undefined)tints[6]=mute(palette.sleeves);
   }else{
     // Street people: the variant's authored outfit about a third of the time, otherwise re-coloured.
-    if(unit(seed,11)>.25)tints[1]=choose(tops,2);
-    if(unit(seed,12)>.35)tints[2]=choose(bottoms,3);
-    if(unit(seed,13)>.35)tints[6]=choose(outers,4);
+    if(unit(seed,11)>.12)tints[1]=choose(tops,2);
+    if(unit(seed,12)>.22)tints[2]=choose(bottoms,3);
+    if(unit(seed,13)>.30)tints[6]=choose(outers,4);
     if(unit(seed,14)>.6)tints[3]=choose(shoes,6);
     // Keep top and trousers apart in value so the torso/leg split reads at distance.
-    if(Math.abs(luma(tints[1])-luma(tints[2]))<38)tints[1]=luma(tints[2])>110?0x1f1f22:0xe8e6e0;
+    if(Math.abs(luma(tints[1])-luma(tints[2]))<52)tints[1]=luma(tints[2])>110?0x1f1f22:0xe8e6e0;
     tints[0]=choose(skinTones,1);
     tints[5]=eyeColorFor(seed,tints[0]);
     const old=info.age==='old';
@@ -163,7 +163,7 @@ export function appearanceFor(request:AppearanceRequest,variants:readonly Varian
   return {
     variant,tints,scale:target/info.height,civilian:!request.cop&&!lead&&!palette,
     idle:Math.floor(unit(seed,31)*3)%3,idleOffset:unit(seed,32),
-    stride:1+(unit(seed,33)-.5)*.08,
+    stride:1+(unit(seed,33)-.5)*.16,
   };
 }
 

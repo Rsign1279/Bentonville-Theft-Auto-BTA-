@@ -68,6 +68,10 @@ try{
   page.on('console',message=>{
     if(message.type()==='error'&&/THREE\.WebGLProgram|GLSL|Shader Error/i.test(message.text()))errors.push(message.text());
   });
+  // Pass 27 seeded capture mode: the game's traffic and pedestrian code has no Math.random, so
+  // world differences between captures come from frame timing. Seed any stray Math.random user
+  // identically on both builds, and (below) apply one fixed clear-lane rule to every street camera.
+  await page.addInitScript(()=>{let n=270027;Math.random=()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296}});
   const url=new URL('/?map=replica&verify',addresses[pass]);
   url.searchParams.set('quality',preset);
   await page.goto(url.href,{waitUntil:'domcontentloaded'});
@@ -165,6 +169,30 @@ try{
       }
       assert.deepEqual(bakedArtwork,expected,`${pass} ${view.name} mounted every indexed bake for its resident tiles`);
     }
+    // Clear-lane rule (identical for both builds): a street frame is accepted when no moving ground
+    // vehicle is within 40 m inside the +-45 degree view cone or within 9 m of the eye. Positions are
+    // sampled 350 ms apart; up to 40 samples (about 20 s) are tried, otherwise the last frame is kept
+    // and recorded as laneClear:false.
+    let laneAttempts=0,laneClear=null;
+    if(view.name.startsWith('street-')&&!stageWalker){
+      for(;laneAttempts<40;laneAttempts++){
+        laneClear=await page.evaluate(async ({eye,aim})=>{
+          const sample=()=>new Map(window.__game.replicaProof().vehicles.filter(v=>v.kind!=='Plane').map(v=>[v.id,[v.x,v.z]]));
+          const a=sample();await new Promise(r=>setTimeout(r,350));const b=sample();
+          const yaw=Math.atan2(aim[0]-eye[0],aim[2]-eye[2]);
+          for(const [id,[x,z]] of b){
+            const before=a.get(id);
+            if(!before||Math.hypot(x-before[0],z-before[1])<.12)continue;
+            const d=Math.hypot(x-eye[0],z-eye[2]);
+            let off=Math.atan2(x-eye[0],z-eye[2])-yaw;off=Math.atan2(Math.sin(off),Math.cos(off));
+            if(d<9||d<40&&Math.abs(off)<Math.PI/4)return false;
+          }
+          return true;
+        },view);
+        if(laneClear)break;
+        await page.waitForTimeout(500);
+      }
+    }
     const name=`${view.name}.jpg`;
     await page.screenshot({path:resolve(folder,name),quality:89,timeout});
     const current=await state(page);
@@ -187,7 +215,7 @@ try{
     results.set(view.name,{...view,file:name,draws:current.draws,triangles:current.triangles,
       captureSimulationSeconds:current.simulationSeconds,
       software:current.softwareRenderer,internal:[current.width,current.height],resident:resident.length,
-      residentTiles:resident.map(({id,lod})=>({id,lod})).sort((a,b)=>a.id.localeCompare(b.id)),
+      laneAttempts,laneClear,residentTiles:resident.map(({id,lod})=>({id,lod})).sort((a,b)=>a.id.localeCompare(b.id)),
       ...(groundDetailTiles===undefined?{}:{groundDetailTiles}),bakedArtwork,actors,aircraft,probe,stagedWalker});
     await writeFile(metadata,JSON.stringify(cameras.flatMap(({name})=>results.has(name)?[results.get(name)]:[]),null,2)+'\n');
     console.log(pass,view.name,`${current.draws} draws, ${current.triangles} triangles, ${resident.length} tiles`);

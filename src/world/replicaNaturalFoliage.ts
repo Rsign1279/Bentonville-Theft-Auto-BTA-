@@ -474,6 +474,18 @@ function plantShader(time: {value: number}, kind: 'detail' | 'crossed' | 'impost
         float treeWind = sin(replicaWindTime * 1.7 + treePhase) * .024
           + sin(replicaWindTime * 2.9 + treePhase * 1.6) * .012;
         transformed.xz += vec2(1.0,.5) * treeWind * treeFlex * clamp(position.y,0.0,1.0);
+        ${kind === 'crossed' ? `
+        // Pass 27: per-instance crown scale, lopsided lobes, lean and crown height from the
+        // instance position alone (no new attribute, draw or per-frame JS).
+        float crownA = fract(dot(instanceMatrix[3].xz, vec2(.3719,.2113)) * 7.31);
+        float crownB = fract(dot(instanceMatrix[3].xz, vec2(.1137,.4871)) * 5.17 + .37);
+        float crownC = fract(dot(instanceMatrix[3].zx, vec2(.2593,.1801)) * 9.13 + .71);
+        float crownLeaf = step(.35, treeFlex);
+        transformed.x *= mix(1.0, 1.0 + (crownB - .5) * .54 * sign(transformed.x + .0001), crownLeaf);
+        transformed.xz *= mix(vec2(1.0), vec2(.86 + .28 * crownA, .86 + .28 * crownC), crownLeaf);
+        transformed.x += (crownC - .5) * .34 * position.y * position.y * crownLeaf;
+        transformed.y *= mix(1.0, .86 + .28 * crownB, smoothstep(.25,.9,position.y) * crownLeaf);
+        ` : ''}
         ${rich && spreadCrown && kind !== 'impostor' ? `
           float radiusRatio = length(instanceMatrix[0].xyz) / max(0.01, length(instanceMatrix[1].xyz));
           vec2 pattern = fract(instanceMatrix[3].xz * vec2(.1931,.2753) + instanceMatrix[3].zx * vec2(.617,.1657));
@@ -550,6 +562,10 @@ function plantShader(time: {value: number}, kind: 'detail' | 'crossed' | 'impost
           ` : ''}
           if (abs(plantSight.y) > .68) viewCell = species + 16.0;
         ` : `if (treeSheet < 1.5${rich ? ' || treeSheet > 2.5' : ''}) viewCell = species;`}
+        #ifdef USE_INSTANCING
+        // Pass 27: half of the instances mirror their baked crown so neighbours stop repeating.
+        if (fract(dot(instanceMatrix[3].xz, vec2(.3719,.2113)) * 3.77 + .19) > .5) vMapUv.x = 1.0 - vMapUv.x;
+        #endif
         vMapUv = (vMapUv + vec2(mod(viewCell, 8.0), floor(viewCell / 8.0))) / vec2(8.0, 4.0);
       }
       #endif`);
@@ -626,7 +642,14 @@ function plantShader(time: {value: number}, kind: 'detail' | 'crossed' | 'impost
         crownSize += vec2(max(high,smoothstep(.29,.53,position.y)),high) * crownWidening;
         crownSize.x *= .94 + fract(dot(plantFootWorld.xz,vec2(.227,.164))) * .23;
       ` : ''}
-      vec4 plantWorld = vec4(mix(plantFootWorld,plantCentreWorld,high) + plantRight * transformed.x * scale.x * crownSize.x
+      float cardA = fract(dot(plantFootWorld.xz, vec2(.3719,.2113)) * 7.31);
+      float cardB = fract(dot(plantFootWorld.xz, vec2(.1137,.4871)) * 5.17 + .37);
+      float cardC = fract(dot(plantFootWorld.zx, vec2(.2593,.1801)) * 9.13 + .71);
+      crownSize.x *= .88 + .26 * cardA;
+      crownSize.y *= .84 + .32 * cardB;
+      float cardX = transformed.x * (1.0 + (cardC - .5) * .5 * sign(transformed.x + .0001))
+        + (cardA - .5) * .32 * max(transformed.y, 0.0) * max(transformed.y, 0.0);
+      vec4 plantWorld = vec4(mix(plantFootWorld,plantCentreWorld,high) + plantRight * cardX * scale.x * crownSize.x
         + plantUp * (transformed.y - 0.51 * high) * scale.y * crownSize.y,1.0);
       vec4 mvPosition = viewMatrix * plantWorld;
       gl_Position = projectionMatrix * mvPosition;`)
@@ -1193,7 +1216,9 @@ export class ReplicaNaturalFoliage {
     mesh.dirtyEnd=index+1;
     mesh.setMatrixAt(index,transform);
     const vigor=.84+.28*(plant.seed%997)/997;
-    tint.setRGB(vigor*(.91+.19*(plant.seed%761)/761),vigor*(.97+.075*(plant.seed%479)/479),vigor*.91);
+    // Pass 27: wider vigour and hue spread (yellow-green through blue-green) so canopies stop reading as one colour.
+    const hue=((plant.seed*7919)%1013)/1013-.5, wide=.80+.40*(plant.seed%997)/997;
+    tint.setRGB(wide*(.91+.19*(plant.seed%761)/761+.17*hue),wide*(.97+.075*(plant.seed%479)/479+.04*hue),wide*(.91-.14*hue));
     mesh.setColorAt(index,tint);
     const profiles = mesh.geometry.getAttribute('plantSpecies') as InstancedBufferAttribute|undefined;
     profiles?.setX(index,species);
