@@ -1,0 +1,66 @@
+{
+  "camera": "street-neighborhood",
+  "preset": "ultra",
+  "eye": [
+    -809,
+    36.08,
+    -1178
+  ],
+  "aim": [
+    -812,
+    35.2,
+    -1248
+  ],
+  "hour": 15.9,
+  "internal": [
+    896,
+    503
+  ],
+  "residentTiles": [
+    {
+      "id": "-1_-1",
+      "lod": "near"
+    },
+    {
+      "id": "-1_-2",
+      "lod": "near"
+    },
+    {
+      "id": "-2_-1",
+      "lod": "near"
+    },
+    {
+      "id": "-2_-2",
+      "lod": "far"
+    }
+  ],
+  "groundDetailTiles": 1,
+  "software": true,
+  "main": {
+    "runtime": "76286da",
+    "score": [
+      13,
+      10,
+      12,
+      13,
+      13
+    ]
+  },
+  "pass19": {
+    "runtime": "5cd0114",
+    "score": [
+      15,
+      11,
+      14,
+      13,
+      13
+    ]
+  },
+  "scoreOrder": [
+    "geometry",
+    "materials",
+    "landscape",
+    "lighting",
+    "occupancy"
+  ]
+}

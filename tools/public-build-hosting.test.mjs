@@ -62,7 +62,7 @@ test('a production-style (VERCEL=1) build serves the full verified replica archi
       assert.deepEqual(readFileSync(join(servedDir, index)), readFileSync(join(stagedDir, index)), `${layer} index bytes`);
     }
     const manifest = readFileSync(join(servedDir, 'manifest.json'));
-    assert.equal(createHash('sha256').update(manifest).digest('hex'), 'c40bb99c7b6a90f42d496f3b0cd395c97ce18569fd9dc6ea38d70b98432d932d');
+    assert.equal(createHash('sha256').update(manifest).digest('hex'), 'deea9368af901566ff562a9e1440a21436803c7e429def3cb5fb197579367b04');
     const parsed = JSON.parse(manifest);
     assert.equal(parsed.tiles.length, 155);
     for (const tile of parsed.tiles.slice(0, 5)) {

@@ -1,0 +1,10 @@
+image	region	x0	y0	x1	y1	mean_display_luma	green_dominant_percent
+gallery/realism-pass-23/staged/driveway/before/street-residential-driveway.jpg	canopy over the hip roof	575	0	967	174	83.12	47.18
+gallery/realism-pass-23/staged/driveway/before/street-residential-driveway.jpg	right lawn	772	490	914	530	53.77	99.74
+gallery/realism-pass-23/staged/driveway/before/street-residential-driveway.jpg	drive edge	649	485	704	549	36.23	87.33
+gallery/realism-pass-22/staged/driveway/after/street-residential-driveway.jpg	canopy over the hip roof	575	0	967	174	118.47	10.70
+gallery/realism-pass-22/staged/driveway/after/street-residential-driveway.jpg	right lawn	772	490	914	530	86.31	99.98
+gallery/realism-pass-22/staged/driveway/after/street-residential-driveway.jpg	drive edge	649	485	704	549	76.08	83.55
+gallery/realism-pass-23/staged/driveway/after/street-residential-driveway.jpg	canopy over the hip roof	575	0	967	174	68.59	64.64
+gallery/realism-pass-23/staged/driveway/after/street-residential-driveway.jpg	right lawn	772	490	914	530	44.47	99.70
+gallery/realism-pass-23/staged/driveway/after/street-residential-driveway.jpg	drive edge	649	485	704	549	36.86	85.23
