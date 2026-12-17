@@ -42,6 +42,22 @@ let changed = 0, total = 0;
 for (const [tile, files] of Object.entries(index.tiles ?? index)) {
   for (const [lod, file] of Object.entries(files)) {
     const name = lod === 'far' ? `${tile}.far.glb` : `${tile}.glb`;
+    if (process.env.BRICK_SAT) {
+      // Saturation mode (Pass 32): stretch the chroma of every Fired masonry wall vertex around its luma so lime-washed brick reads red again.
+      const sat = Number(process.env.BRICK_SAT), doc = await io.read(resolve(root, name)); let n = 0;
+      for (const v of verts(doc)) {
+        if (v.key[0] !== 'b') continue;
+        const L = .3 * v.e[0] + .59 * v.e[1] + .11 * v.e[2], f = c => Math.max(0, Math.min(255, L + (c - L) * sat)) / 255;
+        v.c.setElement(v.i, [f(v.e[0]), f(v.e[1]), f(v.e[2]), v.e[3]]); n++;
+      }
+      if (!n) continue; changed += n;
+      await doc.transform(reorder({ encoder: MeshoptEncoder, target: 'size' }));
+      doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.FILTER });
+      const payload = await io.writeBinary(doc);
+      await writeFile(resolve(root, name), payload);
+      files[lod] = { ...file, bytes: payload.byteLength, sha256: createHash('sha256').update(payload).digest('hex') };
+      continue;
+    }
     let mdoc; try { mdoc = await io.read(resolve(mainRoot, name)); } catch { continue; }
     const M = means(mdoc), doc = await io.read(resolve(root, name)), O = means(doc);
     const gain = new Map();

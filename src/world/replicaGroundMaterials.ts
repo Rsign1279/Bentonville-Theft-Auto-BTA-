@@ -501,7 +501,7 @@ function installSurfaceUniforms(shader:Parameters<MeshStandardMaterial['onBefore
 
 function patchFarGround(material:MeshStandardMaterial,software:()=>boolean,surface:AerialSurface){
   const compile=material.onBeforeCompile;
-  material.customProgramCacheKey=()=>software()?'replica-ground-v4:aerial-grade:lite':'replica-ground-v15:aerial-grade:full';
+  material.customProgramCacheKey=()=>software()?'replica-ground-v4:aerial-grade:lite':'replica-ground-v16:aerial-grade:full';
   material.onBeforeCompile=function(shader,renderer){
     compile.call(this,shader,renderer);
     if(software()){
@@ -694,8 +694,8 @@ function patchGroundMaterial(material:MeshStandardMaterial,kind:ReplicaGroundKin
         vec2 mPanelId=floor(mPanels+.5);
         float mPanelWear=fract(dot(mPanelId,vec2(.719,.316))+dot(fract(mPanelId*.157),vec2(.67,.51)));
         float mPull=1.0-smoothstep(.12,.28,max(mProjected.x,mProjected.y));
-        vec3 mSlabVariation=mix(vec3(.82,.82,.80),vec3(1.11,1.065,.98),mPanelWear);
-        float mSeamScuff=mix(.62,1.0,max(.23*replicaColor,mJoint))+.10*(mJoint-mShoulder);
+        vec3 mSlabVariation=mix(vec3(.78,.78,.76),vec3(1.14,1.08,.99),mPanelWear);
+        float mSeamScuff=mix(.52,1.0,max(.23*replicaColor,mJoint))+.12*(mJoint-mShoulder);
         diffuseColor.rgb *= mix(vec3(1.0),mSlabVariation*mSeamScuff,replicaMicro*mPull);
       }`):'';
     const turfBlades=!software&&(kind==='terrain'||kind==='grass')? `
