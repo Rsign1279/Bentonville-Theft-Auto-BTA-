@@ -16,13 +16,16 @@ const noise = (x, z, m) => { x /= m; z /= m; const i = Math.floor(x), j = Math.f
 export function recolor(r, g, b, x, z) {
   const warmPale = r >= 44 && r - b >= 16 && r >= g + 4 && g > b;
   if (warmPale) {
-    // gravel / scraped yard: neutral-warm dark aggregate with fine mottling and worn lanes
-    const fine = noise(x, z, 1.9) * .5 + noise(x + 40, z - 17, 5.3) * .5;
-    const wear = noise(x - 71, z + 13, 21);
+    // Scraped yards and gravel pads: the survey photo shows patchy dry meadow and
+    // dark worn aggregate, not beige slabs. Blend sparse olive-straw turf with
+    // dark gravel in irregular patches, with fine grain and darker wheel lanes.
+    const patch = noise(x + 53, z - 29, 15), fine = noise(x, z, 1.9) * .5 + noise(x + 40, z - 17, 5.3) * .5;
+    const grainJ = hash2(Math.round(x * 8) + 5, Math.round(z * 8) - 3) - .5;
     const lane = Math.max(0, 1 - Math.abs(((x * .62 + z * .78) % 9) / 4.5 - 1)) * .5;
-    const k = (.50 + .50 * fine) * (wear < .38 ? .78 : 1) * (1 - .22 * lane);
-    const m = (r + g + b) / 3, d = .36;
-    return [(r + (m - r) * d) * k, (g + (m - g) * d) * k, (b + (m * .96 - b) * d) * k];
+    const meadow = Math.max(0, Math.min(1, (patch - .30) * 3.2));
+    const k = (.62 + .58 * fine + .22 * grainJ) * (1 - .20 * lane);
+    const grass = [46 * k, 52 * k, 24 * k], gravel = [58 * k, 53 * k, 44 * k];
+    return [gravel[0] + (grass[0] - gravel[0]) * meadow, gravel[1] + (grass[1] - gravel[1]) * meadow, gravel[2] + (grass[2] - gravel[2]) * meadow];
   }
   const lawn = g >= r && g >= b + 8;
   if (lawn) {
