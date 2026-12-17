@@ -1,0 +1,19 @@
+// Fourteen ordinary houses along the northwest residential streets, each fitted with its own
+// body, trim, glazing, eave and roof colour. Source keys refer to the pinned survey; walls, doors,
+// floor support and collision stay the archive's. No texture, draw group or runtime object is added.
+export const neighborhoodKits = [
+  {id:1282,key:'w1278304482',style:'sash',body:'siding',bodyColor:0xb8b09a,trim:0xd0c9b2,frames:0x4b5a55,glassTone:0x56717c,roof:'shingle',roofColor:0x5a5047,floor:2.74,bay:2.9,width:0.55,glass:0.52,plinth:0.44,lintel:0.15,coping:0.22,inset:0.17},
+  {id:1268,key:'w1278303753',style:'sash',body:'brick',bodyColor:0x9b6550,trim:0xc4b9a4,frames:0x474c46,glassTone:0x587681,roof:'shingle',roofColor:0x3f4648,floor:2.9,bay:3.1,width:0.56,glass:0.55,plinth:0.4,lintel:0.17,coping:0.24,inset:0.16},
+  {id:1263,key:'w1278303748',style:'sash',body:'siding',bodyColor:0x8da09c,trim:0xc7c8b4,frames:0x42555a,glassTone:0x5a7782,roof:'shingle',roofColor:0x5c5a53,floor:2.7,bay:2.8,width:0.54,glass:0.5,plinth:0.45,lintel:0.14,coping:0.21,inset:0.17},
+  {id:1261,key:'w1278303746',style:'sash',body:'brick',bodyColor:0xa7765d,trim:0xc9bda6,frames:0x50554a,glassTone:0x56727b,roof:'shingle',roofColor:0x6a5a4b,floor:2.66,bay:3.0,width:0.58,glass:0.54,plinth:0.43,lintel:0.16,coping:0.2,inset:0.16},
+  {id:1269,key:'w1278303754',style:'sash',body:'siding',bodyColor:0xc2b392,trim:0xd2caae,frames:0x5d5b4f,glassTone:0x587781,roof:'shingle',roofColor:0x4d5256,floor:2.8,bay:2.76,width:0.52,glass:0.56,plinth:0.47,lintel:0.15,coping:0.23,inset:0.18},
+  {id:1260,key:'w1278303745',style:'sash',body:'siding',bodyColor:0x7e948f,trim:0xbcc3b0,frames:0x3f524f,glassTone:0x5b7781,roof:'shingle',roofColor:0x55504a,floor:2.72,bay:2.9,width:0.55,glass:0.53,plinth:0.46,lintel:0.14,coping:0.22,inset:0.15},
+  {id:1262,key:'w1278303747',style:'sash',body:'brick',bodyColor:0x8f5f4c,trim:0xbfb49c,frames:0x4a5247,glassTone:0x56737c,roof:'shingle',roofColor:0x4a4d50,floor:2.84,bay:3.2,width:0.57,glass:0.51,plinth:0.41,lintel:0.18,coping:0.25,inset:0.17},
+  {id:1279,key:'w1278304479',style:'sash',body:'stone',bodyColor:0xa89b83,trim:0xcdc3a8,frames:0x4f5a50,glassTone:0x587b82,roof:'shingle',roofColor:0x625b50,floor:2.9,bay:3.0,width:0.6,glass:0.5,plinth:0.38,lintel:0.19,coping:0.23,inset:0.16},
+  {id:774,key:'w1282947971',style:'sash',body:'siding',bodyColor:0xb3a78d,trim:0xcbc4a9,frames:0x5a5b50,glassTone:0x5b7882,roof:'shingle',roofColor:0x56575a,floor:2.7,bay:2.84,width:0.54,glass:0.55,plinth:0.44,lintel:0.15,coping:0.21,inset:0.16},
+  {id:1259,key:'w1278204649',style:'sash',body:'brick',bodyColor:0xa0705a,trim:0xc6baa0,frames:0x4c5249,glassTone:0x58747c,roof:'shingle',roofColor:0x3d4143,floor:2.78,bay:3.0,width:0.55,glass:0.52,plinth:0.42,lintel:0.16,coping:0.22,inset:0.16},
+  {id:1283,key:'w1278304483',style:'sash',body:'siding',bodyColor:0x93a79f,trim:0xcfcbb5,frames:0x435853,glassTone:0x5c7a83,roof:'shingle',roofColor:0x6b6355,floor:2.76,bay:2.9,width:0.56,glass:0.54,plinth:0.45,lintel:0.14,coping:0.23,inset:0.17},
+  {id:1258,key:'w1278204648',style:'sash',body:'siding',bodyColor:0xbfae94,trim:0xd3c9ad,frames:0x66594a,glassTone:0x56717b,roof:'shingle',roofColor:0x50565a,floor:2.7,bay:2.8,width:0.52,glass:0.5,plinth:0.46,lintel:0.16,coping:0.2,inset:0.17},
+  {id:1257,key:'w1278204647',style:'sash',body:'brick',bodyColor:0x9a644e,trim:0xc2b79f,frames:0x474b44,glassTone:0x58757d,roof:'shingle',roofColor:0x58524b,floor:2.9,bay:3.1,width:0.58,glass:0.56,plinth:0.4,lintel:0.17,coping:0.24,inset:0.16},
+  {id:1278,key:'w1278304478',style:'sash',body:'stone',bodyColor:0x9f9684,trim:0xc8bea6,frames:0x4d5750,glassTone:0x587a80,roof:'shingle',roofColor:0x474b4d,floor:2.76,bay:2.92,width:0.55,glass:0.5,plinth:0.42,lintel:0.15,coping:0.22,inset:0.16},
+].map(kit=>({...kit,region:'Northwest residential',authoredBlock:true}));
