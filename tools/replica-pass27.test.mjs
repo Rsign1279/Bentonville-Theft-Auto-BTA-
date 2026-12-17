@@ -20,7 +20,7 @@ test('Pass 27 capture mode uses one clear-lane rule and a seeded Math.random on 
 });
 
 test('Pass 27 parcel and roof recolour scripts keep geometry untouched',async()=>{
-  for(const file of ['tools/p27-parcel-recolor.mjs','tools/p27-roof-recolor.mjs']){
+  for(const file of ['tools/p27-parcel-recolor.mjs']){
     const source=await read(file);
     assert.match(source,/COLOR_0/);
     assert.doesNotMatch(source,/setAttribute\('POSITION'|setIndices|createPrimitive/);

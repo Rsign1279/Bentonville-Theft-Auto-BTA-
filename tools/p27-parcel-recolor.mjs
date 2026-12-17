@@ -32,19 +32,19 @@ export function recolor(r, g, b, x, z) {
     // forming pale or lime blotches, then rebuild the variation as a narrow value range.
     const mean = [34, 45, 16], ratio = (.3 * r + .59 * g + .11 * b) / 41.4;
     // Polygons paler than the surveyed lawn (the Pass 25 olive courts) are pulled almost all the way in.
-    const pull = .5 + .42 * Math.max(0, Math.min(1, (ratio - 1.1) / .3));
+    const pull = .72 * Math.max(0, Math.min(1, (ratio - 1.1) / .3));
     const br = r + (mean[0] - r) * pull, bg = g + (mean[1] - g) * pull, bb = b + (mean[2] - b) * pull;
     const t = noise(x, z, 2.3) * .22 + noise(x + 11, z + 5, 6.1) * .30 + noise(x - 29, z + 61, 17) * .48;
     // Mow stripes: alternating passes ~4.5 m wide whose direction changes per 60 m block.
     const ang = hash2(Math.floor(x / 60) + 7, Math.floor(z / 60) - 3) * Math.PI;
     const band = Math.cos((x * Math.cos(ang) + z * Math.sin(ang)) * (Math.PI / 4.5));
     const stripe = .12 * band * (.4 + .6 * noise(x + 5, z - 9, 38));
-    const k = .84 + .32 * t + stripe;
+    const k = .93 + .14 * t + stripe;
     const dry = Math.max(0, Math.min(1, (noise(x + 91, z - 43, 9) - .60) * 4));
     const wornSoil = Math.max(0, Math.min(1, (noise(x - 203, z + 77, 11) - .62) * 4.5)) * Math.max(0, Math.min(1, (noise(x + 7, z + 9, 41) - .35) * 4));
     const jx = Math.round(x * 8), jz = Math.round(z * 8);
     const grain = hash2(jx, jz) - .5, hue = hash2(jz + 977, jx - 311) - .5;
-    const kk = k * (1 + .20 * grain);
+    const kk = k * (1 + .16 * grain);
     let nr = br * kk * (.90 + .10 * dry + .08 * hue), ng = bg * kk * (1.07 - .08 * dry), nb = bb * kk * (.86 + .04 * dry - .08 * hue);
     nr += (44 - nr) * wornSoil * .55; ng += (40 - ng) * wornSoil * .55; nb += (30 - nb) * wornSoil * .55;
     return [nr, ng, nb];
