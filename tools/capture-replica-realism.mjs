@@ -62,24 +62,30 @@ const results=process.env.GALLERY_RESUME==='1'
   : new Map();
 const browser=await launch(process.env.VERIFY_RENDERER||'swiftshader');
 try{
-  const page=await browser.newPage({viewport});
   const errors=[];
-  page.on('pageerror',error=>errors.push(error.message));
-  page.on('console',message=>{
-    if(message.type()==='error'&&/THREE\.WebGLProgram|GLSL|Shader Error/i.test(message.text()))errors.push(message.text());
-  });
-  // Pass 27 seeded capture mode: the game's traffic and pedestrian code has no Math.random, so
-  // world differences between captures come from frame timing. Seed any stray Math.random user
-  // identically on both builds, and (below) apply one fixed clear-lane rule to every street camera.
-  await page.addInitScript(()=>{let n=270027;Math.random=()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296}});
-  const url=new URL('/?map=replica&verify',addresses[pass]);
-  url.searchParams.set('quality',preset);
-  await page.goto(url.href,{waitUntil:'domcontentloaded'});
-  await page.locator('[data-action=new]').click({timeout:120_000});
-  await page.waitForFunction(()=>window.__game?.debug().screen==='playing',null,{timeout:120_000});
-  await page.addStyleTag({content:'body :not(#world){visibility:hidden!important} #world{visibility:visible!important}'});
+  let page=null;
+  // Pass 32: the ordinary weather front is a function of the weather clock, which game.reset() does not rewind. A single page that
+  // visits 12 cameras drifts into rain/overcast (Pass 31 aerials were shot in rain). Every camera now gets a fresh page (weather
+  // clock near zero = clear sunny front for the first ~105 simulated seconds), the sun hour is re-pinned right before the shot, and
+  // the shot is rejected and retried on a fresh page if any rain segments are drawn.
+  const openPage=async()=>{
+    if(page)await page.close().catch(()=>{});
+    page=await browser.newPage({viewport});
+    page.on('pageerror',error=>errors.push(error.message));
+    page.on('console',message=>{
+      if(message.type()==='error'&&/THREE\.WebGLProgram|GLSL|Shader Error/i.test(message.text()))errors.push(message.text());
+    });
+    await page.addInitScript(()=>{let n=270027;Math.random=()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296}});
+    const url=new URL('/?map=replica&verify',addresses[pass]);
+    url.searchParams.set('quality',preset);
+    await page.goto(url.href,{waitUntil:'domcontentloaded'});
+    await page.locator('[data-action=new]').click({timeout:120_000});
+    await page.waitForFunction(()=>window.__game?.debug().screen==='playing',null,{timeout:120_000});
+    await page.addStyleTag({content:'body :not(#world){visibility:hidden!important} #world{visibility:visible!important}'});
+  };
   for(const view of cameras.filter(view=>(!filter||filter.includes(view.name))&&!results.has(view.name))){
     console.log(pass,view.name,'settling');
+    await openPage();
     const behindCamera=(()=>{
       const dx=view.aim[0]-view.eye[0],dz=view.aim[2]-view.eye[2],distance=Math.hypot(dx,dz);
       return [view.eye[0]-5*dx/distance,view.eye[2]-5*dz/distance];
@@ -199,12 +205,13 @@ try{
             let off=Math.atan2(x-eye[0],z-eye[2])-yaw;off=Math.atan2(Math.sin(off),Math.cos(off));
             if(d<13&&Math.abs(off)<Math.PI*40/180)return {lane:false,people:false,clearPeople:false};
           }
-          const people=window.__game.peds().some(({x,z,active,cop})=>{
+          const peopleCount=window.__game.peds().filter(({x,z,active,cop})=>{
             if(!active||cop)return false;
             const d=Math.hypot(x-eye[0],z-eye[2]);
             let off=Math.atan2(x-eye[0],z-eye[2])-yaw;off=Math.atan2(Math.sin(off),Math.cos(off));
             return d>3&&d<45&&Math.abs(off)<Math.PI*50/180;
-          });
+          }).length;
+          const people=peopleCount>0;
           // Pass 29: the first samples want a civilian who is near and cleanly visible: 4-18 m away, inside the
           // +-32 degree cone and not hidden behind a vehicle (no ground vehicle within 1.9 m of the sight line).
           const clearPeople=window.__game.peds().some(({x,z,active,cop})=>{
@@ -228,12 +235,14 @@ try{
             let off=Math.atan2(v.x-eye[0],v.z-eye[2])-yaw;off=Math.atan2(Math.sin(off),Math.cos(off));
             return d>14&&d<75&&Math.abs(off)<Math.PI/4;
           });
-          return {lane:true,people,clearPeople,bus};
+          return {lane:true,people,peopleCount,clearPeople,bus};
         },view);
         // Prefer a clear lane with a civilian in view; after 20 samples accept any clear lane.
-        pedVisible=laneClear.people;const clearPed=laneClear.clearPeople;busVisible=laneClear.bus??false;laneClear=laneClear.lane;
+        const crowd=laneClear.peopleCount??0;pedVisible=laneClear.people;const clearPed=laneClear.clearPeople;busVisible=laneClear.bus??false;laneClear=laneClear.lane;
         const busNeeded=view.name==='street-square'&&!busVisible&&laneAttempts<45;
-        if(laneClear&&!busNeeded&&(clearPed||(pedVisible&&laneAttempts>=45)||laneAttempts>=60))break;
+        // Pass 32: street-eighth also wants street life (at least two civilians in the cone), identical on both builds, with the same fallback.
+        const crowdNeeded=view.name==='street-eighth'&&crowd<2&&laneAttempts<45;
+        if(laneClear&&!busNeeded&&!crowdNeeded&&(clearPed||(pedVisible&&laneAttempts>=45)||laneAttempts>=60))break;
         await page.waitForTimeout(500);
       }
     }
@@ -263,6 +272,13 @@ try{
         });
       },view);
     }
+    // Pass 32: re-pin the sun hour (it advances while the camera settles), then require a clear sky at the instant of the shot.
+    await page.evaluate(({hour})=>window.__game.setHour(hour),view);
+    const pinFrame=(await state(page)).frames;
+    await page.waitForFunction(frame=>window.__game.debug().frames>=frame+3,pinFrame,{timeout});
+    const sky=await page.evaluate(()=>{const d=window.__game.debug();return {rainSegments:d.rainSegments??null,simulationSeconds:d.simulationSeconds,screen:d.screen}});
+    if(sky.rainSegments!==0)throw Error(`${pass} ${view.name}: rain segments ${sky.rainSegments} at capture (sim ${sky.simulationSeconds}); rerun on a fresh page`);
+    const weatherState={clear:true,rainSegments:sky.rainSegments,sunHour:view.hour,weatherClockSimSeconds:sky.simulationSeconds,fresh_page:true};
     const name=`${view.name}.jpg`;
     await page.screenshot({path:resolve(folder,name),quality:89,timeout});
     const current=await state(page);
@@ -285,7 +301,7 @@ try{
     results.set(view.name,{...view,file:name,draws:current.draws,triangles:current.triangles,
       captureSimulationSeconds:current.simulationSeconds,
       software:current.softwareRenderer,internal:[current.width,current.height],resident:resident.length,
-      laneAttempts,laneClear,pedVisible,busVisible,aerialAttempts,aerialCars,residentTiles:resident.map(({id,lod})=>({id,lod})).sort((a,b)=>a.id.localeCompare(b.id)),
+      weather:weatherState,laneAttempts,laneClear,pedVisible,busVisible,aerialAttempts,aerialCars,residentTiles:resident.map(({id,lod})=>({id,lod})).sort((a,b)=>a.id.localeCompare(b.id)),
       ...(groundDetailTiles===undefined?{}:{groundDetailTiles}),bakedArtwork,actors,aircraft,probe,stagedWalker});
     await writeFile(metadata,JSON.stringify(cameras.flatMap(({name})=>results.has(name)?[results.get(name)]:[]),null,2)+'\n');
     console.log(pass,view.name,`${current.draws} draws, ${current.triangles} triangles, ${resident.length} tiles`);

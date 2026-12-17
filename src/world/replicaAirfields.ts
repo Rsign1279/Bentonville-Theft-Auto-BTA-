@@ -223,19 +223,24 @@ function finishApron(material:MeshStandardMaterial,finish:AirfieldFinish){
       float terminalSection=smoothstep(33.0,35.0,p.x)*smoothstep(35.0,37.0,p.y);
       float asphaltEdge=max(abs(p.x-52.0)-11.0,abs(p.y-55.0)-16.0);
       float utilityRepair=1.0-smoothstep(-.14,.14+pixel*.72,asphaltEdge);
-      float slabWear=.82+.135*variation+.12*grade+.15*wear+.10*aged;
+      float slabWear=.86+.055*variation+.13*grade+.15*wear+.10*aged;
       float replaced=step(.925,variation);
       vec3 firstSlabs=vec3(1.07,.99,.89);
       vec3 secondSlabs=vec3(.91,.98,1.02);
       vec3 concrete=diffuseColor.rgb*mix(secondSlabs,firstSlabs,earlyConcrete);
       concrete*=mix(vec3(1.0),vec3(.90,.94,.91),terminalSection*.84);
       concrete*=slabWear*(1.0-.43*joint-.22*taxiWear-.25*oil);
-      concrete*=mix(vec3(1.0),vec3(1.13,1.08,1.03),replaced);
+      concrete*=mix(vec3(1.0),vec3(1.06,1.04,1.02),replaced);
+      float taxilane=(1.0-smoothstep(1.4,5.2,abs(p.y-28.0+.9*sin(p.x*.05))))*(1.0-smoothstep(36.0,52.0,p.x))*smoothstep(-118.0,-104.0,p.x);
+      float tireTracks=taxilane*(.5+.5*sin(p.y*2.1))*.10;
+      concrete*=1.0-tireTracks;
+      float farJoint=max(airfieldJoint(p.x+1.4,24.8,.30+pixel*.55),airfieldJoint(p.y+3.1,30.0,.30+pixel*.55))*smoothstep(.12,1.6,pixel);
+      concrete*=1.0-.20*farJoint;
       float edgeSeal=1.0-smoothstep(.12,.22+pixel*.5,abs(asphaltEdge));
       vec3 repair=vec3(.12,.127,.120)*(.84+.18*wear+.17*grade);
       diffuseColor.rgb=mix(concrete,repair,utilityRepair*.74)*(1.0-edgeSeal*.24);`,
   };
-  material.customProgramCacheKey=()=>`replica-xna-finish-v5:${finish}`;
+  material.customProgramCacheKey=()=>`replica-xna-finish-v6:${finish}`;
   material.onBeforeCompile=shader=>{
     shader.vertexShader=shader.vertexShader
       .replace('#include <common>','#include <common>\nvarying vec2 vAirfieldPosition;')
@@ -326,8 +331,31 @@ export function buildXnaApron(): Group {
       amber.push([sx + 8, y + .012, sz + offset * 4.4, .2, .008, 4]);
     }
   }
+  // Pass 32: taxiway centerlines (runway connector and apron taxilane) and runway threshold numerals, in the existing paint draws.
+  amber.push([x-112, y+.012, z+3.5, .42, .008, 49]);
+  amber.push([x-58, y+.012, z+28, 108, .008, .42]);
+  amber.push([x-112, y+.012, z-19.4, 14, .008, .3]);
+  amber.push([x-112, y+.012, z-18.6, 14, .008, .3]);
+  // Seven-segment numerals: "09" at the west end, "27" at the east end (glyph up points toward the runway centre).
+  const segments: Record<string, string> = {'0':'abcdef','9':'abcdfg','2':'abdeg','7':'abc'};
+  const numeral = (digit: string, end: -1 | 1, centre: number) => {
+    const height = 10, width = 4.4, stroke = .9, mid = height / 2;
+    const box = (u: number, v: number, uSpan: number, vSpan: number) =>
+      white.push([x + end * (160 - v), y + .012, z - 39 - end * (centre + u), vSpan, .008, uSpan]);
+    const seg = segments[digit];
+    const upright = height / 2 - stroke / 2;
+    if (seg.includes('a')) box(0, height - stroke / 2, width, stroke);
+    if (seg.includes('d')) box(0, stroke / 2, width, stroke);
+    if (seg.includes('g')) box(0, mid, width, stroke);
+    if (seg.includes('f')) box(-width / 2 + stroke / 2, mid + height / 4, stroke, upright);
+    if (seg.includes('b')) box(width / 2 - stroke / 2, mid + height / 4, stroke, upright);
+    if (seg.includes('e')) box(-width / 2 + stroke / 2, mid - height / 4, stroke, upright);
+    if (seg.includes('c')) box(width / 2 - stroke / 2, mid - height / 4, stroke, upright);
+  };
+  numeral('0', -1, -3.4); numeral('9', -1, 3.4);
+  numeral('2', 1, -3.4); numeral('7', 1, 3.4);
   fill(0xdedbd1, white,0,-8);
-  fill(0xd6ac48, amber,0,-8);
+  fill(0xe2b13c, amber,0,-8);
   const runwayLamps=fill(0xb4cad0, lamps, 0x7cc6dc);
   runwayLamps.name='XNA runway edge lights';
   shadeRunwayLamps(runwayLamps,y);

@@ -77,8 +77,8 @@ const farms=holdings.map(([x,z,width,depth,yaw,crop],index)=>({
   curve:(index%3===0?-.00031:.00036)+(index%5-2)*.000055,
   phase:index*2.4,
   hedge:hedges.get(index),
-  tone:.80+hash(index,7)*.40,
-  tint:(hash(index,13)-.5)*14,
+  tone:.72+hash(index,7)*.56,
+  tint:(hash(index,13)-.5)*24,
   edge:index%3===1?0:index%5===0?2:1,
 }));
 
@@ -105,9 +105,9 @@ export function fieldHedgeTrees(){
 }
 
 const farmBuildings = [
-  {width:26,depth:16,eave:6.5,ridge:11,wall:0xa24737,roof:0x78817e,silo:0xd6d7cb,siloHeight:14.2,gambrel:false},
-  {width:38,depth:10,eave:5.4,ridge:8.6,wall:0xa34837,roof:0x7e8075,silo:0xced0c5,siloHeight:12.3,gambrel:false},
-  {width:21,depth:15,eave:5.7,ridge:10.5,wall:0xa84835,roof:0x626c69,silo:0xd7d9ce,siloHeight:13.8,gambrel:true},
+  {width:26,depth:16,eave:6.5,ridge:11,wall:0xa24737,roof:0x9b3d2e,silo:0xecede4,siloHeight:14.2,gambrel:false},
+  {width:38,depth:10,eave:5.4,ridge:8.6,wall:0xa34837,roof:0x8c3b2f,silo:0xe6e8de,siloHeight:12.3,gambrel:false},
+  {width:21,depth:15,eave:5.7,ridge:10.5,wall:0xa84835,roof:0x7a3328,silo:0xecede4,siloHeight:13.8,gambrel:true},
   {width:30,depth:19,eave:6.3,ridge:9.7,wall:0x9b5542,roof:0x647173,silo:0xbfc8bf,siloHeight:7.0,gambrel:false},
 ] as const;
 
