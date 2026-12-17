@@ -29,10 +29,15 @@ export function recolor(r, g, b, x, z) {
     // Mown lawn was a smooth pale olive wash. Darken it toward the surveyed
     // green, break it into mow/shade/dry patches and add worn grey-brown soil.
     const t = noise(x, z, 2.3) * .24 + noise(x + 11, z + 5, 6.1) * .32 + noise(x - 29, z + 61, 17) * .44;
-    const k = .50 + .78 * Math.pow(t, 1.25) * 1.15;
+    const k = .70 + .62 * t;
     const dry = Math.max(0, Math.min(1, (noise(x + 91, z - 43, 9) - .58) * 4.5));
     const wornSoil = Math.max(0, Math.min(1, (noise(x - 203, z + 77, 11) - .60) * 4.5)) * Math.max(0, Math.min(1, (noise(x + 7, z + 9, 41) - .35) * 4));
-    let nr = r * k * (.92 + .16 * dry) , ng = g * k * (1.02 - .10 * dry), nb = b * k * (.80 + .05 * dry);
+    // Per-vertex grain: lawn triangles are 2-6 m, so uncorrelated vertex jitter reads as
+    // blade-scale mottling from the air instead of a smooth wash.
+    const jx = Math.round(x * 8), jz = Math.round(z * 8);
+    const grain = hash2(jx, jz) - .5, hue = hash2(jz + 977, jx - 311) - .5;
+    const kk = k * (1 + .30 * grain);
+    let nr = r * kk * (.90 + .16 * dry + .10 * hue), ng = g * kk * (1.02 - .10 * dry), nb = b * kk * (.80 + .05 * dry - .08 * hue);
     nr += (46 - nr) * wornSoil * .62; ng += (41 - ng) * wornSoil * .62; nb += (30 - nb) * wornSoil * .62;
     return [nr, ng, nb];
   }
