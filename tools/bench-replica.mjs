@@ -131,8 +131,9 @@ async function stationaryEvents(page,loop,screenshot){
 
 // In route mode both builds cover the same odometer interval. The different
 // number of animation frames between those endpoints is part of the result.
-const sampleRoute=(page,metres)=>page.evaluate(({metres,diagnostics,browserTrace})=>new Promise((resolve,reject)=>{
-  const samples=[];
+const drawLog=process.env.REPLICA_BENCH_DRAWLOG==='1';
+const sampleRoute=(page,metres)=>page.evaluate(({metres,diagnostics,browserTrace,drawLog})=>new Promise((resolve,reject)=>{
+  const samples=[],drawsSeen=[];
   const trace=[];
   const start=window.__game.debug();
   const first=performance.now();
@@ -142,6 +143,7 @@ const sampleRoute=(page,metres)=>page.evaluate(({metres,diagnostics,browserTrace
     if(prior)samples.push(now-prior);
     prior=now;
     const current=window.__game.debug();
+    if(drawLog){const proof=window.__game.replicaProof();const near=proof.vehicles.filter(v=>Math.hypot(v.x-current.x,v.z-current.z)<90).map(v=>v.kind[0]+v.id+':'+Math.round(Math.hypot(v.x-current.x,v.z-current.z)));drawsSeen.push([current.draws,current.triangles,Math.round(current.x),Math.round(current.z),proof.resident.map(r=>r.id+r.lod[0]).join(' '),near.join(','),window.__drawByProgram?window.__drawByProgram():null]);}
     if(diagnostics)trace.push({at:now,observedAt:performance.now(),frame:current.frames,simulationSeconds:current.simulationSeconds,
       x:current.x,z:current.z,odometer:current.odometer,draws:current.draws,triangles:current.triangles,
       width:current.width,height:current.height});
@@ -152,12 +154,13 @@ const sampleRoute=(page,metres)=>page.evaluate(({metres,diagnostics,browserTrace
         p95Ms:sorted[Math.ceil(samples.length*.95)-1],maxMs:sorted.at(-1),
         start:[start.x,start.z],end:[current.x,current.z],metres:current.odometer-start.odometer,
         intervalsMs:samples,renderTiming:current.renderTiming,
+        ...(drawLog?{drawsSeen}:{}),
         ...(diagnostics?{trace,window:[first,performance.now()]}:{})});
     }else if(now-first>90000)reject(new Error('The courier did not finish the measured route'));
     else requestAnimationFrame(step);
   }
   requestAnimationFrame(step);
-}),{metres,diagnostics,browserTrace});
+}),{metres,diagnostics,browserTrace,drawLog});
 
 // Read the already initialized context between samples. Querying the GPU or
 // traversing scene textures in the timed callback would change the workload.
@@ -380,6 +383,24 @@ async function compare(browser,which,url,map){
   });
   if(diagnostics)await observeStalls(page);
   if(driveGraphics)await page.addInitScript(installDriveGraphicsProbe);
+  if(drawLog)await page.addInitScript(()=>{
+    // Diagnostic only (REPLICA_BENCH_DRAWLOG=1): count draw calls per shader program between reads.
+    const counts={},labels=new WeakMap();let n=0,current=null;
+    window.__drawByProgram=()=>{const out={...counts};for(const k in counts)delete counts[k];return out};
+    for(const C of [WebGL2RenderingContext,WebGLRenderingContext]){
+      const useProgram=C.prototype.useProgram;
+      C.prototype.useProgram=function(p){current=p;return useProgram.call(this,p)};
+      for(const name of ['drawElements','drawArrays','drawElementsInstanced','drawArraysInstanced','drawRangeElements']){
+        const orig=C.prototype[name];if(!orig)continue;
+        C.prototype[name]=function(...a){
+          if(current){let l=labels.get(current);if(!l){
+            const sh=this.getAttachedShaders(current)||[];const v=sh.map(x=>this.getShaderSource(x)||'').join('|');
+            l='p'+(++n)+':'+(v.match(/replicaWindTime/)?'trees':'')+(v.match(/instanceMatrix/)?'inst':'')+(v.match(/replicaGround/)?'ground':'')+(v.match(/skinning|boneTexture/)?'skin':'')+':'+v.length;labels.set(current,l)}
+            counts[l]=(counts[l]||0)+1}
+          return orig.apply(this,a)};
+      }
+    }
+  });
   page.on('pageerror',error=>errors.push(error.message));
   page.on('request',request=>{
     const {pathname}=new URL(request.url());

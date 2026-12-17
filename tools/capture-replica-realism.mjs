@@ -202,6 +202,19 @@ try{
         await page.waitForTimeout(500);
       }
     }
+    // Pass 28 aerial occupancy rule (identical on both builds): an aerial frame is accepted once at least
+    // four ground vehicles (planes excluded) are inside 320 m of the aim point, so neither build is
+    // captured through an empty-street moment. Positions are sampled 350 ms apart; up to 40 samples are
+    // tried, otherwise the last frame is kept and recorded as aerialCars below the target.
+    let aerialAttempts=0,aerialCars=null;
+    if(view.name.startsWith('aerial-')&&view.name!=='aerial-xna'){
+      for(;aerialAttempts<40;aerialAttempts++){
+        aerialCars=await page.evaluate(({aim})=>window.__game.replicaProof().vehicles
+          .filter(v=>v.kind!=='Plane'&&Math.hypot(v.x-aim[0],v.z-aim[2])<320).length,view);
+        if(aerialCars>=4)break;
+        await page.waitForTimeout(700);
+      }
+    }
     const name=`${view.name}.jpg`;
     await page.screenshot({path:resolve(folder,name),quality:89,timeout});
     const current=await state(page);
@@ -224,7 +237,7 @@ try{
     results.set(view.name,{...view,file:name,draws:current.draws,triangles:current.triangles,
       captureSimulationSeconds:current.simulationSeconds,
       software:current.softwareRenderer,internal:[current.width,current.height],resident:resident.length,
-      laneAttempts,laneClear,pedVisible,residentTiles:resident.map(({id,lod})=>({id,lod})).sort((a,b)=>a.id.localeCompare(b.id)),
+      laneAttempts,laneClear,pedVisible,aerialAttempts,aerialCars,residentTiles:resident.map(({id,lod})=>({id,lod})).sort((a,b)=>a.id.localeCompare(b.id)),
       ...(groundDetailTiles===undefined?{}:{groundDetailTiles}),bakedArtwork,actors,aircraft,probe,stagedWalker});
     await writeFile(metadata,JSON.stringify(cameras.flatMap(({name})=>results.has(name)?[results.get(name)]:[]),null,2)+'\n');
     console.log(pass,view.name,`${current.draws} draws, ${current.triangles} triangles, ${resident.length} tiles`);

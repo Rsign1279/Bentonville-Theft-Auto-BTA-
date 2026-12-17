@@ -452,8 +452,20 @@ export function woodlandMiddleGeometry(rich = false) {
   return tree.build();
 }
 
+// Pass 28 grove mask (GLSL expression): ridge-and-hollow noise from the world position; trees in a
+// hollow thin out (soft clearings) once they are farther than ~130 m from the camera.
+function groveKeep(foot:string,a:string,b:string){
+  return `(1.0 - step(mix(.16,.92,smoothstep(-.55,-.02,
+      sin(${foot}.x*.0131+1.3*sin(${foot}.z*.0089)) * sin(${foot}.z*.0157+1.1*sin(${foot}.x*.0107)))),
+      ${a}*.6+${b}*.4) * smoothstep(90.0,190.0,length(cameraPosition-${foot})))`;
+}
+
 function plantShader(time: {value: number}, kind: 'detail' | 'crossed' | 'impostor', rich: boolean, hasNormal = false,
   spreadCrown = true, openAtlas?: Texture, streetPruning = false, modeled = false) {
+  // Pass 28: the compact (software) crossed cards and distant billboards get rounder, broader
+  // crowns, grove-scale clustering with soft clearings, and a darker lower crown. All of it is
+  // computed from the instance position in the existing vertex/fragment programs.
+  const compactCrown = kind !== 'detail';
   return (shader: WebGLProgramParametersWithUniforms) => {
     shader.uniforms.replicaWindTime = time;
     if (openAtlas) shader.uniforms.replicaOpenLeaves = {value:openAtlas};
@@ -465,8 +477,10 @@ function plantShader(time: {value: number}, kind: 'detail' | 'crossed' | 'impost
       ${kind === 'detail' ? '' : 'attribute float plantSpecies;'}
       ${hasNormal ? 'varying float woodlandBark;' : ''}
       ${modeled ? 'varying float woodlandBlade;' : ''}
-      ${openAtlas ? 'varying float woodlandLeaf; varying float woodlandHeight; varying float woodlandProximity;' : ''}`)
+      ${openAtlas ? 'varying float woodlandLeaf; varying float woodlandHeight; varying float woodlandProximity;' : ''}
+      ${compactCrown ? 'varying float compactShade;' : ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
+      ${compactCrown ? 'compactShade = smoothstep(.02,.95,position.y) * step(.5,treeSheet);' : ''}
       ${modeled ? 'woodlandBlade = step(3.5, treeSheet);' : ''}
       ${openAtlas ? 'woodlandLeaf = step(0.5, treeSheet); woodlandHeight = position.y; woodlandProximity = clamp(length(position.xz),0.0,1.0);' : ''}
       #ifdef USE_INSTANCING
@@ -485,6 +499,16 @@ function plantShader(time: {value: number}, kind: 'detail' | 'crossed' | 'impost
         transformed.xz *= mix(vec2(1.0), vec2(.86 + .28 * crownA, .86 + .28 * crownC), crownLeaf);
         transformed.x += (crownC - .5) * .34 * position.y * position.y * crownLeaf;
         transformed.y *= mix(1.0, .86 + .28 * crownB, smoothstep(.25,.9,position.y) * crownLeaf);
+        ${compactCrown ? `
+        vec3 compactFoot = (modelMatrix * instanceMatrix * vec4(0.0,0.0,0.0,1.0)).xyz;
+        float compactKeep = ${groveKeep('compactFoot','crownA','crownB')};
+        // Rounder, broader Ozark crown: wider and a little lower, wider towards mid height.
+        float compactAspect = length(instanceMatrix[0].xyz) / max(.01, length(instanceMatrix[1].xyz));
+        float compactWiden = clamp((.42 + .14 * crownA) / max(.05, compactAspect), 1.0, 2.5);
+        transformed.xz *= mix(1.0, compactWiden * (.9 + .16 * sin(clamp(position.y,0.0,1.0) * 2.4 + .5)), crownLeaf);
+        transformed.y *= mix(1.0, .92 - .08 * crownC, crownLeaf);
+        transformed *= compactKeep;
+        ` : ''}
         ` : ''}
         ${rich && spreadCrown && kind !== 'impostor' ? `
           float radiusRatio = length(instanceMatrix[0].xyz) / max(0.01, length(instanceMatrix[1].xyz));
@@ -569,6 +593,12 @@ function plantShader(time: {value: number}, kind: 'detail' | 'crossed' | 'impost
         vMapUv = (vMapUv + vec2(mod(viewCell, 8.0), floor(viewCell / 8.0))) / vec2(8.0, 4.0);
       }
       #endif`);
+    if (compactCrown) {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float compactShade;')
+        .replace('#include <map_fragment>', `#include <map_fragment>
+          // Dark, cool lower crown and bright sunlit top give the canopy shadow depth.
+          diffuseColor.rgb *= mix(.60, 1.04, compactShade) * mix(vec3(.88,.97,.92), vec3(1.0), compactShade);`);
+    }
     if (hasNormal) {
       shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
         woodlandBark = 1.0 - step(0.5, treeSheet);
@@ -647,6 +677,12 @@ function plantShader(time: {value: number}, kind: 'detail' | 'crossed' | 'impost
       float cardC = fract(dot(plantFootWorld.zx, vec2(.2593,.1801)) * 9.13 + .71);
       crownSize.x *= .88 + .26 * cardA;
       crownSize.y *= .84 + .32 * cardB;
+      ${compactCrown ? `
+        float compactKeep = ${groveKeep('plantFootWorld','cardA','cardB')};
+        float compactAspect = scale.x / max(.01, length(instanceMatrix[1].xyz));
+        crownSize.x *= clamp((.42 + .14 * cardC) / max(.05, compactAspect), 1.0, 2.5) * compactKeep;
+        crownSize.y *= (.92 - .06 * cardA) * compactKeep;
+      ` : ''}
       float cardX = transformed.x * (1.0 + (cardC - .5) * .5 * sign(transformed.x + .0001))
         + (cardA - .5) * .32 * max(transformed.y, 0.0) * max(transformed.y, 0.0);
       vec4 plantWorld = vec4(mix(plantFootWorld,plantCentreWorld,high) + plantRight * cardX * scale.x * crownSize.x

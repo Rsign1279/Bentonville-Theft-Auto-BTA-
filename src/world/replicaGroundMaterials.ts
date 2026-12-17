@@ -330,7 +330,10 @@ const terrainGrade = (hasPhoto:boolean) => `
       // boundary. Scale the finish on top of them, so a neighborhood lawn,
       // sunny unmanaged verge and pale service court do not share a wash.
       float protectedWater = smoothstep(.027,.096,archiveColor.b-archiveColor.r) * (1.-smoothstep(.16,.34,orthoLight));
-      float gradeAmount = coverLift * (1.-protectedWater);
+      // Pass 28: photographed vehicles and painted stalls are bright, small peaks over their surroundings.
+      // Keep them out of the lawn and gravel finish so parking lots keep their parked cars.
+      float photoSpot = smoothstep(.034,.098,photoDetail);
+      float gradeAmount = coverLift * (1.-protectedWater) * (1.-photoSpot);
       float openGrass = smoothstep(.46,.92,liveGrass) * (1.-max(understory,leafShade*.83));
       float clippedLawn = openGrass * (1.-smoothstep(.094,.27,slope)) * smoothstep(.13,.28,softLight);
       float sunBaked = smoothstep(.065,.167,redBias + broadGreen*.13 + .083*patchiness);
@@ -498,7 +501,7 @@ function installSurfaceUniforms(shader:Parameters<MeshStandardMaterial['onBefore
 
 function patchFarGround(material:MeshStandardMaterial,software:()=>boolean,surface:AerialSurface){
   const compile=material.onBeforeCompile;
-  material.customProgramCacheKey=()=>software()?'replica-ground-v4:aerial-grade:lite':'replica-ground-v8:aerial-grade:full';
+  material.customProgramCacheKey=()=>software()?'replica-ground-v4:aerial-grade:lite':'replica-ground-v9:aerial-grade:full';
   material.onBeforeCompile=function(shader,renderer){
     compile.call(this,shader,renderer);
     if(software()){
