@@ -597,7 +597,7 @@ function plantShader(time: {value: number}, kind: 'detail' | 'crossed' | 'impost
       shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float compactShade;')
         .replace('#include <map_fragment>', `#include <map_fragment>
           // Dark, cool lower crown and bright sunlit top give the canopy shadow depth.
-          diffuseColor.rgb *= mix(.60, 1.04, compactShade) * mix(vec3(.88,.97,.92), vec3(1.0), compactShade);`);
+          diffuseColor.rgb *= mix(.76, 1.06, compactShade) * mix(vec3(.88,.97,.92), vec3(1.0), compactShade);`);
     }
     if (hasNormal) {
       shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
