@@ -1,0 +1,69 @@
+[
+  {
+    "name": "street-museum",
+    "eye": [
+      579,
+      47.35,
+      -939.8
+    ],
+    "aim": [
+      553,
+      49.4,
+      -944.9
+    ],
+    "hour": 17.3,
+    "file": "street-museum.jpg",
+    "draws": 159,
+    "triangles": 468540,
+    "software": true,
+    "internal": [
+      896,
+      503
+    ],
+    "resident": 1,
+    "residentTiles": [
+      {
+        "id": "0_-1",
+        "lod": "near"
+      }
+    ],
+    "groundDetailTiles": 0,
+    "bakedArtwork": {
+      "near": {
+        "architecture": 1,
+        "parcels": 1
+      },
+      "far": {
+        "architecture": 0,
+        "parcels": 0
+      }
+    },
+    "actors": {
+      "characters": {
+        "ready": true,
+        "slots": 8,
+        "claimed": 7,
+        "lod0": 3,
+        "lod1": 4,
+        "player": false,
+        "ragdolls": 0,
+        "bytesLoaded": 2583099
+      },
+      "vehicles": {
+        "ready": true,
+        "lod0": 0,
+        "lod1": 0,
+        "bytesLoaded": 870492
+      }
+    },
+    "probe": {
+      "ready": true,
+      "faces": 8,
+      "center": [
+        579,
+        47.35,
+        -939.8
+      ]
+    }
+  }
+]

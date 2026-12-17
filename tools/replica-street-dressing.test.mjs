@@ -123,6 +123,24 @@ test('staged navigation yields plausible fixture variety at the Square, 8th Stre
       const accents=visible.filter(p=>p.accent);
       assert.ok(accents.some(p=>p.kind==='flowerpot')&&accents.some(p=>p.kind==='bollard'));
     }
+    if(id==='-1_-1'){
+      const island=visible.find(site=>site.key==='r5823/704');
+      assert.ok(island&&island.kind==='marketbed'&&island.tier===2,'the foreground lawn has a detailed soft planting bed');
+      assert.ok(island.x < -816 && island.x > -819 && island.z < -1188 && island.z > -1192);
+      assert.ok(nav.doors.every(({point})=>dist(island,point[0],point[2])>6),'the planted island leaves all entrances open');
+      const scene=new Scene();
+      const stream={manifest,tiles:new Map([[id,{data:nav}]]),tileVersion:0};
+      const layout=new ReplicaStreetDressing(scene,stream,()=>34.1,()=>true);
+      layout.update({x,z:z+5},1,[]);
+      assert.equal(scene.getObjectByName('Replica streetscape marketbed'),undefined);
+      layout.update({x,z:z+5},3,[]);
+      const rendered=scene.getObjectByName('Replica streetscape marketbed');
+      assert.equal(rendered?.count,1,'the foreground island survives the camera-distance and overlap budgets');
+      const matrix=new Matrix4();
+      rendered.getMatrixAt(0,matrix);
+      assert.ok(dist(island,matrix.elements[12],matrix.elements[14])<.01);
+      layout.dispose();
+    }
   }
 });
 
@@ -304,10 +322,43 @@ test('8th Street stone relief uses the existing survey mesh with no texture read
   assert.equal(pavement.material.map,null);
   assert.equal(pavement.material.normalMap,null);
   assert.match(shader.fragmentShader,/float edgeChip=stoneGrain/);
+  assert.match(shader.fragmentShader,/float offcut=/);
+  assert.match(shader.fragmentShader,/mix\(footprint\.x,footprint\.y,step\(edgeDistance\.y,uprightCut\)\)/);
+  assert.match(shader.fragmentShader,/float bevel=smoothstep\(mortar,mortar\+\.028,faceEdge\)/);
   assert.match(shader.fragmentShader,/dFdx\(stoneRelief\)/);
   assert.doesNotMatch(shader.fragmentShader,/texture2D\(/);
   pavement.material.dispose();
   geometry.dispose();
+});
+
+test('Northwest J concrete eases behind parking bays without narrowing the sidewalk',async t=>{
+  let nav;
+  try{nav=JSON.parse(await readFile(new URL('../public/replica/v1/navigation/-1_-1.json',import.meta.url),'utf8'));}
+  catch(error){if(error.code==='ENOENT')return t.skip('Replica archive not staged');throw error;}
+  const block=replicaPublicRealm(nav,'neighborhood',{x:-809,z:-1178},()=>43,()=>true);
+  assert.ok(block);
+  const {groundStyle,position,uv}=block.geometry.attributes;
+  const offsets=new Set();
+  let besideBays=0,flushSlabs=0;
+  for(let i=0;i<uv.count;i+=4){
+    const style=groundStyle.getX(i);
+    if(style===3){
+      assert.ok(Math.abs(uv.getX(i+1)-uv.getX(i)-5.74)<.0001,'marked bays retain their length');
+      assert.ok(Math.abs(Math.abs(uv.getY(i+3)-uv.getY(i))-2.46)<.0001,'marked bays retain their width');
+    }
+    if(style!==0)continue;
+    const advance=uv.getX(i+1)-uv.getX(i);
+    const taper=Math.abs(uv.getY(i+1)-uv.getY(i))/advance;
+    assert.ok(taper<.65,'every sidewalk slab follows a gentle taper');
+    assert.ok(Math.abs(Math.abs(uv.getY(i+3)-uv.getY(i))-1.16)<.0001,'slab width stays constant');
+    offsets.add(Math.round(Math.abs(uv.getY(i))*1000));
+    if(Math.abs(Math.abs(uv.getY(i))-6.73)<.0001)besideBays++;
+    if(Math.abs(position.getY(i)-43.032)<.0001)flushSlabs++;
+  }
+  assert.ok(offsets.has(4360)&&offsets.size>12,'the walk meets its curb line through intermediate offsets');
+  assert.ok(besideBays>3,'the full-width sidewalk remains behind the bay edges');
+  assert.ok(flushSlabs>4,'slabs retain their lowered driveway crossings');
+  block.geometry.dispose();
 });
 
 test('additional corridor blocks use side space and preserve the original foreground layouts',async t=>{
@@ -353,6 +404,9 @@ test('mid-block façade batches retain survey faces and leave registered storefr
   const sources=[{mesh:wall,finish:'metal'}];
   const clear=buildReplicaCorridorFacades(scene,sources,[]);
   const frames=clear.getObjectByName('Modulated glass on 8th Street');
+  const glassShader={uniforms:{},vertexShader:ShaderLib.basic.vertexShader,fragmentShader:ShaderLib.basic.fragmentShader};
+  frames.material.onBeforeCompile(glassShader);
+  assert.match(glassShader.fragmentShader,/diffuseColor\.a=mix\(\.16,\.51,graze\)\*\(1\.0-\.28\*gasket\)/);
   const transform=new Matrix4(), center=new Vector3();
   frames.getMatrixAt(0,transform);
   center.setFromMatrixPosition(transform);

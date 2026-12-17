@@ -1,4 +1,6 @@
-import { Box3, BufferAttribute, BufferGeometry, Camera, DynamicDrawUsage, Frustum, Group, InstancedMesh, Matrix4, Mesh, Vector3 } from 'three';
+import { Box3, BufferAttribute, BufferGeometry, Camera, DynamicDrawUsage, FrontSide, Frustum, Group, InstancedMesh,
+  Material, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, SkinnedMesh, Vector3 } from 'three';
+import { boxClipMask, boxOutsidePlane } from '../core/frustumBounds';
 
 const cellWidth = 48;
 const clipSubdivisions = 4;
@@ -6,7 +8,8 @@ const clipCellWidth = cellWidth / clipSubdivisions;
 const largeMesh = 192;
 const retainedGroups = new Set(['water', 'parked']);
 const viewportGroups = new Set(['terrain', 'streetscape', 'markings']);
-const reuseTravelSquared = 1.25 ** 2;
+const reuseTravel = 1.25;
+const reuseTravelSquared = reuseTravel ** 2;
 const clipPadding = 1.38;
 const reuseRotationTrace = 1 + 2*Math.cos(Math.PI / 144);
 const reuseLensAngle = .009;
@@ -18,10 +21,16 @@ const guardScale = (scale: number) => {
 const widerProjection = (scale:number, angle:number) =>
   1 / Math.tan(Math.min(Math.PI / 2 - .001, Math.atan(1 / Math.abs(scale)) + angle));
 type Indices = Uint8Array | Uint16Array | Uint32Array;
-type ClipCell = { bounds: Box3; indices: Indices; visible: boolean };
+type RoofBackfaces = { lowestFace: number; offsets: number[] };
+type RoofSlope = { x: number; z: number };
+type ShallowRoof = { anchorX: number; anchorZ: number; slopeX: number; slopeZ: number } & RoofBackfaces;
+type ClipCell = { bounds: Box3; indices: Indices; visible: boolean; drawIndices: Indices;
+  belowRoof?: { lowestFace: number; indices: Indices };
+  belowShallow?: Omit<ShallowRoof, 'offsets'> & { indices: Indices } };
 type Cell = ClipCell & { clips?: ClipCell[]; partial: boolean };
-type GeometryCell = { bounds: Box3; entries: number[] };
+type GeometryCell = { bounds: Box3; entries: number[]; roofBackfaces?: RoofBackfaces; shallowRoof?: ShallowRoof };
 type GeometryParent = GeometryCell & { clips?: Map<number,GeometryCell> };
+type IndexArray = Uint32ArrayConstructor | Uint16ArrayConstructor | Uint8ArrayConstructor;
 type VisibleMesh = {
   mesh: Mesh;
   cells: Cell[];
@@ -31,18 +40,100 @@ type VisibleMesh = {
   packed: Indices[];
   nextPacked: Indices[];
   landmark: boolean;
+  terrain: boolean;
+  staticRoof?: { material: MeshStandardMaterial; transform: Matrix4 };
 };
 
-/** Return -1 outside, 0 intersecting an edge, and 1 wholly inside. */
-function frustumRelation(view: Frustum, bounds: Box3) {
-  const { min, max } = bounds;
-  let outsideEdge = false;
-  for (const plane of view.planes) {
-    const {x,y,z} = plane.normal;
-    if (x*(x>=0?max.x:min.x)+y*(y>=0?max.y:min.y)+z*(z>=0?max.z:min.z)+plane.constant < 0) return -1;
-    if (x*(x>=0?min.x:max.x)+y*(y>=0?min.y:max.y)+z*(z>=0?min.z:max.z)+plane.constant < 0) outsideEdge = true;
+const archiveRoof = /^roof_(?:white|grey|dark|peel|gravel|copper|silver)$/;
+
+function noteRoofFace(cell: GeometryCell, y: number) {
+  const faces = cell.roofBackfaces ??= { lowestFace: y, offsets: [] };
+  faces.lowestFace = Math.min(faces.lowestFace, y);
+  faces.offsets.push(cell.entries.length);
+}
+
+function shallowRoofSlope(a: Vector3, b: Vector3, c: Vector3, slope: RoofSlope) {
+  const bx = b.x - a.x, by = b.y - a.y, bz = b.z - a.z;
+  const cx = c.x - a.x, cy = c.y - a.y, cz = c.z - a.z;
+  const y = bz * cx - bx * cz;
+  if (y <= 0) return false;
+  slope.x = (by * cz - bz * cy) / y;
+  slope.z = (bx * cy - by * cx) / y;
+  // Roof transitions, steep pitches and near-vertical panels keep their indices.
+  return Math.abs(slope.x) + Math.abs(slope.z) <= .028;
+}
+
+function noteShallowRoof(cell: GeometryCell, a: Vector3, slope: RoofSlope, anchorX: number, anchorZ: number) {
+  if (slope.x === 0 && slope.z === 0) {
+    noteRoofFace(cell, a.y);
+    return;
   }
-  return outsideEdge ? 0 : 1;
+  const proof = cell.shallowRoof ??= { anchorX, anchorZ, lowestFace: Infinity, slopeX: 0, slopeZ: 0, offsets: [] };
+  const atAnchor = a.y - slope.x * (anchorX - a.x) - slope.z * (anchorZ - a.z);
+  proof.lowestFace = Math.min(proof.lowestFace, atAnchor);
+  proof.slopeX = Math.max(proof.slopeX, Math.abs(slope.x));
+  proof.slopeZ = Math.max(proof.slopeZ, Math.abs(slope.z));
+  proof.offsets.push(cell.entries.length);
+}
+
+function omitTriangles(indices: Indices, offsets: number[], Index: IndexArray) {
+  const retained = new Index(indices.length - 3 * offsets.length);
+  let read = 0, write = 0;
+  for (const offset of offsets) {
+    if (offset > read) {
+      retained.set(indices.subarray(read, offset), write);
+      write += offset - read;
+    }
+    read = offset + 3;
+  }
+  retained.set(indices.subarray(read), write);
+  return retained;
+}
+
+function clipCell(cell: GeometryCell, padding: number, Index: IndexArray): ClipCell {
+  const indices = new Index(cell.entries);
+  const result: ClipCell = { bounds: cell.bounds.expandByScalar(padding), indices, drawIndices: indices, visible: true };
+  const faces = cell.roofBackfaces;
+  if (faces) {
+    result.belowRoof = { lowestFace: faces.lowestFace, indices: omitTriangles(indices, faces.offsets, Index) };
+  }
+  if (cell.shallowRoof) {
+    const { offsets, lowestFace, ...proof } = cell.shallowRoof;
+    const all = faces ? [...faces.offsets, ...offsets].sort((a, b) => a - b) : offsets;
+    result.belowShallow = { ...proof, lowestFace: Math.min(lowestFace, faces?.lowestFace ?? Infinity),
+      indices: omitTriangles(indices, all, Index) };
+  }
+  return result;
+}
+
+function updateRoofIndices(cell: ClipCell, eye: Vector3 | null) {
+  if (!cell.belowRoof && !cell.belowShallow) return false;
+  let indices = cell.indices;
+  if (eye) {
+    const highestEye = eye.y + reuseTravel;
+    const shallow = cell.belowShallow;
+    // Bound the highest signed plane distance across the whole cached eye
+    // volume. The small slack also covers world-coordinate float rounding.
+    if (shallow && highestEye + .025 +
+        shallow.slopeX * (Math.abs(eye.x - shallow.anchorX) + reuseTravel) +
+        shallow.slopeZ * (Math.abs(eye.z - shallow.anchorZ) + reuseTravel) < shallow.lowestFace) {
+      indices = shallow.indices;
+    } else if (cell.belowRoof && highestEye < cell.belowRoof.lowestFace) {
+      indices = cell.belowRoof.indices;
+    }
+  }
+  if (indices === cell.drawIndices) return false;
+  cell.drawIndices = indices;
+  return true;
+}
+
+function intersectsEdgePlanes(view: Frustum, box: Box3, mask: number) {
+  while (mask) {
+    const bit = mask & -mask;
+    mask ^= bit;
+    if (boxOutsidePlane(box, view.planes[31 - Math.clz32(bit)])) return false;
+  }
+  return true;
 }
 
 /** Compact only the index buffers of the software renderer's visible scene. */
@@ -65,20 +156,23 @@ export class ReplicaSoftwareScenery {
     if (includeViewport) this.viewportPrepared.add(scene);
   }
 
-  prepareViewport(scene: Group) {
+  prepareViewport(scene: Group, terrainOnly = false) {
     if (this.viewportPrepared.has(scene)) return;
     this.viewportPrepared.add(scene);
-    const viewport = this.partition(scene, false, true);
+    const viewport = this.partition(scene, false, true, terrainOnly);
     this.tiles.set(scene, [...this.tiles.get(scene) ?? [], ...viewport]);
   }
 
-  private partition(scene: Group, includeScenery: boolean, includeViewport: boolean) {
+  private partition(scene: Group, includeScenery: boolean, includeViewport: boolean, terrainOnly = false) {
     scene.updateMatrixWorld(true);
     const prepared: VisibleMesh[] = [];
     const viewportSources = new Set<BufferGeometry>();
     const pointA = new Vector3(), pointB = new Vector3(), pointC = new Vector3();
+    const slope: RoofSlope = { x: 0, z: 0 };
     scene.traverse(node => {
       if (!(node instanceof Mesh) || node instanceof InstancedMesh || !node.visible || retainedGroups.has(node.userData.group)) return;
+      const terrain = node.userData.group === 'terrain';
+      if (terrainOnly && !terrain) return;
       const viewportOnly=viewportGroups.has(node.userData.group);
       if (viewportOnly ? !includeViewport : !includeScenery) return;
       const source: BufferGeometry = node.geometry;
@@ -92,6 +186,13 @@ export class ReplicaSoftwareScenery {
       const clipOpaque=(Array.isArray(node.material)?node.material:[node.material])
         .every(material=>!material.transparent && material.depthWrite && material.depthTest);
       if(viewportOnly&&!clipOpaque)return;
+      const material=node.material;
+      // The GPU reverses its winding rule for mirrored transforms. Limit this
+      // filter to static, single-sided archive roofing without vertex deformation.
+      const roof=landmark&&clipOpaque&&material instanceof MeshStandardMaterial&&archiveRoof.test(material.name)&&
+        material.side===FrontSide&&material.opacity===1&&!material.displacementMap&&
+        material.onBeforeCompile===Material.prototype.onBeforeCompile&&!(node instanceof SkinnedMesh)&&
+        !source.morphAttributes.position?.length&&node.matrixWorld.determinant()>0;
       const cells = new Map<string,GeometryParent>();
       for (let i = 0; i < indices.length; i += 3) {
         const a = indices[i], b = indices[i + 1], c = indices[i + 2];
@@ -103,6 +204,8 @@ export class ReplicaSoftwareScenery {
         const key = `${x}_${z}`;
         const cell:GeometryParent = cells.get(key) ?? { bounds: new Box3(), entries: [] };
         cell.bounds.expandByPoint(pointA).expandByPoint(pointB).expandByPoint(pointC);
+        const roofBackface=roof&&shallowRoofSlope(pointA,pointB,pointC,slope);
+        if(roofBackface)noteShallowRoof(cell,pointA,slope,(x+.5)*cellWidth,(z+.5)*cellWidth);
         cell.entries.push(a, b, c);
         if(clipOpaque){
           const localX=Math.floor(sumX/(3*clipCellWidth))-clipSubdivisions*x;
@@ -111,18 +214,18 @@ export class ReplicaSoftwareScenery {
           const clips=cell.clips??=new Map();
           const clip=clips.get(quadrant)??{bounds:new Box3(),entries:[]};
           clip.bounds.expandByPoint(pointA).expandByPoint(pointB).expandByPoint(pointC);
+          if(roofBackface)noteShallowRoof(clip,pointA,slope,
+            x*cellWidth+(localX+.5)*clipCellWidth,z*cellWidth+(localZ+.5)*clipCellWidth);
           clip.entries.push(a,b,c);
           clips.set(quadrant,clip);
         }
         cells.set(key, cell);
       }
       if (cells.size <= 1 && (cells.values().next().value?.clips?.size ?? 0) <= 1) return;
-      const arrayType = indices.constructor as Uint32ArrayConstructor | Uint16ArrayConstructor | Uint8ArrayConstructor;
-      const cellBuffers = [...cells.values()].map(({ bounds, entries, clips }) => ({
-        bounds: bounds.expandByScalar(landmark?12:6), indices: new arrayType(entries), visible: true, partial:false,
-        ...(clips?{clips:[...clips.values()].map(clip=>({
-          bounds:clip.bounds.expandByScalar(clipPadding),indices:new arrayType(clip.entries),visible:true,
-        }))}:{}),
+      const arrayType = indices.constructor as IndexArray;
+      const cellBuffers = [...cells.values()].map(cell => ({
+        ...clipCell(cell,landmark?12:6,arrayType),partial:false,
+        ...(cell.clips?{clips:[...cell.clips.values()].map(clip=>clipCell(clip,clipPadding,arrayType))}:{}),
       }));
       const drawIndices = indices.slice();
       const index = new BufferAttribute(drawIndices, 1).setUsage(DynamicDrawUsage);
@@ -134,7 +237,8 @@ export class ReplicaSoftwareScenery {
       node.geometry = geometry;
       if (viewportOnly) viewportSources.add(source);
       prepared.push({mesh:node,cells:cellBuffers,index,sourceOrder:viewportOnly?indices:undefined,
-        drawIndices,packed:[],nextPacked:[],landmark});
+        drawIndices,packed:[],nextPacked:[],landmark,terrain,
+        ...(roof&&cellBuffers.some(cell=>cell.belowRoof||cell.belowShallow)?{staticRoof:{material,transform:node.matrixWorld.clone()}}:{})});
     });
     if (viewportSources.size) {
       // A tile entering Low from High can already have GPU buffers for the
@@ -146,7 +250,7 @@ export class ReplicaSoftwareScenery {
   }
 
   update(camera: Camera, scenes: Iterable<Group>, reach: number, compactLow = false, aerial = false) {
-    camera.updateMatrixWorld();
+    camera.updateWorldMatrix(true, false);
     const previous = this.lastTransform.elements, current = camera.matrixWorld.elements;
     if (compactLow && scenes===this.lastScenes && reach===this.lastReach &&
         this.projectionFits(camera.projectionMatrix) &&
@@ -163,8 +267,6 @@ export class ReplicaSoftwareScenery {
       this.minimumScaleX=widerProjection(camera.projectionMatrix.elements[0],reuseLensAngle);
       this.minimumScaleY=widerProjection(camera.projectionMatrix.elements[5],reuseLensAngle);
     }
-    this.clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    this.frustum.setFromProjectionMatrix(this.clip);
     if(compactLow){
       // Whole-tile ground can stay visible well beyond the building detail
       // radius. Widen both angles for the cached camera transform, including
@@ -181,18 +283,21 @@ export class ReplicaSoftwareScenery {
       // side guard still holds, and the current GPU projection clips depth.
       this.guardedFrustum.planes[4].constant=Infinity;
       this.guardedFrustum.planes[5].constant=Infinity;
+    } else {
+      this.clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      this.frustum.setFromProjectionMatrix(this.clip);
     }
-    this.cameraPoint.copy(camera.position);
+    this.cameraPoint.setFromMatrixPosition(camera.matrixWorld);
     const detail = compactLow ? Math.max(108, reach*.65) : Math.max(120, reach*.76);
     for (const tile of scenes) {
       for (const entry of this.tiles.get(tile) ?? []) {
-        const {mesh,cells,index,sourceOrder,drawIndices,packed,nextPacked,landmark}=entry;
+        const {mesh,cells,index,sourceOrder,drawIndices,packed,nextPacked,landmark,terrain,staticRoof}=entry;
         if(sourceOrder&&!compactLow){
           if(clipModeChanged){
             drawIndices.set(sourceOrder);
             packed.length=0;
             mesh.geometry.setDrawRange(0,Infinity);
-            mesh.visible=true;
+            if (!terrain) mesh.visible=true;
             index.clearUpdateRanges();
             index.addUpdateRange(0,drawIndices.length);
             index.needsUpdate=true;
@@ -200,6 +305,11 @@ export class ReplicaSoftwareScenery {
           continue;
         }
         const view=compactLow?this.guardedFrustum:this.frustum;
+        // The indices may be reused for the next 1.25 m of chase movement.
+        // A proven upward face stays back-facing throughout that eye volume.
+        const roofEye=compactLow&&camera instanceof PerspectiveCamera&&staticRoof&&
+          mesh.material===staticRoof.material&&staticRoof.material.side===FrontSide&&!staticRoof.material.displacementMap&&
+          mesh.matrixWorld.equals(staticRoof.transform)?this.cameraPoint:null;
         let changed = clipModeChanged;
         let count = 0;
         for (const cell of cells) {
@@ -211,45 +321,63 @@ export class ReplicaSoftwareScenery {
           const limit = aerial||sourceOrder ? Infinity : detail + (cell.visible ? 12 : 0);
           const clips=compactLow?cell.clips:undefined;
           const inRange=landmark||dx * dx + dz * dz <= limit * limit;
-          const relation=!inRange?-1:landmark&&!compactLow?1:clips?frustumRelation(view,cell.bounds):
-            view.intersectsBox(cell.bounds)?1:-1;
-          const visible=relation>=0;
+          const edgePlanes=!inRange?-1:landmark&&!compactLow?0:clips?boxClipMask(cell.bounds,view.planes):
+            view.intersectsBox(cell.bounds)?0:-1;
+          const visible=edgePlanes>=0;
           changed ||= cell.visible !== visible;
           cell.visible = visible;
           if (!visible) continue;
-          const partial=!!clips&&relation===0;
+          const partial=!!clips&&edgePlanes>0;
           changed ||= cell.partial!==partial;
           cell.partial=partial;
           if(partial&&clips){
             // Full cells can use the original index order without testing
             // their smaller bounds. Edge cells reject offscreen subcells.
             for (const clip of clips) {
-              const inView=view.intersectsBox(clip.bounds);
+              // Each clip's padded box sits inside the coarser padded box.
+              const inView=intersectsEdgePlanes(view,clip.bounds,edgePlanes);
               changed ||= clip.visible!==inView;
               clip.visible=inView;
-              if(inView)count+=clip.indices.length;
+              if(inView){
+                if(staticRoof&&updateRoofIndices(clip,roofEye))changed=true;
+                count+=clip.drawIndices.length;
+              }
             }
-          } else count += cell.indices.length;
+          } else {
+            if(staticRoof&&updateRoofIndices(cell,roofEye))changed=true;
+            count+=cell.drawIndices.length;
+          }
         }
         if (!changed) continue;
+        const previousCount=mesh.geometry.drawRange.count;
         mesh.geometry.setDrawRange(0, count);
-        mesh.visible = count > 0;
+        // The stream owns terrain visibility while switching to water beds.
+        if (!terrain) mesh.visible = count > 0;
         if (!count) continue;
         nextPacked.length=0;
         for(const cell of cells){
           if(!cell.visible)continue;
           if(cell.partial&&cell.clips){
-            for(const clip of cell.clips)if(clip.visible)nextPacked.push(clip.indices);
-          }else nextPacked.push(cell.indices);
+            for(const clip of cell.clips)if(clip.visible)nextPacked.push(clip.drawIndices);
+          }else nextPacked.push(cell.drawIndices);
         }
         let offset = 0;
         let first=0;
         while(first<nextPacked.length&&nextPacked[first]===packed[first])offset+=nextPacked[first++].length;
-        // The already packed prefix stays in the GPU buffer as a view moves.
-        // Keep earlier pending ranges if another view skipped drawing this tile.
-        if(offset<count){
-          index.addUpdateRange(offset,count-offset);
-          for(let i=first;i<nextPacked.length;i++){
+        let last=nextPacked.length;
+        let changedEnd=count;
+        if(count===previousCount){
+          let previous=packed.length;
+          while(last>first&&previous>first&&nextPacked[last-1]===packed[previous-1]){
+            changedEnd-=nextPacked[--last].length;
+            previous--;
+          }
+        }
+        // Equal chunks at the same buffer offsets are already packed. Preserve
+        // earlier pending ranges if another view skipped drawing this tile.
+        if(offset<changedEnd){
+          index.addUpdateRange(offset,changedEnd-offset);
+          for(let i=first;i<last;i++){
             const chunk=nextPacked[i];
             drawIndices.set(chunk,offset);
             offset+=chunk.length;
