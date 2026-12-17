@@ -466,6 +466,8 @@ function plantShader(time: {value: number}, kind: 'detail' | 'crossed' | 'impost
   // crowns, grove-scale clustering with soft clearings, and a darker lower crown. All of it is
   // computed from the instance position in the existing vertex/fragment programs.
   const compactCrown = kind !== 'detail';
+  // Pass 29 variety and near-crown limits apply to the detailed (open leaf atlas) presets only: Auto Low runs the Pass 28 shader unchanged.
+  const toneVariety = !!openAtlas;
   return (shader: WebGLProgramParametersWithUniforms) => {
     shader.uniforms.replicaWindTime = time;
     if (openAtlas) shader.uniforms.replicaOpenLeaves = {value:openAtlas};
@@ -478,9 +480,16 @@ function plantShader(time: {value: number}, kind: 'detail' | 'crossed' | 'impost
       ${hasNormal ? 'varying float woodlandBark;' : ''}
       ${modeled ? 'varying float woodlandBlade;' : ''}
       ${openAtlas ? 'varying float woodlandLeaf; varying float woodlandHeight; varying float woodlandProximity;' : ''}
-      ${compactCrown ? 'varying float compactShade;' : ''}`)
+      ${compactCrown ? 'varying float compactShade;' : ''}
+      ${toneVariety ? 'varying float compactVar;' : ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
       ${compactCrown ? 'compactShade = smoothstep(.02,.95,position.y) * step(.5,treeSheet);' : ''}
+      ${toneVariety ? `
+      #ifdef USE_INSTANCING
+      compactVar = fract(dot(instanceMatrix[3].xz, vec2(.1347,.2711)) * 7.77 + .19);
+      #else
+      compactVar = .5;
+      #endif` : ''}
       ${modeled ? 'woodlandBlade = step(3.5, treeSheet);' : ''}
       ${openAtlas ? 'woodlandLeaf = step(0.5, treeSheet); woodlandHeight = position.y; woodlandProximity = clamp(length(position.xz),0.0,1.0);' : ''}
       #ifdef USE_INSTANCING
@@ -505,6 +514,8 @@ function plantShader(time: {value: number}, kind: 'detail' | 'crossed' | 'impost
         // Rounder, broader Ozark crown: wider and a little lower, wider towards mid height.
         float compactAspect = length(instanceMatrix[0].xyz) / max(.01, length(instanceMatrix[1].xyz));
         float compactWiden = clamp((.42 + .14 * crownA) / max(.05, compactAspect), 1.0, 2.5);
+        ${toneVariety ? `// Pass 29: crowns close to the camera widen less, so foreground yard trees stop clumping into one dark mass.
+        compactWiden = mix(1.0 + (compactWiden - 1.0) * .12, compactWiden, smoothstep(70.0, 260.0, length(cameraPosition - compactFoot)));` : ''}
         transformed.xz *= mix(1.0, compactWiden * (.9 + .16 * sin(clamp(position.y,0.0,1.0) * 2.4 + .5)), crownLeaf);
         transformed.y *= mix(1.0, .92 - .08 * crownC, crownLeaf);
         transformed *= compactKeep;
@@ -593,11 +604,18 @@ function plantShader(time: {value: number}, kind: 'detail' | 'crossed' | 'impost
         vMapUv = (vMapUv + vec2(mod(viewCell, 8.0), floor(viewCell / 8.0))) / vec2(8.0, 4.0);
       }
       #endif`);
+    if (toneVariety) {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float compactVar;');
+      if (!compactCrown) shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+          // Pass 29: close-range detailed crowns get per-tree variety (lighter, yellower or cooler crowns) and a lift.
+          diffuseColor.rgb *= mix(vec3(1.06,1.08,1.02), vec3(1.26,1.18,.86), smoothstep(.45,1.0,compactVar)) * (.98 + .14 * compactVar);`);
+    }
     if (compactCrown) {
       shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float compactShade;')
         .replace('#include <map_fragment>', `#include <map_fragment>
           // Dark, cool lower crown and bright sunlit top give the canopy shadow depth.
-          diffuseColor.rgb *= mix(.76, 1.06, compactShade) * mix(vec3(.88,.97,.92), vec3(1.0), compactShade);`);
+          diffuseColor.rgb *= mix(${toneVariety ? '.82, 1.08' : '.76, 1.06'}, compactShade) * mix(${toneVariety ? 'vec3(.9,.98,.93)' : 'vec3(.88,.97,.92)'}, vec3(1.0), compactShade);
+          ${toneVariety ? 'diffuseColor.rgb *= mix(vec3(1.03,1.06,1.02), vec3(1.2,1.14,.84), smoothstep(.5,1.0,compactVar)) * (.95 + .12 * compactVar);' : ''}`);
     }
     if (hasNormal) {
       shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>

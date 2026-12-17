@@ -174,6 +174,7 @@ try{
     // active civilian walks inside the +-50 degree cone within 45 m (so occupancy is comparable on both
     // builds). Positions are sampled 350 ms apart; up to 40 samples (about 35 s) are tried, otherwise the
     // last frame is kept and recorded as laneClear:false / pedVisible:false.
+    // Pass 29: samples 0-21 additionally require a near, unoccluded civilian (clearPeople); later samples relax that.
     let laneAttempts=0,laneClear=null,pedVisible=null;
     if(view.name.startsWith('street-')&&!stageWalker){
       for(;laneAttempts<40;laneAttempts++){
@@ -186,7 +187,7 @@ try{
             if(!before||Math.hypot(x-before[0],z-before[1])<.12)continue;
             const d=Math.hypot(x-eye[0],z-eye[2]);
             let off=Math.atan2(x-eye[0],z-eye[2])-yaw;off=Math.atan2(Math.sin(off),Math.cos(off));
-            if(d<9||d<40&&Math.abs(off)<Math.PI/4)return {lane:false,people:false};
+            if(d<9||d<40&&Math.abs(off)<Math.PI/4)return {lane:false,people:false,clearPeople:false};
           }
           const people=window.__game.peds().some(({x,z,active,cop})=>{
             if(!active||cop)return false;
@@ -194,11 +195,26 @@ try{
             let off=Math.atan2(x-eye[0],z-eye[2])-yaw;off=Math.atan2(Math.sin(off),Math.cos(off));
             return d>3&&d<45&&Math.abs(off)<Math.PI*50/180;
           });
-          return {lane:true,people};
+          // Pass 29: the first samples want a civilian who is near and cleanly visible: 4-18 m away, inside the
+          // +-32 degree cone and not hidden behind a vehicle (no ground vehicle within 1.9 m of the sight line).
+          const clearPeople=window.__game.peds().some(({x,z,active,cop})=>{
+            if(!active||cop)return false;
+            const d=Math.hypot(x-eye[0],z-eye[2]);
+            let off=Math.atan2(x-eye[0],z-eye[2])-yaw;off=Math.atan2(Math.sin(off),Math.cos(off));
+            if(d<4||d>18||Math.abs(off)>Math.PI*32/180)return false;
+            const dx=(x-eye[0])/d,dz=(z-eye[2])/d;
+            for(const [,[vx,vz]] of b){
+              const along=(vx-eye[0])*dx+(vz-eye[2])*dz;
+              if(along<0||along>d)continue;
+              if(Math.abs((vx-eye[0])*dz-(vz-eye[2])*dx)<1.9)return false;
+            }
+            return true;
+          });
+          return {lane:true,people,clearPeople};
         },view);
         // Prefer a clear lane with a civilian in view; after 20 samples accept any clear lane.
-        pedVisible=laneClear.people;laneClear=laneClear.lane;
-        if(laneClear&&(pedVisible||laneAttempts>=20))break;
+        pedVisible=laneClear.people;const clearPed=laneClear.clearPeople;laneClear=laneClear.lane;
+        if(laneClear&&(clearPed||(pedVisible&&laneAttempts>=22)||laneAttempts>=32))break;
         await page.waitForTimeout(500);
       }
     }

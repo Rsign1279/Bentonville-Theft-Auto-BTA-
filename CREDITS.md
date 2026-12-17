@@ -381,6 +381,10 @@ The independent downtown layer rebuild uses the tracked OpenStreetMap snapshot, 
 
 - BTA 6ix contributors authored the rooftop equipment boxes (air handlers, condensers, hatches, vents), the restored parking-stall paint, darker asphalt and brick baseline cladding colour rewrite of the baked parcel and architecture tiles, and the rounded woodland crown shaping inside the existing instanced tree shaders. They are dedicated to CC0 1.0. They add no images or textures; the equipment is plain vertex-coloured boxes appended to the survey-derived buildings. [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) · [Replica data sources](docs/REPLICA-DATA-SOURCES.md)
 
+### Replica realism pass 29
+
+- BTA 6ix contributors authored the wall-only brick colour restore of the baked architecture tiles, the subdivided and mottled parcel pads and lots, the per-tree crown tone variety inside the existing instanced tree shaders, and the geometry baked into the Auto Low tile `tiles/0_-1.glb` (rooftop equipment boxes, window sills, lintels, jambs and mullions, and facade plinths, belt courses, cornices, dentils and pilasters). They are dedicated to CC0 1.0. They add no images or textures; every added surface is plain vertex-coloured or UV-continued geometry appended to existing survey-derived buildings. [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) · [Replica data sources](docs/REPLICA-DATA-SOURCES.md)
+
 ### Replica vehicle theft
 
 - BTA 6ix contributors created the window-fragment geometry, cabin hatch details, and procedural window audio. The existing replica vehicles, mobility artwork, actor rigs, and survey data retain their published terms. [Vehicle licenses](public/vehicles/LICENSES.md) · [Character licenses](public/characters/LICENSES.md) · [Replica source ledger](docs/REPLICA-DATA-SOURCES.md)

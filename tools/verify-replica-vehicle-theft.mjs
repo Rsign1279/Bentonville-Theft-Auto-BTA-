@@ -76,17 +76,18 @@ async function hold(page, keys, seconds) {
 async function record(page, perform) {
   const client = await page.context().newCDPSession(page);
   const frames = [];
+  let evicted = 0;
   const listener = ({data, metadata, sessionId}) => {
     client.send('Page.screencastFrameAck', {sessionId}).catch(() => {});
     if (!Number.isFinite(metadata.timestamp)) return;
     frames.push({data, at: metadata.timestamp * 1000});
-    if (frames.length > 130) frames.shift();
+    if (frames.length > 130) { frames.shift(); evicted++; }
   };
   client.on('Page.screencastFrame', listener);
   await client.send('Page.startScreencast', {format: 'jpeg', quality: 88, maxWidth: 1280, maxHeight: 720, everyNthFrame: 1});
   await page.evaluate(() => {
     const samples = [];
-    const record = {samples, active: true};
+    const record = {samples, shots: {}, active: true};
     window.__theftCapture = record;
     function tick() {
       if (!record.active) return;
@@ -94,6 +95,14 @@ async function record(page, perform) {
       const game = window.__game.debug();
       samples.push({at: performance.timeOrigin + performance.now(), phase: snapshot.phase, x: game.x,
         z: game.z});
+      // Pass 29: the compositor screencast delivers only a few frames per second on SwiftShader, and a stalled
+      // frame left no screencast frame within 1 s of a phase that lasts one to three animation frames. This tick runs
+      // after the game's own frame callback in the same task, so the world canvas still holds that frame: keep one
+      // JPEG of the real render the first time each phase is seen.
+      if (snapshot.phase && !record.shots[snapshot.phase]) {
+        try { record.shots[snapshot.phase] = {at: performance.timeOrigin + performance.now(),
+          data: document.getElementById('world').toDataURL('image/jpeg', .9).split(',')[1]}; } catch {}
+      }
       if (samples.length > 400) samples.shift();
       requestAnimationFrame(tick);
     }
@@ -101,18 +110,33 @@ async function record(page, perform) {
   });
   try {
     await perform();
-    const samples = await page.evaluate(() => {
+    const {samples, shots} = await page.evaluate(() => {
       const record = window.__theftCapture;
       record.active = false;
       delete window.__theftCapture;
-      return record.samples;
+      return {samples: record.samples, shots: record.shots};
     });
     return {samples, async imageFor(phase, name) {
+      // Preferred: the world frame kept by the page at the first animation frame of this phase. A blank or tiny
+      // JPEG (the canvas buffer had already been cleared) is not accepted.
+      const shot = shots[phase];
+      if (shot && shot.data.length > 24_000) {
+        await writeFile(resolve(output, name), Buffer.from(shot.data, 'base64'));
+        captures.push(name);
+        console.log(`FRAMEDIAG ${phase}: in-page world frame kept (${Math.round(shot.data.length * .75 / 1024)} KiB)`);
+        return true;
+      }
+      if (shot) console.log(`FRAMEDIAG ${phase}: in-page frame was blank (${shot.data.length} base64 chars), falling back to the screencast`);
       const active = samples.filter(sample => sample.phase === phase);
-      if (!active.length || !frames.length) return false;
+      if (!active.length || !frames.length) {
+        console.log(`FRAMEDIAG ${phase}: no ${active.length ? 'frames' : 'samples'} (samples ${samples.length}, frames ${frames.length}, evicted ${evicted})`);
+        return false;
+      }
       const center = active[Math.floor(active.length / 2)].at;
       const image = frames.reduce((best, frame) => Math.abs(frame.at - center) < Math.abs(best.at - center) ? frame : best);
-      if (Math.abs(image.at - center) >= 1_000) return false;
+      const gap = Math.abs(image.at - center);
+      console.log(`FRAMEDIAG ${phase}: nearest frame ${gap.toFixed(0)} ms from the phase centre; ${frames.length} frames kept, ${evicted} evicted, oldest ${(center - frames[0].at).toFixed(0)} ms before the centre, ${active.length} phase samples`);
+      if (gap >= 1_000) return false;
       await writeFile(resolve(output, name), Buffer.from(image.data, 'base64'));
       captures.push(name);
       return true;
