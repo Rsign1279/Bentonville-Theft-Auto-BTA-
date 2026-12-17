@@ -352,7 +352,7 @@ const terrainGrade = (hasPhoto:boolean) => `
       float yardSoil = soil*(1.-liveGrass)*smoothstep(.12,.29,orthoLight);
       float compacted = smoothstep(.22,.36,softLight)*(1.-smoothstep(.045,.174,broadGreen));
       vec3 mineralFinish = mix(gravel*vec3(1.16,.99,.86),concrete*vec3(1.06,1.03,.98),compacted);
-      mineralFinish *= .86+clumps*.23+grit*.11+clamp(photoDetail/max(.110,softLight),-.26,.27)*.44;
+      mineralFinish *= .64+clumps*.30+grit*.14+clamp(photoDetail/max(.110,softLight),-.26,.27)*.44;
       diffuseColor.rgb = mix(diffuseColor.rgb,mineralFinish,gradeAmount*max(yardSoil,openPaving*compacted*.77)*.56);
     }
 `;
@@ -501,7 +501,7 @@ function installSurfaceUniforms(shader:Parameters<MeshStandardMaterial['onBefore
 
 function patchFarGround(material:MeshStandardMaterial,software:()=>boolean,surface:AerialSurface){
   const compile=material.onBeforeCompile;
-  material.customProgramCacheKey=()=>software()?'replica-ground-v4:aerial-grade:lite':'replica-ground-v9:aerial-grade:full';
+  material.customProgramCacheKey=()=>software()?'replica-ground-v4:aerial-grade:lite':'replica-ground-v10:aerial-grade:full';
   material.onBeforeCompile=function(shader,renderer){
     compile.call(this,shader,renderer);
     if(software()){

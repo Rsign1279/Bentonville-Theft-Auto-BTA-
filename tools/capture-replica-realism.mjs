@@ -175,7 +175,7 @@ try{
     // builds). Positions are sampled 350 ms apart; up to 40 samples (about 35 s) are tried, otherwise the
     // last frame is kept and recorded as laneClear:false / pedVisible:false.
     // Pass 29: samples 0-21 additionally require a near, unoccluded civilian (clearPeople); later samples relax that.
-    let laneAttempts=0,laneClear=null,pedVisible=null;
+    let laneAttempts=0,laneClear=null,pedVisible=null,busVisible=null;
     if(view.name.startsWith('street-')&&!stageWalker){
       for(;laneAttempts<40;laneAttempts++){
         laneClear=await page.evaluate(async ({eye,aim})=>{
@@ -210,11 +210,20 @@ try{
             }
             return true;
           });
-          return {lane:true,people,clearPeople};
+          // Pass 30: street-square also wants the transit shuttle in view (14-75 m, inside the +-45 degree cone), as in the baseline
+          // frame; every build is held to the same rule, with a fallback after 30 samples.
+          const bus=window.__game.replicaProof().vehicles.some(v=>{
+            if(v.kind!=='Bus')return false;
+            const d=Math.hypot(v.x-eye[0],v.z-eye[2]);
+            let off=Math.atan2(v.x-eye[0],v.z-eye[2])-yaw;off=Math.atan2(Math.sin(off),Math.cos(off));
+            return d>14&&d<75&&Math.abs(off)<Math.PI/4;
+          });
+          return {lane:true,people,clearPeople,bus};
         },view);
         // Prefer a clear lane with a civilian in view; after 20 samples accept any clear lane.
-        pedVisible=laneClear.people;const clearPed=laneClear.clearPeople;laneClear=laneClear.lane;
-        if(laneClear&&(clearPed||(pedVisible&&laneAttempts>=22)||laneAttempts>=32))break;
+        pedVisible=laneClear.people;const clearPed=laneClear.clearPeople;busVisible=laneClear.bus??false;laneClear=laneClear.lane;
+        const busNeeded=view.name==='street-square'&&!busVisible&&laneAttempts<30;
+        if(laneClear&&!busNeeded&&(clearPed||(pedVisible&&laneAttempts>=22)||laneAttempts>=32))break;
         await page.waitForTimeout(500);
       }
     }
@@ -253,7 +262,7 @@ try{
     results.set(view.name,{...view,file:name,draws:current.draws,triangles:current.triangles,
       captureSimulationSeconds:current.simulationSeconds,
       software:current.softwareRenderer,internal:[current.width,current.height],resident:resident.length,
-      laneAttempts,laneClear,pedVisible,aerialAttempts,aerialCars,residentTiles:resident.map(({id,lod})=>({id,lod})).sort((a,b)=>a.id.localeCompare(b.id)),
+      laneAttempts,laneClear,pedVisible,busVisible,aerialAttempts,aerialCars,residentTiles:resident.map(({id,lod})=>({id,lod})).sort((a,b)=>a.id.localeCompare(b.id)),
       ...(groundDetailTiles===undefined?{}:{groundDetailTiles}),bakedArtwork,actors,aircraft,probe,stagedWalker});
     await writeFile(metadata,JSON.stringify(cameras.flatMap(({name})=>results.has(name)?[results.get(name)]:[]),null,2)+'\n');
     console.log(pass,view.name,`${current.draws} draws, ${current.triangles} triangles, ${resident.length} tiles`);

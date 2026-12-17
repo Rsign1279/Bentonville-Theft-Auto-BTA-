@@ -16,7 +16,7 @@ export type CampusShrub = {
   width: number; height: number; depth: number; color: number;
 };
 type Plant = { transform: Matrix4; x: number; y: number; z: number; species: number; seed: number; detail: number;
-  height: number; compactBounds: Sphere; compactVisible: boolean; viewDistanceSquared: number };
+  height: number; compactBounds: Sphere; compactVisible: boolean; viewDistanceSquared: number; grove?: boolean };
 type Cell = { plants: Plant[]; bounds: Sphere; richBounds: Sphere; accepted: boolean;
   compactEdge: boolean; compactHidden: boolean; plantRadius: number;
   lowBand?:0|1; appliedLowBand?:0|1 };
@@ -483,7 +483,7 @@ function plantShader(time: {value: number}, kind: 'detail' | 'crossed' | 'impost
       ${compactCrown ? 'varying float compactShade;' : ''}
       ${toneVariety ? 'varying float compactVar;' : ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-      ${compactCrown ? 'compactShade = smoothstep(.02,.95,position.y) * step(.5,treeSheet);' : ''}
+      ${compactCrown ? 'compactShade = mix(.5 + .5 * smoothstep(.02,.95,position.y), smoothstep(.02,.95,position.y), step(.1, fract(plantSpecies))) * step(.5,treeSheet);' : ''}
       ${toneVariety ? `
       #ifdef USE_INSTANCING
       compactVar = fract(dot(instanceMatrix[3].xz, vec2(.1347,.2711)) * 7.77 + .19);
@@ -510,14 +510,16 @@ function plantShader(time: {value: number}, kind: 'detail' | 'crossed' | 'impost
         transformed.y *= mix(1.0, .86 + .28 * crownB, smoothstep(.25,.9,position.y) * crownLeaf);
         ${compactCrown ? `
         vec3 compactFoot = (modelMatrix * instanceMatrix * vec4(0.0,0.0,0.0,1.0)).xyz;
-        float compactKeep = ${groveKeep('compactFoot','crownA','crownB')};
+        float compactGrove = step(.1, fract(plantSpecies));
+        float compactKeep = mix(1.0, ${groveKeep('compactFoot','crownA','crownB')}, compactGrove);
         // Rounder, broader Ozark crown: wider and a little lower, wider towards mid height.
         float compactAspect = length(instanceMatrix[0].xyz) / max(.01, length(instanceMatrix[1].xyz));
         float compactWiden = clamp((.42 + .14 * crownA) / max(.05, compactAspect), 1.0, 2.5);
         ${toneVariety ? `// Pass 29: crowns close to the camera widen less, so foreground yard trees stop clumping into one dark mass.
         compactWiden = mix(1.0 + (compactWiden - 1.0) * .12, compactWiden, smoothstep(70.0, 260.0, length(cameraPosition - compactFoot)));` : ''}
-        transformed.xz *= mix(1.0, compactWiden * (.9 + .16 * sin(clamp(position.y,0.0,1.0) * 2.4 + .5)), crownLeaf);
-        transformed.y *= mix(1.0, .92 - .08 * crownC, crownLeaf);
+        // Pass 30: residential/yard trees (sparse plantings) keep a narrow, crisp deciduous crown; only dense woodland groves get the broad Ozark profile.
+        transformed.xz *= mix(1.0, mix(.94 + .1 * crownA, compactWiden * (.9 + .16 * sin(clamp(position.y,0.0,1.0) * 2.4 + .5)), compactGrove), crownLeaf);
+        transformed.y *= mix(1.0, mix(.98 + .1 * crownC, .92 - .08 * crownC, compactGrove), crownLeaf);
         transformed *= compactKeep;
         ` : ''}
         ` : ''}
@@ -580,7 +582,7 @@ function plantShader(time: {value: number}, kind: 'detail' | 'crossed' | 'impost
     if (kind !== 'detail') shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
       #ifdef USE_MAP
       if (treeSheet > 0.5) {
-        float species = plantSpecies;
+        float species = floor(plantSpecies + .05);
         float viewCell = species + 8.0;
         ${kind === 'impostor' ? `
           vec3 plantCentre = (modelMatrix * instanceMatrix * vec4(0.0,0.5,0.0,1.0)).xyz;
@@ -696,10 +698,11 @@ function plantShader(time: {value: number}, kind: 'detail' | 'crossed' | 'impost
       crownSize.x *= .88 + .26 * cardA;
       crownSize.y *= .84 + .32 * cardB;
       ${compactCrown ? `
-        float compactKeep = ${groveKeep('plantFootWorld','cardA','cardB')};
+        float compactGrove = step(.1, fract(plantSpecies));
+        float compactKeep = mix(1.0, ${groveKeep('plantFootWorld','cardA','cardB')}, compactGrove);
         float compactAspect = scale.x / max(.01, length(instanceMatrix[1].xyz));
-        crownSize.x *= clamp((.42 + .14 * cardC) / max(.05, compactAspect), 1.0, 2.5) * compactKeep;
-        crownSize.y *= (.92 - .06 * cardA) * compactKeep;
+        crownSize.x *= mix(1.0, clamp((.42 + .14 * cardC) / max(.05, compactAspect), 1.0, 2.5), compactGrove) * compactKeep;
+        crownSize.y *= mix(1.0, .92 - .06 * cardA, compactGrove) * compactKeep;
       ` : ''}
       float cardX = transformed.x * (1.0 + (cardC - .5) * .5 * sign(transformed.x + .0001))
         + (cardA - .5) * .32 * max(transformed.y, 0.0) * max(transformed.y, 0.0);
@@ -832,6 +835,7 @@ function logicalSpecies(name:string,seed:number,far:boolean){
 }
 
 const windowFar=256, windowNear=48;
+const groveDensity=30;
 
 function streetCanopyHeadroom({sidewalks,roads}:StreetEdges) {
   type Segment={x:number;z:number;dx:number;dz:number;lengthSquared:number;width:number;clearance:number;near:number;far:number};
@@ -954,6 +958,19 @@ export class ReplicaNaturalFoliage {
       }
       source.removeFromParent();
       source.dispose();
+    }
+    // Pass 30: woodland groves are dense stands; yard and street trees sit in sparse plantings. Count the trees in the 3 x 3
+    // neighbouring 30 m cells (load time only) and mark sparse ones, so the shader can keep their crowns crisp.
+    if(!this.far){
+      const gridCells=new Map<string,number>(), gx=(x:number)=>Math.floor(x/30);
+      for(const cell of buckets.values())for(const plant of cell.plants){
+        const key=`${gx(plant.x)}:${gx(plant.z)}`;gridCells.set(key,(gridCells.get(key)??0)+1);
+      }
+      for(const cell of buckets.values())for(const plant of cell.plants){
+        let near=0;const ix=gx(plant.x),iz=gx(plant.z);
+        for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)near+=gridCells.get(`${ix+a}:${iz+b}`)??0;
+        plant.grove=near>=groveDensity;
+      }
     }
     for(const geometry of originalGeometry)geometry.dispose();
     for(const material of originalMaterials)material.dispose();
@@ -1275,7 +1292,7 @@ export class ReplicaNaturalFoliage {
     tint.setRGB(vigor*(.91+.19*(plant.seed%761)/761+.13*hue),vigor*(.97+.075*(plant.seed%479)/479+.03*hue),vigor*(.91-.11*hue));
     mesh.setColorAt(index,tint);
     const profiles = mesh.geometry.getAttribute('plantSpecies') as InstancedBufferAttribute|undefined;
-    profiles?.setX(index,species);
+    profiles?.setX(index,species+(plant.grove===false?0:.25));
     if(!this.software&&this.streetHeadroom){
       const headroom=mesh.geometry.getAttribute('plantHeadroom') as InstancedBufferAttribute|undefined;
       headroom?.setX(index,this.streetHeadroom(plant));
