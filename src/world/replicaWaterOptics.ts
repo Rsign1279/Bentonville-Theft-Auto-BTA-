@@ -123,8 +123,8 @@ const worldCode = `
     float cosine = max(dot(sight, normal), 0.);
     float fresnel = .0204 + .9796 * pow(1. - cosine, 4.3);
     vec3 reflected = reflect(-sight, normal);
-    vec3 reflection = mix(replicaWaterLower, replicaWaterUpper, smoothstep(-.015, .73, reflected.y) * .88);
-    vec3 bank = vec3(.026,.044,.029) * (1. - .77 * replicaWaterDark);
+    vec3 reflection = mix(replicaWaterLower, replicaWaterUpper, smoothstep(-.015, .73, reflected.y) * .96);
+    vec3 bank = vec3(.022,.040,.024) * (1. - .77 * replicaWaterDark);
     reflection = mix(bank, reflection * .52, smoothstep(-.01,.23,reflected.y));
 
     float mirrorAmount = 0.;
@@ -157,7 +157,7 @@ const worldCode = `
 
     float soil = clamp(dot(source, vec3(.2126,.7152,.0722)), 0., 1.);
     float daylight = 1. - replicaWaterDark * .81;
-    float reflective = min(.94, .085 + .866 * fresnel + mirrorAmount * (.32 + .18 * (1. - cosine)));
+    float reflective = min(.94, .10 + .866 * fresnel + mirrorAmount * (.36 + .20 * (1. - cosine)));
     float path = (1.43 + .62 * (1. - soil)) / max(.41, cosine);
     vec3 sediment = mix(vec3(.102,.082,.042), vec3(.143,.128,.066), soil);
     vec3 column = sediment * exp(-path * vec3(1.35,.87,1.08));

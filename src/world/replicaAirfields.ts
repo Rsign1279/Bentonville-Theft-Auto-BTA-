@@ -200,7 +200,12 @@ function finishApron(material:MeshStandardMaterial,finish:AirfieldFinish){
       float shoulder=smoothstep(13.8,15.1,abs(y));
       float brokenEdge=1.0-smoothstep(.12,.43+pixel*.3,abs(abs(y)-15.1-.12*aged));
       float seams=max(transverse,longitudinal);
-      diffuseColor.rgb*=crown*(aggregate+repair)*(1.0-rubber*touchdown*(.20+.47*aged))*(1.0-.34*seams);
+      // Pass 33: discrete touchdown skid patches (dark rubber smears) in both touchdown zones, fading out as pixels grow.
+      float skidZone=smoothstep(30.0,55.0,abs(p.x))*(1.0-smoothstep(125.0,170.0,abs(p.x)))*(1.0-smoothstep(5.0,9.0,abs(y)));
+      float skidCell=airfieldHash(vec2(floor(p.x/7.0),floor((y+.6*sin(p.x*.2))/2.4)));
+      float skid=smoothstep(.56,.86,skidCell)*skidZone*(1.0-smoothstep(.35,1.3,pixel));
+      float skidMean=skidZone*.17*smoothstep(.35,1.3,pixel);
+      diffuseColor.rgb*=crown*(aggregate+repair)*(1.0-rubber*touchdown*(.20+.47*aged))*(1.0-.34*seams)*(1.0-.36*skid-.30*skidMean);
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.123,.117,.100)*(.91+.22*grade+.17*wear),shoulder);
       diffuseColor.rgb*=1.0-.22*brokenEdge;
       // Integrate the original 34 cm white edges over the pixel footprint.
@@ -240,7 +245,7 @@ function finishApron(material:MeshStandardMaterial,finish:AirfieldFinish){
       vec3 repair=vec3(.12,.127,.120)*(.84+.18*wear+.17*grade);
       diffuseColor.rgb=mix(concrete,repair,utilityRepair*.74)*(1.0-edgeSeal*.24);`,
   };
-  material.customProgramCacheKey=()=>`replica-xna-finish-v6:${finish}`;
+  material.customProgramCacheKey=()=>`replica-xna-finish-v7:${finish}`;
   material.onBeforeCompile=shader=>{
     shader.vertexShader=shader.vertexShader
       .replace('#include <common>','#include <common>\nvarying vec2 vAirfieldPosition;')

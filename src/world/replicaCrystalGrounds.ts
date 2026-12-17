@@ -686,14 +686,14 @@ function shoreline(source: Mesh) {
          (sample.z> -2153 && sample.z< -2117 && sample.x>1045 && sample.x<1064)) continue;
       const seed=sampleNoise(Math.floor(sample.x*1.95),Math.floor(sample.z*1.95));
       const patches=sampleNoise(Math.floor(sample.x/5),Math.floor(sample.z/6));
-      if (patches<.19 || seed<.15) continue;
+      if (patches<.09 || seed<.06) continue;
       const inland=Math.min(.46,(.65+patches*1.16)/Math.abs(cross));
       coast.lerpVectors(a,b,t0+.07/segments); inner.copy(coast).lerp(c,inland);
-      gravelVertex(coast,0x6a604c,seed);
-      gravelVertex(inner,0xb6a888,seed*.6);
+      gravelVertex(coast,0x4f4739,seed);
+      gravelVertex(inner,0xc4b79a,seed*.6);
       coast.lerpVectors(a,b,t1-.07/segments); inner.copy(coast).lerp(c,inland*.75);
-      gravelVertex(inner,0xa89a7c,patches);
-      gravelVertex(coast,0x6a604c,patches);
+      gravelVertex(inner,0xb8ab8c,patches);
+      gravelVertex(coast,0x4f4739,patches);
       // Two triangles share the outer start and inner end.
       for (const data of [gravelVertices,gravelColors]) {
         const base=data.length-12;

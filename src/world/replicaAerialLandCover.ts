@@ -94,11 +94,11 @@ export function fieldHedgeTrees(){
   for(const farm of farms){
     if(farm.hedge===undefined)continue;
     const length=farm.depth-19;
-    for(let j=0,v=-length;v<length;j++,v+=8+hash(j,farm.x)*8){
-      if(hash(j+81,farm.z)<.10)continue;
+    for(let j=0,v=-length;v<length;j++,v+=7+hash(j,farm.x)*6){
+      if(hash(j+81,farm.z)<.05)continue;
       const u=(farm.width+3+hash(j+72,farm.x)*3)*farm.hedge-bend(farm,v);
       trees.push({x:farm.x+u*farm.cos-v*farm.sin,z:farm.z+v*farm.cos+u*farm.sin,
-        scale:4+hash(j+9,farm.z)*3.8});
+        scale:4.2+hash(j+9,farm.z)*3.7});
     }
   }
   return trees;

@@ -246,7 +246,7 @@ export function finishRoofProgram(shader:WebGLProgramParametersWithUniforms,far:
         float weldShoulder = replicaRoofSeam(roofMeters.y*.39+.034,.037,roofPixel.y*.39);
         float service = smoothstep(.27,.45,replicaRoofMottle(roofMeters*.253+29.3));
         float run = replicaRoofMottle(vec2(roofMeters.x*2.2,roofMeters.y*.18)+roofSeed*33.1);
-        roofColor *= (1.0-weld*.24+weldShoulder*.08-service*.15+roofWear*.11+roofMark*.16-(run-.5)*.09+roofGrain*.07)*mix(vec3(1.0),roofTint,.55+.35*roofBay);
+        roofColor *= (1.0-weld*.31+weldShoulder*.10-service*.15+roofWear*.11+roofMark*.16-(run-.5)*.09+roofGrain*.07)*mix(vec3(1.0),roofTint,.55+.35*roofBay);
         roofRoughness = .79+roofWear*.12;
         if (vReplicaRoofFinish.w > 1.5) {
           float steelCourse = roofMeters.y * .62;
