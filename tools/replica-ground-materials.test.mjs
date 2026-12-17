@@ -159,7 +159,8 @@ test('flight-height material preserves local photo contours and leaves Low shade
   });
   const low=tiles.map(({ground})=>({key:ground.material.customProgramCacheKey(),source:shaderFor(ground).fragmentShader}));
   assert.ok(low.every(({source,key})=>!source.includes('fineSurvey')&&
-    !source.includes('unchartedGround')&&!source.includes('parcelKey')&&key.startsWith('replica-ground-v4')));
+    !source.includes('unchartedGround')&&!source.includes('parcelKey')&&!source.includes('openLand')&&
+    key.startsWith('replica-ground-v4')));
   app.setSoftwareProfile(false,tiles.map(({tile})=>tile));
   for(const {ground,tile} of tiles){
     const shader=shaderFor(ground).fragmentShader;
@@ -168,6 +169,8 @@ test('flight-height material preserves local photo contours and leaves Low shade
     assert.match(shader,/mix\(diffuseColor\.rgb,unchartedGround,coverLift\*\.86\)/);
     assert.ok(shader.indexOf('unchartedGround')<shader.indexOf('float aerialInk'),'explicit surfaces override blended survey ground');
     assert.match(shader,/grainView/);
+    assert.ok(shader.indexOf('if (coverLift > .04)')<shader.indexOf('vec3 openLand'));
+    assert.match(shader,/gradeAmount = coverLift \* \(1\.-protectedWater\)/);
     assert.match(shader,/photoDetail\*coverLift/);
     assert.match(shader,/lotColor/);assert.match(shader,/aisleLane/);assert.match(shader,/wornYard/);
     assert.match(shader,/parcelKey=clamp\(surfaces\.r/);
@@ -198,6 +201,60 @@ test('the richer asphalt material uses a larger atlas and distance-fades repairs
   assert.match(high.fragmentShader,/float tarLine/);
   assert.match(high.fragmentShader,/decalDistance/);
   assert.doesNotMatch(low.fragmentShader,/float repair|float tarLine|decalDistance/);
+});
+
+test('street-level concrete integrates its saw cuts in world metres and preserves compact pavement on a preset round trip',()=>{
+  const app=new ReplicaGroundMaterials(true),tile=new Group();
+  const walk=primitive('paving','Walk and sidewalk');
+  tile.add(walk);
+  app.prepare(tile,'near');
+  const original=walk.geometry;
+  const read=()=>({source:shaderFor(walk).fragmentShader,key:walk.material.customProgramCacheKey()});
+  const low=read();
+  assert.doesNotMatch(low.source,/jointDist|streetView|slabTint/);
+  app.setSoftwareProfile(false,[tile]);
+  const detailed=read();
+  assert.match(detailed.source,/fwidth\(replicaGroundPoint\)/);
+  assert.match(detailed.source,/min\(jointDist\+pixel,vec2\(\.019\)\)-max\(jointDist-pixel,vec2\(-\.019\)\)/);
+  assert.match(detailed.source,/replicaMicro\*streetView/);
+  assert.match(detailed.source,/float flight = smoothstep/,'the original flight treatment stays active beyond street height');
+  assert.notEqual(detailed.key,low.key);
+  app.setSoftwareProfile(true,[tile]);
+  assert.deepEqual(read(),low);
+  assert.equal(walk.geometry,original);
+  app.dispose();
+});
+
+test('staggered commercial pours change only detailed Square and 8th Street concrete',()=>{
+  const app=new ReplicaGroundMaterials(true);
+  const tiles=['0_-1','1_0','-1_-1'].map(id=>{
+    const walk=primitive('paving','Walk and sidewalk'),scene=new Group().add(walk);
+    app.prepare(scene,'near',undefined,id);
+    return {scene,walk};
+  });
+  const read=()=>tiles.map(({walk})=>{
+    const {fragmentShader,uniforms}=shaderFor(walk);
+    return {key:walk.material.customProgramCacheKey(),source:fragmentShader,commercial:uniforms.replicaCommercialSlabs?.value};
+  });
+  const compact=read();
+  assert.deepEqual(compact[0],compact[1]);
+  assert.deepEqual(compact[0],compact[2]);
+  assert.equal(compact[0].commercial,undefined);
+  assert.match(compact[0].source,/uniform float replicaGroundWet;\n +varying vec3 vReplicaGroundWorld;/);
+  assert.doesNotMatch(compact[0].source,/float closeGrade|float sweep=/);
+  app.setSoftwareProfile(false,tiles.map(({scene})=>scene));
+  const [square,eighth,driveway]=read();
+  assert.deepEqual(square,eighth);
+  assert.equal(square.key,driveway.key,'detailed slab styles share one compiled program');
+  assert.equal(square.source,driveway.source);
+  assert.equal(square.commercial,true);
+  assert.equal(driveway.commercial,false);
+  assert.match(square.source,/float pour=coverHash\(vec2\(floor\(course\),23\.7\)\)/);
+  assert.match(square.source,/aggregate\*closeGrade/);
+  assert.match(driveway.source,/slabSize=vec2\(1\.88,1\.47\)/);
+  app.setSoftwareProfile(true,tiles.map(({scene})=>scene));
+  assert.deepEqual(read(),compact);
+  app.dispose();
 });
 
 test('resident and future terrain follow repeated settings changes without rebuilding their meshes',()=>{

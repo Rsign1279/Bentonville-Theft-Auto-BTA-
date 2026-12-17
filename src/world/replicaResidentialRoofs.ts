@@ -174,7 +174,7 @@ class RoofGeometry {
   }
 }
 
-function addRoof(builder:RoofGeometry,site:Footprint,door:Door){
+function addRoof(builder:RoofGeometry,site:Footprint,door:Door,detailed:boolean){
   let longest=0,along:Point={x:1,z:0};
   const seed=(Math.imul(41,door.id)+31)>>>0;
   for(const [a,b] of site.edges){
@@ -191,10 +191,17 @@ function addRoof(builder:RoofGeometry,site:Footprint,door:Door){
   }
   const width=max-min;
   if(width<4.4||width>19)return;
-  const peak=(min+max)*.5+(seed%3-1)*width*.045;
+  const style=detailed?homeStyle(door):undefined;
+  const design=style?.roofForm;
+  const peak=(min+max)*.5+(design==='saltbox'?.17:(seed%3-1)*.045)*width;
   const pitch=[.30,.35,.43,.48][seed%4];
   const elevation=site.base+.039;
-  const fall=(p:Point)=>elevation+clamp(width/2-Math.abs(axis(p)-peak),0,width/2)*pitch;
+  const fall=(p:Point)=>{
+    const at=axis(p);
+    if(!style||!design)return elevation+clamp(width/2-Math.abs(at-peak),0,width/2)*pitch;
+    const rise=at<peak?(at-min)/(peak-min):(max-at)/(max-peak);
+    return elevation+Math.min(3.7,width*.5*style.pitch)*clamp(rise,0,1);
+  };
   const build=(p:Point)=>new Vector3(p.x,fall(p),p.z);
   const sample=(id:number):PointAlong=>{
     const {x,z}=site.vertices[id];
@@ -205,7 +212,7 @@ function addRoof(builder:RoofGeometry,site:Footprint,door:Door){
     return {x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t,across:0};
   };
 
-  builder.color.set(earthRoofs[seed%earthRoofs.length]);
+  builder.color.set(design&&style?style.roof:earthRoofs[seed%earthRoofs.length]);
   for(const face of site.faces){
     const triangle=face.map(sample);
     for(const sign of [-1,1]) {
@@ -219,7 +226,7 @@ function addRoof(builder:RoofGeometry,site:Footprint,door:Door){
         builder.roofPolygon(polygon.map(build),along);
     }
   }
-  builder.color.set(gableColors[seed%gableColors.length]);
+  builder.color.set(design&&style?style.wall:gableColors[seed%gableColors.length]);
   const gable=(a:Point,b:Point)=>{
     const topA=build(a),topB=build(b),baseA=new Vector3(a.x,elevation-.10,a.z),baseB=new Vector3(b.x,elevation-.10,b.z);
     builder.fascia([topA,baseA,baseB,topB],along);
@@ -258,16 +265,18 @@ function rectangularRoof(builder:RoofGeometry,trim:RoofGeometry,site:Footprint,d
   const room=sites.every(other=>other===site||Math.abs(other.base-site.base)>3||
     other.x1<site.x0-.7||other.x0>site.x1+.7||other.z1<site.z0-.7||other.z0>site.z1+.7);
   const style=homeStyle(door);
-  const overhang=room?style.eave:.02;
+  const roofProfile=style.roofProfile??style;
+  const overhang=room?roofProfile.eave:.02;
   const low=site.base+.02;
-  const high=low+Math.min(3.7,span*style.pitch*.5);
-  const mid=(v0+v1)*.5;
-  const hip=Math.min((u1-u0)*.39,span*style.hip);
+  const high=low+Math.min(3.7,span*roofProfile.pitch*.5);
+  const mid=(v0+v1)*.5+(style.roofForm==='saltbox'?span*.17:0);
+  const hipRatio=style.roofForm?style.roofForm==='hip'?(style.roofProfile?.hip??.34):0:roofProfile.hip;
+  const hip=Math.min((u1-u0)*.39,span*hipRatio);
   const at=(u:number,y:number,v:number)=>new Vector3(first.x+u*along.x+v*across.x,y,first.z+u*along.z+v*across.z);
   const a=at(u0-overhang,low,v0-overhang),b=at(u0-overhang,low,v1+overhang);
   const c=at(u1+overhang,low,v1+overhang),d=at(u1+overhang,low,v0-overhang);
   const ridgeA=at(u0+hip-(hip?0:overhang),high,mid),ridgeB=at(u1-hip+(hip?0:overhang),high,mid);
-  const gambrel=style.cladding==='banded'&&span>=5.4;
+  const gambrel=(style.roofForm==='gambrel'||(!style.roofForm&&style.cladding==='banded'))&&span>=5.4;
   const breakLeft=v0+span*.21,breakRight=v1-span*.21;
   const breakY=low+(high-low)*.62;
   const breakA=at(u0-overhang,breakY,breakLeft),breakB=at(u0-overhang,breakY,breakRight);
@@ -399,11 +408,13 @@ function addPorchCover(builder:RoofGeometry,trim:RoofGeometry,site:Footprint,doo
   const tangent={x:-nz,z:nx};
   const style=homeStyle(door);
   if(site.base-y<2.84||style.hip>0&&door.id%3===0)return;
-  const half=Math.max(1.17,door.width*.71);
-  const width=half+.20;
+  const half=Math.max(style.porchSpan??1.17,door.width*.71);
   const outward=style.cover==='shed'?1.03:1.58;
   const at=(t:number,v:number,d:number)=>new Vector3(x+t*tangent.x+d*nx,y+v,z+t*tangent.z+d*nz);
   const attaches=(side:number)=>contains(site,at(side,0,-.28))&&!contains(site,at(side,0,.14));
+  // A wider fitted porch falls back to the original size on a short pier.
+  const supportHalf=attaches(-half-.20)&&attaches(half+.20)?half:Math.max(1.17,door.width*.71);
+  const width=supportHalf+.20;
   if(!attaches(-width)||!attaches(width))return;
   const pads=[at(-width,0,outward+.48),at(width,0,outward+.48),at(0,0,outward+.48)];
   if(sites.some(other=>other!==site&&Math.abs(other.base-site.base)<4&&pads.some(p=>contains(other,p))))return;
@@ -419,8 +430,18 @@ function addPorchCover(builder:RoofGeometry,trim:RoofGeometry,site:Footprint,doo
     builder.roofPolygon([at(-width,2.51,-.06),rearRidge,frontRidge,lowerLeft],tangent);
     builder.color.multiplyScalar(.85);
     builder.roofPolygon([rearRidge,at(width,2.51,-.06),lowerRight,frontRidge],tangent);
-    builder.color.set(style.wall).multiplyScalar(1.37);
+    builder.color.set(style.cottage?0x9d784f:style.wall).multiplyScalar(style.cottage?1.06:1.37);
     builder.portal([at(-width,2.43,outward-.035),at(0,frontPeak,outward-.035),at(width,2.43,outward-.035)],tangent);
+    if(style.cottage){
+      const cedar=[0xa18466,0x967452,0xa88d71,0x907053,0xb29370];
+      for(let i=0;i<19;i++){
+        const left=-width+(i+.10)*width*2/19,right=-width+(i+.94)*width*2/19;
+        const top=(side:number)=>frontPeak-(frontPeak-2.44)*Math.abs(side)/width-.044;
+        trim.color.set(cedar[(i*3)%cedar.length]);
+        trim.portal([at(left,2.49,outward-.02),at(left,Math.max(2.49,top(left)),outward-.02),
+          at(right,Math.max(2.49,top(right)),outward-.02),at(right,2.49,outward-.02)],tangent);
+      }
+    }
     trim.color.set(style.trim);
     const rake=(one:number,two:number,topOne:number,topTwo:number)=>{
       trim.fascia([at(one,topOne,outward+.025),at(two,topTwo,outward+.025),
@@ -446,6 +467,11 @@ function addPorchCover(builder:RoofGeometry,trim:RoofGeometry,site:Footprint,doo
   }else builder.roofPolygon([upperLeft,upperRight,lowerRight,lowerLeft],tangent);
   builder.color.set(style.trim);
   builder.fascia([lowerLeft,lowerRight,at(width,2.30,outward),at(-width,2.30,outward)],tangent);
+  if(style.cottage){
+    trim.color.set(0xb39773);
+    trim.portal([at(-width,2.348,outward+.034),at(-width,2.38,outward+.034),
+      at(width,2.38,outward+.034),at(width,2.348,outward+.034)],tangent);
+  }
   builder.color.multiplyScalar(.78);
   const rearSoffit=style.cover==='shed'?2.57:2.39;
   builder.fascia([at(-width,rearSoffit,-.06),at(-width,2.30,outward),at(width,2.30,outward),at(width,rearSoffit,-.06)],tangent);
@@ -456,7 +482,7 @@ function addPorchCover(builder:RoofGeometry,trim:RoofGeometry,site:Footprint,doo
   const support=(mesh:RoofGeometry,center:number,bottom:number,top:number,foot:number,head:number)=>
     mesh.course(corners(center,bottom,foot),corners(center,top,head),tangent);
   for(const side of [-1,1]){
-    const center=side*half;
+    const center=side*supportHalf;
     if(gable){
       builder.color.set(style.cladding==='masonry'?0x886c5d:0x82786c);
       support(builder,center,.02,.69,.160,.160);
@@ -466,6 +492,14 @@ function addPorchCover(builder:RoofGeometry,trim:RoofGeometry,site:Footprint,doo
       support(builder,center,.66,2.43,.098,.067);
       trim.color.set(style.trim).multiplyScalar(.79);
       support(trim,center,2.20,2.37,.075,.086);
+      if(style.cottage){
+        for(const [i,height] of [.19,.33,.47,.61].entries()){
+          trim.color.set([0x695343,0x856c55,0x614d3b,0x836d57][i]);
+          support(trim,center,height-.026,height+.019,.167,.166);
+        }
+        trim.color.set(0xdfc7a7);
+        support(trim,center,.73,.82,.117,.111);
+      }
     }else{
       builder.color.set(style.trim);
       support(builder,center,.02,2.43,.075,.065);
@@ -482,6 +516,17 @@ function addPorchCover(builder:RoofGeometry,trim:RoofGeometry,site:Footprint,doo
   threshold(-width-.045,width+.045,-.03,outward+.12,.088);
   builder.color.set(0xac9c86);
   threshold(-width+.23,width-.23,outward+.105,outward+.40,.042);
+  if(style.cottage){
+    // Riven slate landing inside the existing collision-supported threshold.
+    const tones=[0x695e54,0xa18e7b,0x948477,0x7a7368,0x8d7a65];
+    for(let row=0;row<4;row++)for(let col=0;col<5;col++){
+      const pitch=(width-.13)*2/5;
+      const left=-width+.14+col*pitch,back=.26+row*.31;
+      trim.color.set(tones[(row*3+col*7)%tones.length]);
+      trim.fascia([at(left,.092,back),at(left+pitch-.025,.092,back),
+        at(left+pitch-.025,.092,back+.285),at(left,.092,back+.285)],tangent);
+    }
+  }
   const garage=residentialGarage(door);
   if(garage){
     const u=(garage.x-x)*tangent.x+(garage.z-z)*tangent.z;
@@ -560,7 +605,7 @@ export function residentialRoofs(scene:Group,source:readonly RoofSource[],doors:
   const rebuilt:{site:Footprint;door:Door}[]=[];
   for(const {site,door} of available){
     const before=roofs.faces.length;
-    if(!detailed||!rectangularRoof(roofs,trim,site,door,footprints))addRoof(roofs,site,door);
+    if(!detailed||!rectangularRoof(roofs,trim,site,door,footprints))addRoof(roofs,site,door,detailed);
     if(fronts&&roofs.faces.length>before){
       if(fronts.home(exteriorEdges(site),site.base,door))addPorchCover(roofs,trim,site,door,footprints);
       else rebuilt.push({site,door});

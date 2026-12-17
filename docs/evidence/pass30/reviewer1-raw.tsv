@@ -1,0 +1,39 @@
+set	camera	image	geometry	materials	landscape	lighting	occupancy	total	note
+std	aerial-crystal	A	11	9	13	10	5	48	hazy dim, blobby trees, flat roofs
+std	aerial-crystal	B	12	10	14	12	5	53	clearer, better terrain and trees
+std	aerial-eighth	A	12	9	11	10	8	50	flat grass, sparse trees, murky
+std	aerial-eighth	B	12	10	13	12	8	55	denser trees, brighter, better ground
+std	aerial-neighborhood	A	12	9	11	10	8	50	dark flat grass, sparse trees
+std	aerial-neighborhood	B	13	10	14	12	8	57	dense trees, greener, richer
+std	aerial-square	A	13	10	10	10	9	52	faceted white roofs, dull
+std	aerial-square	B	14	12	13	13	9	61	cleaner roofs, dense trees, lit
+std	aerial-xna	A	11	8	12	11	6	48	blurry fields, few props
+std	aerial-xna	B	12	9	13	12	7	53	barns, hedges, runway markings
+std	street-crystal	A	13	11	14	14	4	56	sparse plants, one person
+std	street-crystal	B	13	11	16	14	5	59	flowers, richer plantings
+std	street-eighth	A	13	12	14	15	12	66	people, bike, dull paving
+std	street-eighth	B	13	12	14	15	11	65	similar, fewer pedestrians
+std	street-museum	A	14	12	11	13	8	58	cars only, dark
+std	street-museum	B	14	12	11	14	12	63	people added, bus, lit
+std	street-neighborhood	A	14	13	15	14	7	63	grass good, one person
+std	street-neighborhood	B	14	13	15	15	5	62	brighter, almost empty
+std	street-residential-driveway	A	15	13	13	13	7	61	dull, blue house, gloomy
+std	street-residential-driveway	B	15	13	13	14	6	61	cleaner light, empty
+std	street-square	A	14	12	12	15	11	64	books blurry, car, no bus
+std	street-square	B	14	13	12	16	14	69	bus, books better, brighter
+std	street-storefront-row	A	15	14	11	13	10	63	gloomy sky, one person
+std	street-storefront-row	B	15	14	11	13	11	64	rain streaks, backpack person
+stg	crystal	A	14	12	14	15	6	61	one person, plain flowers
+stg	crystal	B	14	12	16	15	7	64	flowers, person, richer
+stg	driveway	A	15	13	13	16	8	65	person, shadows, bright
+stg	driveway	B	16	14	14	17	8	69	blue house detail, shadows
+stg	eighth	A	13	12	14	16	7	62	person, bike, sunny
+stg	eighth	B	14	13	14	16	6	63	garage shops, no pedestrian
+stg	museum	A	14	12	11	16	10	63	truck, person, bright
+stg	museum	B	14	12	11	16	10	63	similar, brighter windows
+stg	neighborhood	A	14	13	15	17	6	65	sunny, grass, pedestrian
+stg	neighborhood	B	15	13	15	17	6	66	detailed houses, sunny
+stg	square	A	14	13	10	16	9	62	books, person, blue sky
+stg	square	B	14	13	10	16	8	61	books crisper, no bus
+stg	storefront-row	A	15	14	11	17	9	66	sunny, person, grey pavement
+stg	storefront-row	B	15	14	11	17	9	66	window shelves detailed, similar

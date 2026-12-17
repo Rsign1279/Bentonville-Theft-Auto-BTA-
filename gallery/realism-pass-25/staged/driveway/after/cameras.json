@@ -1,0 +1,101 @@
+[
+  {
+    "name": "street-residential-driveway",
+    "eye": [
+      -803,
+      35.25,
+      -1225.4
+    ],
+    "aim": [
+      -789,
+      35.75,
+      -1232
+    ],
+    "hour": 15.35,
+    "file": "street-residential-driveway.jpg",
+    "draws": 185,
+    "triangles": 584215,
+    "captureSimulationSeconds": 0,
+    "software": true,
+    "internal": [
+      896,
+      503
+    ],
+    "resident": 4,
+    "residentTiles": [
+      {
+        "id": "-1_-1",
+        "lod": "near"
+      },
+      {
+        "id": "-1_-2",
+        "lod": "near"
+      },
+      {
+        "id": "-2_-1",
+        "lod": "near"
+      },
+      {
+        "id": "-2_-2",
+        "lod": "near"
+      }
+    ],
+    "groundDetailTiles": 0,
+    "bakedArtwork": {
+      "near": {
+        "architecture": 4,
+        "parcels": 4
+      },
+      "far": {
+        "architecture": 0,
+        "parcels": 0
+      }
+    },
+    "actors": {
+      "characters": {
+        "ready": true,
+        "slots": 8,
+        "claimed": 0,
+        "lod0": 0,
+        "lod1": 0,
+        "player": false,
+        "ragdolls": 0,
+        "bytesLoaded": 2583099
+      },
+      "vehicles": {
+        "ready": true,
+        "lod0": 0,
+        "lod1": 0,
+        "bytesLoaded": 870492
+      }
+    },
+    "probe": {
+      "ready": true,
+      "faces": 8,
+      "center": [
+        -803,
+        35.25,
+        -1225.4
+      ]
+    },
+    "stagedWalker": {
+      "screen": "pause",
+      "simulationSeconds": 0,
+      "stars": 0,
+      "police": 0,
+      "eye": [
+        -803,
+        35.25,
+        -1225.4
+      ],
+      "index": 6,
+      "x": -798.4,
+      "y": 33.373565673828125,
+      "z": -1230.38,
+      "yaw": 1.65,
+      "active": true,
+      "cop": false,
+      "site": "paved approach to entrance 1265"
+    }
+  }
+]

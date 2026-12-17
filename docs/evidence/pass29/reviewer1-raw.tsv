@@ -1,0 +1,39 @@
+set	camera	image	geometry	materials	landscape	lighting	occupancy	total	note
+std	aerial-crystal	A	12	11	13	11	8	55	dense dark trees, flat buildings, sparse life
+std	aerial-crystal	B	12	11	14	12	8	57	denser canopy, better lit, buildings same
+std	aerial-eighth	A	12	12	12	12	9	57	sparse trees, flat lawns, some cars
+std	aerial-eighth	B	13	12	13	13	9	60	better lawn shading, more varied rooftops
+std	aerial-neighborhood	A	13	12	13	12	9	59	dense houses, blobby trees, few cars
+std	aerial-neighborhood	B	14	13	14	13	10	64	richer vegetation, cleaner houses, more cars
+std	aerial-square	A	14	13	11	13	10	61	blocky downtown, blue roof panels odd
+std	aerial-square	B	15	14	13	14	11	67	better roof colors, more trees, bus visible
+std	aerial-xna	A	12	11	14	13	6	56	patchwork fields, airport, sparse
+std	aerial-xna	B	13	12	15	14	6	60	softer grass, runway edges, farm detail
+std	street-crystal	A	14	13	14	14	15	70	large pedestrian, plain flowers, flat tiles
+std	street-crystal	B	13	12	15	14	13	67	better grasses, lowpoly rocks, bland pedestrian
+std	street-eighth	A	13	13	14	15	15	70	brick plaza, many pedestrians, simple benches
+std	street-eighth	B	13	13	14	15	14	69	textured paving, cars, fewer people
+std	street-museum	A	16	15	12	15	16	74	detailed Spark Cafe, people, car
+std	street-museum	B	16	15	13	15	13	72	detailed facade, fewer people, coarse tree
+std	street-neighborhood	A	15	14	15	16	8	68	lush yard, sparse cars, few people
+std	street-neighborhood	B	15	14	16	16	8	69	nicer sidewalk, varied houses, vivid trees
+std	street-residential-driveway	A	15	14	14	15	9	67	blue house, lone person, decent
+std	street-residential-driveway	B	14	14	13	12	10	63	rainy dull light, tan house
+std	street-square	A	15	13	13	15	13	69	books shelf smeared, car, no bus
+std	street-square	B	15	14	13	15	14	71	clearer shelves, bus, cars
+std	street-storefront-row	A	16	14	11	15	14	70	pedestrian, truck, lit windows glitchy
+std	street-storefront-row	B	16	14	11	15	13	69	clearer interiors, pedestrian, cars
+stg	crystal	A	14	13	14	15	10	66	sharper grass, flowers, lone pedestrian
+stg	crystal	B	13	12	15	14	10	64	lowpoly rocks, blue-shirt pedestrian
+stg	driveway	A	15	14	15	16	12	72	sunlit, cream house, pedestrian shadow
+stg	driveway	B	16	15	15	16	12	74	blue house richer, good shadows
+stg	eighth	A	13	13	14	16	10	66	plain plaza, one pedestrian
+stg	eighth	B	13	12	14	15	10	64	blocky paving, one pedestrian
+stg	museum	A	16	15	13	16	16	76	pickup, pedestrian, detailed cafe
+stg	museum	B	16	15	13	16	16	76	pickup, pedestrian, dark brick wing
+stg	neighborhood	A	15	14	15	17	8	69	lush lawn, sun, sparse life
+stg	neighborhood	B	15	14	16	17	8	70	brighter trees, blue house detail
+stg	square	A	15	14	13	16	14	72	shelf smeared, pedestrian, cars
+stg	square	B	15	15	13	16	14	73	clearer books, pedestrian, cars
+stg	storefront-row	A	16	14	11	16	14	71	pedestrian, cars, bus, glitchy windows
+stg	storefront-row	B	16	15	11	16	14	72	clearer shop interiors, pedestrian
