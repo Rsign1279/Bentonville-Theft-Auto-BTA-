@@ -342,3 +342,7 @@ The artwork depicts ordinary storefronts, eaves, roofs and rooftop service court
 ## Replica realism pass 25
 
 Pass 25 adds only baked, procedural variation: per-side lot boundaries (shaded edge, hedge, open rail or none), curb bands on mapped parking, pasture, cured-grass and airfield-shoulder colour in the baked terrain map, a wider everyday walker clothing palette, and fourteen further house designs. It adds no images, people, text, products, brands or story content. The established Teen-rated gameplay rules, protected venues, collision, invitation-only lobbies and preset communications continue to apply. [Asset credits](CREDITS.md#replica-realism-pass-25)
+
+## Replica realism pass 26
+
+Pass 26 changes only baked colour: darker, patchier gravel and meadow on scraped yards, grainier lawns, lighter and more varied roof tones on the baked architecture tiles, and a colour stretch in the aerial field map. It adds no images, people, text, products, brands or story content, and no geometry. The established Teen-rated gameplay rules, protected venues, collision, invitation-only lobbies and preset communications continue to apply. [Asset credits](CREDITS.md#replica-realism-pass-26)
