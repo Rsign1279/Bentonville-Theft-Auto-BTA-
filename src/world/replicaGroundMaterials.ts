@@ -501,7 +501,7 @@ function installSurfaceUniforms(shader:Parameters<MeshStandardMaterial['onBefore
 
 function patchFarGround(material:MeshStandardMaterial,software:()=>boolean,surface:AerialSurface){
   const compile=material.onBeforeCompile;
-  material.customProgramCacheKey=()=>software()?'replica-ground-v4:aerial-grade:lite':'replica-ground-v12:aerial-grade:full';
+  material.customProgramCacheKey=()=>software()?'replica-ground-v4:aerial-grade:lite':'replica-ground-v14:aerial-grade:full';
   material.onBeforeCompile=function(shader,renderer){
     compile.call(this,shader,renderer);
     if(software()){
@@ -658,7 +658,7 @@ function patchGroundMaterial(material:MeshStandardMaterial,kind:ReplicaGroundKin
       }
       vec2 jointDist=(fract(panel+.5)-.5)*slabSize;
       vec2 pixel=min(fwidth(replicaGroundPoint),vec2(.28))*.5+vec2(.002);
-      vec2 cut=clamp((min(jointDist+pixel,vec2(.019))-max(jointDist-pixel,vec2(-.019)))/(2.*pixel),0.,1.);
+      vec2 cut=clamp((min(jointDist+pixel,vec2(.027))-max(jointDist-pixel,vec2(-.027)))/(2.*pixel),0.,1.);
       float rawJoint=max(cut.x,cut.y);
       float streetView=1.-smoothstep(10.,26.,cameraPosition.y-vReplicaGroundWorld.y);
       float joint=rawJoint*(1.-smoothstep(.048,.18,max(pixel.x,pixel.y)));
@@ -680,7 +680,7 @@ function patchGroundMaterial(material:MeshStandardMaterial,kind:ReplicaGroundKin
           +aggregate*closeGrade;
       }else{
         slabTint=mix(vec3(.81,.84,.865),vec3(1.19,1.145,1.065),cure*.36+panelTone*.64);
-        slabTint *= 1.-.50*joint-.085*shoulder*sealer-.16*smoothstep(.65,.94,stain);
+        slabTint *= 1.-.62*joint-.11*shoulder*sealer-.16*smoothstep(.65,.94,stain);
       }
       diffuseColor.rgb *= mix(vec3(1.),slabTint,replicaMicro*streetView);`):'';
     const turfBlades=!software&&(kind==='terrain'||kind==='grass')? `
@@ -732,7 +732,7 @@ function patchGroundMaterial(material:MeshStandardMaterial,kind:ReplicaGroundKin
     // Street aggregate is a small relief on broad repaving and lane wear. Keep
     // the credited scan close to its physical scale, especially at lens height.
     const photoScale=kind==='asphalt'?'.76':kind==='concrete'||kind==='curb'?'.32':'.52';
-    const photoTone=kind==='asphalt'?'.70':kind==='terrain'?'.64 * liveGrass':kind==='grass'?'.93':kind==='concrete'||kind==='curb'?'.71':'.93';
+    const photoTone=kind==='asphalt'?'.70':kind==='terrain'?'.64 * liveGrass':kind==='grass'?'.93':kind==='concrete'||kind==='curb'?'.58':'.93';
     const pavementGrain=!software&&(kind==='asphalt'||kind==='concrete');
     const detailMetres=kind==='asphalt'&&!software?2.36:textureMetres[kind];
     // Include the newline with the feature so compact programs keep their

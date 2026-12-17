@@ -186,7 +186,7 @@ function finishApron(material:MeshStandardMaterial,finish:AirfieldFinish){
       float dryGrass=(1.0-smoothstep(13.3,22.0,abs(p.y+39.0)))*.47;
       float erosion=smoothstep(.36,.77,grade)*smoothstep(.38,.70,aged);
       diffuseColor.rgb*=stripes*(.78+.28*grade+.19*wear+.19*aged);
-      diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.30,1.05,.72),dryGrass+erosion*.27);`,
+      diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.30,1.05,.72),dryGrass*.45+erosion*.20);`,
     'runway asphalt':`float y=p.y+39.0;
       float track=abs(abs(y)-2.64+.19*sin(p.x*.092));
       float rubber=1.0-smoothstep(.60,2.88,track);
@@ -207,9 +207,9 @@ function finishApron(material:MeshStandardMaterial,finish:AirfieldFinish){
       // A distant diagonal line otherwise turns into a string of white dots.
       float edgePosition=abs(abs(y)-13.1);
       float halfPixel=max(.020,fwidth(y)*.50);
-      float paintWidth=max(0.0,min(.17,edgePosition+halfPixel)-max(-.17,edgePosition-halfPixel));
+      float paintWidth=max(0.0,min(.31,edgePosition+halfPixel)-max(-.31,edgePosition-halfPixel));
       float edgePaint=paintWidth/(2.0*halfPixel)*(1.0-smoothstep(189.25,189.75,abs(p.x)));
-      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.730,.708,.637),edgePaint);`,
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86,.84,.77),edgePaint);`,
     'apron concrete':`vec2 slabs=(p+vec2(1.4,3.1))/vec2(6.2,7.5);
       vec2 slab=floor(slabs);
       float variation=airfieldHash(slab);
@@ -265,16 +265,16 @@ function finishApron(material:MeshStandardMaterial,finish:AirfieldFinish){
 }
 
 function shadeRunwayLamps(material:MeshStandardMaterial,surfaceY:number){
-  material.customProgramCacheKey=()=> 'replica-xna-edge-light-twilight-v1';
+  material.customProgramCacheKey=()=> 'replica-xna-edge-light-twilight-v2';
   material.onBeforeCompile=shader=>{
     shader.uniforms.xnaRunwayNight=replicaNightLighting;
     shader.fragmentShader=shader.fragmentShader
       .replace('#include <common>','#include <common>\nuniform float xnaRunwayNight;')
       .replace('#include <color_fragment>',`#include <color_fragment>
         float fromAir=smoothstep(42.0,155.0,cameraPosition.y-${surfaceY.toFixed(2)});
-        diffuseColor.rgb*=1.0-.36*fromAir*(1.0-xnaRunwayNight);`)
+        diffuseColor.rgb*=1.0-.05*fromAir*(1.0-xnaRunwayNight);`)
       .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
-        totalEmissiveRadiance*=mix(.036,1.0,xnaRunwayNight);`);
+        totalEmissiveRadiance*=mix(1.55,1.0,xnaRunwayNight);`);
   };
 }
 
@@ -308,7 +308,7 @@ export function buildXnaApron(): Group {
   const white: Primitive[] = [], amber: Primitive[] = [], lamps: Primitive[] = [];
   for (let i = -9; i <= 9; i++) {
     if(Math.abs(i)<=8)white.push([x + i * 19, y + .012, z - 39, 8.2, .008, .44]);
-    for (const side of [-1, 1]) lamps.push([x + i * 20, y + .027, z - 39 + side * 15.4, .16, .05, .16]);
+    for (const side of [-1, 1]) lamps.push([x + i * 20, y + .027, z - 39 + side * 15.4, .34, .06, .34]);
   }
   for (const side of [-1, 1]) {
     for (const end of [-1,1]) {
@@ -328,7 +328,7 @@ export function buildXnaApron(): Group {
   }
   fill(0xdedbd1, white,0,-8);
   fill(0xd6ac48, amber,0,-8);
-  const runwayLamps=fill(0x788e94, lamps, 0x64aabe);
+  const runwayLamps=fill(0xb4cad0, lamps, 0x7cc6dc);
   runwayLamps.name='XNA runway edge lights';
   shadeRunwayLamps(runwayLamps,y);
   return group;

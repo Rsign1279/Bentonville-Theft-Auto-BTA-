@@ -250,6 +250,19 @@ try{
         await page.waitForTimeout(700);
       }
     }
+    // Pass 31: busVisible is re-measured at the instant of the shot (the search loop's value is from an earlier sample):
+    // a shuttle bus within 120 m inside the camera's horizontal field of view (about +-41 degrees for 59 deg vertical at 16:9).
+    if(view.name.startsWith('street-')){
+      busVisible=await page.evaluate(({eye,aim})=>{
+        const yaw=Math.atan2(aim[0]-eye[0],aim[2]-eye[2]);
+        return window.__game.replicaProof().vehicles.some(v=>{
+          if(v.kind!=='Bus')return false;
+          const d=Math.hypot(v.x-eye[0],v.z-eye[2]);
+          let off=Math.atan2(v.x-eye[0],v.z-eye[2])-yaw;off=Math.atan2(Math.sin(off),Math.cos(off));
+          return d>6&&d<120&&Math.abs(off)<Math.PI*41/180;
+        });
+      },view);
+    }
     const name=`${view.name}.jpg`;
     await page.screenshot({path:resolve(folder,name),quality:89,timeout});
     const current=await state(page);

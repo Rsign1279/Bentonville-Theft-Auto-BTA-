@@ -66,7 +66,7 @@ export function xnaServiceVehicles(x:number,y:number,z:number):ParkedAppearance[
 }
 
 function apronWeathering(material:MeshStandardMaterial,x:number,z:number){
-  material.customProgramCacheKey=()=> 'replica-airfield-service-pavement-v5';
+  material.customProgramCacheKey=()=> 'replica-airfield-service-pavement-v6';
   material.onBeforeCompile=shader=>{
     shader.uniforms.xnaApronOrigin={value:new Vector2(x,z)};
     shader.vertexShader=shader.vertexShader
@@ -113,7 +113,7 @@ function apronWeathering(material:MeshStandardMaterial,x:number,z:number){
         float old=.47+.24*cos(p.x*.119+p.y*.057)+.18*cos(p.x*.081-p.y*.094);
         vec3 asphalt=diffuseColor.rgb*(.90+.18*old+.21*aggregate)*(1.0-oil*.22);
         asphalt=mix(asphalt,asphalt*vec3(.70,.76,.80),drivePatch*.71);
-        vec3 slab=mix(vec3(.234,.235,.215),vec3(.319,.307,.269),northCourt);
+        vec3 slab=mix(vec3(.234,.235,.215),vec3(.118,.120,.112),northCourt);
         slab*= (.93+.105*replacement+.11*old+.06*aggregate)*(1.0-grout*.42);
         slab*=mix(vec3(1.0),vec3(.88,.92,.96),patched*.63);
         diffuseColor.rgb=mix(asphalt,slab*(1.0-abrasion*.21-oil*.23),hardstand);
@@ -445,7 +445,7 @@ export function buildReplicaAirfieldDetail(solids: SolidWorld, x: number, level:
   };
   pave(taxi,13,.035,0x555b58,0xd3ab41);
   pave(publicDrive,8,.037,0x494f51,0xdad3a9);
-  place(surface,131,.027,30,91,.028,25,0x767b75);
+  place(surface,131,.027,30,91,.028,25,0x3b403d);
   for(const {x:px,z:pz} of xnaReserveStands){
     run(paint,px,pz+15,px,pz+6,.16,.064,0xd7b55d);
     for(const side of [-1,1])

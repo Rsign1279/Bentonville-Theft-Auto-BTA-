@@ -17,6 +17,9 @@ import { reorder } from '@gltf-transform/functions';
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
 
 const [dir, tile, densityArg = '1', zMaxArg = '1e9', trimArg = '1', facadeArg = '1', xMinArg = '-1e9', xMaxArg = '1e9'] = process.argv.slice(2);
+// Pass 31 trims (all default on = the Pass 29/30 tile): P31_NO_DENTILS, P31_NO_SILLBAND, P31_NO_MULLION, P31_NO_JAMBS, P31_NO_MIDPIL
+const zMin = Number(process.env.P31_ZMIN ?? -1e9); // skip detail on distant (low-visibility) geometry north of this z
+const off = k => process.env['P31_NO_' + k] === '1';
 const westX = Number(process.env.P29_WEST_X ?? -1e9), facade = Number(facadeArg), xMin = Number(xMinArg), xMax = Number(xMaxArg);
 const density = Number(densityArg), zMax = Number(zMaxArg), trim = Number(trimArg);
 const hash = (a, b) => { let v = (Math.imul(a | 0, 1597334677) ^ Math.imul(b | 0, 3812015801)) >>> 0; v = Math.imul(v ^ (v >>> 16), 2246822507) >>> 0; return ((v ^ (v >>> 13)) >>> 0) / 4294967296; };
@@ -101,7 +104,7 @@ for (const nd of nodes) {
     const out = [];
     for (const [r, c] of comps) {
       if (c.area < 45) continue;
-      const interior = c.tris.filter(t => Math.min(dist[t[0]], dist[t[1]], dist[t[2]]) >= 2 && P[t[0]][2] <= zMax);
+      const interior = c.tris.filter(t => Math.min(dist[t[0]], dist[t[1]], dist[t[2]]) >= 2 && P[t[0]][2] <= zMax && P[t[0]][2] >= zMin);
       if (!interior.length) continue;
       const count = Math.min(Math.round(46 * density), Math.max(1, Math.round(density * c.area / 55)));
       for (let u = 0; u < count; u++) {
@@ -145,7 +148,7 @@ if (trim) {
       pos.getElement(idx[i], p0); pos.getElement(idx[i + 1], p1); pos.getElement(idx[i + 2], p2);
       let n = [(p1[1] - p0[1]) * (p2[2] - p0[2]) - (p1[2] - p0[2]) * (p2[1] - p0[1]), 0, (p1[0] - p0[0]) * (p2[1] - p0[1]) - (p1[1] - p0[1]) * (p2[0] - p0[0])];
       const nl = Math.hypot(n[0], n[2]); if (nl < 1e-6) continue; n = [n[0] / nl, 0, n[2] / nl];
-      if (lows[0][2] > zMax) continue;
+      if (lows[0][2] > zMax || lows[0][2] < zMin) continue;
       // origin at the left end of the base edge (u points along the wall)
       const o = lows[0];
       const rnd = hash(Math.round(o[0] * 10), Math.round(o[2] * 10));
@@ -153,10 +156,14 @@ if (trim) {
       const col = tone.map(x => Math.round(x * 255)), ex = () => ({ col });
       wallBox(faces, o, u, n, -.12, w + .12, -.14, -.02, .16, ex);               // sill
       wallBox(faces, o, u, n, -.1, w + .1, h + .02, h + .14, .12, ex);           // lintel
-      wallBox(faces, o, u, n, -.09, .03, -.02, h + .02, .07, ex);                // jambs
-      wallBox(faces, o, u, n, w - .03, w + .09, -.02, h + .02, .07, ex);
-      wallBox(faces, o, u, n, w / 2 - .03, w / 2 + .03, 0, h, .05, ex, 3);          // mullion cross
-      wallBox(faces, o, u, n, 0, w, h / 2 - .03, h / 2 + .03, .05, ex, 3);
+      if (!off('JAMBS')) {
+        wallBox(faces, o, u, n, -.09, .03, -.02, h + .02, .07, ex);                // jambs
+        wallBox(faces, o, u, n, w - .03, w + .09, -.02, h + .02, .07, ex);
+      }
+      if (!off('MULLION')) {
+        wallBox(faces, o, u, n, w / 2 - .03, w / 2 + .03, 0, h, .05, ex, 3);          // mullion cross
+        wallBox(faces, o, u, n, 0, w, h / 2 - .03, h / 2 + .03, .05, ex, 3);
+      }
       windows++;
     }
     if (faces.length) add(joinery, faces);
@@ -175,7 +182,7 @@ if (facade) {
       if (Math.abs(A[1] - B[1]) > .05 || Math.abs(C[1] - D[1]) > .2 || Math.abs(A[0] - D[0]) > .05 || Math.abs(A[2] - D[2]) > .05) continue;
       const L = Math.hypot(B[0] - A[0], B[2] - A[2]), H = C[1] - A[1];
       if (L < 3 || L > 12 || H < 3.2 || H > 40) continue;
-      if (A[2] > zMax || A[0] < xMin || A[0] > xMax) continue;
+      if (A[2] > zMax || A[2] < zMin || A[0] < xMin || A[0] > xMax) continue;
       uvA.getElement(idx[i], uA); uvA.getElement(idx[i + 1], uB); uvA.getElement(idx[i + 2], uD);
       const u = [(B[0] - A[0]) / L, 0, (B[2] - A[2]) / L];
       const n = [(B[1] - A[1]) * 0 + (C[1] - A[1]) * (B[2] - A[2]) * 0 + 0, 0, 0];
@@ -197,10 +204,12 @@ if (facade) {
       if (A[0] < westX) {
         // West-side canyon walls face the Auto Low spawn view (it looks north along the street) but not the walk or the
         // drive, so they carry the extra relief: mid-bay pilasters and window-sill bands.
-        tall(.7, H - .55, L / 3 - .22, L / 3 + .22, .16, 3 + 8 + 16);
-        tall(.7, H - .55, 2 * L / 3 - .22, 2 * L / 3 + .22, .16, 3 + 8 + 16);
-        for (let f = 0; f < floors; f++) tall(f * H / floors + 1.0, f * H / floors + 1.4, 0, L, .08, 3);
-        for (let k = 0; k * .6 + .3 < L; k++) tall(H - .9, H - .55, k * .6 + .12, k * .6 + .42, .2, 1 + 4);   // cornice dentils
+        if (!off('MIDPIL')) {
+          tall(.7, H - .55, L / 3 - .22, L / 3 + .22, .16, 3 + 8 + 16);
+          tall(.7, H - .55, 2 * L / 3 - .22, 2 * L / 3 + .22, .16, 3 + 8 + 16);
+        }
+        if (!off('SILLBAND')) for (let f = 0; f < floors; f++) tall(f * H / floors + 1.0, f * H / floors + 1.4, 0, L, .08, 3);
+        if (!off('DENTILS')) for (let k = 0; k * .6 + .3 < L; k++) tall(H - .9, H - .55, k * .6 + .12, k * .6 + .42, .2, 1 + 4);   // cornice dentils
       }
       facadeBays++;
     }

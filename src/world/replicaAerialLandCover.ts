@@ -239,7 +239,7 @@ export function bakeLandCover(x:number,z:number,apron:Area,size:number,rows?:Uin
       const canopy=clamp(wooded(dx,dz)*zone*.76+fieldHedge*.70);
       const forest=canopy?fieldNoise(dx-74,dz+341,22)*16+fieldNoise(dx+74,dz,9)*10:0;
       const wet=(1-feather(1.3,8.2,drainage))*feather(50,94,edge);
-      const fine=(hash(row+19,col-75)-.5)*4.2;
+      const fine=(hash(row+19,col-75)-.5)*4.2+(fieldNoise(dx+51,dz+17,3.4)-.5)*8.5+(fieldNoise(dx-9,dz+93,13)-.5)*7;
       let yard=0,pond=0,pondDepth=0,pondBank=0,barn=0;
       for(const stead of rowYards){
         const ex=dx-stead.x,ez=dz-stead.z;
@@ -272,9 +272,9 @@ export function bakeLandCover(x:number,z:number,apron:Area,size:number,rows?:Uin
         rows[i]=rowCode;rows[i+1]=rowShape;rows[i+2]=rowPhase;
         rows[i+3]=Math.round(clamp(rowAmp*(1-canopy)*(1-barn)*(1-Math.max(yard,pond,pondBank)))*255);
       }
-      let outR=red*(1-canopy)+(52+forest)*canopy + (mow+lime+fine+dryShoulder*17-swale*12)*(1-canopy)-wet*37;
-      let outG=green*(1-canopy)+(78+forest)*canopy + (mow+fine-dryShoulder*2-swale*9)*(1-canopy)-wet*39;
-      let outB=blue*(1-canopy)+(47+forest*.57)*canopy + (mow*.32+fine-dryShoulder*5-swale*3)*(1-canopy)-wet*17;
+      let outR=red*(1-canopy)+(52+forest)*canopy + (mow+lime+fine+dryShoulder*8-swale*12)*(1-canopy)-wet*37;
+      let outG=green*(1-canopy)+(78+forest)*canopy + (mow+fine+dryShoulder*3-swale*9)*(1-canopy)-wet*39;
+      let outB=blue*(1-canopy)+(47+forest*.57)*canopy + (mow*.32+fine+dryShoulder*1-swale*3)*(1-canopy)-wet*17;
       // Pass 26: richer, crisper field colour. Saturation and value contrast are
       // stretched about the mean so crops, pasture and verges read apart at flight height.
       {
