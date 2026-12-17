@@ -155,9 +155,9 @@ export function bakeLandCover(x:number,z:number,apron:Area,size:number,rows?:Uin
       const cured=feather(.56,.80,fieldNoise(dx+2203,dz+419,57))*(1-floodplain);
       const longGrass=feather(.58,.74,sward)*(1-cured);
       const bareSoil=feather(.80,.93,fieldNoise(dx-917,dz+1301,17))*feather(.50,.66,dry);
-      let red=111+groundTone*.84+dry*10-floodplain*8+(sward-.5)*13*zone+cured*20*zone+bareSoil*26*zone-longGrass*8*zone;
-      let green=132+groundTone*.77-dry*5-floodplain*3+(sward-.5)*10*zone+cured*9*zone-bareSoil*6*zone-longGrass*3*zone;
-      let blue=82+groundTone*.64+floodplain*4+(sward-.5)*-3*zone-cured*8*zone-bareSoil*10*zone-longGrass*7*zone;
+      let red=111+groundTone*.84+dry*10-floodplain*8+(sward-.5)*13*zone+cured*11*zone+bareSoil*12*zone-longGrass*8*zone;
+      let green=132+groundTone*.77-dry*5-floodplain*3+(sward-.5)*10*zone+cured*5*zone-bareSoil*3*zone-longGrass*3*zone;
+      let blue=82+groundTone*.64+floodplain*4+(sward-.5)*-3*zone-cured*4*zone-bareSoil*5*zone-longGrass*7*zone;
       let fieldHedge=0,rowWeight=0,rowCode=0,rowShape=0,rowPhase=0,rowAmp=0;
       for(const farm of rowFarms){
         const sx=dx-farm.x,sz=dz-farm.z;
@@ -272,9 +272,18 @@ export function bakeLandCover(x:number,z:number,apron:Area,size:number,rows?:Uin
         rows[i]=rowCode;rows[i+1]=rowShape;rows[i+2]=rowPhase;
         rows[i+3]=Math.round(clamp(rowAmp*(1-canopy)*(1-barn)*(1-Math.max(yard,pond,pondBank)))*255);
       }
-      data[i]=red*(1-canopy)+(52+forest)*canopy + (mow+lime+fine+dryShoulder*17-swale*12)*(1-canopy)-wet*37;
-      data[i+1]=green*(1-canopy)+(78+forest)*canopy + (mow+fine-dryShoulder*2-swale*9)*(1-canopy)-wet*39;
-      data[i+2]=blue*(1-canopy)+(47+forest*.57)*canopy + (mow*.32+fine-dryShoulder*5-swale*3)*(1-canopy)-wet*17;
+      let outR=red*(1-canopy)+(52+forest)*canopy + (mow+lime+fine+dryShoulder*17-swale*12)*(1-canopy)-wet*37;
+      let outG=green*(1-canopy)+(78+forest)*canopy + (mow+fine-dryShoulder*2-swale*9)*(1-canopy)-wet*39;
+      let outB=blue*(1-canopy)+(47+forest*.57)*canopy + (mow*.32+fine-dryShoulder*5-swale*3)*(1-canopy)-wet*17;
+      // Pass 26: richer, crisper field colour. Saturation and value contrast are
+      // stretched about the mean so crops, pasture and verges read apart at flight height.
+      {
+        const luma=outR*.30+outG*.59+outB*.11,k=1-pondMix*.9;
+        outR=118+(luma+(outR-luma)*(1+.20*k)-118)*(1+.13*k);
+        outG=118+(luma+(outG-luma)*(1+.20*k)-118)*(1+.13*k);
+        outB=118+(luma+(outB-luma)*(1+.20*k)-118)*(1+.13*k);
+      }
+      data[i]=outR;data[i+1]=outG;data[i+2]=outB;
       // This atlas is sampled manually by opaque terrain. Its alpha carries
       // pond coverage times depth for the small view-dependent sky tint.
       data[i+3]=Math.round(pondMix*(.24+.76*pondDepth)*255);

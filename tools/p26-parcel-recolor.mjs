@@ -1,0 +1,74 @@
+// Pass 26: bake darker, finely mottled gravel/scraped-yard pads and breakup in
+// lawn vertex colours. Rewrites COLOR_0 only (no geometry, no new draws).
+// usage: node tools/p26-parcel-recolor.mjs public/replica/v1/parcels
+import { createHash } from 'node:crypto';
+import { readFile, writeFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { NodeIO } from '@gltf-transform/core';
+import { EXTMeshoptCompression } from '@gltf-transform/extensions';
+import { reorder } from '@gltf-transform/functions';
+import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
+
+const hash2 = (i, j) => { let v = (Math.imul(i, 1597334677) ^ Math.imul(j, 3812015801)) >>> 0; v = Math.imul(v ^ (v >>> 16), 2246822507) >>> 0; return ((v ^ (v >>> 13)) & 0xffff) / 65535; };
+const noise = (x, z, m) => { x /= m; z /= m; const i = Math.floor(x), j = Math.floor(z), u = x - i, v = z - j, s = t => t * t * (3 - 2 * t);
+  const a = hash2(i, j) * (1 - s(u)) + hash2(i + 1, j) * s(u), b = hash2(i, j + 1) * (1 - s(u)) + hash2(i + 1, j + 1) * s(u); return a * (1 - s(v)) + b * s(v); };
+
+export function recolor(r, g, b, x, z) {
+  const warmPale = r >= 44 && r - b >= 16 && r >= g + 4 && g > b;
+  if (warmPale) {
+    // gravel / scraped yard: neutral-warm dark aggregate with fine mottling and worn lanes
+    const fine = noise(x, z, 1.9) * .5 + noise(x + 40, z - 17, 5.3) * .5;
+    const wear = noise(x - 71, z + 13, 21);
+    const lane = Math.max(0, 1 - Math.abs(((x * .62 + z * .78) % 9) / 4.5 - 1)) * .5;
+    const k = (.50 + .50 * fine) * (wear < .38 ? .78 : 1) * (1 - .22 * lane);
+    const m = (r + g + b) / 3, d = .36;
+    return [(r + (m - r) * d) * k, (g + (m - g) * d) * k, (b + (m * .96 - b) * d) * k];
+  }
+  const lawn = g >= r && g >= b + 8;
+  if (lawn) {
+    // Mown lawn was a smooth pale olive wash. Darken it toward the surveyed
+    // green, break it into mow/shade/dry patches and add worn grey-brown soil.
+    const t = noise(x, z, 2.3) * .24 + noise(x + 11, z + 5, 6.1) * .32 + noise(x - 29, z + 61, 17) * .44;
+    const k = .50 + .78 * Math.pow(t, 1.25) * 1.15;
+    const dry = Math.max(0, Math.min(1, (noise(x + 91, z - 43, 9) - .58) * 4.5));
+    const wornSoil = Math.max(0, Math.min(1, (noise(x - 203, z + 77, 11) - .60) * 4.5)) * Math.max(0, Math.min(1, (noise(x + 7, z + 9, 41) - .35) * 4));
+    let nr = r * k * (.92 + .16 * dry) , ng = g * k * (1.02 - .10 * dry), nb = b * k * (.80 + .05 * dry);
+    nr += (46 - nr) * wornSoil * .62; ng += (41 - ng) * wornSoil * .62; nb += (30 - nb) * wornSoil * .62;
+    return [nr, ng, nb];
+  }
+  return [r, g, b];
+}
+
+if (process.argv[2]) {
+  const root = process.argv[2], indexPath = resolve(root, 'index.json');
+  const index = JSON.parse(await readFile(indexPath, 'utf8'));
+  await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready]);
+  const io = new NodeIO().registerExtensions([EXTMeshoptCompression])
+    .registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder });
+  let changed = 0, total = 0;
+  for (const [tile, files] of Object.entries(index.tiles)) {
+    for (const [lod, file] of Object.entries(files)) {
+      const path = resolve(root, lod === 'far' ? `${tile}.far.glb` : `${tile}.glb`);
+      const doc = await io.read(path);
+      for (const mesh of doc.getRoot().listMeshes()) for (const prim of mesh.listPrimitives()) {
+        const c = prim.getAttribute('COLOR_0'), p = prim.getAttribute('POSITION');
+        const v = [0, 0, 0, 0], q = [0, 0, 0];
+        for (let i = 0; i < c.getCount(); i++) {
+          c.getElement(i, v); p.getElement(i, q);
+          const [r, g, b] = recolor(v[0] * 255, v[1] * 255, v[2] * 255, q[0], q[2]);
+          if (Math.abs(r - v[0] * 255) + Math.abs(g - v[1] * 255) + Math.abs(b - v[2] * 255) > 1) changed++;
+          total++;
+          c.setElement(i, [Math.min(1, r / 255), Math.min(1, g / 255), Math.min(1, b / 255), v[3]]);
+        }
+      }
+      await doc.transform(reorder({ encoder: MeshoptEncoder, target: 'size' }));
+      doc.createExtension(EXTMeshoptCompression).setRequired(true)
+        .setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.FILTER });
+      const payload = await io.writeBinary(doc);
+      await writeFile(path, payload);
+      files[lod] = { ...file, bytes: payload.byteLength, sha256: createHash('sha256').update(payload).digest('hex') };
+    }
+  }
+  await writeFile(indexPath, JSON.stringify(index) + '\n');
+  console.log(`recoloured ${changed}/${total} vertices`);
+}
