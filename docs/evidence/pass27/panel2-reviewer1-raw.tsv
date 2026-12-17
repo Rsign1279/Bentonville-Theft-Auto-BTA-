@@ -1,0 +1,39 @@
+set	camera	image	geometry	materials	landscape	lighting	occupancy	total	note
+std	aerial-crystal	A	10	10	11	11	3	45	sparse trees, flat terrain
+std	aerial-crystal	B	10	10	13	11	3	47	denser forest, same buildings
+std	aerial-eighth	A	11	10	11	11	8	51	sparse trees, flat blocks
+std	aerial-eighth	B	12	11	12	11	8	54	more trees and building variety
+std	aerial-neighborhood	A	12	10	12	11	8	53	houses ok, bare lawns
+std	aerial-neighborhood	B	13	11	13	11	8	56	richer building colors and trees
+std	aerial-square	A	13	11	12	11	8	55	dense downtown, dull roofs
+std	aerial-square	B	14	12	13	11	8	58	better colors, forest backdrop
+std	aerial-xna	A	11	10	14	12	5	52	fields good, airport simple
+std	aerial-xna	B	11	10	14	12	6	53	similar, slightly more props
+std	street-crystal	A	13	12	13	13	8	59	good flowers, rocks, pedestrian
+std	street-crystal	B	12	11	11	12	8	54	low-poly rocks, sparse plants
+std	street-eighth	A	11	11	12	14	7	55	pixelated pavers, plain buildings
+std	street-eighth	B	12	13	13	14	7	59	smoother pavers, brick building
+std	street-museum	A	14	13	12	13	6	58	detailed facade, no people
+std	street-museum	B	14	13	12	13	10	62	people added, plain tree
+std	street-neighborhood	A	13	13	15	14	7	62	nice street, few props
+std	street-neighborhood	B	14	13	15	14	8	64	more cars, house variety
+std	street-residential-driveway	A	14	13	13	14	7	61	person walking, blue house
+std	street-residential-driveway	B	14	13	13	14	4	58	no person, tan house
+std	street-square	A	13	12	11	14	6	56	outlined book window artifacts
+std	street-square	B	13	13	11	14	6	57	books better, same scene
+std	street-storefront-row	A	14	13	11	14	8	60	walker, decent sidewalk and facades
+std	street-storefront-row	B	14	13	11	14	6	58	dark silhouette pedestrian
+stg	crystal	A	13	12	13	13	8	59	good flowers, rocks, pedestrian
+stg	crystal	B	12	11	11	12	8	54	low-poly rocks, sparse plants
+stg	driveway	A	14	13	13	14	7	61	tan house, person
+stg	driveway	B	14	13	14	15	7	63	blue house, better light
+stg	eighth	A	11	11	12	14	7	55	pixelated pavers
+stg	eighth	B	12	13	13	14	7	59	smoother pavers, brick shops
+stg	museum	A	14	13	12	13	9	61	pickup truck and person
+stg	museum	B	14	14	12	13	9	62	cleaner facade shading
+stg	neighborhood	A	13	13	15	14	8	63	lush street, shaggy trees
+stg	neighborhood	B	14	13	15	15	8	65	cleaner trees, nicer light
+stg	square	A	13	12	11	14	7	57	book window outline artifacts
+stg	square	B	13	13	11	14	7	58	better shelf books
+stg	storefront-row	A	14	13	11	14	8	60	pedestrian, bus visible
+stg	storefront-row	B	14	14	11	14	8	61	richer window contents

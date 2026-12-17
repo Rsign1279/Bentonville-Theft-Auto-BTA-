@@ -375,7 +375,7 @@ The independent downtown layer rebuild uses the tracked OpenStreetMap snapshot, 
 
 ### Replica realism pass 27
 
-- BTA 6ix contributors authored the per-instance crown variation (shader and tint maths inside the existing instanced tree draws), the far-forest glades, the parcel lawn, mow-stripe and asphalt colour rewrite of the baked parcel tiles, and the wider walker outfit palette. They are dedicated to CC0 1.0. They add no images, geometry or textures and keep the published survey-derived footprints; the Pass 26 roof-tone rewrite of the architecture tiles was reverted to the Pass 25 baked colours. [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) · [Replica data sources](docs/REPLICA-DATA-SOURCES.md)
+- BTA 6ix contributors authored the per-instance crown variation (shader and tint maths inside the existing instanced tree draws), the parcel lawn, mow-stripe and asphalt colour rewrite of the baked parcel tiles, and the wider walker outfit palette. They are dedicated to CC0 1.0. They add no images, geometry or textures and keep the published survey-derived footprints; the Pass 26 roof-tone rewrite of the architecture tiles was reverted to the Pass 25 baked colours. [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) · [Replica data sources](docs/REPLICA-DATA-SOURCES.md)
 
 ### Replica vehicle theft
 
