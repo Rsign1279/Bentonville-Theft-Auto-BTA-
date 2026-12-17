@@ -165,7 +165,7 @@ test('XNA filters distant edge paint and uses the shared night signal for the or
   };
   assert.match(makeShader(runway).fragmentShader,/paintWidth\/\(2\.0\*halfPixel\)/);
   const lampShader=makeShader(edgeLights);
-  assert.match(lampShader.fragmentShader,/mix\(\.036,1\.0,xnaRunwayNight\)/);
+  assert.match(lampShader.fragmentShader,/mix\(1\.55,1\.0,xnaRunwayNight\)/);
   try{
     setReplicaNightLighting(0);
     assert.equal(lampShader.uniforms.xnaRunwayNight.value,0);

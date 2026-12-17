@@ -215,7 +215,7 @@ test('street-level concrete integrates its saw cuts in world metres and preserve
   app.setSoftwareProfile(false,[tile]);
   const detailed=read();
   assert.match(detailed.source,/fwidth\(replicaGroundPoint\)/);
-  assert.match(detailed.source,/min\(jointDist\+pixel,vec2\(\.019\)\)-max\(jointDist-pixel,vec2\(-\.019\)\)/);
+  assert.match(detailed.source,/min\(jointDist\+pixel,vec2\(\.027\)\)-max\(jointDist-pixel,vec2\(-\.027\)\)/);
   assert.match(detailed.source,/replicaMicro\*streetView/);
   assert.match(detailed.source,/float flight = smoothstep/,'the original flight treatment stays active beyond street height');
   assert.notEqual(detailed.key,low.key);
