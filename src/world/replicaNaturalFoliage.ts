@@ -647,6 +647,12 @@ function plantShader(time: {value: number}, kind: 'detail' | 'crossed' | 'impost
       float cardC = fract(dot(plantFootWorld.zx, vec2(.2593,.1801)) * 9.13 + .71);
       crownSize.x *= .88 + .26 * cardA;
       crownSize.y *= .84 + .32 * cardB;
+      // Pass 27: far forest gets irregular glades. Cards inside a low-frequency noise blob collapse
+      // (degenerate quads), so uniform canopy opens into meadow and the ground reads through.
+      float glade = sin(plantFootWorld.x * .0213 + 1.3) * sin(plantFootWorld.z * .0171 + .4)
+        + .6 * sin(plantFootWorld.x * .0113 + plantFootWorld.z * .0071 + 2.0);
+      float farCard = step(150.0, length(cameraPosition - plantFootWorld));
+      crownSize *= 1.0 - step(.52, glade) * step(cardB, .9) * farCard;
       float cardX = transformed.x * (1.0 + (cardC - .5) * .5 * sign(transformed.x + .0001))
         + (cardA - .5) * .32 * max(transformed.y, 0.0) * max(transformed.y, 0.0);
       vec4 plantWorld = vec4(mix(plantFootWorld,plantCentreWorld,high) + plantRight * cardX * scale.x * crownSize.x
@@ -1217,7 +1223,7 @@ export class ReplicaNaturalFoliage {
     mesh.setMatrixAt(index,transform);
     const vigor=.84+.28*(plant.seed%997)/997;
     // Pass 27: wider vigour and hue spread (yellow-green through blue-green) so canopies stop reading as one colour.
-    const hue=((plant.seed*7919)%1013)/1013-.5, wide=.80+.40*(plant.seed%997)/997;
+    const hue=((plant.seed*7919)%1013)/1013-.5, wide=.86+.38*(plant.seed%997)/997;
     tint.setRGB(wide*(.91+.19*(plant.seed%761)/761+.17*hue),wide*(.97+.075*(plant.seed%479)/479+.04*hue),wide*(.91-.14*hue));
     mesh.setColorAt(index,tint);
     const profiles = mesh.geometry.getAttribute('plantSpecies') as InstancedBufferAttribute|undefined;

@@ -170,10 +170,11 @@ try{
       assert.deepEqual(bakedArtwork,expected,`${pass} ${view.name} mounted every indexed bake for its resident tiles`);
     }
     // Clear-lane rule (identical for both builds): a street frame is accepted when no moving ground
-    // vehicle is within 40 m inside the +-45 degree view cone or within 9 m of the eye. Positions are
-    // sampled 350 ms apart; up to 40 samples (about 20 s) are tried, otherwise the last frame is kept
-    // and recorded as laneClear:false.
-    let laneAttempts=0,laneClear=null;
+    // vehicle is within 40 m inside the +-45 degree view cone or within 9 m of the eye, and at least one
+    // active civilian walks inside the +-50 degree cone within 45 m (so occupancy is comparable on both
+    // builds). Positions are sampled 350 ms apart; up to 40 samples (about 35 s) are tried, otherwise the
+    // last frame is kept and recorded as laneClear:false / pedVisible:false.
+    let laneAttempts=0,laneClear=null,pedVisible=null;
     if(view.name.startsWith('street-')&&!stageWalker){
       for(;laneAttempts<40;laneAttempts++){
         laneClear=await page.evaluate(async ({eye,aim})=>{
@@ -185,11 +186,19 @@ try{
             if(!before||Math.hypot(x-before[0],z-before[1])<.12)continue;
             const d=Math.hypot(x-eye[0],z-eye[2]);
             let off=Math.atan2(x-eye[0],z-eye[2])-yaw;off=Math.atan2(Math.sin(off),Math.cos(off));
-            if(d<9||d<40&&Math.abs(off)<Math.PI/4)return false;
+            if(d<9||d<40&&Math.abs(off)<Math.PI/4)return {lane:false,people:false};
           }
-          return true;
+          const people=window.__game.peds().some(({x,z,active,cop})=>{
+            if(!active||cop)return false;
+            const d=Math.hypot(x-eye[0],z-eye[2]);
+            let off=Math.atan2(x-eye[0],z-eye[2])-yaw;off=Math.atan2(Math.sin(off),Math.cos(off));
+            return d>3&&d<45&&Math.abs(off)<Math.PI*50/180;
+          });
+          return {lane:true,people};
         },view);
-        if(laneClear)break;
+        // Prefer a clear lane with a civilian in view; after 20 samples accept any clear lane.
+        pedVisible=laneClear.people;laneClear=laneClear.lane;
+        if(laneClear&&(pedVisible||laneAttempts>=20))break;
         await page.waitForTimeout(500);
       }
     }
@@ -215,7 +224,7 @@ try{
     results.set(view.name,{...view,file:name,draws:current.draws,triangles:current.triangles,
       captureSimulationSeconds:current.simulationSeconds,
       software:current.softwareRenderer,internal:[current.width,current.height],resident:resident.length,
-      laneAttempts,laneClear,residentTiles:resident.map(({id,lod})=>({id,lod})).sort((a,b)=>a.id.localeCompare(b.id)),
+      laneAttempts,laneClear,pedVisible,residentTiles:resident.map(({id,lod})=>({id,lod})).sort((a,b)=>a.id.localeCompare(b.id)),
       ...(groundDetailTiles===undefined?{}:{groundDetailTiles}),bakedArtwork,actors,aircraft,probe,stagedWalker});
     await writeFile(metadata,JSON.stringify(cameras.flatMap(({name})=>results.has(name)?[results.get(name)]:[]),null,2)+'\n');
     console.log(pass,view.name,`${current.draws} draws, ${current.triangles} triangles, ${resident.length} tiles`);
