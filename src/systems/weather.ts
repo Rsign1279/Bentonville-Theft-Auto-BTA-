@@ -482,7 +482,10 @@ const goldenCloud = new THREE.Color('#ffc39a');
 const stormCloudBase = new THREE.Color('#647285');
 const replicaZenith = new THREE.Color('#2b609e');
 const replicaHorizon = new THREE.Color('#cbdce9');
-const replicaSkylight = new THREE.Color('#dbe6ef');
+const replicaSkylight = new THREE.Color('#d3e3f1');
+// Pass 43: golden-white late-summer Ozark sun and cool azure aerial perspective.
+const replicaSunWarm = new THREE.Color('#fff1d2');
+const replicaAerialBlue = new THREE.Color('#b9d3ea');
 
 export class Weather {
   hour = 16.15;
@@ -684,6 +687,7 @@ export class Weather {
       this.fog.color.copy(this.sky.uniforms.lower.value).lerp(this.sky.uniforms.distant.value, .55 + this.night * .10);
       this.fog.color.lerp(this.radiance.horizon, .33 - .22 * this.night);
     }
+    if (loft > 0) this.fog.color.lerp(replicaAerialBlue, .16 * loft * this.daylight * (1 - this.airCover));
     this.sky.uniforms.aerialLoft.value = loft;
     // Pass 36: the sun/sky contrast boost (.765 vs the street-level .80 fill) applies only at aerial camera height.
     if (this.replicaTier < 2 && loft !== this.hemiLoft) {
@@ -785,12 +789,14 @@ export class Weather {
     this.tint(this.hemi.color, dome);
     this.tint(this.hemi.groundColor, ground);
     if (detailed) this.hemi.color.lerp(replicaSkylight, this.daylight * .71);
+    else if (this.replica) this.hemi.color.lerp(replicaSkylight, this.daylight * .34 * (1 - this.airCover));
     this.hemi.intensity = this.replica
       ? (detailed ? .66 : .80) - this.night * (detailed ? .28 : .36) + this.airCover * .48
       : 1.00 + this.night * .30 + this.airCover * .25;
     if (this.replica && !detailed) this.hemi.intensity -= this.hemiLoft * .035;
     this.tint(this.sun.color, direct);
     if (glow > 0) this.sun.color.lerp(goldenSun, glow * .42);
+    if (this.replica) this.sun.color.lerp(replicaSunWarm, (detailed ? .22 : .18) * this.daylight * (1 - this.airCover) * (1 - this.golden));
     const horizonFade = smooth(Math.abs(altitude + .16), .012, .14);
     let solarEnergy = (3.60 - this.night * 3.15) * horizonFade;
     if (this.replica) {

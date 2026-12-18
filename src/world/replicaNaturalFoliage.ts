@@ -628,7 +628,9 @@ function plantShader(time: {value: number}, kind: 'detail' | 'crossed' | 'impost
           ${toneVariety ? '' : 'diffuseColor.rgb *= groveDark * mix(vec3(1.0), vec3(.93,.98,.95), 1.0 - groveDark) * mix(.94, 1.0, compactShade);'}
           // Dark, cool lower crown and bright sunlit top give the canopy shadow depth.
           diffuseColor.rgb *= mix(${toneVariety ? '.72, 1.04' : '.76, 1.06'}, compactShade) * mix(${toneVariety ? 'vec3(.9,.98,.93)' : 'vec3(.88,.97,.92)'}, vec3(1.0), compactShade);
-          ${toneVariety ? 'diffuseColor.rgb *= mix(vec3(1.03,1.06,1.02), vec3(1.06,1.05,.95), smoothstep(.5,1.0,compactVar)) * (.95 + .12 * compactVar);\n          diffuseColor.rgb *= vec3(.88,.96,.94);' : ''}`);
+          ${toneVariety ? 'diffuseColor.rgb *= mix(vec3(1.03,1.06,1.02), vec3(1.06,1.05,.95), smoothstep(.5,1.0,compactVar)) * (.95 + .12 * compactVar);\n          diffuseColor.rgb *= vec3(.88,.96,.94);' : ''}
+          // Pass 43: warm sunlit crown tops vs cool deep-olive shaded undersides.
+          diffuseColor.rgb *= mix(vec3(.93,.99,.96), vec3(1.05,1.02,.92), smoothstep(.35,.95,compactShade));`);
     }
     if (hasNormal) {
       shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
@@ -738,7 +740,7 @@ function newPool(scene: Group, geometry: BufferGeometry, atlas: Texture, capacit
   if(openAtlas)material.addEventListener('dispose',()=>openAtlas.dispose());
   const bind = plantShader(time, kind, rich, Boolean(bark), spreadCrown, openAtlas, streetPruning, modeled);
   material.onBeforeCompile = bind;
-  const programKey = () => `replica-woodland-${kind}-${rich}-${Boolean(bark)}-${spreadCrown}-${Boolean(openAtlas)}${streetPruning?':walk-clearance':''}${modeled?':leaf-geometry':''}`;
+  const programKey = () => `replica-woodland-${kind}-${rich}-${Boolean(bark)}-${spreadCrown}-${Boolean(openAtlas)}:p43${streetPruning?':walk-clearance':''}${modeled?':leaf-geometry':''}`;
   material.customProgramCacheKey = programKey;
   const mesh = new WoodlandPool(geometry, material, capacity);
   mesh.name = modeled ? 'Replica trees modeled crown' : `Replica trees ${kind}`;
@@ -1300,7 +1302,7 @@ export class ReplicaNaturalFoliage {
     const vigor=.78+.25*(plant.seed%997)/997;
     // Pass 27: a hue spread (yellow-green through blue-green) at the original brightness range, so canopies stop reading as one colour.
     const hue=((plant.seed*7919)%1013)/1013-.5;
-    tint.setRGB(vigor*(.88+.12*(plant.seed%761)/761+.07*hue),vigor*(.96+.06*(plant.seed%479)/479+.02*hue),vigor*(.93-.07*hue));
+    tint.setRGB(vigor*(.88+.12*(plant.seed%761)/761+.10*hue),vigor*(.96+.06*(plant.seed%479)/479+.02*hue),vigor*(.93-.10*hue));
     mesh.setColorAt(index,tint);
     const profiles = mesh.geometry.getAttribute('plantSpecies') as InstancedBufferAttribute|undefined;
     profiles?.setX(index,species+(plant.grove===false?0:.25));

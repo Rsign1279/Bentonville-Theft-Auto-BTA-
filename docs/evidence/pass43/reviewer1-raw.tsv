@@ -1,0 +1,39 @@
+set	camera	image	geometry	materials	landscape	lighting	occupancy	total	note
+std	aerial-crystal	A	11	10	11	10	4	46	dense uniform trees, hides terrain
+std	aerial-crystal	B	11	10	13	10	4	48	more open meadow, varied trees
+std	aerial-eighth	A	12	10	10	10	6	48	sparse trees, flat patchy ground
+std	aerial-eighth	B	12	10	12	10	6	50	more trees, richer ground variation
+std	aerial-neighborhood	A	12	10	11	10	7	50	houses fine, sparse tree clumps
+std	aerial-neighborhood	B	12	10	13	10	7	52	denser varied trees, better canopy
+std	aerial-square	A	13	11	11	10	7	52	dark teal roofs, sparse trees
+std	aerial-square	B	13	12	13	11	7	56	natural roof colors, lush trees
+std	aerial-xna	A	11	10	13	11	5	50	farmland ok, plain barns
+std	aerial-xna	B	12	11	14	11	5	53	better runway markings, field blending
+std	street-crystal	A	12	11	12	12	6	53	sparse planting, yellow-dress figure
+std	street-crystal	B	12	11	14	12	6	55	flowers richer, rocks better
+std	street-eighth	A	11	12	12	13	12	60	flat paving, buildings dark
+std	street-eighth	B	11	13	12	13	11	60	better paver texture, fewer people
+std	street-museum	A	15	13	12	13	13	66	people and car, low-poly tree
+std	street-museum	B	15	13	12	13	8	61	storefront same, no people
+std	street-neighborhood	A	14	13	15	14	9	65	roofs bland, empty street
+std	street-neighborhood	B	14	14	16	14	11	69	richer trees, pedestrian, garage doors
+std	street-residential-driveway	A	14	14	13	14	10	65	blue house, pedestrian with backpack
+std	street-residential-driveway	B	14	14	13	14	10	65	beige house, trash bin, pedestrian
+std	street-square	A	14	13	11	14	9	61	empty shop window, car moving
+std	street-square	B	14	14	11	14	9	62	awnings and books detail richer
+std	street-storefront-row	A	15	14	9	14	12	64	pedestrian, window contents sparse
+std	street-storefront-row	B	15	14	9	14	12	64	lit windows contents, pedestrian
+stg	crystal	A	12	12	15	13	8	60	pink flowers, pedestrian
+stg	crystal	B	12	12	13	13	8	58	sparser plants, pedestrian
+stg	driveway	A	14	14	13	14	9	64	blue house, pedestrian
+stg	driveway	B	14	14	13	14	9	64	beige house, pedestrian
+stg	eighth	A	11	12	12	13	8	56	flat paving, dark buildings
+stg	eighth	B	11	13	12	13	8	57	better paver texture, orange shops
+stg	museum	A	15	13	12	13	14	67	truck and pedestrian, busy
+stg	museum	B	15	13	12	13	14	67	truck and pedestrian, tree variant
+stg	neighborhood	A	14	13	15	14	8	64	tree thinner, one far pedestrian
+stg	neighborhood	B	14	14	16	14	8	66	richer foliage, far pedestrian
+stg	square	A	14	13	11	14	10	62	striped awning, books, pedestrian
+stg	square	B	14	13	11	14	10	62	dull awning, books, pedestrian
+stg	storefront-row	A	15	14	9	14	11	63	pedestrian, plain awnings
+stg	storefront-row	B	15	14	9	14	11	63	yellow awnings, lit windows, pedestrian

@@ -1,0 +1,39 @@
+set	camera	image	geometry	materials	landscape	lighting	occupancy	total	note
+std	aerial-crystal	A	11	11	12	11	8	53	Dense trees, curved roofs, little life
+std	aerial-crystal	B	12	12	13	11	8	56	Clearer terrain, more varied trees
+std	aerial-eighth	A	12	11	12	11	9	55	Dense trees, flat lots, blocky
+std	aerial-eighth	B	13	12	13	12	9	59	More detailed buildings, better trees
+std	aerial-neighborhood	A	12	11	12	11	8	54	Houses ok, sparse cars
+std	aerial-neighborhood	B	13	12	13	12	8	58	Richer houses and lots
+std	aerial-square	A	13	11	11	11	11	57	Dense downtown, dark roofs, cars
+std	aerial-square	B	14	12	13	12	11	62	Varied roof colors, better surroundings
+std	aerial-xna	A	11	11	14	12	9	57	Fields, airport, simple buildings
+std	aerial-xna	B	11	12	14	12	9	58	Slightly richer fields and farm
+std	street-crystal	A	13	11	13	12	11	60	Pink-dressed pedestrian, flowers, plain materials
+std	street-crystal	B	13	12	12	12	10	59	Pedestrian, grass blades, faceted rocks
+std	street-eighth	A	12	11	13	14	14	64	Pedestrians, bench, tile plaza
+std	street-eighth	B	13	12	13	14	14	66	Better buildings, pedestrians, cooler tones
+std	street-museum	A	14	12	11	13	11	61	Storefront detailed, car, one tiny person
+std	street-museum	B	14	12	11	13	13	63	Two pedestrians, similar scene
+std	street-neighborhood	A	14	13	15	14	11	67	Nice street, cars, no person
+std	street-neighborhood	B	14	14	15	14	13	70	Same plus pedestrian, richer foliage
+std	street-residential-driveway	A	14	13	13	14	12	66	Houses decent, pedestrian, car
+std	street-residential-driveway	B	14	13	13	14	12	66	Similar, pink pedestrian, trash bin
+std	street-square	A	14	13	12	14	12	65	Empty storefront, cars, lamp
+std	street-square	B	14	14	12	14	12	66	Books in window, striped awning
+std	street-storefront-row	A	14	14	12	14	12	66	Row facade, pedestrian, cars
+std	street-storefront-row	B	14	14	12	14	13	67	Awning colors, pedestrian with backpack
+stg	crystal	A	13	12	13	13	10	61	Single pedestrian, flowers, nice rocks
+stg	crystal	B	13	12	12	13	10	60	Pedestrian, plainer grass tufts
+stg	driveway	A	14	13	13	14	12	66	Blue house, pedestrian, car
+stg	driveway	B	14	13	13	14	12	66	Beige house, pedestrian, car
+stg	eighth	A	13	12	13	14	12	64	Tile plaza, one pedestrian
+stg	eighth	B	13	12	13	14	12	64	Similar, building details sharper
+stg	museum	A	14	12	11	13	14	64	Truck, pedestrian, cars
+stg	museum	B	14	13	11	13	14	65	Truck, pedestrian, richer windows
+stg	neighborhood	A	14	13	15	14	11	67	Distant pedestrian, cars
+stg	neighborhood	B	14	14	15	14	11	68	Richer foliage, distant pedestrian
+stg	square	A	14	13	12	14	12	65	One pedestrian, cars, books
+stg	square	B	14	14	12	14	12	66	Colorful books and awning
+stg	storefront-row	A	14	14	12	14	12	66	Pedestrian ahead, cars
+stg	storefront-row	B	14	14	12	14	12	66	Awning, pedestrian ahead

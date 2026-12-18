@@ -240,7 +240,7 @@ test('explicit software Ultra keeps one rooftop equipment batch and adds packed 
   assert.equal(roof.material.normalMap.image.width,256);
   assert.equal(roof.material.roughnessMap.image.width,256);
   assert.equal(roof.material.map.image.width,256);
-  assert.ok(roof.material.customProgramCacheKey().includes('replica-exterior-p5'));
+  assert.ok(roof.material.customProgramCacheKey().includes('replica-exterior-p6'));
 });
 
 test('switching software Ultra on and off reuses the rooftop geometry and keeps the original texture handles',()=>{
