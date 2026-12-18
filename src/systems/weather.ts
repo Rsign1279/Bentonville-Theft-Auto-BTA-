@@ -147,7 +147,7 @@ export function replicaAtmosphere(reach: number, clearance: number, cloud: numbe
   const loft = airborne ? smooth(clearance, 12, 240) : 0;
   if (!airborne) return {near: 185 - 116 * humidity, far: 1240 - 770 * humidity, loft};
   const radius = Math.max(420, reach);
-  return {near: radius * (.26 + .12 * loft - .17 * humidity),
+  return {near: radius * (.22 + .12 * loft - .17 * humidity),
     far: radius * (.97 - .25 * humidity), loft};
 }
 
@@ -495,6 +495,7 @@ export class Weather {
   private regionalBlend = 0;
   private fixtureWeather = false;
   private airCover = 0;
+  private hemiLoft = 0;
   private rainRate = 0;
   private roadMoistureEnabled = false;
   private readonly pavementAt = (x: number, z: number) => this.regional.sample(x, z).pavement;
@@ -684,6 +685,11 @@ export class Weather {
       this.fog.color.lerp(this.radiance.horizon, .33 - .22 * this.night);
     }
     this.sky.uniforms.aerialLoft.value = loft;
+    // Pass 36: the sun/sky contrast boost (.765 vs the street-level .80 fill) applies only at aerial camera height.
+    if (this.replicaTier < 2 && loft !== this.hemiLoft) {
+      this.hemi.intensity += (this.hemiLoft - loft) * .035;
+      this.hemiLoft = loft;
+    }
     this.sky.uniforms.aerialHaze.value.copy(this.fog.color);
     if (this.shortSunMap && this.replicaTier >= 2) {
       // A small orthographic shadow map still covers visible rooftops on a
@@ -782,6 +788,7 @@ export class Weather {
     this.hemi.intensity = this.replica
       ? (detailed ? .66 : .80) - this.night * (detailed ? .28 : .36) + this.airCover * .48
       : 1.00 + this.night * .30 + this.airCover * .25;
+    if (this.replica && !detailed) this.hemi.intensity -= this.hemiLoft * .035;
     this.tint(this.sun.color, direct);
     if (glow > 0) this.sun.color.lerp(goldenSun, glow * .42);
     const horizonFade = smooth(Math.abs(altitude + .16), .012, .14);

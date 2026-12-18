@@ -1,0 +1,22 @@
+runtime	check	attempt	exit_status	elapsed_seconds	scope
+9affabc	parity-a	1	0	15	17 checks
+9affabc	parity-b	1	1	118	Failed at "stolen car drives (speed 0.0, odometer 1.0)" on a box with load average about 11 (average frame 281 ms)
+9affabc	parity-b	2	0	-	48 checks (unchanged verifier, rerun)
+9affabc	parity-s	1	0	10	8 checks
+9affabc	theft	1	0	73	35 checks: both approach sides, break-ins, model and paint, apron flights, two-browser contested ownership
+9affabc	baked-artwork	1	0	54	6 checks: collision, floor support and door access across High, Low, High
+9affabc	spawn	1	0	147	57 checks across 30 cases
+9affabc	detour-opening	1	0	45	16 checks
+9affabc	detour-solo	1	0	48	17 checks
+9affabc	default	1	0	32	4 checks
+9affabc	interiors	1	0	30	both high schools and the Community Center pool
+9affabc	parked-input	1	0	7	pass
+9affabc	water	1	0	18	pass
+9affabc	street-input	1	0	5	pass
+9affabc	realism-play	1	1	50	Flying-car landing assertion (carLanded) failed under load
+9affabc	realism-play	2	0	-	pass (unchanged verifier, rerun)
+9affabc	realism-play	3	0	-	pass (unchanged verifier, second rerun)
+9affabc	replica-online	1	0	18	8 checks
+9affabc	replica-lobby-ui	1	0	39	6 checks
+9affabc	ambient	1	0	19	15 checks
+9affabc	coop	1	0	25	10 checks

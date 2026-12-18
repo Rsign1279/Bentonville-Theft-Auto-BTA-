@@ -1,0 +1,19 @@
+PASS bare URL new game starts in the replica (verified replica package staged)
+PASS replica tiles streamed over the network (4 tile files)
+PASS new replica game reaches the playing screen
+PASS radar canvas is drawn in the replica (118 distinct colours)
+PASS HUD shows district "Bentonville replica", map key and phone shortcut
+PASS U opens the field phone in the replica
+PASS phone Contacts lists 4 contacts (MV, TR, JC, RM)
+PASS a contact opens with Call/Messages actions
+PASS closing the phone resumes play
+PASS pedestrians are present near the spawn on the bare build (3 then 3)
+.... ambient near spawn: peds 3->3, cars 1->0, ped movers 3
+PASS an AudioContext exists (running)
+PASS radio HUD (station label and previous/next controls) is in the replica HUD
+PASS the replica game wrote its own save slot (ozark-after-hours.slot.1.replica.bta6-1c53c2cf925054341eb0)
+PASS no original-map slot was written by the replica game
+PASS saved pose and cash match the game (406.5, -690.3, $225)
+PASS reload plus Continue restores the replica save (406.5, -692.5, $225)
+PASS stage A: no uncaught page errors
+17 checks passed
