@@ -1,0 +1,23 @@
+runtime	check	attempt	exit_status	elapsed_seconds	scope
+4bf9b6c	parity-a	1	0	25	17 checks, including default replica, saved pose and cash
+4bf9b6c	parity-b	1	0	371	48 checks via keyboard and verification hooks
+4bf9b6c	parity-s	1	0	28	8 checks for profiles, earned tickets and the disabled payment stub
+4bf9b6c	theft	1	0	83	31 checks, including both approach sides, break-in options, saved model and paint, and both apron flights
+4bf9b6c	baked-artwork	1	0	95	6 checks, including collision, floor support and door access across High → Low → High
+4bf9b6c	detour-opening	1	0	107	15 checks
+4bf9b6c	spawn	1	0	249	57 checks across 30 cases, including host and invited guest saves
+4bf9b6c	coop	1	0	43	10 checks with two browsers
+4bf9b6c	theft-race	1	0	32	4 checks with two browsers contesting the same parked source
+4bf9b6c	replica-online	1	0	38	8 checks
+4bf9b6c	replica-lobby-ui	1	0	63	6 checks across two browsers
+4bf9b6c	ambient	1	0	38	14 checks, including traffic and pedestrian puppets and wanted clear
+4bf9b6c	detour-solo	1	1	85	Campaign gameplay passed. Rain fixture recorded 47 draws versus 46 in the matched baseline.
+4bf9b6c	default	1	0	52	4 checks, including default replica and archive-free fallback
+4bf9b6c	interiors	1	0	31	Both high schools and the Community Center pool
+4bf9b6c	parked-input	1	0	13	Real vehicle entry input verifies the selected car
+4bf9b6c	water	1	0	17	Lake entry, swimming, diving, ascent and dry exit
+4bf9b6c	street-input	1	0	10	Replica street activity checked with real input
+4bf9b6c	realism-play	1	0	43	Two separate wallet areas, shop and blaster pickups, steer and land a plane and flying car
+4bf9b6c	original-online	1	0	196	71 checks with two browsers on the original map
+4bf9b6c	detour-solo	2	1	84	Campaign gameplay passed. Rain fixture recorded 47 draws versus 45 in the matched baseline.
+4bf9b6c	detour-solo	3	0	87	17 checks on the unchanged solo campaign verifier

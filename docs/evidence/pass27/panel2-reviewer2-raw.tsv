@@ -1,0 +1,39 @@
+set	camera	image	geometry	materials	landscape	lighting	occupancy	total	note
+std	aerial-crystal	A	12	11	11	11	4	49	dense trees, flat terrain
+std	aerial-crystal	B	12	12	12	12	4	52	more natural terrain
+std	aerial-eighth	A	12	11	12	12	8	55	sparse trees, bland lots
+std	aerial-eighth	B	13	12	13	12	8	58	richer buildings and trees
+std	aerial-neighborhood	A	12	11	13	12	8	56	uniform lawns, few cars
+std	aerial-neighborhood	B	13	12	13	12	8	58	more cars and detail
+std	aerial-square	A	13	11	12	12	9	57	flat roofs, plain
+std	aerial-square	B	14	12	13	12	9	60	varied facades, richer
+std	aerial-xna	A	12	10	13	12	6	53	blurry fields, simple airport
+std	aerial-xna	B	12	11	14	13	6	56	better grass and apron
+std	street-crystal	A	13	12	13	13	9	60	plain plants, pedestrians
+std	street-crystal	B	13	12	15	13	10	63	flowers, richer planting
+std	street-eighth	A	12	11	13	13	8	57	pixelated pavers, plain
+std	street-eighth	B	13	12	13	13	8	59	better paving, brick building
+std	street-museum	A	14	12	13	13	13	65	people chatting, detailed facade
+std	street-museum	B	14	12	13	13	9	61	car, fewer people
+std	street-neighborhood	A	14	13	15	14	10	66	solid street, sparse life
+std	street-neighborhood	B	14	14	15	14	11	68	better foliage, pedestrian
+std	street-residential-driveway	A	14	13	14	13	8	62	no pedestrian, plain houses
+std	street-residential-driveway	B	15	13	14	14	10	66	pedestrian, better house variety
+std	street-square	A	13	12	13	13	9	60	sparse shelves, stylized
+std	street-square	B	14	13	13	13	8	61	fuller shelves, better windows
+std	street-storefront-row	A	13	13	11	12	10	59	silhouette pedestrian
+std	street-storefront-row	B	14	13	11	13	10	61	lit pedestrian, stocked windows
+stg	crystal	A	13	12	15	13	10	63	flowers, pedestrian
+stg	crystal	B	13	12	13	13	10	61	sparse planting
+stg	driveway	A	15	13	14	14	10	66	pedestrian, good houses
+stg	driveway	B	14	13	14	13	10	64	duller houses
+stg	eighth	A	13	12	13	13	9	60	flat pavers
+stg	eighth	B	14	13	13	13	9	62	better paving
+stg	museum	A	14	12	13	13	13	65	people, cars, detailed
+stg	museum	B	14	13	13	13	13	66	slightly richer buildings
+stg	neighborhood	A	14	13	15	14	10	66	pedestrian distant
+stg	neighborhood	B	14	14	15	14	11	68	better house variety
+stg	square	A	13	12	13	13	9	60	sparse shelves
+stg	square	B	14	13	13	13	9	62	stocked shelves, better buildings
+stg	storefront-row	A	13	13	11	12	11	60	plain pedestrian, bare windows
+stg	storefront-row	B	14	13	11	13	11	62	stocked windows, better light

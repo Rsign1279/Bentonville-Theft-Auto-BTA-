@@ -1,0 +1,34 @@
+realism-play rerun1 exit 1
+parity-b rerun1 exit 0
+realism-play MAIN exit 0 load 11.62
+realism-play cand rerun2 exit 0 load 12.16
+realism-play cand rerun3 exit 0 load 11.23
+realism-play cand rerun4 exit 1 load 11.13
+realism-play cand rerun5 exit 1 load 9.82
+realism-play MAIN run2 exit 0 load 10.29
+realism-play MAIN run3 exit 0 load 10.57
+realism-play ALT(no land-cover noise) run1 exit 0 load 10.80
+realism-play ALT(no land-cover noise) run2 exit 0 load 10.78
+realism-play ALT(no land-cover noise) run3 exit 0 load 10.49
+realism-play ALT(no land-cover noise) run4 exit 0 load 11.70
+realism-play ALT(no land-cover noise) run5 exit 1 load 11.53
+realism-play cand rerun6 exit 0 load 12.34
+realism-play ALT run6 exit 0 load 11.67
+realism-play cand rerun7 exit 0 load 10.95
+realism-play ALT run7 exit 0 load 11.92
+realism-play cand rerun8 exit 0 load 11.23
+realism-play ALT run8 exit 0 load 11.66
+realism-play cand rerun9 exit 0 load 11.40
+realism-play ALT run9 exit 1 load 11.80
+realism-play cand rerun10 exit 1 load 12.39
+realism-play ALT run10 exit 1 load 11.84
+realism-play cand rerun11 exit 1 load 10.82
+realism-play ALT run11 exit 0 load 10.93
+realism-play MAIN run4 exit 1 load 8.88
+realism-play MAIN run5 exit 1 load 10.11
+realism-play MAIN run6 exit 1 load 11.74
+realism-play MAIN run7 exit 0 load 12.55
+realism-play MAIN run8 exit 0 load 11.72
+realism-play MAIN run9 exit 1 load 11.88
+realism-play MAIN run10 exit 0 load 12.13
+realism-play MAIN run11 exit 0 load 10.94

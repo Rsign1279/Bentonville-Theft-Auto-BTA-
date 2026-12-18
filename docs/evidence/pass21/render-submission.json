@@ -1,0 +1,550 @@
+{
+  "baseline-first": {
+    "baseline": {
+      "settings": {
+        "before": {
+          "attributes": {
+            "alpha": true,
+            "antialias": false,
+            "depth": true,
+            "desynchronized": false,
+            "failIfMajorPerformanceCaveat": false,
+            "powerPreference": "high-performance",
+            "premultipliedAlpha": true,
+            "preserveDrawingBuffer": false,
+            "stencil": false,
+            "xrCompatible": false
+          },
+          "buffer": [
+            384,
+            216
+          ],
+          "canvas": [
+            384,
+            216
+          ],
+          "css": [
+            960,
+            540
+          ],
+          "frames": 138,
+          "draws": 55,
+          "triangles": 36224,
+          "reachableTextures": 53,
+          "estimatedTextureBytes": 21550001,
+          "renderTiming": {
+            "frames": 133,
+            "prepareMs": 2.5855555554231007,
+            "submitMs": 3.5311111107468607,
+            "gpuMs": null,
+            "gpuSamples": 0,
+            "shadowPasses": 0
+          }
+        },
+        "after": {
+          "attributes": {
+            "alpha": true,
+            "antialias": false,
+            "depth": true,
+            "desynchronized": false,
+            "failIfMajorPerformanceCaveat": false,
+            "powerPreference": "high-performance",
+            "premultipliedAlpha": true,
+            "preserveDrawingBuffer": false,
+            "stencil": false,
+            "xrCompatible": false
+          },
+          "buffer": [
+            384,
+            216
+          ],
+          "canvas": [
+            384,
+            216
+          ],
+          "css": [
+            960,
+            540
+          ],
+          "frames": 210,
+          "draws": 48,
+          "triangles": 34175,
+          "reachableTextures": 53,
+          "estimatedTextureBytes": 21550001,
+          "renderTiming": {
+            "frames": 205,
+            "prepareMs": 2.9577777781420282,
+            "submitMs": 3.151111110051473,
+            "gpuMs": null,
+            "gpuSamples": 0,
+            "shadowPasses": 0
+          }
+        }
+      },
+      "lodBefore": {
+        "streaming": 0,
+        "resident": [
+          {
+            "id": "0_-1",
+            "lod": "near",
+            "colliders": 6
+          },
+          {
+            "id": "-1_-1",
+            "lod": "far",
+            "colliders": 0
+          }
+        ]
+      },
+      "lodAfter": {
+        "streaming": 0,
+        "resident": [
+          {
+            "id": "0_-1",
+            "lod": "near",
+            "colliders": 6
+          },
+          {
+            "id": "-1_-1",
+            "lod": "far",
+            "colliders": 0
+          }
+        ]
+      },
+      "totalTrianglesPerInterval": 35002.07462686569,
+      "roofAndOrthoTrianglesPerInterval": {
+        "Ortho 391168 E 4025344 N": 658.44776119403,
+        "roof_white": 11334.462686567167,
+        "Ortho 390144 E 4025344 N": 2048.0000000000023
+      },
+      "drawCallsPerInterval": 50.73134328358209,
+      "presentationTargets": [
+        "0"
+      ],
+      "resourceCalls": {
+        "bufferSubData": 982,
+        "bufferSubDataBytes": 831046,
+        "instanceMatrixBytes": 143488,
+        "bufferData": 18,
+        "bufferDataBytes": 25780
+      },
+      "frameCount": 67,
+      "noRichAssetRequests": [],
+      "timing": {
+        "averageMs": 69.39999999999999,
+        "p95Ms": 133.20000000000073,
+        "maxMs": 333.2999999999993
+      }
+    },
+    "replica": {
+      "settings": {
+        "before": {
+          "attributes": {
+            "alpha": true,
+            "antialias": false,
+            "depth": true,
+            "desynchronized": false,
+            "failIfMajorPerformanceCaveat": false,
+            "powerPreference": "high-performance",
+            "premultipliedAlpha": true,
+            "preserveDrawingBuffer": false,
+            "stencil": false,
+            "xrCompatible": false
+          },
+          "buffer": [
+            384,
+            216
+          ],
+          "canvas": [
+            384,
+            216
+          ],
+          "css": [
+            960,
+            540
+          ],
+          "frames": 136,
+          "draws": 55,
+          "triangles": 34242,
+          "reachableTextures": 53,
+          "estimatedTextureBytes": 21550001,
+          "renderTiming": {
+            "frames": 131,
+            "prepareMs": 3.0677777777115502,
+            "submitMs": 8.48333333366447,
+            "gpuMs": null,
+            "gpuSamples": 0,
+            "shadowPasses": 0
+          }
+        },
+        "after": {
+          "attributes": {
+            "alpha": true,
+            "antialias": false,
+            "depth": true,
+            "desynchronized": false,
+            "failIfMajorPerformanceCaveat": false,
+            "powerPreference": "high-performance",
+            "premultipliedAlpha": true,
+            "preserveDrawingBuffer": false,
+            "stencil": false,
+            "xrCompatible": false
+          },
+          "buffer": [
+            384,
+            216
+          ],
+          "canvas": [
+            384,
+            216
+          ],
+          "css": [
+            960,
+            540
+          ],
+          "frames": 200,
+          "draws": 50,
+          "triangles": 31889,
+          "reachableTextures": 53,
+          "estimatedTextureBytes": 21550001,
+          "renderTiming": {
+            "frames": 195,
+            "prepareMs": 3.004444443517261,
+            "submitMs": 7.227777777612209,
+            "gpuMs": null,
+            "gpuSamples": 0,
+            "shadowPasses": 0
+          }
+        }
+      },
+      "lodBefore": {
+        "streaming": 0,
+        "resident": [
+          {
+            "id": "0_-1",
+            "lod": "near",
+            "colliders": 6
+          },
+          {
+            "id": "-1_-1",
+            "lod": "far",
+            "colliders": 0
+          }
+        ]
+      },
+      "lodAfter": {
+        "streaming": 0,
+        "resident": [
+          {
+            "id": "0_-1",
+            "lod": "near",
+            "colliders": 6
+          },
+          {
+            "id": "-1_-1",
+            "lod": "far",
+            "colliders": 0
+          }
+        ]
+      },
+      "totalTrianglesPerInterval": 32883.77966101694,
+      "roofAndOrthoTrianglesPerInterval": {
+        "Ortho 391168 E 4025344 N": 654.1694915254233,
+        "roof_white": 11333.237288135588,
+        "Ortho 390144 E 4025344 N": 60.64406779661018
+      },
+      "drawCallsPerInterval": 50.49152542372882,
+      "presentationTargets": [
+        "0"
+      ],
+      "resourceCalls": {
+        "bufferSubData": 897,
+        "bufferSubDataBytes": 753250,
+        "instanceMatrixBytes": 130496,
+        "bufferData": 18,
+        "bufferDataBytes": 25780
+      },
+      "frameCount": 59,
+      "noRichAssetRequests": [],
+      "timing": {
+        "averageMs": 75.13898305084747,
+        "p95Ms": 200,
+        "maxMs": 300
+      }
+    }
+  },
+  "candidate-first": {
+    "baseline": {
+      "settings": {
+        "before": {
+          "attributes": {
+            "alpha": true,
+            "antialias": false,
+            "depth": true,
+            "desynchronized": false,
+            "failIfMajorPerformanceCaveat": false,
+            "powerPreference": "high-performance",
+            "premultipliedAlpha": true,
+            "preserveDrawingBuffer": false,
+            "stencil": false,
+            "xrCompatible": false
+          },
+          "buffer": [
+            384,
+            216
+          ],
+          "canvas": [
+            384,
+            216
+          ],
+          "css": [
+            960,
+            540
+          ],
+          "frames": 133,
+          "draws": 55,
+          "triangles": 36224,
+          "reachableTextures": 53,
+          "estimatedTextureBytes": 21550001,
+          "renderTiming": {
+            "frames": 129,
+            "prepareMs": 1.9822222222884496,
+            "submitMs": 3.328888889650504,
+            "gpuMs": null,
+            "gpuSamples": 0,
+            "shadowPasses": 0
+          }
+        },
+        "after": {
+          "attributes": {
+            "alpha": true,
+            "antialias": false,
+            "depth": true,
+            "desynchronized": false,
+            "failIfMajorPerformanceCaveat": false,
+            "powerPreference": "high-performance",
+            "premultipliedAlpha": true,
+            "preserveDrawingBuffer": false,
+            "stencil": false,
+            "xrCompatible": false
+          },
+          "buffer": [
+            384,
+            216
+          ],
+          "canvas": [
+            384,
+            216
+          ],
+          "css": [
+            960,
+            540
+          ],
+          "frames": 200,
+          "draws": 51,
+          "triangles": 33373,
+          "reachableTextures": 53,
+          "estimatedTextureBytes": 21550001,
+          "renderTiming": {
+            "frames": 196,
+            "prepareMs": 2.1433333322405814,
+            "submitMs": 4.523333334094948,
+            "gpuMs": null,
+            "gpuSamples": 0,
+            "shadowPasses": 0
+          }
+        }
+      },
+      "lodBefore": {
+        "streaming": 0,
+        "resident": [
+          {
+            "id": "0_-1",
+            "lod": "near",
+            "colliders": 6
+          },
+          {
+            "id": "-1_-1",
+            "lod": "far",
+            "colliders": 0
+          }
+        ]
+      },
+      "lodAfter": {
+        "streaming": 0,
+        "resident": [
+          {
+            "id": "0_-1",
+            "lod": "near",
+            "colliders": 6
+          },
+          {
+            "id": "-1_-1",
+            "lod": "far",
+            "colliders": 0
+          }
+        ]
+      },
+      "totalTrianglesPerInterval": 35101.93333333332,
+      "roofAndOrthoTrianglesPerInterval": {
+        "Ortho 391168 E 4025344 N": 662.1666666666666,
+        "roof_white": 11324.183333333334,
+        "Ortho 390144 E 4025344 N": 2048.0000000000027
+      },
+      "drawCallsPerInterval": 50.983333333333334,
+      "presentationTargets": [
+        "0"
+      ],
+      "resourceCalls": {
+        "bufferSubData": 883,
+        "bufferSubDataBytes": 798066,
+        "instanceMatrixBytes": 136704,
+        "bufferData": 24,
+        "bufferDataBytes": 162506
+      },
+      "frameCount": 60,
+      "noRichAssetRequests": [],
+      "timing": {
+        "averageMs": 84.71666666666667,
+        "p95Ms": 283.2000000000007,
+        "maxMs": 466.59999999999854
+      }
+    },
+    "replica": {
+      "settings": {
+        "before": {
+          "attributes": {
+            "alpha": true,
+            "antialias": false,
+            "depth": true,
+            "desynchronized": false,
+            "failIfMajorPerformanceCaveat": false,
+            "powerPreference": "high-performance",
+            "premultipliedAlpha": true,
+            "preserveDrawingBuffer": false,
+            "stencil": false,
+            "xrCompatible": false
+          },
+          "buffer": [
+            384,
+            216
+          ],
+          "canvas": [
+            384,
+            216
+          ],
+          "css": [
+            960,
+            540
+          ],
+          "frames": 147,
+          "draws": 55,
+          "triangles": 34242,
+          "reachableTextures": 53,
+          "estimatedTextureBytes": 21550001,
+          "renderTiming": {
+            "frames": 143,
+            "prepareMs": 2.1222222222222222,
+            "submitMs": 2.2855555549263955,
+            "gpuMs": null,
+            "gpuSamples": 0,
+            "shadowPasses": 0
+          }
+        },
+        "after": {
+          "attributes": {
+            "alpha": true,
+            "antialias": false,
+            "depth": true,
+            "desynchronized": false,
+            "failIfMajorPerformanceCaveat": false,
+            "powerPreference": "high-performance",
+            "premultipliedAlpha": true,
+            "preserveDrawingBuffer": false,
+            "stencil": false,
+            "xrCompatible": false
+          },
+          "buffer": [
+            384,
+            216
+          ],
+          "canvas": [
+            384,
+            216
+          ],
+          "css": [
+            960,
+            540
+          ],
+          "frames": 230,
+          "draws": 48,
+          "triangles": 31984,
+          "reachableTextures": 53,
+          "estimatedTextureBytes": 21550001,
+          "renderTiming": {
+            "frames": 226,
+            "prepareMs": 2.2011111127005685,
+            "submitMs": 3.2488888872994317,
+            "gpuMs": null,
+            "gpuSamples": 0,
+            "shadowPasses": 0
+          }
+        }
+      },
+      "lodBefore": {
+        "streaming": 0,
+        "resident": [
+          {
+            "id": "0_-1",
+            "lod": "near",
+            "colliders": 6
+          },
+          {
+            "id": "-1_-1",
+            "lod": "far",
+            "colliders": 0
+          }
+        ]
+      },
+      "lodAfter": {
+        "streaming": 0,
+        "resident": [
+          {
+            "id": "0_-1",
+            "lod": "near",
+            "colliders": 6
+          },
+          {
+            "id": "-1_-1",
+            "lod": "far",
+            "colliders": 0
+          }
+        ]
+      },
+      "totalTrianglesPerInterval": 33110.42307692309,
+      "roofAndOrthoTrianglesPerInterval": {
+        "Ortho 391168 E 4025344 N": 662.1538461538468,
+        "roof_white": 11333.628205128209,
+        "Ortho 390144 E 4025344 N": 61.74358974358971
+      },
+      "drawCallsPerInterval": 50.91025641025641,
+      "presentationTargets": [
+        "0"
+      ],
+      "resourceCalls": {
+        "bufferSubData": 1075,
+        "bufferSubDataBytes": 906068,
+        "instanceMatrixBytes": 147904,
+        "bufferData": 18,
+        "bufferDataBytes": 25780
+      },
+      "frameCount": 78,
+      "noRichAssetRequests": [],
+      "timing": {
+        "averageMs": 58.544871794871796,
+        "p95Ms": 116.59999999999854,
+        "maxMs": 316.7000000000007
+      }
+    }
+  }
+}
