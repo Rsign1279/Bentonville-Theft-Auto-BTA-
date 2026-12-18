@@ -12,11 +12,12 @@ const goldenAngle = Math.PI * (3 - Math.sqrt(5));
 const neighbors = [[-2,0],[2,0],[0,-2],[0,2],[-4,0],[4,0],[0,-4],[0,4]] as const;
 type Color = readonly [number, number, number];
 const palettes: readonly (readonly [Color, Color, Color])[] = [
-  [[36, 52, 32], [71, 89, 43], [124, 138, 75]],
-  [[31, 49, 29], [64, 91, 44], [122, 144, 71]],
-  [[42, 61, 34], [80, 106, 51], [149, 155, 84]],
-  [[26, 49, 39], [55, 78, 55], [87, 108, 68]],
-  [[33, 50, 35], [63, 89, 53], [112, 125, 70]],
+  // Pass 35: muted Ozark forest/olive/deep-emerald greens, far less lime-yellow at the sunlit tip.
+  [[27, 41, 28], [56, 75, 39], [102, 117, 68]],
+  [[24, 42, 29], [50, 77, 41], [93, 121, 66]],
+  [[34, 50, 30], [68, 90, 45], [120, 128, 72]],
+  [[22, 42, 35], [47, 68, 50], [76, 97, 63]],
+  [[27, 42, 31], [52, 76, 48], [88, 105, 64]],
 ];
 const openPalettes: typeof palettes = [
   [[39,57,35],[76,103,59],[136,153,94]],
@@ -67,10 +68,14 @@ function barkHeight(u: number, v: number) {
 function detailedBarkHeight(u: number, v: number) {
   const warp = Math.sin(tau * v) * .53 + Math.sin(tau * (v * 2 - u)) * .31;
   const drift = .63 * Math.sin(tau * (v * 3 - u * 2)) + Math.sin(tau * (v * 2 + u * 4)) * .49;
-  const seam = Math.max(0, Math.cos(tau * (u * 21 + v * 2) + drift * 2.8) - .66);
-  const split = Math.max(0, Math.cos(tau * (v * 18 - u * 5) - drift * 1.79) - .72);
-  const plates = Math.sin(tau * (u * 7 + v * 3) + warp) * Math.sin(tau * (v * 5 - u * 8) + drift);
-  return barkHeight(u, v) + .068 * plates - seam * (.35 + split * .64) - split * .13;
+  const ridges = Math.cos(tau * (u * 18 + v * 2) + drift * 4.4);
+  const growth = Math.sin(tau * (u * 11 + v * 4) + warp * 2.7);
+  const plates = Math.sin(tau * (u * 7 + v * 3) + warp) * Math.sin(tau * (v * 9 - u * 8) + drift);
+  const split = Math.cos(tau * (v * 27 - u * 5) - drift * 3.3);
+  const seam = Math.max(0, ridges + .29 * plates - .75);
+  const cracks = Math.max(0, split + .20 * growth - .85);
+  return .51 + barkHeight(u + drift * .014, v) * .23 + ridges * .042 + .092 * plates
+    - seam * (.36 + .17 * growth) - cracks * .25 + growth * .045;
 }
 
 function foliageBytes(open = false, scale = 2) {
@@ -124,17 +129,20 @@ function foliageBytes(open = false, scale = 2) {
         const dx = ix - x, dy = iy - y;
         const u = (dx * c + dy * s) / length, v = (-dx * s + dy * c) / width;
         if (Math.abs(u) > 1 || Math.abs(v) > 1.3) continue;
-        const serration = species === 0 ? .78 + .21 * Math.sin((u + 1) * 12)
-          : species === 1 ? .83 + .16 * Math.cos((u + 1) * 15)
-          : open && species === 2 ? .91 - .09 * u : 1;
+        const serration = open
+          ? species === 0 ? .87 + .19 * Math.cos((u + .84 + Math.abs(v) * .11) * 12)
+            : species === 1 ? .86 + .22 * Math.sin((u + 1 + Math.abs(v) * .22) * 7.5)
+              : species === 2 ? .94 - .13 * u : 1.03
+          : species === 0 ? .78 + .21 * Math.sin((u + 1) * 12)
+            : species === 1 ? .83 + .16 * Math.cos((u + 1) * 15) : 1;
         const edge = Math.sqrt(1 - u * u) * serration;
         const alpha = (edge - Math.abs(v)) * width + .64;
         if (alpha <= 0) continue;
         const vein = Math.max(0, 1 - Math.abs(v) * width * 2);
         const grain = ((Math.imul((ix >> 1) + seed, 32593) ^ Math.imul((iy >> 1) + seed, 87133)) & 15) / 128;
         const lamina = open
-          ? (.94 + u*.07 + v*.13 - v*v*.16) * (.94 + grain*.72 + .12*vein
-            + .046*Math.max(0,Math.cos((u+Math.abs(v)*.27)*29)))
+          ? (.94 + u * .04 + v * .09 - v * v * .16) * (.95 + grain * .41 + .13 * vein
+            + .032 * (1 - .35 * Math.abs(v)) * Math.max(0, Math.cos((u + Math.abs(v) * .44) * 25)))
           : (.95 + u*.09 + v*.08 - v*v*.14) * (.95 + grain + .18*vein);
         paint(ix, iy, r * lamina, g * lamina, b * lamina, alpha);
       }
@@ -154,30 +162,30 @@ function foliageBytes(open = false, scale = 2) {
       const previousDraws = legacyBranchCount * (4 + legacyLeafCount * (evergreen ? 5 : 4));
       const twigRng = treeRandom(348163 + species * 3571);
       for (let draw = 0; draw < previousDraws; draw++) rng();
-      // A card shows a group of terminal twigs. Individual leaves use a
-      // few atlas units, so they stay leaf-sized in a full-grown crown.
+      // Each packet has a separate spray of leaf petioles. The packets open
+      // unevenly along the branch, so no straight line of leaf tips remains.
       const twigs = evergreen ? 69 : 63;
       for (let twig = 0; twig < twigs; twig++) {
         const angle = twig * goldenAngle + (twigRng() - .5) * .26;
-        const azimuth = angle + (twigRng() - .5) * 2.10;
+        const azimuth = angle + (twigRng() - .42) * 2.48 + Math.sin(angle * 2 + species) * .61;
         const ring = Math.sqrt((twig + .8) / twigs);
-        const radius = ring * (49 + 12 * twigRng() + 4 * Math.sin(3 * angle));
+        const radius = ring * (48 + 14 * twigRng() + 4 * Math.sin(3 * angle));
         const cx = 64 + Math.cos(angle) * radius, cy = 64 + Math.sin(angle) * radius;
         const dx = Math.cos(azimuth), dy = Math.sin(azimuth);
-        const reach = 5.2 + twigRng() * 9.9, fan = 2.5 + twigRng() * 5.8;
+        const reach = 5.2 + twigRng() * 9.9, fan = 2.8 + twigRng() * 7.7;
         const shade = .26 + twigRng() * .31 + cy / logical * .25;
-        stroke(cx - dx * reach * .72, cy - dy * reach * .72, cx + dx * reach * .67, cy + dy * reach * .67, .36, .10);
+        stroke(cx - dx * reach * .69, cy - dy * reach * .69, cx + dx * reach * .74, cy + dy * reach * .74, .44, .10);
         const count = evergreen ? 44 : 38;
         for (let i = 0; i < count; i++) {
           const t = (Math.floor(i / 2) + twigRng()) * 2 / count;
           const side = i % 2 === 0 ? -1 : 1;
-          const lateral = Math.sin(t * Math.PI) * side * fan * (.31 + .69 * twigRng());
+          const lateral = Math.sin(t * Math.PI) * side * fan * (.22 + .78 * twigRng());
           const along = (t - .54) * reach * 2.1 + (twigRng() - .5) * 3.7;
           const x = cx + dx * along - dy * lateral;
           const y = cy + dy * along + dx * lateral;
-          const length = evergreen ? 1.5 + twigRng() * 2.6 : 1.1 + twigRng() * 2.8;
-          const width = evergreen ? (species === 3 ? .70 : .46) + twigRng() * .61 : length * (broadPetals ? .68 : .57);
-          leaf(x, y, length, width, azimuth + side * (.31 + twigRng() * 1.46), species, shade + (twigRng() - .5) * .38, i + twig * 613);
+          const length = evergreen ? 1.45 + twigRng() * 2.4 : 1.04 + twigRng() * 2.74;
+          const width = evergreen ? (species === 3 ? .72 : .48) + twigRng() * .61 : length * (broadPetals ? .79 : .71);
+          leaf(x, y, length, width, azimuth + side * (.32 + twigRng() * 1.75), species, shade + (twigRng() - .5) * .39, i + twig * 613);
         }
       }
     } else {
@@ -204,13 +212,19 @@ function foliageBytes(open = false, scale = 2) {
     for (const bough of crown) {
       const spray = open ? .13*rng() : 0;
       for (let i = 0; i < 66; i++) {
-        const angle = rng() * tau, reach = Math.sqrt(rng()) * bough.spread;
+        const angle = rng() * tau, reachDraw = Math.sqrt(rng());
         const y = bough.y + (rng() - .49) * bough.depth * 1.8;
+        // Pass 35: three-lobed bough outline plus natural crown gaps (compact atlas only; the open atlas keeps its look).
+        const lobe = open ? 1 : .72 + .5 * Math.max(0, Math.cos(3 * (angle - bough.azimuth) + species * 1.7)) + .18 * Math.sin(5 * angle + bough.y * 9);
+        const reach = reachDraw * bough.spread * lobe;
         const x = bough.x + Math.cos(angle) * reach * .99;
         const z = bough.z + Math.sin(angle) * reach;
-        const lit = .18 + .42 * rng() + .29 * (y / form.height) + spray;
+        const gap = !open && !evergreen && Math.sin(x * 9.1 + z * 5.3 + species) * Math.sin(y * 11.7 - x * 4.1) + Math.sin(z * 8.3 + y * 6.1) * .55 > 1.02;
+        const core = open ? 0 : .17 * Math.max(0, 1 - Math.hypot(x - leanX, z - leanZ) / (form.spread * .62)) + .06 * (1 - y / form.height);
+        const lit = .18 + .42 * rng() + .29 * (y / form.height) + spray - core;
         const length = 1.2+rng()*3.1;
         const width = evergreen ? .88+rng()*.48 : 1.12+rng()*1.48;
+        if (gap) continue;
         leaves.push({x,y,z,size:length*(open?1.08:1),width:width*bakeWidthScale,
           angle,light:lit+(open?.07:0),seed:i});
       }
@@ -307,7 +321,11 @@ function foliageBytes(open = false, scale = 2) {
     for (let x = margin; x < size - margin; x++) {
       const height = sampleBark((x - 7 * scale) / (114 * scale), (y - 7 * scale) / (114 * scale));
       const fleck = ((Math.imul(x, 13829) ^ Math.imul(y, 12109)) & 31) * .15;
-      if (open) paint(x, y, 58 + height * 72 + fleck, 52 + height * 63 + fleck, 43 + height * 53 + fleck);
+      if (open) {
+        const lichen = Math.max(0, Math.sin(x / scale * .18 + Math.cos(y / scale * .22) * 1.89)
+          * Math.sin(y / scale * .13 + Math.cos(x / scale * .12) * 2.05) - .52) * 14;
+        paint(x, y, 72 + height * 67 + fleck + lichen, 64 + height * 65 + fleck + lichen * 1.2, 53 + height * 60 + fleck + lichen * 1.2);
+      }
       else paint(x, y, 55 + height * 58 + fleck, 45 + height * 48 + fleck, 35 + height * 39 + fleck);
     }
   }

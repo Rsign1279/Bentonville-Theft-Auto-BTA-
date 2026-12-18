@@ -1,0 +1,2 @@
+fin mf n=20 walk mean main 46.8 cand 45.5 | p95 157.5/155.0 | max 253.3/245.0 | drive mean 40.0/39.0 | cand walk tris 69961-69961 draws {86} drive tris 54826-55278 draws {49}
+fin cf n=20 walk mean main 46.0 cand 45.2 | p95 153.3/152.5 | max 268.3/250.8 | drive mean 40.0/40.2 | cand walk tris 69961-69961 draws {86} drive tris 54799-55278 draws {49}

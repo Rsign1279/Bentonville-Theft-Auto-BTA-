@@ -1,0 +1,25 @@
+set	camera	image	geometry	materials	landscape	lighting	occupancy	total	note
+std	aerial-crystal	A	11	10	11	10	6	48	Sparse trees, bare grassland, dark roofs
+std	aerial-crystal	B	11	10	13	10	6	50	Denser trees, fuller landscape
+std	aerial-eighth	A	12	10	10	11	8	51	Sparse trees, flat lawns
+std	aerial-eighth	B	13	10	11	12	8	54	Better building variety, shadowed fields
+std	aerial-neighborhood	A	12	10	11	11	8	52	Sparse tree cover, plain lawns
+std	aerial-neighborhood	B	12	10	13	11	8	54	Denser varied trees, richer canopy
+std	aerial-square	A	13	11	12	11	9	56	Dense buildings, flat gray roofs
+std	aerial-square	B	14	12	12	11	9	58	Richer facades, more varied buildings
+std	aerial-xna	A	12	10	13	11	6	52	Nice fields, simple airport
+std	aerial-xna	B	12	10	13	11	6	52	Fields similar, slightly more barns
+std	street-crystal	A	13	11	13	12	9	58	Flowers, detailed plants, good rocks
+std	street-crystal	B	13	10	11	12	9	55	Low-poly rocks, sparser plants
+std	street-eighth	A	13	11	13	13	10	60	Bench, bikes, tiled plaza, blocky trees
+std	street-eighth	B	13	12	13	13	10	61	Better paving texture, brick storefront
+std	street-museum	A	14	12	12	13	13	64	Detailed facade, people chatting, car
+std	street-museum	B	14	12	12	13	10	61	Same facade, fewer people
+std	street-neighborhood	A	14	13	14	13	9	63	Good lawn, trees, tree-lined street
+std	street-neighborhood	B	14	13	14	14	10	65	Varied houses, pedestrian, richer depth
+std	street-residential-driveway	A	13	12	12	12	6	55	Plain house, no people
+std	street-residential-driveway	B	14	13	12	13	9	61	Detailed blue house, person present
+std	street-square	A	13	11	11	13	10	58	Distorted bookshelf window, cars
+std	street-square	B	13	12	11	13	10	59	Better window interior, similar scene
+std	street-storefront-row	A	14	12	11	13	11	61	Dense storefronts, pedestrian, cars
+std	street-storefront-row	B	14	13	11	13	11	62	Better shop window contents

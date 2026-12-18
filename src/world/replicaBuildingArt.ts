@@ -7,8 +7,9 @@ import { finishReplicaCrystalCopper, prepareReplicaCopperWeathering } from './re
 import type { Door } from './BentonvilleStream';
 import { residentialRoofs, type ReplicaRoofCollision } from './replicaResidentialRoofs';
 import { setResidentialDetail } from './replicaResidentialFronts';
-import { describeReplicaRoofs, finishRoofProgram, showRoofEquipment } from './replicaRoofArt';
+import { describeReplicaRoofs, finishRoofProgram, marketWorkshopRoof, showRoofEquipment } from './replicaRoofArt';
 import { showReplicaFacadeJoinery, type ReplicaFacadeSource } from './replicaFacadeJoinery';
+import { replicaGlassReflection } from './replicaGlazing';
 export type { ReplicaRoofCollision } from './replicaResidentialRoofs';
 
 type SurveyFinish = 'survey-brick'|'survey-glass';
@@ -251,7 +252,7 @@ function withRoomDepth(material:MeshStandardMaterial, finish:DataTexture){
 /** Shade the survey's already-modeled masonry and window inserts in place. Their
  * original vertex colors, openings, and glass extents remain the base layer. */
 function finishSurveyedExterior(material:MeshStandardMaterial,kind:SurveyFinish){
-  material.customProgramCacheKey=()=>`replica-${kind}-p4`;
+  material.customProgramCacheKey=()=>`replica-${kind}-${kind==='survey-glass'?'p15':'p4'}`;
   material.onBeforeCompile=shader=>{
     shader.vertexShader=shader.vertexShader
       .replace('#include <common>','#include <common>\n varying vec3 vReplicaSurveyWorld;')
@@ -261,7 +262,8 @@ function finishSurveyedExterior(material:MeshStandardMaterial,kind:SurveyFinish)
     shader.fragmentShader=shader.fragmentShader
       .replace('#include <common>',`#include <common>
         varying vec3 vReplicaSurveyWorld;
-        uniform float replicaSurveyNight;`)
+        uniform float replicaSurveyNight;
+        ${kind==='survey-glass'?replicaGlassReflection:''}`)
       .replace('#include <color_fragment>',`#include <color_fragment>
         vec3 surveyFace = cross(dFdx(vReplicaSurveyWorld),dFdy(vReplicaSurveyWorld));
         float surveySide = abs(surveyFace.x)>abs(surveyFace.z) ? vReplicaSurveyWorld.z : vReplicaSurveyWorld.x;
@@ -280,10 +282,16 @@ function finishSurveyedExterior(material:MeshStandardMaterial,kind:SurveyFinish)
         :`
           vec3 surveyEyeFace = normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)));
           float surveyReflection = pow(1.0-clamp(abs(dot(surveyEyeFace,normalize(vViewPosition))),0.0,1.0),2.5);
-          float surveySky = clamp(.41-.49*normalize(vViewPosition).y+.13*sin(surveySide*.61+vReplicaSurveyWorld.y*.27),0.0,1.0);
-          vec3 surveyTint = mix(vec3(.034,.056,.064),vec3(.125,.206,.249),surveySky);
-          float surveyDay = 1.0-replicaSurveyNight*.86;
-          diffuseColor.rgb = mix(diffuseColor.rgb,surveyTint*surveyDay,.31+.53*surveyReflection);`}`);
+          vec3 surveyWorldView=normalize(cameraPosition-vReplicaSurveyWorld);
+          vec3 surveyNormal=normalize(surveyFace);
+          vec3 surveyRay=reflect(-surveyWorldView,surveyNormal);
+          vec3 surveyMirror=replicaReflection(surveyRay,vReplicaSurveyWorld,replicaSurveyNight);
+          float surveySky=clamp(.41-.49*normalize(vViewPosition).y+.13*sin(surveySide*.61+vReplicaSurveyWorld.y*.27),0.0,1.0);
+          vec3 surveyTint=mix(vec3(.033,.052,.061),vec3(.107,.170,.202),surveySky);
+          // Keep the original tinted glass under the directional reflection.
+          float surveyDay=1.0-replicaSurveyNight*.80;
+          vec3 surveyGlazing=mix(diffuseColor.rgb,surveyTint,.28+.44*surveyReflection)*surveyDay;
+          diffuseColor.rgb=mix(surveyGlazing,surveyMirror*vec3(.54,.66,.76),.10+.28*surveyReflection);`}`);
   };
 }
 
@@ -379,7 +387,7 @@ function attachCommercialFronts(mesh:Mesh,doors:readonly Door[]){
 
 function finishExterior(material:MeshStandardMaterial,kind:Finish,wall:boolean,diverseRoof:boolean){
   const prior=material.onBeforeCompile;
-  material.customProgramCacheKey=()=> `replica-exterior-p3-${kind}-${material.normalMap?'normal':'flat'}${diverseRoof?'-roof-forms':''}`;
+  material.customProgramCacheKey=()=> `replica-exterior-p6-${kind}-${material.normalMap?'normal':'flat'}${diverseRoof?'-roof-forms':''}`;
   material.onBeforeCompile=(shader,renderer)=>{
     prior(shader,renderer);
     shader.uniforms.replicaBuildingNight=windowLight;
@@ -399,6 +407,10 @@ function finishExterior(material:MeshStandardMaterial,kind:Finish,wall:boolean,d
       float panel = fract(sin(dot(floor(vMapUv),vec2(36.29,71.73))) * 26519.23);
       float edgeFoot = max(0.0, 1.0 - abs(facade.y - .92) * 12.0);
       diffuseColor.rgb *= 1.0 - edgeFoot * .22;
+      // Pass 33 (softened Pass 34 so the seam is not dark/muddy): ground-contact occlusion where the ground-floor wall meets the sidewalk.
+      float groundFloor = step(0.0,vMapUv.y)*step(vMapUv.y,.999);
+      float baseBand = 1.0 - smoothstep(.0,.09,facade.y);
+      diffuseColor.rgb *= 1.0 - groundFloor * baseBand * baseBand * .15;
       float frameH = ${kind==='siding'?'.73':'.78'};
       float frameW = ${kind==='siding'?'.251':'.346'};
       float inside = min(frameW - abs(facade.x - .5), min(facade.y - .22, frameH - facade.y));
@@ -702,6 +714,8 @@ export function showReplicaRoofDetail(scene:Group,enabled:boolean){
   if(!enabled)return;
   const details:BuildingDetail[]=[];
   const roofPieces:ReturnType<typeof describeReplicaRoofs>=[];
+  const doors=exteriorByScene.get(scene)?.doors;
+  const workCourt=doors?.some(door=>door.key==='w912506766');
   scene.updateMatrixWorld(true);
   scene.traverse(node=>{
     if(!(node instanceof Mesh)||!(node.material instanceof MeshStandardMaterial))return;
@@ -712,13 +726,16 @@ export function showReplicaRoofDetail(scene:Group,enabled:boolean){
       if(group!=='landmarks')collectRooftopDetails(node,details);
       roofPieces.push(...describeReplicaRoofs(node,true,roofFinishHint(group,kind,node)));
     }
+    else if(workCourt&&group==='new_shells'&&kind==='shingles'){
+      roofPieces.push(...describeReplicaRoofs(node,true,kind).filter(marketWorkshopRoof));
+    }
     else if(group!=='landmarks'&&kind&&node.geometry.getAttribute('uv')&&Object.hasOwn(wallApertures,kind)){
       collectWindowSills(node,kind,details);
-      for(const trim of attachCommercialFronts(node,exteriorByScene.get(scene)?.doors??[]))keepDetail(details,trim);
+      for(const trim of attachCommercialFronts(node,doors??[]))keepDetail(details,trim);
     }
   });
   softwareRoofDetails.set(scene,addBuildingDetails(scene,details));
-  showRoofEquipment(scene,true,roofPieces,exteriorByScene.get(scene)?.doors);
+  showRoofEquipment(scene,true,roofPieces,doors);
 }
 
 const remodeledMesh=new WeakSet<Mesh>();
@@ -868,6 +885,7 @@ export function enhanceReplicaBuildings(scene:Group,lod:'near'|'far',software:bo
     if(diverseRoof&&rich){
       const pieces=describeReplicaRoofs(node,true,roofFinishHint(group,kind,node));
       if(kind==='membrane')roofPieces.push(...pieces);
+      else if(group==='new_shells'&&kind==='shingles')roofPieces.push(...pieces.filter(marketWorkshopRoof));
     }
     if(roof&&(group==='buildings'||group==='infill'))roofSources.push(node);
     if(group!=='landmarks'){
