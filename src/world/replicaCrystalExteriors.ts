@@ -51,7 +51,7 @@ function texture(width: number, height: number, color: boolean, texel: (x: numbe
   return map;
 }
 
-function brickMaterial() {
+function brickMaterial(detailed=false) {
   const width = 512, height = 256, course = 16, brick = 64;
   function face(x: number, y: number) {
     const row = Math.floor(y / course);
@@ -63,15 +63,46 @@ function brickMaterial() {
   const map = texture(width, height, true, (x, y, out, at) => {
     const {bevel, tint} = face(x, y);
     const dust = (grain(x, y) - .5) * 12;
-    out[at] = 161 + (10 + tint * 38) * bevel + dust;
-    out[at + 1] = 147 + (-42 + tint * 29) * bevel + dust;
-    out[at + 2] = 127 + (-49 + tint * 23) * bevel + dust;
+    out[at] = detailed ? 152 + (4 + tint * 57) * bevel + dust : 161 + (10 + tint * 38) * bevel + dust;
+    out[at + 1] = detailed ? 137 + (-50 + tint * 38) * bevel + dust : 147 + (-42 + tint * 29) * bevel + dust;
+    out[at + 2] = detailed ? 119 + (-55 + tint * 28) * bevel + dust : 127 + (-49 + tint * 23) * bevel + dust;
   });
   const bumpMap = texture(width, height, false, (x, y, out, at) => {
     const value = 85 + face(x, y).bevel * 145 + grain(x, y) * 15;
     out[at] = out[at + 1] = out[at + 2] = value;
   });
-  return new MeshStandardMaterial({name:'Museum fired-clay masonry', map, bumpMap, bumpScale:.021, roughness:.89});
+  const material=new MeshStandardMaterial({name:'Museum fired-clay masonry', map, bumpMap, bumpScale:detailed?.031:.021, roughness:.89});
+  if(!detailed) return material;
+  material.customProgramCacheKey=()=> 'replica-crystal-masonry-weathered-fired-clay';
+  const facing='varying vec3 museumMasonryPoint;';
+  material.onBeforeCompile=shader=>{
+    shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>\n${facing}`)
+      .replace('#include <begin_vertex>',`#include <begin_vertex>
+        museumMasonryPoint=(modelMatrix*vec4(position,1.)).xyz;`);
+    shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
+      ${facing}
+      float firedClayHash(vec2 id) {
+        vec3 p=fract(id.xyx*vec3(.1031,.1030,.0973));
+        p+=dot(p,p.yzx+33.33);
+        return fract((p.x+p.y)*p.z);
+      }
+      float firedClayGrain(vec2 p) {
+        vec2 id=floor(p), w=smoothstep(vec2(0.),vec2(1.),fract(p));
+        return mix(mix(firedClayHash(id),firedClayHash(id+vec2(1.,0.)),w.x),
+          mix(firedClayHash(id+vec2(0.,1.)),firedClayHash(id+vec2(1.,1.)),w.x),w.y);
+      }`)
+      .replace('#include <map_fragment>',`#include <map_fragment>
+        vec2 wall=vec2(museumMasonryPoint.z*.93+museumMasonryPoint.x*.37,museumMasonryPoint.y);
+        float kiln=mix(firedClayGrain(wall*vec2(.44,.25)),firedClayGrain(wall*vec2(.16,.53)),.38);
+        float rainRun=firedClayGrain(wall*vec2(3.4,.30)+vec2(15.,6.));
+        float damp=smoothstep(.39,.76,rainRun)*(1.-smoothstep(.43,.68,kiln));
+        float risingDamp=1.-smoothstep(3.0,6.0+kiln*2.,wall.y);
+        float salts=smoothstep(.66,.87,firedClayGrain(wall*vec2(1.0,.65)+vec2(4.,-2.)));
+        diffuseColor.rgb*=mix(vec3(.74,.75,.77),vec3(1.07,1.03,.98),kiln)*(1.-.20*damp-.16*risingDamp);
+        diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.12,1.15,1.16),salts*.43);
+      `);
+  };
+  return material;
 }
 
 function onRun(point: Vector3, run: typeof brickRuns[number], tolerance: number) {
@@ -121,6 +152,46 @@ function trimArchive(scene: Group) {
   return true;
 }
 
+function styleGardenGlazing(material: MeshPhysicalMaterial) {
+  material.customProgramCacheKey = () => 'museum-garden-glazing-and-interior';
+  material.onBeforeCompile = shader => {
+    const varyings = 'varying vec3 museumPanePoint; varying vec2 museumPaneUv;';
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\n ${varyings}`)
+      .replace('#include <project_vertex>', `
+        vec4 panePoint = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          panePoint = instanceMatrix * panePoint;
+        #endif
+        museumPanePoint = (modelMatrix * panePoint).xyz;
+        museumPaneUv = uv;
+        #include <project_vertex>`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\n ${varyings}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        vec3 paneNormal = normalize(cross(dFdx(museumPanePoint), dFdy(museumPanePoint)));
+        vec3 eye = normalize(cameraPosition - museumPanePoint);
+        vec3 reflectedView = reflect(-eye, paneNormal);
+        float sweep = pow(1.0-clamp(abs(dot(eye,paneNormal)),0.0,1.0),2.8);
+        float bearing=atan(reflectedView.z,reflectedView.x+.00001);
+        float forestHeight=.038*sin(bearing*5.)+.028*sin(bearing*13.)+.014*sin(bearing*41.);
+        float crownEdge=max(fwidth(reflectedView.y-forestHeight),.006);
+        float treeline=smoothstep(.095-crownEdge,.095+crownEdge,reflectedView.y-forestHeight);
+        float canopy=.5+.5*sin(bearing*19.+sin(bearing*7.)*1.8);
+        vec3 trees=mix(vec3(.031,.058,.034),vec3(.104,.145,.071),canopy);
+        vec3 sky=mix(vec3(.432,.568,.678),vec3(.117,.258,.420),smoothstep(.09,.93,reflectedView.y));
+        vec3 reflection=mix(trees,sky,treeline);
+        float sheet=.92+.06*sin(museumPanePoint.z*.71+museumPanePoint.y*2.21);
+        float paneMargin = min(min(museumPaneUv.x,1.0-museumPaneUv.x),min(museumPaneUv.y,1.0-museumPaneUv.y));
+        float glazingGasket = 1.0-smoothstep(.017,.044+fwidth(paneMargin),paneMargin);
+        diffuseColor.rgb=mix(diffuseColor.rgb,reflection*sheet,.15+sweep*.37);
+        diffuseColor.a*=.72+.23*sweep;`)
+      .replace('#include <opaque_fragment>',`
+        outgoingLight=mix(outgoingLight,reflection*sheet,.46+sweep*.35)*(1.0-.57*glazingGasket);
+        #include <opaque_fragment>`);
+  };
+}
+
 function windowWall() {
   const group = new Group();
   group.name = 'Museum recessed garden façade';
@@ -131,6 +202,18 @@ function windowWall() {
     name:'Museum reflective insulating glass', color:0x48687c, transparent:true, opacity:.81, depthWrite:false,
     roughness:.19, metalness:.34, clearcoat:.22, clearcoatRoughness:.15, envMapIntensity:.48,
   }), windows);
+  const standardGlass = panes.material;
+  const richGlass = standardGlass.clone();
+  richGlass.opacity=.70;
+  richGlass.roughness=.27;
+  richGlass.metalness=.09;
+  richGlass.clearcoat=.12;
+  richGlass.envMapIntensity=.27;
+  styleGardenGlazing(richGlass);
+  // Keep the alternate handle reachable for ordinary scene material cleanup.
+  const shelf = new Mesh(new BufferGeometry(), [standardGlass, richGlass] as MeshStandardMaterial[]);
+  shelf.name = 'Resident museum glazing finishes';
+  shelf.visible = false;
   frames.name = 'Museum masonry reveals and interior trim';
   panes.name = 'Museum recessed exterior glazing';
   const mat = new Matrix4(), point = new Vector3(), size = new Vector3(), color = new Color();
@@ -185,7 +268,9 @@ function windowWall() {
     }
     wall(0, length, previous, upperWall);
   }
-  const mesh = new Mesh(new BufferGeometry(), brickMaterial());
+  const standardBrick=brickMaterial();
+  let detailedBrick:MeshStandardMaterial|undefined;
+  const mesh = new Mesh(new BufferGeometry(), standardBrick);
   mesh.geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3));
   mesh.geometry.setAttribute('normal', new BufferAttribute(new Float32Array(normals), 3));
   mesh.geometry.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
@@ -193,21 +278,33 @@ function windowWall() {
   mesh.receiveShadow = frames.receiveShadow = true;
   frames.computeBoundingSphere();
   panes.computeBoundingSphere();
-  group.add(mesh, frames, panes);
-  return group;
+  group.add(mesh, frames, panes, shelf);
+  const showFinishes=(detailed:boolean)=>{
+    if(detailed&&!detailedBrick) {
+      detailedBrick=brickMaterial(true);
+      shelf.material.push(standardBrick,detailedBrick);
+    }
+    mesh.material=(detailed&&detailedBrick)||standardBrick;
+    panes.material=detailed?richGlass:standardGlass;
+  };
+  return {group, showFinishes};
 }
 
 /** Upgrade an archived site while preserving its collision and mapped water. */
 export function prepareReplicaCrystalExteriors(scene: Group, detailed: boolean) {
   scene.updateMatrixWorld(true);
   if (!trimArchive(scene)) return;
-  const art = windowWall(), accents = new Group();
+  const {group:art,showFinishes} = windowWall(), accents = new Group();
   const showGrounds = registerReplicaCrystalGrounds(scene, accents);
   art.applyMatrix4(scene.matrixWorld.clone().invert());
   art.add(accents);
   scene.add(art);
-  showGrounds(detailed);
-  campusArt.set(scene, showGrounds);
+  const showDetail = (enabled:boolean) => {
+    showGrounds(enabled);
+    showFinishes(enabled);
+  };
+  showDetail(detailed);
+  campusArt.set(scene, showDetail);
 }
 
 export function setReplicaCrystalDetail(scene: Group, detailed: boolean) {

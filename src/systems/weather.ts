@@ -147,7 +147,7 @@ export function replicaAtmosphere(reach: number, clearance: number, cloud: numbe
   const loft = airborne ? smooth(clearance, 12, 240) : 0;
   if (!airborne) return {near: 185 - 116 * humidity, far: 1240 - 770 * humidity, loft};
   const radius = Math.max(420, reach);
-  return {near: radius * (.26 + .12 * loft - .17 * humidity),
+  return {near: radius * (.22 + .12 * loft - .17 * humidity),
     far: radius * (.97 - .25 * humidity), loft};
 }
 
@@ -780,7 +780,7 @@ export class Weather {
     this.tint(this.hemi.groundColor, ground);
     if (detailed) this.hemi.color.lerp(replicaSkylight, this.daylight * .71);
     this.hemi.intensity = this.replica
-      ? (detailed ? .66 : .80) - this.night * (detailed ? .28 : .36) + this.airCover * .48
+      ? (detailed ? .66 : .765) - this.night * (detailed ? .28 : .36) + this.airCover * .48
       : 1.00 + this.night * .30 + this.airCover * .25;
     this.tint(this.sun.color, direct);
     if (glow > 0) this.sun.color.lerp(goldenSun, glow * .42);

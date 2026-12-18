@@ -310,3 +310,107 @@ The driving presentation adds terrain-following headlights, a chase camera that 
 - [x] Convert the XNA reserve apron aircraft and service pickups and add playable equivalents to the Thaden apron. Add occupied apron planes and a slow taxi route.
 - [x] Support rider ejection on replica bikes and scooters and promote the Walton Link shuttle to a driveable bus.
 - [x] Arbitrate vehicle sources in replica invite lobbies and suppress the source on other clients. [Controls and coverage](docs/VEHICLE-THEFT.md)
+
+## Replica realism pass 14
+
+- [x] Fit distinctive street elevations and roof finishes to surveyed blocks on 8th Street and the Crystal Bridges approaches. Add mapped site paving, planted front yards, parking borders, and pedestrian links.
+- [x] Refine bark, close foliage packets, clothing, glazing, and roadway surface finishes. Extend distance-appropriate foliage across detailed aerial views.
+- [x] Reduce the door prompt scan and preserve packed instance data across compact foliage updates.
+- [ ] Meet Main's Auto Low mean and p95 in all three matched scenes. The retained build met both metrics stationary and driving. The keyboard-walk mean was 0.4 ms slower.
+- [ ] Reach 80/100 overall in an independent blind review of the 12 matched cameras. Pass 14 scored 60.8 against Main's 60.6. [Pass 14 gallery](gallery/realism-pass-14/)
+
+## Replica realism pass 15
+
+- [x] Restore cut joints and aggregate detail on the street and improve the depth and reflections of the 8th Street, downtown and Crystal Bridges glazing.
+- [x] Fit 13 surveyed downtown buildings in both LODs and bake mapped parking, walks and distinct parcel finishes beside SE J.
+- [x] Model more of the nearby tree crowns, trunks and branches. Refine the closest pedestrian garments, faces and everyday accessories.
+- [x] Skip the road ray in conservatively empty cells and keep the exact Rapier result for ground, road and bridge hits.
+- [x] Meet or beat Main in all 12 matched camera pairs. Ten improved and two tied.
+- [ ] Meet Main's Auto Low mean and p95 in each of the three scenes. [Paired timing results and controls](docs/REPLICA-REALISM-PASS-15-PERFORMANCE.md)
+- [ ] Reach 80/100 overall in an independent blind review. Pass 15 scored 61.6 against Main's 59.2. [Pass 15 gallery](gallery/realism-pass-15/)
+
+## Replica realism pass 16
+
+- [x] Cull offscreen archived parked-car trim on Auto Low while preserving vehicle IDs, theft and restoration. Reuse compact foliage decisions without changing LOD or visibility criteria.
+- [x] Fit 19 building kits into both detailed LODs and model distinct 8th Street and Crystal Bridges parcels with less geometry.
+- [x] Add visible displays behind glass, more natural detailed walking and conversation, and irregular mid-distance tree branches and leaves.
+- [x] Meet or beat Main in all 12 blind camera pairs after revising the 8th Street frontage. [Pass 16 gallery](gallery/realism-pass-16/)
+- [ ] Meet Main's Auto Low mean and p95 in all three matched scenes. [Every paired run and control](docs/REPLICA-REALISM-PASS-16-PERFORMANCE.md)
+- [ ] Reach 80/100 overall in an independent blind review. Pass 16 scored 60.0 against Main's 56.8 in the final review.
+
+## Replica realism pass 17
+
+- [x] Preserve exact visible parked trim and original ownership while reusing unchanged frustum and instance data on Auto Low.
+- [x] Fit 20 additional downtown building envelopes in both detailed LODs, add distinct aerial surfaces, and refine XNA's field, runway and apron cues.
+- [x] Reduce oversized near leaf cards and place detailed pedestrian soles on rendered sidewalks and aprons.
+- [x] Meet or beat Main in all 12 matched blind camera pairs after revising the XNA view. [Pass 17 gallery](gallery/realism-pass-17/)
+- [ ] Match Main's Auto Low mean and p95 in all three scenes. Stationary improved, and the driving p95 missed across the six complete paired drives. [Paired runs and same-build controls](docs/REPLICA-REALISM-PASS-17-PERFORMANCE.md)
+- [ ] Reach 80/100 overall. The final independent review scored Pass 17 at 58.3 against Main's 54.4.
+
+## Replica realism pass 18
+
+- [x] Fit 35 surveyed residential fronts across connected Northwest J blocks, with varied roofs, yard parcels and textured driveway approaches.
+- [x] Model deeper downtown storefronts, XNA hangars and farmsteads, and more natural street pedestrian clothing and motion.
+- [x] Bisect the Auto Low driving tail and capture Chromium presentation, CPU, shader, texture and buffer activity. [Matched performance](docs/REPLICA-REALISM-PASS-18-PERFORMANCE.md)
+- [x] Match or improve pooled Auto Low stationary and keyboard-walk mean and p95.
+- [ ] Match Auto Low driving mean and p95 across launch orders. Pooled driving was 74.6 / 150.0 ms on Main and 83.3 / 216.8 ms on Pass 18.
+- [x] Render the 12 matched fixed cameras and repeat blind review on revised locations. [Pass 18 gallery](gallery/realism-pass-18/)
+- [ ] Match Main in every view and reach 80/100 overall. Pass 18 scored 57.5 against Main's 54.6. Eleven views held or improved. The residential driveway scored 56 against Main's 58.
+
+## Replica realism pass 19
+
+- [x] Test the combined Pass 15 renderer rollback and Chromium's desynchronized drawing mode against the matched drive. [Diagnostic runs](docs/REPLICA-REALISM-PASS-19-PERFORMANCE.md)
+- [x] Skip back-facing flat roof faces when the compact camera stays below them.
+- [x] Restore the textured Northwest J verge and improve the driveway glass, porch and planting.
+- [x] Rebuild the four surveyed East 8th Street commercial volumes at both detailed LODs and model the adjoining apron, Square shop interiors, and Crystal Bridges shoreline planting.
+- [x] Match Main's six pooled Auto Low frame-time metrics in six valid pairs and measure the 8th Street block separately on Ultra. [Paired results](docs/REPLICA-REALISM-PASS-19-PERFORMANCE.md)
+- [ ] Confirm driving non-regression consistently in both launch orders. The pooled drive matched Main and the median differences still varied by order and metric.
+- [x] Capture and independently score all 12 views at matched settings. [Pass 19 gallery](gallery/realism-pass-19/)
+- [ ] Match Main in every view and reach 80/100 overall. Eleven views improved and the average moved from 53.2 to 57.8. The neighborhood street scored 60 against Main's 61 in the standard capture.
+- [x] Pass the Vercel build, Node and online tests, and all 20 browser suites, including spawn, theft, preset switching, both Detour endings and co-op. [Verification](docs/REPLICA-REALISM-PASS-19.md#build-and-verification)
+
+## Replica realism pass 20
+
+- [x] Measure identical Main builds in four fresh-process pairs per launch order, including the longest driving frame in each pair.
+- [x] Preserve compact parked artwork and avoid repeat culling work for parked vehicles, foliage, scenery and daytime lights.
+- [x] Ease Northwest J sidewalks around parking and keep the three street visitors on the paved sections.
+- [x] Bake a connected Square and Museum corridor and more readable 8th Street gravel yards into both detailed tile levels.
+- [x] Refine clothing shapes and foot-locked ambient walking on detailed presets.
+- [x] Expand the Main control and Pass 20 comparison to six driving pairs per order. Report the excluded short walks, all long frames and the traced swap stages. [Qualification](docs/REPLICA-REALISM-PASS-20-PERFORMANCE.md)
+- [ ] Meet the Auto Low gate for stationary, walking and driving in both launch orders. Driving p95 rose in both orders.
+- [x] Capture all 12 Ultra views at matched settings and match or improve each Main score. The blind average rose from 55.2 to 60.2. [Before and after](gallery/realism-pass-20/)
+- [ ] Reach 80/100 overall. The strongest views scored 65. Repetitive roof and ground finishes, coarse foliage and stiff street actors still limit the score.
+- [x] Verify the reported runtime with 1,315 Node tests, 156 online tests, both typechecks, the Vercel build and 20 passing browser suites. [Verification and timing retries](docs/REPLICA-REALISM-PASS-20.md#build-and-verification)
+
+## Replica realism pass 21
+
+- [x] Time five isolated Pass 20 rollbacks against both Pass 20 and Main. Retain both launch orders, the clean runtime repeats and the identical-code control. [Bisection](docs/REPLICA-REALISM-PASS-21-PERFORMANCE.md#rollback-comparisons)
+- [x] Bake fitted glazing, roof courts and paving for the A Street Promenade in both detailed tile levels. Regrade the 8th Street yard with irregular soil and gravel, and model distinct XNA hangar roofs and recessed doors.
+- [x] Clip offscreen far terrain and proven back-facing roof slopes on compact Low, while keeping full terrain for the aerial and detailed views and preserving underwater visibility.
+- [x] Keep archive parked draw buffers while mounted in a ground vehicle and compact draws on foot. Driving and keyboard walking held or improved on mean and p95 in both launch orders. [Mounted-only qualification](docs/REPLICA-REALISM-PASS-21-PERFORMANCE.md#mounted-only-qualification)
+- [ ] Meet the full Auto Low gate in both orders. Main-first stationary p95 was 100.0 ms on Main and 116.7 ms on the selected build.
+- [x] Capture all 12 matched Ultra views and rescore blind. The average rose from 50.7 to 53.6. Museum and driveway also received matched repeats. [Gallery and per-view scores](gallery/realism-pass-21/)
+- [ ] Match or improve each standard camera and reach 80 overall. The original driveway pair scored 60 → 58, and its repeat scored 56 → 58.
+- [x] Pass both typechecks, the Vercel build, 1,321 Node tests, 156 online tests and all 20 browser suites, including vehicle theft, parity and spawn clearance. [Verification and retry](docs/REPLICA-REALISM-PASS-21.md#build-and-verification)
+
+## Replica realism pass 22
+
+- [x] Repeat the exact Pass 21 native stationary comparison eight times per launch order. Test the far-terrain and shallow-roof changes independently. [Stationary recheck and culling evidence](docs/REPLICA-REALISM-PASS-22-PERFORMANCE.md#stationary-recheck)
+- [x] Audit the driveway images by pixel region and record their actor, camera and bake coverage. Add a staged walker repeat and full indexed art verification to the gallery tool. [Driveway audit](docs/REPLICA-REALISM-PASS-22.md#driveway-diagnosis)
+- [x] Fit 22 surveyed commercial envelopes and revise both detailed LODs in three parcel tiles. Keep the existing texture payloads and draw counts. [Commercial block and ground work](docs/REPLICA-REALISM-PASS-22.md#commercial-block-and-public-realm)
+- [x] Reduce storefront glass edge highlights, vary commercial concrete pours, and refine the driveway cottage window, planting and porch light.
+- [x] Qualify at least eight stationary pairs and six walking and driving pairs per launch order. Retain all short samples in the inclusive comparison, including four in the corrected batch. [Exact Pass 22 timing](docs/REPLICA-REALISM-PASS-22-PERFORMANCE.md#corrected-pass-22-qualification)
+- [ ] Meet the strict Auto Low gate in both orders. The corrected build missed keyboard walking in both orders and stationary and driving in the reverse order.
+- [x] Blind-score all 12 matched Ultra views. The mean rose from 50.5 to 54.4. The fixed-camera driveway rose from 55 to 63 in the standard pair. [Standard gallery](gallery/realism-pass-22/README.md)
+- [ ] Match or improve each standard camera and reach 80 overall. Street-level 8th Street scored 54 → 50. The separately staged driveway repeat scored 59 → 54. [Staged gallery](gallery/realism-pass-22/staged/README.md)
+- [x] Pass both typechecks, the Vercel-style build, 1,325 Node tests, 156 online tests and all 20 browser suites. The unchanged solo Detour verifier passed on retry in isolation. [Verification results](docs/REPLICA-REALISM-PASS-22.md#verification)
+
+## Replica realism pass 23
+
+- [x] Recheck Pass 22 against both pinned Main and Pass 21 with Chromium timing, CPU and per-frame graphics probes. Restore the Pass 21 source fingerprint for compact pavement. [Performance findings](docs/REPLICA-REALISM-PASS-23-PERFORMANCE.md)
+- [x] Add sharper detail to the 8th Street public paving and market windows, restore definition to the Museum side-street bays, and give the driveway canopy more coverage above the surveyed clearance. [Art changes](docs/REPLICA-REALISM-PASS-23.md)
+- [x] Qualify eight fresh stationary and driving pairs per launch order and at least six valid walks per order. Publish the short walk in the inclusive tally. [All timing pairs](docs/REPLICA-REALISM-PASS-23-PERFORMANCE.md#pass-23-qualification)
+- [ ] Meet the strict per-order performance gate. The Main-first drive and Pass-23-first walk missed.
+- [x] Match or beat Main in all 12 standard cameras and seven matched street repeats. [Blind per-view gallery](gallery/realism-pass-23/README.md) · [Fixed-resident repeats](gallery/realism-pass-23/staged/README.md)
+- [ ] Reach 80 overall. The final standard average is 54.8 → 59.8.
+- [x] Pass both typechecks, the Vercel-style build, 1,328 Node checks, 156 online unit checks and 20 browser suites. The unchanged solo Detour check passed on its third run. [Final verification](docs/REPLICA-REALISM-PASS-23.md#verification)

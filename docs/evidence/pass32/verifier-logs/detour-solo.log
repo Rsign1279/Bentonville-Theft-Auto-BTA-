@@ -1,0 +1,20 @@
+PASS Title menu starts the Bentonville Detour
+PASS Last Pickup runs with Raul through the reroute and chase and pays once
+PASS The Other End of the Call plays as Samantha
+PASS The story panel leaves the world view unobstructed before and after dialogue
+PASS Meet at the Shop uses both leads and unlocks free-roam switching
+PASS Switching back to Samantha leaves clearance at the garage wall
+PASS Holding and releasing D-pad Right selects Switch
+PASS Meet Up brings the other lead along and lets the pair split again
+PASS Wrong Van decisions change Maya’s trust by the intended amounts
+PASS The Cedar Street trail fence physically blocks Samantha’s approach
+PASS Continue game restores the Detour mission, checkpoint, lead and trust
+PASS The Long Way Around switches Samantha → Raul → Samantha and completes the new pickup
+PASS The Saturday Main Street closure is solid in the game world
+PASS After the Lights reaches the keys ending
+PASS After the Lights reaches the repair bill ending
+PASS Solo Detour made no external requests and produced no browser errors
+quiet {"baseline":{"draws":49,"triangles":22770,"width":512,"height":288,"frames":16,"averageMs":189.57500000000002,"p95Ms":1200,"maxMs":1200},"festival":{"draws":47,"triangles":22710,"width":512,"height":288,"frames":16,"averageMs":16.66874999999999,"p95Ms":16.799999999999272,"maxMs":16.799999999999272}}
+rain {"baseline":{"draws":47,"triangles":23156,"width":512,"height":288,"frames":16,"averageMs":36.45625000000001,"p95Ms":150,"maxMs":150},"festival":{"draws":44,"triangles":23882,"width":512,"height":288,"frames":16,"averageMs":21.868749999999977,"p95Ms":99.90000000000055,"maxMs":99.90000000000055}}
+PASS Matched Square and rainy chase scenes stay within both draw-call budgets
+PASS 17 Detour checks

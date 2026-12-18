@@ -1,0 +1,8 @@
+camera	main_geometry	main_materials	main_landscape	main_lighting	main_occupancy	main_total	pass23_geometry	pass23_materials	pass23_landscape	pass23_lighting	pass23_occupancy	pass23_total
+street-crystal	10	8	10	10	6	44	11	10	13	10	6	50
+street-museum	12	9	9	10	9	49	13	11	10	10	9	53
+street-neighborhood	10	9	9	10	8	46	12	10	11	10	8	51
+street-storefront-row	15	11	7	12	13	58	15	14	8	12	13	62
+street-residential-driveway	13	11	12	12	10	58	15	13	14	14	10	66
+street-square	13	10	12	14	9	58	13	11	13	14	9	60
+street-eighth	11	9	10	10	8	48	11	11	11	10	8	51

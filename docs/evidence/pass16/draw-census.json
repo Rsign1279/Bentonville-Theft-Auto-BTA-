@@ -1,0 +1,68 @@
+[
+  {
+    "x": 555.4188734118434,
+    "z": -904.954514975022,
+    "viewYaw": 2.8667246657906436,
+    "adapter": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "graphicsPreset": "low",
+    "width": 384,
+    "height": 216,
+    "draws": 85,
+    "triangles": 90203,
+    "parkedCoupeTrim": [
+      1,
+      23100,
+      [
+        [
+          420,
+          55
+        ]
+      ]
+    ],
+    "runtime": "76286da"
+  },
+  {
+    "x": 555.4188734118434,
+    "z": -904.954514975022,
+    "viewYaw": 2.8667246657906436,
+    "adapter": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "graphicsPreset": "low",
+    "width": 384,
+    "height": 216,
+    "draws": 86,
+    "triangles": 91047,
+    "parkedCoupeTrim": [
+      1,
+      23100,
+      [
+        [
+          420,
+          55
+        ]
+      ]
+    ],
+    "runtime": "d501dad (b666e54 runtime)"
+  },
+  {
+    "x": 555.4188734118434,
+    "z": -904.954514975022,
+    "viewYaw": 2.8667246657906436,
+    "adapter": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "graphicsPreset": "low",
+    "width": 384,
+    "height": 216,
+    "draws": 85,
+    "triangles": 69777,
+    "parkedCoupeTrim": [
+      1,
+      2520,
+      [
+        [
+          420,
+          6
+        ]
+      ]
+    ],
+    "runtime": "Pass 16 compact render pilot"
+  }
+]
