@@ -1,0 +1,39 @@
+set	camera	image	geometry	materials	landscape	lighting	occupancy	total	note
+std	aerial-crystal	A	12	11	13	12	4	52	dense canopy, flat roofs
+std	aerial-crystal	B	12	11	12	12	4	51	sparser trees, visible paths
+std	aerial-eighth	A	12	11	11	12	8	54	muted ground, sparse trees
+std	aerial-eighth	B	13	12	12	12	8	57	richer roofs, better lawn
+std	aerial-neighborhood	A	12	11	11	12	8	54	dark roofs, plain lawn
+std	aerial-neighborhood	B	13	12	12	12	8	57	vivid roofs, denser varied trees
+std	aerial-square	A	13	12	12	12	9	58	blue roofs saturated
+std	aerial-square	B	13	13	13	12	9	60	more natural roofs, terrain edge
+std	aerial-xna	A	11	11	14	13	5	54	fields, airport, blurred ground
+std	aerial-xna	B	11	12	15	13	5	56	smoother fields, hedgerows, pond
+std	street-crystal	A	13	12	13	13	8	59	plain flowers, woman figure
+std	street-crystal	B	13	13	14	13	8	61	more flowers, rock detail
+std	street-eighth	A	12	13	13	14	10	62	nice paving, cartoon trees
+std	street-eighth	B	12	13	13	14	10	62	similar, brick garage storefront
+std	street-museum	A	14	13	12	13	9	61	tall block, two people
+std	street-museum	B	14	13	12	13	8	60	similar, single pedestrian
+std	street-neighborhood	A	13	13	14	14	9	63	dark roof, grass good
+std	street-neighborhood	B	13	13	14	14	9	63	brighter roofs, pedestrian on walk
+std	street-residential-driveway	A	13	13	13	13	8	60	blue house, lone person
+std	street-residential-driveway	B	13	13	13	13	7	59	beige house, no person
+std	street-square	A	13	13	12	14	9	61	flat shelf textures
+std	street-square	B	13	14	12	14	9	62	books readable, clearer shop
+std	street-storefront-row	A	14	13	12	14	9	62	pedestrian, parked cars
+std	street-storefront-row	B	14	14	12	14	9	63	shop shelves richer detail
+stg	crystal	A	13	12	13	13	8	59	plain planting, one person
+stg	crystal	B	13	13	14	13	8	61	flowers, rocks, rooftop tree
+stg	driveway	A	13	13	13	13	8	60	beige house, person on drive
+stg	driveway	B	14	13	13	13	8	61	blue house garage detail
+stg	eighth	A	12	13	13	14	9	61	brick garages, pedestrian
+stg	eighth	B	12	13	13	14	9	61	teal garages, pedestrian
+stg	museum	A	14	13	12	13	10	62	pickup added, people
+stg	museum	B	14	13	12	13	10	62	pickup added, brick left
+stg	neighborhood	A	13	13	14	14	9	63	brighter roof, distant person
+stg	neighborhood	B	13	13	14	14	9	63	dark roof, distant person
+stg	square	A	13	13	12	14	10	62	book window clear, person
+stg	square	B	13	13	12	14	10	62	empty shelves, person
+stg	storefront-row	A	14	13	12	14	10	63	pedestrian, bus in distance
+stg	storefront-row	B	14	14	12	14	10	64	richer shop window contents

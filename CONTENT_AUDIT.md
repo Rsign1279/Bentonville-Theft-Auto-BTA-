@@ -348,6 +348,10 @@ Pass 25 adds only baked, procedural variation: per-side lot boundaries (shaded e
 Pass 27 changes baked parcel colour (calmer lawns, faint mow stripes, asphalt wear), per-instance tree crown scale, lean, mirroring and tint, a wider walker clothing palette and the gallery capture script. It adds no images, people, text, products, brands or story content, and no geometry. The established Teen-rated gameplay rules, protected venues, collision, invitation-only lobbies and preset communications continue to apply. [Asset credits](CREDITS.md#replica-realism-pass-27)
 
 
+## Replica realism pass 33
+
+Pass 33 changes residential roof colours, re-hues brick on two baked apartment rows, adds runway skid patches and denser field hedgerows at the XNA airfield, deepens Crystal Bridges pond reflection and shoreline gravel, adds ground-contact occlusion to exterior walls, strengthens flat-roof seams and removes hidden tyre cap triangles from the Auto Low tile. It adds no images, people, text, products, brands or story content. The established Teen-rated gameplay rules, protected venues (Bentonville Community Center, Bentonville High School and Bentonville West High School remain on the map), collision, invitation-only lobbies and preset communications continue to apply. [Asset credits](CREDITS.md#replica-realism-pass-33)
+
 ## Replica realism pass 32
 
 Pass 32 rewrites baked brick colour in the architecture tiles, adds taxiway centerlines, threshold numerals and calmer concrete joints to the XNA apron, recolours barn roofs and widens field tones in the XNA land cover, brightens the Crystal Bridges copper and pond reflectance, sharpens plaza paver contrast in the ground shader, trims more geometry baked into the Auto Low tile `tiles/0_-1.glb` and makes the gallery capture use a fresh page per camera in clear daylight. It adds no images, people, text, products, brands or story content. The established Teen-rated gameplay rules, protected venues, collision, invitation-only lobbies and preset communications continue to apply. [Asset credits](CREDITS.md#replica-realism-pass-32) · [Pass notes](docs/REPLICA-REALISM-PASS-32.md)
