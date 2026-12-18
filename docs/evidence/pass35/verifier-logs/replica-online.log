@@ -1,0 +1,13 @@
+PASS bta6-1c53c2cf925054341eb0 · 155 tiles · 310 GLBs · 632 collision groups · 19367 doors · 61087 room entries · 272206335 bytes
+PASS architecture · 123 near and 126 far GLBs · 120758612 bytes
+PASS parcels · 84 near and 84 far GLBs · 68246180 bytes
+PASS Host starts the verified replica in a local Worker lobby
+PASS Replica invite joins a second isolated browser on the same revision
+PASS WASD movement is visible in the guest’s interpolated state
+PASS Preset quick chat reaches the other browser
+PASS The outdoor guest cannot see the indoor host’s nameplate
+PASS The same authored entrance leads both browsers into the same room
+PASS The guest sees the host’s generated nameplate in the furnished room
+{"type":"kicked","lobby":"RN852T","by":"Plum Beaver 62","target":"Cedar Robin 42","at":"2026-12-18T08:13:40.016Z"}
+PASS Host removal closes the guest’s connection and leaves the local game intact
+8 browser checks passed
