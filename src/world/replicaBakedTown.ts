@@ -138,6 +138,60 @@ export function mountBakedArchitecture(scene: Group, baked: Group, sourceIndex: 
       material.normalScale.multiplyScalar(.45);
       material.envMapIntensity = Math.min(material.envMapIntensity, .35);
     }
+    // Pass 39: subdivide wide horizontal hotel glazing bands on the Square hotel (w967676430)
+    // into crisp individual dark square window panes separated by matte brick/stone piers (zero extra geometry/draws).
+    if (material instanceof MeshStandardMaterial && /^(?:Daylit glass|Distance glazing)/.test(material.name) && !material.userData.pass39HotelPanes) {
+      material.userData.pass39HotelPanes = true;
+      const prevKey = material.customProgramCacheKey?.bind(material);
+      material.customProgramCacheKey = () => `${prevKey ? prevKey() : 'std'}-p39-hotel-panes-v2`;
+      const prevCompile = material.onBeforeCompile.bind(material);
+      material.onBeforeCompile = (shader, renderer) => {
+        prevCompile(shader, renderer);
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', '#include <common>\nvarying vec3 vP39HotelWorld;')
+          .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvP39HotelWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <common>', '#include <common>\nvarying vec3 vP39HotelWorld;')
+          .replace('#include <color_fragment>', `#include <color_fragment>
+            bool p39HotelIn = vP39HotelWorld.x > 634.0 && vP39HotelWorld.x < 680.0 &&
+              vP39HotelWorld.z > -912.0 && vP39HotelWorld.z < -835.0 &&
+              vP39HotelWorld.y > 42.2 && vP39HotelWorld.y < 65.5;
+            float p39HotelPier = 0.0;
+            if (p39HotelIn) {
+              vec3 p39N = normalize(cross(dFdx(vP39HotelWorld), dFdy(vP39HotelWorld)));
+              float p39Axis = abs(p39N.x) > abs(p39N.z) ? vP39HotelWorld.z : vP39HotelWorld.x;
+              float p39Cell = fract((p39Axis + 0.15) / 2.48);
+              float p39Bay = floor((p39Axis + 0.15) / 2.48);
+              if (p39Cell < 0.21 || p39Cell > 0.79) {
+                p39HotelPier = 1.0;
+                float p39Course = 0.96 + 0.04 * sin(vP39HotelWorld.y * 28.0);
+                float p39Tone = 0.96 + 0.08 * fract(sin(p39Bay * 12.9898) * 43758.5453);
+                float p39Edge = min(abs(p39Cell - 0.21), abs(p39Cell - 0.79));
+                float p39Jamb = p39Edge < 0.03 ? 0.80 : 1.0;
+                vec3 p39Masonry = vP39HotelWorld.y < 46.5 ? vec3(0.56, 0.45, 0.32) : vec3(0.305, 0.132, 0.066);
+                diffuseColor.rgb = p39Masonry * p39Course * p39Tone * p39Jamb;
+              } else {
+                float p39U = (p39Cell - 0.21) / 0.58;
+                bool p39Frame = p39U < 0.05 || p39U > 0.95 || abs(p39U - 0.5) < 0.028;
+                if (p39Frame) {
+                  diffuseColor.rgb = vec3(0.034, 0.032, 0.030);
+                } else {
+                  float p39PaneSide = p39U < 0.5 ? 0.92 : 1.08;
+                  diffuseColor.rgb = vec3(0.013, 0.017, 0.021) * p39PaneSide;
+                }
+              }
+            }`)
+          .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+            if (p39HotelIn) {
+              roughnessFactor = p39HotelPier > 0.5 ? 0.89 : 0.48;
+            }`)
+          .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+            if (p39HotelIn) {
+              metalnessFactor = p39HotelPier > 0.5 ? 0.01 : 0.05;
+            }`);
+      };
+      material.needsUpdate = true;
+    }
     if (!(material instanceof MeshStandardMaterial) || !material.transparent ||
         material.name !== 'Clear coated market display glass') continue;
     // A lighter, rougher coating keeps the display readable through reflected sky.

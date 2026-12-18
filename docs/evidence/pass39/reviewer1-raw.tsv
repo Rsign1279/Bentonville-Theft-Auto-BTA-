@@ -1,0 +1,39 @@
+set	camera	image	geometry	materials	landscape	lighting	occupancy	total	note
+std	aerial-crystal	A	12	10	12	11	3	48	dense dark trees, plain terrain
+std	aerial-crystal	B	12	11	14	12	3	52	better ground paths, varied trees
+std	aerial-eighth	A	12	10	12	12	6	52	sparse trees, flat lawns
+std	aerial-eighth	B	12	11	14	13	6	56	denser varied vegetation, better ground
+std	aerial-neighborhood	A	12	11	13	12	7	55	houses ok, flat green terrain
+std	aerial-neighborhood	B	12	11	15	13	7	58	richer foliage, ground variation
+std	aerial-square	A	13	11	13	12	8	57	dull gray rooftops, some cars
+std	aerial-square	B	14	13	14	12	8	61	colorful facades, more varied roofs
+std	aerial-xna	A	11	10	14	12	6	53	fields ok, plain airport
+std	aerial-xna	B	11	11	15	13	6	56	field texture richer, small details
+std	street-crystal	A	13	12	13	12	9	59	sparse planting, one person
+std	street-crystal	B	13	13	15	13	10	64	flowers, richer garden, clothed person
+std	street-eighth	A	13	13	13	13	12	64	flat paving, few details
+std	street-eighth	B	14	14	13	13	13	67	better pavers, facades richer
+std	street-museum	A	14	13	12	12	8	59	one passerby, plain storefront
+std	street-museum	B	14	13	13	12	12	64	two people, sunken cafe detail
+std	street-neighborhood	A	15	14	14	13	11	67	houses decent, one pedestrian
+std	street-neighborhood	B	15	14	14	14	12	69	blue house, clearer pedestrian
+std	street-residential-driveway	A	14	13	13	13	9	62	blue house, one person
+std	street-residential-driveway	B	14	13	13	13	8	61	beige house, no person
+std	street-square	A	14	13	12	14	10	63	storefront books weak, cars
+std	street-square	B	14	14	12	14	11	65	displays richer, awnings
+std	street-storefront-row	A	14	13	12	14	11	64	pedestrian, plain windows
+std	street-storefront-row	B	14	14	12	14	12	66	lit shelves, striped awnings
+stg	crystal	A	14	13	15	13	10	65	flowers, person
+stg	crystal	B	13	12	13	13	10	61	sparse flowers, person
+stg	driveway	A	14	13	13	13	10	63	beige house, person
+stg	driveway	B	15	13	13	14	10	65	blue house, person
+stg	eighth	A	13	13	12	13	11	62	plain pavers, one pedestrian
+stg	eighth	B	14	14	13	14	11	66	better pavers, richer facades
+stg	museum	A	14	13	12	13	13	65	pickup and pedestrian
+stg	museum	B	15	13	12	13	13	66	detailed building edges
+stg	neighborhood	A	14	13	13	13	10	63	plain roofs
+stg	neighborhood	B	15	14	14	14	10	67	richer foliage, textured roofs
+stg	square	A	14	13	12	13	11	63	books display weak
+stg	square	B	14	14	12	14	11	65	shelf detail richer
+stg	storefront-row	A	14	13	12	13	11	63	plain windows, pedestrian
+stg	storefront-row	B	14	14	12	14	11	65	detailed lit shelves
