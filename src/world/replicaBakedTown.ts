@@ -1,4 +1,4 @@
-import { BufferAttribute, Group, Mesh, type Object3D } from 'three';
+import { BufferAttribute, Group, Mesh, MeshStandardMaterial, type Object3D } from 'three';
 
 export const bakedTownLayers = ['architecture', 'parcels'] as const;
 export type BakedTownLayer = typeof bakedTownLayers[number];
@@ -71,6 +71,7 @@ function bakedMeshes(baked: Group, group: string) {
   });
   if (!meshes.length) throw Error('Empty baked town model');
   for (const mesh of meshes) mesh.userData.group = group;
+  return meshes;
 }
 
 /** Resolve and validate the complete retirement list before changing the scene.
@@ -80,7 +81,7 @@ export function mountBakedArchitecture(scene: Group, baked: Group, sourceIndex: 
   if (baked.userData.architectureVersion !== 1 || !Array.isArray(ids) || !ids.length ||
       !ids.every(id => Number.isSafeInteger(id) && id >= 0) || new Set(ids).size !== ids.length)
     throw Error('Invalid replacement building metadata');
-  bakedMeshes(baked, 'replica_architecture');
+  const meshes = bakedMeshes(baked, 'replica_architecture');
   const requested = new Set<number>(ids);
   const cuts: unknown = baked.userData.sourceCuts ?? {};
   if (!record(cuts) || Object.keys(cuts).some(id => !/^(?:0|[1-9]\d*)$/.test(id) || !requested.has(Number(id))))
@@ -125,6 +126,24 @@ export function mountBakedArchitecture(scene: Group, baked: Group, sourceIndex: 
     for (const [i, face] of ordinals.entries()) retained.set(source.subarray(face * 3, face * 3 + 3), i * 3);
     node.geometry = node.geometry.clone().setIndex(new BufferAttribute(retained, 1));
     retired.push(archived);
+  }
+  for (const mesh of meshes) {
+    const material = mesh.material;
+    // Pass 34: the baked metal-roof sheets (roughness .62, metalness .35) mirrored the cyan sky on flat commercial
+    // roofs. Keep them matte weathered membrane: high roughness, almost no metalness, softened seam normals.
+    if (material instanceof MeshStandardMaterial && /^Seamed metal roof/.test(material.name) && !material.userData.pass34Matte) {
+      material.userData.pass34Matte = true;
+      material.roughness = .93;
+      material.metalness = .03;
+      material.normalScale.multiplyScalar(.45);
+      material.envMapIntensity = Math.min(material.envMapIntensity, .35);
+    }
+    if (!(material instanceof MeshStandardMaterial) || !material.transparent ||
+        material.name !== 'Clear coated market display glass') continue;
+    // A lighter, rougher coating keeps the display readable through reflected sky.
+    material.opacity = .23;
+    material.roughness = .36;
+    material.metalness = .07;
   }
   scene.add(baked);
   return { retired, roofSurvey };

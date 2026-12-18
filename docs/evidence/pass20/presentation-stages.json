@@ -1,0 +1,794 @@
+{
+  "matched-1-baseline-first/after.trace.json.gz": [
+    {
+      "wallMs": 307.968,
+      "threadMs": 1.376,
+      "fromRouteStartMs": 257.804,
+      "gpuPid": 549125,
+      "pipeline": [
+        {
+          "id": 652923242899883947,
+          "steps": [
+            {
+              "step": "STEP_DRAW_AND_SWAP",
+              "wallMs": 0.306,
+              "threadMs": 0.288,
+              "fromSwapStartMs": -6.271
+            },
+            {
+              "step": "STEP_SURFACE_AGGREGATION",
+              "wallMs": 0.04,
+              "threadMs": 0.039,
+              "fromSwapStartMs": -6.266
+            },
+            {
+              "step": "STEP_SEND_BUFFER_SWAP",
+              "wallMs": 0.029,
+              "threadMs": 0.02,
+              "fromSwapStartMs": -6.032
+            },
+            {
+              "step": "STEP_BUFFER_SWAP_POST_SUBMIT",
+              "wallMs": 307.846,
+              "threadMs": 1.256,
+              "fromSwapStartMs": 0.009
+            },
+            {
+              "step": "STEP_FINISH_BUFFER_SWAP",
+              "wallMs": 0.074,
+              "threadMs": 0.067,
+              "fromSwapStartMs": 307.778
+            },
+            {
+              "step": "STEP_SWAP_BUFFERS_ACK",
+              "wallMs": 0.112,
+              "threadMs": 0.102,
+              "fromSwapStartMs": 307.918
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "wallMs": 297.2,
+      "threadMs": 1.2,
+      "fromRouteStartMs": 4506.649,
+      "gpuPid": 549125,
+      "pipeline": [
+        {
+          "id": 652923242899884040,
+          "steps": [
+            {
+              "step": "STEP_DRAW_AND_SWAP",
+              "wallMs": 0.318,
+              "threadMs": 0.302,
+              "fromSwapStartMs": -1.718
+            },
+            {
+              "step": "STEP_SURFACE_AGGREGATION",
+              "wallMs": 0.066,
+              "threadMs": 0.066,
+              "fromSwapStartMs": -1.71
+            },
+            {
+              "step": "STEP_SEND_BUFFER_SWAP",
+              "wallMs": 0.027,
+              "threadMs": 0.022,
+              "fromSwapStartMs": -1.447
+            },
+            {
+              "step": "STEP_BUFFER_SWAP_POST_SUBMIT",
+              "wallMs": 297.16,
+              "threadMs": 1.161,
+              "fromSwapStartMs": 0.01
+            },
+            {
+              "step": "STEP_FINISH_BUFFER_SWAP",
+              "wallMs": 0.06,
+              "threadMs": 0.023,
+              "fromSwapStartMs": 297.107
+            },
+            {
+              "step": "STEP_SWAP_BUFFERS_ACK",
+              "wallMs": 0.334,
+              "threadMs": 0.179,
+              "fromSwapStartMs": 297.186
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "wallMs": 286.062,
+      "threadMs": 1.02,
+      "fromRouteStartMs": 2785.492,
+      "gpuPid": 549125,
+      "pipeline": [
+        {
+          "id": 652923242899883865,
+          "steps": [
+            {
+              "step": "STEP_DRAW_AND_SWAP",
+              "wallMs": 0.277,
+              "threadMs": 0.256,
+              "fromSwapStartMs": -6.242
+            },
+            {
+              "step": "STEP_SURFACE_AGGREGATION",
+              "wallMs": 0.045,
+              "threadMs": 0.045,
+              "fromSwapStartMs": -6.237
+            },
+            {
+              "step": "STEP_SEND_BUFFER_SWAP",
+              "wallMs": 0.033,
+              "threadMs": 0.025,
+              "fromSwapStartMs": -6.022
+            },
+            {
+              "step": "STEP_BUFFER_SWAP_POST_SUBMIT",
+              "wallMs": 286.019,
+              "threadMs": 0.98,
+              "fromSwapStartMs": 0.011
+            },
+            {
+              "step": "STEP_FINISH_BUFFER_SWAP",
+              "wallMs": 0.043,
+              "threadMs": 0.036,
+              "fromSwapStartMs": 285.984
+            },
+            {
+              "step": "STEP_SWAP_BUFFERS_ACK",
+              "wallMs": 0.142,
+              "threadMs": 0.129,
+              "fromSwapStartMs": 286.056
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "wallMs": 236.385,
+      "threadMs": 0.894,
+      "fromRouteStartMs": 2401.3,
+      "gpuPid": 549125,
+      "pipeline": [
+        {
+          "id": 652923242899883854,
+          "steps": [
+            {
+              "step": "STEP_DRAW_AND_SWAP",
+              "wallMs": 0.825,
+              "threadMs": 0.281,
+              "fromSwapStartMs": -13.658
+            },
+            {
+              "step": "STEP_SURFACE_AGGREGATION",
+              "wallMs": 0.041,
+              "threadMs": 0.04,
+              "fromSwapStartMs": -13.653
+            },
+            {
+              "step": "STEP_SEND_BUFFER_SWAP",
+              "wallMs": 0.03,
+              "threadMs": 0.022,
+              "fromSwapStartMs": -12.894
+            },
+            {
+              "step": "STEP_BUFFER_SWAP_POST_SUBMIT",
+              "wallMs": 236.347,
+              "threadMs": 0.857,
+              "fromSwapStartMs": 0.008
+            },
+            {
+              "step": "STEP_FINISH_BUFFER_SWAP",
+              "wallMs": 0.081,
+              "threadMs": 0.076,
+              "fromSwapStartMs": 236.271
+            },
+            {
+              "step": "STEP_SWAP_BUFFERS_ACK",
+              "wallMs": 0.322,
+              "threadMs": 0.092,
+              "fromSwapStartMs": 236.368
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "matched-1-baseline-first/before.trace.json.gz": [
+    {
+      "wallMs": 471.312,
+      "threadMs": 1.407,
+      "fromRouteStartMs": 4466.805,
+      "gpuPid": 548681,
+      "pipeline": [
+        {
+          "id": -3586262482042103024,
+          "steps": [
+            {
+              "step": "STEP_DRAW_AND_SWAP",
+              "wallMs": 0.367,
+              "threadMs": 0.349,
+              "fromSwapStartMs": -7.8
+            },
+            {
+              "step": "STEP_SURFACE_AGGREGATION",
+              "wallMs": 0.059,
+              "threadMs": 0.058,
+              "fromSwapStartMs": -7.794
+            },
+            {
+              "step": "STEP_SEND_BUFFER_SWAP",
+              "wallMs": 0.048,
+              "threadMs": 0.039,
+              "fromSwapStartMs": -7.526
+            },
+            {
+              "step": "STEP_BUFFER_SWAP_POST_SUBMIT",
+              "wallMs": 471.227,
+              "threadMs": 1.31,
+              "fromSwapStartMs": 0.007
+            },
+            {
+              "step": "STEP_FINISH_BUFFER_SWAP",
+              "wallMs": 0.078,
+              "threadMs": 0.04,
+              "fromSwapStartMs": 471.154
+            },
+            {
+              "step": "STEP_SWAP_BUFFERS_ACK",
+              "wallMs": 0.206,
+              "threadMs": 0.135,
+              "fromSwapStartMs": 471.323
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "wallMs": 261.897,
+      "threadMs": 2.619,
+      "fromRouteStartMs": 233.497,
+      "gpuPid": 548681,
+      "pipeline": [
+        {
+          "id": -3586262482042103384,
+          "steps": [
+            {
+              "step": "STEP_DRAW_AND_SWAP",
+              "wallMs": 16.318,
+              "threadMs": 6.188,
+              "fromSwapStartMs": -18.261
+            },
+            {
+              "step": "STEP_SURFACE_AGGREGATION",
+              "wallMs": 9.584,
+              "threadMs": 4.142,
+              "fromSwapStartMs": -18.254
+            },
+            {
+              "step": "STEP_SEND_BUFFER_SWAP",
+              "wallMs": 0.062,
+              "threadMs": 0.058,
+              "fromSwapStartMs": -3.104
+            },
+            {
+              "step": "STEP_BUFFER_SWAP_POST_SUBMIT",
+              "wallMs": 261.501,
+              "threadMs": 2.225,
+              "fromSwapStartMs": 0.009
+            },
+            {
+              "step": "STEP_FINISH_BUFFER_SWAP",
+              "wallMs": 0.154,
+              "threadMs": 0.057,
+              "fromSwapStartMs": 261.334
+            },
+            {
+              "step": "STEP_SWAP_BUFFERS_ACK",
+              "wallMs": 0.402,
+              "threadMs": 0.388,
+              "fromSwapStartMs": 261.55
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "wallMs": 185.469,
+      "threadMs": 0.574,
+      "fromRouteStartMs": 4271.2,
+      "gpuPid": 548681,
+      "pipeline": [
+        {
+          "id": -3586262482042103000,
+          "steps": [
+            {
+              "step": "STEP_DRAW_AND_SWAP",
+              "wallMs": 0.247,
+              "threadMs": 0.23,
+              "fromSwapStartMs": -23.044
+            },
+            {
+              "step": "STEP_SURFACE_AGGREGATION",
+              "wallMs": 0.038,
+              "threadMs": 0.038,
+              "fromSwapStartMs": -23.039
+            },
+            {
+              "step": "STEP_SEND_BUFFER_SWAP",
+              "wallMs": 0.042,
+              "threadMs": 0.035,
+              "fromSwapStartMs": -22.859
+            },
+            {
+              "step": "STEP_BUFFER_SWAP_POST_SUBMIT",
+              "wallMs": 185.435,
+              "threadMs": 0.543,
+              "fromSwapStartMs": 0.007
+            },
+            {
+              "step": "STEP_FINISH_BUFFER_SWAP",
+              "wallMs": 0.02,
+              "threadMs": 0.014,
+              "fromSwapStartMs": 185.42
+            },
+            {
+              "step": "STEP_SWAP_BUFFERS_ACK",
+              "wallMs": 0.223,
+              "threadMs": 0.211,
+              "fromSwapStartMs": 187.564
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "wallMs": 163.065,
+      "threadMs": 1.103,
+      "fromRouteStartMs": 51.106,
+      "gpuPid": 548681,
+      "pipeline": [
+        {
+          "id": -3586262482042103392,
+          "steps": [
+            {
+              "step": "STEP_DRAW_AND_SWAP",
+              "wallMs": 0.846,
+              "threadMs": 0.534,
+              "fromSwapStartMs": -11.11
+            },
+            {
+              "step": "STEP_SURFACE_AGGREGATION",
+              "wallMs": 0.068,
+              "threadMs": 0.068,
+              "fromSwapStartMs": -11.101
+            },
+            {
+              "step": "STEP_SEND_BUFFER_SWAP",
+              "wallMs": 0.054,
+              "threadMs": 0.046,
+              "fromSwapStartMs": -10.362
+            },
+            {
+              "step": "STEP_BUFFER_SWAP_POST_SUBMIT",
+              "wallMs": 163.022,
+              "threadMs": 1.064,
+              "fromSwapStartMs": 0.013
+            },
+            {
+              "step": "STEP_FINISH_BUFFER_SWAP",
+              "wallMs": 0.093,
+              "threadMs": 0.037,
+              "fromSwapStartMs": 162.939
+            },
+            {
+              "step": "STEP_SWAP_BUFFERS_ACK",
+              "wallMs": 0.15,
+              "threadMs": 0.137,
+              "fromSwapStartMs": 163.962
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "matched-1-candidate-first/after.trace.json.gz": [
+    {
+      "wallMs": 312.564,
+      "threadMs": 1.56,
+      "fromRouteStartMs": 4280.426,
+      "gpuPid": 549546,
+      "pipeline": [
+        {
+          "id": 6627285318403367676,
+          "steps": [
+            {
+              "step": "STEP_DRAW_AND_SWAP",
+              "wallMs": 0.797,
+              "threadMs": 0.404,
+              "fromSwapStartMs": -10.749
+            },
+            {
+              "step": "STEP_SURFACE_AGGREGATION",
+              "wallMs": 0.072,
+              "threadMs": 0.072,
+              "fromSwapStartMs": -10.739
+            },
+            {
+              "step": "STEP_SEND_BUFFER_SWAP",
+              "wallMs": 0.035,
+              "threadMs": 0.027,
+              "fromSwapStartMs": -10.014
+            },
+            {
+              "step": "STEP_BUFFER_SWAP_POST_SUBMIT",
+              "wallMs": 312.509,
+              "threadMs": 1.507,
+              "fromSwapStartMs": 0.022
+            },
+            {
+              "step": "STEP_FINISH_BUFFER_SWAP",
+              "wallMs": 0.145,
+              "threadMs": 0.082,
+              "fromSwapStartMs": 312.383
+            },
+            {
+              "step": "STEP_SWAP_BUFFERS_ACK",
+              "wallMs": 0.182,
+              "threadMs": 0.17,
+              "fromSwapStartMs": 312.561
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "wallMs": 303.402,
+      "threadMs": 0.986,
+      "fromRouteStartMs": 523.117,
+      "gpuPid": 549546,
+      "pipeline": [
+        {
+          "id": 6627285318403367783,
+          "steps": [
+            {
+              "step": "STEP_DRAW_AND_SWAP",
+              "wallMs": 0.522,
+              "threadMs": 0.507,
+              "fromSwapStartMs": -2.743
+            },
+            {
+              "step": "STEP_SURFACE_AGGREGATION",
+              "wallMs": 0.201,
+              "threadMs": 0.201,
+              "fromSwapStartMs": -2.737
+            },
+            {
+              "step": "STEP_SEND_BUFFER_SWAP",
+              "wallMs": 0.071,
+              "threadMs": 0.065,
+              "fromSwapStartMs": -2.321
+            },
+            {
+              "step": "STEP_BUFFER_SWAP_POST_SUBMIT",
+              "wallMs": 303.362,
+              "threadMs": 0.947,
+              "fromSwapStartMs": 0.007
+            },
+            {
+              "step": "STEP_FINISH_BUFFER_SWAP",
+              "wallMs": 0.075,
+              "threadMs": 0.038,
+              "fromSwapStartMs": 303.293
+            },
+            {
+              "step": "STEP_SWAP_BUFFERS_ACK",
+              "wallMs": 0.265,
+              "threadMs": 0.143,
+              "fromSwapStartMs": 303.403
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "wallMs": 285.25,
+      "threadMs": 1.477,
+      "fromRouteStartMs": 3983.998,
+      "gpuPid": 549546,
+      "pipeline": [
+        {
+          "id": 6627285318403367621,
+          "steps": [
+            {
+              "step": "STEP_DRAW_AND_SWAP",
+              "wallMs": 0.628,
+              "threadMs": 0.439,
+              "fromSwapStartMs": -11.896
+            },
+            {
+              "step": "STEP_SURFACE_AGGREGATION",
+              "wallMs": 0.094,
+              "threadMs": 0.094,
+              "fromSwapStartMs": -11.889
+            },
+            {
+              "step": "STEP_SEND_BUFFER_SWAP",
+              "wallMs": 0.263,
+              "threadMs": 0.085,
+              "fromSwapStartMs": -11.568
+            },
+            {
+              "step": "STEP_BUFFER_SWAP_POST_SUBMIT",
+              "wallMs": 285.194,
+              "threadMs": 1.422,
+              "fromSwapStartMs": 0.018
+            },
+            {
+              "step": "STEP_FINISH_BUFFER_SWAP",
+              "wallMs": 0.17,
+              "threadMs": 0.127,
+              "fromSwapStartMs": 285.039
+            },
+            {
+              "step": "STEP_SWAP_BUFFERS_ACK",
+              "wallMs": 0.425,
+              "threadMs": 0.122,
+              "fromSwapStartMs": 285.229
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "wallMs": 153.229,
+      "threadMs": 10.289,
+      "fromRouteStartMs": 3310.933,
+      "gpuPid": 549546,
+      "pipeline": [
+        {
+          "id": 6627285318403367467,
+          "steps": [
+            {
+              "step": "STEP_DRAW_AND_SWAP",
+              "wallMs": 0.646,
+              "threadMs": 0.367,
+              "fromSwapStartMs": -6.366
+            },
+            {
+              "step": "STEP_SURFACE_AGGREGATION",
+              "wallMs": 0.059,
+              "threadMs": 0.059,
+              "fromSwapStartMs": -6.359
+            },
+            {
+              "step": "STEP_SEND_BUFFER_SWAP",
+              "wallMs": 0.051,
+              "threadMs": 0.044,
+              "fromSwapStartMs": -5.798
+            },
+            {
+              "step": "STEP_BUFFER_SWAP_POST_SUBMIT",
+              "wallMs": 151.301,
+              "threadMs": 8.759,
+              "fromSwapStartMs": 0.01
+            },
+            {
+              "step": "STEP_FINISH_BUFFER_SWAP",
+              "wallMs": 0.48,
+              "threadMs": 0.089,
+              "fromSwapStartMs": 150.826
+            },
+            {
+              "step": "STEP_SWAP_BUFFERS_ACK",
+              "wallMs": 0.709,
+              "threadMs": 0.66,
+              "fromSwapStartMs": 164.588
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "matched-1-candidate-first/before.trace.json.gz": [
+    {
+      "wallMs": 629.416,
+      "threadMs": 13.844,
+      "fromRouteStartMs": 3515.087,
+      "gpuPid": 549957,
+      "pipeline": [
+        {
+          "id": 7267459827132397577,
+          "steps": [
+            {
+              "step": "STEP_DRAW_AND_SWAP",
+              "wallMs": 0.485,
+              "threadMs": 0.464,
+              "fromSwapStartMs": -6.124
+            },
+            {
+              "step": "STEP_SURFACE_AGGREGATION",
+              "wallMs": 0.069,
+              "threadMs": 0.069,
+              "fromSwapStartMs": -6.115
+            },
+            {
+              "step": "STEP_SEND_BUFFER_SWAP",
+              "wallMs": 0.075,
+              "threadMs": 0.066,
+              "fromSwapStartMs": -5.753
+            },
+            {
+              "step": "STEP_BUFFER_SWAP_POST_SUBMIT",
+              "wallMs": 629.359,
+              "threadMs": 13.789,
+              "fromSwapStartMs": 0.01
+            },
+            {
+              "step": "STEP_FINISH_BUFFER_SWAP",
+              "wallMs": 0.052,
+              "threadMs": 0.016,
+              "fromSwapStartMs": 629.315
+            },
+            {
+              "step": "STEP_SWAP_BUFFERS_ACK",
+              "wallMs": 0.261,
+              "threadMs": 0.194,
+              "fromSwapStartMs": 629.39
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "wallMs": 331.595,
+      "threadMs": 0.81,
+      "fromRouteStartMs": 4157.379,
+      "gpuPid": 549957,
+      "pipeline": [
+        {
+          "id": 7267459827132397570,
+          "steps": [
+            {
+              "step": "STEP_DRAW_AND_SWAP",
+              "wallMs": 0.403,
+              "threadMs": 0.384,
+              "fromSwapStartMs": -6.388
+            },
+            {
+              "step": "STEP_SURFACE_AGGREGATION",
+              "wallMs": 0.061,
+              "threadMs": 0.06,
+              "fromSwapStartMs": -6.378
+            },
+            {
+              "step": "STEP_SEND_BUFFER_SWAP",
+              "wallMs": 0.038,
+              "threadMs": 0.03,
+              "fromSwapStartMs": -6.08
+            },
+            {
+              "step": "STEP_BUFFER_SWAP_POST_SUBMIT",
+              "wallMs": 331.524,
+              "threadMs": 0.754,
+              "fromSwapStartMs": 0.039
+            },
+            {
+              "step": "STEP_FINISH_BUFFER_SWAP",
+              "wallMs": 0.017,
+              "threadMs": 0.012,
+              "fromSwapStartMs": 331.544
+            },
+            {
+              "step": "STEP_SWAP_BUFFERS_ACK",
+              "wallMs": 0.129,
+              "threadMs": 0.114,
+              "fromSwapStartMs": 333.168
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "wallMs": 287.743,
+      "threadMs": 3.267,
+      "fromRouteStartMs": 2618.422,
+      "gpuPid": 549957,
+      "pipeline": [
+        {
+          "id": 7267459827132397806,
+          "steps": [
+            {
+              "step": "STEP_DRAW_AND_SWAP",
+              "wallMs": 0.402,
+              "threadMs": 0.383,
+              "fromSwapStartMs": -2.153
+            },
+            {
+              "step": "STEP_SURFACE_AGGREGATION",
+              "wallMs": 0.049,
+              "threadMs": 0.048,
+              "fromSwapStartMs": -2.147
+            },
+            {
+              "step": "STEP_SEND_BUFFER_SWAP",
+              "wallMs": 0.101,
+              "threadMs": 0.092,
+              "fromSwapStartMs": -1.886
+            },
+            {
+              "step": "STEP_BUFFER_SWAP_POST_SUBMIT",
+              "wallMs": 287.664,
+              "threadMs": 3.215,
+              "fromSwapStartMs": 0.01
+            },
+            {
+              "step": "STEP_FINISH_BUFFER_SWAP",
+              "wallMs": 2.155,
+              "threadMs": 0.043,
+              "fromSwapStartMs": 285.517
+            },
+            {
+              "step": "STEP_SWAP_BUFFERS_ACK",
+              "wallMs": 1.088,
+              "threadMs": 1.074,
+              "fromSwapStartMs": 285.586
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "wallMs": 272.421,
+      "threadMs": 0.682,
+      "fromRouteStartMs": 4752.647,
+      "gpuPid": 549957,
+      "pipeline": [
+        {
+          "id": 7267459827132397628,
+          "steps": [
+            {
+              "step": "STEP_DRAW_AND_SWAP",
+              "wallMs": 0.431,
+              "threadMs": 0.254,
+              "fromSwapStartMs": -3.802
+            },
+            {
+              "step": "STEP_SURFACE_AGGREGATION",
+              "wallMs": 0.038,
+              "threadMs": 0.038,
+              "fromSwapStartMs": -3.797
+            },
+            {
+              "step": "STEP_SEND_BUFFER_SWAP",
+              "wallMs": 0.206,
+              "threadMs": 0.04,
+              "fromSwapStartMs": -3.604
+            },
+            {
+              "step": "STEP_BUFFER_SWAP_POST_SUBMIT",
+              "wallMs": 272.384,
+              "threadMs": 0.647,
+              "fromSwapStartMs": 0.006
+            },
+            {
+              "step": "STEP_FINISH_BUFFER_SWAP",
+              "wallMs": 0.028,
+              "threadMs": 0.024,
+              "fromSwapStartMs": 272.36
+            },
+            {
+              "step": "STEP_SWAP_BUFFERS_ACK",
+              "wallMs": 0.082,
+              "threadMs": 0.073,
+              "fromSwapStartMs": 273.908
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

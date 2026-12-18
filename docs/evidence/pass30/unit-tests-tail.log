@@ -1,0 +1,12 @@
+✔ a parked car pivot that would sweep its corner through a thin pole is shortened (1.069462ms)
+✔ only complete far actor bounds disappear behind a solid model face (1.23085ms)
+✔ a cull guarantees a real face hit for each bound corner from multiple viewing quadrants (30.252808ms)
+✔ partial massing and the surroundings of enterable doors never supply occluders (0.877953ms)
+ℹ tests 1336
+ℹ suites 0
+ℹ pass 1335
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 1
+ℹ todo 0
+ℹ duration_ms 34305.110392

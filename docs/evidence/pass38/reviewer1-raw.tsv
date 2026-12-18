@@ -1,0 +1,39 @@
+set	camera	image	geometry	materials	landscape	lighting	occupancy	total	note
+std	aerial-crystal	A	11	10	12	11	6	50	dense dark roofs, sparse trees, no people
+std	aerial-crystal	B	11	10	13	12	6	52	denser canopy, richer greens
+std	aerial-eighth	A	12	10	11	12	10	55	flat lawns, sparse trees
+std	aerial-eighth	B	12	11	12	12	10	57	more trees, better roof variety
+std	aerial-neighborhood	A	12	10	11	12	10	55	sparse trees, flat grass
+std	aerial-neighborhood	B	12	10	13	12	10	57	fuller tree cover, lively
+std	aerial-square	A	13	11	12	12	11	59	gray roofs, dark facades
+std	aerial-square	B	14	12	12	12	11	61	varied roof colors, brighter facades
+std	aerial-xna	A	11	10	13	13	6	53	fields good, bare airport
+std	aerial-xna	B	11	10	13	13	7	54	more barns, farm detail
+std	street-crystal	A	13	12	12	13	10	60	pink flowers, good rocks
+std	street-crystal	B	13	12	12	13	9	59	spiky grass, faceted rocks
+std	street-eighth	A	14	13	14	15	13	69	pedestrians, paving, bright
+std	street-eighth	B	14	13	14	15	11	67	fewer people, blurry paving
+std	street-museum	A	15	13	13	14	15	70	two people, dark car
+std	street-museum	B	15	13	13	14	11	66	no people, tree blocks
+std	street-neighborhood	A	14	13	15	15	10	67	dark roof, sidewalk plain
+std	street-neighborhood	B	14	13	15	15	11	68	brighter roofs, pedestrian
+std	street-residential-driveway	A	14	13	14	14	10	65	blue house, pedestrian
+std	street-residential-driveway	B	14	13	14	13	9	63	beige house, no person
+std	street-square	A	14	13	13	15	10	65	no awnings visible, empty books
+std	street-square	B	14	14	13	15	10	66	colorful awnings, stocked shelves
+std	street-storefront-row	A	14	13	12	14	13	66	dull awnings, dark pedestrian
+std	street-storefront-row	B	14	14	12	14	13	67	yellow awnings, stocked windows
+stg	crystal	A	13	12	12	13	9	59	grass spikes, pedestrian
+stg	crystal	B	13	12	13	13	9	60	flowers, good boulders
+stg	driveway	A	14	13	14	14	11	66	beige house, pedestrian
+stg	driveway	B	15	13	14	14	11	67	detailed blue house, pedestrian
+stg	eighth	A	14	13	14	15	11	67	dull garages
+stg	eighth	B	14	13	14	15	11	67	brick storefronts, crisp
+stg	museum	A	15	13	13	14	13	68	cars, pedestrian, awning
+stg	museum	B	15	13	13	14	12	67	tree covers facade
+stg	neighborhood	A	14	13	15	15	10	67	dark roofs
+stg	neighborhood	B	14	13	15	15	11	68	lighter roofs, clean
+stg	square	A	14	14	13	15	10	66	vivid awnings, bookshelves
+stg	square	B	14	13	13	15	10	65	plain shelves, dull awnings
+stg	storefront-row	A	14	14	12	14	12	66	yellow awnings, lit windows
+stg	storefront-row	B	14	13	12	14	12	65	muted awnings
