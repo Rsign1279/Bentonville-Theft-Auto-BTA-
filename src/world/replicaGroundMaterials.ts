@@ -299,6 +299,8 @@ const terrainGrade = (hasPhoto:boolean) => `
     gravel=mix(gravel,mix(vec3(.128,.089,.058),vec3(.186,.141,.095),patchiness),coverLift);
     turf=mix(turf,mix(vec3(.082,.150,.036),vec3(.170,.236,.058),region*.45+surfaceLight*.35+patchiness*.20),coverLift);
     turf=mix(turf,mix(vec3(.039,.066,.024),vec3(.094,.099,.031),patchiness),understory*.68);
+    // Pass 36: darker canopy ground-shadow pools under groves seat trees on the terrain.
+    turf*=1.0-leafShade*coverLift*.20*(1.0-understory);
     // Pass 35: multi-scale turf variation: broad lush/sun-bleached fields, dry olive patches and a faint cool-shaded hollow tone.
     {
       float broad = coverNoise(replicaGroundPoint*.0105+11.0);
@@ -469,7 +471,7 @@ function surfaceColor(near:boolean){return `
     float field=dot(replicaGroundPoint,mowDir)/(3.7+1.5*lawnKey)+.38*lawnKey;
     float bands=abs(fract(field)-.5)*2.0;
     float bandVisible=1.0-smoothstep(.20,.44,fwidth(field));
-    managedGrass*=1.0+(smoothstep(.28,.73,bands)-.5)*.15*bandVisible*coverLift;
+    managedGrass*=1.0+(smoothstep(.28,.73,bands)-.5)*.21*bandVisible*coverLift;
     managedGrass*=mix(vec3(.86,.94,.79),vec3(1.09,1.06,.97),lawnKey);
   }
   float shadeBand=smoothstep(.05,.30,surfaces.b)*yard;

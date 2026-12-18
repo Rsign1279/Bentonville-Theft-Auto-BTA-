@@ -481,9 +481,18 @@ function plantShader(time: {value: number}, kind: 'detail' | 'crossed' | 'impost
       ${modeled ? 'varying float woodlandBlade;' : ''}
       ${openAtlas ? 'varying float woodlandLeaf; varying float woodlandHeight; varying float woodlandProximity;' : ''}
       ${compactCrown ? 'varying float compactShade;' : ''}
-      ${toneVariety ? 'varying float compactVar;' : ''}`)
+      ${toneVariety ? 'varying float compactVar;' : ''}
+      ${compactCrown && !toneVariety ? 'varying float groveDark;' : ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
       ${compactCrown ? 'compactShade = mix(.5 + .5 * smoothstep(.02,.95,position.y), smoothstep(.02,.95,position.y), step(.1, fract(plantSpecies))) * step(.5,treeSheet);' : ''}
+      ${compactCrown && !toneVariety ? `
+      // Pass 36: woodland groves darken per grove (deep forest, olive and pine greens with interior shadow variation); yard trees keep their tone.
+      #ifdef USE_INSTANCING
+      float groveTone = .5 + .5 * sin(instanceMatrix[3].x * .0173 + 1.3) * sin(instanceMatrix[3].z * .0139 - .7);
+      groveDark = mix(.90, mix(.62, .80, groveTone), step(.1, fract(plantSpecies)));
+      #else
+      groveDark = 1.0;
+      #endif` : ''}
       ${toneVariety ? `
       #ifdef USE_INSTANCING
       compactVar = fract(dot(instanceMatrix[3].xz, vec2(.1347,.2711)) * 7.77 + .19);
@@ -614,8 +623,9 @@ function plantShader(time: {value: number}, kind: 'detail' | 'crossed' | 'impost
           diffuseColor.rgb *= vec3(.90,.97,.95);`);
     }
     if (compactCrown) {
-      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float compactShade;')
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying float compactShade;${toneVariety ? '' : '\nvarying float groveDark;'}`)
         .replace('#include <map_fragment>', `#include <map_fragment>
+          ${toneVariety ? '' : 'diffuseColor.rgb *= groveDark * mix(vec3(1.0), vec3(.93,.98,.95), 1.0 - groveDark) * mix(.94, 1.0, compactShade);'}
           // Dark, cool lower crown and bright sunlit top give the canopy shadow depth.
           diffuseColor.rgb *= mix(${toneVariety ? '.72, 1.04' : '.76, 1.06'}, compactShade) * mix(${toneVariety ? 'vec3(.9,.98,.93)' : 'vec3(.88,.97,.92)'}, vec3(1.0), compactShade);
           ${toneVariety ? 'diffuseColor.rgb *= mix(vec3(1.03,1.06,1.02), vec3(1.06,1.05,.95), smoothstep(.5,1.0,compactVar)) * (.95 + .12 * compactVar);\n          diffuseColor.rgb *= vec3(.88,.96,.94);' : ''}`);
