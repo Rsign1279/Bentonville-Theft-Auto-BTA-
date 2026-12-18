@@ -734,7 +734,7 @@ function patchGroundMaterial(material:MeshStandardMaterial,kind:ReplicaGroundKin
       dirt:'mix(vec3(.44,.36,.31),vec3(1.31,1.19,1.06),replicaColor)',
       gravel:'mix(vec3(.40,.39,.37),vec3(1.40,1.37,1.30),replicaColor)',
       terrain:'mix(vec3(.72),mix(vec3(1.16),vec3(1.30,1.41,1.22),liveGrass),replicaColor)',
-      paint:'vec3(.53 + .61 * smoothstep(.21,.66,replicaColor))',
+      paint:'vec3(.60 + .74 * smoothstep(.16,.56,replicaColor))',
     }[kind];
     const baseTone = {
       asphalt:software?'diffuseColor.rgb *= vec3(.70,.77,.81);':`
