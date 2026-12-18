@@ -1,0 +1,39 @@
+set	camera	image	geometry	materials	landscape	lighting	occupancy	total	note
+std	aerial-crystal	A	10	10	11	10	5	46	sparse trees, smeared terrain, no life
+std	aerial-crystal	B	10	10	13	10	5	48	denser forest, better vegetation coverage
+std	aerial-eighth	A	11	10	10	10	8	49	bare lawns, sparse trees
+std	aerial-eighth	B	11	11	12	10	9	53	richer trees, varied roofs, more cars
+std	aerial-neighborhood	A	11	10	11	10	8	50	flat green ground, few trees
+std	aerial-neighborhood	B	11	11	13	10	8	53	denser varied trees, more detail
+std	aerial-square	A	12	11	10	10	8	51	dark roofs, sparse greenery
+std	aerial-square	B	12	12	12	10	8	54	varied facades, more vegetation
+std	aerial-xna	A	10	10	13	11	6	50	fields good, plain surroundings
+std	aerial-xna	B	10	10	14	11	6	51	field grass banding, extra runway detail
+std	street-crystal	A	13	11	13	13	8	58	plain flowers, two people
+std	street-crystal	B	13	11	15	13	8	60	pink flowers, richer planting
+std	street-eighth	A	12	11	13	13	10	59	flat paving, few pedestrians
+std	street-eighth	B	12	12	13	13	10	60	better paving variation, bike area
+std	street-museum	A	14	12	12	13	8	59	one car, no pedestrians
+std	street-museum	B	14	12	12	13	12	63	pedestrians added, more street life
+std	street-neighborhood	A	13	13	14	14	8	62	good street, pedestrian small
+std	street-neighborhood	B	13	13	14	14	9	63	more cars, house variety
+std	street-residential-driveway	A	14	12	13	13	9	61	pedestrian, blue house
+std	street-residential-driveway	B	14	12	13	13	8	60	fewer people, house variety
+std	street-square	A	13	12	10	12	8	55	books window flat, one pedestrian
+std	street-square	B	13	12	10	12	8	55	similar, books less detailed
+std	street-storefront-row	A	14	12	11	12	9	58	pedestrian silhouette, pole
+std	street-storefront-row	B	14	12	11	12	8	57	pedestrian dark, empty window
+stg	crystal	A	13	11	13	13	6	56	one pedestrian, plain flowers
+stg	crystal	B	13	11	15	13	6	58	pink flowers, richer planting
+stg	driveway	A	14	12	13	13	8	60	person, plain look
+stg	driveway	B	15	13	13	14	8	63	blue house, better lighting
+stg	eighth	A	12	11	13	13	9	58	person walking
+stg	eighth	B	12	12	13	13	9	59	paving texture, better detail
+stg	museum	A	14	12	12	13	12	63	truck and person
+stg	museum	B	14	12	12	13	12	63	similar, fuller facades
+stg	neighborhood	A	13	13	14	14	8	62	pedestrian far
+stg	neighborhood	B	13	13	14	14	8	62	more cars, darker trees
+stg	square	A	13	11	10	12	9	55	person, book window flat
+stg	square	B	13	12	10	12	9	56	books detailed window
+stg	storefront-row	A	14	12	11	12	9	58	person walks, dull window
+stg	storefront-row	B	14	12	11	12	9	58	richer window contents

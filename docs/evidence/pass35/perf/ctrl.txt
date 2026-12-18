@@ -1,0 +1,2 @@
+ctrl mf n=8 walk mean main 49.3 cand 46.3 | p95 172.9/141.7 | max 260.4/241.7 | drive mean 39.9/39.8 | cand walk tris 91047-91047 draws {86} drive tris 58838-58882 draws {49}
+ctrl cf n=8 walk mean main 47.5 cand 45.1 | p95 172.9/156.3 | max 264.6/237.5 | drive mean 39.4/38.4 | cand walk tris 91047-91047 draws {86} drive tris 58688-58882 draws {49}
