@@ -1,0 +1,39 @@
+set	camera	image	geometry	materials	landscape	lighting	occupancy	total	note
+std	aerial-crystal	A	9	9	11	11	4	44	dark roof patches, sparse trees
+std	aerial-crystal	B	10	11	14	12	4	51	denser trees, richer roofs
+std	aerial-eighth	A	10	9	11	11	8	49	bare lawns, dark roofs
+std	aerial-eighth	B	11	11	13	12	8	55	more trees, varied roofs
+std	aerial-neighborhood	A	11	10	12	11	8	52	flat green, sparse trees
+std	aerial-neighborhood	B	11	11	14	12	8	56	denser canopy, better roofs
+std	aerial-square	A	12	10	11	11	9	53	dull roofs, few trees
+std	aerial-square	B	12	12	12	12	9	57	colored roofs, more varied
+std	aerial-xna	A	10	10	14	12	6	52	fields good, flat runway
+std	aerial-xna	B	11	11	15	13	6	56	more terrain detail, markings
+std	street-crystal	A	12	11	13	13	7	56	nice garden, flat figure
+std	street-crystal	B	12	12	12	13	7	56	low-poly rocks, plainer flowers
+std	street-eighth	A	11	11	12	13	13	60	pedestrians, bike, flat trees
+std	street-eighth	B	11	11	13	13	11	59	richer paving, fewer people
+std	street-museum	A	13	11	10	13	13	60	cafe facade, couple missing
+std	street-museum	B	13	11	10	13	14	61	people and car present
+std	street-neighborhood	A	12	12	14	14	11	63	good road, lone pedestrian
+std	street-neighborhood	B	13	13	14	14	9	63	better houses, fewer people
+std	street-residential-driveway	A	13	12	12	13	10	60	houses ok, one pedestrian
+std	street-residential-driveway	B	14	12	12	13	10	61	varied houses, backpack person
+std	street-square	A	12	12	11	13	12	60	detailed books, car, flat sidewalk
+std	street-square	B	12	12	11	13	10	58	shelf detail, fewer people
+std	street-storefront-row	A	13	12	10	13	12	60	storefronts, pedestrian, cars
+std	street-storefront-row	B	14	13	10	13	12	62	richer windows, awnings
+stg	crystal	A	12	11	13	13	6	55	person added, flat
+stg	crystal	B	12	12	12	13	6	55	plainer flowers, person
+stg	driveway	A	13	12	12	13	10	60	person, blue house
+stg	driveway	B	13	12	12	13	10	60	person, beige house
+stg	eighth	A	12	11	13	13	10	59	person, few cars
+stg	eighth	B	12	12	12	13	10	59	person, brick building
+stg	museum	A	13	11	10	13	14	61	truck, person, car
+stg	museum	B	13	11	10	13	14	61	truck, person, car
+stg	neighborhood	A	12	12	14	14	10	62	distant person, van
+stg	neighborhood	B	13	13	14	14	10	64	better houses, distant person
+stg	square	A	12	12	11	13	12	60	person, cars, shelf books
+stg	square	B	12	12	11	13	12	60	person, cars, shelf detail
+stg	storefront-row	A	13	12	10	13	12	60	person, cars, storefronts
+stg	storefront-row	B	14	13	10	13	12	62	richer windows, person
