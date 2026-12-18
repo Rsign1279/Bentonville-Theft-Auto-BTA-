@@ -1,0 +1,127 @@
+[
+  {
+    "name": "aerial-promenade",
+    "eye": [
+      553,
+      103,
+      -831
+    ],
+    "aim": [
+      605,
+      53,
+      -878
+    ],
+    "hour": 16.1,
+    "file": "aerial-promenade.jpg",
+    "draws": 370,
+    "triangles": 995284,
+    "software": true,
+    "internal": [
+      896,
+      503
+    ],
+    "resident": 20,
+    "residentTiles": [
+      {
+        "id": "-1_-1",
+        "lod": "far"
+      },
+      {
+        "id": "-1_-2",
+        "lod": "far"
+      },
+      {
+        "id": "-1_-3",
+        "lod": "far"
+      },
+      {
+        "id": "-1_0",
+        "lod": "far"
+      },
+      {
+        "id": "-2_-1",
+        "lod": "far"
+      },
+      {
+        "id": "-2_-2",
+        "lod": "far"
+      },
+      {
+        "id": "0_-1",
+        "lod": "near"
+      },
+      {
+        "id": "0_-2",
+        "lod": "far"
+      },
+      {
+        "id": "0_-3",
+        "lod": "far"
+      },
+      {
+        "id": "0_0",
+        "lod": "far"
+      },
+      {
+        "id": "0_1",
+        "lod": "far"
+      },
+      {
+        "id": "1_-1",
+        "lod": "far"
+      },
+      {
+        "id": "1_-2",
+        "lod": "far"
+      },
+      {
+        "id": "1_-3",
+        "lod": "far"
+      },
+      {
+        "id": "1_0",
+        "lod": "far"
+      },
+      {
+        "id": "1_1",
+        "lod": "far"
+      },
+      {
+        "id": "2_-1",
+        "lod": "far"
+      },
+      {
+        "id": "2_-2",
+        "lod": "far"
+      },
+      {
+        "id": "2_-3",
+        "lod": "far"
+      },
+      {
+        "id": "2_0",
+        "lod": "far"
+      }
+    ],
+    "groundDetailTiles": 19,
+    "bakedArtwork": {
+      "near": {
+        "architecture": 1,
+        "parcels": 1
+      },
+      "far": {
+        "architecture": 19,
+        "parcels": 18
+      }
+    },
+    "probe": {
+      "ready": false,
+      "faces": 1,
+      "center": [
+        0,
+        0,
+        0
+      ]
+    }
+  }
+]

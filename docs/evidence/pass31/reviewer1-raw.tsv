@@ -1,0 +1,39 @@
+set	camera	image	geometry	materials	landscape	lighting	occupancy	total	note
+std	aerial-crystal	A	10	9	11	9	4	43	Dense trees, no ground detail, flat
+std	aerial-crystal	B	10	10	12	10	4	46	Meadow ground, sparser trees, lit
+std	aerial-eighth	A	11	9	9	9	7	45	Flat dark grass, few cars
+std	aerial-eighth	B	11	10	11	10	8	50	Richer ground texture, more trees
+std	aerial-neighborhood	A	12	10	8	10	8	48	Dense downtown, muted greenery
+std	aerial-neighborhood	B	12	11	11	11	8	53	Brighter trees, better roofs
+std	aerial-square	A	12	10	12	10	5	49	Fields, airport, blurry ground
+std	aerial-square	B	12	10	13	11	5	51	Barns/silos visible, richer fields
+std	aerial-xna	A	12	9	10	9	6	46	Flat roofs, sparse trees
+std	aerial-xna	B	12	11	12	10	6	51	Greener, more trees, better roofs
+std	street-crystal	A	13	12	13	12	6	56	Pink flowers, two pedestrians
+std	street-crystal	B	13	12	12	12	6	55	Plain grasses, low-poly rocks
+std	street-eighth	A	13	12	13	13	13	64	Many pedestrians, bike, bench
+std	street-eighth	B	13	13	13	13	13	65	Varied paving, people, cars
+std	street-museum	A	15	13	11	12	10	61	Cars, no pedestrians
+std	street-museum	B	15	13	12	12	14	66	Adds couple, bus
+std	street-neighborhood	A	14	13	14	13	9	63	Bright clean street, one pedestrian
+std	street-neighborhood	B	14	14	14	11	9	62	Rainy overcast, richer grass
+std	street-residential-driveway	A	14	13	13	12	6	58	No people, plain house
+std	street-residential-driveway	B	15	13	13	11	10	62	Rainy mood, pedestrian, blue house
+std	street-square	A	13	13	10	14	9	59	Books in shop, cars
+std	street-square	B	13	13	10	14	9	59	Cleaner shelves, similar
+std	street-storefront-row	A	14	14	10	11	11	60	Rain streaks, pedestrian, cars
+std	street-storefront-row	B	14	14	10	11	11	60	Pedestrian, fewer shelf items
+stg	crystal	A	13	12	13	13	8	59	Orange brick, walker, plain flowers
+stg	crystal	B	14	12	14	13	8	61	Pink flowers, rooftop tree, person
+stg	driveway	A	14	13	13	14	10	64	Cream house, person, shadows
+stg	driveway	B	15	14	14	15	10	68	Blue house, strong sunlight shadows
+stg	eighth	A	13	13	13	15	10	64	Sunny, one person, bench
+stg	eighth	B	13	13	13	15	10	64	Varied paving, garage fronts
+stg	museum	A	15	14	11	14	11	65	Pickup, person, sunlit
+stg	museum	B	15	14	11	14	11	65	Sunlit brick, pickup, person
+stg	neighborhood	A	14	14	14	15	9	66	Sunny houses, distant walker
+stg	neighborhood	B	14	14	14	15	9	66	Slightly richer grass, shadows
+stg	square	A	14	14	10	15	9	62	Person, books partial, sunlit
+stg	square	B	14	14	10	15	9	62	Detailed book shelves, person
+stg	storefront-row	A	14	14	10	15	10	63	Blue-gray pavement, person, bus
+stg	storefront-row	B	14	14	10	15	10	63	Shelf goods visible, person

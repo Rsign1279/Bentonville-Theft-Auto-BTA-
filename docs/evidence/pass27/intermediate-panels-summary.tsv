@@ -1,0 +1,7 @@
+panel	set	mean_main	mean_p27	below_main
+panel1 (1 reviewer, first full art)	std	55.25	56.75	aerial-eighth 53.0->50.0; street-neighborhood 63.0->62.0
+panel1 (1 reviewer, first full art)	stg	58.71	59.86	square 57.0->56.0
+panel2 (roof/lawn flatten, glades, light tint)	std	57.12	58.25	aerial-crystal 48.5->48.0; aerial-neighborhood 57.0->54.5; aerial-square 59.0->56.0; street-square 59.0->58.0
+panel2 (roof/lawn flatten, glades, light tint)	stg	60.86	62.21	museum 64.0->63.0; square 60.0->58.5
+panel3 (roofs reverted, glades kept)	std	55.38	56.38	aerial-neighborhood 53.0->52.5; aerial-square 55.0->51.5; aerial-xna 50.5->49.5; street-neighborhood 65.0->63.5; street-square 55.5->55.0
+panel3 (roofs reverted, glades kept)	stg	59.29	60.29	museum 62.0->61.5; neighborhood 63.0->61.5
