@@ -238,7 +238,7 @@ export function finishRoofProgram(shader:WebGLProgramParametersWithUniforms,far:
         float lap = replicaRoofSeam(roofMeters.y*.89,.069,roofPixel.y*.89);
         float resurfaced = smoothstep(.26,.50,replicaRoofMottle(roofMeters*.15+17.4));
         float lapEnd = replicaRoofSeam(roofMeters.x*.29+.5*mod(floor(roofMeters.y*.89),2.0),.061,roofPixel.x*.29);
-        roofColor *= (1.0-lap*.32-lapEnd*.17+resurfaced*.15+roofWear*.13+roofMark*.21+roofGrain*.09)*mix(vec3(1.0),roofTint*1.35,.85);
+        roofColor *= (1.0-lap*.32-lapEnd*.17+resurfaced*.08+roofWear*.06+roofMark*.09+roofGrain*.09)*mix(vec3(1.0),roofTint*1.35,.85);
       } else if (roofFamily < 3.5) {
         vec3 older = mix(vec3(.286,.302,.298),vec3(.627,.614,.540),colorAge);
         roofColor = mix(older,vec3(.63,.617,.568),min(vReplicaRoofFinish.w,1.0)*.64);
@@ -246,7 +246,7 @@ export function finishRoofProgram(shader:WebGLProgramParametersWithUniforms,far:
         float weldShoulder = replicaRoofSeam(roofMeters.y*.39+.034,.037,roofPixel.y*.39);
         float service = smoothstep(.27,.45,replicaRoofMottle(roofMeters*.253+29.3));
         float run = replicaRoofMottle(vec2(roofMeters.x*2.2,roofMeters.y*.18)+roofSeed*33.1);
-        roofColor *= (1.0-weld*.20+weldShoulder*.06-service*.15+roofWear*.11+roofMark*.16-(run-.5)*.09+roofGrain*.07)*mix(vec3(1.0),roofTint,.55+.35*roofBay);
+        roofColor *= (1.0-weld*.24+weldShoulder*.06-service*.09+roofWear*.05+roofMark*.07-(run-.5)*.04+roofGrain*.08)*mix(vec3(1.0),roofTint,.34+.10*roofBay);
         roofRoughness = .79+roofWear*.12;
         if (vReplicaRoofFinish.w > 1.5) {
           float steelCourse = roofMeters.y * .62;
@@ -261,8 +261,8 @@ export function finishRoofProgram(shader:WebGLProgramParametersWithUniforms,far:
           float bayJoint=replicaRoofSeam(steelBay.x,.017,roofPixel.x*.091);
           float bayVariation=replicaRoofHash(floor(steelBay)+roofSeed*29.0)-.5;
           float bayDetail=1.-smoothstep(.16,.46,max(roofPixel.x*.091,roofPixel.y*.118));
-          coatedSteel *= 1.0-standingSeam*.42+raisedLip*.16+runout*.23
-            +bayVariation*.25*bayDetail-bayJoint*.19;
+          coatedSteel *= 1.0-standingSeam*.42+raisedLip*.16+runout*.10
+            +bayVariation*.12*bayDetail-bayJoint*.19;
           roofColor = mix(roofColor,coatedSteel,.95);
           roofRoughness = .64+roofWear*.14;
         }
@@ -282,7 +282,7 @@ export function finishRoofProgram(shader:WebGLProgramParametersWithUniforms,far:
         float bevel = replicaRoofSeam(panel+.082,.018,panelFootprint);
         float drip = replicaRoofSeam(roofMeters.x*.26,.021,roofPixel.x*.26);
         float oilCan = (replicaRoofHash(vec2(floor(panel),0.0))-.5)*(1.0-smoothstep(.11,.45,roofPixel.y*1.48));
-        roofColor *= (1.0-rib*.31+bevel*.31-drip*.11+roofWear*.10+roofMark*.12+oilCan*.15)*mix(vec3(1.0),roofTint,.35);
+        roofColor *= (1.0-rib*.31+bevel*.31-drip*.11+roofWear*.05+roofMark*.06+oilCan*.15)*mix(vec3(1.0),roofTint,.35);
         roofRoughness = foldedWorkshop ? .90 : .49+colorAge*.19;
       }
       if (vReplicaRoofBounds.z > vReplicaRoofBounds.x) {

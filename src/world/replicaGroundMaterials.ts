@@ -510,7 +510,7 @@ function installSurfaceUniforms(shader:Parameters<MeshStandardMaterial['onBefore
 
 function patchFarGround(material:MeshStandardMaterial,software:()=>boolean,surface:AerialSurface){
   const compile=material.onBeforeCompile;
-  material.customProgramCacheKey=()=>software()?'replica-ground-v4:aerial-grade:lite':'replica-ground-v16:aerial-grade:full';
+  material.customProgramCacheKey=()=>software()?'replica-ground-v4:aerial-grade:lite':'replica-ground-v18:aerial-grade:full';
   material.onBeforeCompile=function(shader,renderer){
     compile.call(this,shader,renderer);
     if(software()){
@@ -650,9 +650,9 @@ function patchGroundMaterial(material:MeshStandardMaterial,kind:ReplicaGroundKin
       vec2 panels = replicaGroundPoint / vec2(1.30,1.05);
       vec2 grout = abs(fract(panels) - .5);
       vec2 blade = min(fwidth(panels),vec2(.014));
-      float joint = min(smoothstep(.003,.008+blade.x,grout.x),smoothstep(.003,.009+blade.y,grout.y));
+      float joint = min(smoothstep(.009,.016+blade.x,grout.x),smoothstep(.009,.016+blade.y,grout.y));
       float panelWear = fract(dot(floor(panels+.5),vec2(.719,.316)));
-      diffuseColor.rgb *= mix(1.0,mix(.72,mix(.965,1.025,panelWear),joint),replicaMicro);`:`
+      diffuseColor.rgb *= mix(1.0,mix(.60,mix(.955,1.035,panelWear),joint),replicaMicro);`:`
       // Saw cuts need to stay resolved even on an oblique camera. Integrate
       // their coverage over a pixel in metres instead of stretching the cut.
       vec2 slabSize=vec2(1.88,1.47);
@@ -697,14 +697,14 @@ function patchGroundMaterial(material:MeshStandardMaterial,kind:ReplicaGroundKin
         // Pass 31: ordinary sidewalks and plazas keep Main's panel treatment (crisper coursing at street level).
         vec2 mPanels = replicaGroundPoint / vec2(1.91,1.54);
         vec2 mGrout = abs(fract(mPanels) - .5);
-        vec2 mProjected = min(fwidth(mPanels),vec2(.062));
-        float mJoint = min(smoothstep(.004,.010+mProjected.x,mGrout.x),smoothstep(.004,.010+mProjected.y,mGrout.y));
-        float mShoulder = min(smoothstep(.007,.024+mProjected.x,mGrout.x),smoothstep(.007,.024+mProjected.y,mGrout.y));
+        vec2 mProjected = min(fwidth(mPanels),vec2(.09));
+        float mJoint = min(smoothstep(.016,.026+mProjected.x,mGrout.x),smoothstep(.016,.026+mProjected.y,mGrout.y));
+        float mShoulder = min(smoothstep(.022,.04+mProjected.x,mGrout.x),smoothstep(.022,.04+mProjected.y,mGrout.y));
         vec2 mPanelId=floor(mPanels+.5);
         float mPanelWear=fract(dot(mPanelId,vec2(.719,.316))+dot(fract(mPanelId*.157),vec2(.67,.51)));
-        float mPull=1.0-smoothstep(.12,.28,max(mProjected.x,mProjected.y));
-        vec3 mSlabVariation=mix(vec3(.78,.78,.76),vec3(1.14,1.08,.99),mPanelWear);
-        float mSeamScuff=mix(.52,1.0,max(.23*replicaColor,mJoint))+.12*(mJoint-mShoulder);
+        float mPull=1.0-smoothstep(.2,.42,max(mProjected.x,mProjected.y));
+        vec3 mSlabVariation=mix(vec3(.80,.79,.77),vec3(1.12,1.07,.99),mPanelWear);
+        float mSeamScuff=mix(.36,1.0,max(.16*replicaColor,mJoint))+.16*(mJoint-mShoulder);
         diffuseColor.rgb *= mix(vec3(1.0),mSlabVariation*mSeamScuff,replicaMicro*mPull);
       }`):'';
     const turfBlades=!software&&(kind==='terrain'||kind==='grass')? `

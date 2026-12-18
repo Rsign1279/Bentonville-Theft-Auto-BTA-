@@ -16,10 +16,10 @@ export type DowntownBay = {
 
 const shopNames = ['THREAD & FIELD', 'OZARK PAPER', 'CEDAR MERCANTILE', 'MORROW WORKS'];
 const storefrontPalettes = [
-  { frame: 0x283e3a, lining: 0x8b6149, canopy: 0x244643, brass: 0xb09157 },
-  { frame: 0x5d3029, lining: 0xa78265, canopy: 0x713b35, brass: 0xc3a26e },
-  { frame: 0x344957, lining: 0x957d65, canopy: 0x334d69, brass: 0xbfa471 },
-  { frame: 0x454039, lining: 0xa09681, canopy: 0x546455, brass: 0xcfb487 },
+  { frame: 0x1f3a36, lining: 0x8b6149, canopy: 0x1f6b5c, brass: 0xc2a15a },
+  { frame: 0x4c241f, lining: 0xa78265, canopy: 0xa23a2c, brass: 0xd0ad72 },
+  { frame: 0x2a4150, lining: 0x957d65, canopy: 0x2a5f9a, brass: 0xcfb478 },
+  { frame: 0x3b3630, lining: 0xa09681, canopy: 0xc08a2c, brass: 0xdcc08a },
 ];
 const shaft = new Vector3(0, 1, 0);
 
@@ -161,10 +161,10 @@ function signTexture() {
     const y = rowHeight * i;
     context.fillStyle = color.setHex(storefrontPalettes[i].frame).getStyle();
     context.fillRect(0, y, canvas.width, rowHeight);
-    context.strokeStyle = '#a98e64';
-    context.lineWidth = 2.4;
+    context.strokeStyle = '#d6b779';
+    context.lineWidth = 4;
     context.strokeRect(12, y + 10, 488, rowHeight - 20);
-    context.fillStyle = '#f0e3c8';
+    context.fillStyle = '#f7e9c4';
     context.font = 'bold 39px Georgia, serif';
     context.textAlign = 'center';
     context.textBaseline = 'middle';
@@ -353,7 +353,7 @@ export function buildDowntownStorefronts(bays: readonly DowntownBay[], inverse: 
       new MeshStandardMaterial({roughness:.66})],
   ] as const;
   const fabric = batches[2][3];
-  fabric.customProgramCacheKey = () => 'replica-awning-seams';
+  fabric.customProgramCacheKey = () => 'replica-awning-stripes';
   fabric.onBeforeCompile = shader => {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 storefrontCanvasUv;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nstorefrontCanvasUv=uv;');
@@ -362,7 +362,9 @@ export function buildDowntownStorefronts(bays: readonly DowntownBay[], inverse: 
         '#include <color_fragment>',
         'float seam=1.0-smoothstep(.015,.074+fwidth(storefrontCanvasUv.x)*10.,abs(fract(storefrontCanvasUv.x*10.)-.5));',
         'float bound=1.0-smoothstep(.003,.038,min(storefrontCanvasUv.y,1.-storefrontCanvasUv.y));',
-        'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.45,.379,.258),max(seam*.52,bound*.54));',
+        'float stripe=step(.5,fract(storefrontCanvasUv.x*5.));',
+        'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86,.80,.64),stripe*.58*smoothstep(.04,.14,storefrontCanvasUv.y));',
+        'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.30,.24,.16),max(seam*.46,bound*.58));',
       ].join('\n'));
   };
   for(const [kind,name,geometry,material] of batches) {
