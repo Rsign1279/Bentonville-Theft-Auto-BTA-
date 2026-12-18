@@ -1,0 +1,9 @@
+
+> bta-6ix@1.0.0 server:typecheck
+> npm run typecheck --prefix server
+
+
+> bta-6ix-online-server@1.0.0 typecheck
+> tsc --noEmit
+
+server tsc exit 0

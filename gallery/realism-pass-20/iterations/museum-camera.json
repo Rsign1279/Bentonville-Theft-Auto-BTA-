@@ -1,0 +1,29 @@
+{
+  "eye": [
+    579,
+    47.35,
+    -939.8
+  ],
+  "aim": [
+    553,
+    49.4,
+    -944.9
+  ],
+  "hour": 17.3,
+  "internal": [
+    896,
+    503
+  ],
+  "software": true,
+  "residentTiles": [
+    {
+      "id": "0_-1",
+      "lod": "near"
+    }
+  ],
+  "groundDetailTiles": 0,
+  "camera": "street-museum",
+  "preset": "ultra",
+  "main": "76286da",
+  "pass20": "d826524"
+}

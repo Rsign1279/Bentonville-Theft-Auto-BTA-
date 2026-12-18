@@ -196,12 +196,39 @@ class ShellBatch{
     this.quad(w,[[l,y+.015,depth+.079],[r,y+.015,depth+.079],[r,y+.015,depth-.012],[l,y+.015,depth-.012]],0,color,1.09);
   }
 
+  /** Segmented limestone lintels and deep heads meet the jambs without putting
+   * the original wall or window plane through the opening. */
+  private segmentalHead(w:Wall,left:number,right:number,spring:number,rise:number,
+    outer:number,back:number,plan:Plan,shade:number){
+    const cap=spring+rise+.20;
+    const profile=[.04,.60,.89,1,.89,.60,.04];
+    const span=(right-left)/6;
+    for(let i=0;i<6;i++){
+      const l=left+i*span,r=l+span;
+      const a=spring+profile[i]*rise,b=spring+profile[i+1]*rise;
+      this.quad(w,[[l,a,outer],[r,b,outer],[r,cap,outer],[l,cap,outer]],plan.material,plan.body,shade);
+      this.quad(w,[[l,spring,back],[r,spring,back],[r,b,back],[l,a,back]],0,plan.frame,.57);
+      this.quad(w,[[l,a,back],[r,b,back],[r,b,outer],[l,a,outer]],0,plan.trim,.58);
+      const joint=.013;
+      const slope=(b-a)/span;
+      this.quad(w,[[l+joint,a+joint*slope,outer+.068],[r-joint,b-joint*slope,outer+.068],
+        [r-joint,b+.125-joint*slope,outer+.068],[l+joint,a+.125+joint*slope,outer+.068]],
+      0,plan.trim,i===2||i===3?1.11:.96);
+    }
+    return cap;
+  }
+
   add(w:Wall,plan:Plan,seed:number){
     const {width,low,top,center,tangent,entries}=w;
     const height=top-low,left=-width*.5,right=width*.5,d=plan.recess;
-    const floors=height<4.9?1:Math.max(2,Math.min(8,Math.round(height/(3.33+random(seed,11)*.42))));
-    const storey=height/floors;
-    const bays=Math.max(1,Math.min(20,Math.round(width/plan.pitch)));
+    const stone=w.district==='square-stone', clapboard=w.district==='square-siding';
+    const floors=stone?2:height<4.9?1:Math.max(2,Math.min(8,Math.round(height/(3.33+random(seed,11)*.42))));
+    const ground=stone?Math.min(4.12,height*.55):height/floors;
+    const upper=floors>1?(height-ground)/(floors-1):ground;
+    // The surveyed bays break into three separate elevation treatments.
+    // The taller west sections have paired windows, while the pair of lower
+    // end sections are set out as three narrow sashes and a thick end pier.
+    const bays=stone?(center.x>=603?3:2):Math.max(1,Math.min(20,Math.round(width/plan.pitch)));
     const period=width/bays;
     const protectedRun=entries.map(door=>{
       const [x,,z]=door.point,u=(x-center.x)*tangent.x+(z-center.z)*tangent.z;
@@ -210,15 +237,18 @@ class ShellBatch{
     });
     const casing=plan.material===3?.052:.094;
     for(let floor=0;floor<floors;floor++)for(let bay=0;bay<bays;bay++){
-      const l=left+period*bay,r=l+period,y=low+storey*floor,ceiling=y+storey;
+      const storey=floor===0?ground:upper;
+      const y=floor===0?low:low+ground+upper*(floor-1);
+      const l=left+period*bay,r=l+period,ceiling=y+storey;
       // Keep the shell, modeled entry, and approach intact wherever this bay
       // intersects a surveyed doorway. Upper floors continue across the entry.
       if(floor===0&&protectedRun.some(entry=>l<entry.right&&r>entry.left))continue;
       const value=random(seed+bay*13,floor+16),trim=plan.trim;
-      const facadeDepth=d+(plan.material===3&&bay%3===1?.033:0);
+      const facadeDepth=d+(stone?.105:plan.material===3&&bay%3===1?.033:0);
       const zBack=(plan.material===5?.112:.019)+(bay%2)*.002;
-      const sill=y+storey*(floor===0&&floors>1?.183:.178+.055*value);
-      const head=Math.min(ceiling-.33,sill+storey*plan.sash);
+      const arch=stone&&floor===0;
+      const sill=y+storey*(arch?.155:floor===0&&floors>1?.183:.178+.055*value);
+      const head=Math.min(ceiling-(arch?.68:.33),sill+storey*(arch?.56:plan.sash));
       const shade=.94+value*.12;
       const baseEnd=y+Math.min(.48,storey*.15);
       const hasPane=head-sill>.56&&(floor>0||plan.material!==3||value>.16);
@@ -226,36 +256,61 @@ class ShellBatch{
         this.panel(w,l,r,y,ceiling,facadeDepth,plan.material,plan.body,shade);
         continue;
       }
-      const opening=Math.min(period*.90,period*plan.pane*(.91+random(seed,bay+22)*.18));
+      const share=arch?.74:clapboard?.45:stone&&center.x>=603?.49:plan.pane;
+      const opening=Math.min(period*.90,period*share*(.91+random(seed,bay+22)*.18));
       const q0=(l+r-opening)*.5,q1=q0+opening;
       this.panel(w,l,r,y,floor===0?baseEnd:sill,facadeDepth,plan.material,floor===0?plan.base:plan.body,shade);
       if(floor===0)this.panel(w,l,r,baseEnd,sill,facadeDepth,plan.material,plan.body,shade);
-      this.panel(w,l,r,head,ceiling,facadeDepth,plan.material,plan.body,shade);
       this.panel(w,l,q0,sill,head,facadeDepth,plan.material,plan.body,shade);
       this.panel(w,q1,r,sill,head,facadeDepth,plan.material,plan.body,shade);
+      if(arch){
+        const rise=Math.min(.365,opening*.145);
+        const cap=this.segmentalHead(w,q0,q1,head,rise,facadeDepth,zBack,plan,shade);
+        this.panel(w,l,q0,head,cap,facadeDepth,plan.material,plan.body,shade);
+        this.panel(w,q1,r,head,cap,facadeDepth,plan.material,plan.body,shade);
+        this.panel(w,l,r,cap,ceiling,facadeDepth,plan.material,plan.body,shade);
+      }else{
+        this.panel(w,l,r,head,ceiling,facadeDepth,plan.material,plan.body,shade);
+        this.quad(w,[[q0,head,zBack],[q1,head,zBack],[q1,head,facadeDepth],[q0,head,facadeDepth]],0,trim,.63);
+      }
       this.quad(w,[[q0,sill,facadeDepth],[q0,sill,zBack],[q0,head,zBack],[q0,head,facadeDepth]],0,trim,.66);
       this.quad(w,[[q1,sill,zBack],[q1,sill,facadeDepth],[q1,head,facadeDepth],[q1,head,zBack]],0,trim,.70);
       this.quad(w,[[q0,sill,facadeDepth],[q1,sill,facadeDepth],[q1,sill,zBack],[q0,sill,zBack]],0,trim,.91);
-      this.quad(w,[[q0,head,zBack],[q1,head,zBack],[q1,head,facadeDepth],[q0,head,facadeDepth]],0,trim,.63);
       this.panel(w,q0,q1,sill,head,zBack,4,0xa9b6b8,.87+value*.22);
-      const frameDepth=zBack+.041;
+      const frameDepth=zBack+.058;
       const midpoint=(q0+q1)*.5;
       if(opening>1.06)this.panel(w,midpoint-casing*.3,midpoint+casing*.3,sill,head,frameDepth,0,plan.frame);
-      if(plan.material===1||floor===0){
+      if(plan.material===1||floor===0||stone||clapboard){
         const cross=sill+(head-sill)*.66;
         this.panel(w,q0,q1,cross-casing*.24,cross+casing*.24,frameDepth,0,plan.frame);
       }
       this.sill(w,q0-.053,q1+.053,sill,facadeDepth,trim);
-      const lintel=plan.material===3?.075:.145;
-      this.panel(w,q0-.047,q1+.047,head-.012,head+lintel,facadeDepth+.032,0,trim);
+      if(!arch){
+        const lintel=plan.material===3?.075:.145;
+        this.panel(w,q0-.047,q1+.047,head-.012,head+lintel,facadeDepth+.032,0,trim);
+      }
+      if(stone||clapboard){
+        const jamb=clapboard?.105:.145;
+        for(const [x0,x1] of [[q0-jamb,q0],[q1,q1+jamb]]){
+          this.trim(w,x0,x1,sill,head,facadeDepth-.009,facadeDepth+.046,trim);
+        }
+        if(stone&&bay===0)this.trim(w,l,l+.26,y+.14,ceiling-.04,facadeDepth-.009,facadeDepth+.089,0xb0a38c);
+        if(clapboard&&floor===0)this.trim(w,l,r,baseEnd-.047,baseEnd+.029,facadeDepth-.009,facadeDepth+.075,0x9b998b);
+      }
     }
     for(let floor=1;floor<floors;floor++){
-      const y=low+storey*floor;
-      if(plan.material!==1||floor<=2)this.trim(w,left,right,y-.056,y+.071,d-.037,d+.047,plan.trim);
+      const y=low+ground+upper*(floor-1);
+      if(stone){
+        this.trim(w,left,right,y-.093,y+.078,d+.098,d+.204,plan.trim);
+        this.trim(w,left,right,y-.175,y-.09,d+.095,d+.153,0x948775);
+      }else if(plan.material!==1||floor<=2)this.trim(w,left,right,y-.056,y+.071,d-.037,d+.077,plan.trim);
     }
     // Projected roof profiles carry to middle distance. A thinner, darker
     // undersill offsets the coping so the roof's own surveyed edge stays legible.
-    if(!w.sloped){
+    if(stone){
+      this.trim(w,left,right,top-.278,top-.12,d+.093,d+.173,0xa39782);
+      this.trim(w,left-.011,right+.011,top-.15,top-.059,d+.097,d+.228,plan.trim);
+    }else if(!w.sloped){
       const cap=plan.material===1?.29:plan.material===2?.24:.15;
       this.trim(w,left-.024,right+.024,top-cap,top-.036,.008,d+.082,plan.trim);
       this.trim(w,left-.039,right+.039,top-.069,top+.029,.009,d+.133,plan.trim);
@@ -389,7 +444,8 @@ export function buildReplicaArchitecturalShells(scene:Group,group:Group,sources:
     if(current.faces>=3000)continue;
     for(const wall of walls){
       const width=wall.width,height=wall.top-wall.low;
-      const estimate=44*Math.ceil(width/plan.pitch)*Math.ceil(height/3.25)+100;
+      const estimate=wall.district==='square-stone'?(wall.center.x>=603?3:2)*172+56:
+        (wall.district==='square-siding'?63:44)*Math.ceil(width/plan.pitch)*Math.ceil(height/3.25)+100;
       if(charts>=chartLimit||current.faces+estimate>6100||faces+estimate>architecturalShellFaceLimit)continue;
       const before=current.batch.faces;
       current.batch.add(wall,plan,seed);

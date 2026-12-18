@@ -1,0 +1,39 @@
+set	camera	image	geometry	materials	landscape	lighting	occupancy	total	note
+std	aerial-crystal	A	11	9	11	8	3	42	dense trees, flat lighting, no life
+std	aerial-crystal	B	12	9	12	8	3	44	open meadow, more varied terrain
+std	aerial-eighth	A	12	10	10	9	8	49	grey cast, sparse trees, cars visible
+std	aerial-eighth	B	12	10	11	10	8	51	better light on lawn, richer trees
+std	aerial-neighborhood	A	12	10	11	9	7	49	houses okay, dim, few cars
+std	aerial-neighborhood	B	12	10	13	10	7	52	denser varied trees, better grass
+std	aerial-square	A	13	11	13	10	8	55	dense downtown, rooftop blotches
+std	aerial-square	B	13	11	12	11	8	55	varied facades, bluish tint, pond roofs
+std	aerial-xna	A	10	10	14	12	4	50	rural fields, blurry, planes parked
+std	aerial-xna	B	10	10	14	12	4	50	similar fields, blurry grass
+std	street-crystal	A	13	12	13	13	5	56	sparse flowers, tiny figures
+std	street-crystal	B	13	12	15	13	6	59	pink flowers, fuller planting
+std	street-eighth	A	12	13	14	15	14	68	pavers, cyclist, pedestrians, bench
+std	street-eighth	B	12	14	14	15	14	69	smoother pavers, similar crowd
+std	street-museum	A	14	12	11	12	12	61	storefront, two people, bus
+std	street-museum	B	14	12	12	14	9	61	warmer light, fewer people
+std	street-neighborhood	A	13	12	13	9	8	55	overcast dim, rain streaks
+std	street-neighborhood	B	14	12	14	14	8	62	bright sky, walker, clean houses
+std	street-residential-driveway	A	14	11	12	9	8	54	dim, rain, pedestrian
+std	street-residential-driveway	B	14	12	13	14	5	58	bright, no person, black bin
+std	street-square	A	12	12	8	14	12	58	bookshop shelf outlines, cars
+std	street-square	B	12	12	8	14	12	58	books colorful, same scene
+std	street-storefront-row	A	14	13	8	11	11	57	dusky, grey sky, pedestrian
+std	street-storefront-row	B	14	13	8	11	10	56	pedestrian green, dim
+stg	crystal	A	13	12	14	14	6	59	brick bright, one walker
+stg	crystal	B	13	12	15	14	6	60	pink flowers, standing man
+stg	driveway	A	14	12	13	15	7	61	shadows, blue house, person
+stg	driveway	B	14	13	13	15	7	62	beige house, richer shadows
+stg	eighth	A	12	13	14	15	8	62	bright paving, lone pedestrian
+stg	eighth	B	12	14	14	15	8	63	smoother pavers, lone pedestrian
+stg	museum	A	14	12	11	14	10	61	pickup truck, one person
+stg	museum	B	14	12	11	14	10	61	darker brick, same layout
+stg	neighborhood	A	14	12	14	15	6	61	sunny street, tiny walker
+stg	neighborhood	B	14	12	14	15	6	61	similar, darker lawn texture
+stg	square	A	12	12	8	14	8	54	books detailed, person added
+stg	square	B	12	11	8	14	8	53	flat shelves, person present
+stg	storefront-row	A	14	13	8	14	9	58	clear sky, pedestrian, faded sidewalk
+stg	storefront-row	B	14	14	8	14	9	59	colorful shelves, same scene
