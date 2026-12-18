@@ -9,14 +9,15 @@ const {outputFiles:[bundle]}=await build({
     export {SolidWorld} from './src/world/solidWorld';
     export {buildReplicaAirfieldDetail,airsideBuildings,xnaServiceVehicles} from './src/world/replicaAirfieldDetail';
     export {ReplicaApronParking} from './src/world/replicaApronParking';
-    export {Group} from 'three';
+    export {Group,Matrix4} from 'three';
     export {xnaApron,replicaAirfields,ReplicaAircraftFleet,buildXnaApron} from './src/world/replicaAirfields';
+    export {setReplicaNightLighting} from './src/world/replicaLighting';
     export {xnaReserveStands} from './src/entities/aircraftIdentity';
     export {AircraftCollision,VehicleFlight} from './src/systems/vehicleFlight';`,resolveDir:fileURLToPath(new URL('../',import.meta.url))},
   bundle:true,format:'esm',platform:'node',write:false,
 });
-const {RAPIER,Group,SolidWorld,buildReplicaAirfieldDetail,airsideBuildings,xnaServiceVehicles,ReplicaApronParking,
-  xnaApron,replicaAirfields,ReplicaAircraftFleet,AircraftCollision,VehicleFlight,buildXnaApron,xnaReserveStands}=
+const {RAPIER,Group,Matrix4,SolidWorld,buildReplicaAirfieldDetail,airsideBuildings,xnaServiceVehicles,ReplicaApronParking,
+  xnaApron,replicaAirfields,ReplicaAircraftFleet,AircraftCollision,VehicleFlight,buildXnaApron,xnaReserveStands,setReplicaNightLighting}=
   await import('data:text/javascript;base64,'+Buffer.from(bundle.contents).toString('base64'));
 await RAPIER.init();
 
@@ -64,7 +65,8 @@ test('fictional XNA buildings and canopy are solid while the existing runway and
   const {x,z,surfaceY}=xnaApron;
   const group=buildReplicaAirfieldDetail(solids,x,surfaceY,z);
   assert.equal(group.children.length,5,'the original terminal and markings share five material batches');
-  assert.ok(group.children.reduce((total,mesh)=>total+mesh.count,0)<950,'airport detail stays in the instanced triangle budget');
+  const instances=group.children.reduce((total,mesh)=>total+mesh.count,0);
+  assert.ok(instances<950,`airport detail stays in the instanced triangle budget (${instances} parts)`);
   assert.ok(group.getObjectByName('Airfield tinted glazing').count>60,'airside and landside glass are both represented');
   const layeredSurfaces=[...group.children,...buildXnaApron().children].map(mesh=>mesh.material).filter(material=>material.polygonOffset);
   assert.ok(layeredSurfaces.length>0);
@@ -87,6 +89,89 @@ test('fictional XNA buildings and canopy are solid while the existing runway and
     for(const [tx,tz] of [[-132,-18],[-120,15],[-88,27],[-29,32],[6,37]])
       assert.equal(above(x+tx,z+tz),null,'the route from runway to stands remains clear');
   }finally {physics.free()}
+});
+
+test('hangar doors are recessed with one or two bays inside the original collision footprint',()=>{
+  const {x,z,surfaceY}=xnaApron,solids=new SolidWorld();
+  const group=buildReplicaAirfieldDetail(solids,x,surfaceY,z);
+  const metal=group.getObjectByName('Airfield metal and roof equipment');
+  const glazing=group.getObjectByName('Airfield tinted glazing');
+  const matrix=new Matrix4();
+  const instances=(mesh)=>Array.from({length:mesh.count},(_,index)=>{
+    mesh.getMatrixAt(index,matrix);
+    const m=matrix.elements;
+    return {width:m[0],height:m[5],thickness:m[10],px:m[12],py:m[13],pz:m[14]};
+  });
+  const panels=instances(metal), panes=instances(glazing);
+  const world=new RAPIER.World({x:0,y:0,z:0});
+  try{
+    solids.install(world,()=>{});
+    world.step();
+    for(const [offset,centerZ,width,depth,height,doorCount] of [
+      [154,68,31,25,8.3,1],[194,72,28,24,7.3,2],[165,-83,32,22,5.5,1],
+      [116,-102,31,22,7.28,1],[202,-98,36,29,7.28,2],
+    ]){
+      const px=x+offset, face=z+centerZ+depth*.5;
+      const doors=panels.filter(part=>Math.abs(part.px-px)<width*.5&&
+        face-part.pz>.40&&face-part.pz<.56&&part.height>height*.65&&part.thickness<.21&&part.width>5);
+      assert.equal(doors.length,doorCount,`hangar ${offset} has the intended sectional door layout`);
+      assert.ok(panes.some(part=>Math.abs(part.px-px)<width*.5&&Math.abs(part.pz-z-centerZ)<depth*.5&&
+        part.py>surfaceY+height+.4),'each roof has separate daylight glazing');
+      const wall=world.castRay(new RAPIER.Ray({x:px,y:surfaceY+2,z:face+3},{x:0,y:0,z:-1}),4,true);
+      assert.ok(wall&&Math.abs(wall.timeOfImpact-3)<.01,'closed hangar retains its outward collision face');
+    }
+  }finally{world.free();}
+});
+
+test('XNA roof profiles are distinct and close their full hangar volumes to aircraft',()=>{
+  const {x,z,surfaceY}=xnaApron,solids=new SolidWorld();
+  buildReplicaAirfieldDetail(solids,x,surfaceY,z);
+  assert.equal(solids.counts.meshes,1,'roof closures are batched into one collider');
+  const world=new RAPIER.World({x:0,y:0,z:0});
+  try{
+    solids.install(world,()=>{});
+    world.step();
+    const roof=(offset,center,depth,fraction)=>{
+      const hit=world.castRay(new RAPIER.Ray({x:x+offset,y:surfaceY+20,z:z+center+depth*fraction},
+        {x:0,y:-1,z:0}),19,true);
+      assert.ok(hit,'each roof panel retains aircraft collision');
+      return 20-hit.timeOfImpact;
+    };
+    const monitor=roof(154,68,25,0);
+    assert.ok(Math.abs(monitor-roof(154,68,25,.10))<.02,'daylight monitor has a raised flat roof');
+    assert.ok(monitor-roof(154,68,25,.18)>1.8,'the roof steps down beside the clerestory');
+    assert.ok(roof(194,72,24,-.05)-roof(194,72,24,.05)>2,'the twin shed has a real roof break');
+    const arch=[-.45,-.30,-.15,0,.20,.40].map(p=>roof(116,-102,22,p));
+    assert.ok(arch[1]-arch[0]>arch[3]-arch[2]&&arch[3]>arch[4]&&arch[4]>arch[5],
+      'the barrel gains height more slowly near its crown and slopes toward both eaves');
+    assert.ok(roof(202,-98,29,.07)-roof(202,-98,29,-.20)>1.7,'the gable has a taller offset ridge');
+    const gable=world.castRay(new RAPIER.Ray({x:x+154-15.5-3,y:surfaceY+10.4,z:z+68},
+      {x:1,y:0,z:0}),4,true);
+    assert.ok(gable&&Math.abs(gable.timeOfImpact-3)<.015,'the raised monitor has a closed side above the old shell');
+  }finally{world.free();}
+});
+
+test('XNA filters distant edge paint and uses the shared night signal for the original fixtures',()=>{
+  const apron=buildXnaApron();
+  assert.equal(apron.children.length,6);
+  const edgeLights=apron.children.find(({material})=>material.name==='XNA runway edge lights');
+  assert.equal(edgeLights.count,38);
+  const runway=apron.children.find(({material})=>material.customProgramCacheKey().endsWith(':runway asphalt'));
+  const makeShader=({material})=>{
+    const shader={uniforms:{},vertexShader:'#include <common>\n#include <project_vertex>',
+      fragmentShader:'#include <common>\n#include <color_fragment>\n#include <map_fragment>\n#include <emissivemap_fragment>'};
+    material.onBeforeCompile(shader);
+    return shader;
+  };
+  assert.match(makeShader(runway).fragmentShader,/paintWidth\/\(2\.0\*halfPixel\)/);
+  const lampShader=makeShader(edgeLights);
+  assert.match(lampShader.fragmentShader,/mix\(1\.55,1\.0,xnaRunwayNight\)/);
+  try{
+    setReplicaNightLighting(0);
+    assert.equal(lampShader.uniforms.xnaRunwayNight.value,0);
+    setReplicaNightLighting(1);
+    assert.equal(lampShader.uniforms.xnaRunwayNight.value,1);
+  }finally{setReplicaNightLighting(0);}
 });
 
 test('the playable aircraft still spawn and can taxi clear of airport detail',()=>{

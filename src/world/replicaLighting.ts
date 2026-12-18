@@ -10,7 +10,8 @@ const luminaire = /\b(?:lamps?|warm light|lanterns?|luminaires?|diffuser)\b|^bcc
 const outdoorHead = /^(?:Lamp glass|Diffuser|crystal · Path lanterns|west · lamp|bcc · BCC light)$/i;
 const unlitGlass = /\b(?:vehicle|car|truck|parking|headlamps?|headlights?|dark glass|pond glazing)\b/i;
 const fixtureKinds = new WeakMap<MeshStandardMaterial, number>();
-const fixtures = new WeakMap<Group, {material: MeshStandardMaterial; strength: number; base: number}[]>();
+type Fixture = {material: MeshStandardMaterial; strength: number; base: number};
+const fixtures = new WeakMap<Group, {sources: Fixture[]; glow: number}>();
 const lampHeads = new WeakMap<Group, Vector3[]>();
 const paneColor = new Color('#ffcb89');
 const lampColor = new Color('#ffe4be');
@@ -73,7 +74,7 @@ function collectLampHeads(scene: Group) {
 export function prepareReplicaLights(scene: Group, lod: LOD) {
   if (lod !== 'near') return;
   const seen = new Set<MeshStandardMaterial>();
-  const sources: {material: MeshStandardMaterial; strength: number; base: number}[] = [];
+  const sources: Fixture[] = [];
   scene.traverse(node => {
     if (!(node instanceof Mesh) || node.userData.group === 'parked') return;
     for (const material of Array.isArray(node.material) ? node.material : [node.material]) {
@@ -90,7 +91,7 @@ export function prepareReplicaLights(scene: Group, lod: LOD) {
       sources.push({material, strength: fixture === 2 ? 1.7 : .53 * bias, base:replicaFixtureBaseGlow(material)*.44});
     }
   });
-  if (sources.length) fixtures.set(scene, sources);
+  if (sources.length) fixtures.set(scene, {sources, glow: NaN});
   updateReplicaLights(scene);
 }
 
@@ -102,10 +103,11 @@ export function setReplicaNightLighting(night: number) {
 }
 
 export function updateReplicaLights(scene: Group) {
-  const sources = fixtures.get(scene);
-  if (!sources) return;
-  for (const {material, strength, base} of sources) {
-    material.emissiveIntensity = base + strength * replicaNightLighting.value;
+  const tile = fixtures.get(scene), glow = replicaNightLighting.value;
+  if (!tile || tile.glow === glow) return;
+  tile.glow = glow;
+  for (const {material, strength, base} of tile.sources) {
+    material.emissiveIntensity = base + strength * glow;
   }
 }
 

@@ -1,0 +1,40 @@
+PASS hook stage runs on the replica release bta6-1c53c2cf925054341eb0
+PASS travel to the verified sidewalk spot
+PASS 14 active NPC pedestrians in the replica
+PASS 14 pedestrians changed position over 6 simulated seconds (routine walking)
+PASS pedestrians carry routine/mood state (calm)
+PASS travel to the 8th Street crowd sidewalk
+PASS regional crowd walkers and chatters are drawn on a replica sidewalk (6 visible, 3 detailed)
+PASS 14 traffic vehicles around the replica street
+PASS 7 traffic cars moved more than 1 m in 5 simulated seconds
+.... police wait: stars 2 cars 2 units 2 clear 0.0 [881.6,-618.5][803.5,-621.0]
+.... police wait: stars 2 cars 2 units 2 clear 0.0 [881.6,-618.5][803.5,-621.0]
+PASS 2 stars spawns police (2 patrol cars, 2 units)
+PASS police spawn inside the replica pursuit extent
+PASS nearest police unit is 37 m from the player (dispatched around the player, not across the map)
+PASS wanted level clears back to zero
+PASS side job started from the phone: Start Juniper Dispatch (juniper-courier)
+PASS reopening Side Jobs lets the player leave the active job
+PASS phone Outfitter buy debits in-game cash only ($225 to $190, First Aid Pouch $35)
+PASS no payment frames exist in the replica game page
+PASS F picks up the fictional pickup (glow blaster) in the replica
+PASS glow pulse (N) hit the staged NPC
+PASS NPC goes ragdoll (impact strikes 0 to 1, 1 tumbling body)
+PASS NPC is knocked out: stun 2.52s, ragdoll body attached
+PASS knockout is bloodless: no cash change, player health unaffected, no damage state
+PASS no blood or gore elements in the DOM
+PASS non-injuring street action raises wanted to 1 star
+PASS knocked-out NPC recovers (5.7 simulated seconds), ragdoll released
+PASS tackle knocks the NPC fully down (fall 1.00)
+PASS tackled NPC is dazed on the ground
+PASS tackled NPC stands up unhurt (fall 0, not dazed, stun 0, height 43.00 vs 43.01)
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+page.waitForFunction: Target page, context or browser has been closed
+    at until (/workspace/bta-pass8/tools/verify-replica-parity-browser.mjs:43:14)
+    at simWait (/workspace/bta-pass8/tools/verify-replica-parity-browser.mjs:58:9)
+    at async file:///workspace/bta-pass8/tools/verify-replica-parity-browser.mjs:335:7
+
+Node.js v24.24.0
