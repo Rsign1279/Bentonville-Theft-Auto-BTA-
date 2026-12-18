@@ -17,4 +17,4 @@ Branch `replica-realism-pass-38` (from Pass 37 `71bc8a7`). Colour/normal-only ch
 - Weather: 38/38 clear, rainSegments 0 (`evidence/pass38/capture/weather-per-capture.tsv`).
 - `public/replica` == `dist/replica` (sha256 in evidence); bundle `index-Cw_Jxaif`.
 - tsc and server typecheck exit 0; unit 1336 tests / 1335 pass / 0 fail / 1 skipped.
-- First verifier sweep: 19/20; `parity-b` failed under load (also fails on Main in earlier passes). Theft run 2 of 3 failed once (34 checks, XNA apron plane assertion) under load. Reruns: see report/PR body.
+- First verifier sweep: 19/20; `parity-b` failed under load (also fails on Main in earlier passes). Theft run 2 of 3 failed once (34 checks, XNA apron plane assertion) under load. Isolated reruns: vehicle theft **3/3 consecutive 35/35**; `parity-b` still fails on rerun (it also fails on Main in earlier passes; not re-measured against Main this pass). Final sweep therefore 19/20.
