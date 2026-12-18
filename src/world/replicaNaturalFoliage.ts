@@ -610,14 +610,15 @@ function plantShader(time: {value: number}, kind: 'detail' | 'crossed' | 'impost
       shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float compactVar;');
       if (!compactCrown) shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
           // Pass 29: close-range detailed crowns get per-tree variety (lighter, yellower or cooler crowns) and a lift.
-          diffuseColor.rgb *= mix(vec3(1.06,1.08,1.02), vec3(1.17,1.13,.92), smoothstep(.45,1.0,compactVar)) * (.98 + .14 * compactVar);`);
+          diffuseColor.rgb *= mix(vec3(1.06,1.08,1.02), vec3(1.07,1.06,.96), smoothstep(.45,1.0,compactVar)) * (.98 + .14 * compactVar);
+          diffuseColor.rgb *= vec3(.90,.97,.95);`);
     }
     if (compactCrown) {
       shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float compactShade;')
         .replace('#include <map_fragment>', `#include <map_fragment>
           // Dark, cool lower crown and bright sunlit top give the canopy shadow depth.
-          diffuseColor.rgb *= mix(${toneVariety ? '.82, 1.08' : '.76, 1.06'}, compactShade) * mix(${toneVariety ? 'vec3(.9,.98,.93)' : 'vec3(.88,.97,.92)'}, vec3(1.0), compactShade);
-          ${toneVariety ? 'diffuseColor.rgb *= mix(vec3(1.03,1.06,1.02), vec3(1.14,1.1,.9), smoothstep(.5,1.0,compactVar)) * (.95 + .12 * compactVar);' : ''}`);
+          diffuseColor.rgb *= mix(${toneVariety ? '.72, 1.04' : '.76, 1.06'}, compactShade) * mix(${toneVariety ? 'vec3(.9,.98,.93)' : 'vec3(.88,.97,.92)'}, vec3(1.0), compactShade);
+          ${toneVariety ? 'diffuseColor.rgb *= mix(vec3(1.03,1.06,1.02), vec3(1.06,1.05,.95), smoothstep(.5,1.0,compactVar)) * (.95 + .12 * compactVar);\n          diffuseColor.rgb *= vec3(.88,.96,.94);' : ''}`);
     }
     if (hasNormal) {
       shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
@@ -1286,10 +1287,10 @@ export class ReplicaNaturalFoliage {
     mesh.dirtyStart=Math.min(mesh.dirtyStart,index);
     mesh.dirtyEnd=index+1;
     mesh.setMatrixAt(index,transform);
-    const vigor=.84+.28*(plant.seed%997)/997;
+    const vigor=.78+.25*(plant.seed%997)/997;
     // Pass 27: a hue spread (yellow-green through blue-green) at the original brightness range, so canopies stop reading as one colour.
     const hue=((plant.seed*7919)%1013)/1013-.5;
-    tint.setRGB(vigor*(.91+.19*(plant.seed%761)/761+.13*hue),vigor*(.97+.075*(plant.seed%479)/479+.03*hue),vigor*(.91-.11*hue));
+    tint.setRGB(vigor*(.88+.12*(plant.seed%761)/761+.07*hue),vigor*(.96+.06*(plant.seed%479)/479+.02*hue),vigor*(.93-.07*hue));
     mesh.setColorAt(index,tint);
     const profiles = mesh.geometry.getAttribute('plantSpecies') as InstancedBufferAttribute|undefined;
     profiles?.setX(index,species+(plant.grove===false?0:.25));

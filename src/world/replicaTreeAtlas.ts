@@ -12,11 +12,12 @@ const goldenAngle = Math.PI * (3 - Math.sqrt(5));
 const neighbors = [[-2,0],[2,0],[0,-2],[0,2],[-4,0],[4,0],[0,-4],[0,4]] as const;
 type Color = readonly [number, number, number];
 const palettes: readonly (readonly [Color, Color, Color])[] = [
-  [[36, 52, 32], [71, 89, 43], [124, 138, 75]],
-  [[31, 49, 29], [64, 91, 44], [122, 144, 71]],
-  [[42, 61, 34], [80, 106, 51], [149, 155, 84]],
-  [[26, 49, 39], [55, 78, 55], [87, 108, 68]],
-  [[33, 50, 35], [63, 89, 53], [112, 125, 70]],
+  // Pass 35: muted Ozark forest/olive/deep-emerald greens, far less lime-yellow at the sunlit tip.
+  [[27, 41, 28], [56, 75, 39], [102, 117, 68]],
+  [[24, 42, 29], [50, 77, 41], [93, 121, 66]],
+  [[34, 50, 30], [68, 90, 45], [120, 128, 72]],
+  [[22, 42, 35], [47, 68, 50], [76, 97, 63]],
+  [[27, 42, 31], [52, 76, 48], [88, 105, 64]],
 ];
 const openPalettes: typeof palettes = [
   [[39,57,35],[76,103,59],[136,153,94]],
@@ -211,13 +212,19 @@ function foliageBytes(open = false, scale = 2) {
     for (const bough of crown) {
       const spray = open ? .13*rng() : 0;
       for (let i = 0; i < 66; i++) {
-        const angle = rng() * tau, reach = Math.sqrt(rng()) * bough.spread;
+        const angle = rng() * tau, reachDraw = Math.sqrt(rng());
         const y = bough.y + (rng() - .49) * bough.depth * 1.8;
+        // Pass 35: three-lobed bough outline plus natural crown gaps (compact atlas only; the open atlas keeps its look).
+        const lobe = open ? 1 : .72 + .5 * Math.max(0, Math.cos(3 * (angle - bough.azimuth) + species * 1.7)) + .18 * Math.sin(5 * angle + bough.y * 9);
+        const reach = reachDraw * bough.spread * lobe;
         const x = bough.x + Math.cos(angle) * reach * .99;
         const z = bough.z + Math.sin(angle) * reach;
-        const lit = .18 + .42 * rng() + .29 * (y / form.height) + spray;
+        const gap = !open && !evergreen && Math.sin(x * 9.1 + z * 5.3 + species) * Math.sin(y * 11.7 - x * 4.1) + Math.sin(z * 8.3 + y * 6.1) * .55 > 1.02;
+        const core = open ? 0 : .17 * Math.max(0, 1 - Math.hypot(x - leanX, z - leanZ) / (form.spread * .62)) + .06 * (1 - y / form.height);
+        const lit = .18 + .42 * rng() + .29 * (y / form.height) + spray - core;
         const length = 1.2+rng()*3.1;
         const width = evergreen ? .88+rng()*.48 : 1.12+rng()*1.48;
+        if (gap) continue;
         leaves.push({x,y,z,size:length*(open?1.08:1),width:width*bakeWidthScale,
           angle,light:lit+(open?.07:0),seed:i});
       }

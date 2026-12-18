@@ -299,6 +299,13 @@ const terrainGrade = (hasPhoto:boolean) => `
     gravel=mix(gravel,mix(vec3(.128,.089,.058),vec3(.186,.141,.095),patchiness),coverLift);
     turf=mix(turf,mix(vec3(.082,.150,.036),vec3(.170,.236,.058),region*.45+surfaceLight*.35+patchiness*.20),coverLift);
     turf=mix(turf,mix(vec3(.039,.066,.024),vec3(.094,.099,.031),patchiness),understory*.68);
+    // Pass 35: multi-scale turf variation: broad lush/sun-bleached fields, dry olive patches and a faint cool-shaded hollow tone.
+    {
+      float broad = coverNoise(replicaGroundPoint*.0105+11.0);
+      float dryNoise = smoothstep(.66,.82,coverNoise(replicaGroundPoint*.031+5.0)*.7+coverNoise(replicaGroundPoint*.13+2.0)*.3);
+      turf *= mix(vec3(.88,.91,.86),vec3(1.05,1.03,.97),broad);
+      turf = mix(turf, vec3(.176,.160,.066)*(.8+.4*patchiness), dryNoise*.26*(1.0-understory));
+    }
     vec3 mineral = mix(asphalt,concrete,mix(smoothstep(.14,.53,orthoLight),pavedSignal,coverLift*.86));
     diffuseColor.rgb = mix(mix(mineral,gravel,soil),turf,liveGrass);
     // Bright neutral survey features still read as hardscape. Keep grass
