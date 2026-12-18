@@ -259,7 +259,7 @@ export function replicaPublicRealm(nav: Navigation, realm: Realm, focus: Point, 
 export function replicaPublicRealmMesh(geometry:BufferGeometry) {
   const material=new MeshStandardMaterial({vertexColors:true,roughness:.87,
     polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
-  material.customProgramCacheKey=()=> 'replica-jointed-public-walk-beveled-sandstone';
+  material.customProgramCacheKey=()=> 'replica-jointed-public-walk-beveled-sandstone-p41';
   material.onBeforeCompile=shader=>{
     shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
       attribute float groundStyle;
@@ -313,8 +313,9 @@ export function replicaPublicRealmMesh(geometry:BufferGeometry) {
           // axis for both cuts blurs the joint that runs down the walk.
           vec2 footprint=fwidth(vPublicWalk);
           float seamAA=clamp(mix(footprint.x,footprint.y,step(edgeDistance.y,uprightCut))*.68,.003,.082);
+          float eighthPlaza=step(1200.,vPublicWorld.x)*step(-200.,vPublicWorld.y);
           float edgeChip=stoneGrain(vPublicWorld*18.+vec2(4.3,6.1));
-          float mortar=.010+.006*smoothstep(.54,.94,edgeChip);
+          float mortar=.010+.0035*eighthPlaza+.006*smoothstep(.54,.94,edgeChip);
           float paverFace=smoothstep(max(0.,mortar-seamAA),mortar+seamAA,faceEdge);
           float bevel=smoothstep(mortar,mortar+.028,faceEdge);
           float stable=1.0-smoothstep(.060,.28,max(footprint.x,footprint.y));
@@ -324,10 +325,12 @@ export function replicaPublicRealmMesh(geometry:BufferGeometry) {
           float aggregate=.61*grain+.39*strata;
           float fleck=smoothstep(.65,.91,aggregate);
           vec3 tone=mix(vec3(.81,.85,.88),vec3(1.19,1.12,1.04),.65*stone+.35*patina);
+          tone=mix(tone,tone*vec3(1.04,1.01,.95),eighthPlaza);
           vec3 face=tone*(.93+.14*wear+.14*patina+(.40*(aggregate-.5)+.12*fleck)*detail);
           vec3 jointTone=mix(vec3(.61,.62,.61),vec3(.79,.75,.69),edgeChip);
+          jointTone=mix(jointTone,mix(vec3(.42,.41,.39),vec3(.60,.56,.50),edgeChip),eighthPlaza);
           diffuseColor.rgb*=mix(vec3(.96+.095*wear),mix(jointTone,face,paverFace),stable);
-          stoneRelief=(.0043*bevel+.0024*aggregate*paverFace)*detail;
+          stoneRelief=(.0043*bevel+.0024*aggregate*paverFace)*detail*(1.+.35*eighthPlaza);
         }else if(vGroundStyle<2.5){
           float panel=publicGrain(vec2(floor(walkCourse),floor(vPublicWalk.y/1.15)));
           float finish=stoneGrain(vPublicWorld*vec2(25.,51.));
