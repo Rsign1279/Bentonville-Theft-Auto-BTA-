@@ -213,7 +213,7 @@ export function finishRoofProgram(shader:WebGLProgramParametersWithUniforms,far:
     // Per-roof hue family so neighbouring commercial roofs separate at flight height:
     // warm tan/rust, cool blue-grey, olive-green or neutral.
     float hueKey = fract(roofSeed*13.71+colorAge*3.3);
-    vec3 roofTint = hueKey < .26 ? vec3(1.30,1.02,.80) : hueKey < .50 ? vec3(.86,1.02,1.20) :
+    vec3 roofTint = hueKey < .26 ? vec3(1.30,1.02,.80) : hueKey < .50 ? vec3(.93,1.01,1.08) :
       hueKey < .70 ? vec3(.93,1.12,.88) : vec3(1.0);
     float roofBay = replicaRoofMottle(vReplicaMassingPosition.xz*.045+roofSeed*7.3);
     if (roofMask > .001) {
@@ -246,7 +246,7 @@ export function finishRoofProgram(shader:WebGLProgramParametersWithUniforms,far:
         float weldShoulder = replicaRoofSeam(roofMeters.y*.39+.034,.037,roofPixel.y*.39);
         float service = smoothstep(.27,.45,replicaRoofMottle(roofMeters*.253+29.3));
         float run = replicaRoofMottle(vec2(roofMeters.x*2.2,roofMeters.y*.18)+roofSeed*33.1);
-        roofColor *= (1.0-weld*.31+weldShoulder*.10-service*.15+roofWear*.11+roofMark*.16-(run-.5)*.09+roofGrain*.07)*mix(vec3(1.0),roofTint,.55+.35*roofBay);
+        roofColor *= (1.0-weld*.20+weldShoulder*.06-service*.15+roofWear*.11+roofMark*.16-(run-.5)*.09+roofGrain*.07)*mix(vec3(1.0),roofTint,.55+.35*roofBay);
         roofRoughness = .79+roofWear*.12;
         if (vReplicaRoofFinish.w > 1.5) {
           float steelCourse = roofMeters.y * .62;
@@ -275,7 +275,7 @@ export function finishRoofProgram(shader:WebGLProgramParametersWithUniforms,far:
         vec3 muted = mix(vec3(.064,.115,.116),vec3(.219,.127,.101),colorAge);
         roofColor = mix(muted,vec3(.291,.322,.338),smoothstep(.61,.95,colorAge));
         bool foldedWorkshop = vReplicaRoofFinish.w > 2.5;
-        if (foldedWorkshop) roofColor = mix(vec3(.104,.176,.195),vec3(.145,.214,.225),roofBay);
+        if (foldedWorkshop) roofColor = mix(vec3(.205,.118,.088),vec3(.262,.155,.113),roofBay); // Pass 34: warm matte brown like Main, not teal
         float panel = foldedWorkshop ? roofMeters.x*.91 : roofMeters.y*1.48;
         float panelFootprint = foldedWorkshop ? roofPixel.x*.91 : roofPixel.y*1.48;
         float rib = replicaRoofSeam(panel,foldedWorkshop?.071:.025,panelFootprint);
@@ -283,7 +283,7 @@ export function finishRoofProgram(shader:WebGLProgramParametersWithUniforms,far:
         float drip = replicaRoofSeam(roofMeters.x*.26,.021,roofPixel.x*.26);
         float oilCan = (replicaRoofHash(vec2(floor(panel),0.0))-.5)*(1.0-smoothstep(.11,.45,roofPixel.y*1.48));
         roofColor *= (1.0-rib*.31+bevel*.31-drip*.11+roofWear*.10+roofMark*.12+oilCan*.15)*mix(vec3(1.0),roofTint,.35);
-        roofRoughness = .49+colorAge*.19;
+        roofRoughness = foldedWorkshop ? .90 : .49+colorAge*.19;
       }
       if (vReplicaRoofBounds.z > vReplicaRoofBounds.x) {
         vec2 edge = min(roofMeters-vReplicaRoofBounds.xy,vReplicaRoofBounds.zw-roofMeters);
@@ -428,7 +428,7 @@ function addMarketWorkshopFlashing(boxes:Box[],roof:Roof){
   const a=crown[0],b=crown[crown.length-1],angle=Math.atan2(b.z-a.z,b.x-a.x);
   const x=(a.x+b.x)*.5,y=(a.y+b.y)*.5,z=(a.z+b.z)*.5,width=Math.hypot(a.x-b.x,a.z-b.z);
   boxes.push({x,y:y+.033,z,width,height:.088,depth:.246,angle,color:0x49686c},
-    {x,y:y+.080,z,width:width-.12,height:.052,depth:.091,angle,color:0x95a6a3});
+    {x,y:y+.080,z,width:width-.12,height:.052,depth:.091,angle,color:0x8c7b6c});
 }
 
 function addMarketGarageServiceWalk(boxes:Box[]){

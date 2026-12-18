@@ -129,6 +129,15 @@ export function mountBakedArchitecture(scene: Group, baked: Group, sourceIndex: 
   }
   for (const mesh of meshes) {
     const material = mesh.material;
+    // Pass 34: the baked metal-roof sheets (roughness .62, metalness .35) mirrored the cyan sky on flat commercial
+    // roofs. Keep them matte weathered membrane: high roughness, almost no metalness, softened seam normals.
+    if (material instanceof MeshStandardMaterial && /^Seamed metal roof/.test(material.name) && !material.userData.pass34Matte) {
+      material.userData.pass34Matte = true;
+      material.roughness = .93;
+      material.metalness = .03;
+      material.normalScale.multiplyScalar(.45);
+      material.envMapIntensity = Math.min(material.envMapIntensity, .35);
+    }
     if (!(material instanceof MeshStandardMaterial) || !material.transparent ||
         material.name !== 'Clear coated market display glass') continue;
     // A lighter, rougher coating keeps the display readable through reflected sky.

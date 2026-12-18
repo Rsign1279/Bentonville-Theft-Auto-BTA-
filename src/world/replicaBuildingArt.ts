@@ -387,7 +387,7 @@ function attachCommercialFronts(mesh:Mesh,doors:readonly Door[]){
 
 function finishExterior(material:MeshStandardMaterial,kind:Finish,wall:boolean,diverseRoof:boolean){
   const prior=material.onBeforeCompile;
-  material.customProgramCacheKey=()=> `replica-exterior-p4-${kind}-${material.normalMap?'normal':'flat'}${diverseRoof?'-roof-forms':''}`;
+  material.customProgramCacheKey=()=> `replica-exterior-p5-${kind}-${material.normalMap?'normal':'flat'}${diverseRoof?'-roof-forms':''}`;
   material.onBeforeCompile=(shader,renderer)=>{
     prior(shader,renderer);
     shader.uniforms.replicaBuildingNight=windowLight;
@@ -407,9 +407,9 @@ function finishExterior(material:MeshStandardMaterial,kind:Finish,wall:boolean,d
       float panel = fract(sin(dot(floor(vMapUv),vec2(36.29,71.73))) * 26519.23);
       float edgeFoot = max(0.0, 1.0 - abs(facade.y - .92) * 12.0);
       diffuseColor.rgb *= 1.0 - edgeFoot * .22;
-      // Pass 33: ground-contact occlusion where the ground-floor wall meets the sidewalk.
+      // Pass 33 (softened Pass 34 so the seam is not dark/muddy): ground-contact occlusion where the ground-floor wall meets the sidewalk.
       float groundFloor = step(0.0,vMapUv.y)*step(vMapUv.y,.999);
-      diffuseColor.rgb *= 1.0 - groundFloor * (1.0 - smoothstep(.0,.13,facade.y)) * .21;
+      diffuseColor.rgb *= 1.0 - groundFloor * (1.0 - smoothstep(.0,.10,facade.y)) * .10;
       float frameH = ${kind==='siding'?'.73':'.78'};
       float frameW = ${kind==='siding'?'.251':'.346'};
       float inside = min(frameW - abs(facade.x - .5), min(facade.y - .22, frameH - facade.y));
