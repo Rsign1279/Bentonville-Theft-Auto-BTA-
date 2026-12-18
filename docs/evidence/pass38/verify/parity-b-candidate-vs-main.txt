@@ -1,0 +1,4 @@
+cand 1: load 8.76 9.53 11.12 cand 1 exit 1  | AssertionError [ERR_ASSERTION]: stole
+cand 2: load 12.11 11.39 11.64 cand 2 exit 1  | AssertionError [ERR_ASSERTION]: stole
+main 1: load 10.26 10.82 11.39 main 1 exit 1  | AssertionError [ERR_ASSERTION]: stole
+main 2: load 11.50 11.12 11.43 main 2 exit 1  | AssertionError [ERR_ASSERTION]: stole
