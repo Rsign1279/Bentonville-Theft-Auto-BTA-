@@ -1,0 +1,22 @@
+suite	result	seconds	notes
+parity-a	passed	43
+spawn	passed	585
+parity-b	passed	633
+coop	passed	106
+parity-s	passed	47
+theft-race	passed	61
+replica-online	passed	86
+theft	passed	145
+replica-lobby-ui	passed	114
+baked-artwork	passed	164
+detour-opening	passed	196
+ambient	passed	71
+detour-solo	passed	215
+default	passed	123
+interiors	passed	108
+parked-input	passed	37
+original-online	failed	302	Concurrent run, timed Host walked assertion
+water	passed	42
+street-input	passed	33
+realism-play	passed	114
+original-online	passed	214	Isolated retry, 71 checks

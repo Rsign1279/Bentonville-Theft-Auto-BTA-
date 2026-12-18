@@ -1,0 +1,39 @@
+set	camera	image	geometry	materials	landscape	lighting	occupancy	total	note
+std	aerial-crystal	A	11	9	11	10	4	45	dense trees, flat terrain look
+std	aerial-crystal	B	11	9	12	10	4	46	more varied meadow, sparser trees
+std	aerial-eighth	A	11	9	11	10	6	47	sparse trees, plain grass
+std	aerial-eighth	B	11	10	12	10	6	49	more trees, richer ground variation
+std	aerial-neighborhood	A	12	9	11	10	6	48	houses ok, flat green
+std	aerial-neighborhood	B	12	10	12	10	6	50	denser canopy, better ground
+std	aerial-square	A	12	9	11	10	7	49	dark blobby roofs, few trees
+std	aerial-square	B	12	10	12	10	7	51	lighter roofs, more trees
+std	aerial-xna	A	11	9	12	11	4	47	fields ok, plain airport
+std	aerial-xna	B	11	10	13	11	4	49	better field detail, farm yards
+std	street-crystal	A	12	10	12	11	8	53	sparse flowers, one pedestrian
+std	street-crystal	B	12	10	13	11	8	54	richer flowers, rocks
+std	street-eighth	A	11	10	11	12	11	55	sidewalk pedestrians, plain buildings
+std	street-eighth	B	11	11	11	12	10	55	brick garage fronts, fewer people
+std	street-museum	A	14	12	11	12	11	60	nice facade, people and cars
+std	street-museum	B	14	12	11	12	12	61	extra truck and pedestrian
+std	street-neighborhood	A	12	12	13	13	7	57	good grass, no people
+std	street-neighborhood	B	12	12	13	13	8	58	distant pedestrian
+std	street-residential-driveway	A	13	12	12	12	8	57	blue house detailed, one walker
+std	street-residential-driveway	B	13	12	12	12	8	57	cream house, pink walker
+std	street-square	A	12	11	8	12	9	52	shop window flat, few people
+std	street-square	B	12	11	8	12	9	52	similar, window shelves stylized
+std	street-storefront-row	A	13	12	9	12	10	56	good row, walker and cars
+std	street-storefront-row	B	13	12	9	12	9	55	walker darker, awning green
+stg	crystal	A	12	10	12	11	8	53	walker near bridge, sparse flowers
+stg	crystal	B	12	10	13	11	8	54	rich flowers, standing person
+stg	driveway	A	13	12	12	12	9	58	blue house, hooded walker
+stg	driveway	B	13	12	12	12	9	58	person in front of blue house
+stg	eighth	A	11	11	11	12	10	55	pedestrian near trees
+stg	eighth	B	11	11	11	12	9	54	brick fronts, lone pedestrian
+stg	museum	A	14	12	11	12	11	60	people, truck and cars
+stg	museum	B	14	12	11	12	11	60	nearly identical, truck and walker
+stg	neighborhood	A	12	12	13	13	7	57	van, distant walker
+stg	neighborhood	B	12	12	13	13	7	57	similar, lighter roofs
+stg	square	A	12	11	8	12	9	52	pedestrian by window, cars far
+stg	square	B	12	11	8	12	9	52	similar, flatter shelves
+stg	storefront-row	A	13	12	9	12	9	55	walker ahead, parked cars
+stg	storefront-row	B	13	12	9	12	9	55	similar, extra bus in distance

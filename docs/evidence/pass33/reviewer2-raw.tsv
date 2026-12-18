@@ -1,0 +1,39 @@
+set	camera	image	geometry	materials	landscape	lighting	occupancy	total	note
+std	aerial-crystal	A	11	10	11	11	7	50	hazy sparse trees, bare meadow
+std	aerial-crystal	B	11	11	13	12	7	54	dense varied tree canopy
+std	aerial-eighth	A	11	10	11	12	9	53	bare patches, blobby trees
+std	aerial-eighth	B	12	11	12	12	9	56	richer lots, hedgerows, varied roofs
+std	aerial-neighborhood	A	11	10	11	12	9	53	saturated blue roofs, dark trees
+std	aerial-neighborhood	B	12	11	12	12	9	56	varied muted roofs, brick rows
+std	aerial-square	A	12	11	10	12	11	56	saturated blue roofs, flat
+std	aerial-square	B	12	12	11	12	11	58	more natural roofs and facades
+std	aerial-xna	A	10	11	12	12	7	52	fields good, sparse props
+std	aerial-xna	B	10	11	12	12	8	53	hedgerows, slightly richer farmsteads
+std	street-crystal	A	12	12	13	13	9	59	pink flowers, boulders, one person
+std	street-crystal	B	12	12	12	13	9	58	flatter flowers, lowpoly rocks
+std	street-eighth	A	11	12	12	13	10	58	brown paving, crowd, pedestrians
+std	street-eighth	B	11	12	12	13	10	58	plain pavers, red-brick shop
+std	street-museum	A	13	12	11	13	11	60	muted brick, single pedestrian
+std	street-museum	B	13	13	12	13	12	63	two people, cleaner brick
+std	street-neighborhood	A	13	13	14	14	10	64	lush grass, pale houses
+std	street-neighborhood	B	13	13	14	14	10	64	darker trees, varied homes
+std	street-residential-driveway	A	12	12	12	13	9	58	blue house, pedestrian walking
+std	street-residential-driveway	B	12	12	12	13	9	58	cream house, no person
+std	street-square	A	13	12	11	13	11	60	colorful books, car and signs
+std	street-square	B	13	12	11	13	10	59	dull shelves, same scene
+std	street-storefront-row	A	13	13	11	13	10	60	pedestrian, plain shop contents
+std	street-storefront-row	B	13	13	11	13	11	61	richer window displays
+stg	crystal	A	12	12	12	13	9	58	lowpoly rocks, person
+stg	crystal	B	12	12	13	13	9	59	flowers, rocks better
+stg	driveway	A	12	12	12	13	10	59	cream house, person present
+stg	driveway	B	12	12	12	13	10	59	blue house varied, person
+stg	eighth	A	11	12	12	13	10	58	person, plain pavers
+stg	eighth	B	11	12	12	13	10	58	brick shop, person
+stg	museum	A	13	12	11	13	12	61	pickup and pedestrian, dull brick
+stg	museum	B	13	13	11	13	12	62	pickup, pedestrian, brick richer
+stg	neighborhood	A	13	13	14	14	10	64	lighter trees, small pedestrian
+stg	neighborhood	B	13	13	14	14	10	64	darker trees, dense foliage
+stg	square	A	13	12	11	13	11	60	colorful books, pedestrian
+stg	square	B	13	12	11	13	11	60	dull shelves, pedestrian
+stg	storefront-row	A	13	13	11	13	12	62	pedestrian, vivid window displays
+stg	storefront-row	B	13	13	11	13	12	62	darker, pedestrian similar
