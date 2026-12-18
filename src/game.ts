@@ -108,6 +108,7 @@ import {isRegionalVenue,regionalVenues,type RegionalVenue} from './world/regiona
 import {RegionalLife,transitClock,type TransitRide} from './world/regionalLife';
 import {replicaAirClub,replicaLakeLaunch} from './world/replicaOutdoors';
 import {RegionalCrowds} from './world/regionalCrowds';
+import {ReplicaPedestrianSurface} from './world/replicaPedestrianSurface';
 import {nearestStreetProp, streetProps, StreetMischiefView, type StreetProp} from './world/streetMischiefView';
 import {StreetJobMarker} from './world/streetJobMarker';
 import {buildArcadeAirfieldLandscape,type AerialView} from './world/replicaAerial';
@@ -252,6 +253,12 @@ const mappedStreetProps:readonly StreetProp[]=replica?[
   {id:'replica-bin',kind:'bin',name:'Cedar litter bin',x:935.83,z:-617.64,yaw:0},
 ]:streetProps;
 let streetView:StreetMischiefView|ReplicaStreetNetwork=replica?null!:new StreetMischiefView(scene,(x,z)=>city.walkableHeight(x,z),mappedStreetProps);
+let walkSurface:ReplicaPedestrianSurface|undefined;
+const detailPavement=replica?(x:number,z:number,ground:number)=>{
+  if(legacyGraphicsQuery||graphicsPreset!=='high'&&graphicsPreset!=='ultra')return;
+  walkSurface??=new ReplicaPedestrianSurface();
+  return walkSurface.height(replica.stream,streetView instanceof ReplicaStreetNetwork?streetView.sidewalkAprons:undefined,x,z,ground);
+}:undefined;
 const streetMarker=new StreetJobMarker(scene,(x,z)=>city.walkableHeight(x,z));
 const streetPropIds=replica?replicaStreetSaveIds(mappedStreetProps):new Set(mappedStreetProps.map(prop=>prop.id));
 if(!graphics.software)attachStaticShadowBatches(renderer,scene,camera,visit=>city.forShadowPool(visit));
@@ -305,6 +312,7 @@ const crowds=new RegionalCrowds((x,z)=>city.walkableHeight(x,z),!!replica,replic
     const floor=replica.groundAt(x,z),water=replica.stream?.waterAt(x,z);
     return floor!==undefined&&(!water||water.surface+.12<=floor)&&worldMotion?.canStand(x,floor,z)?floor:undefined;
   },
+  pavement:detailPavement,
 }:undefined);
 const contactsAt=[
   {id:'maren',name:'Maren Voss',x:4,z:27,variant:0},
@@ -1174,7 +1182,9 @@ const realismSystems:RealismSystem[]=[
   {name:'characters',needed:()=>currentCharacterBudget().characters.slots>0,hook:()=>skinnedActors,drop:()=>{skinnedActors=undefined},
     load:()=>import('./characters').then(m=>{
       const budget=currentCharacterBudget();
-      if(budget.characters.slots)skinnedActors=m.createSkinnedActors({...realismContext(),budget,ambientOnly:graphics.software,replica:!!replica});
+      if(budget.characters.slots)skinnedActors=m.createSkinnedActors({
+        ...realismContext(),budget,ambientOnly:graphics.software,replica:!!replica,pavement:detailPavement,
+      });
     }),loading:false,failed:false,idleSince:0},
   {name:'vehicles',needed:()=>currentVehicleBudget().vehicles.lod1>0,hook:()=>vehicleBodies,drop:()=>{vehicleBodies=undefined},
     load:()=>import('./vehicles').then(m=>{
@@ -2704,7 +2714,7 @@ function refreshHud(){
     }
     if(!activities.active&&skills.active){hud.objective=skills.objective;hud.target=skills.target}
     else if(!activities.active&&plan.started&&!plan.complete){hud.objective=plan.objective;hud.target=plan.site}
-    else if(!activities.active&&gear.snapshot().practice.active)hud.objective=gear.practiceCue()||hud.objective;
+    else if(!activities.active&&gear.practiceActive)hud.objective=gear.practiceCue()||hud.objective;
     else if(!activities.active&&relay.ongoing){hud.objective=relay.objective;hud.target=relay.target}
     else if(!activities.active&&phone.storyObjective)hud.objective=phone.storyObjective;
   }
@@ -2799,8 +2809,8 @@ function refreshHud(){
       ...(pursuit?{range:pursuitTuning.sightRange[wanted.stars]*vision,halfAngle:pursuitTuning.visionHalfAngle[wanted.stars]*vision}:{})}]:[];
   }):undefined;
   const inventory=gear.countsView;
-  ui.inventory(canUseGear()&&screen==='playing'&&gear.inventory.length>0,gear.inventoryCue(),inventory.medkit>0,inventory.repair>0&&!!car,inventory.pulse>0&&!car&&gear.snapshot().practice.active);
-  ui.phoneAvailable(screen==='playing'&&!wanted.stars&&!activities.interior&&!raceReturn&&!busRide&&!water.mode&&!air.mode,phone.unread,!!phone.state.incoming);
+  ui.inventory(canUseGear()&&screen==='playing'&&gear.inventory.length>0,gear.inventoryCue(),inventory.medkit>0,inventory.repair>0&&!!car,inventory.pulse>0&&!car&&gear.practiceActive);
+  ui.phoneAvailable(screen==='playing'&&!wanted.stars&&!activities.interior&&!raceReturn&&!busRide&&!water.mode&&!air.mode,phone.unread,phone.hasIncomingCall);
   ui.shopRecreationAvailable(screen==='playing'&&activities.interior==='shop');
   ui.update(hud);
 }
@@ -2865,7 +2875,9 @@ function draw(dt:number,interpolation:number){
       weather.prepareReplicaFrame(camera,airReach,airborne||aerialCamera,groundY,outdoor,renderTime);
       if(replica.stream)
         replica.waterOptics.update(replica.stream.tiles.values(),replica.stream.tileVersion,camera,artTier,renderTime,weather,outdoor);
-      replica.update(camera.position.x,camera.position.z,outdoor?distance:1,weather.night,weather.wet,renderTime,camera,weather.groundLight,t,artTier,airReach,weather.sunDirection);
+      const groundVehicleMounted=!airborne&&(!!busRide||(car!==null&&car.kind!=='Plane'));
+      replica.update(camera.position.x,camera.position.z,outdoor?distance:1,weather.night,weather.wet,renderTime,
+        camera,weather.groundLight,t,artTier,airReach,weather.sunDirection,groundVehicleMounted);
     }else city.update(camera.position.x,camera.position.z,outdoor?distance:1,weather.night,weather.wet,renderTime,camera,weather.groundLight,t,realism.tier);
 
     regionalLife.update(weather.hour,renderTime,camera.position.x,camera.position.z,outdoor);
@@ -2986,10 +2998,14 @@ function draw(dt:number,interpolation:number){
             const look=call??reaction!.lookAt, retreat=call?0:reaction!.retreat;
             const yaw=Math.atan2(look.x-pose.x,look.z-pose.z);
             const x=pose.x-Math.sin(yaw)*retreat,z=pose.z-Math.cos(yaw)*retreat;
-            const y=grounded?city.walkableHeight(x,z,pose.y+.32):pose.y;
+            let y=grounded?city.walkableHeight(x,z,pose.y+.32):pose.y;
+            if(grounded&&!p.impact&&!p.streetFall&&!p.stun)y=detailPavement?.(x,z,y)??y;
             p.draw(models,{...pose,yaw,x,y,z,phone:!!call||reaction?.mood==='reporting'});
           }else{
-            if(grounded)pose.y=city.walkableHeight(pose.x,pose.z,pose.y+.32);
+            if(grounded){
+              pose.y=city.walkableHeight(pose.x,pose.z,pose.y+.32);
+              if(!p.impact&&!p.streetFall&&!p.stun)pose.y=detailPavement?.(pose.x,pose.z,pose.y)??pose.y;
+            }
             p.draw(models,pose);
           }
         }

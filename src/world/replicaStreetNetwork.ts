@@ -204,6 +204,8 @@ export class ReplicaStreetNetwork {
 
   findParked(id:number){return this.dressing?.findParked(id)}
 
+  get sidewalkAprons(){return this.dressing?.sidewalkAprons}
+
   setParkedRemoved(ids:ReadonlySet<number>){
     this.parkedRemoved=ids;
     this.dressing?.setParkedRemoved(ids);

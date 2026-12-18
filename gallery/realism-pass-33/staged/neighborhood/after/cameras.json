@@ -1,0 +1,114 @@
+[
+  {
+    "name": "street-neighborhood",
+    "eye": [
+      -809,
+      36.08,
+      -1178
+    ],
+    "aim": [
+      -812,
+      35.2,
+      -1248
+    ],
+    "hour": 15.9,
+    "file": "street-neighborhood.jpg",
+    "draws": 212,
+    "triangles": 608840,
+    "captureSimulationSeconds": 0,
+    "software": true,
+    "internal": [
+      896,
+      503
+    ],
+    "resident": 4,
+    "weather": {
+      "clear": true,
+      "rainSegments": 0,
+      "sunHour": 15.9,
+      "weatherClockSimSeconds": 0,
+      "fresh_page": true
+    },
+    "laneAttempts": 0,
+    "laneClear": null,
+    "pedVisible": null,
+    "busVisible": false,
+    "aerialAttempts": 0,
+    "aerialCars": null,
+    "residentTiles": [
+      {
+        "id": "-1_-1",
+        "lod": "near"
+      },
+      {
+        "id": "-1_-2",
+        "lod": "near"
+      },
+      {
+        "id": "-2_-1",
+        "lod": "near"
+      },
+      {
+        "id": "-2_-2",
+        "lod": "far"
+      }
+    ],
+    "groundDetailTiles": 1,
+    "bakedArtwork": {
+      "near": {
+        "architecture": 3,
+        "parcels": 3
+      },
+      "far": {
+        "architecture": 1,
+        "parcels": 1
+      }
+    },
+    "actors": {
+      "characters": {
+        "ready": true,
+        "slots": 8,
+        "claimed": 0,
+        "lod0": 0,
+        "lod1": 0,
+        "player": false,
+        "ragdolls": 0,
+        "bytesLoaded": 2583099
+      },
+      "vehicles": {
+        "ready": true,
+        "lod0": 0,
+        "lod1": 0,
+        "bytesLoaded": 870492
+      }
+    },
+    "probe": {
+      "ready": true,
+      "faces": 8,
+      "center": [
+        -809,
+        36.08,
+        -1178
+      ]
+    },
+    "stagedWalker": {
+      "screen": "pause",
+      "simulationSeconds": 0,
+      "stars": 0,
+      "police": 0,
+      "eye": [
+        -809,
+        36.08,
+        -1178
+      ],
+      "index": 6,
+      "x": -800.058,
+      "y": 33.737518310546875,
+      "z": -1209.6,
+      "yaw": 3.1,
+      "active": true,
+      "cop": false,
+      "site": "pavement beside road 5823"
+    }
+  }
+]

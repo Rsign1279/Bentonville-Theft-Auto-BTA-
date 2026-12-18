@@ -1,0 +1,7 @@
+PASS Copy link puts the replica join URL on the clipboard (http://127.0.0.1:4702/?map=replica&join=DR9XKB)
+PASS Copy code puts the share code on the clipboard
+PASS the guest quick chat reaches the host in the replica lobby
+PASS after Mute the guest's next quick chat is hidden for the host
+PASS Report is logged server-side with its reason from the replica lobby
+PASS no uncaught page errors
+6 checks passed

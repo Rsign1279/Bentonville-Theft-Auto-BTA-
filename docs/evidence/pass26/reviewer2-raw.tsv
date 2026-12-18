@@ -1,0 +1,39 @@
+set	camera	image	geometry	materials	landscape	lighting	occupancy	total	note
+std	aerial-crystal	A	11	10	11	11	3	46	bare mottled meadow, sparse trees
+std	aerial-crystal	B	11	10	13	11	3	48	dense forest cover, richer
+std	aerial-eighth	A	12	10	11	11	8	52	gray-green mottled lots, flat
+std	aerial-eighth	B	12	11	13	12	8	56	brighter lawns, better roofs
+std	aerial-neighborhood	A	12	11	12	12	8	55	saturated lawns, dark roofs
+std	aerial-neighborhood	B	13	12	13	12	8	58	varied roofs, tidier lots
+std	aerial-square	A	13	11	12	12	8	56	flat dark roofs, patchy
+std	aerial-square	B	13	12	14	12	8	59	forest, lighter varied roofs
+std	aerial-xna	A	11	10	14	12	3	50	patchy fields, blocky airfield
+std	aerial-xna	B	11	11	14	12	3	51	softer runway shoulders
+std	street-crystal	A	13	12	14	13	8	60	single person, plain flowers
+std	street-crystal	B	13	12	15	13	11	64	more people, flowers
+std	street-eighth	A	12	12	13	14	10	61	bright paving, walkers
+std	street-eighth	B	12	12	13	14	9	60	diagonal paving, fewer people
+std	street-museum	A	14	13	12	13	12	64	two people, car
+std	street-museum	B	14	13	12	13	8	60	fewer people, lone car
+std	street-neighborhood	A	13	13	14	14	9	63	sedan, nice lawn
+std	street-neighborhood	B	13	13	14	14	10	64	pickup, pedestrian
+std	street-residential-driveway	A	13	13	12	13	6	57	no person, tan house
+std	street-residential-driveway	B	14	13	12	13	9	61	person, varied blue house
+std	street-square	A	13	12	11	13	6	55	empty books, dull window
+std	street-square	B	13	13	11	13	8	58	books lit, car
+std	street-storefront-row	A	14	13	11	13	9	60	green pedestrian
+std	street-storefront-row	B	14	14	11	13	9	61	richer shop windows
+stg	crystal	A	13	12	14	13	8	60	lone walker, plain flowers
+stg	crystal	B	13	12	15	13	8	61	pink flowers, rocks
+stg	driveway	A	13	13	12	13	9	60	person, tan house
+stg	driveway	B	14	13	12	13	9	61	blue house varied
+stg	eighth	A	12	12	13	14	8	59	walker, dull paving
+stg	eighth	B	12	12	13	14	8	59	diagonal paving, shopfronts
+stg	museum	A	14	13	12	13	11	63	truck, person
+stg	museum	B	14	13	12	13	11	63	truck, person, brick
+stg	neighborhood	A	13	13	14	14	10	64	cars on street, lawn
+stg	neighborhood	B	13	13	14	14	10	64	slightly warmer houses
+stg	square	A	13	12	11	13	9	58	blank books, pedestrian
+stg	square	B	13	13	11	13	9	59	books lit
+stg	storefront-row	A	14	13	11	13	9	60	pedestrian, bus
+stg	storefront-row	B	14	14	11	13	9	61	richer window displays

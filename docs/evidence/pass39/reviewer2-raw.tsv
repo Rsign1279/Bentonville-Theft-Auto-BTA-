@@ -1,0 +1,39 @@
+set	camera	image	geometry	materials	landscape	lighting	occupancy	total	note
+std	aerial-crystal	A	11	9	11	10	5	46	sparse trees, flat grass
+std	aerial-crystal	B	11	9	13	10	5	48	denser trees, better woodland
+std	aerial-eighth	A	11	9	11	10	8	49	sparse trees, bland ground
+std	aerial-eighth	B	11	10	13	10	8	52	denser trees, varied ground
+std	aerial-neighborhood	A	12	9	11	10	8	50	sparse trees, flat green
+std	aerial-neighborhood	B	12	10	14	10	8	54	dense canopy, richer ground
+std	aerial-square	A	13	10	13	11	10	57	grey roofs, dull colors
+std	aerial-square	B	14	11	14	11	10	60	colorful roofs, better trees
+std	aerial-xna	A	11	9	13	11	6	50	plain fields, small airport
+std	aerial-xna	B	11	9	14	11	6	51	slightly richer fields
+std	street-crystal	A	14	12	13	12	10	61	rocks plain, sparse flowers, one person
+std	street-crystal	B	14	12	14	12	11	63	more flowers, tree, person
+std	street-eighth	A	13	12	13	13	13	64	dull paving, three pedestrians
+std	street-eighth	B	14	13	14	13	14	68	richer paving, brick storefront
+std	street-museum	A	15	13	12	13	11	64	nice facade, no people nearby
+std	street-museum	B	15	13	12	13	14	67	pedestrians added, greener tree
+std	street-neighborhood	A	14	14	15	14	11	68	good grass, black roofs
+std	street-neighborhood	B	14	14	15	14	10	67	darker foliage, tiny person
+std	street-residential-driveway	A	14	13	13	13	10	63	blue house, pedestrian, car
+std	street-residential-driveway	B	14	13	13	13	8	61	beige house, no person
+std	street-square	A	13	13	11	13	11	61	books crude, one car
+std	street-square	B	13	14	11	13	11	62	shelves clearer, similar
+std	street-storefront-row	A	14	14	11	13	12	64	walker, parked cars
+std	street-storefront-row	B	14	14	11	13	12	64	walker in green, same
+stg	crystal	A	14	12	14	12	12	64	flowers, walker
+stg	crystal	B	14	12	13	12	11	62	fewer flowers, walker
+stg	driveway	A	14	13	13	13	12	65	blue house, person, car
+stg	driveway	B	14	13	13	13	12	65	beige house, person, car
+stg	eighth	A	13	12	13	13	12	63	pedestrian, dull paving
+stg	eighth	B	14	13	14	13	12	66	richer paving, red building
+stg	museum	A	15	13	12	13	14	67	pickup, pedestrian, cars
+stg	museum	B	15	13	12	13	14	67	similar, pedestrian present
+stg	neighborhood	A	14	14	15	14	11	68	lighter roofs, pedestrian distant
+stg	neighborhood	B	14	14	15	14	11	68	dark roofs, pedestrian distant
+stg	square	A	14	13	11	13	12	63	book display, pedestrian
+stg	square	B	14	14	11	13	12	64	cleaner shelves, pedestrian
+stg	storefront-row	A	14	14	11	13	11	63	distant walker, cars
+stg	storefront-row	B	14	14	11	13	11	63	colorful awnings, distant walker

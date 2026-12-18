@@ -1,0 +1,102 @@
+[
+  {
+    "name": "street-museum",
+    "eye": [
+      579,
+      47.35,
+      -939.8
+    ],
+    "aim": [
+      553,
+      49.4,
+      -944.9
+    ],
+    "hour": 17.3,
+    "file": "street-museum.jpg",
+    "draws": 152,
+    "triangles": 468867,
+    "captureSimulationSeconds": 0,
+    "software": true,
+    "internal": [
+      896,
+      503
+    ],
+    "resident": 1,
+    "weather": {
+      "clear": true,
+      "rainSegments": 0,
+      "sunHour": 17.3,
+      "weatherClockSimSeconds": 0,
+      "fresh_page": true
+    },
+    "laneAttempts": 0,
+    "laneClear": null,
+    "pedVisible": null,
+    "busVisible": false,
+    "aerialAttempts": 0,
+    "aerialCars": null,
+    "residentTiles": [
+      {
+        "id": "0_-1",
+        "lod": "near"
+      }
+    ],
+    "groundDetailTiles": 0,
+    "bakedArtwork": {
+      "near": {
+        "architecture": 1,
+        "parcels": 1
+      },
+      "far": {
+        "architecture": 0,
+        "parcels": 0
+      }
+    },
+    "actors": {
+      "characters": {
+        "ready": true,
+        "slots": 8,
+        "claimed": 0,
+        "lod0": 0,
+        "lod1": 0,
+        "player": false,
+        "ragdolls": 0,
+        "bytesLoaded": 2583099
+      },
+      "vehicles": {
+        "ready": true,
+        "lod0": 1,
+        "lod1": 0,
+        "bytesLoaded": 870492
+      }
+    },
+    "probe": {
+      "ready": true,
+      "faces": 8,
+      "center": [
+        579,
+        47.35,
+        -939.8
+      ]
+    },
+    "stagedWalker": {
+      "screen": "pause",
+      "simulationSeconds": 0,
+      "stars": 0,
+      "police": 0,
+      "eye": [
+        579,
+        47.35,
+        -939.8
+      ],
+      "index": 6,
+      "x": 572.505,
+      "y": 45.18232727050781,
+      "z": -943.551,
+      "yaw": 3.12,
+      "active": true,
+      "cop": false,
+      "site": "sidewalk 12354"
+    }
+  }
+]
