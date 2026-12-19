@@ -13,7 +13,7 @@ const {outputFiles: [bundle]} = await build({
       export {WorldPostFX, beforeWorld} from './src/core/worldPostFX';
       export {realismBudget} from './src/core/graphics';
       export {BoxGeometry, Color, Material, Mesh, MeshStandardMaterial, MeshPhysicalMaterial, Object3D, PerspectiveCamera,
-        Scene, ShaderChunk, Texture, Vector3} from 'three';`,
+        Scene, ShaderChunk, Texture, RedFormat, Vector3} from 'three';`,
     resolveDir: root,
   },
   bundle: true, format: 'esm', write: false, logLevel: 'silent',
@@ -265,6 +265,16 @@ test('the post chain runs probe faces first and picks GTAO and the wet mirror by
   const atmosphere = {sunDirection: new Vector3(0, 1, 0), sunTint: new m.Color(), haze: new m.Color()};
   post.render(scene, camera, false);
   assert.deepEqual(order, ['probe', 'world'], 'also on the plain path');
+  order.length = 0;
+  post.render(scene, camera, true, active => order.push(active ? 'cull' : 'restore'));
+  assert.deepEqual(order, ['probe','cull','world','restore']);
+  order.length = 0;
+  const normalRender = renderer.render;
+  renderer.render = () => { throw Error('interrupted world'); };
+  assert.throws(() => post.render(scene, camera, true, active => order.push(active)), /interrupted world/);
+  assert.deepEqual(order, ['probe',true,false]);
+  assert.equal(renderer.getRenderTarget(), null);
+  renderer.render = normalRender;
   m.beforeWorld.delete(pass);
   const composite = () => renderer.calls.at(-1).scene.children[0].material;
   const defined = (preset, wet) => {
@@ -287,6 +297,11 @@ test('the post chain runs probe faces first and picks GTAO and the wet mirror by
   assert.deepEqual(defined('ultra', 1), ['GTAO', 'WET_SSR']);
   const passes = renderer.calls.map(call => call.target?.width ?? 'screen');
   assert.deepEqual(passes.slice(1, 3), [160, 160], 'GTAO and its denoise run at half resolution');
+  for (const pass of renderer.calls.slice(1,3)) {
+    assert.equal(pass.target.texture.format, m.RedFormat);
+    assert.equal(pass.target.depthBuffer, false);
+  }
+  assert.equal(renderer.calls[2].scene.children[0].material.defines.SAMPLE_LUMINANCE, 'a.r');
   look.ao.value = 0;
   assert.deepEqual(defined('ultra', 1), ['WET_SSR'], 'the AO lock turns GTAO off');
   defined('low', 0);

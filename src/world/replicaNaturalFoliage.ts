@@ -15,7 +15,7 @@ export type CampusShrub = {
   x: number; y: number; z: number;
   width: number; height: number; depth: number; color: number;
 };
-type Plant = { transform: Matrix4; x: number; y: number; z: number; species: number; seed: number; detail: number;
+type Plant = { transform: Matrix4; x: number; y: number; z: number; species: number; seed: number; detail: number; distanceSq: number;
   compactBounds: Sphere; compactVisible: boolean };
 type Cell = { plants: Plant[]; bounds: Sphere; richBounds: Sphere; accepted: boolean;
   compactEdge: boolean; compactHidden: boolean };
@@ -571,7 +571,11 @@ export class ReplicaNaturalFoliage {
   private undergrowth: InstancedMesh|null = null;
   private contactShadows: InstancedMesh|null = null;
   private campusPlanting: InstancedMesh|null = null;
-  private readonly rank: {plant:Plant; distance:number}[]=[];
+  private readonly rank: Plant[]=[];
+  private readonly nearSet=new Set<Plant>();
+  private readonly lastEye=new Vector3();
+  private lastReach=-1;
+  private lastTier=-1;
   private readonly far: boolean;
   private readonly actualSoftware: boolean;
   private atlas: Texture;
@@ -581,7 +585,7 @@ export class ReplicaNaturalFoliage {
   private readonly streetEdges?: StreetEdges;
   private streetHeadroom?: (plant:Plant)=>number;
   private software: boolean;
-  private compactView?: Frustum;
+  private lastFrustum?: Frustum;
 
   constructor(private readonly scene: Group, sources: readonly InstancedMesh[], options: NaturalFoliageOptions,
     private readonly campusShrubs: readonly CampusShrub[] = []) {
@@ -621,7 +625,7 @@ export class ReplicaNaturalFoliage {
         const cell=buckets.get(key)??{plants:[],bounds:new Sphere(),richBounds:new Sphere(),accepted:false,
           compactEdge:false,compactHidden:false};
         transform.multiply(yawMatrix.makeRotationY((seed%977)*tau/977));
-        cell.plants.push({transform,x,y,z,species,seed,detail:-1,compactBounds:new Sphere(bounding.clone()),compactVisible:true});
+        cell.plants.push({transform,x,y,z,species,seed,detail:-1,distanceSq:Infinity,compactBounds:new Sphere(bounding.clone()),compactVisible:true});
         buckets.set(key,cell);
         counts[species]++;
         total++;
@@ -660,7 +664,8 @@ export class ReplicaNaturalFoliage {
     const compact = !enabled;
     if (!this.actualSoftware || this.software === compact) return;
     this.software = compact;
-    this.compactView=undefined;
+    this.lastFrustum=undefined;
+    this.lastTier=-1;
     // Keep the base atlas matched to the tier: 1x on compact Low, 2x when detailed (open atlas is 2x too).
     const nextAtlas = replicaTreeAtlas(compact ? 1 : 2);
     this.atlas.dispose();
@@ -697,10 +702,16 @@ export class ReplicaNaturalFoliage {
 
   update(x:number,y:number,z:number,tier:0|1|2|3,frustum:Frustum|undefined,reach:number,time:number) {
     this.time.value=time;
+    // Wind runs in the shader. Only selection depends on the camera.
+    const viewChanged=this.updateFrustum(frustum);
+    if(!viewChanged&&tier===this.lastTier&&reach===this.lastReach&&
+       this.lastEye.x===x&&this.lastEye.y===y&&this.lastEye.z===z)return;
+    this.lastEye.set(x,y,z);
+    this.lastTier=tier;
+    this.lastReach=reach;
     const nearRadius=(this.software?[24,39,54,72]:[35,56,75,98])[tier];
     const midRadius=(this.software?[74,108,151,213]:[90,129,162,198])[tier];
     let changed=false,goNear=0;
-    const viewChanged=this.software&&this.updateCompactView(frustum);
     this.rank.length=0;
     for(const cell of this.cells){
       const bounds=this.software?cell.bounds:cell.richBounds;
@@ -727,7 +738,7 @@ export class ReplicaNaturalFoliage {
         cell.compactHidden=hidden;
       }
       changed ||= cell.accepted!==enabled;
-      if(this.software&&!this.far&&cell.accepted&&!enabled){
+      if(!this.far&&cell.accepted&&!enabled){
         for(const plant of cell.plants)plant.detail=-1;
       }
       cell.accepted=enabled;
@@ -735,7 +746,7 @@ export class ReplicaNaturalFoliage {
       if(dx*dx+dy*dy+dz*dz>(radius+nearRadius+10)**2)continue;
       for(const plant of cell.plants){
         const px=plant.x-x,py=plant.y-y,pz=plant.z-z, distance=px*px+py*py+pz*pz;
-        if(distance<=(nearRadius+(plant.detail===2?6:0))**2)this.rank.push({plant,distance});
+        if(distance<=(nearRadius+(plant.detail===2?6:0))**2){plant.distanceSq=distance;this.rank.push(plant);}
       }
     }
     if(this.far){
@@ -748,14 +759,16 @@ export class ReplicaNaturalFoliage {
       }
       return;
     }
-    this.rank.sort((a,b)=>a.distance-b.distance);
+    this.rank.sort((a,b)=>a.distanceSq-b.distanceSq);
     const highest=this.software?[7,10,14,18][tier]:[12,17,23,29][tier];
-    const nearSet=new Set(this.rank.slice(0,highest).map(candidate=>candidate.plant));
+    const nearSet=this.nearSet;
+    nearSet.clear();
+    for(let i=0;i<highest&&i<this.rank.length;i++)nearSet.add(this.rank[i]);
     for(const cell of this.cells){
-      if(this.software&&!cell.accepted)continue;
+      if(!cell.accepted)continue;
       for(const plant of cell.plants){
-        const distance=cell.accepted&&!this.far?(plant.x-x)**2+(plant.y-y)**2+(plant.z-z)**2:Infinity;
-        const detail=!cell.accepted?-1:this.far?0:nearSet.has(plant)?2:
+        const distance=(plant.x-x)**2+(plant.y-y)**2+(plant.z-z)**2;
+        const detail=nearSet.has(plant)?2:
           distance<(midRadius+(plant.detail===1?11:0))**2?1:0;
         if(detail!==plant.detail){plant.detail=detail;changed=true;}
         if(detail===2)goNear++;
@@ -776,7 +789,7 @@ export class ReplicaNaturalFoliage {
     }
     if(this.undergrowth&&goNear){
       const budget=tier>=2?96:16;
-      for(const {plant} of this.rank){
+      for(const plant of this.rank){
         if(this.undergrowth.count>=budget)break;
         if(plant.detail!==2||plant.seed%4===0)continue;
         const angle=tau*(plant.seed%29)/29;
@@ -797,7 +810,7 @@ export class ReplicaNaturalFoliage {
     if(this.contactShadows){
       const pool=this.contactShadows;
       pool.count=0;
-      for(const {plant} of this.rank){
+      for(const plant of this.rank){
         if(pool.count>=pool.instanceMatrix.count)break;
         localPos.setFromMatrixPosition(plant.transform);
         localScale.setFromMatrixScale(plant.transform);
@@ -816,12 +829,12 @@ export class ReplicaNaturalFoliage {
     for(const pool of pools)if(pool)this.upload(pool);
   }
 
-  private updateCompactView(frustum:Frustum|undefined){
-    const previous=this.compactView;
-    if(!frustum){this.compactView=undefined;return previous!==undefined;}
-    if(!previous){this.compactView=frustum.clone();return true;}
-    for(const [index,plane] of frustum.planes.entries()){
-      const prior=previous.planes[index];
+  private updateFrustum(frustum:Frustum|undefined){
+    const previous=this.lastFrustum;
+    if(!frustum){this.lastFrustum=undefined;return previous!==undefined;}
+    if(!previous){this.lastFrustum=frustum.clone();return true;}
+    for(let index=0;index<frustum.planes.length;index++){
+      const plane=frustum.planes[index],prior=previous.planes[index];
       if(prior.constant!==plane.constant||!prior.normal.equals(plane.normal)){
         previous.copy(frustum);
         return true;

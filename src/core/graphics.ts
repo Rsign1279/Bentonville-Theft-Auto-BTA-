@@ -68,6 +68,16 @@ export function graphicsDefaults(gl:WebGLRenderingContext|WebGL2RenderingContext
   return { adapter, software, preset, legacyQuery: false, profile, ...profile };
 }
 
+/** Spend extra HiDPI pixels only on small enough hardware viewports.
+ * Keep the old density as a floor on larger screens and apply the user's
+ * fixed or adaptive scale separately. */
+export function displayDensity(dpr:number,width:number,height:number,preset:GraphicsPreset,conservative:boolean){
+  const base=Math.min(dpr,1.5);
+  if(conservative||base===dpr||(preset!=='high'&&preset!=='ultra'))return base;
+  const pixels=preset==='ultra'?3840*2160:2560*1440;
+  return Math.max(base,Math.min(dpr,2,Math.sqrt(pixels/Math.max(1,width*height))));
+}
+
 export class AdaptiveResolution {
   private seconds = 0;
   private frames = 0;

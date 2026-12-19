@@ -285,3 +285,26 @@ test('parked paint is deterministic, varied across a street, and mostly everyday
   assert.ok(Math.max(...seen.values())<400*.2);
   assert.ok(parkedPaintPalette.every(([,w])=>w>0));
 });
+
+test('resident blocks share parked shells while leasing and disposing independently',()=>{
+  const car={id:19,x:210,y:44,z:-180,yaw:0,color:0x99abaa};
+  const a=new ReplicaParkedArtwork([car]),b=new ReplicaParkedArtwork([{...car,x:211}]);
+  const first=a.root.children[0],second=b.root.children[0];
+  const medium=first.geometry;
+  assert.equal(second.geometry,medium);
+  for(const art of [a,b]){
+    art.update(new Set(),true);
+    art.view(car.x,car.y+2,car.z);
+  }
+  assert.notEqual(first.geometry,medium);
+  assert.equal(first.geometry,second.geometry);
+  assert.notEqual(first.instanceMatrix,second.instanceMatrix);
+  let disposed=0;
+  for(const geometry of [medium,first.geometry])geometry.addEventListener('dispose',()=>disposed++);
+  a.update(new Set([car.id]),true);
+  assert.equal(second.count,1);
+  a.dispose();
+  assert.equal(disposed,0);
+  b.dispose();
+  assert.equal(disposed,2);
+});
