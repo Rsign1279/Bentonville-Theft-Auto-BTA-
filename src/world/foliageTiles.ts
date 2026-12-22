@@ -25,12 +25,22 @@ export const compressedFoliageTiles: ReadonlySet<string> = new Set([foliageTiles
 const loads = new Map<string, Texture>()
 const compressedLoads = new Map<string, Promise<CompressedTexture | null>>()
 
+// WebGL2 texture storage cannot be resized with a sub-image upload. Retire
+// the procedural allocation before swapping sources, retaining the material's
+// texture object and sampler settings. Matching tiles can share GPU storage.
+function adoptPhoto(texture: Texture, loaded: Texture) {
+  if (texture.source === loaded.source) return texture
+  texture.dispose()
+  texture.source = loaded.source
+  texture.needsUpdate = true
+  return texture
+}
+
 function loadPhoto(url: string, texture: Texture) {
   new TextureLoader().load(url, loaded => {
     if (!loaded.image) return
     loads.set(url, loaded)
-    texture.image = loaded.image
-    texture.needsUpdate = true
+    adoptPhoto(texture, loaded)
   }, undefined, () => undefined)
 }
 
@@ -56,7 +66,7 @@ function loadCompressed(url: string) {
 /** Keeps the procedural tile until the photographic one decodes, then updates it in place. */
 export function photographicTile(url: string, texture: Texture) {
   const cached = loads.get(url)
-  if (cached) return Object.assign(texture, {image: cached.image, needsUpdate: true})
+  if (cached) return adoptPhoto(texture, cached)
   if (typeof Image === 'undefined') return texture
   if (compressedFoliageTiles.has(url) && compressedTexturesEnabled()) {
     void loadCompressed(url).then(async source => {

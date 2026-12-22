@@ -223,9 +223,15 @@ test('loaders: WebP/PNG without a block format, over budget or on a broken file;
   // Gate shut again (a switch to Low): a new canopy tile loads the PNG and nothing compressed.
   m.setCompressedTextures(renderer('EXT_texture_compression_bptc'),m.realismBudget('low',false,false),'/');
   stubs.fetched.length=0;
-  const canopyPng=new m.T.Texture();
+  const canopyPng=new m.T.Texture({width:2,height:2});
+  let released=0;
+  canopyPng.addEventListener('dispose',()=>{assert.equal(canopyPng.image.width,2);released++});
   m.photographicTile(m.foliageTiles.canopy,canopyPng);
-  await until(()=>canopyPng.image?.width);
+  await until(()=>canopyPng.image?.width===1024);
+  assert.equal(released,1);
+  const cached=new m.T.Texture();
+  assert.equal(m.photographicTile(m.foliageTiles.canopy,cached),cached);
+  assert.equal(cached.source,canopyPng.source);
   assert.ok(canopyPng.image?.width===1024&&!canopyPng.isCompressedTexture&&canopyPng.flipY===true,'canopy PNG');
   assert.deepEqual(requests(),['textures/foliage/canopy-atlas.png']);
   m.resetCompressedTextures();

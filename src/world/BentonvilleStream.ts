@@ -25,6 +25,32 @@ export type Spawn = {id:string; kind:'walk'|'drive'; at:XZ; y:number; yaw:number
 export interface Navigation {
   id:string; roads:Road[]; lanes:Lane[]; sidewalks:Sidewalk[]; controls:Control[]; doors:Door[]; water:Water[];
 }
+// Expand each cell by the standard interaction radius at build time. A prompt
+// then needs one lookup, with the original door order preserved on ties.
+const doorReach=4,doorCell=(value:number)=>Math.floor(value/16);
+const doorKey=(x:number,z:number)=>x*65536+z;
+const doorIndexes=new WeakMap<Door[],Map<number,Door[]>>();
+function localDoors(doors:Door[],x:number,z:number,reach:number){
+  if(reach>doorReach||doors.length<24)return doors;
+  let cells=doorIndexes.get(doors);
+  if(!cells){
+    cells=new Map();
+    for(const door of doors){
+      const [a,,b]=door.point;
+      // Avoid a non-advancing cell loop for malformed archive coordinates.
+      if(!Number.isSafeInteger(doorCell(a))||!Number.isSafeInteger(doorCell(b)))return doors;
+      for(let i=doorCell(a-doorReach);i<=doorCell(a+doorReach);i++){
+        for(let j=doorCell(b-doorReach);j<=doorCell(b+doorReach);j++){
+          const key=doorKey(i,j),bucket=cells.get(key);
+          if(bucket)bucket.push(door);else cells.set(key,[door]);
+        }
+      }
+    }
+    doorIndexes.set(doors,cells);
+  }
+  return cells.get(doorKey(doorCell(x),doorCell(z)))??emptyDoors;
+}
+const emptyDoors:Door[]=[];
 const waterCellSize=24;
 const groundCacheSize=1024;
 const bakedIndexDeadline=5000;
@@ -748,7 +774,7 @@ export class BentonvilleStream {
   nearbyDoor([x,y,z]:XYZ,reach=3.5){
     if(!Number.isFinite(x+y+z+reach))return;
     let best:Door|undefined;
-    for(const tile of this.live.values())if(tile.data)for(const door of tile.data.doors){
+    for(const tile of this.live.values())if(tile.data)for(const door of localDoors(tile.data.doors,x,z,reach)){
       const [a,h,b]=door.point,[nx,nz]=door.normal;
       if(Math.abs(y-h)>1.2 || (x-a)*nx+(z-b)*nz<0)continue;
       const distance=Math.hypot(x-a,z-b);

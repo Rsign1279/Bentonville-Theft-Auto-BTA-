@@ -6,7 +6,7 @@ import { build } from 'esbuild';
 const { outputFiles: [module] } = await build({
   stdin: {
     contents: `
-      export { AdaptiveResolution, characterBudget, realismBudget, vehicleBudget } from './src/core/graphics';
+      export { AdaptiveResolution, displayDensity, characterBudget, realismBudget, vehicleBudget } from './src/core/graphics';
       export { RenderTiming } from './src/core/renderTiming';
       export { REFLECTION_EXCLUDED_LAYER, WetPuddles } from './src/core/remasterRendering';
       export { PerspectiveCamera, Scene, Vector4 } from 'three';
@@ -15,7 +15,7 @@ const { outputFiles: [module] } = await build({
   },
   bundle: true, format: 'esm', write: false,
 });
-const { AdaptiveResolution, characterBudget, realismBudget, vehicleBudget, RenderTiming, PerspectiveCamera, Scene, Vector4, REFLECTION_EXCLUDED_LAYER, WetPuddles } =
+const { AdaptiveResolution, displayDensity, characterBudget, realismBudget, vehicleBudget, RenderTiming, PerspectiveCamera, Scene, Vector4, REFLECTION_EXCLUDED_LAYER, WetPuddles } =
   await import('data:text/javascript;base64,' + Buffer.from(module.contents).toString('base64'));
 
 function frames(adaptive, scale, elapsed, count) {
@@ -259,4 +259,14 @@ test('an offscreen puddle outline does not request a reflection even if its boun
   puddles.mesh.onBeforeRender(renderer, scene, camera, puddles.mesh.geometry, puddles.mesh.material, null);
   assert.equal(puddles.stats.passes, 0);
   puddles.dispose();
+});
+
+test('HiDPI detail respects quality, viewport size and conservative profiles', () => {
+  assert.equal(displayDensity(2, 1280, 720, 'high', false), 2);
+  assert.equal(displayDensity(3, 1920, 1080, 'ultra', false), 2);
+  assert.equal(displayDensity(2, 1920, 1080, 'high', false), 1.5);
+  assert.equal(displayDensity(2, 3840, 2160, 'ultra', false), 1.5);
+  assert.equal(displayDensity(1, 960, 540, 'high', false), 1);
+  assert.equal(displayDensity(2, 960, 540, 'medium', false), 1.5);
+  assert.equal(displayDensity(2, 960, 540, 'ultra', true), 1.5);
 });

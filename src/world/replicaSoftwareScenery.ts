@@ -1,5 +1,6 @@
-import { Box3, BufferAttribute, BufferGeometry, Camera, DynamicDrawUsage, Frustum, Group, InstancedMesh, Matrix4, Mesh, Vector3 } from 'three';
+import { Box3, BufferAttribute, BufferGeometry, Camera, DynamicDrawUsage, FrontSide, Frustum, Group, InstancedMesh, Matrix4, Mesh, Vector3 } from 'three';
 
+const identity = new Matrix4();
 const cellWidth = 48;
 const clipSubdivisions = 4;
 const clipCellWidth = cellWidth / clipSubdivisions;
@@ -31,7 +32,58 @@ type VisibleMesh = {
   packed: Indices[];
   nextPacked: Indices[];
   landmark: boolean;
+  facing?: Vector3;
 };
+
+// Cull only fixed, one-sided geometry. A plane must face away even
+// after 2 m of travel plus the 1.25 m cached frustum guard. Keep a further
+// margin for float rounding at the far edge of the map.
+const facePlanes = new WeakMap<Indices, Float32Array>();
+function facingIndices(entry: VisibleMesh, eye: Vector3) {
+  const {mesh, nextPacked, drawIndices, index} = entry;
+  const position = mesh.geometry.getAttribute('position');
+  let count = 0, first = Infinity, last = 0;
+  for (const chunk of nextPacked) {
+    let planes = facePlanes.get(chunk);
+    if (!planes) {
+      const transformed = !mesh.matrixWorld.equals(identity);
+      planes = new Float32Array(chunk.length / 3 * 4);
+      const a = new Vector3(), b = new Vector3(), c = new Vector3();
+      for (let i = 0, p = 0; i < chunk.length; i += 3, p += 4) {
+        a.fromBufferAttribute(position, chunk[i]);
+        b.fromBufferAttribute(position, chunk[i+1]);
+        c.fromBufferAttribute(position, chunk[i+2]);
+        if (transformed) {
+          a.applyMatrix4(mesh.matrixWorld);
+          b.applyMatrix4(mesh.matrixWorld);
+          c.applyMatrix4(mesh.matrixWorld);
+        }
+        const normal = b.sub(a).cross(c.sub(a)).normalize();
+        normal.toArray(planes, p);
+        planes[p+3] = normal.dot(a) - 3.5;
+      }
+      facePlanes.set(chunk, planes);
+    }
+    for (let i = 0, p = 0; i < chunk.length; i += 3, p += 4) {
+      if (planes[p]*eye.x + planes[p+1]*eye.y + planes[p+2]*eye.z < planes[p+3]) continue;
+      if (drawIndices[count] !== chunk[i] || drawIndices[count+1] !== chunk[i+1] || drawIndices[count+2] !== chunk[i+2]) {
+        drawIndices[count] = chunk[i];
+        drawIndices[count+1] = chunk[i+1];
+        drawIndices[count+2] = chunk[i+2];
+        first = Math.min(first, count);
+        last = count + 3;
+      }
+      count += 3;
+    }
+  }
+  mesh.visible = count > 0;
+  mesh.geometry.setDrawRange(0, count);
+  if (last) {
+    index.addUpdateRange(first, last-first);
+    index.needsUpdate = true;
+  }
+  entry.facing!.copy(eye);
+}
 
 /** Return -1 outside, 0 intersecting an edge, and 1 wholly inside. */
 function frustumRelation(view: Frustum, bounds: Box3) {
@@ -92,38 +144,62 @@ export class ReplicaSoftwareScenery {
       const clipOpaque=(Array.isArray(node.material)?node.material:[node.material])
         .every(material=>!material.transparent && material.depthWrite && material.depthTest);
       if(viewportOnly&&!clipOpaque)return;
+      // Most archive vertices are already in world coordinates. Adjacent
+      // triangles usually belong to the same cell and need no map lookup.
+      const transformed = !node.matrixWorld.equals(identity);
       const cells = new Map<string,GeometryParent>();
+      let cell: GeometryParent | undefined, lastX = NaN, lastZ = NaN;
       for (let i = 0; i < indices.length; i += 3) {
         const a = indices[i], b = indices[i + 1], c = indices[i + 2];
-        pointA.fromBufferAttribute(positions, a).applyMatrix4(node.matrixWorld);
-        pointB.fromBufferAttribute(positions, b).applyMatrix4(node.matrixWorld);
-        pointC.fromBufferAttribute(positions, c).applyMatrix4(node.matrixWorld);
+        pointA.fromBufferAttribute(positions, a);
+        pointB.fromBufferAttribute(positions, b);
+        pointC.fromBufferAttribute(positions, c);
+        if (transformed) {
+          pointA.applyMatrix4(node.matrixWorld);
+          pointB.applyMatrix4(node.matrixWorld);
+          pointC.applyMatrix4(node.matrixWorld);
+        }
         const sumX=pointA.x+pointB.x+pointC.x, sumZ=pointA.z+pointB.z+pointC.z;
         const x=Math.floor(sumX/(3*cellWidth)), z=Math.floor(sumZ/(3*cellWidth));
-        const key = `${x}_${z}`;
-        const cell:GeometryParent = cells.get(key) ?? { bounds: new Box3(), entries: [] };
-        cell.bounds.expandByPoint(pointA).expandByPoint(pointB).expandByPoint(pointC);
+        if (!cell || x!==lastX || z!==lastZ) {
+          lastX=x; lastZ=z;
+          const key = `${x}_${z}`;
+          cell = cells.get(key);
+          if (!cell) {
+            cell = {bounds:new Box3(),entries:[]};
+            cells.set(key,cell);
+          }
+        }
         cell.entries.push(a, b, c);
         if(clipOpaque){
           const localX=Math.floor(sumX/(3*clipCellWidth))-clipSubdivisions*x;
           const localZ=Math.floor(sumZ/(3*clipCellWidth))-clipSubdivisions*z;
           const quadrant=localX*clipSubdivisions+localZ;
           const clips=cell.clips??=new Map();
-          const clip=clips.get(quadrant)??{bounds:new Box3(),entries:[]};
+          let clip=clips.get(quadrant);
+          if(!clip){
+            clip={bounds:new Box3(),entries:[]};
+            clips.set(quadrant,clip);
+          }
           clip.bounds.expandByPoint(pointA).expandByPoint(pointB).expandByPoint(pointC);
           clip.entries.push(a,b,c);
-          clips.set(quadrant,clip);
-        }
-        cells.set(key, cell);
+        }else cell.bounds.expandByPoint(pointA).expandByPoint(pointB).expandByPoint(pointC);
       }
       if (cells.size <= 1 && (cells.values().next().value?.clips?.size ?? 0) <= 1) return;
       const arrayType = indices.constructor as Uint32ArrayConstructor | Uint16ArrayConstructor | Uint8ArrayConstructor;
-      const cellBuffers = [...cells.values()].map(({ bounds, entries, clips }) => ({
-        bounds: bounds.expandByScalar(landmark?12:6), indices: new arrayType(entries), visible: true, partial:false,
-        ...(clips?{clips:[...clips.values()].map(clip=>({
-          bounds:clip.bounds.expandByScalar(clipPadding),indices:new arrayType(clip.entries),visible:true,
-        }))}:{}),
-      }));
+      const cellBuffers = [...cells.values()].map(({ bounds, entries, clips }) => {
+        const indices = new arrayType(entries);
+        // The union is exact before padding. A single child also has the
+        // parent's index order, so it can share both indices and face planes.
+        if (clips) for (const clip of clips.values()) bounds.union(clip.bounds);
+        return {
+          bounds:bounds.expandByScalar(landmark?12:6), indices, visible:true, partial:false,
+          clips:clips && [...clips.values()].map(clip => ({
+            bounds:clip.bounds.expandByScalar(clipPadding),
+            indices:clips.size===1 ? indices : new arrayType(clip.entries), visible:true,
+          })),
+        };
+      });
       const drawIndices = indices.slice();
       const index = new BufferAttribute(drawIndices, 1).setUsage(DynamicDrawUsage);
       const geometry = new BufferGeometry();
@@ -134,7 +210,11 @@ export class ReplicaSoftwareScenery {
       node.geometry = geometry;
       if (viewportOnly) viewportSources.add(source);
       prepared.push({mesh:node,cells:cellBuffers,index,sourceOrder:viewportOnly?indices:undefined,
-        drawIndices,packed:[],nextPacked:[],landmark});
+        drawIndices,packed:[],nextPacked:[],landmark,
+        facing: (landmark || node.userData.group==='facade_depth') && clipOpaque &&
+          !Array.isArray(node.material) && node.material.side===FrontSide && !node.material.wireframe &&
+          node.matrixWorld.determinant()>0 && !source.morphAttributes.position
+          ? new Vector3(Infinity,Infinity,Infinity) : undefined});
     });
     if (viewportSources.size) {
       // A tile entering Low from High can already have GPU buffers for the
@@ -200,7 +280,13 @@ export class ReplicaSoftwareScenery {
           continue;
         }
         const view=compactLow?this.guardedFrustum:this.frustum;
+        const eye = compactLow && camera.projectionMatrix.elements[11]===-1 ? entry.facing : undefined;
         let changed = clipModeChanged;
+        if (eye) changed ||= eye.distanceToSquared(this.cameraPoint)>4;
+        else if (entry.facing && Number.isFinite(entry.facing.x)) {
+          entry.facing.set(Infinity,Infinity,Infinity);
+          changed = true;
+        }
         let count = 0;
         for (const cell of cells) {
           const { min, max } = cell.bounds;
@@ -241,6 +327,12 @@ export class ReplicaSoftwareScenery {
           if(cell.partial&&cell.clips){
             for(const clip of cell.clips)if(clip.visible)nextPacked.push(clip.indices);
           }else nextPacked.push(cell.indices);
+        }
+        if (eye) {
+          facingIndices(entry, this.cameraPoint);
+          // The packed prefix is no longer the complete source order.
+          packed.length = 0;
+          continue;
         }
         let offset = 0;
         let first=0;

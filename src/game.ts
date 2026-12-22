@@ -6,7 +6,7 @@ import {FollowCamera,type CameraSubject} from './core/followCamera';
 import {RenderMotion} from './core/renderMotion';
 import {ContactShadows} from './core/contactShadows';
 import {setCompressedTextures} from './core/compressedTextures';
-import {AdaptiveResolution,characterBudget,getGraphicsProfile,graphicsDefaults,isGraphicsPreset,realismBudget,saveGraphicsPreset,vehicleBudget,type GraphicsPreset,type Quality,type RealismBudget} from './core/graphics';
+import {AdaptiveResolution,displayDensity,characterBudget,getGraphicsProfile,graphicsDefaults,isGraphicsPreset,realismBudget,saveGraphicsPreset,vehicleBudget,type GraphicsPreset,type Quality,type RealismBudget} from './core/graphics';
 import type {ContractKind,LocalProbeHook,RealismContext,SkinnedActorsHook,SolidSpec,VehicleBodiesHook,WaterDetailTarget,
   WorldContext,WorldModule,WorldModuleFactory,WorldModuleName,WorldStats} from './core/realismHooks';
 import {RenderTiming} from './core/renderTiming';
@@ -130,6 +130,9 @@ import type {DetourStoryId} from './systems/detour/storyCatalog';
 
 const canvas=document.querySelector<HTMLCanvasElement>('#world')!;
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(59,1,.07,2400);
+// The identity scene must not force every static descendant to recompute
+// its world matrix on every camera, shadow and reflection pass.
+scene.matrixAutoUpdate=false;
 camera.layers.enable(REFLECTION_EXCLUDED_LAYER);
 const renderer=new T.WebGLRenderer({canvas,antialias:false,alpha:false,powerPreference:'high-performance'});
 const graphics=graphicsDefaults(renderer.getContext());
@@ -151,7 +154,7 @@ const storyVoiceKey='bta6ix.detour-voice';
 let storyVoiceEnabled=true;
 try{storyVoiceEnabled=localStorage.getItem(storyVoiceKey)!=='off'}catch{}
 const renderTiming=inspect||parameters.has('profile')?new RenderTiming(renderer.getContext(),!graphics.software):null;
-const adaptiveResolution=new AdaptiveResolution(graphics.software ? .25 : .60,graphics.software ? .55 : 1);
+const adaptiveResolution=new AdaptiveResolution(graphics.software ? .25 : .60,graphics.software ? .55 : 1.25);
 const softShadows=!graphics.software&&!graphics.legacyQuery&&(graphics.preset==='high'||graphics.preset==='ultra');
 renderer.shadowMap.type=softShadows?T.PCFSoftShadowMap:T.PCFShadowMap;
 const initialReplicaSun=replicaMode&&graphics.software&&!graphics.legacyQuery&&
@@ -1315,10 +1318,10 @@ function endRace(ready=false){
 const hud:HudState={x:0,z:0,yaw:0,heading:0,district:'Downtown Square',cash:225,health:100,armor:0,stars:0,capture:0,captureLabel:'',vehicle:'',hour:16.15,objective:'',prompt:'',missions:replica?activities.pins:missionPins,target:null};
 const viewport=new T.Vector2();
 function resize(){
-  const pixelRatio=Math.min(1.5,devicePixelRatio)*resolution;
-  if(renderer.getPixelRatio()!==pixelRatio)renderer.setPixelRatio(pixelRatio);
+  const pixelRatio=displayDensity(devicePixelRatio,innerWidth,innerHeight,graphicsPreset,graphics.software||legacyGraphicsQuery)*resolution;
   renderer.getSize(viewport);
-  if(viewport.x!==innerWidth||viewport.y!==innerHeight)renderer.setSize(innerWidth,innerHeight,false);
+  if(renderer.getPixelRatio()!==pixelRatio||viewport.x!==innerWidth||viewport.y!==innerHeight)
+    renderer.setDrawingBufferSize(innerWidth,innerHeight,pixelRatio);
   camera.aspect=innerWidth/Math.max(1,innerHeight);camera.updateProjectionMatrix();
   needsDraw=true;
 }
@@ -2805,7 +2808,10 @@ function refreshHud(){
   ui.update(hud);
 }
 let regionalPostFX=false,regionalCascades=false;
-const renderBase=()=>worldPostFX.render(scene,camera,regionalPostFX);
+const cameraParking=(active:boolean)=>{
+  replica?.cameraParking(frustum,active);
+};
+const renderBase=()=>worldPostFX.render(scene,camera,regionalPostFX,replica&&!graphics.software?cameraParking:undefined);
 const renderWorld=()=>cascadeSun.render(regionalCascades,renderBase);
 const renderScene=()=>{
   replica?.waterOptics.capture(renderer,scene,camera);
@@ -2865,7 +2871,7 @@ function draw(dt:number,interpolation:number){
       weather.prepareReplicaFrame(camera,airReach,airborne||aerialCamera,groundY,outdoor,renderTime);
       if(replica.stream)
         replica.waterOptics.update(replica.stream.tiles.values(),replica.stream.tileVersion,camera,artTier,renderTime,weather,outdoor);
-      replica.update(camera.position.x,camera.position.z,outdoor?distance:1,weather.night,weather.wet,renderTime,camera,weather.groundLight,t,artTier,airReach,weather.sunDirection);
+      replica.update(camera.position.x,camera.position.z,outdoor?distance:1,weather.night,weather.wet,renderTime,camera,weather.groundLight,t,artTier,airReach,weather.sunDirection,!!car||!!busRide);
     }else city.update(camera.position.x,camera.position.z,outdoor?distance:1,weather.night,weather.wet,renderTime,camera,weather.groundLight,t,realism.tier);
 
     regionalLife.update(weather.hour,renderTime,camera.position.x,camera.position.z,outdoor);

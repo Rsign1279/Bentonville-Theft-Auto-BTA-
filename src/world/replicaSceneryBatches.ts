@@ -1,6 +1,6 @@
 import {
   BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, Group, InstancedMesh, Material, Mesh,
-  MeshPhysicalMaterial, MeshStandardMaterial, Texture, Vector3, type Frustum, type Matrix4,
+  MeshPhysicalMaterial, MeshStandardMaterial, Texture, Vector3, type Frustum, Matrix4, Sphere,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { replicaFixtureBaseGlow, replicaFixtureKind, replicaNightLighting } from './replicaLighting';
@@ -220,14 +220,88 @@ function packFlatDraw(tile: Group, meshes: Candidate[]): FlatDraw | undefined {
   return {mesh, sources, mask: first.layers.mask, active: false};
 }
 
+/** Keep archive instance IDs stable for vehicle leases. Only the camera's
+ * draw buffer is compacted, in the original order. */
+class ParkedDetailDraw {
+  private readonly draw: InstancedMesh;
+  private readonly bounds: Sphere[];
+  private readonly selected: Int32Array;
+  private readonly mask: number;
+  private version = -1;
+  private readonly matrix = new Matrix4();
+
+  constructor(private readonly source: InstancedMesh) {
+    this.mask = source.layers.mask;
+    const draw = this.draw = new InstancedMesh(source.geometry, source.material, source.count);
+    draw.name = 'Visible parked trim';
+    draw.matrix.copy(source.matrix);
+    draw.matrixAutoUpdate = false;
+    draw.layers.mask = this.mask;
+    draw.renderOrder = source.renderOrder;
+    draw.receiveShadow = source.receiveShadow;
+    draw.frustumCulled = draw.visible = false;
+    draw.instanceMatrix.setUsage(DynamicDrawUsage);
+    source.parent!.add(draw);
+    if (!source.geometry.boundingSphere) source.geometry.computeBoundingSphere();
+    this.bounds = Array.from({length: source.count}, () => new Sphere());
+    this.selected = new Int32Array(source.count);
+  }
+
+  update(view: Frustum, active: boolean) {
+    const {source, draw, bounds, selected, matrix} = this;
+    source.layers.mask = active ? 0 : this.mask;
+    draw.visible = false;
+    if (!active || !source.visible) return;
+    if (this.version !== source.instanceMatrix.version) {
+      this.version = source.instanceMatrix.version;
+      selected.fill(-1);
+      for (let i = 0; i < bounds.length; i++) {
+        source.getMatrixAt(i, matrix);
+        bounds[i].copy(source.geometry.boundingSphere!).applyMatrix4(matrix).applyMatrix4(source.matrixWorld);
+      }
+    }
+    let count = 0, dirty = false;
+    for (let i = 0; i < source.count; i++) {
+      if (!bounds[i].radius || !view.intersectsSphere(bounds[i])) continue;
+      if (selected[count] !== i) {
+        selected[count] = i;
+        source.getMatrixAt(i, matrix);
+        draw.setMatrixAt(count, matrix);
+        dirty = true;
+      }
+      count++;
+    }
+    draw.visible = count > 0;
+    draw.count = count;
+    if (dirty) draw.instanceMatrix.needsUpdate = true;
+  }
+}
+
 /** Render the compact street view while the loader keeps the original parking
  * slice owners, and the viewport keeps their individual visibility state. */
 export class ReplicaFlatDraws {
   private readonly tiles = new WeakMap<Group, FlatDraw[]>();
+  private readonly parked = new WeakMap<Group, ParkedDetailDraw[]>();
+
+  prepareParking(tile: Group) {
+    if (this.parked.has(tile)) return;
+    tile.updateMatrixWorld(true);
+    const sources: InstancedMesh[] = [];
+    tile.traverse(node => {
+      if (node instanceof InstancedMesh && node.userData.group === 'parked' && !node.castShadow &&
+          !node.instanceColor && !node.morphTexture && !Array.isArray(node.material) &&
+          !node.material.transparent && !node.geometry.morphAttributes.position) sources.push(node);
+    });
+    this.parked.set(tile, sources.map(source => new ParkedDetailDraw(source)));
+  }
+
+  cameraParking(tile: Group, view: Frustum, active: boolean) {
+    for (const trim of this.parked.get(tile) ?? []) trim.update(view, active);
+  }
 
   prepare(tile: Group) {
     if (this.tiles.has(tile)) return;
-    tile.updateMatrixWorld(true);
+    this.prepareParking(tile);
     const groups = new Map<string, Candidate[]>();
     for (const node of tile.children) {
       if (!(node instanceof Mesh) || !flatSource(node) || node.matrix.determinant() <= 0) continue;
@@ -248,8 +322,9 @@ export class ReplicaFlatDraws {
     this.tiles.set(tile, batches);
   }
 
-  update(tiles: Iterable<Group>, view: Frustum, active: boolean) {
+  update(tiles: Iterable<Group>, view: Frustum, active: boolean, riding = false) {
     for (const tile of tiles) {
+      this.cameraParking(tile, view, active && !riding);
       for (const draw of this.tiles.get(tile) ?? []) {
         let changed = draw.active !== active;
         if (changed) {

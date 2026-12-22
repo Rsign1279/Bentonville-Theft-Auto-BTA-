@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { BufferGeometry, Float32BufferAttribute, Frustum, Group, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, Vector3 } from 'three';
+import { BoxGeometry, InstancedMesh, BufferGeometry, Float32BufferAttribute, Frustum, Group, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, Vector3 } from 'three';
 
 const { outputFiles: [bundle] } = await build({
   stdin: { contents: `export {ReplicaSoftwareScenery} from './src/world/replicaSoftwareScenery';
@@ -322,4 +322,114 @@ test('a 70 m Low drive submits a fraction of a street grid and uploads the index
   const uploads = mesh.geometry.index.version - version;
   assert.ok(worst < total * .6, `drive never submits more than 60% of the grid, peak ${worst} of ${total}`);
   assert.ok(uploads <= 70, `index uploads per 280 frames stay bounded, saw ${uploads}`);
+});
+
+test('Low trim retains archive IDs across turns, car leases, returns and preset switches', () => {
+  const tile = new Group(), camera = new PerspectiveCamera(55, 1, .07, 2400);
+  const source = new InstancedMesh(new BoxGeometry(), new MeshStandardMaterial(), 3);
+  source.userData.group = 'parked';
+  tile.add(source);
+  const original = new Matrix4().makeTranslation(1,0,-11);
+  source.setMatrixAt(0, new Matrix4().makeTranslation(0,0,15));
+  source.setMatrixAt(1, original);
+  source.setMatrixAt(2, new Matrix4().makeTranslation(2,0,-12));
+  const draws = new ReplicaFlatDraws();
+  draws.prepare(tile);
+  const trim = tile.children.at(-1);
+  const update = (active=true,riding=false) => {
+    camera.updateMatrixWorld();
+    draws.update([tile], new Frustum().setFromProjectionMatrix(
+      new Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)), active, riding);
+  };
+  update();
+  assert.equal(source.layers.mask,0);
+  assert.equal(trim.count,2);
+  const version = trim.instanceMatrix.version;
+  update();
+  assert.equal(trim.instanceMatrix.version,version);
+  source.setMatrixAt(1,new Matrix4().makeScale(0,0,0).copyPosition(original));
+  source.instanceMatrix.needsUpdate=true;
+  update();
+  assert.equal(trim.count,1);
+  assert.equal(trim.instanceMatrix.array[14],-12);
+  source.setMatrixAt(1,original);
+  source.instanceMatrix.needsUpdate=true;
+  update();
+  assert.equal(trim.count,2);
+  assert.equal(trim.instanceMatrix.array[14],-11);
+  camera.rotation.y=Math.PI;
+  update();
+  assert.equal(trim.count,1);
+  assert.equal(trim.instanceMatrix.array[14],15);
+  update(true,true);
+  assert.equal(source.layers.mask,1);
+  assert.equal(trim.visible,false);
+  update();
+  assert.equal(source.layers.mask,0);
+  assert.equal(trim.visible,true);
+  update(false);
+  assert.equal(source.layers.mask,1);
+  assert.equal(source.count,3);
+  assert.equal(trim.visible,false);
+});
+
+test('Low front-face filtering keeps the camera guard and restores both sides for other passes', () => {
+  const tile=new Group(), camera=new PerspectiveCamera(55,1,.07,2400);
+  const geometry=new BufferGeometry();
+  geometry.setAttribute('position',new Float32BufferAttribute([
+    -1,-1,-10, 1,-1,-10, 0,1,-10, 100,-1,-10, 101,-1,-10, 100,1,-10,
+  ],3));
+  const indices=[...Array(100).fill([0,1,2,2,1,0]),...Array(100).fill([3,4,5])].flat();
+  geometry.setIndex(indices);
+  const mesh=new Mesh(geometry,new MeshStandardMaterial());
+  mesh.userData.group='landmarks';
+  tile.add(mesh);
+  const scenery=new ReplicaSoftwareScenery(),tiles=[tile];
+  scenery.prepare(tile);
+  const update=(active=true)=>scenery.update(camera,tiles,180,active);
+  update();
+  assert.equal(mesh.geometry.drawRange.count,300);
+  assert.deepEqual([...mesh.geometry.index.array.slice(0,3)],[0,1,2]);
+  camera.position.z=-7;
+  update();
+  assert.equal(mesh.geometry.drawRange.count,600);
+  camera.position.z=-20;
+  camera.rotation.y=Math.PI;
+  update();
+  assert.equal(mesh.geometry.drawRange.count,300);
+  assert.deepEqual([...mesh.geometry.index.array.slice(0,3)],[2,1,0]);
+  update(false);
+  assert.equal(mesh.geometry.drawRange.count,indices.length);
+  assert.deepEqual([...mesh.geometry.index.array],indices);
+});
+
+test('hardware parking filters only the main pass and leaves shadow casters alone', () => {
+  const tile = new Group(), camera = new PerspectiveCamera(55, 1, .07, 2400);
+  const source = new InstancedMesh(new BoxGeometry(), new MeshStandardMaterial(), 2);
+  source.userData.group = 'parked';
+  source.layers.enable(3);
+  source.setMatrixAt(0,new Matrix4().makeTranslation(0,0,-10));
+  source.setMatrixAt(1,new Matrix4().makeTranslation(0,0,10));
+  const caster = source.clone();
+  caster.castShadow = true;
+  tile.add(source,caster);
+  const draws = new ReplicaFlatDraws();
+  draws.prepareParking(tile);
+  assert.equal(tile.children.length,3);
+  const trim = tile.children.at(-1);
+  const view = new Frustum().setFromProjectionMatrix(camera.projectionMatrix);
+  for(let i=0;i<2;i++){
+    draws.cameraParking(tile,view,true);
+    assert.equal(trim.count,1);
+    assert.equal(trim.instanceMatrix.array[14],-10);
+    assert.equal(trim.layers.mask,9);
+    assert.equal(caster.layers.mask,9);
+    assert.equal(source.layers.mask,0);
+    draws.cameraParking(tile,view,false);
+    assert.equal(trim.visible,false);
+    assert.equal(source.layers.mask,9);
+    assert.equal(source.count,2);
+    assert.equal(source.instanceMatrix.array[30],10);
+  }
+  assert.equal(trim.instanceMatrix.version,1);
 });

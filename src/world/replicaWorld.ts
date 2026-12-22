@@ -49,7 +49,7 @@ export class ReplicaWorld {
   private readonly forestFrustum = new Frustum();
   private readonly forestClip = new Matrix4();
   private readonly scenery: ReplicaSoftwareScenery | null;
-  private readonly flatDraws: ReplicaFlatDraws | null;
+  private readonly flatDraws = new ReplicaFlatDraws();
   private readonly groundMaterials: ReplicaGroundMaterials;
   private readonly lampPools: ReplicaLampPools;
   private modelVersion = -1;
@@ -64,10 +64,10 @@ export class ReplicaWorld {
   constructor(scene: Scene, software = false, private detailedSoftware = false, lampLayer = 0, private fastSoftware = software && !detailedSoftware) {
     this.scene = scene;
     this.scenery = software ? new ReplicaSoftwareScenery() : null;
-    this.flatDraws = software ? new ReplicaFlatDraws() : null;
     this.groundMaterials = new ReplicaGroundMaterials(software&&!detailedSoftware);
     this.lampPools = new ReplicaLampPools(scene,(x,z)=>this.groundAt(x,z),lampLayer);
     this.root.name = 'Streamed Bentonville replica';
+    this.root.matrixAutoUpdate = false;
   }
 
   /** Add an original, independently modeled apron before the physics world starts. */
@@ -116,9 +116,14 @@ export class ReplicaWorld {
         prepareReplicaLights(scene,lod);
         if (lod === 'near') {
           this.scenery?.prepare(scene, this.fastSoftware);
-          if (this.fastSoftware) this.flatDraws?.prepare(scene);
+          if (this.fastSoftware) this.flatDraws.prepare(scene);
+          else if (!this.scenery) this.flatDraws.prepareParking(scene);
         }
         if (this.fastSoftware) prepareReplicaSoftwareMaterials(scene,lod);
+        // Tile transforms are fixed. Wind, lights, parking and LOD animate
+        // through uniforms, instance buffers and visibility, not node poses.
+        scene.updateMatrixWorld(true);
+        scene.traverse(node => { node.matrixAutoUpdate = false; });
         return roof;
       },
     });
@@ -278,16 +283,25 @@ export class ReplicaWorld {
       if(lod==='far'&&detailChanged)setReplicaFarBuildingDetail(scene,detailed);
       if(lod==='near'&&lightChanged&&fast){
         this.scenery?.prepareViewport(scene);
-        this.flatDraws?.prepare(scene);
+        this.flatDraws.prepare(scene);
       }
       if(lightChanged)prepareReplicaSoftwareMaterials(scene,lod,fast);
       if(lod==='near'&&detailChanged)showReplicaRoofDetail(scene,detailed);
       if(detailChanged)setReplicaFoliageDetail(this.forest.get(scene),detailed);
     }
   }
+  // Water and local probe cameras still see the full archive. Restrict
+  // only the main hardware pass, then restore the original layer masks.
+  cameraParking(view: Frustum, active: boolean) {
+    if (!this.stream || !this.root.visible || this.scenery) return;
+    for (const tile of this.stream.tiles.values()) {
+      if (tile.lod === 'near') this.flatDraws.cameraParking(tile.scene, view, active);
+    }
+  }
+
   shadows(enabled: boolean) { this.shadowsEnabled=enabled; }
   update(x: number, z: number, reach: number, _night: number, _wet: number, _time: number,
-    camera?: Camera, _groundLight?: Color, _signalTime?: number, tier: 0 | 1 | 2 | 3 = 2, airReach = 0, sun?: Vector3) {
+    camera?: Camera, _groundLight?: Color, _signalTime?: number, tier: 0 | 1 | 2 | 3 = 2, airReach = 0, sun?: Vector3, riding = false) {
     this.root.visible = reach > 1;
     if (camera&&this.stream) this.lampPools.update(camera,this.stream,_night,_wet,this.root.visible);
     if (!this.root.visible || !this.stream) return;
@@ -310,7 +324,9 @@ export class ReplicaWorld {
       }
       const compact = this.fastSoftware && !airReach && !this.shadowsEnabled;
       this.scenery.update(camera, this.models, reach, compact, !!airReach&&tier>=2);
-      this.flatDraws?.update(this.models, this.forestFrustum, compact);
+      // Keep the archive instance buffer stable in chase views. Repacking
+      // parked trim there caused long SwiftShader stalls during drives.
+      this.flatDraws.update(this.models, this.forestFrustum, compact, riding);
     }
     for (const {scene,lod} of this.stream.tiles.values()) {
       updateReplicaLights(scene);

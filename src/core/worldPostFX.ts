@@ -109,16 +109,19 @@ const fragmentShader = /* glsl */ `
     return normalize(cameraForward + cameraRight * ndc.x * viewPlane.x + cameraUp * ndc.y * viewPlane.y);
   }
 
-  vec3 pointAt(vec2 uv) {
-    float z = depthAt(uv);
-    vec3 dir = viewRay(uv * 2. - 1.);
-    return cameraPos + dir * (z / max(dot(dir, cameraForward), .15));
+  // Depth is already the distance along the camera's forward axis.
+  // Reconstruct in view space to keep small offsets precise far from town.
+  vec3 viewPoint(vec2 uv, float depth) {
+    return vec3((uv * 2. - 1.) * viewPlane, -1.) * depth;
   }
 
-  vec3 normalAt(vec2 uv) {
+  vec3 sampleView(vec2 uv) {
+    return viewPoint(uv, depthAt(uv));
+  }
+
+  vec3 viewNormal(vec2 uv, vec3 origin) {
     vec2 gap = texelSize * 1.5;
-    vec3 origin = pointAt(uv);
-    return normalize(cross(pointAt(uv + vec2(gap.x, 0.)) - origin, pointAt(uv + vec2(0., gap.y)) - origin));
+    return normalize(cross(sampleView(uv + vec2(gap.x, 0.)) - origin, sampleView(uv + vec2(0., gap.y)) - origin));
   }
 
   #ifdef REPLICA_RADIANCE
@@ -159,22 +162,24 @@ const fragmentShader = /* glsl */ `
    * reach scales keep near contact dark without scalloping the ground.
    */
   float ambientOcclusion(vec2 uv, float depth) {
-    vec3 point = pointAt(uv);
-    vec3 normal = normalAt(uv);
+    vec3 point = viewPoint(uv, depth);
+    vec3 normal = viewNormal(uv, point);
     float radius = 1.4;
     float spin = fract(sin(dot(uv * texelSize.yx, vec2(12.9898, 78.233))) * 43758.5453) * 6.2831853;
-    float scale = .5 / (depth * viewPlane.y);
+    // Project a circular contact radius independently on each viewport axis.
+    vec2 radiusUv = (.5 * radius * .45 / depth) / viewPlane;
     float occlusion = 0.;
+    vec2 axis = vec2(cos(spin), sin(spin));
+    const mat2 rotate60 = mat2(.5, .8660254, -.8660254, .5);
     for (int i = 0; i < 6; i++) {
-      float angle = float(i) * 1.0471976 + spin;
-      vec2 axis = vec2(cos(angle), sin(angle));
       for (int j = 1; j < 3; j++) {
-        vec3 samplePoint = pointAt(uv + axis * (radius * scale * .45 * float(j)));
+        vec3 samplePoint = sampleView(uv + axis * radiusUv * float(j));
         vec3 offset = samplePoint - point;
         float reach = length(offset);
         occlusion += max(0., dot(normal, offset / max(reach, 1e-4)) - .035) *
           (1. - smoothstep(.15 * radius, radius, reach));
       }
+      axis = rotate60 * axis;
     }
     return clamp(1. - occlusion * aoStrength * 1.1, .24, 1.);
   }
@@ -265,8 +270,10 @@ const fragmentShader = /* glsl */ `
 
   vec3 wetMirror(vec3 color, float depth) {
     if (wetness <= .04 || depth > 70.) return color;
-    vec3 point = pointAt(screenUv);
-    if (point.y > cameraPos.y - .45 || normalAt(screenUv).y < .94) return color;
+    vec3 eye = viewPoint(screenUv, depth);
+    vec3 worldUp = vec3(cameraRight.y, cameraUp.y, -cameraForward.y);
+    if (dot(eye, worldUp) > -.45 || dot(viewNormal(screenUv, eye), worldUp) < .94) return color;
+    vec3 point = cameraPos + cameraRight * eye.x + cameraUp * eye.y - cameraForward * eye.z;
     float puddle = puddleAt(point.xz);
     vec3 dir = normalize(point - cameraPos);
     float cosine = max(-dir.y, 0.);
@@ -344,14 +351,18 @@ const fragmentShader = /* glsl */ `
       center = mix(center, airTint, air);
       ca = mix(ca, airTint, air); cb = mix(cb, airTint, air);
       cc = mix(cc, airTint, air); cd = mix(cd, airTint, air);
-      float da = depthAt(a), db = depthAt(b), dc = depthAt(c), dd = depthAt(d);
+      vec4 taps = vec4(0.);
+      #ifdef REPLICA_RADIANCE
+        if (depth < 92.)
+      #endif
+        taps = vec4(depthAt(a), depthAt(b), depthAt(c), depthAt(d));
       #ifdef GTAO
         if (aoStrength > 0.) center *= groundTruthAmbient(depth);
       #else
         if (aoStrength > 0.) center *= contactAmbient(depth);
       #endif
       if (depth < 92.0) {
-        float occlusion = contact(depth, da) + contact(depth, db) + contact(depth, dc) + contact(depth, dd);
+        float occlusion = contact(depth, taps.x) + contact(depth, taps.y) + contact(depth, taps.z) + contact(depth, taps.w);
         center *= 1.0 - min(.44, occlusion * .052 * contactBoost) * (1.0 - smoothstep(31.0, 92.0, depth));
       }
       if (contactBoost > 1.25 && depth < 80.) {
@@ -365,7 +376,7 @@ const fragmentShader = /* glsl */ `
       // lane paint, roof edges and foliage sharp through the aerial composite.
       #ifndef REPLICA_RADIANCE
       if (depth > 58.0) {
-        vec4 weights = 1. - smoothstep(1.0, min(12.0, 1.1 + depth * .095), abs(vec4(da, db, dc, dd) - depth));
+        vec4 weights = 1. - smoothstep(1.0, min(12.0, 1.1 + depth * .095), abs(taps - depth));
         vec3 softened = (center + ca * weights.x + cb * weights.y + cc * weights.z + cd * weights.w) /
           (1.0 + dot(weights, vec4(1.0)));
         center = mix(center, softened, smoothstep(58.0, 195.0, depth) * .31);
@@ -512,7 +523,7 @@ export class WorldPostFX {
     return { scene, camera: new Camera(), mesh };
   }
 
-  render(scene: Scene, camera: PerspectiveCamera, enabled: boolean) {
+  render(scene: Scene, camera: PerspectiveCamera, enabled: boolean, mainView?: (active:boolean)=>void) {
     const renderer = this.renderer;
     // Materials streamed in later take the probe term before (or soon after) their first compile.
     // Often while the world streams in after a start or a teleport, rarely after.
@@ -552,8 +563,8 @@ export class WorldPostFX {
     const tangent = Math.tan(camera.fov * Math.PI / 360);
     this.viewPlane.set(tangent * camera.aspect, tangent);
     renderer.setRenderTarget(target);
-    try { renderer.render(scene, camera); }
-    finally { renderer.setRenderTarget(null); }
+    try { mainView?.(true); renderer.render(scene, camera); }
+    finally { renderer.setRenderTarget(null); mainView?.(false); }
 
     // Keep the world pass in renderer.info for the frame's draw audit.
     const autoReset = renderer.info.autoReset;

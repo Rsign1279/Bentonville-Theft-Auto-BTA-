@@ -3,11 +3,22 @@
 // so Low and Medium never load the GTAO and denoise shaders.
 import {
   BufferAttribute, BufferGeometry, Camera, Color, DataTexture, LinearFilter, Mesh, NearestFilter, NoBlending,
-  RepeatWrapping, RGBAFormat, Scene, ShaderMaterial, UniformsUtils, UnsignedByteType, WebGLRenderTarget,
+  RepeatWrapping, RedFormat, RGBAFormat, Scene, ShaderMaterial, UniformsUtils, UnsignedByteType, WebGLRenderTarget,
   type DepthTexture, type PerspectiveCamera, type WebGLRenderer,
 } from 'three';
 import { generateMagicSquareNoise, GTAOShader } from 'three/addons/shaders/GTAOShader.js';
 import { generatePdSamplePointInitializer, PoissonDenoiseShader } from 'three/addons/shaders/PoissonDenoiseShader.js';
+
+// The street camera always uses a perspective projection. Keep the off-axis
+// terms for shifted frusta, but omit the zero entries from the matrix product
+// repeated for every depth tap. Unrecognized upstream shaders stay intact.
+function perspectiveDepth(source: string) {
+  return source.replace('cameraProjectionMatrixInverse * clipSpacePosition', `vec4(
+    cameraProjectionMatrixInverse[0].x * clipSpacePosition.x + cameraProjectionMatrixInverse[3].x,
+    cameraProjectionMatrixInverse[1].y * clipSpacePosition.y + cameraProjectionMatrixInverse[3].y,
+    cameraProjectionMatrixInverse[3].z,
+    cameraProjectionMatrixInverse[2].w * clipSpacePosition.z + cameraProjectionMatrixInverse[3].w)`);
+}
 
 /**
  * three's GTAO (horizon-based ground-truth AO) and its Poisson denoise at half
@@ -15,20 +26,25 @@ import { generatePdSamplePointInitializer, PoissonDenoiseShader } from 'three/ad
  * scene is not drawn a second time for a normal buffer.
  */
 export class GroundTruthOcclusion {
-  private readonly ao = new WebGLRenderTarget(1, 1, { type: UnsignedByteType, format: RGBAFormat,
+  // GTAO writes the same visibility to R, G and B. Keep one byte per
+  // pixel in both buffers. The denoiser must also use red as luminance
+  // because sampling R8 returns zero in the other two channels.
+  private readonly ao = new WebGLRenderTarget(1, 1, { type: UnsignedByteType, format: RedFormat,
     minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: false });
   private readonly denoised = this.ao.clone();
   private readonly gtao = new ShaderMaterial({
     name: 'Street GTAO', defines: { ...GTAOShader.defines, NORMAL_VECTOR_TYPE: 0, SAMPLES: 16 },
     uniforms: UniformsUtils.clone(GTAOShader.uniforms),
-    vertexShader: GTAOShader.vertexShader, fragmentShader: GTAOShader.fragmentShader,
+    vertexShader: GTAOShader.vertexShader, fragmentShader: perspectiveDepth(GTAOShader.fragmentShader),
     blending: NoBlending, depthTest: false, depthWrite: false,
   });
   private readonly denoise = new ShaderMaterial({
     name: 'Street GTAO denoise', defines: { ...PoissonDenoiseShader.defines, NORMAL_VECTOR_TYPE: 0,
-      SAMPLES: 12, SAMPLE_VECTORS: generatePdSamplePointInitializer(12, 2, 1) },
+      SAMPLE_LUMINANCE: 'a.r', SAMPLES: 12, SAMPLE_VECTORS: generatePdSamplePointInitializer(12, 2, 1) },
     uniforms: UniformsUtils.clone(PoissonDenoiseShader.uniforms),
-    vertexShader: PoissonDenoiseShader.vertexShader, fragmentShader: PoissonDenoiseShader.fragmentShader,
+    vertexShader: PoissonDenoiseShader.vertexShader, fragmentShader: perspectiveDepth(PoissonDenoiseShader.fragmentShader)
+      // Sky pixels are discarded. Skip the nine depth reads for their normal.
+      .replace('vec3 viewNormal = getViewNormal(vUv);', 'if (depth == 1.) discard; vec3 viewNormal = getViewNormal(vUv);'),
     blending: NoBlending, depthTest: false, depthWrite: false,
   });
   private readonly quad: Mesh<BufferGeometry, ShaderMaterial>;

@@ -1,5 +1,5 @@
 import {
-  BoxGeometry, BufferGeometry, Color, CylinderGeometry, DataTexture, Float32BufferAttribute, Frustum, Group, InstancedMesh,
+  BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DataTexture, Float32BufferAttribute, Frustum, Group, InstancedMesh,
   LatheGeometry, LinearFilter, Matrix4, MeshBasicMaterial, MeshPhysicalMaterial, PlaneGeometry, RingGeometry, Sphere, Vector2, Vector3,
 } from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
@@ -113,9 +113,9 @@ export function registerDetailedParkedShell(kind:BodyKind,build:()=>BufferGeomet
 
 function addFinish(geometry:BufferGeometry){
   const n=geometry.getAttribute('position').count;
-  const finish=new Float32Array(n*2);
+  const finish=new Uint8Array(n*2);
   for(let i=0;i<n;i++)finish[i*2]=1;
-  geometry.setAttribute('surfaceFinish',new Float32BufferAttribute(finish,2));
+  geometry.setAttribute('surfaceFinish',new BufferAttribute(finish,2));
   return geometry;
 }
 
@@ -413,9 +413,24 @@ function contactShadows(count:number){
   return mesh;
 }
 
+// Geometry is immutable across blocks. Paint, pose and leases remain per
+// instance. Release the buffers only when the last resident owner leaves.
+type ShellSet = {key:string; near?:BufferGeometry; medium:BufferGeometry; owners:number};
+const shells = new Map<string,ShellSet>();
+function acquireShells(kind:BodyKind, rich:boolean) {
+  const key=kind+Number(rich);
+  let set=shells.get(key);
+  if(!set){
+    set={key,medium:parkedCarGeometry(kind,false,rich),owners:0};
+    shells.set(key,set);
+  }
+  set.owners++;
+  return set;
+}
+
 type Cluster={
   mesh:InstancedMesh; actors:readonly ParkedAppearance[]; kind:BodyKind;
-  near:BufferGeometry; medium:BufferGeometry; center:Vector3;
+  compact:ShellSet; center:Vector3;
 };
 
 export function parkedGroundPose(actor:ParkedAppearance,width:number,length:number,support:GroundSupport){
@@ -440,10 +455,10 @@ export function parkedGroundPose(actor:ParkedAppearance,width:number,length:numb
 export class ReplicaParkedArtwork<T extends ParkedAppearance=ParkedActor> {
   readonly root=new Group();
   private readonly clusters:Cluster[]=[];
-  private readonly geometries:BufferGeometry[]=[];
+  private readonly compactSets=new Map<BodyKind,ShellSet>();
   private readonly finish=parkedFinish();
   private richFinish?:MeshPhysicalMaterial;
-  private readonly richSets=new Map<BodyKind,{near:BufferGeometry;medium:BufferGeometry}>();
+  private readonly richSets=new Map<BodyKind,ShellSet>();
   private readonly matrix=new Matrix4();
   private readonly tint=new Color();
   private readonly scale=new Vector3();
@@ -472,11 +487,10 @@ export class ReplicaParkedArtwork<T extends ParkedAppearance=ParkedActor> {
     for(const kind of variants){
       const sets=[...buckets.values()].filter(bucket=>bucket.kind===kind);
       if(!sets.length)continue;
-      const near=parkedCarGeometry(kind);
-      const medium=parkedCarGeometry(kind,false);
-      this.geometries.push(near,medium);
+      const set=acquireShells(kind,false);
+      this.compactSets.set(kind,set);
       for(const {actors} of sets){
-        const mesh=new InstancedMesh(medium,this.finish,actors.length);
+        const mesh=new InstancedMesh(set.medium,this.finish,actors.length);
         const center=new Vector3();
         for(const actor of actors){center.x+=actor.x;center.y+=actor.y;center.z+=actor.z;}
         center.multiplyScalar(1/actors.length);
@@ -486,7 +500,7 @@ export class ReplicaParkedArtwork<T extends ParkedAppearance=ParkedActor> {
         // hundreds of instances to an aerial cascade shadow pass.
         mesh.receiveShadow=true;
         this.root.add(mesh);
-        this.clusters.push({actors,kind,mesh,near,medium,center});
+        this.clusters.push({actors,kind,mesh,compact:set,center});
       }
     }
     this.shadows=contactShadows(actors.length);
@@ -550,9 +564,8 @@ export class ReplicaParkedArtwork<T extends ParkedAppearance=ParkedActor> {
   private richSet(kind:BodyKind){
     let set=this.richSets.get(kind);
     if(!set){
-      set={near:parkedCarGeometry(kind,true,true),medium:parkedCarGeometry(kind,false,true)};
+      set=acquireShells(kind,true);
       this.richSets.set(kind,set);
-      this.geometries.push(set.near,set.medium);
     }
     return set;
   }
@@ -609,7 +622,7 @@ export class ReplicaParkedArtwork<T extends ParkedAppearance=ParkedActor> {
     this.showCloseCurb(x,y,z,material,rich,frustum);
     for(const cluster of this.clusters){
       const {mesh,actors,kind,center}=cluster;
-      const {near,medium}=rich?this.richSet(kind):cluster;
+      const set=rich?this.richSet(kind):cluster.compact;
       if(mesh.material!==material)mesh.material=material;
       const dx=x-center.x,dy=y-center.y,dz=z-center.z;
       const entry=detailedShells.get(kind),rangeSquared=dx*dx+dy*dy+dz*dz;
@@ -617,12 +630,13 @@ export class ReplicaParkedArtwork<T extends ParkedAppearance=ParkedActor> {
       // wheels and trim. Flyovers and farther streets use the compact shells.
       const hold=entry?.geometry===mesh.geometry;
       const detailLimit=rich?(hold?67:55):(hold?36:31);
-      const nearLimit=mesh.geometry===near?(rich?80:60):(rich?70:52);
+      const nearLimit=mesh.geometry===set.near?(rich?80:60):(rich?70:52);
       const detailSquared=detailLimit*detailLimit;
       const close=entry&&Math.abs(dy)<24&&(rangeSquared<detailSquared||(rangeSquared<(rich?82:48)**2&&
         actors.some(actor=>(x-actor.x)**2+(y-actor.y)**2+(z-actor.z)**2<detailSquared)));
       const selected=entry&&close?
-        (entry.geometry??=entry.build()):rangeSquared<nearLimit*nearLimit?near:medium;
+        (entry.geometry??=entry.build()):rangeSquared<nearLimit*nearLimit?
+          (set.near??=parkedCarGeometry(kind,true,rich)):set.medium;
       if(mesh.geometry!==selected)mesh.geometry=selected;
     }
   }
@@ -631,7 +645,15 @@ export class ReplicaParkedArtwork<T extends ParkedAppearance=ParkedActor> {
     this.root.removeFromParent();
     this.closeMesh?.dispose();
     for(const {mesh} of this.clusters)mesh.dispose();
-    for(const geometry of this.geometries)geometry.dispose();
+    for(const sets of [this.compactSets,this.richSets]){
+      for(const set of sets.values()){
+        if(--set.owners)continue;
+        shells.delete(set.key);
+        set.near?.dispose();
+        set.medium.dispose();
+      }
+      sets.clear();
+    }
     this.finish.dispose();
     this.richFinish?.dispose();
     this.shadows.dispose();

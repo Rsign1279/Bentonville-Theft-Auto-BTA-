@@ -357,14 +357,22 @@ test('Auto Low culls off-camera landmark cells and restores the complete landmar
   const renderer=new ReplicaSoftwareScenery(),tiles=[scene];
   renderer.prepare(scene);
   renderer.update(camera,tiles,180,true);
-  assert.equal(landmark.geometry.drawRange.count,block.index.count);
+  // Only the far face of this cube lies beyond the camera travel guard.
+  // Check both the retained face set and the tile's original vertex IDs.
+  function checkBlock(offset, away) {
+    const expected=Array.from(block.index.array)
+      .filter(i=>block.attributes.normal.getZ(i)!==away).map(i=>i+offset);
+    const actual=Array.from(landmark.geometry.index.array.slice(0,landmark.geometry.drawRange.count));
+    assert.deepEqual(actual.sort((a,b)=>a-b),expected.sort((a,b)=>a-b));
+  }
+  checkBlock(0,-1);
   const version=landmark.geometry.index.version;
   camera.position.z=-.5;
   renderer.update(camera,tiles,180,true);
   assert.equal(landmark.geometry.index.version,version);
   camera.lookAt(0,41,90);
   renderer.update(camera,tiles,180,true);
-  assert.ok(landmark.geometry.index.getX(0)>=block.getAttribute('position').count);
+  checkBlock(block.getAttribute('position').count,1);
   renderer.update(camera,tiles,180,false);
   assert.equal(landmark.geometry.drawRange.count,2*block.index.count);
 });
@@ -429,4 +437,23 @@ test('an aerial look loads a remote GLB without its navigation or collision',asy
   assert.ok(await city.warm(3090,20));
   assert.equal(city.stream.tiles.get('3_0').lod,'near');
   assert.ok(city.collisionReady(3090,20));
+});
+
+test('door prompts preserve distance, direction, height and tie order across grid and tile boundaries', () => {
+  const stream = Object.create(BentonvilleStream.prototype);
+  const door = (x, y, z, nx = 1) => ({point: [x, y, z], normal: [nx, 0]});
+  const filler = Array.from({length: 30}, (_, i) => door(300 + i, 0, 100));
+  const first = door(-17, 0, 15), second = door(-17, 0, 17);
+  const tile = {data: {doors: [...filler, door(-15.5, 0, 16, -1), door(-16, 3, 16), first, second]}};
+  stream.live = new Map([['town', tile]]);
+  assert.equal(stream.nearbyDoor([-15, 0, 16], 2.65), first);
+  assert.equal(stream.nearbyDoor([-15, 0, 17], 2), undefined);
+  assert.equal(stream.nearbyDoor([-15, 0, 17], 2.01), second);
+  assert.equal(stream.nearbyDoor([-8, 0, 17], 10), second);
+  const next = door(-15.2, 0, 16);
+  stream.live.set('neighbor', {data: {doors: [...filler, next]}});
+  assert.equal(stream.nearbyDoor([-15, 0, 16]), next);
+  stream.live.delete('neighbor');
+  tile.data.doors = [...filler, second];
+  assert.equal(stream.nearbyDoor([-15, 0, 16]), second);
 });

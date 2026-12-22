@@ -517,3 +517,35 @@ test('Auto Low (compact software) keeps the cheap 128px atlas; detailed tiers ge
   assert.notEqual(low,high);
   low.dispose();high.dispose();
 });
+
+test('stationary rich foliage responds to changes in tier, reach and viewing direction',()=>{
+  const {scene}=grove('Forest White oak',[[0,40,60]]);
+  const trees=clusterReplicaFoliage(scene,{natural:true,software:false});
+  const camera=new PerspectiveCamera(55,1,.1,500),frustum=new Frustum();
+  camera.position.set(0,40,0);
+  const aim=z=>{
+    camera.lookAt(0,40,z);
+    camera.updateMatrixWorld();
+    frustum.setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+  };
+  const update=(tier,reach,time)=>updateReplicaFoliage(trees,0,40,0,tier,frustum,reach,time);
+  const detailed=()=>visible(scene).some(mesh=>mesh.name.endsWith('detail'));
+  aim(60);
+  update(0,200,0);
+  assert.equal(detailed(),false);
+  update(3,200,1);
+  assert.ok(detailed());
+  const version=visible(scene)[0].instanceMatrix.version;
+  update(3,200,2);
+  assert.equal(visible(scene)[0].instanceMatrix.version,version);
+  update(3,1,3);
+  assert.equal(visible(scene).length,0);
+  update(3,200,4);
+  assert.ok(detailed());
+  aim(-60);
+  update(3,200,5);
+  assert.equal(visible(scene).length,0);
+  aim(60);
+  update(3,200,6);
+  assert.ok(detailed());
+});
