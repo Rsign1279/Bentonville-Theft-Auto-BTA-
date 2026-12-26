@@ -1,3 +1,4 @@
+import {createOzarkRidges} from '../world/ozarkRidges';
 import * as THREE from 'three';
 import type {Quality, RealismTier} from '../core/graphics';
 import {disableRoadMoistureMap, updateRoadMoistureMap} from '../core/remasterRendering';
@@ -166,6 +167,8 @@ function makeSky(software: boolean, replica: boolean) {
     cloudRelief: {value: null as THREE.Texture | null}, canopyHumidity: {value: 0},
     cloudVolume: {value: null as THREE.Data3DTexture | null},
     atmosphere: {value: null as THREE.Texture | null},
+    // The sky probe keeps the painted crests; the visible sky hands them to the ridge mesh.
+    ridgePaint: {value: 1},
   };
   if (software) uniforms.art.value.minFilter = THREE.LinearMipmapNearestFilter;
   const material = new THREE.ShaderMaterial({
@@ -186,7 +189,7 @@ function makeSky(software: boolean, replica: boolean) {
     fragmentShader: `
       uniform sampler2D art;
       uniform vec3 upper, lower, distant, middleRidge, ridge, cloud, cloudBase, solar, sunlight, moonlight;
-      uniform float sunBlend, moonBlend, horizonBlend, cloudSun, cloudOpacity, drift;
+      uniform float sunBlend, moonBlend, horizonBlend, cloudSun, cloudOpacity, drift, ridgePaint;
       #ifdef REPLICA_CLOUD_VOLUME
         uniform sampler3D cloudVolume;
         uniform sampler2D atmosphere;
@@ -376,7 +379,7 @@ function makeSky(software: boolean, replica: boolean) {
         }
         #endif
         if (lo < .564) {
-          vec4 marks = texture2DGradEXT(art,terrainSt,dx,dy);
+          vec4 marks = texture2DGradEXT(art,terrainSt,dx,dy) * ridgePaint;
           ${replica ? `
           ink = mix(ink,mix(distant,aerialHaze,.42+.44*aerialLoft),marks.r);
           ink = mix(ink,mix(middleRidge,aerialHaze,.35+.52*aerialLoft),marks.g);
@@ -501,6 +504,7 @@ export class Weather {
   private readonly pavementAt = (x: number, z: number) => this.regional.sample(x, z).pavement;
   regionalReading: RegionalWeatherReading | null = null;
   private readonly sky: ReturnType<typeof makeSky>;
+  private readonly ridges: ReturnType<typeof createOzarkRidges>;
   private readonly rain = makeRain();
   private readonly sun = new THREE.DirectionalLight(0xffffff, 2);
   private readonly hemi = new THREE.HemisphereLight();
@@ -521,8 +525,17 @@ export class Weather {
 
   constructor(scene: THREE.Scene, cameraLayer: number, software = false, private readonly replica = false) {
     this.sky = makeSky(software, replica);
+    const ridges = this.ridges = createOzarkRidges(this.sky.uniforms, {software, haze: replica,
+      // The Square: the replica's surveyed frame, or the original map's origin.
+      anchor: replica ? [553, -905] : [0, 0]});
+    const paint = (value: number) => () => {
+      this.sky.uniforms.ridgePaint.value = ridges.visible ? value : 1;
+      this.sky.mesh.material.uniformsNeedUpdate = true;
+    };
+    this.sky.mesh.onBeforeRender = paint(0);
+    this.sky.mesh.onAfterRender = paint(1);
     this.rain.mesh.layers.set(cameraLayer);
-    scene.add(this.sky.mesh, this.rain.mesh, this.hemi, this.sun, this.sun.target);
+    scene.add(this.sky.mesh, ridges, this.rain.mesh, this.hemi, this.sun, this.sun.target);
     scene.fog = this.fog;
     this.sun.shadow.mapSize.set(SHADOW_SIZE, SHADOW_SIZE);
     const half = SHADOW_SPAN / 2;
@@ -642,6 +655,8 @@ export class Weather {
 
   prepareFrame(camera: THREE.Camera, quality: Quality, software: boolean, outdoor: boolean, history: number) {
     const {x, y, z} = camera.position;
+    // The original map's Low preset keeps its painted crests and draw budget.
+    this.ridges.visible = this.replica || quality !== 'performance';
     const parallaxRadius = TAU * 9200;
     this.sky.uniforms.observer.value.set(x / parallaxRadius, THREE.MathUtils.clamp(y - 3, -20, 360) / 18800, z / parallaxRadius);
     if (outdoor && this.regionalBlend > 0) {

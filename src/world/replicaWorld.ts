@@ -98,6 +98,7 @@ export class ReplicaWorld {
   async open(physics: RemasterVehiclePhysics, manifestUrl: URL): Promise<Spawn> {
     if (this.disposed || this.stream) throw Error('Replica world is already open or disposed');
     const { BentonvilleStream } = await import('./BentonvilleStream');
+    const solids = new WorldMotion(physics.queryWorld);
     const stream = await BentonvilleStream.open(manifestUrl, {
       root: this.root, world: physics.queryWorld, near: this.scenery ? 175 : 220, far: this.scenery ? 340 : 720, margin: 45, concurrency: 2,
       bakedArtwork:this.detailedSoftware,
@@ -109,7 +110,7 @@ export class ReplicaWorld {
         this.groundMaterials.prepare(scene,lod,data,tileId);
         this.waterOptics.prepare(scene,lod);
         this.forest.set(scene,clusterReplicaFoliage(scene,{natural:true,software:!!this.scenery,
-          detailed:this.detailedSoftware,far:lod==='far',contactShadows:this.detailedSoftware,streetEdges:data,modeledClose:true}));
+          detailed:this.detailedSoftware,far:lod==='far',contactShadows:this.detailedSoftware,streetEdges:data,modeledClose:true,openGround:(x,y,z)=>solids.canStand(x,y,z)}));
         if (lod === 'near'){
           applyReplicaParkedFinishes(scene);
           prepareReplicaMappedProps(scene,lod,!this.scenery||this.detailedSoftware);
