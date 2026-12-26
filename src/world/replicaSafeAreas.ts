@@ -8,8 +8,10 @@ const campusEntries:readonly {id:CampusId;door:number;halfX:number;halfZ:number}
   {id:'library',door:2,halfX:58,halfZ:55},
   {id:'amazeum',door:6113,halfX:96,halfZ:92},
 ];
+// Radii cover each landmark's building and immediate plaza. Square museum and
+// courthouse values stay inside the surrounding streets so parked cars remain usable.
 const publicPlaces=new Map<number,number>([
-  [1,52],[3,62],[5,42],[6,61],[7,65],[11,75],[12,95],[13,64],
+  [1,14],[3,30],[5,42],[6,61],[7,65],[11,75],[12,95],[13,64],
   [16,230],[19367,180],[342,108],[5685,35],
 ]);
 const protectsRoom=(door:Door)=>door.rooms.some(([template])=>/school|classroom|public_library|community|school_/.test(template))
@@ -17,7 +19,7 @@ const protectsRoom=(door:Door)=>door.rooms.some(([template])=>/school|classroom|
 
 export class ReplicaSafeAreas {
   private readonly campuses:readonly {campus:Campus;x:number;z:number;halfX:number;halfZ:number;door:number}[];
-  private readonly publicPlaces:readonly {x:number;z:number;radius:number}[];
+  private readonly publicPlaces:readonly {x:number;z:number;radius:number;name:string}[];
 
   constructor(private readonly stream:BentonvilleStream){
     const sites=new Map(stream.manifest.landmarks.map(place=>[place.id,place]));
@@ -27,7 +29,7 @@ export class ReplicaSafeAreas {
     });
     this.publicPlaces=[...publicPlaces].flatMap(([id,radius])=>{
       const site=sites.get(id);
-      return site?[{x:site.point[0],z:site.point[2],radius}]:[];
+      return site?[{x:site.point[0],z:site.point[2],radius,name:site.name}]:[];
     });
   }
 
@@ -39,8 +41,12 @@ export class ReplicaSafeAreas {
     return this.campuses.find(site=>Math.abs(x-site.x)<=site.halfX&&Math.abs(z-site.z)<=site.halfZ)?.campus??null;
   }
 
+  placeAt(x:number,z:number){
+    return this.publicPlaces.find(site=>(x-site.x)**2+(z-site.z)**2<site.radius**2)??null;
+  }
+
   streetAllowed(x:number,z:number){
-    return !this.campusAt(x,z)&&!this.publicPlaces.some(site=>(x-site.x)**2+(z-site.z)**2<site.radius**2)&&
+    return !this.campusAt(x,z)&&!this.placeAt(x,z)&&
       !this.stream.waterAt(x,z);
   }
 }

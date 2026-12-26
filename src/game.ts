@@ -2202,6 +2202,15 @@ function key(code:string){
     if(car){if(Math.abs(car.speed)>8){ui.toast('Slow down to step out');return}exitVehicle(car);return}
     if(insideRoom()||pendingStreetSeat)return;
     if(replica&&tryReplicaTheft())return;
+    if(replica){
+      const parked=replicaParked?.nearby(player.x,()=>city.walkableHeight(player.x,player.z,footCeiling),player.z);
+      const blockedPlace=replicaSafe?.placeAt(player.x,player.z)
+        ??(parked?replicaSafe?.placeAt(parked.x,parked.z):null);
+      if(blockedPlace&&(parked||traffic.approach(player.x,player.z,false))){
+        ui.toast(`Safe zone · Vehicles stay parked at ${blockedPlace.name}.`);
+        return;
+      }
+    }
     const seat=traffic.approach(player.x,player.z,replica?false:canTakeStreet);
     if(!seat)return;
     const movedDriver=seat.taking&&seat.vehicle.traffic&&seat.vehicle.kind!=='Bike';
