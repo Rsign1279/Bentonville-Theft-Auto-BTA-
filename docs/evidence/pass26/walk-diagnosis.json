@@ -1,0 +1,304 @@
+{
+ "note": "Auto Low keyboard-walk diagnostics (REPLICA_BENCH_DIAGNOSTICS=1, frame uploads on). trace-1 additionally ran a Chromium trace: one MajorGC per build, 6.0 ms (Pass 26) and 7.1 ms (Main).",
+ "runs": [
+  {
+   "run": "a-1",
+   "order": "baseline-first",
+   "baseline": {
+    "frames": 48,
+    "meanMs": 36.8,
+    "maxMs": 117,
+    "top4Ms": [
+     117,
+     100,
+     100,
+     83
+    ],
+    "longTasksMs": [
+     99,
+     60,
+     69
+    ],
+    "longAnimationFramesMs": [
+     53,
+     52,
+     114,
+     53,
+     105
+    ],
+    "shaderCompileOrLinkEvents": 0,
+    "bufferDataCalls": 6,
+    "bufferSubDataCalls": 476,
+    "bufferSubDataTotalMs": 5.1,
+    "textureUploadCalls": 0
+   },
+   "replica": {
+    "frames": 48,
+    "meanMs": 35.1,
+    "maxMs": 150,
+    "top4Ms": [
+     150,
+     100,
+     100,
+     100
+    ],
+    "longTasksMs": [
+     50,
+     56,
+     57,
+     137,
+     51,
+     53
+    ],
+    "longAnimationFramesMs": [
+     104,
+     113,
+     160,
+     53,
+     53
+    ],
+    "shaderCompileOrLinkEvents": 0,
+    "bufferDataCalls": 6,
+    "bufferSubDataCalls": 476,
+    "bufferSubDataTotalMs": 11.2,
+    "textureUploadCalls": 0
+   }
+  },
+  {
+   "run": "a-2",
+   "order": "baseline-first",
+   "baseline": {
+    "frames": 48,
+    "meanMs": 49.3,
+    "maxMs": 283,
+    "top4Ms": [
+     283,
+     267,
+     250,
+     233
+    ],
+    "longTasksMs": [
+     264,
+     122,
+     93,
+     102,
+     50,
+     291,
+     234,
+     83
+    ],
+    "longAnimationFramesMs": [
+     334,
+     52,
+     273,
+     147,
+     63
+    ],
+    "shaderCompileOrLinkEvents": 0,
+    "bufferDataCalls": 6,
+    "bufferSubDataCalls": 478,
+    "bufferSubDataTotalMs": 11.8,
+    "textureUploadCalls": 0
+   },
+   "replica": {
+    "frames": 48,
+    "meanMs": 41.0,
+    "maxMs": 100,
+    "top4Ms": [
+     100,
+     100,
+     83,
+     83
+    ],
+    "longTasksMs": [
+     95,
+     62,
+     50,
+     68,
+     57,
+     79,
+     51,
+     82
+    ],
+    "longAnimationFramesMs": [
+     114,
+     72,
+     102,
+     63,
+     52,
+     73,
+     80
+    ],
+    "shaderCompileOrLinkEvents": 0,
+    "bufferDataCalls": 6,
+    "bufferSubDataCalls": 489,
+    "bufferSubDataTotalMs": 1.3,
+    "textureUploadCalls": 0
+   }
+  },
+  {
+   "run": "a-3",
+   "order": "baseline-first",
+   "baseline": {
+    "frames": 48,
+    "meanMs": 57.3,
+    "maxMs": 367,
+    "top4Ms": [
+     367,
+     350,
+     250,
+     233
+    ],
+    "longTasksMs": [
+     339,
+     137,
+     138,
+     82,
+     58,
+     349,
+     245,
+     120,
+     57
+    ],
+    "longAnimationFramesMs": [
+     303,
+     59,
+     57,
+     295,
+     115,
+     65
+    ],
+    "shaderCompileOrLinkEvents": 0,
+    "bufferDataCalls": 6,
+    "bufferSubDataCalls": 494,
+    "bufferSubDataTotalMs": 9.7,
+    "textureUploadCalls": 0
+   },
+   "replica": {
+    "frames": 48,
+    "meanMs": 38.5,
+    "maxMs": 200,
+    "top4Ms": [
+     200,
+     133,
+     133,
+     117
+    ],
+    "longTasksMs": [
+     75,
+     50,
+     165,
+     84,
+     81,
+     67,
+     52,
+     127,
+     93
+    ],
+    "longAnimationFramesMs": [
+     70,
+     164,
+     81,
+     58,
+     56,
+     153,
+     52
+    ],
+    "shaderCompileOrLinkEvents": 0,
+    "bufferDataCalls": 6,
+    "bufferSubDataCalls": 485,
+    "bufferSubDataTotalMs": 7.3,
+    "textureUploadCalls": 0
+   }
+  },
+  {
+   "run": "trace-1",
+   "order": "baseline-first",
+   "baseline": {
+    "frames": 48,
+    "meanMs": 156.6,
+    "maxMs": 1483,
+    "top4Ms": [
+     1483,
+     1450,
+     1050,
+     750
+    ],
+    "longTasksMs": [
+     115,
+     185,
+     201,
+     203,
+     218,
+     290,
+     436,
+     682,
+     1049,
+     1484,
+     1457,
+     552
+    ],
+    "longAnimationFramesMs": [
+     58,
+     71,
+     104,
+     164,
+     262,
+     367,
+     292
+    ],
+    "shaderCompileOrLinkEvents": 0,
+    "bufferDataCalls": 6,
+    "bufferSubDataCalls": 489,
+    "bufferSubDataTotalMs": 2.4,
+    "textureUploadCalls": 0
+   },
+   "replica": {
+    "frames": 48,
+    "meanMs": 567.0,
+    "maxMs": 5683,
+    "top4Ms": [
+     5683,
+     4600,
+     4516,
+     4133
+    ],
+    "longTasksMs": [
+     129,
+     166,
+     174,
+     243,
+     261,
+     364,
+     655,
+     1031,
+     1726,
+     2905,
+     4688,
+     6850,
+     5460,
+     1922,
+     73
+    ],
+    "longAnimationFramesMs": [
+     55,
+     63,
+     101,
+     154,
+     312,
+     434,
+     709,
+     1199,
+     1627,
+     1019,
+     69
+    ],
+    "shaderCompileOrLinkEvents": 0,
+    "bufferDataCalls": 6,
+    "bufferSubDataCalls": 464,
+    "bufferSubDataTotalMs": 2.1,
+    "textureUploadCalls": 0
+   }
+  }
+ ]
+}

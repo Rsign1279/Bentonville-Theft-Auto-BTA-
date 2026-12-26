@@ -1,0 +1,39 @@
+set	camera	image	geometry	materials	landscape	lighting	occupancy	total	note
+std	aerial-crystal	A	11	10	11	11	6	49	dense tree sparse; flat solar roofs
+std	aerial-crystal	B	11	11	13	11	6	52	denser forest canopy, richer landscape
+std	aerial-eighth	A	11	10	11	11	9	52	sparse trees, flat lots
+std	aerial-eighth	B	12	11	11	11	9	54	more buildings, varied roof colors
+std	aerial-neighborhood	A	12	11	12	11	9	55	simple houses, cars on road
+std	aerial-neighborhood	B	13	12	12	11	9	57	more varied roofs, driveways, denser trees
+std	aerial-square	A	12	11	12	12	10	57	dense downtown, flat blocky roofs
+std	aerial-square	B	13	12	12	12	10	59	more detailed facades and distant buildings
+std	aerial-xna	A	12	11	14	13	6	56	farmland and airfield, blurry fields
+std	aerial-xna	B	12	11	14	13	7	57	similar; extra barns and silos
+std	street-crystal	A	13	12	12	13	10	60	low-poly rocks, sparse flowers
+std	street-crystal	B	14	13	14	13	10	64	richer flowers, better tree and walker
+std	street-eighth	A	14	12	13	14	11	64	plain storefronts, repetitive pavers
+std	street-eighth	B	14	13	14	14	11	66	brick storefront, softer paving texture
+std	street-museum	A	15	13	12	13	13	66	two pedestrians, detailed facade
+std	street-museum	B	15	13	12	14	11	65	one partly hidden pedestrian
+std	street-neighborhood	A	14	14	14	14	9	65	houses plain, pedestrian walking
+std	street-neighborhood	B	15	14	15	15	10	69	varied houses, better grass and sidewalk
+std	street-residential-driveway	A	14	13	13	13	7	60	plain house, no pedestrian
+std	street-residential-driveway	B	16	14	14	14	10	68	blue house, details, person present
+std	street-square	A	15	13	12	14	11	65	grey shelves, flat storefront
+std	street-square	B	15	14	12	14	11	66	colorful books in window
+std	street-storefront-row	A	15	14	11	14	12	66	pedestrian, books visible in windows
+std	street-storefront-row	B	15	14	11	14	11	65	grey window interiors, walker in green
+stg	crystal	A	13	12	12	13	10	60	low-poly rocks, plain planting
+stg	crystal	B	14	13	14	13	10	64	flowers, rooftop tree, better planting
+stg	driveway	A	14	13	13	13	9	62	simple house, pedestrian
+stg	driveway	B	16	14	14	14	10	68	blue house, porch details, pedestrian
+stg	eighth	A	14	12	13	14	10	63	plain building, grey windows
+stg	eighth	B	14	13	14	14	10	65	brick building, softer pavers
+stg	museum	A	15	13	12	13	13	66	pickup truck and pedestrian
+stg	museum	B	15	14	12	13	13	67	brick facade nicer, same props
+stg	neighborhood	A	14	14	14	14	9	65	pedestrian visible, plainer houses
+stg	neighborhood	B	14	14	14	14	8	64	dense dark trees, no foreground person
+stg	square	A	15	13	12	14	11	65	dull shelves, flat storefront
+stg	square	B	15	14	12	14	12	67	colorful books, richer window display
+stg	storefront-row	A	15	14	11	14	12	66	colored interiors, brick, pedestrian
+stg	storefront-row	B	15	14	11	14	11	65	grey window interiors

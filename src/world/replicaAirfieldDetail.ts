@@ -1,6 +1,7 @@
 import {
   BoxGeometry, Color, Euler, Group, InstancedMesh, Matrix4, MeshStandardMaterial, Vector2, Vector3,
 } from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { SolidWorld } from './solidWorld';
 import { xnaReserveStands } from '../entities/aircraftIdentity';
 import type {ParkedAppearance} from './replicaParkedArtwork';
@@ -10,8 +11,16 @@ type Part = {
   width: number; height: number; length: number;
   color: number; yaw?: number;
   slope?: number;
+  shear?: number;
 };
 type AirsideBay = { x: number; z: number; width: number; depth: number; height: number; color: number };
+// Start/end offsets are fractions of building depth. Heights are fractions of rise.
+type RoofSection = readonly [start: number, startRise: number, end: number, endRise: number];
+type HangarStyle = {
+  roof: readonly [number,number]; ridge: number; accent: number; door: number; doors: 1 | 2;
+  rise: number; sections: readonly RoofSection[]; skylightSection: number; skylights: readonly number[];
+  sideWindows: readonly (readonly [offset: number, span: number])[];
+};
 
 // Coordinates are relative to the middle of the fictional airfield. The
 // service buildings sit beyond the aircraft stands and clear of the runway.
@@ -20,6 +29,27 @@ export const airsideBuildings: readonly AirsideBay[] = [
   { x:154, z:68, width:31, depth:25, height:8.3, color:0x9aaca9 },
   { x:194, z:72, width:28, depth:24, height:7.3, color:0xaab5b3 },
   { x:165, z:-83, width:32, depth:22, height:5.5, color:0xb6aca0 },
+];
+
+const hangarStyles: readonly HangarStyle[] = [
+  // Main maintenance hangar with a raised daylight monitor, then a twin shed.
+  {roof:[0x6f8386,0xa6b1af],ridge:0xa7b7b5,accent:0x36565b,door:0x677c7f,doors:1,rise:3.7,
+    sections:[[-.5,0,-.14,.40],[-.14,1,.14,1],[.14,.40,.5,0]],skylightSection:1,skylights:[-.25,.21],
+    sideWindows:[[-.29,.125],[-.15,.125],[-.01,.125],[.13,.125],[.27,.125]]},
+  {roof:[0x9d8c78,0xbaa994],ridge:0xd5c6b0,accent:0x7e5841,door:0x7c7569,doors:2,rise:3.1,
+    sections:[[-.5,.14,0,1],[0,.14,.5,1]],skylightSection:1,skylights:[.16],
+    sideWindows:[[-.26,.13],[-.11,.13],[.12,.13],[.27,.13]]},
+  {roof:[0x8a9080,0x696f60],ridge:0xbcbaa1,accent:0x77483c,door:0x7e8171,doors:1,rise:2.4,
+    sections:[[-.5,0,-.13,1],[-.13,1,.5,0]],skylightSection:1,skylights:[-.24,.24],
+    sideWindows:[[-.21,.11],[.02,.11],[.25,.11]]},
+  // The north apron retains a compact barrel-roof hangar and a larger gable.
+  {roof:[0x729197,0x7d9a9f],ridge:0xa7bdb9,accent:0x4c6a6c,door:0x6f8888,doors:1,rise:3.7,
+    sections:[[-.5,0,-.37,.52],[-.37,.52,-.20,.86],[-.20,.86,0,1],
+      [0,1,.20,.86],[.20,.86,.37,.52],[.37,.52,.5,0]],skylightSection:3,skylights:[-.29,0,.29],
+    sideWindows:[[-.23,.22],[.19,.24]]},
+  {roof:[0xaaa798,0x7f8580],ridge:0xc3bdac,accent:0x485c5a,door:0x6a7779,doors:2,rise:4.2,
+    sections:[[-.5,0,.07,1],[.07,1,.50,0]],skylightSection:0,skylights:[-.26,.21],
+    sideWindows:[[-.29,.17],[-.09,.17],[.17,.20]]},
 ];
 
 const serviceFleet:readonly (readonly [number,number,number,number,number])[]=[
@@ -36,7 +66,7 @@ export function xnaServiceVehicles(x:number,y:number,z:number):ParkedAppearance[
 }
 
 function apronWeathering(material:MeshStandardMaterial,x:number,z:number){
-  material.customProgramCacheKey=()=> 'replica-airfield-service-pavement-v3';
+  material.customProgramCacheKey=()=> 'replica-airfield-service-pavement-v6';
   material.onBeforeCompile=shader=>{
     shader.uniforms.xnaApronOrigin={value:new Vector2(x,z)};
     shader.vertexShader=shader.vertexShader
@@ -50,30 +80,64 @@ function apronWeathering(material:MeshStandardMaterial,x:number,z:number){
           vec3 q=fract(p.xyx*vec3(.1031,.1137,.0973));
           q+=dot(q,q.yzx+33.33);
           return fract((q.x+q.y)*q.z);
+        }
+        float xnaPavementBox(vec2 p,vec2 center,vec2 halfSize,vec2 pixel){
+          vec2 relative=p-center;
+          vec2 size=max(vec2(0.0), min(halfSize,relative+pixel)-max(-halfSize,relative-pixel));
+          return (size.x*size.y)/(4.0*pixel.x*pixel.y);
         }`)
       .replace('#include <map_fragment>',`#include <map_fragment>
         vec2 p=vXnaPavement;
-        float pixel=max(fwidth(p.x),fwidth(p.y));
+        vec2 footprint=max(vec2(.015),fwidth(p)*.5);
+        float pixel=2.0*max(footprint.x,footprint.y);
         float aggregate=mix(.5,xnaGrain(floor(p*5.6)),1.0-smoothstep(.09,.52,pixel));
         vec2 joints=(p+vec2(1.4,3.1))/vec2(6.2,7.5);
         vec2 cell=floor(joints),local=fract(joints);
         float replacement=xnaGrain(cell+13.7);
         vec2 edges=min(local,1.0-local)*vec2(6.2,7.5);
-        float grout=1.0-smoothstep(.039,.105+pixel*.43,min(edges.x,edges.y));
-        float hardstand=smoothstep(79.0,86.0,p.x)*(smoothstep(18.0,20.0,p.y)*(1.-smoothstep(63.0,67.0,p.y))+
-          smoothstep(-94.0,-91.0,p.y)*(1.-smoothstep(-65.0,-61.0,p.y)));
-        float skid=sin((p.x-.73*p.y)*.81+.39*cos(p.y*.32));
-        float abrasion=smoothstep(.49,.97,skid)*(.36+.64*xnaGrain(floor(p*vec2(.12,.25))));
+        vec2 seam=max(vec2(0.0),min(vec2(.09),edges+footprint)-max(vec2(-.09),edges-footprint))/(2.0*footprint);
+        float grout=max(seam.x,seam.y);
+        float northCourt=xnaPavementBox(p,vec2(158.0,-81.4),vec2(52.8,9.6),footprint);
+        float southCourt=xnaPavementBox(p,vec2(121.4,62.1),vec2(82.8,10.7),footprint);
+        float loadingPad=xnaPavementBox(p,vec2(179.5,37.9),vec2(15.5,10.1),footprint);
+        float hardstand=max(max(northCourt,southCourt),loadingPad);
+        float drivePatch=xnaPavementBox(p,vec2(149.0,112.0),vec2(39.0,2.2),footprint);
+        float patched=step(.85,replacement);
+        float trackWest=1.0-smoothstep(.39,1.4,abs(abs(p.x-116.5)-1.6));
+        float trackEast=1.0-smoothstep(.37,1.5,abs(abs(p.x-201.0)-1.9));
+        float trackNorth=max(trackWest,trackEast)*northCourt;
+        float trackSouth=(1.0-smoothstep(.47,1.3,abs(abs(p.y-61.3)-2.2)))*southCourt;
+        float abrasion=max(trackNorth,trackSouth)*(.38+.62*xnaGrain(floor(p*vec2(.12,.25))));
         vec2 drip=(local-vec2(.2+.60*replacement,.36))*vec2(1.8,3.1);
         float oil=(1.-smoothstep(.11,.40,length(drip)))*smoothstep(.72,.94,replacement);
         float old=.47+.24*cos(p.x*.119+p.y*.057)+.18*cos(p.x*.081-p.y*.094);
-        diffuseColor.rgb*= (.80+.21*old+.17*aggregate)*(1.0-oil*.26);
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.225,.227,.203)*(.78+.32*replacement)*(1.-grout*.32)*(1.-abrasion*.19-oil*.21),hardstand);`);
+        vec3 asphalt=diffuseColor.rgb*(.90+.18*old+.21*aggregate)*(1.0-oil*.22);
+        asphalt=mix(asphalt,asphalt*vec3(.70,.76,.80),drivePatch*.71);
+        vec3 slab=mix(vec3(.234,.235,.215),vec3(.118,.120,.112),northCourt);
+        slab*= (.93+.105*replacement+.11*old+.06*aggregate)*(1.0-grout*.42);
+        slab*=mix(vec3(1.0),vec3(.88,.92,.96),patched*.63);
+        diffuseColor.rgb=mix(asphalt,slab*(1.0-abrasion*.21-oil*.23),hardstand);
+        vec2 drainDistance=abs(vec2(p.x-159.0,p.y+73.2));
+        float grate=(1.0-smoothstep(.055,.055+footprint.y,drainDistance.y)) *
+          (1.0-smoothstep(51.0,52.0,drainDistance.x));
+        diffuseColor.rgb*=1.0-grate*.29*northCourt;
+        // Painted bays, holds and loading hatches share the pavement draw.
+        // Derivative-sized edges preserve the lines at flight height.
+        float parkingLine=abs(fract((p.x-129.0)/3.0+.5)-.5)*3.0;
+        float parking=(1.0-smoothstep(.055,.055+pixel*.60,parkingLine)) *
+          step(128.8,p.x)*step(p.x,174.2)*step(114.7,p.y)*step(p.y,118.1);
+        float holdLine=abs(abs(p.y+16.0-(p.x+139.0)/11.0)-.37);
+        float hold=(1.0-smoothstep(.09,.09+pixel*.61,holdLine))*step(-139.0,p.x)*step(p.x,-128.0);
+        float hatch=(p.y-40.0-.625*(p.x-171.0))/2.35;
+        float loading=(1.0-smoothstep(.033,.033+pixel*.26,abs(fract(hatch+.5)-.5))) *
+          step(171.0,p.x)*step(p.x,179.0)*step(0.0,hatch)*step(hatch,5.1);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.61,.58,.51),parking*.82);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.67,.52,.28),max(hold,loading)*.86);`);
   };
 }
 
 function roofSeams(material:MeshStandardMaterial,x:number,level:number,z:number){
-  material.customProgramCacheKey=()=> 'replica-airfield-standing-seam-roof-v1';
+  material.customProgramCacheKey=()=> 'replica-airfield-standing-seam-roof-v3';
   material.onBeforeCompile=shader=>{
     shader.uniforms.airfieldMetalOrigin={value:new Vector3(x,level,z)};
     shader.vertexShader=shader.vertexShader
@@ -91,6 +155,20 @@ function roofSeams(material:MeshStandardMaterial,x:number,level:number,z:number)
           float panel=fract(floor((p.x-91.0)/2.9+.5)*.618+7.71);
           float runoff=sin(p.z*.56)*.047+cos(p.z*.18)*.037;
           diffuseColor.rgb*=.94+.11*panel+runoff-seam*.31;
+        } else if((p.y>8.45 && abs(p.x-154.0)<16.3 && abs(p.z-68.0)<13.1) ||
+          (p.y>7.45 && abs(p.x-194.0)<14.8 && abs(p.z-72.0)<12.6) ||
+          (p.y>5.65 && abs(p.x-165.0)<16.8 && abs(p.z+83.0)<11.6) ||
+          (p.y>7.32 && ((abs(p.x-116.0)<16.3 && abs(p.z+102.0)<11.6) ||
+                        (abs(p.x-202.0)<18.8 && abs(p.z+98.0)<15.1)))) {
+          float profile=step(175.0,p.x);
+          float spacing=mix(2.8,3.55,profile);
+          float cell=(p.x+.8)/spacing;
+          float panelTone=fract(floor(cell)*.618+3.3);
+          float rib=min(fract(cell),1.0-fract(cell))*spacing;
+          float pixel=max(.025,fwidth(p.x));
+          float seam=(1.0-smoothstep(.065,.21+pixel*.65,rib))*min(1.0,.30/pixel);
+          float runoff=sin(p.z*.68+p.x*.075)*.017+cos(p.z*.32)*.028;
+          diffuseColor.rgb*=.88+.19*panelTone-.25*seam+runoff;
         }`);
   };
 }
@@ -99,13 +177,21 @@ export function buildReplicaAirfieldDetail(solids: SolidWorld, x: number, level:
   const group = new Group();
   group.name = 'XNA arcade terminal and service aprons';
   const structure: Part[] = [], metal: Part[] = [], windows: Part[] = [], surface: Part[] = [], paint: Part[] = [];
+  const roofClosures: Part[] = [];
+  const geometry = new BoxGeometry();
   const trim = 0xb5b4a7, charcoal = 0x424b4b, silver = 0x798b8a;
   const place = (parts: Part[], x: number, y: number, z: number,
     width: number, height: number, length: number, color: number, yaw = 0, slope = 0) =>
     parts.push({x,y,z,width,height,length,color,yaw,slope});
   const rotation=new Euler(0,0,0,'YXZ'), matrix=new Matrix4(), dimensions=new Vector3();
-  const makeTransform=(part:Part) => matrix.makeRotationFromEuler(rotation.set(part.slope??0,part.yaw??0,0))
-    .scale(dimensions.set(part.width,part.height,part.length)).setPosition(x+part.x,level+part.y,z+part.z);
+  const makeTransform=(part:Part, world=true) => {
+    const px=part.x+(world?x:0), py=part.y+(world?level:0), pz=part.z+(world?z:0);
+    // A sheared cladding panel follows the slope without a stepped gable or an extra draw.
+    if(part.shear!==undefined) return matrix.set(
+      part.width,0,0,px, 0,part.height,part.shear,py, 0,0,part.length,pz, 0,0,0,1);
+    return matrix.makeRotationFromEuler(rotation.set(part.slope??0,part.yaw??0,0))
+      .scale(dimensions.set(part.width,part.height,part.length)).setPosition(px,py,pz);
+  };
   const solid = (parts:Part[], px:number, py:number, pz:number, w:number, h:number, d:number, color:number, yaw=0, slope=0) => {
     place(parts,px,py,pz,w,h,d,color,yaw,slope);
     solids.box(makeTransform(parts.at(-1)!));
@@ -118,40 +204,139 @@ export function buildReplicaAirfieldDetail(solids: SolidWorld, x: number, level:
     place(parts,(ax+bx)/2,y,(az+bz)/2,width,height,Math.hypot(dx,dz)+.06,color,Math.atan2(dx,dz));
   };
 
+  const hangarShell=(bay:AirsideBay,style:HangarStyle)=>{
+    const {x:bx,z:bz,width,depth,height,color}=bay;
+    const face=bz+depth*.5, back=bz-depth*.5;
+    const reveal=.58, doorZ=face-reveal+.085;
+    const portalWidth=width*(style.doors===1?.78:.82);
+    const wingWidth=(width-portalWidth)*.5;
+    const doorHeight=height*.74, headerHeight=height-doorHeight;
+    const mullion=style.doors===2?.76:0;
+    const bayWidth=(portalWidth-mullion)/style.doors;
+    // Keep the original collision envelope. The facade itself is built in
+    // three planes, with closed doors behind their masonry-and-steel reveals.
+    place(structure,bx,height*.5,bz-reveal*.5,width,height,depth-reveal,color);
+    place(structure,bx,doorHeight+headerHeight*.5,face-reveal*.5,portalWidth,headerHeight,reveal,color);
+    for(const side of [-1,1]){
+      const jamb=bx+side*portalWidth*.5;
+      place(structure,jamb+side*wingWidth*.5,height*.5,face-reveal*.5,wingWidth,height,reveal,color);
+      place(metal,jamb+side*.13,doorHeight*.5,face-.07,.29,doorHeight,.40,style.accent);
+    }
+    if(mullion)place(structure,bx,doorHeight*.5,face-reveal*.5,mullion,doorHeight,reveal,style.accent);
+    place(metal,bx,doorHeight+.16,face+.014,portalWidth+.38,.31,.37,style.accent);
+    place(metal,bx,.073,face-.22,portalWidth,.146,.46,silver);
+    for(let n=0;n<style.doors;n++){
+      const doorX=bx+(n-(style.doors-1)*.5)*(bayWidth+mullion);
+      place(metal,doorX,doorHeight*.5,doorZ,bayWidth-.20,doorHeight-.19,.17,style.door);
+      for(const y of [.34,.63]){
+        place(metal,doorX,doorHeight*y,doorZ+.096,bayWidth-.24,.078,.065,style.accent);
+      }
+      const leaves=style.doors===2?3:5, leafWidth=bayWidth/leaves;
+      for(let leaf=0;leaf<leaves;leaf++){
+        const px=doorX+(leaf-(leaves-1)*.5)*leafWidth;
+        place(windows,px,doorHeight*.83,doorZ+.128,leafWidth*.75,.48,.064,0x4e6870);
+        if(leaf>0)place(metal,px-leafWidth*.5,doorHeight*.5,doorZ+.13,.13,doorHeight-.23,.080,charcoal);
+      }
+    }
+    // The west ends read in the flyover. Give each hangar its own sash rhythm
+    // and a continuous painted steel spandrel below the glazing.
+    for(const side of [-1,1]){
+      const px=bx+side*(width*.5+.022);
+      const sill=height*.63, sashHeight=Math.min(1.44,height*.19);
+      const [first,firstSpan]=style.sideWindows[0], [last,lastSpan]=style.sideWindows.at(-1)!;
+      const start=first-firstSpan*.5, end=last+lastSpan*.5;
+      place(metal,px,sill+sashHeight*.43,bz+(start+end)*depth*.5,.105,sashHeight+.17,
+        (end-start)*depth+.27,style.accent);
+      for(const [index,[offset,span]] of style.sideWindows.entries()){
+        place(windows,px+side*.068,sill+sashHeight*.53,bz+offset*depth,.063,sashHeight-.21,span*depth,
+          index%2===0?0x4f747c:0x618186);
+      }
+      place(metal,px,height*.49,back+.43,.19,height*.95,.21,style.accent);
+    }
+    place(metal,bx-width*.29,1.12,back-.056,1.16,2.24,.16,style.door);
+  };
+
+  const hangarRoof=(bay:AirsideBay,style:HangarStyle,eave:number)=>{
+    const {x:bx,z:bz,width,depth,height,color}=bay;
+    const thickness=.28, panelWidth=width+1.28;
+    for(const [index,[start,startRise,end,endRise]] of style.sections.entries()){
+      const a=eave+startRise*style.rise, b=eave+endRise*style.rise;
+      const length=(end-start)*depth, fall=b-a;
+      const angle=-Math.atan2(fall,length), span=Math.hypot(length,fall);
+      const roofY=(a+b)*.5, pz=bz+(start+end)*depth*.5;
+      solid(metal,bx,roofY,pz,panelWidth,thickness,span+.055,style.roof[index%2],0,angle);
+      for(const side of [-1,1]){
+        const wallHeight=Math.max(a,b)-height+.17;
+        const closure={x:bx+side*(width*.5-.13),y:roofY-.055-wallHeight*.5,z:pz,
+          width:.26,height:wallHeight,length,color,shear:fall};
+        structure.push(closure);
+        roofClosures.push(closure);
+      }
+      if(index===style.skylightSection){
+        for(const offset of style.skylights){
+          const px=bx+offset*width, glazingWidth=style.doors===2?2.45:1.94;
+          place(metal,px,roofY+.20,pz,glazingWidth+.32,.19,span*.73,style.ridge,0,angle);
+          place(windows,px,roofY+.322,pz,glazingWidth,.09,span*.67,0x537580,0,angle);
+        }
+      }
+      const previous=style.sections[index-1];
+      if(!previous)continue;
+      const wallRise=Math.abs(startRise-previous[3])*style.rise;
+      if(wallRise===0)continue;
+      const stepZ=bz+start*depth;
+      const midY=a+(previous[3]-startRise)*style.rise*.5;
+      solid(structure,bx,midY,stepZ,width,wallRise,.24,style.accent);
+      const front=previous[3]>startRise?1:-1;
+      for(const side of [-1,1]){
+        place(windows,bx+side*width*.23,midY,stepZ+front*.144,width*.43,wallRise*.69,.07,
+          side===-1?0x71939a:0x5f7f87);
+      }
+    }
+    for(const [side,eaveRise] of [[-1,style.sections[0][1]],[1,style.sections.at(-1)![3]]]){
+      const edgeHeight=eave+eaveRise*style.rise, face=bz+side*depth*.5;
+      const fill=edgeHeight-height;
+      if(fill>.32)solid(structure,bx,height+fill*.5,face-side*.10,width,fill,.20,color);
+      place(metal,bx,edgeHeight-.135,face+side*.081,panelWidth,.34,.27,style.accent);
+    }
+  };
+
   for (const [i, bay] of airsideBuildings.entries()) {
     const {x: bx,z: bz,width,depth,height,color} = bay;
     const roof = height + .32;
     solids.boxAt(x + bx, level + roof * .5, z + bz, width, roof, depth);
+    if(i>0){
+      const style=hangarStyles[i-1];
+      hangarShell(bay,style);
+      hangarRoof(bay,style,height+.15);
+      continue;
+    }
     place(structure,bx,height*.5,bz,width,height,depth,color);
     place(metal,bx,height+.12,bz,width+.40,.24,depth+.40,0x566164);
     for (const sign of [-1,1]) {
       place(metal,bx,height+.36,bz+sign*(depth*.5-.08),width+.48,.30,.24,0xaab3ad);
     }
-    const equipmentPads=i===0?[-28,28]:[-width*.23,0,width*.23];
-    const equipmentWidth=i===0?4.3:width*.14;
-    for (const offset of equipmentPads) {
-      place(metal,bx+offset,roof+.28,bz+1.6,equipmentWidth,.46,3.6,0x9c9d8c);
-      place(metal,bx+offset,roof+.54,bz+1.6,equipmentWidth,.07,3.7,0xaaa99e);
+    for (const offset of [-28,28]) {
+      place(metal,bx+offset,roof+.28,bz+1.6,4.3,.46,3.6,0x9c9d8c);
+      place(metal,bx+offset,roof+.54,bz+1.6,4.3,.07,3.7,0xaaa99e);
       for (let vent = -1; vent <= 1; vent++)
         place(metal,bx+offset+vent*.64,roof+.59,bz+1.5,.28,.04,2.8,0x52615b);
     }
 
     const front = bz-depth*.5-.035;
     const rear = bz+depth*.5+.045;
-    const bayCount = i === 0 ? 10 : 4;
+    const bayCount = 10;
     for (let n = 0; n < bayCount; n++) {
       const border = width*.12;
       const span = (width-border*2)/bayCount;
       const px = bx+border + (n+.5)*span - width*.5;
-      const windowWidth = i === 0 ? span*.91 : span*.79;
-      const glazingY = i === 0 ? 3.08 : 4.72;
-      place(metal,px,glazingY,front,windowWidth+.17,i===0?3.85:1.53,.11,0x76807a);
-      place(windows,px,glazingY,front-.065,windowWidth,i===0?3.61:1.31,.085,
+      const windowWidth = span*.91, glazingY = 3.08;
+      place(metal,px,glazingY,front,windowWidth+.17,3.85,.11,0x76807a);
+      place(windows,px,glazingY,front-.065,windowWidth,3.61,.085,
         n%3===0?0x557b81:0x41636a);
-      if(i===0)place(metal,px,3.06,front-.12,windowWidth,.095,.085,0x9ba198);
+      place(metal,px,3.06,front-.12,windowWidth,.095,.085,0x9ba198);
     }
 
-    if(i===0) {
+    {
       const canopy = front-2.7;
       solids.boxAt(x+bx,level+4.63,z+canopy,48,.34,5.1);
       place(metal,bx,4.63,canopy,48,.34,5.1,0x667d77);
@@ -215,29 +400,6 @@ export function buildReplicaAirfieldDetail(solids: SolidWorld, x: number, level:
         place(windows,px,height+.91,bz+4.35,4.42,.69,.11,0x6f969c);
         place(metal,px-2.27,height+.91,bz+4.43,.21,.72,.13,silver);
       }
-    } else {
-      place(metal,bx,2.02,front-.10,width*.64,3.85,.12,0x7c8b89);
-      // Deep ribbed roof skins and a recessed hangar door with a visible head beam.
-      const ridgeHeight=i===2?1.24:1.58;
-      for(const sign of [-1,1]){
-        const angle=sign*Math.atan(ridgeHeight/(depth*.5));
-        const span=Math.hypot(depth*.5+.34,ridgeHeight);
-        const pz=bz+sign*(depth*.25+.03),py=roof+ridgeHeight*.5;
-        solid(metal,bx,py,pz,width+.55,.25,span,i===1?0x687a7e:0xa0a6a3,0,angle);
-        for(let rib=0;rib<9;rib++)
-          place(metal,bx-width*.46+rib*width*.115,py+.14,pz,.076,.06,span-.16,0xc1c4b9,0,angle);
-      }
-      place(metal,bx,roof+ridgeHeight+.13,bz,width+.47,.13,.26,charcoal);
-      place(structure,bx,3.31,rear,width*.81,5.91,.20,charcoal);
-      place(metal,bx,3.41,rear+.12,width*.75,5.64,.14,i===1?0x7d9498:0x929789);
-      for(let n=0;n<7;n++){
-        const px=bx+width*.76*(n-3)/7;
-        place(metal,px,3.41,rear+.217,.095,5.56,.07,0x596668);
-        place(windows,px,5.18,rear+.22,width*.091,.65,.06,0x4c747d);
-      }
-      for(let n=0;n<8;n++)
-        place(metal,bx,.99+n*.676,rear+.23,width*.75,.05,.056,0xaeb6ad);
-      place(structure,bx,6.37,rear+.23,width*.83,.47,.42,trim);
     }
   }
 
@@ -247,6 +409,11 @@ export function buildReplicaAirfieldDetail(solids: SolidWorld, x: number, level:
   place(surface,161,.025,35,65,.035,39,0x555b59);
   place(surface,136,.025,104,107,.035,17,0x535a56);
   place(surface,203,.025,29,10,.035,109,0x656966);
+  // Darker shoulders and pale aggregate distinguish the terminal loop and
+  // its short service court from the working apron. These are surface finish
+  // only so every parking claim retains the original world-space contact.
+  place(surface,128,.045,113.3,131,.016,2.65,0x86877b);
+  place(surface,153,.050,116.4,52,.016,3.8,0x646964);
   for(const row of [-1,1]) {
     for(let stall=0;stall<19;stall++) {
       const px=90+stall*5.1;
@@ -278,7 +445,7 @@ export function buildReplicaAirfieldDetail(solids: SolidWorld, x: number, level:
   };
   pave(taxi,13,.035,0x555b58,0xd3ab41);
   pave(publicDrive,8,.037,0x494f51,0xdad3a9);
-  place(surface,131,.027,30,91,.028,25,0x767b75);
+  place(surface,131,.027,30,91,.028,25,0x3b403d);
   for(const {x:px,z:pz} of xnaReserveStands){
     run(paint,px,pz+15,px,pz+6,.16,.064,0xd7b55d);
     for(const side of [-1,1])
@@ -287,25 +454,16 @@ export function buildReplicaAirfieldDetail(solids: SolidWorld, x: number, level:
   // A short general-aviation hangar row and concrete forecourt sit opposite
   // the commercial terminal, beyond the runway's north clearance.
   place(surface,159,.024,-78,110,.029,30,0x626966);
-  for(const [px,pz,width,depth,wall,roof] of [
-    [116,-102,31,22,0xb4b3a5,0x859496],
-    [202,-98,36,29,0xc3c4b9,0x81918e],
-  ]){
-    solid(structure,px,3.64,pz,width,7.28,depth,wall);
-    const roofSlope=Math.atan(1.65/(depth*.5)),span=Math.hypot(depth*.5,1.65);
-    for(const side of [-1,1]){
-      solid(metal,px,8.10,pz+side*depth*.25,width+.85,.20,span+.32,roof,0,side*roofSlope);
-      place(metal,px,7.3,pz+side*(depth*.5+.12),width+.42,.17,.21,trim);
-    }
-    const doorZ=pz+depth*.5+.04;
-    place(metal,px,3.60,doorZ,width*.73,5.51,.24,charcoal);
-    place(metal,px,3.61,doorZ+.14,width*.68,5.27,.075,0x84999a);
-    for(let slat=1;slat<6;slat++)
-      place(metal,px,1.0+slat*.85,doorZ+.19,width*.68,.071,.065,0xafbbb5);
-    for(const side of [-1,1]){
-      place(windows,px+side*width*.215,6.32,doorZ,width*.17,.51,.08,0x5f8589);
-      place(metal,px+side*width*.37,.49,doorZ+1.1,.21,.94,.21,0xbc9b50);
-    }
+  const northHangars:AirsideBay[]=[
+    {x:116,z:-102,width:31,depth:22,height:7.28,color:0xb3b3a7},
+    {x:202,z:-98,width:36,depth:29,height:7.28,color:0xc4c3b5},
+  ];
+  for(const [index,bay] of northHangars.entries()){
+    const {x:px,z:pz,width,depth,height}=bay;
+    const style=hangarStyles[3+index];
+    solids.boxAt(x+px,level+height*.5,z+pz,width,height,depth);
+    hangarShell(bay,style);
+    hangarRoof(bay,style,height);
   }
   for(const [gateX,gateZ] of [[97,-73],[136,-73],[174,-69],[218,-68]]){
     const length=gateX===218?9:12;
@@ -365,7 +523,15 @@ export function buildReplicaAirfieldDetail(solids: SolidWorld, x: number, level:
     for(const py of [.31,1.20,2.21])run(metal,ax,az,bx,bz,.055,py,0x75817d,.058);
   }
 
-  const geometry = new BoxGeometry();
+  // Close the gable ends in aircraft collision with one static Rapier mesh.
+  const closurePieces=roofClosures.map(part=>geometry.clone().applyMatrix4(makeTransform(part,false)));
+  const closureGeometry=mergeGeometries(closurePieces);
+  if(closureGeometry){
+    solids.terrainGeometry(closureGeometry,matrix.makeTranslation(x,level,z),false);
+    closureGeometry.dispose();
+  }
+  for(const piece of closurePieces)piece.dispose();
+
   const color = new Color();
   const batch = (label: string, parts: readonly Part[], roughness: number, metalness: number, depth = 0) => {
     if (!parts.length) return;

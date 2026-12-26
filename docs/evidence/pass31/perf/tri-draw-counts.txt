@@ -1,0 +1,12 @@
+main/stationary runs 80 tris 91047 - 91047 draws 86 >76000: 80
+main/walk runs 80 tris 80059 - 83890 draws 86 >76000: 80
+main/drive runs 80 tris 58412 - 58883 draws 49/51 >76000: 0
+cand/stationary runs 80 tris 73867 - 73867 draws 86 >76000: 0
+cand/walk runs 80 tris 74569 - 76093 draws 86 >76000: 3
+cand/drive runs 80 tris 54792 - 55278 draws 49 >76000: 0
+main/stationary runs 16 tris 91047 - 91047 draws 86 >76000: 16
+main/walk runs 16 tris 80059 - 83944 draws 86/85 >76000: 16
+main/drive runs 16 tris 58689 - 58883 draws 49 >76000: 0
+cand/stationary runs 16 tris 91047 - 91047 draws 86 >76000: 16
+cand/walk runs 16 tris 80059 - 82027 draws 86 >76000: 16
+cand/drive runs 16 tris 58689 - 58883 draws 49 >76000: 0

@@ -1,0 +1,39 @@
+set	camera	image	geometry	materials	landscape	lighting	occupancy	total	note
+std	aerial-crystal	A	11	9	10	9	3	42	sparse bare grass, dull fog
+std	aerial-crystal	B	11	10	13	10	3	47	denser varied trees, warmer haze
+std	aerial-eighth	A	12	10	11	10	8	51	flat grass, few trees, cars
+std	aerial-eighth	B	12	11	12	12	8	55	richer lighting, more trees, dusk
+std	aerial-neighborhood	A	12	10	12	10	8	52	houses dense, bland grass
+std	aerial-neighborhood	B	12	11	12	11	8	54	more tree cover, richer ground
+std	aerial-square	A	13	10	10	10	8	51	downtown blocks, lumpy white roofs
+std	aerial-square	B	14	12	14	12	8	60	cleaner roofs, lush trees, better shading
+std	aerial-xna	A	11	10	12	10	5	48	fields, airport, blurry ground
+std	aerial-xna	B	11	11	13	11	5	51	richer field stripes, better shading
+std	street-crystal	A	13	12	13	13	5	56	flowers pink, rocks, one person
+std	street-crystal	B	12	11	11	13	6	53	lowpoly rocks, sparse flowers, two people
+std	street-eighth	A	13	12	13	14	12	64	people bike bench, brick plaza
+std	street-eighth	B	13	13	13	14	11	64	smoother plaza tiles, fewer people
+std	street-museum	A	15	13	12	13	9	62	detailed block, cars, no people
+std	street-museum	B	15	13	12	14	13	67	same plus pedestrians in front
+std	street-neighborhood	A	14	13	14	14	7	62	flat grass, parked cars, no people
+std	street-neighborhood	B	14	14	15	15	9	67	richer grass, lighting, pedestrian
+std	street-residential-driveway	A	14	13	13	12	5	57	house dark, no people
+std	street-residential-driveway	B	15	14	13	12	8	62	blue house garage, person, details
+std	street-square	A	14	13	12	15	10	64	bookstore window, bus, cars
+std	street-square	B	14	12	12	14	8	60	flatter shelves, fewer vehicles
+std	street-storefront-row	A	15	14	12	14	12	67	storefront, pedestrian, truck, rain streaks
+std	street-storefront-row	B	15	14	12	14	12	67	similar, richer window displays
+stg	crystal	A	13	12	13	14	6	58	grass tufts, one person
+stg	crystal	B	13	13	14	14	6	60	pink flowers, bigger rocks, person
+stg	driveway	A	15	14	14	15	9	67	person, sun, grey garage house
+stg	driveway	B	15	14	14	16	9	68	blue house, shadows, person
+stg	eighth	A	13	12	13	15	10	63	flat plaza, person, bike
+stg	eighth	B	13	13	13	16	10	65	nicer tile, shadows, person
+stg	museum	A	15	13	12	15	11	66	pickup, person, cars
+stg	museum	B	15	13	12	15	11	66	near identical, slightly different building tree
+stg	neighborhood	A	14	14	14	16	8	66	bright, lawn, no sunshadows
+stg	neighborhood	B	14	14	15	16	9	68	shadows on lawn, pedestrian distant
+stg	square	A	14	13	13	16	8	64	bright, books clear, person
+stg	square	B	14	13	13	16	8	64	shelf books flatter, same scene
+stg	storefront-row	A	15	14	11	16	8	64	blue sky, person, pale sidewalk
+stg	storefront-row	B	15	14	11	16	8	64	window displays richer, same scene

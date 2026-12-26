@@ -1,0 +1,39 @@
+set	camera	image	geometry	materials	landscape	lighting	occupancy	total	note
+std	aerial-crystal	A	13	11	14	12	10	60	dense saturated trees, flat-looking campus
+std	aerial-crystal	B	13	11	13	12	10	59	more open terrain, sparse trees
+std	aerial-eighth	A	13	11	12	11	9	56	grey lot, big trees, dull ground
+std	aerial-eighth	B	14	12	13	12	10	61	more varied roofs, richer lots
+std	aerial-neighborhood	A	13	11	13	12	11	60	colorful houses, blobby trees
+std	aerial-neighborhood	B	14	12	14	12	11	63	varied roofs, denser forest backdrop
+std	aerial-square	A	14	12	12	12	11	61	dark blue roofs, tinted buildings
+std	aerial-square	B	14	13	14	13	11	65	neutral roofs, greener surroundings
+std	aerial-xna	A	13	11	14	12	9	59	fields and hangars, few features
+std	aerial-xna	B	13	12	15	12	9	61	better fields, pond and farmyard
+std	street-crystal	A	14	12	13	12	10	61	flowers, single pink-dress person
+std	street-crystal	B	14	12	12	12	10	60	grass clumps, flatter boulders
+std	street-eighth	A	14	12	11	13	13	63	pedestrians, flat paving, bland
+std	street-eighth	B	14	13	12	13	12	64	richer paving, warm brick shops
+std	street-museum	A	16	13	11	13	12	65	detailed Terry Block, one pedestrian
+std	street-museum	B	16	13	11	13	13	66	two pedestrians, same facade
+std	street-neighborhood	A	14	13	14	14	11	66	brown roofs, one pedestrian
+std	street-neighborhood	B	15	13	14	14	11	67	black roofs, painted houses
+std	street-residential-driveway	A	14	13	13	13	10	63	beige house, no person
+std	street-residential-driveway	B	15	13	13	14	11	66	blue house, person near door
+std	street-square	A	14	12	12	13	11	62	books window messy, beige car
+std	street-square	B	14	12	12	13	11	62	clearer shelves, similar scene
+std	street-storefront-row	A	14	13	11	13	12	63	pedestrian, books in windows
+std	street-storefront-row	B	14	13	11	13	12	63	green-jacket pedestrian, flat windows
+stg	crystal	A	14	12	13	12	11	62	pedestrian, spiky grass, no flowers
+stg	crystal	B	14	12	13	12	11	62	pink flowers, pedestrian on path
+stg	driveway	A	14	13	13	13	11	64	beige house, blue-shirt person
+stg	driveway	B	15	13	13	14	11	66	blue house, person
+stg	eighth	A	14	12	11	13	11	61	cooler garage row, person
+stg	eighth	B	14	13	12	13	11	63	warm brick garage row, person
+stg	museum	A	16	13	11	13	13	66	pickup, pedestrian, Terry Block
+stg	museum	B	16	13	11	13	13	66	pickup, pedestrian, slightly different tree
+stg	neighborhood	A	14	13	14	14	12	67	black roofs, cars
+stg	neighborhood	B	15	13	14	14	12	68	brown roofs, warm tone
+stg	square	A	14	12	12	13	12	63	pedestrian, books window messy
+stg	square	B	14	12	12	13	12	63	cleaner shelves, extra pedestrian
+stg	storefront-row	A	14	13	11	13	12	63	person far, teal building
+stg	storefront-row	B	14	13	11	13	12	63	clearer windows, person far

@@ -1,0 +1,39 @@
+set	camera	image	geometry	materials	landscape	lighting	occupancy	total	note
+std	aerial-crystal	A	11	11	12	11	3	48	steep sparse trees, dark roofs, open meadow
+std	aerial-crystal	B	11	12	15	12	3	53	dense forest canopy, richer landscape
+std	aerial-eighth	A	11	11	12	11	8	53	sparse trees, flat lawns, cars visible
+std	aerial-eighth	B	12	12	13	12	8	57	more trees, varied roofs, better texture
+std	aerial-neighborhood	A	12	11	13	11	8	55	dense houses, blobby trees, flat green
+std	aerial-neighborhood	B	12	12	15	12	8	59	denser forest horizon, richer ground
+std	aerial-square	A	12	11	11	11	10	55	downtown blocks, flat roofs, sparse trees
+std	aerial-square	B	13	12	14	12	10	61	more trees, better facades and roofs
+std	aerial-xna	A	11	11	14	12	5	53	farmland patches, airport, simple hedgerows
+std	aerial-xna	B	11	12	15	12	5	55	richer fields, hedgerows, softer terrain
+std	street-crystal	A	13	13	15	13	11	65	flowers, bridge, pedestrian, low-poly rocks
+std	street-crystal	B	13	12	13	12	10	60	plainer grass, flatter rocks, yellow pedestrian
+std	street-eighth	A	12	13	13	13	12	63	paving, bench, several pedestrians, cyclist
+std	street-eighth	B	13	14	13	14	12	66	better pavers, brick storefront, walkers
+std	street-museum	A	14	13	12	12	9	60	detailed Terry Block, one car, no people
+std	street-museum	B	14	13	12	11	12	62	two people added, greyer sky, same facade
+std	street-neighborhood	A	13	14	15	14	10	66	tidy street, houses, cars, little life
+std	street-neighborhood	B	13	14	14	14	10	65	darker roofs, good trees, similar scene
+std	street-residential-driveway	A	14	14	14	14	11	67	detailed houses, pedestrian, textured trees
+std	street-residential-driveway	B	13	14	14	14	11	66	plainer houses, pedestrian, similar quality
+std	street-square	A	13	13	12	13	11	62	books display, car, lamp, street traffic
+std	street-square	B	13	13	12	14	11	63	shelf display plainer, otherwise same
+std	street-storefront-row	A	14	14	12	14	12	66	storefronts, pickup, empty shelves, walker
+std	street-storefront-row	B	14	15	12	14	13	68	stocked windows, awning, pedestrian closer
+stg	crystal	A	13	13	15	13	9	63	lone man, rich flowers and rocks
+stg	crystal	B	13	12	13	12	9	59	flatter grass, simple rocks, walker
+stg	driveway	A	13	14	14	14	10	65	beige house, pedestrian, plain garage
+stg	driveway	B	14	14	14	14	10	66	blue gabled house, better facade, pedestrian
+stg	eighth	A	12	13	13	13	8	59	pavers, bench, one distant pedestrian
+stg	eighth	B	13	13	13	13	8	60	storefront row, pedestrian, lacks extras
+stg	museum	A	14	13	12	12	13	64	pickup and pedestrian add life
+stg	museum	B	14	13	12	12	13	64	same scene, slightly more contrast
+stg	neighborhood	A	13	14	14	14	10	65	houses, tiny pedestrian, plain texture
+stg	neighborhood	B	13	14	15	14	10	66	cozier houses, richer sky and trees
+stg	square	A	13	13	12	13	11	62	empty bookshelf, pedestrian, cars
+stg	square	B	13	14	12	14	11	64	stocked bookshelf, striped awning, pedestrian
+stg	storefront-row	A	14	14	12	14	11	65	pedestrian ahead, cars, empty shelves
+stg	storefront-row	B	14	15	12	14	11	66	stocked shelves, striped awnings, pedestrian

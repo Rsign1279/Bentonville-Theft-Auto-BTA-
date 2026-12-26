@@ -192,6 +192,27 @@ test('native ground rays match filtered Rapier heights through far and near LOD 
   assert.equal(filtered.mock.callCount(),afterEviction);
 });
 
+test('empty road probe cells skip the road cast without losing road hits at cell edges', async t => {
+  const manifest = await fixture(t, true);
+  const city = new ReplicaWorld(new Scene(), true);
+  const physics = await RemasterVehiclePhysics.boot({obstacles:[], includeFlatGround:false,
+    solidWorld:city.solidWorld, ...city.physicsOptions()});
+  t.after(() => { city.dispose(); physics.dispose(); });
+  await city.open(physics, manifest);
+  const {stream} = city;
+  const roads = stream.tiles.get('0_0').colliders.get('roads');
+  const direct = t.mock.method(roads, 'castRay');
+  assert.equal(stream.groundAt(50, 70, 60), 40);
+  assert.equal(direct.mock.callCount(), 0);
+  for (const [x, z, ceiling] of [[14.001, 67, 60], [15.999, 72, 60], [16.001, 72, 60],
+      [37.999, 80, 60], [38.001, 80, 60], [24, 67, 40.5]]) {
+    const hit = physics.queryWorld.castRay(new RAPIER.Ray({x,y:ceiling,z},{x:0,y:-1,z:0}),500,false,
+      undefined,undefined,undefined,undefined,stream.supportsGround);
+    assert.equal(stream.groundAt(x, z, ceiling), hit && ceiling - hit.timeOfImpact);
+  }
+  assert.equal(direct.mock.callCount(), 6);
+});
+
 test('streamed collision supports walkers and vehicle wheels, then leaves no stale walls after eviction', async t => {
   const manifest = await fixture(t);
   const world = new ReplicaWorld(new Scene());

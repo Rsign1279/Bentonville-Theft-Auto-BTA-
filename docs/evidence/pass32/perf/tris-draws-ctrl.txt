@@ -1,0 +1,6 @@
+main/stationary runs 16 tris 91047 - 91047 draws 86 >76000: 16
+main/walk runs 16 tris 80208 - 81377 draws 86 >76000: 16
+main/drive runs 16 tris 58838 - 58883 draws 49 >76000: 0
+cand/stationary runs 16 tris 91047 - 91047 draws 86 >76000: 16
+cand/walk runs 16 tris 80208 - 81377 draws 86 >76000: 16
+cand/drive runs 16 tris 58689 - 58883 draws 49 >76000: 0

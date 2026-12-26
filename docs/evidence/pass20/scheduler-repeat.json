@@ -1,0 +1,1094 @@
+{
+  "matched-1-baseline-first/after.trace.json.gz": [
+    {
+      "wallMs": 311.836,
+      "threadMs": 0.668,
+      "fromRouteStartMs": 2770.123,
+      "gpuPid": 565796,
+      "threadSamples": {
+        "available": true,
+        "matchedThreads": 20,
+        "threadsInFirstSample": 20,
+        "threadsInLastSample": 20,
+        "coverageMs": 257.61,
+        "trimAtStartMs": 39.64,
+        "trimAtEndMs": 14.59,
+        "sum": {
+          "cpuMs": 370.92,
+          "runnableWaitMs": 66.44
+        },
+        "mostActive": [
+          {
+            "thread": "chromium",
+            "tid": 565805,
+            "cpuMs": 234.067,
+            "runnableWaitMs": 19.217
+          },
+          {
+            "thread": "Thread<00>",
+            "tid": 565800,
+            "cpuMs": 32.995,
+            "runnableWaitMs": 9.497
+          },
+          {
+            "thread": "Thread<01>",
+            "tid": 565801,
+            "cpuMs": 10.001,
+            "runnableWaitMs": 29.238
+          },
+          {
+            "thread": "Thread<02>",
+            "tid": 565802,
+            "cpuMs": 31.805,
+            "runnableWaitMs": 2.43
+          },
+          {
+            "thread": "Thread<03>",
+            "tid": 565803,
+            "cpuMs": 32.447,
+            "runnableWaitMs": 1.007
+          },
+          {
+            "thread": "Thread<04>",
+            "tid": 565804,
+            "cpuMs": 28.839,
+            "runnableWaitMs": 3.762
+          },
+          {
+            "thread": "VizCompositorTh",
+            "tid": 565825,
+            "cpuMs": 0.77,
+            "runnableWaitMs": 1.285
+          },
+          {
+            "thread": "chromium",
+            "tid": 565796,
+            "cpuMs": 0.0,
+            "runnableWaitMs": 0.0
+          },
+          {
+            "thread": "HangWatcher",
+            "tid": 565798,
+            "cpuMs": 0.0,
+            "runnableWaitMs": 0.0
+          },
+          {
+            "thread": "ANGLE-GC",
+            "tid": 565806,
+            "cpuMs": 0.0,
+            "runnableWaitMs": 0.0
+          },
+          {
+            "thread": "PerfettoTrace",
+            "tid": 565819,
+            "cpuMs": 0.0,
+            "runnableWaitMs": 0.0
+          },
+          {
+            "thread": "ThreadPoolServi",
+            "tid": 565820,
+            "cpuMs": 0.0,
+            "runnableWaitMs": 0.0
+          }
+        ]
+      },
+      "pipeline": [
+        {
+          "id": -3331062318645392765,
+          "steps": [
+            {
+              "step": "STEP_DRAW_AND_SWAP",
+              "wallMs": 3.17,
+              "threadMs": 0.307,
+              "fromSwapStartMs": -3.88
+            },
+            {
+              "step": "STEP_SURFACE_AGGREGATION",
+              "wallMs": 0.103,
+              "threadMs": 0.04,
+              "fromSwapStartMs": -3.876
+            },
+            {
+              "step": "STEP_SEND_BUFFER_SWAP",
+              "wallMs": 0.033,
+              "threadMs": 0.029,
+              "fromSwapStartMs": -0.77
+            },
+            {
+              "step": "STEP_BUFFER_SWAP_POST_SUBMIT",
+              "wallMs": 311.783,
+              "threadMs": 0.617,
+              "fromSwapStartMs": 0.009
+            },
+            {
+              "step": "STEP_FINISH_BUFFER_SWAP",
+              "wallMs": 0.023,
+              "threadMs": 0.017,
+              "fromSwapStartMs": 311.766
+            },
+            {
+              "step": "STEP_SWAP_BUFFERS_ACK",
+              "wallMs": 0.15,
+              "threadMs": 0.14,
+              "fromSwapStartMs": 313.686
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "wallMs": 284.376,
+      "threadMs": 5.703,
+      "fromRouteStartMs": 3465.308,
+      "gpuPid": 565796,
+      "threadSamples": {
+        "available": true,
+        "matchedThreads": 20,
+        "threadsInFirstSample": 20,
+        "threadsInLastSample": 20,
+        "coverageMs": 179.04,
+        "trimAtStartMs": 74.1,
+        "trimAtEndMs": 31.24,
+        "sum": {
+          "cpuMs": 268.62,
+          "runnableWaitMs": 216.76
+        },
+        "mostActive": [
+          {
+            "thread": "Thread<04>",
+            "tid": 565804,
+            "cpuMs": 38.968,
+            "runnableWaitMs": 75.219
+          },
+          {
+            "thread": "chromium",
+            "tid": 565805,
+            "cpuMs": 70.738,
+            "runnableWaitMs": 32.42
+          },
+          {
+            "thread": "Thread<03>",
+            "tid": 565803,
+            "cpuMs": 40.197,
+            "runnableWaitMs": 45.483
+          },
+          {
+            "thread": "Thread<02>",
+            "tid": 565802,
+            "cpuMs": 37.599,
+            "runnableWaitMs": 30.411
+          },
+          {
+            "thread": "Thread<00>",
+            "tid": 565800,
+            "cpuMs": 44.062,
+            "runnableWaitMs": 17.639
+          },
+          {
+            "thread": "Thread<01>",
+            "tid": 565801,
+            "cpuMs": 35.245,
+            "runnableWaitMs": 14.247
+          },
+          {
+            "thread": "VizCompositorTh",
+            "tid": 565825,
+            "cpuMs": 0.456,
+            "runnableWaitMs": 1.098
+          },
+          {
+            "thread": "ThreadPoolForeg",
+            "tid": 565821,
+            "cpuMs": 0.549,
+            "runnableWaitMs": 0.0
+          },
+          {
+            "thread": "PerfettoTrace",
+            "tid": 565819,
+            "cpuMs": 0.437,
+            "runnableWaitMs": 0.072
+          },
+          {
+            "thread": "Chrome_ChildIOT",
+            "tid": 565824,
+            "cpuMs": 0.236,
+            "runnableWaitMs": 0.043
+          },
+          {
+            "thread": "chromium",
+            "tid": 565796,
+            "cpuMs": 0.047,
+            "runnableWaitMs": 0.127
+          },
+          {
+            "thread": "ThreadPoolServi",
+            "tid": 565820,
+            "cpuMs": 0.083,
+            "runnableWaitMs": 0.0
+          }
+        ]
+      },
+      "pipeline": [
+        {
+          "id": -3331062318645392708,
+          "steps": [
+            {
+              "step": "STEP_DRAW_AND_SWAP",
+              "wallMs": 1.246,
+              "threadMs": 1.225,
+              "fromSwapStartMs": -5.122
+            },
+            {
+              "step": "STEP_SURFACE_AGGREGATION",
+              "wallMs": 0.041,
+              "threadMs": 0.041,
+              "fromSwapStartMs": -5.117
+            },
+            {
+              "step": "STEP_SEND_BUFFER_SWAP",
+              "wallMs": 0.148,
+              "threadMs": 0.139,
+              "fromSwapStartMs": -4.062
+            },
+            {
+              "step": "STEP_BUFFER_SWAP_POST_SUBMIT",
+              "wallMs": 284.172,
+              "threadMs": 5.553,
+              "fromSwapStartMs": 0.008
+            },
+            {
+              "step": "STEP_FINISH_BUFFER_SWAP",
+              "wallMs": 0.104,
+              "threadMs": 0.043,
+              "fromSwapStartMs": 284.075
+            },
+            {
+              "step": "STEP_SWAP_BUFFERS_ACK",
+              "wallMs": 0.195,
+              "threadMs": 0.143,
+              "fromSwapStartMs": 284.234
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "wallMs": 229.322,
+      "threadMs": 0.909,
+      "fromRouteStartMs": 4411.512,
+      "gpuPid": 565796,
+      "threadSamples": {
+        "available": true,
+        "matchedThreads": 20,
+        "threadsInFirstSample": 20,
+        "threadsInLastSample": 20,
+        "coverageMs": 153.8,
+        "trimAtStartMs": 48.37,
+        "trimAtEndMs": 27.15,
+        "sum": {
+          "cpuMs": 218.85,
+          "runnableWaitMs": 31.05
+        },
+        "mostActive": [
+          {
+            "thread": "chromium",
+            "tid": 565805,
+            "cpuMs": 146.073,
+            "runnableWaitMs": 7.764
+          },
+          {
+            "thread": "Thread<00>",
+            "tid": 565800,
+            "cpuMs": 19.144,
+            "runnableWaitMs": 1.166
+          },
+          {
+            "thread": "Thread<03>",
+            "tid": 565803,
+            "cpuMs": 17.617,
+            "runnableWaitMs": 2.319
+          },
+          {
+            "thread": "Thread<02>",
+            "tid": 565802,
+            "cpuMs": 17.286,
+            "runnableWaitMs": 1.91
+          },
+          {
+            "thread": "Thread<01>",
+            "tid": 565801,
+            "cpuMs": 12.334,
+            "runnableWaitMs": 6.106
+          },
+          {
+            "thread": "Thread<04>",
+            "tid": 565804,
+            "cpuMs": 6.095,
+            "runnableWaitMs": 11.524
+          },
+          {
+            "thread": "VizCompositorTh",
+            "tid": 565825,
+            "cpuMs": 0.304,
+            "runnableWaitMs": 0.263
+          },
+          {
+            "thread": "chromium",
+            "tid": 565796,
+            "cpuMs": 0.0,
+            "runnableWaitMs": 0.0
+          },
+          {
+            "thread": "HangWatcher",
+            "tid": 565798,
+            "cpuMs": 0.0,
+            "runnableWaitMs": 0.0
+          },
+          {
+            "thread": "ANGLE-GC",
+            "tid": 565806,
+            "cpuMs": 0.0,
+            "runnableWaitMs": 0.0
+          },
+          {
+            "thread": "PerfettoTrace",
+            "tid": 565819,
+            "cpuMs": 0.0,
+            "runnableWaitMs": 0.0
+          },
+          {
+            "thread": "ThreadPoolServi",
+            "tid": 565820,
+            "cpuMs": 0.0,
+            "runnableWaitMs": 0.0
+          }
+        ]
+      },
+      "pipeline": [
+        {
+          "id": -3331062318645392612,
+          "steps": [
+            {
+              "step": "STEP_DRAW_AND_SWAP",
+              "wallMs": 0.356,
+              "threadMs": 0.311,
+              "fromSwapStartMs": -3.276
+            },
+            {
+              "step": "STEP_SURFACE_AGGREGATION",
+              "wallMs": 0.054,
+              "threadMs": 0.054,
+              "fromSwapStartMs": -3.269
+            },
+            {
+              "step": "STEP_SEND_BUFFER_SWAP",
+              "wallMs": 0.074,
+              "threadMs": 0.04,
+              "fromSwapStartMs": -3.019
+            },
+            {
+              "step": "STEP_BUFFER_SWAP_POST_SUBMIT",
+              "wallMs": 229.253,
+              "threadMs": 0.842,
+              "fromSwapStartMs": 0.007
+            },
+            {
+              "step": "STEP_FINISH_BUFFER_SWAP",
+              "wallMs": 0.029,
+              "threadMs": 0.023,
+              "fromSwapStartMs": 229.228
+            },
+            {
+              "step": "STEP_SWAP_BUFFERS_ACK",
+              "wallMs": 0.138,
+              "threadMs": 0.125,
+              "fromSwapStartMs": 229.346
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "wallMs": 196.546,
+      "threadMs": 0.69,
+      "fromRouteStartMs": 671.378,
+      "gpuPid": 565796,
+      "threadSamples": {
+        "available": true,
+        "matchedThreads": 20,
+        "threadsInFirstSample": 20,
+        "threadsInLastSample": 20,
+        "coverageMs": 154.99,
+        "trimAtStartMs": 39.91,
+        "trimAtEndMs": 1.64,
+        "sum": {
+          "cpuMs": 279.34,
+          "runnableWaitMs": 74.07
+        },
+        "mostActive": [
+          {
+            "thread": "chromium",
+            "tid": 565805,
+            "cpuMs": 131.339,
+            "runnableWaitMs": 2.745
+          },
+          {
+            "thread": "Thread<03>",
+            "tid": 565803,
+            "cpuMs": 35.845,
+            "runnableWaitMs": 9.677
+          },
+          {
+            "thread": "Thread<02>",
+            "tid": 565802,
+            "cpuMs": 16.851,
+            "runnableWaitMs": 28.435
+          },
+          {
+            "thread": "Thread<01>",
+            "tid": 565801,
+            "cpuMs": 42.983,
+            "runnableWaitMs": 1.339
+          },
+          {
+            "thread": "Thread<00>",
+            "tid": 565800,
+            "cpuMs": 22.634,
+            "runnableWaitMs": 19.895
+          },
+          {
+            "thread": "Thread<04>",
+            "tid": 565804,
+            "cpuMs": 29.36,
+            "runnableWaitMs": 11.983
+          },
+          {
+            "thread": "VizCompositorTh",
+            "tid": 565825,
+            "cpuMs": 0.319,
+            "runnableWaitMs": 0.0
+          },
+          {
+            "thread": "chromium",
+            "tid": 565796,
+            "cpuMs": 0.011,
+            "runnableWaitMs": 0.0
+          },
+          {
+            "thread": "HangWatcher",
+            "tid": 565798,
+            "cpuMs": 0.0,
+            "runnableWaitMs": 0.0
+          },
+          {
+            "thread": "ANGLE-GC",
+            "tid": 565806,
+            "cpuMs": 0.0,
+            "runnableWaitMs": 0.0
+          },
+          {
+            "thread": "PerfettoTrace",
+            "tid": 565819,
+            "cpuMs": 0.0,
+            "runnableWaitMs": 0.0
+          },
+          {
+            "thread": "ThreadPoolServi",
+            "tid": 565820,
+            "cpuMs": 0.0,
+            "runnableWaitMs": 0.0
+          }
+        ]
+      },
+      "pipeline": [
+        {
+          "id": -3331062318645394048,
+          "steps": [
+            {
+              "step": "STEP_DRAW_AND_SWAP",
+              "wallMs": 0.305,
+              "threadMs": 0.288,
+              "fromSwapStartMs": -4.31
+            },
+            {
+              "step": "STEP_SURFACE_AGGREGATION",
+              "wallMs": 0.051,
+              "threadMs": 0.05,
+              "fromSwapStartMs": -4.304
+            },
+            {
+              "step": "STEP_SEND_BUFFER_SWAP",
+              "wallMs": 0.031,
+              "threadMs": 0.024,
+              "fromSwapStartMs": -4.064
+            },
+            {
+              "step": "STEP_BUFFER_SWAP_POST_SUBMIT",
+              "wallMs": 196.506,
+              "threadMs": 0.651,
+              "fromSwapStartMs": 0.011
+            },
+            {
+              "step": "STEP_FINISH_BUFFER_SWAP",
+              "wallMs": 0.034,
+              "threadMs": 0.029,
+              "fromSwapStartMs": 196.481
+            },
+            {
+              "step": "STEP_SWAP_BUFFERS_ACK",
+              "wallMs": 0.155,
+              "threadMs": 0.142,
+              "fromSwapStartMs": 196.551
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "matched-1-baseline-first/before.trace.json.gz": [
+    {
+      "wallMs": 237.106,
+      "threadMs": 1.267,
+      "fromRouteStartMs": 99.279,
+      "gpuPid": 565510,
+      "threadSamples": {
+        "available": true,
+        "matchedThreads": 21,
+        "threadsInFirstSample": 21,
+        "threadsInLastSample": 21,
+        "coverageMs": 164.35,
+        "trimAtStartMs": 45.8,
+        "trimAtEndMs": 26.95,
+        "sum": {
+          "cpuMs": 399.42,
+          "runnableWaitMs": 143.3
+        },
+        "mostActive": [
+          {
+            "thread": "Thread<00>",
+            "tid": 565514,
+            "cpuMs": 81.948,
+            "runnableWaitMs": 37.184
+          },
+          {
+            "thread": "Thread<03>",
+            "tid": 565517,
+            "cpuMs": 74.624,
+            "runnableWaitMs": 28.765
+          },
+          {
+            "thread": "Thread<02>",
+            "tid": 565516,
+            "cpuMs": 52.726,
+            "runnableWaitMs": 39.547
+          },
+          {
+            "thread": "Thread<04>",
+            "tid": 565518,
+            "cpuMs": 78.591,
+            "runnableWaitMs": 12.248
+          },
+          {
+            "thread": "Thread<01>",
+            "tid": 565515,
+            "cpuMs": 69.738,
+            "runnableWaitMs": 16.592
+          },
+          {
+            "thread": "chromium",
+            "tid": 565519,
+            "cpuMs": 41.067,
+            "runnableWaitMs": 7.638
+          },
+          {
+            "thread": "VizCompositorTh",
+            "tid": 565543,
+            "cpuMs": 0.373,
+            "runnableWaitMs": 0.806
+          },
+          {
+            "thread": "chromium",
+            "tid": 565510,
+            "cpuMs": 0.026,
+            "runnableWaitMs": 0.372
+          },
+          {
+            "thread": "Chrome_ChildIOT",
+            "tid": 565542,
+            "cpuMs": 0.154,
+            "runnableWaitMs": 0.146
+          },
+          {
+            "thread": "PerfettoTrace",
+            "tid": 565537,
+            "cpuMs": 0.172,
+            "runnableWaitMs": 0.002
+          },
+          {
+            "thread": "ThreadPoolForeg",
+            "tid": 565636,
+            "cpuMs": 0.0,
+            "runnableWaitMs": 0.0
+          },
+          {
+            "thread": "HangWatcher",
+            "tid": 565512,
+            "cpuMs": 0.0,
+            "runnableWaitMs": 0.0
+          }
+        ]
+      },
+      "pipeline": [
+        {
+          "id": -3327722146461907228,
+          "steps": [
+            {
+              "step": "STEP_DRAW_AND_SWAP",
+              "wallMs": 0.676,
+              "threadMs": 0.547,
+              "fromSwapStartMs": -30.046
+            },
+            {
+              "step": "STEP_SURFACE_AGGREGATION",
+              "wallMs": 0.045,
+              "threadMs": 0.044,
+              "fromSwapStartMs": -30.039
+            },
+            {
+              "step": "STEP_SEND_BUFFER_SWAP",
+              "wallMs": 0.077,
+              "threadMs": 0.07,
+              "fromSwapStartMs": -29.54
+            },
+            {
+              "step": "STEP_BUFFER_SWAP_POST_SUBMIT",
+              "wallMs": 237.068,
+              "threadMs": 1.231,
+              "fromSwapStartMs": 0.008
+            },
+            {
+              "step": "STEP_FINISH_BUFFER_SWAP",
+              "wallMs": 0.04,
+              "threadMs": 0.034,
+              "fromSwapStartMs": 237.033
+            },
+            {
+              "step": "STEP_SWAP_BUFFERS_ACK",
+              "wallMs": 0.104,
+              "threadMs": 0.095,
+              "fromSwapStartMs": 237.106
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "wallMs": 181.039,
+      "threadMs": 0.694,
+      "fromRouteStartMs": 2161.561,
+      "gpuPid": 565510,
+      "threadSamples": {
+        "available": true,
+        "matchedThreads": 21,
+        "threadsInFirstSample": 21,
+        "threadsInLastSample": 21,
+        "coverageMs": 132.85,
+        "trimAtStartMs": 39.04,
+        "trimAtEndMs": 9.15,
+        "sum": {
+          "cpuMs": 371.28,
+          "runnableWaitMs": 109.37
+        },
+        "mostActive": [
+          {
+            "thread": "Thread<03>",
+            "tid": 565517,
+            "cpuMs": 74.558,
+            "runnableWaitMs": 29.909
+          },
+          {
+            "thread": "Thread<04>",
+            "tid": 565518,
+            "cpuMs": 87.759,
+            "runnableWaitMs": 5.503
+          },
+          {
+            "thread": "Thread<00>",
+            "tid": 565514,
+            "cpuMs": 84.078,
+            "runnableWaitMs": 1.933
+          },
+          {
+            "thread": "Thread<02>",
+            "tid": 565516,
+            "cpuMs": 63.226,
+            "runnableWaitMs": 19.54
+          },
+          {
+            "thread": "Thread<01>",
+            "tid": 565515,
+            "cpuMs": 50.838,
+            "runnableWaitMs": 30.762
+          },
+          {
+            "thread": "chromium",
+            "tid": 565519,
+            "cpuMs": 10.036,
+            "runnableWaitMs": 20.688
+          },
+          {
+            "thread": "VizCompositorTh",
+            "tid": 565543,
+            "cpuMs": 0.763,
+            "runnableWaitMs": 0.366
+          },
+          {
+            "thread": "chromium",
+            "tid": 565510,
+            "cpuMs": 0.023,
+            "runnableWaitMs": 0.672
+          },
+          {
+            "thread": "ThreadPoolForeg",
+            "tid": 565636,
+            "cpuMs": 0.0,
+            "runnableWaitMs": 0.0
+          },
+          {
+            "thread": "HangWatcher",
+            "tid": 565512,
+            "cpuMs": 0.0,
+            "runnableWaitMs": 0.0
+          },
+          {
+            "thread": "ANGLE-GC",
+            "tid": 565520,
+            "cpuMs": 0.0,
+            "runnableWaitMs": 0.0
+          },
+          {
+            "thread": "ThreadPoolForeg",
+            "tid": 565647,
+            "cpuMs": 0.0,
+            "runnableWaitMs": 0.0
+          }
+        ]
+      },
+      "pipeline": [
+        {
+          "id": -3327722146461906554,
+          "steps": [
+            {
+              "step": "STEP_DRAW_AND_SWAP",
+              "wallMs": 6.863,
+              "threadMs": 0.666,
+              "fromSwapStartMs": -9.115
+            },
+            {
+              "step": "STEP_SURFACE_AGGREGATION",
+              "wallMs": 0.295,
+              "threadMs": 0.257,
+              "fromSwapStartMs": -9.11
+            },
+            {
+              "step": "STEP_SEND_BUFFER_SWAP",
+              "wallMs": 0.067,
+              "threadMs": 0.061,
+              "fromSwapStartMs": -2.371
+            },
+            {
+              "step": "STEP_BUFFER_SWAP_POST_SUBMIT",
+              "wallMs": 180.997,
+              "threadMs": 0.654,
+              "fromSwapStartMs": 0.008
+            },
+            {
+              "step": "STEP_FINISH_BUFFER_SWAP",
+              "wallMs": 0.046,
+              "threadMs": 0.038,
+              "fromSwapStartMs": 180.957
+            },
+            {
+              "step": "STEP_SWAP_BUFFERS_ACK",
+              "wallMs": 0.25,
+              "threadMs": 0.234,
+              "fromSwapStartMs": 181.123
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "wallMs": 144.152,
+      "threadMs": 0.985,
+      "fromRouteStartMs": 1159.166,
+      "gpuPid": 565510,
+      "threadSamples": {
+        "available": true,
+        "matchedThreads": 21,
+        "threadsInFirstSample": 21,
+        "threadsInLastSample": 21,
+        "coverageMs": 112.05,
+        "trimAtStartMs": 31.61,
+        "trimAtEndMs": 0.49,
+        "sum": {
+          "cpuMs": 267.51,
+          "runnableWaitMs": 114.44
+        },
+        "mostActive": [
+          {
+            "thread": "Thread<02>",
+            "tid": 565516,
+            "cpuMs": 44.534,
+            "runnableWaitMs": 40.041
+          },
+          {
+            "thread": "Thread<04>",
+            "tid": 565518,
+            "cpuMs": 48.368,
+            "runnableWaitMs": 20.814
+          },
+          {
+            "thread": "Thread<01>",
+            "tid": 565515,
+            "cpuMs": 38.746,
+            "runnableWaitMs": 24.205
+          },
+          {
+            "thread": "Thread<00>",
+            "tid": 565514,
+            "cpuMs": 56.971,
+            "runnableWaitMs": 2.35
+          },
+          {
+            "thread": "Thread<03>",
+            "tid": 565517,
+            "cpuMs": 42.214,
+            "runnableWaitMs": 9.7
+          },
+          {
+            "thread": "chromium",
+            "tid": 565519,
+            "cpuMs": 35.448,
+            "runnableWaitMs": 12.433
+          },
+          {
+            "thread": "chromium",
+            "tid": 565510,
+            "cpuMs": 0.037,
+            "runnableWaitMs": 4.486
+          },
+          {
+            "thread": "VizCompositorTh",
+            "tid": 565543,
+            "cpuMs": 1.196,
+            "runnableWaitMs": 0.411
+          },
+          {
+            "thread": "ThreadPoolForeg",
+            "tid": 565636,
+            "cpuMs": 0.0,
+            "runnableWaitMs": 0.0
+          },
+          {
+            "thread": "HangWatcher",
+            "tid": 565512,
+            "cpuMs": 0.0,
+            "runnableWaitMs": 0.0
+          },
+          {
+            "thread": "ANGLE-GC",
+            "tid": 565520,
+            "cpuMs": 0.0,
+            "runnableWaitMs": 0.0
+          },
+          {
+            "thread": "ThreadPoolForeg",
+            "tid": 565647,
+            "cpuMs": 0.0,
+            "runnableWaitMs": 0.0
+          }
+        ]
+      },
+      "pipeline": [
+        {
+          "id": -3327722146461907409,
+          "steps": [
+            {
+              "step": "STEP_DRAW_AND_SWAP",
+              "wallMs": 0.528,
+              "threadMs": 0.509,
+              "fromSwapStartMs": -7.547
+            },
+            {
+              "step": "STEP_SURFACE_AGGREGATION",
+              "wallMs": 0.064,
+              "threadMs": 0.064,
+              "fromSwapStartMs": -7.539
+            },
+            {
+              "step": "STEP_SEND_BUFFER_SWAP",
+              "wallMs": 0.047,
+              "threadMs": 0.038,
+              "fromSwapStartMs": -7.106
+            },
+            {
+              "step": "STEP_BUFFER_SWAP_POST_SUBMIT",
+              "wallMs": 144.085,
+              "threadMs": 0.92,
+              "fromSwapStartMs": 0.011
+            },
+            {
+              "step": "STEP_FINISH_BUFFER_SWAP",
+              "wallMs": 0.027,
+              "threadMs": 0.023,
+              "fromSwapStartMs": 144.066
+            },
+            {
+              "step": "STEP_SWAP_BUFFERS_ACK",
+              "wallMs": 0.131,
+              "threadMs": 0.117,
+              "fromSwapStartMs": 144.126
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "wallMs": 137.829,
+      "threadMs": 2.284,
+      "fromRouteStartMs": 906.358,
+      "gpuPid": 565510,
+      "threadSamples": {
+        "available": true,
+        "matchedThreads": 21,
+        "threadsInFirstSample": 21,
+        "threadsInLastSample": 21,
+        "coverageMs": 111.34,
+        "trimAtStartMs": 12.21,
+        "trimAtEndMs": 14.27,
+        "sum": {
+          "cpuMs": 317.51,
+          "runnableWaitMs": 217.33
+        },
+        "mostActive": [
+          {
+            "thread": "Thread<02>",
+            "tid": 565516,
+            "cpuMs": 64.927,
+            "runnableWaitMs": 40.928
+          },
+          {
+            "thread": "Thread<00>",
+            "tid": 565514,
+            "cpuMs": 42.1,
+            "runnableWaitMs": 61.77
+          },
+          {
+            "thread": "Thread<03>",
+            "tid": 565517,
+            "cpuMs": 77.37,
+            "runnableWaitMs": 24.648
+          },
+          {
+            "thread": "Thread<01>",
+            "tid": 565515,
+            "cpuMs": 42.355,
+            "runnableWaitMs": 52.427
+          },
+          {
+            "thread": "Thread<04>",
+            "tid": 565518,
+            "cpuMs": 66.51,
+            "runnableWaitMs": 19.211
+          },
+          {
+            "thread": "chromium",
+            "tid": 565519,
+            "cpuMs": 23.671,
+            "runnableWaitMs": 17.771
+          },
+          {
+            "thread": "Chrome_ChildIOT",
+            "tid": 565542,
+            "cpuMs": 0.266,
+            "runnableWaitMs": 0.333
+          },
+          {
+            "thread": "VizCompositorTh",
+            "tid": 565543,
+            "cpuMs": 0.298,
+            "runnableWaitMs": 0.183
+          },
+          {
+            "thread": "chromium",
+            "tid": 565510,
+            "cpuMs": 0.012,
+            "runnableWaitMs": 0.055
+          },
+          {
+            "thread": "ThreadPoolForeg",
+            "tid": 565636,
+            "cpuMs": 0.0,
+            "runnableWaitMs": 0.0
+          },
+          {
+            "thread": "HangWatcher",
+            "tid": 565512,
+            "cpuMs": 0.0,
+            "runnableWaitMs": 0.0
+          },
+          {
+            "thread": "ANGLE-GC",
+            "tid": 565520,
+            "cpuMs": 0.0,
+            "runnableWaitMs": 0.0
+          }
+        ]
+      },
+      "pipeline": [
+        {
+          "id": -3327722146461907394,
+          "steps": [
+            {
+              "step": "STEP_DRAW_AND_SWAP",
+              "wallMs": 0.916,
+              "threadMs": 0.87,
+              "fromSwapStartMs": -4.752
+            },
+            {
+              "step": "STEP_SURFACE_AGGREGATION",
+              "wallMs": 0.049,
+              "threadMs": 0.049,
+              "fromSwapStartMs": -4.745
+            },
+            {
+              "step": "STEP_SEND_BUFFER_SWAP",
+              "wallMs": 0.039,
+              "threadMs": 0.033,
+              "fromSwapStartMs": -3.972
+            },
+            {
+              "step": "STEP_BUFFER_SWAP_POST_SUBMIT",
+              "wallMs": 137.787,
+              "threadMs": 2.244,
+              "fromSwapStartMs": 0.01
+            },
+            {
+              "step": "STEP_FINISH_BUFFER_SWAP",
+              "wallMs": 0.033,
+              "threadMs": 0.028,
+              "fromSwapStartMs": 137.761
+            },
+            {
+              "step": "STEP_SWAP_BUFFERS_ACK",
+              "wallMs": 0.123,
+              "threadMs": 0.112,
+              "fromSwapStartMs": 137.84
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

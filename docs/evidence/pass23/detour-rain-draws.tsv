@@ -1,0 +1,5 @@
+runtime	attempt	exit_status	baseline_draws	festival_draws	baseline_triangles	festival_triangles
+4bf9b6c	1	1	46	47	22302	24636
+4bf9b6c	2	1	45	47	22230	24326
+4bf9b6c	3	0	47	47	22666	24460
+212a4a0	1	0	47	44	22892	24002

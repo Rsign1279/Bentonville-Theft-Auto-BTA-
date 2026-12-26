@@ -12,6 +12,7 @@
 // more (a fast stride, a long gap between poses) is drawn in to the leg's reach instead of
 // leaving the foot short of it.
 import * as T from 'three';
+import type {PedestrianPavement} from '../core/realismHooks';
 import type {BoneMap} from './pose';
 
 /** A pin is let go when the clip's foot has moved this far from it (a turn on the spot, a shove). */
@@ -27,6 +28,7 @@ const u=new T.Vector3(),side=new T.Vector3(),bend=new T.Vector3(),from=new T.Vec
 const thighWorld=new T.Quaternion(),calfWorld=new T.Quaternion(),footWorld=new T.Quaternion(),turn=new T.Quaternion(),q=new T.Quaternion();
 
 type Pin={pinned:boolean;released:boolean;x:number;z:number;lastX:number;lastZ:number;hold:number};
+const verticalPin:Pin={pinned:false,released:false,x:0,z:0,lastX:NaN,lastZ:NaN,hold:0};
 
 /** Contact share (0..1) at a cycle phase from a clip's per-key contact string ('1' on the ground). */
 export function contactAt(keys:string|undefined,phase:number){
@@ -54,7 +56,8 @@ export class FootLock {
    * longer span the ball's speed is an average that still includes the end of the swing, so the
    * settle test allows twice the speed from two frames on.
    */
-  apply(group:T.Object3D,bones:BoneMap,dt:number,speed:number,left:number,right:number,frames=1){
+  apply(group:T.Object3D,bones:BoneMap,dt:number,speed:number,left:number,right:number,frames=1,
+    pavement?:PedestrianPavement,soleHeight=0){
     const settle=Math.max(1,Math.min(2,frames));
     for(let i=0;i<2;i++){
       const s=i===0?'l':'r',pin=this.pins[i],weight=i===0?left:right;
@@ -66,12 +69,14 @@ export class FootLock {
       if(weight<.5){pin.pinned=pin.released=false;continue}
       if(pin.released)continue;
       if(!pin.pinned){
-        if(!(groundSpeed<(settleSpeed[0]+settleSpeed[1]*speed)*settle))continue;
-        pin.pinned=true;pin.x=ball.x;pin.z=ball.z;continue;
+        const settled=groundSpeed<(settleSpeed[0]+settleSpeed[1]*speed)*settle;
+        if(settled){pin.pinned=true;pin.x=ball.x;pin.z=ball.z;}
+        if(pavement)this.level(group,thigh,calf,foot,pavement,soleHeight,Math.min(1,(weight-.5)*5));
+        continue;
       }
       // Eases in and out over the contact keys at either end of the stance.
       pin.hold=Math.min(1,(weight-.5)*5);
-      this.bend(group,thigh,calf,foot,pin);
+      this.bend(group,thigh,calf,foot,pin,true,pavement,soleHeight);
     }
   }
 
@@ -79,32 +84,51 @@ export class FootLock {
    * Between posed frames (bones still in the last pose, the group moved on): bends the legs of
    * pinned feet back onto their pins. Reads no contacts and pins nothing new.
    */
-  hold(group:T.Object3D,bones:BoneMap){
+  hold(group:T.Object3D,bones:BoneMap,pavement?:PedestrianPavement,soleHeight=0){
     for(let i=0;i<2;i++){
       const s=i===0?'l':'r',pin=this.pins[i];
       if(!pin.pinned)continue;
       const thigh=bones[`thigh_${s}`],calf=bones[`calf_${s}`],foot=bones[`foot_${s}`],toe=bones[`ball_${s}`];
       if(!thigh||!calf||!foot||!toe)return;
       ball.setFromMatrixPosition(toe.matrixWorld);
-      this.bend(group,thigh,calf,foot,pin,false);
+      this.bend(group,thigh,calf,foot,pin,false,pavement,soleHeight);
     }
   }
 
+  /** Supports the feet of a standing visitor independently where paving is sloped. */
+  stand(group:T.Object3D,bones:BoneMap,pavement:PedestrianPavement,soleHeight:number,amount:number){
+    for(const side of ['l','r'] as const){
+      const thigh=bones[`thigh_${side}`],calf=bones[`calf_${side}`],foot=bones[`foot_${side}`],toe=bones[`ball_${side}`];
+      if(!thigh||!calf||!foot||!toe)continue;
+      ball.setFromMatrixPosition(toe.matrixWorld);
+      this.level(group,thigh,calf,foot,pavement,soleHeight,amount);
+    }
+  }
+
+  private level(group:T.Object3D,thigh:T.Bone,calf:T.Bone,foot:T.Bone,
+    pavement:PedestrianPavement,soleHeight:number,amount:number){
+    verticalPin.x=ball.x;verticalPin.z=ball.z;verticalPin.hold=amount;
+    this.bend(group,thigh,calf,foot,verticalPin,false,pavement,soleHeight);
+  }
+
   /** Two-bone IK of one leg onto its pin (ball = the clip's ball of that foot, world). */
-  private bend(group:T.Object3D,thigh:T.Bone,calf:T.Bone,foot:T.Bone,pin:Pin,posed=true){
+  private bend(group:T.Object3D,thigh:T.Bone,calf:T.Bone,foot:T.Bone,pin:Pin,posed:boolean,
+    pavement:PedestrianPavement|undefined,soleHeight:number){
     const dx=pin.x-ball.x,dz=pin.z-ball.z;
     // Let go for the rest of this contact rather than re-pinning mid-stance. Between poses the clip
     // foot is carried along with the body, so only a posed frame judges the offset.
     if(posed&&dx*dx+dz*dz>maxPinOffset*maxPinOffset){pin.pinned=false;pin.released=true;return}
-    if(dx*dx+dz*dz<1e-8)return;
     const hold=pin.hold;
+    const surface=pavement?.(pin.x,pin.z,group.position.y);
+    const dy=surface===undefined?0:surface+soleHeight-ball.y;
+    if(dx*dx+dy*dy+dz*dz<1e-8)return;
     // World matrices are current here (the rig updates them before the lock), so read them
     // directly rather than walking the parent chain for every joint (round seven: half the
     // cost of the lock).
     ankle.setFromMatrixPosition(foot.matrixWorld);
     knee.setFromMatrixPosition(calf.matrixWorld);
     hip.setFromMatrixPosition(thigh.matrixWorld);
-    target.set(ankle.x+dx*hold,ankle.y,ankle.z+dz*hold);
+    target.set(ankle.x+dx*hold,ankle.y+dy*hold,ankle.z+dz*hold);
     // Keep the pin within the leg's reach: drawn in towards the hip, it creeps with the body
     // rather than the foot stopping short of it.
     const upper=hip.distanceTo(knee),lower=knee.distanceTo(ankle),reach=(upper+lower)*.999;

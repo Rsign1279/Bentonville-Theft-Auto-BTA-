@@ -1,0 +1,26 @@
+test-online	0	2
+package	0	1
+parity-a	0	18
+parity-b	1	173
+parity-s	0	10
+theft	0	75
+baked-artwork	0	57
+spawn	1	129
+detour-opening	0	44
+detour-solo	0	48
+default	0	31
+interiors	0	25
+parked-input	0	7
+water	0	12
+street-input	0	5
+realism-play	0	34
+replica-online	0	20
+replica-lobby-ui	0	44
+ambient	0	18
+coop	0	22
+parity-b-rerun1	0	-
+spawn-rerun1	1	-
+spawn-vs-main-preview	1	-
+spawn-vs-pass23-preview	1	(all 57 cases passed; process then died on an online-lobby port clash, 4661 in use)
+spawn-rerun2	0	-
+spawn-rerun3	0	-

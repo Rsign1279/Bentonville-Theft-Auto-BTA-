@@ -1,0 +1,39 @@
+set	camera	image	geometry	materials	landscape	lighting	occupancy	total	note
+std	aerial-crystal	A	11	10	12	10	6	49	dense dark tree canopy, no ground detail
+std	aerial-crystal	B	11	10	12	11	5	49	open meadow, sparse trees, bland
+std	aerial-eighth	A	11	10	11	11	7	50	white roofs, patchy ground, sparse cars
+std	aerial-eighth	B	12	11	12	11	7	53	richer trees, better roofs, lawns
+std	aerial-neighborhood	A	12	11	12	11	7	53	dense houses, flat blobby trees
+std	aerial-neighborhood	B	12	11	13	11	7	54	more varied trees, cleaner roofs
+std	aerial-square	A	12	11	11	11	8	53	dense downtown, faceted roofs, cars
+std	aerial-square	B	13	12	13	11	8	57	brick facades better, trees fuller
+std	aerial-xna	A	11	10	12	11	6	50	field patchwork, airport simple, blurry
+std	aerial-xna	B	11	10	13	11	6	51	better grass, airfield edges softer
+std	street-crystal	A	13	12	14	12	9	60	garden path, rocks, pedestrians
+std	street-crystal	B	12	11	12	11	8	54	low-poly rocks, flat grass
+std	street-eighth	A	11	10	12	13	10	56	blocky pavers, pedestrians, bike
+std	street-eighth	B	12	12	12	13	9	58	smoother paver texture, fewer people
+std	street-museum	A	14	13	12	13	8	60	good facade, few people
+std	street-museum	B	14	13	12	13	12	64	pedestrians added, same facade
+std	street-neighborhood	A	13	13	14	14	8	62	nice street, few people
+std	street-neighborhood	B	13	13	14	14	9	63	pedestrian near van
+std	street-residential-driveway	A	14	13	12	13	7	59	house brick good, one pedestrian
+std	street-residential-driveway	B	15	13	12	13	8	61	blue house, richer details, person
+std	street-square	A	12	12	10	13	7	54	empty shelf outlines, bare sidewalk
+std	street-square	B	12	13	10	13	7	55	books in window, richer shop
+std	street-storefront-row	A	13	13	10	13	10	59	pedestrian back view, dull windows
+std	street-storefront-row	B	13	14	10	13	10	60	shop interiors visible, pedestrian
+stg	crystal	A	13	12	14	12	8	59	smooth rocks, flowers, one person
+stg	crystal	B	12	11	12	11	8	54	low-poly rocks, grass tufts
+stg	driveway	A	14	13	12	13	8	60	plain house, person
+stg	driveway	B	15	13	12	14	8	62	blue house, better shadows
+stg	eighth	A	11	10	12	13	9	55	blocky pavers, one person
+stg	eighth	B	11	10	12	13	9	55	similar, vehicles in road
+stg	museum	A	14	13	12	13	12	64	truck and pedestrian, good facade
+stg	museum	B	14	14	12	13	12	65	interior shop glass, truck, person
+stg	neighborhood	A	13	13	14	14	8	62	nice street, few people
+stg	neighborhood	B	13	13	14	14	8	62	darker trees, distant person
+stg	square	A	12	12	10	13	9	56	empty shelf outlines, one person
+stg	square	B	12	13	10	13	9	57	books in window, person
+stg	storefront-row	A	13	13	10	13	10	59	person walking, dull windows
+stg	storefront-row	B	13	14	10	13	10	60	shop interiors visible, person

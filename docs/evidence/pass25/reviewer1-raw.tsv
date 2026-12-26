@@ -1,0 +1,39 @@
+set	camera	image	geometry	materials	landscape	lighting	occupancy	total	note
+std	aerial-crystal	A	15	12	15	13	5	60	dense trees, flat roofs, no street life
+std	aerial-crystal	B	15	12	14	13	5	59	open meadow, paths, sparse trees
+std	aerial-eighth	A	13	11	13	13	8	58	empty lots, bland grass
+std	aerial-eighth	B	13	11	14	13	9	60	more trees, richer lots
+std	aerial-neighborhood	A	14	12	14	13	8	61	uniform houses, sparse trees
+std	aerial-neighborhood	B	15	12	15	13	8	63	denser trees, varied roofs
+std	aerial-square	A	14	12	12	13	9	60	flat dark roofs, bare areas
+std	aerial-square	B	15	13	13	13	9	63	better facades, greener
+std	aerial-xna	A	12	11	15	14	6	58	fields, airport, few props
+std	aerial-xna	B	12	11	15	14	7	59	fields, more planes and barns
+std	street-crystal	A	14	14	16	15	9	68	rich plants, textured rocks, one person
+std	street-crystal	B	13	12	13	14	9	61	low-poly rocks, simple grass
+std	street-eighth	A	13	13	15	15	10	66	pavers ok, storefront bland
+std	street-eighth	B	13	12	15	15	10	65	blocky pavers, bland shopfronts
+std	street-museum	A	15	14	13	14	10	66	good facade, few people
+std	street-museum	B	15	14	13	14	13	69	pedestrians added, decent facade
+std	street-neighborhood	A	15	14	17	16	11	73	nice street, trees, grass
+std	street-neighborhood	B	15	14	17	16	12	74	richer foliage, cyclist, cars
+std	street-residential-driveway	A	15	14	15	15	8	67	plain beige house, no people
+std	street-residential-driveway	B	16	14	15	15	11	71	blue house, pedestrian, better
+std	street-square	A	14	13	15	15	9	66	flat shop windows, empty books
+std	street-square	B	14	14	15	15	9	67	filled bookshelves, better interiors
+std	street-storefront-row	A	15	14	13	15	12	69	pedestrian, empty windows
+std	street-storefront-row	B	15	14	13	15	12	69	stocked windows, character close
+stg	crystal	A	14	14	16	15	9	68	textured rocks, flowers, one person
+stg	crystal	B	13	12	13	14	9	61	low-poly rocks, thin plants
+stg	driveway	A	15	14	15	15	9	68	plain house, person
+stg	driveway	B	16	14	15	15	9	69	blue house, person
+stg	eighth	A	13	13	15	15	10	66	smooth pavers, person
+stg	eighth	B	13	12	15	15	10	65	blocky pavers, bland shops
+stg	museum	A	15	14	13	14	13	69	person, truck, cars
+stg	museum	B	15	14	13	14	13	69	similar, fuller tree
+stg	neighborhood	A	15	14	17	16	11	73	pleasant street, trees, lush
+stg	neighborhood	B	15	14	17	16	10	72	similar, simpler trees
+stg	square	A	14	13	15	15	10	67	flat empty bookshelves
+stg	square	B	14	14	15	15	10	68	stocked bookshelves, person
+stg	storefront-row	A	15	14	13	15	11	68	empty windows, distant person
+stg	storefront-row	B	15	14	13	15	11	68	stocked windows, person

@@ -1,0 +1,30 @@
+✔ the fallback URL forces the original map and drops invite codes (0.352562ms)
+✔ the staged manifest, when present, passes the runtime verification (1.438625ms)
+✔ understory repeats exactly, covers the regional quadrants, and respects map and route clearance (111.414356ms)
+✔ regional trees retain the existing trunk position and share software foliage shapes (0.599759ms)
+✔ roadside geometry stays outside the lane and sidewalk and inside its usable segment (3.779056ms)
+✔ roadside detail honors lot and nearby-road vetoes and skips short edges (0.262834ms)
+✔ software box faces reuse exact camera samples and recompute when the view or instance list changes (85.873751ms)
+✔ software masonry shares three-face boxes while camera-free passes and shadows keep complete casters (29.888612ms)
+✔ civic art stays in its campus and reuses that site’s software batch types (121.949703ms)
+✔ High uses only the base building chunks and Ultra swaps the nearby shell (170.992993ms)
+using deprecated parameters for the initialization function; pass a single object instead
+✔ a fast capsule sweep reaches a thin wall without passing through it (18.58739ms)
+✔ an angled sweep stops its inward component and slides along the wall (0.794656ms)
+✔ a camera sweeps with height, clearing a low railing and stopping at a full wall (0.810155ms)
+✔ standing on the floor and moving away from a previous contact stay clear (1.279409ms)
+✔ vertical sweeps keep the actor between a floor and a low overhead surface (0.685899ms)
+✔ walking and camera sweeps respect live vehicle height and ignore only the mounted car (3.069404ms)
+✔ a parked car pivot that would sweep its corner through a thin pole is shortened (3.865501ms)
+✔ only complete far actor bounds disappear behind a solid model face (1.041631ms)
+✔ a cull guarantees a real face hit for each bound corner from multiple viewing quadrants (16.94562ms)
+✔ partial massing and the surroundings of enterable doors never supply occluders (0.938438ms)
+ℹ tests 1336
+ℹ suites 0
+ℹ pass 1335
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 1
+ℹ todo 0
+ℹ duration_ms 36440.94952
+unit 0

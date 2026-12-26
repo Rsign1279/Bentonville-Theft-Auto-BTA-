@@ -8,7 +8,7 @@ const copperNames = new Set(['crystal · weathered copper','crystal · copper st
 export function finishReplicaCrystalCopper(material:MeshStandardMaterial, detail: CopperDetail){
   if (wearMaterials.has(material)) return;
   wearMaterials.add(material);
-  material.customProgramCacheKey=()=> 'replica-crystal-copper-weathering';
+  material.customProgramCacheKey=()=> 'replica-crystal-copper-weathering-v2';
   material.onBeforeCompile=shader=>{
     shader.uniforms.replicaCopperDetail=detail;
     const position='varying vec3 replicaCopperPosition;';
@@ -37,9 +37,10 @@ export function finishReplicaCrystalCopper(material:MeshStandardMaterial, detail
         float slopeWear=.88+.12*sin(replicaCopperPosition.y*.45+panel.y*.21);
         float clarity=1.-smoothstep(.22,1.22,max(length(dFdx(panel)),length(dFdy(panel))));
         float streak=mix(.5,crystalCopperAge(vec2(cell.x, floor(panel.y/3.))),clarity);
-        vec3 bronze=vec3(.219,.128,.079);
-        vec3 patina=vec3(.071,.119,.117);
-        vec3 covering=mix(bronze,patina,rain)*slopeWear*(.90+.21*streak);
+        vec3 bronze=vec3(.34,.185,.098);
+        vec3 patina=vec3(.105,.19,.165);
+        float seam=(1.-smoothstep(.04,.12+max(length(dFdx(panel)),length(dFdy(panel)))*.5,abs(fract(panel.x)-.5)-.38))*clarity;
+        vec3 covering=mix(bronze,patina,rain)*slopeWear*(.90+.21*streak)*(1.+.42*seam);
         diffuseColor.rgb=mix(diffuseColor.rgb,covering,.63);
         }`);
   };

@@ -1,0 +1,39 @@
+set	camera	image	geometry	materials	landscape	lighting	occupancy	total	note
+std	aerial-crystal	A	11	10	12	11	6	50	dense stylized trees, flat canopy look
+std	aerial-crystal	B	12	11	13	11	6	53	better meadow and paths, tree variety
+std	aerial-eighth	A	12	10	11	11	8	52	sparse trees, grey ground patches
+std	aerial-eighth	B	13	11	12	11	8	55	richer lots, more varied roofs
+std	aerial-neighborhood	A	13	11	9	12	9	54	low-poly roofs, dull roof colors
+std	aerial-neighborhood	B	14	12	10	12	9	57	more vivid roofs, cleaner blocks
+std	aerial-square	A	13	11	11	11	9	55	faceted roofs, dark murky trees
+std	aerial-square	B	14	12	13	12	9	60	richer trees, varied rooftops
+std	aerial-xna	A	11	11	13	12	5	52	patchwork fields, few props
+std	aerial-xna	B	11	11	14	12	5	53	smoother fields, small farm detail
+std	street-crystal	A	13	12	13	13	8	59	nice rocks, single plain figure
+std	street-crystal	B	13	13	15	13	9	63	flowers added, clothed figure better
+std	street-eighth	A	13	12	13	14	9	61	pixelated paving, plain garage fronts
+std	street-eighth	B	14	13	13	14	9	63	cleaner paving, brick storefronts
+std	street-museum	A	15	13	12	13	10	63	detailed facade, sparse people
+std	street-museum	B	15	14	12	13	13	67	added pedestrians, richer facade
+std	street-neighborhood	A	15	14	15	15	9	68	good lawn, plain houses
+std	street-neighborhood	B	16	14	15	15	10	70	varied houses, sidewalk walker
+std	street-residential-driveway	A	14	13	13	14	7	61	plain beige house, no people
+std	street-residential-driveway	B	16	14	13	14	10	67	blue house, person, flowers
+std	street-square	A	13	12	12	14	9	60	blurry books in window
+std	street-square	B	14	13	12	14	10	63	crisp bookshelves, clearer shop
+std	street-storefront-row	A	15	14	10	14	13	66	nice storefronts, pedestrian clear
+std	street-storefront-row	B	15	14	10	14	12	65	crude window interiors, walker
+stg	crystal	A	13	12	13	13	9	60	plain vegetation, one walker
+stg	crystal	B	13	13	15	13	9	63	flowers and varied plants
+stg	driveway	A	16	14	13	14	10	67	blue house, person, flowers
+stg	driveway	B	14	13	13	14	9	63	plain beige house, person
+stg	eighth	A	13	12	13	14	9	61	pixelated paving, walker
+stg	eighth	B	14	13	13	14	8	62	cleaner paving, brick fronts
+stg	museum	A	15	14	12	13	12	66	pickup, pedestrian, brick-red block
+stg	museum	B	15	14	12	13	12	66	similar, richer windows
+stg	neighborhood	A	15	14	15	15	8	67	plain houses, small figure
+stg	neighborhood	B	16	14	15	15	8	68	varied houses, richer gables
+stg	square	A	14	13	12	14	10	63	blurry shelf interiors
+stg	square	B	14	13	12	14	11	64	crisp book displays, extra cars
+stg	storefront-row	A	15	14	10	14	12	65	extra bus, pedestrian center
+stg	storefront-row	B	15	14	10	14	11	64	crude window interiors

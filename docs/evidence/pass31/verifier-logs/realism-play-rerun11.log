@@ -1,0 +1,20 @@
+street {"pickup":{"id":"replica-street/blaster/4823","kind":"blaster","name":"Prism Wave blaster","x":485.61054352391636,"z":-934.6693346363552,"cash":0},"shop":{"id":"replica-street/shop/5188","kind":"shop","name":"Hearthseed Seed Cart","x":-1825.6410138627075,"z":-139.78536651892514,"cash":3},"wallets":[{"x":-1805.029536365088,"z":-155.43252272536606,"cash":12},{"x":890.5268694701398,"z":-604.0933881232796,"cash":20}],"walletReceiptAreas":2}
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+
+  assert.ok(taxi.speed>4&&Math.hypot(taxi.x-parked.x,taxi.z-parked.z)>1)
+
+    at flightProof (file:///workspace/bta-pass8/tools/verify-replica-realism-play.mjs:128:10)
+    at async file:///workspace/bta-pass8/tools/verify-replica-realism-play.mjs:181:24 {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: false,
+  expected: true,
+  operator: '==',
+  diff: 'simple'
+}
+
+Node.js v24.22.3

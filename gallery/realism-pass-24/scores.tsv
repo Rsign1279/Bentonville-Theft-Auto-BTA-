@@ -1,0 +1,13 @@
+camera	reviewer1_main	reviewer1_pass24	reviewer2_main	reviewer2_pass24	mean_main	mean_pass24
+aerial-crystal	48	51	53	56	50.5	53.5
+aerial-eighth	55	57	56	59	55.5	58.0
+aerial-neighborhood	59	61	59	62	59.0	61.5
+aerial-square	58	60	59	63	58.5	61.5
+aerial-xna	57	56	60	59	58.5	57.5
+street-crystal	59	62	65	66	62.0	64.0
+street-eighth	60	61	65	66	62.5	63.5
+street-museum	60	63	64	67	62.0	65.0
+street-neighborhood	66	64	66	67	66.0	65.5
+street-residential-driveway	61	65	61	63	61.0	64.0
+street-square	59	60	62	63	60.5	61.5
+street-storefront-row	63	63	64	64	63.5	63.5

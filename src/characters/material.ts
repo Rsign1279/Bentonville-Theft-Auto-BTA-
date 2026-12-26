@@ -18,6 +18,8 @@ const programKey='bta-character-v2';
 export type CharacterMaterial=T.MeshStandardMaterial&{
   readonly regionTint:{value:T.Color[]};
   setTints(srgb:readonly number[]):void;
+  setRestSpace(transform:T.Matrix4):void;
+  setStreetCut(cut:number,height:number):void;
 };
 
 /** Portrait-light strengths (exported for tests and the face-light review). */
@@ -48,34 +50,84 @@ const albedo=`
     diffuseColor.rgb *= characterTexel.rgb * mix( vec3( 1.0 ), 2.0 * regionTint[ characterRegion ], characterTintWeight );
     diffuseColor.a *= characterHair ? characterTexel.a : 1.0;
   #endif`;
+const streetApparel=`
+  vec2 garment = vec2(cloth.x, cloth.y / characterStreetCut.y);
+  float side = abs(garment.x);
+  float front = smoothstep(.06,.15,cloth.z);
+  float edge = clamp(footprint*.66,.002,.017);
+  // Keep major garment cuts legible even when the original atlas has reached a distant mip.
+  if (characterStreetCut.x == 2.0 && characterRegion == 1) {
+    float hem = 1.0-smoothstep(.54-edge,.55+edge,garment.y);
+    float pocket = max(side-.125,abs(garment.y-.605)-.039);
+    float pouch = (1.0-smoothstep(-edge,edge,pocket)) * front;
+    float mouth = max(side-.11,abs(garment.y-.632)-.006);
+    float piping = (1.0-smoothstep(-edge,edge,mouth))*front;
+    float binding = (1.0-smoothstep(.003-edge,.011+edge,abs(garment.y-.562))) * front;
+    diffuseColor.rgb = diffuseColor.rgb*(1.0-.25*hem-.14*pouch) + .043*piping + .027*binding;
+  } else if (characterStreetCut.x == 3.0 && characterRegion == 6) {
+    float horizon = .747-.18*side;
+    float yoke = smoothstep(horizon-edge,horizon+edge,garment.y);
+    // A woven shoulder facing, a pressed welt, and a restrained zipper on closed jackets.
+    float welt = abs(garment.y-.643+side*.20)-.004;
+    float pockets = (1.0-smoothstep(-edge,edge,max(welt,abs(side-.122)-.041))) * front;
+    float placket = (1.0-smoothstep(.012-edge,.017+edge,side)) * front;
+    placket *= smoothstep(.552,.61,garment.y)*(1.0-smoothstep(.792,.84,garment.y));
+    float seam = (1.0-smoothstep(.003-edge,.008+edge,abs(side-.019))) * placket;
+    float cuff = (1.0-smoothstep(.013-edge,.022+edge,abs(side-.545))) * (1.0-yoke);
+    diffuseColor.rgb = diffuseColor.rgb*(1.0-.26*yoke-.16*placket-.24*pockets-.12*cuff)
+      +vec3(.035,.032,.027)*(yoke+seam);
+  } else if (characterStreetCut.x == 4.0 && characterRegion == 1) {
+    float binding = 1.0-smoothstep(.012-edge,.015+edge,abs(garment.y-.55));
+    float pleatX = cloth.x == 0.0 ? 1e-6 : cloth.x;
+    float pleat = cos(atan(cloth.z-.023,pleatX)*9.0 + cloth.y*3.0);
+    float drape = 1.0-smoothstep(.43,.57,garment.y);
+    diffuseColor.rgb *= 1.0-.27*binding + .105*pleat*drape;
+  } else if (characterStreetCut.x == 1.0 && characterRegion == 1) {
+    // Canvas pockets on some tees and contrasting stripes on some polos.
+    float pocketEdge = max(abs(garment.x-.091)-.045,abs(garment.y-.748)-.041);
+    float stripe = 1.0-smoothstep(.017-edge,.020+edge,abs(garment.y-.751));
+    if (textile < .47) diffuseColor.rgb *= 1.0-.18*front*(1.0-smoothstep(-edge,edge,pocketEdge));
+    else if (textile > .73) diffuseColor.rgb = diffuseColor.rgb*(1.0-.23*stripe)+.032*stripe;
+  }
+`;
 const garmentFinish=`
+  vec3 cloth = characterGarmentRest;
+  float footprint = length(fwidth(cloth));
   if ( characterRegion == 1 || characterRegion == 2 || characterRegion == 6 ) {
-    // Rest coordinates follow the skinned garment, even when its atlas UVs
-    // jump at a seam. Broad creases stay visible as the fine weave filters out.
-    vec3 cloth = characterGarmentRest;
-    float fold = sin(cloth.x*26.0 + sin(cloth.y*8.0 + cloth.z*12.0)*1.3)
-      * sin(cloth.y*13.0 - cloth.z*10.0);
-    float garmentHem = smoothstep(0.0,.31, abs(cloth.x)) * smoothstep(.16,.31,abs(cloth.z));
-    float weave = sin(cloth.x*300.0 + cloth.y*90.0) * sin(cloth.y*270.0 - cloth.z*150.0);
-    float weaveVisibility = 1.0 - smoothstep(.002,.011,length(fwidth(cloth)));
-    diffuseColor.rgb *= .96 + .075*fold - .06*garmentHem + .032*weave*weaveVisibility;
-    // Coarse fabric patterns stay legible after the weave has filtered out.
-    // Seed the fabric by the garment tint so it stays on the same person
-    // when a renderer slot changes. Keep most tops solid and give trousers
-    // their own faded wear rather than projecting shirt paint on the legs.
+    // Rest positions are measured in metres and follow the garment through joints and atlas cuts.
+    // Soft fold highlights survive farther away than the fine weave.
+    float tension = sin(cloth.y*23.0 + cloth.z*10.0 + sin(cloth.x*17.0)*.95);
+    float fold = tension * (.40 + .60 * sin(cloth.y*11.0 - cloth.x*18.0) * sin(cloth.y*11.0 - cloth.x*18.0));
+    float weave = sin(cloth.x*420.0 + cloth.y*117.0) * sin(cloth.y*420.0 - cloth.z*140.0);
+    float weaveVisibility = 1.0 - smoothstep(.001,.007,footprint);
+    diffuseColor.rgb *= 1.0 + .095*fold + .030*weave*weaveVisibility;
     float textile = fract(dot(regionTint[characterRegion], vec3(1.91,5.17,13.71)) * 7.0);
-    float yardage = 1.0 - smoothstep(.014,.04,length(fwidth(cloth)));
+    float yardage = 1.0 - smoothstep(.008,.027,footprint);
     if (characterRegion == 2) {
-      float kneeFade = exp(-pow((cloth.y-.55)/.19,2.0)) * smoothstep(.03,.13,cloth.z);
+      float knee = (cloth.y-.55)/.19;
+      float kneeFade = exp(-knee*knee) * smoothstep(.02,.13,cloth.z);
       float denim = sin((cloth.y+cloth.x*1.24)*116.0) * yardage;
-      diffuseColor.rgb *= 1.0 + .14 * kneeFade + .021 * denim;
-    } else if (textile > .78) {
-      float bandY = smoothstep(.60,.84,cos(cloth.y*79.0));
-      float bandX = smoothstep(.61,.86,cos((cloth.x+cloth.z*.30)*63.0));
-      float checks = bandX*.42 + bandY*.58 + bandX*bandY*.46;
-      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb*.64 + .082,
-        yardage * (textile>.89 ? checks*.64 : bandY*.44));
+      diffuseColor.rgb *= 1.0 + .20 * kneeFade + .027 * denim;
+      diffuseColor.rgb += vec3(.012,.014,.016)*kneeFade;
+    } else if (textile > .72) {
+      vec2 checked = cos(vec2(cloth.x + .28*cloth.z, cloth.y)*100.0);
+      vec2 bands = smoothstep(vec2(.06), vec2(.69), checked);
+      float checks = dot(bands, vec2(.31,.42)) + bands.x*bands.y*.23;
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb*.69 + .054,
+        yardage * (textile>.84 ? checks*.61 : bands.y*.39));
     }
+    if (characterStreetCut.x > 0.0) {
+      ${streetApparel}
+    }
+  } else if (characterRegion == 3) {
+    // Slightly lighter rubber edges over the darker tread, with a narrow shadow at the welt.
+    float sole = smoothstep(.007,.014,cloth.y)*(1.0-smoothstep(.026,.039,cloth.y));
+    float tread = 1.0-smoothstep(.015,.025,cloth.y);
+    diffuseColor.rgb = diffuseColor.rgb * (1.0-.19*tread) + vec3(.068,.061,.052)*sole;
+  } else if (characterRegion == 4) {
+    // Retain the CC0 atlas' alpha-cutout and add low-contrast broad strands above it.
+    float strand = sin(cloth.x*196.0 + cloth.z*115.0 + sin(cloth.y*35.0)*1.1);
+    diffuseColor.rgb *= 1.0 + .13*strand*(1.0-smoothstep(.002,.012,footprint));
   }
 `;
 // Micro-normal roughness: pores and weave scatter more than the smooth surface between them.
@@ -130,25 +182,36 @@ export function createCharacterMaterial(roughness:readonly number[],replicaFinis
   material.name='Skinned character';
   const regionTint={value:regionOrder.map(()=>new T.Color(1,1,1))};
   const regionRough={value:[...roughness]};
+  const characterRestScale={value:new T.Vector3(1,1,1)};
+  const characterRestOffset={value:new T.Vector3()};
+  const characterStreetCut={value:new T.Vector2(0,1)};
   const p=portrait;
   const characterPortrait={value:new T.Vector4(p.skinFill,p.skinDirectCut,p.skinWrap,p.rim)};
   const characterTerminator={value:new T.Vector3(...p.terminator)};
   const characterEye={value:new T.Vector2(p.catchlight,p.lidShadow)};
   Object.defineProperty(material,'regionTint',{value:regionTint});
   material.setTints=(srgb)=>{for(let i=0;i<regionTint.value.length;i++)regionTint.value[i].setHex(srgb[i]??0xffffff,T.SRGBColorSpace)};
+  material.setRestSpace=transform=>{
+    const m=transform.elements;
+    characterRestScale.value.set(m[0],m[5],m[10]);
+    characterRestOffset.value.setFromMatrixPosition(transform);
+  };
+  material.setStreetCut=(cut,height)=>{characterStreetCut.value.set(cut,height)};
   material.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,{regionTint,regionRough,characterPortrait,characterTerminator,characterEye});
     const garmentVarying=replicaFinish?'\nvarying vec3 characterGarmentRest;':'';
-    shader.vertexShader=shader.vertexShader.replace('#include <common>',vertexDeclarations+garmentVarying)
-      .replace('#include <begin_vertex>',vertexAssign+(replicaFinish?'\ncharacterGarmentRest = position;':''));
+    const garmentUniforms=replicaFinish?'\nuniform vec3 characterRestScale, characterRestOffset;':'';
+    if(replicaFinish)Object.assign(shader.uniforms,{characterRestScale,characterRestOffset,characterStreetCut});
+    shader.vertexShader=shader.vertexShader.replace('#include <common>',vertexDeclarations+garmentVarying+garmentUniforms)
+      .replace('#include <begin_vertex>',vertexAssign+(replicaFinish?'\ncharacterGarmentRest = position * characterRestScale + characterRestOffset;':''));
     shader.fragmentShader=shader.fragmentShader
-      .replace('#include <common>','#include <common>\nuniform vec3 regionTint[7];\nuniform float regionRough[7];\nuniform vec4 characterPortrait;\nuniform vec3 characterTerminator;\nuniform vec2 characterEye;\nvarying float vRegion;'+garmentVarying)
+      .replace('#include <common>','#include <common>\nuniform vec3 regionTint[7];\nuniform float regionRough[7];\nuniform vec4 characterPortrait;\nuniform vec3 characterTerminator;\nuniform vec2 characterEye;\nvarying float vRegion;'+garmentVarying+(replicaFinish?'\nuniform vec2 characterStreetCut;':''))
       .replace('#include <map_fragment>',albedo+(replicaFinish?garmentFinish:''))
       .replace('#include <roughnessmap_fragment>',roughnessChunk)
       .replace('#include <normal_fragment_begin>',geometryNormal)
       .replace('#include <lights_fragment_end>',portraitLight);
   };
-  material.customProgramCacheKey=()=>replicaFinish?programKey+'-replica-textile-v11':programKey;
+  material.customProgramCacheKey=()=>replicaFinish?programKey+'-replica-street-apparel':programKey;
   return material;
 }
 

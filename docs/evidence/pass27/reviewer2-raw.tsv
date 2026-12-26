@@ -1,0 +1,39 @@
+set	camera	image	geometry	materials	landscape	lighting	occupancy	total	note
+std	aerial-crystal	A	11	11	11	11	6	50	grass terrain sparse trees campus
+std	aerial-crystal	B	11	11	14	11	6	53	dense forest fills terrain
+std	aerial-eighth	A	11	11	10	11	8	51	flat grass, sparse trees
+std	aerial-eighth	B	12	11	11	11	9	54	more buildings, more varied
+std	aerial-neighborhood	A	12	11	11	11	8	53	houses, dark sparse trees
+std	aerial-neighborhood	B	12	11	13	11	8	55	denser lighter trees
+std	aerial-square	A	12	11	10	11	8	52	downtown, less trees
+std	aerial-square	B	13	12	12	11	8	56	more trees, richer facades
+std	aerial-xna	A	11	12	14	12	5	54	farmland airport, no props
+std	aerial-xna	B	11	12	14	12	6	55	aircraft, more barns
+std	street-crystal	A	12	12	13	12	7	56	campus plaza, one person
+std	street-crystal	B	12	12	15	12	8	59	flowers added, two people
+std	street-eighth	A	11	12	13	13	8	57	plaza, people far, bland building
+std	street-eighth	B	12	12	13	13	8	58	better storefront brick, people
+std	street-museum	A	13	12	13	12	12	62	two people, cars, cafe
+std	street-museum	B	13	12	13	12	9	59	fewer people, car clean
+std	street-neighborhood	A	13	13	14	13	11	64	pedestrian, cars, dense lawn
+std	street-neighborhood	B	13	13	14	13	9	62	lusher trees, tiny person
+std	street-residential-driveway	A	14	13	13	13	10	63	walker, blue house
+std	street-residential-driveway	B	13	13	13	13	8	60	no person, beige house
+std	street-square	A	13	12	11	13	10	59	shop window books, no people
+std	street-square	B	13	12	11	13	8	57	shelves, empty
+std	street-storefront-row	A	13	13	11	13	11	61	pedestrian, cars
+std	street-storefront-row	B	13	13	11	13	11	61	dark silhouette pedestrian
+stg	crystal	A	12	12	13	12	8	57	walker, sparse flowers
+stg	crystal	B	12	12	15	12	8	59	flowers, rocks, walker
+stg	driveway	A	14	13	13	13	11	64	person, blue house
+stg	driveway	B	13	13	13	13	11	63	person, beige house
+stg	eighth	A	12	12	13	13	9	59	person walking, clean plaza
+stg	eighth	B	12	12	13	13	9	59	person, slightly richer paving
+stg	museum	A	13	12	13	12	12	62	truck, pedestrian, cars
+stg	museum	B	13	12	13	12	12	62	richer tree, truck, pedestrian
+stg	neighborhood	A	13	13	14	13	9	62	distant pedestrian
+stg	neighborhood	B	13	13	14	13	9	62	lusher trees
+stg	square	A	13	12	11	13	10	59	pedestrian, colorful books
+stg	square	B	13	12	11	13	10	59	pedestrian, shelves
+stg	storefront-row	A	13	13	11	13	11	61	pedestrian, cars
+stg	storefront-row	B	13	13	11	13	11	61	pedestrian, bus visible

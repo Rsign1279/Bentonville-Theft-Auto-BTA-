@@ -1,0 +1,39 @@
+set	camera	image	geometry	materials	landscape	lighting	occupancy	total	note
+std	aerial-crystal	A	9	10	10	11	8	48	Sparse bare terrain
+std	aerial-crystal	B	9	10	13	11	8	51	Dense forest fills landscape
+std	aerial-eighth	A	11	11	11	12	10	55	Plain lots, few trees
+std	aerial-eighth	B	12	11	12	12	10	57	More varied lots and trees
+std	aerial-neighborhood	A	12	12	13	12	12	61	Good houses and parked cars
+std	aerial-neighborhood	B	12	12	12	12	11	59	Similar, emptier streets
+std	aerial-square	A	12	12	11	12	11	58	Mostly flat roofs, thin trees
+std	aerial-square	B	12	12	13	12	11	60	Denser vegetation and roof variety
+std	aerial-xna	A	11	12	13	12	8	56	Fields good but fewer farm props
+std	aerial-xna	B	11	12	13	12	9	57	More barns and aircraft
+std	street-crystal	A	12	12	12	13	10	59	Plain planting, few people
+std	street-crystal	B	12	13	13	13	11	62	Flowers add richness
+std	street-eighth	A	12	13	13	13	10	61	Nice pavers, few people
+std	street-eighth	B	12	12	13	13	10	60	Pavers repetitive, simple building
+std	street-museum	A	13	12	12	13	10	60	Good facade, no pedestrians
+std	street-museum	B	13	12	12	13	13	63	Pedestrians and more cars
+std	street-neighborhood	A	13	13	14	14	10	64	Nice street, few people
+std	street-neighborhood	B	13	13	14	14	12	66	Adds pedestrian and cars
+std	street-residential-driveway	A	13	13	13	13	9	61	Empty yard, plain house
+std	street-residential-driveway	B	14	13	13	13	12	65	Person and richer house
+std	street-square	A	12	12	12	13	10	59	Flat shop window contents
+std	street-square	B	12	13	12	13	10	60	Better window display
+std	street-storefront-row	A	13	13	12	13	12	63	Good row with pedestrian
+std	street-storefront-row	B	13	13	12	13	12	63	Similar with better display
+stg	staged-crystal	A	12	13	13	13	11	62	Flowers add detail
+stg	staged-crystal	B	12	12	12	13	11	60	Bare planting
+stg	staged-driveway	A	13	12	13	13	11	62	Plain house
+stg	staged-driveway	B	14	13	13	13	11	64	Richer house
+stg	staged-eighth	A	12	12	13	13	11	61	Pavers repetitive
+stg	staged-eighth	B	12	13	13	13	11	62	Better pavers
+stg	staged-museum	A	13	12	12	13	11	61	Facade good, flat tree
+stg	staged-museum	B	13	12	12	13	12	62	Fuller tree, same scene
+stg	staged-neighborhood	A	13	13	13	14	11	64	Slightly sparser
+stg	staged-neighborhood	B	13	13	14	14	11	65	Richer vegetation and houses
+stg	staged-square	A	13	13	12	13	11	62	Flat window contents
+stg	staged-square	B	13	13	12	13	12	63	Fuller window display
+stg	staged-storefront-row	A	13	13	12	13	11	62	Window displays flat
+stg	staged-storefront-row	B	13	13	12	13	12	63	Better windows and bus

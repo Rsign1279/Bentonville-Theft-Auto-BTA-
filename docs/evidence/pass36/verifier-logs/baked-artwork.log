@@ -1,0 +1,7 @@
+PASS The real High preset mounts both baked layers around the surveyed home
+PASS The real Low preset releases all resident baked artwork while preserving the supported outdoor pose
+PASS The existing home enters and exits through real input on Low
+PASS Returning to High remounts the baked artwork at the same entrance with collision intact
+PASS The same home enters and exits through real input after restoring High
+PASS The full preset and doorway sequence produces no page errors or external requests
+6 checks passed

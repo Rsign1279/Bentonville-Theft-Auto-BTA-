@@ -1,0 +1,5 @@
+pass	arm	sha256	dimensions	resident_near	baked_architecture_near	baked_parcels_near	claimed_character_slots	probe_faces	jpeg
+20	before	459656ede11c6b983ff6db36a4b25ff844bab267ce2e2d6e767ce23d7fac9d85	1280x720	4	3	3	2	47	gallery/realism-pass-20/before/street-residential-driveway.jpg
+20	after	aeae5ea73e26358a9ae9083c24515bc101ad6d17e533328bf6d37ce60ab90094	1280x720	4	2	2	2	15	gallery/realism-pass-20/after/street-residential-driveway.jpg
+21	before	459656ede11c6b983ff6db36a4b25ff844bab267ce2e2d6e767ce23d7fac9d85	1280x720	4	3	3	2	47	gallery/realism-pass-21/before/street-residential-driveway.jpg
+21	after	4f7a7e28c9f7827f549f3a7d57ee5370f12d827c17e098bd9e5c99fc34a92dd5	1280x720	4	4	4	1	8	gallery/realism-pass-21/after/street-residential-driveway.jpg

@@ -1,0 +1,70 @@
+{
+  "url": "http://127.0.0.1:4856",
+  "mode": "swiftshader",
+  "checks": [
+    "Title menu starts the Bentonville Detour",
+    "Last Pickup runs with Raul through the reroute and chase and pays once",
+    "The Other End of the Call plays as Samantha",
+    "The story panel leaves the world view unobstructed before and after dialogue",
+    "Meet at the Shop uses both leads and unlocks free-roam switching",
+    "Switching back to Samantha leaves clearance at the garage wall",
+    "Holding and releasing D-pad Right selects Switch",
+    "Meet Up brings the other lead along and lets the pair split again",
+    "Wrong Van decisions change Maya’s trust by the intended amounts",
+    "The Cedar Street trail fence physically blocks Samantha’s approach",
+    "Continue game restores the Detour mission, checkpoint, lead and trust",
+    "The Long Way Around switches Samantha → Raul → Samantha and completes the new pickup",
+    "The Saturday Main Street closure is solid in the game world",
+    "After the Lights reaches the keys ending",
+    "After the Lights reaches the repair bill ending",
+    "Solo Detour made no external requests and produced no browser errors",
+    "Matched Square and rainy chase scenes stay within both draw-call budgets"
+  ],
+  "scenes": {
+    "quiet": {
+      "baseline": {
+        "draws": 49,
+        "triangles": 22770,
+        "width": 512,
+        "height": 288,
+        "frames": 16,
+        "averageMs": 93.75,
+        "p95Ms": 200,
+        "maxMs": 200
+      },
+      "festival": {
+        "draws": 47,
+        "triangles": 22864,
+        "width": 512,
+        "height": 288,
+        "frames": 16,
+        "averageMs": 103.11875000000009,
+        "p95Ms": 250,
+        "maxMs": 250
+      }
+    },
+    "rain": {
+      "baseline": {
+        "draws": 47,
+        "triangles": 22874,
+        "width": 512,
+        "height": 288,
+        "frames": 16,
+        "averageMs": 123.95624999999995,
+        "p95Ms": 283.39999999999964,
+        "maxMs": 283.39999999999964
+      },
+      "festival": {
+        "draws": 44,
+        "triangles": 23876,
+        "width": 512,
+        "height": 288,
+        "frames": 16,
+        "averageMs": 104.16875000000005,
+        "p95Ms": 133.39999999999964,
+        "maxMs": 133.39999999999964
+      }
+    }
+  },
+  "adapter": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+}

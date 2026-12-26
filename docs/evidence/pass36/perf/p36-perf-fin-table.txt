@@ -1,0 +1,10 @@
+fin mf valid pairs=20
+  stationary     average main 48.6 cand 47.1 (<=) | p95 main 140.0 cand 135.8 (<=) | max main 229.2 cand 226.7 (<=) | cand tris 69961-69961 draws [86]
+  keyboard walk  average main 63.5 cand 57.9 (<=) | p95 main 175.0 cand 174.2 (<=) | max main 350.0 cand 330.0 (<=) | cand tris 71417-75544 draws [85, 86]
+  drive          average main 45.8 cand 47.3 (>) | p95 main 133.3 cand 124.2 (<=) | max main 210.8 cand 205.0 (<=) | cand tris 54792-55278 draws [49]
+  kbd walk >73k: 1 / 20
+fin cf valid pairs=20
+  stationary     average main 42.8 cand 42.4 (<=) | p95 main 117.5 cand 137.5 (>) | max main 206.7 cand 225.0 (>) | cand tris 69961-69961 draws [86]
+  keyboard walk  average main 51.7 cand 49.5 (<=) | p95 main 135.0 cand 132.5 (<=) | max main 313.3 cand 292.5 (<=) | cand tris 71520-72907 draws [86]
+  drive          average main 38.1 cand 38.1 (<=) | p95 main 103.4 cand 100.8 (<=) | max main 171.7 cand 167.5 (<=) | cand tris 55233-55278 draws [49]
+  kbd walk >73k: 0 / 20

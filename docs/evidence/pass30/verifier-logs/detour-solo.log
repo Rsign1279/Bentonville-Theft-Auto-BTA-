@@ -1,0 +1,33 @@
+PASS Title menu starts the Bentonville Detour
+PASS Last Pickup runs with Raul through the reroute and chase and pays once
+PASS The Other End of the Call plays as Samantha
+PASS The story panel leaves the world view unobstructed before and after dialogue
+PASS Meet at the Shop uses both leads and unlocks free-roam switching
+PASS Switching back to Samantha leaves clearance at the garage wall
+PASS Holding and releasing D-pad Right selects Switch
+PASS Meet Up brings the other lead along and lets the pair split again
+PASS Wrong Van decisions change Maya’s trust by the intended amounts
+PASS The Cedar Street trail fence physically blocks Samantha’s approach
+PASS Continue game restores the Detour mission, checkpoint, lead and trust
+PASS The Long Way Around switches Samantha → Raul → Samantha and completes the new pickup
+PASS The Saturday Main Street closure is solid in the game world
+PASS After the Lights reaches the keys ending
+PASS After the Lights reaches the repair bill ending
+PASS Solo Detour made no external requests and produced no browser errors
+quiet {"baseline":{"draws":49,"triangles":22770,"width":512,"height":288,"frames":16,"averageMs":152.08750000000003,"p95Ms":1016.5999999999999,"maxMs":1016.5999999999999},"festival":{"draws":47,"triangles":22864,"width":512,"height":288,"frames":16,"averageMs":18.75,"p95Ms":33.400000000000546,"maxMs":33.400000000000546}}
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: rain festival stays within the matched baseline and draw-call budget: {"baseline":{"draws":46,"triangles":22424,"width":512,"height":288,"frames":16,"averageMs":44.79374999999999,"p95Ms":233.39999999999964,"maxMs":233.39999999999964},"festival":{"draws":47,"triangles":24616,"width":512,"height":288,"frames":16,"averageMs":23.962499999999977,"p95Ms":116.69999999999891,"maxMs":116.69999999999891}}
+    at measureScenes (file:///workspace/bta-pass8/tools/verify-detour.mjs:280:14)
+    at async file:///workspace/bta-pass8/tools/verify-detour.mjs:293:3 {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: false,
+  expected: true,
+  operator: '==',
+  diff: 'simple'
+}
+
+Node.js v24.22.3

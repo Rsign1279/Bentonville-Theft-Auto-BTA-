@@ -1,0 +1,13 @@
+Entered archived lake shore tile
+{
+  "surface": 39.03342036510838,
+  "bed": 35.1933231360689,
+  "submerged": 37.97428505885529,
+  "breath": 0.961904761904762,
+  "exit": [
+    -265.4,
+    1310.299397101751
+  ],
+  "wetness": 0.9694444444444458
+}
+Replica lake browser checks passed for walking entry, swimming, diving, ascent and dry shore exit.

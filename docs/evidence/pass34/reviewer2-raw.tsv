@@ -1,0 +1,39 @@
+set	camera	image	geometry	materials	landscape	lighting	occupancy	total	note
+std	aerial-crystal	A	12	10	11	11	7	51	dense saturated trees, dark flat ground
+std	aerial-crystal	B	12	11	13	12	7	55	better meadow variety, cleaner trees
+std	aerial-eighth	A	12	10	10	11	9	52	glaring white roof, sparse trees
+std	aerial-eighth	B	13	11	11	12	9	56	more trees, warmer roofs, varied lawns
+std	aerial-neighborhood	A	13	11	11	11	9	55	houses readable, flat green lawn
+std	aerial-neighborhood	B	13	11	12	12	9	57	richer tree cover, varied roofs
+std	aerial-square	A	13	11	10	11	10	55	blue roofs, sparse greenery
+std	aerial-square	B	13	12	12	12	10	59	more trees, neutral roofs, cohesive
+std	aerial-xna	A	11	11	12	12	6	52	fields stripy, airport plain
+std	aerial-xna	B	11	11	12	12	6	52	similar fields, softer pavement patches
+std	street-crystal	A	13	12	12	13	10	60	sparse planting, flat rocks
+std	street-crystal	B	13	12	14	13	11	63	echinacea flowers, richer planting
+std	street-eighth	A	12	11	12	13	12	60	dark paving, people present
+std	street-eighth	B	12	12	12	14	13	63	warmer pavers, more pedestrians
+std	street-museum	A	14	13	12	13	13	65	people talking, car parked
+std	street-museum	B	14	13	12	13	10	62	tree heavy, fewer people
+std	street-neighborhood	A	14	13	14	14	11	66	brown roofs, pedestrian visible
+std	street-neighborhood	B	14	13	14	14	10	65	dark roofs, grass lush
+std	street-residential-driveway	A	14	13	13	14	10	64	blue house, person and car
+std	street-residential-driveway	B	14	13	13	14	8	62	cream house, no person
+std	street-square	A	13	13	11	14	12	63	books in window readable
+std	street-square	B	13	12	11	14	11	61	window shelves flat, empty
+std	street-storefront-row	A	14	13	11	14	12	64	pedestrian, window stock noisy
+std	street-storefront-row	B	14	13	11	14	13	65	pedestrian, shelves more readable
+stg	crystal	A	13	12	12	13	10	60	sparse flowers, one pedestrian
+stg	crystal	B	13	12	14	13	10	62	flowers richer, pedestrian
+stg	driveway	A	14	13	13	14	10	64	cream house, person
+stg	driveway	B	14	13	13	14	10	64	blue house vibrant, person
+stg	eighth	A	13	12	12	14	11	62	bright pavers, one pedestrian
+stg	eighth	B	13	12	12	14	11	62	similar, softer pavers
+stg	museum	A	14	13	12	13	13	65	truck and people, tree
+stg	museum	B	14	13	12	13	13	65	more detailed tree, same props
+stg	neighborhood	A	14	13	14	14	10	65	dark roof, mailbox, pedestrian
+stg	neighborhood	B	14	13	14	14	10	65	brown roofs warmer, lush
+stg	square	A	13	12	11	14	11	61	shelves flat, pedestrian
+stg	square	B	13	13	11	14	11	62	books readable, pedestrian
+stg	storefront-row	A	14	13	11	14	11	63	pedestrian, busy window clutter
+stg	storefront-row	B	14	13	11	14	11	63	cleaner shelves, pedestrian

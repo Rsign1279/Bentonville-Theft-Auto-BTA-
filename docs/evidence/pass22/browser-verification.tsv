@@ -1,0 +1,22 @@
+runtime	check	attempt	exit_status	elapsed_seconds	scope
+212a4a0	parity-a	1	0	42	17 checks, including default replica, saved pose and cash
+212a4a0	parity-b	1	0	1096	48 checks via keyboard and verification hooks
+212a4a0	parity-s	1	0	93	8 checks for profiles, earned tickets and the disabled payment stub
+212a4a0	theft	1	0	164	31 checks, including both approach sides, break-in options, saved model and paint, and both apron flights
+212a4a0	baked-artwork	1	0	170	6 checks, including collision, floor support and door access across High → Low → High
+212a4a0	detour-opening	1	0	168	15 checks
+212a4a0	spawn	1	0	413	57 checks across 30 cases, including host and invited guest saves
+212a4a0	coop	1	0	69	10 checks with two browsers
+212a4a0	theft-race	1	0	60	4 checks with two browsers contesting the same parked source
+212a4a0	replica-online	1	0	76	8 checks
+212a4a0	replica-lobby-ui	1	0	85	6 checks across two browsers
+212a4a0	ambient	1	0	55	15 checks, including traffic and pedestrian puppets and wanted clear
+212a4a0	detour-solo	1	1	98	Timed out at the first mission step during the concurrent Ultra capture. The original verifier and timeout were retained.
+212a4a0	default	1	0	99	4 checks, including default replica and archive-free fallback
+212a4a0	interiors	1	0	50	Both high schools and the Community Center pool
+212a4a0	parked-input	1	0	24	Real vehicle entry input verifies the selected car
+212a4a0	water	1	0	25	Lake entry, swimming, diving, ascent and dry exit
+212a4a0	street-input	1	0	15	Replica street activity checked with real input
+212a4a0	realism-play	1	0	81	Two separate wallet areas, shop and blaster pickups, steer and land a plane and flying car
+212a4a0	detour-solo	2	0	98	17 checks on the unchanged solo campaign verifier
+212a4a0	original-online	1	0	239	71 checks with two browsers on the original map

@@ -3,6 +3,7 @@ import {
   LinearMipmapLinearFilter, Mesh, MeshLambertMaterial, NearestFilter, RGBAFormat, SRGBColorSpace, Vector2,
 } from 'three';
 import type { Tile } from './BentonvilleStream';
+import { replicaNightLighting } from './replicaLighting';
 import { replicaTreeAtlas, treeRandom } from './replicaTreeAtlas';
 
 import { bakeLandCover, clamp, creekAt, edgeOf, extent, farmsteads, feather, fieldHedgeTrees, fieldNoise, landCoverSize, wooded,
@@ -62,19 +63,21 @@ function prepareCountrysideTexture(group:Group,x:number,z:number,apron:Area){
 
 function countrysideMaterial(map:DataTexture,x:number,z:number,rows:{value:DataTexture}){
   const material=new MeshLambertMaterial({map});
-  material.customProgramCacheKey=()=> 'replica-continuous-airfield-meadow-v6';
+  material.customProgramCacheKey=()=> 'replica-continuous-airfield-meadow-v8';
   material.onBeforeCompile=shader=>{
     shader.uniforms.countrysideOrigin={value:new Vector2(x,z)};
     shader.uniforms.countryRows=rows;
+    shader.uniforms.countryNight=replicaNightLighting;
     shader.vertexShader=shader.vertexShader
-      .replace('#include <common>','#include <common>\nvarying vec2 vCountrysideMeters;')
+      .replace('#include <common>','#include <common>\nvarying vec3 vCountrysideMeters;')
       .replace('#include <project_vertex>',`#include <project_vertex>
-        vCountrysideMeters=(modelMatrix*vec4(transformed,1.0)).xz;`);
+        vCountrysideMeters=(modelMatrix*vec4(transformed,1.0)).xyz;`);
     shader.fragmentShader=shader.fragmentShader
       .replace('#include <common>',`#include <common>
-        varying vec2 vCountrysideMeters;
+        varying vec3 vCountrysideMeters;
         uniform vec2 countrysideOrigin;
         uniform sampler2D countryRows;
+        uniform float countryNight;
         float countryGrain(vec2 cell){
           vec3 q=fract(cell.xyx*vec3(.1031,.1137,.0973));
           q+=dot(q,q.yzx+33.33);
@@ -87,11 +90,12 @@ function countrysideMaterial(map:DataTexture,x:number,z:number,rows:{value:DataT
             mix(countryGrain(cell+vec2(0.0,1.0)),countryGrain(cell+vec2(1.0,1.0)),f.x),f.y);
         }`)
       .replace('#include <map_fragment>',`
-        vec2 p=vCountrysideMeters-countrysideOrigin;
+        vec2 p=vCountrysideMeters.xz-countrysideOrigin;
         vec2 ratio=p/vec2(${extent.x.toFixed(1)},${extent.z.toFixed(1)});
         vec2 coordinate=clamp(ratio,-1.0,1.0);
         vec2 uv=.5+.5*sign(coordinate)*sqrt(abs(coordinate));
-        vec3 fieldColor=texture2D(map,uv).rgb;
+        vec4 mappedCover=texture2D(map,uv);
+        vec3 fieldColor=mappedCover.rgb;
         float pixel=max(fwidth(p.x),fwidth(p.y));
         // Crop rows are evaluated per fragment in world space so they never tile, and fade by
         // their own screen-space frequency so distant fields keep their value, not moire.
@@ -104,8 +108,8 @@ function countrysideMaterial(map:DataTexture,x:number,z:number,rows:{value:DataT
           /(4.0+rowData.g*24.0);
         float rowVisible=1.0-smoothstep(.17,.46,fwidth(rowBand));
         float rowWave=cos(6.2832*rowBand);
-        float rowLight=smoothstep(-.18,.87,rowWave)*.23;
-        float rowFurrow=smoothstep(.18,.94,-rowWave)*.27;
+        float rowLight=smoothstep(-.13,.90,rowWave)*.20;
+        float rowFurrow=smoothstep(.18,.94,-rowWave)*.23;
         float tramline=1.0-smoothstep(.021,.087,abs(fract(rowBand/5.0+.5)-.5));
         float stubble=countryCover(vec2(rowAlong*.64,rowBand*.26));
         float standingCrop=(rowLight-rowFurrow)*(.74+.47*stubble)-.15*tramline;
@@ -115,6 +119,17 @@ function countrysideMaterial(map:DataTexture,x:number,z:number,rows:{value:DataT
         float pasture=smoothstep(.021,.082,fieldColor.g-fieldColor.r);
         fieldColor*= (.87+.22*flightGrain+.10*grassGrain);
         fieldColor += vec3(.010,.012,.006)*pasture*(flightGrain-.35);
+        if(mappedCover.a>.010){
+          // Small stock ponds are olive in shallow water. Their deep centers
+          // pick up a muted sky reflection as the sightline approaches level.
+          vec3 eye=normalize(cameraPosition-vCountrysideMeters);
+          vec3 surfaceNormal=normalize(vec3(.043*sin(dot(p,vec2(.71,.28))),1.0,
+            .034*cos(dot(p,vec2(-.32,.88)))));
+          float facing=1.0-clamp(dot(surfaceNormal,eye),0.0,1.0);
+          float reflectance=.020+.98*pow(facing,5.0);
+          vec3 reflection=mix(vec3(.305,.392,.437),vec3(.018,.027,.044),countryNight);
+          fieldColor=mix(fieldColor,reflection,mappedCover.a*(.077+.69*reflectance));
+        }
 
         // Past the illustrated fields the same mesh continues under the streamed city.
         // World-space woodland and haze avoid stretching the atlas edge into the horizon.
@@ -263,38 +278,78 @@ export function buildArcadeAirfieldLandscape(x:number,z:number,ground:number,apr
       fenceQuad(ax,az,bx,bz,1.27,1.34,fenceInk);
     }
   }
-  // Farmsteads: a red barn with a grey gable roof and tall pale silos, matching the baked yards.
-  const wall=new Color(0x8f3f32),roof=new Color(0x777c7d),silo=new Color(0xd2d3cb),cap=new Color(0x59605f);
-  for(const {x:fx,z:fz,yaw,silos} of farmsteads()){
+  // Match the graded yards with field sheds, livestock barns and storage bins.
+  // Facades, ends and roof skins share the existing road draw.
+  const wall=new Color(),roof=new Color(),silo=new Color(),cap=new Color(0x698084),door=new Color(0x4e554c);
+  const board=new Color(0xc1b19b),shedRoof=new Color(),shedWall=new Color(),roofShade=new Color();
+  const yards=farmsteads();
+  for(const {x:fx,z:fz,cos:c,sin:s,silos,building} of yards){
     const gx=x+fx,gz=z+fz;
     if(!clearFarmEdge(gx,gz,75))continue;
-    const c=Math.cos(yaw),s=Math.sin(yaw),base=meshHeight(gx,gz);
+    const base=meshHeight(gx,gz);
+    wall.setHex(building.wall);roof.setHex(building.roof);silo.setHex(building.silo);
     const at=(a:number,b:number,up:number)=>{
       roadPoints.push(gx+a*c-b*s,base+up,gz+a*s+b*c);
     };
-    const quad=(corners:readonly (readonly [number,number,number])[],color:Color)=>{
-      const face=roadPoints.length/3;
+    const face=(corners:readonly (readonly [number,number,number])[],color:Color)=>{
+      const first=roadPoints.length/3;
       for(const [a,b,up] of corners){at(a,b,up);color.toArray(roadColors,roadColors.length);}
-      roadFaces.push(face,face+1,face+2,face,face+2,face+3);
+      roadFaces.push(first,first+1,first+2);
+      if(corners.length===4)roadFaces.push(first,first+2,first+3);
     };
-    const x0=-19,x1=7,z0=-8,z1=8,eave=6.5,ridge=11;
-    quad([[x0,z0,0],[x1,z0,0],[x1,z0,eave],[x0,z0,eave]],wall);
-    quad([[x1,z1,0],[x0,z1,0],[x0,z1,eave],[x1,z1,eave]],wall);
-    quad([[x1,z0,0],[x1,z1,0],[x1,z1,eave],[x1,z0,eave]],wall);
-    quad([[x0,z1,0],[x0,z0,0],[x0,z0,eave],[x0,z1,eave]],wall);
-    quad([[x0,z0,eave],[x1,z0,eave],[x1,0,ridge],[x0,0,ridge]],roof);
-    quad([[x0,z1,eave],[x0,0,ridge],[x1,0,ridge],[x1,z1,eave]],roof);
+    const {width,depth,eave,ridge,gambrel}=building;
+    const x0=-6-width*.5,x1=-6+width*.5,z0=-depth*.5,z1=-z0;
+    const eaveBreak=gambrel?depth*.31:0,breakHeight=gambrel?eave+(ridge-eave)*.76:ridge;
+    face([[x0,z0,0],[x1,z0,0],[x1,z0,eave],[x0,z0,eave]],wall);
+    face([[x1,z1,0],[x0,z1,0],[x0,z1,eave],[x1,z1,eave]],wall);
+    for(const edge of [x0,x1]){
+      face([[edge,z0,0],[edge,z1,0],[edge,z1,eave],[edge,z0,eave]],wall);
+      if (gambrel) {
+        face([[edge,z0,eave],[edge,z1,eave],[edge,eaveBreak,breakHeight],[edge,-eaveBreak,breakHeight]],wall);
+        face([[edge,-eaveBreak,breakHeight],[edge,eaveBreak,breakHeight],[edge,0,ridge]],wall);
+      }else face([[edge,z0,eave],[edge,z1,eave],[edge,0,ridge]],wall);
+      const outward=edge===x0?edge-.03:edge+.03;
+      face([[outward,z0*.58,0],[outward,z1*.58,0],[outward,z1*.58,eave*.76],[outward,z0*.58,eave*.76]],door);
+    }
+    const west=x0-.49,east=x1+.49,verge=z1+.38;
+    face([[west,-verge,eave-.12],[east,-verge,eave-.12],[east,-eaveBreak,breakHeight],[west,-eaveBreak,breakHeight]],roof);
+    face([[west,verge,eave-.12],[west,eaveBreak,breakHeight],[east,eaveBreak,breakHeight],[east,verge,eave-.12]],roof);
+    if (gambrel) {
+      face([[west,-eaveBreak,breakHeight],[east,-eaveBreak,breakHeight],[east,0,ridge],[west,0,ridge]],roof);
+      face([[west,eaveBreak,breakHeight],[west,0,ridge],[east,0,ridge],[east,eaveBreak,breakHeight]],roof);
+    }
+    const apronSide=z1+.035;
+    for(const light of [x0+width*.24,x0+width*.57,x0+width*.81]){
+      face([[light-1,apronSide,eave*.60],[light+1,apronSide,eave*.60],
+        [light+1,apronSide,eave*.84],[light-1,apronSide,eave*.84]],door);
+    }
+    face([[x0,z0-.035,eave*.91],[x1,z0-.035,eave*.91],[x1,z0-.035,eave],[x0,z0-.035,eave]],board);
+    // Equipment storage on the opposite side of the gravel court gives the
+    // old farm lanes a destination and a second roofline beyond the barns.
+    const ax=silos?x1+1.6:3, bx=ax+(gambrel?9.6:12.8);
+    const az=z1+3.2, bz=az+(gambrel?5.7:7.4), mid=(az+bz)*.5;
+    const shedEave=gambrel?3.2:3.8, shedRidge=shedEave+1.53;
+    const shedBase=meshHeight(gx+(ax+bx)*.5*c-mid*s,gz+(ax+bx)*.5*s+mid*c)-base;
+    shedWall.setHex(gambrel?0x9d856f:silos?0xa6a092:0x9a644b);
+    shedRoof.setHex(gambrel?0x8c9583:silos?0x656e70:0x928779);
+    roofShade.copy(shedRoof).multiplyScalar(.81);
+    face([[ax,az,shedBase],[bx,az,shedBase],[bx,az,shedBase+shedEave],[ax,az,shedBase+shedEave]],shedWall);
+    face([[bx,bz,shedBase],[ax,bz,shedBase],[ax,bz,shedBase+shedEave],[bx,bz,shedBase+shedEave]],shedWall);
+    for(const side of [ax,bx]){
+      face([[side,az,shedBase],[side,bz,shedBase],[side,bz,shedBase+shedEave],[side,az,shedBase+shedEave]],shedWall);
+      face([[side,az,shedBase+shedEave],[side,bz,shedBase+shedEave],[side,mid,shedBase+shedRidge]],shedWall);
+    }
+    face([[ax-.25,az-.26,shedBase+shedEave],[bx+.25,az-.26,shedBase+shedEave],
+      [bx+.25,mid,shedBase+shedRidge],[ax-.25,mid,shedBase+shedRidge]],shedRoof);
+    face([[bx+.25,bz+.26,shedBase+shedEave],[ax-.25,bz+.26,shedBase+shedEave],
+      [ax-.25,mid,shedBase+shedRidge],[bx+.25,mid,shedBase+shedRidge]],roofShade);
     for(let k=0;k<silos;k++){
-      const a=14+k*8.5,b=k%2?6:-6,r=3.7,top=14+k*1.6,sides=8;
+      const a=x1+6.1+k*8.4,b=k%2?5:-4,r=3.38+k*.28,top=building.siloHeight*(1+k*.095),sides=8;
       for(let j=0;j<sides;j++){
         const t0=j/sides*Math.PI*2,t1=(j+1)/sides*Math.PI*2;
         const p0=[a+Math.cos(t0)*r,b+Math.sin(t0)*r] as const,p1=[a+Math.cos(t1)*r,b+Math.sin(t1)*r] as const;
-        quad([[p0[0],p0[1],0],[p1[0],p1[1],0],[p1[0],p1[1],top],[p0[0],p0[1],top]],silo);
-        const f=roadPoints.length/3;
-        for(const [pa,pb,up] of [[p0[0],p0[1],top],[p1[0],p1[1],top],[a,b,top+3.4]] as const){
-          at(pa,pb,up);cap.toArray(roadColors,roadColors.length);
-        }
-        roadFaces.push(f,f+1,f+2);
+        face([[p0[0],p0[1],0],[p1[0],p1[1],0],[p1[0],p1[1],top],[p0[0],p0[1],top]],silo);
+        face([[p0[0],p0[1],top],[p1[0],p1[1],top],[a,b,top+2.38]],cap);
       }
     }
   }
@@ -354,6 +409,13 @@ export function buildArcadeAirfieldLandscape(x:number,z:number,ground:number,apr
   }
   const rowVariants=treeRandom(89921);
   for(const tree of fieldHedgeTrees())plant(x+tree.x,z+tree.z,tree.scale,rowVariants);
+  const windbreakVariants=treeRandom(71341);
+  for(const {x:fx,z:fz,cos:c,sin:s,building:{width}} of yards){
+    for(const [n,b] of [-26,-16,-4,10,21].entries()){
+      const a=-23-width*.5+Math.sin(n*2.7+fx)*2.5;
+      plant(x+fx+a*c-b*s,z+fz+a*s+b*c,3.8+windbreakVariants()*2.4,windbreakVariants);
+    }
+  }
   for(let dz=-extent.z+39;dz<extent.z;dz+=52)for(let dx=-extent.x+39;dx<extent.x;dx+=52){
     const cover=wooded(dx,dz);
     const hedge=Math.abs(dx-creekAt(dz))<34&&fieldNoise(dx-711,dz,115)>.47;

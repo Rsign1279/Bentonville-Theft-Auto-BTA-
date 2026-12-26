@@ -1,0 +1,13 @@
+suite	status	seconds
+typecheck	0	19
+server-typecheck	0	3
+test-online	0	4
+phone-selftest	0	0
+package	0	4
+detour	0	1
+parked	0	5
+portals	0	6
+street-jobs	0	2
+unit	0	133
+limb-timing	0	2
+aerial-timing	0	5

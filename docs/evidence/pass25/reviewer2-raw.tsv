@@ -1,0 +1,39 @@
+set	camera	image	geometry	materials	landscape	lighting	occupancy	total	note
+std	aerial-crystal	A	13	12	14	12	6	57	dense dark tree-less meadow, cheap
+std	aerial-crystal	B	13	12	16	12	6	59	dense forest fills terrain
+std	aerial-eighth	A	13	12	13	13	9	60	bare lots, sparse trees
+std	aerial-eighth	B	14	13	14	13	9	63	greener, more varied buildings
+std	aerial-neighborhood	A	14	12	14	13	9	62	houses ok, sparse trees
+std	aerial-neighborhood	B	15	13	16	13	9	66	denser trees, more detail
+std	aerial-square	A	14	13	12	13	9	61	cars; flat roofs, few trees
+std	aerial-square	B	15	14	15	13	10	67	more trees, better facades
+std	aerial-xna	A	12	11	15	14	5	57	fields flat, blurry
+std	aerial-xna	B	12	12	16	14	5	59	subtler grass variation
+std	street-crystal	A	14	13	14	14	8	63	flowers, rocks, two people
+std	street-crystal	B	13	12	12	14	8	59	lowpoly rocks, grass blades
+std	street-eighth	A	13	13	14	15	10	65	blocky trees, pedestrians
+std	street-eighth	B	13	14	13	15	10	65	better paving, flatter trees
+std	street-museum	A	15	14	12	14	12	67	two people, parked cars
+std	street-museum	B	15	14	12	14	10	65	no people, more cars
+std	street-neighborhood	A	14	14	15	16	8	67	nice street, few people
+std	street-neighborhood	B	15	14	15	16	8	68	more house variety
+std	street-residential-driveway	A	14	14	14	15	6	63	plain house, no person
+std	street-residential-driveway	B	16	14	14	15	9	68	richer house, pedestrian
+std	street-square	A	14	14	12	15	8	63	books in window messy
+std	street-square	B	14	15	12	15	8	64	cleaner books, clearer trees
+std	street-storefront-row	A	15	14	11	15	12	67	pedestrian, cars, plain
+std	street-storefront-row	B	15	14	11	15	12	67	pedestrian, storefront goods visible
+stg	crystal	A	14	13	14	14	7	62	flowers rocks, one person
+stg	crystal	B	13	12	12	14	7	58	lowpoly rocks, bland plants
+stg	driveway	A	14	14	14	15	8	65	plain house, person
+stg	driveway	B	16	14	14	15	8	67	richer blue house
+stg	eighth	A	13	13	14	15	8	63	blocky trees, pedestrian
+stg	eighth	B	13	14	13	15	8	63	better paving
+stg	museum	A	15	14	12	14	13	68	pickup, person, cars
+stg	museum	B	15	14	12	14	13	68	similar, brick detail
+stg	neighborhood	A	14	14	15	16	8	67	good street scene
+stg	neighborhood	B	14	14	15	16	8	67	slightly darker trees
+stg	square	A	14	14	12	15	9	64	messy books, person
+stg	square	B	14	15	12	15	9	65	cleaner shop interior
+stg	storefront-row	A	15	14	11	15	10	65	pedestrian, brick
+stg	storefront-row	B	15	14	11	15	10	65	clean look

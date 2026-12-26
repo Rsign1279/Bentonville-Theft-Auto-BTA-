@@ -1,0 +1,13 @@
+suite	exit_status	seconds
+typecheck	0	27
+server-typecheck	0	3
+test-online	0	5
+phone-selftest	0	1
+package	0	5
+detour	0	0
+parked	0	5
+portals	0	7
+street-jobs	0	2
+unit	0	155
+limb-timing	0	1
+aerial-timing	0	4

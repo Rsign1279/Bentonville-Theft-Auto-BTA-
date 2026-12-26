@@ -202,7 +202,13 @@ export interface RealismContext {
   ground(x:number,z:number,ceiling?:number):number;
   reducedMotion():boolean;
 }
-export type SkinnedActorsContext=RealismContext&{ambientOnly?:boolean;replica?:boolean};
+/** Grounding for render-only walking surfaces above the collision terrain. */
+export type PedestrianPavement=(x:number,z:number,ground:number)=>number|undefined;
+export type SkinnedActorsContext=RealismContext&{
+  ambientOnly?:boolean;
+  replica?:boolean;
+  pavement?:PedestrianPavement;
+};
 export type VehicleBodiesContext=RealismContext&{
   replica?:boolean;
   softwareLighting?:{horizon():T.Color;zenith():T.Color;ground:T.Color;sun:T.Vector3;night():number};

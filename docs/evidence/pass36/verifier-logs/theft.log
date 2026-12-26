@@ -1,0 +1,45 @@
+PASS Both peers see one authoritative claim for the contested mapped car
+PASS Simultaneous real E presses board exactly one shared vehicle
+PASS Neither peer can take a duplicate from the now-empty parking space
+PASS The shared theft had no uncaught browser errors
+CASE Courier, approach side -1, starting speed 0
+FRAMEDIAG screencast warm: 4 frames before input
+PASS E boards the same occupied Courier from side -1
+PASS Carjacking raises wanted without hurting the player
+PASS The existing driver left the target as part of the sequence
+PASS The dazed driver is outside the car and the passenger also bails out
+PASS The theft route uses the side from which the player approached
+PASS Carjacking completes the walk-up, door opening, driver ejection and boarding
+PASS The player moves to the door before opening it
+FRAMEDIAG opening: in-page world frame kept (39 KiB)
+FRAMEDIAG ejecting: in-page world frame kept (40 KiB)
+PASS The stolen traffic vehicle drives with the normal keyboard controls
+CASE Wagon, approach side 1, starting speed 1.35
+PASS E boards the same occupied Wagon from side 1
+PASS Carjacking raises wanted without hurting the player
+PASS The existing driver left the target as part of the sequence
+PASS The dazed driver is outside the car and the passenger also bails out
+PASS The theft route uses the side from which the player approached
+PASS A slow-moving occupied vehicle can be taken
+PASS The stolen traffic vehicle drives with the normal keyboard controls
+PASS The Museum protection radius blocks theft from inside its boundary
+PASS A locked mapped vehicle requires a distinct break-in choice
+FRAMEDIAG screencast warm: 4 frames before input
+PASS The mapped vehicle 4 keeps its non-Courier model after the break-in
+PASS The drivable vehicle keeps the parking actor’s paint
+PASS The selected break-in method completes
+PASS Taking a parked vehicle raises wanted
+FRAMEDIAG opening: in-page world frame kept (31 KiB)
+PASS A locked mapped vehicle requires a distinct break-in choice
+PASS The mapped vehicle 1 keeps its non-Courier model after the break-in
+PASS The drivable vehicle keeps the parking actor’s paint
+PASS The selected break-in method completes
+PASS Taking a parked vehicle raises wanted
+CASE XNA, apron aircraft 2010
+PASS The apron aircraft at XNA can be stolen with E and raises wanted
+PASS The stolen XNA apron plane rolls and climbs with W and Space
+CASE Thaden Field, apron aircraft 2007
+PASS The apron aircraft at Thaden Field can be stolen with E and raises wanted
+PASS The pilot leaves the occupied Thaden plane during theft
+PASS The stolen Thaden Field apron plane rolls and climbs with W and Space
+35 vehicle theft checks passed
