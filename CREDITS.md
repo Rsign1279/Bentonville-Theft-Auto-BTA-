@@ -319,6 +319,92 @@ The independent downtown layer rebuild uses the tracked OpenStreetMap snapshot, 
 
 - BTA 6ix contributors created the fitted facade and roof profiles, street fixtures and sign artwork, near-tree mesh changes, original ground treatments, and continuous pedestrian garment geometry and pose layers. The added procedural art is dedicated to CC0 1.0. The existing vehicle, character and movement assets keep their published terms. The credited survey and OpenStreetMap inputs supply building envelopes, parking locations and pedestrian links. [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) · [Replica source ledger](docs/REPLICA-DATA-SOURCES.md) · [Vehicle licenses](public/vehicles/LICENSES.md) · [Character licenses](public/characters/LICENSES.md)
 
+### Replica realism pass 14
+
+- BTA 6ix contributors authored the individually fitted 8th Street and Crystal Bridges approach architecture, block and trail planting, pane optics, sandstone and asphalt wear, bark and twig detail, and pedestrian clothing and motion refinements. This original art is dedicated to CC0 1.0. The parcel and building work uses the shipped replica survey and already credited OpenStreetMap ways. The existing textures, character rigs and movement assets retain their published terms. [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) · [Replica source ledger](docs/REPLICA-DATA-SOURCES.md) · [Character licenses](public/characters/LICENSES.md)
+
+### Replica realism pass 15
+
+- BTA 6ix contributors authored the modeled native tree crowns, storefront plaques, shop details, fitted downtown facades, roofs, pavement joints and parcel surfaces, and the close pedestrian garment contours, heads and accessories. The new procedural artwork is dedicated to CC0 1.0. The adapted MakeHuman-derived models and textures retain their existing CC0 credits. [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) · [Character licenses](public/characters/LICENSES.md)
+- Downtown buildings follow the pinned Bentonville footprints and entrance survey. SE J lots and walk edges use the shipped USDA NAIP ortho detail, OpenStreetMap ways and survey footprints. The new finishes and planting are original illustrative artwork. Existing images, textures, survey data and OpenStreetMap-derived layouts retain their published source terms. [Replica data sources](docs/REPLICA-DATA-SOURCES.md) · [OpenStreetMap terms](https://www.openstreetmap.org/copyright)
+
+### Replica realism pass 16
+
+- BTA 6ix contributors modeled the civic, parking, hotel and retail volumes, new lot finishes, storefront shelves and unbranded goods, woodland boughs and additive pedestrian gestures. This original art is dedicated to CC0 1.0. The building envelope, entrances, and parcel elevations use the shipped replica survey. The SE 8th Street pads and preserved access road follow the credited USDA NAIP imagery and OpenStreetMap data. Existing character rigs, atlas images and walk cycles retain their credits. [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) · [Replica data sources](docs/REPLICA-DATA-SOURCES.md) · [Character licenses](public/characters/LICENSES.md)
+
+### Replica realism pass 17
+
+- BTA 6ix contributors modeled the Square approach buildings, folded native foliage, XNA surface finishes and farm structures. The new procedural artwork is dedicated to CC0 1.0. Detailed lawn, gravel and hardscape finishes follow the shipped USDA NAIP imagery and replica survey. Existing tree atlases, character rigs and animation retain their earlier credits. [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) · [Replica data sources](docs/REPLICA-DATA-SOURCES.md) · [Character licenses](public/characters/LICENSES.md)
+
+### Replica realism pass 18
+
+- BTA 6ix contributors modeled the Northwest J homes and yards, downtown masonry and awnings, XNA hangars and pavement, and the pedestrian clothing and movement layers. This original procedural artwork is dedicated to CC0 1.0. The new homes follow existing surveyed footprints and entrances. The rebuilt yards follow the shipped terrain, parcels and OpenStreetMap ways. Existing models, terrain sources and textures retain their published terms. [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) · [Replica data sources](docs/REPLICA-DATA-SOURCES.md) · [Character licenses](public/characters/LICENSES.md)
+
+### Replica realism pass 19
+
+- BTA 6ix contributors created the East 8th Street roofs, recessed retail bays and paving, the Northwest J porch and planted verge, the Square shop displays, and the Crystal Bridges limestone, masonry finishes and plant models. The original procedural artwork is dedicated to CC0 1.0. Building volumes follow existing surveyed footprints, roof planes and door anchors. The Northwest J lawn uses the credited archive terrain. Existing replica data, assets and textures retain their published terms. [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) · [Replica data sources](docs/REPLICA-DATA-SOURCES.md)
+
+### Replica realism pass 20
+
+- BTA 6ix contributors modeled the Square and Museum shop corridor, arcade glazing, roof seams, driveway sidewalk tapers, gravel access tracks and civilian garment finishes. These procedural additions are dedicated to CC0 1.0. Building and paving geometry follows the existing archive and credited survey, and garments use the existing licensed character meshes and UVs. [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) · [Replica data sources](docs/REPLICA-DATA-SOURCES.md) · [Character licenses](public/characters/LICENSES.md)
+
+### Replica realism pass 21
+
+- BTA 6ix contributors modeled the A Street Promenade's glazing, roof courts, planting beds and paving, along with the 8th Street aggregate yard and the XNA hangars. These original models and procedural finishes are dedicated to CC0 1.0. Promenade placement follows the existing survey and OpenStreetMap. The 8th Street yard follows the existing terrain and reuses the credited parcel normal map. [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) · [Replica data sources](docs/REPLICA-DATA-SOURCES.md)
+
+### Replica realism pass 22
+
+- BTA 6ix contributors modeled the commercial roof courts, recessed street bays, parking and service surfaces, and cottage trim and planting. The original procedural work is dedicated to CC0 1.0. Placement follows the credited survey, terrain and OpenStreetMap. The revised bakes reuse the published facade and ground textures. [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) · [Replica data sources](docs/REPLICA-DATA-SOURCES.md)
+
+### Replica realism pass 23
+
+- BTA 6ix contributors authored the procedural paving, storefront window surrounds, glazing and shade panels, and native crown deformation. The additions are dedicated to CC0 1.0. Buildings and street-tree placements follow the existing survey and OpenStreetMap data. The new near bakes reuse the published texture atlas. [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) · [Replica data sources](docs/REPLICA-DATA-SOURCES.md)
+
+### Replica realism pass 24
+
+- BTA 6ix contributors authored the six West Main storefront, eave and roof designs as procedural kits. The additions are dedicated to CC0 1.0. Building placement follows the existing survey data. The new near and far bakes reuse the published texture atlas and add no new images. [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) · [Replica data sources](docs/REPLICA-DATA-SOURCES.md)
+
+
+### Replica realism pass 25
+
+- BTA 6ix contributors authored the lot-boundary, curb, pasture and airfield-shoulder variation, the walker clothing palette and the fourteen northwest house designs as procedural additions. They are dedicated to CC0 1.0. Building placement follows the existing survey data and the rebuilt tile reuses the published texture atlas, adding no new images. [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) · [Replica data sources](docs/REPLICA-DATA-SOURCES.md)
+
+### Replica realism pass 26
+
+- BTA 6ix contributors authored the parcel lawn, gravel and scraped-yard colour variation, the baked roof-tone variation and the aerial field colour adjustment as procedural colour rewrites of the existing baked tiles. They are dedicated to CC0 1.0. They add no images, geometry or textures and keep the published survey-derived footprints. [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) · [Replica data sources](docs/REPLICA-DATA-SOURCES.md)
+
+### Replica realism pass 27
+
+- BTA 6ix contributors authored the per-instance crown variation (shader and tint maths inside the existing instanced tree draws), the parcel lawn, mow-stripe and asphalt colour rewrite of the baked parcel tiles, and the wider walker outfit palette. They are dedicated to CC0 1.0. They add no images, geometry or textures and keep the published survey-derived footprints; the Pass 26 roof-tone rewrite of the architecture tiles was reverted to the Pass 25 baked colours. [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) · [Replica data sources](docs/REPLICA-DATA-SOURCES.md)
+
+### Replica realism pass 28
+
+- BTA 6ix contributors authored the rooftop equipment boxes (air handlers, condensers, hatches, vents), the restored parking-stall paint, darker asphalt and brick baseline cladding colour rewrite of the baked parcel and architecture tiles, and the rounded woodland crown shaping inside the existing instanced tree shaders. They are dedicated to CC0 1.0. They add no images or textures; the equipment is plain vertex-coloured boxes appended to the survey-derived buildings. [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) · [Replica data sources](docs/REPLICA-DATA-SOURCES.md)
+
+### Replica realism pass 29
+
+- BTA 6ix contributors authored the wall-only brick colour restore of the baked architecture tiles, the subdivided and mottled parcel pads and lots, the per-tree crown tone variety inside the existing instanced tree shaders, and the geometry baked into the Auto Low tile `tiles/0_-1.glb` (rooftop equipment boxes, window sills, lintels, jambs and mullions, and facade plinths, belt courses, cornices, dentils and pilasters). They are dedicated to CC0 1.0. They add no images or textures; every added surface is plain vertex-coloured or UV-continued geometry appended to existing survey-derived buildings. [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) · [Replica data sources](docs/REPLICA-DATA-SOURCES.md)
+
+### Replica realism pass 34
+
+- BTA 6ix contributors authored the neutral matte colour rewrite of flat commercial roofs in the baked architecture tiles, the warm brown 8th Street workshop roof, the restored Site-surfaces lawn colours of the 8th Street parcel, the softer ground-contact occlusion term, the warm brick colour west of the Terry Block, the slate-blue house roof shingle palette, and the parking-lot paint and asphalt wear colours. They are dedicated to CC0 1.0. They add no images, textures, sounds or text; the data are colour values and shader terms. City of Bentonville and Arkansas GIS source credits above are unchanged.
+
+### Replica realism pass 33
+
+- BTA 6ix contributors authored the residential roof colour palette in the fitted-home styles, the colour re-hue of the two apartment rows and townhouse brick in the baked architecture tiles, the runway skid-patch term in the XNA apron shader, the denser field-hedge tree rows, the Crystal Bridges shoreline gravel and pond reflection terms, the ground-contact occlusion term in the exterior wall shader, the stronger flat-roof weld seams, and the removal of the hidden inner cap rings of low-poly tyre meshes from the Auto Low tile `tiles/0_-1.glb` (with matching renumbering of `parked-actors.json` face references). They are dedicated to CC0 1.0. They add no images, textures, sounds or text; the data are colour values, shader terms and removed triangles. City of Bentonville and Arkansas GIS source credits above are unchanged.
+
+### Replica realism pass 32
+
+- BTA 6ix contributors authored the brick-wall chroma and colour restore of the baked architecture tiles, the yellow taxiway centerlines, runway threshold numerals and calmer concrete joints of the XNA apron, the red barn roofs and wider field tone range of the XNA land cover, the richer Crystal Bridges copper and pond reflectance finish, the crisper plaza paver contrast in the ground shader, the further-trimmed geometry baked into the Auto Low tile `tiles/0_-1.glb`, and the clear-weather gallery capture rules. They are dedicated to CC0 1.0. They add no images or textures; the data are colour rewrites, a few extra painted boxes and removals of previously baked trim.
+
+### Replica realism pass 31
+
+- BTA 6ix contributors authored the colour rewrites of the baked roof tiles (teal to slate) and one parcel pad, the runway, apron and land-cover tone changes and the crisper concrete joints in the ground shader, and the trimmed set of geometry baked into the Auto Low tile `tiles/0_-1.glb`. They are dedicated to CC0 1.0. They add no images or textures; the data are colour rewrites and removals of previously published derived geometry. [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) · City of Bentonville and Arkansas GIS credits are unchanged ([Replica source ledger](docs/REPLICA-DATA-SOURCES.md))
+
+### Replica realism pass 30
+
+- BTA 6ix contributors authored the baked parcel-ground colour anchoring to the surveyed baseline, the roof and facade colour restore of the baked architecture tiles, the density-based woodland grove mask inside the existing instanced tree shaders and the darker mineral finish in the ground shader. They are dedicated to CC0 1.0. They add no images, textures or geometry; the data are colour rewrites of the published survey-derived tiles. [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
+
 ### Replica vehicle theft
 
 - BTA 6ix contributors created the window-fragment geometry, cabin hatch details, and procedural window audio. The existing replica vehicles, mobility artwork, actor rigs, and survey data retain their published terms. [Vehicle licenses](public/vehicles/LICENSES.md) · [Character licenses](public/characters/LICENSES.md) · [Replica source ledger](docs/REPLICA-DATA-SOURCES.md)

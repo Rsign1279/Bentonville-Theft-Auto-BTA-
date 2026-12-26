@@ -1,0 +1,11 @@
+PASS Replica lobby crew menu offers the Bentonville Detour and the two side stories
+PASS Host plays Raul and the guest claims Samantha in the same crew run on the replica
+PASS Both peers run the same verified replica release while the crew mission is active
+PASS Host objective target is anchored on the replica map (not legacy-map metres)
+PASS Host finishes the Raul garage objective and waits for the crew
+PASS Guest finishes the Samantha garage objective
+PASS Guest opens the case (second guest objective)
+PASS Host completes the joint objective and the mission result is recorded (Market Morning complete)
+PASS Guest sees the same mission result through the online transport
+PASS No uncaught browser errors ()
+10 co-op checks passed

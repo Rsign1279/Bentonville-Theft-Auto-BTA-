@@ -119,12 +119,26 @@ export function atlasSurfaceMask(bounds:MapBounds,roads:readonly MapRoad[],near=
       layer.fillStyle=`rgb(${shade},153,0)`;
       layer.fill(ringPath(boundary));
       if(!edged)continue;
-      layer.strokeStyle=`rgb(${shade},137,215)`;
-      layer.lineWidth=1.8;
-      layer.beginPath();
-      layer.moveTo(...boundary[0]);
-      for(const point of boundary.slice(1))layer.lineTo(...point);
-      layer.stroke();
+      // Pass 25: the lot edge used to be one unbroken dark outline. Each side now
+      // gets its own treatment (soft shade, hedge, open rail or none) so the
+      // yards read as lots with varied boundaries instead of drawn rectangles.
+      layer.lineCap='butt';
+      for(let i=0;i<boundary.length;i++){
+        const [ax,az]=boundary[i],[bx,bz]=boundary[(i+1)%boundary.length];
+        const length=Math.hypot(bx-ax,bz-az);
+        if(length<2)continue;
+        const pick=(Math.imul(Math.round(ax*7.3)^Math.round(az*3.1),2654435761)>>>16)%10;
+        // [blue ink, width]; blue .28-.75 is a fence, .05-.30 a soft shaded edge.
+        const [ink,width]=pick<3?[0,0]:pick<6?[62,4.2]:pick<8?[150,1.15]:[112,.8];
+        if(!ink)continue;
+        layer.strokeStyle=`rgb(${shade},137,${ink})`;
+        layer.lineWidth=width;
+        layer.beginPath();
+        layer.moveTo(ax,az);
+        layer.lineTo(bx,bz);
+        layer.stroke();
+      }
+      layer.lineCap='round';
     }
     for(const [,type,ring] of areas){
       if(type==='parking')continue;
@@ -150,6 +164,13 @@ export function atlasSurfaceMask(bounds:MapBounds,roads:readonly MapRoad[],near=
     }
     layer.fillStyle=type==='gravel'?materialInk.gravel:materialInk.parking;
     layer.fill(path);
+    if(type==='surface'){
+      // Pass 25: a worn concrete curb and gutter band follows the outline so
+      // the asphalt meets the turf at a kerb, not along a hard colour edge.
+      layer.strokeStyle=materialInk.concrete;
+      layer.lineWidth=.62;
+      layer.stroke(path);
+    }
     if(type!=='surface')return;
     // Striping follows each lot's main orientation and is clipped by the recorded outline.
     let longest=0,heading=0;

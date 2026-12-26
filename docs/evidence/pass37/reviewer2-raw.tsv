@@ -1,0 +1,39 @@
+set	camera	image	geometry	materials	landscape	lighting	occupancy	total	note
+std	aerial-crystal	A	11	10	11	10	5	47	dark smooth ground, sparse trees
+std	aerial-crystal	B	11	10	13	11	5	50	denser canopy, richer landscape
+std	aerial-eighth	A	11	9	11	10	7	48	flat lawns, sparse blobby trees
+std	aerial-eighth	B	12	10	13	11	7	53	fuller trees, varied ground
+std	aerial-neighborhood	A	12	10	11	10	7	50	uniform green, sparse trees
+std	aerial-neighborhood	B	13	10	13	11	7	54	denser varied canopy
+std	aerial-square	A	11	9	12	10	8	50	grey facades dull, low-poly
+std	aerial-square	B	13	11	13	11	8	56	more varied facades, colored roofs
+std	aerial-xna	A	11	10	13	11	4	49	fields okay, sparse hedgerows
+std	aerial-xna	B	12	11	14	12	4	53	richer fields, farm detail
+std	street-crystal	A	12	11	13	12	8	56	bland flowers, one pedestrian
+std	street-crystal	B	13	12	14	12	9	60	echinacea flowers, richer rocks
+std	street-eighth	A	13	12	13	13	12	63	several pedestrians, flat paving
+std	street-eighth	B	13	13	14	14	11	65	varied paver texture, better tree
+std	street-museum	A	14	12	12	12	12	62	two people, dull facade
+std	street-museum	B	14	13	12	13	9	61	nicer tree, lone pedestrian
+std	street-neighborhood	A	14	12	14	13	9	62	dark canopy, one pedestrian
+std	street-neighborhood	B	14	13	15	14	9	65	brighter trees, varied tones
+std	street-residential-driveway	A	13	12	12	13	7	57	bare house, no person
+std	street-residential-driveway	B	14	13	13	14	9	63	color variety, person at door
+std	street-square	A	13	11	11	12	8	55	empty shop window
+std	street-square	B	14	13	11	13	8	59	stocked shelves, striped awning
+std	street-storefront-row	A	14	12	11	13	11	61	person, blurry window content
+std	street-storefront-row	B	14	13	11	13	11	62	clearer shop windows
+stg	crystal	A	13	12	14	12	8	59	bland planting, pedestrian
+stg	crystal	B	14	13	15	13	8	63	flowers, rocks variety
+stg	driveway	A	13	12	13	13	10	61	person, drab beige house
+stg	driveway	B	14	13	13	14	10	64	colorful siding, person
+stg	eighth	A	13	12	13	13	9	60	garage row dull
+stg	eighth	B	14	13	14	13	9	63	brick storefront, varied
+stg	museum	A	14	12	12	13	13	64	truck, car, pedestrian
+stg	museum	B	14	13	12	13	13	65	slightly richer facade glass
+stg	neighborhood	A	14	13	14	13	9	63	brighter trees, small figure
+stg	neighborhood	B	14	12	14	13	9	62	dark heavy canopy
+stg	square	A	14	13	11	13	9	60	striped awnings, books
+stg	square	B	14	12	11	13	9	59	plain shop interior
+stg	storefront-row	A	14	12	11	13	11	61	plain awnings, pedestrian
+stg	storefront-row	B	14	13	11	13	11	62	striped awnings, bus visible

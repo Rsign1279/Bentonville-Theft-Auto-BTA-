@@ -1,0 +1,102 @@
+[
+  {
+    "name": "street-square",
+    "eye": [
+      553.48,
+      46.45,
+      -905.43
+    ],
+    "aim": [
+      569,
+      47,
+      -950
+    ],
+    "hour": 15.4,
+    "file": "street-square.jpg",
+    "draws": 205,
+    "triangles": 596775,
+    "captureSimulationSeconds": 0,
+    "software": true,
+    "internal": [
+      896,
+      503
+    ],
+    "resident": 1,
+    "weather": {
+      "clear": true,
+      "rainSegments": 0,
+      "sunHour": 15.4,
+      "weatherClockSimSeconds": 0,
+      "fresh_page": true
+    },
+    "laneAttempts": 0,
+    "laneClear": null,
+    "pedVisible": null,
+    "busVisible": false,
+    "aerialAttempts": 0,
+    "aerialCars": null,
+    "residentTiles": [
+      {
+        "id": "0_-1",
+        "lod": "near"
+      }
+    ],
+    "groundDetailTiles": 0,
+    "bakedArtwork": {
+      "near": {
+        "architecture": 1,
+        "parcels": 1
+      },
+      "far": {
+        "architecture": 0,
+        "parcels": 0
+      }
+    },
+    "actors": {
+      "characters": {
+        "ready": true,
+        "slots": 8,
+        "claimed": 1,
+        "lod0": 0,
+        "lod1": 1,
+        "player": false,
+        "ragdolls": 0,
+        "bytesLoaded": 2583099
+      },
+      "vehicles": {
+        "ready": true,
+        "lod0": 0,
+        "lod1": 1,
+        "bytesLoaded": 870492
+      }
+    },
+    "probe": {
+      "ready": true,
+      "faces": 6,
+      "center": [
+        555.0750492579488,
+        47.61931930355639,
+        -901.528320319377
+      ]
+    },
+    "stagedWalker": {
+      "screen": "pause",
+      "simulationSeconds": 0,
+      "stars": 0,
+      "police": 0,
+      "eye": [
+        553.48,
+        46.45,
+        -905.43
+      ],
+      "index": 6,
+      "x": 553.607,
+      "y": 44.81010437011719,
+      "z": -915.525,
+      "yaw": -0.01,
+      "active": true,
+      "cop": false,
+      "site": "sidewalk 12257"
+    }
+  }
+]

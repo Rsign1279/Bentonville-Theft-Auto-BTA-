@@ -1,0 +1,39 @@
+set	camera	image	geometry	materials	landscape	lighting	occupancy	total	note
+std	aerial-crystal	A	13	11	14	12	8	58	dark roofs, sparse trees, flat lawn
+std	aerial-crystal	B	13	11	16	12	8	60	denser trees, richer landscape
+std	aerial-eighth	A	13	11	12	12	10	58	sparse trees, bare lots
+std	aerial-eighth	B	13	12	14	12	10	61	more trees, better ground variation
+std	aerial-neighborhood	A	13	11	12	12	10	58	sparse trees, flat green
+std	aerial-neighborhood	B	14	12	15	12	10	63	dense varied trees, richer
+std	aerial-square	A	14	11	13	12	12	62	grey roofs, dull buildings
+std	aerial-square	B	15	13	14	12	12	66	colorful roofs, more varied
+std	aerial-xna	A	12	11	14	13	9	59	fields ok, few trees
+std	aerial-xna	B	13	11	15	13	9	61	hedgerows, farm detail better
+std	street-crystal	A	14	12	14	13	10	63	plain flowers, one person
+std	street-crystal	B	14	12	16	13	11	66	flowering plants, richer person
+std	street-eighth	A	13	13	13	14	14	67	people, bikes, brick paving
+std	street-eighth	B	13	13	13	14	14	67	similar, slightly richer
+std	street-museum	A	15	12	12	12	14	65	two people, plain
+std	street-museum	B	15	12	12	13	9	61	no people, fewer props
+std	street-neighborhood	A	14	14	15	15	12	70	good street, few people
+std	street-neighborhood	B	14	14	15	15	10	68	darker roofs, no person
+std	street-residential-driveway	A	15	13	13	14	13	68	walker, simple houses
+std	street-residential-driveway	B	15	14	14	14	13	70	better houses, walker
+std	street-square	A	15	13	13	14	11	66	books window, one car
+std	street-square	B	15	13	13	14	8	63	empty, simpler shelves
+std	street-storefront-row	A	15	14	12	14	13	68	pedestrian, parked cars
+std	street-storefront-row	B	15	14	12	14	12	67	pedestrian darker, similar
+stg	crystal	A	14	12	16	13	10	65	flowers, lone person
+stg	crystal	B	14	12	14	13	10	63	sparse plants
+stg	driveway	A	15	14	14	14	12	69	person, polished
+stg	driveway	B	15	13	13	14	12	67	person, plainer houses
+stg	eighth	A	13	13	13	14	11	64	person, fewer cars
+stg	eighth	B	13	13	13	14	11	64	person, similar
+stg	museum	A	15	13	12	13	15	68	truck, person, cars
+stg	museum	B	15	13	12	13	15	68	similar truck and person
+stg	neighborhood	A	14	14	15	15	10	68	dark roofs
+stg	neighborhood	B	14	14	15	15	11	69	lighter roofs, pedestrian
+stg	square	A	15	13	12	14	12	66	pedestrian, books
+stg	square	B	15	13	12	14	12	66	similar
+stg	storefront-row	A	15	14	12	14	14	69	pedestrian, bus, cars
+stg	storefront-row	B	15	14	12	14	14	69	similar

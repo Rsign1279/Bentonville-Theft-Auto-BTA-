@@ -209,6 +209,48 @@ test('a pinned foot is never held beyond the leg\'s reach',()=>{
   assert.ok(reach>0&&reach<1.2,`hip to ball ${reach.toFixed(2)} m`);
 });
 
+test('pinned feet follow the rendered sidewalk grade, including between sampled poses',()=>{
+  const appearance=appearanceFor({seed:seedFor(7,{variant:7})},manifest.variants);
+  const rig=new Rig(assets,1);
+  rig.bind(appearance,1);
+  const grade=x=>.09*x;
+  const toe=new T.Vector3();
+  const rest=manifest.variants[appearance.variant].footClearanceRest*appearance.scale;
+  const errors=[[],[]];
+  for(let frame=0;frame<290;frame++){
+    const x=frame*1.4/60,sample=frame%3===0;
+    rig.drive({...drive(x,frame,true,sample),y:grade(x),pavement:grade});
+    rig.drawnFrame=frame;
+    rig.footLock.pins.forEach((pin,index)=>{
+      if(!pin.pinned||pin.hold<1)return;
+      rig.byName[index?'ball_r':'ball_l'].getWorldPosition(toe);
+      const samples=errors[sample?0:1];
+      samples.push(Math.abs(toe.y-(grade(pin.x)+rest)));
+    });
+  }
+  for(const samples of errors){
+    samples.sort((a,b)=>a-b);
+    assert.ok(samples.length>=20,'several supports were measured');
+    assert.ok(samples[Math.floor(samples.length*.9)]<.018,
+      `90% of planted shoes are within 18 mm of the grade (got ${samples[Math.floor(samples.length*.9)]})`);
+  }
+});
+
+test('a stationary visitor sets left and right shoes on the visible slope',()=>{
+  const appearance=appearanceFor({seed:seedFor(7,{variant:7})},manifest.variants);
+  const rig=new Rig(assets,1);
+  rig.bind(appearance,1);
+  const grade=(x,z)=>.055+.08*z;
+  const rest=manifest.variants[appearance.variant].footClearanceRest*appearance.scale;
+  const toe=new T.Vector3();
+  rig.drive({...drive(0,0,true),y:.055,pavement:grade});
+  for(const side of ['l','r']){
+    rig.byName[`ball_${side}`].getWorldPosition(toe);
+    const error=toe.y-grade(toe.x,toe.z)-rest;
+    assert.ok(Math.abs(error)<.018,`the ${side} sole meets the slope once the rig is placed, error ${error.toFixed(4)} m`);
+  }
+});
+
 test('the High jump clip\'s arms run 80 ms behind the body: back at takeoff, up through the rise',()=>{
   assert.equal(jumpArmDelay,.08);
   for(const t of [.08,.15,.3,.5,.8])assert.ok(Math.abs(jumpArmTime(t)-jumpTime(t-.08))<1e-9,`arm time at ${t}s`);

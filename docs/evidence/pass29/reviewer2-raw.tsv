@@ -1,0 +1,39 @@
+set	camera	image	geometry	materials	landscape	lighting	occupancy	total	note
+std	aerial-crystal	A	10	9	10	11	5	45	sparse meadow, dark roofs, fewer trees
+std	aerial-crystal	B	10	9	13	11	5	48	denser forest canopy, richer landscape
+std	aerial-eighth	A	11	10	10	10	7	48	sparse trees, flat lawns
+std	aerial-eighth	B	12	10	11	10	7	50	more trees, extra buildings, varied
+std	aerial-neighborhood	A	12	10	12	11	7	52	dense houses, repetitive trees
+std	aerial-neighborhood	B	12	10	12	11	7	52	similar, slightly more buildings
+std	aerial-square	A	12	11	11	11	8	53	dense downtown, dark flat-colored roofs
+std	aerial-square	B	13	12	13	12	8	58	richer roofs, more trees, better shading
+std	aerial-xna	A	10	10	12	12	6	50	fields good, airport sparse
+std	aerial-xna	B	10	10	13	12	6	51	airport apron detail, field edges
+std	street-crystal	A	12	11	13	13	7	56	one large closeup person, sparse flowers
+std	street-crystal	B	12	11	14	13	9	59	more flowers, more pedestrians
+std	street-eighth	A	11	11	13	13	8	56	few distant people, bench scene
+std	street-eighth	B	11	11	13	13	11	59	walkers close, livelier street
+std	street-museum	A	14	12	11	13	9	59	good facade, few people
+std	street-museum	B	14	12	11	13	11	61	pedestrians conversing, more street life
+std	street-neighborhood	A	13	12	13	14	9	61	flat sidewalk, dense dark trees
+std	street-neighborhood	B	13	12	14	15	9	63	brighter foliage, bent sidewalk
+std	street-residential-driveway	A	13	12	12	13	8	58	blue house, one person
+std	street-residential-driveway	B	12	12	12	11	9	56	rainy gloomy, person, bin
+std	street-square	A	13	11	11	14	8	57	books in window, bus missing
+std	street-square	B	13	12	11	14	9	59	bus added, shelves better
+std	street-storefront-row	A	13	12	11	14	8	58	lone pedestrian, flat window props
+std	street-storefront-row	B	13	12	11	14	8	58	similar, window interiors cleaner
+stg	crystal	A	12	11	13	13	6	55	single person, fewer flowers
+stg	crystal	B	12	11	14	13	6	56	flowers richer, person walking
+stg	driveway	A	13	12	12	14	8	59	person standing, cast shadows
+stg	driveway	B	13	12	12	15	8	60	stronger shadows, sun contrast
+stg	eighth	A	11	11	13	13	6	54	single person, plain scene
+stg	eighth	B	11	12	13	13	6	55	similar, pavers slightly better
+stg	museum	A	14	12	11	13	10	60	pickup and person added
+stg	museum	B	14	12	11	13	10	60	equivalent, darker brick row
+stg	neighborhood	A	13	12	13	14	8	60	brighter trees, distant person
+stg	neighborhood	B	13	12	13	14	8	60	darker trees, similar
+stg	square	A	13	12	11	14	10	60	person, bus, window books flat
+stg	square	B	13	12	11	14	10	60	window books richer, same
+stg	storefront-row	A	13	12	11	14	9	59	person, bus; window props faint
+stg	storefront-row	B	13	12	11	14	9	59	window shelves clearer, same

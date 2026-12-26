@@ -1,12 +1,14 @@
 import {pedestrianCycle} from '../entities/pedestrianMotion';
+import type {PedestrianPavement} from '../core/realismHooks';
 import type {Navigation,Resident} from './BentonvilleStream';
 
 type Point={x:number;z:number};
 type Route={key:string;x:number;z:number;dx:number;dz:number;length:number;angle:number;speed:number;offset:number;variant:number;preferred:boolean};
-export type SidewalkWalkerPose=Point&{key:string;yaw:number;stride:number;pace:number;speed:number};
+export type SidewalkWalkerPose=Point&{key:string;yaw:number;stride:number;pace:number;speed:number;authoredWalkSpeed:number};
 export type ReplicaWalkerSource={
   tiles():Iterable<Pick<Resident,'data'|'lod'>>|undefined;
   dryGround(x:number,z:number):number|undefined;
+  pavement?:PedestrianPavement;
 };
 
 function hash(id:number){
@@ -62,7 +64,8 @@ export function sidewalkWalkerPose(route:Route,time:number):SidewalkWalkerPose{
   const gait=route.speed*Math.abs(sin);
   const distance=route.length*(2*Math.floor(turns)+(sin>=0?along:2-along));
   return {key:route.key,x:route.x+along*route.dx,z:route.z+along*route.dz,
-    yaw:route.angle+Math.PI*turn*turn*(3-2*turn),stride:distance*2*Math.PI/pedestrianCycle(route.speed),pace:gait/2.4,speed:gait};
+    yaw:route.angle+Math.PI*turn*turn*(3-2*turn),stride:distance*2*Math.PI/pedestrianCycle(route.speed),pace:gait/2.4,speed:gait,
+    authoredWalkSpeed:route.speed};
 }
 
 const indexes=new WeakMap<Navigation,Map<string,Route[]>>();

@@ -21,6 +21,12 @@ const pieces = new WeakMap<Mesh, Roof[]>();
 const frac = (x:number) => x-Math.floor(x);
 const hash = (x:number,z:number) => frac(Math.sin(x*12.9898+z*78.233)*43758.5453);
 
+/** The surveyed 8th Street workshop has a low hip roof behind the flat garage. */
+export function marketWorkshopRoof({center,area,group}:Pick<ReplicaRoof,'center'|'area'|'group'>){
+  return group==='new_shells'&&center.x>1395.5&&center.x<1397.0&&center.z>58.1&&center.z<60.2&&
+    area>452&&area<457;
+}
+
 /** Roof faces weld across duplicate UV vertices without changing the loaded mesh or its indices. */
 function roofFinish(area:number,slope:number,seed:number,hint?:RoofHint):RoofFinish{
   if(hint==='reflective'||hint==='market')return 3;
@@ -108,11 +114,13 @@ export function describeReplicaRoofs(mesh:Mesh, retain=true,hint?:RoofHint,facad
     const angle=Math.atan2(points[b].z-points[a].z,points[b].x-points[a].x);
     const seed=.01+.98*hash(Math.round(center.x*2),Math.round(center.z*2));
     const isLarge=area>150&&slope>.955;
-    const finish=roofFinish(area,slope,seed,hint);
+    const group: string=mesh.userData.group??'';
+    const workshop=marketWorkshopRoof({center,area,group});
+    const finish=workshop?5:roofFinish(area,slope,seed,hint);
     const market=hint==='market';
     const preserve=hint==='reflective'||market;
     const values=[seed,angle,isLarge?1:0,slope] as const;
-    const design=[center.x,center.z,finish,market?2:preserve?1:0] as const;
+    const design=[center.x,center.z,finish,workshop?3:market?2:preserve?1:0] as const;
     const cos=Math.cos(angle),sin=Math.sin(angle);
     let left=Infinity,right=-Infinity,front=Infinity,back=-Infinity;
     for(const {a,b} of edges)for(const id of [a,b]){
@@ -130,7 +138,7 @@ export function describeReplicaRoofs(mesh:Mesh, retain=true,hint?:RoofHint,facad
       if(outline)boundsByPoint.set(id,outline);
     }
     roofs.push({center,area,slope,seed,angle,faces:island,edges,points,width:maxX-minX,depth:maxZ-minZ,
-      span:maxY-minY,finish,preserve,market,group:mesh.userData.group??''});
+      span:maxY-minY,finish,preserve,market,group});
   }
   const columnKey=(point:Vector3)=>Math.round(point.x*100)+':'+Math.round(point.z*100);
   const roofColumns=new Map<string,number>();
@@ -205,7 +213,7 @@ export function finishRoofProgram(shader:WebGLProgramParametersWithUniforms,far:
     // Per-roof hue family so neighbouring commercial roofs separate at flight height:
     // warm tan/rust, cool blue-grey, olive-green or neutral.
     float hueKey = fract(roofSeed*13.71+colorAge*3.3);
-    vec3 roofTint = hueKey < .26 ? vec3(1.30,1.02,.80) : hueKey < .50 ? vec3(.86,1.02,1.20) :
+    vec3 roofTint = hueKey < .26 ? vec3(1.30,1.02,.80) : hueKey < .50 ? vec3(.93,1.01,1.08) :
       hueKey < .70 ? vec3(.93,1.12,.88) : vec3(1.0);
     float roofBay = replicaRoofMottle(vReplicaMassingPosition.xz*.045+roofSeed*7.3);
     if (roofMask > .001) {
@@ -230,7 +238,7 @@ export function finishRoofProgram(shader:WebGLProgramParametersWithUniforms,far:
         float lap = replicaRoofSeam(roofMeters.y*.89,.069,roofPixel.y*.89);
         float resurfaced = smoothstep(.26,.50,replicaRoofMottle(roofMeters*.15+17.4));
         float lapEnd = replicaRoofSeam(roofMeters.x*.29+.5*mod(floor(roofMeters.y*.89),2.0),.061,roofPixel.x*.29);
-        roofColor *= (1.0-lap*.32-lapEnd*.17+resurfaced*.15+roofWear*.13+roofMark*.21+roofGrain*.09)*mix(vec3(1.0),roofTint*1.35,.85);
+        roofColor *= (1.0-lap*.32-lapEnd*.17+resurfaced*.08+roofWear*.06+roofMark*.09+roofGrain*.09)*mix(vec3(1.0),roofTint*1.35,.85);
       } else if (roofFamily < 3.5) {
         vec3 older = mix(vec3(.286,.302,.298),vec3(.627,.614,.540),colorAge);
         roofColor = mix(older,vec3(.63,.617,.568),min(vReplicaRoofFinish.w,1.0)*.64);
@@ -238,7 +246,7 @@ export function finishRoofProgram(shader:WebGLProgramParametersWithUniforms,far:
         float weldShoulder = replicaRoofSeam(roofMeters.y*.39+.034,.037,roofPixel.y*.39);
         float service = smoothstep(.27,.45,replicaRoofMottle(roofMeters*.253+29.3));
         float run = replicaRoofMottle(vec2(roofMeters.x*2.2,roofMeters.y*.18)+roofSeed*33.1);
-        roofColor *= (1.0-weld*.24+weldShoulder*.08-service*.15+roofWear*.11+roofMark*.16-(run-.5)*.09+roofGrain*.07)*mix(vec3(1.0),roofTint,.55+.35*roofBay);
+        roofColor *= (1.0-weld*.24+weldShoulder*.06-service*.09+roofWear*.05+roofMark*.07-(run-.5)*.04+roofGrain*.08)*mix(vec3(1.0),roofTint,.34+.10*roofBay);
         roofRoughness = .79+roofWear*.12;
         if (vReplicaRoofFinish.w > 1.5) {
           float steelCourse = roofMeters.y * .62;
@@ -253,8 +261,8 @@ export function finishRoofProgram(shader:WebGLProgramParametersWithUniforms,far:
           float bayJoint=replicaRoofSeam(steelBay.x,.017,roofPixel.x*.091);
           float bayVariation=replicaRoofHash(floor(steelBay)+roofSeed*29.0)-.5;
           float bayDetail=1.-smoothstep(.16,.46,max(roofPixel.x*.091,roofPixel.y*.118));
-          coatedSteel *= 1.0-standingSeam*.42+raisedLip*.16+runout*.23
-            +bayVariation*.25*bayDetail-bayJoint*.19;
+          coatedSteel *= 1.0-standingSeam*.42+raisedLip*.16+runout*.10
+            +bayVariation*.12*bayDetail-bayJoint*.19;
           roofColor = mix(roofColor,coatedSteel,.95);
           roofRoughness = .64+roofWear*.14;
         }
@@ -266,13 +274,16 @@ export function finishRoofProgram(shader:WebGLProgramParametersWithUniforms,far:
       } else {
         vec3 muted = mix(vec3(.064,.115,.116),vec3(.219,.127,.101),colorAge);
         roofColor = mix(muted,vec3(.291,.322,.338),smoothstep(.61,.95,colorAge));
-        float panel = roofMeters.y*1.48;
-        float rib = replicaRoofSeam(panel,.025,roofPixel.y*1.48);
-        float bevel = replicaRoofSeam(panel+.082,.018,roofPixel.y*1.48);
+        bool foldedWorkshop = vReplicaRoofFinish.w > 2.5;
+        if (foldedWorkshop) roofColor = mix(vec3(.205,.118,.088),vec3(.262,.155,.113),roofBay); // Pass 34: warm matte brown like Main, not teal
+        float panel = foldedWorkshop ? roofMeters.x*.91 : roofMeters.y*1.48;
+        float panelFootprint = foldedWorkshop ? roofPixel.x*.91 : roofPixel.y*1.48;
+        float rib = replicaRoofSeam(panel,foldedWorkshop?.071:.025,panelFootprint);
+        float bevel = replicaRoofSeam(panel+.082,.018,panelFootprint);
         float drip = replicaRoofSeam(roofMeters.x*.26,.021,roofPixel.x*.26);
         float oilCan = (replicaRoofHash(vec2(floor(panel),0.0))-.5)*(1.0-smoothstep(.11,.45,roofPixel.y*1.48));
-        roofColor *= (1.0-rib*.31+bevel*.31-drip*.11+roofWear*.10+roofMark*.12+oilCan*.15)*mix(vec3(1.0),roofTint,.35);
-        roofRoughness = .49+colorAge*.19;
+        roofColor *= (1.0-rib*.31+bevel*.31-drip*.11+roofWear*.05+roofMark*.06+oilCan*.15)*mix(vec3(1.0),roofTint,.35);
+        roofRoughness = foldedWorkshop ? .90 : .49+colorAge*.19;
       }
       if (vReplicaRoofBounds.z > vReplicaRoofBounds.x) {
         vec2 edge = min(roofMeters-vReplicaRoofBounds.xy,vReplicaRoofBounds.zw-roofMeters);
@@ -402,12 +413,47 @@ function appendBox(box:Box,vertices:number[],indices:number[],colors:number[],co
 
 const equipmentGeometry=new WeakMap<Group,Mesh|null>();
 
+function addMarketWorkshopFlashing(boxes:Box[],roof:Roof){
+  // Trace the original drip edge so the cap follows the survey's two long hips.
+  for(const {a,b,length} of roof.edges){
+    const p=roof.points[a],q=roof.points[b];
+    if(length<.6||Math.max(p.y,q.y)>46.56)continue;
+    boxes.push({x:(p.x+q.x)*.5,y:(p.y+q.y)*.5+.025,z:(p.z+q.z)*.5,
+      width:Math.hypot(q.x-p.x,q.z-p.z)+.02,height:.105,depth:.274,angle:Math.atan2(q.z-p.z,q.x-p.x),
+      rise:q.y-p.y,color:0xb4b5a6});
+  }
+  const crown=[...new Set(roof.faces.flatMap(face=>face.corners))]
+    .map(index=>roof.points[index]).filter(point=>point.y>47.10).sort((a,b)=>a.z-b.z);
+  if(crown.length<2)return;
+  const a=crown[0],b=crown[crown.length-1],angle=Math.atan2(b.z-a.z,b.x-a.x);
+  const x=(a.x+b.x)*.5,y=(a.y+b.y)*.5,z=(a.z+b.z)*.5,width=Math.hypot(a.x-b.x,a.z-b.z);
+  boxes.push({x,y:y+.033,z,width,height:.088,depth:.246,angle,color:0x49686c},
+    {x,y:y+.080,z,width:width-.12,height:.052,depth:.091,angle,color:0x8c7b6c});
+}
+
+function addMarketGarageServiceWalk(boxes:Box[]){
+  // The flat survey at 47.688 m leaves the south-east service walk clear of
+  // the baked roof lights. Datum and edges also match the unbaked archive.
+  const y=47.6875,x=1418.28,z=33.76,angle=.036;
+  boxes.push({x,y:y+.031,z,width:6.7,height:.062,depth:3.28,angle,color:0x555f59},
+    {x,y:y+.067,z:z+1.09,width:6.40,height:.035,depth:.75,angle,color:0xa19f8d},
+    {x,y:y+.273,z,width:2.90,height:.43,depth:1.54,angle,color:0x969b91},
+    {x,y:y+.498,z,width:3.04,height:.073,depth:1.64,angle,color:0xb0b8aa});
+  for(const offset of [-.84,.84]){
+    boxes.push({x:x+offset,y:y+.54,z,width:1.03,height:.039,depth:.88,angle,color:0x4c5c5d});
+    for(const front of [-.27,0,.27])boxes.push({x:x+offset,y:y+.565,z:z+front,
+      width:.89,height:.018,depth:.043,angle,color:0x9ea49c});
+  }
+}
+
 /** Roof edges and equipment share one render mesh per detailed tile. They are decorative. */
 export function showRoofEquipment(scene:Group, enabled:boolean, roofs:readonly Roof[]=[],doors:readonly Door[]=[]){
   const existing=equipmentGeometry.get(scene);
   if(existing!==undefined){if(existing)existing.visible=enabled;return;}
   if(!enabled)return;
   const boxes:Box[]=[];
+  for(const roof of roofs)if(marketWorkshopRoof(roof))addMarketWorkshopFlashing(boxes,roof);
+  if(doors.some(({key})=>key==='w912506767'))addMarketGarageServiceWalk(boxes);
   const structures:Box[]=[];
   const detailedRoofs=new Set<Roof>();
   const occupiedBlocks=new Map<string,number>();

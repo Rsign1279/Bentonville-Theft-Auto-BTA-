@@ -1,0 +1,13 @@
+camera	before_geometry	before_materials	before_landscape	before_lighting	before_occupancy	before_total	after_geometry	after_materials	after_landscape	after_lighting	after_occupancy	after_total
+street-square	13	10	10	12	11	56	13	11	12	12	12	60
+street-eighth	12	10	11	12	12	57	11	10	12	12	12	57
+street-crystal	11	8	10	11	9	49	11	10	13	11	9	54
+street-museum	12	10	9	10	9	50	12	9	11	10	11	53
+street-neighborhood	11	9	9	11	10	50	12	9	11	11	10	53
+aerial-square	10	8	8	10	9	45	11	9	11	10	9	50
+aerial-eighth	11	7	8	9	7	42	12	8	10	9	8	47
+aerial-crystal	13	8	10	12	5	48	13	8	12	12	6	51
+aerial-neighborhood	11	7	9	9	7	43	11	7	10	9	7	44
+aerial-xna	11	8	13	12	9	53	12	9	13	12	10	56
+street-storefront-row	13	9	10	12	11	55	13	11	10	13	13	60
+street-residential-driveway	12	11	12	13	12	60	12	10	12	13	11	58

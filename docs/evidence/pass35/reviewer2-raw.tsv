@@ -1,0 +1,39 @@
+set	camera	image	geometry	materials	landscape	lighting	occupancy	total	note
+std	aerial-crystal	A	14	13	14	12	7	60	dense bright canopy, little open terrain
+std	aerial-crystal	B	14	13	15	13	7	62	muted varied terrain, better tree mix
+std	aerial-eighth	A	13	13	13	12	10	61	pale tree patches, flat lawn
+std	aerial-eighth	B	13	13	14	13	10	63	better lawn variation and shading
+std	aerial-neighborhood	A	13	12	13	12	10	60	sparse trees, uniform lawn
+std	aerial-neighborhood	B	13	12	15	12	10	62	richer canopy, more varied ground
+std	aerial-square	A	14	13	12	12	10	61	teal roofs, sparse trees
+std	aerial-square	B	14	14	14	13	10	65	neutral roofs, fuller trees
+std	aerial-xna	A	12	11	14	13	6	56	blurry fields, few trees
+std	aerial-xna	B	12	12	15	13	6	58	softer fields, hedgerow detail
+std	street-crystal	A	14	13	13	14	10	64	sparse planting, plain path
+std	street-crystal	B	14	14	15	14	10	67	flowers, rocks, richer planting
+std	street-eighth	A	14	13	14	15	13	69	good paving, brighter tree foliage
+std	street-eighth	B	14	14	14	15	12	69	patterned paving, dull garage row
+std	street-museum	A	15	14	14	14	15	72	two pedestrians, car, lively
+std	street-museum	B	15	14	14	14	11	68	fewer people, stronger tree
+std	street-neighborhood	A	15	14	15	15	12	71	pedestrian, lighter lawn, brighter
+std	street-neighborhood	B	15	14	16	15	10	70	denser canopy, fewer people
+std	street-residential-driveway	A	15	14	14	14	10	67	blue house, person at door
+std	street-residential-driveway	B	14	14	15	14	9	66	beige house, trash bin
+std	street-square	A	14	13	13	15	13	68	books in window, flat
+std	street-square	B	14	14	13	15	13	69	shelved books, slightly better
+std	street-storefront-row	A	15	15	12	15	13	70	pedestrian in dark clothes
+std	street-storefront-row	B	15	15	12	15	14	71	pedestrian lit, window goods
+stg	crystal	A	14	13	14	14	10	65	sparse flowers, one walker
+stg	crystal	B	14	14	15	14	10	67	flowers and rocks, richer
+stg	driveway	A	14	14	14	14	11	67	beige house, person
+stg	driveway	B	15	14	15	14	11	69	blue house, richer shading
+stg	eighth	A	14	13	14	15	12	68	bright trees, brick row far
+stg	eighth	B	14	14	14	15	12	69	flat garages, paving texture
+stg	museum	A	15	14	14	14	14	71	truck, person, cars present
+stg	museum	B	15	14	14	14	14	71	similar, cars and person
+stg	neighborhood	A	15	14	16	15	10	70	dense dark canopy
+stg	neighborhood	B	15	14	15	15	10	69	lighter canopy, brighter lawn
+stg	square	A	14	14	13	15	12	68	shelved books, walker
+stg	square	B	14	13	13	15	12	67	flat book texture
+stg	storefront-row	A	15	15	12	15	13	70	lit pedestrian, bare window
+stg	storefront-row	B	15	15	12	15	13	70	window goods, similar

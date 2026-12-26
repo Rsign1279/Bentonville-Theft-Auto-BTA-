@@ -1,0 +1,1258 @@
+[
+  {
+    "name": "street-square",
+    "eye": [
+      553.48,
+      46.45,
+      -905.43
+    ],
+    "aim": [
+      569,
+      47,
+      -950
+    ],
+    "hour": 15.4,
+    "file": "street-square.jpg",
+    "draws": 215,
+    "triangles": 702283,
+    "captureSimulationSeconds": 5.483333333333319,
+    "software": true,
+    "internal": [
+      896,
+      503
+    ],
+    "resident": 1,
+    "laneAttempts": 0,
+    "laneClear": true,
+    "pedVisible": true,
+    "residentTiles": [
+      {
+        "id": "0_-1",
+        "lod": "near"
+      }
+    ],
+    "groundDetailTiles": 0,
+    "bakedArtwork": {
+      "near": {
+        "architecture": 1,
+        "parcels": 1
+      },
+      "far": {
+        "architecture": 0,
+        "parcels": 0
+      }
+    },
+    "actors": {
+      "characters": {
+        "ready": true,
+        "slots": 8,
+        "claimed": 8,
+        "lod0": 0,
+        "lod1": 8,
+        "player": false,
+        "ragdolls": 0,
+        "bytesLoaded": 2583099
+      },
+      "vehicles": {
+        "ready": true,
+        "lod0": 1,
+        "lod1": 1,
+        "bytesLoaded": 870492
+      }
+    },
+    "probe": {
+      "ready": true,
+      "faces": 9,
+      "center": [
+        555.0750492579488,
+        47.619307269699625,
+        -901.528320319377
+      ]
+    }
+  },
+  {
+    "name": "street-eighth",
+    "eye": [
+      1350,
+      45.42,
+      -20
+    ],
+    "aim": [
+      1417,
+      45.1,
+      -3
+    ],
+    "hour": 14.8,
+    "file": "street-eighth.jpg",
+    "draws": 172,
+    "triangles": 580731,
+    "captureSimulationSeconds": 11.400000000000146,
+    "software": true,
+    "internal": [
+      896,
+      503
+    ],
+    "resident": 4,
+    "laneAttempts": 0,
+    "laneClear": true,
+    "pedVisible": true,
+    "residentTiles": [
+      {
+        "id": "0_-1",
+        "lod": "far"
+      },
+      {
+        "id": "0_0",
+        "lod": "near"
+      },
+      {
+        "id": "1_-1",
+        "lod": "far"
+      },
+      {
+        "id": "1_0",
+        "lod": "near"
+      }
+    ],
+    "groundDetailTiles": 2,
+    "bakedArtwork": {
+      "near": {
+        "architecture": 2,
+        "parcels": 2
+      },
+      "far": {
+        "architecture": 2,
+        "parcels": 2
+      }
+    },
+    "actors": {
+      "characters": {
+        "ready": true,
+        "slots": 8,
+        "claimed": 8,
+        "lod0": 4,
+        "lod1": 4,
+        "player": false,
+        "ragdolls": 0,
+        "bytesLoaded": 2583099
+      },
+      "vehicles": {
+        "ready": true,
+        "lod0": 0,
+        "lod1": 3,
+        "bytesLoaded": 870492
+      }
+    },
+    "probe": {
+      "ready": true,
+      "faces": 18,
+      "center": [
+        1350,
+        45.42,
+        -20
+      ]
+    }
+  },
+  {
+    "name": "street-crystal",
+    "eye": [
+      1032.4,
+      8.98,
+      -2161
+    ],
+    "aim": [
+      1052,
+      15,
+      -2120
+    ],
+    "hour": 16.7,
+    "file": "street-crystal.jpg",
+    "draws": 187,
+    "triangles": 501189,
+    "captureSimulationSeconds": 17.06666666666698,
+    "software": true,
+    "internal": [
+      896,
+      503
+    ],
+    "resident": 4,
+    "laneAttempts": 0,
+    "laneClear": true,
+    "pedVisible": true,
+    "residentTiles": [
+      {
+        "id": "0_-2",
+        "lod": "near"
+      },
+      {
+        "id": "0_-3",
+        "lod": "far"
+      },
+      {
+        "id": "1_-2",
+        "lod": "near"
+      },
+      {
+        "id": "1_-3",
+        "lod": "far"
+      }
+    ],
+    "groundDetailTiles": 2,
+    "bakedArtwork": {
+      "near": {
+        "architecture": 2,
+        "parcels": 2
+      },
+      "far": {
+        "architecture": 2,
+        "parcels": 2
+      }
+    },
+    "actors": {
+      "characters": {
+        "ready": true,
+        "slots": 8,
+        "claimed": 3,
+        "lod0": 2,
+        "lod1": 1,
+        "player": false,
+        "ragdolls": 0,
+        "bytesLoaded": 2583099
+      },
+      "vehicles": {
+        "ready": true,
+        "lod0": 0,
+        "lod1": 0,
+        "bytesLoaded": 870492
+      }
+    },
+    "probe": {
+      "ready": true,
+      "faces": 31,
+      "center": [
+        1032.4,
+        8.98,
+        -2161
+      ]
+    }
+  },
+  {
+    "name": "street-museum",
+    "eye": [
+      579,
+      47.35,
+      -939.8
+    ],
+    "aim": [
+      553,
+      49.4,
+      -944.9
+    ],
+    "hour": 17.3,
+    "file": "street-museum.jpg",
+    "draws": 164,
+    "triangles": 581952,
+    "captureSimulationSeconds": 22.066666666666695,
+    "software": true,
+    "internal": [
+      896,
+      503
+    ],
+    "resident": 1,
+    "laneAttempts": 1,
+    "laneClear": true,
+    "pedVisible": true,
+    "residentTiles": [
+      {
+        "id": "0_-1",
+        "lod": "near"
+      }
+    ],
+    "groundDetailTiles": 0,
+    "bakedArtwork": {
+      "near": {
+        "architecture": 1,
+        "parcels": 1
+      },
+      "far": {
+        "architecture": 0,
+        "parcels": 0
+      }
+    },
+    "actors": {
+      "characters": {
+        "ready": true,
+        "slots": 8,
+        "claimed": 6,
+        "lod0": 4,
+        "lod1": 2,
+        "player": false,
+        "ragdolls": 0,
+        "bytesLoaded": 2583099
+      },
+      "vehicles": {
+        "ready": true,
+        "lod0": 1,
+        "lod1": 1,
+        "bytesLoaded": 870492
+      }
+    },
+    "probe": {
+      "ready": true,
+      "faces": 39,
+      "center": [
+        579,
+        47.35,
+        -939.8
+      ]
+    }
+  },
+  {
+    "name": "street-neighborhood",
+    "eye": [
+      -809,
+      36.08,
+      -1178
+    ],
+    "aim": [
+      -812,
+      35.2,
+      -1248
+    ],
+    "hour": 15.9,
+    "file": "street-neighborhood.jpg",
+    "draws": 214,
+    "triangles": 632541,
+    "captureSimulationSeconds": 37.74999999999914,
+    "software": true,
+    "internal": [
+      896,
+      503
+    ],
+    "resident": 4,
+    "laneAttempts": 20,
+    "laneClear": true,
+    "pedVisible": false,
+    "residentTiles": [
+      {
+        "id": "-1_-1",
+        "lod": "near"
+      },
+      {
+        "id": "-1_-2",
+        "lod": "near"
+      },
+      {
+        "id": "-2_-1",
+        "lod": "near"
+      },
+      {
+        "id": "-2_-2",
+        "lod": "far"
+      }
+    ],
+    "groundDetailTiles": 1,
+    "bakedArtwork": {
+      "near": {
+        "architecture": 3,
+        "parcels": 3
+      },
+      "far": {
+        "architecture": 1,
+        "parcels": 1
+      }
+    },
+    "actors": {
+      "characters": {
+        "ready": true,
+        "slots": 8,
+        "claimed": 3,
+        "lod0": 2,
+        "lod1": 1,
+        "player": false,
+        "ragdolls": 0,
+        "bytesLoaded": 2583099
+      },
+      "vehicles": {
+        "ready": true,
+        "lod0": 0,
+        "lod1": 1,
+        "bytesLoaded": 870492
+      }
+    },
+    "probe": {
+      "ready": true,
+      "faces": 60,
+      "center": [
+        -809,
+        36.08,
+        -1178
+      ]
+    }
+  },
+  {
+    "name": "aerial-square",
+    "eye": [
+      525,
+      125,
+      -861
+    ],
+    "aim": [
+      584,
+      44,
+      -959
+    ],
+    "hour": 16.1,
+    "file": "aerial-square.jpg",
+    "draws": 405,
+    "triangles": 1114313,
+    "captureSimulationSeconds": 45.399999999998705,
+    "software": true,
+    "internal": [
+      896,
+      503
+    ],
+    "resident": 21,
+    "laneAttempts": 0,
+    "laneClear": null,
+    "pedVisible": null,
+    "residentTiles": [
+      {
+        "id": "-1_-1",
+        "lod": "far"
+      },
+      {
+        "id": "-1_-2",
+        "lod": "far"
+      },
+      {
+        "id": "-1_-3",
+        "lod": "far"
+      },
+      {
+        "id": "-1_-4",
+        "lod": "far"
+      },
+      {
+        "id": "-1_0",
+        "lod": "far"
+      },
+      {
+        "id": "-2_-1",
+        "lod": "far"
+      },
+      {
+        "id": "-2_-2",
+        "lod": "far"
+      },
+      {
+        "id": "-2_-3",
+        "lod": "far"
+      },
+      {
+        "id": "0_-1",
+        "lod": "near"
+      },
+      {
+        "id": "0_-2",
+        "lod": "far"
+      },
+      {
+        "id": "0_-3",
+        "lod": "far"
+      },
+      {
+        "id": "0_-4",
+        "lod": "far"
+      },
+      {
+        "id": "0_0",
+        "lod": "far"
+      },
+      {
+        "id": "1_-1",
+        "lod": "far"
+      },
+      {
+        "id": "1_-2",
+        "lod": "far"
+      },
+      {
+        "id": "1_-3",
+        "lod": "far"
+      },
+      {
+        "id": "1_0",
+        "lod": "far"
+      },
+      {
+        "id": "2_-1",
+        "lod": "far"
+      },
+      {
+        "id": "2_-2",
+        "lod": "far"
+      },
+      {
+        "id": "2_-3",
+        "lod": "far"
+      },
+      {
+        "id": "2_0",
+        "lod": "far"
+      }
+    ],
+    "groundDetailTiles": 20,
+    "bakedArtwork": {
+      "near": {
+        "architecture": 1,
+        "parcels": 1
+      },
+      "far": {
+        "architecture": 20,
+        "parcels": 18
+      }
+    },
+    "probe": {
+      "ready": true,
+      "faces": 61,
+      "center": [
+        -809,
+        36.08,
+        -1178
+      ]
+    }
+  },
+  {
+    "name": "aerial-eighth",
+    "eye": [
+      1268,
+      124,
+      93
+    ],
+    "aim": [
+      1378,
+      43,
+      -6
+    ],
+    "hour": 15.2,
+    "file": "aerial-eighth.jpg",
+    "draws": 403,
+    "triangles": 1112127,
+    "captureSimulationSeconds": 53.849999999998225,
+    "software": true,
+    "internal": [
+      896,
+      503
+    ],
+    "resident": 21,
+    "laneAttempts": 0,
+    "laneClear": null,
+    "pedVisible": null,
+    "residentTiles": [
+      {
+        "id": "-1_-1",
+        "lod": "far"
+      },
+      {
+        "id": "-1_-2",
+        "lod": "far"
+      },
+      {
+        "id": "-1_0",
+        "lod": "far"
+      },
+      {
+        "id": "-1_1",
+        "lod": "far"
+      },
+      {
+        "id": "0_-1",
+        "lod": "far"
+      },
+      {
+        "id": "0_-2",
+        "lod": "far"
+      },
+      {
+        "id": "0_-3",
+        "lod": "far"
+      },
+      {
+        "id": "0_0",
+        "lod": "near"
+      },
+      {
+        "id": "0_1",
+        "lod": "far"
+      },
+      {
+        "id": "1_-1",
+        "lod": "far"
+      },
+      {
+        "id": "1_-2",
+        "lod": "far"
+      },
+      {
+        "id": "1_-3",
+        "lod": "far"
+      },
+      {
+        "id": "1_0",
+        "lod": "near"
+      },
+      {
+        "id": "1_1",
+        "lod": "far"
+      },
+      {
+        "id": "2_-1",
+        "lod": "far"
+      },
+      {
+        "id": "2_-2",
+        "lod": "far"
+      },
+      {
+        "id": "2_0",
+        "lod": "far"
+      },
+      {
+        "id": "2_1",
+        "lod": "far"
+      },
+      {
+        "id": "3_-1",
+        "lod": "far"
+      },
+      {
+        "id": "3_-2",
+        "lod": "far"
+      },
+      {
+        "id": "3_0",
+        "lod": "far"
+      }
+    ],
+    "groundDetailTiles": 19,
+    "bakedArtwork": {
+      "near": {
+        "architecture": 2,
+        "parcels": 2
+      },
+      "far": {
+        "architecture": 19,
+        "parcels": 19
+      }
+    },
+    "probe": {
+      "ready": true,
+      "faces": 61,
+      "center": [
+        -809,
+        36.08,
+        -1178
+      ]
+    }
+  },
+  {
+    "name": "aerial-crystal",
+    "eye": [
+      1057.5,
+      119,
+      -2184
+    ],
+    "aim": [
+      1135,
+      21,
+      -1984
+    ],
+    "hour": 17.4,
+    "file": "aerial-crystal.jpg",
+    "draws": 380,
+    "triangles": 886750,
+    "captureSimulationSeconds": 61.09999999999781,
+    "software": true,
+    "internal": [
+      896,
+      503
+    ],
+    "resident": 23,
+    "laneAttempts": 0,
+    "laneClear": null,
+    "pedVisible": null,
+    "residentTiles": [
+      {
+        "id": "-1_-1",
+        "lod": "far"
+      },
+      {
+        "id": "-1_-2",
+        "lod": "far"
+      },
+      {
+        "id": "-1_-3",
+        "lod": "far"
+      },
+      {
+        "id": "-1_0",
+        "lod": "far"
+      },
+      {
+        "id": "-2_-1",
+        "lod": "far"
+      },
+      {
+        "id": "0_-1",
+        "lod": "far"
+      },
+      {
+        "id": "0_-2",
+        "lod": "near"
+      },
+      {
+        "id": "0_-3",
+        "lod": "far"
+      },
+      {
+        "id": "0_-4",
+        "lod": "far"
+      },
+      {
+        "id": "0_0",
+        "lod": "far"
+      },
+      {
+        "id": "1_-1",
+        "lod": "far"
+      },
+      {
+        "id": "1_-2",
+        "lod": "near"
+      },
+      {
+        "id": "1_-3",
+        "lod": "far"
+      },
+      {
+        "id": "1_-4",
+        "lod": "far"
+      },
+      {
+        "id": "1_0",
+        "lod": "far"
+      },
+      {
+        "id": "2_-1",
+        "lod": "far"
+      },
+      {
+        "id": "2_-2",
+        "lod": "far"
+      },
+      {
+        "id": "2_-3",
+        "lod": "far"
+      },
+      {
+        "id": "2_-4",
+        "lod": "far"
+      },
+      {
+        "id": "2_0",
+        "lod": "far"
+      },
+      {
+        "id": "3_-1",
+        "lod": "far"
+      },
+      {
+        "id": "3_-2",
+        "lod": "far"
+      },
+      {
+        "id": "3_-3",
+        "lod": "far"
+      }
+    ],
+    "groundDetailTiles": 21,
+    "bakedArtwork": {
+      "near": {
+        "architecture": 2,
+        "parcels": 2
+      },
+      "far": {
+        "architecture": 20,
+        "parcels": 19
+      }
+    },
+    "probe": {
+      "ready": true,
+      "faces": 61,
+      "center": [
+        -809,
+        36.08,
+        -1178
+      ]
+    }
+  },
+  {
+    "name": "aerial-neighborhood",
+    "eye": [
+      -955,
+      133,
+      -1091
+    ],
+    "aim": [
+      -804,
+      35,
+      -1200
+    ],
+    "hour": 14.6,
+    "file": "aerial-neighborhood.jpg",
+    "draws": 355,
+    "triangles": 795777,
+    "captureSimulationSeconds": 71.06666666666392,
+    "software": true,
+    "internal": [
+      896,
+      503
+    ],
+    "resident": 23,
+    "laneAttempts": 0,
+    "laneClear": null,
+    "pedVisible": null,
+    "residentTiles": [
+      {
+        "id": "-1_-1",
+        "lod": "near"
+      },
+      {
+        "id": "-1_-2",
+        "lod": "far"
+      },
+      {
+        "id": "-1_-3",
+        "lod": "far"
+      },
+      {
+        "id": "-1_-4",
+        "lod": "far"
+      },
+      {
+        "id": "-1_0",
+        "lod": "far"
+      },
+      {
+        "id": "-2_-1",
+        "lod": "near"
+      },
+      {
+        "id": "-2_-2",
+        "lod": "far"
+      },
+      {
+        "id": "-2_-3",
+        "lod": "far"
+      },
+      {
+        "id": "-2_-4",
+        "lod": "far"
+      },
+      {
+        "id": "-2_0",
+        "lod": "far"
+      },
+      {
+        "id": "-3_-1",
+        "lod": "far"
+      },
+      {
+        "id": "-3_-2",
+        "lod": "far"
+      },
+      {
+        "id": "-3_-3",
+        "lod": "far"
+      },
+      {
+        "id": "-3_0",
+        "lod": "far"
+      },
+      {
+        "id": "0_-1",
+        "lod": "far"
+      },
+      {
+        "id": "0_-2",
+        "lod": "far"
+      },
+      {
+        "id": "0_-3",
+        "lod": "far"
+      },
+      {
+        "id": "0_-4",
+        "lod": "far"
+      },
+      {
+        "id": "0_0",
+        "lod": "far"
+      },
+      {
+        "id": "1_-1",
+        "lod": "far"
+      },
+      {
+        "id": "1_-2",
+        "lod": "far"
+      },
+      {
+        "id": "1_-3",
+        "lod": "far"
+      },
+      {
+        "id": "1_0",
+        "lod": "far"
+      }
+    ],
+    "groundDetailTiles": 21,
+    "bakedArtwork": {
+      "near": {
+        "architecture": 2,
+        "parcels": 2
+      },
+      "far": {
+        "architecture": 21,
+        "parcels": 19
+      }
+    },
+    "probe": {
+      "ready": true,
+      "faces": 61,
+      "center": [
+        -809,
+        36.08,
+        -1178
+      ]
+    }
+  },
+  {
+    "name": "aerial-xna",
+    "eye": [
+      -8410,
+      265,
+      9333
+    ],
+    "aim": [
+      -8080,
+      40,
+      9020
+    ],
+    "hour": 16.1,
+    "file": "aerial-xna.jpg",
+    "draws": 179,
+    "triangles": 174182,
+    "captureSimulationSeconds": 76.73333333333026,
+    "software": true,
+    "internal": [
+      896,
+      503
+    ],
+    "resident": 19,
+    "laneAttempts": 0,
+    "laneClear": null,
+    "pedVisible": null,
+    "residentTiles": [
+      {
+        "id": "-10_5",
+        "lod": "far"
+      },
+      {
+        "id": "-10_6",
+        "lod": "far"
+      },
+      {
+        "id": "-5_10",
+        "lod": "far"
+      },
+      {
+        "id": "-5_7",
+        "lod": "far"
+      },
+      {
+        "id": "-5_8",
+        "lod": "far"
+      },
+      {
+        "id": "-5_9",
+        "lod": "far"
+      },
+      {
+        "id": "-6_10",
+        "lod": "far"
+      },
+      {
+        "id": "-6_6",
+        "lod": "far"
+      },
+      {
+        "id": "-6_7",
+        "lod": "far"
+      },
+      {
+        "id": "-6_9",
+        "lod": "far"
+      },
+      {
+        "id": "-7_5",
+        "lod": "far"
+      },
+      {
+        "id": "-7_6",
+        "lod": "far"
+      },
+      {
+        "id": "-7_7",
+        "lod": "far"
+      },
+      {
+        "id": "-8_5",
+        "lod": "far"
+      },
+      {
+        "id": "-8_6",
+        "lod": "far"
+      },
+      {
+        "id": "-8_7",
+        "lod": "far"
+      },
+      {
+        "id": "-9_5",
+        "lod": "far"
+      },
+      {
+        "id": "-9_6",
+        "lod": "far"
+      },
+      {
+        "id": "-9_7",
+        "lod": "far"
+      }
+    ],
+    "groundDetailTiles": 19,
+    "bakedArtwork": {
+      "near": {
+        "architecture": 0,
+        "parcels": 0
+      },
+      "far": {
+        "architecture": 13,
+        "parcels": 4
+      }
+    },
+    "aircraft": [
+      {
+        "x": -8300,
+        "z": 9220,
+        "y": 38.055,
+        "yaw": -1.5707963267948966
+      },
+      {
+        "x": -8275,
+        "z": 9238,
+        "y": 38.055,
+        "yaw": -1.5707963267948966
+      },
+      {
+        "x": -8250,
+        "z": 9256,
+        "y": 38.055,
+        "yaw": -1.5707963267948966
+      },
+      {
+        "x": -8133,
+        "z": 9208,
+        "y": 38.055,
+        "yaw": 2.97
+      },
+      {
+        "x": -8110,
+        "z": 9206,
+        "y": 38.055,
+        "yaw": 3.28
+      },
+      {
+        "x": -8085,
+        "z": 9207,
+        "y": 38.055,
+        "yaw": 3.06
+      }
+    ],
+    "probe": {
+      "ready": true,
+      "faces": 61,
+      "center": [
+        -809,
+        36.08,
+        -1178
+      ]
+    }
+  },
+  {
+    "name": "street-storefront-row",
+    "eye": [
+      558.2,
+      46.7,
+      -976.1
+    ],
+    "aim": [
+      549,
+      47.4,
+      -947
+    ],
+    "hour": 15.85,
+    "file": "street-storefront-row.jpg",
+    "draws": 175,
+    "triangles": 539229,
+    "captureSimulationSeconds": 81.34999999999667,
+    "software": true,
+    "internal": [
+      896,
+      503
+    ],
+    "resident": 1,
+    "laneAttempts": 0,
+    "laneClear": true,
+    "pedVisible": true,
+    "residentTiles": [
+      {
+        "id": "0_-1",
+        "lod": "near"
+      }
+    ],
+    "groundDetailTiles": 0,
+    "bakedArtwork": {
+      "near": {
+        "architecture": 1,
+        "parcels": 1
+      },
+      "far": {
+        "architecture": 0,
+        "parcels": 0
+      }
+    },
+    "actors": {
+      "characters": {
+        "ready": true,
+        "slots": 8,
+        "claimed": 7,
+        "lod0": 4,
+        "lod1": 3,
+        "player": false,
+        "ragdolls": 0,
+        "bytesLoaded": 2583099
+      },
+      "vehicles": {
+        "ready": true,
+        "lod0": 0,
+        "lod1": 2,
+        "bytesLoaded": 870492
+      }
+    },
+    "probe": {
+      "ready": true,
+      "faces": 70,
+      "center": [
+        558.2,
+        46.7,
+        -976.1
+      ]
+    }
+  },
+  {
+    "name": "street-residential-driveway",
+    "eye": [
+      -803,
+      35.25,
+      -1225.4
+    ],
+    "aim": [
+      -789,
+      35.75,
+      -1232
+    ],
+    "hour": 15.35,
+    "file": "street-residential-driveway.jpg",
+    "draws": 190,
+    "triangles": 609148,
+    "captureSimulationSeconds": 94.68333333332924,
+    "software": true,
+    "internal": [
+      896,
+      503
+    ],
+    "resident": 4,
+    "laneAttempts": 20,
+    "laneClear": true,
+    "pedVisible": false,
+    "residentTiles": [
+      {
+        "id": "-1_-1",
+        "lod": "near"
+      },
+      {
+        "id": "-1_-2",
+        "lod": "near"
+      },
+      {
+        "id": "-2_-1",
+        "lod": "near"
+      },
+      {
+        "id": "-2_-2",
+        "lod": "near"
+      }
+    ],
+    "groundDetailTiles": 0,
+    "bakedArtwork": {
+      "near": {
+        "architecture": 4,
+        "parcels": 4
+      },
+      "far": {
+        "architecture": 0,
+        "parcels": 0
+      }
+    },
+    "actors": {
+      "characters": {
+        "ready": true,
+        "slots": 8,
+        "claimed": 2,
+        "lod0": 1,
+        "lod1": 1,
+        "player": false,
+        "ragdolls": 0,
+        "bytesLoaded": 2583099
+      },
+      "vehicles": {
+        "ready": true,
+        "lod0": 0,
+        "lod1": 0,
+        "bytesLoaded": 870492
+      }
+    },
+    "probe": {
+      "ready": true,
+      "faces": 91,
+      "center": [
+        -803,
+        35.25,
+        -1225.4
+      ]
+    }
+  }
+]

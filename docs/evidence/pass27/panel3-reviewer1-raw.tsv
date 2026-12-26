@@ -1,0 +1,39 @@
+set	camera	image	geometry	materials	landscape	lighting	occupancy	total	note
+std	aerial-crystal	A	11	9	11	10	3	44	sparse trees, flat green terrain
+std	aerial-crystal	B	11	9	13	10	3	46	denser forest, more vegetation
+std	aerial-eighth	A	12	10	10	11	8	51	bare lawns, few trees
+std	aerial-eighth	B	12	10	12	11	9	54	more trees, cars on street
+std	aerial-neighborhood	A	12	10	12	11	7	52	houses decent, sparse trees
+std	aerial-neighborhood	B	13	11	13	11	8	56	richer buildings, denser canopy
+std	aerial-square	A	12	10	11	11	8	52	flat roofs, washed colors
+std	aerial-square	B	13	11	13	11	8	56	varied facades, more landscape
+std	aerial-xna	A	11	9	13	11	4	48	fields good, sparse airport
+std	aerial-xna	B	12	10	13	11	5	51	more barns, aircraft detail
+std	street-crystal	A	13	11	12	12	8	56	plain flowers, one pedestrian
+std	street-crystal	B	13	12	14	12	9	60	pink flowers, richer plants
+std	street-eighth	A	12	10	13	13	8	56	flat paving, distant pedestrians
+std	street-eighth	B	13	12	13	13	8	59	better paving, brick buildings
+std	street-museum	A	14	12	11	12	13	62	people and cars present
+std	street-museum	B	14	12	12	12	9	59	fewer people, nicer tree
+std	street-neighborhood	A	14	12	14	13	11	64	nice street, few figures
+std	street-neighborhood	B	14	13	15	14	12	68	richer foliage, pedestrian
+std	street-residential-driveway	A	14	12	13	13	5	57	no people, plain
+std	street-residential-driveway	B	15	13	13	13	10	64	person added, better houses
+std	street-square	A	13	12	11	13	6	55	books blurry, empty
+std	street-square	B	13	13	11	13	6	56	shelf clearer, empty
+std	street-storefront-row	A	14	13	11	13	10	61	pedestrian, cars, good facades
+std	street-storefront-row	B	14	13	11	13	9	60	pedestrian silhouette black
+stg	crystal	A	14	12	14	13	8	61	flowers, person, decent
+stg	crystal	B	13	11	12	12	8	56	plain plants, low-poly rocks
+stg	driveway	A	15	13	14	14	9	65	person, shadows nice
+stg	driveway	B	14	12	13	13	9	61	flatter lighting
+stg	eighth	A	13	11	12	13	8	57	blocky pavers, person visible
+stg	eighth	B	13	12	13	14	8	60	better pavers, tree
+stg	museum	A	14	12	11	12	11	60	truck, person, cars
+stg	museum	B	14	12	12	12	11	61	truck, person, nicer tree
+stg	neighborhood	A	14	12	14	13	8	61	good street, small person
+stg	neighborhood	B	14	13	15	14	8	64	richer foliage detail
+stg	square	A	13	12	11	13	8	57	blurred storefront interior
+stg	square	B	13	13	11	13	8	58	clearer window books
+stg	storefront-row	A	14	13	11	13	10	61	person, cars, good facades
+stg	storefront-row	B	14	13	11	13	10	61	similar, slightly different pavement

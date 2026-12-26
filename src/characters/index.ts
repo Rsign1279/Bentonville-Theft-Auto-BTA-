@@ -132,7 +132,7 @@ export class SkinnedActors implements SkinnedActorsHook {
     // Same layer as the game's contact shadows: the main view draws it, reflection passes skip it.
     this.blobs.layers.set(1);
     this.container.add(this.blobs);
-    this.loader=new CharacterLoader(`${context.baseUrl}characters/`,this.budget.downloadBytes);
+    this.loader=new CharacterLoader(`${context.baseUrl}characters/`,this.budget.downloadBytes,context.replica);
     this.loader.loadBase().then(assets=>{
       if(this.disposed)return;
       this.assets=assets;
@@ -215,7 +215,10 @@ export class SkinnedActors implements SkinnedActorsHook {
     d.fall=Math.min(1,fall);d.fallSide=side;
     d.ward=ped.streetWard;d.phone=!!pose.phone;
     const struck=ped.impact;
+    d.pavement=inView&&distance<28&&cls===2&&!pose.palette&&!struck&&!fall&&!down?this.context.pavement:undefined;
+    d.y=d.pavement?.(d.x,d.z,d.y)??d.y;
     d.streetLook=!!this.context.replica&&inView&&distance<28&&cls===2&&!pose.palette&&!struck&&!this.context.reducedMotion();
+    d.conversation=d.streetLook?pose.conversation:undefined;
     d.lift=struck?.lift??0;d.spinRoll=struck?.roll??0;d.spinPitch=struck?.pitch??0;d.spin=struck?.spin??0;
     rig.drive(d);
     if(rig.ragdoll&&this.ragdoll&&!this.ragdoll.step(rig,this.dt))rig.ragdoll=false;

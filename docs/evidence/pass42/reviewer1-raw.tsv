@@ -1,0 +1,39 @@
+set	camera	image	geometry	materials	landscape	lighting	occupancy	total	note
+std	aerial-crystal	A	11	9	8	10	3	41	sparse trees, bare grass, dark roofs
+std	aerial-crystal	B	11	9	11	10	3	44	denser tree cover, richer landscape
+std	aerial-eighth	A	12	10	10	11	8	51	sparse trees, flat green lots
+std	aerial-eighth	B	12	10	11	11	8	52	more trees, varied ground
+std	aerial-neighborhood	A	12	10	10	11	8	51	houses visible, sparse trees
+std	aerial-neighborhood	B	13	11	12	11	8	55	dense canopy, varied roofs
+std	aerial-square	A	13	11	11	11	9	55	dense downtown, flat roofs, few trees
+std	aerial-square	B	14	11	12	11	9	57	better roofs, surrounding vegetation depth
+std	aerial-xna	A	11	10	13	12	5	51	patchwork fields, airport, few trees
+std	aerial-xna	B	11	10	14	12	5	52	more tree rows, richer fields
+std	street-crystal	A	12	11	12	12	8	55	person, bench, tiles blurry
+std	street-crystal	B	12	12	13	12	8	57	crisper paving, plants, person
+std	street-eighth	A	11	11	13	14	10	59	pedestrians, bike, bench, blurry paving
+std	street-eighth	B	11	12	13	14	10	60	crisper paving, walkers, brick shop
+std	street-museum	A	14	12	11	12	12	61	two people, cars, cafe facade
+std	street-museum	B	14	12	11	12	8	57	no people, same facade
+std	street-neighborhood	A	13	13	14	14	6	60	nice street, no pedestrians
+std	street-neighborhood	B	13	13	14	14	9	63	pedestrian added, dark roofs
+std	street-residential-driveway	A	13	13	12	13	8	59	pedestrian, brick house
+std	street-residential-driveway	B	14	13	12	13	8	60	nicer blue house, backpacker
+std	street-square	A	13	12	12	13	8	58	books colorful, car, no people
+std	street-square	B	13	11	12	13	6	55	muddy shelves, car only
+std	street-storefront-row	A	14	13	8	13	9	57	walker, truck, detailed shopfront
+std	street-storefront-row	B	14	12	8	13	8	55	dark figure, dull windows
+stg	crystal	A	12	11	12	12	7	54	one pedestrian, plain
+stg	crystal	B	12	12	13	12	7	56	flowers, rocks, standing person
+stg	driveway	A	14	13	12	13	8	60	blue house, person
+stg	driveway	B	13	13	12	13	8	59	beige house, person
+stg	eighth	A	11	12	13	14	8	58	crisper paving, one walker
+stg	eighth	B	11	11	13	14	8	57	garages, blurrier paving
+stg	museum	A	14	12	11	12	11	60	truck, person, cars
+stg	museum	B	14	12	11	12	11	60	similar, truck, person
+stg	neighborhood	A	13	13	14	14	7	61	dark roof, small distant person
+stg	neighborhood	B	13	13	14	14	7	61	similar, brighter roof
+stg	square	A	13	11	12	13	8	57	muddy shelves, pedestrian
+stg	square	B	13	12	12	13	8	58	colorful books, pedestrian
+stg	storefront-row	A	14	12	8	13	8	55	dull windows, pedestrian
+stg	storefront-row	B	14	13	8	13	8	56	richer windows, awnings, pedestrian

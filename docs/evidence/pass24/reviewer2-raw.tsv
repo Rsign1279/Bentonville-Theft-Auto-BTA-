@@ -1,0 +1,39 @@
+set	camera	image	geometry	materials	landscape	lighting	occupancy	total	note
+std	aerial-crystal	A	11	11	11	12	8	53	Sparse bare ground and thin tree cover.
+std	aerial-crystal	B	11	11	14	12	8	56	Denser forest improves landscape.
+std	aerial-eighth	A	12	11	11	12	10	56	Bare lots and flat roofs.
+std	aerial-eighth	B	13	12	12	12	10	59	More varied buildings and trees.
+std	aerial-neighborhood	A	13	12	13	12	12	62	Good tree and house density with parked cars.
+std	aerial-neighborhood	B	13	12	11	12	11	59	Fewer trees and plainer lots.
+std	aerial-square	A	13	11	12	12	11	59	Plain roofs and sparse trees.
+std	aerial-square	B	14	12	14	12	11	63	Richer roof textures and dense trees.
+std	aerial-xna	A	12	12	14	13	8	59	Fields and airfield but little activity.
+std	aerial-xna	B	12	12	14	13	9	60	Similar with more farm and aircraft detail.
+std	street-crystal	A	13	13	13	14	12	65	Decent plaza but sparse planting.
+std	street-crystal	B	13	13	14	14	12	66	Added flowers improve landscape.
+std	street-eighth	A	13	13	14	14	12	66	Varied pavers and distant pedestrians.
+std	street-eighth	B	13	12	14	14	12	65	Repetitive paver pattern.
+std	street-museum	A	14	13	12	14	14	67	Pedestrians and car give lived-in feel.
+std	street-museum	B	14	13	12	14	11	64	Same scene without nearby people.
+std	street-neighborhood	A	13	12	15	14	12	66	Good trees; plain flower-free lawn edge.
+std	street-neighborhood	B	13	13	15	14	12	67	Slightly richer lawn detail.
+std	street-residential-driveway	A	13	12	13	13	10	61	Empty yard, no pedestrians.
+std	street-residential-driveway	B	13	12	13	13	12	63	Pedestrian adds life.
+std	street-square	A	13	12	13	14	11	63	Readable shop window with books.
+std	street-square	B	13	12	13	14	10	62	Shop window less legible.
+std	street-storefront-row	A	14	13	10	14	13	64	Pedestrian and cars in dense row.
+std	street-storefront-row	B	14	13	10	14	13	64	Similar pedestrian presence.
+stg	staged-crystal	A	13	13	13	14	12	65	Sparse planting.
+stg	staged-crystal	B	13	13	14	14	12	66	Flowers add richness.
+stg	staged-driveway	A	13	12	13	13	11	62	Detailed blue house but flat yard.
+stg	staged-driveway	B	13	13	13	13	11	63	Better ground texture.
+stg	staged-eighth	A	13	12	14	14	11	64	Repeating paver tiles.
+stg	staged-eighth	B	13	13	14	14	11	65	More natural pavers.
+stg	staged-museum	A	14	13	12	14	14	67	Cars and pedestrian populate square.
+stg	staged-museum	B	14	13	12	14	14	67	Nearly identical.
+stg	staged-neighborhood	A	13	12	15	14	12	66	Plain lawn edge.
+stg	staged-neighborhood	B	13	13	15	14	12	67	Slightly richer lawn.
+stg	staged-square	A	13	12	13	14	12	64	Plain shop window.
+stg	staged-square	B	13	12	13	14	12	64	Nearly identical.
+stg	staged-storefront-row	A	14	13	10	14	12	63	Sparse window content.
+stg	staged-storefront-row	B	14	13	10	14	13	64	Richer window displays.

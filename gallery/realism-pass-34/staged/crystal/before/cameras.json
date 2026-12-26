@@ -1,0 +1,114 @@
+[
+  {
+    "name": "street-crystal",
+    "eye": [
+      1032.4,
+      8.98,
+      -2161
+    ],
+    "aim": [
+      1052,
+      15,
+      -2120
+    ],
+    "hour": 16.7,
+    "file": "street-crystal.jpg",
+    "draws": 176,
+    "triangles": 430233,
+    "captureSimulationSeconds": 0,
+    "software": true,
+    "internal": [
+      896,
+      503
+    ],
+    "resident": 4,
+    "weather": {
+      "clear": true,
+      "rainSegments": 0,
+      "sunHour": 16.7,
+      "weatherClockSimSeconds": 0,
+      "fresh_page": true
+    },
+    "laneAttempts": 0,
+    "laneClear": null,
+    "pedVisible": null,
+    "busVisible": false,
+    "aerialAttempts": 0,
+    "aerialCars": null,
+    "residentTiles": [
+      {
+        "id": "0_-2",
+        "lod": "near"
+      },
+      {
+        "id": "0_-3",
+        "lod": "far"
+      },
+      {
+        "id": "1_-2",
+        "lod": "near"
+      },
+      {
+        "id": "1_-3",
+        "lod": "far"
+      }
+    ],
+    "groundDetailTiles": 2,
+    "bakedArtwork": {
+      "near": {
+        "architecture": 2,
+        "parcels": 2
+      },
+      "far": {
+        "architecture": 2,
+        "parcels": 2
+      }
+    },
+    "actors": {
+      "characters": {
+        "ready": true,
+        "slots": 8,
+        "claimed": 0,
+        "lod0": 0,
+        "lod1": 0,
+        "player": false,
+        "ragdolls": 0,
+        "bytesLoaded": 2583099
+      },
+      "vehicles": {
+        "ready": true,
+        "lod0": 0,
+        "lod1": 0,
+        "bytesLoaded": 870492
+      }
+    },
+    "probe": {
+      "ready": true,
+      "faces": 8,
+      "center": [
+        1032.4,
+        8.98,
+        -2161
+      ]
+    },
+    "stagedWalker": {
+      "screen": "pause",
+      "simulationSeconds": 0,
+      "stars": 0,
+      "police": 0,
+      "eye": [
+        1032.4,
+        8.98,
+        -2161
+      ],
+      "index": 6,
+      "x": 1033.37,
+      "y": 7.29638671875,
+      "z": -2149.517,
+      "yaw": -2.71,
+      "active": true,
+      "cop": false,
+      "site": "campus walk 15483"
+    }
+  }
+]

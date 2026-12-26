@@ -1,0 +1,159 @@
+PASS Both peers see one authoritative claim for the contested mapped car
+PASS Simultaneous real E presses board exactly one shared vehicle
+PASS Neither peer can take a duplicate from the now-empty parking space
+PASS The shared theft had no uncaught browser errors
+CASE Courier, approach side -1, starting speed 0
+PASS E boards the same occupied Courier from side -1
+PASS Carjacking raises wanted without hurting the player
+PASS The existing driver left the target as part of the sequence
+PASS The dazed driver is outside the car and the passenger also bails out
+PASS The theft route uses the side from which the player approached
+PASS Carjacking completes the walk-up, door opening, driver ejection and boarding
+PASS The player moves to the door before opening it
+PASS The stolen traffic vehicle drives with the normal keyboard controls
+CASE Wagon, approach side 1, starting speed 1.35
+PASS E boards the same occupied Wagon from side 1
+PASS Carjacking raises wanted without hurting the player
+PASS The existing driver left the target as part of the sequence
+PASS The dazed driver is outside the car and the passenger also bails out
+PASS The theft route uses the side from which the player approached
+PASS A slow-moving occupied vehicle can be taken
+PASS The stolen traffic vehicle drives with the normal keyboard controls
+PASS The Museum protection radius blocks theft from inside its boundary
+PASS A locked mapped vehicle requires a distinct break-in choice
+PASS The mapped vehicle 4 keeps its non-Courier model after the break-in
+PASS The drivable vehicle keeps the parking actor’s paint
+PASS The selected break-in method completes
+PASS Taking a parked vehicle raises wanted
+THEFT FAILURE breakIn AssertionError [ERR_ASSERTION]: No real window-break frame was captured
+    at breakIn (file:///workspace/bta-pass8/tools/verify-replica-vehicle-theft.mjs:250:12)
+    at async boot (file:///workspace/bta-pass8/tools/verify-replica-vehicle-theft.mjs:142:22)
+    at async file:///workspace/bta-pass8/tools/verify-replica-vehicle-theft.mjs:340:7 {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: false,
+  expected: true,
+  operator: '==',
+  diff: 'simple'
+} {
+  game: {
+    lastOffense: {
+      kind: 'vehicle-taking',
+      t: 2.916666666666661,
+      x: 533.42,
+      z: -993.1
+    },
+    screen: 'playing',
+    modal: '',
+    frames: 51,
+    avgFrameMs: 85.61499346405228,
+    simulationSeconds: 3.4499999999999926,
+    x: 533.2953491210938,
+    z: -990.9905395507812,
+    yaw: 1.5708170441866327,
+    viewYaw: 1.5707962925663537,
+    inVehicle: true,
+    vehicle: 'Pickup',
+    odometer: 0.011836067981683643,
+    speed: -0.007632785987405779,
+    damage: 0,
+    cash: 290,
+    health: 100,
+    armor: 0,
+    stars: 1,
+    clearTime: 0.55,
+    arrest: 0,
+    police: 1,
+    policeUnits: [ [Object] ],
+    traffic: 13,
+    nearbyTraffic: 10,
+    peds: 14,
+    interior: '',
+    objective: 'Market Express · Visit the dispatch marker',
+    prompt: '',
+    hudPrompt: 'X · Switch to flight',
+    target: { x: 553.47, z: -905.42 },
+    mission: {
+      job: null,
+      phase: 'mount',
+      step: 0,
+      left: 0,
+      interior: '',
+      taken: false,
+      tracked: 0,
+      offRide: 0,
+      exposure: 0,
+      time: 3.4499999999999926,
+      economy: [Object]
+    },
+    hour: 14.596969696970518,
+    night: 0,
+    wet: 0,
+    cockpit: false,
+    draws: 97,
+    triangles: 121564,
+    autoResolution: false,
+    resolution: 0.4,
+    shadows: false,
+    width: 512,
+    height: 288,
+    quality: 'balanced',
+    graphicsPreset: 'medium',
+    softwareRenderer: true,
+    adapter: 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)',
+    drawDistance: 180,
+    renderTiming: {
+      frames: 47,
+      prepareMs: 3.9510638288995055,
+      submitMs: 11.610638296984611,
+      gpuMs: null,
+      gpuSamples: 0,
+      shadowPasses: 0
+    },
+    vehicleStyle: { paint: null, decal: 0 },
+    rainSegments: 0,
+    puddles: {
+      passes: 0,
+      calls: 0,
+      triangles: 0,
+      capturePixels: 0,
+      width: 320,
+      height: 160
+    }
+  },
+  theft: {
+    phase: null,
+    phases: [ [Object], [Object], [Object], [Object], [Object] ],
+    parked: null,
+    candidate: null,
+    last: {
+      id: 3000,
+      parkingId: 4,
+      driverEjected: false,
+      paint: 3882818,
+      kind: 'Pickup',
+      method: 'window',
+      alarm: true,
+      source: 'parked',
+      side: 1,
+      startSpeed: 0
+    },
+    vehicle: { id: 3000, kind: 'Pickup', paint: 3882818, scooter: false },
+    stage: null,
+    drivers: []
+  },
+  toast: 'Pickup taken · +$65'
+}
+PASS A locked mapped vehicle requires a distinct break-in choice
+PASS The mapped vehicle 1 keeps its non-Courier model after the break-in
+PASS The drivable vehicle keeps the parking actor’s paint
+PASS The selected break-in method completes
+PASS Taking a parked vehicle raises wanted
+CASE XNA, apron aircraft 2010
+PASS The apron aircraft at XNA can be stolen with E and raises wanted
+PASS The stolen XNA apron plane rolls and climbs with W and Space
+CASE Thaden Field, apron aircraft 2007
+PASS The apron aircraft at Thaden Field can be stolen with E and raises wanted
+PASS The pilot leaves the occupied Thaden plane during theft
+PASS The stolen Thaden Field apron plane rolls and climbs with W and Space
+35 vehicle theft checks passed

@@ -1,0 +1,39 @@
+set	camera	image	geometry	materials	landscape	lighting	occupancy	total	note
+std	aerial-crystal	A	12	11	13	12	8	56	Sparse trees, bare grass, flat
+std	aerial-crystal	B	12	12	16	13	8	61	Dense forest canopy, richer landscape
+std	aerial-eighth	A	12	11	11	12	9	55	Sparse dark trees, patchy lawns
+std	aerial-eighth	B	13	12	13	13	10	61	More varied trees, better lighting, cars
+std	aerial-neighborhood	A	12	11	13	12	9	57	Dense houses, blobby dark trees
+std	aerial-neighborhood	B	13	12	14	12	10	61	Finer trees, clearer buildings
+std	aerial-square	A	13	12	12	12	10	59	Blocky roofs, dense trees patchy
+std	aerial-square	B	14	13	14	13	11	65	Better roofs, textured trees, more cars
+std	aerial-xna	A	11	12	14	13	7	57	Fields good, airport sparse
+std	aerial-xna	B	12	13	16	14	8	63	Fields, shading, buildings more detailed
+std	street-crystal	A	14	13	14	13	11	65	Pleasant garden, flowers, two people
+std	street-crystal	B	14	13	12	13	11	63	Low-poly rocks, weaker flowers
+std	street-eighth	A	13	12	14	14	9	62	Good paving, bench, few people
+std	street-eighth	B	13	11	13	14	9	60	Repeating paving, flatter trees
+std	street-museum	A	15	14	14	14	13	70	Storefront, car, two people
+std	street-museum	B	15	14	13	14	10	66	Same, no people, scratchy tree
+std	street-neighborhood	A	14	13	15	15	12	69	Lush street, pedestrian, parked cars
+std	street-neighborhood	B	14	13	14	15	11	67	Cleaner tree, fewer people
+std	street-residential-driveway	A	15	14	14	15	11	69	Detailed house, person, hedge
+std	street-residential-driveway	B	14	13	14	14	10	65	Plainer houses, melons, no person
+std	street-square	A	14	13	13	14	11	65	Detailed books, lamp, no people
+std	street-square	B	14	13	13	14	10	64	Smeared bookshelf, no people
+std	street-storefront-row	A	15	14	12	14	11	66	Walker, cars, storefronts
+std	street-storefront-row	B	15	14	12	14	12	67	Better shop windows, closer pedestrian
+stg	crystal	A	14	13	14	13	10	64	Garden, one pedestrian, bin
+stg	crystal	B	14	13	12	13	10	62	Low-poly rocks, weaker plants
+stg	driveway	A	14	13	14	14	11	66	Plainer house, pedestrian
+stg	driveway	B	15	14	14	15	11	69	Detailed blue house, good shadows
+stg	eighth	A	13	12	14	14	10	63	Pedestrian, varied pavers
+stg	eighth	B	13	11	13	14	10	61	Repeating paving, flat trees
+stg	museum	A	15	14	14	14	13	70	Truck, car, pedestrian
+stg	museum	B	15	14	14	14	13	70	Truck, pedestrian, slightly crisper
+stg	neighborhood	A	14	13	15	15	12	69	Lush street, distant pedestrian
+stg	neighborhood	B	14	13	14	15	11	67	Cleaner tree, simpler foliage
+stg	square	A	14	13	13	14	12	66	Crisp shelves, pedestrian
+stg	square	B	14	13	13	14	12	66	Detailed books, pedestrian
+stg	storefront-row	A	15	14	12	14	12	67	Pedestrian, bus, smeared windows
+stg	storefront-row	B	15	14	12	14	12	67	Pedestrian, clearer shop windows

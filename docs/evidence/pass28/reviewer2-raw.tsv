@@ -1,0 +1,39 @@
+set	camera	image	geometry	materials	landscape	lighting	occupancy	total	note
+std	aerial-crystal	A	13	11	11	12	6	53	sparse trees, flat texture, empty
+std	aerial-crystal	B	13	11	14	12	6	56	dense canopy, better landscape
+std	aerial-eighth	A	14	12	12	12	9	59	bare lawns, few trees
+std	aerial-eighth	B	14	12	14	12	9	61	fuller tree cover
+std	aerial-neighborhood	A	14	12	14	12	8	60	dense blobs, few cars
+std	aerial-neighborhood	B	14	12	13	12	10	61	more cars, sparse trees
+std	aerial-square	A	14	12	11	12	9	58	rooftops flat, sparse trees
+std	aerial-square	B	15	13	14	12	9	63	richer roofs, vegetation
+std	aerial-xna	A	13	12	14	13	6	58	fields plain, airport simple
+std	aerial-xna	B	13	12	15	13	6	59	smoother terrain, runway edges
+std	street-crystal	A	13	11	12	13	10	59	plain flowers, low-poly rocks
+std	street-crystal	B	13	12	14	13	10	62	flowers added, better rocks
+std	street-eighth	A	13	12	13	14	10	62	blocky paving, plain background
+std	street-eighth	B	14	13	13	14	10	64	brick storefront, softer paving
+std	street-museum	A	15	13	12	13	12	65	detailed facade, no people nearby
+std	street-museum	B	15	13	13	13	14	68	pedestrians added near cafe
+std	street-neighborhood	A	15	14	14	14	12	69	good street, pedestrian close
+std	street-neighborhood	B	16	14	14	14	11	69	richer houses, fewer people
+std	street-residential-driveway	A	15	13	14	14	11	67	blue house, person
+std	street-residential-driveway	B	14	13	14	14	10	65	plainer house, no person
+std	street-square	A	15	14	13	14	13	69	detailed bookshelf, lamp, cars
+std	street-square	B	15	13	13	14	12	67	flat shop interior
+std	street-storefront-row	A	15	14	13	14	12	68	pedestrian, textured sidewalk
+std	street-storefront-row	B	15	14	13	14	13	69	pedestrian closer, richer window
+stg	crystal	A	13	11	12	13	10	59	plain flowers, low-poly rocks
+stg	crystal	B	13	12	14	13	10	62	flowers added, better rocks
+stg	driveway	A	15	13	14	14	11	67	blue house, person
+stg	driveway	B	14	13	14	14	10	65	plainer house, person
+stg	eighth	A	13	12	13	14	10	62	blocky paving, plain background
+stg	eighth	B	14	13	13	14	10	64	brick storefront, softer paving
+stg	museum	A	15	13	12	13	13	66	detailed facade, pedestrian
+stg	museum	B	15	13	13	13	13	67	similar, slightly better vegetation
+stg	neighborhood	A	15	14	14	14	12	69	good street, sparse background
+stg	neighborhood	B	15	14	15	14	12	70	denser trees along street
+stg	square	A	15	14	13	14	12	68	detailed bookshelf, pedestrian
+stg	square	B	15	13	13	14	12	67	flat shop interior
+stg	storefront-row	A	15	14	13	13	12	67	pedestrian, textured sidewalk
+stg	storefront-row	B	15	14	13	14	12	68	richer window display

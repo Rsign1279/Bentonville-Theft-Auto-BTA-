@@ -1,0 +1,95 @@
+[
+  {
+    "name": "street-storefront-row",
+    "eye": [
+      558.2,
+      46.7,
+      -976.1
+    ],
+    "aim": [
+      549,
+      47.4,
+      -947
+    ],
+    "hour": 15.85,
+    "file": "street-storefront-row.jpg",
+    "draws": 169,
+    "triangles": 544468,
+    "captureSimulationSeconds": 0,
+    "software": true,
+    "internal": [
+      896,
+      503
+    ],
+    "resident": 1,
+    "laneAttempts": 0,
+    "laneClear": null,
+    "pedVisible": null,
+    "busVisible": false,
+    "aerialAttempts": 0,
+    "aerialCars": null,
+    "residentTiles": [
+      {
+        "id": "0_-1",
+        "lod": "near"
+      }
+    ],
+    "groundDetailTiles": 0,
+    "bakedArtwork": {
+      "near": {
+        "architecture": 1,
+        "parcels": 1
+      },
+      "far": {
+        "architecture": 0,
+        "parcels": 0
+      }
+    },
+    "actors": {
+      "characters": {
+        "ready": true,
+        "slots": 8,
+        "claimed": 0,
+        "lod0": 0,
+        "lod1": 0,
+        "player": false,
+        "ragdolls": 0,
+        "bytesLoaded": 2583099
+      },
+      "vehicles": {
+        "ready": true,
+        "lod0": 1,
+        "lod1": 1,
+        "bytesLoaded": 870492
+      }
+    },
+    "probe": {
+      "ready": true,
+      "faces": 8,
+      "center": [
+        558.2,
+        46.7,
+        -976.1
+      ]
+    },
+    "stagedWalker": {
+      "screen": "pause",
+      "simulationSeconds": 0,
+      "stars": 0,
+      "police": 0,
+      "eye": [
+        558.2,
+        46.7,
+        -976.1
+      ],
+      "index": 6,
+      "x": 557.628,
+      "y": 45.46559143066406,
+      "z": -965.052,
+      "yaw": 3.12,
+      "active": true,
+      "cop": false,
+      "site": "sidewalk 4829"
+    }
+  }
+]

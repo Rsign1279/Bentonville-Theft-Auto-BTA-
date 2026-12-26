@@ -1,0 +1,434 @@
+{
+  "scope": "Instrumented diagnostic only",
+  "preset": "Auto Low",
+  "rendering": "software",
+  "routeLengthM": 70,
+  "pass15Runtime": "b666e54431c7fc578e3d753b5668d0a5268c6743",
+  "firstPass16Runtime": "56cba0aaa45a9b0a476ccdb85d6cd0416d363dd3",
+  "pairs": [
+    {
+      "launchOrder": "Pass 15 first",
+      "pass15": {
+        "drive": {
+          "frames": 72,
+          "averageMs": 63.193,
+          "p95Ms": 116.7,
+          "maxMs": 249.9
+        },
+        "unchangedResidentTiles": true,
+        "shaderOperations": 0,
+        "worldAssetRequests": 0,
+        "environmentAudioRequests": 1,
+        "webgl": {
+          "drawsPerInterval": {
+            "calls": 51.85,
+            "instances": 338.47,
+            "triangles": 59777.88
+          },
+          "programSwitchesPerInterval": 33.53,
+          "parkedTrimDraws": 72,
+          "presentedIndexUpload": {
+            "calls": 223,
+            "bytes": 280156
+          },
+          "attributeUploadsByArchiveCapacity": {
+            "parkedMat4": {
+              "calls": 0,
+              "bytes": 0
+            },
+            "principalWoodlandMat4": {
+              "calls": 23,
+              "bytes": 58880
+            },
+            "principalWoodlandColor": {
+              "calls": 23,
+              "bytes": 11040
+            },
+            "principalWoodlandSpecies": {
+              "calls": 23,
+              "bytes": 3680
+            }
+          },
+          "resourceCallsByKind": {
+            "bufferSubData": 1024,
+            "bufferData": 18
+          }
+        },
+        "profile": {
+          "sampledRendererIdleMs": 3190.76,
+          "sampledRendererTotalMs": 4700.86,
+          "sampledInclusiveBySubsystemMs": {
+            "parked": 0,
+            "woodland": 1.6,
+            "softwareScenery": 48.3,
+            "rapierAdvance": 292.3
+          }
+        },
+        "containerQuota": {
+          "throttledPeriods": 38,
+          "totalPeriods": 53
+        },
+        "slowIntervals": [
+          {
+            "intervalMs": 249.9,
+            "odometerM": 49.7,
+            "rendererProfileIdleMs": 236.97,
+            "swap": {
+              "wallMs": 237.89,
+              "threadMs": 1.47,
+              "routeOffsetMs": 3426.36,
+              "overlapMs": 237.89
+            },
+            "indexBytes": 11766,
+            "otherBufferBytes": 12900
+          },
+          {
+            "intervalMs": 166.6,
+            "odometerM": 2.2,
+            "rendererProfileIdleMs": 166.11,
+            "swap": {
+              "wallMs": 168.64,
+              "threadMs": 0.65,
+              "routeOffsetMs": 154.69,
+              "overlapMs": 166.92
+            },
+            "indexBytes": 7686,
+            "otherBufferBytes": 9760
+          },
+          {
+            "intervalMs": 133.3,
+            "odometerM": 33.7,
+            "rendererProfileIdleMs": 124.74,
+            "swap": {
+              "wallMs": 129.45,
+              "threadMs": 0.64,
+              "routeOffsetMs": 2732.83,
+              "overlapMs": 125.28
+            },
+            "indexBytes": 9378,
+            "otherBufferBytes": 8272
+          }
+        ]
+      },
+      "pass16": {
+        "drive": {
+          "frames": 73,
+          "averageMs": 64.152,
+          "p95Ms": 133.2,
+          "maxMs": 333.4
+        },
+        "unchangedResidentTiles": true,
+        "shaderOperations": 0,
+        "worldAssetRequests": 0,
+        "environmentAudioRequests": 1,
+        "webgl": {
+          "drawsPerInterval": {
+            "calls": 50.71,
+            "instances": 280.96,
+            "triangles": 36636.49
+          },
+          "programSwitchesPerInterval": 32.48,
+          "parkedTrimDraws": 0,
+          "presentedIndexUpload": {
+            "calls": 228,
+            "bytes": 281302
+          },
+          "attributeUploadsByArchiveCapacity": {
+            "parkedMat4": {
+              "calls": 0,
+              "bytes": 0
+            },
+            "principalWoodlandMat4": {
+              "calls": 23,
+              "bytes": 57344
+            },
+            "principalWoodlandColor": {
+              "calls": 23,
+              "bytes": 10752
+            },
+            "principalWoodlandSpecies": {
+              "calls": 23,
+              "bytes": 3584
+            }
+          },
+          "resourceCallsByKind": {
+            "bufferSubData": 1025,
+            "bufferData": 18
+          }
+        },
+        "profile": {
+          "sampledRendererIdleMs": 3169.17,
+          "sampledRendererTotalMs": 4866.86,
+          "sampledInclusiveBySubsystemMs": {
+            "parked": null,
+            "woodland": 14.9,
+            "softwareScenery": 77.8,
+            "rapierAdvance": 306.3
+          }
+        },
+        "containerQuota": {
+          "throttledPeriods": 37,
+          "totalPeriods": 56
+        },
+        "slowIntervals": [
+          {
+            "intervalMs": 333.4,
+            "odometerM": 68.1,
+            "rendererProfileIdleMs": 303.21,
+            "swap": {
+              "wallMs": 332.78,
+              "threadMs": 1.46,
+              "routeOffsetMs": 4258.12,
+              "overlapMs": 318.4
+            },
+            "indexBytes": 9696,
+            "otherBufferBytes": 6508
+          },
+          {
+            "intervalMs": 300,
+            "odometerM": 15.0,
+            "rendererProfileIdleMs": 282.71,
+            "swap": {
+              "wallMs": 299.72,
+              "threadMs": 1.49,
+              "routeOffsetMs": 1419.92,
+              "overlapMs": 288.34
+            },
+            "indexBytes": 14532,
+            "otherBufferBytes": 8088
+          },
+          {
+            "intervalMs": 216.7,
+            "odometerM": 5.5,
+            "rendererProfileIdleMs": 194.95,
+            "swap": {
+              "wallMs": 203.88,
+              "threadMs": 1.71,
+              "routeOffsetMs": 580.2,
+              "overlapMs": 196.68
+            },
+            "indexBytes": 1986,
+            "otherBufferBytes": 9760
+          }
+        ]
+      }
+    },
+    {
+      "launchOrder": "Pass 16 first",
+      "pass15": {
+        "drive": {
+          "frames": 72,
+          "averageMs": 62.497,
+          "p95Ms": 116.7,
+          "maxMs": 183.3
+        },
+        "unchangedResidentTiles": true,
+        "shaderOperations": 0,
+        "worldAssetRequests": 0,
+        "environmentAudioRequests": 1,
+        "webgl": {
+          "drawsPerInterval": {
+            "calls": 51.97,
+            "instances": 343.04,
+            "triangles": 59869.25
+          },
+          "programSwitchesPerInterval": 33.5,
+          "parkedTrimDraws": 72,
+          "presentedIndexUpload": {
+            "calls": 231,
+            "bytes": 294406
+          },
+          "attributeUploadsByArchiveCapacity": {
+            "parkedMat4": {
+              "calls": 0,
+              "bytes": 0
+            },
+            "principalWoodlandMat4": {
+              "calls": 22,
+              "bytes": 56768
+            },
+            "principalWoodlandColor": {
+              "calls": 22,
+              "bytes": 10644
+            },
+            "principalWoodlandSpecies": {
+              "calls": 22,
+              "bytes": 3548
+            }
+          },
+          "resourceCallsByKind": {
+            "bufferSubData": 1024,
+            "bufferData": 18
+          }
+        },
+        "profile": {
+          "sampledRendererIdleMs": 3145.57,
+          "sampledRendererTotalMs": 4667.37,
+          "sampledInclusiveBySubsystemMs": {
+            "parked": 0,
+            "woodland": 8.2,
+            "softwareScenery": 103.4,
+            "rapierAdvance": 256.0
+          }
+        },
+        "containerQuota": {
+          "throttledPeriods": 38,
+          "totalPeriods": 54
+        },
+        "slowIntervals": [
+          {
+            "intervalMs": 183.3,
+            "odometerM": 53.4,
+            "rendererProfileIdleMs": 165.35,
+            "swap": {
+              "wallMs": 181.89,
+              "threadMs": 0.69,
+              "routeOffsetMs": 3614.95,
+              "overlapMs": 169.84
+            },
+            "indexBytes": 7536,
+            "otherBufferBytes": 6880
+          },
+          {
+            "intervalMs": 133.4,
+            "odometerM": 67.7,
+            "rendererProfileIdleMs": 118.84,
+            "swap": {
+              "wallMs": 142.63,
+              "threadMs": 1.45,
+              "routeOffsetMs": 4278.23,
+              "overlapMs": 131.65
+            },
+            "indexBytes": 8838,
+            "otherBufferBytes": 6508
+          },
+          {
+            "intervalMs": 133.3,
+            "odometerM": 70.9,
+            "rendererProfileIdleMs": 83.23,
+            "swap": {
+              "wallMs": 119.33,
+              "threadMs": 0.65,
+              "routeOffsetMs": 4427.23,
+              "overlapMs": 85.86
+            },
+            "indexBytes": 6216,
+            "otherBufferBytes": 14108
+          }
+        ]
+      },
+      "pass16": {
+        "drive": {
+          "frames": 65,
+          "averageMs": 74.1,
+          "p95Ms": 216.7,
+          "maxMs": 450
+        },
+        "unchangedResidentTiles": true,
+        "shaderOperations": 0,
+        "worldAssetRequests": 0,
+        "environmentAudioRequests": 1,
+        "webgl": {
+          "drawsPerInterval": {
+            "calls": 50.69,
+            "instances": 278.35,
+            "triangles": 36571.32
+          },
+          "programSwitchesPerInterval": 32.54,
+          "parkedTrimDraws": 0,
+          "presentedIndexUpload": {
+            "calls": 216,
+            "bytes": 273502
+          },
+          "attributeUploadsByArchiveCapacity": {
+            "parkedMat4": {
+              "calls": 0,
+              "bytes": 0
+            },
+            "principalWoodlandMat4": {
+              "calls": 25,
+              "bytes": 62592
+            },
+            "principalWoodlandColor": {
+              "calls": 25,
+              "bytes": 11736
+            },
+            "principalWoodlandSpecies": {
+              "calls": 25,
+              "bytes": 3912
+            }
+          },
+          "resourceCallsByKind": {
+            "bufferSubData": 952,
+            "bufferData": 18
+          }
+        },
+        "profile": {
+          "sampledRendererIdleMs": 3371.58,
+          "sampledRendererTotalMs": 4960.74,
+          "sampledInclusiveBySubsystemMs": {
+            "parked": 2.2,
+            "woodland": 18.3,
+            "softwareScenery": 78.0,
+            "rapierAdvance": 334.5
+          }
+        },
+        "containerQuota": {
+          "throttledPeriods": 37,
+          "totalPeriods": 60
+        },
+        "slowIntervals": [
+          {
+            "intervalMs": 450,
+            "odometerM": 8.1,
+            "rendererProfileIdleMs": 358.55,
+            "swap": {
+              "wallMs": 436.16,
+              "threadMs": 0.89,
+              "routeOffsetMs": 861.04,
+              "overlapMs": 384.9
+            },
+            "indexBytes": 8382,
+            "otherBufferBytes": 10960
+          },
+          {
+            "intervalMs": 300,
+            "odometerM": 66.0,
+            "rendererProfileIdleMs": 291.56,
+            "swap": {
+              "wallMs": 269.82,
+              "threadMs": 0.67,
+              "routeOffsetMs": 4388.23,
+              "overlapMs": 269.82
+            },
+            "indexBytes": 10524,
+            "otherBufferBytes": 13228
+          },
+          {
+            "intervalMs": 250,
+            "odometerM": 5.8,
+            "rendererProfileIdleMs": 233.7,
+            "swap": {
+              "wallMs": 248.36,
+              "threadMs": 51.5,
+              "routeOffsetMs": 601.96,
+              "overlapMs": 236.82
+            },
+            "indexBytes": 1974,
+            "otherBufferBytes": 9760
+          }
+        ]
+      }
+    }
+  ],
+  "chromePeak": {
+    "launchOrder": "Pass 16 first",
+    "pass": 16,
+    "postSubmitWaitMs": 436.064,
+    "postSubmitThreadMs": 0.794,
+    "pendingSwaps": 1,
+    "maxPendingSwaps": 1,
+    "ackMsAfterSwapStart": 436.152
+  },
+  "scopeLimit": "The recorded graphics stage and sampled thread times do not identify the cause of a wait below the traced compositor."
+}

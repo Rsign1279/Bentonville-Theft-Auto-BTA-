@@ -1,0 +1,20 @@
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
++ actual - expected
+
++ 'deea9368af901566ff562a9e1440a21436803c7e429def3cb5fb197579367b04'
+- 'c40bb99c7b6a90f42d496f3b0cd395c97ce18569fd9dc6ea38d70b98432d932d'
+
+    at file:///workspace/bta-pass8/tools/verify-replica-package.mjs:8:8 {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: 'deea9368af901566ff562a9e1440a21436803c7e429def3cb5fb197579367b04',
+  expected: 'c40bb99c7b6a90f42d496f3b0cd395c97ce18569fd9dc6ea38d70b98432d932d',
+  operator: 'strictEqual',
+  diff: 'simple'
+}
+
+Node.js v24.22.3

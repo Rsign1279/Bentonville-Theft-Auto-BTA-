@@ -1,0 +1,7 @@
+camera	resident	xyz	yaw	simulation_seconds	site	main_architecture_near	main_parcels_near	candidate_architecture_near	candidate_parcels_near	near_tiles	far_tiles
+street-residential-driveway	6	-798.4 33.373565673828125 -1230.38	1.65	0	paved approach to entrance 1265	4	4	4	4	4	0
+street-eighth	6	1361.036 43.818328857421875 -20.034	3.11	0	sidewalk 11159	2	2	2	2	2	2
+street-crystal	6	1033.37 7.29638671875 -2149.517	-2.71	0	campus walk 15483	2	2	2	2	2	2
+street-museum	6	572.505 45.18232727050781 -943.551	3.12	0	sidewalk 12354	1	1	1	1	1	0
+street-neighborhood	6	-800.058 33.737518310546875 -1209.6	3.1	0	pavement beside road 5823	3	3	3	3	3	1
+street-storefront-row	6	557.628 45.46559143066406 -965.052	3.12	0	sidewalk 4829	1	1	1	1	1	1

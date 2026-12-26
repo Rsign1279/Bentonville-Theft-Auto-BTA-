@@ -1,0 +1,51 @@
+PASS hook stage runs on the replica release bta6-1c53c2cf925054341eb0
+PASS travel to the verified sidewalk spot
+PASS 14 active NPC pedestrians in the replica
+PASS 14 pedestrians changed position over 6 simulated seconds (routine walking)
+PASS pedestrians carry routine/mood state (calm)
+PASS travel to the 8th Street crowd sidewalk
+PASS regional crowd walkers and chatters are drawn on a replica sidewalk (6 visible, 3 detailed)
+PASS 14 traffic vehicles around the replica street
+PASS 6 traffic cars moved more than 1 m in 5 simulated seconds
+.... police wait: stars 2 cars 2 units 2 clear 0.0 [881.6,-618.5][803.5,-621.0]
+.... police wait: stars 2 cars 2 units 2 clear 0.0 [881.6,-618.5][803.5,-621.0]
+PASS 2 stars spawns police (2 patrol cars, 2 units)
+PASS police spawn inside the replica pursuit extent
+PASS nearest police unit is 37 m from the player (dispatched around the player, not across the map)
+PASS wanted level clears back to zero
+PASS side job started from the phone: Start Juniper Dispatch (juniper-courier)
+PASS reopening Side Jobs lets the player leave the active job
+PASS phone Outfitter buy debits in-game cash only ($225 to $190, First Aid Pouch $35)
+PASS no payment frames exist in the replica game page
+PASS F picks up the fictional pickup (glow blaster) in the replica
+PASS glow pulse (N) hit the staged NPC
+PASS NPC goes ragdoll (impact strikes 0 to 1, 1 tumbling body)
+PASS NPC is knocked out: stun 2.45s, ragdoll body attached
+PASS knockout is bloodless: no cash change, player health unaffected, no damage state
+PASS no blood or gore elements in the DOM
+PASS non-injuring street action raises wanted to 1 star
+PASS knocked-out NPC recovers (5.8 simulated seconds), ragdoll released
+PASS tackle knocks the NPC fully down (fall 1.00)
+PASS tackled NPC is dazed on the ground
+PASS tackled NPC stands up unhurt (fall 0, not dazed, stun 0, height 43.00 vs 43.01)
+PASS robbery: wallet taken from an NPC raises cash ($190 to $206)
+PASS robbery raises the wanted level
+PASS stole a street Courier with E (driver id 0, now driving Courier)
+PASS car theft raises the wanted level (1 star)
+FAILURE STATE {"d":{"lastOffense":{"kind":"traffic-impact","t":43.649999999998805,"x":846.734375,"z":-562.8399047851562},"screen":"playing","modal":"","frames":618,"avgFrameMs":311.6541666666669,"simulationSeconds":44.083333333332114,"x":846.7396850585938,"z":-562.8368530273438,"yaw":3.109371511350866,"viewYaw":3.1091470437167965,"inVehicle":true,"vehicle":"Courier","odometer":5.331247157117978,"speed":-0.015425504613418328,"damage":10.700506134033201,"cash":271,"health":98.08316462198893,"armor":0,"stars":1,"clearTime":0.21666666666666665,"arrest":0,"police":1,"policeUnits":[{"x":848.5525698707653,"z":-583.5814512243893,"foot":false}],"traffic":11,"nearbyTraffic":9,"peds":14,"interior":"","objective":"Market Express · Visit the dispatch marker","prompt":"","hudPrompt":"X · Switch to flight","target":{"x":553.47,"z":-905.42},"mission":{"job":null,"phase":"mount","step":0,"left":0,"interior":"","taken":false,"tracked":0,"offRide":0,"exposure":0,"time":44.083333333332114,"economy":{"owned":0,"collected":0,"insured":false}},"hour":13.620202020211508,"night":0,"wet":0,"cockpit":false,"draws":219,"triangles":748899,"autoResolution":false,"resolution":0.55,"shadows":true,"width":605,"height":341,"quality":"balanced","graphicsPreset":"high","softwareRenderer":true,"adapter":"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)","drawDistance":180,"renderTiming":{"frames":240,"prepareMs":5.292222222354677,"submitMs":6.126666665739483,"gpuMs":null,"gpuSamples":0,"shadowPasses":180},"vehicleStyle":{"paint":null,"decal":0},"rainSegments":0,"puddles":{"passes":0,"calls":0,"triangles":0,"capturePixels":0,"width":320,"height":160}},"ph":"\n        13:01\n        OZARK WIRELESS\n        ×\n      \n      ‹\n      FIELD PHONETrailhead Outfitters\n      GEAR\n    \n      Trailhead Outfitters\n        Foam Dart Blaster · $60 · Soft foam darts for the practice range. Makes people flinch, never hurts.Stun Pulse Charges · $45 · A buzzy pulse that mak"}
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: stolen car drives (speed -0.0, odometer 5.3)
+    at ok (file:///workspace/bta-pass8/tools/verify-replica-parity-browser.mjs:25:41)
+    at file:///workspace/bta-pass8/tools/verify-replica-parity-browser.mjs:390:5 {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: false,
+  expected: true,
+  operator: '==',
+  diff: 'simple'
+}
+
+Node.js v24.22.3

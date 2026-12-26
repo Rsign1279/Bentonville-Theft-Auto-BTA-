@@ -34,11 +34,16 @@ const marketOppositeRoads = new Set([11871,11872,11781,11782]);
 const neighborhoodNorthRoads = new Set([7445,5837,5840]);
 const downtownPaths = new Set([12354,12355,12391,12392,12431,12436,12458]);
 const concrete = {base:new Color(0xb5afa0),type:0};
-const plaza = {base:new Color(0xa99378),type:1};
+const plaza = {base:new Color(0xa7957e),type:1};
+const marketBrick = {base:new Color(0xa58269),type:1};
 const curb = {base:new Color(0xbbb5a8),type:2};
 const asphalt = {base:new Color(0x545856),type:3};
 const paint = {base:new Color(0xd6cbb2),type:4};
 const cars = [0x555f68,0xb8ada1,0x436b61,0x8d817a,0x8a5342,0xc5c7c6] as const;
+const bayHalfLength=2.87;
+const bayWalkShoulder=.38;
+const bayWalkTaper=5.6;
+const bayWalkOffset=2.37;
 
 /**
  * Ground-conforming, original pavement on the existing street alignments.
@@ -92,8 +97,17 @@ export function replicaPublicRealm(nav: Navigation, realm: Realm, focus: Point, 
     const {at,flat}=local(span);
     const high=(along:number)=>driveways.some(u=>Math.abs(u-along)<1.85)?.032:.087;
     const flip=outer>inner;
-    const shift=(u:number)=>Math.sign(inner)*2.37*pullouts.reduce((greatest,center)=>
-      Math.max(greatest,Math.max(0,Math.min(1,(5.6-Math.abs(center-u))/2.35))),0);
+    const shift=(along:number)=>{
+      // Keep the full slab width behind the stalls and ease back into the
+      // curb line. Blending the tapers keeps adjacent bays from forming a cusp.
+      let remaining=1;
+      for(const center of pullouts){
+        const distance=Math.abs(center-along)-bayHalfLength-bayWalkShoulder;
+        const t=Math.max(0,Math.min(1,distance/bayWalkTaper));
+        remaining*=t*t*(3-2*t);
+      }
+      return Math.sign(inner)*bayWalkOffset*(1-remaining);
+    };
     for(let start=from;start<to-.04;start+=1.32){
       const end=Math.min(start+1.32,to);
       const fromOffset=shift(start),toOffset=shift(end);
@@ -102,7 +116,7 @@ export function replicaPublicRealm(nav: Navigation, realm: Realm, focus: Point, 
         at(end,outer+toOffset,high(end)),at(start,outer+fromOffset,high(start))];
       if(!useGround(points,flat((start+end)*.5,(inner+outer+fromOffset+toOffset)*.5),.42))continue;
       quad(points,style,flip);
-      if(style===plaza)continue;
+      if(style.type===1)continue;
       // Short vertical returns read as curb stones even against a similarly colored roadway.
       const foot0=at(start,insideA,.008),foot1=at(end,insideB,.008);
       quad([foot0,foot1,points[1],points[0]],curb,flip);
@@ -115,7 +129,7 @@ export function replicaPublicRealm(nav: Navigation, realm: Realm, focus: Point, 
       controls.some(({at})=>Math.hypot(at[0]-p.x,at[1]-p.z)<8) ||
       parking.some(car=>Math.hypot(car.x-p.x,car.z-p.z)<marketVehicleLength+1);
     if(close)return false;
-    const a=along-2.87,b=along+2.87,c=across-1.23,d=across+1.23;
+    const a=along-bayHalfLength,b=along+bayHalfLength,c=across-1.23,d=across+1.23;
     const valid=({x,z}:Point)=>offRoad({x,z},.43)&&offCrossing({x,z})&&
       walks.every(path=>project(x,z,path).distance>path.width*.5+.46)&&clear(x,z);
     if(![p,flat(a,c),flat(a,d),flat(b,c),flat(b,d),flat(along,c),flat(along,d)].every(valid))return false;
@@ -216,6 +230,11 @@ export function replicaPublicRealm(nav: Navigation, realm: Realm, focus: Point, 
           bay(road,at,edge+1.82,80000+road.id+Math.round(at));
       }
       sidewalk(road,2.4,length-1.65,edge+3.17,edge+5.05,concrete);
+      if(road.id===11871||road.id===11872){
+        // A brick apron joins the existing public walk to the surveyed
+        // shop frontage. The curb, parking strip and crossing stay separate.
+        sidewalk(road,3.4,length-2.1,edge+5.05,edge+8.31,marketBrick);
+      }
     }
   }else{
     for(const path of walks){
@@ -240,7 +259,7 @@ export function replicaPublicRealm(nav: Navigation, realm: Realm, focus: Point, 
 export function replicaPublicRealmMesh(geometry:BufferGeometry) {
   const material=new MeshStandardMaterial({vertexColors:true,roughness:.87,
     polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
-  material.customProgramCacheKey=()=> 'replica-jointed-public-walk-relief';
+  material.customProgramCacheKey=()=> 'replica-jointed-public-walk-beveled-sandstone-p41';
   material.onBeforeCompile=shader=>{
     shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
       attribute float groundStyle;
@@ -256,7 +275,10 @@ export function replicaPublicRealmMesh(geometry:BufferGeometry) {
       varying vec2 vPublicWorld;
       varying float vGroundStyle;
       float publicGrain(vec2 point) {
-        return fract(52.9829189*fract(dot(floor(point),vec2(.06711056,.00583715))));
+        vec2 cell=floor(point);
+        vec3 p=fract(cell.xyx*vec3(.1031,.1030,.0973));
+        p+=dot(p,p.yzx+33.33);
+        return fract((p.x+p.y)*p.z);
       }
       float stoneGrain(vec2 p) {
         vec2 cell=floor(p), blend=fract(p);
@@ -267,40 +289,56 @@ export function replicaPublicRealmMesh(geometry:BufferGeometry) {
       .replace('#include <color_fragment>',`#include <color_fragment>
         float detail = 1.0-smoothstep(.025,.14,max(length(dFdx(vPublicWorld)),length(dFdy(vPublicWorld))));
         float grit = publicGrain(vPublicWorld*67.)*.62+publicGrain(vPublicWorld*23.)*.38-.5;
-        float wear = sin(vPublicWorld.x*.74 + sin(vPublicWorld.y*.89)*2.1);
+        float wear = stoneGrain(vPublicWorld*.19)-.5;
         float stoneRelief=0.;
-        vec2 walkCourse=vPublicWalk/vec2(1.32,1.15);
-        float walkEdge=abs(fract(walkCourse.x-.5)-.5);
-        float width=clamp(fwidth(walkCourse.x)*.65,.012,.19);
-        float walkJoint=(1.0-smoothstep(.006,.014+width,walkEdge))*(1.0-smoothstep(.13,.36,width));
+        float walkCourse=vPublicWalk.x/1.32;
+        float walkEdge=abs(fract(walkCourse-.5)-.5);
+        float width=clamp(fwidth(walkCourse)*.72,.010,.13);
+        float walkJoint=(1.0-smoothstep(.009,.018+width,walkEdge))*(1.0-smoothstep(.08,.14,width));
         if (vGroundStyle>.5&&vGroundStyle<1.5) {
-          // Staggered stone blocks retain slightly uneven bedding and chips.
-          vec2 stoneCourse=vPublicWalk/vec2(.57,.36);
-          vec2 footprint=fwidth(stoneCourse);
-          float row=floor(stoneCourse.y);
-          stoneCourse.x+=mod(row,2.0)*.5;
-          vec2 cell=fract(stoneCourse);
-          vec2 edgeDistance=min(cell,1.-cell);
-          float paverGrain=stoneGrain(vPublicWorld*36.);
-          float edgeChip=stoneGrain(vPublicWorld*17.+vec2(4.3,6.1));
-          vec2 mortar=vec2(.008,.015)+vec2(.026,.036)*smoothstep(.64,.88,edgeChip);
-          vec2 chip=smoothstep(mortar,mortar+vec2(.020,.031)+min(footprint,.12),edgeDistance);
-          float stable=1.0-smoothstep(.17,.58,max(footprint.x,footprint.y));
-          float stone=publicGrain(floor(stoneCourse));
-          float paverFace=min(chip.x,chip.y);
-          float patina=stoneGrain(vPublicWorld*1.16);
-          float aggregate=smoothstep(.23,.77,paverGrain);
-          vec3 tone=mix(vec3(.72,.76,.80),vec3(1.15,1.08,.99),.78*stone+.22*patina);
-          vec3 face=tone*(.88+.24*aggregate+.08*patina);
-          vec3 jointTone=mix(vec3(.67,.66,.64),vec3(.82,.81,.78),edgeChip);
-          diffuseColor.rgb*=mix(vec3(.94),mix(jointTone,face,paverFace),stable);
-          stoneRelief=(.0048*paverFace+.0020*paverGrain)*detail;
+          // Break up the long mortar runs with staggered stone and offcuts.
+          vec2 courseSize=vec2(.72,.42);
+          float row=floor(vPublicWalk.y/courseSize.y);
+          float bond=publicGrain(vec2(row,55.));
+          courseSize.x*=mix(.80,1.19,bond);
+          vec2 stoneCourse=vPublicWalk/courseSize;
+          stoneCourse.x+=mod(row,2.0)*.5+(bond-.5)*.38;
+          vec2 stoneLocal=fract(stoneCourse);
+          vec2 edgeDistance=min(stoneLocal,1.-stoneLocal)*courseSize;
+          float stone=publicGrain(floor(stoneCourse)+vec2(6.1,3.2));
+          float offcut=abs(stoneLocal.x-(.36+.23*bond))*courseSize.x;
+          float uprightCut=min(edgeDistance.x,mix(1.,offcut,step(.80,stone)));
+          float faceEdge=min(uprightCut,edgeDistance.y);
+          // Resolve each cut with the footprint across it. Using the wider
+          // axis for both cuts blurs the joint that runs down the walk.
+          vec2 footprint=fwidth(vPublicWalk);
+          float seamAA=clamp(mix(footprint.x,footprint.y,step(edgeDistance.y,uprightCut))*.68,.003,.082);
+          float eighthPlaza=step(1200.,vPublicWorld.x)*step(-200.,vPublicWorld.y);
+          float edgeChip=stoneGrain(vPublicWorld*18.+vec2(4.3,6.1));
+          float mortar=.010+.0035*eighthPlaza+.006*smoothstep(.54,.94,edgeChip);
+          float paverFace=smoothstep(max(0.,mortar-seamAA),mortar+seamAA,faceEdge);
+          float bevel=smoothstep(mortar,mortar+.028,faceEdge);
+          float stable=1.0-smoothstep(.060,.28,max(footprint.x,footprint.y));
+          float grain=stoneGrain(vPublicWorld*vec2(27.,34.));
+          float patina=stoneGrain(vPublicWorld*vec2(.71,1.04)+vec2(stone*3.1,2.7));
+          float strata=stoneGrain(mat2(.97,.24,-.24,.97)*vPublicWorld*vec2(7.5,20.));
+          float aggregate=.61*grain+.39*strata;
+          float fleck=smoothstep(.65,.91,aggregate);
+          vec3 tone=mix(vec3(.81,.85,.88),vec3(1.19,1.12,1.04),.65*stone+.35*patina);
+          tone=mix(tone,tone*vec3(1.04,1.01,.95),eighthPlaza);
+          vec3 face=tone*(.93+.14*wear+.14*patina+(.40*(aggregate-.5)+.12*fleck)*detail);
+          vec3 jointTone=mix(vec3(.61,.62,.61),vec3(.79,.75,.69),edgeChip);
+          jointTone=mix(jointTone,mix(vec3(.42,.41,.39),vec3(.60,.56,.50),edgeChip),eighthPlaza);
+          diffuseColor.rgb*=mix(vec3(.96+.095*wear),mix(jointTone,face,paverFace),stable);
+          stoneRelief=(.0043*bevel+.0024*aggregate*paverFace)*detail*(1.+.35*eighthPlaza);
         }else if(vGroundStyle<2.5){
-          float panel=publicGrain(floor(walkCourse));
-          float finish=stoneGrain(vPublicWalk*vec2(19.,85.));
-          diffuseColor.rgb *= .91+.10*panel-.23*walkJoint+.16*(finish-.5)*detail+.027*wear;
-          stoneRelief=(.0013*finish-.0021*walkJoint)*detail;
-        }else if(vGroundStyle<3.5)diffuseColor.rgb *= .95+.21*grit*detail+.035*wear;`)
+          float panel=publicGrain(vec2(floor(walkCourse),floor(vPublicWalk.y/1.15)));
+          float finish=stoneGrain(vPublicWorld*vec2(25.,51.));
+          float runoff=stoneGrain(vPublicWorld*vec2(1.42,.51)+vec2(2.5,4.3));
+          float aged=.94+.09*panel+.12*wear-.10*smoothstep(.61,.91,runoff);
+          diffuseColor.rgb *= aged-.30*walkJoint+.24*(finish-.5)*detail;
+          stoneRelief=(.0019*finish-.0023*walkJoint)*detail;
+        }else if(vGroundStyle<3.5)diffuseColor.rgb *= .97+.20*grit*detail+.14*wear;`)
       .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
         vec3 alongX=dFdx(-vViewPosition),alongY=dFdy(-vViewPosition);
         vec3 crossY=cross(alongY,normal),crossX=cross(normal,alongX);

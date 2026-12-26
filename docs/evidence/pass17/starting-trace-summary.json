@@ -1,0 +1,856 @@
+[
+  {
+    "attempt": "matched-1-baseline-first",
+    "baseline": {
+      "metrics": {
+        "frames": 74,
+        "averageMs": 60.8081081081081,
+        "p95Ms": 100.09999999999854,
+        "maxMs": 200,
+        "start": [
+          560.0346069335938,
+          -904.0709838867188
+        ],
+        "end": [
+          559.1212768554688,
+          -833.9656372070312
+        ],
+        "metres": 70.09209453850714
+      },
+      "tileIdsKept": [
+        "0_-1",
+        "-1_-1"
+      ],
+      "sameTileResidency": true,
+      "richAssetRequests": [],
+      "resources": [
+        {
+          "path": "/radio/americana.mp3",
+          "at": 23128,
+          "ms": 28.299999997019768,
+          "bytes": 1441095
+        }
+      ],
+      "shaderOperations": [],
+      "measuredUploadCalls": {
+        "bufferSubData": {
+          "calls": 1115,
+          "totalMs": 12.999999955296516,
+          "maxMs": 2.9000000059604645,
+          "peakAt": 19781.29999999702
+        },
+        "bufferData": {
+          "calls": 18,
+          "totalMs": 0.29999999701976776,
+          "maxMs": 0.29999999701976776,
+          "peakAt": 23223
+        }
+      },
+      "uploadTotals": {
+        "indices": {
+          "calls": 231,
+          "bytes": 287080,
+          "submitMs": 0.9999999850988388
+        },
+        "vertices": {
+          "calls": 892,
+          "bytes": 722916,
+          "submitMs": 12.299999967217445
+        },
+        "texture": {
+          "calls": 0,
+          "bytes": 0,
+          "submitMs": 0.0
+        }
+      },
+      "longestSlowFrames": [
+        {
+          "ms": 200,
+          "start": 23275.3,
+          "end": 23542.70000000298,
+          "tasks": [
+            {
+              "at": 23480.5,
+              "ms": 64
+            }
+          ],
+          "animationFrames": [
+            {
+              "at": 23225.70000000298,
+              "ms": 66.5,
+              "renderStart": 23281.20000000298,
+              "styleAndLayoutStart": 23291.59999999404,
+              "blockingDuration": 0
+            },
+            {
+              "at": 23292.79999999702,
+              "ms": 250.70000000298023,
+              "renderStart": 23480.70000000298,
+              "styleAndLayoutStart": 23542.70000000298,
+              "blockingDuration": 12.9
+            }
+          ],
+          "graphics": [],
+          "uploads": {
+            "bufferSubData": {
+              "calls": 49,
+              "totalMs": 0.10000000894069672,
+              "maxMs": 0.10000000894069672,
+              "peakAt": 23539.89999999106
+            }
+          },
+          "resources": []
+        },
+        {
+          "ms": 133.29999999999927,
+          "start": 22875.4,
+          "end": 23041.5,
+          "tasks": [],
+          "animationFrames": [
+            {
+              "at": 22838.79999999702,
+              "ms": 63.20000000298023,
+              "renderStart": 22884.59999999404,
+              "styleAndLayoutStart": 22902,
+              "blockingDuration": 0
+            },
+            {
+              "at": 22902.39999999106,
+              "ms": 140,
+              "renderStart": 23019.79999999702,
+              "styleAndLayoutStart": 23041.5,
+              "blockingDuration": 0
+            }
+          ],
+          "graphics": [],
+          "uploads": {
+            "bufferSubData": {
+              "calls": 41,
+              "totalMs": 0.20000000298023224,
+              "maxMs": 0.10000000894069672,
+              "peakAt": 23038.39999999106
+            }
+          },
+          "resources": []
+        },
+        {
+          "ms": 116.70000000000073,
+          "start": 19175.5,
+          "end": 19324.79999999702,
+          "tasks": [],
+          "animationFrames": [
+            {
+              "at": 19085.89999999106,
+              "ms": 105.90000000596046,
+              "renderStart": 19178.09999999404,
+              "styleAndLayoutStart": 19191.09999999404,
+              "blockingDuration": 0
+            },
+            {
+              "at": 19192.89999999106,
+              "ms": 133.30000001192093,
+              "renderStart": 19292.39999999106,
+              "styleAndLayoutStart": 19324.89999999106,
+              "blockingDuration": 0
+            }
+          ],
+          "graphics": [],
+          "uploads": {
+            "bufferSubData": {
+              "calls": 26,
+              "totalMs": 0,
+              "maxMs": 0,
+              "peakAt": 0
+            }
+          },
+          "resources": []
+        }
+      ],
+      "longestGpuSwaps": [
+        {
+          "wallMs": 184.917,
+          "threadMs": 0.639,
+          "routeOffsetMs": 4203.372
+        },
+        {
+          "wallMs": 125.561,
+          "threadMs": 0.728,
+          "routeOffsetMs": 3800.291
+        },
+        {
+          "wallMs": 115.138,
+          "threadMs": 1.229,
+          "routeOffsetMs": 84.079
+        },
+        {
+          "wallMs": 111.027,
+          "threadMs": 0.602,
+          "routeOffsetMs": 1198.191
+        },
+        {
+          "wallMs": 90.204,
+          "threadMs": 0.628,
+          "routeOffsetMs": 787.732
+        },
+        {
+          "wallMs": 89.813,
+          "threadMs": 0.538,
+          "routeOffsetMs": 2799.636
+        }
+      ],
+      "rendererGcMs": [
+        11.395
+      ],
+      "renderTiming": {
+        "frames": 211,
+        "prepareMs": 1.868888889418708,
+        "submitMs": 5.134444444378217,
+        "gpuMs": null,
+        "gpuSamples": 0,
+        "shadowPasses": 0
+      }
+    },
+    "replica": {
+      "metrics": {
+        "frames": 72,
+        "averageMs": 67.82083333333331,
+        "p95Ms": 200,
+        "maxMs": 350,
+        "start": [
+          560.0343627929688,
+          -904.0736694335938
+        ],
+        "end": [
+          559.0661010742188,
+          -829.820556640625
+        ],
+        "metres": 74.23862775547208
+      },
+      "tileIdsKept": [
+        "0_-1",
+        "-1_-1"
+      ],
+      "sameTileResidency": true,
+      "richAssetRequests": [],
+      "resources": [
+        {
+          "path": "/radio/americana.mp3",
+          "at": 21535.29999999702,
+          "ms": 52.20000000298023,
+          "bytes": 1441095
+        }
+      ],
+      "shaderOperations": [],
+      "measuredUploadCalls": {
+        "bufferSubData": {
+          "calls": 1026,
+          "totalMs": 22.700000032782555,
+          "maxMs": 4.699999988079071,
+          "peakAt": 18334.60000000894
+        },
+        "bufferData": {
+          "calls": 24,
+          "totalMs": 0.19999998807907104,
+          "maxMs": 0.09999999403953552,
+          "peakAt": 22451.10000000894
+        }
+      },
+      "uploadTotals": {
+        "indices": {
+          "calls": 228,
+          "bytes": 321520,
+          "submitMs": 1.8999999910593033
+        },
+        "vertices": {
+          "calls": 812,
+          "bytes": 730048,
+          "submitMs": 20.900000035762787
+        },
+        "texture": {
+          "calls": 0,
+          "bytes": 0,
+          "submitMs": 0.0
+        }
+      },
+      "longestSlowFrames": [
+        {
+          "ms": 350,
+          "start": 22039.1,
+          "end": 22457.10000000894,
+          "tasks": [
+            {
+              "at": 22047.20000000298,
+              "ms": 75
+            },
+            {
+              "at": 22400.10000000894,
+              "ms": 67
+            }
+          ],
+          "animationFrames": [
+            {
+              "at": 21726.79999999702,
+              "ms": 395,
+              "renderStart": 22047.29999999702,
+              "styleAndLayoutStart": 22120.20000000298,
+              "blockingDuration": 24.6
+            },
+            {
+              "at": 22122.70000000298,
+              "ms": 341.29999999701977,
+              "renderStart": 22400.10000000894,
+              "styleAndLayoutStart": 22462.20000000298,
+              "blockingDuration": 28
+            }
+          ],
+          "graphics": [],
+          "uploads": {
+            "bufferSubData": {
+              "calls": 52,
+              "totalMs": 0.5000000149011612,
+              "maxMs": 0.10000000894069672,
+              "peakAt": 22116.29999999702
+            },
+            "bufferData": {
+              "calls": 6,
+              "totalMs": 0.19999998807907104,
+              "maxMs": 0.09999999403953552,
+              "peakAt": 22451.10000000894
+            }
+          },
+          "resources": []
+        },
+        {
+          "ms": 333.1999999999971,
+          "start": 21705.9,
+          "end": 22120.20000000298,
+          "tasks": [
+            {
+              "at": 22047.20000000298,
+              "ms": 75
+            }
+          ],
+          "animationFrames": [
+            {
+              "at": 21653.40000000596,
+              "ms": 64.29999999701977,
+              "renderStart": 21696.20000000298,
+              "styleAndLayoutStart": 21717.70000000298,
+              "blockingDuration": 0
+            },
+            {
+              "at": 21726.79999999702,
+              "ms": 395,
+              "renderStart": 22047.29999999702,
+              "styleAndLayoutStart": 22120.20000000298,
+              "blockingDuration": 24.6
+            }
+          ],
+          "graphics": [],
+          "uploads": {
+            "bufferSubData": {
+              "calls": 60,
+              "totalMs": 0.30000001192092896,
+              "maxMs": 0.10000000894069672,
+              "peakAt": 22116.29999999702
+            }
+          },
+          "resources": []
+        },
+        {
+          "ms": 283.2999999999993,
+          "start": 18306,
+          "end": 18618.5,
+          "tasks": [],
+          "animationFrames": [
+            {
+              "at": 18275.10000000894,
+              "ms": 73.29999999701977,
+              "renderStart": 18309.79999999702,
+              "styleAndLayoutStart": 18348,
+              "blockingDuration": 0
+            },
+            {
+              "at": 18349,
+              "ms": 270.6000000089407,
+              "renderStart": 18596.70000000298,
+              "styleAndLayoutStart": 18618.60000000894,
+              "blockingDuration": 0
+            }
+          ],
+          "graphics": [],
+          "uploads": {
+            "bufferSubData": {
+              "calls": 29,
+              "totalMs": 4.899999991059303,
+              "maxMs": 4.699999988079071,
+              "peakAt": 18334.60000000894
+            }
+          },
+          "resources": []
+        }
+      ],
+      "longestGpuSwaps": [
+        {
+          "wallMs": 348.465,
+          "threadMs": 2.169,
+          "routeOffsetMs": 4605.698
+        },
+        {
+          "wallMs": 314.905,
+          "threadMs": 1.14,
+          "routeOffsetMs": 4286.402
+        },
+        {
+          "wallMs": 285.832,
+          "threadMs": 1.131,
+          "routeOffsetMs": 865.145
+        },
+        {
+          "wallMs": 198.068,
+          "threadMs": 0.573,
+          "routeOffsetMs": 1750.416
+        },
+        {
+          "wallMs": 130.931,
+          "threadMs": 1.137,
+          "routeOffsetMs": 2729.239
+        },
+        {
+          "wallMs": 107.919,
+          "threadMs": 1.239,
+          "routeOffsetMs": 2951.581
+        }
+      ],
+      "rendererGcMs": [
+        6.512,
+        3.821
+      ],
+      "renderTiming": {
+        "frames": 207,
+        "prepareMs": 2.064444444411331,
+        "submitMs": 3.431111112071408,
+        "gpuMs": null,
+        "gpuSamples": 0,
+        "shadowPasses": 0
+      }
+    }
+  },
+  {
+    "attempt": "matched-1-candidate-first",
+    "baseline": {
+      "metrics": {
+        "frames": 73,
+        "averageMs": 62.32739726027394,
+        "p95Ms": 116.70000000000073,
+        "maxMs": 233.40000000000146,
+        "start": [
+          560.0321655273438,
+          -903.9032592773438
+        ],
+        "end": [
+          559.1044311523438,
+          -832.7280883789062
+        ],
+        "metres": 71.1618135440802
+      },
+      "tileIdsKept": [
+        "0_-1",
+        "-1_-1"
+      ],
+      "sameTileResidency": true,
+      "richAssetRequests": [],
+      "resources": [
+        {
+          "path": "/radio/americana.mp3",
+          "at": 21539.09999999404,
+          "ms": 16.5,
+          "bytes": 1441095
+        }
+      ],
+      "shaderOperations": [],
+      "measuredUploadCalls": {
+        "bufferSubData": {
+          "calls": 1071,
+          "totalMs": 20.200000002980232,
+          "maxMs": 9.300000011920929,
+          "peakAt": 20621.09999999404
+        },
+        "bufferData": {
+          "calls": 18,
+          "totalMs": 0.19999998807907104,
+          "maxMs": 0.09999999403953552,
+          "peakAt": 21753.70000000298
+        }
+      },
+      "uploadTotals": {
+        "indices": {
+          "calls": 219,
+          "bytes": 274726,
+          "submitMs": 1.5
+        },
+        "vertices": {
+          "calls": 860,
+          "bytes": 699044,
+          "submitMs": 18.799999982118607
+        },
+        "texture": {
+          "calls": 0,
+          "bytes": 0,
+          "submitMs": 0.0
+        }
+      },
+      "longestSlowFrames": [
+        {
+          "ms": 233.40000000000146,
+          "start": 21086.3,
+          "end": 21369.90000000596,
+          "tasks": [],
+          "animationFrames": [
+            {
+              "at": 20970.79999999702,
+              "ms": 121.6000000089407,
+              "renderStart": 21046.90000000596,
+              "styleAndLayoutStart": 21092.20000000298,
+              "blockingDuration": 0
+            },
+            {
+              "at": 21114,
+              "ms": 257.5,
+              "renderStart": 21327.20000000298,
+              "styleAndLayoutStart": 21370,
+              "blockingDuration": 0
+            }
+          ],
+          "graphics": [],
+          "uploads": {
+            "bufferSubData": {
+              "calls": 52,
+              "totalMs": 1.699999988079071,
+              "maxMs": 1.2999999970197678,
+              "peakAt": 21086.29999999702
+            }
+          },
+          "resources": []
+        },
+        {
+          "ms": 166.70000000000073,
+          "start": 21553,
+          "end": 21759.20000000298,
+          "tasks": [],
+          "animationFrames": [
+            {
+              "at": 21536.09999999404,
+              "ms": 62.400000005960464,
+              "renderStart": 21583.70000000298,
+              "styleAndLayoutStart": 21596.59999999404,
+              "blockingDuration": 0
+            },
+            {
+              "at": 21599.40000000596,
+              "ms": 161.3999999910593,
+              "renderStart": 21722.5,
+              "styleAndLayoutStart": 21759.20000000298,
+              "blockingDuration": 0
+            }
+          ],
+          "graphics": [],
+          "uploads": {
+            "bufferSubData": {
+              "calls": 43,
+              "totalMs": 0.5999999940395355,
+              "maxMs": 0.5,
+              "peakAt": 21591.59999999404
+            },
+            "bufferData": {
+              "calls": 18,
+              "totalMs": 0.19999998807907104,
+              "maxMs": 0.09999999403953552,
+              "peakAt": 21753.70000000298
+            }
+          },
+          "resources": [
+            {
+              "path": "/radio/americana.mp3",
+              "at": 21539.09999999404,
+              "ms": 16.5,
+              "bytes": 1441095
+            }
+          ]
+        },
+        {
+          "ms": 150.10000000000218,
+          "start": 17803.1,
+          "end": 17982.20000000298,
+          "tasks": [],
+          "animationFrames": [
+            {
+              "at": 17770.40000000596,
+              "ms": 53.5,
+              "renderStart": 17815,
+              "styleAndLayoutStart": 17822.79999999702,
+              "blockingDuration": 0
+            },
+            {
+              "at": 17824.5,
+              "ms": 158.70000000298023,
+              "renderStart": 17965.09999999404,
+              "styleAndLayoutStart": 17982.20000000298,
+              "blockingDuration": 0
+            }
+          ],
+          "graphics": [],
+          "uploads": {
+            "bufferSubData": {
+              "calls": 25,
+              "totalMs": 0.20000001788139343,
+              "maxMs": 0.10000000894069672,
+              "peakAt": 17820.29999999702
+            }
+          },
+          "resources": []
+        }
+      ],
+      "longestGpuSwaps": [
+        {
+          "wallMs": 224.101,
+          "threadMs": 0.736,
+          "routeOffsetMs": 3538.049
+        },
+        {
+          "wallMs": 149.774,
+          "threadMs": 0.703,
+          "routeOffsetMs": 4007.612
+        },
+        {
+          "wallMs": 142.113,
+          "threadMs": 1.352,
+          "routeOffsetMs": 257.37
+        },
+        {
+          "wallMs": 127.526,
+          "threadMs": 1.314,
+          "routeOffsetMs": 4324.086
+        },
+        {
+          "wallMs": 109.944,
+          "threadMs": 0.618,
+          "routeOffsetMs": 906.242
+        },
+        {
+          "wallMs": 102.441,
+          "threadMs": 0.733,
+          "routeOffsetMs": 1440.258
+        }
+      ],
+      "rendererGcMs": [
+        7.485,
+        1.926
+      ],
+      "renderTiming": {
+        "frames": 221,
+        "prepareMs": 2.179999999039703,
+        "submitMs": 4.247777778075801,
+        "gpuMs": null,
+        "gpuSamples": 0,
+        "shadowPasses": 0
+      }
+    },
+    "replica": {
+      "metrics": {
+        "frames": 70,
+        "averageMs": 64.99714285714285,
+        "p95Ms": 200,
+        "maxMs": 283.2999999999993,
+        "start": [
+          560.0307006835938,
+          -903.7816772460938
+        ],
+        "end": [
+          559.1044311523438,
+          -832.7273559570312
+        ],
+        "metres": 71.04170634865814
+      },
+      "tileIdsKept": [
+        "0_-1",
+        "-1_-1"
+      ],
+      "sameTileResidency": true,
+      "richAssetRequests": [],
+      "resources": [
+        {
+          "path": "/radio/americana.mp3",
+          "at": 22904.5,
+          "ms": 21.700000002980232,
+          "bytes": 1441095
+        }
+      ],
+      "shaderOperations": [],
+      "measuredUploadCalls": {
+        "bufferSubData": {
+          "calls": 977,
+          "totalMs": 8.299999982118607,
+          "maxMs": 1.5999999940395355,
+          "peakAt": 22580.80000001192
+        },
+        "bufferData": {
+          "calls": 18,
+          "totalMs": 0,
+          "maxMs": 0,
+          "peakAt": 0
+        }
+      },
+      "uploadTotals": {
+        "indices": {
+          "calls": 204,
+          "bytes": 254968,
+          "submitMs": 0.6000000089406967
+        },
+        "vertices": {
+          "calls": 781,
+          "bytes": 604444,
+          "submitMs": 7.69999997317791
+        },
+        "texture": {
+          "calls": 0,
+          "bytes": 0,
+          "submitMs": 0.0
+        }
+      },
+      "longestSlowFrames": [
+        {
+          "ms": 283.2999999999993,
+          "start": 23129,
+          "end": 23469.5,
+          "tasks": [
+            {
+              "at": 23424.10000000894,
+              "ms": 50
+            }
+          ],
+          "animationFrames": [],
+          "graphics": [],
+          "uploads": {
+            "bufferSubData": {
+              "calls": 44,
+              "totalMs": 0.30000001192092896,
+              "maxMs": 0.20000000298023224,
+              "peakAt": 23467.40000000596
+            }
+          },
+          "resources": []
+        },
+        {
+          "ms": 233.40000000000146,
+          "start": 22812.3,
+          "end": 23101.40000000596,
+          "tasks": [
+            {
+              "at": 23050.60000000894,
+              "ms": 53
+            }
+          ],
+          "animationFrames": [],
+          "graphics": [],
+          "uploads": {
+            "bufferSubData": {
+              "calls": 39,
+              "totalMs": 0.10000000894069672,
+              "maxMs": 0.10000000894069672,
+              "peakAt": 23097
+            },
+            "bufferData": {
+              "calls": 18,
+              "totalMs": 0,
+              "maxMs": 0,
+              "peakAt": 0
+            }
+          },
+          "resources": [
+            {
+              "path": "/radio/americana.mp3",
+              "at": 22904.5,
+              "ms": 21.700000002980232,
+              "bytes": 1441095
+            }
+          ]
+        },
+        {
+          "ms": 233.29999999999927,
+          "start": 19845.8,
+          "end": 20140.70000000298,
+          "tasks": [
+            {
+              "at": 20085.70000000298,
+              "ms": 58
+            }
+          ],
+          "animationFrames": [
+            {
+              "at": 19862.20000000298,
+              "ms": 281.20000000298023,
+              "renderStart": 20086.20000000298,
+              "styleAndLayoutStart": 20140.70000000298,
+              "blockingDuration": 8.6
+            }
+          ],
+          "graphics": [],
+          "uploads": {
+            "bufferSubData": {
+              "calls": 29,
+              "totalMs": 0.20000000298023224,
+              "maxMs": 0.20000000298023224,
+              "peakAt": 20131.90000000596
+            }
+          },
+          "resources": []
+        }
+      ],
+      "longestGpuSwaps": [
+        {
+          "wallMs": 287.755,
+          "threadMs": 0.741,
+          "routeOffsetMs": 4275.528
+        },
+        {
+          "wallMs": 227.794,
+          "threadMs": 1.124,
+          "routeOffsetMs": 3961.408
+        },
+        {
+          "wallMs": 221.543,
+          "threadMs": 6.267,
+          "routeOffsetMs": 999.966
+        },
+        {
+          "wallMs": 181.584,
+          "threadMs": 0.896,
+          "routeOffsetMs": 2407.163
+        },
+        {
+          "wallMs": 163.906,
+          "threadMs": 11.33,
+          "routeOffsetMs": 3226.179
+        },
+        {
+          "wallMs": 121.855,
+          "threadMs": 2.182,
+          "routeOffsetMs": 3405.579
+        }
+      ],
+      "rendererGcMs": [
+        2.296,
+        2.828
+      ],
+      "renderTiming": {
+        "frames": 200,
+        "prepareMs": 2.09222222202354,
+        "submitMs": 4.6833333336644705,
+        "gpuMs": null,
+        "gpuSamples": 0,
+        "shadowPasses": 0
+      }
+    }
+  }
+]

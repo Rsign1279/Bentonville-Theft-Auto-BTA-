@@ -1,0 +1,39 @@
+set	camera	image	geometry	materials	landscape	lighting	occupancy	total	note
+std	aerial-crystal	A	11	10	11	11	6	49	darker sparse trees, grassy hills
+std	aerial-crystal	B	11	11	13	12	6	53	denser canopy, brighter foliage
+std	aerial-eighth	A	12	11	11	11	8	53	sparse trees, flat roofs
+std	aerial-eighth	B	12	11	12	12	8	55	mow stripes, slightly better foliage
+std	aerial-neighborhood	A	12	11	12	11	8	54	dense houses, dark blobby trees
+std	aerial-neighborhood	B	12	12	13	12	8	57	richer canopy, varied roofs
+std	aerial-square	A	13	12	11	11	8	55	dense downtown, blue roofs bland
+std	aerial-square	B	13	12	13	12	8	58	neutral roofs, fuller trees
+std	aerial-xna	A	11	11	14	12	7	55	fields and airport, stripy
+std	aerial-xna	B	11	11	14	13	7	56	barn detail, softer lighting
+std	street-crystal	A	13	12	13	12	9	59	pink flowers, woman figure
+std	street-crystal	B	13	12	12	12	9	58	yellow flowers, flatter plants
+std	street-eighth	A	13	12	13	13	9	60	pedestrians, teal garage doors
+std	street-eighth	B	13	13	13	13	10	62	brick building, paving variation
+std	street-museum	A	14	13	12	12	6	57	only parked cars, no people
+std	street-museum	B	14	13	12	13	10	62	pedestrians added, tree shaded
+std	street-neighborhood	A	14	13	14	13	6	60	dark roofs, one pedestrian
+std	street-neighborhood	B	14	13	14	14	7	62	lighter roofs, walker on sidewalk
+std	street-residential-driveway	A	14	13	12	12	4	55	no people, bland house
+std	street-residential-driveway	B	15	14	12	13	8	62	gabled blue house, person
+std	street-square	A	13	12	12	12	5	54	dark shopfronts, no distant detail
+std	street-square	B	13	12	12	11	5	53	similar, plain paving
+std	street-storefront-row	A	14	13	11	13	8	59	shop windows dark, pedestrian
+std	street-storefront-row	B	14	13	11	14	8	60	filled shelves, pedestrian
+stg	crystal	A	13	12	12	12	7	56	gnarly plants, single walker
+stg	crystal	B	13	12	13	12	7	57	flowers, tree on roof
+stg	driveway	A	14	13	12	12	7	58	plain house, walker
+stg	driveway	B	15	14	12	13	7	61	blue gabled house, better shadows
+stg	eighth	A	13	12	13	13	6	57	bright pavement, lone walker
+stg	eighth	B	13	13	13	13	7	59	green shopfronts, soft light
+stg	museum	A	14	13	12	12	8	59	truck, person added
+stg	museum	B	14	13	12	13	8	60	bigger tree, same props
+stg	neighborhood	A	14	13	14	13	6	60	lighter roofs, distant person
+stg	neighborhood	B	14	13	14	13	5	59	dark roofs, empty sidewalks
+stg	square	A	14	13	12	13	7	59	shelves bland, one person
+stg	square	B	14	13	12	13	7	59	bookshelves detailed, person
+stg	storefront-row	A	14	13	11	13	7	58	cyan bus, lone pedestrian
+stg	storefront-row	B	14	13	11	12	7	57	similar, busier shelves

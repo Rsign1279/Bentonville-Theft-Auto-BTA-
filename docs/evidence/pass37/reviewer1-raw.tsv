@@ -1,0 +1,39 @@
+set	camera	image	geometry	materials	landscape	lighting	occupancy	total	note
+std	aerial-crystal	A	11	10	11	10	6	48	sparse trees, flat grassland, dark roofs
+std	aerial-crystal	B	11	10	13	11	6	51	denser canopy, richer forest
+std	aerial-eighth	A	11	10	10	10	8	49	sparse trees, flat lawns
+std	aerial-eighth	B	11	10	12	11	8	52	fuller canopy, better ground variation
+std	aerial-neighborhood	A	11	10	10	10	8	49	sparse canopy, saturated grass
+std	aerial-neighborhood	B	11	10	12	11	8	52	denser mixed trees, better depth
+std	aerial-square	A	12	11	11	10	8	52	dull roofs, sparse trees
+std	aerial-square	B	12	12	12	11	8	55	richer roofs and tree cover
+std	aerial-xna	A	10	9	13	11	6	49	striped fields, few trees
+std	aerial-xna	B	10	9	13	11	6	49	similar fields, softer stripes
+std	street-crystal	A	13	12	12	12	8	57	lone pedestrian, flat tinted windows
+std	street-crystal	B	13	12	12	13	7	57	better light, rocks lowpoly, odd person
+std	street-eighth	A	12	12	13	12	11	60	pedestrians and cars, flat tiles
+std	street-eighth	B	12	13	13	13	12	63	more people, better tile finish
+std	street-museum	A	14	13	12	12	10	61	car and person, dark window
+std	street-museum	B	14	13	12	12	11	62	two people talking, richer storefront
+std	street-neighborhood	A	14	13	14	13	9	63	dark roof, few people
+std	street-neighborhood	B	14	14	15	14	10	67	brighter trees and roofs, walker
+std	street-residential-driveway	A	13	13	13	12	6	57	no people, flat house
+std	street-residential-driveway	B	14	14	13	13	8	62	blue house detail, person present
+std	street-square	A	14	13	12	13	9	61	books window, no pedestrians
+std	street-square	B	14	14	12	13	8	61	better books window, no pedestrians
+std	street-storefront-row	A	14	13	11	12	10	60	dark figure, blank windows
+std	street-storefront-row	B	14	14	11	13	10	62	lit shop windows, better pedestrian
+stg	crystal	A	13	12	12	12	8	57	lone walker, plain flowers
+stg	crystal	B	13	12	13	13	8	59	more flowers, better lighting
+stg	driveway	A	14	13	13	13	9	62	person, dark tree canopy
+stg	driveway	B	15	14	14	14	9	66	blue house, richer lighting
+stg	eighth	A	12	12	13	12	9	58	walker, brighter garage
+stg	eighth	B	12	12	13	12	9	58	walker, more cohesive storefront
+stg	museum	A	14	13	12	12	12	63	truck, person, car
+stg	museum	B	14	14	12	13	12	65	truck, person, richer shopfront
+stg	neighborhood	A	14	13	14	13	10	64	walker, mid trees
+stg	neighborhood	B	14	13	14	13	10	64	similar, darker canopy
+stg	square	A	14	13	12	13	9	61	person, plain books
+stg	square	B	14	14	12	13	9	62	person, richer books display
+stg	storefront-row	A	14	13	11	12	9	59	distant walker, yellow awning
+stg	storefront-row	B	14	13	11	13	9	60	distant walker, green awning
