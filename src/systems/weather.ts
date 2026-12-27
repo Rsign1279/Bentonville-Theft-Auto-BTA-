@@ -210,7 +210,7 @@ function makeSky(software: boolean, replica: boolean) {
       // View-ray extinction and sun-ray extinction share the same density.
       const float cloudFloor = 315.;
       const float cloudCeiling = 602.;
-      float cloudDensity(vec3 p, float level) {
+      float cloudDensity(vec3 p, float level, bool billows) {
         float layer = (p.y - cloudFloor) / (cloudCeiling - cloudFloor);
         if (layer <= 0. || layer >= 1.) return 0.;
         vec2 location = p.xz + vec2(drift * 1400., -drift * 130.);
@@ -220,9 +220,9 @@ function makeSky(software: boolean, replica: boolean) {
         vec2 base = floor(bankSpace);
         vec2 character = textureLod(cloudVolume, vec3(base.x * .073 + .17, .19, base.y * .067 + .21), 0.).rg;
         float selection = fract(dot(character, vec2(14.57, 12.31)));
-        if (selection < .50 - .38 * canopyHumidity) return 0.;
+        if (selection < .42 - .40 * canopyHumidity) return 0.;
         vec2 shift = (character - .5) * .30;
-        vec2 radius = vec2(.27,.23) + character * .11;
+        vec2 radius = vec2(.25,.21) + character * .17;
         vec2 within = fract(bankSpace);
         vec2 shear = vec2(.09, -.055) * (layer - .30);
         vec2 displacement = (within - .5 - shift - shear) / radius;
@@ -236,7 +236,14 @@ function makeSky(software: boolean, replica: boolean) {
         vec2 shoulder = displacement * 1.96 + vec2(.67 - character.y * 1.34, -.63);
         float upperPuff = .62 - dot(shoulder, shoulder) - (shell-.48) * (shell-.48) * 1.82;
         float profile = max(max(lobe, upperPuff), 1. - horizontal - shell * shell) + (field.x - .57) * 2.09;
-        float edge = smoothstep(.02, .69, profile - (.52 - field.y) * .43);
+        profile -= (.52 - field.y) * .43;
+        // A finer octave breaks the soft outline into cauliflower billows.
+        // Only the fraying edge pays for the lookup; cores and sun rays skip it.
+        if (billows && profile > -.2 && profile < .9) {
+          vec2 lumps = textureLod(cloudVolume, texturePoint * 3.3 + .37, level).rg;
+          profile += (lumps.r + lumps.g - 1.) * .62 * (1. - smoothstep(.45, .9, profile));
+        }
+        float edge = smoothstep(.02, .58, profile);
         vec2 seam = min(within, 1. - within);
         return edge * smoothstep(.015,.095,min(seam.x,seam.y)) * smoothstep(.025, .18, layer) * (1. - smoothstep(.72, 1., layer));
       }
@@ -246,9 +253,9 @@ function makeSky(software: boolean, replica: boolean) {
         if (abs(vertical) < .018) return clearSky;
         float start = (cloudFloor - cameraPosition.y) / vertical;
         float end = (cloudCeiling - cameraPosition.y) / vertical;
-        float first = max(0., min(start, end)), last = min(2350., max(start, end));
+        float first = max(0., min(start, end)), last = min(3300., max(start, end));
         if (last <= first) return clearSky;
-        float segment = (last - first) / 28.;
+        float segment = (last - first) / 20.;
         // Shift the integration grid by a stable sub-pixel phase so oblique
         // rays cannot resolve the fixed sample planes as cloud stripes.
         float phase = fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
@@ -261,28 +268,71 @@ function makeSky(software: boolean, replica: boolean) {
         float forward = .49 * inversesqrt(spread * spread * spread);
         vec3 blueSky = texture2D(atmosphere, vec2(.5, .84)).rgb;
         vec3 skylight = mix(cloudBase * .47, blueSky, .31) + cloud * .18;
-        float distanceDensity = 1. - smoothstep(760.,2350.,first);
+        float silver = .85 * mieLobe(sunDot);
+        float distanceDensity = 1. - smoothstep(1300.,3300.,first);
         float level = min(1.35, log2(1. + first * .00065));
-        for (int i = 0; i < 28; i++) {
-          float density = cloudDensity(p, level);
-          if (density > .011) {
+        for (int i = 0; i < 20; i++) {
+          float density = cloudDensity(p, level, first < 1500.);
+          if (density > .03) {
             float opticalDepth = density * .034 * segment * distanceDensity;
-            float sunDepth = cloudDensity(p + solar * 39., level + .18) * .76
-              + cloudDensity(p + solar * 91., level + .26) * 1.36;
-            float transmittedSun = exp(-sunDepth) * sunBlend;
+            float sunDepth = cloudDensity(p + solar * 68., level + .22, false) * 2.4;
+            // Light that has bounced inside the cloud reaches deeper than the
+            // direct beam, so shadowed flanks stay luminous rather than black.
+            float transmittedSun = max(exp(-sunDepth), .3 * exp(-sunDepth * .25)) * sunBlend;
             float extinction = exp(-opticalDepth);
             float haze = smoothstep(470., 3500., first + float(i) * segment);
             float elevationLight=smoothstep(.15,.71,(p.y-cloudFloor)/(cloudCeiling-cloudFloor));
             vec3 shadedBase=skylight*mix(vec3(.71,.79,.93),vec3(1.12,1.08,1.03),elevationLight);
-            vec3 lit = shadedBase + sunlight * transmittedSun * (.35 + .15*elevationLight + min(1.1, forward) * .47);
+            // Heavy weather greys the undersides.
+            shadedBase *= 1. - .34 * canopyHumidity * (1. - elevationLight);
+            vec3 lit = shadedBase + sunlight * transmittedSun * (.29 + .2*elevationLight + min(1.1, forward) * .47);
+            // Silver lining: thin edges between the eye and the sun throw the
+            // light forward.
+            lit += sunlight * transmittedSun * silver * (1. - smoothstep(.08, .62, density));
             lit /= 1. + .17*max(0.,max(max(lit.r,lit.g),lit.b)-.61);
-            color += transmission * (1. - extinction) * mix(lit, clearSky, haze * .72);
+            // Distant banks take on the air's colour, blue first.
+            color += transmission * (1. - extinction) * mix(lit, clearSky, 1. - pow(vec3(1. - haze * .74), vec3(.8, 1., 1.3)));
             transmission *= extinction;
-            if (transmission < .018) break;
+            if (transmission < .06) { transmission = 0.; break; }
           }
           p += dir * segment;
         }
         return clearSky * transmission + color;
+      }
+
+      // Thin wind-combed ice high above the cumulus, two lookups per sky pixel.
+      vec3 highCirrus(vec3 sky, vec3 dir, float sunDot) {
+        if (dir.y < .08) return sky;
+        vec2 plane = mat2(.83, -.56, .56, .83) * (dir.xz / (dir.y + .16)) + vec2(drift * 1.7, 0.);
+        float sheet = textureLod(cloudVolume, vec3(plane.x * .13, .41, plane.y * .44), 0.).r;
+        float strands = textureLod(cloudVolume, vec3(plane.x * .41, .77, plane.y * 1.45), 0.).g;
+        float cover = smoothstep(.5, .76, sheet * .72 + strands * .34) * smoothstep(.08, .34, dir.y)
+          * (1. - .75 * canopyHumidity);
+        vec3 ice = cloud * .9 + sunlight * (.08 + .6 * mieLobe(sunDot)) * sunBlend;
+        return mix(sky, ice, cover * .32);
+      }
+
+      // A far cumulus bank rolling behind the Ozark ridges: flat undersides,
+      // billowed tops, lit from the sun's side. It has no parallax, so it stays
+      // out of the raymarch and fades away in flight.
+      vec3 horizonBank(vec3 sky, vec3 dir, float sunDot) {
+        if (dir.y < .05 || dir.y > .3) return sky;
+        // Whole repeats around the compass keep the join invisible.
+        float turn = atan(dir.z, dir.x) * .159154943;
+        vec3 at = vec3(turn * 3. + drift * 1.6, dir.y * 2.1, .37);
+        float mass = textureLod(cloudVolume, at, 0.).r;
+        float detail = textureLod(cloudVolume, vec3(turn * 9. + drift * 4.8, dir.y * 6.5, .71), 0.).g;
+        float body = mass + (detail - .5) * .3 - max(0., dir.y - .13) * 2.3 + canopyHumidity * .2;
+        float cover = smoothstep(.49, .62, body) * smoothstep(.066, .096, dir.y) * (1. - smoothstep(.22, .3, dir.y));
+        if (cover <= 0.) return sky;
+        // Density a little way toward the sun: less there means a lit face.
+        vec2 lean = vec2(dir.z * solar.x - dir.x * solar.z, max(.15, solar.y));
+        float ahead = textureLod(cloudVolume, at + vec3(lean.x * .022, lean.y * .075, 0.), 0.).r;
+        float lit = clamp(.45 + (mass - ahead) * 3.2 + (dir.y - .135) * 3.5, 0., 1.);
+        vec3 bank = mix(cloudBase * (.86 - .2 * canopyHumidity), cloud * .96, lit);
+        bank += sunlight * sunBlend * (lit * .1 + mieLobe(sunDot) * (.16 + .9 * (1. - smoothstep(.2, .9, cover))));
+        bank = mix(bank, sky, .34);
+        return mix(sky, bank, cover * .92 * (1. - smoothstep(.04, .2, aerialLoft)));
       }
 
       #endif
@@ -355,6 +405,8 @@ function makeSky(software: boolean, replica: boolean) {
         }
         // Shifted clouds and fixed ridges only share a narrow horizon band.
         #ifdef REPLICA_CLOUD_VOLUME
+        ink = highCirrus(ink, dir, sunlightDot);
+        ink = horizonBank(ink, dir, sunlightDot);
         ink = integrateReplicaClouds(ink, dir, sunlightDot);
         #elif defined(REPLICA_CLOUD_RELIEF)
         if (height > .007) {
