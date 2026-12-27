@@ -69,6 +69,7 @@ import {TheftWindowShards} from './world/theftWindowShards';
 import {auditTraffic} from './systems/trafficAudit';
 import {Peds} from './systems/peds';
 import {ImpactCues} from './systems/impactCues';
+import {VehicleEffects} from './systems/vehicleEffects';
 import {Wanted} from './systems/wanted';
 import {PursuitOffenses,type PursuitOffense} from './systems/pursuitOffenses';
 import {PursuitReports,type PursuitPoint} from './systems/pursuitReports';
@@ -1152,6 +1153,8 @@ const currentVehicleBudget=()=>vehicleBudget(realism,graphicsPreset,graphics.sof
 const impactCues=new ImpactCues({...realismContext(),camera:followCamera,audio,pad:input.pad,
   online:()=>!!online?.inLobbySession,skinned:()=>models.skinned,
   moveActor:(x,y,z,toX,toY,toZ)=>worldMotion.moveActor(x,y,z,toX,toY,toZ)});
+const vehicleEffects=new VehicleEffects(scene,REFLECTION_EXCLUDED_LAYER);
+let effectsTime=0;
 function hideRealismActors(hidden:boolean){
   models.setActorsVisible(!hidden);
   skinnedActors?.setVisible(!hidden&&currentCharacterBudget().characters.slots>0);
@@ -2518,7 +2521,7 @@ function tick(dt:number){
     const strength=Math.max(wall,car.impact);
     if(strength>3){
       const reason=wall>=strength?'wall':'traffic';
-      padImpact={reason,strength,at:performance.now()};padImpactCount++;input.pad.impact(strength,reason);impactCues.crash(strength,reason);
+      padImpact={reason,strength,at:performance.now()};padImpactCount++;input.pad.impact(strength,reason);impactCues.crash(strength,reason);vehicleEffects.crash(car,strength);
     }
     if(!replica){car.x=clamp(car.x,WORLD_WEST,WORLD_EDGE);car.z=clamp(car.z,-WORLD_EDGE,WORLD_EDGE)}
     if(car.impact>6){player.applyDamage((car.impact-5)*.55);car.impact=0}
@@ -2961,6 +2964,9 @@ function draw(dt:number,interpolation:number){
     models.skinned?.begin(camera,dt,realismFrame);
     models.vehicleBodies?.begin(camera);
     impactCues.frame(dt,camera);
+    vehicleEffects.setTier(graphics.software?0:realism.tier);
+    const effectsStep=clamp(renderTime-effectsTime,0,.1);effectsTime=renderTime;
+    vehicleEffects.setVisible(outdoor);
     contactShadows.begin();
     if(replicaRooms?.active)online?.draw(models,camera,visible);
     if(outdoor){
@@ -2996,7 +3002,9 @@ function draw(dt:number,interpolation:number){
         v.draw(models,renderTime,v===car&&cockpit,pose,simplified,graphics.software||v===car||depth<=bevelDepth);
         if(castsContactShadow)contactShadows.add(pose.x,ground,pose.z,pose.yaw,
           aircraft?10.2:bike?.86:2.65,aircraft?6.5:bike?2.35:5.05);
+        if(rangeSq<65*65)vehicleEffects.vehicle(v,effectsStep,weather.wet,v===car?input.driving:undefined);
       }
+      vehicleEffects.update(renderTime,weather.groundLight);
       traffic.drawDrivers(models,visible);
       replicaWheels?.drawRiders(models,visible);
       if(!raceReturn){
@@ -3333,7 +3341,7 @@ function streetProof(){
     vehicle:car?{id:car.id,scooter:car.scooter,doorOpen:car.doorAngle(t)}:null,
     driverExitCount:traffic.activeDriverExits,street:peds.list.map((_,index)=>peds.streetMood(index))};
 }
-Object.assign(window,{__game:{debug:()=>({...debug(),quality,graphicsPreset,softwareRenderer:graphics.software,adapter:graphics.adapter,drawDistance:distance,renderTiming:renderTiming?.stats,...(inspect?{vehicleStyle:car?{paint:car.paintOverride,decal:car.decal}:null}:{}),...(renderTiming?{rainSegments:weather.rainSegments,puddles:puddles.stats}:{})}),trafficAround,...(inspect?{fx:lookControls,vantage,landmarkView,stress,pursuitBenchmark,pursuitProof,clock:()=>t,solidProof,waterProof,streetProof,replicaTravel,replicaProof,spawnProof,stageStreetDriver,stageStreetWalker,theftProof,hudProof:()=>ui.hudProof(),isolateCollisionFixture,collisionSample,collisionTrace:()=>collisionTrace,auditTraffic:()=>auditTraffic(graph),auditOsm:verifyGraft,travel:foot,relayPanel:()=>{const s=planning.sites;foot(s.panel.x,s.panel.z);const a=planningActor();planning.advance({...a,x:s.casing.x,z:s.casing.z});if(!planning.view(a).assist)planning.inviteAssist();return planning.advance(planningActor())?.kind??null},relayView:()=>{const v=planning.view(planningActor());return {stage:v.stage,assist:v.assist,board:v.board}},doors,save:store,reset:()=>start(false,false),setHour:(h:number)=>{weather.hour=h},race:()=>races.hud,suspension:()=>({vehicle:physics.kind,grounded:physics.grounded}),fieldFixture,look:(x:number,z:number,yaw:number,p=.3)=>{foot(x,z,yaw);viewYaw=yaw;pitch=p;snap=true;weather.hour=15.2},landmarks:()=>({safe:safeZones.label,campus:safeZones.current?.id??'',combat:combatOK(),gearVisible,district:hud.district,...landmarkFun.save()}),phone:()=>phone.state,gear:()=>gear.snapshot(),waypoint:()=>ui.waypoint,regional:()=>({lead:regionalStory.lead.id,story:regionalStory.save(player.health),plan:planning.view(planningActor()),training:{...training.view(trainingActor()),targets:training.targets,clears:training.clears},water:water.mode,air:air.mode,airStage:air.stage}),lights:()=>({...winter?.stats,visible:winter?.group.visible??false}),rain:()=>weather.captureRain(player.x,player.z),wanted:(n:number)=>wanted.set(n),kit:()=>encounters.save(),drive:(x:number,z:number,yaw:number,speed:number)=>{foot(x,z,yaw);const v=traffic.offer('Courier',x,z,yaw);v.speed=speed;v.vx=Math.sin(yaw)*speed;v.vz=Math.cos(yaw)*speed;ride(v)},peds:()=>peds.list.map((p,i)=>({i,x:p.x,z:p.z,y:p.y,yaw:p.yaw,active:p.active,cop:!!p.cop,mood:encounters.moodOf(i),stun:p.stun,fall:p.streetFall,dizzy:p.streetDizzy,ragdoll:!!p.impact})),setWet,realism:realismProof,hit:stageVehicleHit,worldStats,worldModule:(name:WorldModuleName)=>worldModules.get(name)}: {})}});
+Object.assign(window,{__game:{debug:()=>({...debug(),quality,graphicsPreset,softwareRenderer:graphics.software,adapter:graphics.adapter,drawDistance:distance,renderTiming:renderTiming?.stats,...(inspect?{vehicleStyle:car?{paint:car.paintOverride,decal:car.decal}:null}:{}),...(renderTiming?{rainSegments:weather.rainSegments,puddles:puddles.stats}:{})}),trafficAround,...(inspect?{fx:lookControls,vantage,landmarkView,stress,pursuitBenchmark,pursuitProof,clock:()=>t,solidProof,waterProof,streetProof,replicaTravel,replicaProof,spawnProof,stageStreetDriver,stageStreetWalker,theftProof,hudProof:()=>ui.hudProof(),isolateCollisionFixture,collisionSample,collisionTrace:()=>collisionTrace,auditTraffic:()=>auditTraffic(graph),auditOsm:verifyGraft,travel:foot,relayPanel:()=>{const s=planning.sites;foot(s.panel.x,s.panel.z);const a=planningActor();planning.advance({...a,x:s.casing.x,z:s.casing.z});if(!planning.view(a).assist)planning.inviteAssist();return planning.advance(planningActor())?.kind??null},relayView:()=>{const v=planning.view(planningActor());return {stage:v.stage,assist:v.assist,board:v.board}},doors,save:store,reset:()=>start(false,false),setHour:(h:number)=>{weather.hour=h},race:()=>races.hud,suspension:()=>({vehicle:physics.kind,grounded:physics.grounded}),fieldFixture,look:(x:number,z:number,yaw:number,p=.3)=>{foot(x,z,yaw);viewYaw=yaw;pitch=p;snap=true;weather.hour=15.2},landmarks:()=>({safe:safeZones.label,campus:safeZones.current?.id??'',combat:combatOK(),gearVisible,district:hud.district,...landmarkFun.save()}),phone:()=>phone.state,gear:()=>gear.snapshot(),waypoint:()=>ui.waypoint,regional:()=>({lead:regionalStory.lead.id,story:regionalStory.save(player.health),plan:planning.view(planningActor()),training:{...training.view(trainingActor()),targets:training.targets,clears:training.clears},water:water.mode,air:air.mode,airStage:air.stage}),lights:()=>({...winter?.stats,visible:winter?.group.visible??false}),rain:()=>weather.captureRain(player.x,player.z),wanted:(n:number)=>wanted.set(n),kit:()=>encounters.save(),drive:(x:number,z:number,yaw:number,speed:number)=>{foot(x,z,yaw);const v=traffic.offer('Courier',x,z,yaw);v.speed=speed;v.vx=Math.sin(yaw)*speed;v.vz=Math.cos(yaw)*speed;ride(v)},peds:()=>peds.list.map((p,i)=>({i,x:p.x,z:p.z,y:p.y,yaw:p.yaw,active:p.active,cop:!!p.cop,mood:encounters.moodOf(i),stun:p.stun,fall:p.streetFall,dizzy:p.streetDizzy,ragdoll:!!p.impact})),setWet,realism:realismProof,hit:stageVehicleHit,worldStats,effects:()=>({system:vehicleEffects,car}),worldModule:(name:WorldModuleName)=>worldModules.get(name)}: {})}});
 if(parameters.has('padverify'))Object.assign(window,{__padProof:()=>({
   product:'bta-6ix',screen,vehicle:car?.kind??'',x:player.x,z:player.z,yaw:player.yaw,speed:car?.speed??0,
   input:{...input.driving,scheme:input.pad.scheme,profile:input.pad.name,lookX:input.pad.lookX,lookY:input.pad.lookY},
