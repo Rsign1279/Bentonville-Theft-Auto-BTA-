@@ -1,5 +1,6 @@
 import {createOzarkRidges} from '../world/ozarkRidges';
 import * as THREE from 'three';
+import {mieLobe} from '../core/aerialPerspective';
 import type {Quality, RealismTier} from '../core/graphics';
 import {disableRoadMoistureMap, updateRoadMoistureMap} from '../core/remasterRendering';
 import {ReplicaRadiance} from '../core/replicaRadiance';
@@ -202,6 +203,7 @@ function makeSky(software: boolean, replica: boolean) {
       varying vec3 ray;
       varying vec2 st;
       varying vec2 terrainSt;
+      ${mieLobe}
 
       #ifdef REPLICA_CLOUD_VOLUME
       // The volume is in world metres so a banking aircraft sees parallax.
@@ -299,7 +301,8 @@ function makeSky(software: boolean, replica: boolean) {
           // Beyond the streamed seam, a humid horizon turns into the same
           // warm/cool dust as the geometry fog, even under a banking camera.
           float below = 1.-smoothstep(.28,.454,terrainSt.y);
-          return mix(aerialHaze, ridge, below*(1.-.86*aerialLoft));
+          vec3 air = aerialHaze * (1. + (sunlight*1.3 - .35) * mieLobe(dot(normalize(ray), solar)) * .34 * sunBlend);
+          return mix(air, ridge, below*(1.-.86*aerialLoft));
           ` : 'return ridge;'}
         }
 
@@ -331,17 +334,20 @@ function makeSky(software: boolean, replica: boolean) {
           float glow = max(0.,sunlightDot);
           float glow2 = glow*glow;
           float glow4 = glow2*glow2;
-          float glow8 = glow4*glow4;
           horizonGlow = glow4 * (1.-smoothstep(.01,.47,height));
-          // Rayleigh broad scattering and a tighter Mie aureole surround the
-          // quarter-degree-radius solar disc without HDR textures or raymarches.
-          float aureole = glow8*glow8*glow2;
+          // The solar disc, limb darkened and reddened by the longer air path
+          // as it sinks. No HDR textures or raymarches.
           float disc = smoothstep(.999975,.999992,sunlightDot);
-          #ifdef REPLICA_CLOUD_VOLUME
-          ink = mix(ink,sunlight,disc * sunBlend);
-          #else
-          ink = mix(ink,sunlight,min(1.,aureole*.30 + horizonGlow*horizonBlend + disc)*sunBlend);
+          float limb = 1. - .3 * clamp((1.-sunlightDot) * 60000., 0., 1.);
+          vec3 discColor = sunlight * mix(vec3(1.,.66,.42), vec3(1.2), smoothstep(.02,.3,solar.y)) * limb;
+          #ifndef REPLICA_CLOUD_VOLUME
+          // Rayleigh phase: the blue is brightest toward and away from the sun
+          // and deepest at right angles to it. Mie forward scattering adds the
+          // aureole, pooling along the horizon where the air path is longest.
+          ink *= 1. + (sunlightDot*sunlightDot - .42) * .17 * sunBlend;
+          ink = mix(ink,sunlight,min(1., mieLobe(sunlightDot)*.22 + horizonGlow*horizonBlend)*sunBlend);
           #endif
+          ink = mix(ink,discColor,disc * sunBlend);
         }
         if (moonBlend > 0.) {
           float moon = smoothstep(.99994,.999976,-sunlightDot);

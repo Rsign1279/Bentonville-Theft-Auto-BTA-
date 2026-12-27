@@ -1,4 +1,5 @@
 import {BufferAttribute, BufferGeometry, DoubleSide, Mesh, ShaderMaterial, Vector2, type Color, type Vector3} from 'three'
+import {mieLobe} from '../core/aerialPerspective'
 import {ozarkCrest} from './ozarkAtmosphere'
 
 const TAU = Math.PI * 2
@@ -151,12 +152,14 @@ export function createOzarkRidges(light: RidgeLight, options: {software: boolean
       uniform vec2 anchor;
       varying vec4 face;
       varying vec3 slope;
+      varying vec3 bearing;
       void main() {
         face = surface;
         slope = normal;
         // Ridges ride with the viewer and drift a little against their travel.
         vec2 shift = clamp(cameraPosition.xz - anchor, -1500., 1500.) * .2;
-        vec3 seen = mat3(viewMatrix) * vec3(position.x - shift.x, position.y, position.z - shift.y);
+        bearing = vec3(position.x - shift.x, position.y, position.z - shift.y);
+        vec3 seen = mat3(viewMatrix) * bearing;
         gl_Position = (projectionMatrix * vec4(seen, 1.)).xyww;
       }`,
     fragmentShader: `
@@ -164,6 +167,8 @@ export function createOzarkRidges(light: RidgeLight, options: {software: boolean
       uniform float sunBlend, aerialLoft, haze;
       varying vec4 face;
       varying vec3 slope;
+      varying vec3 bearing;
+      ${mieLobe}
       #ifdef FOREST_GRAIN
       float cell(vec2 p, float period) {
         p.x = mod(p.x, period);
@@ -206,13 +211,17 @@ export function createOzarkRidges(light: RidgeLight, options: {software: boolean
           + grove(vec2(face.z * 2160., face.w * 9.), 2160.) * .38;
         ink *= 1. + (woods - .5) * relief * .9 * (1. - .6 * aerialLoft);
         #endif
-        ink = mix(ink, aerialHaze, mist * haze);
+        // Blue scatters in first with distance, so each farther layer cools.
+        ink = mix(ink, aerialHaze, (1. - pow(vec3(1. - mist), vec3(.82, 1., 1.24))) * haze);
         // Valley air pools at the foot of each ridge and separates the next one.
         float valley = smoothstep(.04, .5, drop) * (1. - step(2.5, layer));
         ink = mix(ink, mix(lower, aerialHaze, haze), valley * .2);
         // The nearest foot settles into the sky's own below-horizon colour.
         float foot = smoothstep(.5, 1., drop) * step(2.5, layer);
         ink = mix(ink, mix(ridge, aerialHaze, haze * .12), foot);
+        // Sunward haze glows: the far layers hold the most air.
+        ink *= 1. + (sunlight * 1.3 - .35) * mieLobe(dot(normalize(bearing), solar))
+          * mix(.42, .24, layer / 3.) * sunBlend;
         gl_FragColor = vec4(ink, 1.);
         #include <colorspace_fragment>
       }`,
