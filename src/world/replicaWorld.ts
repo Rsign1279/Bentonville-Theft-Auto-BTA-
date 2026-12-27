@@ -5,6 +5,7 @@ import { WorldMotion } from './worldMotion';
 import { clusterReplicaFoliage, updateReplicaFoliage, setReplicaFoliageDetail } from './replicaFoliage';
 import { batchReplicaScenery, ReplicaFlatDraws } from './replicaSceneryBatches';
 import { ReplicaSoftwareScenery } from './replicaSoftwareScenery';
+import {finishReplicaStonework} from './replicaStoneFinish';
 import {prepareReplicaSoftwareMaterials,setReplicaSoftwareLight} from './replicaSoftwareMaterials';
 import {aerialReach,type AerialView} from './replicaAerial';
 import {ReplicaGroundMaterials} from './replicaGroundMaterials';
@@ -116,6 +117,8 @@ export class ReplicaWorld {
           prepareReplicaMappedProps(scene,lod,!this.scenery||this.detailedSoftware);
           enhanceReplicaCrystalCampus(scene,lod,!!this.scenery,this.detailedSoftware);
           batchReplicaScenery(scene);
+          // Hardware only: software tiers keep their plain, packable stone.
+          if (!this.scenery) finishReplicaStonework(scene);
         }
         const roof=enhanceReplicaBuildings(scene,lod,!!this.scenery,this.detailedSoftware,data?.doors,roofSurvey);
         prepareReplicaLights(scene,lod);

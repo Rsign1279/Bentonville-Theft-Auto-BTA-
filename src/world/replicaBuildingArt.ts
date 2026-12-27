@@ -1,3 +1,4 @@
+import {detailFunctions} from './surfaceDetail';
 import {
   BoxGeometry, BufferAttribute, BufferGeometry, Color, DataTexture, Euler, Group, InstancedMesh,
   LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, MeshStandardMaterial, Quaternion, RepeatWrapping,
@@ -292,6 +293,14 @@ function finishSurveyedExterior(material:MeshStandardMaterial,kind:SurveyFinish)
           float surveyDay=1.0-replicaSurveyNight*.80;
           vec3 surveyGlazing=mix(diffuseColor.rgb,surveyTint,.28+.44*surveyReflection)*surveyDay;
           diffuseColor.rgb=mix(surveyGlazing,surveyMirror*vec3(.54,.66,.76),.10+.28*surveyReflection);`}`);
+    if(kind!=='survey-brick')return;
+    // Fired faces vary from brick to brick; recessed mortar is fully matte.
+    shader.fragmentShader=shader.fragmentShader
+      .replace('#include <common>',`#include <common>\n${detailFunctions}`)
+      .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+        float surveyMortar = max(surveyJoint.x,surveyJoint.y)*surveyDetail;
+        roughnessFactor = mix(roughnessFactor, mix(.68+.26*surveyKiln, .97, surveyMortar), surveyDetail);
+        normal = detailBump(normal, -vViewPosition, -.006*surveyMortar);`);
   };
 }
 

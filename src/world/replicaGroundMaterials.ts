@@ -1,3 +1,4 @@
+import {detailFunctions} from './surfaceDetail';
 import {
   Box3, BufferAttribute, BufferGeometry, CanvasTexture, Color, DataTexture, Group, InstancedMesh,
   LinearFilter, LinearMipmapLinearFilter, Mesh, MeshStandardMaterial,
@@ -568,6 +569,8 @@ const streetWear = `
     float hasPatch = smoothstep(.24,.53,jitter.x);
     diffuseColor.rgb *= 1.0 + hasPatch*mix(-.32,.18,jitter.y) * repair * decalDistance;
     diffuseColor.rgb *= 1.0 - hasPatch*.38 * tarLine * decalDistance;
+    // Poured sealer is smoother than the aggregate around it; fresh patches sit between.
+    replicaSheen = hasPatch * max(tarLine, repair*.35) * decalDistance;
     float stain = 1.0 - smoothstep(.24,1.08,length((cellPos + vec2(-1.03,2.2))*vec2(.67,1.45)));
     diffuseColor.rgb *= 1.0 - stain * (.25 + .15 * replicaColor) * decalDistance;
   }`;
@@ -772,7 +775,8 @@ function patchGroundMaterial(material:MeshStandardMaterial,kind:ReplicaGroundKin
         uniform float replicaGroundWet;${commercialUniform}
         varying vec3 vReplicaGroundWorld;
         ${footprint?surfaceUniforms:''}
-        ${!software&&(kind==='terrain'||pavementGrain)?landCoverFunctions:''}`)
+        ${!software&&(kind==='terrain'||pavementGrain)?landCoverFunctions:''}
+        ${!software&&kind==='concrete'?detailFunctions:''}`)
       .replace('#include <map_fragment>',`
         ${keepBaseMap?'#include <map_fragment>':''}
         vec2 replicaGroundPoint = vReplicaGroundWorld.xz;
@@ -798,10 +802,13 @@ function patchGroundMaterial(material:MeshStandardMaterial,kind:ReplicaGroundKin
           ${macroTint}
         }`:''}
         ${paving?'diffuseColor.rgb *= mix(1.0,.67,replicaGroundWet);':''}
+        ${kind==='asphalt'&&!software?'float replicaSheen = 0.0;':''}
         ${traffic?replicaTrafficWear:''}${joints}${turfBlades}${kind==='asphalt'&&!software?streetWear:''}
         ${!software&&(kind==='asphalt'||kind==='concrete')?flightPavement(kind):''}`)
       .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-        roughnessFactor = clamp(${mean} + (replicaColor-.5)*.25*replicaMicro${photo?.detail?' + (replicaPhotoPBR.b-.89)*replicaMicro*.56':''}${paving?' - .51*replicaGroundWet':''},.22,1.0);`)
+        roughnessFactor = clamp(${mean} + (replicaColor-.5)*.25*replicaMicro${photo?.detail?' + (replicaPhotoPBR.b-.89)*replicaMicro*.56':''}${paving?' - .51*replicaGroundWet':''},.22,1.0);
+        ${software?'':kind==='asphalt'?'roughnessFactor = clamp(roughnessFactor - .34*replicaSheen + (replicaDetail.g-.5)*.34*replicaMicro, .22, 1.0);'
+          :kind==='concrete'?'roughnessFactor = clamp(mix(roughnessFactor + (replicaDetail.g-.5)*.2*replicaMicro, .98, joint), .22, 1.0);':''}`)
       .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
         ${software?'':`if (replicaMicro > .001 && replicaGroundTier >= 1.0) {
           vec2 grit = (replicaDetail.gb-.5) * (${kind==='asphalt'?'.54 + .12 * replicaGroundTier':'1.03 + .23 * replicaGroundTier'});
@@ -809,7 +816,8 @@ function patchGroundMaterial(material:MeshStandardMaterial,kind:ReplicaGroundKin
           grit = mat2(.96,-.28,.28,.96) * grit * replicaMicro;
           vec3 grainNormal = mat3(viewMatrix) * vec3(-grit.x,0.0,-grit.y);
           normal = normalize(normal + grainNormal - dot(grainNormal,normal) * normal);
-        }`}`)
+        }
+        ${kind==='concrete'?'normal = detailBump(normal, -vViewPosition, -.005*joint);':''}`}`)
       .replace('#include <aomap_fragment>',`#include <aomap_fragment>
         reflectedLight.indirectDiffuse *= mix(1.0,replicaDetail.a,replicaMicro*.85);
         ${photo?.detail?'reflectedLight.indirectDiffuse *= mix(1.0,replicaPhotoPBR.a,replicaMicro*.72);':''}`);
