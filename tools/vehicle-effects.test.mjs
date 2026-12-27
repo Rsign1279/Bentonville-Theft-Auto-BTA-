@@ -61,7 +61,8 @@ test('wet roads throw spray and lifting off at speed backfires once', () => {
   const effects = new VehicleEffects(new Scene());
   effects.setTier(2);
   const count = () => { effects.update(1, new Color()); return effects.mesh.geometry.instanceCount; };
-  for (let i = 0; i < 30; i++) effects.vehicle(car({vz: 22, occupied: false}), 1 / 60, 1);
+  const passing = car({vz: 22, occupied: false});
+  for (let i = 0; i < 30; i++) effects.vehicle(passing, 1 / 60, 1);
   const sprayed = count();
   assert.ok(sprayed > 5);
   const fast = car({vz: 22});
