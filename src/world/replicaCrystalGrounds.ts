@@ -1,3 +1,4 @@
+import {detailFunctions} from './surfaceDetail';
 import {
   BoxGeometry, BufferAttribute, BufferGeometry, Color, DataTexture, DoubleSide, Group, InstancedMesh,
   LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, MeshStandardMaterial, Quaternion, RepeatWrapping,
@@ -370,6 +371,7 @@ function limestoneMaterial() {
         stoneSite=(modelMatrix*stoneInstance).xyz;`);
     shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
       ${coords}
+      ${detailFunctions}
       float limestoneHash(vec2 cell) {
         vec3 p=fract(cell.xyx*vec3(.1031,.1030,.0973));
         p+=dot(p,p.yzx+33.33);
@@ -380,6 +382,15 @@ function limestoneMaterial() {
         return mix(mix(limestoneHash(id),limestoneHash(id+vec2(1.,0.)),w.x),
           mix(limestoneHash(id+vec2(0.,1.)),limestoneHash(id+vec2(1.,1.)),w.x),w.y);
       }`)
+      .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+        normal=detailBump(normal,-vViewPosition,(limestoneGrain(rockSurface*11.)*.02+grit*.005-.024*weatheredSeam)
+          *(1.-smoothstep(.03,.11,surfaceFoot)));`)
+      .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+        // Tops bleach and polish under frost and runoff; lichen stays dull.
+        float frosted=smoothstep(.6,.92,dot(normalize(vNormal),normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz)))
+          *smoothstep(.45,.75,sediment);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.52,.54,.55),frosted*.3);
+        roughnessFactor=clamp(.9+.08*lichen-.2*frosted+.1*(grit-.5),.6,1.);`)
       .replace('#include <color_fragment>',`#include <color_fragment>
         vec2 rockSurface=vec2(stoneSite.x+stoneSite.y*.37,stoneSite.z-stoneSite.y*.23);
         float surfaceFoot=max(length(dFdx(rockSurface)),length(dFdy(rockSurface)));

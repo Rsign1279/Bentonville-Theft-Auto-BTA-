@@ -2,6 +2,7 @@
 // drivable plane (north and west highest), with lighter haze so they read as
 // blue-green ridges rather than a white wall; a farm on the flat band south of
 // the plane; limestone ledges where the creek and the pond cut the hills.
+import {sunInscatter} from '../core/aerialPerspective'
 import * as T from 'three'
 import {WORLD_EDGE, WORLD_WEST} from '../world/campuses'
 import {bluffs, farm} from './scenerySites'
@@ -111,6 +112,7 @@ export const FAR_FOG = `#ifdef USE_FOG
       #endif
       // Distant Ozark woods read blue-green-grey, darker than the town haze.
       vec3 farFogColor = mix( fogColor, vec3( dot( fogColor, vec3( .3, .59, .11 ) ) ) * vec3( .64, .76, .80 ), .7 );
+      ${sunInscatter('farFogColor')}
       gl_FragColor.rgb = mix( gl_FragColor.rgb, farFogColor, fogFactor );
       #endif`
 

@@ -100,6 +100,21 @@ const scaffoldTiers: readonly (readonly (readonly [number, number, number, numbe
   [[.57,.65,.47,.23,5],[.69,.77,.56,.25,5],[.81,.63,.68,.23,5],[.95,.41,.77,.23,4]],
 ];
 
+/**
+ * Lifts and settles neighbouring boughs into separate leaf masses, so crowns
+ * read in layers. Plan positions, branch counts and triangle budgets stay.
+ */
+function clumpCrown(crown: Bough[], species: number, phase: number) {
+  const masses = species >= 3 ? 2 : 3, strength = species >= 3 ? .45 : 1
+  for (const bough of crown) {
+    // Upper and lower masses alternate so the gaps do not line up vertically.
+    const offset = phase + (bough.y > .7 ? Math.PI / masses : 0)
+    const lift = Math.cos((bough.azimuth - offset) * masses) * .06 * strength
+    bough.y += lift
+    bough.collar += lift * .5
+  }
+}
+
 function scaffoldSpecimen(species: number): WoodlandSpecimen {
   const rng = treeRandom(20539 + species * 1301), form = profiles[species];
   const phase = rng() * tau, leanX = Math.cos(phase) * .15, leanZ = Math.sin(phase) * .15;
@@ -116,6 +131,7 @@ function scaffoldSpecimen(species: number): WoodlandSpecimen {
         collar: collar + (rng() - .5) * .04});
     }
   }
+  clumpCrown(crown, species, phase);
   for (const [i, [height, radius]] of [[.47,.26],[.64,.34],[.82,.25],[.96,.12]].entries()) {
     const azimuth = phase + i * goldenAngle, y = Math.min(height, form.height);
     crown.push({x: leanX * y + Math.cos(azimuth) * radius, y,

@@ -9,8 +9,8 @@ import { treeAlphaCut, replicaOpenTreeAtlas, replicaTreeAtlas, replicaTreeBarkNo
 import { treeRandom, treeSpecies, woodlandScaffolds, woodlandSpecimens } from './replicaTreeCrown';
 import type { Navigation } from './BentonvilleStream';
 
-type StreetEdges = Pick<Navigation,'sidewalks'|'roads'>;
-export type NaturalFoliageOptions = { natural: true; software?: boolean; detailed?: boolean; far?: boolean; contactShadows?: boolean; streetEdges?: StreetEdges; modeledClose?: boolean };
+import {clearPlantings,pavementClearance,thicket,type Planting,type StreetEdges} from './replicaUndergrowth';
+export type NaturalFoliageOptions = { natural: true; software?: boolean; detailed?: boolean; far?: boolean; contactShadows?: boolean; streetEdges?: StreetEdges; modeledClose?: boolean; openGround?: (x:number,y:number,z:number)=>boolean };
 export type CampusShrub = {
   x: number; y: number; z: number;
   width: number; height: number; depth: number; color: number;
@@ -187,7 +187,9 @@ class TreeGeometry {
       localRotation.setFromUnitVectors(vertical, spread);
       for (let i = 0; i <= sides; i++) {
         const angle = i * tau / sides;
-        const fluting = .085 * Math.cos(3 * angle + phase) + .049 * Math.sin(2 * angle - phase);
+        // The ridges wind around the bole as it rises, like old oak grain.
+        const grain = phase + ring * .8;
+        const fluting = .1 * Math.cos(3 * angle + grain) + .06 * Math.sin(2 * angle - grain);
         const radius = radii[ring] * (1 + fluting * (ring === 0 ? 2.1 : 1));
         normal.set(Math.sin(angle), .075, Math.cos(angle)).applyQuaternion(localRotation).normalize();
         worldPos.set(Math.sin(angle) * radius, 0, Math.cos(angle) * radius).applyQuaternion(localRotation).add(center);
@@ -354,10 +356,10 @@ function fullWoodlandGeometry(species: number, modeled = false, foreground = fal
   const fork=new Vector3(leanX*.19,dogwood?.28:.39,leanZ*.22);
   const upper=new Vector3(leanX*.64,evergreen?.72:.66,leanZ*.67);
   const leader=new Vector3(leanX,form.height,leanZ);
-  geometry.trunk([ground,lower,fork,upper,leader], [form.trunk*1.25,form.trunk*.79,form.trunk*.65,form.trunk*.40,.013], species*1.19);
+  geometry.trunk([ground,lower,fork,upper,leader], [form.trunk*1.55,form.trunk*.80,form.trunk*.66,form.trunk*.41,.013], species*1.19);
   for(let i=0;i<4;i++){
     const angle=i*tau/4+roots()*.49;
-    const flare=new Vector3(Math.cos(angle)*form.trunk*2.0,.004,Math.sin(angle)*form.trunk*2.0);
+    const flare=new Vector3(Math.cos(angle)*form.trunk*2.45,.004,Math.sin(angle)*form.trunk*2.45);
     geometry.branch(new Vector3(0,.075,0),flare,form.trunk*.56,.012,3);
   }
   for(let i=0;i<crown.length;i++){
@@ -539,6 +541,12 @@ function plantShader(time: {value: number}, kind: 'detail' | 'crossed' | 'impost
           float foliage = step(.35, treeFlex);
           transformed.xz *= mix(vec2(1.0), crownWidth * (.94 + pattern * vec2(.25,.17)), foliage);
           transformed.xz += (pattern - .5) * .22 * position.y * position.y;
+          // Each tree bunches its own leaf masses out and draws the gaps in, so
+          // neighbours differ. It follows the vertex position, so LODs agree.
+          float cluster = sin(atan(position.z, position.x + .00001) * 3.0 + position.y * 8.0 + treePhase * 3.1)
+            * sin(position.y * 13.0 + treePhase * 1.7 + 1.3);
+          transformed.xz *= 1.0 + .2 * cluster * foliage;
+          transformed.y += .035 * cluster * foliage;
           ${streetPruning ? `
             if (plantHeadroom > 0.0) {
               float headroom = min(.61, plantHeadroom / length(instanceMatrix[1].xyz));
@@ -922,6 +930,9 @@ export class ReplicaNaturalFoliage {
   private readonly modeledClose: boolean;
   private closeShadows = false;
   private streetHeadroom?: (plant:Plant)=>number;
+  private offPavement?: ReturnType<typeof pavementClearance>;
+  private readonly openGround?: NaturalFoliageOptions['openGround'];
+  private readonly thickets=new WeakMap<Plant,Planting[]>();
   private software: boolean;
   private compactView?: Frustum;
   private readonly compactEdgePlanes:Plane[]=[];
@@ -932,6 +943,7 @@ export class ReplicaNaturalFoliage {
     this.actualSoftware = !!options.software;
     this.software = this.actualSoftware && !options.detailed;
     this.streetEdges=options.streetEdges;
+    this.openGround=options.openGround;
     this.modeledClose = !!options.modeledClose && !this.far;
     this.atlas = replicaTreeAtlas(this.software ? 1 : 2);
     const inverse=scene.matrixWorld.clone().invert();
@@ -1056,6 +1068,7 @@ export class ReplicaNaturalFoliage {
     this.middle = this.far ? null : newPool(scene, rich ? woodlandMiddleGeometry(true) : treeCards(2),
       atlas, total, 'crossed', rich, time);
     this.distant = newPool(scene, treeCards(1, rich ? 2.13 : 1.89), atlas, total, 'impostor', rich, time);
+    if(rich&&!this.far&&this.streetEdges)this.offPavement??=pavementClearance(this.streetEdges);
     this.undergrowth = this.far || !rich ? null : newPool(scene, treeCards(2),
       atlas, 96, 'crossed', rich, time, null, false, false);
     this.contactShadows = this.actualSoftware && !this.far && contactShadows ? newContactShadows(scene) : null;
@@ -1242,19 +1255,20 @@ export class ReplicaNaturalFoliage {
       for(const plant of this.rank){
         if(this.undergrowth.count>=budget)break;
         if(plant.detail<2||plant.seed%4===0)continue;
-        const angle=tau*(plant.seed%29)/29;
-        localPos.setFromMatrixPosition(plant.transform);
-        localPos.x+=Math.cos(angle)*1.1;
-        localPos.z+=Math.sin(angle)*1.1;
-        const shrubScale=.50+plant.seed%6*.12;
-        copyMatrix.makeScale(shrubScale,.66*shrubScale,shrubScale).setPosition(localPos);
-        this.stamp(this.undergrowth,plant,copyMatrix,plant.seed%3===0?7:6);
-        if(tier<2||this.undergrowth.count>=budget)continue;
-        const grassScale=.23+plant.seed%13*.027;
-        localPos.x+=Math.sin(angle)*.75;
-        localPos.z-=Math.cos(angle)*.75;
-        copyMatrix.makeScale(1.9*grassScale,grassScale,1.9*grassScale).setPosition(localPos);
-        this.stamp(this.undergrowth,plant,copyMatrix,5);
+        let plantings=this.thickets.get(plant);
+        if(!plantings){
+          plantings=clearPlantings(thicket(plant.seed),plant.x,plant.y,plant.z,this.offPavement,this.openGround);
+          this.thickets.set(plant,plantings);
+        }
+        for(const [index,{dx,dz,width,height,cell,yaw}] of plantings.entries()){
+          // Below High only the leading shrub of each thicket is kept.
+          if(this.undergrowth.count>=budget||(tier<2&&index>0))break;
+          localPos.setFromMatrixPosition(plant.transform);
+          localPos.x+=dx;
+          localPos.z+=dz;
+          copyMatrix.makeRotationY(yaw).scale(localScale.set(width,height,width)).setPosition(localPos);
+          this.stamp(this.undergrowth,plant,copyMatrix,cell);
+        }
       }
     }
     if(this.contactShadows){

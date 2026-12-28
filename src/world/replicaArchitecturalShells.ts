@@ -1,3 +1,4 @@
+import {detailFunctions} from './surfaceDetail';
 import {BufferGeometry, Color, Float32BufferAttribute, Group, Matrix4, Mesh, MeshStandardMaterial, Vector3} from 'three';
 import type {Door} from './BentonvilleStream';
 import {corridorStyle} from './replicaCorridorFacades';
@@ -353,10 +354,14 @@ function shellMaterial(night:{value:number}){
     shader.fragmentShader=shader.fragmentShader
       .replace('#include <common>',`#include <common>\n${varyings}
         uniform float replicaShellNight;
+        ${detailFunctions}
         float shellHash(vec2 p){return fract(sin(dot(p,vec2(43.81,101.77)))*15243.769);}`)
       .replace('#include <color_fragment>',`#include <color_fragment>
         float facadeGlass=step(3.5,vShellSurface)*(1.0-step(4.5,vShellSurface));
         vec2 grain=vShellUV;
+        // Height in metres and roughness of the coursed finish, read after the normal.
+        float shellHeight=0.0;
+        float shellRough=-1.0;
         if (vShellSurface>.5&&vShellSurface<3.5) {
           bool brick=vShellSurface<1.5;
           bool stone=vShellSurface>=1.5&&vShellSurface<2.5;
@@ -375,6 +380,11 @@ function shellMaterial(night:{value:number}){
           diffuseColor.rgb*=1.0+block*surface*filtr+broad*.048+rib*.14*filtr*float(!brick&&!stone);
           vec3 seam=brick?vec3(.214,.176,.134):stone?vec3(.152,.141,.124):diffuseColor.rgb*.52;
           diffuseColor.rgb=mix(diffuseColor.rgb,seam,mortar*.68);
+          float pit=detailNoise(vec3(grain*46.0,1.0));
+          float nearGrain=1.0-smoothstep(.08,.4,max(footprint.x,footprint.y));
+          diffuseColor.rgb*=1.0+(pit-.5)*.13*nearGrain;
+          shellRough=mix(brick?.72+.24*(block+.5):stone?.76+.2*(block+.5):.66+.12*(block+.5),brick||stone?.97:.86,mortar);
+          shellHeight=(brick||stone?-.007:-.012)*mortar+(pit-.5)*.002*nearGrain;
         }
         if(vShellSurface>4.5) {
           float reveal=fract(grain.y/.168);
@@ -408,7 +418,10 @@ function shellMaterial(night:{value:number}){
           diffuseColor.rgb*=mix(mix(inside,mirror*(1.0-replicaShellNight*.63),reflectivity),vec3(.032,.034,.032),sash);
         }`)
       .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+        if(shellRough>0.0) roughnessFactor=shellRough;
         roughnessFactor=mix(roughnessFactor,.22,facadeGlass);`)
+      .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+        if(shellRough>0.0) normal=detailBump(normal,-vViewPosition,shellHeight);`)
       .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
         totalEmissiveRadiance+=glassLamp*replicaShellNight*vec3(.21,.118,.045);`);
   };

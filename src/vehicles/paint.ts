@@ -266,6 +266,35 @@ const softwareReflection=/* glsl */`
   #endif
 `;
 
+/*
+ * Paint that has lived outdoors: metallic flake under the lacquer, fine wash
+ * swirls and short scratches in the clearcoat, and road scuffing low down. All
+ * of it is in car-local metres and fades out before it can shimmer.
+ */
+const paintWear=/* glsl */`
+  if (carS <= 1) {
+    vec3 carAt = vCarLocal;
+    float carFoot = max(length(dFdx(carAt)), length(dFdy(carAt)));
+    float flakeNear = 1.0 - smoothstep(.004, .014, carFoot);
+    float scratchNear = 1.0 - smoothstep(.006, .026, carFoot);
+    vec3 flakeCell = floor(carAt / .006);
+    float flake = fract(sin(dot(flakeCell, vec3(127.1, 311.7, 74.7))) * 43758.5453) - .5;
+    material.diffuseColor *= 1.0 + flake * .13 * flakeNear;
+    material.roughness = clamp(material.roughness + flake * .15 * flakeNear, .06, 1.0);
+    // Two crossing families of hairlines, broken into short strokes.
+    float swirlA = abs(fract(dot(carAt, vec3(61.0, 47.0, 23.0)) + sin(carAt.z * 9.0 + carAt.y * 13.0) * 1.7) - .5);
+    float swirlB = abs(fract(dot(carAt, vec3(-29.0, 71.0, 41.0)) + sin(carAt.x * 11.0 - carAt.z * 7.0) * 2.1) - .5);
+    float broken = smoothstep(.1, .8, sin(carAt.x * 17.0 + carAt.y * 5.0) * sin(carAt.z * 13.0 - carAt.y * 19.0));
+    float scratch = max(1.0 - smoothstep(.0, .09, swirlA), 1.0 - smoothstep(.0, .07, swirlB)) * broken * scratchNear;
+    float scuff = smoothstep(.75, .25, carAt.y) * (.5 + .5 * sin(carAt.z * 7.0) * sin(carAt.z * 2.3 + carAt.x * 5.0));
+    #ifdef USE_CLEARCOAT
+      material.clearcoatRoughness = clamp(material.clearcoatRoughness + scratch * .2 + scuff * .09
+        + max(flake, 0.0) * .02 * flakeNear, .0, 1.0);
+    #endif
+    material.diffuseColor += vec3(.022) * scratch;
+  }
+`;
+
 function patch(material:T.MeshPhysicalMaterial,kind:CarMaterialKind,light?:VehicleBodiesContext['softwareLighting'],cabin=false){
   const defines:Record<string,string>={CAR_SURFACE:''};
   if(kind==='body')Object.assign(defines,{CAR_DOOR:'',CAR_PAINT:''});
@@ -291,7 +320,8 @@ function patch(material:T.MeshPhysicalMaterial,kind:CarMaterialKind,light?:Vehic
           material.clearcoat *= carCoat;
         #endif
         material.specularColor *= carSpec;
-        material.specularF90 *= carSpec;`)
+        material.specularF90 *= carSpec;
+        ${kind==='body'&&!light?paintWear:''}`)
       .replace('#include <aomap_fragment>',(light?softwareReflection:'')+ambientOcclusion);
     if(cabin){
       const mix='vec3 outgoingLight = totalDiffuse + totalSpecular + totalEmissiveRadiance;';

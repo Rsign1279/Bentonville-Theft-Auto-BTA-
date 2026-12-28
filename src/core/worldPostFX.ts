@@ -2,13 +2,14 @@ import {
   BufferAttribute, BufferGeometry, Camera, Color, DepthTexture, DirectionalLight, HalfFloatType,
   LinearFilter, Material, Mesh, MeshLambertMaterial, MeshPhongMaterial, MeshStandardMaterial,
   MeshToonMaterial, Object3D, PerspectiveCamera, Scene, ShaderChunk, ShaderMaterial, UnsignedByteType, UnsignedIntType,
-  Vector2, Vector3, WebGLRenderer, WebGLRenderTarget, type Texture,
+  Vector2, Vector3, Vector4, WebGLRenderer, WebGLRenderTarget, type Texture,
 } from 'three';
 import { CSM } from 'three/addons/csm/CSM.js';
 import type { RealismBudget } from './graphics';
 import { adoptProbeMaterials, armLocalProbe, localProbeArmed } from './skyEnvironment';
 import type { GroundTruthOcclusion } from './streetOcclusion';
 import { lookControls } from './lookControls';
+import { CameraMotion, gradeFor, type Grade } from './cinematicLook';
 
 // All of our cascade lights have the same color and direction. Accumulate
 // their shadow weights before evaluating the material's direct lighting.
@@ -54,7 +55,14 @@ const fragmentShader = /* glsl */ `
   uniform vec2 texelSize, clipPlanes, viewPlane;
   uniform float brightThreshold, fogDensity, fogHeight, fogFalloff, gradeStrength, edgeStrength, aoStrength, contactBoost;
   uniform vec3 cameraPos, cameraRight, cameraUp, cameraForward, sunDir, sunTint, hazeColor;
+  uniform vec3 gradeShadow, gradeLight;
+  uniform vec4 gradeTone;
   varying vec2 screenUv;
+  #ifdef MOTION_BLUR
+    uniform mat4 reprojection;
+    uniform vec4 subject;
+    uniform float blurAmount;
+  #endif
   #ifdef REPLICA_RADIANCE
     uniform sampler2D skyRadiance;
   #endif
@@ -319,6 +327,40 @@ const fragmentShader = /* glsl */ `
     return mix(center, across, edge * edgeStrength * mix(.35, .62, reach));
   }
 
+  #ifdef MOTION_BLUR
+  /** Where this pixel moved from, in screen units, faded out toward the centre of view. */
+  vec2 pixelMotion(float depth) {
+    vec3 eye = viewPoint(screenUv, depth);
+    vec3 point = cameraRight * eye.x + cameraUp * eye.y - cameraForward * eye.z;
+    // The player's own vehicle travels with the camera, so it stays sharp.
+    float held = smoothstep(subject.w, subject.w * 1.25, distance(point, subject.xyz));
+    if (held <= 0.) return vec2(0.);
+    vec4 before = reprojection * vec4(point, 1.);
+    if (before.w <= .05) return vec2(0.);
+    vec2 motion = screenUv - (before.xy / before.w * .5 + .5);
+    float periphery = smoothstep(.08, .52, length((screenUv - .5) * vec2(1.15, 1.)));
+    motion *= held * periphery;
+    float size = length(motion);
+    return size > .032 ? motion * (.032 / size) : motion;
+  }
+
+  /** Averages along the motion, skipping the held vehicle so it never streaks. */
+  vec3 smear(vec3 here, vec2 motion) {
+    float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
+    vec3 sum = here;
+    float total = 1.;
+    for (int i = 0; i < 7; i++) {
+      vec2 uv = clamp(screenUv - motion * ((float(i) + jitter) / 7. - .5), texelSize, 1. - texelSize);
+      vec3 eye = viewPoint(uv, depthAt(uv));
+      vec3 point = cameraRight * eye.x + cameraUp * eye.y - cameraForward * eye.z;
+      if (distance(point, subject.xyz) < subject.w) continue;
+      sum += texture2D(worldColor, uv).rgb;
+      total += 1.;
+    }
+    return sum / total;
+  }
+  #endif
+
   void main() {
     vec2 across = texelSize * vec2(2.1, .8);
     vec2 along = texelSize * vec2(-.8, 2.1);
@@ -335,6 +377,9 @@ const fragmentShader = /* glsl */ `
     vec3 downTap = texture2D(worldColor, screenUv - vec2(0., texelSize.y)).rgb;
     float depth = depthAt(screenUv);
     bool sky = depth > clipPlanes.y * .995;
+    vec3 untouched = center;
+    float air = 0.;
+    vec3 airTint = vec3(0.);
     if (!sky) {
       #ifdef WET_SSR
         center = wetMirror(center, depth);
@@ -346,8 +391,8 @@ const fragmentShader = /* glsl */ `
       #endif
       // Aerial perspective: exponential height fog plus forward scattering
       // toward the sun, so the horizon reads as air rather than a wash.
-      float air = 1. - exp(-airMass(dir, distance));
-      vec3 airTint = haze(dir);
+      air = 1. - exp(-airMass(dir, distance));
+      airTint = haze(dir);
       center = mix(center, airTint, air);
       ca = mix(ca, airTint, air); cb = mix(cb, airTint, air);
       cc = mix(cc, airTint, air); cd = mix(cd, airTint, air);
@@ -383,33 +428,49 @@ const fragmentShader = /* glsl */ `
       }
       #endif
 
-      float grey = dot(center, vec3(.2126, .7152, .0722));
-      float highlights = smoothstep(.19, .86, grey);
-      center = mix(vec3(grey), center, 1.04) * mix(vec3(.963, .995, 1.024), vec3(1.031, 1.009, .974), highlights);
     } else {
       // A one-luma hash breaks the sky gradient into perceptually flat steps
       // instead of visible bands, without adding visible grain.
       float dither = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
       center *= 1. + (dither - .5) * .012;
     }
+    float blurred = 0.;
+    #ifdef MOTION_BLUR
+    if (blurAmount > 0.) {
+      vec2 motion = pixelMotion(depth);
+      float pixels = length(motion / texelSize);
+      if (pixels > .75) {
+        // Carry this pixel's haze and contact shading over to the smeared colour.
+        float shade = clamp(luma(center) / max(luma(mix(untouched, airTint, air)), .001), .35, 1.3);
+        blurred = smoothstep(.75, 2.5, pixels);
+        center = mix(center, mix(smear(untouched, motion), airTint, air) * shade, blurred);
+      }
+    }
+    #endif
     vec3 color = center + (glow(ca) + glow(cb) + glow(cc) + glow(cd)) * .05;
     // Anti-alias after the display curve so bright lights are filtered the way
     // the eye resolves them, instead of being averaged down in HDR.
     vec3 display = antialias(screenUv, toDisplay(color, sky), toDisplay(left, sky),
       toDisplay(right, sky), toDisplay(upTap, sky), toDisplay(downTap, sky));
+    // Edge smoothing would pull sharp neighbours back into a smeared pixel.
+    display = mix(display, toDisplay(color, sky), blurred);
     gl_FragColor = vec4(display, 1.0);
     #include <colorspace_fragment>
-    // Grade in display space, where the mid-grey pivot and the tone curve
-    // mean what they say. Grading in linear HDR crushes a night frame.
-    if (!sky) {
-      float key = dot(gl_FragColor.rgb, vec3(.2126, .7152, .0722));
-      vec3 shadowTone = vec3(.93, .97, 1.05), lightTone = vec3(1.05, 1.02, .955);
-      gl_FragColor.rgb *= mix(vec3(1.), mix(shadowTone, lightTone, smoothstep(.06, .78, key)), gradeStrength);
-      gl_FragColor.rgb = mix(vec3(key), gl_FragColor.rgb, 1. + .12 * gradeStrength);
-      gl_FragColor.rgb = clamp((gl_FragColor.rgb - .5) * (1. + .06 * gradeStrength) + .5, 0., 1.);
-      vec2 fromCenter = screenUv - .5;
-      gl_FragColor.rgb *= 1. - dot(fromCenter, fromCenter) * .10 * gradeStrength;
-    }
+    // Grade in display space, where the tone curve means what it says. Grading
+    // in linear HDR crushes a night frame. The sky takes a lighter touch, its
+    // colours are already painted for the hour.
+    float amount = gradeStrength * (sky ? .4 : 1.);
+    vec3 graded = gl_FragColor.rgb;
+    float key = dot(graded, vec3(.2126, .7152, .0722));
+    graded *= mix(vec3(1.), mix(gradeShadow, gradeLight, smoothstep(.06, .78, key)), amount);
+    graded = mix(vec3(dot(graded, vec3(.2126, .7152, .0722))), graded, mix(1., gradeTone.x, amount));
+    graded = clamp(graded, 0., 1.);
+    graded = mix(graded, graded * graded * (3. - 2. * graded), gradeTone.y * amount);
+    float shade = 1. - clamp(key, 0., 1.);
+    graded += gradeTone.z * amount * shade * shade * shade;
+    vec2 fromCenter = screenUv - .5;
+    graded *= 1. - dot(fromCenter, fromCenter) * gradeTone.w * gradeStrength;
+    gl_FragColor.rgb = graded;
   }
 `;
 
@@ -447,11 +508,31 @@ export class WorldPostFX {
   /** The GTAO module loads on first use (High/Ultra); until then the contact AO stands in. */
   private occlusionLoad?: Promise<void>;
   private occlusionFailed = false;
+  private readonly gradeShadow = new Vector3();
+  private readonly gradeLight = new Vector3();
+  private readonly gradeTone = new Vector4();
+  private readonly motion = new CameraMotion();
+  private readonly subject = new Vector4();
+  private readonly blurAmount = { value: 0 };
+  private shot?: { time: number; cut: boolean; subject: Vector3; radius: number };
   private replicaRadiance?: Texture;
   private probeSweep = 0;
   private probeSweeps = 0;
 
-  constructor(private readonly renderer: WebGLRenderer) {}
+  constructor(private readonly renderer: WebGLRenderer) {
+    this.setGrade(gradeFor(0, 0, 0));
+  }
+
+  setGrade(grade: Grade) {
+    this.gradeShadow.fromArray(grade.shadow);
+    this.gradeLight.fromArray(grade.light);
+    this.gradeTone.set(grade.saturation, grade.contrast, grade.lift, grade.vignette);
+  }
+
+  /** This frame's speed blur: the vehicle or walker to keep sharp, or nothing to switch it off. */
+  setMotion(shot?: { time: number; cut: boolean; subject: Vector3; radius: number }) {
+    this.shot = shot;
+  }
 
   /** Air and sky state for the composite, refreshed by the weather system each frame. */
   setAtmosphere(state: { sunDirection: Vector3; sunTint: Color; haze: Color;
@@ -503,6 +584,10 @@ export class WorldPostFX {
         aoStrength: this.aoStrength,
         contactBoost: this.atmosphere.contact,
         gtaoMap: { value: null }, wetness: this.wetness,
+        gradeShadow: { value: this.gradeShadow }, gradeLight: { value: this.gradeLight },
+        gradeTone: { value: this.gradeTone },
+        reprojection: { value: this.motion.reprojection }, subject: { value: this.subject },
+        blurAmount: this.blurAmount,
         skyRadiance: { value: null },
       },
       depthTest: false, depthWrite: false, fog: false,
@@ -543,12 +628,17 @@ export class WorldPostFX {
     const material = pass.mesh.material, defines = material.defines;
     const radiance = this.replicaRadiance;
     if (('GTAO' in defines) !== occlusion || ('WET_SSR' in defines) !== mirror ||
-        ('REPLICA_RADIANCE' in defines) !== !!radiance) {
+        ('REPLICA_RADIANCE' in defines) !== !!radiance || ('MOTION_BLUR' in defines) !== !!this.shot) {
       if (occlusion) defines.GTAO = ''; else delete defines.GTAO;
       if (mirror) defines.WET_SSR = ''; else delete defines.WET_SSR;
       if (radiance) defines.REPLICA_RADIANCE = ''; else delete defines.REPLICA_RADIANCE;
+      if (this.shot) defines.MOTION_BLUR = ''; else delete defines.MOTION_BLUR;
       material.needsUpdate = true;
     }
+    const shot = this.shot;
+    this.blurAmount.value = shot && this.motion.update(camera, shot.time, shot.cut) ? 1 : 0;
+    if (shot) this.subject.set(shot.subject.x - camera.position.x, shot.subject.y - camera.position.y,
+      shot.subject.z - camera.position.z, shot.radius);
     material.uniforms.skyRadiance.value = radiance ?? null;
     const size = renderer.getDrawingBufferSize(this.canvasSize);
     const width = Math.max(1, Math.round(size.x));

@@ -1,3 +1,4 @@
+import {sunInscatter} from '../core/aerialPerspective'
 import * as THREE from 'three'
 import {rand} from './mapData'
 import {foliageTiles, photographicTile} from './foliageTiles'
@@ -130,6 +131,7 @@ float groundNoise(vec2 p) {
         fogFactor = mix( fogFactor, farFog, reach );
         groundFogColor = mix( fogColor, vec3( dot( fogColor, vec3( .3, .59, .11 ) ) ) * vec3( .64, .76, .80 ), .7 * reach );
       }
+      ${sunInscatter('groundFogColor')}
       gl_FragColor.rgb = mix( gl_FragColor.rgb, groundFogColor, fogFactor );
       #endif`)
   }

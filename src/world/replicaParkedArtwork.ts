@@ -346,6 +346,23 @@ function parkedFinish(rich=false){
           material.clearcoat *= parkedPaint + parkedAccent + parkedGlass + .30*parkedRim +
             .22*(parkedLens + parkedTail + parkedMirror);
         #endif
+        ${rich?`
+        // The same flake, wash swirls and low scuffing as driven cars.
+        if (parkedPaint > .5) {
+          float parkedFoot = max(length(dFdx(vParkedLocal)), length(dFdy(vParkedLocal)));
+          float flakeNear = 1.0 - smoothstep(.004,.014,parkedFoot);
+          float flake = fract(sin(dot(floor(vParkedLocal/.006),vec3(127.1,311.7,74.7)))*43758.5453) - .5;
+          material.diffuseColor *= 1.0 + flake*.12*flakeNear;
+          material.roughness = clamp(material.roughness + flake*.14*flakeNear,.06,1.0);
+          float swirl = abs(fract(dot(vParkedLocal,vec3(61.0,47.0,23.0))
+            + sin(vParkedLocal.z*9.0+vParkedLocal.y*13.0)*1.7) - .5);
+          float scratch = (1.0-smoothstep(.0,.09,swirl)) * (1.0-smoothstep(.006,.026,parkedFoot))
+            * smoothstep(.1,.8,sin(vParkedLocal.x*17.0+vParkedLocal.y*5.0)*sin(vParkedLocal.z*13.0-vParkedLocal.y*19.0));
+          #ifdef USE_CLEARCOAT
+            material.clearcoatRoughness = clamp(material.clearcoatRoughness + scratch*.2
+              + .09*smoothstep(.75,.3,vParkedLocal.y),.0,1.0);
+          #endif
+        }`:''}
       `)
       .replace('#include <opaque_fragment>',`
         // A directional, horizon-weighted highlight still works on renderers
